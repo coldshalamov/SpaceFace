@@ -70,7 +70,7 @@ test('decorative SVG never steals a focus stop or replaces the surrounding acces
   const doc = { createElementNS: (_ns, tag) => ({ tag, attrs:{}, children:[],
     setAttribute(k,v) { this.attrs[k] = v; }, appendChild(n) { this.children.push(n); } }) };
   const svg = equipmentSvg({ category:'Weapons' }, doc);
-  assert.equal(svg.attrs.viewBox, '0 0 128 128');
+  assert.equal(svg.attrs.viewBox, '0 0 24 24', 'a family mark is cut on the hand\'s 24-unit grid, beside the authored marks');
   assert.equal(svg.attrs['aria-hidden'], 'true');
   assert.equal(svg.attrs.focusable, 'false');
   assert.ok(svg.children.length > 0);

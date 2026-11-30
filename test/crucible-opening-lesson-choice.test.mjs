@@ -196,7 +196,7 @@ test('the one-enemy start leaves checkpoint launches alone and restores the choi
     field.value = locked.code;
     button('Use code').click();
     assert.match(root.textContent, /Unlock The Hive to use this run code\./i);
-    assert.match(summary.textContent, /Ricochet Foundry.*0 Scrap to start/, 'a locked share cannot switch to a fallback room');
+    assert.match(summary.textContent, /Madame Kiln’s Foundry.*0 Scrap to start/, 'a locked share cannot switch to a fallback room');
 
     const share = doorRunShareCode({ starterId: 'hull:ship_hornet', seed: 4242,
       arenaId: 'helios_core', ruleset: 'swarm', stake: 'exhibition' });

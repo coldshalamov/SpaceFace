@@ -9,6 +9,7 @@ import {
   ARSENAL_GLYPHS, ARSENAL_TOOL_IDS, arsenalGlyph, arsenalGlyphFamily, arsenalGlyphKey, arsenalGlyphSource, arsenalIcon,
 } from '../src/ui/orrery/arsenalGlyphs.js';
 import { equipmentGlyphSource, equipmentIcon, equipmentSvg } from '../src/ui/orrery/equipmentGlyphs.js';
+import { LINE } from '../src/ui/orrery/insignia.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { MODULES } from '../src/data/modules.js';
 import { BOMB_DEFS } from '../src/data/bombs.js';
@@ -111,14 +112,20 @@ test('every weapon, bomb, field, power and call-in has an authored mark; every m
     } else {
       family += 1;
       assert.equal(svg.attributes['data-arsenal'], undefined, `${mod.id}: a family mark never claims to be the item`);
-      assert.ok(svg.attributes['stroke-dasharray'], `${mod.id}: a family mark is drawn dashed, never as an authored face`);
+      assert.equal(svg.attributes['stroke-dasharray'], undefined, `${mod.id}: a family mark is not dashed: no dash length was both a dash and legible at the 24 px of a fitting row`);
+      assert.equal(svg.attributes.viewBox, '0 0 24 24', `${mod.id}: a family mark is cut on the hand's grid, beside the authored marks`);
+      assert.equal(svg.attributes['stroke-width'], String(LINE.hairline), `${mod.id}: a family mark is the resting light, in the hand's hairline, never as an authored face`);
       assert.ok(svg.attributes['data-glyph'], `${mod.id}: and names the kind of equipment it stands for`);
+      for (const node of svg.children) {
+        assert.equal(node.attributes.fill, undefined, `${mod.id}: a family mark is open: nothing solid, where an authored mark's pointers are`);
+        assert.equal(node.attributes['stroke-width'], String(LINE.hairline), `${mod.id}: every stroke of it is the hairline`);
+      }
     }
   }
   assert.ok(family > 0, 'the audit saw real generic fittings');
 });
 
-test('the shipworks rows draw every module: its authored mark, or a dashed family mark that says so', () => {
+test('the shipworks rows draw every module: its authored mark, or an open family mark in the hairline that says so', () => {
   let authored = 0, family = 0;
   for (const mod of MODULES) {
     const markup = equipmentIcon(mod, 24);
@@ -132,7 +139,9 @@ test('the shipworks rows draw every module: its authored mark, or a dashed famil
       family += 1;
       assert.match(markup, /class="dp-icon arsenal-icon is-family"/, `${mod.id}: a generic mark is classed as one`);
       assert.match(markup, /data-glyph-source="family"/);
-      assert.match(markup, /stroke-dasharray="/, `${mod.id}: and drawn dashed`);
+      assert.doesNotMatch(markup, /stroke-dasharray="/, `${mod.id}: not dashed: no dash length was both a dash and legible at 24 px`);
+      assert.match(markup, new RegExp(`stroke-width="${String(LINE.hairline).replace('.', '\\.')}"`), `${mod.id}: the resting light, cut in the hand's hairline`);
+      assert.doesNotMatch(markup.replace(/^<svg[^>]*>/, ''), /\sfill="/, `${mod.id}: open, nothing solid, never as an authored face`);
       assert.doesNotMatch(markup, /data-arsenal=/, `${mod.id}: a generic mark never claims the item's identity`);
     }
   }

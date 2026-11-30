@@ -34,6 +34,9 @@ const SECTOR_GAP = 7;
 /** the innermost orbit, as a fraction of the outermost */
 const R_MIN = 0.3;
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+/** the label plate's margins: 3 px above and below the words, 8 px either side (see .con-label::before) */
+const PLATE_Y = 3;
+const PLATE_X = 8;
 const f = (n) => Math.round(n * 100) / 100;
 /** A stable phase in [0, 1) from a key (FNV-1a): cosmetic staggering without Math.random. */
 const phaseOf = (key) => { let h = 2166136261; for (let i = 0; i < key.length; i += 1) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000; };
@@ -219,8 +222,13 @@ html.sf-reduce-motion .con-lens { transition:none; }
   border-radius:50% !important; box-shadow:0 0 0 1px rgb(${WARM} / 0); transition:box-shadow .16s linear; pointer-events:none; }
 .con-star-btn:focus-visible::before, html.sf-gamepad-focus .con-star-btn:focus::before { box-shadow:0 0 0 1.5px rgb(${WARM} / .95), 0 0 0 5px rgb(${WARM} / .14); }
 .con-star-btn::after { content:none !important; }
-.con-label { position:absolute; display:block; box-sizing:border-box; white-space:nowrap; pointer-events:auto; cursor:pointer; line-height:1;
+.con-label { position:absolute; display:block; box-sizing:border-box; white-space:nowrap; pointer-events:auto; cursor:pointer; line-height:1; isolation:isolate;
   text-shadow:0 0 2px rgb(4 6 9), 0 0 4px rgb(4 6 9), 0 0 8px rgb(4 6 9 / .9); }
+/* every name stands on its own plate (the medal orrery's rule, constellationMedals.js): the links and orbits it
+   crosses are covered by one clean edge. The dial is not masked round the words. A mask cut in the words' own
+   shape left ragged bites and tick fragments beside every name, and went on cutting under names that were
+   hidden. Labels stand at least 8 px apart (solveLabels), so no plate ever covers a neighbour's words. */
+.con-label::before { content:""; position:absolute; z-index:-1; inset:-${PLATE_Y}px -${PLATE_X}px; border-radius:5px; pointer-events:none; background:rgb(4 6 9 / .93); }
 .con-label.is-w, .con-label.is-nw, .con-label.is-sw { text-align:right; }
 .con-label.is-n, .con-label.is-s { text-align:center; }
 .con-label.is-dropped { display:none; }
@@ -578,40 +586,6 @@ export function solveLabels(items, { discs = [], segs = [], rects = [], points =
   return out;
 }
 
-/**
- * The knockout a line of light makes round a name, as SVG for a luminance mask: each line of words in its
- * own shape, dilated 4 px and feathered 3 px further (the words stroked four times, the widest faintest), so
- * a band fades out round the words instead of stopping at a box. `spans` are the elements whose text is
- * set; `toLocal(rect)` maps a client rect into the mask's space.
- */
-export function wordCut(doc, spans, toLocal) {
-  const g = svg('g', { class: 'orr-wordcut', fill: '#000', stroke: '#000', 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
-  const view = doc && doc.defaultView;
-  for (const el of spans || []) {
-    const text = el && el.textContent;
-    if (!text || !text.trim()) continue;
-    let r = null;
-    try {
-      const range = doc.createRange();
-      range.selectNodeContents(el);
-      r = range.getBoundingClientRect();
-    } catch (_) { r = null; }
-    if (!r || r.width < 1 || r.height < 1) continue;
-    const box = toLocal(r);
-    const cs = view && typeof view.getComputedStyle === 'function' ? view.getComputedStyle(el) : null;
-    const fs = cs ? parseFloat(cs.fontSize) || box.h * 0.8 : box.h * 0.8;
-    const upper = cs && cs.textTransform === 'uppercase';
-    const face = cs ? `font-family:${cs.fontFamily};font-weight:${cs.fontWeight};font-stretch:${cs.fontStretch}` : '';
-    const words = upper ? text.toUpperCase() : text;
-    for (const [w, o] of [[14, 0.18], [12, 0.35], [10, 0.6], [8, 1]]) {
-      const t = svg('text', { x: f(box.x), y: f(box.y + box.h * 0.78), 'font-size': f(fs), textLength: f(box.w), lengthAdjust: 'spacingAndGlyphs', 'stroke-width': w, opacity: o, style: face });
-      t.textContent = words;
-      g.appendChild(t);
-    }
-  }
-  return g;
-}
-
 /* ---- the instrument ------------------------------------------------------------------------------ */
 
 /**
@@ -677,7 +651,6 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
   let drawnKey = '';
   let measureSig = '';
   let avoidSig = '';
-  let cutSeq = 0;
   /** An element's box as laid out (offsets, not the screen's entrance transforms), in page px. */
   const layoutBox = (el) => {
     let x = 0;
@@ -1394,8 +1367,9 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
       if (!sol || sol.dropped || !sol.leader) continue;
       const s = stars[id];
       const r = sol.rect;
-      const nx = Math.max(r.x, Math.min(s.x, r.x + r.w));
-      const ny = Math.max(r.y, Math.min(s.y, r.y + r.h));
+      // the leader stops 3 px short of the label's plate: the words' box grown by the plate's margins
+      const nx = Math.max(r.x - PLATE_X, Math.min(s.x, r.x + r.w + PLATE_X));
+      const ny = Math.max(r.y - PLATE_Y, Math.min(s.y, r.y + r.h + PLATE_Y));
       const d = Math.hypot(nx - s.x, ny - s.y) || 1;
       const a0 = bodyR + 4;
       const a1 = Math.max(a0 + 4, d - 3);
@@ -1465,20 +1439,6 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
       starLayer.appendChild(b);
       buttons.set(n.id, b);
     }
-    // the links and the dial's orbits fade out round every name, in the words' own shape
-    const cutId = `con-beam-cut-${++cutSeq}`;
-    const cut = svg('mask', { id: cutId, maskUnits: 'userSpaceOnUse', x: -geo.W, y: -geo.H, width: geo.W * 3, height: geo.H * 3 });
-    cut.appendChild(svg('rect', { x: -geo.W, y: -geo.H, width: geo.W * 3, height: geo.H * 3, fill: '#fff' }));
-    const hb = host.getBoundingClientRect();
-    const spans = [];
-    for (const id of labelRects.keys()) {
-      const label = buttons.get(id) && buttons.get(id).querySelector('.con-label');
-      if (label) spans.push(...label.querySelectorAll('.con-label__name, .con-label__cost'));
-    }
-    cut.appendChild(wordCut(doc, spans, (r) => ({ x: (r.left - hb.left - view.x) / view.z, y: (r.top - hb.top - view.y) / view.z, w: r.width / view.z, h: r.height / view.z })));
-    defs.appendChild(cut);
-    beams.setAttribute('mask', `url(#${cutId})`);
-    dial.setAttribute('mask', `url(#${cutId})`);
     paint({ instant: true });
     if (focusedNode && buttons.get(focusedNode)) {
       // giving focus back is not a choice: the star keeps focus, the chosen star stays chosen

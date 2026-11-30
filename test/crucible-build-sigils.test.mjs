@@ -3,6 +3,7 @@
 import { strict as assert } from 'node:assert';
 import test from 'node:test';
 import { BUILD_SIGILS, STAKE_MARKS, sigilSvg } from '../src/ui/orrery/buildSigils.js';
+import { LINE } from '../src/ui/orrery/insignia.js';
 import { COMBAT_LAB_STARTER_PACKAGES } from '../src/data/combatLabSetups.js';
 import { SWARM_STAKES } from '../src/data/swarmStakes.js';
 
@@ -18,16 +19,21 @@ test('every swarm stake has a mark, and every mark belongs to a stake', () => {
   for (const id of Object.keys(STAKE_MARKS)) assert.ok(ids.has(id), `stale mark ${id}`);
 });
 
-test('marks share the 128-unit frame, draw only stroked primitives, and stay pure data', () => {
+test('marks are cut on the hand\'s 24-unit grid: stroked in one of its three weights or solid, never both, and pure data', () => {
+  const weights = Object.values(LINE).map(String);
   for (const set of [BUILD_SIGILS, STAKE_MARKS]) {
     for (const [key, shapes] of Object.entries(set)) {
       assert.ok(shapes.length >= 2, `${key} needs a body and detail`);
       for (const { tag, ...attrs } of shapes) {
         assert.ok(['path', 'circle'].includes(tag), `${key}: ${tag}`);
-        if (tag === 'path') assert.match(attrs.d, /^[MLQCHVZmlqchvz0-9 ,.\-]+$/, `${key} path data`);
+        if (tag === 'path') assert.match(attrs.d, /^[MLQCHVAZmlqchvaz0-9 ,.\-]+$/, `${key} path data`);
         if (tag === 'circle') {
           for (const k of ['cx', 'cy', 'r']) assert.ok(Number.isFinite(attrs[k]), `${key} circle ${k}`);
         }
+        // the hand's rule: anything with mass or a point is a solid fill; everything else is a stroke in a
+        // named weight. One 2-unit stroke for the whole mark was the flat look the hand replaces.
+        if (attrs.fill) assert.ok(attrs.fill === 'currentColor' && attrs.stroke === 'none' && attrs['stroke-width'] === undefined, `${key}: a solid is currentColor and not stroked`);
+        else assert.ok(weights.includes(String(attrs['stroke-width'])), `${key}: a stroke is one of the hand's weights, not ${attrs['stroke-width']}`);
       }
     }
   }
@@ -37,7 +43,7 @@ test('sigilSvg decorates like the equipment glyphs and fails closed without a do
   const doc = { createElementNS: (_ns, tag) => ({ tag, attrs: {}, children: [],
     setAttribute(k, v) { this.attrs[k] = v; }, appendChild(n) { this.children.push(n); } }) };
   const svg = sigilSvg(BUILD_SIGILS, 'ricochet_runner', doc);
-  assert.equal(svg.attrs.viewBox, '0 0 128 128');
+  assert.equal(svg.attrs.viewBox, '0 0 24 24');
   assert.equal(svg.attrs['aria-hidden'], 'true');
   assert.equal(svg.attrs.focusable, 'false');
   assert.equal(svg.attrs['data-sigil'], 'ricochet_runner');

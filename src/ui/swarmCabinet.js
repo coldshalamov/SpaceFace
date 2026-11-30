@@ -2,7 +2,7 @@
 import { cabinetBoardRows, loadCrucibleMeta, submitCabinetInitials, roundProgress,
   utcDateKeyNow, dailySeedForDateKey } from '../systems/survivalRecords.js';
 import { survivalArenaById } from '../data/survivalArenas.js';
-import { EQUIPMENT_GLYPHS } from './orrery/equipmentGlyphs.js';
+import { EQUIPMENT_FRAME, EQUIPMENT_GLYPHS, EQUIPMENT_LINE } from './orrery/equipmentGlyphs.js';
 import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
 
 const quantize = (value, scale) => Math.round((Number(value) || 0) * scale) / scale || 0;
@@ -51,7 +51,8 @@ export function drawCabinetFrame(ctx, canvas, frame, { Path = globalThis.Path2D,
     ctx.save(); ctx.translate(point.x, point.z); ctx.rotate(point.yaw + Math.PI / 2);
     ctx.strokeStyle = color; ctx.fillStyle = color;
     if (Path) {
-      ctx.scale(size / 128, size / 128); ctx.translate(-64, -64); ctx.lineWidth = 4;
+      // a family mark is cut open on the hand's grid, every stroke the hairline (equipmentGlyphs.js)
+      ctx.scale(size / EQUIPMENT_FRAME, size / EQUIPMENT_FRAME); ctx.translate(-EQUIPMENT_FRAME / 2, -EQUIPMENT_FRAME / 2); ctx.lineWidth = EQUIPMENT_LINE;
       for (const shape of EQUIPMENT_GLYPHS[kind]) {
         if (shape.tag === 'path') ctx.stroke(new Path(shape.d));
         else { ctx.beginPath(); ctx.arc(shape.cx, shape.cy, shape.r, 0, Math.PI * 2); ctx.stroke(); }

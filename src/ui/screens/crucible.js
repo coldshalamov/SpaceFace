@@ -460,7 +460,7 @@ const signatureLine = (arenaId) =>
  * rooms in every mode instead of dressing them as a climb they are not.
  */
 export const ARENA_DESCRIPTIONS = Object.freeze({
-  helios_core: Object.freeze(['Ricochet Foundry', 'Hard banks, tight gaps and moving machinery. Turn pursuit into a pile-up.', signatureLine('helios_core')]),
+  helios_core: Object.freeze(['Madame Kiln’s Foundry', 'Hard banks, tight gaps and moving machinery. Turn pursuit into a pile-up.', signatureLine('helios_core')]),
   ceres_belt: Object.freeze(['Ceres Belt', 'Working claims, ore seams and freight clutter. Split the swarm on the rocks.', signatureLine('ceres_belt')]),
   tethys_hub: Object.freeze(['Tethys Exchange', 'Toll lanes and sealed freight on the junction braid. Cross the traffic — let the freight take the hit.', signatureLine('tethys_hub')]),
   lagrange_crucible: Object.freeze(['Lagrange Arena', 'Gravity wells and sling routes. Bend the whole fight around an anchor.', signatureLine('lagrange_crucible')]),
@@ -5467,8 +5467,10 @@ function buildRunOverImpactCard(doc, spec) {
     card.appendChild(vRow);
   }
 
-  // Plain hit strip: damage bars oldest -> fatal blow. Each bar is labelled with the gun's
-  // plain name (the same words the killer row uses, or "Collision"), never an initial code.
+  // Hit ladder: one row per hit, oldest at the top and the fatal blow last -- its damage, its weight
+  // as a bar, and the gun's plain name on that one line (the same words the killer row uses, or
+  // "Collision"), never an initial code. Side by side under five bars the names had a 70px column
+  // each: "Heavy Autocannon M" broke over three lines and its last line lay on the card's foot.
   if (hits.length) {
     const hitsBox = el('div', 'sf-runover__hits');
     const hHead = el('div', 'sf-runover__hits-head');
@@ -5481,16 +5483,19 @@ function buildRunOverImpactCard(doc, spec) {
     const max = Math.max(...hits, 1);
     hits.forEach((amount, i) => {
       const last = i === hits.length - 1;
-      const col = el('div', `sf-runover__hit-col${last ? ' is-fatal' : ''}`);
-      col.appendChild(el('span', 'sf-runover__hit-val', String(Math.round(amount))));
+      const row = el('div', `sf-runover__hit-row${last ? ' is-fatal' : ''}`);
+      row.appendChild(el('span', 'sf-runover__hit-val', String(Math.round(amount))));
       const well = el('div', 'sf-runover__hit-well');
       const bar = el('div', 'sf-runover__hit-bar');
-      bar.style.height = `${Math.max(16, Math.round((amount / max) * 100))}%`;
+      // the heaviest hit fills its track; a scratch still shows as a tick
+      bar.style.width = `${Math.max(4, Math.round((amount / max) * 100))}%`;
       well.appendChild(bar);
-      col.appendChild(well);
+      row.appendChild(well);
       const who = hitWeapons[i] || '';
-      col.appendChild(el('span', 'sf-runover__hit-who', who));
-      strip.appendChild(col);
+      const name = el('span', 'sf-runover__hit-who', who);
+      name.title = who;
+      row.appendChild(name);
+      strip.appendChild(row);
     });
     hitsBox.appendChild(strip);
 

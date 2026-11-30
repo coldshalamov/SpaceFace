@@ -1380,52 +1380,55 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   font-variant-numeric: tabular-nums;
   color: #ff8e7a;
 }
+/* The last hits are a ladder: a row per hit (damage, its bar on the shared track, the gun's name on
+   one line). As five columns the names had about 70px each and "Heavy Autocannon M" ran over three
+   lines into the card's foot. */
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-strip {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 8px;
-  align-items: end;
-  padding: 10px 10px 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 8px 10px;
   background: #0e0e10;
   border: 1px solid rgb(255 255 255 / .06);
   border-radius: 8px;
 }
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-col {
-  display: flex;
-  flex-direction: column;
+html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 5px;
+  gap: 10px;
+  min-height: 20px;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-val {
   font: 700 12px/1 var(--dp-face-display, "Archivo", sans-serif);
   font-variant-numeric: tabular-nums;
   color: #c9cbcf;
 }
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-col.is-fatal .sf-runover__hit-val {
+html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-row.is-fatal .sf-runover__hit-val {
   color: #ff8e7a;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-well {
-  width: 100%;
-  height: 46px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
+  height: 10px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / .05);
+  overflow: hidden;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-bar {
-  width: min(28px, 60%);
-  border-radius: 3px 3px 0 0;
+  height: 100%;
+  min-width: 6px;
+  border-radius: 0 3px 3px 0;
   background: rgb(255 112 88 / .48);
 }
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-col.is-fatal .sf-runover__hit-bar {
+html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-row.is-fatal .sf-runover__hit-bar {
   background: #ff5038;
   box-shadow: none;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-who {
   font: 600 12px/1 var(--dp-face-read, "Instrument Sans", sans-serif);
   color: #9a9da4;
+  white-space: nowrap;
 }
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-col.is-fatal .sf-runover__hit-who {
+html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-row.is-fatal .sf-runover__hit-who {
   color: #ffffff;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact .sf-runover__legend {
@@ -1443,8 +1446,8 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-stage {
     min-height: 156px;
   }
-  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-well {
-    height: 36px;
+  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-row {
+    min-height: 17px;
   }
 }
 
@@ -1565,9 +1568,6 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
     gap: 8px;
   }
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-strip {
-    padding: 8px 8px 6px;
-  }
-  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-well {
-    height: 26px;
+    padding: 8px;
   }
 }

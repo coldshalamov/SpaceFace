@@ -287,16 +287,25 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     layer.textContent = '';
     layer.setAttribute('viewBox', `0 0 ${W} ${H}`);
 
-    // the rings of depth; the outermost carries a fine tick scale that drifts
+    // the rings of depth; the outermost carries a tick scale that drifts
     const ringsG = svg('g', { class: 'orr-route__rings' });
+    const bandHalf = 3.5; // half the ring's band (--orr-w-band)
     for (let k = 1; k <= rings; k += 1) {
       const ringCls = `orr-route__ring${k === 1 ? ' orr-route__ring--near' : ''}`;
       ringsG.appendChild(svg('path', { d: arcD(cx, cy, ringR(k), 0, 360), class: 'orr-route__ring-halo' }));
       ringsG.appendChild(svg('path', { d: arcD(cx, cy, ringR(k), 0, 360), class: `orr-band ${ringCls}` }));
       ringsG.appendChild(svg('path', { d: arcD(cx, cy, ringR(k), 0, 360), class: `orr-edge ${ringCls}` }));
     }
+    // The scale hangs off the outermost band with its feet ON the band's edge, eight majors to the
+    // turn over the fine ticks. A scale that floats clear of its ring reads as specks on the glass.
     const drift = svg('g', { class: 'orr-drift', style: `transform-origin:${f(cx)}px ${f(cy)}px; --orr-drift-s:640s` });
-    drift.appendChild(svg('path', { d: ticksD(cx, cy, R + 6, 72, { len: 3, major: 9, majorLen: 7, inward: false }), class: 'orr-tick', style: 'stroke:rgb(236 230 216 / .3)' }));
+    const scaleR = R + bandHalf;
+    const majorLen = 10;
+    drift.appendChild(svg('path', { d: ticksD(cx, cy, scaleR, 72, { len: 4, major: 0, inward: false }), class: 'orr-tick', style: 'stroke:rgb(236 230 216 / .3)' }));
+    drift.appendChild(svg('path', {
+      d: Array.from({ length: 8 }, (_, i) => { const [x0, y0] = polar(cx, cy, scaleR, i * 45); const [x1, y1] = polar(cx, cy, scaleR + majorLen, i * 45); return `M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`; }).join(' '),
+      class: 'orr-tick orr-tick--major', style: 'stroke:rgb(236 230 216 / .58)',
+    }));
     ringsG.appendChild(drift);
     layer.appendChild(fade(ringsG, 0));
 
