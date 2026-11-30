@@ -19,7 +19,8 @@ import { swarmDrops } from '../src/systems/swarmDrops.js';
 import { swarmCourseTwists } from '../src/systems/swarmCourseTwists.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
-import { FREIGHT_STRING_COUNT, FREIGHT_LANE_HALF_LENGTH } from '../src/systems/freightLane.js';
+import { FREIGHT_STRING_COUNT, FREIGHT_LANE_HALF_LENGTH, FREIGHT_SPEED_WU_S, FREIGHT_SPACING_WU } from '../src/systems/freightLane.js';
+import { FOUNDRY_FREIGHT_HALF_LENGTH } from '../src/data/foundryHall.js';
 import {
   attachSectorDimmer,
   applySectorDimmer,
@@ -28,6 +29,13 @@ import {
 } from '../src/render/sectorDimmer.js';
 
 const DT = 1 / 60;
+// FOUNDRY-HALL-1: the Foundry is a closed level and its freight line runs tunnel mouth to tunnel
+// mouth along the south wall, so string timings follow the level's lane, not the old 400-WU run.
+const LANE_HALF = FOUNDRY_FREIGHT_HALF_LENGTH;
+/** Seconds from departure until the lead container crosses the lane midpoint. */
+const MIDPOINT_S = LANE_HALF / FREIGHT_SPEED_WU_S;
+/** Seconds from departure until the whole string has left the far lip. */
+const CROSSING_S = (2 * LANE_HALF + FREIGHT_STRING_COUNT * FREIGHT_SPACING_WU) / FREIGHT_SPEED_WU_S;
 const ARENA = FOUNDRY_ARENA_ID;
 const SEED = 4242;
 
@@ -206,8 +214,8 @@ test('Delivery: the Reaver package rides the first string in — spawned on the 
 test('Delivery: riders detach at the lane midpoint and join the fight', () => {
   const h = boot(12);
   try {
-    // First departure t≈20; lead container crosses x=0 at t≈20 + 400/140 ≈ 22.9 s.
-    h.tickUntil(26);
+    // First departure t≈20; the lead container crosses x=0 MIDPOINT_S later.
+    h.tickUntil(20 + MIDPOINT_S + 3, 60000);
     assert.ok(h.events.riders.length >= 1, 'riders boarded');
     for (const pair of h.events.riders[0].riders) {
       const rider = h.state.entities.get(pair.id);
@@ -255,7 +263,7 @@ test('Delivery: a container cut loose before the midpoint carries its rider out 
     h.tick();
     assert.ok(Math.abs(rider.pos.x - member.pos.x) < 60, 'the seat follows the box as it sails');
     // The box sails; once it leaves the room the rider is routed, not a fight blocker.
-    for (let i = 0; i < 60 * 12 && !rider.data.forceFlee; i++) {
+    for (let i = 0; i < 60 * Math.ceil(2 * LANE_HALF / 120 + 6) && !rider.data.forceFlee; i++) {
       member.vel.x = 120; // ballistic carry — the loose box keeps its momentum
       member.pos.x += member.vel.x * DT;
       h.tick();
@@ -423,7 +431,7 @@ test('The Law: amber lane lights hold the law hulls at the corridor edge until t
       assert.notEqual(w.data.ai.activity.kind, 'hail_hold', 'chaff does not observe the lights');
     }
     // Ride out the string — the lane clears and The Law goes back to work.
-    h.tickUntil(30, 30000);
+    h.tickUntil(20 + CROSSING_S + 4, 60000);
     const held = law.filter((e) => e.data.ai && e.data.ai.activity && e.data.ai.activity.kind === 'hail_hold');
     assert.equal(held.length, 0, 'every law hull released when the string passed');
     for (const e of law) {
@@ -457,7 +465,7 @@ test('The Yardmaster: the lane reverses twice behind a fresh amber, and strings 
     assert.equal(throwsTwo.length, 2, 'the Yardmaster threw the lane twice');
     assert.equal(throwsTwo[1].dir, 1, 'the lane runs east again');
     // And the reversed string exits at the WEST lip — the direction flip is real motion.
-    h.tickUntil(70);
+    h.tickUntil(60 + CROSSING_S + 4, 60000);
     const westExit = h.events.retired.find((r) => r.reason === 'freight-west-exit');
     assert.ok(westExit, 'the reversed string left through the west end');
   } finally { h.destroy(); }
