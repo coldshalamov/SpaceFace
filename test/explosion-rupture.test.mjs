@@ -162,9 +162,9 @@ test('shipping phase dispatch replaces legacy ball layers and retains event illu
   harness._spawnSprite=(...args)=>legacy.push(args);
   harness._flashLight=(...args)=>lights.push(args);
   for(const phase of ['ignition','internal','rupture','pressure','residue']) harness._emitExplosionPhase(phase,entry());
-  // LOOK-05C: the only sprites are the painted flipbook body (hot flash core, fireball, one
-  // lingering smoke billow) - never the former layered ball, ring or glow-card envelope.
-  assert.ok(legacy.length>0&&legacy.length<=8,'primary destruction stamps only the bounded painted body');
+  // LOOK-05C: the only sprites are the painted flipbook body (hot flash core, breach fire licks, fireball,
+  // thinning smoke) - never the former layered ball, ring or glow-card envelope.
+  assert.ok(legacy.length>0&&legacy.length<=12,'primary destruction stamps only the bounded painted body');
   assert.ok(legacy.every(a=>[0,1,2,4].includes(a[0])),'painted body is flash/ring/puff/combustion only: no fresnel');
   assert.ok(owner.activeCount>0);assert.equal(lights.length,2);
   owner.dispose();
