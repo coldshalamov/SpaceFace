@@ -22657,6 +22657,9 @@ export const render = {
     onBus('run:wavePlanned', (p) => {
       const outgoingPlan = this._foundryFlightWavePlan;
       this._foundryFlightWavePlan = p?.plan?.mode === SWARM_RULESET ? p.plan : null;
+      // Plans are only emitted while the run is entering/inside wave_intro, so the stock prep
+      // started below already belongs to a round that is waiting (the state mirror can lag).
+      this._foundryRunPhase = 'wave_intro';
       this._kickWaveHullDecodeRunway(p);
       if (state.mode === 'flight' || state.mode === 'paused') this._warmFoundryNextWave(p?.plan, outgoingPlan);
     });
@@ -22692,9 +22695,23 @@ export const render = {
     // fallback for a draft that resolved before the warm began.
     onBus('run:transitioned', (p) => {
       const phase = p && p.phase;
-      if (phase !== 'cleanup' && phase !== 'draft' && phase !== 'refit') return;
+      if (phase !== 'cleanup' && phase !== 'draft' && phase !== 'refit'
+          && phase !== 'wave_intro' && phase !== 'active') return;
+      this._foundryRunPhase = phase;
       const run = this.state && this.state.run;
       if (!run || run.kind !== 'survival' || run.ruleset !== SWARM_RULESET) return;
+      if (phase === 'wave_intro') {
+        // The round is now actually waiting on stock: start the wall budget from this moment,
+        // not from an armory dwell that may have started the prep minutes ago.
+        for (const hold of this._foundryStockHolds || []) this._startFoundryWaveStockHoldDeadline(hold);
+        return;
+      }
+      if (phase === 'active') {
+        // The round has begun (normally or through the sim's own ceiling): a stock hold can no
+        // longer gate anything, and leaving one armed would keep suppressing the residency poll.
+        this._releaseAllFoundryWaveStockHolds();
+        return;
+      }
       this._warmFoundryNextWave();
     });
     onBus('run:ended', () => {
@@ -26536,25 +26553,121 @@ export const render = {
   },
 
   _foundryShipStockBuilding() {
-    return this._foundryDeferredReserve?.pending === true
-      && (this.state?.render?.foundryFlightReserve?.shipMissing ?? 0) > 0;
+    return (this._foundryStockHolds?.size ?? 0) > 0;
   },
 
-  _setFoundryWaveStockHold(wave, retireToken, held) {
+  /**
+   * A between-round wait pauses play at a wave intro, so its fail-safe must land before the
+   * simulation's own backstop: the player gets a round with whatever stock exists, not a
+   * two-minute empty arena because one admission wedged. Slow hosts still get their wider class
+   * window, bounded so the renderer always speaks before the sim's 120 s ceiling.
+   */
+  _foundryBetweenRoundStockBudgetMs() {
+    return Math.min(openingGateBudgetMs(15000), 90000);
+  },
+
+  _nextFoundryWaveStockHoldOwner() {
+    const owner = (this._foundryStockHoldOwnerSeq | 0) + 1;
+    this._foundryStockHoldOwnerSeq = owner;
+    return owner;
+  },
+
+  /**
+   * Arm one prep's share of the round-stock hold. The owner token is what the simulation
+   * refcounts: replacing a pending same-wave prep arms a second share, and each prep may only
+   * release its own. The wall timer releases a wedged prep's share with a cook-ledger diagnostic
+   * so the residency poll resumes even while the hung admission is still outstanding.
+   */
+  _beginFoundryWaveStockHold(wave, retireToken, { owner = null } = {}) {
+    if (!Number.isInteger(wave) || wave < 1) return null;
+    const holdOwner = Number.isInteger(owner) ? owner : this._nextFoundryWaveStockHoldOwner();
+    const holds = this._foundryStockHolds || (this._foundryStockHolds = new Set());
+    for (const prior of holds) {
+      if (prior.wave === wave && prior.owner === holdOwner) return prior;
+    }
+    const hold = {
+      wave,
+      retireToken: retireToken ?? null,
+      owner: holdOwner,
+      startedMs: performance.now(),
+      waitingSinceMs: null,
+      budgetMs: this._foundryBetweenRoundStockBudgetMs(),
+      released: false,
+      expired: false,
+      timer: null,
+    };
+    holds.add(hold);
+    this._setFoundryWaveStockHold(wave, hold.retireToken, true, holdOwner);
+    // The budget measures time the player actually waits at the wave intro — an armory dwell
+    // is not a stall, and aborting stock for it would hand the round stand-ins it did not need.
+    const phase = this._foundryRunPhase ?? this.state?.run?.phase;
+    if (phase === 'wave_intro') this._startFoundryWaveStockHoldDeadline(hold);
+    return hold;
+  },
+
+  _startFoundryWaveStockHoldDeadline(hold) {
+    if (!hold || hold.released || hold.expired || hold.timer != null) return;
+    const now = performance.now();
+    if (hold.waitingSinceMs == null) hold.waitingSinceMs = now;
+    const remainingMs = Math.max(0, hold.waitingSinceMs + hold.budgetMs - now);
+    hold.timer = setTimeout(() => this._expireFoundryWaveStockHold(hold), remainingMs);
+    if (hold.timer && typeof hold.timer.unref === 'function') hold.timer.unref();
+  },
+
+  _endFoundryWaveStockHold(hold) {
+    if (!hold || hold.released) return;
+    hold.released = true;
+    if (hold.timer != null) {
+      clearTimeout(hold.timer);
+      hold.timer = null;
+    }
+    this._foundryStockHolds?.delete(hold);
+    this._setFoundryWaveStockHold(hold.wave, hold.retireToken, false, hold.owner);
+  },
+
+  _expireFoundryWaveStockHold(hold) {
+    if (!hold || hold.released) return;
+    hold.expired = true;
+    const report = this.state?.render?.foundryFlightReserve;
+    const now = performance.now();
+    const waitedMs = Math.round(now - (hold.waitingSinceMs ?? hold.startedMs));
+    recordOpeningCookStep(this.state?.render, 'live.foundryFlightReserve', hold.startedMs,
+      'hold-timeout', {
+        wave: hold.wave,
+        waitedMs,
+        armedAgoMs: Math.round(now - hold.startedMs),
+        budgetMs: Math.round(hold.budgetMs),
+        shipTarget: report?.shipTarget,
+        shipStaged: report?.shipStaged,
+        shipMissing: report?.shipMissing,
+      });
+    if (this.state?.render) {
+      this.state.render.foundryWaveStockHoldTimeouts =
+        (this.state.render.foundryWaveStockHoldTimeouts ?? 0) + 1;
+    }
+    this._endFoundryWaveStockHold(hold);
+  },
+
+  _releaseAllFoundryWaveStockHolds() {
+    for (const hold of [...(this._foundryStockHolds || [])]) this._endFoundryWaveStockHold(hold);
+  },
+
+  _releaseFoundryWaveStockHoldOwner(wave, owner) {
+    for (const hold of [...(this._foundryStockHolds || [])]) {
+      if (hold.wave === wave && hold.owner === owner) this._endFoundryWaveStockHold(hold);
+    }
+  },
+
+  _setFoundryWaveStockHold(wave, retireToken, held, owner = null) {
     const bus = this.bus;
     if (!bus || typeof bus.emit !== 'function') return;
-    if (held) {
-      if (!Number.isInteger(wave) || wave < 1) return;
-      if (this._foundryWaveStockHold?.wave === wave && this._foundryWaveStockHold?.retireToken === retireToken) return;
-      this._foundryWaveStockHold = { wave, retireToken: retireToken ?? null };
-      bus.emit('run:waveStockHold', { wave, retireToken: retireToken ?? null, held: true });
-      return;
-    }
-    const prior = this._foundryWaveStockHold;
-    if (!prior) return;
-    if (wave != null && prior.wave !== wave) return;
-    this._foundryWaveStockHold = null;
-    bus.emit('run:waveStockHold', { wave: prior.wave, retireToken: prior.retireToken, held: false });
+    if (held && (!Number.isInteger(wave) || wave < 1)) return;
+    bus.emit('run:waveStockHold', {
+      wave,
+      retireToken: retireToken ?? null,
+      held: held === true,
+      holdOwner: Number.isInteger(owner) ? owner : null,
+    });
   },
 
   _reclaimDeadRunFoundryMeshes() {
@@ -26669,7 +26782,7 @@ export const render = {
     return result;
   },
 
-  async _prepareFlightStockReserve(rows, isActive, wave = null, canFinishRetained = null, targetDepthForRow = null) {
+  async _prepareFlightStockReserve(rows, isActive, wave = null, canFinishRetained = null, targetDepthForRow = null, stockHold = null) {
     const { state, renderer, scene } = this;
     if (!rows.length || !isActive()) return null;
     const foundry = wave !== null;
@@ -26705,7 +26818,12 @@ export const render = {
       && state.mode !== 'loading' && report.shipMissing > 0
       && ['cleanup', 'draft', 'refit', 'wave_intro'].includes(state.run?.phase);
     const holdRetireToken = holdBetweenRounds ? (state.run?.retireToken ?? null) : null;
-    if (holdBetweenRounds) this._setFoundryWaveStockHold(wave, holdRetireToken, true);
+    const hold = holdBetweenRounds && typeof this._beginFoundryWaveStockHold === 'function'
+      ? this._beginFoundryWaveStockHold(wave, holdRetireToken, stockHold || {})
+      : null;
+    // A timed-out hold stops this prep from starting more stock (its in-flight admission may
+    // never settle); a naturally completed ship pass keeps building the round's geology.
+    const windowOpen = () => isActive() && hold?.expired !== true;
     try {
       const work = rows.map((row, index) => ({ row, counts: countsByRow[index] }))
         .filter(({ counts }) => counts.staged < counts.target);
@@ -26729,14 +26847,14 @@ export const render = {
       const fillPasses = foundry ? ['scheduled', 'warm'] : ['warm'];
       for (const pass of fillPasses) {
         for (const { row, counts } of work) {
-          if (!isActive()) break;
+          if (!windowOpen()) break;
           // A pending copy of resident geology can finish through activation of its
           // own wave. The loop still requires the prep window to start another copy.
           const mayFinish = foundry && canFinishRetained && retainedGeology(row, counts)
-            ? () => isActive() || canFinishRetained() : isActive;
+            ? () => windowOpen() || canFinishRetained() : windowOpen;
           const rowTarget = targetDepthForRow?.(row) ?? row.warmCount;
           const depth = Math.min(rowTarget, pass === 'scheduled' ? (row.scheduled ?? 0) : rowTarget);
-          for (let index = counts.staged; index < depth && isActive(); index++) {
+          for (let index = counts.staged; index < depth && windowOpen(); index++) {
             const spec = createFoundryFlightPreparationEntity({
               ...row.exemplar, id: `${role}:${group.id}:${row.key}:${index}`,
             });
@@ -26769,9 +26887,7 @@ export const render = {
               if (counts.isShip && counts.staged <= counts.target) {
                 report.shipStaged++;
                 report.shipMissing = Math.max(0, report.shipTarget - report.shipStaged);
-                if (holdBetweenRounds && report.shipMissing === 0) {
-                  this._setFoundryWaveStockHold(wave, holdRetireToken, false);
-                }
+                if (hold && report.shipMissing === 0) this._endFoundryWaveStockHold(hold);
               }
             } catch (error) {
               counts.lastStatus = String(error?.message || error);
@@ -26790,14 +26906,14 @@ export const render = {
         const keyedLeafPairs = collectAsteroidInstancePoolLeafResources(group);
         if (keyedLeafPairs.length > 0) {
           await this._runKeyedAsteroidSpecimenWarm(keyedLeafPairs, {
-            isActive,
-            compileActive: () => isActive() || canFinishRetained?.() === true,
+            isActive: windowOpen,
+            compileActive: () => windowOpen() || canFinishRetained?.() === true,
           });
         }
       }
       return report;
     } finally {
-      if (holdBetweenRounds) this._setFoundryWaveStockHold(wave, holdRetireToken, false);
+      if (hold) this._endFoundryWaveStockHold(hold);
       report.finishedPhase = state.run?.phase ?? null;
       group.removeFromParent();
     }
@@ -26862,7 +26978,14 @@ export const render = {
       }
       return previous.followUp;
     }
-    const work = { retireToken, admission, context, enterSerial, wave, signature, shipSignature, pending: true };
+    const work = { retireToken, admission, context, enterSerial, wave, signature, shipSignature, pending: true,
+      stockHoldOwner: this._nextFoundryWaveStockHoldOwner() };
+    // A replacement plan for the same round owns the wait from here: the old prep is no longer
+    // authoritative (its current() is false), so hand its share of the hold to the new prep
+    // instead of leaving a zombie admission able to hold the round open to its deadline.
+    if (sameWaveOwner && previous.pending) {
+      this._releaseFoundryWaveStockHoldOwner(previous.wave, previous.stockHoldOwner);
+    }
     const current = () => this._foundryDeferredReserve === work && this.renderer === renderer && this.scene === scene
       && (state.mode === 'flight' || state.mode === 'paused') && state.run?.retireToken === retireToken
       && state.run?.wave <= wave && state.contextRestoreSeq === context && state.world?.enterSerial === enterSerial
@@ -26870,7 +26993,9 @@ export const render = {
     const active = () => current() && ['cleanup', 'draft', 'refit', 'wave_intro', 'active'].includes(state.run.phase);
     const canFinishRetained = () => current() && state.run.phase === 'active' && state.run.wave === wave;
     this._foundryDeferredReserve = work;
-    work.promise = this._prepareFlightStockReserve(rows, active, wave, canFinishRetained).then((result) => {
+    work.promise = this._prepareFlightStockReserve(rows, active, wave, canFinishRetained, null, {
+      owner: work.stockHoldOwner,
+    }).then((result) => {
       work.result = result;
       return result;
     }).finally(() => { work.pending = false; });
@@ -27481,7 +27606,8 @@ export const render = {
     this._foundryDeferredReserve = null;
     this._foundryStreamRefillPending = null;
     this._foundryStreamRefillTail = null;
-    this._setFoundryWaveStockHold(null, null, false);
+    this._foundryRunPhase = null;
+    this._releaseAllFoundryWaveStockHolds();
     // Keep proven idle flight stock across run_ended so Again reuses it immediately;
     // menu exit, context loss, renderer teardown and sector/scope changes still clear it.
     if (reason !== 'run_ended') clearFoundryFlightBoundaries(this.renderer, this.state);

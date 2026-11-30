@@ -252,7 +252,7 @@ export const survivalRun = {
     this._draftResolved = false;
     this._refitClosed = false;
     this._breathEnded = false;
-    this._waveStockHoldWave = null;
+    this._waveStockHold = null;
     this._planFailed = false;
     this._waveIntroHandled = false;
     // PQ-133.07: the arc authors TWO system events (wave 20 and the wave-30 finale). The latch is
@@ -960,22 +960,40 @@ export const survivalRun = {
     this._breathEnded = true;
   },
 
+  /**
+   * A between-round prep owns the round it holds. The renderer mints one `holdOwner` token per
+   * prep and keeps it in the payload, so a superseded prep can only release its own share: two
+   * preps for the same round overlap by refcount, and the round waits until the last one is done.
+   * A hold may never move backwards — a queued plan or a late release for a round the run has
+   * already left is ignored instead of downgrading the live wait.
+   */
   _onWaveStockHold(payload) {
     const run = liveSurvivalRun(this.state);
     if (!run || !isSwarmRuleset(run.ruleset)) return;
     const wave = payload && Number.isInteger(payload.wave) ? payload.wave : null;
     if (wave == null || wave < 1) return;
     if (payload.retireToken != null && run.retireToken != null && payload.retireToken !== run.retireToken) return;
+    const owner = Number.isInteger(payload.holdOwner) ? payload.holdOwner : null;
+    const liveWave = Number.isInteger(run.wave) ? run.wave : 0;
     if (payload.held === true) {
-      this._waveStockHoldWave = wave;
-    } else if (this._waveStockHoldWave === wave || (payload.held === false && this._waveStockHoldWave != null && wave >= this._waveStockHoldWave)) {
-      this._waveStockHoldWave = null;
+      // F4: a late arm for an older round must not replace the round the run is in or waiting on.
+      if (wave < liveWave) return;
+      if (this._waveStockHold && wave < this._waveStockHold.wave) return;
+      if (!this._waveStockHold || this._waveStockHold.wave !== wave) {
+        this._waveStockHold = { wave, owners: new Set() };
+      }
+      this._waveStockHold.owners.add(owner);
+      return;
     }
+    const held = this._waveStockHold;
+    if (!held || held.wave !== wave) return;
+    held.owners.delete(owner);
+    if (held.owners.size === 0) this._waveStockHold = null;
   },
 
   _waveStockHeld(run) {
     if (!isSwarmRuleset(run && run.ruleset)) return false;
-    if (this._waveStockHoldWave == null || this._waveStockHoldWave !== run.wave) return false;
+    if (this._waveStockHold == null || this._waveStockHold.wave !== run.wave) return false;
     return this._phaseTicks < SWARM_WAVE_STOCK_HOLD_MAX_TICKS;
   },
 
