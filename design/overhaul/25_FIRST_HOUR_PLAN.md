@@ -178,6 +178,8 @@ design/program/experience-commissions/12_SWARM_THE_PIT.md.
   vanquish (fire, pieces that keep momentum, smoke) — calibrated on frames; stripes / interpenetration cause.
 - After the show: weapon variety as a rich vein (owner) — fire as a readable debuff (status_burning exists, the
   Incinerator exists), a flamethrower / fire-AoE gun, other debuffs; each weapon class reads and plays differently.
+- After the show: Foundry freight at 5x takes ~38 s per string vs a 40 s period, so round 19 "The Law" holds
+  almost the whole round — make the law hold only near the corridor, or run level freight faster.
 - After the show (L): every other Swarm arena commits to inside or outside (interiors Sluice/Storm/Mill/Hive reuse
   the hall + gravity; open rooms Ceres/Lagrange/Cryo/Tethys lose the floor and gain a physical edge); per-arena
   round-5 bosses; Kiln portrait + voice; first travel commits to flying through the gate with a sector vista on
