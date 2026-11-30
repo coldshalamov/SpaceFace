@@ -1559,6 +1559,102 @@ export function withFoundryStowawayReserve(rows) {
   return [stowawayRow, ...mapped.filter((row) => row !== stowawayRow)];
 }
 
+function runManifestProjectileSpec(weapon, id) {
+  return {
+    id,
+    type: 'projectile',
+    team: 0,
+    pos: { x: 0, y: 0, z: 0 },
+    radius: weapon.size === 'L' ? 1.1 : weapon.size === 'M' ? 0.85 : 0.65,
+    alive: true,
+    data: {
+      weaponId: weapon.id,
+      damageType: weapon.damageType || 'energy',
+      kind: weapon.tracking === 'homing' || /missile|torpedo/i.test(weapon.id) ? 'missile' : 'bullet',
+    },
+  };
+}
+
+/**
+ * C3-in-miniature for the survival loading shell: the content a run can put on screen,
+ * named before the veil lifts. The reserve rows own exact live-body preparation; the
+ * bounded cook owns the generic exemplar bodies named here. Keeping the roster explicit
+ * lets the gate test coverage instead of trusting several independent warm paths.
+ */
+export function buildRunContentManifest(state, wavePlan, rows) {
+  const entries = [];
+  const seen = new Set();
+  const add = (family, spec, preparation, extra = null) => {
+    if (!spec) return null;
+    const def = (spec.data && (spec.data.defId || spec.data.typeId || spec.data.weaponId || spec.data.kind)) || null;
+    const key = `${family}:${spec.id ?? `${spec.type}:${def}`}`;
+    if (seen.has(key)) return null;
+    seen.add(key);
+    const entry = {
+      key, family, id: spec.id ?? null, type: spec.type || null, def,
+      preparation,
+      ...(extra || {}),
+    };
+    entries.push(entry);
+    return entry;
+  };
+  for (const row of rows || []) {
+    const family = row?.exemplar?.type === 'asteroid' ? 'arena-geology' : 'wave-body';
+    add(family, row.exemplar, 'flight-stock-exact-instance', {
+      stockKey: row.key, capacity: row.capacity, warmCount: row.warmCount,
+      stowawayCount: row.stowawayCount || 0,
+    });
+    if ((row.stowawayCount || 0) > 0) {
+      add('stowaway', { ...row.exemplar, id: `${row.key}:stowaway` }, 'flight-stock-exact-instance', {
+        stockKey: row.key, seats: row.stowawayCount,
+      });
+    }
+  }
+  const shipSpecs = (rows || []).map((row) => row && row.exemplar)
+    .filter((spec) => spec && spec.type === 'ship');
+  for (const spec of combatSpawnableExemplarSpecs('run-manifest:spawnable:')) {
+    const family = spec.type === 'pickup' ? 'drops-pickups'
+      : spec.type === 'freighter' || spec.type === 'payload' ? 'freight'
+        : 'arena-prop';
+    add(family, spec, 'bounded-cook-exemplar');
+  }
+  for (const spec of wreckVisualExemplarSpecs('run-manifest:wreck:')) add('wreck', spec, 'bounded-cook-exemplar');
+  for (const spec of hulkExemplarSpecsForShips(shipSpecs, 'run-manifest:hulk:')) add('wreck', spec, 'bounded-cook-exemplar');
+  const weaponIds = new Set();
+  const collectWeapons = (spec) => {
+    for (const weapon of spec?.data?.weapons || []) {
+      const id = weapon && (weapon.defId || weapon.id);
+      if (typeof id === 'string' && id) weaponIds.add(id);
+    }
+  };
+  for (const spec of shipSpecs) collectWeapons(spec);
+  const player = state?.entities?.get?.(state.playerId) || null;
+  collectWeapons(player);
+  // The armory can refit the player between rounds, so the run manifest covers the
+  // bounded weapon catalog rather than only the loadout that happened to be mounted.
+  for (const weapon of WEAPONS) if (weapon && weapon.id) weaponIds.add(weapon.id);
+  for (const weaponId of weaponIds) {
+    const weapon = WEAPONS.find((entry) => entry && entry.id === weaponId);
+    if (weapon) add('projectile', runManifestProjectileSpec(weapon, `run-manifest:projectile:${weapon.id}`), 'bounded-cook-exemplar');
+  }
+  if (player) add('player', player, 'opening-exact-instance');
+  for (const entity of state?.entities?.values?.() || []) {
+    if (!entity || entity.alive === false || entity.id === state.playerId) continue;
+    if (!STREAM_CENSUS_SOLID_TYPES.has(entity.type)) continue;
+    add('arena-solid', entity, 'opening-exact-instance');
+  }
+  const counts = {};
+  for (const entry of entries) counts[entry.family] = (counts[entry.family] || 0) + 1;
+  return {
+    schema: 'spaceface.runContentManifest.v1',
+    wave: wavePlan?.swarm?.wave ?? state?.run?.wave ?? null,
+    arenaId: state?.run?.arenaId ?? null,
+    seed: state?.run?.seed ?? null,
+    entries,
+    counts,
+  };
+}
+
 function isAdventureEntryTraffic(entity, state) {
   if (entity?.type !== 'ship' || entity.isPlayer || entity.alive === false
       || entity.data?.homeSectorId !== state.world?.currentSectorId || !entity.data?.trafficRole) return false;
@@ -2915,6 +3011,20 @@ function _streamCensusDraws(mesh) {
   if (body && body.userData && body.userData.asteroidInstanceAdopted === true) real++;
   return { real, standIn };
 }
+function _streamCensusHidden(mesh) {
+  if (!mesh) return true;
+  if (mesh.visible === false) return true;
+  for (let n = mesh.parent; n; n = n.parent) if (n.visible === false) return true;
+  return false;
+}
+function _streamCensusUndrawnGate(mesh) {
+  const data = mesh && mesh.userData ? mesh.userData : {};
+  if (data.pipelinesPending === true) return 'pipelinesPending';
+  if (data.geometryPending === true) return 'geometryPending';
+  if (isAuthoredPendingStatus(data.authoredAssetState)) return 'authoredPending';
+  if (data[RESIDENCY_HELD] === true) return 'residencyHeld';
+  return 'hidden';
+}
 export function updateStreamingCensus(owner, sampledAtS = performance.now() / 1000) {
   const state = owner && owner.state;
   const render = state && state.render;
@@ -2955,6 +3065,7 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
   let onScreenStandIns = 0;
   let solidUndrawn600 = 0;
   const standIns = [];
+  const solidUndrawn = [];
   for (const entity of entities.values()) {
     if (!entity || entity.alive === false || entity.id === state.playerId) continue;
     // A body riding inside another one has no picture yet: it is neither late nor a stand-in.
@@ -2977,7 +3088,28 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
     const draws = _streamCensusDraws(mesh);
     const isStandIn = draws.real === 0 && draws.standIn > 0;
     const undrawn = draws.real === 0 && draws.standIn === 0;
-    if (solid && d !== null && d < STREAM_CENSUS_CONTACT_WU && undrawn) solidUndrawn600++;
+    if (solid && d !== null && d < STREAM_CENSUS_CONTACT_WU && undrawn) {
+      solidUndrawn600++;
+      if (solidUndrawn.length < 12) {
+        const data = mesh && mesh.userData ? mesh.userData : {};
+        solidUndrawn.push({
+          id: entity.id,
+          type: entity.type,
+          def: (entity.data && (entity.data.defId || entity.data.typeId || entity.data.placeId)) || null,
+          distance: Math.round(d),
+          gate: _streamCensusUndrawnGate(mesh),
+          pipelinesPending: data.pipelinesPending === true,
+          geometryPending: data.geometryPending === true,
+          authoredPending: isAuthoredPendingStatus(data.authoredAssetState),
+          residencyHeld: data[RESIDENCY_HELD] === true,
+          hidden: _streamCensusHidden(mesh),
+          mesh: !!mesh,
+          visible: !!(mesh && mesh.visible !== false),
+          authoredAssetState: data.authoredAssetState || null,
+          presentationTier: entity.activity && entity.activity.presentationTier || null,
+        });
+      }
+    }
     if (entity.type === 'ship') {
       let rec = shipTrack.get(entity.id);
       // Ids are recycled: a new life in an old id is a new record, or its first hull would be
@@ -3038,6 +3170,7 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
     contactHorizonWU: STREAM_CENSUS_CONTACT_WU,
     onScreenStandIns,
     solidUndrawn600,
+    solidUndrawn,
     standIns,
     ships,
     queue,
@@ -4523,7 +4656,8 @@ export function entityIsOnReadableGlass(entity, state) {
  * the live readable runway are already owed by the picture; ambient spawns remain poll-driven.
  */
 export function spawnedEntityNeedsImmediateMesh(entity, state) {
-  if (!entity || entity.alive === false || !state) return false;
+  if (!entity || entity.alive === false || entity.collides === false || !state
+      || !STREAM_CENSUS_SOLID_TYPES.has(entity.type)) return false;
   return isFirstFlightProtectedEntity(entity)
     || entityIsExplicitRenderFocus(entity, state)
     || entityIsOnReadableGlass(entity, state);
@@ -4610,9 +4744,35 @@ function entityIsOnDeadlineGlass(entity, state) {
  * existing approach-aware time-to-glass query (relative velocity, ledger rows, camera lead) so
  * there is one predictor, not two.
  */
+export function entityInsideNearSolidDeadlineBand(entity, state) {
+  if (!entity || entity.alive === false || entity.collides === false || !state
+      || !STREAM_CENSUS_SOLID_TYPES.has(entity.type)) return false;
+  const player = playerEntityForRenderState(state);
+  if (!player || !player.pos || !entity.pos) return false;
+  const dx = (Number(entity.pos.x) || 0) - (Number(player.pos.x) || 0);
+  const dz = (Number(entity.pos.z) || 0) - (Number(player.pos.z) || 0);
+  const distance = Math.hypot(dx, dz);
+  if (!Number.isFinite(distance)) return false;
+  const radius = Math.max(0, Number(entityVisualCullRadius(entity, entity.mesh)) || Number(entity.radius) || 0);
+  if (distance <= Math.max(STREAM_CENSUS_CONTACT_WU, radius)) return true;
+  if (distance <= 0) return true;
+  const relVx = (Number(player.vel && player.vel.x) || 0) - (Number(entity.vel && entity.vel.x) || 0);
+  const relVz = (Number(player.vel && player.vel.z) || 0) - (Number(entity.vel && entity.vel.z) || 0);
+  const closingSpeed = Math.abs((dx * relVx + dz * relVz) / distance);
+  const reach = Math.max(
+    STREAM_CENSUS_CONTACT_WU,
+    Math.max(0, closingSpeed) * RESIDENCY_LOOKAHEAD_S + radius,
+  );
+  if (globalThis.__SF_DEBUG_NEAR_BAND__) console.log(near-band,{distance,radius,relVx,relVz,closingSpeed,reach,type:entity.type,collides:entity.collides,has:STREAM_CENSUS_SOLID_TYPES.has(entity.type),player:!!player});
+  return distance <= reach;
+}
+
 function entityPredictedOnDeadlineGlass(entity, state, env = null) {
   if (!entity || entity.alive === false || !state) return false;
   if (entityIsOnDeadlineGlass(entity, state)) return true;
+  // Near and solid is deadline work even when the camera rectangle has not caught it:
+  // a body the player can hit inside the contact horizon may never arrive unready.
+  if (entityInsideNearSolidDeadlineBand(entity, state)) return true;
   let seconds = Infinity;
   try {
     seconds = entityTimeToGlassSeconds(
@@ -4689,7 +4849,7 @@ function admissionSubjectIsOnDeadlineGlass(subject, state) {
     const entity = state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(id)
       : null;
-    if (entity) return entityIsOnDeadlineGlass(entity, state);
+    if (entity) return entityPredictedOnDeadlineGlass(entity, state);
   }
   return false;
 }
@@ -13640,6 +13800,15 @@ export const render = {
           if (admissionOptions.debugBy === 'entity-mesh-mount'
               && (!survivalRunHoldsArena(state) || subject?.userData?.kind === 'pickup')) {
             return Promise.resolve({ skipped: true, reason: 'opening-scene-census-owns-mounted-root' });
+          }
+          // Swarm's mounted entities are part of the run content manifest: admit the real
+          // bound root behind the shell instead of trusting a same-family stock exemplar.
+          // The join keeps the opening scene census from compiling it twice.
+          if (subject && admissionOptions.debugBy === 'entity-mesh-mount' && survivalRunHoldsArena(state)) {
+            return admitSubjectPipelines(subject, preReleaseLaneOptions({
+              ...admissionOptions,
+              joinOutstanding: true,
+            }, 'entity-mesh-mount'));
           }
           if (subject) void admitSubjectPipelines(subject,
             preReleaseLaneOptions(admissionOptions, admissionOptions.debugBy ?? 'late-opening-loading'));
@@ -26737,6 +26906,8 @@ export const render = {
       ...planFoundryGeologyReserve(carriedGeology, foundryGeologyReserveOptions(this)),
       ...(foundryPlan?.rows ?? []),
     ]);
+    const manifest = buildRunContentManifest(state, wavePlan, rows);
+    state.render.runContentManifest = manifest;
     const wave = wavePlan?.swarm?.wave ?? Math.max(1, run.wave || 0);
     if (!rows.length) {
       recordOpeningCookStep(state.render, 'live.foundryFlightReserve', reserveStarted, 'skipped', {
@@ -26766,6 +26937,16 @@ export const render = {
       if (active()) ({ done, result } = await runPass());
     }
     if (isStale()) return null;
+    if (result) {
+      manifest.preparation = {
+        target: result.target,
+        staged: result.staged,
+        missing: result.missing,
+        shipTarget: result.shipTarget,
+        shipStaged: result.shipStaged,
+        shipMissing: result.shipMissing,
+      };
+    }
     const refusalCounts = new Map();
     for (const row of result?.rows || []) {
       if (row.staged < row.target && row.stageRefusal) {
@@ -32045,7 +32226,10 @@ export const render = {
             && (_submitVisibilityOptions.pipelinesPending === true
                 || _submitVisibilityOptions.geometryPending === true
                 || _submitVisibilityOptions.authoredPending === true)) {
-          this._residencyManager?.noteRefusedDraw?.(mesh, 'submit-pending');
+          this._residencyManager?.noteRefusedDraw?.(mesh,
+            _submitVisibilityOptions.pipelinesPending === true ? 'submit-pipelines-pending'
+              : _submitVisibilityOptions.geometryPending === true ? 'submit-geometry-pending'
+                : 'submit-authored-pending');
         }
         const visibilityChanged = !(!posed && protectedRoot)
           && applyEntityMeshVisibility(mesh, wantsVisible);
@@ -32407,7 +32591,10 @@ export const render = {
             && (_submitVisibilityOptions.pipelinesPending === true
                 || _submitVisibilityOptions.geometryPending === true
                 || _submitVisibilityOptions.authoredPending === true)) {
-          this._residencyManager?.noteRefusedDraw?.(mesh, 'submit-pending');
+          this._residencyManager?.noteRefusedDraw?.(mesh,
+            _submitVisibilityOptions.pipelinesPending === true ? 'submit-pipelines-pending'
+              : _submitVisibilityOptions.geometryPending === true ? 'submit-geometry-pending'
+                : 'submit-authored-pending');
         }
         const visibilityChanged = !(!posed && protectedRoot)
           && applyEntityMeshVisibility(mesh, wantsVisible);

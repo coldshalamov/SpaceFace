@@ -197,6 +197,9 @@ const REFUSAL_REASON_KEY = {
   'program-not-linked': 'compile',
   'presented-detach': 'detach',
   'submit-pending': 'submit',
+  'submit-pipelines-pending': 'submitPipelines',
+  'submit-geometry-pending': 'submitGeometry',
+  'submit-authored-pending': 'submitAuthored',
 };
 
 function attributeByteLength(attribute) {
@@ -511,6 +514,9 @@ export function createResidencyManager(options = {}) {
     counters.refusedDraws += 1;
     const key = REFUSAL_REASON_KEY[reason] || 'other';
     counters.refusedByReason[key] = (counters.refusedByReason[key] || 0) + 1;
+    if (key === 'submitPipelines' || key === 'submitGeometry' || key === 'submitAuthored') {
+      counters.refusedByReason.submit = (counters.refusedByReason.submit || 0) + 1;
+    }
     if (wasEverPresented(object)) {
       counters.presentedRefusedDraws += 1;
       if (object.__sfPresentedRefusalCounted !== true) {

@@ -236,8 +236,8 @@ test('live entity view sync hides off-runway roots through the helper', async ()
     'the appearance bind commit cannot restore visibility over a live residency hold');
   assert.match(source, /mesh\.__sfResidencyProtected = true/,
     'the submit pass latches packed-flag protected roots for the manager');
-  assert.match(source, /noteRefusedDraw\?\.\(mesh, 'submit-pending'\)/,
-    'a presented root hidden by a pending latch is counted as a draw-point refusal');
+  assert.match(source, /noteRefusedDraw\?\.\(mesh,[\s\S]*?'submit-pipelines-pending'[\s\S]*?'submit-geometry-pending'[\s\S]*?'submit-authored-pending'\)/,
+    'a presented root hidden by a pending latch is counted and split by cause');
   assert.doesNotMatch(source, /noteRefusedDraw\?\.\(mesh, 'submit-pending', true\)/,
     'presentation is derived from the drawable, never a caller constant');
   assert.match(source, /this\.state\.mode === 'flight' && retainShownCameraGlass\(\{/);

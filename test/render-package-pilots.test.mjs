@@ -427,6 +427,8 @@ test('retail exact presented program selection preserves ordered passes, handbac
     const pilot = mesh('pilot', oldMaterial, -1);
     const escort = mesh('escort', oldMaterial, 1);
     const arrival = mesh('arrival', newActorMaterial, 0);
+    pilot.userData.authoredAssetState = 'authored';
+    arrival.userData.authoredAssetState = 'authored';
     pilot.renderOrder = 1;
     escort.renderOrder = 2;
     arrival.renderOrder = 3;
@@ -476,23 +478,26 @@ test('retail exact presented program selection preserves ordered passes, handbac
 
       const beforeSwap = links;
       const handback = frame({ mutate: () => { pilot.material = nextMaterial; }, normals: false });
-      assert.deepEqual(handback, steady.slice(0, 3), 'pending fit retains its earlier GPU program');
-      assert.equal(links, beforeSwap, 'late fit never links in the presented frame');
+      assert.deepEqual(handback.map(([pass, name]) => [pass, name]), steady.slice(0, 3).map(([pass, name]) => [pass, name]),
+        'a pending fit still draws the body in place');
+      assert.equal(links, beforeSwap + 1, 'a manifest miss links the correct material once and is counted');
+      assert.notEqual(handback[1][2], steady[1][2], 'the draw uses the new correct material, not the old fallback');
       assert.deepEqual(queued, [pilot]);
       frame({ presented: false });
       const fitted = frame();
-      assert.notEqual(fitted.find(([pass, name]) => pass === 'color' && name === 'pilot')[2], handback[1][2]);
+      assert.equal(fitted.find(([pass, name]) => pass === 'color' && name === 'pilot')[2], handback[1][2]);
 
       const beforeArrival = links;
-      // Add after the scene readiness scan to exercise the real late-draw gate.
+      // Add after the scene readiness scan to exercise the real late-draw assertion.
       let refused, released;
       renderer.setRenderTarget(colorTarget);
       guard.hide(scene, colorTarget);
       try {
         scene.add(arrival);
         refused = frame({ presented: false, normals: false });
-        assert.equal(refused.some(([, name]) => name === 'arrival'), false);
-        assert.equal(links, beforeArrival);
+        assert.equal(refused.some(([, name]) => name === 'arrival'), true,
+          'a near body is never blanked while its missed program links');
+        assert.equal(links, beforeArrival + 1);
         now = 1600;
         released = frame({ presented: false, normals: false });
       } finally {
@@ -500,16 +505,16 @@ test('retail exact presented program selection preserves ordered passes, handbac
         guard.restore();
       }
       assert.equal(released.some(([pass, name]) => pass === 'color' && name === 'arrival'), true);
-      assert.equal(renderer.__sfCompileFailOpen, 1);
+      assert.equal(renderer.__sfCompileFailOpen | 0, 0, 'there is no delayed fail-open path');
       assert.equal(links, beforeArrival + 1);
 
       retireScenePipelineReadinessPrograms(renderer);
       canvas.emit('webglcontextlost', { preventDefault() {} });
-      assert.deepEqual(frame(), []);
+      assert.deepEqual(frame(), [], 'a lost context still refuses the draw');
       canvas.emit('webglcontextrestored');
       const beforeRecovery = links;
-      assert.deepEqual(frame(), []);
-      assert.equal(links, beforeRecovery, 'recovery invalidates the earlier warm proof');
+      assert.deepEqual(frame().map(([pass, name]) => [pass, name]), steady.map(([pass, name]) => [pass, name]));
+      assert.ok(links > beforeRecovery, 'restored missing variants link once rather than blanking the body');
       frame({ presented: false });
       const recovered = frame();
       assert.deepEqual(recovered.map(([pass, name]) => [pass, name]), steady.map(([pass, name]) => [pass, name]));

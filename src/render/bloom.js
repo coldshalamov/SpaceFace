@@ -1762,6 +1762,15 @@ function installUnreadyDrawGuard(renderer) {
     }
     return previous;
   }
+  function authoredDrawBody(object) {
+    for (let node = object; node; node = node.parent) {
+      const data = node.userData;
+      if (!data) continue;
+      if (data.authoredAssetState || data.authoredVisualRoot || data.spacefaceRenderPackage
+          || data.foundryPreparedRecipeKey != null) return true;
+    }
+    return false;
+  }
   function unreadyDrawGuard(camera, scene, geometry, material, object, group) {
     // Three already ran object/material before-hooks. Its instance renderer skips
     // zero counts only after program/uniform/binding work; avoid that work here.
@@ -1828,6 +1837,7 @@ function installUnreadyDrawGuard(renderer) {
       // No properties state (a bare test renderer) draws as today; a real renderer always
       // answers, so a cold material is queued rather than linked in-frame.
       let compiled = !uploadBlocked && (!exactSelection || result !== false);
+      let compiledContextDead = false;
       try {
         if (!uploadBlocked && !exactSelection && props && typeof props.get === 'function') {
           const rec = props.get(material);
@@ -1864,6 +1874,7 @@ function installUnreadyDrawGuard(renderer) {
               // selected wrapper before first-use discovery can block this draw.
               // Three caches ready=true; warm draws issue no new GL readiness query.
               compiled = !!variant && !programWrapperDead(drawGuardGl, variant);
+              if (variant && programWrapperDead(drawGuardGl, variant)) compiledContextDead = true;
               if (compiled && typeof variant.isReady === 'function') {
                 try { compiled = variant.isReady() === true; } catch (_) { compiled = false; }
               }
@@ -1898,9 +1909,15 @@ function installUnreadyDrawGuard(renderer) {
       } catch (_) { /* draw as today */ }
       if (!compiled) {
         renderer.__sfMarkCaptureDrawUnready?.();
+        if (compiledContextDead
+            || (drawGuardGl && typeof drawGuardGl.isContextLost === 'function' && drawGuardGl.isContextLost())) {
+          return undefined;
+        }
         // Prefer keeping the already-drawn body on its last proven material over refusing
         // the draw: blanking a body the player is watching is the worse failure.
-        const fallback = presentedColor ? presentedFallbackMaterial(object, geometry, group, material, props) : null;
+        const fallback = presentedColor && !authoredDrawBody(object)
+          ? presentedFallbackMaterial(object, geometry, group, material, props)
+          : null;
         const fallbackDetached = fallback && preparePresentedDraw(renderer, geometry, fallback);
         if (fallbackDetached) queuePresentedDetachRehydrate(renderer, { geometry, material: fallback });
         if (fallback && !fallbackDetached) {
@@ -1927,47 +1944,24 @@ function installUnreadyDrawGuard(renderer) {
           residency?.noteRefusedDraw?.(object, 'presented-detach');
           return undefined;
         }
-        // Bounded fail-open: if admission cannot produce a program for this drawable (a
-        // detached boundary, a throw in the compile lane), a permanently invisible part is
-        // worse than one brick. A wall deadline keeps the bound honest at any frame rate.
-        // Every refusal is counted; the eventual fail-open has its own counter.
-        const nowMs = guardNow();
-        let firstRefusedAt = Number(object.__sfCompileRefusedAt);
-        // A stale clock from an earlier swap must not make the first refusal of a later one
-        // fail open immediately. Reset per material and after a quiet gap; continuous refusals
-        // keep their original first-refusal deadline so a stuck lane still releases.
-        const lastRefusedAt = Number(object.__sfCompileRefusedLastAt);
-        if (!Number.isFinite(firstRefusedAt) || firstRefusedAt < 0
-            || object.__sfCompileRefusedMaterial !== material
-            || !Number.isFinite(lastRefusedAt)
-            || (nowMs - lastRefusedAt) > COMPILE_REFUSAL_FAIL_OPEN_MS * 4) {
-          firstRefusedAt = nowMs;
-          object.__sfCompileRefusedAt = firstRefusedAt;
-        }
-        object.__sfCompileRefusedMaterial = material;
-        object.__sfCompileRefusedLastAt = nowMs;
-        if (nowMs - firstRefusedAt < COMPILE_REFUSAL_FAIL_OPEN_MS) {
-          renderer.__sfCompileRefusalCount = (renderer.__sfCompileRefusalCount | 0) + 1;
-          if (gated) residency.noteRefusedDraw?.(object, 'program-not-linked');
-          const admissionData = data || (material.userData = {});
-          // Same material stamp dedupe as hideIfProgramUnready: one admission
-          // in flight per material while the draw keeps being skipped.
-          const queueAdmission = renderer.userData && renderer.userData.spacefaceQueuePipelineAdmission;
-          if (admissionData.__sfPipelineAdmission !== true && typeof queueAdmission === 'function') {
-            admissionData.__sfPipelineAdmission = true;
-            Promise.resolve(queueAdmission(object))
-              .catch(() => null)
-              .finally(() => { admissionData.__sfPipelineAdmission = false; });
-          }
-          return undefined;
+        // The run manifest is supposed to make this branch unreachable. When it still
+        // happens, the correct material links once here and the miss is counted as the
+        // assertion failure it is — never hide the body, and never paint an authored body
+        // with last-frame's wrong material.
+        renderer.__sfCompileRefusalCount = (renderer.__sfCompileRefusalCount | 0) + 1;
+        if (gated) residency.noteRefusedDraw?.(object, 'program-not-linked');
+        const admissionData = data || (material.userData = {});
+        const queueAdmission = renderer.userData && renderer.userData.spacefaceQueuePipelineAdmission;
+        if (admissionData.__sfPipelineAdmission !== true && typeof queueAdmission === 'function') {
+          admissionData.__sfPipelineAdmission = true;
+          Promise.resolve(queueAdmission(object))
+            .catch(() => null)
+            .finally(() => { admissionData.__sfPipelineAdmission = false; });
         }
         object.__sfCompileRefusedAt = -1;
         object.__sfCompileRefusedLastAt = -1;
         object.__sfCompileRefusedMaterial = null;
         object.__sfCompileRefusals = 0;
-        renderer.__sfCompileFailOpen = (renderer.__sfCompileFailOpen | 0) + 1;
-        // Preserve the timed recovery for an actor with no usable material.
-        // The counter identifies the frame that had to pay for the escape.
         if (exactSelection) result = inner.call(this, camera, scene, geometry, material, object, group);
       } else {
         object.__sfCompileRefusedAt = -1;
