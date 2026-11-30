@@ -158,7 +158,7 @@ owner names in the current brief (memory: owner-rule-seats-2026-11-28).
    veil waits on, parallel shader compile (KHR_parallel_shader_compile + compileAsync), the persisted
    program-binary cache, decode/parse off main, and stop the veil from holding for work that can stream.
 5. Finish the queued packets (section 2), then FOUNDRY-READ-1 and IMPACT-LOOK-1 on Neon.
-6. Flip `ADAPTIVE_PACE_DEFAULT` to true only after PACE-PREP-1 + CLOCK-KILL-1 land and a frame strip at
+6. **SUPERSEDED (owner rule S3, ledger [26](26_OWNER_DIRECTIONS_LEDGER.md)):** never flip `ADAPTIVE_PACE_DEFAULT` to true — no runtime adaptive quality. The pace code stays dormant/off. (Formerly: flip only after PACE-PREP-1 + CLOCK-KILL-1 land and a frame strip at
    real rate shows bolts still smooth while the pace ramps.
 7. Decide the picture route (one matched window-vs-packet comparison on the round-6 tape), delete the loser;
    then consolidate the readiness systems (one residency owner with an encounter-driven manifest:
@@ -235,7 +235,7 @@ owner names in the current brief (memory: owner-rule-seats-2026-11-28).
 
 ## 8. Ideas worth building (beyond the queued packets)
 
-- Turn the adaptive pace on (unnamed) once its prerequisites land; pair the ramp with thruster stretch
+- **SUPERSEDED (owner rule S3):** do NOT turn the adaptive pace on — ~~pair the ramp with thruster stretch~~ (cancelled 2026-11-30: no runtime adaptive quality; F2.11 cancelled, see [24](24_FINISH_PROGRAM.md)). The ramp stays dormant/off.
   and a slight music low-pass so a heavy fight feels like an adrenaline rush without text.
 - Make the player's ship the best-lit object on screen (warm rim key, readable engine glow, contact
   shadow on the deck) instead of any marker.

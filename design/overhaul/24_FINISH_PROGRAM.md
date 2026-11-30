@@ -57,7 +57,7 @@ we know about players and video games." What the game is: [01_THE_GAME.md](01_TH
 | F2.8 | **Readable rewards:** room/environment kills visibly pay more than gun kills (law 3); XP and level-up pacing tuned for the first hour; payouts never happen without a cause (R11 causality) | the reason to play the physics game | 1 | low |
 | F2.9 | **Composed difficulty:** rounds are episodes of distinct kinds (R19), a real boss at 5 and 10 with one telegraphed attack each (force on surfaces, no rings), difficulty from composition not body count | the run has a shape | 2 | medium |
 | F2.10 | **Settings that respect players:** Low/Med/High chosen once (doc 23 R10), remapping, subtitles/captions, colour-blind-safe damage cues, screen-shake slider, UI scale; defaults that look good | accessibility and comfort | 1 | low |
-| F2.11 | **The adrenaline slowdown, unnamed** (owner's idea): once main-thread and sim budgets have headroom, enable the existing adaptive pace (floor 0.88) as an authored feel with thruster stretch and a slight music low-pass; never a UI label | intensity without chaos | 1 | medium (feel) |
+| F2.11 | **CANCELLED — the adrenaline slowdown stays off** (owner rule S3, [26](26_OWNER_DIRECTIONS_LEDGER.md): no runtime adaptive quality, one preset). The adaptive-pace code stays dormant behind `ADAPTIVE_PACE_DEFAULT=false` (wired through `bulletTime`, never engaging); do not enable it without a new owner ruling | — | — | — |
 | F2.12 | **Performance overlay for the owner:** one key shows doc 23's per-system lines live (reads S10); helps him report what he sees | faster diagnosis | 0.5 | ~0 |
 
 ## F3 — Content completion (after F1 says what is thin)
