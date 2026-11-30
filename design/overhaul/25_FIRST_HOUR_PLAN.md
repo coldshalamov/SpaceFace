@@ -178,7 +178,11 @@ design/program/experience-commissions/12_SWARM_THE_PIT.md.
 ## J. Final stretch (tomorrow afternoon)
 - J1 ☐ Freeze a commit: playable 18/18 ×3, check:sim, gate ×3, door-route capture, Adventure capture.
 - J2 ☐ Final fresh-eyes playthrough of both modes; fix only blockers after this point.
-- J3 ☐ Owner checklist: quiet machine (no agents/Cursor), AC power, one warm-up launch, preset.
+- J3 ☐ Owner checklist: quiet machine (no agents/Cursor), AC power, one warm-up launch, preset; launch with the
+  PLAYER launcher (lean build, measured-best runtime), never the dev path.
+- J4 ☐ PLAYER-BUILD-1 (owner 2026-11-30): one dev flag strips recorders/census/journals/probe hooks from a bundled
+  player build; `Play SpaceFace.bat` (lean, runtime picked by measurement: Electron vs Chrome --app vs Edge) and
+  `SpaceFace Dev.bat` (every tool). Seat: the waste-hunt Opus agent continues into it.
 
 ## Deferred until after the show
 Doc 23 R12–R19 big structure (contracts, world feed, render world, effects system, post merge), WebGPU, 60 fps
