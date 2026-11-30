@@ -143,6 +143,32 @@ gates, startup residency, instance pools, LOD) — four can hide the same object
   consolidation after the show.
 - I7 ☐ docs/ORIENTATION.md + docs/MODULE_MAP.md refreshed so a new agent finds the owner of any system in one read.
 
+## K. Every place commits to what it is (ruling R26, owner 2026-11-30)
+Owner: bounded places have gravity, open space is space; hill-climb each place to the experience it reaches for.
+Experience audit (Opus, 2026-11-30) ranked the gaps; Swarm design of record is
+design/program/experience-commissions/12_SWARM_THE_PIT.md.
+- K1 ◐ FOUNDRY-HALL-1 (Opus builder): one fixed enclosed hall, blast doors ("Doors Open" made literal), arrivals
+  through doors, floor to the walls, no sky, obstacle course, foundry mass bodies, freight lane through wall tunnels,
+  surface finish; look target = the Swarm loading art. Also per-arena throwable families (Cryo ice, Sluice slag,
+  Mill ore, Storm reef metal) — the roll ignored the arena.
+- K2 ☐ FLOOR-GRAVITY-1 (after K1): real Rapier 3D gravity for loose bodies in the Foundry; no-jank bar or it ships off.
+- K3 ◐ OPTIC-LOOK-1 (ember, queued): the optic lattice ("helios fuse") — white octahedra + crushed-albedo navy rocks —
+  gets an authored crystal, fake refraction, a spent look and a real absorber stone.
+- K4 ☐ SWARM-FIRST-RUN-1 (ember, queued): door offers only real rooms (Ceres/Tethys off until real — lead decision,
+  reversible); level-up picks wait for the breath (rulings decision #1; today it freezes the fight 17 s in); one word
+  "Round"; round 1–5 words true to the room; Kiln hosts round start/clear/boss/Run Over.
+- K5 ☐ ADV-HARBOUR-1 (devin3, queued): the harbour in frame at first control (station, lights, traffic); a lit station
+  approach (no ring arc); berth prompt clears on dock; Helios painting behind the station screen; no Continue on a
+  fresh save; one gate-jump wording; recommend a Line job first if it works end to end.
+- K6 ☐ Title promises "everything has mass" but shows a parked ship: an attract loop with the engine fighting behind
+  the menu (M — after the queue clears).
+- K7 ☐ Speed reads only from the dial in open space: verify parallax dust is visible at cruise (S).
+- K8 ☐ Sound is all generated synth; music on by default at 0.32 — set the level for the show (J checklist).
+- After the show (L): every other Swarm arena commits to inside or outside (interiors Sluice/Storm/Mill/Hive reuse
+  the hall + gravity; open rooms Ceres/Lagrange/Cryo/Tethys lose the floor and gain a physical edge); per-arena
+  round-5 bosses; Kiln portrait + voice; first travel commits to flying through the gate with a sector vista on
+  arrival; a real pirate on the first haul lane.
+
 ## J. Final stretch (tomorrow afternoon)
 - J1 ☐ Freeze a commit: playable 18/18 ×3, check:sim, gate ×3, door-route capture, Adventure capture.
 - J2 ☐ Final fresh-eyes playthrough of both modes; fix only blockers after this point.
