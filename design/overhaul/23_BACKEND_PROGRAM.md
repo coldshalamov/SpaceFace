@@ -203,3 +203,11 @@ look right. Not done: GPU-process malloc ~1.5 GB, renderer partition_alloc ~0.67
 < 2 GB unmet. Owed: a quiet-machine `check:backend` on this commit — its busy capture (49 ships, other load 0.12, other
 lanes' edits in the tree) read callback p50 19.7 ms / world pace 0.963, in line with ship count but not a clean read;
 revert the per-draw-uniform part if a quiet run shows the callback regressed.
+
+**HUD-NATIVE-1 partial (6087e5104e, Devin lane, reviewed and pushed):** target micro-bars on a fixed 96×24 instrument
+(one transform per bar, no per-frame SVG resize), speed-dial needle/visor/halo writes only on change, cursor classes
+only on mode change, `contain: layout style` on moving markers and independent flight panels (no paint containment:
+marker glow overflows). Native time outside the callback 6.86 → 6.47 ms/frame (owner-ab), HUD DOM mutations 47.7 →
+40.7 per frame; bench shots unchanged (pixel diff confined to the easing speed dial). The 2 ms target needs a redesign:
+~40 genuine per-frame mutations remain (world markers, contact rows, instruments) — doc 23 W3 (canvas HUD layer) or one
+batched compositor-only marker layer.
