@@ -82,6 +82,7 @@ const STATION_DEF = new Map(SECTORS.flatMap((sector) => (
 
 const RISK_LABEL = ['Routine', 'Low', 'Elevated', 'High', 'Severe', 'Severe'];
 const FIRST_TRADE_SOURCE = 'firstTradeContract';
+const WARM_CARGO_SOURCE = 'warmCargoContract';
 const ONBOARDING_CHOICE_SOURCE = 'onboardingChoice';
 
 const mid = (m) => (m && (m.id != null ? m.id : m.missionId));
@@ -285,8 +286,17 @@ export function firstHourBoardOfferPresentation(state, offer) {
     const fallback = ['HAUL', 'BOUNTY', 'SURVEY'][choiceIndex] || 'CHOICE';
     return { label: String(authored.label || fallback).toUpperCase(), rank: choiceIndex, kind: 'choice' };
   }
+  if (offer.source === WARM_CARGO_SOURCE && choiceIds.length === 0) {
+    return { label: 'RECOMMENDED', rank: -2, kind: 'recommended' };
+  }
   if (offer.source === FIRST_TRADE_SOURCE && choiceIds.length === 0) {
-    return { label: 'RECOMMENDED', rank: -1, kind: 'recommended' };
+    // The mass-handling Ice Volatiles run is the first recommendation while it is posted. The old
+    // preloaded fuel-cell haul remains the fallback recommendation only when that Line job is absent.
+    const stationId = offer.stationId || (offer.params && offer.params.stationId);
+    const board = stationId && state.missions && state.missions.boards && state.missions.boards[stationId];
+    const warmPosted = !!(board && Array.isArray(board.slots)
+      && board.slots.some((row) => row && row.source === WARM_CARGO_SOURCE));
+    if (!warmPosted) return { label: 'RECOMMENDED', rank: -1, kind: 'recommended' };
   }
   return null;
 }
