@@ -640,6 +640,17 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
   opacity: 1;
 }
 #screens .sx-berth[data-k-stage="live"] .sxb-berth__plate { opacity: 0; }
+/* Helios is the harbour the opening names: its painted plate is the station screen's ground,
+   dimmed only by the frame veil, rather than a black dashboard backing. */
+#screens .sx-berth[data-station-id="station_helios"] .sxb-berth__plate {
+  background-image: url("../assets/ui/generated/stations/station_helios.webp");
+}
+/* Keep the painting present under the work surface: the veil darkens for type, but does not
+   re-create the black dashboard the painting was brought in to fix. */
+#screens .sx-berth[data-station-id="station_helios"] .sxb-veil {
+  background: radial-gradient(130% 110% at 34% 36%,
+    rgb(8 9 12 / .18) 0%, rgb(8 9 12 / .52) 58%, rgb(8 9 12 / .84) 100%);
+}
 
 #screens .sx-berth .sxb-tape {
   display: flex;

@@ -1588,6 +1588,11 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   function renderStatus() {
     syncKiteEntry();
     const s = state();
+    const dockedStationId = stationId();
+    if (rootEl && rootEl.dataset && rootEl.dataset.stationId !== dockedStationId) {
+      if (dockedStationId) rootEl.dataset.stationId = dockedStationId;
+      else delete rootEl.dataset.stationId;
+    }
     effects.credits(credits(s));
     const ship = playerEntity(s);
     const fuel = (s && s.fuel) || {};
