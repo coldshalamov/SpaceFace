@@ -220,6 +220,85 @@ function planDoors(at) {
   });
 }
 
+// ---- the gatehouse: round one's door, on camera -------------------------------------------------
+//
+// Owner (2026-11-30): round one's "Doors Open" happens ON camera. A roofed lift house stands on
+// the main floor just east of the start pocket with one big blast door facing the pilot; round
+// one's pack is lifted into its bay, the door's lamps spin up, it grinds open and the pack pours
+// out, holding just inside the room until the pilot acts. Later rounds use the perimeter doors.
+// Hall-local: the door face is FOUNDRY_GATEHOUSE.faceX east of the start pocket's centre line.
+export const FOUNDRY_GATEHOUSE = Object.freeze({
+  x: FOUNDRY_HALL_START.x + 360,
+  z: FOUNDRY_HALL_START.z,
+  hx: 60,
+  hz: 90,
+  top: 52,
+  wall: 10,
+  doorHalfWidth: 72,
+});
+/** The gatehouse door's room-side face (hall-local x). */
+export const FOUNDRY_GATE_FACE_X = FOUNDRY_GATEHOUSE.x - FOUNDRY_GATEHOUSE.hx;
+export const FOUNDRY_GATE_DOOR_ID = 'door_gate';
+/** A blast door's warning lamps spin up this long, then its leaves grind open over the next. */
+export const FOUNDRY_GATE_LAMP_S = 1.0;
+export const FOUNDRY_GATE_GRIND_S = 0.9;
+
+function gatehouseBlock(id, local, hx, hz, at) {
+  const radius = Math.hypot(hx, hz);
+  return {
+    id,
+    kind: 'block',
+    material: 'station',
+    hazardType: 'debris',
+    solid: true,
+    hall: true,
+    hallPiece: 'gatehouse',
+    pos: { x: at.x + local.x, z: at.z + local.z },
+    local: { x: local.x, z: local.z },
+    halfX: hx,
+    halfZ: hz,
+    top: FOUNDRY_GATEHOUSE.top,
+    radius,
+    collisionProxyManifest: {
+      schemaVersion: 1, id: `foundry:gatehouse:${Math.round(hx)}x${Math.round(hz)}`, referenceRadius: 'radius',
+      flags: { collides: true, renderable: false, targetable: false, radarVisible: false },
+      primitives: [{ kind: 'obb', id: 'body', x: 0, z: 0, angleDeg: 0, hx: hx / radius, hz: hz / radius }],
+    },
+  };
+}
+
+/** The gatehouse's walls (a bay open only through its door) and its door. */
+function planGatehouse(at) {
+  const g = FOUNDRY_GATEHOUSE;
+  const w = g.wall / 2;
+  const jamb = (g.hz - g.doorHalfWidth) / 2;
+  const solids = [
+    gatehouseBlock('foundry_gatehouse_n', { x: g.x, z: g.z - g.hz + w }, g.hx, w, at),
+    gatehouseBlock('foundry_gatehouse_s', { x: g.x, z: g.z + g.hz - w }, g.hx, w, at),
+    gatehouseBlock('foundry_gatehouse_e', { x: g.x + g.hx - w, z: g.z }, w, g.hz - g.wall, at),
+    gatehouseBlock('foundry_gatehouse_jamb_n', { x: FOUNDRY_GATE_FACE_X + w, z: g.z - g.doorHalfWidth - jamb }, w, jamb, at),
+    gatehouseBlock('foundry_gatehouse_jamb_s', { x: FOUNDRY_GATE_FACE_X + w, z: g.z + g.doorHalfWidth + jamb }, w, jamb, at),
+  ];
+  const local = { x: FOUNDRY_GATE_FACE_X, z: g.z };
+  const door = Object.freeze({
+    id: FOUNDRY_GATE_DOOR_ID,
+    side: 'gatehouse',
+    opening: true,
+    halfWidth: g.doorHalfWidth,
+    normal: Object.freeze({ x: -1, z: 0 }),
+    along: Object.freeze({ x: 0, z: 1 }),
+    local: Object.freeze(local),
+    pos: Object.freeze({ x: at.x + local.x, z: at.z + local.z }),
+  });
+  return { solids, door };
+}
+
+/** True when hall-local (x, z) with `pad` is on the gatehouse footprint. */
+function onGatehouse(x, z, pad = 0) {
+  const g = FOUNDRY_GATEHOUSE;
+  return Math.abs(x - g.x) <= g.hx + pad && Math.abs(z - g.z) <= g.hz + pad;
+}
+
 // ---- the machinery that fills the floor ------------------------------------------------------
 //
 // The floor is composed into working bays (a press shop, a furnace bay, rack aisles, conveyor
@@ -355,6 +434,8 @@ function obstacleFootprintClear(kind, x, z, yaw, spots) {
   if (Math.abs(x) + ex > HX - 120 || Math.abs(z) + ez > HZ - 120) return false;
   if (Math.abs(Math.abs(x) - PX) < ex + D + 110) return false;
   if (Math.abs(z - FOUNDRY_FREIGHT_LANE_Z) < ez + FOUNDRY_FREIGHT_STRIP_HALF + 110) return false;
+  const g = FOUNDRY_GATEHOUSE;
+  if (Math.abs(x - g.x) < ex + g.hx + 90 && Math.abs(z - g.z) < ez + g.hz + 90) return false;
   // A disc test against each keep-clear spot from the box's nearest point (not its circumcircle),
   // so a long rack or conveyor is not thrown out by a spot it only passes near.
   for (const s of spots) {
@@ -428,7 +509,8 @@ export function planFoundryHall({ at } = {}) {
   };
   const walls = planWallPieces(anchor);
   const tunnels = planTunnelPieces(anchor);
-  const doors = planDoors(anchor);
+  const gatehouse = planGatehouse(anchor);
+  const doors = [...planDoors(anchor), gatehouse.door];
   const obstacles = planObstacles(anchor, doors);
   return {
     at: anchor,
@@ -437,8 +519,9 @@ export function planFoundryHall({ at } = {}) {
     floorTopY: FOUNDRY_FLOOR_TOP_Y,
     start: { x: anchor.x + FOUNDRY_HALL_START.x, z: anchor.z + FOUNDRY_HALL_START.z },
     freightLane: { at: { x: anchor.x, z: anchor.z + FOUNDRY_FREIGHT_LANE_Z }, halfLength: FOUNDRY_FREIGHT_HALF_LENGTH },
-    solids: [...walls, ...tunnels, ...obstacles],
+    solids: [...walls, ...tunnels, ...gatehouse.solids, ...obstacles],
     doors,
+    gateDoor: gatehouse.door,
   };
 }
 
@@ -497,12 +580,15 @@ export function foundryHallFieldSpot(hall, x, z, radius = 0) {
   if (!foundryHallContains(hall, x, z, radius, 24)) return false;
   const r = Math.max(0, Number(radius) || 0);
   if (foundryHallOnFreightStrip(hall, z, r) || foundryHallOnPartition(hall, x, z, r + 24)) return false;
+  if (onGatehouse(x - hall.at.x, z - hall.at.z, r + 24)) return false;
   for (const door of hall.doors) {
     const dx = x - door.pos.x;
     const dz = z - door.pos.z;
     const across = Math.abs(dx * door.along.x + dz * door.along.z);
     const depth = dx * door.normal.x + dz * door.normal.z;
-    if (depth > -r && across < door.halfWidth + r + 30 && depth < 110 + r) return false;
+    // The gatehouse door opens beside the start pocket's court: its pack only needs a short apron.
+    const mouth = door.opening === true ? 40 : 110;
+    if (depth > -r && across < door.halfWidth + r + 30 && depth < mouth + r) return false;
   }
   return true;
 }
@@ -513,6 +599,17 @@ export function clampIntoFoundryHall(hall, pos, radius = 0, margin = 0) {
   const lx = Math.max(-(HX - r), Math.min(HX - r, pos.x - hall.at.x));
   const lz = Math.max(-(HZ - r), Math.min(HZ - r, pos.z - hall.at.z));
   return { x: hall.at.x + lx, z: hall.at.z + lz };
+}
+
+/** True when world (x, z) is inside the gatehouse bay (behind its door, under its roof). */
+export function foundryGatehouseBay(hall, x, z, radius = 0) {
+  if (!hall || !hall.at) return false;
+  const g = FOUNDRY_GATEHOUSE;
+  const r = Math.max(0, Number(radius) || 0);
+  const lx = x - hall.at.x;
+  const lz = z - hall.at.z;
+  return lx >= FOUNDRY_GATE_FACE_X + g.wall + r && lx <= g.x + g.hx - g.wall - r
+    && Math.abs(lz - g.z) <= g.hz - g.wall - r;
 }
 
 /** Doors nearer than this read as "just off the edge of the fight"; beyond it, distance costs. */
@@ -531,7 +628,7 @@ export function rankFoundryDoors(hall, from, toward) {
   const fz = from && Number.isFinite(from.z) ? from.z : hall.at.z;
   let want = Math.atan2((toward?.z ?? fz) - fz, (toward?.x ?? fx) - fx);
   if (!Number.isFinite(want)) want = 0;
-  const ranked = hall.doors.map((door, index) => {
+  const ranked = hall.doors.filter((door) => door.opening !== true).map((door, index) => {
     const dx = door.pos.x - fx;
     const dz = door.pos.z - fz;
     const a = Math.atan2(dz, dx);

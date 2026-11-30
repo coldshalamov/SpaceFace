@@ -4,7 +4,9 @@
 import { resolvePhysicsBodySpec, physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
-import { foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition, rankFoundryDoors } from '../data/foundryHall.js';
+import {
+  FOUNDRY_GATEHOUSE, foundryGatehouseBay, foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition, rankFoundryDoors,
+} from '../data/foundryHall.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 
 export const SWARM_ARRIVAL_GRACE_S = 2.5;
@@ -149,6 +151,12 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   const pilotFloor = SWARM_MIN_ARRIVAL_WU + 1e-6;
   const r = Math.max(0, finite(radius));
   const clearOptions = { ...options, skipHallPieces: true };
+  // Round one comes in through the gatehouse beside the start pocket: seat it inside the bay,
+  // behind the closed door, so the door opens on camera and the pack pours out.
+  if (hall.gateDoor && state?.run?.wave === 1) {
+    const seat = findGatehouseBaySeat(state, hall, r, pilot, pilotFloor, clearOptions, predicate);
+    if (seat) return seat;
+  }
   for (const door of rankFoundryDoors(hall, from, proposed)) {
     const mouthX = door.pos.x + door.normal.x * (r + 10);
     const mouthZ = door.pos.z + door.normal.z * (r + 10);
@@ -170,6 +178,29 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
       if (predicate && !predicate(pos)) continue;
       return pos;
     }
+  }
+  return null;
+}
+
+function findGatehouseBaySeat(state, hall, r, pilot, pilotFloor, clearOptions, predicate) {
+  const door = hall.gateDoor;
+  const g = FOUNDRY_GATEHOUSE;
+  const inward = { x: -door.normal.x, z: -door.normal.z };
+  const depthSpan = Math.max(0, 2 * (g.hx - g.wall) - 2 * r - 8);
+  const across = Math.max(0, g.hz - g.wall - r - 4);
+  for (let sample = 0; sample < DOOR_SEAT_SAMPLES; sample++) {
+    const t = ((sample * 0.7548776662466927) % 1);
+    const lane = ((sample * 0.5698402909980532) % 1) * 2 - 1;
+    const depth = g.wall + r + 4 + depthSpan * t;
+    const pos = {
+      x: door.pos.x + inward.x * depth + door.along.x * lane * across,
+      z: door.pos.z + inward.z * depth + door.along.z * lane * across,
+    };
+    if (!foundryGatehouseBay(hall, pos.x, pos.z, r)) continue;
+    if (pilot && Math.hypot(pos.x - pilot.x, pos.z - pilot.z) < pilotFloor + r) continue;
+    if (!swarmPlacementIsClear(state, pos, r, clearOptions)) continue;
+    if (predicate && !predicate(pos)) continue;
+    return pos;
   }
   return null;
 }

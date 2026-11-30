@@ -8,6 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FOUNDRY_FLOOR_TOP_Y, FOUNDRY_HALL_DOORS, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, FOUNDRY_HALL_START, FOUNDRY_PARTITION_X, FOUNDRY_TUNNEL_DEPTH, FOUNDRY_WALL_HALF_DEPTH, foundryHallContains, foundryHallEnclosed, planFoundryHall, rankFoundryDoors, foundryHallRoute, foundryHallOnPartition, FOUNDRY_PARTITION_GAPS, FOUNDRY_FREIGHT_LANE_Z,
+  FOUNDRY_GATE_FACE_X, foundryGatehouseBay,
 } from '../src/data/foundryHall.js';
 import { GATE_BEARINGS } from '../src/data/swarmArenaLayout.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../src/data/swarmMode.js';
@@ -75,13 +76,19 @@ test('the level is authored, five times the first hall, closed at every bearing,
   for (const door of hall.doors) {
     const lx = door.pos.x - at.x;
     const lz = door.pos.z - at.z;
+    if (door.opening === true) {
+      // Round one's gatehouse door: on the gatehouse's face, beside the start pocket.
+      assert.equal(door, hall.gateDoor);
+      assert.ok(Math.abs(lx - FOUNDRY_GATE_FACE_X) < 1e-9, 'the gate door is on the gatehouse face');
+      continue;
+    }
     const onOuter = Math.abs(Math.abs(lx) - FOUNDRY_HALL_HALF_X) < 1e-9 || Math.abs(Math.abs(lz) - FOUNDRY_HALL_HALF_Z) < 1e-9;
     const onPartition = Math.abs(Math.abs(Math.abs(lx) - FOUNDRY_PARTITION_X) - FOUNDRY_WALL_HALF_DEPTH) < 1e-9;
     assert.ok(onOuter || onPartition, `${door.id} sits on a wall face`);
     assert.ok(foundryHallContains(hall, door.pos.x + door.normal.x * 30, door.pos.z + door.normal.z * 30, 0),
       `${door.id} opens into the room`);
   }
-  assert.equal(FOUNDRY_HALL_DOORS.length, hall.doors.length);
+  assert.equal(FOUNDRY_HALL_DOORS.length + 1, hall.doors.length, 'the perimeter doors plus the gatehouse door');
   assert.ok(hall.doors.length >= 12, 'doors all round the level');
   assert.ok(FOUNDRY_WALL_HALF_DEPTH >= 12, 'walls are thick enough to bank off');
 });
@@ -235,4 +242,48 @@ test('live Foundry run: every arrival reaches a pilot parked in a wing', { timeo
     assert.ok(e.pos.x - hall.at.x > FOUNDRY_PARTITION_X,
       `${e.data.defId} ${e.id} reached the east wing (at ${Math.round(e.pos.x - hall.at.x)}, ${Math.round(e.pos.z - hall.at.z)})`);
   }
+});
+
+test('round one: the pack is lifted into the gatehouse, pours out the door on camera and holds until the pilot acts', { timeout: 240_000 }, async (t) => {
+  const { FOUNDRY_GATE_OPEN_S, FOUNDRY_GATE_HOLD_WU } = await import('../src/systems/foundryGate.js');
+  const { runtime, state, player } = await bootFoundrySwarm({ startWave: 1 });
+  t.after(() => runtime.dispose());
+  player.hull = player.hullMax = 1e7;
+  const hall = activeFoundryHall(state);
+  const door = hall.gateDoor;
+  assert.ok(door, 'the level has a gatehouse door');
+  const start = { x: player.pos.x, z: player.pos.z };
+  const toDoor = Math.hypot(door.pos.x - start.x, door.pos.z - start.z);
+  assert.ok(toDoor >= 250 && toDoor <= 340, `the gate door is beside the start pocket (${Math.round(toDoor)} WU)`);
+  const cohort = () => state.entityList.filter((e) => e.alive !== false && e.type === 'ship' && e.id !== player.id
+    && e.data && e.data.runCohort === 'survival');
+  // The first pack is in the bay, behind the closed door.
+  runtime.step(DT);
+  const first = cohort();
+  assert.ok(first.length >= 1, 'round one has its opening pack');
+  for (const e of first) assert.ok(foundryGatehouseBay(hall, e.pos.x, e.pos.z, 0), `wasp ${e.id} waits in the gatehouse bay`);
+  // It stays in the bay while the door's lamps spin up and the leaves grind open...
+  for (let i = 0; i < Math.floor((FOUNDRY_GATE_OPEN_S - 0.4) * 60); i++) { player.hull = 1e7; runtime.step(DT); }
+  for (const e of first) assert.ok(foundryGatehouseBay(hall, e.pos.x, e.pos.z, 0), 'nobody leaves before the door stands open');
+  // ...then pours out and holds just inside the room, on camera, while the pilot has not acted.
+  for (let i = 0; i < 6 * 60; i++) { player.hull = 1e7; runtime.step(DT); }
+  for (const e of first) {
+    const d = Math.hypot(e.pos.x - start.x, e.pos.z - start.z);
+    const out = (e.pos.x - door.pos.x) * door.normal.x + (e.pos.z - door.pos.z) * door.normal.z;
+    assert.ok(out > 20 && out < FOUNDRY_GATE_HOLD_WU + 80, `wasp ${e.id} holds just inside the door (${Math.round(out)} WU out)`);
+    assert.ok(d < 300, `wasp ${e.id} is close enough to read (${Math.round(d)} WU from the pilot)`);
+  }
+  // The pilot acts: the pack comes.
+  state.input.fire = true;
+  state.input.actions.fire = true;
+  for (let i = 0; i < 10; i++) { player.hull = 1e7; runtime.step(DT); }
+  state.input.fire = false;
+  state.input.actions.fire = false;
+  let closest = Infinity;
+  for (let i = 0; i < 4 * 60; i++) {
+    player.hull = 1e7;
+    runtime.step(DT);
+    for (const e of cohort()) closest = Math.min(closest, Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z));
+  }
+  assert.ok(closest < 120, `once the pilot acts the pack closes (${Math.round(closest)} WU)`);
 });

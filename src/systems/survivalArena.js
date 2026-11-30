@@ -158,6 +158,15 @@ const BURNING_STATUS_DURATION_TICKS = 120;
 // they do not stack a full contact receipt every tick. Matches the tumble-rake receipt cadence.
 const CRUSH_RECEIPT_COOLDOWN_TICKS = 30;
 
+
+/** Axis-aligned half extents of a Foundry level piece (machines carry them; wall plates derive them). */
+function foundryHallBoxOf(toy) {
+  if (Number.isFinite(toy.halfX) && Number.isFinite(toy.halfZ)) return { hx: toy.halfX, hz: toy.halfZ };
+  const w = Number(toy.halfWidth) || Number(toy.radius) || 0;
+  const d = Number(toy.halfDepth) || w;
+  const alongX = !toy.normal || Math.abs(toy.normal.z) > 0.5;
+  return alongX ? { hx: w, hz: d } : { hx: d, hz: w };
+}
 function finiteOf(value, fallback = 0) {
   return Number.isFinite(value) ? value : fallback;
 }
@@ -2438,7 +2447,10 @@ export const survivalArena = {
         ...(plate ? { foundryPlate: { referenceRadius: plate.referenceRadius,
           halfWidth: plate.halfWidth, halfDepth: plate.halfDepth, halfHeight: plate.halfHeight } } : {}),
         ...(toy.nocturne ? { nocturne: toy.nocturne } : {}),
-        ...(hall && toy.hallPiece ? { foundryHallPiece: toy.hallPiece, foundryHallSide: toy.side } : {}),
+        ...(hall && toy.hallPiece ? { foundryHallPiece: toy.hallPiece, foundryHallSide: toy.side,
+          // The piece's axis-aligned footprint, so steering avoids its real surface instead of a
+          // circumscribed disc (a long wall or press as a disc sealed every lane in a bay).
+          foundryHallBox: foundryHallBoxOf(toy) } : {}),
         propRole: typeof toy.propRole === 'string' ? toy.propRole : null,
         surfaceMaterial: typeof toy.material === 'string' && toy.material
           ? toy.material

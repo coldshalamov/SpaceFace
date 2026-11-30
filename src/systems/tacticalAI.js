@@ -14,6 +14,7 @@ import { createSG03ActionPort } from '../ai/sg03ActionPort.js';
 import { TacticalAIStack } from '../ai/stack.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { foundryHallRoute } from '../data/foundryHall.js';
+import { foundryGateHold } from './foundryGate.js';
 import { kilnbackDecision } from '../ai/kilnback.js';
 import { palletJackDecision } from '../ai/palletJack.js';
 import {
@@ -435,6 +436,11 @@ export function createTacticalAISystem({
     const hall = live ? activeFoundryHall(live) : null;
     return hall ? foundryHallRoute(hall, fromX, fromZ, toX, toZ, out) : false;
   }
+  // Round one's gatehouse hold in a closed level (src/systems/foundryGate.js).
+  function levelHold(entity, out) {
+    const live = ctxRef && ctxRef.state;
+    return live ? foundryGateHold(live, entity, out) : false;
+  }
   let stack = null;
   let inspection = null;
   let ctxRef = null;
@@ -464,7 +470,7 @@ export function createTacticalAISystem({
   // The pack brain (src/ai/pack/packBrain.js): one shared pass for every ordinary Swarm ship.
   // Production only — injected-port fixtures keep their historical stack-only behavior.
   let pack = null;
-  const packCtx = { bus: null, maneuverPort: null, levelRoute };
+  const packCtx = { bus: null, maneuverPort: null, levelRoute, levelHold };
 
   function ensureStack(state) {
     if (stack) return stack;

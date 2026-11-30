@@ -4,6 +4,7 @@ import {
   FOUNDRY_FLOOR_TOP_Y, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, FOUNDRY_HALL_SIDES, FOUNDRY_WALL_TOP_Y,
 } from '../../data/foundryHall.js';
 import { setBackdropSuppressed } from '../backdropSuppression.js';
+import { FOUNDRY_GATE_GRIND_S, FOUNDRY_GATE_LAMP_S } from '../../data/foundryHall.js';
 import { setCameraOccluderFloor } from '../cameraOccluders.js';
 import {
   FOUNDRY_LEVEL_LIGHT_POOLS, FOUNDRY_LEVEL_LIGHT_SPOTS, FOUNDRY_LEVEL_PLAN, FOUNDRY_LEVEL_SCORCH, FOUNDRY_POOL_Y,
@@ -54,8 +55,11 @@ const GANTRIES = [
 const HALL_LOCAL = new Map(FOUNDRY_LEVEL_PLAN.solids.map(toy => [toy.id, toy.local]));
 const LEVEL_ROWS = buildFoundryLevelRows(FOUNDRY_LEVEL_PLAN);
 // Doors: how long a door takes to grind open/shut, and how long it stays open after its last arrival.
-const DOOR_OPEN_S = 0.9;
+const DOOR_OPEN_S = FOUNDRY_GATE_GRIND_S;
 const DOOR_HOLD_S = 2.6;
+// A door's warning lamps spin up for this long before its leaves move (the gatehouse's round-one
+// pack waits in the bay until the door stands open: src/systems/foundryGate.js).
+const DOOR_LAMP_S = FOUNDRY_GATE_LAMP_S;
 const DOOR_ARRIVAL_REACH = 260;
 
 function doorTop(door) {
@@ -757,7 +761,7 @@ export function createFoundrySet(scene, {
   // Blast doors: two leaves (each with a chevron band) and two warning lamps per door, animated
   // in place from hall-local seats. One dynamic instanced draw for all leaves, one for all lamps.
   const doors = FOUNDRY_LEVEL_PLAN.doors.map(door => ({
-    door, open: 0, target: 0, closeAt: 0, top: doorTop(door),
+    door, open: 0, target: 0, closeAt: 0, lampsAt: 0, top: doorTop(door),
   }));
   const leaves = own(blocks(root, 'Foundry blast door leaves', simpleBox, steel,
     Array(doors.length * 4).fill(blank), true, false));
@@ -869,7 +873,11 @@ export function createFoundrySet(scene, {
             const dd = Math.hypot(lx - d.door.local.x, lz - d.door.local.z);
             if (dd < bestD) { bestD = dd; best = d; }
           }
-          if (best) { best.target = 1; best.closeAt = elapsed + DOOR_HOLD_S; }
+          if (best) {
+            if (best.target !== 1 && best.open < 0.001) best.lampsAt = elapsed;
+            best.target = 1;
+            best.closeAt = elapsed + DOOR_LAMP_S + DOOR_HOLD_S;
+          }
         }
       }
       // 3) The round's own bank plates stand on foundations down to the floor.
@@ -935,7 +943,11 @@ export function createFoundrySet(scene, {
       let ki = 0;
       for (const d of doors) {
         if (d.target === 1 && elapsed > d.closeAt) d.target = 0;
-        d.open = d.target > d.open ? Math.min(1, d.open + step) : Math.max(0, d.open - step);
+        // The lamps spin up first; the leaves only start to grind once they have warned.
+        const warned = d.target === 1 && elapsed - d.lampsAt >= DOOR_LAMP_S;
+        if (d.target === 1 ? warned : true) {
+          d.open = d.target > d.open ? Math.min(1, d.open + step) : Math.max(0, d.open - step);
+        }
         const eased = d.open * d.open * (3 - 2 * d.open);
         const door = d.door;
         const w = door.halfWidth;
@@ -957,7 +969,9 @@ export function createFoundrySet(scene, {
           leaves.setColorAt(li++, color.setHex(LEVEL_COLORS.hazard));
         }
         // Warning lamps over the door blink while it moves or stands open.
-        const lit = d.open > 0.001 && Math.floor(elapsed * 3) % 2 === 0;
+        // Blinking while warning, moving or standing open; the warning beat blinks faster.
+        const warning = d.target === 1 && d.open < 0.001;
+        const lit = (d.open > 0.001 || warning) && Math.floor(elapsed * (warning ? 6 : 3)) % 2 === 0;
         for (const s of [-1, 1]) {
           pose.position.set(door.local.x + door.along.x * s * (w + 12) + door.normal.x * 6, d.top + 2,
             door.local.z + door.along.z * s * (w + 12) + door.normal.z * 6);

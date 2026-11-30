@@ -68,6 +68,8 @@ const SURFACE_DECEL = 70;
 const SURFACE_MARGIN_WU = 10;
 const FIRE_RECHECK_TICKS = 6;
 const HAZARD_CLEARANCE = 22;
+// A box obstacle's nearest surface point is steered round as a small disc of this radius.
+const BOX_SURFACE_RADIUS = 4;
 const TTC_BRAKE_S = 1.5;
 const AVOID_HORIZON_S = 1.1;
 const BODY_SPEED_MIN = 120;
@@ -162,6 +164,7 @@ export class PackBrain {
     this.danger = new Float32Array(CONTEXT_SLOTS);
     this.choice = { x: 1, z: 0, danger: 0, interest: 0 };
     this.routePoint = { x: 0, z: 0 };
+    this.holdPoint = { x: 0, z: 0 };
     this.lastStats = { units: 0, thinks: 0, hazardQueries: 0 };
   }
 
@@ -372,12 +375,23 @@ export class PackBrain {
       const t = b.type;
       if (t === 'ship' || t === 'drone' || t === 'projectile' || t === 'pickup' || t === 'fieldEmitter'
         || t === 'fx') continue;
-      const r = steeringRadius(b);
-      if (r < 6) continue;
-      const dx = b.pos.x - e.pos.x; const dz = b.pos.z - e.pos.z;
+      // A fixed level piece (a wall, a press, a rack row) is a box: steer off its nearest surface
+      // point, not a disc round its corners (the disc sealed the lanes through a machine bay).
+      const box = b.data && b.data.foundryHallBox;
+      let cx = b.pos.x; let cz = b.pos.z;
+      let r;
+      if (box) {
+        cx = Math.max(b.pos.x - box.hx, Math.min(b.pos.x + box.hx, e.pos.x));
+        cz = Math.max(b.pos.z - box.hz, Math.min(b.pos.z + box.hz, e.pos.z));
+        r = BOX_SURFACE_RADIUS;
+      } else {
+        r = steeringRadius(b);
+        if (r < 6) continue;
+      }
+      const dx = cx - e.pos.x; const dz = cz - e.pos.z;
       const gap = Math.sqrt(dx * dx + dz * dz) - r;
       if (count < HAZARD_SLOTS) {
-        hz[count * 3] = b.pos.x; hz[count * 3 + 1] = b.pos.z; hz[count * 3 + 2] = r;
+        hz[count * 3] = cx; hz[count * 3 + 1] = cz; hz[count * 3 + 2] = r;
         count++;
       } else {
         // replace the farthest kept hazard
@@ -387,7 +401,7 @@ export class PackBrain {
           const kg = Math.sqrt(kx * kx + kz * kz) - hz[k * 3 + 2];
           if (kg > worstGap) { worstGap = kg; worst = k; }
         }
-        if (worst >= 0) { hz[worst * 3] = b.pos.x; hz[worst * 3 + 1] = b.pos.z; hz[worst * 3 + 2] = r; }
+        if (worst >= 0) { hz[worst * 3] = cx; hz[worst * 3 + 1] = cz; hz[worst * 3 + 2] = r; }
       }
     }
     rec.hzCount = count;
@@ -446,6 +460,13 @@ export class PackBrain {
     const leadT = clamp(dist / Math.max(60, cruise), 0, 1.6);
     const predX = px + pvx * leadT; const predZ = pz + pvz * leadT;
 
+    // A closed level's opening hold (the Foundry gatehouse, round one): ctx.levelHold is null
+    // elsewhere. A held hull keeps its approach phase and its guns cold.
+    const held = typeof ctx.levelHold === 'function' && ctx.levelHold(e, this.holdPoint) === true;
+    if (held) {
+      if (rec.phase !== PACK_PHASE.APPROACH) this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
+      rec.cooldownUntil = Math.max(rec.cooldownUntil, tick + 30);
+    }
     // ---- role script ------------------------------------------------------------------------
     if (panicked && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
       this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
@@ -586,7 +607,19 @@ export class PackBrain {
     // A closed level (the Foundry): when the straight line to the player runs into a partition,
     // the goal becomes the gap that makes the shortest path (ctx.levelRoute is null elsewhere).
     let routed = false;
-    if (typeof ctx.levelRoute === 'function' && !searching
+    if (held) {
+      // Hold the gate point, nose on the pilot: visible, menacing, close enough to read.
+      const hx = this.holdPoint.x - ex; const hz = this.holdPoint.z - ez;
+      const hl = Math.sqrt(hx * hx + hz * hz);
+      clearMap(interest);
+      if (hl > 1e-3) {
+        goalX = hx / hl; goalZ = hz / hl;
+        writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.2);
+      }
+      speed = cruise * clamp(hl / 140, 0.05, 0.75);
+      aim = true;
+      routed = true;
+    } else if (typeof ctx.levelRoute === 'function' && !searching
       && ctx.levelRoute(ex, ez, px, pz, this.routePoint)) {
       const rx = this.routePoint.x - ex; const rz = this.routePoint.z - ez;
       const rl = Math.sqrt(rx * rx + rz * rz) || 1;

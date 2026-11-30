@@ -9,7 +9,7 @@
 
 import {
   FOUNDRY_FLOOR_TOP_Y, FOUNDRY_FREIGHT_LANE_Z, FOUNDRY_FREIGHT_STRIP_HALF, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z,
-  FOUNDRY_BAYS, FOUNDRY_HALL_SIDES, FOUNDRY_OBSTACLE_KINDS, FOUNDRY_PARTITION_GAPS, FOUNDRY_PARTITION_X,
+  FOUNDRY_BAYS, FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_SIDES, FOUNDRY_OBSTACLE_KINDS, FOUNDRY_PARTITION_GAPS, FOUNDRY_PARTITION_X,
   FOUNDRY_RACK_PITCH, FOUNDRY_TUNNEL_DEPTH, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y, planFoundryHall,
 } from '../../data/foundryHall.js';
 
@@ -210,10 +210,46 @@ function obstacleRows(o, rows, hot, lamps, props) {
   }
 }
 
+/**
+ * The gatehouse: a roofed lift house with its walls, a striped roof edge, a lit sign over the door
+ * and a hot lift shaft glow at the back (seen only when the door stands open).
+ */
+function gatehouseRows(rows, lamps, hot) {
+  const g = FOUNDRY_GATEHOUSE;
+  const top = g.top;
+  const h = top - FLOOR - 0.35;
+  const cy = FLOOR + h / 2;
+  const w = g.wall;
+  // Outer walls (north, south, east) and the two jambs either side of the door.
+  rows.push([g.x, cy, g.z - g.hz + w / 2, g.hx * 2, h, w, LEVEL_COLORS.wall]);
+  rows.push([g.x, cy, g.z + g.hz - w / 2, g.hx * 2, h, w, LEVEL_COLORS.wall]);
+  rows.push([g.x + g.hx - w / 2, cy, g.z, w, h, g.hz * 2 - 2 * w, LEVEL_COLORS.wall]);
+  const jamb = g.hz - g.doorHalfWidth;
+  for (const s of [-1, 1]) {
+    // A hair lower than the walls they butt against (no shared top plane where they meet).
+    rows.push([FOUNDRY_GATE_FACE_X + w / 2, cy - 0.15, g.z + s * (g.doorHalfWidth + jamb / 2), w, h - 0.3, jamb, LEVEL_COLORS.wallDark]);
+  }
+  // The roof (proud of the wall tops), its hazard edge and ribs: the bay below stays hidden.
+  rows.push([g.x, top + 1.6, g.z, g.hx * 2 + 6, 3, g.hz * 2 + 6, LEVEL_COLORS.wallDark]);
+  rows.push([g.x - g.hx - 1.5, top + 1.9, g.z, 4, 3.2, g.hz * 2 + 8, LEVEL_COLORS.hazard]);
+  for (let t = -g.hz + 20; t <= g.hz - 20; t += 40) rows.push([g.x + 6, top + 3.6, g.z + t, g.hx * 2 - 24, 1.2, 6, LEVEL_COLORS.rib]);
+  // Buttresses on the outer corners and a hazard kick band round the walls.
+  for (const sz of [-1, 1]) {
+    rows.push([g.x + g.hx + 3, FLOOR + (top + 6 - FLOOR) / 2, g.z + sz * (g.hz - 12), 8, top + 6 - FLOOR, 18, LEVEL_COLORS.buttress]);
+  }
+  rows.push([g.x, FLOOR + 4, g.z - g.hz - 1.5, g.hx * 2, 8, 3, LEVEL_COLORS.hazard]);
+  rows.push([g.x, FLOOR + 4, g.z + g.hz + 1.5, g.hx * 2, 8, 3, LEVEL_COLORS.hazard]);
+  // The lift sign over the door and lamps along the roof edge.
+  lamps.push([FOUNDRY_GATE_FACE_X - 3, top + 4.2, g.z, 3, 3, g.doorHalfWidth * 1.4]);
+  for (const sz of [-1, 1]) lamps.push([FOUNDRY_GATE_FACE_X - 2, top + 2.2, g.z + sz * (g.hz - 6), 5, 2, 5]);
+  // The lift shaft's glow at the back of the bay (under the roof; seen through the open door).
+  hot.push([g.x + g.hx - w - 1, FLOOR + 10, g.z, 1.2, 18, g.doorHalfWidth * 1.4]);
+}
+
 /** Door rows: posts and a striped lintel (static); the dark opening; leaf and lamp seats (dynamic). */
 function doorRows(door, rows, openings) {
   const side = FOUNDRY_HALL_SIDES[door.side];
-  const top = FOUNDRY_WALL_TOP_Y[side.top] ?? 44;
+  const top = side ? FOUNDRY_WALL_TOP_Y[side.top] ?? 44 : FOUNDRY_GATEHOUSE.top;
   const alongX = Math.abs(door.along.x) > 0.5;
   const { x, z } = door.local;
   const nx = door.normal.x;
@@ -452,8 +488,9 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
   const props = { racks: [], gantries: [], trusses: [] };
   for (const piece of plan.solids) {
     if (piece.hallPiece === 'obstacle') obstacleRows(piece, blocks, hot, lamps, props);
-    else wallRows(piece, blocks);
+    else if (piece.hallPiece !== 'gatehouse') wallRows(piece, blocks);
   }
+  gatehouseRows(blocks, lamps, hot);
   for (const door of plan.doors) doorRows(door, blocks, openings);
   outsideRows(blocks, lamps);
   freightRows(blocks);
