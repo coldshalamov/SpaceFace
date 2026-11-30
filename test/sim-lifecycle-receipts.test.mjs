@@ -169,8 +169,12 @@ test('worker death replay retires only the previous occupant root after id reuse
   assert.equal(oldRoot.parent, scene, 'the restore keeps ownership of retained GPU roots');
 
   owner.state.mode = 'flight';
+  next.mesh = oldRoot;
+  next.view = { root: oldRoot };
   render._onPresentationEntityDestroyed.call(owner, receipt);
   assert.equal(oldRoot.parent, null, 'the predecessor is removed from the scene in this event');
+  assert.equal(next.mesh, null, 'a detached predecessor never remains the live entity mesh reference');
+  assert.equal(next.view, null, 'a detached predecessor never remains the live entity view root');
   assert.equal(owner._meshes.has(id), false);
   assert.deepEqual(owner._despawnDisposeQueue, [oldRoot]);
   assert.equal(owner._meshesVersion, 1);
@@ -184,6 +188,58 @@ test('worker death replay retires only the previous occupant root after id reuse
   assert.equal(nextRoot.parent, scene);
   assert.equal(owner._meshes.get(id), nextRoot);
   assert.deepEqual(owner._despawnDisposeQueue, [oldRoot]);
+});
+
+
+test('loading ignores destruction residue for a live restored entity', () => {
+  const id = 77;
+  const scene = new THREE.Scene();
+  const entity = { id, alive: true, occupantGeneration: 1 };
+  const root = new THREE.Group();
+  root.userData.presentationOccupantGeneration = 1;
+  entity.mesh = root; entity.view = { root };
+  scene.add(root);
+  const owner = {
+    scene,
+    state: { mode: 'loading', entities: new Map([[id, entity]]) },
+    _meshes: new Map([[id, root]]), _meshesVersion: 0,
+    _openingLoadingAdmission: { owns: candidate => candidate === entity },
+    _despawnDisposeQueue: [],
+    _bindPresentationMesh() {},
+    _unbindPresentationMesh() { assert.fail('live opening root must stay bound'); },
+    _detachDestroyedEntityMesh() { assert.fail('live opening root must not detach'); },
+    _queueAssetResidencyDiagnosticsPublish() {},
+  };
+  render._onPresentationEntityDestroyed.call(owner, { id, occupantGeneration: 1 });
+  assert.equal(root.parent, scene);
+  assert.equal(entity.mesh, root);
+  assert.equal(owner._meshes.get(id), root);
+  assert.equal(owner._meshReconcileDirty, true);
+});
+
+
+test('save-restore teardown residue cannot detach the live replacement player root after handoff', () => {
+  const id = 78;
+  const scene = new THREE.Scene();
+  const entity = { id, alive: true, occupantGeneration: 1 };
+  const root = new THREE.Group();
+  root.userData.presentationOccupantGeneration = 1;
+  entity.mesh = root; entity.view = { root };
+  scene.add(root);
+  const owner = {
+    scene,
+    state: { mode: 'flight', entities: new Map([[id, entity]]) },
+    _meshes: new Map([[id, root]]), _meshesVersion: 0,
+    _despawnDisposeQueue: [],
+    _unbindPresentationMesh() { assert.fail('teardown residue must not unbind the replacement'); },
+    _detachDestroyedEntityMesh() { assert.fail('teardown residue must not detach the replacement'); },
+    _queueAssetResidencyDiagnosticsPublish() {},
+  };
+  render._onPresentationEntityDestroyed.call(owner, { id, reason: 'save_restore' });
+  assert.equal(root.parent, scene);
+  assert.equal(entity.mesh, root);
+  assert.equal(owner._meshes.get(id), root);
+  assert.equal(owner._meshReconcileDirty, true);
 });
 
 test('surplus retirement keeps only the old drawable root through collapse and releases its exact lease', () => {

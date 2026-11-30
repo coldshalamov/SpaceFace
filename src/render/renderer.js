@@ -28724,6 +28724,22 @@ export const render = {
     if (id != null) clearShieldContacts(id);
     const still = resolveWorldPresentationEntity(this.state, id);
     const previousMesh = this._meshes.get(id);
+    // New Game and save restore clear the old roster before reissuing live entities under the
+    // same ids. Those teardown receipts carry no occupant life token and can flush after the
+    // replacement world (even after the loading shell has handed off); they are not a death of
+    // the live entity now using the id.
+    if ((receipt.reason === 'save_restore' || receipt.reason === 'run_reset')
+        && still && still.alive !== false) {
+      this._meshReconcileDirty = true;
+      return;
+    }
+    // Loading restores a static world: no gameplay death can newly happen behind the shell.
+    // A death replay for a live entity is lifecycle residue from replacing the menu/previous
+    // world, not a reason to tear down the exact picture the load is admitting.
+    if (this.state.mode === 'loading' && still && still.alive !== false) {
+      this._meshReconcileDirty = true;
+      return;
+    }
     if (!destructionReceiptMatchesPresentationOwner(receipt, still, previousMesh)) {
       const life = receipt.occupantGeneration ?? receipt.entity?.occupantGeneration;
       // The worker journal can install a replacement before replaying the predecessor's
@@ -28774,6 +28790,16 @@ export const render = {
   },
 
   _detachDestroyedEntityMesh(id, mesh, receipt) {
+    const clearOwnerMeshReferences = () => {
+      const world = this._presentationWorld;
+      const slot = world?.handleForEntityId?.(id, this._presentationHandleScratch)?.slot;
+      if (slot != null) {
+        clearEntityMeshReference(world.boundEntityRefs?.[slot], mesh);
+        clearEntityMeshReference(world.entityRefs?.[slot], mesh);
+      }
+      clearEntityMeshReference(this.state.entities?.get?.(id), mesh);
+      clearEntityMeshReference(receipt?.entity, mesh);
+    };
     if (receipt?.reason === 'swarm-wreck-surplus' && receipt.type === 'wreck'
         && Number.isSafeInteger(receipt.occupantGeneration)
         && mesh.userData?.presentationOccupantGeneration === receipt.occupantGeneration
@@ -28788,6 +28814,7 @@ export const render = {
         retirement: { textures, scale: mesh.scale.clone(), elapsed: 0 },
       });
       this._unbindPresentationMesh(id, mesh, true);
+      clearOwnerMeshReferences();
       this._meshes.delete(id);
       this._meshesVersion += 1;
       return;
@@ -28815,6 +28842,7 @@ export const render = {
     }
     if (recipeKey) releaseClaimedFoundryFlightBoundary(mesh);
     this._unbindPresentationMesh(id, mesh, true);
+    clearOwnerMeshReferences();
     mesh.removeFromParent();
     this._meshes.delete(id);
     this._meshesVersion += 1;
@@ -34922,6 +34950,24 @@ export const render = {
     const poseFeed = tryPresentedCall(this, 'pose-table', () => this._applySharedPoseFeed(publication))
       || this._poseFeedResult || { active: false, advancedForPack: false };
     syncRepresentativeCombatActors(this.state, this);
+    // A worker restore can replace the structural player object after its opening mesh was
+    // admitted. The mesh remains keyed and mounted, but the replacement object's mesh/view
+    // references begin empty; when this happens inside the first-flight reconcile hold the
+    // hull is left behind at the restore pose. The player is an exact render focus, so heal
+    // that durable binding immediately instead of waiting for the deferred census.
+    {
+      const playerId = this.state?.playerId;
+      const player = playerId != null ? this.state.entities?.get?.(playerId) : null;
+      const mounted = playerId != null ? this._meshes?.get?.(playerId) : null;
+      if (player && player.alive !== false && player._noMesh !== true && mounted
+          && player.mesh !== mounted
+          && presentationMeshMatchesEntity(player, mounted, this.state)) {
+        player.mesh = mounted;
+        if (player.view) player.view.root = mounted;
+        else player.view = { root: mounted };
+        this._bindPresentationMesh(player, mounted);
+      }
+    }
     // A rebind drive that faulted parks on the service epoch like the residency
     // lanes — the heavy O(_meshes) re-mint suppresses until the next
     // enter/context-restore instead of rethrowing out of prepareFrame every
