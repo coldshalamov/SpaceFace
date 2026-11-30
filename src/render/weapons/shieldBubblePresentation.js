@@ -28,8 +28,7 @@ export function getShieldBubbleQuietLatchForBench() {
 }
 
 export function shouldPresentShieldBubble(shield, flash, hasContact = false, collapseTime = 0) {
-  return (Number(shield) > 0 || collapseTime > 0)
-    && (Number(flash) > SHIELD_BUBBLE_PRESENTATION_EPSILON || Boolean(hasContact) || collapseTime > 0);
+  return Number(shield) > 0 && Boolean(hasContact);
 }
 
 /**

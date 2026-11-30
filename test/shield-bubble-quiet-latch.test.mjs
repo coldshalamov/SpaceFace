@@ -42,7 +42,8 @@ function armQuiet(entity, bubble) {
 
 test('shouldPresentShieldBubble idle charged shield stays hidden', () => {
   assert.equal(shouldPresentShieldBubble(100, 0), false);
-  assert.equal(shouldPresentShieldBubble(100, SHIELD_BUBBLE_PRESENTATION_EPSILON + 0.01), true);
+  assert.equal(shouldPresentShieldBubble(100, SHIELD_BUBBLE_PRESENTATION_EPSILON + 0.01), false,
+    'flash alone is not a visible sphere; only a live contact presents the local ripple');
 });
 
 test('quiet latch skips while shield/contact/collapse cold', () => {
@@ -109,7 +110,7 @@ test('bench toggle off restores always-update', () => {
   setShieldBubbleQuietLatchForBench(true);
 });
 
-test('shield break starts collapse and presents', () => {
+test('shield break starts collapse without presenting a sphere', () => {
   setShieldBubbleQuietLatchForBench(true);
   const entity = { id: 46, shield: 80 };
   const bubble = makeBubble(80);
@@ -117,5 +118,5 @@ test('shield break starts collapse and presents', () => {
   entity.shield = 0;
   updateEntityShieldBubblePresentation(entity, bubble, clock.now + 0.016, clock.sim + 0.016, false);
   assert.ok(bubble.userData._collapseTimer > 0);
-  assert.equal(bubble.visible, true);
+  assert.equal(bubble.visible, false);
 });

@@ -1145,7 +1145,8 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
     assert.equal(mark.style.transform, onBody);
     assert.equal(words.style.display, 'block');
     assert.notEqual(words.style.transform, above, 'the words yield to the cached price label');
-    assert.match(words.style.transform, /,\s*296px,/);
+    // The body footprint reserves y 256–304 here; below it with the solver's 8 px air gap is y 312.
+    assert.match(words.style.transform, /,\s*312px,/);
 
     state.settings.controls.bindings.tether = ['KeyY'];
     submit();
@@ -1162,6 +1163,46 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
       status: 'blocked', reason: 'blocked' };
     submit();
     assert.doesNotMatch(words.textContent, /Detonator/);
+  } finally {
+    hud.destroy(); MASSLINE2_FLAGS.enabled = previousEnabled;
+    if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
+    if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
+  }
+});
+
+test('the floating latch caption leaves the body it names visible', t => {
+  allowConsecutiveSubmittedHudDraws(t);
+  const previousEnabled = MASSLINE2_FLAGS.enabled, previousDocument = globalThis.document,
+    previousWindow = globalThis.window;
+  const document = fakeDocument();
+  globalThis.document = document;
+  globalThis.window = { innerWidth: 1440, innerHeight: 900 };
+  MASSLINE2_FLAGS.enabled = true;
+  const p = player(), body = target(20, 'asteroid', 150, 145, { mass: 12, radius: 34 });
+  const state = { mode: 'flight', playerId: p.id, player: { tether: { active: false } },
+    entities: new Map([[p.id, p], [body.id, body]]), massline2: {},
+    settings: { video: { motionReduce: true } },
+    masslineAcquisition: { id: 'layout-body-clear', selected: { targetId: body.id, status: 'ready' } } };
+  const hud = Object.assign({}, masslineHud);
+  const submit = submittedHudDraws(hud, state);
+  try {
+    hud.init({ state, helpers: { worldToScreen: ({ x, z }) => ({ x: x + 150, y: z + 200, onScreen: true }) } });
+    submit();
+    const root = document.getElementById('sf-ml2');
+    const words = findByClass(root, 'ml2-preview');
+    assert.equal(words.style.display, 'block', 'a ready latch still paints its caption');
+    const match = words.style.transform.match(/translate3d\((-?\d+)px, (-?\d+)px/);
+    assert.ok(match, 'the caption carries a screen transform');
+    const x = Number(match[1]), y = Number(match[2]);
+    // Projection in this fixture is x+150/z+200. The body centre is (300,345), its projected
+    // radius is 34 px, and the layout adds a 14 px air gap: a 48 px half-extent.
+    const body = { left: 252, top: 297, right: 348, bottom: 393 };
+    const captionWidth = 160, captionHeight = 30;
+    const clear = y + captionHeight <= body.top || y >= body.bottom
+      || x + captionWidth <= body.left || x >= body.right;
+    assert.equal(clear, true, 'the caption sits beside the body footprint rather than over the silhouette');
+    const cx = x + captionWidth / 2, cy = y + captionHeight / 2;
+    assert.ok(Math.hypot(cx - 300, cy - 345) < 220, 'the caption remains attached beside its mark');
   } finally {
     hud.destroy(); MASSLINE2_FLAGS.enabled = previousEnabled;
     if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;

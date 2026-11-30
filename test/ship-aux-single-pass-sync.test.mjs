@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createShipAuxPool, shouldPresentShieldBubble, syncShipAuxPools } from '../src/render/renderer.js';
+import { addShieldContact, clearShieldContacts } from '../src/render/weapons/shieldContacts.js';
 
 assert.equal(shouldPresentShieldBubble(100, 0), false, 'an idle charged shield is not a permanent sphere');
-assert.equal(shouldPresentShieldBubble(100, 0.25), true, 'shield impact flash is visible');
+assert.equal(shouldPresentShieldBubble(100, 0.25), false, 'flash alone is not a visible sphere');
 assert.equal(shouldPresentShieldBubble(0, 0.25), false, 'a broken shield cannot retain its bubble');
 
 const scene = new THREE.Scene();
@@ -58,6 +59,7 @@ for (let i = 0; i < 40; i++) {
   entities.push(entity);
   meshes.set(entity.id, root);
 }
+for (const entity of entities) addShieldContact(entity.id, 1, 0, 0, 1);
 entities.push({ id: 999, alive: true, type: 'asteroid' });
 
 syncShipAuxPools(pool, entities.slice(0, 20), meshes);
@@ -108,6 +110,7 @@ assert.deepEqual({
   navColor: pool.nav.mesh.instanceColor.version,
 }, staticVersions, 'unchanged auxiliary instances must not re-upload GPU buffers');
 
+clearShieldContacts();
 bubbleMaterial.uniforms.uFlash.value = 0;
 syncShipAuxPools(pool, entities.slice(0, 2), meshes);
 assert.equal(pool.shield.mesh.count, 0, 'idle shields do not enter the auxiliary draw pool');

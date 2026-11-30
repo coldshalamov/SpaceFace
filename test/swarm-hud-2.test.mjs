@@ -134,6 +134,8 @@ test('Item 1: top-edge XP bar uses scaleX, LV N left, LEVEL N centre ride ~1.2 s
     assert.match(d.xpTipRail.style.transform, /^translateX\(\d+\.\d+%\)$/, 'white-hot leading tip tracks fill');
     assert.equal(d.lvRide.hidden, true);
     assert.equal(d.picks.hidden, true);
+    assert.ok(d.root._sfObstacles.includes(d.notes),
+      'the New contact / cast card is published as a swarm-callout obstacle so world callouts avoid it');
 
     // Level-up to 5 with 1 pick banked.
     state.run.level = 5;

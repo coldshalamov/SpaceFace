@@ -1,9 +1,9 @@
-// inf-shield-reknit — a broken shield coming back online is something you can SEE.
+// inf-shield-reknit â€” a broken shield coming back online is something you can SEE.
 //
 // The shell's break and its hits were a deep picture, but the DOWN -> UP moment was deliberately
 // silent: after a break you learned your shield was back only by taking the next hit on the
 // hull. Now the recharge completing through zero runs one soft re-knit sweep through the existing
-// lattice — below a hit's punch, below the rupture band — on your ship and on every enemy shell.
+// lattice â€” below a hit's punch, below the rupture band â€” on your ship and on every enemy shell.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -22,13 +22,13 @@ test('a shield completing its recharge through zero earns the re-knit sweep', ()
   assert.equal(shieldReknitFlashForTransition(0, 0.001), SHIELD_REKNIT_FLASH);
 });
 
-test('mid-regeneration charging stays silent — no ghost sphere while the shield is healthy', () => {
+test('mid-regeneration charging stays silent â€” no ghost sphere while the shield is healthy', () => {
   assert.equal(shieldReknitFlashForTransition(0.1, 0.2), 0);
   assert.equal(shieldReknitFlashForTransition(0.5, 0.9), 0);
   assert.equal(shieldReknitFlashForTransition(3, 3), 0);
 });
 
-test('hits and breaks are the existing reads — the re-knit never fires for them', () => {
+test('hits and breaks are the existing reads â€” the re-knit never fires for them', () => {
   // A hit dropping the shield (still up) is the bite, not the re-knit.
   assert.equal(shieldReknitFlashForTransition(1.0, 0.2), 0);
   // The break (up -> zero) is the collapse read, not the re-knit.
@@ -45,12 +45,13 @@ test('a shell built cold with its shield already up (first sync) never pulses', 
   assert.equal(shieldReknitFlashForTransition(null, 4), 0, 'non-finite input fails closed');
 });
 
-test('the re-knit sweep is its own read: softer than a hit, under the rupture band, visible', () => {
+test('the re-knit sweep stays off the visible bubble: softer than a hit, under the rupture band', () => {
   // A hit punch adds 0.8; the rupture band starts at 1.0 (collapse sets 2.4).
   assert.ok(SHIELD_REKNIT_FLASH < 0.8, 'softer than a hit bite');
   assert.ok(SHIELD_REKNIT_FLASH < 1.0, 'charges the lattice, never the failure sequence');
-  // And it actually presents: the shell becomes visible for the sweep.
-  assert.equal(shouldPresentShieldBubble(4, SHIELD_REKNIT_FLASH, false, 0), true);
+  // COMBAT-READ-2: flash alone no longer presents a sphere. A re-knit remains bookkeeping;
+  // only a real contact owns the short local hull ripple.
+  assert.equal(shouldPresentShieldBubble(4, SHIELD_REKNIT_FLASH, false, 0), false);
   assert.ok(SHIELD_REKNIT_FLASH > SHIELD_BUBBLE_PRESENTATION_EPSILON);
 });
 

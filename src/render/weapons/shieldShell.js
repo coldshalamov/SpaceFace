@@ -328,10 +328,14 @@ export const SHIELD_SHELL_GLSL = /* glsl */`
     // saturate activity, so one round lit the whole dodecahedral cage as a bright football over the
     // hull. The shell now answers an ordinary hit locally (contact + nearby welds) and only a heavy
     // load (approaching rupture) charges the whole lattice.
-    float panelCharge = clamp(load * load * 0.95 - cell * 0.45, 0.0, 1.0);
+    // COMBAT-READ-2: an ordinary hit is local. Flash alone must not charge the far-side lattice,
+    // or the response becomes the banned translucent sphere again. Only rupture/base charge may
+    // energise the whole membrane; ordinary contacts light through core+ring below.
+    float structuralLoad = clamp(rupture + base * 4.0, 0.0, 1.0);
+    float panelCharge = clamp(structuralLoad * structuralLoad * 0.95 - cell * 0.45, 0.0, 1.0);
     float core = clamp(contact.x, 0.0, 1.4);
     float ring = clamp(contact.y, 0.0, 1.4);
-    float activity = clamp(load * 0.45 + panelCharge * 1.3 + (core + ring) * 2.5 + base * 4.0, 0.0, 1.0);
+    float activity = clamp(structuralLoad * 0.45 + panelCharge * 1.3 + (core + ring) * 2.5 + base * 4.0, 0.0, 1.0);
 
     // CONSTRUCTED MEMBERS. Three nested frame depths make the membrane read as layered machinery,
     // not one painted sphere. Their phases are offset so the layers breathe through one another.
@@ -372,7 +376,7 @@ export const SHIELD_SHELL_GLSL = /* glsl */`
     wall = wall * intact + fail * seam * (0.85 + 0.65 * current);
     ribLight *= intact;
 
-    float limb = rim * (base * 6.2 + 0.30 * load + 0.22 * rupture);
+    float limb = rim * (base * 6.2 + 0.22 * rupture);
 
     // The pane contributes NOTHING to alpha. A shell that tints its own panes is a bubble over the
     // hull however thin the tint is, and the hull reading through is the whole accepted reference.

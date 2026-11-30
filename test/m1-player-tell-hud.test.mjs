@@ -76,6 +76,32 @@ test('on-screen tells stay enemy-linked but move clear of the one-objective stac
     'enemy-linked chip yields to the persistent objective');
 });
 
+test('tell callouts never cover the projected body they warn about', () => {
+  const width = 1280;
+  const height = 720;
+  for (const { edgeAnchor, projected, subjectRect } of [
+    {
+      edgeAnchor: false,
+      projected: { x: 640, y: 360, onScreen: true },
+      subjectRect: { x: 586, y: 306, width: 108, height: 108 },
+    },
+    {
+      edgeAnchor: true,
+      projected: { x: 640, y: 86, onScreen: true },
+      subjectRect: { x: 586, y: 32, width: 108, height: 108 },
+    },
+  ]) {
+    const placement = resolveDoctrineTellPlacement(width, height, projected, 0, null, null, null, {
+      edgeAnchor,
+      origin: { x: 640, y: 360 },
+      subjectRect,
+    });
+    assert.ok(placement, 'a subject-aware tell still seats');
+    assert.equal(overlaps(chipRect(placement), subjectRect), false,
+      edgeAnchor ? 'the edge warning yields to the Bruiser silhouette' : 'the world warning yields to the Bruiser silhouette');
+  }
+});
+
 test('clustered upper-edge threats keep separate bounded labels and stable body offsets', () => {
   for (const [width,height,points,controls] of [
     [1460,900,[[875,48],[910,52],[950,70]],[]],

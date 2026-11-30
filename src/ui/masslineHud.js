@@ -448,6 +448,28 @@ function playerHullScreenRect(player, w2s) {
   return { x: screen.x - size / 2, y: screen.y - size / 2, w: size, h: size };
 }
 
+// A world caption belongs beside the body it names, never across the silhouette. Measure the
+// body's projected radius on both ground axes (the camera's perspective makes one axis lie) and
+// reserve that footprint plus a small air gap for the caption layout.
+export function subjectHullScreenRect(subject, w2s) {
+  if (!subject || !subject.pos || typeof w2s !== 'function') return null;
+  const center = projectWorld(w2s, subject.pos.x, subject.pos.z);
+  if (!center || !Number.isFinite(center.x) || !Number.isFinite(center.y) || center.onScreen === false) return null;
+  const radius = Number.isFinite(subject.radius) && subject.radius > 0 ? subject.radius : 8;
+  let screenRadius = 0;
+  const edgeX = projectWorld(w2s, subject.pos.x + radius, subject.pos.z);
+  if (edgeX && Number.isFinite(edgeX.x) && Number.isFinite(edgeX.y)) {
+    screenRadius = Math.max(screenRadius, Math.hypot(edgeX.x - center.x, edgeX.y - center.y));
+  }
+  const edgeZ = projectWorld(w2s, subject.pos.x, subject.pos.z + radius);
+  if (edgeZ && Number.isFinite(edgeZ.x) && Number.isFinite(edgeZ.y)) {
+    screenRadius = Math.max(screenRadius, Math.hypot(edgeZ.x - center.x, edgeZ.y - center.y));
+  }
+  if (!(screenRadius > 4)) screenRadius = Math.max(18, radius * 2);
+  const r = screenRadius + 14;
+  return { x: center.x - r, y: center.y - r, w: r * 2, h: r * 2 };
+}
+
 function pointUnderHud(x, y, rects, pad = 16) {
   if (!Array.isArray(rects) && !(rects && typeof rects.length === 'number')) return false;
   const p = Number.isFinite(pad) ? pad : 0;
@@ -542,13 +564,15 @@ function collectLiveHudPanelRects(baseObstacles) {
 }
 
 function placeHudBracketWords(owner, element, text, mark, player, w2s, viewport,
-  obstacles = owner._flightTextObstacles, lifted = false) {
+  obstacles = owner._flightTextObstacles, lifted = false, subject = null) {
   const padded = collectLiveHudPanelRects(obstacles).map((r) => ({
     x: Number(r?.x ?? r?.left) - 8,
     y: Number(r?.y ?? r?.top) - 8,
     w: Number(r?.w ?? r?.width) + 16,
     h: Number(r?.h ?? r?.height) + 16,
   }));
+  const subjectRect = subjectHullScreenRect(subject, w2s);
+  if (subjectRect) padded.push(subjectRect);
   return placeBracketWords(mark, playerHullScreenRect(player, w2s),
     bracketWordSize(element, text, viewport, lifted), viewport, padded, lifted);
 }
@@ -1783,7 +1807,7 @@ export const masslineHud = {
       obstacles.push(...liveObstacles, ...padRects);
     }
     const placed = placeHudBracketWords(this, dom.previewEl, paint || text,
-      { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, obstacles, visorLatch);
+      { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, obstacles, visorLatch, target);
     const labelX = placed.x;
     const labelY = placed.y;
 
@@ -1854,7 +1878,7 @@ export const masslineHud = {
     resetPreviewStyles(dom);
     const placed = placeHudBracketWords(this, dom.previewEl, text, { x: screen.x, y: screen.y }, player, w2s,
       { w: viewportExtent('innerWidth', 'clientWidth', 1440), h: viewportExtent('innerHeight', 'clientHeight', 900) },
-      liveObstacles);
+      liveObstacles, false, held);
     setStyle(dom.previewMark, 'display', 'none');
     setStyle(dom.previewSourceMark, 'display', 'none');
     setStyle(dom.previewSvg, 'display', 'none');
@@ -1886,7 +1910,8 @@ export const masslineHud = {
     const livePreview = massSeedLatchPreview(seed);
     const text = masslineSeedPreviewText(livePreview.word === 'HOLDS' ? preview : livePreview);
     const placed = placeHudBracketWords(this, dom.previewEl, text,
-      { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, liveObstacles);
+      { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, liveObstacles, false,
+      offscreen ? null : seed);
     const holds = preview.word === 'HOLDS' && livePreview.word === 'HOLDS';
     setStyle(dom.previewMark, 'display', 'block');
     setStyle(dom.previewSourceMark, 'display', 'none');
@@ -1945,7 +1970,8 @@ export const masslineHud = {
     const text = bracketReadText(read);
     const paint = bracketPaintText(read);
     const placed = placeHudBracketWords(this, dom.previewEl, paint || text,
-      { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, liveObstacles);
+      { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, liveObstacles, false,
+      offscreen ? null : denied);
     const labelX = placed.x;
     const labelY = placed.y;
     const markClear = denied && !pointUnderHud(cueX, cueY, liveObstacles, 14);
@@ -2011,8 +2037,10 @@ export const masslineHud = {
     const text = releaseVerdictCopy(thrown ? { ...verdict, quickThrow: true } : verdict,
       { plain: isAdventureFlight(state) || isSwarmGlass(state) });
     resetPreviewStyles(dom);
+    const liveObstacles = collectLiveHudPanelRects(this._flightTextObstacles);
     const placed = placeHudBracketWords(this, dom.previewEl, text,
-      { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight });
+      { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, liveObstacles, false,
+      offscreen ? null : graded);
     setStyle(dom.previewMark, 'display', 'block');
     setStyle(dom.previewMark, 'transform', `translate3d(${Math.round(cueX)}px, ${Math.round(cueY)}px, 0)`);
     setClass(dom.previewMark, 'ml2-bridle-target', false);

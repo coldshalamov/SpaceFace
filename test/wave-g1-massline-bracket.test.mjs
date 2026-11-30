@@ -10,6 +10,7 @@ import {
   bracketPaintText,
   bracketShapeId,
   placeBracketWords,
+  subjectHullScreenRect,
 } from '../src/ui/masslineHud.js';
 
 test('G1 cycles range, a valid target, and a denied target as three distinct strings', () => {
@@ -47,6 +48,29 @@ test('G1 bracket words do not overlap the player hull screen rect', () => {
     && onHull.y < hull.y + hull.h
     && onHull.y + onHull.h > hull.y;
   assert.equal(overlaps, false);
+});
+
+test('latch words sit beside the projected body footprint, never across it', () => {
+  const body = { pos: { x: 100, z: 100 }, radius: 20 };
+  const worldToScreen = ({ x, z }) => ({ x: x * 2 + 100, y: z * 2 + 50, onScreen: true });
+  const bodyRect = subjectHullScreenRect(body, worldToScreen);
+  assert.ok(bodyRect, 'the body projects to a measurable screen footprint');
+  assert.equal(bodyRect.x + bodyRect.w / 2, 300);
+  assert.equal(bodyRect.y + bodyRect.h / 2, 250);
+  assert.ok(bodyRect.w >= 108, 'the footprint includes the projected radius and air gap');
+  const placed = placeBracketWords(
+    { x: 300, y: 250 },
+    null,
+    { w: 150, h: 30 },
+    { w: 1440, h: 900 },
+    [bodyRect],
+  );
+  assert.notEqual(placed.hidden, true);
+  const overlaps = placed.x < bodyRect.x + bodyRect.w
+    && placed.x + placed.w > bodyRect.x
+    && placed.y < bodyRect.y + bodyRect.h
+    && placed.y + placed.h > bodyRect.y;
+  assert.equal(overlaps, false, 'the floating latch caption leaves the body visible');
 });
 
 test('world words clear the measured portrait objective, radar, controls and captions', () => {

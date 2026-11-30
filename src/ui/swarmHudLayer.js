@@ -367,7 +367,7 @@ export function createSwarmHudLayer() {
 
     host.appendChild(root);
     resetCache();
-    root._sfObstacles = [xpRail, lv, centre, purse];
+    root._sfObstacles = [xpRail, lv, lvRide, picks, notes, centre, purse];
     dom = {
       root,
       xpRail, xpFill, xpTipRail, xpFlash,

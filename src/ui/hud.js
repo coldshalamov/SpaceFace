@@ -1694,6 +1694,8 @@ export function pointInHudPanels(x, y, rects, pad = 12) {
  * Pass `{ edgeAnchor: true, origin }` to pin the chip to the viewport edge in the threat's
  * direction (no playfield wire across the ship).
  */
+const doctrineSubjectReserved = { x: 0, y: 0, width: 0, height: 0 };
+
 export function resolveDoctrineTellPlacement(
   width,
   height,
@@ -1759,6 +1761,22 @@ export function resolveDoctrineTellPlacement(
   // populated or how tall content makes it, so the caller passes its measured box). Empty stays
   // unreserved, so a collapsed strip never deflects chips from open field.
   if (extraReserved) reserved.push(...[].concat(extraReserved).filter(Boolean));
+  // A callout never covers the body it warns about. The caller supplies the projected hull
+  // footprint; it joins the same obstacle solver as persistent HUD panels and earlier callouts.
+  const subject = opts && opts.subjectRect;
+  if (subject) {
+    const sx = Number(subject.x ?? subject.left);
+    const sy = Number(subject.y ?? subject.top);
+    const sw = Number(subject.width ?? subject.w);
+    const sh = Number(subject.height ?? subject.h);
+    if ([sx, sy, sw, sh].every(Number.isFinite) && sw > 0 && sh > 0) {
+      doctrineSubjectReserved.x = sx;
+      doctrineSubjectReserved.y = sy;
+      doctrineSubjectReserved.width = sw;
+      doctrineSubjectReserved.height = sh;
+      reserved.push(doctrineSubjectReserved);
+    }
+  }
   const asRect = (cx, cy) => ({
     x: cx - halfW,
     y: cy - halfH,
@@ -3886,6 +3904,7 @@ export function createHud(ctx, alerts) {
   // Per-frame doctrine-tell projection scratch + shared centered-transform options (never mutated).
   const tellProjectionWorld = { x: 0, y: 0, z: 0 };
   const tellProjectionScreen = { x: 0, y: 0, onScreen: false };
+  const tellSubjectScreenRect = { x: 0, y: 0, width: 0, height: 0 };
   const tellTransformCentered = Object.freeze({ center: true });
 
   function retireTell(slot) {
@@ -4103,6 +4122,16 @@ export function createHud(ctx, alerts) {
       tellProjectionWorld.x = ent.pos.x;
       tellProjectionWorld.z = ent.pos.z;
       const proj = w2s(tellProjectionWorld, tellProjectionScreen);
+      let subjectRect = null;
+      if (proj && Number.isFinite(proj.x) && Number.isFinite(proj.y)) {
+        const worldRadius = Number.isFinite(ent.radius) && ent.radius > 0 ? ent.radius : 8;
+        const radiusPx = Math.max(18, targetPixelRadius(ent.pos, worldRadius, proj) + 12);
+        tellSubjectScreenRect.x = proj.x - radiusPx;
+        tellSubjectScreenRect.y = proj.y - radiusPx;
+        tellSubjectScreenRect.width = radiusPx * 2;
+        tellSubjectScreenRect.height = radiusPx * 2;
+        subjectRect = tellSubjectScreenRect;
+      }
       let placement;
       if (phoneTells) {
         // Phone: seat clear of the deck, shrink to the kind word, else hide (MOB-08).
@@ -4116,7 +4145,8 @@ export function createHud(ctx, alerts) {
         const dims = countPad
           ? { width: slot.geometry.width + countPad, height: slot.geometry.height }
           : slot.geometry;
-        const place = (d) => resolveDoctrineTellPlacement(w, h, proj, slotIndex, blockers, slot.layoutOffset, d);
+        const place = (d) => resolveDoctrineTellPlacement(w, h, proj, slotIndex, blockers, slot.layoutOffset, d,
+          { subjectRect });
         let seat = seatPhoneTell(place, blockers, dims);
         if (!seat && floorLabels?.length) {
           // Preserve the danger cue if a narrow deck has no belt of space clear of the prices.
@@ -4126,16 +4156,16 @@ export function createHud(ctx, alerts) {
         placement = seat && seat.placement;
         setClass(slot.el, 'is-compact', !!(seat && seat.compact));
       } else {
+        // The pack count ('FLYBY · 3') is written after the chip was measured; seat the wider
+        // footprint rather than nudging a finished placement back into a body or panel.
+        const countPad = lead && lead.slot === slot && lead.count > 1 ? 28 : 0;
+        const dims = countPad
+          ? { width: slot.geometry.width + countPad, height: slot.geometry.height }
+          : slot.geometry;
         placement = resolveDoctrineTellPlacement(
-          w, h, proj, 0, reserved, null, slot.geometry,
-          { edgeAnchor: true, origin: playerOrigin },
+          w, h, proj, 0, reserved, null, dims,
+          { edgeAnchor: true, origin: playerOrigin, subjectRect },
         );
-        // The pack count ('FLYBY · 3') is written after the chip was measured; keep the wider
-        // word inside the frame instead of clipping at the left edge.
-        if (placement && lead && lead.slot === slot && lead.count > 1) {
-          const half = (placement.width + 28) / 2;
-          placement.x = Math.max(half + 24, Math.min(w - half - 24, placement.x));
-        }
       }
       if (!placement) { setDisplay(slot.el, false); slot.linkEl.hidden = true; continue; }
       reserved.push(tellBlockerAt(reserved.length,
