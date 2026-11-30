@@ -47,3 +47,10 @@ with body size past ~40 WU radius. That only stops the damage; it does not make 
 - `npm run check:sim` unchanged unless a solver fix is intended (then re-record the golden and say why).
   `node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs` 18/18.
 - Commit each item by exact paths.
+
+## Added (owner, 2026-11-30): the vanquish
+"When they blow up they should have a satisfying vanquish animation with flames or whatever — I think we sort of have
+that but idk how close to optimal it is." Item 2's kill beat includes the death itself: a satisfying destruction —
+fire and flame bursts, the hull breaking into pieces that keep their momentum (a killed ship keeps flying and tumbling
+as wreckage), smoke trails, a final flash that does NOT white-out the screen. Find what exists (dyingHull.js,
+aftermathWrecks.js, causalStructuralBurst, arcadeStructuralFx) and calibrate it on frames before adding anything.
