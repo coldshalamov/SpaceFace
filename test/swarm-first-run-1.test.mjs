@@ -1,0 +1,321 @@
+// SWARM-FIRST-RUN-1 — the first Swarm run keeps its promises: real rooms on the door, picks
+// in the breath, one word for a cleared round, briefs true to the room, Kiln keeping the
+// moments only where she hosts the room.
+// Headless, fake DOM; no wall clock.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+// ---------------------------------------------------------------- item 1: the door ----
+
+import {
+  ARENA_DESCRIPTIONS,
+  CRUCIBLE_DOOR_EXCLUDED_ARENAS,
+  crucibleDoorArenaIds,
+  crucibleDoorExcluded,
+} from '../src/ui/screens/crucible.js';
+import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
+import { SWARM_ARENA_STAR_GATES, swarmArcadeSeedFor } from '../src/data/swarmLadder.js';
+
+test('the first-run door offers only real rooms; Ceres and Tethys stay reachable by code/flag', () => {
+  const ids = crucibleDoorArenaIds(COMBAT_LAB_ARENAS);
+  assert.ok(ids.includes('helios_core'), 'the Foundry is on the door');
+  assert.ok(!ids.includes('ceres_belt'), 'Ceres Belt leaves the first-run door');
+  assert.ok(!ids.includes('tethys_hub'), 'Tethys Exchange leaves the first-run door');
+  assert.deepEqual([...CRUCIBLE_DOOR_EXCLUDED_ARENAS].sort(), ['ceres_belt', 'tethys_hub']);
+  // Nothing deleted: both rooms are still catalogued and described, so code can launch
+  // them (an arenaId, a Custom seed); only the row stops offering them.
+  assert.ok(COMBAT_LAB_ARENAS.some((a) => a.id === 'ceres_belt'), 'Ceres stays in the catalog');
+  assert.ok(COMBAT_LAB_ARENAS.some((a) => a.id === 'tethys_hub'), 'Tethys stays in the catalog');
+  assert.ok(ARENA_DESCRIPTIONS.ceres_belt, 'Ceres keeps its card');
+  assert.ok(ARENA_DESCRIPTIONS.tethys_hub, 'Tethys keeps its card');
+  // Why they left: neither has a star gate or a ladder seed — a plain room, no climb.
+  for (const id of CRUCIBLE_DOOR_EXCLUDED_ARENAS) {
+    assert.ok(!Number.isInteger(SWARM_ARENA_STAR_GATES[id]), `${id} has no star gate`);
+    assert.equal(swarmArcadeSeedFor(id), null, `${id} has no ladder seed`);
+  }
+});
+
+test('the flag keeps the side rooms reachable on the door', () => {
+  const had = globalThis.SF_SWARM_DOOR_ALL_ROOMS;
+  globalThis.SF_SWARM_DOOR_ALL_ROOMS = true;
+  try {
+    const ids = crucibleDoorArenaIds(COMBAT_LAB_ARENAS);
+    assert.ok(ids.includes('ceres_belt'), 'the flag restores Ceres');
+    assert.ok(ids.includes('tethys_hub'), 'the flag restores Tethys');
+    assert.equal(crucibleDoorExcluded('ceres_belt'), false);
+  } finally {
+    if (had === undefined) delete globalThis.SF_SWARM_DOOR_ALL_ROOMS;
+    else globalThis.SF_SWARM_DOOR_ALL_ROOMS = had;
+  }
+});
+
+// ------------------------------------------------------------------- item 2: purse ----
+
+import { createPilotCardsView } from '../src/ui/pilotCards.js';
+import { createGameState } from '../src/core/gameState.js';
+
+class FakeEl {
+  constructor(tag, doc) {
+    this.tagName = tag; this.doc = doc || null; this.children = [];
+    this.className = ''; this.dataset = {}; this.style = { setProperty: () => {}, width: '' };
+    this.styleProps = {}; this.hidden = false; this.textContent = '';
+    this.attrs = {}; this.focused = false; this.parentNode = null;
+  }
+  set className(v) { this._className = v; }
+  get className() { return this._className || ''; }
+  appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+  append(...nodes) { for (const n of nodes) if (typeof n !== 'string') this.appendChild(n); }
+  removeChild(c) { this.children = this.children.filter((x) => x !== c); return c; }
+  replaceChildren(...nodes) { this.children = nodes; for (const n of nodes) n.parentNode = this; }
+  prepend(n) { this.children.unshift(n); n.parentNode = this; }
+  remove() {}
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return this.attrs[k] ?? null; }
+  removeAttribute(k) { delete this.attrs[k]; }
+  addEventListener() {}
+  removeEventListener() {}
+  focus() {}
+  querySelectorAll(sel) {
+    const out = [];
+    const walk = (el) => { for (const c of el.children) { if (sel === 'button' && c.tagName === 'button') out.push(c); walk(c); } };
+    walk(this);
+    return out;
+  }
+  all(fn) {
+    const out = [];
+    const walk = (el) => { for (const c of el.children) { if (fn(c)) out.push(c); walk(c); } };
+    walk(this);
+    return out;
+  }
+}
+
+function fakeDoc() {
+  const doc = {
+    createElement: (t) => new FakeEl(t, doc),
+    getElementById: () => null,
+    activeElement: null,
+    addEventListener() {}, removeEventListener() {},
+    head: null, body: null, documentElement: null,
+  };
+  doc.head = new FakeEl('head', doc);
+  doc.body = new FakeEl('body', doc);
+  doc.documentElement = new FakeEl('html', doc);
+  return doc;
+}
+
+function cardsState({ credits = 32, price = 150 } = {}) {
+  const state = createGameState(47);
+  state.mode = 'flight';
+  state.ui.screenStack = [];
+  void price;
+  state.run = {
+    kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 2, seed: 47, level: 2, credits,
+    pilot: {
+      nodes: [], points: { gunner: 0, bruiser: 0, rigger: 0 }, banked: 1,
+      offer: { cards: ['gunner_hollow_point', 'bruiser_billiards', 'evolution_orbital_saw'], rerolls: 0 },
+    },
+  };
+  return state;
+}
+
+test('a reward screen never leads with a shortfall line', () => {
+  const state = cardsState({ credits: 32 });
+  const doc = fakeDoc();
+  const host = doc.createElement('div');
+  const view = createPilotCardsView({
+    state, bus: { on: () => () => {}, emit() {} }, host, doc,
+    mode: 'screen', now: () => 1000, onClose: () => {},
+  });
+  assert.equal(view.hand.canReroll, false, 'the purse really is short of the re-roll');
+  assert.equal(view.elements.purse.textContent, '32 Scrap in the purse',
+    'the purse reads the balance, never the shortfall');
+  assert.equal(view.elements.purse.className, 'pc__purse', 'no shortfall styling leads the screen');
+  // The price still lives on the re-roll word itself.
+  assert.equal(view.elements.rerollPrice.textContent, '150 Scrap');
+  view.destroy();
+});
+
+// ------------------------------------------------------------- item 3: Round, not Wave ----
+
+import { createBus } from '../src/core/eventBus.js';
+import { createRunState } from '../src/core/runState.js';
+import { planWave } from '../src/systems/survivalWavePlanner.js';
+import { survivalAnnounce } from '../src/systems/survivalAnnounce.js';
+
+const LINE_EVENTS = new Set(['voice:say', 'alert']);
+
+function announceBoot({ ruleset = null } = {}) {
+  const state = createGameState(7);
+  const raw = createBus();
+  const emitted = [];
+  const bus = {
+    on: raw.on.bind(raw), off: raw.off.bind(raw), once: raw.once.bind(raw),
+    emit(event, payload) { emitted.push({ event, payload }); raw.emit(event, payload); },
+  };
+  const run = createRunState({ kind: 'survival', seed: 7 });
+  run.arenaId = 'helios_core';
+  run.phase = 'active';
+  run.wave = 1;
+  if (ruleset) run.ruleset = ruleset;
+  state.run = run;
+  survivalAnnounce.init({ state, bus, helpers: {} });
+  const plan = planWave({ seed: 7, arenaId: 'helios_core', wave: 1, act: 0, difficulty: 1, mutators: [], buildSummary: null });
+  emitted.length = 0;
+  bus.emit('run:wavePlanned', { wave: 1, plan });
+  bus.emit('run:waveStarted', { wave: 1, tick: 1 });
+  emitted.length = 0;
+  return {
+    state, bus,
+    texts: () => emitted.filter((e) => LINE_EVENTS.has(e.event)).map((e) => e.payload.text),
+  };
+}
+
+test('the clear line speaks the word the tally speaks: Round', () => {
+  const h = announceBoot({ ruleset: 'swarm' });
+  h.bus.emit('run:waveCleared', { wave: 1, killed: 10, admitted: 10, completionKind: 'cohort' });
+  const texts = h.texts();
+  assert.ok(texts.some((t) => /^Round 1 clear\./.test(t)), `Swarm clear line reads Round: ${texts.join(' | ')}`);
+  assert.ok(!texts.some((t) => /Wave 1 (clear|survived)/.test(t)), 'Swarm never says "Wave 1 clear"');
+});
+
+// ------------------------------------------------------- item 4: briefs true to the room ----
+
+import { swarmCourseFor } from '../src/data/swarmCourse.js';
+import { swarmSlamSub } from '../src/ui/swarmJuiceHud.js';
+
+test('round 4 owns a room-true brief: the lane only where lanes run', () => {
+  // The Foundry and Tethys run freight; both keep the authored lane line.
+  for (const arenaId of ['helios_core', 'tethys_hub']) {
+    const row = swarmCourseFor(4, arenaId);
+    assert.equal(row.twist, 'The lane kills for you. Stand clear.', `${arenaId} keeps the lane line`);
+    assert.equal(row.question, 'Mind the gap. It bites both ways.', `${arenaId} keeps the question`);
+  }
+  // Every other arena has no lane: the brief must not name one.
+  for (const arenaId of ['lagrange_crucible', 'cinder_sluice', 'cryo_drift', 'storm_lattice', 'asteroid_mill', 'the_hive']) {
+    const row = swarmCourseFor(4, arenaId);
+    assert.ok(!/lane/i.test(row.twist), `${arenaId} twist claims no lane: ${row.twist}`);
+    assert.ok(!/lane/i.test(row.question), `${arenaId} question claims no lane: ${row.question}`);
+    assert.equal(row.name, 'Mind the Gap', `${arenaId} keeps the course name`);
+  }
+  // Unknown arenas get the authored row (unchanged); rounds 1-3, 5 name things every room has.
+  assert.equal(swarmCourseFor(4).twist, 'The lane kills for you. Stand clear.');
+  for (const wave of [1, 2, 3, 5]) {
+    assert.equal(swarmCourseFor(wave, 'the_hive').twist, swarmCourseFor(wave).twist,
+      `round ${wave} is true everywhere already`);
+  }
+});
+
+test('the slam subtitle is read in the room the player is in', () => {
+  assert.equal(swarmSlamSub({ wave: 4, arenaId: 'the_hive' }), 'Both sides send them. Mind the walls.');
+  assert.equal(swarmSlamSub({ wave: 4, arenaId: 'helios_core' }), 'Mind the gap. It bites both ways.');
+});
+
+// ------------------------------------------------- item 4b: Kiln hosts the room, only ----
+
+import { kilnHostsArena } from '../src/data/swarmJuice.js';
+import { kilnRunOverLine } from '../src/ui/screens/crucible.js';
+import { swarmStyleReadout } from '../src/ui/survivalHud.js';
+
+test('Kiln hosts the Foundry alone; "my room" plays nowhere else', () => {
+  assert.equal(kilnHostsArena('helios_core'), true);
+  for (const arenaId of ['lagrange_crucible', 'cinder_sluice', 'cryo_drift', 'storm_lattice', 'asteroid_mill', 'the_hive', null]) {
+    assert.equal(kilnHostsArena(arenaId), false, `${arenaId} is not Kiln's room`);
+  }
+  const stunt = (arenaId) => ({
+    arenaId, deepestWave: 6, wave: 6, kills: 9, bestChain: 4,
+    bestMoment: { kind: 'stunt', trickId: 'bolas' },
+  });
+  assert.equal(kilnRunOverLine(stunt('helios_core')), 'You made my room do the killing.');
+  assert.equal(kilnRunOverLine(stunt('the_hive')), 'You made the room do the killing.');
+  assert.equal(swarmStyleReadout(100, { arenaId: 'helios_core' }).kilnTop, "The room's yours.");
+  assert.equal(swarmStyleReadout(100, { arenaId: 'the_hive' }).kilnTop, 'Yours. All of it.');
+  assert.equal(swarmStyleReadout(150, {}).kilnTop, 'Yours. All of it.', 'no arena, no claim');
+});
+
+// --------------------------------------------------- item 5: Kiln keeps the moments ----
+
+import { kilnMomentLine } from '../src/data/swarmJuice.js';
+
+test('Kiln\'s moment lines are dry, eight words or fewer, and deterministic', () => {
+  for (const kind of ['start', 'boss', 'clear']) {
+    for (let wave = 1; wave <= 30; wave++) {
+      const line = kilnMomentLine(kind, { wave });
+      if (line == null) continue;
+      assert.equal(kilnMomentLine(kind, { wave }), line, `${kind} r${wave} is stable`);
+      assert.ok(line.split(/\s+/).length <= 8, `${kind} r${wave} is eight words or fewer: ${line}`);
+    }
+  }
+  assert.equal(kilnMomentLine('start', { wave: 1 }), 'Doors open. Try to last.');
+  assert.equal(kilnMomentLine('start', { wave: 5 }), null, 'a boss round speaks on the boss card');
+  assert.equal(kilnMomentLine('boss', { wave: 5 }), 'Somebody feed it.');
+});
+
+// The host plate rides the beat on the glass (headless fake DOM, the juice lane harness).
+class DomEl {
+  constructor(tag) {
+    this.tagName = tag; this.children = []; this.parentNode = null; this.className = '';
+    this.hidden = false; this.dataset = {}; this.style = {}; this.textContent = ''; this.isConnected = true;
+  }
+  appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+  remove() {
+    if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((x) => x !== this);
+    this.parentNode = null;
+  }
+  removeChild(c) { this.children = this.children.filter((x) => x !== c); c.parentNode = null; return c; }
+  setAttribute() {}
+}
+
+function juiceBoot({ arenaId = 'the_hive', wave = 2 } = {}) {
+  const body = new DomEl('body');
+  globalThis.document = {
+    body, head: new DomEl('head'),
+    createElement: (t) => new DomEl(t),
+    getElementById: () => null,
+    documentElement: { getAttribute: () => null },
+  };
+  const handlers = new Map();
+  const bus = { on: (e, fn) => { handlers.set(e, fn); return () => handlers.delete(e); } };
+  const state = {
+    simTime: 10, mode: 'flight', settings: {}, ui: {},
+    run: { kind: 'survival', phase: 'active', ruleset: 'swarm', wave, arenaId },
+  };
+  return import('../src/ui/swarmJuiceHud.js').then(({ swarmJuiceHud }) => {
+    swarmJuiceHud.init({ state, bus, helpers: {} });
+    const emit = (e, p) => handlers.get(e)(p);
+    const tick = (dt = 0.1) => { state.simTime += dt; swarmJuiceHud.update(dt, state); };
+    tick(0);
+    return { swarmJuiceHud, emit, tick, dom: swarmJuiceHud._dom, state };
+  });
+}
+
+test('the host plate rides the round start, the boss and the clear', async (t) => {
+  const h = await juiceBoot({ wave: 2 });
+  t.after(() => h.swarmJuiceHud.destroy());
+
+  // Round start: the slam card carries her line.
+  h.emit('swarm:roundSlam', { wave: 2, boss: null, newcomer: null });
+  h.tick();
+  assert.equal(h.dom.slam.hidden, false, 'the slam shows');
+  assert.equal(h.dom.slamKiln.root.hidden, false, 'the host plate shows');
+  assert.equal(h.dom.slamKiln.line.textContent, '"Second helping. Mind both doors."');
+  const kilnName = h.dom.slamKiln.root.children.find((c) => c.className === 'sf-sj__kilnname');
+  assert.equal(kilnName.textContent, 'MADAME KILN');
+  h.emit('run:waveStarted', {});
+  h.tick(2.5);
+
+  // The boss: her line rides the boss card.
+  h.emit('swarm:bossIntro', { name: 'Iron Maw', line: 'It swallows your throws.', wave: 5 });
+  h.tick();
+  assert.equal(h.dom.card.hidden, false, 'the boss card shows');
+  assert.equal(h.dom.cardKiln.root.hidden, false, 'the host plate rides the boss card');
+  assert.equal(h.dom.cardKiln.line.textContent, '"Somebody feed it."');
+  h.tick(2);
+
+  // The clear: her line rides the tally.
+  h.emit('swarm:roundClear', { wave: 2, tally: [{ id: 'kills', label: 'Room kills', value: '12' }] });
+  h.tick();
+  assert.equal(h.dom.tally.hidden, false, 'the tally shows');
+  assert.equal(h.dom.tallyKiln.root.hidden, false, 'the host plate rides the clear');
+  assert.equal(h.dom.tallyKiln.line.textContent, '"Noted, darling. Noted."');
+});

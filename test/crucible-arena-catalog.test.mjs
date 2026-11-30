@@ -28,14 +28,19 @@ import {
   ARENA_DESCRIPTIONS,
   ARENA_GLYPH,
   ARENA_TILE,
+  CRUCIBLE_DOOR_EXCLUDED_ARENAS,
   crucibleArenaLadderLocked,
+  crucibleDoorArenaIds,
+  crucibleDoorExcluded,
 } from '../src/ui/screens/crucible.js';
 
 const CATALOG_IDS = COMBAT_LAB_ARENAS.map((arena) => arena.id);
 const SECTOR_IDS = new Set(SECTORS.map((sector) => sector.id));
 
 // A catalog room the door cannot honestly offer must be named here WITH its proof — never
-// left out of both lists. (Empty on purpose: today every catalog arena is a public door.)
+// left out of both lists. (Empty on purpose: every catalog arena is described; the
+// first-run row deliberately excludes the two side rooms until they are real rooms —
+// SWARM-FIRST-RUN-1. They are reachable by code/flag, so they are excluded, not unreachable.)
 const PROVABLY_UNREACHABLE = new Map([
   // id: 'why the ordinary route cannot reach it'
 ]);
@@ -57,15 +62,23 @@ test('every catalog arena is offered on the door or provably unreachable', () =>
   }
 });
 
-test('the door paints exactly the public filter — same expression the row uses', () => {
-  // Mirror of crucible.js's `COMBAT_LAB_ARENAS.filter(entry => ARENA_DESCRIPTIONS[entry.id])`:
-  // if the filter ever drops a launchable room again, this is the assertion that names it.
-  const offered = COMBAT_LAB_ARENAS
-    .filter((entry) => ARENA_DESCRIPTIONS[entry.id])
-    .map((entry) => entry.id);
+test('the door paints exactly the first-run row — real rooms only, nothing silently dropped', () => {
+  // SWARM-FIRST-RUN-1: the row paints crucibleDoorArenaIds() — every described arena minus
+  // the first-run-excluded side rooms (Ceres/Tethys stay catalogued and launchable by
+  // code/flag). If the filter ever drops a REAL room again, this is the assertion that
+  // names it.
+  const offered = crucibleDoorArenaIds(COMBAT_LAB_ARENAS);
+  for (const id of offered) {
+    assert.equal(crucibleDoorExcluded(id), false, `${id} is painted but excluded`);
+  }
   const dropped = CATALOG_IDS.filter((id) => !offered.includes(id));
-  assert.deepEqual(dropped, [...PROVABLY_UNREACHABLE.keys()],
-    'a launchable room fell off the arena row');
+  assert.deepEqual(dropped, [...CRUCIBLE_DOOR_EXCLUDED_ARENAS],
+    'the row drops only the named unreal rooms');
+  // A dropped room is still described and launchable — excluded by decision, not by accident.
+  for (const id of dropped) {
+    assert.ok(ARENA_DESCRIPTIONS[id], `${id} left the row but lost its card`);
+    assert.ok(!Number.isInteger(SWARM_ARENA_STAR_GATES[id]), `${id} has no gate to climb`);
+  }
 });
 
 test('no orphan cards — every described arena exists in the catalog', () => {
@@ -146,7 +159,9 @@ test('every catalog arena resolves a real sector and a finite spawn', () => {
 
 test('a room with no authored star gate is never locked by the climb', () => {
   // The side rooms have no gate and no ladder seed: locking them would paint "opens at 0
-  // ladder stars" on a door that could never open. They stay open in every mode.
+  // ladder stars" on a door that could never open. SWARM-FIRST-RUN-1: they also wait off
+  // the first-run row until they are real rooms — but reachable by code, they never wear
+  // a ladder lock.
   for (const id of ['ceres_belt', 'tethys_hub']) {
     assert.ok(!Number.isInteger(SWARM_ARENA_STAR_GATES[id]), `${id} grew a gate — re-aim this test`);
     assert.equal(crucibleArenaLadderLocked(null, id), false, `${id} locked on an empty profile`);

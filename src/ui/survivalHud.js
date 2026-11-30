@@ -22,7 +22,7 @@ import {
 import { waveOpeningLine } from '../systems/survivalAnnounce.js';
 import { isSwarmDeepRun, isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
-import { arcadeEffectsLevel } from '../data/swarmJuice.js';
+import { arcadeEffectsLevel, kilnHostsArena } from '../data/swarmJuice.js';
 import { circuitFor, circuitRoundFor, CIRCUIT_STAGE_COUNT, CIRCUIT_ROUNDS_PER_STAGE } from '../systems/survivalCircuit.js';
 import {
   deathCauseText,
@@ -278,7 +278,7 @@ export const swarmChainBridge = {
  * speaks as a multiplier (×1.5, ×2, ×3, ×4, ×5, ×6) and at most one short line in Madame Kiln's
  * voice — never IGNITION / FLARE / NOVA or MIXED +2. Returns null when no chain is active.
  */
-export function swarmStyleReadout(chain, { cause = null, step = 0, overdriveRate = 0 } = {}) {
+export function swarmStyleReadout(chain, { cause = null, step = 0, overdriveRate = 0, arenaId = null } = {}) {
   const n = Number.isFinite(chain) ? Math.max(0, Math.trunc(chain)) : 0;
   if (n <= 0) return null;
   let mult = '×1';
@@ -286,7 +286,9 @@ export function swarmStyleReadout(chain, { cause = null, step = 0, overdriveRate
   let pips = 1;
   let kilnTop = null;
   if (n >= 200) { mult = '×6'; tier = 5; pips = 4; kilnTop = 'Burn it down.'; }
-  else if (n >= 100) { mult = '×5'; tier = 5; pips = 4; kilnTop = "The room's yours."; }
+  // SWARM-FIRST-RUN-1 — "The room's yours" is a host's handover: Kiln hosts the Foundry alone,
+  // so elsewhere the same tier reads without claiming the room.
+  else if (n >= 100) { mult = '×5'; tier = 5; pips = 4; kilnTop = kilnHostsArena(arenaId) ? "The room's yours." : 'Yours. All of it.'; }
   else if (n >= 50) { mult = '×4'; tier = 4; pips = 4; kilnTop = 'Keep it moving.'; }
   else if (n >= 25) { mult = '×3'; tier = 3; pips = 3; }
   else if (n >= 10) { mult = '×2'; tier = 2; pips = 2; }
@@ -1239,7 +1241,7 @@ export const survivalHud = {
     const chainAt = this._chain > 0 ? this._chainAt : swarmChainBridge.at;
     const overdriveRate = this._overdriveRate > 0 ? this._overdriveRate : (swarmChainBridge.overdriveRate || 0);
     const style = chain > 0
-      ? swarmStyleReadout(chain, { cause: chainCause, step: chainStep, overdriveRate })
+      ? swarmStyleReadout(chain, { cause: chainCause, step: chainStep, overdriveRate, arenaId: run.arenaId })
       : null;
     if (style) {
       const remaining = chainWindowRemaining(chainAt, simTime);

@@ -28,7 +28,7 @@ import {
 import { getStage } from './stage.js';
 import { floatLedger, FT_PRIORITY, seatOutOfRects } from './floatingTextRules.js';
 import { createAvoidRects } from './hudAvoidRects.js';
-import { arcadeEffectsLevel } from '../data/swarmJuice.js';
+import { arcadeEffectsLevel, kilnMomentLine } from '../data/swarmJuice.js';
 
 const STYLE_ID = 'sf-sj-css';
 const POPUP_POOL = 40;
@@ -81,12 +81,12 @@ export function swarmPopupText({ word = '', score = 0, credits = 0 } = {}) {
  * round that also debuts a new threat still introduces the newcomer), then a boss name, then
  * the authored round's one-line question or opening twist clause.
  */
-export function swarmSlamSub({ wave = null, boss = null, newcomer = null } = {}) {
+export function swarmSlamSub({ wave = null, boss = null, newcomer = null, arenaId = null } = {}) {
   const bossName = boss && typeof boss.name === 'string' && boss.name ? boss.name : '';
   const newName = newcomer && typeof newcomer.name === 'string' && newcomer.name ? newcomer.name : '';
   if (newName) return `New threat · ${newName}`;
   if (bossName) return `Boss · ${bossName}`;
-  const course = Number.isInteger(wave) ? swarmCourseFor(wave) : null;
+  const course = Number.isInteger(wave) ? swarmCourseFor(wave, arenaId) : null;
   if (course && typeof course.question === 'string' && course.question.trim()) {
     return course.question.trim();
   }
@@ -98,8 +98,8 @@ export function swarmSlamSub({ wave = null, boss = null, newcomer = null } = {})
 }
 
 /** Plain-language style tier label for the top-centre meter (never IGNITION/FLARE/NOVA). */
-export function swarmHeroTierText(chain) {
-  const read = swarmStyleReadout(chain);
+export function swarmHeroTierText(chain, arenaId = null) {
+  const read = swarmStyleReadout(chain, { arenaId });
   if (!read) return '';
   return read.kilnTop ? `${read.mult} · ${read.kilnTop}` : read.mult;
 }
@@ -366,11 +366,15 @@ export const swarmJuiceHud = {
         this._text(dom.slamTitle, slam.title);
         this._text(dom.slamSub, slam.sub);
         setHidden(dom.slamSub, !slam.sub);
+        const kiln = slam.kiln || '';
+        this._text(dom.slamKiln.line, kiln ? `"${kiln}"` : '');
+        setHidden(dom.slamKiln.root, !kiln);
       } else {
         this._text(dom.slamKicker, '');
         setHidden(dom.slamKicker, true);
         this._text(dom.slamTitle, this._fightWord);
         setHidden(dom.slamSub, true);
+        setHidden(dom.slamKiln.root, true);
       }
     }
     setHidden(dom.bossDown, beat !== 'bossDown');
@@ -398,6 +402,9 @@ export const swarmJuiceHud = {
         for (let i = this._clear.rows.length; i < dom.tallyRows.length; i++) {
           setHidden(dom.tallyRows[i], true);
         }
+        const kiln = this._clear.kiln || '';
+        this._text(dom.tallyKiln.line, kiln ? `"${kiln}"` : '');
+        setHidden(dom.tallyKiln.root, !kiln);
       }
     } else if (beat === 'board') {
       // S5: Tab holds the scoreboard — the live round's honest numbers on the tally card.
@@ -425,6 +432,9 @@ export const swarmJuiceHud = {
       this._text(dom.cardTitle, liveCard.title);
       this._text(dom.cardLine, liveCard.line || '');
       setHidden(dom.cardLine, !liveCard.line);
+      const kiln = liveCard.kiln || '';
+      this._text(dom.cardKiln.line, kiln ? `"${kiln}"` : '');
+      setHidden(dom.cardKiln.root, !kiln);
     } else {
       setHidden(dom.card, true);
       if (this._card && this._card.shownAt != null && simNow >= this._card.until) this._card = null;
@@ -464,7 +474,7 @@ export const swarmJuiceHud = {
     const chainAt = this._chain > 0 ? this._chainAt : swarmChainBridge.at;
     const overdriveRate = this._overdriveRate > 0 ? this._overdriveRate : (swarmChainBridge.overdriveRate || 0);
     const style = !layerOwnsHud && !bannerOwnsTop && chain > 0
-      ? swarmStyleReadout(chain, { cause: chainCause, step: chainStep, overdriveRate })
+      ? swarmStyleReadout(chain, { cause: chainCause, step: chainStep, overdriveRate, arenaId: this.state && this.state.run ? this.state.run.arenaId : null })
       : null;
     setHidden(dom.hero, !style);
     if (style) {
@@ -681,7 +691,8 @@ export const swarmJuiceHud = {
     if (!p || !Number.isInteger(p.wave)) return;
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
     const wave = Math.max(1, p.wave);
-    const course = swarmCourseFor(wave);
+    const arenaId = this.state && this.state.run ? this.state.run.arenaId : null;
+    const course = swarmCourseFor(wave, arenaId);
     const name = course && typeof course.name === 'string' && course.name
       ? course.name
       : `Round ${String(wave).padStart(2, '0')}`;
@@ -689,7 +700,10 @@ export const swarmJuiceHud = {
       wave: p.wave,
       kicker: `ROUND ${wave}`,
       title: name,
-      sub: swarmSlamSub(p),
+      sub: swarmSlamSub({ ...p, arenaId }),
+      // SWARM-FIRST-RUN-1 — the host keeps the moment: her one line rides the round-slam
+      // card (the boss card carries hers on a boss round).
+      kiln: kilnMomentLine('start', { wave }),
       shownAt: null,
       until: now + SLAM_MAX_S,
     };
@@ -710,7 +724,14 @@ export const swarmJuiceHud = {
   _onClear(p) {
     if (!p || !Array.isArray(p.tally)) return;
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
-    this._clear = { wave: p.wave || 0, rows: p.tally, at: now, shownAt: null };
+    this._clear = {
+      wave: p.wave || 0,
+      rows: p.tally,
+      at: now,
+      shownAt: null,
+      // SWARM-FIRST-RUN-1 — the host claps the round from under the tally.
+      kiln: kilnMomentLine('clear', { wave: p.wave || 0 }),
+    };
   },
 
   // S5: Tab toggles the scoreboard — the live round's numbers pinned on the tally card.
@@ -731,7 +752,15 @@ export const swarmJuiceHud = {
       this._bossMove = clause.length > 34 ? `${clause.slice(0, 33).trim()}…` : clause;
       this._bossMoveUntil = now + CARD_TTL_S;
     } else {
-      this._card = { title: p.name, line: p.line || '', at: now, shownAt: null, until: now + CARD_TTL_S };
+      this._card = {
+        title: p.name,
+        line: p.line || '',
+        at: now,
+        shownAt: null,
+        until: now + CARD_TTL_S,
+        // SWARM-FIRST-RUN-1 — the boss's host line rides the boss card.
+        kiln: kilnMomentLine('boss', { wave: Number.isInteger(p.wave) ? p.wave : 0 }),
+      };
     }
     this._bossHp = { name: p.name, frac: 1, alive: 1, total: 1 };
     this._bossDownUntil = 0;
@@ -821,6 +850,17 @@ export const swarmJuiceHud = {
     slamKicker.hidden = true;
     const slamTitle = makeNode(doc, 'div', 'sf-sj__slamtitle', slam);
     const slamSub = makeNode(doc, 'div', 'sf-sj__slamsub', slam);
+    // SWARM-FIRST-RUN-1 — Madame Kiln's host plate: her name, her one line, one beat. It
+    // rides whichever card carries the moment (round start, round clear, the boss) — a
+    // typographic plate, never a portrait, and it never blocks play or covers the fight.
+    const makeKiln = (parent) => {
+      const root = makeNode(doc, 'div', 'sf-sj__kiln', parent);
+      const name = makeNode(doc, 'span', 'sf-sj__kilnname', root, 'MADAME KILN');
+      const line = makeNode(doc, 'span', 'sf-sj__kilnline', root, '');
+      root.hidden = true;
+      return { root, line };
+    };
+    const slamKiln = makeKiln(slam);
     slam.hidden = true;
 
     // The clear tally.
@@ -832,12 +872,14 @@ export const swarmJuiceHud = {
       row.hidden = true;
       tallyRows.push(row);
     }
+    const tallyKiln = makeKiln(tally);
     tally.hidden = true;
 
     // The boss furniture (lit Foundry machine-plate with heavy segmented bar).
     const card = makeNode(doc, 'div', 'sf-sj__card', col);
     const cardTitle = makeNode(doc, 'div', 'sf-sj__cardtitle', card);
     const cardLine = makeNode(doc, 'div', 'sf-sj__cardline', card);
+    const cardKiln = makeKiln(card);
     card.hidden = true;
     const boss = makeNode(doc, 'div', 'sf-sj__boss', col);
     const bossHead = makeNode(doc, 'div', 'sf-sj__bosshead', boss);
@@ -865,9 +907,9 @@ export const swarmJuiceHud = {
     host.appendChild(root);
     this._dom = {
       root, hero, heroTier, heroFig, heroMix, heroBest, heroDeplete,
-      calls, shatter, slam, slamKicker, slamTitle, slamSub,
-      tally, tallyTitle, tallyRows,
-      col, card, cardTitle, cardLine, boss, bossName, bossBurn, bossFill, bossCount, bossInstruction, bossDown,
+      calls, shatter, slam, slamKicker, slamTitle, slamSub, slamKiln,
+      tally, tallyTitle, tallyRows, tallyKiln,
+      col, card, cardTitle, cardLine, cardKiln, boss, bossName, bossBurn, bossFill, bossCount, bossInstruction, bossDown,
     };
     return this._dom;
   },
@@ -976,6 +1018,18 @@ body.sf-swarm-hud .sf-sj__boss,
   font-weight:550; font-size:13px; letter-spacing:.01em;
   color:var(--dp-lamp-hot, #ffd98c); text-align:center; }
 .sf-sj__slamsub[hidden] { display:none; }
+/* — Madame Kiln's host plate: her name, her one line, one beat. Typographic, in the Pit's
+   display face; no portrait, no chrome. Rides whichever card carries the moment. — */
+.sf-sj__kiln { display:flex; align-items:baseline; justify-content:center; gap:8px; flex-wrap:wrap;
+  text-align:center; max-width:94vw; padding:2px 10px;
+  border-left:2px solid var(--dp-lamp, #f2b950); border-right:2px solid var(--dp-lamp, #f2b950); }
+.sf-sj__kiln[hidden] { display:none; }
+.sf-sj__kilnname { font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
+  font-weight:700; font-size:11px; letter-spacing:.14em; text-transform:uppercase;
+  color:var(--dp-lamp, #f2b950); }
+.sf-sj__kilnline { font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
+  font-weight:600; font-size:14px; font-style:italic; letter-spacing:.01em;
+  color:var(--dp-ink, var(--sf-paper)); text-shadow:0 1px 4px rgb(3 8 12 / .9); }
 /* — the clear tally — */
 .sf-sj__tally { order:2; padding:6px 18px; display:flex; flex-direction:column;
   align-items:center; gap:3px;
@@ -1079,7 +1133,7 @@ html.sf-reduce-motion .sf-sj__bossburn, html.sf-reduce-motion .sf-sj__bossfill {
   .sf-sj__bossburn, .sf-sj__bossfill { transition:none; }
 }
 @media (forced-colors: active) {
-  .sf-sj__herofig, .sf-sj__call, .sf-sj__slamtitle, .sf-sj__bossdown { color:CanvasText; text-shadow:none; }
+  .sf-sj__herofig, .sf-sj__call, .sf-sj__slamtitle, .sf-sj__bossdown, .sf-sj__kilnline, .sf-sj__kilnname { color:CanvasText; text-shadow:none; }
   .sf-sj__bossfill, .sf-sj__herodeplete { background:Highlight; forced-color-adjust:none; }
 }
 `;

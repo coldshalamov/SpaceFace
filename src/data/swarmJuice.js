@@ -278,6 +278,81 @@ export const SWARM_NEWCOMER_COUNTERS = Object.freeze({
   field_anchor_controller: 'It anchors wells. Rope it away.',
 });
 
+// --- Madame Kiln, the Pit's host (doc 12) -------------------------------------------------
+//
+// Dry, amused, eight words or fewer. She never explains a mechanic; she reacts to what you
+// did. Kiln keeps the moments — round start, round clear, the boss, Run Over — in every
+// Swarm room (she is the sport's voice everywhere in the Pit), but the room is hers only
+// where she hosts it: the Foundry. Everywhere else her lines claim no ownership — "my room"
+// and "The room's yours" belong in the Foundry alone (kilnHostsArena).
+
+/** The one room Madame Kiln hosts. */
+export const KILN_HOST_ARENA_ID = 'helios_core';
+
+export function kilnHostsArena(arenaId) {
+  return arenaId === KILN_HOST_ARENA_ID;
+}
+
+/** Round-start lines for rounds 1–10 (boss rounds speak on the boss card instead). */
+export const KILN_START_LINES = Object.freeze({
+  1: 'Doors open. Try to last.',
+  2: 'Fresh meat. Lovely.',
+  3: 'Pointy little dart. Lovely.',
+  4: 'Both sides. How romantic.',
+  6: 'Sideways, darling. Sideways.',
+  7: 'Nice rocks. Shame about them.',
+  8: 'Lovely noise, darling.',
+  9: 'Pulled in. Wonderful.',
+});
+
+/** Past round 10 the round-start line rotates dryly (never explaining, never claiming). */
+export const KILN_START_POOL = Object.freeze([
+  'Lovely. Do it again.',
+  'Nobody\u2019s ever done that.',
+  'You\u2019ve been shopping.',
+  'Off the wall. Lovely.',
+  'That was his friend.',
+  'Lights up. Look at you.',
+]);
+
+/** The boss intro beat, rotating by which boss it is. */
+export const KILN_BOSS_LINES = Object.freeze([
+  'Somebody feed it.',
+  'That\u2019s coming out of your deposit.',
+  'Nobody\u2019s done that. Do it again.',
+]);
+
+/** What she says when the round clears, rotating by round. */
+export const KILN_CLEAR_LINES = Object.freeze([
+  'Clean. Almost boring.',
+  'Noted, darling. Noted.',
+  'The crowd liked that.',
+  'Lovely. Tell no one.',
+  'Again. Do it again.',
+]);
+
+/**
+ * Kiln's one line for the moment, pure from the wave: 'start' (the round-slam beat; null on
+ * a boss round, where the boss card carries her line), 'boss', 'clear'. Deterministic — no
+ * clock, no dice — so the same round always gets the same line.
+ */
+export function kilnMomentLine(kind, { wave = 0 } = {}) {
+  const w = Number.isInteger(wave) && wave > 0 ? wave : 0;
+  if (kind === 'start') {
+    if (w > 0 && w % 5 === 0) return null;
+    if (KILN_START_LINES[w]) return KILN_START_LINES[w];
+    return KILN_START_POOL[Math.max(0, w - 1) % KILN_START_POOL.length];
+  }
+  if (kind === 'boss') {
+    const bossIndex = w > 0 ? Math.floor(w / 5) - 1 : -1;
+    return KILN_BOSS_LINES[(bossIndex >= 0 ? bossIndex : 0) % KILN_BOSS_LINES.length];
+  }
+  if (kind === 'clear') {
+    return KILN_CLEAR_LINES[Math.max(0, w - 1) % KILN_CLEAR_LINES.length];
+  }
+  return null;
+}
+
 // --- The one setting (§5 preamble) -------------------------------------------------------
 
 export const SWARM_EFFECTS_LEVELS = Object.freeze(['off', 'reduced', 'full']);

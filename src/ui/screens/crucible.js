@@ -110,6 +110,7 @@ import {
   SWARM_WAVE_MAX,
   isSwarmBossWave,
 } from '../../data/swarmMode.js';
+import { kilnHostsArena } from '../../data/swarmJuice.js';
 import { survivalArenaById } from '../../data/survivalArenas.js';
 import { SURVIVAL_RUN_WAVE_COUNT, BLOCK_RULESET } from '../../systems/survivalRun.js';
 import { CIRCUIT_TOTAL_ROUNDS } from '../../systems/survivalCircuit.js';
@@ -479,6 +480,30 @@ export const ARENA_DESCRIPTIONS = Object.freeze({
 export function crucibleArenaLadderLocked(ladder, arenaId) {
   return Number.isInteger(SWARM_ARENA_STAR_GATES[arenaId])
     && !swarmArenaIsUnlocked(ladder, arenaId);
+}
+
+// SWARM-FIRST-RUN-1 — THE FIRST-RUN DOOR OFFERS ONLY ROOMS THAT ARE REAL. Ceres Belt and
+// Tethys Exchange are in COMBAT_LAB_ARENAS with cards, sectors and spawns, but no star gate,
+// no ladder seed and no authored law — a fresh player cycling the door lands in a dead end
+// that pays no stars and starts no climb. They stay catalogued and launchable by code (an
+// arenaId from a remembered pick, a Custom seed) or by setting
+// globalThis.SF_SWARM_DOOR_ALL_ROOMS = true; they leave the door's row until they are real
+// rooms (keep them reachable by code/flag so nothing is deleted).
+export const CRUCIBLE_DOOR_EXCLUDED_ARENAS = Object.freeze(['ceres_belt', 'tethys_hub']);
+
+export function crucibleDoorExcluded(arenaId) {
+  const all = globalThis && globalThis.SF_SWARM_DOOR_ALL_ROOMS === true;
+  return !all && CRUCIBLE_DOOR_EXCLUDED_ARENAS.includes(arenaId);
+}
+
+export function crucibleDoorArenaIds(arenas = COMBAT_LAB_ARENAS) {
+  const ids = [];
+  for (const entry of arenas) {
+    if (!entry || !ARENA_DESCRIPTIONS[entry.id]) continue;
+    if (crucibleDoorExcluded(entry.id)) continue;
+    ids.push(entry.id);
+  }
+  return ids;
 }
 
 /** A kit word (`button.k-word`). The caller appends it. */
@@ -1755,8 +1780,8 @@ export const crucibleScreen = {
       // SWARM-04: the ladder's star gates. Under the swarm ruleset the rooms open in the
       // authored order as the profile's star total climbs (§6.3); the Daily is exempt — a
       // shared challenge is a side door, not the climb. Other modes keep the rooms open.
-      if (arenaLockedFor(arenaId)) {
-        const fallback = COMBAT_LAB_ARENAS.find((a) => arenaDescriptions[a.id] && !arenaLockedFor(a.id));
+      if (arenaLockedFor(arenaId) || crucibleDoorExcluded(arenaId)) {
+        const fallback = COMBAT_LAB_ARENAS.find((a) => arenaDescriptions[a.id] && !crucibleDoorExcluded(a.id) && !arenaLockedFor(a.id));
         arenaId = fallback ? fallback.id : 'helios_core';
       }
       const described = arenaDescriptions[arenaId] || arenaDescriptions.helios_core;
@@ -1797,7 +1822,7 @@ export const crucibleScreen = {
       syncLadder();
       armEmbarkSpec();
     };
-    for (const arena of COMBAT_LAB_ARENAS.filter(entry => arenaDescriptions[entry.id])) {
+    for (const arena of COMBAT_LAB_ARENAS.filter(entry => arenaDescriptions[entry.id] && !crucibleDoorExcluded(entry.id))) {
       const button = choiceTile(arenaDescriptions[arena.id][0], 'sf-crd-arena-choice',
         ARENA_TILE[arena.id] ? kitUrl(ARENA_TILE[arena.id]) : null,
         ARENA_TILE[arena.id] ? null : ARENA_GLYPH[arena.id]);
@@ -2728,6 +2753,7 @@ export const crucibleScreen = {
     if (preparation) {
       const doorPick = lastSwarmDoorPick();
       const playArenaOpen = (id) => !!arenaDescriptions[id]
+        && !crucibleDoorExcluded(id)
         && !crucibleArenaLadderLocked(doorProfile && doorProfile.ladder, id);
       const playArenas = () => COMBAT_LAB_ARENAS.filter((a) => playArenaOpen(a.id));
       const playHulls = hullChoices.filter((choice) => choice.earned);
@@ -5155,7 +5181,12 @@ export function kilnRunOverLine(result) {
   const moment = result && result.bestMoment;
   if (round <= 1 && kills < 5) return 'Round one. The doors barely opened.';
   if (isSwarmBossWave(round)) return 'The boss sends its regards.';
-  if (moment && moment.kind === 'stunt' && kills >= 6) return 'You made my room do the killing.';
+  // SWARM-FIRST-RUN-1 — "my room" is a host's claim, and she hosts the Foundry alone: the
+  // same stunt elsewhere reads "the room", never "my room".
+  if (moment && moment.kind === 'stunt' && kills >= 6) {
+    return kilnHostsArena(result && result.arenaId)
+      ? 'You made my room do the killing.' : 'You made the room do the killing.';
+  }
   if (chain >= 15) return `A chain of ${chain}. The crowd noticed.`;
   if (round >= 20) return 'Twenty rounds. You are getting expensive.';
   if (round >= 10) return 'Past round ten. Now I am watching.';

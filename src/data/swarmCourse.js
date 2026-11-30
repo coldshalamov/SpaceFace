@@ -81,11 +81,34 @@ export const SWARM_COURSE = Object.freeze([
   courseRound(30, 'The Forge Regent', 'Feed furnace. Dodge furnace. Kill Regent.', null),
 ]);
 
+// SWARM-FIRST-RUN-1 — freight lanes exist only in the Foundry (round 4 on) and Tethys
+// (src/systems/freightLane.js arm(): arenaId === FOUNDRY_ARENA_ID with wave >=
+// FREIGHT_DEBUT_WAVE, else tethys_hub only). Rounds 1–5 are worded true to the room the
+// player is in: a round whose authored brief names a thing the room lacks carries a room-
+// true fix instead of a line about a lane that never crosses. Only round 4 names a lane
+// in rounds 1–5; the other four name things every arena has (gates, Wasps, darts, the
+// wall guns src/data/swarmFloor.js mounts per arena, a boss).
+export const SWARM_COURSE_LANE_ARENAS = Object.freeze(['helios_core', 'tethys_hub']);
+export const SWARM_COURSE_NO_LANE_FIXES = Object.freeze({
+  4: Object.freeze({
+    twist: 'Both sides send Wasps. Use the walls.',
+    question: 'Both sides send them. Mind the walls.',
+  }),
+});
+
 /**
  * The authored row for a course wave — literal rounds 1..30 only. The open ladder past
  * the win recombines names rather than replaying them, so it answers null here.
+ *
+ * With an arenaId, rounds the room cannot honestly brief are answered with the room-true
+ * fix (see SWARM_COURSE_NO_LANE_FIXES); a lane arena and an unknown arena get the authored
+ * row, unchanged.
  */
-export function swarmCourseFor(wave) {
+export function swarmCourseFor(wave, arenaId = null) {
   const w = Number.isInteger(wave) ? wave : 0;
-  return w >= 1 && w <= SWARM_COURSE.length ? SWARM_COURSE[w - 1] : null;
+  if (!(w >= 1 && w <= SWARM_COURSE.length)) return null;
+  const base = SWARM_COURSE[w - 1];
+  if (typeof arenaId !== 'string' || SWARM_COURSE_LANE_ARENAS.includes(arenaId)) return base;
+  const fix = SWARM_COURSE_NO_LANE_FIXES[w];
+  return fix ? Object.freeze({ ...base, twist: fix.twist, question: fix.question }) : base;
 }

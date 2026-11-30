@@ -215,7 +215,9 @@ function questionClauseFor(wave, plan, arenaId) {
   if (plan.swarm && plan.swarm.act) return null;
   // EC-Z01 — an authored course round asks its own question; the derived line is the fallback
   // for rounds without one and for the open ladder past the course, which has no row.
-  const authored = plan.swarm && !plan.swarm.circuit ? swarmCourseFor(wave)?.question : null;
+  // SWARM-FIRST-RUN-1 — the question is read in the room the player is in: an arena without
+  // the thing the round names must not hear the authored line.
+  const authored = plan.swarm && !plan.swarm.circuit ? swarmCourseFor(wave, arenaId)?.question : null;
   if (typeof authored === 'string' && authored.length > 0) return authored;
   const derived = Boolean(plan.swarm) || plan.heaviesOnly === true || plan.mode === 'endless'
     || !Number.isInteger(wave) || wave < 1 || wave > SURVIVAL_TEMPLATE_BLOCK;
@@ -630,12 +632,14 @@ export const survivalAnnounce = {
       // G08-02 — the course round's twist is the second line of the round's announcement:
       // the name promised, the twist says what the round is. Authored verbatim, always on a
       // course round, and counted in the same hard per-wave budget as every other beat.
+      // SWARM-FIRST-RUN-1 — read in the room the player is in (an arena with no lane never
+      // hears the lane line).
       const swarm = this._plan && this._plan.swarm;
-      const course = swarm && !swarm.circuit ? swarmCourseFor(wave) : null;
+      const arenaId = this.state && this.state.run ? this.state.run.arenaId : null;
+      const course = swarm && !swarm.circuit ? swarmCourseFor(wave, arenaId) : null;
       if (course && typeof course.twist === 'string' && course.twist.length > 0) {
         this._say('objective', `survival:w${wave}:twist`, course.twist, 6);
       }
-      const arenaId = this.state && this.state.run ? this.state.run.arenaId : null;
       const question = questionClauseFor(wave, this._plan, arenaId);
       if (question) this._say('objective', `survival:w${wave}:why`, question, 6);
       this._speakChampionApproach(wave);
@@ -1167,7 +1171,8 @@ export const survivalAnnounce = {
     if (rec.starved === true) {
       // The cap admitted nothing, so the wave resolved without a fight. Saying "clear" here would
       // be a lie the player has no way to catch.
-      this._say('alert', `survival:w${wave}:starved`, `Wave ${wave} closed empty. Nothing reached the field. That was not a clear.`, 6);
+      const run = this.state && this.state.run;
+      this._say('alert', `survival:w${wave}:starved`, `${run && run.ruleset === 'swarm' ? 'Round' : 'Wave'} ${wave} closed empty. Nothing reached the field. That was not a clear.`, 6);
       return;
     }
     // Swarm waves end on the clock: "survived", not "clear". Prefer actual kills when the
@@ -1185,7 +1190,10 @@ export const survivalAnnounce = {
     const survived = rec.completionKind === 'duration';
     const verb = survived ? 'survived' : 'clear';
     const tally = tallyCount > 0 ? ` ${capitalize(countWord(tallyCount))} down.` : '';
-    const text = `Wave ${wave} ${verb}.${tally}`;
+    // SWARM-FIRST-RUN-1 — Swarm plays rounds: "Wave 1 clear" beside the tally's "Round 1
+    // clear" reads as two counters. One word: Round. (The Gauntlet still plays waves.)
+    const run = this.state && this.state.run;
+    const text = `${run && run.ruleset === 'swarm' ? 'Round' : 'Wave'} ${wave} ${verb}.${tally}`;
     const plate = this._plateSuffix();
     this._lastClearLine = { wave, id: `survival:w${wave}:clear`, text, suffixed: !!plate };
     this._say('objective', `survival:w${wave}:clear`, `${text}${plate}`, 4);
