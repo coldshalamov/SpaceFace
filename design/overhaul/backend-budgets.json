@@ -30,10 +30,11 @@
     },
     "frameP95Ms": {
       "direction": "lower",
-      "budget": 50,
+      "budget": 33.5,
       "tolerancePct": 10,
       "toleranceAbs": 0,
-      "setFrom": ".devshots/perf/r1-lead2-1313"
+      "setFrom": ".devshots/perf/check-backend-20261129-203441",
+      "setCommit": "86eda6f20a"
     },
     "over100PerMin": {
       "direction": "lower",
@@ -77,10 +78,11 @@
     },
     "memoryPeakTotalMb": {
       "direction": "lower",
-      "budget": 5815,
+      "budget": 5187,
       "tolerancePct": 8,
       "toleranceAbs": 0,
-      "setFrom": ".devshots/perf/r1-lead2-1313"
+      "setFrom": ".devshots/perf/check-backend-20261129-203441",
+      "setCommit": "86eda6f20a"
     },
     "programsAfterVeil": {
       "direction": "lower",
