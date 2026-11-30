@@ -144,6 +144,7 @@ function installRecorder(invulnOn) {
   const helpers = window.SF.ctx?.helpers;
   const B = { rows: [], mirror: [], clock: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], ships: {}, standIns: {}, censusMax: { onScreenStandIns: 0, solidUndrawn600: 0 },
     kills: [], zeroHolds: [], zeroOpen: null, keys: Object.create(null),
+    reserveBuilds: [], reserveSeen: new Map(), cookLedgers: [], cookSeen: new Map(),
     on: true, seenPrograms: -1, sample: {}, last: {}, invuln: invulnOn, hullMin: null };
   window.__bl = B;
   window.addEventListener('keydown', (e) => { if (e && e.code) B.keys[e.code] = true; }, true);
@@ -377,9 +378,11 @@ function installRecorder(invulnOn) {
       // transitions worth a line
       const top = window.SF.ctx?.screenManager?.top?.() ?? null;
       const cur = { mode: S.mode, wave: wave(), phase: phase(), arena: (S.run && S.run.arenaId) || null, top, veil: S.render?.flightVeilHoldsSim === true,
+        veilLiftReason: S.render?.veilLiftReason ?? null,
         docked: !!(S.ui && S.ui.docked), waypoint: S.nav?.waypoint?.label || null, sector: (S.world && S.world.currentSectorId) || null,
         freeze: (window.__SF_FREEZE_LOG__ || []).length, onboarding: JSON.stringify(shallow(S.onboarding)).slice(0, 600) };
       for (const key of Object.keys(cur)) if (cur[key] !== B.last[key]) { ev(key, { from: B.last[key] ?? null, to: cur[key] }); B.last[key] = cur[key]; }
+      B.sampleReserve(row.t);
       // the game's own streaming census (it runs in the shipped frame; this only reads it)
       const census = S.render && S.render.streamingCensus;
       if (census && live()) {
@@ -421,6 +424,52 @@ function installRecorder(invulnOn) {
       enemyId: d.enemyId ?? null, cohort: d.runCohort ?? null, role: d.runRole ?? null, runWave: d.runWave ?? null, champion: d.champion ?? d.swarmChampion ?? null,
       elite: d.swarmElite ?? d.eliteId ?? null, callin: d.swarmCallin ?? null, split: d.swarmSplit ?? null, kind: d.kind ?? null,
       recipe: e.visualRecipe ? e.visualRecipe.key : null, admission: e.presentationAdmission ?? null, mesh: meshWho(meshOf(id)) };
+  };
+  B.sampleReserve = (nowMs = +performance.now().toFixed(1)) => {
+    const render = S.render;
+    if (!render) return;
+    const ledger = render.openingCookLedger;
+    if (Array.isArray(ledger) && ledger.length) {
+      let rec = B.cookSeen.get(ledger);
+      if (!rec) {
+        rec = { seq: B.cookLedgers.length, firstAtS: +(nowMs / 1000).toFixed(1), kind: ledger[0]?.kind ?? null, steps: [] };
+        B.cookSeen.set(ledger, rec);
+        B.cookLedgers.push(rec);
+      }
+      rec.steps = ledger.filter((x) => x && x.step && x.step !== 'lane' && x.step !== 'begin')
+        .map((x) => ({ ...x }));
+      if (render.openingPlanCaptureFailure) rec.captureFailure = render.openingPlanCaptureFailure;
+    }
+    const res = render.foundryFlightReserve;
+    if (res && typeof res === 'object') {
+      let rec = B.reserveSeen.get(res);
+      if (!rec) {
+        rec = { seq: B.reserveBuilds.length, firstAtS: +(nowMs / 1000).toFixed(1), wave: res.wave ?? null,
+          startedIn: res.startedIn ?? null, startedPhase: res.startedPhase ?? null };
+        B.reserveSeen.set(res, rec);
+        B.reserveBuilds.push(rec);
+      }
+      rec.finishedPhase = res.finishedPhase ?? null;
+      rec.target = res.target ?? null;
+      rec.staged = res.staged ?? null;
+      rec.missing = res.missing ?? null;
+      if (res.shipTarget != null) {
+        rec.shipTarget = res.shipTarget;
+        rec.shipStaged = res.shipStaged ?? null;
+        rec.shipMissing = res.shipMissing ?? null;
+      }
+      if (res.retained != null) rec.retained = res.retained;
+      rec.bound = res.bound ?? null;
+      rec.parked = res.parked ?? null;
+      rec.reused = res.reused ?? null;
+      rec.lastAtS = +(nowMs / 1000).toFixed(1);
+      const refusals = (res.rows || [])
+        .filter((r) => r && ((r.staged ?? 0) < (r.target ?? 0) || r.stageRefusal || (r.lastStatus && r.lastStatus !== 'ready')))
+        .slice(0, 12)
+        .map((r) => ({ enemyId: r.enemyId || r.placeId || String(r.key), staged: r.staged, target: r.target,
+          status: r.lastStatus ?? null, requestStatus: r.requestStatus ?? null, refusal: r.stageRefusal ?? null }));
+      rec.incompleteRows = refusals.length ? refusals : undefined;
+    }
   };
   B.shipLate = (id, census) => {
     const res = S.render && S.render.foundryFlightReserve;
@@ -486,8 +535,9 @@ function installRecorder(invulnOn) {
     return out;
   };
   B.final = () => {
+    try { B.sampleReserve(); } catch (_) { /* diagnostic only */ }
     const out = { ships: Object.values(B.ships), standIns: Object.values(B.standIns), censusMax: B.censusMax, loafOk: B.loafOk, hullMin: B.hullMin,
-      zeroOpen: B.zeroOpen };
+      zeroOpen: B.zeroOpen, reserve: { cookLedgers: B.cookLedgers, builds: B.reserveBuilds } };
     try { out.freezeLog = JSON.parse(JSON.stringify(window.__SF_FREEZE_LOG__ || [])); } catch (_) { out.freezeLog = null; }
     try { out.poseAge = window.__SF_POSE_AGE__ ? window.__SF_POSE_AGE__.read() : null; } catch (_) { out.poseAge = null; }
     try { out.onGlass = globalThis.__SF_LIVE_PROGRAMS__ ? globalThis.__SF_LIVE_PROGRAMS__() : null; } catch (_) { out.onGlass = null; }
@@ -1115,9 +1165,20 @@ function analyze(rep) {
     const standBy = new Map();
     for (const s of f.standIns || []) { const key = `${s.type}:${s.def || '?'}|${s.wave ?? 'none'}`; const o = standBy.get(key) || { type: s.type, def: s.def, wave: s.wave, n: 0, worstS: 0 }; o.n++; o.worstS = Math.max(o.worstS, s.maxAgeS); standBy.set(key, o); }
     const lateWho = late.slice().sort((x, y) => (y.spawnToRealS ?? y.lastAgeS) - (x.spawnToRealS ?? x.lastAgeS)).slice(0, 40).map((x) => ({ id: x.id, def: x.def, wave: x.wave, spawnS: +(+x.spawnS).toFixed(1), toRealS: x.spawnToRealS, ageS: x.lastAgeS, minD: x.minD, reusedId: !!x.reusedId, who: x.who || null, lateAt: x.lateAt || null }));
+    const cookLedgers = f.reserve?.cookLedgers || [];
+    const openingReserveSteps = [];
+    for (const l of cookLedgers) {
+      for (const step of l.steps || []) {
+        if (step.step === 'live.foundryFlightReserve' || step.step === 'live.sessionRecook') {
+          openingReserveSteps.push({ ledgerSeq: l.seq, ledgerKind: l.kind, ...step });
+        }
+      }
+    }
     A.bodies = { lateWho, censusIdsReused: ships.filter((x) => x.reusedId).length, shipsSeen: ships.length, shipsLateReal: late.length, lateByDefAndWave: [...by.values()].sort((a, b) => b.worstS - a.worstS).slice(0, 40),
       standInsOnScreen: (f.standIns || []).length, standInsByDefAndWave: [...standBy.values()].sort((a, b) => b.worstS - a.worstS).slice(0, 40),
-      censusMax: f.censusMax || null, residency: f.residency ? { visibleUnready: f.residency.visibleUnready, visibleUnreadyDraws: f.residency.visibleUnreadyDraws, preAdmittedHolds: f.residency.preAdmittedHolds, heldRoots: f.residency.heldRoots, failOpenReleases: f.residency.failOpenReleases, refusedDraws: f.residency.refusedDraws, refusedByReason: f.residency.refusedByReason, uploadMsMax: f.residency.uploadMsMax } : null,
+      censusMax: f.censusMax || null,
+      reserve: f.reserve ? { openingSteps: openingReserveSteps, cookLedgers, builds: f.reserve.builds || [] } : null,
+      residency: f.residency ? { visibleUnready: f.residency.visibleUnready, visibleUnreadyDraws: f.residency.visibleUnreadyDraws, preAdmittedHolds: f.residency.preAdmittedHolds, heldRoots: f.residency.heldRoots, failOpenReleases: f.residency.failOpenReleases, refusedDraws: f.residency.refusedDraws, refusedByReason: f.residency.refusedByReason, uploadMsMax: f.residency.uploadMsMax } : null,
       holdsByHolder: f.residency ? f.residency.holdsByHolder || null : null, detachBlocks: f.detachBlocks || null }; }
   { const f = rep.final || {};
     A.freeze = { logEntries: f.freezeLog ? f.freezeLog.length : null, episodes: (f.freezeLog || []).slice(-12).map((e) => ({ ms: Math.round(e.durationMs || 0), gapAtOpenMs: Math.round(e.gapAtOpenMs || 0) })),
@@ -1177,6 +1238,11 @@ function summaryText(rep) {
   L.push(`programs: ${JSON.stringify({ created: A.programs.totalCreated, afterVeil: A.programs.afterVeil, afterVeilLive: A.programs.afterVeilWhileLive, onGlass: A.programs.onGlass && A.programs.onGlass.programs })}`);
   for (const w of A.programs.byWave) L.push(`   wave ${w.wave}: ${w.programs} programs in ${w.events} events; ${Object.entries(w.names).map(([k, v]) => `${k} x${v}`).join(', ').slice(0, 300)}`);
   L.push(`bodies: ${JSON.stringify({ shipsSeen: A.bodies.shipsSeen, late: A.bodies.shipsLateReal, standIns: A.bodies.standInsOnScreen, censusMax: A.bodies.censusMax, residency: A.bodies.residency })}`);
+  if (A.bodies.reserve) {
+    const open = (A.bodies.reserve.openingSteps || []).map((s) => `${s.step}=${s.outcome}(${s.ms}ms${s.staged != null ? ` ${s.staged}/${s.target}` : ''}${s.shipTarget != null ? ` ships ${s.shipStaged}/${s.shipTarget}` : ''}${s.retained ? ` ret=${s.retained}` : ''}${s.refusals ? ` ref=${s.refusals}` : ''}${s.reason ? ` ${s.reason}` : ''})`).join(', ');
+    const builds = (A.bodies.reserve.builds || []).map((b) => `w${b.wave ?? '?'} ${b.startedIn}/${b.startedPhase}->${b.finishedPhase ?? 'open'} ${b.staged}/${b.target}${b.shipTarget != null ? `(ships ${b.shipStaged}/${b.shipTarget})` : ''}`).join('; ');
+    L.push(`   reserve: opening=[${open || 'none'}] builds=[${builds || 'none'}]`);
+  }
   for (const h of (A.bodies.holdsByHolder || []).slice(0, 8)) L.push(`   held ${h.holder} (${h.reason}${h.instanced ? ', instanced' : ''}): x${h.holds} released ${h.released} fail-open ${h.failOpen} worst ${h.maxMs} ms`);
   for (const d of ((A.bodies.detachBlocks && A.bodies.detachBlocks.byCause) || []).slice(0, 8)) L.push(`   detach ${d.kind} ${d.cause} ${d.asset}: x${d.draws}`);
   for (const w of (A.bodies.lateWho || []).slice(0, 8)) L.push(`   late id ${w.id} ${w.def} ${w.toRealS ?? 'never'} s: ${w.who ? `${w.who.type} loot=${w.who.loot} role=${w.who.role} recipe=${w.who.recipe} name=${(w.who.mesh && w.who.mesh.name) || '-'} keys=${(w.who.dataKeys || []).slice(0, 8).join(',')}` : 'unknown'}${w.lateAt && w.lateAt.reserve ? ` reserve ${w.lateAt.reserve.staged}/${w.lateAt.reserve.target} (${w.lateAt.reserve.startedPhase}->${w.lateAt.reserve.finishedPhase})` : ''}`);

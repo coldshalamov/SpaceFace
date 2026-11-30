@@ -74,6 +74,15 @@ export function authoredAdmissionDeadlineMs(baseMs = 120000) {
   return startupBudgetScale() >= 4 ? Math.max(base, 480000) : Math.max(base, 240000);
 }
 
+/**
+ * Flight-stock reserve budget. A round must not begin before its opening ship models exist:
+ * slow or busy machines take longer behind the veil rather than spawning late ships.
+ */
+export function flightStockReserveBudgetMs(baseMs = 180000) {
+  const base = Math.max(1, Number(baseMs) || 180000);
+  return startupBudgetScale() >= 4 ? Math.max(base, 540000) : Math.max(base, 300000);
+}
+
 /** Test seam: pin the scale so budget math stays deterministic under fake timers. */
 export function __setStartupBudgetScaleForTests(scale) {
   cachedScale = Number.isFinite(scale) && scale >= 1 ? scale : null;

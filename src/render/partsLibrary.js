@@ -4707,20 +4707,28 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
         ...options,
         deferFoundryColor: options.prepareFoundryInstance === true && options.deferBoundaryPublication === true,
       });
-      if (options.prepareFoundryInstance === true && options.deferBoundaryPublication === true
-          && result?.pipelines && !result.pipelines.skipped && !result.pipelines.incomplete
-          && result.pipelines.ok !== false && !result.pipelines.contextLost
-          && result?.gpuResidency && !result.gpuResidency.skipped && !result.gpuResidency.incomplete
-          && result.gpuResidency.ok !== false && !result.gpuResidency.contextLost
-          && (authored.root.userData.sfAdmittedOnce === true
-            || typeof result.gpuResidency.touchDeferredFoundryColor === 'function')) {
-        preparedFoundryInstanceReceipts.set(boundary, {
-          authored, record, scene, renderer, generation, epoch: options.admissionEpoch,
-          touch: options.touchAuthoredExactTarget, isActive: options.isResidencyOwnerActive,
-          touchDeferredColor: result.gpuResidency.touchDeferredFoundryColor,
-          gl: renderer.getContext?.(), environment: scene.environment,
-          signature: authoredBoundaryPreparationSignature(renderer, options.state || options.getAuthoredRuntimeState?.() || authoredRuntimeState(), generation),
-        });
+      if (options.prepareFoundryInstance === true && options.deferBoundaryPublication === true) {
+        if (result?.pipelines && !result.pipelines.skipped && !result.pipelines.incomplete
+            && result.pipelines.ok !== false && !result.pipelines.contextLost
+            && result?.gpuResidency && !result.gpuResidency.skipped && !result.gpuResidency.incomplete
+            && result.gpuResidency.ok !== false && !result.gpuResidency.contextLost
+            && (authored.root.userData.sfAdmittedOnce === true
+              || typeof result.gpuResidency.touchDeferredFoundryColor === 'function')) {
+          preparedFoundryInstanceReceipts.set(boundary, {
+            authored, record, scene, renderer, generation, epoch: options.admissionEpoch,
+            touch: options.touchAuthoredExactTarget, isActive: options.isResidencyOwnerActive,
+            touchDeferredColor: result.gpuResidency.touchDeferredFoundryColor,
+            gl: renderer.getContext?.(), environment: scene.environment,
+            signature: authoredBoundaryPreparationSignature(renderer, options.state || options.getAuthoredRuntimeState?.() || authoredRuntimeState(), generation),
+          });
+        } else if (boundary?.userData) {
+          boundary.userData.foundryPreparationRefusal = !result?.pipelines ? 'no-pipelines'
+            : result.pipelines.skipped ? `pipelines-skipped:${result.pipelines.reason || '?'}`
+            : !result?.gpuResidency ? 'no-residency'
+            : result.gpuResidency.skipped ? `residency-skipped:${result.gpuResidency.reason || '?'}`
+            : (result.pipelines.incomplete || result.gpuResidency.incomplete) ? 'incomplete'
+            : 'no-admitted-or-touch';
+        }
       }
     } catch (error) {
       try {
@@ -6757,6 +6765,12 @@ export function authoredUpgradePriority(job) {
   // closes the distance promotes while it waits; nothing in flight is ever pre-empted.
   const combatant = combatantAdmissionPriority(entity, live);
   if (combatant !== null) return combatant;
+  // Next-round and opening flight-stock models are required before the wave can spawn:
+  // give ship stock fixed priority ahead of ambient dressing/runway work in every mode
+  // (loading, flight, and paused between-round screens), and keep geology ahead of dressing.
+  if (job?.options?.prepareFoundryInstance === true) {
+    return entity?.type === 'asteroid' ? 1.35 : 0.75;
+  }
   if (isCriticalHubInCurrentSector(entity, live && live.world && live.world.currentSectorId)) return 1;
   const gate = boundPacketGate(job, live);
   if (gate && gateNeedsArrivalAdmission(gate, live)) return 1.25;
@@ -7936,9 +7950,16 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
           const recovering = recoveryIsCurrent();
           const recoveryUrgent = recovering && reportRecoveryLeg
             && render.isWindowRecoveryAuthoredBlocker?.(liveEntity, boundary) === true;
+          const isFoundryReserve = foundryPreparationEntities.has(liveEntity);
+          const foundryShipBetweenRounds = isFoundryReserve && liveEntity?.type !== 'asteroid'
+            && (st?.mode === 'paused'
+              || ['cleanup', 'draft', 'refit', 'wave_intro'].includes(st?.run?.phase));
           const compileOptions = {
-            urgent: onGlass || recoveryUrgent, openingRequired: required,
-            debugBy: 'authored-prepare', isActive: compile.isActive,
+            urgent: onGlass || recoveryUrgent || foundryShipBetweenRounds,
+            openingRequired: required,
+            foundryFlightReserve: isFoundryReserve,
+            debugBy: isFoundryReserve ? 'foundry-flight-reserve' : 'authored-prepare',
+            isActive: compile.isActive,
           };
           if (recovering) {
             compileOptions.includeResidencyReceipt = true;
@@ -8035,11 +8056,14 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
               nestedAdmissionOwner: nestedSnapshot,
             };
           };
+          const isFoundryReserve = foundryPreparationEntities.has(entity)
+            || foundryPreparationEntities.has(boundaryLiveEntity(boundary, entity));
           return trackOpeningWork(residency.call(root, {
             isActive,
             ownerKey: isActive.ownerKey,
             unSliced: admissionOptions.unSliced === true || onGlass,
             openingRequired: required,
+            foundryFlightReserve: isFoundryReserve,
             deferredFoundryColorBoundary: !required && admissionOptions.deferFoundryColor === true
               && foundryPreparationEntities.has(entity) && boundary?.visible === false ? boundary : undefined,
           }), required);
@@ -8514,6 +8538,7 @@ function admitNextUpgradeJob(state) {
     if (!(key in memo)) memo[key] = compute(job);
     return memo[key];
   };
+  const isFoundryStockJob = (job) => job?.options?.prepareFoundryInstance === true;
   const live = authoredRuntimeState(state.scene);
   if (live && live.mode === 'flight') {
     // One fixed slice per frame: a pick starts whenever this frame's forced wallet has room.
@@ -8522,8 +8547,9 @@ function admitNextUpgradeJob(state) {
     // queue drained at a different rate on every machine and stalled exactly when a fight was busy.
     if (forcedFrameSpend() >= FORCED_FRAME_BUDGET_MS) {
       // A queued job whose owner sits on the readable glass is a hole in the
-      // picture, not discretionary work: let the pick proceed - the R0 rung puts it first.
-      if (!state.jobs.some((job) => pickVerdict(job, 'glass', (j) => entityIsOnReadableGlass(j && j.entity)))) {
+      // picture, not discretionary work; next-round flight stock carries the same priority.
+      if (!state.jobs.some((job) => pickVerdict(job, 'glass', (j) => entityIsOnReadableGlass(j && j.entity))
+          || isFoundryStockJob(job))) {
         scheduleNextUpgradeFrame(state);
         return null;
       }
@@ -8550,6 +8576,8 @@ function admitNextUpgradeJob(state) {
       const urgentDelta = Number(pickVerdict(b, 'shipJob', firstFlightReadableShipJob))
         - Number(pickVerdict(a, 'shipJob', firstFlightReadableShipJob));
       if (urgentDelta) return urgentDelta;
+      const stockDelta = Number(isFoundryStockJob(b)) - Number(isFoundryStockJob(a));
+      if (stockDelta) return stockDelta;
       if (state.firstFlightDressingHoldOnly === true) {
         const contactDelta = Number(pickVerdict(b, 'contactJob', firstFlightContactReleaseJob))
           - Number(pickVerdict(a, 'contactJob', firstFlightContactReleaseJob));
@@ -8584,6 +8612,7 @@ function admitNextUpgradeJob(state) {
   if (state.firstFlightHandoffHold === true
       && !(state.jobs[0] && pickVerdict(state.jobs[0], 'shipJob', firstFlightReadableShipJob))
       && !(state.jobs[0] && pickVerdict(state.jobs[0], 'glassJob', firstFlightReadableGlassJob))
+      && !(state.jobs[0] && isFoundryStockJob(state.jobs[0]))
       && !(state.firstFlightDressingHoldOnly === true
         && state.jobs[0] && pickVerdict(state.jobs[0], 'contactJob', firstFlightContactReleaseJob))) {
     scheduleHeldShipWake(state);
@@ -8596,6 +8625,7 @@ function admitNextUpgradeJob(state) {
     // hull cohort instead of being buried behind it (ZERO_TO_HERO 5.12).
     const live = authoredRuntimeState(state.scene);
     const hullIndex = state.jobs.findIndex((job) => isLoadingHullUpgradeJob(job)
+      || isFoundryStockJob(job)
       || pickVerdict(job, 'glass', (j) => entityIsOnReadableGlass(j && j.entity))
       || openingFrameAdmissionPriority(job && job.entity, live) !== null
       || loadingContactOwnsFlightGate(job && job.entity, live));
@@ -10292,20 +10322,28 @@ async function upgradeBoundary(boundary, fallbackRoot, entity, renderer, scene, 
       try { pipelineResult = await pipelineReady; }
       finally { restorePipelinePhase(); }
       if (options.prepareFoundryInstance === true
-          && authored.wholeShip && options.deferBoundaryPublication === true
-          && pipelineResult?.pipelines && pipelineResult.pipelines.skipped !== true
-          && pipelineResult?.gpuResidency && pipelineResult.gpuResidency.skipped !== true
-          && (authored.root.userData?.sfAdmittedOnce === true
-            || typeof pipelineResult.gpuResidency.touchDeferredFoundryColor === 'function')
-          && authored.packagePoolAdmissions.every((admission) => admission.prepared || admission.activated)) {
-        preparedFoundryInstanceReceipts.set(boundary, {
-          authored, scene, renderer, generation: warmContextGeneration,
-          epoch: options.admissionEpoch,
-          touch: options.touchAuthoredExactTarget, isActive: options.isResidencyOwnerActive,
-          touchDeferredColor: pipelineResult.gpuResidency.touchDeferredFoundryColor,
-          gl: renderer.getContext?.(), environment: scene.environment,
-          signature: authoredBoundaryPreparationSignature(renderer, authoredRuntimeState(scene), warmContextGeneration),
-        });
+          && authored.wholeShip && options.deferBoundaryPublication === true) {
+        if (pipelineResult?.pipelines && pipelineResult.pipelines.skipped !== true
+            && pipelineResult?.gpuResidency && pipelineResult.gpuResidency.skipped !== true
+            && (authored.root.userData?.sfAdmittedOnce === true
+              || typeof pipelineResult.gpuResidency.touchDeferredFoundryColor === 'function')
+            && authored.packagePoolAdmissions.every((admission) => admission.prepared || admission.activated)) {
+          preparedFoundryInstanceReceipts.set(boundary, {
+            authored, scene, renderer, generation: warmContextGeneration,
+            epoch: options.admissionEpoch,
+            touch: options.touchAuthoredExactTarget, isActive: options.isResidencyOwnerActive,
+            touchDeferredColor: pipelineResult.gpuResidency.touchDeferredFoundryColor,
+            gl: renderer.getContext?.(), environment: scene.environment,
+            signature: authoredBoundaryPreparationSignature(renderer, authoredRuntimeState(scene), warmContextGeneration),
+          });
+        } else if (boundary?.userData) {
+          boundary.userData.foundryPreparationRefusal = !pipelineResult?.pipelines ? 'no-pipelines'
+            : pipelineResult.pipelines.skipped === true ? `pipelines-skipped:${pipelineResult.pipelines.reason || '?'}`
+            : !pipelineResult?.gpuResidency ? 'no-residency'
+            : pipelineResult.gpuResidency.skipped === true ? `residency-skipped:${pipelineResult.gpuResidency.reason || '?'}`
+            : !authored.packagePoolAdmissions.every((admission) => admission.prepared || admission.activated) ? 'pools-unprepared'
+            : 'no-admitted-or-touch';
+        }
       }
       // The GPU gate's full service time (material-policy walk + program compile + residency
       // upload), not just its synchronous prologue â€” this is the phase the lane serializes on.
@@ -12604,7 +12642,10 @@ export async function stageFoundryFlightBoundary(spec, boundary, renderer, scene
   };
   if (!key) return refuse('no-stock-key');
   if (!foundryPreparationEntities.has(spec) || !Number.isSafeInteger(capacity) || capacity < 1) return refuse('bad-request');
-  if (!receipt || typeof receipt.touch !== 'function') return refuse('no-prepared-receipt');
+  if (!receipt || typeof receipt.touch !== 'function') {
+    const why = boundary?.userData?.foundryPreparationRefusal;
+    return refuse(why ? `no-prepared-receipt:${why}` : 'no-prepared-receipt');
+  }
   if (receipt.renderer !== renderer || receipt.scene !== scene
       || receipt.generation !== currentResidencyContextGeneration()
       || receipt.gl !== renderer.getContext?.() || receipt.environment !== scene.environment) return refuse('receipt-other-context');
@@ -12725,6 +12766,14 @@ function releaseClaimedFlightStockRow(row) {
   const remaining = claimed.get(row.key) - 1;
   if (remaining > 0) claimed.set(row.key, remaining);
   else claimed.delete(row.key);
+}
+
+/** Free a claimed flight-stock seat when an unparkable dead hull is queued for paced teardown. */
+export function releaseClaimedFoundryFlightBoundary(boundary) {
+  const row = boundary ? claimedFoundryFlightRows.get(boundary) : null;
+  if (!row) return false;
+  releaseClaimedFlightStockRow(row);
+  return true;
 }
 
 /** Transfer an exact stock boundary before normal removal can retire its pooled leases. */

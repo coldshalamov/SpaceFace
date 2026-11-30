@@ -535,6 +535,8 @@ export const pilotCardsScreen = {
     cue('open');
     // The breath's countdown rides the one UI frame clock while this screen is shown (no private
     // interval); its writes are change-only (whole seconds, whole percent).
+    // Kick/keep the next wave's ship stock reserve running during the paused card dwell.
+    try { s.ctx?.state?.render?.prepareFoundryNextWave?.(); } catch { /* best effort */ }
     if (s.timer) s.timer();
     s.timer = onUiFrame(() => { if (s.view) s.view.tick(Date.now()); });
     if (s.view) s.view.tick(Date.now());

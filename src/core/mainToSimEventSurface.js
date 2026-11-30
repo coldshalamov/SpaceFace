@@ -147,6 +147,7 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'run:refitStripRequested',
   'run:retireRequested',
   'run:swarmDeepRequested',
+  'run:waveStockHold',
   'sable:demonstrated',
   'salvage:reactorVented',
   'salvageOutfits:choose',
@@ -365,4 +366,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=204 dynamic=42 legacy=23 excluded=7 total=239 knownUnforwarded=92
+// provenance: census=205 dynamic=42 legacy=23 excluded=7 total=240 knownUnforwarded=92

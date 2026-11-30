@@ -77,6 +77,8 @@ export const SURVIVAL_WAVE_INTRO_TICKS = 90;
 export const SURVIVAL_CLEANUP_TICKS = 180;
 /** How long a Swarm round waits for the level-up cards to land before going on without them. */
 export const SWARM_BREATH_GRACE_TICKS = 120;
+/** Bounded ceiling (120 s at 60 Hz) for a between-round ship-stock hold during wave_intro. */
+export const SWARM_WAVE_STOCK_HOLD_MAX_TICKS = 120 * 60;
 
 // PQ-133.04 R4 — the bounded public block (CRU-030/027). One authored ten-wave block — the
 // template the thirty-wave arc reuses — ending in wave-ten victory. Same planner owner, same
@@ -152,6 +154,7 @@ export const survivalRun = {
     this._unsubs.push(this.bus.on('run:modifierChosen', () => this._onDraftResolved()));
     this._unsubs.push(this.bus.on('run:refitClosed', () => this._onRefitClosed()));
     this._unsubs.push(this.bus.on('run:breathEndRequested', () => this._onBreathEnd()));
+    this._unsubs.push(this.bus.on('run:waveStockHold', (payload) => this._onWaveStockHold(payload)));
     this._unsubs.push(this.bus.on('run:extractionRequested', () => this._onExtractionRequested()));
     this._unsubs.push(this.bus.on('run:partialBankRequested', () => this._onPartialBankRequested()));
     this._unsubs.push(this.bus.on('run:swarmDeepRequested', () => this._onSwarmDeepRequested()));
@@ -210,6 +213,8 @@ export const survivalRun = {
       if (run.ruleset === POWERED_CONVEYOR_RULESET && run.wave === 1
         && this._phaseTicks < POWERED_CONVEYOR_DEMO_TICKS) return;
       if (!this._waveIntroComplete && this._phaseTicks < SURVIVAL_WAVE_INTRO_TICKS) return;
+      // Never spawn the next Swarm wave before its ship models exist in the reserve.
+      if (this._waveStockHeld(run)) return;
       this._requestTransition('wave_intro', 'active', REASON_WAVE_START);
       return;
     }
@@ -247,6 +252,7 @@ export const survivalRun = {
     this._draftResolved = false;
     this._refitClosed = false;
     this._breathEnded = false;
+    this._waveStockHoldWave = null;
     this._planFailed = false;
     this._waveIntroHandled = false;
     // PQ-133.07: the arc authors TWO system events (wave 20 and the wave-30 finale). The latch is
@@ -952,6 +958,25 @@ export const survivalRun = {
     const run = liveSurvivalRun(this.state);
     if (!run || run.phase !== 'draft') return;
     this._breathEnded = true;
+  },
+
+  _onWaveStockHold(payload) {
+    const run = liveSurvivalRun(this.state);
+    if (!run || !isSwarmRuleset(run.ruleset)) return;
+    const wave = payload && Number.isInteger(payload.wave) ? payload.wave : null;
+    if (wave == null || wave < 1) return;
+    if (payload.retireToken != null && run.retireToken != null && payload.retireToken !== run.retireToken) return;
+    if (payload.held === true) {
+      this._waveStockHoldWave = wave;
+    } else if (this._waveStockHoldWave === wave || (payload.held === false && this._waveStockHoldWave != null && wave >= this._waveStockHoldWave)) {
+      this._waveStockHoldWave = null;
+    }
+  },
+
+  _waveStockHeld(run) {
+    if (!isSwarmRuleset(run && run.ruleset)) return false;
+    if (this._waveStockHoldWave == null || this._waveStockHoldWave !== run.wave) return false;
+    return this._phaseTicks < SWARM_WAVE_STOCK_HOLD_MAX_TICKS;
   },
 
   _onRefitClosed() {

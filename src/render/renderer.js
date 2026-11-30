@@ -265,6 +265,7 @@ import {
   stageFoundryFlightBoundary,
   takeFoundryFlightBoundary,
   parkFoundryFlightBoundary,
+  releaseClaimedFoundryFlightBoundary,
   releaseParkedFlightStockTextures,
   clearFoundryFlightBoundaries,
   clearStaleFlightStockReserve,
@@ -623,7 +624,7 @@ import {
   createProgressDeadline,
   renderWorkProgressMark,
 } from './pipelineReadiness.js';
-import { openingGateBudgetMs } from './startupPacing.js';
+import { flightStockReserveBudgetMs, openingGateBudgetMs } from './startupPacing.js';
 import {
   FIRST_FLIGHT_PIPELINE_HOLD_S,
   CRUCIBLE_POLE_SPECIMEN_CAP,
@@ -3652,6 +3653,7 @@ export function serviceRenderMeshResidency(owner, frameDt) {
   // snapshotted scratch rows belong to a window that no longer drives beats.
   abandonHoldExemptCollect(owner);
   abandonHoldExemptCommit(owner);
+  const stockBuildPriority = owner._foundryShipStockBuilding?.() === true;
   owner._renderResidencyPollS -= dt;
   let pollDue = false;
   const pollCamera = owner.state && owner.state.camera || {};
@@ -3663,8 +3665,8 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     && pollZoom > owner._residencyPollZoom + 12;
   const focusMoved = Number.isFinite(owner._residencyPollFocusX)
     && Math.hypot(pollFocusX - owner._residencyPollFocusX, pollFocusZ - owner._residencyPollFocusZ) > 80;
-  if (owner._renderResidencyPollS <= 0
-      || ((zoomOpened || focusMoved) && owner._renderResidencyPollS <= RENDER_RESIDENCY_EARLY_POLL_FLOOR_S)) {
+  if (!stockBuildPriority && (owner._renderResidencyPollS <= 0
+      || ((zoomOpened || focusMoved) && owner._renderResidencyPollS <= RENDER_RESIDENCY_EARLY_POLL_FLOOR_S))) {
     owner._renderResidencyPollS = RENDER_RESIDENCY_POLL_SECONDS;
     owner._residencyPollZoom = pollZoom;
     owner._residencyPollFocusX = pollFocusX;
@@ -3680,7 +3682,7 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     try { owner._cacheLeaseIter.return?.(); } catch (_) { /* best effort */ }
     owner._cacheLeaseIter = null;
   }
-  if (owner._cacheLeaseSweepS <= 0 && !owner._cacheLeaseIter) {
+  if (!stockBuildPriority && owner._cacheLeaseSweepS <= 0 && !owner._cacheLeaseIter) {
     owner._cacheLeaseSweepS = CACHE_LEASE_SWEEP_SECONDS;
     try {
       owner._cacheLeaseIter = typeof owner._assetResidency?.releaseUnreferencedCacheOwnersSteps
@@ -3708,7 +3710,7 @@ export function serviceRenderMeshResidency(owner, frameDt) {
   // The 10 s in-sector decay rides the same paced slice clock as the roster —
   // its O(assets) walk plus the release/dispose tail used to land inside one
   // presented frame on exactly the post-jump warm tails it exists to reclaim.
-  if (owner._cacheLeaseIter) {
+  if (!stockBuildPriority && owner._cacheLeaseIter) {
     const leaseSliceStart = now();
     for (;;) {
       const iterator = owner._cacheLeaseIter;
@@ -13519,7 +13521,12 @@ export const render = {
       // starts the broad sector cook once its composition prerequisites have committed.
       return ready;
     };
-    const openingCohort = createOpeningAdmissionCohort();
+    let openingCohort = createOpeningAdmissionCohort();
+    this._resetOpeningAdmissionCohort = () => {
+      openingCohort = createOpeningAdmissionCohort();
+      state.render.openingAdmission = openingCohort;
+      state.render.openingAdmissionCohort = openingCohort.snapshot();
+    };
     const openingStillBlocking = () => (
       state.mode === 'loading' || !Number.isFinite(state.render && state.render.firstPlayableFrameAt)
     );
@@ -13761,6 +13768,7 @@ export const render = {
           // owns mounted uploads, so the extra walk is skipped there.
           if (state.mode === 'loading' && state.render.liveSectorGpuAdmission !== true
               && admissionOptions.openingRequired !== true
+              && admissionOptions.foundryFlightReserve !== true
               && admissionOptions.strict !== true) {
             return result;
           }
@@ -13787,7 +13795,8 @@ export const render = {
         })
         .then(async (result) => {
           if (state.mode === 'loading' && state.render.liveSectorGpuAdmission !== true
-              && admissionOptions.openingRequired !== true) {
+              && admissionOptions.openingRequired !== true
+              && admissionOptions.foundryFlightReserve !== true) {
             return { ...result, exactTargetDeferred: true };
           }
           const recovering = state.render
@@ -13957,6 +13966,9 @@ export const render = {
         lane.urgent = true;
         lane.strict = true;
       }
+      if (admissionOptions && admissionOptions.foundryFlightReserve === true) {
+        lane.foundryFlightReserve = true;
+      }
       if (admissionOptions && admissionOptions.debugBy != null && debugBy == null) {
         lane.debugBy = admissionOptions.debugBy;
       }
@@ -13972,7 +13984,7 @@ export const render = {
       // variant Three's public compile() never prepares.
       if (this._postOpeningPipelineAdmissionReleased !== true) {
         if (state.mode === 'loading') {
-          if (admissionOptions.openingRequired === true) {
+          if (admissionOptions.openingRequired === true || admissionOptions.foundryFlightReserve === true) {
             return admitSubjectPipelines(subject, preReleaseLaneOptions(admissionOptions));
           }
           if (state.render.liveSectorGpuAdmission === true) {
@@ -13993,7 +14005,9 @@ export const render = {
             reason: 'opening-submission-plan-owns-first-picture',
           });
         }
-        if (openingCohort.frozen && openingStillBlocking() && !shouldAdmitOpeningSubject(openingCohort, subject)) {
+        if (openingCohort.frozen && openingStillBlocking()
+            && admissionOptions.foundryFlightReserve !== true
+            && !shouldAdmitOpeningSubject(openingCohort, subject)) {
           if (subject) void admitSubjectPipelines(subject, preReleaseLaneOptions(admissionOptions, 'late-opening-cohort'));
           return Promise.resolve({ skipped: true, reason: 'late-opening-root' });
         }
@@ -14116,13 +14130,16 @@ export const render = {
       // Exact opening residency is prepared from the same flat leaves as exact pipeline admission.
       // Do not let every authored root enqueue a second texture walk while the loading shell is up.
       if (state.mode === 'loading' && state.render.liveSectorGpuAdmission !== true
-          && options.openingRequired !== true) {
+          && options.openingRequired !== true
+          && options.foundryFlightReserve !== true) {
         return Promise.resolve({
           skipped: true,
           reason: 'opening-submission-plan-owns-first-picture',
         });
       }
-      if (openingCohort.frozen && openingStillBlocking() && !shouldAdmitOpeningSubject(openingCohort, subject)) {
+      if (openingCohort.frozen && openingStillBlocking()
+          && options.foundryFlightReserve !== true
+          && !shouldAdmitOpeningSubject(openingCohort, subject)) {
         // Late roots used to lose residency entirely: their programs recompiled via the
         // deferred pipeline queue, but the first presented draw still paid the texture/
         // geometry upload inside the measured pass. Queue the upload on the residency
@@ -15334,6 +15351,27 @@ export const render = {
         // re-admission before presents resume.
         const recookNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
           ? performance.now() : Date.now());
+        // Again / same-sector recook lands here: open live-sector GPU admission behind the shell
+        // and finish the run's flight stock BEFORE draining pending mesh builds so any opening
+        // spawned ships can immediately claim prepared stock instead of building on glass.
+        let recookLaneFlush = null;
+        const previousLiveAdmission = state.render.liveSectorGpuAdmission === true;
+        state.render.liveSectorGpuAdmission = true;
+        releaseOpeningGraphPublication(this);
+        resumeAuthoredUpgradeQueueAfterOpening(scene);
+        pipelineAdmissions.resumeAutoFlush();
+        try {
+          await this._buildRunFlightReserve(recookStale, () => {
+            if (recookLaneFlush || recookStale()) return;
+            let drained;
+            try { drained = state.render.drainPendingPipelineAdmissions({ timeoutMs: 8000 }); }
+            catch (error) { drained = Promise.reject(error); }
+            recookLaneFlush = Promise.resolve(drained).catch(() => null).finally(() => { recookLaneFlush = null; });
+          });
+        } finally {
+          if (!recookStale()) state.render.liveSectorGpuAdmission = previousLiveAdmission;
+        }
+        if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         const buildDeadline = recookNow() + 4000;
         while (this._meshBuildQueueHead < this._meshBuildQueue.length && recookNow() < buildDeadline) {
           if (recookStale()) break;
@@ -15341,17 +15379,6 @@ export const render = {
           await yieldToBrowser();
           if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         }
-        if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
-        // Again lands here: the sector is cooked, but the run is new and its flight stock was
-        // cleared with the old run. Without this the new run's ships all built on glass.
-        let recookLaneFlush = null;
-        await this._buildRunFlightReserve(recookStale, () => {
-          if (recookLaneFlush || recookStale()) return;
-          let drained;
-          try { drained = state.render.drainPendingPipelineAdmissions({ timeoutMs: 8000 }); }
-          catch (error) { drained = Promise.reject(error); }
-          recookLaneFlush = Promise.resolve(drained).catch(() => null).finally(() => { recookLaneFlush = null; });
-        });
         if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         const recookCamera = (state.camera && state.camera.obj) || (this.cam && this.cam.obj);
         const recookRoute = typeof this._selectPostRoute === 'function' ? this._selectPostRoute() : null;
@@ -16255,7 +16282,7 @@ export const render = {
       // entities finish behind the shell, and the 20 s envelope left the buffer census,
       // upgrade compose, and post-opening pipeline waits timing out into presented flight.
       // The cap is a fail-open ceiling, not a target — a fast host still exits early.
-      const PREPARE_BUDGET_MS = survivalRunHoldsArena(state) ? 60000 : 20000;
+      const PREPARE_BUDGET_MS = survivalRunHoldsArena(state) ? openingGateBudgetMs(60000) : 20000;
       const remainingMs = () => Math.max(400, PREPARE_BUDGET_MS - (prepareNow() - prepareStarted));
       let meshBuildDrains = 0;
       const drainMeshBuildsBehindShell = async (deadlineMs = 8000) => {
@@ -23150,7 +23177,7 @@ export const render = {
       this._foundryFlightWavePlan = p?.plan?.mode === SWARM_RULESET ? p.plan : null;
       if (state.render.workerOpening || state.render.workerPicture) return;
       this._kickWaveHullDecodeRunway(p);
-      if (state.mode === 'flight') this._warmFoundryNextWave(p?.plan, outgoingPlan);
+      if (state.mode === 'flight' || state.mode === 'paused') this._warmFoundryNextWave(p?.plan, outgoingPlan);
     });
     // Continue decode runway — the worker-prepared envelope arrives before restore clears
     // the live world; its entity histogram is the only prefetch source that names the saved
@@ -23186,7 +23213,7 @@ export const render = {
     onBus('run:transitioned', (p) => {
       if (state.render.workerOpening || state.render.workerPicture) return;
       const phase = p && p.phase;
-      if (phase !== 'cleanup' && phase !== 'draft') return;
+      if (phase !== 'cleanup' && phase !== 'draft' && phase !== 'refit') return;
       const run = this.state && this.state.run;
       if (!run || run.kind !== 'survival' || run.ruleset !== SWARM_RULESET) return;
       this._warmFoundryNextWave();
@@ -23889,6 +23916,7 @@ export const render = {
               this._scheduleVeiledFoundryEnvDrain?.();
             }
             releaseOpeningGraphPublication(this);
+            this._resetOpeningAdmissionCohort?.();
             this._openingFirstPicturePrepared = false;
             // F9 / Continue waits on authored-visuals BEFORE the live-sector cook.
             // The first-flight leftover hold must not strand restored hulls at loading:promise.
@@ -27085,6 +27113,45 @@ export const render = {
       result ? { target: result.target, staged: result.staged, missing: result.missing } : null);
   },
 
+  _foundryShipStockBuilding() {
+    return this._foundryDeferredReserve?.pending === true
+      && (this.state?.render?.foundryFlightReserve?.shipMissing ?? 0) > 0;
+  },
+
+  _setFoundryWaveStockHold(wave, retireToken, held) {
+    const bus = this.bus;
+    if (!bus || typeof bus.emit !== 'function') return;
+    if (held) {
+      if (!Number.isInteger(wave) || wave < 1) return;
+      if (this._foundryWaveStockHold?.wave === wave && this._foundryWaveStockHold?.retireToken === retireToken) return;
+      this._foundryWaveStockHold = { wave, retireToken: retireToken ?? null };
+      bus.emit('run:waveStockHold', { wave, retireToken: retireToken ?? null, held: true });
+      return;
+    }
+    const prior = this._foundryWaveStockHold;
+    if (!prior) return;
+    if (wave != null && prior.wave !== wave) return;
+    this._foundryWaveStockHold = null;
+    bus.emit('run:waveStockHold', { wave: prior.wave, retireToken: prior.retireToken, held: false });
+  },
+
+  _reclaimDeadRunFoundryMeshes() {
+    const { state } = this;
+    if (!state || !this._meshes) return;
+    const stale = [];
+    for (const [id, mesh] of this._meshes) {
+      if (mesh?.userData?.foundryPreparedRecipeKey == null) continue;
+      const actor = resolveWorldPresentationEntity(state, id);
+      if (!actor || actor.alive === false
+          || actor.occupantGeneration !== mesh.userData.presentationOccupantGeneration) {
+        stale.push([id, mesh]);
+      }
+    }
+    for (const [id, mesh] of stale) {
+      if (this._meshes.get(id) === mesh) this._detachDestroyedEntityMesh(id, mesh);
+    }
+  },
+
   /**
    * The run's flight stock, built behind the loading shell: one prepared root per body the
    * opening wave can field. It belongs to the run, not to the sector cook - a first launch and
@@ -27093,32 +27160,90 @@ export const render = {
   async _buildRunFlightReserve(isStale, flushLane) {
     const { state } = this;
     const run = state.run;
-    if (!(run?.ruleset === SWARM_RULESET && state.mode === 'loading')) return null;
+    const reserveStarted = performance.now();
+    if (run?.ruleset !== SWARM_RULESET) return null;
+    if (state.mode !== 'loading') {
+      recordOpeningCookStep(state.render, 'live.foundryFlightReserve', reserveStarted, 'skipped', {
+        reason: `mode:${state.mode || 'unknown'}`,
+      });
+      return null;
+    }
+    // Reclaim/park healthy prior-run hulls and release dead-run claimed seats before reconciling
+    // so Again reuses idle stock immediately and never hits stale row-full refusals.
+    this._reclaimDeadRunFoundryMeshes();
+    const carried = [];
+    const carriedGeology = new Map();
+    for (const [id, mesh] of this._meshes || []) {
+      if (!mesh?.userData?.foundryPreparedRecipeKey || mesh.userData.flightStockTemplateCopy === true) continue;
+      const actor = resolveWorldPresentationEntity(state, id);
+      if (actor && actor.alive !== false && actor.occupantGeneration === mesh.userData.presentationOccupantGeneration) {
+        const key = mesh.userData.foundryPreparedRecipeKey;
+        if (actor.type === 'asteroid') carriedGeology.set(key, (carriedGeology.get(key) ?? 0) + 1);
+        else carried.push({ key, count: 1 });
+      }
+    }
     const actual = this._foundryFlightWavePlan;
     const launchWave = run?.phase === 'draft' || run?.wave === 0 ? run.wave + 1 : run.wave;
     const wavePlan = actual?.swarm?.wave === launchWave && actual ? actual
       : planOrdinarySwarmRound(run, launchWave);
-    const foundryPlan = wavePlan && planFoundryVisualReserve(wavePlan, { arenaId: run?.arenaId, seed: run?.seed, oneFamilyRootBudget: 64 });
+    const foundryPlan = wavePlan && planFoundryVisualReserve(wavePlan, {
+      arenaId: run?.arenaId, seed: run?.seed, carried, carriedSharesWaveBudget: true, oneFamilyRootBudget: 64,
+    });
     const rows = withFoundryStowawayReserve([
-      ...planFoundryGeologyReserve(undefined, foundryGeologyReserveOptions(this)),
+      ...planFoundryGeologyReserve(carriedGeology, foundryGeologyReserveOptions(this)),
       ...(foundryPlan?.rows ?? []),
     ]);
     const wave = wavePlan?.swarm?.wave ?? Math.max(1, run.wave || 0);
-    const reserveStarted = performance.now();
-    let done = false;
-    const deadline = reserveStarted + openingGateBudgetMs(40000);
+    if (!rows.length) {
+      recordOpeningCookStep(state.render, 'live.foundryFlightReserve', reserveStarted, 'skipped', {
+        wave,
+        reason: wavePlan ? 'empty-rows' : 'no-wave-plan',
+      });
+      return null;
+    }
+    const deadline = reserveStarted + flightStockReserveBudgetMs();
     const active = () => !isStale() && performance.now() < deadline && state.mode === 'loading';
-    const reserve = this._prepareFlightStockReserve(rows, active, wave)
-      .finally(() => { done = true; });
-    while (!done && active()) {
+    const runPass = async () => {
+      let done = false;
+      const reserve = this._prepareFlightStockReserve(rows, active, wave)
+        .finally(() => { done = true; });
+      while (!done && active()) {
+        flushLane();
+        await Promise.race([reserve, new Promise((resolve) => setTimeout(resolve, 80))]);
+      }
+      return { done, result: done ? await reserve : null };
+    };
+    let { done, result } = await runPass();
+    // If a transient compile/admission race left opening ships incomplete while budget remains,
+    // flush pending pipeline admissions and retry once before lifting the loading veil.
+    if (done && result && result.shipMissing > 0 && active()) {
       flushLane();
-      await Promise.race([reserve, new Promise((resolve) => setTimeout(resolve, 80))]);
+      await yieldToBrowser();
+      if (active()) ({ done, result } = await runPass());
     }
     if (isStale()) return null;
-    const result = done ? await reserve : null;
+    const refusalCounts = new Map();
+    for (const row of result?.rows || []) {
+      if (row.staged < row.target && row.stageRefusal) {
+        refusalCounts.set(row.stageRefusal, (refusalCounts.get(row.stageRefusal) ?? 0) + 1);
+      }
+    }
+    const refusals = refusalCounts.size
+      ? [...refusalCounts].map(([reason, count]) => `${reason}:${count}`).join(',')
+      : undefined;
     recordOpeningCookStep(state.render, 'live.foundryFlightReserve', reserveStarted,
       done ? (result?.missing ? 'incomplete' : 'resolved') : 'timeout',
-      result ? { target: result.target, staged: result.staged, missing: result.missing } : null);
+      result ? {
+        wave,
+        target: result.target,
+        staged: result.staged,
+        missing: result.missing,
+        shipTarget: result.shipTarget,
+        shipStaged: result.shipStaged,
+        shipMissing: result.shipMissing,
+        retained: result.retained,
+        refusals,
+      } : { wave });
     return result;
   },
 
@@ -27134,36 +27259,51 @@ export const render = {
     group.userData.rosterPrewarm = role;
     group.userData.warmBuilding = true;
     scene.add(group);
+    const isShipRow = (row) => row.exemplar?.type !== 'asteroid';
     const countsByRow = rows.map((row) => {
       const staged = retained.get(row.key) ?? 0;
+      const rowTarget = targetDepthForRow?.(row) ?? row.warmCount;
       return { key: row.key, enemyId: row.enemyId, slotId: row.slotId, placeId: row.exemplar.data?.placeId,
+        isShip: isShipRow(row),
         fieldCount: row.fieldCount, residentCount: row.residentCount, carried: row.carried,
-        capacity: row.capacity, target: targetDepthForRow?.(row) ?? row.warmCount,
-        retained: staged, staged, lastStatus: staged === (targetDepthForRow?.(row) ?? row.warmCount) ? 'ready' : null };
+        capacity: row.capacity, target: rowTarget,
+        retained: staged, staged, lastStatus: staged >= rowTarget ? 'ready' : null };
     });
     const target = countsByRow.reduce((sum, row) => sum + row.target, 0);
-    const staged = countsByRow.reduce((sum, row) => sum + row.staged, 0);
+    const staged = countsByRow.reduce((sum, row) => sum + Math.min(row.staged, row.target), 0);
+    const shipTarget = countsByRow.reduce((sum, row) => sum + (row.isShip ? row.target : 0), 0);
+    const shipStaged = countsByRow.reduce((sum, row) => sum + (row.isShip ? Math.min(row.staged, row.target) : 0), 0);
     const report = { wave, sectorId: state.world?.currentSectorId ?? null, enterSerial: state.world?.enterSerial ?? null,
       startedIn: state.mode, startedPhase: state.run?.phase ?? null,
-      target, staged, missing: target - staged, bound: 0, parked: 0, reused: 0, rows: countsByRow };
+      target, staged, missing: Math.max(0, target - staged), retained: staged,
+      shipTarget, shipStaged, shipMissing: Math.max(0, shipTarget - shipStaged),
+      bound: 0, parked: 0, reused: 0, rows: countsByRow };
     state.render[foundry ? 'foundryFlightReserve' : 'adventureFlightReserve'] = report;
+    const holdBetweenRounds = foundry && Number.isInteger(wave) && wave > 0
+      && state.mode !== 'loading' && report.shipMissing > 0
+      && ['cleanup', 'draft', 'refit', 'wave_intro'].includes(state.run?.phase);
+    const holdRetireToken = holdBetweenRounds ? (state.run?.retireToken ?? null) : null;
+    if (holdBetweenRounds) this._setFoundryWaveStockHold(wave, holdRetireToken, true);
     try {
       const work = rows.map((row, index) => ({ row, counts: countsByRow[index] }))
         .filter(({ counts }) => counts.staged < counts.target);
       const retainedGeology = (row, counts) => row.exemplar.type === 'asteroid' && counts.retained > 0;
       if (foundry) {
-        // The first scheduled ships are due as soon as the intro ends. When
-        // they have their stock, refill existing geology ahead of cold families.
+        // Ships always build ahead of geology in every mode: opening-wave scheduled ships first,
+        // then remaining scheduled ships, then stream/reinforcement ship stock, then geology.
         const priority = ({ row, counts }) => {
-          if (state.mode === 'flight' && row.opensWave === true && counts.staged < Math.min(row.scheduled, counts.target)) return 0;
-          return retainedGeology(row, counts) ? 1 : 2;
+          if (isShipRow(row)) {
+            if (row.opensWave === true && counts.staged < Math.min(row.scheduled ?? 0, counts.target)) return 0;
+            if ((row.scheduled ?? 0) > 0) return 1;
+            return 2;
+          }
+          return retainedGeology(row, counts) ? 3 : 4;
         };
         work.sort((a, b) => priority(a) - priority(b));
       }
-      // Scheduled depth is the opening contract: every family reaches it before any
-      // family deepens toward its warm target. Only then does the expensive one-family
-      // room depth fill, so a timeout can never leave a later archetype at zero while an
-      // earlier one hoards the whole budget.
+      // Scheduled depth is the opening contract: every ship family reaches its scheduled depth
+      // before any family deepens toward its warm target; then every ship reaches its full warm
+      // target ahead of geology rows, so a busy machine never leaves ships behind extra rocks.
       const fillPasses = foundry ? ['scheduled', 'warm'] : ['warm'];
       for (const pass of fillPasses) {
         for (const { row, counts } of work) {
@@ -27204,6 +27344,13 @@ export const render = {
               counts.staged++;
               report.staged++;
               report.missing--;
+              if (counts.isShip && counts.staged <= counts.target) {
+                report.shipStaged++;
+                report.shipMissing = Math.max(0, report.shipTarget - report.shipStaged);
+                if (holdBetweenRounds && report.shipMissing === 0) {
+                  this._setFoundryWaveStockHold(wave, holdRetireToken, false);
+                }
+              }
             } catch (error) {
               counts.lastStatus = String(error?.message || error);
               break;
@@ -27228,6 +27375,7 @@ export const render = {
       }
       return report;
     } finally {
+      if (holdBetweenRounds) this._setFoundryWaveStockHold(wave, holdRetireToken, false);
       report.finishedPhase = state.run?.phase ?? null;
       group.removeFromParent();
     }
@@ -27236,7 +27384,8 @@ export const render = {
   _warmFoundryNextWave(wavePlan = null, outgoingPlan = this._foundryFlightWavePlan) {
     const { state, renderer, scene } = this;
     const run = state.run;
-    if (state.mode !== 'flight' || !['cleanup', 'draft', 'refit', 'wave_intro', 'active'].includes(run?.phase)
+    const activeMode = state.mode === 'flight' || state.mode === 'paused';
+    if (!activeMode || !['cleanup', 'draft', 'refit', 'wave_intro', 'active'].includes(run?.phase)
         || run.ruleset !== SWARM_RULESET || this._contextLost) return null;
     wavePlan ??= planOrdinarySwarmRound(run, run.phase === 'active' ? run.wave : run.wave + 1);
     if (!wavePlan) return null;
@@ -27269,16 +27418,31 @@ export const render = {
     const context = state.contextRestoreSeq;
     const enterSerial = state.world?.enterSerial;
     const retireToken = run.retireToken;
-    const signature = rows.map(row => `${row.key}/${row.capacity}/${row.warmCount}/${row.opensWave ? row.scheduled : 0}`).join('|');
+    const rowSig = (row) => `${row.key}/${row.capacity}/${row.warmCount}/${row.opensWave ? row.scheduled : 0}`;
+    const signature = rows.map(rowSig).join('|');
+    const shipSignature = rows.filter(row => row.exemplar?.type !== 'asteroid').map(rowSig).join('|');
     const previous = this._foundryDeferredReserve;
-    if (previous && previous.retireToken === retireToken && previous.admission === admission && previous.wave === wave
-        && previous.context === context && previous.enterSerial === enterSerial
-        && previous.signature === signature && (previous.pending || previous.result?.missing === 0)) {
+    const sameWaveOwner = previous && previous.retireToken === retireToken && previous.admission === admission
+      && previous.wave === wave && previous.context === context && previous.enterSerial === enterSerial;
+    if (sameWaveOwner && previous.signature === signature && (previous.pending || previous.result?.missing === 0)) {
       return previous.promise;
     }
-    const work = { retireToken, admission, context, enterSerial, wave, signature, pending: true };
+    // Never abort an in-flight ship stock build for the same wave just because geology counts
+    // shifted when wave_intro spawned terrain rocks: let the current build finish and chain a top-up.
+    if (sameWaveOwner && previous.pending && previous.shipSignature === shipSignature) {
+      if (!previous.followUp) {
+        previous.followUp = observePipelineAdmission(
+          Promise.resolve(previous.promise).catch(() => null).then(() => {
+            if (this._foundryDeferredReserve !== previous) return null;
+            return this._warmFoundryNextWave(wavePlan, outgoingPlan);
+          }),
+        );
+      }
+      return previous.followUp;
+    }
+    const work = { retireToken, admission, context, enterSerial, wave, signature, shipSignature, pending: true };
     const current = () => this._foundryDeferredReserve === work && this.renderer === renderer && this.scene === scene
-      && state.mode === 'flight' && state.run?.retireToken === retireToken
+      && (state.mode === 'flight' || state.mode === 'paused') && state.run?.retireToken === retireToken
       && state.run?.wave <= wave && state.contextRestoreSeq === context && state.world?.enterSerial === enterSerial
       && state.render.admissionRunGeneration === admission && !this._contextLost;
     const active = () => current() && ['cleanup', 'draft', 'refit', 'wave_intro', 'active'].includes(state.run.phase);
@@ -27895,7 +28059,10 @@ export const render = {
     this._foundryDeferredReserve = null;
     this._foundryStreamRefillPending = null;
     this._foundryStreamRefillTail = null;
-    clearFoundryFlightBoundaries(this.renderer, this.state);
+    this._setFoundryWaveStockHold(null, null, false);
+    // Keep proven idle flight stock across run_ended so Again reuses it immediately;
+    // menu exit, context loss, renderer teardown and sector/scope changes still clear it.
+    if (reason !== 'run_ended') clearFoundryFlightBoundaries(this.renderer, this.state);
     const roots = Array.isArray(this._rosterPrewarmRoots) ? this._rosterPrewarmRoots : [];
     this._rosterPrewarmRoots = [];
     if (this.state && this.state.render) this.state.render.parkedWarmRoots = [];
@@ -28646,6 +28813,7 @@ export const render = {
       if (reserve) reserve.parked++;
       return;
     }
+    if (recipeKey) releaseClaimedFoundryFlightBoundary(mesh);
     this._unbindPresentationMesh(id, mesh, true);
     mesh.removeFromParent();
     this._meshes.delete(id);
@@ -28705,6 +28873,10 @@ export const render = {
 
   _tryMountPreparedFlightStock(entity, previous = null) {
     const state = this.state;
+    // During loading, the exact opening picture census requires direct authored roots (not pooled
+    // flight-stock proxies) for Swarm opening bodies; only Adventure entry traffic mounts stock
+    // behind the loading shell.
+    if (state?.mode === 'loading' && !isAdventureEntryTraffic(entity, state)) return false;
     const world = this._presentationWorld;
     const handle = world?.handleForEntityId(entity.id, this._presentationHandleScratch);
     if (!handle || world.occupantGenerations[handle.slot] !== entity.occupantGeneration) return false;
@@ -34625,6 +34797,8 @@ export const render = {
     const tasks = createFrameTaskScheduler({ name: 'render', budgetMs: FRAME_TASK_BUDGET_MS });
     tasks.register('activity-frame', () => {
       if (!this.state) return;
+      // Yield the frame task budget to the next round's ship stock build when an activity frame already exists.
+      if (this._activityFrame != null && this._foundryShipStockBuilding()) return;
       this._activityFrameIndexVersion = entityIndexVersion(this.state);
       this._activityFrameListLen = this.state.entityList ? this.state.entityList.length : -1;
       tryPresentedCall(this, 'activity-frame', () => {

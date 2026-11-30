@@ -49,6 +49,7 @@ import {
 } from '../../systems/survivalExtraction.js';
 import { canContinueSurvivalEndless, continueSurvivalEndless } from '../../systems/survivalEndless.js';
 import { planOrdinarySwarmRound } from '../../runtime/survivalRoundPlan.js';
+import { flightStockReserveBudgetMs } from '../../render/startupPacing.js';
 import {
   circuitBossFor,
   circuitChoicesFor,
@@ -158,7 +159,7 @@ export function waitForCrucibleLaunchWarm(state, phase, { legacy = false } = {})
   let timeout;
   return Promise.race([
     Promise.allSettled(pending),
-    new Promise((resolve) => { timeout = setTimeout(resolve, 10000); }),
+    new Promise((resolve) => { timeout = setTimeout(resolve, flightStockReserveBudgetMs(180000)); }),
   ]).then(() => {
     clearTimeout(timeout);
     const current = state.run;
