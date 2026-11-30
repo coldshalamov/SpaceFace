@@ -382,6 +382,18 @@ test('the Foundry wall death report uses the hit, while a Wasp gun kill names th
   assert.ok(lines.includes('Foundry wall'));
   assert.ok(lines.some(line => line.includes('from the right')));
 
+  // A slam into one of the level's machines names the machinery, not a wall.
+  const machine = boot(4242);
+  beginActive(machine, 'swarm');
+  machine.state.run.wave = 3;
+  combat.init(machine.ctx);
+  combat.kill(machine.player, null, {
+    origin: { kind: 'arena_slam', id: 'foundry_obstacle_12' },
+    packet: { hit: { pos: { x: 0, z: 0 } }, source: { kind: 'arena_slam', hullId: 'foundry_obstacle_12' } },
+  });
+  const machineReceipt = named(machine.emitted, 'player:death')[0].payload;
+  assert.equal(machineReceipt.source.label, 'Foundry machinery');
+
   const gun = boot(4242);
   beginActive(gun, 'swarm');
   gun.state.entities.set(wasp.id, wasp);

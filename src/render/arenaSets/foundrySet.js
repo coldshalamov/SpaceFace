@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { foundryPlateShape } from '../../data/foundryPlate.js';
 import {
-  FOUNDRY_FLOOR_TOP_Y, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, FOUNDRY_HALL_SIDES, FOUNDRY_WALL_TOP_Y,
+  FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATEHOUSE, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, FOUNDRY_HALL_SIDES, FOUNDRY_WALL_TOP_Y,
 } from '../../data/foundryHall.js';
 import { setBackdropSuppressed } from '../backdropSuppression.js';
 import { FOUNDRY_GATE_GRIND_S, FOUNDRY_GATE_LAMP_S } from '../../data/foundryHall.js';
@@ -260,6 +260,7 @@ function buildMachinery(root, steel, simpleBox, fixtures) {
   blocks(root, 'Foundry door openings', simpleBox, steel, openings, false, false);
   blocks(root, 'Foundry furnace cores', simpleBox, fixtures.hot, hot, false, false);
   blocks(root, 'Foundry work-lamp lenses', simpleBox, fixtures.lamp, lamps, false, false);
+  return blocks(root, 'Foundry gatehouse roof', simpleBox, steel, LEVEL_ROWS.roof, true, false);
 }
 
 // The arena camera never brings these set pieces close: a cargo pod is ~40-100 px on screen, a
@@ -721,7 +722,7 @@ export function createFoundrySet(scene, {
     texture.colorSpace = THREE.SRGBColorSpace;
   }
   fixtures.paint = paint;
-  buildMachinery(root, steel, simpleBox, fixtures);
+  const gateRoof = buildMachinery(root, steel, simpleBox, fixtures);
   // Light pools (additive) and scorch (dark) as flat decals over the plates: the floor reads warm
   // sodium pools on dark steel without a light per pool. One radial texture, two draws.
   const poolTexture = own(radialFalloffTexture());
@@ -887,6 +888,20 @@ export function createFoundrySet(scene, {
           }
         }
       }
+      // 2b) The gatehouse roof lifts away while the pilot is inside the bay (the gate door stays
+      // open once round one has come through, so the bay is a dark alcove the pilot may enter).
+      if (hallFound) {
+        let inBay = false;
+        for (const entity of entities) {
+          if (!entity || entity.isPlayer !== true || !entity.pos) continue;
+          const lx = entity.pos.x - center.x;
+          const lz = entity.pos.z - center.z;
+          inBay = Math.abs(lx - FOUNDRY_GATEHOUSE.x) <= FOUNDRY_GATEHOUSE.hx + 8
+            && Math.abs(lz - FOUNDRY_GATEHOUSE.z) <= FOUNDRY_GATEHOUSE.hz + 8;
+          break;
+        }
+        gateRoof.visible = !inBay;
+      }
       // 3) The round's own bank plates stand on foundations down to the floor.
       if (bankWave === wave) return false;
       const banks = [];
@@ -949,7 +964,8 @@ export function createFoundrySet(scene, {
       let li = 0;
       let ki = 0;
       for (const d of doors) {
-        if (d.target === 1 && elapsed > d.closeAt) d.target = 0;
+        // The gatehouse door stays open once round one has poured through it.
+        if (d.target === 1 && elapsed > d.closeAt && d.door.opening !== true) d.target = 0;
         // The lamps spin up first; the leaves only start to grind once they have warned.
         const warned = d.target === 1 && elapsed - d.lampsAt >= DOOR_LAMP_S;
         if (d.target === 1 ? warned : true) {

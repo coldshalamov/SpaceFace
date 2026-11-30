@@ -214,7 +214,7 @@ function obstacleRows(o, rows, hot, lamps, props) {
  * The gatehouse: a roofed lift house with its walls, a striped roof edge, a lit sign over the door
  * and a hot lift shaft glow at the back (seen only when the door stands open).
  */
-function gatehouseRows(rows, lamps, hot) {
+function gatehouseRows(rows, lamps, hot, roof) {
   const g = FOUNDRY_GATEHOUSE;
   const top = g.top;
   const h = top - FLOOR - 0.35;
@@ -231,9 +231,10 @@ function gatehouseRows(rows, lamps, hot) {
     rows.push([FOUNDRY_GATE_FACE_X + g.dir * w / 2, cy - 0.15, g.z + s * (g.doorHalfWidth + jamb / 2), w, h - 0.3, jamb, LEVEL_COLORS.wallDark]);
   }
   // The roof (proud of the wall tops), its hazard edge and ribs: the bay below stays hidden.
-  rows.push([g.x, top + 1.6, g.z, g.hx * 2 + 6, 3, g.hz * 2 + 6, LEVEL_COLORS.wallDark]);
-  rows.push([FOUNDRY_GATE_FACE_X + out * 1.5, top + 1.9, g.z, 4, 3.2, g.hz * 2 + 8, LEVEL_COLORS.hazard]);
-  for (let t = -g.hz + 20; t <= g.hz - 20; t += 40) rows.push([g.x - out * 6, top + 3.6, g.z + t, g.hx * 2 - 24, 1.2, 6, LEVEL_COLORS.rib]);
+  // (Its own batch: the set hides it while the pilot is inside the bay.)
+  roof.push([g.x, top + 1.6, g.z, g.hx * 2 + 6, 3, g.hz * 2 + 6, LEVEL_COLORS.wallDark]);
+  roof.push([FOUNDRY_GATE_FACE_X + out * 1.5, top + 1.9, g.z, 4, 3.2, g.hz * 2 + 8, LEVEL_COLORS.hazard]);
+  for (let t = -g.hz + 20; t <= g.hz - 20; t += 40) roof.push([g.x - out * 6, top + 3.6, g.z + t, g.hx * 2 - 24, 1.2, 6, LEVEL_COLORS.rib]);
   // Buttresses on the back corners and a hazard kick band round the walls.
   for (const sz of [-1, 1]) {
     rows.push([FOUNDRY_GATE_BACK_X + g.dir * 3, FLOOR + (top + 6 - FLOOR) / 2, g.z + sz * (g.hz - 12), 8, top + 6 - FLOOR, 18, LEVEL_COLORS.buttress]);
@@ -484,7 +485,8 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
     if (piece.hallPiece === 'obstacle') obstacleRows(piece, blocks, hot, lamps, props);
     else if (piece.hallPiece !== 'gatehouse') wallRows(piece, blocks);
   }
-  gatehouseRows(blocks, lamps, hot);
+  const roof = [];
+  gatehouseRows(blocks, lamps, hot, roof);
   for (const door of plan.doors) doorRows(door, blocks, openings);
   outsideRows(blocks, lamps);
   freightRows(blocks);
@@ -496,7 +498,7 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
     lamps.push([sx * FOUNDRY_PARTITION_X, FOUNDRY_WALL_TOP_Y.partition + 1, z, 5, 2, 18]);
   }
   const paint = floorZoneRows(plan);
-  return { blocks, hot, lamps, openings, props, paint };
+  return { blocks, hot, lamps, openings, props, paint, roof };
 }
 
 /** Light spots per area of the level (hall-local); the floor bakes a pool under each. */
