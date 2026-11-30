@@ -7804,6 +7804,38 @@ function isCompleteOpeningAuthoredResidency(receipt) {
     && leg.incomplete !== true && leg.readinessTimedOut !== true);
 }
 
+// A ship part can start admission as a direct mesh and then be claimed by the cross-owner
+// instance pool before its publish touch settles. After that claim the object is deliberately
+// not a Mesh: the scene-level InstancedMesh is its only draw path and carries its own strict
+// GPU admission. Such a root has no direct colour draw left for the publish touch to prove,
+// so "no selected colour draw" is the expected verdict rather than a startup failure. A root
+// with any remaining direct colour drawable still requires the touch receipt.
+export function exactTargetSkipBackedByInstancePool(root) {
+  let poolBacked = false;
+  let directColorDrawable = false;
+  const visit = (node) => {
+    if (!node || directColorDrawable) return;
+    const data = node.userData || {};
+    if (data.spacefaceInstanceProxy === true) {
+      if (data.spacefaceInstancePoolKey != null
+          && Number.isSafeInteger(data.spacefaceInstancePoolChunk)
+          && Number.isSafeInteger(data.spacefaceInstancePoolSlot)) poolBacked = true;
+      return;
+    }
+    const drawable = node.isMesh === true || node.isSkinnedMesh === true
+      || node.isInstancedMesh === true || node.isPoints === true
+      || node.isLine === true || node.isSprite === true;
+    if (!drawable || node.geometry == null) return;
+    const materials = Array.isArray(node.material) ? node.material : [node.material];
+    if (materials.some((material) => material && material.visible !== false && material.colorWrite !== false)) {
+      directColorDrawable = true;
+    }
+  };
+  if (root && typeof root.traverse === 'function') root.traverse(visit);
+  else visit(root);
+  return poolBacked && !directColorDrawable;
+}
+
 export function residencyOptionsForBoundary(entity, boundary, renderer, scene = null) {
   const runtime = authoredRuntimeFor(scene) || authoredRuntimeFor(renderer) || authoredRuntimeFor(boundary);
   const getAuthoredRuntimeState = () => readAuthoredRuntime(runtime);
@@ -7975,7 +8007,12 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
           const isActive = () => touch.isActive() && touchOptions.isActive?.() !== false;
           const work = Promise.resolve(touch.call(root, { isActive, strict: required }))
             .then((result) => {
-              if (required && (result === false || result?.skipped === true || result?.ok === false)) {
+              const poolBackedSkip = result?.skipped === true
+                && result?.excluded === true
+                && result?.reason === 'no-selected-color-draw'
+                && exactTargetSkipBackedByInstancePool(root);
+              if (required && !poolBackedSkip
+                  && (result === false || result?.skipped === true || result?.ok === false)) {
                 throw new Error(`Required authored publish touch failed: ${result?.reason || 'not admitted'}`);
               }
               return result;
