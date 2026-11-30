@@ -146,10 +146,24 @@ test('the live-sector cook flushes the admission lane while it waits', async () 
   const cook = renderer.slice(start, end);
   assert.match(cook, /const flushPipelinesBehindShell = \(\) =>/);
   assert.match(cook, /if \(cookStale\(\) \|\| recook \|\| liveSectorPipelineFlush/);
+  const reserveStart = cook.indexOf('startRunFlightReserveBehindShell();');
+  const reserveAwait = cook.lastIndexOf('await (runFlightReservePromise || startRunFlightReserveBehindShell());');
+  const openingWait = cook.indexOf('waitForOpeningCompositionSettled(state, {');
+  const openingAwait = cook.indexOf('const opening = await openingPromise;');
+  const broadCook = cook.indexOf('await state.render.cookLiveSceneGpu({');
+  assert.ok(reserveStart > openingWait && reserveStart < openingAwait,
+    'flight stock starts once opening-picture jobs are kicked, then overlaps their settle');
+  assert.ok(reserveAwait > broadCook,
+    'the broad arena cook runs alongside the reserve instead of waiting for it');
+  assert.ok(reserveAwait > openingAwait,
+    'the veil still waits for the reserve promise started beside the arena cook');
   // Again takes the keep-GPU recook path: the sector is cooked but the run is new, so the run's
   // flight stock is rebuilt there too, behind the shell, before the rehearsal pass.
   const keepGpu = cook.slice(cook.indexOf('reattachResidentGpuMeshes(this);'), cook.indexOf("reason: 'session-recook-keep-gpu'"));
-  assert.match(keepGpu, /await this\._buildRunFlightReserve\(recookStale,/);
+  assert.match(keepGpu, /const recookFlightReserve = observePipelineAdmission\(this\._buildRunFlightReserve\(recookStale,/);
+  assert.ok(keepGpu.indexOf('const recookFlightReserve') < keepGpu.indexOf('this._drainPendingMeshBuilds();')
+    && keepGpu.indexOf('await recookFlightReserve;') > keepGpu.indexOf('live.sessionRecookRehearsal'),
+    'the same-sector recook overlaps stock with mesh rebuilds and the rehearsal, then waits for it');
   // Both waits share the openingLoadPolicy ceiling (COMPOSITION_SETTLE_MS=12000 — PR #444's
   // A/B kept the 12 s settle), still bounded by the cook's own remaining window.
   const settleWaits = cook.match(/timeoutMs: Math\.min\(loadPolicy\.compositionSettleMs, remainingMs\(\)\),\s*yieldToMain: yieldAndFlushLiveSectorGpu/g);

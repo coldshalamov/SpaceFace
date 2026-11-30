@@ -80,13 +80,20 @@ test('authoredUpgradePriority ranks flight-stock ships ahead of ambient and dres
     entity: { type: 'ship', team: 1, alive: true, data: { defId: 'ship_wasp' } },
     options: {},
   };
+  const openingVisible = {
+    entity: { type: 'ship', team: 1, alive: true, data: { defId: 'ship_wasp' } },
+    options: { admissionVisible: true },
+  };
   const player = {
     entity: { type: 'ship', isPlayer: true, team: 0, alive: true },
     options: {},
   };
   assert.equal(authoredUpgradePriority(player), 0);
+  assert.equal(authoredUpgradePriority(openingVisible), 0.65);
   assert.equal(authoredUpgradePriority(shipStock), 0.75);
   assert.equal(authoredUpgradePriority(rockStock), 1.35);
+  assert.ok(authoredUpgradePriority(openingVisible) < authoredUpgradePriority(shipStock),
+    'the opening picture outranks hidden ship stock');
   assert.ok(authoredUpgradePriority(shipStock) < authoredUpgradePriority(rockStock),
     'ship stock outranks geology stock');
   assert.ok(authoredUpgradePriority(shipStock) < authoredUpgradePriority(ambientEnemy),

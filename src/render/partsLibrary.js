@@ -6765,6 +6765,9 @@ export function authoredUpgradePriority(job) {
   // closes the distance promotes while it waits; nothing in flight is ever pre-empted.
   const combatant = combatantAdmissionPriority(entity, live);
   if (combatant !== null) return combatant;
+  // The opening picture's own bodies are deadline work too: visible admissions outrank the
+  // hidden flight-stock reserve, while the reserve still runs ahead of ambient dressing.
+  if (job?.options?.admissionVisible === true && job?.options?.prepareFoundryInstance !== true) return 0.65;
   // Next-round and opening flight-stock models are required before the wave can spawn:
   // give ship stock fixed priority ahead of ambient dressing/runway work in every mode
   // (loading, flight, and paused between-round screens), and keep geology ahead of dressing.

@@ -15352,25 +15352,21 @@ export const render = {
         const recookNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
           ? performance.now() : Date.now());
         // Again / same-sector recook lands here: open live-sector GPU admission behind the shell
-        // and finish the run's flight stock BEFORE draining pending mesh builds so any opening
-        // spawned ships can immediately claim prepared stock instead of building on glass.
+        // and overlap the run's flight stock with the mesh drain and rehearsal; the veil still
+        // waits for the stock so opening spawned ships claim it instead of building on glass.
         let recookLaneFlush = null;
         const previousLiveAdmission = state.render.liveSectorGpuAdmission === true;
         state.render.liveSectorGpuAdmission = true;
         releaseOpeningGraphPublication(this);
         resumeAuthoredUpgradeQueueAfterOpening(scene);
         pipelineAdmissions.resumeAutoFlush();
-        try {
-          await this._buildRunFlightReserve(recookStale, () => {
-            if (recookLaneFlush || recookStale()) return;
-            let drained;
-            try { drained = state.render.drainPendingPipelineAdmissions({ timeoutMs: 8000 }); }
-            catch (error) { drained = Promise.reject(error); }
-            recookLaneFlush = Promise.resolve(drained).catch(() => null).finally(() => { recookLaneFlush = null; });
-          });
-        } finally {
-          if (!recookStale()) state.render.liveSectorGpuAdmission = previousLiveAdmission;
-        }
+        const recookFlightReserve = observePipelineAdmission(this._buildRunFlightReserve(recookStale, () => {
+          if (recookLaneFlush || recookStale()) return;
+          let drained;
+          try { drained = state.render.drainPendingPipelineAdmissions({ timeoutMs: 8000 }); }
+          catch (error) { drained = Promise.reject(error); }
+          recookLaneFlush = Promise.resolve(drained).catch(() => null).finally(() => { recookLaneFlush = null; });
+        }));
         if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         const buildDeadline = recookNow() + 4000;
         while (this._meshBuildQueueHead < this._meshBuildQueue.length && recookNow() < buildDeadline) {
@@ -15430,6 +15426,12 @@ export const render = {
         recordOpeningCookStep(state.render, 'live.sessionRecookRehearsal', rehearsalStarted, rehearsalOutcome, {
           elapsedMs: Math.round(recookNow() - rehearsalStarted),
         });
+        try {
+          await recookFlightReserve;
+        } finally {
+          if (!recookStale()) state.render.liveSectorGpuAdmission = previousLiveAdmission;
+        }
+        if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         return {
           skipped: true,
           reason: 'session-recook-keep-gpu',
@@ -16437,6 +16439,16 @@ export const render = {
         flushPipelinesBehindShell();
         await yieldLiveSectorGpu();
       };
+      let runFlightReservePromise = null;
+      const startRunFlightReserveBehindShell = () => {
+        if (runFlightReservePromise || recook || legOptions.deferredAfterFirstPicture === true
+            || !survivalRunHoldsArena(state)) return runFlightReservePromise;
+        runFlightReservePromise = observePipelineAdmission(this._buildRunFlightReserve(
+          cookStale,
+          flushPipelinesBehindShell,
+        ));
+        return runFlightReservePromise;
+      };
       flushPipelinesBehindShell();
       if (!recook && this._simHelpers) requestDecodeRunwayPromote(state, this._simHelpers);
       // Pin the active sector immediately so none of its resident models/textures soft-evict
@@ -16549,6 +16561,7 @@ export const render = {
       // owner is superseded. Observe them now without changing their rejection.
       observePipelineAdmission(openingPromise);
       observePipelineAdmission(upgradesPromise);
+      startRunFlightReserveBehindShell();
       if (cookStale()) return cookSuperseded;
       const opening = await openingPromise;
       if (cookStale()) return cookSuperseded;
@@ -17191,13 +17204,7 @@ export const render = {
         })),
       });
       if (cookStale()) return cookSuperseded;
-      // Flight stock is part of the first picture's contract even when the exact-picture
-      // lift shortens the rest of the arena cook. Build it before that early return;
-      // the deferred tail is already in flight and cannot hide a wave's hull builds.
-      if (!recook) {
-        await this._buildRunFlightReserve(cookStale, flushPipelinesBehindShell);
-        if (cookStale()) return cookSuperseded;
-      }
+      liveStepStarted = prepareNow();
       // LOAD-02 — with the lift armed, the veil-blocking barrier ends here: admit only
       // what the arena's first frame can show (player hull incl. living-hull depth,
       // the round-1 on-glass roster, the room's pads/debris, the promoted in-view
@@ -17438,6 +17445,13 @@ export const render = {
             } else if (restoreLivingHullWarm) {
               try { restoreLivingHullWarm(); } catch (_) { /* best effort */ }
             }
+          }
+          // Flight stock is part of the first picture's contract even when the exact-picture
+          // lift shortens the rest of the arena cook. It has overlapped every step to this
+          // point; the veil still cannot lift until the stock is complete.
+          if (!recook) {
+            await (runFlightReservePromise || startRunFlightReserveBehindShell());
+            if (cookStale()) return cookSuperseded;
           }
           // The exact-picture barrier itself — identical to the Adventure/mobile
           // path: publish seal → plan capture → submission drain → residency.
@@ -18736,6 +18750,10 @@ export const render = {
           upgrades,
           final: { settled: recovered, pending: finalOpening?.pending, reason: finalOpening?.reason },
         });
+      }
+      if (!recook) {
+        await (runFlightReservePromise || startRunFlightReserveBehindShell());
+        if (cookStale()) return cookSuperseded;
       }
       if (finalOpening?.settled === true) {
         this._sessionLiveSectorCookedId = sectorId;
