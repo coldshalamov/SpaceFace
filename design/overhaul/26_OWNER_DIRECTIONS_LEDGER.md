@@ -44,7 +44,7 @@ QUEUED (packet written, seat assigned) · RECORDED (idea kept for later; no seat
 | 15 | Striped/ribbed surfaces; bodies sinking in and violently repelled | HIT-FEEL-1 item 3 | devin3 | LANDED (stripes = coplanar pillar caps, fixed; seen in after-frames) |
 | 16 | Shots landing must feel visceral, calibrated, satisfying | HIT-FEEL-1 | devin3 | LANDED (material + force-scaled impacts and audio; Bruiser/rock sequences not yet looked at) |
 | 17 | Knocked-off-line enemies TUMBLE end over end, bowling balls until they recover | TUMBLE-READ-1 2ef45e5bbf | devin3 | LANDED (end-over-end flip, burst trigger, recovery; lead saw crops; motion not yet seen by eye) |
-| 18 | A satisfying vanquish (flames, pieces) when enemies die | VANQUISH-1 | devin3 | IN PROGRESS (kill shake removed in HIT-FEEL-1) |
+| 18 | A satisfying vanquish (flames, pieces) when enemies die | VANQUISH-1 293f3ab620..7eea0e4d1a | devin3 | LANDED (flash, seam fire, slabs with momentum, class-scaled, audio; boss death not yet seen live) |
 | 19 | Debuffs like burning; a flamethrower / fire-AoE gun; weapon variety as a rich vein | plan 25 K (after the show) | — | RECORDED |
 | 20 | Every other Swarm arena commits to inside-with-gravity or open-space-with-an-edge | plan 25 K (after the show) | — | RECORDED |
 | 21 | Planet surfaces later reuse the gravity law | FLOOR-GRAVITY-1 design | — | RECORDED |
