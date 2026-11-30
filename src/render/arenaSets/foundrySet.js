@@ -61,6 +61,10 @@ const DOOR_HOLD_S = 2.6;
 // pack waits in the bay until the door stands open: src/systems/foundryGate.js).
 const DOOR_LAMP_S = FOUNDRY_GATE_LAMP_S;
 const DOOR_ARRIVAL_REACH = 260;
+/** The gate door stays open while a run hull is this far (plus its radius) out of its plane. */
+const GATE_CLEAR_MARGIN = 40;
+/** The gate door opens for the pilot flying within this of its plane. */
+const GATE_PILOT_REACH = 170;
 
 function doorTop(door) {
   const side = FOUNDRY_HALL_SIDES[door.side];
@@ -774,6 +778,7 @@ function* createFoundrySetSteps(scene, {
   const doors = FOUNDRY_LEVEL_PLAN.doors.map(door => ({
     door, open: 0, target: 0, closeAt: 0, lampsAt: 0, top: doorTop(door),
   }));
+  const gateDoor = doors.find(d => d.door.opening === true) || null;
   const leaves = own(blocks(root, 'Foundry blast door leaves', simpleBox, steel,
     Array(doors.length * 4).fill(blank), true, false));
   const doorLamps = own(blocks(root, 'Foundry blast door lamps', simpleBox, fixtures.lamp,
@@ -893,9 +898,39 @@ function* createFoundrySetSteps(scene, {
             best.closeAt = elapsed + DOOR_LAMP_S + DOOR_HOLD_S;
           }
         }
+        // The gate door never shuts on a hull: it stands open while anything of the run is still in
+        // the gatehouse bay or across its door plane (a boss takes seconds to clear it), and it
+        // opens for the pilot flying up to it, so its leaves never close through a ship.
+        if (gateDoor) {
+          const door = gateDoor.door;
+          let busy = false;
+          let pilotOnly = true;
+          for (const entity of entities) {
+            if (!entity || entity.alive === false || !entity.pos) continue;
+            const pilot = entity.isPlayer === true;
+            if (!pilot && (entity.type !== 'ship' || entity.data?.runCohort !== 'survival')) continue;
+            const r = Math.max(0, Number(entity.radius) || 0);
+            const lx = entity.pos.x - center.x - door.local.x;
+            const lz = entity.pos.z - center.z - door.local.z;
+            const s = lx * door.normal.x + lz * door.normal.z;
+            const a = lx * door.along.x + lz * door.along.z;
+            const reach = pilot ? GATE_PILOT_REACH : r + GATE_CLEAR_MARGIN;
+            if (s > reach || s < -2 * FOUNDRY_GATEHOUSE.hx - r || Math.abs(a) > FOUNDRY_GATEHOUSE.hz + r) continue;
+            busy = true;
+            if (!pilot) pilotOnly = false;
+          }
+          if (busy) {
+            if (gateDoor.target !== 1 && gateDoor.open < 0.001) {
+              // A hull arriving gets the warning beat; the pilot's own approach opens at once.
+              gateDoor.lampsAt = pilotOnly ? elapsed - DOOR_LAMP_S : elapsed;
+            }
+            gateDoor.target = 1;
+            gateDoor.closeAt = Math.max(gateDoor.closeAt, elapsed + DOOR_HOLD_S);
+          }
+        }
       }
-      // 2b) The gatehouse roof lifts away while the pilot is inside the bay (the gate door stays
-      // open once round one has come through, so the bay is a dark alcove the pilot may enter).
+      // 2b) The gatehouse roof lifts away while the pilot is inside the bay (the gate door opens
+      // for the pilot, so the bay is a dark alcove the pilot may enter).
       if (hallFound) {
         let inBay = false;
         for (const entity of entities) {

@@ -78,6 +78,8 @@ export function foundryGateHold(state, entity, out) {
 export const FOUNDRY_CAPITAL_SEAT_WU = 275;
 export const FOUNDRY_CAPITAL_RESEAT_WU = 600;
 export const FOUNDRY_CAPITAL_RESEAT_S = 8;
+/** While no seat is reachable yet, the boss looks again this often (s). */
+export const FOUNDRY_CAPITAL_RETRY_S = 1;
 const CAPITAL_ARRIVE_WU = 30;
 const CAPITAL_WAYPOINT_WU = 60;
 const SEAT_RINGS = Object.freeze([FOUNDRY_CAPITAL_SEAT_WU, 340, 420]);
@@ -109,11 +111,11 @@ function onMachine(boxes, x, z, pad) {
 // waypoints. Deterministic (index order breaks ties), runs only when a leg is chosen.
 const NAV_CELL = 80;
 
-function navGrid(hall, boxes, r, pilot) {
+function navGrid(hall, boxes, r, pilot, avoidPad) {
   const nx = Math.floor((2 * hall.halfX) / NAV_CELL);
   const nz = Math.floor((2 * hall.halfZ) / NAV_CELL);
   const open = new Uint8Array(nx * nz);
-  const avoid = r + 100; // the leg never sweeps across the pilot
+  const avoid = r + avoidPad; // the leg never sweeps across the pilot
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
       const x = hall.at.x - hall.halfX + (i + 0.5) * NAV_CELL;
@@ -211,10 +213,39 @@ function segmentOpen(hall, grid, ax, az, bx, bz) {
   return true;
 }
 
+// The pilot's disc the leg keeps clear of: wide first; if the pilot sits so close to the boss (or
+// its door) that the wide disc walls it in, a tight one so the leg still finds open floor.
+const PILOT_AVOID_PADS = [100, 30];
+
 function chooseCapitalSeat(hall, entity, pilot, leg) {
+  for (const pad of PILOT_AVOID_PADS) {
+    if (chooseCapitalSeatWith(hall, entity, pilot, leg, pad)) return true;
+  }
+  return false;
+}
+
+/**
+ * The leg out of the gatehouse when no seat can be found yet: straight through the door into the
+ * room's mouth, so the boss is never left in the bay behind a closing door. Returns false when the
+ * boss is not in the bay.
+ */
+function gateExitLeg(hall, entity, leg) {
+  const door = hall.gateDoor;
+  if (!door || !foundryGatehouseBay(hall, entity.pos.x, entity.pos.z, 0)) return false;
+  const r = Math.max(10, Number(entity.radius) || 40);
+  const mouth = { x: door.pos.x + door.normal.x * (r + 40), z: door.pos.z + door.normal.z * (r + 40) };
+  const out = { x: door.pos.x + door.normal.x * (r + 140), z: door.pos.z + door.normal.z * (r + 140) };
+  leg.x = out.x;
+  leg.z = out.z;
+  leg.path = [mouth, out];
+  leg.step = 0;
+  return true;
+}
+
+function chooseCapitalSeatWith(hall, entity, pilot, leg, avoidPad) {
   const r = Math.max(10, Number(entity.radius) || 40);
   const boxes = machineBoxes(hall);
-  const grid = navGrid(hall, boxes, r, pilot);
+  const grid = navGrid(hall, boxes, r, pilot, avoidPad);
   // A boss lifted into the gatehouse bay starts its path at the door's mouth (the bay's own cells
   // are walled in); anywhere else it starts where it is.
   const door = hall.gateDoor;
@@ -285,9 +316,15 @@ export function foundryCapitalSeat(state, entity, out) {
     const inBay = foundryGatehouseBay(hall, entity.pos.x, entity.pos.z, 0);
     leg = data.foundryCapitalLeg = {
       phase: 'seek', x: entity.pos.x, z: entity.pos.z, path: null, step: 0,
-      waitUntil: inBay ? now + FOUNDRY_GATE_OPEN_S : now, farSince: null,
+      waitUntil: inBay ? now + FOUNDRY_GATE_OPEN_S : now, farSince: null, seated: true, retryAt: 0,
     };
-    if (!chooseCapitalSeat(hall, entity, pilot, leg)) leg.phase = 'held';
+    if (!chooseCapitalSeat(hall, entity, pilot, leg)) {
+      // No seat reachable yet (the pilot is crowding the door, say): come out of the bay anyway
+      // and keep looking each second until a seat opens.
+      leg.seated = false;
+      leg.retryAt = now + FOUNDRY_CAPITAL_RETRY_S;
+      if (!gateExitLeg(hall, entity, leg)) leg.phase = 'held';
+    }
   }
   if (now < leg.waitUntil) {
     out.x = entity.pos.x;
@@ -295,12 +332,23 @@ export function foundryCapitalSeat(state, entity, out) {
     out.speed = 0;
     return true;
   }
+  if (!leg.seated && now >= leg.retryAt) {
+    leg.retryAt = now + FOUNDRY_CAPITAL_RETRY_S;
+    if (chooseCapitalSeat(hall, entity, pilot, leg)) {
+      leg.seated = true;
+      leg.phase = 'seek';
+      leg.farSince = null;
+    } else if (leg.phase === 'held' && gateExitLeg(hall, entity, leg)) {
+      leg.phase = 'seek';
+    }
+  }
   if (leg.phase === 'held') {
     const pd = Math.hypot(entity.pos.x - pilot.pos.x, entity.pos.z - pilot.pos.z);
     if (pd > FOUNDRY_CAPITAL_RESEAT_WU) {
       if (leg.farSince == null) leg.farSince = now;
       if (now - leg.farSince >= FOUNDRY_CAPITAL_RESEAT_S && chooseCapitalSeat(hall, entity, pilot, leg)) {
         leg.phase = 'seek';
+        leg.seated = true;
         leg.farSince = null;
       }
     } else {

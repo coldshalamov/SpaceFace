@@ -288,6 +288,36 @@ test('round one: the pack is lifted into the gatehouse, pours out the door on ca
   assert.ok(closest < 120, `once the pilot acts the pack closes (${Math.round(closest)} WU)`);
 });
 
+test('round five: a pilot crowding the gate door never leaves the boss shut in the bay', { timeout: 300_000 }, async (t) => {
+  const { runtime, state, player } = await bootFoundrySwarm({ startWave: 5 });
+  t.after(() => runtime.dispose());
+  player.hull = player.hullMax = 1e7;
+  const hall = activeFoundryHall(state);
+  const door = hall.gateDoor;
+  const boss = () => state.entityList.find((e) => e.alive !== false && e.data && e.data.missionTag === 'capital_boss');
+  // The pilot parks right in front of the gate door's mouth: no seat ring is reachable at first.
+  const hold = { x: door.pos.x + door.normal.x * 100, z: door.pos.z + door.normal.z * 100 };
+  const step = (n) => {
+    for (let i = 0; i < n; i++) {
+      player.hull = 1e7;
+      player.pos.x = hold.x; player.pos.z = hold.z; player.vel.x = 0; player.vel.z = 0;
+      runtime.step(DT);
+    }
+  };
+  step(1);
+  const b = boss();
+  assert.ok(b, 'round five has its capital boss');
+  assert.ok(foundryGatehouseBay(hall, b.pos.x, b.pos.z, 0), 'the boss is lifted into the gatehouse bay');
+  let outAt = null;
+  for (let s = 1; s <= 20 && outAt == null; s++) {
+    step(60);
+    if (!foundryGatehouseBay(hall, b.pos.x, b.pos.z, 0)) outAt = s;
+  }
+  assert.ok(outAt != null, `the boss comes out of the bay (still at ${Math.round(b.pos.x - hall.at.x)}, ${Math.round(b.pos.z - hall.at.z)})`);
+  const leg = b.data.foundryCapitalLeg;
+  assert.ok(leg && leg.phase, 'the boss is on a level leg');
+});
+
 test('round five: the boss comes through the gatehouse, seats a few hundred WU off the pilot and follows a far pilot', { timeout: 300_000 }, async (t) => {
   const { FOUNDRY_CAPITAL_SEAT_WU, FOUNDRY_CAPITAL_RESEAT_S } = await import('../src/systems/foundryGate.js');
   const { runtime, state, player } = await bootFoundrySwarm({ startWave: 5 });

@@ -181,3 +181,50 @@ test('the level is composed bays on a zoned, pooled floor, and no two finished f
   }
   assert.equal(clashes, 0, 'no coplanar overlapping faces of different colours');
 });
+
+test('the gate door stands open while a hull is still in the gatehouse bay, then shuts behind it', () => {
+  const scene = new THREE.Scene();
+  const set = createFoundrySet(scene);
+  const at = { x: 0, z: 0 };
+  const hall = planFoundryHall({ at });
+  const piece = hall.solids.find(toy => toy.hallPiece === 'wall');
+  const levelRow = Object.freeze({ pos: Object.freeze(piece.pos), rot: 0, alive: true,
+    data: Object.freeze({ roomKind: piece.kind, roomToyId: piece.id, foundryHallPiece: piece.hallPiece }) });
+  const gateIndex = hall.doors.findIndex(door => door.opening === true);
+  const door = hall.doors[gateIndex];
+  assert.ok(door, 'the level has its gate door');
+  // A capital lifted into the bay, deep behind the door plane.
+  const boss = { id: 9001, type: 'ship', alive: true, radius: 60,
+    pos: { x: door.pos.x - door.normal.x * 90, z: door.pos.z - door.normal.z * 90 },
+    data: { runCohort: 'survival' } };
+  const leaves = set.root.getObjectByName('Foundry blast door leaves');
+  const matrix = new THREE.Matrix4();
+  const leafSlide = () => {
+    leaves.getMatrixAt(gateIndex * 4, matrix);
+    const dx = matrix.elements[12] - door.local.x;
+    const dz = matrix.elements[14] - door.local.z;
+    return Math.abs(dx * door.along.x + dz * door.along.z);
+  };
+  const run = (seconds) => {
+    for (let i = 0; i < Math.round(seconds * 60); i++) {
+      set.installBanks([levelRow, boss], 5);
+      set.frame(1 / 60);
+    }
+  };
+  run(0.1);
+  const shut = leafSlide();
+  // Long past the arrival hold: the hull is still inside, so the door still stands open.
+  run(8);
+  assert.ok(leafSlide() > shut + door.halfWidth, `the door is open over a hull in the bay (${leafSlide().toFixed(1)} vs ${shut.toFixed(1)})`);
+  // Halfway through the door plane: still open.
+  boss.pos.x = door.pos.x + door.normal.x * 40;
+  boss.pos.z = door.pos.z + door.normal.z * 40;
+  run(4);
+  assert.ok(leafSlide() > shut + door.halfWidth, 'the door is open while the hull straddles it');
+  // Clear of the door: it grinds shut behind it.
+  boss.pos.x = door.pos.x + door.normal.x * 400;
+  boss.pos.z = door.pos.z + door.normal.z * 400;
+  run(6);
+  assert.ok(leafSlide() < shut + 1, `the door shuts once the hull is clear (${leafSlide().toFixed(1)})`);
+  set.dispose();
+});
