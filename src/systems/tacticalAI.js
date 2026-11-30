@@ -757,7 +757,10 @@ export function createTacticalAISystem({
           resetRuntime();
         });
         listenLifecycle(ctx.bus, 'save:loaded', restoreRuntime);
-        listenLifecycle(ctx.bus, 'game:new', () => clearCounterplayAdventure(ctxRef));
+        listenLifecycle(ctx.bus, 'game:new', () => {
+          resetRuntime();
+          clearCounterplayAdventure(ctxRef);
+        });
         listenLifecycle(ctx.bus, 'entity:spawned', invalidateLifecycleEntity);
         listenLifecycle(ctx.bus, 'entity:destroyed', invalidateDestroyedLifecycleEntity);
         listenLifecycle(ctx.bus, 'combat:tumbled', handleShoveTumble);
