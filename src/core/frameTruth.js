@@ -23,6 +23,9 @@ const FRAME_FIELDS = Object.freeze([
   'callbackMs',      // whole rAF callback JS time
   'presentMs',       // registry.renderUpdate (render JS) time
   'renderMs',        // render lane inside presentation
+  'renderPrepareMs', // MEASURE-SPLIT-1 fix 3: prepare (scene/entity sync before draw)
+  'renderDrawMs',    // MEASURE-SPLIT-1 fix 3: draw (renderer.render / bloom render)
+  'renderPostMs',    // MEASURE-SPLIT-1 fix 3: post chain inside draw
   'uiMs',            // UI lane inside presentation
   'vfxMs',           // VFX lane inside presentation
   'feelMs',          // feel/camera lane inside presentation
@@ -542,6 +545,9 @@ export function ensureFrameTruth(state) {
     values.callbackMs = sample.callbackMs;
     values.presentMs = sample.presentMs;
     values.renderMs = sample.renderMs;
+    values.renderPrepareMs = sample.renderPrepareMs;
+    values.renderDrawMs = sample.renderDrawMs;
+    values.renderPostMs = sample.renderPostMs;
     values.uiMs = sample.uiMs;
     values.vfxMs = sample.vfxMs;
     values.feelMs = sample.feelMs;

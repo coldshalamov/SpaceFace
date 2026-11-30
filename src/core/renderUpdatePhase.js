@@ -63,6 +63,7 @@ export function runRenderUpdatePhase({
     beginFreeWorldFrame(state, presentDt);
     if (presentationFrame) presentationFrame.worldSubmitted = false;
     record('render', 0);
+    recordRenderSplit(record, 0, 0, 0);
     record('vfx', 0);
     const { feelError, uiError } = runFeelAndUi({ feel, ui, frameDt: presentDt, state, record, clock });
     if (feelError) throw feelError;
@@ -84,6 +85,7 @@ export function runRenderUpdatePhase({
     beginFreeWorldFrame(state, frameDt);
     if (presentationFrame) presentationFrame.worldSubmitted = false;
     record('render', 0);
+    recordRenderSplit(record, 0, 0, 0);
     record('vfx', 0);
     const errors = runFeelAndUi({ feel, ui, frameDt, state, record, clock });
     if (errors.feelError) throw errors.feelError;
@@ -109,6 +111,7 @@ export function runRenderUpdatePhase({
       stageMs = clock() - stageStart;
     }
     record('render', stageMs);
+    recordRenderSplit(record, stageMs, 0, 0);
     record('vfx', 0);
     record('feel', 0);
     runFeelAndUi({ feel, ui, frameDt, state, record, clock });
@@ -126,6 +129,15 @@ export function runRenderUpdatePhase({
 
   let t = clock();
   let renderMs = 0;
+  // MEASURE-SPLIT-1 fix 3: the two intervals the old code lumped into one
+  // `renderMs` sum are kept separately so the split sums to the same total.
+  // `prepareMs` is the prepareFrame call (scene/entity sync before draw);
+  // `drawMs` is the drawPreparedFrame call (scene + post chain). The post
+  // portion inside drawMs is refined in perfRuntime.readFrameSample from the
+  // bloom pass times that arrive through recordRenderWork, so this file never
+  // needs a renderer hook. No extra clocks: the same two clock() reads.
+  let prepareMs = 0;
+  let drawMs = 0;
   let renderedPreparedScene = false;
   // Start berth compilation and residency on approach. The docked stage owns its first
   // draw under the station plate, so the flight frame submits only the world.
@@ -151,7 +163,8 @@ export function runRenderUpdatePhase({
   } catch (err) {
     renderError = err;
   } finally {
-    renderMs += clock() - t;
+    prepareMs = clock() - t;
+    renderMs = prepareMs;
   }
   const frameWorld = getWorldFrame();
   const worldFrameDt = frameWorld.frame !== worldFrameBeforeRender ? frameWorld.dt : presentDt;
@@ -194,11 +207,14 @@ export function runRenderUpdatePhase({
     } catch (err) {
       drawError = err;
     } finally {
-      renderMs += clock() - t;
+      drawMs = clock() - t;
+      renderMs = prepareMs + drawMs;
       record('render', renderMs);
+      recordRenderSplit(record, prepareMs, drawMs, 0);
     }
   } else {
     record('render', renderMs);
+    recordRenderSplit(record, prepareMs, 0, 0);
   }
 
   let feelError = null;
@@ -253,6 +269,16 @@ function beginFreeWorldFrame(state, wallDt) {
 }
 
 function noopPhase() {}
+
+// MEASURE-SPLIT-1 fix 3: record the render split beside the `render` total.
+// `post` is recorded as 0 here; perfRuntime refines it from bloom pass times
+// (recordRenderWork) in readFrameSample. Breakdown-only: perfRuntime does not
+// add these to frameAccountedMs.
+function recordRenderSplit(record, prepareMs, drawMs, postMs) {
+  record('renderPrepare', prepareMs);
+  record('renderDraw', drawMs);
+  record('renderPost', postMs);
+}
 
 function defaultNow() {
   return typeof performance !== 'undefined' && typeof performance.now === 'function'

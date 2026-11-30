@@ -182,6 +182,29 @@ function parseArgs(list) {
 
 const rel = (p) => path.relative(ROOT, p).split(path.sep).join('/');
 
+// MEASURE-SPLIT-1 (report lines only): the two probe summary lines, mirrored
+// here so the gate output ranks the split and the slow applies without a new
+// budget line. Prints on every outcome (pass, fail, or busy); missing
+// analysis (an older capture) prints n/a.
+export function printMeasureLines(report) {
+  const A = report && report.analysis;
+  const R = A && A.renderSplit;
+  if (R) {
+    const f = (x) => (x == null ? 'n/a' : String(x));
+    console.log(`  ${'render-split'.padEnd(30)} ${`prepare ${f(R.prepare && R.prepare.p50)}/${f(R.prepare && R.prepare.p95)} draw ${f(R.draw && R.draw.p50)}/${f(R.draw && R.draw.p95)} post ${f(R.post && R.post.p50)}/${f(R.post && R.post.p95)} resid ${f(R.sumResidual && R.sumResidual.p95)}ms`.padStart(9)}   measurement only (no budget)`);
+  } else {
+    console.log(`  ${'render-split'.padEnd(30)} ${'n/a'.padStart(9)}   measurement only (no budget)`);
+  }
+  const S = A && A.slowApply;
+  if (S) {
+    const types = (S.topTypes || []).map((x) => `${x.type} x${x.count} worst ${x.worstMs}ms`).join(', ') || 'none';
+    const max = S.maxMs == null ? 'n/a' : (+S.maxMs).toFixed(1);
+    console.log(`  ${'slow-applies'.padEnd(30)} ${`${S.slowApplies} ring (max ${max}ms) top: ${types}`.padStart(9)}   measurement only (no budget)`);
+  } else {
+    console.log(`  ${'slow-applies'.padEnd(30)} ${'n/a'.padStart(9)}   measurement only (no budget)`);
+  }
+}
+
 function runFreshCapture(scene) {
   const d = new Date(); const p2 = (n) => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
@@ -203,7 +226,10 @@ function main() {
   const dir = argv.capture && argv.capture !== true ? path.resolve(String(argv.capture)) : runFreshCapture(budgets.scene);
   const reportPath = path.join(dir, 'report.json');
   if (!existsSync(reportPath)) { console.log(`check:backend FAIL: the capture left no report at ${rel(reportPath)}`); return EXIT.FAIL; }
-  const summary = extract(JSON.parse(readFileSync(reportPath, 'utf8')));
+  // MEASURE-SPLIT-1 (report lines only): keep the report for the two
+  // measurement lines below. Scoring is unchanged.
+  const report = JSON.parse(readFileSync(reportPath, 'utf8'));
+  const summary = extract(report);
   const result = evaluate(summary, budgets, { ratchet: argv.ratchet === true, captureLabel: rel(dir) });
 
   // The machine-readable summary of this capture, beside the probe's own files.
@@ -213,6 +239,7 @@ function main() {
   } catch (_) { /* a read-only capture folder still gets scored */ }
 
   console.log(`check:backend  ${rel(dir)}  commit ${summary.commit ?? '?'} (+${summary.dirtyTrackedFiles ?? '?'} files modified)  ships-in-window ${show(summary.shipsInWindow)}  ships ${show(summary.shipsSeen)}  flight ${show(summary.liveSeconds)} s  other load ${show(summary.otherLoadFraction)}`);
+  printMeasureLines(report);
   if (result.status === 'busy') { console.log(result.reason); return result.exitCode; }
   for (const row of result.rows) {
     const want = row.direction === 'exact' ? `= ${show(row.budget)}` : row.direction === 'single' ? `one value${row.budget != null ? ` (${row.budget})` : ''}`

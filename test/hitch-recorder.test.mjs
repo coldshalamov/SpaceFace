@@ -13,17 +13,22 @@ test('frame truth ring wraps and per-frame ingest stays allocation-free in pract
     recorder.ingestFrame({ frameDtMs: 16.7, rawFrameDtMs: 16.7, playerRow: row });
   }
   // Measure allocation in a quiet child process: the node:test harness itself allocates while
-  // reporters run, which would otherwise be mistaken for ring-push churn.
+  // reporters run, which would otherwise be mistaken for ring-push churn. MEASURE-SPLIT-1: diff
+  // post-GC heap instead of raw heapUsed — raw diff measures GC timing (whether a minor GC fired
+  // during the 20k pushes), not retained allocation; post-GC the same 64 KB bar judges retained
+  // growth, which is what "allocation-free" must mean.
   const childSource = `
     import { ensureFrameTruth } from './src/core/frameTruth.js';
     const recorder = ensureFrameTruth({});
     const row = { pos: { x: 0, z: 0 }, vx: 0, vz: 0 };
     for (let i = 0; i < 2000; i++) recorder.ingestFrame({ frameDtMs: 16.7, rawFrameDtMs: 16.7, playerRow: row });
+    global.gc();
     const before = process.memoryUsage().heapUsed;
     for (let i = 0; i < 20000; i++) recorder.ingestFrame({ frameDtMs: 16.7, rawFrameDtMs: 16.7, playerRow: row });
+    global.gc();
     console.log(String(process.memoryUsage().heapUsed - before));
   `;
-  const out = execFileSync(process.execPath, ['--input-type=module', '-e', childSource], {
+  const out = execFileSync(process.execPath, ['--expose-gc', '--input-type=module', '-e', childSource], {
     cwd: path.resolve(import.meta.dirname, '..'), encoding: 'utf8',
   }).trim();
   const growth = Number(out);

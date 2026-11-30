@@ -1926,6 +1926,11 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           if (perf && typeof perf.readFrameSample === 'function') {
             perf.readFrameSample(frameTruthPerfScratch);
             sample.renderMs = frameTruthPerfScratch.renderMs;
+            // MEASURE-SPLIT-1 fix 3: prepare/draw/post breakdown (sums to
+            // renderMs within 0.5 ms). Same reused scratch, zero allocation.
+            sample.renderPrepareMs = frameTruthPerfScratch.renderPrepareMs;
+            sample.renderDrawMs = frameTruthPerfScratch.renderDrawMs;
+            sample.renderPostMs = frameTruthPerfScratch.renderPostMs;
             sample.uiMs = frameTruthPerfScratch.uiMs;
             sample.vfxMs = frameTruthPerfScratch.vfxMs;
             sample.feelMs = frameTruthPerfScratch.feelMs;

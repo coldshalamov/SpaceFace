@@ -3483,8 +3483,15 @@ export function createSimLaneRuntime({
   let workerApplyMs = 0;
   let workerApplyMaxMs = 0;
   let workerApplyOver100 = 0;
+  // MEASURE-SPLIT-1 fix 9: capture every apply over 10 ms (not just the 100 ms
+  // cliff) so the probe can name its event type/listener instead of hunting the
+  // tail blind. `workerApplyOver100` keeps its >100 ms meaning for existing
+  // diagnostics; the ring below is the evidence. Measurement only: the ring is
+  // diagnostic state, never sim state.
+  const WORKER_SLOW_APPLY_CAPTURE_MS = 10;
+  const WORKER_SLOW_APPLY_RING_N = 64;
   // The last reply is usually a healthy one; keep the cost block of the worst apply and a small
-  // ring of every >100 ms apply so a rare stall can be attributed after the fact.
+  // ring of every >10 ms apply so a rare stall can be attributed after the fact.
   let workerApplyMaxWork = null;
   const workerSlowApplies = [];
   // Event replay is a synchronous bus dispatch: one expensive listener blocks the presented
@@ -3816,9 +3823,9 @@ export function createSimLaneRuntime({
         workerApplyMaxWork = workerLastReplyWork
           ? { ...workerLastReplyWork, applyMs: workerApplyMs } : null;
       }
-      if (workerApplyMs > 100) {
-        workerApplyOver100++;
-        if (workerSlowApplies.length >= 8) workerSlowApplies.shift();
+      if (workerApplyMs > WORKER_SLOW_APPLY_CAPTURE_MS) {
+        if (workerApplyMs > 100) workerApplyOver100++;
+        if (workerSlowApplies.length >= WORKER_SLOW_APPLY_RING_N) workerSlowApplies.shift();
         // A slow apply is usually one listener, but a long tail of cheap replays looks the same in
         // the total. Keep the type histogram only for the rare slow reply.
         const eventTypes = {};
@@ -4668,6 +4675,12 @@ export function createSimLaneRuntime({
       sample.workerStepsMs = work ? work.stepsMs : null;
       sample.workerPackMs = work ? work.packMs : null;
       sample.applyMs = workerApplyMs;
+      // MEASURE-SPLIT-1 fix 9: per-reply apply split (fold / reconcile / event
+      // replay). Scalars into caller-owned scratch: zero allocation. The slow
+      // ring itself rides getDiagnostics().workerSlowApplies (already exported).
+      sample.applyFoldMs = work && Number.isFinite(work.applyFoldMs) ? work.applyFoldMs : null;
+      sample.applyReconcileMs = work && Number.isFinite(work.applyReconcileMs) ? work.applyReconcileMs : null;
+      sample.applyEventsMs = work && Number.isFinite(work.applyEventsMs) ? work.applyEventsMs : null;
       sample.stallMs = work ? work.stallMs : null;
       sample.replyAgeMs = lastAppliedAtMs >= 0 ? Math.max(0, nowMs() - lastAppliedAtMs) : null;
       return sample;

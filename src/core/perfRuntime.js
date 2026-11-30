@@ -32,6 +32,17 @@ const RENDER_WORK_HITCH_OWNER = Object.freeze({
   bloomDownsample: 'bloom',
   bloomComposite: 'bloom',
 });
+// MEASURE-SPLIT-1 fix 3: bloom pass labels that belong to the post chain. These
+// are the scene's post passes inside drawPreparedFrame; bloomScene is the scene
+// draw itself and stays in `draw`. Read only through the existing
+// recordRenderWork hook (opt-in via renderWorkEnabled) so no renderer edit is
+// needed; the per-frame sum is accumulated fresh each beginFrame.
+const RENDER_POST_WORK_LABELS = new Set([
+  'bloomDownsample',
+  'bloomComposite',
+  'nocturneAtmosphere',
+  'weaponDistortion',
+]);
 // Detailed per-system timing is an attribution sampler, not an always-on trace. A prime-length
 // schedule avoids locking onto common 2/3/4/5/6/10/12/15-tick owner cadences while retaining
 // 8 representative ticks per 31-tick cycle. A five-second 60 Hz window still yields about 77
@@ -194,6 +205,14 @@ export function ensurePerfRuntime(state) {
     simFrame: createStat(),
     presentation: createStat(),
     render: createStat(),
+    // MEASURE-SPLIT-1 fix 3: prepare/draw/post breakdown of `render`. These are
+    // breakdowns of the `render` total, not additional phases: recording them must
+    // not add to frameAccountedMs (see recordPhase), or callback untrackedMs
+    // would go negative. The split sums to `render` within 0.5 ms by construction
+    // in renderUpdatePhase.
+    renderPrepare: createStat(),
+    renderDraw: createStat(),
+    renderPost: createStat(),
     vfx: createStat(),
     feel: createStat(),
     ui: createStat(),
@@ -209,6 +228,10 @@ export function ensurePerfRuntime(state) {
   const frameExternalGapStats = createStat();
   const frameDispatchLagStats = createStat();
   let frameAccountedMs = 0;
+  // MEASURE-SPLIT-1 fix 3: fresh per-frame sum of post-chain render-work labels
+  // (see RENDER_POST_WORK_LABELS). Reset in beginFrame; accumulated in
+  // recordRenderWork; read in readFrameSample. A scalar: zero allocation.
+  let frameRenderPostMs = 0;
   let pendingAdmissionMs = 0;
   let pendingExternalAdmissionMs = 0;
   let frameAdmissionMs = 0;
@@ -233,6 +256,9 @@ export function ensurePerfRuntime(state) {
     simFrame: 0,
     presentation: 0,
     render: 0,
+    renderPrepare: 0,
+    renderDraw: 0,
+    renderPost: 0,
     vfx: 0,
     feel: 0,
     ui: 0,
@@ -801,6 +827,9 @@ export function ensurePerfRuntime(state) {
       framePhaseMs.simFrame = 0;
       framePhaseMs.presentation = 0;
       framePhaseMs.render = 0;
+      framePhaseMs.renderPrepare = 0;
+      framePhaseMs.renderDraw = 0;
+      framePhaseMs.renderPost = 0;
       framePhaseMs.vfx = 0;
       framePhaseMs.feel = 0;
       framePhaseMs.ui = 0;
@@ -838,6 +867,7 @@ export function ensurePerfRuntime(state) {
       loop.callbackDispatchLagMs = nextCallbackDispatchLagMs;
       loop.backlogCause = 'none';
       frameAccountedMs = 0;
+      frameRenderPostMs = 0;
       sample(frameStats, ms);
       sample(frameExternalGapStats, loop.externalCallbackGapMs);
       sample(frameDispatchLagStats, loop.callbackDispatchLagMs);
@@ -935,6 +965,12 @@ export function ensurePerfRuntime(state) {
       // Defense-in-depth: no ring write when measurement is disabled.
       if (!renderWorkEnabled) return;
       sample(statForRenderWork(name), ms);
+      // MEASURE-SPLIT-1 fix 3: accumulate this frame's post-chain passes fresh
+      // (reset in beginFrame) so readFrameSample can report post without any
+      // renderer edit. Scalar only; the ring sample above is the allocation-free path.
+      if (Number.isFinite(ms) && ms > 0 && RENDER_POST_WORK_LABELS.has(name)) {
+        frameRenderPostMs += ms;
+      }
       if (!hitchAttributionEnabled || !Number.isFinite(ms) || ms <= 0) return;
       const owner = renderWorkHitchOwner(name);
       if (!owner) return;
@@ -943,7 +979,12 @@ export function ensurePerfRuntime(state) {
     },
     recordPhase(name, ms) {
       const stat = phaseStats[name];
-      frameAccountedMs += Number.isFinite(ms) && ms > 0 ? ms : 0;
+      // MEASURE-SPLIT-1 fix 3: the render split names are a breakdown of the
+      // `render` total, not additional work. Adding them to frameAccountedMs
+      // would count the render twice and understate untrackedMs. Sampling and
+      // the frame value still happen so readFrameSample can report the split.
+      const isRenderSplit = name === 'renderPrepare' || name === 'renderDraw' || name === 'renderPost';
+      if (!isRenderSplit) frameAccountedMs += Number.isFinite(ms) && ms > 0 ? ms : 0;
       if (Number.isFinite(ms) && ms >= 0
         && Object.prototype.hasOwnProperty.call(framePhaseMs, name)) {
         framePhaseMs[name] = ms;
@@ -979,6 +1020,20 @@ export function ensurePerfRuntime(state) {
       out.simFrameMs = framePhaseMs.simFrame;
       out.presentationMs = framePhaseMs.presentation;
       out.renderMs = framePhaseMs.render;
+      // MEASURE-SPLIT-1 fix 3: prepare/draw/post breakdown. `renderMs` is
+      // unchanged (the sum recorded by renderUpdatePhase). The post portion
+      // accumulated this frame through recordRenderWork is moved out of the
+      // draw interval so the split sums to renderMs exactly by construction:
+      // prepare + (drawTotal - post) + post = prepare + drawTotal = render.
+      // The recorded renderPost base covers an already-recorded split; the
+      // fresh accumulation wins when it measured the post passes this frame.
+      out.renderPrepareMs = framePhaseMs.renderPrepare;
+      let renderPostMs = framePhaseMs.renderPost > 0 ? framePhaseMs.renderPost : 0;
+      if (frameRenderPostMs > renderPostMs) renderPostMs = frameRenderPostMs;
+      if (!(renderPostMs > 0)) renderPostMs = 0;
+      if (renderPostMs > framePhaseMs.renderDraw) renderPostMs = framePhaseMs.renderDraw;
+      out.renderDrawMs = framePhaseMs.renderDraw - renderPostMs;
+      out.renderPostMs = renderPostMs;
       out.vfxMs = framePhaseMs.vfx;
       out.feelMs = framePhaseMs.feel;
       out.uiMs = framePhaseMs.ui;
@@ -1141,6 +1196,7 @@ export function ensurePerfRuntime(state) {
       for (const stat of Object.values(systemStats)) resetStat(stat);
       for (const stat of Object.values(renderWorkStats)) resetStat(stat);
       frameAccountedMs = 0;
+      frameRenderPostMs = 0;
       pendingAdmissionMs = 0;
       pendingExternalAdmissionMs = 0;
       frameAdmissionMs = 0;
@@ -1162,6 +1218,9 @@ export function ensurePerfRuntime(state) {
       framePhaseMs.simFrame = 0;
       framePhaseMs.presentation = 0;
       framePhaseMs.render = 0;
+      framePhaseMs.renderPrepare = 0;
+      framePhaseMs.renderDraw = 0;
+      framePhaseMs.renderPost = 0;
       framePhaseMs.vfx = 0;
       framePhaseMs.feel = 0;
       framePhaseMs.ui = 0;
@@ -1262,6 +1321,9 @@ export function ensurePerfRuntime(state) {
           simFrame: reportStat(phaseStats.simFrame),
           presentation: reportStat(phaseStats.presentation),
           render: reportStat(phaseStats.render),
+          renderPrepare: reportStat(phaseStats.renderPrepare),
+          renderDraw: reportStat(phaseStats.renderDraw),
+          renderPost: reportStat(phaseStats.renderPost),
           vfx: reportStat(phaseStats.vfx),
           feel: reportStat(phaseStats.feel),
           ui: reportStat(phaseStats.ui),
