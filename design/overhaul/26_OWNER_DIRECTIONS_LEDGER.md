@@ -38,7 +38,7 @@ QUEUED (packet written, seat assigned) · RECORDED (idea kept for later; no seat
 | 9 | Gravity must not be janky (real physics) | FLOOR-GRAVITY-1 no-jank bar | — | QUEUED (ships zero-g if it fails the bar) |
 | 10 | Find what else is obvious that we're not seeing (experience audit) | plan 25 K | lead | DONE (audit) → K4/K5 QUEUED |
 | 11 | Loading shorter without ever costing gameplay smoothness | R27; LOAD-1 | deepseek | QUEUED (after SIM-COST-1) |
-| 12 | Find the "dumb things" computed for nothing; deterministic-until-touched for off-screen things | waste hunt (Opus) | Opus | IN PROGRESS → packets |
+| 12 | Find the "dumb things" computed for nothing; deterministic-until-touched for off-screen things | waste hunt report (lead resume 15:10); SIM-WASTE-1; hall pieces → FOUNDRY-HALL-1 | deepseek; Opus builder | REPORT DONE; fixes QUEUED (dormant shelving already exists for bodies — systems/plants next) |
 | 13 | A lean player build/launcher and a dev build/launcher; pick the fastest runtime (Electron/Chrome/…) | PLAYER-BUILD-1; plan J4 | ember | QUEUED |
 | 14 | Hit flash goes flat white and wipes the texture | 225c94f212 | lead | LANDED (not seen live) |
 | 15 | Striped/ribbed surfaces; bodies sinking in and violently repelled | HIT-FEEL-1 item 3 | devin3 | QUEUED (after HITCH-RENDER-1) |
@@ -54,3 +54,4 @@ QUEUED (packet written, seat assigned) · RECORDED (idea kept for later; no seat
 ## How the lead keeps this honest
 - Update this table at every landing; record a new direction here before acting on it.
 - At the final stretch (plan 25 J) walk every row: each is DONE, or the owner is told plainly why not.
+| 24 | (lead) No hitches from on-glass compiles: compile drain off the presented frame, background bodies warmed | HITCH-RENDER-1 fbe838744a..422250f44e | devin3 | LANDED (not scored: machine busy) |
