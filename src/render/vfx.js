@@ -6082,6 +6082,34 @@ export const vfx = {
         d.acc = 0;
         // wounded (<40%) at the start of the window, "death's door" by the end
         this._emitDamageSmoke(wreck, 0.22 * (1 - progress), cadence);
+        // VANQUISH-1: while the hull is still failing, fire licks out of the breach rather than
+        // waiting for one clean burst at the end. One narrow pooled combustion card every other
+        // smoke cadence keeps the flame attached to the moving, tumbling wreck; the pattern is
+        // keyed to the wreck id, so replaying the same kill licks in the same places.
+        d.fireIndex = (d.fireIndex || 0) + 1;
+        if (!reduced && (d.fireIndex & 1) === 0) {
+          const serial = hashVfxId(d.wreckId);
+          const r = Math.max(2, wreck.radius || 4);
+          const heading = Number.isFinite(wreck.rot) ? wreck.rot : 0;
+          const side = explosionPattern01(serial, 'ignition', d.fireIndex, 91) < 0.5 ? -1 : 1;
+          const seamAngle = heading + side * (Math.PI * 0.5)
+            + explosionPatternSigned(serial, 'ignition', d.fireIndex, 92) * 0.55;
+          const outAngle = seamAngle + explosionPatternSigned(serial, 'ignition', d.fireIndex, 93) * 0.34;
+          const ox = Math.cos(seamAngle), oz = Math.sin(seamAngle);
+          const vx = wreck.vel && Number.isFinite(wreck.vel.x) ? wreck.vel.x : 0;
+          const vz = wreck.vel && Number.isFinite(wreck.vel.z) ? wreck.vel.z : 0;
+          const tierScale = d.tier === 'capital' ? 1.35 : (d.tier === 'heavy' ? 1.15 : 0.9);
+          const px = wreck.pos.x + ox * r * (0.34 + explosionPattern01(serial, 'ignition', d.fireIndex, 94) * 0.22);
+          const pz = wreck.pos.z + oz * r * (0.34 + explosionPattern01(serial, 'ignition', d.fireIndex, 95) * 0.22);
+          const outward = (4 + explosionPattern01(serial, 'ignition', d.fireIndex, 96) * 8) * tierScale;
+          this._spawnSprite(SPR_COMBUSTION, px, -0.42, pz,
+            0.20 + progress * 0.10,
+            r * 0.09 * tierScale, r * (0.24 + progress * 0.12) * tierScale,
+            0.48 + progress * 0.18, 0, progress > 0.65 ? '#fff0bd' : '#ff8f32',
+            vx * 0.58 + Math.cos(outAngle) * outward,
+            vz * 0.58 + Math.sin(outAngle) * outward,
+            2.25, outAngle);
+        }
       }
       const due = d.sputters === 0 ? progress >= 0.12 : d.sputters === 1 ? progress >= 0.55 : false;
       if (due) {
