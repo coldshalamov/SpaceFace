@@ -115,7 +115,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gateIndex: 0, atTick: 0 }, formation: 'river' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 7 }], entrance: { gateIndex: 0, atTick: 0, afterOpeningBeat: true }, formation: 'river' },
     ],
-  }, 'Catch one Wasp on the Line and whip it through the pack'),
+  }, 'Shoot the nearest Wasp first'),
   recipeRound(2, [W('wasp_swarmer', 10)], {
     // A pincer: front and rear doors at once.
     groups: [

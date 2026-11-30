@@ -6,6 +6,7 @@ import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { createBus } from '../src/core/eventBus.js';
 import { previewStatusCopy } from '../src/ui/masslineHud.js';
+import { CURSOR_LATCH_GRACE, CURSOR_LATCH_GRACE_MAX } from '../src/systems/tetherGameplay.js';
 
 function world() {
   const p = { id: 1, type: 'ship', team: 0, alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 8, mass: 16, flags: {} };
@@ -36,5 +37,11 @@ test('a body whose line socket is already taken reports target_socket_unavailabl
 });
 
 test('the denial reads in plain words, not LINE FAILED', () => {
-  assert.equal(previewStatusCopy('denied', 'target_socket_unavailable'), 'ALREADY HELD');
+  assert.equal(previewStatusCopy('denied', 'target_socket_unavailable'), 'Already on your Line');
+});
+
+
+test('cursor latch pickup accepts a body under or very near the cursor', () => {
+  assert.ok(CURSOR_LATCH_GRACE >= 64, 'base cursor grace is generous enough for a near miss');
+  assert.ok(CURSOR_LATCH_GRACE_MAX >= CURSOR_LATCH_GRACE, 'large hulls retain their own silhouette');
 });

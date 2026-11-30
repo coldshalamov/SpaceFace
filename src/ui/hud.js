@@ -4015,6 +4015,9 @@ export function createHud(ctx, alerts) {
   // pure mapper decides which verbs earn a chip at all (press/regroup stay silent).
   on('ai:mind:decision', (p) => pushDoctrineTell({ ...(p || {}), kind: 'mind_decision' }));
   on('ai:mind:mistake', (p) => pushDoctrineTell({ ...(p || {}), kind: 'mind_mistake' }));
+  const retireAllDoctrineTells = () => { for (const slot of tellSlots) retireTell(slot); };
+  on('run:ended', retireAllDoctrineTells);
+  on('run:resultsReady', retireAllDoctrineTells);
 
   function updateDoctrineTells(frameDt, swarm) {
     if (!tellSlots.some(slot => slot.age < Infinity)) return;

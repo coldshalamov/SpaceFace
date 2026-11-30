@@ -244,7 +244,7 @@ export function resolvePlumeShape(state, base, out) {
   out.jetLength = base.jetLength
     * (0.10 + drive * 0.90)
     * born
-    * (1 + boost * 0.55 + dash * 1.15);
+    * (1 + boost * 0.12 + dash * 0.55);
   out.throatRadius = base.throatRadius * (0.72 + drive * 0.28);
   out.spread = base.spread * (0.55 + drive * 0.45) * (1 - boost * 0.12);
   out.radiance = base.radiance * (0.45 + drive * 0.55) * born * (1 + boost * 0.45 + dash * 1.6);

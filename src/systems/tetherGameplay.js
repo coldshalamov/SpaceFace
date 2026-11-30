@@ -143,8 +143,8 @@ const CAPTURE_SLACK_S = 0.1;
 const STRETCH_EPSILON = 0.05;
 // Overnight B1: soft latch was pixel-tight at combat speed. Base grace is generous; Flyby Focus
 // multiplies further via latchGraceScale(state). Exported for check:overnight:playable.
-export const CURSOR_LATCH_GRACE = 36;
-export const CURSOR_LATCH_GRACE_MAX = 96;
+export const CURSOR_LATCH_GRACE = 64;
+export const CURSOR_LATCH_GRACE_MAX = 128;
 export const AIM_RAY_GRACE = 22;
 export const AIM_RAY_GRACE_MAX = 64;
 const ACQUISITION_REFRESH_S = 0.08;
