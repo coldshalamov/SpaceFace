@@ -620,7 +620,7 @@ export const TACTICAL_SYMBOLS = Object.freeze({
   }),
   gate: Object.freeze({
     id: 'gate', label: 'GATE', shape: 'portal-double-ring', colour: TACTICAL_MAP_PALETTE.gate,
-    meaning: 'Fly in to jump to the neighbouring sector it names.',
+    meaning: 'Open the star map to jump to the neighbouring sector it names.',
     channel: 'double ring + portal ticks', priority: 70,
   }),
   neutral: Object.freeze({

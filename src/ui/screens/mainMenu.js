@@ -359,6 +359,17 @@ export function titleLabOpen(host = globalThis) {
   try { return host.localStorage?.getItem('sf.titleLab') === '1'; } catch (_) { return false; }
 }
 
+/** A just-created save shell is not progress worth offering as Continue. Older saves without a
+ *  playtime meter still count; a save that has not yet measured a minute of play does not. */
+export const TITLE_CONTINUE_MIN_PLAYTIME_S = 5;
+export function titleSaveHasRealProgress(meta) {
+  if (!meta || typeof meta !== 'object') return false;
+  if (!Number.isFinite(Number(meta.playtimeS))) return true;
+  // Lead (2026-11-30): only a never-played shell hides. A player who flew 50 s and saved must still be
+  // offered Continue — hiding real saves loses a game from the title (and broke the playable gate).
+  return Number(meta.playtimeS) >= TITLE_CONTINUE_MIN_PLAYTIME_S;
+}
+
 /** The Continue door's own line: the ship, the place, the time played — never the slot, the clock
  *  or the bank balance (those stay on the Load screen). */
 function continueDoorLine(meta) {
@@ -865,7 +876,8 @@ export const mainMenuScreen = {
     if (refs.bPhysics) setScreenButtonReady(refs.bPhysics, ctx, 'physicsVenues', 'Physics challenges');
     const sys = ctx.registry && ctx.registry.get && ctx.registry.get('save');
     const syncPending = !!(sys && typeof sys.isSharedStoreSyncPending === 'function' && sys.isSharedStoreSyncPending());
-    const latest = latestSave(readSaveIndex(ctx));
+    const scannedLatest = latestSave(readSaveIndex(ctx));
+    const latest = scannedLatest && titleSaveHasRealProgress(scannedLatest.meta) ? scannedLatest : null;
     // Continue reads this cache instead of re-scanning localStorage on the click frame —
     // save:store-synced/save:completed re-render refreshes it, same horizon the summary shows.
     this._latestSave = latest;
