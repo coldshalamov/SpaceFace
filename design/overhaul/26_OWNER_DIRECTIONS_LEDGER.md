@@ -1,0 +1,56 @@
+# 26 — Owner directions ledger (every idea, where it lives, whether it is done)
+
+The owner, 2026-11-30: "I don't want you to get focused on one thing I've told you and not pay attention to the others,
+they should be recorded ... don't make it so the thing I told you 5 messages ago gets lost and not done so then I might
+as well have not said it at all." This page is the one list. Every direction the owner gives lands here the same hour
+with its home (ruling, plan row, packet, seat) and its status. The lead updates it at each landing. Nothing is removed
+until it is DONE and seen working on a real frame; "queued" is not done.
+
+Status words: DONE (landed + seen) · LANDED (in master, not yet seen live) · IN PROGRESS (a seat is on it) ·
+QUEUED (packet written, seat assigned) · RECORDED (idea kept for later; no seat yet).
+
+## Standing rules (always apply)
+| # | Direction (owner's words, short) | Home | Status |
+|---|---|---|---|
+| S1 | Performance and stability first: no hitches, nothing moving at different speeds | plan 25 A/B; memory | standing |
+| S2 | "We just can't have invisible objects" — widen the loading radius if nothing smarter works | plan 25 A; VISIBLE-1/2 | standing |
+| S3 | No runtime adaptive quality; one preset, make it run correctly | memory owner-rule-no-runtime-adaptive-quality | standing |
+| S4 | Never write the word "demo" on anything | marathon memory | standing |
+| S5 | Smooth play is never traded for load time ("I'd rather wait 2 minutes") — and do better on both | ruling R27 | standing |
+| S6 | Bounded places have gravity; open space is space; every place commits to what it is | ruling R26 | standing |
+| S7 | Physics must never look janky — real rigid-body physics only | ruling R26 (2) | standing |
+| S8 | Hill-climb every place/moment to the experience it is reaching for; notice half-ideas yourself | R26 (3); memory | standing |
+| S9 | Prefer one good system to five; steady repo cleanup so agents stop getting confused | AGENTS.md; plan 25 I | standing |
+| S10 | Act as an equal creative partner; never ask him to judge technical risk; finish the task | CLAUDE.md; memory | standing |
+| S11 | Seats: Devin SWE-2.1 Max (2 at once), DeepSeek (OpenCode Go acct 2), Ember (fast investigator; bad at 3D), Neon/agy for 3D animation iteration, Claude subagents (Opus review, Sonnet simple) | memory | standing |
+
+## Directions given 2026-11-30 (first-hour marathon)
+| # | Direction | Home | Seat | Status |
+|---|---|---|---|---|
+| 1 | First hour professional; the show is 2026-12-01 evening | plan 25 | lead | IN PROGRESS |
+| 2 | Swarm's first 15 minutes are the hook; a newcomer must survive Easy | D9 / SWARM-SURVIVE-1 | deepseek | LANDED 765e08551b |
+| 3 | Adventure's opening | E5 ADV-PICTURE-1; K5 ADV-HARBOUR-1 | devin3 | LANDED / IN PROGRESS |
+| 4 | UX, controls, global polish; the dev pill/hitch toast off for players | F rows | various | LANDED F7; rest QUEUED |
+| 5 | Repo cleanup ("5 systems where 1 would do"); refresh ORIENTATION/MODULE_MAP | plan 25 I1–I7 | ember | QUEUED (CLEANUP-1 after PLAYER-BUILD-1) |
+| 6 | The Foundry is an enclosed hall, not a deck that falls off into space | FOUNDRY-HALL-1 | Opus builder | IN PROGRESS (step 1 landed a67e1bc464) |
+| 7 | The Foundry is 5x the size of the first bounded hall (a real level) | FOUNDRY-HALL-1 | Opus builder | IN PROGRESS (1040x800 → ~5200x4000) |
+| 8 | Bounded levels have downward gravity: blasted things fall to the floor, ships hover; reusable for planets | FLOOR-GRAVITY-1 | after the hall | QUEUED |
+| 9 | Gravity must not be janky (real physics) | FLOOR-GRAVITY-1 no-jank bar | — | QUEUED (ships zero-g if it fails the bar) |
+| 10 | Find what else is obvious that we're not seeing (experience audit) | plan 25 K | lead | DONE (audit) → K4/K5 QUEUED |
+| 11 | Loading shorter without ever costing gameplay smoothness | R27; LOAD-1 | deepseek | QUEUED (after SIM-COST-1) |
+| 12 | Find the "dumb things" computed for nothing; deterministic-until-touched for off-screen things | waste hunt (Opus) | Opus | IN PROGRESS → packets |
+| 13 | A lean player build/launcher and a dev build/launcher; pick the fastest runtime (Electron/Chrome/…) | PLAYER-BUILD-1; plan J4 | ember | QUEUED |
+| 14 | Hit flash goes flat white and wipes the texture | 225c94f212 | lead | LANDED (not seen live) |
+| 15 | Striped/ribbed surfaces; bodies sinking in and violently repelled | HIT-FEEL-1 item 3 | devin3 | QUEUED (after HITCH-RENDER-1) |
+| 16 | Shots landing must feel visceral, calibrated, satisfying | HIT-FEEL-1 | devin3 | QUEUED |
+| 17 | Knocked-off-line enemies TUMBLE end over end, bowling balls until they recover | TUMBLE-READ-1; K9 | neon1 (fallback deepseek) | IN PROGRESS |
+| 18 | A satisfying vanquish (flames, pieces) when enemies die | HIT-FEEL-1 "vanquish" | devin3 | QUEUED |
+| 19 | Debuffs like burning; a flamethrower / fire-AoE gun; weapon variety as a rich vein | plan 25 K (after the show) | — | RECORDED |
+| 20 | Every other Swarm arena commits to inside-with-gravity or open-space-with-an-edge | plan 25 K (after the show) | — | RECORDED |
+| 21 | Planet surfaces later reuse the gravity law | FLOOR-GRAVITY-1 design | — | RECORDED |
+| 22 | Speed: the world must not slow down under load (sim headroom) | SIM-COST-1; B5 | deepseek | IN PROGRESS |
+| 23 | Flight responsiveness (the one-clock change must not add lag) | CLOCK-2 4b12641988 | Opus fixer | LANDED (3 ms clean) |
+
+## How the lead keeps this honest
+- Update this table at every landing; record a new direction here before acting on it.
+- At the final stretch (plan 25 J) walk every row: each is DONE, or the owner is told plainly why not.
