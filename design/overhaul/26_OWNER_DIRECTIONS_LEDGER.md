@@ -34,8 +34,8 @@ QUEUED (packet written, seat assigned) · RECORDED (idea kept for later; no seat
 | 5 | Repo cleanup ("5 systems where 1 would do"); refresh ORIENTATION/MODULE_MAP | plan 25 I1–I7 | ember | QUEUED (CLEANUP-1 after PLAYER-BUILD-1) |
 | 6 | The Foundry is an enclosed hall, not a deck that falls off into space | FOUNDRY-HALL-1 (receipt in .devshots/director/marathon/) | Opus builder | LANDED (closed level, Doors Open on camera, boss through the gate; lead saw frames; final machine-tone pass + playable pending) |
 | 7 | The Foundry is 5x the size of the first bounded hall (a real level) | FOUNDRY-HALL-1 | Opus builder | LANDED (~5200x4000, 166 machines in bays, wings, freight tunnels) |
-| 8 | Bounded levels have downward gravity: blasted things fall to the floor, ships hover; reusable for planets | FLOOR-GRAVITY-1 | after the hall | QUEUED |
-| 9 | Gravity must not be janky (real physics) | FLOOR-GRAVITY-1 no-jank bar | — | QUEUED (ships zero-g if it fails the bar) |
+| 8 | Bounded levels have downward gravity: blasted things fall to the floor, ships hover; reusable for planets | FLOOR-GRAVITY-1 | Opus builder (fresh) | IN PROGRESS |
+| 9 | Gravity must not be janky (real physics) | FLOOR-GRAVITY-1 no-jank bar | Opus builder | IN PROGRESS (law OFF unless the bar holds by 12-01 15:00) |
 | 10 | Find what else is obvious that we're not seeing (experience audit) | plan 25 K | lead | DONE (audit); K4 SWARM-FIRST-RUN-1 LANDED (real rooms, Kiln host plate, level-up in the breath); K5 ADV-HARBOUR-1/2 LANDED; K6 TITLE-ATTRACT-1 landed unseen (lead verifying); first fight/jump → ADV-FIRST-FIGHT-1 QUEUED |
 | 11 | Loading shorter without ever costing gameplay smoothness | R27; LOAD-1 | deepseek | QUEUED (after SIM-COST-1) |
 | 12 | Find the "dumb things" computed for nothing; deterministic-until-touched for off-screen things | waste hunt report (lead resume 15:10); SIM-WASTE-1; hall pieces → FOUNDRY-HALL-1 | deepseek; Opus builder | REPORT DONE; fixes QUEUED (dormant shelving already exists for bodies — systems/plants next) |
