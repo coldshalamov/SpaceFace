@@ -5,8 +5,9 @@
 // the same law through the live owners:
 //
 //   1. survivalArena._tickPlayerSlams — the Swarm-only exception to the pilot's global
-//      terrain-crumple exemption. A static room solid (roomDynamic === false) met at ≥ 30 WU/s
-//      closing reads the collision law and routes a kinetic packet through the combat kernel.
+//      terrain-crumple exemption. A static room solid (roomDynamic === false) met at ≥ the
+//      player wall threshold (PLAYER_TERRAIN_CRUMPLE_LAW, 150 WU/s — a real boost, not cruise)
+//      reads the pilot's wall law and routes a kinetic packet through the combat kernel.
 //   2. survivalArena._crushBody — the crusher's bite applies to the pilot in a Swarm run;
 //      Adventure keeps the authored exemption.
 //   3. swarmBrood.stepPools — a standing acid pool burns Brood bodies AND non-player ships on
@@ -26,6 +27,7 @@ import { physics } from '../src/core/physics.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { createBroodEngine } from '../src/systems/swarmBrood.js';
+import { PLAYER_TERRAIN_CRUMPLE_LAW } from '../src/combat/impulseKernel.js';
 
 const DT = 1 / 60;
 const SEED = 11;
@@ -120,7 +122,7 @@ test('S9: the native Foundry plate hurts on contact and allows travel through it
   assert.ok(solid);
   solid.occupantGeneration = 1;
   Object.assign(h.player, { collides: true, isPlayer: true, occupantGeneration: 1,
-    pos: { x: solid.pos.x, z: solid.pos.z - 46 }, vel: { x: 0, z: 90 } });
+    pos: { x: solid.pos.x, z: solid.pos.z - 46 }, vel: { x: 0, z: 220 } });
   h.state.entityIndex = null;
   assert.ok(solid.radius + h.player.radius > 46);
   const native = await createSg02DynamicBodyOwner({ publishTelemetry: false });
@@ -144,7 +146,8 @@ test('S9: the native Foundry plate hurts on contact and allows travel through it
     assert.equal(nativeContacts.length, 0, 'the empty arc of the physical plate has no contact');
     assert.equal(damageEventsOn(h, h.player.id).length, 0, 'proximity alone must leave the player unharmed');
     for (let remaining = 75; remaining > 0 && nativeContacts.length === 0; remaining--) step();
-    assert.ok(nativeContacts[0]?.preSolveClosingSpeed >= 30, 'actual high-speed slab contact');
+    assert.ok(nativeContacts[0]?.preSolveClosingSpeed >= PLAYER_TERRAIN_CRUMPLE_LAW.threshold,
+      'actual high-speed slab contact');
     const hits = damageEventsOn(h, h.player.id);
     assert.equal(hits.length, 1);
     assert.deepEqual(hits[0].payload.origin, { kind: 'arena_slam', id: 'bank' });
@@ -163,9 +166,10 @@ test('S9: a Swarm pilot meeting a static room solid at crumple speed takes the l
   const solid = staticSolid('plate_1', 100, 0);
   survivalArena._roomSolids = new Map([[solid.id, solid]]);
 
-  // Player at (82, 0): dist 18 < reach (10 + 8 + 2 = 20); vel 50 WU/s toward the solid.
+  // Player at (82, 0): dist 18 < reach (10 + 8 + 2 = 20); vel 200 WU/s toward the solid —
+  // a real boost contact above the player wall threshold (150).
   h.player.pos.x = 82;
-  h.player.vel.x = 50;
+  h.player.vel.x = 200;
   survivalArena._tickPlayerSlams(h.state);
 
   assert.ok(h.player.hull < h.player.hullMax, 'the pilot\'s hull reads the slam');
@@ -184,7 +188,7 @@ test('S9: the slam gate spares a tangential skim under the crumple threshold', (
   survivalArena._roomSolids = new Map([[solid.id, solid]]);
 
   h.player.pos.x = 82;
-  h.player.vel.x = 20; // radial closing 20 < 30 — a drift, not a slam
+  h.player.vel.x = 20; // radial closing 20 < the player wall threshold (150) — a drift, not a slam
   h.player.vel.z = 60; // fast tangentially, still not a slam
   survivalArena._tickPlayerSlams(h.state);
   assert.equal(h.player.hull, h.player.hullMax, 'no reading under the law\'s threshold');
@@ -198,7 +202,7 @@ test('S9: Adventure keeps the pilot\'s authored terrain exemption', () => {
   survivalArena._roomSolids = new Map([[solid.id, solid]]);
 
   h.player.pos.x = 82;
-  h.player.vel.x = 50;
+  h.player.vel.x = 200;
   survivalArena._tickPlayerSlams(h.state);
   assert.equal(h.player.hull, h.player.hullMax, 'Adventure pilots never take the slam reading');
 });

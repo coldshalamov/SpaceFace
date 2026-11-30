@@ -534,6 +534,70 @@ export function terrainCrumpleDamage(speed, mass) {
   return Math.min(uncapped, cap);
 }
 
+/**
+ * SWARM-SURVIVE-1 — the pilot's own wall.
+ *
+ * The hostile crumple law above is intentionally brutal: a light hull meeting rock at cruise
+ * ought to come apart, and the room is the player's weapon. The pilot is not ammunition. A
+ * newcomer boosting into the Foundry rim used to take the same reading — capped at 68 % of a
+ * Hornet's hull per hit — so two glances at the wall ended the run before the first lesson.
+ *
+ * This law is the pilot's side of the same wall, and only the pilot's side: hostiles still take
+ * terrainCrumpleDamage. It starts well above ordinary cruise (the Hornet cruises near 145–155
+ * WU/s; the rim warning used to fire at 30) so flying into scenery is a nudge, and it tops out
+ * at a share of the PILOT'S OWN hull, so no hull can be one-shot by a wall. The share rises by
+ * stake: Easy is the teaching room, Standard/Hard keep real teeth. A boost contact is a sting
+ * and a bounce, not a death sentence.
+ */
+export const PLAYER_TERRAIN_CRUMPLE_LAW = Object.freeze({
+  // Start biting where a dedicated boost begins; ordinary cruise and gentle contact stay silent.
+  threshold: 150,
+  // A committed boost contact reaches the cap around here; above it the cap holds.
+  fullSpeed: 240,
+  // Per-hit share of the pilot's hull ceiling, by Swarm stake. Unknown stakes use the baseline.
+  hullShare: Object.freeze({
+    exhibition: 0.20,
+    contender: 0.30,
+    veteran: 0.40,
+    ironbound: 0.50,
+  }),
+  defaultHullShare: 0.30,
+  // Below this share a contact is only a flicker, never a damage number.
+  minHullShare: 0.005,
+  // The outward kick a real wall hit gives the pilot, as a share of the closing speed.
+  bounceShare: 0.45,
+  maxBounceSpeed: 60,
+});
+
+/**
+ * What a pilot loses meeting room furniture at `speed`: a hull-share reading from the player
+ * wall law. Pure. `stake` is the Swarm stake id (src/data/swarmStakes.js); a non-Swarm caller
+ * may pass null and gets the baseline share. Returns 0 under the threshold and never more than
+ * the stake's share of `hullMax`.
+ */
+export function playerTerrainCrumpleDamage(speed, hullMax, stake = null) {
+  if (!Number.isFinite(speed) || !Number.isFinite(hullMax) || !(hullMax > 0)) return 0;
+  const over = speed - PLAYER_TERRAIN_CRUMPLE_LAW.threshold;
+  if (!(over > 0)) return 0;
+  const span = Math.max(1, PLAYER_TERRAIN_CRUMPLE_LAW.fullSpeed - PLAYER_TERRAIN_CRUMPLE_LAW.threshold);
+  const t = clamp(over / span, 0, 1);
+  const share = stake && Object.hasOwn(PLAYER_TERRAIN_CRUMPLE_LAW.hullShare, stake)
+    ? PLAYER_TERRAIN_CRUMPLE_LAW.hullShare[stake]
+    : PLAYER_TERRAIN_CRUMPLE_LAW.defaultHullShare;
+  const fraction = share * t;
+  if (!(fraction >= PLAYER_TERRAIN_CRUMPLE_LAW.minHullShare)) return 0;
+  return hullMax * fraction;
+}
+
+/** The outward speed a real pilot wall hit gives back: enough to read as a bounce, never a launch. */
+export function playerTerrainBounceSpeed(speed) {
+  if (!Number.isFinite(speed) || speed <= PLAYER_TERRAIN_CRUMPLE_LAW.threshold) return 0;
+  return Math.min(
+    PLAYER_TERRAIN_CRUMPLE_LAW.maxBounceSpeed,
+    (speed - PLAYER_TERRAIN_CRUMPLE_LAW.threshold) * PLAYER_TERRAIN_CRUMPLE_LAW.bounceShare,
+  );
+}
+
 export function resolveWeaponImpulseForHit(weapon, damage) {
   if (!weapon || typeof weapon !== 'object') return null;
   const authoredDamage = positive(weapon.dmg, 0);

@@ -34,7 +34,7 @@ function harness(ruleset = 'swarm') {
   const route = createDamageRouter({ state, bus, catalog: createCombatCatalog(),
     helpers: { combatPhysics: { applyImpulse: request => { impulses.push(request); return true; } } } },
   { schedule() {} });
-  return { state, cohort, rock, route, killed, impulses, bus };
+  return { state, cohort, rock, player, route, killed, impulses, bus };
 }
 
 for (const ruleset of ['swarm', 'scored']) {
@@ -70,6 +70,44 @@ test('Adventure and other survival contacts keep their existing lethal damage', 
       packet: scalarHitToDamagePacket({ damage: 100, damageType: 'kinetic' }) }).ok, true);
     assert.equal(h.killed.length, 1);
   }
+});
+
+for (const ruleset of ['swarm', 'scored']) {
+  test(`idle ${ruleset} pilot is held through the opening calm and takes harm on the first act`, () => {
+    const h = harness(ruleset);
+    const packet = scalarHitToDamagePacket({
+      damage: 100, damageType: 'kinetic', impulse: { x: 40, z: 0 },
+      source: { kind: 'weapon', hullId: 'wpn_pulse_laser_s' },
+    });
+    packet.flags = { allowAnyTarget: true, ignoreFriendlyFire: true };
+    const request = {
+      attackerId: h.cohort.id, targetId: h.player.id, packet,
+      origin: { kind: 'weapon', id: 'wpn_pulse_laser_s' },
+    };
+    const before = { hull: h.player.hull, shield: h.player.shield };
+    const held = h.route(request);
+    assert.equal(held.reason, 'swarm_waiting_for_player');
+    assert.equal(h.player.hull, before.hull, 'the idle pilot takes no hull harm');
+    assert.equal(h.player.shield, before.shield, 'the idle pilot takes no shield harm');
+    assert.equal(h.impulses.length, 1, 'the shot still shoves the hull physically');
+    assert.equal(h.player.alive, true);
+    noteSwarmPilotAction(h.state);
+    assert.equal(h.route(request).ok, true);
+    assert.ok(h.player.hull < before.hull || h.player.shield < before.shield,
+      'the same shot lands once the pilot has acted');
+  });
+}
+
+test('Adventure keeps its ordinary pilot damage from the first frame', () => {
+  const h = harness();
+  h.state.run = { kind: 'adventure', phase: 'active' };
+  const packet = scalarHitToDamagePacket({
+    damage: 100, damageType: 'kinetic', source: { kind: 'weapon', hullId: 'wpn_pulse_laser_s' },
+  });
+  packet.flags = { allowAnyTarget: true, ignoreFriendlyFire: true };
+  assert.equal(h.route({ attackerId: h.cohort.id, targetId: h.player.id, packet,
+    origin: { kind: 'weapon', id: 'wpn_pulse_laser_s' } }).ok, true);
+  assert.ok(h.player.hull < 200);
 });
 
 test('an idle cohort dart retains its live proximity fuse until the pilot acts', () => {

@@ -65,7 +65,7 @@ import { Masks } from '../core/entity.js';
 import { readPhysicsTelemetry, requestPhysicsTelemetry, writePhysicsControl, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { getCombatKernel } from '../combat/kernel.js';
-import { terrainCrumpleDamage, readRecentImpulseProvenance, TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
+import { terrainCrumpleDamage, playerTerrainCrumpleDamage, playerTerrainBounceSpeed, readRecentImpulseProvenance, TERRAIN_CRUMPLE_LAW, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { CRYO_LOCK_DURATION_TICKS, CRYO_LOCK_STATUS_ID } from '../combat/cryoLock.js';
 import { BURNING_STATUS_ID } from '../combat/thermalShock.js';
@@ -2078,7 +2078,7 @@ export const survivalArena = {
     if (impact?.backend !== 'rapier-dynamic' || !impact.playerInvolved || impact.tick !== state?.tick
       || this._pendingRoomImpact?.tick === impact.tick
       || !Number.isFinite(impact.preSolveClosingSpeed)
-      || impact.preSolveClosingSpeed <= TERRAIN_CRUMPLE_LAW.threshold) return;
+      || impact.preSolveClosingSpeed <= PLAYER_TERRAIN_CRUMPLE_LAW.threshold) return;
     const run = state.run;
     if (state.mode !== 'flight' || run?.phase !== 'active' || !isSwarmRuleset(run.ruleset)) return;
     const playerIsA = impact.aId === state.playerId;
@@ -2123,7 +2123,7 @@ export const survivalArena = {
     }
     if (state.tick % FOUNDRY_APPROACH_INTERVAL_TICKS !== 0) return;
     const pilot = state.entities.get(state.playerId);
-    const minimum = TERRAIN_CRUMPLE_LAW.threshold;
+    const minimum = PLAYER_TERRAIN_CRUMPLE_LAW.threshold;
     const speedSq = pilot?.vel ? pilot.vel.x * pilot.vel.x + pilot.vel.z * pilot.vel.z : 0;
     if (!pilot?.alive || !(speedSq > minimum * minimum)) {
       this._setFoundryApproach(null);
@@ -2225,7 +2225,7 @@ export const survivalArena = {
       const reach = Math.max(4, finiteOf(solid.radius, 8)) + Math.max(1, finiteOf(player.radius, 8)) + 2;
       if (dist > reach) continue;
       const closing = dist > 1e-6 ? (vx * dx + vz * dz) / dist : 0;
-      if (closing <= TERRAIN_CRUMPLE_LAW.threshold) continue;
+      if (closing <= PLAYER_TERRAIN_CRUMPLE_LAW.threshold) continue;
       this._applyPlayerSlam(state, run, player, toyId, closing,
         { x: finiteOf(player.pos.x, 0), z: finiteOf(player.pos.z, 0) }, { x: dx / dist, z: dz / dist });
       return;
@@ -2241,14 +2241,31 @@ export const survivalArena = {
     const bodySpec = resolvePhysicsBodySpec(player);
     const mass = bodySpec && Number.isFinite(bodySpec.mass) ? bodySpec.mass
       : (Number.isFinite(player.mass) ? player.mass : 1);
-    const damage = terrainCrumpleDamage(closing, mass);
+    // SWARM-SURVIVE-1 — the pilot's own wall law. Hostiles still take terrainCrumpleDamage;
+    // a pilot's wall hit starts above cruise, scales with impact speed and is capped at a
+    // share of the pilot's hull, so a boost slam stings and a glance is free.
+    const hullCeiling = Number.isFinite(player.hullMax) && player.hullMax > 0
+      ? player.hullMax : (Number.isFinite(player.hull) ? player.hull : 0);
+    const stake = run && run.telemetry ? run.telemetry.swarmStake : null;
+    const damage = playerTerrainCrumpleDamage(closing, hullCeiling, stake);
+    const bounce = playerTerrainBounceSpeed(closing);
+    if (!(damage > 0) && !(bounce > 0)) return;
+    data.arenaSlamAt = tick;
+    // A readable rebound away from the surface. The native solver already resolves the
+    // contact; this is the pilot's own push-back so a head-on boost reads as a bounce,
+    // and the compatibility backend gets the same answer.
+    if (bounce > 0 && Number.isFinite(mass) && mass > 0) {
+      const surfaceId = toyId != null ? String(toyId) : 'solid';
+      queuePhysicsImpulse(player, {
+        x: -approach.x * mass * bounce, y: 0, z: -approach.z * mass * bounce,
+      }, { tick, kind: 'arena_slam_bounce', actorId: surfaceId });
+    }
     if (!(damage > 0)) return;
     const kernel = this.ctx ? getCombatKernel(this.ctx) : null;
     const routeDamage = kernel && typeof kernel.routeDamage === 'function' ? kernel.routeDamage
       : (this.ctx && this.ctx.helpers && typeof this.ctx.helpers.routeCombatDamage === 'function'
         ? this.ctx.helpers.routeCombatDamage : null);
     if (!routeDamage) return;
-    data.arenaSlamAt = tick;
     const provenance = readRecentImpulseProvenance(player, tick);
     const attackerId = provenance && provenance.actorId != null ? provenance.actorId : run.arenaId || 'survival_arena';
     const surfaceId = toyId != null ? String(toyId) : 'solid';

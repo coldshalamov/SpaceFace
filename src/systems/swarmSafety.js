@@ -426,3 +426,29 @@ export function swarmPilotIsActing(state) {
     || Math.abs(input.moveZ || 0) > 0.08
     || Math.abs(input.turnIntent || 0) > 0.08;
 }
+
+/**
+ * SWARM-SURVIVE-1 — the newcomer's opening hand.
+ *
+ * Easy is the teaching room, and the first three rounds are where a stranger learns to fly,
+ * aim and use the Line. The stake's own contract is composition (fewer bodies), never a stat
+ * slider; this function is a narrow teaching grace on the pilot's INCOMING damage, only on the
+ * Easy stake, only for the opening three rounds, and it fades out on its own. Standard and the
+ * harder stakes return 1 — their bite is untouched. Room furniture (the rim, crusher jaws)
+ * has its own player wall law and is deliberately not scaled here, so the room still teaches.
+ */
+export const SWARM_NEWCOMER_LAST_ROUND = 3;
+export const SWARM_NEWCOMER_STAKE = 'exhibition';
+const SWARM_NEWCOMER_INCOMING_BY_ROUND = Object.freeze([0.35, 0.55, 0.75]);
+
+export function swarmNewcomerIncomingScale(state, origin = null) {
+  const run = state && state.run;
+  if (!run || run.kind !== 'survival' || run.ruleset !== 'swarm' || run.phase !== 'active') return 1;
+  if (!run.telemetry || run.telemetry.swarmStake !== SWARM_NEWCOMER_STAKE) return 1;
+  const wave = Number.isInteger(run.wave) ? run.wave : 0;
+  if (wave < 1 || wave > SWARM_NEWCOMER_LAST_ROUND) return 1;
+  const kind = origin && typeof origin.kind === 'string' ? origin.kind : '';
+  // The room's own teeth (rim slam, crusher jaws) keep the player wall law's reading.
+  if (kind === 'arena_slam' || kind === 'crusher_jaws') return 1;
+  return SWARM_NEWCOMER_INCOMING_BY_ROUND[wave - 1];
+}

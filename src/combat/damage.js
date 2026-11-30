@@ -27,7 +27,7 @@ import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { addEnvironmentHeat } from '../systems/environmentMaterials.js';
 import { GRAVITY_MARK_STATUS_ID } from '../data/combatDefs.js';
 import { swarmFortifyDevice, SWARM_FORTIFY_SCHEMA_VERSION } from '../data/swarmFortify.js';
-import { swarmPilotHasActed } from '../systems/swarmSafety.js';
+import { swarmNewcomerIncomingScale, swarmPilotHasActed } from '../systems/swarmSafety.js';
 import { resolveBossPlateDamageMod } from './bossArmorPlates.js';
 import { crossfireDisciplineFor } from '../ai/temperament.js';
 import { ironKrakenCoreDamageMultiplier } from './ironKraken.js';
@@ -297,6 +297,19 @@ export function createDamageRouter(context, statusService, options = {}) {
       }
       packet.heat = (packet.heat || 0) * diffScale;
     }
+    // SWARM-SURVIVE-1 — Easy's opening three rounds are the teaching room. The pilot's incoming
+    // damage eases while a stranger learns the controls; the stake's own pressure contract
+    // (fewer bodies) is untouched, and the hand fades to 1 by round four. Room furniture keeps
+    // its own player wall law below, so the rim still stings.
+    const newcomerScale = !shieldOnly && !structural && playerIsDamageTarget(state, target)
+      ? swarmNewcomerIncomingScale(state, input && input.origin)
+      : 1;
+    if (newcomerScale !== 1) {
+      for (const channel of catalog.damageModel.channelOrder) {
+        packet.channels[channel] = (packet.channels[channel] || 0) * newcomerScale;
+      }
+      packet.heat = (packet.heat || 0) * newcomerScale;
+    }
     const origin = input && input.origin || null;
     // THROW-01 grip grace: the body on the player's Line is the player's weapon (heldBodyGrip.js).
     if (target && !packet.flags.structuralHull) {
@@ -313,6 +326,19 @@ export function createDamageRouter(context, statusService, options = {}) {
     // Gun holds alone cannot stop idle hulls from dying to terrain contacts or room blasts.
     if (target.data?.runCohort === 'survival' && !swarmPilotHasActed(state)) {
       const rejectedResult = rejected('swarm_waiting_for_input', input, packet);
+      rejectedResult.impulseApplied = impulseResult.applied;
+      return rejectedResult;
+    }
+    // SWARM-SURVIVE-1 — the pilot gets the same calm against the pack. The guns still close
+    // and fire (the picture is live; the AI is not frozen), but while the round waits for its
+    // first act their shots only shove the hull and no harm lands. The fight starts on the
+    // first real input, exactly like the cohort's own admission above. The room's own teeth
+    // (rim slam, crusher jaws) are NOT held: an idle body parked in the crusher is still
+    // caught by the room, which is the "room is friend AND foe" law.
+    const openingOriginKind = origin && typeof origin.kind === 'string' ? origin.kind : '';
+    if (playerIsDamageTarget(state, target) && !swarmPilotHasActed(state)
+      && openingOriginKind !== 'arena_slam' && openingOriginKind !== 'crusher_jaws') {
+      const rejectedResult = rejected('swarm_waiting_for_player', input, packet);
       rejectedResult.impulseApplied = impulseResult.applied;
       return rejectedResult;
     }
