@@ -288,6 +288,43 @@ test('round one: the pack is lifted into the gatehouse, pours out the door on ca
   assert.ok(closest < 120, `once the pilot acts the pack closes (${Math.round(closest)} WU)`);
 });
 
+test('round one: a pilot who acts at once still sees the pack wait for the door, then come out through its mouth', { timeout: 240_000 }, async (t) => {
+  const { FOUNDRY_GATE_OPEN_S } = await import('../src/systems/foundryGate.js');
+  const { runtime, state, player } = await bootFoundrySwarm({ startWave: 1 });
+  t.after(() => runtime.dispose());
+  player.hull = player.hullMax = 1e7;
+  const hall = activeFoundryHall(state);
+  const door = hall.gateDoor;
+  const seen = new Map();
+  for (let i = 0; i < 8 * 60; i++) {
+    player.hull = 1e7;
+    state.input.fire = true;
+    state.input.actions.fire = true;
+    runtime.step(DT);
+    const now = (i + 1) * DT;
+    for (const e of state.entityList) {
+      if (e.alive === false || e.type !== 'ship' || e.id === player.id || !e.data || e.data.runCohort !== 'survival') continue;
+      const inBay = foundryGatehouseBay(hall, e.pos.x, e.pos.z, 0);
+      let r = seen.get(e.id);
+      if (!r) { r = { born: now, bay: inBay, exit: null }; seen.set(e.id, r); }
+      if (r.bay && !inBay && r.exit == null) {
+        const along = (e.pos.x - door.pos.x) * door.along.x + (e.pos.z - door.pos.z) * door.along.z;
+        r.exit = { t: now, along };
+      }
+    }
+  }
+  state.input.fire = false;
+  state.input.actions.fire = false;
+  const opening = [...seen.values()].filter((r) => r.bay && r.born <= 2 * DT);
+  assert.ok(opening.length >= 1, 'round one opens with a pack in the gatehouse bay');
+  for (const r of opening) {
+    assert.ok(r.exit, 'every hull of the opening pack comes out of the bay');
+    assert.ok(r.exit.t - r.born >= FOUNDRY_GATE_OPEN_S - 0.05, `nobody leaves before the door stands open (${r.exit.t.toFixed(2)} s)`);
+    assert.ok(r.exit.t - r.born <= FOUNDRY_GATE_OPEN_S + 4, `and nobody lingers in the bay (${r.exit.t.toFixed(2)} s)`);
+    assert.ok(Math.abs(r.exit.along) <= door.halfWidth, `it comes out through the door's mouth (${Math.round(r.exit.along)} WU off centre)`);
+  }
+});
+
 test('round five: a pilot crowding the gate door never leaves the boss shut in the bay', { timeout: 300_000 }, async (t) => {
   const { runtime, state, player } = await bootFoundrySwarm({ startWave: 5 });
   t.after(() => runtime.dispose());
