@@ -209,6 +209,15 @@ test('the opening asks one thing at a time: no berth chip until the loose rock i
   assert.ok(resolveBerthOffer(picked), 'a station the pilot picked is always offered');
 });
 
+test('a completed berth capture never leaves the Fly to berth offer standing after DOCKED', () => {
+  const st = station(10, 300, 0);
+  const state = world({
+    stations: [st],
+    extra: { state: { dockingCorridor: { stationId: 10, phase: 'berthed', berthed: true } } },
+  });
+  assert.equal(resolveBerthOffer(state), null);
+});
+
 test('the berth run is live only while the autopilot flies that station; a stale marker never counts', () => {
   const st = station(10, 3000, 0);
   const flying = world({ stations: [st], berthRun: 10, autopilot: { active: true, targetEntityId: 10, label: 'Station 10' } });

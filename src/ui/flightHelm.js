@@ -86,7 +86,9 @@ export function resolveFlightSteerer(state) {
  * @param {{ fight?: boolean, dockInRange?: boolean }} ctx
  */
 export function resolveBerthOffer(state, { fight = false, dockInRange = false } = {}) {
-  if (!state || state.mode !== 'flight' || (state.ui && state.ui.docked) || dockInRange) return null;
+  const corridor = state && state.dockingCorridor;
+  const seated = !!(corridor && (corridor.phase === 'berthed' || corridor.berthed === true));
+  if (!state || state.mode !== 'flight' || (state.ui && state.ui.docked) || seated || dockInRange) return null;
   if (state.run && state.run.kind === 'survival' && state.run.phase && state.run.phase !== 'inactive') return null;
   if (state.nav && state.nav.autopilot && state.nav.autopilot.active === true) return null;
   const undockAt = undockBerthQuiet.get(state);
