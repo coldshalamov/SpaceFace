@@ -422,19 +422,6 @@ export function configureCspSafeKtx2Loader(ktx2, options = {}) {
   const decodeBudget = options.decodeBudget || sharedDecodeTaskBudget();
   const pendingPoolTasks = new Set();
   const pool = ktx2.workerPool;
-  const idleTrimMs = Number.isFinite(options.idleTrimMs) ? options.idleTrimMs : 15_000;
-  const setIdleTimer = options.setTimer || setTimeout;
-  const clearIdleTimer = options.clearTimer || clearTimeout;
-  let idleTrimTimer = null;
-  const scheduleIdleTrim = () => {
-    if (disposed || idleTrimMs <= 0 || typeof pool.trimIdleWorkers !== 'function') return;
-    if (idleTrimTimer !== null) clearIdleTimer(idleTrimTimer);
-    idleTrimTimer = setIdleTimer(() => {
-      idleTrimTimer = null;
-      if (!disposed) pool.trimIdleWorkers();
-    }, idleTrimMs);
-    idleTrimTimer?.unref?.();
-  };
   if (typeof pool.postMessage === 'function' && pool.spacefaceDecodeBudgetGated !== true) {
     const postTask = pool.postMessage.bind(pool);
     pool.spacefaceDecodeBudgetGated = true;
@@ -463,7 +450,7 @@ export function configureCspSafeKtx2Loader(ktx2, options = {}) {
         task.release = release;
         return postTask(msg, transfer);
       });
-      return admission.wait(work).finally(task.settle).finally(scheduleIdleTrim);
+      return admission.wait(work).finally(task.settle);
     };
   }
 
@@ -516,7 +503,6 @@ export function configureCspSafeKtx2Loader(ktx2, options = {}) {
     lifetime.abort(new Error('KTX2 loader has been disposed.'));
     // Terminated workers never answer, so settle gated tasks here to return their tokens;
     // without this every task in flight at dispose would leak a budget slot.
-    if (idleTrimTimer !== null) { clearIdleTimer(idleTrimTimer); idleTrimTimer = null; }
     for (const task of pendingPoolTasks) task.settle();
     this.workerPool.dispose();
     this.transcoderBinary = null;

@@ -118,11 +118,8 @@ function sharedTextureReleased(entry) {
 /** True when a bind that uploads this texture would find no CPU bytes to read. */
 function textureCpuPayloadMissing(texture) {
   if (!texture) return true;
-  if (texture.isCompressedTexture === true || texture.isCompressedArrayTexture === true) {
-    // Every compressed kind uploads from its mip chain; source.data is only a {width,height} stub
-    // that survives a release.
-    const mips = texture.mipmaps;
-    return !(Array.isArray(mips) && mips.length > 0 && mips[0] && Number(mips[0].width) > 0);
+  if (texture.isCompressedTexture === true && texture.isCompressedArrayTexture !== true) {
+    return compressedMipsMissing(texture);
   }
   return !(texture.source && texture.source.data);
 }
@@ -580,114 +577,6 @@ export function computePlainFloat32Bounds(geometry) {
   }
   geometry.boundingSphere.radius = Math.sqrt(maxRadiusSq);
   return true;
-}
-
-function staticImagePayloadUrl(texture) {
-  if (!texture || texture.isTexture !== true || texture.isCompressedTexture === true
-      || texture.isVideoTexture === true || texture.isExternalTexture === true
-      || texture.isRenderTargetTexture === true) return null;
-  const data = texture.source && texture.source.data;
-  if (!data || Object.prototype.toString.call(data) !== '[object HTMLImageElement]') return null;
-  const src = typeof data.src === 'string' ? data.src : '';
-  if (!src || src.startsWith('blob:') || src.startsWith('data:')) return null;
-  let parsed = null;
-  try { parsed = new URL(src, typeof location !== 'undefined' ? location.href : undefined); } catch { return null; }
-  // Only build-static art is trivially immutable for the lifetime of this process. Generated
-  // canvas/video/canvas-like textures have no reload owner and are excluded above by type.
-  if (!parsed || !parsed.pathname.includes('/assets/')) return null;
-  return parsed.href;
-}
-
-function staticImageDonor(texture, image) {
-  return {
-    isTexture: true,
-    name: texture.name || '',
-    format: texture.format ?? null,
-    image,
-    source: { data: image },
-    mipmaps: [],
-  };
-}
-
-function loadStaticImageElement(url) {
-  return new Promise((resolve, reject) => {
-    if (typeof Image !== 'function') {
-      reject(new Error('Static image refill requires a DOM Image constructor'));
-      return;
-    }
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error(`Static image refill failed: ${url}`));
-    image.src = url;
-  });
-}
-
-/**
- * Manifest for one build-static HTML image texture (flipbook/sprite sheets and TextureLoader
- * loose assets). Unlike render.glb bytes, the URL itself is the immutable runtime artifact:
- * the game never edits build assets in place, so a context restore can re-read the same URL
- * and pair its single decoded image back to the live texture by ordinal zero. The GPU upload
- * proof still comes first; this only supplies the exact reload owner needed to let that proof
- * release the HTMLImageElement instead of keeping a second decoded copy forever.
- */
-export function createStaticImageDetachManifest(texture, options = {}) {
-  const url = staticImagePayloadUrl(texture);
-  if (!url) return null;
-  const existingMark = texture.userData && texture.userData.spacefaceCpuDetach;
-  const existing = existingMark && manifestForMark(existingMark);
-  if (existing && !existing.evicted) return existing;
-  const loadImage = typeof options.loadImage === 'function' ? options.loadImage : loadStaticImageElement;
-  let donor = null;
-  return createPackageDetachManifest({
-    contentHash: `static-image:${url}`,
-    assetId: texture.name || url,
-    renderUrl: url,
-    resources: [texture],
-  }, {
-    redecode: async () => {
-      const image = await loadImage(url);
-      donor = staticImageDonor(texture, image);
-      return { scene: { staticImageUrl: url } };
-    },
-    collectResources: () => (donor ? [donor] : []),
-  });
-}
-
-/** Release a loose build-static image only after this renderer's exact upload stamp is live. */
-export function detachStaticImageTextureIfResident(renderer, texture) {
-  if (!staticImagePayloadUrl(texture) || !(texture.version > 0)) return false;
-  const properties = renderer && renderer.properties;
-  const record = properties && typeof properties.get === 'function' ? properties.get(texture) : null;
-  if (!record || record.__webglTexture === undefined || record.__version !== texture.version) return false;
-  const manifest = createStaticImageDetachManifest(texture);
-  if (!manifest) return false;
-  return detachPackageTexture(texture);
-}
-
-/**
- * Opportunistically retire every loose static image bound by this material. Unlike
- * preparePresentedDraw this never refuses or queues a refill; it is safe for zero-count
- * instanced pools whose textures were uploaded by initTexture before their first visible burst.
- */
-export function detachStaticImageTexturesForMaterial(renderer, material) {
-  if (!material) return 0;
-  const array = Array.isArray(material);
-  const length = array ? material.length : 1;
-  let released = 0;
-  const one = (texture) => {
-    if (texture && detachStaticImageTextureIfResident(renderer, texture)) released += 1;
-  };
-  for (let i = 0; i < length; i++) {
-    const mat = array ? material[i] : material;
-    if (!mat) continue;
-    for (const key of PRESENTED_DETACH_TEXTURE_KEYS) one(mat[key]);
-    const uniforms = mat.uniforms;
-    if (uniforms && typeof uniforms === 'object') {
-      one(uniforms.uSheet && uniforms.uSheet.value);
-      one(uniforms.uMap && uniforms.uMap.value);
-    }
-  }
-  return released;
 }
 
 /**
@@ -1230,19 +1119,6 @@ function presentedMaterialList(material) {
   return material.isMaterial === true || material.isTexture === true ? [material] : [material];
 }
 
-// ShaderMaterial texture slots do not live in the fixed map/normalMap vocabulary. The flipbook
-// and plume sheets use these stable uniform names; checking them directly keeps the per-draw
-// guard O(1) instead of walking arbitrary sky/post uniform objects.
-function presentedUniformTexture(mat) {
-  const uniforms = mat && mat.uniforms;
-  if (!uniforms || typeof uniforms !== 'object') return null;
-  const sheet = uniforms.uSheet && uniforms.uSheet.value;
-  if (sheet && sheet.isTexture === true) return sheet;
-  const map = uniforms.uMap && uniforms.uMap.value;
-  if (map && map.isTexture === true) return map;
-  return null;
-}
-
 /**
  * Whether this presented draw would upload a released package payload.
  * Geometry: three's attribute update creates a zero-length buffer when its GPU record is gone
@@ -1270,11 +1146,6 @@ export function detachedPresentedDrawBlocked(renderer, geometry, material) {
       if (!texture || texture.isTexture !== true) continue;
       if (detachedTextureUploadPending(texture, properties)) return true;
       if (hold && isPackageTextureDetached(texture)) return true;
-    }
-    const uniformTexture = presentedUniformTexture(mat);
-    if (uniformTexture) {
-      if (detachedTextureUploadPending(uniformTexture, properties)) return true;
-      if (hold && isPackageTextureDetached(uniformTexture)) return true;
     }
   }
   return false;
@@ -1338,7 +1209,6 @@ function presentedResourceManifests(resources) {
   for (let i = 0; i < (array ? material.length : material ? 1 : 0); i++) {
     const item = array ? material[i] : material;
     for (const key of PRESENTED_DETACH_TEXTURE_KEYS) add(item?.[key]);
-    add(presentedUniformTexture(item));
   }
   return wanted;
 }
@@ -1422,10 +1292,7 @@ export function orientationDetachedHoldActive(renderer) {
  * lands never reaches the draw that clears the pending bit.
  */
 function compressedMipsMissing(texture) {
-  // A compressed 2D-array texture uploads from the same mip chain as a 2D one — three reads
-  // mipmaps[0].width for texStorage3D before walking the levels — so an emptied array chain is
-  // exactly the same unsafe upload. The layer count lives on image.depth, not in these records.
-  if (!texture || (texture.isCompressedTexture !== true && texture.isCompressedArrayTexture !== true)) {
+  if (!texture || texture.isCompressedTexture !== true || texture.isCompressedArrayTexture === true) {
     return false;
   }
   const mips = texture.mipmaps;
@@ -1637,28 +1504,16 @@ export function preparePresentedDraw(renderer, geometry, material) {
   for (let i = 0; i < length; i++) {
     const mat = array ? material[i] : material;
     if (!mat) continue;
-    let materialBlocked = false;
-    for (const key of PRESENTED_DETACH_TEXTURE_KEYS) {
-      const texture = mat[key];
-      if (!texture) continue;
-      if (checkPresentedTextureSlot(texture, hold, properties)) {
-        blocked = true;
-        materialBlocked = true;
-      } else if (!hold) {
-        // A stamp-matched loose build-static image has already been copied to the GPU. Its DOM
-        // decode is only context-restore insurance, so the manifest-backed release can retire it.
-        detachStaticImageTextureIfResident(renderer, texture);
-      }
-    }
-    const uniformTexture = presentedUniformTexture(mat);
-    if (uniformTexture) {
-      if (checkPresentedTextureSlot(uniformTexture, hold, properties)) {
-        blocked = true;
-        materialBlocked = true;
-      } else if (!hold && !materialBlocked) {
-        detachStaticImageTextureIfResident(renderer, uniformTexture);
-      }
-    }
+    if (mat.map && checkPresentedTextureSlot(mat.map, hold, properties)) blocked = true;
+    if (mat.normalMap && checkPresentedTextureSlot(mat.normalMap, hold, properties)) blocked = true;
+    if (mat.roughnessMap && checkPresentedTextureSlot(mat.roughnessMap, hold, properties)) blocked = true;
+    if (mat.metalnessMap && checkPresentedTextureSlot(mat.metalnessMap, hold, properties)) blocked = true;
+    if (mat.aoMap && checkPresentedTextureSlot(mat.aoMap, hold, properties)) blocked = true;
+    if (mat.emissiveMap && checkPresentedTextureSlot(mat.emissiveMap, hold, properties)) blocked = true;
+    if (mat.lightMap && checkPresentedTextureSlot(mat.lightMap, hold, properties)) blocked = true;
+    if (mat.bumpMap && checkPresentedTextureSlot(mat.bumpMap, hold, properties)) blocked = true;
+    if (mat.displacementMap && checkPresentedTextureSlot(mat.displacementMap, hold, properties)) blocked = true;
+    if (mat.alphaMap && checkPresentedTextureSlot(mat.alphaMap, hold, properties)) blocked = true;
   }
   return blocked;
 }
@@ -1675,8 +1530,6 @@ export function orientationHoldHidesDrawable(renderer, object) {
       const texture = mat[PRESENTED_DETACH_TEXTURE_KEYS[k]];
       if (texture && texture.isTexture === true && isPackageTextureDetached(texture)) return true;
     }
-    const uniformTexture = presentedUniformTexture(mat);
-    if (uniformTexture && isPackageTextureDetached(uniformTexture)) return true;
   }
   return false;
 }

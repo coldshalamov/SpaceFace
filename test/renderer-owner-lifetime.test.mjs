@@ -344,6 +344,118 @@ test('required loading reuses complete residency only for the same root and curr
   }
 });
 
+test('covered window recovery consumes only complete current same-life compile residency', async () => {
+  const fixture = liveRenderFixture();
+  const entity = { id: 1, occupantGeneration: 7 };
+  const scene = new THREE.Group();
+  const boundary = new THREE.Group();
+  const root = new THREE.Group();
+  const resident = { skipped: false, geometryResidency: { skipped: false } };
+  const fallback = {};
+  scene.add(boundary);
+  boundary.userData.presentationOccupantGeneration = 7;
+  const { liveState, render } = fixture;
+  liveState.mode = 'flight';
+  liveState.world.currentSectorId = 'helios';
+  liveState.entities.set(1, entity);
+  try {
+    for (const kind of ['complete', 'incomplete', 'stale life', 'stale cover', 'uncovered']) {
+      liveState.entities.set(1, entity);
+      render.workerPictureRecovering = kind !== 'uncovered';
+      render.workerPictureStatus = { status: 'recovering' };
+      let uploads = 0;
+      render.compileObjectPipelines = async (_subject, options) => {
+        assert.equal(options.includeResidencyReceipt, kind === 'uncovered' ? undefined : true);
+        options.onPreparationLeg?.('exact-target');
+        if (kind !== 'uncovered') assert.equal(boundary.userData.authoredRecoveryGpuLeg, 'exact-target');
+        if (kind === 'stale life') liveState.entities.set(1, { ...entity, occupantGeneration: 8 });
+        if (kind === 'stale cover') render.workerPictureStatus = { status: 'recovering' };
+        return { pipelines: {}, gpuResidency: kind === 'incomplete' ? { ...resident, partial: true } : resident };
+      };
+      render.prepareAuthoredGpuResidency = async () => { uploads++; return fallback; };
+      const options = residencyOptionsForBoundary(entity, boundary, render.renderer, scene);
+      const result = await prepareAuthoredVisualPipelines(root, options);
+      assert.equal(result.gpuResidency, kind === 'complete' ? resident : fallback, kind);
+      assert.equal(uploads, kind === 'complete' ? 0 : 1, kind);
+      assert.equal(boundary.userData.authoredRecoveryGpuLeg, undefined);
+    }
+  } finally {
+    fixture.restore();
+  }
+});
+
+test('required generationless dressing reuses an exact compile receipt only for the bound place', async () => {
+  const fixture = liveRenderFixture();
+  const { liveState, render } = fixture;
+  const entity = { id: 128, type: 'fx', dressingResident: true };
+  const scene = new THREE.Group();
+  const boundary = new THREE.Group();
+  const root = new THREE.Group();
+  const receipt = { skipped: false, geometryResidency: { skipped: false } };
+  scene.add(boundary);
+  entity.mesh = boundary;
+  liveState.mode = 'flight';
+  liveState.world.currentSectorId = 'helios';
+  render.workerPictureRecovering = true;
+  render.workerPictureStatus = { status: 'recovering' };
+  render.isWindowRecoveryAuthoredBlocker = (facade, mesh) => facade === entity && mesh === boundary;
+  try {
+    for (const kind of ['exact', 'recycled', 'non-place']) {
+      liveState.entities.set(entity.id, entity);
+      boundary.userData.kind = kind === 'non-place' ? 'fx' : 'place';
+      let uploads = 0;
+      render.compileObjectPipelines = async (_subject, options) => {
+        assert.equal(options.includeResidencyReceipt, kind === 'non-place' ? undefined : true);
+        if (kind === 'recycled') liveState.entities.set(entity.id, { ...entity });
+        return { pipelines: {}, gpuResidency: receipt };
+      };
+      render.prepareAuthoredGpuResidency = async () => { uploads++; return {}; };
+      const options = residencyOptionsForBoundary(entity, boundary, render.renderer, scene);
+      await prepareAuthoredVisualPipelines(root, options);
+      assert.equal(uploads, kind === 'exact' ? 0 : 1, kind);
+    }
+  } finally {
+    fixture.restore();
+  }
+});
+
+test('only an exact current covered recovery blocker gains urgent compile outside the glass', async () => {
+  const fixture = liveRenderFixture();
+  const { liveState, render } = fixture;
+  const scene = new THREE.Group();
+  const boundary = new THREE.Group();
+  const root = new THREE.Group();
+  const entity = { id: 1, occupantGeneration: 7 };
+  scene.add(boundary);
+  boundary.userData.presentationOccupantGeneration = 7;
+  liveState.mode = 'flight';
+  liveState.world.currentSectorId = 'helios';
+  liveState.entities.set(entity.id, entity);
+  try {
+    for (const kind of ['required', 'incidental', 'sibling', 'uncovered', 'stale life']) {
+      let hookCalls = 0;
+      render.workerPictureRecovering = kind !== 'uncovered';
+      render.workerPictureStatus = { status: 'recovering' };
+      liveState.entities.set(entity.id, kind === 'stale life' ? { ...entity, occupantGeneration: 8 } : entity);
+      render.isWindowRecoveryAuthoredBlocker = (liveEntity, owner) => {
+        hookCalls++;
+        assert.equal(liveEntity, entity);
+        assert.equal(owner, boundary);
+        return kind !== 'incidental';
+      };
+      render.compileObjectPipelines = async (_root, options) => {
+        assert.equal(options.urgent, kind === 'required', kind);
+        return { pipelines: {} };
+      };
+      const options = residencyOptionsForBoundary(entity, boundary, render.renderer, scene);
+      await options.prepareAuthoredPipelines(root, { reportRecoveryLeg: kind !== 'sibling' });
+      assert.equal(hookCalls, ['required', 'incidental'].includes(kind) ? 1 : 0, kind);
+    }
+  } finally {
+    fixture.restore();
+  }
+});
+
 test('a queued loading admission adopts flight pacing while retaining its GPU owner', async () => {
   const pump = fakeDisplayPump();
   const fixture = liveRenderFixture();

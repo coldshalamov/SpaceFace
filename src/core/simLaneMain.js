@@ -439,7 +439,8 @@ function nowMs() {
 }
 
 export function sampleLaneCameraFrame(state, aspect) {
-  return laneCameraFramePayload(state?.camera, aspect);
+  const picture = state?.render?.workerPicture;
+  return picture ? picture.receipt?.cameraFrame ?? null : laneCameraFramePayload(state?.camera, aspect);
 }
 
 export function createFlightPictureWatchdog() {
@@ -1315,11 +1316,51 @@ export function createSimLaneRuntime({
     catch (_) { /* The authority may already have terminated. */ }
   }
 
-  function openCombatPictureSource() {
+  function openCombatPictureSource({ opening = false, arrival = null, restore = null, handback = null } = {}) {
     const admissionGeneration = drawAdmissionGeneration();
+    const continueScope = restore === null ? null : currentContinue();
+    if (restore !== null && (!opening || arrival !== null || handback !== null || continueScope?.picture !== restore)) return null;
+    if (arrival !== null && (!opening || typeof arrival.sectorId !== 'string' || !arrival.sectorId
+      || !Number.isSafeInteger(arrival.enterSerial) || arrival.enterSerial < 0
+      || !Number.isSafeInteger(arrival.minimumTick) || arrival.minimumTick < 0)) return null;
+    const recovery = handback && {
+      kind: handback.kind, sectorId: handback.sectorId, enterSerial: handback.enterSerial,
+      playerId: handback.playerId, playerGeneration: handback.playerGeneration,
+      minimumTick: handback.minimumTick, epoch: handback.epoch,
+      ...(handback.kind === 'foundry' ? { arenaId: handback.arenaId, runToken: handback.runToken, wave: handback.wave } : null),
+    };
+    if (handback !== null && (!opening || arrival !== null || !recovery
+      || !Number.isSafeInteger(recovery.minimumTick) || recovery.minimumTick < 0
+      || !Number.isSafeInteger(recovery.epoch) || recovery.epoch < 1
+      || !Number.isSafeInteger(recovery.playerGeneration) || recovery.playerGeneration < 1)) return null;
+    const destination = arrival && {
+      sectorId: arrival.sectorId, enterSerial: arrival.enterSerial, minimumTick: arrival.minimumTick,
+    };
+    const recoveringFlightIsHeld = () => state.render?.workerPictureRecovering === true && workerClockRequested === false
+      && currentDrawAdmission() && (!currentContinue() || currentContinue()?.started === true)
+      && combatDrawObservation?.epoch === recovery.epoch && combatDrawObservation.lifecycleGeneration === lifecycleGeneration
+      && state.world?.currentSectorId === recovery.sectorId && state.world?.enterSerial === recovery.enterSerial
+      && state.playerId === recovery.playerId && state.entities.get(recovery.playerId)?.occupantGeneration === recovery.playerGeneration
+      && (recovery.kind === 'adventure' ? state.run?.kind === 'adventure'
+        : recovery.kind === 'foundry' && state.run?.kind === 'survival' && state.run.phase === 'active'
+          && state.run.arenaId === recovery.arenaId && state.run.retireToken === recovery.runToken && state.run.wave === recovery.wave);
+    const openingHeld = () => state.mode === 'flight' && (recovery ? recoveringFlightIsHeld() : state.timeScale === 0
+      && (continueScope ? currentContinue() === continueScope && continueScope.picture === restore
+        && state.render.workerOpening === admissionGeneration
+        && !continueScope.submittedFrame && !continueScope.uncoveredFrame && !continueScope.started
+        && state.run?.kind === 'adventure' && state.world?.currentSectorId === restore.sectorId
+        && state.world?.enterSerial === restore.enterSerial && state.playerId === restore.playerId
+        && state.entities.get(restore.playerId)?.occupantGeneration === restore.playerGeneration
+        && combatDrawObservation?.epoch === restore.epoch && combatDrawObservation?.sequence === restore.packetSequence
+        : destination ? state.run?.kind === 'adventure' && state.world?.currentSectorId === destination.sectorId
+        && state.world?.enterSerial === destination.enterSerial && state.tick >= destination.minimumTick
+        && currentDrawAdmission() && (!currentContinue() || currentContinue()?.started === true)
+        : state.render?.flightVeilHoldsSim === true));
     if (laneClosed || !ready || !combatDrawEnabled || workerClockMode !== 'worker-local'
-        || state.mode !== 'flight' || !currentDrawAdmission() || admissionGeneration < 1
+        || state.mode !== 'flight' || (opening ? !openingHeld() : !currentDrawAdmission()) || admissionGeneration < 1
         || typeof MessageChannel !== 'function') return null;
+    // A held opening can attach before the window samples the new admission.
+    // Retire the old receiver now so the first packet cannot close this source.
     syncCombatDrawAdmission();
     closeCombatPictureSource();
     const { port1, port2 } = new MessageChannel();
@@ -1328,9 +1369,41 @@ export function createSimLaneRuntime({
       get detached() { return stagedCombatPicture !== source; },
       close: () => closeCombatPictureSource(source),
     };
+    if (opening) {
+      let priming = false;
+      const result = new Promise(resolve => { source.finishOpening = resolve; });
+      source.primeOpening = () => {
+        if (priming) return result;
+        if (stagedCombatPicture !== source || laneClosed || !openingHeld()
+          || admissionGeneration !== drawAdmissionGeneration() || source.lifecycleGeneration !== lifecycleGeneration) {
+          source.openingFailure = 'opening-not-held';
+          source.finishOpening(null);
+          return result;
+        }
+        priming = true;
+        try {
+          if (!continueScope) postWorkerClockControl();
+          if (recovery) flushDirectives();
+          else if (!destination && !continueScope) {
+            sampleLaneUiFold();
+            flushDirectives();
+          }
+          channel.post({ kind: 'primeCombatPictureOpening', token: source.token });
+        } catch (_) {
+          source.openingFailure = 'opening-prime-post-failed';
+          closeCombatPictureSource(source);
+        }
+        return result;
+      };
+    }
     try {
-      channel.post({ kind: 'attachCombatPicture', port: port2, token: source.token,
-        admissionGeneration, lifecycleGeneration }, [port2]);
+      const attachment = { kind: 'attachCombatPicture', port: port2, token: source.token,
+        admissionGeneration, lifecycleGeneration };
+      if (opening) attachment.opening = true;
+      if (destination) attachment.arrival = destination;
+      if (continueScope) attachment.restore = restore;
+      if (recovery) attachment.handback = recovery;
+      channel.post(attachment, [port2]);
     } catch (_) {
       port1.close();
       port2.close();
@@ -1407,6 +1480,19 @@ export function createSimLaneRuntime({
     else channel.post(ack, [ack.buffer]);
   }
 
+  function workerOwnsOutcomePicture(render) {
+    return !!(render?.workerPicture || render?.workerOpening || render?.windowGpuParked || render?.workerPictureRecovering);
+  }
+
+  function mountedWorkerOutcomeReceipt(render) {
+    if (state.mode !== 'flight' || !(state.timeScale > 0) || render?.flightVeilHoldsSim
+        || render?.workerPictureRecovering || render?.contextRecovery?.pending
+        || render?.contextRecovery?.simPaused || worldHoldPlateVisible()) return null;
+    const receipt = render?.workerPicture?.receipt;
+    return receipt?.epoch > combatDrawRetiredEpoch && receipt.admissionGeneration === drawAdmissionGeneration()
+      && receipt.lifecycleGeneration === lifecycleGeneration ? receipt : null;
+  }
+
   // entity:killed is a normal gameplay fact as well as a committed visual cue. The fast outcome
   // lane and the reliable FIFO both carry it; whichever arrives first claims this bounded key so
   // kill feed, XP and mission listeners run once at the earliest lane instead of once late plus once early.
@@ -1468,7 +1554,12 @@ export function createSimLaneRuntime({
         || recovery?.pending === true) {
       return false;
     }
-    if (render?.renderer?.getContext?.()?.isContextLost?.() === true
+    if (workerOwnsOutcomePicture(render)) {
+      // A parked window has intentionally lost its context. Only the mounted
+      // worker's submitted coverage can release player cues while it owns flight.
+      const receipt = mountedWorkerOutcomeReceipt(render);
+      if (!receipt || receipt.epoch !== coverage.epoch || receipt.coverageTick < coverage.coverageTick) return false;
+    } else if (render?.renderer?.getContext?.()?.isContextLost?.() === true
         || (recovery?.generation > 0 && render.presentedContextGeneration !== recovery.generation)) return false;
     const type = outcome.kind;
     const decoded = outcome.nativeImpact ? outcome.payload : remapEventPayload(outcome.payload);
@@ -1568,7 +1659,7 @@ export function createSimLaneRuntime({
   const flightPictureStale = createFlightPictureWatchdog();
   function resetFlightPictureHold() {
     flightPictureStale(0, false);
-    clearWorldHoldPlate();
+    if (!state.render?.workerPictureRecovering) clearWorldHoldPlate();
   }
   function peekPoseWrites() {
     if (poseShared) return poseReader.peekWrites();
@@ -1850,7 +1941,7 @@ export function createSimLaneRuntime({
   // time. Bolts, combat actors and impact cues take those same two clocks here, before the VFX
   // update reads them, so a bolt leaves the gun that is drawn and its flash lands with it.
   function presentCombatOnDrawnClock(fence = getLatestSnapshotFence()) {
-    if (!combatFrameView || !fence || state.mode !== 'flight') return;
+    if (!combatFrameView || !fence || state.mode !== 'flight' || workerOwnsOutcomePicture(state.render)) return;
     if (!combatFrameView.presentOnClock(fence.presentedTimeS, fence.leadTimeS)) return;
     if (combatDrawObservation && requiredOutcomes && state.render?.contextRecovery?.pending !== true
         && requiredOutcomes.cover(outcomeCoverageWithPresentedClock(combatDrawObservation))) {
@@ -1862,9 +1953,11 @@ export function createSimLaneRuntime({
     poseProjectionDeferred = false;
     if (combatFrameView) {
       const displayTime = globalThis.performance?.timeOrigin + now;
-      combatFrameView.present(displayTime, state.mode === 'flight' ? state.timeScale : 0, true);
+      const workerHasParkedWindow = !!state.render?.workerPicture && state.render.windowGpuParked === true;
+      combatFrameView.present(displayTime, state.mode === 'flight' ? state.timeScale : 0, !workerHasParkedWindow);
     }
-    if (combatDrawObservation && state.render?.contextRecovery?.pending !== true) {
+    if (combatDrawObservation && !workerOwnsOutcomePicture(state.render)
+        && state.render?.contextRecovery?.pending !== true) {
       if (requiredOutcomes.cover(outcomeCoverageWithPresentedClock(combatDrawObservation))) acknowledgeRequiredOutcomes();
     }
     newerLegacyPoseIds.clear();
@@ -1946,7 +2039,9 @@ export function createSimLaneRuntime({
       const legacyAt = !picture && poseFeed.active && poseTableWriteAtMs >= 0 ? poseTableWriteAtMs : null;
       hasLivePacket = Number.isFinite(packetAt);
       hasFreshPacket = hasLivePacket && now - packetAt <= WORLD_HOLD_PLATE_MS;
-      prepareWorldHoldPicture(flightPictureStale(now, true, packetAt, legacyAt));
+      if (!state.render?.workerPicture && !state.render?.workerPictureRecovering) {
+        prepareWorldHoldPicture(flightPictureStale(now, true, packetAt, legacyAt));
+      }
     } else {
       resetFlightPictureHold();
     }
@@ -2651,15 +2746,28 @@ export function createSimLaneRuntime({
   function enqueueDescriptor(d) {
     if (laneClosed || !d) return null;
     const pointer = d.kind === 'domEvent' ? d.d : null;
+    if ((pointer?.type === 'mousemove' || pointer?.type === 'pointermove') && recoveryAimUnavailable()) {
+      // Keep the local cursor current through the covered handback without
+      // publishing either the event or a projection from the unproved canvas.
+      rememberPointerPosition(pointer);
+      return null;
+    }
     if (workerClockMode === 'worker-local' && combatDrawEnabled && d.kind === 'busEmit' && d.emit === 'game:load') {
       const admission = helpers?.reserveWorkerContinueTransition?.();
       if (Number.isSafeInteger(admission)) {
         state.render.continueAdmission = { admission, receipt: null, picture: null, submittedFrame: 0, uncoveredFrame: 0 };
-        d = { ...d, payload: { ...d.payload, continueAdmission: admission } };
+        d = { ...d, payload: { ...d.payload, continueAdmission: admission,
+          captureWorkerRestore: state.render.workerOpening === admission } };
       }
     }
     if (state.render?.contextRecovery?.simPaused === true && d.kind === 'domEvent'
         && d.d?.type !== 'resize' && d.d?.type !== 'blur') return null;
+    if ((state.render?.workerPictureRecovering === true
+      || (stagedCombatPicture?.primeOpening && state.render?.flightVeilHoldsSim === true)) && d.kind === 'domEvent') {
+      const type = d.d?.type;
+      if (type === 'keydown') d = { ...d, d: { ...d.d, blocked: true } };
+      else if (type !== 'keyup' && type !== 'mouseup' && type !== 'resize' && type !== 'blur') return null;
+    }
     if (d.kind === 'domEvent' && (d.d?.type === 'touchFrame' || d.d?.type === 'touchThrow')) {
       const origin = globalThis.performance?.timeOrigin;
       d = { ...d, d: { ...d.d, tetherAttachment: captureDisplayedLineIdentity(state),
@@ -3691,6 +3799,12 @@ export function createSimLaneRuntime({
     return helpers.raycastToPlane(cursorNdc, cursorHit);
   }
 
+  function recoveryAimUnavailable() {
+    const render = state.render;
+    return !workerClockRequested && state.mode === 'flight' && currentDrawAdmission()
+      && render?.workerPictureRecovering === true && !render.workerPicture;
+  }
+
   function rememberPointerPosition(pointer) {
     if (!Number.isFinite(pointer.clientX) || !Number.isFinite(pointer.clientY)) return;
     cursorScreen.x = pointer.clientX;
@@ -3884,6 +3998,12 @@ export function createSimLaneRuntime({
       return;
     }
     const commands = envelopeRing.drain();
+    const aimUnavailable = recoveryAimUnavailable();
+    if (aimUnavailable) {
+      // Force a fresh projection on the first accepted window picture, even
+      // if camera and cursor values match the last worker-owned publication.
+      lastCursorGeneration = lastCameraGeneration = -1;
+    }
     // A clock reply is an acknowledgement boundary, not an input/presentation
     // boundary. Projecting the cursor here turns a real raycast helper into a
     // synthetic cursorProjection command on every reply, which schedules the
@@ -3896,11 +4016,11 @@ export function createSimLaneRuntime({
       // A gamepad is polled once per presented frame; an input edge between frames does not
       // re-sample it (unchanged samples never ship anyway).
       if (frameSamplePending) appendGamepadFrame(commands);
-      appendCursorProjection(commands, hasDomInput);
+      if (!aimUnavailable) appendCursorProjection(commands, hasDomInput);
       cursorProjectionPending = false;
     }
     // The displayed camera is sampled once per presented frame, never per input edge.
-    const cameraFrame = frameSamplePending ? sampleCameraFrame() : null;
+    const cameraFrame = frameSamplePending && !aimUnavailable ? sampleCameraFrame() : null;
     if (samplePresentation) frameSamplePending = false;
     const hasCameraChange = cameraFrameChanged(cameraFrame);
     const hasJournalAck = pendingAckEnd > 0;
@@ -4260,7 +4380,8 @@ export function createSimLaneRuntime({
   let lastScreenStackLen = -1;
   function sampleLaneUiFold() {
     const stack = state.ui && Array.isArray(state.ui.screenStack) ? state.ui.screenStack.length : 0;
-    const modal = modalInputActive();
+    const modal = modalInputActive() || state.render?.workerPictureRecovering === true
+      || (stagedCombatPicture?.primeOpening != null && state.render?.flightVeilHoldsSim === true);
     if (modal === lastModalActive && stack === lastScreenStackLen) return;
     lastModalActive = modal;
     lastScreenStackLen = stack;
@@ -4509,7 +4630,7 @@ export function createSimLaneRuntime({
     },
     onPictureSubmitted(receipt) {
       if (laneClosed || !ready || laneLegacy || !requiredOutcomes || !currentDrawAdmission()
-          || !receipt) return;
+          || !receipt || mountedWorkerOutcomeReceipt(state.render) !== receipt) return;
       if (requiredOutcomes.cover(outcomeCoverageWithPresentedClock(receipt))) acknowledgeRequiredOutcomes();
     },
     interpolationAlpha() {

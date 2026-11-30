@@ -159,12 +159,12 @@ test('a flight picture source closes on lifecycle or admission change', (t) => {
   assert.deepEqual(sourceMessages().at(-1), { kind: 'detachCombatPicture', token: replacement.token });
 });
 
-test('the native window releases player outcomes only after its recovered context draws the matching packet', (t) => {
+test('a parked window releases player outcomes only through the mounted worker picture', (t) => {
   const h = makeLane(t, { combatDraw: true });
   const { render } = h.state;
-  let contextLost = true;
   render.admissionRunGeneration = 7;
-  render.renderer = { getContext: () => ({ isContextLost: () => contextLost }) };
+  render.renderer = { getContext: () => ({ isContextLost: () => true }) };
+  render.windowGpuParked = true;
   h.pump();
   const received = [];
   h.bus.on('tether:broken', event => received.push(event));
@@ -175,11 +175,19 @@ test('the native window releases player outcomes only after its recovered contex
     }],
   });
   const runner = h.lane.runner;
-  const matched = { epoch: 1, admissionGeneration: 7, lifecycleGeneration: 0, coverageTick: 6,
-    gameplayCommit: 8, outcomeSequence: 1 };
+  const before = { epoch: 1, admissionGeneration: 7, lifecycleGeneration: 0, coverageTick: 5,
+    gameplayCommit: 7, outcomeSequence: 0 };
+  const matched = { ...before, coverageTick: 6, gameplayCommit: 8, outcomeSequence: 1 };
+  render.workerPicture = { receipt: before };
+  runner.onPictureSubmitted(matched);
+  runner.onPictureSubmitted(before);
+  assert.deepEqual(received, []);
+  render.workerPicture.receipt = matched;
+  render.workerPictureRecovering = true;
   runner.onPictureSubmitted(matched);
   assert.deepEqual(received, []);
-  contextLost = false;
+  render.workerPictureRecovering = false;
+  runner.onPictureSubmitted(matched);
   runner.onPictureSubmitted(matched);
   assert.deepEqual(received, [payload]);
 });

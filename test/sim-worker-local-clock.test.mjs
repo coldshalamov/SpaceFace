@@ -1855,6 +1855,100 @@ test('unchanged paused presentation samples settle while real physical/camera/li
   assert.equal(f.lane.getDiagnostics().error, null);
 });
 
+test('picture recovery suppresses synthetic aim until the current window picture can rearm it', async (t) => {
+  let x = 42;
+  let casts = 0;
+  let pads = [];
+  const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { getGamepads: () => pads } });
+  t.after(() => {
+    if (previousNavigator) Object.defineProperty(globalThis, 'navigator', previousNavigator);
+    else delete globalThis.navigator;
+  });
+  const f = makeFixture(t, { helpers: { raycastToPlane(ndc, hit) { casts++; hit.x = x + ndc.x; hit.z = -7; return hit; } } });
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { innerWidth: 800, innerHeight: 600 } });
+  t.after(() => {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+  });
+  Object.assign(f.state, { mode: 'flight', camera: { zoom: 1, displayedZoom: 1, displayFov: 50 },
+    render: { admissionRunGeneration: 0 } });
+  f.lane.runner.setClockActive(false);
+  const commands = () => f.posts.filter(message => message.kind === 'clockCommand');
+  let clockSequence = 0;
+  const settle = () => {
+    for (let attempt = 0; f.lane.getDiagnostics().workerClockCommandInFlight && attempt < 4; attempt++) {
+      sendClockTick(f, ++clockSequence, commands().at(-1).commandSequence, 0);
+    }
+  };
+  const frame = () => { f.lane.runner.prepareWithoutAdvance(); settle(); };
+  const aim = message => message.commands.filter(command =>
+    command.t === 'camera' || command.p?.d?.type === 'cursorProjection');
+  settle();
+  frame();
+  assert.equal(commands().flatMap(aim).filter(row => row.t === 'camera').length, 1);
+  assert.ok(commands().flatMap(aim).some(row => row.p?.d?.type === 'cursorProjection'));
+  const before = commands().length;
+  const beforeCasts = casts;
+  f.state.render.workerPictureRecovering = true;
+  for (let i = 0; i < 10; i++) {
+    x++;
+    f.state.camera.displayFov += 1;
+    frame();
+  }
+  assert.deepEqual(commands().slice(before).flatMap(aim), [],
+    'covered projection cannot manufacture a zero-step camera or cursor command');
+  assert.equal(casts, beforeCasts, 'the invalid window raycast is skipped');
+  pads = [{ id: 'physical-pad', connected: true, index: 0, mapping: 'standard',
+    axes: [0.5, 0, 0, 0], buttons: [] }];
+  frame();
+  const sample = commands().at(-1).commands.find(row => row.p?.d?.type === 'gamepadFrame');
+  assert.equal(sample.p.d.frame.pads[0].axes[0], 0.5);
+  assert.deepEqual(aim(commands().at(-1)), []);
+  laneDomEvent({ type: 'keyup', code: 'KeyW' });
+  assert.ok(commands().at(-1).commands.some(row => row.p?.d?.type === 'keyup'));
+  assert.deepEqual(aim(commands().at(-1)), []);
+  settle();
+  const rpc = laneRpc('journalRebuild');
+  const rebuild = commands().at(-1);
+  const request = rebuild.commands.find(row => row.t === 'rpc');
+  assert.equal(request.p.op, 'journalRebuild');
+  assert.equal(rebuild.steps, 0);
+  assert.deepEqual(aim(rebuild), []);
+  f.receive({ kind: 'clockTick', seq: 'recovery-journal', clockSequence: ++clockSequence,
+    commandSequence: rebuild.commandSequence, stateTick: 0, simTime: 0,
+    journalStart: 0, journalEnd: 0, pack: emptyPack(), rpcAcks: [{ id: request.p.id, ok: true, result: {} }] });
+  await rpc;
+
+  // Even an identical projection must be rearmed after the accepted window draw.
+  x = 42;
+  f.state.camera.displayFov = 50;
+  delete f.state.render.workerPictureRecovering;
+  frame();
+  assert.equal(aim(commands().at(-1)).length, 2);
+  const resumed = commands().length;
+  frame();
+  assert.equal(commands().length, resumed);
+
+  const pendingCursorX = () => aim(commands().at(-1)).find(row => row.p?.d?.type === 'cursorProjection')?.p.d.x;
+  laneDomEvent({ type: 'mousemove', clientX: 200, clientY: 300 });
+  frame();
+  const left = pendingCursorX();
+  assert.ok(left < 42);
+  const beforeMove = commands().length;
+  f.state.render.workerPictureRecovering = true;
+  laneDomEvent({ type: 'pointermove', clientX: 600, clientY: 300 });
+  assert.equal(commands().length, beforeMove, 'covered pointer movement stays local');
+  frame();
+  const covered = commands().slice(beforeMove);
+  assert.deepEqual(covered.flatMap(aim), []);
+  assert.ok(!covered.some(message => message.commands.some(row => row.p?.d?.type === 'pointermove')));
+  delete f.state.render.workerPictureRecovering;
+  frame();
+  assert.ok(pendingCursorX() > 42, 'the first uncovered aim must use the latest right-side pointer');
+});
+
 test('a silent worker-local command closes after five seconds of responsive dispatch', async (t) => {
   const f = makeWatchdogFixture(t);
   f.lane.runner.setClockActive(true);

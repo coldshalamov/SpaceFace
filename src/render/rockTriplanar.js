@@ -127,14 +127,14 @@ varying vec3 vTpNrm;
 `;
 const VERTEX_BODY = `
 vTpPos = position;
-if (sfVertexFeatureFlags.x > 0.5) {
+#ifdef USE_INSTANCING
   // ROCK-03: pooled asteroids draw through InstancedMesh — the per-rock scale lives in the
   // instance matrix, not the shared model matrix, or every pooled rock would sample the same
   // unit-sphere texel patch.
   vTpPos *= length(instanceMatrix[0].xyz);
-} else {
+#else
   vTpPos *= length(vec3(modelMatrix[0].x, modelMatrix[0].y, modelMatrix[0].z));
-}
+#endif
 vTpNrm = normal;
 `;
 const FRAGMENT_PARS = `

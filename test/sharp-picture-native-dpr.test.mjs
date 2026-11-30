@@ -38,8 +38,9 @@ test('integrated graphics render native up to 1.5x in every quality mode (no Aut
   assert.doesNotMatch(body, /autoIntegrated/, 'no Auto-only integrated pixel-ratio ceiling');
 });
 
-test('the live backing uses the native pixel-ratio policy', () => {
+test('the parked viewport and live backing use the same pixel-ratio policy', () => {
   assert.match(functionBody('applyRendererSize'), /renderer\.setPixelRatio\(rendererPixelRatio\(state\)\)/);
+  assert.match(src, /const pixelRatio = rendererPixelRatio\(this\.state\);\s*this\.state\.render\.windowGpuParkedViewport = \{/);
 });
 
 test('nothing softens the raster below the drawing buffer at runtime', () => {

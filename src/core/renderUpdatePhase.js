@@ -59,7 +59,7 @@ export function runRenderUpdatePhase({
 
   // The renderer keeps this flag set from deliberate context park through resource rehydration.
   // The parked state clears as soon as the browser restores its GL context, before that rebuild.
-  if (render?._contextLost === true) {
+  if (state?.render?.windowGpuParked || render?._contextLost === true) {
     beginFreeWorldFrame(state, presentDt);
     if (presentationFrame) presentationFrame.worldSubmitted = false;
     record('render', 0);

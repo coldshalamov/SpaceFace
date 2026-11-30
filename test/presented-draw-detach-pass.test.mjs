@@ -10,13 +10,11 @@ import {
 } from '../src/render/imageSourceDedupe.js';
 import {
   createPackageDetachManifest,
-  createStaticImageDetachManifest,
   detachPackageGeometry,
   detachPackageTexture,
   noteOrientationDetachedHold,
   preparePresentedDraw,
   presentedDetachRehydrateInFlight,
-  rehydrateDetachedTextures,
   resetPackageDetachManifestsForTests,
 } from '../src/render/packageCpuDetach.js';
 
@@ -53,14 +51,6 @@ function compressedTexture() {
   return texture;
 }
 
-function compressedArrayTexture() {
-  const texture = new THREE.CompressedArrayTexture(
-    [{ data: new Uint8Array(32), width: 4, height: 4 }], 4, 4, 2,
-  );
-  texture.needsUpdate = true;
-  return texture;
-}
-
 function markResources(resources, freshResources = () => resources) {
   resetPackageDetachManifestsForTests();
   return createPackageDetachManifest({
@@ -85,70 +75,6 @@ test('material arrays retain every slot check, including donors after a blocked 
   sibling.dispose();
   owner.dispose();
   missing.dispose();
-});
-
-
-function staticHtmlImage(url, width = 4, height = 4) {
-  return {
-    [Symbol.toStringTag]: 'HTMLImageElement',
-    src: url,
-    width,
-    height,
-    naturalWidth: width,
-    naturalHeight: height,
-  };
-}
-
-test('a presented static-image uniform releases its DOM decode after the proven upload and refills on demand', async () => {
-  resetPackageDetachManifestsForTests();
-  const url = 'https://game.invalid/assets/fx/sprites/fire_burst_sheet.png';
-  const image = staticHtmlImage(url);
-  const texture = new THREE.Texture(image);
-  texture.name = 'sf-flipbook:fire';
-  texture.needsUpdate = true;
-  createStaticImageDetachManifest(texture, { loadImage: async () => staticHtmlImage(url) });
-
-  const record = { __webglTexture: {}, __version: texture.version };
-  const renderer = { properties: new Map([[texture, record]]) };
-  const material = { uniforms: { uSheet: { value: texture } } };
-  assert.equal(preparePresentedDraw(renderer, null, material), false);
-  assert.equal(texture.source.data, null, 'the upload stamp retires the HTMLImageElement CPU copy');
-
-  const emptyRenderer = { properties: new Map() };
-  assert.equal(preparePresentedDraw(emptyRenderer, null, material), true,
-    'a lost GPU record cannot bind the empty uniform texture');
-  const receipt = await rehydrateDetachedTextures([texture]);
-  assert.equal(receipt.errors.length, 0);
-  assert.equal(texture.source.data.width, 4, 'the static URL reload restores the exact image payload');
-  assert.equal(preparePresentedDraw(emptyRenderer, null, material), false,
-    'a refilled payload may upload normally instead of waiting on another decode');
-});
-
-test('a zero-count instanced flipbook pool still releases an already uploaded static sheet', () => {
-  resetPackageDetachManifestsForTests();
-  const url = 'https://game.invalid/assets/fx/sprites/shock_ring_sheet.png';
-  const texture = new THREE.Texture(staticHtmlImage(url));
-  texture.needsUpdate = true;
-  const renderer = {
-    properties: new Map([[texture, { __webglTexture: {}, __version: texture.version }]]),
-    info: { programs: [] },
-    renderBufferDirect() { return 'drawn'; },
-  };
-  createUnreadyDrawableGuard(renderer);
-  const material = { uniforms: { uSheet: { value: texture } } };
-  const mesh = { isInstancedMesh: true, count: 0 };
-  assert.equal(renderer.renderBufferDirect(null, null, {}, material, mesh, null), undefined,
-    'the empty instanced draw is still skipped');
-  assert.equal(texture.source.data, null, 'its pre-uploaded sheet does not wait for a visible burst');
-});
-
-test('non-static and mutable image textures are not detached by the loose-image path', () => {
-  resetPackageDetachManifestsForTests();
-  const texture = new THREE.Texture(staticHtmlImage('blob:generated-texture'));
-  texture.needsUpdate = true;
-  const renderer = { properties: new Map([[texture, { __webglTexture: {}, __version: texture.version }]]) };
-  assert.equal(preparePresentedDraw(renderer, null, { uniforms: { uSheet: { value: texture } } }), false);
-  assert.equal(texture.source.data.src, 'blob:generated-texture');
 });
 
 test('detached texture checks observe version, properties disposal, and slot replacements each draw', () => {
@@ -194,41 +120,15 @@ test('a copied manifest mark recovers donor levels before an otherwise unsafe up
 
 test('untracked missing compressed chains wait only when the next bind would upload', () => {
   resetPackageDetachManifestsForTests();
-  for (const make of [compressedTexture, compressedArrayTexture]) {
-    const texture = make();
-    texture.mipmaps = [];
-    const renderer = { properties: new Map([[texture, { __version: texture.version }]]) };
-    assert.equal(preparePresentedDraw(renderer, null, { alphaMap: texture }), false);
-    renderer.properties.delete(texture);
-    assert.equal(preparePresentedDraw(renderer, null, { alphaMap: texture }), true,
-      'an emptied compressed chain must not reach three\'s uploader');
-    texture.version = 0;
-    assert.equal(preparePresentedDraw(renderer, null, { alphaMap: texture }), false,
-      'three does not upload a texture that has never requested an update');
-  }
-});
-
-test('compressed array textures use the same detach and donor-chain recovery as 2D textures', () => {
-  resetPackageDetachManifestsForTests();
-  resetImageSourceDedupeForTests();
-  const texture = compressedArrayTexture();
-  markResources([texture]);
-  assert.equal(detachPackageTexture(texture), true);
-  assert.equal(texture.mipmaps.length, 0);
+  const texture = compressedTexture();
+  texture.mipmaps = [];
   const renderer = { properties: new Map([[texture, { __version: texture.version }]]) };
-  assert.equal(preparePresentedDraw(renderer, null, { map: texture }), false,
-    'a stamp-matched resident copy binds without reading the empty CPU chain');
+  assert.equal(preparePresentedDraw(renderer, null, { alphaMap: texture }), false);
   renderer.properties.delete(texture);
-  assert.equal(preparePresentedDraw(renderer, null, { map: texture }), true,
-    'a disposed GPU record makes the missing array chain block the draw');
-
-  const clone = texture.clone();
-  clone.mipmaps = [];
-  clone.needsUpdate = true;
-  texture.mipmaps = [{ data: new Uint8Array(32), width: 4, height: 4 }];
-  assert.equal(preparePresentedDraw({ properties: new Map() }, null, { map: clone }), false,
-    'the donor chain makes the clone drawable instead of re-uploading empty levels');
-  assert.equal(clone.mipmaps[0], texture.mipmaps[0], 'array mip records stay shared like Texture.clone does');
+  assert.equal(preparePresentedDraw(renderer, null, { alphaMap: texture }), true);
+  texture.version = 0;
+  assert.equal(preparePresentedDraw(renderer, null, { alphaMap: texture }), false,
+    'three does not upload a texture that has never requested an update');
 });
 
 test('released geometry detects live attribute versions, disposal, and foreign renderers', () => {

@@ -18,9 +18,6 @@ import { runtimeWorkerUrl } from './runtimeWorkers.js';
 const WORKER_NAME = 'spaceface-glb-prepass';
 const REQUEST_TIMEOUT_MS = 20_000;
 const QUEUE_TIMEOUT_MS = 120_000;
-// Decode workers cost a resident V8 isolate and decoder heap even when idle. Keep them through
-// bursts, then retire the idle pool; a later stream spawns replacements on demand.
-const IDLE_TRIM_MS = 20_000;
 
 function defaultWorkerUrl() {
   try { return runtimeWorkerUrl('prepass', import.meta.url); }
@@ -32,7 +29,6 @@ export function createGlbPrepasser(options = {}) {
   const workerUrl = options.workerUrl || defaultWorkerUrl();
   const timeoutMs = Number.isFinite(options.timeoutMs) ? options.timeoutMs : REQUEST_TIMEOUT_MS;
   const queueTimeoutMs = Number.isFinite(options.queueTimeoutMs) ? options.queueTimeoutMs : QUEUE_TIMEOUT_MS;
-  const idleTrimMs = Number.isFinite(options.idleTrimMs) ? options.idleTrimMs : IDLE_TRIM_MS;
   const setTimer = options.setTimer || setTimeout, clearTimer = options.clearTimer || clearTimeout;
   const budget = options.budget || sharedDecodeTaskBudget();
   const cores = Number.isFinite(options.cores) ? options.cores
@@ -40,7 +36,6 @@ export function createGlbPrepasser(options = {}) {
   const poolSize = Math.max(1, resolveDecodeTaskBudgetLimit(cores));
   const workers = [], queue = [];
   let unavailable = typeof WorkerImpl !== 'function' || !workerUrl, nextId = 1;
-  let idleTrimTimer = null;
 
   const passthrough = glb => ({ glb, bufferViews: null, sourceBytes: null });
   const finish = (job, result) => {
@@ -53,31 +48,8 @@ export function createGlbPrepasser(options = {}) {
     job.resolve(result);
   };
   const settleLost = job => finish(job, job.glb?.byteLength > 0 ? passthrough(job.glb) : null);
-  const trimIdleWorkers = () => {
-    let retired = 0;
-    if (queue.length > 0) return { retired, instantiated: workers.length };
-    for (let i = workers.length - 1; i >= 0; i--) {
-      const worker = workers[i];
-      if (worker.current) continue;
-      try { worker.object.terminate(); } catch (_) { /* already gone */ }
-      workers.splice(i, 1);
-      retired += 1;
-    }
-    return { retired, instantiated: retired + workers.length };
-  };
-  const scheduleIdleTrim = () => {
-    if (idleTrimMs <= 0 || unavailable || idleTrimTimer !== null) return;
-    idleTrimTimer = setTimer(() => {
-      idleTrimTimer = null;
-      if (!unavailable && workers.some((worker) => !worker.current) && queue.length === 0) {
-        trimIdleWorkers();
-      }
-      if (!unavailable && workers.length > 0) scheduleIdleTrim();
-    }, idleTrimMs);
-  };
   const retire = () => {
     unavailable = true;
-    if (idleTrimTimer !== null) { clearTimer(idleTrimTimer); idleTrimTimer = null; }
     const pending = queue.splice(0);
     for (const worker of workers.splice(0)) {
       if (worker.current) pending.push(worker.current);
@@ -147,7 +119,6 @@ export function createGlbPrepasser(options = {}) {
           if (!job.finished) settle(worker, job, passthrough(job.glb));
         });
     }
-    if (queue.length === 0 && workers.length > 0) scheduleIdleTrim();
   };
   const prepasser = {
     get usingWorker() { return !unavailable && workers.length > 0; },
@@ -170,7 +141,6 @@ export function createGlbPrepasser(options = {}) {
         pump();
       });
     },
-    trimIdleWorkers,
     dispose: retire,
   };
   return prepasser;

@@ -732,7 +732,7 @@ try {
     const S = window.SF.state; const v = (S.settings && S.settings.video) || {}; const r = S.render && S.render.renderer;
     return { gpu: S.render.gpu || null, canvas: r && r.domElement ? [r.domElement.width, r.domElement.height] : null, pixelRatio: r && r.getPixelRatio ? r.getPixelRatio() : null,
       frameCap: S.render.frameCap, displayHz: S.render.displayHz || null, focused: document.hasFocus(), visibility: document.visibilityState,
-      simLane: window.SF.ctx?.simLane ?? null,
+      pictureHost: new URLSearchParams(location.search).get('pictureHost'), workerPicture: !!(S.render.workerPicture || S.render.pictureWorker), simLane: window.SF.ctx?.simLane ?? null,
       renderGraphUnavailable: S.render.renderGraphUnavailable === true,
       video: { qualityMode: v.qualityMode, qualityPreset: v.qualityPreset, frameCap: v.frameCap, renderScale: v.renderScale, dynamicResolution: v.dynamicResolution, bloom: v.bloom, shadows: v.shadows,
         pixelRatioCap: v.pixelRatioCap, vsync: v.vsync, renderGraph: v.renderGraph, particleQuality: v.particleQuality, postFx: v.postFx, nocturne: v.nocturne },

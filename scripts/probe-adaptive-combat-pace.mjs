@@ -37,6 +37,7 @@ import { consumePageConditionValue, installCspSafePlaywrightPolling } from './li
 import { PRESS_THROUGH_SCREENS } from './lib/playHand.mjs';
 import { startSimulationWorkerProfile } from './lib/workerCpuProfile.mjs';
 import { startBoundedDiagnosticTrace } from './lib/boundedDiagnosticTrace.mjs';
+import { workerSchedulerFlowEvents } from './lib/workerSchedulerFlows.mjs';
 import { bootToMenu } from './player-truth/routes.mjs';
 
 const args = process.argv.slice(2);
@@ -55,10 +56,14 @@ const deliveryTrace = args.includes('--delivery-trace');
 if (deliveryTrace && !transfer) throw new Error('--delivery-trace requires --transfer');
 const adaptiveOnly = args.includes('--adaptive-only');
 const liveProfile = args.includes('--live-profile');
+const profileWorkerPicture = args.includes('--profile-worker-picture');
 const timelineProfile = args.includes('--timeline-profile');
+if (profileWorkerPicture && !liveProfile) throw new Error('--profile-worker-picture requires --live-profile');
 const baselineSource = args.find(arg => arg.startsWith('--baseline-source='))?.slice(18);
 const candidateSource = args.find(arg => arg.startsWith('--candidate-source='))?.slice(19);
-if (candidateSource && !baselineSource) throw new Error('--candidate-source requires a matched --baseline-source');
+if (candidateSource && !baselineSource && !args.includes('--worker-picture-profile')) {
+  throw new Error('--candidate-source requires a matched --baseline-source or a single --worker-picture-profile');
+}
 const rigidNormalWitness = args.includes('--rigid-normal-witness');
 const renderReplay = args.includes('--compiled-world-replay') ? 'compiledWorld'
   : args.includes('--ao-format') ? 'aoFormat'
@@ -70,15 +75,110 @@ const arrivalWitness = args.includes('--arrival-witness');
 if (rigidNormalWitness && (!baselineSource || !candidateSource || arrivalWitness || renderReplay || liveProfile)) {
   throw new Error('--rigid-normal-witness requires two explicit steady source arms');
 }
+// The worker-picture render route was deleted (doc 23 R20). These flags drove it.
+{
+  const removed = ['--worker-picture-comparison', '--worker-picture-source-pair', '--deep-stream-witness', '--packet-window', '--packet-frame-owner-pair', '--swarm-window-handback', '--packet-handback', '--trace-window-handback', '--worker-picture-profile', '--worker-picture-profile-proto', '--profile-worker-picture', '--prepare-worker-shadow-depth', '--prepare-worker-normal-programs']
+    .filter(flag => args.includes(flag));
+  if (removed.length) throw new Error(`${removed.join(', ')}: the worker-picture route no longer exists`);
+}
 const exactProgramComparison = args.includes('--exact-program-comparison');
 const compiledWorldComparison = args.includes('--compiled-world-comparison');
 const coveredReplyComparison = args.includes('--covered-reply-comparison');
-if ([exactProgramComparison, compiledWorldComparison, coveredReplyComparison].filter(Boolean).length > 1) {
+const workerPictureComparison = args.includes('--worker-picture-comparison');
+const workerPictureSourcePair = args.includes('--worker-picture-source-pair');
+const deepStreamWitness = args.includes('--deep-stream-witness');
+const packetWindow = args.includes('--packet-window');
+if (packetWindow && !deepStreamWitness) throw new Error('--packet-window requires --deep-stream-witness');
+const packetFrameOwnerPair = args.includes('--packet-frame-owner-pair');
+if (packetFrameOwnerPair && (!packetWindow || !deepStreamWitness || baselineSource || candidateSource
+    || exactProgramComparison || compiledWorldComparison || coveredReplyComparison || workerPictureComparison
+    || workerPictureSourcePair || deliveryTrace
+    || ['--repeat-steady', '--diagnostic-1024'].some(flag => args.includes(flag)))) {
+  throw new Error('--packet-frame-owner-pair requires --packet-window --deep-stream-witness and a single unmodified source');
+}
+const swarmWindowHandback = args.includes('--swarm-window-handback');
+const packetHandback = args.includes('--packet-handback');
+if (packetHandback && !swarmWindowHandback) throw new Error('--packet-handback requires --swarm-window-handback');
+const traceWindowHandback = args.includes('--trace-window-handback');
+if (traceWindowHandback && !swarmWindowHandback) throw new Error('--trace-window-handback requires --swarm-window-handback');
+const deepIndexArg = args.find(arg => arg.startsWith('--deep-stream-index='))?.slice('--deep-stream-index='.length);
+if (deepIndexArg !== undefined && (!deepStreamWitness || !/^\d{1,2}$/.test(deepIndexArg))) {
+  throw new Error('--deep-stream-index requires --deep-stream-witness and a zero-based index');
+}
+const checkpointRangeArg = args.find(arg => arg.startsWith('--checkpoint-range='))?.slice('--checkpoint-range='.length);
+if (checkpointRangeArg !== undefined && (!deepStreamWitness || !/^\d+:\d+$/.test(checkpointRangeArg))) {
+  throw new Error('--checkpoint-range requires --deep-stream-witness and first:last authority ticks');
+}
+const referenceCheckpointRange = checkpointRangeArg?.split(':').map(Number);
+if (swarmWindowHandback && (!hardware || !args.includes('--full-buffer') || tape.wave !== 32 || deepStreamWitness
+    || baselineSource || candidateSource || workerPictureComparison || workerPictureSourcePair
+    || liveProfile || timelineProfile || renderReplay || arrivalWitness || adaptiveOnly
+    || exactProgramComparison || compiledWorldComparison || coveredReplyComparison)) {
+  throw new Error('--swarm-window-handback requires a single full-buffer hardware Round 32 worker route');
+}
+if (deepStreamWitness && (!hardware || !args.includes('--full-buffer') || tape.seed !== 73311 || tape.wave !== 32
+    || arrivalWitness || renderReplay || liveProfile || timelineProfile || adaptiveOnly
+    || (workerPictureSourcePair ? !candidateSource : !!baselineSource || workerPictureComparison))) {
+  throw new Error('--deep-stream-witness requires the seed 73311 Round 32 tape, --hardware and --full-buffer');
+}
+let deepStreamExpected;
+let deepStreamComparisonSha256;
+if (deepStreamWitness) {
+  const witness = JSON.parse(await readFile(`${tapePath}.witness.json`, 'utf8'));
+  const arrival = witness.reinforcements?.find(row => row.index === Number(deepIndexArg ?? 3));
+  deepStreamComparisonSha256 = witness.comparisonSha256;
+  if (witness.tapeFileSha256 !== tapeSha256 || witness.seed !== tape.seed || witness.wave !== tape.wave
+      || !Number.isSafeInteger(witness.captureTickBase) || typeof arrival?.enemyId !== 'string'
+      || (deepIndexArg === undefined ? arrival.enemyId !== 'quiet_ghost'
+        : typeof deepStreamComparisonSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(deepStreamComparisonSha256))
+      || !Number.isSafeInteger(arrival.tapeTick) || arrival.tapeTick < 0 || arrival.tapeTick > tape.commands.at(-1).tick
+      || arrival.authorityTick !== witness.captureTickBase + arrival.tapeTick
+      || !Array.isArray(arrival.lives) || arrival.lives.length !== arrival.admitted || !arrival.lives.length || arrival.lives.length > 7
+      || arrival.lives.some(life => !Number.isSafeInteger(life.id) || life.id < 1
+        || !Number.isSafeInteger(life.occupantGeneration) || life.occupantGeneration < 1)
+      || new Set(arrival.lives.map(life => life.id)).size !== arrival.lives.length) {
+    throw new Error('The authority witness does not identify the requested exact reinforcement for the tape');
+  }
+  deepStreamExpected = { ...arrival, lives: arrival.lives.map(({ id, occupantGeneration }) => ({ id, generation: occupantGeneration })) };
+}
+const requireActiveRigidBatch = args.includes('--require-active-rigid-batch');
+const requireNativeHdrClear = args.includes('--require-native-hdr-clear');
+if (requireActiveRigidBatch && (!workerPictureSourcePair || !candidateSource || !args.includes('--reverse'))) {
+  throw new Error('--require-active-rigid-batch needs a candidate-first worker picture source pair');
+}
+if (requireNativeHdrClear && (!workerPictureSourcePair || !candidateSource || !args.includes('--reverse'))) {
+  throw new Error('--require-native-hdr-clear needs a candidate-first worker picture source pair');
+}
+if (workerPictureSourcePair && (!baselineSource || workerPictureComparison || liveProfile || timelineProfile
+    || renderReplay || arrivalWitness || adaptiveOnly)) {
+  throw new Error('--worker-picture-source-pair requires a baseline source and two untraced steady fight arms');
+}
+const workerPictureProfile = args.includes('--worker-picture-profile');
+const workerPictureProfileProto = args.includes('--worker-picture-profile-proto');
+const prepareWorkerShadowDepth = args.includes('--prepare-worker-shadow-depth');
+const prepareWorkerNormals = args.includes('--prepare-worker-normal-programs');
+const pictureProfileTickArg = args.find(arg => arg.startsWith('--worker-picture-profile-from-tick='));
+const pictureProfileTick = pictureProfileTickArg == null ? null : Number(pictureProfileTickArg.split('=')[1]);
+if (pictureProfileTickArg && (!workerPictureProfile || !Number.isSafeInteger(pictureProfileTick) || pictureProfileTick < 1)) {
+  throw new Error('--worker-picture-profile-from-tick needs --worker-picture-profile and a positive tick');
+}
+if (workerPictureProfile && !workerPictureComparison) {
+  throw new Error('--worker-picture-profile requires --worker-picture-comparison');
+}
+if (workerPictureProfileProto && (!workerPictureProfile || pictureProfileTick == null)) {
+  throw new Error('--worker-picture-profile-proto requires --worker-picture-profile and --worker-picture-profile-from-tick');
+}
+if ((prepareWorkerShadowDepth || prepareWorkerNormals)
+    && (!(workerPictureProfile || deepStreamWitness) || !hardware || !args.includes('--full-buffer'))) {
+  throw new Error('Worker shader preparation trials require a full-buffer hardware worker profile or Deep witness');
+}
+if ([exactProgramComparison, compiledWorldComparison, coveredReplyComparison, workerPictureComparison].filter(Boolean).length > 1) {
   throw new Error('Compare one runtime change per pair');
 }
 const renderSwitch = compiledWorldComparison ? 'compiledWorldDrawCommands'
   : exactProgramComparison ? 'exactPresentedProgramSelection'
-    : coveredReplyComparison ? 'deferCoveredReplyPlayback' : null;
+    : coveredReplyComparison ? 'deferCoveredReplyPlayback'
+      : workerPictureComparison ? 'workerPictureHost' : null;
 const arrivalPlace = args.find(arg => arg.startsWith('--arrival-place='))?.slice('--arrival-place='.length) || null;
 if (arrivalWitness && (!hardware || !args.includes('--full-buffer') || liveProfile || renderReplay)) {
   throw new Error('--arrival-witness requires --hardware --full-buffer and a live tape without profiling or render replay');
@@ -102,10 +202,16 @@ const viewport = fullBuffer ? { width: 1536, height: 864 }
 const deviceScaleFactor = fullBuffer ? 1.25 : 1;
 const report = { tape: tapePath, tapeSha256,
   seed: tape.seed, wave: tape.wave, viewport, deviceScaleFactor, requestedBackend: hardware ? 'D3D11' : 'SwiftShader',
-  transport: transfer ? 'transfer' : 'shared', liveProfile, timelineProfile, deliveryTrace, rigidNormalWitness,
-  baselineSource, candidateSource, renderSwitch,
+  transport: transfer ? 'transfer' : 'shared', liveProfile, profileWorkerPicture, timelineProfile, deliveryTrace, rigidNormalWitness,
+  baselineSource, candidateSource, renderSwitch, workerPictureSourcePair, workerPictureProfile, pictureProfileTick,
+  workerPictureProfileProto, prepareWorkerShadowDepth, prepareWorkerNormals, swarmWindowHandback, packetHandback,
   status: 'running', arms: [] };
 if (arrivalWitness) report.arrivalWitness = { timingScored: false, source: 'accepted-combat-actors' };
+if (deepStreamWitness) report.deepStreamWitness = { expected: deepStreamExpected, comparisonSha256: deepStreamComparisonSha256, cadenceScored: false };
+if (referenceCheckpointRange) report.referenceCheckpointRange = referenceCheckpointRange;
+if (traceWindowHandback) report.handbackTrace = { cadenceScored: false };
+if (packetWindow) report.pictureHost = 'window-packet';
+if (packetFrameOwnerPair) report.packetFrameOwnerPair = { candidateQuery: 'driveFlightFromWindowFrame=1' };
 const { chromium } = await loadPlaywright({ disposableScratch: true });
 process.env.SPACEFACE_TEST_VISIBLE = '0';
 await mkdir(output, { recursive: true });
@@ -151,6 +257,62 @@ async function captureReferenceTimeline(page, arm) {
     await writeFile(join(output, file), JSON.stringify({ traceEvents: trace.events }));
     return { file, eventCount: trace.events.length, sourceBytes: trace.bytes, start, end };
   } finally {
+    await cdp.detach().catch(() => {});
+  }
+}
+
+async function captureWorkerPictureTimeline(browser, arm, released, triggerTick) {
+  const cdp = await browser.newBrowserCDPSession();
+  let timer;
+  const schedulerInputCounts = { scheduleTask: 0, runTaskFinish: 0 };
+  try {
+    // Keep Viz issue/send/receive and command-buffer waits in the same trace.
+    // The all-thread toplevel category can fill the buffer before the hitch.
+    const finish = await startBoundedDiagnosticTrace(cdp, [
+      'blink.user_timing', 'blink', 'viz', 'graphics.pipeline', 'gpu', 'disabled-by-default-v8.gc',
+      ...(workerPictureProfileProto ? ['toplevel.flow'] : []),
+    ], {
+      // Native Viz and GPU events filled Chromium's 4 MiB recorder in a 3.2 s span.
+      maxBytes: 32 * 1024 * 1024, maxEvents: 32_000, bufferSizeInKb: 12 * 1024, requirePageEndMark: false,
+      streamFormat: workerPictureProfileProto ? 'proto' : 'json',
+      selectEvents: workerPictureProfileProto ? undefined : events => {
+        for (const event of events) {
+          if (event.name === 'Scheduler::ScheduleTask') schedulerInputCounts.scheduleTask++;
+          if (event.name === 'Scheduler::RunTask' && event.ph === 'f') schedulerInputCounts.runTaskFinish++;
+        }
+        const schedulerFlows = workerSchedulerFlowEvents(events);
+        return events.filter(event => event.ph === 'M' || event.name?.startsWith('sf.picture.')
+          || event.name?.startsWith('sf.authority.')
+          || event.name?.includes('BeginFrame') || event.name?.includes('OffscreenCanvas')
+          || event.name === 'Graphics.Pipeline' || event.name === 'SendBeginFrameDecision'
+          || schedulerFlows.endpoints.has(event)
+          || (event.ph === 'X' && event.dur >= 500 && (
+            /^(?:GLES2(?:Implementation)?|WebGL\w*|CommandBufferStub)::/.test(event.name ?? '')
+            || /CommandBuffer.*(?:Wait|Finish)|Scheduler::RunTask|SwapBuffers/.test(event.name ?? '')
+          ))
+          || event.cat === 'disabled-by-default-v8.gc').map(event => {
+          const producer = schedulerFlows.producers.get(event);
+          return producer ? { ...event, args: { ...event.args, sfSchedulerEnqueue: producer } } : event;
+        });
+      },
+    });
+    const boundary = await Promise.race([released, new Promise(resolve => {
+      timer = setTimeout(() => resolve('capture-boundary'), pictureProfileTick == null ? 5500 : 3200);
+    })]);
+    const trace = await finish();
+    if (workerPictureProfileProto) {
+      const file = `${arm.label}-worker-timeline.pftrace`;
+      await writeFile(join(output, file), trace.nativeTrace);
+      return { file, boundary, triggerTick, sourceBytes: trace.bytes, format: 'proto', analysis: 'offline' };
+    }
+    const file = `${arm.label}-worker-timeline.json`;
+    await writeFile(join(output, file), JSON.stringify({ traceEvents: trace.events }));
+    return { file, boundary, triggerTick, eventCount: trace.events.length, sourceBytes: trace.bytes,
+      schedulerInputCounts,
+      workerSubmitObserved: trace.events.some(event => event.name === 'sf.picture.submit'),
+      pageReleaseObserved: trace.events.some(event => event.name === 'sf.picture.window.recovering') };
+  } finally {
+    clearTimeout(timer);
     await cdp.detach().catch(() => {});
   }
 }
@@ -667,6 +829,107 @@ function readReferencePictureStamp() {
   };
 }
 
+function readWorkerReferencePictureStamp(hold = false) {
+  const { state, ctx, registry } = window.SF;
+  if (hold === true) ctx.timeEffects.set('probe:reference-picture', { scale: 0 });
+  const canvas = document.getElementById('gl-canvas');
+  const receipt = state.render.workerPicture?.receipt;
+  if (state.mode !== 'flight' || (hold?.running !== true && state.timeScale !== 0) || !canvas?.isConnected
+      || canvas === registry.get('render').renderer?.domElement
+      || !receipt?.cameraFrame || !Number.isSafeInteger(receipt.coverageTick)
+      || document.querySelector('#sf-world-hold, #sf-focus-pause')
+      || state.render.contextRecovery?.pending) return null;
+  return {
+    tick: state.tick, coverageTick: receipt.coverageTick, frame: receipt.presentationSequence,
+    epoch: receipt.epoch, admission: receipt.admissionGeneration, lifecycle: receipt.lifecycleGeneration,
+    playerId: receipt.playerId, camera: receipt.cameraFrame, viewport: receipt.viewportRevision,
+    cssSize: [canvas.clientWidth, canvas.clientHeight],
+  };
+}
+
+async function captureDeepStreamPicture(page, arm, trigger) {
+  const file = `${arm.label}-stream-${deepStreamExpected.index}.png`;
+  const result = arm.deepStream.frame = { file, trigger, status: 'pending' };
+  try {
+    const stamp = () => page.evaluate(readWorkerReferencePictureStamp, { running: true });
+    result.before = await withinProbeTime('Read streaming reinforcement picture', 2500, stamp);
+    if (!result.before || result.before.coverageTick < trigger.coverageTick
+        || result.before.coverageTick > trigger.coverageTick + 24) {
+      throw new Error('The mounted picture was outside the reinforcement capture window');
+    }
+    await withinProbeTime('Capture streaming reinforcement', 5000, () =>
+      page.screenshot({ path: join(output, file), timeout: 4500 }));
+    result.after = await withinProbeTime('Read picture after streaming capture', 2500, stamp);
+    const { before, after } = result;
+    if (!after || after.epoch !== before.epoch || after.admission !== before.admission
+        || after.lifecycle !== before.lifecycle || after.viewport !== before.viewport
+        || after.playerId !== before.playerId || after.frame < before.frame
+        || after.coverageTick < before.coverageTick || after.coverageTick > trigger.coverageTick + 24) {
+      throw new Error('The streaming picture changed owner or left the capture window');
+    }
+    result.status = 'nearby-bracketed';
+    result.sameCoverage = before.coverageTick === trigger.coverageTick && after.coverageTick === trigger.coverageTick;
+    result.sameNativeFrame = before.frame === trigger.presentationSequence && after.frame === trigger.presentationSequence;
+  } catch (error) {
+    result.status = 'unverified';
+    result.reason = error.message;
+  }
+}
+
+function assessDeepStream(arm) {
+  const { pictures = [], submissions = [], truncated = false } = arm.deepStream ?? {};
+  const expectedBirthTick = deepStreamExpected.authorityTick;
+  const sameSubmission = (picture, receipt) => picture?.epoch === receipt.epoch
+    && picture.coverageTick === receipt.coverageTick && picture.packetSequence === receipt.packetSequence
+    && picture.presentationSequence === receipt.presentationSequence;
+  const lives = deepStreamExpected.lives.map(({ id, generation }) => {
+    const records = pictures.filter(picture => picture.id === id && picture.generation === generation);
+    const selected = records.find(picture => picture.disposition === 'selected');
+    // Membership is logged before the renderer knows camera or per-life readiness.
+    // A culled frame doesn't require color. An indeterminate earlier attempt can't prove continuity.
+    const firstVisibleIndex = records.findIndex(picture => picture.eligibility === 'visible');
+    const firstVisible = records[firstVisibleIndex];
+    const earlierUnknown = records.slice(0, firstVisibleIndex < 0 ? records.length : firstVisibleIndex)
+      .some(picture => picture.disposition !== 'selected' && picture.eligibility !== 'culled');
+    const firstEligibleDraw = !earlierUnknown && firstVisible?.disposition === 'drawn'
+      && submissions.some(receipt => sameSubmission(firstVisible, receipt));
+    return { id, generation, firstEligibleDraw, earlierUnknown,
+      birthMatched: !!selected && selected.birthTick === expectedBirthTick && records.every(picture => picture.birthTick === expectedBirthTick),
+      selected, firstVisible, attempts: records.filter(picture => picture.disposition !== 'selected') };
+  });
+  return { expectedBirthTick, lives, allFirstEligibleDraws: !truncated && lives.every(life => life.birthMatched && life.firstEligibleDraw) };
+}
+
+async function captureWorkerReferencePicture(page, browser, arm) {
+  const file = `${arm.label}.png`;
+  arm.picture = { file, owner: 'worker', status: 'pending' };
+  try {
+    await withinProbeTime('Hold the completed reference fight', 3000, () =>
+      page.evaluate(readWorkerReferencePictureStamp, true));
+    await sampleBrowserProcessRoles(browser, arm, 'post-score-picture');
+    arm.picture.before = await withinProbeTime('Read worker picture before capture', 3000, () =>
+      page.evaluate(readWorkerReferencePictureStamp));
+    if (!arm.picture.before) throw new Error('The held reference has no visible worker receipt');
+    await withinProbeTime('Capture worker compositor PNG', 12_000, () =>
+      page.screenshot({ path: join(output, file), timeout: 11_000 }));
+    arm.picture.status = 'captured-unbracketed';
+    const after = arm.picture.after = await withinProbeTime('Read worker picture after capture', 4000, () =>
+      page.evaluate(readWorkerReferencePictureStamp));
+    const before = arm.picture.before;
+    if (!after || before.epoch !== after.epoch || before.admission !== after.admission
+        || before.lifecycle !== after.lifecycle || before.playerId !== after.playerId
+        || before.viewport !== after.viewport || before.cssSize.some((size, i) => size !== after.cssSize[i])
+        || after.coverageTick < before.coverageTick) throw new Error('Worker picture ownership changed during capture');
+    arm.picture.status = 'captured-bracketed';
+    arm.picture.sameHeldSample = before.coverageTick === after.coverageTick
+      && before.tick === before.coverageTick && after.tick === after.coverageTick
+      && JSON.stringify(before.camera) === JSON.stringify(after.camera);
+  } finally {
+    await withinProbeTime('Release reference picture hold', 1000, () =>
+      page.evaluate(() => window.SF.ctx.timeEffects.clear('probe:reference-picture'))).catch(() => {});
+  }
+}
+
 function compareObservedArt(baseline, candidate) {
   const first = baseline?.artResponses?.revisions || {};
   const second = candidate?.artResponses?.revisions || {};
@@ -744,10 +1007,11 @@ async function captureRenderReplay(page, arm, mode = renderReplay, visualOnly = 
 async function startLiveProfiles(page, arm) {
   const receipt = () => page.evaluate(() => {
     const { state } = window.SF;
-    const gl = state.render.renderer.getContext();
+    const worker = state.render.workerPicture;
+    const gl = worker ? null : state.render.renderer.getContext();
     return { wallMs: performance.timeOrigin + performance.now(), tick: state.tick, mode: state.mode,
-      phase: state.run.phase, pictureOwner: 'window',
-      buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight],
+      phase: state.run.phase, pictureOwner: worker ? 'worker' : 'window',
+      buffer: worker ? state.render.workerPictureDevice?.buffer ?? null : [gl.drawingBufferWidth, gl.drawingBufferHeight],
       worldSubmittedFrames: state.render.worldSubmittedFrames };
   });
   const cdp = await page.context().newCDPSession(page);
@@ -800,6 +1064,9 @@ async function sampleBrowserProcessRoles(browser, arm, stage) {
 
 async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
   const arm = { label, adaptive, errors: [] };
+  if (packetFrameOwnerPair) arm.requestedWindowFrameOwner = label === 'candidate';
+  const workerPicture = swarmWindowHandback || deepStreamWitness || profileWorkerPicture || workerPictureSourcePair
+    || (workerPictureComparison && label === 'candidate');
   if (renderSwitch) arm.renderSwitchEnabled = label === 'candidate';
   if (exactProgramComparison) arm.exactProgramSelection = label === 'candidate';
   report.arms.push(arm);
@@ -810,10 +1077,16 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
   let browserServer;
   let page;
   let stopProfiles;
+  let pictureTimeline;
+  let deepPicture;
+  const pictureTimelineStarted = workerPictureProfile ? Promise.withResolvers() : null;
   let laterCompositorPicture;
   try {
     server = await startBenchServer({ sourceOverlay });
     const launchUrl = new URL(server.baseUrl);
+    if (workerPicture) launchUrl.searchParams.set('pictureHost', packetWindow ? 'window-packet' : 'worker');
+    if (packetHandback) launchUrl.searchParams.set('packetHandback', '1');
+    if (arm.requestedWindowFrameOwner) launchUrl.searchParams.set('driveFlightFromWindowFrame', '1');
     browserServer = await chromium.launchServer({ headless: true, host: '127.0.0.1', channel: 'chromium', args: [
       '--disable-background-timer-throttling', '--use-gl=angle',
       ...(hardware ? ['--use-angle=d3d11', '--enable-gpu', '--disable-software-rasterizer']
@@ -861,9 +1134,10 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
     const profile = { video: settings.video, gameplay: {
       adaptiveCombatPace: adaptive, gameSpeed: 1, stuntMoments: 'flow', pauseOnFocusLoss: false,
     }, accessibility: { firstLightOffered: true } };
-    await page.addInitScript(({ tape, profile, renderSwitch, renderSwitchEnabled }) => {
+    await page.addInitScript(({ tape, referenceCheckpointRange, profile, renderSwitch, renderSwitchEnabled, workerPictureProfile }) => {
       localStorage.setItem('sf.settings.profile.v1', JSON.stringify({ version: 1, settings: profile }));
       sessionStorage.setItem('sf.cinematicSeen', '1');
+      if (workerPictureProfile) sessionStorage.setItem('sf.directiveMarks', '1');
       if (renderSwitch) {
         window.__sfRfx = { ...window.__sfRfx, [renderSwitch]: renderSwitchEnabled };
       }
@@ -871,21 +1145,64 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
       Worker.prototype.postMessage = function (message, ...options) {
         if (message?.kind === 'init' && message.profile === 'production' && message.clockMode === 'worker-local') {
           Worker.prototype.postMessage = post;
-          if (tape) message = { ...message, referenceInputTape: tape };
+          if (tape) message = { ...message, referenceInputTape: tape, referenceCheckpointRange };
           window.__adaptivePaceTapeSent = !!tape;
           window.__referenceWorkerBootSeed = message.seed;
         }
         return Reflect.apply(post, this, [message, ...options]);
       };
-    }, { tape, profile,
-      renderSwitch: renderReplay === 'compiledWorld' ? 'compiledWorldDrawCommands' : renderSwitch,
+    }, { tape: swarmWindowHandback ? null : tape, referenceCheckpointRange, profile, workerPictureProfile,
+      renderSwitch: renderReplay === 'compiledWorld' ? 'compiledWorldDrawCommands' : workerPictureComparison ? null : renderSwitch,
       renderSwitchEnabled: renderReplay === 'compiledWorld' || arm.renderSwitchEnabled });
 
     await bootToMenu(page, launchUrl.href, (name, ok) => console.log(label, name, ok));
     await sampleBrowserProcessRoles(browser, arm, 'menu');
+    if (workerPicture) {
+      arm.pictureTransitions = [];
+      const release = Promise.withResolvers();
+      await page.exposeBinding('__sfReferencePictureTransition', (_source, transition) => {
+        if (transition.rigidBatchCoverage) arm.rigidBatchCoverage = transition.rigidBatchCoverage;
+        if (arm.pictureTransitions.length >= 24) return;
+        const event = { utc: new Date().toISOString(), ...transition };
+        arm.pictureTransitions.push(event);
+        if (workerPictureProfile) {
+          const startStatus = pictureProfileTick == null ? 'worker' : 'profile-window';
+          if (event.status === startStatus) {
+            pictureTimeline ??= captureWorkerPictureTimeline(browser, arm, release.promise, event.tick)
+              .then(timeline => { arm.workerTimeline = timeline; })
+              .catch(error => { arm.errors.push(`Worker timeline: ${error.message}`); });
+            pictureTimelineStarted.resolve();
+          } else if (event.status === 'recovering') {
+            release.resolve('worker-released');
+            pictureTimelineStarted.resolve();
+          }
+        }
+        return appendFile(join(output, `${label}-picture-transitions.ndjson`), JSON.stringify(event) + '\n');
+      });
+    }
+    if (deepStreamWitness) {
+      arm.deepStream = { pictures: [], submissions: [], frame: null };
+      await page.exposeBinding('__sfDeepStreamWitness', (_source, event) => {
+        const witness = arm.deepStream;
+        if (event.stage === 'picture') {
+          if (witness.pictures.length < 96) witness.pictures.push(event);
+          else witness.truncated = true;
+        }
+        if (event.stage === 'mounted') {
+          if (witness.submissions.length >= 96) {
+            witness.truncated = true;
+            return;
+          }
+          witness.submissions.push(event);
+          if (!deepPicture) deepPicture = captureDeepStreamPicture(page, arm, event);
+        }
+      });
+    }
     if (arrivalWitness) await page.evaluate(installArrivalWitness, { wave: tape.wave, placeId: arrivalPlace });
     arm.launch = await page.evaluate(async ({
-      seed, wave, arrivalWitness, deliveryTrace, timelineProfile,
+      seed, wave, arrivalWitness, deliveryTrace, timelineProfile, workerPicture, workerPictureProfile, pictureProfileTick,
+      prepareWorkerShadowDepth, prepareWorkerNormals,
+      streamWitnessLives,
     }) => {
       const sf = window.SF;
       const L = await import('/src/ui/crucibleLaunch.js');
@@ -904,6 +1221,48 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
       };
       const samples = window.__adaptivePaceFrames = [];
       const deliveries = deliveryTrace ? (window.__referenceCombatDeliveries = []) : null;
+      const streamPictures = [];
+      if (streamWitnessLives) {
+        state.render.foundryStreamWitnessLives = streamWitnessLives;
+        state.render.observeFoundryStreamWitness = event => {
+          if (event?.stage !== 'picture' || !streamWitnessLives.some(life => life.id === event.id && life.generation === event.generation)) return;
+          window.__sfDeepStreamWitness(event).catch(() => {});
+          if (event.disposition === 'drawn' && event.eligibility === 'visible' && streamPictures.length < 96) {
+            streamPictures.push(event);
+          }
+        };
+      }
+      if (workerPicture) {
+        let profileTriggered = pictureProfileTick == null;
+        state.render.traceWorkerPictureTimeline = workerPictureProfile;
+        if (prepareWorkerShadowDepth) state.render.prepareWorkerShadowDepth = true;
+        if (prepareWorkerNormals) state.render.prepareWorkerNormals = true;
+        state.render.observeWorkerPictureStatus = update => {
+          if (workerPictureProfile) {
+            const name = 'sf.picture.window.' + update.status;
+            performance.mark(name, { detail: { tick: update.tick, ...update.stall } });
+            performance.clearMarks(name);
+          }
+          window.__sfReferencePictureTransition(update).catch(() => {});
+        };
+        state.render.observeWorkerPicture = receipt => {
+          if (state.run?.wave !== wave || state.render.flightVeilHoldsSim) return;
+          if (!profileTriggered && receipt.coverageTick >= pictureProfileTick) {
+            profileTriggered = true;
+            state.render.observeWorkerPictureStatus({ status: 'profile-window', tick: receipt.coverageTick });
+          }
+          if (state.run.phase !== 'active') return;
+          const streamHit = streamPictures.find(picture => picture.epoch === receipt.epoch && picture.coverageTick === receipt.coverageTick
+            && picture.packetSequence === receipt.sequence && picture.presentationSequence === receipt.presentationSequence);
+          if (streamHit) {
+            window.__sfDeepStreamWitness({ stage: 'mounted', epoch: receipt.epoch, coverageTick: receipt.coverageTick,
+              packetSequence: receipt.sequence, presentationSequence: receipt.presentationSequence }).catch(() => {});
+          }
+          const covered = !!document.getElementById('sf-world-hold');
+          samples.push({ at: receipt.submittedAtMs - performance.timeOrigin, tick: receipt.coverageTick,
+            scale: state.timeScale, cue: state.render.combatPaceVignette || 0, covered, owner: 'worker' });
+        };
+      }
       let lastDeliverySampleAt = -Infinity;
       if (!arrivalWitness) {
         renderer.drawPreparedFrame = function (...args) {
@@ -947,9 +1306,10 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
         ...(wave > SWARM_WAVE_MAX ? { deepResume: true } : {}),
         settings: state.settings.gameplay.adaptiveCombatPace === true };
     }, {
-      seed: tape.seed, wave: tape.wave, arrivalWitness, deliveryTrace, timelineProfile,
+      seed: tape.seed, wave: tape.wave, arrivalWitness, deliveryTrace, timelineProfile, workerPicture, workerPictureProfile,
+      pictureProfileTick, prepareWorkerShadowDepth, prepareWorkerNormals, streamWitnessLives: deepStreamExpected?.lives,
     });
-    if (arm.launch.tapeSent !== true || arm.launch.lane !== 'worker' || arm.launch.settings !== adaptive
+    if (arm.launch.tapeSent !== !swarmWindowHandback || arm.launch.lane !== 'worker' || arm.launch.settings !== adaptive
       || arm.launch.isolated === transfer) throw new Error(`Wrong browser route: ${JSON.stringify(arm.launch)}`);
 
     arm.stage = 'entering-round';
@@ -958,15 +1318,16 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
     let active = false;
     while (Date.now() < launchDeadline) {
       const budget = Math.min(15_000, Math.max(1, launchDeadline - Date.now()));
-      const { active: ready, ...transition } = await withinProbeTime('Round entry page query', budget, () => page.evaluate(({ wave }) => {
+      const { active: ready, ...transition } = await withinProbeTime('Round entry page query', budget, () => page.evaluate(({ wave, workerPicture }) => {
         const state = window.SF.state;
         const overlay = document.getElementById('boot-overlay');
         return { active: state.mode === 'flight' && state.run?.phase === 'active' && state.run.wave === wave
-            && !state.render.flightVeilHoldsSim,
+            && (!workerPicture || !!state.render.workerPicture && !state.render.flightVeilHoldsSim),
           mode: state.mode, tick: state.tick, phase: state.run?.phase ?? null, wave: state.run?.wave ?? null,
           loadingStage: overlay?.dataset.loadingStage ?? null,
-          failure: window.__readReferenceFightFailure() };
-      }, { wave: tape.wave }));
+          failure: window.__readReferenceFightFailure() ?? (workerPicture && state.render.workerPictureStatus?.status === 'window'
+            ? state.render.workerPictureStatus.reason : null) };
+      }, { wave: tape.wave, workerPicture }));
       if (JSON.stringify(transition) !== JSON.stringify(arm.transition)) {
         arm.transition = transition;
         await writeReport();
@@ -980,9 +1341,26 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
       await new Promise(resolve => setTimeout(resolve, 500));
     }
     if (!active) throw new Error('Reference round did not reach active flight before the launch deadline');
+    if (packetWindow) {
+      arm.launch.pictureHost = await page.evaluate(() => window.SF.state.render.workerPicture?.hostKind ?? null);
+      if (arm.launch.pictureHost !== 'window-packet') throw new Error('The native packet window did not own the active picture');
+    }
     arm.stage = 'reference-fight';
     await sampleBrowserProcessRoles(browser, arm, 'active');
     await writeReport();
+    if (swarmWindowHandback) {
+      arm.stage = 'swarm-window-handback';
+      throw new Error('The worker-picture route no longer exists');
+      arm.stage = 'handback-captured';
+      return arm;
+    }
+    if (workerPictureProfile) {
+      await withinProbeTime('Read worker profile boundary', 20_000, () => pictureTimelineStarted.promise);
+      await pictureTimeline;
+      arm.stage = arm.workerTimeline?.format === 'proto' ? 'captured-native'
+        : arm.workerTimeline?.workerSubmitObserved ? 'attributed' : 'trace-failed';
+      return arm;
+    }
     if (timelineProfile) {
       try { arm.timeline = await captureReferenceTimeline(page, arm); }
       catch (error) { arm.errors.push(`Timeline: ${error.message}`); }
@@ -1001,13 +1379,16 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
       return arm;
     }
     if (liveProfile) stopProfiles = await startLiveProfiles(page, arm);
-    const completed = await withinProbeTime('Reference fight wait', 150_000, () => page.waitForFunction(({ wave, ticks }) => {
+    const completed = await withinProbeTime('Reference fight wait', 150_000, () => page.waitForFunction(({ wave, ticks, workerPicture }) => {
       const failure = window.__readReferenceFightFailure();
       if (failure) return failure;
       const state = window.SF.state;
+      if (workerPicture && !state.render.workerPicture) {
+        return `Worker picture released at tick ${state.tick} (${state.render.workerPictureStatus?.reason ?? 'unknown'})`;
+      }
       return state.run?.wave === wave && (state.mode === 'flight' && state.run.phase === 'active' && state.tick > ticks
         || !!document.querySelector('.sf-runover__again')?.offsetParent);
-    }, { wave: tape.wave, ticks: tape.commands.at(-1).tick + 135 }, { timeout: 150_000, polling: 500 })
+    }, { wave: tape.wave, ticks: tape.commands.at(-1).tick + 135, workerPicture }, { timeout: 150_000, polling: 500 })
       .then(consumePageConditionValue));
     if (typeof completed === 'string') throw new Error(completed);
     if (deepPicture) await deepPicture;
@@ -1018,42 +1399,51 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
     }
 
     arm.stage = 'reading-reference-result';
-    const end = await withinProbeTime('Read reference result', 15_000, () => page.evaluate(async ({ exactProgramComparison, coveredReplyComparison }) => {
+    const end = await withinProbeTime('Read reference result', 15_000, () => page.evaluate(async ({ exactProgramComparison, coveredReplyComparison, workerPicture }) => {
       const sf = window.SF;
       const reply = await sf.laneRpc('probeState', {});
       const { state } = sf;
       const { video } = state.settings;
       const owner = sf.registry.get('render');
       const gl = owner.renderer.getContext();
-      const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+      const debugInfo = workerPicture ? null : gl.getExtension('WEBGL_debug_renderer_info');
       const normalMaterial = exactProgramComparison && owner._renderGraph?.normalMaterial;
       const normalProps = normalMaterial ? owner.renderer.properties.get(normalMaterial) : null;
       const exactProgramSeen = !!normalProps?.__sfSelectedReadyProgram?.program
         && normalProps.__sfSelectedReadyProgram.program === normalProps.__sfSelectedReadyHandle;
       const timers = state.render.gpuTimers?.getCapability?.();
+      const workerDevice = workerPicture ? state.render.workerPictureDevice : null;
       const samples = window.__adaptivePaceFrames;
       const hudScope = sf.registry.get('ui')?.hud?.frameTasks?.stats().tasks.find(task => task.name === 'scope');
       return { proof: reply?.result?.referenceInputTape ?? null, origin: performance.timeOrigin,
         exactProgramSeen, gpuTimerActivity: timers ? { available: timers.available, status: timers.status,
           enabled: timers.enabled, armed: owner._gpuDrsArmed === true, counts: timers.queryCounts } : null,
-        backend: gl.getParameter(debugInfo?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER),
+        backend: workerPicture ? workerDevice?.renderer ?? null
+          : gl.getParameter(debugInfo?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER),
+        workerCoverage: workerPicture ? !!state.render.workerPicture && samples.every(sample => sample.owner === 'worker') : null,
+        rigidBatchCoverage: workerPicture ? state.render.workerPictureRigidBatch ?? null : null,
+        nativeHdrClear: workerPicture ? state.render.workerPictureNativeHdrClear ?? null : null,
         deliveries: window.__referenceCombatDeliveries ?? null, hudScope: hudScope ?? null,
         replyWork: coveredReplyComparison ? sf.simLaneDiag()?.replyOnFrame : null,
         rigidNormalDraws: owner.renderer.__sfRigidNormalDraws ?? 0,
         compiledWorldDraws: owner._renderGraph?._worldDrawCommands?.metrics ?? null,
         samples, quality: { preset: video.qualityPreset, scale: video.renderScale,
           resolutionDynamic: video.dynamicResolution, graph: video.renderGraph,
-          graphAvailable: !state.render.renderGraphUnavailable,
+          graphAvailable: workerPicture ? !!workerDevice : !state.render.renderGraphUnavailable,
           shadows: video.shadows, bloom: video.bloom,
           particles: video.particleQuality, frameCap: video.frameCap,
-          buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight] } };
-    }, { exactProgramComparison, coveredReplyComparison }));
+          buffer: workerPicture ? workerDevice?.buffer ?? null : [gl.drawingBufferWidth, gl.drawingBufferHeight] } };
+    }, { exactProgramComparison, coveredReplyComparison, workerPicture }));
     arm.proof = end.proof;
+    if (deepStreamWitness) arm.deepStream.assessment = assessDeepStream(arm);
     arm.backend = end.backend;
     arm.quality = end.quality;
     arm.gpuTimerActivity = end.gpuTimerActivity;
     arm.hudScope = end.hudScope;
     arm.rigidNormalDraws = end.rigidNormalDraws;
+    if (workerPicture) arm.workerCoverage = end.workerCoverage;
+    if (end.rigidBatchCoverage) arm.rigidBatchCoverage = end.rigidBatchCoverage;
+    if (end.nativeHdrClear) arm.nativeHdrClear = end.nativeHdrClear;
     if (coveredReplyComparison) arm.replyWork = end.replyWork;
     if (compiledWorldComparison) arm.compiledWorldDraws = end.compiledWorldDraws;
     if (exactProgramComparison) arm.exactProgramSeen = end.exactProgramSeen;
@@ -1067,7 +1457,9 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
     if (arrivalWitness) {
       try { laterCompositorPicture = await captureArrivalTapeBoundary(page, arm); }
       catch (error) { laterCompositorPicture = { status: 'unknown', reason: error.message }; }
-    } else await withinProbeTime('Capture reference picture', 15_000, async () => {
+    } else if (deepStreamWitness || workerPictureSourcePair) {
+      await captureWorkerReferencePicture(page, browser, arm);
+    } else if (!deepStreamWitness) await withinProbeTime('Capture reference picture', 15_000, async () => {
       if (isMatchedPair) arm.picture = { before: await page.evaluate(readReferencePictureStamp) };
       await page.screenshot({ path: join(output, `${label}.png`), timeout: 12_000 });
       if (arm.picture) arm.picture.after = await page.evaluate(readReferencePictureStamp);
@@ -1082,14 +1474,18 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
     arm.errors.push(error.message);
     console.error(label, error.message);
     if (arm.stage === 'entering-round' || arm.stage === 'reference-fight' || arm.stage === 'frozen-picture'
-) {
+        || arm.stage === 'swarm-window-handback') {
       const transition = await withinProbeTime('Failure state query', 3_000, () => page.evaluate(() => {
         const { state, loop } = window.SF;
         const overlay = document.getElementById('boot-overlay');
         const graphics = loop?.getDiagnostics?.()?.presentationFailure?.graphics ?? null;
         return { mode: state.mode, tick: state.tick, phase: state.run?.phase ?? null, wave: state.run?.wave ?? null,
           loadingStage: overlay?.dataset.loadingStage ?? null,
-          failure: window.__readReferenceFightFailure?.() ?? overlay?.dataset.startupFailure ?? null, graphics };
+          failure: window.__readReferenceFightFailure?.() ?? overlay?.dataset.startupFailure ?? null, graphics,
+          workerPicture: state.render.workerPictureStatus ?? null,
+          workerObservation: state.render.workerPictureObservation ?? null,
+          rigidBatchCoverage: state.render.workerPictureRigidBatch ?? null,
+          workerStall: state.render.workerPictureStall ?? null };
       })).catch(() => null);
       if (transition) arm.transition = transition;
       await writeReport();
@@ -1098,6 +1494,9 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
     }
   } finally {
     try {
+      if (deepPicture) await deepPicture;
+      if (deepStreamWitness && arm.deepStream) arm.deepStream.assessment = assessDeepStream(arm);
+      await pictureTimeline;
       await stopProfiles?.().catch(error => arm.errors.push(error.message));
       if (arrivalWitness && page) {
         try { arm.arrivalWitness = await saveArrivalWitness(page, arm); }
@@ -1127,6 +1526,8 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
 }
 
 const reverse = args.includes('--reverse');
+const isMatchedPair = Boolean(baselineSource || renderSwitch || packetFrameOwnerPair)
+  && !renderReplay && !liveProfile && !arrivalWitness && !workerPictureProfile;
 const fightKey = arm => arm.proof?.status === 'complete'
     && arm.proof.appliedCommands === tape.commands.length && arm.proof.totalCommands === tape.commands.length
   ? JSON.stringify([arm.proof.start.tick, arm.proof.start.sha256, arm.proof.start.rngState, arm.proof.start.weaponEntropy,
@@ -1135,10 +1536,11 @@ const fightKey = arm => arm.proof?.status === 'complete'
 const armCompleted = arm => !arm.errors.length
   && (arrivalWitness ? arm.proof?.status === 'complete' && arm.arrivalWitness?.status === 'observed'
     : !!arm.motion?.submissions);
-const isMatchedPair = Boolean(baselineSource || renderSwitch)
-  && !renderReplay && !liveProfile && !arrivalWitness;
-const order = baselineSource || renderSwitch ? (reverse ? ['candidate', 'baseline'] : ['baseline', 'candidate'])
-  : renderReplay || liveProfile || timelineProfile ? ['steady'] : adaptiveOnly ? ['adaptive']
+const packetPairAuthorityCovered = arm => !!fightKey(arm) && !!arm.motion?.submissions
+  && arm.workerCoverage === true && arm.proof.comparison.sha256 === deepStreamComparisonSha256;
+const order = workerPictureProfile ? ['candidate']
+  : baselineSource || renderSwitch || packetFrameOwnerPair ? (reverse ? ['candidate', 'baseline'] : ['baseline', 'candidate'])
+  : renderReplay || liveProfile || timelineProfile || deepStreamWitness || swarmWindowHandback ? ['steady'] : adaptiveOnly ? ['adaptive']
     : arrivalWitness ? ['steady'] : reverse ? ['adaptive', 'steady'] : ['steady', 'adaptive'];
 if (!baselineSource && !renderSwitch && order.length === 2 && args.includes('--repeat-steady')) {
   order.push('steady-repeat');
@@ -1151,20 +1553,60 @@ for (const label of order) {
     // Returning to game-lock ends the Windows job even if a browser child or server socket survived.
     process.exit(1);
   }
-  if (isMatchedPair && report.arms.length === 1 && (!armCompleted(arm) || !fightKey(arm))) {
+  if (isMatchedPair && report.arms.length === 1
+      && (packetFrameOwnerPair ? !packetPairAuthorityCovered(arm) : !armCompleted(arm) || !fightKey(arm))) {
     report.status = 'aborted';
+    await writeReport();
+    process.exit(1);
+  }
+  if (requireActiveRigidBatch && label === 'candidate' && !arm.rigidBatchCoverage?.activated) {
+    report.status = 'rigid-batch-not-exercised';
+    await writeReport();
+    process.exit(1);
+  }
+  if (requireNativeHdrClear && label === 'candidate' && !arm.nativeHdrClear) {
+    report.status = 'native-hdr-clear-not-exercised';
     await writeReport();
     process.exit(1);
   }
   await writeReport();
 }
-if (renderReplay) {
+if (deepStreamComparisonSha256) {
+  report.authorityMatched = report.arms.every(arm => arm.proof?.comparison?.sha256 === deepStreamComparisonSha256);
+}
+if (swarmWindowHandback) {
+  const [arm] = report.arms;
+  if (arm.windowHandback?.pass !== true || arm.errors.length
+      || arm.windowHandback.destination !== (packetHandback ? 'window-packet' : 'window-legacy')) process.exitCode = 1;
+} else if (workerPictureProfile) {
+  const timeline = report.arms[0].workerTimeline;
+  if (!(workerPictureProfileProto ? timeline?.format === 'proto' : timeline?.workerSubmitObserved)) process.exitCode = 1;
+} else if (renderReplay) {
   if (!report.arms[0][renderReplay]?.ok || report.arms[0].errors.length) process.exitCode = 1;
 } else if (timelineProfile) {
   if (!report.arms[0].timeline || report.arms[0].errors.length) process.exitCode = 1;
 } else if (liveProfile) {
   const [arm] = report.arms;
-  if (!arm.profiles?.main || !arm.profiles?.worker || arm.proof?.status !== 'complete' || arm.errors.length) process.exitCode = 1;
+  if (!arm.profiles?.main || !arm.profiles?.worker || arm.proof?.status !== 'complete' || arm.errors.length
+      || profileWorkerPicture && (!arm.workerCoverage || arm.profiles.start.pictureOwner !== 'worker'
+        || arm.profiles.end?.pictureOwner !== 'worker')) process.exitCode = 1;
+} else if (packetFrameOwnerPair) {
+  const baseline = report.arms.find(arm => arm.label === 'baseline');
+  const candidate = report.arms.find(arm => arm.label === 'candidate');
+  report.artComparison = compareObservedArt(baseline, candidate);
+  report.matched = report.arms.every(packetPairAuthorityCovered) && fightKey(baseline) === fightKey(candidate);
+  const comparison = report.packetFrameOwnerPair;
+  comparison.firstEligibleDraws = report.arms.every(arm => arm.deepStream?.assessment?.allFirstEligibleDraws === true);
+  comparison.compositorPictures = report.arms.every(arm => arm.deepStream?.frame?.status === 'nearby-bracketed'
+    && arm.picture?.status === 'captured-bracketed');
+  comparison.accepted = report.matched && report.artComparison.sameObservedRevisions
+    && comparison.firstEligibleDraws && comparison.compositorPictures && report.arms.every(armCompleted);
+  if (!comparison.accepted) process.exitCode = 1;
+} else if (deepStreamWitness && !workerPictureSourcePair) {
+  const [arm] = report.arms;
+  if (!fightKey(arm) || !armCompleted(arm) || !arm.workerCoverage
+      || report.authorityMatched === false
+      || !arm.deepStream?.assessment?.allFirstEligibleDraws || arm.deepStream.frame?.status !== 'nearby-bracketed') process.exitCode = 1;
 } else if (baselineSource || renderSwitch) {
   const baseline = report.arms.find(arm => arm.label === 'baseline');
   const candidate = report.arms.find(arm => arm.label === 'candidate');
@@ -1179,10 +1621,17 @@ if (renderReplay) {
     report.coveredReplyCompared = baseline.replyWork?.deferredForPicture === 0
       && candidate.replyWork?.deferredForPicture > 0;
   }
+  if (workerPictureComparison || workerPictureSourcePair) {
+    report.workerPictureCompared = candidate.workerCoverage === true
+      && (!workerPictureSourcePair || baseline.workerCoverage === true);
+  }
   if (!report.matched || !report.artComparison.sameObservedRevisions || (exactProgramComparison && !report.exactProgramCompared)
     || (compiledWorldComparison && !report.compiledWorldCompared)
     || (coveredReplyComparison && !report.coveredReplyCompared)
+    || ((workerPictureComparison || workerPictureSourcePair) && !report.workerPictureCompared)
     || (rigidNormalWitness && !candidate.rigidNormal?.ok)
+    || (deepStreamWitness && (report.authorityMatched === false || !candidate.deepStream?.assessment?.allFirstEligibleDraws
+      || candidate.deepStream.frame?.status !== 'nearby-bracketed'))
     || (baselineSource && !Object.keys(baseline.overlayFiles || {}).length)
     || (candidateSource && !Object.keys(candidate.overlayFiles || {}).length)
     || !report.arms.every(armCompleted)) process.exitCode = 1;

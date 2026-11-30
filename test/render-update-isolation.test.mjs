@@ -156,22 +156,33 @@ test('a refused world draw still consumes the journal without reporting a submit
   assert.equal(frame.worldSubmitted, true);
 });
 
-test('context loss keeps overlay clocks running until the restored renderer can draw', () => {
+test('window GPU handback keeps overlay clocks running until the restored resources can draw', () => {
   const ctx = phase();
   ctx.state.mode = 'flight';
-  ctx.state.render = { contextLost: false };
+  ctx.state.render = { windowGpuParked: true, workerPictureRecovering: true, contextLost: false };
   ctx.render._contextLost = true;
   ctx.render.drawPreparedFrame = () => { ctx.calls.push('draw'); return true; };
   const frame = { presentElapsedS: 0.03 };
   ctx.feel.frame = (dt) => { assert.equal(dt, frame.presentElapsedS); ctx.calls.push('feel'); };
   ctx.ui.frame = (dt) => { assert.equal(dt, frame.presentElapsedS); ctx.calls.push('ui'); };
   const paint = () => runRenderUpdatePhase({ ...ctx, presentationFrame: frame, frameDt: 1 / 60 });
+
   assert.equal(paint(), false);
   assert.equal(frame.worldSubmitted, false);
   assert.deepEqual(ctx.calls.splice(0), ['feel', 'ui']);
+
+  // The browser restore event has fired, but the deferred rebuild has yet to publish contextLost.
+  ctx.state.render.windowGpuParked = false;
+  assert.equal(paint(), false);
+  assert.equal(frame.worldSubmitted, false);
+  assert.deepEqual(ctx.calls.splice(0), ['feel', 'ui']);
+
   ctx.state.render.contextLost = true;
   assert.equal(paint(), false);
+  assert.equal(frame.worldSubmitted, false);
   assert.deepEqual(ctx.calls.splice(0), ['feel', 'ui']);
+
+  // The handback overlay still awaits the first submitted frame after the rebuild succeeds.
   ctx.state.render.contextLost = false;
   ctx.render._contextLost = false;
   assert.equal(paint(), true);
