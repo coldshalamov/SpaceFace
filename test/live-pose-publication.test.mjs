@@ -41,21 +41,29 @@ test('a visible field rock keeps its pose while the delayed fence reaches its li
   publish(1, player);
   for (let tick = 2; tick <= 60; tick++) publish(tick);
   state.entities.set(rock.id, rock);
+  // CLOCK-2: the fence's reserve is priced from pack lateness, so on this clean stream the
+  // presented moment sits a few ms behind the newest pack and reaches the spawn pack within two
+  // ticks of it landing. Until then the promotion pose holds the rock where it was drawn; from
+  // then on the fence pose owns it.
+  let firstApplied = null;
   for (let tick = 61; tick <= 63; tick++) {
     const alpha = publish(tick, tick === 61 ? rock : null);
     const slot = world.getSlotForEntityId(rock.id);
     const applied = owner._applyPresentationPose(slot, root, alpha);
-    assert.equal(applied, tick === 63);
+    if (applied && firstApplied === null) firstApplied = tick;
+    if (firstApplied !== null) assert.equal(applied, true, `tick ${tick}: once reached, the spawn stays posed`);
     const posed = owner._keepFieldPromotionPose(slot, root, rock, applied) || applied;
     applyEntityMeshVisibility(root, shouldSubmitEntityMesh({ onLiveGlass: true, snapshotMissing: !posed }));
     assert.equal(root.visible, true);
-    assert.equal(root.position.x, tick === 63 ? 11 : 10);
+    assert.equal(root.position.x, applied ? 11 : 10);
     if (tick === 61) {
       const reused = { ...root, userData: { ...root.userData } };
       assert.equal(owner._keepFieldPromotionPose(slot, reused, { ...rock, occupantGeneration: 42 }, false), false);
       assert.equal(reused.userData.fieldPromotionPose, undefined);
     }
   }
+  assert.ok(firstApplied !== null && firstApplied <= 63,
+    `the delayed fence reaches the live spawn within two ticks of it landing (tick ${firstApplied})`);
   assert.equal(root.userData.fieldPromotionPose, undefined);
 });
 

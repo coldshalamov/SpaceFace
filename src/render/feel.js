@@ -2427,9 +2427,14 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     return this._deathBellFrameHoldS > 0;
   },
 
-  frame(frameDt, state) {
+  // `frameDt` is the presented world-frame delta: beats, punches and speed effects tied to world
+  // events slow with bullet time and hold with the world. `wallDt` is the unscaled present step:
+  // the screen-space damage vignette and hard-blow edge pulse fade on it, so a hit taken just
+  // before bullet time or the level-up pick does not paint the screen red for seconds.
+  frame(frameDt, state, wallDt = frameDt) {
     // We keep using the ctx-cached state reference; the registry passes the live state too.
     void state;
+    const overlayDt = Number.isFinite(wallDt) ? Math.max(0, wallDt) : 0;
 
     // R10: let the impact frame draw first, then hold the chase briefly while simulation runs.
     this._swarmHeroHoldCooldownS = Math.max(0, this._swarmHeroHoldCooldownS - frameDt);
@@ -2513,7 +2518,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       v.level = this._vig;
       v.target = this._vigTarget || 0;
       v.hold = this._vigHoldS || 0;
-      stepDamageVignette(v, resolveDamageVignetteProfile(this.state.settings), frameDt);
+      stepDamageVignette(v, resolveDamageVignetteProfile(this.state.settings), overlayDt);
       this._vig = v.level;
       this._vigTarget = v.target;
       this._vigHoldS = v.hold;
@@ -2523,7 +2528,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
 
     // ---- hard-blow edge pulse (OVH-06a) ----
     if (photoFeel.hideVignette) this._edgeLevel = 0;
-    this._stepEdge(frameDt);
+    this._stepEdge(overlayDt);
 
     // ---- low-hull heartbeat ----
     // The 'HULL CRITICAL' alert banner says it once; this edge keeps saying it without stealing

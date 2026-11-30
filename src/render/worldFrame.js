@@ -1,15 +1,31 @@
-// ONE WORLD CLOCK. One immutable WorldFrame per rendered frame; every world-space layer (hulls,
-// bolts, particles, trails, plumes, shader time, set pieces, backdrop, ship tilt, lighting) advances
-// by the same game-time delta for that frame. Only UI and camera smoothing/shake run on wall time.
+// ONE WORLD CLOCK. One immutable WorldFrame per rendered frame; every world-space layer advances by
+// the same game-time delta for that frame. The player's ship is a world-space body like any other:
+// it is drawn at the same presented moment (the fence's jitter buffer keeps that moment a few ms
+// behind the newest sim pack on a clean stream, so the ship still answers the stick at once).
+//
+// Which clock each lane uses:
+//   world `dt` (slows in bullet time / the level-up pick, 0 while the world holds or Photo pauses)
+//     - every drawn body (player included), bolts, combat cues, particles, trails, plumes, smoke
+//       cadence, shader time, set pieces, backdrop, ship tilt and micro-motion, lighting
+//     - the fence's correction-blend healing
+//     - camera: impact shake and kick, the impact hold beat, the tether latch spring
+//     - feel: hit/kill beats and cooldowns, FOV punch, speed lines, redline shake, combat pace cue
+//   wall `wallDt` (unscaled present step)
+//     - camera framing the player steers: follow spring, aim and velocity lead, zoom (manual,
+//       speed, boost), boost framing, composition — while the world advances; it stops when the
+//       world holds, so a held world is one still picture
+//     - Photo mode's free camera (the world is paused; only the camera moves)
+//     - feel's screen overlays: damage vignette and hard-blow edge pulse
+//     - HUD and every other UI surface
 //
 //   frame   rendered-frame counter (throttles key on this, never on the mirror tick)
 //   t       presented sim seconds: the moment the fence drew the world at this frame
 //   dt      seconds the drawn world advanced this frame (>= 0; 0 while the world is held)
-//   leadT   the moment the player's own ship and bolts are drawn at (>= t)
-//   leadDt  seconds that lead moment advanced this frame
+//   leadT   the moment the player's own ship and bolts are drawn at: equal to t (one clock)
+//   leadDt  seconds that moment advanced this frame: equal to dt
 //   phase   running sum of dt: a phase clock for pure animation. It keeps running where the sim
 //           clock is held on purpose (docked, menus), so decor there still moves
-//   wallDt  unscaled wall seconds since the last present (UI and camera only)
+//   wallDt  unscaled wall seconds since the last present (UI and the lanes listed above)
 //   jumped  the presented moment re-seated this frame (new run, sector, re-entered tab). t leaps;
 //           dt does not: nothing integrates the leap
 //

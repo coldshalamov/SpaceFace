@@ -238,7 +238,9 @@ test('12.3 fps with 123 ms replies holds the reserve at 1x and 0.109x time scale
   assert.ok(Math.abs(slowed.packIntervalMs - 123 * 0.109) < 1e-9,
     `0.109x emulated sim interval is 13.407 ms: ${slowed.packIntervalMs} ms`);
   assert.equal(slowed.gapResets, 0, '0.109x steady cadence is not worker silence');
-  assert.ok(slowed.minLead >= 33, `0.109x min lead ${slowed.minLead.toFixed(1)} ms`);
+  // CLOCK-2: at 0.109x the same wall-clock reserve is ~10x less sim time; it is priced from
+  // lateness, so it only has to stay inside history (no extrapolated frames, asserted below).
+  assert.ok(slowed.minLead > 0, `0.109x min lead ${slowed.minLead.toFixed(1)} ms stays inside history`);
   assert.ok(slowed.p50 <= 100,
     `0.109x p50 inside the configured band: ${slowed.p50.toFixed(1)} ms`);
   assert.equal(slowed.extrapolatedFrames, 0,

@@ -219,8 +219,9 @@ export function runRenderUpdatePhase({
 
   let feelError = null;
   let uiError = null;
+  // Feel's world-attached beats take the world frame; its screen overlays fade on the wall step.
   const overlayErrors = runFeelAndUi({ feel, ui, frameDt: presentDt, feelFrameDt: photoFrame ? 0 : worldFrameDt,
-    state, record, clock });
+    feelWallDt: photoFrame ? 0 : presentDt, state, record, clock });
   feelError = overlayErrors.feelError;
   uiError = overlayErrors.uiError;
 
@@ -239,12 +240,12 @@ export function runRenderUpdatePhase({
   return true;
 }
 
-function runFeelAndUi({ feel, ui, frameDt, feelFrameDt = frameDt, state, record, clock }) {
+function runFeelAndUi({ feel, ui, frameDt, feelFrameDt = frameDt, feelWallDt = frameDt, state, record, clock }) {
   let feelError = null;
   let uiError = null;
   if (feel && typeof feel.frame === 'function') {
     const t = clock();
-    try { feel.frame(feelFrameDt, state); }
+    try { feel.frame(feelFrameDt, state, feelWallDt); }
     catch (err) { feelError = err; }
     finally { record('feel', clock() - t); }
   } else {

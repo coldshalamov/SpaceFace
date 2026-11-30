@@ -61,11 +61,13 @@ const PLAYOUT_SETTLE_RATE_MIN = 0.8;
 /** A dry commit counts only when the clock overran the newest sample by less than this. */
 const PLAYOUT_DRY_DEPTH_S = 0.05;
 /**
- * Adaptive playout delay (about 18–100 ms in a healthy stream, start 50 ms). The target moment is the
- * newest pack's sim time minus this delay; the delay grows when the buffer runs dry (the
- * presented clock reached the newest sample before the next pack arrived) and shrinks while
- * history shows comfortable headroom. This is the number the player feels as input latency,
- * so it is bounded and measured, never unbounded.
+ * Adaptive playout delay. The target moment is the wall-paced estimate of the newest sim moment
+ * minus this delay, and the presented clock then advances by the frame — so the drawn moment sits
+ * (delay − one frame) behind it. The jitter buffer below prices the delay from how late packs
+ * really arrive: a clean 60 Hz stream draws a few ms behind the newest pack, a jittery one by its
+ * usual lateness. This is the number the player feels as input latency on his own ship and on
+ * the camera that rides it, so it is bounded and measured, never unbounded. A fresh fence starts
+ * at a safe 50 ms and gives it back within about 0.2 s, once the stream has priced itself.
  */
 export const PLAYOUT_DELAY_MIN_S = 1 / 60 + 0.001;
 export const PLAYOUT_DELAY_MAX_S = 0.1;
@@ -117,31 +119,38 @@ const PLAYOUT_SLOW_STREAM_RATE = 0.8;
 /** Applied-delay easing horizon (the target itself is bounded and moves in small steps). */
 const PLAYOUT_DELAY_TAU_S = 0.08;
 /**
- * A healthy applied lead above this eases the adaptive delay back down; a lead below the
- * effective floor (or a dry commit) grows it. The comfort point sits below the max so a spike
- * in arrival jitter raises the delay without parking it at the 100 ms ceiling.
+ * Jitter buffer (CLOCK-2). The reserve is sized from how late packs actually arrive, never from
+ * the reserve itself. Every commit records the largest staleness the stream showed since the
+ * previous commit — the wall-paced estimate of "now" minus the newest pack, i.e. how long the
+ * presented clock had to run on old history. The delay target is a high quantile of those
+ * samples, plus one presented frame (the clock advances by the frame after the target is read),
+ * plus a small margin. A clean 60 Hz stream therefore draws about one margin behind the newest
+ * pack; a jittery one draws behind it by its usual lateness. An arrival later than the quantile
+ * is covered by the bounded extrapolation and healed by the correction blend; it does not move
+ * the reserve. The target rises at once when the quantile rises and falls quickly when it falls.
  */
-const PLAYOUT_DELAY_COMFORT_S = 0.055;
-/**
- * Delay adjustments per commit: dry buffer +8 ms; comfortable history eases down by at least 2 ms
- * or 10 % of the excess over the floor, so a delay that a burst pushed to 300 ms is back in the
- * band within ~0.5 s instead of ~3 s of late, slow-motion picture (ENGINE slice 4).
- */
-const PLAYOUT_DRY_STEP_S = 0.008;
-const PLAYOUT_HEALTHY_STEP_S = 0.002;
-const PLAYOUT_HEALTHY_STEP_SHARE = 0.1;
+const PLAYOUT_JITTER_RING = 32;
+const PLAYOUT_JITTER_QUANTILE = 0.85;
+const PLAYOUT_JITTER_MARGIN_S = 0.003;
+/** Samples needed before the target may fall below its start (a cold ring cannot price jitter). */
+const PLAYOUT_JITTER_MIN_SAMPLES = 8;
+/** Share of the excess over the priced need given back per commit while the reserve shrinks. */
+const PLAYOUT_DELAY_DECREASE_SHARE = 0.2;
+/** Presented-frame horizon for the frame term of the reserve (an EMA, so a frame spike is not priced). */
+const PLAYOUT_FRAME_EMA_S = 0.25;
 /** The delay floor is sized from this quantile of recent pack intervals, not the single worst. */
 const PLAYOUT_INTERVAL_QUANTILE = 0.9;
 /**
- * Rate modulation: approaching the newest sample the presented clock slows proportionally over
- * the last PLAYOUT_RUNWAY_TARGET_S of runway (the original E1 approach). Past it — a worker silence
- * — the clock keeps moving but eases off exponentially with COAST_CLOCK_TAU_S, so bodies glide to
- * rest over about a second and the clock is never far from recorded history when replies resume
- * (ENGINE slice 1; the old floor was a hard wall at newest + 150 ms).
+ * Rate modulation past the newest sample (CLOCK-2). Up to COAST_CLOCK_FREE_S past it — ordinary
+ * arrival jitter the shallow reserve does not cover — the clock runs at full rate, so a late
+ * reply never dips the speed of the world. Beyond that — a worker silence — the clock eases off
+ * exponentially with COAST_CLOCK_TAU_S, so the world glides into the hold at the end of the
+ * coast window over roughly 150 ms of wall time instead of running into it at speed. History
+ * ahead of the clock plays at full rate: the reserve is no longer slowed through on approach
+ * (that slowdown alone held the presented moment ~35 ms behind the newest pack).
  */
-const PLAYOUT_RUNWAY_TARGET_S = 0.2;
-const PLAYOUT_RUNWAY_EDGE_S = 0.15;
-const COAST_CLOCK_TAU_S = 0.3;
+const COAST_CLOCK_FREE_S = 0.033;
+const COAST_CLOCK_TAU_S = 0.06;
 const COAST_CLOCK_RATE_MIN = 0.05;
 /**
  * Sim-rate measurement window. A bursty worker (four ticks in one reply, then silence) must
@@ -412,6 +421,17 @@ export function createSnapshotFence(options = {}) {
   let packIntervalIndex = 0;
   let packIntervalCount = 0;
   let recentCadenceS = 0;
+  // Jitter buffer: per-commit staleness samples (sim seconds) and the presented-frame EMA.
+  const jitterRing = new Float64Array(PLAYOUT_JITTER_RING);
+  const jitterSorted = new Float64Array(PLAYOUT_JITTER_RING);
+  let jitterIndex = 0;
+  let jitterCount = 0;
+  let stalenessMaxSinceCommitS = 0;
+  let frameEmaS = NaN;
+  let jitterNeedS = NaN;
+  // The cadence floor: one p90 pack interval plus a margin. It bounds how far the wall-paced
+  // estimate of now may run past the newest pack and widens the ceiling for slow streams; the
+  // reserve itself is priced by the jitter buffer and may sit below it.
   let effectiveDelayFloorS = PLAYOUT_DELAY_MIN_S;
   let effectiveDelayMaxS = PLAYOUT_DELAY_MAX_S;
   // Last commit the sampler observed. The pack delta is derived here (not from presentedTime)
@@ -458,8 +478,35 @@ export function createSnapshotFence(options = {}) {
       PLAYOUT_DELAY_MAX_S, effectiveDelayFloorS + PLAYOUT_DELAY_DYNAMIC_HEADROOM_S,
     );
     recentCadenceS = worst;
-    if (playoutDelayTargetS < effectiveDelayFloorS) playoutDelayTargetS = effectiveDelayFloorS;
     if (playoutDelayTargetS > effectiveDelayMaxS) playoutDelayTargetS = effectiveDelayMaxS;
+  }
+
+  // Price the reserve from one commit's staleness sample. Allocation-free (preallocated rings).
+  function noteJitterSample(stalenessS) {
+    if (!Number.isFinite(stalenessS)) return;
+    jitterRing[jitterIndex] = Math.max(0, stalenessS);
+    jitterIndex = (jitterIndex + 1) % PLAYOUT_JITTER_RING;
+    if (jitterCount < PLAYOUT_JITTER_RING) jitterCount++;
+    // Insertion sort of at most 32 values into the preallocated scratch (no view object per commit).
+    for (let i = 0; i < jitterCount; i++) {
+      const v = jitterRing[i];
+      let j = i - 1;
+      while (j >= 0 && jitterSorted[j] > v) { jitterSorted[j + 1] = jitterSorted[j]; j--; }
+      jitterSorted[j + 1] = v;
+    }
+    const lateness = jitterSorted[Math.min(jitterCount - 1, Math.floor(PLAYOUT_JITTER_QUANTILE * jitterCount))];
+    const frameS = Number.isFinite(frameEmaS) ? frameEmaS : 1 / 60;
+    const need = Math.max(PLAYOUT_DELAY_MIN_S,
+      Math.min(effectiveDelayMaxS, lateness + frameS + PLAYOUT_JITTER_MARGIN_S));
+    jitterNeedS = need;
+    if (need >= playoutDelayTargetS) {
+      // Lateness rose: the reserve follows at once (the applied delay still eases, so no jump).
+      playoutDelayTargetS = need;
+    } else if (jitterCount >= PLAYOUT_JITTER_MIN_SAMPLES) {
+      // Headroom: give the excess back quickly, never below the priced need.
+      playoutDelayTargetS = Math.max(need,
+        playoutDelayTargetS - (playoutDelayTargetS - need) * PLAYOUT_DELAY_DECREASE_SHARE - 0.0005);
+    }
   }
 
   // The wall-paced estimate of the sim moment: the newest pack plus the presented time since
@@ -839,30 +886,21 @@ export function createSnapshotFence(options = {}) {
         if (buffer.poseEpoch !== presentedEpoch) {
           clearPresentedPair();
         } else if (Number.isFinite(delayMinSinceCommitS)) {
-          // A clock deep in coast (well past the newest pack) is riding out a silence, not
-          // arrival jitter; only a clock that just reached the newest sample prices a dry buffer.
-          if (Number.isFinite(packLagMinSinceCommitS) && packLagMinSinceCommitS <= 0.004
+          // The presented clock reached the newest sample before this reply (it ran on
+          // extrapolation): counted for the trace. A clock deep in coast is riding out a silence.
+          if (Number.isFinite(packLagMinSinceCommitS) && packLagMinSinceCommitS <= 0
             && packLagMinSinceCommitS > -PLAYOUT_DRY_DEPTH_S) {
-            // The presented clock actually reached the newest sample before this reply: a dry
-            // buffer, not the normal end-of-interval trough.
             playoutDryEvents++;
-            playoutDelayTargetS = Math.min(
-              effectiveDelayMaxS, playoutDelayTargetS + PLAYOUT_DRY_STEP_S,
-            );
-          } else if (delayMinSinceCommitS < effectiveDelayFloorS) {
-            playoutDelayTargetS = Math.min(
-              effectiveDelayMaxS, playoutDelayTargetS + PLAYOUT_DRY_STEP_S,
-            );
-          } else if (delayMinSinceCommitS > PLAYOUT_DELAY_COMFORT_S) {
-            const excessS = Math.max(0, playoutDelayTargetS - effectiveDelayFloorS);
-            playoutDelayTargetS = Math.max(
-              effectiveDelayFloorS,
-              playoutDelayTargetS - Math.max(PLAYOUT_HEALTHY_STEP_S, excessS * PLAYOUT_HEALTHY_STEP_SHARE),
-            );
+          }
+          // Jitter buffer: how stale the stream got before this reply priced the reserve. A
+          // silence long enough to leave the coast window is a stall, not jitter.
+          if (stalenessMaxSinceCommitS < effectiveDelayFloorS + PRESENTATION_EXTRAPOLATION_S - 1e-6) {
+            noteJitterSample(stalenessMaxSinceCommitS);
           }
         }
         delayMinSinceCommitS = Infinity;
         packLagMinSinceCommitS = Infinity;
+        stalenessMaxSinceCommitS = 0;
       }
       return sequence;
     },
@@ -1136,6 +1174,7 @@ export function createSnapshotFence(options = {}) {
         resetSlowRateWindow();
         delayMinSinceCommitS = Infinity;
         packLagMinSinceCommitS = Infinity;
+        stalenessMaxSinceCommitS = 0;
         packAgeS = 0;
       } else {
         // Ease the applied delay toward its bounded adaptive target.
@@ -1182,6 +1221,15 @@ export function createSnapshotFence(options = {}) {
         // moves when a reply lands; `packLagMs` in diagnostics still reports the raw
         // newest-pack lag.
         const estimatedNowS = estimatedSimNowS(current);
+        // Jitter buffer inputs: how long the clock has been running on this pack, and the frame.
+        const stalenessS = estimatedNowS - current.simTime;
+        if (stalenessS > stalenessMaxSinceCommitS) stalenessMaxSinceCommitS = stalenessS;
+        if (elapsed > 0) {
+          const step = elapsed * presentationRate;
+          frameEmaS = Number.isFinite(frameEmaS)
+            ? frameEmaS + (step - frameEmaS) * Math.min(1, elapsed / PLAYOUT_FRAME_EMA_S)
+            : step;
+        }
         const target = estimatedNowS - playoutDelayS;
         // The delay may reach back past the recorded history (boot, after a rewind/reset,
         // or a fixture with shallow history): the clock then plays from the oldest pack
@@ -1201,13 +1249,9 @@ export function createSnapshotFence(options = {}) {
         // arriving at a hard hold. A deep stall then reads as brief slow motion — never as a
         // frozen ship — and a healthy buffer plays at full rate. This is what lets a sub-gap
         // 400 ms burst ride out with zero held frames: the reserve+window stretches over ~1 s.
-        const runwayS = (current.simTime + PLAYOUT_RUNWAY_EDGE_S) - presentedTime;
         const coastS = presentedTime - current.simTime;
-        const coastFactor = coastS > 0
-          ? Math.max(COAST_CLOCK_RATE_MIN, Math.exp(-coastS / COAST_CLOCK_TAU_S))
-          : 1;
-        const runwayFactor = Number.isFinite(runwayS)
-          ? Math.max(coastFactor, Math.min(1, runwayS / PLAYOUT_RUNWAY_TARGET_S))
+        const runwayFactor = coastS > COAST_CLOCK_FREE_S
+          ? Math.max(COAST_CLOCK_RATE_MIN, Math.exp(-(coastS - COAST_CLOCK_FREE_S) / COAST_CLOCK_TAU_S))
           : 1;
         // Symmetric bounded rate servo around the wall-paced target. Positive phase error
         // (behind) speeds the clock up; negative error (ahead) slows it down. It never
@@ -1314,6 +1358,7 @@ export function createSnapshotFence(options = {}) {
       result.playoutConfiguredMs = PLAYOUT_CONFIGURED_MS;
       result.playoutDelayMaxMs = effectiveDelayMaxS * 1000;
       result.playoutDelayFloorMs = effectiveDelayFloorS * 1000;
+      result.playoutJitterNeedMs = Number.isFinite(jitterNeedS) ? jitterNeedS * 1000 : null;
       result.playoutDryEvents = playoutDryEvents;
       result.presentedTimeS = NaN;
       result.estimatedSimTimeS = NaN;
@@ -1370,6 +1415,7 @@ export function createSnapshotFence(options = {}) {
     result.playoutConfiguredMs = PLAYOUT_CONFIGURED_MS;
     result.playoutDelayMaxMs = effectiveDelayMaxS * 1000;
     result.playoutDelayFloorMs = effectiveDelayFloorS * 1000;
+    result.playoutJitterNeedMs = Number.isFinite(jitterNeedS) ? jitterNeedS * 1000 : null;
     result.playoutDryEvents = playoutDryEvents;
     result.presentedTimeS = presented;
     result.estimatedSimTimeS = estimatedNowS;

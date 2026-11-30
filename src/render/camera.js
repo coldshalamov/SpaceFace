@@ -1177,9 +1177,19 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     // volume above the play plane is free. The floor snaps up instantly and releases downward at
     // CAMERA_CLEARANCE_RELEASE_WU_S, so the camera never eases through geometry or jitters at a
     // roof boundary.
-    follow(dt, alphaParam, presentedLocal, clearanceAt) {
+    // Two clocks (worldFrame.js). `dt` is the presented world-frame delta: world-attached motion —
+    // impact shake and kick, the impact hold beat, the tether latch spring, the anchor travel
+    // budget — integrates on it, so it slows in bullet time and holds when the world holds.
+    // `wallDt` is the unscaled present step: the framing the player steers — follow spring, aim and
+    // velocity lead, zoom, boost framing, composition — runs on it while the world advances, so the
+    // view answers the stick at full speed in bullet time and during the level-up pick, and still
+    // stops when the world holds. Photo's free camera runs on wall time while the world is paused.
+    // Callers that pass no wall step get the world step for both (the old single-clock contract).
+    follow(dt, alphaParam, presentedLocal, clearanceAt, wallDt) {
       trailerStaging.step(this);
-      const frameDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 1 / 15) : 0;
+      const worldDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 1 / 15) : 0;
+      const wallStepDt = Number.isFinite(wallDt) && wallDt > 0 ? Math.min(wallDt, 1 / 15) : worldDt;
+      const frameDt = worldDt > 0 ? wallStepDt : 0;
       const alpha = Number.isFinite(alphaParam)
         ? Math.max(0, Math.min(1, alphaParam))
         : (state.render && Number.isFinite(state.render.interpolationAlpha)
@@ -1206,7 +1216,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       }
       if (photo && photo.active && photo.freeCamera !== false) {
         _racingBlend.mix = 0;
-        stepPhotoFreeCamera(photo, state.input, frameDt);
+        stepPhotoFreeCamera(photo, state.input, wallStepDt);
         c.focus.x = finiteOr(photo.focusX, finiteOr(c.focus.x, 0));
         c.focus.z = finiteOr(photo.focusZ, finiteOr(c.focus.z, 0));
         _dynamicZoom = Math.max(CAMERA_ZOOM_MIN, Math.min(CAMERA_ZOOM_MAX, finiteOr(photo.zoom, _dynamicZoom)));
@@ -1265,7 +1275,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         if (_anchorHoldValid) {
           const dx = fx - _anchorHoldX;
           const dz = fz - _anchorHoldZ;
-          const budget = Math.max(120, playerSpeed * frameDt + 80);
+          const budget = Math.max(120, playerSpeed * worldDt + 80);
           if (Math.hypot(dx, dz) > budget) {
             const simDx = p.pos.x - _anchorHoldSimX;
             const simDz = p.pos.z - _anchorHoldSimZ;
@@ -1506,7 +1516,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
             playerX: p.pos.x,
             playerZ: p.pos.z,
             motionReduced,
-          }, frameDt);
+          }, worldDt);
           fx += _latchSpring.x;
           fz += _latchSpring.z;
         }
@@ -1515,7 +1525,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       }
       const holding = _holdT > 0;
       if (holding) {
-        _holdT = Math.max(0, _holdT - frameDt);
+        _holdT = Math.max(0, _holdT - worldDt);
         fx = finiteOr(c.focus.x, fx);
         fz = finiteOr(c.focus.z, fz);
       }
@@ -1733,7 +1743,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       let shakeRoll = 0;
       let shakePitch = 0;
       if (c.trauma > 0) {
-        c.trauma = decayCameraTrauma(c.trauma, frameDt);
+        c.trauma = decayCameraTrauma(c.trauma, worldDt);
         const t2 = c.trauma * c.trauma;
         // Shake amplitude = motionReduce factor × band-3 shakeScale × trauma². The two reductions are
         // composed deliberately rather than folded: motionReduce is the player's accessibility choice
@@ -1749,7 +1759,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // *frequency* was the display refresh rate: the same trauma read as a fast buzz at 144 Hz and
         // a slow wobble at 30 Hz, so shake felt like a different effect on different monitors. Held
         // between steps, so the four channels stay mutually coherent the way the note below requires.
-        _shakeNoiseT += frameDt;
+        _shakeNoiseT += worldDt;
         while (_shakeNoiseT >= SHAKE_NOISE_STEP_S) {
           _shakeNoiseT -= SHAKE_NOISE_STEP_S;
           _shakeNoise[0] = Math.random() * 2 - 1;
@@ -1779,7 +1789,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       // off-centre for a beat) instead of orbiting the focus the way a position-only offset would.
       // c.focus itself is never written — the kick cannot feed back into the damped follow.
       if (_kick.envX !== 0 || _kick.envZ !== 0 || _kick.x !== 0 || _kick.z !== 0) {
-        stepCameraKick(_kick, frameDt);
+        stepCameraKick(_kick, worldDt);
       }
       c.kickOffset.set(_kick.x, 0, _kick.z);
       const reduced = isMotionReduced(state);

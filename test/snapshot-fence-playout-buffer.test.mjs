@@ -145,49 +145,47 @@ test('the presented accessors serve the delayed pair; the pack writer sees the n
   assert.equal(newest.simTime, 6 * DT);
 });
 
-test('the adaptive delay grows when the buffer runs dry and shrinks when history is deep', () => {
+test('the jitter buffer prices the reserve from pack lateness: late packs raise it, a clean stream gives it back', () => {
+  // CLOCK-2: the reserve is a high quantile of how stale the stream got before each reply, plus
+  // one frame and a small margin — never a level the reserve measures against itself.
   const fence = createSnapshotFence({ capacity: 4 });
-  packOne(fence, { x: 0, simTime: 0 });
-  packOne(fence, { x: 100, simTime: DT });
-  // Drive the presented clock into the extrapolation zone, THEN let a pack land while
-  // the clock is past the old newest — that commit prices the dry buffer.
-  // Stop as soon as the clock has overrun the newest sample (a dry buffer, not a deep silence:
-  // a clock far into coast is riding out a worker silence and does not price arrival jitter).
-  for (let i = 0; i < 30 && !(fence.getPlayoutDiagnostics().packLagMs < -5); i++) {
+  let tick = 0;
+  const clean = (frames) => {
+    for (let i = 0; i < frames; i++) {
+      packOne(fence, { x: tick, simTime: tick * DT });
+      tick++;
+      fence.samplePresentationAlpha(1 / 60, 0, DT);
+    }
+    return fence.getPlayoutDiagnostics();
+  };
+  const settled = clean(120);
+  assert.ok(settled.playoutDelayTargetMs <= 25,
+    `a clean 60 Hz stream prices about one frame plus margin: ${settled.playoutDelayTargetMs.toFixed(1)} ms`);
+  assert.ok(settled.packLagMs >= 0 && settled.packLagMs <= 8,
+    `it draws just behind the newest pack, inside history: ${settled.packLagMs.toFixed(1)} ms`);
+  // Every reply now lands three frames late (three ticks at once): the reserve rises at once.
+  for (let i = 0; i < 90; i++) {
+    tick++;
+    if (i % 3 === 2) packOne(fence, { x: tick - 1, simTime: (tick - 1) * DT });
     fence.samplePresentationAlpha(1 / 60, 0, DT);
   }
-  packOne(fence, { x: 200, simTime: 2 * DT });
-  fence.samplePresentationAlpha(1 / 60, 0, DT);
-  const dry = fence.getPlayoutDiagnostics();
-  assert.ok(dry.playoutDryEvents > 0, 'dry commits are counted');
-  assert.ok(dry.playoutDelayTargetMs > 50, `dry events raise the delay target: ${dry.playoutDelayTargetMs}`);
-  assert.ok(dry.playoutDelayTargetMs <= 100, 'the delay target never exceeds 100 ms');
-  // A healthy stretch of packs landing with the clock comfortably behind lowers it again.
-  // The clock runs at the extrapolation cap after the dry window, so the servo must first
-  // slow down and let the new stream catch up before the trough reads healthy; keep packing
-  // (one tick per frame) through the recovery instead of stopping the stream.
-  for (let tick = 3; tick <= 420; tick++) { // the speed-up servo is capped near 1x, so the rejoin takes longer
-    packOne(fence, { x: tick, simTime: tick * DT });
-    fence.samplePresentationAlpha(1 / 60, 0, DT);
-  }
-  const healthy = fence.getPlayoutDiagnostics();
-  // The speed-up servo is capped near 1x, so the clock rejoins the stream slowly and one more dry
-  // commit may land first. A healthy stream then stops the delay growing; it stays in its band.
-  assert.ok(healthy.playoutDelayTargetMs <= dry.playoutDelayTargetMs + 5,
-    `a healthy stream stops the delay growing: ${healthy.playoutDelayTargetMs} vs ${dry.playoutDelayTargetMs}`);
-  assert.ok(healthy.playoutDelayTargetMs >= 33, 'the delay target never drops below 33 ms');
-  assert.ok(healthy.playoutDelayTargetMs <= 100, 'the delay target never exceeds 100 ms');
-  assert.ok(healthy.leadMs >= 33, `the applied lead is maintained: ${healthy.leadMs}`);
+  const late = fence.getPlayoutDiagnostics();
+  assert.ok(late.playoutDelayTargetMs >= 45,
+    `two frames of lateness plus a frame are reserved: ${late.playoutDelayTargetMs.toFixed(1)} ms`);
+  assert.ok(late.playoutDelayTargetMs <= 100, 'the delay target never exceeds 100 ms');
+  // The stream recovers: the reserve is given back within a second.
+  const recovered = clean(60);
+  assert.ok(recovered.playoutDelayTargetMs <= 25,
+    `a clean stream gives the reserve back: ${recovered.playoutDelayTargetMs.toFixed(1)} ms`);
 });
 
-test('the servo maintains the reserve across 300 sustained 60 Hz frames', () => {
-  // One completed pack per presented frame (the 60 Hz cadence). After warm-up the applied
-  // delay must stay inside [33, 100] ms and the bracket must trail the newest by at least
-  // two packs — the reserve the old one-sided gap-close collapsed to depth 0 / ~15 ms.
+test('the servo holds a clean 60 Hz stream just behind the newest pack for 300 frames', () => {
+  // One completed pack per presented frame (the 60 Hz cadence). CLOCK-2: after warm-up the
+  // presented moment stays inside recorded history (never extrapolates), sits at most about one
+  // margin behind the newest pack, and keeps a real bracket under it.
   const fence = createSnapshotFence({ capacity: 4 });
   const speed = 195;
   let lead = 0;
-  let depth = 0;
   for (let frame = 0; frame < 300; frame++) {
     packOne(fence, { x: frame * speed * DT, simTime: frame * DT });
     const alpha = fence.samplePresentationAlpha(DT, 0, DT);
@@ -197,18 +195,18 @@ test('the servo maintains the reserve across 300 sustained 60 Hz frames', () => 
     );
     if (frame >= 120) {
       const diag = fence.getPlayoutDiagnostics();
-      assert.ok(diag.delayMs >= 33 && diag.delayMs <= 100,
-        `frame ${frame}: applied delay ${diag.delayMs.toFixed(1)} ms outside [33,100]`);
-      assert.ok(diag.playoutDelayMs >= 33 && diag.playoutDelayMs <= 100,
-        `frame ${frame}: applied playout delay ${diag.playoutDelayMs.toFixed(1)} ms outside [33,100]`);
-      assert.ok(diag.bracketDepthPacks >= 2,
-        `frame ${frame}: bracket depth ${diag.bracketDepthPacks} must be >= 2`);
+      assert.ok(diag.packLagMs >= 0 && diag.packLagMs <= 8,
+        `frame ${frame}: drawn ${diag.packLagMs.toFixed(1)} ms behind the newest pack, outside [0,8]`);
+      assert.equal(diag.extrapolateMs, 0, `frame ${frame}: a clean stream never extrapolates`);
+      assert.ok(diag.playoutDelayMs >= 1000 / 60 && diag.playoutDelayMs <= 25,
+        `frame ${frame}: applied playout delay ${diag.playoutDelayMs.toFixed(1)} ms outside [one frame, 25]`);
+      // A real interpolation bracket: an older pack under the moment and alpha inside [0, 1].
+      assert.ok(fence.previousSnapshot() !== null, `frame ${frame}: the presented pair has an older pack`);
+      assert.ok(alpha >= 0 && alpha <= 1, `frame ${frame}: interpolated, not extrapolated (alpha ${alpha})`);
       lead += 1;
-      depth += diag.bracketDepthPacks;
     }
   }
   assert.ok(lead > 0);
-  assert.ok(depth / lead >= 2);
 });
 
 test('a boosted hull coasts ~100 ms into a 500 ms silence without a backward snap, then holds', () => {
@@ -469,10 +467,12 @@ test('a true 400 ms sim gap rides out, then is caught up without a re-seat or a 
   }
   leads.sort((a, b) => a - b);
   const p50 = leads[Math.floor(leads.length * 0.5)];
-  assert.ok(p50 >= 33 && p50 <= 100, `re-seated lead p50 in [33,100]: ${p50.toFixed(1)} ms`);
+  // CLOCK-2: back on a clean stream the reserve is priced from lateness again: the drawn moment
+  // sits just behind the newest pack (a lead of a few ms), not parked at an old 18–33 ms floor.
+  assert.ok(p50 >= 0 && p50 <= 25, `recovered lead p50 in [0,25]: ${p50.toFixed(1)} ms`);
   const diag = fence.getPlayoutDiagnostics();
-  assert.ok(diag.playoutDelayMs >= 33 && diag.playoutDelayMs <= 100,
-    `re-seated playout delay in [33,100]: ${diag.playoutDelayMs.toFixed(1)} ms`);
+  assert.ok(diag.playoutDelayMs >= 1000 / 60 && diag.playoutDelayMs <= 100,
+    `recovered playout delay in [one frame,100]: ${diag.playoutDelayMs.toFixed(1)} ms`);
 });
 
 test('presentation anchors read the ONE presented pose, not the newest tick blend', () => {
