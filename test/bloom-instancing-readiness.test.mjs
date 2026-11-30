@@ -92,7 +92,8 @@ function fixture(stamped = true) {
   scene.add(mesh, instanced);
   const draws = [];
   const admissions = [];
-  const rec = { programs: new Map(), instancing: true, instancingColor: false, instancingMorph: false };
+  const rec = { programs: new Map(), instancing: true, instancingColor: false, instancingMorph: false,
+    toneMapping: THREE.NoToneMapping, outputColorSpace: THREE.SRGBColorSpace };
   const renderer = {
     info: { programs: [] }, outputColorSpace: THREE.SRGBColorSpace, toneMapping: THREE.NoToneMapping,
     getRenderTarget: () => null,
@@ -135,23 +136,15 @@ function draw(f, object) {
   return f.renderer.renderBufferDirect(null, f.scene, object.geometry, f.material, object, null);
 }
 
-test('stamped and unstamped instanced programs cannot authorize a cold regular Mesh variant', () => {
+test('the canonical instanced-capable program authorizes plain and instanced draws', () => {
   for (const stamped of [true, false]) {
     const f = fixture(stamped);
     try {
       f.guard.hide(f.scene);
-      assert.equal(draw(f, f.mesh), undefined);
-      assert.equal(draw(f, f.mesh), undefined);
-      assert.equal(draw(f, f.instanced), 'drawn', 'the compiled instance variant remains drawable');
-      assert.deepEqual(f.admissions, [f.mesh], 'only the missing regular variant queues admission');
-      assert.deepEqual(f.draws, [f.instanced]);
-
-      let regularReady = false;
-      f.programs.mesh.isReady = () => regularReady;
-      f.rec.programs.set(f.programs.mesh.cacheKey, f.programs.mesh);
-      assert.equal(draw(f, f.mesh), undefined, 'a cached but still-linking alternate must wait');
-      regularReady = true;
-      assert.equal(draw(f, f.mesh), 'drawn', 'the ready alternate can draw without a new compile');
+      assert.equal(draw(f, f.mesh), 'drawn', 'plain and instanced shapes share one canonical program');
+      assert.equal(draw(f, f.instanced), 'drawn');
+      assert.deepEqual(f.admissions, [], 'no object-shape alternate is queued');
+      assert.deepEqual(f.draws, [f.mesh, f.instanced]);
     } finally { f.dispose(); }
   }
 });
@@ -174,19 +167,13 @@ test('ready Mesh and InstancedMesh variants alternate without requeueing or rebu
   } finally { f.dispose(); }
 });
 
-test('a disposed cached sibling is readmitted without querying its destroyed GL program', () => {
+test('a missing object-shape sibling is irrelevant to the canonical program', () => {
   const f = fixture();
   try {
-    let staleQueries = 0;
-    // Three's destroy() clears the public handle, but isReady() still closes
-    // over the original raw handle and would query it if called afterwards.
-    f.programs.mesh.program = undefined;
-    f.programs.mesh.isReady = () => { staleQueries++; return null; };
-    f.rec.programs.set(f.programs.mesh.cacheKey, f.programs.mesh);
     f.guard.hide(f.scene);
-    assert.equal(draw(f, f.mesh), undefined);
-    assert.equal(staleQueries, 0, 'destroyed siblings must never reach the readiness GL query');
-    assert.deepEqual(f.admissions, [f.mesh], 'the missing live variant follows existing readmission');
-    assert.equal(draw(f, f.instanced), 'drawn', 'the retained live sibling keeps drawing');
+    assert.equal(draw(f, f.mesh), 'drawn', 'no mesh-only sibling needs to exist');
+    assert.equal(draw(f, f.instanced), 'drawn');
+    assert.deepEqual(f.admissions, []);
   } finally { f.dispose(); }
 });
+

@@ -32,7 +32,7 @@ const bytes = () => Uint8Array.from([2, 4, 6, 8]).buffer;
 function pool(options = {}) {
   const w = workers(), c = clock();
   const p = createGlbPrepasser({ WorkerImpl: w.Worker, workerUrl: 'prepass.js', cores: 4,
-    timeoutMs: 20, queueTimeoutMs: 120, setTimer: c.setTimer, clearTimer: c.clearTimer,
+    timeoutMs: 20, queueTimeoutMs: 120, idleTrimMs: 0, setTimer: c.setTimer, clearTimer: c.clearTimer,
     budget: createDecodeTaskBudget(2), ...options });
   return { p, ...w, ...c };
 }

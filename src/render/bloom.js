@@ -50,6 +50,7 @@ import {
   orientationDetachedHoldActive,
   orientationHoldHidesDrawable,
   detachedGeometryUploadPending,
+  detachStaticImageTexturesForMaterial,
   packageDetachSerialNow,
   preparePresentedDraw,
   presentedDetachDrawsArmed,
@@ -1559,8 +1560,11 @@ function instancingFlags(object) {
 function linkedDrawProgramVariant(renderer, rec, material, object, target = renderer?.getRenderTarget?.() ?? null) {
   const current = rec && rec.currentProgram;
   if (!current || typeof rec.instancing !== 'boolean' || material.isRawShaderMaterial === true) return current;
-  const wanted = instancingFlags(object);
-  const bound = (rec.instancing ? 1 : 0) | (rec.instancingColor ? 2 : 0) | (rec.instancingMorph ? 4 : 0);
+  // MEMORY-2: instancing and instance color are runtime vertex-feature inputs in the
+  // canonical program, not compiled variants. Only instanced morphing still changes GLSL.
+  const wantedShape = instancingFlags(object);
+  const wanted = wantedShape & 4;
+  const bound = (rec.instancingMorph ? 4 : 0);
   const toneMapping = Number(material.toneMapped === true
     && (!target || target.isXRRenderTarget === true)
     ? renderer.toneMapping
@@ -1647,7 +1651,7 @@ function linkedDrawProgramVariant(renderer, rec, material, object, target = rend
   let alternateKey = variantsByMask[wanted];
   if (alternateKey === undefined) {
     const parts = keys.keyParts.slice();
-    parts[keys.maskIndex] = String((keys.mask & ~7) | wanted);
+    parts[keys.maskIndex] = String((keys.mask & ~7) | wantedShape);
     parts[keys.toneMappingIndex] = String(toneMapping);
     parts[keys.outputColorSpaceIndex] = outputColorSpace;
     alternateKey = parts.join(',') + keys.customSuffix;
@@ -1760,13 +1764,16 @@ function installUnreadyDrawGuard(renderer) {
     // Match Three's dispatch precedence: BatchedMesh owns its draw list, and an
     // InstancedMesh uses object.count even with an InstancedBufferGeometry.
     if (object && geometry && object.isBatchedMesh !== true) {
-      if (object.isInstancedMesh === true) {
-        if (object.count === 0) return undefined;
-      } else if (geometry.isInstancedBufferGeometry === true && geometry.instanceCount === 0) {
-        const maxInstances = geometry._maxInstanceCount;
-        if (maxInstances === undefined || (typeof maxInstances === 'number' && maxInstances >= 0)) {
-          return undefined;
-        }
+      const emptyInstanced = object.isInstancedMesh === true ? object.count === 0
+        : (geometry.isInstancedBufferGeometry === true && geometry.instanceCount === 0
+          && (geometry._maxInstanceCount === undefined
+            || (typeof geometry._maxInstanceCount === 'number' && geometry._maxInstanceCount >= 0)));
+      if (emptyInstanced) {
+        // Pooled flipbooks often sit at count zero after their sheets were pre-uploaded. The
+        // zero-count draw never reaches three's binder, but the proven GPU copy already exists,
+        // so the loose image release still belongs here rather than in a per-frame scene walk.
+        detachStaticImageTexturesForMaterial(renderer, material);
+        return undefined;
       }
     }
     // Only a presented pass is gated for readiness. Admission, residency-proxy and compile

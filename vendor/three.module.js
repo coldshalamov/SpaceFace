@@ -30,6 +30,12 @@
  *  - WebGLPrograms idleProgramLimit renderer parameter (released programs idle-cached):
  *    src/render/renderer.js. WebGLProgram.isReady after destroy() reports true so pollers release.
  *    compile(scene, camera, targetScene) collects lights from targetScene (asset precompile).
+ *  - WebGLPrograms byte-identical shader-source dedupe (MEMORY-2): built-in-material programs
+ *    whose final GLSL differs only because an accidental material cache key split (or the unused
+ *    SHADER_NAME/SHADER_TYPE debug defines) share one compiled GL program before shader creation.
+ *  - dynamic object-shape vertex features (MEMORY-2): instance matrices/colors and vertex colors
+ *    are one vec4 uniform plus default-safe attributes, so plain/instanced/color-shape spellings
+ *    share the same canonical linked program instead of compiling driver blobs per object shape.
  * Exact-target admission
  *  - canFilterExactTargetDrawables, renderExactTargetDrawables, projectObject
  *    exactTargetDrawables/pruneBranches, __sfExactTargetTouch: src/render/openingGpuAdmission.js.
@@ -664,13 +670,13 @@ var color_pars_fragment = "#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA 
 
 var color_pars_vertex = "#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA ) || defined( USE_INSTANCING_COLOR ) || defined( USE_BATCHING_COLOR )\n\tvarying vec4 vColor;\n#endif";
 
-var color_vertex = "#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA ) || defined( USE_INSTANCING_COLOR ) || defined( USE_BATCHING_COLOR )\n\tvColor = vec4( 1.0 );\n#endif\n#ifdef USE_COLOR_ALPHA\n\tvColor *= color;\n#elif defined( USE_COLOR )\n\tvColor.rgb *= color;\n#endif\n#ifdef USE_INSTANCING_COLOR\n\tvColor.rgb *= instanceColor.rgb;\n#endif\n#ifdef USE_BATCHING_COLOR\n\tvColor *= getBatchingColor( getIndirectIndex( gl_DrawID ) );\n#endif";
+var color_vertex = "#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA ) || defined( USE_INSTANCING_COLOR ) || defined( USE_BATCHING_COLOR )\n\tvColor = vec4( 1.0 );\n#endif\nif ( sfVertexFeatureFlags.z > 0.5 ) {\n\tif ( sfVertexFeatureFlags.w > 0.5 ) {\n\t\tvColor *= color;\n\t} else {\n\t\tvColor.rgb *= color.rgb;\n\t}\n}\nif ( sfVertexFeatureFlags.y > 0.5 ) {\n\tvColor.rgb *= instanceColor.rgb;\n}\n#ifdef USE_BATCHING_COLOR\n\tvColor *= getBatchingColor( getIndirectIndex( gl_DrawID ) );\n#endif";
 
 var common = "#define PI 3.141592653589793\n#define PI2 6.283185307179586\n#define PI_HALF 1.5707963267948966\n#define RECIPROCAL_PI 0.3183098861837907\n#define RECIPROCAL_PI2 0.15915494309189535\n#define EPSILON 1e-6\n#ifndef saturate\n#define saturate( a ) clamp( a, 0.0, 1.0 )\n#endif\n#define whiteComplement( a ) ( 1.0 - saturate( a ) )\nfloat pow2( const in float x ) { return x*x; }\nvec3 pow2( const in vec3 x ) { return x*x; }\nfloat pow3( const in float x ) { return x*x*x; }\nfloat pow4( const in float x ) { float x2 = x*x; return x2*x2; }\nfloat max3( const in vec3 v ) { return max( max( v.x, v.y ), v.z ); }\nfloat average( const in vec3 v ) { return dot( v, vec3( 0.3333333 ) ); }\nhighp float rand( const in vec2 uv ) {\n\tconst highp float a = 12.9898, b = 78.233, c = 43758.5453;\n\thighp float dt = dot( uv.xy, vec2( a,b ) ), sn = mod( dt, PI );\n\treturn fract( sin( sn ) * c );\n}\n#ifdef HIGH_PRECISION\n\tfloat precisionSafeLength( vec3 v ) { return length( v ); }\n#else\n\tfloat precisionSafeLength( vec3 v ) {\n\t\tfloat maxComponent = max3( abs( v ) );\n\t\treturn length( v / maxComponent ) * maxComponent;\n\t}\n#endif\nstruct IncidentLight {\n\tvec3 color;\n\tvec3 direction;\n\tbool visible;\n};\nstruct ReflectedLight {\n\tvec3 directDiffuse;\n\tvec3 directSpecular;\n\tvec3 indirectDiffuse;\n\tvec3 indirectSpecular;\n};\n#ifdef USE_ALPHAHASH\n\tvarying vec3 vPosition;\n#endif\nvec3 transformDirection( in vec3 dir, in mat4 matrix ) {\n\treturn normalize( ( matrix * vec4( dir, 0.0 ) ).xyz );\n}\nvec3 inverseTransformDirection( in vec3 dir, in mat4 matrix ) {\n\treturn normalize( ( vec4( dir, 0.0 ) * matrix ).xyz );\n}\nbool isPerspectiveMatrix( mat4 m ) {\n\treturn m[ 2 ][ 3 ] == - 1.0;\n}\nvec2 equirectUv( in vec3 dir ) {\n\tfloat u = atan( dir.z, dir.x ) * RECIPROCAL_PI2 + 0.5;\n\tfloat v = asin( clamp( dir.y, - 1.0, 1.0 ) ) * RECIPROCAL_PI + 0.5;\n\treturn vec2( u, v );\n}\nvec3 BRDF_Lambert( const in vec3 diffuseColor ) {\n\treturn RECIPROCAL_PI * diffuseColor;\n}\nvec3 F_Schlick( const in vec3 f0, const in float f90, const in float dotVH ) {\n\tfloat fresnel = exp2( ( - 5.55473 * dotVH - 6.98316 ) * dotVH );\n\treturn f0 * ( 1.0 - fresnel ) + ( f90 * fresnel );\n}\nfloat F_Schlick( const in float f0, const in float f90, const in float dotVH ) {\n\tfloat fresnel = exp2( ( - 5.55473 * dotVH - 6.98316 ) * dotVH );\n\treturn f0 * ( 1.0 - fresnel ) + ( f90 * fresnel );\n} // validated";
 
 var cube_uv_reflection_fragment = "#ifdef ENVMAP_TYPE_CUBE_UV\n\t#define cubeUV_minMipLevel 4.0\n\t#define cubeUV_minTileSize 16.0\n\tfloat getFace( vec3 direction ) {\n\t\tvec3 absDirection = abs( direction );\n\t\tfloat face = - 1.0;\n\t\tif ( absDirection.x > absDirection.z ) {\n\t\t\tif ( absDirection.x > absDirection.y )\n\t\t\t\tface = direction.x > 0.0 ? 0.0 : 3.0;\n\t\t\telse\n\t\t\t\tface = direction.y > 0.0 ? 1.0 : 4.0;\n\t\t} else {\n\t\t\tif ( absDirection.z > absDirection.y )\n\t\t\t\tface = direction.z > 0.0 ? 2.0 : 5.0;\n\t\t\telse\n\t\t\t\tface = direction.y > 0.0 ? 1.0 : 4.0;\n\t\t}\n\t\treturn face;\n\t}\n\tvec2 getUV( vec3 direction, float face ) {\n\t\tvec2 uv;\n\t\tif ( face == 0.0 ) {\n\t\t\tuv = vec2( direction.z, direction.y ) / abs( direction.x );\n\t\t} else if ( face == 1.0 ) {\n\t\t\tuv = vec2( - direction.x, - direction.z ) / abs( direction.y );\n\t\t} else if ( face == 2.0 ) {\n\t\t\tuv = vec2( - direction.x, direction.y ) / abs( direction.z );\n\t\t} else if ( face == 3.0 ) {\n\t\t\tuv = vec2( - direction.z, direction.y ) / abs( direction.x );\n\t\t} else if ( face == 4.0 ) {\n\t\t\tuv = vec2( - direction.x, direction.z ) / abs( direction.y );\n\t\t} else {\n\t\t\tuv = vec2( direction.x, direction.y ) / abs( direction.z );\n\t\t}\n\t\treturn 0.5 * ( uv + 1.0 );\n\t}\n\tvec3 bilinearCubeUV( sampler2D envMap, vec3 direction, float mipInt ) {\n\t\tfloat face = getFace( direction );\n\t\tfloat filterInt = max( cubeUV_minMipLevel - mipInt, 0.0 );\n\t\tmipInt = max( mipInt, cubeUV_minMipLevel );\n\t\tfloat faceSize = exp2( mipInt );\n\t\thighp vec2 uv = getUV( direction, face ) * ( faceSize - 2.0 ) + 1.0;\n\t\tif ( face > 2.0 ) {\n\t\t\tuv.y += faceSize;\n\t\t\tface -= 3.0;\n\t\t}\n\t\tuv.x += face * faceSize;\n\t\tuv.x += filterInt * 3.0 * cubeUV_minTileSize;\n\t\tuv.y += 4.0 * ( exp2( CUBEUV_MAX_MIP ) - faceSize );\n\t\tuv.x *= CUBEUV_TEXEL_WIDTH;\n\t\tuv.y *= CUBEUV_TEXEL_HEIGHT;\n\t\t#ifdef texture2DGradEXT\n\t\t\treturn texture2DGradEXT( envMap, uv, vec2( 0.0 ), vec2( 0.0 ) ).rgb;\n\t\t#else\n\t\t\treturn texture2D( envMap, uv ).rgb;\n\t\t#endif\n\t}\n\t#define cubeUV_r0 1.0\n\t#define cubeUV_m0 - 2.0\n\t#define cubeUV_r1 0.8\n\t#define cubeUV_m1 - 1.0\n\t#define cubeUV_r4 0.4\n\t#define cubeUV_m4 2.0\n\t#define cubeUV_r5 0.305\n\t#define cubeUV_m5 3.0\n\t#define cubeUV_r6 0.21\n\t#define cubeUV_m6 4.0\n\tfloat roughnessToMip( float roughness ) {\n\t\tfloat mip = 0.0;\n\t\tif ( roughness >= cubeUV_r1 ) {\n\t\t\tmip = ( cubeUV_r0 - roughness ) * ( cubeUV_m1 - cubeUV_m0 ) / ( cubeUV_r0 - cubeUV_r1 ) + cubeUV_m0;\n\t\t} else if ( roughness >= cubeUV_r4 ) {\n\t\t\tmip = ( cubeUV_r1 - roughness ) * ( cubeUV_m4 - cubeUV_m1 ) / ( cubeUV_r1 - cubeUV_r4 ) + cubeUV_m1;\n\t\t} else if ( roughness >= cubeUV_r5 ) {\n\t\t\tmip = ( cubeUV_r4 - roughness ) * ( cubeUV_m5 - cubeUV_m4 ) / ( cubeUV_r4 - cubeUV_r5 ) + cubeUV_m4;\n\t\t} else if ( roughness >= cubeUV_r6 ) {\n\t\t\tmip = ( cubeUV_r5 - roughness ) * ( cubeUV_m6 - cubeUV_m5 ) / ( cubeUV_r5 - cubeUV_r6 ) + cubeUV_m5;\n\t\t} else {\n\t\t\tmip = - 2.0 * log2( 1.16 * roughness );\t\t}\n\t\treturn mip;\n\t}\n\tvec4 textureCubeUV( sampler2D envMap, vec3 sampleDir, float roughness ) {\n\t\tfloat mip = clamp( roughnessToMip( roughness ), cubeUV_m0, CUBEUV_MAX_MIP );\n\t\tfloat mipF = fract( mip );\n\t\tfloat mipInt = floor( mip );\n\t\tvec3 color0 = bilinearCubeUV( envMap, sampleDir, mipInt );\n\t\tif ( mipF == 0.0 ) {\n\t\t\treturn vec4( color0, 1.0 );\n\t\t} else {\n\t\t\tvec3 color1 = bilinearCubeUV( envMap, sampleDir, mipInt + 1.0 );\n\t\t\treturn vec4( mix( color0, color1, mipF ), 1.0 );\n\t\t}\n\t}\n#endif";
 
-var defaultnormal_vertex = "vec3 transformedNormal = objectNormal;\n#ifdef USE_TANGENT\n\tvec3 transformedTangent = objectTangent;\n#endif\n#ifdef USE_BATCHING\n\tmat3 bm = mat3( batchingMatrix );\n\ttransformedNormal /= vec3( dot( bm[ 0 ], bm[ 0 ] ), dot( bm[ 1 ], bm[ 1 ] ), dot( bm[ 2 ], bm[ 2 ] ) );\n\ttransformedNormal = bm * transformedNormal;\n\t#ifdef USE_TANGENT\n\t\ttransformedTangent = bm * transformedTangent;\n\t#endif\n#endif\n#ifdef USE_INSTANCING\n\tmat3 im = mat3( instanceMatrix );\n\ttransformedNormal /= vec3( dot( im[ 0 ], im[ 0 ] ), dot( im[ 1 ], im[ 1 ] ), dot( im[ 2 ], im[ 2 ] ) );\n\ttransformedNormal = im * transformedNormal;\n\t#ifdef USE_TANGENT\n\t\ttransformedTangent = im * transformedTangent;\n\t#endif\n#endif\ntransformedNormal = normalMatrix * transformedNormal;\n#ifdef FLIP_SIDED\n\ttransformedNormal = - transformedNormal;\n#endif\n#ifdef USE_TANGENT\n\ttransformedTangent = ( modelViewMatrix * vec4( transformedTangent, 0.0 ) ).xyz;\n\t#ifdef FLIP_SIDED\n\t\ttransformedTangent = - transformedTangent;\n\t#endif\n#endif";
+var defaultnormal_vertex = "vec3 transformedNormal = objectNormal;\n#ifdef USE_TANGENT\n\tvec3 transformedTangent = objectTangent;\n#endif\n#ifdef USE_BATCHING\n\tmat3 bm = mat3( batchingMatrix );\n\ttransformedNormal /= vec3( dot( bm[ 0 ], bm[ 0 ] ), dot( bm[ 1 ], bm[ 1 ] ), dot( bm[ 2 ], bm[ 2 ] ) );\n\ttransformedNormal = bm * transformedNormal;\n\t#ifdef USE_TANGENT\n\t\ttransformedTangent = bm * transformedTangent;\n\t#endif\n#endif\nif ( sfVertexFeatureFlags.x > 0.5 ) {\n\tmat3 im = mat3( instanceMatrix );\n\ttransformedNormal /= vec3( dot( im[ 0 ], im[ 0 ] ), dot( im[ 1 ], im[ 1 ] ), dot( im[ 2 ], im[ 2 ] ) );\n\ttransformedNormal = im * transformedNormal;\n\t#ifdef USE_TANGENT\n\t\ttransformedTangent = im * transformedTangent;\n\t#endif\n}\ntransformedNormal = normalMatrix * transformedNormal;\n#ifdef FLIP_SIDED\n\ttransformedNormal = - transformedNormal;\n#endif\n#ifdef USE_TANGENT\n\ttransformedTangent = ( modelViewMatrix * vec4( transformedTangent, 0.0 ) ).xyz;\n\t#ifdef FLIP_SIDED\n\t\ttransformedTangent = - transformedTangent;\n\t#endif\n#endif";
 
 var displacementmap_pars_vertex = "#ifdef USE_DISPLACEMENTMAP\n\tuniform sampler2D displacementMap;\n\tuniform float displacementScale;\n\tuniform float displacementBias;\n#endif";
 
@@ -756,7 +762,7 @@ var metalnessmap_pars_fragment = "#ifdef USE_METALNESSMAP\n\tuniform sampler2D m
 
 var morphinstance_vertex = "#ifdef USE_INSTANCING_MORPH\n\tfloat morphTargetInfluences[ MORPHTARGETS_COUNT ];\n\tfloat morphTargetBaseInfluence = texelFetch( morphTexture, ivec2( 0, gl_InstanceID ), 0 ).r;\n\tfor ( int i = 0; i < MORPHTARGETS_COUNT; i ++ ) {\n\t\tmorphTargetInfluences[i] =  texelFetch( morphTexture, ivec2( i + 1, gl_InstanceID ), 0 ).r;\n\t}\n#endif";
 
-var morphcolor_vertex = "#if defined( USE_MORPHCOLORS )\n\tvColor *= morphTargetBaseInfluence;\n\tfor ( int i = 0; i < MORPHTARGETS_COUNT; i ++ ) {\n\t\t#if defined( USE_COLOR_ALPHA )\n\t\t\tif ( morphTargetInfluences[ i ] != 0.0 ) vColor += getMorph( gl_VertexID, i, 2 ) * morphTargetInfluences[ i ];\n\t\t#elif defined( USE_COLOR )\n\t\t\tif ( morphTargetInfluences[ i ] != 0.0 ) vColor += getMorph( gl_VertexID, i, 2 ).rgb * morphTargetInfluences[ i ];\n\t\t#endif\n\t}\n#endif";
+var morphcolor_vertex = "#if defined( USE_MORPHCOLORS )\n\tvColor *= morphTargetBaseInfluence;\n\tfor ( int i = 0; i < MORPHTARGETS_COUNT; i ++ ) {\n\t\tif ( morphTargetInfluences[ i ] != 0.0 ) {\n\t\t\tif ( sfVertexFeatureFlags.w > 0.5 ) {\n\t\t\t\tvColor += getMorph( gl_VertexID, i, 2 ) * morphTargetInfluences[ i ];\n\t\t\t} else {\n\t\t\t\tvColor.rgb += getMorph( gl_VertexID, i, 2 ).rgb * morphTargetInfluences[ i ];\n\t\t\t}\n\t\t}\n\t}\n#endif";
 
 var morphnormal_vertex = "#ifdef USE_MORPHNORMALS\n\tobjectNormal *= morphTargetBaseInfluence;\n\tfor ( int i = 0; i < MORPHTARGETS_COUNT; i ++ ) {\n\t\tif ( morphTargetInfluences[ i ] != 0.0 ) objectNormal += getMorph( gl_VertexID, i, 1 ).xyz * morphTargetInfluences[ i ];\n\t}\n#endif";
 
@@ -790,7 +796,7 @@ var packing = "vec3 packNormalToRGB( const in vec3 normal ) {\n\treturn normaliz
 
 var premultiplied_alpha_fragment = "#ifdef PREMULTIPLIED_ALPHA\n\tgl_FragColor.rgb *= gl_FragColor.a;\n#endif";
 
-var project_vertex = "vec4 mvPosition = vec4( transformed, 1.0 );\n#ifdef USE_BATCHING\n\tmvPosition = batchingMatrix * mvPosition;\n#endif\n#ifdef USE_INSTANCING\n\tmvPosition = instanceMatrix * mvPosition;\n#endif\nmvPosition = modelViewMatrix * mvPosition;\ngl_Position = projectionMatrix * mvPosition;";
+var project_vertex = "vec4 mvPosition = vec4( transformed, 1.0 );\n#ifdef USE_BATCHING\n\tmvPosition = batchingMatrix * mvPosition;\n#endif\nif ( sfVertexFeatureFlags.x > 0.5 ) {\n\tmvPosition = instanceMatrix * mvPosition;\n}\nmvPosition = modelViewMatrix * mvPosition;\ngl_Position = projectionMatrix * mvPosition;";
 
 var dithering_fragment = "#ifdef DITHERING\n\tgl_FragColor.rgb = dithering( gl_FragColor.rgb );\n#endif";
 
@@ -834,7 +840,7 @@ var uv_pars_vertex = "#if defined( USE_UV ) || defined( USE_ANISOTROPY )\n\tvary
 
 var uv_vertex = "#if defined( USE_UV ) || defined( USE_ANISOTROPY )\n\tvUv = vec3( uv, 1 ).xy;\n#endif\n#ifdef USE_MAP\n\tvMapUv = ( mapTransform * vec3( MAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_ALPHAMAP\n\tvAlphaMapUv = ( alphaMapTransform * vec3( ALPHAMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_LIGHTMAP\n\tvLightMapUv = ( lightMapTransform * vec3( LIGHTMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_AOMAP\n\tvAoMapUv = ( aoMapTransform * vec3( AOMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_BUMPMAP\n\tvBumpMapUv = ( bumpMapTransform * vec3( BUMPMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_NORMALMAP\n\tvNormalMapUv = ( normalMapTransform * vec3( NORMALMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_DISPLACEMENTMAP\n\tvDisplacementMapUv = ( displacementMapTransform * vec3( DISPLACEMENTMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_EMISSIVEMAP\n\tvEmissiveMapUv = ( emissiveMapTransform * vec3( EMISSIVEMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_METALNESSMAP\n\tvMetalnessMapUv = ( metalnessMapTransform * vec3( METALNESSMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_ROUGHNESSMAP\n\tvRoughnessMapUv = ( roughnessMapTransform * vec3( ROUGHNESSMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_ANISOTROPYMAP\n\tvAnisotropyMapUv = ( anisotropyMapTransform * vec3( ANISOTROPYMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_CLEARCOATMAP\n\tvClearcoatMapUv = ( clearcoatMapTransform * vec3( CLEARCOATMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_CLEARCOAT_NORMALMAP\n\tvClearcoatNormalMapUv = ( clearcoatNormalMapTransform * vec3( CLEARCOAT_NORMALMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_CLEARCOAT_ROUGHNESSMAP\n\tvClearcoatRoughnessMapUv = ( clearcoatRoughnessMapTransform * vec3( CLEARCOAT_ROUGHNESSMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_IRIDESCENCEMAP\n\tvIridescenceMapUv = ( iridescenceMapTransform * vec3( IRIDESCENCEMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_IRIDESCENCE_THICKNESSMAP\n\tvIridescenceThicknessMapUv = ( iridescenceThicknessMapTransform * vec3( IRIDESCENCE_THICKNESSMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_SHEEN_COLORMAP\n\tvSheenColorMapUv = ( sheenColorMapTransform * vec3( SHEEN_COLORMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_SHEEN_ROUGHNESSMAP\n\tvSheenRoughnessMapUv = ( sheenRoughnessMapTransform * vec3( SHEEN_ROUGHNESSMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_SPECULARMAP\n\tvSpecularMapUv = ( specularMapTransform * vec3( SPECULARMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_SPECULAR_COLORMAP\n\tvSpecularColorMapUv = ( specularColorMapTransform * vec3( SPECULAR_COLORMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_SPECULAR_INTENSITYMAP\n\tvSpecularIntensityMapUv = ( specularIntensityMapTransform * vec3( SPECULAR_INTENSITYMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_TRANSMISSIONMAP\n\tvTransmissionMapUv = ( transmissionMapTransform * vec3( TRANSMISSIONMAP_UV, 1 ) ).xy;\n#endif\n#ifdef USE_THICKNESSMAP\n\tvThicknessMapUv = ( thicknessMapTransform * vec3( THICKNESSMAP_UV, 1 ) ).xy;\n#endif";
 
-var worldpos_vertex = "#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0\n\tvec4 worldPosition = vec4( transformed, 1.0 );\n\t#ifdef USE_BATCHING\n\t\tworldPosition = batchingMatrix * worldPosition;\n\t#endif\n\t#ifdef USE_INSTANCING\n\t\tworldPosition = instanceMatrix * worldPosition;\n\t#endif\n\tworldPosition = modelMatrix * worldPosition;\n#endif";
+var worldpos_vertex = "#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0\n\tvec4 worldPosition = vec4( transformed, 1.0 );\n\t#ifdef USE_BATCHING\n\t\tworldPosition = batchingMatrix * worldPosition;\n\t#endif\n\tif ( sfVertexFeatureFlags.x > 0.5 ) {\n\t\tworldPosition = instanceMatrix * worldPosition;\n\t}\n\tworldPosition = modelMatrix * worldPosition;\n#endif";
 
 const vertex$h = "varying vec2 vUv;\nuniform mat3 uvTransform;\nvoid main() {\n\tvUv = ( uvTransform * vec3( uv, 1 ) ).xy;\n\tgl_Position = vec4( position.xy, 1.0, 1.0 );\n}";
 
@@ -6974,7 +6980,55 @@ function generateCubeUVSize( parameters ) {
 
 }
 
-function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
+// cyrb53-style 53-bit hashes. The GPU-process cost of duplicate compiled programs is large
+// enough that keeping every source string merely for collision-proof comparison would itself
+// retain megabytes; two independent lanes per stage plus exact lengths make an accidental alias
+// negligible while keeping no CPU copy of the shader text.
+function spacefaceHash53( str, seed = 0 ) {
+
+	let h1 = 0xdeadbeef ^ seed;
+	let h2 = 0x41c6ce57 ^ seed;
+	for ( let i = 0, ch; i < str.length; i ++ ) {
+
+		ch = str.charCodeAt( i );
+		h1 = Math.imul( h1 ^ ch, 2654435761 );
+		h2 = Math.imul( h2 ^ ch, 1597334677 );
+
+	}
+	h1 = Math.imul( h1 ^ ( h1 >>> 16 ), 2246822507 );
+	h1 ^= Math.imul( h2 ^ ( h2 >>> 13 ), 3266489909 );
+	h2 = Math.imul( h2 ^ ( h2 >>> 16 ), 2246822507 );
+	h2 ^= Math.imul( h1 ^ ( h1 >>> 13 ), 3266489909 );
+	return 4294967296 * ( 2097151 & h2 ) + ( h1 >>> 0 );
+
+}
+
+function spacefaceCanonicalProgramSource( source, stripDebugDefines ) {
+
+	if ( stripDebugDefines !== true ) return source;
+	// Three puts material/type names in preprocessor defines for diagnostics, but no built-in
+	// shader chunk reads them. They otherwise make byte-identical compiled GLSL look unique.
+	return source
+		.replace( /^#define SHADER_NAME[^\n]*$/gm, '#define SHADER_NAME spaceface-shared' )
+		.replace( /^#define SHADER_TYPE[^\n]*$/gm, '#define SHADER_TYPE spaceface-shared' );
+
+}
+
+function spacefaceProgramSourceKey( vertexSource, fragmentSource, stripDebugDefines ) {
+
+	const vertex = spacefaceCanonicalProgramSource( vertexSource, stripDebugDefines );
+	const fragment = spacefaceCanonicalProgramSource( fragmentSource, stripDebugDefines );
+	return [
+		vertex.length, fragment.length,
+		spacefaceHash53( vertex, 0 ), spacefaceHash53( vertex, 0x9e3779b9 ),
+		spacefaceHash53( fragment, 0x85ebca6b ), spacefaceHash53( fragment, 0xc2b2ae35 ),
+	].join( ':' );
+
+}
+
+export { spacefaceProgramSourceKey };
+
+function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceDedupe = null ) {
 
 	// TODO Send this event to Three.js DevTools
 	// log( 'WebGLProgram', cacheKey );
@@ -6995,8 +7049,6 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 	const customVertexExtensions = generateVertexExtensions( parameters );
 
 	const customDefines = generateDefines( defines );
-
-	const program = gl.createProgram();
 
 	let prefixVertex, prefixFragment;
 	let versionString = parameters.glslVersion ? '#version ' + parameters.glslVersion + '\n' : '';
@@ -7047,8 +7099,8 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 			parameters.extensionClipCullDistance ? '#define USE_CLIP_DISTANCE' : '',
 			parameters.batching ? '#define USE_BATCHING' : '',
 			parameters.batchingColor ? '#define USE_BATCHING_COLOR' : '',
-			parameters.instancing ? '#define USE_INSTANCING' : '',
-			parameters.instancingColor ? '#define USE_INSTANCING_COLOR' : '',
+			'#define USE_INSTANCING',
+			'#define USE_INSTANCING_COLOR',
 			parameters.instancingMorph ? '#define USE_INSTANCING_MORPH' : '',
 
 			parameters.useFog && parameters.fog ? '#define USE_FOG' : '',
@@ -7129,8 +7181,8 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 
 			parameters.vertexTangents && parameters.flatShading === false ? '#define USE_TANGENT' : '',
 			parameters.vertexNormals ? '#define HAS_NORMAL' : '',
-			parameters.vertexColors ? '#define USE_COLOR' : '',
-			parameters.vertexAlphas ? '#define USE_COLOR_ALPHA' : '',
+			'#define USE_COLOR',
+			'#define USE_COLOR_ALPHA',
 			parameters.vertexUv1s ? '#define USE_UV1' : '',
 			parameters.vertexUv2s ? '#define USE_UV2' : '',
 			parameters.vertexUv3s ? '#define USE_UV3' : '',
@@ -7167,17 +7219,9 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 			'uniform vec3 cameraPosition;',
 			'uniform bool isOrthographic;',
 
-			'#ifdef USE_INSTANCING',
-
-			'	attribute mat4 instanceMatrix;',
-
-			'#endif',
-
-			'#ifdef USE_INSTANCING_COLOR',
-
-			'	attribute vec3 instanceColor;',
-
-			'#endif',
+			'uniform vec4 sfVertexFeatureFlags;',
+			'attribute mat4 instanceMatrix;',
+			'attribute vec3 instanceColor;',
 
 			'#ifdef USE_INSTANCING_MORPH',
 
@@ -7213,15 +7257,7 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 
 			'#endif',
 
-			'#if defined( USE_COLOR_ALPHA )',
-
-			'	attribute vec4 color;',
-
-			'#elif defined( USE_COLOR )',
-
-			'	attribute vec3 color;',
-
-			'#endif',
+			'attribute vec4 color;',
 
 			'#ifdef USE_SKINNING',
 
@@ -7299,8 +7335,8 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 			parameters.thicknessMap ? '#define USE_THICKNESSMAP' : '',
 
 			parameters.vertexTangents && parameters.flatShading === false ? '#define USE_TANGENT' : '',
-			parameters.vertexColors || parameters.instancingColor ? '#define USE_COLOR' : '',
-			parameters.vertexAlphas || parameters.batchingColor ? '#define USE_COLOR_ALPHA' : '',
+			'#define USE_COLOR',
+			'#define USE_COLOR_ALPHA',
 			parameters.vertexUv1s ? '#define USE_UV1' : '',
 			parameters.vertexUv2s ? '#define USE_UV2' : '',
 			parameters.vertexUv3s ? '#define USE_UV3' : '',
@@ -7396,10 +7432,26 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 
 	const vertexGlsl = versionString + prefixVertex + vertexShader;
 	const fragmentGlsl = versionString + prefixFragment + fragmentShader;
+	const shaderSourceKey = spacefaceProgramSourceKey( vertexGlsl, fragmentGlsl, parameters.shaderID != null )
+	+ ':' + String( parameters.index0AttributeName || '' );
+
+	if ( spacefaceDedupe ) {
+
+		spacefaceDedupe.shaderSourceKey = shaderSourceKey;
+		const existing = spacefaceDedupe.lookup( shaderSourceKey );
+		if ( existing && existing.program !== undefined ) {
+
+			spacefaceDedupe.hit = existing;
+			return existing;
+
+		}
+
+	}
 
 	// log( '*VERTEX*', vertexGlsl );
 	// log( '*FRAGMENT*', fragmentGlsl );
 
+	const program = gl.createProgram();
 	const glVertexShader = WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl );
 	const glFragmentShader = WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl );
 
@@ -7620,6 +7672,8 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 	this.name = parameters.shaderName;
 	this.id = programIdCount ++;
 	this.cacheKey = cacheKey;
+	this.cacheKeys = new Set( [ cacheKey ] );
+	this.shaderSourceKey = shaderSourceKey;
 	this.usedTimes = 1;
 	this.program = program;
 	this.vertexShader = glVertexShader;
@@ -7766,6 +7820,11 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 	const programs = [];
 	const programsMap = new Map();
 	const idlePrograms = new Map();
+	// MEMORY-2: accidental cache-key splits must not compile duplicate byte-identical GLSL.
+	// Aliases remember which canonical cache key a split key resolved to even while the canonical
+	// program is idle-cached; shaderSourcePrograms is the final-GLSL canonical index.
+	const programKeyAliases = new Map();
+	const shaderSourcePrograms = new Map();
 
 	const logarithmicDepthBuffer = capabilities.logarithmicDepthBuffer;
 
@@ -8356,6 +8415,36 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 
 	}
 
+	function removeProgramCacheKeys( program ) {
+
+		const keys = program.cacheKeys || [ program.cacheKey ];
+		for ( const key of keys ) programsMap.delete( key );
+
+	}
+
+	function forgetProgramAliases( program ) {
+
+		const keys = program.cacheKeys || [ program.cacheKey ];
+		for ( const key of keys ) {
+
+			if ( programKeyAliases.get( key ) === program.cacheKey ) programKeyAliases.delete( key );
+
+		}
+
+	}
+
+	function destroyProgram( program ) {
+
+		if ( shaderSourcePrograms.get( program.shaderSourceKey ) === program ) {
+
+			shaderSourcePrograms.delete( program.shaderSourceKey );
+
+		}
+		forgetProgramAliases( program );
+		program.destroy();
+
+	}
+
 	function acquireProgram( parameters, cacheKey ) {
 
 		let program = programsMap.get( cacheKey );
@@ -8366,18 +8455,49 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 
 		} else {
 
-			program = idlePrograms.get( cacheKey );
+			const lookupKey = programKeyAliases.get( cacheKey ) || cacheKey;
+			program = idlePrograms.get( lookupKey );
 			if ( program === undefined ) {
 
-				program = new WebGLProgram( renderer, cacheKey, parameters, bindingStates );
+				const dedupe = {
+					shaderSourceKey: null,
+					hit: null,
+					lookup: ( shaderSourceKey ) => shaderSourcePrograms.get( shaderSourceKey ),
+				};
+				program = new WebGLProgram( renderer, cacheKey, parameters, bindingStates, dedupe );
+				if ( dedupe.hit ) {
+
+					// The constructor returned the canonical wrapper BEFORE creating shader objects.
+					// Adopt this cache key as another user of that program; if the canonical copy is
+					// idle, reactivate it exactly as an exact-key reuse would.
+					programKeyAliases.set( cacheKey, program.cacheKey );
+					program.cacheKeys.add( cacheKey );
+					if ( idlePrograms.delete( program.cacheKey ) ) {
+
+						program.usedTimes = 1;
+						programs.push( program );
+
+					} else {
+
+						++ program.usedTimes;
+
+					}
+
+				} else {
+
+					shaderSourcePrograms.set( program.shaderSourceKey, program );
+					programs.push( program );
+
+				}
 
 			} else {
 
-				idlePrograms.delete( cacheKey );
+				idlePrograms.delete( lookupKey );
 				program.usedTimes = 1;
+				program.cacheKeys.add( cacheKey );
+				programs.push( program );
 
 			}
-			programs.push( program );
 
 			programsMap.set( cacheKey, program );
 
@@ -8396,8 +8516,8 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 			programs[ i ] = programs[ programs.length - 1 ];
 			programs.pop();
 
-			// Remove from map
-			programsMap.delete( program.cacheKey );
+			// Remove every material-cache spelling that resolves to this canonical program.
+			removeProgramCacheKeys( program );
 
 			// A later streamed material can use the same linked and reflected shader.
 			// Retire the old geometry bindings and only keep the program itself.
@@ -8408,14 +8528,15 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 				if ( idlePrograms.size > idleProgramLimit ) {
 
 					const oldestKey = idlePrograms.keys().next().value;
-					idlePrograms.get( oldestKey ).destroy();
+					const oldest = idlePrograms.get( oldestKey );
+					destroyProgram( oldest );
 					idlePrograms.delete( oldestKey );
 
 				}
 
 			} else {
 
-				program.destroy();
+				destroyProgram( program );
 
 			}
 
@@ -8431,8 +8552,11 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 
 	function dispose() {
 
-		for ( const program of idlePrograms.values() ) program.destroy();
+		for ( const program of idlePrograms.values() ) destroyProgram( program );
 		idlePrograms.clear();
+		programsMap.clear();
+		programKeyAliases.clear();
+		shaderSourcePrograms.clear();
 		_customShaders.dispose();
 
 	}
@@ -16730,6 +16854,7 @@ class WebGLRenderer {
 		const _projScreenMatrix = new Matrix4();
 
 		const _vector3 = new Vector3();
+		const _sfVertexFeatureFlags = new Vector4();
 
 		let _projectedZ = 0;
 
@@ -17942,9 +18067,7 @@ class WebGLRenderer {
 				previous.scene === scene && previous.fog === scene.fog && previous.environment === scene.environment &&
 				previous.envMap === material.envMap && bindings.outputColorSpace === ColorManagement.workingColorSpace &&
 				( ! bindings.needsLights || bindings.lightsStateVersion === lights.state.version ) &&
-				bindings.vertexAlphas === vertexAlphas && bindings.vertexTangents === vertexTangents &&
-				!! bindings.instancing === !! object.isInstancedMesh &&
-				!! bindings.instancingColor === ( object.isInstancedMesh === true && object.instanceColor !== null ) ) {
+				bindings.vertexTangents === vertexTangents ) {
 				program = previous.program;
 				if ( admitProgram && ! admitProgram( program, bindings ) ) return null;
 				if ( ! admitProgram && spacefaceSelectedProgramDeferred( _this, bindings, program, object, material, false ) ) return null;
@@ -17954,7 +18077,7 @@ class WebGLRenderer {
 					bindings.receiveShadow = object.receiveShadow;
 					previous.uniforms.setValue( _gl, 'receiveShadow', object.receiveShadow );
 				}
-				uploadObjectMatrices( previous.uniforms, object );
+				uploadObjectMatrices( previous.uniforms, object, geometry, material );
 				scope.previous = previous;
 				scope.commands.metrics.program++;
 				return program;
@@ -18035,7 +18158,6 @@ class WebGLRenderer {
 		this.compile = function ( scene, camera, targetScene = null ) {
 
 			if ( targetScene === null ) targetScene = scene;
-
 			currentRenderState = renderStates.get( targetScene );
 			currentRenderState.init( camera );
 
@@ -19594,11 +19716,18 @@ class WebGLRenderer {
 
 		}
 
-		function uploadObjectMatrices( uniforms, object ) {
+		function uploadObjectMatrices( uniforms, object, geometry, material ) {
 
 			uniforms.setValue( _gl, 'modelViewMatrix', object.modelViewMatrix );
 			uniforms.setValue( _gl, 'normalMatrix', object.normalMatrix );
 			uniforms.setValue( _gl, 'modelMatrix', object.matrixWorld );
+			const colorAttribute = geometry && geometry.attributes && geometry.attributes.color;
+			uniforms.setValue( _gl, 'sfVertexFeatureFlags', _sfVertexFeatureFlags.set(
+				object.isInstancedMesh === true ? 1 : 0,
+				object.isInstancedMesh === true && object.instanceColor !== null ? 1 : 0,
+				material.vertexColors === true && colorAttribute !== undefined ? 1 : 0,
+				material.vertexColors === true && colorAttribute !== undefined && colorAttribute.itemSize === 4 ? 1 : 0,
+			) );
 
 		}
 
@@ -19629,7 +19758,7 @@ class WebGLRenderer {
 						if ( admitProgram && ! admitProgram( program, retainedProperties ) ) return null;
 						if ( ! admitProgram && spacefaceSelectedProgramDeferred( _this, retainedProperties, program, object, material, false ) ) return null;
 
-						uploadObjectMatrices( replay.uniforms, object );
+						uploadObjectMatrices( replay.uniforms, object, geometry, material );
 						replay.materialProperties = retainedProperties;
 						replay.hits ++;
 						return program;
@@ -19716,27 +19845,11 @@ class WebGLRenderer {
 
 					needsProgramChange = true;
 
-				} else if ( object.isInstancedMesh && materialProperties.instancing === false ) {
-
-					needsProgramChange = true;
-
-				} else if ( ! object.isInstancedMesh && materialProperties.instancing === true ) {
-
-					needsProgramChange = true;
-
 				} else if ( object.isSkinnedMesh && materialProperties.skinning === false ) {
 
 					needsProgramChange = true;
 
 				} else if ( ! object.isSkinnedMesh && materialProperties.skinning === true ) {
-
-					needsProgramChange = true;
-
-				} else if ( object.isInstancedMesh && materialProperties.instancingColor === true && object.instanceColor === null ) {
-
-					needsProgramChange = true;
-
-				} else if ( object.isInstancedMesh && materialProperties.instancingColor === false && object.instanceColor !== null ) {
 
 					needsProgramChange = true;
 
@@ -19759,10 +19872,6 @@ class WebGLRenderer {
 				} else if ( materialProperties.numClippingPlanes !== undefined &&
 					( materialProperties.numClippingPlanes !== clipping.numPlanes ||
 					materialProperties.numIntersection !== clipping.numIntersection ) ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.vertexAlphas !== vertexAlphas ) {
 
 					needsProgramChange = true;
 
@@ -20050,7 +20159,7 @@ class WebGLRenderer {
 
 			// common matrices
 
-			uploadObjectMatrices( p_uniforms, object );
+			uploadObjectMatrices( p_uniforms, object, geometry, material );
 
 			// UBOs
 
