@@ -296,7 +296,7 @@ export function kilnHostsArena(arenaId) {
 /** Round-start lines for rounds 1–10 (boss rounds speak on the boss card instead). */
 export const KILN_START_LINES = Object.freeze({
   1: 'Doors open. Try to last.',
-  2: 'Fresh meat. Lovely.',
+  2: 'Second helping. Mind both doors.',
   3: 'Pointy little dart. Lovely.',
   4: 'Both sides. How romantic.',
   6: 'Sideways, darling. Sideways.',
