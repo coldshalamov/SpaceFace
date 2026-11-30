@@ -322,7 +322,8 @@ function quoteWindowsArg(value) {
   const escaped = value.replace(/(\\*)"/g, '$1$1\\"').replace(/\\+$/, '$&$&');
   return '"' + escaped + '"';
 }
-const executable = executionCmd[0] === 'node' ? process.execPath : executionCmd[0];let child;
+const commandIsNode = executionCmd[0] === 'node' || executionCmd[0] === process.execPath;
+const executable = commandIsNode ? process.execPath : executionCmd[0];let child;
 // SF_LOCK_NO_JOB=1 runs the command under this lock's exclusivity but outside the Windows job object.
 //
 // The job exists to stop one test from committing the host into swap. Its guard samples every second
@@ -348,7 +349,7 @@ if (windows && held && !noJob) {
   if (windows) childOptions.detached = true;
   // Node is launched through the resolved interpreter path, so its own argv starts at index 1. Any
   // other command keeps all of its arguments, since executable IS the command.
-  const args = executionCmd[0] === 'node' ? executionCmd.slice(1) : executionCmd;
+  const args = commandIsNode ? executionCmd.slice(1) : executionCmd;
   child = spawn(executable, args, childOptions);
 }
 
