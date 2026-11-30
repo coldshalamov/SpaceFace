@@ -4,6 +4,7 @@
 // to call those operations in order. The adapter serializes world transitions.
 
 import { createSimulation, SIM_DT } from '../core/sim.js';
+import { simCoreFlag } from '../core/simCoreFlags.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { TRADER_LONG_MEMORY_HISTORY } from '../data/pilotWork.js';
 import { snapshotSimState } from '../core/simSnapshot.js';
@@ -998,8 +999,13 @@ export function collectEntityVitals(state, vitalShadow, seenScratch = null, sepa
 
 function hasVitalReceiver(entity, separateWeaponVfx) {
   // Meshless weapon trails never enter the journal and have a separate VFX receiver.
+  // Fixed `_noMesh` station solids (the Foundry hall's walls and machinery) are the same
+  // shape one level up: the level set draws them, they never move, and no per-entity hull or
+  // shield bar exists to feed — so their unchanged rows stay out of the vital diff.
   return entity && Number.isSafeInteger(entity.id)
-    && !(separateWeaponVfx && entity.type === 'projectile' && projectileSkipsVisualFactoryMesh(entity));
+    && !(separateWeaponVfx && entity.type === 'projectile' && projectileSkipsVisualFactoryMesh(entity))
+    && !(simCoreFlag('setPieceVitals') && entity._noMesh === true && entity.type === 'station'
+      && entity.physicsBody && entity.physicsBody.dynamic === false);
 }
 
 function appendChangedVitals(out, state, entity, vitalShadow, metaMap, lives) {

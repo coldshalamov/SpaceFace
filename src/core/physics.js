@@ -289,6 +289,9 @@ export const physics = {
       activityS2: 0,
       activityS3: 0,
       activityPhysicsBodies: 0,
+      activitySetPieceRetains: 0,
+      projectilePadFullScans: 0,
+      projectilePadAdditions: 0,
       nativeBodyQuarantines: [],
     };
   },
@@ -1374,6 +1377,7 @@ export const physics = {
       this._diag.activityS2 = activity.counts.s2;
       this._diag.activityS3 = activity.counts.s3;
       this._diag.activityPhysicsBodies = activity.counts.physics;
+      this._diag.activitySetPieceRetains = activity.setPieceRetains | 0;
     }
     if (this._sg02 && typeof this._sg02.syncFromEntityLayers === 'function' && activity) {
       // Solid dressing rows ride the static layer without entityList membership
@@ -1831,9 +1835,46 @@ export const physics = {
     // swap rides refreshEntityPhysicsIndex, which bumps spatialStaticVersion — so the three
     // together capture every change the sweep can observe, and the per-step fingerprint
     // cache inside resolveCollisionProxyManifest keeps the rescan cheap when it does run.
-    const padKey = version < 0 ? -1 : `${version}|${index.spatialStaticVersion | 0}|${list.length}`;
-    if (version < 0 || padKey !== this._broadphaseHullPadVersion) {
+    // The pad is a max over the collider roster, so it only GROWS when a new hull arrives and
+    // only needs a full rescan when an existing hull's proxy inputs change (a body reshape,
+    // manifest swap or revision bump bumps spatialStaticVersion). Membership churn — a spawn or
+    // a death every few ticks in a busy fight — visits just the new objects; a departed hull's
+    // extra padding is harmless (over-covering pre-filters, exact checks still rule) and the
+    // full roster is re-read on the next proxy change. The old key rebuilt all ~300 rows on
+    // every membership move, which is every few steps in a Swarm round.
+    const staticVersion = index ? (index.spatialStaticVersion | 0) : -1;
+    const padKey = version < 0 ? -1 : `${version}`;
+    const staticKey = version < 0 ? -1 : `${staticVersion}`;
+    if (!simCoreFlag('projectilePadIncremental')) {
+      // Legacy arm (matched A/B): any membership or proxy-version move re-reads the roster.
+      const legacyKey = version < 0 ? -1 : `${version}|${staticVersion}|${list.length}`;
+      if (version < 0 || legacyKey !== this._broadphaseHullPadVersion) {
+        let pad = 0;
+        for (let i = 0; i < list.length; i++) {
+          const entity = list[i];
+          if (!entity?.alive || !entity.collides || entity.type === 'projectile') continue;
+          const manifest = resolveCollisionProxyManifest(entity);
+          pad = Math.max(pad, projectileProxyRadius(entity, manifest) - (entity.radius || 0));
+        }
+        this._projectileHullPadding = Math.max(0, pad);
+        this._broadphaseHullPadVersion = legacyKey;
+      }
+    } else if (version < 0) {
       let pad = 0;
+      for (let i = 0; i < list.length; i++) {
+        const entity = list[i];
+        if (!entity?.alive || !entity.collides || entity.type === 'projectile') continue;
+        const manifest = resolveCollisionProxyManifest(entity);
+        pad = Math.max(pad, projectileProxyRadius(entity, manifest) - (entity.radius || 0));
+      }
+      this._projectileHullPadding = Math.max(0, pad);
+      this._broadphaseHullPadVersion = padKey;
+      this._broadphaseHullPadStatic = staticKey;
+      this._broadphasePadSeen = null;
+      this._diag.projectilePadFullScans = (this._diag.projectilePadFullScans | 0) + 1;
+    } else if (staticKey !== this._broadphaseHullPadStatic) {
+      let pad = 0;
+      const seen = new WeakSet();
       for (let i = 0; i < list.length; i++) {
         const entity = list[i];
         // Shielded colliders stay in the padding even though the sweep gives them a null
@@ -1841,11 +1882,31 @@ export const physics = {
         // shield dropping mid-sweep must not leave the cached pad smaller than the now-live
         // proxy needs. Over-covering is safe — the pad only pre-filters; exact checks rule.
         if (!entity?.alive || !entity.collides || entity.type === 'projectile') continue;
+        seen.add(entity);
         const manifest = resolveCollisionProxyManifest(entity);
         pad = Math.max(pad, projectileProxyRadius(entity, manifest) - (entity.radius || 0));
       }
       this._projectileHullPadding = Math.max(0, pad);
       this._broadphaseHullPadVersion = padKey;
+      this._broadphaseHullPadStatic = staticKey;
+      this._broadphasePadSeen = seen;
+      this._diag.projectilePadFullScans = (this._diag.projectilePadFullScans | 0) + 1;
+    } else if (padKey !== this._broadphaseHullPadVersion) {
+      let pad = this._projectileHullPadding;
+      const seen = this._broadphasePadSeen || (this._broadphasePadSeen = new WeakSet());
+      let additions = 0;
+      for (let i = 0; i < list.length; i++) {
+        const entity = list[i];
+        if (!entity?.alive || !entity.collides || entity.type === 'projectile') continue;
+        if (seen.has(entity)) continue;
+        seen.add(entity);
+        additions++;
+        const manifest = resolveCollisionProxyManifest(entity);
+        pad = Math.max(pad, projectileProxyRadius(entity, manifest) - (entity.radius || 0));
+      }
+      this._projectileHullPadding = Math.max(0, pad);
+      this._broadphaseHullPadVersion = padKey;
+      this._diag.projectilePadAdditions = (this._diag.projectilePadAdditions | 0) + additions;
     }
     const ready = !!(index && index.__spacefaceEntityIndexV1
       && Array.isArray(index.spatialStatics) && Array.isArray(index.spatialDynamics));

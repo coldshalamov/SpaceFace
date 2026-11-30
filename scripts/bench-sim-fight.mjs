@@ -152,6 +152,11 @@ async function runArm(label, flags) {
     // Process CPU per step beside wall time: on a machine shared with other agents a step's wall
     // time swings with their load, its CPU time much less.
     const cpuTimes = [];
+    // The reply's own clocks: stepsMs is the simulation work (what the gate calls
+    // worker stepP50); pack/tail are the read-model diff, vitals and reply packing that
+    // share the same worker turn. Reported beside the wall time so a change can be
+    // attributed to the step or to the reply.
+    const replyClocks = { stepsMs: [], packMs: [], tailMs: [], drainMs: [], workMs: [], domainShipBytes: [] };
     const paceSamples = typeof adaptiveCombatPace === 'boolean' ? new Map() : null;
     const crowdSamples = [];
     const ents = []; const ships = [];
@@ -176,12 +181,18 @@ async function runArm(label, flags) {
       }
       const t0 = now();
       const c0 = process.cpuUsage();
-      await send(1, ...commands);
+      const reply = await send(1, ...commands);
       const dt = now() - t0;
       const c1 = process.cpuUsage(c0);
       if (i >= WARM) {
         times.push(dt);
         cpuTimes.push((c1.user + c1.system) / 1000);
+        if (reply) {
+          for (const k of Object.keys(replyClocks)) {
+            const v = reply[k];
+            if (Number.isFinite(v)) replyClocks[k].push(v);
+          }
+        }
         if (paceSamples) {
           const scale = readTimeEffectScale(state, COMBAT_PACE_TIME_SOURCE);
           paceSamples.set(scale, (paceSamples.get(scale) || 0) + 1);
@@ -231,6 +242,43 @@ async function runArm(label, flags) {
     out.p50 = r2(q(sorted, 0.5)); out.p95 = r2(q(sorted, 0.95)); out.p99 = r2(q(sorted, 0.99)); out.max = r2(sorted.at(-1) || 0);
     out.over16 = times.filter((t) => t > 16.7).length;
     out.cpuMeanMs = r2(cpuTimes.reduce((a, b) => a + b, 0) / Math.max(1, cpuTimes.length));
+    const clockStats = (arr) => {
+      if (!arr.length) return null;
+      const s = arr.slice().sort((a, b) => a - b);
+      return { mean: r2(arr.reduce((a, b) => a + b, 0) / arr.length), p50: r2(q(s, 0.5)), p95: r2(q(s, 0.95)) };
+    };
+    out.replyClocks = Object.fromEntries(Object.entries(replyClocks)
+      .map(([k, arr]) => [k, clockStats(arr)]).filter(([, v]) => v));
+    // Composition counters: how many receipts/bodies/frames the measured ticks carried.
+    const physDiag = lane.host.state?.physicsRuntime?.diagnostics;
+    if (physDiag) {
+      out.impactDiag = {
+        receiptsMaxPerTick: physDiag.impactReceiptsMaxPerTick || 0,
+        carryMax: physDiag.impactCarryMax || 0,
+        carriedTotal: physDiag.impactCarriedTotal || 0,
+        foldedTotal: physDiag.impactFoldedTotal || 0,
+        padFullScans: physDiag.projectilePadFullScans | 0,
+        padAdditions: physDiag.projectilePadAdditions | 0,
+      };
+      out.activityDiag = {
+        s0: physDiag.activityS0, s1: physDiag.activityS1, s2: physDiag.activityS2,
+        s3: physDiag.activityS3, physicsBodies: physDiag.activityPhysicsBodies,
+        setPieceRetains: physDiag.activitySetPieceRetains | 0,
+      };
+    }
+    const aiSys = lane.host.registry?.get?.('aiPorts');
+    const aiDiag = aiSys && aiSys._diag;
+    if (aiDiag) out.aiDiag = { sensorFrames: aiDiag.sensorFrames, sensorBatches: aiDiag.sensorBatches, acceptedManeuvers: aiDiag.acceptedManeuvers, flushedManeuvers: aiDiag.flushedManeuvers, contactBaseHit: aiDiag.contactBaseHit, contactBaseBuild: aiDiag.contactBaseBuild, contactBaseMiss: aiDiag.contactBaseMiss };
+    const perPath = lane.host.domainShipPerPath;
+    if (perPath && typeof perPath.entries === 'function') {
+      out.domainPaths = [...perPath.entries()]
+        .sort((a, b) => b[1].bytes - a[1].bytes).slice(0, 12)
+        .map(([p, r]) => [p, r.ships, r.bytes]);
+    }
+    const fieldAffected = lane.host.state?.fieldsRuntime?.affectedIds;
+    if (fieldAffected && typeof fieldAffected.size === 'number') out.fieldAffected = fieldAffected.size;
+    const fieldKernel = lane.host.registry?.get?.('fields');
+    if (fieldKernel && fieldKernel._kernel) out.fieldCount = fieldKernel._kernel.size;
     // Worst 10 s window (600 ticks): what world speed a 60 Hz clock could hold through it.
     let worst = 0;
     for (let i = 0; i + 600 <= times.length; i += 60) {
@@ -287,7 +335,9 @@ async function runArm(label, flags) {
 }
 
 function line(o) {
-  return `${String(o.label).padEnd(10)} step mean ${String(o.meanMs).padStart(6)} cpu ${String(o.cpuMeanMs).padStart(6)}  p50 ${String(o.p50).padStart(6)}  p95 ${String(o.p95).padStart(6)}  p99 ${String(o.p99).padStart(6)}  max ${String(o.max).padStart(6)}  worst10s ${String(o.worst10sMeanMs).padStart(6)}  >16.7ms ${String(o.over16).padStart(4)}/${o.ticks}  ents ${o.entsMean}/${o.entsMax} ships ${o.shipsMean}/${o.shipsMax} deaths ${o.deaths} spawned ${o.spawned} wave ${o.run ? o.run.wave : '-'} ${o.physics ? `bodies ${o.physics.bodies} dyn ${o.physics.dynamic}` : ''}${o.hash ? ' hash ' + o.hash : ''}${o.census ? ' | census: ' + o.census.map(([k, n]) => k + ' ' + n).join(', ') : ''}`;
+  const ra = o.replyClocks;
+  const reply = ra ? `  [step p50 ${ra.stepsMs ? ra.stepsMs.p50 : '-'} mean ${ra.stepsMs ? ra.stepsMs.mean : '-'}; pack mean ${ra.packMs ? ra.packMs.mean : '-'}; tail mean ${ra.tailMs ? ra.tailMs.mean : '-'}]` : '';
+  return `${String(o.label).padEnd(10)} step mean ${String(o.meanMs).padStart(6)} cpu ${String(o.cpuMeanMs).padStart(6)}  p50 ${String(o.p50).padStart(6)}  p95 ${String(o.p95).padStart(6)}  p99 ${String(o.p99).padStart(6)}  max ${String(o.max).padStart(6)}  worst10s ${String(o.worst10sMeanMs).padStart(6)}  >16.7ms ${String(o.over16).padStart(4)}/${o.ticks}  ents ${o.entsMean}/${o.entsMax} ships ${o.shipsMean}/${o.shipsMax} deaths ${o.deaths} spawned ${o.spawned} wave ${o.run ? o.run.wave : '-'} ${o.physics ? `bodies ${o.physics.bodies} dyn ${o.physics.dynamic}` : ''}${o.hash ? ' hash ' + o.hash : ''}${reply}${o.census ? ' | census: ' + o.census.map(([k, n]) => k + ' ' + n).join(', ') : ''}`;
 }
 
 function referenceFightKey(result) {
@@ -351,6 +401,12 @@ if (AB) {
       const off = med(results.filter((x) => x.label === 'OFF').map((x) => x[k]));
       const on = med(results.filter((x) => x.label === 'ON').map((x) => x[k]));
       console.log(`  ${k.padEnd(16)} OFF ${off}  ON ${on}  (${r2((on - off) / off * 100)} %)`);
+    }
+    for (const [group, key] of [['stepsMs', 'p50'], ['stepsMs', 'mean'], ['packMs', 'mean'], ['tailMs', 'mean']]) {
+      const pick = (x) => x.replyClocks && x.replyClocks[group] ? x.replyClocks[group][key] : null;
+      const off = med(results.filter((x) => x.label === 'OFF').map(pick).filter((v) => v != null));
+      const on = med(results.filter((x) => x.label === 'ON').map(pick).filter((v) => v != null));
+      if (off && on) console.log(`  ${(group + '.' + key).padEnd(16)} OFF ${off}  ON ${on}  (${r2((on - off) / off * 100)} %)`);
     }
   }
 } else {

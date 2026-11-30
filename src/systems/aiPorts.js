@@ -39,7 +39,7 @@ import {
 import { RECORD_KIND, stableRecordId } from '../world/worldRecords.js';
 import { ATTACHMENT_DEFS } from '../data/combatDefs.js';
 import { automaticMasslineBreakAllowed } from '../combat/attachments.js';
-import { isRecovering, isTumbling } from '../combat/tumbleStatus.js';
+import { isRecovering, isTumbling, readTumbleStatus } from '../combat/tumbleStatus.js';
 import { playerFixFor } from '../ai/playerAwareness.js';
 import { turretPhaseEdges as turretPhaseEdgesFor, turretLossCount } from '../combat/turretSubsystems.js';
 import {
@@ -150,6 +150,9 @@ export const aiPorts = {
       lastEncounterDropReason: null,
       sensorFrames: 0,
       sensorBatches: 0,
+      contactBaseHit: 0,
+      contactBaseBuild: 0,
+      contactBaseMiss: 0,
     };
 
     this.helpers.aiSensors = Object.freeze({
@@ -777,27 +780,36 @@ export const aiPorts = {
     if (this._contactBaseCacheTick !== tick) {
       this._contactBaseCacheTick = tick;
       this._contactBaseCache.clear();
+      this._contactBasePersistThisTick = simCoreFlag('aiContactBasePersistent');
     }
     let base = this._contactBaseCache.get(entity);
     if (!base) {
       const runtime = combatRuntimeFor(state, entity.id);
-      if (kind !== ContactKind.SHIP && !runtime && entity.id !== state.playerId
-        && (!attachmentIndex || !attachmentIndex.byEntity || !attachmentIndex.byEntity.has(entity.id))) {
+      const data = entity.data || null;
+      const pb = entity.physicsBody || null;
+      const pbMass = pb ? pb.mass : undefined;
+      const pbDynamic = pb ? pb.dynamic : undefined;
+      const dockRadius = data ? data.dockRadius : undefined;
+      const fortifyVer = data && data.swarmFortify ? data.swarmFortify.schemaVersion : undefined;
+      const objectiveValueRaw = data ? data.objectiveValue : undefined;
+      const cargoMassRaw = data ? data.cargoMass : undefined;
+      const derivedCargoMass = data && data.derived ? data.derived.cargoMass : undefined;
+      const combatTargetId = data && data.combat ? data.combat.targetId : null;
+      const weaponsLen = data && Array.isArray(data.weapons) ? data.weapons.length : 0;
+      const roleTag = data ? (data.scenarioRole || data.role || data.archetype || null) : null;
+      const capabilitiesRef = runtime ? runtime.capabilities : undefined;
+      const physicsResponseRef = runtime ? runtime.physicsResponse : undefined;
+      const tumbleRef = runtime ? readTumbleStatus(state, entity) : null;
+      const tethered = !!(attachmentIndex && attachmentIndex.byEntity && attachmentIndex.byEntity.has(entity.id));
+      if (this._contactBasePersistThisTick && entity.id !== state.playerId) {
         const persistMap = this._contactBasePersistent || (this._contactBasePersistent = new WeakMap());
         const rec = persistMap.get(entity);
-        const data = entity.data || null;
-        const pb = entity.physicsBody || null;
-        const pbMass = pb ? pb.mass : undefined;
-        const pbDynamic = pb ? pb.dynamic : undefined;
-        const dockRadius = data ? data.dockRadius : undefined;
-        const fortifyVer = data && data.swarmFortify ? data.swarmFortify.schemaVersion : undefined;
-        const objectiveValueRaw = data ? data.objectiveValue : undefined;
-        const cargoMassRaw = data ? data.cargoMass : undefined;
-        const derivedCargoMass = data && data.derived ? data.derived.cargoMass : undefined;
-        const combatTargetId = data && data.combat ? data.combat.targetId : null;
-        const weaponsLen = data && Array.isArray(data.weapons) ? data.weapons.length : 0;
-        const roleTag = data ? (data.scenarioRole || data.role || data.archetype || null) : null;
         if (rec
+          && rec.runtime === runtime
+          && rec.capabilitiesRef === capabilitiesRef
+          && rec.physicsResponseRef === physicsResponseRef
+          && rec.tumbleRef === tumbleRef
+          && rec.tethered === tethered
           && rec.kind === kind
           && rec.team === entity.team
           && rec.ownerId === entity.ownerId
@@ -828,10 +840,16 @@ export const aiPorts = {
           base.pos = rec.pos;
           base.vel = rec.vel;
           this._contactBaseCache.set(entity, base);
+          this._diag.contactBaseHit++;
           return base;
         }
-        base = buildContactBase(state, entity, null, attachmentIndex, kind, identity, this);
+        base = buildContactBase(state, entity, runtime, attachmentIndex, kind, identity, this);
         persistMap.set(entity, {
+          runtime,
+          capabilitiesRef,
+          physicsResponseRef,
+          tumbleRef,
+          tethered,
           kind,
           team: entity.team,
           ownerId: entity.ownerId,
@@ -857,11 +875,13 @@ export const aiPorts = {
           base,
         });
         this._contactBaseCache.set(entity, base);
+        this._diag.contactBaseBuild++;
         return base;
       }
       base = buildContactBase(state, entity, runtime,
         attachmentIndex, kind, identity, this);
       this._contactBaseCache.set(entity, base);
+      this._diag.contactBaseMiss++;
     }
     return base;
   },

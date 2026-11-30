@@ -37,6 +37,7 @@ import {
   upsertRecord,
 } from './worldRecords.js';
 import { registerEntityWorldRecordId } from './livingWorldViews.js';
+import { simCoreFlag } from '../core/simCoreFlags.js';
 
 const RUNTIMES = new WeakMap();
 const PRESENTATION_MIRRORS = new WeakSet();
@@ -815,7 +816,15 @@ function pushActivityIds(runtime, entity, stamp) {
   if (stamp.simTier === SIM_TIER.S0_EXACT) runtime.exactIds.push(id);
   else if (stamp.simTier === SIM_TIER.S1_NEAR) runtime.nearIds.push(id);
   else if (stamp.simTier === SIM_TIER.S2_ABSTRACT) runtime.abstractIds.push(id);
-  else runtime.dormantIds.push(id);
+  else {
+    runtime.dormantIds.push(id);
+    // Dormant is only allowed inside the Swarm stride when its tier cannot move the body:
+    // stations are always physics-resident (entityNeedsPhysics) and a projectile's body is
+    // owned by the sweep, so neither can be stranded by a two-tick stale tier. Everything
+    // else (a rock, a pod, a wreck) must keep the per-pass classification.
+    const type = entity.type;
+    if (type !== 'station' && type !== 'projectile') runtime.s3MobileCount = (runtime.s3MobileCount | 0) + 1;
+  }
   if (stamp.presentationTier === PRESENTATION_TIER.R0_GLASS) runtime.glassIds.add(id);
   else if (stamp.presentationTier === PRESENTATION_TIER.R1_RUNWAY) runtime.runwayIds.add(id);
 }
@@ -1689,6 +1698,9 @@ function flyingRockRetainEligible(
   let expectedSim;
   if (bits !== 0) {
     expectedSim = SIM_TIER.S0_EXACT;
+  } else if (data.foundryHallPiece) {
+    // Static level geometry holds the near tier (activityClassification.resolveSimTier).
+    expectedSim = SIM_TIER.S1_NEAR;
   } else {
     const enter = reach + NEAR_ENTER_PAD_WU;
     const exit = reach + NEAR_EXIT_PAD_WU;
@@ -1718,6 +1730,7 @@ function tryFlyingRockRetain(
   stamp.lastObservedT = simTime;
   if (isExactTier(stamp.simTier)) stamp.lastExactT = simTime;
   publishRetainedRockVisit(runtime, entity, stamp, statics, dynamics, counts, currentEntityIds);
+  if (entity.type === 'station') runtime.setPieceRetains = (runtime.setPieceRetains | 0) + 1;
   return true;
 }
 
@@ -1850,6 +1863,7 @@ function classifyWorld(state, runtime) {
   counts.s2 = 0;
   counts.s3 = 0;
   counts.s4 = 0;
+  runtime.s3MobileCount = 0;
   counts.physics = 0;
   counts.r0 = 0;
   counts.r1 = 0;
@@ -1896,11 +1910,18 @@ function classifyWorld(state, runtime) {
     // Quiet near-disc is rock-dominated. Asteroids/payloads/wrecks/pickups/debris never need ship AI /
     // ace / authored combat / aggregate checks — retain directly whenever live pins & tiers match.
     const rockBody = entityType === 'asteroid' || entityType === 'payload';
-    const simpleBody = rockBody || entityType === 'wreck' || entityType === 'pickup' || entityType === 'debris';
+    // Fixed level pieces (`_noMesh` station solids: the Foundry hall's walls, partitions,
+    // machinery) are drawn by the level set, not a per-entity mesh, and their tier never moves
+    // their body. They qualify for the same proven-stamp retain as rocks.
+    const setPiece = entityType === 'station' && entity._noMesh === true
+      && !!entity.physicsBody && entity.physicsBody.dynamic === false
+      && simCoreFlag('setPieceClassifyRetain');
+    const simpleBody = rockBody || entityType === 'wreck' || entityType === 'pickup'
+      || entityType === 'debris' || setPiece;
     const isCraft = entityType === 'ship' || entityType === 'drone';
     // Quiet rock retain: parked player + stable extents/facts + stable pose → republish stamp
     // before glass/runway math, ctx fill, classifyActivity, applyStamp, or signature work.
-    if (rockBody && rockRetain) {
+    if ((rockBody || setPiece) && rockRetain) {
       const stamp = entity.activity;
       const firstActivityObservation = !runtime.seenEntityIds.has(entity.id);
       const scheduledWakeDue = liveWakeDue(entity, simTime) != null;
@@ -2072,7 +2093,7 @@ function classifyWorld(state, runtime) {
     }
     if (partition === 2) dynamics.push(entity);
     else if (partition === 1) statics.push(entity);
-    if (rockBody) {
+    if (rockBody || setPiece) {
       const retain = runtime._rockVisitRetain || armRockVisitRetain(
         runtime, origin, glass, submit, prefetchR, facts,
       );
@@ -2233,7 +2254,8 @@ export function ensureActivityClassified(state) {
     && runtime.classifiedStaticAuthority === staticAuthority
     && (runtime.requestedReclassifyIds?.size || 0) === 0
     && (runtime.physicsInterestWithdrawals?.size || 0) === 0
-    && runtime.counts.s2 === 0 && runtime.counts.s3 === 0 && runtime.counts.s4 === 0
+    && runtime.counts.s2 === 0 && runtime.counts.s4 === 0
+    && ((simCoreFlag('swarmClassifyStride') ? (runtime.s3MobileCount | 0) : runtime.counts.s3) === 0)
     && state.mode === runtime._swarmStrideMode
     && tick >= strideTick && (tick - strideTick) < 3) {
     if (runtime.classifiedMembership === membership

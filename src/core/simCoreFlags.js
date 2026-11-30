@@ -125,6 +125,47 @@ const DEFAULTS = Object.freeze({
    * restores the accessor and the legacy field-at-a-time shape for a matched A/B run.
    */
   fastLiveEntities: true,
+  /**
+   * The Swarm classify stride also covers static set pieces (Foundry hall, 2026-11-30): a level
+   * of fixed `_noMesh` station solids is always physics-resident (`entityNeedsPhysics` is true for
+   * every station), so a dormant set piece's tier cannot change its physics lane. The three-tick
+   * reuse now counts only S3 bodies whose tier CAN move them (rocks, pods, wrecks…), instead of
+   * suspending the stride for the whole round the moment one wall piece falls beyond the disc.
+   * DEFAULT ON: the bank plates hold their physics and presentation is drawn by the Foundry set.
+   * Off restores `counts.s3 === 0` for a matched A/B.
+   */
+  swarmClassifyStride: true,
+  /**
+   * Fixed `_noMesh` station solids carry no per-entity vital receiver (Foundry hall, 2026-11-30):
+   * the level is drawn by one instanced set and never shows a hull bar, shield or throttle lamp,
+   * and its fixed bodies never move or take vitals damage. Skipping them keeps ~200 unchanged rows
+   * out of the per-tick vitals diff. DEFAULT ON. Off restores their rows for a matched A/B.
+   */
+  setPieceVitals: true,
+  /**
+   * The flying-rock classify retain also covers fixed `_noMesh` station solids (Foundry hall,
+   * 2026-11-30): their stamp is republished from the proven pose/pin/tier answer instead of
+   * re-running resolvePins + classifyActivity + applyStamp for every wall piece. DEFAULT ON.
+   * Off restores the full per-piece path for a matched A/B.
+   */
+  setPieceClassifyRetain: true,
+  /**
+   * Contact bases persist across ticks for combatants too (AI lane, 2026-11-30): the per-entity
+   * contact base was rebuilt every tick for any entity with a combat runtime (ships, damaged
+   * rocks), because the runtime's derived fields can change. Those fields are now compared by
+   * reference — capabilities and physicsResponse are replaced wholesale on recompute, tumble
+   * status and tether membership are one read each — so a stable hull keeps its base and only
+   * pos/vel refresh. DEFAULT ON. Off restores the per-tick rebuild for a matched A/B.
+   */
+  aiContactBasePersistent: true,
+  /**
+   * Projectile-sweep hull padding is maintained incrementally (physics lane, 2026-11-30): the
+   * pad is a max over the collider roster, so membership churn (a spawn or death every few
+   * ticks in a busy round) only admits the new object; a proxy/body-revision bump on an
+   * existing hull still re-reads the whole roster through spatialStaticVersion. DEFAULT ON.
+   * Off restores the full roster read on every membership move for a matched A/B.
+   */
+  projectilePadIncremental: true,
 });
 
 let overrides = null;

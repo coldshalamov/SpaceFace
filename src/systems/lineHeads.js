@@ -503,6 +503,9 @@ export const lineHeads = {
     for (let i = 0; i < n; i++) {
       const e = list[i];
       if (!e) continue;
+      // Fixed level pieces (the Foundry hall's walls and machinery) are not line-head
+      // attachment hosts; skipping them keeps the scan on the bodies that can be.
+      if (e._noMesh === true && e.type === 'station') continue;
       const d = e.data;
       if (!d) continue;
       const headId = d.lineHeadId;
