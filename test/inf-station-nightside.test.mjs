@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { StationNightLightLayer, STATION_NIGHT_GAIN, STATION_NIGHT_STATION_CAP } from '../src/render/vfx/stationNightLights.js';
+import { StationNightLightLayer, STATION_NIGHT_CYAN_INTENSITY, STATION_NIGHT_GAIN, STATION_NIGHT_STATION_CAP } from '../src/render/vfx/stationNightLights.js';
 import { vfx } from '../src/render/vfx.js';
 
 // Decode released station geometry on the CPU. The texture loader is a stub because this
@@ -25,10 +25,11 @@ test('released window and berth meshes retain actual geometry and get isolated s
   first.position.set(14, 2, -8); first.rotation.y=.4; first.updateMatrixWorld(true);
   second.position.set(-90, 5, 35); second.rotation.y=-.7; second.updateMatrixWorld(true);
   const a=find(first,'LOD0_Lights_Warm'), b=find(second,'LOD0_Lights_Warm');
+  const cyan=find(first,'LOD0_Lights_Cyan');
   const nav=find(first,'LOD0_HOOK_NAV_PORT'), hull=find(first,'LOD0_Hull');
-  assert.ok(a && b && nav && hull,'the actual release contains named solid surfaces');
+  assert.ok(a && b && cyan && nav && hull,'the actual release contains named solid surfaces');
   a.geometry.computeBoundingBox(); const bounds=a.geometry.boundingBox.clone();
-  const transform=a.matrixWorld.clone(), original=a.material, shared=b.material, hullMaterial=hull.material;
+  const transform=a.matrixWorld.clone(), original=a.material, shared=b.material, originalCyan=cyan.material, hullMaterial=hull.material;
   const shaderHook = () => {}; original.onBeforeCompile = shaderHook; original.customProgramCacheKey = () => 'station-hook';
   assert.equal(original,shared,'the test starts with shared authored material');
   const layer=new StationNightLightLayer(), state={simTime:10,world:{currentSectorId:'sector_helios_prime'},settings:{accessibility:{motionReduce:true,flashReduce:true}}};
@@ -37,6 +38,9 @@ test('released window and berth meshes retain actual geometry and get isolated s
   assert.notEqual(a.material,original); assert.notEqual(b.material,shared); assert.notEqual(a.material,b.material);
   assert.equal(a.material.onBeforeCompile, shaderHook); assert.equal(a.material.customProgramCacheKey(), 'station-hook');
   assert.ok(Math.abs(a.material.emissiveIntensity-original.emissiveIntensity*STATION_NIGHT_GAIN)<1e-6);
+  assert.equal(cyan.material.emissiveIntensity, STATION_NIGHT_CYAN_INTENSITY,
+    'continuous cyan wayfinding is held to separated lamp brightness, not a target ring');
+  assert.ok(cyan.material.emissiveIntensity < originalCyan.emissiveIntensity);
   assert.equal(hull.material,hullMaterial,'hull materials are untouched');
   assert.ok(a.geometry.boundingBox.equals(bounds)); assert.ok(a.matrixWorld.equals(transform));
   assert.ok(nav.material.emissiveIntensity>3,'authored navigation surface is strengthened');

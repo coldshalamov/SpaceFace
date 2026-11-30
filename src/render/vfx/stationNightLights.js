@@ -9,6 +9,10 @@ export const STATION_NIGHT_STATION_CAP = 16;
 export const STATION_NIGHT_SURFACE_CAP = 64;
 export const STATION_NIGHT_REFRESH_S = 1;
 export const STATION_NIGHT_GAIN = 1.35;
+// The trade hub's cyan wayfinding is continuous curved geometry. At full emission bloom merges it
+// into one target-like ring around the docking hub; held just above the bloom floor its separate
+// lamp fixtures read as station lights instead. Warm windows and nav lamps keep the readability gain.
+export const STATION_NIGHT_CYAN_INTENSITY = 1.2;
 
 export class StationNightLightLayer {
   constructor() {
@@ -29,7 +33,12 @@ export class StationNightLightLayer {
       || original.emissive.getHex() === 0 || typeof original.clone !== 'function'
       || slot.surfaces.size >= STATION_NIGHT_SURFACE_CAP) return;
     const clone = cloneMaterialPreservingShaderHooks(original);
-    clone.emissiveIntensity = original.emissiveIntensity + Math.min(Math.max(0, 5 - original.emissiveIntensity), original.emissiveIntensity * (STATION_NIGHT_GAIN - 1));
+    if (/(?:^|_)Lights_Cyan$/.test(node.name || '')) {
+      clone.emissive.offsetHSL(0, -0.45, -0.04);
+      clone.emissiveIntensity = Math.min(original.emissiveIntensity, STATION_NIGHT_CYAN_INTENSITY);
+    } else {
+      clone.emissiveIntensity = original.emissiveIntensity + Math.min(Math.max(0, 5 - original.emissiveIntensity), original.emissiveIntensity * (STATION_NIGHT_GAIN - 1));
+    }
     node.material = clone;
     slot.surfaces.set(node, { original, clone });
   }
