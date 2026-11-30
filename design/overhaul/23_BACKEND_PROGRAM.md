@@ -221,3 +221,13 @@ the player's ship is not drawn (not POPIN-4) → CONTINUE-HULL-1 (Devin, bisecti
 **Rule added:** the gate covers only the Swarm seam. Every landing that touches loading, opening, shaders or the
 renderer also runs `node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs` and must not
 lose a check. (Doc 23 R21 should fold it into `check:backend`.)
+
+**2026-11-30 ~02:20 — state on master 4cec48b59b.** `check-game-playable` 18/18 (New Game, Save, Continue with the
+ship drawn — CONTINUE-HULL-1 fix 52a1d0e2af; stale modulepreload resynced 4cec48b59b). `check:backend` on a quiet
+machine: 26.9 fps, 0.38 over-100/min, world pace 0.991, late 3, stand-ins 1, on-glass 0 — but **51 ships** (budgets
+were set on a 29-ship run), so callback 19.1 ms / p95 66.6 / worker p99 34.6 broke budget. Ship count per run varies
+29–53 with the bot's kill rate and every cost line scales with it: **R2 (pin the reference scene) is now the gate's
+biggest gap** — until then compare captures only at similar ship counts. Memory 5.7 GB with MEMORY-2 reverted.
+In flight (Devin acct3, the only working seat): LOAD-TIME-1, MEMORY-3. Queued: BIND-3 (patch in
+.devshots/fleet/crash-2026-11-29 + a120f5ed53), ROUTE-RESIDUE re-land (a120f5ed53 minus BIND-3, plus the
+loadWindowLibrary repair), R2 pin, HUD redesign (W3).
