@@ -195,3 +195,11 @@ Cost: launch → control 37.7 → ~57 s on the round-6 seam, because the stock b
 beside it — over doc 23's +10 % guard. LOAD-TIME-1 (in flight) overlaps them. Again → control 7.8–8.7 s.
 Seats tonight: neon1 and dsx are out of credits/usage; Devin acct1/2/4 cannot run SWE-2.1 Max or Sonnet; devin3 (two
 sessions) and neon2 work. BIND-2 is parked: its patch made render-package-pilots allocate without bound (88 GB).
+
+**MEMORY-2 partial (eae3a7f74a, Devin lane, reviewed and pushed):** idle decode workers retire; byte-identical shader
+sources dedupe; plain/instanced/instance-colour/vertex-colour draws share canonical vertex programs via a per-draw
+feature uniform (vendor three.js patch). Programs ~333 → 277; gate capture memory peak 4.9 GB (was 5.2–5.8); frames
+look right. Not done: GPU-process malloc ~1.5 GB, renderer partition_alloc ~0.67 GB, V8 ~0.76 GB remain; target
+< 2 GB unmet. Owed: a quiet-machine `check:backend` on this commit — its busy capture (49 ships, other load 0.12, other
+lanes' edits in the tree) read callback p50 19.7 ms / world pace 0.963, in line with ship count but not a clean read;
+revert the per-draw-uniform part if a quiet run shows the callback regressed.
