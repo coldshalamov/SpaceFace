@@ -157,6 +157,21 @@ export function formatKillFeedEntry(payload, state) {
   };
 }
 
+/** One plain sentence for the row. No compressed killer/victim/cause telegram and no numbers. */
+export function killFeedSentence(entry) {
+  if (!entry || !entry.victim) return '';
+  const victim = entry.victim;
+  const you = entry.playerCaused === true;
+  const cause = entry.cause;
+  if (cause === 'Wall crush') return you ? `You smashed the ${victim} into the wall` : `The ${victim} smashed into the wall`;
+  if (cause === 'Collision' || cause === 'Ram') return you ? `You rammed the ${victim}` : `The ${victim} was rammed`;
+  if (cause === 'Guns') return you ? `You shot the ${victim}` : `The ${victim} was shot`;
+  if (cause === 'Blast') return you ? `You blew up the ${victim}` : `The ${victim} blew up`;
+  if (cause === 'Thrown' || cause === 'Massline' || cause === 'Rock slam') return you ? `You threw the ${victim}` : `The ${victim} was thrown`;
+  if (cause === 'Beam' || cause === 'Railgun') return you ? `You burned the ${victim} down` : `The ${victim} burned down`;
+  return you ? `You killed the ${victim}` : `The ${victim} died`;
+}
+
 const FEED_CSS = `
 .sf-killfeed { position:absolute; top:76px; right:18px; z-index:12; display:flex; flex-direction:column;
   align-items:flex-end; gap:4px; pointer-events:none; max-width:300px; }
@@ -212,7 +227,7 @@ export function createKillFeed({ bus, state, root } = {}) {
     const still = getMotionReduced();
     const node = doc.createElement('div');
     node.className = 'sf-killfeed__row' + (entry.playerCaused ? ' is-player' : ' is-world') + (still ? ' sf-killfeed__row--still' : '');
-    if (entry.killerLabel) {
+    if (entry.killerLabel && !entry.playerCaused) {
       const killer = doc.createElement('span');
       killer.className = 'sf-killfeed__killer';
       killer.textContent = entry.killerLabel;
@@ -220,14 +235,8 @@ export function createKillFeed({ bus, state, root } = {}) {
     }
     const victim = doc.createElement('span');
     victim.className = 'sf-killfeed__victim';
-    victim.textContent = entry.victim;
+    victim.textContent = killFeedSentence(entry);
     node.appendChild(victim);
-    if (entry.cause) {
-      const cause = doc.createElement('span');
-      cause.className = 'sf-killfeed__cause';
-      cause.textContent = entry.cause;
-      node.appendChild(cause);
-    }
     el.appendChild(node);
     const row = { node, age: 0, live: false, fading: false };
     rows.push(row);
