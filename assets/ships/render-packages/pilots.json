@@ -2734,8 +2734,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_helios_lark",
       "sourceUrl": "assets/ships/release/parts/wholeships/helios_lark.glb",
-      "releaseSha256": "04a6ed74e88ec68c88877012ed7b2d048780b51f973c2e41f7effde20bc2c645",
-      "releaseBytes": 656928,
+      "releaseSha256": "7f7e5db5161855e173e48280bc3bdfeb6f149c7594934c950f86412d695cf82f",
+      "releaseBytes": 612240,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",
@@ -3203,8 +3203,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_ilex_ark",
       "sourceUrl": "assets/ships/release/parts/wholeships/ilex_ark.glb",
-      "releaseSha256": "31d0e15e9f995987e977d61a9263e065ad6cc200cdba320e76aee4aba95c8fab",
-      "releaseBytes": 927744,
+      "releaseSha256": "2e38f73c33efda3b02fc9ef2c46b428d22f8f47285c9e4c1bfda9ea6f6783d18",
+      "releaseBytes": 927160,
       "dynamicNameIncludes": [
         "MOTION_ILEX_VAULT_1",
         "MOTION_ILEX_VAULT_2",
@@ -3225,8 +3225,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_ilex_ark_lod1",
       "sourceUrl": "assets/ships/release/parts/wholeships/ilex_ark_lod1.glb",
-      "releaseSha256": "898778339804a90646d08e882f5c287aff10198cb3f2c5ef63c14c9e095e60ee",
-      "releaseBytes": 700692,
+      "releaseSha256": "221d7da7ceaaf40f857a0640a1e30e51e179d577aceadce3b290dd00ea72aed8",
+      "releaseBytes": 701264,
       "dynamicNameIncludes": [
         "MOTION_ILEX_VAULT_1",
         "MOTION_ILEX_VAULT_2",
@@ -3247,8 +3247,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_ilex_ark_lod2",
       "sourceUrl": "assets/ships/release/parts/wholeships/ilex_ark_lod2.glb",
-      "releaseSha256": "616d6cb405ee957e8792fa8e0d78eab8142b6120f39af294a9c465a7ee0895af",
-      "releaseBytes": 566184,
+      "releaseSha256": "d424aa5602274b8414fb42bbceadb2603e4b772b87df80201432eb55460ac496",
+      "releaseBytes": 566196,
       "dynamicNameIncludes": [
         "MOTION_ILEX_VAULT_1",
         "MOTION_ILEX_VAULT_2",
@@ -4856,8 +4856,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_red_kite",
       "sourceUrl": "assets/ships/release/parts/wholeships/red_kite.glb",
-      "releaseSha256": "5515387f847651a7574f988b9459afcaa8e0a743945f5bded62eba8fa000b0d4",
-      "releaseBytes": 556124,
+      "releaseSha256": "0167ff5ae9f36d60d807738ad4101267c9d4956671d4538ad37c3808bb955da1",
+      "releaseBytes": 554904,
       "dynamicNameIncludes": [
         "MOTION_RED_KITE_FLAP",
         "MOTION_RED_KITE_CLAMP_PORT",
@@ -4875,8 +4875,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_red_kite_lod1",
       "sourceUrl": "assets/ships/release/parts/wholeships/red_kite_lod1.glb",
-      "releaseSha256": "741b67e6c7844791aee174509ef6bd0fb39e39eb74970b4845b5e439cfe84fbd",
-      "releaseBytes": 460928,
+      "releaseSha256": "faf51bbe950bb70c3803b974b2316d567caed9327d2ee1da881fbb461b19504a",
+      "releaseBytes": 459628,
       "dynamicNameIncludes": [
         "MOTION_RED_KITE_FLAP",
         "MOTION_RED_KITE_CLAMP_PORT",
@@ -4894,8 +4894,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_red_kite_lod2",
       "sourceUrl": "assets/ships/release/parts/wholeships/red_kite_lod2.glb",
-      "releaseSha256": "a1ca80a369db1ae95e8d0ca19f6a23fb05f6b0649c446e8c405f801c801e8af8",
-      "releaseBytes": 423276,
+      "releaseSha256": "d0c3e553542f59ae1c82f3c45ec3266f560f80f304fcd67a90b79608313616e6",
+      "releaseBytes": 422312,
       "dynamicNameIncludes": [
         "MOTION_RED_KITE_FLAP",
         "MOTION_RED_KITE_CLAMP_PORT",
@@ -4943,8 +4943,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_repair_tender",
       "sourceUrl": "assets/ships/release/parts/wholeships/repair_tender.glb",
-      "releaseSha256": "392968aaf2324fab2a03caee71366707003ea8f5f6f796935ab42727f9dc13d8",
-      "releaseBytes": 1121576,
+      "releaseSha256": "f75998890fc931454f112d7f88f48cbb15e895ba8290abbedf3194caa7c61bbb",
+      "releaseBytes": 1083364,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",
@@ -5617,8 +5617,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_towline_kit",
       "sourceUrl": "assets/ships/release/parts/wholeships/towline_kit.glb",
-      "releaseSha256": "06b366f0ecdd8c3e0dabc19ca55db5b3f007b97f8e653e29da9c1c92d67e7339",
-      "releaseBytes": 420296,
+      "releaseSha256": "7a2fbf1f53e10dd5fef421f71c5099e7ad40f167a83a8c6b2edad71d6003c44a",
+      "releaseBytes": 415884,
       "dynamicNameIncludes": [
         "MOTION_TOWLINE_ACKNOWLEDGE"
       ],
@@ -5634,8 +5634,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_towline_kit_lod1",
       "sourceUrl": "assets/ships/release/parts/wholeships/towline_kit_lod1.glb",
-      "releaseSha256": "63d87f7cb110bbdf85cdffacfa8d04acb109efed0a7a55616dc6536697f9e89b",
-      "releaseBytes": 385328,
+      "releaseSha256": "fa8e37156750fa2aa1f74181b568876d97d50e57557be6348f7c6e0d30c2bb29",
+      "releaseBytes": 381176,
       "dynamicNameIncludes": [
         "MOTION_TOWLINE_ACKNOWLEDGE"
       ],
@@ -5651,8 +5651,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_towline_kit_lod2",
       "sourceUrl": "assets/ships/release/parts/wholeships/towline_kit_lod2.glb",
-      "releaseSha256": "d3b04f86dbae1953cf08b9dc767bc49140bec70159d05041fd1b05b9deef556f",
-      "releaseBytes": 363544,
+      "releaseSha256": "00602ec6ebb915ac4c3ae7ad1aca444b52aa714361acd0e1bc00dd3592bf63cd",
+      "releaseBytes": 359336,
       "dynamicNameIncludes": [
         "MOTION_TOWLINE_ACKNOWLEDGE"
       ],
@@ -5668,8 +5668,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_towline_mara",
       "sourceUrl": "assets/ships/release/parts/wholeships/towline_mara.glb",
-      "releaseSha256": "fdb26630e4c01e03a15314aacc95cc042dfa6ccf9015658f037810d7f13db782",
-      "releaseBytes": 397884,
+      "releaseSha256": "bce6acfb2e29538194602a2bdb34bf1768632ab3e2914ebbb3d35eafc6c83205",
+      "releaseBytes": 393428,
       "dynamicNameIncludes": [
         "MOTION_TOWLINE_JAW_PORT",
         "MOTION_TOWLINE_JAW_STARBOARD"
@@ -5686,8 +5686,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_towline_mara_lod1",
       "sourceUrl": "assets/ships/release/parts/wholeships/towline_mara_lod1.glb",
-      "releaseSha256": "11818741cc17229b145b32cb6f4cc31f0b1ad2071e984bb3469019226452d704",
-      "releaseBytes": 367816,
+      "releaseSha256": "f9833672a036a36d5a8a9ff61a1c7b39ffb0adecd869633a6a88ca17b5f15eaf",
+      "releaseBytes": 364004,
       "dynamicNameIncludes": [
         "MOTION_TOWLINE_JAW_PORT",
         "MOTION_TOWLINE_JAW_STARBOARD"
@@ -5704,8 +5704,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_towline_mara_lod2",
       "sourceUrl": "assets/ships/release/parts/wholeships/towline_mara_lod2.glb",
-      "releaseSha256": "d836fe63a9c36a8266e3aa56aaf1780023274ecc5c460407a0197e4727b1a69b",
-      "releaseBytes": 354116,
+      "releaseSha256": "ecd7e08a46c618f57b74419a310d3cc0ed00b8f26235340db2911a65ecb1f00f",
+      "releaseBytes": 349868,
       "dynamicNameIncludes": [
         "MOTION_TOWLINE_JAW_PORT",
         "MOTION_TOWLINE_JAW_STARBOARD"
@@ -5722,8 +5722,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_towline_odo",
       "sourceUrl": "assets/ships/release/parts/wholeships/towline_odo.glb",
-      "releaseSha256": "bea0694016d29e87c5c42c10bd0a59eff38ce8422d828e6c931ec71a48240172",
-      "releaseBytes": 396624,
+      "releaseSha256": "98a57717961aacc9b2e203970d52ab8d1f08d510926b86e519e405945ceeed33",
+      "releaseBytes": 390052,
       "dynamicNameIncludes": [
         "MOTION_TOWLINE_WINCH"
       ],
@@ -5739,8 +5739,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_towline_odo_lod1",
       "sourceUrl": "assets/ships/release/parts/wholeships/towline_odo_lod1.glb",
-      "releaseSha256": "53f2e9edbb7e9c06bb86f268a3a8ba1d8e7ff3ffed8d5144dbb834ccb41df8fd",
-      "releaseBytes": 362076,
+      "releaseSha256": "d91af5d8bf3077e6a193b01b97b7020ac71a5483e85854e3697271754424ab32",
+      "releaseBytes": 355736,
       "dynamicNameIncludes": [
         "MOTION_TOWLINE_WINCH"
       ],
@@ -5756,8 +5756,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_towline_odo_lod2",
       "sourceUrl": "assets/ships/release/parts/wholeships/towline_odo_lod2.glb",
-      "releaseSha256": "045a20eed22b0939583ea4b5ae01dcf62b7e372b9fe2626020f7f1fb892a028c",
-      "releaseBytes": 348880,
+      "releaseSha256": "da1fa023997ad142c1eb1dd450e885cc8565ccc0baa629c9df6cefea13dd2f3f",
+      "releaseBytes": 342576,
       "dynamicNameIncludes": [
         "MOTION_TOWLINE_WINCH"
       ],
@@ -5916,8 +5916,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_volatiles_tanker",
       "sourceUrl": "assets/ships/release/parts/wholeships/volatiles_tanker.glb",
-      "releaseSha256": "63f118a9a450ec3aafe0cba9bd5ae51a597b569e35e3835ed5bdb22e0a9331fa",
-      "releaseBytes": 1377148,
+      "releaseSha256": "48c1d65a014720b04651fa58180f46d90c7f1387a1a8780cdaa91881c41bfe54",
+      "releaseBytes": 1325484,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",
@@ -6767,8 +6767,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_yard_tug",
       "sourceUrl": "assets/ships/release/parts/wholeships/yard_tug.glb",
-      "releaseSha256": "9f33875afb48a38986d1232a46f43857fe9255c7e7e9b308266b303e9fdd2003",
-      "releaseBytes": 1350816,
+      "releaseSha256": "7a727819779bdd66413a6279dec69b4479ea41061dbf4fbd326f2f5e6b441825",
+      "releaseBytes": 1321388,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",
