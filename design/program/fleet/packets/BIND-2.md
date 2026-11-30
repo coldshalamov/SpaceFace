@@ -48,3 +48,12 @@ A first attempt was killed by a host crash before it committed or wrote a receip
 as `.devshots/fleet/crash-2026-11-29/BIND-2.partial.patch` (apply with `git apply <patch>`; it applies cleanly to the tree at
 the time of writing). Read it first: keep what is right, finish it, verify it, or drop it with a reason in your
 receipt. Do not assume it was tested — it was not.
+
+## Second attempt stopped (2026-11-29 ~21:10): its patch makes a test eat all memory
+The second attempt's edits are saved as `.devshots/fleet/crash-2026-11-29/BIND-2.partial-v2.patch` (supersedes the
+first patch). With it applied, `node --test test/render-package-pilots.test.mjs` grows without bound (13–88 GB private,
+off the JS heap: `--max-old-space-size` does not stop it) and took the host down once; at HEAD the same file passes.
+Find the loop before anything else (likely the dormant-chunk parent moves — `syncInstanceChunkSceneMembership` /
+`publishInstanceChunkMesh` — re-adding or re-allocating per call, or the spawn-batch admission re-enqueueing).
+Run that test file alone first. A watchdog (`scripts/fleet/runaway-watchdog.ps1`) kills any node process over 12 GB;
+if your test dies with no output, that is why.
