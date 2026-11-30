@@ -28,3 +28,11 @@ slow sim-reply applies stay in memory, so fixes cannot be ranked. Measurement on
   worse than noise (cbP50 budget 22.2 ± 3.3). Exit 2 = machine busy → rerun later.
 - Commit by exact paths (`git commit -m "..." -- <paths>`).
 Receipt: the new report lines from your capture, the checks.
+
+## Continue from the first attempt (2026-11-30 10:05)
+The first run ran out of muse allowance before finishing. Its probe-side edits already landed (they were committed
+inside 703f248c0a, scripts/probe-owner-baseline.mjs: renderSplit, slowApply). Its unfinished edits to the six core files
+were saved and the files restored to HEAD: `.devshots/fleet/runs/MEASURE-SPLIT-1.ember.2026-11-30T13-27-48//MEASURE-SPLIT-1.partial.patch` (apply it with `git apply` as your
+starting point) and the test at `.devshots/fleet/runs/MEASURE-SPLIT-1.ember.2026-11-30T13-27-48//perf-render-split.test.mjs`. That partial state made
+`test/hitch-recorder.test.mjs` "frame truth ring ... allocation-free" fail (+134 KB over 20k pushes) — the finished
+change must keep it green.
