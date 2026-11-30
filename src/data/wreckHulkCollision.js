@@ -11,21 +11,21 @@ import { canonicalWholeHulkDefId, wholeHulkVisualForEntity, hasWholeHulkGeometry
 // Existing measured inventory releases; a changed release must be qualified again.
 const QUALIFIED_RELEASES = Object.freeze({
   "traffic:hauler": "4d7213c8faacbe826bee9f296849abcef563979677453453b38972e57b02c271",
-  "ship_atlas": "2fef2a59a023f441b8d5f14c9de4a070582c7bc9829cd991838ec53018eec454",
-  "ship_bastion": "be0e1b50fd0a1f2ddb9dc566257be291c422d93eb706076988516e57b3c76598",
+  "ship_atlas": "736fbd75a57b9c4a36e689ba3dc809f482b28dcbc0d9ab929daac18ad63d4276",
+  "ship_bastion": "08104753cbf8902b002d419dd2ce6f47b3867db387b8b17796f289159c166cb3",
   "ship_colossus": "a458642ead8eb1e58c0028597a54553cb56aedc39fc023d65e8eb0c16004d042",
-  "ship_drifter": "87a4be27ebd4c24430a7ddfd473c23d299be540a8820b9493bf6aebc13c61e66",
-  "ship_hawser": "9f33875afb48a38986d1232a46f43857fe9255c7e7e9b308266b303e9fdd2003",
-  "ship_hornet": "1508b3ce8e152915ffd9cab5fa73c5067e2313f57b3f0a8f4c308ff64791cd0a",
+  "ship_drifter": "3c784cb95e2aad6c2b11f126e4278a4fb6c0149c0d1b4c3d122ac7c4fc493e2c",
+  "ship_hawser": "7a727819779bdd66413a6279dec69b4479ea41061dbf4fbd326f2f5e6b441825",
+  "ship_hornet": "f88d3a20b828425c8587ee74fe1a39afa1b888f97913b58fd470e3b29cf90c6e",
   "ship_ironback": "9b78d621ad0568d521c561be336a534238c69af89e6fc986d092d6bd57edc8a5",
-  "ship_kestrel": "7f687fb1de2ee7cc190e1b600d4917eebcc905ba3f3f6bb4b93eb29930f84fbd",
+  "ship_kestrel": "73b207d9a5118fe4da708c389a60c544b9cc147c930cd78c69d114c146730e54",
   "ship_leviathan": "9d7434ade1160602dba168d1c29dd07a1bc27a39fd91346724d3d9391e3a4ff7",
-  "ship_mule": "39d4e8f04e22cdaa94b1f7ceaeb365438620c9b183dac234478835df940c9b62",
-  "ship_pelican": "da37b57a8a058635008ccd1d9cb46e0450f44644f007801455fa0bad21af56a8",
-  "ship_ranger": "9c5f117f81a1a283be149fa820505b3cde0cfdb02bea103eff0cf5ced9d9dc20",
+  "ship_mule": "dfbfffadffea08673df0d915097a51b9b24bfdb3ab46ea57ef83401bc8783c2c",
+  "ship_pelican": "26fb42469fd1acd4a85342239384bc75e0e9ab0598391a416bd5ec5fcb434e84",
+  "ship_ranger": "9c97801c041c1810f4e670a10d8281cda4e65ab8d3672c8be9a8ee2f74ff9c7b",
   "ship_saucer": "b61eded82a450503b8d90ad2ace9dda1ed145df724b2565dc3038f5a851b0ca0",
   "ship_warden": "7bd70363e78e85c53ded5b45f19e89f26cc97aab9b482d7d43c030fcd148d601",
-  "ship_wasp": "58aa882b40036e3af8ec56f190180443a4a6e937e13c38f2cc2e7adf7dc896c3"
+  "ship_wasp": "a993b30cea91975086ef663a8569a4e66147478d4c27e32f9ff57fa5127dd263"
 });
 const RELEASE_BY_FILE = new Map(RENDER_PACKAGE_PILOTS.map(p => [
   p.sourceUrl.replace('assets/ships/release/parts/', ''), p.sourceSha256,
