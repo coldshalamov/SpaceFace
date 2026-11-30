@@ -19,6 +19,8 @@ import { survivalRewards } from '../src/systems/survivalRewards.js';
 import { swarmDrops } from '../src/systems/swarmDrops.js';
 import { swarmCourseTwists } from '../src/systems/swarmCourseTwists.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
+import { FOUNDRY_FREIGHT_HALF_LENGTH } from '../src/data/foundryHall.js';
+import { FREIGHT_SPACING_WU, FREIGHT_SPEED_WU_S, FREIGHT_STRING_COUNT } from '../src/systems/freightLane.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 
 const DT = 1 / 60;
@@ -283,8 +285,9 @@ test('The Law: a hull materializing under amber holds at the corridor edge until
     assert.equal(newcomer.data.ai.roe, 'weapons_free', 'held, not harmless');
     assert.ok(act.anchor && Math.abs(act.anchor.z - zLane) >= 70 - 1e-9,
       `the hold anchor sits outside the corridor (|${act.anchor && act.anchor.z - zLane}|)`);
-    // And it releases with the rest of The Law when the string passes.
-    h.tickUntil(30);
+    // And it releases with the rest of The Law when the string passes (FOUNDRY-HALL-1: the
+    // level's freight line runs tunnel mouth to tunnel mouth, so the string takes longer).
+    h.tickUntil(20 + (2 * FOUNDRY_FREIGHT_HALF_LENGTH + FREIGHT_STRING_COUNT * FREIGHT_SPACING_WU) / FREIGHT_SPEED_WU_S + 4, 60000);
     assert.equal(newcomer.data.ai.activity.kind, 'attack_run', 'released with the rest of The Law');
   } finally { h.destroy(); }
 });
