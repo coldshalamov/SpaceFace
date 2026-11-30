@@ -60,6 +60,7 @@ import {
 import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
 import { bootShellPacingActive, startupPictureRetired } from '../core/bootShellPacing.js';
 import { PaintedPlanets } from './paintedPlanets.js';
+import { applyBackdropSuppression, backdropSuppressed } from './backdropSuppression.js';
 
 // The sky uses authored colour images rather than lit hull materials. Shape their value response
 // in the existing sprite pass so the painted sky and illustrated solids share cool shadows and
@@ -3335,6 +3336,16 @@ export class SpaceBackground {
   // Per-frame update — uniform writes and closed-form offsets only; zero allocation.
   // --------------------------------------------------------------------------
   update(frameDt, bgTime, camPos) {
+    // FOUNDRY-HALL-1: a closed level has no sky. Hide every drawable (never the planet light: the
+    // light census is part of every program key, so it is dimmed to zero instead) and skip the
+    // whole backdrop update while the stage owns the view.
+    if (!this._backdropMemo) this._backdropMemo = { hidden: null };
+    if (backdropSuppressed()) {
+      applyBackdropSuppression(this.group, true, this._backdropMemo);
+      if (this.planetLight) this.planetLight.intensity = 0;
+      return;
+    }
+    if (this._backdropMemo.hidden) applyBackdropSuppression(this.group, false, this._backdropMemo);
     const dt = Number.isFinite(frameDt) ? Math.min(frameDt, 0.1) : 0;
     this.bgTime = Number.isFinite(bgTime) ? bgTime : this.bgTime;
     const cx = Number.isFinite(camPos.x) ? camPos.x : 0;

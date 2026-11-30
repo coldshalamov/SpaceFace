@@ -116,29 +116,24 @@ test('boosting out of an open arena field replenishes bounded cover during the r
   assert.equal(h.spawned.length, stationary, 'remaining in the pocket does not grow terrain');
 });
 
-test('crossing the Foundry hall never re-lays its mass around the pilot', () => {
+test('the Foundry field follows the fight but never lands outside the level', async () => {
+  const { activeFoundryHall } = await import('../src/systems/foundryHallRuntime.js');
+  const { foundryHallFieldSpot } = await import('../src/data/foundryHall.js');
   const h = boot();
   h.bus.emit('run:wavePlanned', { wave: 1, plan: planFor(1) });
-  h.state.mode = 'flight';
-  h.state.run.phase = 'active';
-  h.state.run.wave = 1;
-  const field = rocks(h);
-  const seats = new Map(field.map((rock) => [rock.id, { x: rock.pos.x, z: rock.pos.z, due: rock.data.despawnAt }]));
-  h.player.pos.x += 380;
-  h.player.pos.z += 200;
-  for (const t of [3, 6, 9]) {
-    h.state.simTime = t;
-    swarmArena.update();
-  }
-  h.bus.emit('run:wavePlanned', { wave: 2, plan: planFor(2) });
-  for (const rock of field) {
-    assert.equal(rock.alive, true, 'the hall keeps its mass when the pilot crosses the room');
-    assert.ok(!(rock.data.despawnAt < seats.get(rock.id).due), 'nothing is put on a release clock');
-  }
-  const opening = new Set(openingBankSlots(field));
+  const hall = activeFoundryHall(h.state);
+  assert.ok(hall, 'a Foundry Swarm run builds its level');
+  // Fly to a corner of the level: the field re-forms around the fight, on the level's floor only.
+  h.player.pos.x = hall.at.x + 2400;
+  h.player.pos.z = hall.at.z - 1800;
+  h.bus.emit('run:wavePlanned', { wave: 4, plan: planFor(4) });
+  const near = rocks(h).filter((r) => Math.hypot(r.pos.x - h.player.pos.x, r.pos.z - h.player.pos.z) <= SWARM_DEBRIS_KEEP_RADIUS);
+  assert.ok(near.length > 0, 'the fight has mass where it is');
   for (const rock of rocks(h)) {
-    if (seats.has(rock.id) || !Number.isInteger(rock.data.openingTerrainSlot)) continue;
-    assert.ok(!opening.has(rock.data.openingTerrainSlot), 'round two only adds its own new stations');
+    assert.ok(foundryHallFieldSpot(hall, rock.pos.x, rock.pos.z, 0) || rock.data.despawnAt != null,
+      'no rock was placed behind a wall');
+    assert.ok(Math.abs(rock.pos.x - hall.at.x) <= hall.halfX && Math.abs(rock.pos.z - hall.at.z) <= hall.halfZ,
+      'every rock stands inside the level');
   }
 });
 

@@ -45,6 +45,22 @@ const OCCLUDER_TYPES = new Set([
   'beacon', 'drone', 'structure', 'mine', 'bomb', 'charge', 'cache',
 ]);
 
+// FOUNDRY-HALL-1: while a stage with a real floor just under the play plane is mounted (the
+// Foundry level), the duck is off: a ducked rock or hull would sink into the floor. The level is
+// composed so its fixed solids are squat (or narrow) and never bury the ship from this camera.
+const floorStages = new Map();
+
+/** Register (`y` finite) or release a stage whose floor top sits at world `y`. */
+export function setCameraOccluderFloor(owner, y) {
+  if (owner == null) return;
+  if (Number.isFinite(y)) floorStages.set(owner, y);
+  else floorStages.delete(owner);
+}
+
+export function cameraOccluderFloorActive() {
+  return floorStages.size > 0;
+}
+
 export function createCameraOccluderState() {
   return {
     // entityId -> { dip, applied, mesh } — `applied` is the depth currently written onto the
@@ -113,7 +129,7 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
   const camX = cameraPos.x, camY = cameraPos.y, camZ = cameraPos.z;
   const fx = focusPos.x, fy = Number.isFinite(focusPos.y) ? focusPos.y : 0, fz = focusPos.z;
 
-  if (Array.isArray(records)) {
+  if (Array.isArray(records) && floorStages.size === 0) {
     for (let i = 0; i < records.length; i++) {
       const record = records[i];
       const entity = record && record.entity;

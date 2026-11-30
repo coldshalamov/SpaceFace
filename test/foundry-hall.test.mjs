@@ -8,7 +8,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FOUNDRY_FLOOR_TOP_Y, FOUNDRY_HALL_DOORS, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, FOUNDRY_HALL_START,
-  FOUNDRY_TUNNEL_DEPTH, FOUNDRY_WALL_HALF_DEPTH, foundryHallContains, foundryHallEnclosed, planFoundryHall, rankFoundryDoors,
+  FOUNDRY_PARTITION_X, FOUNDRY_TUNNEL_DEPTH, FOUNDRY_WALL_HALF_DEPTH, foundryHallContains, foundryHallEnclosed,
+  planFoundryHall, rankFoundryDoors,
 } from '../src/data/foundryHall.js';
 import { GATE_BEARINGS } from '../src/data/swarmArenaLayout.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../src/data/swarmMode.js';
@@ -47,16 +48,21 @@ function segmentHitsPlate(plate, p, q, pad) {
   return true;
 }
 
-test('the hall is authored, closed at every bearing, and its floor is one named height', () => {
+test('the level is authored, five times the first hall, closed at every bearing, on one floor height', () => {
   const at = { x: -1234.5, z: 678.25 };
   const hall = planFoundryHall({ at });
   assert.deepEqual(hall, planFoundryHall({ at }), 'no RNG: the same anchor is the same hall');
   assert.equal(hall.floorTopY, FOUNDRY_FLOOR_TOP_Y);
   assert.ok(FOUNDRY_FLOOR_TOP_Y < 0 && FOUNDRY_FLOOR_TOP_Y > -40, 'the floor sits just under the play plane');
+  // Owner 2026-11-30: a level about five times the width of the first closed hall (1040 x 800).
+  assert.ok(FOUNDRY_HALL_HALF_X * 2 >= 5 * 1040 && FOUNDRY_HALL_HALF_Z * 2 >= 5 * 800, 'a level, not a room');
+  const obstacles = hall.solids.filter((s) => s.hallPiece === 'obstacle');
+  assert.ok(obstacles.length >= 60, `machinery fills the floor (${obstacles.length})`);
+  for (const o of obstacles) assert.ok(foundryHallContains(hall, o.pos.x, o.pos.z, o.radius), `${o.id} stands inside`);
   // Every straight line out of the room meets a wall, a blast door or the end of a freight
   // tunnel (with a pilot-sized margin), so nothing can leave through a gap.
   const far = 2 * Math.hypot(FOUNDRY_HALL_HALF_X + FOUNDRY_TUNNEL_DEPTH + 120, FOUNDRY_HALL_HALF_Z + 120);
-  for (const start of [{ x: 0, z: 0 }, FOUNDRY_HALL_START, { x: -400, z: 300 }, { x: 450, z: -350 }]) {
+  for (const start of [{ x: 0, z: 0 }, FOUNDRY_HALL_START, { x: -1800, z: 900 }, { x: 2200, z: -1500 }]) {
     for (let i = 0; i < 1440; i++) {
       const a = (i / 1440) * Math.PI * 2;
       const p = { x: at.x + start.x, z: at.z + start.z };
@@ -65,32 +71,34 @@ test('the hall is authored, closed at every bearing, and its floor is one named 
         `a line out of the room at ${(a * 180 / Math.PI).toFixed(2)} deg from ${start.x},${start.z} escapes`);
     }
   }
-  // A blast door for every Swarm gate but 'rear' (the south wall is the camera-side bulwark with
-  // the freight line along it, so it carries none), on the inner face, facing the room.
-  assert.deepEqual(hall.doors.map((door) => door.gate).sort(),
-    Object.keys(GATE_BEARINGS).filter((gate) => gate !== 'rear').sort());
+  // Blast doors around the perimeter and in the partitions' machine bays, never in the camera-side
+  // south wall (the freight line runs along it), each on a wall face and opening into the room.
   assert.ok(hall.doors.every((door) => door.side !== 'south'), 'no door opens onto the freight line');
   for (const door of hall.doors) {
     const lx = door.pos.x - at.x;
     const lz = door.pos.z - at.z;
-    assert.ok(Math.abs(Math.abs(lx) - FOUNDRY_HALL_HALF_X) < 1e-9 || Math.abs(Math.abs(lz) - FOUNDRY_HALL_HALF_Z) < 1e-9,
-      `${door.id} sits on the wall's inner face`);
+    const onOuter = Math.abs(Math.abs(lx) - FOUNDRY_HALL_HALF_X) < 1e-9 || Math.abs(Math.abs(lz) - FOUNDRY_HALL_HALF_Z) < 1e-9;
+    const onPartition = Math.abs(Math.abs(Math.abs(lx) - FOUNDRY_PARTITION_X) - FOUNDRY_WALL_HALF_DEPTH) < 1e-9;
+    assert.ok(onOuter || onPartition, `${door.id} sits on a wall face`);
     assert.ok(foundryHallContains(hall, door.pos.x + door.normal.x * 30, door.pos.z + door.normal.z * 30, 0),
       `${door.id} opens into the room`);
   }
-  assert.equal(FOUNDRY_HALL_DOORS.length, 7);
+  assert.equal(FOUNDRY_HALL_DOORS.length, hall.doors.length);
+  assert.ok(hall.doors.length >= 12, 'doors all round the level');
   assert.ok(FOUNDRY_WALL_HALF_DEPTH >= 12, 'walls are thick enough to bank off');
 });
 
-test('a gate is answered by its own door unless the pilot is standing in front of it', () => {
+test('a gate is answered by a nearby door on its side of the pilot', () => {
   const hall = planFoundryHall({ at: { x: 0, z: 0 } });
-  const pilot = { x: 0, z: 150 };
-  for (const gate of Object.keys(GATE_BEARINGS)) {
-    const b = GATE_BEARINGS[gate];
-    const ranked = rankFoundryDoors(hall, pilot, { x: pilot.x + b.x * 220, z: pilot.z + b.z * 220 }, gate);
-    if (gate === 'rear') assert.ok(['sw', 'se'].includes(ranked[0].gate), 'the rear gate comes in low on a side wall');
-    else assert.equal(ranked[0].gate, gate);
-    assert.equal(ranked.length, 7);
+  for (const pilot of [FOUNDRY_HALL_START, { x: -1800, z: -900 }, { x: 1900, z: 900 }, { x: 0, z: -1500 }]) {
+    for (const gate of Object.keys(GATE_BEARINGS)) {
+      const b = GATE_BEARINGS[gate];
+      const best = rankFoundryDoors(hall, pilot, { x: pilot.x + b.x * 220, z: pilot.z + b.z * 220 })[0];
+      const dx = best.pos.x - pilot.x;
+      const dz = best.pos.z - pilot.z;
+      assert.ok(Math.hypot(dx, dz) <= 1900, `${gate} from ${pilot.x},${pilot.z}: ${best.id} is near`);
+      assert.ok(-(dx * best.normal.x + dz * best.normal.z) >= 0, `${best.id} opens toward the pilot`);
+    }
   }
 });
 
@@ -101,7 +109,8 @@ test('live Foundry run: one fixed hall, arrivals through its doors, mass inside,
   const arena = runtime.getSystem('survivalArena');
   const firstAt = { ...hall.at };
   const hallSolids = state.entityList.filter((e) => e.alive !== false && e.data?.foundryHallPiece);
-  assert.equal(hallSolids.length, hall.solids.length, 'every wall, door seal and tunnel piece is a live solid');
+  assert.equal(hallSolids.length, hall.solids.length, 'every wall, partition, tunnel piece and machine is a live solid');
+  assert.ok(hallSolids.every((e) => e._noMesh === true), 'the level is drawn by the Foundry set, not one mesh per piece');
   assert.ok(Math.hypot(player.pos.x - (hall.at.x + FOUNDRY_HALL_START.x), player.pos.z - (hall.at.z + FOUNDRY_HALL_START.z)) < 1,
     'the pilot starts in the hall\'s start pocket');
 

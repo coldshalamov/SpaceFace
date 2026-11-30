@@ -1209,6 +1209,10 @@ export const lawSecurity = {
   _handleDamage(payload) {
     const state = this.state;
     if (!state || !payload || !(Number(payload.applied) > 0)) return;
+    // The law is an Adventure system (update() already stands down in a Survival run): a shot
+    // into an arena wall or a hostile in the Pit is not a crime with a witness, an ROE flip or a
+    // voice line.
+    if (state.run?.kind === 'survival' && state.run.phase !== 'inactive') return;
     const attacker = entityById(state, payload.attackerId);
     const target = entityById(state, payload.targetId);
     if (!attacker || !target || attacker.id === target.id) return;

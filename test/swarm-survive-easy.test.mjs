@@ -254,8 +254,8 @@ test('an idle pilot is still whole 30 s into Easy round 1', { timeout: 180_000 }
   assert.equal(state.run.phase, 'active', 'the round is still running, not a respawn or retry');
 });
 
-// FOUNDRY-HALL-1: the rim became the closed hall's walls. The pilot boosts at the east and west
-// walls (between their doors and freight portals) instead of at a ring 410 WU around the start.
+// FOUNDRY-HALL-1: the rim became the Foundry level's walls. The pilot boosts into the main
+// floor's east partition (and whatever machine stands in the way) instead of a ring 410 WU out.
 test('two boosted wall hits cost ≤ 25 % hull each and leave the pilot flying', { timeout: 180_000 }, async (t) => {
   const { runtime, state, bus, player } = await bootEasySwarm();
   t.after(() => runtime.dispose());
@@ -275,11 +275,14 @@ test('two boosted wall hits cost ≤ 25 % hull each and leave the pilot flying',
   for (let tick = 0; tick < 24 * 60; tick++) {
     if (player.alive === false) break;
     const leg = Math.floor((tick * DT) / 5);
-    const targetX = leg % 2 === 0 ? 800 : -800;
-    const targetZ = -90;
+    // Odd legs coast back 400 WU off the east partition (boost released, so it recharges) and
+    // every even leg boosts into the partition again.
+    const slamLeg = leg % 2 === 0;
+    const targetX = slamLeg ? 1600 : 720;
+    const targetZ = 240;
     steerTowardWorldDir(state, player, targetX - player.pos.x, targetZ - player.pos.z, 1);
-    state.input.boost = true;
-    state.input.actions.boost = true;
+    state.input.boost = slamLeg;
+    state.input.actions.boost = slamLeg;
     state.input.fire = false;
     state.input.brake = false;
     runtime.step(DT);

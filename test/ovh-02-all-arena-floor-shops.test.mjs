@@ -15,7 +15,9 @@ import { SURVIVAL_ARENAS } from '../src/data/survivalArenas.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { SWARM_FLOOR_PLANS, swarmFloorPlanFor } from '../src/data/swarmFloor.js';
-import { FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, foundryHallFieldSpot, planFoundryHall } from '../src/data/foundryHall.js';
+import {
+  FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, FOUNDRY_PARTITION_X, FOUNDRY_WALL_HALF_DEPTH, foundryHallFieldSpot, planFoundryHall,
+} from '../src/data/foundryHall.js';
 import { SWARM_BROOD_KILL_XP } from '../src/systems/swarmBrood.js';
 
 const WEAPON_IDS = new Set(WEAPONS.map((w) => w.id));
@@ -34,7 +36,8 @@ test('every playable survival arena has a complete, valid floor plan', () => {
     // FOUNDRY-HALL-1: the Foundry is a closed hall, so its wall guns are mounted on its walls and
     // its shops are laid out inside the hall rather than on an open arena's rings.
     const hall = arena.id === 'helios_core' ? planFoundryHall({ at: { x: 0, z: 0 } }) : null;
-    const wallGap = (p) => Math.min(FOUNDRY_HALL_HALF_X - Math.abs(p.dx), FOUNDRY_HALL_HALF_Z - Math.abs(p.dz));
+    const wallGap = (p) => Math.min(FOUNDRY_HALL_HALF_X - Math.abs(p.dx), FOUNDRY_HALL_HALF_Z - Math.abs(p.dz),
+      Math.abs(Math.abs(Math.abs(p.dx) - FOUNDRY_PARTITION_X) - FOUNDRY_WALL_HALF_DEPTH));
     for (const gun of plan.wallGuns) {
       assert.ok(WEAPON_IDS.has(gun.defId), `${arena.id} wall gun ${gun.defId} is not a real WEAPONS def`);
       const dist = Math.hypot(gun.dx, gun.dz);
@@ -62,7 +65,8 @@ test('every playable survival arena has a complete, valid floor plan', () => {
     assert.equal(tapIds.size, 2, `${arena.id} tap pad ids are unique`);
     for (const tap of plan.taps) {
       const dist = Math.hypot(tap.dx, tap.dz);
-      assert.ok(dist >= 240 && dist <= 350, `${arena.id} tap ${tap.id} on the outer ring (${dist.toFixed(0)} WU)`);
+      if (hall) assert.ok(foundryHallFieldSpot(hall, tap.dx, tap.dz, 12), `${arena.id} tap ${tap.id} stands on the hall floor`);
+      else assert.ok(dist >= 240 && dist <= 350, `${arena.id} tap ${tap.id} on the outer ring (${dist.toFixed(0)} WU)`);
     }
   }
 });

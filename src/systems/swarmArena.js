@@ -1101,12 +1101,6 @@ export const swarmArena = {
     this._lawPhaseTick(state);
     if ((state.simTime || 0) < (this._nextTerrainCheck || 0)) return;
     this._nextTerrainCheck = (state.simTime || 0) + 2;
-    // FOUNDRY-HALL-1: the hall's mass lives in the hall. It is topped up when a round is planned
-    // (or when a placement had to wait), never re-laid around a pilot who has moved.
-    if (activeFoundryHall(state)) {
-      if (this._terrainRetry) this._topUp(run, run.wave);
-      return;
-    }
     const anchor = playerAnchor(state);
     if (!this._terrainRetry && this._lastTerrainAnchor && Math.hypot(anchor.x - this._lastTerrainAnchor.x,
       anchor.z - this._lastTerrainAnchor.z) < 260) return;
@@ -1674,10 +1668,11 @@ export const swarmArena = {
     const helpers = this.helpers;
     if (!state || !helpers || typeof helpers.spawnEntity !== 'function') return;
     this._syncOpticLattice(run);
-    // FOUNDRY-HALL-1: the hall's mass is laid out from its start pocket (where every run's pilot
-    // begins) and only on floor the hall admits; it never follows the pilot around the room.
+    // FOUNDRY-HALL-1: in the Foundry level the loose mass is topped up around the fight like
+    // anywhere else, but only on floor the level admits — never behind a wall or partition, on the
+    // freight strip or in a door's mouth.
     const hall = activeFoundryHall(state);
-    const anchor = hall ? { x: hall.start.x, z: hall.start.z } : playerAnchor(state);
+    const anchor = playerAnchor(state);
     const accept = hall ? (x, z, r) => foundryHallFieldSpot(hall, x, z, r) : null;
     this._lastTerrainAnchor = anchor;
     const keepSq = SWARM_DEBRIS_KEEP_RADIUS * SWARM_DEBRIS_KEEP_RADIUS;
@@ -2176,7 +2171,7 @@ export const swarmArena = {
     const state = this.state;
     if (!state || !Number.isFinite(massGap.distance) || !Number.isInteger(massGap.rocks)) return;
     const hall = activeFoundryHall(state);
-    const anchor = hall ? { x: hall.start.x, z: hall.start.z } : playerAnchor(state);
+    const anchor = playerAnchor(state);
     const bearing = gateBearing(massGap.gate);
     // The chord runs perpendicular to its gate bearing, centered on the wall line.
     const perp = { x: -bearing.z, z: bearing.x };

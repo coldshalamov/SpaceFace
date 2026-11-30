@@ -4,7 +4,7 @@
 import { resolvePhysicsBodySpec, physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
-import { foundryHallContains, foundryHallOnFreightStrip, rankFoundryDoors } from '../data/foundryHall.js';
+import { foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition, rankFoundryDoors } from '../data/foundryHall.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 
 export const SWARM_ARRIVAL_GRACE_S = 2.5;
@@ -61,7 +61,7 @@ export function swarmPlacementIsClear(state, pos, radius, options = {}) {
       && !(entity.physicsBody?.schemaVersion === 1 && entity.physicsBody.material !== 'massline_sensor'))) continue;
     // The hall's walls, seals and tunnels all stand outside its interior; a caller that has
     // already proven the disc inside the interior skips their (much coarser) bounding discs.
-    if (skipHall && entity.data && entity.data.foundryHallPiece) continue;
+    if (skipHall && entity.data && entity.data.foundryHallPiece && entity.data.foundryHallPiece !== 'obstacle') continue;
     if (sweptDiscsOverlap(pos, radius, entity, options)) return false;
   }
   for (const entity of options.reserved || []) {
@@ -149,7 +149,7 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   const pilotFloor = SWARM_MIN_ARRIVAL_WU + 1e-6;
   const r = Math.max(0, finite(radius));
   const clearOptions = { ...options, skipHallPieces: true };
-  for (const door of rankFoundryDoors(hall, from, proposed, typeof options.gate === 'string' ? options.gate : null)) {
+  for (const door of rankFoundryDoors(hall, from, proposed)) {
     const mouthX = door.pos.x + door.normal.x * (r + 10);
     const mouthZ = door.pos.z + door.normal.z * (r + 10);
     if (pilot && Math.hypot(mouthX - pilot.x, mouthZ - pilot.z) < pilotFloor + r) continue;
@@ -163,7 +163,8 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
         x: mouthX + door.normal.x * depth + door.along.x * lane * across,
         z: mouthZ + door.normal.z * depth + door.along.z * lane * across,
       };
-      if (!foundryHallContains(hall, pos.x, pos.z, r, 4) || foundryHallOnFreightStrip(hall, pos.z, r)) continue;
+      if (!foundryHallContains(hall, pos.x, pos.z, r, 4) || foundryHallOnFreightStrip(hall, pos.z, r)
+        || foundryHallOnPartition(hall, pos.x, pos.z, r + 4)) continue;
       if (pilot && Math.hypot(pos.x - pilot.x, pos.z - pilot.z) < pilotFloor + r) continue;
       if (!swarmPlacementIsClear(state, pos, r, clearOptions)) continue;
       if (predicate && !predicate(pos)) continue;

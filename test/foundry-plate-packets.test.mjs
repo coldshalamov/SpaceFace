@@ -26,13 +26,16 @@ test('Foundry bank packet rows preserve the materialized collision plates and in
   const anchor = { x: 178, z: -35 };
   const wave = 17;
   const install = planArenaInstall({ arenaId: FOUNDRY_ARENA_ID, arenaPhase: 'idle', seed: 19, wave, anchor });
-  // FOUNDRY-HALL-1: the round's bank plates plus the run's closed hall (walls, door seals and
-  // freight tunnels — all bank plates, built once under wave 0) replaced the twelve-plate rim.
+  // FOUNDRY-HALL-1: the round's bank plates ride the packet; the level's walls and machines are
+  // collision-only bodies (`_noMesh`) the Foundry set draws, so they never enter it.
   const hall = planFoundryHall({ at: anchor });
   arena._materializeRoom(install.toys, wave);
   arena._materializeHall(hall);
-  const plates = state.entityIndex.stations.filter(entity => entity.data.roomKind === 'plate');
-  assert.equal(plates.length, 3 + hall.solids.length);
+  const levelPieces = state.entityIndex.stations.filter(entity => entity.data.foundryHallPiece);
+  assert.equal(levelPieces.length, hall.solids.length);
+  assert.ok(levelPieces.every(entity => entity._noMesh === true));
+  const plates = state.entityIndex.stations.filter(entity => entity.data.roomKind === 'plate' && !entity.data.foundryHallPiece);
+  assert.equal(plates.length, 3);
 
   // Move one authority sample away from the plan's pose before serializing.
   plates[0].pos.y = 5;
@@ -53,7 +56,7 @@ test('Foundry bank packet rows preserve the materialized collision plates and in
   const packet = reader.read();
   assert.ok(packet);
   assert.equal(committed.applyAccepted(packet, 3), true);
-  assert.equal(committed.actors.entities.length, plates.length);
+  assert.equal(committed.actors.entities.length, plates.length, 'only the round plates are packet actors');
   assert.equal(new Set(committed.actors.entities.map(actor => actor.visualRecipe.key)).size, plates.length);
   for (const plate of plates) {
     const actor = committed.actors.byId.get(plate.id);
@@ -62,9 +65,8 @@ test('Foundry bank packet rows preserve the materialized collision plates and in
     assert.equal(actor.type, 'station');
     assert.equal(actor.collides, true);
     assert.equal(actor.ownerId, null);
-    assert.equal(actor.data.roomWave, plate.data.foundryHallPiece ? 0 : wave);
-    for (const name of ['roomSolidId', 'roomToyId', 'roomKind', 'roomOwner', 'roomDynamic', 'propRole', 'surfaceMaterial', 'nocturne',
-      'foundryHallPiece', 'foundryHallSide']) {
+    assert.equal(actor.data.roomWave, wave);
+    for (const name of ['roomSolidId', 'roomToyId', 'roomKind', 'roomOwner', 'roomDynamic', 'propRole', 'surfaceMaterial', 'nocturne']) {
       assert.deepEqual(actor.data[name], plate.data[name]);
     }
     assert.deepEqual(actor.pos, { x: plate.pos.x, y: plate.pos.y || 0, z: plate.pos.z });

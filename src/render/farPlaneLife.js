@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { wrapParallaxCoordinate } from './parallaxLayers.js';
 import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 import { resolveSteeringView } from '../systems/racingSteer.js';
+import { backdropSuppressed } from './backdropSuppression.js';
 
 // ── Nav strobes: the streams are traffic, so the hulls answer like traffic ─────────────────
 // A far silhouette used to glide past as a dead cutout. Each one now carries an anti-collision
@@ -226,6 +227,19 @@ class FarPlaneLife {
   }
 
   update(dt) {
+    // FOUNDRY-HALL-1: no far traffic or distant battle flashes behind a closed level's walls.
+    if (backdropSuppressed()) {
+      for (const sheet of this.sheets) sheet.group.visible = false;
+      if (this._beamGroup) this._beamGroup.visible = false;
+      if (this._flashGroup) this._flashGroup.visible = false;
+      this._suppressed = true;
+      return;
+    }
+    if (this._suppressed) {
+      if (this._beamGroup) this._beamGroup.visible = true;
+      if (this._flashGroup) this._flashGroup.visible = true;
+      this._suppressed = false;
+    }
     const frameDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
     const focus = this._focus();
     const localX = focus ? focus.x : 0;

@@ -217,6 +217,10 @@ export function resolveSimTier(entity, pins, context = {}) {
     : normalizePinReasons(pins);
   if (reasons.length > 0) return SIM_TIER.S0_EXACT;
   if (entity && entity.isPlayer === true) return SIM_TIER.S0_EXACT;
+  // FOUNDRY-HALL-1: a closed level's walls and fixed machines are static geometry. They are
+  // always physically present (a far wall that went dormant would let a far body through it)
+  // and never move, so they hold the near tier instead of churning by distance.
+  if (entity && entity.data && entity.data.foundryHallPiece) return SIM_TIER.S1_NEAR;
   if (context.aggregateOnly === true) return SIM_TIER.S4_AGGREGATE;
   if (context.dormant === true) return SIM_TIER.S3_DORMANT;
 

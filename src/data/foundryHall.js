@@ -1,71 +1,100 @@
-// FOUNDRY-HALL-1 — Madame Kiln's Foundry is ONE enclosed machine hall per run.
+// FOUNDRY-HALL-1 — Madame Kiln's Foundry is ONE enclosed machine level per run.
 //
 // The room used to be twelve bank plates with gaps, re-anchored on the pilot every wave, over a
-// deck that ended in open space. This file is the hall's single pure description: where it
-// stands (an anchor fixed once per run), the floor height, the closed wall line with its blast
-// doors and freight portals, and the helpers every placer asks before it puts a body in the room.
-// It never imports render code and never touches state; the sim owner (survivalArena) builds the
-// solids from it, the arrival owner (swarmSafety) seats packs at its doors, the debris owner
-// (swarmArena) keeps its mass inside it, and the render set draws the same numbers.
+// deck that ended in open space. Owner (2026-11-30): bounded, with walls and objects that make an
+// obstacle course — and a LEVEL, about five times the width of the first closed hall, that takes
+// many screens to cross. This file is its single pure description: where it stands (an anchor
+// fixed once per run), the floor height, the closed outer wall and the partitions that split it
+// into a main floor and two wings, the blast doors packs arrive through, the freight line and its
+// tunnels, and the fixed machinery that fills the floor. It never imports render code and never
+// touches state; the sim owner (survivalArena) builds the solids from it, the arrival owner
+// (swarmSafety) seats packs at its doors, the debris owner keeps loose mass inside it, and the
+// render set draws the same numbers.
 //
 // Frame: hall-local x runs east, z runs south (screen down — the chase camera looks north and
 // never yaws). The interior is the rectangle |x| <= HALF_X, |z| <= HALF_Z.
 
+import { mulberry32 } from '../core/rng.js';
 import { foundryPlateShape } from './foundryPlate.js';
+import { SWARM_FLOOR_PLANS } from './swarmFloor.js';
 
 /** Top of the factory floor (world y). The play plane is y = 0; ships hover this far above it. */
 export const FOUNDRY_FLOOR_TOP_Y = -24;
-/** Interior half extents (WU). */
-export const FOUNDRY_HALL_HALF_X = 520;
-export const FOUNDRY_HALL_HALF_Z = 400;
+/** Interior half extents (WU): five times the first closed hall (1040 x 800). */
+export const FOUNDRY_HALL_HALF_X = 2600;
+export const FOUNDRY_HALL_HALF_Z = 2000;
 /** Wall collider half thickness. The wall's inner face is the interior edge above. */
 export const FOUNDRY_WALL_HALF_DEPTH = 24;
-/** Longest wall piece (half width). Short pieces keep every disc-based placer honest. */
-export const FOUNDRY_WALL_MAX_HALF_WIDTH = 60;
+/** Longest wall piece (half width). Short enough that disc-based steering reads it as a wall. */
+export const FOUNDRY_WALL_MAX_HALF_WIDTH = 160;
 /** Pieces overlap by this much at every joint so no fast body finds a seam. */
 const JOINT_OVERLAP = 2;
 /**
- * Visible wall tops (world y). The far walls stand tall; the south wall is the camera-side
- * wall, so it is a cut-away bulwark that never hides a ship hugging it (the chase camera is
- * tilted ~60 degrees and looks north). FLOOR-GRAVITY-1 sizes its wall colliders off these.
+ * Visible wall tops (world y). Walls the camera looks along or at from the front stand tall; any
+ * wall running east-west inside or on the near (south) side is a cut-away bulwark, because the
+ * chase camera is tilted ~60 degrees, looks north and never yaws: a tall wall there would bury a
+ * ship flying just north of it. FLOOR-GRAVITY-1 sizes its wall colliders off these.
  */
-export const FOUNDRY_WALL_TOP_Y = Object.freeze({ north: 48, east: 40, west: 40, south: 6 });
-/**
- * Where the pilot stands at run start, hall-local: just north of the hall's centre (the furnace
- * hearth), with the whole room around them. The room's loose mass and its optic fuse are laid
- * out from this pocket, exactly as they were authored around the starting pilot.
- */
-export const FOUNDRY_HALL_START = Object.freeze({ x: 0, z: -40 });
-/** The freight lane runs west to east along the south wall, through portals in the side walls. */
-export const FOUNDRY_FREIGHT_LANE_Z = 360;
+export const FOUNDRY_WALL_TOP_Y = Object.freeze({ north: 52, east: 44, west: 44, south: 6, partition: 44 });
+/** Where the pilot stands at run start, hall-local: on the main floor, south of the furnace hearth. */
+export const FOUNDRY_HALL_START = Object.freeze({ x: 0, z: 260 });
+/** The freight line runs west to east near the south wall, through tunnels in both side walls. */
+export const FOUNDRY_FREIGHT_LANE_Z = 1680;
 /** Half width of the lane strip nothing is parked on (containers are 18 WU in radius). */
 export const FOUNDRY_FREIGHT_STRIP_HALF = 36;
-export const FOUNDRY_DOOR_HALF_WIDTH = 50;
 export const FOUNDRY_PORTAL_HALF_WIDTH = 44;
 /** Freight tunnels run this far past the wall's outer face before their end caps. */
 export const FOUNDRY_TUNNEL_DEPTH = 250;
 /** Freight members spawn and retire this far past the inner wall face, inside the tunnels. */
 export const FOUNDRY_FREIGHT_HALF_LENGTH = FOUNDRY_HALL_HALF_X + 60;
+/** The two partitions that split the level into the main floor and its wings (hall-local x). */
+export const FOUNDRY_PARTITION_X = 1150;
+export const FOUNDRY_DOOR_HALF_WIDTH = 56;
 
 const D = FOUNDRY_WALL_HALF_DEPTH;
 const HX = FOUNDRY_HALL_HALF_X;
 const HZ = FOUNDRY_HALL_HALF_Z;
+const PX = FOUNDRY_PARTITION_X;
 
 /**
- * Seven blast doors. A gate group names a side of the room; the door is where that side opens.
- * Sides are world-fixed (front = north = screen up). The south wall is the camera-side bulwark
- * with the freight line running along it, so it carries no doors: the south-west and south-east
- * gates open low on the side walls, and the rear gate's packs take whichever of those two (or
- * any other door) best matches their bearing from the pilot.
+ * Wide openings through each partition (hall-local z centre, half width). The wings join the
+ * main floor at the north, the middle and the south; the freight line has its own gap.
+ */
+export const FOUNDRY_PARTITION_GAPS = Object.freeze([
+  Object.freeze({ c: -1300, h: 190 }),
+  Object.freeze({ c: 0, h: 230 }),
+  Object.freeze({ c: 1180, h: 190 }),
+  Object.freeze({ c: FOUNDRY_FREIGHT_LANE_Z, h: 90 }),
+]);
+
+/**
+ * Blast doors: where packs come in. Each is a door in a wall face with its mouth on the room
+ * side. Perimeter doors open from outside the level; partition doors open from the machine bays
+ * inside the partitions, on whichever face points at the fight. No door opens onto the freight
+ * line or in the camera-side south wall.
  */
 export const FOUNDRY_HALL_DOORS = Object.freeze([
-  Object.freeze({ id: 'door_front', gate: 'front', side: 'north', along: 0 }),
-  Object.freeze({ id: 'door_ne', gate: 'ne', side: 'north', along: 330 }),
-  Object.freeze({ id: 'door_nw', gate: 'nw', side: 'north', along: -330 }),
-  Object.freeze({ id: 'door_west', gate: 'diagonal_a', side: 'west', along: -140 }),
-  Object.freeze({ id: 'door_east', gate: 'diagonal_b', side: 'east', along: -140 }),
-  Object.freeze({ id: 'door_sw', gate: 'sw', side: 'west', along: 200 }),
-  Object.freeze({ id: 'door_se', gate: 'se', side: 'east', along: 200 }),
+  // North wall: two into each wing, two onto the main floor.
+  Object.freeze({ id: 'door_n_w2', side: 'north', along: -2050 }),
+  Object.freeze({ id: 'door_n_w1', side: 'north', along: -1500 }),
+  Object.freeze({ id: 'door_n_m1', side: 'north', along: -560 }),
+  Object.freeze({ id: 'door_n_m2', side: 'north', along: 560 }),
+  Object.freeze({ id: 'door_n_e1', side: 'north', along: 1500 }),
+  Object.freeze({ id: 'door_n_e2', side: 'north', along: 2050 }),
+  // Side walls: north and south bay of each wing.
+  Object.freeze({ id: 'door_w_n', side: 'west', along: -760 }),
+  Object.freeze({ id: 'door_w_s', side: 'west', along: 760 }),
+  Object.freeze({ id: 'door_e_n', side: 'east', along: -760 }),
+  Object.freeze({ id: 'door_e_s', side: 'east', along: 760 }),
+  // Partition machine bays, both faces.
+  Object.freeze({ id: 'door_pw_n_main', side: 'partition_w', face: 1, along: -660 }),
+  Object.freeze({ id: 'door_pw_n_wing', side: 'partition_w', face: -1, along: -660 }),
+  Object.freeze({ id: 'door_pw_s_main', side: 'partition_w', face: 1, along: 600 }),
+  Object.freeze({ id: 'door_pw_s_wing', side: 'partition_w', face: -1, along: 600 }),
+  Object.freeze({ id: 'door_pe_n_main', side: 'partition_e', face: -1, along: -660 }),
+  Object.freeze({ id: 'door_pe_n_wing', side: 'partition_e', face: 1, along: -660 }),
+  Object.freeze({ id: 'door_pe_s_main', side: 'partition_e', face: -1, along: 600 }),
+  Object.freeze({ id: 'door_pe_s_wing', side: 'partition_e', face: 1, along: 600 }),
 ]);
 
 export const FOUNDRY_HALL_PORTALS = Object.freeze([
@@ -73,33 +102,35 @@ export const FOUNDRY_HALL_PORTALS = Object.freeze([
   Object.freeze({ id: 'portal_east', side: 'east', along: FOUNDRY_FREIGHT_LANE_Z }),
 ]);
 
+// Every wall line: axis = which coordinate runs along it; line = the other coordinate of its
+// centreline; normal = the face that looks into the room (partitions have both faces).
 const SIDES = Object.freeze({
-  // line: the wall centreline coordinate; axis: which coordinate runs along the wall;
-  // normal: inward (toward the room).
-  north: Object.freeze({ axis: 'x', line: -(HZ + D), normal: Object.freeze({ x: 0, z: 1 }), half: HX + 2 * D }),
-  south: Object.freeze({ axis: 'x', line: HZ + D, normal: Object.freeze({ x: 0, z: -1 }), half: HX + 2 * D }),
-  west: Object.freeze({ axis: 'z', line: -(HX + D), normal: Object.freeze({ x: 1, z: 0 }), half: HZ + 2 * D }),
-  east: Object.freeze({ axis: 'z', line: HX + D, normal: Object.freeze({ x: -1, z: 0 }), half: HZ + 2 * D }),
+  north: Object.freeze({ axis: 'x', line: -(HZ + D), normal: Object.freeze({ x: 0, z: 1 }), from: -(HX + 2 * D), to: HX + 2 * D, top: 'north' }),
+  south: Object.freeze({ axis: 'x', line: HZ + D, normal: Object.freeze({ x: 0, z: -1 }), from: -(HX + 2 * D), to: HX + 2 * D, top: 'south' }),
+  west: Object.freeze({ axis: 'z', line: -(HX + D), normal: Object.freeze({ x: 1, z: 0 }), from: -(HZ + 2 * D), to: HZ + 2 * D, top: 'west' }),
+  east: Object.freeze({ axis: 'z', line: HX + D, normal: Object.freeze({ x: -1, z: 0 }), from: -(HZ + 2 * D), to: HZ + 2 * D, top: 'east' }),
+  partition_w: Object.freeze({ axis: 'z', line: -PX, normal: Object.freeze({ x: 1, z: 0 }), from: -(HZ + D), to: HZ + D, top: 'partition' }),
+  partition_e: Object.freeze({ axis: 'z', line: PX, normal: Object.freeze({ x: -1, z: 0 }), from: -(HZ + D), to: HZ + D, top: 'partition' }),
 });
 
 export const FOUNDRY_HALL_SIDES = SIDES;
 
-function localPoint(side, along, outward = 0) {
+function localPoint(side, along, across = 0) {
+  // across > 0 moves toward the side's normal (into the room for an outer wall).
   const s = SIDES[side];
-  // outward > 0 moves away from the room, along -normal.
-  const across = s.line - s.normal[s.axis === 'x' ? 'z' : 'x'] * outward;
-  return s.axis === 'x' ? { x: along, z: across } : { x: across, z: along };
+  const k = s.line + (s.axis === 'x' ? s.normal.z : s.normal.x) * across;
+  return s.axis === 'x' ? { x: along, z: k } : { x: k, z: along };
 }
 
 function openingsOn(side) {
   const out = [];
-  for (const door of FOUNDRY_HALL_DOORS) if (door.side === side) out.push({ c: door.along, h: FOUNDRY_DOOR_HALF_WIDTH });
   for (const portal of FOUNDRY_HALL_PORTALS) if (portal.side === side) out.push({ c: portal.along, h: FOUNDRY_PORTAL_HALF_WIDTH });
+  if (side === 'partition_w' || side === 'partition_e') for (const gap of FOUNDRY_PARTITION_GAPS) out.push({ c: gap.c, h: gap.h });
   return out.sort((a, b) => a.c - b.c);
 }
 
-function plateToy(id, piece, side, local, normal, halfWidth, at) {
-  const shape = foundryPlateShape({ halfWidth, halfDepth: D, referenceRadius: 26 });
+function plateToy(id, piece, side, local, normal, halfWidth, at, halfDepth = D) {
+  const shape = foundryPlateShape({ halfWidth, halfDepth, referenceRadius: 26 });
   return {
     id,
     kind: 'plate',
@@ -114,24 +145,24 @@ function plateToy(id, piece, side, local, normal, halfWidth, at) {
     local: { x: local.x, z: local.z },
     normal: { x: normal.x, z: normal.z },
     halfWidth,
-    halfDepth: D,
+    halfDepth,
     referenceRadius: 26,
     radius: shape.radius,
   };
 }
 
-/** The closed wall line, hall-local pieces in a fixed order (no RNG). */
+/** The outer wall line and both partitions, hall-local pieces in a fixed order (no RNG). */
 function planWallPieces(at) {
   const pieces = [];
-  for (const side of ['north', 'east', 'south', 'west']) {
+  for (const side of ['north', 'east', 'south', 'west', 'partition_w', 'partition_e']) {
     const s = SIDES[side];
-    let cursor = -s.half;
+    let cursor = s.from;
     const intervals = [];
     for (const opening of openingsOn(side)) {
       if (opening.c - opening.h > cursor) intervals.push([cursor, opening.c - opening.h]);
       cursor = opening.c + opening.h;
     }
-    if (cursor < s.half) intervals.push([cursor, s.half]);
+    if (cursor < s.to) intervals.push([cursor, s.to]);
     let n = 0;
     for (const [a, b] of intervals) {
       const len = b - a;
@@ -139,7 +170,7 @@ function planWallPieces(at) {
       const step = len / count;
       for (let i = 0; i < count; i++) {
         const along = a + step * (i + 0.5);
-        // Interior joints overlap; the faces at a door or portal jamb stay exact.
+        // Interior joints overlap; the faces at a gap or portal jamb stay exact.
         const lo = i === 0 ? 0 : JOINT_OVERLAP;
         const hi = i === count - 1 ? 0 : JOINT_OVERLAP;
         const centre = along + (hi - lo) / 2;
@@ -151,17 +182,7 @@ function planWallPieces(at) {
   return pieces;
 }
 
-/**
- * Each blast door is a notch through the wall closed at its back by the door itself: the seal
- * stands just outside the wall's outer face and overlaps the jambs, so the notch is a real
- * pocket and nothing leaves the room through it.
- */
-function planDoorSeals(at) {
-  return FOUNDRY_HALL_DOORS.map((door) => plateToy(`foundry_seal_${door.id}`, 'seal', door.side,
-    localPoint(door.side, door.along, 2 * D), SIDES[door.side].normal, FOUNDRY_DOOR_HALF_WIDTH + 24, at));
-}
-
-/** Freight tunnels: two side walls and an end cap, so the lane leaves the room into a dead end. */
+/** Freight tunnels: two side walls and an end cap, so the lane leaves the level into a dead end. */
 function planTunnelPieces(at) {
   const pieces = [];
   for (const portal of FOUNDRY_HALL_PORTALS) {
@@ -184,25 +205,147 @@ function planTunnelPieces(at) {
 function planDoors(at) {
   return FOUNDRY_HALL_DOORS.map((door) => {
     const s = SIDES[door.side];
-    const centre = localPoint(door.side, door.along, -D); // the inner face, mid door
+    const face = door.face === -1 ? -1 : 1;
+    const normal = { x: s.normal.x * face, z: s.normal.z * face };
+    const centre = localPoint(door.side, door.along, face * D); // on the room-side face, mid door
     const along = s.axis === 'x' ? { x: 1, z: 0 } : { x: 0, z: 1 };
     return Object.freeze({
       id: door.id,
-      gate: door.gate,
       side: door.side,
       halfWidth: FOUNDRY_DOOR_HALF_WIDTH,
-      normal: s.normal,
-      along,
+      normal: Object.freeze(normal),
+      along: Object.freeze(along),
       local: Object.freeze(centre),
       pos: Object.freeze({ x: at.x + centre.x, z: at.z + centre.z }),
     });
   });
 }
 
+// ---- the machinery that fills the floor ------------------------------------------------------
+//
+// Fixed obstacles are convex blocks (OBB colliders), compact enough that disc-based steering
+// reads each one honestly. They are composed per 400-WU cell from a small pattern book with a
+// fixed seed, so the level has lanes, pinch points and open killing floors rather than a uniform
+// scatter, and nothing is placed in a door's mouth, on the freight strip, in a partition gap, in
+// the start pocket, on the optic fuse's berth or on a shop pad.
+
+/** Fixed obstacle kinds: half extents (WU) and visible top (world y). One table for sim and render. */
+export const FOUNDRY_OBSTACLE_KINDS = Object.freeze({
+  // A squat stamping press: the big bankable block of the floor.
+  press: Object.freeze({ hx: 62, hz: 38, top: 12 }),
+  // A structural column carrying the roof trusses; it rises past the camera's reach.
+  pillar: Object.freeze({ hx: 22, hz: 22, top: 140 }),
+  // A smelter: a heavy hot block with a glowing mouth.
+  smelter: Object.freeze({ hx: 46, hz: 46, top: 14 }),
+  // A long, low machine bed (conveyor housing / lathe bed).
+  bed: Object.freeze({ hx: 90, hz: 20, top: 4 }),
+  // A stack of cast ingots on a pallet.
+  ingots: Object.freeze({ hx: 30, hz: 24, top: 8 }),
+});
+
+const CELL = 400;
+const PATTERNS = Object.freeze([
+  // [kind, dx, dz, yawQuarterTurns]
+  Object.freeze([]), // open killing floor
+  Object.freeze([['press', 0, 0, 0]]),
+  Object.freeze([['pillar', -110, -110, 0], ['pillar', 110, 110, 0]]),
+  Object.freeze([['press', -70, -60, 1], ['ingots', 90, 70, 0]]),
+  Object.freeze([['bed', 0, -80, 0], ['bed', 0, 80, 0]]),
+  Object.freeze([['smelter', 0, 0, 0], ['ingots', 120, -100, 1]]),
+  Object.freeze([['pillar', 0, 0, 0], ['ingots', -120, 90, 0]]),
+  Object.freeze([['press', 0, -90, 0], ['press', 0, 90, 0]]),
+  Object.freeze([]),
+  Object.freeze([['bed', -60, 0, 1], ['pillar', 120, 0, 0]]),
+]);
+
+/** Spots no fixed obstacle may cover (hall-local discs). */
+function keepClearSpots(doors) {
+  const spots = [];
+  for (const door of doors) {
+    for (const k of [0.6, 1.4, 2.2]) {
+      spots.push({ x: door.local.x + door.normal.x * 90 * k, z: door.local.z + door.normal.z * 90 * k, r: 150 });
+    }
+  }
+  // The start pocket and its opening court (the first rounds' throwables are laid out around it).
+  spots.push({ x: FOUNDRY_HALL_START.x, z: FOUNDRY_HALL_START.z, r: 400 });
+  // Every shop pad keeps a ring a pilot can fly through.
+  const plan = SWARM_FLOOR_PLANS.helios_core;
+  if (plan) {
+    for (const pad of [...plan.wallGuns, ...plan.crateSpots, plan.forge, ...plan.taps]) {
+      if (pad && Number.isFinite(pad.dx) && Number.isFinite(pad.dz)) spots.push({ x: pad.dx, z: pad.dz, r: 110 });
+    }
+  }
+  // The furnace hearth (the furnace rounds' kiln stands on it) and the optic fuse's berth.
+  spots.push({ x: 0, z: 0, r: 200 });
+  spots.push({ x: 0, z: 260 + 142 + 96, r: 230 });
+  for (const gap of FOUNDRY_PARTITION_GAPS) {
+    for (const sx of [-PX, PX]) spots.push({ x: sx, z: gap.c, r: gap.h + 120 });
+  }
+  return spots;
+}
+
+function obstacleFootprintClear(kind, x, z, yaw, spots) {
+  const k = FOUNDRY_OBSTACLE_KINDS[kind];
+  const ex = yaw % 2 ? k.hz : k.hx;
+  const ez = yaw % 2 ? k.hx : k.hz;
+  const r = Math.hypot(ex, ez);
+  // Clear of the walls (a lane along every wall), the partitions and the freight strip.
+  if (Math.abs(x) + ex > HX - 120 || Math.abs(z) + ez > HZ - 120) return false;
+  if (Math.abs(Math.abs(x) - PX) < ex + D + 110) return false;
+  if (Math.abs(z - FOUNDRY_FREIGHT_LANE_Z) < ez + FOUNDRY_FREIGHT_STRIP_HALF + 110) return false;
+  for (const s of spots) if (Math.hypot(x - s.x, z - s.z) < s.r + r) return false;
+  return true;
+}
+
+function planObstacles(at, doors) {
+  const rng = mulberry32(0x0f0a11);
+  const spots = keepClearSpots(doors);
+  const out = [];
+  let n = 0;
+  for (let cz = -HZ + CELL / 2; cz < HZ; cz += CELL) {
+    for (let cx = -HX + CELL / 2; cx < HX; cx += CELL) {
+      const pattern = PATTERNS[Math.floor(rng() * PATTERNS.length)];
+      const jx = (rng() - 0.5) * 80;
+      const jz = (rng() - 0.5) * 80;
+      for (const [kind, dx, dz, yaw] of pattern) {
+        const x = cx + dx + jx;
+        const z = cz + dz + jz;
+        if (!obstacleFootprintClear(kind, x, z, yaw, spots)) continue;
+        const k = FOUNDRY_OBSTACLE_KINDS[kind];
+        const hx = yaw % 2 ? k.hz : k.hx;
+        const hz = yaw % 2 ? k.hx : k.hz;
+        const radius = Math.hypot(hx, hz);
+        out.push({
+          id: `foundry_obstacle_${++n}`,
+          kind: 'block',
+          obstacle: kind,
+          material: 'station',
+          hazardType: 'debris',
+          solid: true,
+          hall: true,
+          hallPiece: 'obstacle',
+          pos: { x: at.x + x, z: at.z + z },
+          local: { x, z },
+          halfX: hx,
+          halfZ: hz,
+          top: k.top,
+          radius,
+          collisionProxyManifest: {
+            schemaVersion: 1, id: `foundry:obstacle:${kind}:${yaw % 2}`, referenceRadius: 'radius',
+            flags: { collides: true, renderable: false, targetable: false, radarVisible: false },
+            primitives: [{ kind: 'obb', id: 'body', x: 0, z: 0, angleDeg: 0, hx: hx / radius, hz: hz / radius }],
+          },
+        });
+      }
+    }
+  }
+  return out;
+}
+
 /**
- * PURE. The whole hall for one run, anchored at `at` (the hall centre in world space).
- * `solids` is every wall, door seal and tunnel piece as room-plate toys; `doors` are the
- * arrival mouths on the inner wall face.
+ * PURE. The whole level for one run, anchored at `at` (the hall centre in world space).
+ * `solids` is every wall, partition and tunnel piece as room-plate toys plus the fixed machinery
+ * as room blocks; `doors` are the arrival mouths on the room-side wall faces.
  */
 export function planFoundryHall({ at } = {}) {
   const anchor = {
@@ -210,8 +353,9 @@ export function planFoundryHall({ at } = {}) {
     z: at && Number.isFinite(at.z) ? at.z : 0,
   };
   const walls = planWallPieces(anchor);
-  const seals = planDoorSeals(anchor);
   const tunnels = planTunnelPieces(anchor);
+  const doors = planDoors(anchor);
+  const obstacles = planObstacles(anchor, doors);
   return {
     at: anchor,
     halfX: HX,
@@ -219,8 +363,8 @@ export function planFoundryHall({ at } = {}) {
     floorTopY: FOUNDRY_FLOOR_TOP_Y,
     start: { x: anchor.x + FOUNDRY_HALL_START.x, z: anchor.z + FOUNDRY_HALL_START.z },
     freightLane: { at: { x: anchor.x, z: anchor.z + FOUNDRY_FREIGHT_LANE_Z }, halfLength: FOUNDRY_FREIGHT_HALF_LENGTH },
-    solids: [...walls, ...seals, ...tunnels],
-    doors: planDoors(anchor),
+    solids: [...walls, ...tunnels, ...obstacles],
+    doors,
   };
 }
 
@@ -231,23 +375,33 @@ export function foundryHallAnchorForStart(pos) {
   return { x: x - FOUNDRY_HALL_START.x, z: z - FOUNDRY_HALL_START.z };
 }
 
-/** True when a disc of `radius` at world (x, z) touches the freight lane's strip. */
-export function foundryHallOnFreightStrip(hall, z, radius = 0) {
-  return !!hall && Math.abs(z - hall.at.z - FOUNDRY_FREIGHT_LANE_Z)
-    < FOUNDRY_FREIGHT_STRIP_HALF + Math.max(0, Number(radius) || 0) + 12;
-}
-
-/** True when a disc of `radius` at world (x, z) lies wholly inside the hall interior. */
+/** True when a disc of `radius` at world (x, z) lies wholly inside the outer wall line. */
 export function foundryHallContains(hall, x, z, radius = 0, margin = 0) {
   if (!hall || !hall.at || !Number.isFinite(x) || !Number.isFinite(z)) return false;
   const r = Math.max(0, Number(radius) || 0) + Math.max(0, Number(margin) || 0);
   return Math.abs(x - hall.at.x) <= HX - r && Math.abs(z - hall.at.z) <= HZ - r;
 }
 
+/** True when a disc of `radius` at world z touches the freight lane's strip. */
+export function foundryHallOnFreightStrip(hall, z, radius = 0) {
+  return !!hall && Math.abs(z - hall.at.z - FOUNDRY_FREIGHT_LANE_Z)
+    < FOUNDRY_FREIGHT_STRIP_HALF + Math.max(0, Number(radius) || 0) + 12;
+}
+
+/** True when a disc of `radius` at world x overlaps a partition wall (outside its gaps). */
+export function foundryHallOnPartition(hall, x, z, radius = 0) {
+  if (!hall) return false;
+  const lx = x - hall.at.x;
+  const lz = z - hall.at.z;
+  const r = Math.max(0, Number(radius) || 0);
+  if (Math.abs(Math.abs(lx) - PX) >= D + r) return false;
+  return !FOUNDRY_PARTITION_GAPS.some((gap) => Math.abs(lz - gap.c) <= gap.h - r);
+}
+
 /**
- * True when world (x, z) is anywhere a body can physically be inside the closed hall: the
- * interior, a blast door's pocket (the notch through the wall, closed by its seal) or a freight
- * tunnel (closed by its end cap). Everything outside this region is behind solid steel.
+ * True when world (x, z) is anywhere a body can physically be inside the closed level: the
+ * interior (partitions aside) or a freight tunnel (closed by its end cap). Everything outside
+ * this region is behind solid steel.
  */
 export function foundryHallEnclosed(hall, x, z, radius = 0) {
   if (foundryHallContains(hall, x, z, radius)) return true;
@@ -255,37 +409,26 @@ export function foundryHallEnclosed(hall, x, z, radius = 0) {
   const lx = x - hall.at.x;
   const lz = z - hall.at.z;
   const r = Math.max(0, Number(radius) || 0);
-  const pocket = (side, along, halfWidth, depth) => {
-    const s = SIDES[side];
-    const a = s.axis === 'x' ? lx : lz;
-    const across = s.axis === 'x' ? lz : lx;
-    const inner = Math.abs(s.line) - D; // inner face distance from the centre
-    const out = Math.sign(s.line) * across - inner; // how far past the inner face
-    return Math.abs(a - along) <= halfWidth - r && out >= -r && out <= depth - r;
-  };
-  for (const door of FOUNDRY_HALL_DOORS) if (pocket(door.side, door.along, FOUNDRY_DOOR_HALF_WIDTH, 2 * D)) return true;
-  for (const portal of FOUNDRY_HALL_PORTALS) {
-    if (pocket(portal.side, portal.along, FOUNDRY_PORTAL_HALF_WIDTH, 2 * D + FOUNDRY_TUNNEL_DEPTH)) return true;
-  }
-  return false;
+  const past = Math.abs(lx) - HX; // how far beyond a side wall's inner face
+  return Math.abs(lz - FOUNDRY_FREIGHT_LANE_Z) <= FOUNDRY_PORTAL_HALF_WIDTH - r
+    && past >= -r && past <= 2 * D + FOUNDRY_TUNNEL_DEPTH - r;
 }
 
 /**
- * Where loose mass may be parked: inside the interior with a margin off the walls, off the
- * freight lane's strip, and out of every blast door's mouth (arrivals come in there).
+ * Where loose mass may be parked: inside the level with a margin off the walls, off the freight
+ * strip, off the partitions and out of every blast door's mouth (arrivals come in there).
+ * Fixed machinery is checked by the live placement census, not here.
  */
 export function foundryHallFieldSpot(hall, x, z, radius = 0) {
   if (!foundryHallContains(hall, x, z, radius, 24)) return false;
-  const lx = x - hall.at.x;
-  const lz = z - hall.at.z;
   const r = Math.max(0, Number(radius) || 0);
-  if (foundryHallOnFreightStrip(hall, z, r)) return false;
+  if (foundryHallOnFreightStrip(hall, z, r) || foundryHallOnPartition(hall, x, z, r + 24)) return false;
   for (const door of hall.doors) {
     const dx = x - door.pos.x;
     const dz = z - door.pos.z;
     const across = Math.abs(dx * door.along.x + dz * door.along.z);
     const depth = dx * door.normal.x + dz * door.normal.z;
-    if (across < door.halfWidth + r + 30 && depth < 90 + r) return false;
+    if (depth > -r && across < door.halfWidth + r + 30 && depth < 110 + r) return false;
   }
   return true;
 }
@@ -298,22 +441,32 @@ export function clampIntoFoundryHall(hall, pos, radius = 0, margin = 0) {
   return { x: hall.at.x + lx, z: hall.at.z + lz };
 }
 
+/** Doors nearer than this read as "just off the edge of the fight"; beyond it, distance costs. */
+export const FOUNDRY_DOOR_NEAR_WU = 1000;
+
 /**
- * Door candidates for an arrival, best first: the named gate's own door, then the doors whose
- * bearing from the pilot best matches the bearing the caller proposed. Pure ordering — the seat
- * search owns admission (and skips a door the pilot is standing too close to).
+ * Door candidates for an arrival, best first: the doors whose bearing from the pilot best
+ * matches the bearing the caller proposed (the gate's side), with distance beyond the near
+ * band costing as much as a wrong bearing — so packs come in through a nearby door on the right
+ * side and travel to the fight. Pure ordering; the seat search owns admission (and skips a door
+ * the pilot is standing too close to).
  */
-export function rankFoundryDoors(hall, from, toward, gate = null) {
+export function rankFoundryDoors(hall, from, toward) {
   if (!hall || !Array.isArray(hall.doors)) return [];
   const fx = from && Number.isFinite(from.x) ? from.x : hall.at.x;
   const fz = from && Number.isFinite(from.z) ? from.z : hall.at.z;
   let want = Math.atan2((toward?.z ?? fz) - fz, (toward?.x ?? fx) - fx);
   if (!Number.isFinite(want)) want = 0;
   const ranked = hall.doors.map((door, index) => {
-    const a = Math.atan2(door.pos.z - fz, door.pos.x - fx);
-    const d = Math.abs(Math.atan2(Math.sin(a - want), Math.cos(a - want)));
-    return { door, index, d };
+    const dx = door.pos.x - fx;
+    const dz = door.pos.z - fz;
+    const a = Math.atan2(dz, dx);
+    const turn = Math.abs(Math.atan2(Math.sin(a - want), Math.cos(a - want)));
+    // A door that faces away from the pilot (its mouth opens the other way) is behind steel.
+    const facing = -(dx * door.normal.x + dz * door.normal.z) >= 0 ? 0 : 4;
+    const far = Math.max(0, Math.hypot(dx, dz) - FOUNDRY_DOOR_NEAR_WU) / 500;
+    return { door, index, score: turn + far + facing };
   });
-  ranked.sort((p, q) => ((q.door.gate === gate) - (p.door.gate === gate)) || (p.d - q.d) || (p.index - q.index));
+  ranked.sort((p, q) => (p.score - q.score) || (p.index - q.index));
   return ranked.map((row) => row.door);
 }

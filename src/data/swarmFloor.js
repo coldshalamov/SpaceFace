@@ -91,28 +91,29 @@ export const SWARM_FLOOR_FORGE_RADIUS = 16;
  */
 export const SWARM_FLOOR_PLANS = Object.freeze({
   helios_core: Object.freeze({
-    // FOUNDRY-HALL-1: offsets are from the closed hall's centre (src/data/foundryHall.js). The
-    // wall guns are mounted on the hall's walls between its blast doors and freight portals, the
-    // Forge stands against the north wall, and nothing stands in a door's mouth or on the freight
-    // lane (along the south wall, z = +360).
+    // FOUNDRY-HALL-1: offsets are from the Foundry level's centre (src/data/foundryHall.js). The
+    // main floor is 2300 WU across between two partitions; the wall guns are mounted on the
+    // partitions' main-floor faces, the Forge stands against the north wall, the taps and the
+    // Crate's spots are on the main floor around the start pocket (0, 260), and nothing stands in
+    // a door's mouth, on a partition gap or on the freight line.
     wallGuns: Object.freeze([
       // PIT-01 — `wave` is the pad's debut round ('Second Helpings' lights the first gun;
       // the second follows a round later): a spec with no wave sells from round 1.
-      Object.freeze({ id: 'foundry-gun-south', defId: 'wpn_pulse_laser_s', dx: -470, dz: 40, wave: 2 }),
-      Object.freeze({ id: 'foundry-gun-ne', defId: 'wpn_concussion_cannon_s', dx: 470, dz: -290, wave: 3 }),
+      Object.freeze({ id: 'foundry-gun-south', defId: 'wpn_pulse_laser_s', dx: -1080, dz: 400, wave: 2 }),
+      Object.freeze({ id: 'foundry-gun-ne', defId: 'wpn_concussion_cannon_s', dx: 1080, dz: -400, wave: 3 }),
     ]),
     crateSpots: Object.freeze([
-      Object.freeze({ dx: 195, dz: -5 }),
-      Object.freeze({ dx: -230, dz: -40 }),
-      Object.freeze({ dx: 240, dz: 250 }),
+      Object.freeze({ dx: 220, dz: -220 }),
+      Object.freeze({ dx: -100, dz: -240 }),
+      Object.freeze({ dx: 120, dz: 60 }),
     ]),
     // A01-05 — the Forge sits on the north wall between the front and north-east doors; the two
     // Taps stand mid-floor flanking the fight line, ≥80 WU clear of the freight lane's centreline
     // just like the Crate spots.
-    forge: Object.freeze({ id: 'foundry-forge', dx: 165, dz: -350 }),
+    forge: Object.freeze({ id: 'foundry-forge', dx: 260, dz: -1950 }),
     taps: Object.freeze([
-      Object.freeze({ id: 'foundry-tap-west', dx: -320, dz: 120 }),
-      Object.freeze({ id: 'foundry-tap-east', dx: 320, dz: 120 }),
+      Object.freeze({ id: 'foundry-tap-west', dx: -560, dz: 380 }),
+      Object.freeze({ id: 'foundry-tap-east', dx: 560, dz: 380 }),
     ]),
   }),
   // OVH-02 — the mid-round floor shops are the Pit's economy, not a Foundry privilege: every

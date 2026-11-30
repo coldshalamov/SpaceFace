@@ -2398,6 +2398,9 @@ export const survivalArena = {
     return helpers.spawnEntity({
       type: toy.entityType || 'station',
       id: solidId,
+      // FOUNDRY-HALL-1: the level's walls and machines are drawn by the Foundry set as a few
+      // instanced draws; their bodies carry no per-entity mesh.
+      ...(hall && toy.hall ? { _noMesh: true } : {}),
       pos,
       ...(plate ? { rot: plate.rot } : Number.isFinite(toy.rot) ? { rot: toy.rot } : {}),
       vel: { x: 0, z: 0 },

@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { foundryPlateShape } from '../../data/foundryPlate.js';
-import { planFoundryHall } from '../../data/foundryHall.js';
+import {
+  FOUNDRY_FLOOR_TOP_Y, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, FOUNDRY_HALL_SIDES, FOUNDRY_WALL_TOP_Y,
+} from '../../data/foundryHall.js';
+import { setBackdropSuppressed } from '../backdropSuppression.js';
+import { setCameraOccluderFloor } from '../cameraOccluders.js';
+import {
+  FOUNDRY_LEVEL_LIGHT_SPOTS, FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, buildFoundryLevelRows, foundryFloorLight,
+} from './foundryLevelArchitecture.js';
 import { FOUNDRY_LIGHT } from '../../data/lookMoods.js';
 import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
 import { machinedBoxGeometry } from '../arenaFinish.js';
@@ -9,41 +16,49 @@ import { getAssetResidency } from '../assetResidency.js';
 import { isReleaseAssetMode } from '../releaseMode.js';
 import { instantiatePackagedPrimitives } from '../visualFactory.js';
 
-export const FOUNDRY_DECK_Y = -62;
+/** The factory floor's top (FOUNDRY-HALL-1): one height for the deck, the props and the sim. */
+export const FOUNDRY_DECK_Y = FOUNDRY_FLOOR_TOP_Y;
 const BAY = 84;
-const DECK_BAYS = 13;
-const DECK_SIZE = BAY * DECK_BAYS;
-const BELT_X = 142;
 const BELT_LENGTH = 314;
 const BELT_HEIGHT = 13;
 const CRATES_PER_BELT = 6;
-const BANK_CAPACITY = 64;
+const BANK_CAPACITY = 8;
 const PROP_ROOT = 'assets/ships/parts/places/';
 const RELEASE_PROP_ROOT = 'assets/ships/release/parts/places/';
+// The floor runs to the walls and on past them under the structure, fading to dark.
+const FLOOR_APRON_X = 700;
+const FLOOR_APRON_NORTH = 650;
+const FLOOR_APRON_SOUTH = 520;
 
+// Two recessed conveyors in the wings carry cargo past the machines (belt top flush with the
+// floor, so ships hover over them and nothing on them pokes through the play plane).
 const CONVEYORS = [-1, 1].map(side => ({
-  x: side * BELT_X, z: side * 25, yaw: Math.PI / 2, fit: BELT_LENGTH,
-  y: FOUNDRY_DECK_Y, height: BELT_HEIGHT,
+  x: side * 1870, z: side * 520, yaw: Math.PI / 2, fit: BELT_LENGTH,
+  y: FOUNDRY_DECK_Y - BELT_HEIGHT + 1, height: BELT_HEIGHT,
 }));
+// Tall authored machinery stands past the north wall, where the camera sees it over the wall.
 const RACKS = [
-  { x: -193, z: -105, yaw: Math.PI / 2, fit: 76 },
-  { x: 193, z: 104, yaw: Math.PI / 2, fit: 76 },
-  { x: 123, z: -222, yaw: 0, fit: 91 },
-  { x: -123, z: 222, yaw: 0, fit: 91 },
+  { x: -2250, z: -(FOUNDRY_HALL_HALF_Z + 150), yaw: 0, fit: 91 },
+  { x: -950, z: -(FOUNDRY_HALL_HALF_Z + 160), yaw: 0, fit: 91 },
+  { x: 1150, z: -(FOUNDRY_HALL_HALF_Z + 150), yaw: 0, fit: 91 },
+  { x: 2300, z: -(FOUNDRY_HALL_HALF_Z + 160), yaw: 0, fit: 91 },
 ];
 const GANTRIES = [
-  { x: -181, z: -226, yaw: 0, fit: 95 },
-  { x: 181, z: 226, yaw: Math.PI, fit: 95 },
+  { x: -300, z: -(FOUNDRY_HALL_HALF_Z + 175), yaw: 0, fit: 95 },
+  { x: 1750, z: -(FOUNDRY_HALL_HALF_Z + 175), yaw: Math.PI, fit: 95 },
 ];
-const FURNACE = { x: 11, z: 112 };
-const WORK_LAMPS = [
-  { x: -102, z: 53 },
-  { x: 104, z: 43 },
-];
+// Hall-local seat of every hall piece, so the set finds the hall's centre from any live piece.
+const HALL_LOCAL = new Map(FOUNDRY_LEVEL_PLAN.solids.map(toy => [toy.id, toy.local]));
+const LEVEL_ROWS = buildFoundryLevelRows(FOUNDRY_LEVEL_PLAN);
+// Doors: how long a door takes to grind open/shut, and how long it stays open after its last arrival.
+const DOOR_OPEN_S = 0.9;
+const DOOR_HOLD_S = 2.6;
+const DOOR_ARRIVAL_REACH = 260;
 
-// FOUNDRY-HALL-1: each hall piece's seat relative to the hall centre, so the set can find the
-// hall's centre from any live piece (pos - local) without a second event.
-const HALL_LOCAL = new Map(planFoundryHall().solids.map(toy => [toy.id, toy.local]));
+function doorTop(door) {
+  const side = FOUNDRY_HALL_SIDES[door.side];
+  return FOUNDRY_WALL_TOP_Y[side ? side.top : 'north'] ?? 44;
+}
 
 const plateCorner = value => Math.sign(value) * (0.5 - (0.5 - Math.abs(value)) * 0.24);
 
@@ -153,13 +168,17 @@ function blocks(root, name, geometry, material, rows, receives = true, casts = f
 }
 
 function buildDeck(root, planeMaterial, steel, simpleBox, plateGeometry, trimOut) {
-  const foundation = new THREE.Mesh(new THREE.PlaneGeometry(DECK_SIZE, DECK_SIZE), planeMaterial);
+  const minX = -(FOUNDRY_HALL_HALF_X + FLOOR_APRON_X);
+  const maxX = FOUNDRY_HALL_HALF_X + FLOOR_APRON_X;
+  const minZ = -(FOUNDRY_HALL_HALF_Z + FLOOR_APRON_NORTH);
+  const maxZ = FOUNDRY_HALL_HALF_Z + FLOOR_APRON_SOUTH;
+  const foundation = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, maxZ - minZ), planeMaterial);
   foundation.name = 'Foundry deck foundation';
   foundation.rotation.x = -Math.PI / 2;
-  foundation.position.y = FOUNDRY_DECK_Y - 1.25;
+  foundation.position.set((minX + maxX) / 2, FOUNDRY_DECK_Y - 1.25, (minZ + maxZ) / 2);
   foundation.castShadow = false;
   foundation.receiveShadow = true;
-  // The grout plane lies under ~95 % of the screen, beneath the steel plates. Drawn first it shaded
+  // The grout plane lies under the whole screen, beneath the steel plates. Drawn first it shaded
   // every deck pixel twice; drawn after them, early depth rejects all but the visible joints. The
   // opaque state sort (opaqueStateSort.js) orders by renderOrder first, and it is also mounted after
   // the plates.
@@ -168,100 +187,44 @@ function buildDeck(root, planeMaterial, steel, simpleBox, plateGeometry, trimOut
 
   const plate = [];
   const finishes = [0x454743, 0x494945, 0x464946, 0x484b48, 0x444644];
-  const half = (DECK_BAYS - 1) / 2;
-  for (let row = -half; row <= half; row++) {
-    const stagger = row % 2 === 0 ? 0 : BAY / 2;
-    for (let col = -half; col <= half; col++) {
-      const x = col * BAY + stagger;
-      const z = row * BAY;
-      const finish = (Math.abs(row * 19 + col * 13) + col * col) % finishes.length;
+  const tone = new THREE.Color();
+  const light = { r: 1, g: 1, b: 1 };
+  const cols = Math.ceil((maxX - minX) / BAY);
+  const rowsN = Math.ceil((maxZ - minZ) / BAY);
+  for (let r = 0; r < rowsN; r++) {
+    const stagger = r % 2 === 0 ? 0 : BAY / 2;
+    for (let c = 0; c < cols; c++) {
+      const x = minX + BAY / 2 + c * BAY + stagger;
+      const z = minZ + BAY / 2 + r * BAY;
+      if (x > maxX + BAY / 2) continue;
+      const finish = (Math.abs(r * 19 + c * 13) + c * c) % finishes.length;
       // The square plate silhouette is unchanged by quarter turns, while its worn
       // surface no longer repeats in the same orientation on every bay.
-      const r = row + half, c = col + half;
       const yaw = ((r * 17 + c * 29 + r * c * 7) % 4) * Math.PI / 2;
-      plate.push([x, FOUNDRY_DECK_Y - 0.6, z, BAY - 1, 1.2, BAY - 1, finishes[finish], yaw]);
-      if ((col - row * 2) % 5 === 0) {
-        trimOut.push([x - 23, FOUNDRY_DECK_Y + 0.15, z + 17, 14, 0.3, 27, 0x252b30]);
-        for (let slot = 0; slot < 5; slot++) {
-          trimOut.push([x - 23, FOUNDRY_DECK_Y + 0.55, z + 7 + 5 * slot, 12, 0.5, 1.4, 0x555754]);
-        }
-      }
-    }
-  }
-  for (const side of [-1, 1]) {
-    for (const x of [97, 112, 171, 187]) {
-      trimOut.push([side * x, FOUNDRY_DECK_Y + 0.8, 0, 1.6, 1.6, 780, 0x373a3a]);
-    }
-    for (let z = -378; z <= 378; z += 28) {
-      const x = side * 95;
-      trimOut.push([x, FOUNDRY_DECK_Y + 0.12, z, 2.6, 0.24, 14, 0x806340]);
+      // Baked light: warm sodium pools under the level's lamps, dark between and beyond the walls.
+      foundryFloorLight(x, z, light);
+      tone.setHex(finishes[finish]);
+      tone.r = Math.min(1, tone.r * light.r * 1.9);
+      tone.g = Math.min(1, tone.g * light.g * 1.9);
+      tone.b = Math.min(1, tone.b * light.b * 1.9);
+      plate.push([x, FOUNDRY_DECK_Y - 0.6, z, BAY - 1, 1.2, BAY - 1, tone.getHex(), yaw]);
     }
   }
   blocks(root, 'Foundry steel plating', plateGeometry, steel, plate, true, false);
   return foundation;
 }
 
-function buildMachinery(root, steel, simpleBox, fixtures, trimOut) {
-  const frames = [], hot = [], lamps = [];
+function buildMachinery(root, steel, simpleBox, fixtures) {
+  const rows = LEVEL_ROWS.blocks.slice();
+  const { hot, lamps, openings } = LEVEL_ROWS;
   const y = FOUNDRY_DECK_Y;
+  // The recessed conveyor beds in the wings (belts flush with the floor).
   for (const belt of CONVEYORS) {
-    frames.push([belt.x, y + 9, belt.z, 25, 5, BELT_LENGTH, 0x262d30]);
-    for (const edge of [-1, 1]) {
-      frames.push([belt.x + edge * 13, y + 10, belt.z, 2, 3, BELT_LENGTH, 0x79726a]);
-      for (let i = -3; i <= 3; i++) {
-        frames.push([belt.x + edge * 11, y + 4, belt.z + i * 43, 3.2, 8, 7, 0x323536]);
-      }
-    }
-    for (let i = -22; i <= 22; i++) {
-      trimOut.push([belt.x, y + 12, belt.z + i * 6.8, 23, 1, 2.3, 0x595b58]);
-    }
-    for (const end of [-1, 1]) {
-      const z = belt.z + end * BELT_LENGTH / 2;
-      frames.push([belt.x, y + 9, z, 32, 18, 19, 0x414546]);
-      frames.push([belt.x, y + 18, z, 27, 0.5, 11, 0x8d6735]);
-    }
+    rows.push([belt.x, y - 6, belt.z, 25, 12, BELT_LENGTH + 30, 0x1d2124]);
+    for (const edge of [-1, 1]) rows.push([belt.x + edge * 14, y + 0.6, belt.z, 3, 1.2, BELT_LENGTH + 30, LEVEL_COLORS.hazard]);
   }
-  const { x, z } = FURNACE;
-  frames.push([x, y + 2, z - 6, 63, 4, 57, 0x242929]);
-  frames.push([x, y + 13, z + 10, 51, 22, 31, 0x3d3330]);
-  frames.push([x, y + 25, z + 12, 49, 4, 29, 0x605149]);
-  frames.push([x, y + 6, z - 16, 49, 8, 24, 0x57453a]);
-  for (const side of [-1, 1]) {
-    frames.push([x + side * 21, y + 17, z - 12, 8, 20, 17, 0x695040]);
-    frames.push([x + side * 15, y + 32, z + 15, 11, 13, 11, 0x383736]);
-  }
-  hot.push([x, y + 15, z - 6, 33, 10, 1]);
-  for (let i = -3; i <= 3; i++) {
-    frames.push([x + i * 4.5, y + 13, z - 10, 1, 11, 2, 0x2c2521]);
-    hot.push([x + i * 4.5, y + 10.5, z - 16, 2.4, 0.75, 15]);
-  }
-  // Reinforced rails and a vented top give the furnace an industrial silhouette from the
-  // flight camera. These pieces share the existing machinery mesh, material and draw.
-  for (const side of [-1, 1]) {
-    frames.push([x + side * 24, y + 19, z + 5, 3, 18, 37, 0x77716a]);
-    frames.push([x + side * 26, y + 3, z - 8, 4, 3, 42, 0x594d44]);
-    frames.push([x + side * 15, y + 29, z + 15, 12, 3, 12, 0x746a5e]);
-    frames.push([x + side * 15, y + 31, z + 15, 7, 2, 7, 0x232829]);
-  }
-  frames.push([x, y + 27.2, z + 11, 25, 1.2, 19, 0x252a2a]);
-  for (let i = -2; i <= 2; i++) {
-    frames.push([x + i * 5, y + 28.2, z + 11, 1.1, 1.4, 16, 0x82786a]);
-  }
-  for (const side of [-1, 1]) for (const dz of [-8, 8]) {
-    frames.push([x + side * 21, y + 27, z + dz, 2.4, 1.2, 2.4, 0xa39078]);
-  }
-
-  for (const lamp of WORK_LAMPS) {
-    frames.push([lamp.x, y + 1, lamp.z, 8, 2, 8, 0x554d41]);
-    frames.push([lamp.x, y + 15, lamp.z, 2.2, 30, 2.2, 0x5d5350]);
-    frames.push([lamp.x, y + 30, lamp.z, 13, 4.2, 6, 0x4b4844]);
-    lamps.push([lamp.x, y + 32.2, lamp.z, 8, 0.6, 2]);
-  }
-  // This roof of the high shop lamp is visible when looking beyond the far bank.
-  frames.push([-248, y + 24, -316, 11, 48, 13, 0x4b4744]);
-  frames.push([-214, y + 49, -316, 78, 5, 14, 0x686258]);
-  lamps.push([-195, y + 52, -316, 20, 1, 4]);
-  blocks(root, 'Foundry machinery and trusses', simpleBox, steel, frames, true, false);
+  blocks(root, 'Foundry machinery and trusses', simpleBox, steel, rows, true, false);
+  blocks(root, 'Foundry door openings', simpleBox, steel, openings, false, false);
   blocks(root, 'Foundry furnace cores', simpleBox, fixtures.hot, hot, false, false);
   blocks(root, 'Foundry work-lamp lenses', simpleBox, fixtures.lamp, lamps, false, false);
 }
@@ -690,8 +653,7 @@ export function createFoundrySet(scene, {
   const box = machinedBoxGeometry();
   const simpleBox = own(buildSimpleBoxGeometry());
   const plateGeometry = own(buildDeckPlateGeometry());
-  const trimRows = [];
-  const foundation = buildDeck(root, grout, floor, simpleBox, plateGeometry, trimRows);
+  const foundation = buildDeck(root, grout, floor, simpleBox, plateGeometry);
   own(foundation.geometry);
   const deckTexturePath = 'assets/background/foundry-worn-steel-v2.png';
   let deckReady = null;
@@ -713,8 +675,7 @@ export function createFoundrySet(scene, {
     }));
     texture.colorSpace = THREE.SRGBColorSpace;
   }
-  buildMachinery(root, steel, simpleBox, fixtures, trimRows);
-  blocks(root, 'Foundry deck trim and rollers', simpleBox, steel, trimRows, true, false);
+  buildMachinery(root, steel, simpleBox, fixtures);
   root.add(foundation);
   for (const object of root.children) if (object.isInstancedMesh) own(object);
 
@@ -731,11 +692,35 @@ export function createFoundrySet(scene, {
   const cargo = [];
   let elapsed = 0;
   let bankWave = null;
-  const lightSources = [
-    { x: FURNACE.x, y: FOUNDRY_DECK_Y + 15, z: FURNACE.z - 29, ...FOUNDRY_LIGHT.furnace },
-    ...WORK_LAMPS.map(lamp => ({ ...lamp, y: FOUNDRY_DECK_Y + 28, ...FOUNDRY_LIGHT.workLamp })),
-  ];
-  const lights = lightSources.map(({ color: tint, intensity, range, priority }, i) => {
+  const owner = 'foundry-arena-set';
+  // Blast doors: two leaves (each with a chevron band) and two warning lamps per door, animated
+  // in place from hall-local seats. One dynamic instanced draw for all leaves, one for all lamps.
+  const doors = FOUNDRY_LEVEL_PLAN.doors.map(door => ({
+    door, open: 0, target: 0, closeAt: 0, top: doorTop(door),
+  }));
+  const leaves = own(blocks(root, 'Foundry blast door leaves', simpleBox, steel,
+    Array(doors.length * 4).fill(blank), true, false));
+  const doorLamps = own(blocks(root, 'Foundry blast door lamps', simpleBox, fixtures.lamp,
+    Array(doors.length * 2).fill(blankUncolored), false, false));
+  for (const mesh of [leaves, doorLamps]) {
+    mesh.matrixAutoUpdate = true;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+  }
+  const seenArrivals = new Set();
+  let arrivalWave = null;
+  let hallAnchorEntity = null;
+  let hallFound = false;
+  // A fixed set of practical lights: the hearth plus the sodium floods of each area. The lighting
+  // director keeps its own bounded budget; the set's count never changes during a run.
+  const lightSources = FOUNDRY_LEVEL_LIGHT_SPOTS.map(spot => spot.kind === 'furnace'
+    ? { x: spot.x, y: FOUNDRY_DECK_Y + 18, z: spot.z, ...FOUNDRY_LIGHT.furnace,
+      range: 260, intensity: FOUNDRY_LIGHT.furnace.intensity * 2.2 }
+    : { x: spot.x, y: FOUNDRY_DECK_Y + 70, z: spot.z, ...FOUNDRY_LIGHT.workLamp,
+      range: 300, intensity: FOUNDRY_LIGHT.workLamp.intensity * 2.6 });
+  // Without the lighting director the scene's own light count is part of every program key, so
+  // the fallback keeps three practicals (the hearth and two floods) and never more.
+  const lights = (nocturne ? lightSources : lightSources.slice(0, 3)).map(({ color: tint, intensity, range, priority }, i) => {
     if (nocturne) return nocturne.createLight(`foundry-set:${i}`, 'point', {
       color: tint, intensity, range, priority, stationary: true,
     });
@@ -745,7 +730,6 @@ export function createFoundrySet(scene, {
     return light;
   });
   scene.add(root);
-  const owner = 'foundry-arena-set';
   const active = () => !disposed && !signal?.aborted;
   const assetRoot = isReleaseAssetMode() ? RELEASE_PROP_ROOT : PROP_ROOT;
   const jobs = [
@@ -753,7 +737,7 @@ export function createFoundrySet(scene, {
     ['place_container_rack', RACKS, 'Foundry panel racks', STATIC_PROP_LOD],
     ['place_maintenance_gantry', GANTRIES, 'Foundry maintenance gantries', STATIC_PROP_LOD],
     ['place_cargo_pod_standard', CONVEYORS.flatMap(belt => Array.from({ length: CRATES_PER_BELT }, () =>
-      ({ x: belt.x, z: 0, y: FOUNDRY_DECK_Y + BELT_HEIGHT, yaw: belt.yaw, fit: 19 }))), 'Foundry cargo', STATIC_PROP_LOD],
+      ({ x: belt.x, z: 0, y: FOUNDRY_DECK_Y + 1, yaw: belt.yaw, fit: 12 }))), 'Foundry cargo', STATIC_PROP_LOD],
   ];
   const propsReady = renderer ? Promise.all(jobs.map(async ([file, placements, name, preferredLod]) => {
     const record = await loadPart(`${assetRoot}${file}.glb`, {
@@ -787,28 +771,55 @@ export function createFoundrySet(scene, {
   return {
     root, center, ready,
     installBanks(entities, wave = 0) {
+      // 1) The hall: find its centre once from any live hall piece (pos minus hall-local seat).
+      if (!hallFound || !hallAnchorEntity || hallAnchorEntity.alive === false) {
+        hallFound = false;
+        for (const entity of entities) {
+          const id = entity?.data?.foundryHallPiece ? entity.data.roomToyId : null;
+          const seat = id ? HALL_LOCAL.get(id) : null;
+          if (!seat || entity.alive === false || !entity.pos) continue;
+          center.x = entity.pos.x - seat.x;
+          center.z = entity.pos.z - seat.z;
+          hallAnchorEntity = entity;
+          hallFound = true;
+          // The level is the whole world in here: no sky, no space, nothing ducks into the floor.
+          setBackdropSuppressed(owner, true);
+          setCameraOccluderFloor(owner, FOUNDRY_DECK_Y);
+          break;
+        }
+      }
+      // 2) Blast doors: a pack arriving in a door's mouth grinds that door open.
+      if (hallFound) {
+        if (arrivalWave !== wave) { arrivalWave = wave; seenArrivals.clear(); }
+        for (const entity of entities) {
+          if (!entity || entity.type !== 'ship' || entity.alive === false || entity.data?.runCohort !== 'survival') continue;
+          if (seenArrivals.has(entity.id)) continue;
+          seenArrivals.add(entity.id);
+          const lx = entity.pos.x - center.x;
+          const lz = entity.pos.z - center.z;
+          let best = null;
+          let bestD = DOOR_ARRIVAL_REACH;
+          for (const d of doors) {
+            const dd = Math.hypot(lx - d.door.local.x, lz - d.door.local.z);
+            if (dd < bestD) { bestD = dd; best = d; }
+          }
+          if (best) { best.target = 1; best.closeAt = elapsed + DOOR_HOLD_S; }
+        }
+      }
+      // 3) The round's own bank plates stand on foundations down to the floor.
       if (bankWave === wave) return false;
       const banks = [];
-      let x = 0, z = 0, n = 0;
       for (const entity of entities) {
-        if (!entity || entity.alive === false || entity.data?.roomKind !== 'plate') continue;
+        if (!entity || entity.alive === false || entity.data?.roomKind !== 'plate' || entity.data.foundryHallPiece) continue;
         const id = entity.data.roomToyId;
-        const local = entity.data.foundryHallPiece ? HALL_LOCAL.get(id) : null;
-        if (local) {
-          // The hall is built once per run (wave 0) and anchors the whole set.
-          banks.push(entity);
-          x += entity.pos.x - local.x; z += entity.pos.z - local.z; n++;
-          continue;
-        }
         if (entity.data.roomSolidId && !entity.data.roomSolidId.startsWith(`survival-room-w${wave}-`)) continue;
         if (!id?.startsWith('foundry_plate_')) continue;
         banks.push(entity);
       }
-      if (n === 0) return false;
+      if (!hallFound && banks.length === 0) return false;
       bankWave = wave;
-      center.x = x / n;
-      center.z = z / n;
-      let i = 0, j = 0;
+      let i = 0;
+      let j = 0;
       for (const bank of banks.slice(0, BANK_CAPACITY)) {
         const shape = foundryPlateShape(bank);
         const { halfWidth: w, halfDepth: d, halfHeight: h } = shape;
@@ -816,10 +827,10 @@ export function createFoundrySet(scene, {
         setBankBlock(walls, i++, bank, 0, FOUNDRY_DECK_Y + height / 2, 0, w * 2, height, d * 2, 0x35393c);
         setBankBlock(walls, i++, bank, 0, -h - 2, 0, w * 2, 4, d * 2, 0x70573c);
         for (let panel = -2; panel <= 2; panel++) {
-          setBankBlock(walls, i++, bank, panel * w * 0.36, -27, d - 1, w * 0.29, 36, 2, 0x504e49);
+          setBankBlock(walls, i++, bank, panel * w * 0.36, FOUNDRY_DECK_Y + height * 0.55, d - 1, w * 0.29, height * 0.6, 2, 0x504e49);
         }
         for (const edge of [-1, 1]) {
-          setBankBlock(walls, i++, bank, edge * w * 0.88, -12, d - 1, w * 0.13, 9, 2, 0xb18a41);
+          setBankBlock(walls, i++, bank, edge * w * 0.88, -h - 8, d - 1, w * 0.13, 6, 2, 0xb18a41);
           setBankBlock(bankLenses, j++, bank, edge * w * 0.73, -h - 3, d, 4, 1.6, 1.2);
         }
       }
@@ -852,10 +863,52 @@ export function createFoundrySet(scene, {
         }
         batch.instanceMatrix.needsUpdate = true;
       }
+      // Doors grind open over DOOR_OPEN_S, hold while packs keep coming, then grind shut.
+      const step = dt / DOOR_OPEN_S;
+      let li = 0;
+      let ki = 0;
+      for (const d of doors) {
+        if (d.target === 1 && elapsed > d.closeAt) d.target = 0;
+        d.open = d.target > d.open ? Math.min(1, d.open + step) : Math.max(0, d.open - step);
+        const eased = d.open * d.open * (3 - 2 * d.open);
+        const door = d.door;
+        const w = door.halfWidth;
+        const h = d.top - FOUNDRY_DECK_Y - 8;
+        const alongX = Math.abs(door.along.x) > 0.5;
+        for (const s of [-1, 1]) {
+          const slide = s * (w / 2 + eased * (w + 2));
+          const px = door.local.x + door.along.x * slide + door.normal.x * 3;
+          const pz = door.local.z + door.along.z * slide + door.normal.z * 3;
+          pose.position.set(px, FOUNDRY_DECK_Y + h / 2, pz);
+          pose.scale.set(alongX ? w + 1 : 5, h, alongX ? 5 : w + 1);
+          pose.updateMatrix();
+          leaves.setMatrixAt(li, pose.matrix);
+          leaves.setColorAt(li++, color.setHex(LEVEL_COLORS.leaf));
+          pose.position.set(px + door.normal.x * 2.6, FOUNDRY_DECK_Y + h * 0.42, pz + door.normal.z * 2.6);
+          pose.scale.set(alongX ? w + 1 : 1, 7, alongX ? 1 : w + 1);
+          pose.updateMatrix();
+          leaves.setMatrixAt(li, pose.matrix);
+          leaves.setColorAt(li++, color.setHex(LEVEL_COLORS.hazard));
+        }
+        // Warning lamps over the door blink while it moves or stands open.
+        const lit = d.open > 0.001 && Math.floor(elapsed * 3) % 2 === 0;
+        for (const s of [-1, 1]) {
+          pose.position.set(door.local.x + door.along.x * s * (w + 12) + door.normal.x * 6, d.top + 2,
+            door.local.z + door.along.z * s * (w + 12) + door.normal.z * 6);
+          pose.scale.set(lit ? 6 : 0.0001, lit ? 3 : 0.0001, lit ? 6 : 0.0001);
+          pose.updateMatrix();
+          doorLamps.setMatrixAt(ki++, pose.matrix);
+        }
+      }
+      leaves.instanceMatrix.needsUpdate = true;
+      if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
+      doorLamps.instanceMatrix.needsUpdate = true;
     },
     dispose() {
       if (disposed) return;
       disposed = true;
+      setBackdropSuppressed(owner, false);
+      setCameraOccluderFloor(owner, null);
       root.removeFromParent();
       root.traverse(object => { if (object.castShadow) object.castShadow = false; });
       if (nocturne) for (const light of lights) light.dispose();

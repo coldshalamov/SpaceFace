@@ -10,6 +10,7 @@ import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
 import { installSpaceBackgroundFrameCoordinateBridge } from './spaceBackgroundFrameCoordinates.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { canonicalizeSurfaceProgramFamilyKey } from './illustratedSurface.js';
+import { backdropSuppressed } from './backdropSuppression.js';
 
 // renderer.js imports this module before it constructs SpaceBackground. Install the coordinate
 // adapter at that boundary so every ordinary browser/Electron route receives the same fix.
@@ -193,6 +194,18 @@ class ParallaxLayers {
   }
 
   update(dt) {
+    // FOUNDRY-HALL-1: a closed level has no parallax space behind it.
+    if (backdropSuppressed()) {
+      if (!this._suppressedGroups) {
+        this._suppressedGroups = this.groups.filter(group => group.visible !== false);
+        for (const group of this._suppressedGroups) group.visible = false;
+      }
+      return;
+    }
+    if (this._suppressedGroups) {
+      for (const group of this._suppressedGroups) group.visible = true;
+      this._suppressedGroups = null;
+    }
     const frameDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
     // Late rock-surface arrival (first boot): the constructor raced the library decode and the
     // chips were built bare. Seat the shared, frozen maps in place — no respawn, no re-init.

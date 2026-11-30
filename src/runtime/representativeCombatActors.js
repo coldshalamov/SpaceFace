@@ -22,7 +22,6 @@ import { bossPackagesFor, SWARM_BOSS_ROTATION, SWARM_ROSTER, SWARM_RULESET } fro
 import { WEAPONS } from '../data/weapons.js';
 import { makeEnemySpawnSpec } from '../systems/enemySpawnSpec.js';
 import { ARENA_ROOM_OWNER, planFoundryFurniture } from '../data/foundryArenaPlan.js';
-import { planFoundryHall } from '../data/foundryHall.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../systems/ships.js';
 import { weaponDrawRecipe } from '../render/weapons/recipes.js';
 import { promotedFieldRockSourceLife } from '../world/asteroidField.js';
@@ -85,14 +84,12 @@ function addRecipe(spec, data, key) {
 const foundryPlateRecipes = new Map();
 const foundryPlateRecipesByKey = new Map();
 const foundryInterior = planFoundryFurniture();
-// FOUNDRY-HALL-1: the hall's wall pieces, door seals and tunnel pieces are bank plates with
-// fixed ids and shapes (position is the hall's, not the recipe's).
-const foundryHallPieces = planFoundryHall().solids;
-for (const [index, toy] of [...foundryInterior, ...foundryHallPieces].entries()) {
-  const hallPiece = toy.hall === true ? toy.hallPiece : null;
-  if (toy.kind !== 'plate' || (!hallPiece && !toy.id?.startsWith('foundry_plate_'))) continue;
-  const ordinal = hallPiece ? index - foundryInterior.length + 1 : Number(toy.id.slice(toy.id.lastIndexOf('_') + 1));
-  const key = FIRST_FOUNDRY_PLATE_KEY + (hallPiece ? 200 : 0) + ordinal;
+// FOUNDRY-HALL-1: the level's walls and machines are collision-only bodies (`_noMesh`); the
+// Foundry set draws them, so only the round's own bank plates carry a recipe.
+for (const toy of foundryInterior) {
+  if (toy.kind !== 'plate' || !toy.id?.startsWith('foundry_plate_')) continue;
+  const ordinal = Number(toy.id.slice(toy.id.lastIndexOf('_') + 1));
+  const key = FIRST_FOUNDRY_PLATE_KEY + ordinal;
   const { radius, referenceRadius, halfWidth, halfDepth, halfHeight } = foundryPlateShape(toy);
   const recipe = makeRecipe({ type: 'station', radius }, {
     roomOwner: ARENA_ROOM_OWNER,
@@ -102,7 +99,6 @@ for (const [index, toy] of [...foundryInterior, ...foundryHallPieces].entries())
     dockable: false,
     foundryPlate: Object.freeze({ referenceRadius, halfWidth, halfDepth, halfHeight }),
     ...(toy.nocturne ? { nocturne: toy.nocturne } : {}),
-    ...(hallPiece ? { foundryHallPiece: hallPiece, foundryHallSide: toy.side } : {}),
     propRole: null,
     surfaceMaterial: toy.material,
   }, key);
@@ -267,7 +263,7 @@ function plateRoomWave(data) {
 function foundryPlateRecipeForEntity(entity) {
   const { data } = entity;
   const recipe = foundryPlateRecipes.get(data.roomToyId);
-  if (!recipe || entity.collides !== true || entity.ownerId != null || entity.radius !== recipe.radius
+  if (!recipe || entity._noMesh === true || entity.collides !== true || entity.ownerId != null || entity.radius !== recipe.radius
       || data.roomOwner !== recipe.data.roomOwner || data.roomDynamic !== false
       || data.surfaceMaterial !== recipe.data.surfaceMaterial || data.propRole !== recipe.data.propRole
       || data.packagedPropFile || !fieldsMatch(data.foundryPlate, recipe.data.foundryPlate, PLATE_SHAPE_FIELDS)

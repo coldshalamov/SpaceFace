@@ -91,30 +91,36 @@ test('the Foundry keeps shadows when the player turns them on', () => {
   assert.ok(casters.every(object => object.castShadow === false));
 });
 
-test('bank foundations use the existing contact footprint and follow the render origin', () => {
+test('the level anchors the set at its centre; round plates stand on foundations to the floor', () => {
   const scene = new THREE.Scene();
   const set = createFoundrySet(scene);
   const at = { x: 1800, z: 2500 };
-  // FOUNDRY-HALL-1: the hall's pieces (built once per run) anchor the set at the hall centre.
-  const banks = planFoundryHall({ at }).solids.map(toy => {
-    const shape = foundryPlateShape(toy);
-    return Object.freeze({ pos: Object.freeze(toy.pos), rot: shape.rot,
-      data: Object.freeze({ roomKind: toy.kind, roomToyId: toy.id, foundryHallPiece: toy.hallPiece,
-        foundryPlate: Object.freeze(shape) }) });
-  });
-  set.installBanks(Object.freeze(banks));
+  const hall = planFoundryHall({ at });
+  // The level's pieces are collision-only bodies; any one of them places the whole set.
+  const piece = hall.solids.find(toy => toy.hallPiece === 'wall');
+  const levelRow = Object.freeze({ pos: Object.freeze(piece.pos), rot: 0, alive: true,
+    data: Object.freeze({ roomKind: piece.kind, roomToyId: piece.id, foundryHallPiece: piece.hallPiece }) });
+  const plate = { id: 'foundry_plate_1', kind: 'plate', pos: { x: at.x + 300, z: at.z - 200 },
+    normal: { x: 0, z: 1 }, halfWidth: 48, referenceRadius: 26 };
+  const shape = foundryPlateShape(plate);
+  const bank = Object.freeze({ pos: Object.freeze(plate.pos), rot: shape.rot, alive: true,
+    data: Object.freeze({ roomKind: 'plate', roomToyId: plate.id, roomSolidId: 'survival-room-w3-foundry_plate_1',
+      foundryPlate: Object.freeze(shape) }) });
+  assert.equal(set.installBanks(Object.freeze([levelRow, bank]), 3), true);
   set.frame(0, { toLocal: (p, out) => { out.x = p.x - 1800; out.z = p.z - 2500; } });
   set.root.updateMatrixWorld(true);
-  assert.ok(set.root.position.length() < 1e-8);
+  assert.ok(set.root.position.length() < 1e-8, 'the set sits on the level centre');
   const walls = set.root.getObjectByName('Foundry bank foundations');
-  assert.equal(walls.count, 9 * banks.length);
+  assert.equal(walls.count, 9);
   const matrix = new THREE.Matrix4();
   walls.getMatrixAt(0, matrix);
   const foundation = new THREE.Box3().copy(walls.geometry.boundingBox).applyMatrix4(matrix);
-  assert.ok(Math.abs(foundation.max.y + banks[0].data.foundryPlate.halfHeight) < 1e-5);
+  assert.ok(Math.abs(foundation.max.y + shape.halfHeight) < 1e-5);
   assert.ok(Math.abs(foundation.min.y - FOUNDRY_DECK_Y) < 1e-5);
-  assert.ok(Math.abs(matrix.elements[12] + at.x - banks[0].pos.x) < 1e-4);
-  assert.ok(Math.abs(matrix.elements[14] + at.z - banks[0].pos.z) < 1e-4);
+  assert.ok(Math.abs(matrix.elements[12] + at.x - bank.pos.x) < 1e-4);
+  assert.ok(Math.abs(matrix.elements[14] + at.z - bank.pos.z) < 1e-4);
+  const level = set.root.getObjectByName('Foundry machinery and trusses');
+  assert.ok(level && level.count > 1000, 'the whole level is one instanced draw');
   const workLenses = set.root.getObjectByName('Foundry work-lamp lenses');
   const bankLenses = set.root.getObjectByName('Foundry bank marker lenses');
   assert.equal(workLenses.instanceColor, null);
