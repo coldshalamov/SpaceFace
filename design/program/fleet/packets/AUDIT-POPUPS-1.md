@@ -1,6 +1,6 @@
 # AUDIT-POPUPS-1 — inventory and photograph every popup a new player meets (no source edits)
 
-Seat: Grok. Do not change source files. You may write PNGs and a contact sheet under
+Seat: (retired seat — see CLEANUP-1). Do not change source files. You may write PNGs and a contact sheet under
 `.devshots/director/polish/popups/`. Write RECEIPT.md in your run folder.
 
 Read `docs/UI_VISUAL_ITERATION.md` (the still-based UI bench: `node scripts/ui-bench.mjs --shot=<id>`,

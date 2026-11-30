@@ -269,7 +269,7 @@ Use ONLY the outside agents the owner names in the current brief. For this pass:
 working account; one Devin session at a time) for sequential engineering; cursor-agent DeepSeek V4.1
 Flash (`dsx`) for tightly scoped jobs with clear done-criteria; ZCode GLM 5.3 Flash (`zcode`) for scoped
 jobs when its 5-hour window allows; Claude subagents (Opus for batch reviews, Fable for scouts and the
-hardest engineering, at most two at once on the Pro plan). Do NOT use cursor Grok (it spends the Cursor
+hardest engineering, at most two at once on the Pro plan). Do NOT use the retired cursor seat (it spends the Cursor
 usage the owner's own Cursor agent needs) or any seat named only in older notes. agy and ZCode have
 5-hour windows; plan work across several windows. Open-ended taste or 3D work goes only to Neon or
 Claude; cheaper seats get exact jobs or they return shoddy work.

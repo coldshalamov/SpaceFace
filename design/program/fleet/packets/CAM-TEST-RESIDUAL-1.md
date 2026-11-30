@@ -1,6 +1,6 @@
 # CAM-TEST-RESIDUAL-1 — finish the two residual live-test repairs
 
-Surface: Grok 4.6 implementation. Do not commit. This is narrow grunt work on already-started residuals, not a new feature lane.
+Surface: (retired-seat implementation — see CLEANUP-1). Do not commit. This is narrow grunt work on already-started residuals, not a new feature lane.
 
 Own only:
 - test/infer-p05-patrol-hostility-live.test.mjs

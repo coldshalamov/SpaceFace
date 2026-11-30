@@ -1,6 +1,6 @@
 # AUDIT-LANDED-1 — health of everything that landed since 2026-11-24 (READ-ONLY)
 
-Seat: Grok 4.6 (cursor). READ-ONLY: change no tracked file. Write RECEIPT.md in your run folder. Paste RAW command
+Seat: (retired cursor seat — see CLEANUP-1). READ-ONLY: change no tracked file. Write RECEIPT.md in your run folder. Paste RAW command
 output for every check you claim (the director verifies; a claim without output counts as not run).
 
 58 commits landed on master since 2026-11-24 ("Ship Package 1-5", "Ship Workstream 1-6, A-E", INFERENCE
