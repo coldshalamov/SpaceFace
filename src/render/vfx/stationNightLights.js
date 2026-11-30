@@ -34,7 +34,7 @@ export class StationNightLightLayer {
       || slot.surfaces.size >= STATION_NIGHT_SURFACE_CAP) return;
     const clone = cloneMaterialPreservingShaderHooks(original);
     if (/(?:^|_)Lights_Cyan$/.test(node.name || '')) {
-      clone.emissive.offsetHSL(0, -0.45, -0.04);
+      clone.emissive.setRGB(1, 0.54, 0.2);
       clone.emissiveIntensity = Math.min(original.emissiveIntensity, STATION_NIGHT_CYAN_INTENSITY);
     } else {
       clone.emissiveIntensity = original.emissiveIntensity + Math.min(Math.max(0, 5 - original.emissiveIntensity), original.emissiveIntensity * (STATION_NIGHT_GAIN - 1));

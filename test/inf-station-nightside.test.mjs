@@ -41,6 +41,8 @@ test('released window and berth meshes retain actual geometry and get isolated s
   assert.equal(cyan.material.emissiveIntensity, STATION_NIGHT_CYAN_INTENSITY,
     'continuous cyan wayfinding is held to separated lamp brightness, not a target ring');
   assert.ok(cyan.material.emissiveIntensity < originalCyan.emissiveIntensity);
+  assert.ok(cyan.material.emissive.b < cyan.material.emissive.g * 0.5,
+    'the former cyan strip uses the station\'s warm lamp language');
   assert.equal(hull.material,hullMaterial,'hull materials are untouched');
   assert.ok(a.geometry.boundingBox.equals(bounds)); assert.ok(a.matrixWorld.equals(transform));
   assert.ok(nav.material.emissiveIntensity>3,'authored navigation surface is strengthened');
