@@ -9,10 +9,15 @@
 //   sonnet1 | sonnet2          Devin CLI on acct1/acct2 with Claude Sonnet 5.5 High — frontend packets ([FE]).
 //                              Never on acct3: that account is the lead's and only its free SWE-2 is used.
 //   deepseek                   OpenCode 2.x, opencode-go/deepseek-v4.1-flash#max (the coder/reviewer; vision)
-//   hungerg                    OpenCode 2.x, opencode-go/hungerg-free (free; strongest of the OpenCode seats at 3D
-//                              work; it has no reasoning variants, so it always runs at its one level)
-//                              OpenCode seats use the active OpenCode Go key (`opencode auth switch opencode-go <id>`)
-//                              and a per-run session id, so a resume never picks up another lane's session.
+//   hungerg | hungerg2         OpenCode 2.x, opencode-go/hungerg-free (free; strongest of the OpenCode seats at 3D
+//                              work; no reasoning variants). hungerg = the shared background service (account 1),
+//                              hungerg2 = the go2 profile below (account 2) — alternate them to spread rate limits.
+//                              deepseek runs on the go2 profile: a private --standalone server whose only OpenCode Go
+//                              credential is ~/opencode-profiles/go2/go.key (owner's account-2 key, kept outside the
+//                              repo). The shared service sends Go requests as the account-1 console login, whose Go
+//                              allowance is spent (2026-11-30), so account 2 must bypass it.
+//                              Every OpenCode run gets its own session id (ses_…), so a resume never picks up another
+//                              lane's session.
 //   flash                      Antigravity (agy), gemini-3.8-flash-high
 //   codex                      Codex 0.167, gpt-6.2-sol high — the senior agent (reviews, architecture, 3D, images)
 //   codexro                    the same model for adversarial review/investigation; source edits are rejected
@@ -52,7 +57,7 @@ if (args[0] === '--list') {
 const [packetId, backend] = args;
 const timeoutMin = Number((args.find((a) => a.startsWith('--timeout-min=')) || '=90').split('=')[1]);
 if (!packetId || !backend) {
-  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <devin1|devin2|devin3|sonnet1|sonnet2|deepseek|hungerg|glm|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
+  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <devin1|devin2|devin3|sonnet1|sonnet2|deepseek|hungerg|hungerg2|glm|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
   process.exit(2);
 }
 const packetPath = join(PACKETS, `${packetId}.md`);
@@ -90,7 +95,11 @@ const receiptRel = `.devshots/fleet/runs/${packetId}.${backend}.${stamp}/RECEIPT
 const OPENCODE_MODELS = {
   deepseek: 'opencode-go/deepseek-v4.1-flash#max',
   hungerg: 'opencode-go/hungerg-free',
+  hungerg2: 'opencode-go/hungerg-free',
 };
+// Seats that run on a private profile (own data + config dirs, own Go key) instead of the shared service.
+const OPENCODE_PROFILE = { deepseek: 'go2', hungerg2: 'go2' };
+function opencodeProfileArgs() { return OPENCODE_PROFILE[backend] ? ['--standalone'] : []; }
 // OpenCode requires session ids that start with "ses".
 const OPENCODE_SESSION = `ses_fleet_${packetId}_${stamp}`.replace(/[^A-Za-z0-9_]/g, '_');
 
@@ -122,6 +131,13 @@ const env = {
   APPDATA: join(REAL_HOME, 'AppData', 'Roaming'),
   LOCALAPPDATA: join(REAL_HOME, 'AppData', 'Local'),
 };
+if (OPENCODE_PROFILE[backend]) {
+  const prof = join(REAL_HOME, 'opencode-profiles', OPENCODE_PROFILE[backend]);
+  env.XDG_DATA_HOME = join(prof, 'data');
+  env.XDG_CONFIG_HOME = join(prof, 'config');
+  try { env.OCGO_KEY = readFileSync(join(prof, 'go.key'), 'utf8').trim(); }
+  catch { console.error(`[fleet] ${backend}: missing ${join(prof, 'go.key')}`); process.exit(2); }
+}
 const devin = /^(?:devin([1-4])|sonnet([12]))$/.exec(backend);
 const devinAcct = devin ? (devin[1] || devin[2]) : null;
 const devinModel = devin && devin[2] ? 'claude-sonnet-5-5-high' : 'swe-2-1-max';
@@ -129,9 +145,9 @@ if (devin) {
   cmd = BASH;
   cmdArgs = ['-lc', `devin-acct acct${devinAcct} -p "$FLEET_PROMPT" --model ${devinModel} --permission-mode dangerous --respect-workspace-trust false --export "$FLEET_EXPORT"`];
   env.FLEET_EXPORT = join(runDir, 'transcript.md');
-} else if (backend === 'deepseek' || backend === 'hungerg') {
+} else if (backend in OPENCODE_MODELS) {
   cmd = OPENCODE;
-  cmdArgs = ['run', '-m', OPENCODE_MODELS[backend], '--auto', '-s', OPENCODE_SESSION, prompt];
+  cmdArgs = ['run', ...opencodeProfileArgs(), '-m', OPENCODE_MODELS[backend], '--auto', '-s', OPENCODE_SESSION, prompt];
 } else if (backend === 'glm') {
   // OpenCode Go, GLM 5.3 at max reasoning (owner 2026-11-20): the default outside coder. No vision.
   cmd = OPENCODE;
@@ -207,8 +223,8 @@ function launch(resume) {
   let a = cmdArgs;
   if (resume && devin) {
     a = ['-lc', `devin-acct acct${devinAcct} -c -p "Continue the packet exactly where you left off. Finish it, then write the receipt." --model ${devinModel} --permission-mode dangerous --respect-workspace-trust false --export "$FLEET_EXPORT"`];
-  } else if (resume && (backend === 'deepseek' || backend === 'hungerg')) {
-    a = ['run', '-m', OPENCODE_MODELS[backend], '--auto', '-s', OPENCODE_SESSION, 'Continue the packet exactly where you left off. Finish it, then write the receipt.'];
+  } else if (resume && backend in OPENCODE_MODELS) {
+    a = ['run', ...opencodeProfileArgs(), '-m', OPENCODE_MODELS[backend], '--auto', '-s', OPENCODE_SESSION, 'Continue the packet exactly where you left off. Finish it, then write the receipt.'];
   }
   log.write(`
 [fleet] attempt ${attempt}${resume ? ' (resume)' : ''} at ${new Date().toISOString()}
