@@ -30,14 +30,19 @@ export const LEVEL_COLORS = Object.freeze({
   hazardDark: 0x161616,
   opening: 0x050505,
   leaf: 0x343a40,
-  pressBase: 0x202326,
-  pressTop: 0x3a3f45,
-  piston: 0x50555a,
-  concrete: 0x3a3b38,
-  rust: 0x3a281d,
-  smelterTop: 0x2b2522,
-  bed: 0x262b2f,
-  roller: 0x3d4246,
+  // Machines sit a step above the perimeter's dark steel (about twice its albedo, the dark-mid
+  // band) with worn bright edges, so they read as machinery in the sodium light, not as holes.
+  pressBase: 0x2f3337,
+  pressTop: 0x525961,
+  piston: 0x6f767d,
+  concrete: 0x52534f,
+  rust: 0x523a2b,
+  smelterTop: 0x3e3632,
+  stack: 0x33363a,
+  pillarCap: 0x3c4044,
+  bed: 0x373e43,
+  roller: 0x565d62,
+  edge: 0x6a7075,
   ingot: 0x8e6a45,
   ingotDark: 0x6f4f33,
   pipe: 0x2f3438,
@@ -99,6 +104,18 @@ function wallRows(piece, rows) {
   }
 }
 
+// A machine's worn top edge: a thin bright-steel lip round the outer rim of a top face at `y`,
+// standing proud of it (its own top plane), so the box's silhouette catches the light.
+const EDGE_RIM_W = 2.5;
+const EDGE_RIM_H = 1.2;
+function edgeRim(rows, x, y, z, hx, hz) {
+  const cy = y + EDGE_RIM_H / 2;
+  for (const s of [-1, 1]) {
+    rows.push([x, cy, z + s * (hz - EDGE_RIM_W / 2), hx * 2, EDGE_RIM_H, EDGE_RIM_W, LEVEL_COLORS.edge]);
+    rows.push([x + s * (hx - EDGE_RIM_W / 2), cy, z, EDGE_RIM_W, EDGE_RIM_H, hz * 2 - EDGE_RIM_W * 2, LEVEL_COLORS.edge]);
+  }
+}
+
 function obstacleRows(o, rows, hot, lamps, props) {
   const { x, z } = o.local;
   const hx = o.halfX;
@@ -109,6 +126,7 @@ function obstacleRows(o, rows, hot, lamps, props) {
     case 'press': {
       rows.push([x, FLOOR + (h - 10) / 2, z, hx * 2, h - 10, hz * 2, LEVEL_COLORS.pressBase]);
       rows.push([x, top - 5, z, hx * 2 - 10, 10, hz * 2 - 10, LEVEL_COLORS.pressTop]);
+      edgeRim(rows, x, top - 10, z, hx, hz);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
         rows.push([x + sx * (hx - 9), top + 6, z + sz * (hz - 9), 7, 22, 7, LEVEL_COLORS.piston]);
       }
@@ -120,13 +138,14 @@ function obstacleRows(o, rows, hot, lamps, props) {
       rows.push([x, FLOOR + (h - 0.35) / 2, z, hx * 2, h - 0.35, hz * 2, LEVEL_COLORS.concrete]);
       rows.push([x, FLOOR + 5, z, hx * 2 + 10, 10, hz * 2 + 10, LEVEL_COLORS.hazard]);
       rows.push([x, FLOOR + 11, z, hx * 2 + 11, 2, hz * 2 + 11, LEVEL_COLORS.hazardDark]);
-      rows.push([x, top - 3, z, hx * 2 + 8, 6, hz * 2 + 8, LEVEL_COLORS.wallDark]);
+      rows.push([x, top - 3, z, hx * 2 + 8, 6, hz * 2 + 8, LEVEL_COLORS.pillarCap]);
       break;
     }
     case 'smelter': {
       rows.push([x, FLOOR + (h - 6) / 2, z, hx * 2, h - 6, hz * 2, LEVEL_COLORS.rust]);
       rows.push([x, top - 3, z, hx * 2 - 6, 6, hz * 2 - 6, LEVEL_COLORS.smelterTop]);
-      rows.push([x + hx * 0.45, top + 12, z - hz * 0.4, 16, 30, 16, LEVEL_COLORS.wallDark]);
+      edgeRim(rows, x, top - 6, z, hx, hz);
+      rows.push([x + hx * 0.45, top + 12, z - hz * 0.4, 16, 30, 16, LEVEL_COLORS.stack]);
       // The camera-facing (south) mouth glows: this is the light the room is lit by.
       hot.push([x, FLOOR + 14, z + hz + 0.6, hx * 1.1, 10, 1.4]);
       hot.push([x, top + 0.4, z, hx * 0.8, 0.8, hz * 0.8]);
@@ -135,6 +154,12 @@ function obstacleRows(o, rows, hot, lamps, props) {
     case 'bed': {
       rows.push([x, FLOOR + h / 2, z, hx * 2, h, hz * 2, LEVEL_COLORS.bed]);
       const alongX = hx >= hz;
+      // Worn rails along the bed's long edges, outside the rollers.
+      for (const s of [-1, 1]) {
+        rows.push(alongX
+          ? [x, top + EDGE_RIM_H / 2, z + s * (hz - EDGE_RIM_W / 2), hx * 2, EDGE_RIM_H, EDGE_RIM_W, LEVEL_COLORS.edge]
+          : [x + s * (hx - EDGE_RIM_W / 2), top + EDGE_RIM_H / 2, z, EDGE_RIM_W, EDGE_RIM_H, hz * 2, LEVEL_COLORS.edge]);
+      }
       const len = Math.max(hx, hz) * 2;
       const n = Math.floor(len / 14);
       for (let i = 0; i < n; i++) {
