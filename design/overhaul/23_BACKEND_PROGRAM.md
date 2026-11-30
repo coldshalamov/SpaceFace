@@ -185,3 +185,13 @@ hulls (34eec020e2), transmission targets released (8439c93a8f), lean worker sour
 On a loaded machine the round-6 seam start still builds its stock during the intro countdown and loses the race
 (POPIN-4). A host crash at ~20:00 (five agents + a capture) killed the first lane wave; at most three agents now.
 In flight: POPIN-4, BIND-2, MEMORY-2. Queued: HUD-NATIVE-1, ROUTE-RESIDUE-1.
+
+**POPIN-4 landed (0d04a12ec9, Gemini lane, reviewed):** every Swarm round — door, round-6 seam, Again, between rounds —
+starts with its ship stock complete, also under 25 % extra CPU load (0–2 late, both concealed stowaways; 0 on Again).
+Causes: Again's opening cohort stayed frozen from the first launch so every stock row was refused; run end discarded
+the idle stock; Armory/Pilot Cards/Refit (`mode 'paused'`) aborted the next-wave build; `wave_intro` could go active
+before the stock existed (now held by `run:waveStockHold`, Swarm only, 120 s ceiling; check:sim unchanged).
+Cost: launch → control 37.7 → ~57 s on the round-6 seam, because the stock build runs after the arena cook instead of
+beside it — over doc 23's +10 % guard. LOAD-TIME-1 (in flight) overlaps them. Again → control 7.8–8.7 s.
+Seats tonight: neon1 and dsx are out of credits/usage; Devin acct1/2/4 cannot run SWE-2.1 Max or Sonnet; devin3 (two
+sessions) and neon2 work. BIND-2 is parked: its patch made render-package-pilots allocate without bound (88 GB).
