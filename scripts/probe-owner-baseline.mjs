@@ -153,10 +153,18 @@ function installRecorder(invulnOn) {
   const S = window.SF.state;
   const renderOwner = window.SF.registry?.get('render');
   const helpers = window.SF.ctx?.helpers;
-  const B = { rows: [], mirror: [], clock: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], ships: {}, standIns: {}, censusMax: { onScreenStandIns: 0, solidUndrawn600: 0 },
+  const B = { rows: [], mirror: [], clock: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], ships: {}, standIns: {}, censusMax: { onScreenStandIns: 0, solidUndrawn600: 0, solidUndrawn: [] },
     kills: [], zeroHolds: [], zeroOpen: null, keys: Object.create(null),
     reserveBuilds: [], reserveSeen: new Map(), cookLedgers: [], cookSeen: new Map(),
     on: true, seenPrograms: -1, sample: {}, last: {}, invuln: invulnOn, hullMin: null };
+  // MEASURE-SPLIT-1 fix 3: the tier-1 frame sample carries the render split
+  // (prepare/draw/post). Kept in its own flat array so the 7-wide B.rows rows
+  // (and the analyze() parser keyed to them) never change width.
+  B.renderSplit = [];
+  // The post portion inside draw arrives through recordRenderWork, which is
+  // opt-in and default-off. Arm it for the capture window only; the added cost
+  // is two performance.now() clocks per bloom pass.
+  try { if (S.perfRuntime && typeof S.perfRuntime.setRenderWorkEnabled === 'function') S.perfRuntime.setRenderWorkEnabled(true); } catch (_) { /* diagnostic only */ }
   window.__bl = B;
   window.addEventListener('keydown', (e) => { if (e && e.code) B.keys[e.code] = true; }, true);
   window.addEventListener('keyup', (e) => { if (e && e.code) B.keys[e.code] = false; }, true);
@@ -285,12 +293,15 @@ function installRecorder(invulnOn) {
   const loop = (now) => {
     if (!B.on) return;
     const isLive = live();
-    const perf = S.perfRuntime; let cb = 0; let rnd = 0; let ui = 0;
-    if (perf && perf.readFrameSample) { const s = perf.readFrameSample(B.sample); cb = s.callbackMs || 0; rnd = s.renderMs || 0; ui = s.uiMs || 0; }
+    const perf = S.perfRuntime; let cb = 0; let rnd = 0; let ui = 0; let rPrep = 0; let rDraw = 0; let rPost = 0;
+    if (perf && perf.readFrameSample) { const s = perf.readFrameSample(B.sample); cb = s.callbackMs || 0; rnd = s.renderMs || 0; ui = s.uiMs || 0; rPrep = s.renderPrepareMs || 0; rDraw = s.renderDrawMs || 0; rPost = s.renderPostMs || 0; }
     const fence = renderOwner?._snapshotFence;
     const presented = fence?.packCount > 0 ? fence.presentedTimeS : NaN;
     B.rows.push(+now.toFixed(2), (S.render && S.render.worldSubmittedFrames) | 0, (isLive ? 1 : 0) | (playable() ? 2 : 0),
       +(Number.isFinite(presented) ? presented : (S.simTime || 0)).toFixed(4), +cb.toFixed(2), +rnd.toFixed(2), +ui.toFixed(2));
+    // MEASURE-SPLIT-1 fix 3: 5-wide [t, prepare, draw, post, renderMs] at the
+    // same cadence as B.rows. analyze() computes p50/p95 and the sum residual.
+    if (B.renderSplit.length < 600000) B.renderSplit.push(+now.toFixed(2), +rPrep.toFixed(2), +rDraw.toFixed(2), +rPost.toFixed(2), +rnd.toFixed(2));
     // Mirror age: how far the main-thread state mirror (what reply-paced layers read) trails the
     // presented clock the ships are drawn at. A layer reading the mirror freezes for this long.
     if (isLive && Number.isFinite(presented) && Number.isFinite(S.simTime) && B.mirror.length < 400000) {
@@ -356,6 +367,8 @@ function installRecorder(invulnOn) {
       cP50: pw ? pw.completeStepMsP50 ?? null : null, cP95: pw ? pw.completeStepMsP95 ?? null : null, cP99: pw ? pw.completeStepMsP99 ?? null : null, cMax: pw ? pw.completeStepMsMax ?? null : null,
       cN: pw ? pw.completeStepSamples ?? null : null, gap: g ? g.msSinceLastAppliedReply ?? null : null,
       applyMs: g ? g.workerApplyMs ?? null : null,
+      // MEASURE-SPLIT-1 fix 9: per-reply apply split (fold / reconcile / events).
+      applyFoldMs: g?.workerLastReplyWork?.applyFoldMs ?? null, applyReconcileMs: g?.workerLastReplyWork?.applyReconcileMs ?? null, applyEventsMs: g?.workerLastReplyWork?.applyEventsMs ?? null,
       replyEvents: g?.workerLastReplyWork?.events ?? null, replyDomain: g?.workerLastReplyWork?.domainUpdates ?? null,
       replyVitals: g?.workerLastReplyWork?.entityVitals ?? null, replyJournal: g?.workerLastReplyWork?.journalRecords ?? null,
       replySteps: g?.workerLastReplyWork?.stepsExecuted ?? null,
@@ -398,7 +411,12 @@ function installRecorder(invulnOn) {
       const census = S.render && S.render.streamingCensus;
       if (census && live()) {
         if ((census.onScreenStandIns | 0) > B.censusMax.onScreenStandIns) B.censusMax.onScreenStandIns = census.onScreenStandIns | 0;
-        if ((census.solidUndrawn600 | 0) > B.censusMax.solidUndrawn600) B.censusMax.solidUndrawn600 = census.solidUndrawn600 | 0;
+        if ((census.solidUndrawn600 | 0) > B.censusMax.solidUndrawn600) {
+          B.censusMax.solidUndrawn600 = census.solidUndrawn600 | 0;
+          B.censusMax.solidUndrawn = Array.isArray(census.solidUndrawn)
+            ? census.solidUndrawn.map((row) => ({ ...row }))
+            : [];
+        }
         for (const s of census.ships || []) {
           const key = `${s.id}:${s.spawnS}`;
           const rec = B.ships[key] || (B.ships[key] = { id: s.id, def: s.def, spawnS: s.spawnS, wave: wave(), firstT: row.t, spawnToRealS: null, lastAgeS: 0, minD: null, lastSimS: null, goneS: null });
@@ -544,7 +562,7 @@ function installRecorder(invulnOn) {
   let drained = { rows: 0, loaf: 0, tasks: 0, samples: 0, events: 0, programs: 0, obs: 0 };
   B.drain = () => {
     const out = { rows: B.rows.splice(0), mirror: B.mirror.splice(0), clock: B.clock.splice(0), clockLast: B.clockLast || null, loaf: B.loaf.splice(0), tasks: B.tasks.splice(0), samples: B.samples.splice(0), events: B.events.splice(0),
-      programs: B.programs.splice(0), obs: B.obs.splice(0), kills: B.kills.splice(0), zeroHolds: B.zeroHolds.splice(0), hullMin: B.hullMin };
+      renderSplit: B.renderSplit.splice(0), programs: B.programs.splice(0), obs: B.obs.splice(0), kills: B.kills.splice(0), zeroHolds: B.zeroHolds.splice(0), hullMin: B.hullMin };
     drained = null;
     return out;
   };
@@ -558,7 +576,13 @@ function installRecorder(invulnOn) {
     try { const m = S.render.renderer.__sfResidencyManager || renderOwner?._residencyManager; out.residency = m && m.snapshot ? m.snapshot() : null; } catch (_) { out.residency = null; }
     try { const d = typeof globalThis.__sfPackageDetachDiagnostics === 'function' ? globalThis.__sfPackageDetachDiagnostics() : null; out.detachBlocks = d ? { total: d.presentedBlocks, byCause: d.presentedBlocksByCause } : null; } catch (_) { out.detachBlocks = null; }
     try { const r = S.render.renderer; out.compile = { refusals: r.__sfCompileRefusalCount | 0, fallbacks: r.__sfCompileFallbacks | 0, failOpen: r.__sfCompileFailOpen | 0, programs: r.info.programs.length, geometries: r.info.memory.geometries, textures: r.info.memory.textures }; } catch (_) { out.compile = null; }
-    try { const g = window.SF.simLaneDiag(); out.lane = { profile: g.workerSystemProfile || null, slowApplies: g.workerSlowApplies || null, clock: g.workerClockLastDiagnostics || null, error: g.error || null }; } catch (_) { out.lane = null; }
+    try { const g = window.SF.simLaneDiag();
+      // MEASURE-SPLIT-1 fix 9: the >10 ms slow-apply ring, the per-event slow
+      // listeners, and the per-reply apply split. analyze() ranks the top types.
+      out.lane = { profile: g.workerSystemProfile || null, slowApplies: g.workerSlowApplies || null,
+        slowEvents: g.workerSlowEvents || null, lastReplyWork: g.workerLastReplyWork || null,
+        applyMaxMs: g.workerApplyMaxMs ?? null, applyOver100: g.workerApplyOver100 ?? null, applyMaxWork: g.workerApplyMaxWork || null,
+        clock: g.workerClockLastDiagnostics || null, error: g.error || null }; } catch (_) { out.lane = null; }
     try { const ghosts = []; let n = 0; for (const e of S.entities.values()) { if (!e || e.type !== 'ship' || e.id === S.playerId || e.alive === false) continue; if (S.render.meshes.get(e.id)) continue; n++; if (ghosts.length < 8) ghosts.push({ id: e.id, keys: Object.keys(e).slice(0, 30), data: e.data ? Object.keys(e.data).slice(0, 20) : null, defId: e.data ? (e.data.defId || e.data.typeId || null) : null, name: e.name || (e.data && e.data.name) || null, team: e.team ?? null, hull: e.hull ?? null, radius: e.radius ?? null, pos: e.pos ? [Math.round(e.pos.x), Math.round(e.pos.z)] : null }); } out.undrawnShipEntities = { count: n, sample: ghosts }; } catch (_) { out.undrawnShipEntities = null; }
     try { let lights = 0; const stages = []; S.render.scene.traverse((o) => { if (o.isPointLight && o.visible !== false) lights++; if (/^arena-stage-/.test(o.name || '')) stages.push(o.name); }); out.scene = { pointLights: lights, arenaStages: stages }; } catch (_) { out.scene = null; }
     return out;
@@ -625,15 +649,16 @@ async function waitTitle(label) {
 }
 const controlProbe = () => page.evaluate(() => { const S = window.SF.state; const me = S.entities?.get?.(S.playerId); return { live: S.mode === 'flight' && S.timeScale > 0 && S.render?.flightVeilHoldsSim !== true, playable: Number.isFinite(S.render?.firstPlayableFrameAt), phase: S.run?.phase ?? null, speed: me?.vel ? Math.hypot(me.vel.x || 0, me.vel.z || 0) : 0, wave: S.run?.wave ?? null, mode: S.mode }; }).catch(() => null);
 /** From a press to control: first live+playable frame, and the first time held W actually moves the ship. */
-async function timeToControl(label, pressedAt, { timeoutMs = 400_000, onPoll = null } = {}) {
+async function timeToControl(label, pressedAt, { timeoutMs = 400_000, onPoll = null, holdKey = 'KeyW' } = {}) {
   const out = { pressedAt, liveS: null, movedS: null };
-  hand.down('KeyW');
+  if (holdKey) hand.down(holdKey);
   const end = Date.now() + timeoutMs;
   let speed0 = null;
   while (Date.now() < end) {
     const c = await controlProbe();
     if (c && c.live && c.playable) {
       if (out.liveS == null) { out.liveS = +((Date.now() - pressedAt) / 1000).toFixed(2); out.phaseAtLive = c.phase; speed0 = c.speed; mark(`${label}-live`, { s: out.liveS, phase: c.phase }); }
+      if (!holdKey) { mark(`${label}-control`, { s: out.liveS, speed: +c.speed.toFixed(1), input: 'live frame' }); break; }
       if (speed0 > 8 || Math.abs(c.speed - speed0) > 6) { out.movedS = +((Date.now() - pressedAt) / 1000).toFixed(2); mark(`${label}-control`, { s: out.movedS, speed: +c.speed.toFixed(1) }); break; }
       if (out.liveS != null && (Date.now() - pressedAt) / 1000 - out.liveS > 25) { report.notes.push(`${label}: live for 25 s with W held and the ship's speed never changed`); break; }
     }
@@ -984,59 +1009,165 @@ try {
     pilot.rest();
     }
   } else if (CAPTURE === 'adventure') {
-    const pressAt = mark('new-game-door-press');
-    await page.evaluate(() => { const b = document.querySelector('[data-screen="mainMenu"] [data-action="newGame"]'); if (b) b.click(); });
-    // A profile with a save asks "Start a new game?" first (src/ui/confirm.js): answer it.
-    await page.waitForFunction(() => window.SF.ctx.screenManager.top() === 'newGame' || !!document.querySelector('#sf-confirm-root .sf-confirm__ok'), null, { timeout: 30_000 }).catch(() => {});
-    await page.evaluate(() => { const ok = document.querySelector('#sf-confirm-root .sf-confirm__ok'); if (ok && ok.getClientRects().length) ok.click(); });
-    await page.waitForFunction(() => window.SF.ctx.screenManager.top() === 'newGame', null, { timeout: 60_000 }).catch(async () => { await answerFirstRunPrompt(page, () => {}).catch(() => {}); await page.evaluate(() => { const b = document.querySelector('[data-screen="mainMenu"] [data-action="newGame"]'); if (b) b.click(); }); await page.waitForFunction(() => window.SF.ctx.screenManager.top() === 'newGame', null, { timeout: 60_000 }); });
-    report.times.doorToSetupS = +((Date.now() - pressAt) / 1000).toFixed(2);
-    await shot('new-game-setup');
-    const launchAt = mark('new-game-launch');
-    const clicked = await clickButton('^Launch$');
-    if (!clicked) throw new Error('New Game screen has no Launch button');
-    await timeToControl('playToControl', launchAt, { onPoll: async () => { if (Date.now() - lastPeriodic > 4000) { lastPeriodic = Date.now(); await shot('loading'); } } });
-    report.times.launchToFirstControlS = +(((report.times.playToControl.movedS ?? report.times.playToControl.liveS ?? NaN) * 1000 + (launchAt - report.times.launchedAt)) / 1000).toFixed(2);
+    // ADV-ROUTE-1: the actor performs the taught opening only: tap F latch, hold F reel,
+    // tap F throw, press E for berth/dock, then use Jobs/Accept/Undock. No survival piloting.
+    report.notes.push('adventure capture drives taught opening inputs only: tap F latch, hold F reel, tap F throw, E berth/dock, Jobs accept, undock');
+    const pressAt = mark('new-game-press');
+    await page.evaluate(() => { document.querySelector('[data-screen="mainMenu"] [data-action="newGame"]')?.click(); });
+    await timeToControl('playToControl', pressAt, { holdKey: null,
+      onPoll: async () => {
+        await page.evaluate(() => {
+          const ok = document.querySelector('#sf-confirm-root .sf-confirm__ok');
+          if (ok && ok.getClientRects().length) { ok.click(); return; }
+          const ng = document.querySelector('[data-screen="mainMenu"] [data-action="newGame"]');
+          if (ng && ng.getClientRects().length) { ng.click(); return; }
+          const launch = [...document.querySelectorAll('#screens button')].find((x) => x.offsetParent && !x.disabled && /^launch/i.test((x.textContent || '').trim()));
+          if (launch) launch.click();
+        }).catch(() => {});
+        if (Date.now() - lastPeriodic > 4000) { lastPeriodic = Date.now(); await shot('loading'); }
+      } });
+    report.times.launchToFirstControlS = +(((report.times.playToControl.liveS ?? NaN) * 1000 + (pressAt - report.times.launchedAt)) / 1000).toFixed(2);
     report.configInFlight = await readConfig();
-    await shot('first-flight');
-    const flightT0 = Date.now(); const end = Math.min(wallCap, flightT0 + MINUTES * 60_000);
-    let lastWaypoint = null; let lastOnboarding = null; let dockShots = 0; let dockedAt = 0; let ropeShots = 0; let wasTether = false; let lastTop = null; const beats = [];
-    while (Date.now() < end) {
-      const st = await status();
+    await page.evaluate(() => {
+      const q = window.__advRoute = { denials: [], latches: [], throws: [], reels: [] };
+      const push = (a, p) => { if (a.length < 80) a.push({ ...(p || {}), sim: window.SF?.state?.simTime ?? null }); };
+      window.SF.bus.on('tether:latchDenied', (p) => push(q.denials, p));
+      window.SF.bus.on('tether:latched', (p) => push(q.latches, p));
+      window.SF.bus.on('massline:throw', (p) => push(q.throws, p));
+      window.SF.bus.on('tether:reel', (p) => push(q.reels, p));
+    });
+    const advStatus = () => page.evaluate(() => {
+      const S = window.SF?.state, me = S?.entities?.get?.(S.playerId);
+      if (!S || !me) return null;
+      const ob = S.onboarding || {}, rs = ob.rescue || {}, ids = rs.ids || {};
+      const ent = (id) => id != null ? S.entities.get(id) : null;
+      const dist = (e) => e?.pos && me.pos ? +Math.hypot(e.pos.x - me.pos.x, e.pos.z - me.pos.z).toFixed(1) : null;
+      const proj = window.SF.ctx?.helpers?.worldToScreen;
+      const scr = (e) => {
+        if (!e?.pos || typeof proj !== 'function') return null;
+        try { const q = proj({ x: e.pos.x, y: 0, z: e.pos.z }, {}); return q && Number.isFinite(q.x) && Number.isFinite(q.y) ? { x: q.x, y: q.y } : null; } catch (_) { return null; }
+      };
+      const info = (e) => e ? { id: e.id, type: e.type, kind: e.data?.kind || null, role: e.data?.rescueRole || null, alive: e.alive !== false, d: dist(e), screen: scr(e) } : null;
+      const wp = S.nav?.waypoint || null, wpD = wp?.pos && me.pos ? +Math.hypot(wp.pos.x - me.pos.x, wp.pos.z - me.pos.z).toFixed(1) : null;
+      const txt = (el) => el?.innerText?.replace(/\s+/g, ' ').trim() || '';
+      const accept = document.querySelector('.sx-ct-commit[data-accept]:not(:disabled)');
+      const row = document.querySelector('.sx-ct-row.is-pick[data-mid], .sx-ct-row[data-mid]');
+      const lineState = S.player?.tether || me.tether || {};
+      return { sim: S.simTime || 0, mode: S.mode || '', top: S.ui?.topScreen || null, live: S.mode === 'flight', docked: !!(S.ui?.docked || me.flags?.docked), dockInRange: !!(S.ui?.dockInRange || S.player?.dockInRange),
+        objective: wp?.reason || txt(document.querySelector('.sf-mission-tracker, [class*="mission-tracker"]')),
+        waypoint: wp ? { label: wp.label || null, reason: wp.reason || null, markerId: wp.markerId || null, d: wpD } : null,
+        onboarding: { beat: ob.currentBeat ?? null, done: Object.entries(ob.beatDoneAt || {}).filter(([, v]) => v != null).map(([k]) => k), rescueCurrent: rs.current ?? null, rescueDone: rs.done || null, fails: rs.fails || 0 },
+        rock: info(ent(ids.rock)), wreck: info(ent(ids.derelict)), target: info(ent(lineState.targetId)),
+        line: { active: !!lineState.active, targetId: lineState.targetId ?? null, restLength: Number.isFinite(lineState.restLength) ? +lineState.restLength.toFixed(1) : null },
+        jobs: { mounted: !!document.querySelector('.sx-ct'), rows: document.querySelectorAll('.sx-ct-row[data-mid]').length, firstRow: txt(row), firstRowId: row?.getAttribute('data-mid') || null, acceptVisible: !!accept, acceptId: accept?.getAttribute('data-accept') || null, acceptText: txt(accept) },
+        missions: { activeCount: Array.isArray(S.missions?.active) ? S.missions.active.length : 0, activeIds: Array.isArray(S.missions?.active) ? S.missions.active.map((m) => m?.id).slice(0, 12) : [] },
+        routeLog: { denials: (window.__advRoute?.denials || []).slice(-6), latches: (window.__advRoute?.latches || []).slice(-4), throws: (window.__advRoute?.throws || []).length, reels: (window.__advRoute?.reels || []).slice(-4) } };
+    }).catch(() => null);
+    const advAim = { x: WANT.w / 2, y: WANT.h / 2 };
+    hand.setAim(() => advAim);
+    const aimAt = (e, fallbackX = null, fallbackY = null) => {
+      const q = e?.screen;
+      if (q && q.x > 0 && q.x < WANT.w && q.y > 0 && q.y < WANT.h) { advAim.x = q.x; advAim.y = q.y; }
+      else if (fallbackX != null) { advAim.x = fallbackX; advAim.y = fallbackY; }
+    };
+    const clickPublic = async (selector) => {
+      const box = await page.evaluate((sel) => {
+        const el = document.querySelector(sel);
+        if (!el || el.disabled) return null;
+        const r = el.getBoundingClientRect();
+        if (!r || r.width < 2 || r.height < 2) return null;
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }, selector).catch(() => null);
+      if (!box) return false;
+      advAim.x = box.x; advAim.y = box.y;
+      await sleep(120);
+      hand.trigger(true); await sleep(90); hand.trigger(false);
+      await sleep(120);
+      return true;
+    };
+    const controlAt = Date.now(), beatTimes = {};
+    const beat = async (key, st, extra = {}) => {
+      if (beatTimes[key]) return;
+      beatTimes[key] = { wallS: +((Date.now() - controlAt) / 1000).toFixed(2), simS: +(st?.sim || 0).toFixed(2), objective: st?.objective || '', ...extra };
+      mark(`adv-beat-${key}`, beatTimes[key]); await shot(`beat-${key}`, { beat: key });
+    };
+    let phase = 'latch', phaseAt = Date.now(), actionAt = 0, dockAt = 0, ended = 'wall cap';
+    let jobState = 'closed', initialMissionCount = null, linePresses = 0, dockPresses = 0, reelStartedAt = 0, lastStatus = null;
+    await shot('adventure-control');
+    while (Date.now() < wallCap) {
+      const st = await advStatus();
       if (!st) { await sleep(250); continue; }
-      const label = st.nav ? st.nav.label : null;
-      if (label !== lastWaypoint) { beats.push({ s: Math.round((Date.now() - flightT0) / 1000), waypoint: label }); mark('waypoint', { label }); lastWaypoint = label; await shot(`beat-waypoint-${label || 'none'}`); }
-      const ob = await page.evaluate(() => { const o = window.SF.state.onboarding; if (!o) return null; const done = o.beatDoneAt ? Object.keys(o.beatDoneAt).filter((k) => o.beatDoneAt[k] != null) : []; return JSON.stringify({ beat: o.beat ?? o.current ?? o.currentBeat ?? null, done, finished: o.finished === true, rescue: o.rescue ? (o.rescue.beat ?? o.rescue.current ?? null) : null }); }).catch(() => null);
-      if (ob !== lastOnboarding) { beats.push({ s: Math.round((Date.now() - flightT0) / 1000), onboarding: ob }); mark('onboarding', { ob }); lastOnboarding = ob; await shot('beat-onboarding'); }
-      if (st.top !== lastTop) { mark('screen', { top: st.top }); lastTop = st.top; }
-      if (st.tether && !wasTether && ropeShots < 4) { ropeShots++; beats.push({ s: Math.round((Date.now() - flightT0) / 1000), roped: st.rock ? st.rock.type : true }); await shot(`beat-roped-${ropeShots}`); }
-      wasTether = st.tether;
-      if (st.docked || st.top === 'station') {
-        pilot.rest();
-        if (!dockedAt) { dockedAt = Date.now(); dockShots++; beats.push({ s: Math.round((Date.now() - flightT0) / 1000), docked: true }); mark('docked'); await sleep(1500); await shot(`beat-docked-${dockShots}`); }
-        if (Date.now() - dockedAt > 8000) { const c = await clickButton('^(Undock|Launch|Depart)'); mark('undock', { c }); dockedAt = 0; await sleep(2500); }
-        await sleep(400);
-        continue;
+      lastStatus = st;
+      await periodic({ wave: null, phase });
+      const now = Date.now();
+      if (phase === 'latch') {
+        if (st.line.active && st.rock && st.line.targetId === st.rock.id) {
+          phase = 'reel'; phaseAt = now; reelStartedAt = now; await hand.down('KeyF');
+          await beat('latched-rock', st, { target: st.target, linePresses });
+        } else {
+          aimAt(st.rock, WANT.w / 2 - 120, WANT.h / 2 - 110);
+          if (now - actionAt > 850) { await hand.tap('KeyF', 70); linePresses += 1; actionAt = now; }
+          if (now - phaseAt > 35_000) { ended = 'first latch did not land within 35 s'; break; }
+        }
+      } else if (phase === 'reel') {
+        if (!st.line.active) { await hand.up('KeyF'); phase = 'latch'; phaseAt = now; }
+        else if ((st.line.restLength != null && st.line.restLength <= 62) || now - reelStartedAt > 4500) {
+          await hand.up('KeyF'); await beat('reeled-rock', st, { restLength: st.line.restLength, reelWallS: +((now - reelStartedAt) / 1000).toFixed(2) });
+          phase = 'throw-aim'; phaseAt = now;
+        }
+      } else if (phase === 'throw-aim') {
+        aimAt(st.wreck, WANT.w / 2 + 150, WANT.h / 2 - 80);
+        if (now - phaseAt > 450) { await hand.tap('KeyF', 70); linePresses += 1; phase = 'throw-wait'; phaseAt = now; }
+      } else if (phase === 'throw-wait') {
+        if (!st.line.active || st.routeLog.throws > 0 || now - phaseAt > 2500) {
+          await beat('thrown-rock', st, { throws: st.routeLog.throws, lineActive: st.line.active }); phase = 'swing-wait'; phaseAt = now;
+        }
+      } else if (phase === 'swing-wait') {
+        if (st.onboarding.done.includes('swing') || /dock at helios|berth|helios station/i.test(`${st.objective} ${st.waypoint?.reason || ''}`) || now - phaseAt > 7000) {
+          await beat('swing-complete', st); phase = 'berth'; phaseAt = now; dockAt = 0;
+        }
+      } else if (phase === 'berth') {
+        if (st.docked || st.mode === 'station') { await beat('docked', st, { dockPresses }); phase = 'station'; phaseAt = now; }
+        else {
+          const gap = st.dockInRange ? 1200 : 3500;
+          if (now - dockAt > gap) { await hand.tap('KeyE', 90); dockPresses += 1; dockAt = now; }
+          if (now - phaseAt > 150_000) { ended = 'did not dock within 150 s'; break; }
+        }
+      } else if (phase === 'station') {
+        if (initialMissionCount == null) initialMissionCount = st.missions.activeCount;
+        if (jobState === 'closed') {
+          if (st.jobs.mounted) { await shot('station-jobs-board'); jobState = 'pick'; actionAt = 0; }
+          else {
+            const opened = await clickPublic('[data-cc-handoff="contracts"], [data-cc-door="contracts"]');
+            jobState = opened ? 'opening' : 'closed'; if (opened) await shot('station-open-jobs'); actionAt = now;
+          }
+        } else if (jobState === 'opening' && st.jobs.mounted) { await shot('station-jobs-board'); jobState = 'pick'; actionAt = 0; }
+        else if (jobState === 'pick' && st.jobs.rows > 0) {
+          await clickPublic('.sx-ct-row.is-pick[data-mid], .sx-ct-row[data-mid]');
+          await beat('obvious-job-read', st, { firstRow: st.jobs.firstRow, firstRowId: st.jobs.firstRowId }); jobState = 'accept'; actionAt = now;
+        } else if (jobState === 'accept' && st.jobs.acceptVisible) {
+          await clickPublic('.sx-ct-commit[data-accept]:not(:disabled)');
+          await shot('station-job-accept-clicked'); jobState = 'accepted-wait'; actionAt = now;
+        } else if (jobState === 'accepted-wait') {
+          if (st.missions.activeCount > (initialMissionCount ?? 0)) { await beat('obvious-job-accepted', st, { activeIds: st.missions.activeIds }); phase = 'undock'; phaseAt = now; actionAt = 0; }
+          else if (now - actionAt > 5000) { jobState = st.jobs.acceptVisible ? 'accept' : 'opening'; actionAt = now; }
+        }
+        if (now - phaseAt > 60_000 && phase === 'station') { ended = 'no obvious job accepted within 60 s docked'; break; }
+      } else if (phase === 'undock') {
+        if (!st.docked && st.mode === 'flight') { await beat('undocked', st); ended = 'adventure opening route complete'; break; }
+        if (now - actionAt > 1600) {
+          const confirmed = await clickPublic('.sx-pop--dep [data-pop-launch]');
+          if (!confirmed) await hand.tap('KeyE');
+          actionAt = now;
+        }
+        if (now - phaseAt > 30_000) { ended = 'undock control did not return to flight within 30 s'; break; }
       }
-      dockedAt = 0;
-      if (!st.live) {
-        pilot.rest();
-        const c = await clickButton('^(Continue|Resume|Skip|Begin|Launch|Close|OK|Got it)');
-        if (c) mark('screen-button', { c });
-        await periodic(st);
-        await sleep(500);
-        continue;
-      }
-      if (st.dockInRange) { pilot.rest(); hand.tap('KeyE'); await sleep(1200); continue; }
-      const arriving = st.nav && st.nav.d != null && st.nav.d < 160;
-      pilot.fly(st, { thrust: !arriving || st.speed < 25, fire: !!st.hostile && st.hostile.d < 700 });
-      if (arriving && st.speed > 60) hand.tap('KeyX');
-      await periodic(st);
-      await sleep(200);
+      await sleep(140);
     }
-    pilot.rest();
-    report.adventure = { beats, pilot: pilot.counts, flightS: Math.round((Date.now() - flightT0) / 1000), dockShots, ropeShots };
-    await shot('end');
+    try { await hand.up('KeyF'); await hand.up('KeyW'); } catch (_) {}
+    report.adventureOpening = { ended, beatTimes, phase, linePresses, dockPresses, lastStatus,
+      note: 'wallS is seconds after the first live flight frame; objective is the painted waypoint/tracker text at that beat' };
+    report.ended = ended;
   } else if (CAPTURE === 'arena') {
     await page.waitForFunction(() => { const ui = window.SF.registry && window.SF.registry.get && window.SF.registry.get('ui'); const m = ui && (ui.screenManager || ui.manager); return !!(m && typeof m.hasScreen === 'function' && m.hasScreen('crucibleDraft')); }, null, { timeout: 120_000 }).catch(() => {});
     report.arenas = [];
@@ -1114,7 +1245,7 @@ console.log(summaryText(report));
 
 // ------------------------------------------------------------------ analysis (raw.ndjson -> report.analysis)
 function analyze(rep) {
-  const raw = { rows: [], mirror: [], clock: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], kills: [], zeroHolds: [] };
+  const raw = { rows: [], mirror: [], clock: [], loaf: [], tasks: [], samples: [], events: [], programs: [], obs: [], kills: [], zeroHolds: [], renderSplit: [] };
   let clockLast = null;
   for (const line of readFileSync(RAW, 'utf8').split('\n')) {
     if (!line.trim()) continue;
@@ -1122,7 +1253,7 @@ function analyze(rep) {
     for (const k of Object.keys(raw)) if (Array.isArray(d[k])) for (const x of d[k]) raw[k].push(x);
     if (d.clockLast) clockLast = d.clockLast;
   }
-  if (UNTIL_S != null) { const lim = UNTIL_S * 1000; rep.analysisUntilS = UNTIL_S; const keep = []; for (let i = 0; i < raw.rows.length; i += 7) { if (raw.rows[i] > lim) break; for (let j = 0; j < 7; j++) keep.push(raw.rows[i + j]); } raw.rows = keep; raw.loaf = raw.loaf.filter((x) => x.at <= lim); raw.tasks = raw.tasks.filter((x) => x[0] <= lim); raw.samples = raw.samples.filter((x) => x.t <= lim); raw.events = raw.events.filter((x) => x.t <= lim); raw.programs = raw.programs.filter((x) => x.t <= lim); raw.kills = raw.kills.filter((x) => x.t <= lim); }
+  if (UNTIL_S != null) { const lim = UNTIL_S * 1000; rep.analysisUntilS = UNTIL_S; const keep = []; for (let i = 0; i < raw.rows.length; i += 7) { if (raw.rows[i] > lim) break; for (let j = 0; j < 7; j++) keep.push(raw.rows[i + j]); } raw.rows = keep; raw.loaf = raw.loaf.filter((x) => x.at <= lim); raw.tasks = raw.tasks.filter((x) => x[0] <= lim); raw.samples = raw.samples.filter((x) => x.t <= lim); raw.events = raw.events.filter((x) => x.t <= lim); raw.programs = raw.programs.filter((x) => x.t <= lim); raw.kills = raw.kills.filter((x) => x.t <= lim); const rs = []; for (let i = 0; i + 4 < raw.renderSplit.length; i += 5) { if (raw.renderSplit[i] > lim) break; for (let j = 0; j < 5; j++) rs.push(raw.renderSplit[i + j]); } raw.renderSplit = rs; }
   const referenceWindow = rep.referenceWindow && Number.isFinite(rep.referenceWindow.startSim) && Number.isFinite(rep.referenceWindow.endSim) ? rep.referenceWindow : null;
   let referenceSimAtWall = null;
   if (referenceWindow && raw.rows.length >= 7) {
@@ -1152,6 +1283,9 @@ function analyze(rep) {
     raw.programs = raw.programs.filter((x) => inWindowAt(x.t));
     raw.kills = raw.kills.filter((x) => inWindowAt(x.t));
     raw.zeroHolds = raw.zeroHolds.filter((x) => inWindowAt(x.openedAt));
+    const renderSplit = [];
+    for (let i = 0; i + 4 < raw.renderSplit.length; i += 5) if (inWindowAt(raw.renderSplit[i])) for (let j = 0; j < 5; j++) renderSplit.push(raw.renderSplit[i + j]);
+    raw.renderSplit = renderSplit;
     const mirror = [];
     for (let i = 0; i + 1 < raw.mirror.length; i += 2) if (inWindowAt(raw.mirror[i])) mirror.push(raw.mirror[i], raw.mirror[i + 1]);
     raw.mirror = mirror;
@@ -1271,6 +1405,45 @@ function analyze(rep) {
     const by = new Map();
     for (const s of ws) { const wv = waveAt(s.t); (by.get(wv) || by.set(wv, []).get(wv)).push(s); }
     A.worker.byWave = [...by.entries()].map(([wv, list]) => ({ wave: wv, windows: list.length, stepP50: pct(list.map((s) => s.stepP50), 0.5), stepP95Worst: +Math.max(...list.map((s) => s.stepP95 || 0)).toFixed(1), completeMax: list.some((s) => Number.isFinite(s.cMax)) ? +Math.max(...list.filter((s) => Number.isFinite(s.cMax)).map((s) => s.cMax)).toFixed(1) : null })); }
+  // MEASURE-SPLIT-1 fix 3: render split p50/p95 (prepare/draw/post) + sum residual
+  { const entries = [];
+    for (let i = 0; i + 4 < raw.renderSplit.length; i += 5) {
+      const t = raw.renderSplit[i]; const prep = raw.renderSplit[i + 1]; const draw = raw.renderSplit[i + 2]; const post = raw.renderSplit[i + 3]; const rnd = raw.renderSplit[i + 4];
+      if (!inObs(t, t + 30)) entries.push({ prep, draw, post, rnd, residual: Math.abs(prep + draw + post - rnd) });
+    }
+    const stat = (key) => ({ p50: pct(entries.map((x) => x[key]), 0.5), p95: pct(entries.map((x) => x[key]), 0.95) });
+    A.renderSplit = { frames: entries.length, prepare: stat('prep'), draw: stat('draw'), post: stat('post'),
+      render: stat('rnd'), sumResidual: { p50: pct(entries.map((x) => x.residual), 0.5), p95: pct(entries.map((x) => x.residual), 0.95) } }; }
+  // MEASURE-SPLIT-1 fix 9: top slow-apply types + per-event listeners + apply split
+  { const lane = (rep.final && rep.final.lane) || {};
+    const applies = Array.isArray(lane.slowApplies) ? lane.slowApplies : [];
+    const byType = new Map();
+    for (const e of applies) {
+      const et = (e && e.eventTypes) || {};
+      for (const [type, n] of Object.entries(et)) {
+        const o = byType.get(type) || { type, count: 0, worstMs: 0 };
+        o.count += Number(n) || 0;
+        o.worstMs = Math.max(o.worstMs, +(Number(e.applyMs) || 0).toFixed(1));
+        byType.set(type, o);
+      }
+    }
+    const topTypes = [...byType.values()].sort((a, b) => (b.count - a.count) || (b.worstMs - a.worstMs)).slice(0, 5);
+    const slowEvents = Array.isArray(lane.slowEvents) ? lane.slowEvents : [];
+    const byListener = new Map();
+    for (const e of slowEvents) {
+      const o = byListener.get(e.t) || { type: e.t, count: 0, worstMs: 0 };
+      o.count++; o.worstMs = Math.max(o.worstMs, +(Number(e.ms) || 0).toFixed(1));
+      byListener.set(e.t, o);
+    }
+    const fold = raw.samples.filter((s) => Number.isFinite(s.applyFoldMs)).map((s) => s.applyFoldMs);
+    const rec = raw.samples.filter((s) => Number.isFinite(s.applyReconcileMs)).map((s) => s.applyReconcileMs);
+    const evts = raw.samples.filter((s) => Number.isFinite(s.applyEventsMs)).map((s) => s.applyEventsMs);
+    A.slowApply = { slowApplies: applies.length, over100: lane.applyOver100 ?? null, maxMs: lane.applyMaxMs ?? null,
+      topTypes, slowEvents: slowEvents.length,
+      topListeners: [...byListener.values()].sort((a, b) => (b.count - a.count) || (b.worstMs - a.worstMs)).slice(0, 3),
+      applySplit: { fold: { p50: pct(fold, 0.5), p95: pct(fold, 0.95), n: fold.length },
+        reconcile: { p50: pct(rec, 0.5), p95: pct(rec, 0.95), n: rec.length },
+        events: { p50: pct(evts, 0.5), p95: pct(evts, 0.95), n: evts.length } } }; }
   // long animation frames by owner (live, outside observer windows)
   { const liveLoaf = raw.loaf.filter((f) => f.live && f.ms >= 50);
     const mine = liveLoaf.filter((f) => !inObs(f.at, f.at + f.ms));
@@ -1398,6 +1571,11 @@ function summaryText(rep) {
   L.push(`frames (live, clean): ${JSON.stringify(A.frames.cleanLive)}`);
   L.push(`frames (live, all):   ${JSON.stringify(A.frames.allLive)}`);
   L.push(`worst 10 s by frame time: ${JSON.stringify(A.frames.worst10s)}`);
+  // MEASURE-SPLIT-1: one line each for the render split and the slow applies.
+  if (A.renderSplit) { const R = A.renderSplit; const f = (x) => (x == null ? 'n/a' : String(x)); L.push(`render split p50/p95 ms of render: prepare ${f(R.prepare && R.prepare.p50)}/${f(R.prepare && R.prepare.p95)} draw ${f(R.draw && R.draw.p50)}/${f(R.draw && R.draw.p95)} post ${f(R.post && R.post.p50)}/${f(R.post && R.post.p95)} (render ${f(R.render && R.render.p50)}/${f(R.render && R.render.p95)}, sum residual p95 ${f(R.sumResidual && R.sumResidual.p95)} ms, frames ${R.frames})`); }
+  else L.push('render split p50/p95 ms of render: n/a (no split samples)');
+  if (A.slowApply) { const S = A.slowApply; const types = (S.topTypes || []).map((x) => `${x.type} x${x.count} worst ${x.worstMs} ms`).join('; ') || 'none'; const listeners = (S.topListeners || []).map((x) => `${x.type} x${x.count} worst ${x.worstMs} ms`).join('; ') || 'none'; const max = S.maxMs == null ? 'n/a' : (+S.maxMs).toFixed(1); L.push(`slow applies >10 ms: ${S.slowApplies} in ring (over100 ${S.over100 ?? 'n/a'}, max ${max} ms); top types: ${types}; slow listeners >=8 ms: ${S.slowEvents} top: ${listeners}; apply split p50 fold/reconcile/events: ${JSON.stringify(S.applySplit || null)}`); }
+  else L.push('slow applies >10 ms: n/a (no lane evidence)');
   if (A.mirror) L.push(`mirror age (presented minus main mirror): ${JSON.stringify(A.mirror)}`);
   if (A.clock) L.push(`world clock spread (max-min across layers, per frame; one clock = 0): ${JSON.stringify(A.clock)}`);
   L.push(`world: ${JSON.stringify({ pace: A.world.pace, liveSeconds: A.world.liveSeconds, worst10s: A.world.worst10s, holds250: A.world.holdsCount, holds1000: A.world.holdsOver1000ms })}`);
