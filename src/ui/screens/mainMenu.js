@@ -121,7 +121,6 @@ let arcRail = null;
 // The dial's face is drawn in its own line language (arcRail drawFace); the raster emblem is the
 // loading ring's (bootRing.js).
 // spec2/03 §3: the still begins its slow drift after this much idle time. Input re-arms the window.
-const ATTRACT_IDLE_MS = 6_000;
 
 function getManager(ctx) {
   if (ctx && ctx.screenManager) return ctx.screenManager;
@@ -445,18 +444,16 @@ function titleVerbUsable(b) {
 export const mainMenuScreen = {
   id: 'mainMenu',
 
-  // P20/P22: the approved "Field at dusk" shot as a live presentation scene on the main renderer
-  // (src/render/uiStage.js). Simulation stays frozen; the plate is the assemble / no-WebGL fallback.
-  //
-  // LIVE TITLE (build_map.md §25 Phase 5.2): once the screen has been visibly up and idle
-  // for ATTRACT_IDLE_MS, `_attractLive` swaps the request to the `title-attract` scene —
-  // the deterministic Crucible replay tape plays behind the menu instead of the still.
-  // The manager re-resolves this function on every stack sync, so the flag plus a
-  // syncVisibility() nudge is the whole swap; anything that fails upstream keeps the
-  // authored plate, which is the same still the screen started on.
+  // TITLE-ATTRACT-1: the title stands on the real Foundry fight from the moment the
+  // screen is requested. Simulation stays frozen — the scene replays the cabinet's
+  // quantized production tape — and the authored plate remains the assemble/no-WebGL
+  // fallback. Reduced motion keeps the still title: a frozen fight behind the menu is
+  // not worth trading away the calmer screen the player asked for.
   stage(ctx) {
+    const video = ctx && ctx.state && ctx.state.settings && ctx.state.settings.video;
+    const calm = !!(video && video.motionReduce) || reducedMotion();
     return {
-      scene: this._attractLive === true ? 'title-attract' : 'title-field',
+      scene: calm || this._attractLive === false ? 'title-field' : 'title-attract',
       hullDefId: NEW_GAME.shipId,
     };
   },
@@ -1110,98 +1107,35 @@ export const mainMenuScreen = {
     refs = null;
   },
 
-  // The idle attract (spec2/03 §3, MAP_OVERHAUL_BRIEF "cinematic still + idle drift",
-  // build_map.md §25 Phase 5.2): after ATTRACT_IDLE_MS without input two things arm
-  // together — `data-attract` starts the still's cheap transform drift (kit.css), and
-  // `_attractLive` swaps the stage request to `title-attract`, the deterministic
-  // Crucible replay that plays behind the menu instead of the still. Input re-arms the
-  // idle window but does not tear the live fight down — once it is up it stays until
-  // the screen hides or the player picks; reduced motion never lets either arm at all.
+  // The live attract is the title's default picture, not an idle-mode reward. The plate
+  // covers assembly; data-attract="live" is the layout's permission to let that plate
+  // fade only when uiStage reports the fight itself is live. Reduced motion never arms
+  // it, and every hide/pick path clears both the marker and the stage flag.
   _startIdleAttract({ ctx, state, rootEl } = {}) {
     this._stopIdleAttract();
     if (!rootEl || !rootEl.dataset) return;
-    const motionReduced = () => !!(
+    const motionReduced = !!(
       (state && state.settings && state.settings.video && state.settings.video.motionReduce)
       || reducedMotion()
     );
-    let idleTimer = null;
-    let drifting = false;
-    // The recorded replay is a lab picture for now (dev switch only, ?titleLab=1): looked at on the
-    // real boot (2026-11-23) it framed a few far-off hulls in an empty black field, one of them behind
-    // the Adventure door, and it replaced the lit "Field at dusk" hero six seconds after the title
-    // arrived — the frame a stranger walking up to an idle demo machine would see. A player's title
-    // keeps the hero shot and its idle drift.
-    const replayAllowed = titleLabOpen();
-    const setDrift = (on) => {
-      drifting = on;
-      if (on) {
-        // '1' is the still's cheap drift (kit.css). 'live' is the lab replay
-        // (?titleLab=1): the plate may step aside so that fight is the picture.
-        rootEl.dataset.attract = replayAllowed ? 'live' : '1';
-        // The flag alone changes nothing — the manager owns stageRequest and only
-        // re-resolves stage specs on a stack sync, so arming needs the explicit nudge.
-        if (replayAllowed && this._attractLive !== true) {
-          this._attractLive = true;
-          const mgr = getManager(ctx);
-          if (mgr && typeof mgr.syncVisibility === 'function') {
-            try { mgr.syncVisibility(); } catch (e) { console.warn('[mainMenu] attract stage swap failed to request', e); }
-          }
-        }
-      } else {
-        delete rootEl.dataset.attract;
-      }
-    };
-    // Event-driven idle window: input re-arms one timeout; nothing runs per frame. When it fires it
-    // re-arms itself so a reduced-motion switch flipped while the title sits idle is honoured on the
-    // next window (both ways), at one wake per ATTRACT_IDLE_MS while the title is open.
-    const arm = () => {
-      if (idleTimer != null) clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => {
-        idleTimer = null;
-        if (mainMenuScreen._attractSession !== session) return;
-        if (motionReduced()) { if (drifting) setDrift(false); }
-        else if (!drifting) setDrift(true);
-        arm();
-      }, ATTRACT_IDLE_MS);
-      if (idleTimer && typeof idleTimer.unref === 'function') idleTimer.unref();
-    };
-    const reset = () => { if (drifting) setDrift(false); arm(); };
     this._attractRoot = rootEl;
-    this._attractReset = reset;
-    const session = (this._attractSession = { cancel: () => { if (idleTimer != null) clearTimeout(idleTimer); idleTimer = null; } });
-    if (typeof window !== 'undefined' && window.addEventListener) {
-      window.addEventListener('keydown', reset);
-      window.addEventListener('pointerdown', reset);
-      window.addEventListener('mousemove', reset);
-      window.addEventListener('wheel', reset);
+    if (motionReduced) {
+      this._attractLive = false;
+      return;
     }
-    if (typeof document !== 'undefined' && document.addEventListener) {
-      this._attractVisibilityReset = reset;
-      document.addEventListener('visibilitychange', reset);
+    rootEl.dataset.attract = 'live';
+    this._attractLive = true;
+    // The first stage request already names title-attract; this nudge covers the return
+    // path where the same screen object comes back after a menu action cleared the flag.
+    const mgr = getManager(ctx);
+    if (mgr && typeof mgr.syncVisibility === 'function') {
+      try { mgr.syncVisibility(); } catch (e) { console.warn('[mainMenu] attract stage request failed', e); }
     }
-    arm();
   },
   _stopIdleAttract() {
-    const reset = this._attractReset;
-    this._attractReset = null;
-    this._attractSession?.cancel?.();
-    if (reset && typeof window !== 'undefined' && window.removeEventListener) {
-      window.removeEventListener('keydown', reset);
-      window.removeEventListener('pointerdown', reset);
-      window.removeEventListener('mousemove', reset);
-      window.removeEventListener('wheel', reset);
-    }
-    if (this._attractVisibilityReset && typeof document !== 'undefined' && document.removeEventListener) {
-      document.removeEventListener('visibilitychange', this._attractVisibilityReset);
-      this._attractVisibilityReset = null;
-    }
     const root = this._attractRoot;
     this._attractRoot = null;
-    this._attractSession = null;
     if (root && root.dataset && root.dataset.attract) delete root.dataset.attract;
-    // The live title's whole teardown is this flag plus the stack sync that follows
-    // every hide/unmount: the next resolve sees 'title-field' again (or nothing, when
-    // another screen owns the top) and uiStage releases the fight with the stage.
     this._attractLive = false;
   },
 

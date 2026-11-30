@@ -33,6 +33,16 @@ export function extractCabinetFrame(state, receipts = []) {
       .slice(0, 16).map(pose), brood, receipts: receipts.slice() };
 }
 
+export function cabinetFramePairAt(tape, elapsedS) {
+  const frames = tape?.frames || [];
+  if (!frames.length) return { a: null, b: null, alpha: 0, frame: 0, time: 0 };
+  const hz = tape?.sampleHz || 10;
+  const raw = Math.max(0, Number(elapsedS) || 0) * hz;
+  const frame = Math.min(frames.length - 1, Math.floor(raw));
+  const next = Math.min(frames.length - 1, frame + 1);
+  return { a: frames[frame], b: frames[next], alpha: next === frame ? 0 : Math.min(1, raw - frame), frame, time: frame / hz };
+}
+
 export function frameAtElapsed(tape, seconds) {
   const frames = tape?.frames;
   if (!frames?.length) return null;

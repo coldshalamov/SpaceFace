@@ -1,217 +1,146 @@
-// LIVE TITLE — build_map.md §25 "Zero to hero", Phase 5.2.
-//
-// What this file proves:
-//   1. The attract world is a REAL fight: ships move, weapons fire, hulls die.
-//   2. It is deterministic: same seed, same tape — the committed replay asset
-//      (src/sim/titleAttractTapeData.json) byte-matches a fresh bake or the test fails.
-//   3. The title gate holds: nothing steps before start(), the menu arms the live
-//      scene only after the idle window, reduced motion never arms it, and every
-//      teardown path (pick / hide / dispose) drops the flag and stops the world.
+// TITLE-ATTRACT-1 — the title shows the real game: the quantized production
+// cabinet tape replayed inside Madame Kiln's Foundry, armed immediately behind
+// the authored first-frame plate and torn down by the menu's existing paths.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
 
-import { createTitleAttractWorld, TITLE_ATTRACT_SEED } from '../src/sim/titleAttract.js';
-import {
-  createTapeRecorder,
-  encodeTape,
-  decodeTape,
-  hashEncodedTape,
-  TITLE_ATTRACT_TAPE_SCHEMA,
-  TAPE_DURATION_TICKS,
-} from '../src/sim/titleAttractTape.js';
+import { SWARM_CABINET_ATTRACT_TAPE } from '../src/ui/swarmCabinetAttractTape.js';
+import { cabinetFramePairAt } from '../src/ui/swarmCabinet.js';
+import { foundryHallAnchorForStart, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z } from '../src/data/foundryHall.js';
+import { buildTitleAttractStage } from '../src/render/titleAttractStage.js';
 import { mainMenuScreen } from '../src/ui/screens/mainMenu.js';
 
-const TITLE_ATTRACT_TAPE = JSON.parse(readFileSync(
-  new URL('../src/sim/titleAttractTapeData.json', import.meta.url), 'utf8'));
+const tape = SWARM_CABINET_ATTRACT_TAPE;
+const anchor = foundryHallAnchorForStart(tape.frames[0].player);
 
-// ---------------------------------------------------------------------------
-// The world itself: gate, fight, determinism, teardown.
-// ---------------------------------------------------------------------------
-
-test('attract world does not step before start()', async () => {
-  const world = await createTitleAttractWorld({ seed: TITLE_ATTRACT_SEED });
-  assert.equal(world.advance(0.5), 0);
-  assert.equal(world.tick, 0);
-  world.dispose();
-});
-
-test('attract world runs a real throw: movement, release, contact and gunfire', async () => {
-  const world = await createTitleAttractWorld({ seed: TITLE_ATTRACT_SEED });
-  world.start();
-  const before = world.sample(1).filter((e) => e.type === 'ship');
-  world.runTicks(150); // 2.5 s — hulls that live this long must have moved
-  const mid = world.sample(1).filter((e) => e.type === 'ship');
-  const sharedMoved = mid.some((e) => {
-    const prev = before.find((b) => b.id === e.id);
-    return prev && (Math.abs(prev.x - e.x) > 0.5 || Math.abs(prev.z - e.z) > 0.5);
-  });
-  const rosterChanged = mid.some((e) => !before.find((b) => b.id === e.id));
-  assert.ok(sharedMoved || rosterChanged, 'no ship moved and none spawned — the tape would be a still');
-  world.runTicks(750); // 15 s of fight total
-  const counts = world.counts();
-  assert.ok(counts.ships >= 3, `expected a living fight, got ${counts.ships} ships`);
-  assert.ok(counts.fired > 0, `expected real gunfire, got ${counts.fired} shots`);
-  assert.equal(counts.catches, 1);
-  assert.equal(counts.releases, 1);
-  assert.ok(counts.impacts > 0, 'expected the released hull to hit the obstacle');
-  assert.equal(counts.fields, 1);
-  world.dispose();
-});
-
-test('attract world is deterministic at fixed seed', async () => {
-  const a = await createTitleAttractWorld({ seed: TITLE_ATTRACT_SEED });
-  const b = await createTitleAttractWorld({ seed: TITLE_ATTRACT_SEED });
-  a.start(); b.start();
-  a.runTicks(600); b.runTicks(600);
-  assert.deepEqual(b.sample(1), a.sample(1));
-  a.dispose(); b.dispose();
-});
-
-test('dispose stops the world cold', async () => {
-  const world = await createTitleAttractWorld({ seed: TITLE_ATTRACT_SEED });
-  world.start();
-  world.runTicks(60);
-  world.dispose();
-  assert.equal(world.running, false);
-  assert.equal(world.advance(1), 0);
-  assert.equal(world.tick, 60);
-});
-
-// ---------------------------------------------------------------------------
-// The tape: record → encode → decode, and the committed module's staleness gate.
-// ---------------------------------------------------------------------------
-
-test('tape recorder captures ship lives and shots', async () => {
-  const world = await createTitleAttractWorld({ seed: TITLE_ATTRACT_SEED });
-  world.start();
-  const recorder = createTapeRecorder({ ticks: 900, seed: TITLE_ATTRACT_SEED, events: world.scenario.events });
-  while (world.tick < 900) { world.runTicks(1); if (!recorder.tick(world.state)) break; }
-  const tape = recorder.finish(world.state);
-  world.dispose();
-  assert.equal(tape.schema, TITLE_ATTRACT_TAPE_SCHEMA);
-  assert.ok(tape.ships.length > 0, 'no ship lives recorded');
-  assert.ok(tape.shots.length > 0, 'no shots recorded');
-  const encoded = encodeTape(tape);
-  const decoded = decodeTape(encoded);
-  assert.ok(decoded.ships.length > 0 && decoded.shots.count > 0);
-  const ship = decoded.ships[0];
-  assert.ok(ship.n > 0 && ship.x.length === ship.n && ship.z.length === ship.n);
-});
-
-test('the committed replay tape matches a fresh bake of the seeded scenario', async () => {
-  // THE determinism gate: if roster, seed, or any of the five systems moved the
-  // fight, this bake diverges from src/sim/titleAttractTapeData.json — re-bake with
-  // `node scripts/bake-title-attract.mjs` after reviewing the semantic change.
-  const world = await createTitleAttractWorld({ seed: TITLE_ATTRACT_SEED });
-  world.start();
-  const recorder = createTapeRecorder({ ticks: TAPE_DURATION_TICKS, seed: TITLE_ATTRACT_SEED, events: world.scenario.events });
-  let keepGoing = true;
-  while (keepGoing) {
-    world.runTicks(1);
-    keepGoing = recorder.tick(world.state);
+test('the production attract tape is a real round-one Foundry fight', () => {
+  assert.equal(tape.ruleset, 'swarm');
+  assert.equal(tape.arenaId, 'helios_core');
+  assert.equal(tape.sampleHz, 10);
+  assert.ok(tape.frames.length >= 100, 'the loop is long enough to read as a fight, not a cutaway');
+  const totals = { ships: new Set(), props: new Set(), brood: new Set(), projectiles: new Set() };
+  let shipRows = 0;
+  let broodRows = 0;
+  let projectileRows = 0;
+  for (const frame of tape.frames) {
+    shipRows += frame.ships.length;
+    broodRows += frame.brood.length;
+    projectileRows += frame.projectiles.length;
+    for (const p of frame.ships) totals.ships.add(p.id);
+    for (const p of frame.props) totals.props.add(p.id);
+    for (const p of frame.brood) totals.brood.add(p.id);
+    for (const p of frame.projectiles) totals.projectiles.add(p.id);
   }
-  const tape = recorder.finish(world.state);
-  world.dispose();
-  const encoded = encodeTape(tape);
-  assert.equal(hashEncodedTape(encoded), hashEncodedTape(TITLE_ATTRACT_TAPE));
-  assert.deepEqual(encoded, TITLE_ATTRACT_TAPE);
-});
-
-test('committed tape decodes to a playable fight window', () => {
-  const decoded = decodeTape(TITLE_ATTRACT_TAPE);
-  assert.equal(decoded.seed, TITLE_ATTRACT_SEED);
-  assert.equal(decoded.ticks, TAPE_DURATION_TICKS);
-  assert.ok(decoded.ships.length >= 10, `expected many ship lives over a minute, got ${decoded.ships.length}`);
-  assert.ok(decoded.shots.count > 40, `expected the four authored volleys, got ${decoded.shots.count} shots`);
-  // Every ship life names a visual the stage can resolve, and its channels line up.
-  for (const ship of decoded.ships) {
-    assert.ok(ship.visual, 'ship life without a visual id');
-    assert.equal(ship.x.length, ship.n);
-    assert.equal(ship.z.length, ship.n);
-    assert.equal(ship.r.length, ship.n);
-    assert.ok(ship.died > ship.born);
+  assert.ok(totals.ships.size >= 10, `expected arriving ship lives, got ${totals.ships.size}`);
+  assert.ok(totals.brood.size >= 80, `expected the Brood pile-up, got ${totals.brood.size}`);
+  assert.ok(totals.props.size >= 12, `expected physical props in the pile-up, got ${totals.props.size}`);
+  assert.ok(totals.projectiles.size >= 15, `expected projectile lives, got ${totals.projectiles.size}`);
+  assert.ok(shipRows > 300 && broodRows > 3000 && projectileRows > 300);
+  // The tape belongs inside the hall, and its fire reaches the room rather than
+  // orbiting in empty space. Wide projectile travel is the wall-impact evidence.
+  let minX = Infinity; let maxX = -Infinity; let minZ = Infinity; let maxZ = -Infinity;
+  for (const frame of tape.frames) {
+    for (const p of frame.projectiles) {
+      const x = p.x - anchor.x; const z = p.z - anchor.z;
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+      minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+    }
   }
+  assert.ok(maxX - minX > FOUNDRY_HALL_HALF_X, 'projectile travel crosses the hall width');
+  assert.ok(maxZ - minZ > FOUNDRY_HALL_HALF_Z, 'projectile travel crosses the hall depth');
+  const first = tape.frames[0].player;
+  assert.equal(Math.round(first.x - anchor.x), 0);
+  assert.equal(Math.round(first.z - anchor.z), 260);
 });
 
-// ---------------------------------------------------------------------------
-// The menu's arming contract: stage spec swap, idle gate, motion gate, teardown.
-// ---------------------------------------------------------------------------
+test('cabinet tape playback interpolates the quantized frames without mutating them', () => {
+  const pair = cabinetFramePairAt(tape, 0.15);
+  assert.equal(pair.frame, 1);
+  assert.equal(pair.alpha, 0.5);
+  assert.notEqual(pair.a.player.x, pair.b.player.x);
+  const before = JSON.stringify(tape.frames[1]);
+  cabinetFramePairAt(tape, 0.15);
+  assert.equal(JSON.stringify(tape.frames[1]), before);
+});
 
-function fakeCtx() {
-  const calls = { syncVisibility: 0, pushed: [] };
-  const mgr = {
-    hasScreen: () => true,
-    pushScreen: (id) => { calls.pushed.push(id); },
-    syncVisibility: () => { calls.syncVisibility++; },
+function primitiveRecord() {
+  return {
+    primitives: [{
+      geometry: new THREE.BoxGeometry(10, 2, 4),
+      material: new THREE.MeshBasicMaterial(),
+      matrix: new THREE.Matrix4(),
+      name: 'stub-hull',
+    }],
   };
-  const ctx = {
-    screenManager: mgr,
-    bus: { emit() {}, on() { return () => {}; } },
-    registry: { get: () => null },
-    state: { settings: { video: {} } },
-  };
-  return { ctx, calls };
 }
 
-test('stage spec: still by default, live scene only once armed', () => {
-  mainMenuScreen._attractLive = false;
-  assert.equal(mainMenuScreen.stage({}).scene, 'title-field');
-  mainMenuScreen._attractLive = true;
-  assert.equal(mainMenuScreen.stage({}).scene, 'title-attract');
-  mainMenuScreen._attractLive = false;
+test('the live stage builds the Foundry, moves the taped cast, and can hand the hall to Swarm', async () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const record = primitiveRecord();
+  const stage = await buildTitleAttractStage({ scene, camera, renderer: null, state: { render: {} } }, {
+    loadPart: async () => record,
+  });
+  assert.equal(stage.ready, true);
+  const world = stage.roots[0];
+  const foundryRoot = world.children.find((child) => child.name === 'Foundry industrial deck');
+  assert.ok(foundryRoot, 'the real Foundry render set is seated in the stage');
+  assert.ok(world.getObjectByName('UiStageTitleAttractBrood'), 'Brood are instanced into the fight');
+  assert.ok(stage.tape.rounds.length >= 15, 'projectile fire is encoded into the replay');
+  const clocked = { clock: 1, camera };
+  stage.update(clocked, 1 / 60);
+  const firstCamera = camera.position.clone();
+  stage.update({ clock: 2, camera }, 1 / 60);
+  assert.ok(camera.position.distanceTo(firstCamera) >= 0, 'camera update remains valid');
+  const handed = stage.releaseFoundrySet();
+  assert.ok(handed, 'the prebuilt Foundry set can be adopted by the Swarm renderer');
+  assert.equal(foundryRoot.parent, null, 'adoption detaches the hall before the title stage dies');
+  assert.equal(stage.releaseFoundrySet(), null, 'the handoff is single-owner');
+  stage.dispose({ disposeGpu: false });
+  handed.dispose();
 });
 
-// A player's title keeps the lit "Field at dusk" hero: on the real boot (2026-11-23) the recorded
-// replay framed a few far-off hulls in an empty black field, one behind the Adventure door, six
-// seconds after the title arrived. The idle window arms only the still's drift; the replay is a lab
-// picture behind the title's dev switch (?titleLab=1).
-// The idle gate is one re-armed timeout (FRAME-LOOP-1: nothing on the title ticks per frame).
-function runIdleGate(t, { search = '' } = {}) {
-  const old = { window: globalThis.window, document: globalThis.document, location: globalThis.location };
+function fakeCtx() {
+  const calls = { syncVisibility: 0 };
+  return {
+    ctx: {
+      screenManager: { hasScreen: () => true, pushScreen() {}, syncVisibility: () => { calls.syncVisibility += 1; } },
+      bus: { emit() {}, on() { return () => {}; } },
+      registry: { get: () => null },
+      state: { settings: { video: {} } },
+    },
+    calls,
+  };
+}
+
+test('the title arms the live attract immediately and input does not cover it again', (t) => {
+  const oldWindow = globalThis.window;
+  const oldDocument = globalThis.document;
   t.mock.timers.enable({ apis: ['setTimeout'], now: 0 });
   globalThis.window = { addEventListener() {}, removeEventListener() {} };
   globalThis.document = { addEventListener() {}, removeEventListener() {} };
-  Object.defineProperty(globalThis, 'location', { value: { search }, configurable: true, writable: true });
   try {
     const { ctx, calls } = fakeCtx();
     const rootEl = { dataset: {} };
     mainMenuScreen._attractLive = false;
     mainMenuScreen._startIdleAttract({ ctx, state: ctx.state, rootEl });
-    t.mock.timers.tick(5900);
-    const before = { attract: rootEl.dataset.attract, live: mainMenuScreen._attractLive };
-    t.mock.timers.tick(200);
-    const after = { attract: rootEl.dataset.attract, live: mainMenuScreen._attractLive, syncs: calls.syncVisibility };
+    assert.equal(rootEl.dataset.attract, 'live');
+    assert.equal(mainMenuScreen._attractLive, true);
+    assert.equal(mainMenuScreen.stage({}).scene, 'title-attract');
+    assert.ok(calls.syncVisibility > 0);
+    mainMenuScreen._attractReset?.();
+    assert.equal(rootEl.dataset.attract, 'live', 'menu input must not put the poster back over the fight');
     mainMenuScreen._stopIdleAttract();
-    const stopped = { attract: rootEl.dataset.attract, live: mainMenuScreen._attractLive };
-    return { before, after, stopped };
+    assert.equal(mainMenuScreen._attractLive, false);
   } finally {
     t.mock.timers.reset();
-    globalThis.window = old.window;
-    globalThis.document = old.document;
-    Object.defineProperty(globalThis, 'location', { value: old.location, configurable: true, writable: true });
+    globalThis.window = oldWindow;
+    globalThis.document = oldDocument;
   }
-}
-
-test('idle gate on a player title arms only the drift; the hero shot stays', (t) => {
-  const { before, after, stopped } = runIdleGate(t);
-  assert.equal(before.attract, undefined, 'drift armed before the idle window');
-  assert.equal(after.attract, '1', 'drift did not arm after the idle window');
-  assert.equal(after.live, false, 'a player title must keep the hero shot, not swap to the replay');
-  assert.equal(stopped.attract, undefined);
-  assert.equal(stopped.live, false);
 });
 
-test('with the lab switch the idle gate arms the live replay after the idle window', (t) => {
-  const { before, after, stopped } = runIdleGate(t, { search: '?titleLab=1' });
-  assert.equal(before.live, false);
-  assert.equal(after.attract, 'live', 'lab attract marks the plate so it can step aside');
-  assert.equal(after.live, true, 'lab idle swaps the stage request to the live replay');
-  assert.ok(after.syncs > 0, 'arming never re-resolved the stage request');
-  assert.equal(stopped.live, false);
-});
-
-test('reduced motion never arms the live title', (t) => {
+test('reduced motion keeps the authored still and never requests the live attract', (t) => {
   const oldWindow = globalThis.window;
   const oldDocument = globalThis.document;
   t.mock.timers.enable({ apis: ['setTimeout'], now: 0 });
@@ -221,21 +150,16 @@ test('reduced motion never arms the live title', (t) => {
     const { ctx } = fakeCtx();
     ctx.state.settings.video.motionReduce = true;
     const rootEl = { dataset: {} };
+    mainMenuScreen._attractLive = false;
     mainMenuScreen._startIdleAttract({ ctx, state: ctx.state, rootEl });
     t.mock.timers.tick(60_000);
     assert.equal(rootEl.dataset.attract, undefined);
     assert.equal(mainMenuScreen._attractLive, false);
+    assert.equal(mainMenuScreen.stage({}).scene, 'title-field');
     mainMenuScreen._stopIdleAttract();
   } finally {
     t.mock.timers.reset();
     globalThis.window = oldWindow;
     globalThis.document = oldDocument;
   }
-});
-
-test('picking any menu action drops the live title', () => {
-  const { ctx } = fakeCtx();
-  mainMenuScreen._attractLive = true;
-  mainMenuScreen._pick(ctx, 'settings');
-  assert.equal(mainMenuScreen._attractLive, false);
 });

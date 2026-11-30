@@ -183,24 +183,22 @@ const SCENES = Object.freeze({
     floor: { color: 0x2a0c04, roughness: 0.92, size: 900, y: -9.4 },
   },
 
-  // LIVE TITLE (build_map.md §25 Phase 5.2): the deterministic Crucible replay tape
-  // plays behind the menu instead of the authored still. There is no authored set —
-  // the fight is the picture. The title's plate keeps covering load/failure exactly as
-  // it does for the still, so a tape or hull that cannot run fails closed to the still.
+  // TITLE-ATTRACT-1: the quantized production cabinet tape plays inside Madame Kiln's
+  // real Foundry hall. The hall is enclosed and self-lit; the stage contributes only a
+  // faint fill so hulls keep separating where the practicals fall away. Load or tape
+  // failure still fails closed to the authored plate.
   'title-attract': {
     live: 'titleAttract',
     sky: {
-      zenith: 0x060a13, horizon: 0x141d2e, ground: 0x05070c,
-      horizonSoftness: 0.5, stars: 0.9, starSeed: 2947,
+      zenith: 0x030405, horizon: 0x080706, ground: 0x020202,
+      horizonSoftness: 0.5, stars: 0, starSeed: 2947,
     },
-    fog: { color: 0x0a101c, density: 0.0012 },
+    fog: { color: 0x090706, density: 0.00035 },
     lights: {
-      // Open space, no shadow pass: the fight is the subject and a shadow map over a
-      // moving arena buys nothing the key + rim do not already say.
-      key: { color: 0xcfe0ff, intensity: 1.9, dir: [-0.42, 0.78, 0.46], shadow: false },
-      rim: { color: 0x7fa8ff, intensity: 1.1, dir: [0.72, 0.3, -0.6] },
-      hemi: { sky: 0x27324e, ground: 0x0b0d13, intensity: 0.6 },
-      ambient: { color: 0x161a26, intensity: 0.4 },
+      key: { color: 0xffd2a0, intensity: 0.55, dir: [-0.35, 0.82, 0.42], shadow: false },
+      rim: { color: 0x88aaff, intensity: 0.32, dir: [0.72, 0.3, -0.6] },
+      hemi: { sky: 0x3a2a1e, ground: 0x090806, intensity: 0.34 },
+      ambient: { color: 0x15100c, intensity: 0.34 },
       practicals: [],
     },
     // The live module owns the camera (a slow orbit around the fight centroid); these
@@ -307,6 +305,7 @@ let idleFrames = 0;
  */
 let prewarm = null;
 let prewarmIdleFrames = 0;
+let pendingTitleFoundrySet = null;
 const contextLostRenderers = new WeakSet();
 
 /**
@@ -443,6 +442,7 @@ export function presentUiStage({ render, state, frameDt = 0 } = {}) {
       }
       stage = buildStage(sceneId, renderer, request, hullFile, {
         environment,
+        videoShadows: state?.settings?.video?.shadows !== false,
         isRequested: () => {
           const current = uiStageRequestFor(state);
           return current?.scene === sceneId && hullFileForRequest(current) === hullFile;
@@ -511,6 +511,40 @@ export function presentUiStage({ render, state, frameDt = 0 } = {}) {
   return true;
 }
 
+function stashTitleFoundryForLaunch(dying, reason) {
+  if (reason !== 'loading-started' || !dying || dying.id !== 'title-attract' || !dying.live) return;
+  if (typeof dying.live.releaseFoundrySet !== 'function') return;
+  try {
+    const set = dying.live.releaseFoundrySet();
+    if (!set) return;
+    if (pendingTitleFoundrySet && pendingTitleFoundrySet !== set) {
+      try { pendingTitleFoundrySet.dispose(); } catch (_) { /* best-effort */ }
+    }
+    pendingTitleFoundrySet = set;
+  } catch (_) { /* the launch builds its hall normally if the handoff fails */ }
+}
+
+/** A Swarm launch adopts the exact Foundry hall the title attract compiled, even though
+ * the frozen-title stage is correctly retired at the first loading frame. */
+export function claimTitleAttractFoundrySet() {
+  if (pendingTitleFoundrySet) {
+    const set = pendingTitleFoundrySet;
+    pendingTitleFoundrySet = null;
+    return set;
+  }
+  if (!stage || stage.id !== 'title-attract' || !stage.live || typeof stage.live.releaseFoundrySet !== 'function') return null;
+  try { return stage.live.releaseFoundrySet(); } catch (_) { return null; }
+}
+
+/** Adventure/Continue owns no Foundry launch: the title's warm hall must not become a leak. */
+export function discardTitleAttractFoundrySet() {
+  const set = pendingTitleFoundrySet;
+  pendingTitleFoundrySet = null;
+  if (set) {
+    try { set.dispose(); } catch (_) { /* teardown is best-effort */ }
+  }
+}
+
 /** Drop the stage's scene graph. Geometry and materials belong to the asset cache, not to us. */
 export function releaseUiStage(reason = 'release') {
   if (!stage) { resident = false; return false; }
@@ -518,6 +552,7 @@ export function releaseUiStage(reason = 'release') {
   stage = null;
   resident = false;
   idleFrames = 0;
+  stashTitleFoundryForLaunch(dying, reason);
   disposeBuilt(dying, reason);
   if (dying.request) publishStatus(dying.request, 'idle');
   lastStatus = 'idle';
@@ -839,6 +874,7 @@ function buildStage(id, renderer, request, hullFile, options = {}) {
     renderer,
     // A berth prewarm uses the existing residency lane before the player docks.
     prewarm: options.prewarm === true,
+    videoShadows: options.videoShadows !== false,
     isRequested: options.isRequested,
     // The def the prewarm was asked for, so the per-frame keep/rebuild decision is one compare.
     hullDefId: typeof request.hullDefId === 'string' ? request.hullDefId : null,
@@ -878,7 +914,7 @@ async function loadSceneContent(built, renderer, request) {
     let live = null;
     try {
       live = await buildTitleAttractStage(built, {
-        loadPart: (file, slot) => loadPart(file, renderer, slot, built),
+        loadPart: (file, slot, partOptions) => loadPart(file, renderer, slot, built, partOptions),
       });
     } catch (error) {
       lastError = error && error.message ? error.message : String(error);

@@ -654,7 +654,7 @@ function mountPart(root, record, placements, name, batches, own, staticChunks = 
   return entries.length > 0 && placements.length > 0;
 }
 
-export function createFoundrySet(scene, {
+function* createFoundrySetSteps(scene, {
   renderer, nocturne, loadPart = loadAuthoredPart, loadDeckTexture = null, gpu = null, shadows = true,
   requireAuthoredProps = false, signal,
 } = {}) {
@@ -701,6 +701,7 @@ export function createFoundrySet(scene, {
   const plateGeometry = own(buildDeckPlateGeometry());
   const foundation = buildDeck(root, grout, floor, simpleBox, plateGeometry);
   own(foundation.geometry);
+  yield 'foundation';
   const deckTexturePath = 'assets/background/foundry-worn-steel-v2.png';
   let deckReady = null;
   if (loadDeckTexture) {
@@ -722,7 +723,9 @@ export function createFoundrySet(scene, {
     texture.colorSpace = THREE.SRGBColorSpace;
   }
   fixtures.paint = paint;
+  yield 'materials';
   const gateRoof = buildMachinery(root, steel, simpleBox, fixtures);
+  yield 'machinery';
   // Light pools (additive) and scorch (dark) as flat decals over the plates: the floor reads warm
   // sodium pools on dark steel without a light per pool. One radial texture, two draws.
   const poolTexture = own(radialFalloffTexture());
@@ -749,6 +752,7 @@ export function createFoundrySet(scene, {
   scorch.renderOrder = 2;
   root.add(foundation);
   for (const object of root.children) if (object.isInstancedMesh) own(object);
+  yield 'level-rows';
 
   const blank = [0, 0, 0, 1, 1, 1, 0xffffff];
   const blankUncolored = [0, 0, 0, 1, 1, 1];
@@ -801,6 +805,7 @@ export function createFoundrySet(scene, {
     return light;
   });
   scene.add(root);
+  yield 'lights';
   const active = () => !disposed && !signal?.aborted;
   const assetRoot = isReleaseAssetMode() ? RELEASE_PROP_ROOT : PROP_ROOT;
   const jobs = [
@@ -1018,4 +1023,25 @@ export function createFoundrySet(scene, {
       getAssetResidency(renderer)?.releaseOwner(owner, 'foundry-set-exit');
     },
   };
+}
+
+
+export function createFoundrySet(scene, options = {}) {
+  const steps = createFoundrySetSteps(scene, options);
+  let result = steps.next();
+  while (!result.done) result = steps.next();
+  return result.value;
+}
+
+/** Same construction, bounded behind the caller's frame slicer. Every yield point is a
+ * authored phase boundary; the sync fallback above remains for the live event path. */
+export async function createFoundrySetSliced(scene, options = {}, { yieldToMain = null } = {}) {
+  const steps = createFoundrySetSteps(scene, options);
+  const pace = typeof yieldToMain === 'function' ? yieldToMain : () => new Promise((resolve) => setTimeout(resolve, 0));
+  let result = steps.next();
+  while (!result.done) {
+    await pace(result.value);
+    result = steps.next();
+  }
+  return result.value;
 }

@@ -24,7 +24,7 @@ import { startFreshServer } from './capture-ui-matrix.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const OUT_DIR = path.join(ROOT, '.devshots', 'title-attract');
-const IDLE_WAIT_MS = 14_000;   // ATTRACT_IDLE_MS is 12_000; give the arming frame room.
+const IDLE_WAIT_MS = 1_000;    // TITLE-ATTRACT-1 arms immediately; this only gives the request a frame.
 const ARM_TIMEOUT_MS = 90_000; // tape decode + GLB loads + pipeline compile on SwiftShader.
 const TEARDOWN_TIMEOUT_MS = 30_000;
 
@@ -73,42 +73,15 @@ try {
   // push it past the default 30s on this machine even though the page is healthy.
   await page.goto(`${server.baseUrl}?dev=screen:mainMenu`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
 
-  // ---------------------------------------------------------------- arrival: the authored still
-  // The idle window starts at mount — on a slow box the gap between mount and this script's
-  // first poll can exceed 12s, which arms the attract before the still can be observed.
-  // mousemove is one of the events that resets the idle timer, so jiggle from page load
-  // (harmless before the screen exists) until the still's own stage has reported live.
-  let keepJiggling = true;
-  const jiggle = (async () => {
-    let step = 0;
-    while (keepJiggling) {
-      step = (step + 1) % 4;
-      await page.mouse.move(30 + step * 14, 34 + step * 9).catch(() => {});
-      await page.waitForTimeout(2500);
-    }
-  })();
-
+  // ------------------------------------------------------------- arrival: the authored poster
+  // The live fight is the normal title picture now. uiStage keeps the painted plate up until
+  // the replacement scene has compiled, so the first observable frame is still the poster.
   await page.waitForSelector('[data-screen="mainMenu"]', { timeout: 60_000 });
-  let arrival = null;
-  const stillDeadline = Date.now() + 90_000;
-  while (Date.now() < stillDeadline) {
-    arrival = await stageReport();
-    // If the attract beat the jiggle to the arm, the still phase is unobservable this run —
-    // record it honestly rather than wait forever for a title-field that is gone.
-    if (arrival && arrival.scene === 'title-attract') break;
-    if (arrival && arrival.scene === 'title-field' && arrival.status === 'live') break;
-    await page.waitForTimeout(500);
-  }
+  await page.screenshot({ path: path.join(OUT_DIR, 'arrival-poster.png') });
+  let arrival = await stageReport();
   console.log('arrival stage:', JSON.stringify(arrival));
-  const stillSeen = !!(arrival && arrival.scene === 'title-field' && arrival.status === 'live');
-  check('still is the picture at arrival', stillSeen,
-    stillSeen ? 'title-field live' : `saw ${arrival && arrival.scene} — the 12s idle elapsed before the first poll`);
-  check('still stage is not live-content', !(arrival && arrival.live === true && arrival.scene === 'title-field'));
-  if (stillSeen) {
-    await page.screenshot({ path: path.join(OUT_DIR, 'still.png') });
-  }
-  keepJiggling = false;
-  await jiggle.catch(() => {});
+  check('the title requests the live Foundry fight immediately', !!(arrival && arrival.scene === 'title-attract'),
+    `saw ${arrival && arrival.scene}/${arrival && arrival.status}`);
 
   // ------------------------------------------------------------- idle window: the fight arms
   // No input at all — anything we send (keys, pointer) re-arms the idle timer by design.
@@ -130,19 +103,43 @@ try {
   const canvasCount = await page.evaluate(() => document.querySelectorAll('canvas').length);
   console.log(`  canvases in DOM: ${canvasCount}`);
 
-  // ------------------------------------------------------------- motion proof: the frame moves
-  // Two captures a beat apart must differ — a still image would prove the tape is not playing.
-  await page.waitForTimeout(2500);
-  const shotA = path.join(OUT_DIR, 'live-a.png');
-  const shotB = path.join(OUT_DIR, 'live-b.png');
-  await page.screenshot({ path: shotA });
-  await page.waitForTimeout(2000);
-  await page.screenshot({ path: shotB });
-  const motion = diffPngs(shotA, shotB);
-  const richness = colorBuckets(shotA);
+  // ------------------------------------------ 30 s capture: motion, pictures and frame times
+  // Six evenly spaced frames are both the visual review set and proof the loop keeps moving.
+  // rAF gaps are wall-clock presentation gaps in the real page, so asset decode/compile and
+  // playback hitches show up in the same distribution a player would feel.
+  const frameTimingPromise = page.evaluate(() => new Promise((resolve) => {
+    const gaps = [];
+    const start = performance.now();
+    let last = start;
+    function tick(now) {
+      gaps.push(now - last);
+      last = now;
+      if (now - start < 30_000) requestAnimationFrame(tick);
+      else resolve(gaps);
+    }
+    requestAnimationFrame(tick);
+  }));
+  const shots = [];
+  for (let i = 1; i <= 6; i++) {
+    const shot = path.join(OUT_DIR, `frame-${i}.png`);
+    await page.screenshot({ path: shot });
+    shots.push(shot);
+    if (i < 6) await page.waitForTimeout(5000);
+  }
+  const gaps = await frameTimingPromise;
+  const motion = diffPngs(shots[0], shots[shots.length - 1]);
+  const richness = colorBuckets(shots[0]);
+  const sorted = gaps.slice().sort((a, b) => a - b);
+  const q = (p) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] || 0;
+  const over50 = gaps.filter((v) => v > 50).length;
+  const over100 = gaps.filter((v) => v > 100).length;
+  const timing = { frames: gaps.length, p50: q(0.5), p95: q(0.95), max: sorted[sorted.length - 1] || 0, over50, over100 };
   console.log(`  frame diff: ${(motion * 100).toFixed(2)}% of pixels moved; ${richness} colour buckets`);
+  console.log(`  30s rAF ms: frames=${timing.frames} p50=${timing.p50.toFixed(1)} p95=${timing.p95.toFixed(1)} max=${timing.max.toFixed(1)} >50ms=${over50} >100ms=${over100}`);
   check('the fight actually moves', motion > 0.005, `${(motion * 100).toFixed(2)}% pixels differ`);
   check('the frame is a real scene, not black', richness > 64, `${richness} quantized buckets`);
+  check('title frame time stays flat for thirty seconds', timing.p95 <= 50 && over100 === 0,
+    `p50=${timing.p50.toFixed(1)} p95=${timing.p95.toFixed(1)} max=${timing.max.toFixed(1)}`);
 
   // ------------------------------------------------------------- teardown: a verb ends the show
   await page.click('[data-action="settings"]', { timeout: 10_000 });

@@ -4,7 +4,7 @@ import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLife
 import { rigidBatchDepthProvenOff, subscribeRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
 import { renderPackagePilotForSourceUrl } from './renderPackageManifest.js';
 import { createSectorArchetypeBank } from './sectorArchetypeBank.js';
-import { releaseStaticBatchGeometryForObject } from './staticBatchGeometryCache.js';
+import { releaseStaticBatchGeometryForObject, staticBatchGeometryCacheStats } from './staticBatchGeometryCache.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 import { createShadowDepthStageMethods } from './runtime/shadowDepthStage.js';
 import {
@@ -50,7 +50,7 @@ import { publishSceneTruthPlayStep } from '../testing/sceneTruthHook.js';
 // calls each animation frame. Sim never touches this; it's all in renderFrame (ARCHITECTURE §1,§2.4).
 import * as THREE from 'three';
 import { VENUE_SECTOR_ID as COUNTERWEIGHT_SECTOR_ID } from '../features/counterweightCircuit/definition.js';
-import { retireUiStageForContextLoss, resumeUiStageAfterContextRestore } from './uiStage.js';
+import { retireUiStageForContextLoss, resumeUiStageAfterContextRestore, claimTitleAttractFoundrySet, discardTitleAttractFoundrySet } from './uiStage.js';
 import { updatePresentedSceneMatrices } from './presentedSceneMatrices.js';
 import { notePresentationBind, presentationBindIsCurrent } from './presentationBindMemo.js';
 import { spawnBatchNeedsMeshReconcile } from './spawnReconcileGate.js';
@@ -3266,7 +3266,8 @@ export function serviceRenderMeshResidency(owner, frameDt) {
   settleRebuildBridges(owner, frameDt);
   // The census answers "what does the player see and hit" independent of which residency lane
   // ran this frame — it must keep refreshing through holds and defer windows alike.
-  if (owner) {
+  // Player bundles skip it (IS_DEV=false): no per-sample entity sweep, no census state.
+  if (IS_DEV && owner) {
     owner._streamCensusS = (Number(owner._streamCensusS) || 0) - (Number.isFinite(frameDt) ? Math.max(0, frameDt) : 0);
     if (owner._streamCensusS <= 0) {
       owner._streamCensusS = STREAM_CENSUS_SECONDS;
@@ -22166,7 +22167,7 @@ export const render = {
     onBus('ui:screenTop', (payload) => {
       try {
         const id = payload && payload.id;
-        if (typeof id === 'string' && id.indexOf('crucible') === 0) {
+        if (typeof id === 'string' && (id.indexOf('crucible') === 0 || id === 'mainMenu')) {
           queueMicrotask(() => {
             try { this._beginMenuCrucibleRosterWarm(); }
             catch (error) { stormWarn('menu-crucible-roster-warm-failed', '[render] menu crucible roster warm failed', error); }
@@ -22189,8 +22190,9 @@ export const render = {
     });
     // A failed/abandoned transition never reaches the cook — drop the staged warm root now
     // rather than leaving it mounted hidden until the next New Game supersedes it.
-    onBus('game:startFailed', () => { this._discardEarlyCrucibleWarm(); });
+    onBus('game:startFailed', () => { discardTitleAttractFoundrySet(); this._discardEarlyCrucibleWarm(); });
     onBus('save:restoring', () => {
+      discardTitleAttractFoundrySet();
       this._posePackEpoch = (this._posePackEpoch | 0) + 1;
       clearWreckRetirementBridges(this);
       for (const record of this._appearanceReplacements?.values() || []) record.cancel('appearance-save-restoring');
@@ -25602,6 +25604,7 @@ export const render = {
   _beginEarlyCrucibleRosterWarm() {
     const { scene, state } = this;
     if (!scene || !state) return;
+    if (!survivalRunHoldsArena(state) || state.run?.arenaId !== FOUNDRY_ARENA_ID) discardTitleAttractFoundrySet();
     const staged = this._earlyCrucibleWarm;
     if (staged) {
       // A door-staged warm belongs to THIS launch when the staged run is the survival one —
@@ -25611,6 +25614,7 @@ export const render = {
       if (!survivalRunHoldsArena(state)) {
         // A door-staged crucible warm belongs to no launch the player took —
         // discard it; ordinary Adventure admits its required picture without a roster warm.
+        discardTitleAttractFoundrySet();
         this._discardEarlyCrucibleWarm();
       } else if (state.run.ruleset !== SWARM_RULESET) {
         // The door staged this warm before a run existed, so it scoped to the default ruleset
@@ -25628,6 +25632,7 @@ export const render = {
         // than adopting unverifiable coverage.
         this._discardEarlyCrucibleWarm();
       } else {
+        if (state.run?.arenaId !== 'helios_core') discardTitleAttractFoundrySet();
         this._earlyCrucibleWarmMenu = false;
         this._topUpEarlyCrucibleWarmPlayerSpec(staged);
         return;
@@ -33041,6 +33046,7 @@ export const render = {
     // call: foundry-render-set tests drive this method on a partial receiver.
     this._syncArenaStageSet?.(event, run);
     const active = isFoundrySetEntry(event, run?.arenaId, run?.kind);
+    if (!active && run?.kind === 'survival') discardTitleAttractFoundrySet();
     const previous = this._foundrySet;
     if (active ? previous?.root?.parent === this.scene : !previous) return false;
     if (previous) {
@@ -33049,12 +33055,16 @@ export const render = {
       this._keyLightOffset = null;
     }
     if (active) {
-      const set = createFoundrySet(this.scene, {
-        renderer: this.renderer,
-        nocturne: this._nocturne,
-        gpu: this.state?.render?.gpu || null,
-        shadows: this.state.settings?.video?.shadows !== false,
-      });
+      let set = claimTitleAttractFoundrySet();
+      if (set) this.scene.add(set.root);
+      else {
+        set = createFoundrySet(this.scene, {
+          renderer: this.renderer,
+          nocturne: this._nocturne,
+          gpu: this.state?.render?.gpu || null,
+          shadows: this.state.settings?.video?.shadows !== false,
+        });
+      }
       this._foundrySet = set;
       const pos = this.state.entities.get(this.state.playerId)?.pos;
       if (pos) { set.center.x = pos.x; set.center.z = pos.z; }
@@ -34701,6 +34711,7 @@ export const render = {
           compileRefusals: this.renderer ? (this.renderer.__sfCompileRefusalCount | 0) : 0,
           compileFallbacks: this.renderer ? (this.renderer.__sfCompileFallbacks | 0) : 0,
         };
+        this.state.render.staticBatchGeometryCache = staticBatchGeometryCacheStats();
       }
     }
     this._lastFrameDt = Number.isFinite(frameDt) ? frameDt : 0.016667;
