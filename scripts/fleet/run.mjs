@@ -8,7 +8,11 @@
 //   devin1 | devin2 | devin3   Devin CLI, SWE-2.1 Max (owner 2026-11-28), one Windows profile each (acct1..acct3)
 //   sonnet1 | sonnet2          Devin CLI on acct1/acct2 with Claude Sonnet 5.5 High — frontend packets ([FE]).
 //                              Never on acct3: that account is the lead's and only its free SWE-2 is used.
-//   deepseek                   OpenCode 2.x, opencode-go/deepseek-v4.1-flash#max
+//   deepseek                   OpenCode 2.x, opencode-go/deepseek-v4.1-flash#max (the coder/reviewer; vision)
+//   hungerg                    OpenCode 2.x, opencode-go/hungerg-free (free; strongest of the OpenCode seats at 3D
+//                              work; it has no reasoning variants, so it always runs at its one level)
+//                              OpenCode seats use the active OpenCode Go key (`opencode auth switch opencode-go <id>`)
+//                              and a per-run session id, so a resume never picks up another lane's session.
 //   flash                      Antigravity (agy), gemini-3.8-flash-high
 //   codex                      Codex 0.167, gpt-6.2-sol high — the senior agent (reviews, architecture, 3D, images)
 //   codexro                    the same model for adversarial review/investigation; source edits are rejected
@@ -48,7 +52,7 @@ if (args[0] === '--list') {
 const [packetId, backend] = args;
 const timeoutMin = Number((args.find((a) => a.startsWith('--timeout-min=')) || '=90').split('=')[1]);
 if (!packetId || !backend) {
-  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <devin1|devin2|devin3|sonnet1|sonnet2|deepseek|glm|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
+  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <devin1|devin2|devin3|sonnet1|sonnet2|deepseek|hungerg|glm|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
   process.exit(2);
 }
 const packetPath = join(PACKETS, `${packetId}.md`);
@@ -82,6 +86,12 @@ const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const runDir = join(RUNS, `${packetId}.${backend}.${stamp}`);
 mkdirSync(runDir, { recursive: true });
 const receiptRel = `.devshots/fleet/runs/${packetId}.${backend}.${stamp}/RECEIPT.md`;
+// OpenCode seats: max reasoning where the model offers variants (owner 2026-11-30: always the maximum).
+const OPENCODE_MODELS = {
+  deepseek: 'opencode-go/deepseek-v4.1-flash#max',
+  hungerg: 'opencode-go/hungerg-free',
+};
+const OPENCODE_SESSION = `fleet-${packetId}-${stamp}`.replace(/[^A-Za-z0-9_-]/g, '-');
 
 const prompt = [
   `You are a worker on the SpaceFace game repository (current folder).`,
@@ -118,9 +128,9 @@ if (devin) {
   cmd = BASH;
   cmdArgs = ['-lc', `devin-acct acct${devinAcct} -p "$FLEET_PROMPT" --model ${devinModel} --permission-mode dangerous --respect-workspace-trust false --export "$FLEET_EXPORT"`];
   env.FLEET_EXPORT = join(runDir, 'transcript.md');
-} else if (backend === 'deepseek') {
+} else if (backend === 'deepseek' || backend === 'hungerg') {
   cmd = OPENCODE;
-  cmdArgs = ['run', '-m', 'opencode-go/deepseek-v4.1-flash#max', '--auto', prompt];
+  cmdArgs = ['run', '-m', OPENCODE_MODELS[backend], '--auto', '-s', OPENCODE_SESSION, prompt];
 } else if (backend === 'glm') {
   // OpenCode Go, GLM 5.3 at max reasoning (owner 2026-11-20): the default outside coder. No vision.
   cmd = OPENCODE;
@@ -196,8 +206,8 @@ function launch(resume) {
   let a = cmdArgs;
   if (resume && devin) {
     a = ['-lc', `devin-acct acct${devinAcct} -c -p "Continue the packet exactly where you left off. Finish it, then write the receipt." --model ${devinModel} --permission-mode dangerous --respect-workspace-trust false --export "$FLEET_EXPORT"`];
-  } else if (resume && backend === 'deepseek') {
-    a = ['run', '-m', 'opencode-go/deepseek-v4.1-flash#max', '--auto', '--continue', 'Continue the packet exactly where you left off. Finish it, then write the receipt.'];
+  } else if (resume && (backend === 'deepseek' || backend === 'hungerg')) {
+    a = ['run', '-m', OPENCODE_MODELS[backend], '--auto', '-s', OPENCODE_SESSION, 'Continue the packet exactly where you left off. Finish it, then write the receipt.'];
   }
   log.write(`
 [fleet] attempt ${attempt}${resume ? ' (resume)' : ''} at ${new Date().toISOString()}
