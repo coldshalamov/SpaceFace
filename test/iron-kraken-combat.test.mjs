@@ -155,7 +155,7 @@ function waveHarness(wave = 37, act = true) {
   return h;
 }
 
-test('real ordinary wave starts one score, gates the Kraken's stock attacks and leaves henchmen unfrozen', () => {
+test('real ordinary wave starts one score, gates the Kraken stock attacks and leaves henchmen unfrozen', () => {
   const h = waveHarness();
   try {
     for (let i = 0; i < 900 && h.krakens().length === 0; i++) h.tick(); // later-wave ingress cadence delays the arrival
