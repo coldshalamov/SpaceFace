@@ -33,6 +33,32 @@ test('presented matrix refresh skips culled branches and refreshes their latest 
   assert.deepEqual(new THREE.Vector3().setFromMatrixPosition(plate.matrixWorld).toArray(), [24, 0, 37]);
 });
 
+test('hidden static instance chunks do not dirty the presentation matrix walk', () => {
+  const root = scene();
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const material = new THREE.MeshBasicMaterial();
+  const chunk = new THREE.InstancedMesh(geometry, material, 1);
+  chunk.userData.spacefaceInstancePool = true;
+  chunk.matrixAutoUpdate = false;
+  chunk.updateMatrix();
+  chunk.visible = false;
+  root.add(chunk);
+  chunk.matrixWorldNeedsUpdate = false;
+
+  updatePresentedSceneMatrices(root);
+  assert.equal(chunk.matrixWorldNeedsUpdate, false,
+    'a dormant static identity chunk does not need a deferred re-entry compose');
+  assert.deepEqual(chunk.matrixWorld.toArray(), new THREE.Matrix4().toArray());
+
+  chunk.visible = true;
+  updatePresentedSceneMatrices(root);
+  assert.deepEqual(chunk.matrixWorld.toArray(), new THREE.Matrix4().toArray(),
+    'the same frame that re-shows the chunk still has its correct world matrix');
+  chunk.dispose();
+  geometry.dispose();
+  material.dispose();
+});
+
 test('a hidden frozen branch retains parent changes and child grafts before re-entry', () => {
   const root = scene();
   const hull = new THREE.Group();

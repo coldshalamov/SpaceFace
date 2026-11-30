@@ -17903,7 +17903,6 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
         slot.activateProxy();
         slot.activateProxy = null;
       }
-      chunk.mesh.count = Math.max(chunk.mesh.count, index + 1);
       if (options.initializeVisibleMatrix === true && visibleProxyChainReachesOwner(proxy, owner)) {
         owner.updateWorldMatrix(true, true);
         if (setInstanceMatrixIfChanged(chunk, index, slot, proxy.matrixWorld)) {
@@ -17912,6 +17911,8 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
           slot.lastSubmitted = true;
         }
       }
+      chunk.mesh.count = highestSubmittedIndex(chunk) + 1;
+      chunk.mesh.visible = chunk.mesh.count > 0;
     }
     commitInstanceChunkMatrix(chunk);
   } catch (error) {
@@ -17993,6 +17994,9 @@ function createInstanceChunk(scene, pool, ordinal, options = {}) {
   const mesh = new THREE.InstancedMesh(pool.geometry, pool.material, INSTANCE_CHUNK_SIZE);
   mesh.name = `GLTFKit_InstancePool_${pool.label}_${ordinal}`;
   mesh.count = 0;
+  mesh.visible = false;
+  mesh.matrixAutoUpdate = false;
+  mesh.updateMatrix();
   mesh.frustumCulled = false; // world positions span the scene; source-geometry bounds are meaningless
   mesh.castShadow = !pool.material.transparent && pool.material.depthWrite !== false
     && !String(pool.label || '').startsWith('StandIn_');
@@ -19221,6 +19225,49 @@ export function runAuthoredInstanceFrameContractProbe() {
     ownerVisibilityRecordStable: firstOwnerVisibility === stableOwnerVisibility
       && firstOwnerVisibility === fallbackOwnerVisibility,
   };
+}
+
+export function runAuthoredInstanceDormancyContractProbe() {
+  const scene = new THREE.Scene();
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const material = new THREE.MeshStandardMaterial();
+  const owner = new THREE.Group();
+  const proxy = new THREE.Object3D();
+  owner.position.set(4, 0, -2);
+  owner.add(proxy);
+  scene.add(owner);
+  allocateInstance(scene, owner, proxy, geometry, material, 'DormancyContractProbe');
+  const poolState = sceneStates.get(scene);
+  const chunk = [...poolState.pools.values()][0].chunks[0];
+  const record = (mesh, renderDirty = true) => ({
+    mesh,
+    visible: true,
+    viewCulled: false,
+    renderDirty,
+  });
+  const sync = (frameId, authored) => syncAuthoredInstancePools(scene, {
+    entityFrame: { frameId, authored },
+    authoredRecords: authored,
+  });
+  const picture = () => ({
+    count: chunk.mesh.count,
+    visible: chunk.mesh.visible,
+    matrixAutoUpdate: chunk.mesh.matrixAutoUpdate,
+    matrixWorldNeedsUpdate: chunk.mesh.matrixWorldNeedsUpdate,
+    submitted: [...chunk.visibleIndices],
+    matrix: Array.from(chunk.mesh.instanceMatrix.array.slice(0, 16)),
+  });
+
+  const dormantStats = { ...sync(1, []) };
+  const dormant = picture();
+  const wakeStats = { ...sync(2, [record(owner)]) };
+  const awake = picture();
+  const hiddenAgainStats = { ...sync(3, []) };
+  const hiddenAgain = picture();
+  scene.remove(owner);
+  geometry.dispose();
+  material.dispose();
+  return { dormantStats, dormant, wakeStats, awake, hiddenAgainStats, hiddenAgain };
 }
 
 export function runAuthoredInstancePoolCensusProbe() {

@@ -22,7 +22,9 @@ export function updatePresentedSceneMatrices(scene) {
     // Auxiliary camera/light/bone transforms may have consumers outside their
     // own visible subtree. Ordinary hidden branches are presentation-only here.
     if (child.visible === false && !child.isCamera && !child.isLight && !child.isBone) {
-      child.matrixWorldNeedsUpdate = true;
+      const staticInstanceChunk = child.userData?.spacefaceInstancePool === true
+        && child.matrixAutoUpdate === false && child.children.length === 0;
+      if (!staticInstanceChunk) child.matrixWorldNeedsUpdate = true;
       continue;
     }
     // Let the installed Three implementation own its static-subtree rules:

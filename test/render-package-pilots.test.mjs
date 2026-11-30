@@ -1304,6 +1304,8 @@ test('repeated package-backed ship roots promote only eligible rigid surfaces in
 
     assert.equal(pools.length, 1);
     assert.equal(pools[0].count, 2, 'one existing pool owns both repeated authored-root surfaces');
+    assert.equal(pools[0].matrixAutoUpdate, false,
+      'the static identity chunk transform does not recompose in the per-frame walk');
     assert.equal(preparedPoolTargets.length, 1);
     assert.strictEqual(preparedPoolTargets[0], pools[0], 'pipeline admission receives the exact live pool target');
     assert.equal(residentPoolTargets.length, 1);

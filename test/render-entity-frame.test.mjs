@@ -166,6 +166,29 @@ test('authored instance pools consume bounded frame records, clean omissions, an
   assert.equal(result.afterRelease.submittedInstanceSlots, 1, 'removed owner leaves no ghost instance');
 });
 
+test('an authored chunk with no live instances stays dormant until its first visible frame', () => {
+  const result = partsLibrary.runAuthoredInstanceDormancyContractProbe();
+
+  assert.equal(result.dormant.count, 0, 'an omitted first-frame owner does not reserve a draw range');
+  assert.equal(result.dormant.visible, false, 'a chunk with no live instances is invisible to projection');
+  assert.equal(result.dormant.matrixAutoUpdate, false, 'the static chunk transform does not recompose per frame');
+  assert.deepEqual(result.dormant.submitted, []);
+  assert.equal(result.dormantStats.submittedInstanceSlots, 0);
+
+  assert.equal(result.awake.count, 1, 'the first live instance publishes its upload range');
+  assert.equal(result.awake.visible, true, 'the chunk re-enters projection on the same sync');
+  assert.equal(result.awake.matrixAutoUpdate, false);
+  assert.deepEqual(result.awake.submitted, [0]);
+  assert.equal(result.awake.matrix[12], Math.fround(4));
+  assert.equal(result.awake.matrix[14], Math.fround(-2));
+  assert.equal(result.wakeStats.submittedInstanceSlots, 1);
+
+  assert.equal(result.hiddenAgain.count, 0);
+  assert.equal(result.hiddenAgain.visible, false);
+  assert.deepEqual(result.hiddenAgain.submitted, []);
+  assert.equal(result.hiddenAgainStats.submittedInstanceSlots, 0);
+});
+
 test('the ordered authored pool policy counts exact submitted instances in one stable resident sweep', () => {
   const result = partsLibrary.runAuthoredInstancePoolCensusProbe();
   const census = ({ stats }) => [
