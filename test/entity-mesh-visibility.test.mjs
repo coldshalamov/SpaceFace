@@ -29,6 +29,18 @@ test('player and forced roots stay submitted; only true off-screen roots drop', 
   assert.equal(shouldSubmitEntityMesh({ presentationTier: 'R0_GLASS' }), true);
 });
 
+test('a solid inside the contact horizon submits off the camera; concealment still wins', () => {
+  // The contact horizon is the player's collision reach, not the screen. A loose cargo pod
+  // 500 wu behind the camera can still be rammed, so its root must submit; a rider still
+  // inside its container is hidden before the horizon clause is reached.
+  assert.equal(shouldSubmitEntityMesh({ presentationTier: 'R1_RUNWAY', contactHorizon: true }), true);
+  assert.equal(shouldSubmitEntityMesh({ contactHorizon: true, onLiveGlass: false }), true);
+  assert.equal(shouldSubmitEntityMesh({ contactHorizon: true, hidden: true }), false,
+    'a concealed rider never draws just because it is inside the hit band');
+  assert.equal(shouldSubmitEntityMesh({ contactHorizon: true, geometryPending: true }), false,
+    'an unready root still waits for its geometry');
+});
+
 test('uncompiled ordinary roots stay off the submit list; the player still submits', () => {
   assert.equal(shouldSubmitEntityMesh({ pipelinesPending: true }), false);
   assert.equal(shouldSubmitEntityMesh({ isPlayer: true, pipelinesPending: true }), true);

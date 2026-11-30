@@ -249,6 +249,31 @@ test('PresentationQueries return deterministic visible handles and exact transit
   );
 });
 
+test('PresentationQueries admit a contact-band body the camera rectangle excludes', () => {
+  const world = createPresentationWorld({ capacity: 8, cellSize: 64 });
+  const payload = entity(50, { type: 'payload', x: 500 });
+  world.allocateEntity(payload, 1);
+  bind(world, payload);
+  const queries = createPresentationQueries(world);
+  const options = {
+    bounds: { x: 0, z: 0, halfX: 40, halfZ: 40 },
+    origin: { x: 0, z: 0 },
+    playerId: null,
+  };
+
+  assert.deepEqual(queries.query(options).visibleSlots, [],
+    '500 wu behind the camera is outside the submit rectangle');
+  const slot = world.getSlotForEntityId(50);
+  const contact = new Set([50]);
+  assert.deepEqual(queries.query({ ...options, contactIds: contact }).visibleSlots, [slot],
+    'the collision-reach membership admits the same body');
+  // Membership is the only change: the query must re-run its candidate walk rather than
+  // retain the previous visible set, and dropping membership must retire the row again.
+  const kept = queries.query({ ...options, contactIds: contact });
+  assert.deepEqual(kept.newlyVisibleSlots, [], 'a retained contact row is not re-announced');
+  assert.deepEqual(queries.query(options).visibleSlots, []);
+});
+
 test('PresentationQueries rechecks scalar inputs when a retired slot is reused by the same id', () => {
   const world = createPresentationWorld({ capacity: 8, cellSize: 64 });
   const first = entity(41, { x: 0 });

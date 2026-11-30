@@ -133,7 +133,7 @@ export function createPresentationQueries(world) {
   // compare instead of the bounds arithmetic.
   const visCache = [];
 
-  function exactVisible(slot, bounds, origin, playerId) {
+  function exactVisible(slot, bounds, origin, playerId, contactIds) {
     const doomedNow = world.doomed ? world.doomed[slot] : 0;
     const aliveNow = world.alive[slot];
     const boundNow = world.meshRefs[slot] ? 1 : 0;
@@ -148,12 +148,18 @@ export function createPresentationQueries(world) {
     const xNow = world.x[slot];
     const zNow = world.z[slot];
     const radiusNow = world.radii[slot];
+    // STREAM-BUILD-1 contact horizon: a solid the player can hit inside one approach
+    // window stays in the submit set even when the camera rectangle never contains it.
+    // The renderer computes the band (distance, closing speed and visual radius) and
+    // passes the exact ids, so this file owns only membership, not the band's shape.
+    const contactNow = contactIds && contactIds.has(entityIdNow) ? 1 : 0;
     const entry = visCache[slot];
     if (entry
         && entry.doomed === doomedNow && entry.alive === aliveNow
         && entry.bound === boundNow && entry.entityId === entityIdNow
         && entry.flags === flagsNow
         && entry.posBad === posBadNow
+        && entry.contact === contactNow
         && entry.x === xNow && entry.z === zNow && entry.radius === radiusNow
         && entry.boundsX === bounds.x && entry.boundsZ === bounds.z
         && entry.halfX === bounds.halfX && entry.halfZ === bounds.halfZ
@@ -164,10 +170,10 @@ export function createPresentationQueries(world) {
     }
     const result = exactVisibleCompute(slot, bounds, origin, playerId,
       doomedNow, aliveNow, boundNow, entityIdNow, flagsNow,
-      posBadNow, xNow, zNow, radiusNow);
+      posBadNow, xNow, zNow, radiusNow, contactNow);
     visCache[slot] = {
       doomed: doomedNow, alive: aliveNow, bound: boundNow, entityId: entityIdNow,
-      flags: flagsNow, posBad: posBadNow,
+      flags: flagsNow, posBad: posBadNow, contact: contactNow,
       x: xNow, z: zNow, radius: radiusNow,
       boundsX: bounds.x, boundsZ: bounds.z, halfX: bounds.halfX, halfZ: bounds.halfZ,
       originX: origin.x, originZ: origin.z, playerId,
@@ -179,13 +185,14 @@ export function createPresentationQueries(world) {
 
   function exactVisibleCompute(slot, bounds, origin, playerId,
     doomedNow, aliveNow, boundNow, entityIdNow, flagsNow,
-    posBadNow, xNow, zNow, radiusNow) {
+    posBadNow, xNow, zNow, radiusNow, contactNow) {
     // Doomed rows (suppressed mid-collect destroys, feed-skip tombstones) fail
     // before every bypass — player/FORCE_RENDER/NEVER_CULL included — so the
     // slot evicts into hiddenSlots and gets a real mesh hide. The flag lives
     // separate from world.visible (the query's own admission bookkeeping).
     if (doomedNow === 1) return false;
     if (aliveNow !== 1 || !boundNow) return false;
+    if (contactNow === 1) return true;
     if (entityIdNow === playerId) return true;
     if ((flagsNow & (PRESENTATION_FLAGS.FORCE_RENDER | PRESENTATION_FLAGS.NEVER_CULL)) !== 0) {
       return true;
@@ -219,8 +226,22 @@ export function createPresentationQueries(world) {
     originX: NaN,
     originZ: NaN,
     playerId: null,
+    contactSig: null,
     candidateCount: 0,
   };
+
+  // O(ids) rolling signature: the contact set changes membership when the player moves,
+  // a body closes into the band or one is retired. The query only needs to know that it
+  // changed, not which id moved, so the full candidate walk re-runs exactly on a change.
+  function contactSignature(ids) {
+    let count = 0;
+    let hash = 2166136261;
+    for (const id of ids) {
+      count++;
+      hash = Math.imul(hash ^ (Number(id) | 0), 16777619) >>> 0;
+    }
+    return count * 4294967296 + hash;
+  }
 
   function query(options = {}) {
     ensureCapacity();
@@ -234,6 +255,12 @@ export function createPresentationQueries(world) {
     const boundsZ = finite(bounds.z);
     const halfX = Math.max(0, finite(bounds.halfX));
     const halfZ = Math.max(0, finite(bounds.halfZ));
+    const contactIds = options.contactIds && typeof options.contactIds.has === 'function'
+      ? options.contactIds : null;
+    // Player-centred contact horizon membership is part of the query's identity: a change
+    // must re-run the candidate walk, or a body crossing into the band while the camera
+    // and every other row are still would never join the submit set.
+    const contactSig = contactIds ? contactSignature(contactIds) : 0;
     const layoutVersion = Number.isFinite(world.layoutVersion) ? world.layoutVersion : -1;
     const maxRadius = Number.isFinite(world.maxRadius) ? world.maxRadius : 0;
     const boundCount = world.boundCount | 0;
@@ -247,7 +274,8 @@ export function createPresentationQueries(world) {
         && retainCache.halfZ === halfZ
         && retainCache.originX === origin.x
         && retainCache.originZ === origin.z
-        && retainCache.playerId === playerId;
+        && retainCache.playerId === playerId
+        && retainCache.contactSig === contactSig;
     const dirtyCountNow = world.dirtyCount | 0;
     if (PRESENTATION_QUERY_ZERO_DIRTY_RETAIN && retainKeyMatches && dirtyCountNow === 0) {
       newlyVisibleSlots.length = 0;
@@ -305,7 +333,7 @@ export function createPresentationQueries(world) {
           let hideCount = 0;
           for (let d = 0; d < dirtyCountNow; d++) {
             const slot = dirtySlots[d];
-            if (exactVisible(slot, bounds, origin, playerId)) continue;
+            if (exactVisible(slot, bounds, origin, playerId, contactIds)) continue;
             const generation = previousMarkGenerations[slot];
             hiddenSlots.push(slot);
             hiddenGenerations.push(generation);
@@ -370,6 +398,15 @@ export function createPresentationQueries(world) {
       candidateSlots,
     );
     world.collectSpecialSlots(candidateSlots);
+    if (contactIds) {
+      // The contact band is player-centred and can reach past the camera's submit
+      // rectangle. Add those slots explicitly; the dedupe below folds them into the
+      // same candidate list, and exactVisible admits each by its passed membership.
+      for (const id of contactIds) {
+        const slot = world.getSlotForEntityId(id);
+        if (slot !== undefined && slot >= 0) candidateSlots.push(slot);
+      }
+    }
     const playerSlot = Number.isSafeInteger(playerId) ? world.getSlotForEntityId(playerId) : INVALID_SLOT;
     if (playerSlot >= 0) candidateSlots.push(playerSlot);
 
@@ -386,7 +423,7 @@ export function createPresentationQueries(world) {
 
     for (let index = 0; index < candidateSlots.length; index++) {
       const slot = candidateSlots[index];
-      if (!exactVisible(slot, bounds, origin, playerId)) continue;
+      if (!exactVisible(slot, bounds, origin, playerId, contactIds)) continue;
       const generation = world.slotGenerations[slot];
       currentMarks[slot] = frameEpoch;
       currentMarkGenerations[slot] = generation;
@@ -437,6 +474,7 @@ export function createPresentationQueries(world) {
     retainCache.originX = origin.x;
     retainCache.originZ = origin.z;
     retainCache.playerId = playerId;
+    retainCache.contactSig = contactSig;
     retainCache.candidateCount = result.candidateCount;
 
     diagnostics.queries++;
