@@ -250,3 +250,12 @@ runs in a row, check:sim unchanged. **New blocker found by three lanes: about on
 ("Required authored publish touch failed: no-selected-color-draw") on unmodified master — a startup race, now
 STARTUP-FLAKE-1 (Devin). HungerG (OpenCode, free) joined the fleet and is on ASSET-COOK-2 (R16 for the rest of the
 fleet); DeepSeek waits for account 2's OpenCode Go key.
+
+**2026-11-30 ~06:30 — the New Game startup race is fixed (STARTUP-FLAKE-1, 4a8f14a70c, Devin):** package-pool
+promotion could move a required opening ship's hull panels into the cross-owner instance pool while the opening
+publish proof was in flight; the proof then found no direct colour draw and failed the whole start. The required
+touch now accepts "no-selected-color-draw" only when the root's colour surface is entirely pool-backed (the pool
+chunk is admitted on its own). Deterministic fixture test/startup-publish-touch-proxy-race.test.mjs; five
+consecutive check-game-playable runs 18/18; check:sim unchanged. Also 888b354111: game-lock's no-job path launches
+Node correctly (the pinned gate's capture could not start). GATE-PIN-1 (dd22ba1ff8): the gate replays a fixed input
+tape over sim s 10–120 of round 6 — 21 ships every run, cbP50 21.6–22.2 ms, fps 27.1–28.3 (three quiet runs).
