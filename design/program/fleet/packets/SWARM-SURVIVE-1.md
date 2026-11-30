@@ -1,6 +1,6 @@
 # SWARM-SURVIVE-1 — a newcomer survives the first Swarm rounds on Easy (blocker)
 
-Seat: Wonder (muse, max reasoning). Files: whatever owns the cause — likely src/combat/impulseKernel.js
+Seat: DeepSeek (OpenCode Go, max reasoning) — reassigned 2026-11-30 09:55 after the muse allowance ran out (Wonder made no edits). Files: whatever owns the cause — likely src/combat/impulseKernel.js
 (TERRAIN_CRUMPLE_LAW ~:450), src/systems/survivalArena.js (`_applyPlayerSlam`), src/systems/survivalWave.js /
 src/data/swarmMode.js (round timing, Easy tuning), player hull/shield defaults for Swarm, plus tests. NOT:
 src/render/**, src/ui/screens/crucible.js, styles/crucible.css, src/ui/swarmCabinet.js (other agents' live work).
