@@ -349,9 +349,11 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     rerollPrice.className = 'pc__price';
     reroll.setAttribute('aria-disabled', next.canReroll ? 'false' : 'true');
     reroll.title = next.canReroll ? '' : `Re-roll needs ${scrapWord(next.price)}`;
-    purse.textContent = next.canReroll ? `${scrapWord(next.credits)} in the purse`
-      : `${scrapWord(next.credits)} in the purse — ${scrapWord(next.price - next.credits)} short`;
-    purse.className = next.canReroll ? 'pc__purse' : 'pc__purse pc__purse--short';
+    // SWARM-FIRST-RUN-1 — a reward screen never leads with a shortfall: the purse reads the
+    // same whether the re-roll is affordable or not. The price lives on the re-roll word
+    // itself; if the player presses it short, the status line says so then.
+    purse.textContent = `${scrapWord(next.credits)} in the purse`;
+    purse.className = 'pc__purse';
     return true;
   }
 

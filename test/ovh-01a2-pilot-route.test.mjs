@@ -1,8 +1,8 @@
 // OVH-01a2 — the Pilot Tree's route: the sim deals, the screen only asks.
 // Design: design/program/fleet/packets/OVH-01a2-pilot-route.md over 04_SWARM.md §3 and
-// 06_PROGRESSION_AND_ECONOMY.md §2. The run owner deals at fixed moments (a level-up commit
-// that banked a pick; a choice that leaves picks waiting), an empty draw opens no offer, only
-// live nodes are dealt, the screen asks through run:pilotCardRequested / run:pilotRerollRequested,
+// 06_PROGRESSION_AND_ECONOMY.md §2. The run owner deals at fixed moments (the round-end breath,
+// or the level-up commit when Pick at once is on; a choice that leaves picks waiting), an empty
+// draw opens no offer, only live nodes are dealt, the screen asks through run:pilotCardRequested / run:pilotRerollRequested,
 // and both intents cross the worker lane's forward set. state.run.pilot reaches the main side
 // through the same domain mirror the rest of state.run rides.
 import assert from 'node:assert/strict';
@@ -27,6 +27,10 @@ const withAllCardsLive = (fn) => withPilotLiveNodesForTest(ALL_PILOT_CARDS, fn);
 
 function boot(seed = 1) {
   const state = createGameState(seed);
+  // Most of this file exercises the owner's dealing rules; Pick at once keeps the historical
+  // immediate hand so those rules can be tested without walking every run through a draft first.
+  // SWARM-FIRST-RUN-1 owns the default breath-timing proof.
+  state.settings.gameplay.pilotPickAtOnce = true;
   const raw = createBus();
   const emitted = [];
   const bus = {
@@ -53,7 +57,7 @@ function beginSwarm(harness, seed = 7) {
   return harness.state.run;
 }
 
-test('a level-up deals exactly once, with no offer open', () => withAllCardsLive(() => {
+test('Pick at once deals exactly once at the level-up, with no offer open', () => withAllCardsLive(() => {
   const harness = boot(21);
   beginSwarm(harness, 21);
   assert.equal(harness.state.run.pilot.offer, null, 'no offer before the first level');

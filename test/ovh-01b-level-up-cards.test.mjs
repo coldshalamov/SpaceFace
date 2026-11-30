@@ -273,7 +273,9 @@ test('re-roll shows its Scrap price and is disabled when the purse is short', ()
   a.view.elements.reroll.click();
   assert.equal(a.bus.of(PILOT_REROLL_INTENT).length, 0, 'a short purse sends nothing');
   assert.match(a.view.elements.status.textContent, /needs 150 Scrap/);
-  assert.match(a.view.elements.purse.textContent, /1 Scrap short/);
+  // SWARM-FIRST-RUN-1 — a reward screen never leads with a shortfall line: the purse reads the
+  // balance; the shortfall only exists once the player presses the re-roll (status above).
+  assert.equal(a.view.elements.purse.textContent, `${PILOT_REROLL_SCRAP - 1} Scrap in the purse`);
 
   const rich = runState({ credits: PILOT_REROLL_SCRAP });
   const b = mountView(rich);

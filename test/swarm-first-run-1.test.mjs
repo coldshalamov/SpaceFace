@@ -54,6 +54,8 @@ test('the flag keeps the side rooms reachable on the door', () => {
 
 import { createPilotCardsView } from '../src/ui/pilotCards.js';
 import { createGameState } from '../src/core/gameState.js';
+import { RUN_XP_LEVEL_BASE } from '../src/core/runState.js';
+import { runSession } from '../src/systems/runSession.js';
 
 class FakeEl {
   constructor(tag, doc) {
@@ -134,6 +136,37 @@ test('a reward screen never leads with a shortfall line', () => {
   // The price still lives on the re-roll word itself.
   assert.equal(view.elements.rerollPrice.textContent, '150 Scrap');
   view.destroy();
+});
+
+test('a Swarm level-up banks mid-flight and the hand is dealt in the breath', () => {
+  const state = createGameState(99);
+  const raw = createBus();
+  const emitted = [];
+  const bus = {
+    on: raw.on.bind(raw),
+    emit(event, payload) { emitted.push({ event, payload }); raw.emit(event, payload); },
+  };
+  runSession.init({ state, bus });
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: 99 });
+  for (const [expectedPhase, nextPhase] of [['loadout', 'arena_intro'], ['arena_intro', 'wave_intro'], ['wave_intro', 'active']]) {
+    bus.emit('run:transitionRequested', { expectedPhase, nextPhase, reason: 'test', tick: 0 });
+  }
+
+  bus.emit('run:awardRequested', { xp: RUN_XP_LEVEL_BASE, reason: 'kill', wave: 1 });
+  assert.equal(state.run.level, 2, 'the level really rises');
+  assert.equal(state.run.pilot.banked, 1, 'the pick is banked at once');
+  assert.equal(state.run.pilot.offer, null, 'mid-flight: no hand is dealt or shown');
+  assert.equal(emitted.filter((e) => e.event === 'run:pilotOffered').length, 0,
+    'the offer event waits for the round boundary');
+
+  bus.emit('run:transitionRequested', { expectedPhase: 'active', nextPhase: 'cleanup', reason: 'wave_clear', tick: 1 });
+  assert.equal(state.run.pilot.offer, null, 'cleanup is still the clear beat, not the pick');
+  bus.emit('run:transitionRequested', { expectedPhase: 'cleanup', nextPhase: 'draft', reason: 'draft_open', tick: 2 });
+  assert.ok(Array.isArray(state.run.pilot.offer?.cards), 'the breath deals the waiting hand');
+  assert.ok(state.run.pilot.offer.cards.length > 0, 'the dealt hand has a real card');
+  assert.equal(emitted.filter((e) => e.event === 'run:pilotOffered').length, 1,
+    'the first offer lands in the breath');
+  runSession.destroy();
 });
 
 // ------------------------------------------------------------- item 3: Round, not Wave ----

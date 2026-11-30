@@ -164,6 +164,12 @@ export const runSession = {
     if (!this.bus || typeof this.bus.on !== 'function') return;
     this._unsubs.push(this.bus.on('run:beginRequested', (payload) => this.begin(payload)));
     this._unsubs.push(this.bus.on('run:transitionRequested', (payload) => this.transition(payload)));
+    // SWARM-FIRST-RUN-1 — a banked pick is dealt when the round reaches its breath. The
+    // mid-fight level-up banks it; entering `draft` is the owner's deal moment. Pick-at-once
+    // remains the opt-in exception and deals at the level-up commit below.
+    this._unsubs.push(this.bus.on('run:transitioned', (payload) => {
+      if (payload && payload.phase === 'draft') this._dealPilotHand();
+    }));
     this._unsubs.push(this.bus.on('run:endRequested', (payload) => this.end(payload)));
     this._unsubs.push(this.bus.on('run:retireRequested', (payload) => this.retire(payload)));
     this._unsubs.push(this.bus.on('run:awardRequested', (payload) => this.award(payload)));
@@ -468,10 +474,11 @@ export const runSession = {
       this._emit('pilot:levelUp', {
         door: 'swarm', level: next.level, previousLevel, banked: next.pilot.banked, entityId: this.state.playerId,
       });
-      // OVH-01a2: the owner deals at a fixed moment — right after a level-up commit that banked
-      // a pick, when no offer is open. The moment (and the state.rng it consumes) is the same
-      // whatever the player's display settings are; the screen never draws.
-      this._dealPilotHand();
+      // Ruling decision #1: the default pick waits for the breath — entering `draft` deals it
+      // through the listener above. The player's Pick-at-once setting is the one exception:
+      // the hand exists immediately so the slowed-fight overlay can show it without a second
+      // deal moment or a second draw.
+      if (this.state?.settings?.gameplay?.pilotPickAtOnce === true) this._dealPilotHand();
     }
     return committed;
   },
