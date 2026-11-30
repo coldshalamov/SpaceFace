@@ -17,11 +17,42 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
   let dataFont = 'monospace';
   let readFont = 'sans-serif';
 
+  // The HUD's tokens live on #hud (not :root) and its type sizes are calc()/max() expressions scaled
+  // by the player's text-size setting. A custom-property read returns the unresolved expression, so
+  // the canvas resolves both through one hidden probe inside the HUD: inherited tokens plus a real
+  // computed font-size/font-family, exactly what the DOM labels it replaced were drawn with.
+  let styleRoot = host;
+  let probe = null;
+  function ensureProbe() {
+    if (probe && probe.isConnected !== false && probe.parentNode === styleRoot) return probe;
+    if (probe && probe.parentNode) probe.parentNode.removeChild(probe);
+    probe = null;
+    if (!styleRoot || typeof styleRoot.appendChild !== 'function') return null;
+    probe = document.createElement('span');
+    probe.className = 'sf-marker-canvas__probe';
+    if (typeof probe.setAttribute === 'function') probe.setAttribute('aria-hidden', 'true');
+    if (probe.style) {
+      probe.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;'
+        + 'font-family:var(--hud-data);font-size:var(--k-fs-data);';
+    }
+    styleRoot.appendChild(probe);
+    return probe;
+  }
+
+  function useStyleRoot(el) {
+    if (!el || el === styleRoot) return;
+    styleRoot = el;
+    if (probe && probe.parentNode) probe.parentNode.removeChild(probe);
+    probe = null;
+    paletteAt = -Infinity;
+  }
+
   function refreshPalette(force = false) {
     const now = typeof performance !== 'undefined' && performance.now ? performance.now() : 0;
     if (!force && now - paletteAt < 500) return;
     paletteAt = now;
-    const style = typeof getComputedStyle === 'function' ? getComputedStyle(document.documentElement) : null;
+    const source = ensureProbe() || document.documentElement;
+    const style = typeof getComputedStyle === 'function' ? getComputedStyle(source) : null;
     const read = (name, fallback) => {
       const value = style && typeof style.getPropertyValue === 'function' ? style.getPropertyValue(name).trim() : '';
       return value || fallback;
@@ -48,12 +79,13 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     colors.bone38 = read('--k-bone-38', 'rgb(240 229 207 / .38)');
     colors.bone62 = read('--k-bone-62', 'rgb(240 229 207 / .62)');
     colors.good = '#78f096';
+    const probed = probe && source === probe && style ? style : null;
+    dataFont = (probed && probed.fontFamily) || read('--hud-data', 'monospace') || 'monospace';
+    readFont = read('--k-text', dataFont) || dataFont;
     colors.readFont = readFont;
     colors.dataFont = dataFont;
-    const size = Number.parseFloat(read('--k-fs-data', '12px'));
+    const size = Number.parseFloat((probed && probed.fontSize) || read('--k-fs-data', '12px'));
     colors.dataSize = Number.isFinite(size) ? Math.max(12, size) : 12;
-    dataFont = read('--hud-data', 'monospace') || 'monospace';
-    readFont = read('--k-text', 'sans-serif') || 'sans-serif';
   }
 
   function resize() {
@@ -68,8 +100,9 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     canvas.style.height = `${h}px`;
   }
 
-  function begin() {
+  function begin(hudRoot = null) {
     if (!ctx) return null;
+    if (hudRoot) useStyleRoot(hudRoot);
     resize();
     refreshPalette();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -83,11 +116,12 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     return `${weight} ${size}px ${family}`;
   }
 
-  function inkText(context, text, x, y, { fill = colors.paper, size = 12, weight = 700, align = 'left', baseline = 'middle', family = dataFont, alpha = 1 } = {}) {
+  function inkText(context, text, x, y, { fill = colors.paper, size = 12, weight = 700, align = 'left', baseline = 'middle', family = dataFont, alpha = 1, tracking = 0 } = {}) {
     if (!context || !text) return;
     context.save();
     context.globalAlpha *= alpha;
     context.font = font(size, weight, family);
+    if (tracking) context.letterSpacing = (size * tracking).toFixed(2) + 'px';
     context.textAlign = align;
     context.textBaseline = baseline;
     context.fillStyle = 'rgba(0,0,0,.82)';
@@ -120,7 +154,11 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     refreshPalette,
     get width() { return width; },
     get height() { return height; },
-    destroy() { if (canvas.parentNode) canvas.parentNode.removeChild(canvas); },
+    destroy() {
+      if (probe && probe.parentNode) probe.parentNode.removeChild(probe);
+      probe = null;
+      if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
+    },
   };
 }
 
@@ -211,7 +249,7 @@ function drawTextPlate(ctx, layer, text, x, y, tint) {
   ctx.save();
   ctx.font = layer.font(size, 700);
   const w = Math.ceil(ctx.measureText(text).width) + 10;
-  const h = 18;
+  const h = Math.round(size * 1.2) + 4;
   const left = x - w / 2;
   const top = y - h / 2;
   ctx.fillStyle = 'rgba(8,10,14,.72)';
@@ -368,7 +406,7 @@ function drawGravityMark(ctx, layer, el, now, reduced) {
   ctx.fillStyle = layer.colors.paper;
   ctx.fillRect(-3, -3, 6, 6);
   ctx.restore();
-  layer.inkText(ctx, 'GRAVITY MARK', pos.x, pos.y + 31, { fill: layer.colors.paper, size: layer.colors.dataSize || 12, align: 'center', family: layer.colors.readFont });
+  layer.inkText(ctx, 'GRAVITY MARK', pos.x, pos.y + 31, { fill: layer.colors.paper, size: layer.colors.dataSize || 12, align: 'center', weight: 400, family: layer.colors.readFont });
 }
 
 function drawMomentumSink(ctx, layer, rec) {
@@ -389,7 +427,7 @@ function drawMomentumSink(ctx, layer, rec) {
   line(ctx, x + 13, y, x + 8, y - 5, color, 1);
   line(ctx, x + 13, y, x + 8, y + 5, color, 1);
   const text = `MOMENTUM SINK · ${rec.sourceText || 'YOUR FRAME'} · ${Math.max(0, rec.seconds || 0)}s`;
-  layer.inkText(ctx, text, x, y + 36, { fill: color, size: layer.colors.dataSize || 12, align: 'center' });
+  layer.inkText(ctx, text, x, y + 36, { fill: color, size: layer.colors.dataSize || 12, align: 'center', weight: 400, family: layer.colors.readFont });
 }
 
 function drawSensePip(ctx, layer, pip) {
@@ -445,10 +483,6 @@ function drawObjectiveLike(ctx, layer, el, labelEl) {
   if (!compact && text) {
     const side = el.getAttribute('data-edge') || 'left';
     const size = layer.colors.dataSize || 12;
-    ctx.save();
-    ctx.font = layer.font(size, 700);
-    const tw = ctx.measureText(text).width;
-    ctx.restore();
     let tx = cx + 27;
     let ty = cy;
     let align = 'left';
@@ -459,7 +493,7 @@ function drawObjectiveLike(ctx, layer, el, labelEl) {
       const bx = align === 'left' ? tx - 7 : tx + 7;
       line(ctx, bx, ty - 10, bx, ty + 10, layer.colors.hair, 1);
     }
-    layer.inkText(ctx, text, tx, ty, { fill: layer.colors.paper, size, align, weight: 700 });
+    layer.inkText(ctx, text, tx, ty, { fill: layer.colors.paper, size, align, weight: 400, family: layer.colors.readFont });
   }
 }
 
@@ -471,12 +505,13 @@ function drawAimTag(ctx, layer, el, textEl) {
   const color = layer.colors.lamp;
   const size = layer.colors.dataSize || 12;
   ctx.save();
-  ctx.font = layer.font(size, 700);
+  ctx.font = layer.font(size, 400);
+  ctx.letterSpacing = (size * .08).toFixed(2) + 'px';
   const tw = ctx.measureText(text).width;
   ctx.restore();
   const total = 16 + 6 + tw;
   const x0 = pos.x - total / 2;
-  const y = pos.y + 5;
+  const y = pos.y + Math.max(5, size * .6); // the DOM tag centred mark and word on one text line
   ctx.save();
   ctx.strokeStyle = color;
   ctx.fillStyle = color;
@@ -488,7 +523,7 @@ function drawAimTag(ctx, layer, el, textEl) {
   ctx.globalAlpha /= .4; ctx.stroke();
   ctx.restore();
   ctx.restore();
-  layer.inkText(ctx, text, x0 + 22, y, { fill: color, size, align: 'left' });
+  layer.inkText(ctx, text, x0 + 22, y, { fill: color, size, align: 'left', weight: 400, tracking: .08 });
 }
 
 function drawLeadPip(ctx, layer, source) {
@@ -647,12 +682,12 @@ function drawLockRing(ctx, layer, source) {
   ctx.restore();
   ctx.restore();
   const text = source.lockLabel && source.lockLabel.textContent;
-  if (text) layer.inkText(ctx, text, x, y + 39, { fill: stage === 'tracking' ? layer.colors.phos : stage === 'locked' ? layer.colors.lampHot : layer.colors.bone62, size: layer.colors.dataSize || 12, align: 'center', weight: stage === 'locked' ? 700 : 500 });
+  if (text) layer.inkText(ctx, text, x, y + 39, { fill: stage === 'tracking' ? layer.colors.phos : stage === 'locked' ? layer.colors.lampHot : layer.colors.bone62, size: layer.colors.dataSize || 12, align: 'center', weight: stage === 'locked' ? 700 : 400, family: layer.colors.readFont });
 }
 
 export function drawFlightMarkers(layer, source = {}) {
   if (!layer) return false;
-  const ctx = layer.begin();
+  const ctx = layer.begin(source.root || null);
   if (!ctx) return false;
   const now = typeof performance !== 'undefined' && performance.now ? performance.now() : 0;
   const reduced = !!source.reducedMotion;
