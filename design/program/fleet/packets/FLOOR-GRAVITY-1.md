@@ -66,3 +66,12 @@ physics world anyway (floor + wall colliders), so it does the clean version: ONE
 machines, plus a hall geometry query (static spatial index) that AI avoidance, projectile hits/bank shots, slam/room-kill
 detection, radar and tether anchoring read — then the hall entities are removed. Measure: entities, AI sensor batch
 share (8.7 % of the step with the hall pieces as contacts), step p50, and every hall interaction still working.
+
+## Facts from FOUNDRY-HALL-1 (landed; receipt .devshots/director/marathon/FOUNDRY-HALL-1.RECEIPT.md)
+- Floor collider top: `FOUNDRY_FLOOR_TOP_Y = -24`. Wall tops (world y): far wall 52, sides/partitions 44, near wall 14,
+  gatehouse 52.
+- Every hall piece is a `_noMesh` S1 station carrying `data.foundryHallBox` (footprint {x,z,hx,hz}); AI box avoidance
+  already reads it via tacticalAI's `levelBox`, packBrain hazards and the capital nav grid (`machineBoxes` in
+  foundryGate.js) — one static hall query can replace all of those reads.
+- Start with a law-off harness proving a short Swarm run in a SPACE arena gives an identical hash before any per-arena
+  law code goes in. Ships only if the no-jank bar holds by 2026-12-01 15:00 ET; otherwise the Foundry stays zero-g.
