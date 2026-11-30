@@ -390,6 +390,18 @@ Authority, highest first:
 - Built first in Madame Kiln's Foundry (FOUNDRY-HALL-1, FLOOR-GRAVITY-1); the gravity law is per arena so planet
   surfaces reuse it.
 
+### R27 — Smooth play is never traded for a faster load
+
+- **Owner, 2026-11-30:** "I'd love if the loading time wasn't so long, but in no case should we ever sacrifice gameplay
+  framerate and stability for loading time. I'd rather wait 2 full minutes for it to load and play smooth after
+  that. I think we can do better on both fronts though."
+- **Ruling:** anything a run can show is built, uploaded and compiled before the veil lifts, even when that makes the
+  load longer — no lazy first-sight compiles, no streaming that can land a stall or a late body in play, no "load
+  faster by deferring work into the fight." Loading gets faster only by doing the same work better: parallel shader
+  compiles, warm caches across launches, preparing the next run while the player sits on the title or Run Over,
+  smaller/denser assets, better ordering. A change that shortens the load and adds a single gameplay hitch is
+  reverted. With R25 (the loading movie itself never hitches) this is the whole loading contract.
+
 ## Decisions the director made that the owner may want to overrule
 
 These are judgment calls inside the owner's vision, made so work can proceed. Each is easy to flip.
