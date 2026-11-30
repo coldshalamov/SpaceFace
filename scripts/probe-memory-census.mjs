@@ -417,6 +417,24 @@ async function threeCensus() {
       out.geometryDuplicationAll = { reachable: total, distinctShapes: byShape.size, distinctAttributeBuffers: glBuffers, attributeSizeHistogram: sizeHist,
         extraCopies: dups.reduce((s3, e) => s3 + e.n - 1, 0), extraGlBuffers: dups.reduce((s3, e) => s3 + (e.n - 1) * e.attrs, 0), top: dups.slice(0, 30) };
     } catch (e) { out.geometryDuplicationAll = String(e); }
+    // ---- CPU copies of vertex data still held, by who could release them: a package geometry has a
+    // release owner (packageCpuDetach, re-decoded on context loss); a procedural one has no source
+    // to re-decode from.
+    try {
+      const seenBuf = new Set(); const cls = { packageHeld: { n: 0, mb: 0 }, packageReleased: { n: 0, mb: 0 }, procedural: { n: 0, mb: 0 } }; const procPaths = new Map(); const pkgHeldPaths = new Map();
+      for (const [g, path] of found.geom) {
+        let bytes = 0; let empty = 0; let attrs = 0;
+        const all = []; for (const k in g.attributes) all.push(g.attributes[k]); if (g.index) all.push(g.index);
+        for (const at of all) { const rec = at.isInterleavedBufferAttribute ? at.data : at; const arr = rec && rec.array; attrs++; if (!arr || !arr.byteLength) { empty++; continue; } if (seenBuf.has(arr.buffer)) continue; seenBuf.add(arr.buffer); bytes += arr.buffer.byteLength; }
+        const marked = !!(g.userData && g.userData.spacefaceCpuDetach);
+        const c = marked ? (empty > 0 && bytes === 0 ? cls.packageReleased : cls.packageHeld) : cls.procedural;
+        c.n++; c.mb += bytes / 1048576;
+        if (bytes > 0) { const m = marked ? pkgHeldPaths : procPaths; const lp = (geomLongPath.get(g) || path).split('.').slice(0, 7).join('.'); const r = m.get(lp) || { path: lp, n: 0, mb: 0 }; r.n++; r.mb += bytes / 1048576; m.set(lp, r); }
+      }
+      const top = (m) => [...m.values()].sort((x, y) => y.mb - x.mb).slice(0, 12).map((r) => ({ ...r, mb: +r.mb.toFixed(2) }));
+      for (const k in cls) cls[k].mb = +cls[k].mb.toFixed(2);
+      out.cpuVertexCopies = { ...cls, proceduralTop: top(procPaths), packageHeldTop: top(pkgHeldPaths) };
+    } catch (e) { out.cpuVertexCopies = String(e); }
     try { out.transmissionTargets = renderer.sfTransmissionTargetStats ? renderer.sfTransmissionTargetStats() : null; } catch (_) {}
     // ---- who re-versions a package texture (needsUpdate) and whether its CPU bytes were already
     // released at that moment: a released texture that is re-versioned cannot upload, so every

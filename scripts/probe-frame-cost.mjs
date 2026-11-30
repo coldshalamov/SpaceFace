@@ -4,6 +4,7 @@
 //   --frame-cost     CPU profile of steady fight, draw census, held-frame resolution experiment
 //   --perf-counters  boots with Tier-1 counters on; per-frame counter deltas + wasted-work ledger (timings distorted)
 //   --drs-ab         pins the dynamic-resolution scale in alternating blocks of the live fight
+//   --bind-probe     who arms the mesh reconcile and how often it runs, in the fight and in its tail; scene-graph census
 //   --owner-ab       Chrome trace of the main thread, one owner class hidden per block, GPU ms per pass
 // The run ends when the requested phases are done.
 // OWNER BASELINE probe (measurement engineer, 2026-11-28). One honest capture of the desktop game as
@@ -52,7 +53,9 @@ const FRAME_COST = argv['frame-cost'] === true;
 const PERF_COUNTERS = argv['perf-counters'] === true;
 const DRS_AB = argv['drs-ab'] === true;
 const OWNER_AB = argv['owner-ab'] === true;
+const BIND_PROBE = argv['bind-probe'] === true; // who arms the mesh reconcile + scene-graph census (scripts/lib/frameCostBindProbe.mjs)
 const FC_PROFILE_S = Number(argv['profile-s'] || 45);
+const FC_DELAY_S = Number(argv["profile-delay-s"] || 12); // live fight seconds before the phases start (170 = the thinned-out tail)
 const ARENAS = String(argv.arenas || 'helios_core,asteroid_mill,cinder_sluice,the_hive,helios_core').split(',').filter(Boolean);
 const WANT = { w: 1536, h: 864, dpr: 1.25 };
 const FIXED_PORT = 41793; // a fixed origin so a named profile keeps its storage between boots
@@ -727,7 +730,7 @@ try {
     report.configInFlight = await readConfig();
     await shot(`round-${START_ROUND}-start`, { wave: START_ROUND });
     let waveSince = Date.now(); let lastWave = null; let lastPhase = null; let cards = 0; let ended = 'wall cap'; let runOvers = 0; let lastCardShot = 0; let lastDraftShot = 0;
-    let fcState = (FRAME_COST || PERF_COUNTERS || DRS_AB || OWNER_AB) ? 'wait' : 'off'; let fcLiveSince = 0; const fcDyn = [];
+    let fcState = (FRAME_COST || PERF_COUNTERS || DRS_AB || OWNER_AB || BIND_PROBE) ? 'wait' : 'off'; let fcLiveSince = 0; const fcDyn = [];
     while (Date.now() < wallCap) {
       const st = await status();
       if (!st) { await sleep(200); continue; }
@@ -769,11 +772,12 @@ try {
       if (fcState !== 'off') {
         if (!(st.phase === 'active' && st.wave >= START_ROUND)) fcLiveSince = 0; else if (!fcLiveSince) fcLiveSince = Date.now();
         if (fcState === 'run') fcDyn.push([Date.now(), st.dyn ?? null, st.wave ?? null, st.phase ?? null]);
-        if (fcState === 'wait' && fcLiveSince && Date.now() - fcLiveSince > 12_000) {
+        if (fcState === 'wait' && fcLiveSince && Date.now() - fcLiveSince > FC_DELAY_S * 1000) {
           fcState = 'run'; mark('frame-cost-start', { wave: st.wave });
           const D = await import('./lib/frameCostDiag.mjs'); const O = await import('./lib/frameCostOwnerAB.mjs'); const flog = (m) => log(`frame-cost: ${m}`);
           report.frameCost = { dyn: fcDyn };
           (async () => {
+            if (BIND_PROBE) { const B = await import('./lib/frameCostBindProbe.mjs'); report.frameCost.bindProbe = await B.runBindProbe({ page, out: OUT, tailAtMs: fcLiveSince + 175_000, log: flog }); }
             if (PERF_COUNTERS) { await D.wasteStart({ page, log: flog }); report.frameCost.counters = await D.runCounters({ page, out: OUT, seconds: FC_PROFILE_S, log: flog }); report.frameCost.waste = await D.wasteStop({ page, out: OUT, log: flog }); }
             if (OWNER_AB) report.frameCost.trace = await O.runTrace({ cdp, out: OUT, log: flog });
             if (DRS_AB) report.frameCost.drsAB = await D.runDrsAB({ page, out: OUT, log: flog });
