@@ -402,7 +402,6 @@ import {
 } from './snapshotFence.js';
 import { getActivePoseFeed } from '../core/simPoseTable.js';
 import { recordPresentedPoseAge, notePoseAgeRebase } from './poseAgeRecorder.js';
-import { createPoseContinuity } from './poseContinuity.js';
 import {
   consumePersistentSubmitUploads,
   createPersistentSubmitLanes,
@@ -31834,25 +31833,7 @@ export const render = {
       world.slotGenerations?.[slot],
     );
     if (!applied) return false;
-    // PERF-02a: the player's hull is the picture's anchor (the chase camera reads this same
-    // drawn position) — when a late pack lands behind the extrapolated guess the raw write
-    // above steps it backwards. Absorb that correction into a healing offset so the drawn
-    // hull only ever continues its own motion. Player row only; every other entity keeps
-    // the raw fence pose.
     const entityId = world.entityIds[slot];
-    // ENGINE slice 3: the lead body (the player's ship) is posed from the fence's lead pair —
-    // the stream's estimated now — instead of the playout-delayed pair every other body uses.
-    if (!currentOnly && entityId && fence && typeof fence.leadActive === 'function' && fence.leadActive(entityId)) {
-      const lead = fence.presentedRawPose(entityId, this._leadPoseScratch || (this._leadPoseScratch = {}), slot);
-      if (lead && Number.isFinite(lead.x) && Number.isFinite(lead.z)) {
-        const lx = Number.isFinite(origin.x) ? origin.x : 0;
-        const lz = Number.isFinite(origin.z) ? origin.z : 0;
-        mesh.position.x = lead.x - lx;
-        mesh.position.z = lead.z - lz;
-        mesh.rotation.y = lead.rot;
-        if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
-      }
-    }
     // ENGINE slice 1: when new history lands, every body (player included) keeps drawing a
     // continuous pose — the fence turns the discontinuity into an offset that heals over ~150 ms
     // instead of snapping from a coast guess to the true pose. Interpolation-only frames pass raw.
@@ -31869,29 +31850,6 @@ export const render = {
         mesh.rotation.y = blend.yaw;
         if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
       }
-    }
-    if (entityId && this.state && entityId === this.state.playerId) {
-      const cont = this._poseContinuity || (this._poseContinuity = createPoseContinuity());
-      if (this._poseContinuityEpoch !== snapshot.poseEpoch) {
-        cont.clear();
-        this._poseContinuityEpoch = snapshot.poseEpoch;
-      }
-      const scratch = this._poseContinuityScratch
-        || (this._poseContinuityScratch = { x: 0, z: 0, yaw: 0 });
-      const ox = Number.isFinite(origin.x) ? origin.x : 0;
-      const oz = Number.isFinite(origin.z) ? origin.z : 0;
-      cont.sample(
-        entityId,
-        mesh.position.x + ox,
-        mesh.position.z + oz,
-        mesh.rotation.y,
-        getWorldFrame().dt,
-        scratch,
-      );
-      mesh.position.x = scratch.x - ox;
-      mesh.position.z = scratch.z - oz;
-      mesh.rotation.y = scratch.yaw;
-      if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
     }
     const attachedRow = this.state?.entities?.get(world.entityIds[slot]);
     if (attachedRow?.data?.warmFreighterVisualPose) {
@@ -35096,10 +35054,6 @@ export const render = {
     if (holdOpeningPicture) this._beginWorldFrame(frameDt, true);
     if (!holdOpeningPicture) {
       if (this._snapshotFence) {
-        // ENGINE slice 3: the ship the camera rides is drawn at the stream's estimated now.
-        if (typeof this._snapshotFence.setLeadEntity === 'function') {
-          this._snapshotFence.setLeadEntity(this.state && this.state.mode === 'flight' ? this.state.playerId : -1);
-        }
         this._snapshotPresentationAlpha = this._snapshotFence.samplePresentationAlpha(
           this._presentationFrameDt,
           this.state ? this.state.accumulator : 0,
@@ -35109,7 +35063,7 @@ export const render = {
         );
         this._snapshotPresentationSequence = this._snapshotFence.sequence;
         if (typeof this._snapshotFence.beginBlendFrame === 'function') {
-          this._snapshotFence.beginBlendFrame(this._presentationFrameDt);
+          this._snapshotFence.beginBlendFrame();
         }
       }
       // ONE WORLD CLOCK: the fence has just chosen the moment this frame draws. Everything
@@ -35136,8 +35090,8 @@ export const render = {
           ? pm.position
           : null;
         tryPresentedCall(this, 'camera-follow', () => {
-          this.cam.follow(cameraFrameDt, alpha, presented, this._cameraClearanceAt);
-          this._updateCameraOccluders(frameDt);
+          this.cam.follow(worldFrame.dt, alpha, presented, this._cameraClearanceAt);
+          this._updateCameraOccluders(worldFrame.dt);
         });
       }
     } else if (this.state && this.state.render) {

@@ -503,3 +503,36 @@ test('ship micro-motion: new game discards deferred player intent from the prior
     assert.equal(mesh.userData.hull.position.x, 0, 'the new hull does not inherit the old run’s clamp kick');
   } finally { tracker.unbindEvents(); }
 });
+
+test('ship micro-motion: zero world dt does not advance recoil or death spiral springs', () => {
+  const tracker = createShipMicroMotionTracker();
+  const mesh = createMockMesh();
+  const entity = { id: 42, vel: { x: 50, z: 0 }, flags: {} };
+  tracker.updateCraftMicroMotion(entity, mesh, 1.0, 0.016);
+  tracker.onFire({ ownerId: 42, weaponId: 'railgun_heavy', hardpointIdx: 0 });
+  tracker.updateCraftMicroMotion(entity, mesh, 1.016, 0.016);
+  const rec = tracker.peekRecord(42);
+  const recoilX = rec.recoilX;
+  const recoilVelX = rec.recoilVelX;
+  const hullX = mesh.userData.hull.position.x;
+  tracker.updateCraftMicroMotion(entity, mesh, 1.016, 0);
+  tracker.updateCraftMicroMotion(entity, mesh, 1.016, 0);
+  assert.equal(rec.recoilX, recoilX, 'recoil spring does not integrate while the world is held');
+  assert.equal(rec.recoilVelX, recoilVelX, 'recoil velocity does not integrate while the world is held');
+  assert.equal(mesh.userData.hull.position.x, hullX, 'hull offset is frozen');
+
+  const wreckMesh = {
+    rotation: { x: 0, y: 0, z: 0 },
+    scale: { x: 1, y: 1, z: 1, set(x, y, z) { this.x = x; this.y = y; this.z = z; } },
+    userData: {},
+    children: [],
+  };
+  const wreck = { id: 77, type: 'wreck', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, data: {} };
+  tracker.updateDeathSpiral(wreck, wreckMesh, 2.0, 0.016);
+  const wreckRec = tracker.peekRecord(77);
+  const spiralT0 = wreckRec.spiralT0;
+  const yaw = wreckMesh.rotation.y;
+  tracker.updateDeathSpiral(wreck, wreckMesh, 2.0, 0);
+  assert.equal(wreckRec.spiralT0, spiralT0, 'death spiral clock does not advance while the world is held');
+  assert.equal(wreckMesh.rotation.y, yaw, 'death spiral pose is frozen');
+});

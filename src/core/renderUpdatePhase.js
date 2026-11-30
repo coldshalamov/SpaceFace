@@ -11,7 +11,7 @@ import { shouldFreezeFlightSubmit, shouldPresentPausedPhotoFrame } from './prese
 import { publishSceneTruthPlayStep } from '../testing/sceneTruthHook.js';
 import { presentProExperiencesFrame, releaseProExperiencesPresentation } from '../features/proExperiencesBrowser.js';
 import { attachSectorDimmer, applySectorDimmer } from '../render/sectorDimmer.js';
-import { beginWorldFrame } from '../render/worldFrame.js';
+import { beginWorldFrame, getWorldFrame } from '../render/worldFrame.js';
 
 installNpcJobLiveSignatureDraw(liveVfx);
 import {
@@ -138,6 +138,7 @@ export function runRenderUpdatePhase({
     }
   }
   let renderError = null;
+  const worldFrameBeforeRender = getWorldFrame().frame;
   try {
     // Photo advances only its camera controls. Every world presenter inside prepareFrame gets
     // zero elapsed time, even the lanes that do not multiply their delta by timeScale.
@@ -152,14 +153,16 @@ export function runRenderUpdatePhase({
   } finally {
     renderMs += clock() - t;
   }
+  const frameWorld = getWorldFrame();
+  const worldFrameDt = frameWorld.frame !== worldFrameBeforeRender ? frameWorld.dt : presentDt;
 
   let vfxError = null;
   t = clock();
   const updateVfx = !photoFrame && render?._contextLost !== true;
   if (updateVfx) {
-    // prepareFrame has just sampled the snapshot fence: ships are posed at its presented time and
-    // the player's ship at its lead time. Bolts, combat actors and impact cues take those same
-    // clocks now, so the weapon presenter below draws them on the frame the ships are on.
+    // prepareFrame has just sampled the snapshot fence: the player's ship and every other body are
+    // posed at its one presented time. Bolts, combat actors and impact cues take that same clock
+    // now, so the weapon presenter below draws them on the frame the ships are on.
     if (splitRender && renderedPreparedScene) {
       try { presentationFrame?.presentCombatOnDrawnClock?.(); }
       catch (err) { vfxError = err; }
@@ -170,7 +173,7 @@ export function runRenderUpdatePhase({
     catch (err) { vfxError ||= err; }
     // One cosmetic lane failing cannot suppress the existing detonation presenter either.
     if (vfx && typeof vfx.update === 'function') {
-      try { vfx.update(presentDt, state); }
+      try { vfx.update(worldFrameDt, state); }
       catch (err) { vfxError ||= err; }
     }
   }
@@ -200,7 +203,7 @@ export function runRenderUpdatePhase({
 
   let feelError = null;
   let uiError = null;
-  const overlayErrors = runFeelAndUi({ feel, ui, frameDt: presentDt, feelFrameDt: photoFrame ? 0 : presentDt,
+  const overlayErrors = runFeelAndUi({ feel, ui, frameDt: presentDt, feelFrameDt: photoFrame ? 0 : worldFrameDt,
     state, record, clock });
   feelError = overlayErrors.feelError;
   uiError = overlayErrors.uiError;

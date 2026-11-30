@@ -54,8 +54,6 @@ export const PLAYOUT_CATCHUP_RATE_MAX = 1.25;
 /** Phase error at which catch-up starts to exceed the ordinary +20 % servo, and where it saturates. */
 const PLAYOUT_CATCHUP_START_S = 0.08;
 const PLAYOUT_CATCHUP_FULL_S = 0.4;
-/** The player's ship plays this far behind the stream's estimated now (one tick of reserve). */
-const PLAYER_LEAD_RESERVE_S = 1 / 60;
 /** How fast the widened catch-up/settle share may change (rate units per second). */
 const PLAYOUT_CATCHUP_SLEW_PER_S = 1.5;
 /** Ahead of target (after a coast), the clock may slow to this rate as the error grows to FULL. */
@@ -63,13 +61,13 @@ const PLAYOUT_SETTLE_RATE_MIN = 0.8;
 /** A dry commit counts only when the clock overran the newest sample by less than this. */
 const PLAYOUT_DRY_DEPTH_S = 0.05;
 /**
- * Adaptive playout delay (33–100 ms, start 50 ms). The target moment is the newest pack's
- * sim time minus this delay; the delay grows when the buffer runs dry (the presented clock
- * reached the newest sample before the next pack arrived) and shrinks while history shows
- * comfortable headroom. This is the number the player feels as input latency, so it is
- * bounded and measured, never unbounded.
+ * Adaptive playout delay (about 18–100 ms in a healthy stream, start 50 ms). The target moment is the
+ * newest pack's sim time minus this delay; the delay grows when the buffer runs dry (the
+ * presented clock reached the newest sample before the next pack arrived) and shrinks while
+ * history shows comfortable headroom. This is the number the player feels as input latency,
+ * so it is bounded and measured, never unbounded.
  */
-export const PLAYOUT_DELAY_MIN_S = 0.033;
+export const PLAYOUT_DELAY_MIN_S = 1 / 60 + 0.001;
 export const PLAYOUT_DELAY_MAX_S = 0.1;
 export const PLAYOUT_DELAY_START_S = 0.05;
 const PLAYOUT_CONFIGURED_MS = Object.freeze({
@@ -83,10 +81,11 @@ const PLAYOUT_CONFIGURED_MS = Object.freeze({
  * every arrival; a 100 ms reserve leaves the presented moment past the newest sample for part
  * of every cycle at 60 fps and drains to ~19 ms at 12.3 fps. The floor therefore tracks the
  * worst recent pack interval plus a margin, and the effective ceiling grows with it. The
- * configured 33–100 ms band remains the advertised envelope; `playoutDelayMaxMs` reports the
- * effective ceiling in the trace.
+ * configured healthy floor keeps a tick plus a small jitter margin in reserve; sparse or
+ * jittery streams raise the floor from their measured cadence. `playoutDelayMaxMs` reports
+ * the effective ceiling in the trace.
  */
-const PLAYOUT_DELAY_INTERVAL_MARGIN_S = 0.015;
+const PLAYOUT_DELAY_INTERVAL_MARGIN_S = 0.002;
 const PLAYOUT_DELAY_DYNAMIC_HEADROOM_S = 0.03;
 const PLAYOUT_INTERVAL_RING = 32;
 /** A forward gap is a delta beyond this multiple of the learned reply interval (and the re-seat floor). */
@@ -115,14 +114,11 @@ const PLAYOUT_RATE_FAST = 1.08;
 const PLAYOUT_RATE_SLOW = 0.8;
 /** A measured stream rate below this is a slow stream (it re-seeds the rate quickly on recovery). */
 const PLAYOUT_SLOW_STREAM_RATE = 0.8;
-/** The player-lead clock's servo bounds around the same stream rate (it shares the world's pace). */
-const PLAYER_LEAD_RATE_SLOW = 0.85;
-const PLAYER_LEAD_RATE_FAST = 1.25;
 /** Applied-delay easing horizon (the target itself is bounded and moves in small steps). */
 const PLAYOUT_DELAY_TAU_S = 0.08;
 /**
  * A healthy applied lead above this eases the adaptive delay back down; a lead below the
- * 33 ms floor (or a dry commit) grows it. The comfort point sits below the max so a spike
+ * effective floor (or a dry commit) grows it. The comfort point sits below the max so a spike
  * in arrival jitter raises the delay without parking it at the 100 ms ceiling.
  */
 const PLAYOUT_DELAY_COMFORT_S = 0.055;
@@ -668,17 +664,9 @@ export function createSnapshotFence(options = {}) {
   let blendSeenSequence = -1;
   let blendPrevValid = false;
   const blendPrevPair = { a: -1, b: -1, alpha: 1 };
-  // Player lead (ENGINE slice 3): the body the camera rides is drawn at the stream's estimated
-  // "now" instead of now − playout delay, so the ship and the view answer the stick a whole playout
-  // delay sooner. Every other body keeps the delayed, interpolated presentation.
-  let leadEntityId = -1;
-  let leadValid = false;
-  let leadTimeS = NaN;
-  let blendPrevLeadS = NaN;
-  let blendPrevLeadValid = false;
-  const leadPair = { a: -1, b: -1, alpha: 1 };
-  const blendPrevLeadPair = { a: -1, b: -1, alpha: 1 };
-  const pairFor = (id) => (leadValid && id === leadEntityId ? leadPair : presentedPair);
+  // ONE PRESENTED MOMENT: the player's ship uses the same bracket pair and clock as every
+  // other body; identity never selects a separate time stream.
+  const pairFor = () => presentedPair;
   const blendScratch = { x: 0, y: 0, z: 0, qy: 0, qw: 1, rot: 0, t: 1, index: -1, prev: -1 };
   function blendDrawnPoseInto(entityId, generation, x, z, yaw, out, slotHint) {
     const id = entityId >>> 0;
@@ -707,9 +695,7 @@ export function createSnapshotFence(options = {}) {
         rec.oyaw = Math.abs(dyaw) > BLEND_YAW_JUMP_RAD && Math.abs(dyaw) < Math.PI * 0.75 ? dyaw : 0;
         rec.wyaw = 0;
       } else if (blendHistoryChanged && blendPrevValid) {
-        const was = id === leadEntityId
-          ? (blendPrevLeadValid ? rawPoseForPair(blendPrevLeadPair, id, blendScratch, slotHint) : null)
-          : rawPoseForPair(blendPrevPair, id, blendScratch, slotHint);
+        const was = rawPoseForPair(blendPrevPair, id, blendScratch, slotHint);
         if (was) {
           const dx = was.x - rec.rx;
           const dz = was.z - rec.rz;
@@ -758,17 +744,16 @@ export function createSnapshotFence(options = {}) {
   }
 
   const fence = {
-    /** Start one drawn frame for correction blending; `dt` is the presented frame delta (s). */
-    beginBlendFrame(dt) {
+    /** Start one drawn frame for correction blending; the heal clock is the presented delta. */
+    beginBlendFrame() {
       blendFrame++;
-      blendDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 0;
+      const presentedDelta = Number.isFinite(blendPrevPresentedS) && Number.isFinite(presentedTime)
+        ? presentedTime - blendPrevPresentedS : 0;
+      blendDt = presentedDelta > 0 ? Math.min(presentedDelta, 0.25) : 0;
       // Where the history now says each body was at the previous drawn moment.
       blendPrevValid = blendHistoryChanged && presentedValid && Number.isFinite(blendPrevPresentedS)
         && resolveBracketInto(blendPrevPresentedS, 1, blendPrevPair) !== undefined
         && blendPrevPair.b >= 0;
-      blendPrevLeadValid = blendHistoryChanged && leadValid && Number.isFinite(blendPrevLeadS)
-        && resolveBracketInto(blendPrevLeadS, 1, blendPrevLeadPair) !== undefined
-        && blendPrevLeadPair.b >= 0;
       if ((blendFrame & 255) === 0) {
         for (const [id, rec] of drawnRecords) if (rec.frame < blendFrame - 256) drawnRecords.delete(id);
       }
@@ -787,11 +772,6 @@ export function createSnapshotFence(options = {}) {
       if (pose) pose.valid = true;
       return pose;
     },
-    /** The body drawn at the stream's "now" (the player's ship); -1 disables the lead. */
-    setLeadEntity(entityId) { leadEntityId = Number.isFinite(entityId) && entityId >= 0 ? (entityId >>> 0) : -1; },
-    get leadEntityId() { return leadEntityId; },
-    /** True when the lead body is drawn from the lead pair this frame. */
-    leadActive(entityId) { return leadValid && (entityId >>> 0) === leadEntityId; },
     /** Forget every drawn record (epoch change, session reset). */
     clearDrawnPoses() { drawnRecords.clear(); },
     /** Current correction offset magnitude for an id (tests/probes). */
@@ -852,9 +832,9 @@ export function createSnapshotFence(options = {}) {
       // E1 adaptive playout delay. The pack that just landed prices the delay the viewer
       // ACTUALLY experienced: the trough of the applied lead since the previous commit.
       // Reading the headroom at landing time overstates it by the pack's own advance (and
-      // a coalesced burst prices the same gap once). A trough below the 33 ms floor means
+      // a coalesced burst prices the same gap once). A trough below the effective floor means
       // history ran dry; a comfortable trough above the band eases the delay back down.
-      // The adjustment is bounded in both directions, so the delay never leaves [33, 100].
+      // The adjustment is bounded in both directions, so the delay stays inside the effective band.
       if (Number.isFinite(buffer.simTime) && presentedValid && Number.isFinite(presentedTime)) {
         if (buffer.poseEpoch !== presentedEpoch) {
           clearPresentedPair();
@@ -962,8 +942,6 @@ export function createSnapshotFence(options = {}) {
      */
     presentedSampleToken(slot, entityId) {
       if (!presentedValid || !presentedPair || presentedPair.b < 0) return 0;
-      // The lead body moves on its own clock every frame: always re-pose it.
-      if (leadValid && (entityId >>> 0) === leadEntityId) return ((blendFrame * 2654435761) >>> 0) || 1;
       const b = buffers[presentedPair.b];
       if (!b || !b.sealed) return 0;
       const rowB = slot >= 0
@@ -1291,31 +1269,9 @@ export function createSnapshotFence(options = {}) {
       presentedSnapshotTime = current.simTime;
       presentedValid = true;
       const alpha = this.resolvePresentedBracket(presentedTime, fallbackAlpha);
-      // Player lead: the wall-paced estimate of the newest moment, never behind the presented
-      // clock, never more than the coast window past the newest pack. Monotone: it never rewinds.
-      blendPrevLeadS = leadValid ? leadTimeS : NaN;
-      leadValid = false;
-      if (leadEntityId >= 0 && (reset || gapReset)) leadTimeS = NaN;
-      if (leadEntityId >= 0 && Number.isFinite(presentedTime)) {
-        let target = estimatedSimNowS(current) - PLAYER_LEAD_RESERVE_S;
-        if (target < presentedTime) target = presentedTime;
-        const prevLead = Number.isFinite(leadTimeS) ? leadTimeS : target;
-        // Its own wall-paced clock: the measured stream rate with a bounded servo toward the target
-        // (PLAYER_LEAD_RATE_SLOW..FAST), so a reply landing early or late bends its speed instead of holding it.
-        const err = target - prevLead;
-        const corr = Math.max(PLAYER_LEAD_RATE_SLOW - 1, Math.min(PLAYER_LEAD_RATE_FAST - 1, err / PLAYOUT_CORRECTION_TAU_S));
-        // Past the newest pack the lead eases off exactly like the presented clock, so a long
-        // silence glides the ship to rest instead of running it into the coast cap and holding.
-        const leadCoastS = prevLead - current.simTime;
-        const leadEase = leadCoastS > 0 ? Math.max(COAST_CLOCK_RATE_MIN, Math.exp(-leadCoastS / COAST_CLOCK_TAU_S)) : 1;
-        let next = prevLead + elapsed * presentationRate * (1 + corr) * leadEase;
-        if (next < presentedTime) next = presentedTime;
-        if (next < prevLead) next = prevLead;
-        if (next > current.simTime + PRESENTATION_EXTRAPOLATION_S) next = Math.max(prevLead, current.simTime + PRESENTATION_EXTRAPOLATION_S);
-        leadTimeS = next;
-        resolveBracketInto(leadTimeS, 1, leadPair);
-        leadValid = leadPair.b >= 0;
-      }
+      // ONE PRESENTED MOMENT: no independent wall-paced player clock is advanced here.
+      // The playout reserve stays deep enough to keep a real interpolation bracket, bounded
+      // extrapolation covers jitter, and the player, enemies, bolts and targeting read one moment.
       // The fence's sequence reads as the PRESENTED bracket's commit sequence while a
       // presented sample is active: the pose-apply compares this against the served
       // snapshot's sequence to choose the presented alpha (renderer contract, unchanged).
@@ -1447,13 +1403,11 @@ export function createSnapshotFence(options = {}) {
     /** The presented sim time the meshes are drawn at (NaN before the first presented sample). The WorldFrame's t: src/render/worldFrame.js. */
     get presentedTimeS() { return presentedValid ? presentedTime : NaN; },
     /**
-     * The sim time the lead body (the player's ship) is drawn at: the stream's estimated now.
-     * Falls back to the presented time while no lead body is active, so one read always names the
-     * moment the player's own ship, muzzle and bolts belong to.
+     * The sim time the player's ship, muzzle and bolts belong to. There is no separate lead:
+     * this is the one presented moment every body uses.
      */
     get leadTimeS() {
-      if (!presentedValid) return NaN;
-      return leadValid && Number.isFinite(leadTimeS) ? leadTimeS : presentedTime;
+      return presentedValid ? presentedTime : NaN;
     },
     /** Identity-map rebuilds across every ring buffer (diagnostic; a stale fast pack scans). */
     get indexRebuildCount() {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
+import { beginWorldFrame } from '../src/render/worldFrame.js';
 
 function phase() {
   const calls = [];
@@ -190,4 +191,34 @@ test('context loss during prepare skips subsequent GPU-facing updates', () => {
   assert.equal(runRenderUpdatePhase({ ...ctx, frameDt: 1 / 60, presentationFrame: frame }), true);
   assert.equal(frame.worldSubmitted, false);
   assert.deepEqual(ctx.calls, ['prepare', 'feel', 'ui']);
+});
+
+test('vfx and feel advance by the presented world-frame delta, not the wall present delta', () => {
+  const ctx = phase();
+  const seen = { vfx: [], feel: [], ui: [] };
+  ctx.vfx.update = (dt) => { seen.vfx.push(dt); ctx.calls.push('vfx'); };
+  ctx.feel.frame = (dt) => { seen.feel.push(dt); ctx.calls.push('feel'); };
+  ctx.ui.frame = (dt) => { seen.ui.push(dt); ctx.calls.push('ui'); };
+  beginWorldFrame({ wallDt: 1 / 60, presentedS: 5, leadS: 5, jumped: true });
+  ctx.render.prepareFrame = () => {
+    beginWorldFrame({ wallDt: 0.1, presentedS: 5.02, leadS: 5.02 });
+    ctx.calls.push('prepare');
+    return true;
+  };
+
+  runRenderUpdatePhase({ ...ctx, alpha: 1, frameDt: 0.1, presentationFrame: { presentElapsedS: 0.1 } });
+
+  assert.equal(seen.vfx.length, 1); assert.ok(Math.abs(seen.vfx[0] - 0.02) < 1e-9, 'vfx integrates the presented world step');
+  assert.equal(seen.feel.length, 1); assert.ok(Math.abs(seen.feel[0] - 0.02) < 1e-9, 'feel integrates the presented world step');
+  assert.deepEqual(seen.ui, [0.1], 'ui remains wall-clocked');
+
+  ctx.render.prepareFrame = () => {
+    beginWorldFrame({ wallDt: 0.1, presentedS: 5.02, leadS: 5.02 });
+    ctx.calls.push('prepare');
+    return true;
+  };
+  runRenderUpdatePhase({ ...ctx, alpha: 1, frameDt: 0.1, presentationFrame: { presentElapsedS: 0.1 } });
+  assert.equal(seen.vfx[1], 0, 'a held presented clock gives vfx zero dt');
+  assert.equal(seen.feel[1], 0, 'a held presented clock gives feel zero dt');
+  assert.deepEqual(seen.ui, [0.1, 0.1], 'ui still advances on the wall clock');
 });

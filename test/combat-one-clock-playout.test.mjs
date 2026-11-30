@@ -9,7 +9,7 @@
 // Contract, at 60 / 90 / 144 Hz display:
 //   - a flying bolt holds still on at most 2 % of frames;
 //   - bolts sit on the same presented moment as the ship they belong with: the player's bolts on
-//     the lead clock that draws the player's ship, everyone else's on the fence presented clock;
+//     the one fence clock that draws the player's ship and everyone else at the same moment;
 //   - the muzzle cue fires the frame its bolt appears, and the hit cue the frame its bolt is gone.
 //
 // COMBAT_CLOCK_TABLE=1 prints the measured table.
@@ -123,7 +123,6 @@ function measure(hz, {
   const steps = Math.ceil(seconds * 60) + 30;
   const arrivals = arrivalSchedule(steps, seed, silence, block);
   const fence = createSnapshotFence({ capacity: 4 });
-  fence.setLeadEntity(PLAYER);
   const writer = createCombatDrawPacketWriter(null, { capacity: 256 });
   const fill = createProjectileDrawWriter();
   const view = createCommittedCombatFrameView();
@@ -338,7 +337,7 @@ test('a delivery silence long enough to re-seat the fence leaves the fight on it
   const result = measure(90, { silence: [3, 5.6], measureFrom: 6.2 });
   assert.ok(result.hits > 10 && result.fires > 10);
   assert.ok(Math.abs(result.playerGap.mean) < 0.01 && result.playerGap.sd < 0.01,
-    `player bolts back on the lead clock (${result.playerGap.mean} ms, sd ${result.playerGap.sd})`);
+    `player bolts stay on the one presented clock (${result.playerGap.mean} ms, sd ${result.playerGap.sd})`);
   assert.ok(Math.abs(result.otherGap.mean) < 0.01 && result.otherGap.sd < 0.01);
   assert.ok(result.holdPct <= 2);
   assert.equal(result.hitsOffFrame, 0);

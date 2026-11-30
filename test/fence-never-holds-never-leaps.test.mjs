@@ -53,7 +53,7 @@ function run({ silenceMs = 0, burstMs = 0 }) {
     }
     const alpha = fence.samplePresentationAlpha(wdt, 0, DT, 1, wdt);
     applySnapshotPoseToMesh(mesh, fence.latestSnapshot(), ID, { x: 0, z: 0 }, fence.previousSnapshot(), alpha);
-    fence.beginBlendFrame(wdt);
+    fence.beginBlendFrame();
     const drawn = fence.blendDrawnPose(ID, 0, mesh.position.x, mesh.position.z, mesh.rotation.y, scratch);
     if (prev) {
       const sx = drawn.x - prev[0];
@@ -111,9 +111,8 @@ test('an 800 ms backlog is too deep to close near 1x: it re-seats once and the d
 // ENGINE slice 3 — the player's ship (the lead body) is drawn at the stream's estimated now, a
 // whole playout delay ahead of the interpolated world. Through a silence it holds with the world
 // (same coast bound) and never steps back or leaps.
-test('the lead body plays ahead of the delayed world by about the playout delay, smoothly', () => {
+test('the player and every other body are drawn at one presented moment', () => {
   const fence = createSnapshotFence({ capacity: 4 });
-  fence.setLeadEntity(ID);
   const OTHER = 9;
   let sim = 0;
   const pack = () => {
@@ -126,26 +125,53 @@ test('the lead body plays ahead of the delayed world by about the playout delay,
   let prev = null;
   let maxStillMs = 0;
   let still = 0;
-  let lead = [];
   for (let frame = 0; frame < FPS * 6; frame++) {
     const silent = frame >= FPS * 3 && frame < FPS * 3 + 45; // a 1500 ms worker silence
     if (!silent) { sim += 2 * DT; pack(); }
     fence.samplePresentationAlpha(wdt, 0, DT, 1, wdt);
-    fence.beginBlendFrame(wdt);
+    fence.beginBlendFrame();
     const me = fence.presentedRawPose(ID, {});
     const other = fence.presentedRawPose(OTHER, {});
-    assert.ok(fence.leadActive(ID) && !fence.leadActive(OTHER));
+    assert.equal(fence.leadTimeS, fence.presentedTimeS, 'combat and the player read the presented moment');
+    assert.ok(Math.abs(me.x - other.x) < 1e-6,
+      `player and enemy positions name the same moment (${me.x} vs ${other.x})`);
     const d = fence.blendDrawnPose(ID, 0, me.x, me.z, me.rot, {});
-    if (frame > FPS * 2 && !silent) lead.push(me.x - other.x);
     if (prev !== null && frame > FPS) {
       if (d.x - prev < 0.01) { still += wdt * 1000; maxStillMs = Math.max(maxStillMs, still); } else still = 0;
-      assert.ok(d.x - prev > -1e-6, `the lead body never steps back (frame ${frame})`);
+      assert.ok(d.x - prev > -1e-6, `the player never steps back (frame ${frame})`);
     }
     prev = d.x;
   }
-  lead.sort((a, b) => a - b);
-  const p50 = lead[lead.length >> 1];
-  const delayMs = fence.getPlayoutDiagnostics().playoutDelayMs;
-  assert.ok(p50 > SPEED * 0.02, `the lead body plays ahead of the world (${p50.toFixed(1)} wu, delay ${delayMs.toFixed(0)} ms)`);
-  assert.ok(maxStillMs <= 1500 - 150, `the lead body held ${maxStillMs} ms of a 1500 ms silence`);
+  assert.ok(maxStillMs <= 1500 - 150, `the player held ${maxStillMs} ms of a 1500 ms silence`);
+});
+
+test('correction blend healing is frozen when the presented clock does not advance', () => {
+  const fence = createSnapshotFence({ capacity: 4 });
+  const write = (sim, x) => {
+    const s = fence.beginPack(1, sim, 0);
+    s.write(ID, 0, x, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0);
+    fence.commit();
+  };
+  write(0, 0);
+  fence.samplePresentationAlpha(DT, 0, DT, 1, DT);
+  fence.beginBlendFrame();
+  let pose = fence.presentedRawPose(ID, {});
+  fence.blendDrawnPose(ID, 0, pose.x, pose.z, pose.rot, {});
+  // Simulate the previously drawn pose disagreeing with the history that arrives next:
+  // the new pack's re-evaluation at the last drawn moment must become a correction offset.
+  fence.blendDrawnPose(ID, 0, pose.x + 2, pose.z, pose.rot, {});
+
+  write(DT, 0);
+  fence.samplePresentationAlpha(DT, 0, DT, 1, DT);
+  fence.beginBlendFrame();
+  pose = fence.presentedRawPose(ID, {});
+  fence.blendDrawnPose(ID, 0, pose.x, pose.z, pose.rot, {});
+  const offset = fence.drawnOffset(ID);
+  assert.ok(offset > 0, 'the new history created a correction offset');
+
+  fence.samplePresentationAlpha(0, 0, DT, 1, 0);
+  fence.beginBlendFrame();
+  pose = fence.presentedRawPose(ID, {});
+  fence.blendDrawnPose(ID, 0, pose.x, pose.z, pose.rot, {});
+  assert.equal(fence.drawnOffset(ID), offset, 'zero presented dt means zero blend healing');
 });

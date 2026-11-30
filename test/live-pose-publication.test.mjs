@@ -250,7 +250,7 @@ function rebuildFlightFixture() {
   // pack, then the whole world holds. At 390 wu/s that is a real but bounded lead.
   assert.ok(before.drawn > player.pos.x + 15, 'stall must reach real forward extrapolation');
   assert.ok(before.drawn < player.pos.x + 390 * 0.1 + 1, 'the coast is bounded near 100 ms of travel');
-  return { owner, state, player, npc, world, fence, publish, draw, before };
+  return { owner, state, player, npc, world, fence, publish, draw, before, mesh };
 }
 
 test('a stalled same-life worker rebuild keeps the drawn player ahead of the recovering tick', () => {
@@ -295,4 +295,32 @@ test('a reused player ID or hard lifecycle boundary reseats even during an extra
     const after = draw();
     assert.deepEqual([after.raw, after.drawn], [806, 806], boundary);
   }
+});
+
+test('the player pose has one writer: the fence blend is the final pose authority', () => {
+  const { world, fence, draw, mesh } = rebuildFlightFixture();
+  let blendWrites = 0;
+  let blended = null;
+  const originalBlend = fence.blendDrawnPose.bind(fence);
+  fence.blendDrawnPose = (entityId, generation, x, z, yaw, out, slotHint) => {
+    const result = originalBlend(entityId, generation, x, z, yaw, out, slotHint);
+    blendWrites++;
+    blended = { x: out.x, z: out.z, yaw: out.yaw };
+    return result;
+  };
+  let leadPoseReads = 0;
+  const originalRawPose = fence.presentedRawPose.bind(fence);
+  fence.presentedRawPose = (...args) => {
+    leadPoseReads++;
+    return originalRawPose(...args);
+  };
+
+  assert.equal(draw().drawn, mesh.position.x);
+  assert.equal(blendWrites, 1, 'the fence continuity owner runs exactly once for the player row');
+  assert.ok(blended, 'the player row took the fence continuity path');
+  assert.equal(mesh.position.x, blended.x, 'no later smoother rewrites the blended x pose');
+  assert.equal(mesh.position.z, blended.z, 'no later smoother rewrites the blended z pose');
+  assert.equal(mesh.rotation.y, blended.yaw, 'no later smoother rewrites the blended yaw pose');
+  assert.equal(leadPoseReads, 0, 'no separate player lead pose read remains in the pose writer');
+  assert.equal(fence.leadTimeS, fence.presentedTimeS, 'player and world share one presented moment');
 });

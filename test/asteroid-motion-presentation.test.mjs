@@ -248,3 +248,27 @@ test('asteroid motion: pebbles visibly out-turn mountains with identical spin se
   const ratio = pebbleTurn / mountainTurn;
   assert.ok(ratio > 4.4 && ratio < 4.7, `pebble out-turns mountain: ${ratio.toFixed(2)}x`);
 });
+
+test('asteroid motion: zero world dt does not advance the contact shove spring', () => {
+  const tracker = createAsteroidMotionTracker();
+  const mesh = createMockAsteroidMesh();
+  const asteroid = {
+    id: 'ast_shove_zero', type: 'asteroid', radius: 10, mass: 1000,
+    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+  };
+  tracker.updateAsteroidMotion(asteroid, mesh, 1.0, 0.016);
+  tracker.onImpact({
+    aId: 'ast_shove_zero', bId: 99, dp: 9000,
+    normal: { x: 1, z: 0 }, pos: { x: 8, z: 0 },
+  });
+  tracker.updateAsteroidMotion(asteroid, mesh, 1.016, 0.016);
+  const body = mesh.userData.asteroidBody;
+  const x = body.position.x;
+  const z = body.position.z;
+  const rx = body.rotation.x;
+  tracker.updateAsteroidMotion(asteroid, mesh, 1.016, 0);
+  tracker.updateAsteroidMotion(asteroid, mesh, 1.016, 0);
+  assert.equal(body.position.x, x, 'rock shove does not creep while the world is held');
+  assert.equal(body.position.z, z, 'rock shove z does not creep while the world is held');
+  assert.equal(body.rotation.x, rx, 'rock tumble does not advance while the world is held');
+});

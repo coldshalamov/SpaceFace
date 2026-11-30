@@ -15754,6 +15754,18 @@ export const vfx = {
     return anyLit;
   },
 
+  _projectileSmokeCadenceStep(bodyRec, entityId, dt) {
+    if (!bodyRec) return false;
+    const smokeIntervalS = 0.05;
+    if (!Number.isFinite(bodyRec.smokeAccS) || bodyRec.reset) {
+      bodyRec.smokeAccS = ((entityId >>> 0) % 3) * (smokeIntervalS / 3);
+    }
+    bodyRec.smokeAccS += Math.max(0, dt);
+    if (bodyRec.smokeAccS < smokeIntervalS) return false;
+    bodyRec.smokeAccS %= smokeIntervalS;
+    return true;
+  },
+
   _emitProjectileTrails(dt) {
     if (!this._scene) return false;
     resetProjectileTrailDiag(this._projectileTrailDiag);
@@ -15788,7 +15800,10 @@ export const vfx = {
       // painted while the body is on the glass.
       if (!this._projectileTrailOnFrame(e)) continue;
       if (plan.mode === 'propelled') {
-        plan.emitSmoke = ((this._projectileTrailFrameIndex + i) % 3) === 0;
+        // Smoke is time-cadenced (20 Hz), not frame-cadenced: a 30 Hz present must not halve
+        // the wake density. The accumulator rides the projectile body record, so it dies with
+        // the shot and each round keeps a stable phase offset instead of pulsing in lockstep.
+        plan.emitSmoke = this._projectileSmokeCadenceStep(bodyRec, e.id, dt);
       }
       const playerExceptional = e.ownerId === this.state.playerId ? exceptionalSpeed : 0;
       if (this._executeProjectileTrailPlan(plan, diag, playerExceptional)) anySpawned = true;

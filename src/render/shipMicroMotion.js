@@ -1798,7 +1798,8 @@ export function createShipMicroMotionTracker() {
     if (!hull) return;
 
     const reducedMotion = options.motionReduce === true;
-    const dt = Math.min(0.05, Math.max(0.001, frameDt));
+    const dt = Math.min(0.05, Math.max(0, Number.isFinite(frameDt) ? frameDt : 0));
+    if (dt <= 0) return;
     const rec = getRecord(entity.id);
     rec.frameSim = simTime;
     const isPlayer = options.playerId != null ? entity.id === options.playerId : entity.isPlayer === true;
@@ -2609,7 +2610,8 @@ export function createShipMicroMotionTracker() {
   function updateDeathSpiral(entity, mesh, simTime, frameDt, a11y = {}) {
     if (!entity || !mesh || entity.type !== 'wreck') return false;
     lastSimTime = simTime;
-    const dt = Math.min(0.05, Math.max(0.001, frameDt));
+    const dt = Math.min(0.05, Math.max(0, Number.isFinite(frameDt) ? frameDt : 0));
+    if (dt <= 0) return false;
     const rec = getRecord(entity.id);
     const presenting = wreckMeshPresenting(mesh);
     const boundHulk = isPhysicsBoundWholeHulk(entity);

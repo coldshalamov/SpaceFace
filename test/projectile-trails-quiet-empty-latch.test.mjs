@@ -158,3 +158,25 @@ test('frame update keeps latch across quiet ticks', () => {
   assert.equal(system._projectileTrailsQuietEmpty, true);
   assert.equal(refreshCalls, 0, 'quiet update must not refresh candidates');
 });
+
+test('missile smoke cadence accumulates world time instead of counting frames', () => {
+  function smokeCount(dt, seconds = 1.2) {
+    const rec = {};
+    let emitted = 0;
+    const frames = Math.round(seconds / dt);
+    for (let i = 0; i < frames; i++) {
+      if (vfx._projectileSmokeCadenceStep(rec, 90, dt)) emitted++;
+    }
+    return emitted;
+  }
+
+  const at60 = smokeCount(1 / 60);
+  const at30 = smokeCount(1 / 30);
+  assert.ok(at60 >= 20 && at60 <= 27, `60 Hz smoke count ${at60}`);
+  assert.ok(at30 >= 20 && at30 <= 27, `30 Hz smoke count ${at30}`);
+  assert.ok(Math.abs(at60 - at30) <= 3, `density is frame-rate independent (${at60} vs ${at30})`);
+
+  const held = { smokeAccS: 0.049 };
+  assert.equal(vfx._projectileSmokeCadenceStep(held, 90, 0), false, 'zero world dt emits no smoke');
+  assert.equal(held.smokeAccS, 0.049, 'zero world dt does not accumulate smoke time');
+});
