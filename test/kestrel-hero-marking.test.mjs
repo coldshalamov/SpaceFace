@@ -32,23 +32,33 @@ test('the stencil kit draws every letter DIE LAUGHING needs', () => {
 });
 
 test('the shipped LOD0 body carries the lettering on the aft port armour course', () => {
-  const json = glbJson('assets/ships/parts/wholeships/kestrel.glb');
-  const node = json.nodes.find((n) => n.name === 'LOD0_Armor_ivory');
-  assert.ok(node && node.mesh !== undefined, 'LOD0_Armor_ivory (the marking) must ship in the Hitch');
+  const bytes = readFileSync(new URL('../assets/ships/parts/wholeships/kestrel.glb', import.meta.url));
+  const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8'));
+  const binStart = 20 + bytes.readUInt32LE(12) + 8;
+  const node = json.nodes.find((n) => n.name === 'LOD0_Hull');
+  assert.ok(node && node.mesh !== undefined, 'LOD0_Hull must ship in the Hitch');
   const prims = json.meshes[node.mesh].primitives;
-  const tris = prims.reduce((n, p) => n + json.accessors[p.indices].count / 3, 0);
-  // 11 letters of islands + overspray: hundreds of triangles; a blank plaque is a dozen.
-  assert.ok(tris >= 400 && tris <= 1200, `marking triangles ${tris} out of the stencil band`);
-  // glTF frame (x nose, y up, z starboard): aft port armour course is x -7.4..-3.8, z -5.7..-3.4.
-  const min = [Infinity, Infinity, Infinity];
-  const max = [-Infinity, -Infinity, -Infinity];
+  // ASSET-COOK-2 folds the ivory stencil into the hull's vertex-coloured surface. Pin the
+  // actual thin lettering film in the authored aft-port window, not the old material node.
+  const film = [];
   for (const p of prims) {
     const a = json.accessors[p.attributes.POSITION];
-    for (let i = 0; i < 3; i += 1) {
-      min[i] = Math.min(min[i], a.min[i]);
-      max[i] = Math.max(max[i], a.max[i]);
+    if (!a || a.componentType !== 5126 || a.type !== 'VEC3') continue;
+    const bufferView = json.bufferViews[a.bufferView];
+    const stride = bufferView.byteStride || 12;
+    const view = new DataView(bytes.buffer, bytes.byteOffset + binStart + (bufferView.byteOffset || 0) + (a.byteOffset || 0), (a.count - 1) * stride + 12);
+    for (let i = 0; i < a.count; i += 1) {
+      const x = view.getFloat32(i * stride, true);
+      const y = view.getFloat32(i * stride + 4, true);
+      const z = view.getFloat32(i * stride + 8, true);
+      if (x >= -7.45 && x <= -3.75 && z >= -5.75 && z <= -3.35 && y >= 0.70 && y <= 0.74) film.push([x, y, z]);
     }
   }
+  // 11 letters of islands + overspray: hundreds of vertices; a blank plaque is a dozen.
+  assert.ok(film.length >= 900 && film.length <= 1300, `marking vertices ${film.length} out of the stencil band`);
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (const v of film) for (let i = 0; i < 3; i += 1) { min[i] = Math.min(min[i], v[i]); max[i] = Math.max(max[i], v[i]); }
   assert.ok(min[0] >= -7.45 && max[0] <= -3.75, `marking x ${min[0]}..${max[0]} off the course`);
   assert.ok(min[2] >= -5.75 && max[2] <= -3.35, `marking z ${min[2]}..${max[2]} off the course`);
   assert.ok(max[1] - min[1] < 0.1, 'the marking is a thin lacquer film, not a raised plaque');

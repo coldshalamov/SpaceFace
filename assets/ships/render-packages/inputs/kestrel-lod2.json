@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/kestrel-lod2/render-package.json",
     "outputDir": "assets/ships/release/render-packages/kestrel-lod2",
     "releaseAssetId": "wholeship_kestrel_lod2",
-    "releaseBytes": 483080,
-    "releaseSha256": "2c6cf2a55ff5a96d438a61ded00aa236a1256c81852f70c066456835ea7cf711",
+    "releaseBytes": 456704,
+    "releaseSha256": "393a322ec833e3f322c1b7a4c69c70e9e39a447e4fe4ea978e77c13ff20bf113",
     "rootNode": "KESTREL_V4_LOD2_ROOT",
     "runtimeAssetId": "SF_K0_KESTREL_BORROWED_TIME_V4",
     "sharedKtx2Hashes": [
@@ -55,18 +55,18 @@
     "sourceUrl": "assets/ships/release/parts/wholeships/kestrel_lod2.glb"
   },
   "releaseRow": {
-    "contractNodeCount": 42,
+    "contractNodeCount": 33,
     "id": "wholeship_kestrel_lod2",
     "kind": "part:wholeships",
-    "ktx2Textures": 6,
-    "meshoptBufferViews": 128,
+    "ktx2Textures": 7,
+    "meshoptBufferViews": 103,
     "release": "assets/ships/release/parts/wholeships/kestrel_lod2.glb",
-    "releaseBytes": 483080,
-    "releaseSha256": "2c6cf2a55ff5a96d438a61ded00aa236a1256c81852f70c066456835ea7cf711",
+    "releaseBytes": 456704,
+    "releaseSha256": "393a322ec833e3f322c1b7a4c69c70e9e39a447e4fe4ea978e77c13ff20bf113",
     "source": "assets/ships/parts/wholeships/kestrel_lod2.glb",
-    "sourceBytes": 604092,
-    "sourceSha256": "954805a3941cd4d7aadfde76f3d0e52eb2b4a2824f401d3b92d546026f15a893",
-    "textures": 6
+    "sourceBytes": 661472,
+    "sourceSha256": "039083f59041988f6b3a36465232fc48efed46e46a3972039b6dbc70fffb0a72",
+    "textures": 7
   },
   "runtime": {
     "assetId": "SF_K0_KESTREL_BORROWED_TIME_V4",
@@ -162,44 +162,9 @@
         "nodeId": "sf.render.kestrel-lod2.mesh.lod2-hook-nav-starboard"
       },
       {
-        "id": "sf.render.kestrel-lod2.mesh.lod2-hook-secondary-pod-hull-green.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.kestrel-lod2.mesh.lod2-hook-secondary-pod-hull-green"
-      },
-      {
-        "id": "sf.render.kestrel-lod2.mesh.lod2-hook-secondary-pod-warning.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.kestrel-lod2.mesh.lod2-hook-secondary-pod-warning"
-      },
-      {
-        "id": "sf.render.kestrel-lod2.mesh.lod2-hook-sensor-dish-mechanical.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.kestrel-lod2.mesh.lod2-hook-sensor-dish-mechanical"
-      },
-      {
-        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-armor-cap-hook-armor-port-armor.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-armor-cap-hook-armor-port-armor"
-      },
-      {
         "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-dish-feed-hook-sensor-dish-lights-cyan.dynamic",
         "kind": "dynamic-surface",
         "nodeId": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-dish-feed-hook-sensor-dish-lights-cyan"
-      },
-      {
-        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-dish-stem-hook-sensor-dish-mechanical.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-dish-stem-hook-sensor-dish-mechanical"
-      },
-      {
-        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-dish-stem-hook-sensor-dish-mechanicaldark.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-dish-stem-hook-sensor-dish-mechanicaldark"
-      },
-      {
-        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-pod-hatch-hook-secondary-pod-armor.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-pod-hatch-hook-secondary-pod-armor"
       }
     ],
     "hlods": [],
@@ -216,30 +181,6 @@
         "node": "COLLISION_HULL",
         "parentId": "sf.render.kestrel-lod2.root",
         "pipelineKey": "non-render",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.kestrel-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD2_Armor",
-        "node": "LOD2_Armor",
-        "parentId": "sf.render.kestrel-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.kestrel-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-beacon-amber-beacon",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD2_Beacon_Amber_beacon",
-        "node": "LOD2_Beacon_Amber_beacon",
-        "parentId": "sf.render.kestrel-lod2.root",
-        "pipelineKey": "opaque",
         "role": "immutable",
         "spatialClusterId": "sf.render.kestrel-lod2.body",
         "transparency": "opaque"
@@ -294,46 +235,22 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-hook-secondary-pod-hull-green",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD2_HOOK_SECONDARY_POD_Hull_green",
-        "node": "LOD2_HOOK_SECONDARY_POD_Hull_green",
-        "parentId": "sf.render.kestrel-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.kestrel-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-hook-secondary-pod-warning",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD2_HOOK_SECONDARY_POD_Warning",
-        "node": "LOD2_HOOK_SECONDARY_POD_Warning",
-        "parentId": "sf.render.kestrel-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.kestrel-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-hook-sensor-dish-mechanical",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD2_HOOK_SENSOR_DISH_Mechanical",
-        "node": "LOD2_HOOK_SENSOR_DISH_Mechanical",
-        "parentId": "sf.render.kestrel-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.kestrel-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
         "id": "sf.render.kestrel-lod2.mesh.lod2-hull",
         "independentlyCulled": false,
         "mergeBoundary": "LOD2_Hull",
         "node": "LOD2_Hull",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-lights-amber-beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Lights_Amber_beacon",
+        "node": "LOD2_Lights_Amber_beacon",
         "parentId": "sf.render.kestrel-lod2.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -354,18 +271,6 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-livery",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD2_Livery",
-        "node": "LOD2_Livery",
-        "parentId": "sf.render.kestrel-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.kestrel-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
         "id": "sf.render.kestrel-lod2.mesh.lod2-mechanical",
         "independentlyCulled": false,
         "mergeBoundary": "LOD2_Mechanical",
@@ -378,25 +283,13 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-mechanicaldark",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-armor-cap-hull",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD2_MechanicalDark",
-        "node": "LOD2_MechanicalDark",
+        "mergeBoundary": "LOD2_MOTION_KESTREL_ARMOR_CAP_Hull",
+        "node": "LOD2_MOTION_KESTREL_ARMOR_CAP_Hull",
         "parentId": "sf.render.kestrel-lod2.root",
         "pipelineKey": "opaque",
         "role": "immutable",
-        "spatialClusterId": "sf.render.kestrel-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-armor-cap-hook-armor-port-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD2_MOTION_KESTREL_ARMOR_CAP_HOOK_ARMOR_PORT_Armor",
-        "node": "LOD2_MOTION_KESTREL_ARMOR_CAP_HOOK_ARMOR_PORT_Armor",
-        "parentId": "sf.render.kestrel-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
         "spatialClusterId": "sf.render.kestrel-lod2.body",
         "transparency": "opaque"
       },
@@ -426,34 +319,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-dish-stem-hook-sensor-dish-mechanical",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-dish-stem-mechanical",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD2_MOTION_KESTREL_DISH_STEM_HOOK_SENSOR_DISH_Mechanical",
-        "node": "LOD2_MOTION_KESTREL_DISH_STEM_HOOK_SENSOR_DISH_Mechanical",
-        "parentId": "sf.render.kestrel-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.kestrel-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-dish-stem-hook-sensor-dish-mechanicaldark",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD2_MOTION_KESTREL_DISH_STEM_HOOK_SENSOR_DISH_MechanicalDark",
-        "node": "LOD2_MOTION_KESTREL_DISH_STEM_HOOK_SENSOR_DISH_MechanicalDark",
-        "parentId": "sf.render.kestrel-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.kestrel-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-iris-0-mechanicaldark",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD2_MOTION_KESTREL_IRIS_0_MechanicalDark",
-        "node": "LOD2_MOTION_KESTREL_IRIS_0_MechanicalDark",
+        "mergeBoundary": "LOD2_MOTION_KESTREL_DISH_STEM_Mechanical",
+        "node": "LOD2_MOTION_KESTREL_DISH_STEM_Mechanical",
         "parentId": "sf.render.kestrel-lod2.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -462,10 +331,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-iris-1-mechanicaldark",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-iris-0-mechanical",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD2_MOTION_KESTREL_IRIS_1_MechanicalDark",
-        "node": "LOD2_MOTION_KESTREL_IRIS_1_MechanicalDark",
+        "mergeBoundary": "LOD2_MOTION_KESTREL_IRIS_0_Mechanical",
+        "node": "LOD2_MOTION_KESTREL_IRIS_0_Mechanical",
         "parentId": "sf.render.kestrel-lod2.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -474,10 +343,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-iris-2-mechanicaldark",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-iris-1-mechanical",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD2_MOTION_KESTREL_IRIS_2_MechanicalDark",
-        "node": "LOD2_MOTION_KESTREL_IRIS_2_MechanicalDark",
+        "mergeBoundary": "LOD2_MOTION_KESTREL_IRIS_1_Mechanical",
+        "node": "LOD2_MOTION_KESTREL_IRIS_1_Mechanical",
         "parentId": "sf.render.kestrel-lod2.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -486,10 +355,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-iris-3-mechanicaldark",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-iris-2-mechanical",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD2_MOTION_KESTREL_IRIS_3_MechanicalDark",
-        "node": "LOD2_MOTION_KESTREL_IRIS_3_MechanicalDark",
+        "mergeBoundary": "LOD2_MOTION_KESTREL_IRIS_2_Mechanical",
+        "node": "LOD2_MOTION_KESTREL_IRIS_2_Mechanical",
         "parentId": "sf.render.kestrel-lod2.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -498,10 +367,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-iris-4-mechanicaldark",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-iris-3-mechanical",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD2_MOTION_KESTREL_IRIS_4_MechanicalDark",
-        "node": "LOD2_MOTION_KESTREL_IRIS_4_MechanicalDark",
+        "mergeBoundary": "LOD2_MOTION_KESTREL_IRIS_3_Mechanical",
+        "node": "LOD2_MOTION_KESTREL_IRIS_3_Mechanical",
         "parentId": "sf.render.kestrel-lod2.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -510,10 +379,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-iris-5-mechanicaldark",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-iris-4-mechanical",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD2_MOTION_KESTREL_IRIS_5_MechanicalDark",
-        "node": "LOD2_MOTION_KESTREL_IRIS_5_MechanicalDark",
+        "mergeBoundary": "LOD2_MOTION_KESTREL_IRIS_4_Mechanical",
+        "node": "LOD2_MOTION_KESTREL_IRIS_4_Mechanical",
         "parentId": "sf.render.kestrel-lod2.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -522,10 +391,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-mining-beacon-amber",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-iris-5-mechanical",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD2_MOTION_KESTREL_MINING_Beacon_Amber",
-        "node": "LOD2_MOTION_KESTREL_MINING_Beacon_Amber",
+        "mergeBoundary": "LOD2_MOTION_KESTREL_IRIS_5_Mechanical",
+        "node": "LOD2_MOTION_KESTREL_IRIS_5_Mechanical",
         "parentId": "sf.render.kestrel-lod2.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -534,10 +403,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-mining-mechanicaldark",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-mining-lights-cyan",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD2_MOTION_KESTREL_MINING_MechanicalDark",
-        "node": "LOD2_MOTION_KESTREL_MINING_MechanicalDark",
+        "mergeBoundary": "LOD2_MOTION_KESTREL_MINING_Lights_Cyan",
+        "node": "LOD2_MOTION_KESTREL_MINING_Lights_Cyan",
         "parentId": "sf.render.kestrel-lod2.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -546,10 +415,22 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-pod-arm-elbow-beacon-amber",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-mining-mechanical",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD2_MOTION_KESTREL_POD_ARM_ELBOW_Beacon_Amber",
-        "node": "LOD2_MOTION_KESTREL_POD_ARM_ELBOW_Beacon_Amber",
+        "mergeBoundary": "LOD2_MOTION_KESTREL_MINING_Mechanical",
+        "node": "LOD2_MOTION_KESTREL_MINING_Mechanical",
+        "parentId": "sf.render.kestrel-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kestrel-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-pod-arm-elbow-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_KESTREL_POD_ARM_ELBOW_Lights_Cyan",
+        "node": "LOD2_MOTION_KESTREL_POD_ARM_ELBOW_Lights_Cyan",
         "parentId": "sf.render.kestrel-lod2.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -570,18 +451,6 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-pod-arm-elbow-mechanicaldark",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD2_MOTION_KESTREL_POD_ARM_ELBOW_MechanicalDark",
-        "node": "LOD2_MOTION_KESTREL_POD_ARM_ELBOW_MechanicalDark",
-        "parentId": "sf.render.kestrel-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.kestrel-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
         "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-pod-arm-shoulder-mechanical",
         "independentlyCulled": false,
         "mergeBoundary": "LOD2_MOTION_KESTREL_POD_ARM_SHOULDER_Mechanical",
@@ -594,22 +463,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-pod-hatch-hook-secondary-pod-armor",
+        "id": "sf.render.kestrel-lod2.mesh.lod2-motion-kestrel-pod-hatch-hull",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD2_MOTION_KESTREL_POD_HATCH_HOOK_SECONDARY_POD_Armor",
-        "node": "LOD2_MOTION_KESTREL_POD_HATCH_HOOK_SECONDARY_POD_Armor",
-        "parentId": "sf.render.kestrel-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.kestrel-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.kestrel-lod2.mesh.lod2-warning",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD2_Warning",
-        "node": "LOD2_Warning",
+        "mergeBoundary": "LOD2_MOTION_KESTREL_POD_HATCH_Hull",
+        "node": "LOD2_MOTION_KESTREL_POD_HATCH_Hull",
         "parentId": "sf.render.kestrel-lod2.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -847,8 +704,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 483080,
-    "sha256": "2c6cf2a55ff5a96d438a61ded00aa236a1256c81852f70c066456835ea7cf711",
+    "bytes": 456704,
+    "sha256": "393a322ec833e3f322c1b7a4c69c70e9e39a447e4fe4ea978e77c13ff20bf113",
     "uri": "assets/ships/release/parts/wholeships/kestrel_lod2.glb"
   }
 }
