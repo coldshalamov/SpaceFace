@@ -231,7 +231,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   if (bus && typeof bus.setEmitSliceBudget === 'function') {
     bus.setEmitSliceBudget('sector:enter', SECTOR_ENTER_LISTENER_BUDGET);
   }
-  // The frame pump owns the presentation-tier listener drain — burst-event presentation
+  // The frame pump owns the presentation-tier listener drain â€” burst-event presentation
   // tails (kill/despawn vfx, toasts, mesh unbinds) slice across frames instead of running
   // inside the emit that fired them.
   if (bus && typeof bus.claimPresentationDrain === 'function') {
@@ -252,7 +252,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       return LOOP_LIFECYCLE_STATES.SYSTEM_SUSPENDED;
     }
     // Electron publishes real window state. Chromium `document.hidden` can stick true on Windows
-    // while that window is still on screen (occlusion, show:false→show, alt-tab return). Trusting
+    // while that window is still on screen (occlusion, show:falseâ†’show, alt-tab return). Trusting
     // the stuck flag used to cancel rAF forever: 3D and movement died, HTML HUD/pause stayed live.
     if (shellSequence > 0) {
       if (shellState === LOOP_LIFECYCLE_STATES.HIDDEN_OR_MINIMIZED) {
@@ -284,7 +284,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   let lifecycleState = requestedState();
   let restoreTarget = LOOP_LIFECYCLE_STATES.FOREGROUND_VISIBLE;
   let suspended = !isPresentingState(lifecycleState);
-  // Sliced emits exist to bound work inside a presented frame — while nothing is
+  // Sliced emits exist to bound work inside a presented frame â€” while nothing is
   // presenting (boot, loading, hidden) that bound only delays listener work past
   // its window. Suspension makes emits deliver inline and flushes any parked
   // tail at the transition; the first call covers a runner minted mid-suspension.
@@ -471,7 +471,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     }
   } catch (_) { /* note is cosmetic */ }
   // E1 diagnostic gap harness: withhold COMPLETED PACKS (not worker steps) for the requested
-  // wall time. ?simGap=400 → one 400 ms gap at 2 s; ?simGap=400@2000@5000 repeats.
+  // wall time. ?simGap=400 â†’ one 400 ms gap at 2 s; ?simGap=400@2000@5000 repeats.
   let simGapGate = null;
   try {
     const search = typeof globalThis.location !== 'undefined'
@@ -499,7 +499,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   let motionHoldReports = 0;
   // E10: 1 Hz heap-sample gate for the frame-truth recorder (see the frame finally block).
   let frameTruthHeapLastAtMs = 0;
-  // E10/E1: scratch for the fence's presented player pose — reused, never allocated per frame.
+  // E10/E1: scratch for the fence's presented player pose â€” reused, never allocated per frame.
   const frameTruthPoseScratch = { x: 0, y: 0, z: 0 };
   const frameTruthPoseScratchProxy = { pos: frameTruthPoseScratch, vx: 0, vz: 0 };
   // E10: caller-owned scratch for the fence/lane probes read once per presented frame. The
@@ -840,7 +840,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
 
   // Every focus-loss edge funnels through here so the hold and its plate can
   // never disagree. Ruling (owner, 2026-11-21): a hold that stops the world is
-  // always visible — an open screen already says "paused", so the plate only
+  // always visible â€” an open screen already says "paused", so the plate only
   // speaks when flight would otherwise freeze silently.
   function applyFocusLossHold(blurred) {
     let outcome = { paused: false, muted: false };
@@ -907,7 +907,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       applyFocusLossHold(command.state === LOOP_LIFECYCLE_STATES.FOREGROUND_OCCLUDED);
     }
     // Native Electron focus loss can omit the DOM blur/focus pair, so the input
-    // owner's own blur release may never fire — and foreground-occluded still
+    // owner's own blur release may never fire â€” and foreground-occluded still
     // presents, so the suspend boundary never runs either. A key released
     // while the window was unfocused would read held again on resume. The
     // accepted occluded edge is the blur release, once per transition into it;
@@ -1055,11 +1055,11 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
 
   // A journal rebuild used to collect + republish every journal row inside one
   // presented frame. Both legs advance bounded work per call: the collect walks the
-  // chunked twin on a wall-clock deadline (per-row steps are ~sub-µs, so a fixed row
+  // chunked twin on a wall-clock deadline (per-row steps are ~sub-Âµs, so a fixed row
   // cap would drag the O(entities) consume() fallback across many presents), and
   // rebuildFromSteps publishes rows against the same per-present budget. needsRebuild
   // stays set across the suspension, so the commit below only lands when the stepped
-  // generator actually finishes — a mid-suspension journal write invalidates the
+  // generator actually finishes â€” a mid-suspension journal write invalidates the
   // attempt and the next call re-collects. Consecutive invalidated attempts escalate
   // to one synchronous drain, which no foreign write can interleave mid-flight.
   const JOURNAL_REBUILD_COLLECT_MS = 4;
@@ -1115,7 +1115,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         let step = job.collectIter.next();
         while (!step.done && nowMs() < collectDeadline) step = job.collectIter.next();
         if (!step.done) return false;
-        // Collect-phase writes are suppressed without flagging the attempt — most
+        // Collect-phase writes are suppressed without flagging the attempt â€” most
         // classes self-heal (the publish re-reads live pose for members; a write for
         // a non-member trips *-without-spawn after commit), but a suppressed destroy
         // naming a collected id would commit a zombie spawn that never re-writes.
@@ -1123,7 +1123,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         // collect falls through to the atomic escalation the stepped twin replaced.
         // Only a LIVE collected row collides: the publish loop skips rows whose
         // alive flag flipped before its turn, so a destroy-without-recycle costs
-        // the journal nothing — its id simply drops out of the committed set.
+        // the journal nothing â€” its id simply drops out of the committed set.
         const suppressedDestroys = presentationJournal.getSuppressedDestroyIds?.();
         if (suppressedDestroys && suppressedDestroys.size > 0) {
           const entities = step.value || [];
@@ -1156,7 +1156,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           }
         } else {
           // The completed collect doubles as the consume() fallback's world sample
-          // while the publish leg is still in flight — populateJournalFrame hands
+          // while the publish leg is still in flight â€” populateJournalFrame hands
           // it to the publisher so a tick-consuming present doesn't re-pay the
           // whole-set sync collect against the same GameState.
           job.entities = entities;
@@ -1164,7 +1164,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         }
       }
       if (job.publishIter) {
-        // publishSpawn is a cheap ring append — debit the same wall-clock window the
+        // publishSpawn is a cheap ring append â€” debit the same wall-clock window the
         // collect leg uses so most rebuilds commit inside a single present.
         const publishDeadline = nowMs() + JOURNAL_REBUILD_COLLECT_MS;
         let step = job.publishIter.next();
@@ -1174,7 +1174,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         const tick = job.tick;
         steppedJournalRebuild = null;
         if (result !== true) {
-          // 'invalidated' already re-requested the rebuild — needsRebuild still set, so the
+          // 'invalidated' already re-requested the rebuild â€” needsRebuild still set, so the
           // next present starts a fresh collect. Anything else is a genuine failure the
           // journal also reported via its own requestRebuild.
           if (result === 'invalidated') {
@@ -1213,7 +1213,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     presentationFrame.journalRebuildGeneration = pendingJournalRebuildGeneration;
     presentationFrame.journalValid = valid;
     // While a stepped rebuild is mid-publish its completed collect is the
-    // canonical live-GameState sample — the publisher's fallback mirrors it
+    // canonical live-GameState sample â€” the publisher's fallback mirrors it
     // instead of re-collecting the whole set inside the presented frame.
     presentationFrame.rebuildCollectedEntities = steppedJournalRebuild
         && steppedJournalRebuild.publishIter
@@ -1221,14 +1221,14 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       ? steppedJournalRebuild.entities : null;
     // While the collect leg is still pacing, its accumulating prefix is a
     // strictly-fresher live sample than the fallback's whole-set sync collect.
-    // The publisher applies it with retire suppressed — the retire sweep is
+    // The publisher applies it with retire suppressed â€” the retire sweep is
     // what makes a partial sample dangerous, and the flag kills it.
     presentationFrame.rebuildCollectPrefix = steppedJournalRebuild
         && !steppedJournalRebuild.publishIter
         && Array.isArray(steppedJournalRebuild.collectOut)
       ? steppedJournalRebuild.collectOut : null;
     // Destroyed-but-uncollected ids hold stale rows through the collect window
-    // — the publisher hides them on the prefix feed until the publish retire
+    // â€” the publisher hides them on the prefix feed until the publish retire
     // frees their slots. The journal returns the live set; it clears only on
     // collect completion, when the publish feed stops consulting it anyway.
     presentationFrame.rebuildSuppressedDestroyIds = steppedJournalRebuild
@@ -1240,7 +1240,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     if (!hasPendingJournal || !presentationJournal
       || presentationJournal.needsRebuild?.() === true) return;
     // The publisher's stepped apply may legitimately stop short of the merged
-    // range end. Acks must track what was actually applied — discarding the
+    // range end. Acks must track what was actually applied â€” discarding the
     // merged end evicts records the pending visit still owes, and the next
     // resume hits a not-retained range that forces a journal rebuild storm.
     const appliedSeq = Number.isSafeInteger(presentationFrame.journalAppliedSequence)
@@ -1378,7 +1378,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     }
 
     const alpha = simulationRunner.interpolationAlpha();
-    // The drawn moment is simTime + accumulator − fixedDt. While the clock runs and time passed,
+    // The drawn moment is simTime + accumulator âˆ’ fixedDt. While the clock runs and time passed,
     // two presents in a row at one moment is a frozen world under a moving camera.
     const presentedMoment = (Number(state.simTime) || 0) + (Number(state.accumulator) || 0);
     const presentedGapMs = Math.max(0, (Number.isFinite(presentationFrame.presentElapsedS)
@@ -1591,14 +1591,14 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       // not a sim step, so it cannot perturb sim state, ordering or RNG draw counts, and it adds
       // nothing to PRODUCTION_UPDATE_ORDER or the manifest hash (invariants #2 and #3).
       perf.tier1?.beginFrame();
-      // G — one heap sample per frame, at the counter frame boundary. Nondeterministic by
+      // G â€” one heap sample per frame, at the counter frame boundary. Nondeterministic by
       // construction (GC scheduling is the VM's), so sampleHeap feeds the segregated
       // snapshot().nondeterministic.allocation block and can never enter DETERMINISTIC_FIELDS.
       // performance.memory is Chromium-only: every link in this chain is optional so the absent
-      // case is a no-op — a throw here would escape into the rAF loop's catch and be logged
-      // every frame (handoff §9 trap 8).
-      // The getter is not free in Chromium (it builds a MemoryInfo from V8 heap statistics —
-      // ~50–90 µs per frame on the quiet VM profile), and sampleHeap discards the value while
+      // case is a no-op â€” a throw here would escape into the rAF loop's catch and be logged
+      // every frame (handoff Â§9 trap 8).
+      // The getter is not free in Chromium (it builds a MemoryInfo from V8 heap statistics â€”
+      // ~50â€“90 Âµs per frame on the quiet VM profile), and sampleHeap discards the value while
       // Tier-1 counters are off (the production default). Read it only when a capture is live.
       const tier1 = perf.tier1;
       if (tier1 && (typeof tier1.isEnabled !== 'function' || tier1.isEnabled())) {
@@ -1658,7 +1658,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       // A skipped/restored callback must not carry loading or pause wall time into the first
       // presented flight frame. Cap-skips still accumulate (skipPresentation stays false).
       if (skipPresentation || restoring) presentedElapsedS = 0;
-      // Player frame-cap (Settings → Video). Sim keeps its 60 Hz leftover; only the GPU present
+      // Player frame-cap (Settings â†’ Video). Sim keeps its 60 Hz leftover; only the GPU present
       // is gated. Fractional debt accrues from elapsed time: a busy 60 Hz display delivering
       // 30 callbacks/s must still present all of them under a 30 fps cap. Counting callbacks
       // at the panel's nominal refresh instead used to halve that overloaded rate again.
@@ -1670,7 +1670,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         if (!state.render) state.render = {};
         state.render.displayHzEmaMs = ema;
         // Learn the panel's refresh only from a cadence the loop is not itself producing:
-        // a saturated machine reports its own throughput — a starved 60 Hz display reading
+        // a saturated machine reports its own throughput â€” a starved 60 Hz display reading
         // ~31 Hz then clamps a user frameCap (60/45) to the ghost rate. Count a streak of
         // intervals hugging the EMA; any hitch or saturation jitter resets it, so only a
         // genuinely vsync-locked stretch writes displayHz.
@@ -1733,14 +1733,13 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
 
       // A restore frame's picture is out; settle its accumulator without advancing the clock.
       if (restoring && !destroyed && !suspended) advanceSimulation(frameDt, true, undefined, perf);
-      // Sim and picture are both done. The compile drain is offered what TRULY remains of this
-      // callback — the frame budget less everything already spent, sim included — on every frame.
-      // Budgeting against the present alone ignored two or three catch-up steps, so a 40 ms swarm
-      // frame that had already spent 24 ms was still offered six more for shader admission: the
-      // band the owner's iGPU lives in during a fight, and the cost its worst freezes are made of.
+      // Sim and picture are both done. The compile drain still receives the honest remainder
+      // for diagnostics, but it no longer spends that remainder inside this callback: renderer
+      // admission resumes on a bounded background turn. A spent frame may therefore still arm
+      // the drain â€” the work itself is what had to leave the presented frame.
       const remainMs = Math.max(0, frameBudgetMs - (measureNow() - callbackStart));
       diagnostics.lastLeftoverMs = remainMs;
-      if (!skipPresentation && !capSkip && remainMs >= 2
+      if (!skipPresentation && !capSkip
           && presentationMs < frameBudgetMs && presentationMs <= fixedDt * 2000) {
         const drain = state.render && state.render.drainAfterPresentCompile;
         if (typeof drain === 'function') {
@@ -1751,16 +1750,16 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       }
       const sliceBus = registry?.ctx?.bus;
       if (sliceBus && typeof sliceBus.drainEmitSlice === 'function') {
-        // The compile drain already spent from the same window — re-measure so the slice
+        // The compile drain already spent from the same window â€” re-measure so the slice
         // budget is the honest remainder, floored so a burst frame still makes progress.
         const sliceMs = Math.max(0, frameBudgetMs - (measureNow() - callbackStart));
         sliceBus.drainEmitSlice(SECTOR_ENTER_DRAIN_BUDGET, Math.min(4, Math.max(0.5, sliceMs)));
       }
       if (sliceBus && typeof sliceBus.drainPresentationTail === 'function') {
         // Fresh measure again (the emit slice spent too): remainMs=0 must not hand the tail
-        // an unbounded window — a scaled backlog would drain unbounded inside the frame that
-        // already missed budget. The 0.5 ms floor keeps the queue moving at ~1 listener —
-        // but a kill clump or sector teardown enqueues ~10+ tails per entity at 1–4 ms each,
+        // an unbounded window â€” a scaled backlog would drain unbounded inside the frame that
+        // already missed budget. The 0.5 ms floor keeps the queue moving at ~1 listener â€”
+        // but a kill clump or sector teardown enqueues ~10+ tails per entity at 1â€“4 ms each,
         // so a spent frame at the floor trails real choreography for tens of frames. Scale
         // the floor (not the ceiling) with the backlog, bounded at 2 ms: the queue drains
         // ~4x faster while an overrun never spends more than that bounded fraction extra.
@@ -1793,7 +1792,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       // Half a second of consecutive failures at 60 Hz. Below this it is a blip and suppressing the
       // log is right; at or above it the 3D picture is frozen while the HUD keeps animating, and
       // silence is the bug. Report the transition once, loudly, and keep the flag readable so the
-      // owner that can actually repair the latch — context restore, presentation scheduling — can
+      // owner that can actually repair the latch â€” context restore, presentation scheduling â€” can
       // see it. Never stop the loop and never skip work to keep the HUD alive: that hides the
       // freeze instead of fixing it.
       if (!diagnostics.presentationStalled
@@ -1801,10 +1800,10 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         diagnostics.presentationStalled = true;
         diagnostics.presentationStallCount++;
         // D111: a frozen-picture report is only actionable with the frozen moment's evidence
-        // attached — the loop diagnostics, the simulation closeCauseSite (null while the sim
+        // attached â€” the loop diagnostics, the simulation closeCauseSite (null while the sim
         // is merely unschedulable rather than dead), the time-effects request ledger (a
         // 'window-focus-loss' scale-0 hold reads identical to a freeze on a screenshot), and
-        // the graphics-context state — so the report discriminates a stopped scheduler, a
+        // the graphics-context state â€” so the report discriminates a stopped scheduler, a
         // simulation exception, a native stall and an intentional pause.
         const simDiagnostics = simulationRunner.getDiagnostics?.() || null;
         let timeEffectRequests = null;
@@ -1832,7 +1831,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           },
         });
         console.error('[loop] PRESENTATION STALLED: '
-          + `${diagnostics.consecutiveFrameErrors} consecutive frame errors — the 3D canvas is `
+          + `${diagnostics.consecutiveFrameErrors} consecutive frame errors â€” the 3D canvas is `
           + 'frozen while the loop and HUD keep running. Last error: '
           + `${diagnostics.lastFrameError}`,
           diagnostics.presentationStallEvidence);
@@ -1843,7 +1842,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       }
     } finally {
       // The tail must never abort the frame function: a throw past this finally's catch path
-      // skips schedule() and dies silently — frameHandle is already null and nothing else
+      // skips schedule() and dies silently â€” frameHandle is already null and nothing else
       // reschedules. Keep every tail consumer inside its own guard so schedule() stays
       // unconditional.
       try {
@@ -1882,7 +1881,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           }
           const renderInfo = state.render && state.render.diagnostics
             ? state.render.diagnostics.info : null;
-          // performance.memory builds a MemoryInfo (~50–90 µs in Chromium) — sample it at 1 Hz,
+          // performance.memory builds a MemoryInfo (~50â€“90 Âµs in Chromium) â€” sample it at 1 Hz,
           // never per frame, and only when the browser exposes it.
           let heapMB = null;
           if (now - frameTruthHeapLastAtMs >= 1000) {

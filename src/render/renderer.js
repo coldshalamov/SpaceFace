@@ -549,6 +549,7 @@ import {
   collectCompileSubjectsSteps,
   collectUniqueCompileSubjects,
   compileSubjectsAcrossPresents,
+  createBackgroundDrainDispatcher,
   postTaskAtBackgroundPriorityBounded,
   revealSubjectForCompile,
   revealSubjectForCompileSteps,
@@ -14018,11 +14019,7 @@ export const render = {
         }
       }
     };
-    state.render.drainAfterPresentCompile = (options = {}) => {
-      const leftoverMs = Number(options && options.leftoverMs);
-      if (Number.isFinite(leftoverMs) && leftoverMs < 2) return null;
-      if (options && options.late === true) return null;
-      if (typeof pipelineAdmissions.flushOneAfterPresent !== 'function') return null;
+    const dispatchAfterPresentCompileDrain = createBackgroundDrainDispatcher(() => {
       const flushed = pipelineAdmissions.flushOneAfterPresent();
       if ((pipelineAdmissions.queuedCount | 0) === 0) {
         const next = pickNextContactCompileSubject(state, this._meshes, pendingPipelineSubjects);
@@ -14031,6 +14028,15 @@ export const render = {
         }
       }
       return flushed;
+    }, { label: 'drainAfterPresentCompile' });
+    state.render.drainAfterPresentCompile = () => {
+      if (typeof pipelineAdmissions.flushOneAfterPresent !== 'function') return null;
+      // The drain is ambient GPU admission work. Even queueing it here used to let the
+      // promise continuation compile inside this same presented callback; the dispatcher
+      // always resumes on a bounded background turn, so the presented frame spends only
+      // the few instructions needed to arm it. Calls while one drain is armed coalesce.
+      dispatchAfterPresentCompileDrain();
+      return null;
     };
     // The one urgency verdict body the live admission lane's isUrgent runs — kept as a
     // closure so the debug hook below answers with the exact same terms (and the same

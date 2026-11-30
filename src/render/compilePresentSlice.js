@@ -17,7 +17,7 @@ export function collectCompileSubjects(root) {
   return subjects.length ? subjects : [root];
 }
 
-// Stepped twin — identical pre-order (children pushed reversed) and predicate.
+// Stepped twin â€” identical pre-order (children pushed reversed) and predicate.
 // Drivers pace between roots already; a station-scale subtree paid its whole
 // traverse inside one leg, so this yields every 256 visited nodes and the
 // caller awaits its pace fn per yield. The returned subjects are identical.
@@ -142,7 +142,7 @@ export function revealSubjectForCompile(subject) {
   const visit = (object) => {
     if (!object || seen.has(object)) return;
     seen.add(object);
-    // Authored-fallback layers stay hidden for the object's whole live life — live play never
+    // Authored-fallback layers stay hidden for the object's whole live life â€” live play never
     // unhides them. Revealing one for a touch/depth pass would upload buffers (e.g. a wreck's
     // merged proc shell) that no presented frame can ever draw.
     if (object.userData && object.userData.authoredReadableFallbackLayer === true) return;
@@ -204,7 +204,7 @@ export function revealSubjectForCompile(subject) {
     if (typeof subject.traverse === 'function') subject.traverse(visit);
   } catch (err) {
     // A mid-mint throw (a hostile getter under traverse) must not leak the
-    // revealed prefix — the caller never receives a restore closure on throw.
+    // revealed prefix â€” the caller never receives a restore closure on throw.
     try { restore(); } catch (_) { /* rethrow below */ }
     throw err;
   }
@@ -212,8 +212,8 @@ export function revealSubjectForCompile(subject) {
 }
 
 /**
- * Stepped twin of revealSubjectForCompile for the whole-scene mint — the boot
- * cook's reveal+restore pays ~2×O(scene) and was the largest unyielded
+ * Stepped twin of revealSubjectForCompile for the whole-scene mint â€” the boot
+ * cook's reveal+restore pays ~2Ã—O(scene) and was the largest unyielded
  * loading span. Identical pre-order (explicit stack; THREE's traverse is the
  * same order, and `seen` dedupes the double-visit the sync version tolerates),
  * identical visit semantics, identical restore contents. Returns
@@ -319,7 +319,7 @@ export function* revealSubjectForCompileSteps(subject, sliceEvery = 256) {
 
 /**
  * revealSubjectForCompile covers the subject and its descendants only. A subject parked under a
- * hidden holder — an inactive pool root, an unselected LOD level, a count-0 instanced cohort —
+ * hidden holder â€” an inactive pool root, an unselected LOD level, a count-0 instanced cohort â€”
  * is still skipped by render()'s ancestor walk, so its "touch" draws nothing and the program
  * links inside the first presented scene pass anyway. This reveal additionally unhides every
  * ancestor up to the scene root for the duration of the compile/touch, then restores all of it.
@@ -465,8 +465,8 @@ export function postTaskAtBackgroundPriority(callback) {
 
 /**
  * Background-priority dispatch with a starvation bound. A continuously-busy main thread can
- * starve best-effort tasks for whole seconds — measured as queued compiles piling up and
- * contacts never admitting — so if no idle slot opens within boundMs the callback runs as a
+ * starve best-effort tasks for whole seconds â€” measured as queued compiles piling up and
+ * contacts never admitting â€” so if no idle slot opens within boundMs the callback runs as a
  * timer task instead. The resume is still a separate task after the display callback it armed
  * in; it can never nest inside a present.
  */
@@ -489,8 +489,30 @@ export function postTaskAtBackgroundPriorityBounded(callback, boundMs = 48) {
 }
 
 /**
+ * Single-flight dispatcher for a frame-drain callback that must never run inside the
+ * display callback that noticed the work. The first request arms one bounded background
+ * task; requests made while that task is still armed coalesce. Returns true when this
+ * call armed the task.
+ */
+export function createBackgroundDrainDispatcher(callback, { boundMs = 48, label = null } = {}) {
+  if (typeof callback !== 'function') throw new TypeError('background drain requires callback()');
+  let armed = false;
+  const run = () => {
+    armed = false;
+    callback();
+  };
+  run.sfTaskLabel = label || callback.sfTaskLabel || callback.name || 'background-drain';
+  return () => {
+    if (armed) return false;
+    armed = true;
+    postTaskAtBackgroundPriorityBounded(run, boundMs);
+    return true;
+  };
+}
+
+/**
  * Arm work after the displayed frame so a 100ms+ job cannot nest inside present.
- * `idleBoundMs` > 0 bounds how long the post-present dispatch may wait for an idle slot —
+ * `idleBoundMs` > 0 bounds how long the post-present dispatch may wait for an idle slot â€”
  * use it for lanes whose starvation would otherwise stall the admission queue.
  */
 export function armCallbackAfterPresent(callback, { idleBoundMs = 0 } = {}) {

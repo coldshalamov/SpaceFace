@@ -100,7 +100,7 @@ test('combat SoA reuses last packed columns when pose and membership stay still'
 
 test('roster drift after the journal wipes still rebuilds the table', () => {
   // Production order: beginDirtyTick wipes last tick's marks before pack runs,
-  // so MEMBERSHIP is never observed at pack time — entityIndex.version (bumped
+  // so MEMBERSHIP is never observed at pack time â€” entityIndex.version (bumped
   // synchronously on every append/remove) is the rebuild signal.
   const newcomer = { id: 7, alive: true, pos: { x: 9, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 3, team: 1 };
   const state = {
@@ -110,7 +110,7 @@ test('roster drift after the journal wipes still rebuilds the table', () => {
     entityIndex: {
       __spacefaceEntityIndexV1: true,
       ready: true,
-      // The drift signal is the per-lane counter, not the global version — shipLike is the
+      // The drift signal is the per-lane counter, not the global version â€” shipLike is the
       // lane the combat table reads (COMBAT_TABLE_LANES), bumped on every append/remove.
       laneVersions: { shipLike: 0 },
       laneEpoch: 0,
@@ -414,9 +414,9 @@ test('packed-ORM family keys drop compile-source concatenation', () => {
   assert.match(renderer, /installProgramBinaryCache/);
   assert.match(renderer, /pickNextContactCompileSubject/);
   // cf9d2fe9b re-admitted the decode-runway promote under a !recook guard for approach
-  // admissions — pin the guarded form so the recook path still cannot reach it.
+  // admissions â€” pin the guarded form so the recook path still cannot reach it.
   assert.match(renderer, /if \(!recook && this\._simHelpers\) requestDecodeRunwayPromote\(state, this\._simHelpers\)/);
-  // Exactly one call site — the guarded one above; a second unguarded promote fails the count.
+  // Exactly one call site â€” the guarded one above; a second unguarded promote fails the count.
   assert.equal((renderer.match(/requestDecodeRunwayPromote\(state, this\._simHelpers\)/g) || []).length, 1);
 });
 
@@ -517,15 +517,17 @@ test('hitch compile waits for leftover sim and sleeping islands skip extra WASM'
   // still sim-before-picture.
   assert.match(runner, /advanceSimulation\(frameDt, false, stepCap, perf\);[\s\S]*presentLastCompletedSnapshot\(frameDt, restoring, perf, fixedDt, rawFrameDt\)/);
   assert.match(runner, /const remainMs = Math\.max\(0, frameBudgetMs - \(measureNow\(\) - callbackStart\)\);\s*diagnostics\.lastLeftoverMs = remainMs;/);
-  // The drain reads a scratch arg now (alloc-free): the contract is leftoverMs carries remainMs,
-  // and a cap-skipped or sub-slice frame never feeds the compile drain.
-  assert.match(runner, /!skipPresentation && !capSkip && remainMs >= 2[\s\S]*?_drainCompileArg\.leftoverMs = remainMs;/);
+  // The drain reads a scratch arg now (alloc-free): leftoverMs still carries remainMs,
+  // but the admission itself is dispatched off the presented frame rather than gated on
+  // two spare milliseconds inside it. Cap-skipped frames still never feed the drain.
+  assert.match(runner, /!skipPresentation && !capSkip[\s\S]*?_drainCompileArg\.leftoverMs = remainMs;/);
+  assert.doesNotMatch(runner, /remainMs >= 2/);
   assert.doesNotMatch(runner, /drainAfterPresentCompile\(diagnostics\.lastLeftoverMs\)/);
-  // Arrival slices now drain through the bus's emit-slice budget rather than a bespoke call —
+  // Arrival slices now drain through the bus's emit-slice budget rather than a bespoke call â€”
   // the call grew a maxMs arg (the same drain, also time-bounded): pin the budget, allow the ms cap.
   assert.match(runner, /sliceBus\.drainEmitSlice\(SECTOR_ENTER_DRAIN_BUDGET/);
   const owner = fs.readFileSync(path.join(ROOT, 'src/core/sg02DynamicBodyOwner.js'), 'utf8');
-  // Ledger D78 close, 2026-09-27: the sleeping-island CPU skip this pin awaited IS LANDED —
+  // Ledger D78 close, 2026-09-27: the sleeping-island CPU skip this pin awaited IS LANDED â€”
   // `_sleepingRecordSkipsCpu` guards the commandless step-through (the vm patch's mechanism,
   // imported with a stricter shape than the originally pinned patch text: it additionally
   // demands `!continuation`, so a reeled/continuing body never skips). Pin the semantics,
@@ -649,7 +651,7 @@ test('fulfillment blackout skips the flight draw but keeps systems ticking', () 
   assert.equal(shouldFreezeFlightSubmit(covered), false);
   assert.equal(shouldSkipFullTickSystems(covered), false, 'the boarding FSM must keep advancing under the fence');
   assert.equal(shouldSkipFlightDraw(covered), true, 'opaque cover makes the flight submit pure waste');
-  // During loading the draw call is the cook itself — never skip it.
+  // During loading the draw call is the cook itself â€” never skip it.
   assert.equal(shouldSkipFlightDraw({ mode: 'loading', ui: { fulfillmentBlackoutActive: true } }), false);
   assert.equal(shouldSkipFlightDraw({ mode: 'flight', ui: { fulfillmentBlackoutActive: false } }), false);
   assert.equal(shouldSkipFlightDraw({ mode: 'flight', ui: {} }), false);
