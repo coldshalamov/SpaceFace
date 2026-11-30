@@ -464,6 +464,7 @@ export const dyingHull = {
         momentum: rec.mass * 40,
         sectorId: (state.world && state.world.currentSectorId) || null,
         dyingHullRupture: true,
+        killedAt: rec.killedAt,
       });
       if (spawned) {
         pieceIds = spawned.map((piece) => piece.id);

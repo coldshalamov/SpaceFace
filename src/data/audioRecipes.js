@@ -1711,6 +1711,37 @@ export const RECIPES = [
     filterType: 'lowpass', filterFreq: 300,
   },
   {
+    // VANQUISH-1: the short bright tearing edge above the thump. Layered into the class voices
+    // below at different gains so light hulls snap, mediums crump, heavies tear and capitals roll.
+    id: 'sfx_kill_crackle',
+    category: 'explosion',
+    type: 'noise_burst',
+    noiseColor: 'white',
+    gainEnvelope: { attack: 0.004, sustain: 0.035, release: 0.22 },
+    filterType: 'bandpass', filterFreq: 1350, filterQ: 1.4,
+  },
+  {
+    id: 'sfx.killLight',
+    category: 'explosion',
+    type: 'layered',
+    layers: ['sfx_kill_sine', 'sfx_kill_crackle'],
+    gainMult: 0.92,
+  },
+  {
+    id: 'sfx.killMedium',
+    category: 'explosion',
+    type: 'layered',
+    layers: ['sfx_kill_sine', 'sfx_kill_noise', 'sfx_kill_crackle'],
+    gainMult: 1.0,
+  },
+  {
+    id: 'sfx.killHeavy',
+    category: 'explosion',
+    type: 'layered',
+    layers: ['sfx_kill_noise', 'sfx_kill_crackle'],
+    gainMult: 1.18,
+  },
+  {
     id: 'sfx.killSmall',
     category: 'explosion',
     type: 'layered',
@@ -1757,7 +1788,7 @@ export const RECIPES = [
     id: 'sfx.killCapital',
     category: 'explosion',
     type: 'layered',
-    layers: ['sfx_kill_capital_sub', 'sfx_kill_capital_noise'],
+    layers: ['sfx_kill_capital_sub', 'sfx_kill_capital_noise', 'sfx_kill_crackle'],
     gainMult: 1.6,
   },
   // Reactor-overload tell (feature 13): a rising whine under a stressed shudder, ~0.4 s, that

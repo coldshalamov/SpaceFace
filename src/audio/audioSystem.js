@@ -828,10 +828,10 @@ export function resolveKillMassVoice(input = {}) {
   const collision = resolveCollisionCue({
     massA: mass, typeA: 'ship', massB: 16, typeB: 'ship', dp: 800,
   });
-  let recipeId = 'sfx.killSmall';
+  let recipeId = 'sfx.killMedium';
   let band = 'medium';
-  if (mass <= 24) { recipeId = 'sfx_kill_sine'; band = 'light'; }
-  else if (mass >= 160) { recipeId = 'sfx_kill_noise'; band = 'heavy'; }
+  if (mass <= 24) { recipeId = 'sfx.killLight'; band = 'light'; }
+  else if (mass >= 160) { recipeId = 'sfx.killHeavy'; band = 'heavy'; }
   return Object.freeze({
     play: true,
     hush: null,

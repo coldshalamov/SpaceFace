@@ -646,7 +646,11 @@ function tearOffSpec({ note, dir, speed, mass, radius, sectorId }) {
     type: 'wreck',
     pos: { x: note.pos.x + dir.x * offset, z: note.pos.z + dir.z * offset },
     vel: { x: note.vel.x + dir.x * speed, z: note.vel.z + dir.z * speed },
-    angVel: finite(note.angVel) + (dir.x * 0.7 - dir.z * 0.7) * (2 + speed * 0.1),
+    // The slab keeps the victim's spin; the tear adds speed in the same rotational sense instead
+    // of cancelling it. Unspinning debris still picks a deterministic contact-side twist.
+    angVel: finite(note.angVel) + ((Math.abs(finite(note.angVel)) > 0.2
+      ? Math.sign(finite(note.angVel))
+      : (dir.x - dir.z >= 0 ? 1 : -1)) * (1.2 + speed * 0.08)),
     radius,
     mass,
     hull: 1,
@@ -666,6 +670,9 @@ function tearOffSpec({ note, dir, speed, mass, radius, sectorId }) {
       // stunt journal may) — a wreck-sourced chip's victimId is a wreck, not a ship,
       // and nothing downstream assumes otherwise.
       collisionTearOffOf: note.victimId != null ? note.victimId : null,
+      // Rupture-born fragments carry the kill stamp, so the wreck aftermath pass treats them
+      // as hot wreckage (embers and thinning smoke) instead of cold battlefield dressing.
+      ...(Number.isFinite(note.killedAt) ? { killedAt: note.killedAt } : null),
       homeSectorId: sectorId,
       persistenceOwner: 'collisionConsequences',
       proportions: WRECK_COLLIDER_PROPORTIONS,
@@ -722,11 +729,20 @@ export function spawnCollisionTearOff(ctx, note) {
     const side = i === 0 ? firstSide : -firstSide;
     const tangentJitter = (rng() - 0.5) * 1.4;
     const dir = unitDir({ x: n.x * side + tx * tangentJitter, z: n.z * side + tz * tangentJitter });
-    const mass = Math.max(0.4, victimMass * TEAROFF_MASS_FRAC * (0.6 + rng() * 0.9));
-    const radius = Math.min(TEAROFF_RADIUS_MAX,
-      Math.max(TEAROFF_RADIUS_MIN, victimRadius * Math.cbrt(mass / victimMass)));
+    // Rupture pieces are the hull breaking apart, not peppered shrapnel: fewer, substantially
+    // larger slabs. They still inherit the victim velocity in tearOffSpec; the fling only opens
+    // the gap, it does not replace the ship's momentum. Ordinary contact shave-offs keep the
+    // established small-chip law.
+    const ruptureSlab = note.dyingHullRupture === true;
+    const massFrac = ruptureSlab ? 0.075 : TEAROFF_MASS_FRAC;
+    const mass = Math.max(0.4, victimMass * massFrac * (0.6 + rng() * 0.9));
+    const radius = ruptureSlab
+      ? Math.min(Math.max(3.2, victimRadius * 0.34), Math.max(2.2, victimRadius * Math.cbrt(mass / victimMass)))
+      : Math.min(TEAROFF_RADIUS_MAX,
+        Math.max(TEAROFF_RADIUS_MIN, victimRadius * Math.cbrt(mass / victimMass)));
+    const flingScale = ruptureSlab ? 0.42 + rng() * 0.28 : 0.75 + rng() * 0.5;
     const entity = helpers.spawnEntity(tearOffSpec({
-      note: spawnNote, dir, speed: fling * (0.75 + rng() * 0.5), mass, radius, sectorId,
+      note: spawnNote, dir, speed: fling * flingScale, mass, radius, sectorId,
     }));
     if (entity) spawned.push(entity);
   }

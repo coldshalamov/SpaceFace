@@ -1363,11 +1363,11 @@ export const DEATH_TIER_RADIUS_SCALE = Object.freeze({
 export const DEATH_TIER_CLASS_ID = Object.freeze({
   light: 'small',
   medium: 'ordinary',
-  heavy: 'ordinary',
+  heavy: 'heavy',
   capital: 'capital',
 });
 
-const DEATH_EXPLOSION_CLASS_IDS = Object.freeze(['small', 'ordinary', 'capital']);
+const DEATH_EXPLOSION_CLASS_IDS = Object.freeze(['small', 'ordinary', 'heavy', 'capital']);
 const DEATH_CAPITAL_CLASS_RE = /capital|flagship|cruiser|gunship|battleship|dread/i;
 const DEATH_DIRECTION_EPS = 1e-8;
 const DEATH_DEFAULT_MASS = 48;
@@ -3465,7 +3465,7 @@ export const vfx = {
   },
 
   _lowestPrioritySpriteSlot() {
-    if (this._liveSpriteCount <= 0) return -1;
+    if (!(this._liveSpriteCount > 0)) return -1;
     const active = this._activeSprites;
     let lowest = active[0];
     for (let cursor = 1; cursor < this._liveSpriteCount; cursor++) {
@@ -14834,7 +14834,11 @@ export const vfx = {
         rcsThrash: thrash,
         poseIntensity: tumble.poseIntensity,
       }));
-      const ang = (e.rot || 0) + (e.angVel || 0) * 0.08;
+      const visualSpin = Number.isFinite(tumble && tumble.visualSpinRate)
+        ? tumble.visualSpinRate
+        : Math.abs((tumble && tumble.spin) || e.angVel || 0);
+      const spinDirection = (tumble && tumble.flipAngle) < 0 ? -1 : 1;
+      const ang = (e.rot || 0) + spinDirection * visualSpin * 0.08;
       // Frantic RCS thrash: alternating side puffs that weaken as thrash falls (then-failing).
       if (plan.spawnThrash && !reduced) {
         const side = (Math.sin((e.id || 0) + angularAge * 17) > 0 ? 1 : -1);
@@ -14847,8 +14851,9 @@ export const vfx = {
       }
       // Spin ribbon: short directional streak opposite angular motion.
       if (plan.spawnRibbon) {
-        const tx = -Math.sin(ang) * (18 + ribbon * 40);
-        const tz = Math.cos(ang) * (18 + ribbon * 40);
+        const spinScale = 0.55 + Math.min(1, visualSpin / 6) * 0.45;
+        const tx = -Math.sin(ang) * (18 + ribbon * 40) * spinScale * spinDirection;
+        const tz = Math.cos(ang) * (18 + ribbon * 40) * spinScale * spinDirection;
         this._c0.set('#ffe2d6');
         this._c1.set('#ff5a48');
         this._spawnParticle(
@@ -14885,7 +14890,7 @@ export const vfx = {
         const tsp = Math.hypot(tvx, tvz);
         if (tsp > 6) {
           const simT = Number(this.state && worldNowFor(this.state)) || 0;
-          const off = corkscrewOffset(e.id, simT, tumble && tumble.spin, r);
+          const off = corkscrewOffset(e.id, simT, visualSpin || (tumble && tumble.spin), r);
           const px = -tvz / tsp; const pz = tvx / tsp;
           const cx = e.pos.x + px * off; const cz = e.pos.z + pz * off;
           this._c0.set('#b9b2aa'); this._c1.set('#2a2622');
@@ -14898,7 +14903,7 @@ export const vfx = {
         }
       }
       // Recover settle flash once when recovering starts (very light).
-      if (recovering && thrash < 0.05 && ribbon < 0.25 && angularAge < angularPeriod * 1.5) {
+      if (recovering && ribbon < 0.25 && angularAge < angularPeriod * 1.5) {
         this._spawnSprite(SPR_FLASH, e.pos.x, 0, e.pos.z, 0.12, r * 0.3, r * 1.1, 0.35, 0, '#dfefff', 0, 0);
       }
     }

@@ -149,9 +149,41 @@ export function createExplosionPresentationMethods({
         '#ffe8c8', 0, 0, 1, dirAngle);
       this._spawnSprite(SPR_COMBUSTION, x, -0.40, z, 0.34, s * 0.26, s * 0.60, 0.74, 0,
         '#ffd6a4', vx * 0.1, vz * 0.1, 1, dirAngle);
+      // VANQUISH-1: flame starts at the breach, not as a free-floating ball. Long narrow
+      // tongues shear out of opposite seams and inherit the wreck's velocity. Deterministic,
+      // pooled sprite slots only; heavies and capitals get a wider crown without a bigger flash.
+      const lickCount = reduced ? 2
+        : capital ? 6
+          : entry.classId === 'heavy' ? 5
+            : entry.classId === 'ordinary' ? 4 : 3;
+      const tangentX = -entry.dirZ;
+      const tangentZ = entry.dirX;
+      for (let k = 0; k < lickCount; k++) {
+        const side = k % 2 === 0 ? 1 : -1;
+        const spread = 0.42 + explosionPattern01(entry.serial, 'ignition', k, 71) * 0.52;
+        const a = dirAngle + side * spread + explosionPatternSigned(entry.serial, 'ignition', k, 72) * 0.16;
+        const seam = side * r * (0.10 + explosionPattern01(entry.serial, 'ignition', k, 73) * 0.16);
+        const sx = x + tangentX * seam - entry.dirX * r * 0.08;
+        const sz = z + tangentZ * seam - entry.dirZ * r * 0.08;
+        const out = 8 + explosionPattern01(entry.serial, 'ignition', k, 74) * (capital ? 18 : 12);
+        const life = 0.28 + explosionPattern01(entry.serial, 'ignition', k, 75) * (capital ? 0.34 : 0.18);
+        this._spawnSprite(SPR_COMBUSTION, sx, -0.43, sz, life,
+          s * (0.10 + explosionPattern01(entry.serial, 'ignition', k, 76) * 0.05),
+          s * (0.30 + explosionPattern01(entry.serial, 'ignition', k, 77) * (capital ? 0.24 : 0.14)),
+          reduced ? 0.42 : 0.64, 0, k % 3 === 0 ? '#fff0bd' : '#ff9b3d',
+          vx * 0.48 + Math.cos(a) * out, vz * 0.48 + Math.sin(a) * out,
+          2.15, a);
+      }
     } else if (phase === 'rupture') {
-      this._spawnSprite(SPR_COMBUSTION, x, -0.50, z, 0.58, s * 0.40, s * 0.78, 0.68, 0,
-        '#ffc88a', vx * 0.12, vz * 0.12, 1, dirAngle + 2.1);
+      // Gunfire bursts hot and open; collisions crush first and burn less. Collision flame is
+      // flatter, shorter and biased off the contacted surface, while kinetic/explosive kills keep
+      // the fuller orange burst.
+      const collisionCrush = entry.cause === 'terrain_collision' || entry.cause === 'ship_collision';
+      this._spawnSprite(SPR_COMBUSTION, x, -0.50, z, collisionCrush ? 0.42 : 0.58,
+        s * (collisionCrush ? 0.34 : 0.40), s * (collisionCrush ? 0.62 : 0.78),
+        collisionCrush ? 0.52 : 0.68, 0,
+        collisionCrush ? '#e97835' : '#ffc88a', vx * 0.12, vz * 0.12,
+        collisionCrush ? 1.55 : 1, dirAngle + 2.1);
       // Screen-space ripple carries the blast pressure without drawing a circle around the fireball.
       const dist = this._weaponPresenter && this._weaponPresenter.distortion;
       if (dist && !reduced) {
@@ -161,25 +193,34 @@ export function createExplosionPresentationMethods({
       if (!reduced) this._spawnSprite(SPR_FLASH, x, -0.30, z, 0.07, s * 0.18, s * 0.38, 0.50, 0,
         '#ffdca8', 0, 0, 1, dirAngle + 0.7);
       // Glowing chunks of the ship: few, large, slow enough to track, cooling from white-gold to ember.
-      const chunks = capital ? 8 : (entry.classId === 'small' ? 4 : 5);
+      // They keep most of the victim's velocity; the added spray is only a fraction of that motion.
+      const chunks = capital ? 8 : (entry.classId === 'heavy' ? 6 : (entry.classId === 'small' ? 4 : 5));
+      const contactAngle = collisionCrush && entry.hasNormal
+        ? Math.atan2(entry.normalZ || 0, entry.normalX || 1) + Math.PI
+        : dirAngle;
       for (let k = 0; k < chunks; k++) {
-        const a = dirAngle + (explosionPatternSigned(entry.serial, 'rupture', k, 61) * Math.PI);
+        const spread = collisionCrush ? Math.PI * 0.58 : Math.PI;
+        const a = contactAngle + (explosionPatternSigned(entry.serial, 'rupture', k, 61) * spread);
         const spd = (28 + explosionPattern01(entry.serial, 'rupture', k, 62) * 70) * Math.min(2.2, diameter / 40);
-        this._spawnParticle(x, z, vx * 0.6 + Math.cos(a) * spd, vz * 0.6 + Math.sin(a) * spd,
-          1.1 + explosionPattern01(entry.serial, 'rupture', k, 63) * 0.9,
+        this._spawnParticle(x, z, vx * (collisionCrush ? 0.74 : 0.68) + Math.cos(a) * spd,
+          vz * (collisionCrush ? 0.74 : 0.68) + Math.sin(a) * spd,
+          (capital ? 1.45 : 1.1) + explosionPattern01(entry.serial, 'rupture', k, 63) * (capital ? 1.35 : 0.9),
           (2.6 + explosionPattern01(entry.serial, 'rupture', k, 64) * 2.4) * Math.min(2, diameter / 50 + 0.6), 0.9,
           DESTRUCTION_LIGHT_CINDER_CORE, DESTRUCTION_LIGHT_CINDER_TAIL, 0.9, 0, 0, a, 0.8);
       }
     } else if (phase === 'residue') {
-      // Smoke outlives the flame: low behind ships, dark soot grey, dissolving quickly.
-      const puffs = capital ? 3 : 2;
+      // Smoke outlives the flame: low behind ships, dark soot grey, dissolving as it thins.
+      // Heavies get one more billow and a longer fade, capitals more still; the smoke trails the
+      // wreck's inherited velocity instead of sitting as a static cauliflower.
+      const puffs = capital ? 4 : (entry.classId === 'heavy' ? 3 : 2);
+      const lifeMul = capital ? 1.45 : (entry.classId === 'heavy' ? 1.22 : 1);
       for (let k = 0; k < puffs; k++) {
         const a = dirAngle + k * 2.1;
         this._spawnSprite(SPR_PUFF, x + Math.cos(a) * s * 0.12 * k, -0.90, z + Math.sin(a) * s * 0.12 * k,
-          RESIDUE_SMOKE_LIFE_S + k * 0.4,
+          (RESIDUE_SMOKE_LIFE_S + k * 0.4) * lifeMul,
           s * (0.40 + 0.08 * k), s * (0.95 + 0.15 * k),
-          RESIDUE_SMOKE_PEAK_OPACITY - k * 0.03, RESIDUE_SMOKE_END_OPACITY, RESIDUE_SMOKE_COLOUR,
-          vx * 0.22 + (entry.dirX || 0) * 3 + Math.cos(a) * 2, vz * 0.22 + (entry.dirZ || 0) * 3 + Math.sin(a) * 2,
+          RESIDUE_SMOKE_PEAK_OPACITY - k * 0.025, RESIDUE_SMOKE_END_OPACITY, RESIDUE_SMOKE_COLOUR,
+          vx * 0.34 + (entry.dirX || 0) * 3 + Math.cos(a) * 2, vz * 0.34 + (entry.dirZ || 0) * 3 + Math.sin(a) * 2,
           1, a - 1.3);
       }
     }

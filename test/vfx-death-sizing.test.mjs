@@ -15,7 +15,7 @@ import {
 
 const LIGHT_HEAVY = 'A light dies small and fast, a heavy dies large and slow.';
 const CAUSE_READ = 'The player should still understand: what caused it, what moved, and why.';
-const POOL_CLASS_IDS = ['small', 'ordinary', 'capital'];
+const POOL_CLASS_IDS = ['small', 'ordinary', 'heavy', 'capital'];
 const TIERS = ['light', 'medium', 'heavy', 'capital'];
 
 function record(victim) {
@@ -35,7 +35,7 @@ test('four mass tiers from the real ship table, each a larger death than the one
 
   assert.equal(light.classId, 'small', `${LIGHT_HEAVY} light maps to pool class small`);
   assert.equal(medium.classId, 'ordinary', `${LIGHT_HEAVY} medium maps to pool class ordinary`);
-  assert.equal(heavy.classId, 'ordinary', `${LIGHT_HEAVY} heavy maps to pool class ordinary`);
+  assert.equal(heavy.classId, 'heavy', `${LIGHT_HEAVY} heavy maps to pool class heavy`);
   assert.equal(capital.classId, 'capital', `${LIGHT_HEAVY} capital maps to pool class capital`);
 
   assert.ok(
@@ -135,6 +135,17 @@ function deathHarness(bodies) {
   harness._scene = new THREE.Scene();
   harness._explosions = new PhasedExplosionLifecycle({ capacity: 8 });
   harness._admitAndSpawnArcadeStructural = () => false;
+  // The harness owns no sprite GPU pool; the assertion below is the explosion lifecycle's class
+  // and cause. Stub the overload flare's cosmetic streaks so the queued detonation path runs.
+  harness._spawnProjectileTrailStreak = () => null;
+  harness._c0 = new THREE.Color();
+  harness._c1 = new THREE.Color();
+  harness._pendingDetonations = Array.from({ length: 4 }, () => ({
+    active: false, at: 0, sputterAt: 0,
+    p: null, classId: null, radius: 0, cause: null,
+    x: 0, z: 0, wreckId: null,
+  }));
+  harness._dyingBegins = new Map();
   return { harness, cues };
 }
 
@@ -159,13 +170,15 @@ test('_onKilled reads live mass, scales radius, and keeps the kill juice cue', (
     pos: heavyBody.pos,
     presentation: { cause: 'terrain_collision', normal: { x: 1, z: 0 } },
   });
+  harness.state.simTime = 1;
+  harness._updatePendingDetonations();
 
   const entries = harness._explosions.entries.filter((entry) => entry.active);
   const lightDeath = entries.find((entry) => entry.x === 3);
   const heavyDeath = entries.find((entry) => entry.x === 5);
 
   assert.equal(lightDeath.classId, 'small', `${LIGHT_HEAVY} live scout mass 16 dies as pool class small`);
-  assert.equal(heavyDeath.classId, 'ordinary', `${LIGHT_HEAVY} live hauler mass 90 dies as pool class ordinary`);
+  assert.equal(heavyDeath.classId, 'heavy', `${LIGHT_HEAVY} live hauler mass 90 dies as pool class heavy`);
   assert.equal(
     lightDeath.radius,
     scaleDeathExplosionRadius(10, 'light'),

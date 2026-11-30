@@ -1692,8 +1692,9 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
           const d2 = (player.pos.x - p.pos.x) ** 2 + (player.pos.z - p.pos.z) ** 2;
           trauma = d2 <= 400 * 400 ? 0.5 : Math.min(0.5, 0.5 * ((400 * 400) / d2));
         }
-        // OVH-06a: a capital kill moves the camera only as a throw kill on a heavy (hero beat).
-        if (ctrl && typeof ctrl.addTrauma === 'function') ctrl.addTrauma(trauma, throwKill ? 'throwKillHeavy' : 'kill');
+        // VANQUISH-1: kills never shake the screen. The scale beat is the kill-cam push, light,
+        // fire and audio; no trauma is added here, even for a thrown-heavy hero kill.
+        void trauma;
         // killCam's cause already freezes the hero frame; hold here only without a kill cam.
         if (throwKill && !(ctrl && typeof ctrl.killCam === 'function')) this._holdCameraBeat(HS_CAMERA_HOLD_MAX, 'throwKillHeavy');
         this._trigger(HS_CAPITAL_KILL, FOV_PUNCH_KILL, 0, null, 'killFov');
@@ -1713,7 +1714,8 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       // along the kill direction the presentation receipt carries (G18-03); medium+ keeps the
       // zoom beat by the mass law.
       this._trigger(HS_KILL, FOV_PUNCH_KILL, 0, null, 'killFov');
-      if (heavyThrowKill && ctrl && typeof ctrl.addTrauma === 'function') ctrl.addTrauma(0.35, 'throwKillHeavy');
+      // VANQUISH-1: no kill trauma — a vanquish reads through wreckage, fire, light and sound,
+      // never through screen shake.
       if (heavyThrowKill && !(ctrl && typeof ctrl.killCam === 'function')) this._holdCameraBeat(HS_CAMERA_HOLD_MAX, 'throwKillHeavy');
       if (ctrl && typeof ctrl.killCam === 'function') {
         ctrl.killCam(victimAcousticMass(p, state), {

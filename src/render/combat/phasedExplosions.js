@@ -83,6 +83,19 @@ export const EXPLOSION_SCHEDULES = Object.freeze({
     { phase: 'pressure', at: 0.28 },
     { phase: 'residue', at: 0.40 },
   ]),
+  // VANQUISH-1: a heavy death is its own pool class. The ordinary burst reads as a crisp
+  // one-and-a-half-second pop; a bruiser or bastion keeps the same causal grammar but gives the
+  // tear time to cross the hull, then carries a longer ember/smoke tail behind the wreck.
+  heavy: schedule(2.05, [
+    { phase: 'ignition', at: 0 },
+    { phase: 'internal', at: 0.12 },
+    { phase: 'internal-secondary', at: 0.25 },
+    { phase: 'breakup', at: 0.34 },
+    { phase: 'rupture', at: 0.43 },
+    { phase: 'debris', at: 0.52 },
+    { phase: 'pressure', at: 0.62 },
+    { phase: 'residue', at: 0.82 },
+  ]),
   capital: schedule(3.4, [
     { phase: 'ignition', at: 0 },
     { phase: 'internal', at: 0.16 },
@@ -134,7 +147,7 @@ export const EXPLOSION_CAUSE_SCHEDULES = Object.freeze({
   ]),
 });
 
-const CAUSE_CLASS_TIME_SCALE = Object.freeze({ small: 0.78, ordinary: 1, capital: 1.65 });
+const CAUSE_CLASS_TIME_SCALE = Object.freeze({ small: 0.78, ordinary: 1, heavy: 1.28, capital: 1.65 });
 
 function scaledCauseSchedule(base, classId) {
   if (classId === 'ordinary') return base;
@@ -142,7 +155,7 @@ function scaledCauseSchedule(base, classId) {
   const events = [];
   let insertedBreakup = false;
   for (const event of base.events) {
-    if (classId === 'capital' && !insertedBreakup && event.phase === 'rupture') {
+    if ((classId === 'capital' || classId === 'heavy') && !insertedBreakup && event.phase === 'rupture') {
       const previousAt = events.length ? events[events.length - 1].at : 0;
       const ruptureAt = event.at * scaleValue;
       events.push({ phase: 'breakup', at: previousAt + (ruptureAt - previousAt) * 0.55 });
@@ -157,6 +170,7 @@ const EXPLOSION_CAUSE_CLASS_SCHEDULES = Object.freeze(Object.fromEntries(
   Object.entries(EXPLOSION_CAUSE_SCHEDULES).map(([cause, base]) => [cause, Object.freeze({
     small: cause === 'generic' ? EXPLOSION_SCHEDULES.small : scaledCauseSchedule(base, 'small'),
     ordinary: cause === 'generic' ? EXPLOSION_SCHEDULES.ordinary : base,
+    heavy: cause === 'generic' ? EXPLOSION_SCHEDULES.heavy : scaledCauseSchedule(base, 'heavy'),
     capital: cause === 'generic' ? EXPLOSION_SCHEDULES.capital : scaledCauseSchedule(base, 'capital'),
   })]),
 ));
@@ -180,7 +194,7 @@ export function explosionScheduleFor(classId, cause = 'generic') {
 // breakup happening behind it: the audit's one named gap for this family was that the shared
 // lifecycle cap "could truncate a massacre", and the truncation that actually hurts is a big,
 // long, structurally-interesting event being recycled to draw another one-second pop.
-const CLASS_WEIGHT = Object.freeze({ small: 0, ordinary: 1, capital: 2 });
+const CLASS_WEIGHT = Object.freeze({ small: 0, ordinary: 1, heavy: 1.5, capital: 2 });
 
 function classWeight(classId) {
   const weight = CLASS_WEIGHT[classId];
