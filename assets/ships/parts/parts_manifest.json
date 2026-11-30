@@ -11098,7 +11098,7 @@
       "priority": "P2",
       "file": "wholeships/yard_tug.glb",
       "tris": 65520,
-      "bytes": 3774540,
+      "bytes": 4469380,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
