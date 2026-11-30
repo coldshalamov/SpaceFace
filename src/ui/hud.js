@@ -2847,11 +2847,13 @@ export function createHud(ctx, alerts) {
   targetArcs.id = 'sf-target-arcs';
   targetArcs.className = 'sf-target-arcs';
   targetArcs.style.display = 'none';
+  targetArcs.style.width = '96px';
+  targetArcs.style.height = '24px';
   targetArcs.innerHTML = `
-    <svg xmlns="http://www.w3.org/2000/svg" style="display:block; overflow:visible;">
-      <line class="sf-arc-shield" />
-      <line class="sf-arc-armor" />
-      <line class="sf-arc-hull" />
+    <svg xmlns="http://www.w3.org/2000/svg" width="96" height="24" viewBox="0 0 96 24" style="display:block; overflow:visible;">
+      <line class="sf-arc-shield" x1="0" y1="0" x2="1" y2="0" />
+      <line class="sf-arc-armor" x1="0" y1="0" x2="1" y2="0" />
+      <line class="sf-arc-hull" x1="0" y1="0" x2="1" y2="0" />
     </svg>
   `;
   root.appendChild(targetArcs);
@@ -6925,10 +6927,13 @@ export function createHud(ctx, alerts) {
     setDisplay(targetArcs, true, 'block');
     setClass(targetArcs, 'visible', true);
     
-    const size = rShield * 2 + 10;
-    setStyle(targetArcs, 'width', `${size}px`);
-    setStyle(targetArcs, 'height', `${size}px`);
-    setHudScreenTransform(targetArcs, center.x, center.y);
+    // The three bars are horizontal, so the old target-sized square was only a coordinate system:
+    // centering it and then adding its own half-size cancelled out algebraically. A fixed 96×24
+    // instrument can therefore sit directly at the same screen position with no width/height or
+    // viewBox rewrite while the target approaches or recedes. Row centre is hull+12 here, which
+    // puts the three rows exactly where the old centred box put them (hull+8/+12/+16).
+    void rArmor;
+    setHudScreenTransform(targetArcs, center.x, center.y + rHull + 12);
 
     if (!targetArcsSvg || !targetArcShield || !targetArcArmor || !targetArcHull) return;
     setLagTranslate(targetArcsSvg, opticalGLag.x * 0.85, opticalGLag.y * 0.85);
@@ -6937,37 +6942,27 @@ export function createHud(ctx, alerts) {
     const armorFrac = tgt.armorMax ? Math.max(0, Math.min(1, tgt.armorHp / tgt.armorMax)) : 0;
     const hullFrac = tgt.hullMax ? Math.max(0, Math.min(1, tgt.hull / tgt.hullMax)) : 0;
 
-    // ~17 template strings are built per frame while a target is held, only for
-    // setAttr to compare them away. Quantize to sub-visible steps (1px size,
-    // ~0.15% arc fill) and skip the whole format pass when nothing moved.
+    const barW = Math.max(24, Math.min(84, Math.round(rHull * 1.45)));
+    // Quantize to sub-visible steps (~0.15% arc fill) and skip the whole format pass when neither
+    // a fill nor the fixed-width instrument's bar length moved.
     const arcSig = Math.round(shieldFrac * 640)
       + Math.round(armorFrac * 640) * 1024
       + Math.round(hullFrac * 640) * 1048576
-      + Math.round(size) * 1073741824;
+      + barW * 1073741824;
     if (arcSig === updateTargetArcs._sig) return;
     updateTargetArcs._sig = arcSig;
 
-    setSvgAttr(targetArcsSvg, 'width', size);
-    setSvgAttr(targetArcsSvg, 'height', size);
-    setSvgAttr(targetArcsSvg, 'viewBox', `0 0 ${size} ${size}`);
-
     // Three crisp horizontal micro-bars tucked under the target hull instead of three concentric
-    // circles around the ship/rock (owner 2026-11-23).
-    const cx = size / 2;
-    const cy = size / 2;
-    const barW = Math.max(24, Math.min(84, Math.round(rHull * 1.45)));
-    const x0 = cx - barW * 0.5;
-    const baseY = cy + rHull + 8;
+    // circles around the ship/rock (owner 2026-11-23). Each is a unit line carried by one X-only
+    // transform, so the stroke weights remain exactly the screen weights the CSS pins.
+    const x0 = 48 - barW * 0.5;
     const paintBar = (el, frac, rowY) => {
-      setSvgAttr(el, 'x1', x0);
-      setSvgAttr(el, 'y1', rowY);
-      setSvgAttr(el, 'x2', x0 + barW * frac);
-      setSvgAttr(el, 'y2', rowY);
+      setSvgAttr(el, 'transform', `translate(${x0} ${rowY}) scale(${barW * frac} 1)`);
       setStyle(el, 'display', frac > 0.001 ? '' : 'none');
     };
-    paintBar(targetArcShield, shieldFrac, baseY);
-    paintBar(targetArcArmor, armorFrac, baseY + 4);
-    paintBar(targetArcHull, hullFrac, baseY + 8);
+    paintBar(targetArcShield, shieldFrac, 8);
+    paintBar(targetArcArmor, armorFrac, 12);
+    paintBar(targetArcHull, hullFrac, 16);
   }
 
   // Travel Burn instrument update (D5 / W1-6 / W1-9).

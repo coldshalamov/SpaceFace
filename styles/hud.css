@@ -24,6 +24,51 @@
   transform-origin: center center;
 }
 
+/* Every moving world marker and independent flight panel is its own layout/style root. The HUD
+   writes transforms and instrument values every frame; containment keeps those writes from making
+   the browser reconsider the whole document. Paint containment is deliberately not used on the
+   markers: their SVG light and labels legitimately overflow their small anchor boxes, and clipping
+   them would change the picture. */
+#aim-reticle,
+.sf-lockdiamond,
+.sf-target-arcs,
+.sf-leadpip,
+.sf-lockring,
+.sf-protick,
+.sf-cmark,
+.sf-sensepip,
+.sf-objarrow,
+.sf-firstuse,
+.sf-caption,
+.sf-threat-ring,
+.sf-leftstack,
+.sf-leftcontext,
+.sf-bars,
+.sf-cluster,
+.sf-command-deck,
+.sf-cargo-panel,
+.sf-killfeed,
+#sf-sector-law,
+.orr-hud-cluster {
+  contain: layout style;
+}
+
+
+/* Non-interactive world markers must not add hit-test branches to every mousemove. Most already
+   inherit pointer-events:none from #hud; say it on the marker itself so the rule survives fallback
+   mounts outside the flight root. */
+.sf-lockdiamond,
+.sf-target-arcs,
+.sf-leadpip,
+.sf-lockring,
+.sf-protick,
+.sf-cmark,
+.sf-sensepip,
+.sf-objarrow,
+.sf-firstuse {
+  pointer-events: none;
+}
+
 /* --- Electronic Disruption (EMP Strike & Shield Collapse) ---
    Confined strictly to the shield meter and a thin screen-edge flash — zero full-screen
    scanlines, zero tint over the 3D scene, and zero whole-HUD shake. */

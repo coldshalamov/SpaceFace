@@ -315,17 +315,22 @@ test('selected-target projections retain exact per-HUD center and radius records
       assert.equal(lockDiamond.style.transform,
         'translate3d(420.0px,240.0px,0) translate(-50%,-50%)');
       assert.equal(targetArcs.style.transform,
-        'translate3d(420.0px,240.0px,0) translate(-50%,-50%)');
-      assert.equal(targetArcs.style.width, '62px');
-      assert.equal(targetArcs.style.height, '62px');
-      assert.equal(svg.getAttribute('viewBox'), '0 0 62 62');
+        'translate3d(420.0px,272.0px,0) translate(-50%,-50%)');
+      assert.equal(targetArcs.style.width, '96px');
+      assert.equal(targetArcs.style.height, '24px');
+      assert.equal(svg.getAttribute('viewBox'), '0 0 96 24');
       // Three horizontal micro-bars under the target instead of concentric circles
-      // (no rings around things, owner 2026-11-23).
+      // (no rings around things, owner 2026-11-23). The fixed 96×24 instrument's local rows
+      // land at the same absolute screen rows the old target-sized coordinate box produced.
       assert.equal(targetArcs.querySelector('circle'), null, 'no rings around things, owner 2026-11-23');
       assert.deepEqual(
         ['.sf-arc-shield', '.sf-arc-armor', '.sf-arc-hull']
-          .map((selector) => targetArcs.querySelector(selector).getAttribute('y1')),
-        ['59', '63', '67'],
+          .map((selector) => targetArcs.querySelector(selector).getAttribute('transform')),
+        [
+          'translate(33.5 8) scale(0 1)',
+          'translate(33.5 12) scale(0 1)',
+          'translate(33.5 16) scale(0 1)',
+        ],
       );
     } finally {
       fixture.restore();

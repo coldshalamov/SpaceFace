@@ -1109,6 +1109,7 @@ export const ui = {
     let lastFlightPathPoints = '';
     let lastReticleDisplay = null;
     let lastReticleMode = null;
+    let lastCursorMode = null;
     let lastFlightPathDisplay = null;
     let lastFlightPathOpacity = null;
     let lastEndpointCx = null;
@@ -1169,8 +1170,11 @@ export const ui = {
         && (flightPointer.pointer.focused || padPosition) && reticleEl.isConnected);
       const cursorMode = padPosition && visible ? 'stick'
         : flightCursorMode(st, visible, targetCursorVisible);
-      document.body.classList.toggle('sf-flight-pointer', cursorMode === 'mouse');
-      document.body.classList.toggle('sf-flight-cursor', cursorMode === 'stick');
+      if (lastCursorMode !== cursorMode) {
+        lastCursorMode = cursorMode;
+        document.body.classList.toggle('sf-flight-pointer', cursorMode === 'mouse');
+        document.body.classList.toggle('sf-flight-cursor', cursorMode === 'stick');
+      }
       const nextReticleDisplay = targetCursorVisible ? 'block' : 'none';
       if (lastReticleDisplay !== nextReticleDisplay) {
         lastReticleDisplay = nextReticleDisplay;

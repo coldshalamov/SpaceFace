@@ -357,6 +357,16 @@ export function createSpeedDial({ visor = false } = {}) {
     }
   };
 
+  let lastVisorHeadD = null;
+  let lastNeedleOpacity = null;
+  let lastNeedleTransform = null;
+  let lastHaloDash = null;
+  const setHaloDash = (f) => {
+    const next = `${clamp01(f).toFixed(4)} 1`;
+    if (lastHaloDash === next) return;
+    lastHaloDash = next;
+    haloPath.setAttribute('stroke-dasharray', next);
+  };
   const paintFraction = (v) => {
     const f = clamp01(v);
     // the lit blades: only the ones between the old reading and the new are touched
@@ -375,11 +385,23 @@ export function createSpeedDial({ visor = false } = {}) {
     if (visorHead) {
       const [x0,y0] = polar(C, C, bandRadius - bandWidth / 2, headAngle);
       const [x1,y1] = polar(C, C, bandRadius + bandWidth / 2, headAngle);
-      visorHead.setAttribute('d', f > .008 ? `M${f1(x0)} ${f1(y0)}L${f1(x1)} ${f1(y1)}` : '');
+      const nextD = f > .008 ? `M${f1(x0)} ${f1(y0)}L${f1(x1)} ${f1(y1)}` : '';
+      if (lastVisorHeadD !== nextD) {
+        lastVisorHeadD = nextD;
+        visorHead.setAttribute('d', nextD);
+      }
     }
-    needle.setAttribute('opacity', f > 0.004 ? '1' : '0');
-    needle.setAttribute('transform', `rotate(${f1(headAngle)} ${C} ${C})`);
-    if (haloOn) haloPath.setAttribute('stroke-dasharray', `${f.toFixed(4)} 1`);   // only lit while boosting
+    const nextNeedleOpacity = f > 0.004 ? '1' : '0';
+    if (lastNeedleOpacity !== nextNeedleOpacity) {
+      lastNeedleOpacity = nextNeedleOpacity;
+      needle.setAttribute('opacity', nextNeedleOpacity);
+    }
+    const nextNeedleTransform = `rotate(${f1(headAngle)} ${C} ${C})`;
+    if (lastNeedleTransform !== nextNeedleTransform) {
+      lastNeedleTransform = nextNeedleTransform;
+      needle.setAttribute('transform', nextNeedleTransform);
+    }
+    if (haloOn) setHaloDash(f);   // only lit while boosting
     paintWake();
     const step = speedTintStep(f);
     if (step !== tintStep) {
@@ -462,7 +484,7 @@ export function createSpeedDial({ visor = false } = {}) {
       root.classList.toggle('is-rest', phase === 'rest');
       root.classList.toggle('is-boost', boosting || drive);
       haloOn = boosting || drive;
-      if (haloOn) haloPath.setAttribute('stroke-dasharray', `${clamp01(fraction.value).toFixed(4)} 1`);
+      if (haloOn) setHaloDash(fraction.value);
       root.dataset.phase = phase;
       tag.hidden = !word;
       tag.textContent = word;
