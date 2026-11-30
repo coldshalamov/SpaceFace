@@ -15,6 +15,7 @@ import { SURVIVAL_ARENAS } from '../src/data/survivalArenas.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { SWARM_FLOOR_PLANS, swarmFloorPlanFor } from '../src/data/swarmFloor.js';
+import { FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, foundryHallFieldSpot, planFoundryHall } from '../src/data/foundryHall.js';
 import { SWARM_BROOD_KILL_XP } from '../src/systems/swarmBrood.js';
 
 const WEAPON_IDS = new Set(WEAPONS.map((w) => w.id));
@@ -30,10 +31,15 @@ test('every playable survival arena has a complete, valid floor plan', () => {
     assert.equal(padIds.size, 2, `${arena.id} wall gun pad ids are unique`);
     const waves = plan.wallGuns.map((g) => g.wave).sort();
     assert.deepEqual(waves, [2, 3], `${arena.id} wall guns debut on waves 2 and 3`);
+    // FOUNDRY-HALL-1: the Foundry is a closed hall, so its wall guns are mounted on its walls and
+    // its shops are laid out inside the hall rather than on an open arena's rings.
+    const hall = arena.id === 'helios_core' ? planFoundryHall({ at: { x: 0, z: 0 } }) : null;
+    const wallGap = (p) => Math.min(FOUNDRY_HALL_HALF_X - Math.abs(p.dx), FOUNDRY_HALL_HALF_Z - Math.abs(p.dz));
     for (const gun of plan.wallGuns) {
       assert.ok(WEAPON_IDS.has(gun.defId), `${arena.id} wall gun ${gun.defId} is not a real WEAPONS def`);
       const dist = Math.hypot(gun.dx, gun.dz);
-      assert.ok(dist >= 240 && dist <= 350, `${arena.id} wall gun ${gun.id} sits on the outer fight ring (${dist.toFixed(0)} WU)`);
+      if (hall) assert.ok(wallGap(gun) >= 30 && wallGap(gun) <= 60, `${arena.id} wall gun ${gun.id} is mounted on a hall wall`);
+      else assert.ok(dist >= 240 && dist <= 350, `${arena.id} wall gun ${gun.id} sits on the outer fight ring (${dist.toFixed(0)} WU)`);
     }
     // crate spots: 3 distinct mid-room spots clear of centre hazards
     assert.equal(plan.crateSpots.length, 3, `${arena.id} crate spot count`);
@@ -41,13 +47,15 @@ test('every playable survival arena has a complete, valid floor plan', () => {
     assert.equal(spotKeys.size, 3, `${arena.id} crate spots are distinct`);
     for (const spot of plan.crateSpots) {
       const dist = Math.hypot(spot.dx, spot.dz);
-      assert.ok(dist >= 100 && dist <= 270, `${arena.id} crate spot stays mid-room (${dist.toFixed(0)} WU)`);
+      if (hall) assert.ok(foundryHallFieldSpot(hall, spot.dx, spot.dz, 14), `${arena.id} crate spot stands on the hall floor`);
+      else assert.ok(dist >= 100 && dist <= 270, `${arena.id} crate spot stays mid-room (${dist.toFixed(0)} WU)`);
     }
     // forge: one, north/outer edge
     assert.ok(plan.forge && Number.isFinite(plan.forge.dx), `${arena.id} forge exists`);
     assert.ok(plan.forge.dz <= -240, `${arena.id} forge on the north/outer edge`);
     const forgeDist = Math.hypot(plan.forge.dx, plan.forge.dz);
-    assert.ok(forgeDist >= 240 && forgeDist <= 340, `${arena.id} forge on the outer ring`);
+    if (hall) assert.ok(FOUNDRY_HALL_HALF_Z + plan.forge.dz <= 60, `${arena.id} forge stands against the hall's north wall`);
+    else assert.ok(forgeDist >= 240 && forgeDist <= 340, `${arena.id} forge on the outer ring`);
     // taps: two flanking spots
     assert.equal(plan.taps.length, 2, `${arena.id} tap count`);
     const tapIds = new Set(plan.taps.map((t) => t.id));

@@ -13,6 +13,7 @@
 
 import { mulberry32 } from '../core/rng.js';
 import { findSwarmArrival } from './swarmSafety.js';
+import { activeFoundryHall } from './foundryHallRuntime.js';
 import { findClearSpawnPoint } from './spawnClearance.js';
 import { makeEnemySpawnSpec } from './enemySpawnSpec.js';
 import { swarmDoctrineStamp, SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
@@ -377,9 +378,10 @@ export function materializeWaveBatch(ctx, request) {
           return !isMasslineObstructed({ state: ctx.state, player, target: lineTarget,
             ...contextualAttachmentWorlds(player, lineTarget, candidate) });
         } : null;
+        // `ingress`: in the Foundry's closed hall the pack is seated at that side's blast door.
         const open = findSwarmArrival(ctx.state, pos, Number.isFinite(spec.radius) ? spec.radius : 10,
           { anchor, velocity: spec.vel, reserved, clusterCenter: clumped ? { x: clumpX, z: clumpZ } : null,
-            clusterRadius: SWARM_CLUMP_RADIUS_WU, require });
+            clusterRadius: SWARM_CLUMP_RADIUS_WU, require, ingress: true, gate: ingressGroup });
         // E4: the blocked-arrival search may legally settle closer than the materialisation
         // line (its own floor is hull-clearance, not the screen). A slot that cannot offer a
         // spot outside the line defers — the batch retries next window, it does not pop in.
@@ -507,7 +509,10 @@ export function materializeWaveBatch(ctx, request) {
       // E4: the group's true entry point, for the gate flare and the arrival receipt —
       // the clump centre when the pack is throw-shaped, else the first hull's own spot.
       if (req.swarm === true && !arrival) {
-        arrival = clumped ? { x: clumpX, z: clumpZ } : { x: spec.pos.x, z: spec.pos.z };
+        // In the Foundry's closed hall the pack was seated at a blast door, not at the clump
+        // centre: the flare and the receipt name the door mouth the pack actually came out of.
+        arrival = clumped && !activeFoundryHall(ctx.state)
+          ? { x: clumpX, z: clumpZ } : { x: spec.pos.x, z: spec.pos.z };
       }
       spawnedIds.push(id);
       reserved.push(spec);

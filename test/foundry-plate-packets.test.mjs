@@ -11,7 +11,8 @@ import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFr
 import {
   createRepresentativeCombatActorWriter, REPRESENTATIVE_COMBAT_SCOPE, representativeCombatActorRecipe,
 } from '../src/runtime/representativeCombatActors.js';
-import { planArenaInstall, planFoundryRim, survivalArena } from '../src/systems/survivalArena.js';
+import { planArenaInstall, survivalArena } from '../src/systems/survivalArena.js';
+import { planFoundryHall } from '../src/data/foundryHall.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 
 test('Foundry bank packet rows preserve the materialized collision plates and installation tags', t => {
@@ -25,16 +26,20 @@ test('Foundry bank packet rows preserve the materialized collision plates and in
   const anchor = { x: 178, z: -35 };
   const wave = 17;
   const install = planArenaInstall({ arenaId: FOUNDRY_ARENA_ID, arenaPhase: 'idle', seed: 19, wave, anchor });
-  arena._materializeRoom([...install.toys, ...planFoundryRim({ at: anchor })], wave);
+  // FOUNDRY-HALL-1: the round's bank plates plus the run's closed hall (walls, door seals and
+  // freight tunnels — all bank plates, built once under wave 0) replaced the twelve-plate rim.
+  const hall = planFoundryHall({ at: anchor });
+  arena._materializeRoom(install.toys, wave);
+  arena._materializeHall(hall);
   const plates = state.entityIndex.stations.filter(entity => entity.data.roomKind === 'plate');
-  assert.equal(plates.length, 15);
+  assert.equal(plates.length, 3 + hall.solids.length);
 
   // Move one authority sample away from the plan's pose before serializing.
   plates[0].pos.y = 5;
   plates[0].rot += 0.25;
   const append = createRepresentativeCombatActorWriter();
   const committed = createCommittedCombatFrameView();
-  const writer = createCombatDrawPacketWriter(null, { capacity: 16 });
+  const writer = createCombatDrawPacketWriter(null, { capacity: 64 });
   const reader = committed.createReader(() => 3, () => 4);
   const sequence = writer.write({
     epoch: 1, schema: COMBAT_DRAW_PACKET_SCHEMA, contentVersion: 1, scope: REPRESENTATIVE_COMBAT_SCOPE,
@@ -57,8 +62,9 @@ test('Foundry bank packet rows preserve the materialized collision plates and in
     assert.equal(actor.type, 'station');
     assert.equal(actor.collides, true);
     assert.equal(actor.ownerId, null);
-    assert.equal(actor.data.roomWave, wave);
-    for (const name of ['roomSolidId', 'roomToyId', 'roomKind', 'roomOwner', 'roomDynamic', 'propRole', 'surfaceMaterial', 'nocturne']) {
+    assert.equal(actor.data.roomWave, plate.data.foundryHallPiece ? 0 : wave);
+    for (const name of ['roomSolidId', 'roomToyId', 'roomKind', 'roomOwner', 'roomDynamic', 'propRole', 'surfaceMaterial', 'nocturne',
+      'foundryHallPiece', 'foundryHallSide']) {
       assert.deepEqual(actor.data[name], plate.data[name]);
     }
     assert.deepEqual(actor.pos, { x: plate.pos.x, y: plate.pos.y || 0, z: plate.pos.z });

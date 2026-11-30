@@ -97,12 +97,14 @@ import { SURVIVAL_ARENA_PHASES as CANONICAL_ARENA_PHASES } from '../data/surviva
 import { FOUNDRY_ARENA_ID, gateBearing } from '../data/swarmArenaLayout.js';
 import {
   ARENA_ROOM_OWNER, FOUNDRY_GATE_NOCTURNE,
-  alongBearing, planArenaFurnitureFrame, planFoundryFurniture, planFoundryRim, planFoundryToys, point,
+  alongBearing, planArenaFurnitureFrame, planFoundryFurniture, planFoundryToys, point,
 } from '../data/foundryArenaPlan.js';
 import {
-  createFoundryReturnGuide, foundryPlateShape, foundryPlateProxy, foundryReturnCourse, predictFoundryPlateContact,
+  foundryPlateShape, foundryPlateProxy, predictFoundryPlateContact,
 } from '../data/foundryPlate.js';
-import { playerBearingIndex } from '../core/playerCompass.js';
+import { activeFoundryHall, ensureFoundryHall, forgetFoundryHall } from './foundryHallRuntime.js';
+import { foundryHallEnclosed } from '../data/foundryHall.js';
+import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { createPlateTheft, preparePlateTheftRoom } from './foundryPlateTheft.js';
 import { foundryFurnitureProxy } from '../data/foundryFurniture.js';
 import { CINDER_ARENA_ID, planCinderInstall, stepCinderMachinery } from './cinderSluiceArena.js';
@@ -162,8 +164,7 @@ function finiteOf(value, fallback = 0) {
 
 export { CINDER_ARENA_ID, CRYO_ARENA_ID, LAGRANGE_ARENA_ID, STORM_ARENA_ID, MILL_ARENA_ID, HIVE_ARENA_ID };
 export {
-  ARENA_ROOM_OWNER, FOUNDRY_CRUSHER_WAVE_PERIOD, FOUNDRY_RIM_COUNT,
-  FOUNDRY_RIM_HALF_WIDTH_WU, FOUNDRY_RIM_RADIUS_WU, arenaStreamSeed, planFoundryRim,
+  ARENA_ROOM_OWNER, FOUNDRY_CRUSHER_WAVE_PERIOD, arenaStreamSeed,
 } from '../data/foundryArenaPlan.js';
 
 export const LAW_ARENA_IDS = Object.freeze([
@@ -322,8 +323,6 @@ function planSideRoomToys(arenaId, at, lane) {
 const FOUNDRY_APPROACH_KEY = 'foundry-plate-approach';
 const FOUNDRY_APPROACH_INTERVAL_TICKS = 4;
 const FOUNDRY_APPROACH_HORIZON_S = 1.5;
-const FOUNDRY_RETURN_KEY = 'foundry-return';
-const FOUNDRY_RETURN_ARROWS = ['←', '↖', '↑', '↗', '→', '↘', '↓', '↙'];
 /** Authored frame extent over the live toys — camera-law inputs; the renderer stays with its controller. */
 function authoredRoomFrame(toys) {
   if (!Array.isArray(toys) || toys.length === 0) return null;
@@ -424,6 +423,7 @@ function planArenaInstallBody({
   anchor = null,
   laneGate = 'front',
   bossRoom = null,
+  hall = null,
 } = {}) {
   const at = {
     x: anchor && Number.isFinite(anchor.x) ? anchor.x : 0,
@@ -446,7 +446,7 @@ function planArenaInstallBody({
         fields: [],
         mines: [],
         cover: false,
-        toys: planFoundryFurniture({ arenaPhase: phase, at, wave, seed, laneGate }),
+        toys: planFoundryFurniture({ arenaPhase: phase, at, wave, seed, laneGate, hall }),
       }), bossRoom);
     }
     return empty;
@@ -915,7 +915,7 @@ function planArenaInstallBody({
   // PQ-133.04 R3: every authored Foundry phase carries the bank-room furniture on top of its
   // phase fields (which stay exactly as authored below). Unknown phases returned early — inert.
   if (arenaId === FOUNDRY_ARENA_ID) {
-    out.toys = planFoundryToys({ phase, at, lane, across, spin, wave, seed });
+    out.toys = planFoundryToys({ phase, at, lane, across, spin, wave, seed, hall });
   }
 
   return decorateBossRoom(finalizeInstall(out), bossRoom);
@@ -1152,6 +1152,7 @@ export const survivalArena = {
     this.registry = ctx.registry || null;
     this.ctx = ctx;
     this._unsubs = [];
+    this._hall = null;
     this._reset();
     // The swarm event director is hosted under this slot — it telegraphs and spends through
     // the same seams this system already owns, ticking inside this update() before fields run.
@@ -1275,6 +1276,7 @@ export const survivalArena = {
       coverEncounterId: this._encounterId,
       toyIds: toys.map((toy) => toy.id),
       toyCount: toys.length,
+      hall: this._hall ? { at: { ...this._hall.hall.at }, solids: this._hall.ids.length } : null,
       plateTheft: this._plateTheft?.diagnostics() || null,
       toys: toys.map((toy) => ({
         id: toy.id,
@@ -1308,10 +1310,6 @@ export const survivalArena = {
     if (this._callins) this._callins.update(_dt, st);
     if (!liveSurvivalRun(st)) {
       if (this._dischargePending) this._resetStormDischarge();
-      if (this._foundryReturnGuide) {
-        this._clearFoundryReturn();
-        this._foundryReturnGuide = null;
-      }
       return;
     }
     if (this._cycleMachinery) {
@@ -1345,7 +1343,25 @@ export const survivalArena = {
     this._tickToys(_dt, st);
     this._tickPlayerSlams(st);
     this._updateFoundryApproach(st);
-    this._updateFoundryReturn(st);
+    this._containHallScrap(st);
+  },
+
+  /**
+   * FOUNDRY-HALL-1: torn-off hull chips are presentation-weight debris that does not take part
+   * in solid contacts, so on their own they drift straight through steel. In the closed hall a
+   * chip that reaches the wall line is scrapped there instead of sailing on behind the wall.
+   */
+  _containHallScrap(state) {
+    if (!this._hall || (state.tick | 0) % 6 !== 0) return;
+    const hall = this._hall.hall;
+    const remove = this.ctx && this.ctx.helpers && this.ctx.helpers.removeEntity;
+    for (const e of indexedTypeScan(state, 'wrecks')) {
+      if (!e || e.alive === false || e.type !== 'wreck' || !e.pos || !e.data) continue;
+      if (e.data.collisionTearOff !== true && !e.data.fracturePiece) continue;
+      if (foundryHallEnclosed(hall, e.pos.x, e.pos.z, 0)) continue;
+      if (typeof remove === 'function') remove(e.id, { reason: 'foundry_wall_scrap' });
+      else e.alive = false;
+    }
   },
 
   // ---- install --------------------------------------------------------------
@@ -1385,6 +1401,12 @@ export const survivalArena = {
     if (typeof phase !== 'string' || phase.length === 0) return;
     const wave = payload && Number.isInteger(payload.wave) ? payload.wave : run.wave;
     const seed = Number.isInteger(run.seed) ? run.seed : 1;
+    // FOUNDRY-HALL-1: a Foundry Swarm run is one fixed, closed hall. It is placed the first
+    // time a round is planned and every later round is installed in the same room.
+    if (this._hall && this._hall.hall !== activeFoundryHall(state)) this._releaseHall('hall_replaced');
+    const hall = ensureFoundryHall(state);
+    const roomAnchor = hall ? hall.at
+      : this._sideRoomKey?.arenaId === run.arenaId ? this._sideRoomKey.at : playerAnchor(state);
 
     const laneGate = dominantGate(plan);
     const install = planArenaInstall({
@@ -1393,8 +1415,9 @@ export const survivalArena = {
       ruleset: run.ruleset,
       wave,
       seed,
-      anchor: this._sideRoomKey?.arenaId === run.arenaId ? this._sideRoomKey.at : playerAnchor(state),
+      anchor: roomAnchor,
       laneGate,
+      hall,
       bossRoom: plan.swarm && plan.swarm.bossRoom ? plan.swarm.bossRoom : null,
       // The seeded event card — an event round pre-places the objects the event needs, so the
       // mid-wave spend lands on a room already shaped for it (the inevitability is placement).
@@ -1402,9 +1425,10 @@ export const survivalArena = {
         ? swarmEventFor({ arenaId: run.arenaId, wave, seed })
         : null,
     });
+    if (hall) install.at = { x: hall.at.x, z: hall.at.z };
     const screenGate = plan.packages?.find(pkg => pkg.enemyId === 'pd_screen_escort')?.gateGroup;
     const contestedPlateId = preparePlateTheftRoom(install, {
-      run, plan, anchor: playerAnchor(state), bearing: gateBearing(screenGate || laneGate),
+      run, plan, anchor: hall ? hall.at : playerAnchor(state), bearing: gateBearing(screenGate || laneGate),
     });
 
     this._wave = wave;
@@ -1459,28 +1483,21 @@ export const survivalArena = {
       this._deferredUntil = simTimeOf(state) + ROUND_FIELD_BREATH_S;
     } else this._installFields(install.fields);
     this._installMines(install.mines);
-    this._installCover(install.cover || run.ruleset === 'swarm', wave);
+    // The closed hall's walls and machines ARE the cover: no loose cover rocks are scattered
+    // around the pilot (they would land wherever the pilot stood, walls included).
+    this._installCover(!hall && (install.cover || run.ruleset === 'swarm'), wave);
     this._installToys(install);
+    // The hall is built once per run, before the round's own machines, and never shoved aside
+    // for the pilot: a wall piece moved off its seat would open a gap in the room.
+    if (hall) this._materializeHall(hall);
     const sideRoom = run.arenaId === 'ceres_belt' || run.arenaId === 'tethys_hub';
     if (!sideRoom || this._roomIds.length === 0) this._materializeRoom(this._toys, wave);
     if (sideRoom) this._sideRoomKey = { arenaId: run.arenaId, token: run.retireToken, at: install.at };
+    if (hall) this._adoptHallSolids();
     if (contestedPlateId) {
       this._plateTheftRunToken = run.retireToken;
       this._plateTheftPlan = { token: run.retireToken, seed: run.seed };
       this._plateTheft?.arm(this._roomSolids.get(contestedPlateId), install.plateTheftExit);
-    }
-    // The Foundry's visible edge: bank plates ringing the room (planFoundryRim). Swarm only.
-    if (run.arenaId === FOUNDRY_ARENA_ID && run.ruleset === 'swarm') {
-      const at = playerAnchor(state);
-      const rim = planFoundryRim({ at });
-      this._materializeRoom(rim, wave);
-      if (wave === 1 && !run.telemetry?.circuit) {
-        const plates = rim.map(toy => this._roomSolids.get(toy.id));
-        if (plates.every(Boolean)) {
-          this._foundryReturnGuide = createFoundryReturnGuide(at, plates);
-          this._foundryReturnToken = run.retireToken;
-        }
-      }
     }
     if (conveyor && wave === 1) this._installConveyorWorkpiece(install.fields[0]);
     // The event director inherits the room it will spend through: the frame the install placed
@@ -1498,10 +1515,12 @@ export const survivalArena = {
     // A01-02 — the freight lane is the Foundry's own machinery, not a wave law: it arms on
     // every helios_core install regardless of phase (idle rooms included) and self-clears on
     // any other arenaId — and holds its own debut: no traffic before FREIGHT_DEBUT_WAVE.
+    // In the hall it runs through its own portals, tunnel to tunnel.
     if (this._freight) {
       this._freight.arm({
         arenaId: run.arenaId,
-        at: install.at || playerAnchor(state) || { x: 0, z: 0 },
+        at: hall ? hall.freightLane.at : install.at || playerAnchor(state) || { x: 0, z: 0 },
+        ...(hall ? { halfLength: hall.freightLane.halfLength } : {}),
         installedAt: this._installedAt,
         wave,
         seed,
@@ -1667,7 +1686,12 @@ export const survivalArena = {
 
   _teardown(reason) {
     this._setFoundryApproach(null);
-    this._clearFoundryReturn();
+    // FOUNDRY-HALL-1: the hall outlives its rounds. Between rounds of the same run it stays
+    // standing, and it stays behind the Run Over screen too (the room does not vanish under a
+    // dying pilot); a new game, a new run, a destroyed system or a reset world takes it down.
+    const keepHall = (reason === 'wave_cleared' || reason === 'rearm' || reason === 'run_ended')
+      && this._hall && this._hall.hall === activeFoundryHall(this.state);
+    if (!keepHall) this._releaseHall(reason);
     if (this._plateTheft) this._plateTheft.clear(reason);
     // The director calms first: a surge mid-window restores authored strengths onto fields that
     // still exist, and its own pulse field unregisters before the room's ledger clears.
@@ -2149,58 +2173,56 @@ export const survivalArena = {
     this._emit('alert', text ? { key, sev: 'warn', text, ttl: null } : { key, action: 'clear' });
   },
 
-  _updateFoundryReturn(state) {
-    if (!this._foundryReturnGuide) return;
-    const run = state.run;
-    if ((run.phase !== 'active' && run.phase !== 'wave_intro') || run.arenaId !== FOUNDRY_ARENA_ID
-      || run.ruleset !== 'swarm' || run.wave !== 1
-      || run.retireToken !== this._foundryReturnToken) {
-      this._clearFoundryReturn();
-      this._foundryReturnGuide = null;
-      return;
+  /**
+   * FOUNDRY-HALL-1 — build the run's hall once: the closed wall line, the blast-door seals and
+   * the freight tunnels. Static room plates (they bank shots and bodies like any bank plate),
+   * deterministic ids under wave 0, never displaced for the pilot, and kept across rounds.
+   */
+  _materializeHall(hall) {
+    if (!hall) return;
+    if (this._hall && this._hall.hall === hall) return;
+    if (this._hall) this._releaseHall('hall_replaced');
+    const record = { hall, ids: [], solids: new Map() };
+    this._hall = record;
+    for (const toy of hall.solids) {
+      const entity = this._spawnRoomSolid(toy, `survival-room-w0-${toy.id}`, { clearPilot: false, hall });
+      if (!entity || entity.id == null) continue;
+      record.ids.push(entity.id);
+      record.solids.set(String(toy.id), entity);
     }
-    if (run.phase !== 'active' || state.mode !== 'flight' || state.tick % FOUNDRY_APPROACH_INTERVAL_TICKS !== 0) return;
-    const pilot = state.entities.get(state.playerId);
-    if (!pilot?.alive || !pilot.pos || !(pilot.radius > 0)) {
-      this._clearFoundryReturn();
-      return;
-    }
-    const course = foundryReturnCourse(this._foundryReturnGuide, pilot, this._foundryReturnGate);
-    if (!course) {
-      this._clearFoundryReturn();
-      return;
-    }
-    if (!this._foundryReturnGate) {
-      this._foundryReturnGate = course.gate;
-      this._foundryReturnMarker = this.ctx?.helpers?.spawnEntity?.({
-        type: 'beacon', pos: { ...course.gate.pos }, vel: { x: 0, z: 0 },
-        radius: 8, mass: 1, collides: false, physicsBody: false, hull: 1, hullMax: 1,
-        data: {
-          parentType: 'story_prop', storyPropKind: 'circuit_mark', scanLabel: 'Foundry gate',
-          circuitMark: true, ringRadius: 22, foundryReturnGate: true, tetherable: false, masslineTetherable: false,
-        },
-      });
-    }
-    const index = playerBearingIndex(course.aim.x - pilot.pos.x, course.aim.z - pilot.pos.z);
-    const arrow = FOUNDRY_RETURN_ARROWS[index];
-    const text = `${course.throughGap ? 'Foundry gate' : 'Circle outside the rim'} ${arrow}`;
-    if (text === this._foundryReturnText) return;
-    this._foundryReturnText = text;
-    this._emit('alert', { key: FOUNDRY_RETURN_KEY, sev: 'info', text, ttl: null });
+    this._emit('survivalArena:hallBuilt', {
+      at: { x: hall.at.x, z: hall.at.z }, solids: record.ids.length,
+      doors: hall.doors.map((door) => ({ id: door.id, gate: door.gate, pos: { x: door.pos.x, z: door.pos.z } })),
+    });
   },
 
-  _clearFoundryReturn() {
-    const mark = this._foundryReturnMarker;
-    if (mark && this.state?.entities?.get(mark.id) === mark && mark.data?.foundryReturnGate) {
-      const remove = this.ctx?.helpers?.removeEntity;
-      if (typeof remove === 'function') remove(mark.id, { immediate: true });
-      else mark.alive = false;
+  /** The hall's solids join the round's solid ledger for slams and wall warnings (never its release). */
+  _adoptHallSolids() {
+    const record = this._hall;
+    if (!record) return;
+    for (const [toyId, entity] of record.solids) {
+      if (entity && entity.alive !== false && !this._roomSolids.has(toyId)) this._roomSolids.set(toyId, entity);
     }
-    this._foundryReturnMarker = null;
-    this._foundryReturnGate = null;
-    if (!this._foundryReturnText) return;
-    this._foundryReturnText = null;
-    this._emit('alert', { key: FOUNDRY_RETURN_KEY, action: 'clear' });
+  },
+
+  _releaseHall(reason) {
+    const record = this._hall;
+    this._hall = null;
+    if (!record) return 0;
+    const state = this.state;
+    let n = 0;
+    for (const id of record.ids) {
+      const solid = state && state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) : null;
+      if (!solid || solid.alive === false || !solid.data || solid.data.roomOwner !== ARENA_ROOM_OWNER) continue;
+      solid.alive = false;
+      n++;
+    }
+    for (const [toyId, entity] of record.solids) {
+      if (this._roomSolids && this._roomSolids.get(toyId) === entity) this._roomSolids.delete(toyId);
+    }
+    if (state && activeFoundryHall(state) === record.hall) forgetFoundryHall(state);
+    if (n > 0) this._emit('survivalArena:hallReleased', { reason, solids: n });
+    return n;
   },
 
   // The compatibility solver uses circular ship sweeps without native contact completions.
@@ -2336,78 +2358,90 @@ export const survivalArena = {
 
   _materializeRoom(toys, wave) {
     if (!Array.isArray(toys) || toys.length === 0) return;
-    const helpers = this.ctx && this.ctx.helpers;
-    if (!helpers || typeof helpers.spawnEntity !== 'function') return;
-    const state = this.state;
-    if (!state) return;
     const w = Number.isInteger(wave) ? wave : 0;
     for (const toy of toys) {
       if (!toy || toy.solid !== true) continue;
-      const solidId = `survival-room-w${w}-${toy.id}`;
-      if (this._findRoomSolid(solidId)) continue;
-      const dynamic = toy.dynamic === true;
-      const plate = toy.kind === 'plate' ? foundryPlateShape(toy) : null;
-      const radius = plate ? plate.radius : Math.max(4, Number.isFinite(toy.radius) ? toy.radius : 16);
-      const furnitureProxy = plate || toy.packagedPropFile ? null : foundryFurnitureProxy({ kind: toy.kind, radius });
-      const lawRadius = plate ? plate.referenceRadius : radius;
-      // FB-022: a toy may author its own mass (prop class); shutters keep SHUTTER_MASS.
-      const mass = dynamic
-        ? Math.max(1, Number.isFinite(toy.mass) ? toy.mass : SHUTTER_MASS)
-        : Math.max(400, Math.round(lawRadius * lawRadius * 2.5));
-      const hull = 100000 + Math.round(lawRadius * 40);
-      const pos = clearOfPilot(state, toy.pos, radius);
-      const entity = helpers.spawnEntity({
-        type: toy.entityType || 'station',
-        id: solidId,
-        pos,
-        ...(plate ? { rot: plate.rot } : {}),
-        vel: { x: 0, z: 0 },
-        angVel: 0,
-        radius,
-        mass,
-        hull,
-        hullMax: hull,
-        collides: true,
-        collisionMask: Masks.SHIP | Masks.STATION | Masks.ASTEROID | Masks.PROJECTILE
-          | Masks.DRONE | Masks.PAYLOAD,
-        physicsBody: {
-          schemaVersion: 1,
-          radius,
-          mass,
-          inertiaY: Math.max(8, Math.round(mass * lawRadius * lawRadius * 0.4)),
-          dynamic,
-          ccd: false,
-          material: 'station',
-          revision: 0,
-          ...(plate ? { collisionProxyManifest: foundryPlateProxy(plate) } : {}),
-          ...(furnitureProxy ? { collisionProxyManifest: furnitureProxy } : {}),
-          ...(toy.collisionProxyManifest ? { collisionProxyManifest: toy.collisionProxyManifest } : {}),
-        },
-        data: {
-          roomOwner: ARENA_ROOM_OWNER,
-          roomSolidId: solidId,
-          roomToyId: toy.id,
-          roomKind: toy.kind,
-          roomDynamic: dynamic,
-          ...(toy.entityType === 'asteroid' ? { masslineTetherable: true, throwable: true, majorDebris: true } : {}),
-          ...(toy.packagedPropFile ? { packagedPropFile: toy.packagedPropFile, packagedPropSlot: 'place', packagedPropRadius: radius } : {}),
-          ...(plate ? { foundryPlate: { referenceRadius: plate.referenceRadius,
-            halfWidth: plate.halfWidth, halfDepth: plate.halfDepth, halfHeight: plate.halfHeight } } : {}),
-          ...(toy.nocturne ? { nocturne: toy.nocturne } : {}),
-          propRole: typeof toy.propRole === 'string' ? toy.propRole : null,
-          surfaceMaterial: typeof toy.material === 'string' && toy.material
-            ? toy.material
-            : 'station',
-        },
-      });
+      const entity = this._spawnRoomSolid(toy, `survival-room-w${w}-${toy.id}`);
       if (entity && entity.id != null) {
         this._roomIds.push(entity.id);
         if (toy.id != null) this._roomSolids.set(String(toy.id), entity);
         // E2: the jammed-shutter rule reads this body's measured post-solve state
         // (`readPhysicsTelemetry`); declare the interest once, at admission.
-        if (dynamic) requestPhysicsTelemetry(entity);
+        if (toy.dynamic === true) requestPhysicsTelemetry(entity);
       }
     }
+  },
+
+  /**
+   * One room solid through helpers.spawnEntity. Idempotent by its data tag. A round's toy is
+   * kept clear of the pilot; a hall piece (`clearPilot: false`) keeps its seat, because a wall
+   * moved aside would open a gap in the room.
+   */
+  _spawnRoomSolid(toy, solidId, { clearPilot = true, hall = null } = {}) {
+    const helpers = this.ctx && this.ctx.helpers;
+    if (!helpers || typeof helpers.spawnEntity !== 'function') return null;
+    const state = this.state;
+    if (!state) return null;
+    if (this._findRoomSolid(solidId)) return null;
+    const dynamic = toy.dynamic === true;
+    const plate = toy.kind === 'plate' ? foundryPlateShape(toy) : null;
+    const radius = plate ? plate.radius : Math.max(4, Number.isFinite(toy.radius) ? toy.radius : 16);
+    const furnitureProxy = plate || toy.packagedPropFile || toy.collisionProxyManifest
+      ? null : foundryFurnitureProxy({ kind: toy.kind, radius });
+    const lawRadius = plate ? plate.referenceRadius : radius;
+    // FB-022: a toy may author its own mass (prop class); shutters keep SHUTTER_MASS.
+    const mass = dynamic
+      ? Math.max(1, Number.isFinite(toy.mass) ? toy.mass : SHUTTER_MASS)
+      : Math.max(400, Math.round(lawRadius * lawRadius * 2.5));
+    const hull = 100000 + Math.round(lawRadius * 40);
+    const pos = clearPilot ? clearOfPilot(state, toy.pos, radius) : { x: toy.pos.x, z: toy.pos.z };
+    return helpers.spawnEntity({
+      type: toy.entityType || 'station',
+      id: solidId,
+      pos,
+      ...(plate ? { rot: plate.rot } : Number.isFinite(toy.rot) ? { rot: toy.rot } : {}),
+      vel: { x: 0, z: 0 },
+      angVel: 0,
+      radius,
+      mass,
+      hull,
+      hullMax: hull,
+      collides: true,
+      collisionMask: Masks.SHIP | Masks.STATION | Masks.ASTEROID | Masks.PROJECTILE
+        | Masks.DRONE | Masks.PAYLOAD,
+      physicsBody: {
+        schemaVersion: 1,
+        radius,
+        mass,
+        inertiaY: Math.max(8, Math.round(mass * lawRadius * lawRadius * 0.4)),
+        dynamic,
+        ccd: false,
+        material: 'station',
+        revision: 0,
+        ...(plate ? { collisionProxyManifest: foundryPlateProxy(plate) } : {}),
+        ...(furnitureProxy ? { collisionProxyManifest: furnitureProxy } : {}),
+        ...(toy.collisionProxyManifest ? { collisionProxyManifest: toy.collisionProxyManifest } : {}),
+      },
+      data: {
+        roomOwner: ARENA_ROOM_OWNER,
+        roomSolidId: solidId,
+        roomToyId: toy.id,
+        roomKind: toy.kind,
+        roomDynamic: dynamic,
+        // Room furniture is never a berth: the interact key must not fly the pilot at a wall.
+        dockable: false,
+        ...(toy.entityType === 'asteroid' ? { masslineTetherable: true, throwable: true, majorDebris: true } : {}),
+        ...(toy.packagedPropFile ? { packagedPropFile: toy.packagedPropFile, packagedPropSlot: 'place', packagedPropRadius: radius } : {}),
+        ...(plate ? { foundryPlate: { referenceRadius: plate.referenceRadius,
+          halfWidth: plate.halfWidth, halfDepth: plate.halfDepth, halfHeight: plate.halfHeight } } : {}),
+        ...(toy.nocturne ? { nocturne: toy.nocturne } : {}),
+        ...(hall && toy.hallPiece ? { foundryHallPiece: toy.hallPiece, foundryHallSide: toy.side } : {}),
+        propRole: typeof toy.propRole === 'string' ? toy.propRole : null,
+        surfaceMaterial: typeof toy.material === 'string' && toy.material
+          ? toy.material
+          : 'station',
+      },
+    });
   },
 
   /** Find a live room solid by its deterministic data tag (harnesses may renumber entity ids). */
@@ -2815,8 +2849,6 @@ export const survivalArena = {
     this._roomIds = [];
     this._roomSolids = new Map();
     this._pendingRoomImpact = null;
-    this._foundryReturnGuide = null;
-    this._foundryReturnToken = null;
     this._sideRoomKey = null;
     this._toys = [];
     this._installedFields = [];

@@ -51,6 +51,8 @@ export function planSwarmOpeningTerrain({ stage, anchor, existing = [], occupied
       || distance > layout.outer || Math.abs(slot.z) - radius < 48) continue;
     const spot = { ...slot, x: anchor.x + slot.x, z: anchor.z + slot.z, radius,
       openingTerrainSlot: slot.index, layoutId: stage.id };
+    // A closed room (FOUNDRY-HALL-1) admits only its own floor.
+    if (typeof layout.accept === 'function' && !layout.accept(spot.x, spot.z, radius)) continue;
     if (existing.concat(spots).some(b => Math.hypot(spot.x - b.x, spot.z - b.z)
       < radius + b.radius + Math.max(24, layout.separation || 0))) continue;
     spots.push(spot);

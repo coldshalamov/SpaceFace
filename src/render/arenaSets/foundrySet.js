@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { foundryPlateShape } from '../../data/foundryPlate.js';
+import { planFoundryHall } from '../../data/foundryHall.js';
 import { FOUNDRY_LIGHT } from '../../data/lookMoods.js';
 import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
 import { machinedBoxGeometry } from '../arenaFinish.js';
@@ -16,7 +17,7 @@ const BELT_X = 142;
 const BELT_LENGTH = 314;
 const BELT_HEIGHT = 13;
 const CRATES_PER_BELT = 6;
-const BANK_CAPACITY = 24;
+const BANK_CAPACITY = 64;
 const PROP_ROOT = 'assets/ships/parts/places/';
 const RELEASE_PROP_ROOT = 'assets/ships/release/parts/places/';
 
@@ -39,6 +40,10 @@ const WORK_LAMPS = [
   { x: -102, z: 53 },
   { x: 104, z: 43 },
 ];
+
+// FOUNDRY-HALL-1: each hall piece's seat relative to the hall centre, so the set can find the
+// hall's centre from any live piece (pos - local) without a second event.
+const HALL_LOCAL = new Map(planFoundryHall().solids.map(toy => [toy.id, toy.local]));
 
 const plateCorner = value => Math.sign(value) * (0.5 - (0.5 - Math.abs(value)) * 0.24);
 
@@ -787,12 +792,17 @@ export function createFoundrySet(scene, {
       let x = 0, z = 0, n = 0;
       for (const entity of entities) {
         if (!entity || entity.alive === false || entity.data?.roomKind !== 'plate') continue;
-        if (entity.data.roomSolidId && !entity.data.roomSolidId.startsWith(`survival-room-w${wave}-`)) continue;
         const id = entity.data.roomToyId;
-        const rim = id?.startsWith('foundry_rim_');
-        if (!rim && !id?.startsWith('foundry_plate_')) continue;
+        const local = entity.data.foundryHallPiece ? HALL_LOCAL.get(id) : null;
+        if (local) {
+          // The hall is built once per run (wave 0) and anchors the whole set.
+          banks.push(entity);
+          x += entity.pos.x - local.x; z += entity.pos.z - local.z; n++;
+          continue;
+        }
+        if (entity.data.roomSolidId && !entity.data.roomSolidId.startsWith(`survival-room-w${wave}-`)) continue;
+        if (!id?.startsWith('foundry_plate_')) continue;
         banks.push(entity);
-        if (rim) { x += entity.pos.x; z += entity.pos.z; n++; }
       }
       if (n === 0) return false;
       bankWave = wave;

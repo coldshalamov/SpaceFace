@@ -64,7 +64,7 @@ export const FOUNDRY_CRUSHER_WAVE_PERIOD = 10;
 const FOUNDRY_CRUSHER_MOUTH_WU = 330;
 const FOUNDRY_CRUSHER_ANVIL_WU = 366;
 
-export function planFoundryToys({ phase, at, lane, across, spin, wave, seed }) {
+export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hall = null }) {
   const rng = mulberry32((arenaStreamSeed(seed, wave) ^ FOUNDRY_TOY_SALT) >>> 0);
   const toys = [];
   for (let i = 0; i < 3; i++) {
@@ -88,7 +88,9 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed }) {
     });
   }
   const mouth = alongBearing(at, lane, 320);
-  for (let i = 0; i < 2; i++) {
+  // In the closed hall the blast doors are the gates; free-standing gate posts would only
+  // clutter the floor in front of them.
+  for (let i = 0; i < (hall ? 0 : 2); i++) {
     const side = i === 0 ? -1 : 1;
     toys.push({
       id: `foundry_gate_${i === 0 ? 'a' : 'b'}`,
@@ -166,46 +168,6 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed }) {
   return toys;
 }
 
-/**
- * The Ricochet Foundry's edge (design/game/15_ARENA_FLOORS, composition rules): a ring of twelve bank
- * plates standing where the room ends, so the player always sees the rim and a thrown body visibly
- * rebounds off it. Spacing leaves a ship-wide gap between plates (a rail, not a sealed drum), the
- * ring sits beyond the seeded rock band (340 + 44) and the shops, and inside the spawn leash, so no
- * arrival, rock or pad is touched. These are room solids, not toys: they stay out of the toy cap and
- * out of the camera frame the toys define.
- */
-export const FOUNDRY_RIM_COUNT = 12;
-export const FOUNDRY_RIM_RADIUS_WU = 410;
-export const FOUNDRY_RIM_HALF_WIDTH_WU = 70;
-
-export function planFoundryRim({ at } = {}) {
-  const ax = at && Number.isFinite(at.x) ? at.x : 0;
-  const az = at && Number.isFinite(at.z) ? at.z : 0;
-  const shape = foundryPlateShape({ halfWidth: FOUNDRY_RIM_HALF_WIDTH_WU, referenceRadius: 26 });
-  const rim = [];
-  for (let i = 0; i < FOUNDRY_RIM_COUNT; i++) {
-    // Offset half a step so no plate sits dead on a compass gate lane (the lanes are the doors).
-    const bearing = (i + 0.5) * TAU / FOUNDRY_RIM_COUNT;
-    const cx = Math.cos(bearing);
-    const cz = Math.sin(bearing);
-    rim.push({
-      id: `foundry_rim_${i + 1}`,
-      kind: 'plate',
-      verb: 'bank',
-      material: 'plate',
-      hazardType: 'debris',
-      solid: true,
-      rim: true,
-      pos: { x: ax + cx * FOUNDRY_RIM_RADIUS_WU, z: az + cz * FOUNDRY_RIM_RADIUS_WU },
-      normal: { x: -cx, z: -cz },
-      halfWidth: FOUNDRY_RIM_HALF_WIDTH_WU,
-      referenceRadius: 26,
-      radius: shape.radius,
-    });
-  }
-  return rim;
-}
-
 // The authority's non-idle room frame. Preserve both draws and their order.
 export function planArenaFurnitureFrame({ seed, wave, laneGate }) {
   const rng = mulberry32(arenaStreamSeed(seed, wave));
@@ -219,11 +181,11 @@ export function planArenaFurnitureFrame({ seed, wave, laneGate }) {
 }
 
 // Exact Foundry furniture projection for render consumers that have no arena lifecycle.
-export function planFoundryFurniture({ arenaPhase = 'idle', at = { x: 0, z: 0 }, wave = 1, seed = 1, laneGate = 'front' } = {}) {
+export function planFoundryFurniture({ arenaPhase = 'idle', at = { x: 0, z: 0 }, wave = 1, seed = 1, laneGate = 'front', hall = null } = {}) {
   if (arenaPhase === 'idle') {
     const lane = gateBearing(laneGate);
-    return planFoundryToys({ phase: arenaPhase, at, lane, across: { x: -lane.z, z: lane.x }, spin: 0, wave, seed });
+    return planFoundryToys({ phase: arenaPhase, at, lane, across: { x: -lane.z, z: lane.x }, spin: 0, wave, seed, hall });
   }
   const { spin, lane, across } = planArenaFurnitureFrame({ seed, wave, laneGate });
-  return planFoundryToys({ phase: arenaPhase, at, lane, across, spin, wave, seed });
+  return planFoundryToys({ phase: arenaPhase, at, lane, across, spin, wave, seed, hall });
 }

@@ -54,6 +54,8 @@ import { SWARM_ARENA_LADDER, swarmArenaTierForRun, swarmArenaDebrisLayout, planO
 import { SWARM_MAW_OFFCUT, SWARM_MAW_OFFCUT_TAG } from '../data/swarmMawOffcut.js';
 import { swarmOpeningTerrainStage, planSwarmOpeningTerrain } from '../data/swarmOpeningTerrain.js';
 import { swarmFloorKeepClear } from '../data/swarmFloor.js';
+import { foundryHallFieldSpot } from '../data/foundryHall.js';
+import { activeFoundryHall, ensureFoundryHall } from './foundryHallRuntime.js';
 import { mulberry32 } from '../core/rng.js';
 import { finiteWholePickupAmount } from '../core/pickupAcceptance.js';
 import { clearanceFootprint, swarmPlacementIsClear, sweptDiscsOverlap } from './swarmSafety.js';
@@ -776,6 +778,8 @@ export function planSwarmDebris({ anchor, existing = [], want = 0, rng, layout =
     ? layout.axis
     : null;
   const laneBias = !!(layout && layout.laneBias);
+  // A closed room (FOUNDRY-HALL-1) hands its own admission: spots outside it are never chosen.
+  const accept = layout && typeof layout.accept === 'function' ? layout.accept : null;
   const placed = existing.map((e) => ({ x: e.x, z: e.z, radius: e.radius || 0 }));
   // Authored no-build zones (shop aprons), given as offsets from the anchor. Never returned.
   for (const k of (layout && Array.isArray(layout.keepClear) ? layout.keepClear : [])) {
@@ -804,6 +808,7 @@ export function planSwarmDebris({ anchor, existing = [], want = 0, rng, layout =
       if (dist < safe + size) continue;
       const x = at.x + Math.cos(angle) * dist;
       const z = at.z + Math.sin(angle) * dist;
+      if (accept && !accept(x, z, size)) continue;
       let clear = true;
       for (const other of placed) {
         const dx = x - other.x;
@@ -851,7 +856,7 @@ export function planGravitySlalomWells({ anchor } = {}) {
 }
 
 /** PURE reef obstacle recipe. Tighter inner ring than the default swarm debris field. */
-export function planReefLayout({ anchor, existing = [], want = 0, rng, materials } = {}) {
+export function planReefLayout({ anchor, existing = [], want = 0, rng, materials, accept = null } = {}) {
   const at = {
     x: anchor && Number.isFinite(anchor.x) ? anchor.x : 0,
     z: anchor && Number.isFinite(anchor.z) ? anchor.z : 0,
@@ -880,6 +885,7 @@ export function planReefLayout({ anchor, existing = [], want = 0, rng, materials
       if (dist < SWARM_DEBRIS_SAFE_RADIUS * 0.55 + size) continue;
       const x = at.x + Math.cos(angle) * dist;
       const z = at.z + Math.sin(angle) * dist;
+      if (typeof accept === 'function' && !accept(x, z, size)) continue;
       let clear = true;
       for (const other of placed) {
         const dx = x - other.x;
@@ -1095,6 +1101,12 @@ export const swarmArena = {
     this._lawPhaseTick(state);
     if ((state.simTime || 0) < (this._nextTerrainCheck || 0)) return;
     this._nextTerrainCheck = (state.simTime || 0) + 2;
+    // FOUNDRY-HALL-1: the hall's mass lives in the hall. It is topped up when a round is planned
+    // (or when a placement had to wait), never re-laid around a pilot who has moved.
+    if (activeFoundryHall(state)) {
+      if (this._terrainRetry) this._topUp(run, run.wave);
+      return;
+    }
     const anchor = playerAnchor(state);
     if (!this._terrainRetry && this._lastTerrainAnchor && Math.hypot(anchor.x - this._lastTerrainAnchor.x,
       anchor.z - this._lastTerrainAnchor.z) < 260) return;
@@ -1166,6 +1178,9 @@ export const swarmArena = {
   _onWavePlanned(payload) {
     const run = liveSwarmRun(this.state);
     if (!run) return;
+    // FOUNDRY-HALL-1: the Foundry's closed hall is fixed the first time a round is planned.
+    // survivalArena asks for the same hall on the same event; whichever runs first fixes it.
+    ensureFoundryHall(this.state);
     const wave = payload && Number.isInteger(payload.wave) ? payload.wave : run.wave;
     // A new plan retires any beat hold the last wave left — the owner will re-arm it
     // here only if this wave actually owes the opening beat.
@@ -1257,7 +1272,9 @@ export const swarmArena = {
     for (let i = 0; i < 16; i++) {
       const angle = heading + i * Math.PI / 8;
       const pos = { x: player.pos.x + Math.cos(angle) * distance, z: player.pos.z + Math.sin(angle) * distance };
-      if (!swarmPlacementIsClear(state, pos, nativeRadius, { clearance: 24 })) continue;
+      const hall = activeFoundryHall(state);
+      if (hall && !foundryHallFieldSpot(hall, pos.x, pos.z, nativeRadius)) continue;
+      if (!swarmPlacementIsClear(state, pos, nativeRadius, { clearance: 24, skipHallPieces: !!hall })) continue;
       const candidate = { id: 'bank-preview', type: 'asteroid', alive: true, collides: true, pos, radius,
         mass: radius * radius * 40, physicsBody: { radius: nativeRadius, dynamic: true },
         data: { [SWARM_DEBRIS_TAG]: true } };
@@ -1298,8 +1315,10 @@ export const swarmArena = {
     ));
     const footprints = opticPlacementFootprints(state, this.registry?.get?.('physics')?._sg02);
     const reserved = [];
+    const hall = activeFoundryHall(state);
     for (const spot of spots) {
       const radius = asteroidColliderRadius(TYPE_ID, spot.radiusWu);
+      if (hall && !foundryHallFieldSpot(hall, spot.x, spot.z, radius)) continue;
       // Same authored proposals, but the actual collider must clear both the live map and
       // native compounds (including their offsets and motion), not just display radii.
       // An unknown native bound refuses admission rather than becoming a zero-radius body.
@@ -1655,14 +1674,19 @@ export const swarmArena = {
     const helpers = this.helpers;
     if (!state || !helpers || typeof helpers.spawnEntity !== 'function') return;
     this._syncOpticLattice(run);
-    const anchor = playerAnchor(state);
+    // FOUNDRY-HALL-1: the hall's mass is laid out from its start pocket (where every run's pilot
+    // begins) and only on floor the hall admits; it never follows the pilot around the room.
+    const hall = activeFoundryHall(state);
+    const anchor = hall ? { x: hall.start.x, z: hall.start.z } : playerAnchor(state);
+    const accept = hall ? (x, z, r) => foundryHallFieldSpot(hall, x, z, r) : null;
     this._lastTerrainAnchor = anchor;
     const keepSq = SWARM_DEBRIS_KEEP_RADIUS * SWARM_DEBRIS_KEEP_RADIUS;
     const reef = runHasMutator(run, 'reef');
     // §33 row 485 — the ladder tier (deepest rung the wave band or line rating unlocks) owns the
     // debris room's band and size; authored arena layouts stay the fallback and the reef override.
     const ladderTier = debrisLadderTier(wave, state.rockCore?.ratingT);
-    const layout = withShopAprons((reef ? null : swarmArenaDebrisLayout(ladderTier)) || debrisLayoutForArena(run && run.arenaId), run && run.arenaId);
+    const baseLayout = withShopAprons((reef ? null : swarmArenaDebrisLayout(ladderTier)) || debrisLayoutForArena(run && run.arenaId), run && run.arenaId);
+    const layout = accept ? { ...baseLayout, accept } : baseLayout;
     // The fight band follows the room this tier actually builds. The fixed census radius (400)
     // sat inside the wider ladder rooms (outer 391 / 459 / 544): rocks the top-up placed past it
     // were never counted, so the field kept spawning toward the cap. Same 60 WU margin as before.
@@ -1770,7 +1794,7 @@ export const swarmArena = {
       ? planSwarmOpeningTerrain({ stage: openingStage, anchor, existing: nearbySolids,
         occupiedSlots: occupiedOpeningSlots, want, layout })
       : reef
-      ? planReefLayout({ anchor, existing: nearbySolids, want, rng, materials: reefMaterials })
+      ? planReefLayout({ anchor, existing: nearbySolids, want, rng, materials: reefMaterials, accept })
       : planSwarmDebris({
         anchor,
         existing: nearbySolids,
@@ -1784,7 +1808,7 @@ export const swarmArena = {
       // a safe outer shoulder rather than silently disappearing from this arena's grammar.
       spots.push(...planSwarmDebris({ anchor, existing: nearbySolids.concat(spots),
         want: Math.min(want, missingMaterials.length) - spots.length, rng,
-        layout: DEBRIS_REFILL_SHOULDER }));
+        layout: accept ? { ...DEBRIS_REFILL_SHOULDER, accept } : DEBRIS_REFILL_SHOULDER }));
     }
     let materialIndex = 0;
     for (const spot of spots.slice(0, want)) {
@@ -1793,10 +1817,12 @@ export const swarmArena = {
         : spot.material || missingMaterials[materialIndex] || families[materialIndex % families.length];
       const typeId = material === 'metal' ? 'ast_metallic' : material === 'crystal' ? 'ast_crystalline' : TYPE_ID;
       const colliderRadius = asteroidColliderRadius(typeId, spot.radius);
+      // FOUNDRY-HALL-1: nothing is placed outside the hall's walls, ever.
+      if (hall && !foundryHallFieldSpot(hall, spot.x, spot.z, colliderRadius)) continue;
       // The old terrain-only census missed hulls crossing the replenishment site.
       // Recheck against the LIVE map (including this batch's accepted rocks) and their native
       // physics footprints. Display radius can be smaller than the calibrated rock collider.
-      if (!swarmPlacementIsClear(state, spot, colliderRadius, { clearance: 24 })) {
+      if (!swarmPlacementIsClear(state, spot, colliderRadius, { clearance: 24, skipHallPieces: !!hall })) {
         this._terrainRetry = true;
         continue;
       }
@@ -2149,7 +2175,8 @@ export const swarmArena = {
     if (!massGap || this._wallWave === wave) return;
     const state = this.state;
     if (!state || !Number.isFinite(massGap.distance) || !Number.isInteger(massGap.rocks)) return;
-    const anchor = playerAnchor(state);
+    const hall = activeFoundryHall(state);
+    const anchor = hall ? { x: hall.start.x, z: hall.start.z } : playerAnchor(state);
     const bearing = gateBearing(massGap.gate);
     // The chord runs perpendicular to its gate bearing, centered on the wall line.
     const perp = { x: -bearing.z, z: bearing.x };
@@ -2207,6 +2234,7 @@ export const swarmArena = {
     const ids = [];
     for (let i = 0; i < massGap.rocks; i++) {
       if (gaps.has(i)) continue;
+      if (hall && !foundryHallFieldSpot(hall, slotX(i), slotZ(i), size)) continue;
       // An ambient rock sharing a wall slot is fine — it merges into the chord and the solver
       // separates any overlap. Only the two gap slots carry the navigability contract.
       const id = this._spawnDebrisRock(slotX(i), slotZ(i), size, rng, now);
@@ -2402,8 +2430,13 @@ export const swarmArena = {
     const state = this.state;
     const helpers = this.helpers;
     if (!state || !helpers || typeof helpers.spawnEntity !== 'function') return;
-    const anchor = playerAnchor(state);
+    // FOUNDRY-HALL-1: in the hall the fuse is a machine bolted to the floor at its authored seat
+    // from the start pocket (south of the pilot's start, across the furnace hearth) — stamped
+    // once and never restamped around a moving fight.
+    const hall = activeFoundryHall(state);
+    const anchor = hall ? { x: hall.start.x, z: hall.start.z } : playerAnchor(state);
     const ids = this._opticIds || [];
+    if (hall && ids.length) return;
     if (ids.length && this._opticAnchor) {
       const drifted = Math.hypot(anchor.x - this._opticAnchor.x, anchor.z - this._opticAnchor.z);
       if (drifted < SWARM_OPTIC_RESTAMP) return;

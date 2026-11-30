@@ -3,6 +3,9 @@
 // and resume ordinary damage after the act. The geometry tests below never park a body.
 import { resolvePhysicsBodySpec, physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
+import { SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
+import { foundryHallContains, rankFoundryDoors } from '../data/foundryHall.js';
+import { activeFoundryHall } from './foundryHallRuntime.js';
 
 export const SWARM_ARRIVAL_GRACE_S = 2.5;
 export const SWARM_SPAWN_LOOKAHEAD_S = 0.75;
@@ -52,9 +55,13 @@ export function swarmPlacementIsClear(state, pos, radius, options = {}) {
     || !Number.isFinite(radius) || radius < 0) return false;
   const occupants = state?.entities && typeof state.entities.values === 'function'
     ? state.entities.values() : (state?.entityList || []);
+  const skipHall = options.skipHallPieces === true;
   for (const entity of occupants) {
     if (!entity || (!SOLIDS.has(entity.type)
       && !(entity.physicsBody?.schemaVersion === 1 && entity.physicsBody.material !== 'massline_sensor'))) continue;
+    // The hall's walls, seals and tunnels all stand outside its interior; a caller that has
+    // already proven the disc inside the interior skips their (much coarser) bounding discs.
+    if (skipHall && entity.data && entity.data.foundryHallPiece) continue;
     if (sweptDiscsOverlap(pos, radius, entity, options)) return false;
   }
   for (const entity of options.reserved || []) {
@@ -71,6 +78,11 @@ export function swarmPlacementIsClear(state, pos, radius, options = {}) {
 export function findSwarmArrival(state, proposed, radius, options = {}) {
   if (!proposed || !Number.isFinite(proposed.x) || !Number.isFinite(proposed.z)
     || !Number.isFinite(radius) || radius < 0) return null;
+  // FOUNDRY-HALL-1: in the closed hall an arriving body comes in through a blast door.
+  if (options.ingress === true) {
+    const hall = activeFoundryHall(state);
+    if (hall) return findFoundryDoorArrival(state, hall, proposed, radius, options);
+  }
   const player = state?.entities?.get?.(state.playerId);
   const fixedAnchor = options.anchor;
   const anchor = fixedAnchor && Number.isFinite(fixedAnchor.x) && Number.isFinite(fixedAnchor.z)
@@ -112,6 +124,50 @@ export function findSwarmArrival(state, proposed, radius, options = {}) {
         z: finite(anchor.z) + Math.sin(angle + turn) * r };
       if (swarmPlacementIsClear(state, pos, radius, options)
         && (!predicate || predicate(pos))) return pos;
+    }
+  }
+  return null;
+}
+
+/** How deep into the room a door's arrivals may be seated, beyond their own radius. */
+export const FOUNDRY_DOOR_SEAT_DEPTH_WU = 190;
+const DOOR_SEAT_SAMPLES = 96;
+
+/**
+ * FOUNDRY-HALL-1 — seat an arriving body at a blast door. The door is the one whose bearing
+ * from the pilot best matches the bearing the caller proposed (the gate's side of the room),
+ * skipping any door the pilot is too close to (E4: nothing materialises inside 1.3 screens).
+ * Seats fill the door's mouth: inside the room, inside the doorway's width, outward-in.
+ * Deterministic (no RNG); null when every door is blocked — the caller defers as it would
+ * at a blocked gate.
+ */
+export function findFoundryDoorArrival(state, hall, proposed, radius, options = {}) {
+  const player = state?.entities?.get?.(state.playerId);
+  const pilot = player && player.alive !== false && player.pos ? player.pos : null;
+  const from = pilot || hall.at;
+  const predicate = typeof options.require === 'function' ? options.require : null;
+  const pilotFloor = SWARM_MIN_ARRIVAL_WU + 1e-6;
+  const r = Math.max(0, finite(radius));
+  const clearOptions = { ...options, skipHallPieces: true };
+  for (const door of rankFoundryDoors(hall, from, proposed, typeof options.gate === 'string' ? options.gate : null)) {
+    const mouthX = door.pos.x + door.normal.x * (r + 10);
+    const mouthZ = door.pos.z + door.normal.z * (r + 10);
+    if (pilot && Math.hypot(mouthX - pilot.x, mouthZ - pilot.z) < pilotFloor + r) continue;
+    // Across the doorway first (a pack fans out of the door), then deeper into the room.
+    const across = Math.max(0, door.halfWidth + 30 - r);
+    for (let sample = 0; sample < DOOR_SEAT_SAMPLES; sample++) {
+      const t = sample / (DOOR_SEAT_SAMPLES - 1);
+      const depth = FOUNDRY_DOOR_SEAT_DEPTH_WU * t * t;
+      const lane = ((sample * 0.6180339887498949) % 1) * 2 - 1;
+      const pos = {
+        x: mouthX + door.normal.x * depth + door.along.x * lane * across,
+        z: mouthZ + door.normal.z * depth + door.along.z * lane * across,
+      };
+      if (!foundryHallContains(hall, pos.x, pos.z, r, 4)) continue;
+      if (pilot && Math.hypot(pos.x - pilot.x, pos.z - pilot.z) < pilotFloor + r) continue;
+      if (!swarmPlacementIsClear(state, pos, r, clearOptions)) continue;
+      if (predicate && !predicate(pos)) continue;
+      return pos;
     }
   }
   return null;

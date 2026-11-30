@@ -336,7 +336,8 @@ test('the debrief preserves the cause of a heavy arena impact before a later wea
     ['arena impact', 'Pulse Laser M']);
 });
 
-test('the Foundry rim death report uses the hit, while a Wasp gun kill names the Wasp', () => {
+// FOUNDRY-HALL-1: the closed hall's wall line replaced the twelve-plate rim; a wall death names the wall.
+test('the Foundry wall death report uses the hit, while a Wasp gun kill names the Wasp', () => {
   const h = boot(4242);
   beginActive(h, 'swarm');
   h.state.run.wave = 3;
@@ -355,30 +356,30 @@ test('the Foundry rim death report uses the hit, while a Wasp gun kill names the
   h.bus.emit('ai:telegraph', { ...tell, entityId: wasp.id, targetId: h.player.id });
   combat.init(h.ctx);
   combat.kill(h.player, wasp.id, {
-    origin: { kind: 'arena_slam', id: 'foundry_rim_2' },
+    origin: { kind: 'arena_slam', id: 'foundry_wall_north_2' },
     packet: {
       hit: { pos: { x: -834.4586, z: -2435.0308 } },
-      source: { kind: 'arena_slam', hullId: 'foundry_rim_2' },
+      source: { kind: 'arena_slam', hullId: 'foundry_wall_north_2' },
     },
   });
 
   const receipt = named(h.emitted, 'player:death')[0].payload;
   const result = named(h.emitted, 'run:resultsReady')[0].payload;
   assert.equal(receipt.killerId, wasp.id);
-  assert.equal(result.headline, 'A collision with the Foundry rim destroyed your ship on round 3.');
+  assert.equal(result.headline, 'A collision with the Foundry wall destroyed your ship on round 3.');
   assert.match(result.death.counterplay, /room to brake/);
   assert.equal(result.death.closingHullsPerS, null);
   assert.doesNotMatch(result.death.causeText, /closing|Wasp/);
   assert.equal(result.death.telegraphName, null);
   assert.doesNotMatch(deathLineFor(receipt, tell, h.state.simTime), /missed|Wasp/);
   const rows = new Map(killChainRows(result.defeat, result.death));
-  assert.equal(rows.get('Killed by'), 'Foundry rim');
+  assert.equal(rows.get('Killed by'), 'Foundry wall');
   assert.equal(rows.get('Damage cause'), 'arena impact');
   assert.equal(rows.get('It came from'), 'To starboard');
   assert.equal(rows.has('Its weapon'), false);
   // Run Over (04_SWARM.md §8) names the killer and says the bearing in plain words.
   const { lines } = mountResults(result);
-  assert.ok(lines.includes('Foundry rim'));
+  assert.ok(lines.includes('Foundry wall'));
   assert.ok(lines.some(line => line.includes('from the right')));
 
   const gun = boot(4242);

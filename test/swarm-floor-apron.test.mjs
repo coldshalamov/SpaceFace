@@ -8,6 +8,7 @@ import {
   swarmPadNocturne, swarmFloorKeepClear,
 } from '../src/data/swarmFloor.js';
 import { planSwarmOpeningTerrain, swarmOpeningTerrainStage } from '../src/data/swarmOpeningTerrain.js';
+import { FOUNDRY_HALL_START } from '../src/data/foundryHall.js';
 import { planSwarmDebris, withShopAprons } from '../src/systems/swarmArena.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import {
@@ -33,7 +34,8 @@ const layout = withShopAprons(baseLayout, 'helios_core');
 test('authored opening banks leave every shop its apron', () => {
   for (const wave of [1, 2, 3]) {
     const stage = swarmOpeningTerrainStage({ arenaId: 'helios_core', wave, lineTier: 0 });
-    const spots = planSwarmOpeningTerrain({ stage, anchor: { x: 0, z: 0 }, layout: baseLayout, want: 14 });
+    // FOUNDRY-HALL-1: the court is laid out from the hall's start pocket; the pads from its centre.
+    const spots = planSwarmOpeningTerrain({ stage, anchor: { ...FOUNDRY_HALL_START }, layout: baseLayout, want: 14 });
     assert.equal(spots.length, stage.count);
     for (const spot of spots) {
       for (const pad of pads) {
@@ -130,33 +132,23 @@ test('every pad kind declares a valid NOCTURNE light, and only a few carry haze'
   assert.ok(hazy <= 2, 'at most the wall gun and the forge kinds carry haze');
 });
 
-test('the Foundry rim: twelve plates at the room edge, clear of every shop, gate post and the rock band', async () => {
-  const { planFoundryRim, FOUNDRY_RIM_COUNT, FOUNDRY_RIM_RADIUS_WU, FOUNDRY_RIM_HALF_WIDTH_WU } = await import('../src/systems/survivalArena.js');
-  const { SWARM_DEBRIS_OUTER, SWARM_DEBRIS_SIZE_MAX } = await import('../src/systems/swarmArena.js');
-  const { GATE_BEARINGS } = await import('../src/systems/waveMaterialization.js');
+// FOUNDRY-HALL-1: the twelve-plate rim (with gaps, re-anchored on the pilot every round) became
+// one closed hall. Every shop stands inside it with its apron, and its doors stay clear.
+test('the Foundry hall: every shop stands inside the closed wall line, clear of the doors', async () => {
+  const { planFoundryHall, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z } = await import('../src/data/foundryHall.js');
   const at = { x: 1000, z: -500 };
-  const rim = planFoundryRim({ at });
-  assert.equal(rim.length, FOUNDRY_RIM_COUNT);
-  assert.deepEqual(rim, planFoundryRim({ at }), 'authored, no RNG');
-  assert.ok(FOUNDRY_RIM_RADIUS_WU - 20 > SWARM_DEBRIS_OUTER + SWARM_DEBRIS_SIZE_MAX, 'rim is beyond the rock band');
-  // Distance from a point to the plate's oriented box (tangent half-width, 17 WU half-depth).
-  const boxGap = (plate, px, pz) => {
-    const rx = plate.pos.x - at.x, rz = plate.pos.z - at.z;
-    const tx = -plate.normal.z, tz = plate.normal.x;
-    const du = Math.max(0, Math.abs((px - rx) * tx + (pz - rz) * tz) - plate.halfWidth);
-    const dv = Math.max(0, Math.abs((px - rx) * plate.normal.x + (pz - rz) * plate.normal.z) - 17);
-    return Math.hypot(du, dv);
-  };
-  for (const plate of rim) {
-    const rx = plate.pos.x - at.x, rz = plate.pos.z - at.z;
-    assert.ok(Math.abs(Math.hypot(rx, rz) - FOUNDRY_RIM_RADIUS_WU) < 1e-6);
-    assert.ok(Math.abs(plate.normal.x * rx + plate.normal.z * rz + FOUNDRY_RIM_RADIUS_WU) < 1e-6, 'faces the room');
-    for (const pad of pads) assert.ok(boxGap(plate, pad.x, pad.z) > pad.r + 24, `plate clear of a shop (${Math.round(boxGap(plate, pad.x, pad.z))})`);
-    for (const g of Object.values(GATE_BEARINGS)) for (const side of [-1, 1]) {
-      const gx = g.x * 320 + -g.z * 110 * side, gz = g.z * 320 + g.x * 110 * side;
-      assert.ok(boxGap(plate, gx, gz) > 16 + 20, `plate clear of a gate post (${Math.round(boxGap(plate, gx, gz))})`);
+  const hall = planFoundryHall({ at });
+  assert.deepEqual(hall, planFoundryHall({ at }), 'authored, no RNG');
+  for (const pad of pads) {
+    assert.ok(Math.abs(pad.x) + pad.r + 24 <= FOUNDRY_HALL_HALF_X
+      && Math.abs(pad.z) + pad.r + 24 <= FOUNDRY_HALL_HALF_Z, `shop at ${pad.x},${pad.z} stands inside the hall`);
+    for (const door of hall.doors) {
+      const dx = at.x + pad.x - door.pos.x;
+      const dz = at.z + pad.z - door.pos.z;
+      const across = Math.abs(dx * door.along.x + dz * door.along.z);
+      const depth = dx * door.normal.x + dz * door.normal.z;
+      assert.ok(across > door.halfWidth + pad.r + 8 || depth > 110,
+        `shop at ${pad.x},${pad.z} stands clear of ${door.id}'s mouth`);
     }
   }
-  const chord = 2 * FOUNDRY_RIM_RADIUS_WU * Math.sin(Math.PI / FOUNDRY_RIM_COUNT);
-  assert.ok(chord - 2 * FOUNDRY_RIM_HALF_WIDTH_WU >= 40, 'a hull fits between neighbours');
 });

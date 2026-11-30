@@ -1059,19 +1059,21 @@ export function createBroodEngine(deps = {}) {
       const rad = liveFamilyRadius[famIdx];
       const gateChunk = stagedPacks ? batch : Math.max(1, Math.ceil(batch / GATE_RING.length));
       const jitter = stagedPacks ? BROOD_SPAWN_JITTER_WU : 22;
-      let cx = ax, cz = az, useMeet = false;
+      let cx = ax, cz = az, useMeet = false, gate = null;
       for (let i = 0; i < batch; i++) {
         if (i % gateChunk === 0) {
-          const bearing = gateBearing(GATE_RING[gateRingCursor % GATE_RING.length]);
+          gate = GATE_RING[gateRingCursor % GATE_RING.length];
+          const bearing = gateBearing(gate);
           const meet = fortify ? fortifiedArrivalCentre(fortify, gateRingCursor) : null;
           gateRingCursor++;
           useMeet = !!meet;
           cx = meet ? meet.x : ax + bearing.x * BROOD_SPAWN_RING_WU;
           cz = meet ? meet.z : az + bearing.z * BROOD_SPAWN_RING_WU;
         }
+        // `ingress`: in the Foundry's closed hall the brood comes in through the blast doors too.
         const arrivalOpts = useMeet
-          ? { clearance: BROOD_SPAWN_ROCK_CLEARANCE, reserved }
-          : { clearance: BROOD_SPAWN_ROCK_CLEARANCE, reserved, require: minArrivalFloor };
+          ? { clearance: BROOD_SPAWN_ROCK_CLEARANCE, reserved, ingress: true, gate }
+          : { clearance: BROOD_SPAWN_ROCK_CLEARANCE, reserved, require: minArrivalFloor, ingress: true, gate };
         const slot = findFreeSlot();
         if (slot < 0) { owed++; continue; }
         const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * jitter;
@@ -4139,7 +4141,8 @@ export function createBroodEngine(deps = {}) {
     if (famIdx == null || famIdx < 0) return 0;
     const player = state?.entities?.get?.(state.playerId);
     const ax = finite(player?.pos?.x), az = finite(player?.pos?.z);
-    const bearing = gateBearing(GATE_RING[Math.floor(rng() * GATE_RING.length)]);
+    const gate = GATE_RING[Math.floor(rng() * GATE_RING.length)];
+    const bearing = gateBearing(gate);
     const cx = ax + bearing.x * BROOD_SPAWN_RING_WU, cz = az + bearing.z * BROOD_SPAWN_RING_WU;
     const rad = liveFamilyRadius[famIdx];
     const reserved = liveBroodReserved();
@@ -4147,6 +4150,8 @@ export function createBroodEngine(deps = {}) {
       clearance: BROOD_SPAWN_ROCK_CLEARANCE,
       reserved,
       require: (pos) => Math.hypot(pos.x - ax, pos.z - az) >= SWARM_MIN_ARRIVAL_WU,
+      ingress: true,
+      gate,
     };
     let born = 0;
     let firstSlot = -1;

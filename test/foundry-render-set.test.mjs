@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { FOUNDRY_DECK_Y, createFoundrySet, isFoundrySetEntry } from '../src/render/arenaSets/foundrySet.js';
 import { render } from '../src/render/renderer.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
-import { planFoundryRim } from '../src/systems/survivalArena.js';
+import { planFoundryHall } from '../src/data/foundryHall.js';
 import { foundryPlateShape } from '../src/data/foundryPlate.js';
 
 test('the Foundry intro uses its remaining preparation slot for the first scheduled ship', async () => {
@@ -95,10 +95,12 @@ test('bank foundations use the existing contact footprint and follow the render 
   const scene = new THREE.Scene();
   const set = createFoundrySet(scene);
   const at = { x: 1800, z: 2500 };
-  const banks = planFoundryRim({ at }).map(toy => {
+  // FOUNDRY-HALL-1: the hall's pieces (built once per run) anchor the set at the hall centre.
+  const banks = planFoundryHall({ at }).solids.map(toy => {
     const shape = foundryPlateShape(toy);
     return Object.freeze({ pos: Object.freeze(toy.pos), rot: shape.rot,
-      data: Object.freeze({ roomKind: toy.kind, roomToyId: toy.id, foundryPlate: Object.freeze(shape) }) });
+      data: Object.freeze({ roomKind: toy.kind, roomToyId: toy.id, foundryHallPiece: toy.hallPiece,
+        foundryPlate: Object.freeze(shape) }) });
   });
   set.installBanks(Object.freeze(banks));
   set.frame(0, { toLocal: (p, out) => { out.x = p.x - 1800; out.z = p.z - 2500; } });

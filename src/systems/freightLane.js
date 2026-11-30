@@ -104,10 +104,12 @@ function positiveMass(entity) {
 }
 
 /** PURE: the lane truth for one install — a west-to-east run through the room centre. */
-export function planFreightLane({ at = null } = {}) {
+export function planFreightLane({ at = null, halfLength = null } = {}) {
   const cx = finite(at && at.x, 0);
   const cz = finite(at && at.z, 0);
-  const half = FREIGHT_LANE_HALF_LENGTH;
+  // FOUNDRY-HALL-1: the closed hall hands its own length, so strings are born and retired
+  // inside the freight tunnels beyond its portals rather than mid-floor.
+  const half = Number.isFinite(halfLength) && halfLength > 0 ? halfLength : FREIGHT_LANE_HALF_LENGTH;
   return {
     kind: 'freightLane',
     x0: cx - half,
@@ -142,11 +144,11 @@ export function createFreightLaneDirector(ctx) {
     try { return getCombatKernel(ctx); } catch (_) { return null; }
   }
 
-  function arm({ arenaId = null, at = null, installedAt = null, wave = 0, seed = 1 } = {}) {
+  function arm({ arenaId = null, at = null, halfLength = null, installedAt = null, wave = 0, seed = 1 } = {}) {
     teardown('rearm');
     // Foundry traffic debuts in round four; Tethys runs from round one.
     if (arenaId !== 'tethys_hub' && (arenaId !== FOUNDRY_ARENA_ID || wave < FREIGHT_DEBUT_WAVE)) return;
-    const lane = planFreightLane({ at });
+    const lane = planFreightLane({ at, halfLength });
     const t0 = Number.isFinite(installedAt) ? installedAt : simTimeOf(ctx.state);
     const firstDeparture = arenaId === 'tethys_hub' ? TETHYS_FIRST_DEPART_S : FREIGHT_FIRST_DEPART_S;
     armed = {

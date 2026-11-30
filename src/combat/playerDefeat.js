@@ -614,12 +614,13 @@ export function buildDefeatReceipt(state, playerEntity, killerId, lethal = {}) {
     : (physicalLabel || rawWeaponId);
   const dominantLayer = lethal.dominantLayer || lethal.result && lethal.result.dominantLayer || 'hull';
   const context = lethal.context || lethal.origin && lethal.origin.kind || 'combat';
+  // FOUNDRY-HALL-1: the hall's wall line (walls, blast doors, freight tunnels) replaced the rim.
   const foundryRim = lethal.origin?.kind === 'arena_slam' && typeof lethal.origin.id === 'string'
-    && /^foundry_rim_\d+$/.test(lethal.origin.id);
-  // An earlier impulse can earn kill credit. The rim and its contact point explain the loss.
+    && /^foundry_(wall|seal|tunnel)_/.test(lethal.origin.id);
+  // An earlier impulse can earn kill credit. The wall and its contact point explain the loss.
   const impactActorId = foundryRim ? null : killerId;
   const source = defeatSource(state, impactActorId, context);
-  if (foundryRim) source.label = 'Foundry rim';
+  if (foundryRim) source.label = 'Foundry wall';
   const subsystemId = lethal.subsystemId || lethal.result && lethal.result.subsystemId || null;
   const finalDamage = buildDamageReadout(state, {
     attackerId: impactActorId,

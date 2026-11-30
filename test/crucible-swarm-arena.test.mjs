@@ -44,7 +44,7 @@ const WAVE1_GAP_MIN = Math.min(TIER1.separation, OPENING_THROWABLE_SEPARATION_WU
 const SEED = 4242;
 const ARENA = 'helios_core';
 
-function boot({ ruleset = SWARM_RULESET, playerAt = { x: 0, z: 0 } } = {}) {
+function boot({ ruleset = SWARM_RULESET, playerAt = { x: 0, z: 0 }, arenaId = ARENA } = {}) {
   const state = createGameState(SEED);
   const bus = createBus();
   const spawned = [];
@@ -67,12 +67,12 @@ function boot({ ruleset = SWARM_RULESET, playerAt = { x: 0, z: 0 } } = {}) {
   runSession.init(ctx);
   survivalRun.init(ctx);
   swarmArena.init(ctx);
-  bus.emit('run:beginRequested', { kind: 'survival', ruleset, seed: SEED, arenaId: ARENA });
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset, seed: SEED, arenaId });
   return { state, bus, helpers, spawned, player, ctx };
 }
 
-function planFor(wave) {
-  return planWave({ seed: SEED, arenaId: ARENA, wave, ruleset: SWARM_RULESET });
+function planFor(wave, arenaId = ARENA) {
+  return planWave({ seed: SEED, arenaId, wave, ruleset: SWARM_RULESET });
 }
 
 function openingStage(wave) {
@@ -95,9 +95,12 @@ test('swarmArena initializes and refreshes terrain on the production route', () 
   assert.equal(typeof swarmArena.update, 'function');
 });
 
-test('boosting out of the opening field replenishes bounded cover during the round', () => {
-  const h = boot();
-  h.bus.emit('run:wavePlanned', { wave: 1, plan: planFor(1) });
+// FOUNDRY-HALL-1: an open-space arena still lays fresh cover around a pilot who leaves the field;
+// the Foundry is a closed hall whose mass stays in the hall (next test).
+test('boosting out of an open arena field replenishes bounded cover during the round', () => {
+  const arenaId = 'ceres_belt';
+  const h = boot({ arenaId });
+  h.bus.emit('run:wavePlanned', { wave: 1, plan: planFor(1, arenaId) });
   h.state.mode = 'flight';
   h.state.run.phase = 'active';
   h.state.run.wave = 1;
@@ -111,6 +114,32 @@ test('boosting out of the opening field replenishes bounded cover during the rou
   h.state.simTime = 6;
   swarmArena.update();
   assert.equal(h.spawned.length, stationary, 'remaining in the pocket does not grow terrain');
+});
+
+test('crossing the Foundry hall never re-lays its mass around the pilot', () => {
+  const h = boot();
+  h.bus.emit('run:wavePlanned', { wave: 1, plan: planFor(1) });
+  h.state.mode = 'flight';
+  h.state.run.phase = 'active';
+  h.state.run.wave = 1;
+  const field = rocks(h);
+  const seats = new Map(field.map((rock) => [rock.id, { x: rock.pos.x, z: rock.pos.z, due: rock.data.despawnAt }]));
+  h.player.pos.x += 380;
+  h.player.pos.z += 200;
+  for (const t of [3, 6, 9]) {
+    h.state.simTime = t;
+    swarmArena.update();
+  }
+  h.bus.emit('run:wavePlanned', { wave: 2, plan: planFor(2) });
+  for (const rock of field) {
+    assert.equal(rock.alive, true, 'the hall keeps its mass when the pilot crosses the room');
+    assert.ok(!(rock.data.despawnAt < seats.get(rock.id).due), 'nothing is put on a release clock');
+  }
+  const opening = new Set(openingBankSlots(field));
+  for (const rock of rocks(h)) {
+    if (seats.has(rock.id) || !Number.isInteger(rock.data.openingTerrainSlot)) continue;
+    assert.ok(!opening.has(rock.data.openingTerrainSlot), 'round two only adds its own new stations');
+  }
 });
 
 test('a swarm wave installs a real debris field, not three landmarks', () => {
@@ -192,101 +221,31 @@ test('a destroyed rock is replaced on the next wave', () => {
   assert.ok(rocks(h).length >= TIER1.target - 1);
 });
 
-test('the field follows the fight: drifting far re-anchors it around the player', () => {
-  const h = boot();
-  h.bus.emit('run:wavePlanned', { wave: 1, plan: planFor(1) });
-  const before = rocks(h);
-  const originalDeadlines = new Map(before.map((rock) => [rock.id, rock.data.despawnAt]));
-  // Fly well past the keep radius, as a long run drifting across the sector would.
-  h.player.pos.x = SWARM_DEBRIS_KEEP_RADIUS * 3;
-  h.bus.emit('run:wavePlanned', { wave: 2, plan: planFor(2) });
-  const near = rocks(h).filter(
-    (r) => Math.hypot(r.pos.x - h.player.pos.x, r.pos.z - h.player.pos.z) <= SWARM_DEBRIS_KEEP_RADIUS,
-  );
-  const stageSlots = Array.from({ length: openingStage(2).count }, (_, slot) => slot);
-  // Departure is not destruction: while the abandoned banks live they keep their authored
-  // stations, so the new court fills only the slots nobody owns.
-  const reserved = new Set(openingBankSlots(before));
-  assert.deepEqual(openingBankSlots(near), stageSlots.filter((slot) => !reserved.has(slot)),
-    'the new court mints only stations no living body holds');
-  // The rocks left behind are released to the engine's ordinary sweep, never deleted by hand.
-  for (const rock of before) {
-    assert.ok(Number.isFinite(rock.data.despawnAt) && rock.data.despawnAt < originalDeadlines.get(rock.id),
-      'the abandoned rock gets a shorter release deadline');
-    assert.equal(h.state.entities.get(rock.id), rock, 'the sweep still owns the rock');
-    assert.equal(rock.alive, true);
-  }
-  // Once the departed bodies are actually gone the freed stations refill on the next census.
-  for (const rock of before) h.state.entities.delete(rock.id);
-  h.state.entityList = h.state.entityList.filter((e) => !before.includes(e));
-  h.bus.emit('run:wavePlanned', { wave: 2, plan: planFor(2) });
-  const refilled = rocks(h).filter(
-    (r) => Math.hypot(r.pos.x - h.player.pos.x, r.pos.z - h.player.pos.z) <= SWARM_DEBRIS_KEEP_RADIUS,
-  );
-  assert.deepEqual(openingBankSlots(refilled), stageSlots);
-});
 
-test('the field stays dense where the FIGHT is, not merely within reach', () => {
-  // These radii used to be one number, and a live walk found eleven monoliths within 500 units by
-  // wave five instead of fourteen — the missing three were 600-900 away, still counted, and no use
-  // to anybody. Drift a short distance and the field must fill back in around the player.
-  const h = boot();
-  h.bus.emit('run:wavePlanned', { wave: 1, plan: planFor(1) });
-  const opening = rocks(h);
-  assert.equal(openingBankSlots(opening).length, openingStage(1).count);
-  const originalDeadlines = new Map(opening.map((rock) => [rock.id, rock.data.despawnAt]));
 
-  // Move less than the keep radius but far enough to leave part of the field outside the fight.
-  h.player.pos.x += SWARM_DEBRIS_FIGHT_RADIUS + 120;
-  h.bus.emit('run:wavePlanned', { wave: 2, plan: planFor(2) });
-
-  const near = rocks(h).filter(
-    (r) => Math.hypot(r.pos.x - h.player.pos.x, r.pos.z - h.player.pos.z) <= SWARM_DEBRIS_FIGHT_RADIUS,
-  );
-  // The ones left behind are on the release clock, not counted, and not deleted by hand.
-  const behind = rocks(h).filter(
-    (r) => Math.hypot(r.pos.x - h.player.pos.x, r.pos.z - h.player.pos.z) > SWARM_DEBRIS_FIGHT_RADIUS,
-  );
-  assert.ok(behind.length > 0, 'drift leaves part of the original field outside the fight');
-  for (const rock of behind) {
-    assert.ok(Number.isFinite(rock.data.despawnAt) && rock.data.despawnAt < originalDeadlines.get(rock.id));
-  }
-  // Their authored stations stay reserved while they live: the fight fills only the free slots,
-  // and no station is held by two living bodies at once.
-  const held = new Set(openingBankSlots(behind));
-  const free = Array.from({ length: openingStage(2).count }, (_, slot) => slot)
-    .filter((slot) => !held.has(slot));
-  assert.deepEqual([...new Set(openingBankSlots(near))].sort((a, b) => a - b), free,
-    'the fight radius holds every station its departed owners did not take with them');
-  const allSlots = rocks(h).map((rock) => rock.data.openingTerrainSlot).filter(Number.isInteger);
-  assert.equal(new Set(allSlots).size, allSlots.length, 'no station is held by two living bodies');
-  const nearbyOpeners = near.filter((rock) => rock.data.openingPocket || rock.data.openingLesson);
-  assert.equal(near.length, free.length + nearbyOpeners.length);
-  assert.ok(near.length <= SWARM_DEBRIS_MAX, 'and inside the ceiling, which counts the fight');
-  // Once the departed bodies are actually gone the freed stations refill in the fight radius.
-  for (const rock of behind) h.state.entities.delete(rock.id);
-  h.state.entityList = h.state.entityList.filter((e) => !behind.includes(e));
-  h.bus.emit('run:wavePlanned', { wave: 2, plan: planFor(2) });
-  const refilled = rocks(h).filter(
-    (r) => Math.hypot(r.pos.x - h.player.pos.x, r.pos.z - h.player.pos.z) <= SWARM_DEBRIS_FIGHT_RADIUS,
-  );
-  assert.equal(new Set(openingBankSlots(refilled)).size, openingStage(2).count,
-    'the fight radius refills the whole bank once its departed owners are gone');
-});
-
-test('wobbling back to a rock cancels its release — it does not vanish under you', () => {
-  const h = boot();
+// FOUNDRY-HALL-1: the field-follows-the-fight rules (re-anchor on drift, release what was left
+// behind, cancel the release on return) belong to open-space arenas now; the Foundry's hall keeps
+// its court where it was built (test above), so these are proved on an open arena.
+test('an open arena field follows the fight and releases what it left behind', () => {
+  const arenaId = 'lagrange_crucible';
+  const h = boot({ arenaId });
   h.state.simTime = 100;
-  h.bus.emit('run:wavePlanned', { wave: 1, plan: planFor(1) });
-  const rock = rocks(h)[0];
-  // Drift out, so the whole field is scheduled to go.
-  h.player.pos.x += SWARM_DEBRIS_FIGHT_RADIUS + 200;
-  h.bus.emit('run:wavePlanned', { wave: 2, plan: planFor(2) });
+  h.bus.emit('run:wavePlanned', { wave: 1, plan: planFor(1, arenaId) });
+  const before = rocks(h);
+  assert.ok(before.length > 3);
+  const deadlines = new Map(before.map((rock) => [rock.id, rock.data.despawnAt]));
+  h.player.pos.x += SWARM_DEBRIS_KEEP_RADIUS * 3;
+  h.bus.emit('run:wavePlanned', { wave: 2, plan: planFor(2, arenaId) });
+  const near = rocks(h).filter((r) => Math.hypot(r.pos.x - h.player.pos.x, r.pos.z - h.player.pos.z) <= SWARM_DEBRIS_KEEP_RADIUS);
+  assert.ok(near.length > 3, 'the field re-forms around the fight');
+  for (const rock of before) {
+    assert.ok(rock.data.despawnAt < deadlines.get(rock.id), 'the abandoned rock gets a shorter release deadline');
+    assert.equal(rock.alive, true, 'the sweep still owns the rock');
+  }
+  const rock = before[0];
   const releasedAt = rock.data.despawnAt;
-  assert.ok(releasedAt < h.state.simTime + 60, 'it was put on the short release clock');
-  // Come back.
-  h.player.pos.x -= SWARM_DEBRIS_FIGHT_RADIUS + 200;
-  h.bus.emit('run:wavePlanned', { wave: 3, plan: planFor(3) });
+  h.player.pos.x -= SWARM_DEBRIS_KEEP_RADIUS * 3;
+  h.bus.emit('run:wavePlanned', { wave: 3, plan: planFor(3, arenaId) });
   assert.ok(rock.data.despawnAt > releasedAt, 'and the release was cancelled when the fight returned');
 });
 

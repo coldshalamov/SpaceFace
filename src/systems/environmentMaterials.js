@@ -15,6 +15,7 @@ import { restoreLifetime } from '../matter/aggregateLifetime.js';
 import { trainingWheelsOn } from '../onboarding/trainingWheels.js';
 import { simCoreFlag } from '../core/simCoreFlags.js';
 import { simGlassHalfExtentsFromState } from '../world/activityRuntime.js';
+import { isFoundryHallRun } from './foundryHallRuntime.js';
 
 // Broken rock is debris with a budget, the way current destruction games treat it (FREEZE lane,
 // 2026-11-23). Every fracture made four pieces that lived 90 s and could break again, down to
@@ -585,6 +586,9 @@ export const environmentMaterials = {
     }
     // Restock: only a live survival run owes the floor; open flight keeps ambient fields.
     if (!(state.run && state.run.kind === 'survival' && state.run.phase !== 'inactive')) return;
+    // FOUNDRY-HALL-1: the Foundry's closed hall keeps its own mass inside its walls (swarmArena's
+    // top-up); a ring 600 WU around the pilot would land behind the walls.
+    if (isFoundryHallRun(state)) return;
     // state.player is the metadata record (no position); the flying ship is the entity it points at.
     const player = state.entities && state.playerId != null ? state.entities.get(state.playerId) : null;
     if (!player || !player.pos || typeof this.helpers?.spawnEntity !== 'function') return;

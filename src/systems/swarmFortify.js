@@ -32,6 +32,7 @@ import {
   swarmFortifySocket,
 } from '../data/swarmFortify.js';
 import { foundryPlateProxy } from '../data/foundryPlate.js';
+import { activeFoundryHall, ensureFoundryHall } from './foundryHallRuntime.js';
 
 let nextFortifyRunToken = 1;
 
@@ -947,6 +948,12 @@ export const swarmFortify = {
   _onWavePlanned() {
     const runtime = fortifyRuntime(runLifetime(this.state && this.state.run), true);
     if (!runtime || runtime.arenaAnchor) return;
+    // FOUNDRY-HALL-1: in the Foundry's closed hall the corridors are the hall's own, square to its walls.
+    const hall = ensureFoundryHall(this.state);
+    if (hall) {
+      runtime.arenaAnchor = { x: hall.at.x, z: hall.at.z, rotation: 0 };
+      return;
+    }
     const player = this.state?.entities?.get?.(this.state.playerId);
     if (!player?.pos || !Number.isFinite(player.pos.x) || !Number.isFinite(player.pos.z)) return;
     runtime.arenaAnchor = {
@@ -964,6 +971,7 @@ export const swarmFortify = {
     if (!liveSwarmBuildRun(this.state)) return;
     const runtime = fortifyRuntime(runLifetime(this.state.run));
     if (!runtime || runtime.fortifiedIngress || runtime.structures.size > 0) return;
+    if (activeFoundryHall(this.state)) return; // the hall's anchor never follows the pilot
     const player = this.state.entities?.get?.(this.state.playerId);
     if (!player || player.alive === false || !Number.isFinite(player.pos?.x)
       || !Number.isFinite(player.pos?.z)) return;

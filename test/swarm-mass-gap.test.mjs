@@ -17,6 +17,8 @@ import {
 } from '../src/systems/swarmArena.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { gateBearing } from '../src/systems/waveMaterialization.js';
+import { foundryHallFieldSpot } from '../src/data/foundryHall.js';
+import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import {
   SWARM_FODDER_ROLES,
   SWARM_MASS_GAP_CLOSE_TICKS,
@@ -217,7 +219,24 @@ test('the arena installs the wall as a gapped chord of breakable monoliths', () 
     (e) => e.alive !== false && e.data && e.data[SWARM_DEBRIS_TAG]
       && wallEvent.payload.ids.includes(e.id),
   );
-  assert.equal(rocks.length, SWARM_MASS_GAP_WALL_ROCKS - 2, 'the two gap slots stay empty');
+  // FOUNDRY-HALL-1: in the Foundry's closed hall a chord slot that would stand in a wall, a
+  // door's mouth or on the freight lane is not filled; every other non-gap slot is.
+  const hall = activeFoundryHall(h.state);
+  assert.ok(hall, 'a Foundry Swarm run builds its hall');
+  const gap = plan.swarm.massGap;
+  const slotBearing = gateBearing(gap.gate);
+  const perp = { x: -slotBearing.z, z: slotBearing.x };
+  const size = Number.isFinite(gap.rockRadius) ? gap.rockRadius : 26;
+  let admitted = 0;
+  for (let i = 0; i < gap.rocks; i++) {
+    const lane = (i - (gap.rocks - 1) / 2) * size * 2.4;
+    const x = hall.start.x + slotBearing.x * gap.distance + perp.x * lane;
+    const z = hall.start.z + slotBearing.z * gap.distance + perp.z * lane;
+    if (foundryHallFieldSpot(hall, x, z, size)) admitted++;
+  }
+  assert.ok(rocks.length <= SWARM_MASS_GAP_WALL_ROCKS - 2, 'the two gap slots stay empty');
+  assert.ok(rocks.length >= admitted - 2 && rocks.length > 0, 'every admitted chord slot but the gaps stands');
+  for (const rock of rocks) assert.ok(foundryHallFieldSpot(hall, rock.pos.x, rock.pos.z, rock.radius), 'the chord stands inside the hall');
 
   // The chord stands on the wall bearing from the player anchor.
   const bearing = gateBearing(plan.swarm.massGap.gate);
@@ -238,7 +257,7 @@ test('the arena installs the wall as a gapped chord of breakable monoliths', () 
   // Wall rocks wear and fracture like any debris — a spent hull opens another path.
   // Wear only counts while the fight is live — park the wave in its active phase.
   h.state.run.phase = 'active';
-  const rock = rocks[0];
+  const rock = rocks.find((r) => r.data.material === 'rock') || rocks[0];
   rock.hull = 10;
   h.bus.emit('physics:impact', {
     aId: h.player.id, bId: rock.id, dp: 99999, preSolveClosingSpeed: 80, tick: 60,

@@ -254,7 +254,9 @@ test('an idle pilot is still whole 30 s into Easy round 1', { timeout: 180_000 }
   assert.equal(state.run.phase, 'active', 'the round is still running, not a respawn or retry');
 });
 
-test('two boosted rim hits cost ≤ 25 % hull each and leave the pilot flying', { timeout: 180_000 }, async (t) => {
+// FOUNDRY-HALL-1: the rim became the closed hall's walls. The pilot boosts at the east and west
+// walls (between their doors and freight portals) instead of at a ring 410 WU around the start.
+test('two boosted wall hits cost ≤ 25 % hull each and leave the pilot flying', { timeout: 180_000 }, async (t) => {
   const { runtime, state, bus, player } = await bootEasySwarm();
   t.after(() => runtime.dispose());
   const slams = [];
@@ -273,8 +275,8 @@ test('two boosted rim hits cost ≤ 25 % hull each and leave the pilot flying', 
   for (let tick = 0; tick < 24 * 60; tick++) {
     if (player.alive === false) break;
     const leg = Math.floor((tick * DT) / 5);
-    const targetX = leg % 2 === 0 ? 396 : -396;
-    const targetZ = leg % 2 === 0 ? 106 : -106;
+    const targetX = leg % 2 === 0 ? 800 : -800;
+    const targetZ = -90;
     steerTowardWorldDir(state, player, targetX - player.pos.x, targetZ - player.pos.z, 1);
     state.input.boost = true;
     state.input.actions.boost = true;
@@ -283,12 +285,12 @@ test('two boosted rim hits cost ≤ 25 % hull each and leave the pilot flying', 
     runtime.step(DT);
   }
 
-  assert.ok(slams.length >= 2, `two boosted rim hits must land (got ${slams.length})`);
+  assert.ok(slams.length >= 2, `two boosted wall hits must land (got ${slams.length})`);
   for (const slam of slams.slice(0, 2)) {
     const lost = (slam.hullBefore ?? hullMax) - (slam.hullAfter ?? hullMax);
     assert.ok(lost <= hullMax * 0.25,
       `each Easy boost slam costs ≤ 25 % hull (lost ${lost} of ${hullMax}, raw ${slam.amount})`);
   }
-  assert.equal(player.alive, true, 'the pilot survives two boosted rim hits');
+  assert.equal(player.alive, true, 'the pilot survives two boosted wall hits');
   assert.ok(player.hull > 0, 'the hull is still above zero after two hits');
 });

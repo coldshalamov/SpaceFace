@@ -206,11 +206,13 @@ test('a helios_core install arms six lit pads at the authored Foundry spots', ()
       assert.ok(typeof pad.data.swarmFloorPad.label === 'string'
         && pad.data.swarmFloorPad.label.length > 0, 'every pad carries its world label');
     }
-    // Authored bearings: the south gun sits at (0, +310) from the room anchor, the NE gun at
-    // (+220, −220); the crate opens on spot 0. Recover the anchor from the south pad.
-    const anchor = { x: south.pos.x - 0, z: south.pos.z - 310 };
-    assert.ok(Math.abs(ne.pos.x - (anchor.x + 220)) < 1e-6
-      && Math.abs(ne.pos.z - (anchor.z - 220)) < 1e-6, 'NE gun sits on its authored corner');
+    // Authored offsets from the room anchor (the closed hall's centre — FOUNDRY-HALL-1): the
+    // crate opens on spot 0. Recover the anchor from the south pad.
+    const southSpec = plan.wallGuns.find((g) => g.id === 'foundry-gun-south');
+    const neSpec = plan.wallGuns.find((g) => g.id === 'foundry-gun-ne');
+    const anchor = { x: south.pos.x - southSpec.dx, z: south.pos.z - southSpec.dz };
+    assert.ok(Math.abs(ne.pos.x - (anchor.x + neSpec.dx)) < 1e-6
+      && Math.abs(ne.pos.z - (anchor.z + neSpec.dz)) < 1e-6, 'NE gun sits on its authored corner');
     assert.ok(Math.abs(crate.pos.x - (anchor.x + plan.crateSpots[0].dx)) < 1e-6
       && Math.abs(crate.pos.z - (anchor.z + plan.crateSpots[0].dz)) < 1e-6,
       'the Crate opens on authored spot 0');
@@ -293,7 +295,8 @@ test('the floor previews the real replacement before a physics crossing and refr
     assert.equal(owned.fittings[0], 'wpn_pulse_laser_s');
 
     player.pos.copy(pad.pos);
-    player.pos.x += 65;
+    // FOUNDRY-HALL-1: the NE gun is mounted on the hall's east wall; stand off it into the room.
+    player.pos.x -= 65;
     const previousDocument = globalThis.document;
     const previousWindow = globalThis.window;
     const previousStyle = globalThis.getComputedStyle;
@@ -484,9 +487,10 @@ test('every third pull the Crate lifts and settles on a different authored spot'
     h.tickSeconds(2.5);
     const spot = plan.crateSpots[first.toSpot];
     const armed = h.events.armed[0];
+    const southSpec = plan.wallGuns.find((g) => g.id === 'foundry-gun-south');
     const anchor = {
-      x: armed.pads.find((p) => p.padId === 'foundry-gun-south').pos.x,
-      z: armed.pads.find((p) => p.padId === 'foundry-gun-south').pos.z - 310,
+      x: armed.pads.find((p) => p.padId === 'foundry-gun-south').pos.x - southSpec.dx,
+      z: armed.pads.find((p) => p.padId === 'foundry-gun-south').pos.z - southSpec.dz,
     };
     assert.ok(Math.abs(cratePad().pos.x - (anchor.x + spot.dx)) < 1e-6
       && Math.abs(cratePad().pos.z - (anchor.z + spot.dz)) < 1e-6,
