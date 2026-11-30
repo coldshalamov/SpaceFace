@@ -158,9 +158,9 @@ export function impactGradeLine(eventName, payload) {
   const whip = eventName === 'tether:whipImpact';
   if (!sweep && !whip) return null;
   const p = payload || {};
-  const name = p.rating === 'crushing' ? (sweep ? 'CRUSHING SWEEP' : 'CRUSHING HIT')
-    : p.rating === 'solid' ? (sweep ? 'SOLID SWEEP' : 'SOLID HIT')
-    : p.rating === 'glance' ? (sweep ? 'GLANCE SWEEP' : 'GLANCE')
+  const name = p.rating === 'crushing' ? (sweep ? 'Smashed through the pack' : 'Smashed into the wall')
+    : p.rating === 'solid' ? (sweep ? 'Solid sweep' : 'Solid hit')
+    : p.rating === 'glance' ? (sweep ? 'Glancing sweep' : 'Glancing hit')
     : null;
   if (!name) return null;
   const raw = sweep ? p.transverseSpeed : p.relSpeed;
@@ -170,7 +170,7 @@ export function impactGradeLine(eventName, payload) {
   return {
     key: `${sweep ? 'sweep' : 'whip'}:${id}:${tick}`,
     name,
-    detail: spd == null ? '' : String(spd),
+    detail: '',
   };
 }
 
@@ -1101,6 +1101,28 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
     }));
     // SWARM-03 — the physics cause tag, on the lane that already names tricks.
     unsubs.push(bus.on('swarm:killPopup', (p) => onSwarmKill(p)));
+    unsubs.push(bus.on('run:ended', () => {
+      for (const entry of lineNodes.values()) {
+        if (entry.node.parentNode) entry.node.parentNode.removeChild(entry.node);
+      }
+      lineNodes.clear();
+      causeRuns.clear();
+      if (!root.hidden) {
+        root.hidden = true;
+        notifyFlightTextGeometryIfChanged();
+      }
+    }));
+    unsubs.push(bus.on('run:resultsReady', () => {
+      for (const entry of lineNodes.values()) {
+        if (entry.node.parentNode) entry.node.parentNode.removeChild(entry.node);
+      }
+      lineNodes.clear();
+      causeRuns.clear();
+      if (!root.hidden) {
+        root.hidden = true;
+        notifyFlightTextGeometryIfChanged();
+      }
+    }));
   }
 
   return {

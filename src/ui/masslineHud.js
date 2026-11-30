@@ -160,14 +160,14 @@ const DENIAL_NEXT_ACTION = Object.freeze({
   'ONE HEAVY ENDPOINT MAX': 'PICK A LIGHTER PAIR',
   'WOULD FORM LOOP': 'CUT THE ACTIVE LINE FIRST',
   'CUT ACTIVE LINE': 'CUT THE ACTIVE LINE FIRST',
-  'NO TARGET': 'AIM AT A BODY',
+  'Aim at something to grab it': 'AIM AT A BODY',
   'LINE FAILED': 'CHECK THE FIT AND RETRY',
   'MACHINE, NOT CARGO': 'HAUL THE LOOSE FREIGHT INSTEAD',
   'SCRIPTED MOTION': 'PICK A PHYSICAL BODY',
   'CANNOT LATCH': 'PICK ANOTHER TARGET',
   'UNAVAILABLE': 'REPOSITION AND RETRY',
   'SPOOL OUT': 'REPAIR THE SPOOL',
-  'ALREADY HELD': 'PICK ANOTHER TARGET',
+  'Already on your Line': 'PICK ANOTHER TARGET',
 });
 export function denialNextAction(status, reason) {
   return DENIAL_NEXT_ACTION[previewStatusCopy(status, reason)] ?? 'REPOSITION AND RETRY';
@@ -186,14 +186,14 @@ const BRACKET_DENIAL_REASON = Object.freeze({
   'ONE HEAVY ENDPOINT MAX': 'ONE FIXTURE MAX',
   'WOULD FORM LOOP': 'WOULD FORM LOOP',
   'CUT ACTIVE LINE': 'CUT ACTIVE LINE',
-  'NO TARGET': 'NO BODY AIMED',
+  'Aim at something to grab it': 'Aim at something to grab it',
   'LINE FAILED': 'NO LINE FORMED',
   'MACHINE, NOT CARGO': 'MACHINE, NOT CARGO',
   'SCRIPTED MOTION': 'SCRIPTED MOTION',
   'CANNOT LATCH': 'CANNOT LATCH',
   'UNAVAILABLE': 'LATCH NOT READY',
   'SPOOL OUT': 'SPOOL IS OUT',
-  'ALREADY HELD': 'ALREADY HELD',
+  'Already on your Line': 'Already on your Line',
 });
 
 export function resolveMasslineBracketRead(status, reason) {
@@ -2884,7 +2884,7 @@ export function previewStatusCopy(status, reason) {
   if (r === 'attachment_cycle') return 'WOULD FORM LOOP';
   if (r === 'controller_attachment_limit' || r === 'owner_attachment_limit') return 'CUT ACTIVE LINE';
   // M3: the previously-silent denials. "no words" was the bug — never fall through to nothing.
-  if (r === 'no-target' || r === 'no_target') return 'NO TARGET';
+  if (r === 'no-target' || r === 'no_target') return 'Aim at something to grab it';
   if (r === 'create_failed' || r === 'unknown_attachment_def'
     || r === 'attachment_authority_unavailable' || r === 'authority_unavailable') {
     return 'LINE FAILED';
@@ -2893,7 +2893,7 @@ export function previewStatusCopy(status, reason) {
   if (r === 'target_missing' || r === 'endpoint_stale') return 'ENDPOINT LOST';
   if (r === 'owner_missing' || r === 'controller_missing') return 'CANNOT LATCH';
   // THROW-01: the target's line socket is taken (another line already holds it). Plain words.
-  if (r === 'target_socket_unavailable') return 'ALREADY HELD';
+  if (r === 'target_socket_unavailable') return 'Already on your Line';
   if (r === 'physics_port_unavailable' || r === 'source_socket_unavailable'
     || r === 'physics_create_rejected'
     || r === 'physics_create_failed' || r === 'spawn_authority_unavailable'
