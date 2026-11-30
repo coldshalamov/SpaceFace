@@ -1,6 +1,6 @@
 # TUMBLE-READ-1 — knock an enemy off its line and it tumbles end over end: a bowling ball until it recovers
 
-Seat: Neon (agy / Gemini — the owner's pick for 3D animation iteration), else DeepSeek iterating. Files: the presented
+Seat: Devin SWE-2.1 Max (devin3). The owner named Neon (agy / Gemini) for 3D animation iteration, but both agy accounts were out of credits on 2026-11-30 14:40; iterate on frames as Neon would. Files: the presented
 pose of a tumbling ship (src/render/shipPitchPresentation.js, src/render/shipMicroMotion.js — small hunks, they are
 shared — and whatever reads `status_tumbling` in src/render), the tumble status owner src/systems/tumbleStates.js and
 src/combat/tumbleStatus.js (thresholds only, with tests), tumble VFX/sound cues, plus tests. Small Edit-tool hunks only
