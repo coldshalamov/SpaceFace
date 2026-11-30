@@ -39,17 +39,32 @@
 import { ENVIRONMENT_FAMILIES, environmentSurfaceData, environmentMaterialOf } from '../data/environmentMaterials.js';
 
 /**
- * The material families a room rolls. Until the crystal asset is real its body is a raw
- * placeholder octahedron (fleet draft "Crystal asteroids draw as a bare primitive" — the same
- * note the Foundry opening court in swarmOpeningTerrain.js cites), so NO Swarm arena rolls it:
- * the Foundry's filter now covers every room. Restore the family by deleting the filter here
- * and the matching guard in _spawnDebrisRock.
+ * The material families a room rolls. Each Swarm arena throws what belongs there
+ * (src/data/swarmArenaMass.js: the Foundry's slag and ore, the Cryo Drift's ice, the Sluice's
+ * slag and cooked rock, ...). An arena without a row keeps the old shared rotation. Until the
+ * crystal asset is real its body is a raw placeholder octahedron, so NO Swarm arena rolls it;
+ * restore it by adding it to an arena's row and deleting the guard in _spawnDebrisRock.
  */
 export function environmentFamiliesFor(arenaId) {
+  const mass = swarmArenaMassFor(arenaId);
+  if (mass) return mass.families;
   return ENVIRONMENT_FAMILIES.filter(m => m !== 'crystal');
+}
+
+/** The authored rock substance a material is cast in for this arena (seeded fallback otherwise). */
+export function arenaDebrisSubstance(arenaId, material, rng) {
+  const mass = swarmArenaMassFor(arenaId);
+  const authored = mass && mass.substances[material];
+  if (authored) {
+    // Keep the stream's draw count identical to the fallback path.
+    if (rng) rng();
+    return builtDebrisSubstance(authored);
+  }
+  return pickDebrisSubstance(material, rng);
 }
 import { ROCK_PLACE_SUBSTANCES, ROCK_SUBSTANCES, applyRockSubstance, authoredRockPlaceId } from '../data/rockSubstances.js';
 import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_MAX } from '../data/swarmArenaLayout.js';
+import { FOUNDRY_MASS_MAX_RADIUS, swarmArenaMassFor } from '../data/swarmArenaMass.js';
 import { SWARM_ARENA_LADDER, swarmArenaTierForRun, swarmArenaDebrisLayout, planOpeningThrowables } from '../data/swarmArenaLadder.js';
 import { SWARM_MAW_OFFCUT, SWARM_MAW_OFFCUT_TAG } from '../data/swarmMawOffcut.js';
 import { swarmOpeningTerrainStage, planSwarmOpeningTerrain } from '../data/swarmOpeningTerrain.js';
@@ -482,9 +497,11 @@ export function planSwarmTerrainStock({ arenaId, wave } = {}) {
     }
   }
   const limits = new Map();
-  for (const material of families) {
+  const mass = swarmArenaMassFor(arenaId);
+  for (const material of new Set(families)) {
     if (material === 'debris') continue;
-    const substances = new Set(debrisSubstanceTable(material).map(builtDebrisSubstance));
+    const authored = mass && mass.substances[material];
+    const substances = new Set((authored ? [authored] : debrisSubstanceTable(material)).map(builtDebrisSubstance));
     for (const substance of substances) {
       for (const [sizeClass, familyLimit] of sizeLimits) {
         const placeId = debrisRockPlaceId(substance, sizeClass);
@@ -1807,9 +1824,12 @@ export const swarmArena = {
     }
     let materialIndex = 0;
     for (const spot of spots.slice(0, want)) {
+      // An authored slot's material stands only where this arena casts it; otherwise the slot
+      // takes the arena's own rotation (the Foundry's court is slag and ore, never ice).
+      const slotMaterial = spot.material && families.includes(spot.material) ? spot.material : null;
       const material = ballast
         ? 'debris'
-        : spot.material || missingMaterials[materialIndex] || families[materialIndex % families.length];
+        : slotMaterial || missingMaterials[materialIndex] || families[materialIndex % families.length];
       const typeId = material === 'metal' ? 'ast_metallic' : material === 'crystal' ? 'ast_crystalline' : TYPE_ID;
       const colliderRadius = asteroidColliderRadius(typeId, spot.radius);
       // FOUNDRY-HALL-1: nothing is placed outside the hall's walls, ever.
@@ -2097,11 +2117,15 @@ export const swarmArena = {
     // Delete with that filter when the crystal asset is real.
     const material = extraData?.material === 'crystal' ? 'rock' : extraData?.material || 'rock';
     const typeId = material === 'metal' ? 'ast_metallic' : TYPE_ID;
+    // FOUNDRY-HALL-1: the Foundry's loose mass rests just over its floor (24 WU under the play
+    // plane), so no body there is cast bigger than the floor allows (FOUNDRY_MASS_BODIES).
+    if (activeFoundryHall(this.state)) size = Math.min(size, FOUNDRY_MASS_MAX_RADIUS);
+    const arenaId = this.state && this.state.run ? this.state.run.arenaId : null;
     // Row 495: the debris field wears the hand-made rock family. The rolled env material
     // picks the matching substance (slag rides the everyday-rock slot; wreck-material slots
     // stay dead hulls) and the stamped substance answers density, restitution and break
     // behaviour while the place skin makes the body itself authored, not displaced noise.
-    const substance = material === 'debris' ? null : pickDebrisSubstance(material, rng);
+    const substance = material === 'debris' ? null : arenaDebrisSubstance(arenaId, material, rng);
     const angVel = (rng() - 0.5) * 0.12;
     const pos = { x, z };
     const colliderRadius = asteroidColliderRadius(typeId, size);

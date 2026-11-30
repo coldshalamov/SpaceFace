@@ -236,13 +236,17 @@ function scrapPickups(h) {
 
 // ══ Part 1 — no Swarm arena spawns the placeholder crystal substance ═══════════════════
 
+// FOUNDRY-HALL-1 step 4: each arena now rolls its own families (src/data/swarmArenaMass.js), so
+// the old "every arena keeps every real family" clause is gone; the crystal hold-out stands.
 test('FIX-03: no Swarm arena rolls the crystal material family', () => {
   for (const arenaId of [...SWARM_ARENAS, 'an_arena_that_does_not_exist']) {
     assert.equal(environmentFamiliesFor(arenaId).includes('crystal'), false,
       `${arenaId} must not roll the placeholder family`);
-    assert.ok(environmentFamiliesFor(arenaId).length >= 5,
-      `${arenaId} keeps every real family`);
+    assert.ok(environmentFamiliesFor(arenaId).length >= 2,
+      `${arenaId} rolls more than one family`);
   }
+  assert.ok(environmentFamiliesFor('an_arena_that_does_not_exist').length >= 5,
+    'an arena with no row keeps the shared rotation');
 });
 
 test('FIX-03: rounds 1-10 of every Swarm arena never spawn crystal debris', () => {
