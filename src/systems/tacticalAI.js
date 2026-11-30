@@ -12,6 +12,8 @@ import { AIInspectionEndpoint } from '../ai/inspection.js';
 import { captureTacticalRuntime, restoreTacticalRuntime } from '../ai/tacticalRuntimeSave.js';
 import { createSG03ActionPort } from '../ai/sg03ActionPort.js';
 import { TacticalAIStack } from '../ai/stack.js';
+import { activeFoundryHall } from './foundryHallRuntime.js';
+import { foundryHallRoute } from '../data/foundryHall.js';
 import { kilnbackDecision } from '../ai/kilnback.js';
 import { palletJackDecision } from '../ai/palletJack.js';
 import {
@@ -423,7 +425,16 @@ export function createTacticalAISystem({
     },
     trace: config.trace === undefined ? defaultTraceConfig() : config.trace,
     freezeResults: config.freezeResults === undefined ? false : config.freezeResults,
+    // FOUNDRY-HALL-1: production hulls route through a closed level's partition gaps.
+    ...(productionPortDefaults ? { maneuver: { ...(config.maneuver || {}), levelRoute } } : {}),
   };
+  // The live run's closed level, if it has one: a pursuer whose straight line to its goal runs
+  // into a partition steers for the gap that makes the shortest path (pure geometry, no RNG).
+  function levelRoute(fromX, fromZ, toX, toZ, out) {
+    const live = ctxRef && ctxRef.state;
+    const hall = live ? activeFoundryHall(live) : null;
+    return hall ? foundryHallRoute(hall, fromX, fromZ, toX, toZ, out) : false;
+  }
   let stack = null;
   let inspection = null;
   let ctxRef = null;
@@ -453,7 +464,7 @@ export function createTacticalAISystem({
   // The pack brain (src/ai/pack/packBrain.js): one shared pass for every ordinary Swarm ship.
   // Production only — injected-port fixtures keep their historical stack-only behavior.
   let pack = null;
-  const packCtx = { bus: null, maneuverPort: null };
+  const packCtx = { bus: null, maneuverPort: null, levelRoute };
 
   function ensureStack(state) {
     if (stack) return stack;

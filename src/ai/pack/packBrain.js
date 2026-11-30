@@ -161,6 +161,7 @@ export class PackBrain {
     this.interest = new Float32Array(CONTEXT_SLOTS);
     this.danger = new Float32Array(CONTEXT_SLOTS);
     this.choice = { x: 1, z: 0, danger: 0, interest: 0 };
+    this.routePoint = { x: 0, z: 0 };
     this.lastStats = { units: 0, thinks: 0, hazardQueries: 0 };
   }
 
@@ -582,8 +583,22 @@ export class PackBrain {
       if (gl < 90) speed = Math.max(cruise * 0.35, cruise * (gl / 90));
       if (rec.phase === PACK_PHASE.STRIKE) aim = true; // gun_hold fires from its seat
     }
+    // A closed level (the Foundry): when the straight line to the player runs into a partition,
+    // the goal becomes the gap that makes the shortest path (ctx.levelRoute is null elsewhere).
+    let routed = false;
+    if (typeof ctx.levelRoute === 'function' && !searching
+      && ctx.levelRoute(ex, ez, px, pz, this.routePoint)) {
+      const rx = this.routePoint.x - ex; const rz = this.routePoint.z - ez;
+      const rl = Math.sqrt(rx * rx + rz * rz) || 1;
+      clearMap(interest);
+      goalX = rx / rl; goalZ = rz / rl;
+      writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.2);
+      speed = cruise;
+      aim = false;
+      routed = true;
+    }
     // Flight flow and cohesion as interest terms: the river's shape.
-    if (hasFlight && rec.phase !== PACK_PHASE.STRIKE) {
+    if (!routed && hasFlight && rec.phase !== PACK_PHASE.STRIKE) {
       const fvx = fs[f * 5 + 2]; const fvz = fs[f * 5 + 3];
       const fl = Math.sqrt(fvx * fvx + fvz * fvz);
       if (fl > 15) addInterest(interest, fvx / fl, fvz / fl, w.flow * 0.6);

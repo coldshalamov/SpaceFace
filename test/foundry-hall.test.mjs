@@ -7,9 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FOUNDRY_FLOOR_TOP_Y, FOUNDRY_HALL_DOORS, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, FOUNDRY_HALL_START,
-  FOUNDRY_PARTITION_X, FOUNDRY_TUNNEL_DEPTH, FOUNDRY_WALL_HALF_DEPTH, foundryHallContains, foundryHallEnclosed,
-  planFoundryHall, rankFoundryDoors,
+  FOUNDRY_FLOOR_TOP_Y, FOUNDRY_HALL_DOORS, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, FOUNDRY_HALL_START, FOUNDRY_PARTITION_X, FOUNDRY_TUNNEL_DEPTH, FOUNDRY_WALL_HALF_DEPTH, foundryHallContains, foundryHallEnclosed, planFoundryHall, rankFoundryDoors, foundryHallRoute, foundryHallOnPartition, FOUNDRY_PARTITION_GAPS, FOUNDRY_FREIGHT_LANE_Z,
 } from '../src/data/foundryHall.js';
 import { GATE_BEARINGS } from '../src/data/swarmArenaLayout.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../src/data/swarmMode.js';
@@ -102,8 +100,9 @@ test('a gate is answered by a nearby door on its side of the pilot', () => {
   }
 });
 
-test('live Foundry run: one fixed hall, arrivals through its doors, mass inside, no way out', async () => {
+test('live Foundry run: one fixed hall, arrivals through its doors, mass inside, no way out', async (t) => {
   const { runtime, state, bus, player } = await bootFoundrySwarm({ seed: 4242 });
+  t.after(() => runtime.dispose());
   const hall = activeFoundryHall(state);
   assert.ok(hall, 'a Foundry Swarm run has a hall from its first round');
   const arena = runtime.getSystem('survivalArena');
@@ -186,4 +185,54 @@ test('live Foundry run: one fixed hall, arrivals through its doors, mass inside,
   assert.equal(state.entityList.filter((e) => e.alive !== false && e.data?.foundryHallPiece).length, hall.solids.length,
     'no second set of walls');
   runtime.destroy?.();
+});
+
+test('a pursuer routes through the partition gaps, never into a partition', () => {
+  const hall = planFoundryHall({ at: { x: 300, z: -200 } });
+  const out = { x: 0, z: 0 };
+  const w = (x, z) => ({ x: hall.at.x + x, z: hall.at.z + z });
+  // Same room, or a straight line through a gap: fly straight.
+  let a = w(0, 0); let b = w(-600, 400);
+  assert.equal(foundryHallRoute(hall, a.x, a.z, b.x, b.z, out), false);
+  a = w(0, 0); b = w(1800, 0);
+  assert.equal(foundryHallRoute(hall, a.x, a.z, b.x, b.z, out), false, 'the middle gap is on the line');
+  // Main floor to a wing behind solid partition: line up on the near side of a gap first...
+  a = w(920, -570); b = w(1800, 300);
+  assert.equal(foundryHallRoute(hall, a.x, a.z, b.x, b.z, out), true);
+  assert.ok(out.x - hall.at.x < FOUNDRY_PARTITION_X, 'the first waypoint is on the near side');
+  const gap = FOUNDRY_PARTITION_GAPS.find((g) => Math.abs(out.z - hall.at.z - g.c) < g.h);
+  assert.ok(gap && gap.c !== FOUNDRY_FREIGHT_LANE_Z, 'it lines up on a real gap, never the freight line');
+  // ...then, lined up, on through the gap: either the straight line now threads it, or the
+  // waypoint is on the far side.
+  const lined = { x: out.x, z: out.z };
+  const next = foundryHallRoute(hall, lined.x, lined.z, b.x, b.z, out) ? { x: out.x, z: out.z } : b;
+  if (next !== b) assert.ok(next.x - hall.at.x > FOUNDRY_PARTITION_X, 'lined up, the waypoint is past the partition');
+  const crossT = (hall.at.x + FOUNDRY_PARTITION_X - lined.x) / (next.x - lined.x);
+  const crossZ = lined.z + (next.z - lined.z) * crossT;
+  assert.ok(!foundryHallOnPartition(hall, hall.at.x + FOUNDRY_PARTITION_X, crossZ, 12), 'the leg through clears the partition');
+  // Wing to wing crosses its own partition first.
+  a = w(-1800, 900); b = w(1800, -900);
+  assert.equal(foundryHallRoute(hall, a.x, a.z, b.x, b.z, out), true);
+  assert.ok(out.x - hall.at.x < -FOUNDRY_PARTITION_X, 'the west wing body lines up on the west partition');
+});
+
+test('live Foundry run: every arrival reaches a pilot parked in a wing', { timeout: 240_000 }, async (t) => {
+  const { runtime, state, player } = await bootFoundrySwarm({ startWave: 3 });
+  t.after(() => runtime.dispose());
+  player.hull = player.hullMax = 1e7;
+  const hall = activeFoundryHall(state);
+  assert.ok(hall);
+  const park = { x: hall.at.x + 1800, z: hall.at.z + 300 };
+  for (let i = 0; i < 40 * 60; i++) {
+    player.hull = 1e7;
+    player.pos.x = park.x; player.pos.z = park.z; player.vel.x = 0; player.vel.z = 0;
+    runtime.step(DT);
+  }
+  const cohort = state.entityList.filter((e) => e.alive !== false && e.type === 'ship' && e.id !== player.id
+    && e.data && e.data.runCohort != null);
+  assert.ok(cohort.length > 3, `the round is live (${cohort.length})`);
+  for (const e of cohort) {
+    assert.ok(e.pos.x - hall.at.x > FOUNDRY_PARTITION_X,
+      `${e.data.defId} ${e.id} reached the east wing (at ${Math.round(e.pos.x - hall.at.x)}, ${Math.round(e.pos.z - hall.at.z)})`);
+  }
 });

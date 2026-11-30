@@ -68,6 +68,7 @@ import {
 } from './waveMaterialization.js';
 import { SWARM_THREAT_MARK_SCALE } from '../data/swarmThreatMark.js';
 import { turretLossCount } from '../combat/turretSubsystems.js';
+import { activeFoundryHall } from './foundryHallRuntime.js';
 
 export const SURVIVAL_WAVE_OWNER_PREFIX = 'survival-wave:';
 export const GAUNTLET_REGENT_FIGHT_ID = `gauntlet:w${WAVE_30_SYSTEM_EVENT.wave}`;
@@ -189,6 +190,10 @@ export function collectContentCatalogIssues(opts = {}) {
 // only a body that never re-enters the fight commits.
 const SWARM_STRAGGLER_LEASH_WU = 800;
 const SWARM_STRAGGLER_GRACE_TICKS = 8 * 60;
+// FOUNDRY-HALL-1: the Foundry is a closed level 5200 x 4000 WU across. A stand-off hull parked
+// across it (or behind a partition) is a hunt a stranger never finishes, so inside the level the
+// leash is about one screen: past it with no contact for the grace window, the hull commits.
+const SWARM_HALL_STRAGGLER_LEASH_WU = 450;
 // The pack's last few lights kept their orbiting pursuit long after the round clock ran out, so a
 // round with three wasps circling at 70 u/s stayed open for two more minutes (player-truth
 // m6-active). Once the clock is spent they stop circling and commit to the pilot: a climax.
@@ -1960,7 +1965,8 @@ export const survivalWave = {
     if (!state || !state.entities) return;
     const player = state.entities.get(state.playerId);
     if (!player || player.alive === false || !player.pos) return;
-    const leash2 = SWARM_STRAGGLER_LEASH_WU * SWARM_STRAGGLER_LEASH_WU;
+    const leash = activeFoundryHall(state) ? SWARM_HALL_STRAGGLER_LEASH_WU : SWARM_STRAGGLER_LEASH_WU;
+    const leash2 = leash * leash;
     // Range first (two subtractions), the heavier actionable read only for bodies already past
     // the leash — the whole cohort is walked each tick now that no head-count gate cuts it short.
     for (const [id, member] of this._cohort.entries()) {

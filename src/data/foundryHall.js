@@ -470,3 +470,62 @@ export function rankFoundryDoors(hall, from, toward) {
   ranked.sort((p, q) => (p.score - q.score) || (p.index - q.index));
   return ranked.map((row) => row.door);
 }
+
+// Routing through the partitions. The level is three rooms in a row (west wing, main floor, east
+// wing) joined by the partition gaps, so a pursuer whose straight line to its goal runs into a
+// partition steers for the gap that makes the shortest path instead (a portal graph of three
+// nodes: exact for this layout, a few flops per hull). The freight gap is not a route: the line
+// owns it. Fixed machines are small and the ordinary local avoidance passes them.
+const ROUTE_GAPS = FOUNDRY_PARTITION_GAPS.filter((gap) => gap.c !== FOUNDRY_FREIGHT_LANE_Z);
+/** A routed hull keeps this far inside a gap's edges. */
+const ROUTE_GAP_MARGIN = 56;
+/** A routed hull lines up this far before a partition, then flies to this far past it. */
+const ROUTE_STAGE = 120;
+
+function routeRoom(lx) {
+  return lx < -PX ? -1 : lx > PX ? 1 : 0;
+}
+
+/**
+ * PURE. Where a body at world (fromX, fromZ) should steer to reach world (toX, toZ) inside the
+ * level: writes a world waypoint into `out` and returns true when the straight line runs into a
+ * partition; returns false (fly straight) when both points share a room, the line already passes
+ * through a gap, or the body is not inside the level.
+ */
+export function foundryHallRoute(hall, fromX, fromZ, toX, toZ, out) {
+  if (!hall || !hall.at || !out) return false;
+  const fx = fromX - hall.at.x;
+  const fz = fromZ - hall.at.z;
+  const tx = toX - hall.at.x;
+  const tz = toZ - hall.at.z;
+  if (!(Math.abs(fx) <= HX && Math.abs(fz) <= HZ)) return false;
+  const from = routeRoom(fx);
+  const to = routeRoom(tx);
+  if (from === to) return false;
+  // The partition to cross first: the body's own (from a wing) or the one toward the goal.
+  const lineX = (from === 0 ? to : from) * PX;
+  const dir = lineX > fx ? 1 : -1;
+  const span = tx - fx;
+  const zCross = Math.abs(span) > 1e-6 ? fz + (tz - fz) * ((lineX - fx) / span) : fz;
+  for (const gap of ROUTE_GAPS) if (Math.abs(zCross - gap.c) <= gap.h - ROUTE_GAP_MARGIN) return false;
+  let best = null;
+  let bestZ = 0;
+  let bestCost = Infinity;
+  for (const gap of ROUTE_GAPS) {
+    const lim = gap.h - ROUTE_GAP_MARGIN;
+    const z = Math.max(gap.c - lim, Math.min(gap.c + lim, zCross));
+    const cost = Math.hypot(lineX - fx, z - fz) + Math.hypot(tx - lineX, tz - z);
+    if (cost < bestCost) { bestCost = cost; best = gap; bestZ = z; }
+  }
+  if (!best) return false;
+  // Lined up with the gap: fly through it. Otherwise line up on the near side first.
+  const lim = best.h - ROUTE_GAP_MARGIN;
+  if (Math.abs(fz - best.c) <= lim) {
+    out.x = hall.at.x + lineX + dir * ROUTE_STAGE;
+    out.z = hall.at.z + fz;
+  } else {
+    out.x = hall.at.x + lineX - dir * ROUTE_STAGE;
+    out.z = hall.at.z + bestZ;
+  }
+  return true;
+}

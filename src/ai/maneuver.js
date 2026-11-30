@@ -296,6 +296,7 @@ export class ManeuverPlanner {
     // The WeakMap keeps this cache bounded by the existing perception lifetime.
     this.contactIndexes = new WeakMap();
     this.contactIndexing = config.contactIndex !== false;
+    this.routeScratch = { x: 0, z: 0 };
     this.workCounters = config.workCounters === true
       ? { contactIndexBuilds: 0, indexedContactVisits: 0, legacyContactVisits: 0 }
       : null;
@@ -446,6 +447,20 @@ export class ManeuverPlanner {
       desired = trackPoint(selfPose, predictFormationSlot(intent, this.config.formationPredictionTicks), intent.formationVelocity, 1);
     } else {
       desired = desiredForIntent(intent, selfPose, target, contactSource, this.seed, entityId, this.config, this.workCounters, hullScale);
+    }
+    // A closed level (the Foundry): a hull whose straight line to its goal runs into a partition
+    // flies through the gap that makes the shortest path. `levelRoute` is only set by a run that
+    // has such a level; everywhere else this is one typeof check.
+    if (typeof this.config.levelRoute === 'function' && !(choreo && choreo.coast)) {
+      const goal = target && target.pos ? target.pos : (desired.desiredPos || intent.flightPoint || intent.formationSlot || null);
+      if (goal && Number.isFinite(goal.x) && Number.isFinite(goal.z)
+        && this.config.levelRoute(selfPose.pos.x, selfPose.pos.z, goal.x, goal.z, this.routeScratch)) {
+        const scale = hullScale && hullScale.speed > 0 ? hullScale.speed : 1;
+        desired = {
+          ...commitPoint(selfPose, { x: this.routeScratch.x, z: this.routeScratch.z }, this.config.interceptSpeed * scale, ZERO_VEL, true),
+          levelRoute: true,
+        };
+      }
     }
 
     if (disruption.phase === 'recover') {
