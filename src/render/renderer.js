@@ -2992,7 +2992,12 @@ const STREAM_CENSUS_SOLID_TYPES = new Set([
 let _streamCensusVec = null;
 function _streamCensusDraws(mesh) {
   let real = 0, standIn = 0;
-  if (!mesh || mesh.visible === false) return { real, standIn };
+  if (!mesh) return { real, standIn };
+  const adoptedBody = mesh.userData && mesh.userData.asteroidInstanceBody;
+  if (adoptedBody && adoptedBody.userData && adoptedBody.userData.asteroidInstanceAdopted === true) {
+    return { real: 1, standIn: 0 };
+  }
+  if (mesh.visible === false) return { real, standIn };
   for (let n = mesh.parent; n; n = n.parent) if (n.visible === false) return { real, standIn };
   mesh.traverseVisible((o) => {
     if (!(o.isMesh || o.isInstancedMesh) || (o.isInstancedMesh && o.count === 0)) return;
