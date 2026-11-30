@@ -2,7 +2,7 @@
   "schema": "spaceface.rigidMotionBank.v1",
   "rigId": "red_kite_courier_controls",
   "sourceAssetId": "SF_SHIP_RED_KITE",
-  "sourceGlbSha256": "7a36ea4cf9db1bc749bcba39a0b213ac909e84bc060192967941a2e6ffedb7f1",
+  "sourceGlbSha256": "1688cf6f0c0f6250d175ebb9a6f7ce85d4b1b124bf6887caf1976f3c7c2a2952",
   "fps": 60,
   "bindings": [
     {

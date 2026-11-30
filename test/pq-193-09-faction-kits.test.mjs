@@ -34,45 +34,10 @@ function names(rel) {
 
 // Faction kits are forge variants (tools/blender/forge/variant.py): the same hull under the
 // operator's paint, so the evidence is the operator colour, not a bolted-on kit node.
-// ASSET-COOK-2 moves tint-only material differences into COLOR_0; compare the effective
-// material × vertex colour rather than pinning the old one-material-per-tint split.
 function hullColor(rel, materialName) {
   const parsed = parseStrictEmbeddedGlb(readFileSync(resolve(ROOT, 'assets/ships/parts', rel)), rel);
-  const { gltf, binary } = parsed;
-  const materialIndex = (gltf.materials || []).findIndex((m) => m.name === materialName);
-  if (materialIndex < 0) return null;
-  const material = gltf.materials[materialIndex];
-  const factor = material.pbrMetallicRoughness?.baseColorFactor || [1, 1, 1, 1];
-  const sums = [0, 0, 0];
-  let vertices = 0;
-  for (const mesh of gltf.meshes || []) {
-    for (const primitive of mesh.primitives || []) {
-      if (primitive.material !== materialIndex) continue;
-      const accessor = gltf.accessors?.[primitive.attributes?.COLOR_0];
-      if (!accessor) continue;
-      const view = gltf.bufferViews?.[accessor.bufferView];
-      if (!view) continue;
-      const components = accessor.type === 'VEC4' ? 4 : accessor.type === 'VEC3' ? 3 : 0;
-      if (!components) continue;
-      const bytes = accessor.componentType === 5126 ? 4 : accessor.componentType === 5123 ? 2 : accessor.componentType === 5121 ? 1 : 0;
-      if (!bytes) continue;
-      const normalizedMax = accessor.componentType === 5123 ? 65535 : accessor.componentType === 5121 ? 255 : 1;
-      const stride = view.byteStride || components * bytes;
-      const start = (view.byteOffset || 0) + (accessor.byteOffset || 0);
-      for (let i = 0; i < accessor.count; i++) {
-        const offset = start + i * stride;
-        for (let c = 0; c < 3; c++) {
-          const raw = bytes === 4 ? binary.readFloatLE(offset + c * 4)
-            : bytes === 2 ? binary.readUInt16LE(offset + c * 2)
-              : binary.readUInt8(offset + c);
-          sums[c] += (accessor.normalized ? raw / normalizedMax : raw);
-        }
-        vertices++;
-      }
-    }
-  }
-  const tint = vertices ? sums.map((sum) => sum / vertices) : [1, 1, 1];
-  return JSON.stringify(tint.map((value, index) => Number((value * factor[index]).toFixed(6))));
+  const material = (parsed.gltf.materials || []).find((m) => m.name === materialName);
+  return material ? JSON.stringify(material.pbrMetallicRoughness?.baseColorFactor) : null;
 }
 
 function isForgeVariantOf(rel, baseRel, materialName) {
@@ -98,7 +63,7 @@ test('Span haulers carry DMC/MTS/Reach kits; unknown factions keep the live Span
   assert.equal(trader.file, 'wholeships/helios_span_dmc.glb');
   assert.equal(isPackagedLiveWholeShipFile(dmc.file), true);
   for (const variant of [dmc, mts, reach]) {
-    assert.ok(isForgeVariantOf(variant.file, 'wholeships/helios_span.glb', 'Material_Hull'),
+    assert.ok(isForgeVariantOf(variant.file, 'wholeships/helios_span.glb', 'Material_Armor'),
       `${variant.file} carries its operator's freight colour on the Span hull`);
   }
   assert.ok(names(dmc.file).has('SF_M4_HELIOS_SPAN_DMC_ROOT'));

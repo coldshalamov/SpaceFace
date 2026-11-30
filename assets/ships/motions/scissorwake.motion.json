@@ -2,7 +2,7 @@
   "schema": "spaceface.rigidMotionBank.v1",
   "rigId": "scissorwake_controls",
   "sourceAssetId": "SF_SHIP_SCISSORWAKE",
-  "sourceGlbSha256": "05961dd778de84e5151095342579ff109a7fcfd01fe379749da2a1e1388273b2",
+  "sourceGlbSha256": "f9527ddefe6b05f341c1e4d02ed8eee89be2f093748f5e42dfb529bd0c4ddc3c",
   "fps": 60,
   "bindings": [
     {

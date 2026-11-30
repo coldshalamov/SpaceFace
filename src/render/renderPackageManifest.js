@@ -474,12 +474,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.apron-shuttle",
-    "expectedContentHash": "21ddf3661de55be6b3c394b3ab0c0ef93d0b6ba35ee7c0c565277de2fd6e7338",
+    "expectedContentHash": "51b181493de17f8a21dd9229fe169a069a6d21292c956c440cf4754577f3a940",
     "key": "apron-shuttle",
     "metadataUrl": "assets/ships/release/render-packages/apron-shuttle/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_APRON_SHUTTLE",
     "slot": "hull",
-    "sourceSha256": "e4257d61c18644b00cb6c1a989b88a6fd475f930e593b507cf71322f6818c581",
+    "sourceSha256": "b63e9d2050e16b4adf9224e8fe87aeab00cc65b8eea33fd410b17c0dc8bf6fc4",
     "sourceUrl": "assets/ships/release/parts/wholeships/apron_shuttle.glb"
   },
   {
@@ -564,32 +564,32 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.atlas-production-v1",
-    "expectedContentHash": "387ae7342d386ad272300c58fb2b08c5a9851c12a4392b78d117010458c07827",
+    "expectedContentHash": "4ecac3645305953c59d2f222c1830da332b7a6fc1343fc10c4419c7265c33713",
     "key": "atlas-production-v1",
     "metadataUrl": "assets/ships/release/render-packages/atlas-production-v1/render-package.json",
     "runtimeAssetId": "SF_ATLAS_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "736fbd75a57b9c4a36e689ba3dc809f482b28dcbc0d9ab929daac18ad63d4276",
+    "sourceSha256": "2fef2a59a023f441b8d5f14c9de4a070582c7bc9829cd991838ec53018eec454",
     "sourceUrl": "assets/ships/release/parts/wholeships/atlas_production_v1.glb"
   },
   {
     "assetId": "sf.render.atlas-production-v1-lod1",
-    "expectedContentHash": "22f036d9df493bbbe79c1a7096fa2ad5fa06fb296519ed4479648b7f1fdb896c",
+    "expectedContentHash": "90bf6b5a7f1503f84064828955dcba68519602c700d06d46090d0e6dd215af1d",
     "key": "atlas-production-v1-lod1",
     "metadataUrl": "assets/ships/release/render-packages/atlas-production-v1-lod1/render-package.json",
     "runtimeAssetId": "SF_ATLAS_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "ca0971f69a73293455431202aa4fc69557e45b7712069cafca808e7f7f8d066d",
+    "sourceSha256": "a39d1dc6c543ac32daf2c849e7a72094d4dbfe3538f6afe9ba2bf5ebb4f819cf",
     "sourceUrl": "assets/ships/release/parts/wholeships/atlas_production_v1_lod1.glb"
   },
   {
     "assetId": "sf.render.atlas-production-v1-lod2",
-    "expectedContentHash": "87f787dca0a728ea77ec4c7f65574d72266a3f0f8bdbb95ebfbaec5dcb45004a",
+    "expectedContentHash": "8ca581da1a90d36baa33bb4b708ee6c6013f353719b3b9f381d083cd4e26b9e5",
     "key": "atlas-production-v1-lod2",
     "metadataUrl": "assets/ships/release/render-packages/atlas-production-v1-lod2/render-package.json",
     "runtimeAssetId": "SF_ATLAS_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "dad73c2e83334df3a58cf34b68863bd1b7c6c48d9c5de22f0196d10ace770b87",
+    "sourceSha256": "d608c8ea82449f9bb849e0d5ac908b8eea07e1812f243a3366b619438e694e32",
     "sourceUrl": "assets/ships/release/parts/wholeships/atlas_production_v1_lod2.glb"
   },
   {
@@ -824,12 +824,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.ceres-breaker",
-    "expectedContentHash": "e6dfe61ecce404b946ce2147c1fa8ee7877fd2630f0f7104830631357678d24f",
+    "expectedContentHash": "45550fc5bb8ccbfd48d4dae1dcad101a9bb04a06aa8d9d4d3e8fbeae3c858be5",
     "key": "ceres-breaker",
     "metadataUrl": "assets/ships/release/render-packages/ceres-breaker/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_CERES_BREAKER",
     "slot": "hull",
-    "sourceSha256": "a013e97322a7ae7e215091f4ff6adfc71ef9b4c6032ec32bf3dd4c1426600252",
+    "sourceSha256": "0edc8c7a224226347a6a11b0cb2a704cd0ecafafe2c40c13ea884d3282b4a69b",
     "sourceUrl": "assets/ships/release/parts/wholeships/ceres_breaker.glb"
   },
   {
@@ -1446,12 +1446,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.helios-arclight",
-    "expectedContentHash": "752011df88ef6c1a73fa0f702fb6fe591da11166fa12157fe06d22204c25b959",
+    "expectedContentHash": "054fcef43f123b0c9cc654e21bf2419f3905a6a3a59dfd0ab75c3f5251a99449",
     "key": "helios-arclight",
     "metadataUrl": "assets/ships/release/render-packages/helios-arclight/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_HELIOS_ARCLIGHT",
     "slot": "hull",
-    "sourceSha256": "10f8a54cafc7eba7ce13f05c4c130d29d33d6dc2147771c07ad89978f7658cb4",
+    "sourceSha256": "e89395783ec1d386a5826f22bc81fc57b72143f1df37f81ec23cbe5847362de2",
     "sourceUrl": "assets/ships/release/parts/wholeships/helios_arclight.glb"
   },
   {
@@ -1516,42 +1516,42 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.helios-span",
-    "expectedContentHash": "10b4af8e67ce23e8f77613d796e9842d9dfeb60d63023119c5603f1749191e7e",
+    "expectedContentHash": "d9dad04d6e96a3e4549f97ac1f489b9cc071bdf9cb471f7fe028d30d054e4117",
     "key": "helios-span",
     "metadataUrl": "assets/ships/release/render-packages/helios-span/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_HELIOS_SPAN",
     "slot": "hull",
-    "sourceSha256": "ba2fbee7f1dcc6f49771e2e498f289765a3662f8b44004e97ea84424a2fc600a",
+    "sourceSha256": "4d7213c8faacbe826bee9f296849abcef563979677453453b38972e57b02c271",
     "sourceUrl": "assets/ships/release/parts/wholeships/helios_span.glb"
   },
   {
     "assetId": "sf.render.helios-span-dmc",
-    "expectedContentHash": "c82f4bdf619ff7c158bbe1517f0641707074e6177f77362816a8c2e674e8a6be",
+    "expectedContentHash": "0dffea3f28e0fec8b64e52c1b188d6c1d1bf30cac1852ce9d69f0f079d2ee063",
     "key": "helios-span-dmc",
     "metadataUrl": "assets/ships/release/render-packages/helios-span-dmc/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_HELIOS_SPAN_DMC",
     "slot": "hull",
-    "sourceSha256": "ec6bfc0aabc64b111bb33ff55ca6be2a584a2a70b583e6f4199f894550d92245",
+    "sourceSha256": "f6f91ae8079eaed5217f1a55548fed5c3d929397a5d3d49abb7a5dba1e315109",
     "sourceUrl": "assets/ships/release/parts/wholeships/helios_span_dmc.glb"
   },
   {
     "assetId": "sf.render.helios-span-mts",
-    "expectedContentHash": "8d842fc98adaa60ce163985dd5cb0250162f48247fbae939a1cc5b5c23a06fca",
+    "expectedContentHash": "626283d301a5874d31cca1ec0b961ffb352da9b5a50ff04e60eb803dc20fa23e",
     "key": "helios-span-mts",
     "metadataUrl": "assets/ships/release/render-packages/helios-span-mts/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_HELIOS_SPAN_MTS",
     "slot": "hull",
-    "sourceSha256": "5d9375b4a789c193e0e16fa82bedb69881ea5e876788df9b47f9baf3a3002641",
+    "sourceSha256": "171d0120501fd1762f0eba7b1a72160b4057061d7a62fbf705e929c32c3bc6df",
     "sourceUrl": "assets/ships/release/parts/wholeships/helios_span_mts.glb"
   },
   {
     "assetId": "sf.render.helios-span-reach",
-    "expectedContentHash": "0d3d2d97f55a9280374b4940285aa0c398d9ab344ad7859e3bea1c2762dc2af1",
+    "expectedContentHash": "781fdf565bbc3bc43ae7b21fdddb3bed0a595a876e9ffd86549e1eb3a45c2a12",
     "key": "helios-span-reach",
     "metadataUrl": "assets/ships/release/render-packages/helios-span-reach/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_HELIOS_SPAN_REACH",
     "slot": "hull",
-    "sourceSha256": "403b03f7dd671406d86f130cd2c917540deff76204587208612daba0dd46367f",
+    "sourceSha256": "75b27ee6640f8a25450c471f59ee96d01b1b30cd3ac42e003a7d021f514caf4a",
     "sourceUrl": "assets/ships/release/parts/wholeships/helios_span_reach.glb"
   },
   {
@@ -1808,12 +1808,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.inspection-cutter",
-    "expectedContentHash": "819c70dcf347e8d4cd2e87066e55bcf3f3c738518b2e01f38ff1de124147b91a",
+    "expectedContentHash": "93c0e6859a125431d2ca4b6a943cf0affadfbca040027ec2d5a0bf2a11f146d7",
     "key": "inspection-cutter",
     "metadataUrl": "assets/ships/release/render-packages/inspection-cutter/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_INSPECTION_CUTTER",
     "slot": "hull",
-    "sourceSha256": "51edeb4cf267bc2e4cd4c3c441afdbba96d39764678c42ab1f6c20679f3b6932",
+    "sourceSha256": "2feb61d006e35f0aaae879c5aabca018e28eccf4cdea1f85b121e7c07ab3e4d3",
     "sourceUrl": "assets/ships/release/parts/wholeships/inspection_cutter.glb"
   },
   {
@@ -2228,12 +2228,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.ore-barge",
-    "expectedContentHash": "7db6697c98502d2e88e1311c0a0e9cc901076440e8e7ad3882196be75f559d8a",
+    "expectedContentHash": "3be21195ceff3fee3445280fe18d70e4fdac880379faec1e0a754f7c5b971e73",
     "key": "ore-barge",
     "metadataUrl": "assets/ships/release/render-packages/ore-barge/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_ORE_BARGE",
     "slot": "hull",
-    "sourceSha256": "c1525e92304c1c88160ce424797271fbb9a129d49e5a249888ef5f05aa145f05",
+    "sourceSha256": "06fabcbb0cfcb509a500d72cc914d26f0de1d024343c12c17d94f2fb8b90b990",
     "sourceUrl": "assets/ships/release/parts/wholeships/ore_barge.glb"
   },
   {
@@ -2450,12 +2450,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.prospector-skiff",
-    "expectedContentHash": "9a7399478c9c5eb87fdbdca0ecc81751abc8f5b643a8a0351880cf301decd057",
+    "expectedContentHash": "ed7718fd7cc231394c135c7c1ef236785731f168b17b2c21daf33a8c544318a3",
     "key": "prospector-skiff",
     "metadataUrl": "assets/ships/release/render-packages/prospector-skiff/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_PROSPECTOR_SKIFF",
     "slot": "hull",
-    "sourceSha256": "623658337f763b094892de534791b6c3d73e7f1334159aad439385718b26f360",
+    "sourceSha256": "4bf9db99dc49979245ce1f9ae4f608b9d648fc3d3711089c7a81b93a41e6640d",
     "sourceUrl": "assets/ships/release/parts/wholeships/prospector_skiff.glb"
   },
   {
@@ -2530,7 +2530,7 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.red-kite",
-    "expectedContentHash": "4471d1c50f3a638b33fe18c5ea254f3586d95c5833770e344c250c3c2b75e8bc",
+    "expectedContentHash": "bbb8e5533c6e2b4b76c0fb098360abe37f7aab83426ada4624fd3251fd456ad3",
     "key": "red-kite",
     "metadataUrl": "assets/ships/release/render-packages/red-kite/render-package.json",
     "runtimeAssetId": "SF_SHIP_RED_KITE",
@@ -2540,7 +2540,7 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.red-kite-lod1",
-    "expectedContentHash": "30206c6bbb235a66f61fd6e6785ee2b5df1bcda0f5629c65916326ded97715e0",
+    "expectedContentHash": "c338143e885c02184fed37505c33cd1b5a9f9650ce86e9ef4b1960b219e00fc8",
     "key": "red-kite-lod1",
     "metadataUrl": "assets/ships/release/render-packages/red-kite-lod1/render-package.json",
     "runtimeAssetId": "SF_SHIP_RED_KITE",
@@ -2550,7 +2550,7 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.red-kite-lod2",
-    "expectedContentHash": "499ab97434ccb0a3923903ed1a96ad1fefe74b935b5d02e0983413838a9af399",
+    "expectedContentHash": "89567ab36de39f19c8b57385e849ee94189260b507ba83ce20c9d5818728011a",
     "key": "red-kite-lod2",
     "metadataUrl": "assets/ships/release/render-packages/red-kite-lod2/render-package.json",
     "runtimeAssetId": "SF_SHIP_RED_KITE",
@@ -2590,12 +2590,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.rescue-lifter",
-    "expectedContentHash": "c768c296d7aa848414065bb34cf9a92f7097a47794d7f36dd91e81b3333d6d57",
+    "expectedContentHash": "150252f66791dd33abebb961f44908b4c1772d5b5fceec88a263ea3ce4c62f7a",
     "key": "rescue-lifter",
     "metadataUrl": "assets/ships/release/render-packages/rescue-lifter/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_RESCUE_LIFTER",
     "slot": "hull",
-    "sourceSha256": "48f60a0f4e395d61bc4c1312729561247db4460b3d8baabe47c8b30e9a1c1196",
+    "sourceSha256": "bb11604af99ac7b8417ad2125d8064ed95266aef1c355a7ed32b9f9c6c49b993",
     "sourceUrl": "assets/ships/release/parts/wholeships/rescue_lifter.glb"
   },
   {
@@ -2740,12 +2740,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.scrap-sweeper",
-    "expectedContentHash": "383f7d28aa805c21cf36eb0492781294629c62de9d7ab4b39a42060a7bd0eea0",
+    "expectedContentHash": "4ca4f68edcb5c77613906933db1cf51a658ab2392e89fac1e2677dd591c59118",
     "key": "scrap-sweeper",
     "metadataUrl": "assets/ships/release/render-packages/scrap-sweeper/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_SCRAP_SWEEPER",
     "slot": "hull",
-    "sourceSha256": "754f711b8b9d5baf5bd8bbd2ce016e27791d9df1be0592239dac8dea99566a03",
+    "sourceSha256": "09c1fb5241fd0cc14420f6c40b380b1454d1f0c05e509257420264dcad54f5e6",
     "sourceUrl": "assets/ships/release/parts/wholeships/scrap_sweeper.glb"
   },
   {
@@ -4140,12 +4140,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.stormshift-receiver",
-    "expectedContentHash": "a2705212973ce5d46c423fc039b0e4302de3971a0c7c7ec619d34aabf6f3f7f0",
+    "expectedContentHash": "2d244d07330ea248ecba937b7df7c2f9706cac098c2fdd88897cf6e4136a153f",
     "key": "stormshift-receiver",
     "metadataUrl": "assets/ships/release/render-packages/stormshift-receiver/render-package.json",
     "runtimeAssetId": "SF_STORMSHIFT_RECEIVER_V01",
     "slot": "hull",
-    "sourceSha256": "4e161fe312e735f6590fd625722ea60e01afd76a9daf9f69641d4a9ff490105b",
+    "sourceSha256": "a52eab433d89cb52c1995d5dde990a02049c0f2e5b7cfdcb483f3aaebc8cb471",
     "sourceUrl": "assets/ships/release/parts/wholeships/ship_stormshift_receiver_v01.glb"
   },
   {

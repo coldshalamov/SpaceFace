@@ -24,7 +24,7 @@
       "nodeName": "SOCKET_Camera_Focus",
       "nodePath": [
         0,
-        12
+        19
       ],
       "parentNodeId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "worldTransform": [
@@ -70,7 +70,7 @@
       "nodeName": "SOCKET_Courier_Canister",
       "nodePath": [
         0,
-        13
+        20
       ],
       "parentNodeId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "worldTransform": [
@@ -116,7 +116,7 @@
       "nodeName": "SOCKET_Engine_Main",
       "nodePath": [
         0,
-        14
+        21
       ],
       "parentNodeId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "worldTransform": [
@@ -162,7 +162,7 @@
       "nodeName": "SOCKET_Engine_Port",
       "nodePath": [
         0,
-        15
+        22
       ],
       "parentNodeId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "worldTransform": [
@@ -208,7 +208,7 @@
       "nodeName": "SOCKET_Engine_Starboard",
       "nodePath": [
         0,
-        16
+        23
       ],
       "parentNodeId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "worldTransform": [
@@ -254,7 +254,7 @@
       "nodeName": "SOCKET_Trail_Main",
       "nodePath": [
         0,
-        17
+        24
       ],
       "parentNodeId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "worldTransform": [
@@ -329,22 +329,22 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4471d1c50f3a638b33fe18c5ea254f3586d95c5833770e344c250c3c2b75e8bc",
+  "contentHash": "15e5798a758f23f9d7658514b6031cd9b1200335128b4016e94611880131b6de",
   "dynamicGroups": [
     {
-      "id": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-port-hull.dynamic",
+      "id": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-port-armor.dynamic",
       "kind": "moving-part",
-      "nodeId": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-port-hull"
+      "nodeId": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-port-armor"
     },
     {
-      "id": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-starboard-hull.dynamic",
+      "id": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-starboard-armor.dynamic",
       "kind": "moving-part",
-      "nodeId": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-starboard-hull"
+      "nodeId": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-starboard-armor"
     },
     {
-      "id": "sf.render.red-kite.node.lod0-motion-red-kite-flap-hull.dynamic",
+      "id": "sf.render.red-kite.node.lod0-motion-red-kite-flap-armor.dynamic",
       "kind": "moving-part",
-      "nodeId": "sf.render.red-kite.node.lod0-motion-red-kite-flap-hull"
+      "nodeId": "sf.render.red-kite.node.lod0-motion-red-kite-flap-armor"
     },
     {
       "id": "sf.render.red-kite.node.motion-red-kite-clamp-port.dynamic",
@@ -591,6 +591,31 @@
     {
       "bounds": {
         "max": [
+          2.9824484300252507,
+          1.9296629878576905,
+          5.800000190734863
+        ],
+        "min": [
+          -6.500049204790265,
+          -0.6455498787459046,
+          -9.699999809265137
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "0e016a2d07a136014b6bb705d0f067496e508c0f0c7758cac69eb767dc07df89",
+      "id": "sf.render.red-kite.node.lod0-armor.primitive.0",
+      "indexCount": 5604,
+      "indexed": true,
+      "materialHash": "0de44fa6e689963345aa7f06bb14a0dfc7a1234db875d88a2abea4929fa62ec3",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Armor",
+      "nodeId": "sf.render.red-kite.node.lod0-armor",
+      "primitiveIndex": 0,
+      "vertexCount": 1688
+    },
+    {
+      "bounds": {
+        "max": [
           7.400000095367432,
           1.1500393366793287,
           0.549989346127509
@@ -692,26 +717,26 @@
       "bounds": {
         "max": [
           11.800000190734863,
-          1.9304077339493608,
-          5.800448803308373
+          1.1096223035475576,
+          5.764340329673011
         ],
         "min": [
           -9.350000381469727,
-          -0.6462945056282854,
-          -9.988952545526391
+          -0.6383009591719474,
+          -9.988914895560463
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2f4220892ece10ab8370ddb10aea3c49d3a2ed1036f73dc673fb11831b1333b5",
+      "geometryHash": "b4c1fc08dff9a590e453b54354c69bfb86d1582fe2c294268bc6bff58b53dbf6",
       "id": "sf.render.red-kite.node.lod0-hull.primitive.0",
-      "indexCount": 12993,
+      "indexCount": 7389,
       "indexed": true,
-      "materialHash": "723ca48047ef6c32a063a5347f0fec3b3289e08219b3df9729c8bd3a8bb39cfd",
+      "materialHash": "c642f2f9c3ddd76f2ae4dda9f6d20e68e3de790695dff24f151049c4578e731d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.red-kite.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 3842
+      "vertexCount": 2154
     },
     {
       "bounds": {
@@ -752,14 +777,14 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2c371cfc7faba2d8c88e3d26f8bb47eb3c400cbf9c8ddc47ef70a119c4ee3ae8",
-      "id": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-port-hull.primitive.0",
+      "geometryHash": "624241683808432ffb498a444d7e3dd13b642316ec19eb8e3a0d0d63c6745786",
+      "id": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-port-armor.primitive.0",
       "indexCount": 2820,
       "indexed": true,
-      "materialHash": "723ca48047ef6c32a063a5347f0fec3b3289e08219b3df9729c8bd3a8bb39cfd",
+      "materialHash": "0de44fa6e689963345aa7f06bb14a0dfc7a1234db875d88a2abea4929fa62ec3",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MOTION_RED_KITE_CLAMP_PORT_Hull",
-      "nodeId": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-port-hull",
+      "meshName": "LOD0_MOTION_RED_KITE_CLAMP_PORT_Armor",
+      "nodeId": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-port-armor",
       "primitiveIndex": 0,
       "vertexCount": 880
     },
@@ -777,14 +802,14 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0a394747e1304dd6b983454a8dca03b5c87af77987765c87111997ad2b6089bf",
-      "id": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-starboard-hull.primitive.0",
+      "geometryHash": "5bbb0a913d4ec75ee2f90c8407a6aa2a5ac33d360bd451faf229b48bbd4ca856",
+      "id": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-starboard-armor.primitive.0",
       "indexCount": 2820,
       "indexed": true,
-      "materialHash": "723ca48047ef6c32a063a5347f0fec3b3289e08219b3df9729c8bd3a8bb39cfd",
+      "materialHash": "0de44fa6e689963345aa7f06bb14a0dfc7a1234db875d88a2abea4929fa62ec3",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MOTION_RED_KITE_CLAMP_STARBOARD_Hull",
-      "nodeId": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-starboard-hull",
+      "meshName": "LOD0_MOTION_RED_KITE_CLAMP_STARBOARD_Armor",
+      "nodeId": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-starboard-armor",
       "primitiveIndex": 0,
       "vertexCount": 880
     },
@@ -802,14 +827,14 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8e23db35e6f65dcc227932c072726f7344ef79dc1fc752a646023ae7a0b23625",
-      "id": "sf.render.red-kite.node.lod0-motion-red-kite-flap-hull.primitive.0",
+      "geometryHash": "8479e1ae22509d62de470d692c758ee431625f17c73387fac1efa3121201e487",
+      "id": "sf.render.red-kite.node.lod0-motion-red-kite-flap-armor.primitive.0",
       "indexCount": 948,
       "indexed": true,
-      "materialHash": "723ca48047ef6c32a063a5347f0fec3b3289e08219b3df9729c8bd3a8bb39cfd",
+      "materialHash": "0de44fa6e689963345aa7f06bb14a0dfc7a1234db875d88a2abea4929fa62ec3",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MOTION_RED_KITE_FLAP_Hull",
-      "nodeId": "sf.render.red-kite.node.lod0-motion-red-kite-flap-hull",
+      "meshName": "LOD0_MOTION_RED_KITE_FLAP_Armor",
+      "nodeId": "sf.render.red-kite.node.lod0-motion-red-kite-flap-armor",
       "primitiveIndex": 0,
       "vertexCount": 268
     }
@@ -824,6 +849,38 @@
       "name": "Material_Emissive_NavRed",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "0de44fa6e689963345aa7f06bb14a0dfc7a1234db875d88a2abea4929fa62ec3",
+      "id": "material:0de44fa6e689963345aa7f06",
+      "name": "Material_Armor",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
@@ -865,8 +922,8 @@
       ]
     },
     {
-      "hash": "723ca48047ef6c32a063a5347f0fec3b3289e08219b3df9729c8bd3a8bb39cfd",
-      "id": "material:723ca48047ef6c32a063a534",
+      "hash": "c642f2f9c3ddd76f2ae4dda9f6d20e68e3de790695dff24f151049c4578e731d",
+      "id": "material:c642f2f9c3ddd76f2ae4dda9",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -1354,6 +1411,55 @@
       ]
     },
     {
+      "id": "sf.render.red-kite.node.lod0-armor",
+      "localTransform": [
+        7.75,
+        0,
+        0,
+        0,
+        0,
+        7.75,
+        0,
+        0,
+        0,
+        0,
+        7.75,
+        0,
+        -1.7588003873825073,
+        0.6420565545558929,
+        -1.9499998092651367,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Armor",
+      "nodeName": "LOD0_Armor",
+      "nodePath": [
+        0,
+        9
+      ],
+      "parentId": "sf.render.red-kite.node.sf-ship-red-kite-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.red-kite.body",
+      "worldTransform": [
+        7.75,
+        0,
+        0,
+        0,
+        0,
+        7.75,
+        0,
+        0,
+        0,
+        0,
+        7.75,
+        0,
+        -1.7588003873825073,
+        0.6420565545558929,
+        -1.9499998092651367,
+        1
+      ]
+    },
+    {
       "id": "sf.render.red-kite.node.lod0-canopy",
       "localTransform": [
         1.9000000953674316,
@@ -1378,7 +1484,7 @@
       "nodeName": "LOD0_CANOPY",
       "nodePath": [
         0,
-        19
+        10
       ],
       "parentId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "role": "immutable",
@@ -1427,7 +1533,7 @@
       "nodeName": "LOD0_HOOK_DRIVE_CORE",
       "nodePath": [
         0,
-        20
+        11
       ],
       "parentId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "role": "immutable",
@@ -1476,7 +1582,7 @@
       "nodeName": "LOD0_HOOK_NAV_PORT",
       "nodePath": [
         0,
-        21
+        12
       ],
       "parentId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "role": "immutable",
@@ -1525,7 +1631,7 @@
       "nodeName": "LOD0_HOOK_NAV_STARBOARD",
       "nodePath": [
         0,
-        22
+        13
       ],
       "parentId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "role": "immutable",
@@ -1565,8 +1671,8 @@
         10.575000286102295,
         0,
         1.2249999046325684,
-        0.6420566141605377,
-        -2.094251871109009,
+        0.23566067218780518,
+        -2.1122872829437256,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1574,7 +1680,7 @@
       "nodeName": "LOD0_Hull",
       "nodePath": [
         0,
-        18
+        14
       ],
       "parentId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "role": "immutable",
@@ -1593,8 +1699,8 @@
         10.575000286102295,
         0,
         1.2249999046325684,
-        0.6420566141605377,
-        -2.094251871109009,
+        0.23566067218780518,
+        -2.1122872829437256,
         1
       ]
     },
@@ -1623,7 +1729,7 @@
       "nodeName": "LOD0_MechanicalDark",
       "nodePath": [
         0,
-        23
+        15
       ],
       "parentId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "role": "immutable",
@@ -1648,7 +1754,7 @@
       ]
     },
     {
-      "id": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-port-hull",
+      "id": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-port-armor",
       "localTransform": [
         0.6850000619888306,
         0,
@@ -1668,11 +1774,11 @@
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MOTION_RED_KITE_CLAMP_PORT_Hull",
-      "nodeName": "LOD0_MOTION_RED_KITE_CLAMP_PORT_Hull",
+      "mergeBoundary": "LOD0_MOTION_RED_KITE_CLAMP_PORT_Armor",
+      "nodeName": "LOD0_MOTION_RED_KITE_CLAMP_PORT_Armor",
       "nodePath": [
         0,
-        9,
+        16,
         0
       ],
       "parentId": "sf.render.red-kite.node.motion-red-kite-clamp-port",
@@ -1698,7 +1804,7 @@
       ]
     },
     {
-      "id": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-starboard-hull",
+      "id": "sf.render.red-kite.node.lod0-motion-red-kite-clamp-starboard-armor",
       "localTransform": [
         0.6850000619888306,
         0,
@@ -1718,11 +1824,11 @@
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MOTION_RED_KITE_CLAMP_STARBOARD_Hull",
-      "nodeName": "LOD0_MOTION_RED_KITE_CLAMP_STARBOARD_Hull",
+      "mergeBoundary": "LOD0_MOTION_RED_KITE_CLAMP_STARBOARD_Armor",
+      "nodeName": "LOD0_MOTION_RED_KITE_CLAMP_STARBOARD_Armor",
       "nodePath": [
         0,
-        10,
+        17,
         0
       ],
       "parentId": "sf.render.red-kite.node.motion-red-kite-clamp-starboard",
@@ -1748,7 +1854,7 @@
       ]
     },
     {
-      "id": "sf.render.red-kite.node.lod0-motion-red-kite-flap-hull",
+      "id": "sf.render.red-kite.node.lod0-motion-red-kite-flap-armor",
       "localTransform": [
         1.9961916208267212,
         0,
@@ -1768,11 +1874,11 @@
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MOTION_RED_KITE_FLAP_Hull",
-      "nodeName": "LOD0_MOTION_RED_KITE_FLAP_Hull",
+      "mergeBoundary": "LOD0_MOTION_RED_KITE_FLAP_Armor",
+      "nodeName": "LOD0_MOTION_RED_KITE_FLAP_Armor",
       "nodePath": [
         0,
-        11,
+        18,
         0
       ],
       "parentId": "sf.render.red-kite.node.motion-red-kite-flap",
@@ -1822,7 +1928,7 @@
       "nodeName": "MOTION_RED_KITE_CLAMP_PORT",
       "nodePath": [
         0,
-        9
+        16
       ],
       "parentId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "role": "dynamic",
@@ -1871,7 +1977,7 @@
       "nodeName": "MOTION_RED_KITE_CLAMP_STARBOARD",
       "nodePath": [
         0,
-        10
+        17
       ],
       "parentId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "role": "dynamic",
@@ -1920,7 +2026,7 @@
       "nodeName": "MOTION_RED_KITE_FLAP",
       "nodePath": [
         0,
-        11
+        18
       ],
       "parentId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "role": "dynamic",
@@ -2017,7 +2123,7 @@
       "nodeName": "SOCKET_Camera_Focus",
       "nodePath": [
         0,
-        12
+        19
       ],
       "parentId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "role": "immutable",
@@ -2066,7 +2172,7 @@
       "nodeName": "SOCKET_Courier_Canister",
       "nodePath": [
         0,
-        13
+        20
       ],
       "parentId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "role": "immutable",
@@ -2115,7 +2221,7 @@
       "nodeName": "SOCKET_Engine_Main",
       "nodePath": [
         0,
-        14
+        21
       ],
       "parentId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "role": "immutable",
@@ -2164,7 +2270,7 @@
       "nodeName": "SOCKET_Engine_Port",
       "nodePath": [
         0,
-        15
+        22
       ],
       "parentId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "role": "immutable",
@@ -2213,7 +2319,7 @@
       "nodeName": "SOCKET_Engine_Starboard",
       "nodePath": [
         0,
-        16
+        23
       ],
       "parentId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "role": "immutable",
@@ -2262,7 +2368,7 @@
       "nodeName": "SOCKET_Trail_Main",
       "nodePath": [
         0,
-        17
+        24
       ],
       "parentId": "sf.render.red-kite.node.sf-ship-red-kite-root",
       "role": "immutable",
@@ -2289,22 +2395,22 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "f246f3555611e4a054a27255535d4593d416bd853ab28286d0036a0c2912961b"
+      "sha256": "9b3e83e81daa60620048cd957b11ef105acd57e176e8b43796cd109632c53364"
     },
     "sourceGlb": {
-      "bytes": 554904,
-      "sha256": "0167ff5ae9f36d60d807738ad4101267c9d4956671d4538ad37c3808bb955da1",
+      "bytes": 556124,
+      "sha256": "5515387f847651a7574f988b9459afcaa8e0a743945f5bded62eba8fa000b0d4",
       "uri": "red_kite.glb"
     },
     "sourceManifest": {
       "bytes": 353863,
-      "sha256": "3f87cd3929c1911a2d368a094f2e837c41f2854ed4c646d722bdb097ad2e6663",
+      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
       "uri": "pilots.json"
     }
   },
   "render": {
-    "bytes": 558784,
-    "sha256": "7255cab96dc3f592d2c39b00c239b67e12c441167bc8c706a558b364da83f588",
+    "bytes": 560192,
+    "sha256": "340006036a8760138939a14da372b4f5e48c2ccf4328f44196c3e88e39b1397f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2312,12 +2418,12 @@
       "center": [
         0.6150002479553223,
         0.6959480221845168,
-        -2.124358526649053
+        -2.1245828329358076
       ],
       "max": [
         11.800000190734863,
         2.1413234360694564,
-        5.800448803308373
+        5.800000190734863
       ],
       "min": [
         -10.569999694824219,
@@ -2327,7 +2433,7 @@
       "size": [
         22.369999885559082,
         2.890750827769879,
-        15.849614659914852
+        15.849166047341342
       ]
     },
     "hidden": [
@@ -2363,7 +2469,7 @@
           1
         ],
         "name": "MOTION_RED_KITE_CLAMP_PORT",
-        "planIndex": 11,
+        "planIndex": 18,
         "tags": {
           "instance": false,
           "motionGroup": true,
@@ -2432,19 +2538,19 @@
           -0.6220254004001617,
           1
         ],
-        "name": "LOD0_MOTION_RED_KITE_CLAMP_PORT_Hull",
-        "planIndex": 12,
+        "name": "LOD0_MOTION_RED_KITE_CLAMP_PORT_Armor",
+        "planIndex": 19,
         "tags": {
           "instance": false,
           "lod": "lod0",
           "motionGroup": true
         },
         "userData": {
-          "name": "LOD0_MOTION_RED_KITE_CLAMP_PORT_Hull",
+          "name": "LOD0_MOTION_RED_KITE_CLAMP_PORT_Armor",
           "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_MOTION_RED_KITE_CLAMP_PORT_Hull",
+            "rawNodeName": "LOD0_MOTION_RED_KITE_CLAMP_PORT_Armor",
             "recordIds": [
-              "sf.render.red-kite.node.lod0-motion-red-kite-clamp-port-hull"
+              "sf.render.red-kite.node.lod0-motion-red-kite-clamp-port-armor"
             ],
             "schema": "spaceface.renderPackageSemantic.v1"
           }
@@ -2470,7 +2576,7 @@
           1
         ],
         "name": "MOTION_RED_KITE_CLAMP_STARBOARD",
-        "planIndex": 14,
+        "planIndex": 21,
         "tags": {
           "instance": false,
           "motionGroup": true,
@@ -2539,19 +2645,19 @@
           0.6220254004001617,
           1
         ],
-        "name": "LOD0_MOTION_RED_KITE_CLAMP_STARBOARD_Hull",
-        "planIndex": 15,
+        "name": "LOD0_MOTION_RED_KITE_CLAMP_STARBOARD_Armor",
+        "planIndex": 22,
         "tags": {
           "instance": false,
           "lod": "lod0",
           "motionGroup": true
         },
         "userData": {
-          "name": "LOD0_MOTION_RED_KITE_CLAMP_STARBOARD_Hull",
+          "name": "LOD0_MOTION_RED_KITE_CLAMP_STARBOARD_Armor",
           "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_MOTION_RED_KITE_CLAMP_STARBOARD_Hull",
+            "rawNodeName": "LOD0_MOTION_RED_KITE_CLAMP_STARBOARD_Armor",
             "recordIds": [
-              "sf.render.red-kite.node.lod0-motion-red-kite-clamp-starboard-hull"
+              "sf.render.red-kite.node.lod0-motion-red-kite-clamp-starboard-armor"
             ],
             "schema": "spaceface.renderPackageSemantic.v1"
           }
@@ -2577,7 +2683,7 @@
           1
         ],
         "name": "MOTION_RED_KITE_FLAP",
-        "planIndex": 17,
+        "planIndex": 24,
         "tags": {
           "instance": false,
           "motionGroup": true,
@@ -2646,19 +2752,19 @@
           -6.450000047683716,
           1
         ],
-        "name": "LOD0_MOTION_RED_KITE_FLAP_Hull",
-        "planIndex": 18,
+        "name": "LOD0_MOTION_RED_KITE_FLAP_Armor",
+        "planIndex": 25,
         "tags": {
           "instance": false,
           "lod": "lod0",
           "motionGroup": true
         },
         "userData": {
-          "name": "LOD0_MOTION_RED_KITE_FLAP_Hull",
+          "name": "LOD0_MOTION_RED_KITE_FLAP_Armor",
           "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_MOTION_RED_KITE_FLAP_Hull",
+            "rawNodeName": "LOD0_MOTION_RED_KITE_FLAP_Armor",
             "recordIds": [
-              "sf.render.red-kite.node.lod0-motion-red-kite-flap-hull"
+              "sf.render.red-kite.node.lod0-motion-red-kite-flap-armor"
             ],
             "schema": "spaceface.renderPackageSemantic.v1"
           }
@@ -2684,7 +2790,7 @@
           1
         ],
         "name": "SOCKET_Camera_Focus",
-        "planIndex": 20,
+        "planIndex": 27,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2736,7 +2842,7 @@
           1
         ],
         "name": "SOCKET_Courier_Canister",
-        "planIndex": 21,
+        "planIndex": 28,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2788,7 +2894,7 @@
           1
         ],
         "name": "SOCKET_Engine_Main",
-        "planIndex": 22,
+        "planIndex": 29,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2840,7 +2946,7 @@
           1
         ],
         "name": "SOCKET_Engine_Port",
-        "planIndex": 23,
+        "planIndex": 30,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2892,7 +2998,7 @@
           1
         ],
         "name": "SOCKET_Engine_Starboard",
-        "planIndex": 24,
+        "planIndex": 31,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2944,7 +3050,7 @@
           1
         ],
         "name": "SOCKET_Trail_Main",
-        "planIndex": 25,
+        "planIndex": 32,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2980,7 +3086,7 @@
     "materialProfileRoles": {
       "drive": 1,
       "glass": 1,
-      "hull": 13,
+      "hull": 14,
       "mechanical": 1,
       "signal": 2
     },
@@ -3032,8 +3138,28 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 13,
+        "planIndex": 11,
         "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 12,
+        "role": "glass"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 13,
+        "role": "drive"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 14,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 15,
+        "role": "signal"
       },
       {
         "allowTextures": true,
@@ -3042,157 +3168,55 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 19,
+        "planIndex": 17,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 20,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 23,
         "role": "hull"
       },
       {
         "allowTextures": true,
         "planIndex": 26,
         "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 27,
-        "role": "glass"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 28,
-        "role": "drive"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 29,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 30,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 31,
-        "role": "mechanical"
       }
     ],
     "motionBank": {
       "bytes": 2850,
       "rigId": "red_kite_courier_controls",
-      "sha256": "e571f73ee7b7c31317f8dcebdcd94dc5602e71000b23c3c15f88e92e90bb9ad6",
+      "sha256": "7401fdb3cb10c8d18c92b8f538bac39a27bd84fb5f51fcd0c6feb8e4676954ba",
       "uri": "assets/ships/motions/red-kite.motion.json"
     },
-    "nodeCount": 32,
+    "nodeCount": 33,
     "primitives": [
       {
         "canopy": false,
         "matrix": [
-          0.6850000619888306,
+          7.75,
           0,
           0,
           0,
           0,
-          0.6850000619888306,
+          7.75,
           0,
           0,
           0,
           0,
-          0.6850000619888306,
+          7.75,
           0,
-          -2.600000023841858,
-          1.695666790008545,
-          -0.6220254004001617,
+          -1.7588003873825073,
+          0.6420565545558929,
+          -1.9499998092651367,
           1
         ],
-        "name": "LOD0_MOTION_RED_KITE_CLAMP_PORT_Hull_1",
-        "planIndex": 13,
-        "tags": {
-          "canopy": false,
-          "instance": false,
-          "lod": "lod0",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.6850000619888306,
-          0,
-          0,
-          0,
-          0,
-          0.6850000619888306,
-          0,
-          0,
-          0,
-          0,
-          0.6850000619888306,
-          0,
-          -2.600000023841858,
-          1.695666790008545,
-          0.6220254004001617,
-          1
-        ],
-        "name": "LOD0_MOTION_RED_KITE_CLAMP_STARBOARD_Hull_1",
-        "planIndex": 16,
-        "tags": {
-          "canopy": false,
-          "instance": false,
-          "lod": "lod0",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          1.9961916208267212,
-          0,
-          0,
-          0,
-          0,
-          1.9961916208267212,
-          0,
-          0,
-          0,
-          0,
-          1.9961916208267212,
-          0,
-          -1.4961916208267212,
-          0.7250000238418579,
-          -6.450000047683716,
-          1
-        ],
-        "name": "LOD0_MOTION_RED_KITE_FLAP_Hull_1",
-        "planIndex": 19,
-        "tags": {
-          "canopy": false,
-          "instance": false,
-          "lod": "lod0",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          10.575000286102295,
-          0,
-          0,
-          0,
-          0,
-          10.575000286102295,
-          0,
-          0,
-          0,
-          0,
-          10.575000286102295,
-          0,
-          1.2249999046325684,
-          0.6420566141605377,
-          -2.094251871109009,
-          1
-        ],
-        "name": "LOD0_Hull",
-        "planIndex": 26,
+        "name": "LOD0_Armor",
+        "planIndex": 11,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -3219,7 +3243,7 @@
           1
         ],
         "name": "LOD0_CANOPY",
-        "planIndex": 27,
+        "planIndex": 12,
         "tags": {
           "canopy": true,
           "lod": "lod0"
@@ -3246,7 +3270,7 @@
           1
         ],
         "name": "LOD0_HOOK_DRIVE_CORE",
-        "planIndex": 28,
+        "planIndex": 13,
         "tags": {
           "canopy": false,
           "drive": "core",
@@ -3292,7 +3316,7 @@
           1
         ],
         "name": "LOD0_HOOK_NAV_PORT",
-        "planIndex": 29,
+        "planIndex": 14,
         "tags": {
           "canopy": false,
           "damageRole": "navLight",
@@ -3320,10 +3344,37 @@
           1
         ],
         "name": "LOD0_HOOK_NAV_STARBOARD",
-        "planIndex": 30,
+        "planIndex": 15,
         "tags": {
           "canopy": false,
           "damageRole": "navLight",
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          10.575000286102295,
+          0,
+          0,
+          0,
+          0,
+          10.575000286102295,
+          0,
+          0,
+          0,
+          0,
+          10.575000286102295,
+          0,
+          1.2249999046325684,
+          0.23566067218780518,
+          -2.1122872829437256,
+          1
+        ],
+        "name": "LOD0_Hull",
+        "planIndex": 16,
+        "tags": {
+          "canopy": false,
           "lod": "lod0"
         }
       },
@@ -3348,10 +3399,97 @@
           1
         ],
         "name": "LOD0_MechanicalDark",
-        "planIndex": 31,
+        "planIndex": 17,
         "tags": {
           "canopy": false,
           "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.6850000619888306,
+          0,
+          0,
+          0,
+          0,
+          0.6850000619888306,
+          0,
+          0,
+          0,
+          0,
+          0.6850000619888306,
+          0,
+          -2.600000023841858,
+          1.695666790008545,
+          -0.6220254004001617,
+          1
+        ],
+        "name": "LOD0_MOTION_RED_KITE_CLAMP_PORT_Armor_1",
+        "planIndex": 20,
+        "tags": {
+          "canopy": false,
+          "instance": false,
+          "lod": "lod0",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.6850000619888306,
+          0,
+          0,
+          0,
+          0,
+          0.6850000619888306,
+          0,
+          0,
+          0,
+          0,
+          0.6850000619888306,
+          0,
+          -2.600000023841858,
+          1.695666790008545,
+          0.6220254004001617,
+          1
+        ],
+        "name": "LOD0_MOTION_RED_KITE_CLAMP_STARBOARD_Armor_1",
+        "planIndex": 23,
+        "tags": {
+          "canopy": false,
+          "instance": false,
+          "lod": "lod0",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          1.9961916208267212,
+          0,
+          0,
+          0,
+          0,
+          1.9961916208267212,
+          0,
+          0,
+          0,
+          0,
+          1.9961916208267212,
+          0,
+          -1.4961916208267212,
+          0.7250000238418579,
+          -6.450000047683716,
+          1
+        ],
+        "name": "LOD0_MOTION_RED_KITE_FLAP_Armor_1",
+        "planIndex": 26,
+        "tags": {
+          "canopy": false,
+          "instance": false,
+          "lod": "lod0",
+          "motionGroup": true
         }
       }
     ],
@@ -3359,7 +3497,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/red_kite.glb"
   },
-  "runtimeHash": "1b7915f6ce6481b99a7056ab8860e24e44c459599fcf9a50432df1340203d520",
+  "runtimeHash": "7ec02910b5b6b1eb364afb84be0a395413ef6ad45a25fb50046b54096e2e63ac",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -3367,7 +3505,7 @@
         "max": [
           11.800000190734863,
           2.1413234360694564,
-          5.800448803308373
+          5.800000190734863
         ],
         "min": [
           -10.569999694824219,
@@ -3386,15 +3524,16 @@
         "sf.render.red-kite.node.collision-red-kite-starboard-spar",
         "sf.render.red-kite.node.collision-red-kite-stern-port",
         "sf.render.red-kite.node.collision-red-kite-stern-starboard",
+        "sf.render.red-kite.node.lod0-armor",
         "sf.render.red-kite.node.lod0-canopy",
         "sf.render.red-kite.node.lod0-hook-drive-core",
         "sf.render.red-kite.node.lod0-hook-nav-port",
         "sf.render.red-kite.node.lod0-hook-nav-starboard",
         "sf.render.red-kite.node.lod0-hull",
         "sf.render.red-kite.node.lod0-mechanicaldark",
-        "sf.render.red-kite.node.lod0-motion-red-kite-clamp-port-hull",
-        "sf.render.red-kite.node.lod0-motion-red-kite-clamp-starboard-hull",
-        "sf.render.red-kite.node.lod0-motion-red-kite-flap-hull",
+        "sf.render.red-kite.node.lod0-motion-red-kite-clamp-port-armor",
+        "sf.render.red-kite.node.lod0-motion-red-kite-clamp-starboard-armor",
+        "sf.render.red-kite.node.lod0-motion-red-kite-flap-armor",
         "sf.render.red-kite.node.motion-red-kite-clamp-port",
         "sf.render.red-kite.node.motion-red-kite-clamp-starboard",
         "sf.render.red-kite.node.motion-red-kite-flap",
