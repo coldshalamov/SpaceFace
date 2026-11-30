@@ -36,9 +36,12 @@ const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
 }));
 const CAPTURE = String(argv.capture || 'swarm');
 const OUT = path.resolve(ROOT, String(argv.out || `.devshots/director/polish/baseline/${CAPTURE}`));
-const ROUNDS = Number(argv.rounds || 10);
-const MAX_MIN = Number(argv['max-min'] || 30);
+// Lead 2026-11-30: --minutes is honoured by swarm captures too. Agents passed --minutes=2 expecting a short
+// capture and got ten rounds under a 30-minute cap, holding the one game lock for 15-30 minutes. When --minutes is
+// given without --rounds / --max-min, it caps the swarm play window and rounds run until it ends.
 const MINUTES = Number(argv.minutes || 8);
+const ROUNDS = Number(argv.rounds || (argv.minutes ? 99 : 10));
+const MAX_MIN = Number(argv['max-min'] || (argv.minutes ? MINUTES : 30));
 const INVULN = argv['no-invuln'] !== true;
 const START_ROUND = Number(argv['start-round'] || 1);
 const PIN_REFERENCE = argv['pin-reference'] === true;
