@@ -1679,6 +1679,11 @@ export class Sg02DynamicBodyOwner {
     diag.suspendedAttachments = this._suspendedAttachments.size;
     diag.pendingNativeRebuilds = this._pendingNativeRebuilds.size;
     diag.dynamicBodies = this.dynamicRecords.size;
+    let sleeping = 0;
+    for (const rec of this.dynamicRecords) {
+      if (rec.entity && rec.entity.physicsSleeping === true) sleeping++;
+    }
+    diag.dynamicSleeping = sleeping;
     diag.lockedPlaneBodies = this.records.size;
     return diag;
   }
@@ -2474,6 +2479,17 @@ export class Sg02DynamicBodyOwner {
     const entity = rec.entity;
     const wantSleep = sleeping === true;
     if (entity.physicsSleeping !== wantSleep) entity.physicsSleeping = wantSleep;
+    if (wantSleep) {
+      // Rapier clears a sleeping body's velocities. The entity mirror must agree: a save that
+      // carried the pre-sleep residual would wake on reload with motion the uninterrupted body
+      // never had (measured as a reload hash divergence in check:sim). The pose is frozen, so a
+      // zero mirror is the truthful one.
+      if (entity.vel) {
+        entity.vel.x = 0;
+        entity.vel.z = 0;
+      }
+      entity.angVel = 0;
+    }
     const handle = rec.body.handle;
     const islandId = typeof handle === 'number' ? handle
       : (typeof rec.body.islandId === 'function' ? rec.body.islandId() | 0 : 0);
@@ -3528,9 +3544,11 @@ export class Sg02DynamicBodyOwner {
           body.recomputeMassPropertiesFromColliders();
         }
       }
-      // Rapier sleep clears velocities. A field rock may be at rest in translation but still spin.
+      // Rapier sleep clears velocities. A minted body with authored spin must not be put to sleep
+      // before its first solve: with s0BodySleep on, a spinning rock (a fracture shard, a thrown
+      // payload) would lose its spin and hang in place. Only an exactly resting body starts asleep.
       if (entity.physicsSleeping === true && mayRapierIslandSleep(entity, spec)
-        && (yawRate === 0 || !simCoreFlag('s0BodySleep'))
+        && yawRate === 0
         && typeof body.sleep === 'function') {
         body.sleep();
       }

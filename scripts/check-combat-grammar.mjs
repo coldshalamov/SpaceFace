@@ -10,6 +10,10 @@ import { createCombatCatalog, ensureCombatant } from '../src/combat/runtime.js';
 import { validateCombatCatalog } from '../src/combat/validate.js';
 import { ACTION_DEFS } from '../src/data/combatDefs.js';
 import { difficultyDamageScale } from '../src/data/difficulty.js';
+import { setSimCoreFlags } from '../src/core/simCoreFlags.js';
+
+// SIM-WASTE-1: this check pins the golden trace digest, so it opts the eager cumulative path on.
+setSimCoreFlags({ combatTraceDigest: true });
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const checks = [];

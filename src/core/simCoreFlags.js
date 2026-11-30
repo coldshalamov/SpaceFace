@@ -32,11 +32,15 @@ const DEFAULTS = Object.freeze({
   /** The quantized per-body SG-02 snapshot is built lazily at a checkpoint, not every tick. */
   lazySg02Snapshot: true,
   /**
-   * Let resting rocks, wrecks, payloads, debris and pickups near the player sleep in Rapier.
-   * DEFAULT OFF: with it on, fracture shards were not in flight after a detonation, the Lantern
-   * Ward service stand fouled its loaded route and the prospector did not finish its work
-   * (physics-sandbox-routes, lantern-ward-center-lane, prospector-field-report). A sleeping body
-   * needs a wake on every path that expects it to move before this can ship.
+   * Let resting rocks, wrecks, payloads, debris and pickups sleep in Rapier.
+   * DEFAULT OFF (SIM-WASTE-1, 2026-11-30): the Lantern Ward route and the focused sleep tests pass
+   * with the flag on, and the wake paths were hardened (a minted body with authored spin stays
+   * awake for its first solve; a sleeping body's mirrored velocity is zeroed so a save no longer
+   * wakes it with pre-sleep motion). It still cannot ship: `check:sim` reload-at 600 diverges at
+   * tick 706 because Rapier's island/solver state is not part of the save, so a restored run
+   * re-mints the two asleep bodies and drifts from the uninterrupted one. The 47-A golden is the
+   * determinism contract; sleep needs saved solver/island state before it can be enabled. Off
+   * keeps the always-awake island.
    */
   s0BodySleep: false,
   // Compact post-solve publication in worlds dominated by already sleeping native bodies.
@@ -166,6 +170,42 @@ const DEFAULTS = Object.freeze({
    * Off restores the full roster read on every membership move for a matched A/B.
    */
   projectilePadIncremental: true,
+  /**
+   * Hazard contacts stop at the hull's avoidance horizon (SIM-WASTE-1, 2026-11-30): most
+   * sensor contacts in a fight are inert walls, rocks, pods and wrecks that a maneuver cannot
+   * reach before it re-plans, and each one built a full contact record for every AI hull every
+   * batch. A hazard now stays a contact inside `speed * 1.5 s + hull radius + 360 WU` (the
+   * obstacle lookahead and the 1.1 s thrown-body reflex both sit inside that), plus the sensor
+   * range for ships, projectiles, objectives and tethers. DEFAULT ON. Off restores the full
+   * range for every kind for a matched A/B.
+   */
+  sensorHazardHorizon: true,
+  /**
+   * Combat trace events are recorded as canonical objects but not JSON-encoded and hashed on
+   * append (SIM-WASTE-1, 2026-11-30). Gameplay reads the event ring; the cumulative digest is a
+   * diagnostics/golden value. DEFAULT OFF: `readCombatTrace` derives a digest over the retained
+   * ring on demand, and the differential tests set this flag to keep pinning the exact
+   * cumulative vectors. Off removes one canonical JSON encode + FNV pass per event on the busy
+   * path. Turn it on for golden/diagnostic runs.
+   */
+  combatTraceDigest: false,
+  /**
+   * A fixed body's collision-proxy cache is validated by `body.revision` plus the handful of data
+   * fields authors rewrite in place (SIM-WASTE-1, 2026-11-30). The full 33-slot fingerprint still
+   * guards dynamic hulls and every epoch's first static resolve that changed; a placed station,
+   * gate or landmark no longer re-reads its whole data shell every step. DEFAULT ON. Off restores
+   * the full fingerprint for a matched A/B.
+   */
+  collisionProxyRevisionFast: true,
+  /**
+   * Fixed dormant bodies do not suspend the Swarm classify stride (SIM-WASTE-1, 2026-11-30): a
+   * body with no dynamic physics body (a Foundry wall piece, a gate, a landmark) cannot change its
+   * own tier inside the two-step reuse. Dynamic S3 bodies still block reuse even at rest: a pod,
+   * rock or wreck can be tethered, hit or thrown between passes and must be physics-admitted that
+   * tick (measured: excluding at-rest payloads let tethered pods miss their physics admission and
+   * 16 payloads vanished from the round). DEFAULT ON. Off restores station/projectile only.
+   */
+  swarmClassifyInertStride: true,
 });
 
 let overrides = null;

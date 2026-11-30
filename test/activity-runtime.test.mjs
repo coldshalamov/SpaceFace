@@ -909,3 +909,32 @@ test('station glass membership uses its dock envelope', () => {
   assert.equal(station.activity.presentationTier, PRESENTATION_TIER.R0_GLASS);
   assert.ok(runtime.glassIds.has(2));
 });
+
+test('fixed and pickup-only dormant bodies do not suspend the Swarm classify stride', async () => {
+  const { resetSimCoreFlags, setSimCoreFlags } = await import('../src/core/simCoreFlags.js');
+  const previous = globalThis.__SF_SIM_CORE_FLAGS__;
+  try {
+    const player = ship(1, 0, { isPlayer: true, team: 0 });
+    const farRock = rock(2, 9000);
+    const pickup = { id: 3, type: 'pickup', alive: true, collides: false, radius: 4,
+      pos: { x: 9000, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, angVel: 0, data: {}, flags: {} };
+    const setPiece = { id: 4, type: 'station', alive: true, collides: true, radius: 40,
+      pos: { x: 9000, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, data: {},
+      physicsBody: { dynamic: false }, flags: {} };
+    setSimCoreFlags({ ...(previous || {}), swarmClassifyInertStride: true });
+    const runtime = ensureActivityClassified(makeState([player, farRock, pickup, setPiece], {
+      run: { kind: 'survival', phase: 'active' },
+    }));
+    assert.ok(runtime.counts.s3 >= 3, 'the far bodies are dormant');
+    assert.equal(runtime.s3MobileCount, 1, 'only the dynamic rock can move itself');
+    setSimCoreFlags({ ...(previous || {}), swarmClassifyInertStride: false });
+    const legacy = ensureActivityClassified(makeState([player, farRock, pickup, setPiece], {
+      run: { kind: 'survival', phase: 'active' },
+    }));
+    assert.equal(legacy.s3MobileCount, 2, 'the legacy rule counts the pickup as mobile');
+  } finally {
+    if (previous === undefined) delete globalThis.__SF_SIM_CORE_FLAGS__;
+    else globalThis.__SF_SIM_CORE_FLAGS__ = previous;
+    resetSimCoreFlags();
+  }
+});

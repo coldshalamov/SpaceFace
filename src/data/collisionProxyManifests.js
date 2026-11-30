@@ -36,6 +36,7 @@ import {
 import { isDynamicPhysicsBodyEntity, physicsBodyMaterial } from '../core/physicsAuthority.js';
 import { PHYSICS_MATERIALS } from './physicsMaterials.js';
 import { foundryFurnitureProxy } from './foundryFurniture.js';
+import { simCoreFlag } from '../core/simCoreFlags.js';
 
 export const COLLISION_PROXY_SCHEMA_VERSION = 1;
 
@@ -467,6 +468,39 @@ function proxyFingerprintMatches(entity, fp, allDataUndef = false, nullBody = fa
     && fp[PROXY_FP_DATA_ARCHETYPE] === data.archetype;
 }
 
+// SIM-WASTE-1: a fixed body's proxy identity is its body revision plus the data fields authors
+// actually rewrite in place (a stamped proxy, a hull/def swap, a room or station kind). The other
+// two dozen data reads never move on a placed station, gate, landmark or set piece, so a fixed
+// body checks this short set instead of the full 33-slot fingerprint every step.
+function proxyFingerprintMatchesStatic(entity, fp) {
+  const rawBody = entity.physicsBody;
+  if (fp[PROXY_FP_BODY] !== rawBody) return false;
+  const rawData = entity.data;
+  if (fp[PROXY_FP_DATA] !== rawData
+    || fp[PROXY_FP_TYPE] !== entity.type
+    || fp[PROXY_FP_COLLIDES] !== entity.collides
+    || fp[PROXY_FP_ID] !== entity.id
+    || fp[PROXY_FP_RADIUS] !== entity.radius
+    || fp[PROXY_FP_KIND] !== entity.kind) return false;
+  const body = rawBody;
+  if (body.dynamic === true) return false;
+  if (fp[PROXY_FP_BODY_REVISION] !== body.revision
+    || fp[PROXY_FP_BODY_MANIFEST] !== body.collisionProxyManifest
+    || fp[PROXY_FP_BODY_MATERIAL] !== body.material
+    || fp[PROXY_FP_BODY_MEASURED_SKIN] !== body.useMeasuredSkin
+    || fp[PROXY_FP_BODY_SHAPE] !== body.shape) return false;
+  const data = rawData && typeof rawData === 'object' ? rawData : null;
+  if (!data) return true;
+  return fp[PROXY_FP_DATA_PROXY] === data.collisionProxy
+    && fp[PROXY_FP_DATA_DEF_ID] === data.defId
+    && fp[PROXY_FP_DATA_PLACE_ID] === data.placeId
+    && fp[PROXY_FP_DATA_COMPOUND_SKIN] === data.compoundSkin
+    && fp[PROXY_FP_DATA_TYPE_ID] === data.typeId
+    && fp[PROXY_FP_DATA_STATION_TYPE_ID] === data.stationTypeId
+    && fp[PROXY_FP_DATA_ROOM_OWNER] === data.roomOwner
+    && fp[PROXY_FP_DATA_ROOM_KIND] === data.roomKind;
+}
+
 function proxyFingerprintMatchesFastDynamic(entity, fp, fastDynamicKind) {
   const rawBody = entity.physicsBody;
   if (fp[PROXY_FP_BODY] !== rawBody) return false;
@@ -542,7 +576,9 @@ export function resolveCollisionProxyManifest(entity) {
         }
       } else if (slot.fastDynamicKind > 0
         ? proxyFingerprintMatchesFastDynamic(entity, slot.fp, slot.fastDynamicKind)
-        : proxyFingerprintMatches(entity, slot.fp, slot.allDataUndef, slot.nullBody)) {
+        : slot.fastStatic
+          ? proxyFingerprintMatchesStatic(entity, slot.fp)
+          : proxyFingerprintMatches(entity, slot.fp, slot.allDataUndef, slot.nullBody)) {
         slot.epoch = proxyResolveEpoch;
         return slot.manifest;
       }
@@ -558,6 +594,8 @@ export function resolveCollisionProxyManifest(entity) {
       }
       const nullBody = !(entity.physicsBody && typeof entity.physicsBody === 'object');
       const fastDynamicKind = classifyFastDynamicKind(entity, fp);
+      const fastStatic = simCoreFlag('collisionProxyRevisionFast')
+        && !nullBody && fp[PROXY_FP_BODY].dynamic !== true;
       const nextSlot = {
         fp,
         manifest,
@@ -565,6 +603,7 @@ export function resolveCollisionProxyManifest(entity) {
         allDataUndef,
         nullBody,
         fastDynamicKind,
+        fastStatic,
       };
       if (slot) {
         entity._collisionProxyResolve = nextSlot;

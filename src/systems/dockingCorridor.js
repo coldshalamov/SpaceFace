@@ -28,6 +28,11 @@ import {
   resolveCollisionProxyManifest,
 } from '../data/collisionProxyManifests.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { IS_DEV } from '../core/devMode.js';
+
+// SIM-WASTE-1: a per-cache rebuild counter with the reason (dev builds only). The Adventure
+// capture's "geometry cache rebuilt ~144x per 30 s" had no named owner; if the docking proxy
+// cache is the source, this names which station input moved and how often.
 
 export const DOCKING_CORRIDOR_SCHEMA_VERSION = 1;
 
@@ -68,6 +73,9 @@ export const dockingCorridor = {
     // Cache static proxy geometry per station object. Entity ids can be reused after a load.
     // only recomputes when the station record actually changes (sector entry), never per frame.
     this._proxyGeometryCache = new Map();
+    this._proxyCacheDiag = IS_DEV ? {
+      rebuilds: 0, reasons: Object.create(null), windowStartTick: -1, windowRebuilds: 0,
+    } : null;
     this._farQuiet = null;
     for (const unsub of this._farQuietUnsubs || []) {
       try { unsub(); } catch (_) { /* ignore */ }
@@ -281,6 +289,24 @@ export const dockingCorridor = {
       if (!entry || entry.manifest !== manifest || entry.px !== px || entry.pz !== pz
         || entry.rot !== rot || entry.bearing !== bearing || entry.scale !== scale
         || entry.stationId !== data.stationId || entry.generation !== station.occupantGeneration) {
+        if (entry && this._proxyCacheDiag) {
+          const diag = this._proxyCacheDiag;
+          diag.rebuilds++;
+          const tick = state.tick | 0;
+          if (diag.windowStartTick < 0) { diag.windowStartTick = tick; diag.windowRebuilds = 0; }
+          diag.windowRebuilds++;
+          if (tick - diag.windowStartTick >= 1800) {
+            diag.windowStartTick = tick;
+            diag.windowRebuilds = 0;
+          }
+          if (entry.manifest !== manifest) diag.reasons.manifest = (diag.reasons.manifest | 0) + 1;
+          if (entry.px !== px || entry.pz !== pz) diag.reasons.pose = (diag.reasons.pose | 0) + 1;
+          if (entry.rot !== rot) diag.reasons.rot = (diag.reasons.rot | 0) + 1;
+          if (entry.bearing !== bearing) diag.reasons.bearing = (diag.reasons.bearing | 0) + 1;
+          if (entry.scale !== scale) diag.reasons.scale = (diag.reasons.scale | 0) + 1;
+          if (entry.stationId !== data.stationId) diag.reasons.stationId = (diag.reasons.stationId | 0) + 1;
+          if (entry.generation !== station.occupantGeneration) diag.reasons.generation = (diag.reasons.generation | 0) + 1;
+        }
         entry = {
           manifest, px, pz, rot, bearing, scale, stationId: data.stationId, generation: station.occupantGeneration,
           frozen: Object.freeze({
@@ -314,6 +340,15 @@ export const dockingCorridor = {
       if (!seen.has(id)) this._proxyGeometryCache.delete(id);
     }
     runtime.collisionProxies = out;
+    if (this._proxyCacheDiag) {
+      const diag = this._proxyCacheDiag;
+      runtime.dockingProxyCache = {
+        rebuilds: diag.rebuilds,
+        windowRebuilds: diag.windowRebuilds,
+        reasons: { ...diag.reasons },
+        size: this._proxyGeometryCache.size,
+      };
+    }
     // Presentation receives only nearby docking geometry, never collision primitives.
     // Each entry is tied to the current station object and regenerated with its proxy.
     const player = state.playerId != null && state.entities?.get?.(state.playerId);

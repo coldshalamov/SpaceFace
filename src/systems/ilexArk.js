@@ -30,6 +30,7 @@ const key=id=>`${C.id}:${id}`;
 export const ilexArk={name:'ilexArk',init(ctx){
   this.ctx=ctx;this.state=ctx.state;this.bus=ctx.bus;this.helpers=ctx.helpers;this._bindings=new Map();this._subs=[];
   this._restoring=false;this._lastTick=-1;this._offerKey=null;this._busy=false;this._planner=new ManeuverPlanner({config:carrierPlannerConfig});this._impactTicks=new WeakMap();this._retired=new WeakSet();
+  this._scanVersion=-1;this._scanFound=null;this._scanDuplicate=null;
   this._row=normalizeIlexArk(ctx.state.ilexArk);ctx.state.ilexArk=this._row;owners.set(ctx.state,this);
   const on=(event,fn)=>this._subs.push(this.bus.on(event,fn));
   on('mission:completed',p=>{if(['cargo_delivery','salvage_retrieval'].includes(p?.type))this._row.eligible=true;});
@@ -44,15 +45,54 @@ export const ilexArk={name:'ilexArk',init(ctx){
   on('tether:broken',p=>{if(this._row.phase==='active'&&this.state.entities.get(p?.targetId)?.data?.ilexVaultId)
     this._say('The vault is free of your line. Its original body is still recoverable.');});
   on('save:restoring',()=>{this._restoring=true;this._bindings.clear();});
-  on('save:loaded',()=>this.afterContinue());on('sector:enter',()=>{this._offerKey=null;});
+  on('save:loaded',()=>this.afterContinue());on('sector:enter',()=>{this._offerKey=null;this._scanVersion=-1;this._scanFound=null;this._scanDuplicate=null;});
 },
 _attached(){return ILEX_VAULT_IDS.filter(id=>this._row.vaults[id].status==='attached');},
+// The ark may be in another sector for most of a session. `_find` used to walk the whole
+// entity list once per body (seven walks per tick) just to prove absence. One sanctioned
+// membership version now owns the scan, and the per-body answers are cached against it.
+_membershipVersion(){const index=this.state.entityIndex;
+  if(!index||!index.__spacefaceEntityIndexV1)return null;
+  return Number.isFinite(index.classifiableVersion)?index.classifiableVersion
+    :Number.isFinite(index.version)?index.version:null;},
+_scanAllIlex(){
+  const found=new Map(),duplicate=new Set();
+  for(const e of this.state.entityList){
+    if(e.alive===false||e.data?.ilexId!==C.id||e.data.persistenceOwner!==C.persistenceOwner)continue;
+    const id=e.data.ilexVaultId||'carrier';
+    if(!e.data.ilexBodyKey||e.data.ilexBodyKey!==key(id))continue;
+    if(found.has(id)){duplicate.add(id);continue;}
+    found.set(id,e);
+  }
+  for(const id of duplicate)found.delete(id);
+  this._scanFound=found;this._scanDuplicate=duplicate;
+},
 _find(id){
   const old=this._bindings.get(id);if(old&&this.state.entities.get(old.entity.id)===old.entity
     &&old.entity.occupantGeneration===old.life&&old.entity.alive!==false&&old.entity.data?.ilexBodyKey===key(id)
     &&old.entity.data.persistenceOwner===C.persistenceOwner)return old.entity;
-  if(old&&!this._restoring)this._lost(old.entity.id,old.entity);
-  this._bindings.delete(id);let result=null;
+  if(old){
+    if(!this._restoring)this._lost(old.entity.id,old.entity);
+    // A binding that no longer holds is a membership change even if no index version moved
+    // (raw list edits): force the next lookup to rescan instead of re-reading a stale map.
+    this._scanVersion=-1;
+  }
+  this._bindings.delete(id);
+  const version=this._membershipVersion();
+  if(version!=null){
+    if(this._scanVersion!==version){
+      this._scanVersion=version;this._scanAllIlex();
+    }
+    if(this._scanDuplicate?.has(id))return null;
+    const result=this._scanFound?.get(id)||null;
+    if(result&&result.alive!==false&&result.data?.ilexBodyKey===key(id)){
+      this._bindings.set(id,{entity:result,life:result.occupantGeneration});
+      return result;
+    }
+    if(result){this._scanVersion=-1;this._scanFound.delete(id);}
+    return null;
+  }
+  let result=null;
   for(const e of this.state.entityList)if(e.alive!==false&&e.data?.ilexId===C.id&&e.data?.ilexBodyKey===key(id)&&e.data.persistenceOwner===C.persistenceOwner){
     if(result)return null;result=e;}
   if(result)this._bindings.set(id,{entity:result,life:result.occupantGeneration});return result;
@@ -257,8 +297,8 @@ update(_dt,state){if(this._restoring||state.mode!=='flight'||(state.run?.kind===
 _removeBodies(){for(const e of [...this.state.entityList])if(e.data?.ilexId===C.id){this._retired.add(e);this.helpers.spawnBudget?.releaseEntity(e.id,e);this.helpers.removeEntity(e.id);}
   this._bindings.clear();},
 serialize(){this._capture();return clone(this._row);},
-deserialize(raw){this._bindings.clear();this._row=normalizeIlexArk(raw);this.state.ilexArk=this._row;this._lastTick=-1;this._offerKey=null;this._planner.byEntity.clear();},
-afterContinue(){this._restoring=false;this._bindings.clear();this._lastTick=-1;this._offerKey=null;
+deserialize(raw){this._bindings.clear();this._row=normalizeIlexArk(raw);this.state.ilexArk=this._row;this._lastTick=-1;this._offerKey=null;this._planner.byEntity.clear();this._scanVersion=-1;this._scanFound=null;this._scanDuplicate=null;},
+afterContinue(){this._restoring=false;this._bindings.clear();this._lastTick=-1;this._offerKey=null;this._scanVersion=-1;this._scanFound=null;this._scanDuplicate=null;
   const e=this._find('carrier');if(e){const budget=this.helpers.spawnBudget;if(budget?.ownerForEntity(e.id)!==C.actorId){
     if(budget?.request(1,C.actorId)===1)budget.bindEntity(e.id,C.actorId);}}
 },

@@ -274,6 +274,7 @@ function publishScalars(state, runtime) {
     runwayCount: 0,
     exactCount: 0,
     aggregatePopulation: 0,
+    s3Mobile: 0,
     reasonsById: runtime.reasonsById,
     changedIds: runtime.changedIds,
   });
@@ -297,6 +298,7 @@ function publishScalars(state, runtime) {
   published.runwayCount = runtime.runwayIds.size;
   published.exactCount = runtime.exactIds.length;
   published.aggregatePopulation = counts.s4;
+  published.s3Mobile = runtime.s3MobileCount | 0;
   state.activityRuntime = published;
 }
 
@@ -811,6 +813,19 @@ function countPresentation(counts, tier) {
   else counts.r3++;
 }
 
+// SIM-WASTE-1: a dormant body that cannot move under its own power because it has no dynamic
+// body (a fixed set piece, a gate, a landmark) cannot change its own tier inside the two-step
+// Swarm stride, so it must not suspend the whole reuse. A dynamic body — even one at rest or
+// asleep — can be hit, tethered or thrown between passes and must keep the per-pass
+// classification (measured: excluding at-rest payloads let tethered pods miss physics admission).
+function dormantBodyCanMove(entity) {
+  if (!simCoreFlag('swarmClassifyInertStride')) return true;
+  // Pickups are trigger-only collectibles: no dynamic body, no physics admission to miss.
+  if (entity.type === 'pickup') return false;
+  const body = entity.physicsBody;
+  return !body || body.dynamic !== false;
+}
+
 function pushActivityIds(runtime, entity, stamp) {
   const id = entity.id;
   if (stamp.simTier === SIM_TIER.S0_EXACT) runtime.exactIds.push(id);
@@ -823,7 +838,9 @@ function pushActivityIds(runtime, entity, stamp) {
     // owned by the sweep, so neither can be stranded by a two-tick stale tier. Everything
     // else (a rock, a pod, a wreck) must keep the per-pass classification.
     const type = entity.type;
-    if (type !== 'station' && type !== 'projectile') runtime.s3MobileCount = (runtime.s3MobileCount | 0) + 1;
+    if (type !== 'station' && type !== 'projectile' && dormantBodyCanMove(entity)) {
+      runtime.s3MobileCount = (runtime.s3MobileCount | 0) + 1;
+    }
   }
   if (stamp.presentationTier === PRESENTATION_TIER.R0_GLASS) runtime.glassIds.add(id);
   else if (stamp.presentationTier === PRESENTATION_TIER.R1_RUNWAY) runtime.runwayIds.add(id);

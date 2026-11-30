@@ -262,13 +262,13 @@ async function runArm(label, flags) {
       };
       out.activityDiag = {
         s0: physDiag.activityS0, s1: physDiag.activityS1, s2: physDiag.activityS2,
-        s3: physDiag.activityS3, physicsBodies: physDiag.activityPhysicsBodies,
+        s3: physDiag.activityS3, s3Mobile: physDiag.activityS3Mobile | 0, physicsBodies: physDiag.activityPhysicsBodies,
         setPieceRetains: physDiag.activitySetPieceRetains | 0,
       };
     }
     const aiSys = lane.host.registry?.get?.('aiPorts');
     const aiDiag = aiSys && aiSys._diag;
-    if (aiDiag) out.aiDiag = { sensorFrames: aiDiag.sensorFrames, sensorBatches: aiDiag.sensorBatches, acceptedManeuvers: aiDiag.acceptedManeuvers, flushedManeuvers: aiDiag.flushedManeuvers, contactBaseHit: aiDiag.contactBaseHit, contactBaseBuild: aiDiag.contactBaseBuild, contactBaseMiss: aiDiag.contactBaseMiss };
+    if (aiDiag) out.aiDiag = { sensorFrames: aiDiag.sensorFrames, sensorBatches: aiDiag.sensorBatches, acceptedManeuvers: aiDiag.acceptedManeuvers, flushedManeuvers: aiDiag.flushedManeuvers, contactBaseHit: aiDiag.contactBaseHit, contactBaseBuild: aiDiag.contactBaseBuild, contactBaseMiss: aiDiag.contactBaseMiss, hazardContactsSkipped: aiDiag.hazardContactsSkipped };
     const perPath = lane.host.domainShipPerPath;
     if (perPath && typeof perPath.entries === 'function') {
       out.domainPaths = [...perPath.entries()]
@@ -305,7 +305,9 @@ async function runArm(label, flags) {
     out.run = state.run ? { phase: state.run.phase, wave: state.run.wave, kind: state.run.kind } : null;
     out.simTime = r2(state.simTime || 0);
     const diag = state.physicsRuntime && state.physicsRuntime.diagnostics;
-    if (diag) out.physics = { bodies: diag.sg02Bodies, dynamic: diag.sg02DynamicBodies, backend: diag.backend, ready: diag.sg02Ready };
+    if (diag) out.physics = { bodies: diag.sg02Bodies, dynamic: diag.sg02DynamicBodies, sleeping: diag.dynamicSleeping | 0, backend: diag.backend, ready: diag.sg02Ready };
+    const proxyCache = lane.host.state?.physicsRuntime?.dockingProxyCache;
+    if (proxyCache) out.dockingProxyCache = proxyCache;
     if (HASH) {
       let h = 2166136261;
       const list = state.entityList.slice().sort((a, b) => a.id - b.id);

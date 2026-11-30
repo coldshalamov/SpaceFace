@@ -3,6 +3,7 @@ const DEFAULT_LIMIT = 48;
 const cache = new Map();
 const records = new WeakMap();
 const objectLeases = new WeakMap();
+const stats = { admissions: 0, hits: 0, misses: 0, concurrentLosers: 0, evictions: 0 };
 
 export function staticBatchGeometryCacheKey(bucket) {
   if (!bucket) return '';
@@ -27,7 +28,9 @@ function retire(record) {
 }
 export function takeCachedStaticBatchGeometry(key) {
   const record = key && cache.get(key);
-  return record && !record.disposed ? record.geometry : null;
+  const geometry = record && !record.disposed ? record.geometry : null;
+  if (geometry) stats.hits++; else stats.misses++;
+  return geometry;
 }
 // Cached batches are immutable after publication. Their first admission must still
 // recompute bounds: a transformed clone may carry conservative source bounds.
@@ -44,10 +47,12 @@ export function rememberStaticBatchGeometry(key, geometry, limit = DEFAULT_LIMIT
   if (existing) {
     // Concurrent builds can finish the same key. The losing geometry was never published.
     if (existing.geometry !== geometry && !records.has(geometry)) {
+      stats.concurrentLosers++;
       try { geometry.dispose?.(); } catch { /* the resident winner remains valid */ }
     }
     return existing.geometry;
   }
+  stats.admissions++;
   let record = records.get(geometry);
   if (record?.disposed) throw new Error('Cannot cache a disposed static batch geometry');
   if (!record) {
@@ -60,6 +65,7 @@ export function rememberStaticBatchGeometry(key, geometry, limit = DEFAULT_LIMIT
     const oldest = cache.keys().next().value;
     const old = cache.get(oldest);
     cache.delete(oldest);
+    stats.evictions++;
     retire(old);
   }
   (geometry.userData || (geometry.userData = {})).spacefaceSharedAsset = true;
@@ -108,4 +114,12 @@ export function clearStaticBatchGeometryCacheForTests() {
 }
 export function staticBatchGeometryCacheSize() {
   return cache.size;
+}
+/** SIM-WASTE-1: who asked, who missed, who was evicted — the render-side geometry cache owner. */
+export function staticBatchGeometryCacheStats() {
+  return { ...stats, size: cache.size };
+}
+export function resetStaticBatchGeometryCacheStats() {
+  stats.admissions = 0; stats.hits = 0; stats.misses = 0;
+  stats.concurrentLosers = 0; stats.evictions = 0;
 }

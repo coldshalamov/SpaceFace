@@ -50,6 +50,13 @@ import {
 } from '../world/activityRuntime.js';
 
 const DEFAULT_SENSOR_RANGE = 1600;
+// SIM-WASTE-1: a hazard contact outside the ship's avoidance horizon cannot affect a maneuver
+// this tick — the bogey sweep looks at most `speed * 1.25` ahead, and a thrown body can only
+// close inside its 1.1 s reflex window. Hazards inside this horizon (plus the hull's own radius)
+// stay ordinary contacts, so cover, thrown-body dodges and walls still read; ships, shots,
+// objectives and tether lines keep the full sensor range.
+const HAZARD_HORIZON_SECONDS = 1.5;
+const HAZARD_NEAR_WU = 360;
 const DEFAULT_FORMATION_SPACING = 72;
 const DEFAULT_FORMATION_BOUND = 170;
 const RECENT_EVENT_TICKS = 90;
@@ -153,6 +160,7 @@ export const aiPorts = {
       contactBaseHit: 0,
       contactBaseBuild: 0,
       contactBaseMiss: 0,
+      hazardContactsSkipped: 0,
     };
 
     this.helpers.aiSensors = Object.freeze({
@@ -417,6 +425,7 @@ export const aiPorts = {
     const runtime = combatRuntimeFor(state, entity.id);
     const sensorFraction = subsystemFraction(runtime, 'subsystem_sensor');
     const range = sensorRangeFor(entity, runtime, sensorFraction);
+    const hazardRange = hazardObservationRange(entity, range);
     // Range and confidence come from the same observer damage sample for this frame.
     const confidenceScale = 0.55 + sensorFraction * 0.45;
     const attachmentIndex = this._attachmentIndex();
@@ -444,8 +453,8 @@ export const aiPorts = {
       options.tetherContactsScratch || (live ? this._sensorTetherContactsScratch : null),
     );
     for (const contact of tetherContacts) contacts.push(contact);
-    appendWellObstacles(state, entity, range, contacts, freeze);
-    appendDressingObstacles(state, entity, range, contacts, attachmentIndex, freeze);
+    appendWellObstacles(state, entity, hazardRange, contacts, freeze);
+    appendDressingObstacles(state, entity, hazardRange, contacts, attachmentIndex, freeze);
     if (freeze !== identity) contacts.sort(contactSort);
     if (live) {
       const frame = options.frameScratch || this._liveSensorFrameScratch;
@@ -1555,6 +1564,7 @@ function entityContacts(state, self, range, confidenceScale, helpers = null, att
   const cloakNow = cloakLive ? cloakTimeS(state) : 0;
   const selfX = finite(self.pos && self.pos.x);
   const selfZ = finite(self.pos && self.pos.z);
+  const hazardRange = hazardObservationRange(self, range);
   const hasContactBaseCache = !!(cacheOwner && typeof cacheOwner._contactBaseFor === 'function');
   for (let ci = 0; ci < candidates.length; ci++) {
     const other = candidates[ci];
@@ -1575,6 +1585,17 @@ function entityContacts(state, self, range, confidenceScale, helpers = null, att
     }
     if (outOfRange) continue;
     const distance = Math.sqrt(distanceSq);
+    // Inert hazards beyond the avoidance horizon cannot steer this tick: the obstacle sweep
+    // only looks a little over one second ahead and the thrown-body reflex window is 1.1 s.
+    // Keeping the near ring means cover and grab-scale bodies still read, while the far 82 %
+    // of contacts (walls, rocks, pods, wrecks) no longer build a contact record per hull.
+    if (kind === ContactKind.HAZARD) {
+      const hazardRadius = hazardRange + positive(other.radius, 0);
+      if (distanceSq > hazardRadius * hazardRadius) {
+        if (cacheOwner && cacheOwner._diag) cacheOwner._diag.hazardContactsSkipped++;
+        continue;
+      }
+    }
     const hostile = isHostileForAI(state, self, other);
     const base = hasContactBaseCache
       ? cacheOwner._contactBaseFor(other, attachmentIndex, kind)
@@ -2366,6 +2387,20 @@ function sensorRangeFor(entity, runtime, sensorFraction = subsystemFraction(runt
   const base = positive(ai.sensorRange, positive(entity.sensorRange, DEFAULT_SENSOR_RANGE));
   const sensorOnline = !runtime || !runtime.capabilities || runtime.capabilities.sensor !== false;
   return base * (sensorOnline ? 1 : 0.25) * clamp(0.35 + sensorFraction * 0.65, 0.2, 1);
+}
+
+// The distance at which a hazard can still change this hull's motion this tick. The maneuver
+// obstacle sweep reaches `max(110, speed * 1.25)` ahead; a thrown body enters the reflex window
+// at 1.1 s. 1.5 s of closing speed plus the hull radius and a near pad therefore keeps every
+// body that can matter (walls in the next half-second, rocks to dodge or use as cover, crates
+// within grab range) while dropping the far inert field. Ships, shots and objectives are not
+// hazards and keep the full sensor range.
+function hazardObservationRange(observer, sensorRange) {
+  if (!simCoreFlag('sensorHazardHorizon')) return sensorRange;
+  const speed = Math.hypot(finite(observer && observer.vel && observer.vel.x),
+    finite(observer && observer.vel && observer.vel.z));
+  const radius = positive(observer && observer.radius, 0);
+  return Math.min(sensorRange, speed * HAZARD_HORIZON_SECONDS + radius + HAZARD_NEAR_WU);
 }
 
 function subsystemFraction(runtime, id) {

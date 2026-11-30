@@ -1,6 +1,17 @@
+import { simCoreFlag } from '../core/simCoreFlags.js';
+
 const FNV_OFFSET = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
 const DEFAULT_CAPACITY = 4096;
+
+// SIM-WASTE-1: the ring is the gameplay record; the running FNV digest is a diagnostic. On the
+// busy path (several appends per tick in a wave) encoding every event to JSON only to hash it was
+// 2.2 % of worker CPU. `combatTraceDigest` ON keeps the cumulative contract for golden runs and
+// the focused trace tests; OFF stores the canonical event and derives a digest over the retained
+// ring when a reader asks, so the read model still gets a valid 8-hex value.
+function traceDigestEnabled() {
+  return simCoreFlag('combatTraceDigest') === true;
+}
 
 // ensureCombatTrace runs for every combatant on every tick (kernel prePhysics -> ensureCombatant ->
 // ensureCombatState). Re-formatting the digest string on each call was ~0.9 s of main thread per 21 s
@@ -26,6 +37,7 @@ export function ensureCombatTrace(combat, capacity = DEFAULT_CAPACITY) {
 
 export function appendCombatTrace(combat, tick, kind, fields = {}) {
   const trace = ensureCombatTrace(combat);
+  const digestOn = traceDigestEnabled();
   const raw = { seq: trace.nextSeq++, tick: integerTick(tick), kind, ...fields };
   // Perf: the hot path (a busy wave appends several events per tick) previously cloned the whole
   // event through canonicalize() only to stringify the clone. canonicalJson produces the byte-
@@ -36,16 +48,22 @@ export function appendCombatTrace(combat, tick, kind, fields = {}) {
   let event;
   if (isCanonicallyEncodable(raw)) {
     event = canonicalizeInPlace(raw) ? raw : canonicalize(raw);
-    const encoded = canonicalJson(event) + '\n';
-    trace.hashU32 = fnv1a(encoded, trace.hashU32);
+    if (digestOn) {
+      const encoded = canonicalJson(event) + '\n';
+      trace.hashU32 = fnv1a(encoded, trace.hashU32);
+    }
   } else {
     event = canonicalize(raw);
-    const encoded = stableStringify(event) + '\n';
-    trace.hashU32 = fnv1a(encoded, trace.hashU32);
+    if (digestOn) {
+      const encoded = stableStringify(event) + '\n';
+      trace.hashU32 = fnv1a(encoded, trace.hashU32);
+    }
   }
-  trace.digest = hex32(trace.hashU32);
-  formattedDigestHash.set(trace, trace.hashU32);
-  event.digest = trace.digest;
+  if (digestOn) {
+    trace.digest = hex32(trace.hashU32);
+    formattedDigestHash.set(trace, trace.hashU32);
+    event.digest = trace.digest;
+  }
   trace.events.push(event);
   if (trace.events.length > trace.capacity) {
     const excess = trace.events.length - trace.capacity;
@@ -167,9 +185,31 @@ export function readCombatTrace(combat, options = {}) {
     schemaVersion: 1,
     nextSeq: trace.nextSeq,
     dropped: trace.dropped,
-    digest: trace.digest,
+    digest: traceDigestEnabled() ? trace.digest : digestRetainedEvents(trace.events),
     events: out.map((event) => canonicalize(event)),
   };
+}
+
+// On-demand ring digest: the same FNV-1a encoding the eager path uses, over the events that are
+// still retained. The eager cumulative value includes already-dropped events; a diagnostic that
+// asks while the lean path is active gets the truthful digest of the ring it can read. Events
+// written by the eager path carry their own `digest` field, which was never part of the hash
+// input, so it is excluded here too.
+function digestRetainedEvents(events) {
+  let hash = FNV_OFFSET;
+  for (let i = 0; i < events.length; i++) {
+    const event = events[i];
+    if (!event || typeof event !== 'object') continue;
+    let encoded;
+    if (event.digest === undefined && isCanonicallyEncodable(event)) {
+      encoded = canonicalJson(event) + '\n';
+    } else {
+      const { digest: _digest, ...payload } = event;
+      encoded = stableStringify(payload) + '\n';
+    }
+    hash = fnv1a(encoded, hash);
+  }
+  return hex32(hash);
 }
 
 export function canonicalize(value) {

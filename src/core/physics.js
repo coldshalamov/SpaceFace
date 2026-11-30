@@ -1376,6 +1376,7 @@ export const physics = {
       this._diag.activityS1 = activity.counts.s1;
       this._diag.activityS2 = activity.counts.s2;
       this._diag.activityS3 = activity.counts.s3;
+      this._diag.activityS3Mobile = activity.s3MobileCount | 0;
       this._diag.activityPhysicsBodies = activity.counts.physics;
       this._diag.activitySetPieceRetains = activity.setPieceRetains | 0;
     }

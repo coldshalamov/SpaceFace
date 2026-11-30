@@ -616,6 +616,12 @@ function isBatchCandidate(obj) {
 // buffers instead of paying a first-draw upload mid-round.
 const _staticMergeGeometryCache = new Map();
 const STATIC_MERGE_CACHE_LIMIT = 128;
+// SIM-WASTE-1: a merge is a real geometry build. Count misses/evictions so a surprise rebuild
+// rate can be attributed to this cache instead of guessed at.
+const _staticMergeGeometryStats = { builds: 0, hits: 0, misses: 0, evictions: 0 };
+export function staticMergeGeometryCacheStats() {
+  return { ..._staticMergeGeometryStats, size: _staticMergeGeometryCache.size };
+}
 
 function rememberStaticMergeGeometry(signature, geometry) {
   const userData = geometry.userData || (geometry.userData = {});
@@ -623,7 +629,9 @@ function rememberStaticMergeGeometry(signature, geometry) {
   if (_staticMergeGeometryCache.has(signature)) return;
   if (_staticMergeGeometryCache.size >= STATIC_MERGE_CACHE_LIMIT) {
     _staticMergeGeometryCache.delete(_staticMergeGeometryCache.keys().next().value);
+    _staticMergeGeometryStats.evictions++;
   }
+  _staticMergeGeometryStats.builds++;
   _staticMergeGeometryCache.set(signature, geometry);
 }
 
@@ -647,10 +655,12 @@ function mergeMeshGeometries(rec) {
   const signature = sigParts.join('|');
   const cached = _staticMergeGeometryCache.get(signature);
   if (cached) {
+    _staticMergeGeometryStats.hits++;
     _staticMergeGeometryCache.delete(signature);
     _staticMergeGeometryCache.set(signature, cached);
     return cached;
   }
+  _staticMergeGeometryStats.misses++;
 
   // The old merge expanded every indexed triangle into three distinct vertices. Stations and
   // place props often use cylinders, spheres and rings, so that multiplied their resident

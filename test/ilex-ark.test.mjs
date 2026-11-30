@@ -277,3 +277,17 @@ test('production collar damage before travel clears the original solid vault usi
       firstClearance:motion.firstClearance,clearances:motion.clearances,carrierMass:carrier.physicsBody.mass,vaultMass:motion.vault.physicsBody.mass}));
   }finally{runtime.dispose();}
 });
+
+test('an ark absent from the sector costs one membership scan per version, not seven per tick',()=>{
+  const h=fixture();try{
+    h.system.newGame();
+    // The waiting ark is only materialized in its origin sector; from another sector it is absent.
+    h.s.world.currentSectorId='sector_ceres_belt';
+    assert.equal(h.system._find('carrier'),null);
+    let scans=0;const scan=h.system._scanAllIlex;
+    h.system._scanAllIlex=function(){scans++;return scan.call(this);};
+    h.tick(120);
+    assert.equal(h.system._find('carrier'),null);
+    assert.ok(scans<=2,`expected at most one scan per membership version, saw ${scans}`);
+  }finally{h.close();}
+});
