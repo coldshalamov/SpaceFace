@@ -682,10 +682,9 @@ export const runSession = {
   // OVH-01a/01a2 — the Pilot Tree engine (design/overhaul/06 §2, 04 §3). Level-ups bank picks in
   // award(); the owner deals the hands at fixed moments (_dealPilotHand) and the screen asks
   // through intents (run:pilotCardRequested / run:pilotRerollRequested above). All randomness is
-  // state.rng at owner-owned moments, so one seed always deals the same hands whatever the
-  // player's display settings are, and every mutation walks the same clone-validate-commit
-  // discipline as the rest of the run. Free-function wrappers with the packet's signatures live
-  // at the module foot.
+  // state.rng at owner-owned moments; one seed, one timing setting and one input script always
+  // deal the same hands. Every mutation walks the same clone-validate-commit discipline as the
+  // rest of the run. Free-function wrappers with the packet's signatures live at the module foot.
 
   /**
    * The owner's deal primitive: draw cards and publish run.pilot.offer. An empty draw opens NO
