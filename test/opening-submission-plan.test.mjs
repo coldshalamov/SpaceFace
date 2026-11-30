@@ -563,6 +563,14 @@ test('opening submission receipt fails closed on an uncaptured first-draw resour
   assert.deepEqual(missingRequired.missingProgramKeys, ['opening']);
 
   renderer.info.programs = [
+    { cacheKey: 'opening', cacheKeys: new Set(['opening', 'opening:instanced-shape']) },
+    { cacheKey: 'opening-depth' },
+    { cacheKey: 'opening-post' },
+  ];
+  const aliased = validateOpeningSubmissionReceipt(receipt, renderer);
+  assert.equal(aliased.ok, true, 'a deduplicated program answers every cache-key spelling it serves');
+
+  renderer.info.programs = [
     { cacheKey: 'opening' },
     { cacheKey: 'opening-depth' },
     { cacheKey: 'opening-post' },

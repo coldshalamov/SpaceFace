@@ -400,6 +400,21 @@ let nextProgramObjectId = 1;
 function rendererProgramKeys(renderer) {
   const programs = renderer && renderer.info && renderer.info.programs;
   if (!Array.isArray(programs)) return [];
+  const keys = new Set();
+  for (const program of programs) {
+    if (program && program.cacheKeys instanceof Set) {
+      for (const key of program.cacheKeys) if (key != null && String(key)) keys.add(String(key));
+    } else {
+      const key = programCacheKey(program);
+      if (key) keys.add(key);
+    }
+  }
+  return [...keys];
+}
+
+function rendererProgramResourceKeys(renderer) {
+  const programs = renderer && renderer.info && renderer.info.programs;
+  if (!Array.isArray(programs)) return [];
   return [...new Set(programs.map(programCacheKey).filter(Boolean))];
 }
 
@@ -1434,6 +1449,7 @@ export function captureOpeningSubmissionValidationState(receipt, renderer, curre
     currentCounts,
     currentResources: Object.freeze(resources),
     programKeys: Object.freeze(rendererProgramKeys(renderer)),
+    programResourceKeys: Object.freeze(rendererProgramResourceKeys(renderer)),
     bindingRevalidation: Object.freeze({
       failures: Object.freeze([...bindings.failures]),
       keys: Object.freeze([...bindings.keys]),
@@ -1461,6 +1477,9 @@ export function validateOpeningSubmissionReceipt(receipt, renderer, firstDrawCen
     ? observation.currentResources
     : currentPlanResourceIdentitySets(receipt && receipt.plan, options && options.camera);
   const currentProgramKeys = observation ? observation.programKeys : rendererProgramKeys(renderer);
+  const currentProgramResourceKeys = observation && Array.isArray(observation.programResourceKeys)
+    ? observation.programResourceKeys
+    : rendererProgramResourceKeys(renderer);
   const allowedProgramKeys = unionSet(before.programCacheKeys, required.programCacheKeys);
   const allowedGeometryIds = unionSet(before.geometryBufferIds, required.geometryBufferIds);
   const allowedTextureIds = unionSet(before.blockingTextureIds, required.blockingTextureIds);
@@ -1496,7 +1515,9 @@ export function validateOpeningSubmissionReceipt(receipt, renderer, firstDrawCen
   const bindingRevalidation = observation
     ? observation.bindingRevalidation : revalidateProgramBindings(renderer, receipt);
   if (!observation) for (const key of bindingRevalidation.keys) allowedProgramKeys.add(key);
-  const uncapturedProgramKeys = difference(new Set(currentProgramKeys), allowedProgramKeys);
+  // cacheKeys are spellings one already-linked GL program serves; they satisfy required
+  // bindings, but they are not extra GL resources. Uncaptured detection compares resource keys.
+  const uncapturedProgramKeys = difference(new Set(currentProgramResourceKeys), allowedProgramKeys);
   const uncapturedGeometryBufferIds = difference(
     new Set(currentResources.geometryBufferIds), allowedGeometryIds,
   );
