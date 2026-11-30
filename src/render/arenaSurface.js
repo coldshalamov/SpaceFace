@@ -47,7 +47,9 @@ export function arenaSurfaceTextures() {
  * Patch a lit material (Standard, Phong or Lambert) used by instanced arena boxes with the
  * triplanar panel finish. Idempotent; returns the material.
  */
-export function applyArenaSurface(material, { tileWu = ARENA_PANEL_TILE_WU, seams = 0.85, grime = 0.4 } = {}) {
+export function applyArenaSurface(material, {
+  tileWu = ARENA_PANEL_TILE_WU, seams = 0.85, grime = 0.4, floorY = -1e6, baseGrimeWu = 34,
+} = {}) {
   if (!material || material.userData?.sfArenaSurface === true) return material;
   const textures = arenaSurfaceTextures();
   const uniforms = {
@@ -56,6 +58,9 @@ export function applyArenaSurface(material, { tileWu = ARENA_PANEL_TILE_WU, seam
     sfTriScale: { value: 1 / tileWu },
     sfTriSeams: { value: seams },
     sfTriGrimeK: { value: grime },
+    // Grime darkens the base of every wall and machine down to the floor (off without a floor).
+    sfTriFloorY: { value: floorY },
+    sfTriBaseWu: { value: baseGrimeWu },
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -83,7 +88,9 @@ uniform sampler2D sfTriPanel;
 uniform sampler2D sfTriGrime;
 uniform float sfTriScale;
 uniform float sfTriSeams;
-uniform float sfTriGrimeK;`)
+uniform float sfTriGrimeK;
+uniform float sfTriFloorY;
+uniform float sfTriBaseWu;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 {
   vec3 sfW = pow( abs( vSfTriNormal ), vec3( 4.0 ) );
@@ -101,7 +108,8 @@ uniform float sfTriGrimeK;`)
   vec3 sfSeam = mix( vec3( 1.0 ), sfPanel, sfTriSeams );
   float sfWear = mix( 1.0, 0.62 + 0.9 * sfGrime, sfTriGrimeK );
   float sfPeak = max( max( diffuseColor.r, diffuseColor.g ), diffuseColor.b );
-  diffuseColor.rgb *= sfSeam * sfWear * ( 1.0 - 0.28 * smoothstep( 0.45, 0.9, sfPeak ) );
+  float sfBase = mix( 0.5, 1.0, smoothstep( sfTriFloorY, sfTriFloorY + sfTriBaseWu, vSfTriPos.y ) );
+  diffuseColor.rgb *= sfSeam * sfWear * sfBase * ( 1.0 - 0.28 * smoothstep( 0.45, 0.9, sfPeak ) );
 }`);
   };
   material.customProgramCacheKey = () => PROGRAM_KEY;

@@ -19,17 +19,17 @@ const HZ = FOUNDRY_HALL_HALF_Z;
 const D = FOUNDRY_WALL_HALF_DEPTH;
 
 export const LEVEL_COLORS = Object.freeze({
-  wall: 0x3a3f44,
-  wallDark: 0x24282c,
-  cap: 0x8a8f94,
+  wall: 0x4b5055,
+  wallDark: 0x353a3e,
+  cap: 0x63676b,
   rib: 0x4b5156,
   hazard: 0xc98a2c,
   hazardDark: 0x161616,
   opening: 0x050505,
   leaf: 0x56606a,
   pressBase: 0x2c3136,
-  pressTop: 0x6d757c,
-  piston: 0xa7adb2,
+  pressTop: 0x59606a,
+  piston: 0x7c8287,
   concrete: 0x5e5f5b,
   rust: 0x4c3426,
   smelterTop: 0x2b2522,
@@ -46,8 +46,8 @@ export const LEVEL_COLORS = Object.freeze({
   crate: 0x7a5a3a,
   crateBlue: 0x3d5566,
   crateRed: 0x6e3328,
-  paint: 0x9a7026,
-  paintPale: 0x6b675d,
+  paint: 0x5c4620,
+  paintPale: 0x3f3c35,
 });
 
 /** Authored prop heights in the level (WU): racks and gantries are squat enough to fly beside. */
@@ -388,20 +388,12 @@ function floorZoneRows(plan) {
     const z0 = bay.z - hz;
     const z1 = bay.z + hz;
     // Sides along x on the outline layer, sides along z a hair above (their corners cross).
-    dashedLine(rows, LAYER.outline, x0, z0, x1, z0, 5, 34, 14, LEVEL_COLORS.paint, LEVEL_COLORS.hazardDark);
-    dashedLine(rows, LAYER.outline, x0, z1, x1, z1, 5, 34, 14, LEVEL_COLORS.paint, LEVEL_COLORS.hazardDark);
-    dashedLine(rows, LAYER.outline + 0.06, x0, z0, x0, z1, 5, 34, 14, LEVEL_COLORS.paint, LEVEL_COLORS.hazardDark);
-    dashedLine(rows, LAYER.outline + 0.06, x1, z0, x1, z1, 5, 34, 14, LEVEL_COLORS.paint, LEVEL_COLORS.hazardDark);
+    dashedLine(rows, LAYER.outline, x0, z0, x1, z0, 4, 30, 34, LEVEL_COLORS.paint);
+    dashedLine(rows, LAYER.outline, x0, z1, x1, z1, 4, 30, 34, LEVEL_COLORS.paint);
+    dashedLine(rows, LAYER.outline + 0.06, x0, z0, x0, z1, 4, 30, 34, LEVEL_COLORS.paint);
+    dashedLine(rows, LAYER.outline + 0.06, x1, z0, x1, z1, 4, 30, 34, LEVEL_COLORS.paint);
   }
-  // Lane lines between the bay rows and columns (each stops at the partitions).
-  const spans = [[-HX + 60, -FOUNDRY_PARTITION_X - 60], [-FOUNDRY_PARTITION_X + 60, FOUNDRY_PARTITION_X - 60],
-    [FOUNDRY_PARTITION_X + 60, HX - 60]];
-  for (const z of [-810, 690]) {
-    for (const [a, b] of spans) dashedLine(rows, LAYER.lane, a, z, b, z, 6, 60, 40, LEVEL_COLORS.paintPale);
-  }
-  for (const x of [-1875, -375, 375, 1875]) {
-    dashedLine(rows, LAYER.lane + 0.06, x, -HZ + 60, x, FOUNDRY_FREIGHT_LANE_Z - 120, 6, 60, 40, LEVEL_COLORS.paintPale);
-  }
+  // No lane lines across the open floor: the bays, the pools and the doors carry the routes.
   // Door mouths: chevron bands across the mouth, out from the wall face.
   for (const door of plan.doors) {
     const alongX = Math.abs(door.along.x) > 0.5;
@@ -410,7 +402,7 @@ function floorZoneRows(plan) {
       const out = 12 + k * 16;
       const px = door.local.x + door.normal.x * out;
       const pz = door.local.z + door.normal.z * out;
-      const hex = k % 2 ? LEVEL_COLORS.hazardDark : LEVEL_COLORS.hazard;
+      const hex = k % 2 ? LEVEL_COLORS.hazardDark : LEVEL_COLORS.paint;
       const y = PAINT_Y + LAYER.chevron;
       rows.push(alongX ? [px, y, pz, w, PAINT_H, 10, hex] : [px, y, pz, 10, PAINT_H, w, hex]);
     }
@@ -423,7 +415,7 @@ function floorZoneRows(plan) {
         const x = sx * FOUNDRY_PARTITION_X + face * (D + 22);
         let i = 0;
         for (let t = -gap.h + 10; t < gap.h - 10; t += 26, i++) {
-          rows.push([x, PAINT_Y + LAYER.threshold, gap.c + t + 7, 14, PAINT_H, 14, i % 2 ? LEVEL_COLORS.hazardDark : LEVEL_COLORS.hazard]);
+          rows.push([x, PAINT_Y + LAYER.threshold, gap.c + t + 7, 14, PAINT_H, 14, i % 2 ? LEVEL_COLORS.hazardDark : LEVEL_COLORS.paint]);
         }
       }
     }

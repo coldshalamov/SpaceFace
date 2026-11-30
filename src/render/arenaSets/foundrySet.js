@@ -255,7 +255,7 @@ function buildMachinery(root, steel, simpleBox, fixtures) {
   }
   blocks(root, 'Foundry machinery and trusses', simpleBox, steel, rows, true, false);
   // Floor zones: bay outlines, lanes, door chevrons, gap thresholds, smelter grates (flat paint).
-  blocks(root, 'Foundry floor paint', simpleBox, steel, LEVEL_ROWS.paint, true, false);
+  blocks(root, 'Foundry floor paint', simpleBox, fixtures.paint, LEVEL_ROWS.paint, true, false);
   blocks(root, 'Foundry door openings', simpleBox, steel, openings, false, false);
   blocks(root, 'Foundry furnace cores', simpleBox, fixtures.hot, hot, false, false);
   blocks(root, 'Foundry work-lamp lenses', simpleBox, fixtures.lamp, lamps, false, false);
@@ -672,11 +672,14 @@ export function createFoundrySet(scene, {
   // grime in the set's own frame), so no instanced box reads as a flat greybox slab.
   const steel = own(applyArenaSurface(cheapMat
     ? new THREE.MeshLambertMaterial({ color: 0xffffff })
-    : new THREE.MeshStandardMaterial({ roughness: 0.76, metalness: 0.22, color: 0xffffff })));
-  // A closed hall has no sky: the shared deep-space environment (its cool planet-bounce lobe)
-  // washed the level's walls pale blue-white. The steel keeps a trace of it for its metal read;
-  // the practicals, the key and the floor pools do the lighting.
-  if (steel.isMeshStandardMaterial) steel.envMapIntensity = 0.22;
+    : new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.12, color: 0xffffff }),
+  { floorY: FOUNDRY_FLOOR_TOP_Y }));
+  // A closed hall has no sky. The shared deep-space environment (normalised bright for hull
+  // reflections) lit the level's dark steel near-white and pale blue; the level is lit only by its
+  // key, its practicals and its pools, so the steel takes none of it.
+  if (steel.isMeshStandardMaterial) steel.envMapIntensity = 0;
+  // Floor paint is flat worn paint: no sheen, no panel seams, no sky.
+  const paint = own(new THREE.MeshLambertMaterial({ color: 0xffffff }));
   const floor = shareDeckProgram && !canLoadDeckTexture
     ? steel
     : own(cheapMat
@@ -716,6 +719,7 @@ export function createFoundrySet(scene, {
     }));
     texture.colorSpace = THREE.SRGBColorSpace;
   }
+  fixtures.paint = paint;
   buildMachinery(root, steel, simpleBox, fixtures);
   // Light pools (additive) and scorch (dark) as flat decals over the plates: the floor reads warm
   // sodium pools on dark steel without a light per pool. One radial texture, two draws.
