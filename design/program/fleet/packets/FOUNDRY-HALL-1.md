@@ -79,3 +79,12 @@ the edge of the world.
 - Gate budgets: programsOnGlass 0, standIns 0, solidUndrawn600 no worse, cbP50 no worse than noise (22.2 ± 3.3).
 - `node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs` 18/18.
 - Commit each step by exact paths (`git add -- <new files>`, `git commit -m "..." -- <paths>`), never `git add -A`.
+
+## Owner, 2026-11-30 ~13:45 — scale
+"Foundry also has to be a big level, I saw a test and it looked small. When I said it should be bounded I meant the
+platform and all the objects and the size of the level in general should be like 5-10x bigger than that tiny platform."
+The old deck was 1092 wu square (rim r410). The hall is a LEVEL ~6,000–8,000 wu across: a main foundry floor plus wings/
+bays joined by openings or blast doors (doc 12 "Doors open another wing"), the freight lane crossing through wall
+tunnels, machinery and obstacles at fight density everywhere (no empty field), arrivals through perimeter doors that
+travel to the fight, mass bodies spread through the level. Performance at that size per R27: instanced/merged static
+geometry, frustum culling, a fixed light budget owned by areas, everything warmed before the veil.
