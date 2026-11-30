@@ -1,6 +1,6 @@
 # PLAYER-BUILD-1 — one lean player build to play and show, one dev build with every tool
 
-Seat: Ember (muse) — read the waste-hunt report in the lead resume sheet if present — or Devin. Files:
+Seat: Devin SWE-2.1 Max (devin3) for the continuation; Ember started it. Files:
 scripts/build-bundle.mjs (production bundle, esbuild → build/web), the launchers (SpaceFace.bat, SpaceFace-Desktop.bat,
 scripts/launch-browser.mjs, scripts/launch-electron.mjs), electron/main.cjs (window + Chromium switches), server.js,
 one dev flag module (new, e.g. src/core/devBuild.js) and the call sites that gate dev-only work behind it, plus tests.
@@ -49,3 +49,17 @@ play the game and I want it to run optimally. Obviously that needs to be a choic
 - A table in the receipt: what was removed from the player build (bytes and per-frame ms where measurable) and the
   runtime comparison.
 - Commit by exact paths.
+
+## Continue (2026-11-30 evening): Ember timed out on quota after 150 min — finish it (seat: devin3)
+Its work is UNCOMMITTED in the tree: `Play SpaceFace.bat`, `SpaceFace Dev.bat`, scripts/launch-player.mjs,
+scripts/probe-player-build.mjs, scripts/probe-player-runtimes.mjs (new); SpaceFace.bat, SpaceFace-Desktop.bat,
+electron/main.cjs, scripts/build-bundle.mjs, server.js, src/core/devMode.js, src/core/frameTruth.js,
+src/core/hitchRecorder.js, src/core/presentationRunner.js, src/core/runtimeWitness.js, src/main.js (modified) — check
+each with `git diff`; other lanes have edits elsewhere. Evidence so far in .devshots/player-build/: a smoke run with
+2 failures (smoke.log), a dev playable 18/18 (playable.log), and runtime-compare.json (Swarm round 1, 30 s, busy machine):
+Electron player route load 35 s / frame p50 33 ms / over-50 190 per min; dev path 21 s / 33 ms / 162; Chrome --app
+11 s / p50 16.7 ms / over-50 50. Chrome's p50 of 16.7 ms says it did NOT apply the owner's fixed 30 fps preset — make
+the comparison fair (same frame cap, same settings) before choosing; if Chrome still wins on load and hitches, the
+player launcher uses Chrome --app (with a clean profile dir and the same switches) and Electron stays available.
+Do: fix the 2 smoke failures, make the comparison fair, choose, commit everything by exact paths (verify each diff is
+this packet's), write the receipt. Keep lock turns ≤ ~10 min.
