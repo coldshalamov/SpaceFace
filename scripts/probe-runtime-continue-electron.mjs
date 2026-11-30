@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { EventEmitter } from 'node:events';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -19,46 +18,20 @@ import {
 import { dismissCinematicIntro, installFirstLightPromptHandler } from './player-truth/routes.mjs';
 import { fnv1a } from '../src/save/checksum.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
-import { RUNTIME_WORKERS } from '../src/render/runtimeWorkers.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const fixturePath = 'test/fixtures/saves/continue-v17-tether.json';
 const exactFixtureBytes = await readFile(path.join(root, fixturePath), 'utf8');
 const fixture = JSON.parse(exactFixtureBytes);
 assert.equal(fixture.checksum, fnv1a(JSON.stringify(fixture.data)), 'fixture checksum');
-// The worker-picture render route was deleted (doc 23 R20). These flags drove it.
-{
-  const removed = ['--worker-presentation', '--worker-memory-infra', '--worker-heap-usage', '--picture-worker-fault', '--packet-handback']
-    .filter(flag => process.argv.includes(flag));
-  if (removed.length) throw new Error(`${removed.join(', ')}: the worker-picture route no longer exists`);
-}
-const exercisePictureWorkerFault = () => { throw new Error('The worker-picture route no longer exists'); };
 const preparedImpact = process.argv.includes('--prepared-impact');
 const forceLocal = process.argv.includes('--local');
 const exerciseWorkerFault = process.argv.includes('--worker-fault');
 const preparedBeam = process.argv.includes('--prepared-beam');
-const workerPicture = process.argv.includes('--worker-presentation');
-const memoryInfra = process.argv.includes('--worker-memory-infra');
-const workerHeapUsage = process.argv.includes('--worker-heap-usage');
-const pictureFault = process.argv.includes('--picture-worker-fault');
-const packetHandback = process.argv.includes('--packet-handback');
-assert(!packetHandback || (pictureFault && !memoryInfra), '--packet-handback requires --picture-worker-fault without allocator tracing');
 const nativeHiddenWindow = process.env.SPACEFACE_EVIDENCE_HIDE_WINDOW === '1'
   && process.env.SPACEFACE_EVIDENCE_NATIVE_HIDDEN_WINDOW === '1';
-assert(!memoryInfra || workerPicture, '--worker-memory-infra requires --worker-presentation');
-assert(!workerHeapUsage || workerPicture, '--worker-heap-usage requires --worker-presentation');
-assert(!pictureFault || (workerPicture && !process.argv.includes('--exercise-line')),
-  '--picture-worker-fault requires --worker-presentation and its own Line witness');
-assert(!pictureFault || (process.env.SPACEFACE_EVIDENCE_HIDE_WINDOW === '1' && !nativeHiddenWindow),
-  '--picture-worker-fault requires the isolated offscreen window');
 assert([preparedImpact, preparedBeam, forceLocal, exerciseWorkerFault].filter(Boolean).length <= 1,
   'select one prepared beam, prepared impact, local or original-save fault case per run');
-if (workerPicture) {
-  assert(!preparedImpact && !preparedBeam && !forceLocal && !exerciseWorkerFault,
-    'Worker picture probe uses the original immutable save');
-  assert(process.env.SPACEFACE_BASELINE_SOURCE_MANIFEST,
-    'Worker picture probe requires an isolated source overlay which selects Adventure worker presentation');
-}
 const { buildSlotList, fits, makeShipEntitySpec, outfitBudgetForFittings } = preparedImpact || preparedBeam
   ? await import('../src/systems/ships.js') : {};
 const { adventureXpForLevel, normalizeAdventurePilot } = preparedImpact ? await import('../src/data/pilotAdventure.js') : {};
@@ -86,7 +59,7 @@ const evidence = {
   setup: impactPlan || beamPlan
     ? 'Prepared scalar-continuation variant in isolated Electron profile localStorage. Shared installed player store unmounted.'
     : 'Exact fixture bytes in the isolated Electron profile localStorage. Shared installed player store unmounted.',
-  impactPlan, beamPlan, workerPicture,
+  impactPlan, beamPlan,
   expected, stage: 'fixture', pass: false, recentErrors: [], samples: [],
 };
 
@@ -276,51 +249,6 @@ async function verify() {
     return reportWrites;
   }
   let rendererCrash;
-  let memoryTrace;
-  let memoryCompletion;
-  const memoryLabels = new Set();
-  const expectedMemoryLabels = pictureFault
-    ? ['before-picture-fault', 'window-rebuild-settled', 'first-covered-window-submission']
-    : ['window-gpu-park', 'first-exact-worker-mount'];
-  async function startMemoryTrace() {
-    evidence.memoryInfra = { status: 'recording', checkpoints: [] };
-    try { memoryTrace = await startIsolatedElectronMemoryTrace(isolatedLaunch.userDataDir); }
-    catch (error) {
-      evidence.memoryInfra.status = 'unavailable';
-      evidence.memoryInfra.reason = String(error?.message ?? error);
-    }
-  }
-  async function captureMemoryCheckpoint(label) {
-    if (!memoryTrace || memoryLabels.has(label)) return;
-    memoryLabels.add(label);
-    const sample = await memoryTrace.checkpoint(label);
-    evidence.memoryInfra.checkpoints.push(sample);
-    await publishReport();
-  }
-  function finishMemoryTrace() {
-    if (!memoryTrace) return;
-    return memoryCompletion ??= (async () => {
-      try {
-        const { events, ...summary } = await memoryTrace.finish();
-        Object.assign(evidence.memoryInfra, summary);
-        if (summary.status === 'complete' && expectedMemoryLabels.some(
-          label => !summary.checkpoints.some(sample => sample.label === label),
-        )) {
-          evidence.memoryInfra.status = 'partial';
-          evidence.memoryInfra.reason = 'The probe did not observe all requested memory checkpoints';
-        }
-        if (events.length) {
-          const file = 'worker-memory-infra.json';
-          await writeFile(path.join(output, file), JSON.stringify({ traceEvents: events }));
-          evidence.memoryInfra.file = file;
-        }
-      } catch (error) {
-        evidence.memoryInfra.status = 'unavailable';
-        evidence.memoryInfra.reason = String(error?.message ?? error);
-      }
-      await publishReport();
-    })();
-  }
   const sampledProcessRoles = new Set();
   async function sampleProcessRoles(stage) {
     if (process.env.SF_LOCK_MEMORY_SAMPLES !== '1' || sampledProcessRoles.has(stage)) return false;
@@ -367,7 +295,7 @@ async function verify() {
     evidence.stage = stage;
     // game-lock can terminate the app and the probe together under host or timeout pressure.
     await writeFile(path.join(output, 'progress.json'), JSON.stringify({ stage, at: new Date().toISOString(),
-      route: evidence.route, nativeWindow: evidence.nativeWindow, workerPicture,
+      route: evidence.route, nativeWindow: evidence.nativeWindow,
       nativeProcessRoles: evidence.nativeProcessRoles }, null, 2));
   };
   const timeoutArg = process.argv.find(arg => arg.startsWith('--flight-timeout-ms='));
@@ -463,7 +391,7 @@ async function verify() {
       };
       // Worker presentation already requires the original unmodified fixture.
       // Keep its isolated offscreen title and GPU context through Continue.
-      const reuseTitle = workerPicture && process.env.SPACEFACE_EVIDENCE_HIDE_WINDOW === '1';
+      const reuseTitle = false;
       if (!reuseTitle) await page.addInitScript(seedTitleStore, titleSeed);
       if (exerciseWorkerFault || forceLocal) {
         await page.addInitScript((rejectAuthority) => {
@@ -499,15 +427,6 @@ async function verify() {
       const continueButton = menu.getByRole('button', { name: 'Continue', exact: true });
       await continueButton.waitFor({ state: 'visible', timeout: 90_000 });
       await page.waitForFunction(() => !!window.SF?.bus, null, { timeout: 90_000 });
-      if (workerPicture) {
-        await checkpoint('select-high-quality');
-        await menu.getByRole('button', { name: 'Settings', exact: true }).click({ timeout: 10_000 });
-        const settings = page.locator('[data-screen="settings"]');
-        await settings.getByRole('tab', { name: 'Video', exact: true }).click({ timeout: 10_000 });
-        await settings.getByRole('button', { name: 'High quality', exact: true }).click({ timeout: 10_000 });
-        await page.keyboard.press('Escape');
-        await continueButton.waitFor({ state: 'visible', timeout: 10_000 });
-      }
       if (forceLocal) {
         const fallback = await page.evaluate(() => ({ injected: window.__sfContinueConstructorFault === true,
           adapter: window.SF.ctx.simLane }));
@@ -528,29 +447,14 @@ async function verify() {
         }
       });
       evidence.before = await readStatus(page);
-      if (workerPicture) {
-        assert(evidence.before.workerOpeningPreferred, 'isolated source overlay did not select the worker picture route');
-        assert(evidence.before.video?.preset === 'high' && evidence.before.video.graph,
-          'High quality must enable the render graph for worker presentation');
-      }
       evidence.titleStatus = await menu.locator('[data-role="title-status"]').textContent();
       if (impactPlan) await installPreparedImpactObserver(page);
-      if (workerHeapUsage) await page.evaluate(() => {
-        window.SF.state.render.traceAdventureAssetMemory = true;
-        globalThis.__SF_WINDOW_RECOVERY_IBL_DIAG__ = true;
-      });
-      if (memoryInfra && !pictureFault) {
-        await startMemoryTrace();
-        await publishReport();
-      }
       await checkpoint('continue-click');
       await continueButton.click({ timeout: 30_000 });
 
       await checkpoint('authored-flight-and-native-advance');
       let firstCommit;
       let undocked = false;
-      let lastPictureStage;
-      const sampledPreparationHeaps = new Set();
       const deadline = Date.now() + flightTimeoutMs;
       if (impactPlan) {
         evidence.stage = 'prepared-first-playable-release';
@@ -564,50 +468,6 @@ async function verify() {
       while (!impactPlan && Date.now() < deadline) {
         const current = await readStatus(page);
         evidence.last = current;
-        const pictureStage = current.workerPicture?.status?.status;
-        const preparation = current.workerPicture?.observation;
-        const phase = preparation?.stage === 'picture-preparation' ? preparation.details?.phase : null;
-        if (workerHeapUsage && (phase === 'link-display-program' || phase === 'await-first-submission')
-            && !sampledPreparationHeaps.has(phase) && pictureStage === 'staging') {
-          sampledPreparationHeaps.add(phase);
-          const sample = { phase, tick: current.tick };
-          (evidence.preSubmitWorkerHeaps ??= []).push(sample);
-          try {
-            Object.assign(sample, await sampleIsolatedElectronWorkerHeaps(isolatedLaunch.userDataDir, page.url()));
-          } catch (error) {
-            sample.unavailable = String(error?.message ?? error);
-          }
-          await publishReport();
-        }
-        if (memoryTrace && !memoryCompletion) {
-          const picture = current.workerPicture;
-          if (picture?.gpuHandoffs?.some(handoff => handoff.windowParkedAtMs != null)) {
-            if (pictureStage === 'staging' || pictureStage === 'parking-window') {
-              await captureMemoryCheckpoint('window-gpu-park');
-            }
-            const saved = current.continuePicture?.picture;
-            if (pictureStage === 'worker' && picture.isOnWorkerCanvas && saved
-                && picture.held?.coverageTick === saved.tick && picture.held?.epoch === saved.epoch
-                && picture.held?.admissionGeneration === saved.admission
-                && picture.held?.playerId === saved.playerId
-                && picture.held?.cameraFrame?.playerGeneration === saved.playerGeneration
-                && picture.held?.cameraFrame?.sectorId === saved.sectorId
-                && picture.held?.cameraFrame?.enterSerial === saved.enterSerial) {
-              await captureMemoryCheckpoint('first-exact-worker-mount');
-              await finishMemoryTrace();
-            }
-          }
-        }
-        const mounted = workerPicture && pictureStage === 'worker'
-          && await sampleProcessRoles('worker-mounted');
-        const retired = workerPicture && current.workerPicture?.gpuHandoffs?.some(handoff => handoff.workerRetiredAtMs != null)
-          && await sampleProcessRoles('worker-retired');
-        if (workerPicture && pictureStage && pictureStage !== lastPictureStage) {
-          lastPictureStage = pictureStage;
-          await publishReport();
-        } else if (mounted || retired) {
-          await publishReport();
-        }
         const error = current.events.find(event => event.name === 'save:error');
         if (current.failure || error) throw new Error(current.failure || `save: ${error.payload.reason}`);
         if (current.docked && !undocked) {
@@ -618,26 +478,21 @@ async function verify() {
             evidence.undocked = true;
           }
         }
-        const presented = workerPicture ? current.workerPicture?.active?.presentationSequence : current.worldSubmitted;
-        const firstPresented = workerPicture ? firstCommit?.workerPicture?.active?.presentationSequence
-          : firstCommit?.worldSubmitted;
+        const presented = current.worldSubmitted;
+        const firstPresented = firstCommit?.worldSubmitted;
         if (current.mode === 'flight' && current.combat
             && current.combat.epoch > (evidence.before.combat?.epoch ?? 0)
             && current.combat.tick > expected.motion.tick
             && current.line?.attachmentId === attachmentId
-            && current.bootVisible === false && presented > 0
-            && (!workerPicture || (current.workerPicture.isOnWorkerCanvas && !current.workerPicture.covered
-              && current.workerPicture.active.coverageTick > expected.motion.tick))) {
+            && current.bootVisible === false && presented > 0) {
           if (!firstCommit) {
             firstCommit = current;
             evidence.samples.push(current);
-            if (workerPicture) await publishReport();
           } else if (current.combat.epoch === firstCommit.combat.epoch
               && current.combat.tick > firstCommit.combat.tick
               && presented > firstPresented
               && JSON.stringify(current.player?.pos) !== JSON.stringify(firstCommit.player?.pos)
-              && (workerPicture ? current.workerPicture.active.coverageTick > firstCommit.workerPicture.active.coverageTick
-                : await page.evaluate(flightReadyInPage))) {
+              && await page.evaluate(flightReadyInPage)) {
             evidence.samples.push(current);
             break;
           }
@@ -665,21 +520,11 @@ async function verify() {
       assert.equal(active.line.target?.type, expected.line.targetType);
       assert.equal(active.line.target?.marker, expected.line.targetMarker);
       assert(Math.abs(active.line.restLength - expected.line.restLength) < 0.001, 'unexpected restored Line length');
-      if (workerPicture) checkWorkerPicture(active);
-      if (workerHeapUsage) {
-        try {
-          evidence.workerHeapUsage = await sampleIsolatedElectronWorkerHeaps(isolatedLaunch.userDataDir, page.url());
-        } catch (error) {
-          evidence.workerHeapUsage = { unavailable: String(error?.message ?? error) };
-        }
-        await publishReport();
-      }
-
       if (beamPlan) {
         evidence.stage = 'prepared-public-beam';
         await exercisePreparedBeam(page, output);
       }
-      if (!impactPlan && !beamPlan && !pictureFault) {
+      if (!impactPlan && !beamPlan) {
         evidence.stage = 'flight-screenshot';
         if (await captureProof('flight.png')) evidence.screenshot = 'flight.png';
         if (nativeHiddenWindow) await publishReport();
@@ -692,23 +537,6 @@ async function verify() {
         evidence.stage = 'worker-fault-restart-and-continue';
         await restartAfterWorkerFault(page, output);
       }
-      if (pictureFault) {
-        evidence.stage = 'picture-worker-fault-and-window-recovery';
-        evidence.pictureFault = { before: active };
-        if (memoryInfra) {
-          await startMemoryTrace();
-          await captureMemoryCheckpoint('before-picture-fault');
-        }
-        const observeRecoveryMemory = memoryTrace ? row => {
-          if (row.rebuildSucceeded !== true) return;
-          void captureMemoryCheckpoint('window-rebuild-settled').catch(() => {});
-          if (row.covered && row.worldSubmitted > active.worldSubmitted) {
-            void captureMemoryCheckpoint('first-covered-window-submission').catch(() => {});
-          }
-        } : undefined;
-        await exercisePictureWorkerFault(page, output, evidence.pictureFault, publishReport, observeRecoveryMemory, { packetHandback });
-        await finishMemoryTrace();
-      }
       if (evidence.rendererCrash) return;
       assert(!evidence.nativeCaptureErrors?.length, 'The hidden compositor did not produce all required pictures');
       evidence.pass = true;
@@ -718,7 +546,6 @@ async function verify() {
   } catch (error) {
     evidence.error = String(error?.stack ?? error);
     await publishReport();
-    await finishMemoryTrace();
     if (evidence.rendererCrash) {
       evidence.pass = false;
       evidence.stage = evidence.rendererCrash.stage;
@@ -740,7 +567,6 @@ async function verify() {
     }
   } finally {
     page?.off('crash', onRendererCrash);
-    await finishMemoryTrace();
     if (electronApp) {
       try {
         if (nativeHiddenWindow) {
@@ -764,62 +590,6 @@ async function verify() {
   }
   console.log(JSON.stringify({ output, pass: evidence.pass, stage: evidence.stage, error: evidence.error }, null, 2));
   if (!evidence.pass) process.exitCode = 1;
-}
-
-async function connectIsolatedElectronCdp(userDataDir) {
-  const address = await readFile(path.join(userDataDir, 'DevToolsActivePort'), 'utf8');
-  const [port, endpoint] = address.trim().split(/\r?\n/);
-  if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535
-      || !/^\/devtools\/browser\/[a-f0-9-]{36}$/i.test(endpoint)) {
-    throw new Error('Isolated Electron profile has no valid loopback browser DevTools endpoint');
-  }
-  const { RawCdpSession } = await import('./lib/rawCdpLifecycleBrowser.mjs');
-  return RawCdpSession.connect(`ws://127.0.0.1:${port}${endpoint}`, { timeoutMs: 2_500 });
-}
-
-async function sampleIsolatedElectronWorkerHeaps(userDataDir, pageUrl) {
-  const origin = new URL(pageUrl).origin;
-  const session = await connectIsolatedElectronCdp(userDataDir);
-  try {
-    const { targetInfos } = await session.send('Target.getTargets');
-    const workers = targetInfos.filter(target => target.type === 'worker' && target.url.startsWith(origin + '/'));
-    const roles = RUNTIME_WORKERS.filter(worker => worker.id === 'simLane');
-    const at = new Date().toISOString();
-    const rows = await Promise.all(roles.map(async ({ id, source, output }) => {
-      const matching = workers.filter(target => {
-        const pathname = new URL(target.url).pathname;
-        return pathname === '/' + source || pathname === '/' + output;
-      });
-      if (matching.length !== 1) return { role: id, targets: matching.length };
-      const target = matching[0];
-      let sessionId;
-      try {
-        ({ sessionId } = await session.send('Target.attachToTarget', { targetId: target.targetId, flatten: true }));
-        if (!sessionId) throw new Error('Worker CDP session missing');
-        return { role: id, url: target.url, ...await session.send('Runtime.getHeapUsage', {}, sessionId) };
-      } catch (error) {
-        return { role: id, url: target.url, unavailable: String(error?.message ?? error) };
-      } finally {
-        if (sessionId) await session.send('Target.detachFromTarget', { sessionId }).catch(() => {});
-      }
-    }));
-    return { at, rows };
-  } finally {
-    await session.close();
-  }
-}
-
-async function startIsolatedElectronMemoryTrace(userDataDir) {
-  const { startAdventureChromeMemoryTrace } = await import('./lib/adventureChromeMemoryTrace.mjs');
-  return startAdventureChromeMemoryTrace({
-    async newBrowserCDPSession() {
-      const session = await connectIsolatedElectronCdp(userDataDir);
-      const events = new EventEmitter();
-      session.on('event', (method, params) => events.emit(method, params));
-      return { once: events.once.bind(events), off: events.off.bind(events),
-        send: session.send.bind(session), detach: session.close.bind(session) };
-    },
-  });
 }
 
 async function restartAfterWorkerFault(page, output) {
@@ -1297,22 +1067,17 @@ async function exerciseLine(page, restored, captureFrame, publishReport) {
   await page.keyboard.down('w');
   await page.keyboard.down('d');
   try {
-    await page.waitForFunction(({ id, generation, start, workerPicture }) => {
+    await page.waitForFunction(({ id, generation, start }) => {
       const { state } = window.SF;
       const line = state.render.combatLine?.tether;
       const intent = state.flightRuntime?.angularIntent;
-      const workerDraw = state.render.workerPicture?.receipt;
-      const displayed = workerDraw?.lineFrame?.attachment;
       return line?.targetId === id && line?.targetGeneration === generation
-        && intent?.active === true && ['orbit-assist', 'swing-carry'].includes(intent.kind) && intent.tick > start
-        && (!workerPicture || (workerDraw?.coverageTick > start && displayed?.targetId === id
-          && displayed.targetGeneration === generation));
-    }, { id: target, generation, start: restored.tick, workerPicture }, { timeout: 9000 });
+        && intent?.active === true && ['orbit-assist', 'swing-carry'].includes(intent.kind) && intent.tick > start;
+    }, { id: target, generation, start: restored.tick }, { timeout: 9000 });
     orbit.orbit = await page.evaluate(() => {
       const { state } = window.SF;
       const line = state.render.combatLine.tether;
-      return { intent: { ...state.flightRuntime.angularIntent }, player: line.source.pos, payload: line.target.pos,
-        worker: state.render.workerPicture?.receipt };
+      return { intent: { ...state.flightRuntime.angularIntent }, player: line.source.pos, payload: line.target.pos };
     });
     await captureFrame('orbit.png');
     if (nativeHiddenWindow) await publishReport();
@@ -1329,20 +1094,16 @@ async function exerciseLine(page, restored, captureFrame, publishReport) {
   }, { id: target, generation, start: restored.tick }, { timeout: 9000 });
   orbit.throw = await consumePageConditionValue(acceptedThrow);
   if (nativeHiddenWindow) await publishReport();
-  const submittedThrow = await page.waitForFunction(({ releaseId, workerPicture }) => {
+  const submittedThrow = await page.waitForFunction(({ releaseId }) => {
     const { state } = window.SF;
     const render = state.render;
     const accepted = window.__sfRuntimeLineExercise.throws.find(({ event }) => event.releaseId === releaseId);
     if (!accepted || render.combatLine?.tether) return false;
-    if (workerPicture) {
-      const receipt = render.workerPicture?.receipt;
-      return receipt?.coverageTick >= accepted.event.tick && receipt.lineFrame?.attachment === null && receipt;
-    }
-    if (render.workerPictureRecovering || render.contextRecovery?.pending
+    if (render.contextRecovery?.pending
       || render.renderer?.getContext?.()?.isContextLost() !== false
       || render.worldSubmittedFrames <= accepted.worldSubmitted || state.tick <= accepted.event.tick) return false;
     return { tick: state.tick, worldSubmitted: render.worldSubmittedFrames };
-  }, { releaseId: orbit.throw.releaseId, workerPicture }, { timeout: 9000 });
+  }, { releaseId: orbit.throw.releaseId }, { timeout: 9000 });
   orbit.throwPicture = await consumePageConditionValue(submittedThrow);
   await captureFrame('throw.png');
   if (nativeHiddenWindow) await publishReport();
@@ -1406,27 +1167,9 @@ async function readStatus(page) {
         veilHeld: state.render.flightVeilHoldsSim ?? null, workerClockRequested: lane?.workerClockRequested ?? null,
         worker: lane?.workerClockLastDiagnostics?.continueAdmission ?? null } : null,
       worldSubmitted: state?.render?.worldSubmittedFrames ?? 0,
-      windowKtx2ParkTrim: render?.windowKtx2ParkTrim ?? null,
-      windowParkCacheTrim: render?.windowParkCacheTrim ?? null,
-      windowGpuBackingPark: render?.windowGpuBackingPark ?? null,
-      workerOpeningPreferred: render?.workerOpeningPreferred === true,
       video: state?.settings?.video ? { preset: state.settings.video.qualityPreset,
         graph: state.settings.video.renderGraph === true, scale: state.settings.video.renderScale,
         devicePixelRatio: window.devicePixelRatio } : null,
-      workerPicture: render?.workerPictureStatus ? {
-        status: render.workerPictureStatus,
-        held: continuePicture?.workerSubmission?.picture,
-        heldSequence: continuePicture?.workerSubmission?.sequence,
-        active: render.workerPicture?.receipt,
-        isOnWorkerCanvas: canvas?.isConnected && canvas.getClientRects().length > 0
-          && canvas !== render.renderer?.domElement && render.windowGpuParked === true,
-        covered: Boolean(document.querySelector('#sf-world-hold, #sf-focus-pause')),
-        observation: render.workerPictureObservation,
-        assetMemory: render.workerPictureAssetMemory,
-        gpuHandoffs: render.workerPictureGpuHandoffs,
-        lifecycle: sf.loop?.getLifecycleState?.(),
-        documentHidden: document.hidden,
-      } : null,
       line: line ? { attachmentId: line.attachmentId, sourceId: line.sourceId, sourceGeneration: line.sourceGeneration,
         targetId: line.targetId, targetGeneration: line.targetGeneration, restLength: line.restLength, epoch: line.worldEpoch,
         target: target ? { generation: target.occupantGeneration, type: target.type, marker: target.data?.fixtureMarker } : null,
@@ -1448,7 +1191,7 @@ async function readStatus(page) {
       failure: terminal?.innerText?.trim().slice(0, 600) || visualFail?.[0] || null,
     };
   });
-  if (!workerPicture && !nativeHiddenWindow) return read;
+  if (!nativeHiddenWindow) return read;
   let timer;
   try {
     return await Promise.race([read, new Promise((_, reject) => {
@@ -1460,29 +1203,5 @@ async function readStatus(page) {
     })]);
   } finally {
     clearTimeout(timer);
-  }
-}
-
-function checkWorkerPicture(active) {
-  const { held, heldSequence, active: receipt, status, isOnWorkerCanvas, covered } = active.workerPicture;
-  assert(status.status === 'worker' && isOnWorkerCanvas && !covered,
-    'Continue did not display an uncovered worker frame');
-  const stage = active.continuePicture.picture;
-  assert.equal(held.coverageTick, expected.motion.tick);
-  assert.equal(held.presentationSequence, heldSequence);
-  assert(receipt.coverageTick > held.coverageTick && receipt.presentationSequence > heldSequence,
-    'Continue stayed on the exact saved receipt instead of advancing');
-  for (const draw of [held, receipt]) {
-    assert.equal(draw.epoch, stage.epoch);
-    assert.equal(draw.admissionGeneration, stage.admission);
-    assert.equal(draw.playerId, stage.playerId);
-    assert.equal(draw.cameraFrame.playerGeneration, stage.playerGeneration);
-    assert.equal(draw.cameraFrame.sectorId, stage.sectorId);
-    assert.equal(draw.cameraFrame.enterSerial, stage.enterSerial);
-    const line = draw.lineFrame.attachment;
-    assert.equal(line.attachmentId, expected.line.attachmentId);
-    assert.equal(line.remote, false);
-    assert.equal(line.targetId, active.line.targetId);
-    assert.equal(line.targetGeneration, active.line.targetGeneration);
   }
 }

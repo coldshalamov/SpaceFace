@@ -1026,8 +1026,7 @@ function neutralAutoTargetVector() {
 export function shouldNeutralizeFlightInput(state, modalActive = false) {
   const stack = state && state.ui && state.ui.screenStack;
   return !state || state.mode !== 'flight' || !!(stack && stack.length)
-    || modalActive === true || !!(state.input && state.input.blocked) || state.render?.contextRecovery?.simPaused === true
-    || state.render?.workerPictureRecovering === true;
+    || modalActive === true || !!(state.input && state.input.blocked) || state.render?.contextRecovery?.simPaused === true;
 }
 
 function writeAutoTargetVector(
@@ -1178,8 +1177,6 @@ export function displayedPlayerLine(state) {
 }
 
 export function captureDisplayedLineIdentity(state) {
-  const picture = state?.render?.workerPicture;
-  if (picture) return picture.receipt?.lineFrame?.attachment ?? null;
   const line = displayedPlayerLine(state);
   if (state?.render?.combatLine?.managed !== true) return captureLineIdentity(state);
   if (!line) return null;
@@ -1202,7 +1199,7 @@ export function flightKeyDownDescriptor(state, e, aimSample) {
     timeStamp: e.timeStamp,
     capturedAt: eventCaptureWallMs(e),
     blocked: modalInputActive() || isTextEntryTarget(e.target) || isUiCommandTarget(e.target)
-      || state?.render?.contextRecovery?.simPaused === true || state?.render?.workerPictureRecovering === true,
+      || state?.render?.contextRecovery?.simPaused === true,
   };
   if (!d.blocked && !d.repeat && actionForCode(state, d.code) === 'tether') {
     d.tetherAttachment = captureDisplayedLineIdentity(state);
@@ -1329,8 +1326,7 @@ function projectMouseAim(host, state) {
 }
 
 export function domPointerMoveEvent(host, d = {}) {
-  if (!host || host.state?.render?.workerPictureRecovering === true
-    || !Number.isFinite(d.clientX) || !Number.isFinite(d.clientY)) return;
+  if (!host || !Number.isFinite(d.clientX) || !Number.isFinite(d.clientY)) return;
   const geometry = centeredPointer();
   if (host.state && host.state.input && host.state.input.autoFire) {
     if (d.neutralize === true || d.uiCommand === true) return;
@@ -1370,7 +1366,7 @@ export function domPointerMoveEvent(host, d = {}) {
 }
 
 export function domMouseDownEvent(host, d = {}) {
-  if (!host || host.state?.render?.workerPictureRecovering === true) return;
+  if (!host) return;
   domPointerMoveEvent(host, d);
   if (d.offCanvas === true || (!host._canvas && d.uiCommand === true)) {
     host._m0 = false; host._m1 = false; host._m2 = false; host._lineMouseDown = null;

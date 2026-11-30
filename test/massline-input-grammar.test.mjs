@@ -441,38 +441,18 @@ test('keyboard, pad and touch taps bind the displayed Line and reject a recycled
   }
 });
 
-test('the visible worker picture owns Line identity and displayed camera sampling', t => {
-  const saved = { ...MASSLINE2_FLAGS };
-  t.after(() => Object.assign(MASSLINE2_FLAGS, saved));
-  MASSLINE2_FLAGS.enabled = true;
+test('the native window route owns Line identity and displayed camera sampling', () => {
   const state = makeState();
   const windowLine = {
     attachmentId: 'att_000001', sourceId: 'p', sourceGeneration: 1, targetId: 'rock', targetGeneration: 2,
     worldEpoch: 3, remote: false,
   };
-  const receiptLine = { ...windowLine, attachmentId: 'att_000002', targetGeneration: 4 };
-  const cameraFrame = { eyeX: 20, aspect: 2 };
-  const painted = { submittedPicture: true, displayed: true, selected: { targetId: 'rock', occupantGeneration: 4 } };
-  let receipt = { lineFrame: { attachment: receiptLine }, cameraFrame };
   state.camera = { eyeX: 10 };
-  state.render = {
-    combatLine: { managed: true, tether: windowLine },
-    workerPicture: { get receipt() { return receipt; } },
-    getSubmittedLineMark: () => painted,
-  };
-  const press = () => flightKeyDownDescriptor(state, { code: 'KeyF' });
-  assert.deepEqual(press().tetherAttachment, receiptLine);
-  assert.equal(sampleLaneCameraFrame(state, 3), cameraFrame);
-  receipt = { ...receipt, lineFrame: { attachment: null } };
-  assert.equal(press().tetherAttachment, null);
-  assert.equal(press().tetherPreview, painted);
-  receipt = null;
-  assert.equal(captureDisplayedLineIdentity(state), null);
-  assert.equal(sampleLaneCameraFrame(state, 3), null);
-  delete state.render.workerPicture;
+  state.render = { combatLine: { managed: true, tether: windowLine } };
   assert.deepEqual(captureDisplayedLineIdentity(state), windowLine);
-  assert.equal(sampleLaneCameraFrame(state, 3).eyeX, 10);
-  assert.equal(sampleLaneCameraFrame(state, 3).aspect, 3);
+  const frame = sampleLaneCameraFrame(state, 3);
+  assert.equal(frame.eyeX, 10);
+  assert.equal(frame.aspect, 3);
 });
 
 test('Adventure camera residency receives one origin-scoped frame for the same player and sector entry', () => {
@@ -502,30 +482,6 @@ test('Adventure camera residency receives one origin-scoped frame for the same p
     applyLaneCameraFrame(authority, { ...stamp, ...changes });
     assert.equal(authority.camera.fieldRunwayFrame, accepted);
   }
-});
-
-test('a blank worker picture recovery does not arm a held key or mouse press', () => {
-  const host = makeInput();
-  const state = makeState();
-  host.state = state;
-  state.render = { workerPictureRecovering: true };
-  assert.equal(shouldNeutralizeFlightInput(state), true);
-  const down = flightKeyDownDescriptor(state, { code: 'KeyW' });
-  assert.equal(down.blocked, true);
-  host.ingestLaneDomEvent(down);
-  host.ingestLaneDomEvent({ type: 'mousedown', button: 0, clientX: 10, clientY: 20, neutralize: true });
-  assert.equal(host._m0, false);
-  assert.equal(host._screen.active, false);
-  step(host, state);
-  state.render.workerPictureRecovering = false;
-  host.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code: 'KeyW', repeat: true }));
-  step(host, state);
-  assert.equal(state.input.moveZ, 0);
-  assert.equal(state.input.fire, false);
-  host.ingestLaneDomEvent({ type: 'keyup', code: 'KeyW', pressed: false });
-  host.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code: 'KeyW' }));
-  step(host, state);
-  assert.notEqual(state.input.moveZ, 0);
 });
 
 test('a keyboard hold reaches the sim-time threshold and cannot reel a replacement Line', () => {
