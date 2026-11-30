@@ -71,10 +71,9 @@ export async function runBootstrapScene(state, helpers, bus, registry, options =
   }
 }
 
-// FIRST HOUR (world lead, 2026-11-21; director ruling + R16): a new Adventure game opens in sight of
-// the harbour. The pilot is seated at rest on the start sector's authored opening seat (Helios
-// Station ~340 WU ahead, up-screen). The first live frame keeps ordinary chase framing on the ship
-// and the loose rock; the former wide establishing push-in made the opening read as a trailer shot.
+// FIRST HOUR: a new Adventure game opens inside the working harbour picture. The pilot is seated at
+// rest on the start sector's authored opening seat, close enough that lit Helios and its berth lane
+// stand behind the loose rock in ordinary chase framing — no wide trailer shot, no camera handoff.
 export function seatOpeningPilot(state, world, player) {
   if (!state || !world || !player || !player.pos) return false;
   const sectorId = state.world && state.world.currentSectorId;
