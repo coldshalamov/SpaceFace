@@ -950,3 +950,19 @@ export function createRuntimeWitness({ nowMs = () => Date.now(), readSample, rea
     stop,
   };
 }
+
+// Inert 1 Hz flight recorder for player bundles (SF_DEV=false): no ring, no
+// interval, no window hook — the probe surface is absent, never sampled.
+export function createInertRuntimeWitness() {
+  return {
+    schema: RUNTIME_WITNESS_SCHEMA,
+    snapshot: () => null,
+    cameraSnapshot: () => ({ available: false, reason: 'dev-only' }),
+    observe: () => null,
+    recent: () => [],
+    verdict: () => ({}),
+    explain: () => '',
+    startClock: () => false,
+    stop() {},
+  };
+}

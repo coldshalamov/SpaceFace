@@ -11,7 +11,6 @@ import { shipDisplayName } from '../../data/ships.js';
 import { requestCodexTab } from '../codexRequests.js';
 import { coreText } from '../localizedCoreCopy.js';
 import { canQuit, requestQuit } from '../quitGame.js';
-import { IS_DEV } from '../../core/devMode.js';
 import { el, words, settle, stamp, reducedMotion, cue } from '../kit/index.js';
 import { isSaveSlotId, selectLatestOccupiedSlot } from '../../save/saveSlotIdentity.js';
 import { isTitleSaveReadFailure, saveErrorText } from '../saveFeedback.js';
@@ -351,7 +350,7 @@ export const TITLE_LAB_ACTIONS = Object.freeze(['swarmSetup', 'archive', 'circui
 /** The dev switch for the lab verbs: a dev build AND an explicit ask (`?titleLab=1`, or
  *  localStorage `sf.titleLab` = '1'). A player build never shows them. */
 export function titleLabOpen(host = globalThis) {
-  if (!IS_DEV) return false;
+  if (!(typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) return false;
   try {
     if (/[?&]titleLab=1(?:&|$)/.test(String(host.location?.search || ''))) return true;
   } catch (_) { /* no location */ }

@@ -6,6 +6,10 @@
 // "where did the frame go, and what did the ship do". The per-frame path reuses one value
 // object and caller-owned fence/lane scratch; only trace export, the 1 Hz overlay and rare
 // timeline events allocate.
+//
+// Player bundles ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)=false) get the inert recorder below: no rings, no overlay, no
+// hotkeys, no window hook — and nothing is stored on state, so the sim lane's per-reply
+// noteWorkerReply hook skips too.
 
 import { CREDITS } from '../data/credits.js';
 
@@ -325,8 +329,26 @@ export function createSimGapGate(schedule, startMs = nowMs()) {
   };
 }
 
+export function createInertFrameTruth() {
+  return {
+    __frameTruthV1: true,
+    startedAtMs: 0,
+    startedAtEpochMs: 0,
+    overlayVisible: false,
+    extraProviders: [],
+    fenceProvider: null,
+    note: '',
+    noteEvent() {},
+    setOverlayVisible() {},
+    ingestFrame() {},
+    noteWorkerReply() {},
+    exportJSON() { return {}; },
+  };
+}
+
 export function ensureFrameTruth(state) {
   if (state && state.frameTruth && state.frameTruth.__frameTruthV1) return state.frameTruth;
+  if (!(typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) return createInertFrameTruth();
   if (!state || typeof state !== 'object') throw new TypeError('ensureFrameTruth requires state');
 
   const recorder = {

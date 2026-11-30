@@ -1,17 +1,25 @@
-// src/core/devMode.js – shared, build-time-foldable dev-mode flag.
+// src/core/devMode.js – the one dev flag: SF_DEV. Every piece of dev-only work
+// (recorders, rings, census, journals/traces, probe hooks, agent hotkeys,
+// diagnostic logging) is gated behind it, so the player bundle can dead-code
+// eliminate all of it while the dev build keeps every tool.
 //
-// Production bundles define __SPACEFACE_PRODUCTION__ = 'true' (scripts/build-bundle.mjs) and run a
-// drop-labels / dead-code pass, so this resolves to a literal `false` and anything gated behind it
-// is stripped. Dev (browser raw + Electron dev + Node test) leaves it true. This mirrors the exact
-// logic main.js has historically used for SF_DEBUG, but exposes it as a single imported constant so
-// UI layers (the Sandbox screen, the main-menu button) don't each re-derive it.
+// Player bundles define __SPACEFACE_DEV__ = false (scripts/build-bundle.mjs,
+// and the classic-worker build in scripts/lib/retailRuntimeWorkers.mjs), so
+// this resolves to a literal `false` there. The zero-build dev path (browser
+// raw modules + Electron dev + Node test) leaves the identifier undefined and
+// reads it true from the environment. IS_DEV is kept as the historical alias.
 //
-// DO NOT use this to fork gameplay. The one game path contract (ARCHITECTURE) holds: a dev-only
-// surface that helps a human reach mid-game features for testing is not gameplay forking, but it
-// must never ship in build/web.
+// DO NOT use this to fork gameplay. The one game path contract (ARCHITECTURE)
+// holds: a dev-only surface that helps a human reach mid-game features for
+// testing is not gameplay forking, but it must never ship in build/web — and
+// the sim must not branch on it in a way that changes state (check:sim must
+// match in both flag states).
 
-const IS_DEV = typeof __SPACEFACE_PRODUCTION__ !== 'undefined'
-  ? !__SPACEFACE_PRODUCTION__
-  : (typeof process === 'undefined' || !process.env || process.env.NODE_ENV !== 'production');
+const devFromEnv = (typeof process === 'undefined' || !process.env || process.env.NODE_ENV !== 'production');
 
-export { IS_DEV };
+const SF_DEV = typeof __SPACEFACE_DEV__ !== 'undefined'
+  ? !!__SPACEFACE_DEV__
+  : devFromEnv;
+
+export { SF_DEV };
+export { SF_DEV as IS_DEV };

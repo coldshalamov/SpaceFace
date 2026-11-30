@@ -39,6 +39,12 @@ export async function buildRetailRuntimeWorkers({ esbuild, root, outdir }) {
       format: spec.format, platform: 'browser', target: [...RETAIL_BROWSER_TARGETS],
       minify: true, treeShaking: true, sourcemap: false, legalComments: 'none',
       metafile: true, logLevel: 'warning',
+      // Same build-time flags as the main bundle (scripts/build-bundle.mjs):
+      // the one dev flag and the production marker, so worker code folds identically.
+      define: {
+        __SPACEFACE_PRODUCTION__: 'true',
+        __SPACEFACE_DEV__: 'false',
+      },
     });
     if (result.errors.length) throw new Error(`Runtime worker build failed: ${spec.id}`);
     for (const output of Object.values(result.metafile.outputs)) {

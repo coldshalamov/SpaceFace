@@ -1,5 +1,4 @@
 import { beginWorldFrame, getWorldFrame, noteWorldLayer, setWorldClockPublishTarget, worldPhase, worldTime } from './worldFrame.js';
-import { IS_DEV } from '../core/devMode.js';
 import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLifecycle.js';
 import { rigidBatchDepthProvenOff, subscribeRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
 import { renderPackagePilotForSourceUrl } from './renderPackageManifest.js';
@@ -3282,8 +3281,8 @@ export function serviceRenderMeshResidency(owner, frameDt) {
   settleRebuildBridges(owner, frameDt);
   // The census answers "what does the player see and hit" independent of which residency lane
   // ran this frame — it must keep refreshing through holds and defer windows alike.
-  // Player bundles skip it (IS_DEV=false): no per-sample entity sweep, no census state.
-  if (IS_DEV && owner) {
+  // Player bundles skip it ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)=false): no per-sample entity sweep, no census state.
+  if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && owner) {
     owner._streamCensusS = (Number(owner._streamCensusS) || 0) - (Number.isFinite(frameDt) ? Math.max(0, frameDt) : 0);
     if (owner._streamCensusS <= 0) {
       owner._streamCensusS = STREAM_CENSUS_SECONDS;
@@ -36153,7 +36152,7 @@ export const render = {
         flightFootagePresentHook(this.renderer?.domElement || this.state.render.canvas);
       } catch { /* optional footage capture must not break presentation */ }
     }
-    if (IS_DEV) globalThis.__SF_WORLD_DRAW_WITNESS__?.(this.state.render);
+    if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) globalThis.__SF_WORLD_DRAW_WITNESS__?.(this.state.render);
     return true;
   },
 

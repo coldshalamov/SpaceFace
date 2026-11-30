@@ -7,7 +7,7 @@
 // that adds the dev-only /__shot screenshot sink the browser path uses for headless captures.
 // `npm run check:launch-policy` enforces that both launchers share that module.
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { join, resolve as resolvePath } from 'node:path';
 import { writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -18,13 +18,21 @@ const { resolveMountedUserContentDir } = require('./scripts/lib/userContentStore
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.argv[2] || process.env.PORT || 8123);
+// Player-build route (PLAYER-BUILD-1): serve the lean bundle in build/web instead of the
+// raw source tree, exactly like a packaged install. Explicit-only; default stays dev.
+const playerWebRoot = (() => {
+  const override = String(process.env.SPACEFACE_WEB_ROOT || '').trim();
+  if (!override) return null;
+  return resolvePath(ROOT, override);
+})();
+const SERVE_ROOT = playerWebRoot || ROOT;
 // Historical source overlays are probe-only. The explicit flag keeps an inherited manifest
 // environment variable from changing an ordinary browser/dev launch.
 const sourceOverlay = process.env.SPACEFACE_PROBE_SOURCE_OVERLAY === '1'
   ? String(process.env.SPACEFACE_BASELINE_SOURCE_MANIFEST || '').trim() || null
   : null;
 // Development source launches use the measured bundle. Production installs can omit its compiler.
-const devSimWorkerBundleEnabled = (process.env.SPACEFACE_DEV_SIM_WORKER_BUNDLE === '1'
+const devSimWorkerBundleEnabled = !playerWebRoot && (process.env.SPACEFACE_DEV_SIM_WORKER_BUNDLE === '1'
   || (process.env.SPACEFACE_DEV_SIM_WORKER_BUNDLE !== '0' && process.env.NODE_ENV !== 'production'))
   && process.env.SPACEFACE_PROBE_SOURCE_OVERLAY !== '1'
   && !String(process.env.SPACEFACE_BASELINE_SOURCE_MANIFEST || '').trim()
@@ -34,7 +42,7 @@ const devSimWorkerBundleEnabled = (process.env.SPACEFACE_DEV_SIM_WORKER_BUNDLE =
 let devSimWorkerBundleProvider = null;
 if (devSimWorkerBundleEnabled && !sourceOverlay) {
   const { createDevSimWorkerBundleProvider } = await import('./scripts/lib/devSimWorkerBundle.mjs');
-  devSimWorkerBundleProvider = createDevSimWorkerBundleProvider({ root: ROOT });
+  devSimWorkerBundleProvider = createDevSimWorkerBundleProvider({ root: SERVE_ROOT });
   devSimWorkerBundleProvider.prewarm().catch((error) => {
     console.error('[dev-sim-worker] asynchronous prewarm failed; current requests will rebuild, serve the last good bundle, or return 503:', error && (error.stack || error.message) || String(error));
   });
@@ -78,9 +86,11 @@ async function handleShot(req, res, { root }) {
 }
 
 const server = createGameServer({
-  root: ROOT,
+  root: SERVE_ROOT,
   async: true,
-  devDiagnostics: true,
+  devDiagnostics: !playerWebRoot,
+  // Player bundle bytes are immutable per build: pin them like a packaged install.
+  ...(playerWebRoot ? { appSourceImmutable: true } : {}),
   // Default to the real save directory rather than leaving the store unmounted. Previously only
   // launch-browser.mjs set SPACEFACE_PLAYER_STORE_DIR, so `npm start` served no store: every
   // /__spaceface_player_store request 404'd and saves silently fell back to origin-scoped
@@ -97,15 +107,17 @@ const server = createGameServer({
   }) || undefined,
   ...(sourceOverlay ? { sourceOverlay } : {}),
   ...(devSimWorkerBundleProvider ? { devSimWorkerBundleProvider } : {}),
-  extraRoutes: [
+  // The player route has no dev-only routes: no /__shot sink, no diagnostics.
+  // spaceface-release-build.json is answered by the shared server in both modes: packaged
+  // bytes when the bundle receipt exists, a synthesized dev receipt (env/git identity)
+  // otherwise — see scripts/lib/gameServer.cjs. No browser-only route here; the two hosts
+  // must not drift.
+  extraRoutes: playerWebRoot ? [] : [
     {
       test: (method, url) => method === 'POST' && url.startsWith('/__shot'),
       stateChanging: true,
       handle: handleShot,
     },
-    // spaceface-release-build.json is answered by the shared server: packaged bytes when the
-    // bundle receipt exists, a synthesized dev receipt (env/git identity) otherwise — see
-    // scripts/lib/gameServer.cjs. No browser-only route here; the two hosts must not drift.
   ],
 });
 
@@ -119,5 +131,7 @@ server.on('error', (error) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`SpaceFace dev server running -> http://127.0.0.1:${PORT}/`);
+  console.log(playerWebRoot
+    ? `SpaceFace player server running (bundle ${playerWebRoot}) -> http://127.0.0.1:${PORT}/`
+    : `SpaceFace dev server running -> http://127.0.0.1:${PORT}/`);
 });

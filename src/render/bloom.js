@@ -1533,7 +1533,7 @@ export function readProgramsCreatedOnGlass() {
   }
   return { programs: onGlassPrograms.programs, passes: onGlassPrograms.passes, rows };
 }
-if (typeof globalThis !== 'undefined' && !globalThis.__SF_LIVE_PROGRAMS__) globalThis.__SF_LIVE_PROGRAMS__ = readProgramsCreatedOnGlass;
+if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof globalThis !== 'undefined' && !globalThis.__SF_LIVE_PROGRAMS__) globalThis.__SF_LIVE_PROGRAMS__ = readProgramsCreatedOnGlass;
 
 // Programs already counted in renderer.info can still be linking. Three's draw path
 // never polls isReady() — gl.useProgram waits out the driver, which is the leftover
@@ -3332,14 +3332,14 @@ export function createBloom(renderer, width, height, instrumentation = null) {
         // Programs created inside this presented pass: each one is a compile the warm-up missed.
         // Counted and named in a small ring (globalThis.__SF_LIVE_PROGRAMS__()) so a probe can
         // prove 'no shader compiled while the world was live' or name the ones that did.
-        if (programsBefore != null && Array.isArray(info?.programs) && info.programs.length > programsBefore) {
+        if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && programsBefore != null && Array.isArray(info?.programs) && info.programs.length > programsBefore) {
           noteProgramsCreatedOnGlass(exactNewProgramKeys(programsBefore), info.programs.slice(programsBefore), elapsedMs, startedAt);
         }
         const warnMs = Number(renderer.userData && renderer.userData.spacefaceBrickWarnMs);
         const brick = elapsedMs > (Number.isFinite(warnMs) && warnMs > 0 ? warnMs : BRICK_WARN_MS);
         const grewGeometries = geometriesAfter != null && geometriesBefore != null
           && geometriesAfter > geometriesBefore;
-        if (brick) {
+        if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && brick) {
           brickSeq += 1;
           const brickNow = (typeof performance !== 'undefined' && typeof performance.now === 'function')
             ? performance.now() : Date.now();
@@ -3378,8 +3378,8 @@ export function createBloom(renderer, width, height, instrumentation = null) {
             brickSuppressed += 1;
           }
         }
-        if (brick || grewGeometries) rememberBloomGeometries(scene);
-        else if (bloomGeometryWalkIter) driveBloomGeometryWalk(scene, false);
+        if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && (brick || grewGeometries)) rememberBloomGeometries(scene);
+        else if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && bloomGeometryWalkIter) driveBloomGeometryWalk(scene, false);
       }
     }
   }

@@ -49,7 +49,6 @@ import {
   createSimCommandRing,
   pushLaneCommand,
 } from '../../scripts/lib/simCommandChannel.mjs';
-import { IS_DEV } from './devMode.js';
 import { createInputCommandSnapshotQueue } from './inputCommandSnapshot.js';
 import { readLocalTimeEffectsSnapshot, applyRemoteTimeEffectsSnapshot, setTimeEffectsGeneration } from './timeEffects.js';
 import { createSimLaneJournal, createLaneSabJournalArena } from './simLaneJournal.js';
@@ -426,7 +425,7 @@ export function resolveSimLaneFlags(search) {
   if (legacyRequested == null && typeof sessionStorage !== 'undefined') {
     try { legacyRequested = sessionStorage.getItem('sf.laneLegacy'); } catch (_) { /* storage gated */ }
   }
-  const legacy = IS_DEV && (legacyRequested === '1' || legacyRequested === 'true');
+  const legacy = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && (legacyRequested === '1' || legacyRequested === 'true');
   return {
     lane, sab, domainProfile, domainProfileRequested: requestedDomainProfile || null,
     simStall, legacy, warnings,
@@ -1961,7 +1960,7 @@ export function createSimLaneRuntime({
     setActivePoseFeed(poseFeed);
   }
 
-  // ---- dev forced-stall harness (IS_DEV): withhold ACKs, hold replies, densify replies --------
+  // ---- dev forced-stall harness ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)): withhold ACKs, hold replies, densify replies --------
   const laneForce = { withholdAcksUntilMs: 0, holdRepliesUntilMs: 0, padRows: 0 };
   const heldReplies = [];
   let heldReplyTimer = null;
@@ -1979,7 +1978,7 @@ export function createSimLaneRuntime({
       if (heldReplies.length && !laneClosed) scheduleHeldReplyRelease();
     }, wait + 1);
   }
-  if (typeof window !== 'undefined' && IS_DEV) {
+  if (typeof window !== 'undefined' && (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) {
     window.__SF_LANE_FLIGHT_TIMING__ = (startMs, endMs) => {
       if (laneClosed || !ready || !Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
       const seq = nextToken();
@@ -2205,7 +2204,7 @@ export function createSimLaneRuntime({
         ready = true;
         tracked.resolve?.(msg);
         startWorkerPump();
-        scheduleFreezeSample();
+        if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) scheduleFreezeSample();
       } else if (msg.kind === 'tickDone') {
         if (inFlight && inFlight.seq === msg.seq) releaseFlight(msg, inFlight);
         applyTickReplyTimed(msg);
@@ -3066,7 +3065,7 @@ export function createSimLaneRuntime({
       // production hot path unless a dev realm or the explicit
       // window.__SF_DEBUG_LANE__ latch asks for it.
       if ((!resume || resume.mirror) && typeof window !== 'undefined'
-        && (IS_DEV || window.__SF_DEBUG_LANE__ === true)) {
+        && ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) || window.__SF_DEBUG_LANE__ === true)) {
         const log = window.__SF_LANE_APPLIED || (window.__SF_LANE_APPLIED = []);
         for (const ev of msg.events) { if (ev && typeof ev.t === 'string') log.push(ev.t); }
         if (log.length > 96) log.splice(0, log.length - 96);
@@ -3468,9 +3467,9 @@ export function createSimLaneRuntime({
   const replyLagEpisodes = [];
   let coveredHoldSamples = 0;
   let openReplyLag = null;
-  if (typeof window !== 'undefined') window.__SF_FREEZE_LOG__ = freezeEpisodes;
+  if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof window !== 'undefined') window.__SF_FREEZE_LOG__ = freezeEpisodes;
   // Dev probe harness: block the worker for one turn of `ms` (an authoritative-step spike).
-  if (typeof window !== 'undefined' && IS_DEV) {
+  if (typeof window !== 'undefined' && (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) {
     window.__SF_INJECT_WORKER_STALL__ = (ms) => {
       if (laneClosed || !ready) return false;
       try { channel.post({ kind: 'laneInjectStall', ms: Number(ms) }); return true; } catch (_) { return false; }
@@ -3786,7 +3785,7 @@ export function createSimLaneRuntime({
         if (freezeEpisodes.length > FREEZE_EPISODE_LIMIT) {
           freezeEpisodes.splice(0, freezeEpisodes.length - FREEZE_EPISODE_LIMIT);
         }
-        if (typeof console !== 'undefined' && console.warn) {
+        if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof console !== 'undefined' && console.warn) {
           console.warn('[simLane] freeze episode opened', JSON.stringify(openFreeze.snapshot));
         }
       }
@@ -3823,7 +3822,7 @@ export function createSimLaneRuntime({
         workerApplyMaxWork = workerLastReplyWork
           ? { ...workerLastReplyWork, applyMs: workerApplyMs } : null;
       }
-      if (workerApplyMs > WORKER_SLOW_APPLY_CAPTURE_MS) {
+      if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && workerApplyMs > WORKER_SLOW_APPLY_CAPTURE_MS) {
         if (workerApplyMs > 100) workerApplyOver100++;
         if (workerSlowApplies.length >= WORKER_SLOW_APPLY_RING_N) workerSlowApplies.shift();
         // A slow apply is usually one listener, but a long tail of cheap replays looks the same in
@@ -4900,14 +4899,14 @@ export function createSimLaneRuntime({
       ? (poseShared && resolved.sab !== false ? 'shared' : 'transfer') : null,
     ...(poseChannel ? { posePort: poseChannel.port2 } : {}),
     legacyStopAndWait: laneLegacy,
-    directiveMarks: IS_DEV && (() => { try { return typeof sessionStorage !== 'undefined' && sessionStorage.getItem('sf.directiveMarks') === '1'; } catch (_) { return false; } })(),
+    directiveMarks: (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && (() => { try { return typeof sessionStorage !== 'undefined' && sessionStorage.getItem('sf.directiveMarks') === '1'; } catch (_) { return false; } })(),
     // E2 profiler: `?simProfile=1` asks the worker realm to measure per-system step time and
     // allocation and ride a bounded summary back on the reply (one per simulated second).
     systemProfile: (() => {
       try {
         return typeof globalThis !== 'undefined' && globalThis.location
           ? (new URLSearchParams(globalThis.location.search).get('simProfile') === '1'
-            || (IS_DEV && typeof localStorage !== 'undefined' && localStorage.getItem('sf.simProfile') === '1'))
+            || ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof localStorage !== 'undefined' && localStorage.getItem('sf.simProfile') === '1'))
           : false;
       } catch (_) { return false; }
     })(),

@@ -1374,6 +1374,6 @@ export function ensurePerfRuntime(state) {
   };
 
   state.perfRuntime = api;
-  if (typeof window !== 'undefined') window.__SPACEFACE_PERF__ = api;
+  if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof window !== 'undefined') window.__SPACEFACE_PERF__ = api;
   return api;
 }

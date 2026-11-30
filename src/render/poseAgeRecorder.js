@@ -11,7 +11,6 @@
 // Read by the probes and the no-freeze gate through window.__SF_POSE_AGE__.
 
 import { POSE_ROW, POSE_ROW_STRIDE } from '../core/simPoseTable.js';
-import { IS_DEV } from '../core/devMode.js';
 import { getLatestSnapshotFence } from './snapshotFence.js';
 const fenceScratch = { x: 0, y: 0, z: 0, rot: 0, valid: false };
 
@@ -91,7 +90,7 @@ const feedIndex = new Map();
 export function recordPresentedPoseAge(state, meshes, feed, world = null) {
   // Measurement only: dev builds (the unpackaged desktop build the gate drives) pay for it,
   // a packaged release never does.
-  if (!IS_DEV) return;
+  if (!(typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) return;
   const now = nowMs();
   watchedState = state;
   if (!watcher && typeof setInterval === 'function') {
@@ -347,6 +346,6 @@ export function resetPoseAge() {
   rec.activeFrames = 0;
 }
 
-if (typeof window !== 'undefined') {
+if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof window !== 'undefined') {
   window.__SF_POSE_AGE__ = { read: readPoseAge, reset: resetPoseAge };
 }

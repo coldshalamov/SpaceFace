@@ -34,7 +34,6 @@ import { listSelectableComponents, nextComponentSelection } from '../systems/int
 import { pointerLockIsLegitimate } from '../systems/autoTargetAssist.js';
 import { isPirateDisengaged } from '../systems/pirateDisengage.js';
 import { isMapScreenId, openGalaxyMap } from './mapAuthority.js';
-import { IS_DEV } from '../core/devMode.js';
 import { installSandboxGameStartedHook } from './sandbox/sandboxSetup.js';
 import { completeRacingLaunch, noteRacingNewGame } from './racingLaunch.js';
 import { mountRacingHud } from './racingHud.js';
@@ -794,7 +793,7 @@ export const ui = {
     this.swarmTeaching = installSwarmTeaching({ bus: ctx.bus, state: ctx.state });
     // Dev-only observer seam: a probe reading the lane's hold/queue state must not guess it from
     // DOM nodes — a card correctly held behind the loading veil has no node yet by design.
-    if (IS_DEV && typeof window !== 'undefined') {
+    if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof window !== 'undefined') {
       window.__sfTeachLane = () => this.swarmTeaching ? {
         visible: this.swarmTeaching.visibleId(),
         queued: this.swarmTeaching.queuedIds(),
@@ -869,7 +868,7 @@ export const ui = {
 
     // DEV: arm the sandbox game:started hook (no-op unless a sandbox launch is pending). Resolved via
     // a thunk because ctx continues to be enriched after init(); the hook reads ctx at fire time.
-    if (IS_DEV) {
+    if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) {
       installSandboxGameStartedHook(this.bus, () => this.ctx);
     }
     this._physicsVenueHooks?.();
@@ -1016,7 +1015,7 @@ export const ui = {
       });
       this.physicsVenueHud = mountPhysicsVenueHud({ root: uiRootEl, bus: this.bus, state: this.state, screens: this.screenManager });
       this.spectrumOverlay = mountSpectrumOverlay({ root: uiRootEl, state: this.state, helpers: this.helpers, screens: this.screenManager });
-      this.agentFeedback = IS_DEV ? mountAgentFeedback({ ...ctx, screens: this.screenManager }) : null;
+      this.agentFeedback = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) ? mountAgentFeedback({ ...ctx, screens: this.screenManager }) : null;
     } catch (e) { console.warn('[ui] racing tape mount failed', e); }
 
     this.worldObject = createWorldObjectInteraction(ctx, this.screenManager);

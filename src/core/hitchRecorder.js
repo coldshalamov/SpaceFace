@@ -187,10 +187,27 @@ async function listBrowserReports(win) {
   return localStorageListReports(win).map((row) => ({ ...row, backend: 'localstorage' }));
 }
 
+export function createInertHitchRecorder() {
+  return {
+    __spacefaceHitchRecorderV1: true,
+    triggerMs: 0,
+    autoSaveRateLimitMs: 0,
+    observeFrame() {},
+    noteRingIngestCost() {},
+    async capture() { return { ok: false, error: 'dev-only' }; },
+    async hitchReports() { return []; },
+    stats() { return null; },
+    destroy() {},
+  };
+}
+
 export function ensureHitchRecorder(state, options = {}) {
   if (state && state.hitchRecorder && state.hitchRecorder.__spacefaceHitchRecorderV1) {
     return state.hitchRecorder;
   }
+  // Dev-only tooling: inert in player bundles ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)=false) — no cost ring, no
+  // bus subscriptions, no observers, no window hook, no report writes.
+  if (!(typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) return createInertHitchRecorder();
   if (!state || typeof state !== 'object') throw new TypeError('ensureHitchRecorder requires state');
   const frameTruth = options.frameTruth || state.frameTruth;
   if (!frameTruth) throw new TypeError('ensureHitchRecorder requires state.frameTruth');

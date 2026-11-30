@@ -28,7 +28,6 @@ import {
   resolveCollisionProxyManifest,
 } from '../data/collisionProxyManifests.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { IS_DEV } from '../core/devMode.js';
 
 // SIM-WASTE-1: a per-cache rebuild counter with the reason (dev builds only). The Adventure
 // capture's "geometry cache rebuilt ~144x per 30 s" had no named owner; if the docking proxy
@@ -73,7 +72,7 @@ export const dockingCorridor = {
     // Cache static proxy geometry per station object. Entity ids can be reused after a load.
     // only recomputes when the station record actually changes (sector entry), never per frame.
     this._proxyGeometryCache = new Map();
-    this._proxyCacheDiag = IS_DEV ? {
+    this._proxyCacheDiag = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) ? {
       rebuilds: 0, reasons: Object.create(null), windowStartTick: -1, windowRebuilds: 0,
     } : null;
     this._farQuiet = null;

@@ -1,14 +1,18 @@
 @echo off
+REM SpaceFace-Desktop.bat now runs the lean player build in the desktop window
+REM (same as "Play SpaceFace.bat"). The Electron dev build with every dev tool
+REM moved to "SpaceFace Dev.bat". Nothing else changed: same port, same saves.
 setlocal
 pushd "%~dp0"
-title SpaceFace (Desktop)
+title SpaceFace (Desktop, player)
 echo.
 echo ============================================
-echo   SpaceFace - Desktop Launcher
+echo   SpaceFace - Desktop (player build)
 echo ============================================
 echo.
-echo This will run the game in a real desktop window using Electron.
-echo (No browser tab, looks and feels like a normal game)
+echo This runs the game in a real desktop window using the lean player
+echo bundle (no browser tab, no dev tools). For the dev build with every
+echo tool use "SpaceFace Dev.bat".
 echo.
 
 REM Check if node is available
@@ -45,25 +49,15 @@ if "%NEED_INSTALL%"=="1" (
     echo.
 )
 
-echo Launching SpaceFace desktop app...
+echo Launching SpaceFace player (desktop)...
 echo This launcher will not close an existing game or test process.
 echo.
 
-node scripts\launch-electron.mjs
+node scripts\launch-player.mjs --runtime=electron
 set LAUNCH_EXIT=%errorlevel%
-if %LAUNCH_EXIT% equ 2 (
-    echo.
-    echo SpaceFace is still starting. The launcher left it running.
-    echo Check the diagnostic log printed above if no window appears.
-    echo.
-    pause
-    popd
-    exit /b 2
-)
 if %LAUNCH_EXIT% neq 0 (
     echo.
-    echo ERROR: SpaceFace desktop app failed to launch.
-    echo The specific reason and diagnostic log are printed above.
+    echo ERROR: SpaceFace player failed to launch.
     echo.
     pause
     popd

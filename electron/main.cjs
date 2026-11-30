@@ -506,6 +506,13 @@ app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
 app.commandLine.appendSwitch('disable-domain-reliability');
 app.commandLine.appendSwitch('metrics-recording-only');
+// Warm caches across launches (R25/R27): Chromium's default HTTP cache is small next to the
+// 672 MB release ship library and 94 MB of UI art, so a warm profile kept re-fetching the
+// opening cohort's immutable GLBs and KTX2 bytes it had already downloaded. The cache lives in
+// the profile (saves and settings are untouched); sizing it for the library makes a relaunch pay
+// only decode, never transport. Loading never gets faster by deferring work — this is the same
+// bytes, kept.
+app.commandLine.appendSwitch('disk-cache-size', String(1024 * 1024 * 1024));
 
 async function startServer() {
   let root;

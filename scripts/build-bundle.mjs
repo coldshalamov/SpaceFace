@@ -141,6 +141,9 @@ async function build() {
       // Define the browser-facing process object too: guards test `typeof process` first.
       process: JSON.stringify({ env: { NODE_ENV: 'production' }, versions: {}, argv: [] }),
       __SPACEFACE_PRODUCTION__: 'true',
+      // The one dev flag (src/core/devMode.js): false in the player bundle so
+      // every dev-gated recorder/ring/census/hook is dead-code-eliminated.
+      __SPACEFACE_DEV__: 'false',
       // Main and module-worker entries share this build, so every worker/chunk chain
       // follows the same immutable release while the page keeps its canonical origin.
       __SPACEFACE_RELEASE_BASE__: JSON.stringify(releaseBase),

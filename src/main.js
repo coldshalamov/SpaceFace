@@ -66,9 +66,9 @@ import { runtimeAssetUrl } from './core/runtimeAssetUrl.js';
 
 // Debug surfaces (the mutable window.SF handle + boot logs) are exposed outside production bundles.
 // Launcher URLs stay identical for browser/Electron; release/debug behavior must not fork gameplay.
-const SF_DEBUG = typeof __SPACEFACE_PRODUCTION__ !== 'undefined'
-  ? !__SPACEFACE_PRODUCTION__
-  : debugRuntimeEnabled();
+// SF_DEBUG is the one dev flag (src/core/devMode.js): SF_DEV is false in the player bundle,
+// so the SF_DEBUG_ONLY labels below and every journal/recorder call site fold away there.
+const SF_DEBUG = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__);
 // Device-scaled (startupPacing.js): a handset streams the opening payload over one radio and
 // decodes it on a slow CPU, so the same fail-closed ceilings are met several times over.
 const INITIAL_AUTHORED_VISUAL_TIMEOUT_MS = authoredVisualBudgetMs(180000);
@@ -78,11 +78,7 @@ const INITIAL_AUTHORED_VISUAL_TIMEOUT_MS = authoredVisualBudgetMs(180000);
 // short so the app-side worst case stays inside the route's own load bound.
 const AUTHORED_VISUAL_RETRY_TIMEOUT_MS = openingGateBudgetMs(30000);
 
-function debugRuntimeEnabled() {
-  const env = typeof process !== 'undefined' && process.env ? process.env : null;
-  if (env && env.NODE_ENV === 'production') return false;
-  return true;
-}
+
 
 // Global error boundary (src/core/errorBoundary.js). Uncaught exceptions and unhandled promise
 // rejections are logged to the console, kept in a bounded ring for the diagnostics report, and
@@ -131,7 +127,9 @@ async function boot() {
     const runTransitionGuard = createRunTransitionGuard();
     timeEffects.set('runtime:boot-menu', { scale: 0 });
     const bus = createBus();
-    const startupJournal = installStartupJournal({ bus, state });
+    // Startup journal (boot milestones into localStorage): dev-only evidence,
+    // never written by a player bundle.
+    const startupJournal = SF_DEBUG ? installStartupJournal({ bus, state }) : null;
     // Arm the error boundary here, not via window.SF (stripped from retail bundles). Its line reaches
     // the player through the presentation-only receipt route, never a bus `toast` that sim listeners hear.
     attachErrorBoundary({ getState: () => state });
@@ -412,7 +410,7 @@ async function boot() {
         if (state.render) state.render.admissionRunGeneration = cancelledToken.generation;
         const errors = [];
         try { loadingPresenter.destroy(); } catch (error) { errors.push(error); }
-        try { startupJournal.dispose(); } catch (error) { errors.push(error); }
+        try { startupJournal?.dispose?.(); } catch (error) { errors.push(error); }
         try { startupReportControl?.destroy(); } catch (error) { errors.push(error); }
         try { loopController?.stop?.(); } catch (error) { errors.push(error); }
         if (errors.length > 0) {
