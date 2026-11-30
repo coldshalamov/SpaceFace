@@ -144,6 +144,10 @@ const CORE_SECTORS = [
         id: 'f_helios_outer', type: 'ast_metallic', countWeight: 0.7,
         center: { x: -900, z: 640 }, clusterRadius: 320, count: 28,
       },
+      {
+        id: 'f_helios_gate_shadow', type: 'ast_common_rock', countWeight: 0.45,
+        center: { x: -2160, z: 1440 }, clusterRadius: 220, count: 18,
+      },
     ],
     hazards: [],
     pois: [

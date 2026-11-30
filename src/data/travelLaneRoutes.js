@@ -101,6 +101,10 @@ export const LANE_HELIOS_CERES = authoredLane({
   fromSectorId: 'sector_helios_prime',
   toSectorId: 'sector_ceres_belt',
   contactId: 'lane_rell_moisture',
+  // The first freight lane owns a deliberately small teaching trap rather than the generic 4-6
+  // hull snare: 2-3 throw-class raiders in the dead segment's rock shadow.
+  ambushShapeId: 'first_haul_ambush',
+  ambushThreat: 0,
 });
 export const LANE_CERES_VESTA = authoredLane({
   id: 'lane_ceres_vesta',

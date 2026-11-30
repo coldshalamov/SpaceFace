@@ -72,7 +72,7 @@ import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
-import { LANE_HELIOS_TETHYS, buildLaneGeometry, laneDisruptionHeadline } from '../data/travelLaneRoutes.js';
+import { LANE_HELIOS_TETHYS, LANE_HELIOS_CERES, buildLaneGeometry, laneDisruptionHeadline } from '../data/travelLaneRoutes.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { FREIGHT_SPINE } from '../data/travelChoices.js';
 
@@ -447,6 +447,13 @@ export const travelLanes = {
     // Derived once from frozen authored data. Not runtime state, so it never needs rebuilding.
     this.lane = LANE_HELIOS_TETHYS;
     this.geometry = buildLaneGeometry(LANE_HELIOS_TETHYS);
+    // The first freight run uses the same lane volume contract, but it is not the primary
+    // Textile Run string whose beacons/traffic this system materializes. Resolve it beside the
+    // primary geometry so its boost, dead segment, and authored ambush are live on the ordinary
+    // Helios -> Ceres gate approach without duplicating the lane owner.
+    this.firstHaulLane = LANE_HELIOS_CERES;
+    this.firstHaulGeometry = buildLaneGeometry(LANE_HELIOS_CERES);
+    this._firstHaulFixScratch = {};
     // Ephemeral spawn bookkeeping. Deliberately NOT on `state` — it is entity ids, which are
     // meaningless across a reload, and the save system's own rule for encounter spawns is the same
     // ("never live encounters/squads/entity ids").
@@ -653,7 +660,8 @@ export const travelLanes = {
     if (this._trafficNeedsRebind) this._rebindOwnedTraffic(state);
 
     const authoredFix = resolveLaneSegmentInto(geometry, player.pos, this._authoredFixScratch);
-    const disrupted = !!(authoredFix.inLane && authoredFix.segment && authoredFix.segment.disrupted);
+    const authoredDisrupted = !!(authoredFix.inLane && authoredFix.segment && authoredFix.segment.disrupted);
+    let disrupted = authoredDisrupted;
     let statusLane = this.lane;
     let statusGeometry = geometry;
     let statusFix = authoredFix;
@@ -685,6 +693,27 @@ export const travelLanes = {
         boostLane = route.lane;
       }
     }
+    // FB-033's Helios-Ceres string was data-authored but never resolved by the runtime owner.
+    // Evaluate it after the primary lane and before the drive write: when it is the strongest
+    // volume under the player it supplies the same drive multiplier/status, and its dead segment
+    // requests the small first-haul ambush through the ordinary encounter-director seam. No beacons
+    // or traffic are materialized here; those remain owned by the primary string until multi-lane
+    // furniture is designed.
+    const firstHaulFix = resolveLaneSegmentInto(this.firstHaulGeometry, player.pos, this._firstHaulFixScratch);
+    const firstHaulDisrupted = !!(firstHaulFix.inLane && firstHaulFix.segment && firstHaulFix.segment.disrupted);
+    if (firstHaulFix.inLane) {
+      if (!statusFix.inLane || this.firstHaulLane.ceilingMult > finite(statusLane.ceilingMult, 1)) {
+        statusLane = this.firstHaulLane;
+        statusGeometry = this.firstHaulGeometry;
+        statusFix = firstHaulFix;
+        statusInfrastructure = null;
+      }
+      if (!firstHaulDisrupted
+        && (!boostLane || this.firstHaulLane.ceilingMult > finite(boostLane.ceilingMult, 1))) {
+        boostLane = this.firstHaulLane;
+      }
+      if (firstHaulDisrupted) disrupted = true;
+    }
     const boosting = !!boostLane && !disrupted;
 
     this._applyDriveModifier(state, player, boosting ? boostLane : null);
@@ -693,7 +722,10 @@ export const travelLanes = {
     this._applyClaimSlingRings(dt, state, player);
     this._applyDisruption(state, disrupted);
     this._armAmbushApproach(state, player, authoredFix);
-    if (disrupted) this._requestAmbush(state, authoredFix.segment);
+    if (authoredDisrupted) this._requestAmbush(state, authoredFix.segment);
+    if (firstHaulDisrupted) {
+      this._requestAmbush(state, firstHaulFix.segment, this.firstHaulLane, this.firstHaulGeometry);
+    }
     this._updateBeacons(state, player);
     this._updateTraffic(state, player);
     this._updateManufacturedStructures(state, player);
@@ -1225,8 +1257,8 @@ export const travelLanes = {
    * double-spawning. Live encounters are deliberately not saved, so an ambush the player fled and
    * returned to is correctly re-placed: the dead beacon is still dead.
    */
-  _requestAmbush(state, segment) {
-    const key = `${this.lane.id}:${segment.index}`;
+  _requestAmbush(state, segment, lane = this.lane, geometry = this.geometry) {
+    const key = `${lane.id}:${segment.index}`;
     if (this._ambushRequested.has(key)) return;
     const director = this.registry && typeof this.registry.get === 'function'
       ? this.registry.get('encounterDirector')
@@ -1238,25 +1270,26 @@ export const travelLanes = {
     if (!sectorId) return;
 
     const result = director.requestAuthoredEncounter({
-      shapeId: this.lane.ambushShapeId,
-      encounterId: `lane_ambush_${this.lane.id}_${segment.index}`,
+      shapeId: lane.ambushShapeId,
+      encounterId: `lane_ambush_${lane.id}_${segment.index}`,
       sectorId,
       anchor: { x: anchor.x, z: anchor.z },
-      zoneId: `${this.lane.id}_seg${segment.index}`,
-      zoneName: `${this.lane.name} — dead segment ${segment.index}`,
+      zoneId: `${lane.id}_seg${segment.index}`,
+      zoneName: `${lane.name} — dead segment ${segment.index}`,
       zoneType: 'ambush_lane',
-      zoneRadius: this.geometry.radiusWU,
+      zoneRadius: geometry.radiusWU,
+      threat: Number.isFinite(lane.ambushThreat) ? lane.ambushThreat : undefined,
       force: true,
-      data: { laneId: this.lane.id, laneSegmentIndex: segment.index },
+      data: { laneId: lane.id, laneSegmentIndex: segment.index },
     });
     // Only latch on success. A `wrong_sector` rejection while the player is still crossing into the
     // cell must be retried on a later tick, not silently swallowed forever.
     if (result && result.ok) {
       this._ambushRequested.add(key);
-      const headline = laneDisruptionHeadline({ id: this.lane.id, name: this.lane.name });
+      const headline = laneDisruptionHeadline({ id: lane.id, name: lane.name });
       this._emit('lane:disrupted', {
-        laneId: this.lane.id,
-        laneName: this.lane.name,
+        laneId: lane.id,
+        laneName: lane.name,
         segmentIndex: segment.index,
         encounterId: result.encounterId || null,
         anchor: { x: anchor.x, z: anchor.z },

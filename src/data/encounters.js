@@ -313,6 +313,9 @@ export const ENCOUNTER_BARKS = Object.freeze({
     'Radar clutter ahead. Something masks a group.',
     'Bogies blink on and off the asteroid shelf.',
   ]),
+  first_haul_ambush_tele: Object.freeze([
+    'Reach shadows on the ore lane. Light hulls are mass.',
+  ]),
   ambush_spring: Object.freeze([
     'Ambush. Cut them off — nobody leaves with cargo.',
     'Now! Box them in — cargo stays with us!',

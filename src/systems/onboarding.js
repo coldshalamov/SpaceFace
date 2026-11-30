@@ -781,6 +781,12 @@ export const onboarding = {
     this._unsubs.push(bus.on('pickup:collected', (p) => this._recordOreCollected(p || {})));
     this._unsubs.push(bus.on('mission:accepted', (p) => this._onMissionAccepted(p || {})));
     this._unsubs.push(bus.on('mission:completed', (p) => this._onMissionCompleted(p || {})));
+    this._unsubs.push(bus.on('encounter:telegraph', (p) => {
+      if (!p || p.kind !== 'first_haul_ambush') return;
+      this._showHint('firstHaulMassAmbush',
+        'Light raiders are mass. Latch one, whip it into the pack, or put loose rock through them — keep the sealed cargo clear.',
+        { encounterId: p.encounterId || null });
+    }));
 
     // ── First-hour beat events (spec2/03) ─────────────────────────────────────────────────
     this._unsubs.push(bus.on('massline:throw', (p) => { const o = this.state && this.state.onboarding; if (o) o.firstThrowSeen = true; this._onFirstThrow(p || {}); }));

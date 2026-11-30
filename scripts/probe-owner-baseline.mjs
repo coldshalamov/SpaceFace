@@ -82,6 +82,7 @@ const { closeOwnedElectronRuntime, createElectronCanonicalUrlTracker, createElec
 const { loadPlaywright } = await import('./lib/load-playwright.mjs');
 const { installCspSafePlaywrightPolling } = await import('./lib/playwrightCspPolling.mjs');
 const { installFirstLightPromptHandler, answerFirstRunPrompt, dismissCinematicIntro } = await import('./player-truth/routes.mjs');
+const { TRAVEL_PUBLIC_HELPERS } = await import('./lib/professionalTravelPublicRoute.mjs');
 const { createHand, HAND_KEYS } = await import('./lib/playHand.mjs');
 const processScheduling = createRequire(import.meta.url)('./lib/processScheduling.cjs');
 Object.assign(HAND_KEYS, { KeyF: { key: 'f', vk: 70 }, KeyE: { key: 'e', vk: 69 }, KeyX: { key: 'x', vk: 88 }, Enter: { key: 'Enter', vk: 13 } });
@@ -1083,6 +1084,10 @@ try {
         line: { active: !!lineState.active, targetId: lineState.targetId ?? null, restLength: Number.isFinite(lineState.restLength) ? +lineState.restLength.toFixed(1) : null },
         jobs: { mounted: !!document.querySelector('.sx-ct'), rows: document.querySelectorAll('.sx-ct-row[data-mid]').length, firstRow: txt(row), firstRowId: row?.getAttribute('data-mid') || null, acceptVisible: !!accept, acceptId: accept?.getAttribute('data-accept') || null, acceptText: txt(accept) },
         missions: { activeCount: Array.isArray(S.missions?.active) ? S.missions.active.length : 0, activeIds: Array.isArray(S.missions?.active) ? S.missions.active.map((m) => m?.id).slice(0, 12) : [] },
+        sectorId: S.world?.currentSectorId || null,
+        autopilot: S.nav?.autopilot ? { active: S.nav.autopilot.active === true, phase: S.nav.autopilot.phase || null } : null,
+        travelLanes: S.travelLanes ? { laneId: S.travelLanes.laneId || null, inLane: S.travelLanes.inLane === true, segmentIndex: S.travelLanes.segmentIndex ?? null, segmentState: S.travelLanes.segmentState || null, disrupted: S.travelLanes.disrupted === true, boosted: S.travelLanes.boosted === true } : null,
+        hints: { firstHaulMassAmbush: S.player?.hints?.firstHaulMassAmbush === true },
         routeLog: { denials: (window.__advRoute?.denials || []).slice(-6), latches: (window.__advRoute?.latches || []).slice(-4), throws: (window.__advRoute?.throws || []).length, reels: (window.__advRoute?.reels || []).slice(-4) } };
     }).catch(() => null);
     const advAim = { x: WANT.w / 2, y: WANT.h / 2 };
@@ -1113,8 +1118,27 @@ try {
       beatTimes[key] = { wallS: +((Date.now() - controlAt) / 1000).toFixed(2), simS: +(st?.sim || 0).toFixed(2), objective: st?.objective || '', ...extra };
       mark(`adv-beat-${key}`, beatTimes[key]); await shot(`beat-${key}`, { beat: key });
     };
+    const armCeresGate = async () => {
+      pilot.rest();
+      const gate = await TRAVEL_PUBLIC_HELPERS.readNearestGate(page, 'sector_ceres_belt').catch(() => null);
+      if (!gate?.name) return false;
+      await page.keyboard.press('KeyN').catch(() => {});
+      if (!await TRAVEL_PUBLIC_HELPERS.waitVisibleSafe(page, '[data-screen="galaxyMap"]', 8000)) return false;
+      await TRAVEL_PUBLIC_HELPERS.searchAndSelect(page, gate.name, /gate/i).catch(() => {});
+      const setWaypoint = page.getByRole('button', { name: 'Set Waypoint', exact: true }).first();
+      if (!await setWaypoint.isVisible().catch(() => false)) return false;
+      await TRAVEL_PUBLIC_HELPERS.clickPersistentButton(page, setWaypoint).catch(() => {});
+      const armed = await page.waitForFunction(() => {
+        const ap = window.SF?.state?.nav?.autopilot;
+        return !!(ap && ap.active === true && ap.target);
+      }, null, { timeout: 8000 }).then(() => true).catch(() => false);
+      await page.locator('[data-screen="galaxyMap"]').waitFor({ state: 'hidden', timeout: 6000 }).catch(() => {});
+      await page.locator('#gl-canvas').focus().catch(() => {});
+      return armed;
+    };
     let phase = 'latch', phaseAt = Date.now(), actionAt = 0, dockAt = 0, ended = 'wall cap';
     let jobState = 'closed', initialMissionCount = null, linePresses = 0, dockPresses = 0, reelStartedAt = 0, lastStatus = null;
+    let gateArmTried = false, clearSince = 0, jumpArmed = false, arrivalAt = 0;
     await shot('adventure-control');
     while (Date.now() < wallCap) {
       const st = await advStatus();
@@ -1176,13 +1200,109 @@ try {
         }
         if (now - phaseAt > 60_000 && phase === 'station') { ended = 'no obvious job accepted within 60 s docked'; break; }
       } else if (phase === 'undock') {
-        if (!st.docked && st.mode === 'flight') { await beat('undocked', st); ended = 'adventure opening route complete'; break; }
-        if (now - actionAt > 1600) {
+        if (!st.docked && st.mode === 'flight') {
+          await beat('undocked', st);
+          phase = 'first-haul'; phaseAt = now; actionAt = 0;
+        } else if (now - actionAt > 1600) {
           const confirmed = await clickPublic('.sx-pop--dep [data-pop-launch]');
           if (!confirmed) await hand.tap('KeyE');
           actionAt = now;
         }
-        if (now - phaseAt > 30_000) { ended = 'undock control did not return to flight within 30 s'; break; }
+        if (now - phaseAt > 30_000 && phase === 'undock') { ended = 'undock control did not return to flight within 30 s'; break; }
+      } else if (phase === 'first-haul') {
+        // ADV-FIRST-FIGHT-1: the ordinary first job continues past undock. The public flight
+        // computer flies the gate lane until the trap springs; then the combat pilot takes manual
+        // helm so its ordinary fire/rock-throwing verbs answer the raiders.
+        const flight = await status();
+        if (!gateArmTried && now - actionAt > 5000) {
+          actionAt = now;
+          const armed = await armCeresGate();
+          gateArmTried = armed;
+          mark('first-haul-gate-autopilot-armed', { armed });
+        }
+        if (st.travelLanes?.laneId === 'lane_helios_ceres' && st.travelLanes.inLane && !beatTimes['entered-first-haul-lane']) {
+          await beat('entered-first-haul-lane', st, { segmentIndex: st.travelLanes.segmentIndex, segmentState: st.travelLanes.segmentState });
+        }
+        if ((flight?.speed || 0) > 150 && !beatTimes['cruise-speed-read']) {
+          await beat('cruise-speed-read', st, { speed: +flight.speed.toFixed(1), laneBoosted: st.travelLanes?.boosted === true });
+        }
+        if (st.travelLanes?.disrupted && !beatTimes['first-haul-dead-segment']) {
+          await beat('first-haul-dead-segment', st, { segmentIndex: st.travelLanes.segmentIndex });
+        }
+        if ((flight?.hostiles || 0) > 0 && !beatTimes['first-haul-ambush-contact']) {
+          await beat('first-haul-ambush-contact', st, { hostiles: flight.hostiles, hull: flight.hull });
+          pilot.rest();
+        }
+        if (st.hints?.firstHaulMassAmbush && !beatTimes['first-haul-mass-hint-shown']) {
+          await beat('first-haul-mass-hint-shown', st);
+        }
+        if (beatTimes['first-haul-ambush-contact'] && flight?.live) {
+          pilot.fly(flight);
+        }
+        if (beatTimes['first-haul-ambush-contact'] && (flight?.hostiles || 0) === 0) {
+          if (!clearSince) clearSince = now;
+          if (now - clearSince > 2500) {
+            await beat('first-haul-ambush-cleared', st, { hull: flight?.hull ?? null });
+            pilot.rest();
+            gateArmTried = false;
+            phase = 'gate-approach'; phaseAt = now; actionAt = 0;
+          }
+        } else clearSince = 0;
+        if (!beatTimes['first-haul-ambush-contact'] && now - phaseAt > 150_000) {
+          ended = 'first haul ambush was not met within 150 s after undock'; break;
+        }
+        if (beatTimes['first-haul-ambush-contact'] && now - phaseAt > 230_000) {
+          ended = 'first haul ambush was not cleared within the route window'; break;
+        }
+      } else if (phase === 'gate-approach') {
+        const flight = await status();
+        if (!gateArmTried && now - actionAt > 5000) {
+          const armed = await armCeresGate();
+          gateArmTried = armed;
+          mark('first-haul-gate-autopilot-rearmed', { armed });
+          actionAt = now;
+        }
+        if (st.hints?.firstHaulMassAmbush && !beatTimes['first-haul-mass-hint-shown']) {
+          await beat('first-haul-mass-hint-shown', st);
+        }
+        if ((flight?.speed || 0) > 150 && !beatTimes['cruise-speed-read']) {
+          await beat('cruise-speed-read', st, { speed: +flight.speed.toFixed(1), laneBoosted: st.travelLanes?.boosted === true });
+        }
+        const gate = await TRAVEL_PUBLIC_HELPERS.readNearestGate(page, 'sector_ceres_belt').catch(() => null);
+        if ((gate?.inRange || (gate?.dist ?? Infinity) <= 130) && beatTimes['first-haul-ambush-cleared']) {
+          await beat('first-haul-gate-reached', st, { gateDistance: +(gate.dist || 0).toFixed(1) });
+          pilot.rest();
+          phase = 'jump'; phaseAt = now; actionAt = 0;
+        }
+        if (now - actionAt > 25_000 && st.autopilot && st.autopilot.active !== true) {
+          gateArmTried = false;
+        }
+        if (now - phaseAt > 150_000) { ended = 'did not reach the Ceres gate after the first haul fight'; break; }
+      } else if (phase === 'jump') {
+        if (!jumpArmed) {
+          pilot.rest();
+          await page.keyboard.press('KeyM').catch(() => {});
+          if (await TRAVEL_PUBLIC_HELPERS.waitVisibleSafe(page, '[data-screen="galaxyMap"]', 8000)) {
+            await TRAVEL_PUBLIC_HELPERS.searchAndSelect(page, 'Ceres Belt', /sector|ceres/i).catch(() => {});
+            const jumpBtn = page.getByRole('button', { name: /Set Course & Jump|^Jump$/i }).first();
+            if (await jumpBtn.isVisible().catch(() => false)) {
+              await TRAVEL_PUBLIC_HELPERS.clickPersistentButton(page, jumpBtn).catch(() => {});
+              jumpArmed = true;
+              mark('first-jump-armed', { target: 'sector_ceres_belt' });
+            }
+          }
+          actionAt = now;
+        }
+        if (st.sectorId === 'sector_ceres_belt' && !arrivalAt) {
+          arrivalAt = now;
+          mark('first-jump-arrived', { sectorId: st.sectorId });
+        }
+        if (arrivalAt && now - arrivalAt > 2200 && !beatTimes['first-jump-arrival-vista']) {
+          await beat('first-jump-arrival-vista', st, { sectorId: st.sectorId });
+          ended = 'adventure first haul, fight, cruise, and jump route complete';
+          break;
+        }
+        if (now - phaseAt > 90_000) { ended = 'the first jump did not arrive at Ceres within 90 s'; break; }
       }
       await sleep(140);
     }
