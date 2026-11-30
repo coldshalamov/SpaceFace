@@ -91,7 +91,8 @@ const OPENCODE_MODELS = {
   deepseek: 'opencode-go/deepseek-v4.1-flash#max',
   hungerg: 'opencode-go/hungerg-free',
 };
-const OPENCODE_SESSION = `fleet-${packetId}-${stamp}`.replace(/[^A-Za-z0-9_-]/g, '-');
+// OpenCode requires session ids that start with "ses".
+const OPENCODE_SESSION = `ses_fleet_${packetId}_${stamp}`.replace(/[^A-Za-z0-9_]/g, '_');
 
 const prompt = [
   `You are a worker on the SpaceFace game repository (current folder).`,
