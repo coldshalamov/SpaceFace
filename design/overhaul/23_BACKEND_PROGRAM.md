@@ -259,3 +259,26 @@ chunk is admitted on its own). Deterministic fixture test/startup-publish-touch-
 consecutive check-game-playable runs 18/18; check:sim unchanged. Also 888b354111: game-lock's no-job path launches
 Node correctly (the pinned gate's capture could not start). GATE-PIN-1 (dd22ba1ff8): the gate replays a fixed input
 tape over sim s 10–120 of round 6 — 21 ships every run, cbP50 21.6–22.2 ms, fps 27.1–28.3 (three quiet runs).
+
+**2026-11-30 ~07:45 — HUD markers on one canvas, round-stock hold fixed, ship cooks reviewed (pushed 62e0fc9224):**
+- HUD-MARKERS-1 (f8fd838393, Devin) + lead fix f10bd5c404: the per-frame world markers (contact marks, lock
+  diamond/ring, lead pip, target arcs, threat ring, objective arrows, sense pips, aim tag) draw on one DPR canvas
+  instead of ~40 moving DOM nodes. Lead fix: the canvas read its type tokens from :root, where the size is an
+  unresolved max()/calc() and the face is undefined, so every label fell back to 12 px bold and ignored the player's
+  text-size setting; it now resolves size and face through a hidden probe inside #hud. Before/after shots match.
+- HOLD-FIX-1 (dbc738736c, DeepSeek via OpenCode Go account 2): REVIEW-NIGHT-1 findings 2–4 — the round-stock hold is
+  owned per prep (a re-plan hands its share over instead of releasing early), a wedged admission releases at a
+  wall deadline measured only while the player waits at the wave intro, and a stale wave can no longer downgrade it.
+- ASSET-COOK-2 (HungerG): of ~20 cooked families, six were reverted after measurement/tests — scissorwake, red_kite,
+  helios_span_dmc (engine plume lost: the cook drops the `drive: core` node extras), kilnback (tint shift), Kestrel
+  (lost the named cyan accent that sector profiles recolour and the isolated personal-mark piece), Mule (hull surface
+  moved under authored cargo seats). The lane certified all of them "identical to eye"; the packet now requires a
+  measured drift check per family. A shared-service OpenCode session survives killing its client (interrupt it at the
+  service). Cooks also silently dropped fitted wreck collision for ten hulls (release-hash pins in
+  src/data/wreckHulkCollision.js) — re-qualified after re-measuring shape (778ec44c16, 62e0fc9224). All 422 render
+  packages fresh again.
+- Gate on a quiet machine (pinned, 21 ships): run 1 cbP50 20.5 ms, fps 29.4, p95 50.0, pace 0.987 — but
+  **programsOnGlass 3** (three unnamed `physical,STANDARD,uv` programs compiled in one 11.7 ms pass at ~15 s); run 2
+  PASS with 0 on glass, cbP50 23.6. An intermittent on-screen compile — open item. The lanes' "frameP95 66.7" was
+  machine load, not a regression.
+Next: BIND-3 alone (running), then the on-glass compile flake, REVIEW-NIGHT-1 findings 1/5/6/7, W3 HUD remainder.
