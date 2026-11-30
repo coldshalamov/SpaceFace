@@ -1,8 +1,7 @@
 # SpaceFace Build Map — the big chunks of work
 
 **This file is the plan of work.** Big chunks for powerful agents live here, as do ideas that still
-need a plan made from them. Status of what is landed or in flight lives on the live board,
-[`design/overhaul/12_PIPELINE.md`](design/overhaul/12_PIPELINE.md). Small, exact polish jobs belong
+need a plan made from them. Status of what is landed or in flight lives in the [owner directions ledger](design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md) and the [first-hour plan](design/overhaul/25_FIRST_HOUR_PLAN.md). Small, exact polish jobs belong
 on the INFERENCE board ([`design/program/INFERENCE_IDEAS.md`](design/program/INFERENCE_IDEAS.md) and
 [`design/program/INFERENCE_PLANTS.md`](design/program/INFERENCE_PLANTS.md)), run under
 [`INFERENCE_LANES.md`](design/program/INFERENCE_LANES.md) with the workflows in
@@ -69,7 +68,6 @@ simulation reader the player can fly into.
 - **Performance and stability first:** [design/overhaul/23_BACKEND_PROGRAM.md](design/overhaul/23_BACKEND_PROGRAM.md) (ranked rows R1–R21,
   rules, guards), with [21](design/overhaul/21_ONE_OWNER_PLAN.md) (owners, measured split, the owner's symptom table) and
   [22](design/overhaul/22_UNIFIED_SYSTEMS.md) (contracts and the ten unified systems). It supersedes Chunk A's method; Chunk A's goal stands.
-  Session handoff: [design/overhaul/HANDOFF_PERF_SESSION.md](design/overhaul/HANDOFF_PERF_SESSION.md).
 - **Then finishing:** [design/overhaul/24_FINISH_PROGRAM.md](design/overhaul/24_FINISH_PROGRAM.md):
   - F0 loose ends: reviews of unreviewed landings, an honest green test suite, unintegrated asset packs, duplicate-system sweep, doc hygiene.
   - F1 quality runs: stranger first hour, screen and popup photo sweep, owner-complaint harnesses, tuning audit, later levels, input reach, audio, a long-session soak.
@@ -236,13 +234,13 @@ Open work:
    the player's ship found in under a second.
 4. **Into a fight in ten seconds** (W1-4): split door→flight by boot-timeline owner; derive once,
    key by content hash, persist (14_PERF_PLAN campaign B).
-5. **The other eight arenas get sets and shops** (12_PIPELINE "Not yet started") — **LANDED**
+5. **The other eight arenas get sets and shops** (doc 12 "Not yet started", retired CLEANUP-1 I1) — **LANDED**
    `80d0e292b1` (`src/render/arenaSets/arenaStageSet.js` builds a lit deck for all eight non-Foundry
    arenas: Ceres Belt, Tethys Hub, Lagrange Crucible, Cinder Sluice, Cryo Drift, Storm Lattice,
    Asteroid Mill, The Hive) and `d07c7150b2` (`SWARM_FLOOR_PLANS` in `src/data/swarmFloor.js` carries a
    floor spend for all nine arenas). The original brief read: `src/render/arenaSets/` holds only the
    Foundry; give each arena its lit set (OVH-03 pattern) and its floor spend, inside the frame budget.
-6. **Rounds 11–30 composed** (15_NEXT_RUN queue): compose from the old cast rows, retire the kinds
+6. **Rounds 11–30 composed** (retired doc 15 queue; now [plan 25](design/overhaul/25_FIRST_HOUR_PLAN.md)): compose from the old cast rows, retire the kinds
    ruled out of the Swarm core, make rounds 10 and 25 real bosses (today: five ordinary elites with
    a missile-only trick, plus escorts).
 7. **The journey phase C** (row 270 / SWARM-08): the win continues past 30 with late bosses, broods
@@ -308,7 +306,7 @@ Open work:
    interruption boundaries are the standing bars.
 5. **The station as a hangar** (OVH-13, `08_INTERFACE.md` §7): the docked frame shows your fitted
    ship as its hero; four places + Undock; three Chart tabs in plain words. MAPS-1/MAPS-2
-   (minimap as hero instrument, big-chart survey) continue per `12_PIPELINE`.
+   (minimap as hero instrument, big-chart survey) continue per [plan 25](design/overhaul/25_FIRST_HOUR_PLAN.md) (doc 12 retired, CLEANUP-1 I1).
 6. **Boot to title** (OVH-18, `08_INTERFACE.md` §2): first frame bright and specific; ≤10 s to the
    title; the loading movie plays only from memory (R25, pinned by `test/boot-media-playback.test.mjs`).
 
@@ -499,7 +497,7 @@ Open work:
 6. **Accessibility parity** (INFERENCE_LANES §14.3): one coherent repair per unit — a strobing
    vignette, an uncaptioned danger cue, a color-only signal — following the house pattern: stretch,
    never silence.
-7. **The stage-one interface lanes** from `12_PIPELINE` (MAPS, SCREENS, HUD-2, COPY-SWEEP-2) keep
+7. **The stage-one interface lanes** (MAPS, SCREENS, HUD-2, COPY-SWEEP-2; doc 12 retired, CLEANUP-1 I1) keep
    their boards; this chunk is the umbrella.
 
 **Seams:** `src/ui/**` (ORRERY-consistent edits; shoot the real screen with
@@ -980,7 +978,7 @@ rule (2026-11-27; all are overridable by owner feedback):
 
 1. **Station shape:** [`design/overhaul/08_INTERFACE.md`](design/overhaul/08_INTERFACE.md) §7 is
    the law (docking sweeps the camera into a lit bay; your fitted ship is the hero; four places
-   along the bay + Undock; one Service strip). `12_PIPELINE`'s SCREENS-1 lane builds to that spec.
+   along the bay + Undock; one Service strip). The SCREENS-1 lane (doc 12 retired, CLEANUP-1 I1) builds to that spec.
    [`design/revamp/STATION_MINIGAME_MORPHOLOGY.md`](design/revamp/STATION_MINIGAME_MORPHOLOGY.md)
    is a quarry for object-first interaction ideas *inside* that shape, not a competing layout.
 2. **B0's shape:** the committed chapter-00/01-CANONICAL pair wins (pre-loaded 12.4 t crate, Pit

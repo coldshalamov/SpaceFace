@@ -95,8 +95,7 @@ Current design authority lives in [`design/overhaul/`](design/overhaul/README.md
 rulings in [`design/overhaul/00_RULINGS.md`](design/overhaul/00_RULINGS.md)). Big chunks of work for
 powerful agents live on [`build_map.md`](build_map.md); small polish and chores go through the
 INFERENCE workflows in [`design/inference-workflows/README.md`](design/inference-workflows/README.md).
-Status and observed results are on the live board,
-[`design/overhaul/12_PIPELINE.md`](design/overhaul/12_PIPELINE.md).
+Status and observed results are in the [owner directions ledger](design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md) and the [first-hour plan](design/overhaul/25_FIRST_HOUR_PLAN.md).
 
 > **Agents and contributors:** read [`AGENTS.md`](AGENTS.md) first — it is the front door and names
 > where everything lives. `ARCHITECTURE.md` (repo root) is the technical contract;
@@ -129,8 +128,7 @@ Desktop packaging is a shell concern only. It must not change gameplay, assets, 
 
 ## Current status and future work
 
-Implementation status changes quickly and is intentionally not duplicated here. The live board is
-[`design/overhaul/12_PIPELINE.md`](design/overhaul/12_PIPELINE.md); open work is planned in
+Implementation status changes quickly and is intentionally not duplicated here. Open work is planned in [24](design/overhaul/24_FINISH_PROGRAM.md) + [25](design/overhaul/25_FIRST_HOUR_PLAN.md) + [26](design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md) and
 [`build_map.md`](build_map.md).
 
 ---

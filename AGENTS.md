@@ -39,8 +39,8 @@ lands it.
 - Launched by the director: your brief is your whole assignment. Work in the files it names.
 - Not launched by the director: do what the owner asked you, by the rule above.
 - The plan of record is [`design/overhaul/`](design/overhaul/README.md): what the game is (`01`),
-  the owner's rulings (`00`), what has been inspected (`02`), and the live board
-  ([`12_PIPELINE.md`](design/overhaul/12_PIPELINE.md)). For freezes, hitches, frame rate, and flight
+  the owner's rulings (`00`), what has been inspected (`02`), and the live status
+  ([`26`](design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md) + [`25`](design/overhaul/25_FIRST_HOUR_PLAN.md)). For freezes, hitches, frame rate, and flight
   responsiveness, use the [playable-flight spec](design/overhaul/10_ENGINE.md).
 - Where work is planned: **big chunks for powerful agents** live on [`build_map.md`](build_map.md);
   **small polish, chores and plants** go through the INFERENCE board
@@ -88,7 +88,7 @@ Several agents edit this one folder at the same time.
 | What the game should be | [`design/overhaul/`](design/overhaul/README.md) |
 | Where the work is (big chunks, reservoir, refusals) | [`build_map.md`](build_map.md) |
 | Small polish, chores, plants (INFERENCE) | [`design/program/INFERENCE_LANES.md`](design/program/INFERENCE_LANES.md) → [`design/inference-workflows/README.md`](design/inference-workflows/README.md) |
-| What landed and who is building what | [`design/overhaul/12_PIPELINE.md`](design/overhaul/12_PIPELINE.md) |
+| What landed and who is building what | [`design/overhaul/26`](design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md) + [`25`](design/overhaul/25_FIRST_HOUR_PLAN.md) |
 | Known traps and their causes | [`docs/COMMON_BUGS.md`](docs/COMMON_BUGS.md) |
 | Screens, HUD, menus | [`docs/UI_VISUAL_ITERATION.md`](docs/UI_VISUAL_ITERATION.md), [`design/frontend/STATION_STANDARD.md`](design/frontend/STATION_STANDARD.md) |
 | Ships, stations, props (Blender, GLB) | [`docs/visual-assets/README.md`](docs/visual-assets/README.md) |

@@ -3,11 +3,11 @@
 
 This folder is what the headless fleet runner and the worker lanes use. Work is planned on
 [`build_map.md`](../../../build_map.md) (chunks) and dispatched from the INFERENCE board or a
-packet; live status is [`design/overhaul/12_PIPELINE.md`](../../overhaul/12_PIPELINE.md).
+packet; live status is the [owner directions ledger](../../overhaul/26_OWNER_DIRECTIONS_LEDGER.md) and the [first-hour plan](../../overhaul/25_FIRST_HOUR_PLAN.md).
 
 | Path | What it is |
 |---|---|
-| [`packets/`](./packets/) | The packet directory: `node scripts/fleet/run.mjs <PACKET-ID> <backend>` reads `packets/<PACKET-ID>.md`. Kept packets: `KNOWN-REDS.md` and `KNOWN-REDSSWARM.md` (the known-red ledgers) and `XR-DEMOSIMFIX-2.md` (cited by `design/overhaul/16_DEMO_HANDOFF.md`). Everything else was landed and lives in git history; write a new brief as a new packet file. The still-owed PRI tails (08b/c, 10b…o, 11b…f, 14b) live as `build_map.md` chunk C / reservoir rows, not as packets. |
+| [`packets/`](./packets/) | The packet directory: `node scripts/fleet/run.mjs <PACKET-ID> <backend>` reads `packets/<PACKET-ID>.md`. Everything here was landed and lives in git history; write a new brief as a new packet file. (Doc 16 was retired to git history, CLEANUP-1 I1.) The still-owed PRI tails (08b/c, 10b…o, 11b…f, 14b) live as `build_map.md` chunk C / reservoir rows, not as packets. |
 | [`graphics-asset-review/`](./graphics-asset-review/) | The **live asset-review campaign ledger** (`node scripts/fleet/asset-review.mjs summary`) — the visual asset agent's workspace; coordinate, do not reorganize. |
 | [`drafts/`](./drafts/) | Live specs (asset findings for Codex, MOB, G10 recon, G16 one glass). |
 | [`QUALITY.md`](./QUALITY.md) | The whole-game stability routes (QUAL-01…09) with their latest measurements. |
