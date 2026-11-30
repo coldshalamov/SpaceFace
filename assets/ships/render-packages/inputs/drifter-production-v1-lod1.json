@@ -32,26 +32,26 @@
     "metadataUrl": "assets/ships/release/render-packages/drifter-production-v1-lod1/render-package.json",
     "outputDir": "assets/ships/release/render-packages/drifter-production-v1-lod1",
     "releaseAssetId": "wholeship_drifter_production_v1_lod1",
-    "releaseBytes": 569732,
-    "releaseSha256": "21b1a6a760a7ac3807f9ec330466498bacc691146ca19f3e62b88965479b2ac8",
+    "releaseBytes": 542684,
+    "releaseSha256": "e9a46610ef029e6712d0bff1953cf754912c113e710143027c280ed0782426e7",
     "rootNode": "DRIFTER_LOD1_ROOT",
     "runtimeAssetId": "SF_DRIFTER_PRODUCTION_V1",
     "slot": "hull",
     "sourceUrl": "assets/ships/release/parts/wholeships/drifter_production_v1_lod1.glb"
   },
   "releaseRow": {
-    "contractNodeCount": 41,
+    "contractNodeCount": 29,
     "id": "wholeship_drifter_production_v1_lod1",
     "kind": "part:wholeships",
-    "ktx2Textures": 6,
-    "meshoptBufferViews": 102,
+    "ktx2Textures": 7,
+    "meshoptBufferViews": 69,
     "release": "assets/ships/release/parts/wholeships/drifter_production_v1_lod1.glb",
-    "releaseBytes": 569732,
-    "releaseSha256": "21b1a6a760a7ac3807f9ec330466498bacc691146ca19f3e62b88965479b2ac8",
+    "releaseBytes": 542684,
+    "releaseSha256": "e9a46610ef029e6712d0bff1953cf754912c113e710143027c280ed0782426e7",
     "source": "assets/ships/parts/wholeships/drifter_production_v1_lod1.glb",
-    "sourceBytes": 1030152,
-    "sourceSha256": "4b51f17b02e1fc72af4225f44d00d3dfd790513aa1563080539bb0b02169432d",
-    "textures": 6
+    "sourceBytes": 1169520,
+    "sourceSha256": "c9308d45b4260aa8184d289a94af00df4ccd8efd6dd7f0769e66d7cf1dc7ca4b",
+    "textures": 7
   },
   "runtime": {
     "assetId": "SF_DRIFTER_PRODUCTION_V1",
@@ -185,11 +185,6 @@
         "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-mechanical"
       },
       {
-        "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-mechanicaldark.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-mechanicaldark"
-      },
-      {
         "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-warning.dynamic",
         "kind": "dynamic-surface",
         "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-warning"
@@ -205,24 +200,9 @@
         "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical"
       },
       {
-        "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanicaldark.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanicaldark"
-      },
-      {
         "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-sensor-dish-lights-cyan.dynamic",
         "kind": "dynamic-surface",
         "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-sensor-dish-lights-cyan"
-      },
-      {
-        "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-sensor-dish-mechanical.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-sensor-dish-mechanical"
-      },
-      {
-        "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-sensor-dish-mechanicaldark.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-sensor-dish-mechanicaldark"
       }
     ],
     "hlods": [],
@@ -239,30 +219,6 @@
         "node": "COLLISION_HULL",
         "parentId": "sf.render.drifter-production-v1-lod1.root",
         "pipelineKey": "non-render",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Armor",
-        "node": "LOD0_MOTION_HULL_CORE_Armor",
-        "parentId": "sf.render.drifter-production-v1-lod1.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-beacon-amber-beacon",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Beacon_Amber_beacon",
-        "node": "LOD0_MOTION_HULL_CORE_Beacon_Amber_beacon",
-        "parentId": "sf.render.drifter-production-v1-lod1.root",
-        "pipelineKey": "opaque",
         "role": "immutable",
         "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
         "transparency": "opaque"
@@ -377,18 +333,6 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-mechanicaldark",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CRANE_MechanicalDark",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CRANE_MechanicalDark",
-        "parentId": "sf.render.drifter-production-v1-lod1.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
         "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-warning",
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CRANE_Warning",
@@ -425,46 +369,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanicaldark",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_MechanicalDark",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_MechanicalDark",
-        "parentId": "sf.render.drifter-production-v1-lod1.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
         "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-sensor-dish-lights-cyan",
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DISH_Lights_Cyan",
         "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DISH_Lights_Cyan",
-        "parentId": "sf.render.drifter-production-v1-lod1.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-sensor-dish-mechanical",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DISH_Mechanical",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DISH_Mechanical",
-        "parentId": "sf.render.drifter-production-v1-lod1.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-sensor-dish-mechanicaldark",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DISH_MechanicalDark",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DISH_MechanicalDark",
         "parentId": "sf.render.drifter-production-v1-lod1.root",
         "pipelineKey": "opaque",
         "role": "dynamic",
@@ -485,22 +393,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hull-patch",
+        "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-lights-amber-beacon",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Hull_patch",
-        "node": "LOD0_MOTION_HULL_CORE_Hull_patch",
-        "parentId": "sf.render.drifter-production-v1-lod1.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hull-primer",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Hull_primer",
-        "node": "LOD0_MOTION_HULL_CORE_Hull_primer",
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Amber_beacon",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Amber_beacon",
         "parentId": "sf.render.drifter-production-v1-lod1.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -521,70 +417,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-lights-cyan-copper",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Cyan_copper",
-        "node": "LOD0_MOTION_HULL_CORE_Lights_Cyan_copper",
-        "parentId": "sf.render.drifter-production-v1-lod1.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-lights-warm",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Warm",
-        "node": "LOD0_MOTION_HULL_CORE_Lights_Warm",
-        "parentId": "sf.render.drifter-production-v1-lod1.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-livery",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Livery",
-        "node": "LOD0_MOTION_HULL_CORE_Livery",
-        "parentId": "sf.render.drifter-production-v1-lod1.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
         "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-mechanical",
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_MOTION_HULL_CORE_Mechanical",
         "node": "LOD0_MOTION_HULL_CORE_Mechanical",
-        "parentId": "sf.render.drifter-production-v1-lod1.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-mechanicaldark",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_MechanicalDark",
-        "node": "LOD0_MOTION_HULL_CORE_MechanicalDark",
-        "parentId": "sf.render.drifter-production-v1-lod1.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-warning",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Warning",
-        "node": "LOD0_MOTION_HULL_CORE_Warning",
         "parentId": "sf.render.drifter-production-v1-lod1.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -618,8 +454,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 569732,
-    "sha256": "21b1a6a760a7ac3807f9ec330466498bacc691146ca19f3e62b88965479b2ac8",
+    "bytes": 542684,
+    "sha256": "e9a46610ef029e6712d0bff1953cf754912c113e710143027c280ed0782426e7",
     "uri": "assets/ships/release/parts/wholeships/drifter_production_v1_lod1.glb"
   }
 }

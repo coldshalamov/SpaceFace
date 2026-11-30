@@ -4508,48 +4508,6 @@
       "contractNodeCount": 22
     },
     {
-      "id": "wholeship_drifter_production_v1",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/drifter_production_v1.glb",
-      "release": "assets/ships/release/parts/wholeships/drifter_production_v1.glb",
-      "sourceSha256": "f6db20e45d727b3333e647672a771c820e252ddfd5b8e137b5d02c3581f56331",
-      "releaseSha256": "3ebffd1af0a249a943286ad3261d2526c70c60ae509bc596f23c69cfbce9358d",
-      "sourceBytes": 2231528,
-      "releaseBytes": 835732,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 103,
-      "contractNodeCount": 41
-    },
-    {
-      "id": "wholeship_drifter_production_v1_lod1",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/drifter_production_v1_lod1.glb",
-      "release": "assets/ships/release/parts/wholeships/drifter_production_v1_lod1.glb",
-      "sourceSha256": "4b51f17b02e1fc72af4225f44d00d3dfd790513aa1563080539bb0b02169432d",
-      "releaseSha256": "21b1a6a760a7ac3807f9ec330466498bacc691146ca19f3e62b88965479b2ac8",
-      "sourceBytes": 1030152,
-      "releaseBytes": 569732,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 102,
-      "contractNodeCount": 41
-    },
-    {
-      "id": "wholeship_drifter_production_v1_lod2",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/drifter_production_v1_lod2.glb",
-      "release": "assets/ships/release/parts/wholeships/drifter_production_v1_lod2.glb",
-      "sourceSha256": "e263edd9ba4ee13cf3e9c3dd6b04dcd927a17ba6200477816901436a3dcd65f1",
-      "releaseSha256": "c0920e48fa8877158c733a164ff5caaba19e62b8062dc29d9fd088cd2de8f335",
-      "sourceBytes": 630828,
-      "releaseBytes": 462972,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 96,
-      "contractNodeCount": 38
-    },
-    {
       "id": "place_anvil_storm_orchard",
       "kind": "part:places",
       "source": "assets/ships/parts/places/place_anvil_storm_orchard.glb",
@@ -5335,34 +5293,6 @@
         "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear",
         "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data"
       }
-    },
-    {
-      "id": "wholeship_drifter_helix_courier",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/drifter_helix_courier.glb",
-      "release": "assets/ships/release/parts/wholeships/drifter_helix_courier.glb",
-      "sourceSha256": "e7f0b75c503f42ceed55126ad30c827754ffd52e60ae78c341f27c8d1523e49a",
-      "releaseSha256": "15811bf9c11e39977372007bcad203eaed8a585a60ffac3d43b2d4378bf181f8",
-      "sourceBytes": 3379968,
-      "releaseBytes": 1231588,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 280,
-      "contractNodeCount": 96
-    },
-    {
-      "id": "wholeship_drifter_archive_censor",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/drifter_archive_censor.glb",
-      "release": "assets/ships/release/parts/wholeships/drifter_archive_censor.glb",
-      "sourceSha256": "10efbd7beef5227649fafdbd403eb62e632fb34e68b78d928b6ee26d6017292f",
-      "releaseSha256": "0ae75752ee3771ca547fb6bc20d13980d61067d1295945b99397690fa5df760c",
-      "sourceBytes": 3380024,
-      "releaseBytes": 1231676,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 280,
-      "contractNodeCount": 96
     },
     {
       "id": "wholeship_mule_fulfillment_hauler",
@@ -7077,6 +7007,76 @@
       "ktx2Textures": 7,
       "meshoptBufferViews": 30,
       "contractNodeCount": 21
+    },
+    {
+      "id": "wholeship_drifter_helix_courier",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/drifter_helix_courier.glb",
+      "release": "assets/ships/release/parts/wholeships/drifter_helix_courier.glb",
+      "sourceSha256": "2d91fcfb7615bf712445954062cbb3b33540a1667e7c55bf38f822f58bff94d0",
+      "releaseSha256": "fa83cca4eaca1a444fcf7622b35cc1cdb5cbed126647a49dc94e397633243524",
+      "sourceBytes": 3983188,
+      "releaseBytes": 1133304,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 153,
+      "contractNodeCount": 56
+    },
+    {
+      "id": "wholeship_drifter_archive_censor",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/drifter_archive_censor.glb",
+      "release": "assets/ships/release/parts/wholeships/drifter_archive_censor.glb",
+      "sourceSha256": "aa07f9a630b3a355dc637e3e2bab598fed073264dba057c792341f7e7032df66",
+      "releaseSha256": "e64ce75d3cbd49f1eda25c1a262de023a83d5bbff5dad430b7fca9bcb699bc77",
+      "sourceBytes": 3983212,
+      "releaseBytes": 1133364,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 153,
+      "contractNodeCount": 56
+    },
+    {
+      "id": "wholeship_drifter_production_v1",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/drifter_production_v1.glb",
+      "release": "assets/ships/release/parts/wholeships/drifter_production_v1.glb",
+      "sourceSha256": "97638aae91c97f9523fc7dca9c53f55e256adb42d1b76b00c5012b5477f401fa",
+      "releaseSha256": "3c784cb95e2aad6c2b11f126e4278a4fb6c0149c0d1b4c3d122ac7c4fc493e2c",
+      "sourceBytes": 2633696,
+      "releaseBytes": 795636,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 69,
+      "contractNodeCount": 29
+    },
+    {
+      "id": "wholeship_drifter_production_v1_lod1",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/drifter_production_v1_lod1.glb",
+      "release": "assets/ships/release/parts/wholeships/drifter_production_v1_lod1.glb",
+      "sourceSha256": "c9308d45b4260aa8184d289a94af00df4ccd8efd6dd7f0769e66d7cf1dc7ca4b",
+      "releaseSha256": "e9a46610ef029e6712d0bff1953cf754912c113e710143027c280ed0782426e7",
+      "sourceBytes": 1169520,
+      "releaseBytes": 542684,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 69,
+      "contractNodeCount": 29
+    },
+    {
+      "id": "wholeship_drifter_production_v1_lod2",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/drifter_production_v1_lod2.glb",
+      "release": "assets/ships/release/parts/wholeships/drifter_production_v1_lod2.glb",
+      "sourceSha256": "220e15c764f93b6f76a75c9f0e5c74a02bc027cd9fe9e1dc6f21578146caf289",
+      "releaseSha256": "e7c00608c9bfbe1723f4c178c9e422cb29f33324641abafaf6a0a09a1e2aa058",
+      "sourceBytes": 684200,
+      "releaseBytes": 426512,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 38,
+      "contractNodeCount": 22
     }
   ]
 }

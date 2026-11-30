@@ -1146,32 +1146,32 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.drifter-production-v1",
-    "expectedContentHash": "56526ab575c57df5e7ad85c1e81b4216045c84f54aa9417d047b633e6c26127c",
+    "expectedContentHash": "bf4085a9a11a428a4ed1918838fe7369edc114342a5adf7bdec58120665fe198",
     "key": "drifter-production-v1",
     "metadataUrl": "assets/ships/release/render-packages/drifter-production-v1/render-package.json",
     "runtimeAssetId": "SF_DRIFTER_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "3ebffd1af0a249a943286ad3261d2526c70c60ae509bc596f23c69cfbce9358d",
+    "sourceSha256": "3c784cb95e2aad6c2b11f126e4278a4fb6c0149c0d1b4c3d122ac7c4fc493e2c",
     "sourceUrl": "assets/ships/release/parts/wholeships/drifter_production_v1.glb"
   },
   {
     "assetId": "sf.render.drifter-production-v1-lod1",
-    "expectedContentHash": "2425bd5750cfa1545ed8aac7808a8ed16efa4395b38bf72944ecf9bbe10080ba",
+    "expectedContentHash": "4cd96a5537aaabd897d7bdcb87a6a1abf4e12fc24592befb03a09a047cfbb832",
     "key": "drifter-production-v1-lod1",
     "metadataUrl": "assets/ships/release/render-packages/drifter-production-v1-lod1/render-package.json",
     "runtimeAssetId": "SF_DRIFTER_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "21b1a6a760a7ac3807f9ec330466498bacc691146ca19f3e62b88965479b2ac8",
+    "sourceSha256": "e9a46610ef029e6712d0bff1953cf754912c113e710143027c280ed0782426e7",
     "sourceUrl": "assets/ships/release/parts/wholeships/drifter_production_v1_lod1.glb"
   },
   {
     "assetId": "sf.render.drifter-production-v1-lod2",
-    "expectedContentHash": "256d4690b0f0771678a57e02ac675b1ae4fe6e306213361d128aef5473eaf35b",
+    "expectedContentHash": "212ded5be20d9436b9dafd1bf1f0dfc6a14424e5a2cffd7f671788c0000af8a8",
     "key": "drifter-production-v1-lod2",
     "metadataUrl": "assets/ships/release/render-packages/drifter-production-v1-lod2/render-package.json",
     "runtimeAssetId": "SF_DRIFTER_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "c0920e48fa8877158c733a164ff5caaba19e62b8062dc29d9fd088cd2de8f335",
+    "sourceSha256": "e7c00608c9bfbe1723f4c178c9e422cb29f33324641abafaf6a0a09a1e2aa058",
     "sourceUrl": "assets/ships/release/parts/wholeships/drifter_production_v1_lod2.glb"
   },
   {
@@ -3910,22 +3910,22 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.drifter-helix-courier",
-    "expectedContentHash": "67dad445039d68d8273a656b8462ad8fd061c15d7145935d2ff3bd071af39c78",
+    "expectedContentHash": "f62dde040ce1163b04fb903037807eef3fdc2d26fc6d4269235876da7e7b3b0b",
     "key": "drifter-helix-courier",
     "metadataUrl": "assets/ships/release/render-packages/drifter-helix-courier/render-package.json",
     "runtimeAssetId": "SF_DRIFTER_HELIX_COURIER",
     "slot": "hull",
-    "sourceSha256": "15811bf9c11e39977372007bcad203eaed8a585a60ffac3d43b2d4378bf181f8",
+    "sourceSha256": "fa83cca4eaca1a444fcf7622b35cc1cdb5cbed126647a49dc94e397633243524",
     "sourceUrl": "assets/ships/release/parts/wholeships/drifter_helix_courier.glb"
   },
   {
     "assetId": "sf.render.drifter-archive-censor",
-    "expectedContentHash": "56414f65c3f342d93f5e637480f54d93c455233738758f4d812a2d2c3cdb872d",
+    "expectedContentHash": "20da1b9a5ce27ea4dfbeb80b3fce9f55b57e1b2dbffda9a092b64203268b272d",
     "key": "drifter-archive-censor",
     "metadataUrl": "assets/ships/release/render-packages/drifter-archive-censor/render-package.json",
     "runtimeAssetId": "SF_DRIFTER_ARCHIVE_CENSOR",
     "slot": "hull",
-    "sourceSha256": "0ae75752ee3771ca547fb6bc20d13980d61067d1295945b99397690fa5df760c",
+    "sourceSha256": "e64ce75d3cbd49f1eda25c1a262de023a83d5bbff5dad430b7fca9bcb699bc77",
     "sourceUrl": "assets/ships/release/parts/wholeships/drifter_archive_censor.glb"
   },
   {
