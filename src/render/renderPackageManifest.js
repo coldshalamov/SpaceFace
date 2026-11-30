@@ -2530,7 +2530,7 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.red-kite",
-    "expectedContentHash": "bbb8e5533c6e2b4b76c0fb098360abe37f7aab83426ada4624fd3251fd456ad3",
+    "expectedContentHash": "4471d1c50f3a638b33fe18c5ea254f3586d95c5833770e344c250c3c2b75e8bc",
     "key": "red-kite",
     "metadataUrl": "assets/ships/release/render-packages/red-kite/render-package.json",
     "runtimeAssetId": "SF_SHIP_RED_KITE",
@@ -2540,7 +2540,7 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.red-kite-lod1",
-    "expectedContentHash": "c338143e885c02184fed37505c33cd1b5a9f9650ce86e9ef4b1960b219e00fc8",
+    "expectedContentHash": "30206c6bbb235a66f61fd6e6785ee2b5df1bcda0f5629c65916326ded97715e0",
     "key": "red-kite-lod1",
     "metadataUrl": "assets/ships/release/render-packages/red-kite-lod1/render-package.json",
     "runtimeAssetId": "SF_SHIP_RED_KITE",
@@ -2550,7 +2550,7 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.red-kite-lod2",
-    "expectedContentHash": "89567ab36de39f19c8b57385e849ee94189260b507ba83ce20c9d5818728011a",
+    "expectedContentHash": "499ab97434ccb0a3923903ed1a96ad1fefe74b935b5d02e0983413838a9af399",
     "key": "red-kite-lod2",
     "metadataUrl": "assets/ships/release/render-packages/red-kite-lod2/render-package.json",
     "runtimeAssetId": "SF_SHIP_RED_KITE",
