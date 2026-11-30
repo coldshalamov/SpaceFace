@@ -111,7 +111,10 @@ gates, startup residency, instance pools, LOD) — four can hide the same object
 - F5 ☐ Banned words and the ×10 distance-unit error out of the HUD.
 - F6 ☐ Settings defaults sane on the owner's laptop preset; nothing adapts at runtime (owner rule).
 - F7 ☑ Developer "Mark ]" pill and "Hitch recorded" toast hidden from players (ea51689a4f; opt-in flags).
-- F8 ☐ COMBAT-READ-1: rings (shield bubble around the player, red sphere on the Bruiser, cyan rims on canisters);
+- F8 ◐ COMBAT-READ-1 (devin3, 2ca9319f99..c2b09a5a71): hull hits = one plain red wedge; plain words in Line/stunt
+  callouts and kill feed; round 1 teaches shooting first, then the Line on a rock/canister (D10); latch grace 36→64 wu;
+  callouts clear at Run Over; shorter boost tail. NOT done/unseen: rings (shield bubble, Bruiser sphere, canister rims),
+  FLYBY/INCOMING overlap, no live frame looked at (lock busy). Was: (shield bubble around the player, red sphere on the Bruiser, cyan rims on canisters);
   red "[■] Hull" hit-direction marks read as an enemy; text collisions (FLYBY card over labels, INCOMING over Bruiser,
   round brief through Run Over); jargon ("NO BODY AIMED", "ALREADY HELD", "You Wasp Collision", "CRUSHING HIT 134");
   boost trail 4–5× ship length hides your own ship.
