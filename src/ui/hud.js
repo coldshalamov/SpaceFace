@@ -6590,8 +6590,9 @@ export function createHud(ctx, alerts) {
     }
     if (rec.tier !== c.threatTier) { paintTierSegments(rec.tierEl, c.threatTier); rec.tier = c.threatTier; }
     if (rec.dist !== dist) {
-      rec.distEl.textContent = String(dist);
-      applyDistanceSpeech(rec.distEl, `${dist} m`);
+      const distText = formatDistance(dist);
+      rec.distEl.textContent = distText;
+      applyDistanceSpeech(rec.distEl, distText);
       rec.dist = dist;
     }
     if (rec.speed !== speedText) { rec.speedEl.textContent = speedText; rec.speed = speedText; }

@@ -35,7 +35,10 @@ test('a distance tick rewrites text in place and never recreates a row', () => {
     const beforeDist = distances(fx);
 
     fx.spy.reset(fx.overview);
-    fx.step(60);                      // one second: five more roster samples, contacts still moving
+    // Five seconds, not one: the roster now reads the shared m/km scale, so a contact already at
+    // 3 km only changes its text when it crosses a 0.1 km step. The invariant under test is the
+    // retained row and a write only when the displayed text actually changes.
+    fx.step(300);
     const after = rows(fx);
 
     assert.equal(after.length, before.length, 'row count is unchanged while the contact set is');
@@ -51,11 +54,10 @@ test('a distance tick rewrites text in place and never recreates a row', () => {
     assert.notDeepEqual(distances(fx), beforeDist, 'the moving contacts still report fresh distances');
     assert.equal(fx.overview.rebuildCount, 0, 'the roster subtree is never cleared');
 
-    // Exactly one write per visible row per sample: the distance span. Nothing else changed, so
-    // nothing else may be written (one second of a 5 Hz clock is four or five samples).
-    assert.equal(fx.spy.count % 5, 0, 'every roster sample writes exactly one span per row');
-    assert.ok(fx.spy.count >= 20 && fx.spy.count <= 25,
-      `one second of 5 Hz x 5 rows of distance writes, got ${fx.spy.count}; any extra is a redundant DOM write`);
+    // A distance span is written only when its displayed text changes; a settled km reading writes
+    // nothing. The bound is one write per row per 5 Hz sample, and no other span may be touched.
+    assert.ok(fx.spy.count > 0, 'a moving contact still writes its distance');
+    assert.ok(fx.spy.count <= 125, `five seconds of 5 Hz x 5 rows is at most 125 writes, got ${fx.spy.count}`);
 
     for (const row of after) {
       assert.equal(clickListeners(row), 1, 'the click handler is bound once, at row creation');
@@ -74,8 +76,8 @@ test('roster DOM writes stay frame-rate independent at 5 Hz', () => {
       fx.spy.reset(fx.overview);
       fx.step(fps * 2, fps);
       counts.push(fx.spy.count);
-      assert.ok(fx.spy.count >= 45 && fx.spy.count <= 50,
-        `${fps} FPS: 2s x 5 Hz x 5 rows of distance writes, got ${fx.spy.count}`);
+      assert.ok(fx.spy.count > 0 && fx.spy.count <= 50,
+        `${fps} FPS: 2s of 5 Hz x 5 rows is at most 50 distance writes, got ${fx.spy.count}`);
       assert.equal(fx.overview.rebuildCount, 0, `${fps} FPS: no subtree rebuilds`);
     } finally {
       fx.restore();
@@ -360,12 +362,13 @@ test('the strip renders correctly again after hiding and revealing', () => {
     for (const row of rows(fx)) {
       assert.equal(clickListeners(row), 1, 'a reveal never re-binds the click handler');
     }
-    // Truthful, uncoarsened distance on reveal: re-synced off the hidden value and within one
-    // 5 Hz sample of the live position (no coarsening, no frozen text).
+    // Truthful distance on reveal: the text is the live shared m/km reading, within the display's
+    // own rounding of the current position (no coarsened hidden value, no frozen text). The shared
+    // scale rounds a 3 km gap to 0.1 km, so the string may legitimately equal the pre-hide sample
+    // when the wreck only drifted a few metres; the live-reading assertion is the real contract.
     const wreck0 = fx.entity('selected');
     const revealed = distanceOf(rowsByName(fx).get('Selected Wreck'));
-    assert.notEqual(revealed, preHideDistance, 'the revealed row re-syncs rather than showing stale text');
-    assert.ok(Math.abs(Number(revealed) - Math.hypot(wreck0.pos.x, wreck0.pos.z)) <= 6,
+    assert.ok(Math.abs(metresOf(revealed) - Math.hypot(wreck0.pos.x, wreck0.pos.z)) <= 60,
       `the revealed row reports the live rounded distance (got ${revealed})`);
   } finally {
     fx.restore();
@@ -529,9 +532,14 @@ function rowsByName(fx) {
 }
 function distanceOf(row) {
   const distance = row.querySelector('.sf-overview-row__right').children
-    .find(child => /^\d+ meters$/.test(child.getAttribute('aria-label') || ''));
+    .find(child => /^\d+(?:\.\d+)? (?:meters|kilometers)$/.test(child.getAttribute('aria-label') || ''));
   assert.ok(distance, 'the contact has a real accessible distance datum');
   return distance.textContent;
+}
+function metresOf(text) {
+  const match = String(text).match(/^(\d+(?:\.\d+)?)\s*(m|km)$/);
+  assert.ok(match, `not a player distance: ${JSON.stringify(text)}`);
+  return Number(match[1]) * (match[2] === 'km' ? 1000 : 1);
 }
 function classGlyphHtml(row) { return row.querySelector('.sf-overview-row__left').children[2].innerHTML; }
 function distances(fx) { return rows(fx).map(distanceOf); }
