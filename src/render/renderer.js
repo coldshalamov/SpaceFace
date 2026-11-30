@@ -2103,6 +2103,22 @@ export function destructionReceiptMatchesPresentationOwner(receipt, entity, mesh
 }
 
 /**
+ * Swarm Again destroys and recreates the same arena's entity graph, but its occupant-generation
+ * and stable-key binding rules already prevent a recycled numeric id from claiming the wrong mesh.
+ * Keeping the same-sector cook receipt lets the recook path reuse resident GPU programs and stock;
+ * ordinary Adventure/New Game transitions still invalidate it because their composition changes.
+ */
+export function updateSessionSectorCookForGameNew(owner, opts = {}) {
+  const keep = opts?.crucibleLaunch === true;
+  if (!keep) {
+    owner._sessionLiveSectorCookedId = null;
+    owner._sessionRecookKeepGpu = false;
+    if (owner.state?.render) owner.state.render.sessionLiveSectorCookedId = null;
+  }
+  return keep;
+}
+
+/**
  * Same-sector F9 keeps GPU Object3Ds in `_meshes` while `_clearEntities` replaces entity
  * objects. authoredCriticalVisualReadiness reads `entity.mesh`; presentation bind alone
  * left restored hulls at status missing (headed keep-gpu probe, player missing).
@@ -22133,16 +22149,14 @@ export const render = {
     // already spawned by the time this fires (enterSector spawns before its sector:enter resolves),
     // so a blind clearAllMeshes(keepPlayer) used to wipe the station/asteroids and leave the player
     // alone in empty space. reconcileMeshes() removes only meshes for entities that are gone.
-    onBus('game:new', () => {
+    onBus('game:new', (opts = {}) => {
       this._posePackEpoch = (this._posePackEpoch | 0) + 1;
       clearWreckRetirementBridges(this);
       vf.clearReadyPackagedBodies('game-new');
-      // New Game (including Crucible retry) destroys the entity graph and reuses numeric
-      // ids. The same-sector save recook cannot identify those replacement hulls by id.
-      // Retain resource caches, but prepare a fresh visible composition for the new run.
-      this._sessionLiveSectorCookedId = null;
-      this._sessionRecookKeepGpu = false;
-      if (state.render) state.render.sessionLiveSectorCookedId = null;
+      // New Game destroys the entity graph and reuses numeric ids. A Swarm Again still
+      // owns the same arena and its occupants carry generation tokens, so keep the cooked
+      // sector receipt for the keep-GPU recook; ordinary route changes invalidate it.
+      updateSessionSectorCookForGameNew(this, opts);
       // Claim-defense warm rosters are per-run bookkeeping. run:ended fires only for
       // non-adventure runs, so the campaign's title → New Game cycle clears them here.
       if (this._claimDefenseRosters) this._claimDefenseRosters.clear();

@@ -1,0 +1,559 @@
+#!/usr/bin/env node
+// SOAK-1: repeated live-event run loop in the real Electron shell.
+// boot -> title attract -> Swarm -> End run -> Again xN -> menu -> Adventure -> menu -> Swarm.
+// Metrics are evidence, not gameplay mutation: process memory, JS heap, entity and renderer counts,
+// Again-to-control time, post-veil frame pacing, audio voices, and console errors.
+
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
+  const m = a.match(/^--([^=]+)(?:=(.*))?$/);
+  return m ? [m[1], m[2] ?? true] : [a, true];
+}));
+if (argv.help) {
+  console.log('node scripts/fleet/game-lock.mjs run -- node scripts/soak-runloop.mjs [--runs=5] [--play-s=60] [--adventure-s=60] [--title-s=20] [--out=.devshots/fleet/soak/SOAK-1]');
+  process.exit(0);
+}
+const RUNS = Math.max(1, Number(argv.runs || 5) | 0);
+const PLAY_S = Number(argv['play-s'] || 60);
+const ADVENTURE_S = Number(argv['adventure-s'] || 60);
+const TITLE_S = Number(argv['title-s'] || 20);
+const CONTROL_TIMEOUT_S = Number(argv['control-timeout-s'] || 45);
+const ROUTE = String(argv.route || 'full');
+const OUT = path.resolve(ROOT, String(argv.out || '.devshots/fleet/soak/SOAK-1'));
+mkdirSync(OUT, { recursive: true });
+
+const { requireGameLock } = await import('./lib/gameLockOwnership.mjs');
+requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/soak-runloop.mjs');
+const { loadPlaywright } = await import('./lib/load-playwright.mjs');
+const { createIsolatedElectronLaunch, assertIsolatedElectronRootUrl } = await import('./lib/electronTestIsolation.mjs');
+const { closeOwnedElectronRuntime, createElectronCanonicalUrlTracker, createElectronProcessMonitor } = await import('./lib/alphaLiveBaselineElectronContracts.mjs');
+const { installCspSafePlaywrightPolling } = await import('./lib/playwrightCspPolling.mjs');
+const { installFirstLightPromptHandler, answerFirstRunPrompt, dismissCinematicIntro, clickText, adventureToFlight, waitBootOverlayGone } = await import('./player-truth/routes.mjs');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const t00 = Date.now();
+const round = (v, n = 2) => Number.isFinite(v) ? +v.toFixed(n) : null;
+const report = {
+  schema: 'spaceface.soakRunloop.v1', startedAt: new Date().toISOString(),
+  args: { runs: RUNS, playS: PLAY_S, adventureS: ADVENTURE_S, titleS: TITLE_S, route: ROUTE },
+  samples: [], transitions: [], consoleErrors: [], notes: [], failures: [], cleanup: null,
+};
+const save = () => {
+  writeFileSync(path.join(OUT, 'report.json'), `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+  writeFileSync(path.join(OUT, 'table.md'), renderTable(report), 'utf8');
+};
+const note = (text) => { report.notes.push({ atS: round((Date.now() - t00) / 1000, 1), text }); console.log(`[soak +${round((Date.now() - t00) / 1000, 1)}s] ${text}`); };
+const fail = (text) => { report.failures.push(text); note(`FAIL ${text}`); };
+
+function renderTable(rep) {
+  const rows = ['| step | private MB | JS heap MB | entities | programs | geometries | textures | audio voices | frame p95 ms | long frames | console errors |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|'];
+  for (const s of rep.samples) {
+    rows.push(`| ${s.step} | ${round(s.memory?.totalPrivateMB, 1) ?? ''} | ${round(s.jsHeap?.usedMB, 1) ?? ''} | ${s.entities ?? ''} | ${s.renderer?.programs ?? ''} | ${s.renderer?.geometries ?? ''} | ${s.renderer?.textures ?? ''} | ${s.audioVoices ?? ''} | ${round(s.frames?.p95Ms, 1) ?? ''} | ${s.frames?.longFrames ?? ''} | ${s.consoleErrors ?? ''} |`);
+  }
+  rows.push('', '## Transitions', '', '| transition | seconds |', '|---|---:|');
+  for (const t of rep.transitions) rows.push(`| ${t.name} | ${round(t.seconds, 2) ?? ''} |`);
+  return `${rows.join('\n')}\n`;
+}
+
+let app = null;
+let page = null;
+let ownedRuntime = null;
+let iso = null;
+
+async function installDebugger() {
+  return app.evaluate(async ({ BrowserWindow }) => {
+    const wc = BrowserWindow.getAllWindows()[0].webContents;
+    const D = globalThis.__soakDbg = { sessions: new Map(), errors: [] };
+    const dbg = wc.debugger;
+    if (!dbg.isAttached()) dbg.attach('1.3');
+    dbg.on('message', (_e, method, params) => {
+      try {
+        if (method === 'Target.attachedToTarget') {
+          D.sessions.set(params.sessionId, params.targetInfo);
+          dbg.sendCommand('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, params.sessionId).catch(() => {});
+          if (params.waitingForDebugger) dbg.sendCommand('Runtime.runIfWaitingForDebugger', {}, params.sessionId).catch(() => {});
+        } else if (method === 'Target.detachedFromTarget') D.sessions.delete(params.sessionId);
+      } catch (e) { D.errors.push(String(e).slice(0, 160)); }
+    });
+    await dbg.sendCommand('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+    await new Promise((r) => setTimeout(r, 500));
+    return { attached: dbg.isAttached(), sessions: [...D.sessions.values()].map((t) => ({ type: t.type, url: String(t.url).slice(-80) })) };
+  }).catch((e) => ({ error: String(e).slice(0, 160) }));
+}
+
+async function isolateUsage() {
+  return app.evaluate(async ({ BrowserWindow }) => {
+    const D = globalThis.__soakDbg; if (!D) return { error: 'debugger not installed' };
+    const dbg = BrowserWindow.getAllWindows()[0].webContents.debugger;
+    const MB = (b) => +(b / 1048576).toFixed(2);
+    const fmt = (u) => ({ usedMB: MB(u.usedSize), totalMB: MB(u.totalSize), backingStorageMB: u.backingStorageSize != null ? MB(u.backingStorageSize) : null });
+    const out = { page: null, workers: [] };
+    try { await dbg.sendCommand('HeapProfiler.collectGarbage', {}); } catch (_) {}
+    try { out.page = fmt(await dbg.sendCommand('Runtime.getHeapUsage', {})); } catch (e) { out.page = { error: String(e).slice(0, 100) }; }
+    for (const [sid, t] of D.sessions) {
+      try { await dbg.sendCommand('HeapProfiler.collectGarbage', {}, sid); } catch (_) {}
+      try { out.workers.push({ type: t.type, url: String(t.url).replace(/^.*\/\/[^/]+/, '').slice(0, 100), ...fmt(await dbg.sendCommand('Runtime.getHeapUsage', {}, sid)) }); }
+      catch (e) { out.workers.push({ type: t.type, url: String(t.url).slice(-80), error: String(e).slice(0, 100) }); }
+    }
+    return out;
+  }).catch((e) => ({ error: String(e).slice(0, 160) }));
+}
+
+async function appMetrics() {
+  return app.evaluate(({ app: a }) => a.getAppMetrics().map((m) => ({
+    pid: m.pid, type: m.type,
+    privateMB: m.memory && Number.isFinite(m.memory.privateBytes) ? m.memory.privateBytes / 1024 : null,
+    workingSetMB: m.memory && Number.isFinite(m.memory.workingSetSize) ? m.memory.workingSetSize / 1024 : null,
+  }))).catch((e) => ({ error: String(e).slice(0, 160) }));
+}
+
+async function installFrameRecorder() {
+  await page.evaluate(() => {
+    if (window.__soakFrames) return;
+    const rows = [];
+    let last = 0;
+    const tick = (t) => {
+      if (last) {
+        rows.push({ t, dt: t - last });
+        if (rows.length > 5000) rows.splice(0, rows.length - 5000);
+      }
+      last = t;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    window.__soakFrames = {
+      reset() { rows.length = 0; last = 0; },
+      snapshot(windowMs = 10000) {
+        const now = performance.now();
+        const dts = rows.filter((r) => now - r.t <= windowMs).map((r) => r.dt).sort((a, b) => a - b);
+        const q = (p) => dts.length ? dts[Math.min(dts.length - 1, Math.max(0, Math.ceil(dts.length * p) - 1))] : null;
+        return { count: dts.length, p50Ms: q(0.5), p95Ms: q(0.95), maxMs: dts.length ? dts[dts.length - 1] : null, longFrames: dts.filter((v) => v >= 50).length, veryLongFrames: dts.filter((v) => v >= 100).length };
+      },
+      snapshotRange(startMs, endMs) {
+        const dts = rows.filter((r) => r.t >= startMs && r.t <= endMs).map((r) => r.dt).sort((a, b) => a - b);
+        const q = (p) => dts.length ? dts[Math.min(dts.length - 1, Math.max(0, Math.ceil(dts.length * p) - 1))] : null;
+        return { count: dts.length, p50Ms: q(0.5), p95Ms: q(0.95), maxMs: dts.length ? dts[dts.length - 1] : null, longFrames: dts.filter((v) => v >= 50).length, veryLongFrames: dts.filter((v) => v >= 100).length };
+      },
+    };
+  });
+}
+
+async function sample(step) {
+  const cdp = await page.context().newCDPSession(page).catch(() => null);
+  if (cdp) {
+    await cdp.send('HeapProfiler.enable').catch(() => {});
+    await cdp.send('HeapProfiler.collectGarbage').catch(() => {});
+    await cdp.detach().catch(() => {});
+  }
+  await sleep(250);
+  const pageMetrics = await page.evaluate(() => {
+    const S = window.SF?.state;
+    const R = S?.render || {};
+    const renderer = R.renderer || null;
+    const scene = R.scene || null;
+    let foundryRoots = 0;
+    let meshCount = 0;
+    if (scene) scene.traverse((o) => {
+      if (o.name === 'Foundry industrial deck') foundryRoots++;
+      if (o.isMesh || o.isInstancedMesh) meshCount++;
+    });
+    const audio = window.SF?.registry?.get?.('audio');
+    const renderOwner = window.SF?.registry?.get?.('renderer') || null;
+    const me = S?.entities?.get?.(S.playerId);
+    return {
+      mode: S?.mode || null,
+      runKind: S?.run?.kind || null,
+      runPhase: S?.run?.phase || null,
+      wave: S?.run?.wave ?? null,
+      entities: S?.entities?.size ?? null,
+      playerAlive: me ? me.alive !== false : null,
+      playerSpeed: me?.vel ? Math.hypot(me.vel.x || 0, me.vel.z || 0) : null,
+      jsHeap: performance.memory ? {
+        usedMB: performance.memory.usedJSHeapSize / 1048576,
+        totalMB: performance.memory.totalJSHeapSize / 1048576,
+        limitMB: performance.memory.jsHeapSizeLimit / 1048576,
+      } : null,
+      renderer: renderer ? {
+        programs: renderer.info?.programs?.length ?? null,
+        geometries: renderer.info?.memory?.geometries ?? null,
+        textures: renderer.info?.memory?.textures ?? null,
+        programList: (renderer.info?.programs || []).map((p) => {
+          const key = String(p.cacheKey || '');
+          let hash = 0;
+          for (let i = 0; i < key.length; i++) hash = ((hash * 31) + key.charCodeAt(i)) >>> 0;
+          return { name: String(p.name || ''), id: p.id, usedTimes: p.usedTimes || 0, keyHash: hash.toString(16) };
+        }),
+      } : null,
+      scene: scene ? { children: scene.children.length, meshes: meshCount, foundryRoots } : null,
+      audioVoices: Array.isArray(audio?.rt?.voices) ? audio.rt.voices.length : null,
+      dom: { nodes: document.getElementsByTagName('*').length, images: document.images.length, canvases: document.querySelectorAll('canvas').length, buttons: document.querySelectorAll('button').length },
+      frames: window.__soakFrames ? window.__soakFrames.snapshot(10000) : null,
+      uiStageFrames: R.uiStageFrames ?? null,
+      witness: window.__SF_WITNESS__?.verdict?.() || null,
+      renderInfo: window.SF?.perf?.renderInfo?.getSummary?.(120) || null,
+      renderAnomalies: window.SF?.perf?.renderInfo?.anomalies?.slice?.(-12) || null,
+      openingCookLedger: Array.isArray(R.openingCookLedger) ? R.openingCookLedger.slice(-80) : null,
+      openingEffectWarm: R.openingEffectWarm || null,
+      openingPreSubmit: R.openingSubmissionPreSubmitValidation || null,
+      pendingPipelineAdmissions: typeof R.pendingPipelineAdmissions === 'function' ? R.pendingPipelineAdmissions() : null,
+      staticMergeGeometryCache: R.staticMergeGeometryCache || null,
+      staticBatchGeometryCache: R.staticBatchGeometryCache || null,
+      renderOwner: renderOwner ? {
+        meshMapSize: renderOwner._meshes?.size ?? null,
+        despawnDisposeQueued: Array.isArray(renderOwner._despawnDisposeQueue) ? renderOwner._despawnDisposeQueue.length - (renderOwner._despawnDisposeHead || 0) : null,
+        warmDisposeQueued: Array.isArray(renderOwner._warmDisposeQueue) ? renderOwner._warmDisposeQueue.length - (renderOwner._warmDisposeHead || 0) : null,
+        meshBuildQueued: Array.isArray(renderOwner._meshBuildQueue) ? renderOwner._meshBuildQueue.length - (renderOwner._meshBuildQueueHead || 0) : null,
+        sessionLiveSectorCookedId: renderOwner._sessionLiveSectorCookedId ?? null,
+        sessionRecookKeepGpu: renderOwner._sessionRecookKeepGpu ?? null,
+      } : null,
+      world: S?.world ? { sectorId: S.world.currentSectorId ?? null, enterSerial: S.world.enterSerial ?? null } : null,
+      screen: window.SF?.ctx?.screenManager?.top?.() || null,
+    };
+  }).catch((e) => ({ error: String(e).slice(0, 240) }));
+  const procs = await appMetrics();
+  const isolates = await isolateUsage();
+  const totals = Array.isArray(procs) ? procs.reduce((acc, p) => {
+    acc.totalPrivateMB += p.privateMB || 0;
+    acc.totalWorkingSetMB += p.workingSetMB || 0;
+    acc.byType[p.type || '?'] = (acc.byType[p.type || '?'] || 0) + (p.privateMB || 0);
+    return acc;
+  }, { totalPrivateMB: 0, totalWorkingSetMB: 0, byType: {} }) : null;
+  const debuggerHeap = isolates && isolates.page && Number.isFinite(isolates.page.usedMB) ? isolates.page : null;
+  const row = { step, atS: round((Date.now() - t00) / 1000, 1), memory: totals, processes: procs, consoleErrors: report.consoleErrors.length, isolates, ...pageMetrics };
+  row.performanceMemory = pageMetrics.jsHeap || null;
+  if (debuggerHeap) row.jsHeap = debuggerHeap;
+  report.samples.push(row);
+  console.log(`[soak] ${step}: private=${round(totals?.totalPrivateMB, 1)}MB heap=${round(row.jsHeap?.usedMB, 1)}MB ent=${row.entities} prog=${row.renderer?.programs} geo=${row.renderer?.geometries} tex=${row.renderer?.textures} voices=${row.audioVoices} p95=${round(row.frames?.p95Ms, 1)} long=${row.frames?.longFrames}`);
+  save();
+  return row;
+}
+
+async function resetFrameWindow() {
+  await page.evaluate(() => window.__soakFrames?.reset()).catch(() => {});
+}
+
+async function waitTitle() {
+  await page.waitForLoadState('domcontentloaded', { timeout: 180000 }).catch(() => {});
+  await page.waitForFunction(() => !!(window.SF && window.SF.state && window.SF.bus), null, { timeout: 240000 });
+  await page.waitForFunction(() => {
+    const el = document.querySelector('[data-screen="mainMenu"]');
+    if (!el) return false;
+    const cs = getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && el.getClientRects().length > 0;
+  }, null, { timeout: 240000 });
+  await dismissCinematicIntro(page, () => {}, { timeout: 30000 }).catch(() => {});
+  await answerFirstRunPrompt(page, () => {}).catch(() => {});
+  return page.evaluate(() => performance.now()).catch(() => null);
+}
+
+async function status() {
+  return page.evaluate(() => {
+    const S = window.SF?.state;
+    const me = S?.entities?.get?.(S.playerId);
+    return {
+      mode: S?.mode || null,
+      timeScale: S?.timeScale ?? null,
+      runKind: S?.run?.kind || null,
+      runPhase: S?.run?.phase || null,
+      wave: S?.run?.wave ?? null,
+      retireToken: S?.run?.retireToken ?? null,
+      playable: Number.isFinite(S?.render?.firstPlayableFrameAt),
+      playableAt: Number.isFinite(S?.render?.firstPlayableFrameAt) ? S.render.firstPlayableFrameAt : null,
+      hold: typeof S?.render?.releaseOpeningPresentationHold === 'function',
+      speed: me?.vel ? Math.hypot(me.vel.x || 0, me.vel.z || 0) : null,
+      alive: me ? me.alive !== false : null,
+      now: performance.now(),
+      screen: window.SF?.ctx?.screenManager?.top?.() || null,
+      runOver: (() => {
+        const root = [...document.querySelectorAll('[data-screen="crucibleResults"]')].find((x) => x.getClientRects().length > 0);
+        const x = root && root.querySelector('.sf-runover__again');
+        return !!(x && x.getClientRects().length > 0 && getComputedStyle(x).visibility !== 'hidden');
+      })(),
+    };
+  }).catch(() => null);
+}
+
+async function clickVisible(pattern) {
+  return page.evaluate((src) => {
+    const re = new RegExp(src, 'i');
+    const nodes = [...document.querySelectorAll('#screens button, #screens [role="button"], .sf-confirm button, #sf-confirm-root button')];
+    const b = nodes.find((x) => x.getClientRects().length && !x.disabled && re.test((x.getAttribute('aria-label') || x.textContent || '').replace(/\s+/g, ' ').trim()));
+    if (!b) return false;
+    b.click();
+    return String(b.getAttribute('aria-label') || b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  }, pattern).catch(() => false);
+}
+
+async function clickConfirm() {
+  return page.evaluate(() => {
+    const b = document.querySelector('#sf-confirm-root .sf-confirm__ok');
+    if (!b || !b.getClientRects().length || b.disabled) return false;
+    b.click();
+    return true;
+  }).catch(() => false);
+}
+
+async function waitForControl(name, timeoutS = CONTROL_TIMEOUT_S) {
+  const started = Date.now();
+  await page.keyboard.down('w').catch(() => {});
+  let baseSpeed = null;
+  let activeSince = null;
+  const timeline = [];
+  let lastKey = null;
+  try {
+    while ((Date.now() - started) / 1000 < timeoutS) {
+      const st = await status();
+      if (!st) { await sleep(200); continue; }
+      const key = [st.mode, st.runKind, st.runPhase, st.playable, st.hold, st.screen].join("|");
+      if (key !== lastKey) { timeline.push({ atS: round((Date.now() - started) / 1000, 2), mode: st.mode, phase: st.runPhase, playable: st.playable, hold: st.hold, screen: st.screen }); lastKey = key; }
+      if (st.screen === 'crucible' || st.screen === 'crucibleDraft') await clickVisible('^(Launch round 1|Launch|Play|Keep current loadout|Continue)$');
+      if (st.mode === 'flight' && st.runKind === 'survival' && st.runPhase === 'active' && st.playable && !st.hold) {
+        if (activeSince == null) {
+          activeSince = Number.isFinite(st.playableAt) ? st.playableAt : st.now;
+          baseSpeed = st.speed || 0;
+          const controlHostAt = Date.now();
+          const seconds = (controlHostAt - started) / 1000;
+          const transitionRow = { name, seconds, timeline };
+          report.transitions.push(transitionRow);
+          note(`${name}: control in ${round(seconds, 2)}s`);
+          // Control is the phase/veil boundary itself. Separately verify thrust input actually
+          // moves the ship in the first beat; refresh the key because a key held through loading
+          // may predate the input owner's tracking. That check must not inflate the timing.
+          await page.keyboard.up('w').catch(() => {});
+          await page.keyboard.down('w').catch(() => {});
+          const verifyUntil = Date.now() + 1200;
+          let verifySpeed = st.speed || 0;
+          while (Date.now() < verifyUntil) {
+            await sleep(150);
+            const nowSt = await status();
+            if (nowSt && Number.isFinite(nowSt.speed)) verifySpeed = nowSt.speed;
+          }
+          transitionRow.inputCheck = { speedAtControl: round(baseSpeed, 2), speedAfter1200Ms: round(verifySpeed, 2), responsive: verifySpeed > 8 || Math.abs(verifySpeed - baseSpeed) > 5 };
+          const afterVerify = await status();
+          const elapsedSinceControl = ((afterVerify && Number.isFinite(afterVerify.now) ? afterVerify.now : activeSince + 1200) - activeSince);
+          const waitMs = Math.max(0, 10000 - elapsedSinceControl);
+          if (waitMs > 0) await sleep(waitMs);
+          const postVeilFrames = await page.evaluate(([a, b]) => window.__soakFrames?.snapshotRange(a, b), [activeSince, activeSince + 10000]).catch(() => null);
+          transitionRow.postVeilFrames = postVeilFrames;
+          return { seconds, status: st, controlHostAt, postVeilFrames, timeline };
+        }
+      }
+      await sleep(150);
+    }
+  } finally {
+    await page.keyboard.up('w').catch(() => {});
+  }
+  const st = await status();
+  throw new Error(`${name}: control not reached in ${timeoutS}s; last=${JSON.stringify(st)}`);
+}
+
+async function flyFor(seconds, label, startAt = Date.now()) {
+  const end = startAt + seconds * 1000;
+  let toggle = false;
+  await page.keyboard.down('w').catch(() => {});
+  while (Date.now() < end) {
+    toggle = !toggle;
+    if (toggle) await page.keyboard.down('a').catch(() => {}); else await page.keyboard.up('a').catch(() => {});
+    await page.keyboard.down(' ').catch(() => {});
+    await sleep(450);
+    await page.keyboard.up(' ').catch(() => {});
+    const st = await status();
+    if (st?.runOver) break;
+  }
+  await page.keyboard.up('w').catch(() => {});
+  await page.keyboard.up('a').catch(() => {});
+  await page.keyboard.up(' ').catch(() => {});
+  note(`${label}: flew ${seconds}s`);
+}
+
+async function endRunAndWaitPlate(index) {
+  const st0 = await status();
+  if (!st0?.runOver) {
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-screen="pause"]', { state: 'visible', timeout: 20000 });
+    await clickVisible('^End run$');
+    await clickConfirm();
+  }
+  await page.waitForFunction(() => {
+    const root = [...document.querySelectorAll('[data-screen="crucibleResults"]')].find((x) => x.getClientRects().length > 0);
+    const x = root && root.querySelector('.sf-runover__again');
+    return !!(x && x.getClientRects().length > 0);
+  }, null, { timeout: 30000 });
+  await sample(`run${index}-runover`);
+}
+
+async function pressAgain(index) {
+  await resetFrameWindow();
+  const before = Date.now();
+  const clicked = await clickVisible('^Again$');
+  if (!clicked) throw new Error(`run ${index}: Again button not clickable`);
+  const control = await waitForControl(`again${index}-to-control`, CONTROL_TIMEOUT_S);
+  control.clicked = clicked;
+  return { ...control, wallSinceClick: (Date.now() - before) / 1000 };
+}
+
+async function exitRunToMenu() {
+  const clickedMenu = await page.evaluate(() => {
+    const root = [...document.querySelectorAll('[data-screen="crucibleResults"]')].find((x) => x.getClientRects().length > 0);
+    const b = root && root.querySelector('.sf-runover__menu');
+    if (!b || b.disabled) return false;
+    b.click();
+    return true;
+  }).catch(() => false);
+  note(`exit run menu click ${clickedMenu ? 'landed' : 'missed'}`);
+  if (clickedMenu) {
+    await page.waitForFunction(() => window.SF?.state?.mode === 'menu', null, { timeout: 30000 }).catch(() => {});
+  }
+  if ((await status())?.mode !== 'menu') {
+    await page.keyboard.press('Escape').catch(() => {});
+    await clickVisible('^(Main Menu|End run)$');
+    await clickConfirm();
+    await page.waitForFunction(() => window.SF?.state?.mode === 'menu', null, { timeout: 30000 });
+  }
+  await page.waitForFunction(() => {
+    const el = document.querySelector('[data-screen="mainMenu"]');
+    return !!el && el.getClientRects().length > 0;
+  }, null, { timeout: 30000 });
+}
+
+async function backToMenuFromAdventure() {
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[data-screen="pause"]', { state: 'visible', timeout: 20000 });
+  await clickVisible('^Main Menu$');
+  await clickConfirm();
+  await page.waitForFunction(() => window.SF?.state?.mode === 'menu', null, { timeout: 30000 });
+  await page.waitForFunction(() => {
+    const el = document.querySelector('[data-screen="mainMenu"]');
+    return !!el && el.getClientRects().length > 0;
+  }, null, { timeout: 30000 });
+}
+
+async function launchSwarmFromMenu(name) {
+  await page.locator('[data-screen="mainMenu"] [data-action="swarm"]').first().click({ timeout: 60000 });
+  await page.waitForFunction(() => window.SF?.ctx?.screenManager?.top?.() === 'crucible', null, { timeout: 60000 });
+  await clickVisible('^Launch round 1$');
+  await resetFrameWindow();
+  return waitForControl(name, CONTROL_TIMEOUT_S * 2);
+}
+
+try {
+  iso = createIsolatedElectronLaunch({
+    root: ROOT,
+    taskId: 'soak-runloop',
+    timeout: 180000,
+    baseEnv: {
+      ...process.env,
+      SPACEFACE_EVIDENCE_SHOW_INACTIVE: '1',
+      SPACEFACE_EVIDENCE_ALLOW_BACKGROUND_EXECUTION: '1',
+      SPACEFACE_EVIDENCE_PLAYER_WORKER_BUNDLE: '1',
+    },
+  });
+  const { _electron: electron } = await loadPlaywright({ disposableScratch: true });
+  app = await electron.launch(iso.options);
+  ownedRuntime = { electronApp: app, childProcess: app.process() };
+  ownedRuntime.processMonitor = createElectronProcessMonitor(ownedRuntime);
+  page = await app.firstWindow({ timeout: 180000 });
+  ownedRuntime.page = page;
+  const tracker = createElectronCanonicalUrlTracker(page, { bootstrapTimeoutMs: 90000, allowAnyLoopbackPort: true });
+  ownedRuntime.canonicalUrlTracker = tracker;
+  ownedRuntime.rootUrl = assertIsolatedElectronRootUrl(await tracker.waitForCanonicalRoot(90000));
+  installCspSafePlaywrightPolling(page);
+  report.debugger = await installDebugger();
+  await installFirstLightPromptHandler(page, () => {});
+  page.on('console', (msg) => {
+    if (msg.type() !== 'error') return;
+    if (report.consoleErrors.length < 200) report.consoleErrors.push({ atS: round((Date.now() - t00) / 1000, 1), text: msg.text().slice(0, 500) });
+  });
+  page.on('pageerror', (error) => {
+    if (report.consoleErrors.length < 200) report.consoleErrors.push({ atS: round((Date.now() - t00) / 1000, 1), text: `pageerror: ${String(error?.message || error).slice(0, 500)}` });
+  });
+
+  await installFrameRecorder();
+  const titleVeilAt = await waitTitle();
+  await page.evaluate(() => {
+    if (window.SF?.perf?.renderInfo) {
+      window.SF.perf.renderInfo.enable();
+      window.SF.perf.renderInfo.reset();
+      window.SF.perf.renderInfo.markWarmupComplete(window.SF.state?.render?.renderer?.info?.programs?.length || 0);
+    }
+  }).catch(() => {});
+  await sample('boot-title');
+  note(`title attract dwell ${TITLE_S}s`);
+  await sleep(TITLE_S * 1000);
+  const titleSample = await sample('title-attract');
+  if (!titleSample.uiStageFrames) note('uiStageFrames was zero/null after title attract dwell');
+  if (Number.isFinite(titleVeilAt)) {
+    report.transitions.push({ name: 'boot-title-post-veil-frames', seconds: null,
+      postVeilFrames: await page.evaluate(([a, b]) => window.__soakFrames?.snapshotRange(a, b), [titleVeilAt, titleVeilAt + 10000]).catch(() => null) });
+  }
+
+  if (ROUTE !== 'adventure') {
+    const initialSwarm = await launchSwarmFromMenu('initial-swarm-launch');
+    await sample('swarm1-control');
+    await flyFor(PLAY_S, 'swarm1', initialSwarm.controlHostAt);
+    await sample('swarm1-after-60s');
+    await endRunAndWaitPlate(1);
+
+    for (let i = 1; i <= RUNS; i++) {
+      const againControl = await pressAgain(i);
+      await sample(`again${i}-control`);
+      await flyFor(PLAY_S, `again${i}`, againControl.controlHostAt);
+      await sample(`again${i}-after-60s`);
+      await endRunAndWaitPlate(i + 1);
+    }
+
+    await exitRunToMenu();
+    await sample('menu-after-swarm');
+  }
+  if (ROUTE !== 'swarm') {
+    await resetFrameWindow();
+    await adventureToFlight(page, () => {}, {});
+    const adventureControlAt = Date.now();
+    const adventureVeilAt = await page.evaluate(() => Number.isFinite(window.SF?.state?.render?.firstPlayableFrameAt) ? window.SF.state.render.firstPlayableFrameAt : performance.now()).catch(() => null);
+    await sleep(10000);
+    const adventurePostVeilFrames = Number.isFinite(adventureVeilAt)
+      ? await page.evaluate(([a, b]) => window.__soakFrames?.snapshotRange(a, b), [adventureVeilAt, adventureVeilAt + 10000]).catch(() => null)
+      : null;
+    report.transitions.push({ name: 'adventure-post-veil-frames', seconds: null, postVeilFrames: adventurePostVeilFrames });
+    await sample('adventure-control');
+    await flyFor(ADVENTURE_S, 'adventure', adventureControlAt);
+    await sample('adventure-after-60s');
+    await backToMenuFromAdventure();
+    await sample('menu-after-adventure');
+    await launchSwarmFromMenu('post-adventure-swarm-launch');
+    await sample('post-adventure-swarm-control');
+  }
+
+  const againTransitions = report.transitions.filter((t) => /^again\d+-to-control$/.test(t.name)).map((t) => t.seconds);
+  for (const [i, s] of againTransitions.entries()) if (s > 5) fail(`Again ${i + 1} control took ${round(s, 2)}s (>5s target)`);
+  const runSamples = report.samples.filter((s) => /^again\d+-after-60s$/.test(s.step));
+  if (runSamples.length >= 2) {
+    const baseline = runSamples[0];
+    for (const s of runSamples.slice(1)) {
+      const growth = (s.memory?.totalPrivateMB || 0) / Math.max(1, baseline.memory?.totalPrivateMB || 1) - 1;
+      if (growth > 0.05) fail(`${s.step} private memory grew ${round(growth * 100, 1)}% over ${baseline.step}`);
+    }
+  }
+  for (const s of report.samples) {
+    if ((s.scene?.foundryRoots || 0) > 1) fail(`${s.step}: ${s.scene.foundryRoots} Foundry hall roots in the flight scene`);
+    if ((s.frames?.veryLongFrames || 0) > 0 && /control/.test(s.step)) note(`${s.step}: ${s.frames.veryLongFrames} very long frame(s) in first post-veil window`);
+  }
+} catch (error) {
+  fail(String(error?.stack || error).slice(0, 1000));
+  process.exitCode = 1;
+} finally {
+  save();
+  try {
+    if (ownedRuntime) report.cleanup = await closeOwnedElectronRuntime(ownedRuntime);
+    else if (app) await app.close();
+  } catch (error) {
+    note(`cleanup error: ${String(error).slice(0, 200)}`);
+    try { if (app) await app.close(); } catch (_) {}
+  }
+  try { iso?.cleanup({ runtimeClosed: true }); } catch (_) {}
+  save();
+}
