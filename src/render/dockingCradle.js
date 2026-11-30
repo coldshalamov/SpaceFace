@@ -2,15 +2,15 @@
 //
 // The sim-side dockingCorridor system already owns the capture assist and publishes a readout on
 // state.dockingCorridor (phase, berth point, lane flags). This module is ONLY the hologram: a
-// green geometric pad projected onto the bay floor at the berth — a ring, rotating acquisition
-// brackets, and inbound chevrons that funnel the pilot down the corridor axis.
+// green geometric pad projected onto the bay floor at the berth — lane chevrons, a square settle
+// mark, and no ring. Rings were owner-banned: the berth reads as a lit lane, not a target circle.
 //
 // Same contract as masslineSwingTrace.js: no Three.js objects, no GameState reads, typed-array
 // geometry written into caller-owned buffers. The VFX adapter binds them to one additive mesh.
 
 const MAX_INDEXED_QUADS = 16383; // 4 vertices each, the Uint16 index ceiling.
 
-export const DOCKING_CRADLE_QUADS = 96;      // ring + brackets + chevrons + center pip
+export const DOCKING_CRADLE_QUADS = 96;      // chevrons + square settle mark (budget retained)
 export const DOCKING_CRADLE_FADE_S = 0.28;   // ease in/out so the cradle never pops
 // inf-corridor-speed-read — the pad's answer to your own motion:
 export const DOCKING_CRADLE_HOT_FADE_S = 0.22;      // caution read eases in/out quickly
@@ -207,28 +207,35 @@ export function writeDockingCradleGeometry(out, cradle, opts) {
   const cr = 0.30 + (0.98 - 0.30) * hot, cg = 1.0 + (0.66 - 1.0) * hot, cb = 0.52 + (0.26 - 0.52) * hot;
 
   let emitted = 0;
-  // --- Pad ring: thin annulus just inside the lane edge. -------------------------------
-  const ringR = R, ringW = Math.max(0.5, R * 0.045);
-  for (let s = 0; s < RING_SEGMENTS; s++) {
-    const a0 = (s / RING_SEGMENTS) * Math.PI * 2;
-    const a1 = ((s + 1) / RING_SEGMENTS) * Math.PI * 2;
+  // --- Lane edge bars: two straight rails beside the mouth. The owner banned ring arcs; the
+  // cradle reads as a berth lane instead. Rails sit outside the capture half-width and stop at
+  // the settle mark, so they guide without circling the ship. --------------------------------
+  const laneNear = R * 0.18;
+  const laneFar = R * 1.05;
+  const laneSpan = laneFar - laneNear;
+  const laneSide = R * 0.72;
+  const nx = -az, nz = ax;
+  for (const side of [-1, 1]) {
+    const cx = bx + nx * laneSide * side, cz = bz + nz * laneSide * side;
     emitted = emitQuad(out, emitted,
-      bx + Math.cos(a0) * ringR, bz + Math.sin(a0) * ringR,
-      bx + Math.cos(a1) * ringR, bz + Math.sin(a1) * ringR,
-      ringW, y, cr * master, cg * master, cb * master);
+      cx + ax * laneNear, cz + az * laneNear,
+      cx + ax * laneFar, cz + az * laneFar,
+      Math.max(0.55, R * 0.045), y, cr * master, cg * master, cb * master);
   }
-  // --- Acquisition brackets: four short arcs at 45°. Their sweep RATE is the ship's own closing
-  // speed (sweepT is rate-accumulated in update) — flying the lane hot visibly hurries the
-  // acquisition; a settled berth slows it back down. Reduced motion holds the calm sweep. --
-  const sweep = reducedMotion ? Math.PI / 4 : cradle.sweepT;
-  // Release: the brackets let go — they slide out past the pad edge as the beat fades.
-  const brkR = R * (releasing ? 0.62 + (1 - vis) * 0.55 : 0.62), brkLen = 0.42; // arc len in radians
+  // --- Acquisition ticks: four short perpendicular markers walking the lane edges. Their sweep
+  // rate is the ship's own closing speed; reduced motion holds the calm sweep. ----------------
+  const sweep = reducedMotion ? 0 : (cradle.sweepT % 1);
   for (let k = 0; k < BRACKET_COUNT; k++) {
-    const base = sweep + (k / BRACKET_COUNT) * Math.PI * 2;
-    emitted = emitQuad(out, emitted,
-      bx + Math.cos(base) * brkR, bz + Math.sin(base) * brkR,
-      bx + Math.cos(base + brkLen) * brkR, bz + Math.sin(base + brkLen) * brkR,
-      Math.max(0.6, R * 0.06), y + 0.02, cr * master * 1.25, cg * master * 1.25, cb * master * 1.25);
+    const u = (k / BRACKET_COUNT + sweep) % 1;
+    const d = laneNear + u * laneSpan;
+    for (const side of [-1, 1]) {
+      const cx = bx + nx * laneSide * side + ax * d;
+      const cz = bz + nz * laneSide * side + az * d;
+      emitted = emitQuad(out, emitted,
+        cx - nx * R * 0.12 * side, cz - nz * R * 0.12 * side,
+        cx + nx * R * 0.12 * side, cz + nz * R * 0.12 * side,
+        Math.max(0.5, R * 0.04), y + 0.02, cr * master * 1.2, cg * master * 1.2, cb * master * 1.2);
+    }
   }
   // --- Chevrons: three arrows along the corridor axis. Inbound while docking; on release they
   // flip apex-out and slide away along the axis — the pad itself is showing the way out. While
@@ -256,15 +263,16 @@ export function writeDockingCradleGeometry(out, cradle, opts) {
     emitted = emitQuad(out, emitted, tipX, tipZ, backX - sx * size, backZ - sz * size,
       0.45, y, cr * fade, cg * fade, cb * fade);
   }
-  // --- Center pip: small ring marking the settle point. --------------------------------
+  // --- Settle mark: a small square diamond at the exact capture point. -----------------------
   const pipR = Math.max(1.6, R * 0.14);
-  for (let s = 0; s < 8; s++) {
-    const a0 = (s / 8) * Math.PI * 2, a1 = ((s + 1) / 8) * Math.PI * 2;
-    emitted = emitQuad(out, emitted,
-      bx + Math.cos(a0) * pipR, bz + Math.sin(a0) * pipR,
-      bx + Math.cos(a1) * pipR, bz + Math.sin(a1) * pipR,
-      0.4, y + 0.03, cr * master * 1.3, cg * master * 1.3, cb * master * 1.3);
-  }
+  emitted = emitQuad(out, emitted,
+    bx - ax * pipR - nx * pipR, bz - az * pipR - nz * pipR,
+    bx + ax * pipR - nx * pipR, bz + az * pipR - nz * pipR,
+    0.42, y + 0.03, cr * master * 1.3, cg * master * 1.3, cb * master * 1.3);
+  emitted = emitQuad(out, emitted,
+    bx - ax * pipR + nx * pipR, bz - az * pipR + nz * pipR,
+    bx + ax * pipR + nx * pipR, bz + az * pipR + nz * pipR,
+    0.42, y + 0.03, cr * master * 1.3, cg * master * 1.3, cb * master * 1.3);
   out.indexCount = emitted * 6;
   return out;
 }

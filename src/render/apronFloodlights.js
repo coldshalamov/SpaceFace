@@ -7,9 +7,8 @@
 // apron in the dock-sodium language:
 //   rig pair    two warm floodlight cards standing at the berth-mouth flanks — the lamps you
 //               see from two rings out, silhouetting the dock mouth
-//   taxi pools  two elongated warm pools lying on the deck between the berth and the capture
-//               outer gate — where ships actually taxi and park
-//   pad pool    a soft diamond over the berth itself — the lit landing spot
+//   deck strips  small warm strips at the berth mouth — work light on plating, not broad flat
+//               beige quads. The green lane markers carry the taxi path.
 //
 // Distinct from the holo-green lane by tint (sodium, not green) and by role (physical work
 // lights, not signage). The state read is the same docking proxy rows the cradle and beacons
@@ -220,32 +219,26 @@ export function writeApronFloodGeometry(out, layout, plan, opts = {}) {
 
   const pool = Math.min(1, plan.poolGlow01) * gain;
   if (pool > 0.01) {
-    // Taxi pools: elongated, lying along the axis between berth and outer gate.
+    // Two short work-light strips flanking the mouth. The old broad taxi/pad pools read as flat
+    // beige cards over the station; real berth lighting is small, placed, and leaves the hull lit.
     const nx = -layout.axisZ, nz = layout.axisX;
-    const emitPool = (cx, cz) => {
+    const stripLen = Math.min(3.2, layout.poolHalfLen * 0.32);
+    const stripW = Math.max(0.35, layout.poolHalfW * 0.16);
+    for (const side of [-1, 1]) {
+      const cx = layout.padX + nx * layout.padHalfW * 0.72 * side + layout.axisX * 1.8;
+      const cz = layout.padZ + nz * layout.padHalfW * 0.72 * side + layout.axisZ * 1.8;
       emitTinted(
-        cx - layout.axisX * layout.poolHalfLen - nx * layout.poolHalfW, APRON_FLOOD_DECK_Y,
-        cz - layout.axisZ * layout.poolHalfLen - nz * layout.poolHalfW,
-        cx + layout.axisX * layout.poolHalfLen - nx * layout.poolHalfW, APRON_FLOOD_DECK_Y,
-        cz + layout.axisZ * layout.poolHalfLen - nz * layout.poolHalfW,
-        cx + layout.axisX * layout.poolHalfLen + nx * layout.poolHalfW, APRON_FLOOD_DECK_Y,
-        cz + layout.axisZ * layout.poolHalfLen + nz * layout.poolHalfW,
-        cx - layout.axisX * layout.poolHalfLen + nx * layout.poolHalfW, APRON_FLOOD_DECK_Y,
-        cz - layout.axisZ * layout.poolHalfLen + nz * layout.poolHalfW,
+        cx - layout.axisX * stripLen - nx * stripW, APRON_FLOOD_DECK_Y,
+        cz - layout.axisZ * stripLen - nz * stripW,
+        cx + layout.axisX * stripLen - nx * stripW, APRON_FLOOD_DECK_Y,
+        cz + layout.axisZ * stripLen - nz * stripW,
+        cx + layout.axisX * stripLen + nx * stripW, APRON_FLOOD_DECK_Y,
+        cz + layout.axisZ * stripLen + nz * stripW,
+        cx - layout.axisX * stripLen + nx * stripW, APRON_FLOOD_DECK_Y,
+        cz - layout.axisZ * stripLen + nz * stripW,
         pool, APRON_FLOOD_POOL_HEX, true,
       );
-    };
-    emitPool(layout.poolAX, layout.poolAZ);
-    emitPool(layout.poolBX, layout.poolBZ);
-    // Pad diamond over the berth.
-    const hw = layout.padHalfW;
-    emitTinted(
-      layout.padX - hw, APRON_FLOOD_DECK_Y, layout.padZ,
-      layout.padX, APRON_FLOOD_DECK_Y, layout.padZ - hw,
-      layout.padX + hw, APRON_FLOOD_DECK_Y, layout.padZ,
-      layout.padX, APRON_FLOOD_DECK_Y, layout.padZ + hw,
-      Math.min(1, pool * 1.15), APRON_FLOOD_POOL_HEX, true,
-    );
+    }
   }
 
   out.indexCount = emitted * APRON_FLOOD_INDICES_PER_QUAD;
