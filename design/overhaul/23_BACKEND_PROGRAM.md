@@ -231,3 +231,15 @@ biggest gap** — until then compare captures only at similar ship counts. Memor
 In flight (Devin acct3, the only working seat): LOAD-TIME-1, MEMORY-3. Queued: BIND-3 (patch in
 .devshots/fleet/crash-2026-11-29 + a120f5ed53), ROUTE-RESIDUE re-land (a120f5ed53 minus BIND-3, plus the
 loadWindowLibrary repair), R2 pin, HUD redesign (W3).
+
+**2026-11-30 ~04:30 — LOAD-TIME-1 and MEMORY-3 landed (Devin acct3, reviewed; playable 18/18 re-run by the lead).**
+- LOAD-TIME-1 (321660ddc6): flight stock now cooks alongside the arena cook behind the same veil (visible opening
+  admissions keep fixed priority 0.65 ahead of hidden ship stock 0.75). Door route launch → control 55.1 → 32.0 s,
+  round-6 seam 41.8 → 37.5 s; Again recook overlaps too (final Again timing not yet re-measured).
+- MEMORY-3 (c3aa217a49, 3740dd5ede, 9bf88140a2, 9c8819966d): MEMORY-2's savings re-landed safely — idle GLB/KTX2
+  workers retire (28 → 8 live workers), byte-identical shader programs share one GL program, static texture CPU
+  payloads release after proven upload, canonical vertex programs only when the merged attribute count is safe, and
+  the opening gate understands shared program aliases. Gate memory peak 5701 → 5318 MB, after-veil programs 5 → 0.
+- Gate on 9c8819966d (33 ships): 28.2 fps, p95 50.1, callback p50 14.6, worker complete-step p99 38.2 (over budget;
+  render-only changes, sim untouched — scene variance until R2 pins the reference).
+Next (only devin3 works): R2 pinned reference scene; BIND-3 smallest piece; ROUTE-RESIDUE re-land in pieces; W3 HUD.
