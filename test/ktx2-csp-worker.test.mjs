@@ -196,3 +196,58 @@ test('CSP-safe KTX2 loader uses an external worker and drains worker failures', 
   loader.dispose();
   assert.equal(poolDisposed, 1);
 });
+
+
+test('CSP-safe KTX2 pool trims idle transcoder workers after a burst', async () => {
+  let nextTimer = 1;
+  const timers = new Map();
+  const setTimer = (fn, ms) => { const id = nextTimer++; timers.set(id, { fn, ms }); return id; };
+  const clearTimer = (id) => timers.delete(id);
+  const fireIdleTimers = () => {
+    for (const [id, timer] of [...timers]) {
+      if (timer.ms !== 5) continue;
+      timers.delete(id);
+      timer.fn();
+    }
+  };
+  const created = [];
+  class IdleWorker extends EventTarget {
+    constructor() {
+      super();
+      this.posts = [];
+      this.terminated = false;
+      created.push(this);
+    }
+    postMessage(message) { this.posts.push(message); }
+    terminate() { this.terminated = true; }
+  }
+  const pool = new WorkerPool(1);
+  const loader = {
+    transcoderPath: ASSET_RUNTIME_DECODER_CONTRACT.ktx2TranscoderPath,
+    workerConfig: Object.freeze({ dxtSupported: true }),
+    workerPool: pool,
+  };
+  configureCspSafeKtx2Loader(loader, {
+    fetchImpl: async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }),
+    WorkerImpl: IdleWorker,
+    idleTrimMs: 5,
+    setTimer,
+    clearTimer,
+  });
+  await loader.init();
+  const work = pool.postMessage({ type: 'transcode', id: 1 });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(created.length, 1);
+  created[0].dispatchEvent(new MessageEvent('message', { data: { type: 'transcode', id: 1, data: {} } }));
+  await work;
+  fireIdleTimers();
+  assert.equal(created[0].terminated, true, 'an idle Basis isolate is retired after the burst');
+  const next = pool.postMessage({ type: 'transcode', id: 2 });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(created.length, 2, 'later texture demand recreates the worker slot');
+  created[1].dispatchEvent(new MessageEvent('message', { data: { type: 'transcode', id: 2, data: {} } }));
+  await next;
+  loader.dispose();
+});

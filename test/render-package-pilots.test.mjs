@@ -3097,3 +3097,128 @@ for (const scenario of ['approach', 'protection', 'failure', 'stale', 'parked'])
     if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
   }
 });
+
+
+test('retail Three shares one linked program across plain, instanced, and vertex-color shapes', () => {
+  const canvas = createEventCanvas();
+  const activeAttributes = [
+    { name: 'position', location: 0, type: 0x8b52 },
+    { name: 'normal', location: 1, type: 0x8b52 },
+    { name: 'uv', location: 2, type: 0x8b51 },
+    { name: 'color', location: 3, type: 0x8b52 },
+    { name: 'instanceMatrix', location: 4, type: 0x8b5b },
+    { name: 'instanceColor', location: 8, type: 0x8b52 },
+  ];
+  const context = createDeterministicWebGl2Context(canvas, activeAttributes);
+  let created = 0;
+  const createProgram = context.createProgram.bind(context);
+  context.createProgram = () => { created += 1; return createProgram(); };
+  const renderer = new RetailTHREE.WebGLRenderer({ canvas, context });
+  const scene = new RetailTHREE.Scene();
+  const camera = new RetailTHREE.PerspectiveCamera(50, 1, 0.1, 100);
+  camera.position.z = 2;
+  const geometry = new RetailTHREE.BufferGeometry();
+  geometry.setAttribute('position', new RetailTHREE.BufferAttribute(new Float32Array([
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+  ]), 3));
+  geometry.setAttribute('normal', new RetailTHREE.BufferAttribute(new Float32Array([
+    0, 0, 1, 0, 0, 1, 0, 0, 1,
+  ]), 3));
+  const colored = geometry.clone();
+  colored.setAttribute('color', new RetailTHREE.BufferAttribute(new Float32Array([
+    1, 0, 0, 1, 0, 0, 1, 0, 0,
+  ]), 3));
+  const material = new RetailTHREE.MeshBasicMaterial({ vertexColors: true });
+  const plain = new RetailTHREE.Mesh(geometry, material);
+  const instanced = new RetailTHREE.InstancedMesh(geometry, material, 1);
+  const coloredPlain = new RetailTHREE.Mesh(colored, material);
+  scene.add(plain, instanced, coloredPlain);
+  try {
+    renderer.render(scene, camera);
+    assert.equal(renderer.info.render.calls, 3);
+    assert.equal(created, 1, 'object-shape spellings alias to one final shader before GL program creation');
+  } finally {
+    material.dispose();
+    geometry.dispose();
+    colored.dispose();
+    renderer.dispose();
+  }
+});
+
+test('attribute-heavy custom programs fall back instead of crossing MAX_VERTEX_ATTRIBS', async () => {
+  const source = await readFile(new URL('../src/render/vfx/actionPrimitives.js', import.meta.url), 'utf8');
+  const vertex = source.match(/const VERTEX = \/\* glsl \*\/`([\s\S]*?)`;/)?.[1];
+  assert.ok(vertex, 'SF_ActionPrimitiveMatter vertex source is present');
+  assert.equal((vertex.match(/attribute vec4 i/g) || []).length, 9);
+  const activeAttributes = [
+    { name: 'position', location: 0, type: 0x8b52 },
+    ...['iOrigin', 'iPath', 'iShape', 'iTint', 'iMotion', 'iFinish', 'iLife', 'iBehavior', 'iPivot']
+      .map((name, i) => ({ name, location: i + 1, type: 0x8b52 })),
+  ];
+  const canvas = createEventCanvas();
+  const context = createDeterministicWebGl2Context(canvas, activeAttributes);
+  const shaderSources = [];
+  context.shaderSource = (_shader, text) => shaderSources.push(text);
+  const renderer = new RetailTHREE.WebGLRenderer({ canvas, context });
+  const scene = new RetailTHREE.Scene();
+  const camera = new RetailTHREE.PerspectiveCamera(50, 1, 0.1, 100);
+  const geometry = new RetailTHREE.BufferGeometry();
+  geometry.setAttribute('position', new RetailTHREE.BufferAttribute(new Float32Array([
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+  ]), 3));
+  const material = new RetailTHREE.ShaderMaterial({
+    vertexShader: vertex,
+    fragmentShader: 'void main(){gl_FragColor=vec4(1.0);}',
+  });
+  scene.add(new RetailTHREE.Mesh(geometry, material));
+  try {
+    renderer.render(scene, camera);
+    const program = renderer.properties.get(material).currentProgram;
+    assert.equal(program.spacefaceCanonicalVertexFeatures, false,
+      'the nine-attribute action primitive never receives canonical instance/color attributes');
+    assert.equal(shaderSources.some(text => text.includes('attribute mat4 instanceMatrix;') &&
+      text.includes('uniform vec4 sfVertexFeatureFlags;')), false);
+    assert.equal(shaderSources.filter(text => text.includes('attribute vec4 iBehavior;')).length, 1);
+  } finally {
+    material.dispose(); geometry.dispose(); renderer.dispose();
+  }
+});
+
+test('a built-in material with injected attributes keeps shape-specific fallback programs', () => {
+  const canvas = createEventCanvas();
+  const activeAttributes = [
+    { name: 'position', location: 0, type: 0x8b52 },
+    { name: 'normal', location: 1, type: 0x8b52 },
+    { name: 'uv', location: 2, type: 0x8b51 },
+    { name: 'color', location: 3, type: 0x8b52 },
+    { name: 'instanceMatrix', location: 4, type: 0x8b5b },
+    { name: 'instanceColor', location: 8, type: 0x8b52 },
+  ];
+  const context = createDeterministicWebGl2Context(canvas, activeAttributes);
+  let created = 0;
+  const createProgram = context.createProgram.bind(context);
+  context.createProgram = () => { created += 1; return createProgram(); };
+  const renderer = new RetailTHREE.WebGLRenderer({ canvas, context });
+  const scene = new RetailTHREE.Scene();
+  const camera = new RetailTHREE.PerspectiveCamera(50, 1, 0.1, 100);
+  camera.position.z = 2;
+  const geometry = new RetailTHREE.BufferGeometry();
+  geometry.setAttribute('position', new RetailTHREE.BufferAttribute(new Float32Array([
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+  ]), 3));
+  const material = new RetailTHREE.MeshBasicMaterial();
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>',
+      '#include <common>\nattribute vec4 iHeavy;');
+  };
+  material.customProgramCacheKey = () => 'memory3-heavy-hook';
+  scene.add(new RetailTHREE.Mesh(geometry, material), new RetailTHREE.InstancedMesh(geometry, material, 1));
+  try {
+    renderer.render(scene, camera);
+    const program = renderer.properties.get(material).currentProgram;
+    assert.equal(program.spacefaceCanonicalVertexFeatures, false);
+    assert.equal(created, 2, 'plain and instanced fallback shapes cannot share one program');
+  } finally {
+    material.dispose(); geometry.dispose(); renderer.dispose();
+  }
+});
