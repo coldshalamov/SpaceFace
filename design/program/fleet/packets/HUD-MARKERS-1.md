@@ -28,3 +28,8 @@ ring, objective arrows, sense pips, pro-ticks). A shipped game draws these on on
   cbP50 drops (report before/after); every other line no worse. Exit 2 = machine busy → rerun when quieter.
 - `node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs` 18/18.
 - `npm run check:sim`: top-level "sha256" equals "baselineSha256". Focused tests for every file you change.
+
+## Continue from the first pass (2026-11-30 05:00)
+The first pass stopped early after the inventory and the new module. Its checkpoint is `.devshots/fleet/runs/HUD-MARKERS-1.devin3.2026-11-30T10-42-55//WORKLOG.md`
+(marker inventory, design, before-shots in `.devshots/fleet/runs/HUD-MARKERS-1.devin3.2026-11-30T10-42-55//before-ui/`) and `src/ui/markerCanvas.js` exists uncommitted.
+Read both and continue: migrate the markers, delete their DOM paths, verify, commit. Finish the whole packet in this run.
