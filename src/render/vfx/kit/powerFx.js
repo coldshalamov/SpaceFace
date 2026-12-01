@@ -21,10 +21,12 @@ import {
   emitPinStakeReleased,
   emitPlowLaunchedPower,
   emitPullPower,
+  sustainPullPower,
   emitPullReleaseAfterglow,
   emitPullStreams,
   emitShoveEcho,
   emitShovePower,
+  sustainShovePower,
   sustainEnergisedTrails,
   sustainLiveCharges,
   sustainPinAnchor,
@@ -36,6 +38,7 @@ import { doctrineDangerTellEnds, doctrineTellPresentationTick, isRequiredDoctrin
 import { representativeActorForId } from '../../representativeCombatActors.js';
 import { enemyJobFor } from '../../../data/enemyJobs.js';
 import { worldNowFor } from '../../worldFrame.js';
+import { clearPlowRims, createPlowRimPrecompileMesh } from '../../forceLanguage/plowRim.js';
 
 // Tell colours: the job palette (minimap CONTACT_JOB_PALETTE), lifted to HDR.
 const TELL_COLORS = Object.freeze({
@@ -52,13 +55,13 @@ const BRANCH_HEX = Object.freeze({ gunner: 0xf2b950, bruiser: 0xff6f4a, rigger: 
 export const POWER_FIELD_MAX_RADIUS = 220; // legacy export: the boundary-line weight for unknown fields
 export const SPARK_BUDGET_PER_CAST = 420;
 
-// Shove's front: duration and ease (must match the shell's EXPAND curve, 1-(1-t)^2.6).
-export const SHOVE_FRONT_S = 0.34;
-const SHOVE_EASE = 2.6;
+// Shove's pressure front follows the same linear 0.35 s sweep as its simulation punch.
+export const SHOVE_FRONT_S = 0.35;
+const SHOVE_EASE = 1;
 /** Seconds after the cast at which the Shove front reaches distance d of a field of radius R. */
 export function shoveFrontDelay(d, R) {
   const e = Math.max(0, Math.min(1, d / Math.max(1, R)));
-  return SHOVE_FRONT_S * (1 - Math.pow(1 - e, 1 / SHOVE_EASE));
+  return SHOVE_FRONT_S * e;
 }
 
 // Deterministic cosmetic stream (no Math.random, no sim RNG).
@@ -119,6 +122,31 @@ export class PowerFx {
     this._chargeSeenAt = new Map();
     this.activeStakes = new Map();
     this._plowPocket = [];
+    this._powerLights = new Map();
+  }
+
+  /** Retain one existing pooled source for a stable power instance. */
+  powerLight(key, spec) {
+    let source = this._powerLights.get(key);
+    if (!source) {
+      source = { x: 0, y: 12, z: 0, color: 0xffffff, intensity: 0, radius: 0, until: 0 };
+      this._powerLights.set(key, source);
+    }
+    source.x = spec.x; source.y = Number.isFinite(spec.y) ? spec.y : 12; source.z = spec.z;
+    source.color = spec.color; source.intensity = spec.intensity; source.radius = spec.radius;
+    source.until = Number.isFinite(spec.until) ? spec.until : this.time + 1 / 30;
+    return this.host.setPowerLight ? this.host.setPowerLight(key, source) : false;
+  }
+
+  releasePowerLight(key) {
+    this.host.releasePowerLight?.(key);
+    this._powerLights.delete(key);
+  }
+
+  _expirePowerLights() {
+    for (const [key, source] of this._powerLights) {
+      if (this.time >= source.until) this.releasePowerLight(key);
+    }
   }
 
   _toLocal(x, z) {
@@ -160,17 +188,7 @@ export class PowerFx {
     }
   }
 
-  /**
-   * SHOVE — a pressure front sweeps out from the hull and slams what it meets.
-   *   0 ms   white-hot core flash on the hull, warm HeroLight spike, refraction punch, thin
-   *          shell born at the hull.
-   *   80 ms  the front is ~60 % out, braking; a cooler second shock trails it; sparks race
-   *          ahead of it; deck dust is kicked outward exactly when the front reaches it.
-   *   250 ms the front reaches the field's TRUE edge; every body it touched sparks on the side
-   *          facing the ship and sheds a puff, at the moment the front arrives there.
-   *   1 s    sparks cooled to embers, dust settling; faint echo fronts every 0.7 s while the
-   *          sim's repulsor field persists; its true edge stays drawn as a hairline.
-   */
+  /** Radial Shove: three open pressure fronts sweep the real footprint in 0.35 s. */
   shove(gx, gz, R, fieldId, state) {
     const seed = hashString(`${fieldId}:${Math.round(this.time * 1000)}`);
     emitShovePower(this, gx, gz, R, fieldId, state, { shoveFrontDelay, SHOVE_FRONT_S, SHOVE_EASE, seed });
@@ -198,46 +216,7 @@ export class PowerFx {
     }
   }
 
-  _sustainWells(state) {
-    const list = state && state.fields && state.fields.active;
-    const t = this.time;
-    for (const w of this.wells.values()) w.alive = false;
-    if (Array.isArray(list)) {
-      for (let i = 0; i < list.length; i++) {
-        const f = list[i];
-        if (!f || f.kind !== 'well' || !f.center || !(f.radius > 0)) continue;
-        const w = this.wells.get(String(f.id));
-        if (!w) continue;
-        const l = this._toLocal(f.center.x, f.center.z);
-        w.x = l.x; w.z = l.z; w.R = f.radius; w.alive = true;
-      }
-    }
-    for (const [id, w] of this.wells) {
-      if (!w.alive) {
-        if (t - w.born < 0.5) continue;
-        emitPullReleaseAfterglow(this, w, t);
-        this.wells.delete(id);
-        continue;
-      }
-      if (this.reduced.motion) continue;
-      if (t >= w.nextRing) {
-        w.nextRing = t + 0.34; w.n++;
-        this._pullMotes(w.x, w.z, w.R, w.seed, 20000 + w.n * 64, this.budgetActive ? 24 : 42, t);
-      }
-      if (t >= (w.nextStream || 0)) {
-        w.nextStream = t + (this.budgetActive ? 0.56 : 0.44);
-        emitPullStreams(this, w.x, w.z, w.R, w.seed, w.n + 1, t, 0.72, this.budgetActive, this.reduced.motion);
-      }
-      if (t >= w.nextCore) {
-        w.nextCore = t + 0.14;
-        this._spark(w.x, 2.2, w.z, 0, 0, 0, t, 0.2, 10 + 4 * unit(w.seed, 300 + w.n), 6, 0, 0, 5, 4.5, 8.5, 2.5, 2, 5, SPARK_SHAPE.GLOW, SPARK_ADD);
-      }
-      if (t >= w.nextBody) {
-        w.nextBody = t + 0.15;
-        this._pullBodies(state, w, t);
-      }
-    }
-  }
+  _sustainWells(state) { sustainPullPower(this, state); }
 
   _pullBodies(state, w, t) {
     const list = state && state.entityList;
@@ -266,15 +245,7 @@ export class PowerFx {
     }
   }
 
-  /**
-   * BOMB — a charge you stuck, then a blast that clears the space around it.
-   *   0 ms   a one-frame white flash; a room-lighting HeroLight; a refraction punch.
-   *   80 ms  a fireball 3-4x the canister (hot additive lobes rolling outward), a thin shock
-   *          front racing to the blast edge, sparks and hot chips flung out radially.
-   *   250 ms the fire has cooled into rolling soot (alpha matter, darkens what is behind it);
-   *          embers drift; chips tumble on.
-   *   1 s    the soot thins and drifts on the momentum it was given; last embers wink out.
-   */
+  /** Bomb: 0.075 s ignition sparks, a 3x-host fireball, a 0.25 s room pulse and 6 s deck scorch. */
   bomb(gx, gz, radius, id, opts = null) {
     const seed = hashString('bomb:' + String(id) + ':' + Math.round(this.time * 1000));
     emitBombPower(this, gx, gz, radius, id, opts, seed);
@@ -293,47 +264,21 @@ export class PowerFx {
   pinEnded() {
     const pin = this.pin;
     this.pin = null;
-    if (!pin) return;
-    const t = this.time;
-    for (let i = 0; i < 6; i++) {
-      const a = unit(pin.seed, 400 + i) * TAU;
-      this._spark(pin.x, 1.8, pin.z, Math.cos(a) * 25, 0, Math.sin(a) * 25, t, 0.8, 5, 14, 1.5, 0, 0.35, 0.5, 0.6, 0.2, 0.25, 0.3, SPARK_SHAPE.PUFF, 0.6);
-    }
+    if (pin) this.releasePowerLight(`pin:${pin.seedId}`);
   }
 
   _sustainPin(state) {
     const pin = this.pin;
     if (!pin) return;
     const ms = state && state.massSeed;
-    const t = this.time;
     const ent = ms && ms.seedId != null && state.entities && state.entities.get ? state.entities.get(ms.seedId) : null;
-    if (ent && ent.pos) { const l = this._toLocal(ent.pos.x, ent.pos.z); pin.x = l.x; pin.z = l.z; }
-    if (pin.phase === 'travel' && ent && ent.pos && !this.reduced.motion) {
-      // The flying seed leaves a trail of short-lived hot streaks (a ribbon of light behind it).
-      this._spark(pin.x, 1.9, pin.z, 0, 0, 0, t, 0.22, 6, 1.2, 0, 0, 8, 12, 14, 1, 3, 4, SPARK_SHAPE.GLOW, SPARK_ADD);
+    if (ent && ent.pos) {
+      const local = this._toLocal(ent.pos.x, ent.pos.z);
+      pin.x = local.x; pin.z = local.z;
+      pin.worldX = ent.pos.x; pin.worldZ = ent.pos.z;
     }
-    // A standing post: a steady marker light every frame and short inward claw ticks each second
-    // (no rings around the anchor — owner 2026-11-23).
-    if (pin.phase === 'held') {
-      sustainPinAnchor(this, pin);
-      this._spark(pin.x, 2.2, pin.z, 0, 0, 0, t, 0.05, 6, 6, 0, 0, 3, 7, 8, 3, 7, 8, SPARK_SHAPE.GLOW, SPARK_ADD);
-    }
-    if (pin.phase === 'held' && t >= pin.next) {
-      pin.next = t + 1;
-      pin.n++;
-      this._spark(pin.x, 2, pin.z, 0, 0, 0, t, 0.3, 7, 4, 0, 0, 3, 6.5, 7.5, 1, 2, 2.5, SPARK_SHAPE.GLOW, SPARK_ADD);
-      if (!this.reduced.motion) {
-        const baseA = (pin.n % 2) * (Math.PI / 4);
-        for (let i = 0; i < 4; i++) {
-          const a = baseA + i * (Math.PI / 2);
-          const r0 = 18;
-          this._spark(pin.x + Math.cos(a) * r0, 1.8, pin.z + Math.sin(a) * r0,
-            -Math.cos(a) * 52, 0, -Math.sin(a) * 52, t, 0.28, 1.3, 0.4, 3.2, 0.05,
-            2.2, 5.4, 6.4, 0.6, 1.8, 2.2, SPARK_SHAPE.STREAK, SPARK_ADD);
-        }
-      }
-    }
-    if (t - pin.born > 60) this.pin = null;
+    if (pin.phase === 'held') sustainPinAnchor(this, pin);
+    if (this.time - pin.born > 60) this.pinEnded();
   }
 
   /**
@@ -911,6 +856,8 @@ export class PowerFx {
   }
 
   clear() {
+    clearPlowRims(this);
+    for (const key of this._powerLights.keys()) this.releasePowerLight(key);
     this.sparks.clear();
     if (this.sheets) this.sheets.clear();
     if (this.shells) {
@@ -932,6 +879,8 @@ export class PowerFx {
     this._arenaFlow?.clear();
     this._chargeBlinkNext?.clear();
     this._chargeSeenAt?.clear();
+    this._bombBursts?.clear();
+    this._chargeHosts?.clear();
     this.activeStakes?.clear();
     this.sched.length = 0;
     if (this._mortarPops) this._mortarPops.length = 0;
@@ -976,6 +925,7 @@ export class PowerFx {
     this.sheets.time = this.time;
     this.sheets.beginSustained();
     this._sustain(state);
+    sustainShovePower(this, state);
     this._sustainWells(state);
     this._sustainPin(state);
     sustainLiveCharges(this, state);
@@ -990,6 +940,7 @@ export class PowerFx {
     this._sustainStakes(state);
     this._sustainPlow(state);
     this._energisedTrails(state);
+    this._expirePowerLights();
     const a = this.sparks.update(this.time, { reducedFlash: this.reduced.flash, budgetActive });
     const b = this.shells.update(this.time, { reducedFlash: this.reduced.flash });
     const c = this.sheets.update(this.time, { reducedMotion: this.reduced.motion, reducedFlash: this.reduced.flash, budgetActive });
@@ -1009,6 +960,7 @@ export class PowerFx {
   inspect() {
     return {
       time: this.time, ...this.stats,
+      powerLightCount: this._powerLights.size,
       sparkSlots: this.sparks.highWater,
       shellSlots: this.shells.highWater,
       sheetSlots: this.sheets.highWater,
@@ -1018,6 +970,8 @@ export class PowerFx {
   }
 
   dispose() {
+    clearPlowRims(this);
+    for (const key of this._powerLights.keys()) this.releasePowerLight(key);
     this.sparks.dispose();
     this.shells.dispose();
     this.sheets.dispose();
@@ -1025,6 +979,8 @@ export class PowerFx {
     this.wells.clear();
     this._chargeBlinkNext?.clear();
     this._chargeSeenAt?.clear();
+    this._bombBursts?.clear();
+    this._chargeHosts?.clear();
     this.activeStakes?.clear();
   }
 }
@@ -1033,6 +989,7 @@ export class PowerFx {
 export function createPowerFxPrecompileGroup() {
   const group = new THREE.Group();
   group.name = 'SF_Precompile_VfxKit';
+  group.add(createPlowRimPrecompileMesh());
   const fx = new PowerFx(group, {});
   fx.time = 0.05;
   fx.warm();

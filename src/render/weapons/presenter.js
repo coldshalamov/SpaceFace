@@ -8,7 +8,7 @@ import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { EnergyBoltPool } from './energyBoltPool.js';
 import { HeavyImpactVfx } from './heavyImpactVfx.js';
 import { WeaponRibbonPool } from './ribbonPool.js';
-import { DistortionField } from './distortionField.js';
+import { DistortionField, DISTORTION_MODE, POWER_LENS_MAX_PIXELS } from './distortionField.js';
 import { WeaponLightPool } from './weaponLights.js';
 import { HullScorchPool, heatForWeaponVariant, CONTACT_MARK_KINDS } from './contactMarks.js';
 import { createScarHistory, noteHullScorchStrike, resetScarHistory } from './scarHistory.js';
@@ -110,32 +110,23 @@ function hitLightForVariant(variant) {
   return HIT_LIGHT_BY_VARIANT[variant] || HIT_LIGHT_BY_VARIANT.autocannon;
 }
 
-// PQ-139.05 well refraction. DistortionField encodes UV offset as envelope * 0.035; at a later
-// 1280px capture that maps the standard 190 WU / strength-240 well to ~11 px peak, localized to
-// the projected field radius. The pass only composites when settings.video.renderGraph is true.
+// The live well footprint controls size; the lens edge is bounded in output pixels through
+// both existing compositor routes. These calibration exports retain their public names.
 export const WELL_DISTORTION_CAPACITY = FIELD_MAX_ACTIVE;
 export const WELL_DISTORTION_REF_RADIUS = FIELD_DEFS.well.radius;
 export const WELL_DISTORTION_REF_STRENGTH = FIELD_DEFS.well.strength;
-export const WELL_DISTORTION_REF_GPU_STRENGTH = 0.25;
-export const WELL_DISTORTION_GPU_STRENGTH_MAX = 0.4;
-export const DISTORTION_ENCODED_OFFSET_SCALE = 0.035;
+export const WELL_DISTORTION_REF_GPU_STRENGTH = 1;
+export const WELL_DISTORTION_GPU_STRENGTH_MAX = 1;
 export const WELL_DISTORTION_CAPTURE_WIDTH_PX = 1280;
+export const DISTORTION_ENCODED_OFFSET_SCALE = POWER_LENS_MAX_PIXELS / WELL_DISTORTION_CAPTURE_WIDTH_PX;
 const WELL_DISTORTION_Y = 0;
 
 export function wellDistortionGpuStrength(radius, strength) {
-  const r = Math.max(0, Number(radius) || 0);
-  const s = Math.max(0, Number(strength) || 0);
-  if (!(r > 0) || !(s > 0)) return 0;
-  const mapped = WELL_DISTORTION_REF_GPU_STRENGTH
-    * (s / WELL_DISTORTION_REF_STRENGTH)
-    * (r / WELL_DISTORTION_REF_RADIUS);
-  return mapped < WELL_DISTORTION_GPU_STRENGTH_MAX ? mapped : WELL_DISTORTION_GPU_STRENGTH_MAX;
+  return Number(radius) > 0 && Number(strength) > 0 ? 1 : 0;
 }
 
 export function wellDistortionPeakPx1280(radius, strength) {
-  return wellDistortionGpuStrength(radius, strength)
-    * DISTORTION_ENCODED_OFFSET_SCALE
-    * WELL_DISTORTION_CAPTURE_WIDTH_PX;
+  return wellDistortionGpuStrength(radius, strength) * POWER_LENS_MAX_PIXELS;
 }
 
 function reducedMotionProfile(profile) {
@@ -872,8 +863,8 @@ export class WeaponVfxPresenter {
         for (let i = 0; i < active.length && live < cap; i++) {
           const rec = active[i];
           if (!rec || rec.kind !== FIELD_KINDS.WELL) continue;
-          const radius = rec.distortionRadius;
-          const strength = rec.distortionStrength;
+          const radius = rec.radius ?? rec.distortionRadius;
+          const strength = rec.distortionStrength ?? rec.strength ?? 1;
           if (!(radius > 0) || !(strength > 0)) continue;
           const local = this.toLocalXZ(rec.center.x, rec.center.z, this._wellLocal);
           const s = slots[live];
@@ -883,6 +874,8 @@ export class WeaponVfxPresenter {
           s.z = local.z;
           s.radius = radius;
           s.strength = wellDistortionGpuStrength(radius, strength);
+          s.mode = DISTORTION_MODE.LENS;
+          s.maxPixels = POWER_LENS_MAX_PIXELS;
           s.life = Infinity;
           s.age = 0;
           live++;

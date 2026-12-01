@@ -54,6 +54,7 @@ function makeMockFx(scene) {
     plow: null,
     stats: { casts: 0, particles: 0, shells: 0, sheets: 0, lights: 0, boundaries: 0 },
     host: {
+      foundryDeck: true,
       toLocal: (x, z, out) => { out.x = x; out.z = z; return out; },
       flashLight: (pos, color, peak, decay, dist) => { lights.push({ pos, color, peak, decay, dist }); return true; },
       distortion: (spec) => { distortions.push(spec); },
@@ -146,7 +147,7 @@ test('ForceSheetField sustained slice resets cleanly with zero ghosting and resp
   const s = sheetSpec();
 
   sheets.beginSustained();
-  for (let i = 0; i < 40; i++) sheets.emitSustained(s);
+  for (let i = 0; i < SHEET_SUSTAINED_BUDGET + 8; i++) sheets.emitSustained(s);
   sheets.update(0.1, { budgetActive: true });
   assert.equal(sheets.sustainedCursor, SHEET_SUSTAINED_BUDGET);
   assert.equal(sheets.geometry.instanceCount, SHEET_SUSTAINED_BUDGET);
@@ -199,7 +200,7 @@ test('PowerVisuals emits finite, ring-free three-beat force sheets for all five 
 
   // 1. Shove
   emitShovePower(fx, 0, 0, 170, 's1', state, { shoveFrontDelay, SHOVE_FRONT_S: 0.34, SHOVE_EASE: 2.6, seed: 101 });
-  assert.ok(fx.stats.sheets >= 15, 'Shove emits ignition, vanes, staggered open crests, contact splashes, and shimmer');
+  assert.equal(fx.stats.sheets, 3, 'Shove emits three separated thin pressure-front ridges');
   // 2. Pull + release afterglow
   emitPullPower(fx, 90, 20, 190, 'w1', state, { seed: 202 });
   emitPullReleaseAfterglow(fx, { x: 90, z: 20, R: 190, seed: 202 }, fx.time + 1.0);
@@ -230,7 +231,7 @@ test('PowerVisuals emits finite, ring-free three-beat force sheets for all five 
   fx.sheets.dispose();
 });
 
-test('PowerVisuals worker-safe fallbacks render Pin cable, Bomb armed lamp, and Plow rocks without mirrored sub-trees', () => {
+test('PowerVisuals render Pin receipts, a Bomb lamp and authoritative Plow capture ids', () => {
   const scene = new THREE.Scene();
   const fx = makeMockFx(scene);
   fx._seen = new Set();
@@ -249,7 +250,7 @@ test('PowerVisuals worker-safe fallbacks render Pin cable, Bomb armed lamp, and 
     entityList: [me, rock, charge],
     fields: {
       active: [{ id: 'cone', kind: 'cone', center: { x: 0, z: 0 }, dir: { x: 1, z: 0 }, radius: 260, halfAngleRad: 0.56 }],
-      plow: { held: [] }, // empty on main thread in worker mode
+      plow: { held: [{ id: 5, f: 75, l: 10 }] }, // authoritative captured ids from the simulation owner
     },
     massSeedStakes: { list: [] }, // empty on main thread in worker mode
   };
@@ -259,17 +260,18 @@ test('PowerVisuals worker-safe fallbacks render Pin cable, Bomb armed lamp, and 
   fx.sheets.beginSustained();
   sustainPinStakes(fx, workerState);
   const afterPinSust = fx.sheets.sustainedCursor;
-  assert.ok(afterPinSust >= 4, `worker-safe Pin draws 3 anchor vanes + taut cable (${afterPinSust})`);
+  assert.equal(afterPinSust, 2, 'worker-safe Pin draws one short stake and one taut cable');
 
-  // Armed charge via slow/stuck velocity -> blinking warning lamp draws without mirrored data.armed
+  // Charge presentation retains one tiny lamp, including snapshots without data.armed.
   sustainLiveCharges(fx, workerState);
   const afterChargeSust = fx.sheets.sustainedCursor;
-  assert.ok(afterChargeSust >= afterPinSust + 2, 'worker-safe Bomb draws armed lamp cross-glint');
+  assert.equal(afterChargeSust, afterPinSust + 1, 'worker-safe Bomb draws one raised charge lamp');
 
-  // Plow pocket scanner finds loose rock in wedge without mirrored plow.held
+  // Plow uses the authoritative captured set; free rocks never receive capture arcs.
   sustainPlowPower(fx, workerState, () => 902);
   const afterPlowSust = fx.sheets.sustainedCursor;
-  assert.ok(afterPlowSust >= afterChargeSust + 6, 'worker-safe Plow draws pressure wall + emitter horns + rock cushion & arc');
+  assert.equal(afterPlowSust, afterChargeSust + 10, 'two prongs plus two four-segment arcs to the held rock');
+  assert.equal(fx.stats.plowHeldBodies, 1);
 
   fx.sheets.update(fx.time);
   assertFiniteBuffers(fx.sheets);
@@ -277,7 +279,7 @@ test('PowerVisuals worker-safe fallbacks render Pin cable, Bomb armed lamp, and 
   fx.sheets.dispose();
 });
 
-test('POWERS-LOOK-2: Shove and Bomb emit zero BOW_WALL arcs, Pin honors real sim flight timing and armored thickness, and precompile warms all kit meshes', () => {
+test('power recipes preserve open fronts, authoritative flight timing, and warmed pooled materials', () => {
   const scene = new THREE.Scene();
   const me = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, rot: 0, radius: 10 };
   const rock = { id: 5, type: 'asteroid', alive: true, pos: { x: 80, z: 12 }, vel: { x: 0, z: 0 }, radius: 14 };
@@ -291,7 +293,7 @@ test('POWERS-LOOK-2: Shove and Bomb emit zero BOW_WALL arcs, Pin honors real sim
   };
   const shoveFrontDelay = (d, R) => 0.34 * (1 - Math.pow(1 - Math.max(0, Math.min(1, d / R)), 1 / 2.6));
 
-  // Shove: zero BOW_WALL ring segments, forward PLUME_SHEET dust + hull hit plume
+  // Radial Shove uses three thin separated pressure-front segments; no closed circumference.
   const fxShove = makeMockFx(scene);
   emitShovePower(fxShove, 0, 0, 170, 's2', state, { shoveFrontDelay, SHOVE_FRONT_S: 0.34, SHOVE_EASE: 2.6, seed: 707 });
   let shoveBowWalls = 0;
@@ -303,8 +305,10 @@ test('POWERS-LOOK-2: Shove and Bomb emit zero BOW_WALL arcs, Pin honors real sim
     if (sD[o + 3] === SHEET_KIND.BOW_WALL) shoveBowWalls++;
     if (sD[o + 3] === SHEET_KIND.PLUME_SHEET) shovePlumes++;
   }
-  assert.equal(shoveBowWalls, 0, 'Shove must emit ZERO BOW_WALL ring/arc segments');
-  assert.ok(shovePlumes >= 10, `Shove emits forward deck dust & rock-strike plumes (${shovePlumes})`);
+  assert.equal(shoveBowWalls, 3, 'three separated open fronts follow the radial force');
+  assert.equal(shovePlumes, 0, 'outward deck matter is pooled particles, with no fabricated forward cone');
+  assert.equal(fxShove.distortions.length, 3);
+  assert.ok(fxShove.distortions.every(front => front.mode === 2 && front.arcSpan < Math.PI));
   fxShove.sparks.dispose();
   fxShove.sheets.dispose();
 
@@ -331,7 +335,7 @@ test('POWERS-LOOK-2: Shove and Bomb emit zero BOW_WALL arcs, Pin honors real sim
   fxBomb.sheets.dispose();
 
   // Pin: honors real sim stakeCast payload (startAt = now + flightS, endAt = startAt + holdS)
-  // AND renders dark-backed thick clamp jaws & tension cables (matter >= 0.85)
+  // The held state is a thin taut cable and one compact bright spike.
   const fxPin = makeMockFx(scene);
   fxPin.time = 2.0;
   emitPinStakeCast(fxPin, { from: { x: 0, z: 0 }, to: { x: 120, z: 0 }, startAt: 2.12, endAt: 7.12 }, state);
@@ -342,25 +346,25 @@ test('POWERS-LOOK-2: Shove and Bomb emit zero BOW_WALL arcs, Pin honors real sim
   fxPin.sheets.beginSustained();
   sustainPinStakes(fxPin, state);
   const [, pB, pC, pD, pE] = fxPin.sheets.arrays;
-  let thickCables = 0;
-  let armoredClamps = 0;
+  let tautCables = 0;
+  let stakes = 0;
   for (let slot = 0; slot < fxPin.sheets.sustainedCursor; slot++) {
     const o = slot * 4;
     if (pB[o + 3] >= 0) continue;
-    if (pD[o + 3] === SHEET_KIND.TENSION_CABLE && pC[o] >= 6.0 && pE[o + 3] >= 0.85) thickCables++;
-    if (pD[o + 3] === SHEET_KIND.CLAMP_VANE && pC[o + 2] >= 4.2 && pE[o + 3] >= 0.85) armoredClamps++;
+    if (pD[o + 3] === SHEET_KIND.TENSION_CABLE && pC[o] <= 2 && pC[o + 2] === 0) tautCables++;
+    if (pD[o + 3] === SHEET_KIND.CLAMP_VANE && pC[o] <= 10) stakes++;
   }
-  assert.ok(thickCables >= 1, `Pin renders thick dark-jacketed tension cable (${thickCables})`);
-  assert.ok(armoredClamps >= 5, `Pin renders crisp dark-backed clamp jaws + vise calipers (${armoredClamps})`);
+  assert.equal(tautCables, 1, 'Pin renders one straight taut cable');
+  assert.equal(stakes, 1, 'Pin marks its anchor with one short spike');
   fxPin.sparks.dispose();
   fxPin.sheets.dispose();
 
-  // Precompile group: warms all three kit meshes with >= 1 instance so zero shader links occur on first cast
+  // Precompile group warms all three kit meshes plus the existing asteroid rim material.
   const preGroup = createPowerFxPrecompileGroup();
   const names = preGroup.children.map((m) => m.name);
   assert.ok(names.includes('SF_Kit_SparkField') && names.includes('SF_Kit_ShockShell') && names.includes('SF_Kit_ForceSheets'));
   for (const mesh of preGroup.children) {
     assert.equal(mesh.visible, true, `${mesh.name} visible for precompile`);
-    assert.ok(mesh.geometry.instanceCount >= 1, `${mesh.name} has >= 1 precompile instance (${mesh.geometry.instanceCount})`);
+    assert.ok((mesh.isInstancedMesh ? mesh.count : mesh.geometry.instanceCount) >= 1, `${mesh.name} has a precompile instance`);
   }
 });

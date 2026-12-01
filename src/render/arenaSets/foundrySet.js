@@ -248,6 +248,24 @@ function buildDeck(root, planeMaterial, steel, simpleBox, plateGeometry, trimOut
   return foundation;
 }
 
+/** The effects lab shares the level's instanced plating and worn-steel surface. */
+export async function createFoundryDeck(scene) {
+  const root = new THREE.Group();
+  root.name = 'Foundry industrial deck';
+  const floor = new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x252322, shininess: 19 });
+  const grout = new THREE.MeshLambertMaterial({ color: 0x252729 });
+  useDeckShadowFilter(floor); useDeckShadowFilter(grout);
+  const box = buildSimpleBoxGeometry(), plates = buildDeckPlateGeometry();
+  const foundation = buildDeck(root, grout, floor, box, plates);
+  const texture = await new THREE.TextureLoader().loadAsync('assets/background/foundry-worn-steel-v2.png');
+  texture.colorSpace = THREE.SRGBColorSpace; floor.map = texture; floor.needsUpdate = true;
+  scene.add(root);
+  return { root, dispose() {
+    root.removeFromParent(); foundation.geometry.dispose(); box.dispose(); plates.dispose();
+    floor.dispose(); grout.dispose(); texture.dispose();
+  } };
+}
+
 function buildMachinery(root, steel, simpleBox, fixtures) {
   const rows = LEVEL_ROWS.blocks.slice();
   const { hot, lamps, openings } = LEVEL_ROWS;

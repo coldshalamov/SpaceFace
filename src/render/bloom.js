@@ -1464,12 +1464,12 @@ const COMPOSITE_FRAG = /* glsl */`
     // still use screen vUv so corner treatment follows the displayed frame, not the RT packing.
     vec2 sceneUv = vUv * uUvScale + uUvOffset;
     if (uDistortion > 0.5) {
-      // Native DistortionField encodes signed displacement in RG and coverage in B.
-      // The neutral clear is (0.5, 0.5, 0); empty texels never bend the scene.
+      // DistortionField supplies signed half-float displacement in RG and coverage in B.
+      // The neutral clear is (0, 0, 0); empty texels never bend the scene.
       // Displacement is authored in screen-UV fractions; uUvScale converts it into the
       // content sub-rect so a dyn-res frame bends by the same fraction of the picture.
       vec3 distortion = texture2D(tDistortion, vUv).rgb;
-      sceneUv = clamp(sceneUv + (distortion.xy * 2.0 - 1.0)
+      sceneUv = clamp(sceneUv + distortion.xy
         * step(1e-5, distortion.z) * uUvScale, vec2(0.0), vec2(1.0));
     }
     float edgeDetail = 0.0;
@@ -2811,10 +2811,10 @@ export function createBloom(renderer, width, height, instrumentation = null) {
   let rtDistortion = null;
   let distortionLiveCount = 0;
   const singleDistortionProducer = [null];
-  const distortionClear = new THREE.Color(0.5, 0.5, 0);
+  const distortionClear = new THREE.Color(0, 0, 0);
   const priorDistortionClear = new THREE.Color();
   const distortionRtOpts = {
-    type: THREE.UnsignedByteType,
+    type: THREE.HalfFloatType,
     magFilter: THREE.LinearFilter,
     minFilter: THREE.LinearFilter,
     depthBuffer: false,

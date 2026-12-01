@@ -5,21 +5,31 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { PowerFx, shoveFrontDelay, SHOVE_FRONT_S, POWER_FIELD_MAX_RADIUS } from '../src/render/vfx/kit/powerFx.js';
-import { SparkField, sparkSpec } from '../src/render/vfx/kit/sparkField.js';
+import { SparkField, sparkSpec, SPARK_SHAPE } from '../src/render/vfx/kit/sparkField.js';
+import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
 import { ShockShell } from '../src/render/vfx/kit/shockShell.js';
 import { FieldForcePresentation } from '../src/render/forceLanguage/fieldForcePresentation.js';
 
 function host() {
-  const calls = { light: [], distortion: [] };
+  const calls = { light: [], distortion: [], retained: new Map() };
   return {
     calls,
+    foundryDeck: true,
+    setPowerLight(key, source) {
+      let record = calls.retained.get(key);
+      if (!record) { record = {}; calls.retained.set(key, record); calls.light.push(record); }
+      Object.assign(record, { pos: { x: source.x, z: source.z }, color: source.color,
+        peak: source.intensity, dist: source.radius });
+      return true;
+    },
+    releasePowerLight(key) { calls.retained.delete(key); },
     toLocal: (x, z, out) => { out.x = x; out.z = z; return out; },
     flashLight: (pos, color, peak, decay, dist) => { calls.light.push({ pos, color, peak, decay, dist }); return true; },
     distortion: (spec) => { calls.distortion.push(spec); },
   };
 }
 function state(extra = {}) {
-  return { simTime: 1, playerId: 1, settings: { video: {}, accessibility: {} }, fields: { active: [] }, entityList: [], ...extra };
+  return { tick: 60, simTime: 1, playerId: 1, settings: { video: {}, accessibility: {} }, fields: { active: [] }, entityList: [], ...extra };
 }
 
 test('kit energy adds light: sparks are premultiplied (ONE, ONE_MINUS_SRC_ALPHA), fronts additive — never normal-blended cloth', () => {
@@ -43,29 +53,31 @@ test('Shove casts a ring-free front to the TRUE field edge with a frame-0 peak, 
   fx.onFieldDeployed({ fieldId: 'f1', kind: 'repulsor', center: { x: 50, z: -20 }, radius: 170 }, s);
   assert.equal(fx.stats.casts, 1);
   assert.equal(fx.stats.shells, 0, 'no rings around things, owner 2026-11-23');
-  assert.ok(fx.stats.particles > 120 && fx.stats.particles < 420, `particles within the per-cast budget (${fx.stats.particles})`);
+  assert.equal(fx.stats.particles, 64, 'outward deck dust and sparks share the existing pool');
   assert.equal(h.calls.light.length, 1, 'one HeroLight per cast');
   assert.ok(h.calls.light[0].peak >= 8, 'the cast spike is a real flash, not a glow');
-  assert.equal(h.calls.distortion.length, 1);
-  // Frame 0: the core flash is born at the cast instant (no smoothstep fade-in).
-  const A = fx.sparks.arrays[0];
-  assert.equal(A[3], fx.time, 'core flash birth is the cast frame');
+  assert.equal(h.calls.distortion.length, 3);
+  assert.ok(h.calls.distortion.every(front => front.mode === 2 && front.arcSpan < Math.PI));
+  assert.equal(h.calls.light[0].color, '#ffd9a0');
+  for (let i = 0; i < fx.sparks.highWater; i++) assert.notEqual(fx.sparks.arrays[3][i * 4 + 3], SPARK_SHAPE.GLOW);
   fx.dispose();
 });
 
-test('a body in the field gets its contact burst exactly when the front reaches it', () => {
-  const h = host();
-  const fx = new PowerFx(new THREE.Scene(), h);
-  const rock = { id: 7, type: 'asteroid', alive: true, pos: { x: 100, z: 0 }, radius: 10 };
-  const s = state({ entityList: [{ id: 1, type: 'ship', isPlayer: true, alive: true, pos: { x: 0, z: 0 }, radius: 12 }, rock] });
+test('a body streaks when the real Shove changes its velocity, with the front on the 0.35 s force clock', () => {
+  const fx = new PowerFx(new THREE.Scene(), host());
+  const rock = { id: 7, type: 'asteroid', alive: true, pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 }, radius: 10 };
+  const s = state({ entityList: [rock] });
   fx.update(0, s);
   fx.onFieldDeployed({ fieldId: 'f2', kind: 'repulsor', center: { x: 0, z: 0 }, radius: 170 }, s);
-  const expected = fx.time + shoveFrontDelay(90, 170);
-  const A = fx.sparks.arrays[0];
-  let found = false;
-  for (let i = 0; i < fx.sparks.highWater; i++) if (Math.abs(A[i * 4 + 3] - expected) < 1e-6 && A[i * 4] > 80) { found = true; break; }
-  assert.ok(found, 'a burst is born at the front arrival time on the facing side of the rock');
-  assert.ok(shoveFrontDelay(170, 170) <= SHOVE_FRONT_S + 1e-9 && shoveFrontDelay(0, 170) === 0);
+  s.fields.active = [{ id: 'f2', kind: 'repulsor', center: { x: 0, z: 0 }, radius: 170 }];
+  const before = fx.stats.particles;
+  s.simTime += 1 / 60; s.tick++; fx.update(1 / 60, s);
+  assert.equal(fx.stats.particles, before, 'a stationary body does not receive a fabricated hit');
+  rock.vel.x = 90;
+  s.simTime += 1 / 60; s.tick++; fx.update(1 / 60, s);
+  assert.equal(fx.stats.particles - before, 2, 'both surface streaks follow the actual outward acceleration');
+  assert.equal(shoveFrontDelay(85, 170), 0.175);
+  assert.equal(shoveFrontDelay(170, 170), SHOVE_FRONT_S);
   fx.dispose();
 });
 
@@ -123,22 +135,26 @@ test('Pull drains toward a point with inward spiral motes and no contracting rin
   const s = state();
   fx.update(0, s);
   fx.onFieldDeployed({ fieldId: 'w1', kind: 'well', center: { x: 0, z: 0 }, radius: 190 }, s);
+  s.fields.active = [{ id: 'w1', kind: 'well', center: { x: 0, z: 0 }, radius: 190 }];
+  s.simTime += 1 / 60; s.tick++; fx.update(1 / 60, s);
   assert.equal(fx.stats.shells, 0, 'no rings around things, owner 2026-11-23');
   let inward = 0;
   const F = fx.sparks.arrays[5];
   for (let i = 0; i < fx.sparks.highWater; i++) if (F[i * 4 + 2] > 0) inward++;
-  assert.ok(inward >= 60, `rim motes fall inward along spiral streamlines (${inward})`);
+  assert.equal(inward, 16, 'sixteen inward motes are admitted per 0.2 s, with at most 64 live');
   assert.equal(h.calls.light.length, 1);
   s.fields.active = [{ id: 'w1', kind: 'well', center: { x: 0, z: 0 }, radius: 190 }];
   for (let i = 0; i < 40; i++) { s.simTime += 0.05; fx.update(0.05, s); }
   assert.equal(fx.wells.size, 1, 'sustained while the field lives');
   s.fields.active = [];
   s.simTime += 0.05; fx.update(0.05, s);
-  assert.equal(fx.wells.size, 0, 'released with an implosion when the field ends');
+  assert.equal(fx.wells.size, 1, 'the removed field retains only its 0.2 s implosion light');
+  for (let i = 0; i < 5; i++) { s.simTime += 0.05; s.tick += 3; fx.update(0.05, s); }
+  assert.equal(fx.wells.size, 0, 'the release light retires after 0.2 s');
   fx.dispose();
 });
 
-test('Bomb is a blast, not a puff: one-frame flash, fireball that cools to soot, front, sparks, one room light', () => {
+test('Bomb has a brief ignition, cooling fire, momentum carrying debris and one room light', () => {
   const h = host();
   const fx = new PowerFx(new THREE.Scene(), h);
   fx.update(0, state());
@@ -153,9 +169,11 @@ test('Bomb is a blast, not a puff: one-frame flash, fireball that cools to soot,
   for (let i = 0; i < fx.sparks.highWater; i++) {
     const life = fx.sparks.arrays[1][i * 4 + 3];
     if (life <= 0.12 && fx.sparks.arrays[3][i * 4] >= 12) flash = true;
-    if (life >= 3 && C1[i * 4 + 3] >= 0.99) scorch = true;
   }
-  assert.ok(flash, 'a white-hot core for the first frames, not a fade-in');
+  for (let i = 0; i < fx.sheets.capacity; i++) {
+    if (fx.sheets.arrays[3][i * 4 + 3] === SHEET_KIND.HEAT_SHIMMER && fx.sheets.arrays[1][i * 4 + 3] === 6) scorch = true;
+  }
+  assert.ok(flash, 'a compact ignition spark lasts no longer than 75 ms');
   assert.ok(scorch, 'a scorch mark that lingers on the deck for seconds');
   assert.equal(h.calls.light.length, 1);
   assert.ok(h.calls.light[0].dist >= 100, 'the flash lights the room, not a 20 WU dot');
@@ -195,7 +213,7 @@ test('Pin on a body: a bolt travels the real path, and a taut cable is redrawn f
   fx.dispose();
 });
 
-test('Plow: straight flank rails, bow-to-rock crackling arcs, and no rings (no rings around things, owner 2026-11-23)', () => {
+test('Plow: two prongs arc to each captured rock and launch reuses one light', () => {
   const h = host();
   const fx = new PowerFx(new THREE.Scene(), h);
   const me = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, radius: 10, rot: 0 };
@@ -205,12 +223,15 @@ test('Plow: straight flank rails, bow-to-rock crackling arcs, and no rings (no r
   s.fields.plow = { held: [{ id: 5, f: 60, l: 10 }] };
   fx.update(0.016, s);
   assert.equal(fx.shells.held.size, 0, 'no concentric arcs or per-rock rings, owner 2026-11-23');
-  assert.ok(fx.stats.particles > 10, 'flank rails and crackling bow-to-rock arcs emit sparks');
+  assert.equal(fx.stats.plowArcSegments, 8, 'two prongs each carry four tight arc segments');
+  assert.equal(fx.sheets.sustainedCursor, 10, 'two prong markers and eight body arc segments');
+  assert.equal(fx._powerLights.size, 1);
   s.fields.plow.held = []; s.fields.active = [];
   s.simTime += 0.016; fx.update(0.016, s);
   assert.equal(fx.shells.held.size, 0);
   fx.plowLaunched({ count: 1, ids: [5], dir: { x: 1, z: 0 } }, s);
-  assert.equal(h.calls.light.length, 1, 'the launch is a bang with light');
+  assert.equal(fx._powerLights.size, 1, 'launch refreshes the retained source at the bow');
+  assert.ok(fx.stats.particles >= 24, 'release kicks pooled streaks');
   fx.dispose();
 });
 

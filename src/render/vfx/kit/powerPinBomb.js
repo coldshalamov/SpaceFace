@@ -1,0 +1,318 @@
+import { Color } from 'three';
+import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
+import { SHEET_KIND } from './forceSheets.js';
+import { worldNowFor } from '../../worldFrame.js';
+import { TAU, unit, emitSheet, emitSustainedSheet, powerLight, powerDeckY, hasPowerDeck } from './powerVisualShared.js';
+
+export const PIN_COLOR = '#9ff7ff';
+export const PIN_LANDING_LIGHT_SECONDS = 0.1;
+export const PIN_WHIP_SECONDS = 0.2;
+const pinColor = new Color(PIN_COLOR);
+const pr = pinColor.r * 2.1, pg = pinColor.g * 2.1, pb = pinColor.b * 2.1;
+const lightPacket = { x: 0, y: 12, z: 0, color: PIN_COLOR, intensity: 0, radius: 0, until: 0 };
+
+function sourceLight(fx, key, x, y, z, color, intensity, radius, until) {
+  lightPacket.x = x; lightPacket.y = y; lightPacket.z = z;
+  lightPacket.color = color; lightPacket.intensity = intensity;
+  lightPacket.radius = radius; lightPacket.until = until;
+  return powerLight(fx, key, lightPacket);
+}
+
+function pinKey(p) { return `pin:${p.targetId ?? p.seedId}`; }
+function flare(fx, key, pos, intensity, life = 1 / 30, y = 12) {
+  sourceLight(fx, key, pos.x, y, pos.z, PIN_COLOR, intensity, 85, fx.time + life);
+}
+
+/** Presentation demand for the existing ship nozzle; never a flight input or sim write. */
+export function pinEngineDrive(state, entity, baseDrive = 0, activeStakes = null) {
+  if (!entity || entity.type !== 'ship' || entity.alive === false) return baseDrive;
+  const now = Number(worldNowFor(state)) || 0;
+  const list = state?.massSeedStakes?.list;
+  let pinned = false;
+  if (Array.isArray(list)) for (const stake of list) {
+    if (stake.targetId === entity.id && stake.started !== false &&
+      (!Number.isFinite(stake.endAt) || stake.endAt > now)) { pinned = true; break; }
+  }
+  const retained = activeStakes?.get(entity.id);
+  if (!pinned && retained && now < retained.endAt) pinned = true;
+  if (!pinned) return baseDrive;
+  const reduced = state?.settings?.accessibility?.reducedMotion || state?.settings?.video?.motionReduce;
+  const tick = Math.floor(now * 60 + 1e-7);
+  return Math.max(baseDrive, reduced ? 0.92 : 0.65 + 0.7 * unit(entity.id, Math.floor(tick / 6)));
+}
+
+function bolt(fx, from, to, duration, key, seed) {
+  const local = fx._toLocal(from.x, from.z), ax = local.x, az = local.z;
+  const dest = fx._toLocal(to.x, to.z), bx = dest.x, bz = dest.z;
+  const heading = Math.atan2(bz - az, bx - ax), distance = Math.hypot(bx - ax, bz - az);
+  // One narrow machined lance travels on the actual flight clock. No pre-drawn cable to the target.
+  emitSheet(fx, ax, 5.5, az, fx.time, heading, 0, distance, duration,
+    16, 12, 1.3, 1.2, pr, pg, pb, SHEET_KIND.CLAMP_VANE,
+    pr, pg, pb, 0.35, 0.95, unit(seed, 1), 1, 1);
+  for (let i = 0; i <= 12; i++) {
+    const f = i / 12;
+    fx._spark(ax + (bx - ax) * f, 5.5, az + (bz - az) * f,
+      (bx - ax) * 0.01 / duration, 0, (bz - az) * 0.01 / duration,
+      fx.time + duration * f, 0.08, 0.7, 0.22, 0, 0.06,
+      pr, pg, pb, pr * 0.4, pg * 0.4, pb * 0.4, SPARK_SHAPE.STREAK, SPARK_ADD);
+  }
+  flare(fx, key, from, 0.65, duration);
+  fx.stats.casts++;
+}
+
+export function emitPinStakeCast(fx, p, state) {
+  if (!p?.from || !p.to) return;
+  const now = Number(worldNowFor(state)) || 0;
+  const flight = p.startAt > now + 1e-4 ? p.startAt - now : p.endAt - p.startAt;
+  bolt(fx, p.from, p.to, Math.max(1 / 60, Math.min(0.5, Number.isFinite(flight) ? flight : 0.14)), pinKey(p), p.targetId || 1);
+}
+
+function landingSparks(fx, pos, seed) {
+  const local = fx._toLocal(pos.x, pos.z), x = local.x, z = local.z;
+  for (let i = 0; i < 16; i++) {
+    const a = unit(seed, i) * TAU, speed = 35 + 85 * unit(seed, 20 + i);
+    fx._spark(x, 4.5, z, Math.cos(a) * speed, 0, Math.sin(a) * speed,
+      fx.time, 0.18, 0.8, 0.2, 3, 0.035, pr, pg, pb,
+      pr * 0.25, pg * 0.25, pb * 0.25, SPARK_SHAPE.STREAK, SPARK_ADD);
+  }
+}
+
+export function emitPinStaked(fx, p, state, seed) {
+  if (!p?.pos || p.targetId == null) return;
+  fx.activeStakes ||= new Map();
+  const ent = state?.entities?.get(p.targetId);
+  const now = Number(worldNowFor(state)) || 0;
+  const endAt = Number.isFinite(p.endAt) ? p.endAt : now + 4;
+  // Copy the event's anchor. Worker snapshots may omit the stake store; expiry is still exact.
+  fx.activeStakes.set(p.targetId, { targetId: p.targetId, pos: { x: p.pos.x, z: p.pos.z },
+    born: fx.time, endAt, generation: ent?.generation, pulseUntil: fx.time + PIN_LANDING_LIGHT_SECONDS });
+  landingSparks(fx, p.pos, seed);
+  flare(fx, pinKey(p), p.pos, 10, PIN_LANDING_LIGHT_SECONDS);
+}
+
+function stakeShape(fx, x, z, top, seed) {
+  // A single short spike, with a raised bevel, leaves the host's silhouette readable.
+  emitSustainedSheet(fx, x, top, z, 0.35, 0, 0, 9, 9, 2.6, 5.5,
+    pr, pg, pb, SHEET_KIND.CLAMP_VANE, pr, pg, pb, 0.72, 0.95, seed, 1, 1);
+}
+
+function drawStake(fx, state, st, index) {
+  if (!st?.pos || st.started === false) return false;
+  const entity = state?.entities?.get(st.targetId);
+  const now = Number(worldNowFor(state)) || 0;
+  if (!entity?.pos || entity.alive === false || (Number.isFinite(st.endAt) && now >= st.endAt)) return false;
+  if (st.generation != null && entity.generation !== st.generation) return false;
+  const local = fx._toLocal(entity.pos.x, entity.pos.z), ex = local.x, ez = local.z;
+  const anchor = fx._toLocal(st.pos.x, st.pos.z), ax = anchor.x, az = anchor.z;
+  const radius = Math.max(2, Number(entity.radius) || 8), rotation = Number(entity.rot) || 0;
+  // A real hull socket to the fixed world anchor stays visible even when its centre is locked.
+  const sx = ex - Math.cos(rotation) * radius * 0.72;
+  const sz = ez - Math.sin(rotation) * radius * 0.72;
+  const top = Math.max(2.5, radius * 0.18), anchorTop = Math.max(9, radius * 1.35);
+  stakeShape(fx, ax, az, anchorTop, index * 0.13);
+  emitSustainedSheet(fx, sx, top, sz, ax, anchorTop + 2.5, az,
+    1.8, 1.5, 0, 0, pr, pg, pb, SHEET_KIND.TENSION_CABLE,
+    pr, pg, pb, 0.65, 0.96, index * 0.17, 2, 0);
+  // Spark grains slide along the cable; the engine response uses its own production nozzle.
+  const dx = ax - sx, dy = anchorTop + 2.5 - top, dz = az - sz;
+  const length = Math.hypot(dx, dy, dz) || 1;
+  for (let i = 0; i < 6; i++) {
+    const f = ((Math.floor(fx.time * 60) % 12) / 12 + i / 6) % 1;
+    fx._spark(sx + dx * f, top + dy * f, sz + dz * f, dx / length * 8, dy / length * 8, dz / length * 8,
+      fx.time, 0.06, 0.5, 0.2, 0, 0.025,
+      pr, pg, pb, pr, pg, pb, SPARK_SHAPE.STREAK, SPARK_ADD);
+  }
+  const cache = fx.activeStakes?.get(st.targetId);
+  flare(fx, pinKey(st), st.pos, fx.time < (cache?.pulseUntil || 0) ? 10 : 2.5, 1 / 30, anchorTop + 4);
+  return true;
+}
+
+export function sustainPinStakes(fx, state) {
+  const seen = fx._pinSeen || (fx._pinSeen = new Set());
+  seen.clear();
+  const list = state?.massSeedStakes?.list;
+  let n = 0;
+  if (Array.isArray(list)) for (const st of list) {
+    if (drawStake(fx, state, st, n++)) seen.add(st.targetId);
+  }
+  if (fx.activeStakes) for (const [id, st] of fx.activeStakes) {
+    if (seen.has(id)) continue;
+    if (!drawStake(fx, state, st, n++)) {
+      emitPinStakeReleased(fx, { targetId: id, pos: st.pos }, state, id);
+    }
+  }
+}
+
+export function emitPinStakeReleased(fx, p, state, seed) {
+  if (!p) return;
+  const st = fx.activeStakes?.get(p.targetId);
+  fx.activeStakes?.delete(p.targetId);
+  fx.releasePowerLight?.(pinKey(p));
+  const pos = p.pos || st?.pos, entity = state?.entities?.get(p.targetId);
+  if (!pos || !entity?.pos) return;
+  const local = fx._toLocal(pos.x, pos.z), ax = local.x, az = local.z;
+  const body = fx._toLocal(entity.pos.x, entity.pos.z), bx = body.x, bz = body.z;
+  const radius = Number(entity.radius) || 8, rot = Number(entity.rot) || 0;
+  emitSheet(fx, bx - Math.cos(rot) * radius * 0.72, Math.max(2.5, radius * 0.18), bz - Math.sin(rot) * radius * 0.72,
+    fx.time, ax, Math.max(9, radius * 1.35) + 2.5, az, PIN_WHIP_SECONDS,
+    1.8, 0.25, fx.reduced.motion ? 0 : 6, 0,
+    pr, pg, pb, SHEET_KIND.TENSION_CABLE, 0, 0, 0, 0.4, 0.9, unit(seed, 1), 4, 1);
+}
+
+export function emitPinAnchorFired(fx, p, seed) {
+  if (!p?.spawnPos || !p.lockPos) return;
+  const flight = (Number(p.lockAt) - Number(p.deployedAt || 0)) || Math.hypot(p.lockPos.x - p.spawnPos.x, p.lockPos.z - p.spawnPos.z) / 950;
+  bolt(fx, p.spawnPos, p.lockPos, Math.max(1 / 60, Math.min(0.5, flight)), pinKey(p), seed);
+  const local = fx._toLocal(p.spawnPos.x, p.spawnPos.z);
+  fx.pin = { seedId: p.seedId, phase: 'travel', x: local.x, z: local.z,
+    seed, n: 0, next: Infinity, born: fx.time, worldX: p.spawnPos.x, worldZ: p.spawnPos.z };
+}
+
+export function emitPinAnchorLanding(fx, p, locked, seed) {
+  if (!p?.pos) return;
+  if (!locked) landingSparks(fx, p.pos, seed);
+  if (fx.pin) {
+    const local = fx._toLocal(p.pos.x, p.pos.z);
+    fx.pin.phase = locked ? 'held' : 'locking';
+    fx.pin.x = local.x; fx.pin.z = local.z;
+    fx.pin.worldX = p.pos.x; fx.pin.worldZ = p.pos.z;
+    if (!locked) fx.pin.pulseUntil = fx.time + PIN_LANDING_LIGHT_SECONDS;
+  }
+  flare(fx, pinKey(p), p.pos, locked ? 0.55 : 5, locked ? 1 / 30 : PIN_LANDING_LIGHT_SECONDS);
+}
+
+export function sustainPinAnchor(fx, pin) {
+  if (!pin || pin.phase !== 'held') return;
+  stakeShape(fx, pin.x, pin.z, 1, 0.35);
+  sourceLight(fx, pinKey(pin), pin.worldX ?? pin.x, 12, pin.worldZ ?? pin.z,
+    PIN_COLOR, fx.time < (pin.pulseUntil || 0) ? 5 : 0.55, 85, fx.time + 1 / 30);
+}
+
+
+export const BOMB_LAMP_COLOR = '#ff5a3c';
+export const BOMB_LAMP_PERIOD = 0.5;
+export const BOMB_LAMP_RADIUS = 40;
+export const BOMB_LIGHT_SECONDS = 0.25;
+export const BOMB_SCORCH_SECONDS = 6;
+const lampColor = new Color(BOMB_LAMP_COLOR);
+export const bombFireballRadius = (hostRadius) => Math.max(0.1, Number(hostRadius) || 12) * 3;
+export function bombLampBrightness(time) {
+  const phase = ((time % BOMB_LAMP_PERIOD) + BOMB_LAMP_PERIOD) % BOMB_LAMP_PERIOD;
+  return 0.12 + 0.88 * Math.pow(Math.max(0, Math.sin(phase * TAU / BOMB_LAMP_PERIOD)), 2);
+}
+
+export function sustainLiveCharges(fx, state) {
+  const list = state?.entityList;
+  const time = fx.time;
+  fx._chargeHosts ||= new Map();
+  if (Array.isArray(list)) for (const body of list) {
+    if (!body || body.alive === false || body.type !== 'charge' || !body.pos) continue;
+    const host = state.entities?.get(body.data?.hostId);
+    let retained = fx._chargeHosts.get(body.id);
+    if (!retained) {
+      retained = { radius: 12, vx: 0, vz: 0, seen: time };
+      fx._chargeHosts.set(body.id, retained);
+    }
+    retained.radius = Number(host?.radius) || retained.radius;
+    retained.vx = Number(host?.vel?.x ?? body.vel?.x) || 0;
+    retained.vz = Number(host?.vel?.z ?? body.vel?.z) || 0;
+    retained.seen = time;
+    const local = fx._toLocal(body.pos.x, body.pos.z), x = local.x, z = local.z;
+    const top = Math.max(1.2, retained.radius * 0.18);
+    const brightness = bombLampBrightness(time);
+    // The charge's lamp is a tiny raised, beveled housing on the actual moving host.
+    emitSustainedSheet(fx, x, top, z, Number(body.rot) || 0, 0, 0, 4.5, 4.5, 2.2, 1.4,
+      lampColor.r * 2.8, lampColor.g * 2.8, lampColor.b * 2.8, SHEET_KIND.CLAMP_VANE,
+      lampColor.r, lampColor.g, lampColor.b, 0.55, 0.2 + brightness * 0.8, (body.id % 17) / 17, 1, 1);
+    sourceLight(fx, `bomb:${body.id}`, body.pos.x, top + 1.5, body.pos.z,
+      BOMB_LAMP_COLOR, 1 + brightness * 14, BOMB_LAMP_RADIUS, time + 1 / 30);
+  }
+  for (const [id, retained] of fx._chargeHosts) if (time - retained.seen > 0.5) fx._chargeHosts.delete(id);
+  if (fx._bombBursts) for (const [id, burst] of fx._bombBursts) {
+    const age = time - burst.born;
+    if (age >= BOMB_LIGHT_SECONDS) { fx._bombBursts.delete(id); continue; }
+    sourceLight(fx, `bomb:${id}`, burst.x, 16, burst.z, '#ffb35c',
+      0.3 + 65 * Math.pow(1 - age / BOMB_LIGHT_SECONDS, 2),
+      burst.radius, burst.born + BOMB_LIGHT_SECONDS);
+  }
+}
+
+export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
+  const local = fx._toLocal(gx, gz), x = local.x, z = local.z;
+  const t = fx.time, kill = opts?.cast === false;
+  const deck = hasPowerDeck(fx) ? powerDeckY(fx) : null;
+  const host = fx._chargeHosts?.get(id);
+  const hostRadius = Number(opts?.hostRadius) || host?.radius || Number(radius) || 12;
+  const R = kill ? Math.max(22, Math.min(64, hostRadius * 1.45)) : bombFireballRadius(hostRadius);
+  const vx = Number.isFinite(opts?.velocity?.x) ? opts.velocity.x : Number(host?.vx) || 0;
+  const vz = Number.isFinite(opts?.velocity?.z) ? opts.velocity.z : Number(host?.vz) || 0;
+  const scale = (kill ? 0.5 : 1) * (fx.reduced.motion ? 0.65 : 1);
+  if (!kill) fx.stats.casts++;
+  // One surface-seated decal. It fades for six seconds without a growing radial outline.
+  if (!kill && deck != null) emitSheet(fx, x, deck + 0.04, z, t, unit(seed, 1) * TAU, 0, R * 1.1, BOMB_SCORCH_SECONDS,
+    R * 1.4, R * 1.4, R * 1.1, 0, 0.5, 0.12, 0.025, SHEET_KIND.HEAT_SHIMMER,
+    0.015, 0.012, 0.01, 1, 0.8, unit(seed, 2), 0.18, 0.1);
+
+  // The compact ignition is a narrow spark, bounded to 75 ms. The fire keeps orange detail.
+  fx._spark(x, 3.5, z, 0, 0, 0, t, 0.075, Math.min(3, R * 0.04), 0.3, 0, 0,
+    14, 8, 3, 2.2, 0.6, 0.1, SPARK_SHAPE.STREAK, SPARK_ADD);
+  // Seven overlapping raised lobes give the fireball volume at the sixty-degree camera.
+  for (let i = 0; i < 7; i++) {
+    const angle = unit(seed, 10 + i) * TAU;
+    const reach = i === 0 ? 0 : R * (0.14 + 0.15 * unit(seed, 30 + i));
+    emitSheet(fx, x, 1 + (i % 3) * 0.8, z, t + (i % 3) / 120,
+      angle, 0, reach, 0.32 + 0.14 * unit(seed, 40 + i),
+      R * 0.42, R * 1.04, R * 0.44, R * 1.12,
+      3.6, 1.15, 0.19, SHEET_KIND.PLUME_SHEET,
+      0.65, 0.12, 0.025, 0.8, 0.94, unit(seed, 50 + i), -2.1, 2.4);
+  }
+  for (let i = 0; i < 4; i++) {
+    const angle = unit(seed, 60 + i) * TAU;
+    emitSheet(fx, x + vx * 0.05, 0.3, z + vz * 0.05, t + 0.12 + (i % 2) * 0.04,
+      angle, R * 0.15, R * 0.9, 1.2 + unit(seed, 70 + i) * 0.4,
+      R * 0.32, R * 0.7, R * 0.42, R * 1.15,
+      0.16, 0.12, 0.09, SHEET_KIND.PLUME_SHEET,
+      0.035, 0.032, 0.03, 0.92, 0.68, unit(seed, 80 + i), 0.8, 2.1);
+  }
+  // The shock reaches separate pieces of plating: outward dust and seam sparks, never a loop.
+  const fronts = fx.reduced.motion ? 4 : 8;
+  for (let i = 0; deck != null && i < fronts; i++) {
+    const angle = (i + 0.21 * unit(seed, 90 + i)) / fronts * TAU;
+    const ca = Math.cos(angle), sa = Math.sin(angle);
+    emitSheet(fx, x, deck + 0.25, z, t + 0.025, angle, R * 0.1, R * 2.1, 0.48,
+      3, 6, R * 0.18, R * 0.36,
+      0.5, 0.39, 0.25, SHEET_KIND.PLUME_SHEET,
+      0.13, 0.105, 0.08, 0.82, 0.65, unit(seed, 110 + i), 1.5, 1);
+    for (let j = 0; j < 4; j++) {
+      const d = R * (0.35 + j * 0.45);
+      fx._spark(x + ca * d, deck + 0.5, z + sa * d, ca * 110 + vx, 0, sa * 110 + vz,
+        t + d / (R * 4.2), 0.32, 0.8, 0.2, 0, 0.025,
+        3.2, 1.6, 0.35, 0.5, 0.15, 0.03, SPARK_SHAPE.STREAK, SPARK_ADD);
+    }
+  }
+  // All thrown fragments retain the host velocity plus their kick; no cosmetic drag erases it.
+  const sparks = Math.ceil(40 * scale), chips = Math.ceil(24 * scale), dust = Math.ceil(12 * scale);
+  for (let i = 0; i < sparks + chips + dust; i++) {
+    const angle = unit(seed, 150 + i) * TAU;
+    const chip = i >= sparks && i < sparks + chips, grain = i >= sparks + chips;
+    const speed = (chip ? 90 : grain ? 38 : 170) + unit(seed, 250 + i) * (chip ? 140 : grain ? 60 : 280);
+    fx._spark(x, chip ? 2.5 : 1.5, z, vx + Math.cos(angle) * speed, 0, vz + Math.sin(angle) * speed,
+      t, chip ? 2.2 : grain ? 1.4 : 0.6, chip ? 2.4 : grain ? 1.5 : 0.8,
+      chip ? 1.7 : 0.22, 0, chip ? 0.006 : 0.035,
+      chip ? 0.85 : grain ? 0.3 : 4, chip ? 0.36 : grain ? 0.23 : 1.8, chip ? 0.1 : grain ? 0.17 : 0.35,
+      0.15, 0.1, 0.075, chip ? SPARK_SHAPE.CHIP : grain ? SPARK_SHAPE.GRAIN : SPARK_SHAPE.STREAK,
+      chip || grain ? SPARK_MATTER : SPARK_ADD);
+  }
+  if (opts?.shoves) for (const shove of opts.shoves) {
+    if (shove?.id != null) fx.trails.set(shove.id, { from: t, until: t + 0.65, r: 2.2, g: 0.9, b: 0.2 });
+  }
+  if (opts?.light !== false) {
+    fx._bombBursts ||= new Map();
+    fx._bombBursts.set(id, { born: t, x: gx, z: gz, radius: Math.max(300, R * 6) });
+    sourceLight(fx, `bomb:${id}`, gx, 16, gz, '#ffb35c', 65.3,
+      Math.max(300, R * 6), t + BOMB_LIGHT_SECONDS);
+  }
+  fx._chargeHosts?.delete(id);
+  // Existing opaque-scene refraction follows the pressure, without a luminous radial sprite.
+  if (!fx.reduced.motion) fx.host.distortion?.({ x, y: 1, z, radius: R * 1.1, strength: 0.7, life: 0.2 });
+}

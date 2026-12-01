@@ -76,7 +76,8 @@ test('native weapon and Well producers share one default-route target, then slee
     assert.equal(h.draws.at(-1).texture, target.texture);
     assert.equal(h.draws.at(-1).distortion, 1);
     const clear = h.clears.find((entry) => entry.target === target);
-    assert.deepEqual(clear.color.toArray(), [0.5, 0.5, 0]);
+    assert.deepEqual(clear.color.toArray(), [0, 0, 0]);
+    assert.equal(target.texture.type, THREE.HalfFloatType, 'signed offsets preserve the 12 px bound without 8 bit quantization');
     assert.equal(clear.alpha, 0);
     assert.equal(h.color.getHex(), 0x102030);
     assert.equal(h.alpha, 0.75);

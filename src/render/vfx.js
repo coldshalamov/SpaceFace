@@ -379,6 +379,8 @@ import {
 } from './masslineLatchRim.js';
 import { createPowerPreview } from './powerPreview.js';
 import { PowerFx, createPowerFxPrecompileGroup } from './vfx/kit/powerFx.js';
+import { applyPowerLight, hasPowerDeck } from './vfx/kit/powerVisualShared.js';
+import { pinEngineDrive } from './vfx/kit/powerPinBomb.js';
 import { ShipMarkers } from './vfx/kit/shipMarkers.js';
 import { powerHeld, powerPreviewPlan } from '../data/powerPreview.js';
 import {
@@ -4701,6 +4703,8 @@ export const vfx = {
     }
     // The normalized cue retains measured subsystem identity before the generic adapter drops it.
     if (p.id === 'subsystem.disabled' || p.id === 'subsystem.restored') return;
+    // Pin already owns its stake, cable and one retained source on these same receipts.
+    if (p.id === 'massSeed.frameLock' || p.id === 'massSeed.collapse') return;
     if (p.lane === STRUCTURAL_FX_CUE_KIND || p.kind === STRUCTURAL_FX_CUE_KIND) {
       this._onArcadeStructuralPresentationCue(p);
       return;
@@ -10232,10 +10236,9 @@ export const vfx = {
   _onChargeDetonated(p) {
     this._emitJuiceCue('combat.damage.charge', p, 2);
     if (!this._scene || !p || !p.pos) return;
-    // The blast is drawn by the VFX kit (vfx/kit/powerFx.js bomb): one-frame flash, a room-lighting
-    // light, a fireball that cools into soot, a shock front, sparks and chips. It replaces the
-    // compact flash card, the shove sheets and the staged structural impact that read as a puff.
-    this._ensurePowerFx()?.bomb(p.pos.x, p.pos.z, Math.max(4, Number(p.radius) || 12), p.id ?? p.ownerId, { shoves: p.shoves });
+    // The charge's same pooled lamp becomes the room pulse; host metadata fixes the fireball
+    // size and preserves kicked debris momentum after the simulation removes the charge.
+    this._ensurePowerFx()?.bomb(p.pos.x, p.pos.z, Math.max(4, Number(p.radius) || 12), p.id ?? p.ownerId, { shoves: p.shoves, hostRadius: p.hostRadius, velocity: p.hostVelocity });
   },
 
 
@@ -11682,10 +11685,27 @@ export const vfx = {
     layer.noteSilhouette(mark, this._causeNow());
   },
 
+  _setPowerLight(key, source) {
+    const poolKey = `power:${key}`;
+    let slot = this._findSustainedEventLight(poolKey);
+    slot = slot || this._claimEventLightSlot(1, poolKey);
+    if (!slot) return false;
+    const accessibility = resolveVfxAccessibilityProfile(this.state && this.state.settings);
+    const scratch = this._powerLightLocal || (this._powerLightLocal = { x: 0, z: 0 });
+    const localize = this._powerLightLocalize || (this._powerLightLocalize = (x,z,out) => this._toLocalXZ(x,z,out));
+    applyPowerLight(slot.obj, source, localize, EVENT_LIGHT_GAIN * accessibility.eventLightPeakScale, scratch);
+    slot.intensity = slot.peak = Math.max(0, source.intensity) * accessibility.eventLightPeakScale;
+    slot.decay = slot.t = 0; slot.sustained = true; slot.admissionPriority = 1;
+    return true;
+  },
+
   _ensurePowerFx() {
     if (this._powerFx || !this._scene || typeof this._scene.add !== 'function') return this._powerFx || null;
     this._powerFx = new PowerFx(this._scene, {
       toLocal: (x, z, out) => this._toLocalXZ(x, z, out),
+      foundryDeck: () => hasPowerDeck(null, this.state),
+      setPowerLight: (key, source) => this._setPowerLight(key, source),
+      releasePowerLight: (key) => this._retireEventLightSlot(this._findSustainedEventLight(`power:${key}`)),
       // Through the light director like every other event light (kind 'impact', values authored here).
       flashLight: (pos, color, peak, decay, dist, priority) => this._eventLight(pos, 'impact', { color, peak, decay, distance: dist, priority }),
       distortion: (spec) => { const d = this._weaponPresenter && this._weaponPresenter.distortion; if (d) d.spawn(spec); },
@@ -11814,7 +11834,7 @@ export const vfx = {
     })));
     if (this._fieldGeom) {
       const pp = this._playerPos();
-      this._fieldGeom.glowRead(reads, this.state && this.state.playerId, pp.x, pp.z);
+      this._fieldGeom.glowRead(reads, this.state && this.state.playerId, pp.x, pp.z, this._powerFx?.castFields);
     } else {
       for (const r of reads) r.active = false;
     }
@@ -14838,6 +14858,7 @@ export const vfx = {
       drive *= (1 - kill * 0.92);
       boost *= (1 - kill);
     }
+    drive = pinEngineDrive(this.state, e, drive, this._powerFx?.activeStakes);
     out.drive = drive;
     out.throttle = throttle;
     out.speed = speed;
@@ -15253,7 +15274,7 @@ export const vfx = {
    *
    * Two rules keep contact lights alive under sustained load:
    *  - sustained residents (plume, field power, material contact, gyre payload) are capped at
-   *    `EVENT_LIGHT_POOL_SIZE - EVENT_LIGHT_TRANSIENT_RESERVE`, so at least two slots always stay
+   *    the existing logical pool length minus EVENT_LIGHT_TRANSIENT_RESERVE, so two slots stay
    *    transient-claimable;
    *  - a resident never evicts a live transient and never takes a slot when none is free. A refused
    *    resident degrades for the frame and re-upserts on the next one.
@@ -15270,7 +15291,7 @@ export const vfx = {
       for (let i = 0; i < pool.length; i++) {
         if (pool[i].active && pool[i].sustainedKey != null) residents++;
       }
-      if (residents >= EVENT_LIGHT_POOL_SIZE - EVENT_LIGHT_TRANSIENT_RESERVE) return null;
+      if (residents >= pool.length - EVENT_LIGHT_TRANSIENT_RESERVE) return null;
       slotIndex = this._freeLights[--this._freeLightCount];
     } else if (this._freeLightCount > 0) {
       slotIndex = this._freeLights[--this._freeLightCount];

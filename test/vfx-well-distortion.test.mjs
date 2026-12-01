@@ -1,12 +1,4 @@
-/**
- * PQ-139.05 — wells bend space through the real DistortionField / SpaceRenderGraph pass.
- *
- * Capture path (required before queue `done`): enable Settings → Video →
- * "Render graph (GTAO + bloom)" so `settings.video.renderGraph === true`. The bloom/native
- * route never samples `tDistortion`. Capture at 1280px, shipping camera, default quality,
- * HUD hidden; the standard 190 WU / strength-240 well should read ~8–16 px peak displacement
- * without whole-screen wobble. Debris curvature remains field physics, not this pass.
- */
+/** The live Pull lens samples scene colour through either existing compositor, at 12 output pixels. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -212,65 +204,31 @@ test('no well: zero live well records and the distortion pass stays asleep', () 
   graph.dispose();
 });
 
-test('standard well: bounded localized refraction, monotone in radius and strength', () => {
+test('well lens uses live radius and stays at a 12 px edge offset across positive force strengths', () => {
   const presenter = new WeaponVfxPresenter({ scene: new THREE.Scene() });
-  assert.match(presenter.wellDistortion.material.fragmentShader, /if \(r > 1\.0\) discard/);
-  assert.match(presenter.wellDistortion.material.fragmentShader, /envelope \* 0\.035/);
-  assert.equal(DISTORTION_ENCODED_OFFSET_SCALE, 0.035);
-
-  const peakStandard = wellDistortionPeakPx1280(STANDARD_RADIUS, STANDARD_STRENGTH);
-  assert.equal(wellDistortionGpuStrength(STANDARD_RADIUS, STANDARD_STRENGTH), WELL_DISTORTION_REF_GPU_STRENGTH);
-  assert.ok(peakStandard >= 8 && peakStandard <= 16,
-    `standard well peak ${peakStandard.toFixed(2)} px at ${WELL_DISTORTION_CAPTURE_WIDTH_PX} must sit in 8–16`);
-
-  const radiusRows = RADII.map((radius) => {
-    const gpu = wellDistortionGpuStrength(radius, STANDARD_STRENGTH);
-    const px = wellDistortionPeakPx1280(radius, STANDARD_STRENGTH);
-    return { radius, strength: STANDARD_STRENGTH, gpu, px };
-  });
-  const strengthRows = STRENGTHS.map((strength) => {
-    const gpu = wellDistortionGpuStrength(STANDARD_RADIUS, strength);
-    const px = wellDistortionPeakPx1280(STANDARD_RADIUS, strength);
-    return { radius: STANDARD_RADIUS, strength, gpu, px };
-  });
-  for (let i = 1; i < radiusRows.length; i++) {
-    assert.ok(radiusRows[i].gpu > radiusRows[i - 1].gpu, 'gpu strength monotone in radius');
-    assert.ok(radiusRows[i].px > radiusRows[i - 1].px, '1280px peak monotone in radius');
+  const shader = presenter.wellDistortion.material.fragmentShader;
+  assert.match(shader, /if \(r > 1\.0\) discard/);
+  assert.match(shader, /min\(12\.0,vShape\.y\)/);
+  assert.match(shader, /\/ uResolution/);
+  assert.equal(DISTORTION_ENCODED_OFFSET_SCALE, 12 / WELL_DISTORTION_CAPTURE_WIDTH_PX);
+  for (const radius of RADII) for (const strength of STRENGTHS) {
+    assert.equal(wellDistortionGpuStrength(radius, strength), WELL_DISTORTION_REF_GPU_STRENGTH);
+    assert.equal(wellDistortionPeakPx1280(radius, strength), 12);
   }
-  for (let i = 1; i < strengthRows.length; i++) {
-    assert.ok(strengthRows[i].gpu > strengthRows[i - 1].gpu, 'gpu strength monotone in field strength');
-    assert.ok(strengthRows[i].px > strengthRows[i - 1].px, '1280px peak monotone in field strength');
-  }
-  assert.equal(
-    wellDistortionGpuStrength(STANDARD_RADIUS * 8, STANDARD_STRENGTH * 8),
-    WELL_DISTORTION_GPU_STRENGTH_MAX,
-  );
-
-  presenter.update(1 / 60, {
-    state: presenterState([{
-      id: 'w-std',
-      kind: 'well',
-      center: { x: 12, z: -8 },
-      distortionRadius: STANDARD_RADIUS,
-      distortionStrength: STANDARD_STRENGTH,
-    }]),
-    interpolationAlpha: 1,
-  });
+  assert.equal(wellDistortionGpuStrength(0, STANDARD_STRENGTH), 0);
+  assert.equal(wellDistortionGpuStrength(STANDARD_RADIUS, 0), 0);
+  assert.equal(wellDistortionGpuStrength(STANDARD_RADIUS * 8, STANDARD_STRENGTH * 8), WELL_DISTORTION_GPU_STRENGTH_MAX);
+  presenter.update(1 / 60, { state: presenterState([{
+    id: 'w-std', kind: 'well', center: { x: 12, z: -8 }, radius: STANDARD_RADIUS,
+    distortionRadius: STANDARD_RADIUS / 2, distortionStrength: STANDARD_STRENGTH,
+  }]), interpolationAlpha: 1 });
   assert.equal(presenter.wellDistortion.live, 1);
-  assert.equal(presenter.wellDistortion.radius.getX(0), STANDARD_RADIUS);
+  assert.equal(presenter.wellDistortion.radius.getX(0), STANDARD_RADIUS, 'live footprint overrides stale distortion metadata');
   assert.equal(presenter.wellDistortion.strength.getX(0), WELL_DISTORTION_REF_GPU_STRENGTH);
+  assert.equal(presenter.wellDistortion.shape.getX(0), 1);
+  assert.equal(presenter.wellDistortion.shape.getY(0), 12);
   assert.equal(presenter.wellDistortion.pos.getX(0), 12);
   assert.equal(presenter.wellDistortion.pos.getZ(0), -8);
-
-  const table = [
-    'WELL DISTORTION CALIBRATION (1280px UV peak; DistortionField envelope * 0.035)',
-    ...radiusRows.map((row) => `radius ${row.radius} WU @ strength ${row.strength}: gpu=${row.gpu.toFixed(4)} peak=${row.px.toFixed(2)} px`),
-    ...strengthRows.map((row) => `strength ${row.strength} @ radius ${row.radius} WU: gpu=${row.gpu.toFixed(4)} peak=${row.px.toFixed(2)} px`),
-    `standard ${STANDARD_RADIUS}/${STANDARD_STRENGTH}: ${peakStandard.toFixed(2)} px (target 8–16)`,
-    `bounded max gpu strength ${WELL_DISTORTION_GPU_STRENGTH_MAX} → ${(WELL_DISTORTION_GPU_STRENGTH_MAX * DISTORTION_ENCODED_OFFSET_SCALE * WELL_DISTORTION_CAPTURE_WIDTH_PX).toFixed(2)} px`,
-    'FLAG PATH: visible only when settings.video.renderGraph === true (SpaceRenderGraph). Bloom/native never samples tDistortion.',
-  ].join('\n');
-  console.log(table);
   presenter.dispose();
 });
 
@@ -397,7 +355,7 @@ test('reduced motion produces no well distortion; reduced flash still admits wel
   reducedFlash.dispose();
 });
 
-test('well producers stay preallocated and the render-graph flag path is explicit', () => {
+test('well producers stay preallocated and select the active compositor hook', () => {
   const presenter = new WeaponVfxPresenter({ scene: new THREE.Scene() });
   const producers = presenter.distortionProducers;
   const slots = presenter.wellDistortion.slots;
@@ -423,14 +381,11 @@ test('well producers stay preallocated and the render-graph flag path is explici
   assert.equal(
     activeWeaponRenderGraph({ settings: { video: { renderGraph: false } }, render: { renderGraph: graphStub } }),
     null,
-    'bloom/native (video.renderGraph false) must not claim well refraction is on screen',
+    'without an attached active compositor there is no refraction target',
   );
-  console.log(
-    'FLAG/CAPTURE PATH: well refraction is SpaceRenderGraph-only. Enable settings.video.renderGraph '
-    + '(Settings: Render graph (GTAO + bloom)), 1280px shipping-camera capture, HUD hidden. '
-    + 'activeWeaponRenderGraph() returns null when the flag is false, so the presenter detaches '
-    + 'and the distortion pass never samples. Queue done still needs that capture.',
-  );
+  const bloomStub = { id: 'default-bloom' };
+  assert.equal(activeWeaponRenderGraph({ settings: { video: { renderGraph: false } },
+    render: { bloom: bloomStub, renderGraph: graphStub } }), bloomStub);
   presenter.dispose();
 });
 

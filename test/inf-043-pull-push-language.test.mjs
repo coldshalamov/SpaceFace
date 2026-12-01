@@ -11,11 +11,15 @@ import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
 // 2026-11-23). The legacy folded-cloth strips for both are gone (they were the "blurry blanket").
 
 const RADIUS = 190;
-const host = () => ({ toLocal: (x, z, out) => { out.x = x; out.z = z; return out; } });
+const host = () => ({ foundryDeck: true, toLocal: (x, z, out) => { out.x = x; out.z = z; return out; } });
 const cast = (kind) => {
   const fx = new PowerFx(new THREE.Scene(), host());
-  fx.update(0, { simTime: 1, settings: { video: {} }, fields: { active: [] } });
-  fx.onFieldDeployed({ fieldId: kind, kind, center: { x: 30, z: -25 }, radius: RADIUS }, { settings: { video: {} } });
+  const state = { tick: 60, simTime: 1, settings: { video: {} }, fields: { active: [] } };
+  fx.update(0, state);
+  const field = { id: kind, kind, center: { x: 30, z: -25 }, radius: RADIUS };
+  fx.onFieldDeployed({ ...field, fieldId: kind }, state);
+  state.fields.active.push(field); state.simTime += 1 / 60; state.tick++;
+  fx.update(1 / 60, state);
   return fx;
 };
 const CX = 30, CZ = -25;
@@ -34,14 +38,14 @@ test('INF-043: Pull drains from the true reach with inward motes and draws no ri
   try {
     assert.equal(fx.shells.highWater, 0, 'no contracting rings (no rings around things, owner 2026-11-23)');
     const inward = sparks(fx).filter((p) => p.accel > 0);
-    assert.ok(inward.length > 40, 'motes are drawn inward');
+    assert.equal(inward.length, 16, 'one cadence admits sixteen inward debris motes');
     const rim = inward.filter((p) => Math.hypot(p.x - CX, p.z - CZ) >= RADIUS * 0.8);
-    assert.ok(rim.length > 40, 'the motes are born out at the true reach, so the reach still reads');
+    assert.ok(rim.length > 0, 'debris starts near the live footprint edge');
     assert.ok(inward.every((p) => Math.hypot(p.x - CX, p.z - CZ) <= RADIUS + 1e-6), 'and never past it');
   } finally { fx.dispose(); }
 });
 
-test('INF-043: Shove sparks leave the hull and run out to the true reach, with no ring (no rings around things, owner 2026-11-23)', () => {
+test('INF-043: Shove deck sparks move outward across the true reach, with no ring (no rings around things, owner 2026-11-23)', () => {
   const fx = cast('repulsor');
   try {
     assert.equal(fx.shells.highWater, 0, 'no expanding rings (no rings around things, owner 2026-11-23)');

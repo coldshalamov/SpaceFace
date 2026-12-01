@@ -1,0 +1,191 @@
+import * as THREE from 'three';
+import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
+import { SHEET_KIND } from './forceSheets.js';
+import { worldNowFor } from '../../worldFrame.js';
+import { unit, emitSustainedSheet, powerLight } from './powerVisualShared.js';
+import { markPlowRim, clearPlowRims } from '../../forceLanguage/plowRim.js';
+
+export const PLOW_LOOK = Object.freeze({ color: '#8fd8ff', segments: 4, reseedTicks: 6,
+  rimColor: '#ffb35c', rimStrength: 0.3, launchPulseS: 0.15, trailS: 3 });
+const arcColor = new THREE.Color(PLOW_LOOK.color);
+const scratchArc = new Float32Array((PLOW_LOOK.segments + 1) * 2);
+const EMPTY = Object.freeze([]);
+
+/** Four exact line segments: stable for six ticks, then re-seeded from tick and body id. */
+export function writePlowArc(out, ax, az, bx, bz, tick, bodyId, prong = 0) {
+  const epoch = Math.floor(Math.max(0, tick) / PLOW_LOOK.reseedTicks);
+  const seed = (Math.imul(epoch + 1, 0x9e3779b1) ^ Math.imul(Number(bodyId) || 0, 0x85ebca6b) ^ Math.imul(prong + 1, 0xc2b2ae35)) >>> 0;
+  const dx = bx - ax, dz = bz - az, len = Math.max(0.001, Math.hypot(dx, dz));
+  const nx = -dz / len, nz = dx / len;
+  const amplitude = Math.min(3.2, len * 0.025);
+  for (let i = 0; i <= PLOW_LOOK.segments; i++) {
+    const u = i / PLOW_LOOK.segments;
+    const offset = i === 0 || i === PLOW_LOOK.segments ? 0 : (unit(seed, i) * 2 - 1) * amplitude;
+    out[i * 2] = ax + dx * u + nx * offset;
+    out[i * 2 + 1] = az + dz * u + nz * offset;
+  }
+  return out;
+}
+
+/** Reuse the authored visual extent so the prongs sit on the drawn bow. */
+export function writePlowBowMount(out, player, root) {
+  const bounds = root?.userData?.visualBounds;
+  const radius = Math.max(6, player.radius || 12);
+  const size = bounds?.size, center = bounds?.center;
+  out.bow = size?.[0] > 0 ? (center?.[0] || 0) + size[0] * 0.5 + 0.6 : radius * 0.82 + 0.6;
+  out.side = size?.[2] > 0 ? Math.max(0.7, size[2] * 0.25) : radius * 0.32;
+  out.y = (player.pos.y || 0) + (size?.[1] > 0 ? (center?.[1] || 0) + size[1] * 0.2 : 2);
+  return out;
+}
+
+function collectHeld(fx, state) {
+  const rows = fx._plowPocket || (fx._plowPocket = []);
+  const cache = fx._plowRowCache || (fx._plowRowCache = []);
+  rows.length = 0;
+  for (const held of state?.fields?.plow?.held || EMPTY) {
+    const body = state.entities?.get(held.id);
+    if (!body?.pos || body.alive === false) continue;
+    let row = cache[rows.length];
+    if (!row) row = cache[rows.length] = { body: null, f: 0, l: 0 };
+    row.body = body; row.f = held.f; row.l = held.l;
+    rows.push(row);
+  }
+  return rows;
+}
+
+function arcToBody(fx, body, bx, bz, by, tick, prong) {
+  const local = fx._toLocal(body.pos.x, body.pos.z), ex = local.x, ez = local.z;
+  const dx = ex - bx, dz = ez - bz, len = Math.max(0.001, Math.hypot(dx, dz));
+  const radius = Math.max(2, body.radius || 8);
+  const hitX = ex - dx / len * radius * 0.88, hitZ = ez - dz / len * radius * 0.88;
+  const hitY = Number.isFinite(body.pos.y) ? body.pos.y + 1 : 1;
+  writePlowArc(scratchArc, bx, bz, hitX, hitZ, tick, body.id, prong);
+  const r = arcColor.r * 2, g = arcColor.g * 2, b = arcColor.b * 2;
+  for (let segment = 0; segment < PLOW_LOOK.segments; segment++) {
+    const y0 = by + (hitY - by) * segment / PLOW_LOOK.segments;
+    const y1 = by + (hitY - by) * (segment + 1) / PLOW_LOOK.segments;
+    emitSustainedSheet(fx, scratchArc[segment * 2], y0, scratchArc[segment * 2 + 1],
+      scratchArc[(segment + 1) * 2], y1, scratchArc[(segment + 1) * 2 + 1],
+      0.68, 0.68, 0, 0, r, g, b, SHEET_KIND.TENSION_CABLE,
+      r, g, b, 0, 0.88, (body.id % 29) / 29, 0, 1);
+  }
+}
+
+function grindingContacts(fx, rows, tick) {
+  if (tick % 6 !== 0 || fx.reduced.motion) return;
+  for (let i = 0; i < rows.length; i++) {
+    const a = rows[i].body;
+    for (let j = i + 1; j < rows.length; j++) {
+      const b = rows[j].body;
+      const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, distance = Math.hypot(dx, dz);
+      const sumRadius = (a.radius || 8) + (b.radius || 8);
+      if (!(distance > 0.01) || distance > sumRadius + 0.1) continue;
+      const share = (a.radius || 8) / sumRadius;
+      const local = fx._toLocal(a.pos.x + dx * share, a.pos.z + dz * share), x = local.x, z = local.z;
+      const y = ((a.pos.y || 0) + (b.pos.y || 0)) * 0.5 + 1;
+      const seed = Math.imul(tick, 31) ^ Math.imul(a.id, 53) ^ Math.imul(b.id, 97);
+      for (let side = -1; side <= 1; side += 2) {
+        const speed = 60 + 100 * unit(seed, side + 2);
+        fx._spark(x, y, z, -dz / distance * speed * side, 12, dx / distance * speed * side,
+          fx.time, 0.22, 1.1, 0.3, 1.8, 0.05, 4.2, 1.9, 0.45, 0.8, 0.22, 0.04, SPARK_SHAPE.STREAK, SPARK_ADD);
+      }
+      fx._spark(x, y, z, (a.vel?.x || 0) * 0.6, 2, (a.vel?.z || 0) * 0.6,
+        fx.time, 0.42, 1.5, 2.4, 1.2, 0, 0.34, 0.3, 0.25, 0.16, 0.14, 0.12, SPARK_SHAPE.GRAIN, SPARK_MATTER * 0.65);
+    }
+  }
+}
+
+export function sustainPlowPower(fx, state, hashString) {
+  let cone = null;
+  for (const field of state?.fields?.active || EMPTY) if (field?.kind === 'cone' && field.center && field.radius > 0
+    && (field.ownerId == null || field.ownerId === state.playerId)) { cone = field; break; }
+  if (!cone) { clearPlowRims(fx); fx.plow = null; return; }
+  const player = state.entities?.get(state.playerId);
+  if (!player?.pos) return;
+  const t = fx.time, tick = Number.isFinite(state.tick) ? state.tick : Math.round(t * 60);
+  const dx = cone.dir?.x ?? Math.cos(player.rot || 0), dz = cone.dir?.z ?? Math.sin(player.rot || 0);
+  const heading = Math.atan2(dz, dx), half = Math.max(0.08, Math.min(1.2, cone.halfAngleRad || 0.56));
+  const local = fx._toLocal(player.pos.x, player.pos.z), x = local.x, z = local.z;
+  const mount = fx._plowBowMount || (fx._plowBowMount = { bow: 0, side: 0, y: 0 });
+  writePlowBowMount(mount, player, state.render?.meshes?.get(player.id));
+  const bow = mount.bow, sideOffset = mount.side, y = mount.y;
+  if (!fx.plow) { fx.plow = { seed: hashString(`plow:${cone.id}`), born: t, half, R: cone.radius }; fx.stats.casts++; }
+  const rows = collectHeld(fx, state);
+  const roots = fx._plowRimRoots || (fx._plowRimRoots = new Map());
+  for (const [id, root] of roots) {
+    let held = false;
+    for (const row of rows) if (row.body.id === id) { held = true; break; }
+    if (!held) { markPlowRim(root, 0); roots.delete(id); }
+  }
+  for (const row of rows) {
+    const root = state.render?.meshes?.get(row.body.id);
+    if (root) { markPlowRim(root); roots.set(row.body.id, root); }
+  }
+  for (let prong = 0; prong < 2; prong++) {
+    const side = prong ? 1 : -1;
+    const bx = x + dx * bow - dz * sideOffset * side, bz = z + dz * bow + dx * sideOffset * side;
+    emitSustainedSheet(fx, bx - dx * 3, y, bz - dz * 3, bx + dx * 3, y, bz + dz * 3,
+      1.1, 0.45, 0, 0, arcColor.r * 2, arcColor.g * 2, arcColor.b * 2, SHEET_KIND.TENSION_CABLE,
+      arcColor.r * 2, arcColor.g * 2, arcColor.b * 2, 0, 0.9, prong * 0.37, 0, 1);
+    for (const row of rows) arcToBody(fx, row.body, bx, bz, y, tick, prong);
+  }
+  const light = fx._plowLightSpec || (fx._plowLightSpec = { color: PLOW_LOOK.color, intensity: 8 });
+  light.x = player.pos.x + dx * bow; light.y = y + 7; light.z = player.pos.z + dz * bow;
+  light.radius = cone.radius; light.until = t + 1 / 30;
+  powerLight(fx, fx.plow.lightKey || (fx.plow.lightKey = `plow:${state.playerId}`), light);
+  if (fx.host.distortion && !fx.reduced.motion) {
+    const center = fx._toLocal(cone.center.x, cone.center.z);
+    const front = fx._plowDistortionSpec || (fx._plowDistortionSpec = {
+      y: 0, mode: 2, speed: 0, strength: 1, maxPixels: 6, width: 1.5, life: 0.04,
+    });
+    front.x = center.x; front.z = center.z; front.radius = cone.radius; front.from = cone.radius;
+    front.arcStart = heading - half; front.arcSpan = half * 2;
+    fx.host.distortion(front);
+  }
+  grindingContacts(fx, rows, tick);
+  fx.stats.plowHeldBodies = rows.length;
+  fx.stats.plowArcSegments = rows.length * 2 * PLOW_LOOK.segments;
+}
+
+export function emitPlowLaunchedPower(fx, payload, state, seed) {
+  const player = state.entities?.get(state.playerId);
+  if (!player?.pos) return;
+  const dir = payload?.dir || { x: Math.cos(player.rot || 0), z: Math.sin(player.rot || 0) };
+  const mount = fx._plowBowMount || (fx._plowBowMount = { bow: 0, side: 0, y: 0 });
+  writePlowBowMount(mount, player, state.render?.meshes?.get(player.id));
+  const bow = mount.bow, t = fx.time;
+  const gx = player.pos.x + dir.x * bow, gz = player.pos.z + dir.z * bow;
+  const local = fx._toLocal(gx, gz), x = local.x, z = local.z;
+  powerLight(fx, `plow:${state.playerId}`, { x: gx, y: (player.pos.y || 0) + 9, z: gz,
+    color: PLOW_LOOK.color, intensity: 18, radius: 260, until: t + PLOW_LOOK.launchPulseS });
+  clearPlowRims(fx);
+  for (let i = 0; i < 24; i++) {
+    const a = Math.atan2(dir.z, dir.x) + (unit(seed, i) - 0.5) * 0.8;
+    const speed = 180 + 160 * unit(seed, i + 30);
+    fx._spark(x, 2, z, Math.cos(a) * speed, 0, Math.sin(a) * speed, t, 0.22,
+      1.2, 0.3, 0, 0.06, arcColor.r * 2.2, arcColor.g * 2.2, arcColor.b * 2.2,
+      arcColor.r, arcColor.g, arcColor.b, SPARK_SHAPE.STREAK, SPARK_ADD);
+  }
+}
+
+export function sustainEnergisedTrails(fx, state) {
+  const now = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
+  let count = 0;
+  for (const body of state?.entityList || EMPTY) {
+    const until = body?.data?.energisedUntil;
+    if (!(until > now) || !body.pos || body.alive === false) continue;
+    const vx = body.vel?.x || 0, vz = body.vel?.z || 0, speed = Math.hypot(vx, vz);
+    if (!(speed > 0.001)) continue;
+    const local = fx._toLocal(body.pos.x, body.pos.z), x = local.x, z = local.z;
+    const ux = vx / speed, uz = vz / speed, radius = Math.max(2, body.radius || 8);
+    const tail = Math.min(82, Math.max(12, speed * 0.12));
+    const intensity = Math.min(1, (until - now) / 0.25), y = (body.pos.y || 0) + 1;
+    emitSustainedSheet(fx, x - ux * radius * 0.8, y, z - uz * radius * 0.8,
+      x - ux * (radius * 0.8 + tail), y, z - uz * (radius * 0.8 + tail),
+      radius * 0.42, 0.15, 0.4, 0, arcColor.r * 3, arcColor.g * 3, arcColor.b * 3,
+      SHEET_KIND.FLANK_CURTAIN, arcColor.r * 0.3, arcColor.g * 0.3, arcColor.b * 0.3,
+      0, 0.7 * intensity, (body.id % 31) / 31, 2.4, 1);
+    count++;
+  }
+  fx.stats.plowTrailBodies = count;
+}

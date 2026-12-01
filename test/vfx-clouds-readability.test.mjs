@@ -1,10 +1,10 @@
-// DEMO-VFX-CLOUDS-1 — hits never white out the player.
+// VFX-CLOUDS-1 — hits never white out the player.
 //
 // Guards the structural contracts behind the four white-out fixes:
 //   1. ExplosionRupture bounds every material family (mineral, armor, reactor, fuel), stays low
 //      behind ship silhouettes, and carries shorter lifetimes + lower opacity.
-//   2. PowerFx.bomb() draws scorch/soot BEFORE fire and below ship height, trims puff size and
-//      HDR so bloom does not blow out, clears cleanly on simTime rewind (Again -> round 1), and
+//   2. PowerFx.bomb() seats its six-second scorch below the raised fire sheets, keeps
+//      ignition compact, clears cleanly on simTime rewind (Again -> round 1), and
 //      feeds the player hull position to SparkField's silhouette-clearance uniform.
 //   3. Event & flipbook shaders cap peak HDR/opacity, dissolve over life, fade radially from
 //      the impact center, and keep broad flash/smoke layers behind ship hulls.
@@ -16,6 +16,7 @@ import { ExplosionRupture } from '../src/render/combat/explosionRupture.js';
 import { createTransientVfxMaterial } from '../src/render/combat/transientVfxMaterials.js';
 import { FLIPBOOK_SHEETS, createFlipbookMaterial } from '../src/render/combat/flipbookSprites.js';
 import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
+import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
 import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkField.js';
 import { GAS_FAMILY_BY_ID } from '../src/render/combat/gas/gasFamilies.js';
 import { createExplosionPresentationMethods } from '../src/render/vfx/explosionPresentationVfx.js';
@@ -40,10 +41,11 @@ test('ExplosionRupture bounds armor/mineral/fuel parcels and keeps clouds below 
   }
 });
 
-test('PowerFx bomb emits soot before fire below ship height, tracks player clearance, and clears on rewind', () => {
+test('PowerFx Bomb seats scorch below raised fire, tracks player clearance, and clears on rewind', () => {
   const fx = new PowerFx(new THREE.Scene(), {
     toLocal: (x, z, out) => { out.x = x; out.z = z; return out; },
     flashLight: () => true,
+    foundryDeck: true,
   });
   const player = { id: 1, type: 'ship', alive: true, pos: { x: 42, z: -18 }, radius: 10 };
   const s = {
@@ -61,22 +63,25 @@ test('PowerFx bomb emits soot before fire below ship height, tracks player clear
   assert.ok(uPlayer.w >= 10, 'player protection radius reaches SparkField shader');
 
   fx.bomb(42, -18, 24, 'death-blast');
-  const A = fx.sparks.arrays[0];
-  const S = fx.sparks.arrays[2];
-  const C0 = fx.sparks.arrays[3];
-  const C1 = fx.sparks.arrays[4];
-  let lastSoot = -1;
-  let firstFire = Infinity;
-  for (let i = 0; i < fx.sparks.highWater; i++) {
+  const [A, B, , D, , F] = fx.sheets.arrays;
+  let scorchSlot = -1, firstFire = Infinity;
+  for (let i = 0; i < fx.sheets.capacity; i++) {
     const o = i * 4;
-    if (C0[o + 3] === SPARK_SHAPE.PUFF) {
-      assert.ok(A[o + 1] < 0, 'blast puffs sit below ship hulls');
-      assert.ok(S[o + 1] < 45, `blast puff end size stays bounded (${S[o + 1]})`);
-      if (C1[o + 3] >= 0.8) lastSoot = i;
-      else if (firstFire === Infinity) firstFire = i;
+    if (B[o + 3] <= 0) continue;
+    if (D[o + 3] === SHEET_KIND.HEAT_SHIMMER) {
+      scorchSlot = i;
+      assert.ok(A[o + 1] < 0, 'scorch stays on the Foundry plating, below ship hulls');
+      assert.equal(B[o + 3], 6);
+    }
+    if (D[o + 3] === SHEET_KIND.PLUME_SHEET && F[o + 2] < 0) {
+      firstFire = Math.min(firstFire, i);
+      assert.ok(B[o + 3] < 0.5, 'raised fire lobes cool within half a second');
     }
   }
-  assert.ok(lastSoot >= 0 && firstFire > lastSoot, 'soot draws before fire so it never paints a dark grey disc over the blast');
+  assert.ok(scorchSlot >= 0 && firstFire > scorchSlot, 'the surface decal draws before the raised fire');
+  for (let i = 0; i < fx.sparks.highWater; i++) {
+    assert.notEqual(fx.sparks.arrays[3][i * 4 + 3], SPARK_SHAPE.GLOW, 'Bomb has no radial halo sprite');
+  }
 
   // Rewind (Again -> new round at simTime 0): clears prior run death explosion completely.
   s.simTime = 0.016;

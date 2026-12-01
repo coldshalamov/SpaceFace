@@ -1,0 +1,85 @@
+{
+  "scope": "Lab program admission census; no image or look recipe changes",
+  "before": [
+    {
+      "step": "ready",
+      "programs": 56,
+      "added": []
+    },
+    {
+      "step": "burning-rock-thrown",
+      "programs": 57,
+      "added": [
+        {
+          "name": "MeshStandardMaterial",
+          "cacheKey": "physical,STANDARD,,highp,srgb-linear,306,2048,false,false,false,false,false,false,false,false,false,uv,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,,3,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,8388624,132098,srgb,spaceface-illustrated-surface-v20-nocturne|spaceface-plow-rim-v1"
+        }
+      ]
+    },
+    {
+      "step": "pull-yank",
+      "programs": 58,
+      "added": [
+        {
+          "name": "SF_PowerSceneRefraction",
+          "cacheKey": "35,36,highp,srgb-linear,false,,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,8388609,2048,srgb,onBeforeCompile( /* shaderobject, renderer */ ) {}"
+        }
+      ]
+    },
+    {
+      "step": "pin-land",
+      "programs": 58,
+      "added": []
+    },
+    {
+      "step": "pin-land-disabled",
+      "programs": 59,
+      "added": [
+        {
+          "name": "MeshStandardMaterial",
+          "cacheKey": "physical,STANDARD,,highp,srgb-linear,306,2048,false,false,false,false,false,false,false,false,false,uv,false,false,false,false,false,false,false,false,false,false,false,false,false,,false,false,0,,3,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,8388627,132098,srgb,spaceface-illustrated-surface-v20-nocturne|spaceface-plow-rim-v1"
+        }
+      ]
+    },
+    {
+      "step": "pin-hold",
+      "programs": 59,
+      "added": []
+    }
+  ],
+  "after": [
+    {
+      "step": "ready",
+      "programs": 59,
+      "added": []
+    },
+    {
+      "step": "burning-rock-thrown",
+      "programs": 59,
+      "added": []
+    },
+    {
+      "step": "pull-yank",
+      "programs": 59,
+      "added": []
+    },
+    {
+      "step": "pin-land",
+      "programs": 59,
+      "added": []
+    },
+    {
+      "step": "pin-land-disabled",
+      "programs": 59,
+      "added": []
+    },
+    {
+      "step": "pin-hold",
+      "programs": 59,
+      "added": []
+    }
+  ],
+  "errorsBefore": [],
+  "errorsAfter": [],
+  "warmPath": "statusLab.bootStatusLab: power fixtures install shared material hooks before status fixtures; sync actual asteroid buckets; compile main scene and separate refraction scenes through bloom.compileScenePipelines; compile effects-off lighting variants."
+}
