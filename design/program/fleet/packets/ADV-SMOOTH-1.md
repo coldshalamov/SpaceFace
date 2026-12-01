@@ -24,3 +24,10 @@ B8 in plan 25 also noted 300–820 ms frames near minute 7 of an Adventure captu
 - After capture (same command, `<run>/after`): frame p50/p95, over-50/over-100 per minute before vs after in the receipt.
 - Focused tests for each fix. `npm run check:sim` unchanged. `node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs` 18/18.
 - Keep each lock turn ≤ ~10 min; if your runs are queued, WAIT — do not exit while queued. Commit by exact paths.
+
+## Also, with the same captures (owed from ADV-FIRST-FIGHT-1, your own work 25d6c0c8bf / c5b7de2347)
+Make the AFTER capture `--minutes=6` so it reaches the first haul lane, the pirate ambush and the first jump. OPEN those
+frames: the ambush (2–3 raiders near rocks), a throw or ram kill if the probe gets one, the jump arrival (the place in
+frame, its name card — not empty black), and cruise (speed readable from dust/streaks). Fix what looks wrong there and
+say what you saw in the receipt. Also count the toasts on screen in the opening: the lead saw 6 stacked in one column —
+if it is still more than ~2 at once, find the toast owner and make it queue/coalesce (one readable message at a time).
