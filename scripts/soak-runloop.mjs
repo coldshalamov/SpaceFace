@@ -32,6 +32,7 @@ const { loadPlaywright } = await import('./lib/load-playwright.mjs');
 const { createIsolatedElectronLaunch, assertIsolatedElectronRootUrl } = await import('./lib/electronTestIsolation.mjs');
 const { closeOwnedElectronRuntime, createElectronCanonicalUrlTracker, createElectronProcessMonitor } = await import('./lib/alphaLiveBaselineElectronContracts.mjs');
 const { installCspSafePlaywrightPolling } = await import('./lib/playwrightCspPolling.mjs');
+const { installSoakFrameRecorder } = await import('./lib/soakFrameRecorder.mjs');
 const { installFirstLightPromptHandler, answerFirstRunPrompt, dismissCinematicIntro, clickText, adventureToFlight, waitBootOverlayGone } = await import('./player-truth/routes.mjs');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -112,37 +113,17 @@ async function appMetrics() {
 }
 
 async function installFrameRecorder() {
-  await page.evaluate(() => {
-    if (window.__soakFrames) return;
-    const rows = [];
-    let last = 0;
-    const tick = (t) => {
-      if (last) {
-        rows.push({ t, dt: t - last });
-        if (rows.length > 5000) rows.splice(0, rows.length - 5000);
-      }
-      last = t;
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-    window.__soakFrames = {
-      reset() { rows.length = 0; last = 0; },
-      snapshot(windowMs = 10000) {
-        const now = performance.now();
-        const dts = rows.filter((r) => now - r.t <= windowMs).map((r) => r.dt).sort((a, b) => a - b);
-        const q = (p) => dts.length ? dts[Math.min(dts.length - 1, Math.max(0, Math.ceil(dts.length * p) - 1))] : null;
-        return { count: dts.length, p50Ms: q(0.5), p95Ms: q(0.95), maxMs: dts.length ? dts[dts.length - 1] : null, longFrames: dts.filter((v) => v >= 50).length, veryLongFrames: dts.filter((v) => v >= 100).length };
-      },
-      snapshotRange(startMs, endMs) {
-        const dts = rows.filter((r) => r.t >= startMs && r.t <= endMs).map((r) => r.dt).sort((a, b) => a - b);
-        const q = (p) => dts.length ? dts[Math.min(dts.length - 1, Math.max(0, Math.ceil(dts.length * p) - 1))] : null;
-        return { count: dts.length, p50Ms: q(0.5), p95Ms: q(0.95), maxMs: dts.length ? dts[dts.length - 1] : null, longFrames: dts.filter((v) => v >= 50).length, veryLongFrames: dts.filter((v) => v >= 100).length };
-      },
-    };
-  });
+  // The recorder lives in scripts/lib/soakFrameRecorder.mjs (self-contained, unit-tested).
+  await page.evaluate(installSoakFrameRecorder);
 }
 
 async function sample(step) {
+  // The frame window is read BEFORE the forced collection below. HITCH-HUNT-2: a full
+  // HeapProfiler.collectGarbage blocks the page for one 150-400 ms frame (it scales with the JS
+  // heap), and reading the window after it stamped that harness-made frame into every sample as
+  // "1 very long frame" (title, control, after-60s alike). The game never asked for that GC.
+  const framesBeforeGc = await page.evaluate(() => (window.__soakFrames ? window.__soakFrames.snapshot(10000) : null)).catch(() => null);
+  const gcStartedAt = await page.evaluate(() => performance.now()).catch(() => null);
   const cdp = await page.context().newCDPSession(page).catch(() => null);
   if (cdp) {
     await cdp.send('HeapProfiler.enable').catch(() => {});
@@ -150,6 +131,16 @@ async function sample(step) {
     await cdp.detach().catch(() => {});
   }
   await sleep(250);
+  const harnessGcFrame = Number.isFinite(gcStartedAt)
+    ? await page.evaluate((a) => {
+      const F = window.__soakFrames;
+      if (!F) return null;
+      const end = performance.now();
+      const out = F.snapshotRange(a, end);
+      F.dropRange(a, end);
+      return out;
+    }, gcStartedAt).catch(() => null)
+    : null;
   const pageMetrics = await page.evaluate(() => {
     const S = window.SF?.state;
     const R = S?.render || {};
@@ -191,7 +182,6 @@ async function sample(step) {
       scene: scene ? { children: scene.children.length, meshes: meshCount, foundryRoots } : null,
       audioVoices: Array.isArray(audio?.rt?.voices) ? audio.rt.voices.length : null,
       dom: { nodes: document.getElementsByTagName('*').length, images: document.images.length, canvases: document.querySelectorAll('canvas').length, buttons: document.querySelectorAll('button').length },
-      frames: window.__soakFrames ? window.__soakFrames.snapshot(10000) : null,
       uiStageFrames: R.uiStageFrames ?? null,
       witness: window.__SF_WITNESS__?.verdict?.() || null,
       renderInfo: window.SF?.perf?.renderInfo?.getSummary?.(120) || null,
@@ -224,6 +214,9 @@ async function sample(step) {
   }, { totalPrivateMB: 0, totalWorkingSetMB: 0, byType: {} }) : null;
   const debuggerHeap = isolates && isolates.page && Number.isFinite(isolates.page.usedMB) ? isolates.page : null;
   const row = { step, atS: round((Date.now() - t00) / 1000, 1), memory: totals, processes: procs, consoleErrors: report.consoleErrors.length, isolates, ...pageMetrics };
+  row.frames = framesBeforeGc;
+  // The harness's own forced GC, kept as evidence and out of the game's frame window.
+  row.harnessGcFrame = harnessGcFrame ? { maxMs: harnessGcFrame.maxMs, count: harnessGcFrame.count } : null;
   row.performanceMemory = pageMetrics.jsHeap || null;
   if (debuggerHeap) row.jsHeap = debuggerHeap;
   report.samples.push(row);
@@ -540,7 +533,14 @@ try {
   }
   for (const s of report.samples) {
     if ((s.scene?.foundryRoots || 0) > 1) fail(`${s.step}: ${s.scene.foundryRoots} Foundry hall roots in the flight scene`);
-    if ((s.frames?.veryLongFrames || 0) > 0 && /control/.test(s.step)) note(`${s.step}: ${s.frames.veryLongFrames} very long frame(s) in first post-veil window`);
+  }
+  // The first post-veil window is the transition's own 10 s range from the control moment
+  // (recorded before any sample's forced GC), not the sample taken after it.
+  for (const t of report.transitions) {
+    const pv = t.postVeilFrames;
+    if (!pv) continue;
+    if ((pv.veryLongFrames || 0) > 0) note(`${t.name}: ${pv.veryLongFrames} very long frame(s) (>=100 ms) in first post-veil window, max ${round(pv.maxMs, 1)} ms`);
+    if ((pv.longFrames || 0) > 0) note(`${t.name}: ${pv.longFrames} long frame(s) (>=50 ms) in first post-veil window, p95 ${round(pv.p95Ms, 1)} ms`);
   }
 } catch (error) {
   fail(String(error?.stack || error).slice(0, 1000));
