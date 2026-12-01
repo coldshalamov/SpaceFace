@@ -66,3 +66,16 @@ what and why in the receipt; the lead can commission it (do not generate images 
 - **Sim and playable.** `npm run check:sim` unchanged. `node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs`
   18/18 (the lock is shared tonight; WAIT when queued; never exit because it is busy).
 - **Commits** by exact paths, one per step. Never stash, reset, amend or rebase.
+
+## Continue #2 (2026-11-30 22:25) — bars that show the archetype at a glance
+SHIP-TRIAD-1 recast the trio: Hitch Balanced, Wasp Light, Mule Juggernaut. But `shipStats.js`'s fixed anchors span the
+whole 15-hull roster, up to Leviathan, so the three starters read nearly the same: Swarm 4-3-4-7-3-3 / 4-2-5-7-3-4 /
+4-4-3-6-3-3. A player comparing three ships needs to SEE the difference.
+- **On the two doors that compare the trio** (the Swarm door ring and Adventure New Game): draw the six bars on a scale
+  spanning the offered set, so the trio's min and max map to roughly 2 and 9. Label it plainly, e.g. "compared with the
+  other two". Use the SAME raw values `shipStats.js` derives; this is a presentation scale, not a second calculator.
+  Keep the absolute scale on the refit and in the shipworks, where gear deltas are read.
+- **The role word and a one-line strength/weakness under the bars**, from the starter data: Balanced "steady at
+  everything"; Light "fastest, can't take a hit"; Juggernaut "rams through anything, slow to turn".
+- **Re-shoot** `swarm-play` / `crucible-door` / `new-game`, open them and describe them; `--walk`; tests for the
+  relative scale.

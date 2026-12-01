@@ -76,3 +76,29 @@ He also said the ship handling and customisation "has been set for a long time a
   - `node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs` 18/18.
 - **Commits** by exact paths, one per step. Never stash, reset, amend or rebase.
 - **Receipt:** `.devshots/fleet/runs/<this run>/RECEIPT.md`.
+
+## Continue #2 (2026-11-30 22:25) — make the three unmistakable, then verify
+Your first pass landed (f15c7efad8, 86877f7594, 4a08f15167, c3fdd66b6b, 4220e07412; the lead completed the golden in
+800884a75c — check:sim passes, run sha 1abc1d30...). Mule as the Juggernaut is accepted. The Wasp at 0.53 s (the
+physics owner's 6 rad/s yaw clamp) is accepted.
+**The problem the lead sees:** in your own table the Swarm bars read Hitch 4-3-4-7-3-3, Wasp 4-2-5-7-3-4, Mule
+4-4-3-6-3-3 — three near-identical ships. The flight numbers differ too little to read as archetypes: top speed 210 /
+195 / 170, effective HP 424 / 549 / 665, and Hitch and Wasp turn almost the same.
+1. **Widen the real differences** (both doors, Swarm profile included; keep the Swarm power budgets equal by measured
+   play, not by a formula):
+   - **Light:** top speed ~25 % above Balanced; reaches 90 % top in ~0.55 s (Hitch ~0.98); shortest dash cooldown;
+     effective HP ~65 % of Balanced; mass ~0.6x.
+   - **Juggernaut:** top speed ~80 % of Balanced; 180° turn ~0.85 s; effective HP ~1.8x Balanced; mass ~3x the Light;
+     the 360 ram dash. Ram damage and knockback must visibly beat the others.
+   - **Balanced:** the middle on every axis.
+2. **The bars are presentation; TRAITS-UI-1's continuation makes the door bars relative to the trio.** Your job is the
+   numbers. Do not hand-edit bar values.
+3. **Verify:**
+   - the headless rounds 1–3 Swarm comparison for all three (damage taken and time to clear within ~±15 %);
+   - the live look through the lock, ≤ ~10 min turns: `--hull=` captures, ~60 s each; open frames and say whether the
+     Juggernaut reads heavy and the Light reads quick;
+   - check:sim (if the Hitch moves again, re-record the WHOLE envelope — counts included — and run check:sim to exit 0
+     before committing);
+   - playable 18/18.
+
+   Append to your receipt.
