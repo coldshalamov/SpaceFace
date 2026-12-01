@@ -381,14 +381,17 @@ test('acid uses ordinary damage protection and kills once through combat', () =>
 test('a full hold does not spend the nerve sample or contamination outcome', () => {
   const nerve = fauna('nerve', 'bolus_nerve', 0, 30);
   const bag = worldFor(pilot(0, 0), [nerve]);
-  bag.state.player.cargo.capVolume = 0;
+  // The hold is full under the slot law: one slot holding a full foreign stack refuses.
+  bag.state.player.cargo.slotCount = 1;
+  bag.state.player.cargo.slots = [{ commodityId: 'cmdty_ore_iron', qty: 20 }];
   bag.state.player.tether.phase = 'loaded';
   bag.state.combat.attachments.byId.line = { state: 'active', ownerId: 'p', targetId: nerve.id };
   for (let n = 0; n < 31; n++) tickBolus(bag.world, 0.1);
   const flags = ensureAlienEcologyState(bag.state).sectorFlags;
   assert.notEqual(flags['bolus:sampled'], true);
   assert.equal(nerve.data.bolus.spent, false);
-  bag.state.player.cargo.capVolume = 100;
+  bag.state.player.cargo.slotCount = 12;
+  bag.state.player.cargo.slots = [];
   tickBolus(bag.world, 0.1);
   assert.equal(flags['bolus:sampled'], true);
   assert.equal(bag.state.player.cargo.items.cmdty_live_specimen, 1);

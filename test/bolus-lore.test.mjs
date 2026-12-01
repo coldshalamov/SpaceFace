@@ -15,6 +15,7 @@ import {
 } from '../src/data/bolusLore.js';
 import { bolusIsSwingRole } from '../src/data/bolusPlay.js';
 import { tickBolus } from '../src/systems/theBolus.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 
 test('film, acid scale, pearl, valves, and swing roles are pure', () => {
   assert.equal(bolusFilmBeat(0), 0);
@@ -108,10 +109,25 @@ test('a filmed pearl refuses and does not spend itself', () => {
   assert.equal(clean.state.player.cargo.items.cmdty_medical, 1);
 });
 
+// The Bolus routes every force through the SG-02 command membrane, so the harness applies the
+// queued impulses to the mirror exactly the way the physics owner would.
+function applyMembrane(bag) {
+  for (const ent of [...bag.state.entities.values(), ...bag.state.entityList]) {
+    const command = consumePhysicsCommand(ent);
+    if (!command || !command.impulses.length) continue;
+    const mass = Number(ent.physicsBody?.mass) || Number(ent.mass) || 1;
+    for (const impulse of command.impulses) {
+      ent.vel.x += (impulse.x || 0) / mass;
+      ent.vel.z += (impulse.z || 0) / mass;
+    }
+  }
+}
+
 test('a mote in the cone flees and is not pinned like a louse', () => {
   const lit = fauna('mote', 'bolus_mote_0', 80, 0);
   const cone = worldFor(pilot(0, 0), [lit]);
   tickBolus(cone.world, 0.1);
+  applyMembrane(cone);
   assert.ok(Math.abs(lit.vel.x - 22) < 1e-6, lit.vel.x);
   assert.equal(lit.vel.z, 0);
   assert.equal(lit.physicsBody.dynamic, true);
@@ -119,6 +135,7 @@ test('a mote in the cone flees and is not pinned like a louse', () => {
   const dark = fauna('mote', 'bolus_mote_1', 0, 80);
   const shade = worldFor(pilot(0, 0), [dark]);
   tickBolus(shade.world, 0.1);
+  applyMembrane(shade);
   assert.ok(Math.abs(dark.vel.x - 8) < 1e-6);
   assert.notEqual(dark.vel.x, 0);
 });
@@ -142,6 +159,7 @@ test('the lip tells the truth once, the drum names the burn, and the light names
   const chase = worldFor(pilot(300, -600, 60, 0), [drum]);
   ensureAlienEcologyState(chase.state).sectorFlags['bolus:fastFor'] = 2;
   tickBolus(chase.world, 0.1);
+  applyMembrane(chase);
   assert.ok(Math.abs(Math.hypot(drum.vel.x, drum.vel.z) - 62) < 1e-6);
   assert.equal(toasts(chase, BOLUS_LORE.drum).length, 1);
 

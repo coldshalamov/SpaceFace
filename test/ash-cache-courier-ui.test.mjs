@@ -53,7 +53,7 @@ function makeHarness(seed = 4720) {
 import { createBarScreen } from '../src/ui/station/screens/bar.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
 function mount(setup) {
-  const saved = Object.fromEntries(['document', 'window', 'requestAnimationFrame', 'cancelAnimationFrame'].map(k => [k, globalThis[k]]));
+  const saved = Object.fromEntries(['document', 'window', 'requestAnimationFrame', 'cancelAnimationFrame', 'getComputedStyle'].map(k => [k, globalThis[k]]));
   const doc = fakeDom(), make = doc.createElement, frames = new Map(); let frameId = 0;
   const unescape = text => text.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   doc.createElement = tag => {
@@ -121,6 +121,11 @@ function mount(setup) {
   doc.querySelector = () => null; doc.querySelectorAll = () => [];
   doc.addEventListener = () => {}; doc.removeEventListener = () => {};
   globalThis.document = doc; globalThis.window = { addEventListener() {}, removeEventListener() {}, devicePixelRatio: 1 };
+  // The station screen asks the computed style whether its stage is laid out; the fake DOM
+  // exposes the same neutral answer a detached browser node gives.
+  const computedStyle = () => ({ getPropertyValue: () => '', animationName: '', visibility: 'visible', position: 'static', display: 'block', opacity: '1' });
+  globalThis.getComputedStyle = computedStyle;
+  globalThis.window.getComputedStyle = computedStyle;
   globalThis.requestAnimationFrame = fn => { frames.set(++frameId, fn); return frameId; };
   globalThis.cancelAnimationFrame = id => frames.delete(id);
   const sim = makeHarness(); sim.dispose = () => {};
