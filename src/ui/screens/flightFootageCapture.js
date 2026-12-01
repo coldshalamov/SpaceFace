@@ -303,8 +303,23 @@ export function installFlightFootage(bus, {
     if (video) { video.pause(); video.srcObject = null; video.removeAttribute('src'); video.load(); }
     video = null; source = null; canvas = null; context = null; encoding = false; activeCaptureSource = null;
   };
+  // HITCH-HUNT-2: the presented recorder (the production arm) is built once per renderer canvas and
+  // kept. It used to be torn down on every pause, loading veil and game:new and rebuilt 5 s after
+  // each first picture — a codec worker, encoder slots and the present hook rebuilt about 3-4 s
+  // after every lift, Again included. A new run only needs a new capture session: in-flight
+  // results of the old one carry its epoch and are dropped. The present hook itself records only
+  // while eligible and past the opening delay. Stream-based arms keep their own lifecycle.
+  const presentedPipelineLive = () => !!presentedHook && !stream && !video && !trackReader;
+  const resetSession = () => {
+    epoch += 1;
+    captureSession.active = false;
+    captureSession.ready.clear();
+    captureSession = makeCaptureSession();
+    encoding = false;
+  };
   const clear = () => {
-    stopStream();
+    if (presentedPipelineLive()) resetSession();
+    else stopStream();
     ring.clear();
     captureSession.lastSubmittedTick = -1;
     poses.length = 0; marks = []; lastPoseTick = -1; openingSince = null;
@@ -771,10 +786,50 @@ export function installFlightFootage(bus, {
       return true;
     } catch { stopStream(); return false; }
   };
+  // A presented recorder that could not be built ahead of flight is not retried every poll behind
+  // the veil; it falls back to the ordinary delayed start once flight is live.
+  let presentedPrebuildFailedFor = null;
+  const buildPresentedAhead = (state, next) => {
+    stopStream(); source = next;
+    try {
+      if (requestedCaptureBackend === 'webcodecs' && webCodecState !== 'unavailable') {
+        const { width, height } = outputSize(next);
+        videoCodec = createFootageVideoCodec(globalThis, {
+          width,
+          height,
+          fps: FLIGHT_FOOTAGE_LIMITS.fps,
+          maxPending: maxReadbackConcurrency,
+        });
+        if (videoCodec) {
+          webCodecState = 'available';
+          activeCaptureBackend = 'webcodecs';
+        } else webCodecState = 'unavailable';
+      }
+      if (attachPresentedHook(state, next)) { activeCaptureSource = 'presented'; return true; }
+      if (!encoderTried) {
+        encoderTried = true;
+        createEncoderSlot();
+      }
+      if (attachPresentedHook(state, next)) { activeCaptureSource = 'presented'; return true; }
+    } catch { /* fall through to the ordinary start */ }
+    stopStream();
+    presentedPrebuildFailedFor = next;
+    return false;
+  };
   const poll = () => {
     const state = stateOf();
     if (state?.mode === 'menu' && ring.frames.length) clear();
-    if (!eligible(state)) { if (stream || presentedHook) stopStream(); return; }
+    const liveCanvas = state?.render?.renderer?.domElement || state?.render?.canvas;
+    const presentedCandidate = requestedCaptureSource === 'presented' && !!liveCanvas
+      && state?.render?.renderer?.domElement === liveCanvas && liveCanvas.width > 0 && liveCanvas.height > 0;
+    if (!eligible(state)) {
+      // HITCH-HUNT-2: keep (or build, behind the veil / at the title) the presented recorder; it
+      // records nothing while ineligible. Stream-based arms stop as before.
+      if (stream || (presentedHook && !presentedCandidate)) stopStream();
+      if (presentedCandidate && !document.hidden && presentedPrebuildFailedFor !== liveCanvas
+        && !(source === liveCanvas && presentedHook)) buildPresentedAhead(state, liveCanvas);
+      return;
+    }
     recordMetadata(state);
     const firstPictureAt = state.render?.firstPlayableFrameAt;
     const current = clock();
@@ -864,7 +919,7 @@ export function installFlightFootage(bus, {
     },
     clear,
     dispose() {
-      stopped = true; clear(); clearInterval(timer); disposeEncoderSlots();
+      stopped = true; clear(); stopStream(); clearInterval(timer); disposeEncoderSlots();
       subscriptions.forEach((off) => off()); document.removeEventListener('visibilitychange', visibility);
       if (active === this) active = null;
     },
