@@ -265,6 +265,12 @@ function travelIntent(pilot, snapshot, point, label, { keepHostiles = false } = 
   return pilot.decide(navSnapshot);
 }
 
+function stationName(state, stationId) {
+  const entity = (state?.entityList || []).find((body) => body?.type === 'station'
+    && (body.data?.stationId === stationId || body.id === stationId));
+  return entity?.name || entity?.data?.name || entity?.data?.stationName || null;
+}
+
 /**
  * What the opening rail asks for right now, or null to let the ordinary pilot fly.
  * Only reads the public waypoint, the rescue cast and the dock range.
@@ -291,7 +297,9 @@ function adventureDirective({ state, snapshot, pilot, ctrl, simTime, dockInRange
 
   // At the berth: dock. The objective names Helios, or the rail is between tether and raid.
   const berthObjective = /helios|dock|berth/i.test(`${wp?.label || ''} ${state?.onboarding?.beatAction || ''}`);
-  if (dockInRange && (berthObjective || !state?.onboarding?.active || state?.onboarding?.finished)) {
+  const atHelios = dockInRange === 'station_helios'
+    || /helios/i.test(stationName(state, dockInRange) || '');
+  if (dockInRange && (atHelios || !berthObjective || !state?.onboarding?.active || state?.onboarding?.finished)) {
     return { kind: 'dock' };
   }
 
