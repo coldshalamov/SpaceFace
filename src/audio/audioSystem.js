@@ -7232,9 +7232,9 @@ export const audio = {
   },
 
   /**
-   * End every desired sustained loop (beam_, mining, drillGrind keys) and drop the want flags
-   * so _frame cannot resurrect them. Live beams re-arm through combat:fire on the next flight
-   * tick; drillGrind re-derives from state.drill in _updateDrillGrind.
+   * End every desired sustained loop (beam_, mining, drillGrind and external sustained_ keys) and
+   * drop the want flags so _frame cannot resurrect them. Live beams re-arm through combat:fire on
+   * the next flight tick; drillGrind re-derives from state.drill in _updateDrillGrind.
    */
   _endDesiredLoops() {
     const rt = this.rt;
