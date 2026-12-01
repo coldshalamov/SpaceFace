@@ -109,3 +109,34 @@ If you need one of these, say so in the receipt; do not edit it.
   - the frames you looked at;
   - the flag;
   - what is still wrong.
+
+## Continue #2 (2026-11-30 23:40) — make the tow read as MAYHEM, then prove it ON (seat: DeepSeek)
+Read `.devshots/director/marathon/HAZARD-TOW-1.RECEIPT.md` first. The first builder delivered the coil, flag OFF
+(commits a31dd2babc … 64a571900e). Four of six ON items are met. The lead opened run4 frame 018: the coil reads well
+(steel drum, blue core ring, orange windings, the reach ring). But the bolt is a short spark near the ship and the
+pack is elsewhere. Live, it discharges only ~0.2 times per second of towing. The owner's words: "swirling
+electricity fucking shit up ... wherever it goes behind me is mayhem". Lead decisions:
+1. **It looks like a storm you drag, even when nothing is in reach.** While towed and for its 2 s afterglow, continuous
+   swirling arcs crawl around the coil, and short ground-strike arcs jump to the floor, walls and loose debris inside
+   the reach ring, a few per second, randomised by tick + id (deterministic; presentation only).
+2. **It hits the crowd.** Each charged discharge (0.5 s) strikes EVERY hostile inside the reach at once, up to ~6 bolts,
+   then chains up to 2 hops beyond.
+   - Towed reach goes 220 → ~280. The coil trails ~100 behind the ship and chasers come from behind; that is the point.
+   - Keep the per-target damage table (light raider 3 hits, Bruiser 6, boss share), the proc budget and the
+     deterministic order.
+3. **The hum.** A low loop while towed. If the audio owner has no way to start a loop from outside, add the smallest
+   API to it (one function, start/stop by id) with a test.
+4. **Show the teaching card once per profile**, using Swarm's own seen-tips/profile store if one exists; otherwise keep
+   once per session and say so.
+5. **Prove it ON:**
+   - a Swarm capture with the page hook (`--page-hook=scripts/hazard-tow-page-hook.js`), 2–3 rounds: discharges per
+     second of towing, hostiles hit, programsOnGlass 0, errors 0;
+   - a soak with the flag ON: 3 rounds, then Again ×3 (reuse the soak script HITCH-HUNT-2 / SOAK-1 used): 0 errors, and
+     the coils re-seat on every run;
+   - OPEN frames of the towed coil in a pack and describe whether it reads as mayhem.
+6. **Report only:** what draws the thin white lightning seen with no coil nearby (a pilot power?).
+
+**Receipt "Continue #2":** numbers before/after (discharges/s, hits/s), frames, soak, and a one-line ON/OFF verdict with
+the flip (`HAZARD_TOTEMS_DEFAULT_ON` in `src/data/hazardTotems.js`). The lead decides by 2026-12-01 12:00 ET.
+Keep out of: physics owner/Foundry builders, SHIP-TRIAD/TRAITS-UI files, `src/render/renderer.js` beyond tiny hunks.
+Lock ≤ ~10 min turns; WAIT when queued. Commit by exact paths.
