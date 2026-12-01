@@ -80,6 +80,25 @@
         if (!towing && !(tether && tether.active)) out.hostile = { x: out.rock.x, y: out.rock.y, on, d: bd, coil: true };
         if (!restShot && on && bd < 420 && H.latches === 0 && performance.now() - H.lastShotAt > 1500) { restShot = true; request('coil-at-rest'); }
       }
+      if (towing) {
+        // Drag it through the pack: aim at the densest knot of hostiles (most neighbours within
+        // 250 WU), not merely the nearest straggler.
+        const foes = [];
+        for (const e of S.entities.values()) {
+          if (!e || e.alive === false || !e.pos || (e.type !== 'ship' && e.type !== 'drone') || e.id === S.playerId || e.team === me.team) continue;
+          if (Math.hypot(e.pos.x - me.pos.x, e.pos.z - me.pos.z) < 1100) foes.push(e);
+        }
+        let knot = null; let most = 0;
+        for (const a of foes) {
+          let n = 0;
+          for (const b of foes) if (Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) < 250) n++;
+          if (n > most) { most = n; knot = a; }
+        }
+        if (knot) {
+          const p = project(knot.pos);
+          if (p) out.hostile = { x: p.x, y: p.y, on: true, d: Math.hypot(knot.pos.x - me.pos.x, knot.pos.z - me.pos.z), knot: most };
+        }
+      }
     } catch (_) { /* read model busy */ }
     return out;
   };

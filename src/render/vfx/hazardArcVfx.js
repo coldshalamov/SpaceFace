@@ -468,7 +468,7 @@ function tickBolts(f, now, reduced) {
     b.step = step;
     const forkPts = jag(b.ax, b.az, b.bx, b.bz, b.seed, step, b.fork && !reduced);
     const y0 = b.first ? BOLT_TOP_Y : BOLT_Y;
-    for (const [mesh, w] of [[b.glow, b.charged ? 9 : 6], [b.core, b.charged ? 2.2 : 1.6]]) {
+    for (const [mesh, w] of [[b.glow, b.charged ? 12 : 7], [b.core, b.charged ? 3 : 2]]) {
       let q = writeStrip(mesh.geometry, 0, _main, MAIN_POINTS, w, y0, BOLT_Y);
       if (forkPts) q = writeStrip(mesh.geometry, q, _fork, forkPts, w * 0.6, BOLT_Y);
       clearFrom(mesh.geometry, q);
