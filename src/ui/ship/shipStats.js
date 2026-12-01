@@ -37,6 +37,7 @@ import {
   governedYawRateFor,
   hasTowRating,
   towClassMassFor,
+  yawResponseFor,
 } from '../../systems/shipCapabilities.js';
 import { sustainedFireForFit } from './fitReadout.js';
 
@@ -77,10 +78,10 @@ export const SHIP_STAT_DEFS = Object.freeze([
   Object.freeze({
     id: 'handling',
     label: 'Handling',
-    meaning: 'How fast the nose comes round and how short the stop is.',
+    meaning: 'How quickly the helm answers, the nose comes round, and the drive gathers speed.',
     floor: 6.5,
     ceiling: 90,
-    unit: 'turn × brake',
+    unit: 'response',
   }),
   Object.freeze({
     id: 'power',
@@ -95,10 +96,10 @@ export const SHIP_STAT_DEFS = Object.freeze([
   Object.freeze({
     id: 'muscle',
     label: 'Muscle',
-    meaning: 'How much Line load this hull can hold and move.',
+    meaning: 'How much mass and ram momentum this hull brings, and how much Line load it can move.',
     floor: 8,
     ceiling: 4000,
-    unit: 'tow tonnes',
+    unit: 'ram authority',
   }),
 ]);
 
@@ -292,15 +293,23 @@ export function speedRawFor(derived) {
 }
 
 /**
- * Turn and stop as one scalar. The governed yaw ceiling dominates (that is the nose coming round)
- * and reverse thrust trims it (that is the stop); both are the two things a thruster bay moves.
+ * Turn and acceleration as one scalar, read from the derived block the flight kernel obeys. The
+ * yaw response divided by the yaw ceiling is how quickly the hull reaches its commanded turn; the
+ * brake response is how quickly it leaves it; forward acceleration is the straight-line half of
+ * the same feeling. The tuned starter trio needs all three: Mule's high yaw ceiling alone was a
+ * lie because its slow helm response made the measured 180-degree turn the worst of the three.
  */
 export function handlingRawFor(derived) {
   if (!derived) return 0;
   const yaw = Math.max(0, governedYawRateFor(derived));
+  const response = Math.max(0, yawResponseFor(derived));
   const brake = Math.max(0, brakeFor(derived));
-  if (!(yaw > 0)) return 0;
-  return Math.pow(yaw, 0.65) * Math.pow(Math.max(brake, 1) / 30, 0.35) * 10;
+  const forward = Math.max(0, forwardAccelFor(derived));
+  if (!(yaw > 0) || !(response > 0)) return 0;
+  const turnResponse = response / yaw;
+  const stopResponse = Math.max(brake, 1) / yaw;
+  const driveResponse = Math.max(forward, 1) / 100;
+  return 6 * Math.pow(turnResponse, 0.55) * Math.pow(stopResponse, 0.20) * Math.pow(driveResponse, 0.25);
 }
 
 /**
@@ -341,18 +350,23 @@ export function powerRawFor(shipId, fittings, player, derived) {
 }
 
 /**
- * What the Line can hold and move: the tow class law the drive already publishes. The law is rated
- * at the hull's DRY mass, so cargo only ever lowers it — a loaded hold cannot buy Muscle. A hull
- * with no tow rating at all falls back to a small share of its dry mass (what a ram is worth) and
- * says so; a hull that HAS a rating but is currently too heavy says that instead, rather than
- * pretending the rating never existed.
+ * Mass behind the collision, not a second tow bar. The dash impulse is mass-scaled by the flight
+ * kernel, so `mass * impulse` is the dash momentum; multiplying by mass once more prices the fact
+ * that the heavy hull is also the body that barely gives way in the collision. The tow class the
+ * drive publishes then adjusts that ram authority, so a hull that can put weight under way still
+ * reads stronger without letting a light high-force hull out-muscle a ram. The 1,000/1,200 divisors
+ * only keep the composite on the documented Muscle scale; both inputs come from this same derived
+ * block.
  */
 export function muscleRawFor(derived) {
   if (!derived) return 0;
+  // Rated at dry mass, like the tow law: cargo makes the live collision heavier, but a consumable
+  // hold must not buy a permanent-looking hull trait. Cargo still costs Muscle through the tow term.
+  const mass = Math.max(0, finite(derived.dryMass, finite(derived.mass, 0)));
+  const dashImpulse = Math.max(0, finite(derived.boost && derived.boost.dashImpulse, 0));
+  const ramAuthority = mass * mass * dashImpulse / 1000;
   const tow = Math.max(0, towClassMassFor(derived));
-  if (hasTowRating(derived)) return tow;
-  const dryMass = Math.max(0, finite(derived.dryMass, finite(derived.mass, 0)));
-  return 0.15 * dryMass;
+  return ramAuthority * (1 + tow / 1200);
 }
 
 /**

@@ -10,8 +10,8 @@ export const SWARM_STARTER_PROFILES = Object.freeze({
   ship_kestrel: Object.freeze({
     hullMult: 2.40,
     shieldMult: 2.80,
-    weaponDmgMult: 1.05,
-    note: 'Balanced: near-Hornet effective HP and near-Hornet damage.',
+    weaponDmgMult: 1.40,
+    note: 'Balanced: the middle gun of the trio inside near-Hornet effective HP.',
   }),
   ship_wasp: Object.freeze({
     hullMult: 2.20,
@@ -22,8 +22,8 @@ export const SWARM_STARTER_PROFILES = Object.freeze({
   ship_mule: Object.freeze({
     hullMult: 1.55,
     shieldMult: 1.80,
-    weaponDmgMult: 1.40,
-    note: 'Juggernaut: the wall of the trio, paying a little damage for effective HP.',
+    weaponDmgMult: 0.80,
+    note: 'Juggernaut: the weakest guns of the trio; its bow and mass are the weapon.',
   }),
 });
 

@@ -104,7 +104,7 @@ export const SHIPS = [
     bankFactor: 1.00,
     driveId: 'drive_reaction_s',  // hot reaction drive — high thrust-to-mass for twitchy combat bursts
     energyCap: 140, energyRegen: 22, collisionRadius: 14, price: 28000,
-    boost: { max: 220, drainRate: 36, regenRate: 28, dashImpulse: 185, dashCooldown: 1.15 },  // short-cooldown light-hull dashes
+    boost: { max: 220, drainRate: 36, regenRate: 28, dashImpulse: 100, dashCooldown: 0.95 },  // frequent small dart-dashes; mobility, not ram mass
     speedControl: { speedMult: 1.16, accelMult: 1.45 },
     yawControl: { rateMult: 2.00, accelMult: 8.00, brakeMult: 8.00 },
     // twin fixed guns: one straight-front, one slightly off for a wider gimbal envelope

@@ -24,7 +24,7 @@ import {
   getDerivedStats,
   outfitBudgetBlocker,
 } from '../src/systems/ships.js';
-import { governedFightSpeedFor } from '../src/systems/shipCapabilities.js';
+import { governedFightSpeedFor, towClassMassFor } from '../src/systems/shipCapabilities.js';
 import {
   BUILD_IDENTITIES,
   SHIP_STAT_DEFS,
@@ -308,7 +308,7 @@ test('Power is a duration: sustained fire when bounded, capacitor reserve when o
   assert.ok(Math.abs(stat(open, 'power').raw - reserveSeconds) < 0.06, 'an open burst limit falls back to the capacitor');
 });
 
-test('Muscle is tow class; a cargo sweep never raises it and the wording stays true', () => {
+test('Muscle reads dry-mass ram authority with tow weight; cargo never raises it', () => {
   const ids = ['ship_mule', 'ship_kestrel', 'ship_atlas', 'ship_hawser'];
   const loads = [0, 200, 600, 1000];
   for (const id of ids) {
@@ -320,35 +320,31 @@ test('Muscle is tow class; a cargo sweep never raises it and the wording stays t
         const sheet = shipStatSheet({ shipId: id, fittings, player });
         const muscle = stat(sheet, 'muscle');
         const derived = getDerivedStats(id, fittings, player);
+        const expected = derived.dryMass * derived.dryMass * (derived.boost?.dashImpulse || 0) / 1000
+          * (1 + Math.max(0, towClassMassFor(derived)) / 1200);
+        assert.ok(Math.abs(muscle.raw - expected) < 0.06,
+          `${id} (${label}) Muscle reads mass x ram momentum plus tow (${muscle.raw} vs ${expected})`);
         assert.ok(muscle.raw <= previous + 1e-9,
           `${id} (${label}) Muscle rose with cargo ${previous} -> ${muscle.raw} at ${usedMass} t`);
         previous = muscle.raw;
-        if (!hasTowRating(derived)) {
-          assert.match(muscle.meaning, /No Line load/i, `${id} (${label}) has no rating and says so`);
-          assert.ok(Math.abs(muscle.raw - 0.15 * derived.dryMass) < 0.06,
-            `${id} (${label}) rams at 0.15 x dry mass (${muscle.raw} vs ${derived.dryMass})`);
-        } else if (muscle.raw === 0) {
-          assert.match(muscle.meaning, /Too loaded to tow/i,
-            `${id} (${label}) has a rating but is overloaded at ${usedMass} t: ${muscle.meaning}`);
-        } else {
-          assert.doesNotMatch(muscle.meaning, /No Line load|Too loaded to tow/i,
-            `${id} (${label}) still tows at ${usedMass} t: ${muscle.meaning}`);
-        }
+        if (!hasTowRating(derived)) assert.match(muscle.meaning, /No Line load/i, `${id} (${label}) has no rating and says so`);
       }
     }
   }
 
-  const atlas = shipStatSheet({ shipId: 'ship_atlas' });
-  const hawser = shipStatSheet({ shipId: 'ship_hawser' });
-  assert.ok(stat(hawser, 'muscle').tenths > stat(atlas, 'muscle').tenths, 'the tug out-tows the heavy hauler');
-
   const ironback = shipStatSheet({ shipId: 'ship_ironback' });
-  const ironbackDerived = getDerivedStats('ship_ironback', [], null);
-  if (!hasTowRating(ironbackDerived)) {
-    assert.match(stat(ironback, 'muscle').meaning, /No Line load/i, 'a hull with no tow rating says it rams instead');
-    assert.ok(stat(ironback, 'muscle').tenths >= 10);
-  }
   assert.ok(ironback.detail.ramWeight > 0, 'ram weight is kept in Details');
+});
+
+test('the starter trio reads Wasp light, Hitch middle and Mule heavy on Muscle', () => {
+  const sheets = Object.fromEntries(['ship_wasp', 'ship_kestrel', 'ship_mule']
+    .map((id) => [id, stat(shipStatSheet({ shipId: id }), 'muscle')]));
+  assert.ok(sheets.ship_wasp.raw < sheets.ship_kestrel.raw,
+    `Wasp ${sheets.ship_wasp.raw} under Hitch ${sheets.ship_kestrel.raw}`);
+  assert.ok(sheets.ship_kestrel.raw < sheets.ship_mule.raw,
+    `Hitch ${sheets.ship_kestrel.raw} under Mule ${sheets.ship_mule.raw}`);
+  assert.ok(sheets.ship_mule.raw > sheets.ship_kestrel.raw * 4,
+    `Mule is unmistakably the heavy (${sheets.ship_mule.raw} vs Hitch ${sheets.ship_kestrel.raw})`);
 });
 
 test('adding mass to the same fit never raises Handling', () => {
@@ -458,15 +454,15 @@ test('deltas are tenths of the same scale and the hover line shows the before an
 });
 
 test('a sub-whole delta never prints the same before and after number', () => {
-  const wasp = SHIP_BY_ID.get('ship_wasp');
-  const slots = buildSlotList(wasp);
+  const mule = SHIP_BY_ID.get('ship_mule');
+  const slots = buildSlotList(mule);
   const stripped = MODULES.find((def) => def.id === 'mod_thruster_stripped_s');
-  const index = slotFor(wasp, stripped);
-  assert.ok(index >= 0, 'the Wasp has an S thruster bay');
+  const index = slotFor(mule, stripped);
+  assert.ok(index >= 0, 'the Mule has an S thruster bay');
   const before = fitAt(slots, []);
   const after = fitAt(slots, [[index, stripped.id]]);
-  const beforeSheet = shipStatSheet({ shipId: wasp.id, fittings: before });
-  const afterSheet = shipStatSheet({ shipId: wasp.id, fittings: after });
+  const beforeSheet = shipStatSheet({ shipId: mule.id, fittings: before });
+  const afterSheet = shipStatSheet({ shipId: mule.id, fittings: after });
   const handling = shipStatDelta(beforeSheet, afterSheet).find((row) => row.id === 'handling');
   assert.ok(handling && handling.delta < 0, 'the stripped RCS is a Handling loss');
   assert.equal(handling.beforeValue, handling.afterValue,
