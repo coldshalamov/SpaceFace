@@ -5,7 +5,7 @@ Implement the requested deterministic fire, shock and cryo rules, Swarm flamethr
 - [x] D1: Audit
 - [x] D2: Burning spread
 - [x] D3: Thrown fire
-- [ ] D4: Cryo puts out fire
+- [x] D4: Cryo puts out fire
 - [x] D5: Shock from the Arc Coil
 - [x] D6: Flamethrower and existing thermite in Swarm
 - [ ] D7: Fire Brazier
@@ -71,6 +71,7 @@ The flamethrower shares Autocannon S's tier 1, 18-Scrap ask, wave availability a
 - D2 focused and existing seam-status tests: 15/15 passed. Boundary, cadence, cooldown, insertion order, six-spread rolling cap, immunity, recycled ids, loose bodies and existing burn numbers verified. D2 syntax: exit 0.
 - D2 collision-radius review: 10/10 focused tests passed, including authored rock colliders extending beyond the spatial hash's reference radius; syntax passed.
 - D3 `node --test test/pro-status-d3.test.mjs`: 10/10 passed, including 119/120/121 ticks, actual attachment cut, duplicate contacts, expired/extinguished fire, stale generations and disposal. No added physics query.
+- D4 focused tests: 8/8 passed. Cryo removes every burning stack and pending burn in its application tick; burning is refused with reason `cryo`. Simultaneous applications and a spread tick with due cryo are order-independent, while immune/rejected cryo leaves fire intact.
 - D5 focused tests: 7/7 passed. The real weapon path produced 511 misfires in 1,000 seeded attempts (51.1%), with exactly 1,000 chance draws. Expiry at 24 ticks, Arc direct/hop packets, paid cadence, twin beams, player/NPC/drone thrust at 0.6, preserved yaw and external impulses verified. Combined existing drive/status/hazard checks: 31/31 passed; syntax passed.
 - D6 root rerun: 12/12 focused/family tests passed. Builder checks also passed glyph presentation 7/7, bomb-rack economy 12/12, armory repair 7/7 and arsenal identity 5/5. The initial glyph export omission was corrected once and its regression passed.
 - D6 complete-payload review: direct damage restored to the requested 3; 6/6 focused tests passed using the explicit direct-plus-burn comparison.

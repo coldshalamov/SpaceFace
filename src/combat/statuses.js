@@ -1,6 +1,6 @@
 import { appendCombatTrace } from './trace.js';
 import { cloneData, ensureCombatant } from './runtime.js';
-import { COMBAT_FLAMMABILITY } from '../data/combatDefs.js';
+import { COMBAT_FLAMMABILITY, CRYO_LOCK_STATUS_ID } from '../data/combatDefs.js';
 import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
 import { occupantGenerationOf } from '../core/entity.js';
 
@@ -122,7 +122,7 @@ export function createStatusService(context) {
       const body = state.entities.get(id) || state.entities.get(Number(id));
       if (isDestroyedBody(body) || !body.pos) continue;
       if (body.type === 'asteroid') spreadBurningRocks.push(body);
-      if (burn.appliedTick !== tick) spreadSources.push(body);
+      if (burn.appliedTick !== tick && !cryoBlocksBurn(table[id], tick)) spreadSources.push(body);
     }
     spreadSources.sort(compareEntityIds);
     for (const source of spreadSources) {
@@ -198,6 +198,7 @@ export function createStatusService(context) {
     // A corpse or an immune hull must not queue a later cue. The damage owner still
     // decides accepted packets; this refusal publishes nothing.
     if (isDestroyedBody(targetEntity)) return { ok: false, reason: 'destroyed' };
+    if (def.id === BURNING_ID && cryoBlocksBurn(runtime, state.tick)) return { ok: false, reason: 'cryo' };
     if (isStatusImmune(def, runtime)) {
       appendCombatTrace(state.combat, state.tick, 'status.immune', {
         actorId: source.attackerId == null ? null : source.attackerId,
@@ -253,6 +254,16 @@ export function createStatusService(context) {
     return { ok: true };
   }
 
+  function cryoBlocksBurn(runtime, tick) {
+    if (isCryoLocked(runtime, tick)) return true;
+    const cryo = catalog.statuses.get(CRYO_LOCK_STATUS_ID);
+    if (!cryo || isStatusImmune(cryo, runtime)) return false;
+    // The global spread batch precedes per-body advancement. Respect an admitted cryo
+    // application already due this tick so traversal cannot let extinguished fire escape.
+    return runtime.pendingStatuses?.some(pending => pending.id === CRYO_LOCK_STATUS_ID
+      && pending.applyTick <= tick) === true;
+  }
+
   // Quiet combatants dominate prePhysics: empty statuses + empty pending still paid
   // Object.keys().sort() twice and a fresh due[] every tick. for-in emptiness is O(1) on {}.
   function hasActiveStatusKeys(statuses) {
@@ -303,8 +314,13 @@ export function createStatusService(context) {
     const due = dueScratch;
     due.length = 0;
     while (pending.length && pending[0].applyTick <= tick) due.push(pending.shift());
+    // Cold wins simultaneous applications independently of their queue order. The normal
+    // apply gate then refuses due burns before they can emit a cue or a periodic packet.
     for (let i = 0; i < due.length; i++) {
-      if (applyActive(targetEntity, runtime, due[i])) changed = true;
+      if (due[i].id === CRYO_LOCK_STATUS_ID && applyActive(targetEntity, runtime, due[i])) changed = true;
+    }
+    for (let i = 0; i < due.length; i++) {
+      if (due[i].id !== CRYO_LOCK_STATUS_ID && applyActive(targetEntity, runtime, due[i])) changed = true;
     }
 
     if (hasActiveStatusKeys(statuses)) {
@@ -367,6 +383,7 @@ export function createStatusService(context) {
     // Immunity can arrive between schedule and apply. Interactions call applyActive
     // directly, so the cue gate has to live here — not only on schedule.
     if (isDestroyedBody(targetEntity)) return false;
+    if (def.id === BURNING_ID && cryoBlocksBurn(runtime, state.tick)) return false;
     if (isStatusImmune(def, runtime)) {
       appendCombatTrace(state.combat, state.tick, 'status.immune', {
         actorId: pending.attackerId == null ? null : pending.attackerId,
@@ -409,6 +426,7 @@ export function createStatusService(context) {
       if (active.attackerId == null) active.attackerId = pending.attackerId;
     }
     replaceStatusData(active, pending);
+    if (def.id === CRYO_LOCK_STATUS_ID) clear(targetEntity, runtime, BURNING_ID, 'cryo');
 
     appendCombatTrace(state.combat, state.tick, 'status.applied', {
       actorId: pending.attackerId,
@@ -451,6 +469,11 @@ export function createStatusService(context) {
 
 function generationMismatch(entity, generation) {
   return generation != null && generation !== occupantGenerationOf(entity);
+}
+
+function isCryoLocked(runtime, tick) {
+  const cryo = runtime?.statuses?.[CRYO_LOCK_STATUS_ID];
+  return !!cryo && cryo.expiresTick > tick;
 }
 
 function radiusOf(entity) {
