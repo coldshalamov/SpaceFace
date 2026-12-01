@@ -116,10 +116,12 @@ export function installSystemWorkInstrumentation({ outputPath = null } = {}) {
     sites: inventory.slice().sort((a, b) => a.id.localeCompare(b.id)),
   });
   counter.dispose = () => { hooks.deregister(); installSystemWorkCounters(null); delete globalThis.__sfSystemWorkCounter; };
-  if (outputPath) process.on('beforeExit', () => {
+  counter.writeOutput = () => {
+    if (!outputPath) return;
     const target = resolve(outputPath);
     mkdirSync(resolve(target, '..'), { recursive: true });
     writeFileSync(target, JSON.stringify({ ...counter.snapshot(), coverage: counter.coverage() }, null, 2) + '\n');
-  });
+  };
+  if (outputPath) process.on('beforeExit', counter.writeOutput);
   return counter;
 }
