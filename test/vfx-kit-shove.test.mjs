@@ -224,7 +224,7 @@ test('Plow: two prongs arc to each captured rock and launch reuses one light', (
   fx.update(0.016, s);
   assert.equal(fx.shells.held.size, 0, 'no concentric arcs or per-rock rings, owner 2026-11-23');
   assert.equal(fx.stats.plowArcSegments, 8, 'two prongs each carry four tight arc segments');
-  assert.equal(fx.sheets.sustainedCursor, 10, 'two prong markers and eight body arc segments');
+  assert.equal(fx.sheets.sustainedCursor, 11, 'two prong markers, one open leading edge, and eight body arc segments');
   assert.equal(fx._powerLights.size, 1);
   s.fields.plow.held = []; s.fields.active = [];
   s.simTime += 0.016; fx.update(0.016, s);

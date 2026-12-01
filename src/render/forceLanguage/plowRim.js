@@ -1,19 +1,28 @@
 import * as THREE from 'three';
+import { registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
 
 export const PLOW_RIM_COLOR = '#ffb35c';
 export const PLOW_RIM_STRENGTH = 0.3;
+export const PLOW_RIM_GAIN = 8.0;
+export const PLOW_RIM_POWER = 1.55;
 export const PLOW_RIM_PROGRAM = 'spaceface-plow-rim-v1';
 const rimColor = new THREE.Color(PLOW_RIM_COLOR);
+export const PLOW_RIM_COLOR_UNIFORM = { value: rimColor };
+let plowRimRevision = 0;
+export function getPlowRimRevision() { return plowRimRevision; }
 
 /** Extends the existing rock material; captured bodies retain their original geometry/draw. */
 export function installPlowRimMaterial(material) {
   if (!material || (!material.isMeshStandardMaterial && !material.isMeshPhysicalMaterial)) return false;
-  if (material.userData?.powerPlowRimInstalled) return true;
+  if (material.userData?.powerPlowRimInstalled
+    && (material.onBeforeCompile?.spacefaceIllustratedSurfaceHook || material.onBeforeCompile?.spacefacePlowRimHook)) {
+    return true;
+  }
   const priorCompile = material.onBeforeCompile;
   const priorKey = material.customProgramCacheKey?.() || '';
   const priorRender = material.onBeforeRender;
-  const uniforms = { sfPlowRim: { value: 0 }, sfPlowRimColor: { value: rimColor } };
-  material.onBeforeCompile = function(shader, renderer) {
+  const uniforms = { sfPlowRim: { value: 0 }, sfPlowRimColor: PLOW_RIM_COLOR_UNIFORM };
+  function plowRimShader(shader, renderer) {
     priorCompile?.call(this, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -21,15 +30,23 @@ export function installPlowRimMaterial(material) {
       .replace('#include <color_vertex>', `#include <color_vertex>
         vPlowRim = sfPlowRim;
         #ifdef USE_INSTANCING_COLOR
-          vPlowRim = max(0.0, instanceColor.r - 1.0);
-          vColor.rgb /= max(instanceColor, vec3(0.0001));
+          if (instanceColor.r > 1.001) {
+            vPlowRim = instanceColor.r - 1.0;
+            vColor.r /= instanceColor.r;
+          }
         #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 sfPlowRimColor;\nvarying float vPlowRim;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        float sfPlowGrazing = clamp(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
-        totalEmissiveRadiance += sfPlowRimColor * vPlowRim * pow(sfPlowGrazing, 2.4);`);
-  };
+        if (vPlowRim > 0.001) {
+          float sfPlowGrazing = clamp(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
+          totalEmissiveRadiance += sfPlowRimColor * (vPlowRim * ${PLOW_RIM_GAIN.toFixed(1)}) * pow(sfPlowGrazing, ${PLOW_RIM_POWER.toFixed(2)});
+        }`);
+  }
+  Object.assign(plowRimShader, priorCompile);
+  registerGeometryPreservingShaderHook(plowRimShader, priorCompile);
+  plowRimShader.spacefacePlowRimHook = PLOW_RIM_PROGRAM;
+  material.onBeforeCompile = plowRimShader;
   material.onBeforeRender = function(renderer, scene, camera, geometry, object, group) {
     priorRender?.call(this, renderer, scene, camera, geometry, object, group);
     uniforms.sfPlowRim.value = Number(object?.userData?.powerPlowRim) || 0;
@@ -44,6 +61,7 @@ export function installPlowRimMaterial(material) {
 export function markPlowRim(root, strength = PLOW_RIM_STRENGTH) {
   if (!root || root.userData.powerPlowRim === strength) return;
   root.userData.powerPlowRim = strength;
+  plowRimRevision += 1;
   root.traverse(node => {
     if (!node.isMesh) return;
     node.userData.powerPlowRim = strength;

@@ -10,7 +10,7 @@
 // migrate to the swapped material's bucket.
 // Renderer view culling is applied before compaction, avoiding sector-wide always-visible batches.
 import * as THREE from 'three';
-import { installPlowRimMaterial } from './forceLanguage/plowRim.js';
+import { installPlowRimMaterial, getPlowRimRevision } from './forceLanguage/plowRim.js';
 import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import {
@@ -583,7 +583,9 @@ export function syncAsteroidInstancePool(pool, options = {}) {
       : classifiedRecords
         ? hasDirtyClassifiedRecord(classifiedRecords, pool)
         : true;
-  const canReuseStaticSubmission = !pool.dirty && !classifiedDirty && !cameraDirty;
+  const plowRimRevision = getPlowRimRevision();
+  const rimRevisionDirty = pool._plowRimRevision !== plowRimRevision;
+  const canReuseStaticSubmission = !pool.dirty && !classifiedDirty && !cameraDirty && !rimRevisionDirty;
   const stats = pool.stats;
   stats.registered = pool.byEntity.size;
   stats.registeredDetails = pool.byDetail.size;
@@ -625,6 +627,7 @@ export function syncAsteroidInstancePool(pool, options = {}) {
   // A bucket bridging a growth stays off the static fast path so the settle check runs each
   // sync; the outgoing batch is released the frame its replacement clears the admission latch.
   pool.dirty = retiring;
+  pool._plowRimRevision = plowRimRevision;
   return stats;
 }
 

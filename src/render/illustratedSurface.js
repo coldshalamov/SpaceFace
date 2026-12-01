@@ -12,6 +12,7 @@ import { LOOK_SURFACE_UNIFORMS } from './look.js';
 import { installNocturneProbeShader } from './nocturne/probes.js';
 import { SHADE_REGION_GAIN_GLSL, installShadeRegionShader } from './nocturne/shadeRegions.js';
 import { registerGeometryPreservingShaderHook } from './shaderPoseProvenance.js';
+import { PLOW_RIM_COLOR_UNIFORM, PLOW_RIM_GAIN, PLOW_RIM_POWER } from './forceLanguage/plowRim.js';
 export const ILLUSTRATED_SURFACE_KEY = 'spaceface-illustrated-surface-v20-nocturne';
 const TAG = 'spacefaceIllustratedSurfaceHook';
 const LIGHT_NEEDLE = '#include <lights_fragment_end>';
@@ -394,6 +395,8 @@ export function installIllustratedSurface(material) {
   if (material.onBeforeCompile?.[TAG] === ILLUSTRATED_SURFACE_KEY) return true;
   const previousHook = material.onBeforeCompile;
   const previousKey = material.customProgramCacheKey?.() || '';
+  const previousBeforeRender = material.onBeforeRender;
+  const plowRimUniform = { value: 0 };
   function illustratedSurfaceShader(shader, renderer) {
     previousHook?.call(this, shader, renderer);
     if (!shader.fragmentShader.includes(LIGHT_NEEDLE) || !shader.fragmentShader.includes(OUTPUT_NEEDLE)) {
@@ -403,6 +406,8 @@ export function installIllustratedSurface(material) {
     shader.uniforms ??= {};
     // Shared objects, not copies: look.js writes one value and every hull program reads it.
     Object.assign(shader.uniforms, LOOK_SURFACE_UNIFORMS);
+    shader.uniforms.sfPlowRim = plowRimUniform;
+    shader.uniforms.sfPlowRimColor = PLOW_RIM_COLOR_UNIFORM;
     // Honour the authored/role env intensity under scene.environment (three only applies
     // material.envMapIntensity to an explicit material.envMap), scaled by the Look.
     const hullMaterial = this;
@@ -427,12 +432,22 @@ export function installIllustratedSurface(material) {
     shader.uniforms.sfStencilCenter = { value: new Vector3().fromArray(stencils?.center || [0, 0, 0]) };
     shader.uniforms.sfStencilSize = { value: new Vector3().fromArray(stencils?.size || [1, 1, 1]) };
     if (shader.vertexShader) shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 sfHullPosition;\nvarying vec3 vSfHullPosition;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSfHullPosition = sfHullPosition;');
+      .replace('#include <common>', '#include <common>\nattribute vec3 sfHullPosition;\nvarying vec3 vSfHullPosition;\nuniform float sfPlowRim;\nvarying float vPlowRim;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSfHullPosition = sfHullPosition;')
+      .replace('#include <color_vertex>', `#include <color_vertex>
+        vPlowRim = sfPlowRim;
+        #ifdef USE_INSTANCING_COLOR
+          if (instanceColor.r > 1.001) {
+            vPlowRim = instanceColor.r - 1.0;
+            vColor.r /= instanceColor.r;
+          }
+        #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <envmap_physical_pars_fragment>',
         ShaderChunk.envmap_physical_pars_fragment.replaceAll('* envMapIntensity', '* (envMapIntensity * sfAuthoredEnv * sfLookSceneEnv)'))
       .replace('#include <common>', `#include <common>
+        uniform vec3 sfPlowRimColor;
+        varying float vPlowRim;
         uniform float sfAuthoredEnv;
         uniform float sfLookSceneEnv;
         uniform float sfLookAlbedoGamma;
@@ -603,6 +618,9 @@ export function installIllustratedSurface(material) {
           float sfSurfaceRoom = sfLookSurfaceCeiling - sfSurfaceKnee;
           sfSurfaceLight *= (sfSurfaceKnee + sfSurfaceOver * sfSurfaceRoom / (sfSurfaceOver + sfSurfaceRoom)) / sfSurfaceY;
         }
+        if (vPlowRim > 0.001) {
+          totalEmissiveRadiance += sfPlowRimColor * (vPlowRim * ${PLOW_RIM_GAIN.toFixed(1)}) * pow(sfGrazing, ${PLOW_RIM_POWER.toFixed(2)});
+        }
         vec3 outgoingLight = sfSurfaceLight + totalEmissiveRadiance;`);
     installNocturneProbeShader(shader);
     installShadeRegionShader(shader);
@@ -611,9 +629,14 @@ export function installIllustratedSurface(material) {
   registerGeometryPreservingShaderHook(illustratedSurfaceShader, previousHook);
   illustratedSurfaceShader[TAG] = ILLUSTRATED_SURFACE_KEY;
   material.onBeforeCompile = illustratedSurfaceShader;
+  material.onBeforeRender = function illustratedPlowRimBeforeRender(renderer, scene, camera, geometry, object, group) {
+    previousBeforeRender?.call(this, renderer, scene, camera, geometry, object, group);
+    plowRimUniform.value = Number(object?.userData?.powerPlowRim) || 0;
+  };
   const familyKey = canonicalizeSurfaceProgramFamilyKey(previousKey, ILLUSTRATED_SURFACE_KEY);
   material.customProgramCacheKey = () => familyKey;
   material.userData.spacefaceIllustratedSurface = ILLUSTRATED_SURFACE_KEY;
+  material.userData.powerPlowRimInstalled = true;
   material.needsUpdate = true;
   return true;
 }

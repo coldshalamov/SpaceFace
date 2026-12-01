@@ -8,6 +8,7 @@ import { markPlowRim, clearPlowRims } from '../../forceLanguage/plowRim.js';
 export const PLOW_LOOK = Object.freeze({ color: '#8fd8ff', segments: 4, reseedTicks: 6,
   rimColor: '#ffb35c', rimStrength: 0.3, launchPulseS: 0.15, trailS: 3 });
 const arcColor = new THREE.Color(PLOW_LOOK.color);
+const rimSparkColor = new THREE.Color(PLOW_LOOK.rimColor);
 const scratchArc = new Float32Array((PLOW_LOOK.segments + 1) * 2);
 const EMPTY = Object.freeze([]);
 
@@ -72,25 +73,36 @@ function arcToBody(fx, body, bx, bz, by, tick, prong) {
 }
 
 function grindingContacts(fx, rows, tick) {
-  if (tick % 6 !== 0 || fx.reduced.motion) return;
-  for (let i = 0; i < rows.length; i++) {
+  if (tick % 3 !== 0 || fx.reduced.motion) return;
+  const maxPairs = 16;
+  let emittedPairs = 0;
+  for (let i = 0; i < rows.length && emittedPairs < maxPairs; i++) {
     const a = rows[i].body;
-    for (let j = i + 1; j < rows.length; j++) {
+    for (let j = i + 1; j < rows.length && emittedPairs < maxPairs; j++) {
       const b = rows[j].body;
       const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, distance = Math.hypot(dx, dz);
       const sumRadius = (a.radius || 8) + (b.radius || 8);
-      if (!(distance > 0.01) || distance > sumRadius + 0.1) continue;
+      if (!(distance > 0.01) || distance > sumRadius + 3.0) continue;
+      emittedPairs++;
       const share = (a.radius || 8) / sumRadius;
       const local = fx._toLocal(a.pos.x + dx * share, a.pos.z + dz * share), x = local.x, z = local.z;
-      const y = ((a.pos.y || 0) + (b.pos.y || 0)) * 0.5 + 1;
+      const y = ((a.pos.y || 0) + (b.pos.y || 0)) * 0.5 + 1.8;
       const seed = Math.imul(tick, 31) ^ Math.imul(a.id, 53) ^ Math.imul(b.id, 97);
+      const tx = -dz / distance, tz = dx / distance;
       for (let side = -1; side <= 1; side += 2) {
-        const speed = 60 + 100 * unit(seed, side + 2);
-        fx._spark(x, y, z, -dz / distance * speed * side, 12, dx / distance * speed * side,
-          fx.time, 0.22, 1.1, 0.3, 1.8, 0.05, 4.2, 1.9, 0.45, 0.8, 0.22, 0.04, SPARK_SHAPE.STREAK, SPARK_ADD);
+        const speed = 75 + 115 * unit(seed, side + 2);
+        const jitter = (unit(seed, side + 7) - 0.5) * 0.45;
+        const vx = (tx * side + (dx / distance) * jitter) * speed;
+        const vz = (tz * side + (dz / distance) * jitter) * speed;
+        fx._spark(x, y, z, vx, 14 + 10 * unit(seed, side + 11), vz,
+          fx.time, 0.28, 2.1, 0.45, 1.5, 0.08,
+          rimSparkColor.r * 4.6, rimSparkColor.g * 4.6, rimSparkColor.b * 4.6,
+          rimSparkColor.r * 1.1, rimSparkColor.g * 0.7, rimSparkColor.b * 0.2,
+          SPARK_SHAPE.STREAK, SPARK_ADD);
       }
-      fx._spark(x, y, z, (a.vel?.x || 0) * 0.6, 2, (a.vel?.z || 0) * 0.6,
-        fx.time, 0.42, 1.5, 2.4, 1.2, 0, 0.34, 0.3, 0.25, 0.16, 0.14, 0.12, SPARK_SHAPE.GRAIN, SPARK_MATTER * 0.65);
+      fx._spark(x, y, z, (a.vel?.x || 0) * 0.6 + tx * 24 * (unit(seed, 19) - 0.5), 4,
+        (a.vel?.z || 0) * 0.6 + tz * 24 * (unit(seed, 23) - 0.5),
+        fx.time, 0.46, 2.0, 2.8, 1.2, 0, 0.36, 0.31, 0.26, 0.16, 0.14, 0.12, SPARK_SHAPE.GRAIN, SPARK_MATTER * 0.7);
     }
   }
 }
@@ -129,14 +141,19 @@ export function sustainPlowPower(fx, state, hashString) {
       arcColor.r * 2, arcColor.g * 2, arcColor.b * 2, 0, 0.9, prong * 0.37, 0, 1);
     for (const row of rows) arcToBody(fx, row.body, bx, bz, y, tick, prong);
   }
-  const light = fx._plowLightSpec || (fx._plowLightSpec = { color: PLOW_LOOK.color, intensity: 8 });
-  light.x = player.pos.x + dx * bow; light.y = y + 7; light.z = player.pos.z + dz * bow;
-  light.radius = cone.radius; light.until = t + 1 / 30;
+  const light = fx._plowLightSpec || (fx._plowLightSpec = { color: PLOW_LOOK.color, intensity: 14 });
+  light.x = player.pos.x + dx * bow; light.y = y + 8; light.z = player.pos.z + dz * bow;
+  light.intensity = 14; light.radius = cone.radius; light.until = t + 1 / 30;
   powerLight(fx, fx.plow.lightKey || (fx.plow.lightKey = `plow:${state.playerId}`), light);
+  const center = fx._toLocal(cone.center.x, cone.center.z);
+  // Thin open leading-edge ridge showing live cone reach without filling the cone or closing a ring.
+  emitSustainedSheet(fx, center.x, Math.max(1.2, y * 0.6), center.z, heading, cone.radius, cone.radius,
+    6.0, 6.0, 1.8, half,
+    arcColor.r * 2.3, arcColor.g * 2.3, arcColor.b * 2.3, SHEET_KIND.BOW_WALL,
+    arcColor.r * 1.4, arcColor.g * 1.4, arcColor.b * 1.4, 0.06, 0.78, 0.29, 1.6, 1);
   if (fx.host.distortion && !fx.reduced.motion) {
-    const center = fx._toLocal(cone.center.x, cone.center.z);
     const front = fx._plowDistortionSpec || (fx._plowDistortionSpec = {
-      y: 0, mode: 2, speed: 0, strength: 1, maxPixels: 6, width: 1.5, life: 0.04,
+      y: 0, mode: 2, speed: 0, strength: 1, maxPixels: 10, width: 5.5, life: 0.04,
     });
     front.x = center.x; front.z = center.z; front.radius = cone.radius; front.from = cone.radius;
     front.arcStart = heading - half; front.arcSpan = half * 2;

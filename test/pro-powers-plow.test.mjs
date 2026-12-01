@@ -5,6 +5,7 @@ import { PowerFx, createPowerFxPrecompileGroup } from '../src/render/vfx/kit/pow
 import { PLOW_LOOK, writePlowArc, writePlowBowMount } from '../src/render/vfx/kit/powerPlow.js';
 import { applyPowerLight } from '../src/render/vfx/kit/powerVisualShared.js';
 import { installPlowRimMaterial, markPlowRim, PLOW_RIM_STRENGTH } from '../src/render/forceLanguage/plowRim.js';
+import { installIllustratedSurface, ILLUSTRATED_SURFACE_KEY } from '../src/render/illustratedSurface.js';
 
 function fixture(count) {
   const scene = new THREE.Scene(), lights = new Map(), distortions = [];
@@ -31,14 +32,14 @@ test('P8: every rock receives two four-segment arcs at both density limits, with
     assert.ok(mockRenderer.compile(f.scene) >= count);
     assert.equal(f.fx.stats.plowHeldBodies, count);
     assert.equal(f.fx.stats.plowArcSegments, count * 8);
-    assert.equal(f.fx.sheets.sustainedCursor, count * 8 + 2);
+    assert.equal(f.fx.sheets.sustainedCursor, count * 8 + 3, 'two bow prongs + one open leading edge + 8 arc segments per rock');
     assert.equal(f.lights.size, 1);
     assert.equal([...f.lights.values()][0].color.getHex(), 0x8fd8ff);
     assert.equal(JSON.stringify(f.state.entityList), before);
     assert.equal(f.fx.sheets.material.depthTest, true);
     for (const root of f.state.render.meshes.values()) assert.equal(root.userData.powerPlowRim, .3);
     const distortion = f.distortions.at(-1);
-    assert.equal(distortion.mode, 2); assert.ok(distortion.arcSpan < Math.PI); assert.equal(distortion.width, 1.5);
+    assert.equal(distortion.mode, 2); assert.ok(distortion.arcSpan < Math.PI); assert.equal(distortion.width, 5.5);
     f.fx.dispose(); assert.equal(f.lights.size, 0);
   }
 });
@@ -91,5 +92,29 @@ test('P8: actual rock material adds a 30% hot rim without an overlay draw and pr
   const group = createPowerFxPrecompileGroup();
   assert.ok(group.children.some(node => node.name === 'SF_Precompile_PlowRim'));
   for (const child of group.children) { child.geometry?.dispose(); child.material?.dispose(); }
+  root.geometry.dispose(); material.dispose();
+});
+
+test('P8: illustrated surfaces already carry Plow rim with zero mid-fight program recompile', () => {
+  const material = new THREE.MeshStandardMaterial({ color: 0x655d54 });
+  assert.equal(installIllustratedSurface(material), true);
+  const keyBefore = material.customProgramCacheKey();
+  const versionBefore = material.version;
+  const root = new THREE.Mesh(new THREE.IcosahedronGeometry(1), material);
+  markPlowRim(root);
+  assert.equal(material.customProgramCacheKey(), keyBefore, 'illustrated surface keeps its exact precompiled program key');
+  assert.equal(material.version, versionBefore, 'marking Plow rim mid-fight never forces material.needsUpdate');
+  assert.ok(keyBefore.includes(ILLUSTRATED_SURFACE_KEY));
+  const shader = {
+    uniforms: {},
+    vertexShader: THREE.ShaderLib.standard.vertexShader,
+    fragmentShader: THREE.ShaderLib.standard.fragmentShader,
+  };
+  material.onBeforeCompile(shader, {});
+  assert.equal(shader.uniforms.sfPlowRimColor.value.getHex(), 0xffb35c);
+  assert.match(shader.vertexShader, /instanceColor\.r > 1\.001/);
+  assert.match(shader.fragmentShader, /totalEmissiveRadiance \+= sfPlowRimColor/);
+  material.onBeforeRender(null, null, null, root.geometry, root, null);
+  assert.equal(shader.uniforms.sfPlowRim.value, PLOW_RIM_STRENGTH);
   root.geometry.dispose(); material.dispose();
 });
