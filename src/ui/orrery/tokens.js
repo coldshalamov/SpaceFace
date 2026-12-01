@@ -40,6 +40,37 @@ export const ORRERY_CSS = `
   --dp-ease-over:cubic-bezier(.34, 1.36, .64, 1);
   --dp-d-in:520ms;
   --dp-d-out:180ms;
+  /* THE FINISH (owner 2026-12-01: "bevel, borders, outdent... intentional shades and effects").
+     One vocabulary for every plate, well, keycap and figure in the HUD and on the screens. All of
+     it is static paint: never animate a shadow, never use backdrop-filter. Motion is transform and
+     opacity only, with the durations below.
+       raised plate   box-shadow:var(--dp-fin-plate);  background-image:var(--dp-fin-sheen), <fill>;
+       recessed well  background:var(--dp-fin-well-bg); box-shadow:var(--dp-fin-well);
+       lit fill       background-image:var(--dp-fin-lit), <colour>;  leading edge var(--dp-fin-lead)
+       keycap         background:var(--dp-fin-key-face); box-shadow:var(--dp-fin-key);
+                      pressed: transform:translateY(1px); box-shadow:var(--dp-fin-key-down);
+       ink over art   text-shadow:var(--dp-fin-ink-drop); */
+  --dp-fin-edge:rgb(0 0 0 / .45);
+  --dp-fin-hair:rgb(255 255 255 / .07);
+  --dp-fin-hair-hi:rgb(255 255 255 / .16);
+  --dp-fin-bevel:0 0 0 1px var(--dp-fin-edge), inset 0 1px 0 var(--dp-fin-hair);
+  --dp-fin-lift:0 8px 24px rgb(0 0 0 / .35);
+  --dp-fin-plate:var(--dp-fin-bevel), var(--dp-fin-lift);
+  --dp-fin-sheen:linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12));
+  --dp-fin-well-bg:rgb(255 255 255 / .08);
+  --dp-fin-well:inset 0 1px 2px rgb(0 0 0 / .5), 0 1px 0 rgb(255 255 255 / .07);
+  --dp-fin-lit:linear-gradient(180deg, rgb(255 255 255 / .30), rgb(255 255 255 / 0) 55%, rgb(0 0 0 / .16));
+  --dp-fin-lead:rgb(255 255 255 / .85);
+  --dp-fin-key-face:linear-gradient(180deg, rgb(255 255 255 / .17), rgb(255 255 255 / .05));
+  --dp-fin-key:inset 0 1px 0 rgb(255 255 255 / .30), inset 0 -1px 0 rgb(0 0 0 / .40), 0 2px 0 rgb(0 0 0 / .55);
+  --dp-fin-key-down:inset 0 1px 0 rgb(255 255 255 / .18), inset 0 -1px 0 rgb(0 0 0 / .40), 0 1px 0 rgb(0 0 0 / .55);
+  --dp-fin-ink-drop:0 1px 0 rgb(0 0 0 / .6);
+  --dp-d-press:80ms;
+  --dp-d-pop:180ms;
+  --dp-d-tick:200ms;
+  --dp-d-sweep:300ms;
+  --dp-d-ghost:400ms;
+  --dp-ease-spring:cubic-bezier(.34, 1.56, .64, 1);
 }
 
 /* Typographic roles. STATION_STANDARD §2 (owner 2026-10-30): labels are ≥13px with tracking
