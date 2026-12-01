@@ -7,10 +7,9 @@
 // for: prompts render from this registry, not from literal key names.
 
 import {
-  GAMEPAD_BUTTON_LABELS,
   GAMEPAD_DEFAULT_BINDINGS,
   GAMEPAD_VERB_ALIASES,
-  gamepadFaceButtonLabel,
+  gamepadGlyphForName,
   gamepadButtonLabels,
   normalizeGamepadGlyphSet,
 } from '../systems/gamepad.js';
@@ -158,12 +157,13 @@ export function getGamepadCaptureHandler() {
 
 /** Glyph for the first button bound to a gamepad action under the live (or given) map.
  *  Keyboard-verb names resolve through GAMEPAD_VERB_ALIASES so 'tether' prints the
- *  Massline button, never a blank; the face label honors the player's glyph set. */
+ *  Massline button, never a blank; the face label honors the player's glyph set and a
+ *  D-pad binding prints its arrow (CONTROLLER-1). */
 export function gamepadGlyphForAction(action, map) {
   const src = map || _padMap || GAMEPAD_DEFAULT_BINDINGS;
   const padAction = GAMEPAD_VERB_ALIASES[action] || action;
   const name = src && src[padAction] && src[padAction][0];
-  return (name && (gamepadFaceButtonLabel(name, _padGlyphSet) || GAMEPAD_BUTTON_LABELS[name])) || '';
+  return (name && gamepadGlyphForName(name, _padGlyphSet)) || '';
 }
 
 // Render a bracketed prompt label, e.g. "[ E ] DOCK AT STATION" — or "[ A ]" on a gamepad.

@@ -308,6 +308,11 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     x: { held: false, heldFor: 0 },
     y: { held: false, heldFor: 0 },
   };
+  // CONTROLLER-1: the right stick scrolls the focused pane on a screen. Throttled so a held
+  // stick is a steady walk, not a jump per frame.
+  const _padScroll = { t: 0, last: null };
+  const PAD_SCROLL_INTERVAL_S = 0.07;
+  const PAD_SCROLL_STEP_PX = 64;
 
   // PQ-164.01: last-used device drives prompt glyphs (bindings.js owns the presentation state).
   // Device order is a local observation counter fed by pad/touch activity *edges* (the shared
@@ -1465,8 +1470,36 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (next) { try { next.focus(); } catch (e) {} }
   }
 
-  function activateFocused(root = activeScreenEl()) {
+  // CONTROLLER-1: the right stick scrolls. Prefer the focused control's own scrollable pane (a long
+  // station list, the bag, a settings column); fall back to the active screen. The left stick still
+  // moves focus, so the two sticks never do the same job.
+  function padScrollHost(root) {
     const active = document.activeElement;
+    for (let el = active; el && el !== root && el !== document.body; el = el.parentElement || el.parentNode) {
+      if (!el || !(el.scrollHeight > (el.clientHeight || 0) + 4)) continue;
+      return el;
+    }
+    if (root && root.scrollHeight > (root.clientHeight || 0) + 4) return root;
+    const screens = document.getElementById('screens');
+    if (root && screens && screens.scrollHeight > (screens.clientHeight || 0) + 4) return screens;
+    return null;
+  }
+
+  function scrollFocusedPane(amount, root, dt) {
+    if (!amount) { _padScroll.t = 0; _padScroll.last = null; return false; }
+    _padScroll.t += Math.max(0, Number(dt) || 0);
+    if (_padScroll.last == null) _padScroll.last = 0;
+    if (_padScroll.t < (_padScroll.last ? PAD_SCROLL_INTERVAL_S : 0)) return false;
+    _padScroll.t = 0;
+    _padScroll.last = 1;
+    const host = padScrollHost(root);
+    if (!host) return false;
+    const before = host.scrollTop;
+    host.scrollTop = before + (amount > 0 ? PAD_SCROLL_STEP_PX : -PAD_SCROLL_STEP_PX);
+    return host.scrollTop !== before;
+  }
+
+  function activateFocused(root = activeScreenEl()) {    const active = document.activeElement;
     // A declared primary (Run Over's Again / Keep going) still answers pad A when focus
     // missed the plate — the same first-press race that swallowed Enter on the demo.
     const target = (active && root && root.contains(active))
@@ -1709,6 +1742,11 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         }
       }
 
+      // CONTROLLER-1: the right stick scrolls the focused pane (right stick down = read on).
+      if (scrollFocusedPane(gp.axes.rightY, activeScreenEl(), dt)) {
+        bus.emit('ui:navigate', {});
+      }
+
       // Direction repeat handling.
       let moved = false;
       for (const d of ['up', 'down', 'left', 'right']) {
@@ -1747,9 +1785,15 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         screenManager.pushScreen('pause');
         bus.emit('audio:cue', { id: 'ui_open' });
       }
-      if (gp.actions.map && gp.actions.map.pressed && contextUiAllowed(state, 'map')) {
-        openGalaxyMap({ state, bus, screenManager }, { focus: MAP_FOCUS.GALAXY, source: 'gamepad' });
-        bus.emit('audio:cue', { id: 'ui_open' });
+      if (gp.actions.map && gp.actions.map.pressed) {
+        // CONTROLLER-1: View is the map in Adventure and the scoreboard in a live Swarm run.
+        if (isSwarmControls(state)) {
+          bus.emit('swarm:scoreboardToggle', {});
+          bus.emit('audio:cue', { id: 'ui_open' });
+        } else if (contextUiAllowed(state, 'map')) {
+          openGalaxyMap({ state, bus, screenManager }, { focus: MAP_FOCUS.GALAXY, source: 'gamepad' });
+          bus.emit('audio:cue', { id: 'ui_open' });
+        }
       }
       if (gp.actions.cargo && gp.actions.cargo.pressed && contextUiAllowed(state, 'cargo')) {
         bus.emit('ui:toggleCargo');

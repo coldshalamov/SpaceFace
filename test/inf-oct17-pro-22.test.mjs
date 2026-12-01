@@ -72,7 +72,7 @@ test('PRO-22 reconnecting as another pad family swaps the prompt glyphs live, no
     assert.equal(gp.isConnected(), true);
     assert.equal(state.settings.controls.gamepad.glyphSet, 'xb');
     assert.equal(verbBindingLabel(state, 'gyreSnare', 'gamepad'), 'RB + Y');
-    assert.equal(verbBindingLabel(state, 'tether', 'gamepad'), 'A');
+    assert.equal(verbBindingLabel(state, 'pull', 'gamepad'), 'A');
 
     pads[0] = null; // unplug mid-session
     tickGp(gp, state);
@@ -91,7 +91,7 @@ test('PRO-22 reconnecting as another pad family swaps the prompt glyphs live, no
     // The live swap: same gp object, same state object — no restart anywhere.
     assert.equal(state.settings.controls.gamepad.glyphSet, 'ds');
     assert.equal(verbBindingLabel(state, 'gyreSnare', 'gamepad'), 'RB + △');
-    assert.equal(verbBindingLabel(state, 'tether', 'gamepad'), '✕');
+    assert.equal(verbBindingLabel(state, 'pull', 'gamepad'), '✕');
     assert.equal(gp.helmGestureEdge, true, 'the re-acquire is still a helm gesture');
   } finally { restore(); }
 });
@@ -127,7 +127,7 @@ test('PRO-22 quiet branches: unknown pads and same-family reconnects never re-la
     tickGp(gp, state);
     assert.equal(gp.isConnected(), true);
     assert.equal(state.settings.controls.gamepad.glyphSet, 'ds', 'same-family reconnect keeps the manual choice');
-    assert.equal(verbBindingLabel(state, 'tether', 'gamepad'), '✕');
+    assert.equal(verbBindingLabel(state, 'pull', 'gamepad'), '✕');
 
     // Do-NOT: no hardware fingerprint is persisted into settings, default bindings untouched.
     assert.deepEqual(Object.keys(state.settings.controls.gamepad).sort(), beforeKeys,

@@ -56,29 +56,29 @@ test('a player who never opens Settings still reads the dual Xbox/PlayStation re
   assert.equal(rows.get('Mine beam'), 'D-Pad Left');
   assert.equal(rows.get('Boost'), 'RB / R1');
   assert.equal(rows.get('Brake / full stop'), 'L3');
-  // CONTROLLER-1: the fight three sit under the right thumb, anchor and plow on the LB layer.
-  assert.equal(rows.get('Shove (repulsor; sets off armed ordnance)'), 'A / Cross');
+  // CONTROLLER-1: the five powers sit in rank order on the right thumb and the left bumper.
+  assert.equal(rows.get('Shove (repulsor; sets off armed ordnance)'), 'B / ○');
   assert.equal(rows.get('Accept / confirm'), 'A / Cross');
   assert.equal(rows.get('Line'), 'LT / L2');
   assert.equal(rows.get('Countermeasure'), 'LB / L1 + A / Cross');
-  assert.equal(rows.get('Bomb (selected ordnance)'), 'B / ○');
+  assert.equal(rows.get('Bomb (selected ordnance)'), 'Y / △');
   assert.equal(rows.get('Cycle ordnance'), 'hold D-Pad Down — context wheel');
-  assert.equal(rows.get('Cycle target'), 'R3');
+  assert.equal(rows.get('Cycle target'), 'LB / L1 + R3');
   assert.equal(rows.get('Open star-map'), 'View / Select');
   assert.equal(rows.get('Open codex'), 'Guide (or Pause → Codex)');
   assert.equal(rows.get('Pause'), 'Start / Options');
-  assert.equal(rows.get('Dock / activate'), 'X / □ (when prompted)');
+  assert.equal(rows.get('Dock / activate'), 'D-Pad Up (when prompted)');
   assert.equal(rows.get('Cancel / back'), 'B / ○');
   assert.equal(rows.get('Station tab: previous'), 'LB / L1');
   assert.equal(rows.get('Station tab: next'), 'RB / R1');
   assert.equal(rows.get('Travel burn'), 'hold D-Pad Down — context wheel');
-  assert.equal(rows.get('Auto-target'), 'D-Pad Up');
+  assert.equal(rows.get('Auto-target'), 'LB / L1 + D-Pad Up');
   assert.equal(rows.get('Detonate charge'), undefined, 'the detonate is SHOVE now, not its own row');
   // The LB shift layer prints every button it holds, in the same dual register.
   assert.equal(rows.get('Scanner pulse'), 'LB / L1 + B / ○');
-  assert.equal(rows.get('Pin (anchor)'), 'LB / L1 + X / □');
-  assert.equal(rows.get('Pull (gravity well)'), 'Y / △');
-  assert.equal(rows.get('Plow (clearing wedge)'), 'LB / L1 + Y / △');
+  assert.equal(rows.get('Pin (anchor)'), 'X / □');
+  assert.equal(rows.get('Pull (gravity well)'), 'A / Cross');
+  assert.equal(rows.get('Plow (clearing wedge)'), 'LB / L1');
   assert.equal(rows.get('Cloak'), 'hold D-Pad Down — context wheel');
   assert.equal(rows.get('Cruise drive'), 'hold D-Pad Down — context wheel');
 });
@@ -171,6 +171,6 @@ test('the static rows are keyed by label, so inserting a row cannot mis-target o
   // FB-003: the Mass Seed has a real pad seat now (CONTROLLER-1 seats PIN on the LB layer
   // with X) — it is an action row, so the static 'keyboard verb' text is gone and only the
   // mission log stays pad-less.
-  assert.equal(rows.get('Pin (anchor)'), 'LB / L1 + X / □');
+  assert.equal(rows.get('Pin (anchor)'), 'X / □');
   assert.equal(rows.get('Open mission log'), 'Start / Options → Pause → Mission Log');
 });

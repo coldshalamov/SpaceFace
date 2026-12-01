@@ -21,30 +21,30 @@ test('a stock (or missing) pad map keeps the authored dual-naming table byte for
   const stock = gamepadControlRows(null);
   assert.equal(new Set(stock.map(([label]) => label)).size, stock.length, 'each taught control has one row');
   assert.deepEqual(stock.find(([label]) => label === 'Chase / overhead camera'),
-    ['Chase / overhead camera', null, 'LB / L1 + View / Select']);
+    ['Chase / overhead camera', null, 'R3']);
   assert.deepEqual(stock[2], ['Fire', null, 'RT / R2']);
-  // CONTROLLER-1: RT fire, LT the Line, RB boost, L3 brake, the fight three under the right
-  // thumb (A shove, Y pull, B bomb), X dock, View map, hold-D-pad-down the one context wheel,
-  // hold-LB the chord layer. Overflow verbs are wheel slices.
+  // CONTROLLER-1: RT fire, LT the Line, RB boost, L3 brake, the five powers in rank order
+  // (A Pull, B Shove, X Pin, Y Bomb, LB Plow), D-pad up interact, View map, hold-D-pad-down
+  // the one context wheel, hold-LB the chord layer. Overflow verbs are wheel slices.
   assert.deepEqual(stock[3], ['Mine beam', null, 'D-Pad Left']);
   assert.deepEqual(stock[4], ['Boost', null, 'RB / R1']);
   assert.deepEqual(stock[5], ['Context wheel (hold: aim a slice, release to choose)', null, 'hold D-Pad Down']);
   assert.deepEqual(stock[6], ['Brake / full stop', null, 'L3']);
-  assert.deepEqual(stock[7], ['Shove (repulsor; sets off armed ordnance)', null, 'A / Cross']);
+  assert.deepEqual(stock[7], ['Shove (repulsor; sets off armed ordnance)', null, 'B / ○']);
   assert.deepEqual(stock[8], ['Accept / confirm', null, 'A / Cross']);
   assert.deepEqual(stock[9], ['Line', null, 'LT / L2']);
-  assert.deepEqual(stock[11], ['Bomb (selected ordnance)', null, 'B / ○']);
-  assert.deepEqual(stock[13], ['Cycle target', null, 'R3']);
+  assert.deepEqual(stock[11], ['Bomb (selected ordnance)', null, 'Y / △']);
+  assert.deepEqual(stock[13], ['Cycle target', null, 'LB / L1 + R3']);
   assert.deepEqual(stock[14], ['Open star-map', null, 'View / Select']);
-  assert.deepEqual(stock[18], ['Dock / activate', null, 'X / □ (when prompted)']);
+  assert.deepEqual(stock[18], ['Dock / activate', null, 'D-Pad Up (when prompted)']);
   assert.deepEqual(stock[19], ['Cancel / back', null, 'B / ○']);
   assert.deepEqual(stock[20], ['Station tab: previous', null, 'LB / L1']);
   assert.deepEqual(stock[21], ['Station tab: next', null, 'RB / R1']);
   assert.deepEqual(stock[22], ['Travel burn', null, 'hold D-Pad Down — context wheel']);
-  assert.deepEqual(stock[23], ['Auto-target', null, 'D-Pad Up']);
-  assert.deepEqual(stock[28], ['Pin (anchor)', null, 'LB / L1 + X / □']);
-  assert.deepEqual(stock[29], ['Pull (gravity well)', null, 'Y / △']);
-  assert.deepEqual(stock[30], ['Plow (clearing wedge)', null, 'LB / L1 + Y / △']);
+  assert.deepEqual(stock[23], ['Auto-target', null, 'LB / L1 + D-Pad Up']);
+  assert.deepEqual(stock[28], ['Pin (anchor)', null, 'X / □']);
+  assert.deepEqual(stock[29], ['Pull (gravity well)', null, 'A / Cross']);
+  assert.deepEqual(stock[30], ['Plow (clearing wedge)', null, 'LB / L1']);
   assert.deepEqual(stock[34], ['Cargo bag (open / close)', null, 'D-Pad Right']);
   const taught = [
     ['fire', 'Fire'], ['mine', 'Mine beam'], ['boost', 'Boost'], ['contextWheel', 'Context wheel (hold: aim a slice, release to choose)'],

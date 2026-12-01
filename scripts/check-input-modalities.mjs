@@ -824,10 +824,10 @@ const REQUIRED_PAD_ACTIONS = [
   console.log(`ok   discovered gamepad map ${JSON.stringify(firstRoutes)}`);
 }
 
-// CONTROLLER-1: the Line is the left trigger and dock is its own button (X). The Line seat
-// is never a second fire trigger, and because dock no longer shares it, a stay on the rope
-// even while the dock prompt is up — docking can never also throw a line because the two
-// are different buttons.
+// CONTROLLER-1: the Line is the left trigger and interact is its own button (D-pad up). The
+// Line seat is never a second fire trigger, and because interact no longer shares it, a stay
+// on the rope even while the dock prompt is up — docking can never also throw a line because
+// the two are different buttons.
 {
   const s = newSession();
   const pad = makeFakePad();

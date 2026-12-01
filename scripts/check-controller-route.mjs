@@ -2,8 +2,10 @@
 // and played with a virtual standard pad ALONE. No keyboard, no mouse, no DOM clicks.
 //
 //   Title → Swarm door → round-1 flight: left stick drives, right stick aims, RT fires,
-//   LT latches the Line, A shoves, Start pauses, Back(View) opens the map, B returns,
-//   quit to title through the pause menu with pad nav.
+//   LT latches the Line, A pulls, B shoves, X pins, Y bombs, LB plows, Start pauses,
+//   Back(View) opens the map, B returns, quit to title through the pause menu with pad nav.
+//
+// The mapping under test is CONTROLLER-1's table (docs/CONTROLS.md), not an older layout.
 //
 // The shim serves a mutable standard-mapping pad through navigator.getGamepads() — the same
 // API the game's own poller reads — and dispatches gamepadconnected so the connect path runs.
@@ -95,6 +97,15 @@ async function press(page, idx, holdMs = 160) {
   await page.waitForTimeout(90);
 }
 
+// Hold a modifier and tap a key (CONTROLLER-1 chords: LB+D-pad up auto-target, LB+R3 target).
+async function chord(page, mod, key, holdMs = 160) {
+  await page.evaluate((i) => { const b = window.__vpad.st.buttons[i]; b.pressed = true; b.value = 1; }, mod);
+  await page.waitForTimeout(80);
+  await press(page, key, holdMs);
+  await page.evaluate((i) => { const b = window.__vpad.st.buttons[i]; b.pressed = false; b.value = 0; }, mod);
+  await page.waitForTimeout(90);
+}
+
 async function setAxes(page, axes, holdMs = 700) {
   await page.evaluate((a) => { window.__vpad.st.axes = a.slice(); }, axes);
   await page.waitForTimeout(holdMs);
@@ -120,7 +131,6 @@ const readInput = (page) => page.evaluate(() => {
       ? st.ui.screenStack[st.ui.screenStack.length - 1] : null,
   };
 });
-
 const speed = (page) => page.evaluate(() => {
   const st = window.SF && window.SF.state;
   const p = st && st.entities && st.entities.get(st.playerId);
@@ -337,17 +347,20 @@ try {
     (a) => a.massline && (a.massline.source === 'gamepad' || a.massline.latch === true || a.massline.phase !== 'idle'),
     'LT drives the Massline grammar (tap/latch/reel source: gamepad)');
   await powerCheck([BTN.accept],
-    (a) => a.shove && a.shove.held === true,
-    'A holds Shove (face power under the right thumb)');
-  await powerCheck([BTN.alt],
     (a) => a.pull && a.pull.held === true,
-    'Y holds Pull');
+    'A holds Pull');
   await powerCheck([BTN.cancel],
-    (a) => a.bomb && a.bomb.held === true,
-    'B holds Bomb');
-  await powerCheck([BTN.l1, BTN.action],
+    (a) => a.shove && a.shove.held === true,
+    'B holds Shove');
+  await powerCheck([BTN.action],
     (a) => a.pin && a.pin.held === true,
-    'LB+X holds Pin (bumper-layer power)');
+    'X holds Pin');
+  await powerCheck([BTN.alt],
+    (a) => a.bomb && a.bomb.held === true,
+    'Y holds Bomb');
+  await powerCheck([BTN.l1],
+    (a) => a.rig && a.rig.held === true,
+    'LB holds the Plow');
 
   // Start pauses; B backs out. screenStack is the truth — DOM nodes can stay mounted hidden.
   await press(page, BTN.menu, 200);
@@ -386,7 +399,7 @@ try {
   // the nearest hostile, RT fires along it, a gentle forward push evades rams,
   // and autoTarget re-acquires as targets die. A wave-end card/draft is the pad
   // target; a death ends the run and its results surface becomes the proof.
-  await press(page, BTN.dUp); // autoTarget nearest
+  await chord(page, BTN.l1, BTN.dUp); // LB+D-pad up: autoTarget nearest
   await page.evaluate(() => {
     window.__vpad.st.buttons[7].pressed = true; window.__vpad.st.buttons[7].value = 1; // RT held
     window.__vpad.st.axes = [0.45, 0, 0, 0];
@@ -407,7 +420,7 @@ try {
         return null;
       });
       if (k) return k;
-      await press(page, BTN.dUp, 90); // re-acquire nearest as targets die
+      await chord(page, BTN.l1, BTN.dUp, 90); // re-acquire nearest as targets die
       await page.waitForTimeout(1400);
     }
     return null;
@@ -575,12 +588,12 @@ try {
         inRange: !!(window.SF && window.SF.state && window.SF.state.ui && window.SF.state.ui.dockInRange),
       }));
       if (s.docked) return true;
-      if (s.inRange) await press(page, BTN.action, 200);
+      if (s.inRange) await press(page, BTN.dUp, 200);
       await page.waitForTimeout(1500);
     }
     return false;
   })();
-  check(docked, 'X flies the corridor approach and docks at a station');
+  check(docked, 'D-pad up flies the corridor approach and docks at a station');
   const stationTop = await page.waitForFunction(() => {
     const st = window.SF && window.SF.state;
     const stack = st && st.ui && st.ui.screenStack;
@@ -588,6 +601,41 @@ try {
   }, null, { timeout: T(30_000) }).then((h) => h.jsonValue()).catch(() => null);
   check(stationTop && /station|dock/i.test(String(stationTop)),
     `the station hub opens on pad dock (top: ${stationTop})`);
+
+  // CONTROLLER-1 show route: take the first job. LB/RB cycle the hub's tabs; land on the
+  // Missions board, walk to an offer and accept it. The active list is the truth, read only.
+  const activeMissions = () => page.evaluate(() => {
+    const st = window.SF && window.SF.state;
+    const active = st && st.missions && st.missions.active;
+    return Array.isArray(active) ? active.length : 0;
+  });
+  const activeTabLabel = () => page.evaluate(() => {
+    const el = document.querySelector('[role="tab"].active, [role="tab"][aria-selected="true"]');
+    return el ? (el.textContent || '').trim() : '';
+  });
+  const jobs0 = await activeMissions();
+  let tookJob = false;
+  for (let tries = 0; tries < 10 && !tookJob; tries++) {
+    const tab = await activeTabLabel();
+    if (/mission|contract|job|work|board/i.test(tab)) {
+      const hit = await focusLabel(page, /accept|take|sign|offer|job|contract|\+\s*\d|reward|cr\b/i,
+        { max: 10, dirs: [BTN.dDown, BTN.dRight, BTN.dUp, BTN.dLeft] });
+      await press(page, BTN.accept, 220);
+      await page.waitForTimeout(600);
+      await press(page, BTN.accept, 220); // an accept verb or its confirm
+      await page.waitForTimeout(900);
+      tookJob = (await activeMissions()) > jobs0;
+      if (!tookJob && !hit) await press(page, BTN.dDown, 120);
+    }
+    if (!tookJob) await press(page, BTN.r1, 200);
+  }
+  check(tookJob, 'the first job is taken on the pad through the station board');
+
+  // Back to the Market tab for the trade leg — the job walk may have moved the hub.
+  for (let tries = 0; tries < 10; tries++) {
+    if (/market|exchange|trade/i.test(await activeTabLabel())) break;
+    await press(page, BTN.r1, 180);
+  }
 
   // Market: the hub opens on the market tab (activeStationTab). Pad-nav the
   // goods; a trade moves credits or cargo — read both, observer-only.

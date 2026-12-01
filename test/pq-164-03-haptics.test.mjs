@@ -127,6 +127,9 @@ test('PQ-164.03 + FB-005: shipped tick drives dual-rumble; haptics off resets th
   gp.tick(0.016, state);
   assert.equal(gp.haptics.enabled, true);
   assert.equal(gp.haptics.boost, 0);
+  // CONTROLLER-1's 60 ms boost kick can outlive the button release by a few ticks; the motors
+  // reset as soon as it finishes.
+  for (let i = 0; i < 5; i++) { state.tick += 1; gp.tick(0.016, state); }
   assert.equal(pad.vibrationActuator.lastAny().type, 'reset');
 
   // A line under load rumbles even while coasting.

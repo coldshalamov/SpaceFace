@@ -276,15 +276,15 @@ test('G18-02/CONTROLLER-1: the pad speaks the same table — hold D-pad down is 
   assert.deepEqual([...m.fire], ['r2']);
   assert.deepEqual([...m.boost], ['r1']);           // RB boost (held)
   assert.deepEqual([...m.brake], ['l3']);           // click the drive stick for a full stop
-  assert.deepEqual([...m.dock], ['action']);        // X interact
+  assert.deepEqual([...m.dock], ['dUp']);           // D-pad up interact
   assert.deepEqual([...m.contextWheel], ['dDown']); // hold D-pad down: the wheel
   assert.deepEqual([...m.map], ['view']);
-  // The five powers: the fight three under the right thumb, anchor and plow on the LB layer.
-  assert.deepEqual([...m.shove], ['accept']);
-  assert.deepEqual([...m.pull], ['alt']);
-  assert.deepEqual([...m.bomb], ['cancel']);
-  assert.deepEqual([...m.pin], ['l1+action']);
-  assert.deepEqual([...m.rig], ['l1+alt']);
+  // The five powers in rank order on the right thumb and the left bumper.
+  assert.deepEqual([...m.pull], ['accept']);
+  assert.deepEqual([...m.shove], ['cancel']);
+  assert.deepEqual([...m.pin], ['action']);
+  assert.deepEqual([...m.bomb], ['alt']);
+  assert.deepEqual([...m.rig], ['l1']);
   // The LB shift layer's spare combat seats.
   assert.deepEqual([...m.countermeasure], ['l1+accept']);
   assert.deepEqual([...m.scanPulse], ['l1+cancel']);

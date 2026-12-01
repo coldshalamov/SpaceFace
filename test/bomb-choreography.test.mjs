@@ -257,8 +257,8 @@ function openField(t, id = 'bomb_goo') {
   // The five powers (owner 2026-10-22): the bay is BOMB + its cycle, and SHOVE sets armed
   // ordnance off (it took the old detonate's D-Pad Down beside the repulsor's Y).
   for (const action of ['bomb', 'cycleBomb', 'shove']) assert.ok(TAUGHT_FLIGHT_ACTIONS.includes(action));
-  // CONTROLLER-1: A/Cross shoves on the pad (sharing the seat with UI accept by design).
-  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.shove, ['accept']);
+  // CONTROLLER-1: B/Circle shoves on the pad (sharing the seat with screen-back by design).
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.shove, ['cancel']);
   assert.equal(gamepadShareAllowed('shove', 'fire'), false);
   assert.equal(gamepadShareAllowed('shove', 'tabPrev'), true);
   const settings = readFileSync(new URL('../src/ui/screens/settings.js', import.meta.url), 'utf8');

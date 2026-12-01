@@ -180,25 +180,25 @@ fieldTest('Shove deploys its real repulsor on press, never on repeat or release,
   }
 });
 
-fieldTest('the real standard-pad LB+Y chord toggles Rig and the lifecycle fence requires neutral before reuse', () => {
+fieldTest('the real standard-pad LB toggles Rig and the lifecycle fence requires neutral before reuse', () => {
   const t = boot();
   const gp = createGamepad({ state: t.state, bus: t.sim.bus }, { connectionEvents: false });
   t.host.gamepad = gp;
   t.state.settings.controls.gamepad = { ...(t.state.settings.controls.gamepad || {}), enabled: true };
   let seq = 0;
-  // G18-02 (b931aac851): Rig rides the LB+Y chord — buttons 4 (l1) and 3 (alt) together.
+  // CONTROLLER-1: Rig rides LB alone (button 4). Y is Bomb now.
   const frame = (pressed) => {
-    const buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: (i === 3 || i === 4) && pressed, touched: (i === 3 || i === 4) && pressed, value: (i === 3 || i === 4) && pressed ? 1 : 0 }));
+    const buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: i === 4 && pressed, touched: i === 4 && pressed, value: i === 4 && pressed ? 1 : 0 }));
     t.host.ingestLaneDomEvent({ type: 'gamepadFrame', frame: { pads: [{ id: 'Standard Test Pad', index: 0, connected: true,
       mapping: 'standard', axes: [0, 0, 0, 0], buttons, timestamp: ++seq }] } });
   };
   frame(false); t.step();
-  frame(true); t.step(); assertCone(t, true, 'LB+Y down');
-  frame(true); t.step(); assertCone(t, true, 'LB+Y still held');
+  frame(true); t.step(); assertCone(t, true, 'LB down');
+  frame(true); t.step(); assertCone(t, true, 'LB still held');
   t.host.releaseHeldControls('blur'); frame(true); t.step();
   assertCone(t, true, 'resume cannot reinterpret a held chord as another toggle');
   frame(false); t.step(); assertCone(t, true, 'neutral only clears the fence');
-  frame(true); t.step(); assertCone(t, false, 'a new LB+Y press folds the cone');
+  frame(true); t.step(); assertCone(t, false, 'a new LB press folds the cone');
   assert.deepEqual(t.coneEvents(), [true, false]);
 });
 

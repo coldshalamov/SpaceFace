@@ -19,6 +19,7 @@ import {
   GAMEPAD_VERB_ALIASES,
   findGamepadBindConflict,
   gamepadButtonLabels,
+  gamepadGlyphForName,
   isGamepadButtonName,
   parseGamepadChord,
   resolveGamepadBindings,
@@ -38,16 +39,15 @@ import { contextWheelSlices } from '../src/ui/contextWheel.js';
 // overflow verbs, exactly like Q on the keyboard.
 const AXIS_VERBS = new Set(['forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight']);
 
-// CONTROLLER-1: LB is the shift bumper — hold it and the face/view buttons take their
-// second seat. The fight powers sit solo under the right thumb (A shove, Y pull, B bomb);
-// the anchor and the plow ride the layer, never a radial. The Gyre Snare keeps its shipped
-// RB+Y lash — a hold-to-beam verb needs a real button's two edges.
+// CONTROLLER-1: the five powers sit in rank order on the right thumb and the left bumper
+// (A Pull, B Shove, X Pin, Y Bomb, LB Plow). The less-used verbs ride the shift layer so every
+// keyboard verb stays reachable without a radial. The Gyre Snare keeps its shipped RB+Y lash —
+// a hold-to-beam verb needs a real button's two edges.
 const CHORD_VERBS = {
-  pin: 'l1+action',
-  rig: 'l1+alt',
   countermeasure: 'l1+accept',
   scanPulse: 'l1+cancel',
-  steeringView: 'l1+view',
+  cycleTarget: 'l1+r3',
+  autoTarget: 'l1+dUp',
   gyreSnare: 'r1+alt',
 };
 
@@ -102,6 +102,15 @@ test('the chord verbs sit on the LB shift layer and every bound name is well for
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.massline, ['l2']);
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.boost, ['r1']);
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.brake, ['l3']);
+  // CONTROLLER-1's power rank: A Pull, B Shove, X Pin, Y Bomb, LB Plow.
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.pull, ['accept']);
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.shove, ['cancel']);
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.pin, ['action']);
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.bomb, ['alt']);
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.rig, ['l1']);
+  // Interact is D-pad up; R3 is the chase camera.
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.dock, ['dUp']);
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.steeringView, ['r3']);
   // The modifier's own seat is the station-tab verb — inert in flight, so LB shifts freely.
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.tabPrev, ['l1']);
 });
@@ -119,10 +128,15 @@ test('findGamepadBindConflict passes pairwise on the shipped table', () => {
 
 test('chord labels name every button a player holds', () => {
   const map = GAMEPAD_DEFAULT_BINDINGS;
-  assert.deepEqual(gamepadButtonLabels('pin', map), ['LB + X']);
+  assert.deepEqual(gamepadButtonLabels('cycleTarget', map), ['LB + R3']);
   assert.deepEqual(gamepadButtonLabels('scanPulse', map, { dual: true }), ['LB / L1 + B / ○']);
-  assert.deepEqual(gamepadButtonLabels('rig', map, { dual: true }), ['LB / L1 + Y / △']);
+  assert.deepEqual(gamepadButtonLabels('autoTarget', map, { dual: true }), ['LB / L1 + D-Pad Up']);
   assert.deepEqual(gamepadButtonLabels('countermeasure', map), ['LB + A']);
+  // CONTROLLER-1: the D-pad prints an arrow in a keycap, never a blank or a long word.
+  assert.equal(gamepadGlyphForName('dUp'), '↑');
+  assert.equal(gamepadGlyphForName('dDown'), '↓');
+  assert.equal(gamepadGlyphForName('l1+accept'), 'LB + A');
+  assert.equal(gamepadGlyphForName('accept', 'ds'), '✕');
 });
 
 // --- Live chord mechanics ----------------------------------------------------------
@@ -152,10 +166,14 @@ Object.defineProperty(globalThis, 'navigator', {
   value: { getGamepads: () => [pad] }, configurable: true,
 });
 
-const BTN = { l1: 4, r1: 5, dUp: 12, dDown: 13, dLeft: 14, dRight: 15, alt: 3, action: 2, accept: 0, cancel: 1, view: 8 };
+const BTN = { l1: 4, r1: 5, dUp: 12, dDown: 13, dLeft: 14, dRight: 15, alt: 3, action: 2, accept: 0, cancel: 1, view: 8, r3: 11 };
 const press = (i, down) => {
   pad.buttons[i] = { pressed: !!down, value: down ? 1 : 0, touched: !!down };
   pad.timestamp += 1;
+};
+const resetPad = () => {
+  for (let i = 0; i < pad.buttons.length; i++) pad.buttons[i] = { pressed: false, value: 0, touched: false };
+  pad.axes = [0, 0, 0, 0];
 };
 
 test('a chord fires only its own verb; the key solo is suppressed for the hold', () => {
@@ -164,97 +182,101 @@ test('a chord fires only its own verb; the key solo is suppressed for the hold',
   gp.tick(1 / 60, state);
   assert.equal(gp.isConnected(), true);
 
-  // Hold LB, tap X → the anchor seed fires; dock stays silent.
+  // Hold LB, tap D-pad up → auto-target fires; interact (dock) stays silent.
   press(BTN.l1, true);
   state.tick += 1; gp.tick(1 / 60, state);
-  press(BTN.action, true);
+  press(BTN.dUp, true);
   state.tick += 1; gp.tick(1 / 60, state);
-  assert.equal(gp.actions.pin.pressed, true, 'LB+X is the anchor edge');
-  assert.equal(gp.actions.pin.held, true);
-  assert.equal(gp.actions.dock.pressed, false, 'the chorded X solo is suppressed');
+  assert.equal(gp.actions.autoTarget.pressed, true, 'LB+D-pad up is the auto-target edge');
+  assert.equal(gp.actions.autoTarget.held, true);
+  assert.equal(gp.actions.dock.pressed, false, 'the chorded D-pad up solo is suppressed');
   assert.equal(gp.actions.dock.held, false);
   assert.equal(gp.actions.tabPrev.held, true, 'the modifier keeps its own verb (tabPrev)');
 
   // Releasing the key ends the chord; while the modifier stays held a new key press is
-  // another chord, never a leaked dock press.
-  press(BTN.action, false);
+  // another chord, never a leaked interact press.
+  press(BTN.dUp, false);
   state.tick += 1; gp.tick(1 / 60, state);
-  press(BTN.action, true);
+  press(BTN.dUp, true);
   state.tick += 1; gp.tick(1 / 60, state);
-  assert.equal(gp.actions.pin.pressed, true, 'key edge under a held modifier re-chords');
+  assert.equal(gp.actions.autoTarget.pressed, true, 'key edge under a held modifier re-chords');
   assert.equal(gp.actions.dock.pressed, false);
 
   // Modifier up: the key solo re-arms and fires its own verb on the next press.
-  press(BTN.l1, false); press(BTN.action, false);
+  press(BTN.l1, false); press(BTN.dUp, false);
   state.tick += 1; gp.tick(1 / 60, state);
-  press(BTN.action, true);
+  press(BTN.dUp, true);
   state.tick += 1; gp.tick(1 / 60, state);
   assert.equal(gp.actions.dock.pressed, true, 'solo re-arms once the modifier is up');
-  assert.equal(gp.actions.pin.pressed, false, 'no modifier, no chord');
-  press(BTN.action, false);
+  assert.equal(gp.actions.autoTarget.pressed, false, 'no modifier, no chord');
+  press(BTN.dUp, false);
 });
 
-test('the LB+Y chord holds the rig preview: rig.held rides l1+alt, alt solo suppressed', () => {
+test('LB holds the Plow; Y is Bomb, not a rig chord', () => {
   const gp = createGamepad({ bus: createBus() });
   const state = makeState();
+  resetPad();
   gp.tick(1 / 60, state);
-  // LB down, Y down — the chorded verb reports held, the key's solo stays silent.
+  // LB alone is the Plow — no modifier, no chord.
   press(BTN.l1, true);
   state.tick += 1; gp.tick(1 / 60, state);
+  assert.equal(gp.actions.rig.held, true, 'LB reports the plow held');
+  assert.equal(gp.actions.rig.pressed, true);
+  press(BTN.l1, false);
+  state.tick += 1; gp.tick(1 / 60, state);
+  assert.equal(gp.actions.rig.held, false, 'LB up drops the plow');
+  // Y is Bomb: it never reaches for the plow.
   press(BTN.alt, true);
   state.tick += 1; gp.tick(1 / 60, state);
-  assert.equal(gp.actions.rig.held, true, 'LB+Y reports the plow held');
-  assert.equal(gp.actions.rig.pressed, true);
-  assert.equal(gp.actions.pull.pressed, false, 'the chorded Y solo is suppressed');
-  assert.equal(gp.actions.tabPrev.held, true, 'the modifier keeps its own verb (tabPrev)');
-  // The hold persists across ticks — input.js reads gp.actions.rig.held
-  // every frame for its held-through-modal preserve.
-  state.tick += 1; gp.tick(1 / 60, state);
-  assert.equal(gp.actions.rig.held, true, 'the chorded hold rides on');
-  // Key up ends the hold without leaking a pull press; modifier solo re-arms.
+  assert.equal(gp.actions.bomb.pressed, true, 'Y is the bomb press');
+  assert.equal(gp.actions.rig.pressed, false, 'Y never rigs the plow');
   press(BTN.alt, false);
-  state.tick += 1; gp.tick(1 / 60, state);
-  assert.equal(gp.actions.rig.held, false, 'Y up drops the plow');
-  assert.equal(gp.actions.pull.pressed, false, 'no leaked solo on release');
-  press(BTN.l1, false);
   state.tick += 1; gp.tick(1 / 60, state);
 });
 
 test('the LB shift layer chords independently of the solo verbs', () => {
   const gp = createGamepad({ bus: createBus() });
   const state = makeState();
+  resetPad();
   gp.tick(1 / 60, state);
   press(BTN.l1, true);
   press(BTN.accept, true);
   state.tick += 1; gp.tick(1 / 60, state);
   assert.equal(gp.actions.countermeasure.pressed, true, 'LB+A is the flare edge');
-  assert.equal(gp.actions.shove.pressed, false, 'A solo (SHOVE) stays suppressed');
+  assert.equal(gp.actions.pull.pressed, false, 'A solo (PULL) stays suppressed');
   assert.equal(gp.actions.accept.pressed, false, 'and so does the accept half of the share');
   assert.equal(gp.actions.tabPrev.held, true, 'tabPrev rides the held modifier');
   press(BTN.l1, false); press(BTN.accept, false);
+  state.tick += 1; gp.tick(1 / 60, state);
 });
 
-test('LB+Y holds the plow grip — the chord edges both ways', () => {
+test('R3 is the camera and LB+R3 cycles the target', () => {
   const gp = createGamepad({ bus: createBus() });
   const state = makeState();
+  resetPad();
   gp.tick(1 / 60, state);
+  // R3 alone is the chase/overhead camera.
+  press(BTN.r3, true);
+  state.tick += 1; gp.tick(1 / 60, state);
+  assert.equal(gp.actions.steeringView.pressed, true, 'R3 alone toggles the view');
+  assert.equal(gp.actions.cycleTarget.pressed, false, 'R3 alone never cycles targets');
+  press(BTN.r3, false);
+  state.tick += 1; gp.tick(1 / 60, state);
+  // Under LB the same click is the target cycle.
   press(BTN.l1, true);
   state.tick += 1; gp.tick(1 / 60, state);
-  press(BTN.alt, true);
+  press(BTN.r3, true);
   state.tick += 1; gp.tick(1 / 60, state);
-  assert.equal(gp.actions.rig.pressed, true, 'LB+Y is the plow edge');
-  assert.equal(gp.actions.rig.held, true, 'the chord holds the preview open');
-  assert.equal(gp.actions.tabPrev.held, true, 'LB keeps its own verb while chorded');
-  press(BTN.alt, false);
+  assert.equal(gp.actions.cycleTarget.pressed, true, 'LB+R3 cycles the target');
+  assert.equal(gp.actions.steeringView.pressed, false, 'the chorded R3 solo is suppressed');
+  press(BTN.r3, false); press(BTN.l1, false);
   state.tick += 1; gp.tick(1 / 60, state);
-  assert.equal(gp.actions.rig.released, true, 'releasing Y ends the grip');
-  assert.equal(gp.actions.rig.held, false);
-  press(BTN.l1, false);
 });
 
 test('remap capture resolves a held modifier + tapped key into a chord name', () => {
   const gp = createGamepad({ bus: createBus() });
   const state = makeState();
+  resetPad();
   gp.tick(1 / 60, state);
   gp.captureMode = true;
   press(BTN.l1, true);
@@ -375,31 +397,32 @@ test('the Gyre Snare lash rides the RB+Y chord and gyre events pulse the pad', (
   const bus = createBus();
   const gp = createGamepad({ bus });
   const state = makeState();
+  resetPad();
   gp.tick(1 / 60, state);
   assert.equal(gp.isConnected(), true);
 
   // Hold RB (its solo verb is boost — it stays live under the chord), tap Y: the lash
-  // holds while Y's own verb (PULL) stays suppressed for the hold.
+  // holds while Y's own verb (BOMB) stays suppressed for the hold.
   press(BTN.r1, true);
   state.tick += 1; gp.tick(1 / 60, state);
   press(BTN.alt, true);
   state.tick += 1; gp.tick(1 / 60, state);
   assert.equal(gp.actions.gyreSnare.held, true, 'RB+Y holds the lash');
-  assert.equal(gp.actions.pull.held, false, 'the chorded Y solo stays silent');
+  assert.equal(gp.actions.bomb.held, false, 'the chorded Y solo stays silent');
   assert.equal(gp.actions.boost.held, true, 'the modifier keeps boost');
 
   press(BTN.alt, false); press(BTN.r1, false);
   state.tick += 1; gp.tick(1 / 60, state);
   assert.equal(gp.actions.gyreSnare.held, false, 'releasing Y sets the lash down');
 
-  // Key-first order stays the solo verbs: Y down BEFORE RB is the well, not the
+  // Key-first order stays the solo verbs: Y down BEFORE RB is the bomb, not the
   // lash — the chord only binds when the modifier (RB) leads.
   press(BTN.alt, true);
   state.tick += 1; gp.tick(1 / 60, state);
   press(BTN.r1, true);
   state.tick += 1; gp.tick(1 / 60, state);
   assert.equal(gp.actions.gyreSnare.held, false, 'Y-first never forms the lash chord');
-  assert.equal(gp.actions.pull.held, true, 'the Y-first press stays the well (PULL)');
+  assert.equal(gp.actions.bomb.held, true, 'the Y-first press stays the bomb');
   press(BTN.alt, false); press(BTN.r1, false);
   state.tick += 1; gp.tick(1 / 60, state);
 

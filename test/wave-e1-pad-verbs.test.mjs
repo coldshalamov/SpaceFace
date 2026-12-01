@@ -13,11 +13,11 @@ import { input } from '../src/systems/input.js';
 
 const CORE = [
   ['thrust', 'axis'],
-  ['brake', 'l1'],
-  ['rope', 'accept'],
-  ['shove', 'alt'],
+  ['brake', 'l3'],
+  ['rope', 'l2'],
+  ['shove', 'cancel'],
   ['fire', 'r2'],
-  ['dock', 'cancel'],
+  ['dock', 'dUp'],
 ];
 
 test('the six flight verbs do not share a button or a chord', () => {
@@ -33,8 +33,8 @@ test('the six flight verbs do not share a button or a chord', () => {
   claim('shove', GAMEPAD_DEFAULT_BINDINGS.shove[0]);
   claim('fire', GAMEPAD_DEFAULT_BINDINGS.fire[0]);
   claim('dock', GAMEPAD_DEFAULT_BINDINGS.dock[0]);
-  assert.deepEqual(CORE.map((row) => row[1]), ['axis', 'l1', 'accept', 'alt', 'r2', 'cancel']);
-  assert.equal(gamepadShareAllowed('dock', 'cancel'), true, 'B is dock in flight and back on a screen');
+  assert.deepEqual(CORE.map((row) => row[1]), ['axis', 'l3', 'l2', 'cancel', 'r2', 'dUp']);
+  assert.equal(gamepadShareAllowed('shove', 'cancel'), true, 'B is Shove in flight and back on a screen');
   assert.equal(gamepadShareAllowed('massline', 'dock'), false, 'the rope and the dock are different buttons');
 });
 
@@ -70,15 +70,14 @@ test('a pad shove reaches state.input the way the keyboard edge does', () => {
   host.gamepad = gp;
   host.touch = null;
   host.update(1 / 60, state);
-  // Row 493: the pad shove grips on the press (the preview draws) and fires on the release,
-  // exactly as the keyboard key does.
-  assert.equal(state.input.actions.deployRepulsor, false, 'shove held: previewing');
+  // The director's 2026-11-20 rule: every power fires on the press. 'Aim first' is opt-in.
+  assert.equal(state.input.actions.deployRepulsor, true, 'shove press: used');
   assert.equal(state.input.fire, true, 'fire');
-  assert.ok(state.input.moveZ > 0, 'thrust is the left stick');
+  assert.ok(Math.hypot(state.input.moveX || 0, state.input.moveZ || 0) > 0.5, 'thrust is the left stick');
   gp.actions.brake = { held: true, pressed: true, released: false, value: 1 };
   gp.axes.leftY = 0;
   gp.actions.shove = { held: false, pressed: false, released: true, value: 0 };
   host.update(1 / 60, state);
-  assert.equal(state.input.actions.deployRepulsor, true, 'shove released: used');
+  assert.equal(state.input.actions.deployRepulsor, false, 'shove release: quiet');
   assert.equal(state.input.brake, true, 'brake');
 });

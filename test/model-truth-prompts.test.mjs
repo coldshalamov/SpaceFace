@@ -25,16 +25,17 @@ test('default controls are the live tables and six pad verbs do not share a butt
   assert.deepEqual(PILOT_BINDINGS.forward, ['KeyW', 'ArrowUp']);
   assert.deepEqual(PILOT_BINDINGS.brake, ['KeyX']);
   assert.deepEqual(PILOT_BINDINGS.fire, []);
-  // CONTROLLER-1: RT fire, LT the Line, RB boost, L3 brake, the fight three under the right
-  // thumb (A shove, Y pull, B bomb), X dock — and the shift layer holds the rest.
+  // CONTROLLER-1: RT fire, LT the Line, RB boost, L3 brake, the five powers in rank order
+  // (A Pull, B Shove, X Pin, Y Bomb, LB Plow), D-pad up interact — the shift layer holds the rest.
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.fire, ['r2']);
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.brake, ['l3']);
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.massline, ['l2']);
   assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.accept, ['accept']);
-  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.shove, ['accept']);
-  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.pull, ['alt']);
-  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.bomb, ['cancel']);
-  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.dock, ['action']);
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.shove, ['cancel']);
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.pull, ['accept']);
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.pin, ['action']);
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.bomb, ['alt']);
+  assert.deepEqual(GAMEPAD_DEFAULT_BINDINGS.dock, ['dUp']);
   const six = {
     thrust: 'stick',
     aim: 'stick',

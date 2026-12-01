@@ -131,9 +131,9 @@ assert.match(flightPrompt, new RegExp(`\\b${brake}\\b`),
 assert.match(flightPrompt, new RegExp(MOUSE_ACTION_LABELS.fire),
   'the kbm flight prompt must name LMB fire');
 assert.match(controlPrompt('mining', 'kbm'), /RMB select · hold to mine/);
-// Dock rides X on the pad now, prompted only (the berth's own dock flow re-taught it); A is act
+// CONTROLLER-1: interact rides D-pad up (compact arrow) on the pad; A is act
 // aboard, B leaves once aboard. The prompt is the contract; read it live.
-assert.match(controlPrompt('station', 'gamepad'), /X dock when prompted/,
+assert.match(controlPrompt('station', 'gamepad'), /↑ dock when prompted/,
   'the gamepad station prompt must name the live dock button');
 assert.match(controlPrompt('mining', 'touch'), /Mine button/);
 

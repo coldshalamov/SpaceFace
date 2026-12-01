@@ -1,0 +1,335 @@
+// CONTROLLER-1 — the shipped pad map, row by row.
+//
+// The packet's table is the contract (design/program/fleet/packets/CONTROLLER-1.md). This file
+// drives the REAL poller (`createGamepad`) with a synthetic standard-mapping pad through
+// navigator.getGamepads, then the REAL input host, so a row is proven by the verb it fires in
+// state.input — not by a source string. Menus are covered by scripts/check-gamepad-screens.mjs
+// and the live pad-only route by scripts/check-controller-route.mjs.
+//
+// Run: node --test test/controller-1-pad-show-route.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { createGameState } from '../src/core/gameState.js';
+import { createBus } from '../src/core/eventBus.js';
+import {
+  GAMEPAD_DEFAULT_BINDINGS,
+  HAPTIC_VERB_PULSES,
+  computeHapticFrame,
+  createGamepad,
+  gamepadGlyphForName,
+  isThrownKillPayload,
+} from '../src/systems/gamepad.js';
+import { input } from '../src/systems/input.js';
+import { createMasslineInputGrammar, MASSLINE_HOLD_S } from '../src/systems/masslineInputGrammar.js';
+import {
+  promptLabel,
+  setGamepadGlyphSet,
+  setGamepadPromptBindings,
+  setPromptDevice,
+  gamepadGlyphForAction,
+} from '../src/ui/bindings.js';
+
+const BTN = {
+  accept: 0, cancel: 1, action: 2, alt: 3, l1: 4, r1: 5, l2: 6, r2: 7,
+  view: 8, menu: 9, l3: 10, r3: 11, dUp: 12, dDown: 13, dLeft: 14, dRight: 15, home: 16,
+};
+
+function makePad() {
+  const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0, touched: false }));
+  return {
+    id: 'CONTROLLER-1 synthetic pad', index: 0, connected: true, mapping: 'standard', timestamp: 1,
+    axes: [0, 0, 0, 0], buttons,
+    vibrationActuator: { playEffect() { return Promise.resolve('complete'); }, reset() {} },
+  };
+}
+
+function installPad(pad) {
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { getGamepads: () => [pad] }, configurable: true, writable: true,
+  });
+}
+
+function press(pad, index, down = true) {
+  pad.buttons[index] = { pressed: !!down, value: down ? 1 : 0, touched: !!down };
+  pad.timestamp += 1;
+}
+
+function makeState() {
+  const state = createGameState(7101);
+  state.mode = 'flight';
+  state.playerId = 1;
+  state.ui = { screenStack: [], dockInRange: false };
+  state.player = {
+    id: 1, targetId: null,
+    tether: { active: false, targetId: null, strain: 0, load: 0, restLength: 0, phase: 'slack' },
+  };
+  state.entities = new Map([[1, {
+    id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,
+  }]]);
+  return state;
+}
+
+function makeHost(gp) {
+  const host = Object.create(input);
+  host._keys = Object.create(null);
+  host._ndc = { x: 0, y: 0 };
+  host._screen = { x: 0, y: 0, active: false };
+  host._m0 = host._m1 = host._m2 = false;
+  host.helpers = { raycastToPlane: () => ({ x: 0, z: 0 }) };
+  host.bus = { emit() {} };
+  host.gamepad = gp;
+  host.touch = null;
+  return host;
+}
+
+/** One pad gesture, sampled into the real poller and merged by the real input host. */
+function withPad(setup, run) {
+  const pad = makePad();
+  installPad(pad);
+  const state = makeState();
+  const gp = createGamepad({ bus: createBus(), state });
+  const host = makeHost(gp);
+  try {
+    gp.tick(1 / 60, state);
+    setup(pad, gp, state);
+    state.tick += 1;
+    // The input host ticks the poller itself; ticking here first would consume the press edge.
+    host.update(1 / 60, state);
+    return run(state, gp, host, pad);
+  } finally {
+    press(pad, BTN.accept, false); press(pad, BTN.cancel, false);
+    press(pad, BTN.action, false); press(pad, BTN.alt, false);
+    press(pad, BTN.l1, false); press(pad, BTN.r1, false);
+    press(pad, BTN.l2, false); press(pad, BTN.r2, false);
+    press(pad, BTN.view, false); press(pad, BTN.menu, false);
+    press(pad, BTN.l3, false); press(pad, BTN.r3, false);
+    press(pad, BTN.dUp, false); press(pad, BTN.dDown, false);
+    press(pad, BTN.dLeft, false); press(pad, BTN.dRight, false);
+    press(pad, BTN.home, false);
+  }
+}
+
+const BINDING_OF = (action) => GAMEPAD_DEFAULT_BINDINGS[action][0];
+
+test('mapping table: every row is the binding the packet decided', () => {
+  // Flight rows.
+  assert.equal(BINDING_OF('massline'), 'l2', 'LT is the Line');
+  assert.equal(BINDING_OF('fire'), 'r2', 'RT fires');
+  assert.equal(BINDING_OF('boost'), 'r1', 'RB boosts');
+  assert.equal(BINDING_OF('rig'), 'l1', 'LB is the Plow');
+  assert.equal(BINDING_OF('pull'), 'accept', 'A is Pull');
+  assert.equal(BINDING_OF('shove'), 'cancel', 'B is Shove');
+  assert.equal(BINDING_OF('pin'), 'action', 'X is Pin');
+  assert.equal(BINDING_OF('bomb'), 'alt', 'Y is Bomb');
+  assert.equal(BINDING_OF('dock'), 'dUp', 'D-pad up is interact');
+  assert.equal(BINDING_OF('contextWheel'), 'dDown', 'D-pad down is More');
+  assert.equal(BINDING_OF('steeringView'), 'r3', 'R3 is the chase camera');
+  assert.equal(BINDING_OF('pause'), 'menu', 'Start pauses');
+  assert.equal(BINDING_OF('map'), 'view', 'View opens the map');
+  // Menu rows.
+  assert.equal(BINDING_OF('accept'), 'accept', 'A confirms');
+  assert.equal(BINDING_OF('cancel'), 'cancel', 'B backs out');
+  assert.equal(BINDING_OF('tabPrev'), 'l1', 'LB is the previous tab');
+  assert.equal(BINDING_OF('tabNext'), 'r1', 'RB is the next tab');
+});
+
+test('left stick moves and right stick aims', () => {
+  withPad((pad) => { pad.axes = [0.8, 0, 0, -0.7]; }, (state, gp) => {
+    assert.ok(gp.axes.leftX > 0.5, 'left stick publishes a drive axis');
+    assert.ok(Math.hypot(state.input.moveX || 0, state.input.moveZ || 0) > 0.5, 'the ship gets a drive vector');
+    assert.ok(gp.axes.rightY < -0.5, 'right stick publishes the aim axis');
+    assert.equal(state.input.aimFromStick, true, 'the reticle rides the right stick');
+  });
+});
+
+test('RT fires', () => {
+  withPad((pad) => press(pad, BTN.r2), (state) => {
+    assert.equal(state.input.fire, true, 'RT is the trigger');
+  });
+});
+
+test('LT is the Line — tap latches, hold reels, tap again throws', () => {
+  // The pad's own seat.
+  withPad((pad) => press(pad, BTN.l2), (state, gp) => {
+    assert.equal(gp.actions.massline.held, true, 'LT drives the Line action');
+    assert.equal(state.input.fire, false, 'the Line trigger never fires the guns');
+    assert.equal(state.input.actions.tetherFire, true, 'LT latches in flight');
+  });
+
+  // The grammar itself: a fresh press with nothing attached latches; a second tap on an attached
+  // line throws; holding past the threshold opens line control with no cut on release.
+  const grammar = createMasslineInputGrammar();
+  let cmd = grammar.step(1 / 60, { held: true, attached: false, source: 'gamepad' });
+  assert.equal(cmd.latch, true, 'tap with nothing attached latches');
+  cmd = grammar.step(1 / 60, { held: false, attached: false, source: 'gamepad' });
+  assert.equal(cmd.cut, false, 'the latch tap does not cut');
+  cmd = grammar.step(1 / 60, { held: true, attached: true, source: 'gamepad', pressS: 0.05 });
+  assert.equal(cmd.phase, 'latched', 'a short tap on an attached line is a throw, not a reel');
+  cmd = grammar.step(1 / 60, {
+    held: false, attached: true, source: 'gamepad', pressS: 0.05,
+  });
+  assert.equal(cmd.cut, true, 'a tap under the hold threshold throws/lets go');
+
+  const held = createMasslineInputGrammar();
+  const ticks = Math.ceil((MASSLINE_HOLD_S + 0.05) * 60);
+  for (let i = 0; i < ticks; i++) {
+    cmd = held.step(1 / 60, { held: true, attached: true, source: 'gamepad', lineLength: -1 });
+  }
+  assert.equal(cmd.lineControl, true, 'holding LT past the threshold reels in');
+  assert.ok(cmd.reelIn > 0, 'the winch pulls');
+  cmd = held.step(1 / 60, { held: false, attached: true, source: 'gamepad', pressS: MASSLINE_HOLD_S + 0.05 });
+  assert.equal(cmd.cut, false, 'a hold NEVER cuts on release');
+});
+
+test('RB boosts (a tap plus a direction is a dash)', () => {
+  withPad((pad) => press(pad, BTN.r1), (state) => {
+    assert.equal(state.input.boost, true, 'RB is boost');
+  });
+});
+
+test('LB is the Plow', () => {
+  withPad((pad) => press(pad, BTN.l1), (state) => {
+    assert.equal(state.input.actions.rig?.pressed ?? state.input.actions.toggleClearingCone, true,
+      'LB toggles the clearing wedge');
+  });
+});
+
+test('A pulls, B shoves, X pins, Y bombs and presses again to detonate', () => {
+  withPad((pad) => press(pad, BTN.accept), (state) => {
+    assert.equal(state.input.actions.deployWell, true, 'A is Pull');
+  });
+  withPad((pad) => press(pad, BTN.cancel), (state) => {
+    assert.equal(state.input.actions.deployRepulsor, true, 'B is Shove');
+  });
+  withPad((pad) => press(pad, BTN.action), (state) => {
+    assert.equal(state.input.actions.deployMassSeed, true, 'X is Pin');
+  });
+  // First press: with an impulse charge aboard, Bomb throws it. Second press: the armed charge
+  // detonates instead of throwing another.
+  withPad((pad, gp, state) => {
+    state.player.cargo = { items: { cmdty_impulse_charge: 2 } };
+    press(pad, BTN.alt);
+  }, (state, gp, host, pad) => {
+    assert.equal(state.input.actions.chargeThrow, true, 'Y throws the sticky charge');
+    // Let the pad see a release, then press again with an armed charge out in the world.
+    press(pad, BTN.alt, false);
+    state.tick += 1; host.update(1 / 60, state);
+    state.entityList = [{
+      id: 91, type: 'charge', alive: true,
+      data: { ownerId: state.playerId, armed: true },
+    }];
+    press(pad, BTN.alt);
+    state.tick += 1; host.update(1 / 60, state);
+    assert.equal(state.input.actions.chargeDetonate, true,
+      'the second Y press detonates the armed charge');
+  });
+});
+
+test('D-pad up interacts, D-pad down holds More, D-pad left mines, D-pad right opens the bag', () => {
+  withPad((pad) => press(pad, BTN.dUp), (state, gp) => {
+    assert.equal(gp.actions.dock.pressed, true, 'D-pad up publishes the interact verb');
+  });
+  withPad((pad) => press(pad, BTN.dDown), (state, gp) => {
+    assert.equal(gp.actions.contextWheel.held, true, 'D-pad down is the wheel');
+  });
+  withPad((pad) => press(pad, BTN.dLeft), (state, gp) => {
+    assert.equal(gp.actions.mine.held, true, 'D-pad left runs the beam');
+  });
+  withPad((pad) => press(pad, BTN.dRight), (state, gp) => {
+    assert.equal(gp.actions.cargo.pressed, true, 'D-pad right opens the bag');
+  });
+});
+
+test('R3 toggles the camera; LB+R3 cycles the target', () => {
+  withPad((pad) => press(pad, BTN.r3), (state, gp) => {
+    assert.equal(gp.actions.steeringView.pressed, true, 'R3 is the camera');
+  });
+  withPad((pad) => { press(pad, BTN.l1); press(pad, BTN.r3); }, (state, gp) => {
+    assert.equal(gp.actions.cycleTarget.pressed, true, 'LB+R3 cycles targets');
+  });
+});
+
+test('Start pauses and View opens the map', () => {
+  withPad((pad) => press(pad, BTN.menu), (state, gp) => {
+    assert.equal(gp.actions.pause.pressed, true, 'Start is pause');
+  });
+  withPad((pad) => press(pad, BTN.view), (state, gp) => {
+    assert.equal(gp.actions.map.pressed, true, 'View is the map');
+  });
+});
+
+test('glyphs flip with the last-used device and never print a blank', () => {
+  setGamepadPromptBindings(null);
+  setGamepadGlyphSet('xb');
+  setPromptDevice('gamepad');
+  assert.equal(promptLabel('dock'), '[ ↑ ]', 'the dock prompt prints the D-pad arrow on a pad');
+  assert.equal(gamepadGlyphForAction('pull'), 'A');
+  assert.equal(gamepadGlyphForAction('bomb'), 'Y');
+  assert.equal(gamepadGlyphForAction('rig'), 'LB');
+  setPromptDevice('kbm');
+  assert.equal(promptLabel('dock'), '[ E ]', 'a key flips the prompt back');
+  setPromptDevice('gamepad');
+  setGamepadGlyphSet('ds');
+  assert.equal(gamepadGlyphForAction('pull'), '✕', 'the PlayStation register follows the setting');
+  setGamepadGlyphSet('xb');
+  setPromptDevice('kbm');
+  for (const action of Object.keys(GAMEPAD_DEFAULT_BINDINGS)) {
+    const glyph = gamepadGlyphForName(GAMEPAD_DEFAULT_BINDINGS[action][0] || '');
+    if (!GAMEPAD_DEFAULT_BINDINGS[action].length) continue;
+    assert.ok(glyph, `${action} has no blank glyph`);
+    assert.notEqual(glyph.toLowerCase(), 'unbound');
+  }
+});
+
+test('HUD power tiles print the pad glyph and flip back with the keyboard', async () => {
+  const { readOrdnanceModel } = await import('../src/ui/orrery/hudAdapter.js');
+  const state = makeState();
+  state.player = { id: 1, cargo: { items: {} }, tether: { active: false, load: 0 } };
+  const bindings = {
+    pull: ['Digit1'], shove: ['Digit2'], pin: ['Digit3'], bomb: ['Digit4'],
+    rig: ['Digit5'], tether: ['Space', 'KeyF'],
+  };
+  state.input = { promptDevice: 'gamepad' };
+  const pad = readOrdnanceModel(state, null, bindings);
+  assert.equal(pad[1].key, 'A', 'Pull prints A');
+  assert.equal(pad[2].key, 'B', 'Shove prints B');
+  assert.equal(pad[3].key, 'X', 'Pin prints X');
+  assert.equal(pad[4].key, 'Y', 'Bomb prints Y');
+  assert.equal(pad[5].key, 'LB', 'Plow prints LB');
+  assert.equal(pad[6].key, 'LT', 'the Line prints LT');
+  state.input = { promptDevice: 'kbm' };
+  const kbm = readOrdnanceModel(state, null, bindings);
+  assert.equal(kbm[1].key, '1', 'a key flips Pull back to its key');
+  assert.equal(kbm[5].key, '5', 'a key flips the Plow back');
+});
+
+test('rumble: the four CONTROLLER-1 beats, the shake setting, and a silent off', () => {
+  assert.equal(HAPTIC_VERB_PULSES['projectile:hit'].ms, 120, 'a heavy hit taken is 120 ms');
+  assert.ok(HAPTIC_VERB_PULSES['projectile:hit'].strong > HAPTIC_VERB_PULSES['projectile:hit'].weak,
+    'a hit taken leads on the strong motor');
+  assert.equal(HAPTIC_VERB_PULSES['boost:kick'].ms, 60, 'the boost kick is 60 ms');
+  assert.equal(HAPTIC_VERB_PULSES['kill:thrown'].ms, 80, 'a throw kill is 80 ms');
+
+  // A boost press pulses the kick through the real poller.
+  withPad((pad) => press(pad, BTN.r1), (state, gp) => {
+    assert.equal(gp.haptics.pulse?.strong, HAPTIC_VERB_PULSES['boost:kick'].strong, 'RB press kicks');
+  });
+
+  // A throw kill is the short crack, not the generic thud.
+  assert.equal(isThrownKillPayload({ presentation: { impactLink: { tag: 'massline_throw' } } }), true);
+  assert.equal(isThrownKillPayload({ cause: 'massline_whip' }), true);
+  assert.equal(isThrownKillPayload({ presentation: { impactLink: { tag: 'direct_contact' } } }), false);
+
+  // Overload is a low CONTINUOUS pulse, distinct from the taut line's full hum.
+  const overload = computeHapticFrame({
+    lineActive: true, lineLoad: 0.9, lineOverload: true, tick: 8, haptics: 'full',
+  });
+  assert.ok(overload.enabled && overload.strong > 0.1, 'overload still buzzes');
+  assert.ok(overload.strong < 0.45, `overload stays a LOW pulse (${overload.strong})`);
+  const taut = computeHapticFrame({ lineActive: true, lineLoad: 0.9, haptics: 'full' });
+  assert.ok(taut.strong > overload.strong, 'a taut line is stronger than the overload pulse');
+
+  // Screen Shake at 0 is silence; absent means full.
+  assert.equal(computeHapticFrame({ haptics: 'off', pulse: { strong: 1, weak: 1 } }).enabled, false);
+});

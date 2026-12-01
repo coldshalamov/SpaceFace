@@ -43,6 +43,7 @@ import { injectOrrery } from './orrery/tokens.js';
 import { setLocalizedTextTemplate } from '../localization/domBridge.js';
 import { counted } from './numberFormat.js';
 import { promptAnswerKey, promptAnswerSlot } from '../data/inputContexts.js';
+import { getPromptDevice } from './bindings.js';
 
 
 const FULL_SLOTS = 2;          // full glass frames on the ladder before collapse to chips
@@ -406,6 +407,10 @@ export function createPromptDeck(ctx = {}) {
     const spec = entry.spec;
     const base = entry.digitBase || 0;
     const choices = spec.choices || [];
+    // CONTROLLER-1: on a pad the deck answers to A (the highlighted choice) and B (the choice
+    // flagged cancel). Print those glyphs instead of digits, and never a key the pad cannot press.
+    const pad = getPromptDevice() === 'gamepad';
+    const firstUsable = choices.findIndex((c) => !c.disabled);
     // Buttons persist while the choice-set identity holds: a rebuilt button drops a resting
     // :hover ring and a focused one takes keyboard focus to <body>. Rebuild only on id changes.
     const sig = choices.map((c) => c.id).join('|');
@@ -432,7 +437,8 @@ export function createPromptDeck(ctx = {}) {
       btn.disabled = !!choice.disabled;
       if (choice.reason || choice.title) btn.title = choice.reason || choice.title || '';
       else btn.removeAttribute('title');
-      const keyNum = choice.disabled ? '' : promptAnswerKey(base + printable);
+      const keyNum = choice.disabled ? ''
+        : (pad ? (i === firstUsable ? 'A' : (choice.cancel ? 'B' : '')) : promptAnswerKey(base + printable));
       btn.setAttribute('aria-label', `${choice.label}.${choice.disabled ? ' Unavailable.' : ''}${keyNum ? ` Key ${keyNum}.` : ''}`);
       setText(btn.firstElementChild, keyNum);
       setText(btn.lastElementChild, choice.label);
@@ -568,12 +574,17 @@ export function createPromptDeck(ctx = {}) {
     for (const id of chips) {
       const entry = entries.get(id);
       if (!entry.chipEl) entry.chipEl = buildChip(entry);
-      setText(entry.chipKeyEl, promptAnswerKey(digitSlot));
+      // CONTROLLER-1: the pad has no chip-raise gesture, so a chip prints no key on a pad
+      // (never a blank cap — the whole cap is hidden) and the digit returns with the keyboard.
+      const padDevice = getPromptDevice() === 'gamepad';
+      entry.chipKeyEl.hidden = padDevice;
+      setText(entry.chipKeyEl, padDevice ? '' : promptAnswerKey(digitSlot));
       setText(entry.chipLabelEl, entry.spec.headline || entry.spec.id);
       // The chip's children concatenate into a name with no separators ("5PIRATE DEMAND12s") —
       // give the button an explicit name that names the verb, the card, and the key.
-      entry.chipEl.setAttribute('aria-label',
-        `Raise ${entry.spec.headline || entry.spec.id} — key ${digitSlot + 1}`);
+      entry.chipEl.setAttribute('aria-label', padDevice
+        ? `Raise ${entry.spec.headline || entry.spec.id}`
+        : `Raise ${entry.spec.headline || entry.spec.id} — key ${digitSlot + 1}`);
       desired.push(entry.chipEl);
       digitSlot += 1;
     }
@@ -628,9 +639,16 @@ export function createPromptDeck(ctx = {}) {
   }
 
   // ── countdown / expiry / status tick ───────────────────────────────────────────────────────
+  let lastRenderDevice = 'kbm';
   function tick() {
     if (destroyed) { syncClaim(); return; }
     if (!entries.size) { syncClaim(); return; }
+    // CONTROLLER-1: a device flip re-labels the live card's keycaps in place (A/B ↔ digits).
+    const device = getPromptDevice();
+    if (device !== lastRenderDevice) {
+      lastRenderDevice = device;
+      layout();
+    }
     const now = simNow();
     for (const [id, entry] of [...entries]) {
       const spec = entry.spec;

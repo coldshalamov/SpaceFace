@@ -8,6 +8,9 @@ import {
   worldFeelTick,
 } from '../audio/worldFeelSeams.js';
 import { POWER_VERBS, POWER_VERB_ALIASES, savedCodesForPower } from './powerVerbs.js';
+// CONTROLLER-1: the throw-kill rumble uses the same "you threw what hit them" tag set the law
+// card reads, so a Line kill is never guessed from a second vocabulary.
+import { isThrownMassTag } from '../combat/killCausality.js';
 // RC-FELT: the ONE data import this layer carries — the shared weapon-family classifier —
 // so accepted damage pulses read the same family vocabulary as the VFX they accompany.
 import { classifyWeaponFamily } from '../data/vfxProfiles.js';
@@ -19,35 +22,36 @@ import { classifyWeaponFamily } from '../data/vfxProfiles.js';
 // dumb: it only translates the raw standard-gamepad layout into game actions. Flight behavior is
 // merged in src/systems/input.js; UI navigation is consumed in src/ui/input.js.
 //
-// Standard mapping (Xbox / PlayStation equivalent) — CONTROLLER-1 "everything on the pad":
-//   0  A / Cross      -> SHOVE power (the panic seat under the thumb); UI accept on screens
-//   1  B / Circle      -> BOMB power in flight; UI cancel / back on screens
-//   2  X / Square      -> dock / interact when the station prompt is up
-//   3  Y / Triangle    -> PULL power
-//   4  LB / L1         -> the shift bumper: hold it and the face/view buttons do their
-//                        second job (LB+X PIN · LB+Y RIG · LB+A countermeasure ·
-//                        LB+B scanner pulse · LB+View chase/overhead); station tab previous
-//   5  RB / R1         -> boost (held); station tab next
+// Standard mapping (Xbox / PlayStation equivalent) — CONTROLLER-1 "everything on the pad".
+// The mapping table in design/program/fleet/packets/CONTROLLER-1.md is the contract;
+// docs/CONTROLS.md prints it for players.
+//   0  A / Cross      -> PULL (1); UI accept on screens
+//   1  B / Circle      -> SHOVE (2); UI cancel / back on screens
+//   2  X / Square      -> PIN (3)
+//   3  Y / Triangle    -> BOMB (4), press again to detonate
+//   4  LB / L1         -> RIG / the Plow (5); station tab previous
+//   5  RB / R1         -> boost (held; tap + direction = dash); station tab next
 //   6  LT / L2         -> the Line — tap to latch/throw, hold to reel (same grammar as RMB)
 //   7  RT / R2         -> fire (analog)
-//   8  View / Select   -> star map
+//   8  View / Select   -> map (Adventure), scoreboard (Swarm)
 //   9  Menu / Start    -> pause
 //  10  L3              -> brake (full stop)
-//  11  R3              -> cycle target
-//  12  D-pad up        -> UI nav up; auto-target / draw-to-fly toggle in flight
-//  13  D-pad down      -> UI nav down; hold for the context wheel in flight
-//  14  D-pad left      -> UI nav left; hold for the mining beam in flight
-//  15  D-pad right     -> UI nav right
-//  16  Home / Guide    -> codex / journal (see GAMEPAD_DEFAULT_BINDINGS)
+//  11  R3              -> chase / overhead camera
+//  12  D-pad up        -> interact: dock, pads, the depot; UI focus up
+//  13  D-pad down      -> More: hold for the context wheel; UI focus down
+//  14  D-pad left      -> UI focus left; hold for the mining beam in flight
+//  15  D-pad right     -> UI focus right; tap for the cargo bag in flight
+//  16  Home / Guide    -> codex / journal
 //
-// The three powers a fight reaches for — Shove, Pull, Bomb — sit under the right thumb on
-// A, Y and B; Pin and Rig ride the hold-LB layer, so all five are one press away and never
-// a radial. The Gyre Snare keeps its shipped RB+Y lash — a hold-to-beam verb needs a real
-// button's two edges. Everything else (reel, site beam, deploys, bullet time, cloak,
-// cruise, travel burn, cargo dump, bomb-bay cycling) lives on the context wheel —
-// exactly like Q on the keyboard. Chord names ('<modifier>+<button>') remain fully
-// supported for player remaps: a chorded button's solo verb is suppressed while the
-// modifier holds it; the modifier's own verb keeps working.
+// The five powers sit on the right thumb and the left bumper, in rank order: A Pull,
+// B Shove, X Pin, Y Bomb, LB Plow. A and B keep their screen jobs (confirm / back), which
+// is the designed flight-vs-modal arbitration. Less-used verbs ride chords so every
+// keyboard verb stays reachable without a radial: LB+X countermeasure, LB+B scanner pulse,
+// LB+D-pad-up auto-target, LB+R3 cycle target, RB+Y the Gyre Snare. Everything else (reel,
+// site beam, deploys, bullet time, cloak, cruise, travel burn, cargo dump, bomb-bay
+// cycling) lives on the context wheel — exactly like Q on the keyboard. Chord names
+// ('<modifier>+<button>') remain fully supported for player remaps: a chorded button's
+// solo verb is suppressed while the modifier holds it; the modifier's own verb keeps working.
 
 const STD = {
   accept: 0,
@@ -96,28 +100,26 @@ export function isGamepadButtonName(name) {
 export const GAMEPAD_DEFAULT_BINDINGS = Object.freeze({
   // CONTROLLER-1 — the pad a shipped game expects. Twin-stick is the default scheme
   // (left stick drives in screen space, right stick aims the reticle and the nose).
-  // The fight powers sit under the right thumb; LB is the shift bumper — hold it and
-  // the face/view buttons take their second seat.
+  // The five powers sit in rank order under the right thumb and the left bumper.
   fire: Object.freeze(['r2']),
   massline: Object.freeze(['l2']),     // LT is the Line — tap latch/throw, hold to reel
-  boost: Object.freeze(['r1']),        // RB boosts (held)
+  boost: Object.freeze(['r1']),        // RB boosts (held); a tap + direction dashes
   brake: Object.freeze(['l3']),        // click the drive stick for a full stop
-  // The five powers (owner 2026-10-22, powerVerbs.js): the fight three under the right
-  // thumb, the anchor and the plow one bumper-hold away — never a radial in a fight.
-  pull: Object.freeze(['alt']),        // Y pulls the well at the reticle
-  shove: Object.freeze(['accept']),    // A shoves — the repulsor plus ordnance detonation
-  pin: Object.freeze(['l1+action']),   // LB+X plants the anchor seed
-  bomb: Object.freeze(['cancel']),     // B throws/detonates; B stays cancel on a screen
-  rig: Object.freeze(['l1+alt']),      // LB+Y rigs the plow
-  cycleTarget: Object.freeze(['r3']),  // click the aim stick for the next target
-  autoTarget: Object.freeze(['dUp']),
+  // The five powers (owner 2026-10-22, powerVerbs.js) in rank order.
+  pull: Object.freeze(['accept']),     // A drops the well at the reticle
+  shove: Object.freeze(['cancel']),    // B shoves — the repulsor plus ordnance detonation
+  pin: Object.freeze(['action']),      // X fires the anchor seed
+  bomb: Object.freeze(['alt']),        // Y throws/detonates; press again to detonate
+  rig: Object.freeze(['l1']),          // LB toggles the Plow
+  cycleTarget: Object.freeze(['l1+r3']), // LB+R3 cycles the target (R3 alone is the camera)
+  autoTarget: Object.freeze(['l1+dUp']), // LB+D-pad up toggles draw-to-fly / auto-target
   map: Object.freeze(['view']),
-  steeringView: Object.freeze(['l1+view']), // LB+View: chase / overhead without opening the map
+  steeringView: Object.freeze(['r3']), // R3: chase / overhead camera
   codex: Object.freeze(['home']),
   pause: Object.freeze(['menu']),
   accept: Object.freeze(['accept']),
-  // Dock/interact is X — one airlock muscle-memory in both doors. B keeps its screen cancel.
-  dock: Object.freeze(['action']),
+  // D-pad up is interact (E) — dock, pads, the depot. One interact muscle-memory.
+  dock: Object.freeze(['dUp']),
   cancel: Object.freeze(['cancel']),
   // Hold D-pad down and the overflow wheel opens; the right stick picks the slice and
   // letting go chooses — the same grammar the keyboard's held Q uses.
@@ -185,6 +187,38 @@ export const GAMEPAD_BUTTON_LABELS = Object.freeze({
   dRight: 'D-Pad Right',
   home: 'Home',
 });
+
+// CONTROLLER-1 glyph chips. The prompt deck and the HUD power tiles print ONE short token in a
+// keycap, so the D-pad speaks as an arrow instead of the eight-character words above (which stay
+// the Settings/Help register, where there is room to spell them). A face button is a neutral
+// lettered disc: the UI paints it round, the label is just the letter. Never blank.
+export const GAMEPAD_BUTTON_GLYPHS = Object.freeze({
+  ...GAMEPAD_BUTTON_LABELS,
+  dUp: '↑',
+  dDown: '↓',
+  dLeft: '←',
+  dRight: '→',
+});
+
+/** The compact keycap token for one standard button (D-pad arrows, face letters, LT/RT/LB/RB). */
+export function gamepadGlyphLabel(name) {
+  return GAMEPAD_BUTTON_GLYPHS[name] || GAMEPAD_BUTTON_LABELS[name] || '';
+}
+
+/**
+ * CONTROLLER-1: the compact keycap token for ONE binding name, honouring the player's face-button
+ * register. A chord prints every button it holds ("RB + Y"); a D-pad binding prints its arrow.
+ * This is the register prompt chips, the prompt deck and the HUD power tiles print, where a key
+ * cap is one or two characters wide. Empty only for an unknown name.
+ */
+export function gamepadGlyphForName(name, glyphSet = 'xb') {
+  if (typeof name !== 'string' || !name) return '';
+  const chord = parseGamepadChord(name);
+  if (chord) return `${gamepadGlyphForName(chord[0], glyphSet)} + ${gamepadGlyphForName(chord[1], glyphSet)}`;
+  const set = normalizeGamepadGlyphSet(glyphSet);
+  const face = FACE_LABEL_SETS[set] && FACE_LABEL_SETS[set][name];
+  return face || GAMEPAD_BUTTON_GLYPHS[name] || GAMEPAD_BUTTON_LABELS[name] || '';
+}
 
 /**
  * The dual Xbox/PlayStation spelling of each standard button — what the Help sheet has always
@@ -357,9 +391,10 @@ const PAD_ACTION_CONTEXT = Object.freeze({
   tabPrev: 'modal',
   tabNext: 'modal',
 });
-// CONTROLLER-1: A is SHOVE in flight and still UI accept on screens — the same designed
-// arbitration boost and the rope once rode, kept for old remaps that left them on A.
-const PAD_SHARE_PAIRS = new Set(['accept|shove', 'accept|boost', 'accept|massline']);
+// CONTROLLER-1: A is PULL in flight and still UI accept on screens; B is SHOVE in flight and
+// still cancel on screens. These are the designed flight-vs-modal arbitrations, kept for old
+// remaps that left boost or the Line on A as well.
+const PAD_SHARE_PAIRS = new Set(['accept|pull', 'accept|shove', 'accept|boost', 'accept|massline']);
 
 export function gamepadShareAllowed(a, b) {
   if (a === b) return true;
@@ -515,7 +550,13 @@ export const HAPTIC_VERB_PULSES = Object.freeze({
   // base kill is the biggest beat in the flight vocabulary. Subscriptions gate
   // on the player's id — NPC dashes, NPC-on-NPC hits and NPC kills stay silent.
   'ship:dash':              { strong: 0.40, weak: 0.55, ms: 80 },
-  'projectile:hit':         { strong: 0.55, weak: 0.85, ms: 100 },
+  // CONTROLLER-1: the pilot's own boost press (tap or held) is a 60 ms kick — the engine lighting,
+  // distinct from the continuous boost hum that follows it.
+  'boost:kick':             { strong: 0.55, weak: 0.35, ms: 60 },
+  // CONTROLLER-1: a body the Line threw lands a kill — the 80 ms crack that says the throw did it.
+  'kill:thrown':            { strong: 0.90, weak: 0.55, ms: 80 },
+  // CONTROLLER-1: a hit taken is the heavy beat — 120 ms on the strong motor, above an ordinary hit.
+  'projectile:hit':         { strong: 0.85, weak: 0.45, ms: 120 },
   'entity:killed':          { strong: 0.70, weak: 0.45, ms: 130 },
   'combat:baseDestroyed':   { strong: 0.95, weak: 0.80, ms: 220 },
 });
@@ -543,6 +584,17 @@ export const HAPTIC_MOMENT_PULSE = Object.freeze({ strong: 0.95, weak: 0.90, ms:
 const MOMENT_PENDING_MAX_TICKS = 12;   // bounded queue while another pulse owns the gap
 const MOMENT_ROOT_MAX_AGE_TICKS = 480; // dedupe window for one trick episode
 const MOMENT_ROOT_CAP = 32;
+
+/**
+ * CONTROLLER-1: was this kill a body the player's Line threw? The compact impact link names the
+ * tag; a lethal whip carries its own cause. Pure and pooled-payload safe (reads scalars only).
+ */
+export function isThrownKillPayload(payload) {
+  if (!payload) return false;
+  const link = payload.presentation && payload.presentation.impactLink;
+  if (link && isThrownMassTag(link.tag)) return true;
+  return payload.cause === 'massline_whip';
+}
 
 /**
  * RC-FELT gate + classifier for one `combat:damage` record. Only the player's own ACCEPTED
@@ -629,11 +681,20 @@ export function computeHapticFrame(input = {}) {
   // Gyre strain: a CONTINUOUS channel under the held clump — "about to tear" is
   // felt for the whole excursion, not only the 120 ms pulse at the boundary.
   const gyre = input.gyreStrain > 0 ? clamp01(input.gyreStrain) : 0;
+  // CONTROLLER-1: a rope at overload is a LOW CONTINUOUS PULSE, not the taut line's full hum —
+  // a soft 4-tick throb under the hand that says "about to go" without drowning the sticks.
+  // The load channel is scaled down in this state so the pulse is the loudest thing on the motor.
+  const overload = input.lineOverload === true;
+  const overloadPulse = overload
+    ? 0.16 + 0.14 * ((Math.floor((Number(input.tick) || 0) / 4) % 2) ? 1 : 0)
+    : 0;
+  const lineStrong = line * (overload ? 0.25 : 1);
+  const lineWeak = line * (overload ? 0.35 : 0.5);
   const pulse = input.pulse && (clamp01(input.pulse.strong) > 0 || clamp01(input.pulse.weak) > 0)
     ? { strong: clamp01(input.pulse.strong), weak: clamp01(input.pulse.weak) }
     : null;
-  const strong = Math.max(line, slam, boost * 0.5, gyre * 0.4, pulse ? pulse.strong : 0);
-  const weak = Math.max(boost, slam * 0.8, line * 0.5, gyre * 0.55, pulse ? pulse.weak : 0);
+  const strong = Math.max(lineStrong, slam, boost * 0.5, gyre * 0.4, overloadPulse, pulse ? pulse.strong : 0);
+  const weak = Math.max(boost, slam * 0.8, lineWeak, gyre * 0.55, overloadPulse * 1.4, pulse ? pulse.weak : 0);
   return {
     enabled: true,
     haptics: level,
@@ -1168,7 +1229,12 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
       if (state && state.playerId != null && p && p.targetId === state.playerId) startPulse(HAPTIC_VERB_PULSES['projectile:hit'], 'projectile:hit');
     }));
     unsubs.push(bus.on('entity:killed', (p) => {
-      if (state && state.playerId != null && p && p.killerId === state.playerId) startPulse(HAPTIC_VERB_PULSES['entity:killed'], 'entity:killed');
+      if (!(state && state.playerId != null && p && p.killerId === state.playerId)) return;
+      // CONTROLLER-1: a body the Line threw lands the shorter, harder throw-kill crack (80 ms);
+      // every other player kill keeps the shipped thud (130 ms).
+      const thrown = isThrownKillPayload(p);
+      const key = thrown ? 'kill:thrown' : 'entity:killed';
+      startPulse(HAPTIC_VERB_PULSES[key], key);
     }));
     unsubs.push(bus.on('combat:baseDestroyed', (p) => {
       if (state && state.playerId != null && p && p.killerId === state.playerId) startPulse(HAPTIC_VERB_PULSES['combat:baseDestroyed'], 'combat:baseDestroyed');
@@ -1786,7 +1852,13 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
         return;
       }
       const access = live && live.settings && live.settings.accessibility;
-      const level = (cfg && cfg.haptics === false)
+      // CONTROLLER-1: the Screen Shake slider is the player's shake setting — 0 means the pad is
+      // silent, exactly like the camera. Absent means full (the slider's own default).
+      const shakeRaw = live && live.settings && live.settings.video
+        ? live.settings.video.screenShake : null;
+      const shakeN = shakeRaw == null || shakeRaw === '' ? 100 : Number(shakeRaw);
+      const shake = Number.isFinite(shakeN) ? clamp01(shakeN / 100) : 1;
+      const level = ((cfg && cfg.haptics === false) || !(shake > 0))
         ? 'off'
         : normalizeHapticLevel(access && access.haptics);
       const slam = slamTicks > 0 ? slamPeak * (slamTicks / HAPTIC_SLAM_DECAY_TICKS) : 0;
@@ -1855,12 +1927,17 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
           }
         }
       }
+      // CONTROLLER-1: the boost press is a 60 ms kick. A hit or kill pulse already live this
+      // tick keeps the channel — the kick never overwrites a heavier beat.
+      if (level !== 'off' && pulseTicks <= 0
+        && this.actions.boost && this.actions.boost.pressed) {
+        startPulse(HAPTIC_VERB_PULSES['boost:kick'], 'boost:kick');
+      }
       const pulse = pulseTicks > 0 ? pulseSpec : null;
       if (pulseTicks > 0) {
         pulseTicks -= 1;
         if (pulseTicks <= 0) { pulseSpec = null; feltPulseLive = false; }
       }
-
       const player = live && live.entities && typeof live.entities.get === 'function'
         ? live.entities.get(live.playerId)
         : null;
@@ -1886,8 +1963,15 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
               * 0.35 * (0.5 + 0.5 * clamp01(Number(gyre.strain01) || 0)))
           : 0,
         pulse,
+        // CONTROLLER-1: an overloaded rope gets its own low continuous pulse, not the taut hum.
+        lineOverload: !!(tether && tether.phase === 'overload'),
+        tick: hapticTick,
         haptics: level,
       });
+      if (shake < 1) {
+        frame.strong = round4(clamp01(frame.strong * shake));
+        frame.weak = round4(clamp01(frame.weak * shake));
+      }
       this.haptics = frame;
       this._applyHaptics(pad, frame);
     },

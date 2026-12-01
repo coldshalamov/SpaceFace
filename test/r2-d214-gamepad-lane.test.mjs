@@ -118,6 +118,8 @@ test('main-thread pad samples fly and turn the real worker ship, with neutral an
   assert.equal(effects.at(-1).strongMagnitude, f.gamepad.haptics.strong, 'haptics use authoritative momentum rather than missing facade velocity');
   f.button(5, false);
   await f.tick();
+  // CONTROLLER-1: auto-target is LB + D-pad up (D-pad up alone is interact).
+  f.button(4, true);
   f.button(12, true);
   await f.tick();
   assert.equal(f.state.input.actions.autoTargetToggle, true, 'a pad edge reaches the worker action contract');
@@ -125,14 +127,17 @@ test('main-thread pad samples fly and turn the real worker ship, with neutral an
   await f.tick();
   assert.equal(f.state.input.actions.autoTargetToggle, false, 'a held button does not repeat its edge');
   f.button(12, false);
+  f.button(4, false);
   await f.tick();
   setGamepadCaptureHandler(() => {});
+  f.button(4, true);
   f.button(12, true);
   await f.tick();
   assert.equal(f.state.input.actions.autoTargetToggle, false, 'rebinding capture suppresses gameplay actions');
   setGamepadCaptureHandler(null);
   f.pad.axes = [0, 0, 0, 0];
   f.button(12, false);
+  f.button(4, false);
   await f.tick();
   assert.equal(f.state.input.moveZ, 0, 'neutral sample releases thrust');
   assert.equal(f.state.input.turnIntent, 0, 'neutral sample releases turn');

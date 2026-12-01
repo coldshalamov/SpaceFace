@@ -17,6 +17,7 @@
 //                       declared manifest, only the measurement the loaded rope earned
 import { HEAT_AMBER_BAND, weaponHeatSummary, weaponHeatSlots } from '../weaponHeat.js';
 import { BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, readRailModel, RAIL_SLOTS, SUPPORT_SLOTS, railSlotTip, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
+import { GAMEPAD_VERB_ALIASES, gamepadGlyphForName, resolveGamepadBindings } from '../../systems/gamepad.js';
 import { createArsenalPresentation, readArsenalBindings } from '../../data/arsenalPresentation.js';
 import { masslineInstrumentReadout } from '../hudAttention.js';
 import { isSwarmGlass } from '../swarmGlass.js';
@@ -167,6 +168,20 @@ function readClusterBindings(state) {
   return bindings;
 }
 
+// CONTROLLER-1: when the pad was the last device used, a power tile prints the pad glyph instead
+// of the keyboard key — and back again the moment a key or the mouse moves. The resolved pad map
+// follows the player's remaps, and the face register follows their glyph set.
+function padSlotGlyph(state, action) {
+  if (!action || !(state && state.input && state.input.promptDevice === 'gamepad')) return '';
+  const map = resolveGamepadBindings(state.settings);
+  const padAction = GAMEPAD_VERB_ALIASES[action] || action;
+  const name = map && map[padAction] && map[padAction][0];
+  if (!name) return '';
+  const glyphSet = state.settings && state.settings.controls && state.settings.controls.gamepad
+    ? state.settings.controls.gamepad.glyphSet : undefined;
+  return gamepadGlyphForName(name, glyphSet) || '';
+}
+
 // One presentation reader per game state: its static part (text, glyphs, key labels) is cached on the
 // fitting / mode / binding signature, so the slow HUD clock only recomputes readiness.
 const PRESENTATION = new WeakMap();
@@ -242,7 +257,9 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
       ? (SLOT_ARSENAL[slot.index] || '')
       : (pe && slot.index === 8 ? pe.glyph : (SLOT_ARSENAL[slot.index] || ''));
     const kbLabel = labels[slot.index] || '';
-    const slotKeyLabel = kbLabel || MOUSE_ACTION_LABELS[slot.action] || '';
+    // CONTROLLER-1: the pad's last-used state swaps the printed key for its glyph, on every tile.
+    const padLabel = padSlotGlyph(state, slot.action);
+    const slotKeyLabel = padLabel || kbLabel || MOUSE_ACTION_LABELS[slot.action] || '';
     const entry = {
       state: st,
       key: slotKeyLabel,

@@ -2594,8 +2594,9 @@ export const input = {
     const swarmLive = isSwarmControls(state);
     const selectedSite = selectedWorldSiteTarget(state);
     const contextualSiteBeam = (this._held(state, 'siteBeam') || wheelOn('siteBeam')) && !!selectedSite;
-    // FB-003: LB+X is the pad's dedicated site-beam channel; LT still doubles while a site is
-    // selected. Both claim the selected-site lane, never ordinary rock mining.
+    // FB-003/CONTROLLER-1: the pad's dedicated site-beam channel is the mine seat (D-pad left)
+    // or a remapped siteBeam; LT still doubles while a site is selected. Both claim the
+    // selected-site lane, never ordinary rock mining.
     const gamepadSiteBeam = (gpMine || this._padHeld(gp, 'siteBeam')) && !!selectedSite;
     const siteBeamHeld = !!(contextualSiteBeam || gamepadSiteBeam);
     const anyMineHeld = !swarmLive && !!(gpMine || tpMine || wheelOn('aimedMine') || this._held(state, 'mine'));

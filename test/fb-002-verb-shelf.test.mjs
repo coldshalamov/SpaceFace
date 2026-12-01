@@ -176,53 +176,55 @@ test('line copy: ≤12 words, binding appended only when a label exists', () => 
 test('keyboard: the spoken label is the live binding, and a rebind re-labels it', () => {
   const state = makeState();
   const before = verbBindingLabel(state, 'travelBurn', 'kbm');
-  assert.equal(before, 'Num Lock/F8'); // NumLock + F8 defaults (KeyH retired — it also opened Help)
-  assert.equal(verbBindingLabel(state, 'deployBeacon', 'kbm'), 'U');
-  assert.equal(verbBindingLabel(state, 'jettisonLot', 'kbm'), '.');
+  assert.equal(before, '', 'the travel burn rides the wheel until the player binds a key');
+  assert.equal(verbBindingLabel(state, 'mine', 'kbm'), 'G');
+  assert.equal(verbBindingLabel(state, 'jettisonLot', 'kbm'), '', 'jettison rides the wheel');
   state.settings.controls.bindings = { travelBurn: ['KeyG'] };
   assert.equal(verbBindingLabel(state, 'travelBurn', 'kbm'), 'G', 'rebind must relabel the line');
 });
 
 test('gamepad: chords print button names, verb aliases reach their pad route', () => {
   const state = makeState();
-  assert.equal(verbBindingLabel(state, 'deployBeacon', 'gamepad'), 'RB + View');
-  assert.equal(verbBindingLabel(state, 'jettisonLot', 'gamepad'), 'RB + Home');
-  assert.equal(verbBindingLabel(state, 'travelBurn', 'gamepad'), 'L3');
-  // The charge throw rides the BOMB power since the five powers (owner 2026-10-22): D-Pad Right.
-  assert.equal(verbBindingLabel(state, 'chargeThrow', 'gamepad'), 'D-Pad Right');
-  // Alias: the rope verb rides the Massline button (accept → A), never a blank.
-  assert.equal(verbBindingLabel(state, 'tether', 'gamepad'), 'A');
+  // Overflow verbs live on the held-D-pad-down wheel, so they have no dedicated seat to print.
+  assert.equal(verbBindingLabel(state, 'deployBeacon', 'gamepad'), '');
+  assert.equal(verbBindingLabel(state, 'jettisonLot', 'gamepad'), '');
+  assert.equal(verbBindingLabel(state, 'travelBurn', 'gamepad'), '');
+  // The charge throw rides the BOMB power since the five powers (owner 2026-10-22): Y.
+  assert.equal(verbBindingLabel(state, 'chargeThrow', 'gamepad'), 'Y');
+  // Alias: the rope verb rides the Massline button (LT), never a blank.
+  assert.equal(verbBindingLabel(state, 'tether', 'gamepad'), 'LT');
 });
 
 test('glyph sets: face buttons spell xb / ds / fh, shoulders are stable', () => {
   const state = makeState();
   assert.equal(gamepadGlyphSetFor(state), 'xb', 'unset defaults to xb');
-  // gyreSnare = r1+alt: RB + <face alt>. (The skim collector's old LB+Y seat went to RIG's
-  // LB + D-Pad Right in the five-power merge, so the face-button spelling is pinned on the snare.)
+  // gyreSnare = r1+alt: RB + <face alt>. (The skim collector's old seat went to RIG's LB
+  // in the five-power merge, so the face-button spelling is pinned on the snare and Pull.)
   assert.equal(verbBindingLabel(state, 'gyreSnare', 'gamepad'), 'RB + Y');
-  assert.equal(verbBindingLabel(state, 'toggleSkimCollector', 'gamepad'), 'LB + D-Pad Right');
+  assert.equal(verbBindingLabel(state, 'toggleSkimCollector', 'gamepad'), 'LB');
   state.settings.controls.gamepad = { glyphSet: 'ds' };
   assert.equal(verbBindingLabel(state, 'gyreSnare', 'gamepad'), 'RB + △');
-  assert.equal(verbBindingLabel(state, 'tether', 'gamepad'), '✕');
+  assert.equal(verbBindingLabel(state, 'pull', 'gamepad'), '✕');
   state.settings.controls.gamepad.glyphSet = 'fh';
   assert.equal(verbBindingLabel(state, 'gyreSnare', 'gamepad'), 'RB + Ⓨ');
-  assert.equal(verbBindingLabel(state, 'tether', 'gamepad'), 'Ⓐ');
+  assert.equal(verbBindingLabel(state, 'pull', 'gamepad'), 'Ⓐ');
   state.settings.controls.gamepad.glyphSet = 'nonsense';
   assert.equal(gamepadGlyphSetFor(state), 'xb', 'unknown set falls back to xb');
   // A remapped pad binding is honored: every solo button is already claimed in the stock map,
-  // so the remap uses a genuinely free chord (l1+r3; l1+view now belongs to steeringView, and a remap
+  // so the remap uses a genuinely free chord (l1+home; l1+dUp now belongs to autoTarget, and a remap
   // onto a chord another action holds is rightly refused) and the line names the new chord.
   state.settings.controls.gamepad = {
     glyphSet: 'xb',
-    bindings: { toggleSkimCollector: ['l1+r3'] },
+    bindings: { toggleSkimCollector: ['l1+home'] },
   };
-  assert.equal(verbBindingLabel(state, 'toggleSkimCollector', 'gamepad'), 'LB + R3');
-  // And the refusal is real: a chord another action holds leaves the stock binding in place.
+  assert.equal(verbBindingLabel(state, 'toggleSkimCollector', 'gamepad'), 'LB + Home');
+  // And the refusal is real: one chord cannot serve two actions — canonical order keeps it.
   state.settings.controls.gamepad = {
     glyphSet: 'xb',
-    bindings: { toggleSkimCollector: ['l1+view'] },
+    bindings: { rig: ['l1+home'], countermeasure: ['l1+home'] },
   };
-  assert.equal(verbBindingLabel(state, 'toggleSkimCollector', 'gamepad'), 'LB + D-Pad Right', 'a taken chord is not stolen');
+  assert.equal(verbBindingLabel(state, 'rig', 'gamepad'), 'LB + Home', 'the first claim keeps the chord');
+  assert.equal(verbBindingLabel(state, 'countermeasure', 'gamepad'), 'LB + A', 'the later claim falls back instead of double-binding');
 });
 
 test('touch: no key or pad label is claimed for a button the overlay does not have', () => {

@@ -965,7 +965,13 @@ export const settingsScreen = {
           } else this._applyPreset(ctx, value);
         });
       if (qualityMode === 'auto') {
-        build.note('Automatic trials resolution bands during visible flight to fit this display’s frame budget, restoring resolution when a lower band does not help. Game content stays in place.');
+        // WEB-FIRST-RUN-1: Automatic is not a hidden runtime governor. The picture was chosen
+        // once at launch from the detected graphics card and never flips during play; this row
+        // names the choice so a player knows what they are looking at and can override it.
+        const chosen = QUALITY_PRESETS.find((preset) => preset.id === matched);
+        build.note(chosen
+          ? `Chosen at launch for this graphics card: ${chosen.label}. It never changes during play.`
+          : 'Chosen at launch for this graphics card. It never changes during play.');
         if (vd.renderGraph === true) {
           build.note('Automatic uses adaptive bloom. Choose a manual quality mode to use render-graph ambient occlusion.');
         }
@@ -987,8 +993,8 @@ export const settingsScreen = {
       // The hardware bundles keep their own row: named pictures for a known machine class,
       // applied by the same applyQualityPreset contract. To leave one, pick a quality mode.
       rowSelect('Hardware preset',
-        () => (vd.qualityPreset === 'igpu60' || vd.qualityPreset === 'integrated' ? vd.qualityPreset : 'none'),
-        [['none', 'None'], ['igpu60', 'iGPU 60'], ['integrated', 'Integrated GPU']],
+        () => (['phone', 'igpu60', 'integrated'].includes(vd.qualityPreset) ? vd.qualityPreset : 'none'),
+        [['none', 'None'], ['phone', 'Phone'], ['igpu60', 'iGPU 60'], ['integrated', 'Integrated GPU']],
         (value) => { if (value !== 'none') this._applyPreset(ctx, value); });
       rowToggle('Bloom', () => vd.bloom, (v) => this._set(ctx, 'video', 'bloom', v));
       // Shadows are a sun-depth pass of nearby ships/rocks/stations so they darken each other.
@@ -1392,7 +1398,7 @@ export const settingsScreen = {
     // Matches src/systems/gamepad.js GAMEPAD_DEFAULT_BINDINGS + UI route: Start/menu → pause
     // only; Mission Log is chosen from the Pause menu (no direct gamepad missionLog action).
     // LB is the shift bumper — every row below shows the live seat, 'LB + X' chords included.
-    build.note('Default layout: left stick drives, right stick aims, RT fire, LT the Line, RB boost, L3 brake, R3 cycle target. Powers under the thumb — A shove, Y pull, B bomb — with LB+X pin, LB+Y rig, LB+A countermeasure and LB+B scanner on the shift layer, and RB+Y the Gyre Snare. X docks when the prompt is up, D-pad left runs the mining beam, D-pad up toggles auto-target, hold D-pad down opens the wheel, View star map, Start → Pause → Mission Log.');
+    build.note('Default layout: left stick drives, right stick aims, RT fire, LT the Line, RB boost (tap + a direction dashes), L3 brake, R3 the chase camera. Powers in rank order — A Pull, B Shove, X Pin, Y Bomb (press again to detonate), LB the Plow — with LB+A countermeasure, LB+B scanner, LB+D-pad up auto-target and LB+R3 cycle target on the shift layer, and RB+Y the Gyre Snare. D-pad up interacts (dock, pads, the depot), D-pad left runs the mining beam, D-pad right opens the cargo bag, hold D-pad down for More, View opens the map, Start → Pause → Mission Log.');
 
     // PQ-164.01 pad remap: capture-on-press rows, same grammar as the flight keys above — press
     // a word, then press the pad button. Conflict detection honours the designed context shares

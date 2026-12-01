@@ -136,7 +136,7 @@ test('PQ-164.01 seed 16401: prompt glyph chips follow the last-used device', () 
   console.log(`  missionLog | ${'—'.padEnd(8)} | ${'—'.padEnd(8)} | ${touch.missionLog}`);
 
   assert.equal(kbm.dock, `[ ${BINDINGS.dock.label} ]`, 'kbm dock chip is the live key label');
-  assert.equal(pad.dock, '[ X ]', 'pad dock chip is the X glyph');
+  assert.equal(pad.dock, '[ ↑ ]', 'pad dock chip is the D-pad up glyph');
   assert.equal(pad.codex, '[ Home ]', 'pad codex chip is the guide button');
   assert.equal(pad.starmap, '[ View ]', 'pad star map chip is the View glyph');
   assert.equal(pad.drill, `[ ${BINDINGS.drill.label} ]`, 'pad has no drill verb — honest fallback to the key label');
@@ -197,9 +197,10 @@ test('PQ-164.01: conflict detection names the holder and honors designed shares'
   assert.equal(findGamepadBindConflict(tentative('fire'), 'fire', 'l3'), 'brake', 'fire on L3 conflicts with brake');
   assert.equal(findGamepadBindConflict(tentative('cancel'), 'cancel', 'r2'), null, 'cancel may share RT with fire');
   assert.equal(findGamepadBindConflict(tentative('pause'), 'pause', 'view'), 'map', 'pause cannot take View from map');
-  assert.equal(findGamepadBindConflict(tentative('shove'), 'shove', 'accept'), null, 'shove may re-share its designed A seat with accept');
-  assert.equal(findGamepadBindConflict(tentative('massline'), 'massline', 'l1'), null, 'the Line may share the modal LB');
-  assert.equal(findGamepadBindConflict(tentative('massline'), 'massline', 'accept'), 'shove', 'A is a flight seat now — the Line may not sit on it');
+  assert.equal(findGamepadBindConflict(tentative('pull'), 'pull', 'accept'), null, 'pull may re-share its designed A seat with accept');
+  assert.equal(findGamepadBindConflict(tentative('shove'), 'shove', 'cancel'), null, 'shove may share B with the screen cancel');
+  assert.equal(findGamepadBindConflict(tentative('massline'), 'massline', 'l1'), 'rig', 'LB is the Plow in flight — the Line cannot take it');
+  assert.equal(findGamepadBindConflict(tentative('massline'), 'massline', 'accept'), 'pull', 'A is a flight seat now — the Line may not sit on it');
   assert.equal(findGamepadBindConflict(tentative('tabNext'), 'tabNext', 'r2'), null, 'station tab may share a flight trigger');
   assert.equal(findGamepadBindConflict(tentative('codex'), 'codex', 'r2'), 'fire', 'codex acts in flight and cannot sit on RT');
 });
@@ -284,7 +285,7 @@ test('PQ-164.01: UI tick routes captured presses and flips the prompt device on 
   installedPad.buttons[12] = { pressed: true, value: 1, touched: true };
   input.tick(0.016);
   assert.equal(getPromptDevice(), 'gamepad', 'pad activity edge flips the prompt device');
-  assert.equal(promptLabel('dock'), '[ X ]', 'dock chip reads as the pad glyph');
+  assert.equal(promptLabel('dock'), '[ ↑ ]', 'dock chip reads as the pad glyph');
 
   // Capture: registered handler receives the button and the press cannot activate UI. FB-003:
   // the capture gesture commits on release, so the handler hears the resolved button name.
