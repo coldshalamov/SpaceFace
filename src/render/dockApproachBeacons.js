@@ -8,24 +8,23 @@
 //
 // This layer dresses the approach itself, in the cradle's own holo-green language, for every
 // station that publishes a docking proxy row:
-//   gate pair      two crossed light cards standing at the ring-gap posts (the authored pylon
-//                  bearings ±25°) — the dock's identity beacons, readable as a pair at range
-//   lane dashes    flat dashes on the deck between the berth and the capture outer gate
-//   threshold bar  a bar across the capture outer gate, marking where the lane begins
+//   gate pair      ONE vertical light card on each ring-gap post (the authored pylon bearings
+//                  ±25°) — the dock's identity beacons, readable as a pair at range. The old
+//                  crossed cards read as detached `+` marks; the lane dashes and threshold bar
+//                  read as loose green bars over empty space (FRAME-QA-4), and are gone.
 //
 // The state read is the same truth the cradle consumes — `state.dockingCorridor` (the player's
 // own corridor phase + stationId) — so the picture never disagrees with the hologram:
-//   running   dock open, nobody's corridor here: calm green breathing, lane at a lit floor
-//   guide     the player's corridor is working this station (approach/corridor): an inbound
-//             pulse walks the lane from the outer gate toward the berth, showing the way in
+//   running   dock open, nobody's corridor here: calm green breathing
+//   guide     the player's corridor is working this station (approach/corridor): a brighter,
+//             faster breath on the pair
 //   acquire   capture: the gate pair runs the fast anti-collision double-flash, white-green
-//   berthed   the player is settled: the pair holds steady, the lane holds lit
+//   berthed   the player is settled: the pair holds steady
 //
 // Contract mirrors dockingCradle.js exactly: no Three.js objects, no GameState reads, no rng and
 // no wall time (deterministic off simTime + a per-station phase hash), typed-array quads written
 // into caller-owned buffers, world-space XZ in / world-space out. The vfx adapter localizes and
-// binds one additive mesh. Reduced motion stretches every period and slows the walk; it never
-// silences a light or drops a floor (the beacon-lamp floor law: a dark beacon reads as a dead one).
+// binds one additive mesh. Reduced motion stretches every period; it never silences the pair.
 
 // Quad budget: per station 2 gate cards (one clean vertical marker per ring-gap post) = 2; four
 // docking stations fit with margin. One mesh, one draw call, all stations.
@@ -185,10 +184,8 @@ export function buildDockApproachLayout(row, out = {}) {
  * Write one station's beacons into the shared quad pool. Same buffer contract as
  * dockingCradle.js: positions/colors grown by the caller, fixed Uint16 indices, draw count moves.
  * `opts.base` is the quad count already in the pool from earlier stations this frame — emission
- * appends and `out.indexCount` reports the POOL total, so the adapter can dress several stations
- * into one draw call. Gate cards stand vertical (two crossed cards per post, readable from any
- * bearing); lane dashes and the threshold bar lie flat on the deck plane. The walk rides the
- * dashes as a brightness gradient centred on the pulse position — no geometry moves, only light.
+ * appends and `out.indexCount` reports the POOL total. One vertical card per ring-gap post; no
+ * lane or threshold geometry remains.
  */
 export function writeDockApproachGeometry(out, layout, plan, opts = {}) {
   if (!out) return out;
