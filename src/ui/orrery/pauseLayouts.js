@@ -456,34 +456,50 @@ ${BOTH} > .sf-pause-foot [data-role="version"] {
 /* The held world is dimmed by one flat veil, not by a pool of shade under the dial; the title, the verbs and every
    label read in sentence case without tracking and carry no halo; the flight brief is a flat plate. The dial's
    own drawing (rings, needle, group legends) stays. */
-${PF} { background:rgb(6 7 10 / .55) !important; }
+${PF} { background:rgb(6 7 10 / .55) !important; font-synthesis:none; font-variant-numeric:tabular-nums; }
 ${PF} :where(*) { text-shadow:none !important; }
 ${PF} .orr-arcrail__glow { display:none !important; }
 ${PF} :is(.dp-title__name, .dp-title__eyebrow, .dp-etch, .dp-copy, .dp-read, .sf-slot-sub, .orr-brief__kind, .orr-brief__name, .dp-lit__item,
   .sf-pause-words .k-word, .dp-menu__label) {
   text-transform:none !important; letter-spacing:0 !important; }
 ${PF} .dp-title__name { font-size:clamp(34px, 4.6vh, 48px) !important; line-height:1.05 !important; letter-spacing:-.02em !important;
-  font-variation-settings:"wdth" 115, "wght" 800 !important; }
+  font-variation-settings:"wdth" 115, "wght" 800 !important; text-shadow:var(--dp-fin-ink-drop) !important; }
 ${PF} :is(.dp-etch, .orr-brief__kind, .sf-pause-brief .sf-slot-sub:not(.dp-etch)) { color:rgb(242 240 234 / .64) !important; }
 ${PF} .sf-pause-brief, ${PF} .sf-pause-brief.orr-brief, ${PF} > .sf-pause-brief.orr-brief {
-  background:#141416 !important; border:1px solid rgb(255 255 255 / .13) !important; box-shadow:none !important; border-radius:10px !important; }
+  background:var(--dp-fin-sheen), #141416 !important; border:1px solid rgb(255 255 255 / .13) !important;
+  box-shadow:var(--dp-fin-plate) !important; border-radius:10px !important; }
 ${PF} > .sf-pause-brief.orr-brief > .dp-etch.sf-slot-sub:first-child::after,
 ${PF} .sf-pause-brief > .dp-etch.sf-slot-sub:first-child::after { display:none !important; }
-${PF} .orr-brief__read b { color:#f2f0ea !important; }
+${PF} .orr-brief__read b { color:#f2f0ea !important; font-variant-numeric:tabular-nums; }
+${PF} .orr-arcrail-host .dp-lit__item {
+  transition:color 140ms ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${PF} .orr-arcrail-host .dp-lit__item:not([data-awake]) { color:rgb(242 240 234 / .78) !important; }
 ${PF} .orr-arcrail-host .dp-lit__item--danger:not([data-awake]) { color:#ff9a8c !important; }
-${PF} .orr-arcrail-host .dp-lit__item:is(:hover, :focus-visible) { color:#f2f0ea !important; }
+${PF} .orr-arcrail-host .dp-lit__item:is(:hover, :focus-visible) { color:#f2f0ea !important; transform:translateX(2px); }
 ${PF} .orr-arcrail-host .dp-lit__item--danger:is(:hover, :focus-visible) { color:#ffb3a8 !important; }
 ${PF} .orr-arcrail-host .dp-lit__item:focus-visible { outline:2px solid #f2b950 !important; outline-offset:4px !important;
   background:none !important; background-image:none !important; box-shadow:none !important; border-radius:4px !important; }
 ${PF} .orr-arcrail-host .dp-lit__item[data-awake] { color:#f2f0ea !important; }
 ${PF} .orr-arcrail-host .dp-lit__item--primary[data-awake] { color:#ffd98c !important; }
+/* foot keycaps: shared outdented HUD keycap finish */
+${PF} > .sf-pause-foot .dp-kbd.sf-pause-key,
+${PF} > .sf-pause-foot .sf-pause-key.dp-kbd {
+  background:var(--dp-fin-key-face), #16181f !important;
+  border:1px solid rgb(255 255 255 / .18) !important;
+  border-radius:4px !important;
+  box-shadow:var(--dp-fin-key) !important;
+  color:#f4f5f7 !important; }
+${PF} > .sf-pause-foot .sf-pause-key-verb { text-shadow:var(--dp-fin-ink-drop) !important; }
 /* the phone column's words are keys: the current one by its gold edge */
-${PFN} .sf-pause-words :is(.k-word, .dp-lit__item)[aria-current="true"] { background:rgb(242 185 80 / .14) !important; background-image:none !important;
-  box-shadow:inset 0 0 0 1px #f2b950 !important; border-radius:6px !important; color:#ffd98c !important; }
-${PFN} .sf-pause-words :is(.k-word, .dp-lit__item):is(:hover, :focus-visible):not([aria-current="true"]) { background:rgb(255 255 255 / .07) !important; background-image:none !important; }
+${PFN} .sf-pause-words :is(.k-word, .dp-lit__item)[aria-current="true"] {
+  background:var(--dp-fin-sheen), rgb(242 185 80 / .16) !important;
+  box-shadow:inset 0 0 0 1px #f2b950, var(--dp-fin-bevel) !important; border-radius:6px !important; color:#ffd98c !important; }
+${PFN} .sf-pause-words :is(.k-word, .dp-lit__item):is(:hover, :focus-visible):not([aria-current="true"]) {
+  background:var(--dp-fin-key-face), rgb(255 255 255 / .06) !important; box-shadow:var(--dp-fin-bevel) !important; }
 ${PFN} .sf-pause-words :is(.k-word, .dp-lit__item):focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; }
 ${PFN} .sf-pause-words :is(.k-word, .dp-lit__item)[aria-current="true"]:focus-visible { outline-color:#fff !important; }
+html.sf-reduce-motion ${PF} .orr-arcrail-host .dp-lit__item { transition:none !important; }
+html.sf-reduce-motion ${PF} .orr-arcrail-host .dp-lit__item:is(:hover, :focus-visible) { transform:none !important; }
 /* the dial's group legends keep the size and tracking arcRail.js measures its rules by (a different size or
    tracking stalls its layout wait); only the stroke halo goes, and the rest tone is muted */
 ${PF} .orr-svg text.orr-arcrail__legend { fill:rgb(242 240 234 / .72) !important; stroke:none !important; paint-order:normal !important; }
