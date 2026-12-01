@@ -617,7 +617,7 @@ function installRecorder(installOptions) {
       if (q) return { x: Math.max(40, Math.min(W - 40, q.x)), y: Math.max(40, Math.min(H - 40, q.y)), on: false };
       return { x: W / 2 + Math.cos(a) * 300, y: H / 2 + Math.sin(a) * 300, on: false };
     };
-    let bestH = null; let bdH = Infinity; let bestHd = null; let bestR = null; let bdR = Infinity; const bossWave = S.run && S.run.kind === 'survival' && Number.isInteger(S.run.wave) && S.run.wave % 5 === 0;
+    let bestH = null; let bdH = Infinity; let bestHd = null; let bestR = null; let bdR = Infinity; let bestT = null; let bdT = Infinity; let bestTd = null; const bossWave = S.run && S.run.kind === 'survival' && Number.isInteger(S.run.wave) && S.run.wave % 5 === 0;
     try {
       for (const e of S.entities.values()) {
         if (!e || e.id === S.playerId || e.alive === false || !e.pos) continue;
@@ -631,6 +631,14 @@ function installRecorder(installOptions) {
           if (!mesh) { out.undrawnShips = (out.undrawnShips || 0) + 1; continue; }
           const score = bossWave ? -(Number(e.radius) || 0) * 1000 + d : d;
           if (score < bdH) { bdH = score; bestH = e; bestHd = d; }
+          if (bossWave && d < 430) {
+            const enemyId = String(data.enemyId || data.archetypeId || data.lootTableId || '');
+            const small = /detonator|dart/i.test(enemyId) || (Number(e.radius) || 99) <= 14;
+            if (small) {
+              const tScore = (/detonator|dart/i.test(enemyId) ? -1000 : 0) + d;
+              if (tScore < bdT) { bdT = tScore; bestT = e; bestTd = d; }
+            }
+          }
         } else if ((e.type === 'asteroid' || e.type === 'wreck' || e.type === 'payload') && d < bdR && d < 520) { bdR = d; bestR = e; }
       }
     } catch (_) { /* read model busy */ }
@@ -640,6 +648,7 @@ function installRecorder(installOptions) {
       out.hostile = { ...clampPoint(project(bestH.pos), bestH.pos), d: bestHd, noseErr };
     }
     if (bestR) out.rock = { ...clampPoint(project(bestR.pos), bestR.pos), d: bdR, type: bestR.type };
+    if (bestT) out.throwable = { ...clampPoint(project(bestT.pos), bestT.pos), d: bestTd, type: bestT.type };
     const w = S.nav && S.nav.waypoint;
     if (w) {
       let pos = null;
@@ -837,7 +846,8 @@ function createPilot(vp) {
       // pilot's presses cannot leak into the tow.
       if (st.towing === true) { hand.up('KeyA'); hand.up('KeyD'); }
       let goal = st.hostile || st.nav || null;
-      if (lineState === 1 && st.rock) goal = st.rock;
+      const latchTarget = st.wave % 5 === 0 && st.throwable ? st.throwable : st.rock;
+      if (lineState === 1 && latchTarget) goal = latchTarget;
       if (goal && Number.isFinite(goal.x)) aimGoal = { x: goal.x, y: goal.y };
       else { const a = now / 1000 * 1.3; aimGoal = { x: vp.w / 2 + Math.cos(a) * vp.w * 0.25, y: vp.h / 2 + Math.sin(a) * vp.h * 0.25 }; }
       if (fire && st.hostile) {
@@ -851,7 +861,7 @@ function createPilot(vp) {
         if (!plowCleared && Number(st.plowHeld) > 0) { hand.tap('Digit5'); this.counts.powers++; plowCleared = true; }
       } else plowCleared = false;
       // the Line: aim at a loose body, F to latch, carry it a beat, aim at the pack, F to let go
-      if (lineState === 0 && now > nextLine && st.rock && st.rock.on && st.rock.d < 420) { lineState = 1; lineAt = now; }
+      if (lineState === 0 && now > nextLine && latchTarget && latchTarget.on && latchTarget.d < 420) { lineState = 1; lineAt = now; }
       else if (lineState === 1 && now - lineAt > 450) { hand.tap('KeyF'); this.counts.lineTaps++; lineState = 2; lineAt = now; }
       // HAZARD-TOW-1: a press that caught the wrong body (a rock) drops it at once and retries the
       // coil, so the carry window is not spent towing something that is not the hazard.
