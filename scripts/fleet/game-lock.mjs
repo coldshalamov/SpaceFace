@@ -255,7 +255,9 @@ const cmd = args.slice(2);
 const label = cmd.join(' ').slice(0, 120);
 // The no-argument bench serves static pages indefinitely and starts no browser.
 // A bench capture (--shot) still launches its browser under the same gate.
-const serverOnlyBench = cmd.length === 2 && cmd[0] === 'node' && cmd[1] === 'scripts/ui-bench.mjs';
+// 2026-12-01 lead: every ui-bench run passes straight through. The bench is DOM over a still image, never a game
+// boot, and lanes that wrapped `ui-bench --list` or one shot waited 27 min in the queue behind real captures.
+const serverOnlyBench = cmd[0] === 'node' && cmd[1] === 'scripts/ui-bench.mjs';
 // Windows always bounds the command tree. A caller can request a tighter limit.
 const requestedCommitLimit = process.env.SF_LOCK_MAX_COMMIT_MIB;
 const commitLimitMiB = requestedCommitLimit === undefined ? 0 : Number(requestedCommitLimit);
