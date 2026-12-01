@@ -36,6 +36,7 @@ its build-map chunk.
 | 2 | [CX-009](design/program/codex/CX-009-never-crash-never-lose-progress.md) | A/M | # CX-009: Never crash, never lose progress. Every failure recovers in place |
 | 2 | [CX-056](design/program/codex/CX-056-the-one-voice.md) | I/J | # CX-056: The one voice. Deadpan ledger, loud physics. Every word a player reads |
 | 2 | [CX-081](design/program/codex/CX-081-one-system-per-idea.md) | M | # CX-081: One system per idea. Delete the duplicates, the dead code and the retired machinery |
+| 2 | [CX-082](design/program/codex/CX-082-owner-performance-overlay.md) | M/A | # CX-082: An owner performance overlay. One key shows what the frame is spending, in plain words |
 | 3 | [CX-010](design/program/codex/CX-010-the-line-hummingbird-and-wrecking-ball.md) | B | # CX-010: The Line. A light ship is a hummingbird, a heavy ship is a wrecking ball, and the player feels which one they are |
 | 3 | [CX-011](design/program/codex/CX-011-every-gun-trades-damage-for-kick.md) | B | # CX-011: Every gun trades damage for kick, measured, and a cannon is also a cue |
 | 3 | [CX-012](design/program/codex/CX-012-the-room-is-a-weapon.md) | B/C | # CX-012: The room is a weapon. Every arena has kill machines, and a room kill pays more than a bullet |
@@ -54,12 +55,14 @@ its build-map chunk.
 | 3 | [CX-054](design/program/codex/CX-054-the-title-is-a-lit-place.md) | H/I | # CX-054: The title is a lit place. The first ten seconds sell the game |
 | 3 | [CX-055](design/program/codex/CX-055-one-finish-every-screen.md) | I | # CX-055: One finish across every screen: the HUD's polish everywhere, on a phone, with a controller |
 | 3 | [CX-057](design/program/codex/CX-057-teach-by-play.md) | I/C/D | # CX-057: Teach by play. The first ten minutes teach every verb without a wall of text |
+| 3 | [CX-064](design/program/codex/CX-064-side-modes-finished-or-hidden.md) | D/M | # CX-064: Side modes are finished or not reachable: the rover, Field Build, third-person and planets |
 | 3 | [CX-070](design/program/codex/CX-070-web-release.md) | M/I | # CX-070: The web release. Strangers open a link and play a smooth, complete game: fast, cached, honest about limits |
 | 4 | [CX-016](design/program/codex/CX-016-towable-hazards-totems.md) | B | # CX-016: Towable hazards. Latch an Arc Coil, a gravity totem or a brazier and drag it into the fight |
 | 4 | [CX-017](design/program/codex/CX-017-statuses-as-physics.md) | B | # CX-017: Statuses that matter. Fire spreads, cryo slows mass, shock arcs, and each meets the room |
 | 4 | [CX-022](design/program/codex/CX-022-destination-builds-in-one-run.md) | C/F | # CX-022: Every destination build is reachable in one Swarm run, and feels like its sentence |
 | 4 | [CX-023](design/program/codex/CX-023-crate-and-forge.md) | C | # CX-023: The Crate and the Forge. Spending scrap on the floor mid-round is fast, juicy and readable |
 | 4 | [CX-026](design/program/codex/CX-026-swarm-arenas.md) | C/H | # CX-026: Five Swarm arenas, each a lit industrial room with its own machines and a sky you'd recognise |
+| 4 | [CX-027](design/program/codex/CX-027-swarm-between-runs.md) | C/F | # CX-027: Between Swarm runs. What carries over (a little), what resets (almost everything), and why you queue again |
 | 4 | [CX-029](design/program/codex/CX-029-line-heads-and-multi-line.md) | B/F | # CX-029: Line heads and the second Line. Chain, Coupler, Hook and Magnet, and the Bolas |
 | 4 | [CX-031](design/program/codex/CX-031-road-cast-and-towns.md) | D/E | # CX-031: The road has a cast and the towns have a recipe, so travel is never empty |
 | 4 | [CX-032](design/program/codex/CX-032-mining-laser-and-rover.md) | F | # CX-032: Mining. The laser is quick and random, the rover is exact, and the player naturally graduates |
@@ -68,6 +71,7 @@ its build-map chunk.
 | 4 | [CX-042](design/program/codex/CX-042-stations-as-lit-places.md) | D/H | # CX-042: Stations are lit places you arrive at. Helios first, from the approach to the berth to the screens |
 | 4 | [CX-043](design/program/codex/CX-043-the-chart-and-navigation.md) | D/I | # CX-043: The chart and navigation. A map you can read in a second, and travel that never gets you lost |
 | 4 | [CX-045](design/program/codex/CX-045-pilot-tree-specialise-or-stay-ordinary.md) | F | # CX-045: The Pilot Tree. Six styles, capstones that break rules, and the math proves specialising wins |
+| 4 | [CX-046](design/program/codex/CX-046-line-class.md) | F | # CX-046: Line Class. Tonnes moved in either door raise one shared rank that unlocks Line techniques |
 | 4 | [CX-047](design/program/codex/CX-047-hulls-light-and-heavy.md) | F/H | # CX-047: Hulls. Light, medium and heavy ships play differently on the same rope, and each hull has an identity |
 | 4 | [CX-049](design/program/codex/CX-049-salvage-and-wrecks.md) | F/E | # CX-049: Salvage. Every wreck is a physical prize you can tow, crack open and sell |
 | 4 | [CX-050](design/program/codex/CX-050-three-reference-frames.md) | H | # CX-050: Light like the three reference frames: every glow has a source and lands on a surface |
@@ -80,12 +84,20 @@ its build-map chunk.
 | 5 | [CX-034](design/program/codex/CX-034-drones-and-yard-raids.md) | E/F | # CX-034: Drones carry the money, pirates hunt the drones, and your yard gets raided by named Swarm rounds |
 | 5 | [CX-038](design/program/codex/CX-038-the-world-remembers.md) | E/G | # CX-038: The world remembers. Factions, named rivals, and places that change because of you |
 | 5 | [CX-039](design/program/codex/CX-039-ghost-stealth.md) | B/D | # CX-039: The Ghost. Cold drift, shadows, sabotage, and the shot from out of sight |
+| 5 | [CX-040](design/program/codex/CX-040-refining-and-processing.md) | F | # CX-040: Refining. Raw ore becomes worth more, if you have the skill, the building and the right neighbour |
 | 5 | [CX-041](design/program/codex/CX-041-asteroids-restore-world-persists.md) | E | # CX-041: Asteroids heal slowly, yards stay forever, and the galaxy never runs out |
 | 5 | [CX-048](design/program/codex/CX-048-your-gear-shows-on-your-hull.md) | F/H | # CX-048: Your gear shows on your hull, with your kill tally and your scars |
 | 5 | [CX-060](design/program/codex/CX-060-campaign-arc-through-play.md) | J | # CX-060: The campaign arc, told through fights. From hired labour to owner, against the people who used to beat you |
+| 5 | [CX-063](design/program/codex/CX-063-faction-identities.md) | J/H | # CX-063: Factions you can tell apart at a glance: hulls, colours, lights, voices and how they fight |
 | 5 | [CX-065](design/program/codex/CX-065-adaptive-music.md) | K | # CX-065: Adaptive music. The score breathes with the fight, per place, with no gaps or jumps |
 | 5 | [CX-066](design/program/codex/CX-066-mass-aware-sound.md) | K | # CX-066: Mass-aware sound. Heavy things thud, light things ping, the Line creaks, and every power has a signature |
+| 5 | [CX-067](design/program/codex/CX-067-ui-sound.md) | K/I | # CX-067: UI sound. Every press, hover, open and roll has a quiet, consistent sound family |
+| 5 | [CX-073](design/program/codex/CX-073-save-portability.md) | M | # CX-073: Saves travel. Export, import, and the web and Electron builds sharing one format |
+| 5 | [CX-074](design/program/codex/CX-074-high-preset-earns-its-name.md) | H/A | # CX-074: The High preset earns its name on a discrete GPU: the same game, richer, never different |
 | 6 | [CX-062](design/program/codex/CX-062-the-war-front.md) | G | # CX-062: The war is a front line on the map that moves because of what players do |
+| 6 | [CX-075](design/program/codex/CX-075-the-signature-minute.md) | L | # CX-075: The signature minute. One minute of play that is only possible in SpaceFace, captured and shareable |
+| 6 | [CX-079](design/program/codex/CX-079-clips-and-photo-mode.md) | L/I | # CX-079: Clips and a photo mode. The moments players want to share, captured without a hitch |
+| 7 | [CX-076](design/program/codex/CX-076-the-weight-expansion.md) | N | # CX-076: THE WEIGHT. The expansion bible's heaviest ideas, after stage one's gate |
 
 ## How to take a chunk
 
