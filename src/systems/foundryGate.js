@@ -168,8 +168,9 @@ function segmentHitsBox(ax, az, bx, bz, loX, hiX, loZ, hiZ) {
 
 function segmentClearOfSolids(ax, az, bx, bz, radius, boxes) {
   for (const b of boxes) {
-    if (Math.abs(ax - b.x) <= b.hx + radius + CAPITAL_CONTACT_PAD
-      && Math.abs(az - b.z) <= b.hz + radius + CAPITAL_CONTACT_PAD) continue;
+    const nx = Math.max(b.x - b.hx, Math.min(b.x + b.hx, ax));
+    const nz = Math.max(b.z - b.hz, Math.min(b.z + b.hz, az));
+    if (Math.hypot(ax - nx, az - nz) <= radius + CAPITAL_CONTACT_PAD) continue;
     if (segmentHitsBox(ax, az, bx, bz,
       b.x - b.hx - radius, b.x + b.hx + radius, b.z - b.hz - radius, b.z + b.hz + radius)) return false;
   }

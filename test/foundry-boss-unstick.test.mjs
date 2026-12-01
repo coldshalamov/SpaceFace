@@ -52,7 +52,9 @@ function segmentHitsBox(ax, az, bx, bz, loX, hiX, loZ, hiZ) {
 function runClear(hall, ax, az, bx, bz, pad) {
   for (const piece of hall.solids) {
     const b = solidBox(piece);
-    if (Math.abs(ax - b.x) <= b.hx + pad + 4 && Math.abs(az - b.z) <= b.hz + pad + 4) continue;
+    const nx = Math.max(b.x - b.hx, Math.min(b.x + b.hx, ax));
+    const nz = Math.max(b.z - b.hz, Math.min(b.z + b.hz, az));
+    if (Math.hypot(ax - nx, az - nz) <= pad + 4) continue;
     if (segmentHitsBox(ax, az, bx, bz,
       b.x - b.hx - pad, b.x + b.hx + pad, b.z - b.hz - pad, b.z + b.hz + pad)) return false;
   }
