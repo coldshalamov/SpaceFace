@@ -735,49 +735,99 @@ ${SCROLL_EXTENT_CSS}
 /* The title and every label read in sentence case without tracking; the six sections are keys (the ruled spine,
    its ticks and the Hand under the strip are retired, and so is the strip's heavy underline); the rig's pools of
    light and glows are gone (the hull, its callouts and the key glyphs stay); a key glyph is a flat chip. */
+${HF} { font-synthesis:none; font-variant-numeric:tabular-nums; }
 ${HF} :where(*) { text-shadow:none !important; }
 ${HF} > .k-title .k-t-title { text-transform:none !important; letter-spacing:-.02em !important; font-variation-settings:"wdth" 115, "wght" 800 !important;
-  font-size:clamp(30px, 2.8vw, 40px) !important; line-height:1.05 !important; }
+  font-size:clamp(30px, 2.8vw, 40px) !important; line-height:1.05 !important; text-shadow:var(--dp-fin-ink-drop) !important; }
 ${HF} > .k-title > .sf-help-now { text-transform:none !important; letter-spacing:0 !important; color:rgb(242 240 234 / .64) !important; font-size:13px !important; font-weight:600 !important; }
 ${HF} > .k-title > .sf-help-now::after { content:none !important; display:none !important; }
 ${HF} :is(.orr-help__tabs .sf-tab, .orr-hreg__title, .orr-hreg__secword, .orr-hreg__sec, .orr-hrig__verb, .orr-hrig__devword, .orr-help__close, .orr-help__close-word, .orr-hrig__echo) {
   text-transform:none !important; letter-spacing:0 !important; }
 ${HF} > .orr-help__rail { border:0 !important; background:none !important; box-shadow:none !important; padding:0 !important; }
-${HF} .orr-help__tabs { display:flex !important; flex-direction:row !important; flex-wrap:wrap; gap:6px !important; padding:0 !important; margin:0 !important;
+${HF} .orr-help__tabs { display:flex !important; flex-direction:row !important; flex-wrap:wrap; gap:8px !important; padding:0 !important; margin:0 !important;
   border:0 !important; background:none !important; box-shadow:none !important; -webkit-mask-image:none !important; mask-image:none !important; animation:none !important; }
 ${HF} .orr-help__tabs > li { width:auto !important; flex:none !important; }
 ${HF} .orr-help__tabs > li::before { content:none !important; display:none !important; }
-${HF} .orr-help__tabs .sf-tab { width:auto !important; min-height:32px !important; padding:4px 12px !important; font-size:13px !important; font-weight:600 !important;
-  border:1px solid rgb(255 255 255 / .13) !important; border-radius:6px !important; background:#1a1a1d !important; color:#f2f0ea !important; justify-content:center !important; }
+${HF} .orr-help__tabs .sf-tab { width:auto !important; min-height:34px !important; padding:5px 12px !important; font-size:13px !important; font-weight:600 !important;
+  border:1px solid rgb(255 255 255 / .12) !important; border-radius:6px !important;
+  background:var(--dp-fin-key-face), #1a1a1d !important; box-shadow:var(--dp-fin-key) !important;
+  color:#f2f0ea !important; justify-content:center !important;
+  transition:color 140ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out,
+    transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${HF} .orr-help__tabs .sf-tab::before, ${HF} .orr-help__tabs .sf-tab::after { content:none !important; display:none !important; }
-${HF} .orr-help__tabs .sf-tab:is(:hover, :focus-visible) { background:#26262a !important; color:#f2f0ea !important; text-decoration:none !important; }
-${HF} .orr-help__tabs .sf-tab[aria-selected="true"] { background:rgb(242 185 80 / .14) !important; border-color:#f2b950 !important; color:#ffd98c !important; }
+${HF} .orr-help__tabs .sf-tab:is(:hover, :focus-visible) { background:var(--dp-fin-key-face), #26262a !important;
+  border-color:rgb(255 255 255 / .3) !important; color:#ffffff !important; text-decoration:none !important; transform:translateY(-1px); }
+${HF} .orr-help__tabs .sf-tab:active { transform:translateY(1px); box-shadow:var(--dp-fin-key-down) !important; }
+${HF} .orr-help__tabs .sf-tab[aria-selected="true"] {
+  background:var(--dp-fin-sheen), rgb(242 185 80 / .16) !important; border-color:#f2b950 !important;
+  box-shadow:0 0 0 1px rgb(242 185 80 / .32), inset 0 1px 0 rgb(255 236 196 / .22), 0 4px 12px rgb(0 0 0 / .35) !important;
+  color:#ffd98c !important; }
 ${HF} .orr-help__tabs .sf-tab:focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; }
 ${HF} :is(.orr-hrig__pool, .orr-hrig__spot, .orr-hrig__glows) { display:none !important; }
 ${HF} .orr-hrig__verb { color:rgb(242 240 234 / .86) !important; font-weight:600 !important; }
 ${HF} .orr-hrig__echo { color:rgb(242 240 234 / .64) !important; }
-${HF} .orr-hrig__devword { padding:3px 10px !important; font-size:13px !important; font-weight:600 !important; border:1px solid transparent !important; border-radius:6px !important; color:rgb(242 240 234 / .72) !important; }
+${HF} .orr-hrig__devword { padding:4px 12px !important; font-size:13px !important; font-weight:600 !important;
+  border:1px solid rgb(255 255 255 / .1) !important; border-radius:6px !important;
+  background:var(--dp-fin-key-face), #181a1f !important; box-shadow:var(--dp-fin-key) !important;
+  color:rgb(242 240 234 / .8) !important;
+  transition:color 140ms ease-out, border-color 140ms ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${HF} .orr-hrig__devword::after { content:none !important; display:none !important; }
-${HF} .orr-hrig__devword[aria-current="true"], ${HF} .orr-hrig__devword[aria-pressed="true"] { background:rgb(242 185 80 / .14) !important; border-color:#f2b950 !important; color:#ffd98c !important; }
+${HF} .orr-hrig__devword:is(:hover, :focus-visible) { color:#ffffff !important; border-color:rgb(255 255 255 / .28) !important; transform:translateY(-1px); }
+${HF} .orr-hrig__devword:active { transform:translateY(1px); box-shadow:var(--dp-fin-key-down) !important; }
+${HF} .orr-hrig__devword[aria-current="true"], ${HF} .orr-hrig__devword[aria-pressed="true"] {
+  background:var(--dp-fin-sheen), rgb(242 185 80 / .16) !important; border-color:#f2b950 !important;
+  box-shadow:0 0 0 1px rgb(242 185 80 / .3), inset 0 1px 0 rgb(255 236 196 / .2), 0 4px 12px rgb(0 0 0 / .35) !important;
+  color:#ffd98c !important; }
 ${HF} .orr-hreg__title { font-variation-settings:"wdth" 115, "wght" 800 !important; font-size:20px !important; }
-${HF} .orr-hreg__secword { padding:4px 10px !important; font-size:13px !important; font-weight:600 !important; color:rgb(242 240 234 / .72) !important;
-  border:1px solid transparent !important; border-radius:6px !important; }
+${HF} .orr-hreg__secword { padding:4px 10px !important; font-size:13px !important; font-weight:600 !important; color:rgb(242 240 234 / .74) !important;
+  border:1px solid transparent !important; border-radius:6px !important;
+  transition:color 140ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${HF} .orr-hreg__secword::after { content:none !important; display:none !important; }
-${HF} .orr-hreg__secword[aria-current="true"] { color:#ffd98c !important; background:rgb(242 185 80 / .14) !important; border-color:#f2b950 !important; }
-${HF} .orr-hreg__secword:is(:hover, :focus-visible) { color:#f2f0ea !important; }
+${HF} .orr-hreg__secword[aria-current="true"] { color:#ffd98c !important; background:var(--dp-fin-sheen), rgb(242 185 80 / .16) !important;
+  border-color:#f2b950 !important; box-shadow:var(--dp-fin-bevel) !important; }
+${HF} .orr-hreg__secword:is(:hover, :focus-visible) { color:#f2f0ea !important; background:rgb(255 255 255 / .05) !important; }
 ${HF} .orr-hreg__secword[aria-current="true"]:is(:hover, :focus-visible) { color:#ffd98c !important; }
 ${HF} .orr-hreg__sec { color:rgb(242 240 234 / .64) !important; font-weight:600 !important; font-size:12px !important; }
-${HF} .orr-hreg__row .orr-hkey, ${HF} .orr-hkey--word, ${HF} .orr-hkey--small.orr-hkey--word { background:#0c0c0d !important; border:1px solid rgb(255 255 255 / .13) !important;
-  border-radius:5px !important; box-shadow:none !important; color:rgb(242 240 234 / .8) !important; letter-spacing:0 !important; text-transform:none !important;
-  padding:2px 7px !important; font-size:12px !important; font-weight:600 !important; }
+/* keycaps: shared outdented HUD keycap finish */
+${HF} .orr-hreg__row .orr-hkey, ${HF} .orr-hkey--word, ${HF} .orr-hkey--small.orr-hkey--word {
+  background:var(--dp-fin-key-face), #15171d !important; border:1px solid rgb(255 255 255 / .18) !important;
+  border-radius:4px !important; box-shadow:var(--dp-fin-key) !important; color:#f4f5f7 !important;
+  font-family:var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace) !important;
+  letter-spacing:0 !important; text-transform:none !important;
+  padding:3px 8px !important; font-size:12px !important; font-weight:600 !important; }
 ${HF} .orr-hreg__row .orr-hkey::before, ${HF} .orr-hreg__row .orr-hkey::after { content:none !important; display:none !important; }
-${HF} .orr-hreg__row.is-echo .orr-hkey { color:#ffd98c !important; border-color:#f2b950 !important; }
-${HF} .orr-hrig__kb .orr-hrig__key { background:#0c0c0d !important; border:1px solid rgb(255 255 255 / .13) !important; border-radius:5px !important; box-shadow:none !important;
+${HF} .orr-hreg__row.is-echo .orr-hkey { color:#141414 !important; background:var(--dp-fin-lit), #f2b950 !important; border-color:#f2b950 !important; }
+${HF} .orr-hrig__kb .orr-hrig__key { background:var(--dp-fin-key-face), #15171d !important; border:1px solid rgb(255 255 255 / .18) !important;
+  border-radius:4px !important; box-shadow:var(--dp-fin-key) !important; color:#f4f5f7 !important;
+  font-family:var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace) !important;
   text-decoration:none !important; text-transform:none !important; letter-spacing:0 !important; }
 /* the glyph's bar of light under the chip, and the ruler under Keys / Pad */
 ${HF} .orr-hrig__kb::before, ${HF} .orr-hrig__kb::after { content:none !important; display:none !important; }
 ${HF} .orr-hrig__kb { padding:0 2px !important; }
-${HF} .orr-hrig__dev { background:none !important; padding-bottom:0 !important; gap:6px !important; }
+${HF} .orr-hrig__dev { background:none !important; padding-bottom:0 !important; gap:8px !important; }
+/* reading card on sub-tabs: raised machined plate, upright lore (no synthesized italics) */
+${HF} .orr-help-reading { background:var(--dp-fin-sheen), #141416 !important; border:1px solid rgb(255 255 255 / .12) !important;
+  box-shadow:var(--dp-fin-plate) !important; }
+${HF} .orr-help-reading__lore { font-style:normal !important; }
+/* Close key: outdented tactile button with recessed mono ESC keycap */
+${HF} .orr-help__close.sf-back.k-word {
+  align-items:center !important; padding:8px 14px 8px 12px !important; min-height:40px !important;
+  border:1px solid rgb(255 255 255 / .12) !important; border-radius:8px !important;
+  background:var(--dp-fin-key-face), #1a1a1d !important; box-shadow:var(--dp-fin-key) !important;
+  transition:color 140ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out,
+    transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
+${HF} .orr-help__close.sf-back.k-word:is(:hover, :focus-visible) {
+  color:#ffffff !important; border-color:rgb(255 255 255 / .3) !important;
+  background:var(--dp-fin-key-face), #242428 !important; transform:translateY(-1px); }
+${HF} .orr-help__close.sf-back.k-word:active { transform:translateY(1px); box-shadow:var(--dp-fin-key-down) !important; }
+${HF} .orr-help__close.sf-back.k-word::after {
+  font-family:var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace) !important;
+  background:rgb(0 0 0 / .35) !important; border:1px solid rgb(255 255 255 / .16) !important;
+  border-radius:4px !important; box-shadow:var(--dp-fin-well) !important; margin-left:12px !important; }
+html.sf-reduce-motion ${HF} :is(.orr-help__tabs .sf-tab, .orr-hrig__devword, .orr-hreg__secword, .orr-help__close.sf-back.k-word) {
+  transition:none !important; }
+html.sf-reduce-motion ${HF} :is(.orr-help__tabs .sf-tab, .orr-hrig__devword, .orr-hreg__secword, .orr-help__close.sf-back.k-word):is(:hover, :focus-visible, :active) {
+  transform:none !important; }
 `;
 
 export function injectHelpLayouts(doc = globalThis.document) {
