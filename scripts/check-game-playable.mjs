@@ -25,7 +25,8 @@
 // do not need a boot; owner tuning starts with focused tests/fixtures. A red route is a failure
 // to handle, not proof that the latest edit caused it. See docs/VALIDATION_WORKFLOW.md.
 //
-//   node scripts/check-game-playable.mjs            # New Game route
+//   node scripts/check-game-playable.mjs            # Adventure New Game + Continue + Swarm door
+//   node scripts/check-game-playable.mjs --swarm    # Swarm door round-1 launch only
 //   node scripts/check-game-playable.mjs --circuit  # Temporary circuit, selected ship/drive
 //   node scripts/check-game-playable.mjs --verbose  # also dump diagnostics on failure
 //
@@ -88,9 +89,13 @@ const ELECTRON = process.argv.includes('--electron');
 // says nothing about a save written by an OLDER build, which is the case that broke. Saves are
 // READ ONLY here: they are copied into a throwaway profile, never opened for writing.
 const REAL_SAVES = process.argv.includes('--real-saves');
+const SWARM = process.argv.includes('--swarm');
 const CIRCUIT = process.argv.includes('--circuit');
 const PHYSICS_VENUE = process.argv.find(arg => arg.startsWith('--physics='))?.slice('--physics='.length);
-const NO_ROUNDTRIP = CIRCUIT || !!PHYSICS_VENUE || process.argv.includes('--no-roundtrip');
+const NO_ROUNDTRIP = SWARM || CIRCUIT || !!PHYSICS_VENUE || process.argv.includes('--no-roundtrip');
+// The default playable run checks both doors (Adventure New Game + Continue, then a cold-menu
+// Swarm round-1 launch) so a Swarm-only startup break cannot hide behind an Adventure-only route.
+const INCLUDE_SWARM = !SWARM && !REAL_SAVES && !CIRCUIT && !PHYSICS_VENUE && !process.argv.includes('--no-swarm');
 // --player-profile launches Electron EXACTLY as SpaceFace-Desktop.bat does: the canonical port
 // 41788, the player's own user-data directory, their real settings profile and their real GPU
 // state. The isolated evidence profile differs in every one of those, so a green isolated run is
@@ -251,6 +256,7 @@ function playableStartupSnapshot() {
     timeScale: state?.timeScale,
     firstPictureReady: render?.openingFirstPictureReady ?? null,
     firstPictureHold: typeof render?.releaseOpeningPresentationHold === 'function',
+    flightVeilHoldsSim: render?.flightVeilHoldsSim === true,
     worldSubmittedFrames: render?.worldSubmittedFrames ?? null,
     firstDrawSubmittedAt: render?.openingSubmissionFirstDrawSubmittedAt ?? null,
     preSubmitOk: validation?.ok ?? null,
@@ -267,6 +273,7 @@ async function waitForRunningFlight(page) {
       const state = window.SF?.state;
       return state?.mode === 'flight' && Number(state.timeScale) > 0
         && typeof state.render?.releaseOpeningPresentationHold !== 'function'
+        && state.render?.flightVeilHoldsSim !== true
         && Number.isFinite(state.tick) && state.tick > tick
         && Number.isFinite(state.simTime) && state.simTime > simTime;
     }, baseline, { timeout: T(30000) });
@@ -335,6 +342,63 @@ async function exerciseSaveScreen(page, { protectedSession = false } = {}) {
     await pause.waitFor({ state: 'hidden', timeout: T(15000) });
   }
   return result;
+}
+
+// Launch Swarm round 1 through the real title door (`Swarm` -> `Launch round 1`). Fails fast on
+// `game:startFailed` or a visible terminal startup-failure pane instead of waiting out the full
+// launch timeout.
+async function launchSwarmFromMenu(page) {
+  await page.evaluate(() => {
+    window.__playableStart = {};
+    window.__gameStartedCount = 0;
+    window.SF.bus.on('game:started', () => { window.__gameStartedCount += 1; });
+    window.SF.bus.on('game:loadingProgress', stage => { window.__playableStart.stage = stage; });
+    window.SF.bus.on('game:startFailed', error => { window.__playableStart.error = error; });
+  });
+  const swarmDoor = page.locator('[data-screen="mainMenu"] [data-action="swarm"]').first();
+  await swarmDoor.waitFor({ state: 'visible', timeout: T(60000) });
+  await swarmDoor.click({ timeout: T(15000) });
+  const launchBtn = page.getByRole('button', { name: 'Launch round 1', exact: true });
+  await launchBtn.waitFor({ state: 'visible', timeout: T(60000) });
+  await launchBtn.click({ timeout: T(15000) });
+  const deadline = Date.now() + T(180000);
+  while (Date.now() < deadline) {
+    const snap = await page.evaluate(() => {
+      const st = window.SF?.state;
+      const overlay = document.getElementById('boot-overlay');
+      const pane = overlay && overlay.querySelector('[data-startup-failure="true"]');
+      const paneVisible = !!(overlay && pane && getComputedStyle(overlay).display !== 'none'
+        && getComputedStyle(pane).display !== 'none' && pane.getClientRects().length > 0);
+      return {
+        mode: st?.mode || null,
+        runKind: st?.run?.kind || null,
+        runPhase: st?.run?.phase || null,
+        wave: st?.run?.wave ?? null,
+        arenaId: st?.run?.arenaId || null,
+        topScreen: window.SF?.ctx?.screenManager?.top?.() || null,
+        startError: window.__playableStart?.error || null,
+        paneError: paneVisible ? {
+          stage: pane.getAttribute('data-startup-stage') || null,
+          code: pane.getAttribute('data-startup-code') || null,
+          detail: pane.getAttribute('data-startup-diagnostic') || String(pane.innerText || '').trim().slice(0, 240),
+        } : null,
+      };
+    });
+    if (snap.startError || snap.paneError) {
+      throw new Error(`Swarm startup failed: ${JSON.stringify(snap.startError || snap.paneError)}`);
+    }
+    if (snap.topScreen === 'crucibleDraft') {
+      await clickButton(page, 'Launch round 1')
+        || await clickButton(page, 'Keep current loadout')
+        || await clickButton(page, 'Continue');
+    }
+    if (snap.mode === 'flight' && snap.runKind === 'survival' && snap.runPhase === 'active') {
+      await waitForRunningFlight(page);
+      return { wave: snap.wave, arenaId: snap.arenaId };
+    }
+    await page.waitForTimeout(250);
+  }
+  throw new Error(`Swarm round 1 did not enter active flight within ${Math.round(T(180000) / 1000)}s`);
 }
 
 // Read the player's real saves off disk (READ ONLY) and hand back the localStorage pairs the game
@@ -599,42 +663,51 @@ try {
         window.SF.bus.on('game:loadingProgress', stage => { window.__playableStart.stage = stage; });
         window.SF.bus.on('game:startFailed', error => { window.__playableStart.error = error; });
       });
-      if (REAL_SAVES) {
-        // Straight onto the load path — this is what the player was doing when it broke.
-        if (!(await clickButton(page, 'Continue'))) throw new Error('Continue button absent or disabled with real saves present');
-      } else if (PHYSICS_VENUE) {
-        if (!['gallery', 'league'].includes(PHYSICS_VENUE)) throw new Error('unknown physics venue');
-        await pressTitleAction(page, 'physics', { timeout: T(60000) });
-        await page.locator('[data-screen="physicsVenues"] .race-board-course')
-          .nth(PHYSICS_VENUE === 'gallery' ? 0 : 1)
-          .locator('.race-board-launch').first().click();
-        // RC-41: the menu launch asks nothing; a live-flight launch still confirms.
-        try {
-          await page.getByRole('dialog', { name: 'Leave this flight for a challenge?', exact: true })
-            .getByRole('button', { name: 'Launch', exact: true }).click({ timeout: T(3000) });
-        } catch {}
-      } else if (CIRCUIT) {
-        await pressTitleAction(page, 'circuits', { timeout: T(60000) });
-        await page.getByRole('combobox', { name: 'Circuit ship', exact: true }).selectOption('starter_wasp');
-        await page.getByRole('combobox', { name: 'Circuit drive', exact: true }).selectOption('sprint');
-        await page.getByRole('button', { name: 'Practice: overhead', exact: true }).click();
-        await page.locator('.race-board-launch').first().click();
-        await page.getByRole('button', { name: 'Launch circuit', exact: true }).click();
+      if (SWARM) {
+        const swarm = await launchSwarmFromMenu(page);
+        inFlight = true;
+        phase = 'flight';
+        record('LAUNCH', true, `Swarm door entered round ${swarm.wave ?? 1} flight${swarm.arenaId ? ` (${swarm.arenaId})` : ''} and simulation advanced`);
       } else {
-        if (!(await clickButton(page, 'New Game'))) throw new Error('no New Game button');
-        await page.waitForTimeout(400);
-        if (!(await clickButton(page, 'Launch'))) throw new Error('no Launch button');
+        if (REAL_SAVES) {
+          // Straight onto the load path — this is what the player was doing when it broke.
+          if (!(await clickButton(page, 'Continue'))) throw new Error('Continue button absent or disabled with real saves present');
+        } else if (PHYSICS_VENUE) {
+          if (!['gallery', 'league'].includes(PHYSICS_VENUE)) throw new Error('unknown physics venue');
+          await pressTitleAction(page, 'physics', { timeout: T(60000) });
+          await page.locator('[data-screen="physicsVenues"] .race-board-course')
+            .nth(PHYSICS_VENUE === 'gallery' ? 0 : 1)
+            .locator('.race-board-launch').first().click();
+          // RC-41: the menu launch asks nothing; a live-flight launch still confirms.
+          try {
+            await page.getByRole('dialog', { name: 'Leave this flight for a challenge?', exact: true })
+              .getByRole('button', { name: 'Launch', exact: true }).click({ timeout: T(3000) });
+          } catch {}
+        } else if (CIRCUIT) {
+          await pressTitleAction(page, 'circuits', { timeout: T(60000) });
+          await page.getByRole('combobox', { name: 'Circuit ship', exact: true }).selectOption('starter_wasp');
+          await page.getByRole('combobox', { name: 'Circuit drive', exact: true }).selectOption('sprint');
+          await page.getByRole('button', { name: 'Practice: overhead', exact: true }).click();
+          await page.locator('.race-board-launch').first().click();
+          await page.getByRole('button', { name: 'Launch circuit', exact: true }).click();
+        } else {
+          if (!(await clickButton(page, 'New Game'))) throw new Error('no New Game button');
+          await page.waitForTimeout(400);
+          if (!(await clickButton(page, 'Launch'))) throw new Error('no Launch button');
+        }
+        await page.waitForFunction(() => {
+          const st = window.SF.state;
+          return (st && st.mode === 'flight') || !!window.__playableStart?.error;
+        }, null, { timeout: T(180000) });
+        const startError = await page.evaluate(() => window.__playableStart?.error || null);
+        if (startError) throw new Error(`game:startFailed: ${JSON.stringify(startError)}`);
+        // Flight mode precedes the first-picture hold releasing and the worker tick loop
+        // rearming. Keys sent inside that window are swallowed without a simulation step.
+        await waitForRunningFlight(page);
+        inFlight = true;
+        phase = 'flight';
+        record('LAUNCH', true, 'flight mode entered and simulation advanced');
       }
-      await page.waitForFunction(() => {
-        const st = window.SF.state;
-        return st && st.mode === 'flight';
-      }, null, { timeout: T(180000) });
-      // Flight mode precedes the first-picture hold releasing and the worker tick loop
-      // rearming. Keys sent inside that window are swallowed without a simulation step.
-      await waitForRunningFlight(page);
-      inFlight = true;
-      phase = 'flight';
-      record('LAUNCH', true, 'flight mode entered and simulation advanced');
       if (PHYSICS_VENUE) {
         await page.waitForFunction(kind => window.SF.state.physicsVenuePublic?.active
           && window.SF.state.physicsVenuePublic.kind === kind, PHYSICS_VENUE, { timeout: T(15000) });
@@ -692,7 +765,7 @@ try {
   // Hoisted so the SAME assertions can run twice: once on a New Game, and again after a real
   // save/load round trip. New Game was the only path anything tested, and the reported failure
   // was on a loaded save — a frame with no onboarding card and no mission tracker.
-  async function assertPlayable(page, tag = '') {
+  async function assertPlayable(page, tag = '', { skipLaneFwd = false } = {}) {
     // ── 3. PILOT ─────────────────────────────────────────────────────────────────────────────
     // The owner's broken frame showed ENGY/DRIVE/HEAT/FUEL all 0 and WPN "—". That is not a HUD
     // bug; it is a player entity that was created without its data. Assert the data, not the HUD.
@@ -803,7 +876,7 @@ try {
     // Stage-E default flip keeps this gate armed on bare runs too.
     const laneLive = await page.evaluate(() =>
       !!(window.SF && typeof window.SF.simLaneDiag === 'function'));
-    if (SIM_LANE_ARG === 'worker' || laneLive) {
+    if (!skipLaneFwd && (SIM_LANE_ARG === 'worker' || laneLive)) {
       try {
         await page.evaluate(() => {
           window.__laneFwdReceipts = { waypoint: 0, probe: 0, denied: 0, routeResponses: [], awaitingRoute: false };
@@ -988,7 +1061,7 @@ try {
           && pack.rivals.every(rival => rival.visible && rival.renderedMeshes > 0 && rival.speed > 1), JSON.stringify(pack));
       } catch (error) { record('RIVALS', false, error.message); }
     }
-    await assertPlayable(page);
+    await assertPlayable(page, '', { skipLaneFwd: SWARM });
     if (PHYSICS_VENUE) {
       try {
         await page.waitForFunction(() => {
@@ -1049,6 +1122,11 @@ try {
       } catch (error) { console.log('  GL DRAW could not write its first-leg snapshot: ' + error.message); }
     }
     if (roundTrip) try {
+      // mainMenu hides Continue for saves with Math.floor(meta.playtimeS) < 5
+      // (TITLE_CONTINUE_MIN_PLAYTIME_S). Under software GL, CONTROLS + LANE-FWD can finish with
+      // < 5 s of accumulated playtime; wait for the 5 s floor before writing the quick save.
+      await page.waitForFunction(() => Math.floor(window.SF?.state?.meta?.playtimeS || 0) >= 5,
+        null, { timeout: T(30000) }).catch(() => {});
       const save = await exerciseSaveScreen(page);
       saved = save.saved && save.errors.length === 0 && save.refused.length === 0;
       record('SAVE', saved, saved ? 'Save screen wrote the quick slot with an authoritative completed receipt'
@@ -1095,10 +1173,13 @@ try {
         phase = 'launch';
         continueStage = 'load-gates→flight';
         await page.waitForFunction(() => {
+          if (window.__playableLoad?.error) return true;
           const st = window.SF.state;
           const p = st && st.entities && st.entities.get(st.playerId);
           return !!(st && st.mode === 'flight' && p && p.alive);
         }, null, { timeout: T(120000) });
+        const loadError = await page.evaluate(() => window.__playableLoad?.error || null);
+        if (loadError) throw new Error(`save:error: ${JSON.stringify(loadError)}`);
         continueStage = 'sim-resume';
         await waitForRunningFlight(page);
         phase = 'flight';
@@ -1137,6 +1218,59 @@ try {
     }
   } else {
     for (const step of ['PILOT', 'HULL', 'WORLD', 'CONTROLS']) record(step, false, 'skipped (never reached flight)');
+  }
+
+  // -- SWARM DOOR LAUNCH ----------------------------------------------------------------------
+  // Reload to a fresh main menu (clearing the Adventure sector cook stamp so Swarm runs its own
+  // cold Foundry cook rather than a same-sector recook shortcut), then enter round 1 through the
+  // Swarm door and verify the ship, hull, arena and controls are live.
+  if (INCLUDE_SWARM && bootOk) {
+    let swarmInFlight = false;
+    let swarmStage = 'harness-reload';
+    try {
+      phase = 'harness-reload';
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: T(180000) });
+      swarmStage = 'boot-graph (window.SF)';
+      await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: T(60000) });
+      swarmStage = 'main-menu';
+      await page.waitForFunction(() => {
+        const el = document.querySelector('[data-screen="mainMenu"]');
+        return el && getComputedStyle(el).display !== 'none';
+      }, null, { timeout: T(60000) });
+      phase = 'menu';
+      const splash = page.locator('#cinematic-splash');
+      if (await splash.isVisible().catch(() => false)) {
+        await page.keyboard.press('Space');
+        await splash.waitFor({ state: 'hidden', timeout: T(8000) }).catch(() => {});
+      }
+      phase = 'launch';
+      swarmStage = 'swarm-door→flight';
+      const swarm = await launchSwarmFromMenu(page);
+      swarmInFlight = true;
+      phase = 'flight';
+      record('SWARM', true, `Swarm door entered round ${swarm.wave ?? 1} flight${swarm.arenaId ? ` (${swarm.arenaId})` : ''} and simulation advanced`);
+    } catch (err) {
+      const detail = await page.evaluate(() => {
+        const st = window.SF?.state;
+        return {
+          mode: st?.mode,
+          runKind: st?.run?.kind || null,
+          runPhase: st?.run?.phase || null,
+          wave: st?.run?.wave ?? null,
+          tick: st?.tick,
+          simTime: st?.simTime,
+          timeScale: st?.timeScale,
+          start: window.__playableStart || null,
+          screens: [...document.querySelectorAll('[data-screen]')]
+            .filter(e => getComputedStyle(e).display !== 'none').map(e => e.dataset.screen),
+        };
+      }).catch(() => null);
+      record('SWARM', false, `Swarm door did not enter round-1 flight (stage: ${swarmStage}): ${err.message} — ${JSON.stringify(detail)}`);
+    }
+    if (swarmInFlight) await assertPlayable(page, '~SWARM', { skipLaneFwd: true });
+    else for (const step of ['PILOT', 'HULL', 'WORLD', 'CONTROLS']) record(step + '~SWARM', false, 'skipped (Swarm launch failed)');
+  } else if (INCLUDE_SWARM) {
+    for (const step of ['SWARM', 'PILOT~SWARM', 'HULL~SWARM', 'WORLD~SWARM', 'CONTROLS~SWARM']) record(step, false, 'skipped (boot failed)');
   }
 
   // ── 7. CLEAN ───────────────────────────────────────────────────────────────────────────────
