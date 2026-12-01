@@ -1026,7 +1026,7 @@ body.sf-swarm-hud .sf-sj__boss,
   border-left:2px solid var(--dp-lamp, #f2b950); border-right:2px solid var(--dp-lamp, #f2b950); }
 .sf-sj__kiln[hidden] { display:none; }
 .sf-sj__kilnname { font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
-  font-weight:700; font-size:11px; letter-spacing:.14em; text-transform:uppercase;
+  font-weight:700; font-size:12px; letter-spacing:.14em; text-transform:uppercase;
   color:var(--dp-lamp, #f2b950); }
 .sf-sj__kilnline { font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight:600; font-size:14px; font-style:italic; letter-spacing:.01em;
