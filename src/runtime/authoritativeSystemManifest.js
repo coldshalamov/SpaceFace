@@ -867,7 +867,9 @@ export const SYSTEM_MODE_DECLARATIONS = Object.freeze({
   // pose mirror), so it runs wherever a pilot flies — E3's SWARM_ONLY scoping silently stopped
   // Adventure recording.
   killReplay: MODE_SCOPE_COMBAT_FLIGHT,
-  killcamRecorder: MODE_SCOPE_SWARM_ONLY,
+  // The death camera is the same feature in both doors: gameOverScreen stages `adventure-killcam`
+  // on an Adventure defeat, so the tape that feeds it must be read wherever the pilot flies.
+  killcamRecorder: MODE_SCOPE_COMBAT_FLIGHT,
   swarmJuice: MODE_SCOPE_SWARM_ONLY,
   swarmElites: MODE_SCOPE_SWARM_ONLY,
   swarmDrops: MODE_SCOPE_SWARM_ONLY,
@@ -1141,7 +1143,6 @@ const STRICT_EVENT_MODE_SCOPES = Object.freeze({
   swarmCourseTwists: EVENT_SCOPE_SWARM_SET,
   swarmBossTricks: EVENT_SCOPE_SWARM_SET,
   survivalRun: EVENT_SCOPE_SWARM_SET,
-  killcamRecorder: EVENT_SCOPE_SWARM_SET,
 
   // Strictly Adventure-sector characters, berths, occupations, expeditions and POIs
   morrow: EVENT_SCOPE_ADVENTURE_SET,
