@@ -669,6 +669,7 @@ export function installGlDrawErrorObserver() {
                 STATE.errorsTotal += pending.length;
                 STATE.errorsByMethod['render-boundary'] = (STATE.errorsByMethod['render-boundary'] || 0) + pending.length;
                 if (pending.includes(gl.INVALID_OPERATION)) STATE.invalidDraws += 1;
+                recordFrame(this, pending);
                 captureFrameWitness(gl, this, 'render-start', lastFrameDraws, pending);
               }
             }
@@ -679,6 +680,7 @@ export function installGlDrawErrorObserver() {
                 STATE.errorsTotal += after.length;
                 STATE.errorsByMethod['render-end'] = (STATE.errorsByMethod['render-end'] || 0) + after.length;
                 if (after.includes(gl.INVALID_OPERATION)) STATE.invalidDraws += 1;
+                recordFrame(this, after);
                 captureFrameWitness(gl, this, 'render-end', frameDraws, after);
               }
             }
