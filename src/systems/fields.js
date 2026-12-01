@@ -48,6 +48,7 @@ import {
   rateClusterMoment,
 } from '../core/fields/clusterDetonate.js';
 import { queryPhysicalBodies, deliverPhysicalImpulseDetailed, deliverContinuousImpulseInto } from '../combat/physicalEffects.js';
+import { isFloorLawBody } from '../data/arenaFloorLaw.js';
 import { isAnchoredPhysicalBody } from '../core/physicalResponse.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { entityIndexLaneVersion } from '../world/livingWorldViews.js';
@@ -2586,6 +2587,14 @@ export const fields = {
         || (ambientTerrain && !playerHandledTerrain && passiveEnvironmentalHasDamping(mf)))
         ? e.vel : null;
       sampleFieldAcceleration(e.pos, velSample, mf, now, profile, accel, this._wellContributions);
+      if (ambientTerrain && !playerHandledTerrain && isFloorLawBody(e)) {
+        // FLOOR-GRAVITY-1: under an arena floor law loose terrain lies on the deck and gravity
+        // and the floor's friction govern it. The passive room current is a zero-g drift: it
+        // neither slides a resting body across the floor (creep) nor keeps it from sleeping.
+        // Player powers, NPC fields and a body the player is handling still move it in full.
+        accel.ax = 0;
+        accel.az = 0;
+      }
       if (ambientTerrain && !playerHandledTerrain && (accel.ax !== 0 || accel.az !== 0)) {
         const amag = Math.hypot(accel.ax, accel.az);
         if (amag > 1e-6) {

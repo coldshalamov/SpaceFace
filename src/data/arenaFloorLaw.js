@@ -47,3 +47,12 @@ export function arenaFloorLawFor(arenaId) {
 
 /** Loose body types a floor law drops to the floor. Ships, drones, projectiles, stations, pickups never. */
 export const FLOOR_LAW_LOOSE_TYPES = Object.freeze(new Set(['asteroid', 'wreck', 'debris', 'pod', 'payload', 'prop']));
+
+/**
+ * True for a loose body the physics owner is running under an arena floor law: gravity and the
+ * floor's friction govern it. The owner publishes such a body's full attitude as `entity.quat`
+ * and removes it when the body leaves the law; no other body carries one.
+ */
+export function isFloorLawBody(entity) {
+  return !!(entity && entity.quat);
+}

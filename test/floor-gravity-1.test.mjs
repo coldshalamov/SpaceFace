@@ -338,3 +338,64 @@ test('nothing rides a hull roof or hides inside its column: a body falling onto 
     assert.ok(Math.abs(dz) > 5.9 + 6 || Math.abs(dx) > 9.45 + 6, `left inside the hull's column at (${dx.toFixed(1)}, ${dz.toFixed(1)})`);
   } finally { owner.dispose(); }
 });
+
+// Continue #2: in a real swarm6 fight 65 % of floor bodies were awake and some slid slowly across
+// the deck. Cause: the Foundry's passive room wells (a zero-g drift for loose terrain) pushed every
+// resting body each tick. Under a floor law the room current no longer acts on loose terrain; a
+// player's power still does.
+async function wellRun({ law, ownerId = null, strength = 34 }) {
+  const { createGameState } = await import('../src/core/gameState.js');
+  const { createBus } = await import('../src/core/eventBus.js');
+  const { SpatialHash } = await import('../src/core/spatialHash.js');
+  const { packCombatTable } = await import('../src/core/combatTable.js');
+  const { fields } = await import('../src/systems/fields.js');
+  const state = createGameState(17);
+  const player = ship(1, -900, 0, { isPlayer: true, team: 0 });
+  const r = rock(2, 10, 60, 0);
+  const bodies = [player, r];
+  state.playerId = 1;
+  state.tick = 1; state.simTime = DT;
+  state.entities = new Map(bodies.map((e) => [e.id, e]));
+  state.entityList = bodies;
+  state.entityIndex = { shipLike: [player], ships: [player], projectiles: [], wrecks: [] };
+  state.spatialHash = new SpatialHash(32);
+  const owner = await world(bodies, law);
+  const fieldOwner = Object.create(fields);
+  const bus = createBus();
+  const helpers = {
+    queryRadius(pos, rad, out) { out.length = 0; return state.spatialHash.queryRadius(pos.x, pos.z, rad, out); },
+    getEntity: (id) => state.entities.get(id),
+  };
+  fieldOwner.init({ state, bus, helpers });
+  // The Foundry's loose_plate sag (strength 34, src/systems/survivalArena.js) or a player Well (240).
+  const spec = { id: 'room-sag', kind: 'well', center: { x: 0, z: 0 }, radius: 300, strength, falloff: 1.15, maxAffected: 16 };
+  if (ownerId == null) fieldOwner.registerEnvironmental(spec);
+  else fieldOwner._kernel.register({ ...spec, ownerId, team: 0, durationS: Infinity });
+  try {
+    run(owner, bodies, 1.5); // land and settle
+    const x0 = r.pos.x;
+    let asleepAt = null;
+    for (let i = 0; i < 300; i++) {
+      state.tick++; state.simTime += DT;
+      state.combatTable && (state.combatTable.packedOnce = false);
+      state.spatialHash.rebuild(bodies);
+      packCombatTable(state);
+      fieldOwner._applyForces(DT, state, state.fields);
+      owner.syncFromEntities(bodies);
+      owner.step(DT);
+      if (asleepAt == null && r.physicsSleeping === true) asleepAt = (i + 1) * DT;
+    }
+    return { moved: Math.abs(r.pos.x - x0), asleepAt, y: r.pos.y };
+  } finally { fieldOwner.destroy?.(); owner.dispose(); bus.clear?.(); }
+}
+
+test('the room current does not slide or wake loose terrain resting on the floor; a player power still moves it', async (t) => {
+  const zeroG = await wellRun({ law: null });
+  const room = await wellRun({ law: LAW });
+  const power = await wellRun({ law: LAW, ownerId: 1, strength: 240 });
+  t.diagnostic(`5 s in a room well: zero-g drift ${zeroG.moved.toFixed(1)} WU; floor law ${room.moved.toFixed(3)} WU, asleep at ${room.asleepAt?.toFixed(2)} s; player well under the law ${power.moved.toFixed(1)} WU`);
+  assert.ok(zeroG.moved > 5, `the room well must be live in zero-g (moved ${zeroG.moved})`);
+  assert.ok(room.moved < 0.05, `a resting body crept ${room.moved} WU under the room well`);
+  assert.ok(room.asleepAt != null, 'a resting body under the room well never slept');
+  assert.ok(power.moved > 5, `a player well must still drag a floor body (moved ${power.moved})`);
+});
