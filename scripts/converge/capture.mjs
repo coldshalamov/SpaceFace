@@ -80,9 +80,13 @@ for (const view of views) {
   mkdirSync(tmp, { recursive: true });
   const shots = selected.map((m) => m.capture.shot).join(',');
   console.log(`[capture] ${view} ${VIEWS[view].width}x${VIEWS[view].height}: ${selected.length} screens`);
+  // A phone is not only a narrow window: ui-bench --phone sets touch, mobile and a 2x device scale,
+  // which the CSS reads. Without it the phone capture would judge a desktop pointer at phone width,
+  // not the screen a player holds.
+  const phoneArgs = view === 'phone' ? ['--phone'] : [];
   const child = await runChild({
     command: process.execPath,
-    args: [UI_BENCH, `--shot=${shots}`, `--viewport=${VIEWS[view].width}x${VIEWS[view].height}`, `--out=${tmp}`],
+    args: [UI_BENCH, `--shot=${shots}`, `--viewport=${VIEWS[view].width}x${VIEWS[view].height}`, ...phoneArgs, `--out=${tmp}`],
     timeoutMs: args.timeoutMin * 60 * 1000,
     logPath: join(outDir, `ui-bench-${view}.log`),
   });

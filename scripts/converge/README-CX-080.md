@@ -17,7 +17,13 @@ node scripts/converge/review.mjs --frames=<dir> --out=<dir> --judgments=<filled.
 node scripts/converge/noise.mjs --runs=3            # measure the deterministic metrics' band
 node scripts/converge/rule.mjs --score=<new> --baseline=auto
                                                     # the merge rule on its own
+node scripts/converge/score.mjs --profile=daily --write-baseline
+                                                    # save a green run as the durable baseline
 ```
+
+`--write-baseline` writes `scripts/converge/baseline.json` only when the run is green. That file is
+tracked, so a clean CI checkout has something to compare against; a local machine prefers its newest
+same-profile run in `.devshots/converge/` and falls back to the committed baseline.
 
 `score.mjs` exits 0 only when every gate step passed, every planned bot session finished, no number
 dropped beyond its band, and (when a review is attached) no blocker was raised.

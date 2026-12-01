@@ -26,6 +26,8 @@
 //   --perf-route=swarm-r6        which recorded smooth route supplies the frame numbers
 //   --max-perf-age-days=3        treat a frame/load source older than this as not current
 //   --gate-budget-scale=2        give the show-route gate a longer budget on a loaded machine
+//   --write-baseline             when this run is green, save it as scripts/converge/baseline.json
+//                                (the durable baseline a clean CI checkout can compare against)
 //   --review=<review.json>       attach a frame review made in its own directory
 //
 // Exit 0 when every gate step passed, every planned bot session finished, no number dropped
@@ -33,7 +35,7 @@
 
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { collectBots } from './collect/bots.mjs';
 import { collectGate } from './collect/gate.mjs';
 import { collectPerf } from './collect/perf.mjs';
@@ -61,6 +63,7 @@ function parseArgs(argv) {
     perfRoute: 'swarm-r6',
     maxPerfAgeDays: 3,
     gateBudgetScale: 1,
+    writeBaseline: false,
     review: null,
   };
   for (const arg of argv) {
@@ -78,6 +81,7 @@ function parseArgs(argv) {
     else if (key === 'perf-route') out.perfRoute = value;
     else if (key === 'max-perf-age-days') out.maxPerfAgeDays = Math.max(1, Number.parseInt(value, 10) || 3);
     else if (key === 'gate-budget-scale') out.gateBudgetScale = Math.max(1, Number.parseInt(value, 10) || 1);
+    else if (key === 'write-baseline') out.writeBaseline = true;
     else if (key === 'review') out.review = value;
   }
   return out;
@@ -299,8 +303,11 @@ const score = {
 function findBaseline() {
   if (args.baseline === 'none') return null;
   if (args.baseline !== 'auto') return { path: args.baseline, score: readJson(args.baseline, null) };
-  if (!existsSync(CONVERGE_DIR)) return null;
-  const candidates = [];
+  const committedPath = join(ROOT, 'scripts', 'converge', 'baseline.json');
+  const local = [];
+  if (!existsSync(CONVERGE_DIR)) return existsSync(committedPath)
+    ? { path: committedPath, score: readJson(committedPath, null) } : null;
+  const candidates = local;
   for (const name of readdirSync(CONVERGE_DIR)) {
     const path = join(CONVERGE_DIR, name, 'score.json');
     if (!existsSync(path) || path === join(runDir, 'score.json')) continue;
@@ -310,7 +317,10 @@ function findBaseline() {
     candidates.push({ path, at: other.startedAt || name, score: other });
   }
   candidates.sort((a, b) => String(b.at).localeCompare(String(a.at)));
-  return candidates[0] || null;
+  if (candidates[0]) return candidates[0];
+  // A clean checkout has no local history. The committed baseline is the durable comparison, and
+  // it is written only by a green run (`--write-baseline`).
+  return existsSync(committedPath) ? { path: committedPath, score: readJson(committedPath, null) } : null;
 }
 
 const baseline = findBaseline();
@@ -337,6 +347,16 @@ score.review = review ? { path: args.review || join(runDir, 'review.json'), summ
 
 writeJson(join(runDir, 'score.json'), score);
 
+if (args.writeBaseline) {
+  if (score.blocked) {
+    console.log('[converge] baseline not written: this run is blocked, so it cannot be the reference');
+  } else {
+    const committedPath = join(ROOT, 'scripts', 'converge', 'baseline.json');
+    writeJson(committedPath, { ...score, baselineOf: score.id });
+    console.log(`[converge] baseline written: ${relative(ROOT, committedPath)}`);
+  }
+}
+
 // ---- summary.md --------------------------------------------------------------------------------
 
 function fmt(value, unit) {
@@ -351,11 +371,14 @@ function metricLine(id) {
   const m = metrics[id];
   if (!m) return `| ${METRIC_BY_ID[id].label} | n/a | — | — | not measured this run |`;
   const row = comparison.rows.find((r) => r.id === id);
-  const before = row && row.before != null ? fmt(row.before, m.unit) : '—';
+  const of = m.id === 'verbCoverage' ? ` of ${m.detail?.ceiling ?? 7}` : null;
+  const now = of ? `${m.value ?? 'n/a'}${of}` : fmt(m.value, m.unit);
+  const before = row && row.before != null
+    ? (of ? `${row.before}${of}` : fmt(row.before, m.unit)) : '—';
   const status = row ? row.status.toUpperCase() : 'FIRST RUN';
   const band = Number.isFinite(m.noiseBand) ? `±${m.noiseBand}` : '—';
-  const of = m.id === 'verbCoverage' ? ` (of ${m.detail?.ceiling ?? 7})` : (m.detail?.total ? ` (of ${m.detail.total})` : '');
-  return `| ${m.label} | ${fmt(m.value, m.unit)} | ${before} | ${band} | ${status}${of} |`;
+  const extra = m.detail?.total ? ` (of ${m.detail.total})` : '';
+  return `| ${m.label} | ${now} | ${before} | ${band} | ${status}${extra} |`;
 }
 
 const tableRows = scoredMetrics().map((m) => metricLine(m.id)).join('\n');
