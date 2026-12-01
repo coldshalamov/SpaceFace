@@ -168,7 +168,11 @@ if (devin) {
   cmdArgs = ['/d', '/s', '/c', join(HOME, 'bin', 'zcode.cmd'), '-p',
     `Read the file ${join(runDir, 'PROMPT.txt')} and follow it exactly. Work in ${REPO}.`,
     // Owner 2026-11-28: the seat is GLM 5.3 Flash on the individual coding plan (override with FLEET_ZCODE_MODEL).
-    '-m', process.env.FLEET_ZCODE_MODEL || 'glm-5.3-flash', '--provider', 'account:zai-individual-coding-plan', '--mode', 'build', '--effort', 'max', '-C', REPO];
+    '-m', process.env.FLEET_ZCODE_MODEL || 'glm-5.3-flash', '--provider', 'account:zai-individual-coding-plan', '--mode', 'build', '--effort', 'max', '-C', REPO,
+    // Owner 2026-12-01: ZCode has no weekly cap, a 5-hour window and random banked reset cards that expire in ~2 h.
+    // The CLI waits out the 5-hour reset (+1 min) and redeems banked cards every 30 min while out of usage, then
+    // resumes the same turn with "keep going" — so a packet's run never dies on a limit. Give zcode lines long timeouts.
+    '--keep-going', '--cash-resets=30m'];
 } else if (backend === 'codex' || backend === 'codexro') {
   // The senior agent (owner, 2026-11-24): GPT 6.2 Sol, high effort, via the npm codex 0.167 shim
   // (the codex.exe on PATH is an old desktop bundle). Prompt on stdin. Use for hard backend /
