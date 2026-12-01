@@ -74,3 +74,9 @@ states — then exited "not done" because the game lock was queued. Its work is 
 2. Then queue the player smoke, the fair runtime comparison (same 30 fps cap, presented frames), check:backend on the
    dev build and playable 18/18 — and WAIT for the lock even if it takes 60–90 minutes. Do NOT exit while your runs
    are queued; exiting loses the turn. Then choose the runtime, wire `Play SpaceFace.bat`, write the receipt.
+
+## Continue #3 (2026-11-30 ~20:05): the build and launchers LANDED in 8f7c8fa30a (pushed, playable 18/18)
+Left: electron/main.cjs and scripts/build-bundle.mjs still carry uncommitted hunks (check they are this packet's and
+finish/commit them); the FAIR runtime comparison (same 30 fps cap, presented frames) Electron vs Chrome --app; pick the
+winner for `Play SpaceFace.bat`; the player smoke green; receipt. Devin was rate-limited until 01:01 UTC — if limited
+again, wait it out rather than exit.
