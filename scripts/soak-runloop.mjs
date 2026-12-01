@@ -526,6 +526,21 @@ try {
   }).catch(() => null);
   if (titleWarmFrames) report.transitions.push({ name: 'title-stock-warm', seconds: null, ...titleWarmFrames });
   else note('no title-swarm-warm marks: the title warm did not start in this boot');
+  const titleHallFrames = await page.evaluate(() => {
+    const marks = (window.__SF_BOOT_TIMELINE__ && window.__SF_BOOT_TIMELINE__.marks) || [];
+    const starts = marks.filter((m) => m && m.name === 'title-foundry-warm-start');
+    const start = starts.length ? starts[0] : null;
+    if (!start) return null;
+    const dones = marks.filter((m) => m && m.name === 'title-foundry-warm-done' && m.t >= start.t);
+    const done = dones.length ? dones[0] : null;
+    const end = done ? done.t : performance.now();
+    return {
+      fromMs: Math.round(start.t), toMs: Math.round(end), done: !!done,
+      detail: done ? done.detail : null, offers: starts.length,
+      frames: window.__soakFrames?.snapshotRange(start.t, end) || null,
+    };
+  }).catch(() => null);
+  if (titleHallFrames) report.transitions.push({ name: 'title-foundry-warm', seconds: null, ...titleHallFrames });
   if (Number.isFinite(titleVeilAt)) {
     report.transitions.push({ name: 'boot-title-post-veil-frames', seconds: null,
       postVeilFrames: await page.evaluate(([a, b]) => window.__soakFrames?.snapshotRange(a, b), [titleVeilAt, titleVeilAt + 10000]).catch(() => null) });
