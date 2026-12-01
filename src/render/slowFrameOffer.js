@@ -56,7 +56,7 @@ export const SLOW_OFFER_CONFIRM_TOAST = Object.freeze({
 
 // Presets that are already budgeted for weak silicon (renderer._budgetPostQualityPreset): nothing
 // faster to offer, and the integrated bundle has its own boot suggestion.
-const PERFORMANCE_CLASS_PRESETS = Object.freeze(['low', 'integrated', 'igpu60']);
+const PERFORMANCE_CLASS_PRESETS = Object.freeze(['low', 'phone', 'integrated', 'igpu60']);
 
 export const SLOW_WATCH_DEFAULTS = Object.freeze({
   /** A frame longer than this counts as slow: 34.5 ms is just under 29 fps, so a 30 Hz-locked

@@ -6,7 +6,7 @@
   --mf-hand:var(--dp-hand,#f2b950); --mf-hand-hot:var(--dp-hand-hot,#ffd98c); --mf-danger:var(--dp-danger,#ff5038); --mf-phos:var(--dp-phos,#dfeeff);
   --mf-face:var(--dp-face-label,"Archivo","Instrument Sans",system-ui,sans-serif); --mf-numeral:var(--dp-face-numeral,"Archivo","Instrument Sans",system-ui,sans-serif);
   --mf-body:var(--dp-face-body,"Instrument Sans","Archivo",system-ui,sans-serif); --mf-out:cubic-bezier(.16,1,.3,1); --mf-over:cubic-bezier(.34,1.36,.64,1);
-  color:rgb(var(--mf-bone)); font:600 12px/1.25 var(--mf-face); font-stretch:112%; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  color:rgb(var(--mf-bone)); font:600 14px/1.25 var(--mf-face); font-stretch:112%; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
 #sf-touch-overlay [hidden] { display:none!important; }
 #sf-touch-overlay button { font:inherit; font-stretch:inherit; color:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; }
 #sf-touch-overlay button:focus-visible { outline:2px solid var(--mf-hand-hot); outline-offset:3px; }
@@ -19,16 +19,16 @@
 #sf-touch-overlay .mf-r-glyph { stroke:currentColor; stroke-width:2.6; stroke-linecap:round; }
 /* ---- top: status scales + pause ---- */
 #sf-touch-overlay .mf-top { z-index:5; position:absolute; top:calc(10px + var(--sf-safe-top,0px)); left:calc(14px + var(--sf-safe-left,0px)); right:calc(12px + var(--sf-safe-right,0px)); display:flex; align-items:flex-start; gap:10px; }
-#sf-touch-overlay .mf-status { position:relative; display:flex; align-items:flex-end; gap:8px; width:auto; box-sizing:border-box; padding:5px 9px 6px; text-shadow:0 1px 5px rgb(0 0 0 / .9); background:color-mix(in srgb, var(--mf-void) 72%, transparent); border:1px solid rgb(var(--mf-bone) / .14); clip-path:polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
+#sf-touch-overlay .mf-status { position:relative; display:flex; align-items:flex-end; gap:6px; width:auto; box-sizing:border-box; padding:5px 9px 6px; text-shadow:0 1px 5px rgb(0 0 0 / .9); background:color-mix(in srgb, var(--mf-void) 72%, transparent); border:1px solid rgb(var(--mf-bone) / .14); clip-path:polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
 #sf-touch-overlay .mf-speed { display:flex; align-items:baseline; gap:8px; flex:none; }
 #sf-touch-overlay .mf-speed b { font:250 22px/.9 var(--mf-numeral); font-stretch:100%; letter-spacing:-.02em; font-variant-numeric:tabular-nums lining-nums; color:var(--mf-phos); }
 #sf-touch-overlay .mf-speed i { display:none; }
 /* MOB-02: one compact row — a small speed numeral and four thin labelled bars, under 36px tall.
    rest light is warm bone (ORRERY §3.3); the label carries the name, so the fills need no per-row hue.
    Low hull/shield alone warm to threat red. */
-#sf-touch-overlay .mf-row { display:grid; grid-template-rows:auto 4px; align-items:center; gap:2px; width:36px; --k:236 230 216; }
+#sf-touch-overlay .mf-row { display:grid; grid-template-rows:auto 4px; align-items:center; gap:2px; width:42px; --k:236 230 216; }
 #sf-touch-overlay .mf-row[data-low="1"][data-k="hull"], #sf-touch-overlay .mf-row[data-low="1"][data-k="shield"] { --k:255 80 56; }
-#sf-touch-overlay .mf-lab { font:600 12px/1 var(--mf-face); font-stretch:112%; letter-spacing:.06em; text-transform:uppercase; color:rgb(var(--mf-bone) / .78); }
+#sf-touch-overlay .mf-lab { font:600 14px/1 var(--mf-face); font-stretch:112%; letter-spacing:.05em; text-transform:uppercase; color:rgb(var(--mf-bone) / .78); }
 #sf-touch-overlay .mf-row[data-low="1"] .mf-lab { color:rgb(var(--k)); }
 #sf-touch-overlay .mf-scale { position:relative; height:4px; background:rgb(var(--mf-bone) / .13); overflow:hidden; }
 #sf-touch-overlay .mf-fill { position:absolute; inset:0; transform-origin:0 50%; transform:scaleX(0); background:rgb(var(--k)); }
@@ -37,43 +37,47 @@
 #sf-touch-overlay .mf-pause:hover .mf-r-edge { stroke:rgb(var(--mf-bone) / .82); }
 #sf-touch-overlay .mf-pause svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
 #sf-touch-overlay .mf-pause:active .mf-r-edge { stroke:var(--mf-phos); }
-#sf-touch-overlay .mf-pause-word { position:relative; z-index:2; font:600 11px/1 var(--mf-face); font-stretch:100%; text-transform:uppercase; color:rgb(var(--mf-bone) / .92); margin-bottom:13px; pointer-events:none; }
-/* ---- powers handle (the wheel opens from here) ---- */
-#sf-touch-overlay .mf-edge { position:absolute; right:var(--sf-safe-right,0px); bottom:calc(18px + 100px * var(--mf-scale) + 78px + var(--sf-safe-bottom,0px)); width:calc(48px * var(--mf-scale)); height:calc(110px * var(--mf-scale)); min-width:44px; padding:0; border:0; background:none; pointer-events:auto; touch-action:none; color:rgb(var(--mf-bone)); z-index:6; }
-#sf-touch-overlay .mf-edge::before { content:''; position:absolute; inset:-8px -2px -8px -18px; }
-#sf-touch-overlay .mf-edge-art { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
-#sf-touch-overlay .mf-e-plate { fill:color-mix(in srgb, var(--mf-void) 56%, transparent); }
-#sf-touch-overlay .mf-e-edge { fill:none; stroke:rgb(var(--mf-bone) / .58); stroke-width:1.5; vector-effect:non-scaling-stroke; }
-#sf-touch-overlay .mf-e-tick { fill:none; stroke:rgb(var(--mf-bone) / .5); stroke-width:1.6; stroke-linecap:round; }
-#sf-touch-overlay .mf-edge-word { position:absolute; left:calc(17px * var(--mf-scale)); top:50%; writing-mode:vertical-rl; transform:translateY(-50%) rotate(180deg); font:600 12px/1 var(--mf-face); font-stretch:112%; letter-spacing:.18em; text-transform:uppercase; color:rgb(var(--mf-bone) / .82); }
-#sf-touch-overlay .mf-edge[aria-expanded="true"] .mf-e-edge { stroke:var(--mf-hand); }
-#sf-touch-overlay .mf-edge:hover .mf-e-edge { stroke:rgb(var(--mf-bone) / .82); }
-/* ---- the two keys: a gameboy diagonal, gun high, tether low ---- */
-/* z-index 6 ties the handle (.mf-edge), and the keys and DOCK come later in the tree, so they win the tie: the handle's invisible
-   hit pad reaches 24px past it, and in landscape (844x390) that pad lies over the top of the gun key and half of DOCK */
-#sf-touch-overlay .mf-buttons { z-index:6; position:absolute; right:calc(16px + var(--sf-safe-right,0px)); bottom:calc(18px + var(--sf-safe-bottom,0px)); width:calc(160px * var(--mf-scale)); height:calc(100px * var(--mf-scale)); pointer-events:none; }
+#sf-touch-overlay .mf-pause-word { position:relative; z-index:2; font:600 14px/1 var(--mf-face); font-stretch:100%; text-transform:uppercase; color:rgb(var(--mf-bone) / .92); margin-bottom:10px; pointer-events:none; }
+/* ---- the powers arc: five verbs above the Line, More at its shoulder ---- */
+#sf-touch-overlay .mf-arc { position:absolute; z-index:6; right:calc(60px + var(--sf-safe-right,0px)); bottom:calc(222px + var(--sf-safe-bottom,0px)); display:flex; align-items:flex-start; gap:calc(4px * var(--mf-scale)); pointer-events:none; }
+#sf-touch-overlay .mf-power { pointer-events:auto; touch-action:manipulation; position:relative; flex:none; box-sizing:border-box; width:calc(50px * var(--mf-scale)); height:calc(46px * var(--mf-scale)); min-width:44px; min-height:44px; display:grid; place-content:center; justify-items:center; gap:2px; padding:2px 2px; border:1px solid rgb(var(--mf-bone) / .34); border-radius:calc(23px * var(--mf-scale)); background:color-mix(in srgb, var(--mf-void) 64%, transparent); color:rgb(var(--mf-bone)); }
+#sf-touch-overlay .mf-power:nth-child(1) { transform:translateY(calc(22px * var(--mf-scale))); }
+#sf-touch-overlay .mf-power:nth-child(2) { transform:translateY(calc(8px * var(--mf-scale))); }
+#sf-touch-overlay .mf-power:nth-child(3) { transform:none; }
+#sf-touch-overlay .mf-power:nth-child(4) { transform:translateY(calc(8px * var(--mf-scale))); }
+#sf-touch-overlay .mf-power:nth-child(5) { transform:translateY(calc(22px * var(--mf-scale))); }
+#sf-touch-overlay .mf-power svg { width:calc(18px * var(--mf-scale)); height:calc(18px * var(--mf-scale)); fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+#sf-touch-overlay .mf-power span { font:600 14px/1 var(--mf-face); font-stretch:100%; letter-spacing:0; text-transform:uppercase; white-space:nowrap; text-shadow:0 1px 4px #000; }
+#sf-touch-overlay .mf-power:active { background:var(--mf-hand); color:#1c1406; border-color:var(--mf-hand-hot); }
+/* "More" is the full control panel: gear, flight and navigation banks the fighting arc omits. */
+#sf-touch-overlay .mf-edge { position:absolute; z-index:7; right:0; left:auto; top:calc(-52px * var(--mf-scale)); box-sizing:border-box; width:calc(78px * var(--mf-scale)); height:44px; min-width:44px; min-height:44px; padding:0; border:1px solid rgb(var(--mf-bone) / .34); border-radius:4px; background:color-mix(in srgb, var(--mf-void) 70%, transparent); pointer-events:auto; touch-action:manipulation; color:rgb(var(--mf-bone) / .9); }
+#sf-touch-overlay .mf-edge-word { position:static; writing-mode:horizontal-tb; transform:none; font:600 14px/1 var(--mf-face); font-stretch:100%; letter-spacing:.08em; text-transform:uppercase; }
+#sf-touch-overlay .mf-edge[aria-expanded="true"] { border-color:var(--mf-hand); color:var(--mf-hand-hot); }
+#sf-touch-overlay .mf-edge:hover { border-color:rgb(var(--mf-bone) / .7); }
+/* ---- the key cluster: the Line above the gun thumb's rest point ---- */
+#sf-touch-overlay .mf-buttons { z-index:6; position:absolute; right:calc(144px + var(--sf-safe-right,0px)); bottom:calc(18px + var(--sf-safe-bottom,0px)); width:calc(92px * var(--mf-scale)); height:calc(196px * var(--mf-scale)); pointer-events:none; }
 #sf-touch-overlay .mf-key { pointer-events:auto; touch-action:none; position:absolute; isolation:isolate; display:grid; place-content:center; justify-items:center; gap:3px; padding:0; border:0; background:none; color:rgb(var(--mf-bone)); transition:transform 90ms ease; }
 #sf-touch-overlay .mf-key > svg:not([class]) { position:relative; z-index:2; width:calc(28px * var(--mf-scale)); height:calc(28px * var(--mf-scale)); fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
-#sf-touch-overlay .mf-key-word { position:relative; z-index:2; font:600 12px/1 var(--mf-face); font-stretch:112%; letter-spacing:.1em; text-transform:uppercase; }
-/* GUN is the one primary verb: the Lamp Key, an amber field with one 45-degree cut */
-#sf-touch-overlay .mf-gun { right:0; top:0; width:calc(88px * var(--mf-scale)); height:calc(88px * var(--mf-scale)); color:#1c1406; }
-#sf-touch-overlay .mf-gun-field { position:absolute; inset:0; z-index:1; background:var(--mf-hand); clip-path:polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%); transition:background 80ms linear; }
+#sf-touch-overlay .mf-key-word { position:relative; z-index:2; font:600 14px/1 var(--mf-face); font-stretch:112%; letter-spacing:.06em; text-transform:uppercase; }
+/* GUN is the right thumb's rest pad: the whole right side fires, so the seal is quiet until held */
+#sf-touch-overlay .mf-gun { position:absolute; right:0; bottom:0; width:calc(84px * var(--mf-scale)); height:calc(84px * var(--mf-scale)); display:grid; place-content:center; justify-items:center; gap:3px; pointer-events:none; color:rgb(var(--mf-bone) / .92); }
+#sf-touch-overlay .mf-gun-field { position:absolute; inset:0; z-index:1; border-radius:50%; background:color-mix(in srgb, var(--mf-void) 64%, transparent); border:1px solid rgb(var(--mf-bone) / .42); transition:background 80ms linear, border-color 80ms linear; }
 #sf-touch-overlay .mf-gun::before { content:''; position:absolute; inset:-30px; z-index:-1; opacity:0; background:radial-gradient(circle, color-mix(in srgb, var(--mf-hand) 38%, transparent), transparent 66%); transition:opacity 80ms linear; }
-#sf-touch-overlay .mf-ping { position:absolute; inset:0; z-index:1; border:2px solid var(--mf-hand-hot); clip-path:polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 0 100%); opacity:0; pointer-events:none; }
-#sf-touch-overlay .mf-gun[data-held="1"] { transform:scale(.95); }
-#sf-touch-overlay .mf-gun[data-held="1"] .mf-gun-field { background:var(--mf-hand-hot); }
+#sf-touch-overlay .mf-ping { position:absolute; inset:0; z-index:1; border:2px solid var(--mf-hand-hot); border-radius:50%; opacity:0; pointer-events:none; }
+#sf-touch-overlay .mf-gun[data-held="1"] { transform:scale(.95); color:#1c1406; }
+#sf-touch-overlay .mf-gun[data-held="1"] .mf-gun-field { background:var(--mf-hand); border-color:var(--mf-hand-hot); }
 #sf-touch-overlay .mf-gun[data-held="1"]::before { opacity:1; }
 #sf-touch-overlay .mf-gun[data-held="1"] .mf-ping { animation:mf-ping 380ms ease-out; }
+#sf-touch-overlay .mf-gun > svg:not([class]) { position:relative; z-index:2; width:calc(28px * var(--mf-scale)); height:calc(28px * var(--mf-scale)); fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+#sf-touch-overlay .mf-gun .mf-key-word { position:relative; z-index:2; font:600 14px/1 var(--mf-face); font-stretch:112%; letter-spacing:.06em; text-transform:uppercase; }
 #sf-touch-overlay .mf-aimring { position:absolute; left:50%; top:50%; width:calc(100% + 58px); height:calc(100% + 58px); transform:translate(-50%,-50%); overflow:visible; opacity:0; pointer-events:none; transition:opacity 100ms linear; z-index:0; }
 #sf-touch-overlay .mf-gun[data-aim="1"] .mf-aimring { opacity:1; }
 #sf-touch-overlay .mf-a-edge { fill:none; stroke:rgb(var(--mf-bone) / .42); stroke-width:1.4; stroke-dasharray:2 7; }
 #sf-touch-overlay .mf-a-arc { fill:none; stroke:var(--mf-hand-hot); stroke-width:4; stroke-linecap:round; }
-/* TETHER: a ring instrument; latched, a bead of ice orbits it (data in motion) */
-#sf-touch-overlay .mf-tether { left:0; bottom:0; width:calc(66px * var(--mf-scale)); height:calc(66px * var(--mf-scale)); }
-/* the smaller ring still holds its whole word */
-#sf-touch-overlay .mf-tether { padding-bottom:11px; }
-#sf-touch-overlay .mf-tether .mf-key-word { letter-spacing:0; font-size:11px; font-stretch:100%; }
-#sf-touch-overlay .mf-tether > svg:not([class]) { width:calc(22px * var(--mf-scale)); height:calc(22px * var(--mf-scale)); }
+/* LINE: the large ring above the gun thumb; latched, a bead of ice orbits it (data in motion) */
+#sf-touch-overlay .mf-tether { right:0; bottom:calc(104px * var(--mf-scale)); width:calc(92px * var(--mf-scale)); height:calc(92px * var(--mf-scale)); padding-bottom:9px; }
+#sf-touch-overlay .mf-tether .mf-key-word { letter-spacing:.04em; font-size:14px; font-stretch:100%; }
+#sf-touch-overlay .mf-tether > svg:not([class]) { width:calc(24px * var(--mf-scale)); height:calc(24px * var(--mf-scale)); }
 #sf-touch-overlay .mf-ring-art { position:absolute; inset:0; width:100%; height:100%; overflow:visible; z-index:0; }
 #sf-touch-overlay .mf-pulse { transform-origin:40px 40px; animation:mf-orbit 2.6s linear infinite; animation-play-state:paused; opacity:0; }
 #sf-touch-overlay .mf-r-pulse { stroke:rgb(var(--mf-ice)); stroke-width:3.4; stroke-linecap:round; stroke-dasharray:24 190; }
@@ -82,9 +86,9 @@
 #sf-touch-overlay .mf-tether[data-held="1"] { transform:scale(.95); }
 #sf-touch-overlay .mf-tether[data-held="1"] .mf-r-edge { stroke:var(--mf-phos); stroke-width:2.2; }
 #sf-touch-overlay .mf-tether[data-held="1"] .mf-r-band { stroke:rgb(var(--mf-ice) / .22); }
-/* the reel ladder, left of the cluster while the tether thumb is down: slide up to reel in, down to pay out */
-#sf-touch-overlay .mf-reel { position:absolute; z-index:4; right:calc(16px + 160px * var(--mf-scale) + 12px + var(--sf-safe-right,0px)); bottom:calc(18px + 33px * var(--mf-scale) - 38px + var(--sf-safe-bottom,0px)); width:84px; height:152px; pointer-events:none; }
-#sf-touch-overlay .mf-reel > i { position:absolute; right:14px; font:600 12px/1 var(--mf-face); font-stretch:112%; font-style:normal; letter-spacing:.1em; text-transform:uppercase; color:rgb(var(--mf-bone) / .78); text-shadow:0 1px 4px #000; white-space:nowrap; }
+/* the reel ladder, left of the Line while that thumb is down: slide up to reel in, down to pay out */
+#sf-touch-overlay .mf-reel { position:absolute; z-index:4; right:calc(144px + 104px * var(--mf-scale) + 10px + var(--sf-safe-right,0px)); bottom:calc(18px + 78px * var(--mf-scale) + var(--sf-safe-bottom,0px)); width:84px; height:152px; pointer-events:none; }
+#sf-touch-overlay .mf-reel > i { position:absolute; right:14px; font:600 14px/1 var(--mf-face); font-stretch:100%; font-style:normal; letter-spacing:.06em; text-transform:uppercase; color:rgb(var(--mf-bone) / .82); text-shadow:0 1px 4px #000; white-space:nowrap; }
 #sf-touch-overlay .mf-reel-up { top:0; }
 #sf-touch-overlay .mf-reel-down { bottom:0; }
 #sf-touch-overlay .mf-reel .mf-reel-rail { position:absolute; right:4px; top:18px; bottom:18px; width:2px; background:rgb(var(--mf-bone) / .3); }
@@ -95,13 +99,28 @@
 #sf-touch-overlay .mf-beam-bloom { stroke:color-mix(in srgb, var(--mf-hand) 24%, transparent); stroke-width:9; stroke-linecap:round; }
 #sf-touch-overlay .mf-beam-core { stroke:var(--mf-hand-hot); stroke-width:1.6; stroke-linecap:round; stroke-dasharray:3 8; }
 #sf-touch-overlay .mf-beam-tip { fill:var(--mf-hand-hot); }
-/* the contextual DOCK key: the deck's verb shape (45-degree cut) in glass with amber ink — GUN keeps
-   the one amber field, so the screen never leads with two Lamp Keys at once */
-#sf-touch-overlay .mf-dock { position:absolute; z-index:6; right:calc(18px + var(--sf-safe-right,0px)); bottom:calc(18px + 100px * var(--mf-scale) + 14px + var(--sf-safe-bottom,0px)); isolation:isolate; display:inline-flex; align-items:center; min-height:50px; padding:0 26px 0 22px; border:0; background:none; color:var(--mf-hand-hot); pointer-events:auto; touch-action:manipulation; font:800 15px/1 var(--mf-face); font-stretch:125%; letter-spacing:.16em; text-transform:uppercase; animation:mf-key-in 260ms var(--mf-over) both; }
+/* BOOST: a tap latch above the left stick's landing area (the left thumb must return to the stick) */
+#sf-touch-overlay .mf-boost { position:absolute; z-index:6; left:calc(16px + var(--sf-safe-left,0px)); top:48%; box-sizing:border-box; width:calc(64px * var(--mf-scale)); height:calc(64px * var(--mf-scale)); min-width:44px; min-height:44px; display:grid; place-content:center; justify-items:center; gap:3px; padding:0; border:1px solid rgb(var(--mf-bone) / .4); border-radius:50%; background:color-mix(in srgb, var(--mf-void) 64%, transparent); color:rgb(var(--mf-bone)); pointer-events:auto; touch-action:manipulation; font:600 14px/1 var(--mf-face); font-stretch:100%; letter-spacing:.04em; text-transform:uppercase; }
+#sf-touch-overlay .mf-boost svg { width:calc(22px * var(--mf-scale)); height:calc(22px * var(--mf-scale)); fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+#sf-touch-overlay .mf-boost[data-on="1"] { background:var(--mf-hand); border-color:var(--mf-hand-hot); color:#1c1406; }
+#sf-touch-overlay .mf-boost:hover { border-color:rgb(var(--mf-bone) / .74); }
+/* the contextual DOCK key: the deck's verb shape (45-degree cut) in glass with amber ink, above the radar */
+#sf-touch-overlay .mf-dock { position:absolute; z-index:7; right:0; left:auto; top:calc(-52px * var(--mf-scale)); isolation:isolate; display:inline-flex; align-items:center; justify-content:center; min-height:50px; min-width:120px; padding:0 22px 0 18px; border:0; background:none; color:var(--mf-hand-hot); pointer-events:auto; touch-action:manipulation; font:800 15px/1 var(--mf-face); font-stretch:125%; letter-spacing:.12em; text-transform:uppercase; animation:mf-key-in 260ms var(--mf-over) both; }
 #sf-touch-overlay .mf-dock::before { content:''; position:absolute; inset:0; z-index:-1; background:color-mix(in srgb, var(--mf-void) 78%, transparent); clip-path:polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%); }
 #sf-touch-overlay .mf-dock:hover::before { background:color-mix(in srgb, var(--mf-void) 90%, transparent); }
 #sf-touch-overlay .mf-dock:active::before { background:var(--mf-hand); }
 #sf-touch-overlay .mf-dock:active { color:#1c1406; }
+/* ---- the portrait card: landscape is the only playable frame ---- */
+#sf-touch-overlay .mf-portrait { display:none; position:fixed; inset:0; z-index:1200; place-items:center; padding:calc(24px + var(--sf-safe-top,0px)) calc(24px + var(--sf-safe-right,0px)) calc(24px + var(--sf-safe-bottom,0px)) calc(24px + var(--sf-safe-left,0px)); background:var(--mf-void); color:rgb(var(--mf-bone)); pointer-events:auto; touch-action:none; }
+@media (orientation:portrait) {
+  :root[data-sf-mobile="1"][data-sf-phone="1"] #sf-touch-overlay .mf-portrait { display:grid; }
+}
+#sf-touch-overlay .mf-portrait-card { display:grid; justify-items:center; gap:24px; max-width:340px; text-align:center; }
+#sf-touch-overlay .mf-portrait-ship { width:min(64vw,260px); height:auto; overflow:visible; }
+#sf-touch-overlay .mf-portrait-hull { fill:rgb(var(--mf-bone) / .94); }
+#sf-touch-overlay .mf-portrait-wing { fill:rgb(var(--mf-bone) / .58); }
+#sf-touch-overlay .mf-portrait-plume { fill:var(--mf-hand); }
+#sf-touch-overlay .mf-portrait-title { margin:0; font:600 18px/1.4 var(--mf-body); font-stretch:100%; letter-spacing:.01em; color:rgb(var(--mf-bone)); }
 /* ---- the stick: an orrery that powers up under the thumb ---- */
 #sf-touch-overlay .mf-stick { position:absolute; left:0; top:0; width:0; height:0; pointer-events:none; --mf-r:74px; --mf-tint:226 220 206; --mf-approach:0; --mf-shift:0px; z-index:4; }
 #sf-touch-overlay .mf-stick-svg { position:absolute; width:calc(var(--mf-r) * 3.4); height:calc(var(--mf-r) * 3.4); left:calc(var(--mf-r) * -1.7); top:calc(var(--mf-r) * -1.7); overflow:visible; }
@@ -116,9 +135,9 @@
 #sf-touch-overlay .mf-boost-dash { fill:none; stroke:rgb(var(--mf-tint)); stroke-width:2.6; opacity:calc(.3 + .6 * var(--mf-approach)); }
 #sf-touch-overlay .mf-boost-bloom { fill:none; stroke:rgb(var(--mf-tint) / .3); stroke-width:11; opacity:0; vector-effect:non-scaling-stroke; }
 #sf-touch-overlay .mf-boost-lit { fill:none; stroke:rgb(var(--mf-tint)); stroke-width:3.4; opacity:0; vector-effect:non-scaling-stroke; }
-/* the circular label renders through the stick svg's 340-unit viewBox at 0.74 px/unit, so 16.5 units
-   is the smallest authoring that still renders >= 12px on screen (the 12px type floor) */
-#sf-touch-overlay .mf-micro text { font:600 16.5px var(--mf-face); letter-spacing:.18em; fill:rgb(var(--mf-bone) / .5); }
+/* the circular label renders through the stick svg's 340-unit viewBox at 0.74 px/unit, so 19 units
+   is the smallest authoring that still renders >= 14px on screen (the phone type rule) */
+#sf-touch-overlay .mf-micro text { font:600 19px var(--mf-face); letter-spacing:.18em; fill:rgb(var(--mf-bone) / .5); }
 #sf-touch-overlay .mf-dead { fill:none; stroke:rgb(var(--mf-bone) / .22); stroke-width:1.2; }
 #sf-touch-overlay .mf-brake { opacity:0; }
 #sf-touch-overlay .mf-brake path { fill:none; stroke:rgb(var(--mf-bone) / .9); stroke-width:3; stroke-linecap:round; stroke-linejoin:round; vector-effect:non-scaling-stroke; }
@@ -150,7 +169,7 @@
 #sf-touch-overlay .mf-stick[data-side="right"] .mf-readout { top:-30px; left:calc(var(--mf-r) * 1.62 + 8px); }
 #sf-touch-overlay .mf-stick[data-side="left"] .mf-readout { top:-30px; left:calc(var(--mf-r) * -1.62 - 188px); }
 #sf-touch-overlay .mf-num { font:250 40px/.86 var(--mf-numeral); font-stretch:100%; font-variant-numeric:tabular-nums lining-nums; letter-spacing:-.02em; color:rgb(var(--mf-tint)); }
-#sf-touch-overlay .mf-unit { font:600 12px/1 var(--mf-face); font-stretch:112%; font-style:normal; letter-spacing:.14em; text-transform:uppercase; color:rgb(var(--mf-bone) / .7); }
+#sf-touch-overlay .mf-unit { font:600 14px/1 var(--mf-face); font-stretch:112%; font-style:normal; letter-spacing:.1em; text-transform:uppercase; color:rgb(var(--mf-bone) / .7); }
 #sf-touch-overlay .mf-stick[data-boost="1"] .mf-num, #sf-touch-overlay .mf-stick[data-brake="1"] .mf-num { font:800 25px/1 var(--mf-face); font-stretch:125%; letter-spacing:.08em; }
 /* the first-run ghost: where a thumb will make the stick */
 #sf-touch-overlay .mf-ghost { position:absolute; left:23%; bottom:calc(108px + var(--sf-safe-bottom,0px)); width:0; height:0; pointer-events:none; animation:mf-breathe 3s ease-in-out infinite; }
@@ -159,7 +178,7 @@
 #sf-touch-overlay .mf-ghost .mf-edge-ring { stroke:rgb(var(--mf-bone) / .5); }
 #sf-touch-overlay .mf-ghost .mf-boost-dash { opacity:.4; }
 #sf-touch-overlay .mf-ghost-hand { fill:none; stroke:var(--mf-hand); stroke-width:2.6; stroke-linecap:round; vector-effect:non-scaling-stroke; }
-#sf-touch-overlay .mf-ghost-label { position:absolute; width:136px; left:-68px; top:52px; text-align:center; font:500 12px/1.3 var(--mf-body); font-stretch:100%; letter-spacing:.01em; color:rgb(var(--mf-bone) / .88); text-shadow:0 1px 5px #000; }
+#sf-touch-overlay .mf-ghost-label { position:absolute; width:168px; left:-84px; top:54px; text-align:center; font:500 14px/1.3 var(--mf-body); font-stretch:100%; letter-spacing:.01em; color:rgb(var(--mf-bone) / .88); text-shadow:0 1px 5px #000; }
 #sf-touch-overlay[data-lefty="1"] .mf-ghost { left:auto; right:23%; }
 /* ---- the wheel: an ORRERY radial menu opening inward from the handle ---- */
 #sf-touch-overlay .mf-wheel { position:absolute; inset:0; z-index:7; pointer-events:none; }
@@ -188,7 +207,7 @@
 #sf-touch-overlay .mf-nodes { position:absolute; inset:0; pointer-events:none; }
 #sf-touch-overlay .mf-node { position:absolute; pointer-events:auto; touch-action:none; transform:translate(-50%,-50%); width:var(--mf-node-size,56px); min-width:44px; aspect-ratio:1; display:grid; place-content:center; justify-items:center; gap:2px; padding:0; border:0; border-radius:50%; background:rgb(var(--mf-bone) / .075); color:rgb(var(--mf-bone) / .92); animation:mf-node-in 300ms var(--mf-over) both; animation-delay:calc(var(--i, 0) * 32ms + 70ms); transition:background 90ms linear, color 90ms linear; }
 #sf-touch-overlay .mf-node svg { width:28px; height:28px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
-#sf-touch-overlay .mf-node span { max-width:78px; font:600 12px/1.05 var(--mf-face); font-stretch:96%; letter-spacing:.01em; text-transform:uppercase; text-align:center; }
+#sf-touch-overlay .mf-node span { max-width:96px; font:600 14px/1.05 var(--mf-face); font-stretch:96%; letter-spacing:.01em; text-transform:uppercase; text-align:center; }
 /* hybrid devices still hover: the pointer's inspection light lifts what it is over, the pressed and
    selected states stay the stronger registers (snap feedback, never an easing) */
 #sf-touch-overlay .mf-node:hover { background:rgb(var(--mf-bone) / .16); }
@@ -199,16 +218,16 @@
 #sf-touch-overlay .mf-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); width:100%; pointer-events:auto; }
 /* the phone viewport is the condense case (ORRERY §3.4): tabs hold the width axis at 100 and a
    light track — NAVIGATION must fit its quarter of a 360px row without clipping */
-#sf-touch-overlay .mf-tab { position:relative; min-width:0; min-height:44px; padding:0 4px; border:0; background:none; touch-action:manipulation; font:600 12px/1 var(--mf-face); font-stretch:100%; letter-spacing:.04em; text-transform:uppercase; color:rgb(var(--mf-bone) / .64); text-shadow:0 1px 5px #000; }
+#sf-touch-overlay .mf-tab { position:relative; min-width:0; min-height:44px; padding:0 4px; border:0; background:none; touch-action:manipulation; font:600 14px/1 var(--mf-face); font-stretch:100%; letter-spacing:.03em; text-transform:uppercase; color:rgb(var(--mf-bone) / .64); text-shadow:0 1px 5px #000; }
 #sf-touch-overlay .mf-tab[aria-pressed="true"] { color:var(--mf-hand-hot); }
 #sf-touch-overlay .mf-tab[aria-pressed="true"]::after { content:''; position:absolute; left:7px; right:7px; bottom:7px; height:2px; background:var(--mf-hand); }
 #sf-touch-overlay .mf-pick { display:grid; justify-items:center; gap:3px; max-width:100%; padding:8px 18px 9px; text-align:center; background:color-mix(in srgb, var(--mf-void) 74%, transparent); }
 #sf-touch-overlay .mf-pick-name { font:800 18px/1 var(--mf-face); font-stretch:125%; letter-spacing:.05em; text-transform:uppercase; color:rgb(var(--mf-bone)); }
-#sf-touch-overlay .mf-wheel[data-choice="0"] .mf-pick-name { font-size:13px; letter-spacing:.16em; color:rgb(var(--mf-bone) / .72); }
-#sf-touch-overlay .mf-pick-text { font:500 13px/1.3 var(--mf-body); font-stretch:100%; color:rgb(var(--mf-bone) / .8); }
+#sf-touch-overlay .mf-wheel[data-choice="0"] .mf-pick-name { font-size:14px; letter-spacing:.16em; color:rgb(var(--mf-bone) / .72); }
+#sf-touch-overlay .mf-pick-text { font:500 14px/1.3 var(--mf-body); font-stretch:100%; color:rgb(var(--mf-bone) / .8); }
 #sf-touch-overlay .mf-wheel[data-orbit="1"] .mf-pick { padding:6px 14px; }
 #sf-touch-overlay .mf-wheel[data-orbit="1"] .mf-pick-name { font-size:16px; }
-#sf-touch-overlay .mf-wheel[data-orbit="1"] .mf-pick-text { font-size:12px; line-height:1.25; }
+#sf-touch-overlay .mf-wheel[data-orbit="1"] .mf-pick-text { font-size:14px; line-height:1.3; }
 #sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-wheel-art,
 #sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-pick,
 #sf-touch-overlay .mf-wheel[data-pinned="1"]:not([hidden]) ~ .mf-caption { display:none; }
@@ -222,7 +241,7 @@
 #sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-wheel-panel-head { display:flex; align-items:center; justify-content:space-between;
   gap:10px; padding:8px 12px; border-bottom:1px solid var(--dp-rule); font:720 17px/1.2 var(--mf-face); }
 #sf-touch-overlay .mf-wheel-close { min-height:44px; padding:5px 10px; border:1px solid var(--dp-rule); border-radius:4px;
-  background:var(--dp-metal-0); color:inherit; font:620 13px/1.2 var(--mf-face); }
+  background:var(--dp-metal-0); color:inherit; font:620 14px/1.2 var(--mf-face); }
 #sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-wheel-top { position:static; transform:none; width:auto; max-width:none;
   margin:0; padding:0 8px; justify-items:stretch; }
 #sf-touch-overlay .mf-wheel[data-pinned="1"] .mf-tabs { display:flex; flex-wrap:wrap; gap:0; justify-content:space-evenly; }
@@ -248,13 +267,13 @@
  }
  #sf-touch-overlay[data-lefty="1"] .mf-wheel-top { left:auto; right:calc(12px + var(--sf-safe-right,0px)); }
  #sf-touch-overlay .mf-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); overflow-wrap:anywhere; }
- #sf-touch-overlay .mf-tab { font-size:12px; font-stretch:90%; letter-spacing:0; }
+ #sf-touch-overlay .mf-tab { font-size:14px; font-stretch:90%; letter-spacing:0; }
  #sf-touch-overlay .mf-pick {
    box-sizing:border-box; width:100%; min-height:0; max-width:100%; padding:6px 10px; justify-self:start;
    overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; pointer-events:auto;
  }
  #sf-touch-overlay .mf-pick-name { font-size:14px; }
- #sf-touch-overlay .mf-pick-text { font-size:12px; line-height:1.25; }
+ #sf-touch-overlay .mf-pick-text { font-size:14px; line-height:1.3; }
  /* An active authority notice shares the clear column with the wheel caption. Reserve two
     bounded, scrollable rows below the tabs; neither the warning nor its copy is suppressed. */
  :root[data-sf-mobile-wheel="1"][data-sf-law-critical="1"] #sf-touch-overlay .mf-wheel-top {
@@ -274,7 +293,7 @@
  }
 }
 /* ---- toast, guide pill, guide dialog ---- */
-#sf-touch-overlay :is(.mf-toast, .mf-caption) { position:absolute; z-index:8; left:calc(14px + var(--sf-safe-left,0px)); bottom:calc(18px + 178px * var(--mf-scale) + var(--sf-safe-bottom,0px)); max-width:min(76vw,360px); pointer-events:none; padding:9px 16px 9px 20px; background:color-mix(in srgb, var(--mf-void) 84%, transparent); color:rgb(var(--mf-bone)); font:600 13px/1.3 var(--mf-face); font-stretch:106%; letter-spacing:.04em; text-align:left; animation:mf-key-in 220ms var(--mf-out) both; }
+#sf-touch-overlay :is(.mf-toast, .mf-caption) { position:absolute; z-index:8; left:calc(14px + var(--sf-safe-left,0px)); bottom:calc(18px + 178px * var(--mf-scale) + var(--sf-safe-bottom,0px)); max-width:min(76vw,360px); pointer-events:none; padding:9px 16px 9px 20px; background:color-mix(in srgb, var(--mf-void) 84%, transparent); color:rgb(var(--mf-bone)); font:600 14px/1.3 var(--mf-face); font-stretch:106%; letter-spacing:.03em; text-align:left; animation:mf-key-in 220ms var(--mf-out) both; }
 #sf-touch-overlay :is(.mf-toast, .mf-caption)::before { content:''; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--mf-hand); }
 #sf-touch-overlay .mf-caption {
   box-sizing:border-box; left:calc(14px + var(--sf-safe-left,0px)); right:calc(14px + var(--sf-safe-right,0px));
@@ -302,7 +321,7 @@
 @media (max-height:599px) and (min-aspect-ratio:1/1) {
   #sf-touch-overlay .mf-caption { bottom:calc(8px + var(--sf-safe-bottom,0px)); max-width:min(48vw,420px); }
 }
-#sf-touch-overlay .mf-guide-open { position:absolute; z-index:70; bottom:calc(58px + var(--sf-safe-bottom,0px)); right:calc(14px + var(--sf-safe-right,0px)); isolation:isolate; display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 18px 0 12px; border:0; border-radius:0; background:none; color:rgb(var(--mf-bone) / .92); pointer-events:auto; touch-action:manipulation; font:600 12px/1 var(--mf-face); font-stretch:112%; letter-spacing:.1em; text-transform:uppercase; }
+#sf-touch-overlay .mf-guide-open { position:absolute; z-index:70; bottom:calc(58px + var(--sf-safe-bottom,0px)); right:calc(14px + var(--sf-safe-right,0px)); isolation:isolate; display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 18px 0 12px; border:0; border-radius:0; background:none; color:rgb(var(--mf-bone) / .92); pointer-events:auto; touch-action:manipulation; font:600 14px/1 var(--mf-face); font-stretch:112%; letter-spacing:.08em; text-transform:uppercase; }
 #sf-touch-overlay .mf-guide-open::before { content:''; position:absolute; inset:0; z-index:-1; background:color-mix(in srgb, var(--mf-void) 80%, transparent); clip-path:polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
 #sf-touch-overlay .mf-guide-open svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
 .sf-mobile-guide { background:color-mix(in srgb, var(--dp-void,#05070a) 96%, transparent); color:var(--dp-ink,#e8e2d4); border:0; border-radius:0; max-width:min(520px,calc(100vw - 24px)); max-height:calc(100dvh - 36px); padding:22px 22px 20px; font:400 15px/1.5 var(--dp-face-body,"Instrument Sans",system-ui,sans-serif); overflow:auto; overscroll-behavior:contain; background-image:linear-gradient(var(--dp-ink,#e8e2d4) 0 0),linear-gradient(var(--dp-ink,#e8e2d4) 0 0),linear-gradient(var(--dp-ink,#e8e2d4) 0 0),linear-gradient(var(--dp-ink,#e8e2d4) 0 0),linear-gradient(var(--dp-ink,#e8e2d4) 0 0),linear-gradient(var(--dp-ink,#e8e2d4) 0 0),linear-gradient(var(--dp-ink,#e8e2d4) 0 0),linear-gradient(var(--dp-ink,#e8e2d4) 0 0); background-repeat:no-repeat; background-size:20px 1px,1px 20px,20px 1px,1px 20px,20px 1px,1px 20px,20px 1px,1px 20px; background-position:0 0,0 0,100% 0,100% 0,0 100%,0 100%,100% 100%,100% 100%; }
@@ -311,9 +330,9 @@
 .sf-mobile-guide .mg-list { list-style:none; margin:0 0 12px; padding:0; display:grid; gap:12px; }
 .sf-mobile-guide .mg-list li { display:grid; grid-template-columns:28px 1fr; gap:12px; align-items:start; }
 .sf-mobile-guide .mg-list svg { width:26px; height:26px; margin-top:2px; fill:none; stroke:color-mix(in srgb, var(--dp-ink,#e8e2d4) 78%, transparent); stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
-.sf-mobile-guide .mg-list b { display:block; margin-bottom:1px; font:700 12px/1.2 var(--dp-face-label,"Archivo",system-ui,sans-serif); font-stretch:112%; letter-spacing:.16em; text-transform:uppercase; color:var(--dp-ink,#e8e2d4); }
-.sf-mobile-guide .mg-note { margin:0 0 12px; color:color-mix(in srgb, var(--dp-ink,#e8e2d4) 66%, transparent); font-size:13px; }
-.sf-mobile-guide label { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; min-height:44px; font:600 12px/1.2 var(--dp-face-label,"Archivo",system-ui,sans-serif); font-stretch:112%; letter-spacing:.12em; text-transform:uppercase; color:color-mix(in srgb, var(--dp-ink,#e8e2d4) 82%, transparent); }
+.sf-mobile-guide .mg-list b { display:block; margin-bottom:1px; font:700 14px/1.2 var(--dp-face-label,"Archivo",system-ui,sans-serif); font-stretch:112%; letter-spacing:.16em; text-transform:uppercase; color:var(--dp-ink,#e8e2d4); }
+.sf-mobile-guide .mg-note { margin:0 0 12px; color:color-mix(in srgb, var(--dp-ink,#e8e2d4) 66%, transparent); font-size:14px; }
+.sf-mobile-guide label { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; min-height:44px; font:600 14px/1.2 var(--dp-face-label,"Archivo",system-ui,sans-serif); font-stretch:112%; letter-spacing:.12em; text-transform:uppercase; color:color-mix(in srgb, var(--dp-ink,#e8e2d4) 82%, transparent); }
 .sf-mobile-guide select, .sf-mobile-guide input[type="range"] { min-height:44px; font:500 15px var(--dp-face-body,"Instrument Sans",system-ui,sans-serif); max-width:58%; }
 /* 16px: iPhone Safari zooms the whole page when a select under 16px takes focus, and the deck keeps browser zoom on */
 .sf-mobile-guide select { background:color-mix(in srgb, var(--dp-ink,#e8e2d4) 8%, transparent); color:var(--dp-ink,#e8e2d4); border:0; padding:0 10px; font-size:16px; }
@@ -339,53 +358,65 @@ html.sf-reduce-motion #sf-touch-overlay *, html.sf-reduce-motion #sf-touch-overl
 @media (prefers-reduced-motion:reduce) { #sf-touch-overlay *, #sf-touch-overlay *::before, #sf-touch-overlay *::after { animation:none!important; transition:none!important; } }
 @media (forced-colors:active) { #sf-touch-overlay .mf-gun-field, .sf-mobile-guide .mg-ready::before { background:Highlight; } #sf-touch-overlay :is(.mf-edge-ring,.mf-r-edge,.mf-w-edge) { stroke:ButtonText; } }
 /* ---- phone sizing: shorter screens pull the deck in ---- */
-@media (max-width:600px) {
- #sf-touch-overlay .mf-buttons { right:calc(12px + var(--sf-safe-right,0px)); }
-}
 @media (max-width:360px) {
- #sf-touch-overlay .mf-tab { font-size:12px; letter-spacing:0; }
+ #sf-touch-overlay .mf-tab { font-size:14px; letter-spacing:0; }
  #sf-touch-overlay .mf-wheel[data-orbit="1"] .mf-pick { padding:4px 10px; }
  #sf-touch-overlay .mf-wheel[data-orbit="1"] .mf-pick-name { font-size:14px; }
- #sf-touch-overlay .mf-wheel[data-orbit="1"] .mf-pick-text { font-size:12px; line-height:1.2; }
+ #sf-touch-overlay .mf-wheel[data-orbit="1"] .mf-pick-text { font-size:14px; line-height:1.3; }
 }
-@media (max-height:500px) {
- #sf-touch-overlay .mf-buttons { bottom:calc(10px + var(--sf-safe-bottom,0px)); width:calc(146px * var(--mf-scale)); height:calc(86px * var(--mf-scale)); }
+@media (max-height:400px) and (orientation:landscape) {
+ #sf-touch-overlay .mf-arc { bottom:calc(200px + var(--sf-safe-bottom,0px)); gap:calc(6px * var(--mf-scale)); }
+ #sf-touch-overlay .mf-power { width:calc(46px * var(--mf-scale)); height:44px; }
+ #sf-touch-overlay .mf-edge { top:calc(-46px * var(--mf-scale)); }
+ #sf-touch-overlay .mf-buttons { bottom:calc(12px + var(--sf-safe-bottom,0px)); }
+ #sf-touch-overlay .mf-tether { bottom:calc(96px * var(--mf-scale)); width:calc(84px * var(--mf-scale)); height:calc(84px * var(--mf-scale)); }
  #sf-touch-overlay .mf-gun { width:calc(74px * var(--mf-scale)); height:calc(74px * var(--mf-scale)); }
- #sf-touch-overlay .mf-tether { width:calc(58px * var(--mf-scale)); height:calc(58px * var(--mf-scale)); }
- #sf-touch-overlay .mf-tether .mf-key-word { font-size:9.5px; }
- #sf-touch-overlay .mf-dock { bottom:calc(10px + 86px * var(--mf-scale) + 12px + var(--sf-safe-bottom,0px)); }
- #sf-touch-overlay .mf-reel { right:calc(12px + 146px * var(--mf-scale) + 12px + var(--sf-safe-right,0px)); bottom:calc(10px + 29px * var(--mf-scale) - 38px + var(--sf-safe-bottom,0px)); }
+ #sf-touch-overlay .mf-reel { bottom:calc(12px + 72px * var(--mf-scale) + var(--sf-safe-bottom,0px)); }
  #sf-touch-overlay .mf-speed b { font-size:20px; }
  #sf-touch-overlay .mf-status { gap:6px; }
- #sf-touch-overlay .mf-edge { bottom:calc(10px + 86px * var(--mf-scale) + 78px + var(--sf-safe-bottom,0px)); height:max(64px,calc(88px * var(--mf-scale) - var(--sf-safe-bottom,0px))); }
  #sf-touch-overlay .mf-ghost { bottom:calc(96px + var(--sf-safe-bottom,0px)); }
  #sf-touch-overlay .mf-ghost svg { width:88px; height:88px; left:-44px; top:-44px; }
  #sf-touch-overlay .mf-ghost-label { top:46px; }
 }
-#sf-touch-overlay[data-layout="compact"] .mf-buttons { bottom:calc(8px + var(--sf-safe-bottom,0px)); right:calc(10px + var(--sf-safe-right,0px)); transform:scale(.86); transform-origin:100% 100%; }
-/* ---- left hand: the cluster, handle, reel and dock mirror to the left edge ---- */
-#sf-touch-overlay[data-lefty="1"] .mf-buttons { right:auto; left:calc(16px + var(--sf-safe-left,0px)); }
-#sf-touch-overlay[data-lefty="1"][data-layout="compact"] .mf-buttons { transform-origin:0 100%; }
+/* compact pulls the whole deck toward its corner without changing the grammar */
+#sf-touch-overlay[data-layout="compact"] .mf-arc { transform:scale(.9); transform-origin:100% 100%; }
+#sf-touch-overlay[data-layout="compact"] .mf-buttons { transform:scale(.9); transform-origin:100% 100%; }
+#sf-touch-overlay[data-layout="compact"] .mf-boost { transform:scale(.9); transform-origin:0 50%; }
+/* ---- left hand: the whole grammar mirrors; Pause stays top right ---- */
+#sf-touch-overlay[data-lefty="1"] .mf-arc { right:auto; left:calc(60px + var(--sf-safe-left,0px)); }
+#sf-touch-overlay[data-lefty="1"] .mf-edge { left:0; right:auto; }
+#sf-touch-overlay[data-lefty="1"] .mf-buttons { right:auto; left:calc(144px + var(--sf-safe-left,0px)); }
 #sf-touch-overlay[data-lefty="1"] .mf-gun { right:auto; left:0; }
-#sf-touch-overlay[data-lefty="1"] .mf-tether { left:auto; right:0; }
-#sf-touch-overlay[data-lefty="1"] .mf-dock { right:auto; left:calc(18px + var(--sf-safe-left,0px)); }
-#sf-touch-overlay[data-lefty="1"] .mf-reel { right:auto; left:calc(16px + 160px * var(--mf-scale) + 12px + var(--sf-safe-left,0px)); }
+#sf-touch-overlay[data-lefty="1"] .mf-tether { right:auto; left:0; }
+#sf-touch-overlay[data-lefty="1"] .mf-boost { left:auto; right:calc(16px + var(--sf-safe-right,0px)); }
+#sf-touch-overlay[data-lefty="1"] .mf-dock { left:0; right:auto; }
+#sf-touch-overlay[data-lefty="1"] .mf-reel { right:auto; left:calc(144px + 104px * var(--mf-scale) + 10px + var(--sf-safe-left,0px)); }
 #sf-touch-overlay[data-lefty="1"] .mf-reel > i { right:auto; left:14px; }
 #sf-touch-overlay[data-lefty="1"] .mf-reel .mf-reel-rail { right:auto; left:4px; }
 #sf-touch-overlay[data-lefty="1"] .mf-reel-rail::before { right:auto; left:0; }
 #sf-touch-overlay[data-lefty="1"] .mf-reel-bead { right:auto; left:-5px; }
-#sf-touch-overlay[data-lefty="1"] .mf-edge { right:auto; left:var(--sf-safe-left,0px); }
-#sf-touch-overlay[data-lefty="1"] .mf-edge::before { inset:-8px -18px -8px -2px; }
-#sf-touch-overlay[data-lefty="1"] .mf-edge-art { transform:scaleX(-1); }
-#sf-touch-overlay[data-lefty="1"] .mf-edge-word { left:auto; right:calc(17px * var(--mf-scale)); transform:translateY(-50%); }
 #sf-touch-overlay[data-lefty="1"] .mf-toast { left:auto; right:calc(14px + var(--sf-safe-right,0px)); text-align:right; }
 #sf-touch-overlay[data-lefty="1"] .mf-toast::before { left:auto; right:0; }
+/* The phone radar lives at the bottom-right; the fighting controls sit inboard of it. The desktop
+   Chart/Survey keys beside the scope are not thumb-reachable and leave the glass on phones. */
+@media (orientation:landscape) {
+ html:root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body #hud#hud .sf-rightdock {
+   top:auto!important; bottom:calc(12px + var(--sf-safe-bottom,0px))!important;
+   right:calc(8px + var(--sf-safe-right,0px))!important; align-items:flex-end;
+ }
+}
+html:root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body #hud#hud .sf-flight-chart__footer { display:none!important; }
+/* The objective line is the tap target for its details sheet: keep the invisible control inside it
+   (the bench found DETAILS measuring outside the frame when the tracker's position was inherited). */
+html:root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body #hud#hud .sf-mission-tracker { position:relative!important; }
+html:root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body #hud#hud .sf-mt-details-button {
+  position:absolute!important; inset:0!important; width:auto!important; height:auto!important;
+  margin:0!important; transform:none!important;
+}
 
-/* Landscape phone: short and wide. The title and pause stand as two columns (name left, verbs right, each scrolling on its own). */
+/* Landscape phone: the title composition is owned by mobileScreenLayouts (two columns); only the
+   wordmark needs a height-aware cap here. */
 @media (max-height:520px) and (min-width:560px) {
- :root[data-sf-mobile="1"] #screens#screens > :is(.of-title.orr-title--phone,.of-pause.orr-pause--phone) { grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important; grid-template-rows:minmax(0,1fr) auto!important; grid-template-areas:"head body" "foot foot"!important; column-gap:24px; }
- :root[data-sf-mobile="1"] #screens#screens > :is(.of-title.orr-title--phone,.of-pause.orr-pause--phone) > .dp-frame__head { align-self:center; }
- :root[data-sf-mobile="1"] #screens#screens > :is(.of-title.orr-title--phone,.of-pause.orr-pause--phone) > .dp-frame__body { align-self:center; max-height:calc(100dvh - 70px); overflow-y:auto!important; }
  :root[data-sf-mobile="1"] #screens#screens > .of-title.orr-title--phone .dp-logotype { font-size:clamp(26px,5.2vw,46px)!important; max-width:100%!important; }
 }
 @media (max-width:960px), (max-height:540px) and (pointer:coarse) {
@@ -406,7 +437,7 @@ html.sf-reduce-motion #sf-touch-overlay *, html.sf-reduce-motion #sf-touch-overl
  :root[data-sf-mobile="1"] #screens#screens :is(.sf-back,.gm-close)::after { content:none!important; display:none!important; }
  /* New Game: the hull yard has no ring to stand on in a phone's width, so its three hulls become a row of choices */
  :root[data-sf-mobile="1"] #screens .orr-newgame .orr-turntable { position:static!important; display:block!important; grid-column:1!important; pointer-events:auto!important; z-index:auto!important; height:auto!important; margin:14px 0 0!important; }
- :root[data-sf-mobile="1"] #screens .orr-newgame .orr-turntable::before { content:"Start as"; display:block; margin-bottom:4px; font:600 12px/1 var(--dp-face-label,"Archivo",system-ui,sans-serif); font-stretch:112%; letter-spacing:.18em; text-transform:uppercase; color:rgb(232 226 212 / .62); }
+ :root[data-sf-mobile="1"] #screens .orr-newgame .orr-turntable::before { content:"Start as"; display:block; margin-bottom:4px; font:600 14px/1 var(--dp-face-label,"Archivo",system-ui,sans-serif); font-stretch:112%; letter-spacing:.18em; text-transform:uppercase; color:rgb(232 226 212 / .62); }
  :root[data-sf-mobile="1"] #screens .orr-newgame .orr-turntable > svg, :root[data-sf-mobile="1"] #screens .orr-newgame .orr-turntable .orr-turntable__art, :root[data-sf-mobile="1"] #screens .orr-newgame .orr-yard__model { display:none!important; }
  :root[data-sf-mobile="1"] #screens .orr-newgame .orr-turntable > .orr-turntable__row { position:static!important; display:flex!important; gap:6px; justify-content:space-between; inset:auto!important; }
  :root[data-sf-mobile="1"] #screens .orr-newgame .orr-turntable > .orr-turntable__row > li { position:static!important; transform:none!important; left:auto!important; top:auto!important; flex:1 1 0; min-width:0; text-align:center; opacity:1!important; }
@@ -439,7 +470,8 @@ html.sf-reduce-motion #sf-touch-overlay *, html.sf-reduce-motion #sf-touch-overl
  html:root[data-sf-mobile="1"] body #screens#screens > .screen.orr-newgame > footer.sf-ng-footer { order:4; position:sticky; bottom:0; z-index:5; background:linear-gradient(0deg,rgb(7 8 10 / .96) 80%,rgb(7 8 10 / 0)); padding-bottom:max(8px,env(safe-area-inset-bottom)); }
  html:root[data-sf-mobile="1"] body #screens#screens > .screen.orr-newgame > .k-fine { order:5; }
  /* keyboard legends mean nothing under a thumb */
- :root[data-sf-mobile="1"] .screen :is(.dp-kbd,.sf-pause-foot__keys,.sf-pause-key,.sf-pause-key-verb) { display:none!important; }
+ :root[data-sf-mobile="1"] .screen :is(.dp-kbd,.sf-pause-foot__keys,.sf-pause-key,.sf-pause-key-verb,.of-title-fs__key) { display:none!important; }
+ :root[data-sf-mobile="1"] .screen kbd { display:none!important; }
  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #gl-canvas { touch-action:none; }
  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] :is(.sf-prail,.sf-leftstack,.orr-hud-cluster,.sf-overview,.sf-target) { display:none!important; }
  /* the deck has its own DOCK key, so the keyboard-worded prompt goes; alerts and the travel tape clear the status strip */
@@ -467,7 +499,7 @@ html.sf-reduce-motion #sf-touch-overlay *, html.sf-reduce-motion #sf-touch-overl
  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #toasts .sf-toast--info .sf-toast__text { flex:1; min-width:0; white-space:normal; overflow-wrap:anywhere; }
  /* Receipts remain information, so a touch through their text still starts the flight stick. */
  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] :is(#toasts,#toasts *) { pointer-events:none!important; }
- :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #toasts .sf-toast__action { pointer-events:auto!important; min-width:44px; min-height:44px; padding:4px 8px; font-size:12px; }
+ :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #toasts .sf-toast__action { pointer-events:auto!important; min-width:44px; min-height:44px; padding:4px 8px; font-size:14px; }
  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #hud :is(.sf-contact-hail__button,.sf-comm-backlog-btn) { min-height:40px; min-width:60px; pointer-events:auto; }
  /* MOB-02: the approach tape keeps its seat under the objective line but caps its desktop width —
     the 264px plate is the largest single furniture rect in landscape. */
@@ -485,7 +517,7 @@ html.sf-reduce-motion #sf-touch-overlay *, html.sf-reduce-motion #sf-touch-overl
  }
  /* Ordinary flight's camera/Circuits keys are a narrow rail under Pause, clear of the ship scales.
     Authored races keep their map and readings in a compact central instrument. */
- :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #race-tape { font:500 12px/1.3 var(--dp-face-body,"Instrument Sans",system-ui,sans-serif); background:color-mix(in srgb, var(--dp-void,#05070a) 76%, transparent); padding:6px; }
+ :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #race-tape { font:500 14px/1.3 var(--dp-face-body,"Instrument Sans",system-ui,sans-serif); background:color-mix(in srgb, var(--dp-void,#05070a) 76%, transparent); padding:6px; }
  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #race-tape .race-tape-actions { gap:4px; }
  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #race-tape .race-tape-actions .k-word { min-height:44px; border:0; border-bottom:1px solid rgb(232 226 212 / .25); padding:4px 6px; font:inherit; }
  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #race-tape[data-compact="true"] .race-tape-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }

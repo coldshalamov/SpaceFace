@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { createGameState } from './core/gameState.js';
 import { clearEntityRuntime } from './core/entity.js';
-import { bootstrapProfileSettingsBeforeRegistry } from './core/graphicsProfileBootstrap.js';
+import { bootstrapProfileSettingsBeforeRegistry, publishChosenPhoneProfile } from './core/graphicsProfileBootstrap.js';
 import { createBus } from './core/eventBus.js';
 import { resolveSimLaneFlags, createSimLaneRuntime } from './core/simLaneMain.js';
 import { startLoop } from './core/loop.js';
@@ -277,6 +277,11 @@ async function boot() {
       },
     });
     bootMark('registry-init-done', `${bootInitMetrics?.initialized?.length ?? '?'} systems`);
+    // A fresh phone chose its fixed picture before the renderer read settings. Persist that one
+    // choice now that the save owner is listening, so the next boot reads it instead of choosing
+    // again; everything afterwards belongs to Settings → Video. (Boot never rewrites an existing
+    // profile: only a profile with no stored video can reach the emit.)
+    publishChosenPhoneProfile(state, bus);
     // The shell's normal close waits for the existing exit-save owner and queued mirrors.
     window.spacefaceShell?.onPrepareQuit?.(async () => {
       const owner = ctx.registry?.get?.('save');

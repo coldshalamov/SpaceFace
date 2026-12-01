@@ -186,11 +186,11 @@ function pinWheel(w, bank = 0) {
 }
 const wheelOpen = w => w.q('.mf-wheel').hidden === false;
 
-test('a touch pilot can tap Powers, Flight, then Scan to request a scanner pulse', () => {
+test('a touch pilot can open More, pick Flight, then Scan to request a scanner pulse', () => {
   const w = mount();
   try {
     const powers = w.q('.mf-edge');
-    assert.match(powers.getAttribute('aria-label'), /^Powers:/);
+    assert.match(powers.getAttribute('aria-label'), /^All powers:/);
     w.finger.down(1, 366, 470, powers);
     w.finger.up(1, 366, 470, powers);
     assert.equal(wheelOpen(w), true);
@@ -318,7 +318,7 @@ for (const [name, interrupt] of [
   });
 }
 
-test('a cancelled wheel gesture closes the wheel and requests nothing', () => {
+test('a tap in open space puts the More panel away and flies on in one touch', () => {
   const w = mount();
   try {
     const edge = w.q('.mf-edge');
@@ -326,12 +326,18 @@ test('a cancelled wheel gesture closes the wheel and requests nothing', () => {
     assert.equal(wheelOpen(w), true);
     assert.equal(w.doc.documentElement.dataset.sfMobileWheel, '1');
     assert.equal(edge.getAttribute('aria-expanded'), 'true');
-    w.finger.move(3, 300, 470, edge); // over a power
-    w.finger.cancel(3, 300, 470, edge);
+    // A thumb inside the panel is the panel's; a contact in open space closes it and becomes flight.
+    const panel = w.q('.mf-wheel-panel');
+    w.finger.down(4, 200, 300, panel);
+    assert.equal(wheelOpen(w), true, 'the panel keeps its own touches');
+    w.finger.up(4, 200, 300, panel);
+    w.finger.down(5, 40, 620);
     assert.equal(wheelOpen(w), false);
     assert.equal(w.doc.documentElement.dataset.sfMobileWheel, '0');
     assert.equal(edge.getAttribute('aria-expanded'), 'false');
-    assert.deepEqual(w.calls.activate, [], 'a cancelled touch is never a request');
+    assert.ok(w.model.stick, 'the closing touch flies');
+    assert.deepEqual(w.calls.activate, [], 'no power was requested');
+    w.finger.up(5, 40, 620);
     assert.equal(w.model.pointers.size, 0);
   } finally { w.dispose(); }
 });
@@ -389,15 +395,15 @@ test('the iPhone browser bar relays out a pinned wheel without losing the other 
   } finally { w.dispose(); }
 });
 
-test('swiping to the seventh portrait power requests Gyre while flight stays held', () => {
+test('the More panel carries the seventh power and the other thumb keeps flying', () => {
   const w = mount({ height: 664 });
   try {
-    w.finger.down(1, 100, 520);
+    w.finger.down(1, 40, 520);
     const edge = w.q('.mf-edge');
     w.finger.down(2, 366, 360, edge);
+    assert.equal(wheelOpen(w), true);
     const gyre = w.q('.mf-nodes').children[6];
-    const x = Number.parseFloat(gyre.style.left), y = Number.parseFloat(gyre.style.top);
-    w.finger.move(2, x, y, edge); w.finger.up(2, x, y, edge);
+    gyre.click();
     assert.deepEqual(w.calls.activate, ['gyreSnare']);
     assert.equal(wheelOpen(w), false); assert.ok(w.model.stick, 'the other thumb keeps flying');
   } finally { w.dispose(); }

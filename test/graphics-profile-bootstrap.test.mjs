@@ -9,6 +9,7 @@ import {
   SHADOWS_DEFAULT_VERSION,
   bootstrapProfileSettingsBeforeRegistry,
   mergeProfileSettings,
+  publishChosenPhoneProfile,
   readProfileSettings,
 } from '../src/core/graphicsProfileBootstrap.js';
 
@@ -21,25 +22,70 @@ function storageWith(raw) {
   };
 }
 
-test('fresh phone profiles use High performance in Auto before the renderer starts', () => {
-  const phone = { navigator: { userAgent: 'iPhone' } };
+const phoneEnvironment = {
+  navigator: { userAgent: 'iPhone', maxTouchPoints: 5 },
+  innerWidth: 390,
+  innerHeight: 844,
+  matchMedia: (query) => ({ matches: query === '(pointer: coarse)' }),
+};
+
+test('fresh phone profiles use the fixed Phone picture before the renderer starts', () => {
   const storage = storageWith(null);
   const state = createGameState(1);
-  bootstrapProfileSettingsBeforeRegistry(state, storage, phone);
+  bootstrapProfileSettingsBeforeRegistry(state, storage, phoneEnvironment);
+  assert.equal(state.settings.video.qualityPreset, 'phone');
+  assert.equal(state.settings.video.qualityMode, 'manual',
+    'the phone picture is chosen once; Auto frame-time policy cannot drift it at runtime');
+  assert.equal(state.settings.video.renderScale, 0.7);
+  assert.equal(state.settings.video.frameCap, 30, 'a fixed 30 fps cadence');
+  assert.equal(state.settings.video.bloom, true);
+  assert.equal(state.settings.video.bloomLevels, 1, 'the cheap bloom chain');
+  assert.equal(state.settings.video.particleQuality, 'low');
+  assert.equal(state.settings.video.shadows, false);
+  assert.equal(state.settings.video.pixelRatioCap, 1);
+  assert.equal(storage.writes(), 0);
+});
+
+test('a mobile context that is not phone-sized keeps the Automatic high-performance posture', () => {
+  const tablet = { navigator: { userAgent: 'Android', maxTouchPoints: 5 }, innerWidth: 1024, innerHeight: 768,
+    matchMedia: (query) => ({ matches: query === '(pointer: coarse)' }) };
+  const state = createGameState(2);
+  bootstrapProfileSettingsBeforeRegistry(state, storageWith(null), tablet);
   assert.equal(state.settings.video.qualityPreset, 'low');
   assert.equal(state.settings.video.qualityMode, 'auto');
   assert.equal(state.settings.video.frameCap, 0,
     'an Auto posture writes no explicit frame cap: the presentation governor picks 30 or 60');
-  assert.equal(state.settings.video.renderScale, 1);
-  assert.equal(storage.writes(), 0);
+
+  const uaOnly = createGameState(3);
+  bootstrapProfileSettingsBeforeRegistry(uaOnly, storageWith(null), { navigator: { userAgent: 'iPhone' } });
+  assert.equal(uaOnly.settings.video.qualityPreset, 'low',
+    'a UA-only mobile hint without a coarse pointer/size keeps the old mobile posture');
+});
+
+test('a fresh phone choice is published once to the save owner', () => {
+  const state = createGameState(1);
+  bootstrapProfileSettingsBeforeRegistry(state, storageWith(null), phoneEnvironment);
+  const events = [];
+  const bus = { emit: (...args) => events.push(args) };
+  assert.equal(publishChosenPhoneProfile(state, bus, storageWith(null)), true);
+  assert.deepEqual(events, [['settings:changed', { section: 'video', key: 'qualityPreset', value: 'phone' }]]);
+
+  const stored = storageWith(JSON.stringify({ settings: { video: { qualityPreset: 'phone' } } }));
+  assert.equal(publishChosenPhoneProfile(state, bus, stored), false,
+    'a profile that already stores a video choice is never rewritten by boot');
+  assert.equal(events.length, 1);
+
+  const desktop = createGameState(2);
+  bootstrapProfileSettingsBeforeRegistry(desktop, storageWith(null), {});
+  assert.equal(publishChosenPhoneProfile(desktop, bus, storageWith(null)), false);
+  assert.equal(events.length, 1);
 });
 
 test('phone bootstrap keeps a saved video profile and desktop keeps Balanced', () => {
-  const phone = { navigator: { userAgent: 'Android' } };
   const raw = JSON.stringify({ settings: { video: { qualityPreset: 'high', qualityMode: 'manual', frameCap: 0 } } });
   const storage = storageWith(raw);
   const saved = createGameState(1);
-  bootstrapProfileSettingsBeforeRegistry(saved, storage, phone);
+  bootstrapProfileSettingsBeforeRegistry(saved, storage, phoneEnvironment);
   assert.equal(saved.settings.video.qualityPreset, 'high');
   assert.equal(saved.settings.video.qualityMode, 'manual');
   assert.equal(saved.settings.video.frameCap, 0);

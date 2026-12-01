@@ -161,6 +161,13 @@ test('mobile boost is part of the resolved action snapshot shipped to the worker
  f.model.end(1,220,200,200,true);f.touch.tick(1/60,f.state,f.host);
  assert.equal(f.touch.mobile.frame.actions.boost,false);
 });
+test('the Boost key latches without a stick and cancels on a lost contact',()=>{
+ const m=new MobileGestures();assert.equal(m.toggleBoost(),true);
+ assert.equal(tick(m).flight.boost,true,'the key burns even with the thumb off the stick');
+ m.begin(1,'stick',100,200,0,70);m.move(1,150,200,40);
+ assert.equal(tick(m).flight.boost,true,'the latch and the stick coexist');
+ m.reset();assert.equal(tick(m).flight.boost,false,'a cleared deck puts the burn out');
+});
 test('mobile time toggle clears on modal and cannot fire when resumed',()=>{
  const f=fixture();f.touch.mobile.activate({id:'bulletTime',kind:'toggle'});f.touch.tick(1/60,f.state,f.host);
  assert.equal(f.host._held(f.state,'bulletTime'),true);f.state.ui.screenStack=['pause'];f.touch.tick(1/60,f.state,f.host);

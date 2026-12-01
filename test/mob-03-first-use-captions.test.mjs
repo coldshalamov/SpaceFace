@@ -207,7 +207,7 @@ test('MOB-03: First-use captions appear for each control and show once per playe
     // 1. GUN: Hold: fire · drag: aim
     w.finger.down(1, 330, 718, w.q('.mf-gun'));
     assert.equal(caption.hidden, false, 'gun touch shows caption');
-    assert.equal(caption.textContent, 'Hold: fire · drag: aim');
+    assert.equal(caption.textContent, 'Right side: hold to fire · drag to aim');
     w.finger.up(1, 330, 718, w.q('.mf-gun'));
 
     // Gun touch again: does not show again
@@ -219,7 +219,7 @@ test('MOB-03: First-use captions appear for each control and show once per playe
     // 2. TETHER: Tap: grab / cut · hold + slide: reel
     w.finger.down(3, 221, 787, w.q('.mf-tether'));
     assert.equal(caption.hidden, false, 'tether touch shows caption');
-    assert.equal(caption.textContent, 'Tap: grab / cut · hold + slide: reel');
+    assert.equal(caption.textContent, 'Tap: latch / throw · hold + slide: reel');
     w.finger.up(3, 221, 787, w.q('.mf-tether'));
 
     // Tether touch again: does not show again
@@ -231,7 +231,7 @@ test('MOB-03: First-use captions appear for each control and show once per playe
     // 3. POWERS handle: Swipe in: pick a power
     w.finger.down(5, 366, 470, w.q('.mf-edge'));
     assert.equal(caption.hidden, false, 'powers handle touch shows caption');
-    assert.equal(caption.textContent, 'Swipe in: pick a power');
+    assert.equal(caption.textContent, 'Tap a power: Pull · Shove · Pin · Bomb · Plow');
     w.finger.up(5, 366, 470, w.q('.mf-edge'));
 
     // Powers handle touch again: does not show again
@@ -246,7 +246,7 @@ test('MOB-03: First-use captions appear for each control and show once per playe
     caption.hidden = true;
     w.finger.move(7, 150, 560, w.canvas);
     assert.equal(caption.hidden, false, 'first stick drag shows caption');
-    assert.equal(caption.textContent, 'Push to the ring: boost · hold still: brake');
+    assert.equal(caption.textContent, 'Left side: drag to fly · hold still: brake');
     w.finger.up(7, 150, 560, w.canvas);
 
     // Stick drag again: does not show again

@@ -14,6 +14,21 @@ export function isMobileRenderContext(environment = globalThis) {
   }
 }
 
+/** A phone: a coarse pointer on a screen whose short side is phone-sized. Screen size is in CSS
+ *  pixels so a HiDPI handset (390x844 at DPR 3) is a phone while a 1024x768 tablet is not. */
+export function isPhoneRenderContext(environment = globalThis) {
+  try {
+    if (typeof environment.matchMedia !== 'function') return false;
+    if (environment.matchMedia('(pointer: coarse)').matches !== true) return false;
+    const width = Number(environment.innerWidth) || 0;
+    const height = Number(environment.innerHeight) || 0;
+    const shortSide = Math.min(width, height);
+    return shortSide > 0 && shortSide <= 600;
+  } catch {
+    return false;
+  }
+}
+
 export function classifyRenderCapabilityProfile(input = {}) {
   const renderer = String(input.renderer || '');
   const vendor = String(input.vendor || '');

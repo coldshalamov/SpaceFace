@@ -25,6 +25,10 @@ export class MobileGestures {
     this.pointers = new Map(); this.stick = null; this.wheel = null; this.wheelPage = 0;
     this.pulses = []; this.sampled = {}; this.toggle = {}; this.flickS = 0; this.flick = null;
     this.activity = false; this.cancelSerial = 0; this.cancelledRoles = new Set();
+    // The Boost key above the left stick is a tap latch: the left thumb has to come back to the
+    // stick, so holding a button with it would stop the turn. The stick's own past-the-ring boost
+    // stays as the thumb-down gesture; either one lights the same flight.boost.
+    this.boostLatch = false;
     // Two open-space thumbs ('stick' plus the 'pinch' candidate) armed by their landing distance;
     // once they change that distance past PINCH_GESTURE_MIN_PX the pair owns the camera's zoom.
     this.pinch = null;     // { a, b, d0 } — the live gesture: pointer ids and the armed distance
@@ -99,6 +103,8 @@ export class MobileGestures {
     s.boost = false; s.beyondS = 0; s.heldS = 0;
   }
   pulse(action) { if (typeof action === 'string' && this.pulses.length < 32) this.pulses.push(action); }
+  /** The Boost key's latch. Returns the new state. */
+  toggleBoost() { this.boostLatch = !this.boostLatch; this.activity = true; return this.boostLatch; }
   held(role) { return [...this.pointers.values()].some(p => p.role === role); }
   /** Live finger separation of the active pinch pair; null unless a pinch is live. */
   pinchDistance() {
@@ -108,7 +114,7 @@ export class MobileGestures {
   }
   reset() {
     this.pointers.clear(); this.stick = null; this.wheel = null; this.pulses.length = 0;
-    this.sampled = {}; this.toggle = {}; this.flickS = 0; this.flick = null;
+    this.sampled = {}; this.toggle = {}; this.flickS = 0; this.flick = null; this.boostLatch = false;
     this.pinch = null; this.pinchBase = null;
     this.cancelSerial++; this.activity = true; this.cancelledRoles.clear();
   }
@@ -129,7 +135,7 @@ export class MobileGestures {
     }
     this.sampled = actions;
     const p = this.stick;
-    let flight = { x: 0, y: 0, magnitude: 0, raw: 0, boost: false, brake: false, active: false };
+    let flight = { x: 0, y: 0, magnitude: 0, raw: 0, boost: this.boostLatch, brake: false, active: false };
     if (p && !this.pinch) {
       const shaped = shapeStick(p.x - p.ox, p.y - p.oy, p.radius, p.boost);
       p.heldS += step;
@@ -137,7 +143,7 @@ export class MobileGestures {
         p.beyondS += step;
         if (p.beyondS * 1000 >= TUNING.boostDwellMs) p.boost = true;
       } else { p.beyondS = 0; p.boost = false; }
-      flight = { ...shaped, active: true, boost: p.boost,
+      flight = { ...shaped, active: true, boost: p.boost || this.boostLatch,
         brake: shaped.raw <= TUNING.deadzone && p.heldS * 1000 >= TUNING.brakeDwellMs };
     } else if (this.flickS > 0 && this.flick) {
       flight = { ...this.flick, magnitude: 1, boost: true, brake: false, active: true, flick: true };

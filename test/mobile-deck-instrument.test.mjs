@@ -363,16 +363,20 @@ test('portrait Powers keeps its target, label, and touch-through receipt policy'
   assert.match(MOBILE_CSS, /#toasts,#toasts \*/);
   assert.doesNotMatch(value(portraitReceipt, 'overflow-y'), /hidden/);
 });
-test('portrait Powers restyling preserves its existing accessible tap, swipe, dismiss and edge gestures', () => {
+test('the phone deck keeps the twin-stick grammar and its accessible doors', () => {
   const view=readFileSync(new URL('../src/systems/mobile/view.js',import.meta.url),'utf8');
-  assert.match(view, /class="mf-edge" aria-label="Powers: swipe inward to select, or tap to open"/);
-  assert.match(view, /<span class="mf-edge-word">Powers<\/span>/);
-  assert.match(view, /aria-hidden="true" focusable="false"/);
+  // The lead's layout: five fighting powers on the arc, a Line above the gun thumb, Boost by the stick.
+  assert.match(view, /ARC_POWER_IDS = Object\.freeze\(\['pull', 'shove', 'pin', 'bomb', 'rig'\]\)/);
+  assert.match(view, /data-power="\$\{power\.id\}"/);
+  assert.match(view, /class="mf-arc" role="group" aria-label="Powers"/);
+  assert.match(view, /<span class="mf-key-word">Line<\/span>/);
+  assert.match(view, /class="mf-boost"/);
+  assert.match(view, /class="mf-edge" aria-label="All powers: open the full control panel" aria-expanded="false"/);
   assert.match(view, /edge\.setAttribute\('aria-expanded', 'true'\)/);
   assert.match(view, /edge\.setAttribute\('aria-expanded', 'false'\)/);
-  assert.match(view, /listen\(edge, 'click'/);
-  assert.match(view, /e\.code === 'Escape'.*closeWheel\(\)/);
-  assert.match(view, /else if \(!ended\.moved\) \{ pinned = true; openWheel\(\); \}/);
-  assert.match(view, /magnet === 'wheel' \|\| inEdgeZone\(e\.clientX, e\.clientY\)/);
-  assert.ok(view.indexOf('target.closest?.(NO_FLY_SELECTOR)')<view.indexOf("magnet === 'wheel'"), 'radar is excluded before the intentional edge gesture');
+  assert.match(view, /Turn your phone sideways to fly/);
+  assert.match(view, /class="mf-portrait"/);
+  // The zone split: left 40% flies, the right side aims and fires.
+  assert.match(view, /const LEFT_ZONE = 0\.4/);
+  assert.match(view, /role = inLeft \? \(model\.stick \? 'pinch' : 'stick'\) : 'fire'/);
 });

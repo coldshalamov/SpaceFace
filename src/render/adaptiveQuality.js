@@ -187,6 +187,34 @@ export const ADAPTIVE_QUALITY_TIERS = Object.freeze({
     postFx: true,
     sharpen: false,
   }),
+  // A phone is a fixed picture, chosen once at boot (owner rule 2026-11-30: no runtime quality
+  // switching). 0.7 render scale keeps a 360–430 pt screen's fill cost inside a phone GPU's
+  // budget, one bloom level is the cheap authored chain, reduced particles and no sun shadows
+  // carry the rest, and the 30 fps cap is the cadence lever. Coarse pointer + a short side under
+  // 600 px selects it on a fresh profile; Settings → Video can choose another picture afterwards.
+  phone: Object.freeze({
+    id: 'phone',
+    label: 'Phone',
+    adaptiveFloor: 0.5,
+    renderScale: 0.7,
+    pixelRatioCap: 1,
+    bloom: true,
+    bloomStrength: 0.32,
+    bloomLevels: 1,
+    shadows: false,
+    nocturne: true,
+    nocturneShadows: false,
+    nocturneAtmosphere: true,
+    nocturneQuality: 'integrated',
+    energyMaterials: true,
+    renderGraph: false,
+    engineTrails: true,
+    particleQuality: 'low',
+    frameCap: 30,
+    dynamicResolution: false,
+    postFx: true,
+    sharpen: false,
+  }),
   // Opt-in integrated-GPU bundle (PERF backlog #86–#94). Default picture stays Medium —
   // this tier is never auto-applied; the game may only *suggest* it when detectGpu reports
   // integrated. Bundling bloom/post cuts here is explicit player consent (PERF_WHAT_MATTERS
@@ -268,6 +296,20 @@ export const QUALITY_PRESETS = Object.freeze([
     ]),
   }),
   Object.freeze({
+    id: 'phone',
+    label: 'Phone',
+    tier: 'phone',
+    stays: Object.freeze(['bloom', 'engine trails', 'energy materials']),
+    substitutes: Object.freeze([
+      'render scale 0.7',
+      'pixel ratio 1x',
+      'single bloom level',
+      'reduced particles',
+      'no sun-shadow map',
+      '30 fps cap',
+    ]),
+  }),
+  Object.freeze({
     id: 'integrated',
     label: 'Integrated GPU',
     tier: 'integrated',
@@ -299,6 +341,32 @@ const PRESET_VIDEO_KEYS = Object.freeze([
 export function qualityTierForPreset(presetId) {
   const id = QUALITY_PRESET_IDS.has(presetId) ? presetId : DEFAULT_QUALITY_PRESET;
   return ADAPTIVE_QUALITY_TIERS[id];
+}
+
+/** True when the page is a browser tab, not the Electron shell. The web build and the desktop
+ *  shell share one bundle, so this is the one runtime fact that lets the web's boot policy choose
+ *  its picture without forking the quality system. */
+export function isWebRuntimeHost(host = globalThis) {
+  try {
+    if (host?.spacefaceShell || host?.spacefaceQuit) return false;
+    if (/\bElectron\/\d/i.test(String(host?.navigator?.userAgent || ''))) return false;
+  } catch { return false; } // an unreadable host is the desktop shell's safe default
+  return true;
+}
+
+/**
+ * The one picture a GPU class gets on a first visit to the web build, chosen once at boot and
+ * never revisited from frame time (owner rule 2026-11-29). Integrated and software renderers get
+ * High performance: the authored picture still has bloom, trails and energy materials, and the
+ * 30 fps cadence stops a weak GPU presenting frames it cannot finish. An unknown/hidden renderer
+ * keeps Balanced, and a discrete card gets the full picture. The player can choose another mode
+ * in Settings → Video; this only decides an untouched Automatic profile.
+ */
+export function autoWebQualityPresetForGpu(gpu) {
+  if (!gpu) return DEFAULT_QUALITY_PRESET;
+  if (gpu.software === true || gpu.tier === 'software' || gpu.tier === 'integrated') return 'low';
+  if (gpu.tier === 'discrete') return 'high';
+  return DEFAULT_QUALITY_PRESET;
 }
 
 /** True when every preset-owned video key equals the tier `presetId` resolves to — the chooser's

@@ -2,8 +2,8 @@
 // renderer/VFX systems. This boundary is deliberately read-only: boot must never rewrite the raw
 // localStorage profile merely because it consumed it.
 
-import { applyAutoQualityPreset, qualityModeForVideo } from '../render/adaptiveQuality.js';
-import { isMobileRenderContext } from '../render/renderCapabilityProfile.js';
+import { applyAutoQualityPreset, applyQualityPreset, qualityModeForVideo } from '../render/adaptiveQuality.js';
+import { isMobileRenderContext, isPhoneRenderContext } from '../render/renderCapabilityProfile.js';
 
 export const PROFILE_SETTINGS_KEY = 'sf.settings.profile.v1';
 export const MASSLINE_BINDING_PROFILE_SPACE = 'space-v1';
@@ -188,14 +188,35 @@ export function mergeProfileSettings(baseSettings, profileSettings) {
 export function bootstrapProfileSettingsBeforeRegistry(state, storage = globalThis.localStorage, environment = globalThis) {
   if (!state || !isPlainObject(state.settings)) return false;
   const stored = readProfileSettings(storage);
-  if (!isPlainObject(stored?.video) && isMobileRenderContext(environment)) {
-    applyAutoQualityPreset(state.settings, 'low');
+  const storedVideo = isPlainObject(stored?.video);
+  if (!storedVideo) {
+    // A phone gets its own fixed picture once, before the renderer picks any boot resource
+    // (owner rule 2026-11-30: quality is chosen once, never switched at runtime). It is a
+    // manual choice so Auto's frame-time policy cannot drift it later; Settings → Video
+    // offers the other pictures. Other mobile contexts keep the Automatic high-performance
+    // posture they have always had.
+    if (isPhoneRenderContext(environment)) applyQualityPreset(state.settings, 'phone');
+    else if (isMobileRenderContext(environment)) applyAutoQualityPreset(state.settings, 'low');
   }
   const profile = migrateOneSetOfKeysProfile(
     migrateDefaultShadowsProfile(migrateGameMotionDefault(migrateDefaultMutedAudioProfile(stored))),
   );
   if (!profile) return false;
   state.settings = mergeProfileSettings(state.settings, profile);
+  return true;
+}
+
+/**
+ * Persist the boot-chosen Phone picture once, through the ordinary settings event the save owner
+ * listens to (it writes the profile). Only a fresh profile can reach this: if a stored video
+ * section exists, the player (or an earlier boot) already made the choice. Returns true when the
+ * event was emitted. Call after the registry has initialized its settings/save listeners.
+ */
+export function publishChosenPhoneProfile(state, bus, storage = globalThis.localStorage) {
+  if (state?.settings?.video?.qualityPreset !== 'phone') return false;
+  const stored = readProfileSettings(storage);
+  if (isPlainObject(stored?.video)) return false;
+  bus?.emit?.('settings:changed', { section: 'video', key: 'qualityPreset', value: 'phone' });
   return true;
 }
 

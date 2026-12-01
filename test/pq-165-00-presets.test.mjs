@@ -38,7 +38,7 @@ const CAP_VALUES = [30, 45, 60, 120, 0]; // 0 = off
 const PRESET_VIDEO_KEYS = ['renderScale', 'pixelRatioCap', 'bloom', 'bloomLevels', 'shadows', 'energyMaterials', 'renderGraph', 'engineTrails', 'particleQuality'];
 
 test('three presets each select an adaptive-quality tier (seed 16500)', () => {
-  assert.equal(QUALITY_PRESETS.length, 5, 'the three picture presets plus iGPU 60 and Integrated GPU');
+  assert.equal(QUALITY_PRESETS.length, 6, 'the three picture presets plus Phone, iGPU 60 and Integrated GPU');
   assert.deepEqual(QUALITY_PRESETS.slice(0, 3).map((row) => row.id), PRESET_IDS);
   const rows = [];
   for (const presetId of PRESET_IDS) {
@@ -194,6 +194,7 @@ test('settings screen surfaces the quality modes and frame cap and preserves the
   assert.match(source, /'High performance'/, 'the High performance mode is on the chooser');
   assert.match(source, /'High quality'/, 'the High quality mode is on the chooser');
   assert.match(source, /'Hardware preset'/, 'the hardware bundles keep their own row');
+  assert.match(source, /'phone', 'Phone'/, 'the Phone preset is selectable in Settings → Video');
   assert.match(source, /matchingQualityPreset/, 'the chooser presses the mode the live picture matches');
   assert.match(source, /'Frame cap'/, 'Video tab has a Frame cap row');
   assert.match(source, /QUALITY_PRESETS/, 'the mode row is driven by the shared preset table');

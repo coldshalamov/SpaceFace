@@ -276,15 +276,16 @@ test('real pointer events pinch the camera out and back; releasing a finger ends
   try {
     const d0 = w.state.camera.zoom; // the seeded aspect-aware default
     assert.ok(d0 > DEFAULT_ZOOM, 'sanity: the phone default is wider than the desktop one');
-    w.finger.down(1, 120, 600);
-    w.finger.down(2, 250, 600); // the second open-space contact joins the pair
+    // Pinch lives in the left thumb's zone: two contacts there arm the pair.
+    w.finger.down(1, 100, 600);
+    w.finger.down(2, 140, 600);
     assert.equal(w.model.pinch, null);
-    w.finger.move(1, 100, 600); // 130 -> 150 apart: past the start
+    w.finger.move(1, 80, 600); // 40 -> 60 apart: past the start
     assert.ok(w.model.pinch, 'the pair became a live pinch');
-    w.finger.move(2, 330, 600); // d/d0 = 230/130 of the armed distance
+    w.finger.move(2, 330, 600); // far past the armed distance
     const out = w.state.camera.zoom;
     assert.ok(out > d0 * 1.2, `pinch-out widened the frame (${d0.toFixed(0)} -> ${out.toFixed(0)})`);
-    w.finger.move(1, 116, 600); // squeeze back together
+    w.finger.move(2, 60, 600); // squeeze back together
     assert.ok(w.state.camera.zoom < out, 'pinch-in pulls the camera back');
     w.finger.up(1, 116, 600);
     assert.equal(w.model.pinch, null, 'one finger up ends the gesture');
@@ -300,7 +301,7 @@ test('the pinch band stops at the device default, not the wheel ceiling', () => 
   try {
     const d0 = resolvePhoneDefaultZoom(FOV, 390 / 844, TILT);
     w.state.camera.zoom = d0;
-    w.finger.down(1, 120, 600); w.finger.down(2, 250, 600);
+    w.finger.down(1, 100, 600); w.finger.down(2, 140, 600);
     w.finger.move(2, 340, 600);
     assert.ok(w.model.pinch);
     w.finger.move(2, 60, 600); // squeeze far past the lower band in one drag

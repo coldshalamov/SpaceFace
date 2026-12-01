@@ -9,7 +9,8 @@ export const PILOT_CARDS_CSS = `
   --pc-lamp:var(--dp-lamp, #f2b950); --pc-rule:rgb(242 240 234 / .14);
   position:relative; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:center;
   gap:clamp(12px, 2.4vh, 22px); width:100%; height:100%; padding:clamp(16px, 3.2vh, 38px) 24px;
-  color:var(--pc-ink); font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif); }
+  color:var(--pc-ink); font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
+  font-synthesis:none; font-variant-numeric:tabular-nums; }
 .pc-screen { flex:1 1 auto; align-self:stretch; width:100%; height:100%; }
 .pc--screen, .pc--overlay { background:rgb(5 6 9 / .84); }
 .pc--overlay { position:fixed; inset:0; z-index:60; height:auto; }
@@ -32,7 +33,7 @@ export const PILOT_CARDS_CSS = `
   padding:0; overflow:hidden; cursor:pointer; color:inherit; font:inherit;
   border:1px solid rgb(242 240 234 / .15); border-radius:6px;
   background:linear-gradient(180deg, color-mix(in srgb, var(--pc) 9%, #1d2028) 0%, #14161c 42%, #0f1116 100%);
-  box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 18px 44px rgb(0 0 0 / .62), 0 4px 12px rgb(0 0 0 / .42);
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .1), 0 0 0 1px var(--dp-fin-edge, rgb(0 0 0 / .45)), 0 18px 44px rgb(0 0 0 / .62), 0 4px 12px rgb(0 0 0 / .42);
   transition:transform 140ms cubic-bezier(.16, 1, .3, 1), border-color 140ms ease-out, opacity 160ms ease-out;
   animation:pc-rise 260ms cubic-bezier(.16, 1, .3, 1) both; animation-delay:calc(var(--pc-i, 0) * 55ms); }
 .pc__card::before { content:""; position:absolute; inset:0 0 auto 0; height:3px; background:var(--pc-bar); pointer-events:none; }
@@ -93,7 +94,8 @@ html body .pc__card:focus-visible {
 .pc__art { display:block; margin:0 16px; height:clamp(78px, 11.4vh, 96px); box-sizing:border-box;
   border-radius:5px; overflow:hidden; color:var(--pc);
   background:linear-gradient(180deg, color-mix(in srgb, var(--pc) 8%, #0c0e13) 0%, #090b0f 100%);
-  border:1px solid color-mix(in srgb, var(--pc) 28%, rgb(255 255 255 / .08)); }
+  border:1px solid color-mix(in srgb, var(--pc) 28%, rgb(255 255 255 / .08));
+  box-shadow:var(--dp-fin-well, inset 0 1px 2px rgb(0 0 0 / .5), 0 1px 0 rgb(255 255 255 / .07)); }
 .pc__card[data-frame="capstone"] .pc__art {
   border-color:color-mix(in srgb, var(--pc) 46%, rgb(255 255 255 / .1));
   background:linear-gradient(180deg, color-mix(in srgb, var(--pc) 13%, #0c0e13) 0%, #090b0f 100%); }
@@ -120,8 +122,8 @@ html body .pc__card:focus-visible {
   transition:background-color 140ms ease-out, border-color 140ms ease-out; }
 .pc__key { display:inline-grid; place-items:center; min-width:26px; height:26px; padding:0 6px; box-sizing:border-box;
   font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-weight:700; font-size:13px; font-variant-numeric:tabular-nums;
-  color:var(--pc-ink); background:#181b23; border:1px solid rgb(242 240 234 / .22); border-radius:4px;
-  box-shadow:inset 0 -1px 0 rgb(0 0 0 / .55); }
+  color:var(--pc-ink); background:var(--dp-fin-key-face, none), #181b23; border:1px solid rgb(242 240 234 / .22); border-radius:4px;
+  box-shadow:var(--dp-fin-key, inset 0 -1px 0 rgb(0 0 0 / .55)); }
 .pc__take { font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-weight:700;
   font-size:13.5px; letter-spacing:0; text-transform:none; color:var(--pc-dim); }
 .pc__arrow { margin-left:auto; font-size:15px; font-weight:700; color:var(--pc-mute);
@@ -140,9 +142,11 @@ html body .pc__card:focus-visible {
   font-family:var(--dp-face-read, "Instrument Sans"), sans-serif; font-weight:600; font-variation-settings:normal;
   font-size:14px; letter-spacing:0; text-transform:none; color:var(--pc-ink);
   border:1px solid rgb(242 240 234 / .16); border-radius:5px;
-  background:#1a1d24; box-shadow:inset 0 1px 0 rgb(255 255 255 / .06);
-  transition:background-color 140ms ease-out, border-color 140ms ease-out; }
-.pc__key2:hover { background:#252933; border-color:rgb(242 240 234 / .32); }
+  background:var(--dp-fin-key-face, none), #1a1d24; box-shadow:var(--dp-fin-key, inset 0 1px 0 rgb(255 255 255 / .06));
+  transition:background-color 140ms ease-out, border-color 140ms ease-out, transform var(--dp-d-press, 80ms) ease-out; }
+.pc__key2:hover { background:var(--dp-fin-key-face, none), #252933; border-color:rgb(242 240 234 / .32); transform:translateY(-1px); }
+.pc__key2:active { transform:translateY(1px); box-shadow:var(--dp-fin-key-down, inset 0 1px 0 rgb(255 255 255 / .06)); }
+.pc__key2[aria-disabled="true"]:is(:hover, :active) { transform:none; }
 html body #screens .pc__key2:focus-visible,
 html body .pc__key2:focus-visible { outline:2px solid #f2b950 !important; outline-offset:2px !important; border-color:rgb(242 185 80 / .6) !important; border-radius:5px !important; }
 .pc__key2[aria-disabled="true"] { color:rgb(242 240 234 / .5); cursor:not-allowed; background:#13151b;
@@ -168,11 +172,13 @@ html.sf-reduce-motion .pc__head, .sf-reduce-motion .pc__head { animation:none; }
 html.sf-reduce-motion .pc__card:is(:hover, :focus-visible, :active, [data-chosen="1"], [data-dimmed="1"]),
 .sf-reduce-motion .pc__card:is(:hover, :focus-visible, :active, [data-chosen="1"], [data-dimmed="1"]) { transform:none; animation:none; }
 html.sf-reduce-motion .pc__arrow, .sf-reduce-motion .pc__arrow { transform:none; transition:none; }
+html.sf-reduce-motion .pc__key2, .sf-reduce-motion .pc__key2 { transition:none; }
+html.sf-reduce-motion .pc__key2:is(:hover, :active), .sf-reduce-motion .pc__key2:is(:hover, :active) { transform:none; }
 @media (prefers-reduced-motion: reduce) { .pc__card { animation:none; transition:none; }
   .pc__head { animation:none; }
   .pc__card:is(:hover, :focus-visible, :active, [data-chosen="1"], [data-dimmed="1"]) { transform:none; animation:none; }
   .pc__arrow { transform:none; transition:none; } }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait) {
   .pc { justify-content:flex-start; overflow:hidden; gap:10px; padding:14px 14px 0; }
   .pc__head, .pc__bar, .pc__status { flex:0 0 auto; }
   .pc__head { gap:4px; }
@@ -190,6 +196,33 @@ html.sf-reduce-motion .pc__arrow, .sf-reduce-motion .pc__arrow { transform:none;
   .pc__key2 { padding:0 12px; gap:8px; }
   .pc__status:empty { display:none; }
 }
+/* A phone held sideways has height to spare in width, not in height: three compact cards in one
+   row, every Take key on glass, no deep scroll between the player and the choice. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .pc { justify-content:flex-start; gap:8px; padding:8px 14px 0; overflow:hidden; }
+  .pc__head { flex:0 0 auto; gap:2px; }
+  .pc__kicker, .pc__sub { display:none; }
+  .pc__title { font-size:24px; line-height:1.05; }
+  .pc__hand { flex:1 1 auto; min-height:0; flex-direction:row; align-items:flex-start; justify-content:center; gap:12px;
+    max-width:1200px; padding:0 2px 6px; overflow:hidden; }
+  .pc__card { flex:1 1 0; max-width:none; min-width:0; align-self:flex-start; }
+  .pc__status:empty { display:none; }
+  .pc__top { min-height:40px; padding:8px 10px 6px; gap:8px; }
+  .pc__icon { width:28px; height:28px; }
+  .pc__branch { font-size:13px; }
+  .pc__tag { font-size:12px; padding:3px 6px; }
+  .pc__art { height:48px; margin:0 10px; }
+  .pc__body { padding:8px 10px 10px; gap:4px; }
+  .pc__name { font-size:18px; }
+  .pc__text { font-size:14px; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .pc__foot { padding:8px 10px; }
+  .pc__take, .pc__arrow { font-size:14px; }
+  .pc__bar { flex:0 0 auto; flex-wrap:nowrap; gap:8px; width:calc(100% + 28px); max-width:none; margin:0 -14px;
+    padding:6px 14px calc(8px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box; background:rgb(5 6 9); }
+  .pc__purse { flex:0 0 auto; order:0; font-size:14px; text-align:left; }
+  .pc__key2 { min-height:40px; padding:0 10px; gap:6px; font-size:14px; }
+}
+:root[data-sf-mobile="1"] .pc__key2 kbd { display:none !important; }
 @media (forced-colors: active) {
   .pc__card { border:1px solid CanvasText; background:Canvas; forced-color-adjust:none; color:CanvasText; box-shadow:none; }
   .pc__card:focus-visible { outline:3px solid Highlight !important; }

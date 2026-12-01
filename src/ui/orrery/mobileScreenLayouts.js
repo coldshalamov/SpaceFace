@@ -23,11 +23,36 @@ export const MOBILE_SCREEN_CSS = `
   ${P} :is(.k-title > h1, .dp-title__name) { font-size:clamp(28px, 8vw, 42px) !important; }
   ${P} :is(.k-title > p, .dp-title__sub) { font-size:14px !important; line-height:1.4 !important; }
 
-  /* Pause/title: ordinary document flow keeps the long reference list and its footer apart. */
+  /* Pause/title: ordinary document flow keeps the long reference list and its footer apart.
+     Portrait stacks; landscape stands the wordmark and the verbs side by side so the doors stay
+     above the fold on a 390-tall phone (the 844x390 audit found every verb clipped below it). */
   ${P}:is(.orr-title--phone, .orr-pause--phone) { display:flex !important; flex-direction:column;
     justify-content:flex-start !important; gap:18px !important; overflow-y:auto !important; }
   ${P}:is(.orr-title--phone, .orr-pause--phone) > :is(.dp-frame__head, .dp-frame__body, .dp-frame__foot) {
     position:relative !important; inset:auto !important; width:100% !important; flex:none; align-self:stretch !important; }
+  @media (orientation:landscape) and (max-height:520px) {
+    ${P}.orr-title--phone { display:grid !important; grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important;
+      grid-template-rows:minmax(0,1fr) auto !important; grid-template-areas:"head body" "foot foot" !important;
+      column-gap:24px !important; overflow-y:hidden !important; }
+    ${P}.orr-title--phone > .dp-frame__head { grid-area:head !important; align-self:center !important; }
+    ${P}.orr-title--phone > .dp-frame__body { grid-area:body !important; align-self:center !important;
+      max-height:calc(100dvh - 40px) !important; overflow-y:auto !important; }
+    ${P}.orr-title--phone > .dp-frame__foot { grid-area:foot !important; }
+    /* The door stage is authored as an absolute lower-left column for the desktop frame. In the
+       landscape body it is ordinary flow, and each door is one compact row so the whole ladder is
+       above the fold on a 390-tall phone. */
+    ${P}.orr-title--phone .of-title-actions { position:relative !important; left:auto !important; right:auto !important;
+      top:auto !important; bottom:auto !important; width:100% !important; max-width:none !important;
+      margin:0 !important; gap:6px !important; overflow:visible !important; }
+    ${P}.orr-title--phone .of-title-actions > ul.dp-lit:not(.of-title-aside) { display:flex !important; flex-direction:column !important; gap:6px !important; }
+    ${P}.orr-title--phone .of-title-actions > ul.dp-lit:not(.of-title-aside) > li { flex:0 0 auto !important; width:100% !important; }
+    ${P}.orr-title--phone .of-title-door > button.of-door { display:flex !important; flex-direction:row !important; align-items:center !important;
+      justify-content:space-between !important; gap:10px !important; min-height:52px !important; height:auto !important; padding:6px 12px !important; }
+    ${P}.orr-title--phone .of-door__art, ${P}.orr-title--phone .of-door__kicker, ${P}.orr-title--phone .of-door__line { display:none !important; }
+    ${P}.orr-title--phone .of-door__name { font-size:16px !important; line-height:1.1 !important; }
+    ${P}.orr-title--phone .of-door__go { margin:0 !important; font-size:14px !important; }
+    ${P}.orr-title--phone .of-title-actions > ul.dp-lit:not(.of-title-aside) > li:not(.of-title-door) > button { min-height:44px !important; height:auto !important; font-size:14px !important; }
+  }
   ${P}.orr-pause--phone .sf-pause-brief { margin:0 0 16px !important; }
   ${P}.orr-pause--phone .sf-slot-name { font-size:20px !important; line-height:1.2 !important; }
   ${P}.orr-pause--phone .sf-pause-brief .dp-copy { font-size:14px !important; }

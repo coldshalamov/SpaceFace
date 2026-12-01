@@ -39,8 +39,8 @@ test('D202b: phone flight instruments have no compound scale and retain the effe
   // rather than a scaled desktop instrument, and in wheel mode the right dock and
   // radar wrap are hidden outright — either way they never compound a desktop scale.
   for (const selector of ['.sf-rightdock', '.sf-radar-wrap']) {
-    const hidden = mobileStylesSrc.split('#hud ' + selector + ' {')[1]?.split('}')[0];
-    assert.ok(/(visibility|display):\s*none|visibility:\s*hidden/i.test(hidden || '') || /transform:\s*none/.test(hidden || ''),
+    const rule = new RegExp(`:root\\[data-sf-mobile-wheel="1"\\] #hud \\${selector} \\{([^}]*)\\}`).exec(mobileStylesSrc)?.[1];
+    assert.ok(/(visibility|display):\s*none|visibility:\s*hidden/i.test(rule || '') || /transform:\s*none/.test(rule || ''),
       `${selector} must either be hidden in wheel mode or pinned transform:none — no compound scale`);
   }
   assert.doesNotMatch(mobileStylesSrc, /data-sf-mobile-flight="1"[^}]*transform:\s*scale/,
@@ -50,10 +50,10 @@ test('D202b: phone flight instruments have no compound scale and retain the effe
   // phone-scoped 15px on SVG text, which clears the 9px effective floor even at
   // the smallest declared edge fit.
   assert.match(hudStylesSrc, /data-sf-mobile="1"\][^{]*#hud \.sf-radar-orrery text[^}]*font-size:\s*(1[0-9]|[2-9]\d)px\s*!important/s);
-  // Unscaled detail text keeps the 12px declared floor — now declared as the mf-
-  // deck's 12px shorthand rather than the retired !important rule (a77bc09d389).
-  assert.match(mobileStylesSrc, /font:\s*600 12px\/1(?:\.25)?\s+var\(--mf-face\)/,
-    'unscaled detail text retains the 12px declared floor');
+  // Unscaled detail text keeps the phone type rule's 14px declared floor — the deck's 14px
+  // shorthand rather than the retired 12px !important rule.
+  assert.match(mobileStylesSrc, /font:\s*600 14px\/1(?:\.25)?\s+var\(--mf-face\)/,
+    'unscaled detail text retains the phone 14px declared floor');
 });
 
 test('D202b: phone viewports keep ring legends and dial micro-text at >= 9px effective', () => {
@@ -116,10 +116,9 @@ test('D261: the drive tape and right dock ride a reserved lane above the cluster
   // The lane height must track the cluster's own scaled height, not a constant —
   // --orr-cluster-h is declared on #hud next to every --orr-cluster-scale step.
   const scaleSteps = adapterSrc.match(/--orr-cluster-scale:\s*[0-9.]+/g) || [];
-  const heightSteps = adapterSrc.match(/--orr-cluster-h:\s*calc\(540px \* [0-9.]+\)/g) || [];
   assert.ok(scaleSteps.length >= 3, 'cluster declares scale steps');
-  assert.equal(heightSteps.length, scaleSteps.length,
-    'every --orr-cluster-scale step must mirror an --orr-cluster-h');
+  assert.match(adapterSrc, /--orr-cluster-h:\s*calc\(\$\{FLIGHT_CLUSTER_SIZE\.height\}px \* var\(--orr-cluster-scale\)\)/,
+    'the lane height derives from the authored cluster height and the live scale');
 
   // The phone rules stay scoped to ≤640px — desktop keeps the dock-anchored tape.
   assert.match(hudSrc, /@media \(max-width: 1279px\), \(max-height: 719px\)\s*\{[^}]*right:calc\(var\(--sf-dock-w/s,
