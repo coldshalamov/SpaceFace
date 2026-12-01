@@ -68,6 +68,17 @@ import { adventureStunts, completeWitness, incidentIdentity, knownStuntTitles, o
 import { hintTextFor } from './survivalAnnounce.js';
 import { HITSTUN_IMPULSE_EVENT } from '../combat/impulseKernel.js';
 import { TUMBLE_RAKE_BARK_RANGE } from '../ai/tumbleRake.js';
+import {
+  BARK_EVENT_WINDOW_S,
+  BARK_LINE_REPEAT_S,
+  BARK_SPEAKER_GAP_S,
+  BARK_TELEGRAPH_LULL_S,
+  barkModeAllows,
+  barkModeForRequest,
+  isWarningSituation,
+  runBarkMode,
+} from '../data/barkPolicy.js';
+import { barkSpeakerFor } from '../data/barkSpeakers.js';
 
 /** Earshot for the thrown-wreck witness line — the same combat-radio reach as the rake bark. */
 const THROWN_WRECK_BARK_RANGE = TUMBLE_RAKE_BARK_RANGE;
@@ -451,7 +462,7 @@ export function nearMissBarkText(source, body) {
 /** A crew inside this of a spill pod is the one that watched it. Farther hulls did not. */
 export const SPILL_NOTICE_WATCH_WU = 280;
 
-const SPILL_NOTICE_LINES = Object.freeze([
+export const SPILL_NOTICE_LINES = Object.freeze([
   'Cargo in the lane. Somebody lost a hold.',
   'Spill on the glass. Watch the pods.',
   'That hold just opened itself. Keep clear.',
@@ -707,7 +718,7 @@ const PASS_HAIL_RANGE_SQ = PASS_HAIL_RANGE_WU * PASS_HAIL_RANGE_WU;
 const FLEE_FSMS = new Set(['flee', 'retreat', 'withdraw']);
 // WORLD-45. The memorial sightseer leaves in a tour voice. A Concord patrol
 // disengage line would sound like the law, not the passengers.
-const MEMORIAL_TOURIST_SCATTER = Object.freeze([
+export const MEMORIAL_TOURIST_SCATTER = Object.freeze([
   'Shots at the memorial. The tour is leaving.',
   'Gunfire on the array. Sightseers, we are pulling out.',
   'They are shooting. Passengers, hold on — we are gone.',
@@ -724,7 +735,31 @@ export const barkDirector = {
     this.destroy();
     this.state = ctx.state;
     this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
+    const baseHelpers = ctx.helpers || {};
+    this.helpers = Object.assign({}, baseHelpers);
+    // CX-061 — every radio line passes one gate: the run's mode, the ten-minute line memory,
+    // the twenty-second speaker memory, one speaker per event, and the telegraph lull.
+    // Call sites keep calling voice.say exactly as before; the gate wraps the real voice so no
+    // future emitter can bypass the rules by forgetting a check. The wrapper resolves the voice
+    // lazily: systems init in order and the arbiter usually installs helpers.voice after this
+    // observer's init.
+    const director = this;
+    let voiceSource = null;
+    let gatedVoice = null;
+    Object.defineProperty(this.helpers, 'voice', {
+      configurable: true,
+      enumerable: true,
+      get() {
+        const base = baseHelpers.voice;
+        if (!base || typeof base.say !== 'function') return base;
+        if (voiceSource !== base) {
+          voiceSource = base;
+          gatedVoice = Object.create(base);
+          gatedVoice.say = (request) => director._admitBark(request, base);
+        }
+        return gatedVoice;
+      },
+    });
     this._orchardEncounter = createOrchardEncounter(ctx);
     this._bodyNearMisses = new Map();
     this._barkQuiet = null;
@@ -751,6 +786,9 @@ export const barkDirector = {
       this.noteBarkWake();
       this._enterPostCombatSilence(payload);
     };
+    // CX-061 — the tell owns the moment. A hostile attack telegraph stamps the radio's lull
+    // clock; non-warning lines hold until two seconds after the last one.
+    this._onAttackTelegraph = (payload) => this._noteAttackTelegraph(payload || {});
     // The ship-history owner (systems/ships.js) is the single writer of the living-hull record and
     // republishes it whenever a witnessed act attaches to the hull. Listening to that receipt keeps
     // this observer independent of system init order.
@@ -762,28 +800,24 @@ export const barkDirector = {
       for(const pending of record.pending)if(pending.status==='submitted')pending.status='queued';
       record.safeSince=null;this._voiceBusyUntil=0;this._stuntDangerUntil=0;
       if (this._bodyNearMisses) this._bodyNearMisses.clear();
+      // A restored clock can rewind: the radio's ten-minute line memory is session memory, not
+      // a save fact, so it starts clean rather than muting lines whose stamp is in the future.
+      clearRadioMemory(this.state);
     };
     this._onStuntLoad();
     this._onStuntDamage = payload => { if ((payload.targetId ?? payload.victimId) === this.state?.playerId) this._stuntDangerUntil = (this.state.tick || 0) + 72; };
     this._onCargoSpilled = (payload) => this._speakCargoSpill(payload || {}, 'freight:cargoSpilled');
     this._onRaiderEscaped = (payload) => this._speakRaiderEscape(payload || {});
     this._onCargoJettisoned = (payload) => this._speakCargoSpill(payload || {}, 'cargo:jettisoned');
-    // One death, two listeners. The cargo citation is the specific line; the
-    // distress transmission still speaks when that citation does not. The claim
-    // is this receipt's id only — a later death is a different id.
-    this._killBarkReceipt = null;
+    // One death, two listeners. Both name the same event key, so the gate admits exactly one
+    // speaker for the kill: the cargo citation when it fits, else the distress transmission.
     this._onCargoKilled = (payload) => {
-      this._killBarkReceipt = null;
-      const spoke = this._speakCargoSpill(payload || {}, 'entity:killed');
-      if (spoke) this._killBarkReceipt = killReceiptId(payload);
+      const key = killReceiptId(payload);
+      this._speakCargoSpill(payload || {}, 'entity:killed', key != null ? `kill:${key}` : null);
     };
     this._onVictimKilled = (payload) => {
       const key = killReceiptId(payload);
-      if (key != null && this._killBarkReceipt === key) {
-        this._killBarkReceipt = null;
-        return;
-      }
-      this._speakVictimDistress(payload || {});
+      this._speakVictimDistress(payload || {}, key != null ? `kill:${key}` : null);
     };
     this._onBodyReleased = (payload) => { this.noteBarkWake(); this._trackBodyNearMiss(payload && payload.targetId, 'throw', this.state && this.state.playerId); };
     this._onBodyShoved = (payload) => {
@@ -878,6 +912,8 @@ export const barkDirector = {
       this.bus.on('save:loaded', this._onStuntLoad);
       this.bus.on('ai:reinforcementScheduled', this._onReinforcement);
       this.bus.on('combat:outcome', this._onCombatOutcome);
+      this.bus.on('ai:telegraph', this._onAttackTelegraph);
+      this.bus.on('encounter:telegraph', this._onAttackTelegraph);
       this.bus.on('ship:livingHullChanged', this._onHullHistory);
       this.bus.on('voice:surface', this._onStuntSurface);
       this.bus.on('combat:damage', this._onStuntDamage, { presentation: true });
@@ -985,6 +1021,8 @@ export const barkDirector = {
           ttl: BARK_VOICE_TTL_S,
           id: voiceId,
           register: admitted.role,
+          situation: 'npc-counterplay',
+          speakerId: admitted.actorId,
           valid: () => speakerStillLive(this.state, admitted.actorId),
         });
         if (!accepted) return;
@@ -1155,6 +1193,99 @@ export const barkDirector = {
     }
   },
 
+  /**
+   * CX-061 — the one gate a radio line passes through.
+   *
+   * Refuses, in order: a line tagged for the other door; a line already spoken in the last ten
+   * minutes; a speaker that held the radio in the last twenty seconds; a second speaker for an
+   * event that already has one; and a non-warning line inside the two-second telegraph lull.
+   * Only an accepted line spends the line/speaker/event slot — a refused say did not happen.
+   */
+  _admitBark(request, voice) {
+    if (!request || !voice || typeof voice.say !== 'function') return false;
+    // Only the radio carries the bark budget. Tutorials, alerts and story keep their channels.
+    if (request.channel !== 'bark') return voice.say(request);
+    const state = this.state;
+    if (!state) return voice.say(request);
+    const rt = barkDirectorRuntime(state);
+    const now = Number(state.simTime) || 0;
+    const situation = request.situation || request.kind || null;
+    const mode = barkModeForRequest(request);
+    const runMode = runBarkMode(state);
+    if (!barkModeAllows(mode, runMode)) {
+      noteRadioRefusal(rt, request, now, mode == null ? 'untagged' : 'wrong-mode');
+      return false;
+    }
+    if (lineSpokenWithin(rt, request.text, now)) {
+      noteRadioRefusal(rt, request, now, 'repeat-line');
+      return false;
+    }
+    const speaker = barkSpeakerFor({ factionId: request.factionId, register: request.register });
+    const speakerKey = request.speakerId != null
+      ? `entity:${request.speakerId}`
+      : (request.speakerKey || (speaker ? `speaker:${speaker.id}` : null));
+    if (speakerKey && speakerSpokeWithin(rt, speakerKey, now)) {
+      noteRadioRefusal(rt, request, now, 'repeat-speaker');
+      return false;
+    }
+    const eventKey = request.event != null ? String(request.event) : null;
+    if (eventKey && eventSpokenWithin(rt, eventKey, now)) {
+      noteRadioRefusal(rt, request, now, 'event-taken');
+      return false;
+    }
+    const warning = isWarningSituation(situation);
+    if (!warning && telegraphWithinLull(rt, now)) {
+      noteRadioRefusal(rt, request, now, 'telegraph-lull');
+      return false;
+    }
+    const accepted = voice.say(request);
+    if (!accepted) return false;
+    noteRadioLine(rt, {
+      t: now,
+      text: request.text,
+      situation,
+      mode,
+      warning,
+      kind: request.kind || null,
+      speakerId: request.speakerId != null ? request.speakerId : null,
+      speakerKey,
+      speakerName: speaker ? speaker.name : null,
+      factionId: request.factionId || null,
+      register: request.register || (speaker && speaker.register) || null,
+    });
+    if (speakerKey) stampRadioTime(rt, 'speakerSpokeAt', speakerKey, now);
+    if (eventKey) stampRadioTime(rt, 'eventSpokeAt', eventKey, now);
+    return true;
+  },
+
+  /** Stamp the attack telegraph that quietens the radio for the next two seconds. */
+  _noteAttackTelegraph(payload) {
+    const state = this.state;
+    if (!state) return;
+    if (state.mode && state.mode !== 'flight') return;
+    const id = payload.entityId ?? payload.attackerId ?? payload.id;
+    if (id != null) {
+      const entity = state.entities && typeof state.entities.get === 'function'
+        ? state.entities.get(id)
+        : null;
+      if (entity) {
+        // The player's own guns and wingmen are not the threat the radio yields to.
+        if (entity.team === PLAYER_TEAM || isPlayerSideHull(state, entity)) return;
+        const player = entityAt(state, state.playerId);
+        const radius = tableSimAuthorityWuFromState(state);
+        if (entity.pos && player && player.pos && radius > 0) {
+          const dx = entity.pos.x - player.pos.x;
+          const dz = entity.pos.z - player.pos.z;
+          // A far-side skirmish the player cannot hear does not silence the channel.
+          if (dx * dx + dz * dz > radius * radius) return;
+        }
+      }
+    }
+    const rt = barkDirectorRuntime(state);
+    rt.lastAttackTelegraphAt = Number(state.simTime) || 0;
+    rt.lastAttackTelegraphKind = payload.kind || payload.telegraphKind || payload.doctrineId || null;
+  },
+
   _speakFromEvent(payload, situation, reason) {
     if (!payload || !this.state) return false;
     const entityId = payload.entityId ?? payload.ownerId ?? payload.shipId ?? payload.id ?? payload.attackerId;
@@ -1184,7 +1315,7 @@ export const barkDirector = {
     return entity;
   },
 
-  _speak(entity, situation, reason, extra = null) {
+  _speak(entity, situation, reason, extra = null, opts = null) {
     if (!BARK_SET.has(situation) || !entity || !this.state) return false;
     // Dead hulls don't hail. 'distress' is the one intentional posthumous path — a reaped
     // victim's last transmission still lands.
@@ -1216,7 +1347,8 @@ export const barkDirector = {
             ? sectorGreetingBarkFor(currentSectorId(state), i)
             : null)
           || barkFor(factionId, situation, i);
-    const text = pickBarkText(own, factionId, situation, index, lineFor);
+    const text = pickBarkText(own, factionId, situation, index, lineFor,
+      (candidate) => lineSpokenWithin(barkDirectorRuntime(state), candidate, Number(state.simTime) || 0));
     const voice = this.helpers && this.helpers.voice;
     if (!voice || typeof voice.say !== 'function') return false;
 
@@ -1230,6 +1362,10 @@ export const barkDirector = {
       ttl: VOICE_TTL_S,
       id: voiceId,
       factionId,
+      situation,
+      speakerId: entity.id,
+      ...(opts && opts.mode ? { mode: opts.mode } : {}),
+      ...(opts && opts.event ? { event: opts.event } : {}),
       // A queued line whose speaker reaped before it surfaced must not posthumously pill —
       // 'distress' is the one intentionally posthumous situation.
       valid: () => {
@@ -1269,13 +1405,25 @@ export const barkDirector = {
   _speakLawDispatch(payload) {
     const state = this.state;
     if (!state || !Array.isArray(payload.responderIds)) return false;
+    // One speaker per event, chosen by priority: the responder nearest the player carries the
+    // call, because that is the hull the player can actually hear and see.
+    const player = entityAt(state, state.playerId);
+    let speaker = null;
+    let bestD = Infinity;
     for (const id of payload.responderIds) {
       const entity = state.entities && state.entities.get && state.entities.get(id);
       if (!entity || entity.alive === false) continue;
-      return this._speak(entity, 'warn', 'law:dispatchStarted', payload)
-        || this._speak(entity, 'attack', 'law:dispatchStarted', payload);
+      if (!player || !player.pos || !entity.pos) { speaker = speaker || entity; continue; }
+      const dx = entity.pos.x - player.pos.x;
+      const dz = entity.pos.z - player.pos.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestD) { bestD = d2; speaker = entity; }
     }
-    return false;
+    if (!speaker) return false;
+    const key = payload.dispatchId ?? payload.incidentId ?? payload.id ?? payload.t;
+    const opts = { mode: 'adventure', event: key != null ? `law-dispatch:${key}` : null };
+    return this._speak(speaker, 'warn', 'law:dispatchStarted', payload, opts)
+      || this._speak(speaker, 'attack', 'law:dispatchStarted', payload, opts);
   },
 
   _speakLawPursuit(payload) {
@@ -1285,9 +1433,10 @@ export const barkDirector = {
     if (!hunter || hunter.alive === false) return false;
     // The authored pursuit corpus speaks first (the chasing faction prices the run); the generic
     // taunt/warn chain stays as the busy-channel fallback so the moment is never fully silent.
-    return this._speakEventLine(hunter, 'law-pursuit', 'law:wantedWarrantPosted', pursuitBarkFor, payload)
-      || this._speak(hunter, 'taunt', 'law:wantedWarrantPosted', payload)
-      || this._speak(hunter, 'warn', 'law:wantedWarrantPosted', payload);
+    const opts = { mode: 'adventure', event: `law-pursuit:${payload.warrantId ?? payload.id ?? payload.t}` };
+    return this._speakEventLine(hunter, 'law-pursuit', 'law:wantedWarrantPosted', pursuitBarkFor, payload, opts)
+      || this._speak(hunter, 'taunt', 'law:wantedWarrantPosted', payload, opts)
+      || this._speak(hunter, 'warn', 'law:wantedWarrantPosted', payload, opts);
   },
 
   // A posted nets checkpoint IS the law's heave-to demand; the staffing cutter names the one term.
@@ -1326,8 +1475,20 @@ export const barkDirector = {
     const patrol = payload && payload.patrolId != null
       && state && state.entities && state.entities.get && state.entities.get(payload.patrolId);
     if (!patrol || patrol.alive === false) return false;
+    const factionId = factionFor(patrol);
+    const hail = patrolInterventionHailFor(factionId);
+    const seed = state.meta && state.meta.seed;
+    const index = hash32(seed == null ? 0 : seed, 'lawIntervention', String(patrol.id),
+      String(payload.t ?? (state.tick | 0)));
+    const lineFor = (i) => {
+      const row = hail.lines[((i % hail.lines.length) + hail.lines.length) % hail.lines.length];
+      return row && row.text;
+    };
+    const own = ensureState(state);
     const text = typeof payload.hailText === 'string' && payload.hailText
-      ? payload.hailText : patrolInterventionHailFor(null).lines[0].text;
+      ? payload.hailText
+      : pickBarkText(own, factionId, 'law-intervention', index, lineFor,
+        (candidate) => lineSpokenWithin(barkDirectorRuntime(state), candidate, Number(state.simTime) || 0));
     return this._speakEventLine(patrol, 'law-intervention', 'encounter:patrolIntervened',
       () => text, payload);
   },
@@ -1370,6 +1531,10 @@ export const barkDirector = {
       ttl: VOICE_TTL_S,
       id: voiceId,
       factionId,
+      situation: 'law-step',
+      speakerId: speaker ? speaker.id : null,
+      ...(speaker ? {} : { register: 'control' }),
+      event: `law-step:${step.key}`,
       ...(speaker ? { valid: () => speakerStillLive(state, speaker.id) } : {}),
     });
     if (!accepted) return false;
@@ -1408,7 +1573,8 @@ export const barkDirector = {
     const voice = nearestEntityWhere(state, player.pos, LAW_BARK_RADIUS_WU,
       (entity) => isLawfulVoice(entity));
     if (!voice) return false;
-    return this._speak(voice, 'warn', 'heat:changed', payload);
+    return this._speak(voice, 'warn', 'heat:changed', payload,
+      { mode: 'adventure', event: `heat-wanted:${payload.t ?? payload.level ?? state.tick}` });
   },
 
   // LAW-07: the bounty desk answers a payoff with one comms line naming the heat it actually
@@ -1498,8 +1664,10 @@ export const barkDirector = {
     if (!state || !payload) return false;
     if (state.mode && state.mode !== 'flight') return false;
     for (const entity of fulfillmentRouteHulls(state, payload.routeId)) {
-      if (this._speak(entity, 'warn', 'factionPresence:fulfillmentProvoked', payload)
-        || this._speak(entity, 'attack', 'factionPresence:fulfillmentProvoked', payload)) {
+      if (this._speak(entity, 'warn', 'factionPresence:fulfillmentProvoked', payload,
+        { mode: 'adventure', event: `fulfillment-provoked:${payload.routeId ?? payload.id ?? state.tick}` })
+        || this._speak(entity, 'attack', 'factionPresence:fulfillmentProvoked', payload,
+          { mode: 'adventure', event: `fulfillment-provoked:${payload.routeId ?? payload.id ?? state.tick}` })) {
         return true;
       }
     }
@@ -1517,7 +1685,8 @@ export const barkDirector = {
     if (own.lastAdminRoutingKey === key) return false;
     own.lastAdminRoutingKey = key;
     for (const entity of fulfillmentRouteHulls(state, payload.routeId)) {
-      if (this._speak(entity, 'demand-cargo', 'factionPresence:administrativeRouting', payload)) {
+      if (this._speak(entity, 'demand-cargo', 'factionPresence:administrativeRouting', payload,
+        { mode: 'adventure', event: key })) {
         return true;
       }
     }
@@ -1558,7 +1727,7 @@ export const barkDirector = {
 
   // Event corpus, not a BARK_SITUATION — same carve-out as hull/stunt recognition. Dedup is
   // per-entity per-situation so a voice delivers its line once, then goes back to its own chatter.
-  _speakEventLine(entity, situation, reason, lineFor, extra = null) {
+  _speakEventLine(entity, situation, reason, lineFor, extra = null, opts = null) {
     if (!entity || !this.state || typeof lineFor !== 'function') return false;
     if (entity.alive === false) return false;
     const state = this.state;
@@ -1570,7 +1739,8 @@ export const barkDirector = {
     const factionId = factionFor(entity);
     const seed = state.meta && state.meta.seed;
     const index = hash32(seed == null ? 0 : seed, 'barkDirector', entityId, situation);
-    const text = pickBarkText(own, factionId, situation, index, (i) => lineFor(factionId, i));
+    const text = pickBarkText(own, factionId, situation, index, (i) => lineFor(factionId, i),
+      (candidate) => lineSpokenWithin(barkDirectorRuntime(state), candidate, Number(state.simTime) || 0));
     const voice = this.helpers && this.helpers.voice;
     if (!voice || typeof voice.say !== 'function') return false;
     // A refused say must not burn the one line. Mark the slot only after acceptance.
@@ -1582,6 +1752,10 @@ export const barkDirector = {
       ttl: VOICE_TTL_S,
       id: voiceId,
       factionId,
+      situation,
+      speakerId: entity.id,
+      ...(opts && opts.mode ? { mode: opts.mode } : {}),
+      ...(opts && opts.event ? { event: opts.event } : {}),
       valid: () => {
         const e = state.entities && typeof state.entities.get === 'function' ? state.entities.get(entity.id) : null;
         return e === entity && e.occupantGeneration === speakerGeneration && e.alive !== false;
@@ -1644,6 +1818,8 @@ export const barkDirector = {
       ttl: HULL_RECOGNITION_TTL_S,
       id: voiceId,
       factionId,
+      situation: 'hull-recognition',
+      speakerId: witness.id,
       valid: () => speakerStillLive(state, witness.id),
     });
     if (!accepted) return null;
@@ -1808,6 +1984,7 @@ export const barkDirector = {
     queued.submittedTick=tick;
     if (incident && !queued.recognition) incident.barkStatus = 'submitted';
     if (!voice.say({ channel: 'bark', text: queued.text, kind: 'stuntRecognition', priority: 55, ttl: BARK_VOICE_TTL_S, id: queued.id, factionId: queued.factionId,
+      situation: 'stunt-recognition', speakerId: queued.speakerId,
       valid: () => {
         const e = state.entities && typeof state.entities.get === 'function' ? state.entities.get(queued.speakerId) : null;
         if (!e || e.alive === false) return false;
@@ -1943,6 +2120,8 @@ export const barkDirector = {
       ttl: VOICE_TTL_S,
       id: voiceId,
       factionId,
+      situation: 'body-near-miss',
+      speakerId: witness.id,
       valid: () => speakerStillLive(state, witness.id),
     });
     if (!accepted) return false;
@@ -2142,6 +2321,9 @@ export const barkDirector = {
       ttl: VOICE_TTL_S,
       id: voiceId,
       factionId: factionFor(entity),
+      register: picked.register,
+      situation,
+      speakerId: entity.id,
       valid: () => {
         const e = state.entities && typeof state.entities.get === 'function' ? state.entities.get(entity.id) : null;
         return e === entity && e.occupantGeneration === entity.occupantGeneration && e.alive !== false;
@@ -2184,6 +2366,8 @@ export const barkDirector = {
       id: voiceId,
       factionId,
       register: picked.register,
+      situation,
+      speakerId: entity.id,
       valid: () => {
         const e = state.entities && typeof state.entities.get === 'function' ? state.entities.get(entity.id) : null;
         return !!e && e.alive !== false;
@@ -2246,6 +2430,8 @@ export const barkDirector = {
       ttl: VOICE_TTL_S,
       id: voiceId,
       factionId,
+      situation: 'spill-notice',
+      speakerId: hull.id,
       valid: () => speakerStillLive(state, hull.id),
       register: 'spill-notice',
     });
@@ -2286,6 +2472,8 @@ export const barkDirector = {
       id: voiceId,
       factionId,
       register: 'hauler',
+      situation: 'hauler-regroup',
+      speakerId: hauler.id,
       valid: () => speakerStillLive(state, hauler.id),
     });
     if (!accepted) return null;
@@ -2347,6 +2535,8 @@ export const barkDirector = {
         id: voiceId,
         factionId,
         register: 'lane-horn',
+        situation: 'lane-horn',
+        speakerId: hull.id,
         valid: () => speakerStillLive(state, hull.id),
       });
       if (accepted) {
@@ -2382,6 +2572,8 @@ export const barkDirector = {
           id: voiceId,
           factionId,
           register: 'dock_control',
+          situation: 'lane-horn-dock',
+          speakerId: station.id,
         });
         if (accepted) {
           this._laneHornDockAt.set(stationId, now);
@@ -2440,6 +2632,8 @@ export const barkDirector = {
       id: voiceId,
       factionId,
       register: 'dock_control',
+      situation: 'dock-deed',
+      event: `dock-deed:${payload.stationId}:${deed.id}`,
     });
     if (!accepted) return null;
     markTold(state, deed.id, { by: `dock:${payload.stationId}` });
@@ -2464,9 +2658,6 @@ export const barkDirector = {
     const state = this.state;
     if (!state || !payload || payload.stationId == null || !payload.kind) return null;
     if (state.mode && state.mode !== 'flight') return null;
-    // A Swarm run is an arena, not a berth: the station side-event radio belongs to the open
-    // world. Left unguarded it read over the fight as Adventure hauling chatter.
-    if (state.run && state.run.kind === 'survival') return null;
     const station = entityAt(state, payload.stationId);
     if (!station || station.alive === false || station.type !== 'station' || !finitePos(station.pos)) return null;
     const player = entityAt(state, state.playerId);
@@ -2497,8 +2688,10 @@ export const barkDirector = {
       ttl: VOICE_TTL_S,
       id: voiceId,
       factionId,
-      valid: () => speakerStillLive(state, station.id),
+      situation: 'station-pa',
+      speakerId: station.id,
       register,
+      valid: () => speakerStillLive(state, station.id),
     });
     if (!accepted) return null;
     if (!this._markNoticeKey('_stationPaKeys', eventKey)) return null;
@@ -2521,9 +2714,6 @@ export const barkDirector = {
     const state = this.state;
     if (!state || !payload) return null;
     if (state.mode && state.mode !== 'flight') return null;
-    // Arena wrecks use the Swarm reward pipeline, not the open world's ore-flood economy: the
-    // Yardmaster has no lane to call in here.
-    if (state.run && state.run.kind === 'survival') return null;
     if (payload.byPlayer !== true || !(Number(payload.yieldU) >= ORE_FLOOD_BARK_MIN_U)) return null;
     if (payload.bodyId == null) return null;
     const sectorId = payload.sectorId || null;
@@ -2550,7 +2740,9 @@ export const barkDirector = {
     }
     const seed = state.meta && state.meta.seed;
     const index = hash32(seed == null ? 0 : seed, 'oreFlood', String(payload.bodyId));
-    const text = oreFloodBarkFor(register, index, CARGO_NAME_BY_ID.get(payload.commodityId));
+    const oreName = CARGO_NAME_BY_ID.get(payload.commodityId);
+    const text = pickFreshLine(index, (i) => oreFloodBarkFor(register, i, oreName),
+      (candidate) => lineSpokenWithin(barkDirectorRuntime(state), candidate, now));
     const factionId = factionFor(speaker);
     const voiceId = `barkDirector:${speaker.id}:ore-flood`;
     const accepted = voice.say({
@@ -2560,6 +2752,8 @@ export const barkDirector = {
       ttl: VOICE_TTL_S,
       id: voiceId,
       factionId,
+      situation: 'ore-flood',
+      speakerId: speaker.id,
       valid: () => speakerStillLive(state, speaker.id),
       register,
     });
@@ -2606,7 +2800,9 @@ export const barkDirector = {
     }
     if (!speaker) return null;
     const seed = state.meta && state.meta.seed;
-    const text = tumbleRakeBarkFor(hash32(seed == null ? 0 : seed, 'tumbleRake', key));
+    const text = pickFreshLine(hash32(seed == null ? 0 : seed, 'tumbleRake', key),
+      (i) => tumbleRakeBarkFor(i),
+      (candidate) => lineSpokenWithin(barkDirectorRuntime(state), candidate, now));
     if (!text) return null;
     const factionId = factionFor(speaker);
     const voiceId = `barkDirector:${speaker.id}:tumble-rake`;
@@ -2616,6 +2812,8 @@ export const barkDirector = {
       kind: 'tumbleRake',
       ttl: VOICE_TTL_S,
       id: voiceId,
+      situation: 'tumble-rake',
+      speakerId: speaker.id,
       valid: () => speakerStillLive(state, speaker.id),
       factionId,
     });
@@ -2701,6 +2899,8 @@ export const barkDirector = {
       // confession — the line drops unspoken instead of lying about the state it named.
       valid: () => speakerStillLive(state, hull.id) && this._adriftDriveStillDown(state, hull.id),
       factionId,
+      situation: 'adrift-confession',
+      speakerId: hull.id,
     });
     if (!accepted) return null;
     if (!this._adriftConfessionAt) this._adriftConfessionAt = new Map();
@@ -2766,6 +2966,8 @@ export const barkDirector = {
       kind: 'thrownWreck',
       ttl: VOICE_TTL_S,
       id: voiceId,
+      situation: 'thrown-wreck',
+      speakerId: speaker.id,
       valid: () => speakerStillLive(state, speaker.id),
       factionId,
     });
@@ -2810,6 +3012,8 @@ export const barkDirector = {
       id: voiceId,
       factionId,
       register: picked.register,
+      situation: 'empty-load',
+      speakerId: hauler.id,
       valid: () => speakerStillLive(state, hauler.id),
     });
     if (!accepted) return null;
@@ -2849,6 +3053,8 @@ export const barkDirector = {
       factionId,
       register: 'miner',
       to: state.playerId,
+      situation: 'rich-seam-help',
+      speakerId: miner.id,
       valid: () => speakerStillLive(state, miner.id),
     });
     if (!accepted) return null;
@@ -2896,6 +3102,8 @@ export const barkDirector = {
       id: voiceId,
       factionId,
       register: 'miner',
+      situation: 'miner-seam',
+      speakerId: miner.id,
       valid: () => speakerStillLive(state, miner.id),
     });
     if (!accepted) return null;
@@ -2984,6 +3192,8 @@ export const barkDirector = {
       id: voiceId,
       factionId,
       register: 'hauler',
+      situation: 'hauler-rescue',
+      speakerId: entity.id,
       valid: () => speakerStillLive(state, entity.id),
     });
     if (!accepted) return false;
@@ -3076,13 +3286,10 @@ export const barkDirector = {
   // and no authored mute. Relevance mirrors the think loop: speak when the kill was a player
   // threat, was authored by the player, or happened inside the authority radius the player can
   // hear — far-side NPC attrition stays silent instead of queueing unheard radio spam.
-  _speakVictimDistress(payload) {
+  _speakVictimDistress(payload, eventKey = null) {
     const state = this.state;
     if (!state || !payload || payload.id == null && payload.entityId == null) return false;
     if (state.mode && state.mode !== 'flight') return false;
-    // The dying hull's last transmission is open-world faction radio (rescues, hauls, payment in
-    // guns). In the Pit every wreck would key the channel; the arena keeps its own voices.
-    if (state.run && state.run.kind === 'survival') return false;
     if (payload.type !== 'ship' && payload.type !== 'drone') return false;
     const id = payload.id != null ? payload.id : payload.entityId;
     if (id === state.playerId) return false;
@@ -3106,19 +3313,17 @@ export const barkDirector = {
       if (typeof payload.factionId !== 'string' || !payload.factionId) return false;
       entity = { id, factionId: payload.factionId };
     }
-    return this._speak(entity, 'distress', 'entity:killed', payload);
+    return this._speak(entity, 'distress', 'entity:killed', payload,
+      eventKey ? { event: eventKey } : null);
   },
 
   /**
    * PQ-148.03 — one bark + ledger citation when a named pod spills, is jettisoned, or drops on kill.
    * Player jettison of their own hold is a null reaction (no self-bounty).
    */
-  _speakCargoSpill(payload, eventName) {
+  _speakCargoSpill(payload, eventName, eventKey = null) {
     const state = this.state;
     if (!state || !payload) return null;
-    // A Swarm run is an arena: every wreck spills, nobody's freight is in it, and the notice repeated ×25 a round
-    // over the fight (lead look, round 3). Owner reactions to spilled cargo belong to the open world.
-    if (state.run && state.run.kind === 'survival') return null;
 
     const resolved = resolveNamedCargoIncident(state, payload, eventName);
     if (!resolved || !resolved.ownerName) return null;
@@ -3163,6 +3368,9 @@ export const barkDirector = {
         ttl: VOICE_TTL_S,
         id: voiceId,
         factionId: resolved.factionId,
+        situation: barkKey,
+        register: 'cargo_recovery',
+        ...(eventKey ? { event: eventKey } : {}),
       });
     }
     if (!accepted) return null;
@@ -4134,6 +4342,101 @@ function currentSectorId(state) {
 // a slot.
 const BARK_RECENT_LINES = 4;
 
+// ── CX-061 radio memory ─────────────────────────────────────────────────────────────────────
+// Ephemeral by design: the ten-minute line memory and the speaker/event clocks live in
+// state.barkDirectorRuntime, which the save system does not write. A restore starts with an
+// empty radio; a stale stamp from the future can never mute a line.
+const BARK_VOICE_LEDGER_MAX = 512;
+const BARK_RADIO_REFUSALS_MAX = 24;
+const BARK_RADIO_STAMPS_MAX = 128;
+
+function barkDirectorRuntime(state) {
+  if (!state) return {};
+  return state.barkDirectorRuntime || (state.barkDirectorRuntime = {});
+}
+
+function clearRadioMemory(state) {
+  const rt = state && state.barkDirectorRuntime;
+  if (!rt) return;
+  rt.voiceLedger = [];
+  rt.speakerSpokeAt = Object.create(null);
+  rt.eventSpokeAt = Object.create(null);
+  rt.lastAttackTelegraphAt = null;
+  rt.radioRefusals = [];
+}
+
+function radioLedger(rt) {
+  if (!Array.isArray(rt.voiceLedger)) rt.voiceLedger = [];
+  return rt.voiceLedger;
+}
+
+/** True when the same text was accepted inside the ten-minute window. */
+function lineSpokenWithin(rt, text, now) {
+  if (typeof text !== 'string' || !text) return false;
+  const lines = radioLedger(rt);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const row = lines[i];
+    const t = Number(row && row.t);
+    // A rewound clock leaves rows in the future; those are stale, not repeats. Scan all rows
+    // rather than breaking, because a rewind can leave the ledger unordered.
+    if (!Number.isFinite(t) || now < t || now - t >= BARK_LINE_REPEAT_S) continue;
+    if (row.text === text) return true;
+  }
+  return false;
+}
+
+function speakerSpokeWithin(rt, key, now) {
+  const at = rt.speakerSpokeAt && rt.speakerSpokeAt[key];
+  return Number.isFinite(at) && now >= at && now - at < BARK_SPEAKER_GAP_S;
+}
+
+function eventSpokenWithin(rt, key, now) {
+  const at = rt.eventSpokeAt && rt.eventSpokeAt[key];
+  return Number.isFinite(at) && now >= at && now - at < BARK_EVENT_WINDOW_S;
+}
+
+function telegraphWithinLull(rt, now) {
+  const at = Number(rt.lastAttackTelegraphAt);
+  return Number.isFinite(at) && now >= at && now - at < BARK_TELEGRAPH_LULL_S;
+}
+
+function stampRadioTime(rt, bagName, key, now) {
+  let bag = rt[bagName];
+  if (!bag || typeof bag !== 'object' || Array.isArray(bag)) bag = rt[bagName] = Object.create(null);
+  bag[key] = now;
+  const keys = Object.keys(bag);
+  if (keys.length > BARK_RADIO_STAMPS_MAX) {
+    let oldestKey = null;
+    let oldestAt = Infinity;
+    for (const k of keys) {
+      const at = Number(bag[k]);
+      if (!Number.isFinite(at) || at < oldestAt) { oldestAt = Number.isFinite(at) ? at : -Infinity; oldestKey = k; }
+    }
+    if (oldestKey != null) delete bag[oldestKey];
+  }
+}
+
+function noteRadioLine(rt, row) {
+  const lines = radioLedger(rt);
+  lines.push(row);
+  while (lines.length > BARK_VOICE_LEDGER_MAX) lines.shift();
+  rt.lastRadioLine = row;
+}
+
+/** Why a line was refused, bounded — a probe reads this instead of guessing at silence. */
+function noteRadioRefusal(rt, request, now, reason) {
+  if (!Array.isArray(rt.radioRefusals)) rt.radioRefusals = [];
+  rt.radioRefusals.push({
+    t: now,
+    reason,
+    kind: request && request.kind || null,
+    situation: request && request.situation || null,
+    text: request && request.text || '',
+  });
+  while (rt.radioRefusals.length > BARK_RADIO_REFUSALS_MAX) rt.radioRefusals.shift();
+}
+
+
 function barkRecentRing(own, key) {
   if (!own.recentLines || typeof own.recentLines !== 'object' || Object.getPrototypeOf(own.recentLines) !== null) {
     own.recentLines = Object.assign(Object.create(null), own.recentLines);
@@ -4150,12 +4453,24 @@ function noteBarkText(own, factionId, situation, text) {
   while (ring.length > BARK_RECENT_LINES) ring.shift();
 }
 
-function pickBarkText(own, factionId, situation, index, lineFor) {
+function pickBarkText(own, factionId, situation, index, lineFor, isRecent = null) {
   const ring = barkRecentRing(own, `${factionId}|${situation}`);
-  const first = lineFor(index);
-  if (!ring.includes(first)) return first;
-  const second = lineFor(index + 1);
-  return ring.includes(second) ? first : second;
+  // A line that already played in the ten-minute window is not a repeat candidate. Walk the
+  // cell until a fresh line surfaces (the recycled-id case lands here: a new occupant on an old
+  // id must still get its one line, but not the dead occupant's exact words).
+  const fresh = pickFreshLine(index, lineFor, (candidate) => ring.includes(candidate) || (isRecent && isRecent(candidate)));
+  return fresh;
+}
+
+/** Walk a corpus from `index` until a line the radio has not just said, or the indexed line. */
+function pickFreshLine(index, lineFor, isStale = null, tries = 12) {
+  for (let step = 0; step < tries; step++) {
+    const candidate = lineFor(index + step);
+    if (typeof candidate !== 'string' || !candidate) return candidate;
+    if (isStale && isStale(candidate)) continue;
+    return candidate;
+  }
+  return lineFor(index);
 }
 
 function ambientRecord(own, sectorId) {

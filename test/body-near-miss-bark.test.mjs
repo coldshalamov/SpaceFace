@@ -7,6 +7,7 @@ import {
   barkDirector,
   BODY_NEAR_MISS_COOLDOWN_TICKS,
 } from '../src/systems/barkDirector.js';
+import { BARK_LINE_REPEAT_S } from '../src/data/barkPolicy.js';
 
 const THROW_TEXT = 'That thrown hull nearly hit us. Clear the lane!';
 const SHOVE_TEXT = 'That loose hull nearly hit us. Clear the lane!';
@@ -55,7 +56,7 @@ function makeHarness() {
   const step = (ticks = 1) => {
     for (let i = 0; i < ticks; i++) {
       state.tick += 1;
-      state.simTime = state.tick / 60;
+      state.simTime += 1 / 60;
       barkDirector.update(1 / 60, state);
     }
   };
@@ -113,10 +114,14 @@ test('a second pass after exit and cooldown earns exactly one more bark', () => 
   runPass(h, body);
   assert.equal(h.says.length, 1);
   body.pos.x = 400;
+  // CX-061: the same line is never spoken twice inside ten minutes, and one speaker never holds
+  // the radio twice inside twenty seconds. The pass may re-arm, but its voice only returns after
+  // both windows; the sim clock carries past the line window while the tick jump re-arms the pass.
   h.state.tick += BODY_NEAR_MISS_COOLDOWN_TICKS + 5;
+  h.state.simTime = BARK_LINE_REPEAT_S + 5;
   h.step();
   runPass(h, body);
-  assert.equal(h.says.length, 2, 'a re-armed second pass speaks once more');
+  assert.equal(h.says.length, 2, 'a re-armed second pass speaks once more, after the repeat window');
   assert.equal(h.says[1].kind, 'bodyNearMiss');
   assert.equal(h.says[1].text, THROW_TEXT);
   assert.equal(h.nearMissReceipts.length, 2);

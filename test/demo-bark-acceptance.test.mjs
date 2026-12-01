@@ -4,6 +4,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import { barkDirector, SCAN_AMBIENT_GAP_S } from '../src/systems/barkDirector.js';
+import { BARK_SPEAKER_GAP_S } from '../src/data/barkPolicy.js';
 import { pursuitBarkFor } from '../src/data/barks.js';
 
 // A refused voice request must not consume the entity's one line for that situation;
@@ -163,9 +164,10 @@ test('recycled entity id does not inherit the dead occupant\'s said record', () 
   assert.notEqual(recycled, actor);
 
   // The new occupant owns the id's voice budget fresh: it may speak 'scan' once,
-  // then dedup applies to it as normal.
+  // then dedup applies to it as normal. CX-061: one speaker never holds the radio twice inside
+  // twenty seconds, and the id is the speaker, so the wait clears both the scan gap and that one.
   assert.equal(recordFor(state, recycled), undefined);
-  state.simTime += SCAN_AMBIENT_GAP_S + 1;
+  state.simTime += SCAN_AMBIENT_GAP_S + BARK_SPEAKER_GAP_S + 1;
   assert.equal(system._speak(recycled, 'scan', 'state'), true);
   assert.equal(recordFor(state, recycled).said.scan, true);
   const sayCountAfterDelivery = sayCalls.length;

@@ -10,6 +10,7 @@ import { FAUNA_SPECIES } from '../src/data/alienFauna.js';
 import { ensureAlienEcologyState } from '../src/data/alienEcologyState.js';
 import { tickAlienEcology, materializeAlienEcology } from '../src/systems/alienEcology.js';
 import { barkDirector, classifyBarkSituation } from '../src/systems/barkDirector.js';
+import { BARK_SPEAKER_GAP_S } from '../src/data/barkPolicy.js';
 
 function field(sectorId, siteId = null) {
   const state = createGameState(4242);
@@ -134,7 +135,11 @@ test('a stamped hull beyond the hail radius does not scan-hail', () => {
 test('the fine counter voices each answer with its own line and a re-assessment speaks again', () => {
   const h = barkHarness();
   const lines = () => h.says.map(s => s.text);
+  // CX-061: one speaker never holds the radio twice inside twenty seconds. The counter is a
+  // single desk voice, so an immediate pay answer waits out the desk's gap instead of talking
+  // over the offer it is answering.
   h.bus.emit('law:fineAssessed', { stationId: 'station_x', amount: 400, paid: false, offer: true });
+  h.state.simTime += BARK_SPEAKER_GAP_S + 1;
   h.bus.emit('law:fineAssessed', { stationId: 'station_x', amount: 400, paid: true, choice: 'pay' });
   const [offer, paid] = lines();
   assert.ok(offer && /answer it/.test(offer), 'the offer asks for an answer');
@@ -142,6 +147,7 @@ test('the fine counter voices each answer with its own line and a re-assessment 
   h.state.simTime += 1200;
   h.bus.emit('law:fineAssessed', { stationId: 'station_x', amount: 400, paid: false, offer: true });
   assert.equal(lines().length, 3, 'a new assessment at the same dock speaks');
+  h.state.simTime += BARK_SPEAKER_GAP_S + 1;
   h.bus.emit('law:fineAssessed', { stationId: 'station_x', amount: 400, paid: false, choice: 'leave' });
   assert.match(lines()[3], /warrant stands/);
 });
