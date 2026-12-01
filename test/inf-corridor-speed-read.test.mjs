@@ -4,16 +4,16 @@
 // the picture said the lane was LOST at the exact moment the sim was refusing it, and nothing
 // said how much to slow. Now the cradle reads the same gates truth the sim classified with
 // (inCorridor/inCapture membership + speed01 normalized at the capture gate): a hot lane holds
-// the pad clearly visible in a caution-amber shift with a quickened pulse, the acquisition
-// brackets sweep at the ship's own closing speed, and a settled berth calms the read back down.
-// A bare approach (outside the lane) keeps the faint discoverable preview; the release beat is
-// untouched. Reduced motion keeps the calm sweep and a static inward chevron fade — never a
-// strobe, never a dark pad.
+// the pad clearly visible in a caution-amber shift with a quickened pulse, and a settled berth
+// calms the read back down. ADV-BERTH-1 retired the lane rails, acquisition ticks and inbound
+// chevrons: the berth is one settle mark at the exact capture point (only the undock beat keeps
+// outgoing arrows), so nothing hangs in open space beside the hull. A bare approach (outside the
+// lane) keeps the faint discoverable preview; the release beat is untouched. Reduced motion
+// keeps the mark steady — never a strobe, never a dark pad.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  DOCKING_CRADLE_CHEVRON_MARCH,
   DOCKING_CRADLE_FADE_S,
   DOCKING_CRADLE_HOT_TINT,
   createDockingCradle,
@@ -67,8 +67,10 @@ function hueShares(color) {
   return { r: color.r / total, g: color.g / total, b: color.b / total };
 }
 
-// Layout: lane rails 2 quads, acquisition ticks 8, chevrons 6, settle mark 2.
-const CHEVRON_FROM = 10, CHEVRON_TO = 16;
+// ADV-BERTH-1: the berth draws ONE settle mark (2 quads); only the undock beat adds its
+// three outgoing arrows (6 quads) while the release envelope fades.
+const SETTLE_QUADS = 2;
+const RELEASE_ARROWS = 6;
 
 const HOT_LANE = {
   phase: 'approach',
@@ -147,73 +149,60 @@ test('the bracket sweep rate follows the ship closing speed, and a berth calms i
   assert.ok(Math.abs(calmRate - 0.22) < 1e-9, 'calm rate contract pinned');
 });
 
-test('the inbound chevron march rides the speed-aware clock; reduced motion keeps it static', () => {
-  const marching = createDockingCradle();
-  const readout = { ...HOT_LANE, phase: 'corridor' };
-  const out = createDockingCradleGeometry();
-  // Track the outermost chevron (k=2 → quads 52..53) across a full march cycle: the three march
-  // phases partially cancel in any short window, so sample min/max over the walk's own period.
-  let minG = 2, maxG = -1;
-  for (let i = 0; i < Math.round(3.2 / DT); i++) {
-    updateDockingCradle(marching, DT, readout, PROXY);
-    const geo = writeDockingCradleGeometry(out, marching, { y: 0.35, reducedMotion: false, gain: 1 });
-    const col = averageColor(geo, 14, 16);
-    minG = Math.min(minG, col.g); maxG = Math.max(maxG, col.g);
-  }
-  assert.ok(maxG - minG > 0.04,
-    `the chevron march must visibly walk inbound over its cycle (${(maxG - minG).toFixed(3)} swing)`);
-
-  const still = createDockingCradle();
-  const stillOut = createDockingCradleGeometry();
-  let stillMin = 2, stillMax = -1;
-  for (let i = 0; i < Math.round(3.2 / DT); i++) {
-    updateDockingCradle(still, DT, readout, PROXY);
-    const geo = writeDockingCradleGeometry(stillOut, still, { y: 0.35, reducedMotion: true, gain: 1 });
-    if (i >= Math.round(1.0 / DT)) { // past the envelope fade-in: measure the held read only
-      const col = averageColor(geo, 14, 16);
-      stillMin = Math.min(stillMin, col.g); stillMax = Math.max(stillMax, col.g);
+test('the berth holds one steady settle mark; reduced motion never strobes it', () => {
+  // ADV-BERTH-1 retired the inbound chevron march with the lane: the berth is one settle mark,
+  // so there is nothing left to march. Both motion settings must draw the same still mark.
+  for (const reducedMotion of [false, true]) {
+    const cradle = createDockingCradle();
+    const out = createDockingCradleGeometry();
+    let minG = 2, maxG = -1;
+    for (let i = 0; i < Math.round(3.2 / DT); i++) {
+      updateDockingCradle(cradle, DT, { ...HOT_LANE, phase: 'corridor' }, PROXY);
+      const geo = writeDockingCradleGeometry(out, cradle, { y: 0.35, reducedMotion, gain: 1 });
+      if (i >= Math.round(1.0 / DT)) { // past the envelope fade-in: measure the held read only
+        const col = averageColor(geo);
+        minG = Math.min(minG, col.g); maxG = Math.max(maxG, col.g);
+      }
     }
+    assert.ok(Math.abs(maxG - minG) < 0.002,
+      `the settle mark holds steady with reducedMotion=${reducedMotion} (no march, no strobe)`);
   }
-  assert.ok(Math.abs(stillMax - stillMin) < 0.002,
-    'reduced motion keeps a steady fade — no march, no strobe');
-  assert.equal(DOCKING_CRADLE_CHEVRON_MARCH > 0, true);
 });
 
-test('docked: only the pad settle mark draws, never the approach-lane crosses', () => {
-  const cradle = createDockingCradle();
-  run(cradle, { ...HOT_LANE, phase: 'berthed' }, 1.0);
-  const out = createDockingCradleGeometry();
-  const moving = writeDockingCradleGeometry(out, cradle, { y: 0.35, reducedMotion: false, gain: 1 });
-  assert.equal(moving.indexCount / 6, 18, 'in flight the full lane draws: rails 2 + ticks 8 + chevrons 6 + settle 2');
-  const docked = writeDockingCradleGeometry(out, cradle, { y: 0.35, reducedMotion: false, gain: 1, docked: true });
-  assert.equal(docked.indexCount / 6, 2, 'docked: the settle mark alone (no detached crosses)');
-  // The two settle quads are centred on the berth, not out along the corridor axis.
-  for (let q = 0; q < 2; q++) {
-    for (let v = 0; v < 4; v++) {
-      const o = (q * 4 + v) * 3;
-      assert.ok(Math.hypot(docked.positions[o] - cradle.berthX, docked.positions[o + 2] - cradle.berthZ) < cradle.radius,
-        'settle mark sits on the berth');
+test('the berth draws one settle mark in every phase, never the approach-lane crosses', () => {
+  for (const phase of ['approach', 'corridor', 'capture', 'berthed']) {
+    const cradle = createDockingCradle();
+    const geometry = run(cradle, { ...HOT_LANE, phase }, 1.0);
+    assert.equal(geometry.indexCount / 6, SETTLE_QUADS,
+      `${phase}: the settle mark alone (no detached rails, ticks or crosses)`);
+    // Both settle quads are centred on the berth, not out along the corridor axis.
+    for (let q = 0; q < SETTLE_QUADS; q++) {
+      for (let v = 0; v < 4; v++) {
+        const o = (q * 4 + v) * 3;
+        assert.ok(Math.hypot(geometry.positions[o] - cradle.berthX, geometry.positions[o + 2] - cradle.berthZ) < cradle.radius,
+          'settle mark sits on the berth');
+      }
     }
   }
 });
 
-test('a bare approach preview is the pad bracket, not the whole lane in open space', () => {
+test('a bare approach preview is the pad itself, and an engaged lane adds no furniture', () => {
   // POLISH-2 / FRAME-QA-2 row 4: the faint approach preview used to draw the full lane — rails,
   // marching ticks and three chevrons, reaching ~2R out into empty space beside the hull, where
-  // they read as green crosses floating off the station. The preview now hugs the berth.
+  // they read as green crosses floating off the station. ADV-BERTH-1 then retired the lane
+  // furniture entirely: both the preview and the engaged corridor are the one settle mark.
   const cradle = createDockingCradle();
   const geometry = run(cradle, CALM_APPROACH, 1.2);
-  assert.equal(geometry.indexCount / 6, 4, 'preview: the pad bracket (2 rails) + the settle mark (2)');
+  assert.equal(geometry.indexCount / 6, SETTLE_QUADS, 'preview: the settle mark alone');
   const reach = cradle.radius * 1.2;
   for (let vertex = 0; vertex < (geometry.indexCount / 6) * 4; vertex += 1) {
     const o = vertex * 3;
     const d = Math.hypot(geometry.positions[o] - cradle.berthX, geometry.positions[o + 2] - cradle.berthZ);
     assert.ok(d <= reach, `preview vertex ${d.toFixed(1)} wu from the berth must stay on the pad (≤ ${reach.toFixed(1)})`);
   }
-  // The engaged lane keeps its full signage: rails 2 + ticks 8 + chevrons 6 + settle 2.
   const engaged = createDockingCradle();
   const lane = run(engaged, { ...CALM_APPROACH, phase: 'corridor' }, 1.2);
-  assert.equal(lane.indexCount / 6, 18, 'an engaged corridor still draws the lane');
+  assert.equal(lane.indexCount / 6, SETTLE_QUADS, 'an engaged corridor draws the same one mark');
 });
 
 test('the approach preview fades in with the berth in range, never hangs in the distance', () => {
@@ -247,6 +236,10 @@ test('the release beat still plays and reset clears the motion reads', () => {
   releaseDockingCradle(cradle);
   assert.equal(cradle.phase, 'release');
   assert.ok(cradle.release01 > 0, 'the reversed beat arms');
+  const releaseGeo = writeDockingCradleGeometry(createDockingCradleGeometry(), cradle,
+    { y: 0.35, reducedMotion: false, gain: 1 });
+  assert.equal(releaseGeo.indexCount / 6, SETTLE_QUADS + RELEASE_ARROWS,
+    'the undock beat outlives the lane: the settle mark plus three outgoing arrows');
   resetDockingCradle(cradle);
   assert.equal(cradle.hot01, 0);
   assert.equal(cradle.speed01, 0);
