@@ -12,7 +12,10 @@ const names = new Set(['readReceiptRect', 'setReceiptStyle', 'setReceiptPlacemen
   'queryReceiptGeometry',
   'prepareReceiptLaneSize', 'prepareReceiptCaptionSize',
   'freeOverlayBands', 'placeCaptionInSafeSlot', 'placeOrdinaryCaptionInSafeBands',
-  'placeReceiptLane', 'flushReceiptLane']);
+  'placeReceiptLane', 'flushReceiptLane',
+  // placeReceiptLane publishes the Swarm alert-stack foot before it places the lane; the
+  // helper early-returns without a document body, but it must exist in the extracted scope.
+  'publishSwarmReceiptTop']);
 const owners = [];
 const extraNames = new Set(['placeExternalFlightCaptions', 'restoreYieldedFlightVisuals',
   'yieldFlightVisual', 'registerExternalFlightCaption', 'refreshExternalFlightCaption',
