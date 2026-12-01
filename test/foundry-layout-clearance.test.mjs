@@ -1,10 +1,13 @@
-// FOUNDRY-PROPS-1 — the Foundry's machines never stand where a ship has to be.
+// FOUNDRY-PROPS-1 — the Foundry's machines stay where a ship can see and fly, and the show
+// laptop draws them with their authored surface detail.
 //
-// Two invariants a player feels immediately if they break:
+// The invariants a player feels immediately:
 //   1. the round-one spawn is open floor: no machine footprint within the pilot hull's radius
-//      plus 40 WU, whatever hull the pilot brings;
+//      plus 40 WU, whatever hull the pilot brings, and no bank plate inside that pocket;
 //   2. the capital boss's lane from the gatehouse door to the arena centre is clear by the boss's
-//      own radius, so a round-five entrance cannot start inside a press or a pillar.
+//      own radius, machines and plates alike;
+//   3. the bays' cargo is the authored pod, every work lamp sits in a housing, and the integrated
+//      tier's cheaper material keeps the authored normal and AO maps.
 //
 // Pure layout data (src/data/foundryHall.js + src/render/arenaSets/foundryLevelArchitecture.js):
 // no GPU, no runtime, no browser — the same plan the sim builds its solids from.
