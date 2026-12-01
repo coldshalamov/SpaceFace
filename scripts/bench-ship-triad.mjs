@@ -108,7 +108,7 @@ function profilePlan(hullId) {
 function staticMeasurement(hullId, plan) {
   const playerLike = { isPlayer: true, combatProfile: plan.combatProfile || undefined };
   const derived = getDerivedStats(hullId, plan.fittings, playerLike);
-  const sheet = shipStatSheet({ shipId: hullId, fittings: plan.sheetFittings });
+  const sheet = shipStatSheet({ shipId: hullId, fittings: plan.sheetFittings, player: playerLike });
   const bars = {};
   for (const stat of sheet.stats) bars[stat.id] = stat.value;
   return {
@@ -407,7 +407,8 @@ async function runFightCell(hullId, options) {
     out.simSeconds = round(state.simTime - startSim, 3);
     return out;
   } finally {
-    if (typeof lane.dispose === 'function') lane.dispose();
+    if (typeof lane.shutdown === 'function') lane.shutdown();
+    else if (typeof lane.dispose === 'function') lane.dispose();
   }
 }
 
