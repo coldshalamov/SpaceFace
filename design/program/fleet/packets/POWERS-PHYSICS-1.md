@@ -36,6 +36,19 @@ locally as `52b34cc22f`), an external agent measured master and found:
    whatever the Swarm tests use). Pull and Shove must not trivialise a round. Report the fight length per round, before
    and after.
 
+## Lead ruling before you start (2026-12-01 10:20): ship the bug fix, flag the feel
+Pull, Shove and Pin change how the show's first fights feel, and nobody has watched your changes yet. The external agent
+already withdrew one physics pass today. So:
+- **Item 1 (the cooldown bug) ships ON.** It is a bug fix: the cooldown the HUD shows becomes the real cooldown.
+- **Items 2 and 3 (the Pull, Shove and Pin tuning) ship behind one flag, `powersPhysicsV2`, which defaults to OFF**
+  (find how the game's other feature flags are declared, e.g. the fire brazier flag from #1136).
+  - With the flag off, the sim is exactly today's apart from item 1.
+  - With the flag on, your targets hold.
+  - Your tests run both ways.
+  - Your one lock capture runs with the flag ON, so the lead can see the feel and decide.
+- **Do not re-record the golden yourself.** If item 1 moves `npm run check:sim`, stop, write the new sha256 and the
+  reason into your receipt, and the lead re-records it.
+
 ## Checks
 - `npm run check:sim`. This changes behaviour, so if the hash moves:
   - re-record `test/47a.telemetry.save-v27.expected.json` (the hash and every `phase0ObservedTraceCounts` value) in the
