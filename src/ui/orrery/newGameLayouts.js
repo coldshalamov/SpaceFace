@@ -458,6 +458,8 @@ ${NGD} .sf-ng-sheet { margin-top:10px !important; padding-top:8px !important; bo
 @media (min-width:801px) and (max-width:1100px) and (max-height:600px) {
   ${NGD} .sf-ng-sheet .sfs--compact { max-width:400px; }
   ${NGD} .sf-ng-sheet .sfs__stats { grid-template-columns:repeat(3, minmax(0, 1fr)); column-gap:18px; }
+  /* A 540px-tall window pays for the bars in hull room; the six comparisons stay as numbers here. */
+  ${NGD} .sf-ng-sheet .sfs__pips { display:none; }
   ${NGD} .sf-ng-sheet .sfs__meaning { display:none !important; }
   ${NGD} > .k-stage > :is(.k-world--stage, .k-stage__poster),
   ${NGD} > .k-stage > .orr-ng-hero-box { top:50% !important; height:18% !important; }
