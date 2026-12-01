@@ -116,3 +116,16 @@ through the lock (≤ ~10 min turns; the queue is long — WAIT, never exit beca
 
    Describe each frame; fix what looks wrong in those effects (they are your own earlier lanes' work).
 3. Playable 18/18. Append "Continue #3" to your receipt; commit each step as you go.
+4. **The bars must agree with the archetypes (lead looked at the door after TRAITS-UI-1 continue #2, 01:20).** The door
+   now draws the six bars relative to the trio. For the Balanced Hitch it shows Firepower 2, Toughness 5, Speed 6,
+   Handling 3, and Power and Muscle "level" — not balanced. Muscle reads "level" for all three, although the Mule is 3x
+   mass with ~4x ram momentum. Fix both sides (you own both for this step):
+   - **Data:** the Balanced hull sits in the MIDDLE of the trio on Swarm firepower too. Today the Hitch's weapon
+     multiplier (1.05) is below the Mule's (1.40) and the Wasp's (2.20), so it clears slowest. Rebalance: Mule weakest
+     guns (it fights by ramming), Hitch middle, Wasp strongest. Keep the measured-play budget.
+   - **`src/ui/ship/shipStats.js`:** Muscle must read the ship's mass × ram/dash momentum and tow weight, and Handling
+     must read the measured turn and acceleration that SHIP-TRIAD tuned, through the same derived block (not a second
+     calculator). If an axis truly does not differ across the trio, "level" is honest; Muscle is not that axis.
+   - **Target read on the door:** Wasp high Speed / Handling / Firepower, low Toughness / Muscle; Mule high Toughness /
+     Muscle, low Speed / Handling; Hitch mid on all. Re-shoot `swarm-play` and `new-game` (ui-bench, no lock), open them,
+     describe them.
