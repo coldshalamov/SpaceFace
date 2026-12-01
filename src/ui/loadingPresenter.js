@@ -254,6 +254,23 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   let sceneLine = '';
   let sceneNodes = null;
   const visible = () => overlay.style.display !== 'none' && !overlay.classList.contains('hidden');
+  // HITCH-HUNT-3: the moment the shell lifts is a player-visible frame. Work the shell still does
+  // after it lifted is a frame the player feels, so the true lift instant, the click-to-veil
+  // delay and the lift's own phases are recorded on state.render (where veilPreroll already lives)
+  // for a soak to read instead of guessing from a stack. Timings are passive: two clock reads.
+  const renderOwner = () => (state && state.render && typeof state.render === 'object' ? state.render : null);
+  const ms = (value) => Math.round(value * 10) / 10;
+  /** Record where this veil came from and when it reached the screen. */
+  function stampVeilShown(source) {
+    const render = renderOwner();
+    if (!render) return;
+    render.veilShownAt = Math.round(now());
+    render.veilShownSource = source;
+    delete render.veilLiftAt;
+    delete render.veilLiftCost;
+    delete render.veilHideCost;
+    delete render.veilPollCost;
+  }
 
   /** The picture, its shade and the controls card, built once behind the lockup. */
   function ensureSceneNodes() {
@@ -633,7 +650,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     }, 80);
   });
 
-  function show(stage = DEFAULT_STAGE) {
+  function show(stage = DEFAULT_STAGE, source = 'progress') {
     // A new load must never inherit a held sim from the previous reveal's fade.
     if (pendingRelease) releaseHoldNow();
     if (disposed || startupFailure) return;
@@ -648,6 +665,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     if (changed) { session++; clearWork(); accumulator = createBootWorkAccumulator(stage); }
     activeStage = stage;
     overlay.style.display = 'flex'; overlay.classList.remove('hidden');
+    if (wasHidden) stampVeilShown(source);
     overlay.setAttribute('aria-busy', 'true'); overlay.dataset.loadingStage = String(stage.id || 'loading');
     if (label) label.textContent = plainStageLabel(stage);
     // Stage detail is authored plain language ('3 still staging'); show it — the gate pulse's
@@ -744,21 +762,27 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     release.raf = raf(check);
   }
   function hide({ completed = true, releaseAfterReveal = false } = {}) {
+    const tStart = now();
     if (!releaseAfterReveal || disposed) releaseHoldNow();
     if (disposed) return;
     if (startupFailure) return;
+    const tHold = now();
     cancelRevealWait(); clearWork(); accumulator = null; session++;
     if (completed) ring?.finish();
     overlay.classList.add('hidden'); overlay.setAttribute('aria-busy', 'false');
+    const tClass = now();
     ring?.stop();
     const retiring = terminalArt || NO_ART; retiring.stop(); detachPointer();
+    const tArt = now();
     if (retiring === terminalArt && !retainWorkerArt) {
       retiring.destroy(); terminalArt = null; retainedCanvas = null;
     } else if (retiring === terminalArt) needsPointerBridge = true;
     if (hideTimer !== null) clearTimeout(hideTimer);
     if (releaseAfterReveal) releaseHoldAfterWorldSubmit();
+    const tRelease = now();
     hideTimer = setTimeout(() => {
       hideTimer = null;
+      const tFlip = now();
       // The `hidden` class is added at reveal and persists across repeat hide() calls, so the
       // completion receipt must be gated on the flip actually happening this time.
       let flipped = false;
@@ -766,11 +790,23 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         flipped = overlay.style.display !== 'none';
         overlay.style.display = 'none';
       }
+      const tNone = now();
       // Row 473: the authoritative "the shell is gone now" signal the title's first-light offer
       // waits for. Fires inside this timer, so `show`, `showStartupFailure` and `destroy` — which
       // all clear hideTimer — suppress a stale notification for free.
       if (flipped) bus.emit('ui:loadingHidden', { mode: state?.mode });
+      const render = renderOwner();
+      if (render) render.veilHideCost = { at: Math.round(tFlip), noneMs: ms(tNone - tFlip), emitMs: ms(now() - tNone) };
     }, hideDelayMs);
+    const render = renderOwner();
+    if (render) {
+      render.veilLiftCost = {
+        at: Math.round(tStart), release: releaseAfterReveal,
+        holdMs: ms(tHold - tStart), classMs: ms(tClass - tHold),
+        artMs: ms(tArt - tClass), releaseMs: ms(tRelease - tArt),
+        hideMs: ms(tRelease - tStart),
+      };
+    }
   }
   const windowFrameNow = () => {
     const count = state?.render?.renderer?.info?.render?.frame;
@@ -910,26 +946,39 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const preroll = createVeilPreroll();
     // Each channel clears only its own handle: the cap must not orphan a live poll timer.
     const poll = (source) => {
+      const tPoll = clockNow();
       if (source === 'timer') revealPollTimer = null; else if (source === 'raf') revealRaf = null;
       if (disposed) return;
       const armoryPresented = (state?.mode === 'flight' || state?.mode === 'paused') && openingArmoryPresented();
       const paintAdvanced = windowFrameNow() > windowBaseline;
       const sceneReady = paintAdvanced && firstDrawSubmitted() && admissionsSettled();
+      const tScene = clockNow();
       const now = clockNow();
       if (source === 'raf') preroll.frame(now, sceneReady);
       if (armoryPresented || (paintAdvanced && (capped || (sceneReady && preroll.settled(now))))) {
         // Debug flag: tells a capped lift apart from a first-draw lift.
         if (render) render.veilLiftReason = armoryPresented ? 'opening-armory' : firstDrawSubmitted() ? 'first-draw' : 'cap';
         if (render) render.veilPreroll = { ...preroll.snapshot(now), capped: preroll.capped(now) };
+        // HITCH-HUNT-3: the exact instant the picture is uncovered. The soak reads its frames from
+        // here — the first-playable-paint window it used before is the veiled pre-roll.
+        if (render) render.veilLiftAt = Math.round(clockNow());
         cancelRevealWait(); ring?.finish();
         // A small, bounded finish interval lets the needle settle before removing the shell.
         const reveal = () => hide({ releaseAfterReveal: !armoryPresented });
         if (ring?.mounted) revealDeadlineTimer = setTimeout(reveal, REVEAL_FINISH_MS);
         else reveal(); // no decorative instrument to finish on minimal shells
+        if (render) render.veilPollCost = { source, calls: 1, worstMs: ms(clockNow() - tPoll),
+          lastMs: ms(clockNow() - tPoll), sceneMs: ms(tScene - tPoll) };
         return;
       }
       if (raf && revealRaf === null) revealRaf = raf(() => poll('raf'));
       if (revealPollTimer === null) revealPollTimer = setTimeout(() => poll('timer'), 200);
+      if (render) {
+        const cost = render.veilPollCost || (render.veilPollCost = { calls: 0, worstMs: 0, lastMs: 0, sceneMs: 0 });
+        const total = clockNow() - tPoll;
+        cost.calls += 1; cost.lastMs = ms(total); cost.sceneMs = ms(tScene - tPoll);
+        if (total > cost.worstMs) cost.worstMs = ms(total);
+      }
     };
     revealRaf = raf(() => poll('raf'));
     revealPollTimer = setTimeout(() => poll('timer'), 200);
@@ -1045,7 +1094,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
           if (destinationRoute === null) setDestination('Crucible', 'Crucible');
           if (scene !== 'swarm') setScene('swarm');
         }
-        show(stage);
+        show(stage, 'progress');
       }
     }),
     bus.on('run:draftResolved', ({ wave, reason } = {}) => {
@@ -1054,7 +1103,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
           || wave !== review.wave || (reason !== 'skipped' && reason !== 'circuit_overtime')) return;
       // Re-cover the room in the same reply that closed the Armory. Main can now
       // run the full opening picture gate for the equipment actually installed.
-      show({ id: 'authored-library', progress: .25 });
+      show({ id: 'authored-library', progress: .25 }, 'progress');
       finishOpeningArmoryReview(true);
     }),
     bus.on('run:ended', () => finishOpeningArmoryReview(false)),
@@ -1063,7 +1112,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       if (mode === 'loading') {
         if (openingArmoryReview?.mounted) return;
         clearStartupFailure();
-        show(activeStage || DEFAULT_STAGE);
+        show(activeStage || DEFAULT_STAGE, 'mode-changed');
       }
       else if (mode === 'flight') {
         newGamePending = false;

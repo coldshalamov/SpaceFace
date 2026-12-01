@@ -298,6 +298,49 @@ async function clickVisible(pattern) {
   }, pattern).catch(() => false);
 }
 
+/** The same press, with the page clock reading taken at the click itself (HITCH-HUNT-3: the launch
+ *  press is measured from here, not from the first frame some later report happened to carry). */
+async function clickVisibleAt(pattern) {
+  return page.evaluate((src) => {
+    const re = new RegExp(src, 'i');
+    const nodes = [...document.querySelectorAll('#screens button, #screens [role="button"], .sf-confirm button, #sf-confirm-root button')];
+    const b = nodes.find((x) => x.getClientRects().length && !x.disabled && re.test((x.getAttribute('aria-label') || x.textContent || '').replace(/\s+/g, ' ').trim()));
+    if (!b) return { clicked: false, at: null };
+    const at = performance.now();
+    b.click();
+    return { clicked: String(b.getAttribute('aria-label') || b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80), at };
+  }, pattern).catch(() => ({ clicked: false, at: null }));
+}
+
+/** HITCH-HUNT-3: what the press and the lift actually cost the player.
+ *  `clickAt` is the button press, `shownAt` the moment the loading picture reached the screen
+ *  (loadingPresenter stamps it), `liftAt` the moment it lifted. Frames come from the recorder by
+ *  those instants: the press window is what the player stares at, the lift window is what they
+ *  feel right after the picture is uncovered. */
+async function pressAndLift(clickAt) {
+  if (!Number.isFinite(clickAt)) return null;
+  return page.evaluate((at) => {
+    const R = window.SF?.state?.render || {};
+    const num = (v) => (Number.isFinite(v) ? v : null);
+    const F = window.__soakFrames;
+    const shownAt = num(R.veilShownAt);
+    const liftAt = num(R.veilLiftAt);
+    const pressEnd = shownAt != null && shownAt > at ? shownAt : at + 1500;
+    return {
+      clickAt: Math.round(at), shownAt, shownSource: R.veilShownSource || null,
+      veilUpMs: shownAt != null ? Math.round(shownAt - at) : null,
+      pressFrames: F ? F.firstFrames(at, 6) : null,
+      pressWindow: F ? F.snapshotRange(at, pressEnd) : null,
+      liftAt, liftReason: R.veilLiftReason || null, preroll: R.veilPreroll || null,
+      liftCost: R.veilLiftCost || null, hideCost: R.veilHideCost || null,
+      pollCost: R.veilPollCost || null, veilSettle: R.veilSettle || null, veilDrain: R.veilDrain || null,
+      liftFrames: liftAt != null && F ? F.firstFrames(liftAt, 5) : null,
+      liftWindow: liftAt != null && F ? F.snapshotRange(liftAt, liftAt + 2000) : null,
+      liftOwners: liftAt != null && F ? F.longFrameOwners(liftAt, liftAt + 2000) : null,
+    };
+  }, clickAt).catch(() => null);
+}
+
 async function clickConfirm() {
   return page.evaluate(() => {
     const b = document.querySelector('#sf-confirm-root .sf-confirm__ok');
@@ -312,6 +355,8 @@ async function waitForControl(name, timeoutS = CONTROL_TIMEOUT_S) {
   await page.keyboard.down('w').catch(() => {});
   let baseSpeed = null;
   let activeSince = null;
+  let clickAt = null;
+  let clicked = null;
   const timeline = [];
   let lastKey = null;
   try {
@@ -320,7 +365,11 @@ async function waitForControl(name, timeoutS = CONTROL_TIMEOUT_S) {
       if (!st) { await sleep(200); continue; }
       const key = [st.mode, st.runKind, st.runPhase, st.playable, st.hold, st.screen].join("|");
       if (key !== lastKey) { timeline.push({ atS: round((Date.now() - started) / 1000, 2), mode: st.mode, phase: st.runPhase, playable: st.playable, hold: st.hold, screen: st.screen }); lastKey = key; }
-      if (st.screen === 'crucible' || st.screen === 'crucibleDraft') await clickVisible('^(Launch round 1|Launch|Play|Keep current loadout|Continue)$');
+      if (st.screen === 'crucible' || st.screen === 'crucibleDraft') {
+        // Only the first landing press is the "press": later passes re-poll the same screen.
+        const press = await clickVisibleAt('^(Launch round 1|Launch|Play|Keep current loadout|Continue)$');
+        if (press.clicked && clickAt === null) { clickAt = press.at; clicked = press.clicked; }
+      }
       if (st.mode === 'flight' && st.runKind === 'survival' && st.runPhase === 'active' && st.playable && !st.hold) {
         if (activeSince == null) {
           activeSince = Number.isFinite(st.playableAt) ? st.playableAt : st.now;
@@ -359,7 +408,10 @@ async function waitForControl(name, timeoutS = CONTROL_TIMEOUT_S) {
             transitionRow.firstPostVeilFrames = owners.firstFrames;
             transitionRow.postVeilLongFrameOwners = owners.longFrameOwners;
           }
-          return { seconds, status: st, controlHostAt, postVeilFrames, timeline };
+          // HITCH-HUNT-3: the press and the true lift, read by their own instants.
+          transitionRow.clicked = clicked;
+          transitionRow.pressLift = await pressAndLift(clickAt);
+          return { seconds, status: st, controlHostAt, postVeilFrames, timeline, clickAt, clicked, row: transitionRow };
         }
       }
       await sleep(150);
@@ -409,11 +461,13 @@ async function endRunAndWaitPlate(index) {
 async function pressAgain(index) {
   await resetFrameWindow();
   const before = Date.now();
-  const clicked = await clickVisible('^Again$');
-  if (!clicked) throw new Error(`run ${index}: Again button not clickable`);
+  const click = await clickVisibleAt('^Again$');
+  if (!click.clicked) throw new Error(`run ${index}: Again button not clickable`);
   const control = await waitForControl(`again${index}-to-control`, CONTROL_TIMEOUT_S);
-  control.clicked = clicked;
-  return { ...control, wallSinceClick: (Date.now() - before) / 1000 };
+  // The Again press is the transition's own button: measure from that click, not from the launch
+  // screen's (Again never visits one).
+  if (control.row) control.row.pressLift = await pressAndLift(click.at);
+  return { ...control, wallSinceClick: (Date.now() - before) / 1000, pressClickAt: click.at };
 }
 
 async function exitRunToMenu() {
