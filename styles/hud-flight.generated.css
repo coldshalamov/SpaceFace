@@ -1,6 +1,8 @@
 
   /* ===== SpaceFace flight HUD ===== */
-  #hud { font-size:calc(var(--k-fs-data) * var(--ui-scale, 1)); }
+  /* No italic or bold file ships beyond the variable uprights: the browser never shears or smears a
+     face to fake one (the speed figure's faux italic was the owner's "looks off", 2026-12-01). */
+  #hud { font-size:calc(var(--k-fs-data) * var(--ui-scale, 1)); font-synthesis:none; }
   #hud > * { pointer-events:none; }
   #hud > .sf-cargo-panel { pointer-events:auto; }
   #hud > .sf-rightdock, #hud > .sf-command-deck, #hud > .sf-overview { pointer-events:auto; }
@@ -314,7 +316,7 @@
      quiet italic line with no tick, so it can never read as an actionable confirmation. */
   .sf-toast--quip { color:var(--dp-ink-dim, #b7b4a6); }
   .sf-toast--quip .sf-toast__icon { display:none; }
-  .sf-toast--quip .sf-toast__text { font-style:italic; }
+  .sf-toast--quip .sf-toast__text { font-style:italic; font-synthesis:style; }
   /* GF-10: count badge for grouped identical toasts ("Platinum x1 ×5"). Sits after the text,
      monospace + accent-colored so it reads as a multiplier, not part of the message. */
   .sf-toast__count { font-family:var(--hud-data); font-size:var(--k-fs-data); color:var(--hud-cyan); margin-left:6px;
@@ -744,6 +746,16 @@
   .sf-threat-halo__slot--arc[data-closing="boost"] .sf-threat-halo__arc {
     color:var(--k-red, #ff4d3d);
   }
+  /* S11: one pulse when the last few hostiles receive their hunt order. The arrow is already
+     the off-screen pointer; this only marks the moment the tail turns and burns in. */
+  .sf-threat-halo__slot--hunt .sf-threat-halo__arc {
+    animation: sf-threat-halo-hunt 0.9s ease-out 1;
+  }
+  @keyframes sf-threat-halo-hunt {
+    0% { transform:scale(1.5); opacity:1; }
+    55% { transform:scale(1.14); opacity:1; }
+    100% { transform:scale(1); opacity:.9; }
+  }
   /* Telegraph states ride the JS-set inline channel colour (setForceHue) — border, wash, hairline,
      ticks and bloom all read currentColor, so no per-kind colour overrides live here anymore. */
   .sf-threat-halo__slot--telegraph {
@@ -768,6 +780,13 @@
   html.sf-reduce-flash .sf-threat-halo__slot--missile,
   html.sf-reduce-flash .sf-threat-halo__slot--arc[data-closing="boost"],
   html.sf-reduce-flash .sf-threat-halo__slot--telegraph { animation:none; }
+  /* S11: the one-shot hunt pulse is motion, not information: hold it steady under both
+     reduced-motion switches instead of animating a repeated flash. */
+  @media (prefers-reduced-motion: reduce) {
+    .sf-threat-halo__slot--hunt .sf-threat-halo__arc { animation:none; }
+  }
+  html.sf-reduce-motion .sf-threat-halo__slot--hunt .sf-threat-halo__arc,
+  html.sf-reduce-flash .sf-threat-halo__slot--hunt .sf-threat-halo__arc { animation:none; }
 
   /* Feature 20: first-discovery glass plate — slides out of the right HUD edge, holds 3 s,
      then tucks back. A moment surface, not a receipt line; the codex record is already durable. */

@@ -9,7 +9,9 @@ const HUD_STYLE_ID = 'sf-hud-style';
 
 export const HUD_CSS = `
   /* ===== SpaceFace flight HUD ===== */
-  #hud { font-size:calc(var(--k-fs-data) * var(--ui-scale, 1)); }
+  /* No italic or bold file ships beyond the variable uprights: the browser never shears or smears a
+     face to fake one (the speed figure's faux italic was the owner's "looks off", 2026-12-01). */
+  #hud { font-size:calc(var(--k-fs-data) * var(--ui-scale, 1)); font-synthesis:none; }
   #hud > * { pointer-events:none; }
   #hud > .sf-cargo-panel { pointer-events:auto; }
   #hud > .sf-rightdock, #hud > .sf-command-deck, #hud > .sf-overview { pointer-events:auto; }
@@ -323,7 +325,7 @@ export const HUD_CSS = `
      quiet italic line with no tick, so it can never read as an actionable confirmation. */
   .sf-toast--quip { color:var(--dp-ink-dim, #b7b4a6); }
   .sf-toast--quip .sf-toast__icon { display:none; }
-  .sf-toast--quip .sf-toast__text { font-style:italic; }
+  .sf-toast--quip .sf-toast__text { font-style:italic; font-synthesis:style; }
   /* GF-10: count badge for grouped identical toasts ("Platinum x1 ×5"). Sits after the text,
      monospace + accent-colored so it reads as a multiplier, not part of the message. */
   .sf-toast__count { font-family:var(--hud-data); font-size:var(--k-fs-data); color:var(--hud-cyan); margin-left:6px;

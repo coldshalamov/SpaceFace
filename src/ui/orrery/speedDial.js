@@ -179,6 +179,7 @@ export function createSpeedDial({ visor = false } = {}) {
   const dialFrom = visor ? 244 : FROM;
   const dialTo = visor ? 462 : TO;
   const dialSpan = dialTo - dialFrom;
+  const LEAN = visor ? 'skewX(-8deg) ' : '';
   const bladeCount = visor ? 27 : BLADES;
   const refMark = visor ? .76 : T_REF;
   injectStyle();
@@ -353,8 +354,14 @@ export function createSpeedDial({ visor = false } = {}) {
     pulse.style.setProperty('--orr-speed-rgb', rgb(tint));
     pulse.animate([{ opacity: 0.8, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.3)' }], { duration: 640, easing: 'cubic-bezier(.16, 1, .3, 1)' });
     if (popNumeral && typeof numeral.animate === 'function') {
-      numeral.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.09)', offset: 0.32 }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(.34, 1.36, .64, 1)' });
+      // the visor figure leans (a CSS skew on its own box); a keyframe transform replaces it, so the lean rides in every frame
+      numeral.animate([{ transform: `${LEAN}scale(1)` }, { transform: `${LEAN}scale(1.09)`, offset: 0.32 }, { transform: `${LEAN}scale(1)` }], { duration: 420, easing: 'cubic-bezier(.34, 1.36, .64, 1)' });
     }
+  };
+  /** Boost lights: the figure leans harder for a beat and springs back. Once per ignition, never on a timer. */
+  const leanIn = () => {
+    if (!visor || reducedMotion() || typeof numeral.animate !== 'function') return;
+    numeral.animate([{ transform: 'skewX(-8deg)' }, { transform: 'skewX(-15deg)', offset: 0.3 }, { transform: 'skewX(-8deg)' }], { duration: 320, easing: 'cubic-bezier(.34, 1.36, .64, 1)' });
   };
 
   let lastVisorHeadD = null;
@@ -483,6 +490,7 @@ export function createSpeedDial({ visor = false } = {}) {
     if (changed('phase', `${phase}|${word}|${boosting ? 1 : 0}`)) {
       root.classList.toggle('is-rest', phase === 'rest');
       root.classList.toggle('is-boost', boosting || drive);
+      if ((boosting || drive) && !haloOn) leanIn();
       haloOn = boosting || drive;
       if (haloOn) setHaloDash(fraction.value);
       root.dataset.phase = phase;

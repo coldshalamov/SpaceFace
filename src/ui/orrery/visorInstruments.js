@@ -36,15 +36,26 @@ const CSS = `
 }
 .orr-visor__readouts .orr-speeddial {
   position:absolute; inset:0 auto auto 0; zoom:var(--visor-dial-scale);
-  --orr-lab:calc(clamp(13px,1.18vw,20px) / var(--visor-dial-scale));
+  --orr-lab:calc(var(--visor-type) / var(--visor-dial-scale));
 }
-.orr-visor__readouts .orr-speeddial__read { top:calc(50% - 10px); gap:7px; }
+.orr-visor__readouts .orr-speeddial__read { top:calc(50% - 10px); gap:9px; }
+/* The speed figure. No italic file ships, so an italic here was the browser shearing the upright
+   face ("sometimes looks off", owner 2026-12-01). It is the upright Archivo, a touch wide, with
+   tabular lining digits, set in a box as wide as three digits and leaned as one piece: the
+   figure's centre never moves as the digits change, and every digit leans by the same amount. */
 .orr-visor__readouts .orr-speeddial .orr-numeral {
-  font-family:var(--dp-face-numeral); font-weight:700; font-style:italic; font-variation-settings:normal;
-  font-variant-numeric:tabular-nums; color:#f7f8f3; text-shadow:0 1px 4px #06101a;
+  display:inline-block; min-width:3.06ch; text-align:center; white-space:nowrap;
+  font-family:var(--dp-face-numeral); font-style:normal; font-weight:640; font-stretch:108%;
+  font-variation-settings:normal; font-variant-numeric:tabular-nums lining-nums; letter-spacing:-.03em;
+  transform:skewX(-8deg); transform-origin:50% 62%;
+  color:#f7f8f3; text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)), 0 2px 6px rgb(6 16 26 / .7);
 }
+/* four and five digits step down so the figure keeps to the same three-digit seat */
+.orr-visor__readouts .orr-speeddial .orr-numeral.is-l4 { font-size:51px; }
+.orr-visor__readouts .orr-speeddial .orr-numeral.is-l5 { font-size:41px; }
 .orr-visor__readouts .orr-speeddial__read .orr-label {
-  font-family:var(--visor-font); font-weight:500; font-style:italic; line-height:1.08; letter-spacing:.02em;
+  font-family:var(--visor-font); font-weight:500; font-style:normal; line-height:1.1; letter-spacing:.06em;
+  color:#dfe9ea;
 }
 .orr-visor__readouts .orr-speeddial__lab,
 .orr-visor__readouts .orr-speeddial.is-rest:not(.is-boost) .orr-speeddial__tag { display:none; }
