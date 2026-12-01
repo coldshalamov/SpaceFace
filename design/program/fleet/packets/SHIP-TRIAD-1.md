@@ -129,3 +129,14 @@ through the lock (≤ ~10 min turns; the queue is long — WAIT, never exit beca
    - **Target read on the door:** Wasp high Speed / Handling / Firepower, low Toughness / Muscle; Mule high Toughness /
      Muscle, low Speed / Handling; Hitch mid on all. Re-shoot `swarm-play` and `new-game` (ui-bench, no lock), open them,
      describe them.
+
+## Continue #4 (2026-12-01 02:45) — only the live part is left
+Pass #3 landed. The lead re-shot the Swarm door: the Hitch now reads 6 / 5 / 6 / 5 / level / 5, balanced. Left, all
+live, once Swarm launches again (SWARM-LAUNCH-1, Neon, fixed the shared launch break before this pass started; read
+its receipt):
+1. Fly each hull 60–90 s (`--hull=`), open frames, and judge heavy vs quick.
+2. Redo the Mule fight measurement with a pilot that actually uses the ram dash (your receipt says the last one never
+   triggered it).
+3. Do the owed looks: boss death, Bruiser and rock hits, a tumble. TUMBLE-ANIM-1 (Neon) is reworking tumbles tonight,
+   so just report what you see.
+4. Playable 18/18. Then append "Continue #4".
