@@ -47,3 +47,16 @@ test('pilot produces device intent and a greppable intent line', () => {
   assert.equal(typeof intent.fire, 'boolean');
   assert.match(intent.log, /\[bot gunner:ordinary\]/);
 });
+
+test('adventure contacts use the same hostility read as the player scanner', () => {
+  const player = entity(1, 'ship', 0, 0, { team: 0 });
+  const traffic = entity(2, 'ship', 100, 0);
+  traffic.data = { trafficRole: 'hauler', ai: { passive: true }, name: 'Helios freight' };
+  const raider = entity(3, 'ship', 140, 0);
+  raider.data = { encounter: { id: 'first_haul' }, name: 'first-haul raider' };
+  const state = stateFor([player, traffic, raider]);
+  state.run = null;
+  const snapshot = createBotWorldSnapshot(state);
+  assert.deepEqual(snapshot.hostiles.map((h) => h.id), [3]);
+});
+

@@ -5,6 +5,7 @@
 import { resolvePersona } from './personas.js';
 import { readIronMawMouth } from '../../combat/capitalBossGeometry.js';
 import { IRON_MAW } from '../../data/encounters/capital-boss/iron-maw.js';
+import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
 
 const TAU = Math.PI * 2;
 const HOSTILE_TYPES = new Set(['ship', 'drone']);
@@ -81,11 +82,14 @@ export function createBotWorldSnapshot(state) {
   const hostiles = [];
   const projectiles = [];
   const rocks = [];
+  const playerTeam = playerEntity?.team ?? 0;
+  const survivalRoom = state?.run?.kind === 'survival' || state?.run?.ruleset === 'swarm';
   for (const e of state?.entities?.values?.() || []) {
     const body = publicBody(e);
     if (!body || body.id === state.playerId || !body.alive) continue;
     bodies.push(body);
-    if (HOSTILE_TYPES.has(body.type) && body.team !== 0) hostiles.push(body);
+    if (HOSTILE_TYPES.has(body.type) && body.team !== 0
+        && (survivalRoom || isHostileToPlayer(e, playerTeam, state))) hostiles.push(body);
     if (PROJECTILE_TYPES.has(body.type)) projectiles.push(body);
     if (ROCK_TYPES.has(body.type) || body.type === 'asteroid') rocks.push(body);
   }
