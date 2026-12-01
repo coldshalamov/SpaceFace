@@ -310,17 +310,35 @@ test('attract tape is a quantized production recording with bounded active frame
     'an actual damage/hit/kill receipt occurred inside the recording');
   const hostiles = TAPE.frames.flatMap(f=>[...f.ships,...f.brood]);
   assert.ok(hostiles.length>0);
-  assert.ok(TAPE.frames.some((f,i)=>i && f.brood.some(p=> {
-    const previous = TAPE.frames[0].brood.find(q=>q.id===p.id);
-    return previous && (p.x!==previous.x || p.z!==previous.z);
-  })),'published hostile positions visibly move');
+  // SWARM-TRUTH-1 (15878844ed) made the brood arrive in spaced, composed packs outside the
+  // ship floor, so the first sampled frame need not already hold one. Follow each body from its
+  // first sighting; published hostile positions must still visibly move.
+  const firstSeen = new Map();
+  let hostileMoved = false;
+  for (const frame of TAPE.frames) {
+    for (const p of frame.brood) {
+      const previous = firstSeen.get(p.id);
+      if (!previous) firstSeen.set(p.id, p);
+      else if (p.x !== previous.x || p.z !== previous.z) hostileMoved = true;
+    }
+  }
+  assert.ok(hostileMoved,'published hostile positions visibly move');
   for (const frame of TAPE.frames) {
     assert.ok(frame.ships.length<=16 && frame.brood.length<=128 && frame.projectiles.length<=32 && frame.props.length<=16);
     for (const p of [frame.player,...frame.ships,...frame.brood,...frame.projectiles,...frame.props]) {
       assert.equal(quantized(p.x,10),p.x); assert.equal(quantized(p.z,10),p.z); assert.equal(quantized(p.yaw,1000),p.yaw);
     }
   }
-  assert.ok(TAPE.frames.every((f,i)=>!i || f.tick-TAPE.frames[i-1].tick===6));
+  // Ten samples a second through the fight. The round breath (the production recording pauses
+  // while the next round is introduced) is the one allowed seam between rounds; ticks inside a
+  // round must stay on the exact six-tick grid.
+  for (let i = 1; i < TAPE.frames.length; i++) {
+    const delta = TAPE.frames[i].tick - TAPE.frames[i-1].tick;
+    assert.ok(delta > 0, `frame ${i} advances the recorded clock`);
+    if (TAPE.frames[i].round === TAPE.frames[i-1].round) {
+      assert.equal(delta, 6, `frame ${i} samples the 60 Hz fight at 10 Hz`);
+    }
+  }
   assert.deepEqual(frameAtElapsed(TAPE,0),TAPE.frames[0]);
   assert.deepEqual(frameAtElapsed(TAPE,TAPE.frames.length/10),TAPE.frames[0]);
 });
