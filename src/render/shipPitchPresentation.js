@@ -5,11 +5,13 @@
 // pure tumble body language (multi-axis thrash) instead of thrust lean. Physics is not written here.
 import {
   readControlLossPresentation,
+  readTumbleRecoveryPresentation,
   resolveThrownBodyTrailPlan,
   resolveTumbleBodyLanguage,
   resolveTumbleRecoverPose,
 } from './masslinePresentation.js';
 import { readExternalPhysicsFeedback } from '../core/physicsAuthority.js';
+import { representativeActorForId } from './representativeCombatActors.js';
 import { noteWorldLayer, worldNowFor, WORLD_DT_MAX_S } from './worldFrame.js';
 
 // Epoch bumped when any craft writes active tumble / thrown-trail / recover
@@ -265,13 +267,18 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
 
     const loss = readControlLossPresentation(state, entity, CONTROL_LOSS_SCRATCH);
     const pres = ensurePresentation(entity);
+    const actor = representativeActorForId(state, entity.id);
+    if (actor && actor !== entity && actor.presentation !== pres) {
+      actor.presentation = pres;
+    }
+    const poseEnt = actor || entity;
     const recover = pres.tumbleRecover;
     const existingThrownTrail = pres.thrownTrail;
     const thrownCandidate = loss.mode === 'tumbling'
       && loss.cause === 'thrown'
       && loss.playerCaused === true;
     if (existingThrownTrail || thrownCandidate) {
-      const vel = entity.vel;
+      const vel = poseEnt.vel || entity.vel;
       THROWN_TRAIL_INPUT.mode = loss.mode;
       THROWN_TRAIL_INPUT.cause = loss.cause;
       THROWN_TRAIL_INPUT.playerCaused = loss.playerCaused;
@@ -279,7 +286,7 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
       THROWN_TRAIL_INPUT.alive = entity.alive === true;
       THROWN_TRAIL_INPUT.velocityX = vel && vel.x;
       THROWN_TRAIL_INPUT.velocityZ = vel && vel.z;
-      THROWN_TRAIL_INPUT.radius = entity.radius;
+      THROWN_TRAIL_INPUT.radius = poseEnt.radius || entity.radius;
       THROWN_TRAIL_INPUT.reduced = reduced;
       THROWN_TRAIL_INPUT.targetRelevant = !!(state.player
         && state.player.targetId === entity.id);
@@ -290,13 +297,7 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
       if (pres.thrownTrail && pres.thrownTrail.active) anyActiveBodyLanguage = true;
     }
 
-    const simRecover = entity.id !== state.playerId
-      && entity.data
-      && entity.data.tumbleRecover
-      && Number.isFinite(entity.data.recoveringUntil)
-      && now < entity.data.recoveringUntil
-      ? entity.data.tumbleRecover
-      : null;
+    const simRecover = readTumbleRecoveryPresentation(state, entity, now);
 
     if (loss.mode === 'tumbling' || loss.mode === 'drifting') {
       if (pres.tumbleRecover) delete pres.tumbleRecover;
@@ -304,7 +305,7 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
       TUMBLE_BODY_OPTS.cause = loss.cause;
       TUMBLE_BODY_OPTS.attackerId = loss.attackerId;
       TUMBLE_BODY_OPTS.playerCaused = loss.playerCaused;
-      TUMBLE_BODY_OPTS.angVel = entity.angVel;
+      TUMBLE_BODY_OPTS.angVel = Number.isFinite(poseEnt.angVel) ? poseEnt.angVel : entity.angVel;
       TUMBLE_BODY_OPTS.spin = loss.spin;
       TUMBLE_BODY_OPTS.flipSpin = loss.flipSpin;
       TUMBLE_BODY_OPTS.leverArm = loss.leverArm;
@@ -315,11 +316,11 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
       TUMBLE_BODY_OPTS.phaseBias = Number(entity.id) % 17;
       TUMBLE_BODY_OPTS.flightBank = 0;
       TUMBLE_BODY_OPTS.flightPitch = flightPitch;
-      TUMBLE_BODY_OPTS.rot = Number.isFinite(loss.startRot) ? loss.startRot : entity.rot;
+      TUMBLE_BODY_OPTS.rot = Number.isFinite(loss.startRot) ? loss.startRot : poseEnt.rot;
       TUMBLE_BODY_OPTS.dirX = loss.dirX;
       TUMBLE_BODY_OPTS.dirZ = loss.dirZ;
-      TUMBLE_BODY_OPTS.velX = entity.vel && entity.vel.x;
-      TUMBLE_BODY_OPTS.velZ = entity.vel && entity.vel.z;
+      TUMBLE_BODY_OPTS.velX = poseEnt.vel && poseEnt.vel.x;
+      TUMBLE_BODY_OPTS.velZ = poseEnt.vel && poseEnt.vel.z;
       TUMBLE_BODY_OPTS.hitSide = loss.hitSide;
       TUMBLE_BODY_OPTS.startSpeed = loss.startSpeed;
       TUMBLE_BODY_OPTS.phase = loss.phase;
@@ -351,7 +352,7 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
       pres.wasTumbling = false;
       if (pres.tumbleRecover) delete pres.tumbleRecover;
       const startT = finite(simRecover.startedAt, now);
-      const endT = finite(simRecover.until, entity.data.recoveringUntil);
+      const endT = finite(simRecover.until, entity.data && entity.data.recoveringUntil);
       TUMBLE_RECOVER_OPTS.ageS = Math.max(0, now - startT);
       TUMBLE_RECOVER_OPTS.windowS = Math.max(0.05, finite(simRecover.durationS, endT - startT));
       TUMBLE_RECOVER_OPTS.simTime = now;

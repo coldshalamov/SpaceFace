@@ -223,9 +223,14 @@ export const tumbleStates = {
       if (tumbleActive && (!e.alive || e.id === state.playerId)) {
         this._clearTumbleStatus(e, e.alive ? 'player_immune' : 'entity_dead');
         clearRecovery(e);
+        clearTumbleMirrorEntry(state, e.id);
         tumbleActive = false;
       }
-      if (!e.alive) { clearRecovery(e); continue; }
+      if (!e.alive) {
+        clearRecovery(e);
+        clearTumbleMirrorEntry(state, e.id);
+        continue;
+      }
 
       if (tumbleActive) {
         const elapsed = now - finite(tumble.data && tumble.data.startedAt, now);
@@ -241,7 +246,12 @@ export const tumbleStates = {
       if (!tumbleActive && !drifting && !rcs && !isRecovering(state, e) && !recoveryMarker) continue;
 
       if (tumbleActive) {
-        if (tumble.data) stepActiveTumbleKinematics(tumble.data, dt, now);
+        if (tumble.data) {
+          stepActiveTumbleKinematics(tumble.data, dt, now);
+          e.pitch = tumble.data.pitchAngle;
+          e.bank = tumble.data.rollAngle;
+          publishTumbleMirrorActive(state, e.id, tumble.data, tumble.attackerId);
+        }
         writePhysicsControl(e, tumbleControl(e, dt, tumble.data && tumble.data.kind));
         if (e.data && e.data.intent) {
           e.data.intent.fire = false;
@@ -264,6 +274,12 @@ export const tumbleStates = {
         // TUMBLE-ANIM-1 / INF-027 stabilization: advance sim-owned pulsed RCS arrest and
         // nose snap-back, damp spin through real thruster authority, and hold guns silent.
         stepRecoveryKinematics(e, state, dt, now);
+        const rec = e.data && e.data.tumbleRecover;
+        if (rec) {
+          e.pitch = rec.pitchAngle;
+          e.bank = rec.rollAngle;
+          publishTumbleMirrorRecover(state, e.id, rec);
+        }
         writePhysicsControl(e, recoveryControl(e, dt, tumble && tumble.data && tumble.data.kind));
         if (e.data && e.data.intent) {
           e.data.intent.fire = false;
@@ -277,6 +293,8 @@ export const tumbleStates = {
       if (recoveryMarker) {
         // The stabilization window just elapsed: tactics resume at full authority downstream.
         clearRecovery(e);
+        normalizeSettledAngles(e);
+        clearTumbleMirrorEntry(state, e.id);
         // SFQ-B036 — the chain resets once the ship has recovered: the next hit is a
         // full first hit again, not a continuation of the old chain.
         if (e.data) {
@@ -293,6 +311,10 @@ export const tumbleStates = {
         e.data.intent.boost = false;
         e.data.intent.brake = false;
       }
+    }
+
+    if (state.combat && state.combat.tumble) {
+      pruneTumbleMirror(state);
     }
 
     if (TUMBLE_STATES_QUIET_LATCH !== false && !anyActive && membership != null) {
@@ -613,7 +635,7 @@ export const tumbleStates = {
     const inDurationS = hasCarry
       ? Math.max(1 / 60, Math.round(kin.inDurationS * 0.65 * 60) / 60)
       : kin.inDurationS;
-    const scheduled = this._scheduleTumbleStatus(victim, until - now, {
+    const tumbleStatusData = {
       kind: input.kind,
       startedAt,
       until,
@@ -648,8 +670,12 @@ export const tumbleStates = {
       pitchVel: startPitchVel,
       rollVel: startRollVel,
       updatedAt: now,
-    });
+    };
+    const scheduled = this._scheduleTumbleStatus(victim, until - now, tumbleStatusData);
     if (!scheduled) return;
+    victim.pitch = initPitchAngle;
+    victim.bank = initRollAngle;
+    publishTumbleMirrorActive(state, victim.id, tumbleStatusData, state.playerId);
     if (victim.data) victim.data.lastTumbleChainCount = chainCount;
     // A fresh forced tumble cancels any stabilization already in progress: the helm is
     // decontrolled again, not recovering. Stacking and cap rules above are untouched.
@@ -917,6 +943,9 @@ export const tumbleStates = {
         settlePhase: 0,
         updatedAt: now,
       };
+      entity.pitch = pitchAngle;
+      entity.bank = rollAngle;
+      publishTumbleMirrorRecover(state, entity.id, entity.data.tumbleRecover);
     }
     if (this.bus) {
       this.bus.emit('massline:tumbleEnd', { victimId: entity.id, durationS, recoverUntil, recoveryS, pulseCount });
@@ -1004,6 +1033,95 @@ function clearRecovery(entity) {
   if (!entity || !entity.data) return;
   if (entity.data.recoveringUntil != null) delete entity.data.recoveringUntil;
   if (entity.data.tumbleRecover != null) delete entity.data.tumbleRecover;
+}
+
+function normalizeSettledAngles(entity) {
+  if (!entity) return;
+  entity.pitch = 0;
+  entity.bank = 0;
+}
+
+// Hot worker->main presentation mirror leaf under `state.combat.tumble`.
+// `state.combat.entities` exceeds DOMAIN_COLD_BYTES in Swarm (60-tick / 1.0 s cadence) and
+// `entity.data` does not replicate after spawn. Keeping ONLY live tumbling/recovering ships
+// in `state.combat.tumble` keeps the leaf under DOMAIN_WARM_BYTES so presentation and VFX
+// receive every active tumble phase and recovery RCS pulse at 60 Hz across the worker lane.
+function publishTumbleMirrorActive(state, entityId, data, attackerId) {
+  if (!state || !state.combat || entityId == null || !data) return;
+  const bag = state.combat.tumble || (state.combat.tumble = {});
+  const key = String(entityId);
+  const prev = bag[key];
+  const entry = prev && prev.mode === 'tumbling' ? prev : (bag[key] = { mode: 'tumbling' });
+  entry.cause = typeof data.cause === 'string' ? data.cause : null;
+  entry.attackerId = attackerId == null ? null : attackerId;
+  entry.startedAt = finite(data.startedAt, 0);
+  entry.until = finite(data.until, 0);
+  entry.spin = finite(data.spin, 0);
+  entry.flipSpin = finite(data.flipSpin, entry.spin);
+  entry.leverArm = Number.isFinite(data.leverArm) ? data.leverArm : null;
+  entry.dirX = Number.isFinite(data.dirX) ? data.dirX : null;
+  entry.dirZ = Number.isFinite(data.dirZ) ? data.dirZ : null;
+  entry.hitSide = data.hitSide === -1 ? -1 : 1;
+  entry.startRot = Number.isFinite(data.startRot) ? data.startRot : null;
+  entry.startSpeed = Number.isFinite(data.startSpeed) ? data.startSpeed : null;
+  entry.phase = typeof data.phase === 'string' ? data.phase : 'in';
+  entry.inDurationS = finite(data.inDurationS, 0.133);
+  entry.tumbleDrag = finite(data.tumbleDrag, 0.25);
+  entry.pitchAngle = finite(data.pitchAngle, 0);
+  entry.rollAngle = finite(data.rollAngle, 0);
+  entry.pitchVel = finite(data.pitchVel, 0);
+  entry.rollVel = finite(data.rollVel, 0);
+  entry.updatedAt = finite(data.updatedAt, 0);
+}
+
+function publishTumbleMirrorRecover(state, entityId, rec) {
+  if (!state || !state.combat || entityId == null || !rec) return;
+  const bag = state.combat.tumble || (state.combat.tumble = {});
+  const key = String(entityId);
+  const prev = bag[key];
+  const entry = prev && prev.mode === 'recover' ? prev : (bag[key] = { mode: 'recover' });
+  entry.startedAt = finite(rec.startedAt, 0);
+  entry.until = finite(rec.until, 0);
+  entry.durationS = finite(rec.durationS, 0.9);
+  entry.pulseCount = rec.pulseCount | 0;
+  entry.arrestFrac = finite(rec.arrestFrac, TUMBLE_RECOVERY_ARREST_FRAC);
+  entry.pulseIndex = rec.pulseIndex | 0;
+  entry.pulseIntensity = finite(rec.pulseIntensity, 0);
+  entry.initialSpin = finite(rec.initialSpin, 0);
+  entry.pitchAngle = finite(rec.pitchAngle, 0);
+  entry.rollAngle = finite(rec.rollAngle, 0);
+  entry.pitchVel = finite(rec.pitchVel, 0);
+  entry.rollVel = finite(rec.rollVel, 0);
+  entry.arrestLocked = rec.arrestLocked === true;
+  entry.arrestPitch = finite(rec.arrestPitch, 0);
+  entry.arrestRoll = finite(rec.arrestRoll, 0);
+  entry.targetPitch = finite(rec.targetPitch, 0);
+  entry.targetRoll = finite(rec.targetRoll, 0);
+  entry.flipSign = rec.flipSign === -1 ? -1 : 1;
+  entry.yawSign = rec.yawSign === -1 ? -1 : 1;
+  entry.noseOvershoot = finite(rec.noseOvershoot, 0);
+  entry.settlePhase = finite(rec.settlePhase, 0);
+  entry.updatedAt = finite(rec.updatedAt, 0);
+}
+
+function clearTumbleMirrorEntry(state, entityId) {
+  const bag = state && state.combat && state.combat.tumble;
+  if (!bag || entityId == null) return;
+  const key = String(entityId);
+  if (Object.prototype.hasOwnProperty.call(bag, key)) delete bag[key];
+}
+
+function pruneTumbleMirror(state) {
+  const bag = state && state.combat && state.combat.tumble;
+  if (!bag) return;
+  for (const key in bag) {
+    if (!Object.prototype.hasOwnProperty.call(bag, key)) continue;
+    const numId = Number(key);
+    const e = entityById(state, Number.isFinite(numId) ? numId : key) || entityById(state, key);
+    if (!e || e.alive === false || (!readTumbleStatus(state, e) && !isRecovering(state, e))) {
+      delete bag[key];
+    }
+  }
 }
 
 /**

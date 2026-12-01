@@ -20,25 +20,30 @@ export function readControlLossPresentation(state, entity, out = null) {
   const idle = !entity || !state
     || (entity.id != null && entity.id === state.playerId);
   if (idle) return writeIdleControlLossPresentation(result);
+  const idKey = String(entity.id);
+  const hot = state.combat && state.combat.tumble ? state.combat.tumble[idKey] : null;
   const runtime = state.combat && state.combat.entities
-    ? state.combat.entities[String(entity.id)]
+    ? state.combat.entities[idKey]
     : null;
   const status = runtime && runtime.statuses ? runtime.statuses[TUMBLE_STATUS_ID] : null;
-  const tumbling = !!(status && status.id === TUMBLE_STATUS_ID);
+  const hotTumbling = !!(hot && hot.mode === 'tumbling');
+  const tumbling = hotTumbling || !!(status && status.id === TUMBLE_STATUS_ID);
   const drifting = !!(runtime && runtime.capabilities && runtime.capabilities.drive === false);
   const now = Number.isFinite(worldNowFor(state))
     ? worldNowFor(state)
     : (Number.isFinite(state.tick) ? state.tick / 60 : 0);
-  const data = status && status.data ? status.data : null;
+  const data = hotTumbling ? hot : (status && status.data ? status.data : null);
   const startedAt = data && Number.isFinite(data.startedAt) ? data.startedAt : null;
   const until = data && Number.isFinite(data.until) ? data.until : null;
   const spin = data && Number.isFinite(data.spin) ? Math.abs(data.spin) : Math.abs(finite(entity.angVel, 0));
   const elapsedS = startedAt != null ? Math.max(0, now - startedAt) : 0;
   const remainS = until != null ? Math.max(0, until - now) : 0;
   const cause = tumbling && data && typeof data.cause === 'string' ? data.cause : null;
-  const attackerId = tumbling && status && Object.prototype.hasOwnProperty.call(status, 'attackerId')
-    ? status.attackerId
-    : null;
+  const attackerId = hotTumbling
+    ? (hot.attackerId == null ? null : hot.attackerId)
+    : (tumbling && status && Object.prototype.hasOwnProperty.call(status, 'attackerId')
+      ? status.attackerId
+      : null);
   const playerCaused = state.playerId != null && attackerId === state.playerId;
   let mode = 'idle';
   if (tumbling) mode = 'tumbling';
@@ -71,6 +76,26 @@ export function readControlLossPresentation(state, entity, out = null) {
   result.rollVel = tumbling && data && Number.isFinite(data.rollVel) ? data.rollVel : NaN;
   result.updatedAt = tumbling && data && Number.isFinite(data.updatedAt) ? data.updatedAt : NaN;
   return result;
+}
+
+/**
+ * Read active sim-owned tumble recovery kinematics. Prefers the hot `state.combat.tumble`
+ * worker->main mirror leaf and falls back to `entity.data.tumbleRecover` for direct-state callers.
+ */
+export function readTumbleRecoveryPresentation(state, entity, now = NaN) {
+  if (!entity || !state || (entity.id != null && entity.id === state.playerId)) return null;
+  const t = Number.isFinite(now)
+    ? now
+    : (Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : (Number.isFinite(state.tick) ? state.tick / 60 : 0));
+  const hot = state.combat && state.combat.tumble ? state.combat.tumble[String(entity.id)] : null;
+  if (hot && hot.mode === 'recover' && Number.isFinite(hot.until) && t < hot.until) {
+    return hot;
+  }
+  const direct = entity.data && entity.data.tumbleRecover;
+  if (direct && Number.isFinite(entity.data.recoveringUntil) && t < entity.data.recoveringUntil) {
+    return direct;
+  }
+  return null;
 }
 
 function writeIdleControlLossPresentation(result) {

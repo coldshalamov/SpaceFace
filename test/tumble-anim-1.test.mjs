@@ -40,6 +40,10 @@ import {
   resolveTumbleContinuousVfxPlan,
 } from '../src/render/masslinePresentation.js';
 import { updateShipPitchPresentation } from '../src/render/shipPitchPresentation.js';
+import {
+  readControlLossPresentation,
+  readTumbleRecoveryPresentation,
+} from '../src/render/masslinePresentation.js';
 import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
 import { hullHitFlashBook } from '../src/render/hullHitFlash.js';
 import { vfx } from '../src/render/vfx.js';
@@ -473,4 +477,64 @@ test('Determinism: repeated runs from identical inputs produce bit-identical tum
   const runA = runTrace();
   const runB = runTrace();
   assert.deepEqual(runA, runB, 'sim-owned tumble kinematics and presentation pose are strictly deterministic');
+});
+
+test('Worker-lane parity: sim owns entity.pitch/bank and hot state.combat.tumble mirror survives stale combat.entities', () => {
+  withTumbleFlags(() => {
+    const ship = makeShip(7, { mass: 70, radius: 20, combatSpeed: 112, driveId: 'drive_gravimetric_m' });
+    const h = createSimHarness([ship]);
+    try {
+      h.bus.emit(HITSTUN_IMPULSE_EVENT, {
+        source: 'collision', victimId: 7, attackerId: 1, attackerMass: 33, victimMass: 70,
+        deltaV: 90, dirX: -0.9, dirZ: 0.43, hitSide: 1, leverArm: 0.6, tick: h.state.tick,
+      });
+
+      // Step into active tumble WITHOUT calling updateShipPitchPresentation — sim itself writes pitch/bank & mirror.
+      h.step(20);
+      assert.ok(Math.abs(ship.pitch) > 0.35, `sim writes authoritative entity.pitch directly (${ship.pitch.toFixed(3)})`);
+      assert.ok(h.state.combat.tumble && h.state.combat.tumble['7']?.mode === 'tumbling', 'hot mirror publishes active tumble');
+
+      // Simulate worker-lane main mirror where cold combat.entities hasn't arrived yet and entity.data has no tumbleRecover.
+      const mainFacadeState = {
+        simTime: h.state.simTime,
+        tick: h.state.tick,
+        playerId: h.state.playerId,
+        combat: { entities: {}, tumble: { 7: { ...h.state.combat.tumble['7'] } } },
+      };
+      const mainFacadeEntity = { id: 7, rot: ship.rot, angVel: ship.angVel, vel: ship.vel, data: {} };
+      const loss = readControlLossPresentation(mainFacadeState, mainFacadeEntity);
+      assert.equal(loss.mode, 'tumbling', 'main thread reads active tumble from hot combat.tumble mirror');
+      assert.ok(Math.abs(loss.pitchAngle - ship.pitch) < 1e-6, 'hot mirror carries exact sim pitchAngle');
+
+      // Advance until recovery begins and verify hot mirror transitions to recover mode.
+      let sawRecover = false;
+      for (let i = 0; i < 240; i++) {
+        h.step(1);
+        if (h.state.combat.tumble?.['7']?.mode === 'recover') {
+          sawRecover = true;
+          break;
+        }
+      }
+      assert.equal(sawRecover, true, 'hot mirror transitions to recover mode');
+      const recFacadeState = {
+        simTime: h.state.simTime,
+        tick: h.state.tick,
+        playerId: h.state.playerId,
+        combat: { entities: {}, tumble: { 7: { ...h.state.combat.tumble['7'] } } },
+      };
+      const rec = readTumbleRecoveryPresentation(recFacadeState, mainFacadeEntity, h.state.simTime);
+      assert.ok(rec && rec.mode === 'recover' && rec.pulseCount >= 2, 'main thread reads recovery pulses without entity.data.tumbleRecover');
+
+      // Advance until recovery completes: hot mirror clears and entity.pitch/bank normalize to 0.
+      for (let i = 0; i < 240; i++) {
+        h.step(1);
+        if (!h.state.combat.tumble?.['7']) break;
+      }
+      assert.equal(h.state.combat.tumble?.['7'], undefined, 'hot mirror entry cleared once recovered');
+      assert.ok(Math.abs(ship.pitch) < 1e-3, `entity.pitch settles cleanly to 0 (${ship.pitch})`);
+      assert.ok(Math.abs(ship.bank) < 1e-3, `entity.bank settles cleanly to 0 (${ship.bank})`);
+    } finally {
+      h.destroy();
+    }
+  });
 });

@@ -586,8 +586,8 @@ function presentPoseAt(e, timeS) {
   pos.y = samples[from + 2] + (samples[to + 2] - samples[from + 2]) * k;
   pos.z = samples[from + 3] + (samples[to + 3] - samples[from + 3]) * k;
   e.rot = samples[from + 4] + angleDelta(samples[from + 4], samples[to + 4]) * k;
-  e.bank = samples[from + 5] + (samples[to + 5] - samples[from + 5]) * k;
-  e.pitch = samples[from + 6] + (samples[to + 6] - samples[from + 6]) * k;
+  e.bank = samples[from + 5] + angleDelta(samples[from + 5], samples[to + 5]) * k;
+  e.pitch = samples[from + 6] + angleDelta(samples[from + 6], samples[to + 6]) * k;
 }
 
 function updateGeometry(e, rows, at, interpolate, time = NaN) {
@@ -809,8 +809,8 @@ export function createRepresentativeCombatActorView() {
       pos.y = prevPos.y + (latestPos.y - prevPos.y) * alpha + coast * vel.y;
       pos.z = prevPos.z + (latestPos.z - prevPos.z) * alpha + coast * vel.z;
       e.rot = e.prevRot + angleDelta(e.prevRot, e.latestRot) * alpha + coast * e.angVel;
-      e.bank = e.prevBank + (e.latestBank - e.prevBank) * alpha;
-      e.pitch = e.prevPitch + (e.latestPitch - e.prevPitch) * alpha;
+      e.bank = e.prevBank + angleDelta(e.prevBank, e.latestBank) * alpha;
+      e.pitch = e.prevPitch + angleDelta(e.prevPitch, e.latestPitch) * alpha;
     }
   }
 
