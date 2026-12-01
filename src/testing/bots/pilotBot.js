@@ -1,0 +1,402 @@
+// Utility-AI player bots. The pilot consumes a visibility snapshot built only from
+// player-facing facts (positions, velocities, headings, hull bars, team and HUD/run state)
+// and returns device-level input intent. It never calls gameplay systems directly.
+
+import { resolvePersona } from './personas.js';
+
+const TAU = Math.PI * 2;
+const HOSTILE_TYPES = new Set(['ship', 'drone']);
+const ROCK_TYPES = new Set(['asteroid', 'debris', 'wreck', 'rock']);
+const PROJECTILE_TYPES = new Set(['bullet', 'projectile', 'missile']);
+
+function wrapAngle(a) {
+  while (a > Math.PI) a -= TAU;
+  while (a < -Math.PI) a += TAU;
+  return a;
+}
+
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function dist(a, b) {
+  return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
+}
+
+function speedOf(e) {
+  return Math.hypot(e?.vel?.x || 0, e?.vel?.z || 0);
+}
+
+export function makeBotRng(seed = 1) {
+  let s = (seed >>> 0) || 1;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 0x100000000;
+  };
+}
+
+function publicBody(e) {
+  if (!e || !e.pos) return null;
+  return {
+    id: e.id,
+    type: e.type,
+    pos: { x: e.pos.x, z: e.pos.z },
+    vel: { x: e.vel?.x || 0, z: e.vel?.z || 0 },
+    heading: Number.isFinite(e.heading) ? e.heading : (Number.isFinite(e.rot) ? e.rot : 0),
+    radius: Number.isFinite(e.radius) ? e.radius : 0,
+    hull: Number.isFinite(e.hull) ? e.hull : null,
+    hullMax: Number.isFinite(e.hullMax) ? e.hullMax : null,
+    team: e.team,
+    factionId: e.factionId || null,
+    ownerId: e.ownerId ?? e.data?.ownerId ?? null,
+    alive: e.alive !== false,
+    label: e.data?.name || e.name || e.type || `entity ${e.id}`,
+  };
+}
+
+/**
+ * The headless visible surface. In a browser run these are the facts drawn in the room,
+ * target pips, hit bars and HUD; the bot receives this copy rather than any AI plan,
+ * cooldown table, spawn script or other private owner state.
+ */
+export function createBotWorldSnapshot(state) {
+  const playerEntity = state?.entities?.get?.(state.playerId);
+  const player = publicBody(playerEntity);
+  const bodies = [];
+  const hostiles = [];
+  const projectiles = [];
+  const rocks = [];
+  for (const e of state?.entities?.values?.() || []) {
+    const body = publicBody(e);
+    if (!body || body.id === state.playerId || !body.alive) continue;
+    bodies.push(body);
+    if (HOSTILE_TYPES.has(body.type) && body.team !== 0) hostiles.push(body);
+    if (PROJECTILE_TYPES.has(body.type)) projectiles.push(body);
+    if (ROCK_TYPES.has(body.type) || body.type === 'asteroid') rocks.push(body);
+  }
+  return {
+    tick: state?.tick || 0,
+    simTime: state?.simTime || 0,
+    player,
+    bodies,
+    hostiles,
+    projectiles,
+    rocks,
+    run: state?.run ? {
+      kind: state.run.kind,
+      ruleset: state.run.ruleset,
+      phase: state.run.phase,
+      wave: state.run.wave,
+      credits: state.run.credits,
+    } : null,
+    hud: {
+      targetId: state?.player?.targetId ?? null,
+      tetherActive: !!(state?.player?.tether?.active || state?.player?.remoteMassline?.active),
+      docked: !!state?.ui?.docked,
+      mode: state?.mode,
+    },
+  };
+}
+
+function nearest(list, from, filter = null) {
+  let best = null;
+  let bestD = Infinity;
+  for (const e of list || []) {
+    if (filter && !filter(e)) continue;
+    const d = dist(e.pos, from);
+    if (d < bestD) { bestD = d; best = e; }
+  }
+  return best ? { entity: best, distance: bestD } : null;
+}
+
+function incomingThreat(player, projectiles) {
+  let best = null;
+  let bestScore = Infinity;
+  for (const shot of projectiles || []) {
+    if (shot.ownerId === player.id) continue;
+    const rx = player.pos.x - shot.pos.x;
+    const rz = player.pos.z - shot.pos.z;
+    const vx = (shot.vel.x || 0) - (player.vel.x || 0);
+    const vz = (shot.vel.z || 0) - (player.vel.z || 0);
+    const vv = vx * vx + vz * vz;
+    if (vv <= 1) continue;
+    const t = clamp(-(rx * vx + rz * vz) / vv, 0, 2.2);
+    if (t <= 0 || t > 2.2) continue;
+    const miss = Math.hypot(rx + vx * t, rz + vz * t);
+    const dangerRadius = (player.radius || 12) + 30;
+    if (miss < dangerRadius) {
+      const score = t * 100 + miss;
+      if (score < bestScore) {
+        bestScore = score;
+        best = { projectile: shot, timeToClosest: t, missDistance: miss };
+      }
+    }
+  }
+  return best;
+}
+
+function leadPoint(player, target, projectileSpeed = 560) {
+  const dx = target.pos.x - player.pos.x;
+  const dz = target.pos.z - player.pos.z;
+  const distance = Math.hypot(dx, dz);
+  const tof = distance / projectileSpeed;
+  return {
+    x: target.pos.x + (target.vel.x || 0) * tof,
+    z: target.pos.z + (target.vel.z || 0) * tof,
+    distance,
+  };
+}
+
+function entityName(e) {
+  if (!e) return 'nothing';
+  const type = e.type || 'body';
+  return `${type} ${e.id}`;
+}
+
+export class PilotBot {
+  constructor({ persona = 'gunner:ordinary', seed = 1, logEveryS = 1.2 } = {}) {
+    this.spec = resolvePersona(persona);
+    this.persona = this.spec.persona;
+    this.skill = this.spec.skill;
+    this.rng = makeBotRng((seed >>> 0) ^ 0xB07);
+    this.logEveryS = logEveryS;
+    this.targetId = null;
+    this.targetSeenTick = -1;
+    this.aimNoise = new Map();
+    this.nextTargetTick = 0;
+    this.nextPowerTick = 0;
+    this.nextRopeTick = 0;
+    this.nextReversalTick = 0;
+    this.orbitSign = 1;
+    this.lastLogAt = -Infinity;
+    this.lastIntent = null;
+    this.powerCycle = 0;
+    this.fireUntilTick = -1;
+    this.fireHoldoffUntilTick = -1;
+    this.stuckSince = null;
+    this.lastPos = null;
+  }
+
+  _noiseFor(id) {
+    if (!this.aimNoise.has(id)) {
+      this.aimNoise.set(id, (this.rng() * 2 - 1) * this.spec.aimErrorRad);
+      if (this.aimNoise.size > 40) this.aimNoise.delete(this.aimNoise.keys().next().value);
+    }
+    return this.aimNoise.get(id) || 0;
+  }
+
+  _chooseTarget(snapshot) {
+    const player = snapshot.player;
+    if (!player) return null;
+    if (snapshot.tick < this.nextTargetTick && this.targetId != null) {
+      const existing = snapshot.hostiles.find((e) => e.id === this.targetId);
+      if (existing) return existing;
+    }
+    const woundedBias = this.persona.fireDiscipline;
+    let best = null;
+    let bestScore = -Infinity;
+    for (const h of snapshot.hostiles) {
+      const d = dist(h.pos, player.pos);
+      const hullFrac = h.hull != null && h.hullMax ? h.hull / Math.max(1, h.hullMax) : 1;
+      const closeScore = 1 / Math.max(40, d);
+      const finishScore = (1 - hullFrac) * woundedBias * 0.012;
+      const speedPenalty = speedOf(h) * 0.0002;
+      const score = closeScore + finishScore - speedPenalty + this.rng() * 0.0001;
+      if (score > bestScore) { bestScore = score; best = h; }
+    }
+    if (best) {
+      if (best.id !== this.targetId) this.targetSeenTick = snapshot.tick;
+      this.targetId = best.id;
+      this.nextTargetTick = snapshot.tick + this.spec.reactionTicks;
+    }
+    return best;
+  }
+
+  _movement(snapshot, target, threat) {
+    const p = snapshot.player;
+    const persona = this.persona;
+    const keys = new Set();
+    if (!p) return { keys, moveNote: 'holding still' };
+    const now = snapshot.tick;
+    if (now >= this.nextReversalTick) {
+      this.orbitSign = this.rng() < 0.5 ? -1 : 1;
+      this.nextReversalTick = now + 120 + Math.floor(this.rng() * 180);
+    }
+
+    let desired;
+    let moveNote = 'holding position';
+    if (threat && this.rng() < persona.evasion) {
+      const shot = threat.projectile;
+      const sx = shot.vel.x || 1;
+      const sz = shot.vel.z || 0;
+      const mag = Math.max(1, Math.hypot(sx, sz));
+      const side = ((shot.pos.x - p.pos.x) * sz - (shot.pos.z - p.pos.z) * sx) >= 0 ? 1 : -1;
+      desired = {
+        x: p.pos.x + (-sz / mag) * side * 240,
+        z: p.pos.z + (sx / mag) * side * 240,
+      };
+      moveNote = `evading incoming ${entityName(shot)}`;
+      keys.add('ShiftLeft');
+    } else if (target) {
+      const dx = target.pos.x - p.pos.x;
+      const dz = target.pos.z - p.pos.z;
+      const d = Math.max(1, Math.hypot(dx, dz));
+      const nx = dx / d;
+      const nz = dz / d;
+      const preferred = persona.preferredRange;
+      const tx = -nz * this.orbitSign;
+      const tz = nx * this.orbitSign;
+      let radial = 0;
+      const orbitWeight = persona.strafeUse + 0.35;
+      desired = {
+        x: p.pos.x + nx * radial * 250 + tx * orbitWeight * 180,
+        z: p.pos.z + nz * radial * 250 + tz * orbitWeight * 180,
+      };
+      moveNote = radial > 0
+        ? `closing on ${entityName(target)}`
+        : radial < 0
+          ? `opening range from ${entityName(target)}`
+          : `orbiting ${entityName(target)}`;
+      if (persona.boostUse > this.rng() && (radial > 0 || threat)) keys.add('ShiftLeft');
+    } else {
+      desired = { x: p.pos.x - (p.vel.x || 0) * 2, z: p.pos.z - (p.vel.z || 0) * 2 };
+      moveNote = 'scanning the room for a hostile';
+    }
+
+    const desiredAngle = Math.atan2(desired.z - p.pos.z, desired.x - p.pos.x);
+    const err = wrapAngle(desiredAngle - (p.heading || 0));
+    if (err > 0.16) keys.add('KeyD');
+    else if (err < -0.16) keys.add('KeyA');
+    if (Math.abs(err) < 1.15) keys.add('KeyW');
+    else if (Math.abs(err) > 2.55) keys.add('KeyS');
+    const speed = speedOf(p);
+    if (!target && speed < 8) keys.add('KeyW');
+    if (target && dist(target.pos, p.pos) < 85 && speed > 80 && persona.id !== 'bruiser') keys.add('KeyX');
+    return { keys, moveNote, desiredAngle, angleError: err };
+  }
+
+  _powerIntent(snapshot, target) {
+    const p = this.persona;
+    if (!target || snapshot.tick < this.nextPowerTick) return null;
+    if (this.rng() > p.powerUse) return null;
+    const d = dist(target.pos, snapshot.player.pos);
+    const choices = [];
+    if (d < 390) choices.push(['Digit2', 'casting SHOVE at', 'shove']);
+    if (d < 460) choices.push(['Digit1', 'casting PULL on', 'pull']);
+    if (d < 300) choices.push(['Digit3', 'casting PIN beside', 'pin']);
+    if (d < 260) choices.push(['Digit4', 'throwing BOMB toward', 'bomb']);
+    if (d < 340 && p.id === 'juggernaut') choices.push(['Digit5', 'raising RIG toward', 'rig']);
+    if (!choices.length) return null;
+    const pick = choices[this.powerCycle++ % choices.length];
+    this.nextPowerTick = snapshot.tick + 150 + Math.floor((1 - this.skill.discipline) * 150);
+    return { code: pick[0], verb: pick[2], line: `${pick[1]} ${entityName(target)}` };
+  }
+
+  _ropeIntent(snapshot, target) {
+    const p = this.persona;
+    if (!target || snapshot.tick < this.nextRopeTick || p.ropeUse < this.rng()) return null;
+    const player = snapshot.player;
+    const rockPick = nearest(snapshot.rocks, player.pos, (rock) => dist(rock.pos, player.pos) < 320);
+    const ammo = rockPick && rockPick.entity;
+    if (!ammo && p.id === 'rigger') return null;
+    const body = ammo || target;
+    this.nextRopeTick = snapshot.tick + 240 + Math.floor((1 - this.skill.discipline) * 180);
+    if (ammo) {
+      return {
+        code: 'KeyF',
+        verb: 'latch',
+        aim: { x: body.pos.x, z: body.pos.z },
+        line: `latching ${entityName(body)} to throw at ${entityName(target)}`,
+      };
+    }
+    return {
+      code: 'KeyF',
+      verb: 'latch',
+      aim: { x: body.pos.x, z: body.pos.z },
+      line: `latching ${entityName(body)} to drag it off line`,
+    };
+  }
+
+  decide(snapshot) {
+    const player = snapshot.player;
+    const emptyKeys = new Set();
+    if (!player || snapshot.hud.mode !== 'flight' || snapshot.hud.docked) {
+      return { keys: emptyKeys, aim: null, fire: false, log: null, targetId: null, evasive: false };
+    }
+    const target = this._chooseTarget(snapshot);
+    const threat = incomingThreat(player, snapshot.projectiles);
+    const movement = this._movement(snapshot, target, threat);
+    let aim = null;
+    let fire = false;
+    let actionLine = movement.moveNote;
+    let activeVerb = null;
+
+    const rope = this._ropeIntent(snapshot, target);
+    const power = this._powerIntent(snapshot, target);
+    if (rope) {
+      actionLine = rope.line;
+      activeVerb = rope;
+      aim = rope.aim;
+    } else if (power) {
+      actionLine = power.line;
+      activeVerb = power;
+    }
+
+    if (target) {
+      if (!aim) {
+        const lead = leadPoint(player, target);
+        const base = Math.atan2(lead.z - player.pos.z, lead.x - player.pos.x);
+        const noisy = base + this._noiseFor(target.id);
+        const range = Math.max(120, lead.distance);
+        aim = {
+          x: player.pos.x + Math.cos(noisy) * range,
+          z: player.pos.z + Math.sin(noisy) * range,
+        };
+      }
+      const aimAngle = Math.atan2(aim.z - player.pos.z, aim.x - player.pos.x);
+      const targetAngle = Math.atan2(target.pos.z - player.pos.z, target.pos.x - player.pos.x);
+      const aimMiss = Math.abs(wrapAngle(aimAngle - targetAngle));
+      const tolerance = 0.06 + (1 - this.persona.fireDiscipline) * 0.20 + this.spec.aimErrorRad * 0.45;
+      const wantsFire = aimMiss < tolerance;
+      if (wantsFire && snapshot.tick >= this.fireHoldoffUntilTick) {
+        this.fireUntilTick = Math.max(this.fireUntilTick, snapshot.tick + 5 + Math.floor(this.rng() * 7));
+      }
+      fire = snapshot.tick <= this.fireUntilTick;
+      if (!fire && this.fireUntilTick >= 0 && snapshot.tick > this.fireUntilTick) {
+        this.fireHoldoffUntilTick = snapshot.tick + 2 + Math.floor(this.rng() * 4);
+        this.fireUntilTick = -1;
+      }
+      if (!activeVerb && fire) actionLine = `firing at ${entityName(target)}`;
+    }
+
+    const evasive = !!threat && movement.moveNote.startsWith('evading');
+    const shouldLog = snapshot.simTime - this.lastLogAt >= this.logEveryS
+      || (activeVerb && snapshot.simTime - this.lastLogAt >= 0.15);
+    let log = null;
+    if (shouldLog) {
+      this.lastLogAt = snapshot.simTime;
+      log = `[bot ${this.spec.id}] ${actionLine}`;
+    }
+    const out = {
+      keys: movement.keys,
+      aim,
+      fire,
+      log,
+      targetId: target ? target.id : null,
+      evasive,
+      verbPress: activeVerb ? activeVerb.code : null,
+      verb: activeVerb ? activeVerb.verb : null,
+      threat: threat ? {
+        projectileId: threat.projectile.id,
+        timeToClosest: threat.timeToClosest,
+        missDistance: threat.missDistance,
+      } : null,
+    };
+    this.lastIntent = out;
+    return out;
+  }
+}
+
+export function createPilotBot(opts) {
+  return new PilotBot(opts);
+}
