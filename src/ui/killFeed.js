@@ -200,21 +200,31 @@ const ROW_TTL = 4.5;
  * reduced, hold, then fade and free themselves. `tick(dt)` is driven by the HUD frame so the
  * feed pauses with the sim and leaks no timers.
  */
-export function createKillFeed({ bus, state, root } = {}) {
+export function createKillFeed({ bus, state, root, sink = null } = {}) {
   const doc = (root && root.ownerDocument) || (typeof document !== 'undefined' ? document : null);
   if (!doc) throw new Error('createKillFeed needs a document');
-  if (!doc.getElementById('sf-killfeed-style')) {
-    const style = doc.createElement('style');
-    style.id = 'sf-killfeed-style';
-    style.textContent = FEED_CSS;
-    (doc.head || doc.documentElement).appendChild(style);
+  // One receipt owner: a host that already has a receipt lane (Swarm's toast stack) passes a
+  // `sink(entry)` and returns true when it took the line. The quiet feed's DOM is then built
+  // lazily — only for entries the sink declined (Adventure keeps its own top-right feed).
+  let el = null;
+  function ensureHost() {
+    if (el) return el;
+    if (!doc.getElementById('sf-killfeed-style')) {
+      const style = doc.createElement('style');
+      style.id = 'sf-killfeed-style';
+      style.textContent = FEED_CSS;
+      (doc.head || doc.documentElement).appendChild(style);
+    }
+    el = doc.createElement('div');
+    el.className = 'sf-killfeed';
+    el.setAttribute('aria-live', 'off');
+    (root || doc.body).appendChild(el);
+    return el;
   }
-  const el = doc.createElement('div');
-  el.className = 'sf-killfeed';
-  el.setAttribute('aria-live', 'off');
-  (root || doc.body).appendChild(el);
 
   const rows = [];
+  // A host with no receipt sink is the quiet feed's only owner: mount at once as it always has.
+  if (typeof sink !== 'function') ensureHost();
 
   function removeRow(row) {
     if (row.node.parentNode) row.node.parentNode.removeChild(row.node);
@@ -224,6 +234,12 @@ export function createKillFeed({ bus, state, root } = {}) {
 
   function push(entry) {
     if (!entry || !entry.victim) return null;
+    if (typeof sink === 'function') {
+      try {
+        if (sink(entry) === true) return null;
+      } catch (_) { /* a host lane that throws must not lose the kill */ }
+    }
+    ensureHost();
     const still = getMotionReduced();
     const node = doc.createElement('div');
     node.className = 'sf-killfeed__row' + (entry.playerCaused ? ' is-player' : ' is-world') + (still ? ' sf-killfeed__row--still' : '');
@@ -279,8 +295,8 @@ export function createKillFeed({ bus, state, root } = {}) {
   function destroy() {
     if (typeof unsubscribe === 'function') { try { unsubscribe(); } catch (_) { /* bus teardown is best effort */ } }
     clear();
-    if (el.parentNode) el.parentNode.removeChild(el);
+    if (el && el.parentNode) el.parentNode.removeChild(el);
   }
 
-  return { el, push, tick, clear, destroy };
+  return { get el() { return el; }, push, tick, clear, destroy };
 }

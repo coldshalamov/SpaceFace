@@ -939,7 +939,8 @@ const CSS = `
   }
   html:not([data-sf-mobile-flight="1"]) body.sf-swarm-flight #toasts {
     position:fixed !important; left:auto !important; right:18px !important;
-    top:164px !important; bottom:auto !important;
+    /* Measured by the HUD from the live alert stack (hud:receiptGeometryChanged). */
+    top:var(--sf-swarm-receipt-top, 164px) !important; bottom:auto !important;
     width:300px !important; transform:none !important;
   }
 }

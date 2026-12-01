@@ -35,7 +35,7 @@ import { requestUiFrame } from './uiFrameClock.js';
 const MAX = RECEIPT_MAX;
 // Receipt kind icons — inline SVG from src/ui/glyphs.js (was text ✓ ✕ ! ¢ ◈, which leaned on
 // font-specific glyph coverage and read as a different visual language from the HUD line set).
-const KIND_ICON = { success: 'ok', good: 'ok', error: 'err', danger: 'err', warn: 'warn', info: 'info', stunt: 'info', credits: 'credits', rep: 'rep', discovery: 'unknown' };
+const KIND_ICON = { success: 'ok', good: 'ok', error: 'err', danger: 'err', warn: 'warn', info: 'info', stunt: 'info', kill: 'info', credits: 'credits', rep: 'rep', discovery: 'unknown' };
 
 /** The first successful autosave after a new game, once per profile. Never a per-write receipt. */
 export function progressSavedReceipt(state, timing) {
@@ -93,6 +93,12 @@ export function createToasts(ctx) {
   // this lane presents DOM, not sim.
   const REPEAT_DROP_MS = 20000;
   const recentShown = new Map(); // text -> performance.now() of its most recent showing
+  // Kill receipts are the one receipt a burst can produce several of. Two cards may carry kills
+  // at once, but a third within KILL_GAP_MS waits its turn; a line that repeats inside
+  // KILL_REPEAT_MS is one receipt with a count ("×2"), never a second identical card.
+  const KILL_GAP_MS = 700;
+  const KILL_REPEAT_MS = 8000;
+  const killRepeats = new Map(); // text -> { at, count }
   let nextWakeAt = Infinity;
   let lastAnnounced = '';
   // Last focus outside the toast feed — restored when the final focused toast leaves.
@@ -289,6 +295,21 @@ export function createToasts(ctx) {
   // or deferred toast events never make the HUD walk and measure the flight overlays.
   function invalidateReceiptGeometry() { bus?.emit?.('hud:receiptGeometryChanged', {}); }
 
+  /** Mount the ×n count badge on a pooled card. Grouped live repeats and coalesced kill lines
+   *  share it so a burst reads as one receipt, never as two identical lines. */
+  function setToastCount(rec, count) {
+    if (!rec || !rec.el || !(count > 1)) return;
+    rec.count = count;
+    if (!rec.badge) {
+      const badge = rec._node.badge || (rec._node.badge = document.createElement('span'));
+      badge.className = 'sf-toast__count';
+      rec.el.appendChild(badge);
+      rec.badge = badge;
+    }
+    rec.badge.textContent = '×' + count;
+    rec.el.setAttribute('aria-label', rec.text + ' (×' + count + ', dismiss)');
+  }
+
   // DEMO-ADV-2 (item 2): the opening's throw lesson keeps one voice on the glass. While the
   // staged rail's swing beat is current — the sentence asking for the throw is the objective line —
   // the pilot's payoff receipts wait for it to land instead of landing on top of it: the level-up
@@ -357,10 +378,25 @@ export function createToasts(ctx) {
       : '';
     const decision = admitReceipt({ text, kind, channel, _fromVoice, charonApproach, state: ctx.state, combat: job === 'fight' || job === 'hurt' });
     if (!decision.admit) return false;
-    // Only admitted notices can take a seat in Swarm's short queue. Voice mirrors and chatter
-    // must not displace a useful receipt. Errors and repeats still go straight to the live card.
-    if (isSwarmGlass(ctx.state) && kind !== 'error' && live.length > 0
-      && !live.some((r) => r.text === text && r.kind === kind)) {
+    const now = performance.now();
+    // A kill line that comes back inside the burst window is the same receipt with a count.
+    let killCount = 1;
+    if (kind === 'kill') {
+      const prior = killRepeats.get(text);
+      if (prior && now - prior.at < KILL_REPEAT_MS) killCount = (prior.count || 1) + 1;
+      killRepeats.set(text, { at: now, count: killCount });
+      if (killRepeats.size > 32) {
+        for (const [t, row] of killRepeats) if (now - row.at >= KILL_REPEAT_MS) killRepeats.delete(t);
+      }
+    }
+    const identicalLive = live.some((r) => r.text === text && r.kind === kind);
+    // Swarm's short queue keeps the lane to one voice at a time. Kills are the exception that
+    // proves the rule: a kill burst may hold two cards, but only turns over at KILL_GAP_MS so a
+    // fast wave cannot flash six lines past the eye. Identical lines always fold first.
+    const newestKill = kind === 'kill' ? live.find((r) => r.kind === 'kill') : null;
+    const killRapid = kind === 'kill' && newestKill && (now - newestKill.born) < KILL_GAP_MS;
+    if (isSwarmGlass(ctx.state) && kind !== 'error' && live.length > 0 && !identicalLive
+      && (kind !== 'kill' || killRapid)) {
       swarmWait.push({ text, kind, ttl, channel, action, charonApproach, quip });
       while (swarmWait.length > SWARM_WAIT_MAX) swarmWait.shift();
       return true;
@@ -371,7 +407,6 @@ export function createToasts(ctx) {
     // copies ("Platinum x1" five times becomes "Platinum x1 ×5"). Keeps the feed readable under
     // burst events (mining yields, repeated rep changes, cargo-full spam).
     const GROUP_WINDOW = 2500;
-    const now = performance.now();
     for (let i = 0; i < live.length; i++) {
       const r = live[i];
       // While an identical card is still on screen it absorbs the repeat — two 'Graphics eased automatically'
@@ -403,14 +438,13 @@ export function createToasts(ctx) {
         r._sfOpacity = null;
         r.el.classList.remove('sf-toast--jsfade');
         const hadBadge = !!r.badge;
-        if (!r.badge) {
-          const badge = r._node.badge || (r._node.badge = document.createElement('span'));
-          badge.className = 'sf-toast__count';
-          r.el.appendChild(badge);
-          r.badge = badge;
+        // A live kill carries the burst count across a fresh card too, so the ledger and the
+        // badge never disagree ("×2" is the same receipt, not a second line).
+        if (kind === 'kill') {
+          r.count = Math.max(r.count, killCount);
+          killRepeats.set(text, { at: now, count: r.count });
         }
-        r.badge.textContent = '×' + r.count;
-        r.el.setAttribute('aria-label', text + ' (×' + r.count + ', dismiss)');
+        setToastCount(r, r.count);
         announceStatus(text, r.count);
         recentShown.set(text, now);
         recomputeNextWake();
@@ -418,8 +452,10 @@ export function createToasts(ctx) {
         return true;
       }
     }
-    // No live card folded — a text that already ran within the window stays dropped.
-    if (kind !== 'error') {
+    // No live card folded — a text that already ran within the window stays dropped. A repeated
+    // kill is the exception: it returns as the counted receipt, because a second body really did
+    // go down and the count says so.
+    if (kind !== 'error' && !(kind === 'kill' && killCount > 1)) {
       const last = recentShown.get(text);
       if (last != null && now - last < REPEAT_DROP_MS) return false;
       if (recentShown.size > 64) {
@@ -463,7 +499,11 @@ export function createToasts(ctx) {
     // The card enters through the Stage feed door: bare — its own .sf-toast chrome is the frame —
     // with its kind as the severity so a hot receipt can take a seat from a cold one. A queued
     // card's element stays unmounted until the queue promotes it.
-    const rec = { el, _node: node, born: now, ttl: normalizeTtlMs(ttl), text, kind, count: 1, action: act, stageHandle: null };
+    const rec = { el, _node: node, born: now, ttl: normalizeTtlMs(ttl), text, kind,
+      count: kind === 'kill' ? killCount : 1, action: act, stageHandle: null };
+    // The count badge mounts with the card (not on a later repeat) so a coalesced kill burst is
+    // accurate from its first frame.
+    if (rec.count > 1) setToastCount(rec, rec.count);
     if (act) {
       node.actionEl = createToastActionButton(act, () => { dismiss(rec); runToastAction(act); });
       el.appendChild(node.actionEl);
@@ -574,10 +614,13 @@ export function createToasts(ctx) {
     // DEMO-ADV-2: the throw lesson's held payoffs replay once its instruction has left the glass.
     // Checked before the idle return so the lane wakes even when no card is live.
     if (openingHeld && openingHeld.length && !openingThrowPayoffWait(ctx.state)) drainOpeningHeld();
-    if (swarmWait.length && !live.length) {
-      if (isSwarmGlass(ctx.state)) pushNow(swarmWait.shift());
-      else swarmWait.length = 0;
-    }
+    const drainSwarmWait = () => {
+      if (!swarmWait.length || live.length) return false;
+      if (!isSwarmGlass(ctx.state)) { swarmWait.length = 0; return false; }
+      pushNow(swarmWait.shift());
+      return true;
+    };
+    drainSwarmWait();
     if (!live.length) return;
     const now = performance.now();
     if (feedYielded()) {
@@ -609,6 +652,9 @@ export function createToasts(ctx) {
         next = Math.min(next, rec.born + Math.max(0, rec.ttl - 300));
       }
     }
+    // A card that just expired frees its seat in this same frame: the queued Swarm notice takes
+    // it now instead of waiting for the next HUD tick.
+    if (!live.length && drainSwarmWait()) { recomputeNextWake(); return; }
     nextWakeAt = live.length ? next : Infinity;
   }
 

@@ -28,7 +28,7 @@ import { HUD_RATES } from './hudRates.js';
 import { createFrameTaskScheduler } from '../core/frameTaskScheduler.js';
 import { seatPhoneTell } from './phoneTellSeat.js';
 import { createDamageIndicators } from './damageIndicators.js';
-import { createKillFeed } from './killFeed.js';
+import { createKillFeed, killFeedSentence } from './killFeed.js';
 import { bindProgressionReceipts } from './progressionReceipts.js';
 import { buildReducedMotionContactCue } from './reducedMotionInformation.js';
 import { createHudMeta, HUD_META_CSS } from './hudMeta.js';
@@ -2886,8 +2886,19 @@ export function createHud(ctx, alerts) {
   );
   root.appendChild(dmgInd.el);
 
-  // WSA: the quiet combat kill feed — top-right, four rows max, ticked by the HUD frame.
-  const killFeed = createKillFeed({ bus: ctx.bus, state, root });
+  // WSA: the quiet combat kill feed — four rows max, ticked by the HUD frame. In a live Swarm
+  // round the receipt lane is the one owner: kills ride it (and so they merge, queue and stay
+  // below the host voice) instead of opening a second top-right column on top of the alerts.
+  const killFeed = createKillFeed({
+    bus: ctx.bus, state, root,
+    sink: (entry) => {
+      if (!isSwarmGlass(state)) return false;
+      const text = killFeedSentence(entry);
+      if (!text) return true;
+      ctx.bus.emit('toast', { text, kind: 'kill', ttl: 4, channel: 'combat' });
+      return true;
+    },
+  });
   // T11: progression milestones (ship bought, module fitted, standing tier crossed, level up)
   // speak one quiet toast each — silent moments the pilot used to have to notice in a menu.
   const progressionReceipts = bindProgressionReceipts({ bus: ctx.bus, state });
@@ -9300,8 +9311,39 @@ export function createHud(ctx, alerts) {
     if (caption) caption._sfLastPlaceKey = '';
   });
   let swarmColumnQueriedAt = -Infinity;
+  // Swarm seats the alert lamps and the receipt lane in the same top-right column. The lamps grow
+  // with their words (a host quote wraps to two lines), so the receipts' fixed seat has to follow
+  // the measured foot of the stack — otherwise the next kill card is written across the quote.
+  // Published as a custom property the Swarm sheets read; outside Swarm the lane keeps its own
+  // measured placement.
+  function publishSwarmReceiptTop() {
+    if (typeof document === 'undefined') return;
+    const body = document.body;
+    const rootEl = document.documentElement;
+    if (!body || !rootEl?.style) return;
+    if (!body.classList.contains('sf-swarm-flight') && !body.classList.contains('sf-swarm-hud')) return;
+    const lane = (typeof alertsEl !== 'undefined' && alertsEl) || document.getElementById?.('alerts') || null;
+    let top = 164;
+    if (lane) {
+      const cards = liveAlertEls(lane);
+      let bottom = 0;
+      for (let i = 0; i < cards.length; i++) {
+        const el = cards[i];
+        if (!el || el.hidden) continue;
+        const r = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+        if (r && r.height > 1) bottom = Math.max(bottom, r.bottom);
+      }
+      if (bottom > 0) top = Math.round(bottom + 8);
+    }
+    const key = String(top);
+    if (rootEl.dataset.sfSwarmReceiptTop !== key) {
+      rootEl.dataset.sfSwarmReceiptTop = key;
+      rootEl.style.setProperty('--sf-swarm-receipt-top', `${top}px`);
+    }
+  }
   function placeReceiptLane(resolvedLayout = null) {
     if (toastsLaneEl === null) toastsLaneEl = document.getElementById('toasts');
+    publishSwarmReceiptTop();
     const laneRoot = toastsLaneEl;
     const w = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const h = typeof window !== 'undefined' ? window.innerHeight : 720;

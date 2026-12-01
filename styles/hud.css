@@ -446,7 +446,9 @@ body.sf-swarm-hud #hud > .sf-leftcontext > .sf-crun {
     position: fixed !important;
     left: auto !important;
     right: 18px !important;
-    top: 228px !important;
+    /* The HUD measures the live alert stack and publishes its foot here: a host voice that wraps
+       to two lines moves the receipts down with it instead of being written over. */
+    top: var(--sf-swarm-receipt-top, 228px) !important;
     bottom: auto !important;
     width: 300px !important;
     transform: none !important;

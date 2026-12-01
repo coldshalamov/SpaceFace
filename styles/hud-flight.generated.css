@@ -279,7 +279,10 @@
   #hud #toasts, #toasts.sf-receipts { z-index:11; pointer-events:none; }
   .sf-toast { display:flex; align-items:center; gap:6px; width:100%; max-width:320px; padding:2px 0;
     background:none; border:none; color:var(--hud-paper, var(--ink)); font-size:var(--k-fs-data);
-    pointer-events:auto; cursor:pointer; transform:none; opacity:0; transition:opacity .16s ease; }
+    pointer-events:auto; cursor:pointer; transform:none; opacity:0; transition:opacity .16s ease;
+    /* A receipt is a line of type, never a squeezed flex item: the lane column stacks at each
+       card's own height (the stack can never overlap when the lane is short). */
+    flex:0 0 auto; }
   body.ui-modal-open .sf-toast { pointer-events:none; cursor:default; }
   .sf-toast--in { transform:none; opacity:1; }
   .sf-toast--out { transform:none; opacity:0; }
@@ -303,6 +306,9 @@
   .sf-toast--warn .sf-toast__icon { color:var(--hud-amber); }
   .sf-toast--discovery { border-left-color:var(--dp-phos, #dfeeff); }
   .sf-toast--discovery .sf-toast__icon { color:var(--dp-phos, #dfeeff); }
+  /* A kill receipt is attribution, not a warning: same ice mark as a system read. */
+  .sf-toast--kill { border-left-color:var(--hud-cyan); }
+  .sf-toast--kill .sf-toast__icon { color:var(--hud-cyan); }
   .sf-toast--credits .sf-toast__icon, .sf-toast--rep .sf-toast__icon { color:var(--hud-cyan); }
   /* DEMO-SWARM-UX-2: a drop's quip is colour, not a status. It rides the receipt lane as a
      quiet italic line with no tick, so it can never read as an actionable confirmation. */
