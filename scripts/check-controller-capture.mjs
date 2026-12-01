@@ -164,10 +164,19 @@ try {
     if (!stack || !stack.length) return null;
     const top = String(stack[stack.length - 1] && stack[stack.length - 1].id || stack[stack.length - 1]);
     return /crucible|swarm|door/i.test(top) ? top : null;
-  }, null, { timeout: T(30_000) }).then((h) => h.jsonValue()).catch(() => null);
-  if (doorTop && doorTop !== 'flight') {
-    await focusLabel(page, /launch|embark|begin|start/i, { max: 14, dirs: [BTN.dDown, BTN.dRight, BTN.dUp, BTN.dLeft] });
+  }, null, { timeout: T(90_000) }).then((h) => h.jsonValue()).catch(() => null);
+  // The sheet can open on a mode choice, a hull tile or its Launch verb depending on the last
+  // run. Walk to the Launch Swarm word and accept, up to a few beats, then let the boot wait.
+  for (let beat = 0; doorTop && doorTop !== 'flight' && beat < 4; beat++) {
+    const mode = await page.evaluate(() => window.SF && window.SF.state && window.SF.state.mode);
+    if (mode === 'flight') break;
+    const atLaunch = /launch swarm/i.test(await focusedLabel(page));
+    if (!atLaunch) {
+      await focusLabel(page, /launch swarm|embark|begin|start/i,
+        { max: 12, dirs: [BTN.dDown, BTN.dRight, BTN.dUp, BTN.dLeft] });
+    }
     await press(page, BTN.accept, 240);
+    await page.waitForTimeout(900);
   }
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.state.mode === 'flight',
     null, { timeout: T(120_000) });
