@@ -572,6 +572,90 @@ test('Continue yields its destructive restore until the loading shell can paint'
   assert.deepEqual(loads, ['auto']);
 });
 
+test('a launch covers the door on the press, before the sim answers', () => {
+  // HITCH-HUNT-3: the veil used to arrive about 0.8 s after the press, when the worker's reply
+  // applied mode:changed — the player watched a frozen button while the run-start events, the ship
+  // rebuild and the first loading frame paid on the main thread. The picture goes up on the click.
+  const f = fixture('menu');
+  f.overlay.classList.add('hidden');
+  f.overlay.style.display = 'none';
+  const presenter = createLoadingPresenter({ document: f.doc, bus: f.bus, state: f.state });
+  try {
+    f.bus.emit('game:new', {
+      crucibleLaunch: true,
+      crucibleSetup: { survivalSetup: { arenaId: 'cryo_drift' }, survivalRuleset: 'swarm' },
+    });
+    assert.equal(f.overlay.classList.contains('hidden'), false, 'the loading picture is up on the click');
+    assert.equal(f.overlay.style.display, 'flex');
+    assert.equal(f.parts['[data-loading-label]'].textContent, 'Getting the ship ready');
+    assert.equal(f.overlay.dataset.loadingStage, 'preparing-run');
+    assert.equal(f.overlay.dataset.loadingScene, 'swarm', 'the picture names the place that was pressed');
+    assert.equal(f.state.render.veilShownSource, 'launch-press');
+    assert.ok(Number.isFinite(f.state.render.veilShownAt), 'the press is stamped so a soak can time it');
+
+    // Continue rides the same door: the save words are already true on the click.
+    f.bus.emit('mode:changed', { mode: 'menu' });
+    f.bus.emit('game:load', { slot: 'auto' });
+    assert.equal(f.overlay.classList.contains('hidden'), false);
+    assert.equal(f.parts['[data-loading-label]'].textContent, 'Opening your save');
+  } finally {
+    presenter.destroy();
+    globalThis.document = f.priorDocument;
+  }
+});
+
+test('the flight picture is laid out behind the veil, and the lift is timed', (t) => {
+  // HITCH-HUNT-3: the HUD and the screens are kept out of the render tree while the shell owns the
+  // screen (body.sf-boot-open -> content-visibility:hidden). Dropping that on the lift frame made
+  // the first uncovered frame pay their first layout, first paint and animation starts. The
+  // pre-roll presents the real flight picture, so the shell says so while it holds it: everything
+  // they need is paid under the veil, and the reveal itself is one class change.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture();
+  const queue = new Map();
+  let nextRaf = 0;
+  f.doc.defaultView.requestAnimationFrame = (fn) => { queue.set(++nextRaf, fn); return nextRaf; };
+  f.doc.defaultView.cancelAnimationFrame = (id) => { queue.delete(id); };
+  const pump = (frames = 1) => {
+    for (let i = 0; i < frames; i++) {
+      const current = [...queue.values()];
+      queue.clear();
+      for (const fn of current) fn(i * 16.7);
+    }
+  };
+  Object.assign(f.state.render, {
+    renderer: { info: { render: { frame: 10 } } }, firstPlayableFrameAt: null, worldSubmittedFrames: 0,
+  });
+  const presenter = createLoadingPresenter({ document: f.doc, bus: f.bus, state: f.state });
+  try {
+    f.state.mode = 'flight';
+    f.bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
+    assert.equal(f.overlay.dataset.veilScene, '1',
+      'the HUD/screens are laid out under the veil while the pre-roll presents the flight');
+    f.state.render.renderer.info.render.frame += 1;
+    f.state.render.firstPlayableFrameAt = 1;
+    pump(PREROLL_SMOOTH_FRAMES + 1);
+    assert.equal(f.overlay.classList.contains('hidden'), true, 'the pre-roll still lifts the veil');
+    assert.notEqual(f.overlay.dataset.veilScene, '1', 'a lifted veil lets the next launch re-cover them');
+    assert.ok(Number.isFinite(f.state.render.veilLiftAt), 'the true lift instant is stamped');
+    assert.ok(Number.isFinite(f.state.render.veilLiftCost?.hideMs), 'the lift cost is recorded');
+    assert.equal(f.state.render.veilPreroll?.capped, false, 'four smooth frames settle the pre-roll');
+  } finally {
+    presenter.destroy();
+    globalThis.document = f.priorDocument;
+  }
+});
+
+test('the boot shell mirror honours the pre-roll flag', () => {
+  // The contract the two files share: bootEntry mirrors the overlay into body.sf-boot-open, and a
+  // held flight picture is presented *under* that overlay, so the HUD belongs in the render tree.
+  const bootEntry = readFileSync(new URL('../src/ui/bootEntry.js', import.meta.url), 'utf8');
+  assert.match(bootEntry, /overlay\.dataset\?\.veilScene !== '1'/,
+    'the pre-roll flag keeps the HUD and the screens out of content-visibility:hidden');
+  assert.match(bootEntry, /attributeFilter: \['class', 'data-veil-scene'\]/,
+    'the mirror re-syncs when the pre-roll flag changes');
+});
+
 function fakeElement() {
   const classes = new Set();
   return {

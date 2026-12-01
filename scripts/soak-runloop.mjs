@@ -325,9 +325,17 @@ async function pressAndLift(clickAt) {
     const F = window.__soakFrames;
     const shownAt = num(R.veilShownAt);
     const liftAt = num(R.veilLiftAt);
+    const shows = Array.isArray(R.veilShows) ? R.veilShows.slice(-4) : null;
+    // The press is the first veil raised after the click, whatever raised it (the press itself, or
+    // the worker's reply before this change). A launch can raise the shell again after the opening
+    // armory, so the *last* show is not the press.
+    const pressShow = shows ? shows.find((row) => row && row.at >= at - 2) || null : null;
     const pressEnd = shownAt != null && shownAt > at ? shownAt : at + 1500;
     return {
-      clickAt: Math.round(at), shownAt, shownSource: R.veilShownSource || null,
+      clickAt: Math.round(at), shownAt, shownSource: R.veilShownSource || null, shows,
+      pressShowAt: pressShow ? pressShow.at : null,
+      pressShowSource: pressShow ? pressShow.source : null,
+      pressToVeilMs: pressShow ? Math.round(pressShow.at - at) : null,
       veilUpMs: shownAt != null ? Math.round(shownAt - at) : null,
       pressFrames: F ? F.firstFrames(at, 6) : null,
       pressWindow: F ? F.snapshotRange(at, pressEnd) : null,

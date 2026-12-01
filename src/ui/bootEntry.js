@@ -18,15 +18,20 @@ function sessionStore() {
 // :has() whose re-scan ran on every HUD mutation all session. The overlay's .hidden flag now mirrors
 // into body.sf-boot-open here; every writer (loadingPresenter, failure panes, boot error paths) is
 // covered by the one observer. index.html ships the class set because the veil starts visible.
+//
+// HITCH-HUNT-3: a veil that is presenting the real flight picture under itself (the pre-roll, when
+// loadingPresenter sets data-veil-scene) is not a reason to keep the HUD out of the render tree: the
+// HUD and the screens are laid out and painted *behind* it there, so the frame that uncovers the
+// picture is one class change instead of their first layout.
 function watchBootVeil(overlay) {
   if (!overlay || typeof MutationObserver !== 'function' || !document.body) return;
   const sync = () => {
-    const open = !overlay.classList.contains('hidden');
+    const open = !overlay.classList.contains('hidden') && overlay.dataset?.veilScene !== '1';
     if (document.body.classList.contains('sf-boot-open') !== open) {
       document.body.classList.toggle('sf-boot-open', open);
     }
   };
-  new MutationObserver(sync).observe(overlay, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(sync).observe(overlay, { attributes: true, attributeFilter: ['class', 'data-veil-scene'] });
   sync();
 }
 

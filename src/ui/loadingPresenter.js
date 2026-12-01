@@ -13,6 +13,12 @@ import { createVeilPreroll } from './veilPreroll.js';
 
 const DEFAULT_STAGE = Object.freeze({ id: 'restoring-save', progress: .05,
   label: 'Restoring flight state', detail: 'Rebuilding the current sector and critical visuals' });
+// HITCH-HUNT-3: the first frame of a launch. The door has been pressed and the sim has not answered
+// yet, so the shell says what it already knows (the destination slate latched from the same event)
+// and covers the press. Everything the launch does next — the reply's run-start event replay, the
+// ship rebuild, the first loading frame — lands behind the picture instead of freezing the door.
+const LAUNCH_PRESS_STAGE = Object.freeze({ id: 'preparing-run', progress: .04,
+  label: 'Getting the ship ready' });
 const NO_ART = { updateProgress() {}, start() {}, stop() {}, destroy() {} };
 const NOOP = { show() {}, hide() {}, reviewOpeningArmory: () => Promise.resolve(false), destroy() {} };
 // Row 473 — the loading shell names where the player is going. Boot stages are not a destination:
@@ -264,8 +270,14 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   function stampVeilShown(source) {
     const render = renderOwner();
     if (!render) return;
-    render.veilShownAt = Math.round(now());
+    const at = Math.round(now());
+    render.veilShownAt = at;
     render.veilShownSource = source;
+    // A launch can raise the shell more than once (the press, then the re-cover after the opening
+    // armory). The last few are kept so a soak can time the press from its own click.
+    const shows = Array.isArray(render.veilShows) ? render.veilShows : (render.veilShows = []);
+    shows.push({ at, source });
+    if (shows.length > 4) shows.splice(0, shows.length - 4);
     delete render.veilLiftAt;
     delete render.veilLiftCost;
     delete render.veilHideCost;
@@ -664,6 +676,9 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const changed = !activeStage || activeStage.id !== stage.id || fresh;
     if (changed) { session++; clearWork(); accumulator = createBootWorkAccumulator(stage); }
     activeStage = stage;
+    // A launch that starts a new veil gives the HUD and the screens back to the shell (bootEntry
+    // mirrors this into body.sf-boot-open); the pre-roll raises it again for flight.
+    if (overlay.dataset) delete overlay.dataset.veilScene;
     overlay.style.display = 'flex'; overlay.classList.remove('hidden');
     if (wasHidden) stampVeilShown(source);
     overlay.setAttribute('aria-busy', 'true'); overlay.dataset.loadingStage = String(stage.id || 'loading');
@@ -767,6 +782,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     if (disposed) return;
     if (startupFailure) return;
     const tHold = now();
+    // The lift uncovers the flight picture: the HUD and the screens own the frame again.
+    if (overlay.dataset) delete overlay.dataset.veilScene;
     cancelRevealWait(); clearWork(); accumulator = null; session++;
     if (completed) ring?.finish();
     overlay.classList.add('hidden'); overlay.setAttribute('aria-busy', 'false');
@@ -922,6 +939,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     }, FIRST_DRAW_STAGE_LABEL_MS);
     // Hold the sim at spawn while the veil waits (presentationRunner reads this); every hide clears it.
     if (tracksFirstDraw) setFlightVeilHold(render, true);
+    // HITCH-HUNT-3: the pre-roll presents the real flight picture under the veil, so from here the
+    // HUD and the screens are built, laid out and painted behind it. Dropping body.sf-boot-open on
+    // the lift frame instead made the first uncovered frame pay their first layout, first paint and
+    // the start of every paused animation; this keeps that frame a single class change.
+    if (overlay.dataset) overlay.dataset.veilScene = '1';
     function onRevealCap() {
       revealCapTimer = null; capped = true;
       if (continueAdmission && !firstDrawSubmitted()) {
@@ -1035,6 +1057,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     activeStage = null;
     // Row 473: a failed launch has no destination to promise.
     resetDestination();
+    if (overlay.dataset) delete overlay.dataset.veilScene;
     ring?.stop();
     (terminalArt || NO_ART).stop();
     detachPointer();
@@ -1162,8 +1185,19 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // Row 473 — the destination slate. These are its own door: `resetForNewSession` above is a
     // no-op on the normal path (it only clears a startup failure), so the slate needs its own
     // listeners. `destroy` drains this same array.
-    bus.on('game:new', (opts = {}) => { newGamePending = true; beginNewGame(opts && typeof opts === 'object' ? opts : {}); }),
-    bus.on('game:load', (payload = {}) => { newGamePending = false; beginRestore(payload && typeof payload === 'object' ? payload : {}); }),
+    bus.on('game:new', (opts = {}) => {
+      newGamePending = true;
+      beginNewGame(opts && typeof opts === 'object' ? opts : {});
+      // HITCH-HUNT-3: the picture is up on the press, in the same task as the click, not ~0.8 s
+      // later when the worker's mirrored mode comes back. See LAUNCH_PRESS_STAGE.
+      show(LAUNCH_PRESS_STAGE, 'launch-press');
+    }),
+    bus.on('game:load', (payload = {}) => {
+      newGamePending = false;
+      beginRestore(payload && typeof payload === 'object' ? payload : {});
+      // Continue is the same door: the save words are already true at the click.
+      show(DEFAULT_STAGE, 'launch-press');
+    }),
     bus.on('save:envelopePrepared', (payload = {}) => { nameRestore(payload && typeof payload === 'object' ? payload : {}); }),
     // A restore that never rode game:load — an envelope import, an in-flight rollback, a lane
     // sync — emits no envelopePrepared, so without these two the slate kept whatever a previous
