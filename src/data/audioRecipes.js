@@ -1203,6 +1203,20 @@ export const RECIPES = [
     lfoRate: 0.3, lfoDepth: 0.03,
   },
 
+  // --- HAZARD-TOW-1: the Arc Coil's low electrical hum while it is on the pilot's line ---
+  // A sustained loop, not a one-shot. 55 Hz saw into a tight lowpass reads as a charged
+  // capacitor; the 7 Hz vibrato is the "live" flutter under it.
+  {
+    id: 'sfx_hazard_coil_hum',
+    category: 'engine',
+    type: 'continuous_oscillator',
+    wave: 'sawtooth',
+    baseFreq: 55,
+    gainEnvelope: { attack: 0.18, sustain: 1.0, release: 0.35 },
+    filterType: 'lowpass', filterFreq: 240, filterQ: 1.4,
+    lfoRate: 7, lfoDepth: 0.04,
+  },
+
   // --- Jump/warp charge (rising energy buildup) ---
   {
     id: 'sfx_jump_charge',

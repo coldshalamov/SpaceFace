@@ -3427,6 +3427,17 @@ export const audio = {
       });
     });
     bus.on('audio:cue', (p) => this._onCue(p));
+    // HAZARD-TOW-1: the Arc Coil's low loop rides the mode edge from the sim
+    // (src/systems/hazardTotems.js). The coil id keys the voice, so two coils never share one.
+    bus.on('hazard:totemHum', (p) => {
+      if (!p || p.coilId == null) return;
+      this.setSustainedLoop(`hazard_totem_${p.coilId}`, p.on === true ? {
+        recipeId: p.recipeId || 'sfx_hazard_coil_hum',
+        position: p.position || null,
+        gain: p.gain,
+        trackId: p.coilId,
+      } : null);
+    });
     rt._trailerScoreDispose = bindTrailerScore(this);
     rt._ironKrakenAudioDispose = bindIronKrakenAudio(this);
     bus.on('tether:reel', (p) => this._onMasslineInstrument('reel', p));
@@ -7055,6 +7066,36 @@ export const audio = {
     }
   },
 
+  /**
+   * HAZARD-TOW-1 — the smallest external sustained-loop API: start a loop by an owner id, or stop
+   * it by passing null. The id names the OWNER (a hazard coil), not the recipe, so two coils never
+   * share a voice. `trackId` follows a live entity, so a towed coil's hum pans with it and the loop
+   * releases itself when the body is gone. Nothing here writes gameplay state.
+   */
+  setSustainedLoop(id, spec) {
+    if (id == null || id === '') return null;
+    const key = `sustained_${id}`;
+    const loops = this.rt && this.rt.loops;
+    if (!loops) return null;
+    const current = loops[key];
+    if (!spec || spec.on === false) {
+      if (current) { this._endLoopVoice(current); delete loops[key]; }
+      return null;
+    }
+    const recipeId = spec.recipeId || null;
+    if (!recipeId) return null;
+    if (current && current.recipeId === recipeId) return current;
+    if (current) { this._endLoopVoice(current); delete loops[key]; }
+    const v = this._startLoopVoice(recipeId, spec.position || null,
+      spec.gain == null ? 0.4 : spec.gain, {
+        trackId: spec.trackId != null ? spec.trackId : null,
+        busName: spec.busName || 'sfx',
+        rate: spec.rate,
+      });
+    if (v) loops[key] = v;
+    return v;
+  },
+
   _startLoopVoice(recipeId, position, gain, options = {}) {
     const rt = this.rt, ctx = rt.ctx;
     // rt._paused: no sustained world loop may start under a pause/menu veil — every caller's
@@ -7204,7 +7245,8 @@ export const audio = {
     const loops = rt.loops;
     if (!loops) return;
     for (const key of Object.keys(loops)) {
-      if (key === 'mining' || key === 'drillGrind' || key.startsWith('beam_')) {
+      if (key === 'mining' || key === 'drillGrind' || key.startsWith('beam_')
+        || key.startsWith('sustained_')) {
         this._endLoopVoice(loops[key]);
         delete loops[key];
       }
