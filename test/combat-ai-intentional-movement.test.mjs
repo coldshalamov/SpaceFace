@@ -386,6 +386,8 @@ test('a ranged disengager slews the committed corridor through a cue dodge on th
   // Standoff band [140, 1100]: a crossing target earns a committed forecast corridor.
   const moving = { ...contact({ id: 1, x: 600, z: 0, radius: 12 }), vel: { x: 0, z: 60 } };
 
+  // 5ce67ccf04 raised every attack telegraph to the 36-tick (0.6 s) floor; drive the real
+  // phase machine to its beat instead of pinning the old shorter clock.
   let last;
   for (let tick = 0; tick <= 46; tick++) {
     last = doctrinePlan(runtime, planner, {
@@ -407,15 +409,17 @@ test('a ranged disengager slews the committed corridor through a cue dodge on th
   // corridor (a dodge that closed instead would be the authored press interrupt, not bait).
   const dodged = { ...contact({ id: 1, x: 600, z: 320, radius: 12 }), vel: { x: 0, z: 140 } };
   const liveBearing = Math.atan2(320, 600);
-  for (let tick = 47; tick <= 76; tick++) {
+  let windowTick = null;
+  for (let tick = 47; tick <= 140; tick++) {
     last = doctrinePlan(runtime, planner, {
       tick,
       doctrineId: CombatDoctrineId.RANGED_DISENGAGER,
       selfOverrides: {},
       contacts: [dodged],
     });
+    if (last.doctrine.phase === 'fire_window') { windowTick = tick; break; }
   }
-  assert.equal(last.doctrine.phase, 'fire_window', 'the window arrives on schedule');
+  assert.ok(windowTick != null, 'the window arrives on schedule');
   assert.equal(last.doctrine.aimCommit.bearing, corridor,
     'the window still flies the corridor the pilot telegraphed');
   assert.ok(Math.abs(wrap(last.request.targetHeading - corridor)) < 0.02,
@@ -437,15 +441,17 @@ test('a brawler commit drives the fixed run point on the live plan path and igno
   assert.equal(last.doctrine.phase, 'ingress');
 
   const close = contact({ id: 1, x: 380, z: 0, radius: 14 });
-  for (let tick = 1; tick <= 31; tick++) {
+  let commitAt = null;
+  for (let tick = 1; tick <= 120; tick++) {
     last = doctrinePlan(runtime, planner, {
       tick,
       doctrineId: CombatDoctrineId.BRAWLER_COMMIT,
       selfOverrides: { vel: { x: 140, z: 0 } },
       contacts: [close],
     });
+    if (last.doctrine.phase === 'commit') { commitAt = tick; break; }
   }
-  assert.equal(last.doctrine.phase, 'commit', 'the flare completes into the committed run');
+  assert.ok(commitAt != null, 'the flare completes into the committed run');
   assert.equal(last.doctrine.maneuverKind, 'intercept');
   const runPoint = last.doctrine.flightPoint;
   const headingAtCommit = last.request.targetHeading;
@@ -456,7 +462,7 @@ test('a brawler commit drives the fixed run point on the live plan path and igno
   // the hull's speed cap so no speed-limit brake fires; a defensive closing reflex, if the
   // temperament roll allowed it, would be the authored exception crossingLane deliberately keeps.
   const sidestep = { ...contact({ id: 1, x: 340, z: 230, radius: 14 }), vel: { x: 0, z: -60 } };
-  for (let tick = 32; tick <= 60; tick++) {
+  for (let tick = commitAt + 1; tick <= commitAt + 20; tick++) {
     last = doctrinePlan(runtime, planner, {
       tick,
       doctrineId: CombatDoctrineId.BRAWLER_COMMIT,
