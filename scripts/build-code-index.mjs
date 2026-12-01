@@ -1,4 +1,4 @@
-// Auto-generates docs/EVENT_ROUTING.md and docs/SYSTEM_REGISTRY.md by scanning src/.
+// Auto-generates docs/EVENT_ROUTING.md, docs/SYSTEM_REGISTRY.md and docs/MODULE_MAP.md by scanning src/.
 // Run: `npm run build:indexes` (or `node scripts/build-code-index.mjs`).
 //
 // Why this exists: the codebase has 187+ bus events across 408+ subscription sites with no
@@ -16,6 +16,7 @@ import {
   PRODUCTION_INIT_ORDER,
   PRODUCTION_UPDATE_ORDER,
 } from '../src/runtime/authoritativeSystemManifest.js';
+import { buildModuleMap } from './build-module-map.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SRC = join(ROOT, 'src');
@@ -237,4 +238,5 @@ writeFileSync(join(DOCS, 'SYSTEM_REGISTRY.md'), sysLines.join('\n') + '\n');
 // --- console summary ---
 console.log(`[build-code-index] wrote docs/EVENT_ROUTING.md (${events.length} events)`);
 console.log(`[build-code-index] wrote docs/SYSTEM_REGISTRY.md (${updateOrder.length} systems in update order)`);
+console.log('[build-code-index] wrote docs/MODULE_MAP.md');
 console.log(`[build-code-index] ${dead.length} events with no emitter, ${orphan.length} with no subscriber`);

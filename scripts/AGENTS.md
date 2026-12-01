@@ -24,7 +24,7 @@ Proof selection lives in [`../docs/VALIDATION_WORKFLOW.md`](../docs/VALIDATION_W
   parity, accessibility, ownership, provenance, and measured performance.
 - Do not weaken a correct check or silently re-record a golden to hide a regression.
 - `scripts/lib/gameServer.cjs` is the shared server. Do not duplicate it into launcher wrappers.
-- Never patch generated `docs/EVENT_ROUTING.md` / `docs/SYSTEM_REGISTRY.md` as the source fix.
+- Never patch generated `docs/EVENT_ROUTING.md` / `docs/SYSTEM_REGISTRY.md` / `docs/MODULE_MAP.md` as the source fix.
 - Prefer focused tests/probes before broad chains. After an expensive failure, reduce it to a
   focused regression before rerunning the acceptance cell.
 - Probes clean up browser/server/process resources and write only to the designated ignored tree.
