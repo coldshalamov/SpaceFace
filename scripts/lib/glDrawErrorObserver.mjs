@@ -156,6 +156,19 @@ export function installGlDrawErrorObserver() {
 
   function readActiveSamplers(gl, program) {
     const samplers = [];
+    // getUniform on a program that is not CURRENT returns the default 0 on ANGLE/SwiftShader for
+    // every sampler, which reads as "every sampler shares unit 0". The census that named every
+    // warm-but-unused program did exactly that. Make the program current for the read and hand
+    // the previous one back, so the sampler units are the ones the driver actually holds.
+    let previousProgram = null;
+    let switched = false;
+    try {
+      previousProgram = gl.getParameter(gl.CURRENT_PROGRAM);
+      if (previousProgram !== program && typeof gl.useProgram === 'function') {
+        gl.useProgram(program);
+        switched = true;
+      }
+    } catch (error) { note(error); }
     try {
       const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) | 0;
       for (let i = 0; i < count; i++) {
@@ -171,6 +184,9 @@ export function installGlDrawErrorObserver() {
         samplers.push({ name: text(uniform.name, 120), type, size: uniform.size | 0, unit: num(unit) });
       }
     } catch (error) { note(error); }
+    if (switched) {
+      try { gl.useProgram(previousProgram); } catch (error) { note(error); }
+    }
     return samplers;
   }
 

@@ -21,9 +21,17 @@ function fakeProgram(uniforms) {
 }
 
 function fakeGl() {
-  return {
+  // CURRENT_PROGRAM + useProgram exist so the test can pin the other half of the census bug:
+  // a program that is not current must still be read with its own units. (ANGLE returns the
+  // default 0 for every sampler of a non-current program, which is what made every warm program
+  // look like a collision.)
+  const gl = {
     ACTIVE_UNIFORMS,
+    CURRENT_PROGRAM: 0x8b8d,
+    current: null,
     SAMPLER_2D, SAMPLER_CUBE, SAMPLER_2D_SHADOW,
+    getParameter(parameter) { return parameter === this.CURRENT_PROGRAM ? this.current : null; },
+    useProgram(program) { this.current = program; },
     getProgramParameter(program, parameter) {
       return parameter === ACTIVE_UNIFORMS ? program.uniforms.length : 0;
     },
@@ -35,10 +43,13 @@ function fakeGl() {
       return Object.hasOwn(program.units, name) ? { program, name } : null;
     },
     getUniform(program, location) {
-      return program.units[location.name];
+      // ANGLE/SwiftShader answer the default 0 for a non-current program, which is exactly the
+      // reading that made every warm, never-drawn program look like a collision.
+      return this.current === program ? program.units[location.name] : 0;
     },
     getAttachedShaders() { return []; },
   };
+  return gl;
 }
 
 test('the sampler census reports a cross-type unit collision from live program state', () => {
@@ -58,6 +69,10 @@ test('the sampler census reports a cross-type unit collision from live program s
   globalThis.__THREE_DEVTOOLS__.dispatchEvent(new CustomEvent('observe', { detail: renderer }));
   const api = globalThis.__SF_GL_DRAW_ERRORS__;
   assert.equal(typeof api, 'object', 'the observer installs its API');
+
+  // Another program is the current one when the census runs, as it always is at a render boundary.
+  const otherProgram = fakeProgram([{ name: 'map', type: SAMPLER_2D, unit: 7 }]);
+  gl.current = otherProgram;
 
   const clean = api.scanPrograms();
   assert.equal(clean.collisions.length, 0, 'distinct units are not a collision');
