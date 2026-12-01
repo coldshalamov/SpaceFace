@@ -3809,10 +3809,10 @@ export class Sg02DynamicBodyOwner {
   // Returns false when a live attachment refuses the remove: the body stays in the world and
   // this record stays managed, so the caller must not create a replacement — that would leave
   // an orphaned body still stepped and colliding but invisible to every records-map consumer.
-  retireEntity(entity) {
+  retireEntity(entity, destructionReceipt = null) {
     const rec = this.records.get(entity?.id);
     if (!rec || rec.entity !== entity || entity.alive !== false || !orchardNativeMutationReady(this)) return false;
-    return this._removeRecord(entity.id, rec, { orchardResidency: true, deferDisposal: true });
+    return this._removeRecord(entity.id, rec, { orchardResidency: true, deferDisposal: true, destructionReceipt });
   }
 
   _removeRecord(id, rec, options={}) {
@@ -3836,7 +3836,7 @@ export class Sg02DynamicBodyOwner {
     }
     const orchardRetirement=options.orchardResidency===true?prepareOrchardResidencyRetirement(this,rec):null;
     if(orchardRetirement)return orchardRetirement.run();
-    detachOrchardFrame(this,rec);
+    detachOrchardFrame(this,rec,options.destructionReceipt || null);
     this.dynamicRecords.delete(rec);
     this.staticRecords.delete(rec);
     this.ceresWorkfleetRecords.delete(rec);

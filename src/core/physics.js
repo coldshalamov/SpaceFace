@@ -247,9 +247,11 @@ export const physics = {
       }));
       offs.push(this.bus.on('sector:exit', () => clearPhysicalEffects(this.state)));
       offs.push(this.bus.on('world:playerRelocated', () => this._seatRelocatedPlayerBody()));
-      offs.push(this.bus.on('entity:destroyed', ({ entity } = {}) => {
+      offs.push(this.bus.on('entity:destroyed', (receipt = {}) => {
         if (!this._nativeRestorePending && !this._nativeRestoreDeferred) {
-          this._sg02?.retireEntity?.(entity);
+          // The receipt rides into retirement: an Orchard ready pod settles its finite lot
+          // from this same positive lifecycle event before its native lease is dropped.
+          this._sg02?.retireEntity?.(receipt?.entity, receipt);
         }
       }));
     }

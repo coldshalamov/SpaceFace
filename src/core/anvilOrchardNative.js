@@ -1165,9 +1165,17 @@ export function retainOrchardResidentPod(owner,record){
  }catch(_){return false;}
 }
 
-export function detachOrchardFrame(owner,record) {
+export function detachOrchardFrame(owner,record,destructionReceipt=null) {
   const ctx=ownerContexts.get(owner),p=leases.get(record),ready=readyRecordLeases.get(record);
-  if(ready?.owner===owner && Map.prototype.get.call(owner.records,ready.id)===record){ctx?.readyPods.delete(ready);if(podHandoffs.get(ready.entity)===ready)podHandoffs.delete(ready.entity);readyRecordLeases.delete(record);}
+  if(ready?.owner===owner && Map.prototype.get.call(owner.records,ready.id)===record){
+    // The core lifetime sweep removes a destroyed entity and queues its receipt before the bus
+    // flush, so physics retires the native record ahead of the machinery's loss listener. Settle
+    // a ready pod's finite lot from that same positive destruction receipt here; dropping the
+    // custody lease first would erase the row the loss has to settle.
+    if(destructionReceipt && ready.entity?.alive===false){
+      try{commitOrchardPodLoss(owner,ctx?.capability,ready.p?.entity,ready.entity,ready.state,destructionReceipt);}catch(_){}
+    }
+    ctx?.readyPods.delete(ready);if(podHandoffs.get(ready.entity)===ready)podHandoffs.delete(ready.entity);readyRecordLeases.delete(record);}
   if(p?.owner!==owner || Map.prototype.get.call(owner.records,p.id)!==record)return;
   p.watch?.retire();p.presentation=null;ctx?.sources.delete(record);if(ctx && !ctx.sources.size)ctx.gate?.enable(false);leases.delete(record);
 }
