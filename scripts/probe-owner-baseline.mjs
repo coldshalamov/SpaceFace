@@ -832,6 +832,10 @@ function createPilot(vp) {
           turnUntil = now + 700 + ((now * 7919) % 1500);
         }
       }
+      // HAZARD-TOW-1: in helm-assist A/D are lateral STRAFE, so a towed coil flies where the cursor
+      // points instead of crabbing off the line. Released after the turn block so the shared ram
+      // pilot's presses cannot leak into the tow.
+      if (st.towing === true) { hand.up('KeyA'); hand.up('KeyD'); }
       let goal = st.hostile || st.nav || null;
       if (lineState === 1 && st.rock) goal = st.rock;
       if (goal && Number.isFinite(goal.x)) aimGoal = { x: goal.x, y: goal.y };

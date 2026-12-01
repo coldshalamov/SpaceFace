@@ -163,11 +163,17 @@
         if (Number.isFinite(nearest)) H.nearestFoeMin = H.nearestFoeMin == null ? nearest : Math.min(H.nearestFoeMin, nearest);
         out.coilInReach = inReach;
         out.coilGap = +gap.toFixed(1);
-        // Nothing in the ring: fly straight at the nearest body and drive through it. Something in
-        // the ring: aim past the densest knot so the ship keeps crossing the crowd, not orbiting.
-        let target = null; let beyondWu = 140;
+        // Nothing in the ring: drive through the middle of the near group (a straggler at the edge
+        // is not the crowd). Something in the ring: aim past the densest knot so the ship keeps
+        // crossing the crowd instead of orbiting it.
+        let target = null; let beyondWu = 240;
         if (inReach === 0) {
-          target = nearestE;
+          let cx = 0; let cz = 0; let near = 0;
+          for (const f of foes) {
+            if (Math.hypot(f.pos.x - me.pos.x, f.pos.z - me.pos.z) > 900) continue;
+            cx += f.pos.x; cz += f.pos.z; near++;
+          }
+          target = near > 0 ? { pos: { x: cx / near, z: cz / near } } : nearestE;
         } else {
           let knot = null; let most = 0;
           for (const a of foes) {
