@@ -11,7 +11,8 @@ Check each one before anyone sits down.
 - Do one warm-up launch first. Open the game, let the title paint, fly the first round once, then leave it on. The second time through is always the smooth one.
 - Double-click Play SpaceFace.bat (shown as Play SpaceFace on the desktop). This is the lean player one with no builder tools. Never use the one called SpaceFace Dev tonight.
 pending: which window Play SpaceFace opens tonight, Electron or Chrome — the fair comparison is still running and the lead will fill this in after the freeze.
-- Leave the picture-rate setting on Auto. That is the single fixed setting for the whole night: 30 pictures a second (the 30 fps preset), the same all night, never changing by itself.
+- Leave Settings alone. On this laptop the game picks a steady 30 pictures a second by itself, keeps it the whole night and never changes it during play.
+pending: the lead confirms the Play SpaceFace window sees this laptop's graphics chip and holds that steady 30 at the title.
 - Go full screen at the title (fullscreen). Give it a beat to settle, then leave the window alone. Do not resize the window once the show has started.
 
 ## 2. The 10 to 15 minute route
