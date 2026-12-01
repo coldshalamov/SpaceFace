@@ -552,11 +552,11 @@ export function shipStatDelta(beforeSheet, afterSheet) {
 export const COMPARISON_SCALE = Object.freeze({ min: 2, max: 9 });
 
 /**
- * At or below half a point for ONE stat the offered ships are level on it: the bar sits at the
- * middle of the comparison band, so a 0.3 difference never reads as a canyon. Above it, that
- * stat's own floor draws 2 and its own ceiling draws 9.
+ * At or below one whole point for ONE trait the offered ships are close enough that a stretched
+ * bar would be a lie: the bar sits at the middle of the comparison band. Above it, that trait's
+ * own floor draws 2 and its own ceiling draws 9.
  */
-export const COMPARISON_FLAT_SPREAD = 5;
+export const COMPARISON_FLAT_SPREAD = 10;
 
 function comparisonWords(count) {
   const other = Math.max(0, Math.round(Number(count) || 0));
@@ -580,11 +580,11 @@ const COMPARISON_MID_TENTHS = Math.round(((COMPARISON_SCALE.min + COMPARISON_SCA
  * keeps those absolute readings on the stat as `absoluteTenths`/`absoluteValue`.
  *
  * Each of the six traits gets its own band over the offered ships: the best of the trio draws 9,
- * the worst draws 2, and a trait the trio shares draws level at the middle instead of inventing a
- * winner. That is what makes the archetypes legible — the Light's speed bar fills while the
- * Juggernaut's drains, without pretending the Light can tow better because its Muscle differs by
- * three tenths. The absolute 1–10 scale stays on the refit and the shipworks, where a gear delta
- * has to be read.
+ * the worst draws 2, and a trait the trio is close on (within a point) draws level at the middle
+ * instead of inventing a winner. That is what makes the archetypes legible — the Light's speed bar
+ * fills while the Juggernaut's drains, without pretending the Light can tow better because its
+ * Muscle differs by a few tenths. The absolute 1–10 scale stays on the refit and the shipworks,
+ * where a gear delta has to be read.
  *
  * @param {object} sheet the chosen ship's absolute sheet
  * @param {Array<object>} [others] the other sheets on offer, all at the same gun/fit the chooser uses

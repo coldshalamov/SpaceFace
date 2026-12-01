@@ -3,7 +3,7 @@
 // hulls into near-identical rows. These tests pin the promises the screen makes:
 //   * every bar still reads the raw `tenths` shipStats.js derived — no second calculator;
 //   * each trait gets the offered set's own 2–9 band: its lowest draws 2 and highest draws 9,
-//     and a trait the trio shares draws level instead of inventing a winner;
+//     and a trait the trio is close on draws level instead of inventing a winner;
 //   * a higher raw reading never draws a lower bar, and a flat set draws level bars;
 //   * the caption and the starter's strength/weakness line are printed under the bars;
 //   * both doors carry the same trio, role word and strength line from NEW_GAME_STARTERS.
@@ -72,7 +72,7 @@ test('each of the six traits gets the trio’s own 2–9 band, and a shared trai
   const hitchToughness = hitch.stats.find((stat) => stat.id === 'toughness').value;
   assert.ok(hitchToughness > COMPARISON_SCALE.min && hitchToughness < COMPARISON_SCALE.max,
     'the Balanced hull is the middle of the trio');
-  // Adventure's Muscle differs by two tenths across the trio; that is not a shape.
+  // Adventure's Muscle is within a point across the trio; that is not a shape.
   assert.ok(views.every((view) => view.stats.find((stat) => stat.id === 'muscle').level));
 });
 
@@ -89,7 +89,7 @@ test('a higher raw reading never draws a lower bar', () => {
   }
 });
 
-test('a trait the offered ships share draws level instead of inventing a winner', () => {
+test('a trait the offered ships are close on draws level instead of inventing a winner', () => {
   const stats = (firepowerTenths) => ['firepower', 'toughness', 'speed', 'handling', 'power', 'muscle']
     .map((id) => ({
       id,
