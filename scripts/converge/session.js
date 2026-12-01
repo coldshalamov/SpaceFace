@@ -88,7 +88,7 @@ function nextSignal(state, dockInRange = null) {
   const ob = state?.onboarding;
   if (ob?.active && !ob.finished && ob.beatAction) return { next: true, kind: 'instruction' };
   const run = state?.run;
-  if (run?.kind === 'survival' && ['active', 'draft', 'cleanup', 'refit'].includes(run.phase)) {
+  if (run?.kind === 'survival' && run.phase !== 'ended' && run.phase !== 'victory') {
     return { next: true, kind: 'round' };
   }
   if (dockInRange) return { next: true, kind: 'dock' };
@@ -128,7 +128,7 @@ function observe(rt, leg) {
 
   leg.dockInRange = null;
   on('massline:throw', (p) => {
-    const id = p.entityId ?? p.id ?? null;
+    const id = p.payloadId ?? p.entityId ?? p.id ?? null;
     if (id != null) thrownIds.add(id);
     leg.throws.push({ t: round(state.simTime), entityId: id, aimTargetId: p.aimTargetId ?? null });
   });
@@ -285,11 +285,12 @@ function adventureDirective({ state, snapshot, pilot, ctrl, simTime, dockInRange
   const wp = state?.nav?.waypoint;
 
   // The tutorial's tether lesson: the loose rock is the payload, the derelict is the target.
-  if (rock && !line && dist(playerEntity(state)?.pos, rock.pos) < 320
-      && /loose rock|latch|derelict/i.test(`${wp?.label || ''} ${state?.onboarding?.beatAction || ''}`)) {
+  const openingLesson = /loose rock|latch/i.test(`${wp?.label || ''} ${state?.onboarding?.beatAction || ''}`)
+    || (state?.onboarding?.currentBeat === 0 && rock?.alive !== false);
+  if (rock?.alive !== false && !line && openingLesson) {
     return { kind: 'latch', point: rock.pos, label: 'the loose rock' };
   }
-  if (line && rock && line.targetId === rock.id && derelict?.pos) {
+  if (line && rock && line.targetId === rock.id && derelict?.pos && derelict.alive !== false) {
     return { kind: 'aimThrow', point: derelict.pos, label: 'the derelict', targetId: derelict.id };
   }
   if (line) {
@@ -380,7 +381,11 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
         }
       } else if (directive?.kind === 'aimThrow') {
         intent = travelIntent(pilot, snapshot, directive.point, directive.label);
-        if (throwWindowOpen(stateNow) && simNow - ctrl.lastThrow >= 1.2) {
+        const sinceLatch = leg.lastLatch?.t != null ? simNow - leg.lastLatch.t : Infinity;
+        // The opening's own line is "Winch in": hold the Line briefly so the rock is tight,
+        // then throw on the lit window.
+        if (sinceLatch < 1.2) intent.keys.add('KeyF');
+        if (throwWindowOpen(stateNow) && sinceLatch >= 1.2 && simNow - ctrl.lastThrow >= 1.2) {
           input.tapRightMouse(stateNow);
           ctrl.lastThrow = simNow;
           handledThrow = true;
@@ -409,7 +414,9 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
       const line = heldLine(stateNow);
       if (line) {
         const ready = throwWindowOpen(stateNow);
-        if (!handledThrow && ready && simNow - ctrl.lastThrow >= 1.2) {
+        const sinceLatch = leg.lastLatch?.t != null ? simNow - leg.lastLatch.t : Infinity;
+        const grace = mode === 'adventure' ? 1.2 : 0.5;
+        if (!handledThrow && ready && sinceLatch >= grace && simNow - ctrl.lastThrow >= 1.2) {
           input.tapRightMouse(stateNow);
           ctrl.lastThrow = simNow;
           ctrl.throwTries += 1;
@@ -427,7 +434,7 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
       const afterState = rt.state;
       const after = afterState.simTime;
       const flightNow = afterState.mode === 'flight' && !isDocked(afterState)
-        && playerEntity(afterState)?.alive !== false && afterState.timeScale !== 0;
+        && playerEntity(afterState)?.alive !== false;
       if (flightNow) {
         flightStepMs.push(stepTook);
         if (stepTook > maxStepMs) { maxStepMs = stepTook; maxAtSim = after; }
@@ -449,6 +456,7 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
           nextKind: signal.kind,
           objective: wp?.label || null,
           wave: afterState.run?.wave ?? null,
+          phase: afterState.run?.phase ?? null,
           docked: isDocked(afterState),
           beat: ob?.active && !ob.finished ? ob.currentBeat : null,
           beatAction: ob?.beatAction || null,
