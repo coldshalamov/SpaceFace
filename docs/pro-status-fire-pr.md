@@ -69,20 +69,26 @@ The flamethrower shares Autocannon S's tier 1, 18-Scrap ask, wave availability a
 - Master `npm run check:sim`: exit 0; deterministic, 20 repeats, 720 ticks and save/reload at tick 600.
 - D1 `npm run check:src-syntax`: exit 0; 3,737 modules parse clean.
 - D2 focused and existing seam-status tests: 15/15 passed. Boundary, cadence, cooldown, insertion order, six-spread rolling cap, immunity, recycled ids, loose bodies and existing burn numbers verified. D2 syntax: exit 0.
+- D2 occupant-identity review: 11/11 focused tests passed; recycled ids cannot inherit a previous occupant's burning source or asteroid flammability.
 - D2 collision-radius review: 10/10 focused tests passed, including authored rock colliders extending beyond the spatial hash's reference radius; syntax passed.
 - D3 `node --test test/pro-status-d3.test.mjs`: 10/10 passed, including 119/120/121 ticks, actual attachment cut, duplicate contacts, expired/extinguished fire, stale generations and disposal. No added physics query.
 - D4 focused tests: 8/8 passed. Cryo removes every burning stack and pending burn in its application tick; burning is refused with reason `cryo`. Simultaneous applications and a spread tick with due cryo are order-independent, while immune/rejected cryo leaves fire intact.
 - D5 focused tests: 7/7 passed. The real weapon path produced 511 misfires in 1,000 seeded attempts (51.1%), with exactly 1,000 chance draws. Expiry at 24 ticks, Arc direct/hop packets, paid cadence, twin beams, player/NPC/drone thrust at 0.6, preserved yaw and external impulses verified. Combined existing drive/status/hazard checks: 31/31 passed; syntax passed.
 - D6 root rerun: 12/12 focused/family tests passed. Builder checks also passed glyph presentation 7/7, bomb-rack economy 12/12, armory repair 7/7 and arsenal identity 5/5. The initial glyph export omission was corrected once and its regression passed.
+- D6 collider integration: 8/8 focused tests passed. Flame reaches live and compact physical rock colliders beyond the reference radius, using cached conservative bounds maintained by existing indexes. A first run exposed dormant-rock eligibility; that correction passed the next run. No new saved fields or per-shot global field scan.
 - D6 complete-payload review: direct damage restored to the requested 3; 6/6 focused tests passed using the explicit direct-plus-burn comparison.
 - The fight benchmark now supports the required named weapon loadout and status/cause observation; `--help` exits cleanly without starting a fight.
 - D7 focused plus existing hazard tests: 24/24 passed (13 new and 11 existing), including dormant cadence, all direct recipients, shared proc-budget payment/exhaustion, 15-point wake, per-hostile cooldown, cryo refusal, pilot/allies/neutral exclusion, flag OFF, clear floor placement and real Arc towing. Syntax passed.
 - D9 `node --test test/pro-status-lab.test.mjs`: 3/3 passed. All eight presets, real import specifiers, 60 Hz times and 400-WU arc checked. Browser captures follow D8.
 
+### Wave 2 acceptance
+
+`npm ci` passed. `check:sim` passed with the master hash. The exact requested status/tumble/hazard command passed **246/246** tests. Source syntax passed; the first import check identified only the not-yet-created D8 `hazardFireVfx.js` module referenced by the lab and will be rerun after that implementation. The three-wave/30-second Swarm causality check passed all contracts. Full-length default and flamethrower fight measurements are being collected; final acceptance repeats after visual integration.
+
 ## check:sim sha256 (master vs branch)
 
 Master (`7e6ff3e57efc596f02a633e0ce0fc6079825c501`): `1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b`.
-Branch: pending. The master golden will not be re-recorded.
+Wave 2 branch (`43485499a034d1576d268af4d74c73c7e185373b`): `1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b` — identical. Final branch rerun pending; no golden was re-recorded.
 
 ## Frames (the six D8 captures, inline)
 

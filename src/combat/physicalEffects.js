@@ -4,7 +4,8 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { queryCombatTableEntities, COMBAT_TABLE_FLAGS } from '../core/combatTable.js';
 import { resolvePhysicsBodySpec, queuePhysicsImpulse, prepareExternalPhysicsImpulse } from '../core/physicsAuthority.js';
 import { environmentResponse, isEnvironmentalBody, isAnchoredPhysicalBody, isPhysicalMissionBody, PHYSICAL_REFERENCE_MASS } from '../core/physicalResponse.js';
-import { queryAsteroidField, getAsteroidFieldRock, promoteAsteroidFieldRock } from '../world/asteroidField.js';
+import { queryAsteroidField, getAsteroidFieldRock, promoteAsteroidFieldRock,
+  asteroidFieldCollisionRadiusBound, physicalBodyCollisionRadius } from '../world/asteroidField.js';
 import { routeRecoilThroughWinchBrace } from './attachments.js';
 import { hasBlockingPanels, blastOccluded } from './pylonShieldQuery.js';
 
@@ -74,7 +75,8 @@ function releaseGather(scratch) {
 
 function admitCandidate(e, cx, cz, radius, options, seen, out) {
   if (!e || e.alive === false || !e.pos || e.id === options.excludeId || seen.has(e.id)) return;
-  const reach = radius + Math.max(0, finite(e.radius));
+  const reach = radius + (options.collisionRadii === true
+    ? physicalBodyCollisionRadius(e) : Math.max(0, finite(e.radius)));
   const dx = e.pos.x - cx;
   const dz = e.pos.z - cz;
   if (dx * dx + dz * dz > reach * reach) return;
@@ -88,10 +90,14 @@ function gatherPhysicalCandidates(state, center, radius, options) {
   const { out, live, records, combat, seen, lists } = scratch;
   const cx = center.x;
   const cz = center.z;
+  const collisionRadii = options.collisionRadii === true;
+  const liveRadius = collisionRadii
+    ? radius + Math.max(0, finite(state.spatialHash?.collisionRadiusBound?.())) : radius;
+  const fieldRadius = collisionRadii ? radius + asteroidFieldCollisionRadiusBound(state) : radius;
   try {
     if (hasActiveSpatialHash(state.spatialHash)) {
-      const spatialCandidates = state.spatialHash.queryRadius(cx, cz, radius, live);
-      queryCombatTableEntities(state, cx, cz, radius, combat,
+      const spatialCandidates = state.spatialHash.queryRadius(cx, cz, liveRadius, live);
+      queryCombatTableEntities(state, cx, cz, liveRadius, combat,
         COMBAT_TABLE_FLAGS.SHIP | COMBAT_TABLE_FLAGS.PROJECTILE | COMBAT_TABLE_FLAGS.WRECK,
         spatialCandidates);
       for (let i = 0; i < combat.length; i++) live.push(combat[i]);
@@ -136,7 +142,7 @@ function gatherPhysicalCandidates(state, center, radius, options) {
     } else if (state.entityList) {
       for (let i = 0; i < state.entityList.length; i++) live.push(state.entityList[i]);
     }
-    queryAsteroidField(state, center, radius, records);
+    queryAsteroidField(state, center, fieldRadius, records);
     for (let i = 0; i < live.length; i++) admitCandidate(live[i], cx, cz, radius, options, seen, out);
     for (let i = 0; i < records.length; i++) admitCandidate(records[i], cx, cz, radius, options, seen, out);
     if (options.sort !== false) out.sort((a, b) => ordered(a, b, center));
@@ -166,7 +172,8 @@ export function queryPhysicalBodies(state, center, radius, helpers, out = [], op
       // budget. Compact bodies remain real blockers even when no physics slot is available.
       const body = state.entities?.get(candidate.id)
         || (readOnly || options.promote === false ? candidate : promote(state, candidate, helpers, rt));
-      if (!eligible(readOnly ? { ...body } : body, options.includeAnchored !== false)) continue;
+      if (!eligible(readOnly ? { ...body } : body, options.includeAnchored !== false)
+        && !(typeof options.alsoEligible === 'function' && options.alsoEligible(body))) continue;
       out.push(body);
     }
   } finally {

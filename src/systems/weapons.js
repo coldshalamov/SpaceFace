@@ -61,6 +61,7 @@ import { presentationAllowsPlayerFacingAction } from '../core/presentationAdmiss
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { queryCombatTableEntities, COMBAT_TABLE_FLAGS } from '../core/combatTable.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
+import { physicalBodyCollisionRadius } from '../world/asteroidField.js';
 import {
   attackSpecHasLiveHit,
   attackSpecNeedsRuntime,
@@ -154,7 +155,8 @@ export function weaponConeContainsBody(origin, dir, range, halfAngleDeg, body) {
   const forward = dx * c + dz * s, side = Math.abs(-dx * s + dz * c);
   const half = halfAngleDeg * RAD;
   const distance = Math.hypot(forward, side);
-  const radius = Math.max(0, Number(body.physicsBody?.radius ?? body.radius) || 0);
+  const radius = body.fieldResident === true ? physicalBodyCollisionRadius(body)
+    : Math.max(0, Number(body.physicsBody?.radius ?? body.radius) || 0);
   const inAngle = Math.atan2(side, forward) <= half + 1e-12;
   if (inAngle && distance <= range + radius) return true;
   const edgeX = Math.cos(half), edgeZ = Math.sin(half);
@@ -2198,6 +2200,9 @@ export const weapons = {
     const bodies = queryPhysicalBodies(state, origin, range, this.helpers,
       this._coneQueryScratch || (this._coneQueryScratch = []), {
         excludeId: e.id,
+        collisionRadii: true,
+        // Resting field rocks can receive heat without first waking their physics body.
+        alsoEligible: (body) => body?.alive !== false && body?.type === 'asteroid' && body.physicsBody !== false,
         contains: (body) => body.type !== 'projectile'
           && weaponConeContainsBody(origin, dir, range, def.coneHalfAngleDeg, body),
       });

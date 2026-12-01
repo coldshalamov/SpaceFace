@@ -4,6 +4,9 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import { packCombatTable } from '../src/core/combatTable.js';
+import { SpatialHash } from '../src/core/spatialHash.js';
+import { queryPhysicalBodies } from '../src/combat/physicalEffects.js';
+import { asteroidFieldCollisionRadiusBound, ensureAsteroidField, insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { weapons, weaponConeContainsBody } from '../src/systems/weapons.js';
 import { combat } from '../src/systems/combat.js';
 import { bombs } from '../src/systems/bombs.js';
@@ -110,7 +113,7 @@ function combatWorld() {
     fight.update(DT, state);
     state.simTime += DT; state.tick++;
   };
-  return { state, bus, ship, target, tick };
+  return { state, bus, ship, target, tick, helpers, gun };
 }
 
 test('D6: real weapon shots hit the whole cone every six ticks and ignite a loose rock', () => {
@@ -133,6 +136,52 @@ test('D6: real weapon shots hit the whole cone every six ticks and ignite a loos
   assert.deepEqual(fired, [0, 6, 12, 18, 24]);
   assert.equal(burn(front)?.stacks, 3);
   assert.equal(burn(rock)?.stacks, 3);
+});
+
+test('D6: the real cone reaches a rock collision hull beyond its visual-radius broad phase', () => {
+  for (const compact of [false, true]) {
+    const w = combatWorld();
+    const spec = { type: 'asteroid', pos: { x: 300, z: 0 }, vel: { x: 0, z: 0 },
+      radius: 70, mass: 400, hull: 5000, hullMax: 5000, collides: true,
+      data: { typeId: 'ast_crystalline' } };
+    const rock = compact ? insertAsteroidFieldRock(w.state, spec)
+      : w.helpers.spawnEntity({ ...spec, physicsBody: { schemaVersion: 1, radius: 108.5,
+        mass: 400, inertiaY: 2000, dynamic: true } });
+    w.state.spatialHash = new SpatialHash(16);
+    w.state.spatialHash.rebuild(w.state.entityList);
+    const origin = w.gun._muzzle(w.ship, w.ship.data.weapons[0], 0);
+    assert.equal(weaponConeContainsBody(origin, 0, 220, 30, rock), true);
+    assert.equal(queryPhysicalBodies(w.state, origin, 220, w.helpers).some((row) => row.id === rock.id), false,
+      'default physical-effect queries retain their prior visual-radius admission');
+    w.tick(); w.tick(false);
+    const live = w.state.entities.get(rock.id);
+    assert.ok(live, `${compact ? 'compact' : 'live'} rock was reached by the real weapon`);
+    assert.equal(live.physicsBody.radius, 108.5);
+    assert.equal(w.state.combat.entities[rock.id]?.statuses?.status_burning?.stacks, 1);
+  }
+});
+
+test('D6: collision query bounds track collider-only updates and rebuild from an older saved field', () => {
+  const rock = { id: 8, alive: true, collides: true, pos: { x: 300, z: 0 }, radius: 70,
+    physicsBody: { radius: 70 } };
+  const hash = new SpatialHash(16), dynamics = [rock];
+  hash.rebuildLayers([], dynamics, 0, 1);
+  assert.equal(hash.collisionRadiusBound(), 70);
+  rock.physicsBody.radius = 108.5;
+  hash.rebuildLayers([], dynamics, 0, 1);
+  assert.equal(hash.collisionRadiusBound(), 108.5, 'unchanged visual membership still refreshes the collider bound');
+  hash.clear();
+  assert.equal(hash.collisionRadiusBound(), 0);
+  const state = createGameState(91);
+  insertAsteroidFieldRock(state, { pos: { x: 300, z: 0 }, radius: 70, data: { typeId: 'ast_crystalline' } });
+  const saved = JSON.parse(JSON.stringify(state.world.asteroidField));
+  const restored = createGameState(91);
+  restored.world.asteroidField = saved;
+  ensureAsteroidField(restored);
+  assert.equal(asteroidFieldCollisionRadiusBound(restored), 108.5);
+  // The live query reads the maintained bound; it never walks the saved field again per shot.
+  restored.world.asteroidField.rocks[Symbol.iterator] = () => { throw new Error('unexpected field scan'); };
+  assert.equal(asteroidFieldCollisionRadiusBound(restored), 108.5);
 });
 
 function swarmArmory() {
