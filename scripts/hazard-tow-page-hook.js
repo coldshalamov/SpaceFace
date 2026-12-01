@@ -124,6 +124,9 @@
       out.coils = n;
       const tether = S.player && S.player.tether;
       out.tetherTargetId = tether && tether.targetId != null ? tether.targetId : null;
+      // The Plow's held-rock sheet is a wide white ribbon that covers a towed coil in the frame;
+      // the capture drops it when a tow starts so the coil's own arcs are the only white on screen.
+      out.plowHeld = S.fields && S.fields.plow && Array.isArray(S.fields.plow.held) ? S.fields.plow.held.length : 0;
       const towing = !!(tether && tether.active && best && tether.targetId === best.id);
       out.towing = towing;
       if (best) out.coilId = best.id;

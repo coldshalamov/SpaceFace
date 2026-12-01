@@ -794,7 +794,7 @@ function createPilot(vp) {
     return aim;
   });
   let turnUntil = 0; let turnKey = 'KeyD'; let nextPower = Date.now() + 3000; let powerI = 0; let nextLine = Date.now() + 5000; let lineState = 0; let lineAt = 0;
-  let fireOffUntil = 0; let nextFireBreak = Date.now() + 2600; let nextDash = 0;
+  let fireOffUntil = 0; let nextFireBreak = Date.now() + 2600; let plowCleared = false; let nextDash = 0;
   return {
     counts: { powers: 0, lineTaps: 0, latched: 0, dashTaps: 0 },
     fly(st, { thrust = true, fire = true } = {}) {
@@ -840,6 +840,11 @@ function createPilot(vp) {
         hand.trigger(now > fireOffUntil);
       } else hand.trigger(false);
       if (fire && now > nextPower) { hand.tap(`Digit${1 + (powerI++ % 5)}`); this.counts.powers++; nextPower = now + 2600; }
+      // HAZARD-TOW-1: drop a Plow that was left running before the latch, so its wide white sheet
+      // does not sit on top of the coil's own arcs in the capture. One tap, once per tow.
+      if (st.towing) {
+        if (!plowCleared && Number(st.plowHeld) > 0) { hand.tap('Digit5'); this.counts.powers++; plowCleared = true; }
+      } else plowCleared = false;
       // the Line: aim at a loose body, F to latch, carry it a beat, aim at the pack, F to let go
       if (lineState === 0 && now > nextLine && st.rock && st.rock.on && st.rock.d < 420) { lineState = 1; lineAt = now; }
       else if (lineState === 1 && now - lineAt > 450) { hand.tap('KeyF'); this.counts.lineTaps++; lineState = 2; lineAt = now; }
