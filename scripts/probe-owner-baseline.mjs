@@ -1251,7 +1251,7 @@ try {
     };
     let phase = 'berth', phaseAt = Date.now(), actionAt = 0, dockAt = 0, ended = 'wall cap';
     let jobState = 'closed', initialMissionCount = null, linePresses = 0, dockPresses = 0, reelStartedAt = 0, lastStatus = null;
-    let gateArmTried = false, clearSince = 0, jumpArmed = false, arrivalAt = 0;
+    let gateArmTried = false, clearSince = 0, combatSince = 0, jumpArmed = false, arrivalAt = 0;
     await shot('adventure-control');
     while (Date.now() < wallCap) {
       const st = await advStatus();
@@ -1259,7 +1259,7 @@ try {
       lastStatus = st;
       await periodic({ wave: null, phase });
       const now = Date.now();
-      if (['latch', 'reel', 'throw-aim', 'throw-wait', 'swing-wait', 'berth'].includes(phase)) {
+      if (['latch', 'reel', 'throw-aim', 'throw-wait', 'swing-wait'].includes(phase)) {
         const openingFlight = await status();
         if (openingFlight?.live) pilot.fly(openingFlight);
       }
@@ -1290,11 +1290,29 @@ try {
           await beat('swing-complete', st); phase = 'berth'; phaseAt = now; dockAt = 0;
         }
       } else if (phase === 'berth') {
-        if (st.docked || st.mode === 'station') { await beat('docked', st, { dockPresses }); phase = 'station'; phaseAt = now; }
-        else {
-          const gap = st.dockInRange ? 1200 : 3500;
+        if (st.docked || st.mode === 'station') {
+          hand.up('KeyW'); hand.up('KeyX');
+          await beat('docked', st, { dockPresses }); phase = 'station'; phaseAt = now;
+        } else {
+          // ADV-SMOOTH-1: the old berth leg held W at full speed and alternated A/D, which
+          // orbited the station at 371 WU for the whole 150 s window and never entered dock
+          // range. Approach the painted waypoint on heading, then stop inside the approach with
+          // the dedicated brake (X) so the capture reaches dock, undock and the first haul.
+          if (st.nav && Number.isFinite(st.nav.x) && Number.isFinite(st.nav.y)) {
+            advAim.x = st.nav.x; advAim.y = st.nav.y;
+          }
+          const approach = await status();
+          const speed = Number(approach?.speed) || 0;
+          const dist = Number.isFinite(st.waypoint?.d) ? st.waypoint.d : null;
+          if (dist != null && dist < 520) {
+            hand.up('KeyW');
+            if (speed > 26) hand.down('KeyX'); else hand.up('KeyX');
+          } else {
+            hand.up('KeyX'); hand.down('KeyW');
+          }
+          const gap = st.dockInRange ? 1200 : 2500;
           if (now - dockAt > gap) { await hand.tap('KeyE', 90); dockPresses += 1; dockAt = now; }
-          if (now - phaseAt > 150_000) { ended = 'did not dock within 150 s'; break; }
+          if (now - phaseAt > 150_000) { hand.up('KeyW'); hand.up('KeyX'); ended = 'did not dock within 150 s'; break; }
         }
       } else if (phase === 'station') {
         if (initialMissionCount == null) initialMissionCount = st.missions.activeCount;
@@ -1348,6 +1366,7 @@ try {
         }
         if ((flight?.hostiles || 0) > 0 && !beatTimes['first-haul-ambush-contact']) {
           await beat('first-haul-ambush-contact', st, { hostiles: flight.hostiles, hull: flight.hull });
+          combatSince = now;
           pilot.rest();
         }
         if (st.hints?.firstHaulMassAmbush && !beatTimes['first-haul-mass-hint-shown']) {
@@ -1365,6 +1384,17 @@ try {
             phase = 'gate-approach'; phaseAt = now; actionAt = 0;
           }
         } else clearSince = 0;
+        // ADV-SMOOTH-1: the ambush is proven and filmed on contact; a public-input pilot that
+        // cannot kill every raider must still reach the ordinary jump, or the arrival frame can
+        // never be judged. Fight for a bounded window, then run for the gate with the raiders
+        // still live (the frame still shows the ambush; the jump still shows the arrival).
+        if (beatTimes['first-haul-ambush-contact'] && combatSince && now - combatSince > 12_000) {
+          await beat('first-haul-ambush-disengaged', st, { hostiles: flight?.hostiles ?? null, hull: flight?.hull ?? null });
+          combatSince = 0;
+          pilot.rest();
+          gateArmTried = false;
+          phase = 'gate-approach'; phaseAt = now; actionAt = 0;
+        }
         if (!beatTimes['first-haul-ambush-contact'] && now - phaseAt > 150_000) {
           ended = 'first haul ambush was not met within 150 s after undock'; break;
         }
@@ -1386,8 +1416,13 @@ try {
           await beat('cruise-speed-read', st, { speed: +flight.speed.toFixed(1), laneBoosted: st.travelLanes?.boosted === true });
         }
         const gate = await TRAVEL_PUBLIC_HELPERS.readNearestGate(page, 'sector_ceres_belt').catch(() => null);
-        if ((gate?.inRange || (gate?.dist ?? Infinity) <= 130) && beatTimes['first-haul-ambush-cleared']) {
-          await beat('first-haul-gate-reached', st, { gateDistance: +(gate.dist || 0).toFixed(1) });
+        // ADV-SMOOTH-1: a bounded-fight disengage is also an ambush outcome. Without it the
+        // route could sit 73.8 m from the Ceres waypoint and never open the jump because the
+        // old condition demanded `ambush-cleared`, which a public-input pilot may never reach.
+        const ambushDone = beatTimes['first-haul-ambush-cleared'] || beatTimes['first-haul-ambush-disengaged'];
+        if (ambushDone && (gate?.inRange || (gate?.dist ?? Infinity) <= 130
+            || (st.waypoint?.d ?? Infinity) <= 150)) {
+          await beat('first-haul-gate-reached', st, { gateDistance: +(gate?.dist ?? st.waypoint?.d ?? 0).toFixed(1) });
           pilot.rest();
           phase = 'jump'; phaseAt = now; actionAt = 0;
         }
