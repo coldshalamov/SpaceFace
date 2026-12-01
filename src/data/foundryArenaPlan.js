@@ -90,6 +90,26 @@ function onStartPocket(x, z) {
   return dx * dx + dz * dz < FOUNDRY_SPAWN_PLATE_CLEAR_WU * FOUNDRY_SPAWN_PLATE_CLEAR_WU;
 }
 
+/** The capital the gatehouse bay is authored for (src/data/foundryHall.js, the bay's own note). */
+const BOSS_RADIUS_WU = 60;
+/** A plate clears the capital's hull as it comes in: no slab in the straight run from the gate. */
+export const FOUNDRY_BOSS_LANE_PLATE_CLEAR_WU = BOSS_RADIUS_WU + PLATE_RADIUS_WU;
+
+/** True when hall-local (x, z) stands in the capital's straight lane from the gate to the centre. */
+function onGateLane(hall, x, z) {
+  const door = hall && hall.gateDoor;
+  if (!door || !door.local) return false;
+  const ax = door.local.x;
+  const az = door.local.z;
+  const dx = -ax;
+  const dz = -az;
+  const lengthSq = dx * dx + dz * dz;
+  const t = lengthSq > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / lengthSq)) : 0;
+  const nx = ax + dx * t;
+  const nz = az + dz * t;
+  return Math.hypot(x - nx, z - nz) < FOUNDRY_BOSS_LANE_PLATE_CLEAR_WU;
+}
+
 export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hall = null }) {
   const rng = mulberry32((arenaStreamSeed(seed, wave) ^ FOUNDRY_TOY_SALT) >>> 0);
   const toys = [];
@@ -98,10 +118,13 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
     const distance = 240 + rng() * 70;
     let pos = alongBearing(at, { x: Math.cos(bearing), z: Math.sin(bearing) }, distance);
     // FOUNDRY-HALL-1: in the closed level a plate never stands on the gatehouse, in the mouth
-    // round one pours out of, or on the start pocket the pilot is lifted into; it swings a sixth
-    // of a turn round the room instead (no extra RNG).
+    // round one pours out of, on the start pocket the pilot is lifted into, or in the capital's
+    // straight run in from the gate; it swings a sixth of a turn round the room instead (no
+    // extra RNG).
     for (let k = 0; hall && k < 5
-      && (onGatehouseApron(pos.x - at.x, pos.z - at.z) || onStartPocket(pos.x - at.x, pos.z - at.z)); k++) {
+      && (onGatehouseApron(pos.x - at.x, pos.z - at.z)
+        || onStartPocket(pos.x - at.x, pos.z - at.z)
+        || onGateLane(hall, pos.x - at.x, pos.z - at.z)); k++) {
       bearing += TAU / 6;
       pos = alongBearing(at, { x: Math.cos(bearing), z: Math.sin(bearing) }, distance);
     }

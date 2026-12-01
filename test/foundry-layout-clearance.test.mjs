@@ -15,7 +15,7 @@ import {
   FOUNDRY_GATEHOUSE, FOUNDRY_HALL_START, FOUNDRY_OBSTACLE_KINDS, planFoundryHall,
 } from '../src/data/foundryHall.js';
 import { FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
-import { FOUNDRY_SPAWN_PLATE_CLEAR_WU, planFoundryFurniture } from '../src/data/foundryArenaPlan.js';
+import { FOUNDRY_BOSS_LANE_PLATE_CLEAR_WU, FOUNDRY_SPAWN_PLATE_CLEAR_WU, planFoundryFurniture } from '../src/data/foundryArenaPlan.js';
 import { createFoundrySet, demoteStaticMaterialForIntegrated } from '../src/render/arenaSets/foundrySet.js';
 import { SHIPS } from '../src/data/ships.js';
 
@@ -102,6 +102,40 @@ test('round-one spawn: no bank plate stands in the start pocket', () => {
             `seed ${seed} wave ${wave} ${phase}: a bank plate at ${toy.pos.x.toFixed(0)},${toy.pos.z.toFixed(0)} is `
             + `${distance.toFixed(1)} WU from the spawn (needs ${FOUNDRY_SPAWN_PLATE_CLEAR_WU.toFixed(1)}); `
             + 'swing it round the ring');
+        }
+      }
+    }
+  }
+  assert.ok(checked > 500, 'the sweep covered every authored phase');
+});
+
+test('boss lane: no bank plate stands in the capital\'s run in from the gate', () => {
+  // The boss's straight run in from the gatehouse crosses the plate ring; a slab parked on it is
+  // a wall the capital's own leg does not know about. The plates keep the boss's hull clear of
+  // that line, exactly as they keep the start pocket open.
+  const hall = planFoundryHall({ at: { x: 0, z: 0 } });
+  const door = hall.gateDoor;
+  const length = Math.hypot(door.local.x, door.local.z);
+  const phases = ['idle', 'furnace_active', 'boss', 'shutter_slow', 'shutter_alternating'];
+  let checked = 0;
+  for (let seed = 1; seed <= 64; seed++) {
+    for (let wave = 1; wave <= 6; wave++) {
+      for (const phase of phases) {
+        const toys = planFoundryFurniture({
+          arenaPhase: phase, at: { x: 0, z: 0 }, wave, seed, laneGate: 'front', hall,
+        });
+        for (const toy of toys) {
+          if (toy.kind !== 'plate') continue;
+          checked++;
+          let nearest = Infinity;
+          for (let t = 0; t <= length; t += 4) {
+            const x = door.local.x * (1 - t / length);
+            const z = door.local.z * (1 - t / length);
+            nearest = Math.min(nearest, Math.hypot(toy.pos.x - x, toy.pos.z - z));
+          }
+          assert.ok(nearest >= FOUNDRY_BOSS_LANE_PLATE_CLEAR_WU,
+            `seed ${seed} wave ${wave} ${phase}: a bank plate at ${toy.pos.x.toFixed(0)},${toy.pos.z.toFixed(0)} is `
+            + `${nearest.toFixed(1)} WU off the boss lane (needs ${FOUNDRY_BOSS_LANE_PLATE_CLEAR_WU.toFixed(1)})`);
         }
       }
     }
