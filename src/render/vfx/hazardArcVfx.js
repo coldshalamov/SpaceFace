@@ -469,7 +469,7 @@ function spawnBolt(f, payload, i, seg, start, now) {
   slot.ay = direct ? BOLT_TOP_Y : BOLT_Y;
   slot.by = BOLT_Y;
   slot.fork = !direct && payload.charged === true;
-  slot.charged = payload.charged === true && direct;
+  slot.charged = payload.charged === true;
   slot.ground = false;
 }
 
@@ -698,7 +698,7 @@ export function updateHazardTotemVisuals(host, simNow, dt, a11y) {
   const f = ensureFx(scene);
   placeInFrame(f.root, origin);
   for (const [id, root] of coilRoots) {
-    if (!root.parent) {
+    if (!root.parent || !inScene(root, scene)) {
       // A detached root (the body was retired) is forgotten once its entity is gone.
       if (!root.userData.hazardCoilSeenDetached) root.userData.hazardCoilSeenDetached = now;
       else if (now - root.userData.hazardCoilSeenDetached > 5) coilRoots.delete(id);
