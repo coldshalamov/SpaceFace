@@ -1508,6 +1508,10 @@ export const impulseCharges = {
   _detonateOne(charge, d, ownerId, state, trigger = 'manual') {
     const def = chargeDef(d.chargeId);
     const pos = { x: charge.pos.x, z: charge.pos.z };
+    // Presentation reads the carrying body's pre-blast footprint and momentum.
+    const host = d.hostId != null ? state.entities.get(d.hostId) : null;
+    const hostRadius = Math.max(0, Number(host?.radius) || 0);
+    const hostVelocity = { x: Number(host?.vel?.x) || 0, z: Number(host?.vel?.z) || 0 };
 
     // Rung 16 — massline combo for THIS charge. slingBomb amplifies the whole blast; anchorKick
     // channels the anchor's share of it along the tether line instead of the radial direction.
@@ -1560,7 +1564,10 @@ export const impulseCharges = {
       });
     }
     this.bus.emit('charge:detonated', {
+      id: charge.id,
       pos,
+      hostRadius,
+      hostVelocity,
       hits: result.hits,
       radius: blastRadius,
       shoves: result.shoves,
