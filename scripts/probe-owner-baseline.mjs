@@ -520,6 +520,7 @@ function installRecorder(invulnOn) {
         .map((r) => ({ enemyId: r.enemyId || r.placeId || String(r.key), staged: r.staged, target: r.target,
           status: r.lastStatus ?? null, requestStatus: r.requestStatus ?? null, refusal: r.stageRefusal ?? null }));
       rec.incompleteRows = refusals.length ? refusals : undefined;
+      if (Array.isArray(res.bodyTimings) && res.bodyTimings.length) rec.bodyTimings = res.bodyTimings.map((b) => ({ ...b }));
     }
   };
   B.shipLate = (id, census) => {
@@ -592,6 +593,9 @@ function installRecorder(invulnOn) {
     const out = { ships: Object.values(B.ships), standIns: Object.values(B.standIns), censusMax: B.censusMax, loafOk: B.loafOk, hullMin: B.hullMin,
       zeroOpen: B.zeroOpen, reserve: { cookLedgers: B.cookLedgers, builds: B.reserveBuilds } };
     try { out.freezeLog = JSON.parse(JSON.stringify(window.__SF_FREEZE_LOG__ || [])); } catch (_) { out.freezeLog = null; }
+    // LOAD-1: the boot timeline's final table carries the title-dwell warm's start/done marks,
+    // which analyze() uses to report the title's frame time while the warm runs.
+    try { out.bootTimelineFinal = window.__SF_BOOT_TIMELINE__ ? window.__SF_BOOT_TIMELINE__.table() : null; } catch (_) { out.bootTimelineFinal = null; }
     try { out.poseAge = window.__SF_POSE_AGE__ ? window.__SF_POSE_AGE__.read() : null; } catch (_) { out.poseAge = null; }
     try { out.bgTasks = globalThis.__SF_BG_TASKS__ ? globalThis.__SF_BG_TASKS__() : null; } catch (_) { out.bgTasks = null; }
     try { out.geometryCaches = { staticBatch: S.render?.staticBatchGeometryCache ?? null, staticMerge: S.render?.staticMergeGeometryCache ?? null }; } catch (_) { out.geometryCaches = null; }
@@ -1146,7 +1150,7 @@ try {
       await page.locator('#gl-canvas').focus().catch(() => {});
       return armed;
     };
-    let phase = 'latch', phaseAt = Date.now(), actionAt = 0, dockAt = 0, ended = 'wall cap';
+    let phase = 'berth', phaseAt = Date.now(), actionAt = 0, dockAt = 0, ended = 'wall cap';
     let jobState = 'closed', initialMissionCount = null, linePresses = 0, dockPresses = 0, reelStartedAt = 0, lastStatus = null;
     let gateArmTried = false, clearSince = 0, jumpArmed = false, arrivalAt = 0;
     await shot('adventure-control');
@@ -1410,6 +1414,8 @@ function analyze(rep) {
     if (d.clockLast) clockLast = d.clockLast;
   }
   if (UNTIL_S != null) { const lim = UNTIL_S * 1000; rep.analysisUntilS = UNTIL_S; const keep = []; for (let i = 0; i < raw.rows.length; i += 7) { if (raw.rows[i] > lim) break; for (let j = 0; j < 7; j++) keep.push(raw.rows[i + j]); } raw.rows = keep; raw.loaf = raw.loaf.filter((x) => x.at <= lim); raw.tasks = raw.tasks.filter((x) => x[0] <= lim); raw.samples = raw.samples.filter((x) => x.t <= lim); raw.events = raw.events.filter((x) => x.t <= lim); raw.programs = raw.programs.filter((x) => x.t <= lim); raw.kills = raw.kills.filter((x) => x.t <= lim); const rs = []; for (let i = 0; i + 4 < raw.renderSplit.length; i += 5) { if (raw.renderSplit[i] > lim) break; for (let j = 0; j < 5; j++) rs.push(raw.renderSplit[i + j]); } raw.renderSplit = rs; }
+  // LOAD-1: keep the title-window callbacks before the reference-window clip below throws them away.
+  const titleRows = raw.rows.slice();
   const referenceWindow = rep.referenceWindow && Number.isFinite(rep.referenceWindow.startSim) && Number.isFinite(rep.referenceWindow.endSim) ? rep.referenceWindow : null;
   let referenceSimAtWall = null;
   if (referenceWindow && raw.rows.length >= 7) {
@@ -1477,6 +1483,38 @@ function analyze(rep) {
   if (referenceWindow) A.window = { startS: referenceWindow.startS, endS: referenceWindow.endS, startSim: referenceWindow.startSim, endSim: referenceWindow.endSim, tapeFirstAuthorityTick: referenceWindow.tapeFirstAuthorityTick };
   for (const o of obs) { const b = A.observerWindows.byKind[o.kind] || (A.observerWindows.byKind[o.kind] = { n: 0, ms: 0 }); b.n++; b.ms = Math.round(b.ms + o.to - o.from); }
   A.frames = { allLive: stats(sub), cleanLive: stats(clean) };
+  // LOAD-1: the title dwell is the load's idle window — the warm must spend it without hitching
+  // the title. The recorder's callbacks are performance.now()-based, the same clock as the boot
+  // timeline's marks, so the warm window is exact. Reported from the final timeline because the
+  // warm usually finishes after the probe's title snapshot.
+  { const timeline = (rep.final && rep.final.bootTimelineFinal) || rep.bootTimeline || [];
+    const start = timeline.find((m) => m && m.name === 'title-pipeline-warm-start');
+    const done = timeline.find((m) => m && m.name === 'title-pipeline-warm-done');
+    if (start && Number.isFinite(start.ms)) {
+      const a = start.ms; const b = Number.isFinite(done?.ms) ? done.ms : a + 15000;
+      const inWin = [];
+      for (let i = 0; i + 6 < titleRows.length; i += 7) {
+        const t = titleRows[i];
+        if (t >= a && t <= b) inWin.push({ t, cb: titleRows[i + 4], rnd: titleRows[i + 5] });
+      }
+      const iv = [];
+      for (let i = 1; i < inWin.length; i++) iv.push(+(inWin[i].t - inWin[i - 1].t).toFixed(1));
+      A.titleWarm = {
+        fromS: +(a / 1000).toFixed(2), toS: Number.isFinite(done?.ms) ? +(done.ms / 1000).toFixed(2) : null,
+        done: !!done, detail: done?.detail ?? null,
+        frames: iv.length, p50: pct(iv, 0.5), p95: pct(iv, 0.95),
+        max: iv.length ? +Math.max(...iv).toFixed(1) : null,
+        cbP50: pct(inWin.map((x) => x.cb), 0.5), cbP95: pct(inWin.map((x) => x.cb), 0.95),
+        renderP50: pct(inWin.map((x) => x.rnd), 0.5),
+      };
+    } else A.titleWarm = null;
+    // The boot's own largest stage-to-stage costs, so launch -> title has named parts.
+    const deltas = timeline
+      .filter((m) => m && Number.isFinite(m.deltaMs) && m.deltaMs > 0 && m.name !== 'electron-process-start')
+      .map((m) => ({ name: m.name, ms: m.deltaMs, atS: +(m.ms / 1000).toFixed(2) }))
+      .sort((x, y) => y.ms - x.ms).slice(0, 8);
+    A.boot = { top: deltas };
+  }
   // worst 10 s window by frame time (clean intervals only)
   { let worst = null; let j = 0;
     for (let i = 0; i < clean.length; i += 20) {
@@ -1754,6 +1792,8 @@ function summaryText(rep) {
   for (const w of (A.bodies.lateWho || []).slice(0, 8)) L.push(`   late id ${w.id} ${w.def} ${w.toRealS ?? 'never'} s: ${w.who ? `${w.who.type} loot=${w.who.loot} role=${w.who.role} recipe=${w.who.recipe} name=${(w.who.mesh && w.who.mesh.name) || '-'} keys=${(w.who.dataKeys || []).slice(0, 8).join(',')}` : 'unknown'}${w.lateAt && w.lateAt.reserve ? ` reserve ${w.lateAt.reserve.staged}/${w.lateAt.reserve.target} (${w.lateAt.reserve.startedPhase}->${w.lateAt.reserve.finishedPhase})` : ''}`);
   for (const b of A.bodies.lateByDefAndWave.slice(0, 12)) L.push(`   late ${b.def} wave ${b.wave}: x${b.n} worst ${b.worstS} s${b.neverReal ? ` (${b.neverReal} never drew real)` : ''}`);
   L.push(`freeze: ${JSON.stringify(A.freeze)}`);
+  if (A.titleWarm) L.push(`title dwell warm: ${JSON.stringify(A.titleWarm)}`);
+  if (A.boot && A.boot.top && A.boot.top.length) L.push(`boot top deltas: ${A.boot.top.map((d) => `${d.name} ${d.ms}ms@${d.atS}s`).join('; ')}`);
   L.push(`rounds: ${JSON.stringify({ arenaByWave: A.rounds.arenaByWave, fight: A.rounds.fight })}`);
   if (rep.swarm) L.push(`swarm: ${JSON.stringify(rep.swarm)}`);
   if (rep.adventure) L.push(`adventure: ${JSON.stringify(rep.adventure)}`);
