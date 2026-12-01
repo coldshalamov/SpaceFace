@@ -19,9 +19,10 @@ import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { resolveCombatProfile } from '../src/combat/runtime.js';
 import {
   HAZARD_DISCHARGE_EVENT,
+  HAZARD_HUM_EVENT,
   hazardTargetCandidates,
   planFoundryHazardSpots,
-  walkHazardChain,
+  walkHazardBurst,
 } from '../src/systems/hazardTotems.js';
 import { ARC_COIL, FOUNDRY_HAZARD_SPOTS, HAZARD_TOTEM_TAG, hazardTotemsEnabled } from '../src/data/hazardTotems.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
@@ -59,7 +60,7 @@ function fixture(t, { flag = true, detach = false } = {}) {
     const arena = sim.registry.get('survivalArena');
     if (detach) arena._hazards = null;
     const events = [];
-    for (const name of [HAZARD_DISCHARGE_EVENT, 'hazard:totemMode', 'combat:damage', 'swarm:teach', 'audio:cue']) {
+    for (const name of [HAZARD_DISCHARGE_EVENT, HAZARD_HUM_EVENT, 'hazard:totemMode', 'combat:damage', 'swarm:teach', 'audio:cue']) {
       bus.on(name, (payload) => events.push({ name, payload: structuredClone(payload) }));
     }
     const plan = planWave({ seed: 11, arenaId: FOUNDRY, wave: 1 });
@@ -128,32 +129,41 @@ test('the coil passes the tether latch eligibility and carries the loose-mass te
   assert.equal(line.ok, true, `the attachment authority accepts the coil (${line.reason})`);
 });
 
-test('chain order is score, then distance, then id — never insertion order — and never revisits', () => {
+test('a charged discharge strikes every hostile in reach at once, then hops only beyond the ring', () => {
   const at = (id, x, z, score = 1) => ({ id, pos: { x, z }, score, valid: true });
-  const field = [at(9, 100, 12), at(3, 100, -12), at(5, 60, 0, 0), at(7, 220, 0), at(4, 330, 0)];
-  const lineage = () => createLineage({ spec: { digest: 't', constraints: { lineageProcBudget: 6, sameTargetCooldownTicks: 0, generationMax: 8, childMax: 3 },
+  const field = [at(9, 60, 20), at(3, 80, 0), at(5, 90, 0), at(7, 210, 0), at(4, 300, 0), at(2, 320, 40)];
+  const lineage = () => createLineage({ spec: { digest: 't', constraints: { lineageProcBudget: 6, sameTargetCooldownTicks: 0, generationMax: 8, childMax: 2 },
     trajectory: {}, propagation: {} }, lineageId: 'test', createdTick: 0 });
-  const walk = walkHazardChain({ x: 0, z: 0 }, field, lineage(), { reach: 220, hops: 3, hopRange: 170 });
-  // score 1 beats the nearer score-0 body; the equal-distance tie goes to the lower id; no body twice.
-  assert.deepEqual(walk.hits.map((h) => h.id), [3, 9, 7, 4]);
-  const onlyBoss = walkHazardChain({ x: 0, z: 0 }, [at(5, 60, 0, 0)], lineage(), { reach: 220, hops: 3, hopRange: 170 });
-  assert.deepEqual(onlyBoss.hits.map((h) => h.id), [5], 'a score-0 body (a boss) is struck when it is all there is');
-  const shuffled = walkHazardChain({ x: 0, z: 0 }, [...field].reverse(), lineage(), { reach: 220, hops: 3, hopRange: 170 });
-  assert.deepEqual(shuffled.hits.map((h) => h.id), [3, 9, 7, 4], 'insertion order changes nothing');
+  const walk = walkHazardBurst({ x: 0, z: 0 }, field, lineage(), { reach: 100, strikes: 3, hops: 2, hopRange: 200 });
+  // The three in reach by distance (score ties), then the chain leaves the ring: 210, then 300.
+  assert.deepEqual(walk.hits.map((h) => h.id), [9, 3, 5, 7, 4]);
+  assert.deepEqual(walk.hits.map((h) => h.hop), [0, 0, 0, 1, 2]);
+  const shuffled = walkHazardBurst({ x: 0, z: 0 }, [...field].reverse(), lineage(), { reach: 100, strikes: 3, hops: 2, hopRange: 200 });
+  assert.deepEqual(shuffled.hits.map((h) => h.id), [9, 3, 5, 7, 4], 'insertion order changes nothing');
   assert.equal(new Set(walk.hits.map((h) => h.id)).size, walk.hits.length, 'no revisit');
+  // The six-bolt cap: a seventh body inside the ring is left for the next discharge.
+  const crowd = Array.from({ length: 8 }, (_, i) => at(20 + i, 20 + i * 8, 0));
+  const capped = walkHazardBurst({ x: 0, z: 0 }, crowd, lineage(), { reach: 200, strikes: 6, hops: 2, hopRange: 170 });
+  assert.equal(capped.hits.filter((h) => h.hop === 0).length, 6, 'up to six bolts leave the coil');
+  assert.ok(capped.hits.every((h) => h.pos.x <= 60), 'and the two beyond the cap are not chained from inside the ring');
+  // Score still rules the hop: a boss (score 0) is the last choice even when it is nearest.
+  const boss = [at(31, 210, 0, 0), at(32, 215, 0, 1), at(33, 40, 0)];
+  const bossWalk = walkHazardBurst({ x: 0, z: 0 }, boss, lineage(), { reach: 100, strikes: 6, hops: 2, hopRange: 200 });
+  assert.deepEqual(bossWalk.hits.map((h) => h.id), [33, 32, 31]);
 });
 
 test('every hop pays the shared proc budget; an exhausted budget suppresses the next hop', () => {
   const at = (id, x) => ({ id, pos: { x, z: 0 }, score: 1, valid: true });
-  const field = [at(1, 50), at(2, 150), at(3, 250), at(4, 350), at(5, 450)];
-  const spec = (budget) => ({ digest: 't', constraints: { lineageProcBudget: budget, sameTargetCooldownTicks: 0, generationMax: 8, childMax: 3 },
+  const field = [at(1, 40), at(2, 100), at(3, 160), at(4, 220), at(5, 280)];
+  const spec = (budget) => ({ digest: 't', constraints: { lineageProcBudget: budget, sameTargetCooldownTicks: 0, generationMax: 8, childMax: 2 },
     trajectory: {}, propagation: {} });
   const full = createLineage({ spec: spec(ARC_COIL.procBudget), lineageId: 'a', createdTick: 0 });
-  const walk = walkHazardChain({ x: 0, z: 0 }, field, full, { reach: 220, hops: ARC_COIL.charged.hops, hopRange: 170 });
-  assert.equal(walk.hits.length, 1 + ARC_COIL.charged.hops, 'the strike plus three paid hops');
+  const walk = walkHazardBurst({ x: 0, z: 0 }, field, full,
+    { reach: 50, strikes: 1, hops: ARC_COIL.charged.hops, hopRange: 70 });
+  assert.equal(walk.hits.length, 1 + ARC_COIL.charged.hops, 'the free in-ring strike plus two paid hops');
   assert.equal(lineageMetrics(full).consumed, ARC_COIL.charged.hops * PROC_COSTS.chain, 'each hop paid PROC_COSTS.chain');
   const thin = createLineage({ spec: spec(PROC_COSTS.chain * 2 + 1), lineageId: 'b', createdTick: 0 });
-  const short = walkHazardChain({ x: 0, z: 0 }, field, thin, { reach: 220, hops: 3, hopRange: 170 });
+  const short = walkHazardBurst({ x: 0, z: 0 }, field, thin, { reach: 50, strikes: 1, hops: 3, hopRange: 70 });
   assert.equal(short.hits.length, 3, 'two hops paid, the third refused');
   assert.equal(short.suppressed.length, 1);
   assert.equal(short.suppressed[0].reason, 'proc_budget');
@@ -186,7 +196,7 @@ test('it never targets the pilot or an ally, and a neutral hull is not a target'
   assert.equal(h.player.hull, 300);
 });
 
-test('dormant: one hostile inside 120 WU, every 1.2 s; latched: 220 WU, every 0.5 s, chaining', (t) => {
+test('dormant: one hostile inside 120 WU, every 1.2 s; latched: 280 WU, every 0.5 s, striking all in reach', (t) => {
   const h = fixture(t);
   const coil = h.coils().find((c) => c.data.hazardTotemSpot === 'arc_start');
   h.player.pos.x = coil.pos.x + 900; h.player.pos.z = coil.pos.z; // far: the hint and the line are elsewhere
@@ -205,18 +215,20 @@ test('dormant: one hostile inside 120 WU, every 1.2 s; latched: 220 WU, every 0.
   }
   const gaps = dormant.slice(1).map((d, i) => d.payload.atSim - dormant[i].payload.atSim);
   for (const g of gaps) assert.ok(Math.abs(g - ARC_COIL.dormant.periodS) < 0.05, `dormant gap ${g}`);
-  // The pilot latches: the coil charges, reaches 220 and chains through all three.
+  // The pilot latches: the coil charges, reaches 280 and strikes all three at once.
   const line = h.kernel.attachments.create({ defId: 'tether_standard', ownerId: h.player.id, targetId: coil.id });
   assert.equal(line.ok, true, line.reason);
   const before = h.events.length;
   withFlag(true, () => h.step(Math.round(3 / SIM_DT)));
   const charged = discharges(h.events.slice(before), coil.id);
-  assert.ok(h.events.slice(before).some((e) => e.name === 'hazard:totemMode' && e.payload.mode === 'charged' && e.payload.reachWu === 220));
+  assert.ok(h.events.slice(before).some((e) => e.name === 'hazard:totemMode' && e.payload.mode === 'charged' && e.payload.reachWu === ARC_COIL.charged.reachWu));
   assert.ok(charged.length >= 5 && charged.length <= 7, `~0.5 s cadence over 3 s (${charged.length})`);
   const ids = charged[0].payload.hits.map((x) => x.id);
-  assert.deepEqual(ids, [inDormant.id, second.id, third.id], 'strike in reach, then hop on inside 170 WU by the shared rule');
+  assert.deepEqual(ids, [inDormant.id, second.id, outside.id, third.id], 'every hostile in reach in one discharge, by the shared rule');
   assert.ok(charged.every((d) => d.payload.charged === true));
-  // The charged reach is 220: with the near hulls gone, the one at 180 WU is struck.
+  assert.equal(charged[0].payload.strikes, 4, 'four bolts left the coil at once');
+  assert.ok(charged[0].payload.hits.every((h2) => h2.hop === 0), 'all four are in-ring strikes, not chain hops');
+  // The charged reach is 280: the one at 180 WU stays struck when the near hulls leave.
   for (const e of [inDormant, second, third]) e.pos.x += 2000;
   const mark = h.events.length;
   withFlag(true, () => h.step(Math.round(0.6 / SIM_DT)));
@@ -229,6 +241,26 @@ test('dormant: one hostile inside 120 WU, every 1.2 s; latched: 220 WU, every 0.
   const mode = h.events.filter((e) => e.name === 'hazard:totemMode' && e.payload.coilId === coil.id).pop();
   assert.equal(mode.payload.mode, 'dormant');
   assert.ok(Math.abs(mode.payload.atSim - (cutAt + ARC_COIL.hotS)) < 0.1, 'stays hot ~2 s after release');
+});
+
+test('the hum starts on the latch, follows the 2 s afterglow, and stops on release', (t) => {
+  const h = fixture(t);
+  const coil = h.coils().find((c) => c.data.hazardTotemSpot === 'arc_start');
+  const line = h.kernel.attachments.create({ defId: 'tether_standard', ownerId: h.player.id, targetId: coil.id });
+  assert.equal(line.ok, true, line.reason);
+  withFlag(true, () => h.step(3));
+  const on = h.events.filter((e) => e.name === HAZARD_HUM_EVENT && e.payload.coilId === coil.id);
+  assert.equal(on.length, 1, 'one start edge');
+  assert.equal(on[0].payload.on, true);
+  assert.equal(on[0].payload.recipeId, ARC_COIL.audio.humRecipe);
+  assert.equal(on[0].payload.gain, ARC_COIL.audio.humGain);
+  assert.ok(on[0].payload.position, 'positioned on the coil');
+  h.kernel.attachments.cut(line.attachment.id, h.player.id, 'pilot');
+  withFlag(true, () => h.step(Math.round(1.9 / SIM_DT)));
+  assert.equal(h.events.filter((e) => e.name === HAZARD_HUM_EVENT && e.payload.on === false).length, 0, 'still hot');
+  withFlag(true, () => h.step(Math.round(0.3 / SIM_DT)));
+  const off = h.events.filter((e) => e.name === HAZARD_HUM_EVENT && e.payload.coilId === coil.id && e.payload.on === false);
+  assert.equal(off.length, 1, 'one stop edge after the afterglow');
 });
 
 test('a hit lands through the damage route with a shove, credited to the pilot only when charged', (t) => {

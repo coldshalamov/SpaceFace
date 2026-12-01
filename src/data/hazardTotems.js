@@ -40,14 +40,17 @@ export const HAZARD_TOTEM_TAG = 'hazardTotem';
  *
  *   dormant  — nobody holds it: it zaps ONE hostile inside a short reach on a slow clock (a trap and
  *              a landmark, telegraphed by the arcs crawling over its skin).
- *   charged  — the pilot's line is on it (and for `hotS` after letting go): longer reach, a fast
- *              clock, and every discharge chains on to further hostiles by the shared hop rule.
+ *   charged  — the pilot's line is on it (and for `hotS` after letting go): a long reach, a fast
+ *              clock, EVERY hostile inside the reach struck at once (up to `strikes`), then up to
+ *              `hops` further hostiles by the shared hop rule. The coil trails ~100 WU behind the
+ *              ship, so the ring sits over the pack chasing the pilot — that is the point.
  *
  * Damage is per hit, typed 'energy' through combat's damage route (shields, armour and the ion
  * channel all apply). Tuned by measurement on the real route with Swarm-feel specs at waves 1, 6
  * and 12 (test/hazard-tow-1.test.mjs pins it): charged, a Reaver (light raider) dies in 3 hits, a
  * Corsair in 4, a Bruiser in 6 and Swarm fodder in 1; dormant, fodder still dies in one zap. A boss
  * takes `bossShare` of each hit (a Dreadnought would need ~370) and is the chain's last choice.
+ * Hitting more bodies at once does not make each body die faster, so the per-body table holds.
  */
 export const ARC_COIL = Object.freeze({
   id: 'arc',
@@ -66,6 +69,15 @@ export const ARC_COIL = Object.freeze({
     arcColor: 0xd6f0ff,
     arcGlow: 0x7fc8ff,
     height: 30,
+    // The storm a towed coil drags with it (presentation only). Ground strikes are short arcs
+    // that jump from the drum to the deck/debris inside the reach ring, so a tow with nothing in
+    // reach still reads as mayhem; they are drawn from a hash of the sim tick and the coil id.
+    storm: Object.freeze({
+      swirlCount: 3,
+      groundStrikesPerS: 4.2,
+      groundStrikeMinWu: 0.28,
+      groundStrikeMaxWu: 0.96,
+    }),
   }),
   dormant: Object.freeze({
     reachWu: 120,
@@ -76,10 +88,15 @@ export const ARC_COIL = Object.freeze({
     shoveWuS: 26,
   }),
   charged: Object.freeze({
-    reachWu: 220,
+    // 220 → 280 (HAZARD-TOW-1 continue #2, lead): the coil trails ~100 WU behind the ship and
+    // chasers come from behind; the ring must reach them, not just the hull on the nose.
+    reachWu: 280,
     periodS: 0.5,
     damage: 110,
-    hops: 3,
+    // A discharge strikes every hostile inside the reach at once (up to six bolts), then the
+    // chain continues past the ring for up to two paid hops.
+    strikes: 6,
+    hops: 2,
     hopRangeWu: 170,
     shoveWuS: 46,
   }),
@@ -87,7 +104,8 @@ export const ARC_COIL = Object.freeze({
   hotS: 2,
   // A boss takes this share of a hit.
   bossShare: 0.35,
-  // The chain's shared proc budget: exactly three paid hops (PROC_COSTS.chain is 2).
+  // The chain's shared proc budget. Two hops now cost 4 of the 6; the cap is the shared ceiling,
+  // not a per-discharge allowance (the direct strikes inside the ring are the free payload).
   procBudget: 6,
   // While idle (nothing in reach) the coil looks again this often instead of waiting a whole period,
   // so the first zap on a hull that walks in is prompt; after a discharge the period rules.
@@ -101,6 +119,9 @@ export const ARC_COIL = Object.freeze({
     dormant: 'sfx_shield_break_crack',
     chargedGain: 0.55,
     dormantGain: 0.4,
+    // A low electrical loop while the coil is on the line (and through its 2 s afterglow).
+    humRecipe: 'sfx_hazard_coil_hum',
+    humGain: 0.5,
   }),
   // One teaching card, the first time a pilot comes this close (the Swarm teaching lane).
   hint: Object.freeze({

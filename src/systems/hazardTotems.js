@@ -14,8 +14,9 @@
 //     (combat/attackChain selectChainTarget: score, then distance, then id — never insertion order,
 //     never a roll) paying the shared lineage proc budget (combat/attackLineage), the same pieces the
 //     Storm Lattice's conductAlongGraph walks with. It does not go through fields.js.
-//   * Presentation is told by events only: 'hazard:totemMode' (dormant/charged edges) and
-//     'hazard:arcDischarge' (the committed walk, in sim coordinates). Render never feeds back.
+//   * Presentation is told by events only: 'hazard:totemMode' (dormant/charged edges),
+//     'hazard:arcDischarge' (the committed walk, in sim coordinates) and 'hazard:totemHum'
+//     (the sustained loop's on/off edges). Render and audio never feed back.
 //
 // Determinism: state.simTime and state.tick only; no rng; ids and lineage ids are explicit.
 // Flag OFF (src/data/hazardTotems.js): the install hook returns before touching state, update()
@@ -28,6 +29,7 @@
 import { Masks } from '../core/entity.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { selectChainTarget } from '../combat/attackChain.js';
+import { selectTargets } from '../combat/attackTargeting.js';
 import {
   PROC_COSTS,
   createLineage,
@@ -49,6 +51,7 @@ import {
 export const HAZARD_TOTEM_OWNER = 'hazard-totems';
 export const HAZARD_DISCHARGE_EVENT = 'hazard:arcDischarge';
 export const HAZARD_MODE_EVENT = 'hazard:totemMode';
+export const HAZARD_HUM_EVENT = 'hazard:totemHum';
 const HINT_STATE_KEY = 'hazardArcCoil';
 
 function finite(value, fallback = 0) {
@@ -210,24 +213,45 @@ function chainSpec(kind) {
 }
 
 /**
- * PURE walk. Strike the best target inside `reach` of the origin (the direct payload: free), then
- * hop on up to `hops` times inside `hopRange` of the last struck body. Every hop pays
- * PROC_COSTS.chain on the shared lineage budget and records the target on the lineage's visited
- * set, so a body is never struck twice by one discharge. Stops on no target, budget, or hopMax.
+ * PURE walk. A charged discharge strikes EVERY hostile inside `reach` at once, best first by the
+ * shared rule (score, then distance, then id), up to `strikes` bolts; the direct payload is free.
+ * The chain then hops up to `hops` times to bodies BEYOND the ring, inside `hopRange` of the last
+ * struck body. Every hop pays PROC_COSTS.chain on the shared lineage budget and records the target
+ * on the lineage's visited set, so a body is never struck twice by one discharge. Nothing inside
+ * the ring is ever a hop (the ring already struck it, or the six-bolt cap deliberately left it).
  */
-export function walkHazardChain(origin, candidates, lineage, {
-  reach, hops = 0, hopRange = 0, tick = 0, excludeId = null,
+export function walkHazardBurst(origin, candidates, lineage, {
+  reach, strikes = 1, hops = 0, hopRange = 0, tick = 0, excludeId = null,
 } = {}) {
   const hits = [];
   const suppressed = [];
   const visited = lineage ? lineage.visitedTargets : new Map();
-  const first = selectChainTarget(candidates, { sourcePos: origin, range: reach, visited, excludeId });
-  if (!first) return { hits, suppressed };
-  if (lineage) recordTargetHit(lineage, first.id, tick); else visited.set(first.id, tick);
-  hits.push(first);
-  let current = first;
-  for (let n = 0; n < hops; n++) {
-    const next = selectChainTarget(candidates, {
+  const reachSq = reach > 0 ? reach * reach : 0;
+  const inReach = [];
+  const beyond = [];
+  const list = Array.isArray(candidates) ? candidates : [];
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    if (!c || c.id == null || c.valid === false) continue;
+    if (excludeId != null && c.id === excludeId) continue;
+    if (visited && typeof visited.has === 'function' && visited.has(c.id)) continue;
+    const pos = c.pos || { x: 0, z: 0 };
+    const dx = pos.x - origin.x;
+    const dz = pos.z - origin.z;
+    const d2 = dx * dx + dz * dz;
+    if (!(d2 > 0)) continue;
+    if (d2 <= reachSq) inReach.push(c);
+    else beyond.push(c);
+  }
+  const count = Number.isInteger(strikes) && strikes > 0 ? strikes : 1;
+  const direct = selectTargets(inReach, { count, sourcePos: origin, visited });
+  for (const target of direct) {
+    if (lineage) recordTargetHit(lineage, target.id, tick); else visited.set(target.id, tick);
+    hits.push({ ...target, hop: 0 });
+  }
+  let current = direct.length ? direct[direct.length - 1] : null;
+  for (let n = 0; current && n < hops; n++) {
+    const next = selectChainTarget(beyond, {
       sourcePos: current.pos, range: hopRange, visited, excludeId: current.id,
     });
     if (!next) break;
@@ -239,7 +263,7 @@ export function walkHazardChain(origin, candidates, lineage, {
       }
       recordTargetHit(lineage, next.id, tick);
     } else visited.set(next.id, tick);
-    hits.push(next);
+    hits.push({ ...next, hop: n + 1 });
     current = next;
   }
   return { hits, suppressed };
@@ -271,6 +295,7 @@ export function createHazardTotemDirector(ctx) {
     const remove = ctx && ctx.helpers && ctx.helpers.removeEntity;
     for (const rec of coils) {
       if (!liveCoil(rec)) continue;
+      if (rec.mode === 'charged') setHum(rec, false);
       if (typeof remove === 'function') remove(rec.entity.id, { reason: 'hazard_totem_release' });
       else rec.entity.alive = false;
     }
@@ -341,8 +366,9 @@ export function createHazardTotemDirector(ctx) {
       createdTick: tick,
       sourceEntityId: coil.id,
     });
-    const walk = walkHazardChain(origin, candidates, lineage, {
-      reach: tune.reachWu, hops: tune.hops, hopRange: tune.hopRangeWu, tick, excludeId: coil.id,
+    const walk = walkHazardBurst(origin, candidates, lineage, {
+      reach: tune.reachWu, strikes: tune.strikes || 1, hops: tune.hops,
+      hopRange: tune.hopRangeWu, tick, excludeId: coil.id,
     });
     if (!walk.hits.length) return false;
     let kernel = null;
@@ -354,7 +380,10 @@ export function createHazardTotemDirector(ctx) {
     for (const hit of walk.hits) {
       const body = hit.entity;
       const to = { x: body.pos.x, z: body.pos.z };
-      segments.push({ ax: from.x, az: from.z, bx: to.x, bz: to.z });
+      // Every in-ring bolt leaves the coil; the chain continues from the last body it struck.
+      if (hit.hop > 0) from = hits.length ? { x: hits[hits.length - 1].x, z: hits[hits.length - 1].z } : origin;
+      else from = origin;
+      segments.push({ ax: from.x, az: from.z, bx: to.x, bz: to.z, hop: hit.hop });
       const damage = tune.damage * (isHazardBossBody(body) ? kind.bossShare : 1);
       let applied = 0;
       if (kernel && typeof kernel.routeDamage === 'function') {
@@ -376,13 +405,13 @@ export function createHazardTotemDirector(ctx) {
         queuePhysicsImpulse(body, { x: (dx / d) * tune.shoveWuS * mass, y: 0, z: (dz / d) * tune.shoveWuS * mass },
           { tick, kind: 'hazard_arc_shove', actorId: coil.id, tag: 'hazard_arc_shove' });
       }
-      hits.push({ id: body.id, x: to.x, z: to.z, applied });
-      from = to;
+      hits.push({ id: body.id, x: to.x, z: to.z, applied, hop: hit.hop });
     }
     serial += 1;
     emit(HAZARD_DISCHARGE_EVENT, {
       serial, coilId: coil.id, kind: kind.id, charged, atSim: now, tick,
-      origin, segments, hits, suppressed: walk.suppressed.length,
+      origin, segments, hits, strikes: hits.filter((h) => h.hop === 0).length,
+      suppressed: walk.suppressed.length,
     });
     const audio = kind.audio;
     emit('audio:cue', {
@@ -391,6 +420,20 @@ export function createHazardTotemDirector(ctx) {
       gain: charged ? audio.chargedGain : audio.dormantGain,
     });
     return true;
+  }
+
+  /** The hum follows the mode edge (including the 2 s afterglow). Audio stops it by coil id. */
+  function setHum(rec, on) {
+    if (!rec || !rec.kind) return;
+    const audio = rec.kind.audio;
+    emit(HAZARD_HUM_EVENT, {
+      coilId: rec.entity.id,
+      kind: rec.kind.id,
+      on: on === true,
+      recipeId: audio.humRecipe,
+      gain: audio.humGain,
+      position: rec.entity.pos ? { x: rec.entity.pos.x, z: rec.entity.pos.z } : null,
+    });
   }
 
   function maybeHint(now) {
@@ -440,6 +483,7 @@ export function createHazardTotemDirector(ctx) {
           if (mode === 'charged' && rec.mode !== 'charged') rec.nextAt = Math.min(rec.nextAt, now + 0.15);
           rec.mode = mode;
           rec.latched = latched;
+          setHum(rec, charged);
           emit(HAZARD_MODE_EVENT, { coilId: rec.entity.id, kind: kind.id, mode, latched,
             reachWu: charged ? kind.charged.reachWu : kind.dormant.reachWu, atSim: now });
         }
@@ -453,6 +497,7 @@ export function createHazardTotemDirector(ctx) {
     destroy() {
       for (const off of unsubs) if (typeof off === 'function') off();
       unsubs = [];
+      for (const rec of coils) if (rec.mode === 'charged') setHum(rec, false);
       coils = [];
       hall = null;
     },
