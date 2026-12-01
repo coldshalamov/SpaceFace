@@ -42,31 +42,25 @@ Show in this order. One sentence to say at each beat.
 
 > Say: "Knock them off their line and they become the shot."
 
-**Beat 7 — Arc Coil, only if the choice has put it on.** Three Arc Coils stand in the Foundry. One waits across the room from the first fight. Latch one with the rope. It is real weight, heavier than your ship, so it swings wide and slows you. While you tow it, sparks reach across to the crowd around you and keep jumping. It never hurts you.
-
-> Say: "Whatever I tow, I tow its power with me."
-
-pending: whether the Arc Coil is on tonight waits on the 12:00 choice — see below.
-
-**Beat 8 — Round five boss through the gate, and its death.** The round five capital comes out through the same big gate the pack used. It flies open floor to a seat a short way off you and sits there until you move far away. When it dies it bursts in flames and heavy pieces that keep flying.
+**Beat 7 — Round five boss through the gate, and its death.** The round five capital comes out through the same big gate the pack used. It flies open floor to a seat a short way off you and sits there until you move far away. When it dies it bursts in flames and heavy pieces that keep flying.
 
 > Say: "That big one didn't walk in — it was thrown in by the room."
 
-pending: first live look at the round-five boss death flames and pieces — the lead has not seen this from the seat yet.
+Seen 2026-12-01: the round-five boss now leaves the gate, takes a seat it can reach and fights within about 13 seconds (BOSS-UNSTICK-1, frames checked by the lead); its death frames were inspected in a full round-five run (SHIP-TRIAD-1).
 
-**Beat 9 — Again.** Press Again after a death. You are flying again in about 3 seconds, using the same hall. Do this between rounds instead of going back out to the title.
+**Beat 8 — Again.** Press Again after a death. You are flying again in about 3 seconds, using the same hall. Do this between rounds instead of going back out to the title.
 
 > Say: "Three seconds and the room is loaded again."
 
-**Beat 10 — Adventure: the Helios harbour opening.** New Game opens with Helios already in frame, lit station across the top of the picture, and the lesson rock forward of you. The latch word sits only on the lesson rock, not on passing freighters with their own work.
+**Beat 9 — Adventure: the Helios harbour opening.** New Game opens with Helios already in frame, lit station across the top of the picture, and the lesson rock forward of you. The latch word sits only on the lesson rock, not on passing freighters with their own work.
 
 > Say: "Same fight, same weight — now the harbour is the world."
 
-**Beat 11 — The latch lesson and the first job.** Latch the loose rock, throw it, dock, then take the first job. The board puts Ice Volatiles first, a mass and handling haul. The job title types in plainly across lines instead of looking like scrambled blocks.
+**Beat 10 — The latch lesson and the first job.** Latch the loose rock, throw it, dock, then take the first job. The board puts Ice Volatiles first, a mass and handling haul. The job title types in plainly across lines instead of looking like scrambled blocks.
 
 > Say: "Learning the rope is learning the whole game."
 
-**Beat 12 — The ambush on the first haul.** On the first haul road a small Wasp attack waits at a dead stretch, with loose rocks sitting nearby for you to use. The road is meant to teach you to throw your way out.
+**Beat 11 — The ambush on the first haul.** On the first haul road a small Wasp attack waits at a dead stretch, with loose rocks sitting nearby for you to use. The road is meant to teach you to throw your way out.
 
 > Say: "Even the road has weight — use it or it uses you."
 
@@ -74,17 +68,12 @@ pending: first live look at the first-haul ambush on the road — the lead has n
 
 ## 3. What is on and what is off tonight
 
-Two choices are still open. The build as written now has both off, and the lead makes the call at 12:00. Do not promise either one on stage until the lead confirms the table.
+Both are **off tonight** (lead call, 2026-12-01 09:05): neither has proven its payoff on screen yet, and physics must never look janky on stage. Both are in "What is coming next" below. Do not switch either on.
 
 | Thing | Tonight | What changes if it is on |
 |---|---|---|
-| Floor gravity in the Foundry | decision at 12:00 | Loose things fall to the deck and stay there. Blasted things pop, wrecks crash to the floor, thrown things land and skid like heavy steel. Ships stay hovering in the same plane. |
-| Arc Coil | decision at 12:00 | Towing the coil pulls real storm sparks through the pack. The title still cannot show a coil even when it is on. |
-
-pending: 12:00 choice for floor gravity — lead to fill in before the show.
-pending: 12:00 choice for the Arc Coil — lead to fill in before the show.
-
-If floor gravity is on, point out wrecks lying flat on the deck and thrown things landing and skidding. If the Arc Coil is on, tow it through the middle of the pack and hold it there.
+| Floor gravity in the Foundry | **off** | Loose things fall to the deck and stay there. Blasted things pop, wrecks crash to the floor, thrown things land and skid like heavy steel. Ships stay hovering in the same plane. |
+| Arc Coil | **off** | Towing the coil pulls real storm sparks through the pack. The title still cannot show a coil even when it is on. |
 
 ## 4. If something goes wrong
 
