@@ -3436,6 +3436,7 @@ export const audio = {
         position: p.position || null,
         gain: p.gain,
         trackId: p.coilId,
+        busName: 'ambient',
       } : null);
     });
     rt._trailerScoreDispose = bindTrailerScore(this);
