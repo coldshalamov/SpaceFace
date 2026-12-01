@@ -178,9 +178,17 @@ test('a stalled admission ledger cannot keep a late swarm tail orbiting', () => 
   const survivor = cohort(h).find((entity) => entity.data && entity.data.ai);
   assert.ok(survivor, 'a materialized cohort hull with an ai block');
   killAllBut(h, [survivor.id]);
+  // Keep the tail in frame: S10's last-three commit (97fd0ecebfc) owns an off-screen tail
+  // before the budget ever matters. On frame, the past-budget last stand is the rule under test.
+  survivor.pos.x = h.player.pos.x + 100;
+  survivor.pos.z = h.player.pos.z;
   // The swarm-repaired stall, minimized: the quota ledger is still owed one body and a
   // batch sits in _pending forever (a refused arrival retrying), which also holds the
   // reinforcement gate — exactly the trap that left round 2's tail untouched for 150+ s.
+  // Close the room's other arrivals so the survivor is the tail under test rather than being
+  // topped up by the ordinary stream.
+  survivalWave._concurrent = 1;
+  survivalWave._pending.length = 0;
   survivalWave._plannedBodies = survivalWave._admittedTotal + 1;
   survivalWave._pending.push({ entry: { count: 20, atTick: Number.MAX_SAFE_INTEGER } });
   tick(h, BUDGET_TICKS); // elapsed ≈ 70 s — past the finite round budget
@@ -202,13 +210,20 @@ test('a stalled admission ledger cannot pin a far straggler past the budget', ()
   assert.ok(survivor, 'a materialized cohort hull with an ai block');
   killAllBut(h, [survivor.id]);
   survivor.pos.x = 4000; // far past the 1800 wu straggler leash, like the DISTANT target
+  // Close the ordinary stream so the far body is the tail under test.
+  survivalWave._concurrent = 1;
+  survivalWave._pending.length = 0;
   survivalWave._plannedBodies = survivalWave._admittedTotal + 1;
   survivalWave._pending.push({ entry: { count: 20, atTick: Number.MAX_SAFE_INTEGER } });
   tick(h, BUDGET_TICKS); // budget + the 8 s straggler grace
-  assert.equal(h.state.entities.has(survivor.id), false,
-    'the far straggler releases once the round has outlived its budget');
+  // 97fd0ecebfc (S10): a far tail is committed to the pilot, never despawned — the round may
+  // not be won by a timer or a silent release. Owed quota still holds the clear strict.
+  assert.equal(h.state.entities.has(survivor.id), true,
+    'the far straggler comes to the pilot instead of being released');
+  assert.equal(survivor.data.ai.combatDoctrineId, 'pack_pursuit');
+  assert.equal(survivor.data.ai.swarmLastStand, true);
   assert.equal(h.state.run.phase, 'active',
-    'owed quota still holds the wave open — release resolves a slot, not the round');
+    'owed quota still holds the wave open — the commit resolves the hunt, not the round');
   assert.equal(h.emitted.filter((e) => e.event === 'run:waveCleared').length, 0);
 });
 
