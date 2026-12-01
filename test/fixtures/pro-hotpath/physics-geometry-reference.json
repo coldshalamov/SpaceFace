@@ -1,0 +1,12 @@
+[
+  {
+    "path": "src/core/physics.js",
+    "fixture": "test/fixtures/pro-hotpath/physics-geometry-before.js.gz",
+    "sha256": "815b69fcebbdf724bd609592e7cd8fe7daa349a2280fc35ad891eedef0a7022d"
+  },
+  {
+    "path": "src/core/spatialGridStorage.js",
+    "fixture": "test/fixtures/pro-hotpath/spatialGridStorage-physics-before.js.gz",
+    "sha256": "2858b01fb328d07fd2f180cbbccc753a7f419275cf5e38adb554e2238262cb07"
+  }
+]

@@ -86,8 +86,23 @@ for (const scene of new Set(cpuRuns.map(row => row.scene))) {
   const schedule = arm => rows[arm].systems.map(row => [row.id, row.invocations, row.invocationScheduleSha256])
     .sort(([a], [b]) => a.localeCompare(b));
   assert.deepEqual(schedule('master'), schedule('branch'), `${scene} unchanged owner IDs and invocation schedule`);
+  const pairedCpuRuns = arms.master.map((master, index) => {
+    const branch = arms.branch[index];
+    const differenceMsPerTick = branch.cpu.mean - master.cpu.mean;
+    return { repetition: index + 1, master: master.identity, branch: branch.identity,
+      masterMsPerTick: master.cpu.mean, branchMsPerTick: branch.cpu.mean,
+      differenceMsPerTick, differencePercent: 100 * differenceMsPerTick / master.cpu.mean };
+  });
+  const pairedProcessCpu = {
+    direction: 'branch minus master; positive values mean more CPU',
+    differenceMsPerTick: distribution(pairedCpuRuns.map(row => row.differenceMsPerTick)),
+    differencePercent: distribution(pairedCpuRuns.map(row => row.differencePercent)),
+    branchSlowerPairs: pairedCpuRuns.filter(row => row.differenceMsPerTick > 0).length,
+    runs: pairedCpuRuns,
+  };
   report.scenarios[scene] = { ticks: manifest.scenarios[scene].ticks,
-    deterministic: runs[0].deterministic, ...rows, selectedOwners: rows.branch.systems.slice(0, 3).map(row => row.id) };
+    deterministic: runs[0].deterministic, ...rows, pairedProcessCpu,
+    selectedOwners: rows.branch.systems.slice(0, 3).map(row => row.id) };
 }
 const format = value => Number(value).toFixed(6);
 const lines = ['# H5 owner selection after H3/H4', '',
@@ -98,6 +113,11 @@ for (const [scene, value] of Object.entries(report.scenarios)) {
     `Measured ticks per run: ${value.ticks}. Selected owners: **${value.selectedOwners.join(', ')}**. Fingerprint: \`${value.deterministic.hash || value.deterministic.sha256}\`.`, '',
     '| Arm | Median process CPU ms/tick | IQR process CPU ms/tick |', '|---|---:|---:|');
   for (const arm of ['master', 'branch']) lines.push(`| ${arm} | ${format(value[arm].processCpuMsPerTick.median)} | ${format(value[arm].processCpuMsPerTick.iqr)} |`);
+  const paired = value.pairedProcessCpu;
+  lines.push('', `Paired branch-minus-master process CPU difference: median ${format(paired.differenceMsPerTick.median)} ms/tick, IQR ${format(paired.differenceMsPerTick.iqr)} ms/tick; median relative difference ${format(paired.differencePercent.median)}%, IQR ${format(paired.differencePercent.iqr)}%. The branch uses more CPU in ${paired.branchSlowerPairs} of ten adjacent pairs. These paired differences are a diagnostic alongside the arm medians, not a separate acceptance metric.`, '',
+    '| Pair | Master CPU ms/tick | Branch CPU ms/tick | Branch minus master ms/tick | Difference % |',
+    '|---|---:|---:|---:|---:|');
+  for (const row of paired.runs) lines.push(`| ${row.repetition} | ${format(row.masterMsPerTick)} | ${format(row.branchMsPerTick)} | ${format(row.differenceMsPerTick)} | ${format(row.differencePercent)} |`);
   lines.push('', '### Candidate owner ranking', '',
     '| System | Invocations | Median elapsed ms/tick | IQR elapsed ms/tick |', '|---|---:|---:|---:|');
   for (const row of value.branch.systems.slice(0, 15)) lines.push(`| ${row.id} | ${row.invocations} | ${format(row.elapsedMsPerTick.median)} | ${format(row.elapsedMsPerTick.iqr)} |`);

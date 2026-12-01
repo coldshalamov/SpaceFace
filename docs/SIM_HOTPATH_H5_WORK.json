@@ -1,0 +1,951 @@
+{
+  "schema": "spaceface.hotpathH5Work.v1",
+  "selectionReport": "docs/SIM_HOTPATH_H5_RANKING.json",
+  "measuredTree": "770fef2a66e70d684309ebef986ee332828f0ed0",
+  "baseBeforeH5": "b0c6513cd027832813975ad14e2837ccce1be6de",
+  "publishedTacticalAiCommit": "cce601665066a39f2c91c3287517d7d85aa1bc95",
+  "scenario": {
+    "name": "swarm20",
+    "seed": 73311,
+    "ticksPerArm": 3600,
+    "warmupTicks": 0,
+    "measurement": "deterministic arithmetic operation counts; no CPU or allocation claim"
+  },
+  "referenceComposition": "Pinned candidate runtime with the exact pre-H5 physics, spatial-grid-storage and tactical-AI pack modules restored from frozen fixtures; candidate arm uses the pinned versions of all three modules. Both restores occur only in Node source-load hooks.",
+  "hookComposition": {
+    "order": [
+      "pin-staged-source.mjs",
+      "pin-ai-reference-if-arm.mjs",
+      "h5-ai-plan/count-pack-hazard-work.mjs",
+      "test/helpers/hotpathPhysicsWork.mjs"
+    ],
+    "window": "Physics counter enables before the ordinary benchmark measured loop at i===WARM and disables immediately after that loop; AI observer reads that same enabled flag.",
+    "environment": {
+      "SF_HOTPATH_VALIDATE_TREE": "770fef2a66e70d684309ebef986ee332828f0ed0",
+      "SF_HOTPATH_AI_USE_PHYSICS_WORK": "1",
+      "SF_HOTPATH_AI_WORK_OUT": "/tmp/spaceface-hotpath/h5-ai-normal-work",
+      "SF_HOTPATH_PHYSICS_WORK_CHILD": "1 in each benchmark child",
+      "SF_HOTPATH_ARM": "reference or candidate"
+    },
+    "physicsHelper": {
+      "path": "test/helpers/hotpathPhysicsWork.mjs",
+      "sha256": "a6b64b6a803d544ad7771ea68d8eaca2e5b68aad96a6b4f7c0216bc4178ff0dd"
+    },
+    "sessionObserverSources": [
+      {
+        "sessionPath": "/tmp/spaceface-hotpath/h5-ai-plan/count-pack-hazard-work.mjs",
+        "sha256": "61fb06b67ef5b344659c71ffaba5cfc9d578d28eecdb7fd5491e3d93f35c61a2",
+        "source": "// Session-only structural work observation. Never load in CPU or heap captures.\n// Load after pin-staged-source so nextLoad supplies the requested tree's bytes.\nimport assert from 'node:assert/strict';\nimport { createHash } from 'node:crypto';\nimport { writeFileSync } from 'node:fs';\nimport { registerHooks } from 'node:module';\n\nconst linkedPhysics = process.env.SF_HOTPATH_AI_USE_PHYSICS_WORK === '1';\nconst key = Symbol.for('spaceface.hotpath.packHazardWork');\nconst work = globalThis[key] = {\n  schema: 'spaceface.hotpath.packHazardWork.v1',\n  stagedTree: process.env.SF_HOTPATH_VALIDATE_TREE || null,\n  argv: process.argv,\n  active: false,\n  benchmarkLoads: 0,\n  packLoads: 0,\n  benchmarkSha256: null,\n  packSha256: null,\n  fromTick: null,\n  toTick: null,\n  measuredTicks: 0,\n  refreshes: 0,\n  candidateGapSqrtCalls: 0,\n  retainedGapSqrtCalls: 0,\n};\n\nif (linkedPhysics) Object.defineProperty(work, 'active', { get() { return !!globalThis.__sfHotpathPhysicsWork?.enabled; } });\n\nregisterHooks({\n  load(url, context, nextLoad) {\n    const loaded = nextLoad(url, context);\n    const isPack = url.endsWith('/src/ai/pack/packBrain.js');\n    const isBench = url.endsWith('/scripts/bench-sim-fight.mjs');\n    if (!isPack && !isBench) return loaded;\n    let source = typeof loaded.source === 'string' ? loaded.source : Buffer.from(loaded.source).toString('utf8');\n    const hash = createHash('sha256').update(source).digest('hex');\n    if (isBench && linkedPhysics) { work.benchmarkLoads++; work.benchmarkSha256 = hash; return loaded; }\n    const replaceOnce = (before, after) => {\n      assert.equal(source.split(before).length, 2, `Expected one instrumentation seam: ${before}`);\n      source = source.replace(before, after);\n    };\n    if (isPack) {\n      work.packLoads++;\n      work.packSha256 = hash;\n      replaceOnce('_refreshHazards(state, rec, tick) {',\n        '_refreshHazards(state, rec, tick) { if (__hazardWork.active) __hazardWork.refreshes++;');\n      replaceOnce('Math.sqrt(dx * dx + dz * dz) - r;',\n        '(__hazardWork.active && __hazardWork.candidateGapSqrtCalls++, Math.sqrt(dx * dx + dz * dz)) - r;');\n      replaceOnce('Math.sqrt(kx * kx + kz * kz) - hz[k * 3 + 2];',\n        '(__hazardWork.active && __hazardWork.retainedGapSqrtCalls++, Math.sqrt(kx * kx + kz * kz)) - hz[k * 3 + 2];');\n    } else {\n      work.benchmarkLoads++;\n      work.benchmarkSha256 = hash;\n      replaceOnce('if (i === WARM) { if (workCounter) workCounter.reset();',\n        'if (i === WARM) { __hazardWork.active = true; __hazardWork.fromTick = state.tick; if (workCounter) workCounter.reset();');\n      replaceOnce('const beat = Math.floor(i / 12);',\n        'if (i >= WARM) __hazardWork.measuredTicks++; const beat = Math.floor(i / 12);');\n      replaceOnce('if (TAPE) out.referenceTape = lane.host.referenceInputTape.readProgress();',\n        '__hazardWork.active = false; __hazardWork.toTick = state.tick; if (TAPE) out.referenceTape = lane.host.referenceInputTape.readProgress();');\n    }\n    source = \"const __hazardWork = globalThis[Symbol.for('spaceface.hotpath.packHazardWork')];\\n\" + source;\n    return { ...loaded, source };\n  },\n});\n\nprocess.on('exit', () => {\n  const output = process.env.SF_HOTPATH_AI_WORK_OUT;\n  if (output && work.packLoads > 0) {\n    if (linkedPhysics) { work.measuredTicks = globalThis.__sfHotpathPhysicsWork?.measuredTicks || 0; work.window = 'shared physics counter measured window'; }\n    work.totalGapSqrtCalls = work.candidateGapSqrtCalls + work.retainedGapSqrtCalls;\n    writeFileSync(`${output}.${process.pid}.json`, JSON.stringify(work, null, 2) + '\\n');\n  }\n});\n"
+      },
+      {
+        "sessionPath": "/tmp/spaceface-hotpath/pin-ai-reference-if-arm.mjs",
+        "sha256": "e23bbe27274530cbcd19707dcd96bbc2394710299eac09a71e196df4d143bbc4",
+        "source": "if (process.env.SF_HOTPATH_ARM === 'reference') await import('./pin-ai-reference.mjs');\n"
+      },
+      {
+        "sessionPath": "/tmp/spaceface-hotpath/pin-ai-reference.mjs",
+        "sha256": "377012e65367848b9bcc3ac779727a0a21ec80a092c4bad6c601fc85f72ab1f8",
+        "source": "import { installHotpathReference } from '/workspace/scratch/271884182f49/SpaceFace/test/helpers/hotpathReference.mjs';\ninstallHotpathReference([{ path: 'src/ai/pack/packBrain.js',\n  fixture: 'test/fixtures/pro-hotpath/packBrain-before.js.gz',\n  sha256: '9480efc36f8d12186a7efe198893393de418eeb252de5cf6975ac4f357e278c4' }]);\n"
+      }
+    ]
+  },
+  "physics": {
+    "referenceCommit": "b0c6513cd027832813975ad14e2837ccce1be6de",
+    "scope": "normal Swarm20 route, seed 73311, 3600 measured ticks, no warmup; operation counts only",
+    "arms": {
+      "reference": {
+        "work": {
+          "arm": "reference",
+          "referenceCommit": "b0c6513cd027832813975ad14e2837ccce1be6de",
+          "measuredTicks": 3600,
+          "calls": 7151,
+          "records": 754044,
+          "imulByMultiplier": {
+            "16777619": 754044,
+            "19349663": 753883,
+            "73856093": 753883,
+            "83492791": 753883,
+            "-1640531527": 753883,
+            "-1028477387": 753883,
+            "-2128831035": 753883
+          },
+          "geometryImul": 3769415,
+          "idImul": 753883,
+          "orderedFoldImul": 754044,
+          "sourceHashes": {
+            "scripts/bench-sim-fight.mjs": "121e153111306199721256c886ca7ef88a4bae3d0e09300f5e4199d7b289afc1",
+            "src/core/spatialGridStorage.js": "2858b01fb328d07fd2f180cbbccc753a7f419275cf5e38adb554e2238262cb07",
+            "src/core/physics.js": "815b69fcebbdf724bd609592e7cd8fe7daa349a2280fc35ad891eedef0a7022d"
+          }
+        },
+        "outcome": {
+          "hash": "76464842",
+          "ticks": 3600,
+          "impactDiag": {
+            "receiptsMaxPerTick": 97,
+            "carryMax": 0,
+            "carriedTotal": 0,
+            "foldedTotal": 106973,
+            "padFullScans": 1,
+            "padAdditions": 158
+          },
+          "activityDiag": {
+            "s0": 124,
+            "s1": 287,
+            "s2": 0,
+            "s3": 30,
+            "s3Mobile": 0,
+            "physicsBodies": 407,
+            "setPieceRetains": 63404
+          },
+          "aiDiag": {
+            "sensorFrames": 7733,
+            "sensorBatches": 2744,
+            "acceptedManeuvers": 45876,
+            "flushedManeuvers": 45876,
+            "contactBaseHit": 224380,
+            "contactBaseBuild": 1176,
+            "contactBaseMiss": 3549,
+            "hazardContactsSkipped": 901109
+          },
+          "domainPaths": [
+            [
+              "combat.trace",
+              63,
+              24171995
+            ],
+            [
+              "combat.entities",
+              55,
+              21546673
+            ],
+            [
+              "fields",
+              3454,
+              17104719
+            ],
+            [
+              "capitalBossEncounters",
+              3602,
+              2043545
+            ],
+            [
+              "massline2.cloakTracks",
+              77,
+              1144572
+            ],
+            [
+              "combat.tumble",
+              1029,
+              631040
+            ],
+            [
+              "replay.latestPoseSample",
+              122,
+              544063
+            ],
+            [
+              "masslineAcquisition",
+              740,
+              353782
+            ],
+            [
+              "heroManeuverReadModel",
+              609,
+              217848
+            ],
+            [
+              "world.sectors",
+              2,
+              171178
+            ],
+            [
+              "simTime",
+              3655,
+              70717
+            ],
+            [
+              "input.aimAngle",
+              3547,
+              69946
+            ]
+          ],
+          "fieldAffected": 105,
+          "fieldCount": 1,
+          "entsMean": 383,
+          "entsMax": 448,
+          "shipsMean": 14,
+          "shipsMax": 17,
+          "deaths": 895,
+          "spawned": 1011,
+          "census": [
+            [
+              "station",
+              264
+            ],
+            [
+              "asteroid",
+              49
+            ],
+            [
+              "wreck",
+              45
+            ],
+            [
+              "projectile:bullet",
+              19
+            ],
+            [
+              "payload:payload",
+              19
+            ],
+            [
+              "ship",
+              13
+            ],
+            [
+              "container",
+              10
+            ],
+            [
+              "pickup:swarm_floor_pad",
+              6
+            ],
+            [
+              "prop",
+              5
+            ],
+            [
+              "debris",
+              5
+            ],
+            [
+              "pickup:credit_chip",
+              5
+            ],
+            [
+              "mine",
+              2
+            ]
+          ],
+          "run": {
+            "phase": "active",
+            "wave": 20,
+            "kind": "survival"
+          },
+          "simTime": 61.55,
+          "physics": {
+            "bodies": 407,
+            "dynamic": 143,
+            "sleeping": 0,
+            "backend": "rapier-dynamic",
+            "ready": true
+          },
+          "dockingProxyCache": null
+        }
+      },
+      "candidate": {
+        "work": {
+          "arm": "candidate",
+          "referenceCommit": "b0c6513cd027832813975ad14e2837ccce1be6de",
+          "measuredTicks": 3600,
+          "calls": 7151,
+          "records": 754044,
+          "imulByMultiplier": {
+            "16777619": 754044,
+            "19349663": 12999,
+            "73856093": 12999,
+            "83492791": 12999,
+            "-1640531527": 12999,
+            "-1028477387": 12999,
+            "-2128831035": 753883
+          },
+          "geometryImul": 64995,
+          "idImul": 753883,
+          "orderedFoldImul": 754044,
+          "sourceHashes": {
+            "scripts/bench-sim-fight.mjs": "121e153111306199721256c886ca7ef88a4bae3d0e09300f5e4199d7b289afc1",
+            "src/core/spatialGridStorage.js": "95caee73c4bfa782f43fc646e2548096a1d38697f662a3164681bc7fe6445557",
+            "src/core/physics.js": "f490816da8a76b208deec4679d4d374f6c13581523d3429efaaade160f402bb3"
+          }
+        },
+        "outcome": {
+          "hash": "76464842",
+          "ticks": 3600,
+          "impactDiag": {
+            "receiptsMaxPerTick": 97,
+            "carryMax": 0,
+            "carriedTotal": 0,
+            "foldedTotal": 106973,
+            "padFullScans": 1,
+            "padAdditions": 158
+          },
+          "activityDiag": {
+            "s0": 124,
+            "s1": 287,
+            "s2": 0,
+            "s3": 30,
+            "s3Mobile": 0,
+            "physicsBodies": 407,
+            "setPieceRetains": 63404
+          },
+          "aiDiag": {
+            "sensorFrames": 7733,
+            "sensorBatches": 2744,
+            "acceptedManeuvers": 45876,
+            "flushedManeuvers": 45876,
+            "contactBaseHit": 224380,
+            "contactBaseBuild": 1176,
+            "contactBaseMiss": 3549,
+            "hazardContactsSkipped": 901109
+          },
+          "domainPaths": [
+            [
+              "combat.trace",
+              63,
+              24171995
+            ],
+            [
+              "combat.entities",
+              55,
+              21546673
+            ],
+            [
+              "fields",
+              3454,
+              17104719
+            ],
+            [
+              "capitalBossEncounters",
+              3602,
+              2043545
+            ],
+            [
+              "massline2.cloakTracks",
+              77,
+              1144572
+            ],
+            [
+              "combat.tumble",
+              1029,
+              631040
+            ],
+            [
+              "replay.latestPoseSample",
+              122,
+              544063
+            ],
+            [
+              "masslineAcquisition",
+              740,
+              353782
+            ],
+            [
+              "heroManeuverReadModel",
+              609,
+              217848
+            ],
+            [
+              "world.sectors",
+              2,
+              171178
+            ],
+            [
+              "simTime",
+              3655,
+              70717
+            ],
+            [
+              "input.aimAngle",
+              3547,
+              69946
+            ]
+          ],
+          "fieldAffected": 105,
+          "fieldCount": 1,
+          "entsMean": 383,
+          "entsMax": 448,
+          "shipsMean": 14,
+          "shipsMax": 17,
+          "deaths": 895,
+          "spawned": 1011,
+          "census": [
+            [
+              "station",
+              264
+            ],
+            [
+              "asteroid",
+              49
+            ],
+            [
+              "wreck",
+              45
+            ],
+            [
+              "projectile:bullet",
+              19
+            ],
+            [
+              "payload:payload",
+              19
+            ],
+            [
+              "ship",
+              13
+            ],
+            [
+              "container",
+              10
+            ],
+            [
+              "pickup:swarm_floor_pad",
+              6
+            ],
+            [
+              "prop",
+              5
+            ],
+            [
+              "debris",
+              5
+            ],
+            [
+              "pickup:credit_chip",
+              5
+            ],
+            [
+              "mine",
+              2
+            ]
+          ],
+          "run": {
+            "phase": "active",
+            "wave": 20,
+            "kind": "survival"
+          },
+          "simTime": 61.55,
+          "physics": {
+            "bodies": 407,
+            "dynamic": 143,
+            "sleeping": 0,
+            "backend": "rapier-dynamic",
+            "ready": true
+          },
+          "dockingProxyCache": null
+        }
+      }
+    },
+    "geometryImulReduction": 0.9827572713537777
+  },
+  "tacticalAI": {
+    "reference": {
+      "schema": "spaceface.hotpath.packHazardWork.v1",
+      "stagedTree": "770fef2a66e70d684309ebef986ee332828f0ed0",
+      "argv": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/workspace/scratch/271884182f49/SpaceFace/scripts/bench-sim-fight.mjs",
+        "--scene=swarm20",
+        "--steps=3600",
+        "--warm=0",
+        "--hash",
+        "--out=/tmp/spaceface-hotpath/h5-physics-work/reference-outcome.json"
+      ],
+      "active": false,
+      "benchmarkLoads": 1,
+      "packLoads": 1,
+      "benchmarkSha256": "121e153111306199721256c886ca7ef88a4bae3d0e09300f5e4199d7b289afc1",
+      "packSha256": "9480efc36f8d12186a7efe198893393de418eeb252de5cf6975ac4f357e278c4",
+      "fromTick": null,
+      "toTick": null,
+      "measuredTicks": 3600,
+      "refreshes": 7006,
+      "candidateGapSqrtCalls": 230537,
+      "retainedGapSqrtCalls": 1395912,
+      "window": "shared physics counter measured window",
+      "totalGapSqrtCalls": 1626449
+    },
+    "candidate": {
+      "schema": "spaceface.hotpath.packHazardWork.v1",
+      "stagedTree": "770fef2a66e70d684309ebef986ee332828f0ed0",
+      "argv": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/workspace/scratch/271884182f49/SpaceFace/scripts/bench-sim-fight.mjs",
+        "--scene=swarm20",
+        "--steps=3600",
+        "--warm=0",
+        "--hash",
+        "--out=/tmp/spaceface-hotpath/h5-physics-work/candidate-outcome.json"
+      ],
+      "active": false,
+      "benchmarkLoads": 1,
+      "packLoads": 1,
+      "benchmarkSha256": "121e153111306199721256c886ca7ef88a4bae3d0e09300f5e4199d7b289afc1",
+      "packSha256": "ef54dd22e4edda499cdc2080f3d8f1b6366ee0e8589c1c75edeffabc0296247e",
+      "fromTick": null,
+      "toTick": null,
+      "measuredTicks": 3600,
+      "refreshes": 7006,
+      "candidateGapSqrtCalls": 230537,
+      "retainedGapSqrtCalls": 117957,
+      "window": "shared physics counter measured window",
+      "totalGapSqrtCalls": 348494
+    },
+    "retainedGapSqrtReduction": 0.9154982549043206,
+    "totalGapSqrtReduction": 0.785733213891121
+  },
+  "focusedProofs": {
+    "physics": {
+      "file": "test/pro-hotpath-physics.test.mjs",
+      "passed": 6,
+      "failed": 0,
+      "referenceCommit": "b0c6513cd027832813975ad14e2837ccce1be6de",
+      "ticksPerOwnedStateArm": 3600,
+      "backends": [
+        "custom",
+        "rapier-dynamic"
+      ],
+      "log": "\u2714 physics membership checksum preserves 3,600 changing ordered rosters and shared publications (150.334495ms)\n\u2139 {\"ticks\":3600,\"fixtureGeometryImulCalls\":{\"reference\":1627515,\"candidate\":13845},\"scope\":\"checksum fixture only; normal-route work is recorded separately\"}\n\u2714 physics checksum preserves invalid cells, nonfinite geometry, live ID conversion and radius quantization (2.411127ms)\n\u2714 physics checksum keeps accessor order and unusual radius coercion including partial throws (2.235186ms)\n\u2714 foreign and proxy-wrapped spans retain their original property-read fallback (0.346557ms)\n\u2714 physics geometry custom: 3,600 exact owned-state and ordered-query frames (11469.685709ms)\n\u2714 physics geometry rapier-dynamic: 3,600 exact owned-state and ordered-query frames (13401.480094ms)\n\u2139 tests 6\n\u2139 suites 0\n\u2139 pass 6\n\u2139 fail 0\n\u2139 cancelled 0\n\u2139 skipped 0\n\u2139 todo 0\n\u2139 duration_ms 25272.43083\n"
+    },
+    "tacticalAI": {
+      "file": "test/pro-hotpath-tactical-ai.test.mjs",
+      "passed": 1,
+      "failed": 0,
+      "referenceCommit": "b0c6513cd027832813975ad14e2837ccce1be6de",
+      "ticksPerArm": 3600,
+      "witnesses": [
+        "all retained gaps are NaN",
+        "first maximum wins ties",
+        "Float32 storage changes retained gaps",
+        "negative and zero gaps",
+        "non-finite candidate and retained gaps",
+        "observer moves between eligible candidates",
+        "observer moves at every eligible candidate",
+        "nested refresh reuses one brain for a different record"
+      ],
+      "log": "{\"workBefore\":14615475,\"workAfter\":2324266}\n\u2714 tactical AI preserves 3600 ticks of pack state, ordered effects and rounded hazard slots (12500.082072ms)\n\u2139 tests 1\n\u2139 suites 0\n\u2139 pass 1\n\u2139 fail 0\n\u2139 cancelled 0\n\u2139 skipped 0\n\u2139 todo 0\n\u2139 duration_ms 12652.586515\n"
+    }
+  },
+  "runtimeGates": {
+    "label": "h5-physics",
+    "tree": "770fef2a66e70d684309ebef986ee332828f0ed0",
+    "checkSim": {
+      "exit": 0,
+      "sha256": "1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b",
+      "log": "/tmp/spaceface-hotpath/h5-physics-check-sim.log"
+    },
+    "defaultBench": {
+      "exit": 0,
+      "result": "/tmp/spaceface-hotpath/h5-physics-default-bench.json",
+      "log": "/tmp/spaceface-hotpath/h5-physics-default-bench.log",
+      "comparedKeys": [
+        "hash",
+        "ticks",
+        "impactDiag",
+        "activityDiag",
+        "aiDiag",
+        "domainPaths",
+        "fieldAffected",
+        "fieldCount",
+        "entsMean",
+        "entsMax",
+        "shipsMean",
+        "shipsMax",
+        "deaths",
+        "spawned",
+        "census",
+        "run",
+        "simTime",
+        "physics",
+        "dockingProxyCache"
+      ],
+      "deterministic": {
+        "hash": "32f7f5dc",
+        "ticks": 3600,
+        "impactDiag": {
+          "receiptsMaxPerTick": 39,
+          "carryMax": 0,
+          "carriedTotal": 0,
+          "foldedTotal": 52483,
+          "padFullScans": 1,
+          "padAdditions": 167
+        },
+        "activityDiag": {
+          "s0": 113,
+          "s1": 255,
+          "s2": 0,
+          "s3": 24,
+          "s3Mobile": 0,
+          "physicsBodies": 363,
+          "setPieceRetains": 72733
+        },
+        "aiDiag": {
+          "sensorFrames": 15352,
+          "sensorBatches": 3823,
+          "acceptedManeuvers": 76652,
+          "flushedManeuvers": 52401,
+          "contactBaseHit": 309085,
+          "contactBaseBuild": 1205,
+          "contactBaseMiss": 4017,
+          "hazardContactsSkipped": 2006935
+        },
+        "domainPaths": [
+          [
+            "fields",
+            4354,
+            65710732
+          ],
+          [
+            "combat.trace",
+            78,
+            56915230
+          ],
+          [
+            "combat.entities",
+            72,
+            27786879
+          ],
+          [
+            "massline2.cloakTracks",
+            98,
+            1809758
+          ],
+          [
+            "replay.latestPoseSample",
+            101,
+            634148
+          ],
+          [
+            "masslineAcquisition",
+            920,
+            413998
+          ],
+          [
+            "heroManeuverReadModel",
+            759,
+            271548
+          ],
+          [
+            "combat.tumble",
+            373,
+            232229
+          ],
+          [
+            "world.sectors",
+            2,
+            171178
+          ],
+          [
+            "simTime",
+            4555,
+            87732
+          ],
+          [
+            "combat.actions",
+            315,
+            69253
+          ],
+          [
+            "input.aimAngle",
+            2983,
+            60663
+          ]
+        ],
+        "fieldAffected": 110,
+        "fieldCount": 15,
+        "entsMean": 388,
+        "entsMax": 410,
+        "shipsMean": 15,
+        "shipsMax": 17,
+        "deaths": 859,
+        "spawned": 900,
+        "census": [
+          [
+            "station",
+            263
+          ],
+          [
+            "asteroid",
+            43
+          ],
+          [
+            "wreck",
+            25
+          ],
+          [
+            "ship",
+            17
+          ],
+          [
+            "container",
+            10
+          ],
+          [
+            "payload:payload",
+            10
+          ],
+          [
+            "pickup:swarm_floor_pad",
+            6
+          ],
+          [
+            "prop",
+            5
+          ],
+          [
+            "debris",
+            5
+          ],
+          [
+            "projectile:bullet",
+            5
+          ],
+          [
+            "pickup:credit_chip",
+            3
+          ]
+        ],
+        "run": {
+          "phase": "active",
+          "wave": 6,
+          "kind": "survival"
+        },
+        "simTime": 76.55,
+        "physics": {
+          "bodies": 363,
+          "dynamic": 100,
+          "sleeping": 0,
+          "backend": "rapier-dynamic",
+          "ready": true
+        },
+        "dockingProxyCache": null
+      }
+    },
+    "swarm20": {
+      "exit": 0,
+      "result": "/tmp/spaceface-hotpath/h5-physics-swarm20.json",
+      "log": "/tmp/spaceface-hotpath/h5-physics-swarm20.log",
+      "comparedKeys": [
+        "hash",
+        "ticks",
+        "impactDiag",
+        "activityDiag",
+        "aiDiag",
+        "domainPaths",
+        "fieldAffected",
+        "fieldCount",
+        "entsMean",
+        "entsMax",
+        "shipsMean",
+        "shipsMax",
+        "deaths",
+        "spawned",
+        "census",
+        "run",
+        "simTime",
+        "physics",
+        "dockingProxyCache"
+      ],
+      "deterministic": {
+        "hash": "76464842",
+        "ticks": 3600,
+        "impactDiag": {
+          "receiptsMaxPerTick": 97,
+          "carryMax": 0,
+          "carriedTotal": 0,
+          "foldedTotal": 106973,
+          "padFullScans": 1,
+          "padAdditions": 158
+        },
+        "activityDiag": {
+          "s0": 124,
+          "s1": 287,
+          "s2": 0,
+          "s3": 30,
+          "s3Mobile": 0,
+          "physicsBodies": 407,
+          "setPieceRetains": 63404
+        },
+        "aiDiag": {
+          "sensorFrames": 7733,
+          "sensorBatches": 2744,
+          "acceptedManeuvers": 45876,
+          "flushedManeuvers": 45876,
+          "contactBaseHit": 224380,
+          "contactBaseBuild": 1176,
+          "contactBaseMiss": 3549,
+          "hazardContactsSkipped": 901109
+        },
+        "domainPaths": [
+          [
+            "combat.trace",
+            63,
+            24171995
+          ],
+          [
+            "combat.entities",
+            55,
+            21546673
+          ],
+          [
+            "fields",
+            3454,
+            17104719
+          ],
+          [
+            "capitalBossEncounters",
+            3602,
+            2043545
+          ],
+          [
+            "massline2.cloakTracks",
+            77,
+            1144572
+          ],
+          [
+            "combat.tumble",
+            1029,
+            631040
+          ],
+          [
+            "replay.latestPoseSample",
+            122,
+            544063
+          ],
+          [
+            "masslineAcquisition",
+            740,
+            353782
+          ],
+          [
+            "heroManeuverReadModel",
+            609,
+            217848
+          ],
+          [
+            "world.sectors",
+            2,
+            171178
+          ],
+          [
+            "simTime",
+            3655,
+            70717
+          ],
+          [
+            "input.aimAngle",
+            3547,
+            69946
+          ]
+        ],
+        "fieldAffected": 105,
+        "fieldCount": 1,
+        "entsMean": 383,
+        "entsMax": 448,
+        "shipsMean": 14,
+        "shipsMax": 17,
+        "deaths": 895,
+        "spawned": 1011,
+        "census": [
+          [
+            "station",
+            264
+          ],
+          [
+            "asteroid",
+            49
+          ],
+          [
+            "wreck",
+            45
+          ],
+          [
+            "projectile:bullet",
+            19
+          ],
+          [
+            "payload:payload",
+            19
+          ],
+          [
+            "ship",
+            13
+          ],
+          [
+            "container",
+            10
+          ],
+          [
+            "pickup:swarm_floor_pad",
+            6
+          ],
+          [
+            "prop",
+            5
+          ],
+          [
+            "debris",
+            5
+          ],
+          [
+            "pickup:credit_chip",
+            5
+          ],
+          [
+            "mine",
+            2
+          ]
+        ],
+        "run": {
+          "phase": "active",
+          "wave": 20,
+          "kind": "survival"
+        },
+        "simTime": 61.55,
+        "physics": {
+          "bodies": 407,
+          "dynamic": 143,
+          "sleeping": 0,
+          "backend": "rapier-dynamic",
+          "ready": true
+        },
+        "dockingProxyCache": null
+      }
+    }
+  },
+  "rawEvidence": [
+    {
+      "sessionPath": "/tmp/spaceface-hotpath/h5-physics-work/report.json",
+      "sha256": "abcc10b70c72e180b6f684e90cef51bd3e6160247f8e323faa6c139c4f455218"
+    },
+    {
+      "sessionPath": "/tmp/spaceface-hotpath/h5-physics-work/reference-work.json",
+      "sha256": "6a86503fcf09ccfd016d4f247e6140f97954df30edfe8713280cef320262238e"
+    },
+    {
+      "sessionPath": "/tmp/spaceface-hotpath/h5-physics-work/candidate-work.json",
+      "sha256": "8b22624b81904505c286158d00345a518b2c70a867e913a0f3f20a147af0b6a5"
+    },
+    {
+      "sessionPath": "/tmp/spaceface-hotpath/h5-ai-normal-work.32.json",
+      "sha256": "a59f48932ac267ea32bd1115996a8df8826e5b0dcbec4d649baf1c09fd5e7382"
+    },
+    {
+      "sessionPath": "/tmp/spaceface-hotpath/h5-ai-normal-work.42.json",
+      "sha256": "c020dcea6992e83c47b2b986ac44e6e9b5d11336764ab00086875cbf524d366b"
+    },
+    {
+      "sessionPath": "/tmp/spaceface-hotpath/h5-physics-focused.log",
+      "sha256": "b636cb881cfd28deafbec0f29f79d26e553594b6c12189e98800fac18566f850"
+    },
+    {
+      "sessionPath": "/tmp/spaceface-hotpath/h5-ai-focused-final.log",
+      "sha256": "c769ed83cfb22774cdff2c16578d79cd3134fb19ccba91b8b85d574cd11b91a2"
+    },
+    {
+      "sessionPath": "/tmp/spaceface-hotpath/h5-physics-gates.json",
+      "sha256": "159fc2d424eac9c34f2f4af2b5fac52e7e36574b5bd9d199a5e58d55032773f4"
+    }
+  ],
+  "fields": null
+}

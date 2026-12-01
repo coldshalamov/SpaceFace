@@ -60,6 +60,7 @@ import {
   sectorGlobalOrigin,
 } from '../data/sectorCoordinates.js';
 import { SpatialHash } from './spatialHash.js';
+import { SpatialGridStorage, spatialMembershipGeometryMix } from './spatialGridStorage.js';
 import { opticGenerationOf, opticMaterialOf, isOpticEnergyBolt, isOpticOrdnance } from '../combat/opticField.js';
 import { retireContinuingProjectile } from '../combat/attackHit.js';
 import { projectileTravelLimit } from '../combat/projectileFlight.js';
@@ -2587,7 +2588,10 @@ function dynamicMembershipMix(hash, dynamics) {
   const cell = hash && hash.cell;
   const c = Number.isFinite(cell) && cell > 0 ? cell : 64;
   const invC = ((c | 0) === c && (c & (c - 1)) === 0) ? (1 / c) : 0;
-  const sharedGeometry = hash && hash.cell === c && typeof hash._geometrySpan === 'function';
+  const geometrySpan = hash && hash.cell === c ? hash._geometrySpan : null;
+  const sharedGeometry = typeof geometrySpan === 'function';
+  const storage = geometrySpan === SpatialHash.prototype._geometrySpan ? hash._storage : null;
+  const cacheGeometry = storage instanceof SpatialGridStorage && storage.spanFor === SpatialGridStorage.prototype.spanFor;
   let mix = dynamics.length | 0;
   for (let i = 0; i < dynamics.length; i++) {
     const e = dynamics[i];
@@ -2599,6 +2603,13 @@ function dynamicMembershipMix(hash, dynamics) {
     const r = span ? span.r : (e.radius || 0);
     const px = e.pos.x;
     const pz = e.pos.z;
+    const geometryMix = cacheGeometry && span ? spatialMembershipGeometryMix(span, r) : null;
+    if (geometryMix !== null) {
+      // IDs remain live and roster order remains significant. Numeric geometry terms
+      // can be grouped exactly; nonnumeric radii keep the original coercion order below.
+      mix = Math.imul(mix ^ (geometryMix ^ Math.imul(e.id, -2128831035)), 16777619) | 0;
+      continue;
+    }
     const x0 = span ? span.x0 : (invC ? Math.floor((px - r) * invC) : Math.floor((px - r) / c));
     const x1 = span ? span.x1 : (invC ? Math.floor((px + r) * invC) : Math.floor((px + r) / c));
     const z0 = span ? span.z0 : (invC ? Math.floor((pz - r) * invC) : Math.floor((pz - r) / c));

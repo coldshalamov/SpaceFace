@@ -1,6 +1,20 @@
 // One coordinate table for spatial views with different publication phases or domains.
 // Views own their accepted memberships and bucket order; cells and exact live-pose spans
 // belong here. Reading a newer span never changes another view's accepted membership.
+// Physics admits the canonical storage/span reader once per checksum call. Only
+// its private spans reach this helper; foreign providers retain the original path.
+export function spatialMembershipGeometryMix(span, r) {
+  if (typeof r !== 'number') return null;
+  const radiusWord = (r * 1024) | 0;
+  if (span.membershipMix !== null && span.membershipRadiusWord === radiusWord) return span.membershipMix;
+  const mix = Math.imul(span.x0, 73856093) ^ Math.imul(span.x1, 19349663)
+    ^ Math.imul(span.z0, 83492791) ^ Math.imul(span.z1, -1640531527)
+    ^ Math.imul(radiusWord, -1028477387);
+  span.membershipRadiusWord = radiusWord;
+  span.membershipMix = mix;
+  return mix;
+}
+
 export class SpatialGridStorage {
   constructor(cell) {
     this.cell = cell;
@@ -33,16 +47,29 @@ export class SpatialGridStorage {
     let span = this._spans.get(entity);
     if (span && Object.is(span.x, x) && Object.is(span.z, z) && span.r === r) return span;
     if (!span) {
-      span = { x, z, r, x0: 0, x1: 0, z0: 0, z1: 0 };
+      span = { x, z, r, x0: 0, x1: 0, z0: 0, z1: 0,
+        membershipMix: null, membershipRadiusWord: 0 };
       this._spans.set(entity, span);
     }
     const inv = this.invCell;
     const cell = this.cell;
     span.x = x; span.z = z; span.r = r;
-    span.x0 = inv ? Math.floor((x - r) * inv) : Math.floor((x - r) / cell);
-    span.x1 = inv ? Math.floor((x + r) * inv) : Math.floor((x + r) / cell);
-    span.z0 = inv ? Math.floor((z - r) * inv) : Math.floor((z - r) / cell);
-    span.z1 = inv ? Math.floor((z + r) * inv) : Math.floor((z + r) / cell);
+    if (typeof x !== 'number' || typeof z !== 'number' || typeof r !== 'number') {
+      // Retain assignment and coercion order for unusual caller-owned values,
+      // including the partially updated span if a conversion throws.
+      span.membershipMix = null;
+      span.x0 = inv ? Math.floor((x - r) * inv) : Math.floor((x - r) / cell);
+      span.x1 = inv ? Math.floor((x + r) * inv) : Math.floor((x + r) / cell);
+      span.z0 = inv ? Math.floor((z - r) * inv) : Math.floor((z - r) / cell);
+      span.z1 = inv ? Math.floor((z + r) * inv) : Math.floor((z + r) / cell);
+      return span;
+    }
+    const x0 = inv ? Math.floor((x - r) * inv) : Math.floor((x - r) / cell);
+    const x1 = inv ? Math.floor((x + r) * inv) : Math.floor((x + r) / cell);
+    const z0 = inv ? Math.floor((z - r) * inv) : Math.floor((z - r) / cell);
+    const z1 = inv ? Math.floor((z + r) * inv) : Math.floor((z + r) / cell);
+    if (span.x0 !== x0 || span.x1 !== x1 || span.z0 !== z0 || span.z1 !== z1) span.membershipMix = null;
+    span.x0 = x0; span.x1 = x1; span.z0 = z0; span.z1 = z1;
     return span;
   }
 
