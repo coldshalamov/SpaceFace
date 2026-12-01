@@ -40,7 +40,9 @@ import { loadPlaywright } from './lib/load-playwright.mjs';
 import { createIsolatedElectronLaunch, assertIsolatedElectronRootUrl } from './lib/electronTestIsolation.mjs';
 import { installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
 import { isExpectedNavigationTextureAbort } from './lib/browser-issues.mjs';
-import { readFileSync, readdirSync } from 'node:fs';
+import { installGlDrawErrorObserver } from './lib/glDrawErrorObserver.mjs';
+import { readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { createRequire } from 'node:module';
 import { constants as osConstants } from 'node:os';
 import { inheritedOwnerHoldsLock } from './lib/gameLockOwnership.mjs';
@@ -95,6 +97,22 @@ const NO_ROUNDTRIP = CIRCUIT || !!PHYSICS_VENUE || process.argv.includes('--no-r
 // not evidence about the app the player actually launches. Back up the save directory before using
 // this: the running game autosaves into it.
 const PLAYER_PROFILE = process.argv.includes('--player-profile');
+// --gl-errors installs scripts/lib/glDrawErrorObserver.mjs before the page's first script. It is a
+// diagnostic overlay on the SAME route (not a different capture): draws the driver refuses are
+// printed with their program, samplers and material, and the observer's cost (getError per draw)
+// is why this stays opt-in rather than the default acceptance run.
+// --gl-mode picks the observer's cost: `frame` (default; one error drain per renderer.render, a ring
+// of that render's draws) or `perdraw` (getError around every draw, exact attribution, slow).
+const GL_ERRORS = process.argv.includes('--gl-errors');
+const GL_MODE = (() => {
+  const i = process.argv.indexOf('--gl-mode');
+  const mode = i > 0 ? process.argv[i + 1] : 'frame';
+  return ['frame', 'perdraw', 'passive', 'minimal'].includes(mode) ? mode : 'frame';
+})();
+const GL_OUT = (() => {
+  const i = process.argv.indexOf('--gl-out');
+  return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : null;
+})();
 // --sim-lane worker boots the game with ?simLane=worker — the whole authoritative
 // sim runs in a module Worker and presentation consumes the wire journal
 // (S1 stage-8 flip verification lane). Browser route only: the isolated
@@ -128,6 +146,7 @@ const missingAssets = [];
 const diagnostics = [];
 const invisibleAuthoredShips = [];
 const consoleWarningWork = [];
+const glRingWork = [];
 
 function record(step, ok, detail) {
   results.push({ step, ok, detail });
@@ -163,6 +182,39 @@ async function startServer() {
   }
   child.kill();
   throw new Error('dev server never became reachable');
+}
+
+// Condense the in-page observer into the few lines a human reads. The full snapshot (every
+// refused draw with its program, sampler units, material textures and geometry) is written to
+// --gl-out so the file, not the console, is the evidence.
+function describeGlSnapshot(snapshot) {
+  if (!snapshot) return { installed: false };
+  const witness = (snapshot.frameWitnesses || []).slice(-3).map((frame) => ({
+    phase: frame.phase, boundary: frame.boundary, frame: frame.frame, errors: frame.errors,
+    colliding: (frame.colliding || []).map((program) => ({ program: program.name, programId: program.program, collisions: program.collisions, samplers: program.samplers })),
+    programs: (frame.programs || []).map((program) => program.name || program.program).slice(0, 40),
+    lastDraw: frame.lastDraw,
+  }));
+  return {
+    installed: true, phase: snapshot.phase, modes: snapshot.mode,
+    drawsChecked: snapshot.drawsChecked, errorsTotal: snapshot.errorsTotal,
+    invalidDraws: snapshot.invalidDraws, errorsByMethod: snapshot.errorsByMethod,
+    framesWithErrors: (snapshot.framesWithErrors || []).slice(-6),
+    witnesses: (snapshot.witnesses || []).slice(-4).map((w) => ({ phase: w.phase, method: w.method, program: w.program, material: w.material, geometry: w.geometry })),
+    frameWitnesses: witness,
+  };
+}
+
+function formatGlSnapshot(report) {
+  if (!report || !report.installed) return "observer never installed";
+  const parts = [`draws=${report.drawsChecked} errors=${report.errorsTotal} refused=${report.invalidDraws}`];
+  for (const frame of report.frameWitnesses || []) {
+    if (!frame.colliding.length) continue;
+    for (const program of frame.colliding) {
+      parts.push(`${program.program || "program#" + program.programId}: ${program.collisions.map((c) => c.a + "(" + c.aType + ")+" + c.b + "(" + c.bType + ")@unit" + c.unit).join("; ")}`);
+    }
+  }
+  return parts.join(" | ");
 }
 
 async function clickButton(page, label) {
@@ -364,6 +416,13 @@ try {
   const opened = ELECTRON ? await openElectronRoute() : await openBrowserRoute();
   const page = opened.page;
   routeBaseUrl = opened.baseUrl;
+  if (GL_ERRORS) {
+    // Installed before the page's first script: the observer sees the boot artwork's context and
+    // the game's from the first draw. `frame` drains once per render (cheap); `perdraw` queries
+    // around every draw and names the exact one.
+    await page.addInitScript({ content: `(${installGlDrawErrorObserver.toString()})({ mode: '${GL_MODE}' });` });
+    console.log(`  note   --gl-errors observes every WebGL draw (${GL_MODE} mode); refused draws print their program and samplers`);
+  }
   page.on('pageerror', (err) => pageErrors.push(`[${phase}] ${String(err && err.message || err)}`));
   page.on('console', (m) => {
     // "Failed to load resource: 404" with no URL is not actionable, and the console event does not
@@ -385,6 +444,29 @@ try {
   page.on('console', (m) => {
     if (m.type() !== 'warning') return;
     const t = m.text();
+    // A WebGL driver refusal is a dropped draw, not a performance note. Chromium emits it as a
+    // console WARNING ("GL_INVALID_OPERATION: glDrawArrays: Two textures of different types use
+    // the same sampler location"), so the old diagnostics-only path let a mesh quietly vanish
+    // from a green run. Attribute the program with scripts/probe-gl-draw-errors.mjs; fail here.
+    if (/\bGL_INVALID_[A-Z0-9_]+\b/.test(t)) {
+      pageErrors.push(`[${phase}] console.warning: ` + t.slice(0, VERBOSE ? 4000 : 400));
+      diagnostics.push('GL ERROR: ' + t.slice(0, 300));
+      if (GL_ERRORS) {
+        glRingWork.push(page.evaluate(() => window.__SF_GL_DRAW_ERRORS__?.snapshot?.() ?? null)
+          .then((snapshot) => {
+            const report = describeGlSnapshot(snapshot);
+            console.log(`  GL DRAW ${phase}: ` + formatGlSnapshot(report));
+            try {
+              const out = GL_OUT || `.devshots/gl-draw-errors/playable-${Date.now()}/playable-${phase}.json`;
+              mkdirSync(dirname(out), { recursive: true });
+              writeFileSync(out, JSON.stringify({ phase, at: new Date().toISOString(), report, snapshot }, null, 1));
+              console.log('  GL DRAW written to ' + out);
+            } catch (error) { console.log('  GL DRAW could not write its snapshot: ' + error.message); }
+          })
+          .catch(() => null));
+      }
+      return;
+    }
     const isWholeShipLoaderMiss = /Loaded whole-ship hull records:|did not pass the live authored-asset loader|release mode requires \S*wholeships\//i.test(t);
     const isAuthoredFailClosed = /authored composition failed; no substitute visual published/i.test(t);
     // Fail only the missing-required-whole-ship class. Other fail-closed authored errors stay
@@ -477,6 +559,12 @@ try {
       return el && getComputedStyle(el).display !== 'none';
     }, null, { timeout: T(60000) });
     record('BOOT', true, `main menu reached after ${((Date.now() - menuWaitStarted) / 1000).toFixed(1)}s`);
+    if (GL_ERRORS) {
+      // The menu's own draws are the before picture: what the observer has seen so far, refused
+      // draws included. The launch/flight phases append to the same counters.
+      const atMenu = describeGlSnapshot(await page.evaluate(() => window.__SF_GL_DRAW_ERRORS__?.snapshot?.() ?? null).catch(() => null));
+      console.log('  GL DRAW at menu: ' + formatGlSnapshot(atMenu));
+    }
   } catch (err) {
     bootOk = false;
     const stuck = await page.evaluate(() => ({
@@ -1190,10 +1278,23 @@ try {
     : assets.length + ' failed request(s):' + NLPAD + assets.slice(0, 10).join(NLPAD));
 
   await Promise.all(consoleWarningWork);
+  await Promise.all(glRingWork);
   record('AUTHORED HULL', invisibleAuthoredShips.length === 0, invisibleAuthoredShips.length === 0
     ? 'no live entity failed closed as an invisible authored ship'
     : invisibleAuthoredShips.join(NLPAD));
 
+  if (GL_ERRORS) {
+    // The whole run's draw count and refusals. A zero here with a green CLEAN is the measurement
+    // that the class of error is gone from every route this check exercises.
+    const whole = describeGlSnapshot(await page.evaluate(() => window.__SF_GL_DRAW_ERRORS__?.snapshot?.() ?? null).catch(() => null));
+    console.log('  GL DRAW at end: ' + formatGlSnapshot(whole));
+    const out = GL_OUT || `.devshots/gl-draw-errors/playable-${Date.now()}/playable-end.json`;
+    try {
+      mkdirSync(dirname(out), { recursive: true });
+      writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), report: whole }, null, 1));
+      console.log('  GL DRAW written to ' + out);
+    } catch (error) { console.log('  GL DRAW could not write its snapshot: ' + error.message); }
+  }
   if (diagnostics.length) console.log('  diagnostics:' + NLPAD + [...new Set(diagnostics)].slice(0, 12).join(NLPAD));
 
   const failed = results.filter((r) => !r.ok);
