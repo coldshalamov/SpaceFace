@@ -10,6 +10,8 @@
 //     [--pin-reference]  swarm only: generate the deterministic round-N reference input tape,
 //                       replay it in the production worker, and score sim seconds 10-120.
 //                       The tape is cached under .devshots/perf; --refresh-reference-tape remakes it.
+//     [--web-root=build/show-<sha>]  measure that frozen show build instead of the live tree;
+//     [--print-web-root]            name the served root without booting (receipt evidence).
 //
 // swarm     title -> Swarm door -> Launch round 1 -> rounds 1..N through the ordinary screens. The
 //           pilot is invulnerable (bus event debug:invulnerable {probe:true}, re-sent every second)
@@ -29,11 +31,30 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { describePlayerWebRoot, isolatedEvidencePlayerWebRootEnv, resolvePlayerWebRoot } from './lib/playerWebRoot.mjs';
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
   const m = a.match(/^--([^=]+)(?:=(.*))?$/);
   return m ? [m[1], m[2] ?? true] : [a, true];
 }));
+// --web-root=<dir> measures a frozen show build (build/show-<shortsha>) instead of the live
+// working tree, resolved by the same module scripts/launch-player.mjs uses. Resolution happens
+// before the game lock and before any evidence directory exists, so a mistyped root fails at once.
+let WEB_ROOT_DIR = null;
+try {
+  WEB_ROOT_DIR = resolvePlayerWebRoot({ root: ROOT, argv: process.argv });
+} catch (error) {
+  console.error(`probe-owner-baseline: ${error.message}`);
+  process.exit(2);
+}
+const WEB_ROOT_LABEL = describePlayerWebRoot(WEB_ROOT_DIR, ROOT);
+// --print-web-root answers "what would this capture measure?" without booting or locking.
+if (argv['print-web-root'] === true) {
+  console.log(`webRoot: ${WEB_ROOT_LABEL}`);
+  if (WEB_ROOT_DIR) console.log(`webRootDir: ${WEB_ROOT_DIR}`);
+  process.exit(0);
+}
 const CAPTURE = String(argv.capture || 'swarm');
 const CAPTURE_HULL = argv.hull ? String(argv.hull) : '';
 const OUT = path.resolve(ROOT, String(argv.out || `.devshots/director/polish/baseline/${CAPTURE}`));
@@ -121,6 +142,7 @@ const git = (...a) => { try { return execFileSync('git', a, { cwd: ROOT, encodin
 
 const baseEnv = {
   ...process.env,
+  ...isolatedEvidencePlayerWebRootEnv(WEB_ROOT_DIR),
   SPACEFACE_EVIDENCE_SHOW_INACTIVE: '1',
   SPACEFACE_EVIDENCE_ALLOW_BACKGROUND_EXECUTION: '1',
   SPACEFACE_EVIDENCE_PLAYER_WORKER_BUNDLE: '1',
@@ -143,6 +165,7 @@ if (PROFILE) {
 }
 
 const report = { schema: 'spaceface.ownerBaseline.v1', capture: CAPTURE, startedAt: new Date().toISOString(),
+  webRoot: WEB_ROOT_LABEL, webRootDir: WEB_ROOT_DIR,
   commit: git('rev-parse', '--short=10', 'HEAD'), dirtyTrackedFiles: git('status', '--porcelain', '--untracked-files=no').split(/\r?\n/).filter(Boolean).length,
   profile: PROFILE ? { name: PROFILE, dir: path.basename(iso.userDataDir), existedBeforeThisBoot: iso.existed } : { name: null, cold: true },
   invulnerable: CAPTURE !== 'adventure' && INVULN, times: {}, notes: [], errors: [], frames: [], obs: [], marks: [], scheduling: [] };
@@ -2022,6 +2045,7 @@ function analyze(rep) {
 function summaryText(rep) {
   const A = rep.analysis; const L = [];
   L.push(`OWNER BASELINE (${rep.capture})  commit ${rep.commit} (+${rep.dirtyTrackedFiles} tracked files modified)  ${rep.startedAt}  ok=${rep.ok}${rep.failed ? `  FAILED: ${rep.failed.split('\n')[0]}` : ''}`);
+  L.push(`web root: ${rep.webRoot || 'live tree (not recorded)'}${rep.webRootDir ? ` (${rep.webRootDir})` : ''}`);
   L.push(`profile: ${rep.profile.name ? `${rep.profile.name} (${rep.profile.existedBeforeThisBoot ? 'WARM: used before' : 'COLD: first boot'})` : 'ephemeral (COLD)'}; realm ${JSON.stringify(rep.realm || {})}`);
   L.push(`times: ${JSON.stringify(rep.times)}`);
   L.push(`config in flight: ${JSON.stringify(rep.configInFlight || rep.configAtTitle || {})}`);

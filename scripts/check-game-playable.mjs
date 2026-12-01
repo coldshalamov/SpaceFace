@@ -29,6 +29,10 @@
 //   node scripts/check-game-playable.mjs --swarm    # Swarm door round-1 launch only
 //   node scripts/check-game-playable.mjs --circuit  # Temporary circuit, selected ship/drive
 //   node scripts/check-game-playable.mjs --verbose  # also dump diagnostics on failure
+//   node scripts/check-game-playable.mjs --web-root=build/show-<sha>
+//                                                   # check the frozen build the owner plays
+//   node scripts/check-game-playable.mjs --web-root=... --print-web-root
+//                                                   # name the served root, boot nothing
 //
 // Deliberate non-goals: no screenshots, no pixel comparison, no golden files, no performance
 // budget. Those belong to other checks. This checks basic route liveness, not every gameplay
@@ -47,7 +51,29 @@ import { dirname } from 'node:path';
 import { createRequire } from 'node:module';
 import { constants as osConstants } from 'node:os';
 import { inheritedOwnerHoldsLock } from './lib/gameLockOwnership.mjs';
+import { describePlayerWebRoot, isolatedEvidencePlayerWebRootEnv, playerWebRootEnv, resolvePlayerWebRoot } from './lib/playerWebRoot.mjs';
 const requireCjs = createRequire(import.meta.url);
+
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+// --web-root=<dir> serves a frozen player bundle exactly as scripts/launch-player.mjs does (the
+// same resolver, not a copy): the show build the owner plays, with no rebuild and no freshness
+// check. Resolved before the lock guard so a mistyped root fails in a second with a clear message
+// instead of waiting for a game slot; the default stays the live working tree.
+let WEB_ROOT_DIR = null;
+try {
+  WEB_ROOT_DIR = resolvePlayerWebRoot({ root: ROOT });
+} catch (error) {
+  console.error(`check-game-playable: ${error.message}`);
+  process.exit(2);
+}
+const WEB_ROOT_LABEL = describePlayerWebRoot(WEB_ROOT_DIR, ROOT);
+// --print-web-root answers "what would this run serve?" without booting anything, so a receipt
+// can name the exact bytes a check measured.
+if (process.argv.includes('--print-web-root')) {
+  console.log(`webRoot: ${WEB_ROOT_LABEL}`);
+  if (WEB_ROOT_DIR) console.log(`webRootDir: ${WEB_ROOT_DIR}`);
+  process.exit(0);
+}
 
 if (!inheritedOwnerHoldsLock()) {
   const lockScript = fileURLToPath(new URL('./fleet/game-lock.mjs', import.meta.url));
@@ -70,7 +96,6 @@ if (!inheritedOwnerHoldsLock()) {
   process.exit(code ?? (signal ? 128 + (osConstants.signals[signal] ?? 0) : 1));
 }
 
-const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const VERBOSE = process.argv.includes('--verbose');
 // Every readiness wait below is wall-clock: a saturated machine makes a healthy game read as
 // broken (DCL alone has measured 110s+ under parallel checks). SF_CHECK_BUDGET_SCALE multiplies
@@ -180,7 +205,7 @@ async function startServer() {
   const url = `http://127.0.0.1:${port}/`;
   const child = spawn(process.execPath, ['server.js', String(port)], {
     cwd: ROOT,
-    env: { ...process.env, SPACEFACE_PLAYER_STORE_DIR: '' },
+    env: { ...process.env, SPACEFACE_PLAYER_STORE_DIR: '', ...playerWebRootEnv(WEB_ROOT_DIR) },
     stdio: ['ignore', 'ignore', 'ignore'],
     windowsHide: true,
   });
@@ -444,7 +469,7 @@ async function openElectronRoute() {
   // Isolated evidence profile: a second NON-isolated Electron shares the player's real save
   // directory and can autosave over their game. Never point this check at the live profile.
   if (PLAYER_PROFILE) {
-    const env = { ...process.env };
+    const env = { ...process.env, ...playerWebRootEnv(WEB_ROOT_DIR) };
     for (const key of ['SPACEFACE_ELECTRON_TEST_MODE', 'SPACEFACE_ELECTRON_TEST_PORT',
       'SPACEFACE_ELECTRON_TEST_USER_DATA', 'SPACEFACE_EVIDENCE_ALLOW_BACKGROUND_EXECUTION']) delete env[key];
     electronLaunch = { options: { args: ['.'], cwd: ROOT, timeout: T(180_000), env }, cleanup: () => true };
@@ -453,7 +478,7 @@ async function openElectronRoute() {
       root: ROOT,
       taskId: 'playable',
       timeout: T(180_000),
-      baseEnv: { ...process.env, SPACEFACE_EVIDENCE_ALLOW_BACKGROUND_EXECUTION: '1' },
+      baseEnv: { ...process.env, SPACEFACE_EVIDENCE_ALLOW_BACKGROUND_EXECUTION: '1', ...isolatedEvidencePlayerWebRootEnv(WEB_ROOT_DIR) },
     });
   }
   electronApp = await electron.launch(electronLaunch.options);
@@ -480,7 +505,7 @@ if (ELECTRON && SIM_LANE_ARG) {
 }
 
 try {
-  console.log('\nSpaceFace — playable check' + (SIM_LANE_ARG ? ` (simLane=${SIM_LANE_ARG})` : '') + '\n');
+  console.log('\nSpaceFace — playable check' + (SIM_LANE_ARG ? ` (simLane=${SIM_LANE_ARG})` : '') + ` (web root: ${WEB_ROOT_LABEL})` + '\n');
   const opened = ELECTRON ? await openElectronRoute() : await openBrowserRoute();
   const page = opened.page;
   routeBaseUrl = opened.baseUrl;
@@ -1453,14 +1478,15 @@ try {
   const failed = results.filter((r) => !r.ok);
   console.log('');
   if (failed.length) {
-    console.log(`GAME IS BROKEN — ${failed.length}/${results.length} checks failed: ${failed.map((f) => f.step).join(', ')}`);
+    console.log(`GAME IS BROKEN — ${failed.length}/${results.length} checks failed: ${failed.map((f) => f.step).join(', ')} (web root: ${WEB_ROOT_LABEL})`);
     if (VERBOSE) console.log('\nfull results:\n' + JSON.stringify(results, null, 2));
     process.exitCode = 1;
   } else {
-    console.log(`Game is playable — ${results.length}/${results.length} checks passed.`);
+    console.log(`Game is playable — ${results.length}/${results.length} checks passed (web root: ${WEB_ROOT_LABEL}).`);
   }
 } catch (err) {
   console.error('\ncheck-game-playable could not run:', err && err.stack || err);
+  console.error(`  web root: ${WEB_ROOT_LABEL}${WEB_ROOT_DIR ? ` (${WEB_ROOT_DIR})` : ''}`);
   const bootFailures = [...new Set([...pageErrors, ...missingAssets, ...diagnostics])];
   if (bootFailures.length) console.error('  boot diagnostics:\n  ' + bootFailures.slice(0, 16).join('\n  '));
   process.exitCode = 1;

@@ -32,6 +32,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { provisionElectronRuntime } from './lib/electronRuntimeProvisioning.mjs';
+import { describePlayerWebRoot, flagValue as flagValueFromArgv, playerWebRootEnv, resolvePlayerWebRoot } from './lib/playerWebRoot.mjs';
 
 const require = createRequire(import.meta.url);
 const { electronApplicationEnvironment } = require('./lib/electronLaunchProtocol.cjs');
@@ -39,11 +40,11 @@ const { resolvePlayerSaveDir } = require('./lib/playerSaveStore.cjs');
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const BUNDLE_DIR = path.join(ROOT, 'build', 'web');
-const CUSTOM_WEB_ROOT = flagValue('--web-root');
 // A frozen snapshot (build/show-<shortsha>) is served exactly as it is: no freshness check, no
 // rebuild. The preview/show flow passes this to keep tonight's build byte-identical while the
-// shared source tree keeps moving.
-const WEB_ROOT_DIR = CUSTOM_WEB_ROOT ? path.resolve(ROOT, CUSTOM_WEB_ROOT) : BUNDLE_DIR;
+// shared source tree keeps moving. Resolution is shared with the fleet checks (--web-root there
+// means the same bytes), so a missing bundle is refused in one place with one message.
+let WEB_ROOT_DIR = BUNDLE_DIR;
 const STAMP_PATH = path.join(ROOT, 'build', 'player-build-stamp.json');
 // The measured winner for this laptop (PLAYER-BUILD-1, 2026-12-01, fair comparison): the same
 // player bundle, same Swarm round 1, same owner Auto preset (fixed 30 fps on this integrated
@@ -55,16 +56,8 @@ const DEFAULT_RUNTIME = 'electron';
 const PLAYER_PORT = 41788;
 const START_TIMEOUT_MS = 120000;
 
-function flagValue(name) {
-  const arg = process.argv.find((item) => item === name || item.startsWith(name + '='));
-  if (!arg) return null;
-  if (arg.includes('=')) return arg.slice(arg.indexOf('=') + 1);
-  const idx = process.argv.indexOf(arg);
-  return process.argv[idx + 1] || null;
-}
-
-const RUNTIME = (flagValue('--runtime') || DEFAULT_RUNTIME).toLowerCase();
-const PORT = Number(flagValue('--port') || process.env.PORT || PLAYER_PORT);
+const RUNTIME = (flagValueFromArgv(process.argv, '--runtime') || DEFAULT_RUNTIME).toLowerCase();
+const PORT = Number(flagValueFromArgv(process.argv, '--port') || process.env.PORT || PLAYER_PORT);
 const GAME_URL = `http://127.0.0.1:${PORT}/`;
 const DRY_BUILD = process.argv.includes('--no-build');
 const PLAYER_STORE_DIR = resolvePlayerSaveDir(process.env);
@@ -76,11 +69,9 @@ try {
   if (!['electron', 'chrome', 'edge', 'browser'].includes(RUNTIME)) {
     throw new Error(`unknown --runtime=${RUNTIME} (electron | chrome | edge | browser)`);
   }
-  if (CUSTOM_WEB_ROOT) {
-    if (!existsSync(path.join(WEB_ROOT_DIR, 'index.html'))) {
-      throw new Error(`--web-root has no player bundle: ${WEB_ROOT_DIR}`);
-    }
-    console.log(`Serving the frozen show build at ${path.relative(ROOT, WEB_ROOT_DIR) || WEB_ROOT_DIR}`);
+  WEB_ROOT_DIR = resolvePlayerWebRoot({ root: ROOT });
+  if (WEB_ROOT_DIR) {
+    console.log(`Serving the frozen show build at ${describePlayerWebRoot(WEB_ROOT_DIR, ROOT)}`);
   } else if (!DRY_BUILD) await ensurePlayerBundle();
   else if (!existsSync(path.join(BUNDLE_DIR, 'index.html'))) {
     throw new Error('no player bundle at build/web — run without --no-build to build it');
@@ -192,7 +183,7 @@ async function launchElectron() {
   const logPath = path.join(launchRoot, `${launchId}.log`);
   const logFd = openSync(logPath, 'a');
   const env = electronApplicationEnvironment(process.env, {
-    SPACEFACE_WEB_ROOT: WEB_ROOT_DIR,
+    ...playerWebRootEnv(WEB_ROOT_DIR),
     NODE_ENV: 'production',
     SPACEFACE_PLAYER_STORE_DIR: PLAYER_STORE_DIR,
     SPACEFACE_LAUNCH_RECEIPT: receiptPath,
@@ -254,7 +245,7 @@ async function launchBrowserFamily() {
     windowsHide: true,
     env: {
       ...process.env,
-      SPACEFACE_WEB_ROOT: WEB_ROOT_DIR,
+      ...playerWebRootEnv(WEB_ROOT_DIR),
       NODE_ENV: 'production',
       SPACEFACE_PLAYER_STORE_DIR: PLAYER_STORE_DIR,
     },
