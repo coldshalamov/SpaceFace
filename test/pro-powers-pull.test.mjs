@@ -37,7 +37,7 @@ test('P4: Pull builds on the real pooled owner without a GPU or simulation write
   f.fx.dispose();assert.equal(f.lights.size,0);
 });
 
-test('P4: lens takes the live field radius and limits the radial edge offset to 12 output pixels',()=>{
+test('P4: lens takes the live field radius and peaks smoothly inside the throat with zero outer cliff',()=>{
   const field=new DistortionField({capacity:1});
   const owner=Object.create(WeaponVfxPresenter.prototype);
   owner.wellDistortion=field;owner.state={simTime:.5,fields:{active:[{id:1,kind:'well',radius:213,
@@ -45,8 +45,12 @@ test('P4: lens takes the live field radius and limits the radial edge offset to 
   owner._wellLocal={x:0,z:0};owner.toLocalXZ=(x,z,out)=>Object.assign(out,{x,z});owner._a11y=()=>({});
   owner._syncWellDistortion();
   assert.equal(field.mesh.count,1);assert.equal(field.radius.getX(0),213);assert.equal(field.shape.getX(0),1);
-  assert.equal(field.shape.getY(0),12);assert.equal(pullLensOffsetPx(0),0);assert.equal(pullLensOffsetPx(.5),3);
-  assert.equal(pullLensOffsetPx(1),12);assert.equal(pullLensOffsetPx(2),12);
+  assert.equal(field.shape.getY(0),PULL_LOOK.maxOffsetPx);
+  assert.equal(pullLensOffsetPx(0),0);
+  assert.ok(pullLensOffsetPx(.33)>PULL_LOOK.maxOffsetPx*0.95,'throat bends strongly in the interior');
+  assert.ok(pullLensOffsetPx(.5)>pullLensOffsetPx(.85),'bend tapers smoothly toward the rim');
+  assert.equal(pullLensOffsetPx(1),0,'zero hard edge cliff at r=1');
+  assert.equal(pullLensOffsetPx(2),0);
   const before=field.material.uniforms.uResolution.value.clone();
   field.mesh.onBeforeRender({getDrawingBufferSize(out){out.set(2560,1440);}});
   assert.notDeepEqual(field.material.uniforms.uResolution.value,before);

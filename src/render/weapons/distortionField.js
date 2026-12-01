@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 export const DISTORTION_CAPACITY = 64;
 export const DISTORTION_MODE = Object.freeze({ IMPULSE: 0, LENS: 1, FRONT: 2 });
-export const POWER_LENS_MAX_PIXELS = 12;
+export const POWER_LENS_MAX_PIXELS = 34;
 
 const VERTEX_SHADER = /* glsl */`
   attribute vec3 aPos;
@@ -46,7 +46,12 @@ const FRAGMENT_SHADER = /* glsl */`
     if (r > 1.0) discard;
     if (vShape.x > 0.5) {
       vec2 radial = r > 0.00001 ? d / r : vec2(0.0);
-      float profile = r * r;
+      // Smooth gravitational-well bend: peaks strongly in the inner/mid throat (r ~ 0.33) and
+      // vanishes smoothly at r = 0 and r = 1 so straight floor seams bend clearly inward with
+      // zero circular edge cliff.
+      float profile = pow(max(r, 0.0001), 0.72) * pow(max(1.0 - r, 0.0), 1.45) * 3.973;
+      vec2 dir = radial * (1.0 + 0.08 * sin(r * 14.0 + uTime * 4.5))
+        + vec2(-radial.y, radial.x) * (0.20 * (1.0 - r));
       float alpha = 1.0;
       if (vShape.x > 1.5) {
         float phase = mod(atan(d.y,d.x) - vShape.z + 12.5663706144, 6.2831853072);
@@ -56,11 +61,11 @@ const FRAGMENT_SHADER = /* glsl */`
         float u = (1.0 - r) / width;
         profile = sin(u * 3.14159265359);
         alpha = smoothstep(0.0,0.04,phase) * smoothstep(vShape.w,vShape.w-0.04,phase);
-        radial = normalize(vScreenRay * uResolution + vec2(0.00001,0.0));
+        dir = normalize(vScreenRay * uResolution + vec2(0.00001,0.0));
       }
       // Signed half-float UV offsets are sampled by the existing post compositor. Expressing
-      // the displacement in output pixels keeps the 12 px edge bound at every render scale.
-      vec2 offset = radial * min(12.0,vShape.y) * profile * clamp(vStrength,0.0,1.0) / uResolution;
+      // the displacement in output pixels keeps a consistent bend across every render scale.
+      vec2 offset = dir * min(34.0, vShape.y) * profile * clamp(vStrength,0.0,1.0) / uResolution;
       gl_FragColor = vec4(offset, 1.0, alpha);
       return;
     }
@@ -128,7 +133,7 @@ export class DistortionField {
     s.x = x || 0; s.y = y || 0; s.z = z || 0; s.radius = radius || 3;
     s.strength = Number.isFinite(strength) ? strength : 1;
     s.life = Math.max(0.04, life || 0.12); s.age = 0;
-    s.mode = mode; s.maxPixels = Math.max(0, Math.min(12,maxPixels));
+    s.mode = mode; s.maxPixels = Math.max(0, Math.min(POWER_LENS_MAX_PIXELS, maxPixels));
     s.arcStart = arcStart; s.arcSpan = Math.max(0, Math.min(Math.PI * 1.7,arcSpan));
     s.width = width; s.from = from; s.speed = speed;
     return slot;

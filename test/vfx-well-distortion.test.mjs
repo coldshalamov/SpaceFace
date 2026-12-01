@@ -204,16 +204,16 @@ test('no well: zero live well records and the distortion pass stays asleep', () 
   graph.dispose();
 });
 
-test('well lens uses live radius and stays at a 12 px edge offset across positive force strengths', () => {
+test('well lens uses live radius and stays bounded by POWER_LENS_MAX_PIXELS across positive force strengths', () => {
   const presenter = new WeaponVfxPresenter({ scene: new THREE.Scene() });
   const shader = presenter.wellDistortion.material.fragmentShader;
   assert.match(shader, /if \(r > 1\.0\) discard/);
-  assert.match(shader, /min\(12\.0,vShape\.y\)/);
+  assert.match(shader, /min\(34\.0, vShape\.y\)/);
   assert.match(shader, /\/ uResolution/);
-  assert.equal(DISTORTION_ENCODED_OFFSET_SCALE, 12 / WELL_DISTORTION_CAPTURE_WIDTH_PX);
+  assert.equal(DISTORTION_ENCODED_OFFSET_SCALE, 34 / WELL_DISTORTION_CAPTURE_WIDTH_PX);
   for (const radius of RADII) for (const strength of STRENGTHS) {
     assert.equal(wellDistortionGpuStrength(radius, strength), WELL_DISTORTION_REF_GPU_STRENGTH);
-    assert.equal(wellDistortionPeakPx1280(radius, strength), 12);
+    assert.equal(wellDistortionPeakPx1280(radius, strength), 34);
   }
   assert.equal(wellDistortionGpuStrength(0, STANDARD_STRENGTH), 0);
   assert.equal(wellDistortionGpuStrength(STANDARD_RADIUS, 0), 0);
@@ -226,7 +226,7 @@ test('well lens uses live radius and stays at a 12 px edge offset across positiv
   assert.equal(presenter.wellDistortion.radius.getX(0), STANDARD_RADIUS, 'live footprint overrides stale distortion metadata');
   assert.equal(presenter.wellDistortion.strength.getX(0), WELL_DISTORTION_REF_GPU_STRENGTH);
   assert.equal(presenter.wellDistortion.shape.getX(0), 1);
-  assert.equal(presenter.wellDistortion.shape.getY(0), 12);
+  assert.equal(presenter.wellDistortion.shape.getY(0), 34);
   assert.equal(presenter.wellDistortion.pos.getX(0), 12);
   assert.equal(presenter.wellDistortion.pos.getZ(0), -8);
   presenter.dispose();

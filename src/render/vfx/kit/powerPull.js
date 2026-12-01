@@ -1,10 +1,15 @@
+import * as THREE from 'three';
 import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
-import { TAU, BODY_TYPES, unit, powerLight } from './powerVisualShared.js';
+import { SHEET_KIND } from './forceSheets.js';
+import { POWER_LENS_MAX_PIXELS } from '../../weapons/distortionField.js';
+import { TAU, BODY_TYPES, unit, emitSustainedSheet, powerLight } from './powerVisualShared.js';
 
-export const PULL_LOOK = Object.freeze({ color: '#d9c8ff', rampS: 0.15, releaseS: 0.2, moteLimit: 64, maxOffsetPx: 12 });
+export const PULL_LOOK = Object.freeze({ color: '#d9c8ff', rampS: 0.15, releaseS: 0.2, moteLimit: 64, maxOffsetPx: POWER_LENS_MAX_PIXELS });
+const pullColor = new THREE.Color(PULL_LOOK.color);
 export function pullLensOffsetPx(radiusFraction) {
   const r = Math.max(0, Math.min(1, Number(radiusFraction) || 0));
-  return PULL_LOOK.maxOffsetPx * r * r;
+  if (r <= 0 || r >= 1) return 0;
+  return PULL_LOOK.maxOffsetPx * Math.min(1, Math.pow(r, 0.72) * Math.pow(1 - r, 1.45) * 3.973);
 }
 
 export function emitPullPower(fx, gx, gz, R, fieldId, state, { seed }) {
@@ -34,10 +39,11 @@ function pullMotes(fx, w, t) {
     p.x = w.x + Math.cos(angle) * rho; p.y = 1 + unit(w.seed, ordinal + 20000) * 5;
     p.z = w.z + Math.sin(angle) * rho;
     p.vx = p.vy = p.vz = 0; p.birth = t; p.life = life;
-    p.size0 = 1.4 + unit(w.seed, ordinal + 30000) * 1.1; p.size1 = 0.5;
-    p.drag = 0; p.stretch = 0.025;
-    p.r0 = 0.52; p.g0 = 0.46; p.b0 = 0.64; p.r1 = 1.6; p.g1 = 1.3; p.b1 = 2.3;
-    p.shape = SPARK_SHAPE.CHIP; p.blend = SPARK_MATTER * 0.72;
+    p.size0 = 1.8 + unit(w.seed, ordinal + 30000) * 1.3; p.size1 = 0.55;
+    p.drag = 0; p.stretch = 0.032;
+    p.r0 = pullColor.r * 0.95; p.g0 = pullColor.g * 0.95; p.b0 = pullColor.b * 0.95;
+    p.r1 = pullColor.r * 2.4; p.g1 = pullColor.g * 2.4; p.b1 = pullColor.b * 2.4;
+    p.shape = SPARK_SHAPE.CHIP; p.blend = SPARK_MATTER * 0.65;
     p.cx = w.x; p.cz = w.z; p.accel = 2 * rho / (0.84 * 0.84);
     p.swirl = (w.seed & 1 ? 1 : -1) * (0.7 + unit(w.seed, ordinal + 40000) * 0.6);
     fx.sparks.emit(p); fx.stats.particles++;
@@ -65,8 +71,9 @@ function pulledBodies(fx, state, w, t) {
     const speed = Math.max(40, Math.hypot(vx, vz));
     for (let side = -1; side <= 1; side += 2) {
       fx._spark(x - uz * radius * 0.7 * side, 2, z + ux * radius * 0.7 * side,
-        ux * speed, 0, uz * speed, t, 0.16, 1.2, 0.35, 0, 0.14,
-        2.1, 1.65, 3.0, 0.55, 0.4, 0.9, SPARK_SHAPE.STREAK, SPARK_ADD);
+        ux * speed, 0, uz * speed, t, 0.18, 1.55, 0.4, 0, 0.16,
+        pullColor.r * 3.1, pullColor.g * 3.1, pullColor.b * 3.1,
+        pullColor.r * 0.85, pullColor.g * 0.85, pullColor.b * 0.85, SPARK_SHAPE.STREAK, SPARK_ADD);
     }
   }
 }
@@ -100,8 +107,16 @@ export function sustainPullPower(fx, state) {
     }
     const ramp = Math.max(0, Math.min(1, (t - w.born) / PULL_LOOK.rampS));
     const light = w.light;
-    light.x = w.gx; light.z = w.gz; light.intensity = 26 * ramp; light.radius = w.R; light.until = t + 1 / 30;
+    light.x = w.gx; light.y = 22; light.z = w.gz; light.intensity = 36 * ramp; light.radius = w.R; light.until = t + 1 / 30;
     powerLight(fx, `pull:${id}`, light);
+    // Compact gravitational throat at the well centre (dark void cavity + violet accretion wisps,
+    // never a ring) using the existing ForceSheetField draw call.
+    const throatR = Math.min(34, Math.max(16, w.R * 0.17)) * (0.35 + 0.65 * ramp);
+    emitSustainedSheet(fx, w.x, 1.8, w.z, (w.seed % 628) * 0.01, throatR, throatR,
+      1.0, (w.seed & 1 ? 1 : -1) * 1.4, 0, 0,
+      pullColor.r * 2.2, pullColor.g * 2.2, pullColor.b * 2.2, SHEET_KIND.LENS_THROAT,
+      pullColor.r * 1.1, pullColor.g * 1.1, pullColor.b * 1.1,
+      0.82, 0.88 * ramp, (w.seed % 97) / 97, 0.25, 1);
     if (!fx.reduced.motion && t + 1e-8 >= w.nextMotes) {
       w.nextMotes = t + 0.2; pullMotes(fx, w, t);
     }
