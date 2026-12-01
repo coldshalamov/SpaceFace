@@ -51,6 +51,7 @@
 
 import { SWARM_TEACHING_TTL_S, SWARM_TEACH_MECHANIC, SWARM_TEACH_MECHANIC_BY_ENEMY } from '../data/swarmTeaching.js';
 import { reducedMotion, settle } from './kit/motion.js';
+import { injectOrrery } from './orrery/tokens.js';
 
 /** How long a teaching card stays on the glass. The token table owns the number (~6 s, owner demo). */
 export const SWARM_TEACHING_TTL_MS = SWARM_TEACHING_TTL_S * 1000;
@@ -160,32 +161,37 @@ const CARD_CSS = `
 #sf-teach-lane { position: fixed; left: calc(var(--sf-hud-edge, 20px) + var(--sf-safe-inset-x, 0px));
   top: var(--sf-speaker-top, 218px); z-index: 14; display: flex; flex-direction: column;
   align-items: flex-start; pointer-events: none; }
-.sf-teach { display: flex; flex-direction: column; gap: 3px; box-sizing: border-box;
-  width: min(300px, calc(100vw - 40px)); padding: 7px 12px 8px 11px;
-  border-left: 2px solid var(--dp-lamp, #f2b950);
-  background: linear-gradient(90deg, rgb(8 10 14 / .86) 0%, rgb(8 10 14 / .58) 78%, transparent 100%);
+.sf-teach { display: flex; flex-direction: column; gap: 4px; box-sizing: border-box;
+  width: min(304px, calc(100vw - 40px)); padding: 10px 14px 10px 12px;
+  border: 1px solid rgb(255 255 255 / .12); border-left: 3px solid var(--dp-lamp, #f2b950);
+  border-radius: 2px 8px 8px 2px;
+  background: var(--dp-fin-sheen), rgb(11 13 18 / .92);
+  box-shadow: var(--dp-fin-plate);
   color: var(--dp-ink, #e8e2d4);
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
-  text-shadow: 0 1px 3px rgb(4 6 9 / .92); }
-.sf-teach--out { opacity: 0; transition: opacity .18s ease-out; }
-.sf-teach__kicker { font-weight: 600; font-size: 12px; line-height: 1.15; letter-spacing: .10em;
-  text-transform: uppercase; font-variant-caps: small-caps; color: var(--dp-ink-dim, #b7b4a6); }
+  font-synthesis: none; font-variant-numeric: tabular-nums;
+  text-shadow: var(--dp-fin-ink-drop); }
+.sf-teach--out { opacity: 0; transform: translateX(-6px);
+  transition: opacity var(--dp-d-pop, 180ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)),
+    transform var(--dp-d-pop, 180ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
+.sf-teach__kicker { font-weight: 600; font-size: 12px; line-height: 1.15; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--dp-lamp-hot, #ffd98c); }
 .sf-teach__kicker:empty { display: none; }
 .sf-teach__title { font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
-  font-weight: 700; font-size: 15px; line-height: 1.15; color: var(--dp-ink, #e8e2d4); }
+  font-weight: 700; font-size: 15px; line-height: 1.15; color: #ffffff; }
 .sf-teach__title:empty { display: none; }
-.sf-teach__line { font-weight: 550; font-size: 13px; line-height: 1.3; color: var(--dp-ink, #e8e2d4); }
+.sf-teach__line { font-weight: 500; font-size: 13px; line-height: 1.35; color: var(--dp-ink, #e8e2d4); }
 .sf-teach__detail { font-weight: 500; font-size: 12px; line-height: 1.28; color: var(--dp-phos, #dfeeff); }
 .sf-teach__detail:empty { display: none; }
 @media (max-width: 760px) {
   #sf-teach-lane { top: auto; bottom: max(262px, 31vh); left: calc(12px + var(--sf-safe-inset-x, 0px)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sf-teach--out { transition: none; }
+  .sf-teach--out { transition: none; transform: none; }
 }
-html.sf-reduce-motion .sf-teach--out { transition: none; }
+html.sf-reduce-motion .sf-teach--out { transition: none; transform: none; }
 @media (forced-colors: active) {
-  .sf-teach { background: Canvas; color: CanvasText; border-left-color: Highlight; text-shadow: none; }
+  .sf-teach { background: Canvas; color: CanvasText; border-color: CanvasText; border-left-color: Highlight; box-shadow: none; text-shadow: none; }
 }
 `;
 
@@ -224,6 +230,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
   }
 
   if (!doc.getElementById('sf-teach-css') && doc.head) {
+    try { injectOrrery(doc); } catch (_) { /* shim documents stay safe */ }
     const style = doc.createElement('style');
     style.id = 'sf-teach-css';
     style.textContent = CARD_CSS;
