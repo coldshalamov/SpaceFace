@@ -89,6 +89,7 @@ const DODGE_WINDUP_TICKS = { light: 6, medium: 18 };
 const DODGE_COOLDOWN_TICKS = { light: 240, medium: 120 };
 
 const EMPTY = Object.freeze([]);
+const HAZARD_GAP_SCRATCH = new WeakMap();
 
 function finite(v, d = 0) { return Number.isFinite(v) ? v : d; }
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -160,6 +161,7 @@ export class PackBrain {
     this.flightSum = new Float64Array(64 * 5); // x, z, vx, vz, n
     this.bodies = [];
     this.hazardScratch = [];
+    HAZARD_GAP_SCRATCH.set(this, { gaps: new Float64Array(HAZARD_SLOTS), epoch: 0 });
     this.interest = new Float32Array(CONTEXT_SLOTS);
     this.danger = new Float32Array(CONTEXT_SLOTS);
     this.choice = { x: 1, z: 0, danger: 0, interest: 0 };
@@ -358,6 +360,9 @@ export class PackBrain {
   }
 
   _refreshHazards(state, rec, tick) {
+    const gapScratch = HAZARD_GAP_SCRATCH.get(this);
+    gapScratch.epoch = (gapScratch.epoch + 1) >>> 0;
+    let gapEpoch = gapScratch.epoch;
     rec.hzTick = tick;
     rec.hzCount = 0;
     const hash = state.spatialHash;
@@ -368,7 +373,11 @@ export class PackBrain {
     hash.queryRadius(e.pos.x, e.pos.z, HAZARD_QUERY_WU, scratch);
     // keep the nearest HAZARD_SLOTS solid non-ship bodies
     const hz = rec.hz;
+    const gaps = gapScratch.gaps;
     let count = 0;
+    let dirty = -2; // all slots on the first overflow; -1 means every cached gap is current
+    let gapX; let gapZ;
+    let worst = -1; let worstGap = -Infinity;
     for (let i = 0; i < scratch.length; i++) {
       const b = scratch[i];
       if (!b || b === e || b.alive === false || !b.pos || b.collides === false) continue;
@@ -394,14 +403,29 @@ export class PackBrain {
         hz[count * 3] = cx; hz[count * 3 + 1] = cz; hz[count * 3 + 2] = r;
         count++;
       } else {
-        // replace the farthest kept hazard
-        let worst = -1; let worstGap = gap;
-        for (let k = 0; k < HAZARD_SLOTS; k++) {
-          const kx = hz[k * 3] - e.pos.x; const kz = hz[k * 3 + 1] - e.pos.z;
-          const kg = Math.sqrt(kx * kx + kz * kz) - hz[k * 3 + 2];
-          if (kg > worstGap) { worstGap = kg; worst = k; }
+        // A nested refresh may have reused the private gaps for another record.
+        if (gapEpoch !== gapScratch.epoch || gapX !== e.pos.x || gapZ !== e.pos.z) {
+          dirty = -2; gapX = e.pos.x; gapZ = e.pos.z; gapEpoch = gapScratch.epoch;
         }
-        if (worst >= 0) { hz[worst * 3] = cx; hz[worst * 3 + 1] = cz; hz[worst * 3 + 2] = r; }
+        if (dirty !== -1) {
+          worst = -1; worstGap = -Infinity;
+          for (let k = 0; k < HAZARD_SLOTS; k++) {
+            let kg = gaps[k];
+            if (dirty === -2 || k === dirty) {
+              // Read back the Float32 slots: the candidate's unrounded gap is not equivalent.
+              const kx = hz[k * 3] - e.pos.x; const kz = hz[k * 3 + 1] - e.pos.z;
+              kg = Math.sqrt(kx * kx + kz * kz) - hz[k * 3 + 2];
+              gaps[k] = kg;
+            }
+            // Strict comparison retains the first maximum and ignores NaN gaps.
+            if (kg > worstGap) { worstGap = kg; worst = k; }
+          }
+          dirty = -1;
+        }
+        if (worstGap > gap) {
+          hz[worst * 3] = cx; hz[worst * 3 + 1] = cz; hz[worst * 3 + 2] = r;
+          dirty = worst;
+        }
       }
     }
     rec.hzCount = count;
