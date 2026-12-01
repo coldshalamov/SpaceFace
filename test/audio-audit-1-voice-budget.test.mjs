@@ -159,3 +159,18 @@ test('the played one-shot carries a real ±4% detune, not a fixed waveform', () 
       `detune ${cents} must stay inside ±${PITCH_SPREAD_CENTS.toFixed(1)} cents`);
   }
 });
+
+test('the incoming-mass tell plays a warning, once per window', () => {
+  const h = boot();
+  const heard = () => h.rt.voices.filter((v) => v.recipeId === 'sfx_ui_alert' && !v.loop);
+  // The real payload tacticalAI.emitIncomingMassCue sends: no targetId, kind engine_flare,
+  // phase incoming_mass, 24 ticks. It used to reach the ear as nothing at all.
+  h.bus.emit('ai:telegraph', { entityId: 9, kind: 'engine_flare', phase: 'incoming_mass', durationTicks: 24, tick: 1 });
+  assert.equal(heard().length, 1, 'an inbound body must speak');
+  h.bus.emit('ai:telegraph', { entityId: 9, kind: 'engine_flare', phase: 'incoming_mass', durationTicks: 24, tick: 1 });
+  assert.equal(heard().length, 1, 'a second receipt inside the 0.8 s window must not stack');
+  h.state.simTime += 0.9;
+  h.state.tick += 54;
+  h.bus.emit('ai:telegraph', { entityId: 9, kind: 'engine_flare', phase: 'incoming_mass', durationTicks: 24, tick: 55 });
+  assert.equal(heard().length, 2, 'the next window warns again');
+});

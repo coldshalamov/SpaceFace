@@ -81,6 +81,7 @@ const SHOW_ROUTE = Object.freeze([
   { leg: 'swarm', event: 'Line snap', emitter: 'tether:break → masslineInstrument break', recipe: 'sfx.tetherSnap', sample: 'tether_snap', gain: 0.92, minIntervalS: 0.12, cap: 0 },
   { leg: 'swarm', event: 'Boost', emitter: 'ship:boostStart → audioSystem handler', recipe: 'sfx_boost_whoosh', sample: 'boost_whoosh', gain: 0.35, minIntervalS: 0, cap: 0 },
   { leg: 'swarm', event: 'Alert: shield down', emitter: 'combat:shieldBreak (player) → audioSystem', recipe: 'sfx_shield_blowout_alarm', sample: 'ui_alert', gain: 0.8, minIntervalS: 0, cap: 0 },
+  { leg: 'swarm', event: 'Alert: incoming mass', emitter: 'tacticalAI.emitIncomingMassCue → ai:telegraph {phase: incoming_mass}', recipe: 'sfx_ui_alert', sample: 'ui_alert', gain: 0.32, minIntervalS: 0.8, cap: 0 },
   { leg: 'swarm', event: 'Boss arrival', emitter: 'swarmJuice._slamCues heavy → swarm.slamStinger', recipe: 'sfx_moment_stinger', sample: 'ui_mission', gain: 0.85, minIntervalS: 0.5, cap: 0 },
   { leg: 'swarm', event: 'Boss death', emitter: 'swarmJuice._publishBossHp → audio:cue moment.stinger', recipe: 'sfx_moment_stinger', sample: 'ui_mission', gain: 0.9, minIntervalS: 0.5, cap: 0 },
   { leg: 'swarm', event: 'Run Over plate', emitter: 'ui/screens/crucible.js onShow → cue(open)', recipe: 'sfx_ui_open', sample: 'ui_open', gain: 0.6, minIntervalS: 0, cap: 0 },
