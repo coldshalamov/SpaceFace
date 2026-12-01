@@ -382,6 +382,9 @@ export const dockingCorridor = {
       publicReadout.proxyId = readout.proxyId;
       publicReadout.phase = readout.phase;
       publicReadout.berth = readout.berth;
+      // POLISH-2: the cradle's approach preview fades in with the berth in range, so the mirrored
+      // readout carries the distance the sim already classified (it was sim-only before).
+      publicReadout.distToBerth = readout.distToBerth;
       // The cradle's own-motion read consumes the same gates truth the sim classified with:
       // lane membership + speed + heading, normalized against the capture gate (speed01).
       publicReadout.speed = readout.speed;

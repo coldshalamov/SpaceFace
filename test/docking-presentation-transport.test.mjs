@@ -32,6 +32,10 @@ test('canonical docking owner reaches default worker view and clears across repl
     }
     let view=await transport();
     assert.ok(view?.rows.some(r=>r.stationId==='dock-projection-test'));
+    // POLISH-2: the approach preview fades with the berth in range, so the distance the sim
+    // classified travels with the readout (it used to stop at the sim boundary).
+    assert.equal(view.readout.distToBerth, state.dockingCorridor.distToBerth);
+    assert.ok(Number.isFinite(view.readout.distToBerth) && view.readout.distToBerth > 0);
     const row=view.rows.find(r=>r.stationId==='dock-projection-test');
     assert.equal('primitives' in row,false);
     assert.equal(buildDockApproachLayout(row,{}).live,true);
