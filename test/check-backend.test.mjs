@@ -21,6 +21,7 @@ function fakeReport(change = () => {}) {
       killFacts: { latencyMs: { p95: 0 }, wallLatencyMs: { p95: 50 } },
       programs: { afterVeil: 4, onGlass: { programs: 0 } },
       bodies: { shipsSeen: 37, shipsInWindow: 37, shipsLateReal: 10, standInsOnScreen: 1 },
+      texturesLate: { bodies: 0, worstPerFrame: 0, worstFrames: 0 },
       rounds: { fight: { frameCapSeen: [30], dynResMin: 1 } },
     },
   };
@@ -45,6 +46,7 @@ function fakeBudgets() {
       programsAfterVeil: { direction: 'lower', budget: 4, tolerancePct: 0, toleranceAbs: 2 },
       programsOnGlass: { direction: 'exact', budget: 0 },
       bodiesLate: { direction: 'lower', budget: 10, tolerancePct: 25, toleranceAbs: 3 },
+      texturesLate: { direction: 'exact', budget: 0 },
       standIns: { direction: 'lower', budget: 1, tolerancePct: 0, toleranceAbs: 1 },
       frameCapSeen: { direction: 'single', budget: null },
       dynResMin: { direction: 'exact', budget: 1 },
@@ -88,6 +90,7 @@ test('the rules that allow no noise fail on any change', () => {
     [(r) => { r.analysis.rounds.fight.dynResMin = 0.8; }, /dynResMin: budget exactly 1, measured 0.8/],
     [(r) => { r.analysis.clock.spreadMs.max = 16.7; }, /worldClockSpreadMaxMs: budget exactly 0, measured 16.7/],
     [(r) => { r.analysis.programs.onGlass.programs = 1; }, /programsOnGlass: budget exactly 0, measured 1/],
+    [(r) => { r.analysis.texturesLate.bodies = 2; }, /texturesLate: budget exactly 0, measured 2/],
     [(r) => { r.errors = [{ text: 'boom' }]; }, /errors: budget exactly 0, measured 1/],
   ];
   for (const [change, message] of cases) {
