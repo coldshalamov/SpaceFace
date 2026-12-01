@@ -44,3 +44,11 @@ Write `.devshots/director/marathon/FRAME-QA-5.REPORT.md`, holding:
 ## Rules
 - Do not edit code. You may write only your report and your capture output.
 - Never write the word "demo".
+
+## Continue (lead, 2026-12-01 10:10)
+Your first run started the capture and then ended its turn while waiting, so no report was written. **Do NOT start a new
+capture.** The capture that run started (pid 30864) is still running.
+1. Wait for it with ONE blocking shell command, so your turn does not end while you wait:
+   `until [ -f .devshots/director/marathon/frame-qa-5/swarm/summary.txt ]; do sleep 20; done; ls .devshots/director/marathon/frame-qa-5/swarm/frames | wc -l`
+   If after 20 minutes there is still no `summary.txt`, use whatever frames exist under that folder.
+2. Then do step 2 onward: look at the frames and write the report. Write the report file before your turn ends.
