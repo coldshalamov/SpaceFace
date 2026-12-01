@@ -125,8 +125,8 @@ test('the rendered sheet prints the comparison caption and the strength line und
   assert.ok(level, 'the Adventure trio shares a trait');
   assert.match(html, new RegExp(`data-sfs-stat="${level.id}"[^>]*data-sfs-level="1"`),
     `${level.id} is marked level`);
-  assert.match(html, new RegExp(`data-sfs-stat="${level.id}"[^>]*>[\\s\\S]*?<span class="sfs__num">\u2013</span>`),
-    `${level.id} prints a level dash, not a fake number`);
+  assert.match(html, new RegExp(`data-sfs-stat="${level.id}"[^>]*>[\\s\\S]*?<span class="sfs__num is-word">level</span>`),
+    `${level.id} says level, not a fake number or a minus sign`);
 });
 
 test('both doors read the role word and the strength line from the one starter list', () => {

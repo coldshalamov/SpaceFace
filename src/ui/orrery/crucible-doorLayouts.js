@@ -197,6 +197,8 @@ ${PF} .sf-play-ship__sheet .sfs__stat { border-bottom-color:rgb(255 255 255 / .1
 ${PF} .sf-play-ship__sheet .sfs__name { color:rgb(255 255 255 / .62); font-size:12px; }
 ${PF} .sf-play-ship__sheet .sfs__num { color:#ffffff; font-family:var(--dp-face-read, "Instrument Sans", sans-serif);
   font-weight:600; font-variant-numeric:tabular-nums; }
+${PF} .sf-play-ship__sheet .sfs__num.is-word { font-size:12px; letter-spacing:.08em; text-transform:uppercase;
+  color:rgb(255 255 255 / .6); }
 ${PF} .sf-play-ship__sheet .sfs__pip { height:3px; background:rgb(255 255 255 / .14); }
 ${PF} .sf-play-ship__sheet .sfs__pip.is-lit { background:rgb(255 253 248); }
 ${PF} .sf-play-ship__sheet .sfs__meaning { display:none; }

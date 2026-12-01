@@ -126,7 +126,6 @@ export function shipSheetHtml(sheet, opts = {}) {
     const deltaCls = delta && delta.tone !== 'same' ? ` is-${delta.tone}` : '';
     const deltaAria = deltaText ? ` Now ${tenthsWord(delta.afterTenths)} of 10, ${signedTenths(delta.delta)}.` : '';
     const level = stat.level === true;
-    const valueText = level ? '\u2013' : String(stat.value);
     const label = level
       ? `${stat.label} level with the other two. ${stat.meaning}${deltaAria}`
       : `${stat.label} ${stat.value} of 10.${scaleAria} ${stat.meaning}${deltaAria}`;
@@ -139,7 +138,7 @@ export function shipSheetHtml(sheet, opts = {}) {
         (compact ? '' : 'tabindex="0" ') +
         `aria-label="${escapeHtml(label)}">` +
         `<span class="sfs__name">${escapeHtml(stat.label)}</span>` +
-        `<span class="sfs__val"><span class="sfs__num">${valueText}</span>` +
+        `<span class="sfs__val"><span class="sfs__num${level ? ' is-word' : ''}">${level ? 'level' : stat.value}</span>` +
           `${deltaText ? `<i class="sfs__delta${deltaCls}">${escapeHtml(deltaText)}</i>` : ''}</span>` +
         pipRow(stat, delta) +
       `</li>`
