@@ -179,6 +179,20 @@ function seedStoryRewardShot(state, kind) {
   }
 }
 
+/** POLISH-2: the risk gauge's end-stop shot needs a routine-tier offer; the board snapshot happens
+ *  to post none. Rebuild the board's slots from the snapshot every shot so the override never leaks
+ *  into another picture. */
+function seedRiskScaleShot(state, kind) {
+  const board = state.missions && state.missions.boards && state.missions.boards.station_helios;
+  if (!board) return;
+  const slots = structuredClone(BENCH_HELIOS_BOARD.slots);
+  if (kind === 'routine' && slots[0]) {
+    slots[0].riskTier = 0;
+    if (slots[0].economyTerms) slots[0].economyTerms.riskTier = 0;
+  }
+  board.slots = slots;
+}
+
 /** `lawFine: 'offered'` docks a wanted pilot: a lawful Helios berth, a heat tier the law asks about,
  *  and the production law owner's own assessment on the real `dock:docked` payload. The desk is
  *  mounted by createStationApp from state.lawSecurity.fineOffer, so the fixture is state only. */
@@ -1491,6 +1505,9 @@ async function goto(rawId) {
       seedStoryRewardShot(state, shot.story || null);
       // A `lawFine` station shot docks a wanted pilot over the law owner's own fine on the counter.
       if (shot.lawFine) seedLawFineShot(state, bus); else unseedLawFineShot(state);
+      // POLISH-2: a routine-tier offer for the risk-gauge shot. The board snapshot happens to post
+      // none, and a routine job is where the scale used to print its first stop twice.
+      seedRiskScaleShot(state, shot.risk || null);
       // `impound: 'lot' | 'ransom'` opens Shipworks over the impound lot's attendant desk (tools/ui-bench-impound.js).
       seedImpoundShot(state, bus, screenMemory, shot.impound || null);
       // X-03 visual fixture: ?fitOfferDefId=<id> stamps the named-module hint so the yard row

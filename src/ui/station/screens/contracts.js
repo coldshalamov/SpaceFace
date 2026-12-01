@@ -473,6 +473,8 @@ function finalDispositionDossierHtml(mission, filing, options = {}) {
 // (baseline 86) sit under the arc's ends (71) instead of level with them.
 const CT_STAND = { cx: 264, cy: 106, r: 46, half: 40, keyY: 86, labelY: 86, labelL: 232, labelR: 314, flatY: 50 };
 const CT_STAND_COMPACT = { cx: 192, cy: 88, r: 40, half: 40, keyY: 63, labelY: 63, labelL: 158, labelR: 226, flatY: 40 };
+/** The risk track's two end stops, the range a reading is placed against. */
+const RISK_SCALE_ENDS = Object.freeze({ left: 'ROUTINE', right: 'SEVERE' });
 
 /**
  * The consequences as instruments of light (ORRERY §3.2: a quantity is an arc or a scale): RISK
@@ -504,9 +506,18 @@ export function consequenceScalesSvg(m, state, { compact = false } = {}) {
   for (let i = 0; i <= 5; i += 1) { const x = rx0 + ((rx1 - rx0) * i) / 5; ticks += `M ${f(x)} ${ry - 4} L ${f(x)} ${ry + 5} `; }
   out += `<path class="orr-core orr-ct-scale__tick" d="${ticks}" stroke-width="1"/>`;
   out += `<g class="orr-ct-scale__blade${high ? ' is-high' : ''}"><rect x="${f(rxc - 5)}" y="${ry - 11}" width="10" height="22" opacity=".16"/><rect x="${f(rxc - 2)}" y="${ry - 9}" width="4" height="18"/></g>`;
-  // the reading rides above its own cursor tick, never in a column 150px away
-  out += `<text class="orr-ct-scale__word" x="${f(rxc)}" y="${ry - 12}" text-anchor="middle">${escapeHtml(String(RISK_LABEL[r] || '').toUpperCase())}</text>`;
-  if (!compact) out += `<text class="orr-ct-scale__end" x="${rx0}" y="${ry + 20}" text-anchor="start">ROUTINE</text><text class="orr-ct-scale__end" x="${rx1}" y="${ry + 20}" text-anchor="end">SEVERE</text>`;
+  // the reading rides above its own cursor tick, never in a column 150px away.
+  // POLISH-2: at either end stop the reading IS that end's caption ("ROUTINE" directly above
+  // "ROUTINE" read as a duplication glitch). The blade parked on the stop and the caption name it,
+  // so the word is printed only where it adds a value the scale does not already say.
+  const reading = String(RISK_LABEL[r] || '').toUpperCase();
+  const atLeftStop = !compact && Math.abs(rxc - rx0) < 0.5 && reading === RISK_SCALE_ENDS.left;
+  const atRightStop = !compact && Math.abs(rxc - rx1) < 0.5 && reading === RISK_SCALE_ENDS.right;
+  if (!atLeftStop && !atRightStop) out += `<text class="orr-ct-scale__word" x="${f(rxc)}" y="${ry - 12}" text-anchor="middle">${escapeHtml(reading)}</text>`;
+  if (!compact) {
+    out += `<text class="orr-ct-scale__end" x="${rx0}" y="${ry + 20}" text-anchor="start">${RISK_SCALE_ENDS.left}</text>`
+      + `<text class="orr-ct-scale__end" x="${rx1}" y="${ry + 20}" text-anchor="end">${RISK_SCALE_ENDS.right}</text>`;
+  }
   // standing: the gauge's skeleton — centre tick, end ticks, key and labels; the halves arrive as DOM
   const P = compact ? CT_STAND_COMPACT : CT_STAND;
   const [ccx0, ccy0] = polar(P.cx, P.cy, P.r - 5, 0);

@@ -145,6 +145,9 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'station-shipworks-ransom', screen: 'station', tab: 'shipworks', backdrop: 'shell', impound: 'ransom' },
   { id: 'station-industry', screen: 'station', tab: 'industry', backdrop: 'shell' },
   { id: 'station-contracts', screen: 'station', tab: 'contracts', backdrop: 'shell' },
+  // POLISH-2: a routine-tier job (the board snapshot posts none), where the risk scale's reading
+  // used to land directly above its own "ROUTINE" end stop.
+  { id: 'station-contracts-routine', screen: 'station', tab: 'contracts', backdrop: 'shell', risk: 'routine' },
   { id: 'station-factions', screen: 'station', tab: 'factions', backdrop: 'shell' },
   { id: 'station-bar', screen: 'station', tab: 'bar', backdrop: 'shell' },
   { id: 'manifest', screen: 'manifest', backdrop: 'shell' },
