@@ -240,6 +240,10 @@ try {
   // frame: one error drain per render, with a ring of that render's draws (cheap, default).
   // perdraw: getError around every draw — exact, and the only mode that names the draw itself.
   if (!PLAIN) await page.addInitScript({ content: `(${installGlDrawErrorObserver.toString()})({ mode: '${MODE}' });` });
+  // Route parity with scripts/check-game-playable.mjs: the acceptance run marks the opening
+  // cinematic as seen, so it boots straight to the menu. A probe that watches the cinematic
+  // instead boots into a different state and cannot claim it covers that route.
+  await page.addInitScript(() => { try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch (_) {} });
   markPhase('load');
   await page.goto(server.baseUrl, { waitUntil: 'domcontentloaded', timeout: 180_000 });
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 90_000 });

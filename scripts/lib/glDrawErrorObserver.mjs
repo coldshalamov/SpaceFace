@@ -410,6 +410,9 @@ export function installGlDrawErrorObserver() {
       programs.push({
         program: info.id,
         name: draw.threeName || (programName(renderer, draw.program)?.name ?? null),
+        // The cache key spells out the light census the program was linked for (…,numSpotShadows,…).
+        // A program that expects a shadow sampler while the live state has none is the refused draw.
+        cacheKey: programName(renderer, draw.program)?.cacheKey ?? null,
         samplers: info.samplers,
         collisions: collisionsFor(info.samplers),
         sourceSamplers: info.sourceSamplers,
