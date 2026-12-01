@@ -250,9 +250,9 @@ const COMPOSITE_FRAG = /* glsl */`
   ${NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL}
   void main() {
     vec4 distortion = texture2D(tDistortion, vUv);
-    // DistortionField stores signed offsets in LDR RG around a 0.5 neutral
-    // midpoint. The blue envelope masks the black (inactive) clear pixels.
-    vec2 warp = (distortion.xy * 2.0 - 1.0)
+    // DistortionField stores signed UV offsets in half-float RG.
+    // The blue envelope masks inactive clear pixels.
+    vec2 warp = distortion.xy
       * step(1e-5, distortion.z) * uDistortion;
     vec2 uv = clamp(vUv + warp, vec2(0.0), vec2(1.0));
     vec3 scene = sampleSpaceIllustratedScene(tScene, uv);
@@ -356,7 +356,7 @@ export class SpaceRenderGraph {
     this.atmosphere = null;
     this._atmosphereCamera = null;
     this._rendererClearColorScratch = new THREE.Color();
-    this._distortionNeutralClear = new THREE.Color(0.5, 0.5, 0);
+    this._distortionNeutralClear = new THREE.Color(0, 0, 0);
     this.setOptions({});
     this._allocate();
   }
@@ -924,7 +924,7 @@ export class SpaceRenderGraph {
     }
     const dw = Math.max(1, rw >> 1);
     const dh = Math.max(1, rh >> 1);
-    this.distortionTarget = ldrTarget(dw, dh, false);
+    this.distortionTarget = hdrTarget(dw, dh, false, 0);
     this.distortionTarget.texture.name = 'SpaceRenderGraph:Distortion';
     if (this.atmosphere) this.atmosphere.setSize(rw, rh);
   }

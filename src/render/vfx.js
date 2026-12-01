@@ -379,6 +379,7 @@ import {
 } from './masslineLatchRim.js';
 import { createPowerPreview } from './powerPreview.js';
 import { PowerFx, createPowerFxPrecompileGroup } from './vfx/kit/powerFx.js';
+import { applyPowerLight, hasPowerDeck } from './vfx/kit/powerVisualShared.js';
 import { ShipMarkers } from './vfx/kit/shipMarkers.js';
 import { powerHeld, powerPreviewPlan } from '../data/powerPreview.js';
 import {
@@ -10235,7 +10236,7 @@ export const vfx = {
     // The blast is drawn by the VFX kit (vfx/kit/powerFx.js bomb): one-frame flash, a room-lighting
     // light, a fireball that cools into soot, a shock front, sparks and chips. It replaces the
     // compact flash card, the shove sheets and the staged structural impact that read as a puff.
-    this._ensurePowerFx()?.bomb(p.pos.x, p.pos.z, Math.max(4, Number(p.radius) || 12), p.id ?? p.ownerId, { shoves: p.shoves });
+    this._ensurePowerFx()?.bomb(p.pos.x, p.pos.z, Math.max(4, Number(p.radius) || 12), p.id ?? p.ownerId, { shoves: p.shoves, hostRadius: p.hostRadius, velocity: p.hostVelocity });
   },
 
 
@@ -11682,10 +11683,27 @@ export const vfx = {
     layer.noteSilhouette(mark, this._causeNow());
   },
 
+  _setPowerLight(key, source) {
+    const poolKey = `power:${key}`;
+    let slot = this._findSustainedEventLight(poolKey);
+    slot = slot || this._claimEventLightSlot(1, poolKey);
+    if (!slot) return false;
+    const accessibility = resolveVfxAccessibilityProfile(this.state && this.state.settings);
+    const scratch = this._powerLightLocal || (this._powerLightLocal = { x: 0, z: 0 });
+    const localize = this._powerLightLocalize || (this._powerLightLocalize = (x,z,out) => this._toLocalXZ(x,z,out));
+    applyPowerLight(slot.obj, source, localize, EVENT_LIGHT_GAIN * accessibility.eventLightPeakScale, scratch);
+    slot.intensity = slot.peak = Math.max(0, source.intensity) * accessibility.eventLightPeakScale;
+    slot.decay = slot.t = 0; slot.sustained = true; slot.admissionPriority = 1;
+    return true;
+  },
+
   _ensurePowerFx() {
     if (this._powerFx || !this._scene || typeof this._scene.add !== 'function') return this._powerFx || null;
     this._powerFx = new PowerFx(this._scene, {
       toLocal: (x, z, out) => this._toLocalXZ(x, z, out),
+      foundryDeck: () => hasPowerDeck({ host: {} }, this.state),
+      setPowerLight: (key, source) => this._setPowerLight(key, source),
+      releasePowerLight: (key) => this._retireEventLightSlot(this._findSustainedEventLight(`power:${key}`)),
       // Through the light director like every other event light (kind 'impact', values authored here).
       flashLight: (pos, color, peak, decay, dist, priority) => this._eventLight(pos, 'impact', { color, peak, decay, distance: dist, priority }),
       distortion: (spec) => { const d = this._weaponPresenter && this._weaponPresenter.distortion; if (d) d.spawn(spec); },
@@ -11814,7 +11832,7 @@ export const vfx = {
     })));
     if (this._fieldGeom) {
       const pp = this._playerPos();
-      this._fieldGeom.glowRead(reads, this.state && this.state.playerId, pp.x, pp.z);
+      this._fieldGeom.glowRead(reads, this.state && this.state.playerId, pp.x, pp.z, this._powerFx?.castFields);
     } else {
       for (const r of reads) r.active = false;
     }

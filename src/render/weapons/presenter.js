@@ -872,8 +872,8 @@ export class WeaponVfxPresenter {
         for (let i = 0; i < active.length && live < cap; i++) {
           const rec = active[i];
           if (!rec || rec.kind !== FIELD_KINDS.WELL) continue;
-          const radius = rec.distortionRadius;
-          const strength = rec.distortionStrength;
+          const radius = rec.radius;
+          const strength = rec.distortionStrength ?? rec.strength ?? 1;
           if (!(radius > 0) || !(strength > 0)) continue;
           const local = this.toLocalXZ(rec.center.x, rec.center.z, this._wellLocal);
           const s = slots[live];
@@ -882,7 +882,9 @@ export class WeaponVfxPresenter {
           s.y = WELL_DISTORTION_Y;
           s.z = local.z;
           s.radius = radius;
-          s.strength = wellDistortionGpuStrength(radius, strength);
+          s.strength = 1;
+          s.mode = 1;
+          s.maxPixels = 12;
           s.life = Infinity;
           s.age = 0;
           live++;

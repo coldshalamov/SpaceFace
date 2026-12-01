@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { PowerFx, createPowerFxPrecompileGroup } from '../src/render/vfx/kit/powerFx.js';
+import { PULL_LOOK, pullLensOffsetPx } from '../src/render/vfx/kit/powerPull.js';
+import { DistortionField } from '../src/render/weapons/distortionField.js';
+import { WeaponVfxPresenter } from '../src/render/weapons/presenter.js';
+import { applyPowerLight } from '../src/render/vfx/kit/powerVisualShared.js';
+
+function fixture(count = 1) {
+  const scene = new THREE.Scene(), lights = new Map();
+  const bodies = Array.from({length: count}, (_,i) => ({id:i+2, type:'ship', alive:true, radius:6,
+    pos:{x:Math.cos(i*2.399963)*120,z:Math.sin(i*2.399963)*120},vel:{x:0,z:0}}));
+  const field = {id:'pull-a',kind:'well',center:{x:0,z:0},radius:190,strength:240};
+  const state = {tick:0,simTime:0,playerId:1,entityList:bodies,entities:new Map(bodies.map(b=>[b.id,b])),
+    fields:{active:[]}, settings:{}, render:{}};
+  const fx = new PowerFx(scene, {setPowerLight(key,spec){
+    let light=lights.get(key);if(!light){light=new THREE.PointLight();lights.set(key,light);scene.add(light);}
+    applyPowerLight(light,spec);return true;
+  },releasePowerLight(key){const light=lights.get(key);light?.removeFromParent();lights.delete(key);}});
+  fx.update(0,state);fx.onFieldDeployed({...field,fieldId:field.id},state);state.fields.active.push(field);
+  function step(tick){state.tick=tick;state.simTime=tick/60;fx.update(1/60,state);}
+  return {scene,lights,bodies,field,state,fx,step};
+}
+
+test('P4: Pull builds on the real pooled owner without a GPU or simulation writes',()=>{
+  const f=fixture(50),before=JSON.stringify(f.state.entityList);
+  f.step(1);
+  const mockRenderer={compile(scene){let count=0;scene.traverse(node=>{
+    if(!node.isMesh)return;assert.ok(node.geometry);assert.ok(node.material);count++;
+  });return count;}};
+  assert.ok(mockRenderer.compile(f.scene)>=3);
+  assert.equal(JSON.stringify(f.state.entityList),before);
+  assert.equal(f.lights.size,1);assert.equal([...f.lights.values()][0].color.getHex(),0xd9c8ff);
+  assert.equal([...f.lights.values()][0].distance,190);
+  f.fx.dispose();assert.equal(f.lights.size,0);
+});
+
+test('P4: lens takes the live field radius and limits the radial edge offset to 12 output pixels',()=>{
+  const field=new DistortionField({capacity:1});
+  const owner=Object.create(WeaponVfxPresenter.prototype);
+  owner.wellDistortion=field;owner.state={simTime:.5,fields:{active:[{id:1,kind:'well',radius:213,
+    distortionRadius:70,distortionStrength:240,center:{x:12,z:34}}]}};
+  owner._wellLocal={x:0,z:0};owner.toLocalXZ=(x,z,out)=>Object.assign(out,{x,z});owner._a11y=()=>({});
+  owner._syncWellDistortion();
+  assert.equal(field.mesh.count,1);assert.equal(field.radius.getX(0),213);assert.equal(field.shape.getX(0),1);
+  assert.equal(field.shape.getY(0),12);assert.equal(pullLensOffsetPx(0),0);assert.equal(pullLensOffsetPx(.5),3);
+  assert.equal(pullLensOffsetPx(1),12);assert.equal(pullLensOffsetPx(2),12);
+  const before=field.material.uniforms.uResolution.value.clone();
+  field.mesh.onBeforeRender({getDrawingBufferSize(out){out.set(2560,1440);}});
+  assert.notDeepEqual(field.material.uniforms.uResolution.value,before);
+  assert.deepEqual(field.material.uniforms.uResolution.value.toArray(),[2560,1440]);
+  field.dispose();
+});
+
+test('P4: all fifty accelerating bodies streak and a well has no more than 64 live debris motes',()=>{
+  const f=fixture(50);
+  for(const body of f.bodies){body.vel.x=-body.pos.x;body.vel.z=-body.pos.z;}
+  f.step(1);
+  const [A,V,,C]=f.fx.sparks.arrays;
+  let streaks=0;for(let i=0;i<f.fx.sparks.highWater;i++)if(C[i*4+3]===0)streaks++;
+  assert.equal(streaks,100,'two surface streaks on every accelerated body');
+  for(let tick=2;tick<=72;tick++){
+    f.step(tick);let motes=0;
+    for(let i=0;i<f.fx.sparks.highWater;i++)if(C[i*4+3]===4&&A[i*4+3]<=f.fx.time&&A[i*4+3]+V[i*4+3]>f.fx.time)motes++;
+    assert.ok(motes<=64,`live debris=${motes} at tick ${tick}`);
+  }
+  assert.equal(f.lights.size,1);f.fx.dispose();
+});
+
+test('P4: source ramps in over .15 s and release emits only a .2 s light pulse',()=>{
+  const f=fixture();f.step(3);
+  const initial=[...f.lights.values()][0].intensity;f.step(9);
+  assert.ok([...f.lights.values()][0].intensity>initial);assert.equal(PULL_LOOK.rampS,.15);
+  const particles=f.fx.stats.particles,sheets=f.fx.stats.sheets;
+  f.state.fields.active=[];f.step(10);assert.equal(f.lights.size,1);
+  for(let t=11;t<=23;t++)f.step(t);
+  assert.equal(f.fx.stats.particles,particles);assert.equal(f.fx.stats.sheets,sheets);
+  assert.equal(f.lights.size,0);f.fx.dispose();
+});
+
+test('P4: existing post hook samples scene colour and existing cook warms the refraction program',()=>{
+  const bloom=readFileSync(new URL('../src/render/bloom.js',import.meta.url),'utf8');
+  const graph=readFileSync(new URL('../src/render/post/spaceRenderGraph.js',import.meta.url),'utf8');
+  const cook=readFileSync(new URL('../src/render/vfx.js',import.meta.url),'utf8');
+  assert.match(bloom,/attachDistortionProducers/);assert.match(bloom,/sceneUv \+ distortion.xy/);
+  assert.match(bloom,/distortionRtOpts = \{\s+type: THREE.HalfFloatType/);
+  assert.match(graph,/distortionTarget = hdrTarget/);
+  assert.match(cook,/const weaponDistortion = new DistortionField/);
+  assert.match(cook,/group.add\(weaponDistortion.mesh\)/);
+  const group=createPowerFxPrecompileGroup();
+  assert.ok(group.children.some(child=>child.name.includes('Spark')));
+  for(const child of group.children){child.geometry?.dispose();child.material?.dispose();}
+});

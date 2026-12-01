@@ -21,6 +21,7 @@ import {
   emitPinStakeReleased,
   emitPlowLaunchedPower,
   emitPullPower,
+  sustainPullPower,
   emitPullReleaseAfterglow,
   emitPullStreams,
   emitShoveEcho,
@@ -119,6 +120,31 @@ export class PowerFx {
     this._chargeSeenAt = new Map();
     this.activeStakes = new Map();
     this._plowPocket = [];
+    this._powerLights = new Map();
+  }
+
+  /** Retain one existing pooled source for a stable power instance. */
+  powerLight(key, spec) {
+    let source = this._powerLights.get(key);
+    if (!source) {
+      source = { x: 0, y: 12, z: 0, color: 0xffffff, intensity: 0, radius: 0, until: 0 };
+      this._powerLights.set(key, source);
+    }
+    source.x = spec.x; source.y = Number.isFinite(spec.y) ? spec.y : 12; source.z = spec.z;
+    source.color = spec.color; source.intensity = spec.intensity; source.radius = spec.radius;
+    source.until = Number.isFinite(spec.until) ? spec.until : this.time + 1 / 30;
+    return this.host.setPowerLight ? this.host.setPowerLight(key, source) : false;
+  }
+
+  releasePowerLight(key) {
+    this.host.releasePowerLight?.(key);
+    this._powerLights.delete(key);
+  }
+
+  _expirePowerLights() {
+    for (const [key, source] of this._powerLights) {
+      if (this.time >= source.until) this.releasePowerLight(key);
+    }
   }
 
   _toLocal(x, z) {
@@ -198,46 +224,7 @@ export class PowerFx {
     }
   }
 
-  _sustainWells(state) {
-    const list = state && state.fields && state.fields.active;
-    const t = this.time;
-    for (const w of this.wells.values()) w.alive = false;
-    if (Array.isArray(list)) {
-      for (let i = 0; i < list.length; i++) {
-        const f = list[i];
-        if (!f || f.kind !== 'well' || !f.center || !(f.radius > 0)) continue;
-        const w = this.wells.get(String(f.id));
-        if (!w) continue;
-        const l = this._toLocal(f.center.x, f.center.z);
-        w.x = l.x; w.z = l.z; w.R = f.radius; w.alive = true;
-      }
-    }
-    for (const [id, w] of this.wells) {
-      if (!w.alive) {
-        if (t - w.born < 0.5) continue;
-        emitPullReleaseAfterglow(this, w, t);
-        this.wells.delete(id);
-        continue;
-      }
-      if (this.reduced.motion) continue;
-      if (t >= w.nextRing) {
-        w.nextRing = t + 0.34; w.n++;
-        this._pullMotes(w.x, w.z, w.R, w.seed, 20000 + w.n * 64, this.budgetActive ? 24 : 42, t);
-      }
-      if (t >= (w.nextStream || 0)) {
-        w.nextStream = t + (this.budgetActive ? 0.56 : 0.44);
-        emitPullStreams(this, w.x, w.z, w.R, w.seed, w.n + 1, t, 0.72, this.budgetActive, this.reduced.motion);
-      }
-      if (t >= w.nextCore) {
-        w.nextCore = t + 0.14;
-        this._spark(w.x, 2.2, w.z, 0, 0, 0, t, 0.2, 10 + 4 * unit(w.seed, 300 + w.n), 6, 0, 0, 5, 4.5, 8.5, 2.5, 2, 5, SPARK_SHAPE.GLOW, SPARK_ADD);
-      }
-      if (t >= w.nextBody) {
-        w.nextBody = t + 0.15;
-        this._pullBodies(state, w, t);
-      }
-    }
-  }
+  _sustainWells(state) { sustainPullPower(this, state); }
 
   _pullBodies(state, w, t) {
     const list = state && state.entityList;
@@ -911,6 +898,7 @@ export class PowerFx {
   }
 
   clear() {
+    for (const key of this._powerLights.keys()) this.releasePowerLight(key);
     this.sparks.clear();
     if (this.sheets) this.sheets.clear();
     if (this.shells) {
@@ -990,6 +978,7 @@ export class PowerFx {
     this._sustainStakes(state);
     this._sustainPlow(state);
     this._energisedTrails(state);
+    this._expirePowerLights();
     const a = this.sparks.update(this.time, { reducedFlash: this.reduced.flash, budgetActive });
     const b = this.shells.update(this.time, { reducedFlash: this.reduced.flash });
     const c = this.sheets.update(this.time, { reducedMotion: this.reduced.motion, reducedFlash: this.reduced.flash, budgetActive });
@@ -1009,6 +998,7 @@ export class PowerFx {
   inspect() {
     return {
       time: this.time, ...this.stats,
+      powerLightCount: this._powerLights.size,
       sparkSlots: this.sparks.highWater,
       shellSlots: this.shells.highWater,
       sheetSlots: this.sheets.highWater,
@@ -1018,6 +1008,7 @@ export class PowerFx {
   }
 
   dispose() {
+    for (const key of this._powerLights.keys()) this.releasePowerLight(key);
     this.sparks.dispose();
     this.shells.dispose();
     this.sheets.dispose();

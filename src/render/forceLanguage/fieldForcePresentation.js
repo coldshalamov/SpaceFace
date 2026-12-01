@@ -390,11 +390,13 @@ export class FieldForcePresentation {
    * nearest. `level` follows the same ignition/release envelope as the surfaces and breathes
    * slowly while sustained (held steady in reduced motion). Read-only; fills `out` in place.
    */
-  glowRead(out,playerId=null,px=0,pz=0){
+  glowRead(out,playerId=null,px=0,pz=0,ownedPowerIds=null){
     for(const r of out)r.active=false;
     const motion=this.particleOptions.reducedMotion;
     for(const s of this.slots){
       if(s.id===null)continue;
+      // PowerFx retains the one source for a player cast; no second generic field light.
+      if(ownedPowerIds?.has(String(s.id)))continue;
       const kind=shapeOfFieldKind(s.kind),sig=fieldSignature(kind);
       if(!sig)continue;
       const env=sampleFieldLifecycle(this.time,s.born,s.release,FIELD_LIFECYCLES[kind],this._glowLife||(this._glowLife={}));
