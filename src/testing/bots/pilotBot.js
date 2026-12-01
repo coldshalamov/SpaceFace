@@ -512,7 +512,8 @@ export class PilotBot {
       const windowOpen = snapshot.hud.throwWindowOpen === true
         && (snapshot.hud.throwAimTargetId == null || snapshot.hud.throwAimTargetId === target.id);
       const mouthClosing = feedingMaw && mouth && Number.isFinite(mouth.remainingS) && mouth.remainingS < 0.35;
-      if (windowOpen || snapshot.tick >= this.ropeManualThrowTick || mouthClosing) {
+      const manualFallback = snapshot.tick >= this.ropeManualThrowTick && (!feedingMaw || mouth);
+      if (windowOpen || manualFallback || mouthClosing) {
         this.ropePhase = 'throwing';
         this.ropePhaseTick = snapshot.tick;
         return {

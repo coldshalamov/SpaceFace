@@ -55,3 +55,17 @@ test('the pilot pre-latches a Detonator and throws it into the open Maw mouth', 
   assert.equal(releasing.keys.has('KeyF'), false);
   assert.equal(releasing.verb, 'throw-release-wait');
 });
+
+test('the pilot keeps a Maw dart for the mouth instead of spending it closed', () => {
+  const bot = createPilotBot({ persona: 'gunner:ordinary', seed: 73311 });
+  bot.decide(snapshotFor());
+  const attached = snapshotFor({ attached: true });
+  bot.decide(attached);
+  const lateClosed = snapshotFor({ attached: true });
+  lateClosed.tick = attached.tick + 300;
+  lateClosed.simTime = attached.simTime + 5;
+  const held = bot.decide(lateClosed);
+  assert.equal(held.verbPress, undefined);
+  assert.equal(held.verb, 'swing');
+  assert.match(held.log || '', /Maw's mouth/);
+});
