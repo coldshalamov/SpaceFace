@@ -365,7 +365,9 @@ function chooseCapitalSeatWith(hall, entity, pilot, leg, avoidPad, opts = {}) {
       const a = (k / SEAT_ANGLES) * Math.PI * 2;
       const x = pilot.pos.x + Math.cos(a) * ring;
       const z = pilot.pos.z + Math.sin(a) * ring;
-      if (skip && Math.hypot(x - skip.x, z - skip.z) < 1) continue;
+      const skipX = Number.isFinite(skip?.dx) ? pilot.pos.x + skip.dx : skip?.x;
+      const skipZ = Number.isFinite(skip?.dz) ? pilot.pos.z + skip.dz : skip?.z;
+      if (skip && Math.hypot(x - skipX, z - skipZ) < 1) continue;
       if (!foundryHallFieldSpot(hall, x, z, r) || onMachine(boxes, x, z, r + 20)) continue;
       const c = cellOf(hall, grid, x, z);
       if (!grid.open[c] || !Number.isFinite(dist[c])) continue;
@@ -543,7 +545,8 @@ export function foundryCapitalSeat(state, entity, out) {
         leg.stuckDist = distSeat;
       } else if (now - leg.stuckAt >= CAPITAL_STUCK_S) {
         if (distSeat > leg.stuckDist - r) {
-          leg.skipSeat = { x: leg.x, z: leg.z, until: now + CAPITAL_BACKOFF_S + CAPITAL_SKIP_SEAT_S };
+          leg.skipSeat = { x: leg.x, z: leg.z, dx: leg.x - pilot.pos.x, dz: leg.z - pilot.pos.z,
+            until: now + CAPITAL_BACKOFF_S + CAPITAL_SKIP_SEAT_S };
           leg.stuckAt = null;
           leg.farSince = null;
           const back = capitalBackoffPoint(hall, entity, contact, r, backoffScratch);

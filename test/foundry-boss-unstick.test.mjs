@@ -233,3 +233,23 @@ test('a boss resting on steel while ordered on backs off 1.5 radii and refuses t
   assert.ok(runClear(hall, boss.pos.x, boss.pos.z, leg.x, leg.z, boss.radius),
     'the fresh seat has a clear straight run');
 });
+
+test('a seat refusal follows the pilot-relative seat when the pilot drifts', () => {
+  const { state, player, boss, hall } = brokenSeatState();
+  player.pos.x = hall.at.x;
+  player.pos.z = hall.at.z;
+  boss.pos.x = player.pos.x + 360;
+  boss.pos.z = player.pos.z;
+  const rel = { x: 275, z: 0 };
+  boss.data.foundryCapitalLeg = {
+    phase: 'backoff', x: boss.pos.x, z: boss.pos.z, path: [], step: 0,
+    waitUntil: 0, farSince: null, seated: true, retryAt: 0,
+    backoff: { x: boss.pos.x, z: boss.pos.z, until: state.simTime + 1, speed: 40 },
+    skipSeat: { x: player.pos.x + rel.x, z: player.pos.z + rel.z, dx: rel.x, dz: rel.z, until: state.simTime + 10 },
+  };
+  player.pos.x += 5;
+  foundryCapitalSeat(state, boss, { x: 0, z: 0 });
+  const leg = boss.data.foundryCapitalLeg;
+  assert.notDeepEqual({ x: leg.x - player.pos.x, z: leg.z - player.pos.z }, rel,
+    'the same pilot-relative seat stays refused after the pilot drifts');
+});
