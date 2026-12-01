@@ -21,17 +21,24 @@ export function readControlLossPresentation(state, entity, out = null) {
     || (entity.id != null && entity.id === state.playerId);
   if (idle) return writeIdleControlLossPresentation(result);
   const idKey = String(entity.id);
-  const hot = state.combat && state.combat.tumble ? state.combat.tumble[idKey] : null;
+  const hotBag = state.combat && state.combat.tumble ? state.combat.tumble : null;
+  const hot = hotBag ? hotBag[idKey] : null;
   const runtime = state.combat && state.combat.entities
     ? state.combat.entities[idKey]
     : null;
   const status = runtime && runtime.statuses ? runtime.statuses[TUMBLE_STATUS_ID] : null;
-  const hotTumbling = !!(hot && hot.mode === 'tumbling');
-  const tumbling = hotTumbling || !!(status && status.id === TUMBLE_STATUS_ID);
-  const drifting = !!(runtime && runtime.capabilities && runtime.capabilities.drive === false);
   const now = Number.isFinite(worldNowFor(state))
     ? worldNowFor(state)
     : (Number.isFinite(state.tick) ? state.tick / 60 : 0);
+  const hotTumbling = !!(hot && hot.mode === 'tumbling');
+  const hotRecovering = !!(hot && hot.mode === 'recover');
+  // When the 60 Hz hot worker mirror says this hull has moved to recovery (or dropped out of
+  // tumble once its cold status window passed), never let a 60-tick-stale combat.entities
+  // status keep it pinned in 'tumbling' and suppress the recovery RCS bursts.
+  const staleColdStatus = !!(hotBag && !hot && status
+    && status.data && Number.isFinite(status.data.until) && now >= status.data.until);
+  const tumbling = hotTumbling || (!hotRecovering && !staleColdStatus && !!(status && status.id === TUMBLE_STATUS_ID));
+  const drifting = !!(runtime && runtime.capabilities && runtime.capabilities.drive === false);
   const data = hotTumbling ? hot : (status && status.data ? status.data : null);
   const startedAt = data && Number.isFinite(data.startedAt) ? data.startedAt : null;
   const until = data && Number.isFinite(data.until) ? data.until : null;

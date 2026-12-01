@@ -11300,19 +11300,20 @@ export const vfx = {
     const strikeZ = tgt.pos.z - dz * r * 0.55;
     const baseAngle = Math.atan2(-dz, -dx);
     const tick = (this.state && this.state.tick | 0) || 0;
+    const hullScale = Math.max(0.9, Math.min(2.4, r / 12));
     const sparkCount = reduced ? 3 : 6;
     for (let k = 0; k < sparkCount; k++) {
       const spread = seedSigned(tgt.id, tick + k, 211) * 0.95;
       const a = baseAngle + spread;
-      const spd = 28 + seed01(tgt.id, tick + k, 223) * 44;
+      const spd = (28 + seed01(tgt.id, tick + k, 223) * 44) * (0.75 + hullScale * 0.25);
       const ax = Math.cos(a);
       const az = Math.sin(a);
       this._spawnProjectileTrailStreak(
         strikeX, 0.28, strikeZ,
-        0.16 + seed01(tgt.id, tick + k, 229) * 0.1,
-        0.14, 2.8 + u * 1.4,
-        reduced ? 0.48 : 0.92,
-        k % 2 === 0 ? '#fff4d4' : '#ffbe62',
+        0.18 + seed01(tgt.id, tick + k, 229) * 0.12,
+        0.18 * hullScale, (3.4 + u * 1.8) * hullScale,
+        reduced ? 0.52 : 0.96,
+        k % 2 === 0 ? '#fff6dc' : '#ffbe62',
         ax * spd, az * spd, ax, az,
       );
     }
@@ -11326,8 +11327,8 @@ export const vfx = {
     const svz = (tgt.vel && Number(tgt.vel.z)) || 0;
     this._spawnSprite(
       SPR_PUFF, aftX, 0.12, aftZ,
-      0.34, r * 0.24, r * 0.72,
-      reduced ? 0.3 : 0.55, 0, '#7c7670',
+      0.38, r * 0.34, r * 0.95,
+      reduced ? 0.34 : 0.62, 0, '#857d76',
       svx * 0.25 - cf * 18, svz * 0.25 - sf * 18,
     );
     this._c0.set('#ffb464');
@@ -11336,12 +11337,12 @@ export const vfx = {
     for (let k = 0; k < coughCount; k++) {
       const spread = seedSigned(tgt.id, tick + k, 241) * 0.55;
       const ea = rot + Math.PI + spread;
-      const esp = 16 + seed01(tgt.id, tick + k, 251) * 26;
+      const esp = (18 + seed01(tgt.id, tick + k, 251) * 28) * (0.75 + hullScale * 0.25);
       this._spawnParticle(
         aftX, aftZ,
         svx * 0.2 + Math.cos(ea) * esp,
         svz * 0.2 + Math.sin(ea) * esp,
-        0.28 + k * 0.05, 1.35, 0.25,
+        0.30 + k * 0.05, 1.55 * hullScale, 0.3 * hullScale,
         this._c0, this._c1, 2.2, 0.12, 0.5,
       );
     }
@@ -15013,25 +15014,63 @@ export const vfx = {
         const yawSign = (tumble && tumble.yawSign < 0) ? -1 : 1;
         const flipSign = (tumble && tumble.flipSign < 0) ? -1 : 1;
         const intensity = Math.max(0.32, Math.min(1, thrash));
+        const hullScale = Math.max(0.85, Math.min(2.8, r / 11));
         const rcsOut = this._tumbleRcsScratch || (this._tumbleRcsScratch = {
           x: 0, z: 0, dirX: 1, dirZ: 0, intensity: 0, radius: 6, shipId: 0, runaway: false,
         });
-        // Pair 1: bow-corner opposing cold-gas jet (visible clearly from 60-deg top-down).
-        rcsOut.x = pos.x + cf * r * 0.64 + rx * yawSign * r * 0.34;
-        rcsOut.z = pos.z + sf * r * 0.64 + rz * yawSign * r * 0.34;
-        rcsOut.dirX = rx * yawSign * 0.92 + cf * flipSign * 0.38;
-        rcsOut.dirZ = rz * yawSign * 0.92 + sf * flipSign * 0.38;
-        rcsOut.intensity = intensity;
-        rcsOut.radius = r;
-        rcsOut.shipId = e.id != null ? e.id : 0;
-        presentShipRcsPulse(this, rcsOut, SHIP_MANEUVER_VFX_HELPERS);
+        const emitOpposingJet = (px, pz, jx, jz, power) => {
+          const jlen = Math.hypot(jx, jz) || 1;
+          const ux = jx / jlen;
+          const uz = jz / jlen;
+          rcsOut.x = px;
+          rcsOut.z = pz;
+          rcsOut.dirX = ux;
+          rcsOut.dirZ = uz;
+          rcsOut.intensity = power;
+          rcsOut.radius = r;
+          rcsOut.shipId = e.id != null ? e.id : 0;
+          presentShipRcsPulse(this, rcsOut, SHIP_MANEUVER_VFX_HELPERS);
+          // Hull-scaled crisp cold-gas exhaust cone so heavy cruisers (Bruiser/Atlas) read
+          // clearly from the 60-deg top-down camera during each opposing recovery pulse.
+          const jetLen = (reduced ? 4.8 : 6.8 + power * 9.5) * hullScale;
+          const jetW = (reduced ? 0.34 : 0.48 + power * 0.42) * hullScale;
+          const jetSpeed = (28 + power * 36) * (0.8 + hullScale * 0.25);
+          this._spawnProjectileTrailStreak(
+            px + ux * (jetLen * 0.38), 0.34, pz + uz * (jetLen * 0.38),
+            0.13 + power * 0.08,
+            jetW, jetLen,
+            reduced ? 0.56 : 0.94,
+            '#eef9ff',
+            ux * jetSpeed, uz * jetSpeed,
+            ux, uz, 0.85,
+          );
+          if (hullScale > 1.2) {
+            const roll = Math.atan2(uz, ux);
+            this._spawnSprite(
+              SPR_FLASH, px + ux * r * 0.14, 0.36, pz + uz * r * 0.14,
+              0.11 + power * 0.07,
+              (1.2 + power * 1.1) * hullScale, (2.6 + power * 2.4) * hullScale,
+              reduced ? 0.5 : 0.88, 0, '#dff4ff',
+              ux * 16 * hullScale, uz * 16 * hullScale, 3.0, roll,
+            );
+          }
+        };
+        // Pair 1: bow-corner opposing cold-gas jet.
+        emitOpposingJet(
+          pos.x + cf * r * 0.68 + rx * yawSign * r * 0.36,
+          pos.z + sf * r * 0.68 + rz * yawSign * r * 0.36,
+          rx * yawSign * 0.90 + cf * flipSign * 0.42,
+          rz * yawSign * 0.90 + sf * flipSign * 0.42,
+          intensity,
+        );
         // Pair 2: opposing stern-corner counter-couple jet to arrest the rotation.
-        rcsOut.x = pos.x - cf * r * 0.64 - rx * yawSign * r * 0.34;
-        rcsOut.z = pos.z - sf * r * 0.64 - rz * yawSign * r * 0.34;
-        rcsOut.dirX = -rx * yawSign * 0.92 - cf * flipSign * 0.38;
-        rcsOut.dirZ = -rz * yawSign * 0.92 - sf * flipSign * 0.38;
-        rcsOut.intensity = intensity * 0.9;
-        presentShipRcsPulse(this, rcsOut, SHIP_MANEUVER_VFX_HELPERS);
+        emitOpposingJet(
+          pos.x - cf * r * 0.68 - rx * yawSign * r * 0.36,
+          pos.z - sf * r * 0.68 - rz * yawSign * r * 0.36,
+          -rx * yawSign * 0.90 - cf * flipSign * 0.42,
+          -rz * yawSign * 0.90 - sf * flipSign * 0.42,
+          intensity * 0.92,
+        );
       }
       // TUMBLE-ANIM-1 phase 2 ("over"): faint translational motion trail along the flying
       // bowling ball's trajectory when moving fast (no cartoon spin lines or pink blur blobs).
@@ -15043,9 +15082,10 @@ export const vfx = {
           const ax = tvx / tsp;
           const az = tvz / tsp;
           const trailStr = plan.motionTrail;
-          const len = (reduced ? 7 : 9) + trailStr * (reduced ? 8 : 15);
-          const width = (reduced ? 0.22 : 0.28) + trailStr * 0.22;
-          const opacity = reduced ? (0.10 + trailStr * 0.08) : (0.15 + trailStr * 0.16);
+          const hullScale = Math.max(0.9, Math.min(2.2, r / 12));
+          const len = ((reduced ? 7 : 9) + trailStr * (reduced ? 8 : 15)) * hullScale;
+          const width = ((reduced ? 0.22 : 0.28) + trailStr * 0.22) * hullScale;
+          const opacity = reduced ? (0.10 + trailStr * 0.08) : (0.16 + trailStr * 0.14);
           const cx = pos.x - ax * (r * 0.85 + len * 0.45);
           const cz = pos.z - az * (r * 0.85 + len * 0.45);
           this._spawnProjectileTrailStreak(

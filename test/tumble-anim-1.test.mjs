@@ -520,8 +520,14 @@ test('Worker-lane parity: sim owns entity.pitch/bank and hot state.combat.tumble
         simTime: h.state.simTime,
         tick: h.state.tick,
         playerId: h.state.playerId,
-        combat: { entities: {}, tumble: { 7: { ...h.state.combat.tumble['7'] } } },
+        combat: {
+          // Stale cold status_tumbling still present in combat.entities while hot mirror moved to recover:
+          entities: { 7: { statuses: { status_tumbling: { id: 'status_tumbling', data: { startedAt: 0, until: h.state.simTime + 2 } } } } },
+          tumble: { 7: { ...h.state.combat.tumble['7'] } },
+        },
       };
+      const lossDuringRec = readControlLossPresentation(recFacadeState, mainFacadeEntity);
+      assert.equal(lossDuringRec.mode, 'idle', 'hot recover mirror overrides stale cold status_tumbling');
       const rec = readTumbleRecoveryPresentation(recFacadeState, mainFacadeEntity, h.state.simTime);
       assert.ok(rec && rec.mode === 'recover' && rec.pulseCount >= 2, 'main thread reads recovery pulses without entity.data.tumbleRecover');
 
