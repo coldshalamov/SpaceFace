@@ -9167,10 +9167,11 @@ export function createHud(ctx, alerts) {
   // Work that reads the page's geometry (receipt and caption placement, the text-obstacle
   // snapshot) used to run inside the frame callback, straight after the frame's HUD writes, so
   // every read made the browser lay the whole page out on the spot: 5-118 ms a time in a round-6
-  // Swarm fight. The main UI frame now hands it to afterLayout (hudAvoidRects.js): it runs in the
-  // same frame, after the browser's own layout pass and before paint, where those reads are free
-  // and its writes only disturb the overlays it moves. A deferred run that has not happened within
-  // POST_LAYOUT_PATIENCE_MS (hidden window, a host whose observer never fires) runs in the frame.
+  // Swarm fight. The main UI frame now hands it to afterLayout (hudAvoidRects.js): that queues the
+  // job for the next frame's single read batch, where the layout the last frame painted is still
+  // current, and its writes share that frame's one layout pass. A deferred run that has not
+  // happened within POST_LAYOUT_PATIENCE_MS (hidden window, a host with no UI frame) runs in the
+  // frame instead.
   const POST_LAYOUT_PATIENCE_MS = 250;
   const postLayoutNow = () => ((typeof performance !== 'undefined' && typeof performance.now === 'function')
     ? performance.now() : Date.now());

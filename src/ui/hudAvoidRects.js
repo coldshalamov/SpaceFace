@@ -1,4 +1,3 @@
-import { requestUiFrame } from './uiFrameClock.js';
 // The rects a world label must not sit in (G16-04): the Swarm centre column's live children
 // (round callouts, the ignition countdown, PILE-UP / chain words), the Stage banner, and the HUD
 // corner panels. Read from the live DOM so a layout change is followed, never hard-coded; cached
@@ -98,6 +97,52 @@ function cachedDocEl(doc, entry, prop, id) {
   if (!el || el.isConnected === false) el = entry[prop] = doc.getElementById(id) || null;
   return el;
 }
+// Only the elements whose rectangles the avoid list actually reads are observed; a panel whose size
+// cannot change costs one no-op observation. The callback does exactly one thing — tag the snapshots
+// dirty — so the next frame's read pass measures once, in a batch. It never reads layout itself: a
+// measure (or a write followed by a measure) inside a ResizeObserver entry is what made the old
+// sentinel slot a long task (SWARM-15-LOOK-1 finding 5).
+const avoidSourceObservers = new WeakMap();
+function observeAvoidSources(doc, elements) {
+  const view = doc && doc.defaultView;
+  const Observer = view && view.ResizeObserver;
+  if (typeof Observer !== 'function' || !elements || !elements.length) return;
+  let record = avoidSourceObservers.get(doc);
+  if (!record) {
+    const seen = new WeakMap();
+    const observed = new Set();
+    const observer = new Observer((entries) => {
+      let resized = false;
+      for (let i = 0; i < entries.length; i += 1) {
+        const entry = entries[i];
+        const box = entry.contentRect || (entry.borderBoxSize && entry.borderBoxSize[0]);
+        const size = `${Math.round(box ? (box.inlineSize ?? box.width) : 0)}x${Math.round(box ? (box.blockSize ?? box.height) : 0)}`;
+        const before = seen.get(entry.target);
+        seen.set(entry.target, size);
+        // observe() reports the size already on screen once; that is not a change.
+        if (before !== undefined && before !== size) resized = true;
+      }
+      if (resized) invalidateAvoidRects(doc);
+    });
+    record = { observer, seen, observed };
+    avoidSourceObservers.set(doc, record);
+  }
+  for (let i = 0; i < elements.length; i += 1) {
+    const el = elements[i];
+    if (!el || typeof el !== 'object' || el.isConnected === false || record.observed.has(el)) continue;
+    record.observed.add(el);
+    record.seen.set(el, undefined);
+    try { record.observer.observe(el); } catch (_) { record.observed.delete(el); record.seen.delete(el); }
+  }
+  // A rebuilt HUD leaves its old panels behind; stop observing them so they can be collected.
+  for (const el of record.observed) {
+    if (el.isConnected === false) {
+      record.observed.delete(el);
+      record.seen.delete(el);
+      try { record.observer.unobserve(el); } catch (_) { /* already gone */ }
+    }
+  }
+}
 function hudStructure(doc, hud, t) {
   let entry = structureCache.get(hud);
   if (entry && t - entry.at < STRUCTURE_TTL_MS && !entry.stale) {
@@ -107,7 +152,10 @@ function hudStructure(doc, hud, t) {
         if (entry.columns[i].isConnected === false) { colsDead = true; break; }
       }
     }
-    if (colsDead) entry.columns = Array.from(hud.querySelectorAll(SJ_COLUMN_SELECTOR));
+    if (colsDead) {
+      entry.columns = Array.from(hud.querySelectorAll(SJ_COLUMN_SELECTOR));
+      observeAvoidSources(doc, entry.columns);
+    }
     return entry;
   }
   if (!entry) {
@@ -120,6 +168,7 @@ function hudStructure(doc, hud, t) {
   }
   entry.panels = Array.from(hud.querySelectorAll(hudQuery));
   entry.columns = Array.from(hud.querySelectorAll(SJ_COLUMN_SELECTOR));
+  observeAvoidSources(doc, entry.panels.concat(entry.columns));
   entry.at = t;
   entry.stale = false;
   return entry;
@@ -136,9 +185,10 @@ function defaultAvoidElements(doc) {
   // and its overlay owners, away from the screens and other unchanging document subtrees.
   const structure = hudStructure(doc, hud, doc.defaultView?.performance?.now?.() ?? globalThis.performance?.now?.() ?? Date.now());
   const elements = new Set();
+  const liveColumnChildren = [];
   for (const column of structure.columns) {
     const kids = column.children;
-    if (kids) for (let i = 0; i < kids.length; i += 1) { if (!kids[i].hidden) elements.add(kids[i]); }
+    if (kids) for (let i = 0; i < kids.length; i += 1) { if (!kids[i].hidden) { elements.add(kids[i]); liveColumnChildren.push(kids[i]); } }
   }
   for (const el of structure.panels) {
     if (el && el.isConnected !== false) elements.add(el);
@@ -153,12 +203,17 @@ function defaultAvoidElements(doc) {
   const alerts = cachedDocEl(doc, structure, 'alerts', 'alerts');
   add(stage, STAGE_SELECTOR);
   add(alerts, stage?.contains(alerts) ? `:scope > *,${ALERT_SELECTOR}` : ALERT_SELECTOR);
-  add(cachedDocEl(doc, structure, 'toasts', 'toasts'), TOAST_SELECTOR);
+  const toasts = cachedDocEl(doc, structure, 'toasts', 'toasts');
+  add(toasts, TOAST_SELECTOR);
   add(uiRoot, `:scope > ${FIELD_BUILD_SELECTOR}`);
-  add(cachedDocEl(doc, structure, 'touchOverlay', 'sf-touch-overlay'), touchQuery);
+  const touchOverlay = cachedDocEl(doc, structure, 'touchOverlay', 'sf-touch-overlay');
+  add(touchOverlay, touchQuery);
   // Sector law moves out of the HUD and into #ui-root in the mobile layout.
   const sectorLaw = cachedDocEl(doc, structure, 'sectorLaw', 'sf-sector-law');
   if (sectorLaw) elements.add(sectorLaw);
+  // Follow real size changes instead of the clock: these are the roots whose growth moves the
+  // seats, plus the live column children (the column can stay the same size while a callout swaps).
+  observeAvoidSources(doc, liveColumnChildren.concat([stage, alerts, toasts, touchOverlay, sectorLaw].filter(Boolean)));
   return Array.from(elements).sort(byDocumentOrder);
 }
 
@@ -228,96 +283,100 @@ export const AVOID_RECT_INVALIDATE_COALESCE_MS = 500;
 
 // Reading a rectangle straight after the frame's HUD writes makes the browser lay the whole page
 // out on the spot (5-118 ms a time in a round-6 Swarm fight). The browser lays the page out once per
-// frame anyway, after the frame callbacks, and a ResizeObserver callback runs right after that pass:
-// rectangles read there are already computed and cost nothing. afterLayout(doc, fn) runs fn in that
-// slot of the current frame (a hidden one-pixel sentinel is nudged so the observer fires). Hosts
-// without a ResizeObserver or a body (tests, partial DOMs) get `false` back and read directly.
+// frame anyway, and the layout from the previous frame is still current when the next frame's
+// callback starts: rectangles read at the TOP of the frame are already computed and cost nothing,
+// and every write that follows them shares the frame's single layout pass.
 //
-// The slot is free only while nothing in it writes: a job that moves the HUD (the receipt lane)
-// followed by a job that reads a rectangle made the browser lay the whole page out a second time
-// inside the slot (60+ ms in a round-6 fight, 87 ms inside the longest main-thread task). So jobs
-// that only read run first, jobs declared as writers (opts.writes) run last, and the slot stops
-// taking new jobs once it has spent AFTER_LAYOUT_BUDGET_MS: the rest ride the next frame's slot.
+// This used to run the jobs inside a ResizeObserver callback on a hidden one-pixel sentinel. That
+// callback was itself the long task SWARM-15-LOOK-1 booked to hudAvoidRects.ResizeObserverCallback
+// (7 frames, worst 91.8 ms): the receipt lane wrote a style and then measured geometry, the avoid
+// snapshot swept the HUD, all inside the observer entry, so the browser laid the page out a second
+// time before paint. No rectangle is read or written from an observer any more. An observer now
+// only tags the pass dirty (see observeAvoidSources below); afterLayout(doc, fn) queues fn for the
+// next frame's batch, readers (opts.writes !== true) before writers, and refreshDueAvoidRects pulls
+// that batch from uiRoot.frame before any HUD write. The budget keeps a burst of jobs from turning
+// one frame into a long task; the rest rides the next frame.
 export const AFTER_LAYOUT_BUDGET_MS = 2;
-const layoutPhases = new WeakMap();
-export function afterLayout(doc, fn, opts = null) {
+const layoutPasses = new WeakMap();
+
+function layoutPassFor(doc) {
+  let pass = layoutPasses.get(doc);
+  if (!pass) {
+    pass = { readers: new Set(), writers: new Set(), queued: false, running: false, framed: false };
+    layoutPasses.set(doc, pass);
+  }
+  return pass;
+}
+
+function scheduleLayoutPass(doc, pass) {
+  if (pass.queued || pass.running) return;
+  pass.queued = true;
+  // The game's UI frame pulls the pass itself (refreshDueAvoidRects). A host with no UI frame —
+  // the UI bench, a test, a partial DOM — still has to run its ask: a timer after the current task
+  // lands with the page laid out and paints at most one extra pass.
+  if (pass.framed) return;
   const view = doc && doc.defaultView;
-  const Observer = view && view.ResizeObserver;
-  if (typeof Observer !== 'function' || !doc.body || typeof doc.createElement !== 'function'
-    || typeof doc.body.appendChild !== 'function') return false;
-  let phase = layoutPhases.get(doc);
-  if (!phase) {
-    const sentinel = doc.createElement('div');
-    if (!sentinel || !sentinel.style) return false;
-    sentinel.setAttribute?.('aria-hidden', 'true');
-    sentinel.style.cssText = 'position:fixed;left:-99px;top:0;width:1px;height:1px;visibility:hidden;pointer-events:none;contain:strict;';
-    phase = { sentinel, pending: new Set(), writers: new Set(), tall: false, observer: null, running: false, nudgeQueued: false, nudgedAt: -Infinity, carry: null };
-    try {
-      phase.observer = new Observer(() => {
-        if (!phase.pending.size) return;
-        const all = Array.from(phase.pending);
-        const run = all.filter((job) => !phase.writers.has(job)).concat(all.filter((job) => phase.writers.has(job)));
-        phase.pending.clear();
-        phase.running = true;
-        const perf = view.performance;
-        const started = perf && typeof perf.now === 'function' ? perf.now() : 0;
-        let done = 0;
-        try {
-          for (; done < run.length; done += 1) {
-            // Always one job; after that only while the slot is inside its budget.
-            if (done > 0 && perf && perf.now() - started > AFTER_LAYOUT_BUDGET_MS) break;
-            const job = run[done];
-            phase.writers.delete(job);
-            try { job(); } catch (_) { /* one reader never blocks the rest */ }
-          }
-        } finally { phase.running = false; }
-        if (done < run.length) {
-          // Carried jobs keep their order ahead of anything asked for during this slot.
-          const late = Array.from(phase.pending);
-          phase.pending.clear();
-          for (let i = done; i < run.length; i += 1) phase.pending.add(run[i]);
-          for (const job of late) phase.pending.add(job);
-          if (!phase.nudgeQueued && phase.carry) {
-            phase.nudgeQueued = true;
-            requestUiFrame(phase.carry);
-          }
-        }
-      });
-      doc.body.appendChild(sentinel);
-      phase.observer.observe(sentinel);
-    } catch (_) { return false; }
-    layoutPhases.set(doc, phase);
-  }
-  if (phase.sentinel.isConnected === false) { try { doc.body.appendChild(phase.sentinel); } catch (_) { return false; } }
-  const first = phase.pending.size === 0;
-  phase.pending.add(fn);
-  if (opts && opts.writes === true) phase.writers.add(fn);
-  const clock = () => (view.performance && typeof view.performance.now === 'function' ? view.performance.now() : Date.now());
-  const nudge = () => {
-    phase.nudgeQueued = false;
-    if (!phase.pending.size) return;
-    phase.tall = !phase.tall;
-    phase.sentinel.style.height = phase.tall ? '2px' : '1px';
-    phase.nudgedAt = clock();
-  };
-  phase.carry = nudge;
-  if (phase.running) {
-    // Asked from inside the post-layout slot itself: nudging the sentinel now would make the
-    // observer loop on its own element, so the job takes the next frame's slot (the UI frame clock
-    // nudges it from uiRoot.frame, inside the presented frame).
-    if (!phase.nudgeQueued) {
-      phase.nudgeQueued = true;
-      requestUiFrame(nudge);
-    }
-  } else if (first || (!phase.nudgeQueued && clock() - phase.nudgedAt > 200)) {
-    // A second nudge in one frame would put the sentinel back to its old size and cancel the
-    // first; jobs left over from a frame that never rendered get a fresh nudge after a while.
-    nudge();
-  }
+  const later = view && typeof view.setTimeout === 'function'
+    ? (fn) => view.setTimeout(fn, 0)
+    : (typeof setTimeout === 'function' ? (fn) => setTimeout(fn, 0) : null);
+  if (!later) { pass.queued = false; runAfterLayout(doc, pass); return; }
+  later(() => {
+    if (!pass.queued || pass.framed) return;
+    pass.queued = false;
+    runAfterLayout(doc, pass);
+  });
+}
+
+export function afterLayout(doc, fn, opts = null) {
+  if (!doc || typeof fn !== 'function') return false;
+  const view = doc.defaultView;
+  // A host with no live window (tests, partial DOMs) has no frame to come back to: it reads
+  // directly, exactly as before.
+  if (!view || typeof view.ResizeObserver !== 'function') return false;
+  const pass = layoutPassFor(doc);
+  if (opts && opts.writes === true) pass.writers.add(fn);
+  else pass.readers.add(fn);
+  scheduleLayoutPass(doc, pass);
   return true;
 }
-// A read asked for after layout that has not arrived this long later (hidden window, an observer
-// that never fires) is taken directly instead.
+
+/**
+ * Run every ask queued for this document in one batch: readers first (every rectangle measured
+ * before anything writes), then writers. Called at the top of the presented frame, before the HUD
+ * writes, so the reads share the layout the last frame painted and the writes share this frame's
+ * single layout pass. Also the fallback for hosts that drive afterLayout without a UI frame.
+ */
+export function runAfterLayout(doc, pass = doc && layoutPasses.get(doc)) {
+  if (!pass || pass.running) return false;
+  if (!pass.readers.size && !pass.writers.size) { pass.queued = false; return false; }
+  pass.queued = false;
+  pass.running = true;
+  const perf = doc && doc.defaultView && doc.defaultView.performance;
+  const clock = () => (perf && typeof perf.now === 'function' ? perf.now() : Date.now());
+  const started = clock();
+  let ran = 0;
+  const runBatch = (set) => {
+    const jobs = Array.from(set);
+    set.clear();
+    let done = 0;
+    for (; done < jobs.length; done += 1) {
+      // Always one job; after that only while the batch is inside its budget.
+      if (ran > 0 && clock() - started > AFTER_LAYOUT_BUDGET_MS) break;
+      try { jobs[done](); } catch (_) { /* one ask never blocks the rest */ }
+      ran += 1;
+    }
+    return done < jobs.length ? jobs.slice(done) : [];
+  };
+  try {
+    // Re-queue what the budget deferred, behind anything asked for during the pass.
+    for (const job of runBatch(pass.readers)) pass.readers.add(job);
+    for (const job of runBatch(pass.writers)) pass.writers.add(job);
+  } finally { pass.running = false; }
+  if (pass.readers.size || pass.writers.size) scheduleLayoutPass(doc, pass);
+  return true;
+}
+// A read asked for the next frame's batch that has not arrived this long later (hidden window, a
+// frame that never runs) is taken directly instead.
 const AFTER_LAYOUT_PATIENCE_MS = 400;
 
 function createRectSnapshot(doc, query, ttl, exclude, customNow = false) {
@@ -393,12 +452,19 @@ function createRectSnapshot(doc, query, ttl, exclude, customNow = false) {
 const dueSnapshots = new WeakMap();
 
 /**
- * Read phase for the UI frame: refresh every snapshot that is due BEFORE the HUD starts writing
- * this frame. A rect read after DOM writes forces a synchronous layout; reading them all first
- * costs at most one layout (usually none: the browser laid the page out at the last paint), and
- * every later get() in the frame returns the cached rows. uiRoot.frame calls this first.
+ * Read phase for the UI frame: run the queued afterLayout batch (every dirty rectangle measured in
+ * one pass, readers before writers) and then refresh every snapshot that is due — all BEFORE the
+ * HUD starts writing this frame. The reads share the layout the previous frame painted, so they cost
+ * nothing, and the writes that follow share this frame's one layout pass. uiRoot.frame calls this
+ * first.
  */
 export function refreshDueAvoidRects(doc, t = (doc?.defaultView?.performance?.now() ?? globalThis.performance?.now() ?? Date.now())) {
+  const pass = doc && layoutPasses.get(doc);
+  if (pass) {
+    pass.framed = true;
+    // One batch per frame, at the frame's read point: the observer callbacks only marked it dirty.
+    if (pass.queued) runAfterLayout(doc, pass);
+  }
   const due = doc && dueSnapshots.get(doc);
   if (!due) return;
   const rectMemo = new Map();
