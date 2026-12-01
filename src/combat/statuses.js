@@ -1,8 +1,127 @@
 import { appendCombatTrace } from './trace.js';
-import { cloneData } from './runtime.js';
+import { cloneData, ensureCombatant } from './runtime.js';
+import { COMBAT_FLAMMABILITY } from '../data/combatDefs.js';
+import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
+
+const BURNING_ID = 'status_burning';
+export const BURNING_SPREAD = Object.freeze({
+  everyTicks: 6, hullEdgeWu: 30, sourceCooldownTicks: 60, windowTicks: 60, maxPerWindow: 6,
+});
+
+// Pure eligibility shared by the status owner and towable fire hazards. A cold asteroid
+// cannot catch from proximity, even when an author has tagged the surrounding cargo.
+export function isFlammableBody(state, entity) {
+  if (isDestroyedBody(entity)) return false;
+  const active = state?.combat?.entities?.[entity.id]?.statuses?.[BURNING_ID];
+  if (entity.type === 'asteroid') return !!active && active.expiresTick > (state?.tick || 0);
+  const data = entity.data || {};
+  if (COMBAT_FLAMMABILITY.types[entity.type] === true) return true;
+  if (entity.tags?.includes?.('flammable') || data.tags?.includes?.('flammable')
+    || entity.tags?.includes?.('crate') || data.tags?.includes?.('crate') || data.flammable === true) return true;
+  return (entity.type === 'pickup' || entity.type === 'payload' || entity.type === 'prop')
+    && (COMBAT_FLAMMABILITY.cargoKinds[data.kind] === true
+      || COMBAT_FLAMMABILITY.cargoKinds[data.payloadType] === true);
+}
 
 export function createStatusService(context) {
   const { state, catalog, bus } = context;
+  let spreadTick = -1;
+  let spreadTable = null;
+  let spreadCooldowns = new WeakMap();
+  const spreadHistory = [];
+  const spreadSources = [];
+  const spreadCandidates = [];
+  const spreadQuery = [];
+  const spreadSeen = new Set();
+
+  // One batch per beat, before any recipient advances. Both source and target order are
+  // stable even if the caller's entity traversal is not. New burns wait for the next beat.
+  // The rolling budget is shared by every source, so a clump cannot grow an unbounded chain.
+  function spreadBurning() {
+    const tick = state.tick >>> 0;
+    const table = state.combat?.entities;
+    if (!table || !state.entities?.get || tick % BURNING_SPREAD.everyTicks !== 0) return;
+    if (spreadTable !== table || tick < spreadTick) {
+      spreadTable = table;
+      spreadTick = -1;
+      spreadCooldowns = new WeakMap();
+      spreadHistory.length = 0;
+    }
+    if (spreadTick === tick) return;
+    spreadTick = tick;
+    while (spreadHistory.length && spreadHistory[0] <= tick - BURNING_SPREAD.windowTicks) spreadHistory.shift();
+    if (spreadHistory.length >= BURNING_SPREAD.maxPerWindow) return;
+    spreadSources.length = 0;
+    for (const id in table) {
+      const burn = table[id]?.statuses?.[BURNING_ID];
+      if (!burn || burn.expiresTick <= tick || burn.appliedTick === tick) continue;
+      const body = state.entities.get(id) || state.entities.get(Number(id));
+      if (!isDestroyedBody(body) && body.pos) spreadSources.push(body);
+    }
+    spreadSources.sort(compareEntityIds);
+    for (const source of spreadSources) {
+      if (spreadHistory.length >= BURNING_SPREAD.maxPerWindow) break;
+      const sourceRuntime = table[source.id];
+      const burning = sourceRuntime.statuses[BURNING_ID];
+      const reach = radiusOf(source) + BURNING_SPREAD.hullEdgeWu;
+      collectSpreadCandidates(source, reach);
+      let cooldowns = spreadCooldowns.get(sourceRuntime);
+      if (!cooldowns) { cooldowns = new WeakMap(); spreadCooldowns.set(sourceRuntime, cooldowns); }
+      for (const target of spreadCandidates) {
+        if (spreadHistory.length >= BURNING_SPREAD.maxPerWindow) break;
+        const distance = reach + radiusOf(target);
+        const dx = target.pos.x - source.pos.x, dz = target.pos.z - source.pos.z;
+        if (dx * dx + dz * dz > distance * distance) continue;
+        const runtime = ensureCombatant(state, target, catalog);
+        const previous = cooldowns.get(runtime);
+        if (previous != null && tick - previous < BURNING_SPREAD.sourceCooldownTicks) continue;
+        const result = schedule(target, runtime, { id: BURNING_ID, stacks: 1 }, {
+          attackerId: burning.attackerId, actionId: burning.actionId,
+        });
+        if (!result.ok) continue;
+        cooldowns.set(runtime, tick);
+        spreadHistory.push(tick);
+        appendCombatTrace(state.combat, tick, 'status.spread', {
+          actorId: burning.attackerId ?? null, sourceId: source.id, targetId: target.id,
+          statusId: BURNING_ID, stacks: 1, applyTick: tick + 1,
+        });
+      }
+    }
+    spreadSources.length = spreadCandidates.length = spreadQuery.length = 0;
+    spreadSeen.clear();
+  }
+
+  function collectSpreadCandidates(source, reach) {
+    spreadCandidates.length = 0;
+    spreadSeen.clear();
+    const add = (entity) => {
+      if (!entity || entity.id === source.id || spreadSeen.has(entity.id) || !entity.pos
+        || !isFlammableBody(state, entity)) return;
+      // An indexed id can outlive its occupant until the lifetime sweep; the map is truth.
+      if (state.entities.get(entity.id) !== entity) return;
+      spreadSeen.add(entity.id);
+      spreadCandidates.push(entity);
+    };
+    const nearby = queryNearbyEntities(state, source.pos, reach, spreadQuery,
+      state.entityList || Array.from(state.entities.values()));
+    for (const entity of nearby) add(entity);
+    if (hasActiveSpatialHash(state.spatialHash)) {
+      const index = state.entityIndex;
+      // Loose cargo/wrecks may be non-colliding and absent from the collision hash. Reuse
+      // their existing lanes, with the same bounded-domain fallback as physical effects.
+      if (index?.__spacefaceEntityIndexV1 && index.ready !== false) {
+        for (const lane of ['pickups', 'payloads', 'wrecks', 'props']) {
+          for (const entity of index[lane] || []) add(entity);
+        }
+      } else {
+        for (const entity of state.entityList || state.entities.values()) {
+          if (entity?.type === 'pickup' || entity?.type === 'payload'
+            || entity?.type === 'wreck' || entity?.type === 'prop' || entity?.type === 'crate') add(entity);
+        }
+      }
+    }
+    spreadCandidates.sort(compareEntityIds);
+  }
 
   function schedule(targetEntity, runtime, application, source = {}) {
     const def = catalog.statuses.get(application && application.id);
@@ -49,6 +168,12 @@ export function createStatusService(context) {
     if (hasOwn(application, 'data') && application.data !== undefined) pending.data = cloneData(application.data);
     runtime.pendingStatuses.push(pending);
     runtime.pendingStatuses.sort((a, b) => a.applyTick - b.applyTick || a.seq - b.seq);
+    if (def.id === BURNING_ID && !['ship', 'station', 'drone', 'wreck'].includes(targetEntity.type)) {
+      // Reuse the existing marked-matter combat roster so a burning rock or cargo pod
+      // keeps its periodic/expiry clock while travelling outside the ship tick lanes.
+      const marked = state.combat.markedEnvironment || (state.combat.markedEnvironment = []);
+      if (!marked.includes(targetEntity.id)) marked.push(targetEntity.id);
+    }
     appendCombatTrace(state.combat, state.tick, 'status.scheduled', {
       actorId: source.attackerId == null ? null : source.attackerId,
       targetId: targetEntity.id,
@@ -71,6 +196,7 @@ export function createStatusService(context) {
 
   function advance(targetEntity, runtime, routeDamage) {
     const tick = state.tick >>> 0;
+    spreadBurning();
     if (isDestroyedBody(targetEntity)) {
       // Drop queued applications and park periodic clocks. Time spent destroyed must not
       // catch up as a burst of hits if the body is alive again later.
@@ -252,6 +378,16 @@ export function createStatusService(context) {
   }
 
   return Object.freeze({ schedule, advance, clear });
+}
+
+function radiusOf(entity) {
+  return Math.max(0, Number(entity?.radius) || 0);
+}
+
+function compareEntityIds(a, b) {
+  if (Number.isFinite(a.id) && Number.isFinite(b.id)) return a.id - b.id;
+  const left = String(a.id), right = String(b.id);
+  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function isDestroyedBody(targetEntity) {

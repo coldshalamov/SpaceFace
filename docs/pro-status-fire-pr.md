@@ -3,7 +3,7 @@
 Implement the requested deterministic fire, shock and cryo rules, Swarm flamethrower, Fire Brazier and standalone effects lab on `pro/status-fire`, based on latest `master`.
 
 - [x] D1: Audit
-- [ ] D2: Burning spread
+- [x] D2: Burning spread
 - [ ] D3: Thrown fire
 - [ ] D4: Cryo puts out fire
 - [ ] D5: Shock from the Arc Coil
@@ -29,7 +29,7 @@ The user brief takes precedence over `design/overhaul/31_WEAPONS_AND_STATUS.md`:
 
 ## What a player gets
 
-Pending verified deliverables.
+Burning bodies ignite nearby flammable matter through the existing status owner, with deterministic ordering, per-source cooldowns and a bounded spread rate. Further deliverables are tracked above.
 
 ## D1 audit table
 
@@ -58,6 +58,7 @@ Pending definitions and calculation.
 - `npm ci`: exit 0; 648 packages installed. Existing dependency/deprecation warnings recorded.
 - Master `npm run check:sim`: exit 0; deterministic, 20 repeats, 720 ticks and save/reload at tick 600.
 - D1 `npm run check:src-syntax`: exit 0; 3,737 modules parse clean.
+- D2 focused and existing seam-status tests: 15/15 passed. Boundary, cadence, cooldown, insertion order, six-spread rolling cap, immunity, recycled ids, loose bodies and existing burn numbers verified. D2 syntax: exit 0.
 
 ## check:sim sha256 (master vs branch)
 

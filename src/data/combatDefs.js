@@ -6,6 +6,13 @@ import { LAST_ARGUMENT_SUBSYSTEMS, LAST_ARGUMENT_COMBAT_PROFILE } from './lastAr
 
 export const COMBAT_SCHEMA_VERSION = 1;
 
+// Passive fire spread reads these flags; direct weapon ignition is independent of them.
+// Cargo pods and pickups use their existing kind/payloadType rather than a second entity type.
+export const COMBAT_FLAMMABILITY = Object.freeze({
+  types: Object.freeze({ ship: true, drone: true, wreck: true, crate: true }),
+  cargoKinds: Object.freeze({ crate: true, cargo: true, jettisoned_cargo: true, civilian_manifest: true }),
+});
+
 export const GRAVITY_MARK_STATUS_ID = 'status_gravity_marked';
 // PQ-026.01: the mark is a 3× field multiplier, not a 1.9× clip into markedCap 0.95.
 // FIELD_COUPLING.markedMult / markedCap in src/data/fields.js must stay in lockstep.
