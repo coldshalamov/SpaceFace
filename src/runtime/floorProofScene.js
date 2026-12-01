@@ -21,6 +21,7 @@ import { makeShipEntitySpec } from '../systems/ships.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { Masks } from '../core/entity.js';
 import { requestActivityPhysicsInterest } from '../world/activityRuntime.js';
+import { setSimCoreFlags } from '../core/simCoreFlags.js';
 
 const STAGE_PREFER = Object.freeze({ x: 0, z: 1450 }); // hall-local, the empty patch by the near wall
 const STAGE_CLEAR_RADIUS = 260;
@@ -145,7 +146,9 @@ function buildScene(ctx) {
     const body = helpers.spawnEntity(spec);
     if (body) ids.pile.push(body.id);
   }
-  for (const [dx, dz] of [[14, -6], [24, 8], [-6, 12], [30, -16]]) {
+  // The run's own small wreck debris sits between the pile and the shove drum, close enough to the
+  // bomb to be thrown (the heavy rocks barely shift — a boulder and a crate read as weight).
+  for (const [dx, dz] of [[52, -6], [60, 8], [44, 12], [64, -14]]) {
     const body = helpers.spawnEntity(sceneBodySpec('shard', SHARD_RADIUS, pile.x + dx, pile.z + dz));
     if (body) ids.pile.push(body.id);
   }
@@ -335,11 +338,37 @@ function sceneState(ctx) {
   return { ok: true, rows, wreck, stage: scene.stage };
 }
 
+/**
+ * Flip the floor law inside the worker realm, for a capture that booted law-off. It merges into
+ * whatever this realm already reads (the global override, else the SF_SIM_CORE env object), so a
+ * capture that set other flags for a matched comparison keeps them and only the law moves.
+ */
+function setLaw(on) {
+  let current = {};
+  const globalFlags = typeof globalThis !== 'undefined' ? globalThis.__SF_SIM_CORE_FLAGS__ : null;
+  if (globalFlags && typeof globalFlags === 'object') {
+    current = { ...globalFlags };
+  } else {
+    const proc = typeof process !== 'undefined' ? process : null;
+    const raw = proc && proc.env ? proc.env.SF_SIM_CORE : null;
+    if (typeof raw === 'string' && raw.trim().startsWith('{')) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') current = parsed;
+      } catch (_) { /* fall back to the defaults */ }
+    }
+  }
+  setSimCoreFlags({ ...current, floorGravity: on === true });
+  return { ok: true, floorGravity: on === true };
+}
+
 export function floorProofScene(ctx, request) {
   const action = request && request.action;
   try {
     switch (action) {
       case 'build': return buildScene(ctx);
+      case 'lawOn': return setLaw(true);
+      case 'lawOff': return setLaw(false);
       case 'blastPre': return blastPre(ctx);
       case 'blast': return blastNow(ctx);
       case 'throwPrep': return throwPrep(ctx, request);
