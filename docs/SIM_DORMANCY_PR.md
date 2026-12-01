@@ -39,7 +39,7 @@ Initially eligible order: asteroidSites, economy, massSignature, ambushSignature
 
 asteroidSites, economy, massSignature, automation, crafting, and pirateRumor were rejected after two equivalent failures each and remain global. ambushSignatures and fieldDepletion passed their exactness and save gates. All eight initially eligible candidates have been resolved; two conversions remain.
 
-- [x] ambushSignatures: closed form; U=0. Rebuild lastSeenAt from the exact prior scheduled owner time, with pending-plan mutation wakes and synchronous scan preparation. Eleven tests pass, including N=3600 at cadence 1 and 30, pending additions/removals, same-pulse event order, dormant owner saves, real warm/cold envelopes, and invalid/absent schema migration. No positive-work replay or mid-replay state exists for this owner.
+- [x] ambushSignatures: closed form; U=0. Rebuild lastSeenAt from the exact prior scheduled owner time, with pending-plan mutation wakes and synchronous scan preparation. Sixteen tests pass, including N=3600 at cadence 1 and 30, pending additions/removals, same-pulse event order, dormant owner saves, real warm/cold envelopes, invalid/absent schema migration, optional-slot omission, and both presence transitions during incremental player capture. No positive-work replay or mid-replay state exists for this owner.
 - [x] fieldDepletion: closed form; U=0. The existing recovery cadence maintains cumulative integer micro-depletion; a sleeping field subtracts the difference at wake. Exact zero crossings and rich-seam deadlines wake at their original boundary. Twelve tests pass, including N=3600 nonempty fields, unchanged raw sleeping records, targeted mining/reservation events, same-tick notification reads, prepared-save transitions, old/invalid clocks, and real warm/cold dormant envelopes at tick 1700. No positive-work replay or mid-replay state exists for this owner.
 - pirateRumor: rejected after two calendar/save-boundary equivalence failures; global. Its isolated exact arithmetic passed, but the whole owner did not. No runtime codec or calendar-provenance hook remains.
 
@@ -67,7 +67,7 @@ Swarm retains exactly 11,676,888 visits, 39,984 invocations and FNV `f9801135`; 
 
 Largest observed historical catch-up: 0 records per system per tick, including first ticks after all 149 multi-sector entries. This meets the derived U=0 replay limit. It does not bound synchronous sector materialization or closed-form arrival work outside registered updates. The 40% work target fails; Swarm equality passes; real arrival pacing remains unverified.
 
-All five after commands exited 0. Every one of the 2,537 distinct captured source-text hashes matches final runtime commit `72ddab8c68323432bfe5d981c5bca7ffcf580d33`; the profiler and route-adapter bytes match baseline.
+All five after commands exited 0. Every one of the 2,537 distinct captured source-text hashes matches runtime commit `72ddab8c68323432bfe5d981c5bca7ffcf580d33`; the profiler and route-adapter bytes match baseline. These captures precede the optional save-slot correction below. The five routes are being refreshed against that correction before final reporting.
 
 ## Tests and commands run (with output summaries)
 
@@ -90,7 +90,8 @@ All five after commands exited 0. Every one of the 2,537 distinct captured sourc
 - node scripts/check-swarm-causality.mjs --waves=3 --seconds=30: exit 0, ALL SWARM CAUSALITY CONTRACTS PASSED.
 - npm run check:src-imports: exit 0, 3737 modules / 14971 relative specifiers. The first attempt found three tracked files absent from the sparse checkout; materializing their exact committed bytes resolved it without source edits.
 - npm run check:src-syntax: exit 0, 3737 modules parse cleanly.
-- The 130 existing matching test files are still running. Failures are being compared against exact master sources; no unrelated source or test fixes are being made.
+- Initial full run of 130 existing matching test files: 935 tests, 891 passed, 44 failed. Six failures identified an introduced optional-save defect: the raw snapshot retained `ambushSignatures: undefined` while JSON omitted it. Exact master passes all 25 bounded-autosave tests. The correction omits the absent key in both paths and refreshes only that optional plan row when incremental player capture completes; no eager duplicate serialization is added. The corrected branch passes all 25 bounded-autosave tests and all 16 ambush tests (41/41), with independent review.
+- All 37 remaining code/assertion failures reproduce against exact master source: 26 activity-related and 11 save-related. The initial NPC identity failure was a missing tracked fixture; restoring exact committed bytes makes all seven tests pass on both revisions. No unrelated source or test fixes were made. The save correction also passes check:sim with the original SHA-256 and unchanged golden; the final new-suite, long-run, causality and counter refresh is next.
 
 ## check:sim (master vs branch)
 
@@ -119,7 +120,7 @@ Real GPU frame pacing, presentation quality, and graphical sector travel are unv
 
 ## Follow-ups
 
-- Finish baseline triage of the existing acceptance failures and publish the exact outcomes.
+- Publish the full baseline failure comparison and final gates/counters after the optional-slot correction.
 - Existing test/field-regrowth-heartbeat.test.mjs:189 expects a second regrown batch but receives one; the same failure reproduces with all simulation sources pinned to master. No unrelated change was made.
 - Existing test/ceres-activity-ambush-director.test.mjs:217 fails its exact generic-row assertion because the original planner also adds two DUST rows; reproduced against original source. No unrelated planner or test change was made.
 - Reaching 40% requires work on the dominant global/entity-tier owners or a broader architectural change; the accepted conversions cannot supply that reduction. Broad indexing/physics refactors are outside this request.

@@ -1018,7 +1018,7 @@ export const save = {
   _saveCapturePlan() {
     // state.run is deliberately excluded from save data (PQ-133 ruling 2).
     const state = this.state;
-    return [
+    const plan = [
       ['meta', () => this._serializeMeta()],
       ['player', () => this._serializePlayer()],
       ['cargo', () => this._serializeCargo()],
@@ -1214,6 +1214,24 @@ export const save = {
       // Worker autosave must include continuation; omitting it reseeds on Continue.
       ['entropy', () => this._serializeEntropy()],
     ];
+    this._refreshAmbushSignatureSaveSlot(plan);
+    return plan;
+  },
+
+  _refreshAmbushSignatureSaveSlot(plan) {
+    // Match the owner's absent-snapshot contract without serializing it before
+    // the coherent capture boundary or charging the same snapshot twice.
+    const owner = this.registry?.get?.('ambushSignatures');
+    const records = this.state.world?.systemActivity?.systems?.ambushSignatures;
+    const present = typeof owner?.serialize === 'function' && records && Object.keys(records).length > 0;
+    const index = plan.findIndex(([key]) => key === 'ambushSignatures');
+    if (!present) {
+      if (index >= 0) plan.splice(index, 1);
+    } else if (index < 0) {
+      const directorIndex = plan.findIndex(([key]) => key === 'encounterDirector');
+      if (directorIndex >= 0) plan.splice(directorIndex + 1, 0,
+        ['ambushSignatures', () => this._callSerialize('ambushSignatures')]);
+    }
   },
 
   /** Build the `data` payload (plain JSON, deps-first key order). No mesh/THREE/Map/fn/Infinity. */
@@ -1458,8 +1476,11 @@ export const save = {
     yield 'serialize:onboarding';
     data.encounterDirector = this._serializeEncounterDirector();
     yield 'serialize:encounterDirector';
-    data.ambushSignatures = (this._callSerialize('ambushSignatures') ?? undefined);
-    yield 'serialize:ambushSignatures';
+    const ambushSignatures = this._callSerialize('ambushSignatures');
+    if (ambushSignatures != null) {
+      data.ambushSignatures = ambushSignatures;
+      yield 'serialize:ambushSignatures';
+    }
     // The chart's own memory (witnessed wreck marks, courier pins, world-beat dedupe keys).
     data.worldNews = this._serializeWorldNews();
     yield 'serialize:worldNews';
@@ -4323,6 +4344,9 @@ export const save = {
     if (next && next[0] === 'player' && this._shouldCapturePlayerIncrementally()) {
       const playerStatus = this._capturePlayerAutosaveSlice(job, capture);
       if (playerStatus !== 'complete') return playerStatus;
+      // The bounded player copy can span ticks. Recheck this optional slot now,
+      // before the remaining owners are read together in this same task.
+      this._refreshAmbushSignatureSaveSlot(capture.plan);
     }
     const started = workNowMs();
     if (!Number.isFinite(capture.captureStartedAtMs)) capture.captureStartedAtMs = started;

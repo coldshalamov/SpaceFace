@@ -225,3 +225,77 @@ test('a legacy envelope without dormancy subtrees keeps ordinary current-sector 
   assert.ok(f.state.encounterDirector.pending.every((item) => item.sectorId === HOME));
   assert.equal(f.state.encounterDirector.plannedKey, `${HOME}#0`);
 });
+
+for (const kind of ['absent owner', 'empty owner', 'populated owner']) {
+  test(`optional ambush save keys agree across raw, JSON and capture paths with ${kind}`, (t) => {
+    const f = realSaveFixture(t);
+    if (kind === 'empty owner') f.owner.newGame();
+    const registry = f.saver.registry;
+    if (kind === 'absent owner') {
+      f.saver.registry = { get: (name) => name === 'ambushSignatures' ? null : registry.get(name) };
+    }
+    const serialize = f.owner.serialize;
+    let calls = 0;
+    f.owner.serialize = function () { calls++; return serialize.call(this); };
+    const plan = f.saver._saveCapturePlan();
+    assert.equal(calls, 0, 'planning must not eagerly serialize the optional owner');
+    const captured = Object.fromEntries(plan.map(([key, read]) => [key, read()]));
+    const present = kind === 'populated owner';
+    assert.equal(calls, present ? 1 : 0, 'capture invokes each present optional serializer once');
+    const raw = f.saver.serializeData();
+    assert.equal(Object.hasOwn(raw, 'ambushSignatures'), present);
+    assert.equal(Object.hasOwn(captured, 'ambushSignatures'), present);
+    assert.deepEqual(Object.keys(raw), plan.map(([key]) => key));
+    assert.deepEqual(Object.keys(JSON.parse(JSON.stringify(raw))), Object.keys(raw));
+    assert.deepEqual(Object.keys(JSON.parse(JSON.stringify(captured))), Object.keys(captured));
+    if (present) assert.deepEqual(captured.ambushSignatures, raw.ambushSignatures);
+    f.saver.registry = registry;
+  });
+}
+
+for (const becomesPresent of [true, false]) {
+  test(`incremental player capture refreshes ambush keys when the owner becomes ${becomesPresent ? 'populated' : 'empty'}`, (t) => {
+    const f = realSaveFixture(t);
+    if (becomesPresent) f.owner.newGame();
+    f.state.player.moduleInventory = Array.from({ length: 513 }, (_, i) => ({
+      uid: `ambush-save-module-${i}`, defId: 'mod_hull_repair_kit', condition: 1,
+    }));
+    const callbacks = [];
+    let completed = null, calls = 0;
+    const serialize = f.owner.serialize;
+    f.owner.serialize = function () { calls++; return serialize.call(this); };
+    f.saver._scheduleAutosaveWork = (callback) => { callbacks.push(callback); return true; };
+    f.saver._startAutosaveEncoding = (_job, capture) => { completed = capture; return true; };
+    f.saver._autosaveInFlight = true;
+    f.saver._autosaveGeneration = 1;
+    const job = { generation: 1, runEpoch: f.saver._runEpoch };
+    const plan = f.saver._saveCapturePlan();
+    const readers = new Map(plan);
+    const capture = { plan, index: 0, data: {}, runEpoch: job.runEpoch,
+      serializeMs: 0, blockingSlices: [], blockingSamples: [], serializerTimings: [] };
+    assert.equal(plan.some(([key]) => key === 'ambushSignatures'), !becomesPresent);
+    f.saver._captureAutosaveSlice(job, capture);
+    assert.ok(callbacks.length > 0, 'the real large-player path defers its bounded collection copy');
+    callbacks.shift()();
+    assert.ok(capture.playerCapture, 'the first 256-row slice has not finished the 513-row inventory');
+    assert.equal(calls, 0, 'the optional owner has not been read before the coherent final task');
+    f.state.tick++;
+    f.state.simTime += DT;
+    if (becomesPresent) f.owner.update(DT, f.state);
+    else f.owner.newGame();
+    for (let turns = 0; callbacks.length && turns < 100; turns++) callbacks.shift()();
+    assert.equal(completed, capture);
+    assert.equal(calls, becomesPresent ? 1 : 0);
+    assert.equal(Object.hasOwn(capture.data, 'ambushSignatures'), becomesPresent);
+    assert.deepEqual(Object.keys(capture.data), capture.plan.map(([key]) => key));
+    assert.deepEqual(Object.keys(capture.data), Object.keys(f.saver.serializeData()));
+    for (const [key, read] of readers) {
+      if (key !== 'ambushSignatures') assert.equal(capture.plan.find(([name]) => name === key)[1], read);
+    }
+    if (becomesPresent) {
+      const keys = capture.plan.map(([key]) => key);
+      assert.equal(keys.indexOf('ambushSignatures'), keys.indexOf('encounterDirector') + 1);
+    }
+    f.saver._autosaveInFlight = false;
+  });
+}
