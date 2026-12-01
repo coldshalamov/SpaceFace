@@ -578,7 +578,10 @@ function groundStrikeTarget(c, state, reach, step) {
   }
   const a = hash01(c.entityId, step, 5) * Math.PI * 2;
   const wall = hash01(c.entityId, step, 7) < 0.22;
-  const r = wall ? reach * 0.97 : reach * (0.3 + 0.62 * hash01(c.entityId, step, 6));
+  const storm = (c.kind.look && c.kind.look.storm) || {};
+  const minF = Number(storm.groundStrikeMinWu) || 0.3;
+  const maxF = Number(storm.groundStrikeMaxWu) || 0.92;
+  const r = wall ? reach * 0.97 : reach * (minF + (maxF - minF) * hash01(c.entityId, step, 6));
   return { x: coil.pos.x + Math.cos(a) * r, z: coil.pos.z + Math.sin(a) * r, y: wall ? 16 : 2.5 };
 }
 
