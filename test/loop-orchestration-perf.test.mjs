@@ -18,6 +18,7 @@ const simulationRunnerSource = readFileSync(new URL('../src/core/simulationRunne
 const presentationRunnerSource = readFileSync(new URL('../src/core/presentationRunner.js', import.meta.url), 'utf8');
 const partsLibrarySource = readFileSync(new URL('../src/render/partsLibrary.js', import.meta.url), 'utf8');
 const registrySource = readFileSync(new URL('../src/core/registry.js', import.meta.url), 'utf8');
+const simStepSource = readFileSync(new URL('../src/core/authoritativeSimStep.js', import.meta.url), 'utf8');
 
 test('detailed per-system clocks are opt-in and default gameplay does not fill timing rings', () => {
   const perf = ensurePerfRuntime({});
@@ -78,12 +79,14 @@ test('system timing uses a prime-period bounded sampler without aliasing common 
 });
 
 test('registry skips per-system perfNow calls unless the bounded sampler selects the tick', () => {
-  assert.match(registrySource, /const measureSystems = perf\.shouldMeasureSystemsThisStep\(state\.tick\)/);
-  // The default path now iterates the calendar partition queue (updateDt supplies per-owner
-  // elapsed sim time) under try/finally with optional countSystemInvocation accounting —
-  // the ordering contract is unchanged: input first, publish before downstream, sweep last,
-  // and no per-system clocks.
-  assert.match(registrySource, /if \(!measureSystems\) \{[\s\S]*?core\.preStep\(dt, state\)[\s\S]*?input\.update\(dt, state\)[\s\S]*?tickBoundary\.publishInputCommand\(state\.input, state\.tick[\s\S]*?for \(const s of updateQueueForThisStep\(postInputPartitions, state\)\)[\s\S]*?core\.lifetimeSweep\(dt, state\)[\s\S]*?return;/,
+  // 0ac86b41a78 moved the step body out of registry.js into the authoritative stepper (the
+  // worker, in-process and focused hosts share one implementation); registry.step delegates.
+  assert.match(registrySource, /step: stepper\.step/);
+  assert.match(simStepSource, /const measure = perf\?\.shouldMeasureSystemsThisStep\(state\.tick\) \|\| profile;/);
+  // The default path iterates the calendar partition queue (updateDt supplies per-owner
+  // elapsed sim time) — the ordering contract is unchanged: input first, publish before
+  // downstream, sweep last, and no per-system clocks.
+  assert.match(simStepSource, /if \(!measure && !countSystems\) \{[\s\S]*?core\.preStep\(dt, state\)[\s\S]*?input\.update\(dt, state\)[\s\S]*?publishBoundary\(tickBoundary\)[\s\S]*?for \(let i = 0; i < queue\.length; i\+\+\)[\s\S]*?core\.lifetimeSweep\(dt, state\)[\s\S]*?return 'gameplay';/,
     'default path preserves input-first order and publishes before downstream systems without clocks');
 });
 
