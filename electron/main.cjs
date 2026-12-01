@@ -85,6 +85,16 @@ const evidencePlayerStoreDir = launchConfig.isolatedEvidence && process.env.SPAC
 const sourceOverlayManifest = launchConfig.isolatedEvidence
   ? String(process.env.SPACEFACE_BASELINE_SOURCE_MANIFEST || '').trim() || null
   : null;
+// Player-build route (PLAYER-BUILD-1): an unpackaged Electron shell can serve the lean
+// player bundle in build/web exactly like a packaged install, without a full
+// electron-builder package. SPACEFACE_WEB_ROOT is explicit-only and honored only on a
+// normal launch (never isolated evidence, never packaged); it must contain index.html.
+const playerWebRoot = (() => {
+  if (app.isPackaged || launchConfig.isolatedEvidence) return null;
+  const override = String(process.env.SPACEFACE_WEB_ROOT || '').trim();
+  if (!override) return null;
+  return path.resolve(override);
+})();
 const migratePlayerStore = process.env.SPACEFACE_MIGRATE_PLAYER_STORE === '1';
 // Player windows use normal Chromium throttling. A temporary evidence profile may opt out only
 // through the explicit dual gate; the environment variable alone has no effect on normal play.
@@ -517,7 +527,9 @@ app.commandLine.appendSwitch('disk-cache-size', String(1024 * 1024 * 1024));
 async function startServer() {
   let root;
   try {
-    root = resolveWebRoot({ packaged: app.isPackaged, projectRoot: PROJECT_ROOT, bundleRoot: BUNDLE_ROOT });
+    root = playerWebRoot
+      ? resolveWebRoot({ packaged: true, projectRoot: PROJECT_ROOT, bundleRoot: playerWebRoot })
+      : resolveWebRoot({ packaged: app.isPackaged, projectRoot: PROJECT_ROOT, bundleRoot: BUNDLE_ROOT });
   } catch (error) {
     receipt('package-invalid', { code: error.code, message: error.message, entry: error.entry });
     throw error;
@@ -583,6 +595,7 @@ async function listenGameServer(root, requestedPort) {
   const devSimWorkerBundleEnabled = playerParityWorkerBundle || ((process.env.SPACEFACE_DEV_SIM_WORKER_BUNDLE === '1'
     || (process.env.SPACEFACE_DEV_SIM_WORKER_BUNDLE !== '0' && process.env.NODE_ENV !== 'production'))
     && !app.isPackaged
+    && !playerWebRoot
     && !launchConfig.isolatedEvidence
     && !sourceOverlayManifest
     && !String(process.env.SPACEFACE_BASELINE_SOURCE_MANIFEST || '').trim()
@@ -614,16 +627,16 @@ async function listenGameServer(root, requestedPort) {
       // Packaged GLBs and embedded KTX2 payloads can be tens of megabytes. Keep filesystem
       // admission off Electron's main thread so shell lifecycle and the fixed save origin stay live.
       async: true,
-      devDiagnostics: !app.isPackaged,
+      devDiagnostics: !app.isPackaged && !playerWebRoot,
       // Packaged bytes can't change between launches of one build: pin app-source files
       // immutable so a warm launch skips the module graph's conditional-GET sweep. The pin
       // is keyed to the packaged build digest — a build change clears the origin cache on
       // the next index.html before any stale module can serve.
-      appSourceImmutable: app.isPackaged,
+      appSourceImmutable: app.isPackaged || !!playerWebRoot,
       playerStoreDir: playerStoreDir || evidencePlayerStoreDir,
       userContentDir: mountedUserContentDir(),
       sourceOverlay: sourceOverlayManifest,
-      devCapturePage: !app.isPackaged ? captureDevWindowPng : undefined,
+      devCapturePage: !app.isPackaged && !playerWebRoot ? captureDevWindowPng : undefined,
       ...(devSimWorkerBundleProvider ? { devSimWorkerBundleProvider } : {}),
       staticHeaders: { 'Content-Security-Policy': ELECTRON_CONTENT_SECURITY_POLICY },
       staticHeadersByPath: {

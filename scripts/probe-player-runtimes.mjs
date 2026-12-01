@@ -17,9 +17,11 @@
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { createIsolatedElectronLaunch } from './lib/electronTestIsolation.mjs';
 import { inheritedOwnerHoldsLock } from './lib/gameLockOwnership.mjs';
@@ -60,6 +62,14 @@ const CHROMIUM_ARGS = [
   '--window-size=1536,864',
 ];
 
+// Installed browser shells on this laptop. The probe launches them in real --app
+// mode (not the bundled chromium shell) over a clean temporary profile, parked
+// off-screen so the measurement never steals focus.
+const BROWSER_BINARIES = Object.freeze({
+  chrome: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  edge: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+});
+
 async function findFreePort(start) {
   for (let port = start; port < start + 100; port++) {
     const free = await new Promise((resolve) => {
@@ -91,6 +101,7 @@ function waitForHttp(url, timeoutMs) {
 }
 
 async function startPlayerServer() {
+  const startedAt = Date.now();
   const port = await findFreePort(8390);
   const url = `http://127.0.0.1:${port}/`;
   const child = spawn(process.execPath, ['server.js', String(port)], {
@@ -102,7 +113,7 @@ async function startPlayerServer() {
   let log = '';
   child.stderr.on('data', (c) => { log += String(c); });
   await waitForHttp(url, 30000);
-  return { port, url, kill: () => child.kill(), log: () => log };
+  return { port, url, startedAt, kill: () => child.kill(), log: () => log };
 }
 
 async function installPresentProbe(page) {
@@ -132,14 +143,73 @@ async function installPresentProbe(page) {
   });
 }
 
-async function sampleScene(page, seconds, url, alreadyLoaded = false) {
+async function launchAppBrowser(name, url) {
+  const binary = BROWSER_BINARIES[name];
+  if (!binary || !existsSync(binary)) throw new Error(`${name} browser not found at ${binary || 'unset'}`);
+  const debugPort = await findFreePort(name === 'chrome' ? 9222 : 9322);
+  const profileDir = mkdtempSync(path.join(os.tmpdir(), `spaceface-${name}-player-`));
+  const args = [
+    `--app=${url}`,
+    `--user-data-dir=${profileDir}`,
+    `--remote-debugging-port=${debugPort}`,
+    '--remote-allow-origins=*',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-session-crashed-bubble',
+    '--hide-crash-restore-bubble',
+    // Real --app window, parked away from the owner's desktop rather than headless.
+    // The anti-throttling switches above keep this off-screen measurement on the
+    // same clock as the foreground game window it stands in for.
+    '--window-position=-32000,-32000',
+    ...CHROMIUM_ARGS,
+  ];
+  const child = spawn(binary, args, { stdio: 'ignore', windowsHide: true });
+  let browser = null;
+  let closed = false;
+  async function close() {
+    if (closed) return;
+    closed = true;
+    try { await browser?.close(); } catch (_) { /* process cleanup below */ }
+    if (child.exitCode == null) {
+      try { child.kill(); } catch (_) { /* already gone */ }
+      const deadline = Date.now() + 5000;
+      while (child.exitCode == null && Date.now() < deadline) await sleep(100);
+    }
+    try { rmSync(profileDir, { recursive: true, force: true }); } catch (_) { /* a browser child may flush late */ }
+  }
+  try {
+    await waitForHttp(`http://127.0.0.1:${debugPort}/json/version`, 30000);
+    browser = await chromium.connectOverCDP({ endpointURL: `http://127.0.0.1:${debugPort}`, timeout: 30000 });
+    let page = null;
+    const deadline = Date.now() + 30000;
+    while (Date.now() < deadline) {
+      const pages = browser.contexts().flatMap((context) => context.pages());
+      page = pages.find((candidate) => candidate.url().startsWith(url)) || pages[0] || null;
+      if (page) break;
+      await sleep(250);
+    }
+    if (!page) throw new Error(`${name} --app window never appeared on the CDP target list`);
+    if (!page.url().startsWith(url)) await page.goto(url, { waitUntil: 'domcontentloaded', timeout: T(60000) });
+    return { browser, child, close, page, profileDir, debugPort };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+async function sampleScene(page, seconds, url, alreadyLoaded = false, timingStart = null) {
   const navStart = Date.now();
   // Electron's shell navigates itself; a redundant goto there races the window's own
   // load and dies with ERR_ABORTED ("frame was detached").
   if (!alreadyLoaded) await page.goto(url, { waitUntil: 'domcontentloaded', timeout: T(60000) });
   await page.locator('[data-screen="mainMenu"]').first().waitFor({ state: 'visible', timeout: T(120000) });
   await page.locator('#screens button[data-action="swarm"]:visible').waitFor({ state: 'visible', timeout: T(30000) });
-  const loadMs = Date.now() - navStart;
+  const titleAt = Date.now();
+  const loadMs = titleAt - navStart;
+  // launchMs is the user-facing cold start for the route being measured: server
+  // spawn + shell spawn + navigation + boot to title. loadMs remains the page's
+  // own navigation/shell-window-to-title slice for diagnosis.
+  const launchMs = Number.isFinite(timingStart) ? titleAt - timingStart : null;
   await installPresentProbe(page);
   await page.locator('#screens button[data-action="swarm"]:visible').click({ timeout: T(30000) });
   await page.getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout: T(30000) });
@@ -202,7 +272,7 @@ async function sampleScene(page, seconds, url, alreadyLoaded = false) {
     } catch { return 'unknown'; }
   });
   const heapMB = await page.evaluate(() => (performance.memory ? performance.memory.usedJSHeapSize / 1048576 : null));
-  return { loadMs, frames, renderer, heapMB };
+  return { loadMs, launchMs, frames, renderer, heapMB };
 }
 
 function summarizeFrames(frames, seconds) {
@@ -253,10 +323,9 @@ if (WANT('electron')) { try {
   const app = await pw._electron.launch(launch.options);
   try {
     const page = await app.firstWindow({ timeout: 120000 });
-    results.runs.electron = await sampleScene(page, SECONDS, page.url(), true);
-    // loadMs above starts at firstWindow(); unfold the shell's own boot (launch() ->
-    // firstWindow) into the total so it compares against the browsers' nav->title.
-    results.runs.electron.loadMsTotal = Date.now() - electronNavStart;
+    results.runs.electron = await sampleScene(page, SECONDS, page.url(), true, electronNavStart);
+    // Keep the historical field as an alias; launchMs is the comparable cold-start number.
+    results.runs.electron.loadMsTotal = results.runs.electron.launchMs;
     results.runs.electron.loadNote = 'electron player route (SPACEFACE_WEB_ROOT=build/web)';
   } finally {
     await app.close().catch(() => {});
@@ -297,28 +366,31 @@ if (WANT('dev')) {
   await new Promise((r) => setTimeout(r, 3000));
 }
 
-// --- Chrome / Edge: same bundle over the player server, same switches
-let server = null;
-if (WANT('chrome') || WANT('edge')) server = await startPlayerServer();
-try {
-  for (const [name, channel] of [['chrome', 'chrome'], ['edge', 'msedge']]) {
-    if (!WANT(name) || !server) continue;
-    try {
-      const browser = await chromium.launch({ channel, headless: true, args: CHROMIUM_ARGS, timeout: 120000 });
-      try {
-        const page = await browser.newPage({ viewport: { width: 1536, height: 864 } });
-        results.runs[name] = await sampleScene(page, SECONDS, server.url);
-        results.runs[name].launchArgs = CHROMIUM_ARGS;
-      } finally {
-        await browser.close().catch(() => {});
-      }
-    } catch (error) {
-      results.runs[name] = { error: String(error && error.message || error) };
-    }
-    await new Promise((r) => setTimeout(r, 3000)); // quiet machine: idle between runs
+// --- Chrome / Edge: same bundle, same scene, same clean-profile cold start. Each
+// runtime gets its own player server so launchMs includes the same server+browser
+// work the player launcher performs; each browser is the installed shell in real
+// --app mode, not Playwright's bundled Chromium.
+for (const name of ['chrome', 'edge']) {
+  if (!WANT(name)) continue;
+  let server = null;
+  let appRuntime = null;
+  try {
+    console.log(`[measure] ${name}: starting player server + --app window…`);
+    server = await startPlayerServer();
+    appRuntime = await launchAppBrowser(name, server.url);
+    results.runs[name] = await sampleScene(appRuntime.page, SECONDS, server.url, true, server.startedAt);
+    results.runs[name].launchArgs = CHROMIUM_ARGS;
+    results.runs[name].runtimeMode = 'installed --app window, clean temporary profile, parked off-screen';
+    results.runs[name].cdpPort = appRuntime.debugPort;
+  } catch (error) {
+    console.log(`[measure] ${name}: FAILED ${error && error.stack ? String(error.stack).slice(0, 900) : error}`);
+    results.runs[name] = { error: String(error && error.message || error) };
+  } finally {
+    if (appRuntime) await appRuntime.close();
+    if (server) server.kill();
   }
-} finally {
-  if (server) server.kill();
+  flushResults();
+  await sleep(3000); // quiet machine: idle between runs
 }
 
 console.log(JSON.stringify(results, null, 2));

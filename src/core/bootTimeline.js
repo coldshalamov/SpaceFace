@@ -3,6 +3,18 @@
 // through bootMark(); probes and the capture tool read the same object off window as
 // `window.__SF_BOOT_TIMELINE__` ({version, timeOrigin, marks:[{name,t,detail}], mark, line, table}).
 const KEY = '__SF_BOOT_TIMELINE__';
+// Startup instrumentation is a probe surface, not player runtime work. Retail keeps the call
+// sites source-compatible but hands them an inert object that never lands on window, never writes
+// performance entries, and dies with the enclosing statement under the bundler's dev define.
+const PLAYER_INERT_TIMELINE = {
+  version: 1,
+  timeOrigin: 0,
+  epochWall: 0,
+  marks: [],
+  mark() { return null; },
+  table() { return []; },
+  line() { return ''; },
+};
 
 function nowMs(host) {
   return (host.performance && typeof host.performance.now === 'function')
@@ -11,6 +23,7 @@ function nowMs(host) {
 }
 
 export function ensureBootTimeline(host = globalThis) {
+  if (!(typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) return PLAYER_INERT_TIMELINE;
   const existing = host && host[KEY];
   if (existing && Array.isArray(existing.marks) && typeof existing.mark === 'function') return existing;
   const timeline = {

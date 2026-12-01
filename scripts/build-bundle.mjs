@@ -286,6 +286,11 @@ async function buildBundledHtml() {
   // with a single module script pointing at the bundled ./main.js (esbuild names it after the first
   // entry point). Keep the CSS links, the DOM shell, the meta, the icon.
   const html = devHtml
+    // Boot timeline instrumentation exists only so probes can read parse-time startup marks.
+    // The retail route strips both inline writers; src/core/bootTimeline.js additionally returns
+    // an inert table under the dev define, so module-side bootMark calls publish nothing either.
+    .replace(/\s*<!--[^>]*boot timeline[^>]*-->\s*<script>\s*\(function \(\) \{[\s\S]*?window\.__SF_BOOT_TIMELINE__[\s\S]*?\)\(\);\s*<\/script>/i, '')
+    .replace(/\s*<script>\s*\/\/ Whole document parsed[\s\S]*?__SF_BOOT_TIMELINE__[\s\S]*?<\/script>/i, '')
     // strip the importmap block (the bundle resolves bare specifiers itself), including the
     // dev-only comment that explains it — check-bundle fails on any 'importmap' text left behind
     .replace(/(<!--[^>]*importmap[^>]*-->\s*)?<script type="importmap">[\s\S]*?<\/script>\s*/, '')

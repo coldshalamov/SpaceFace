@@ -26,3 +26,19 @@ test('runtime comparison measures presented WebGL frames rather than raw rAF cad
   assert.match(probe, /webgl-present/);
   assert.match(probe, /__SF_RUNTIME_PRESENT_PROBE__/);
 });
+
+test('runtime comparison uses installed browsers in app mode and comparable cold-start timing', () => {
+  const probe = readFileSync('scripts/probe-player-runtimes.mjs', 'utf8');
+  assert.match(probe, /--app=\$\{url\}/);
+  assert.match(probe, /connectOverCDP/);
+  assert.match(probe, /launchMs/);
+});
+
+test('player bundle strips boot-timeline probe writers and makes module boot marks inert', () => {
+  const build = readFileSync('scripts/build-bundle.mjs', 'utf8');
+  const timeline = readFileSync('src/core/bootTimeline.js', 'utf8');
+  assert.match(build, /boot timeline/i);
+  assert.match(build, /__SF_BOOT_TIMELINE__/);
+  assert.match(timeline, /typeof __SPACEFACE_DEV__ === 'undefined' \|\| __SPACEFACE_DEV__/);
+  assert.match(timeline, /PLAYER_INERT_TIMELINE/);
+});
