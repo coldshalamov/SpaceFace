@@ -272,12 +272,17 @@ test('mine arming resolves the mine and detonation keeps its receipted point aft
   s.simTime+=2;out.update(s);assert.equal(out.mesh.visible,false);out.dispose();
 });
 
-test('weapon particle aftermath follows simulation time through paused rendering and save rewinds',()=>{
+test('weapon particle aftermath ages on the frame clock, freezes on a paused frame and clears on a save rewind',()=>{
   const s=fixture(),out=new WeaponVfxPresenter({scene:new THREE.Scene(),state:s});
   out.quarks.spawnExplosion(0,0,0,12);s.simTime+=.1;out.update(.1,{state:s});
   const particle=out.quarks.flow.system.particles[0],age=particle.age,position=particle.position.clone();
-  out.update(.1,{state:s});assert.equal(particle.age,age);assert.deepEqual(particle.position,position);
+  // One world clock (2026-11-29): particles age on the same frame clock as the ships, and the
+  // pause contract is a zero step, never a repeated positive one.
+  out.update(0,{state:s});
+  assert.equal(particle.age,age,'a paused frame hands the particle clock a zero step, so nothing ages');
+  assert.deepEqual(particle.position,position);
   assert.ok(out.getOwnerRoots().includes(out.quarks.root),'particle owners participate in residency/isolation');
+  // A rewind re-seats the world; the retained matter must not outlive the moment it belonged to.
   s.simTime=0;out.update(.1,{state:s});assert.equal(out.quarks.flow.live,0);
   out.dispose();
 });
