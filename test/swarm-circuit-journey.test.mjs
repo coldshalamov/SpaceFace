@@ -1321,11 +1321,15 @@ test('Circuit choice controls are native buttons and activate through the draft-
       assert.equal(button.tag, 'button');
       assert.equal(button.type, 'button', 'a real button keeps native Enter/Space activation');
       assert.equal(button.dataset.circuitChoice, choices[index].kind);
-      assert.equal(button.title, choices[index].line);
-      assert.ok(button.textContent.length > 0, 'the destination name is visible');
-      assert.equal(item.children[1].tag, 'span');
+      // 9b3b0f1930 moved the law line from a title tooltip to visible text + aria-describedby:
+      // the destination's physical law is readable on the glass and to a screen reader before
+      // commitment, not hidden in a hover-only attribute.
+      assert.equal(item.children[1].tag, 'p');
       assert.equal(item.children[1].textContent, choices[index].line,
         'the physical-law line is visible before commitment');
+      assert.equal(button.attrs['aria-describedby'], item.children[1].id,
+        'the button is described by its visible law line');
+      assert.ok(button.textContent.length > 0, 'the destination name is visible');
       button.listeners.click();
     }
     assert.deepEqual(emitted.map((row) => row.event), choices.map(() => 'run:draftPickRequested'));
