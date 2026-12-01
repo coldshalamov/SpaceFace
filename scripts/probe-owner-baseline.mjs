@@ -1060,7 +1060,8 @@ try {
         await sleep(400);
         continue;
       }
-      if (!PIN_REFERENCE) pilot.fly(st);
+      // HAZARD-TOW-1: while the hazard hook reports a coil in tow, the pilot drags it and holds fire.
+      if (!PIN_REFERENCE) pilot.fly(st, { fire: !st.towing });
       if (!hitchCaptureRequested && Date.now() - swarmControlAt > 8000) {
         hitchCaptureRequested = true;
         hitchCaptureResult = await page.evaluate(async () => {
