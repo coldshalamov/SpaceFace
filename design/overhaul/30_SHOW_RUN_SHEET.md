@@ -10,6 +10,8 @@ Check each one before anyone sits down.
 - AC power is plugged in — mains power.
 - Do one warm-up launch first. Open the game, let the title paint, fly the first round once, then leave it on. The second time through is always the smooth one.
 - Double-click Play SpaceFace.bat (shown as Play SpaceFace on the desktop). This is the lean player one with no builder tools. Never use the one called SpaceFace Dev tonight.
+- **Launch with `Play SpaceFace - Show.bat`** (repo folder; double-click). It runs the frozen show build `build/show-873a4e4`: a clean build of master 873a4e4f71, frozen 2026-12-01 16:28, and it passed the release checks (every asset reachable, production headers, the player smoke Swarm → Again → Adventure New Game). Do not use the plain `Play SpaceFace.bat` tonight: it rebuilds from the working folder.
+- The lead stopped every agent at 16:20, so nothing else runs on the laptop during the show.
 - Play SpaceFace opens its own full-screen game window (the Electron shell), chosen by measurement as the smoothest on this laptop. The smoke run through it went title, Swarm, Run Over, Again, Adventure with no errors.
 - Leave Settings alone. On this laptop the game picks a steady 30 pictures a second by itself, keeps it the whole night and never changes it during play.
 - Go full screen at the title (fullscreen). Give it a beat to settle, then leave the window alone. Do not resize the window once the show has started.
@@ -64,7 +66,7 @@ Seen 2026-12-01: the round-five boss now leaves the gate, takes a seat it can re
 
 > Say: "Even the road has weight — use it or it uses you."
 
-pending: first live look at the first-haul ambush on the road — the lead has not seen this cleanly from the seat yet.
+Seen 2026-12-01 16:43 (freeze capture of the show build's source): the road warns before the trap, the pack is 3-4 Wasps, the loose rocks beside the dead stretch can be latched and thrown (before today they could not), and the pale faceted rocks on the road now show real stone.
 
 ## 3. What is on and what is off tonight
 
