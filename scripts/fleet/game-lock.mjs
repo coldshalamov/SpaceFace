@@ -203,9 +203,18 @@ function ticketPath() {
   const order = URGENT ? `000${String(t0).padStart(14, '0')}` : `1${String(t0).padStart(14, '0')}`;
   return join(QUEUE, `${order}-${process.pid}.json`);
 }
+// A waiter rewrites its ticket with a heartbeat every poll. Windows reuses pids quickly: on 2026-12-01 a dead
+// waiter's pid was taken by an unrelated node process, so its ticket looked alive and the whole queue stalled
+// 29 min behind it with the lock free. A ticket whose heartbeat is older than TICKET_BEAT_STALE_MS is dead.
+const TICKET_BEAT_STALE_MS = 180_000;
+let ticketLabel = '';
+function beatTicket() {
+  try { writeFileSync(ticketPath(), JSON.stringify({ pid: process.pid, at: t0, label: ticketLabel, beat: Date.now() })); } catch { /* next poll */ }
+}
 function enqueue(label) {
   mkdirSync(QUEUE, { recursive: true });
-  writeFileSync(ticketPath(), JSON.stringify({ pid: process.pid, at: t0, label }));
+  ticketLabel = label;
+  beatTicket();
 }
 function dequeue() {
   try { unlinkSync(ticketPath()); } catch { /* gone */ }
@@ -217,7 +226,9 @@ function headOfQueue() {
   for (const name of names) {
     const ticketName = /^(?:000|1)(\d{14})-(\d+)\.json$/.exec(name);
     const pid = Number(ticketName?.[2]);
-    if (ticketName && !stale({ pid, at: Number(ticketName[1]) })) return pid;
+    let beatDead = false;
+    try { const beat = JSON.parse(readFileSync(join(QUEUE, name), 'utf8')).beat; beatDead = Number.isFinite(beat) && Date.now() - beat > TICKET_BEAT_STALE_MS; } catch { /* torn read or legacy ticket: judge by pid */ }
+    if (ticketName && !beatDead && !stale({ pid, at: Number(ticketName[1]) })) return pid;
     const ticket = join(QUEUE, name);
     try { removeClaim(`${ticket}.claim`); removeClaim(ticket); } catch { /* raced */ }
   }
@@ -289,6 +300,7 @@ if (!serverOnlyBench) {
       lastNote = Date.now();
       console.error(`[game-lock] another game is running (${readLock()?.label}); waiting...`);
     }
+    beatTicket();
     // The head polls fast so a released lock is not left idle; the rest of the queue polls slowly.
     await new Promise((r) => setTimeout(r, headOfQueue() === process.pid ? 2_000 : 10_000));
   }
