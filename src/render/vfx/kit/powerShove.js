@@ -20,7 +20,7 @@ export function emitShovePower(fx, gx, gz, R, fieldId, state, { seed }) {
       maxPixels: 4, width: 2.5, arcStart: angle, arcSpan: SHOVE_LOOK.arcSpan });
     // A thin material ridge gives the pressure front a silhouette when the floor is featureless.
     emitSheet(fx, x, 0.8, z, t, angle + SHOVE_LOOK.arcSpan / 2, 2, R, SHOVE_LOOK.frontS,
-      3.6, 5.4, 1.2, 0.07, 1.3, 0.9, 0.46, SHEET_KIND.BOW_WALL,
+      3.6, 5.4, 1.2, 0.55, 1.3, 0.9, 0.46, SHEET_KIND.BOW_WALL,
       0.5, 0.28, 0.1, 0.1, 0.46, unit(seed, 20 + i), 1, 1);
   }
   // Deck admissions are sequenced by physical radius/front speed. No remote dust appears before

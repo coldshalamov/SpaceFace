@@ -17,7 +17,7 @@ export function emitPullPower(fx, gx, gz, R, fieldId, state, { seed }) {
   }
   fx.wells.set(id, { id, x: local.x, z: local.z, gx, gz, R, seed, n: 0, born: t,
     nextMotes: t, alive: true, releaseAt: null, bodies,
-    light: { x: gx, y: 10, z: gz, color: PULL_LOOK.color, intensity: 0, radius: R, until: t + 1 / 30 } });
+    light: { x: gx, y: 26, z: gz, color: PULL_LOOK.color, intensity: 0, radius: R, until: t + 1 / 30 } });
 }
 
 // Kept as a compatibility export; the lens is the actual scene-colour refraction surface.
@@ -75,8 +75,8 @@ export function emitPullReleaseAfterglow(fx, w, t) {
   if (w.releaseAt == null) w.releaseAt = t;
   const age = t - w.releaseAt, u = Math.max(0, 1 - age / PULL_LOOK.releaseS);
   // The source collapses its light only; no new shape, particles, or distortion after release.
-  const light = w.light || (w.light = { color: PULL_LOOK.color, y: 10 });
-  light.x = w.gx ?? w.x; light.z = w.gz ?? w.z; light.intensity = 18 * u * u; light.radius = w.R;
+  const light = w.light || (w.light = { color: PULL_LOOK.color, y: 26 });
+  light.x = w.gx ?? w.x; light.z = w.gz ?? w.z; light.intensity = 36 * u * u; light.radius = w.R;
   light.until = w.releaseAt + PULL_LOOK.releaseS;
   powerLight(fx, `pull:${w.id}`, light);
 }
@@ -100,7 +100,7 @@ export function sustainPullPower(fx, state) {
     }
     const ramp = Math.max(0, Math.min(1, (t - w.born) / PULL_LOOK.rampS));
     const light = w.light;
-    light.x = w.gx; light.z = w.gz; light.intensity = 13 * ramp; light.radius = w.R; light.until = t + 1 / 30;
+    light.x = w.gx; light.z = w.gz; light.intensity = 26 * ramp; light.radius = w.R; light.until = t + 1 / 30;
     powerLight(fx, `pull:${id}`, light);
     if (!fx.reduced.motion && t + 1e-8 >= w.nextMotes) {
       w.nextMotes = t + 0.2; pullMotes(fx, w, t);
