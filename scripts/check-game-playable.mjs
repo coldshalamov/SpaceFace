@@ -1029,6 +1029,17 @@ try {
     // would only re-prove it and would write a throwaway slot for no information.
     let saved = false;
     let roundTrip = !REAL_SAVES && !NO_ROUNDTRIP;
+    if (GL_ERRORS) {
+      // The round trip boots the game a second time and is the half a memory-pressured host kills
+      // first. Write the first leg's draw accounting now so a killed run still says what it saw.
+      const leg = describeGlSnapshot(await page.evaluate(() => window.__SF_GL_DRAW_ERRORS__?.snapshot?.() ?? null).catch(() => null));
+      console.log('  GL DRAW before round trip: ' + formatGlSnapshot(leg));
+      try {
+        const out = GL_OUT || `.devshots/gl-draw-errors/playable-${Date.now()}/playable-first-leg.json`;
+        mkdirSync(dirname(out), { recursive: true });
+        writeFileSync(out.replace(/\.json$/, '-first-leg.json'), JSON.stringify({ at: new Date().toISOString(), report: leg }, null, 1));
+      } catch (error) { console.log('  GL DRAW could not write its first-leg snapshot: ' + error.message); }
+    }
     if (roundTrip) try {
       const save = await exerciseSaveScreen(page);
       saved = save.saved && save.errors.length === 0 && save.refused.length === 0;
