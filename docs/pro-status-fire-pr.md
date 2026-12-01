@@ -182,7 +182,7 @@ Published in the draft before the first capture:
 
 The existing prewarm path includes every new material/program family; the lab compiles its scene behind the loading cover. Both agents opened and reviewed all eight final PNGs together against this checklist. Static images establish appearance; source and focused tests establish exact dimensions, counts, tick timing and expiry.
 
-**Two batches total, one bounded correction pass.** Batch one took 37.6 s. It exposed a frozen rock transform/missing measured bounds, clipped wake framing and possible repeated cryo overlay coats. The correction updated only the lab's pose/bounds/framing adapter and the tint's depth behavior. The final batch took **37.144 s** and passes: the thrown rock carries visible attached fire, the entire retained wake span fits on canvas, and cryo uses one 25% coat. No further visual adjustments or captures were made. All frames use **144 WU / 60°**.
+**Two batches total, one bounded correction pass.** Batch one took 37.6 s. It exposed a frozen rock transform/missing measured bounds, clipped wake framing and possible repeated cryo overlay coats. The correction updated only the lab's pose/bounds/framing adapter and the tint's depth behavior. The final batch took **37.144 s** and passes: the thrown rock carries visible attached fire, the entire retained wake span fits on canvas, and cryo retains 0.25 opacity with strict depth preventing coincident overlay coats. No further visual adjustments or captures were made. All frames use **144 WU / 60°**.
 
 ### 1. Burning ship — one stack
 
