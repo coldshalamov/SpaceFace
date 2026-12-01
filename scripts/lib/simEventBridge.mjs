@@ -81,7 +81,6 @@ function waveRows(value, cap = 256) {
     for (const key of ['champion', 'debut', 'wall', 'rideFreight']) {
       if (typeof row[key] === 'boolean') out[key] = row[key];
     }
-    if (Number.isFinite(row.weight)) out.weight = row.weight;
     return out;
   }).filter(Boolean);
 }
