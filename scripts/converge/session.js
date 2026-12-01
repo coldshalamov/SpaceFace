@@ -159,6 +159,12 @@ function observe(rt, leg) {
   });
   on('entity:killed', (p) => {
     if (p.id === state.playerId) return;
+    if (p.impactorId != null && thrownIds.has(p.impactorId)) {
+      leg.impacts.push({
+        t: round(state.simTime), aId: p.impactorId, bId: p.id ?? null,
+        impulse: 1, preSolveClosingSpeed: 1, playerCaused: true, kill: true,
+      });
+    }
     if (leg.kills.length >= 500) return;
     leg.kills.push({ t: round(state.simTime), id: p.id ?? null, type: p.type || null, cause: p.cause || null, impactorId: p.impactorId ?? null, killerId: p.killerId ?? null });
   });
