@@ -1,0 +1,443 @@
+// scripts/bench-ship-triad.mjs — SHIP-TRIAD-1 measurement harness.
+//
+// Two measurements, both on production seams:
+//   --flight  real-path flight dynamics through bootRealPath/flightV3/rapier-dynamic
+//   --fight   headless Swarm rounds through createSimHost + crucibleHullSetupFor
+//
+// This script measures; it does not tune. The receipt prints its JSON.
+
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { SIM_DT } from '../src/core/sim.js';
+import { CRUCIBLE_ARENA_ID, crucibleHullSetupFor, requestCrucibleRun } from '../src/ui/crucibleLaunch.js';
+import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
+import { SHIPS } from '../src/data/ships.js';
+import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import { createSimHost } from './lib/simWorkerHost.mjs';
+import { createSimCommandRing, pushLaneCommand } from './lib/simCommandChannel.mjs';
+import { createBus } from '../src/core/eventBus.js';
+import { buildSlotList, fittingsFromDefaultModules, getDerivedStats } from '../src/systems/ships.js';
+import {
+  muscleRawFor,
+  shipStatSheet,
+  toughnessRawFor,
+} from '../src/ui/ship/shipStats.js';
+import { bootRealPath, OPEN_SPACE_BOUNDS, writeRealPathInput } from './lib/bench/realPath.mjs';
+
+const DEFAULT_HULLS = Object.freeze(['ship_kestrel', 'ship_wasp', 'ship_mule']);
+const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
+const CRUCIBLE_OPENING_GUN = 'wpn_pulse_laser_s';
+const FULL_TURN = Math.PI;
+const SNAP_TURN = Math.PI / 2;
+
+function parseArgs(argv) {
+  const out = {
+    mode: 'flight',
+    hulls: DEFAULT_HULLS.slice(),
+    seed: 4242,
+    out: null,
+    rounds: 3,
+    arena: 'helios_core',
+    steps: 15000,
+    mortal: false,
+  };
+  for (const arg of argv) {
+    if (arg === '--flight') out.mode = 'flight';
+    else if (arg === '--fight') out.mode = 'fight';
+    else if (arg === '--mortal') out.mortal = true;
+    else if (arg.startsWith('--hulls=')) out.hulls = arg.slice('--hulls='.length).split(',').filter(Boolean);
+    else if (arg.startsWith('--out=')) out.out = arg.slice('--out='.length);
+    else if (arg.startsWith('--seed=')) out.seed = Number(arg.slice('--seed='.length));
+    else if (arg.startsWith('--rounds=')) out.rounds = Number(arg.slice('--rounds='.length));
+    else if (arg.startsWith('--arena=')) out.arena = arg.slice('--arena='.length);
+    else if (arg.startsWith('--steps=')) out.steps = Number(arg.slice('--steps='.length));
+    else throw new Error(`unknown argument ${arg}`);
+  }
+  return out;
+}
+
+function wrapAngle(angle) {
+  let a = angle;
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function round(value, digits = 3) {
+  if (!Number.isFinite(value)) return null;
+  const scale = 10 ** digits;
+  return Math.round(value * scale) / scale;
+}
+
+function planarSpeed(entity) {
+  return Math.hypot((entity?.vel?.x) || 0, (entity?.vel?.z) || 0);
+}
+
+function starterForHull(hullId) {
+  return NEW_GAME_STARTERS.find((starter) => starter.shipId === hullId) || null;
+}
+
+function profilePlan(hullId) {
+  const starter = starterForHull(hullId);
+  const adventureFittings = starter
+    ? fittingsFromDefaultModules(hullId, starter.fittedModules || [])
+    : [];
+  // Swarm starts as the hull plus the same free opening gun the door offers. Fitting shape is
+  // deliberately minimal: the profile's power belongs to the mode table, not an Adventure fit.
+  const swarmFittings = fittingsFromDefaultModules(hullId, [CRUCIBLE_OPENING_GUN]);
+  return [
+    {
+      key: 'adventure',
+      label: 'Adventure starter fit',
+      combatProfile: null,
+      fittings: adventureFittings,
+      sheetFittings: adventureFittings,
+    },
+    {
+      key: 'swarm',
+      label: 'Swarm opening fit',
+      combatProfile: 'crucible',
+      fittings: swarmFittings,
+      sheetFittings: swarmFittings,
+    },
+  ];
+}
+
+function staticMeasurement(hullId, plan) {
+  const playerLike = { isPlayer: true, combatProfile: plan.combatProfile || undefined };
+  const derived = getDerivedStats(hullId, plan.fittings, playerLike);
+  const sheet = shipStatSheet({ shipId: hullId, fittings: plan.sheetFittings });
+  const bars = {};
+  for (const stat of sheet.stats) bars[stat.id] = stat.value;
+  return {
+    hullId,
+    profile: plan.key,
+    label: plan.label,
+    mass: round(derived.operationalMass ?? derived.mass, 3),
+    effectiveHp: round(toughnessRawFor(derived), 3),
+    muscleRaw: round(muscleRawFor(derived), 3),
+    dashImpulse: round(derived.boost?.dashImpulse, 3),
+    dashCooldownS: round(derived.boost?.dashCooldown, 3),
+    hullMax: round(derived.hullMax, 3),
+    shieldMax: round(derived.shieldMax, 3),
+    governedCombatSpeed: round(derived.propulsion?.combatSpeed, 3),
+    governedYawRate: round(derived.propulsion?.maxYawRate, 4),
+    bars,
+  };
+}
+
+async function measureStraightLine(host) {
+  const ticks = 15 * 60;
+  const samples = [];
+  host.step(ticks, {
+    before: ({ state }) => { writeRealPathInput(state, { moveZ: 1 }); },
+    after: ({ state, host: h }) => {
+      samples.push({ t: state.simTime, speed: planarSpeed(h.player) });
+    },
+  });
+  const topSpeed = samples.length ? samples[samples.length - 1].speed : 0;
+  const threshold = topSpeed * 0.9;
+  const first = samples.find((sample) => sample.speed >= threshold);
+  const startT = samples[0]?.t ?? 0;
+  return {
+    topSpeed: round(topSpeed, 3),
+    timeTo90TopSpeedS: first ? round(first.t - startT, 3) : null,
+  };
+}
+
+async function measureTurnSweep(host, targetAngle) {
+  const player = host.player;
+  const startRot = player.rot || 0;
+  let travelled = 0;
+  let lastRot = startRot;
+  let releaseSimTime = null;
+  let releaseIndex = null;
+  let maxOvershoot = 0;
+  let settleS = null;
+  let quietTicks = 0;
+  const maxTicks = Math.ceil((targetAngle === FULL_TURN ? 5 : 4) / SIM_DT);
+  const tapeStartSimTime = host.state.simTime;
+
+  host.step(maxTicks, {
+    before: ({ state }) => {
+      writeRealPathInput(state, { turnIntent: releaseSimTime == null ? 1 : 0 });
+    },
+    after: ({ index, state, host: h }) => {
+      const p = h.player;
+      const rot = p.rot || 0;
+      travelled += wrapAngle(rot - lastRot);
+      lastRot = rot;
+      const delta = travelled;
+      if (releaseSimTime == null && delta >= targetAngle) {
+        releaseSimTime = state.simTime;
+        releaseIndex = index;
+      } else if (releaseSimTime != null) {
+        maxOvershoot = Math.max(maxOvershoot, delta - targetAngle);
+        if (Math.abs(p.angVel || 0) < 0.05) quietTicks += 1;
+        else quietTicks = 0;
+        if (settleS == null && quietTicks >= 3) settleS = state.simTime - releaseSimTime;
+      }
+      if (releaseSimTime != null && index - releaseIndex > 180) return false;
+      return true;
+    },
+  });
+
+  const turnTimeS = releaseSimTime == null ? null : releaseSimTime - tapeStartSimTime;
+  return {
+    turnTimeS: round(turnTimeS, 3),
+    overshootDeg: round(maxOvershoot * 180 / Math.PI, 3),
+    settleAfterReleaseS: round(settleS, 3),
+    finalTravelledDeg: round(travelled * 180 / Math.PI, 2),
+  };
+}
+
+async function measureFlightCell(hullId, plan, seed) {
+  const host = await bootRealPath({
+    seed,
+    systems: ['actions', 'flightV3', 'physics'],
+    hulls: [{
+      hullId,
+      pos: { x: 0, z: 0 },
+      rot: 0,
+      isPlayer: true,
+      factionId: 'faction_free',
+      fittings: plan.fittings,
+    }],
+    prepareState: ({ state }) => {
+      if (plan.combatProfile) state.player.combatProfile = plan.combatProfile;
+    },
+    profileId: 'production',
+    bounds: OPEN_SPACE_BOUNDS,
+  });
+  try {
+    host.step(18, { before: ({ state }) => writeRealPathInput(state, {}) });
+    const player = host.player;
+    const derived = player?.data?.derived || getDerivedStats(hullId, plan.fittings, {
+      isPlayer: true,
+      combatProfile: plan.combatProfile || undefined,
+    });
+    const straight = await measureStraightLine(host);
+
+    // Reset to a quiet, straight start before each yaw tape. Position does not matter in the open
+    // envelope; velocity and heading do. We restore through the authoritative input path by braking
+    // rather than writing state directly.
+    host.step(240, { before: ({ state }) => writeRealPathInput(state, { brake: true }) });
+    const snap = await measureTurnSweep(host, SNAP_TURN);
+
+    host.step(120, { before: ({ state }) => writeRealPathInput(state, {}) });
+    const reversal = await measureTurnSweep(host, FULL_TURN);
+
+    return {
+      ...staticMeasurement(hullId, plan),
+      live: {
+        topSpeed: straight.topSpeed,
+        timeTo90TopSpeedS: straight.timeTo90TopSpeedS,
+        turn180S: reversal.turnTimeS,
+        snap90: {
+          releaseAtS: snap.turnTimeS,
+          overshootDeg: snap.overshootDeg,
+          settleAfterReleaseS: snap.settleAfterReleaseS,
+          finalTravelledDeg: snap.finalTravelledDeg,
+        },
+      },
+      derivedMotion: {
+        maxYawRate: round(derived?.propulsion?.maxYawRate, 4),
+        yawAccel: round(derived?.propulsion?.yawAccel, 4),
+        yawBrake: round(derived?.propulsion?.yawBrake, 4),
+        mainAccel: round(derived?.propulsion?.mainAccel, 3),
+      },
+      realPathProof: host.proof(),
+    };
+  } finally {
+    host.dispose();
+  }
+}
+
+async function runFlight(options) {
+  const rows = [];
+  for (const hullId of options.hulls) {
+    for (const plan of profilePlan(hullId)) {
+      rows.push(await measureFlightCell(hullId, plan, options.seed));
+    }
+  }
+  return {
+    bench: 'ship-triad-flight',
+    seed: options.seed,
+    dt: SIM_DT,
+    hulls: options.hulls,
+    rows,
+  };
+}
+
+function hostState(lane) {
+  return lane.state || lane.runtime?.state || null;
+}
+
+function playerEntity(state) {
+  return state?.entities?.get(state.playerId) || null;
+}
+
+function waveOf(state) {
+  return Number(state?.run?.wave ?? state?.swarm?.wave ?? 0) || 0;
+}
+
+function activeHostiles(state) {
+  let count = 0;
+  for (const entity of state.entities.values()) {
+    if (!entity || entity.alive === false || entity.type !== 'ship') continue;
+    if (entity.id === state.playerId) continue;
+    if ((entity.team ?? 1) === 0) continue;
+    count += 1;
+  }
+  return count;
+}
+
+function nearestHostile(state) {
+  const player = playerEntity(state);
+  if (!player) return null;
+  let best = null;
+  let bestD = Infinity;
+  for (const entity of state.entities.values()) {
+    if (!entity || entity.alive === false || entity.type !== 'ship') continue;
+    if (entity.id === state.playerId || (entity.team ?? 1) === 0) continue;
+    const d = Math.hypot(entity.pos.x - player.pos.x, entity.pos.z - player.pos.z);
+    if (d < bestD) { bestD = d; best = entity; }
+  }
+  return best;
+}
+
+function writeFightInput(state) {
+  const input = state.input;
+  const player = playerEntity(state);
+  const target = nearestHostile(state);
+  input.moveX = 0;
+  input.moveZ = 1;
+  input.turnIntent = 0;
+  input.boost = false;
+  input.brake = false;
+  input.fire = !!target;
+  if (!input.actions) input.actions = {};
+  input.actions.brake = false;
+  input.actions.autopursuit = false;
+  if (player && target) {
+    const aim = Math.atan2(target.pos.x - player.pos.x, target.pos.z - player.pos.z);
+    const err = wrapAngle(aim - (player.rot || 0));
+    input.turnIntent = Math.max(-1, Math.min(1, err / 0.28));
+  }
+}
+
+async function runFightCell(hullId, options) {
+  const lane = createSimHost();
+  const out = { hullId, profile: 'swarm', roundsWanted: options.rounds, damageTaken: 0, clearTimesS: {}, endWave: 0, endReason: 'step cap', death: false };
+  try {
+    const ready = await lane.init({ profile: 'production', seed: options.seed, scenarioContract });
+    const ring = createSimCommandRing();
+    let ackEnd = ready?.initRebuild?.end || 0;
+    let tick = 0;
+    const send = async (n, ...commands) => {
+      for (const command of commands) pushLaneCommand(ring, command);
+      const reply = await lane.tick({ tick: ++tick, steps: n, ackEnd, commands: ring.drain() });
+      ackEnd = (reply?.journal?.end) ?? (reply?.rebuild?.end) ?? ackEnd;
+      return reply;
+    };
+    const bootBus = createBus();
+    let opts = null;
+    bootBus.on('game:new', (payload) => { opts = structuredClone(payload); });
+    const shipDef = SHIPS.find((ship) => ship.id === hullId);
+    const slots = buildSlotList(shipDef);
+    const weaponSlot = slots.findIndex((slot) => slot.type === 'weapon');
+    const setup = crucibleHullSetupFor({ hullId, seed: options.seed, arenaId: options.arena || CRUCIBLE_ARENA_ID, ruleset: SWARM_RULESET,
+      loadout: weaponSlot >= 0 ? [{ slotIndex: weaponSlot, defId: CRUCIBLE_OPENING_GUN }] : [] });
+    if (!setup.ok || !requestCrucibleRun(bootBus, setup, SWARM_RULESET)) throw new Error('swarm setup refused');
+    const boot = await send(0, { kind: 'mode', mode: 'loading' }, { kind: 'rpc', id: 'triad-boot', op: 'newGameBoot', args: { opts } });
+    const ack = boot?.rpcAcks?.find((row) => row.id === 'triad-boot');
+    if (!ack?.result?.ok) throw new Error('boot refused: ' + JSON.stringify(ack).slice(0, 300));
+    const state = lane.host.state;
+    await send(0, { kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: null } });
+    await send(1, { kind: 'mode', mode: 'flight' });
+    for (let i = 0; i < 40; i++) { await new Promise((ok) => setImmediate(ok)); await send(1); }
+    for (let i = 0; i < 240 && state.run && state.run.phase !== 'active'; i++) await send(4);
+
+    const key = (type, code) => ({ kind: 'domEvent', d: { type, code, key: code.replace(/^Key|^Digit/, '').toLowerCase(), repeat: false } });
+    const player = () => state.entities.get(state.playerId);
+    const aim = () => {
+      const p0 = player(); let best = null; let bestD = Infinity;
+      for (const e of state.entityList || state.entities.values()) {
+        if (!e || e.alive === false || e.type !== 'ship' || e.id === state.playerId || !e.pos || !p0?.pos || e.team === p0.team) continue;
+        const d = (e.pos.x - p0.pos.x) ** 2 + (e.pos.z - p0.pos.z) ** 2;
+        if (d < bestD) { bestD = d; best = e; }
+      }
+      const p = best ? best.pos : p0?.pos || { x: 0, z: 0 };
+      return { kind: 'domEvent', d: { type: 'cursorProjection', x: p.x, z: p.z } };
+    };
+    await send(0, key('keydown', 'KeyW'), { kind: 'domEvent', d: { type: 'mousedown', button: 0 } });
+    let lastProtection = null; let lastWave = 0; let startSim = state.simTime;
+    for (let i = 0; i < options.steps; i++) {
+      const commands = [];
+      if (i % 6 === 0) commands.push(aim());
+      const turn = Math.floor(i / 12) % 4 === 0 ? 'KeyA' : Math.floor(i / 12) % 4 === 2 ? 'KeyD' : null;
+      if (i % 12 === 0 && turn) commands.push(key('keydown', turn));
+      if (i % 12 === 6 && turn) commands.push(key('keyup', turn));
+      const p = player();
+      if (!p) break;
+      const protection = (p.hull || 0) + (p.shield || 0);
+      if (lastProtection != null && protection < lastProtection) out.damageTaken += lastProtection - protection;
+      lastProtection = protection;
+      if (!options.mortal) {
+        const derived = p.data?.derived;
+        if (derived) {
+          if ((p.hull || 0) < derived.hullMax * 0.35) p.hull = derived.hullMax;
+          if ((p.shield || 0) < derived.shieldMax * 0.15) p.shield = derived.shieldMax;
+          lastProtection = (p.hull || 0) + (p.shield || 0);
+        }
+      }
+      if (p.alive === false) { out.death = true; out.endReason = `died in round ${lastWave}`; break; }
+      await send(1, ...commands);
+      const wave = waveOf(state);
+      if (wave !== lastWave) {
+        if (lastWave >= 1) out.clearTimesS[String(lastWave)] = round(state.simTime - startSim, 3);
+        lastWave = wave;
+        if (wave > options.rounds) { out.endReason = `round ${options.rounds} cleared`; break; }
+      }
+    }
+    out.endWave = lastWave;
+    out.damageTaken = round(out.damageTaken, 3);
+    out.simSeconds = round(state.simTime - startSim, 3);
+    return out;
+  } finally {
+    if (typeof lane.dispose === 'function') lane.dispose();
+  }
+}
+
+async function runFight(options) {
+  const rows = [];
+  for (const hullId of options.hulls) rows.push(await runFightCell(hullId, options));
+  return {
+    bench: 'ship-triad-swarm-fight',
+    seed: options.seed,
+    arena: options.arena,
+    rounds: options.rounds,
+    mortal: options.mortal,
+    rows,
+  };
+}
+
+async function main() {
+  const options = parseArgs(process.argv.slice(2));
+  const result = options.mode === 'fight' ? await runFight(options) : await runFlight(options);
+  const json = JSON.stringify(result, null, 2);
+  if (options.out) {
+    mkdirSync(dirname(options.out), { recursive: true });
+    writeFileSync(options.out, json + '\n');
+  }
+  console.log(json);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error && error.stack || error);
+    process.exit(1);
+  });
+}
