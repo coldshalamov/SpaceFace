@@ -236,13 +236,15 @@ function tryAcceptFirstJob(rt, state, stationId, leg) {
     tried: [],
   };
   for (const offer of order) {
-    const activeBefore = new Set((state.missions?.active || []).map((mission) => String(mission.id)));
+    const beforeIds = new Set((state.missions?.active || []).map((mission) => String(mission.id)));
     rt.bus.emit('ui:acceptMission', { missionId: offer.id });
-    const active = (state.missions?.active || []).find((mission) => String(mission.id) === String(offer.id)
-      && !activeBefore.has(String(mission.id)));
+    // An accepted instance may mint a fresh id. The growth is the receipt, not a name hit.
+    const active = (state.missions?.active || []).find((mission) => !beforeIds.has(String(mission.id))
+      && mission && mission.status !== 'completed');
     leg.firstJob.tried.push({ offerId: offer.id, source: offer.source || null, accepted: !!active });
     if (active) {
       leg.firstJob.accepted = true;
+      leg.firstJob.missionId = active.id ?? null;
       leg.firstJob.offerId = offer.id ?? null;
       leg.firstJob.source = offer.source || null;
       leg.firstJob.title = active.title || jobTitle(offer);
@@ -388,6 +390,7 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
 
       if (!intent) intent = { keys: new Set(), aim: null, fire: false };
       if (Array.isArray(intent.keys)) intent.keys = new Set(intent.keys);
+      if (intent.verbPress) input.pressOneShot(intent.verbPress, 2);
 
       // The Line's throw, whenever a player would see the lit window. This is the same right
       // mouse tap the browser player makes; it is not a direct call into the throw system.
