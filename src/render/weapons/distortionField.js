@@ -150,7 +150,8 @@ export class DistortionField {
       live++;
     }
     this.live = live; this.mesh.count = live;
-    for (const attribute of [this.pos,this.radius,this.strength,this.shape,this.width]) attribute.needsUpdate = true;
+    this.pos.needsUpdate = this.radius.needsUpdate = this.strength.needsUpdate = true;
+    this.shape.needsUpdate = this.width.needsUpdate = true;
     this.mesh.visible = live > 0; return live;
   }
 
