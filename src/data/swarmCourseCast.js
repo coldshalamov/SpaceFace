@@ -35,6 +35,10 @@
 //                                arrival lands, exactly like a roster-clock debut, and no
 //                                group of the same silhouette may land before it (its pack
 //                                follows on the ticks behind the beat, never ahead of it).
+//                                An escort whose whole job is to shield a line may debut ON
+//                                that line's gate and tick (round 11's Warden), because a
+//                                dome 300 WU from its gunners never delivers the name; the
+//                                stream still holds the archetype until that arrival lands.
 //                * staged: true — a body the wave owes landing alone on its own bearing,
 //                                same beat, without the first-sighting semantics.
 //                * afterOpeningBeat: true — the round's opening beat owes this package:
