@@ -468,3 +468,28 @@ test('throws still work as weapons: the hull takes the same hit, law vs zero-g (
     assert.equal(row.causal[1], row.causal[0], `throw ${row.speed}@${row.distance} changes who caused the contact`);
   }
 });
+
+// Continue #2: live in the Foundry, small wreck debris resting on the deck was thrown 200-600 WU/s
+// straight up (one climbed to y 1270). A hit's point is planar (y 0), so on a body lying below the
+// plane the lever arm was vertical: a sideways blast became a violent tumble about a horizontal
+// axis that the deck turned into a launch. The point is now taken at the body's own height.
+test('an off-centre hit on small debris lying on the deck spins it flat and kicks it low, never launches it', async (t) => {
+  const bits = [];
+  for (let i = 0; i < 6; i++) bits.push(rock(300 + i, 3.2, i * 60, 0, { type: i % 2 ? 'wreck' : 'asteroid' }));
+  const owner = await world(bits);
+  try {
+    run(owner, bits, 2);
+    for (const [i, e] of bits.entries()) {
+      const dv = 150 + i * 70; // weapon hits up to a point-blank bomb
+      owner.applyImpulse({ entityId: e.id, impulse: { x: dv * e.mass, z: 0.4 * dv * e.mass },
+        point: { x: e.pos.x - 1.5, z: e.pos.z + 2.4 }, reason: 'weapon_hit' });
+    }
+    let maxVy = 0; let maxY = -Infinity;
+    run(owner, bits, 4, () => {
+      for (const e of bits) { maxVy = Math.max(maxVy, e.vel.y ?? 0); maxY = Math.max(maxY, e.pos.y ?? 0); }
+    });
+    t.diagnostic(`six r3.2 bodies hit off-centre at 150-500 WU/s: highest climb ${maxVy.toFixed(1)} WU/s, highest y ${maxY.toFixed(1)} (deck ${FLOOR})`);
+    assert.ok(maxVy <= 105, `a hit launched debris at ${maxVy} WU/s`);
+    assert.ok(maxY < 15, `debris climbed to y ${maxY}`);
+  } finally { owner.dispose(); }
+});

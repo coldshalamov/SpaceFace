@@ -1779,7 +1779,8 @@ export class Sg02DynamicBodyOwner {
     // The LINEAR impulse is passed through in full: nothing is scaled, damped or clamped. Only the
     // torque arm is dropped, and only for the player.
     if (recordTakesOffCentreImpulse(rec) && input.point && typeof rec.body.applyImpulseAtPoint === 'function') {
-      const localPoint = this._globalPointToFrameLocal(input.point, rec.body.translation(), _vecWriteScratch);
+      const localPoint = floorBodyPointAtHeight(rec,
+        this._globalPointToFrameLocal(input.point, rec.body.translation(), _vecWriteScratch));
       const maxTorque = Number.isFinite(input.maxTorque) ? Math.max(0, input.maxTorque) : null;
       if (maxTorque != null) {
         const trans = rec.body.translation();
@@ -5883,10 +5884,24 @@ function recordTakesOffCentreImpulse(rec) {
   return !(rec && rec.entity && rec.entity.isPlayer === true);
 }
 
+// FLOOR-GRAVITY-1: hit points and line anchors are planar (the flight plane, y 0). On a free body
+// lying below the plane that makes the lever arm vertical, so a sideways hit became a hard tumble
+// about a horizontal axis that threw small debris off the deck at 200-600 WU/s (seen live in the
+// Foundry: wrecks climbing to y 1270). Take the point at the body's own height: a hit spins it
+// about the vertical exactly as it does in open space; the bounded floor lift is its up-kick.
+const _floorPointScratch = { x: 0, y: 0, z: 0 };
+function floorBodyPointAtHeight(rec, point) {
+  if (!point || !rec || rec.floorBody !== true || !rec.body) return point;
+  _floorPointScratch.x = finite(point.x);
+  _floorPointScratch.y = finite(rec.body.translation().y);
+  _floorPointScratch.z = finite(point.z);
+  return _floorPointScratch;
+}
+
 function applyImpulseAtPoint(rec, impulse, point) {
   if (!rec || !rec.spec || !rec.spec.dynamic || !rec.body) return;
   if (recordTakesOffCentreImpulse(rec) && typeof rec.body.applyImpulseAtPoint === 'function') {
-    rec.body.applyImpulseAtPoint(impulse, point, true);
+    rec.body.applyImpulseAtPoint(impulse, floorBodyPointAtHeight(rec, point), true);
     return;
   }
   if (!recordTakesOffCentreImpulse(rec)) {
@@ -5961,12 +5976,21 @@ function applyYawTorqueImpulse(rec, value, evidence = null) {
   // Rapier's applyTorqueImpulse currently produces zero yaw on our Y-only rotation-constrained
   // bodies. The owner is the sanctioned body writer, so apply the identical J = I*deltaOmega
   // relation explicitly rather than leaking an entity.angVel fallback into gameplay systems.
-  _vecWriteScratch.x = 0;
+  // FLOOR-GRAVITY-1: a free body under a floor law keeps its tumble (x/z spin); a yaw kick only
+  // changes the yaw rate. Every planar body has no x/z spin to keep.
+  let keepX = 0;
+  let keepZ = 0;
+  if (rec.floorBody === true) {
+    const full = rec.body.angvel();
+    keepX = finite(full && full.x);
+    keepZ = finite(full && full.z);
+  }
+  _vecWriteScratch.x = keepX;
   const nextY = current - impulseY / inertiaY;
   _vecWriteScratch.y = nextY;
-  _vecWriteScratch.z = 0;
+  _vecWriteScratch.z = keepZ;
   rec.body.setAngvel(_vecWriteScratch, true);
-  cachePreStepAngular(rec, 0, nextY, 0);
+  cachePreStepAngular(rec, keepX, nextY, keepZ);
   // The post-write angvel() allocates a fresh Rapier vector; observeAppliedSurfaceTorque
   // returns early without a journal, so only pay the read when a journal exists.
   if (journalFor()) observeAppliedSurfaceTorque(rec.entity, -current, -rec.body.angvel().y, evidence);
