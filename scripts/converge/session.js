@@ -11,6 +11,7 @@ import { performance } from 'node:perf_hooks';
 import { cpus, freemem, totalmem } from 'node:os';
 import { createDockIntent } from '../../src/core/dockIntent.js';
 import { resolveDockDeny } from '../../src/core/dockAccess.js';
+import { berthAnchorFor } from '../../src/data/collisionProxyManifests.js';
 import { WARM_CARGO_CONTRACT, FIRST_TRADE_CONTRACT } from '../../src/data/economyContractTemplates.js';
 import {
   bootCardGame,
@@ -181,7 +182,7 @@ function observe(rt, leg) {
   };
 }
 
-function stepSummary(stepMs, flightStepMs, simJumps, maxAtSim = null) {
+function stepSummary(stepMs, flightStepMs, simJumps, maxAtSim = null, warmup = null) {
   const sorted = [...flightStepMs].sort((a, b) => a - b);
   const pick = (p) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : 0;
   return {
@@ -195,6 +196,7 @@ function stepSummary(stepMs, flightStepMs, simJumps, maxAtSim = null) {
     over50: flightStepMs.filter((ms) => ms > 50).length,
     over100: flightStepMs.filter((ms) => ms > 100).length,
     simJumps,
+    warmup: warmup || null,
   };
 }
 
@@ -294,7 +296,7 @@ function adventureDirective({ state, snapshot, pilot, ctrl, simTime, dockInRange
   if (ctrl?.skipToBerth) {
     const helios = heliosStation(state);
     if (dockInRange === 'station_helios' && helios) return { kind: 'dock' };
-    if (helios?.pos) return { kind: 'travel', point: helios.pos, label: 'Helios Station' };
+    if (helios?.pos) return { kind: 'berthCourse', point: helios.pos, stationId: 'station_helios' };
   }
 
   // The tutorial's tether lesson: the loose rock is the payload, the derelict is the target.
@@ -311,12 +313,16 @@ function adventureDirective({ state, snapshot, pilot, ctrl, simTime, dockInRange
     return { kind: 'hold', point: wp?.pos || null, label: wp?.label || 'the swing' };
   }
 
-  // At the berth: dock. The objective names Helios, or the rail is between tether and raid.
+  // At the berth: let the game's own berth autopilot fly the corridor, then dock in range.
   const berthObjective = /helios|dock|berth/i.test(`${wp?.label || ''} ${state?.onboarding?.beatAction || ''}`);
   const atHelios = dockInRange === 'station_helios'
     || /helios/i.test(stationName(state, dockInRange) || '');
   if (dockInRange && (atHelios || !berthObjective || !state?.onboarding?.active || state?.onboarding?.finished)) {
     return { kind: 'dock' };
+  }
+  const helios = heliosStation(state);
+  if (berthObjective && helios?.pos && !dockInRange) {
+    return { kind: 'berthCourse', point: helios.pos, stationId: 'station_helios' };
   }
 
   if (wp?.pos) return { kind: 'travel', point: wp.pos, label: wp.label || 'the objective' };
@@ -341,9 +347,10 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
     offs = observe(rt, leg);
     const pilot = createPilot({ persona, seed });
     input = createCardInput(rt);
-    const ctrl = { lastLatch: -Infinity, lastThrow: -Infinity, throwTries: 0, dockTryAt: -Infinity, swingStallSince: null, skipToBerth: false };
+    const ctrl = { lastLatch: -Infinity, lastThrow: -Infinity, throwTries: 0, dockTryAt: -Infinity, swingStallSince: null, skipToBerth: false, berthCourseAt: null };
     const stepMs = [];
     const flightStepMs = [];
+    const warmupStepMs = [];
     let maxAtSim = null;
     let maxStepMs = 0;
     let simJumps = 0;
@@ -399,6 +406,26 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
               leg.dockDenied.push({ t: round(simNow), stationId, reason: docked.reason });
             }
           }
+        }
+        intent = { keys: new Set(), aim: null, fire: false };
+      } else if (directive?.kind === 'berthCourse') {
+        const helios = heliosStation(stateNow);
+        const player = playerEntity(stateNow);
+        const fix = helios ? (berthAnchorFor(helios, player) || helios.pos) : null;
+        if (fix && (!ctrl.berthCourseAt || simNow - ctrl.berthCourseAt > 10)) {
+          rt.bus.emit('ui:setCourse', {
+            pos: { x: fix.x, z: fix.z },
+            targetEntityId: helios.id,
+            label: stationName(stateNow, 'station_helios') || 'Helios Station',
+            waypointKind: 'local',
+            autopilot: true,
+            berthAutopilot: true,
+            berthStationId: 'station_helios',
+          });
+          if (!stateNow.ui) stateNow.ui = {};
+          stateNow.ui.berthAutopilotStationId = helios.id;
+          ctrl.berthCourseAt = simNow;
+          leg.berthAutopilot = true;
         }
         intent = { keys: new Set(), aim: null, fire: false };
       } else if (directive?.kind === 'latch') {
@@ -469,10 +496,14 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
       const flightNow = afterState.mode === 'flight' && !isDocked(afterState)
         && playerEntity(afterState)?.alive !== false;
       if (flightNow) {
-        flightStepMs.push(stepTook);
-        if (stepTook > maxStepMs) { maxStepMs = stepTook; maxAtSim = after; }
-        const delta = after - before;
-        if (delta < -1e-6 || delta > BOT_FRAME_DT * 2.5 + 1e-6) simJumps += 1;
+        if (after - leg.simStart <= 2) {
+          warmupStepMs.push(stepTook);
+        } else {
+          flightStepMs.push(stepTook);
+          if (stepTook > maxStepMs) { maxStepMs = stepTook; maxAtSim = after; }
+          const delta = after - before;
+          if (delta < -1e-6 || delta > BOT_FRAME_DT * 2.5 + 1e-6) simJumps += 1;
+        }
       }
 
       if (after >= samplesAt) {
@@ -537,7 +568,11 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
       entities: rt.state.entityList.length,
       sector: rt.state.world?.currentSectorId ?? null,
     };
-    leg.smooth = stepSummary(stepMs, flightStepMs, simJumps, maxAtSim);
+    leg.smooth = stepSummary(stepMs, flightStepMs, simJumps, maxAtSim, {
+      seconds: 2,
+      steps: warmupStepMs.length,
+      maxMs: round(warmupStepMs.length ? Math.max(...warmupStepMs) : 0, 2),
+    });
   } catch (error) {
     leg.endReason = 'error';
     leg.error = String(error?.stack || error?.message || error).slice(0, 2000);
