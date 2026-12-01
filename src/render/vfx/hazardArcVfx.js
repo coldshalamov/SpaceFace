@@ -92,11 +92,14 @@ function shared() {
   };
   const across = gradientTexture(false);
   const radial = gradientTexture(true);
-  const additive = (color, opacity, map = across) => {
+  // `hdr` lifts the colour past 1 so the bolt feeds the bloom like the rest of the game's energy
+  // (toneMapped off: the value reaches the HDR target as written).
+  const additive = (color, opacity, map = across, hdr = 1) => {
     const m = new THREE.MeshBasicMaterial({
       color, map, transparent: true, opacity, blending: THREE.AdditiveBlending,
       depthWrite: false, toneMapped: false, side: THREE.DoubleSide, fog: false,
     });
+    if (hdr !== 1) m.color.multiplyScalar(hdr);
     m.forceSinglePass = true;
     m.dispose = () => {};
     return m;
@@ -108,10 +111,10 @@ function shared() {
     steelDark: lit({ color: 0x15181c, roughness: 0.6, metalness: 0.7 }),
     copper: lit({ color: look.copperColor, roughness: 0.32, metalness: 0.92 }),
     ceramic: lit({ color: 0xd9d2c3, roughness: 0.38, metalness: 0.05 }),
-    boltCore: additive(0xf4fbff, 1.0),
-    boltGlow: additive(look.arcGlow, 0.85),
-    crawl: additive(look.arcColor, 1.0),
-    flash: additive(0xbfe6ff, 1.0, radial),
+    boltCore: additive(0xf4fbff, 1.0, across, 3.2),
+    boltGlow: additive(look.arcGlow, 0.85, across, 1.6),
+    crawl: additive(look.arcColor, 1.0, across, 2.2),
+    flash: additive(0xbfe6ff, 1.0, radial, 2.4),
     ring: additive(look.arcGlow, 0.16, null),
     // Unit-scale geometry, scaled per coil radius.
     drum: geo(new THREE.CylinderGeometry(0.8, 0.86, 1, 28, 1)),
