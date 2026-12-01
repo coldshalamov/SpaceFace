@@ -54,6 +54,7 @@ import {
   yardmasterStaggerTicks,
 } from '../src/data/swarmBossTricks.js';
 import { requireCapitalBossEncounter } from '../src/data/encounters/capital-boss.js';
+import { kilnMomentLine } from '../src/data/swarmJuice.js';
 import { SWARM_RULESET, swarmBossFor } from '../src/data/swarmMode.js';
 import { SWARM_YARDMASTER_REVERSALS } from '../src/data/swarmTwists.js';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
@@ -553,6 +554,8 @@ test('the five authored tricks are the five course champions — the Iron Maw is
     assert.equal(swarmBossFor(trick.wave)?.id, trick.id, `round ${trick.wave} names ${trick.id}`);
     const words = trick.kilnLine.split(/\s+/).filter(Boolean).length;
     assert.ok(words <= 8, `${trick.id} Kiln line is eight words or fewer (${words})`);
+    assert.equal(kilnMomentLine('boss', { wave: trick.wave }), trick.kilnLine,
+      `${trick.id} speaks its authored Kiln line on the boss card`);
   }
   assert.equal(swarmBossFor(5)?.id, 'iron_maw');
   assert.equal(swarmBossFor(5).scoreId, 'capital_boss_hulk');
