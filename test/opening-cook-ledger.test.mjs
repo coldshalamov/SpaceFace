@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 
 import {
   beginOpeningCookLedger,
@@ -10,6 +11,11 @@ import {
   recordOpeningCookStep,
   waitForOpeningGpuResources,
 } from '../src/render/pipelineReadiness.js';
+
+const require = createRequire(import.meta.url);
+const { parse: parseJs } = require(require.resolve('@babel/parser', {
+  paths: [process.env.SPACEFACE_DEPS_ROOT || process.cwd()],
+}));
 
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -177,4 +183,192 @@ test('the live-sector cook flushes the admission lane while it waits', async () 
   // budget so stragglers share frames; the jump shell keeps the plain flush-per-item yield).
   assert.match(cook, /deadlineMs: Math\.min\(6000, remainingMs\(\)\)/);
   assert.match(cook, /\(state\.mode === 'loading' \|\| state\.render\?\.flightVeilHoldsSim === true\)\s*\?\s*createSlicedYield\(yieldAndFlushLiveSectorGpu, \{[\s\S]*?\}\)\s*:\s*yieldAndFlushLiveSectorGpu/);
+});
+
+test('cookLiveSceneGpu records cook.rockPools across populated, empty, and failing pool passes', async () => {
+  // SWARM-LAUNCH-1 regression: rockReadySkips / rockIssued* were block-scoped inside the
+  // cook.rockPools try block and read outside both the try and if blocks at recordOpeningCookStep,
+  // throwing ReferenceError: rockReadySkips is not defined on every Swarm round-1 launch.
+  const rendererSource = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+  const ast = parseJs(rendererSource, { sourceType: 'module' });
+  let gpuNode = null;
+  (function walk(node) {
+    if (!node || typeof node !== 'object' || gpuNode) return;
+    if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'cookLiveSceneGpu') {
+      gpuNode = node.right;
+      return;
+    }
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) value.forEach(walk);
+      else if (value && typeof value === 'object' && value.type) walk(value);
+    }
+  })(ast);
+  assert.ok(gpuNode, 'cookLiveSceneGpu assignment must exist in src/render/renderer.js');
+  const gpuCode = rendererSource.slice(gpuNode.start, gpuNode.end);
+
+  async function runRockPoolsCase({ withLeafRoot = true, failAdmit = false } = {}) {
+    const recorded = [];
+    const coldMat = { name: 'ColdRockMat' };
+    const readyMat = { name: 'ReadyRockMat' };
+    const leafRoot = { name: 'SF_AsteroidLeafWarm', visible: false, parent: null };
+    const coldSubject = { name: 'RockCold', parent: leafRoot, material: coldMat };
+    const readySubject = { name: 'RockReady', parent: leafRoot, material: readyMat };
+    const state = {
+      mode: 'loading',
+      entities: new Map(),
+      entityList: [],
+      world: { currentSectorId: 'sector_helios_prime', asteroidField: { rocks: [] } },
+      render: { openingCookLedger: [] },
+      run: { kind: 'survival', phase: 'active' },
+    };
+    const scene = { environment: {}, children: [], add() {}, remove() {}, traverse() {} };
+    const renderer = {
+      properties: { get: () => ({}) },
+      getRenderTarget: () => null,
+      setRenderTarget() {},
+      compile() {},
+      compileAsync: async () => {},
+    };
+    const env = new Proxy({
+      state, scene, renderer, cam: { obj: {} }, THREE: {},
+      POST_PROCESS_ROUTE: { BLOOM: 'bloom', GRAPH: 'graph' },
+      captureLiveSectorCookStale: () => () => false,
+      resolveWorldPresentationEntity: () => null,
+      collectFirstFlightCookEntitiesSteps: () => (function* () { return []; })(),
+      collectFirstFlightCookEntities: () => [],
+      collectFirstFlightEffectRootsSteps: () => (function* () { return []; })(),
+      collectFirstFlightEffectRoots: () => [],
+      collectPreparedAuthoredCompileRoots: () => [],
+      collectInstancePoolCompileRootsSteps: () => (function* () { return []; })(),
+      collectInstancePoolCompileRoots: () => [],
+      bindEnvironmentToStandardMaterialsSteps: () => (function* () {})(),
+      bindEnvironmentToStandardMaterials: () => {},
+      createSlicedYield: () => Object.assign(async () => false, { yields: 0 }),
+      yieldToBrowser: async () => {},
+      yieldBufferFrame: async () => {},
+      syncVisiblePointLightBudget: () => {},
+      armAdmissionShadows: () => () => {},
+      restartCookStretchAfterFrame: () => {},
+      pacedFrameSpend: () => 0,
+      PACED_FRAME_BUDGET_MS: 8,
+      notePacedFrameSpend: () => {},
+      openingLoadPolicy: () => ({ geometryBatchDrawables: 4, textureBatch: {} }),
+      shouldAwaitOpeningGpuCook: () => true,
+      survivalRunHoldsArena: () => true,
+      isInitialAuthoredCompositionEntity: () => false,
+      cookPoolCompileRoots: async () => [],
+      buildAsteroidLeafWarmGroup: () => {
+        if (!withLeafRoot) throw new Error('skip-leaf-root');
+        return leafRoot;
+      },
+      revealSubjectForCompileSteps: () => (function* () { return { restore() {}, restoreSteps: null }; })(),
+      revealSubjectForCompile: () => () => {},
+      prepareStartupGpuResidency: async () => ({ textures: 0 }),
+      recordOpeningCookStep: (_r, step, _s, outcome, extra) => { recorded.push({ step, outcome, extra }); },
+      collectFirstFlightLayerDrawablesSteps: () => (function* () { return []; })(),
+      collectFirstFlightLayerDrawables: () => [],
+      registerAsteroidBaseLeaf: () => {},
+      asteroidPoolCensusKeys: () => [],
+      asteroidFirstFlightCookKey: () => 'ast|0',
+      reserveAsteroidInstanceCapacity: () => {},
+      GOVERNOR_RESIDENCY_BYTE_CEILING: 1e9,
+      warmAsteroidInstanceVariants: () => {},
+      asteroidLeafResources: () => ({}),
+      warmAsteroidInstanceKeys: () => {},
+      asteroidPoolWarmResources: () => [],
+      collectAsteroidInstancePoolRoots: () => [],
+      collectInstancePoolCompileRootsAndSubjectsSteps: () => (function* () {
+        return { roots: [], subjects: withLeafRoot ? [coldSubject, readySubject] : [] };
+      })(),
+      collectInstancePoolCompileRootsAndSubjects: () => ({
+        roots: [],
+        subjects: withLeafRoot ? [coldSubject, readySubject] : [],
+      }),
+      collectCompileSubjectsPaced: async () => [],
+      materialHasCompiledProgram: (material) => material === readyMat,
+      uniqueAdmissionUnits: (subjects, { start = 0, end = subjects.length, seenMaterials = new Set() } = {}) => {
+        const out = [];
+        for (const subject of subjects.slice(start, end)) {
+          if (!subject?.material || seenMaterials.has(subject.material)) continue;
+          seenMaterials.add(subject.material);
+          out.push(subject);
+        }
+        return { programSubjects: out, geometrySubjects: [] };
+      },
+      admitOpeningUnitsAcrossSlices: async ({ units, compileOne }) => {
+        if (failAdmit) throw new Error('synthetic-pool-failure');
+        for (const subject of units.programSubjects) await compileOne(subject);
+        return {
+          subjects: units.programSubjects.length,
+          issued: 1,
+          issueDedupeSkips: 0,
+          touched: 0,
+          timing: { issueMs: 1, drainMs: 0, touchMs: 0 },
+        };
+      },
+      openingCompileIssueKey: () => 'k',
+      beginScenePipelineReadinessBatch: () => ({ drain: async () => {}, close() {}, restoreEntryTarget() {} }),
+      materialList: (subject) => (subject && subject.material ? [subject.material] : []),
+      stampSubjectEnvAsync: async () => {},
+      driveCompileShadowDepthPipelines: async () => ({ skipped: true }),
+      captureObjectHome: () => ({}),
+      restoreObjectHome: () => {},
+      stormWarn: () => {},
+      laneWarn: () => {},
+      noteLaneFault: () => {},
+      closeCookStepsIter: () => {},
+      runCookSyncTwin: (_l, fn) => fn(),
+      paceCookStretch: async () => {},
+      mintTouchDrawableSession: async () => ({}),
+      touchExactTargetSubject: () => ({}),
+      touchExactTargetSubjects: () => ({}),
+      bufferYieldStats: { count: 0, ms: 0 },
+      gpu: { software: false },
+      compileScenePipelinesForRenderTarget: async () => {},
+    }, {
+      has: (target, key) => key in target || key in globalThis,
+      get: (target, key) => (key === Symbol.unscopables ? undefined : (key in target ? target[key] : globalThis[key])),
+    });
+    const owner = {
+      state, scene, renderer, cam: { obj: {} },
+      _meshes: new Map(), _rosterPrewarmRoots: [], _asteroidInstancePool: {},
+      _bakeEnv() {}, _selectPostRoute: () => 'bloom',
+      _compilePostRoute: async () => ({}),
+      _shadowDepthLight: () => null, _shadowDepthEnabled: () => false,
+      _depthCollectLightSig: () => 'sig',
+      _startDeferredWarmDecodes() {},
+      _beginCrucibleBoundedRosterWarm: () => null,
+      _finishCrucibleBoundedRosterWarm: async () => {},
+      _runKeyedAsteroidSpecimenWarm: async () => {},
+      _runBroodRemainSpecimenWarm: async () => {},
+      _noteShadowMeshAdded() {}, _noteShadowMeshRemoved() {},
+      _openingTouchCompile: async () => ({}),
+    };
+    const cookLiveSceneGpu = new Function('env', `with (env) { return (${gpuCode}); }`).call(owner, env);
+    const result = await cookLiveSceneGpu({
+      present: false,
+      skipBuffers: true,
+      holdLeftoverFx: true,
+      warmFirstFlightFx: true,
+      deadlineMs: 120000,
+    });
+    return { result, rockPoolsStep: recorded.find((entry) => entry.step === 'cook.rockPools') };
+  }
+
+  const populated = await runRockPoolsCase({ withLeafRoot: true, failAdmit: false });
+  assert.equal(populated.result.skipped, false);
+  assert.equal(populated.rockPoolsStep?.outcome, 'resolved');
+  assert.equal(populated.rockPoolsStep?.extra.readySkips, 1);
+  assert.equal(populated.rockPoolsStep?.extra.issuedCold, 1);
+  assert.equal(populated.rockPoolsStep?.extra.issuedWarmVariant, 0);
+  assert.equal(populated.rockPoolsStep?.extra.issuedRoots, 'SF_AsteroidLeafWarm:1');
+
+  const empty = await runRockPoolsCase({ withLeafRoot: false, failAdmit: false });
+  assert.equal(empty.rockPoolsStep?.outcome, 'skipped');
+  assert.equal(empty.rockPoolsStep?.extra.readySkips, 0);
+  assert.equal(empty.rockPoolsStep?.extra.issuedRoots, undefined);
+
+  const failed = await runRockPoolsCase({ withLeafRoot: true, failAdmit: true });
+  assert.equal(failed.rockPoolsStep?.outcome, 'error');
+  assert.equal(failed.rockPoolsStep?.extra.readySkips, 0);
 });

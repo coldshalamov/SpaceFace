@@ -20064,6 +20064,14 @@ export const render = {
           geometryCount: unitSeenGeometries.size,
         };
         const rockPoolsStarted = cookNow();
+        // LOAD-2 measurement: name what the launch still links after the title's warms.
+        // `readySkips` are subjects whose exact program was resident; `warmVariant` had a
+        // program linked for some other target/instancing spelling; `cold` never had one.
+        // Declared outside the if/try so `cook.rockPools` records them on every exit path.
+        const rockIssuedByRoot = new Map();
+        let rockReadySkips = 0;
+        let rockIssuedWarmVariant = 0;
+        let rockIssuedCold = 0;
         if (cookCompileRoots.length > 0 || sceneCompileSubjects.length > 0) {
           const whileRevealed = (subject, run) => {
             const restoreSubject = revealSubjectForCompile(subject);
@@ -20099,13 +20107,6 @@ export const render = {
             : rockPoolYieldBase;
           try {
             let rockTouchSession = null;
-            // LOAD-2 measurement: name what the launch still links after the title's warms.
-            // `readySkips` are subjects whose exact program was resident; `warmVariant` had a
-            // program linked for some other target/instancing spelling; `cold` never had one.
-            const rockIssuedByRoot = new Map();
-            let rockReadySkips = 0;
-            let rockIssuedWarmVariant = 0;
-            let rockIssuedCold = 0;
             const rawProgramFor = (material) => {
               try { return renderer.properties.get(material)?.currentProgram || null; }
               catch (_) { return null; }
