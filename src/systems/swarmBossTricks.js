@@ -50,6 +50,7 @@ import {
   regentDragImpulse,
   regentStageFor,
   swarmBossTrickFor,
+  weaponBurst,
   yardmasterStaggerTicks,
 } from '../data/swarmBossTricks.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
@@ -688,10 +689,12 @@ export const swarmBossTricks = {
     const weaponId = payload.weaponId || payload.origin.weaponId || payload.origin.id;
     if (typeof weaponId !== 'string' || !weaponId || weaponId === this._lastMirrorWeapon) return;
     this._lastMirrorWeapon = weaponId;
+    const burst = weaponBurst(weaponId);
     this._emit('swarmBoss:mirrorCopied', {
       bossId: this._trick.id, wave: this._wave, weaponId,
-      name: payload.origin.weaponName || weaponId,
+      name: burst ? burst.name : weaponId,
     });
+    if (burst) this._say(`The Foreman mirrors your ${burst.name}.`, 'warn');
   },
 
   _onActChanged(payload) {
