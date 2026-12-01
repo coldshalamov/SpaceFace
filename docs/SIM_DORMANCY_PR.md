@@ -24,8 +24,10 @@ Full sorted tables: [docs/SIM_WORK_COUNTERS.md](https://github.com/coldshalamov/
 | Required 47a input tape | 7200 | 434.189 | 3,126,164 |
 | Production Adventure, Helios, seed 4242 | 720 | 21,044.662 | 15,152,157 |
 | Production Swarm 6, seed 73311 | 720 | 16,217.900 | 11,676,888 |
+| Empty-sector fixture | 720 | 1,673.317 | 1,204,788 |
+| Multi-sector entry fixture, 25 sectors / 149 stops | 720 | 63,703.726 | 45,866,683 |
 
-The 47a CLI is a curated 14-owner runtime; the production baseline includes all 267 registered simulation owners, including explicit zero rows. Additional headless multi-sector and empty fixture baselines are in progress.
+The 47a CLI is a curated 14-owner runtime; the production baseline includes all 267 registered simulation owners, including explicit zero rows. The additional fixtures use exact S1 source reference 6f0e6c906d0e2931fe38c2d4f5023062c9797555, with all 2,534 loaded UTF-8 source hashes verified. The empty fixture starts without authored stations/fields; production owners still create records. The multi-sector adapter reuses the existing graphical route's pure directed-edge tour and calls the production world entry API. Details and per-system figures are in docs/SIM_WORK_COUNTERS_ROUTES_BASELINE.json.
 
 ## Scope decisions
 
@@ -79,7 +81,7 @@ Dominant physics, weapons, historical witness, and coupled world owners remain o
 
 ## Not verified (real frame pacing: no GPU)
 
-Real GPU frame pacing, presentation quality, and graphical sector travel are unverified on this VM. Shared VM elapsed timings are not performance evidence. The existing graphical multi-sector route is being adapted only as a labeled headless diagnostic.
+Real GPU frame pacing, presentation quality, and graphical sector travel are unverified on this VM. Shared VM elapsed timings are not performance evidence. The multi-sector route is a labeled headless diagnostic. Registered per-tick counters do not capture synchronous entry/materialization callbacks outside their attribution window; the reported catch-up maximum measures replay work, not a complete arrival cost.
 
 ## Follow-ups
 

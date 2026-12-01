@@ -15373,8 +15373,6 @@
     "seed": 73311,
     "benchmarkHash": "f9801135"
   },
-  "notYetMeasured": [
-    "empty-sector control",
-    "headless multi-sector adaptation"
-  ]
+  "notYetMeasured": [],
+  "additionalRoutesFile": "docs/SIM_WORK_COUNTERS_ROUTES_BASELINE.json"
 }

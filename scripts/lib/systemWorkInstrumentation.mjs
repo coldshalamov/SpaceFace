@@ -4,6 +4,8 @@ import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { resolve, relative } from 'node:path';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { parse } from '@babel/parser';
 import { createSystemWorkCounters, installSystemWorkCounters } from '../../src/core/systemWorkCounters.js';
 
@@ -91,10 +93,20 @@ export function instrumentCollectionLoops(source, path) {
   return { source: transformed, sites };
 }
 
-export function installSystemWorkInstrumentation({ outputPath = null } = {}) {
+export function installSystemWorkInstrumentation({ outputPath = null, sourceRef = process.env.SPACEFACE_SIM_WORK_SOURCE_REF || null } = {}) {
   if (globalThis.__sfSystemWorkCounter) return globalThis.__sfSystemWorkCounter;
   const counter = createSystemWorkCounters();
   const inventory = [];
+  const sourceHashes = Object.create(null);
+  const referenceCommit = sourceRef ? execFileSync('git', ['rev-parse', `${sourceRef}^{commit}`], { cwd: ROOT, encoding: 'utf8' }).trim() : null;
+  const referenceBlobs = new Map();
+  if (referenceCommit) {
+    const listing = execFileSync('git', ['ls-tree', '-r', referenceCommit, '--', 'src'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    for (const line of listing.split('\n')) {
+      const match = line.match(/^\d+ blob ([0-9a-f]+)\t(.+)$/);
+      if (match) referenceBlobs.set(match[2], match[1]);
+    }
+  }
   globalThis.__sfSystemWorkCounter = counter;
   installSystemWorkCounters(counter);
   const hooks = registerHooks({
@@ -102,8 +114,15 @@ export function installSystemWorkInstrumentation({ outputPath = null } = {}) {
       const loaded = nextLoad(url, context);
       if (!url.startsWith('file:') || loaded.format !== 'module') return loaded;
       const path = relative(ROOT, fileURLToPath(url)).replace(/\\/g, '/');
-      if (!path.startsWith('src/') || !path.endsWith('.js') || EXCLUDED.test(path)) return loaded;
-      const source = typeof loaded.source === 'string' ? loaded.source : Buffer.from(loaded.source).toString('utf8');
+      if (!path.startsWith('src/') || !path.endsWith('.js')) return loaded;
+      let source = typeof loaded.source === 'string' ? loaded.source : Buffer.from(loaded.source).toString('utf8');
+      const referenceBlob = referenceBlobs.get(path);
+      if (referenceBlob) {
+        const blob = createHash('sha1').update(`blob ${Buffer.byteLength(source)}\0`).update(source).digest('hex');
+        if (blob !== referenceBlob) source = execFileSync('git', ['show', `${referenceCommit}:${path}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+      }
+      sourceHashes[path] = createHash('sha256').update(source).digest('hex');
+      if (EXCLUDED.test(path)) return { ...loaded, source };
       const changed = instrumentCollectionLoops(source, path);
       inventory.push(...changed.sites);
       return { ...loaded, source: changed.source };
@@ -114,6 +133,8 @@ export function installSystemWorkInstrumentation({ outputPath = null } = {}) {
     exclusions: ['presentation/UI/audio/data modules', 'private native body owner', 'string/byte/matrix loops', 'native solver internals'],
     attribution: 'collection visits synchronously performed by the current registered system invocation, including helpers',
     sites: inventory.slice().sort((a, b) => a.id.localeCompare(b.id)),
+    sourceHashes,
+    referenceCommit,
   });
   counter.dispose = () => { hooks.deregister(); installSystemWorkCounters(null); delete globalThis.__sfSystemWorkCounter; };
   counter.writeOutput = () => {
