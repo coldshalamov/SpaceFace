@@ -2,8 +2,10 @@ import { appendCombatTrace } from './trace.js';
 import { cloneData, ensureCombatant } from './runtime.js';
 import { COMBAT_FLAMMABILITY } from '../data/combatDefs.js';
 import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
+import { occupantGenerationOf } from '../core/entity.js';
 
 const BURNING_ID = 'status_burning';
+const THROWN_FIRE_TICKS = 120;
 export const BURNING_SPREAD = Object.freeze({
   everyTicks: 6, hullEdgeWu: 30, sourceCooldownTicks: 60, windowTicks: 60, maxPerWindow: 6,
 });
@@ -34,6 +36,66 @@ export function createStatusService(context) {
   const spreadCandidates = [];
   const spreadQuery = [];
   const spreadSeen = new Set();
+  // Release/contact bookkeeping belongs to the status owner, not the saved body shape.
+  // Both the runtime and occupant identity must survive; recycled ids inherit nothing.
+  const thrownReleases = new WeakMap();
+
+  function noteThrownRelease(payload) {
+    if (payload?.reason !== 'tether_cut') return false;
+    const source = state.entities?.get(payload.targetId);
+    if (isDestroyedBody(source) || generationMismatch(source, payload.targetGeneration)) return false;
+    const runtime = state.combat?.entities?.[source.id];
+    const burning = runtime?.statuses?.[BURNING_ID];
+    if (!burning || burning.expiresTick <= state.tick) return false;
+    const previous = thrownReleases.get(runtime);
+    if (previous?.source === source && previous.releaseTick === state.tick
+      && previous.attachmentId === payload.attachmentId) return false;
+    thrownReleases.set(runtime, {
+      source, generation: occupantGenerationOf(source), releaseTick: state.tick,
+      attachmentId: payload.attachmentId,
+      attackerId: payload.actorId ?? payload.controllerId ?? payload.ownerId ?? burning.attackerId,
+      actionId: burning.actionId,
+      contacts: new WeakMap(),
+    });
+    return true;
+  }
+
+  function onThrownImpact(payload) {
+    if (payload?.consequenceKernelVersion !== 1 || !Number.isInteger(payload.tick)
+      || payload.tick > state.tick) return 0;
+    const a = state.entities?.get(payload.aId), b = state.entities?.get(payload.bId);
+    if (a === b || isDestroyedBody(a) || isDestroyedBody(b)
+      || generationMismatch(a, payload.aGeneration) || generationMismatch(b, payload.bGeneration)) return 0;
+    // The contact receipt is pooled by physics. Consume its scalar fields now, without
+    // retaining the receipt or issuing another spatial/physics query.
+    return compareEntityIds(a, b) <= 0
+      ? igniteThrownContact(a, b, payload.tick) + igniteThrownContact(b, a, payload.tick)
+      : igniteThrownContact(b, a, payload.tick) + igniteThrownContact(a, b, payload.tick);
+  }
+
+  function igniteThrownContact(source, target, contactTick) {
+    const runtime = state.combat?.entities?.[source.id];
+    const released = runtime && thrownReleases.get(runtime);
+    if (!released || released.source !== source
+      || released.generation !== occupantGenerationOf(source)) return 0;
+    const age = contactTick - released.releaseTick;
+    if (age < 0 || age > THROWN_FIRE_TICKS) return 0;
+    const burning = runtime.statuses?.[BURNING_ID];
+    if (!burning || burning.expiresTick <= state.tick) return 0;
+    const targetRuntime = ensureCombatant(state, target, catalog);
+    if (released.contacts.get(targetRuntime) === contactTick) return 0;
+    const result = schedule(target, targetRuntime, { id: BURNING_ID, stacks: 1 }, {
+      attackerId: released.attackerId, actionId: released.actionId,
+    });
+    if (!result.ok) return 0;
+    released.contacts.set(targetRuntime, contactTick);
+    appendCombatTrace(state.combat, state.tick, 'status.thrownFire', {
+      actorId: released.attackerId ?? null, sourceId: source.id, targetId: target.id,
+      statusId: BURNING_ID, stacks: 1, releaseTick: released.releaseTick, contactTick,
+      applyTick: state.tick + 1,
+    });
+    return 1;
+  }
 
   // One batch per beat, before any recipient advances. Both source and target order are
   // stable even if the caller's entity traversal is not. New burns wait for the next beat.
@@ -384,7 +446,11 @@ export function createStatusService(context) {
     return true;
   }
 
-  return Object.freeze({ schedule, advance, clear });
+  return Object.freeze({ schedule, advance, clear, noteThrownRelease, onThrownImpact });
+}
+
+function generationMismatch(entity, generation) {
+  return generation != null && generation !== occupantGenerationOf(entity);
 }
 
 function radiusOf(entity) {

@@ -4,7 +4,7 @@ Implement the requested deterministic fire, shock and cryo rules, Swarm flamethr
 
 - [x] D1: Audit
 - [x] D2: Burning spread
-- [ ] D3: Thrown fire
+- [x] D3: Thrown fire
 - [ ] D4: Cryo puts out fire
 - [ ] D5: Shock from the Arc Coil
 - [x] D6: Flamethrower and existing thermite in Swarm
@@ -20,7 +20,7 @@ The existing combat status service remains the sole owner:
 - Status bags: `state.combat.entities[String(entity.id)].statuses[statusId] = { id, stacks, appliedTick, expiresTick, nextPeriodicTick, attackerId, actionId, data? }`. Ordinary queued applications default to the next tick.
 - Existing receipts: `combat:statusApplied { attackerId, targetId, statusId, stacks, expiresTick, cueId }`; `combat:statusExpired { targetId, statusId, data }`. Damage remains on `kernel.routeDamage`.
 - D2 adds `isFlammableBody(state, entity)`, backed by combat definitions, for reuse by D7. The existing service checks spread every 6 ticks, orders candidates by entity id, applies the 60-tick source/target cooldown and bounds spread to 6 bodies per rolling 60 ticks. Bookkeeping is transient service-owned state.
-- D3 consumes the existing physics/contact and tether release receipts; exact receipt names will be recorded after the ownership trace.
+- D3 consumes `tether:broken` with `reason: 'tether_cut'` and the physics owner's version-1 `physics:impact` receipt. Its transient records check occupant identity/generation, active burn, contact tick and the inclusive 120-tick release window. Kernel subscriptions share the existing disposal lifecycle.
 - D5 keeps `status_ionized` and extends the existing weapon and flight status readers. It uses `state.rng` for each shot attempt.
 
 ### Specification contradictions
@@ -70,6 +70,7 @@ The flamethrower shares Autocannon S's tier 1, 18-Scrap ask, wave availability a
 - D1 `npm run check:src-syntax`: exit 0; 3,737 modules parse clean.
 - D2 focused and existing seam-status tests: 15/15 passed. Boundary, cadence, cooldown, insertion order, six-spread rolling cap, immunity, recycled ids, loose bodies and existing burn numbers verified. D2 syntax: exit 0.
 - D2 collision-radius review: 10/10 focused tests passed, including authored rock colliders extending beyond the spatial hash's reference radius; syntax passed.
+- D3 `node --test test/pro-status-d3.test.mjs`: 10/10 passed, including 119/120/121 ticks, actual attachment cut, duplicate contacts, expired/extinguished fire, stale generations and disposal. No added physics query.
 - D6 root rerun: 12/12 focused/family tests passed. Builder checks also passed glyph presentation 7/7, bomb-rack economy 12/12, armory repair 7/7 and arsenal identity 5/5. The initial glyph export omission was corrected once and its regression passed.
 - The fight benchmark now supports the required named weapon loadout and status/cause observation; `--help` exits cleanly without starting a fight.
 - D9 `node --test test/pro-status-lab.test.mjs`: 3/3 passed. All eight presets, real import specifiers, 60 Hz times and 400-WU arc checked. Browser captures follow D8.
