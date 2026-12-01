@@ -47,53 +47,88 @@ const PLATE = ':is(.sx-sw__rail, .sx-sw__nameplate, .sx-sw__stats, .sx-sw__side,
   + ' .orr-ct-route, .sx-dossier, .sx-cc__service, .sx-cc__purse, .sx-cc__hero, .sx-cc-door)';
 
 const CSS = `
-/* ==== nothing in the station paints the old grammar ========================================== */
+/* ==== shared finish vocabulary (--dp-fin-*) across the whole station ========================== */
+${S} { font-synthesis:none; font-variant-numeric:tabular-nums; }
 ${S} :where(*) { text-shadow:none !important; }
 ${S} ${CTRL},
 ${S} ${CTRL}::before,
-${S} ${CTRL}::after { box-shadow:none !important; clip-path:none !important; filter:none !important; }
+${S} ${CTRL}::after { clip-path:none !important; filter:none !important; }
 ${S} ${CTRL}::before,
 ${S} ${CTRL}::after { background-image:none !important; }
 
 /* ==== keys ==================================================================================== */
-/* a dark key: flat, one hairline, 8px corners */
+/* a dark key: outdented keycap face, crisp top bevel, 2px step down, subtle hover lift & press */
 ${S} :is(button, .k-word):not(${PRIMARY}):not(${ON}):not(.k-row)${BOXED} {
-  background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:8px !important; color:${INK} !important; }
-${S} :is(button, .k-word):not(${PRIMARY}):not(${ON}):not(.k-row)${BOXED}:is(:hover, :focus-visible) { background:${KEY_HOT} !important; }
-/* switched on: a 1px gold edge on a flat gold tint */
+  background:var(--dp-fin-key-face), ${KEY} !important; border:1px solid ${LINE} !important; border-radius:8px !important;
+  color:${INK} !important; box-shadow:var(--dp-fin-key) !important;
+  transition:color 140ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out,
+    transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
+${S} :is(button, .k-word):not(${PRIMARY}):not(${ON}):not(.k-row)${BOXED}:not(:disabled):is(:hover, :focus-visible) {
+  background:var(--dp-fin-key-face), ${KEY_HOT} !important; border-color:rgb(255 255 255 / .28) !important;
+  transform:translateY(-1px); }
+${S} :is(button, .k-word):not(${PRIMARY}):not(${ON}):not(.k-row)${BOXED}:not(:disabled):active {
+  transform:translateY(1px); box-shadow:var(--dp-fin-key-down) !important; }
+${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row)${BOXED}:is(:disabled, [aria-disabled="true"]) {
+  background:#141519 !important; box-shadow:var(--dp-fin-well) !important; transform:none !important; }
+/* switched on: a 1px gold edge on a top-lit gold tint with crisp bevel */
 ${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row):is(${ON}) {
-  background:${GOLD_TINT} !important; border:1px solid ${GOLD} !important; border-radius:8px !important; color:${GOLD_TEXT} !important; }
-/* the one filled key */
+  background:var(--dp-fin-sheen), ${GOLD_TINT} !important; border:1px solid ${GOLD} !important; border-radius:8px !important;
+  color:${GOLD_TEXT} !important;
+  box-shadow:0 0 0 1px rgb(242 185 80 / .32), inset 0 1px 0 rgb(255 236 196 / .22), 0 4px 12px rgb(0 0 0 / .35) !important; }
+/* the one filled key: top-lit gold, outdented bevel, static warm cast, hover lift & press */
 ${S} :is(button, .k-word)${PRIMARY} {
-  background:${GOLD} !important; border:1px solid ${GOLD} !important; border-radius:8px !important; color:#141414 !important; }
-${S} :is(button, .k-word)${PRIMARY}:is(:hover, :focus-visible) { background:${GOLD_HOT} !important; }
-${S} :is(button, .k-word)${PRIMARY} kbd { background:transparent !important; border:1px solid rgb(20 20 20 / .58) !important; color:#141414 !important; }
+  background:var(--dp-fin-lit), ${GOLD} !important; border:1px solid ${GOLD} !important; border-radius:8px !important;
+  color:#141414 !important; box-shadow:var(--dp-fin-key), 0 8px 20px rgb(242 185 80 / .22) !important;
+  transition:background-color 140ms ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
+${S} :is(button, .k-word)${PRIMARY}:not(:disabled):is(:hover, :focus-visible) {
+  background:var(--dp-fin-lit), ${GOLD_HOT} !important; transform:translateY(-1px); }
+${S} :is(button, .k-word)${PRIMARY}:not(:disabled):active {
+  transform:translateY(1px); box-shadow:var(--dp-fin-key-down), 0 4px 10px rgb(242 185 80 / .18) !important; }
+${S} :is(button, .k-word)${PRIMARY}:is(:disabled, [aria-disabled="true"]) {
+  background:#1a1b20 !important; border-color:rgb(255 255 255 / .1) !important; color:${MUTE} !important;
+  box-shadow:var(--dp-fin-well) !important; transform:none !important; }
+${S} :is(button, .k-word)${PRIMARY} kbd {
+  background:rgb(255 255 255 / .22) !important; border:1px solid rgb(20 20 20 / .54) !important; color:#141414 !important;
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .45), 0 1px 0 rgb(20 20 20 / .35) !important; }
 ${S} :is(button, .k-word).k-word--danger { color:#ff7b6e !important; }
-/* a keycap: flat chip, 5px corners */
-${S} kbd { background:#0c0c0d !important; border:1px solid ${LINE} !important; border-radius:5px !important; color:${MUTE} !important; }
-${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row):is(${ON}) kbd { border-color:${GOLD} !important; color:${GOLD_TEXT} !important; }
+/* a keycap: shared outdented HUD keycap finish */
+${S} kbd {
+  font-family:var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace) !important;
+  background:var(--dp-fin-key-face), #15171d !important; border:1px solid rgb(255 255 255 / .18) !important;
+  border-radius:4px !important; color:#e6e8ee !important; box-shadow:var(--dp-fin-key) !important; }
+${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row):is(${ON}) kbd {
+  border-color:${GOLD} !important; color:${GOLD_TEXT} !important;
+  background:rgb(0 0 0 / .35) !important; box-shadow:var(--dp-fin-well) !important; }
 ${S} :is(button, .k-word):focus-visible { outline:2px solid ${GOLD} !important; outline-offset:2px !important; }
 ${S} :is(button, .k-word)${PRIMARY}:focus-visible { outline-color:#fff !important; }
 
-/* a list row: chosen is the same 1px gold edge on the tint, so every list in the station marks its choice once */
+/* a list row: chosen is the 1px gold edge on a top-lit tint with crisp bevel */
 ${S} .k-row:is(.is-active, .is-selected, [aria-selected="true"], [aria-current="true"]) {
-  background:${GOLD_TINT} !important; background-image:none !important; border-radius:8px !important; border-bottom-color:transparent !important;
-  outline:1px solid ${GOLD} !important; outline-offset:-1px !important; }
+  background:var(--dp-fin-sheen), ${GOLD_TINT} !important; border-radius:8px !important; border-bottom-color:transparent !important;
+  outline:1px solid ${GOLD} !important; outline-offset:-1px !important;
+  box-shadow:inset 0 1px 0 rgb(255 236 196 / .18) !important; }
 ${S} .k-row:not(.k-row--static):not(.is-active):not(.is-selected):is(:hover, :focus-visible) { background:rgb(255 255 255 / .05) !important; }
-${S} .k-row { background-image:none !important; }
+${S} .k-row { background-image:none !important; transition:background-color 120ms ease-out; }
 /* a switched-on key inside a chosen row stays a dark key with a gold word (gold on gold is a doubled edge) */
-${S} .k-row:is(.is-active, .is-selected) :is(button, .k-word)${ON} { background:${KEY} !important; border-color:${LINE} !important; color:${GOLD_TEXT} !important; }
+${S} .k-row:is(.is-active, .is-selected) :is(button, .k-word)${ON} {
+  background:var(--dp-fin-key-face), ${KEY} !important; border-color:${LINE} !important; color:${GOLD_TEXT} !important;
+  box-shadow:var(--dp-fin-key) !important; }
 /* the bar's contacts are keys shaped like rows */
 ${S} .sx-bar-row { border-radius:8px !important; }
 
 /* the rim cue over a list that continues */
-${S} .orr-extent--foot::before { content:"More ▾"; font:600 12px "Instrument Sans", system-ui, sans-serif; letter-spacing:0; color:${MUTE};
-  background:${KEY}; border:1px solid ${LINE}; border-radius:6px; padding:3px 9px; }
+${S} .orr-extent--foot::before { content:"More ▾"; font:600 12px "Instrument Sans", system-ui, sans-serif; letter-spacing:0; color:${INK};
+  background:var(--dp-fin-key-face), ${KEY}; border:1px solid ${LINE}; border-radius:6px; padding:3px 9px;
+  box-shadow:var(--dp-fin-key); }
 
 /* ==== the shell =============================================================================== */
 ${S}:not([data-operation="concourse"]) .dp-veil.sxb-veil { background:rgb(6 7 10 / .84) !important; }
-${S} .sx-dh, ${S}:not([data-operation="concourse"]) footer.sxb-ops { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; }
-${S}:not([data-operation="concourse"]) .dp-frame__body > .sx-screen__body { background:${WELL} !important; outline:1px solid ${LINE_SOFT}; outline-offset:-1px; border-radius:10px; }
+${S} .sx-dh, ${S}:not([data-operation="concourse"]) footer.sxb-ops {
+  background:var(--dp-fin-sheen), ${PANEL} !important; border:1px solid ${LINE} !important; border-radius:10px !important;
+  box-shadow:var(--dp-fin-plate) !important; }
+${S}:not([data-operation="concourse"]) .dp-frame__body > .sx-screen__body {
+  background:${WELL} !important; outline:1px solid ${LINE_SOFT}; outline-offset:-1px; border-radius:10px;
+  box-shadow:var(--dp-fin-well) !important; }
 ${S}:not([data-operation="concourse"]) .dp-frame__body > .sx-screen__body > .k-panel { background:transparent !important; border:0 !important; border-radius:0 !important; }
 ${S} :is(.dp-work__index, .dp-work__stage).dp-frame__scroll { background:transparent !important; border-radius:0 !important; box-shadow:none !important; }
 ${S} .dp-work__index.dp-frame__scroll { border:0 !important; border-right:1px solid ${LINE_SOFT} !important; }
@@ -125,18 +160,21 @@ ${S} :is(.fh-legend, .k-caps, .k-62, dt, th, .orr-sw-node__num, .sfs__name, .sfs
   color:${MUTE} !important; }
 
 /* ==== the plates the tabs draw inside the shell ================================================ */
-${S} ${PLATE} { background:${PANEL} !important; background-image:none !important; box-shadow:none !important;
+${S} ${PLATE} { background:var(--dp-fin-sheen), ${PANEL} !important; box-shadow:var(--dp-fin-plate) !important;
   border-color:${LINE} !important; border-radius:8px !important; }
 ${S} ${PLATE}::before, ${S} ${PLATE}::after { background-image:none !important; box-shadow:none !important; }
 /* the ledger's column is the index itself: no second plate inside it */
-${S} .st-panel { background:transparent !important; border:0 !important; }
+${S} .st-panel { background:transparent !important; border:0 !important; box-shadow:none !important; }
 ${S} .sx-fac-reading, ${S} .sx-talk__id, ${S} .orr-fac-orbit, ${S} .sx-fab { border-radius:10px !important; }
 
-/* a thumb: a flat dark well with a hairline, no spotlight */
-${S} .sf-thumb { background:#0c0c0d !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:6px !important; }
+/* a thumb & search input: recessed dark well with crisp edge */
+${S} .sf-thumb { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:6px !important;
+  box-shadow:var(--dp-fin-well) !important; }
 ${S} .sf-thumb__img { filter:none !important; }
 ${S} img.sx-sw__poster { filter:none !important; }
-${S} input.k-input { background:#0c0c0d !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:8px !important; }
+${S} input.k-input { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:8px !important;
+  box-shadow:var(--dp-fin-well) !important; }
+${S} input.k-input:focus { border-color:${GOLD} !important; box-shadow:var(--dp-fin-well), 0 0 0 1px rgb(242 185 80 / .32) !important; }
 
 /* ==== jobs ==================================================================================== */
 /* the standing gauge's box grew with its drawing (contracts.js): 96px, 70px on a short window */
@@ -148,7 +186,8 @@ ${S} .sx-mkt-table th { background:transparent !important; background-image:none
 ${S} .sx-mkt-row td { background:transparent !important; background-image:none !important; box-shadow:none !important; }
 ${S} .sx-mkt-row.is-active td { background:${GOLD_TINT} !important; }
 ${S} .sx-mkt-row.is-active td:first-child { box-shadow:inset 2px 0 0 ${GOLD} !important; }
-${S} .sx-mkt-brief__cell { background:#0c0c0d !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:6px !important; }
+${S} .sx-mkt-brief__cell { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:6px !important;
+  box-shadow:var(--dp-fin-well) !important; }
 /* the price tape is a ticker: its items dissolve at the rim instead of being cut mid-word */
 ${S} .orr-mkt-tape { background-image:none !important;
   -webkit-mask-image:linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
@@ -166,12 +205,18 @@ ${S} .sx-fac-crest { opacity:.05 !important; }
 
 /* ==== concourse =============================================================================== */
 ${S} .sx-cc__hero { border-radius:10px !important; }
-${S} .sx-cc__purse { background:#0c0c0d !important; border-radius:8px !important; }
-${S} .sx-cc__service { background:${PANEL} !important; border-radius:10px !important; }
-${S} .sx-cc-door { border:1px solid ${LINE} !important; border-radius:8px !important; }
-${S} .sx-cc-door.is-attention { border-top-color:${GOLD} !important; }
-${S} .sx-cc-door__key { border-radius:5px !important; }
+${S} .sx-cc__purse { background:#0c0d10 !important; background-image:none !important; border-radius:8px !important;
+  box-shadow:var(--dp-fin-well) !important; }
+${S} .sx-cc__service { background:var(--dp-fin-sheen), ${PANEL} !important; border-radius:10px !important; }
+${S} .sx-cc-door { border:1px solid ${LINE} !important; border-radius:8px !important;
+  transition:border-color 140ms ease-out, transform var(--dp-d-pop, 180ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
+${S} .sx-cc-door:is(:hover, :focus-visible) { border-color:rgb(255 255 255 / .28) !important; transform:translateY(-2px); }
+${S} .sx-cc-door:active { transform:translateY(1px); }
+${S} .sx-cc-door.is-attention { border-top:2px solid ${GOLD} !important; }
+${S} .sx-cc-door__key { border-radius:4px !important; }
 ${S} .sx-cc__eyebrow .sf-entity-link { text-decoration:none !important; color:inherit !important; }
+html.sf-reduce-motion ${S} :is(button, .k-word, .sx-cc-door, .k-row) { transition:none !important; }
+html.sf-reduce-motion ${S} :is(button, .k-word, .sx-cc-door):is(:hover, :focus-visible, :active) { transform:none !important; }
 
 /* ==== people ================================================================================== */
 /* the portrait is the reading's other half: it starts on the identity card's top line */
