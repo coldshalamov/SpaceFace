@@ -36,6 +36,7 @@ import { getSystemWorkCounters } from './systemWorkCounters.js';
 // introduced: a converted owner calls this authority from its existing update.
 export const SYSTEM_ACTIVITY_SCHEMA_VERSION = 1;
 const READY_SCOPE = Object.freeze({ ready: true, runCurrent: true, work: 0 });
+const PREPARED_SCOPE = Object.freeze({ ready: true, runCurrent: false, work: 0 });
 const SLEEPING_SCOPE = Object.freeze({ ready: false, runCurrent: false, work: 0 });
 
 function applyUntrackedCurrent(options, tick) {
@@ -157,21 +158,39 @@ export function completeSystemScopeTick(state, systemId, options = {}) {
  * the read/wake functions, retaining one-shot requests in their own saved queue.
  */
 export function updateSystemScope(state, systemId, options = {}) {
-  if (bypassSystemScope(state, systemId)) return applyUntrackedCurrent(options, state?.tick);
+  return advanceSystemScope(state, systemId, options, false);
+}
+
+/**
+ * A synchronous gameplay read needs the historical state before the ordinary
+ * owner slot. Use the same reconstruction and shared work budget, publish only
+ * the completed history, and leave this tick's normal rule unconsumed.
+ */
+export function prepareSystemScope(state, systemId, options = {}) {
+  return advanceSystemScope(state, systemId, { ...options, wake: true }, true);
+}
+
+function advanceSystemScope(state, systemId, options, prepareOnly) {
+  if (bypassSystemScope(state, systemId)) return prepareOnly
+    ? PREPARED_SCOPE : applyUntrackedCurrent(options, state?.tick);
   const identity = scopeIdentity(state, systemId, options);
-  if (!identity) return applyUntrackedCurrent(options, state?.tick);
+  if (!identity) return prepareOnly ? PREPARED_SCOPE : applyUntrackedCurrent(options, state?.tick);
   const tick = scopeTick(state);
   const active = isSystemScopeActive(state, systemId, options);
   let records = systemBag(state, systemId);
   let record = records?.[identity.key];
   if (record?.currentGrantTick === tick) return SLEEPING_SCOPE;
-  if (!record && active) return applyUntrackedCurrent(options, tick);
+  if (!record && active) return prepareOnly ? PREPARED_SCOPE : applyUntrackedCurrent(options, tick);
   if (!record) {
     records = systemBag(state, systemId, true);
     record = records[identity.key] = { ...identity, simTier: SIM_TIER.S3_DORMANT,
       dormantTick: tick, processedThroughTick: tick - 1, targetTick: tick - 1,
       cursor: null, ready: false, wakeRequested: false };
   }
+  // A newly targeted place may have no prior sleeping stamp to request against.
+  // This is the same one-shot wake as requestSystemScopeWake, admitted while the
+  // owner creates its first scope record at the ordinary update boundary.
+  if (options.wake === true) record.wakeRequested = true;
   if (!active && !record.wakeRequested) {
     if (record.ready) {
       record.ready = false;
@@ -191,6 +210,7 @@ export function updateSystemScope(state, systemId, options = {}) {
     return { ready: record.ready, runCurrent: false, work: 0 };
   }
   record.targetTick = targetTick;
+  record.ready = false;
   let work = 0;
   if (record.processedThroughTick < targetTick) {
     if (typeof options.reconstruct === 'function') {
@@ -230,6 +250,17 @@ export function updateSystemScope(state, systemId, options = {}) {
   }
   record.ready = false;
   if (record.processedThroughTick !== targetTick) return { ready: false, runCurrent: false, work };
+  if (prepareOnly) {
+    // A ready record always has processedThroughTick === targetTick + 1 in the
+    // saved schema. Preparing tick zero has the empty boundary (-1, -2).
+    record.targetTick = record.processedThroughTick - 1;
+    record.ready = true;
+    record.simTier = SIM_TIER.S0_EXACT;
+    // A targeted read outside the player's scope must still admit the ordinary
+    // current rule when that owner reaches its slot later in the same tick.
+    record.wakeRequested = true;
+    return { ready: true, runCurrent: false, work };
+  }
   record.currentGrantTick = tick;
   if (typeof options.applyCurrent !== 'function') return { ready: false, runCurrent: true, work };
   options.applyCurrent({ tick, dt: 1 / 60 });
@@ -257,7 +288,8 @@ export function migrateSystemActivity(input, savedTick) {
     for (const [key, raw] of Object.entries(records)) {
       if (!raw || !validTick(raw.dormantTick) || !Number.isSafeInteger(raw.processedThroughTick)
           || raw.processedThroughTick < -1 || !Number.isSafeInteger(raw.targetTick)
-          || raw.targetTick < -1 || typeof raw.ready !== 'boolean' || typeof raw.wakeRequested !== 'boolean'
+          || raw.targetTick < (raw.ready && raw.processedThroughTick === -1 ? -2 : -1)
+          || typeof raw.ready !== 'boolean' || typeof raw.wakeRequested !== 'boolean'
           || raw.key !== key || (raw.ready ? raw.processedThroughTick !== raw.targetTick + 1
             || raw.cursor != null : raw.processedThroughTick > raw.targetTick)
           || (savedTick !== undefined && (raw.dormantTick > savedTick || raw.processedThroughTick > savedTick

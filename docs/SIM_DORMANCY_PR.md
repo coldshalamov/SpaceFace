@@ -41,7 +41,7 @@ asteroidSites, economy, massSignature, and automation were rejected after two eq
 
 For each currently eligible system, the busiest-sector median is 0 records/tick when zero-work ticks are included. Thus U = 0.10 × 0 = 0. Positive-work replay is unavailable for these candidates. No rounding up or nonzero-tick-only median is used.
 
-The shared mechanism targets the live tick, carries partial-record cursors and same-tick spent budget across saves, and publishes readiness only after the normal current rule commits. Tests prove a small partition catches a moving target when replay capacity exceeds its ongoing work. Converted owners must retain one-shot targeted requests while unavailable.
+A synchronous gameplay read can prepare the historical boundary through tick-1 without consuming the normal current owner grant. Prepared progress and its shared budget survive saves. The shared mechanism targets the live tick, carries partial-record cursors and same-tick spent budget across saves, and publishes readiness only after the normal current rule commits. Tests prove a small partition catches a moving target when replay capacity exceeds its ongoing work. Converted owners must retain one-shot targeted requests while unavailable.
 
 The optional world.systemActivity bag has its own version and explicit absent/invalid-state migration tests. The envelope stays at version 26 because a version-only hash change would violate this task's golden restriction. No snapshot exclusions or expected hash were changed.
 
@@ -56,7 +56,7 @@ Pending final conversions and matched measurements. No speed or frame-pacing tar
 - Profiled check:sim-equivalent command: exit 0 with the same SHA-256, 20 repeats and reload at tick 600.
 - Required 47a 7200-tick work-counter run: exit 0.
 - Production Adventure and Swarm 720-tick counter runs: exit 0.
-- New counter, scope, and reconstruction tests: 23 passed, 0 failed.
+- New counter, scope, reconstruction, and synchronous-preparation tests: 28 passed, 0 failed.
 - Existing activity scheduler tests plus initial scope tests: 17 passed, 0 failed.
 - automation rejection witness plus existing production/offline suites: 35 passed, 0 failed.
 - massSignature rejection witness plus existing sensor suites: 39 passed, 0 failed.
