@@ -9,10 +9,18 @@ export const PIN_LANDING_LIGHT_SECONDS = 0.1;
 export const PIN_WHIP_SECONDS = 0.2;
 const pinColor = new Color(PIN_COLOR);
 const pr = pinColor.r * 2.1, pg = pinColor.g * 2.1, pb = pinColor.b * 2.1;
+const lightPacket = { x: 0, y: 12, z: 0, color: PIN_COLOR, intensity: 0, radius: 0, until: 0 };
+
+function sourceLight(fx, key, x, y, z, color, intensity, radius, until) {
+  lightPacket.x = x; lightPacket.y = y; lightPacket.z = z;
+  lightPacket.color = color; lightPacket.intensity = intensity;
+  lightPacket.radius = radius; lightPacket.until = until;
+  return powerLight(fx, key, lightPacket);
+}
 
 function pinKey(p) { return `pin:${p.targetId ?? p.seedId}`; }
 function flare(fx, key, pos, intensity, life = 1 / 30, y = 12) {
-  powerLight(fx, key, { x: pos.x, y, z: pos.z, color: PIN_COLOR, intensity, radius: 85, until: fx.time + life });
+  sourceLight(fx, key, pos.x, y, pos.z, PIN_COLOR, intensity, 85, fx.time + life);
 }
 
 /** Presentation demand for the existing ship nozzle; never a flight input or sim write. */
@@ -175,8 +183,8 @@ export function emitPinAnchorLanding(fx, p, locked, seed) {
 export function sustainPinAnchor(fx, pin) {
   if (!pin || pin.phase !== 'held') return;
   stakeShape(fx, pin.x, pin.z, 1, 0.35);
-  flare(fx, pinKey(pin), { x: pin.worldX ?? pin.x, z: pin.worldZ ?? pin.z },
-    fx.time < (pin.pulseUntil || 0) ? 5 : 0.55);
+  sourceLight(fx, pinKey(pin), pin.worldX ?? pin.x, 12, pin.worldZ ?? pin.z,
+    PIN_COLOR, fx.time < (pin.pulseUntil || 0) ? 5 : 0.55, 85, fx.time + 1 / 30);
 }
 
 
@@ -215,17 +223,16 @@ export function sustainLiveCharges(fx, state) {
     emitSustainedSheet(fx, x, top, z, Number(body.rot) || 0, 0, 0, 4.5, 4.5, 2.2, 1.4,
       lampColor.r * 2.8, lampColor.g * 2.8, lampColor.b * 2.8, SHEET_KIND.CLAMP_VANE,
       lampColor.r, lampColor.g, lampColor.b, 0.55, 0.2 + brightness * 0.8, (body.id % 17) / 17, 1, 1);
-    powerLight(fx, `bomb:${body.id}`, { x: body.pos.x, y: top + 1.5, z: body.pos.z,
-      color: BOMB_LAMP_COLOR, intensity: 0.25 + brightness * 5.5, radius: BOMB_LAMP_RADIUS,
-      until: time + 1 / 30 });
+    sourceLight(fx, `bomb:${body.id}`, body.pos.x, top + 1.5, body.pos.z,
+      BOMB_LAMP_COLOR, 0.25 + brightness * 5.5, BOMB_LAMP_RADIUS, time + 1 / 30);
   }
   for (const [id, retained] of fx._chargeHosts) if (time - retained.seen > 0.5) fx._chargeHosts.delete(id);
   if (fx._bombBursts) for (const [id, burst] of fx._bombBursts) {
     const age = time - burst.born;
     if (age >= BOMB_LIGHT_SECONDS) { fx._bombBursts.delete(id); continue; }
-    powerLight(fx, `bomb:${id}`, { x: burst.x, y: 16, z: burst.z, color: '#ffb35c',
-      intensity: 0.3 + 12 * Math.pow(1 - age / BOMB_LIGHT_SECONDS, 2),
-      radius: burst.radius, until: burst.born + BOMB_LIGHT_SECONDS });
+    sourceLight(fx, `bomb:${id}`, burst.x, 16, burst.z, '#ffb35c',
+      0.3 + 12 * Math.pow(1 - age / BOMB_LIGHT_SECONDS, 2),
+      burst.radius, burst.born + BOMB_LIGHT_SECONDS);
   }
 }
 
@@ -301,8 +308,8 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   if (opts?.light !== false) {
     fx._bombBursts ||= new Map();
     fx._bombBursts.set(id, { born: t, x: gx, z: gz, radius: Math.max(300, R * 6) });
-    powerLight(fx, `bomb:${id}`, { x: gx, y: 16, z: gz, color: '#ffb35c', intensity: 12.3,
-      radius: Math.max(300, R * 6), until: t + BOMB_LIGHT_SECONDS });
+    sourceLight(fx, `bomb:${id}`, gx, 16, gz, '#ffb35c', 12.3,
+      Math.max(300, R * 6), t + BOMB_LIGHT_SECONDS);
   }
   fx._chargeHosts?.delete(id);
   // Existing opaque-scene refraction follows the pressure, without a luminous radial sprite.

@@ -79,7 +79,7 @@ export function applyPowerLight(light, spec, toLocal, gain = 1, scratch = { x: 0
 }
 
 export function hasPowerDeck(fx, state) {
-  const marked = typeof fx.host?.foundryDeck === 'function' ? fx.host.foundryDeck() : fx.host?.foundryDeck;
+  const marked = typeof fx?.host?.foundryDeck === 'function' ? fx.host.foundryDeck() : fx?.host?.foundryDeck;
   return marked === true || state?.run?.arenaId === FOUNDRY_ARENA_ID;
 }
 export function powerDeckY(fx, state) { return hasPowerDeck(fx, state) ? FOUNDRY_FLOOR_TOP_Y : 0; }

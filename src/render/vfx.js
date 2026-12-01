@@ -4703,6 +4703,8 @@ export const vfx = {
     }
     // The normalized cue retains measured subsystem identity before the generic adapter drops it.
     if (p.id === 'subsystem.disabled' || p.id === 'subsystem.restored') return;
+    // Pin already owns its stake, cable and one retained source on these same receipts.
+    if (p.id === 'massSeed.frameLock' || p.id === 'massSeed.collapse') return;
     if (p.lane === STRUCTURAL_FX_CUE_KIND || p.kind === STRUCTURAL_FX_CUE_KIND) {
       this._onArcadeStructuralPresentationCue(p);
       return;
@@ -11701,7 +11703,7 @@ export const vfx = {
     if (this._powerFx || !this._scene || typeof this._scene.add !== 'function') return this._powerFx || null;
     this._powerFx = new PowerFx(this._scene, {
       toLocal: (x, z, out) => this._toLocalXZ(x, z, out),
-      foundryDeck: () => hasPowerDeck({ host: {} }, this.state),
+      foundryDeck: () => hasPowerDeck(null, this.state),
       setPowerLight: (key, source) => this._setPowerLight(key, source),
       releasePowerLight: (key) => this._retireEventLightSlot(this._findSustainedEventLight(`power:${key}`)),
       // Through the light director like every other event light (kind 'impact', values authored here).
@@ -15272,7 +15274,7 @@ export const vfx = {
    *
    * Two rules keep contact lights alive under sustained load:
    *  - sustained residents (plume, field power, material contact, gyre payload) are capped at
-   *    `EVENT_LIGHT_POOL_SIZE - EVENT_LIGHT_TRANSIENT_RESERVE`, so at least two slots always stay
+   *    the existing logical pool length minus EVENT_LIGHT_TRANSIENT_RESERVE, so two slots stay
    *    transient-claimable;
    *  - a resident never evicts a live transient and never takes a slot when none is free. A refused
    *    resident degrades for the frame and re-upserts on the next one.
@@ -15289,7 +15291,7 @@ export const vfx = {
       for (let i = 0; i < pool.length; i++) {
         if (pool[i].active && pool[i].sustainedKey != null) residents++;
       }
-      if (residents >= EVENT_LIGHT_POOL_SIZE - EVENT_LIGHT_TRANSIENT_RESERVE) return null;
+      if (residents >= pool.length - EVENT_LIGHT_TRANSIENT_RESERVE) return null;
       slotIndex = this._freeLights[--this._freeLightCount];
     } else if (this._freeLightCount > 0) {
       slotIndex = this._freeLights[--this._freeLightCount];
