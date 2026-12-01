@@ -182,7 +182,7 @@ test('destroying the source pays partial data and no wreck', () => {
 
 test('ignore and deadline end the encounter silently', () => {
   const t = boot();
-  const rows = record(t, ['encounter:resolved', 'encounter:receipt']);
+  const rows = record(t, ['encounter:resolved', 'encounter:receipt', 'encounter:voice', 'toast']);
   const ignoreId = force(t, 'ignore');
   t.bus.emit('encounter:choose', { encounterId: ignoreId, choiceId: 'ignore' });
   step(t, 1);
@@ -193,7 +193,12 @@ test('ignore and deadline end the encounter silently', () => {
   step(t, 1);
   const outcomes = rowsOf(rows, 'encounter:resolved').map((r) => r.outcome);
   assert.deepEqual(outcomes, ['ignored', 'faded']);
-  assert.equal(rowsOf(rows, 'encounter:receipt').length, 0, 'quiet exits carry no receipt');
+  // A quiet exit still writes the saved ledger row, but says and shows nothing.
+  const receipts = rowsOf(rows, 'encounter:receipt');
+  assert.equal(receipts.length, 2);
+  assert.ok(receipts.every((receipt) => receipt.text === null), 'quiet exits carry no receipt text');
+  assert.equal(receipts.filter((receipt) => receipt.outcome === 'faded').length, 1);
+  assert.equal(receipts.filter((receipt) => receipt.outcome === 'faded').length, 1);
 });
 
 test('catalog carries the chain tuning and factual receipts', () => {

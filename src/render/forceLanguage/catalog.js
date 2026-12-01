@@ -73,6 +73,7 @@ export const WEAPON_SIGNATURES = freeze({
   missile: { family: 'propulsion', source: 'staged-launch', beat: 'eject → ignite → accelerate' },
   torpedo: { family: 'propulsion', source: 'heavy-launch', beat: 'heavy eject → delayed ignition' },
   'continuous-beam': { family: 'coherent', source: 'latched-aperture', beat: 'latched aperture and continuous contact' },
+  'incinerator-beam': { family: 'coherent', source: 'twin-nose-locked', beat: 'two nose-locked apertures hold one axial cut; their thermal edges run together' },
   'vector-mine': { family: 'metric', source: 'shaped-deploy', beat: 'deploy → arm → shaped impulse' },
   filament: { family: 'coherent', source: 'filament-spool', beat: 'two unequal guide jaws draw a thread through the spool' },
   'field-ring': { family: 'metric', source: 'metric-tag', beat: 'offset pressure jaws converge, stamp a travelling gravity collar and unload' },

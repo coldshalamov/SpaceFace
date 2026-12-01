@@ -6391,7 +6391,8 @@ export const vfx = {
       }
     } else if (classId === 'small' && p && p.type === 'ship'
       && !krakenPieces && !mineralSource && sourceMaterial !== 'fuel'
-      && this._arcadeStructural && this._arcadeStructural.shards) {
+      && this._arcadeStructural && this._arcadeStructural.shards
+      && !this._tableVfxCulled(pos.x, pos.z)) {
       // Compact lit 3D hull shards for light craft kills (Wasps/scouts) carrying ship momentum
       // downrange without enlarging the flash or altering medium/capital breakup composition.
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
@@ -6614,6 +6615,21 @@ export const vfx = {
   // Kill, hard-collision, and bank-shot receipts request blades/arcs/shards through
   // admitStructuralFxCue (deriveVfxAdmissionMetadata). Combat owns the bank receipt; the
   // renderer never invents a bounce from an ordinary projectile:hit.
+  // One live-table envelope test for every structural burst, including the small-kill shard
+  // branch that composes outside the shared burst admission. World coordinates.
+  _tableVfxCulled(x, z) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return true;
+    const player = this.helpers && this.helpers.player
+      ? this.helpers.player()
+      : this._ent(this.state && this.state.playerId);
+    if (!player || !player.pos) return false;
+    const drawWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(this.state);
+    _arcadeStructuralCullPos.x = x;
+    _arcadeStructuralCullPos.z = z;
+    const look = tableLookAtDelta(this.state, player.pos, _arcadeStructuralCullPos, _tableLookAtScratch);
+    return !shouldDrawTableVfx(look.x, look.z, drawWu);
+  },
+
   _spawnArcadeStructuralBurst(req) {
     this._initArcadeStructural();
     if (!this._arcadeStructural || !req) return false;
@@ -6625,17 +6641,7 @@ export const vfx = {
     const x = req.x;
     const z = req.z;
     if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
-
-    const player = this.helpers && this.helpers.player
-      ? this.helpers.player()
-      : this._ent(this.state && this.state.playerId);
-    const drawWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(this.state);
-    if (player && player.pos) {
-      _arcadeStructuralCullPos.x = x;
-      _arcadeStructuralCullPos.z = z;
-      const look = tableLookAtDelta(this.state, player.pos, _arcadeStructuralCullPos, _tableLookAtScratch);
-      if (!shouldDrawTableVfx(look.x, look.z, drawWu)) return false;
-    }
+    if (this._tableVfxCulled(x, z)) return false;
 
     const acc = resolveVfxAccessibilityProfile(this.state && this.state.settings);
     const reduced = !!(acc && acc.flashOpacityScale < 1) || this._isReduced();
