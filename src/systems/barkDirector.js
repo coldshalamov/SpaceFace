@@ -3521,6 +3521,10 @@ export const barkDirector = {
       if (this._onFlee) this.bus.off('ai:flee', this._onFlee);
       if (this._onReinforcement) this.bus.off('ai:reinforcementScheduled', this._onReinforcement);
       if (this._onCombatOutcome) this.bus.off('combat:outcome', this._onCombatOutcome);
+      if (this._onAttackTelegraph) {
+        this.bus.off('ai:telegraph', this._onAttackTelegraph);
+        this.bus.off('encounter:telegraph', this._onAttackTelegraph);
+      }
       if (this._onHullHistory) this.bus.off('ship:livingHullChanged', this._onHullHistory);
       if (this._onStuntSurface) this.bus.off('voice:surface', this._onStuntSurface);
       if (this._onStuntLoad) this.bus.off('save:loaded', this._onStuntLoad);
@@ -3582,6 +3586,7 @@ export const barkDirector = {
     this._onFlee = null;
     this._onReinforcement = null;
     this._onCombatOutcome = null;
+    this._onAttackTelegraph = null;
     this._onHullHistory = null;
     this._onStuntTrick = null;
     this._onStuntSurface = null;
