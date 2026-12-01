@@ -395,12 +395,14 @@ export class PilotBot {
       const payloadName = payload ? entityName(payload) : 'the line payload';
       const mouth = snapshot.hud.mawMouth;
       const feedingMaw = capitalTarget && payload?.detonator === true;
+      const payloadDistance = payload?.pos ? dist(payload.pos, player.pos) : Infinity;
+      const holdForSwing = !feedingMaw || payloadDistance > 100;
       const aim = feedingMaw && mouth
         ? { x: mouth.x, z: mouth.z }
         : { x: target.pos.x, z: target.pos.z };
       if (feedingMaw && !mouth) {
         return {
-          hold: true,
+          hold: holdForSwing,
           aim,
           verb: 'swing',
           line: `keeping ${payloadName} swinging for the Maw's mouth`,
@@ -433,7 +435,7 @@ export class PilotBot {
         };
       }
       return {
-        hold: feedingMaw,
+        hold: feedingMaw && holdForSwing,
         aim,
         verb: 'wait-throw',
         line: feedingMaw && mouth
