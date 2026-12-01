@@ -9,6 +9,8 @@ export const STATUS_ATTACHED_GOO_ID = 'status_goo';
 export const STATUS_ATTACHED_GRAVITY_ID = 'status_gravity_marked';
 export const STATUS_ATTACHED_PINNED_ID = PINNED_STATUS_ID;
 export const STATUS_ATTACHED_UNMOORED_ID = UNMOORED_STATUS_ID;
+export const STATUS_ATTACHED_IONIZED_ID = 'status_ionized';
+export const STATUS_ATTACHED_CRYO_ID = 'status_cryo_lock';
 export const STATUS_ATTACHED_CAP = 8;
 export const STATUS_ATTACHED_TICK_HZ = 60;
 
@@ -29,6 +31,8 @@ export function matterKindForStatusId(statusId) {
   if (statusId === STATUS_ATTACHED_GRAVITY_ID) return STATUS_ATTACHED_KIND.GRAVITY;
   if (statusId === STATUS_ATTACHED_PINNED_ID) return STATUS_ATTACHED_KIND.PINNED;
   if (statusId === STATUS_ATTACHED_UNMOORED_ID) return STATUS_ATTACHED_KIND.UNMOORED;
+  if (statusId === STATUS_ATTACHED_IONIZED_ID) return STATUS_ATTACHED_KIND.IONIZED;
+  if (statusId === STATUS_ATTACHED_CRYO_ID) return STATUS_ATTACHED_KIND.CRYO;
   if (statusId === STATUS_ATTACHED_VENT_ID) return 'vent';
   return null;
 }
@@ -39,6 +43,8 @@ export const STATUS_ATTACHED_KIND = Object.freeze({
   GRAVITY: 'gravity',
   PINNED: 'pinned',
   UNMOORED: 'unmoored',
+  IONIZED: 'ionized',
+  CRYO: 'cryo',
 });
 
 const NO_EMIT_SPRITES = Object.freeze([]);
@@ -102,12 +108,21 @@ const STATUS_ROWS = Object.freeze({
     altColor: '#fff3d6',
     authoredLife: 0.5,
   }),
+  [STATUS_ATTACHED_IONIZED_ID]: Object.freeze({
+    kind: STATUS_ATTACHED_KIND.IONIZED, cadenceS: 0.1,
+    color: '#bfe6ff', altColor: '#bfe6ff', authoredLife: 0.1,
+  }),
+  [STATUS_ATTACHED_CRYO_ID]: Object.freeze({
+    kind: STATUS_ATTACHED_KIND.CRYO, cadenceS: 0.1,
+    color: '#d8f3ff', altColor: '#ffffff', authoredLife: 0.1,
+  }),
 });
 // Frozen id list — Object.keys(STATUS_ROWS) inside the entity loop allocated every
 // presented frame. Soft-GPU fps not claimed.
 const STATUS_ROW_IDS = Object.freeze([
   STATUS_ATTACHED_BURN_ID, STATUS_ATTACHED_GOO_ID, STATUS_ATTACHED_GRAVITY_ID,
   STATUS_ATTACHED_PINNED_ID, STATUS_ATTACHED_UNMOORED_ID,
+  STATUS_ATTACHED_IONIZED_ID, STATUS_ATTACHED_CRYO_ID,
 ]);
 
 function clamp(v, lo, hi) {
@@ -147,8 +162,10 @@ function _nextRankedRecord() {
 // common case — no string alloc per frame), string-composite fallback for exotic ids.
 function _victimKey(entityId, statusId) {
   if (typeof entityId === 'number') {
-    return entityId * 5 + (statusId === STATUS_ATTACHED_GOO_ID ? 1 : statusId === STATUS_ATTACHED_GRAVITY_ID ? 2
-      : statusId === STATUS_ATTACHED_PINNED_ID ? 3 : statusId === STATUS_ATTACHED_UNMOORED_ID ? 4 : 0);
+    return entityId * 8 + (statusId === STATUS_ATTACHED_GOO_ID ? 1 : statusId === STATUS_ATTACHED_GRAVITY_ID ? 2
+      : statusId === STATUS_ATTACHED_PINNED_ID ? 3 : statusId === STATUS_ATTACHED_UNMOORED_ID ? 4
+      : statusId === STATUS_ATTACHED_IONIZED_ID ? 5 : statusId === STATUS_ATTACHED_CRYO_ID ? 6
+      : statusId === STATUS_ATTACHED_VENT_ID ? 7 : 0);
   }
   return String(entityId) + ':' + statusId;
 }
@@ -294,7 +311,8 @@ export function planStatusAttachedEmit(victim, cadenceAgeS, accessibility = {}, 
   // Gravity, pinned and unmoored marks are retained hull-seated geometry, never an emitted cloud.
   // Preserve the same cadence admission while StatusMatterVfx owns their distinct moving forms.
   if (row.kind === STATUS_ATTACHED_KIND.GRAVITY || row.kind === STATUS_ATTACHED_KIND.PINNED
-    || row.kind === STATUS_ATTACHED_KIND.UNMOORED) {
+    || row.kind === STATUS_ATTACHED_KIND.UNMOORED || row.kind === STATUS_ATTACHED_KIND.IONIZED
+    || row.kind === STATUS_ATTACHED_KIND.CRYO) {
     return { emit: true, nextCadenceAgeS: age, sprites: NO_EMIT_SPRITES, remainingS: victim.remainingS, stacks };
   }
   const flashScale = flashReduce ? 0.32 : 1;

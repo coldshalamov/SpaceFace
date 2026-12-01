@@ -16,6 +16,7 @@ import { ActionPrimitiveComposer } from './actionPrimitives.js';
 import { ForceParticleFlow } from './forceParticleFlow.js';
 import { queryAsteroidField } from '../../world/asteroidField.js';
 import { worldNowFor } from '../worldFrame.js';
+import { visitAuthoredInstancePoolOwnerSlots } from '../partsLibrary.js';
 
 const TAU=Math.PI*2, STATUS_CAP=8, SINK_CAP=6;
 const finite=(v,f=0)=>Number.isFinite(v)?v:f;
@@ -32,6 +33,8 @@ const RECIPES=Object.freeze({
   gravity:Object.freeze({color:new THREE.Color(0x7ee7ff),life:.42}),
   pinned:Object.freeze({color:new THREE.Color(0x3d63d6),life:.5}),
   unmoored:Object.freeze({color:new THREE.Color(0xffd9a0),life:.5}),
+  ionized:Object.freeze({color:new THREE.Color(0xbfe6ff),life:0}),
+  cryo:Object.freeze({color:new THREE.Color(0xd8f3ff),life:0}),
   crystalHeat:Object.freeze({color:new THREE.Color(0xb0e5ee),life:.38}),
   fuelHeat:Object.freeze({color:new THREE.Color(0xf7a14f),life:.46}),
   metalHeat:Object.freeze({color:new THREE.Color(0xdc7d48),life:.38}),
@@ -50,6 +53,84 @@ const HEAT_ACTIVE=Object.freeze({expiresTick:Infinity,stacks:1});
 // _source branch below bound it to the live hull band instead.
 const VENT_ACTIVE=Object.freeze({expiresTick:Infinity,stacks:1});
 const materialHeat=body=>Math.max(0,finite(body?.data?.materialCondition?.heat,finite(body?.data?.heat)));
+
+const ION_ARCS=3, ION_SEGMENTS=4, CRYO_SPARKLES=4;
+function detailMaterials(){
+  return {
+    arc:new THREE.MeshBasicMaterial({color:0xbfe6ff,transparent:true,blending:THREE.AdditiveBlending,
+      depthWrite:false,side:THREE.DoubleSide,toneMapped:false,fog:false}),
+    tint:new THREE.MeshBasicMaterial({color:0xd8f3ff,transparent:true,opacity:.25,depthWrite:false,
+      polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,toneMapped:false,fog:false}),
+    sparkle:new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false,fog:false}),
+  };
+}
+
+/** The ordinary precompile keepalive warms the same material variants used by live slots. */
+export function createStatusMatterPrewarmGroup(){
+  const group=new THREE.Group();group.name='SF_Precompile_StatusIonCryo';
+  const materials=detailMaterials();
+  for(const material of Object.values(materials)){
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(.1,.1,.1),material);
+    mesh.frustumCulled=false;group.add(mesh);
+  }
+  return group;
+}
+
+function ionHash(id,bucket,salt){
+  let h=Math.imul((id|0)^0x9e3779b9,0x85ebca6b)^Math.imul(bucket+salt*97,0xc2b2ae35);
+  h=Math.imul(h^(h>>>16),0x7feb352d);return ((h^(h>>>15))>>>0)/4294967296;
+}
+
+/** Five points make exactly four segments; each complete arc is 6–10 WU long. */
+export function writeIonizedArcPoints(out,entityId,tick,arcIndex){
+  const bucket=Math.floor(tick/6),id=Math.floor(seedOf(entityId,'ionized')*0x7fffffff);
+  const length=6+4*ionHash(id,bucket,arcIndex*7+1);
+  for(let i=0;i<=ION_SEGMENTS;i++){
+    out[i*2]=i/ION_SEGMENTS-.5;
+    out[i*2+1]=(i===0||i===ION_SEGMENTS)?0:(ionHash(id,bucket,arcIndex*7+i+2)-.5)*.42;
+  }
+  let measured=0;
+  for(let i=0;i<ION_SEGMENTS;i++)measured+=Math.hypot(out[(i+1)*2]-out[i*2],out[(i+1)*2+1]-out[i*2+1]);
+  for(let i=0;i<out.length;i++)out[i]*=length/measured;
+  return length;
+}
+
+function arcGeometry(){
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(ION_SEGMENTS*12),3).setUsage(THREE.DynamicDrawUsage));
+  const indices=[];
+  for(let i=0;i<ION_SEGMENTS;i++){const v=i*4;indices.push(v,v+1,v+2,v+2,v+1,v+3);}
+  geometry.setIndex(indices);return geometry;
+}
+
+function visibleTo(object,boundary){
+  for(let node=object;node;node=node.parent){if(!node.visible)return false;if(node===boundary)return true;}
+  return false;
+}
+
+function newDetails(parent,materials){
+  const root=new THREE.Group();root.name='status-ion-cryo';root.visible=false;parent.add(root);
+  const arcs=Array.from({length:ION_ARCS},(_,i)=>{
+    const mesh=new THREE.Mesh(arcGeometry(),materials.arc);mesh.name=`ionized-arc-${i}`;
+    mesh.frustumCulled=false;mesh.renderOrder=8;root.add(mesh);return mesh;
+  });
+  const sparkleGeometry=new THREE.OctahedronGeometry(.7,0);
+  const sparkles=Array.from({length:CRYO_SPARKLES},(_,i)=>{
+    const mesh=new THREE.Mesh(sparkleGeometry,materials.sparkle);mesh.name=`cryo-sparkle-${i}`;
+    mesh.scale.y=.52;mesh.renderOrder=8;root.add(mesh);return mesh;
+  });
+  return {root,arcs,sparkles,sparkleGeometry,overlays:new Map(),owner:null,seated:false,bucket:-1,
+    points:new Float32Array(10),seats:Array.from({length:CRYO_SPARKLES},()=>new THREE.Vector3()),
+    inverse:new THREE.Matrix4(),ray:new THREE.Raycaster(),hits:[],position:new THREE.Vector3(),
+    direction:new THREE.Vector3(0,-1,0)};
+}
+
+function clearDetails(s){
+  if(!s.detail)return;
+  const d=s.detail;d.root.visible=false;d.owner=null;d.seated=false;d.bucket=-1;
+  for(const entry of d.overlays.values())d.root.remove(entry.mesh);
+  d.overlays.clear();
+}
 
 // Read only the nearby compact grid plus already materialized bodies, once per admission
 // cadence. No new environment scan runs in the per-frame geometry loop.
@@ -74,6 +155,14 @@ export class StatusMatterVfx {
   constructor(scene,{toLocal=null}={}){
     this.batch=new SweptSurfaceBatch(scene,{capacity:(STATUS_CAP+SINK_CAP)*8,name:'SF_StatusMatter',fieldVolume:true});
     this.mesh=this.batch.mesh;this.roots=[this.mesh];
+    this.scene=scene;this.detailMaterials=detailMaterials();this.detailLive=0;
+    this._activeDetail=null;
+    this._visitDirect=node=>{
+      if(node.isMesh&&!node.isInstancedMesh)this._overlay(node,node.geometry,node.matrixWorld,visibleTo(node,this._activeDetail.owner),false);
+    };
+    this._visitPool=(mesh,proxy,index,submitted,eligible)=>{
+      this._overlay(proxy,mesh.geometry,proxy.matrixWorld,eligible,true);
+    };
     this.particles=new ForceParticleFlow(this.mesh,{capacity:128});
     this.composer=new ActionPrimitiveComposer(this.batch,this.particles,toLocal);
     this.toLocal=toLocal;this.local={x:0,z:0};this.pose={x:0,z:0};
@@ -82,7 +171,7 @@ export class StatusMatterVfx {
     this.slots=Array.from({length:STATUS_CAP+SINK_CAP},()=>({alive:false,id:null,entity:null,statusId:null,
       kind:null,recipe:null,seed:0,born:0,last:0,stopped:-1,expiresTick:0,stacks:1,particlePulse:-1,
       x:0,y:0,z:0,angle:0,hx:1,hz:1,top:0,axis:0,speed:0,opacity:1,truth:null,
-      ventSide:0,ventLx:0,ventLz:0}));
+      ventSide:0,ventLx:0,ventLz:0,detail:null}));
     this.live=0;this.time=0;this.disposed=false;
     this.stats={live:0,surfaces:0,particles:0,powered:0,dropped:0};
   }
@@ -102,6 +191,7 @@ export class StatusMatterVfx {
     // preserves the existing hard cap when a newly nearby victim takes its place.
     if(!slot){slot=oldest;this.stats.dropped++;}
     if(!slot.alive||slot.entity!==body||slot.statusId!==statusId||slot.stopped>=0){
+      clearDetails(slot);
       if(!slot.alive)this.live++;
       slot.alive=true;slot.id=body.id;slot.entity=body;slot.statusId=statusId;slot.kind=kind;
       slot.recipe=RECIPES[kind];slot.seed=seedOf(body.id,statusId);slot.born=now;
@@ -203,6 +293,82 @@ export class StatusMatterVfx {
   _at(s,lx,lz){
     const c=Math.cos(s.angle),sn=Math.sin(s.angle);
     this.pose.x=s.x+c*lx-sn*lz;this.pose.z=s.z+sn*lx+c*lz;
+  }
+  _overlay(source,geometry,matrix,visible,pooled){
+    const d=this._activeDetail;if(!d||!geometry)return;
+    let entry=d.overlays.get(source);
+    if(!entry){
+      const mesh=new THREE.Mesh(geometry,this.detailMaterials.tint);
+      mesh.name='cryo-hull-tint';mesh.matrixAutoUpdate=false;mesh.frustumCulled=false;mesh.renderOrder=7;
+      // Geometry stays owned by the hull; clearing a status only removes this receiver.
+      mesh.userData.borrowedGeometryMaterial=true;d.root.add(mesh);
+      entry={mesh,source,pooled};d.overlays.set(source,entry);d.seated=false;
+    }
+    entry.pooled=pooled;entry.mesh.visible=visible;
+    entry.mesh.matrix.copy(matrix);entry.mesh.matrixWorldNeedsUpdate=true;entry.mesh.updateMatrixWorld(true);
+  }
+  _drawDetails(s,state){
+    const d=s.detail||(s.detail=newDetails(this.mesh,this.detailMaterials));
+    d.root.visible=true;this.detailLive++;
+    const ion=s.kind==='ionized';
+    for(const arc of d.arcs)arc.visible=ion;
+    for(const sparkle of d.sparkles)sparkle.visible=!ion;
+    if(ion){
+      const bucket=Math.floor(finite(state.tick)/6);
+      if(this.toLocal)this.toLocal(s.x,s.z,this.local);else{this.local.x=s.x;this.local.z=s.z;}
+      d.root.position.set(this.local.x,0,this.local.z);d.root.rotation.y=-s.angle;
+      if(d.bucket===bucket)return;
+      d.bucket=bucket;
+      for(let a=0;a<ION_ARCS;a++){
+        const arc=d.arcs[a],points=d.points;
+        const length=writeIonizedArcPoints(points,s.id,state.tick,a);
+        const angle=a*TAU/ION_ARCS+s.seed*TAU;
+        const x=Math.cos(angle)*s.hx*.98,z=Math.sin(angle)*s.hz*.98;
+        const tx=-Math.sin(angle),tz=Math.cos(angle),nx=-tz,nz=tx;
+        const positions=arc.geometry.attributes.position.array;
+        for(let i=0;i<ION_SEGMENTS;i++){
+          const ax=x+tx*points[i*2]+nx*points[i*2+1],az=z+tz*points[i*2]+nz*points[i*2+1];
+          const bx=x+tx*points[i*2+2]+nx*points[i*2+3],bz=z+tz*points[i*2+2]+nz*points[i*2+3];
+          const span=Math.hypot(bx-ax,bz-az)||1,wx=-(bz-az)/span*.32,wz=(bx-ax)/span*.32;
+          const k=i*12,y=s.top+.8;
+          positions.set([ax+wx,y,az+wz,ax-wx,y,az-wz,bx+wx,y,bz+wz,bx-wx,y,bz-wz],k);
+        }
+        arc.userData.lengthWu=length;arc.userData.segments=ION_SEGMENTS;
+        arc.geometry.attributes.position.needsUpdate=true;
+      }
+      return;
+    }
+    d.root.position.set(0,0,0);d.root.rotation.set(0,0,0);
+    const root=state.render?.meshes?.get?.(s.id)||s.entity.view?.root||s.entity.mesh;
+    if(!root?.isObject3D){d.root.visible=false;return;}
+    root.updateWorldMatrix(true,true);
+    this._activeDetail=d;
+    if(d.owner!==root){
+      clearDetails(s);d.owner=root;d.root.visible=true;
+      (root.userData.hull||root).traverse(this._visitDirect);
+    }
+    for(const entry of d.overlays.values()){
+      entry.mesh.visible=false;
+      if(!entry.pooled)this._overlay(entry.source,entry.source.geometry,entry.source.matrixWorld,visibleTo(entry.source,root),false);
+    }
+    visitAuthoredInstancePoolOwnerSlots(this.scene,root,this._visitPool);
+    if(root.userData.hull&&root.userData.hull!==root)visitAuthoredInstancePoolOwnerSlots(this.scene,root.userData.hull,this._visitPool);
+    this._activeDetail=null;
+    if(!d.seated){
+      d.inverse.copy(root.matrixWorld).invert();
+      for(let i=0;i<CRYO_SPARKLES;i++){
+        const lx=s.hx*(i<2?-.2:.2),lz=s.hz*(i%2?-.22:.22);
+        this._at(s,lx,lz);
+        if(this.toLocal)this.toLocal(this.pose.x,this.pose.z,this.local);else{this.local.x=this.pose.x;this.local.z=this.pose.z;}
+        d.position.set(this.local.x,s.top+Math.max(s.hx,s.hz)+8,this.local.z);
+        d.ray.set(d.position,d.direction);d.hits.length=0;
+        for(const entry of d.overlays.values())if(entry.mesh.visible)d.ray.intersectObject(entry.mesh,false,d.hits);
+        let top=null;for(const hit of d.hits)if(!top||hit.distance<top.distance)top=hit;
+        d.seats[i].set(this.local.x,top?top.point.y+.42:s.top+.42,this.local.z).applyMatrix4(d.inverse);
+      }
+      d.seated=true;
+    }
+    for(let i=0;i<CRYO_SPARKLES;i++)d.sparkles[i].position.copy(d.seats[i]).applyMatrix4(root.matrixWorld);
   }
   _draw(s,now,reduced,flash){
     this.composer.slot=s;
@@ -353,7 +519,7 @@ export class StatusMatterVfx {
     const flash=!!(video?.flashReduce||a11y?.flashReduce||a11y?.reducedFlash);
     this.options.reducedMotion=reduced;this.options.reducedFlash=flash;
     if(reduced)this.particles.clear();else this.particles.update(dt,this.options);
-    this.batch.begin(now,reduced,flash);this.live=0;this.stats.powered=0;
+    this.batch.begin(now,reduced,flash);this.live=0;this.stats.powered=0;this.detailLive=0;
     for(const s of this.slots){
       if(!s.alive)continue;
       const body=getEntity(state,s.id),same=body===s.entity&&body?.alive!==false&&valid(body?.pos);
@@ -361,21 +527,34 @@ export class StatusMatterVfx {
         const expiredBy=Math.max(0,(finite(state.tick)-s.expiresTick)/60);
         s.stopped=Math.max(s.born,Math.min(now-expiredBy,s.last+(s.kind==='sink'?.19:.27)));
       }
-      if(s.stopped>=0&&now-s.stopped>=s.recipe.life){s.alive=false;s.entity=null;continue;}
+      if(s.stopped>=0&&now-s.stopped>=s.recipe.life){clearDetails(s);s.alive=false;s.entity=null;continue;}
       if(same)this._pose(s,state);
       this.live++;if(s.stopped<0)this.stats.powered++;
-      this._draw(s,now,reduced,flash);
+      if(s.kind==='ionized'||s.kind==='cryo')this._drawDetails(s,state);
+      else this._draw(s,now,reduced,flash);
     }
-    this.batch.end();this.particles.publish();this.mesh.visible=this.batch.count>0||this.particles.live>0;
+    this.batch.end();this.particles.publish();this.mesh.visible=this.batch.count>0||this.particles.live>0||this.detailLive>0;
     this.stats.live=this.live;this.stats.surfaces=this.batch.count;this.stats.particles=this.particles.live;
     return this.live;
   }
-  reproject(dx,dz){if(this.disposed||(!this.live&&!this.particles.live))return;this.batch.reproject(dx,dz);this.particles.reproject(dx,dz);}
+  reproject(dx,dz){
+    if(this.disposed||(!this.live&&!this.particles.live))return;
+    this.batch.reproject(dx,dz);this.particles.reproject(dx,dz);
+    for(const s of this.slots)if(s.detail?.root.visible){s.detail.root.position.x+=dx;s.detail.root.position.z+=dz;}
+  }
   clear(){
     if(this.disposed)return;
-    for(const s of this.slots){s.alive=false;s.entity=null;}
+    for(const s of this.slots){clearDetails(s);s.alive=false;s.entity=null;}
     this.live=0;this.particles.clear();this.batch.begin(this.time);this.batch.end();this.mesh.visible=false;
     this.stats.live=this.stats.surfaces=this.stats.particles=this.stats.powered=0;
   }
-  dispose(){if(this.disposed)return;this.clear();this.particles.dispose();this.batch.dispose();this.disposed=true;}
+  dispose(){
+    if(this.disposed)return;this.clear();
+    for(const s of this.slots)if(s.detail){
+      for(const arc of s.detail.arcs)arc.geometry.dispose();s.detail.sparkleGeometry.dispose();
+      this.mesh.remove(s.detail.root);s.detail=null;
+    }
+    for(const material of Object.values(this.detailMaterials))material.dispose();
+    this.particles.dispose();this.batch.dispose();this.disposed=true;
+  }
 }

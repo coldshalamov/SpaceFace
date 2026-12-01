@@ -79,6 +79,7 @@ The flamethrower shares Autocannon S's tier 1, 18-Scrap ask, wave availability a
 - D6 complete-payload review: direct damage restored to the requested 3; 6/6 focused tests passed using the explicit direct-plus-burn comparison.
 - The fight benchmark now supports the required named weapon loadout and status/cause observation; `--help` exits cleanly without starting a fight.
 - D7 focused plus existing hazard tests: 24/24 passed (13 new and 11 existing), including dormant cadence, all direct recipients, shared proc-budget payment/exhaustion, 15-point wake, per-hostile cooldown, cryo refusal, pilot/allies/neutral exclusion, flag OFF, clear floor placement and real Arc towing. Syntax passed.
+- D8 implementation checkpoint: 29/29 focused/legacy hazard and status tests passed, including seven new non-GPU proofs. Ionized/cryo map, precise arc geometry, static top-face sparkles, read-only tint overlay, thrown-rock attachment, fire factory/wake and existing material prewarm are covered. The browser import-map addition passed the lab's four tests. Import and syntax gates now pass (3,738 modules; 14,997 relative specifiers). Visual batch review is in progress.
 - D9 `node --test test/pro-status-lab.test.mjs`: 3/3 passed. All eight presets, real import specifiers, 60 Hz times and 400-WU arc checked. Browser captures follow D8.
 
 ### Wave 2 acceptance

@@ -67,9 +67,7 @@ export async function bootStatusLab() {
     import('./vfx/hazardArcVfx.js'),
     import('./worldFrame.js'),
   ]);
-  // The lab lands before the new effect. Until that module lands, these two presets report
-  // their unavailable dependency instead of drawing a substitute body or copied effect.
-  const fireModule = await import('./vfx/hazardFireVfx.js').catch(() => null);
+  const fireModule = await import('./vfx/hazardFireVfx.js');
   const canvas = document.getElementById('status-lab-canvas');
   const loading = document.getElementById('lab-loading');
   const select = document.getElementById('lab-preset');
@@ -191,7 +189,7 @@ export async function bootStatusLab() {
   }));
   const rock = { id: 5, type: 'asteroid', alive: true, radius: 13, mass: 25,
     pos: { x: 0, y: 0, z: 0 }, vel: { x: 300, y: 0, z: 0 }, rot: 0,
-    data: { typeId: 'asteroid_rock', material: 'rock', seed: 19 } };
+    data: { typeId: 'ast_common_rock', material: 'rock', seed: 19 } };
   const vf = factory.createVisualFactory({ renderer });
   const rockRoot = vf.build(rock);
   if (!rockRoot) throw new Error('The live asteroid builder did not return a body');
@@ -247,7 +245,6 @@ export async function bootStatusLab() {
     for (const victim of victims) matter.touchStatus(victim, state);
     matter.update(state);
     arcModule.updateHazardTotemVisuals(host, state.simTime, 1 / STATUS_LAB_HZ, {});
-    fireModule?.updateFireBrazierVisuals(host, state.simTime, 1 / STATUS_LAB_HZ, {});
     clockLabel.textContent = `${state.tick} ticks · ${state.simTime.toFixed(2)} s · 60° · ${cameraPolicy.CHASE_ZOOM_DEFAULT} WU`;
   }
   function tick() {

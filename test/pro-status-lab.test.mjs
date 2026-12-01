@@ -35,3 +35,11 @@ test('D9: still times are 60 Hz ticks and the tow route has a 400 WU arc', () =>
   }
   assert.ok(Math.abs(distance - 400) < 0.01, `arc length ${distance}`);
 });
+
+test('D9: the browser import map resolves the real status and asset owners’ package imports', () => {
+  const html = readFileSync(new URL('../status-lab.html', import.meta.url), 'utf8');
+  const map = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports;
+  for (const dependency of ['three', 'three/addons/', 'three.quarks', 'quarks.core', 'three-mesh-bvh']) {
+    assert.ok(map[dependency], `browser import missing: ${dependency}`);
+  }
+});
