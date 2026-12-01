@@ -22,6 +22,8 @@ import { actions } from '../src/systems/actions.js';
 import { weapons } from '../src/systems/weapons.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { combat } from '../src/systems/combat.js';
+import { CombatDoctrineRuntime, applyCombatDoctrineToSelection } from '../src/ai/combatDoctrine.js';
+import { movementForActivity } from '../src/ai/doctrine.js';
 
 const DT = 1 / 60;
 const SEED = 4242;
@@ -103,6 +105,48 @@ test('the hunt order waits for the quiet window, exempts the boss, and fires onc
   assert.equal(events.filter((e) => e.event === 'swarm:hunt').length, 1,
     'the arrow pulse is a single receipt per round');
 });
+
+test('the doctrine snapshot and maneuver carry the hunt flag for stack-driven specialists', () => {
+  const self = {
+    id: 2, team: 2, pos: { x: 2400, z: 0 }, vel: { x: 0, z: 0 }, rot: Math.PI, radius: 12,
+    hullFraction: 1, energyFraction: 1, heatFraction: 0.1,
+    subsystemFractions: {
+      subsystem_drive: 1, subsystem_weapon: 1, subsystem_sensor: 1, subsystem_power: 1,
+    },
+    capabilities: {},
+    activity: { kind: 'attack_run', reason: 'swarm_hunt:4', targetId: 1, preferredRange: 0 },
+    roe: 'weapons_free', swarmHunt: true, combatDoctrineId: 'pack_pursuit', factionBehavior: null,
+  };
+  const player = {
+    id: 1, kind: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+    hostile: true, alive: true, valid: true, visible: true, confidence: 1, threat: 1,
+    mobilityBand: 'high', operationalMassBand: 'light', cargoBand: 'empty', tetherabilityBand: 'fair',
+  };
+  const runtime = new CombatDoctrineRuntime({ seed: 1 });
+  const doctrine = runtime.update({
+    tick: 1,
+    entityId: 2,
+    doctrineId: 'pack_pursuit',
+    perception: { self, contacts: [player], events: [] },
+    directive: { objective: { kind: 'focus', targetId: 1, reason: 'swarm_hunt:4' },
+      formation: { breakFormation: false, breakReason: 'swarm_hunt_target' } },
+  });
+  assert.equal(doctrine.hunt, true, 'the wave order rides the doctrine snapshot');
+  assert.equal(doctrine.targetId, player.id, 'the hunt names the pilot');
+  const moved = applyCombatDoctrineToSelection({
+    actionId: null, targetId: null, maneuver: { kind: 'orbit', targetId: null },
+  }, doctrine);
+  assert.equal(moved.maneuver.hunt, true, 'the maneuver receives the hunt flag');
+  assert.equal(moved.maneuver.targetId, player.id, 'and the named pilot, even on an egress phase');
+  const fallback = movementForActivity(
+    { kind: 'hold', preferredRange: 0 },
+    self.activity,
+    { formation: { slot: null, velocity: null, bound: 0 }, objective: { kind: 'focus', targetId: 1 } },
+    (value) => value,
+  );
+  assert.equal(fallback.hunt, true, 'an order without a doctrine record still carries the hunt flag');
+});
+
 
 test('two hostiles at 2.4 km hunted by the idle pilot close inside 900 WU in 10 s and open fire', async () => {
   const sim = createSimulation({
