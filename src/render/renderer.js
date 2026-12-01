@@ -60,10 +60,15 @@ const FRAME_TASK_BUDGET_MS = 2;
 // LOAD-2 matched-capture seam: the title's round-1 stock warm and the title-armed arena scene
 // warm. False keeps the pre-LOAD-2 title for an A/B on one tree; production ships true.
 const TITLE_SWARM_WARM = true;
-// Debug-build A/B hook: a page hook can disable the LOAD-2 warms without editing the tree, so
-// the before and after captures boot identical files. Retail has no SF_DEBUG, so it is inert.
-const titleSwarmWarmEnabled = () => TITLE_SWARM_WARM
-  && !(SF_DEBUG && globalThis.__SF_NO_TITLE_SWARM_WARM__ === true);
+// Debug-build A/B hook: a page hook or a probe's localStorage flag can disable the LOAD-2
+// warms without editing the tree, so the before and after captures boot identical files.
+// Retail has no SF_DEBUG, so it is inert.
+function titleSwarmWarmDebugOff() {
+  if (!SF_DEBUG) return false;
+  if (globalThis.__SF_NO_TITLE_SWARM_WARM__ === true) return true;
+  try { return globalThis.localStorage?.getItem('sf.debug.noTitleSwarmWarm') === '1'; } catch (_) { return false; }
+}
+const titleSwarmWarmEnabled = () => TITLE_SWARM_WARM && !titleSwarmWarmDebugOff();
 
 /** Wait for the title's next presented frame (or 100 ms if the tab never paints). */
 function nextPresentedFrame() {
@@ -202,7 +207,7 @@ import {
   resolveIblSource,
 } from './foundryEnvironment.js';
 import { asteroidLeafResources, asteroidPoolCensusKeys, asteroidPoolWarmResources, asteroidVisualExemplarSpecs, buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory, fractureFragmentFilesForDef, hulkEmberSpent, hulkExemplarSpecsForShips, instantiatePackagedPrimitives, optimizeStaticBatchesForRoot, setEnvMapForShips, setFactoryEventBus, setFactoryPresentationNow, settleColdHulk, staticMergeGeometryCacheStats, updateHulkEmber, upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile, wreckVisualExemplarSpecs } from './visualFactory.js';
-import { createOpeningStandInWarmSubject, installVisualOverrides, materializeBoundaryResolvingMarker, packagedPropSpec, releaseAdmissionStandInFallback, resolvingMarkerFallbackCount, setBoundaryStandInResolver, syncStandInMergeSwitch, upgradeAdmissionStandIn } from './visualOverrides.js';
+import { createOpeningStandInWarmSubject, installVisualOverrides, materializeBoundaryResolvingMarker, packagedPropSpec, releaseAdmissionStandInFallback, resolvingMarkerFallbackCount, setBoundaryStandInResolver, setStandInUploadRenderer, syncStandInMergeSwitch, upgradeAdmissionStandIn } from './visualOverrides.js';
 import {
   beginScenePipelineReadinessBatch,
   createBloom,
@@ -5387,6 +5392,9 @@ function resolvingMarkerMissionCritical(mesh, entity, state) {
  */
 export function syncResolvingMarker(mesh, state) {
   if (!mesh || !mesh.userData) return;
+  // The stand-in is the body on the glass while its authored hull admits; give its shared
+  // material the live renderer so the record's own base map is uploaded before the first draw.
+  setStandInUploadRenderer(state && state.render ? state.render.renderer : null);
   if (!mesh.userData.resolvingMarker) {
     // Boundary-seat markers (stations/payloads) arm at wrap and materialize on the first
     // evaluated pending frame — the earliest frame the affordance can draw anyway.

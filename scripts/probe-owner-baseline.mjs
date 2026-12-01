@@ -58,6 +58,10 @@ const PROFILE = argv.profile ? String(argv.profile) : '';
 // LOAD-2: a real dwell on the title before the Swarm door. The title-dwell warm only earns
 // back during real dwell; 0 keeps the honest instant-press floor.
 const TITLE_DWELL_S = Math.max(0, Number(argv['title-dwell'] ?? 0));
+// LOAD-2 A/B: disable the packet's title warms for a matched before capture. A fresh profile
+// seeds the owner settings and reloads; the flag is written before that reload, so the measured
+// title boots with the warms off and every other title behavior identical.
+const NO_TITLE_WARM = argv['no-title-warm'] === true;
 const ARENAS = String(argv.arenas || 'helios_core,asteroid_mill,cinder_sluice,the_hive,helios_core').split(',').filter(Boolean);
 // --shot-period=<s>: the periodic frame cadence in flight (default 10 s; a look at fast events wants 2).
 const SHOT_PERIOD_MS = Math.max(1000, Number(argv['shot-period'] || 10) * 1000);
@@ -898,8 +902,13 @@ try {
   const have = await page.evaluate(() => { try { return localStorage.getItem('sf.settings.profile.v1'); } catch (_) { return null; } });
   const settingsNeedReload = !!(ownerSettings && have !== ownerSettings.text);
   if (settingsNeedReload) await page.evaluate((text) => { try { localStorage.setItem('sf.settings.profile.v1', text); } catch (_) { /* storage gated */ } }, ownerSettings.text);
-  if (settingsNeedReload || referenceTape) {
-    const reloadAt = mark(settingsNeedReload ? 'settings-reference-reload' : 'reference-tape-reload');
+  if (NO_TITLE_WARM) {
+    await page.evaluate(() => { try { localStorage.setItem('sf.debug.noTitleSwarmWarm', '1'); } catch (_) { /* storage gated */ } });
+    report.notes.push('LOAD-2 A/B: the title warms are disabled in this profile');
+  }
+  if (settingsNeedReload || referenceTape || NO_TITLE_WARM) {
+    const reloadAt = mark(settingsNeedReload ? 'settings-reference-reload'
+      : (referenceTape ? 'reference-tape-reload' : 'no-title-warm-reload'));
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitTitle('boot2');
     report.times.reloadToTitleS = +((Date.now() - reloadAt) / 1000).toFixed(2);
@@ -1949,7 +1958,7 @@ function summaryText(rep) {
   for (const w of A.programs.byWave) L.push(`   wave ${w.wave}: ${w.programs} programs in ${w.events} events; ${Object.entries(w.names).map(([k, v]) => `${k} x${v}`).join(', ').slice(0, 300)}`);
   L.push(`bodies: ${JSON.stringify({ shipsSeen: A.bodies.shipsSeen, late: A.bodies.shipsLateReal, standIns: A.bodies.standInsOnScreen, censusMax: A.bodies.censusMax, residency: A.bodies.residency })}`);
   if (A.texturesLate) L.push(`textures late: ${JSON.stringify({ bodies: A.texturesLate.bodies, worstPerFrame: A.texturesLate.worstPerFrame, worstFrames: A.texturesLate.worstFrames, framesWithLate: A.texturesLate.framesWithLate, unreadyDraws: A.texturesLate.unreadyDraws, uploadRequests: A.texturesLate.uploadRequests, uploads: A.texturesLate.uploads, failOpen: A.texturesLate.failOpen, unmappedBodies: A.texturesLate.unmappedBodies })}${
-    (A.texturesLate.rows || []).length ? `; top: ${A.texturesLate.rows.slice(0, 6).map((r) => `${r.root}/${r.material}/${r.slot}(${r.reason}) x${r.draws}`).join(', ')}` : ''}`);
+    (A.texturesLate.rows || []).length ? `; top: ${A.texturesLate.rows.slice(0, 6).map((r) => `${r.root}/${r.material}/${r.slot}(${r.reason}) drawn ${r.drawn || 0} refused ${r.refused || 0}`).join(', ')}` : ''}`);
   for (const b of (A.texturesLate && A.texturesLate.unmappedSamples || []).slice(0, 6)) L.push(`   unmapped authored ${b.root || '?'} asset=${b.asset || '-'} material=${b.material} color=#${b.color} metal=${b.metalness} rough=${b.roughness} at ${b.atS}s`);
   if (A.bodies.reserve) {
     const open = (A.bodies.reserve.openingSteps || []).map((s) => `${s.step}=${s.outcome}(${s.ms}ms${s.staged != null ? ` ${s.staged}/${s.target}` : ''}${s.shipTarget != null ? ` ships ${s.shipStaged}/${s.shipTarget}` : ''}${s.retained ? ` ret=${s.retained}` : ''}${s.refusals ? ` ref=${s.refusals}` : ''}${s.reason ? ` ${s.reason}` : ''})`).join(', ');
