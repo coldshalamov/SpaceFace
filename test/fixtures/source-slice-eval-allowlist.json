@@ -1,6 +1,6 @@
 {
   "schema": "spaceface.sourceSliceEvalAllowlist.v1",
-  "note": "Legacy test files that still evaluate a slice of source text with new Function(). This is a debt ledger, not a pattern to copy: convert one file to a real import or behaviour fixture and remove its row. The guard test fails on any unlisted offender and on a stale row, so the list only shrinks. new-game-embark-present was converted to the real scheduler contract and must never return here. package-geometry-detach extracts Three.js WebGLAttributes/WebGLObjects internals the public module does not export, so CPU-detach refill can prove GPU upload without a live GL context. swarm-menu-scene-warm pins an opening-census compile-lane closure inside renderer.js that is not an export; rewriting it would boot the cook.",
+  "note": "Legacy test files that still evaluate a slice of source text with new Function(). This is a debt ledger, not a pattern to copy: convert one file to a real import or behaviour fixture and remove its row. The guard test fails on any unlisted offender and on a stale row, so the list only shrinks. new-game-embark-present was converted to the real scheduler contract and must never return here. package-geometry-detach extracts Three.js WebGLAttributes/WebGLObjects internals the public module does not export, so CPU-detach refill can prove GPU upload without a live GL context. swarm-menu-scene-warm pins an opening-census compile-lane closure inside renderer.js that is not an export; rewriting it would boot the cook. 2026-12-01 recorded debt: opening-cook-ledger executes the private cookLiveSceneGpu method in a synthetic environment, and swarm-glance-chrome pins two closure-local HUD helpers; both were landed after the audit and are listed here for conversion, not as a pattern to copy.",
   "files": [
     "test/anvil-orchard-package-pose.test.mjs",
     "test/authored-entity-plan-budget.test.mjs",
@@ -13,6 +13,7 @@
     "test/live-sector-cook-owner-runtime.test.mjs",
     "test/load-finalizer-bounded-waits.test.mjs",
     "test/lspr-assign-race.test.mjs",
+    "test/opening-cook-ledger.test.mjs",
     "test/opening-final-composition-window.test.mjs",
     "test/opening-gpu-admission.test.mjs",
     "test/opening-loading-admission.test.mjs",
@@ -30,6 +31,7 @@
     "test/shared-queue-concurrency.test.mjs",
     "test/startup-gpu-residency-owner-inactive.test.mjs",
     "test/startup-route-cancellation.test.mjs",
+    "test/swarm-glance-chrome.test.mjs",
     "test/swarm-menu-scene-warm.test.mjs",
     "test/tethys-watch-overlook.test.mjs",
     "test/triton-field-lab-dressing.test.mjs",

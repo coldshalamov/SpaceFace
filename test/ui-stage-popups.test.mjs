@@ -21,6 +21,7 @@ const EXEMPT = new Map([
   ['src/render/diagnostics.js', 'dev-only diagnostics overlay, off by default, never player-facing'],
   ['src/render/feel.js', 'render-layer effect surfaces (vignette/hull-crit/edge flash) mounted under #hud — visual feedback layers, not UI panels'],
   ['src/render/graphicsLab.js', 'dev-only graphics lab playground'],
+  ['src/render/statusLab.js', 'dev-only status lab: its own control panel and never mounted on the player route'],
   ['src/testing/perf/spectorIntegration.js', 'dev-only SpectorJS perf capture integration'],
   ['src/features/cinderglassJob/integration.js', 'RESIDUAL DEBT: station contacts panel — feature-mounted DOM pending relocation into src/ui'],
   ['src/features/stormChase/presentation.js', 'RESIDUAL DEBT: glasswake HUD instrument — feature-mounted DOM pending relocation into src/ui'],

@@ -7,7 +7,7 @@
 // EXCLUDED: loading, GPU admission, residency, shader and worker-picture plumbing; dev labs.
 //        None of it animates the flight picture.
 
-export const EXCLUDED = /(pipelineReadiness|openingGpuAdmission|graphicsLab|^npu|shader|^package|residency|texture|^asset|pictureWorker|^worker\/|^worldFrame\.js$)/i;
+export const EXCLUDED = /(pipelineReadiness|openingGpuAdmission|graphicsLab|statusLab|^npu|shader|^package|residency|texture|^asset|pictureWorker|^worker\/|^worldFrame\.js$)/i;
 
 const TELEMETRY = 'cost telemetry or a work budget, not animation';
 const THROTTLE = 'retry or admission throttle, not animation';
@@ -18,7 +18,6 @@ export const ALLOW = {
   'cameraDirector.js': { scale: 'camera direction reads the time-effects scale to frame slow motion' },
   'cameraWitness.js': { sim: 'camera diagnostics witness' },
   'feel.js': { sim: 'screen-space feel (shake, vignette, FOV punch, speed lines) is camera/UI', scale: 'screen-space feel owns the hit-stop scale' },
-  'adaptiveQuality.js': { scale: 'quality governor ignores frames stretched by time effects; no motion' },
   'slowFrameOffer.js': { scale: 'UI offer logic; no motion' },
   'uiStage.js': { wall: 'admission milestone clock, not animation' },
   'veilSettle.js': { wall: 'loading-veil settle timing (UI), not world animation' },
@@ -27,9 +26,12 @@ export const ALLOW = {
     wall: 'load, compile, residency and retry budgets plus telemetry; world motion in this file takes the WorldFrame',
     sim: { max: 32, reason: 'decode-runway, retry, first-flight release and shake-admission GATES, the pack stamp, and the WorldFrame fallback; none integrates motion' },
     scale: { max: 1, reason: 'the single place the time-effects scale enters: the wall step fed to the fence' },
-    rawdt: { max: 9, reason: 'the frame-entry bookkeeping that feeds the fence its wall step' },
+    rawdt: { max: 8, reason: 'the frame-entry bookkeeping that feeds the fence its wall step' },
   },
   'vfx.js': { wall: 'opening warm-up budget clock, not animation' },
+  'deepFieldStars.js': { wall: { max: 2, reason: 'star-refill retry timer, not motion; the field is drawn from the WorldFrame' } },
+  'opticCellPresentation.js': { wall: { max: 1, reason: 'optic-cell pulse phase fallback when no performance clock; no world motion' } },
+  'renderPackageLoader.js': { wall: { max: 2, reason: 'asset decode start/end cost telemetry, not animation' } },
   // --- diagnostics ---
   'poseAgeRecorder.js': { wall: 'pose age telemetry', sim: 'pose age telemetry', scale: 'pose age telemetry' },
   'snapshotFence.js': { sim: 'the pack-stamp accessor inside the fence, the clock owner itself' },
