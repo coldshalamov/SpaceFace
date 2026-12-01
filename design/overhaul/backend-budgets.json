@@ -83,11 +83,11 @@
     },
     "mirrorAgeP95Ms": {
       "direction": "lower",
-      "budget": -29.6,
+      "budget": 7.6,
       "tolerancePct": 0,
       "toleranceAbs": 30,
-      "setFrom": ".devshots/perf/gatepin-quiet-3",
-      "setCommit": "0db5461353"
+      "setFrom": ".devshots/perf/check-backend-20261130-191029",
+      "setCommit": "38485c40f8"
     },
     "workerCompleteStepP99WorstMs": {
       "direction": "lower",
