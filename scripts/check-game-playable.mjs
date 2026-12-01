@@ -104,15 +104,19 @@ const PLAYER_PROFILE = process.argv.includes('--player-profile');
 // --gl-mode picks the observer's cost: `frame` (default; one error drain per renderer.render, a ring
 // of that render's draws) or `perdraw` (getError around every draw, exact attribution, slow).
 const GL_ERRORS = process.argv.includes('--gl-errors');
+// Accept both `--flag=value` and `--flag value`: the run command is written with `=` everywhere
+// else, and silently falling back to the default path loses the capture the run was started for.
+function glOption(name, fallback) {
+  const prefixed = process.argv.find((arg) => arg.startsWith(`--${name}=`));
+  if (prefixed) return prefixed.slice(name.length + 3) || fallback;
+  const i = process.argv.indexOf(`--${name}`);
+  return i > 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : fallback;
+}
 const GL_MODE = (() => {
-  const i = process.argv.indexOf('--gl-mode');
-  const mode = i > 0 ? process.argv[i + 1] : 'frame';
+  const mode = glOption('gl-mode', 'frame');
   return ['frame', 'perdraw', 'passive', 'minimal'].includes(mode) ? mode : 'frame';
 })();
-const GL_OUT = (() => {
-  const i = process.argv.indexOf('--gl-out');
-  return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : null;
-})();
+const GL_OUT = glOption('gl-out', null);
 // --sim-lane worker boots the game with ?simLane=worker — the whole authoritative
 // sim runs in a module Worker and presentation consumes the wire journal
 // (S1 stage-8 flip verification lane). Browser route only: the isolated
@@ -1037,9 +1041,11 @@ try {
       const leg = describeGlSnapshot(await page.evaluate(() => window.__SF_GL_DRAW_ERRORS__?.snapshot?.() ?? null).catch(() => null));
       console.log('  GL DRAW before round trip: ' + formatGlSnapshot(leg));
       try {
-        const out = GL_OUT || `.devshots/gl-draw-errors/playable-${Date.now()}/playable-first-leg.json`;
+        const out = GL_OUT || `.devshots/gl-draw-errors/playable-${Date.now()}/playable.json`;
         mkdirSync(dirname(out), { recursive: true });
-        writeFileSync(out.replace(/\.json$/, '-first-leg.json'), JSON.stringify({ at: new Date().toISOString(), report: leg }, null, 1));
+        const target = out.replace(/\.json$/, '-first-leg.json');
+        writeFileSync(target, JSON.stringify({ at: new Date().toISOString(), report: leg }, null, 1));
+        console.log('  GL DRAW written to ' + target);
       } catch (error) { console.log('  GL DRAW could not write its first-leg snapshot: ' + error.message); }
     }
     if (roundTrip) try {
