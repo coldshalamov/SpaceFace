@@ -27115,6 +27115,14 @@ export const render = {
     this._titleFoundryWarm = warm;
     bootMark('title-foundry-warm-start');
     const chunks = (set.root.children || []).slice();
+    // Biggest halls first: a 20 s dwell may not reach the tail, and the floor/deck/machine
+    // chunks carry most of the pool programs the cook would otherwise link.
+    const chunkWeight = (node) => {
+      let n = 0;
+      node.traverse(() => { n += 1; });
+      return n;
+    };
+    chunks.sort((a, b) => chunkWeight(b) - chunkWeight(a));
     let scratch = null;
     try {
       scratch = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, stencilBuffer: false });
@@ -28864,6 +28872,14 @@ export const render = {
         // Binds already on the glass (or inside the 2 s approach horizon) use the driver's
         // separate urgent chain instead of waiting behind ambient runway work.
         urgent: urgent === true,
+        yieldToMain: yieldToBrowser,
+      }),
+      // TEXTURE-LATE-1: a presented draw whose material map is not on the GPU yet is refused
+      // and the exact texture is uploaded on this off-frame lane (the same uploader the opening
+      // and authored-admission passes use), so the next presented draw samples real pixels.
+      requestTextures: (textures) => prepareStartupGpuResidency(this.renderer, textures, {
+        includeGeometry: false,
+        urgent: true,
         yieldToMain: yieldToBrowser,
       }),
       hasUnresidentGeometry,
