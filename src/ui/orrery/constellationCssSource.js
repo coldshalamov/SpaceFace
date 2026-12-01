@@ -621,9 +621,14 @@ html body #screens#screens > #sf-pilottree.con-research > .con-side {
    screen titles were set 25% wide too, so "Research" stood stretched beside the normal-width titles of
    the Swarm screens. On the tech tree the key came before the description, and a label sat as far from
    its own value as from the next label, so nothing grouped. */
-${R2} :is(h1, .k-t-title, .con-title) { font-stretch:normal !important; text-shadow:none !important; }
-${RD} { gap:0 !important; padding:20px 20px 18px !important; background:#141416 !important;
-  border:1px solid rgb(255 255 255 / .1) !important; border-radius:10px !important; box-shadow:none !important; }
+${R2} { font-synthesis:none; font-variant-numeric:tabular-nums; }
+${R2} :is(h1, .k-t-title, .con-title) { font-stretch:normal !important; text-shadow:var(--dp-fin-ink-drop) !important; }
+${R2} > .k-corner.con-corner .con-read {
+  padding:8px 12px !important; border:1px solid rgb(255 255 255 / .09) !important; border-radius:8px !important;
+  background:rgb(13 14 18 / .92) !important; box-shadow:var(--dp-fin-well) !important; }
+${RD} { gap:0 !important; padding:20px 20px 18px !important; background:var(--dp-fin-sheen), #141416 !important;
+  border:1px solid rgb(255 255 255 / .12) !important; border-radius:10px !important;
+  box-shadow:var(--dp-fin-plate) !important; }
 /* reading order: label, name, tagline, state, what it does, the facts, the key last */
 ${RD} > * { order:5; margin-top:8px !important; }
 ${RD} > .con-dossier__kicker { order:0; margin-top:0 !important; }
@@ -636,24 +641,42 @@ ${RD} > .con-dossier__cost { margin-top:16px !important; }
 ${RD} > .con-caps { margin-top:20px !important; }
 ${RD} > .con-caps + * { margin-top:3px !important; }
 ${RD} > .con-actions { order:9; margin:18px 0 0 !important; }
+${RD} .con-why { display:inline-flex; align-items:center; width:auto; padding:6px 12px 6px 26px; border-radius:6px;
+  background:var(--dp-fin-well-bg); border:1px solid rgb(255 255 255 / .09); box-shadow:var(--dp-fin-well); }
+${RD} .con-why::before { left:10px; top:6px; }
 ${RD} :is(.con-dossier__kicker, .con-caps, .con-cost dt, .con-cost__sub) {
   font-stretch:normal !important; font-variation-settings:normal !important; font-weight:600 !important; color:#9a9da4 !important; }
 ${RD} .con-dossier__kicker span { margin:0 6px !important; }
 ${RD} .con-cost dd { font-family:var(--dp-face-display, "Archivo"), sans-serif !important; font-stretch:normal !important;
   font-variation-settings:normal !important; font-weight:800 !important; font-size:28px !important; line-height:1.1 !important; color:#ffffff !important; }
 ${RD} .con-sentence { color:#c9cbcf !important; font-size:15px !important; line-height:1.45 !important; }
-/* the gold key: flat, normal width, the same white ring as every gold key */
+/* the gold key: normal width, shared top-lit outdented key finish */
 ${RD} .con-actions .orr-lampkey { font-stretch:normal !important; font-variation-settings:normal !important; font-weight:700 !important; font-size:15px !important;
   height:44px !important; min-height:44px !important; border-radius:8px !important; }
-${RD} .con-actions .orr-lampkey::before { box-shadow:none !important; border-radius:8px !important; }
+${RD} .con-actions .orr-lampkey::before { border-radius:8px !important; }
 ${RD} .con-actions .orr-lampkey:focus-visible { outline:2px solid #ffffff !important; outline-offset:2px !important; }
-/* ‹ Back: sentence case in the text face, an "Esc" hint, no lit baseline under it */
-${R2} > .k-foot .con-back.sf-back.k-word { background-image:none !important; text-transform:none !important; letter-spacing:0 !important;
+/* ‹ Back: outdented tactile key with recessed Esc keycap */
+${R2} > .k-foot .con-back.sf-back.k-word {
+  align-items:center !important; padding:8px 14px 8px 12px !important; min-height:40px !important;
+  border:1px solid rgb(255 255 255 / .12) !important; border-radius:8px !important;
+  background:var(--dp-fin-key-face), #1a1a1d !important; box-shadow:var(--dp-fin-key) !important;
+  text-transform:none !important; letter-spacing:0 !important;
   font-family:var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif !important; font-variation-settings:normal !important; font-stretch:normal !important;
-  font-weight:600 !important; font-size:14px !important; color:#f4f5f7 !important; }
+  font-weight:600 !important; font-size:14px !important; color:#f4f5f7 !important;
+  transition:color 140ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out,
+    transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
+${R2} > .k-foot .con-back.sf-back.k-word:is(:hover, :focus-visible) {
+  color:#ffffff !important; border-color:rgb(255 255 255 / .3) !important;
+  background:var(--dp-fin-key-face), #242428 !important; transform:translateY(-1px); }
+${R2} > .k-foot .con-back.sf-back.k-word:active {
+  transform:translateY(1px); box-shadow:var(--dp-fin-key-down) !important; }
 ${R2} > .k-foot .con-back.sf-back.k-word::after { content:"Esc" / "" !important; text-transform:none !important; letter-spacing:0 !important;
-  font-family:var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif !important; font-variation-settings:normal !important; font-stretch:normal !important;
-  font-weight:600 !important; font-size:12px !important; box-shadow:none !important; border-radius:4px !important; }
+  font-family:var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace) !important; font-variation-settings:normal !important; font-stretch:normal !important;
+  font-weight:600 !important; font-size:12px !important; margin-left:12px !important;
+  background:rgb(0 0 0 / .35) !important; border:1px solid rgb(255 255 255 / .14) !important;
+  box-shadow:var(--dp-fin-well) !important; border-radius:4px !important; }
+html.sf-reduce-motion ${R2} > .k-foot .con-back.sf-back.k-word { transition:none !important; }
+html.sf-reduce-motion ${R2} > .k-foot .con-back.sf-back.k-word:is(:hover, :focus-visible, :active) { transform:none !important; }
 `;
 
 export const CONSTELLATION_CSS = RESEARCH + ACHIEVEMENTS;
