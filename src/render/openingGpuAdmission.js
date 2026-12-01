@@ -1518,7 +1518,13 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
       if (issueKey) seenIssueKeys.add(issueKey);
       const unitStarted = now();
       const submit = () => (compileOne ? compileOne(subject, compileOptions) : null);
-      issued.push(countCompiled(submitSerial ? submitSerial(submit, submitAdmission) : submit()));
+      const issuedCompile = countCompiled(submitSerial ? submitSerial(submit, submitAdmission) : submit());
+      // Issued compiles span yieldToMain() beats before Promise.allSettled(issued) runs: observe
+      // rejections immediately so an owner retiring mid-loop (e.g. post-route AbortError on
+      // launch) never fires a spurious unhandled rejection while preserving the rejection for
+      // strict settlement below.
+      Promise.resolve(issuedCompile).then(undefined, () => {});
+      issued.push(issuedCompile);
       paceDebtMs += now() - unitStarted;
       paceDebtUnits += 1;
       // Pace before the scheduled yield: the pacer drains everything queued so far behind a

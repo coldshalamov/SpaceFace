@@ -1037,3 +1037,53 @@ test('opening compile primes shadows, bakes env cardinality, and slices exact-ta
   assert.match(post, /lateCompileRoots\.length > 0/);
   assert.doesNotMatch(post, /pendingCount === 0 && lateEntities\.length > 0/);
 });
+
+test('batched compile rejections across yieldToMain never surface as unhandled rejections', async () => {
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    const a = { id: 'a', material: { uuid: 'ma-u' }, geometry: { uuid: 'ga-u' } };
+    const b = { id: 'b', material: { uuid: 'mb-u' }, geometry: { uuid: 'gb-u' } };
+    const renderer = {};
+    const abort = () => Object.assign(new Error('post-route compile owner became inactive'), { name: 'AbortError' });
+    const res = await admitOpeningUnitsAcrossSlices({
+      subjects: [a, b],
+      renderer,
+      beginReadinessBatch: () => ({
+        async drain() { return { programs: 0 }; },
+        close() {},
+      }),
+      compileOne: async (subject) => {
+        if (subject === a) throw abort();
+        return { ok: true };
+      },
+      touchOne: () => ({ skipped: false }),
+      yieldToMain: () => new Promise((resolve) => setTimeout(resolve, 10)),
+    });
+    assert.equal(res.skipped, false);
+    assert.equal(unhandled.length, 0, 'non-strict batched path must observe rejections before yielding');
+
+    await assert.rejects(
+      admitOpeningUnitsAcrossSlices({
+        subjects: [a, b],
+        renderer,
+        strict: true,
+        beginReadinessBatch: () => ({
+          async drain() { return { programs: 0 }; },
+          close() {},
+        }),
+        compileOne: async (subject) => {
+          if (subject === a) throw abort();
+          return { ok: true };
+        },
+        touchOne: () => ({ skipped: false }),
+        yieldToMain: () => new Promise((resolve) => setTimeout(resolve, 10)),
+      }),
+      /post-route compile owner became inactive/,
+    );
+    assert.equal(unhandled.length, 0, 'strict path still rejects without leaking an unhandledRejection');
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
+});
