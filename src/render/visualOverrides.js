@@ -247,6 +247,14 @@ function settleFallbackMarker(marker) {
   return true;
 }
 
+// TEXTURE-LATE-1: the renderer whose presented frame is about to draw a stand-in. Set by
+// syncResolvingMarker; used only to upload the record's authored base map before the first
+// stand-in draw, so the silhouette is a finished, textured look rather than a flat color box.
+let standInUploadRenderer = null;
+export function setStandInUploadRenderer(renderer) {
+  standInUploadRenderer = renderer && typeof renderer === 'object' ? renderer : null;
+}
+
 function standInMaterialFor(primitiveMaterial) {
   const authoredStandIn = primitiveMaterial && primitiveMaterial.userData
     && primitiveMaterial.userData.spacefaceStandInColor;
@@ -256,11 +264,21 @@ function standInMaterialFor(primitiveMaterial) {
     : primitiveMaterial && primitiveMaterial.color ? primitiveMaterial.color.getHex() : 0x6a7688;
   const emissive = primitiveMaterial && primitiveMaterial.emissive
     ? primitiveMaterial.emissive.getHex() : 0;
-  const key = `${color}|${emissive}`;
+  // TEXTURE-LATE-1: the stand-in replaces a body the player is watching. A flat color factor
+  // is that authored hull's raw paint, not its surface — under the sector light it reads as a
+  // reflective gold box, and then the real textures "blip in" at commit. The record is already
+  // decoded, so its authored base-color map exists: draw the silhouette with the real paint and
+  // keep the flat response (no normal/ORM) so one shared program still serves every stand-in.
+  const baseMap = primitiveMaterial && primitiveMaterial.map && primitiveMaterial.map.isTexture === true
+    && primitiveMaterial.transparent !== true
+    && (primitiveMaterial.map.channel == null || primitiveMaterial.map.channel === 0)
+    ? primitiveMaterial.map : null;
+  const key = baseMap ? `m:${baseMap.uuid}:${color}|${emissive}` : `${color}|${emissive}`;
   let material = STAND_IN_MATERIALS.get(key);
   if (!material) {
     material = new THREE.MeshStandardMaterial({
       color,
+      map: baseMap,
       emissive,
       emissiveIntensity: emissive ? 0.9 : 0,
       roughness: 0.9,
@@ -272,6 +290,17 @@ function standInMaterialFor(primitiveMaterial) {
     canonicalizeInstalledSurfaceProgramKey(material);
     material.dispose = () => {};
     STAND_IN_MATERIALS.set(key, material);
+    if (baseMap && standInUploadRenderer && typeof standInUploadRenderer.initTexture === 'function') {
+      // One upload per shared stand-in material, while the stock look is still the picture.
+      // A texture with no CPU bytes (a package mirror released after its own upload) needs
+      // nothing here: its GPU copy is already bound, or the residency lane refills it.
+      const payloadPresent = baseMap.isCompressedTexture === true
+        ? (Array.isArray(baseMap.mipmaps) && baseMap.mipmaps.length > 0)
+        : !!baseMap.image;
+      if (payloadPresent) {
+        try { standInUploadRenderer.initTexture(baseMap); } catch (_) { /* the proof gate covers it */ }
+      }
+    }
   }
   return material;
 }
@@ -388,6 +417,14 @@ function standInMergedParts(record, primitives) {
         const flipWinding = det < 0;
         const posAttr = floatAttributeCopy(source.getAttribute('position'), primitive.matrix || null, false);
         piece.setAttribute('position', posAttr);
+        // TEXTURE-LATE-1: a merged stand-in wearing the record's own base-color map needs the
+        // record's UVs too; without them the whole silhouette samples one texel and reads flat.
+        const uv = source.getAttribute('uv');
+        if (uv && uv.array && uv.itemSize === 2 && uv.array.length >= uv.count * 2) {
+          const uvCopy = new Float32Array(uv.count * 2);
+          for (let k = 0; k < uvCopy.length; k++) uvCopy[k] = uv.array[k];
+          piece.setAttribute('uv', new THREE.BufferAttribute(uvCopy, 2));
+        }
         const normal = source.getAttribute('normal');
         const normalValid = !!(normal && normal.array && normal.array.length >= normal.count * normal.itemSize && normal.itemSize === 3);
         if (normalValid) {
