@@ -37,9 +37,9 @@ QUEUED (packet written, seat assigned) · RECORDED (idea kept for later; no seat
 | 8 | Bounded levels have downward gravity: blasted things fall to the floor, ships hover; reusable for planets | FLOOR-GRAVITY-1 | Opus builder (fresh) | IN PROGRESS |
 | 9 | Gravity must not be janky (real physics) | FLOOR-GRAVITY-1 no-jank bar | Opus builder | IN PROGRESS (law OFF unless the bar holds by 12-01 15:00) |
 | 10 | Find what else is obvious that we're not seeing (experience audit) | plan 25 K | lead | DONE (audit); K4 SWARM-FIRST-RUN-1 LANDED (real rooms, Kiln host plate, level-up in the breath); K5 ADV-HARBOUR-1/2 LANDED; K6 TITLE-ATTRACT-1 landed unseen (lead verifying); first fight/jump → ADV-FIRST-FIGHT-1 QUEUED |
-| 11 | Loading shorter without ever costing gameplay smoothness | R27; LOAD-1 | deepseek | QUEUED (after SIM-COST-1) |
+| 11 | Loading shorter without ever costing gameplay smoothness | R27; LOAD-1 9d8becaffe e6b2dc122b | deepseek | IN PROGRESS (stock build behind the first picture; GPU/HTTP caches survive relaunch) |
 | 12 | Find the "dumb things" computed for nothing; deterministic-until-touched for off-screen things | waste hunt report (lead resume 15:10); SIM-WASTE-1; hall pieces → FOUNDRY-HALL-1 | deepseek; Opus builder | REPORT DONE; fixes QUEUED (dormant shelving already exists for bodies — systems/plants next) |
-| 13 | A lean player build/launcher and a dev build/launcher; pick the fastest runtime (Electron/Chrome/…) | PLAYER-BUILD-1; plan J4 | ember | QUEUED |
+| 13 | A lean player build/launcher and a dev build/launcher; pick the fastest runtime (Electron/Chrome/…) | PLAYER-BUILD-1 8f7c8fa30a; plan J4 | devin3 | LANDED (lean bundle + two launchers; runtime choice resumes 20:04) |
 | 14 | Hit flash goes flat white and wipes the texture | 225c94f212 | lead | LANDED (not seen live) |
 | 15 | Striped/ribbed surfaces; bodies sinking in and violently repelled | HIT-FEEL-1 item 3 | devin3 | LANDED (stripes = coplanar pillar caps, fixed; seen in after-frames) |
 | 16 | Shots landing must feel visceral, calibrated, satisfying | HIT-FEEL-1 | devin3 | LANDED (material + force-scaled impacts and audio; Bruiser/rock sequences not yet looked at) |
@@ -50,8 +50,12 @@ QUEUED (packet written, seat assigned) · RECORDED (idea kept for later; no seat
 | 21 | Planet surfaces later reuse the gravity law | FLOOR-GRAVITY-1 design | — | RECORDED |
 | 22 | Speed: the world must not slow down under load (sim headroom) | SIM-COST-1 520a0cc8b3; SIM-WASTE-1 1bbd2509d7 | deepseek | LANDED (reply tail -27 %, sensors halved, step p50 -14 %; quiet-machine gate SCORED 19:18: world pace 0.992, callback p50 15.8 ms, 0 late bodies, 0 stand-ins) |
 | 23 | Flight responsiveness (the one-clock change must not add lag) | CLOCK-2 4b12641988 | Opus fixer | LANDED (3 ms clean) |
+| 24 | (lead) No hitches from on-glass compiles: compile drain off the presented frame, background bodies warmed | HITCH-RENDER-1 fbe838744a..422250f44e | devin3 | LANDED (not scored: machine busy) |
+| 25 | Towable hazards ("totems"): objects with a power around them — swirling electricity, a neutron-star chunk that sucks things in, fire, radiation, a shield bubble — that you latch and tow, so "wherever it goes behind me is mayhem". Swarm first, special places in Adventure later | HAZARD-TOW-1 (the Arc Coil in the Foundry first; one generic hazard owner so the others slot in) | Opus builder | IN PROGRESS |
+| 26 | Combine hazards to make a different effect (e.g. tow two together) | plan 25 K (after the show) on HAZARD-TOW-1's owner | — | RECORDED |
+| 27 | (owner, seen in a test) a small towed object just "comes along for the ride" — towing must matter: what you tow has weight, a job or a power | HAZARD-TOW-1 (towed coil is real mass); experience audit | lead | IN PROGRESS |
+| 28 | Shield generator you tow close to get a bubble; gravity core; fire/radiation sources | HAZARD-TOW-1 follow-ups (after the Arc Coil reads well) | — | RECORDED |
 
 ## How the lead keeps this honest
 - Update this table at every landing; record a new direction here before acting on it.
 - At the final stretch (plan 25 J) walk every row: each is DONE, or the owner is told plainly why not.
-| 24 | (lead) No hitches from on-glass compiles: compile drain off the presented frame, background bodies warmed | HITCH-RENDER-1 fbe838744a..422250f44e | devin3 | LANDED (not scored: machine busy) |
