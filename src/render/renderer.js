@@ -27301,9 +27301,12 @@ export const render = {
       };
     }
     // LOAD-2: the title's warm stock is idle in this same reserve; reconcile just retained it
-    // for this round. Report what the launch actually adopted instead of assuming.
+    // for this round. Keep the first launch's adoption (an Again after it re-reconciles a
+    // smaller idle set and must not overwrite what the title's warm actually delivered).
     if (result && this._titleSwarmWarm && state.render?.titleSwarmWarm) {
-      state.render.titleSwarmWarm.adopted = Math.max(0, result.retained ?? 0);
+      const summary = state.render.titleSwarmWarm;
+      if (!summary.adopted) summary.adopted = Math.max(0, result.retained ?? 0);
+      summary.lastAdopted = Math.max(0, result.retained ?? 0);
     }
     const refusalCounts = new Map();
     for (const row of result?.rows || []) {
