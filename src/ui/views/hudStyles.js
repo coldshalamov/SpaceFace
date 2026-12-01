@@ -363,21 +363,21 @@ export const HUD_CSS = `
     background-color:transparent; border:none; border-radius:0; box-shadow:none;
     text-shadow:${INK_SHADOW};
     ${bracketCss('var(--sf-brk-col, rgba(148,178,205,.42))')}
-    animation:sf-alert-in .16s ease-out 1; }
+    animation:sf-alert-in 200ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) 1 both; }
   .sf-alert--info { color:var(--hud-paper); ${bracketCss('var(--k-bone-62)')} }
   .sf-alert--warn { color:var(--hud-amber); ${bracketCss('var(--hud-amber)')} }
   .sf-alert--danger { color:var(--k-red); ${bracketCss('var(--k-red)')}
-    animation:sf-alert-in .16s ease-out 1, sf-alertpulse .8s ease-in-out infinite alternate; }
+    animation:sf-alert-in 200ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) 1 both; }
   /* One-voice floor: the arbiter-surfaced attention line always sits atop the persistent status
      pills (dock/gate/lock/low-vitals) in the top-center slot, regardless of DOM insertion order. */
   .sf-alert--floor { order:-1; }
   .sf-alert--dock { color:var(--dp-lamp, #f2b950); font-size:var(--k-fs-emph);
     padding:12px 28px; ${bracketCss('var(--dp-lamp, #f2b950)', 14)} }
-  @keyframes sf-alertpulse { from { transform:scale(1); }
-    to { transform:scale(1.03); } }
-  /* Pills arrive with the family's 160ms fade (opacity-only: the danger pulse owns transform).
-     Reduced motion cuts both the entrance and the infinite throb — a steady lit pill instead. */
-  @keyframes sf-alert-in { from { opacity:0; } to { opacity:1; } }
+  @keyframes sf-alertpulse { from { opacity:.86; }
+    to { opacity:1; } }
+  /* Pills arrive with a short 8px slide and fade on --dp-ease-out (no idle bounce).
+     Reduced motion cuts the entrance outright — a steady lit pill instead. */
+  @keyframes sf-alert-in { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
   @media (prefers-reduced-motion:reduce) { .sf-alert { animation:none; } }
   html.sf-reduce-motion .sf-alert { animation:none; }
 

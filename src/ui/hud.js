@@ -1854,6 +1854,21 @@ export function setText(el, text) {
   if (typeof text === 'string' && text && node && node.nodeType === 3 && node === el.lastChild) node.data = text;
   else el.textContent = text;
 }
+// Crossfading text write for heading/objective updates: flips data-swap ("a" <-> "b") only when
+// replacing a previously seated non-empty value, and stays instant under reduced motion.
+function setTextSwap(el, text) {
+  if (!el) return;
+  if (el._sfText === text) return;
+  const hadPrev = typeof el._sfText === 'string' && el._sfText.length > 0;
+  setText(el, text);
+  if (!el.dataset) return;
+  const reduced = globalThis.document?.documentElement?.classList?.contains('sf-reduce-motion') === true;
+  if (reduced || !text) {
+    if (el.dataset.swap) delete el.dataset.swap;
+  } else if (hadPrev) {
+    el.dataset.swap = el.dataset.swap === 'a' ? 'b' : 'a';
+  }
+}
 function setScaleX(el, value, opts = null) {
   if (!el) return;
   const min = opts && Number.isFinite(opts.min) ? opts.min : 0;
@@ -7433,7 +7448,7 @@ export function createHud(ctx, alerts) {
     // action string (which prefers the beat-specific reason). The line also survives a
     // dock-modal because the persistent `act:<n>` receipt is separate.
     const actLine = dest.show && showObjective ? String(dest.actLine || '') : '';
-    setText(mtTitle, actLine);
+    setTextSwap(mtTitle, actLine);
     // The 290px nowrap field shows the short act title; the full canon heading stays on the
     // node's tooltip and accessible name so nothing is lost to the ellipsis.
     const actFull = actLine ? journeyActTrackerFullLine(state) : '';
@@ -7467,13 +7482,13 @@ export function createHud(ctx, alerts) {
       setClass(missionTracker, 'sf-mt--caption-only', showCaption && !objective);
       setHidden(mtDelivery, !delivery);
       if (delivery) {
-        setText(mtDeliveryTitle, action.slice(0, split).replace(/^(Deliver\s+[\d,.]+)u\b/i, '$1'));
+        setTextSwap(mtDeliveryTitle, action.slice(0, split).replace(/^(Deliver\s+[\d,.]+)u\b/i, '$1'));
         setText(mtDeliveryPlace, destination);
-        setText(mtDeliveryStep, action.slice(split + marker.length).replace(/\.$/, ''));
+        setTextSwap(mtDeliveryStep, action.slice(split + marker.length).replace(/\.$/, ''));
       }
       const actionLine = objective === dest.line ? dest.compactAction || action : action;
       const keyed = resolveTrackerActionKey(state, actionLine);
-      setText(mtActionText, keyed ? keyed.text : actionLine);
+      setTextSwap(mtActionText, keyed ? keyed.text : actionLine);
       setText(mtActionKey, keyed ? keyed.key : '');
       setHidden(mtActionKey, !keyed);
       // When the compass bearing dial (sf-mt-dial) is visible, omit the redundant leading

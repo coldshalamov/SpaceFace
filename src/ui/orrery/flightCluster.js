@@ -478,25 +478,36 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   const hullRow = legendRow('hull', 'Hull');
   hullRow.val.classList.add('is-hull');
   const shieldRow = legendRow('shield', 'Shield');
-  // The fight cluster's hull and shield are the same unit, a percentage, and count to a new value
-  // over a beat instead of jumping (tabular digits, so nothing shifts). The number is one text node
-  // beside a fixed unit mark; it is rewritten only when the shown whole number changes.
+  // The fight cluster's hull, shield and heat are percentages and count to a new value over a beat
+  // instead of jumping (tabular digits, so nothing shifts). Each number is one text node beside a
+  // fixed `%` mark and optional trailing suffix (e.g. lock countdown); rewritten only on change.
   const rollPercent = (node) => {
     const doc = globalThis.document;
     if (!visor || !doc || typeof doc.createTextNode !== 'function') return null;
     node.textContent = '';
     const digits = doc.createTextNode('0');
-    node.append(digits, el('i', null, '%'));
+    const tail = doc.createTextNode('');
+    node.append(digits, el('i', null, '%'), tail);
     let shown = 0;
+    let shownTail = '';
     let seated = false;
     const spring = createSpring({ value: 0, preset: 'snap', onUpdate: (v) => {
       const n = Math.max(0, Math.min(100, Math.round(v)));
       if (n !== shown) { shown = n; digits.data = String(n); }
     } });
-    return { set(n) { spring.set(n, { instant: !seated }); seated = true; }, stop() { spring.stop(); } };
+    return {
+      set(n, suffix = '') {
+        const nextTail = suffix ? String(suffix) : '';
+        if (nextTail !== shownTail) { shownTail = nextTail; tail.data = nextTail; }
+        spring.set(n, { instant: !seated });
+        seated = true;
+      },
+      stop() { spring.stop(); },
+    };
   };
   const hullRoll = rollPercent(hullRow.val);
   const shieldRoll = rollPercent(shieldRow.val);
+  const heatRoll = rollPercent(heatVal);
   const armorRow = legendRow('armor', 'Armor');
 
   // ---- S12: the Swarm perk loadout — two lit chips beside the ring stack ----------------------------
@@ -857,9 +868,11 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       heat.setTone(heatToneKey);
       heatLabel.textContent = heatGun || 'Heat';
       heatLabel.classList.toggle('is-naming-gun', !!heatGun);
-      heatVal.textContent = heatLocked && Number(d.heatLockRemainingS) > 0
-        ? `${Math.round(heatF * 100)}% (${Number(d.heatLockRemainingS).toFixed(1)}s)`
-        : `${Math.round(heatF * 100)}%`;
+      const heatPct = Math.round(heatF * 100);
+      const heatLockSuffix = heatLocked && Number(d.heatLockRemainingS) > 0
+        ? ` (${Number(d.heatLockRemainingS).toFixed(1)}s)` : '';
+      if (heatRoll) heatRoll.set(heatPct, heatLockSuffix);
+      else heatVal.textContent = `${heatPct}%${heatLockSuffix}`;
       readouts?.setMeter('heat', heatF);
     }
     // Per-gun strip. Change detection covers pct + tone per slot so settled frames write nothing.
@@ -1196,6 +1209,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       for (const sk of sockets) sk.spring.stop();
       hullRoll?.stop();
       shieldRoll?.stop();
+      heatRoll?.stop();
       if (pressHost) {
         const quiet = { capture: true };
         pressHost.removeEventListener('keydown', onPressDown, quiet);

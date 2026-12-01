@@ -31,6 +31,7 @@ export const PING_PERIOD_MS = 3800;
 const PING_TRAVEL_FRAC = 0.62;
 const PING_DECAY_MS = 760;
 const HIT_FLASH_MS = 560;
+const CONTACT_ENTER_MS = 220;
 const MAX_ROCK_MARKS = 64;
 const ROOM_FIELD_REFRESH_MS = 1500;
 const CONTACT_NAME_MAX = 22;
@@ -1121,6 +1122,40 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
   const contactCaptionRowPool = [];
   const roomRockRefs = [];
   const jobMemo = new WeakMap();
+  // Contact fade + scale entrance: contacts present on the initial frame seed immediately (full
+  // size/alpha, so bench stills and arrival paints never catch them mid-fade); newly appearing
+  // contacts ease in smoothly over CONTACT_ENTER_MS unless reduced motion is on.
+  const contactSeenAt = new Map();
+  const activeContactIds = new Set();
+  const contactEntryScratch = { scaleMul: 1, alphaMul: 1 };
+  let contactsSeeded = false;
+
+  function contactEntryMotion(id, nowMs, reduced) {
+    contactEntryScratch.scaleMul = 1;
+    contactEntryScratch.alphaMul = 1;
+    if (id == null) return contactEntryScratch;
+    activeContactIds.add(id);
+    if (reduced || !contactsSeeded) {
+      if (!contactSeenAt.has(id)) contactSeenAt.set(id, -Infinity);
+      return contactEntryScratch;
+    }
+    let seenAt = contactSeenAt.get(id);
+    if (seenAt === undefined) {
+      seenAt = nowMs;
+      contactSeenAt.set(id, seenAt);
+    }
+    if (seenAt === -Infinity) return contactEntryScratch;
+    const elapsed = nowMs - seenAt;
+    if (!(elapsed >= 0) || elapsed >= CONTACT_ENTER_MS) {
+      contactSeenAt.set(id, -Infinity);
+      return contactEntryScratch;
+    }
+    const u = clamp(elapsed / CONTACT_ENTER_MS, 0, 1);
+    const eased = 1 - (1 - u) * (1 - u) * (1 - u);
+    contactEntryScratch.scaleMul = 0.62 + 0.38 * eased;
+    contactEntryScratch.alphaMul = 0.15 + 0.85 * eased;
+    return contactEntryScratch;
+  }
 
   /**
    * Individual rocks, drawn live from their current positions: cover monoliths as outlined
@@ -1317,6 +1352,9 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
 
   function resetSector() {
     hitFlashes.length = 0;
+    contactSeenAt.clear();
+    activeContactIds.clear();
+    contactsSeeded = false;
     staticKey = '';
     roomBaseKey = '';
     roomAnchorX = NaN;
@@ -1636,6 +1674,7 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
     };
 
     hoverTargets.length = 0;
+    activeContactIds.clear();
     // `hostile` is the contact's stance toward the player; the caption ladder prefers an enemy.
     const registerHoverable = (entity, role, x, y, color, distWorld, hostile = false) => {
       hoverTargets.push({ entity, role, x, y, color, distWorld, hostile });
@@ -1671,9 +1710,11 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
       const distW = Math.sqrt(mark.distanceSq || 0);
       if (pointInsideChamfer(at.x, at.y, width, height, 11, cut)) {
         const fresh = sweepFreshness(at.x, at.y);
+        const entry = contactEntryMotion(entity.id, nowMs, reducedMotion);
         drawRoleGlyph(ctx, role, 'infra', at.x, at.y, 0, {
           color,
-          alpha: 0.80 + 0.20 * fresh,
+          scale: entry.scaleMul,
+          alpha: (0.80 + 0.20 * fresh) * entry.alphaMul,
           selected: entity.id === targetId,
         });
         registerHoverable(entity, role, at.x, at.y, color, distW);
@@ -1743,7 +1784,8 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
         : role === 'wreck' ? TACTICAL_MAP_PALETTE.wreck
           : (colorOf ? colorOf(entity) : (stance === 'friendly' ? TACTICAL_MAP_PALETTE.friendly : TACTICAL_MAP_PALETTE.neutral));
       const fresh = sweepFreshness(at.x, at.y);
-      const alpha = (selected ? 1 : 0.74) + 0.24 * fresh;
+      const entry = contactEntryMotion(entity.id, nowMs, reducedMotion);
+      const alpha = ((selected ? 1 : 0.74) + 0.24 * fresh) * entry.alphaMul;
       if (role === 'wreck' && !firstWreck) firstWreck = mark;
 
       // Velocity tail showing heading of travel
@@ -1756,13 +1798,14 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
         }
       }
 
-      if (selected) drawHalo(ctx, at.x, at.y, 12, hexToRgb(color), 0.28);
+      if (selected) drawHalo(ctx, at.x, at.y, 12, hexToRgb(color), 0.28 * entry.alphaMul);
 
       const worldHeading = Number.isFinite(entity.rot)
         ? entity.rot
         : (vel && Math.hypot(vel.x || 0, vel.z || 0) > 1e-3 ? Math.atan2(vel.z, vel.x) : 0);
       drawRoleGlyph(ctx, role, stance, at.x, at.y, worldHeading - Math.PI / 2 + rotation, {
         color,
+        scale: entry.scaleMul,
         alpha,
         selected,
       });
@@ -1819,7 +1862,8 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
 
       const color = (jobColors && CONTACT_JOB_PALETTE[role]) || (colorOf ? colorOf(entity) : TACTICAL_MAP_PALETTE.hostile);
       const fresh = sweepFreshness(at.x, at.y);
-      const alpha = (selected || isBoss ? 0.96 : 0.78) + 0.22 * fresh;
+      const entry = contactEntryMotion(entity.id, nowMs, reducedMotion);
+      const alpha = ((selected || isBoss ? 0.96 : 0.78) + 0.22 * fresh) * entry.alphaMul;
 
       // Velocity tail showing direction of travel
       const vel = entity.vel;
@@ -1831,13 +1875,14 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
         }
       }
 
-      if (selected || isBoss) drawHalo(ctx, at.x, at.y, isBoss ? 16 : 13, hexToRgb(color), isBoss ? 0.34 : 0.30);
+      if (selected || isBoss) drawHalo(ctx, at.x, at.y, isBoss ? 16 : 13, hexToRgb(color), (isBoss ? 0.34 : 0.30) * entry.alphaMul);
 
       const worldHeading = Number.isFinite(entity.rot)
         ? entity.rot
         : (vel && Math.hypot(vel.x || 0, vel.z || 0) > 1e-3 ? Math.atan2(vel.z, vel.x) : 0);
       drawRoleGlyph(ctx, role, 'hostile', at.x, at.y, worldHeading - Math.PI / 2 + rotation, {
         color,
+        scale: entry.scaleMul,
         alpha,
         selected,
         boss: isBoss,
@@ -2210,6 +2255,11 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
 
     // Crisp outer chamfer bezel & visor corner accents
     drawFrameBezel(ctx, width, height, cut);
+
+    contactsSeeded = true;
+    for (const id of contactSeenAt.keys()) {
+      if (!activeContactIds.has(id)) contactSeenAt.delete(id);
+    }
 
     drawCalls += 1;
     if (t0 > 0) {

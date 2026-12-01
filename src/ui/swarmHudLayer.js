@@ -28,6 +28,17 @@ import { swarmCourseFor } from '../data/swarmCourse.js';
 import { isSwarmDeepRun } from '../systems/survivalSwarm.js';
 import { CIRCUIT_ROUNDS_PER_STAGE, CIRCUIT_STAGE_COUNT } from '../systems/survivalCircuit.js';
 import { hudFieldsUnchanged } from './hudSkipUnchanged.js';
+import { createSpring, reducedMotion } from './orrery/motion.js';
+
+// Lightweight integer grouping (no Intl machinery per rolling frame): 1860 -> "1,860".
+function formatRollInt(n) {
+  const v = Math.max(0, Math.round(Number(n) || 0));
+  if (v < 1000) return String(v);
+  return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+// Critically damped ~200 ms number spring (tabular numerals never shift column widths).
+const ROLL_NUMBER_SPRING = Object.freeze({ k: 340, c: 37 });
 
 export const SWARM_HUD_STYLE_ID = 'sf-swhud-css';
 export const SWARM_HUD_BODY_CLASS = 'sf-swarm-hud';
@@ -141,9 +152,51 @@ export function createSwarmHudLayer() {
   let roomFlashPhase = '';
   let lastXpFlashAt = -Infinity;
   let xpFlashPhase = '';
+  const swapPhases = Object.create(null);
+
+  function createCounterSpring(getNode) {
+    let targetInt = 0;
+    let targetText = '0';
+    let seated = false;
+    const spring = createSpring({
+      value: 0,
+      preset: ROLL_NUMBER_SPRING,
+      precision: 0.002,
+      onUpdate: (v) => {
+        const node = getNode();
+        if (!node) return;
+        const rounded = Math.max(0, Math.round(v));
+        setText(node, rounded === targetInt ? targetText : formatRollInt(rounded));
+      },
+    });
+    return {
+      set(val, formatted, instant) {
+        const nextInt = Math.max(0, Math.round(val));
+        targetInt = nextInt;
+        targetText = formatted == null ? formatRollInt(nextInt) : String(formatted);
+        const snap = instant || !seated || reducedMotion();
+        seated = true;
+        spring.set(nextInt, { instant: snap });
+        if (snap) {
+          const node = getNode();
+          if (node) setText(node, targetText);
+        }
+      },
+      reset() {
+        spring.stop();
+        seated = false;
+      },
+      stop() {
+        spring.stop();
+      },
+    };
+  }
+  const scrapRoll = createCounterSpring(() => dom && dom.scrapNum);
+  const scoreRoll = createCounterSpring(() => dom && dom.scoreNum);
 
   function resetCache() {
     for (const k of Object.keys(cache)) delete cache[k];
+    for (const k of Object.keys(swapPhases)) delete swapPhases[k];
     lastChainBump = 0;
     chainBumpPhase = '';
     lastPickPulseAt = -Infinity;
@@ -152,6 +205,8 @@ export function createSwarmHudLayer() {
     roomFlashPhase = '';
     lastXpFlashAt = -Infinity;
     xpFlashPhase = '';
+    scrapRoll.reset();
+    scoreRoll.reset();
   }
 
   function setText(node, text) {
@@ -161,6 +216,24 @@ export function createSwarmHudLayer() {
     if (cache[key] === val) return;
     cache[key] = val;
     node.textContent = val;
+  }
+
+  // Crossfade + subtle vertical slide when round/boss/chain copy changes after initial seat.
+  function setTextSwap(node, text, reduced, instant) {
+    if (!node) return;
+    const val = text == null ? '' : String(text);
+    const key = `${node.__swKey}:t`;
+    if (cache[key] === val) return;
+    const hadPrev = cache[key] !== undefined && cache[key] !== '';
+    cache[key] = val;
+    node.textContent = val;
+    if (reduced || instant || !val || !hadPrev) {
+      setData(node, 'swap', '');
+    } else {
+      const next = swapPhases[key] === 'a' ? 'b' : 'a';
+      swapPhases[key] = next;
+      setData(node, 'swap', next);
+    }
   }
 
   function setHidden(node, hidden) {
@@ -382,10 +455,14 @@ export function createSwarmHudLayer() {
   }
 
   function hide() {
+    scrapRoll.stop();
+    scoreRoll.stop();
     if (dom && dom.root) setHidden(dom.root, true);
   }
 
   function destroy() {
+    scrapRoll.reset();
+    scoreRoll.reset();
     if (dom && dom.root && dom.root.parentNode) {
       dom.root.parentNode.removeChild(dom.root);
     }
@@ -448,6 +525,8 @@ export function createSwarmHudLayer() {
       out[i++] = v.chainUrgency;
       out[i++] = v.chainDepleteQ;
       out[i++] = v.chainAria;
+      out[i++] = v.scrapVal;
+      out[i++] = v.scoreVal;
       out[i++] = v.scrapText;
       out[i++] = v.scoreText;
       out[i++] = v.roomMultText;
@@ -516,13 +595,13 @@ export function createSwarmHudLayer() {
 
     setHidden(d.round, !showRound);
     if (showRound) {
-      setText(d.roundKicker, view.roundKicker);
-      setText(d.roundName, view.roundName);
+      setTextSwap(d.roundKicker, view.roundKicker, view.reduced, freshMount);
+      setTextSwap(d.roundName, view.roundName, view.reduced, freshMount);
       const hasStat = !!view.roundNum;
       setHidden(d.roundSep, !hasStat);
       setHidden(d.roundStat, !hasStat);
       if (hasStat) {
-        setText(d.roundNum, view.roundNum);
+        setTextSwap(d.roundNum, view.roundNum, view.reduced, freshMount);
         setText(d.roundUnit, view.roundUnit);
         setHidden(d.roundUnit, !view.roundUnit);
       }
@@ -532,7 +611,7 @@ export function createSwarmHudLayer() {
     setHidden(d.boss, !showBoss);
     if (showBoss) {
       setText(d.bossKicker, view.bossKicker);
-      setText(d.bossName, view.bossName);
+      setTextSwap(d.bossName, view.bossName, view.reduced, freshMount);
       setText(d.bossPct, view.bossPctText);
       setScaleX(d.bossFill, view.bossFracQ);
       setScaleX(d.bossBurn, view.bossFracQ);
@@ -540,7 +619,7 @@ export function createSwarmHudLayer() {
       setAttr(d.boss, 'aria-label', view.bossAria);
       const hasInst = !!view.bossInst;
       setHidden(d.bossInst, !hasInst);
-      if (hasInst) setText(d.bossInst, view.bossInst);
+      if (hasInst) setTextSwap(d.bossInst, view.bossInst, view.reduced, freshMount);
     }
 
     // --- 3. Under the Round/Boss plate — Chain (only while live & clear of events/calls) --
@@ -555,7 +634,7 @@ export function createSwarmHudLayer() {
       setHidden(d.chainCount, view.chainCount <= 1);
       const hasLine = !!view.chainLine;
       setHidden(d.chainLine, !hasLine);
-      if (hasLine) setText(d.chainLine, view.chainLine);
+      if (hasLine) setTextSwap(d.chainLine, view.chainLine, view.reduced, freshMount);
       setData(d.chain, 'tier', String(view.chainTier || 1));
       setData(d.chain, 'overdrive', view.chainOverdrive ? '1' : '');
       setData(d.chain, 'urgency', view.chainUrgency || '');
@@ -576,8 +655,19 @@ export function createSwarmHudLayer() {
     }
 
     // --- 4. Top-right Scrap + Score + room-kill multiplier flash -----------------------
-    setText(d.scrapNum, view.scrapText);
-    setText(d.scoreNum, view.scoreText);
+    const snapCounters = freshMount || !!view.reduced;
+    if (Number.isFinite(view.scrapVal)) {
+      scrapRoll.set(view.scrapVal, view.scrapText, snapCounters);
+    } else {
+      scrapRoll.stop();
+      setText(d.scrapNum, view.scrapText);
+    }
+    if (Number.isFinite(view.scoreVal)) {
+      scoreRoll.set(view.scoreVal, view.scoreText, snapCounters);
+    } else {
+      scoreRoll.stop();
+      setText(d.scoreNum, view.scoreText);
+    }
     const showRoomMult = !!view.roomMultText;
     setHidden(d.roomMult, !showRoomMult);
     if (showRoomMult) {
@@ -674,6 +764,7 @@ export const SWARM_HUD_LAYER_CSS = `
   inset: 0;
   transform-origin: left center;
   transform: scaleX(0);
+  transition: transform 200ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1));
   background: linear-gradient(90deg, #9c2f0c 0%, var(--fh-hazard, #ff6a2b) 56%, var(--dp-lamp, #f2b950) 92%, #ffe6b3 100%);
   will-change: transform;
 }
@@ -681,6 +772,7 @@ export const SWARM_HUD_LAYER_CSS = `
   position: absolute;
   inset: 0;
   transform: translateX(0%);
+  transition: transform 200ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1));
   will-change: transform;
 }
 .sf-swhud__xp-tip-rail[hidden] { display: none; }
@@ -1291,22 +1383,44 @@ export const SWARM_HUD_LAYER_CSS = `
   visibility: hidden !important;
 }
 
+/* ── 10b. Crossfading text swap on Round Plate, Boss Plate and Chain updates ── */
+.sf-swhud [data-swap="a"] {
+  animation: sf-swhud-swap-a 200ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) 1 both;
+}
+.sf-swhud [data-swap="b"] {
+  animation: sf-swhud-swap-b 200ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) 1 both;
+}
+@keyframes sf-swhud-swap-a {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sf-swhud-swap-b {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+
 /* ── 11. Reduced motion / reduced flash: no flash, pulse, pop or transition; words still change ── */
 .sf-swhud[data-reduced="1"] .sf-swhud__xp-flash,
 .sf-swhud[data-reduced="1"] .sf-swhud__picks,
 .sf-swhud[data-reduced="1"] .sf-swhud__chain-mult,
 .sf-swhud[data-reduced="1"] .sf-swhud__room-mult,
+.sf-swhud[data-reduced="1"] [data-swap],
 html.sf-reduce-motion .sf-swhud__xp-flash,
 html.sf-reduce-motion .sf-swhud__picks,
 html.sf-reduce-motion .sf-swhud__chain-mult,
 html.sf-reduce-motion .sf-swhud__room-mult,
+html.sf-reduce-motion .sf-swhud [data-swap],
 html.sf-reduce-flash .sf-swhud__xp-flash,
 html.sf-reduce-flash .sf-swhud__picks,
 html.sf-reduce-flash .sf-swhud__room-mult {
   animation: none !important;
 }
+.sf-swhud[data-reduced="1"] .sf-swhud__xp-fill,
+.sf-swhud[data-reduced="1"] .sf-swhud__xp-tip-rail,
 .sf-swhud[data-reduced="1"] .sf-swhud__boss-burn,
 .sf-swhud[data-reduced="1"] .sf-swhud__boss-fill,
+html.sf-reduce-motion .sf-swhud__xp-fill,
+html.sf-reduce-motion .sf-swhud__xp-tip-rail,
 html.sf-reduce-motion .sf-swhud__boss-burn,
 html.sf-reduce-motion .sf-swhud__boss-fill {
   transition: none !important;
@@ -1315,7 +1429,10 @@ html.sf-reduce-motion .sf-swhud__boss-fill {
   .sf-swhud__xp-flash,
   .sf-swhud__picks,
   .sf-swhud__chain-mult,
-  .sf-swhud__room-mult { animation: none !important; }
+  .sf-swhud__room-mult,
+  .sf-swhud [data-swap] { animation: none !important; }
+  .sf-swhud__xp-fill,
+  .sf-swhud__xp-tip-rail,
   .sf-swhud__boss-burn,
   .sf-swhud__boss-fill { transition: none !important; }
 }

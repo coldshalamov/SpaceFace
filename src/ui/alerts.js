@@ -450,6 +450,7 @@ export function createAlerts(ctx) {
   let floorSpokenText = null;
   let floorHandle = null;
   let floorHandleSev = null;
+  let floorEnterPhase = '';
   let politeLive = null;
   let dangerLive = null;
 
@@ -501,8 +502,18 @@ export function createAlerts(ctx) {
     // voice is polite so it never interrupts a screen reader mid-sentence.
     // Identical line already on the floor (same-id coalesce / re-surface) — keep DOM, no re-speak.
     if (nextFloorId === floorId && floorSpokenText === p.text) return;
+    const prevVisible = floorEl.style.visibility === 'visible' && floorSpokenText != null;
     floorEl._txt.textContent = p.text;
     floorSpokenText = p.text;
+    if (floorEl.dataset) {
+      const reduced = globalThis.document?.documentElement?.classList?.contains('sf-reduce-motion') === true;
+      if (reduced) {
+        delete floorEl.dataset.enter;
+      } else if (prevVisible || floorEnterPhase) {
+        floorEnterPhase = floorEnterPhase === 'a' ? 'b' : 'a';
+        floorEl.dataset.enter = floorEnterPhase;
+      }
+    }
     // A new voice id replaces the old floor item outright — the arbiter clears before surfacing,
     // but a missed clear must not leave a stale banner record behind.
     if (floorHandle && floorId !== nextFloorId) { floorHandle.clear(); floorHandle = null; }

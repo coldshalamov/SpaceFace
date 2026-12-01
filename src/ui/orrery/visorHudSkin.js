@@ -509,13 +509,41 @@ ${S} :is(#alerts,#sf-stage-banner) .sf-alert:not(.sf-alert--dock) {
   background:var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .90), rgb(7 13 20 / .94))) !important;
   box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35)) !important;
   color:var(--visor-copy); text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
+  animation:sf-visor-alert-in 200ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) 1 both;
+}
+${S} :is(#alerts,#sf-stage-banner) .sf-alert[data-enter="a"]:not(.sf-alert--dock) {
+  animation:sf-visor-alert-in-a 200ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) 1 both;
+}
+${S} :is(#alerts,#sf-stage-banner) .sf-alert[data-enter="b"]:not(.sf-alert--dock) {
+  animation:sf-visor-alert-in-b 200ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) 1 both;
 }
 ${S} :is(#alerts,#sf-stage-banner) .sf-alert:not(.sf-alert--dock)::before {
   content:""; position:absolute; inset:0 auto 0 0; width:3px; pointer-events:none;
   background:var(--alert-accent); transform-origin:center top;
+  animation:sf-visor-alert-bar 220ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) 40ms 1 both;
+}
+${S} :is(#alerts,#sf-stage-banner) .sf-alert[data-enter="a"]:not(.sf-alert--dock)::before {
+  animation:sf-visor-alert-bar-a 220ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) 40ms 1 both;
+}
+${S} :is(#alerts,#sf-stage-banner) .sf-alert[data-enter="b"]:not(.sf-alert--dock)::before {
+  animation:sf-visor-alert-bar-b 220ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) 40ms 1 both;
 }
 ${S} :is(#alerts,#sf-stage-banner) .sf-alert.sf-alert--warn:not(.sf-alert--dock) { --alert-accent:#f2b950; }
 ${S} :is(#alerts,#sf-stage-banner) .sf-alert.sf-alert--danger:not(.sf-alert--dock) { --alert-accent:#ff624a; }
+@keyframes sf-visor-alert-in { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
+@keyframes sf-visor-alert-in-a { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
+@keyframes sf-visor-alert-in-b { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
+@keyframes sf-visor-alert-bar { from { transform:scaleY(0); } to { transform:scaleY(1); } }
+@keyframes sf-visor-alert-bar-a { from { transform:scaleY(0); } to { transform:scaleY(1); } }
+@keyframes sf-visor-alert-bar-b { from { transform:scaleY(0); } to { transform:scaleY(1); } }
+${S} #hud > .sf-leftcontext > .sf-mission-tracker [data-swap="a"] {
+  animation:sf-visor-swap-a 200ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) 1 both;
+}
+${S} #hud > .sf-leftcontext > .sf-mission-tracker [data-swap="b"] {
+  animation:sf-visor-swap-b 200ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) 1 both;
+}
+@keyframes sf-visor-swap-a { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:none; } }
+@keyframes sf-visor-swap-b { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:none; } }
 ${S} .sf-alert.sf-alert--dock {
   --dock-cut:var(--visor-chip-cut);
   display:inline-flex; justify-content:center; align-items:center; isolation:isolate;
@@ -649,10 +677,16 @@ ${S}[data-sf-rig-active="1"][data-sf-rig-active][data-sf-rig-active] .sf-field-p
 @media (prefers-reduced-motion:reduce) {
   ${S} #hud .sf-radar-wrap--chart :is(.sf-radar,.sf-flight-chart), ${S} #sf-prompt-deck .sf-prompt__choice::after { animation:none !important; transition:none !important; }
   ${S} #hud .sf-news-ticker__item.is-scroll-once { animation:none !important; white-space:normal; transform:none; }
+  ${S} :is(#alerts,#sf-stage-banner) .sf-alert,
+  ${S} :is(#alerts,#sf-stage-banner) .sf-alert::before,
+  ${S} #hud > .sf-leftcontext > .sf-mission-tracker [data-swap] { animation:none !important; }
 }
 html.sf-reduce-motion ${S} #hud .sf-radar-wrap--chart :is(.sf-radar,.sf-flight-chart),
 html.sf-reduce-motion ${S} #sf-prompt-deck .sf-prompt__choice::after { animation:none !important; transition:none !important; }
 html.sf-reduce-motion ${S} #hud .sf-news-ticker__item.is-scroll-once { animation:none !important; white-space:normal; transform:none; }
+html.sf-reduce-motion ${S} :is(#alerts,#sf-stage-banner) .sf-alert,
+html.sf-reduce-motion ${S} :is(#alerts,#sf-stage-banner) .sf-alert::before,
+html.sf-reduce-motion ${S} #hud > .sf-leftcontext > .sf-mission-tracker [data-swap] { animation:none !important; }
 
 /* ---- the flight popups on the game's flat system (src/ui/orrery/stationFlatLayouts.js) ---------------
    The prompt card, the Dock alert, a receipt and the comm backlog are flat plates on the game's neutrals: one

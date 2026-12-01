@@ -1298,6 +1298,8 @@ export const survivalHud = {
     }
 
     // 4. Top-right Scrap + Score + room-kill multiplier flash
+    v.scrapVal = Math.max(0, Math.round(Number(run.credits) || 0));
+    v.scoreVal = Math.max(0, Math.round(Number(run.score) || 0));
     v.scrapText = num(run.credits);
     v.scoreText = num(run.score);
     const roomFlashLive = simTime <= this._roomMultUntil && this._roomMultValue > 1;
