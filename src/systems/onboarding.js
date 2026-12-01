@@ -2520,8 +2520,8 @@ export const onboarding = {
 
   // "[E] Fly to berth" lays a course to the station. Once the ship has docked there the course is
   // done; left standing it read as the pilot's own plan, so after the first undock the tracker kept
-  // saying "Helios Station · 66 m" and the raid's instruction could not take the slot. During the
-  // opening rail, the arrived berth course is retired.
+  // saying "Helios Station · 66 m" and the raid's instruction could not take the slot. The arrived
+  // berth course is retired on every dock, rail or not: the pilot is standing on its destination.
   //
   // DEMO-ADV-2 (item 3): only the course the berth key laid is retired. ui/input.js stamps the
   // course it plots (berthAutopilot + the stable berth station id) and world carries the stamp onto
@@ -2532,8 +2532,7 @@ export const onboarding = {
   // same one _clearCompletedTradeWaypoint uses.
   _retireArrivedBerthCourse(payload) {
     const st = this.state;
-    const ob = st && st.onboarding;
-    if (!ob || !ob.active || ob.finished || !st.nav) return;
+    if (!st || !st.nav) return;
     const wp = st.nav.waypoint;
     if (!wp || wp.onboarding === true || wp.berthAutopilot !== true) return;
     if (wp.kind !== 'local' && wp.kind !== 'nav') return;
@@ -2550,6 +2549,9 @@ export const onboarding = {
     } else if (wp.berthStationId == null) {
       return; // an unstamped station id and no bound body cannot prove this is the berth run
     }
+    // A finished or never-started rail does not make a completed berth course truthful: the course
+    // was laid by the berth key, and the pilot is at its berth now. Left standing it held the
+    // tracker on "← 15 m" at the berth and kept the obsolete marker on chart and radar.
     this._clearNavWaypointThroughSeam();
   },
 

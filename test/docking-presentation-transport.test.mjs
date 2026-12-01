@@ -45,10 +45,10 @@ test('canonical docking owner reaches default worker view and clears across repl
     Object.assign(reader,{state:main,_scene:scene,_spawnLocalXZ:{},_toLocalXZ(x,z,out){out.x=x;out.z=z;return out;}});
     reader._initDockApproach();
     assert.equal(reader._updateDockApproach(),true);
-    const firstBar=reader._dockApproach.layouts.get(row.stationId).data.barX;
+    const firstGate=reader._dockApproach.layouts.get(row.stationId).data.gateX[0];
     row.pos.x += 25; row.berth.x += 25;
     assert.equal(reader._updateDockApproach(),true);
-    assert.equal(reader._dockApproach.layouts.get(row.stationId).data.barX,firstBar+25,
+    assert.equal(reader._dockApproach.layouts.get(row.stationId).data.gateX[0],firstGate+25,
       'in-place worker mirror changes invalidate the cached layout');
     main.world.currentSectorId='other-sector';
     assert.equal(reader._updateDockApproach(),false);

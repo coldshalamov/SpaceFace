@@ -225,19 +225,18 @@ export function writeDockingCradleGeometry(out, cradle, opts) {
   const preview = phase === 'approach' && cradle.hot01 <= 0.05;
   // --- Lane edge bars: two straight rails beside the mouth. The owner banned ring arcs; the
   // cradle reads as a berth lane instead. Rails sit outside the capture half-width and stop at
-  // the settle mark, so they guide without circling the ship. --------------------------------
+  // the settle mark, so they guide without circling the ship. A PREVIEW (outside the gated lane)
+  // draws only the settle mark: the rails and marching ticks out in open space read as detached
+  // green bars, not as part of the berth. ------------------------------------------------
   const laneNear = R * 0.18;
   const laneFar = R * 1.05;
   const laneSpan = laneFar - laneNear;
   const laneSide = R * 0.72;
   const nx = -az, nz = ax;
-  if (!docked) {
-    // A preview's rails bracket the pad: they sit beside the settle mark and stop at it, so the
-    // whole read is one object at the berth. The bracket is wider and a little longer than the
-    // hull that parks in it (≈0.9R by 1.2R), never the capture lane's half-width.
-    const railNear = preview ? -R * 0.60 : laneNear;
-    const railFar = preview ? R * 0.60 : laneFar;
-    const railSide = preview ? R * 0.45 : laneSide;
+  if (!docked && !preview) {
+    const railNear = laneNear;
+    const railFar = laneFar;
+    const railSide = laneSide;
     for (const side of [-1, 1]) {
       const cx = bx + nx * railSide * side, cz = bz + nz * railSide * side;
       emitted = emitQuad(out, emitted,

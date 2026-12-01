@@ -24,6 +24,7 @@ const { createSimHost } = await import('../scripts/lib/simWorkerHost.mjs');
 const { createSimCommandRing, pushLaneCommand } = await import('../scripts/lib/simCommandChannel.mjs');
 const { resolveAutopilotTarget } = await import('../src/core/flight/flightPresentationReads.js');
 const { resolveDockRange } = await import('../src/core/dockRange.js');
+const { resolveCollisionProxyManifest, resolveDockAnchor } = await import('../src/data/collisionProxyManifests.js');
 
 const SEED = 4242;
 const TICKS = 60 * 70;
@@ -94,6 +95,9 @@ async function flyBerthRun(spec) {
     let closestToBerth = Infinity;
     let docked = false;
     let heldDockGate = false;
+    let heldAtBerth = false;
+    let dockRangeWu = null;
+    let heldTicks = 0;
     for (let s = 0; s < TICKS; s++) {
       await send(1);
       ranges.push(Math.hypot(player.pos.x - station.pos.x, player.pos.z - station.pos.z));
@@ -109,9 +113,30 @@ async function flyBerthRun(spec) {
         if (gate.stationId === stationId && gate.station === station) heldDockGate = true;
       }
       if (state.ui && state.ui.docked) { docked = true; break; }
+      // FRAME-QA-4: the berth run keeps the conn at the mark instead of releasing the hull into
+      // the capture tug. Wait for that settled hold, then spend it: E is the real dock command.
+      if (state.nav && state.nav.autopilot && state.nav.autopilot.active === true
+          && state.nav.autopilot.status === 'arrived') {
+        heldTicks += 1;
+        if (heldTicks >= 30) {
+          heldAtBerth = true;
+          const berthAnchor = resolveDockAnchor(station, resolveCollisionProxyManifest(station), player);
+          dockRangeWu = berthAnchor
+            ? Math.hypot(berthAnchor.x - player.pos.x, berthAnchor.z - player.pos.z) : null;
+          await send(0, { kind: 'busEmit', emit: 'dock:docked', payload: { stationId } });
+          await send(2);
+          break;
+        }
+      } else {
+        heldTicks = 0;
+      }
       if (state.nav && state.nav.autopilot && state.nav.autopilot.active !== true) break;
     }
-    return { ranges, closestToBerth, dockInRange: heldDockGate, eventGate, docked, simTime: Number(state.simTime) || 0 };
+    const autopilotAfterDock = !!(state.nav && state.nav.autopilot && state.nav.autopilot.active === true);
+    const waypointAfterDock = state.nav && state.nav.waypoint ? state.nav.waypoint : null;
+    return { ranges, closestToBerth, dockInRange: heldDockGate, eventGate, docked, heldAtBerth,
+      dockRangeWu, autopilotAfterDock, waypointAfterDock,
+      simTime: Number(state.simTime) || 0 };
   } finally {
     try { lane.host.registry.get('save')._suppressUnloadExitPlay = true; } catch (_) { /* teardown */ }
     try { lane.host.registry.get('save')._suppressUnloadExitSave = true; } catch (_) { /* teardown */ }
@@ -152,6 +177,12 @@ test('the seeded after-throw berth run closes on Helios and takes the dock gate'
     'physics must publish the dock:range transition for the gate the hull reached');
   assert.ok(run.closestToBerth <= 25,
     `the berth must actually be reached, closest was ${run.closestToBerth.toFixed(1)} wu`);
+  assert.equal(run.heldAtBerth, true,
+    'the computer holds the hull at rest on the berth mark, gate up, instead of releasing a coasting ship');
+  assert.ok(Number.isFinite(run.dockRangeWu) && run.dockRangeWu <= 20,
+    `the held hull sits inside the station's own 20 wu dock gate (was ${run.dockRangeWu})`);
+  assert.equal(run.autopilotAfterDock, false, 'E (dock:docked) ends the berth hold');
+  assert.equal(run.waypointAfterDock, null, 'the dock retires the stamped berth course');
 });
 
 test('the same berth run from rest also closes and takes the dock gate', async () => {
@@ -163,4 +194,8 @@ test('the same berth run from rest also closes and takes the dock gate', async (
   assert.equal(run.eventGate, true, 'physics must publish the dock:range transition from rest too');
   assert.ok(run.closestToBerth <= 25,
     `the berth must actually be reached, closest was ${run.closestToBerth.toFixed(1)} wu`);
+  assert.equal(run.heldAtBerth, true, 'the from-rest run also holds at the berth mark');
+  assert.ok(Number.isFinite(run.dockRangeWu) && run.dockRangeWu <= 20,
+    `the held hull sits inside the 20 wu gate (was ${run.dockRangeWu})`);
+  assert.equal(run.autopilotAfterDock, false, 'the from-rest hold also ends on dock');
 });

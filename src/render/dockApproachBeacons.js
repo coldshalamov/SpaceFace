@@ -27,14 +27,13 @@
 // binds one additive mesh. Reduced motion stretches every period and slows the walk; it never
 // silences a light or drops a floor (the beacon-lamp floor law: a dark beacon reads as a dead one).
 
-// Quad budget: per station 4 gate cards + 6 lane dashes + 1 threshold bar = 11; four docking
-// stations fit with margin. One mesh, one draw call, all stations.
-export const DOCK_APPROACH_QUADS = 64;
+// Quad budget: per station 2 gate cards (one clean vertical marker per ring-gap post) = 2; four
+// docking stations fit with margin. One mesh, one draw call, all stations.
+export const DOCK_APPROACH_QUADS = 16;
 export const DOCK_APPROACH_STATION_CAP = 4;
 /** Readability cull: past this range the pair is a sub-pixel glint; skip the station. */
 export const DOCK_APPROACH_MAX_RANGE_WU = 1400;
 
-export const DOCK_APPROACH_LAN_DASHES = 6;
 /** Bearings of the gate pair relative to the corridor bearing — the authored pylon offsets. */
 export const DOCK_APPROACH_GATE_SPREAD_DEG = 25;
 /** Gate card height, as a fraction of the station scale (reconstructed from the row). */
@@ -93,17 +92,13 @@ function pulseEnvelope(u01, pulses) {
  * berth, corridor) — the same frozen rows the cradle adapter already scans. `readout` is
  * state.dockingCorridor or null. `now` is the presented sim time.
  *
- * Plan: { live, mode, gateGlow01, laneGlow01, walk01, colorHex }
+ * Plan: { live, mode, gateGlow01, colorHex }
  *   gateGlow01  both gate cards' brightness this instant (0..1, floored when live)
- *   laneGlow01  the lane dashes' base brightness; the walk rides on top of it
- *   walk01      pulse position along the lane, 1 = at the outer gate, 0 = at the berth
  */
 export function resolveDockApproachPlan(row, readout, now, reduced = false, out = {}) {
   out.live = false;
   out.mode = 'running';
   out.gateGlow01 = 0;
-  out.laneGlow01 = 0;
-  out.walk01 = 1;
   out.colorHex = DOCK_APPROACH_COLORS.running;
   if (!row || !row.corridor || !row.berth
     || !row.pos || !Number.isFinite(row.pos.x) || !Number.isFinite(row.pos.z)
@@ -120,8 +115,6 @@ export function resolveDockApproachPlan(row, readout, now, reduced = false, out 
     out.mode = 'berthed';
     out.colorHex = DOCK_APPROACH_COLORS.berthed;
     out.gateGlow01 = 0.92;
-    out.laneGlow01 = 0.55;
-    out.walk01 = 0;
     return out;
   }
   if (corridorPhase === 'capture') {
@@ -132,31 +125,23 @@ export function resolveDockApproachPlan(row, readout, now, reduced = false, out 
     out.colorHex = DOCK_APPROACH_COLORS.acquire;
     out.gateGlow01 = Math.max(DOCK_APPROACH_FLOOR + 0.2,
       pulseEnvelope(u01, [[0.02, 0.18], [0.38, 0.54]]));
-    out.laneGlow01 = DOCK_APPROACH_FLOOR + 0.3;
-    out.walk01 = 0;
     return out;
   }
   if (corridorPhase === 'approach' || corridorPhase === 'corridor') {
-    // The lane walks the pilot in: the pulse starts at the outer gate and runs to the berth.
-    const period = DOCK_APPROACH_WALK_PERIOD_S * (corridorPhase === 'corridor' ? 0.72 : 1) * mul;
-    const walk = 1 - ((((t / period + phase) % 1) + 1) % 1);
+    // Your corridor is working this dock: a brighter, faster breath on the pair.
+    const breathe = 0.5 + 0.5 * Math.sin((((t / (DOCK_APPROACH_WALK_PERIOD_S * mul)) + phase) % 1) * Math.PI * 2);
     out.mode = 'guide';
     out.colorHex = DOCK_APPROACH_COLORS.guide;
-    const breathe = 0.5 + 0.5 * Math.sin((((t / (DOCK_APPROACH_RUNNING_PERIOD_S * mul)) + phase) % 1) * Math.PI * 2);
     out.gateGlow01 = DOCK_APPROACH_FLOOR + 0.5 + 0.24 * breathe;
-    out.laneGlow01 = DOCK_APPROACH_FLOOR + 0.18;
-    out.walk01 = walk;
     return out;
   }
-  // Running: the dock is open and calm. The pair breathes, the lane sits at a lit floor.
+  // Running: the dock is open and calm. The pair breathes.
   const period = DOCK_APPROACH_RUNNING_PERIOD_S * mul;
   const c = (((t / period + phase) % 1) + 1) % 1;
   const breathe = 0.5 + 0.5 * Math.sin(c * Math.PI * 2);
   out.mode = 'running';
   out.colorHex = DOCK_APPROACH_COLORS.running;
   out.gateGlow01 = DOCK_APPROACH_FLOOR + 0.4 + 0.32 * breathe;
-  out.laneGlow01 = DOCK_APPROACH_FLOOR + 0.1 + 0.08 * breathe;
-  out.walk01 = 1;
   return out;
 }
 
@@ -165,8 +150,7 @@ export function resolveDockApproachPlan(row, readout, now, reduced = false, out 
  * axis convention the docking cradle draws with (world angle = rot + corridorBearingDeg).
  * The station scale is reconstructed from the row (captureOuterRadius = 1.20 × scale in the
  * authored manifests), so the dressing needs no station-entity walk of its own.
- * Writes caller-owned `out`: { gateX:[2], gateZ:[2], gateY, gateHalfW, dashX:[], dashZ:[],
- * dashHalfLen, barX, barZ, barHalfLen, barDX, barDZ, deckY }.
+ * Writes caller-owned `out`: { gateX:[2], gateZ:[2], gateY, gateHalfW, axisX, axisZ, live }.
  */
 export function buildDockApproachLayout(row, out = {}) {
   out.live = false;
@@ -191,29 +175,8 @@ export function buildDockApproachLayout(row, out = {}) {
   }
   out.gateY = GATE_HEIGHT_FRAC * scale;
   out.gateHalfW = Math.max(0.5, GATE_HALF_WIDTH_FRAC * scale);
-  // Lane dashes: evenly spaced between the berth and the capture outer gate, on the axis.
-  const bx = finite(row.berth.x, px);
-  const bz = finite(row.berth.z, pz);
-  const ax = Math.cos(base), az = Math.sin(base);
-  out.axisX = ax; out.axisZ = az;
-  const gx = px + ax * outer, gz = pz + az * outer;
-  const span = Math.hypot(gx - bx, gz - bz);
-  out.dashX = out.dashX || [];
-  out.dashZ = out.dashZ || [];
-  out.dashX.length = 0;
-  out.dashZ.length = 0;
-  for (let k = 0; k < DOCK_APPROACH_LAN_DASHES; k++) {
-    const t = (k + 0.5) / DOCK_APPROACH_LAN_DASHES;
-    out.dashX.push(bx + (gx - bx) * t);
-    out.dashZ.push(bz + (gz - bz) * t);
-  }
-  out.dashHalfLen = Math.max(0.8, span / DOCK_APPROACH_LAN_DASHES * 0.34);
-  // Threshold bar across the lane at the capture outer gate, perpendicular to the axis.
-  out.barX = gx;
-  out.barZ = gz;
-  out.barDX = -az; out.barDZ = ax;
-  out.barHalfLen = halfWidth;
-  out.deckY = 0.35;
+  out.axisX = Math.cos(base);
+  out.axisZ = Math.sin(base);
   out.live = true;
   return out;
 }
@@ -256,67 +219,23 @@ export function writeDockApproachGeometry(out, layout, plan, opts = {}) {
     emitted += 1;
   };
 
-  // --- Gate pair: two crossed vertical cards per post. -----------------------------------
+  // --- Gate pair: one clean vertical card per ring-gap post. The old crossed pair read as a
+  // detached `+` in the void from every angle but the exact approach; a single card tangent to the
+  // ring is the dock's identity mark and nothing else. -----------------------------------------
   const gh = layout.gateY, gw = layout.gateHalfW;
   const glow = clamp01(plan.gateGlow01) * gain;
   if (glow > 0.01) {
     for (let k = 0; k < 2; k++) {
       const gx = layout.gateX[k], gz = layout.gateZ[k];
-      // Card A runs along the corridor axis, card B across it; together they read from any bearing.
-      for (let card = 0; card < 2; card++) {
-        const tx = card === 0 ? layout.axisX : -layout.axisZ;
-        const tz = card === 0 ? layout.axisZ : layout.axisX;
-        emitQuad(
-          gx - tx * gw, 0, gz - tz * gw,
-          gx + tx * gw, 0, gz + tz * gw,
-          gx + tx * gw, gh, gz + tz * gw,
-          gx - tx * gw, gh, gz - tz * gw,
-          glow,
-        );
-      }
-    }
-  }
-
-  // --- Lane dashes: flat on the deck, long axis along the corridor. The walk pulse brightens
-  // the dash nearest walk01 (1 = outer gate) and its neighbours fade out from there. ----------
-  const laneBase = clamp01(plan.laneGlow01) * gain;
-  const walk = clamp01(plan.walk01);
-  const count = layout.dashX.length;
-  if (laneBase > 0.01 && count > 0) {
-    // Dash k sits at fraction (k + 0.5)/count along [inner, outer]; walk01 maps 0..1 onto the
-    // same lane, 0 at the berth end. Fraction-from-berth for dash k:
-    const innerFrac = 0.66;
-    for (let k = 0; k < count; k++) {
-      const frac = innerFrac + (1 - innerFrac) * ((k + 0.5) / count);
-      const dist = Math.abs(frac - walk);
-      const hot = Math.max(0, 1 - dist * count * 1.4);
-      const bright = laneBase + hot * 0.85 * gain;
-      const dx = layout.dashX[k], dz = layout.dashZ[k];
-      const hx = layout.axisX * layout.dashHalfLen, hz = layout.axisZ * layout.dashHalfLen;
-      const px = -layout.axisZ * 0.45, pz = layout.axisX * 0.45;
+      const tx = layout.axisX, tz = layout.axisZ;
       emitQuad(
-        dx - hx - px, layout.deckY, dz - hz - pz,
-        dx + hx - px, layout.deckY, dz + hz - pz,
-        dx + hx + px, layout.deckY, dz + hz + pz,
-        dx - hx + px, layout.deckY, dz - hz + pz,
-        bright,
+        gx - tx * gw, 0, gz - tz * gw,
+        gx + tx * gw, 0, gz + tz * gw,
+        gx + tx * gw, gh, gz + tz * gw,
+        gx - tx * gw, gh, gz - tz * gw,
+        glow,
       );
     }
-  }
-
-  // --- Threshold bar: flat across the lane at the outer gate. -----------------------------
-  const barBright = Math.max(laneBase, clamp01(plan.gateGlow01) * 0.5 * gain);
-  if (barBright > 0.01) {
-    const bx = layout.barX, bz = layout.barZ;
-    const dx = layout.barDX, dz = layout.barDZ;
-    const hw = layout.barHalfLen;
-    emitQuad(
-      bx - dx * hw, layout.deckY, bz - dz * hw,
-      bx + dx * hw, layout.deckY, bz + dz * hw,
-      bx + dx * hw, layout.deckY + 0.06, bz + dz * hw,
-      bx - dx * hw, layout.deckY + 0.06, bz - dz * hw,
-      barBright,
-    );
   }
 
   out.indexCount = emitted * 6;

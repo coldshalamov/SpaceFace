@@ -456,11 +456,30 @@ test('DEMO-ADV-2: a berth run retargeted elsewhere is no longer the opening\'s t
     'docking somewhere else does not retire the run to another station');
 });
 
+test('a finished ride still retires the berth key\'s course on dock', () => {
+  // FRAME-QA-4: the stale "Helios Station · 79 m" course survived a dock on any pilot whose rail
+  // had finished. The E course is the same finished run either way: the pilot is at its berth.
+  const h = bootRail();
+  h.bus.emit('game:started', {});
+  tickRail(h);
+  h.state.onboarding.active = false;
+  h.state.onboarding.finished = true;
+  h.state.nav.waypoint = {
+    kind: 'local', label: 'Helios Station', reason: 'Helios Station',
+    pos: { x: 620, z: 140 }, berthAutopilot: true, berthStationId: 'station_helios',
+  };
+  h.navEmits.length = 0;
+  h.bus.emit('dock:docked', { stationId: 'station_helios' });
+  assert.equal(h.state.nav.waypoint, null, 'the finished berth run is cleared after the rail');
+  assert.deepEqual(h.navEmits, [null], 'and the clear is published');
+});
+
 test('DEMO-ADV-2: the berth key stamps the course it plots', () => {
   const source = readFileSync(new URL('../src/ui/input.js', import.meta.url), 'utf8');
-  const fly = source.slice(source.indexOf('function flyToBerth'), source.indexOf('function flyToBerth') + 1200);
+  const fly = source.slice(source.indexOf('function flyToBerth'), source.indexOf('function flyToBerth') + 1600);
   assert.match(fly, /berthAutopilot: true/, 'the course records that the berth key laid it');
   assert.match(fly, /berthStationId:/, 'and the stable station id it was laid to');
+  assert.match(fly, /berthAnchorFor\(berth, player\)/, 'the fix is the berth gate, not the station centre');
   const world = readFileSync(new URL('../src/systems/world.js', import.meta.url), 'utf8');
   assert.match(world, /payload\.berthAutopilot === true \? \{ berthAutopilot: true \}/,
     'the sim carries the stamp onto the waypoint it builds');

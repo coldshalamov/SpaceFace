@@ -163,8 +163,8 @@ function ringHubManifest(id, stationIds) {
         speedGate: 12,             // wu/s at the berth
       }),
       assist: Object.freeze({
-        kp: 0.9,                   // PD proportional gain (1/s²)
-        kd: 2.2,                   // PD derivative gain (1/s) — overdamped, no ricochet
+        kp: 0.9,                   // approach-speed gain (1/s): the berth asks ≤ dist·kp wu/s
+        kd: 2.2,                   // velocity-servo gain (1/s) — overdamped, no ricochet
         maxAccel: 26,              // wu/s² hard bound — a fraction of player thrust authority
         inputBlend: 0.75,          // assist fades by inputMag*inputBlend; player always blends
       }),
@@ -1109,10 +1109,17 @@ export function corridorStateFor(manifest, entity, pos, vel) {
 }
 
 /**
- * Bounded PD capture assist. Returns a world-space acceleration (wu/s²) or null when no assist is
+ * Bounded capture assist. Returns a world-space acceleration (wu/s²) or null when no assist is
  * owed. Contract (STEP 7): never exceeds maxAccel; acceleration → 0 at the berth; no assist outside
  * the capture volume; player input always blends (assist fades by inputMag*inputBlend, and the
  * impulse is ADDITIVE on the physics membrane — player thrust is never overwritten).
+ *
+ * FRAME-QA-4: this used to add a raw position-spring (`kp * error - kd * v`) that was, from rest
+ * eight wu out, a 5-7 wu/s² launch: the hull crossed a 20 wu berth at 25 wu/s and the dock prompt
+ * dropped before the pilot could press E. It is now a VELOCITY SERVO — the berth asks for a gentle
+ * closing speed that shrinks with distance (tune.kp × distance, capped at 2.4 wu/s) and the
+ * acceleration is the error against that speed. The approach is overdamped, the hull parks on the
+ * berth, and no speed is ever invented near the gate.
  */
 export function computeCaptureAssist(manifest, entity, pos, vel, inputMag = 0) {
   const docking = manifest && manifest.docking;
@@ -1124,21 +1131,27 @@ export function computeCaptureAssist(manifest, entity, pos, vel, inputMag = 0) {
   const tune = docking.assist;
   const ex = state.berth.x - finite(pos.x);
   const ez = state.berth.z - finite(pos.z);
-  // The position pull fades as speed nears the berth gate: capture.speedGate (26) only marks
-  // capturability, so a hull already at dock-legal speed (berth.speedGate 12) is fast enough —
-  // any further pull just pumps it over the gate and forces the envelope brake to fight the
-  // assist back down every tick. The kd damping term is untouched: it still bleeds speed and
-  // holds the lane at the gate. The 2 wu/s band turns the fight into a smooth handoff.
+  const dist = Math.hypot(ex, ez);
   const berthGate = positive(docking.berth && docking.berth.speedGate, 12);
-  const pullFade = clamp((berthGate - 2 - state.speed) / 2, 0, 1);
-  let ax = tune.kp * ex * pullFade - tune.kd * finite(vel && vel.x);
-  let az = tune.kp * ez * pullFade - tune.kd * finite(vel && vel.z);
+  // A hull already moving faster than the berth gate is not owed more speed: it is owed damping.
+  // The servoed closing speed is always well under the gate, so the prompt never has to race it.
+  const closingTarget = state.speed < berthGate - 2
+    ? Math.min(2.4, Math.max(0, dist * tune.kp))
+    : 0;
+  const ux = dist > 1e-6 ? ex / dist : 0;
+  const uz = dist > 1e-6 ? ez / dist : 0;
+  const vx = finite(vel && vel.x);
+  const vz = finite(vel && vel.z);
+  let ax = (ux * closingTarget - vx) * tune.kd;
+  let az = (uz * closingTarget - vz) * tune.kd;
   const mag = Math.hypot(ax, az);
   if (mag > tune.maxAccel) {
     const k = tune.maxAccel / mag;
     ax *= k;
     az *= k;
   }
+  // Parked on the mark: no residual tug, no jitter around the settle point.
+  if (dist <= 0.35 && state.speed <= 0.5) return null;
   const blend = 1 - clamp(finite(inputMag), 0, 1) * tune.inputBlend;
   ax *= blend;
   az *= blend;

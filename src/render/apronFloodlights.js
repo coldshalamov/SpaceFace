@@ -19,9 +19,9 @@
 
 /** Readability cull — the same band the approach beacons read at. */
 export const APRON_FLOOD_MAX_RANGE_WU = 1400;
-/** One mesh, one draw call: 5 quads per station, four docking stations fit with margin. */
+/** One mesh, one draw call: 2 rig quads per station, four docking stations fit with margin. */
 export const APRON_FLOOD_STATION_CAP = 4;
-export const APRON_FLOOD_QUADS_PER_STATION = 5;
+export const APRON_FLOOD_QUADS_PER_STATION = 2;
 export const APRON_FLOOD_VERTICES_PER_QUAD = 5;
 export const APRON_FLOOD_INDICES_PER_QUAD = 12;
 
@@ -29,6 +29,8 @@ export const APRON_FLOOD_INDICES_PER_QUAD = 12;
 export const APRON_FLOOD_PERIOD_S = 3.4;
 export const APRON_FLOOD_REDUCED_PERIOD_MUL = 3;
 export const APRON_FLOOD_FLOOR = 0.2;
+/** Gate-post rigs stand at the ring-gap pylon bearings, like the green approach cards. */
+export const APRON_FLOOD_RIG_SPREAD_DEG = 25;
 
 /** Warm sodium rig; slightly warmer pool wash. */
 export const APRON_FLOOD_RIG_HEX = 0xffd9a0;
@@ -55,8 +57,7 @@ function finite(v, fallback = 0) {
 /**
  * World-space anchors for one station's apron, from the proxy row with the cradle's axis
  * convention (world angle = rot + corridorBearingDeg). Writes caller-owned `out`:
- *   { live, rigX:[2], rigZ:[2], rigY, rigHalfW, padX, padZ, padHalfW,
- *     poolAX, poolAZ, poolBX, poolBZ, poolHalfLen, poolHalfW, axisX, axisZ }
+ *   { live, rigX:[2], rigZ:[2], rigY, rigHalfW, axisX, axisZ }
  */
 export function buildApronFloodLayout(row, out = {}) {
   out.live = false;
@@ -71,44 +72,29 @@ export function buildApronFloodLayout(row, out = {}) {
   const pz = finite(row.pos.z);
   const base = row.rot + row.corridorBearingDeg * (Math.PI / 180);
   const ax = Math.cos(base), az = Math.sin(base);
-  const nx = -az, nz = ax;
-  const bx = finite(row.berth.x, px);
-  const bz = finite(row.berth.z, pz);
-  // Rig pair: standing at the berth-mouth flanks, off the axis.
-  const flank = halfWidth * APRON_FLOOD_RIG_FLANK_FRAC;
-  out.rigX = [bx + nx * flank, bx - nx * flank];
-  out.rigZ = [bz + nz * flank, bz - nz * flank];
+  // Rig pair: two work lights standing on the ring-gap pylon posts, not floating over the open
+  // deck. The old berth-flank position left two sodium cards in the void beside the lane.
+  const gateR = outer * (0.8 / 1.2);
+  const spread = APRON_FLOOD_RIG_SPREAD_DEG * (Math.PI / 180);
+  out.rigX = [px + Math.cos(base - spread) * gateR, px + Math.cos(base + spread) * gateR];
+  out.rigZ = [pz + Math.sin(base - spread) * gateR, pz + Math.sin(base + spread) * gateR];
   out.rigY = Math.max(1.5, APRON_FLOOD_RIG_HEIGHT_FRAC * scale);
   out.rigHalfW = Math.max(0.4, APRON_FLOOD_RIG_HALF_W_FRAC * scale);
-  // Pad pool: the lit landing spot over the berth.
-  out.padX = bx;
-  out.padZ = bz;
-  out.padHalfW = Math.max(1.5, halfWidth * 0.55);
-  // Taxi pools: two elongated quads between the berth and the capture outer gate.
-  const gx = px + ax * outer, gz = pz + az * outer;
-  const span = Math.hypot(gx - bx, gz - bz);
-  out.poolHalfLen = Math.max(0.9, span / 2 * 0.32);
-  out.poolHalfW = Math.max(0.5, halfWidth * 0.34);
-  out.poolAX = bx + (gx - bx) * 0.26;
-  out.poolAZ = bz + (gz - bz) * 0.26;
-  out.poolBX = bx + (gx - bx) * 0.72;
-  out.poolBZ = bz + (gz - bz) * 0.72;
   out.axisX = ax; out.axisZ = az;
   out.live = true;
   return out;
 }
 
 /**
- * One station's apron-light plan for this instant. Pure; writes on `out` (caller-owned):
- * { live, mode, rigGlow01, poolGlow01 }. The apron works when the corridor works: a corridor
- * walking a pilot in or acquiring a capture steps the apron up to working bright; a berthed pad
- * holds steady (occupied pads stay lit); an idle dock sits at the breathing work floor.
+ * One station's apron-light plan for this instant. Pure; writes on `out`:
+ * { live, mode, rigGlow01 }. The apron works when the corridor works: a corridor walking a pilot
+ * in or acquiring a capture steps the apron up to working bright; a berthed pad holds steady
+ * (occupied pads stay lit); an idle dock sits at the breathing work floor.
  */
 export function resolveApronFloodPlan(row, readout, now, reduced = false, out = {}) {
   out.live = false;
   out.mode = 'running';
   out.rigGlow01 = APRON_FLOOD_FLOOR;
-  out.poolGlow01 = APRON_FLOOD_FLOOR * 0.8;
   if (!row || !row.corridor || !row.berth || !row.pos) return out;
   const t = finite(now);
   const phase = apronFloodPhase(row.stationId);
@@ -120,25 +106,21 @@ export function resolveApronFloodPlan(row, readout, now, reduced = false, out = 
 
   out.live = true;
   const floorRig = APRON_FLOOD_FLOOR + 0.3;
-  const floorPool = APRON_FLOOD_FLOOR + 0.08;
   if (corridorPhase === 'berthed') {
     // Occupied pad: the work lights hold steady and bright — someone is parked here.
     out.mode = 'berthed';
     out.rigGlow01 = 0.92;
-    out.poolGlow01 = 0.78;
     return out;
   }
   if (corridorPhase === 'capture' || corridorPhase === 'approach' || corridorPhase === 'corridor') {
     // The apron is working: step the rig up hot over the breathing floor.
     out.mode = 'working';
     out.rigGlow01 = Math.min(1, floorRig + 0.42 + 0.18 * breathe);
-    out.poolGlow01 = Math.min(1, floorPool + 0.5 + 0.12 * breathe);
     return out;
   }
   // Idle dock: the work floor, breathing slowly.
   out.mode = 'running';
   out.rigGlow01 = floorRig + 0.22 * breathe;
-  out.poolGlow01 = floorPool + 0.14 * breathe;
   return out;
 }
 
@@ -213,30 +195,6 @@ export function writeApronFloodGeometry(out, layout, plan, opts = {}) {
         gx + tx * layout.rigHalfW, layout.rigY, gz + tz * layout.rigHalfW,
         gx - tx * layout.rigHalfW, layout.rigY, gz - tz * layout.rigHalfW,
         rig, APRON_FLOOD_RIG_HEX,
-      );
-    }
-  }
-
-  const pool = Math.min(1, plan.poolGlow01) * gain;
-  if (pool > 0.01) {
-    // Two short work-light strips flanking the mouth. The old broad taxi/pad pools read as flat
-    // beige cards over the station; real berth lighting is small, placed, and leaves the hull lit.
-    const nx = -layout.axisZ, nz = layout.axisX;
-    const stripLen = Math.min(3.2, layout.poolHalfLen * 0.32);
-    const stripW = Math.max(0.35, layout.poolHalfW * 0.16);
-    for (const side of [-1, 1]) {
-      const cx = layout.padX + nx * layout.padHalfW * 0.72 * side + layout.axisX * 1.8;
-      const cz = layout.padZ + nz * layout.padHalfW * 0.72 * side + layout.axisZ * 1.8;
-      emitTinted(
-        cx - layout.axisX * stripLen - nx * stripW, APRON_FLOOD_DECK_Y,
-        cz - layout.axisZ * stripLen - nz * stripW,
-        cx + layout.axisX * stripLen - nx * stripW, APRON_FLOOD_DECK_Y,
-        cz + layout.axisZ * stripLen - nz * stripW,
-        cx + layout.axisX * stripLen + nx * stripW, APRON_FLOOD_DECK_Y,
-        cz + layout.axisZ * stripLen + nz * stripW,
-        cx - layout.axisX * stripLen + nx * stripW, APRON_FLOOD_DECK_Y,
-        cz - layout.axisZ * stripLen + nz * stripW,
-        pool, APRON_FLOOD_POOL_HEX, true,
       );
     }
   }

@@ -1,17 +1,15 @@
 // inf-apron-flood — a docking station's apron is a lit PLACE, not a dark mouth.
 //
-// The windows glow (stationNightLights) and the approach speaks holo-green (dockApproachBeacons:
-// the dock's signage), but the apron itself — the deck where ships taxi and park — stood dark.
-// Now a rig pair of warm sodium floodlights stands at the berth-mouth flanks, elongated pools
-// lie along the taxi deck, and the pad diamond holds a lit landing spot. The apron steps up
-// while a corridor works and holds while berthed.
+// The windows glow and the approach speaks holo-green (dockApproachBeacons), but the apron needs
+// its own warm sodium work lights. FRAME-QA-4 moved them onto the ring-gap pylon posts: the old
+// berth-flank cards and the flat beige pad/taxi pools hung over open space and read as detached
+// pillows and bars. Two standing rigs on station structure are the whole layer now.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
   APRON_FLOOD_FLOOR,
   APRON_FLOOD_INDICES_PER_QUAD,
-  APRON_FLOOD_POOL_HEX,
   APRON_FLOOD_QUADS_PER_STATION,
   APRON_FLOOD_RIG_HEX,
   APRON_FLOOD_VERTICES_PER_QUAD,
@@ -34,22 +32,21 @@ function row(overrides = {}) {
   };
 }
 
-test('the layout stands a rig pair flanking the berth mouth and pools down the taxi deck', () => {
+test('the layout stands a rig pair on the ring-gap posts, not over the open berth', () => {
   const layout = buildApronFloodLayout(row());
   assert.equal(layout.live, true);
   // Scale reconstruction: captureOuterRadius = 1.2 x scale -> scale 100; rig height 16, halfW 2.8.
   assert.ok(Math.abs(layout.rigY - 16) < 1e-9);
   assert.ok(Math.abs(layout.rigHalfW - 2.8) < 1e-9);
-  // The rigs sit OFF the axis: their midpoint is the berth, and each is equidistant from it.
+  // Both rigs sit on the ring radius, at the two pylon bearings either side of the corridor axis.
+  const gateR = 120 * (0.8 / 1.2);
+  for (let k = 0; k < 2; k++) {
+    const d = Math.hypot(layout.rigX[k] - 900, layout.rigZ[k] - 200);
+    assert.ok(Math.abs(d - gateR) < 1e-6, `rig ${k} stands on the ring (${d.toFixed(2)} vs ${gateR})`);
+  }
   assert.notEqual(layout.rigX[0], layout.rigX[1], 'the rig pair is a pair');
-  const midX = (layout.rigX[0] + layout.rigX[1]) / 2;
-  const midZ = (layout.rigZ[0] + layout.rigZ[1]) / 2;
-  assert.ok(Math.abs(midX - 1030) < 1e-9 && Math.abs(midZ - 200) < 1e-9, 'the pair straddles the berth mouth');
-  // Pools progress from the berth toward the outer gate on the axis.
-  assert.ok(layout.poolAZ > layout.poolBZ || layout.poolAZ < layout.poolBZ, 'pools sit on the axis');
-  // Pad diamond covers the berth.
-  assert.equal(layout.padX, 1030);
-  assert.equal(layout.padZ, 200);
+  assert.equal(layout.padX, undefined, 'no floating pad diamond');
+  assert.equal(layout.poolAX, undefined, 'no floating taxi pools');
 });
 
 test('an idle dock holds the work floor and breathes on its own phase', () => {
@@ -59,7 +56,6 @@ test('an idle dock holds the work floor and breathes on its own phase', () => {
   assert.equal(a.live, true);
   assert.equal(a.mode, 'running');
   assert.ok(a.rigGlow01 >= APRON_FLOOD_FLOOR, 'the work floor never goes dark');
-  assert.ok(a.poolGlow01 > 0);
   assert.notEqual(a.rigGlow01, b.rigGlow01, 'the idle apron still breathes');
   // Deterministic: same clock, same glow — no wall time.
   assert.equal(a.rigGlow01, resolveApronFloodPlan(r, null, 100, false, {}).rigGlow01);
@@ -81,11 +77,10 @@ test('the apron works when the corridor works, and holds while berthed', () => {
   assert.equal(other.mode, 'running');
 });
 
-test('reduced motion stretches the period and keeps the floors lit', () => {
+test('reduced motion stretches the period and keeps the floor lit', () => {
   const r = row();
   const idle = resolveApronFloodPlan(r, null, 100, true, {});
   assert.ok(idle.rigGlow01 >= APRON_FLOOD_FLOOR);
-  assert.ok(idle.poolGlow01 >= APRON_FLOOD_FLOOR * 0.8 - 1e-9);
   const normal = resolveApronFloodPlan(r, null, 100, false, {});
   assert.notEqual(normal.rigGlow01, idle.rigGlow01, 'reduced motion shifts the clock, never the floor');
 });
@@ -97,18 +92,18 @@ test('missing rows or corridors fail closed — no apron without docking truth',
   assert.equal(buildApronFloodLayout(row({ corridor: { captureOuterRadius: 0, captureHalfWidth: 0 } })).live, false);
 });
 
-test('one station writes rig cards and compact berth-mouth light strips into the shared pool, capped', () => {
+test('one station writes two standing rig cards into the shared pool, capped', () => {
   const out = createApronFloodGeometry();
   assert.equal(out.quadCapacity, APRON_FLOOD_QUADS_PER_STATION * 4);
   const layout = buildApronFloodLayout(row());
   const plan = resolveApronFloodPlan(row(), null, 100, false, {});
   writeApronFloodGeometry(out, layout, plan, { gain: 1, base: 0 });
-  assert.equal(out.indexCount, 4 * APRON_FLOOD_INDICES_PER_QUAD, 'rig x2 + compact mouth strips x2');
+  assert.equal(out.indexCount, 2 * APRON_FLOOD_INDICES_PER_QUAD, 'rig x2, no floor cards');
   // A second station appends; the pool total grows.
-  writeApronFloodGeometry(out, buildApronFloodLayout(row({ stationId: 'st_b', berth: { x: -900, z: -200 } })),
+  writeApronFloodGeometry(out, buildApronFloodLayout(row({ stationId: 'st_b' })),
     resolveApronFloodPlan(row({ stationId: 'st_b' }), null, 100, false, {}),
     { gain: 1, base: out.indexCount / APRON_FLOOD_INDICES_PER_QUAD });
-  assert.equal(out.indexCount, 4 * 2 * APRON_FLOOD_INDICES_PER_QUAD);
+  assert.equal(out.indexCount, 2 * 2 * APRON_FLOOD_INDICES_PER_QUAD);
   // Rig cards are vertical: two corners at y 0, two at rigY.
   const ys = [out.positions[1], out.positions[4], out.positions[7], out.positions[10]];
   assert.deepEqual(ys, [0, 0, layout.rigY, layout.rigY]);
@@ -126,7 +121,7 @@ test('capacity holds: extra stations stop emitting instead of overrunning the po
   assert.ok(base <= out.quadCapacity);
 });
 
-test('the rig tint is warm sodium — a different language from the holo-green lane', () => {
+test('the rig tint is warm sodium — a different language from the holo-green guide', () => {
   const out = createApronFloodGeometry();
   const layout = buildApronFloodLayout(row());
   const plan = resolveApronFloodPlan(row(), null, 100, false, {});
@@ -139,23 +134,6 @@ test('the rig tint is warm sodium — a different language from the holo-green l
   assert.ok(Math.abs(r - cr * bright) < 1e-6);
   assert.ok(Math.abs(g - cg * bright) < 1e-6);
   assert.ok(r > g && g > b);
-});
-
-test('warm berth-mouth strips fade to clear edges at their authored brightness', () => {
-  const out = createApronFloodGeometry();
-  const layout = buildApronFloodLayout(row());
-  const plan = resolveApronFloodPlan(row(), null, 100, false, {});
-  const gain = 0.6;
-  writeApronFloodGeometry(out, layout, plan, { gain });
-  const rgb = (hex, bright) => Float32Array.from([16, 8, 0], shift => ((hex >> shift) & 255) / 255 * bright);
-  const stride = APRON_FLOOD_VERTICES_PER_QUAD * 3;
-  assert.deepEqual(out.colors.slice(12, 15), out.colors.slice(0, 3), 'rig stays uniformly visible');
-  for (const quad of [2, 3]) {
-    const start = quad * stride;
-    assert.deepEqual(out.colors.slice(start, start + 12), new Float32Array(12));
-    assert.deepEqual(out.colors.slice(start + 12, start + 15), rgb(APRON_FLOOD_POOL_HEX, plan.poolGlow01 * gain));
-    const cx = out.positions[start + 12], cz = out.positions[start + 14];
-    assert.ok(Math.hypot(cx - layout.padX, cz - layout.padZ) < layout.padHalfW + 5,
-      'the strip stays at the berth mouth instead of becoming a broad taxi-field quad');
-  }
+  assert.equal(out.colors.slice(APRON_FLOOD_VERTICES_PER_QUAD * 3).reduce((s, v) => s + v, 0) > 0, true,
+    'the second rig card is drawn too');
 });

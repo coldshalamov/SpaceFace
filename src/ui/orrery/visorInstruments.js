@@ -15,9 +15,19 @@ const CSS = `
   text-shadow:0 1px 2px rgb(3 8 12 / .72);
 }
 .orr-cluster--visor::before {
-  content:""; position:absolute; inset:-24px -25px -12px -22px; z-index:-1;
-  background:radial-gradient(ellipse closest-side at 49% 55%, rgb(6 14 23 / .57), rgb(6 14 23 / .25) 64%, transparent),
-    radial-gradient(ellipse at 45% 55%, rgb(6 14 23 / .25), transparent 71%);
+  content:""; position:absolute; inset:-28px -30px -18px -26px; z-index:-1;
+  /* One soft glass seat under the whole instrument: the vitals, the speed dial and the power row.
+     FRAME-QA-4: over sunlit Helios tiles the un-backed white HUD lost contrast. This is a graded
+     plate whose own edges dissolve (mask + radial falloff), never a flat box; the left third is
+     darkest because that is where the type sits, and the key row gets a little extra floor. */
+  background:
+    linear-gradient(180deg, rgb(5 12 19 / .18) 0%, rgb(5 12 19 / .34) 58%, rgb(4 10 17 / .56) 100%),
+    linear-gradient(90deg, rgb(5 12 19 / .64) 0%, rgb(5 12 19 / .44) 52%, rgb(5 12 19 / .18) 82%, transparent 100%),
+    radial-gradient(ellipse 84% 74% at 44% 56%, rgb(4 10 17 / .46), rgb(4 10 17 / .22) 68%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 98% 104% at 42% 58%, #000 0 54%, rgb(0 0 0 / .62) 76%, transparent 100%);
+  mask-image: radial-gradient(ellipse 98% 104% at 42% 58%, #000 0 54%, rgb(0 0 0 / .62) 76%, transparent 100%);
+  border-radius:22px;
+  box-shadow:inset 0 1px 0 rgb(196 228 238 / .055);
 }
 .orr-cluster--visor > svg { display:none; }
 .orr-visor__readouts {

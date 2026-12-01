@@ -693,6 +693,10 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     if (!tag || !entity) return;
     const player = state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(state.playerId) : null;
+    // Your own hull never wears a hover card. The picker already refuses it; this second gate
+    // covers fixture/legacy paths and the autopilot frame where the camera holds the ship under
+    // the resting cursor ("Hitch / Ship · You · 0 m" over your own tug, FRAME-QA-4 row 6).
+    if (player && entity.id === player.id) { tag.el.hidden = true; return; }
     const ob = state.onboarding;
     const workpoint = ob?.active && !ob.finished && ob.beatDoneAt?.seam == null
       ? resolvePlottedSeamWorkpoint(state) || state.nav?.waypoint : null;

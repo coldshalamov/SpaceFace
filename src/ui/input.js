@@ -32,7 +32,7 @@ import { activeAuthoredRace } from '../systems/racingSteer.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import { contextUiAllowed, inputContextFor } from '../data/inputContexts.js';
 import { nearestSwarmFloorPad, swarmFloorPadQuote, SWARM_FLOOR_ARM_REQUEST } from '../data/swarmFloor.js';
-import { berthOfferStation, isDockableStation, stationDisplayName } from './berthOffer.js';
+import { berthOfferStation, berthAnchorFor, isDockableStation, stationDisplayName } from './berthOffer.js';
 
 const DRILL_MASSLINE_DEF_IDS = new Set(['tether_standard', 'attachment_massline']);
 
@@ -414,7 +414,13 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // berthAutopilot marks the course as this key's, berthStationId is the stable station id that
     // survives the autopilot dropping its live target bind on arrival. world carries both onto
     // state.nav.waypoint; a course the pilot plots through the chart or the radar has neither.
-    bus.emit('ui:setCourse', { pos: { x: berth.pos.x, z: berth.pos.z }, targetEntityId: berth.id,
+    // The fix is the hull's own BERTH gate, never the station centre: the same anchor the E chip
+    // and the objective measure to (berthAnchorFor). Plotting to the centre quoted "← 79 m" while
+    // the tug sat inside a 20 m dock gate.
+    const player = state.entities && typeof state.entities.get === 'function'
+      ? state.entities.get(state.playerId) : null;
+    const fix = berthAnchorFor(berth, player) || berth.pos;
+    bus.emit('ui:setCourse', { pos: { x: fix.x, z: fix.z }, targetEntityId: berth.id,
       label: stationDisplayName(berth), waypointKind: 'local', autopilot: true,
       berthAutopilot: true, berthStationId: (berth.data && (berth.data.stationId || berth.data.id)) || berth.id });
     // No toast: the flight-mode chip by the speed dial names the autopilot for as long as it flies

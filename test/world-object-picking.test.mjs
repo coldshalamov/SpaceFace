@@ -31,8 +31,8 @@ function bodyRoot(x, z, size = 10) {
   return { root, mesh };
 }
 
-function makePicker(entities, extraMeshes) {
-  const state = { entities, entityList: [...entities.values()], nextEntityId: 1000 };
+function makePicker(entities, extraMeshes, playerId = null) {
+  const state = { entities, entityList: [...entities.values()], nextEntityId: 1000, playerId };
   const meshes = extraMeshes || new Map();
   const picker = createWorldObjectPicker({
     state,
@@ -42,6 +42,22 @@ function makePicker(entities, extraMeshes) {
   });
   return { state, meshes, picker };
 }
+
+test('the player hull never picks: no self hover card, no self target', () => {
+  const player = { id: 7, type: 'ship', alive: true, pos: { x: 0, z: 0 }, data: {} };
+  const rock = { id: 8, type: 'asteroid', alive: true, pos: { x: 12, z: 0 }, data: {} };
+  const entities = new Map([[player.id, player], [rock.id, rock]]);
+  const playerRoot = bodyRoot(0, 0, 20);
+  const rockRoot = bodyRoot(12, 0, 20);
+  const meshes = new Map([[player.id, playerRoot.root], [rock.id, rockRoot.root]]);
+  const { picker } = makePicker(entities, meshes, player.id);
+
+  // The player fills the centre of the frame under the cursor. A neighbour rock sits beside it.
+  assert.equal(picker.pick(VP.width / 2, VP.height / 2), null,
+    'the cursor over your own hull must not pick it');
+  const rockHit = picker.pick(VP.width / 2 + 110, VP.height / 2);
+  assert.ok(rockHit && rockHit.entity.id === rock.id, 'another body under the cursor still picks');
+});
 
 test('exact cursor ray picks the body entity under it', () => {
   const rock = { id: 42, type: 'asteroid', alive: true, pos: { x: 0, z: 0 }, data: {} };

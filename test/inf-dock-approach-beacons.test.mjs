@@ -1,12 +1,10 @@
 // inf-dock-approach-beacons — the station says where its dock is and whether it is open.
 //
-// Two rings out, a docking station was dark about its own approach: the authored ring-gap pylons
-// carried generic nav blinkers (same rhythm as every other hull light, silent about dock state),
-// and the berth pad hologram only fades in inside the far-quiet band. Now every station that
-// publishes a docking proxy row carries a gate pair + inbound lane + threshold bar in the
-// cradle's holo-green language, and the read is the same dockingCorridor truth the pad consumes:
-// calm green when open, an inbound walking pulse while your corridor works it, the
-// anti-collision double-flash on capture, a steady hold when you are berthed.
+// A docking station's approach reads as ONE clean guide: a single vertical light card on each
+// ring-gap pylon post, in the cradle's holo-green language. FRAME-QA-4 retired the old cloud of
+// lane dashes, threshold bar and crossed cards: seen from the ordinary approach they were a row of
+// detached green bars and `+` marks floating over empty space beside the berth. The gate pair is
+// anchored to the ring posts, so nothing in this layer floats free.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -14,7 +12,6 @@ import test from 'node:test';
 import {
   DOCK_APPROACH_COLORS,
   DOCK_APPROACH_FLOOR,
-  DOCK_APPROACH_LAN_DASHES,
   DOCK_APPROACH_QUADS,
   DOCK_APPROACH_STATION_CAP,
   buildDockApproachLayout,
@@ -37,14 +34,13 @@ const ROW = {
   corridor: { mouthRadius: 121.5, captureOuterRadius: 108, captureHalfWidth: 37.8 },
 };
 
-test('a dock nobody is working runs calm green with a lit floor, never dark', () => {
+test('a dock nobody is working runs calm green with a lit pair, never dark', () => {
   let min = 2, max = 0;
   for (let t = 0; t < 9; t += 0.05) {
     const plan = resolveDockApproachPlan(ROW, null, t, false, {});
     assert.equal(plan.mode, 'running');
     assert.equal(plan.colorHex, DOCK_APPROACH_COLORS.running);
     assert.ok(plan.gateGlow01 >= DOCK_APPROACH_FLOOR, 'the gate pair never reads as a dead light');
-    assert.ok(plan.laneGlow01 >= DOCK_APPROACH_FLOOR, 'the lane never goes fully dark');
     min = Math.min(min, plan.gateGlow01);
     max = Math.max(max, plan.gateGlow01);
   }
@@ -56,37 +52,11 @@ test('another station being engaged leaves this dock in its calm running read', 
   assert.equal(plan.mode, 'running');
 });
 
-test('your own approach walks the lane inward from the outer gate to the berth', () => {
-  const readout = { stationId: 'helios', phase: 'approach' };
-  // Sample the walk phase across one period; it must run from near the gate toward the berth.
-  const seen = [];
-  for (let t = 0; t < 2.6; t += 0.05) {
-    const plan = resolveDockApproachPlan(ROW, readout, t, false, {});
-    assert.equal(plan.mode, 'guide');
-    seen.push(plan.walk01);
-  }
-  assert.ok(Math.max(...seen) > 0.9, 'the walk starts at the outer gate');
-  assert.ok(Math.min(...seen) < 0.15, 'the walk reaches the berth end of the lane');
-  // Monotone within one cycle: each new sample never jumps back toward the gate by much.
-  let wraps = 0;
-  for (let i = 1; i < seen.length; i++) {
-    if (seen[i] > seen[i - 1] + 0.2) wraps += 1;
-  }
-  assert.ok(wraps <= 1, `one walk period wraps once (saw ${wraps} jumps)`);
-});
-
-test('corridor phase walks the lane faster than the approach phase', () => {
-  const sweep = (phase) => {
-    let jumps = 0;
-    let prev = null;
-    for (let t = 0; t < 3; t += 0.02) {
-      const w = resolveDockApproachPlan(ROW, { stationId: 'helios', phase }, t, false, {}).walk01;
-      if (prev != null && w > prev + 0.2) jumps += 1;
-      prev = w;
-    }
-    return jumps;
-  };
-  assert.ok(sweep('corridor') > sweep('approach'), 'a working corridor walks its lane faster');
+test('your own approach lifts the pair to the guide read', () => {
+  const plan = resolveDockApproachPlan(ROW, { stationId: 'helios', phase: 'approach' }, 1.2, false, {});
+  assert.equal(plan.mode, 'guide');
+  assert.equal(plan.colorHex, DOCK_APPROACH_COLORS.guide);
+  assert.ok(plan.gateGlow01 > DOCK_APPROACH_FLOOR + 0.4, 'a working dock is brighter than idle');
 });
 
 test('capture runs the anti-collision double-flash at the gate pair', () => {
@@ -105,20 +75,18 @@ test('capture runs the anti-collision double-flash at the gate pair', () => {
   assert.ok(peaks >= 4, `capture flashes in pairs (saw ${peaks} peaks over 2.2 s)`);
 });
 
-test('berthed holds steady — no walk, no flicker, a lit lane', () => {
+test('berthed holds steady — no flicker', () => {
   const readout = { stationId: 'helios', phase: 'berthed' };
   const glows = new Set();
   for (let t = 0; t < 5; t += 0.1) {
     const plan = resolveDockApproachPlan(ROW, readout, t, false, {});
     assert.equal(plan.mode, 'berthed');
-    assert.equal(plan.walk01, 0);
     glows.add(plan.gateGlow01.toFixed(4));
-    assert.ok(plan.laneGlow01 >= 0.4, 'the lane holds lit under the berthed ship');
   }
   assert.equal(glows.size, 1, 'the held pair does not flicker');
 });
 
-test('reduced motion stretches the flash and the walk; it never silences them', () => {
+test('reduced motion stretches the flash; it never silences it', () => {
   const countGatePeaks = (readout, reduced) => {
     let peaks = 0, inPulse = false;
     for (let t = 0; t < 6; t += 0.01) {
@@ -133,20 +101,10 @@ test('reduced motion stretches the flash and the walk; it never silences them', 
   const reduced = countGatePeaks(capture, true);
   assert.ok(reduced < full / 2, `reduced stretches the flash (full ${full}, reduced ${reduced})`);
   assert.ok(reduced >= 2, 'slowed, never silenced');
-  // The calm dock under reduced motion keeps its floor across a whole stretched period.
   for (let t = 0; t < 12; t += 0.05) {
     const plan = resolveDockApproachPlan(ROW, null, t, true, {});
     assert.ok(plan.gateGlow01 >= DOCK_APPROACH_FLOOR);
-    assert.ok(plan.laneGlow01 >= DOCK_APPROACH_FLOOR);
   }
-  // The inbound walk still runs, just slower: it completes within a stretched period.
-  let sawStart = false, sawEnd = false;
-  for (let t = 0; t < 8; t += 0.05) {
-    const w = resolveDockApproachPlan(ROW, { stationId: 'helios', phase: 'approach' }, t, true, {}).walk01;
-    if (w > 0.9) sawStart = true;
-    if (w < 0.15) sawEnd = true;
-  }
-  assert.ok(sawStart && sawEnd, 'the slowed walk still leads the pilot in');
 });
 
 test('plans are deterministic off station id and sim time, and stations de-phase', () => {
@@ -157,7 +115,7 @@ test('plans are deterministic off station id and sim time, and stations de-phase
   assert.notEqual(dockApproachPhase('helios'), dockApproachPhase('vesta'));
 });
 
-test('the layout sits on the corridor axis with the cradle axis convention', () => {
+test('the gate pair stands on the ring-gap posts, with the cradle axis convention', () => {
   const layout = buildDockApproachLayout(ROW, {});
   assert.ok(layout.live);
   const base = ROW.rot + ROW.corridorBearingDeg * Math.PI / 180;
@@ -168,21 +126,9 @@ test('the layout sits on the corridor axis with the cradle axis convention', () 
     assert.ok(Math.abs(layout.gateX[k] - (ROW.pos.x + Math.cos(a) * gateR)) < 1e-9);
     assert.ok(Math.abs(layout.gateZ[k] - (ROW.pos.z + Math.sin(a) * gateR)) < 1e-9);
   }
-  // Dashes ride the axis between the berth and the outer gate.
-  assert.equal(layout.dashX.length, DOCK_APPROACH_LAN_DASHES);
-  const ax = Math.cos(base), az = Math.sin(base);
-  for (let k = 0; k < layout.dashX.length; k++) {
-    const dx = layout.dashX[k] - ROW.berth.x;
-    const dz = layout.dashZ[k] - ROW.berth.z;
-    const along = dx * ax + dz * az;
-    const lateral = Math.abs(dx * -az + dz * ax);
-    assert.ok(along > 0 && along < ROW.corridor.captureOuterRadius - 64.8, `dash ${k} sits on the lane (along ${along.toFixed(1)})`);
-    assert.ok(lateral < 0.01, `dash ${k} is on the axis (lateral ${lateral.toExponential(1)})`);
-  }
-  // The threshold bar crosses the lane at the outer gate, perpendicular to the axis.
-  const bx = layout.barX - ROW.pos.x, bz = layout.barZ - ROW.pos.z;
-  assert.ok(Math.abs(bx * ax + bz * az - ROW.corridor.captureOuterRadius) < 1e-6);
-  assert.ok(Math.abs(layout.barDX * ax + layout.barDZ * az) < 1e-9, 'the bar runs across the lane');
+  // There is no lane or threshold furniture: the layout carries only the pair and its axis.
+  assert.equal(layout.dashX, undefined, 'no floating lane dashes');
+  assert.equal(layout.barX, undefined, 'no floating threshold bar');
 });
 
 test('rows without docking truth carry no beacons', () => {
@@ -197,7 +143,7 @@ test('rows without docking truth carry no beacons', () => {
   assert.equal(plan.live, false);
 });
 
-test('one pool draws every station within the quad budget; cards stand, dashes lie flat', () => {
+test('one pool draws every station within the quad budget; every card stands', () => {
   const scratch = createDockApproachGeometry();
   const rows = [ROW, { ...ROW, stationId: 'vesta', rot: 1.1, corridorBearingDeg: 20 }];
   const readout = { stationId: 'vesta', phase: 'capture' };
@@ -209,30 +155,24 @@ test('one pool draws every station within the quad budget; cards stand, dashes l
     base = scratch.indexCount / 6;
   }
   const quads = scratch.indexCount / 6;
-  assert.ok(quads > 11 && quads <= DOCK_APPROACH_QUADS, `both stations drew (${quads} quads)`);
-  assert.ok(quads <= 22, 'each station stays within its 11-quad budget');
+  assert.equal(quads, 4, `two stations × one card per gate post (got ${quads})`);
+  assert.ok(quads <= DOCK_APPROACH_QUADS, 'both stations fit the pool');
   for (let v = 0; v < (scratch.indexCount / 6) * 4; v++) {
     const o = v * 3;
     assert.ok(Number.isFinite(scratch.positions[o]), 'no NaN positions reach the mesh');
   }
-  // Gate cards are vertical (a tall y span per quad); deck dashes and the threshold lip hold
-  // near-deck height.
-  let verticals = 0, flats = 0;
   for (let q = 0; q < quads; q++) {
     const ys = [0, 3, 6, 9].map((i) => scratch.positions[q * 12 + i + 1]);
-    const span = Math.max(...ys) - Math.min(...ys);
-    if (span > 1) verticals++; else flats++;
+    assert.ok(Math.max(...ys) - Math.min(...ys) > 1, 'every card is a standing vertical marker');
   }
-  assert.ok(verticals === 8, `two stations × gate pair × two crossed cards stand up (got ${verticals})`);
-  assert.ok(flats === quads - verticals, 'the lane and threshold dressing lies flat on the deck');
 });
 
 test('an exhausted pool stops emitting instead of overrunning the buffers', () => {
-  const tight = createDockApproachGeometry(16);
+  const tight = createDockApproachGeometry(2);
   const layout = buildDockApproachLayout(ROW, {});
   const plan = resolveDockApproachPlan(ROW, null, 1, false, {});
   writeDockApproachGeometry(tight, layout, plan, { gain: 1 });
-  assert.ok(tight.indexCount / 6 <= 16, 'emits stop at the capacity');
+  assert.ok(tight.indexCount / 6 <= 2, 'emits stop at the capacity');
   assert.ok(tight.indexCount > 0);
 });
 
@@ -259,7 +199,7 @@ test('the live owner is wired: one mesh, one frame walk, the cradle readout as i
 test('the station cap and quad budget are bounded for one draw call', () => {
   assert.ok(DOCK_APPROACH_STATION_CAP >= 1 && DOCK_APPROACH_STATION_CAP <= 6,
     'a handful of docking stations per sector is the honest population');
-  assert.ok(DOCK_APPROACH_QUADS >= DOCK_APPROACH_STATION_CAP * 11,
+  assert.ok(DOCK_APPROACH_QUADS >= DOCK_APPROACH_STATION_CAP * 2,
     'the pool fits every capped station full budget');
-  assert.ok(DOCK_APPROACH_QUADS <= 96, 'the pool stays a single small draw');
+  assert.ok(DOCK_APPROACH_QUADS <= 32, 'the pool stays a single small draw');
 });

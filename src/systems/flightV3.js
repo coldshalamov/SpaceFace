@@ -104,8 +104,15 @@ const AUTOPILOT_STALL_PROGRESS = 12;
 // creepCap below). The dock-envelope brake has to open under that ceiling or the two laws meet
 // exactly at the gate and the hull hovers on it instead of docking (DEMO-BERTH-1).
 const AUTOPILOT_BERTH_BRAKE_FRACTION = 0.8;
-// Arrive INSIDE a berth's dock gate, not on it. See resolveAutopilotArrivalRadius.
+// Arrive INSIDE a berth's dock gate, not on it. See resolveAutopilotArrivalRadius. The old 0.85
+// kept the hull off the deck; the hold below still parks it, gate up, so the same gate margin is
+// the right place to stop — deeper terminal aims made the approach lap the station.
 const AUTOPILOT_BERTH_ARRIVAL_FRACTION = 0.85;
+// A berth hand-back means a PARKED hull: the computer counter-burns inside the gate until the
+// residual drift is this small, then lets go. Releasing at the old 11 wu/s arrival threshold left
+// the tug coasting out of the 20 wu prompt before the pilot could press E (FRAME-QA-4: "Autopilot
+// arrived", then 79 m short with the ring wall against the hull). The dock gate stays live.
+const AUTOPILOT_BERTH_SETTLE_SPEED = 1.2;
 
 // MASSLINE flight-lane handoff. A sling tag does not grant speed: it only tells the assisted
 // governor that the current overspeed came from an external physics verb, so the governor may
@@ -249,6 +256,23 @@ export const flightV3 = {
         this._setFlightMode('manual', 'load');
       });
       this.bus.on('game:started', () => { this._clearAngularIntent(); this._masslineSlingUntil = 0; this._dashEarnedUntil = 0; this._launchEarnedUntil = 0; this._launchProvenanceKey = null; this._clearSwingCommit(); this._resetSweptHullLatch(); this._sanitizeAllRuntime(); this._cancelPlayerBoostOnRestore(); this._setFlightMode('manual', 'new-game'); });
+      // A berthed hold is a live command that must end with the berth: E opens the station, and
+      // the next undock is the pilot's own flight, never a lingering park servo.
+      this.bus.on('dock:docked', () => {
+        const st = this.state;
+        if (!st || !st.nav || !st.nav.autopilot) return;
+        stopAutopilot(this, st, 'docked');
+        // The hold's last counter-thrust packet must not survive the station screen: on undock
+        // the pilot would leave with a stick already pressed.
+        if (st.input) {
+          st.input.moveX = 0;
+          st.input.moveZ = 0;
+          st.input.turnIntent = 0;
+          st.input.boost = false;
+          st.input.brake = false;
+          if (st.input.actions) st.input.actions.brake = false;
+        }
+      });
       this.bus.on('well:fling', (payload) => {
         const id = this.state && this.state.playerId;
         if (id == null || !payload) return;
@@ -1597,6 +1621,29 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
     return { active: true, input: held, telemetry: { dist, arrivalRadius, status: 'arrived', target } };
   }
   if (!perimeterLeg && dist <= arrivalRadius && speed < 11) {
+    // A manifest berth is not a fly-past: the gate is a 20 wu disc with a 12 wu/s entry gate, and
+    // handing the hull back while it still carries way means it coasts straight through the disc
+    // before the pilot's E lands. The flight computer therefore KEEPS the conn at the berth and
+    // counter-burns to a parked hover — the prompt is up and the hull is still. The hold ends on
+    // E (dock:docked), a steering input, or the brake; it never silently releases the ship into the
+    // capture tug's hands. FRAME-QA-4: the old release at the gate edge left the tug at 79 m with
+    // the ring wall against its flank and no prompt.
+    if (target && target.dockingStage === 'berth') {
+      const settled = speed <= AUTOPILOT_BERTH_SETTLE_SPEED;
+      const status = settled ? 'arrived' : 'braking';
+      if (status !== autopilot.status) {
+        autopilot.status = status;
+        host?.bus?.emit('nav:autopilot', autopilot);
+      }
+      if (settled && !autopilot.berthHolding) {
+        autopilot.berthHolding = true;
+        host?.bus?.emit('toast', { text: 'Autopilot arrived', kind: 'good', ttl: 2 });
+      }
+      const counter = counterVelocityInput(entity);
+      const held = { ...input, ...counter, turn: 0, boost: false, brake: true };
+      syncAutopilotInput(state, held, { dist, arrivalRadius, braking: true, avoiding: false, target, status });
+      return { active: true, input: held, telemetry: { dist, arrivalRadius, status, target } };
+    }
     stopAutopilot(host, state, 'arrived');
     const arrivedInput = { ...input, throttle: 0, strafe: 0, turn: 0, boost: false, brake: false };
     syncAutopilotInput(state, arrivedInput, { dist, arrivalRadius, braking: false, avoiding: false, target, status: 'arrived' });
@@ -1949,6 +1996,7 @@ function stopAutopilot(host, state, reason) {
   autopilot.brakeSettled = false;
   autopilot.brakeHold = false;
   autopilot.arrivalHolding = false;
+  autopilot.berthHolding = false;
   autopilot._stallTicks = 0;
   autopilot._backoutTicks = 0;
   autopilot._stallDist0 = null;
@@ -2029,13 +2077,14 @@ export function computeAutopilotGuidance(state, player, target, distance, arriva
   let steerX = baseX;
   let steerZ = baseZ;
   let avoiding = false;
-  // While geometrically inside the lane, the manifest corridor is the authored collision-free
-  // path: lateral dodging inside it is what steers the hull across a spar or ring primitive and
-  // gets it expelled back out of the dock envelope at speed. The lock must NOT arm on proximity
-  // alone — a hull near the mouth but off-axis still needs traffic avoidance, and holding the
-  // berth line from off-lane is what drives it through structure.
-  const berthLaneLocked = target && target.dockingProxyId && target.dockingStage === 'berth'
-    && target.corridorInLane === true;
+  // A committed terminal berth stage holds the authored lane: the manifest corridor is the
+  // collision-free path, and lateral dodging inside it is what steers the hull across a spar or
+  // ring primitive and gets it expelled from the dock envelope. The stage only arms when the hull
+  // is in the corridor/capture lane or aligned on the berth line, so the lock cannot arm on bare
+  // proximity; a hull near the mouth but off-axis still gets traffic avoidance until then. The old
+  // `corridorInLane` gate released the lock as the hull crossed the berth — exactly where the park
+  // now happens — which is how a terminal run could lap the station instead of stopping.
+  const berthLaneLocked = !!(target && target.dockingProxyId && target.dockingStage === 'berth');
   const maxProjection = berthLaneLocked ? 0 : Math.max(0, Math.min(distance - arrivalRadius, lookAhead));
   let trafficHold = null;
   if (maxProjection > 0) {

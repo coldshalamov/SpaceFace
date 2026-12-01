@@ -443,6 +443,11 @@ export function createWorldObjectPicker(env) {
       if (!root || !rootPresented(root)) return;
       const entity = resolveWorldPresentationEntity(state, id);
       if (!isSelectableWorldObject(entity)) return;
+      // Your own hull is not a world object to inspect. The chase camera holds the player near
+      // screen centre, so a cursor resting there picked the ship and parked an enemy-style
+      // "Ship · You · 0 m" tag on it through the whole approach (FRAME-QA-4 row 6). The hull
+      // stays drawn; it simply never owns a hover card or a target lock.
+      if (entity && entity.id === state.playerId) return;
       // Envelope reject: the drawn cull sphere is XZ-only — a leaf high on +Y or
       // past the pad overhangs it — so the reject bound unions the cull radius
       // with the root's measured leaf reach (root-local reach x world scale).
