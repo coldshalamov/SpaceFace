@@ -64,6 +64,7 @@ QUEUED (packet written, seat assigned) · RECORDED (idea kept for later; no seat
 | 35 | OpenCode Go (DeepSeek) has a huge unused allowance — use it much more | more concurrent deepseek lanes; Claude subagents only for what needs them | lead | IN PROGRESS (4 deepseek lanes at once: LOAD-2, RED-TESTS-1, TRAITS-UI-1, TEXTURE-LATE-1) |
 | 36 | HungerG is no longer free (released as Step5) — stop using it; DeepSeek has ~5x the usage | fleet roster; memory | lead | DONE (retired) |
 | 37 | Objects show reflective gold, then their textures blip in: textures arrive after the model (late, not on time) | TEXTURE-LATE-1 325adc3a9d (measure texture lateness as a gate line; nothing drawn before its textures are ready) | deepseek | IN PROGRESS |
+| 38 | (lead, from ZCode's frame review of 54 frames) see-through player ship, garbled job headline, toast pile-ups, magenta blob, stacked labels, white/gold untextured masses, dock dim stuck, slack tether invisible | FRAME-QA-1 report; VISUAL-DEFECTS-1 + UI-DECLUTTER-1 32a6bb5aad; FRAME-QA-2 re-check | deepseek ×2, zcode | IN PROGRESS |
 
 ## How the lead keeps this honest
 - Update this table at every landing; record a new direction here before acting on it.
