@@ -43,7 +43,7 @@ import {
 import { applyAccessibility } from './ui/accessibility.js';
 import { onUiFrame } from './ui/uiFrameClock.js';
 import { ensureStylesheet as ensureStationStylesheet } from './ui/station/stationStyles.js';
-import { createLoadingPresenter } from './ui/loadingPresenter.js';
+import { createLoadingPresenter, systemsOnlineDetail } from './ui/loadingPresenter.js';
 import { mountStartupReportControl } from './ui/startupReportControl.js';
 import { registerToastAction } from './ui/toastAction.js';
 import { installSlowFrameOffer, SLOW_OFFER_ACTION_ID } from './render/slowFrameOffer.js';
@@ -272,7 +272,7 @@ async function boot() {
       onProgress({ completed, total }) {
         bus.emit('game:loadingProgress', {
           id: 'boot-systems', progress: .20 + .72 * (total ? completed / total : 1), ceiling: .94,
-          label: 'Starting flight systems', detail: `${completed} of ${total} online`,
+          label: 'Starting flight systems', detail: systemsOnlineDetail(completed, total),
         });
       },
     });

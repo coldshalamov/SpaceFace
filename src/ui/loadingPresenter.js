@@ -140,6 +140,16 @@ export function plainStageLabel(stage) {
   if (PLAIN_STAGE_LABELS[id]) return PLAIN_STAGE_LABELS[id];
   return id.startsWith('boot-') ? 'Getting ready' : 'Getting the ship ready';
 }
+
+/** Boot systems count. A finished count is a verdict, not "11 of 11" beside a 90 % bar: the bar
+ *  is still easing into its stage band, and the count must not claim a completion the bar denies. */
+export function systemsOnlineDetail(completed, total) {
+  const done = Math.max(0, Math.floor(Number(completed) || 0));
+  const all = Math.max(0, Math.floor(Number(total) || 0));
+  if (all > 0 && done >= all) return 'All systems online';
+  if (all > 0) return `${done} of ${all} online`;
+  return 'Starting flight systems';
+}
 // Counted sub-work in player words: the detail line names the pass running and how much of it is
 // done, so a long gate reads as progress rather than a hang (packet DEMO-LOAD-1). cook-step
 // receipts carry no total — they arrive as warm-up milestones instead.
@@ -174,7 +184,9 @@ export function plainCookWords(step) {
   for (const [needle, words] of COOK_STEP_WORDS) {
     if (name.includes(needle)) return words;
   }
-  return 'Preparing the scene';
+  // No second stage label. An unknown cook step used to print "Preparing the scene" under a
+  // stage that already said "Lighting the scene"; two vague sentences read as two stages.
+  return '';
 }
 export function plainWorkDetail(receipt, work) {
   if (!receipt) return '';
@@ -605,7 +617,16 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       ring?.report({ ...activeStage, progress: current.progress });
       if (detail && (current.total > 0 || current.milestones > 0)) {
         const words = plainWorkDetail(latest, current);
-        if (words && detail.textContent !== words) detail.textContent = words;
+        if (words) {
+          if (detail.textContent !== words) detail.textContent = words;
+        } else {
+          // An unnamed step says nothing rather than a second vague stage under the bar. Only a
+          // line this path owns is cleared; an authored stage detail stays.
+          const currentLine = String(detail.textContent || '');
+          const workOwned = currentLine === 'Preparing the scene'
+            || COOK_STEP_WORDS.some(([, wordsForStep]) => wordsForStep === currentLine);
+          if (workOwned) detail.textContent = '';
+        }
       }
     }, 80);
   });
