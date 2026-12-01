@@ -10,6 +10,7 @@
 import { simulateCrucibleSwarm } from './lib/bench/crucibleBench.mjs';
 import { SWARM_ARCADE_SEEDS } from '../src/data/swarmLadder.js';
 import { SWARM_SPAWN_CAP } from '../src/data/swarmMode.js';
+import { swarmTwistFor } from '../src/data/swarmTwists.js';
 
 const arg = (name, fallback) => {
   const prefix = `--${name}=`;
@@ -84,6 +85,7 @@ for (const wave of ROUNDS) {
   diag.castSeen = [...castSeen].sort();
   const row = {
     round: wave,
+    twist: swarmTwistFor(wave, ARENA)?.id || null,
     peak,
     mean: samples ? Number((sum / samples).toFixed(2)) : 0,
     alivePerSecond: perSecond.map((n) => (Number.isFinite(n) ? n : 0)),
@@ -97,6 +99,7 @@ for (const wave of ROUNDS) {
   if (!JSON_OUT) {
     console.log(`round ${wave}: peak ${row.peak} mean ${row.mean} overGate ${overGate.length ? overGate.join(',') : 'none'}`
       + ` (${row.stopReason}, ${row.wallMs} ms)`);
+    console.log(`  twist ${row.twist || '-'}`);
     console.log(`  alive/s ${row.alivePerSecond.join(' ')}`);
     console.log(`  cast ${diag.castSeen.join(' ')}`);
     if (wave === 16) console.log(`  lane dirs ${diag.departureDirs.join(' ')}`);
