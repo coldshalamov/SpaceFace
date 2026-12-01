@@ -111,7 +111,8 @@ export class PerceptionMemory {
     // beyond this frame's unique keys, every remembered contact was seen and there is nothing to
     // age out; avoid a second full contact walk on the common stable-frame path.
     if (memory.contacts.size > (useTick ? seenCount : seen.size)) {
-      for (const [key, contact] of memory.contacts) {
+      for (const key of memory.contacts.keys()) {
+        const contact = memory.contacts.get(key);
         if (useTick ? contact.lastSeenTick === normalized.tick : seen.has(key)) continue;
         // Cold dressing is a current physical obstacle, not a last-known target.
         // Absence also includes leaving the current query; the next live frame
@@ -187,11 +188,7 @@ export class PerceptionMemory {
       }));
     }
     if (freeze === Object.freeze) {
-      contacts.sort((a, b) => {
-        const ak = `${a.kind}|${stableId(a.id)}`;
-        const bk = `${b.kind}|${stableId(b.id)}`;
-        return ak < bk ? -1 : (ak > bk ? 1 : 0);
-      });
+      contacts.sort(comparePerceptionContacts);
     }
     return freeze({
       tick: now,
@@ -402,6 +399,12 @@ export function suppressDefeatedLock(contacts, lineage) {
     out.push(contact);
   }
   return out;
+}
+
+function comparePerceptionContacts(a, b) {
+  const ak = `${a.kind}|${stableId(a.id)}`;
+  const bk = `${b.kind}|${stableId(b.id)}`;
+  return ak < bk ? -1 : (ak > bk ? 1 : 0);
 }
 
 function idSort(a, b) {

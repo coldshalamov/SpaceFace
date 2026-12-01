@@ -83,6 +83,7 @@ const ATTACHMENT_DEF_BY_ID = new Map(ATTACHMENT_DEFS.map((row) => [row.id, row])
 const SOLID_TAGS = Object.freeze(['solid']);
 const COLD_DRESSING_TAGS = Object.freeze(['cold_dressing', 'solid']);
 const EMPTY_SUBSYSTEM_FRACTIONS = Object.freeze({});
+const LIVE_VIEW_OPTIONS = Object.freeze({ freezeResults: false });
 const CAPABILITY_DEPENDENCIES = Object.freeze({
   drive: Object.freeze(['drive']),
   weapon: Object.freeze(['weapon']),
@@ -110,6 +111,8 @@ export const aiPorts = {
     this._heldManeuvers = new Map();
     this._capabilityCacheTick = -1;
     this._capabilityCache = new Map();
+    this._capabilityScratchFrames = [];
+    this._capabilityScratchDepth = 0;
     this._tagCacheTick = -1;
     this._tagCache = new Map();
     this._subsystemFractionCacheTick = -1;
@@ -136,6 +139,7 @@ export const aiPorts = {
     this._liveSensorBatchRequests = [];
     this._liveSensorBatchEntries = [];
     this._liveSensorBatchEntryCount = 0;
+    this._liveSensorOptionsDepth = 0;
     this._pendingFlushScratch = [];
     this._rosterCandidateScratch = [];
     this._rosterSquadsScratch = new Map();
@@ -165,7 +169,7 @@ export const aiPorts = {
 
     this.helpers.aiSensors = Object.freeze({
       frameFor: (entityId, tick) => this._sensorFrameFor(entityId, tick),
-      liveFrameFor: (entityId, tick) => this._sensorFrameFor(entityId, tick, { freezeResults: false }),
+      liveFrameFor: (entityId, tick) => this._sensorFrameFor(entityId, tick, LIVE_VIEW_OPTIONS),
       liveFramesFor: (entityIds, tick, options) => this._sensorFramesFor(entityIds, tick, options),
       disabledNonlethalTargetFor: (entityId) => {
         const entity = getEntity(this.state, entityId);
@@ -175,7 +179,7 @@ export const aiPorts = {
     });
     this.helpers.aiRoster = Object.freeze({
       listSquads: (tick) => this._listSquads(tick),
-      liveListSquads: (tick) => this._listSquads(tick, { freezeResults: false }),
+      liveListSquads: (tick) => this._listSquads(tick, LIVE_VIEW_OPTIONS),
     });
     this._maneuverActivityOwners = new WeakMap();
     this._maneuverActivityRecords = new WeakMap();
@@ -585,14 +589,22 @@ export const aiPorts = {
     for (let index = 0; index < ids.length; index++) {
       const id = ids[index];
       const entry = liveSensorBatchEntry(entries, index);
-      const frame = this._sensorFrameFor(id, tick, {
-        freezeResults: false,
-        candidates: entry.requestActive ? entry.request.out : null,
-        contactsScratch: entry.contacts,
-        contactRecords: entry.contactRecords,
-        tetherContactsScratch: entry.tetherContacts,
-        frameScratch: entry.frame,
+      // Nested sensor reads keep the outer call's candidate reference and options intact.
+      const depth = this._liveSensorOptionsDepth;
+      const options = entry.optionsFrames[depth] || (entry.optionsFrames[depth] = {
+        freezeResults: false, candidates: null,
+        contactsScratch: entry.contacts, contactRecords: entry.contactRecords,
+        tetherContactsScratch: entry.tetherContacts, frameScratch: entry.frame,
       });
+      options.candidates = entry.requestActive ? entry.request.out : null;
+      this._liveSensorOptionsDepth = depth + 1;
+      let frame;
+      try {
+        frame = this._sensorFrameFor(id, tick, options);
+      } finally {
+        options.candidates = null;
+        this._liveSensorOptionsDepth = depth;
+      }
       frames.set(id, frame);
       this._diag.sensorFrames++;
     }
@@ -655,13 +667,13 @@ export const aiPorts = {
       // decision boundary.
       candidates.push(entity);
     }
-    candidates.sort((a, b) => compareIds(a && a.id, b && b.id));
+    candidates.sort(compareEntityIds);
 
     // Quiet live path: when membership + signature identity fields are unchanged, keep the
     // retained roster and only refresh per-tick mutable fields (pos/activity/alive/authority).
     // Avoids re-allocating members and rebuilding rosterSignature strings every tactical tick.
     if (live) {
-      const membershipKey = liveRosterMembershipKey(candidates, (entity) => this._capabilitiesFor(entity, tick));
+      const membershipKey = liveRosterMembershipKey(candidates, this, tick);
       const retained = this._liveRosterScratch;
       if (retained && membershipKey === this._liveRosterMembershipKey) {
         refreshLiveRosterMembers(retained, candidates, playerId, playerTeam, authorityOrigin, authorityRadius);
@@ -747,7 +759,18 @@ export const aiPorts = {
     // The entity allocator may recycle a numeric ID before the tick changes.
     let capabilities = this._capabilityCache.get(entity);
     if (!capabilities) {
-      capabilities = Object.freeze(capabilitiesFor(state, entity));
+      // A callback reached through an authored getter may re-enter the ports. Each nested
+      // build gets its own private scratch; published capability arrays remain independent.
+      const depth = this._capabilityScratchDepth;
+      const disabled = this._capabilityScratchFrames[depth]
+        || (this._capabilityScratchFrames[depth] = []);
+      this._capabilityScratchDepth = depth + 1;
+      try {
+        capabilities = Object.freeze(capabilitiesFor(state, entity, disabled));
+      } finally {
+        disabled.length = 0;
+        this._capabilityScratchDepth = depth;
+      }
       this._capabilityCache.set(entity, capabilities);
     }
     return capabilities;
@@ -2036,35 +2059,43 @@ function normalizeManeuverRequest(request, fallbackTick) {
   });
 }
 
-function capabilitiesFor(state, entity) {
+function capabilitiesFor(state, entity, disabled = []) {
   const runtime = combatRuntimeFor(state, entity.id);
-  const out = new Set();
-  const base = runtime && runtime.capabilities || {};
-  const disabled = new Set();
-  for (const [name, enabled] of Object.entries(base)) if (enabled === false) disabled.add(name);
-  const add = (capability) => {
-    if (typeof capability !== 'string') return;
-    if (capabilityBlocked(capability, disabled)) return;
-    out.add(capability);
-  };
-  for (const [name, enabled] of Object.entries(base)) if (enabled !== false) out.add(name);
-  const ai = entity.data && entity.data.ai || {};
-  for (const capability of ai.capabilities || []) add(capability);
-  const weapons = entity.data && Array.isArray(entity.data.weapons) ? entity.data.weapons : [];
-  if (weapons.length > 0) add('ranged');
-  if (weapons.some((weapon) => weapon && weapon.damageType === 'emp')) add('disable');
+  const out = [];
+  const base = runtime && runtime.capabilities || EMPTY_SUBSYSTEM_FRACTIONS;
+  for (const [name, enabled] of Object.entries(base)) if (enabled === false) disabled.push(name);
+  // Keep both enumeration passes: accessors retain their original read order and count.
+  for (const [name, enabled] of Object.entries(base)) if (enabled !== false) out.push(name);
+  const ai = entity.data && entity.data.ai || EMPTY_SUBSYSTEM_FRACTIONS;
+  for (const capability of ai.capabilities || EMPTY_ATTACHMENTS) addCapability(out, capability, disabled);
+  const weapons = entity.data && Array.isArray(entity.data.weapons) ? entity.data.weapons : EMPTY_ATTACHMENTS;
+  if (weapons.length > 0) addCapability(out, 'ranged', disabled);
+  if (weapons.some(isEmpWeapon)) addCapability(out, 'disable', disabled);
   const role = String(ai.role || ai.preferredRole || ai.archetype || '').toLowerCase();
-  if (role.includes('sniper')) add('ranged');
-  if (role.includes('tug')) add('tug');
-  if (role.includes('thief')) add('steal');
-  if (role.includes('screen')) add('screen');
-  if (role.includes('support')) add('disable');
-  return [...out].sort();
+  if (role.includes('sniper')) addCapability(out, 'ranged', disabled);
+  if (role.includes('tug')) addCapability(out, 'tug', disabled);
+  if (role.includes('thief')) addCapability(out, 'steal', disabled);
+  if (role.includes('screen')) addCapability(out, 'screen', disabled);
+  if (role.includes('support')) addCapability(out, 'disable', disabled);
+  return out.sort();
+}
+
+function addCapability(out, capability, disabled) {
+  if (typeof capability !== 'string' || capabilityBlocked(capability, disabled)) return;
+  if (!out.includes(capability)) out.push(capability);
+}
+
+function isEmpWeapon(weapon) {
+  return weapon && weapon.damageType === 'emp';
+}
+
+function disabledDependency(dependency) {
+  return this.includes(dependency);
 }
 
 function capabilityBlocked(capability, disabled) {
-  const dependencies = CAPABILITY_DEPENDENCIES[capability] || [capability];
-  return dependencies.some((dependency) => disabled.has(dependency));
+  const dependencies = CAPABILITY_DEPENDENCIES[capability];
+  return dependencies ? dependencies.some(disabledDependency, disabled) : disabled.includes(capability);
 }
 
 function subsystemFractions(runtime) {
@@ -2200,6 +2231,7 @@ function liveSensorBatchEntry(entries, index) {
     request: { id: null, x: 0, z: 0, r: 0, out: candidates },
     requestActive: false,
   };
+  entry.optionsFrames = [];
   entries[index] = entry;
   return entry;
 }
@@ -2220,8 +2252,10 @@ function attachmentsFor(index, entityId) {
 }
 
 
+function compareEntityIds(a, b) { return compareIds(a && a.id, b && b.id); }
+
 /** Membership + signature identity for live roster retain (excludes pos/activity/authority). */
-function liveRosterMembershipKey(candidates, capabilitiesFor) {
+function liveRosterMembershipKey(candidates, owner, tick) {
   let key = '';
   for (let i = 0; i < candidates.length; i++) {
     const entity = candidates[i];
@@ -2232,7 +2266,7 @@ function liveRosterMembershipKey(candidates, capabilitiesFor) {
     const formation = String(ai.formation || defaultFormation(doctrine));
     const preferredRole = ai.preferredRole || ai.role || '';
     const combatDoctrineId = normalizeCombatDoctrineId(ai.combatDoctrineId) || '';
-    const caps = capabilitiesFor(entity) || [];
+    const caps = owner._capabilitiesFor(entity, tick) || EMPTY_ATTACHMENTS;
     const factionBehavior = normalizeFactionBehaviorProfile(ai.factionPresenceDoctrine);
     key += `${entity.id}:${squadId}:${doctrine}:${faction}:${formation}:`;
     key += `${positive(ai.formationSpacing, DEFAULT_FORMATION_SPACING)}:`;

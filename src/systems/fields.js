@@ -2543,7 +2543,8 @@ export const fields = {
     const playerTether = state.player && state.player.tether;
     const tetheredId = playerTether && playerTether.active ? playerTether.targetId : null;
     const conveyorRuleset = state.run && state.run.ruleset === 'powered_conveyor';
-    for (const [e, mf] of affected) {
+    for (const e of affected.keys()) {
+      const mf = affected.get(e);
       affectedIds.add(e.id);
       // OVH-01c2 conjurer_combo — field membership is the power's touch, equilibrium or not.
       this._noteFieldComboTouches(state, rt, e, mf);
@@ -2569,7 +2570,8 @@ export const fields = {
       }
     }
     let affectedCount = 0, accelSum = 0;
-    for (const [e, mf] of affected) {
+    for (const e of affected.keys()) {
+      const mf = affected.get(e);
       const massStateField = this._massStateFields.get(e);
       if (massStateField) this._refreshMassState(state, e, massStateField);
       const cachedMember = memberCache.get(e);
