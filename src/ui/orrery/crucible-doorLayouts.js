@@ -57,7 +57,8 @@ ${PV}.sf-crucible-door.sf-crucible-door.sf-crucible-door[data-door-view="play"][
 ${PV}:not([data-door-view="play"]) > .sf-play { display:none !important; }
 ${PF} { position:absolute; inset:0; z-index:3; display:block; overflow:hidden; margin:0;
   background:#0c0c0d; color:#f4f5f7;
-  font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif); text-transform:none; letter-spacing:0; }
+  font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif); text-transform:none; letter-spacing:0;
+  font-synthesis:none; font-variant-numeric:tabular-nums; }
 ${PF} .sf-play__art { position:absolute; inset:0; overflow:hidden; }
 ${PF} .sf-play__img { position:absolute; inset:-2%; width:104%; height:104%; object-fit:cover; object-position:64% 50%;
   opacity:0; transition:opacity 280ms ease-out; }
@@ -71,10 +72,13 @@ ${PF} .sf-play__shade { display:none; }
 ${PF} .sf-play__panel { position:absolute; left:0; top:0; bottom:0; transform:none; box-sizing:border-box;
   width:min(664px, 100%); padding:40px 32px 40px clamp(24px, 5vw, 72px);
   display:flex; flex-direction:column; justify-content:center; overflow:auto; overscroll-behavior:contain;
-  background:#0c0c0d; border-right:1px solid rgb(255 255 255 / .1); scrollbar-width:thin; }
+  background:var(--dp-fin-sheen), #0c0c0d; border-right:1px solid rgb(255 255 255 / .1);
+  box-shadow:1px 0 0 var(--dp-fin-edge), 12px 0 36px rgb(0 0 0 / .45); scrollbar-width:thin; }
 ${PF} .sf-play__room { position:absolute; right:32px; bottom:28px; margin:0; max-width:40%; text-align:right;
   font:600 13px/1.2 var(--dp-face-read, "Instrument Sans"); letter-spacing:0; text-transform:none;
-  color:rgb(255 255 255 / .78); background:rgb(12 12 13 / .92); padding:8px 12px; border-radius:8px; }
+  color:rgb(255 255 255 / .84); background:var(--dp-fin-sheen), rgb(12 12 13 / .92); border:1px solid rgb(255 255 255 / .1);
+  padding:8px 12px; border-radius:8px;
+  box-shadow:var(--dp-fin-bevel), 0 6px 16px rgb(0 0 0 / .35); }
 ${PF} .sf-play__kicker { margin:0 0 8px; font:600 14px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif);
   letter-spacing:0; text-transform:none; color:var(--dp-lamp, #f2b950); }
 ${PF} .sf-play__title { margin:0; font:800 56px/1 var(--dp-face-display, "Archivo", sans-serif); letter-spacing:-.02em;
@@ -85,20 +89,23 @@ ${PF} .sf-play__picks { display:flex; flex-direction:column; gap:8px; }
 /* one row height for every pick: the same padding, the same 28px value line, so the four rows keep a rhythm */
 ${PF} .sf-play-pick { display:grid; grid-template-columns:104px minmax(0, 1fr) 32px 32px;
   grid-template-areas:"label face prev next" "label line line line"; align-items:center; column-gap:8px; row-gap:0;
-  padding:10px 10px 10px 16px; background:#141416; border:1px solid rgb(255 255 255 / .08); border-radius:8px;
+  /* the finish (shared --dp-fin-* vocabulary): each pick is a raised plate — top-lit sheen, crisp bevel */
+  padding:10px 10px 10px 16px; background:var(--dp-fin-sheen), #141416; border:1px solid rgb(255 255 255 / .08); border-radius:8px;
+  box-shadow:var(--dp-fin-bevel), 0 4px 12px rgb(0 0 0 / .3);
   transition:border-color 140ms ease-out, background-color 140ms ease-out; }
 ${PF} .sf-play-pick:hover { border-color:rgb(255 255 255 / .18); }
-${PF} .sf-play-pick:focus-within { border-color:var(--dp-lamp, #f2b950); }
+${PF} .sf-play-pick:focus-within { border-color:var(--dp-lamp, #f2b950);
+  box-shadow:0 0 0 1px var(--dp-lamp, #f2b950), inset 0 1px 0 var(--dp-fin-hair-hi), 0 6px 18px rgb(0 0 0 / .38); }
 ${PF} .sf-play-pick__label { grid-area:label; font:500 13px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif);
   letter-spacing:0; text-transform:none; color:#9a9da4; }
 /* the steppers are keys a player can see they can press */
 ${PF} .sf-play-pick__step { width:32px; height:32px; margin:0; padding:0; display:grid; place-items:center; cursor:pointer;
-  background:#1c1c1f; border:1px solid rgb(255 255 255 / .12); border-radius:6px; color:#e6e7ea; box-shadow:none;
-  transition:color 140ms ease-out, background-color 140ms ease-out, border-color 140ms ease-out, transform 120ms ease-out; }
+  background:var(--dp-fin-key-face), #1c1c1f; border:1px solid rgb(255 255 255 / .12); border-radius:6px; color:#e6e7ea; box-shadow:var(--dp-fin-key);
+  transition:color 140ms ease-out, background-color 140ms ease-out, border-color 140ms ease-out, transform var(--dp-d-press, 80ms) ease-out; }
 ${PF} .sf-play-pick__step:first-of-type { grid-area:prev; }
 ${PF} .sf-play-pick__step:last-of-type { grid-area:next; }
-${PF} .sf-play-pick__step:hover { color:#ffffff; background:#28282c; border-color:rgb(255 255 255 / .3); }
-${PF} .sf-play-pick__step:active { transform:translateY(1px); background:#303035; }
+${PF} .sf-play-pick__step:hover { color:#ffffff; background:var(--dp-fin-key-face), #28282c; border-color:rgb(255 255 255 / .3); transform:translateY(-1px); }
+${PF} .sf-play-pick__step:active { transform:translateY(1px); background:#303035; box-shadow:var(--dp-fin-key-down); }
 ${PF} .sf-play-pick__step[hidden] { display:grid !important; visibility:hidden; }
 ${PF} .sf-play-pick__step svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.75;
   stroke-linecap:round; stroke-linejoin:round; }
@@ -117,35 +124,37 @@ ${PF} .sf-play-pick__opt:focus-visible { color:var(--dp-lamp-hot, #ffd98c); outl
 ${PF} .sf-play-pick__line { grid-area:line; margin:0; padding:0 4px; font:400 13px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif);
   color:#9a9da4; }
 /* the gun pick sits under the ship pick as its own row, at the same height and spacing as the rest */
-${PF} .sf-play-pick--sub { padding:10px 10px 10px 16px; background:#141416; }
+${PF} .sf-play-pick--sub { padding:10px 10px 10px 16px; background:var(--dp-fin-sheen), #141416; }
 ${PF} .sf-play-pick--sub .sf-play-pick__opt { font-size:15px; min-height:28px; }
 ${PF} .sf-play-pick--sub .sf-play-pick__label { letter-spacing:0; }
 ${PF} .sf-play__go { margin:20px 0 0; height:52px; width:100%; display:flex; align-items:center; justify-content:center; gap:12px;
   cursor:pointer; border:0; border-radius:8px; color:#141414;
-  background:#f2b950;
+  /* the one lit key on the door: top-lit gold, bright lip, a 2px step down and one static warm cast */
+  background:var(--dp-fin-lit), #f2b950;
   font:700 17px/1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none;
-  box-shadow:none;
-  transition:background 120ms linear, transform 120ms ease-out; }
-${PF} .sf-play__go:hover { background:#ffcf5c; box-shadow:none; }
+  box-shadow:var(--dp-fin-key), 0 8px 22px rgb(242 185 80 / .2);
+  transition:background-color 120ms linear, transform var(--dp-d-press, 80ms) ease-out; }
+${PF} .sf-play__go:hover { background:var(--dp-fin-lit), #ffcf5c; transform:translateY(-1px); }
 ${PF} .sf-play__go:focus-visible { outline:2px solid #f2b950; outline-offset:3px; }
-${PF} .sf-play__go:active { transform:translateY(1px); background:#e6ad42; box-shadow:none; }
+${PF} .sf-play__go:active { transform:translateY(1px); background:var(--dp-fin-lit), #e6ad42; box-shadow:var(--dp-fin-key-down); }
 ${PF} .sf-play__key { display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:6px;
-  border:0; background:rgb(0 0 0 / .12); font:600 12px/1 var(--dp-face-read, "Instrument Sans");
+  border:0; background:rgb(0 0 0 / .12); font:600 12px/1 var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace);
   letter-spacing:0; text-transform:none; }
 /* On the gold key the cap is an outline in the key's own ink. (A 12% black chip on the gold was a second,
    murkier gold — the cap hardly separated from the key. Frontend pass, 2026-11-27.) */
-${PF} .sf-play__go .sf-play__key { border:1px solid rgb(20 20 20 / .58); background:transparent; }
+${PF} .sf-play__go .sf-play__key { border:1px solid rgb(20 20 20 / .58); background:rgb(255 255 255 / .2);
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .45), 0 1px 0 rgb(20 20 20 / .35); }
 ${PF} .sf-play__alt { margin-top:12px; display:flex; flex-wrap:wrap; gap:8px; }
 ${PF} .sf-play__quiet { height:40px; margin:0; padding:0 14px; display:inline-flex; align-items:center; gap:10px; cursor:pointer;
-  background:#1a1a1d; border:1px solid rgb(255 255 255 / .12); border-radius:8px; box-shadow:none;
+  background:var(--dp-fin-key-face), #1a1a1d; border:1px solid rgb(255 255 255 / .12); border-radius:8px; box-shadow:var(--dp-fin-key);
   color:#f4f5f7; font:600 14px/1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0;
-  text-transform:none; transition:border-color 140ms ease-out, background-color 140ms ease-out, transform 120ms ease-out; }
-${PF} .sf-play__quiet:hover { border-color:rgb(255 255 255 / .3); background:#242428; }
+  text-transform:none; transition:border-color 140ms ease-out, background-color 140ms ease-out, transform var(--dp-d-press, 80ms) ease-out; }
+${PF} .sf-play__quiet:hover { border-color:rgb(255 255 255 / .3); background:var(--dp-fin-key-face), #242428; transform:translateY(-1px); }
 ${PF} .sf-play__quiet:focus-visible { outline:2px solid var(--dp-lamp, #f2b950); outline-offset:2px; }
-${PF} .sf-play__quiet:active { transform:translateY(1px); }
+${PF} .sf-play__quiet:active { transform:translateY(1px); box-shadow:var(--dp-fin-key-down); }
 ${PF} .sf-play__quiet-sub { font-weight:400; font-size:13px; letter-spacing:0; color:#9a9da4; }
 ${PF} .sf-play__back { margin-left:auto; }
-${PF} .sf-play__key--quiet { background:rgb(255 255 255 / .06); color:#c9cbcf; }
+${PF} .sf-play__key--quiet { background:rgb(0 0 0 / .35); color:#c9cbcf; box-shadow:var(--dp-fin-well); }
 /* TRAITS-UI-1 — the ship choice is Adventure's yard ring with the six-stat sheet beside it. The
    ring owns the left of the art (the Foundry stays readable behind it); the sheet is one dark plate
    on the right, at the same 12px floor as the picks. The stage itself is pointer-transparent so the
@@ -180,8 +189,8 @@ ${PF} .sf-play-ship .orr-yard .orr-edge { stroke:rgb(255 240 214 / .55) !importa
 ${PF} .sf-play-ship .orr-yard .orr-band { fill:rgb(255 240 214 / .035) !important; }
 ${PF} .sf-play-ship .orr-yard .orr-tick { stroke:rgb(255 244 226 / .4) !important; }
 ${PF} .sf-play-ship__sheet { grid-area:sheet; position:relative; z-index:140; align-self:center; padding:16px 16px 14px;
-  background:rgb(12 12 13 / .9); border:1px solid rgb(255 255 255 / .1); border-radius:10px;
-  box-shadow:0 18px 48px rgb(0 0 0 / .45); pointer-events:auto; }
+  background:var(--dp-fin-sheen), rgb(12 12 13 / .9); border:1px solid rgb(255 255 255 / .1); border-radius:10px;
+  box-shadow:var(--dp-fin-bevel), 0 18px 48px rgb(0 0 0 / .45); pointer-events:auto; }
 ${PF} .sf-play-ship__hull { margin:0 0 3px; font:700 21px/1.05 var(--dp-face-display, "Archivo", sans-serif);
   letter-spacing:-.01em; text-transform:none; color:#ffffff; }
 ${PF} .sf-play-ship__role { margin:0 0 4px; font:600 12px/1.2 var(--dp-face-label, "Archivo", sans-serif);
@@ -199,8 +208,8 @@ ${PF} .sf-play-ship__sheet .sfs__num { color:#ffffff; font-family:var(--dp-face-
   font-weight:600; font-variant-numeric:tabular-nums; }
 ${PF} .sf-play-ship__sheet .sfs__num.is-word { font-size:12px; letter-spacing:.08em; text-transform:uppercase;
   color:rgb(255 255 255 / .6); }
-${PF} .sf-play-ship__sheet .sfs__pip { height:3px; background:rgb(255 255 255 / .14); }
-${PF} .sf-play-ship__sheet .sfs__pip.is-lit { background:rgb(255 253 248); }
+${PF} .sf-play-ship__sheet .sfs__pip { height:5px; border-radius:1.5px; background:var(--dp-fin-well-bg); box-shadow:var(--dp-fin-well); }
+${PF} .sf-play-ship__sheet .sfs__pip.is-lit { background:var(--dp-fin-lit), rgb(255 253 248); box-shadow:0 0 0 1px rgb(255 255 255 / .18); }
 ${PF} .sf-play-ship__sheet .sfs__meaning { display:none; }
 ${PF} .sf-play-ship__exotic { margin-top:12px; padding-top:10px; border-top:1px solid rgb(255 255 255 / .12); }
 ${PF} .sf-play-ship__exotic[hidden] { display:none; }
@@ -269,6 +278,7 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
   ${PF} :is(.sf-play__img, .sf-play-pick, .sf-play-pick__step, .sf-play-pick__opt, .sf-play__go, .sf-play__quiet) { transition:none; }
 }
 html.sf-reduce-motion ${PF} .sf-play__img.is-on { animation:none; }
+html.sf-reduce-motion ${PF} :is(.sf-play-pick__step, .sf-play__go, .sf-play__quiet):is(:hover, :active) { transform:none; }
 html.sf-reduce-motion ${PF} :is(.sf-play__img, .sf-play-pick, .sf-play-pick__step, .sf-play-pick__opt, .sf-play__go, .sf-play__quiet) { transition:none; }
 `;
 
