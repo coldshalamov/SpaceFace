@@ -233,10 +233,11 @@ export function writeDockingCradleGeometry(out, cradle, opts) {
   const nx = -az, nz = ax;
   if (!docked) {
     // A preview's rails bracket the pad: they sit beside the settle mark and stop at it, so the
-    // whole read is one object at the berth.
-    const railNear = preview ? -R * 0.55 : laneNear;
-    const railFar = preview ? R * 0.55 : laneFar;
-    const railSide = preview ? R * 0.30 : laneSide;
+    // whole read is one object at the berth. The bracket is wider and a little longer than the
+    // hull that parks in it (≈0.9R by 1.2R), never the capture lane's half-width.
+    const railNear = preview ? -R * 0.60 : laneNear;
+    const railFar = preview ? R * 0.60 : laneFar;
+    const railSide = preview ? R * 0.45 : laneSide;
     for (const side of [-1, 1]) {
       const cx = bx + nx * railSide * side, cz = bz + nz * railSide * side;
       emitted = emitQuad(out, emitted,
