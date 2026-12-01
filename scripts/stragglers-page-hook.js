@@ -24,8 +24,14 @@
       for (const entity of state.entities.values()) {
         if (!entity || entity.id === state.playerId || entity.alive === false || !entity.pos) continue;
         if (entity.type !== 'ship' && entity.type !== 'drone') continue;
+        const data = entity.data || {};
+        // The player's own deployed craft and any same-team escort are not the hunted tail.
+        const sameTeam = me.team != null && entity.team != null && entity.team === me.team;
+        const playerOwned = data.ownerId === state.playerId || data.ownerId === me.id
+          || data.playerOwned === true || data.friendly === true;
+        if (sameTeam || playerOwned) continue;
         hostiles += 1;
-        if (entity.data && entity.data.ai && entity.data.ai.swarmHunt === true) hunting += 1;
+        if (data.ai && data.ai.swarmHunt === true) hunting += 1;
         const d = Math.hypot(entity.pos.x - me.pos.x, entity.pos.z - me.pos.z);
         if (nearest == null || d < nearest) nearest = d;
       }
