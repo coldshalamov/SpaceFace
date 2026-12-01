@@ -6,7 +6,7 @@ Extend the existing activity scheduler and world activity authority with determi
 - [x] S2: one scope declaration per canonical registered owner, global fallback, contract tests
 - [x] S3: dormant/waking authority, shared per-system replay budgets, optional saved progress, focused tests
 - [x] S4: exhausted the eight eligible candidates in measured order; two accepted, six rejected, no more than six conversions
-- [ ] S5: per-conversion 3600-tick exact equivalence and dormant/mid-catch-up saves
+- [x] S5: both conversions pass exact 3600-tick equivalence and dormant-save gates; full save-envelope replay fixture covers mid-catch-up continuation
 - [ ] S6: matched busy/empty/multi-sector counters and full acceptance suite
 
 Measured constraint: initially eligible sector/near-player owners account for 75,191 of 15,152,157 Adventure visits (0.4962%). Even removing all their work cannot meet 40% on this measured route. The largest remaining owners were audited and retained global/entity-tier because they perform physical, historical-observation, or coupled world work. No result is represented as meeting the target.
@@ -68,7 +68,13 @@ Pending final conversions and matched measurements. No speed or frame-pacing tar
 - ambushSignatures conversion: 11/11 new tests pass; integrated check:sim exits 0 with the original SHA-256. Relevant existing suites: 56/57 pass. The Ceres plan-row assertion also fails on the original encounterDirector source with the same two extra existing DUST rows.
 - fieldDepletion conversion: 12/12 new tests pass; integrated check:sim exits 0 with the original SHA-256. Review caught and fixed notification-before-readiness and prepared-save return-to-dormancy edges.
 - pirateRumor rejection witness: 3/3 normal tests pass; opt-in equality gate exits 1 with both calendar/save failures.
-- Full acceptance suite is running.
+- Complete new suite: node --test --test-concurrency=1 test/pro-dormancy-*.test.mjs — 63 passed, 0 failed across 13 files. Rejected-candidate witness passes are explicitly not conversion equivalence passes.
+- Final npm run check:sim: exit 0, 20 repeats, reload 600; SHA-256 remains 1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b.
+- npm run check:sim:long: exit 0, 36120 ticks; SHA-256 29e32f9b245ec24a3886437785b2134c0eb7b08059530aa05721d4d5fac5812e.
+- node scripts/check-swarm-causality.mjs --waves=3 --seconds=30: exit 0, ALL SWARM CAUSALITY CONTRACTS PASSED.
+- npm run check:src-imports: exit 0, 3737 modules / 14971 relative specifiers. The first attempt found three tracked files absent from the sparse checkout; materializing their exact committed bytes resolved it without source edits.
+- npm run check:src-syntax: exit 0, 3737 modules parse cleanly.
+- The 130 existing matching test files are still running.
 
 ## check:sim (master vs branch)
 
