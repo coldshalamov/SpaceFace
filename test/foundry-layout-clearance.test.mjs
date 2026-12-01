@@ -1,0 +1,133 @@
+// FOUNDRY-PROPS-1 — the Foundry's machines never stand where a ship has to be.
+//
+// Two invariants a player feels immediately if they break:
+//   1. the round-one spawn is open floor: no machine footprint within the pilot hull's radius
+//      plus 40 WU, whatever hull the pilot brings;
+//   2. the capital boss's lane from the gatehouse door to the arena centre is clear by the boss's
+//      own radius, so a round-five entrance cannot start inside a press or a pillar.
+//
+// Pure layout data (src/data/foundryHall.js + src/render/arenaSets/foundryLevelArchitecture.js):
+// no GPU, no runtime, no browser — the same plan the sim builds its solids from.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  FOUNDRY_GATEHOUSE, FOUNDRY_HALL_START, FOUNDRY_OBSTACLE_KINDS, planFoundryHall,
+} from '../src/data/foundryHall.js';
+import { FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
+import { SHIPS } from '../src/data/ships.js';
+
+/** The widest hull a Swarm pilot can bring — the clearance has to hold for that one too. */
+const PILOT_RADIUS = Math.max(...SHIPS.map((ship) => Number(ship.collisionRadius) || 0));
+/** The capital the gatehouse bay is authored for (src/data/foundryHall.js, the bay's own note). */
+const BOSS_RADIUS = 60;
+/** A pilot may drift this far past its own hull before the circles touch. */
+const SPAWN_MARGIN_WU = 40;
+
+/** Distance from a point to a machine footprint (an axis-aligned box of half extents). */
+function footprintDistance(piece, x, z) {
+  const dx = Math.max(Math.abs(x - piece.local.x) - piece.halfX, 0);
+  const dz = Math.max(Math.abs(z - piece.local.z) - piece.halfZ, 0);
+  return Math.hypot(dx, dz);
+}
+
+function nearestMachine(x, z) {
+  let best = null;
+  for (const piece of FOUNDRY_LEVEL_PLAN.solids) {
+    if (piece.hallPiece !== 'obstacle') continue;
+    const distance = footprintDistance(piece, x, z);
+    if (!best || distance < best.distance) best = { piece, distance };
+  }
+  return best;
+}
+
+test('round-one spawn: no machine footprint within the pilot hull plus 40 WU', () => {
+  const start = FOUNDRY_HALL_START;
+  const nearest = nearestMachine(start.x, start.z);
+  assert.ok(nearest, 'the hall has machinery to clear');
+  assert.ok(nearest.distance >= PILOT_RADIUS + SPAWN_MARGIN_WU,
+    `spawn ${start.x},${start.z} is ${nearest.distance.toFixed(1)} WU from the nearest ${nearest.piece.obstacle} `
+    + `(needs ${PILOT_RADIUS + SPAWN_MARGIN_WU}); move the spawn or that machine`);
+  // The gatehouse is a building, not a machine, but it must not swallow the spawn either.
+  const g = FOUNDRY_GATEHOUSE;
+  const bay = Math.hypot(
+    Math.max(Math.abs(start.x - g.x) - g.hx, 0),
+    Math.max(Math.abs(start.z - g.z) - g.hz, 0),
+  );
+  assert.ok(bay >= PILOT_RADIUS + SPAWN_MARGIN_WU, `spawn is ${bay.toFixed(1)} WU from the gatehouse`);
+});
+
+test('boss lane: the straight run from the gatehouse door to the arena centre clears the boss', () => {
+  const hall = planFoundryHall({ at: { x: 0, z: 0 } });
+  const door = hall.gateDoor;
+  assert.ok(door, 'the level has its gatehouse door');
+  // From the door plane outward (the bay behind it is a 144-WU tunnel the hull is lifted into),
+  // to the hearth at the hall's centre.
+  const from = { x: door.local.x + door.normal.x, z: door.local.z + door.normal.z };
+  const to = { x: 0, z: 0 };
+  const length = Math.hypot(to.x - from.x, to.z - from.z);
+  let worst = null;
+  for (let t = 0; t <= length; t += 4) {
+    const x = from.x + (to.x - from.x) * (t / length);
+    const z = from.z + (to.z - from.z) * (t / length);
+    const near = nearestMachine(x, z);
+    if (near && (!worst || near.distance < worst.distance)) worst = { ...near, at: t };
+  }
+  assert.ok(worst, 'the lane has machinery beside it');
+  assert.ok(worst.distance >= BOSS_RADIUS,
+    `the boss lane passes ${worst.distance.toFixed(1)} WU from a ${worst.piece.obstacle} at ${worst.at.toFixed(0)} WU `
+    + `out (needs ${BOSS_RADIUS}); move that machine out of the lane`);
+});
+
+test('every bay conveyor carries its cargo inside its own footprint', () => {
+  const rows = buildFoundryLevelRows();
+  assert.ok(rows.props.cargo.length > 0, 'the conveyors carry cargo pods');
+  const conveyors = FOUNDRY_LEVEL_PLAN.solids.filter((piece) => piece.obstacle === 'conveyor');
+  for (const pod of rows.props.cargo) {
+    const owner = conveyors.find((piece) => footprintDistance(piece, pod.x, pod.z) === 0);
+    assert.ok(owner, `a cargo pod at ${pod.x.toFixed(0)},${pod.z.toFixed(0)} is on no conveyor`);
+    // Seats stay inside the belt's own footprint, never hanging over its edge.
+    assert.ok(Math.abs(pod.x - owner.local.x) <= owner.halfX - 6
+      && Math.abs(pod.z - owner.local.z) <= owner.halfZ - 6, 'the pod sits on the belt, not off its end');
+    assert.ok(Number.isFinite(pod.fit) && pod.fit >= 12, 'the pod is placed at a readable size');
+  }
+  // The machines the cargo rides are the authored truss kit, still standing.
+  for (const piece of conveyors) {
+    assert.ok(FOUNDRY_OBSTACLE_KINDS[piece.obstacle], `${piece.id} is a known machine`);
+    assert.ok(rows.props.trusses.some((truss) => footprintDistance(piece, truss.x, truss.z) === 0),
+      `${piece.id} has authored trusses under its cargo`);
+  }
+});
+
+test('every work lamp is a lens in a dark housing, never a bare emissive card', () => {
+  const rows = buildFoundryLevelRows();
+  assert.ok(rows.lamps.length > 0, 'the level is lit by its own practicals');
+  const housings = rows.blocks.filter((row) => row[6] === LEVEL_COLORS.wallDark);
+  for (const [x, y, z, w, , d] of rows.lamps) {
+    const housing = housings.find((row) => row[0] === x && row[2] === z
+      && Math.abs(row[3] - (w + 3.2)) < 1e-9 && Math.abs(row[5] - (d + 3.2)) < 1e-9);
+    assert.ok(housing, `the lamp at ${x.toFixed(0)},${y.toFixed(0)},${z.toFixed(0)} has no housing`);
+    assert.ok(housing[1] < y, 'the housing sits under its lens');
+  }
+});
+
+test('the bay conveyors mount their authored cargo body, one instance per pod', async () => {
+  const THREE = await import('three');
+  const { createFoundrySet } = await import('../src/render/arenaSets/foundrySet.js');
+  const record = {
+    primitives: [{
+      name: 'LOD0_Hull', tags: { lod: 'lod0' },
+      geometry: new THREE.BoxGeometry(1, 0.6, 0.5), material: new THREE.MeshStandardMaterial(),
+    }],
+  };
+  const scene = new THREE.Scene();
+  const set = createFoundrySet(scene, {
+    renderer: {}, loadPart: async () => record, requireAuthoredProps: true,
+  });
+  await set.ready;
+  const cargo = set.root.getObjectByName('Foundry bay cargo');
+  assert.ok(cargo, 'the bay cargo mounted');
+  assert.equal(cargo.isInstancedMesh, true, 'all pods on the floor are one draw');
+  assert.equal(cargo.count, buildFoundryLevelRows().props.cargo.length);
+  set.dispose();
+  assert.equal(scene.children.length, 0);
+});

@@ -699,7 +699,9 @@ function* createFoundrySetSteps(scene, {
   }
   const fixtures = {
     hot: own(new THREE.MeshBasicMaterial({ color: new THREE.Color(FOUNDRY_LIGHT.furnaceCore).multiplyScalar(3.4) })),
-    lamp: own(new THREE.MeshBasicMaterial({ color: new THREE.Color(FOUNDRY_LIGHT.lampCore).multiplyScalar(1.4) })),
+    // Lenses sit in a dark housing (foundryLevelArchitecture's lamp rows) and read as warm glass,
+    // not as a blown-out card: just above the paint ceiling, and the bloom carries the glow.
+    lamp: own(new THREE.MeshBasicMaterial({ color: new THREE.Color(FOUNDRY_LIGHT.lampCore).multiplyScalar(1.15) })),
   };
   const box = machinedBoxGeometry();
   const simpleBox = own(buildSimpleBoxGeometry());
@@ -825,6 +827,9 @@ function* createFoundrySetSteps(scene, {
     ['place_container_rack', LEVEL_ROWS.props.racks, 'Foundry bay racks', LEVEL_PROP_LOD, true],
     ['place_maintenance_gantry', LEVEL_ROWS.props.gantries, 'Foundry bay gantries', LEVEL_PROP_LOD, true],
     ['place_conveyor_truss', LEVEL_ROWS.props.trusses, 'Foundry bay conveyors', LEVEL_PROP_LOD, true],
+    // The conveyor lines' cargo is the authored pod, not a flat painted box: the same body the
+    // wing belts carry, instanced on the same six material leaves for every pod on the floor.
+    ['place_cargo_pod_standard', LEVEL_ROWS.props.cargo, 'Foundry bay cargo', LEVEL_PROP_LOD, true],
     ['place_cargo_pod_standard', CONVEYORS.flatMap(belt => Array.from({ length: CRATES_PER_BELT }, () =>
       ({ x: belt.x, z: 0, y: FOUNDRY_DECK_Y + 1, yaw: belt.yaw, fit: 12 }))), 'Foundry cargo', STATIC_PROP_LOD],
   ];

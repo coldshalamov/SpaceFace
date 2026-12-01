@@ -20,7 +20,7 @@ const D = FOUNDRY_WALL_HALF_DEPTH;
 
 // Structural steel sits dark (the floor plates' worn-steel map reads about albedo 0.02, and a wall
 // several times brighter than the floor reads as white plastic under the hall's exposure); hazard
-// paint, ingots and crates keep their colour and are the bright accents.
+// paint and ingots keep their colour and are the bright accents.
 export const LEVEL_COLORS = Object.freeze({
   wall: 0x25282b,
   wallDark: 0x1b1d20,
@@ -52,9 +52,6 @@ export const LEVEL_COLORS = Object.freeze({
   rail: 0x6d7378,
   sleeper: 0x2a2623,
   grate: 0x1a1d20,
-  crate: 0x7a5a3a,
-  crateBlue: 0x3d5566,
-  crateRed: 0x6e3328,
   paint: 0x5c4620,
   paintPale: 0x3f3c35,
 });
@@ -198,7 +195,7 @@ function obstacleRows(o, rows, hot, lamps, props) {
       break;
     }
     case 'conveyor': {
-      // Authored truss sections carrying a line of crates; the crates stand proud of the belt.
+      // Authored truss sections carrying a line of cargo pods; the pods stand proud of the belt.
       const alongX = hx >= hz;
       const len = Math.max(hx, hz) * 2;
       const section = len / TRUSS_SECTIONS;
@@ -207,17 +204,18 @@ function obstacleRows(o, rows, hot, lamps, props) {
         props.trusses.push({ x: alongX ? x + t : x, z: alongX ? z : z + t, yaw: alongX ? 0 : Math.PI / 2,
           fit: section, height: FOUNDRY_PROP_HEIGHT.truss });
       }
+      // The cargo is the authored pod the wings' belts carry (place_cargo_pod_standard), not a
+      // flat coloured box: a code-painted slab on the belt read as a debug marker at this size.
+      // The gaps in the line are what make the belt read as moving.
       const belt = FLOOR + FOUNDRY_PROP_HEIGHT.truss;
-      const tones = [LEVEL_COLORS.crate, LEVEL_COLORS.crateBlue, LEVEL_COLORS.crate, LEVEL_COLORS.crateRed];
-      const crates = Math.floor(len / 46);
-      for (let i = 0; i < crates; i++) {
-        if ((i * 7 + Math.round(x + z)) % 5 === 0) continue; // gaps in the line read as a moving belt
+      const pods = Math.floor(len / 46);
+      for (let i = 0; i < pods; i++) {
+        if ((i * 7 + Math.round(x + z)) % 5 === 0) continue;
         const t = -len / 2 + 23 + i * 46;
-        const size = 13 + ((i * 3) % 3) * 2;
-        const height = 6 + (i % 2) * 2;
-        rows.push(alongX
-          ? [x + t, belt + 0.5 + height / 2, z, size, height, size - 2, tones[i % tones.length]]
-          : [x, belt + 0.5 + height / 2, z + t, size - 2, height, size, tones[i % tones.length]]);
+        props.cargo.push({
+          x: alongX ? x + t : x, z: alongX ? z : z + t, y: belt + 0.4,
+          yaw: alongX ? 0 : Math.PI / 2, fit: 13 + ((i * 3) % 3) * 2,
+        });
       }
       lamps.push(alongX ? [x - hx + 3, belt + 1.1, z, 4, 1.2, 4] : [x, belt + 1.1, z - hz + 3, 4, 1.2, 4]);
       break;
@@ -509,7 +507,7 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
   const hot = [];
   const lamps = [];
   const openings = [];
-  const props = { racks: [], gantries: [], trusses: [] };
+  const props = { racks: [], gantries: [], trusses: [], cargo: [] };
   for (const piece of plan.solids) {
     if (piece.hallPiece === 'obstacle') obstacleRows(piece, blocks, hot, lamps, props);
     else if (piece.hallPiece !== 'gatehouse') wallRows(piece, blocks);
@@ -527,6 +525,12 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
     lamps.push([sx * FOUNDRY_PARTITION_X, FOUNDRY_WALL_TOP_Y.partition + 1, z, 5, 2, 18]);
   }
   const paint = floorZoneRows(plan);
+  // Every lit lens gets a dark housing under it, in the same machinery batch: a bare emissive card
+  // on a machine top or the floor read as a coloured marker, not as a lamp. Its top laps 0.1 into
+  // the lens (hidden by it) and stands 0.1 off any surface plane, so no two faces share a plane.
+  for (const [x, y, z, w, h, d] of lamps) {
+    blocks.push([x, y - h / 2 - 1.1, z, w + 3.2, 2.4, d + 3.2, LEVEL_COLORS.wallDark]);
+  }
   return { blocks, hot, lamps, openings, props, paint, roof };
 }
 
