@@ -53,3 +53,24 @@ fixing right now. Do headless work first (sim rules, tests); capture once a Swar
 - Write `.devshots/director/marathon/TUMBLE-ANIM-1.RECEIPT.md` as you go: what a player sees, numbers (spin-up, decay,
   recovery times by class), the frames you watched, and what is still wrong.
 - Never write the word "demo".
+
+## Continue #2 (2026-12-01 04:20) — four tests went red with the tumble work; settle them before the freeze
+Your pass landed (6dd4f942d9, c4e93c35ca, c9d8063d29, 7eb35bee88), and the lead read your receipt: the in/over/out is
+exactly what the owner asked for. But four tests that passed at 23:00 (the lead re-ran the whole known-red list,
+270/270) now fail:
+- `test/hitstun-curve.test.mjs` — "B11 met clauses hold with the contract sentence as the message" (1);
+- `test/tumble-fling-attribution.test.mjs` — "X-08 review fix: the thrown impactor never occludes its own kill; an
+  unrelated body still does" (1);
+- `test/tumble-fling-bounce.test.mjs` — "spinning authored hulls rebound at 0.6x closing speed along the actual contact
+  normal without gaining energy", and "disabling tumbleFling restores an existing native body contact profile" (2).
+
+They are not pre-existing: your collision-normal / lever-arm changes in `collisionConsequences` are the likely cause.
+For each one:
+- If it is a real regression (energy gained, wrong normal, an occlusion rule broken, the off switch not restoring the
+  profile), fix the code.
+- If it pins a rule your change deliberately replaced, rewrite the test with the new rule in its message and name your
+  commit. Never weaken a test to pass.
+
+Then: `npm run check:sim` (if 47-A moved on purpose, re-record the whole envelope and exit 0), the tumble/hitstun test
+files all green, playable 23/23. Also say in the receipt whether the close-range wingtip clipping you saw needs a
+follow-up or reads acceptably at game speed. Commit by exact paths; append "Continue #2" to the receipt.
