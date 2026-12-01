@@ -468,10 +468,11 @@ export function createPresentationWorld(options = {}) {
   function writePoseValues(slot, source) {
     // A source that names its attitude (an entity-built record) writes it; journal transforms
     // leave it to the pose table, which re-asserts every free body's attitude each frame.
+    let attitudeChanged = false;
     if (source && source.quat !== undefined) {
       const q = source.quat;
-      if (q) writeAttitude(slot, finite(q.x), finite(q.y), finite(q.z), finite(q.w));
-      else writeAttitude(slot, 0, 0, 0, 0);
+      attitudeChanged = q ? writeAttitude(slot, finite(q.x), finite(q.y), finite(q.z), finite(q.w))
+        : writeAttitude(slot, 0, 0, 0, 0);
     }
     const nextX = finite(source && source.x);
     const nextY = finite(source && source.y);
@@ -499,7 +500,7 @@ export function createPresentationWorld(options = {}) {
       nextPrevRot,
       nextPrevBank,
       nextPrevPitch,
-    );
+    ) || attitudeChanged;
   }
 
   // A free body's attitude. Returns true when it changed (the packed row and the transform dirty).
@@ -520,7 +521,7 @@ export function createPresentationWorld(options = {}) {
   }
 
   function writeEntityPose(slot, entity) {
-    writeEntityAttitude(slot, entity);
+    const attitudeChanged = writeEntityAttitude(slot, entity);
     const value = entity && typeof entity === 'object' ? entity : EMPTY_OBJECT;
     const pos = value.pos && typeof value.pos === 'object' ? value.pos : EMPTY_OBJECT;
     const prevPos = value.prevPos && typeof value.prevPos === 'object' ? value.prevPos : pos;
@@ -547,7 +548,7 @@ export function createPresentationWorld(options = {}) {
       Number.isFinite(value.prevRot) ? value.prevRot : nextRot,
       Number.isFinite(value.prevBank) ? value.prevBank : nextBank,
       Number.isFinite(value.prevPitch) ? value.prevPitch : nextPitch,
-    );
+    ) || attitudeChanged;
   }
 
   function refreshMetadata(slot, entity, visualRadius = null) {
@@ -1003,12 +1004,20 @@ export function createPresentationWorld(options = {}) {
       const nextType = typeCode(entity.type);
       const nextFlags = presentationFlags(entity);
       const nextRadius = Number.isFinite(visualRadius) ? Math.max(0, visualRadius) : world.radii[slot];
+      const quat = value.quat;
+      const attitudeOffset = slot * 4;
+      const nextQX = quat ? finite(quat.x) : 0;
+      const nextQY = quat ? finite(quat.y) : 0;
+      const nextQZ = quat ? finite(quat.z) : 0;
+      const nextQW = quat ? finite(quat.w) : 0;
       if (world.x[slot] === nextX && world.y[slot] === nextY && world.z[slot] === nextZ
         && world.prevX[slot] === nextPrevX && world.prevY[slot] === nextPrevY
         && world.prevZ[slot] === nextPrevZ && world.rot[slot] === nextRot
         && world.bank[slot] === nextBank && world.pitch[slot] === nextPitch
         && world.prevRot[slot] === nextPrevRot && world.prevBank[slot] === nextPrevBank
         && world.prevPitch[slot] === nextPrevPitch
+        && world.attitude[attitudeOffset] === nextQX && world.attitude[attitudeOffset + 1] === nextQY
+        && world.attitude[attitudeOffset + 2] === nextQZ && world.attitude[attitudeOffset + 3] === nextQW
         && world.typeCodes[slot] === nextType && world.flags[slot] === nextFlags
         && world.radii[slot] === nextRadius) {
         return false;

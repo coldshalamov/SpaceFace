@@ -61,6 +61,32 @@ test('a free body draws its height and whole attitude, blended between packs', (
   assert.ok(Math.abs(Math.abs(half.quaternion.dot(mid)) - 1) < 1e-3, 'attitude blends between packs');
 });
 
+test('an attitude-only turn is not skipped as an unchanged pose', () => {
+  const world = createPresentationWorld();
+  const fence = createSnapshotFence({ capacity: 4 });
+  const q0 = physicsQuat([1, 0, 0], 0);
+  const q1 = physicsQuat([1, 0, 0], 1.2);
+  const rock = { id: 11, type: 'asteroid', alive: true, radius: 10, pos: { x: 0, y: -8, z: 0 }, rot: 0,
+    quat: { x: q0.x, y: q0.y, z: q0.z, w: q0.w } };
+  world.rebuildFromEntities([rock]);
+  packPresentationWorldToFence(world, fence, 0, 1);
+  const slot = world.getSlotForEntityId(11);
+  world.clearDirty(slot);
+
+  rock.quat = { x: q1.x, y: q1.y, z: q1.z, w: q1.w };
+  world.updateFromEntities([rock]);
+
+  const attitudeOffset = slot * 4;
+  assert.equal(world.attitude[attitudeOffset], q1.x, 'the mirrored attitude follows the entity');
+  assert.notEqual(world.dirtyMasks[slot] & 1, 0, 'the turn marks a transform update');
+
+  packPresentationWorldToFence(world, fence, 1 / 60, 1);
+  const mesh = new THREE.Group();
+  assert.equal(applySnapshotPoseToMesh(mesh, fence.latestSnapshot(), 11, { x: 0, z: 0 }), true);
+  assert.ok(Math.abs(Math.abs(mesh.quaternion.dot(q1)) - 1) < 1e-5,
+    'a body rotating in place draws the new attitude');
+});
+
 test('a planar body keeps the yaw path and drops any tilt left from a free life', () => {
   const world = createPresentationWorld();
   const fence = createSnapshotFence({ capacity: 4 });
