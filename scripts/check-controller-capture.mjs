@@ -104,6 +104,24 @@ async function focusAction(page, action, { max = 16 } = {}) {
   return (await focusedAction(page)) === action;
 }
 
+const focusedLabel = (page) => page.evaluate(() => {
+  const el = document.activeElement;
+  if (!el || !el.closest || el === document.body || el === document.documentElement) return '';
+  const b = el.closest('[data-action]');
+  const host = b || (el.matches && el.matches('button, [role="button"], a[href], input, select') ? el : null);
+  return host ? (host.textContent || '').trim() : '';
+});
+
+async function focusLabel(page, re, { max = 24, dirs = [BTN.dDown, BTN.dUp] } = {}) {
+  for (const dir of dirs) {
+    for (let i = 0; i < max; i++) {
+      if (re.test(await focusedLabel(page))) return true;
+      await press(page, dir);
+    }
+  }
+  return re.test(await focusedLabel(page));
+}
+
 const server = await (async () => {
   const port = await freePort();
   const child = spawn(process.execPath, ['server.js', String(port)], {
