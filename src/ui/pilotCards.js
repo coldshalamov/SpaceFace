@@ -23,6 +23,7 @@ import { cue } from './kit/index.js';
 import { onUiFrame } from './uiFrameClock.js';
 import { pilotCardArtSvg } from './pilotCardArt.js';
 import { PILOT_CARDS_CSS, PILOT_CARDS_STYLE_ID } from './pilotCardsCss.js';
+import { injectOrrery } from './orrery/tokens.js';
 
 export const PILOT_CARDS_SCREEN_ID = 'pilotCards';
 export const PILOT_CARD_INTENT = 'run:pilotCardRequested';
@@ -130,6 +131,7 @@ export function reducedMotionOn(doc) {
 
 export function injectPilotCardsCss(doc) {
   if (!doc || !doc.head || typeof doc.createElement !== 'function') return;
+  try { injectOrrery(doc); } catch (_) { /* shim documents stay safe */ }
   if (typeof doc.getElementById === 'function' && doc.getElementById(PILOT_CARDS_STYLE_ID)) return;
   const style = doc.createElement('style');
   style.id = PILOT_CARDS_STYLE_ID;
