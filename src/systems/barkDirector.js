@@ -420,6 +420,16 @@ export function getBarkDirectorQuietLatchForBench() {
   return BARK_DIRECTOR_QUIET_LATCH !== false;
 }
 
+/** Bench A/B for CX-061: production default ON. Off restores the pre-CX-061 radio (no mode,
+ *  repeat, speaker or lull rules) so a bot run can measure what the rules changed. */
+let BARK_RADIO_RULES = true;
+export function setBarkRadioRulesForBench(enabled) {
+  BARK_RADIO_RULES = enabled !== false;
+}
+export function getBarkRadioRulesForBench() {
+  return BARK_RADIO_RULES !== false;
+}
+
 /** Membership rescan while latched (0.5 s @ 60 Hz). */
 const BARK_DIRECTOR_QUIET_RESCAN_TICKS = 30;
 
@@ -1205,6 +1215,9 @@ export const barkDirector = {
     if (!request || !voice || typeof voice.say !== 'function') return false;
     // Only the radio carries the bark budget. Tutorials, alerts and story keep their channels.
     if (request.channel !== 'bark') return voice.say(request);
+    // Bench A/B only — production runs with the rules on. The switch exists so a bot run can
+    // measure the radio before and after the rules in one afternoon.
+    if (BARK_RADIO_RULES === false) return voice.say(request);
     const state = this.state;
     if (!state) return voice.say(request);
     const rt = barkDirectorRuntime(state);
@@ -1238,7 +1251,20 @@ export const barkDirector = {
       noteRadioRefusal(rt, request, now, 'telegraph-lull');
       return false;
     }
-    const accepted = voice.say(request);
+    // A line queued during the lull can still reach the floor after a new telegraph: re-check at
+    // surface time so radio never starts over an active tell. The speaker's own liveness check is
+    // preserved; warnings are exempt.
+    let outbound = request;
+    if (!warning) {
+      const priorValid = typeof request.valid === 'function' ? request.valid : null;
+      outbound = {
+        ...request,
+        valid: () => telegraphWithinLull(barkDirectorRuntime(state), Number(state.simTime) || 0)
+          ? false
+          : (priorValid ? priorValid() : true),
+      };
+    }
+    const accepted = voice.say(outbound);
     if (!accepted) return false;
     noteRadioLine(rt, {
       t: now,
@@ -1247,6 +1273,8 @@ export const barkDirector = {
       mode,
       warning,
       kind: request.kind || null,
+      voiceId: request.id != null ? String(request.id) : null,
+      telegraphAt: Number.isFinite(Number(rt.lastAttackTelegraphAt)) ? Number(rt.lastAttackTelegraphAt) : null,
       speakerId: request.speakerId != null ? request.speakerId : null,
       speakerKey,
       speakerName: speaker ? speaker.name : null,

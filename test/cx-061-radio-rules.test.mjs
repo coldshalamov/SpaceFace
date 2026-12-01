@@ -107,6 +107,18 @@ test('every authored bark line in every catalog carries a live mode tag', () => 
     assert.ok(found.has(name),
       `BARK_CATALOG_MODES tags '${name}' but no catalog module exports it — the tag guards nothing`);
   }
+  // Reverse direction: a corpus that ships without a tag would be refused at runtime, so a new
+  // catalog must decide its mode in the same change. Maera's flight lines are wingman chatter on
+  // the story channel, not a bark catalog, so they are the one explicit exemption.
+  const CATALOG_NAME = /(?:^BARKS$|_(?:BARKS|LINES|REGISTER|REGISTERS|HAILS|BEATS|THANKS|SCATTER|FILL)$)/;
+  const EXEMPT = new Set(['MAERA_FLIGHT_LINES']);
+  for (const [moduleName, module] of Object.entries(modules)) {
+    for (const name of Object.keys(module)) {
+      if (!CATALOG_NAME.test(name) || EXEMPT.has(name)) continue;
+      assert.ok(Object.hasOwn(BARK_CATALOG_MODES, name),
+        `${moduleName}.${name} is a bark catalog with no mode tag`);
+    }
+  }
 });
 
 test('every runtime situation the director can speak is tagged, and untagged is refused', () => {
@@ -223,6 +235,14 @@ test('radio waits for a lull after a hostile attack telegraph, and a warning doe
   h.state.simTime = BARK_TELEGRAPH_LULL_S + 0.1;
   assert.equal(barkDirector._speak(talker, 'taunt', 'test'), true,
     'after the lull the radio speaks again');
+  // A line queued during a lull can reach the arbiter's floor later; its `valid` must refuse a
+  // surface that lands after a fresh telegraph, or radio starts over the tell anyway.
+  const queued = h.says[h.says.length - 1];
+  h.state.simTime += 0.5;
+  h.bus.emit('ai:telegraph', { entityId: teller.id, kind: 'weapon_charge' });
+  h.state.simTime += 0.2;
+  assert.equal(typeof queued.valid, 'function');
+  assert.equal(queued.valid(), false, 'a queued non-warning line yields the floor to a fresh telegraph');
 });
 
 test('one speaker per event: a kill gets one voice, not two', () => {
