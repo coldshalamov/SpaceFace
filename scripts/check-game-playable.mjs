@@ -451,6 +451,8 @@ try {
     if (/\bGL_INVALID_[A-Z0-9_]+\b/.test(t)) {
       pageErrors.push(`[${phase}] console.warning: ` + t.slice(0, VERBOSE ? 4000 : 400));
       diagnostics.push('GL ERROR: ' + t.slice(0, 300));
+      // The warning names neither the program nor the material. Say how to get them.
+      if (!GL_ERRORS) diagnostics.push('GL DRAW rerun with --gl-errors to name the program, its sampler units and the material');
       if (GL_ERRORS) {
         glRingWork.push(page.evaluate(() => window.__SF_GL_DRAW_ERRORS__?.snapshot?.() ?? null)
           .then((snapshot) => {
