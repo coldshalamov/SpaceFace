@@ -121,7 +121,7 @@ export const ARC_COIL = Object.freeze({
     dormantGain: 0.4,
     // A low electrical loop while the coil is on the line (and through its 2 s afterglow).
     humRecipe: 'sfx_hazard_coil_hum',
-    humGain: 0.5,
+    humGain: 0.32,
   }),
   // One teaching card, the first time a pilot comes this close (the Swarm teaching lane).
   hint: Object.freeze({
