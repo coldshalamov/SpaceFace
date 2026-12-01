@@ -43,7 +43,7 @@ QUEUED (packet written, seat assigned) · RECORDED (idea kept for later; no seat
 | 14 | Hit flash goes flat white and wipes the texture | 225c94f212 | lead | LANDED (not seen live) |
 | 15 | Striped/ribbed surfaces; bodies sinking in and violently repelled | HIT-FEEL-1 item 3 | devin3 | LANDED (stripes = coplanar pillar caps, fixed; seen in after-frames) |
 | 16 | Shots landing must feel visceral, calibrated, satisfying | HIT-FEEL-1 | devin3 | LANDED (material + force-scaled impacts and audio; Bruiser/rock sequences not yet looked at) |
-| 17 | Knocked-off-line enemies TUMBLE end over end, bowling balls until they recover | TUMBLE-READ-1 2ef45e5bbf | devin3 | LANDED (end-over-end flip, burst trigger, recovery; lead saw crops; motion not yet seen by eye) |
+| 17 | Knocked-off-line enemies TUMBLE end over end, bowling balls until they recover | TUMBLE-READ-1 2ef45e5bbf | devin3 → neon2 | LANDED pass 1 (2ef45e5bbf); TUMBLE-ANIM-1 on Gemini Neon (owner's pick): impulse-driven spin-up, bowling-ball collisions, RCS-fought recovery; judged in frame sequences |
 | 18 | A satisfying vanquish (flames, pieces) when enemies die | VANQUISH-1 293f3ab620..7eea0e4d1a | devin3 | LANDED (flash, seam fire, slabs with momentum, class-scaled, audio; boss death not yet seen live) |
 | 19 | Debuffs like burning; a flamethrower / fire-AoE gun; weapon variety as a rich vein | plan 25 K (after the show) | — | RECORDED |
 | 20 | Every other Swarm arena commits to inside-with-gravity or open-space-with-an-edge | plan 25 K (after the show) | — | RECORDED |
@@ -65,6 +65,8 @@ QUEUED (packet written, seat assigned) · RECORDED (idea kept for later; no seat
 | 36 | HungerG is no longer free (released as Step5) — stop using it; DeepSeek has ~5x the usage | fleet roster; memory | lead | DONE (retired) |
 | 37 | Objects show reflective gold, then their textures blip in: textures arrive after the model (late, not on time) | TEXTURE-LATE-1 325adc3a9d (measure texture lateness as a gate line; nothing drawn before its textures are ready) | deepseek | IN PROGRESS |
 | 38 | (lead, from ZCode's frame review of 54 frames) see-through player ship, garbled job headline, toast pile-ups, magenta blob, stacked labels, white/gold untextured masses, dock dim stuck, slack tether invisible | FRAME-QA-1 report; VISUAL-DEFECTS-1 + UI-DECLUTTER-1 32a6bb5aad; FRAME-QA-2 re-check | deepseek ×2, zcode | VISUAL-DEFECTS-1 DONE (slack tether draws at rest f5a802d187 d9b9357fb4; harbour wreck panels 29dd4d066d; docked pad markers; see-through ship + white walls already fixed; pink blob = red hostile; gold = TEXTURE-LATE-1). UI-DECLUTTER-1 landed toasts/labels/headline/dock dim/ticker/latch pins. FRAME-QA-2 re-check at 01:01 |
+| 39 | (lead, from ZCode) Swarm launch broken in the working tree since ~00:33 ("Startup could not finish"); pushed master f2fa086e15 is safe | SWARM-LAUNCH-1 46593c8185 (+ a Swarm launch added to the playable check) | neon1 | IN PROGRESS — no push until a Swarm launch reaches round 1 |
+| 40 | agy quota reset early (owner, 02:05): both accounts back on Gemini Neon, the best model on hand — use them | neon1 SWARM-LAUNCH-1, neon2 TUMBLE-ANIM-1 via seat-queue | lead | IN PROGRESS |
 
 ## How the lead keeps this honest
 - Update this table at every landing; record a new direction here before acting on it.
