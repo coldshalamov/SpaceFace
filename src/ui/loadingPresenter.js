@@ -9,6 +9,7 @@ import { MOVE_CARD_ACTIONS, compactKeys } from '../data/inputContexts.js';
 import { resolveActionLabel } from '../systems/input.js';
 import { getPromptDevice, getGamepadGlyphSet } from './bindings.js';
 import { GAMEPAD_VERB_ALIASES, gamepadButtonLabels, resolveGamepadBindings } from '../systems/gamepad.js';
+import { createVeilPreroll } from './veilPreroll.js';
 
 const DEFAULT_STAGE = Object.freeze({ id: 'restoring-save', progress: .05,
   label: 'Restoring flight state', detail: 'Rebuilding the current sector and critical visuals' });
@@ -902,15 +903,23 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         else hide({ completed: false });
       }, 20500);
     }
+    // HITCH-HUNT-2: pre-roll behind the veil. The real scene is presented under the veil until a
+    // run of consecutive frames comes in under budget (src/ui/veilPreroll.js), so the first-use
+    // costs of the first flight frames are paid where nobody sees them; bounded by its own cap.
+    const preroll = createVeilPreroll();
     // Each channel clears only its own handle: the cap must not orphan a live poll timer.
     const poll = (source) => {
       if (source === 'timer') revealPollTimer = null; else if (source === 'raf') revealRaf = null;
       if (disposed) return;
       const armoryPresented = (state?.mode === 'flight' || state?.mode === 'paused') && openingArmoryPresented();
       const paintAdvanced = windowFrameNow() > windowBaseline;
-      if (armoryPresented || (paintAdvanced && (capped || (firstDrawSubmitted() && admissionsSettled())))) {
+      const sceneReady = paintAdvanced && firstDrawSubmitted() && admissionsSettled();
+      const now = clockNow();
+      if (source === 'raf') preroll.frame(now, sceneReady);
+      if (armoryPresented || (paintAdvanced && (capped || (sceneReady && preroll.settled(now))))) {
         // Debug flag: tells a capped lift apart from a first-draw lift.
         if (render) render.veilLiftReason = armoryPresented ? 'opening-armory' : firstDrawSubmitted() ? 'first-draw' : 'cap';
+        if (render) render.veilPreroll = { ...preroll.snapshot(now), capped: preroll.capped(now) };
         cancelRevealWait(); ring?.finish();
         // A small, bounded finish interval lets the needle settle before removing the shell.
         const reveal = () => hide({ releaseAfterReveal: !armoryPresented });

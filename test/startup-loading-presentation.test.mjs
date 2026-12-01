@@ -9,6 +9,7 @@ import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { installWorkerContinueTransition } from '../src/runtime/workerContinueTransition.js';
 import { save } from '../src/save/saveSystem.js';
 import { createLoadingPresenter } from '../src/ui/loadingPresenter.js';
+import { PREROLL_SMOOTH_FRAMES } from '../src/ui/veilPreroll.js';
 
 test('loading presenter replaces a frozen route with stage progress and releases it at flight', () => {
   const bus = createBus();
@@ -287,8 +288,11 @@ test('flight handoff keeps the shell up until the renderer presents past the mod
 
     info.render.frame = 11; // the first real flight present
     pump(2);
+    assert.equal(overlay.classList.contains('hidden'), false,
+      'HITCH-HUNT-2 pre-roll: the first presented frames stay behind the veil');
+    pump(PREROLL_SMOOTH_FRAMES);
     assert.equal(overlay.classList.contains('hidden'), true,
-      'the shell lifts once a real frame has been presented');
+      'the shell lifts once a run of real frames has been presented under budget');
     presenter.destroy();
   } finally {
     globalThis.requestAnimationFrame = prevRaf;
@@ -442,7 +446,7 @@ test('flight reveal also waits for the opening first draw, bounded by a cap', (t
     assert.equal(a.state.render.flightVeilHoldsSim, true, 'the veil holds the sim while it waits');
     a.state.render.firstPlayableFrameAt = 1234;
     a.bus.emit('game:loadingProgress', { id: 'late-gpu-progress', progress: .9 });
-    pump(2);
+    pump(PREROLL_SMOOTH_FRAMES + 1); // HITCH-HUNT-2: the pre-roll's run of smooth frames
     assert.equal(a.overlay.classList.contains('hidden'), true,
       'stale progress after flight cannot cancel the reveal after the first playable paint lands');
     assert.equal(a.state.render.veilLiftReason, 'first-draw');
@@ -477,7 +481,7 @@ test('flight reveal also waits for the opening first draw, bounded by a cap', (t
 
     const c = run();
     c.state.render.firstPlayableFrameAt = 1;
-    pump(2);
+    pump(PREROLL_SMOOTH_FRAMES + 1); // HITCH-HUNT-2: the pre-roll's run of smooth frames
     const oldRelease = [...rafQueue.values()].at(-1);
     assert.equal(typeof oldRelease, 'function');
     assert.equal(c.overlay.classList.contains('hidden'), true);
@@ -492,7 +496,7 @@ test('flight reveal also waits for the opening first draw, bounded by a cap', (t
     c.bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
     c.state.render.renderer.info.render.frame += 1;
     c.state.render.firstPlayableFrameAt = 2;
-    pump(2);
+    pump(PREROLL_SMOOTH_FRAMES + 1);
     assert.equal(c.state.render.flightVeilHoldsSim, true);
     c.state.render.worldSubmittedFrames += 1;
     oldRelease(0); // An already dispatched callback can outlive its cancellation.
@@ -510,7 +514,7 @@ test('flight reveal also waits for the opening first draw, bounded by a cap', (t
     d.state.render.admissionRunGeneration = 5;
     d.state.render.continueAdmission = { admission: 5, submittedFrame: 0, fail: () => { failures++; } };
     d.state.render.firstPlayableFrameAt = 1;
-    pump(2);
+    pump(PREROLL_SMOOTH_FRAMES + 1);
     assert.equal(d.overlay.classList.contains('hidden'), true);
     assert.equal(d.state.render.flightVeilHoldsSim, true);
     d.state.render.worldSubmittedFrames = 1;
@@ -692,7 +696,7 @@ test('a startup failure cancels an uncovered reveal before its world submit', (t
     f.bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
     f.state.render.renderer.info.render.frame += 1;
     f.state.render.firstPlayableFrameAt = 1;
-    pump();
+    for (let i = 0; i <= PREROLL_SMOOTH_FRAMES; i++) pump(); // HITCH-HUNT-2: the pre-roll's run
     t.mock.timers.tick(200);
     assert.equal(f.overlay.classList.contains('hidden'), true);
     assert.equal(f.state.render.flightVeilHoldsSim, true);
