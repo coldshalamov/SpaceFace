@@ -75,10 +75,11 @@
     if (H.modes.length > 60) H.modes.shift();
     if (p.latched) {
       H.latches++;
-      H.towStartedAt = performance.now();
+      if (H.towStartedAt == null) H.towStartedAt = performance.now();
       H.tows.push({ id: p.coilId, at: +(performance.now() / 1000).toFixed(2), d0: H.discharges, h0: H.chargedHits, seconds: 0, discharges: 0, hits: 0 });
       if (H.latches === 1) request('coil-latched');
-    } else {
+    } else if (p.mode === 'dormant') {
+      // The 2 s afterglow is still charged: keep the clock through it, stop when it cools.
       closeTow();
     }
   });
