@@ -27,8 +27,8 @@ public static class SpaceFaceGameJob
     private const int MemorySampleMemberLimit = 64;
     private const int HostPressureExit = 75;
     private const ulong MiB = 1024UL * 1024UL;
-    private const ulong CommitReserveMiB = 4096;
-    private const ulong PhysicalReserveMiB = 2048;
+    private const ulong CommitReserveMiB = 2048; // 2026-12-01 lead: was 4096. The pagefile is system-managed and Windows grows it at 90% commit; a 4 GiB reserve fired first and killed captures before it could grow.
+    private const ulong PhysicalReserveMiB = 1024;
     private const ulong DiskReserveMiB = 12288;
     private static readonly IntPtr JobListAttribute = new IntPtr(0x2000d);
     private static readonly IntPtr HandleListAttribute = new IntPtr(0x20002);
