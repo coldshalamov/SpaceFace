@@ -945,4 +945,5 @@ if (!EMIT_RESULT) {
   mkdirSync(dirname(OUTPUT), { recursive: true });
   writeFileSync(OUTPUT, JSON.stringify(results, null, 1));
 }
+if (workCounter) workCounter.writeOutput();
 process.exit(0);
