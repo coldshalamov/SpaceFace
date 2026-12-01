@@ -11,6 +11,7 @@ import {
   FOUNDRY_GATE_GRIND_S, FOUNDRY_GATE_LAMP_S, foundryGatehouseBay, foundryHallContains, foundryHallFieldSpot,
   foundryHallOnFreightStrip, foundryHallOnPartition,
 } from '../data/foundryHall.js';
+import { capitalBossOrder } from '../ai/capitalBossOrders.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 
@@ -82,9 +83,22 @@ export const FOUNDRY_CAPITAL_RESEAT_S = 8;
 export const FOUNDRY_CAPITAL_RETRY_S = 1;
 const CAPITAL_ARRIVE_WU = 30;
 const CAPITAL_WAYPOINT_WU = 60;
+/** A capital that stays in contact this long without closing on its seat is wedged (s). */
+const CAPITAL_STUCK_S = 2;
+/** Contact is counted from this far outside the hull radius (the solver's rest gap). */
+const CAPITAL_CONTACT_PAD = 4;
+/** Back-off distance from the contacted surface, in hull radii, and the time allowed for it (s). */
+const CAPITAL_BACKOFF_R = 1.5;
+const CAPITAL_BACKOFF_S = 8;
+const CAPITAL_BACKOFF_SPEED = 40;
+/** A re-pick after a wedge refuses the seat it just failed, through the back-off and a beat after. */
+const CAPITAL_SKIP_SEAT_S = 3;
 const SEAT_RINGS = Object.freeze([FOUNDRY_CAPITAL_SEAT_WU, 340, 420]);
 const SEAT_ANGLES = 16;
 const CAPITAL_BOXES = new WeakMap();
+const CAPITAL_SOLIDS = new WeakMap();
+const contactNormalScratch = { x: 0, z: 0 };
+const backoffScratch = { x: 0, z: 0 };
 
 function machineBoxes(hall) {
   let boxes = CAPITAL_BOXES.get(hall);
@@ -97,11 +111,90 @@ function machineBoxes(hall) {
   return boxes;
 }
 
+/** Every hall solid as a world XZ box (the live colliders' own footprint; walls are plates). */
+function hallSolidBoxes(hall) {
+  let boxes = CAPITAL_SOLIDS.get(hall);
+  if (!boxes) {
+    boxes = hall.solids.map((piece) => {
+      let hx = Number(piece.halfX);
+      let hz = Number(piece.halfZ);
+      if (!Number.isFinite(hx) || !Number.isFinite(hz)) {
+        const w = Number(piece.halfWidth) || Number(piece.radius) || 0;
+        const d = Number(piece.halfDepth) || w;
+        const alongX = !piece.normal || Math.abs(piece.normal.z) > 0.5;
+        hx = alongX ? w : d;
+        hz = alongX ? d : w;
+      }
+      return { x: piece.pos.x, z: piece.pos.z, hx, hz };
+    });
+    CAPITAL_SOLIDS.set(hall, boxes);
+  }
+  return boxes;
+}
+
 function onMachine(boxes, x, z, pad) {
   for (const b of boxes) {
     if (Math.abs(x - b.x) <= b.hx + pad && Math.abs(z - b.z) <= b.hz + pad) return true;
   }
   return false;
+}
+
+/**
+ * True when the straight run from (ax, az) to (bx, bz) enters a hall solid's footprint grown by
+ * the hull radius. A solid the body already rests against at the start does not block the run: it
+ * is the surface the body is leaving, not an obstacle in front of it.
+ */
+function segmentHitsBox(ax, az, bx, bz, loX, hiX, loZ, hiZ) {
+  let t0 = 0;
+  let t1 = 1;
+  for (const [origin, delta, lo, hi] of [
+    [ax, bx - ax, loX, hiX],
+    [az, bz - az, loZ, hiZ],
+  ]) {
+    if (Math.abs(delta) < 1e-9) {
+      if (origin < lo || origin > hi) return false;
+      continue;
+    }
+    const inv = 1 / delta;
+    let ta = (lo - origin) * inv;
+    let tb = (hi - origin) * inv;
+    if (ta > tb) { const swap = ta; ta = tb; tb = swap; }
+    if (ta > t0) t0 = ta;
+    if (tb < t1) t1 = tb;
+    if (t0 > t1) return false;
+  }
+  return t1 > t0 + 1e-6;
+}
+
+function segmentClearOfSolids(ax, az, bx, bz, radius, boxes) {
+  for (const b of boxes) {
+    if (Math.abs(ax - b.x) <= b.hx + radius + CAPITAL_CONTACT_PAD
+      && Math.abs(az - b.z) <= b.hz + radius + CAPITAL_CONTACT_PAD) continue;
+    if (segmentHitsBox(ax, az, bx, bz,
+      b.x - b.hx - radius, b.x + b.hx + radius, b.z - b.hz - radius, b.z + b.hz + radius)) return false;
+  }
+  return true;
+}
+
+/** Outward contact normal of the nearest hall solid the hull touches, or null in free space. */
+function capitalContactNormal(hall, entity, radius, out) {
+  let bestDist = Infinity;
+  let bestX = 0;
+  let bestZ = 0;
+  for (const b of hallSolidBoxes(hall)) {
+    const nx = Math.max(b.x - b.hx, Math.min(b.x + b.hx, entity.pos.x));
+    const nz = Math.max(b.z - b.hz, Math.min(b.z + b.hz, entity.pos.z));
+    const d = Math.hypot(entity.pos.x - nx, entity.pos.z - nz);
+    if (d < bestDist) { bestDist = d; bestX = nx; bestZ = nz; }
+  }
+  if (!(bestDist <= radius + CAPITAL_CONTACT_PAD)) return null;
+  const dx = entity.pos.x - bestX;
+  const dz = entity.pos.z - bestZ;
+  const len = Math.hypot(dx, dz);
+  if (!(len > 1e-6)) return null;
+  out.x = dx / len;
+  out.z = dz / len;
+  return out;
 }
 
 // Open-floor navigation for the capital's legs: one Dijkstra flood over a coarse grid of the level
@@ -217,9 +310,9 @@ function segmentOpen(hall, grid, ax, az, bx, bz) {
 // its door) that the wide disc walls it in, a tight one so the leg still finds open floor.
 const PILOT_AVOID_PADS = [100, 30];
 
-function chooseCapitalSeat(hall, entity, pilot, leg) {
+function chooseCapitalSeat(hall, entity, pilot, leg, opts = {}) {
   for (const pad of PILOT_AVOID_PADS) {
-    if (chooseCapitalSeatWith(hall, entity, pilot, leg, pad)) return true;
+    if (chooseCapitalSeatWith(hall, entity, pilot, leg, pad, opts)) return true;
   }
   return false;
 }
@@ -242,9 +335,10 @@ function gateExitLeg(hall, entity, leg) {
   return true;
 }
 
-function chooseCapitalSeatWith(hall, entity, pilot, leg, avoidPad) {
+function chooseCapitalSeatWith(hall, entity, pilot, leg, avoidPad, opts = {}) {
   const r = Math.max(10, Number(entity.radius) || 40);
   const boxes = machineBoxes(hall);
+  const solids = hallSolidBoxes(hall);
   const grid = navGrid(hall, boxes, r, pilot, avoidPad);
   // A boss lifted into the gatehouse bay starts its path at the door's mouth (the bay's own cells
   // are walled in); anywhere else it starts where it is.
@@ -252,25 +346,55 @@ function chooseCapitalSeatWith(hall, entity, pilot, leg, avoidPad) {
   const inBay = door && foundryGatehouseBay(hall, entity.pos.x, entity.pos.z, 0);
   const startX = inBay ? door.pos.x + door.normal.x * (r + 40) : entity.pos.x;
   const startZ = inBay ? door.pos.z + door.normal.z * (r + 40) : entity.pos.z;
+  const skip = opts.skip || null;
   const src = cellOf(hall, grid, startX, startZ);
   grid.open[src] = 1;
   const { dist, prev } = navFlood(grid, src);
   let best = -1;
   let bestSeat = null;
+  let fallback = null;
   for (const ring of SEAT_RINGS) {
-    let bestD = Infinity;
+    let bestClearD = Infinity;
+    let bestAnyD = Infinity;
+    let clear = -1;
+    let any = -1;
+    let clearSeat = null;
+    let anySeat = null;
     for (let k = 0; k < SEAT_ANGLES; k++) {
       const a = (k / SEAT_ANGLES) * Math.PI * 2;
       const x = pilot.pos.x + Math.cos(a) * ring;
       const z = pilot.pos.z + Math.sin(a) * ring;
+      if (skip && Math.hypot(x - skip.x, z - skip.z) < 1) continue;
       if (!foundryHallFieldSpot(hall, x, z, r) || onMachine(boxes, x, z, r + 20)) continue;
       const c = cellOf(hall, grid, x, z);
-      if (!grid.open[c] || !(dist[c] < bestD)) continue;
-      bestD = dist[c];
-      best = c;
-      bestSeat = { x, z };
+      if (!grid.open[c] || !Number.isFinite(dist[c])) continue;
+      // The seat's own ground is open; the run the leg flies into it must be open too. A seat
+      // whose straight approach is through a pillar is the wedge this level kept paying for.
+      const clearRun = segmentClearOfSolids(startX, startZ, x, z, r, solids);
+      if (dist[c] < bestAnyD) {
+        bestAnyD = dist[c];
+        any = c;
+        anySeat = { x, z };
+      }
+      if (clearRun && dist[c] < bestClearD) {
+        bestClearD = dist[c];
+        clear = c;
+        clearSeat = { x, z };
+      }
     }
-    if (best >= 0) break;
+    // A blocked seat is rejected and the next candidate taken, even on a farther ring. The
+    // nav-reachable seat is the last resort: a pilot across a partition must still be followable
+    // through its gaps, and the transit leg's own back-off catches a wedge there.
+    if (clear >= 0) {
+      best = clear;
+      bestSeat = clearSeat;
+      break;
+    }
+    if (!fallback && any >= 0) fallback = { cell: any, seat: anySeat };
+  }
+  if (best < 0 && fallback) {
+    best = fallback.cell;
+    bestSeat = fallback.seat;
   }
   if (best < 0) return false;
   // The cell path back to the boss, then pulled taut into a few waypoints.
@@ -298,6 +422,38 @@ function chooseCapitalSeatWith(hall, entity, pilot, leg, avoidPad) {
   return true;
 }
 
+/** Where a wedged capital backs off to: 1.5 hull radii out along the contact normal. */
+function capitalBackoffPoint(hall, entity, contact, radius, out) {
+  let nx;
+  let nz;
+  if (contact) {
+    nx = contact.x;
+    nz = contact.z;
+  } else {
+    const vx = Number(entity.vel && entity.vel.x) || 0;
+    const vz = Number(entity.vel && entity.vel.z) || 0;
+    const speed = Math.hypot(vx, vz);
+    if (speed > 5) {
+      nx = -vx / speed;
+      nz = -vz / speed;
+    } else {
+      const rot = Number(entity.rot) || 0;
+      nx = -Math.cos(rot);
+      nz = -Math.sin(rot);
+    }
+  }
+  const boxes = machineBoxes(hall);
+  for (const scale of [CAPITAL_BACKOFF_R, 1, 0.5]) {
+    const x = entity.pos.x + nx * radius * scale;
+    const z = entity.pos.z + nz * radius * scale;
+    if (!foundryHallFieldSpot(hall, x, z, radius) || onMachine(boxes, x, z, radius)) continue;
+    out.x = x;
+    out.z = z;
+    return out;
+  }
+  return null;
+}
+
 /**
  * Where a capital boss in the level should fly now. Writes `out` and returns true while it is on
  * a leg (or waiting in the gatehouse bay for its door); false while it holds its seat and its
@@ -311,6 +467,7 @@ export function foundryCapitalSeat(state, entity, out) {
   const pilot = state.entities && state.entities.get(state.playerId);
   if (!pilot || pilot.alive === false || !pilot.pos) return false;
   const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+  const r = Math.max(10, Number(entity.radius) || 40);
   let leg = data.foundryCapitalLeg;
   if (!leg) {
     const inBay = foundryGatehouseBay(hall, entity.pos.x, entity.pos.z, 0);
@@ -332,14 +489,83 @@ export function foundryCapitalSeat(state, entity, out) {
     out.speed = 0;
     return true;
   }
-  if (!leg.seated && now >= leg.retryAt) {
+  const skipSeat = () => (leg.skipSeat && leg.skipSeat.until > now ? leg.skipSeat : null);
+  if (!leg.seated && leg.phase !== 'backoff' && now >= leg.retryAt) {
     leg.retryAt = now + FOUNDRY_CAPITAL_RETRY_S;
-    if (chooseCapitalSeat(hall, entity, pilot, leg)) {
+    if (chooseCapitalSeat(hall, entity, pilot, leg, { skip: skipSeat() })) {
       leg.seated = true;
       leg.phase = 'seek';
       leg.farSince = null;
     } else if (leg.phase === 'held' && gateExitLeg(hall, entity, leg)) {
       leg.phase = 'seek';
+    }
+  }
+  // The recovery leg runs after a wedge: back straight out of the contacted surface, then pick a
+  // different seat. Sim time only; the arrival or the timeout ends it.
+  if (leg.phase === 'backoff') {
+    const target = leg.backoff;
+    const arrive = Math.max(8, r * 0.25);
+    const reached = !target
+      || Math.hypot(entity.pos.x - target.x, entity.pos.z - target.z) <= arrive;
+    if (target && !reached && now < target.until) {
+      out.x = target.x;
+      out.z = target.z;
+      out.speed = target.speed;
+      return true;
+    }
+    leg.backoff = null;
+    leg.phase = 'seek';
+    leg.stuckAt = null;
+    if (chooseCapitalSeat(hall, entity, pilot, leg, { skip: skipSeat() })) {
+      leg.seated = true;
+      leg.farSince = null;
+    } else {
+      leg.seated = false;
+      leg.retryAt = now + FOUNDRY_CAPITAL_RETRY_S;
+      leg.phase = 'held';
+    }
+  }
+  // A capital under way that keeps touching steel and does not close on its seat is wedged. The
+  // score keeps ordering its noses forward; waiting for the next reseat can take minutes, so the
+  // level takes the body back for one short back-off leg.
+  const inBay = foundryGatehouseBay(hall, entity.pos.x, entity.pos.z, 0);
+  if (leg.phase !== 'backoff' && !inBay) {
+    const contact = capitalContactNormal(hall, entity, r, contactNormalScratch);
+    const order = capitalBossOrder(state, entity.id);
+    const orderedToMove = leg.phase !== 'held' || order?.brake === false;
+    if (!contact) {
+      leg.stuckAt = null;
+    } else if (orderedToMove) {
+      const distSeat = Math.hypot(leg.x - entity.pos.x, leg.z - entity.pos.z);
+      if (leg.stuckAt == null) {
+        leg.stuckAt = now;
+        leg.stuckDist = distSeat;
+      } else if (now - leg.stuckAt >= CAPITAL_STUCK_S) {
+        if (distSeat > leg.stuckDist - r) {
+          leg.skipSeat = { x: leg.x, z: leg.z, until: now + CAPITAL_BACKOFF_S + CAPITAL_SKIP_SEAT_S };
+          leg.stuckAt = null;
+          leg.farSince = null;
+          const back = capitalBackoffPoint(hall, entity, contact, r, backoffScratch);
+          if (back) {
+            leg.phase = 'backoff';
+            leg.backoff = { x: back.x, z: back.z, until: now + CAPITAL_BACKOFF_S, speed: CAPITAL_BACKOFF_SPEED };
+            out.x = back.x;
+            out.z = back.z;
+            out.speed = CAPITAL_BACKOFF_SPEED;
+            return true;
+          }
+          leg.phase = 'seek';
+          if (chooseCapitalSeat(hall, entity, pilot, leg, { skip: skipSeat() })) {
+            leg.seated = true;
+          } else {
+            leg.seated = false;
+            leg.retryAt = now + FOUNDRY_CAPITAL_RETRY_S;
+          }
+        } else {
+          leg.stuckAt = now;
+          leg.stuckDist = distSeat;
+        }
+      }
     }
   }
   if (leg.phase === 'held') {
@@ -359,6 +585,7 @@ export function foundryCapitalSeat(state, entity, out) {
   if (Math.hypot(leg.x - entity.pos.x, leg.z - entity.pos.z) <= CAPITAL_ARRIVE_WU) {
     leg.phase = 'held';
     leg.farSince = null;
+    leg.stuckAt = null;
     return false;
   }
   const path = leg.path || [];
@@ -369,7 +596,6 @@ export function foundryCapitalSeat(state, entity, out) {
   out.z = next.z;
   // Heavy and deliberate: the leg slows right down while it passes the pilot.
   const pd = Math.hypot(entity.pos.x - pilot.pos.x, entity.pos.z - pilot.pos.z);
-  const r = Math.max(10, Number(entity.radius) || 40);
   out.speed = Math.max(18, Math.min(110, (pd - r - 90) * 0.45));
   return true;
 }
