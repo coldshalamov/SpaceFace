@@ -159,10 +159,65 @@ function createFloorCreepMeter(host, state) {
   const dt = SAMPLE / 60;
   const physicsSys = host.registry && typeof host.registry.get === 'function' ? host.registry.get('physics') : null;
   const owner = () => (physicsSys && physicsSys._sg02) || null;
+  if (host.bus && typeof host.bus.on === 'function') {
+    host.bus.on('physics:impact', (p) => {
+      if (!p || p.aId == null || p.bId == null) return;
+      const row = { tick: state.tick, closing: Math.round(p.preSolveClosingSpeed || 0), imp: Math.round(p.impulse || 0) };
+      noteContact(p.aId, { ...row, other: p.bId });
+      noteContact(p.bId, { ...row, other: p.aId });
+    });
+  }
   const m = { cls: { asleep: 0, still: 0, slow: 0, moving: 0, carried: 0, airborne: 0 }, wakes: Object.create(null),
     maxVy: 0, maxY: -Infinity, minY: Infinity, launches: [],
     creepPerSecond: [], freeCreepPerSecond: [], visibleCreepPerSecond: [], scriptedSlowPerSecond: [], creepIds: new Set(), worst: new Map(),
     scriptedWorst: new Map() };
+  // Rise-bound trace: what still reaches the 120 WU/s ceiling (the packet's open item). A body is
+  // read before the owner's post-step clamp: a pre-clamp value over the bound means the bound fired
+  // (a solver spike or a lift past anything the gameplay applies); a value near it is the cohort
+  // that rides the cap. Records what the body was doing (carried, recently impressed, last vy).
+  const riseTrace = { patched: false, clamps: [], near: [] };
+  // Recent contact receipts per body, so a rise-clamp row can name what last touched it.
+  const contactRing = new Map();
+  const noteContact = (id, row) => {
+    if (id == null) return;
+    let list = contactRing.get(id);
+    if (!list) contactRing.set(id, list = []);
+    list.push(row);
+    if (list.length > 6) list.shift();
+  };
+  const traceRow = (o, rec, v, p) => ({
+    tick: state.tick, id: rec.entity && rec.entity.id, type: rec.entity && rec.entity.type,
+    r: rec.spec && Math.round((rec.spec.radius || 0) * 10) / 10,
+    y: Math.round(p.y * 10) / 10, vy: Math.round(v.y * 10) / 10,
+    vx: Math.round(v.x * 10) / 10, vz: Math.round(v.z * 10) / 10,
+    lastVy: Math.round((rec._floorPrevVy || 0) * 10) / 10,
+    carried: rec._floorCarried === true,
+    hitTicksAgo: Number.isSafeInteger(rec._impulseStampTick) ? state.tick - rec._impulseStampTick : null,
+    touching: rec.entity ? ([...touchKinds(o, rec)].sort().join('+') || 'nothing') : null,
+    nearShip: rec.entity ? shipNear(rec.entity, rec.spec && rec.spec.radius || 1) : null,
+    recent: rec.entity ? (contactRing.get(rec.entity.id) || []).slice(-4) : null,
+  });
+  const patchRiseTrace = (o) => {
+    if (riseTrace.patched) return;
+    const proto = Object.getPrototypeOf(o);
+    const orig = proto && proto._floorKinematics;
+    if (typeof orig !== 'function') return;
+    riseTrace.patched = true;
+    proto._floorKinematics = function tracedFloorKinematics(rec) {
+      try {
+        if (rec && rec.floorBody === true && rec.body && this._floorLaw) {
+          const v = rec.body.linvel();
+          if (v.y > 121 && riseTrace.clamps.length < 24) {
+            riseTrace.clamps.push(traceRow(this, rec, v, rec.body.translation()));
+          } else if (v.y >= 105 && v.y <= 121 && riseTrace.near.length < 40) {
+            const row = traceRow(this, rec, v, rec.body.translation());
+            if (!riseTrace.near.some((q) => q.id === row.id)) riseTrace.near.push(row);
+          }
+        }
+      } catch (_) { /* measurement only */ }
+      return orig.call(this, rec);
+    };
+  };
   const now = { creep: new Set(), free: new Set(), visible: new Set(), scripted: new Set() };
   const prev = new Map();
   // Insomniacs: awake, still on the floor for 2.5 s or more (Rapier sleeps a body still for 2 s).
@@ -243,6 +298,7 @@ function createFloorCreepMeter(host, state) {
       if (!o || !o.dynamicRecords || !o._floorLaw) return;
       const law = o._floorLaw;
       patchBodyCalls(o.RAPIER);
+      patchRiseTrace(o);
       for (const rec of o.dynamicRecords) {
         if (rec.floorBody !== true || !rec.body) continue;
         const asleep = rec.body.isSleeping() === true;
@@ -378,6 +434,7 @@ function createFloorCreepMeter(host, state) {
           example: insomnia.example || null },
         worst: [...m.worst.values()].sort((a, b) => b.dist - a.dist).slice(0, 8),
         climb: { maxVy: r2(m.maxVy), maxY: r2(m.maxY), minY: r2(m.minY), launches: m.launches,
+          riseClamps: riseTrace.clamps, riseNearCap: riseTrace.near,
           rescuedFromBelowDeck: (owner() && owner()._diagnostics && owner()._diagnostics.floorRescues) | 0 },
       };
     },

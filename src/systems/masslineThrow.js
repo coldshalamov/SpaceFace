@@ -681,7 +681,16 @@ export const masslineThrow = {
       strain: tetherSnapshot ? tetherSnapshot.strain : null,
       load: tetherSnapshot ? tetherSnapshot.load : null,
     });
-    const result = attachments.cut(attachmentId, player.id, 'tether_cut');
+    // FLOOR-GRAVITY-1 continue #3: a throw aimed at a craft tells the release how far that hull
+    // is, so under a floor law the arc lands ON the hull instead of meeting its keel column in
+    // the air. Unaimed throws keep the carry arc (the leads' option B reach).
+    const aimedHull = aim && aim.entity && payload && payload.pos && aim.entity.pos
+      && (aim.entity.type === 'ship' || aim.entity.type === 'drone') ? aim.entity : null;
+    const loftAim = aimedHull ? {
+      distance: Math.hypot(aimedHull.pos.x - payload.pos.x, aimedHull.pos.z - payload.pos.z),
+      radius: Math.max(0, Number(aimedHull.radius) || 0),
+    } : null;
+    const result = attachments.cut(attachmentId, player.id, 'tether_cut', loftAim ? { loftAim } : null);
     if (!result || !result.ok) return false;
 
     this._releaseAttemptTick = state.tick;

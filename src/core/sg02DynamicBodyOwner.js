@@ -2016,11 +2016,23 @@ export class Sg02DynamicBodyOwner {
     observeRelease(attachment.id, input.tick ?? this.tick, loadBreak ? 'break' : reason);
     this._removeAttachmentJoints(attachment);
     this.attachments.delete(attachment.id);
+    if (this._floorLaw && input.probeReleaseVelocity) {
+      // FLOOR-GRAVITY-1 continue #3: the staged proof release (src/runtime/floorProofScene.js)
+      // supplies the swing's own speed, so the loft below runs on the numbers a live Line release
+      // does. It is the probe seam, not a gameplay path: no game caller passes this field, and it
+      // only touches a body already in the floor law.
+      const pv = input.probeReleaseVelocity;
+      for (const rec of [attachment.target, attachment.owner]) {
+        if (!rec || rec.floorBody !== true || !rec.body) continue;
+        _vecWriteScratch.x = finite(pv.x); _vecWriteScratch.y = Math.max(0, finite(pv.y)); _vecWriteScratch.z = finite(pv.z);
+        rec.body.setLinvel(_vecWriteScratch, true);
+      }
+    }
     if (this._floorLaw) {
       // FLOOR-GRAVITY-1: a body let go off a line leaves with a low loft, like any throw under
       // gravity, so it flies to its mark instead of dropping onto the floor at the ship's feet.
-      if (attachment.target && attachment.target.floorBody === true) loftFloorBodyOnRelease(attachment.target, this._floorLaw);
-      if (attachment.owner && attachment.owner.floorBody === true) loftFloorBodyOnRelease(attachment.owner, this._floorLaw);
+      if (attachment.target && attachment.target.floorBody === true) loftFloorBodyOnRelease(attachment.target, this._floorLaw, input.loftAim || null);
+      if (attachment.owner && attachment.owner.floorBody === true) loftFloorBodyOnRelease(attachment.owner, this._floorLaw, input.loftAim || null);
     }
     return true;
   }
@@ -4897,6 +4909,8 @@ export class Sg02DynamicBodyOwner {
       _vecWriteScratch.y = finite(v0.y) + ay * dt;
       _vecWriteScratch.z = finite(v0.z);
       rec.body.setLinvel(_vecWriteScratch, true);
+      // The line's lift is gameplay-owned: it may rise faster than a contact squeeze.
+      rec._floorRiseAllow = Math.max(finite(rec._floorRiseAllow), finite(_vecWriteScratch.y));
     }
     const v = rec.body.linvel();
     const w = rec.body.angvel();
@@ -4949,9 +4963,14 @@ export class Sg02DynamicBodyOwner {
       _vecWriteScratch.x = vx; _vecWriteScratch.y = vy; _vecWriteScratch.z = vz;
       rec.body.setLinvel(_vecWriteScratch, true);
     }
-    if (law && (vy > FLOOR_RISE_MAX || Math.hypot(finite(w.x), finite(w.y), finite(w.z)) > FLOOR_SPIN_MAX)) {
-      boundFloorBodyMotion(rec);
-      if (vy > FLOOR_RISE_MAX) vy = FLOOR_RISE_MAX;
+    const riseMax = Math.min(FLOOR_RISE_MAX,
+      Math.max(FLOOR_CONTACT_RISE_MAX, finite(rec._floorRiseAllow)));
+    if (law && (vy > riseMax || Math.hypot(finite(w.x), finite(w.y), finite(w.z)) > FLOOR_SPIN_MAX)) {
+      boundFloorBodyMotion(rec, riseMax);
+      if (vy > riseMax) vy = riseMax;
+    }
+    if (rec._floorRiseAllow > 0) {
+      rec._floorRiseAllow = Math.max(0, rec._floorRiseAllow - (law ? positive(law.gravity, 0) : 0) * this.fixedDt);
     }
     rec._bodyPoseX = p.x;
     rec._bodyPoseZ = p.z;
@@ -6628,10 +6647,13 @@ const FLOOR_LIFT_FRACTION = 0.3;
 const FLOOR_CARRY_STIFFNESS = 64;
 const FLOOR_CARRY_DAMPING = 16;
 const FLOOR_LIFT_MAX = 100;
-// A craft's keel column: from well under the floor to far above anything a blast can pop (a lift
-// of FLOOR_LIFT_MAX reaches about 35 WU at the Foundry's gravity). So nothing comes to rest on a
-// hull's roof and nothing is pressed under a hull into the floor.
-const KEEL_TOP_ABOVE = 200;
+// A craft's keel column: from well under the floor up to the craft's own top (its authored height
+// proportion x radius, floored at KEEL_MIN_TOP so even a flat hull has a roof). The box is solid:
+// its top face is the hull's roof, a body under it is ejected sideways (never pressed into the
+// floor), and a body flying above the roof passes over — the packet's "what you see is what
+// collides". Continue #3 measured an unaimed lob meeting a fixed 200-WU top 39 WU over the plane
+// (a phantom hit); the top is now the hull's visible height.
+const KEEL_MIN_TOP = 6;
 const KEEL_BELOW_FLOOR = 150;
 // The deck slab's least half extent (WU) and the depth below the deck at which a body has left
 // the world and is put back on it.
@@ -6732,7 +6754,10 @@ function buildKeelColliderDesc(R, entity, spec, material, law, captureContactImp
   const cx = finite(com.x, 0);
   const cz = finite(com.z, 0);
   const bottom = law.floorTopY - KEEL_BELOW_FLOOR - law.hoverY;
-  const top = KEEL_TOP_ABOVE;
+  // Continue #3: the column's top is the craft's own visual top (its authored height proportion),
+  // so its top face is the hull's roof. A body above that roof passes over the ship (the packet's
+  // "what you see is what collides"); the old fixed 200-WU top met unaimed lobs 39 WU overhead.
+  const top = Math.max(KEEL_MIN_TOP, positive(proportions && proportions.height, 0.35) * R_ref);
   // A box: box-box contact separates along the true least-overlap axis even from deep inside
   // (a wreck minted where another hull hovers is put out beside it, never left inside).
   const desc = R.ColliderDesc.cuboid(hl, (top - bottom) * 0.5, hw)
@@ -6751,22 +6776,40 @@ function buildKeelColliderDesc(R, entity, spec, material, law, captureContactImp
 const THROW_CARRY_WU = 300;
 const THROW_LOFT_MAX = 110;
 const THROW_LOFT_FROM = 60;   // below this a release is a set-down: no loft
-const THROW_LOFT_FULL = 150;  // full loft from here up
+// FLOOR-GRAVITY-1 continue #3 (lead ruling): full loft from 90 WU/s, not 150. Live Line releases
+// are mostly slow (49-148 WU/s seen by the hook); at full loft a 90 WU/s release keeps its zero-g
+// reach (88 at 100 WU, 87 at 160 vs 90 zero-g), where the old ramp landed it short. The cost is a
+// higher arc for medium throws (apex ~40 WU), which the keel-column frame judged.
+const THROW_LOFT_FULL = 90;
 
-function loftFloorBodyOnRelease(rec, law) {
+function loftFloorBodyOnRelease(rec, law, aim = null) {
   if (!rec || !rec.body) return;
   const v = rec.body.linvel();
   const planar = Math.hypot(finite(v.x), finite(v.z));
   if (!(planar > THROW_LOFT_FROM)) return;
   const g = positive(law.gravity, 150);
   const p = rec.body.translation();
-  const rest = law.floorTopY + floorBodyHalfExtents(rec.entity, rec.spec).hy;
-  const drop = Math.max(0, finite(p.y) - rest);
-  const airtime = THROW_CARRY_WU / planar;
-  const carry = Math.max(0, g * airtime * 0.5 - drop / airtime);
-  const ramp = Math.min(1, (planar - THROW_LOFT_FROM) / (THROW_LOFT_FULL - THROW_LOFT_FROM));
-  const loft = Math.min(THROW_LOFT_MAX, carry) * ramp;
+  let loft;
+  if (aim && Number.isFinite(aim.distance) && aim.distance > 0) {
+    // A throw aimed at a craft: arrive at the craft's own height at its near edge, so a medium
+    // throw lands ON the hull instead of meeting its keel column 35 WU above it (the measured
+    // phantom hit). A far target needs more loft than the cap allows and falls back to the carry
+    // arc; a close one gets a flat, fast throw.
+    const reach = Math.max(1, aim.distance - Math.max(0, Number(aim.radius) || 0));
+    const airtime = reach / planar;
+    const rise = finite(law.hoverY) - finite(p.y);
+    loft = Math.min(THROW_LOFT_MAX, Math.max(0, 0.5 * g * airtime + rise / airtime));
+  } else {
+    const rest = law.floorTopY + floorBodyHalfExtents(rec.entity, rec.spec).hy;
+    const drop = Math.max(0, finite(p.y) - rest);
+    const airtime = THROW_CARRY_WU / planar;
+    const carry = Math.max(0, g * airtime * 0.5 - drop / airtime);
+    const ramp = Math.min(1, (planar - THROW_LOFT_FROM) / (THROW_LOFT_FULL - THROW_LOFT_FROM));
+    loft = Math.min(THROW_LOFT_MAX, carry) * ramp;
+  }
   if (finite(v.y) >= loft) return;
+  // A throw's loft is a gameplay rise: it keeps the full rise bound while it climbs.
+  rec._floorRiseAllow = Math.max(finite(rec._floorRiseAllow), loft);
   _vecWriteScratch.x = finite(v.x);
   _vecWriteScratch.y = loft;
   _vecWriteScratch.z = finite(v.z);
@@ -6779,13 +6822,20 @@ function loftFloorBodyOnRelease(rec, law) {
 // solver fault (a tiny body's tilted inertia turning a far blast's yaw kick into a tumble, a deep
 // overlap resolving), and left alone it launches the body off the deck.
 const FLOOR_RISE_MAX = 120;   // WU/s upward (above FLOOR_LIFT_MAX 100 and THROW_LOFT_MAX 110)
+// Measured (bench --floor-stats rise trace, swarm1): a tiny flat wreck at rest on the deck, with
+// no hit, throw or line on it (its last contact receipt was 30 s old), took +216 to +326 WU/s of
+// pure upward speed from its floor contact in one step — a solver pop, not a gameplay lift. The
+// 120 cap caught it, but 24 WU above the plane still reads as a launch for debris the player did
+// not touch. A rise with no gameplay cause is bounded separately: a squeeze or a deep-overlap
+// resolve hops the body (80 WU/s ≈ 21 WU above the deck, under the plane), never throws it.
+const FLOOR_CONTACT_RISE_MAX = 80;
 const FLOOR_SPIN_MAX = 24;    // rad/s, about four turns a second
 
-function boundFloorBodyMotion(rec) {
+function boundFloorBodyMotion(rec, riseMax = FLOOR_RISE_MAX) {
   if (!rec || !rec.body) return;
   const v = rec.body.linvel();
-  if (finite(v.y) > FLOOR_RISE_MAX) {
-    _vecWriteScratch.x = finite(v.x); _vecWriteScratch.y = FLOOR_RISE_MAX; _vecWriteScratch.z = finite(v.z);
+  if (finite(v.y) > riseMax) {
+    _vecWriteScratch.x = finite(v.x); _vecWriteScratch.y = riseMax; _vecWriteScratch.z = finite(v.z);
     rec.body.setLinvel(_vecWriteScratch, true);
   }
   const w = rec.body.angvel();
@@ -6805,6 +6855,8 @@ function applyFloorLift(rec, impulse, law) {
   const v = rec.body.linvel();
   const lift = Math.min(FLOOR_LIFT_MAX, kick * FLOOR_LIFT_FRACTION);
   if (finite(v.y) >= lift) return;
+  // A gameplay hit's lift is allowed past the contact bound; the allowance decays with gravity.
+  rec._floorRiseAllow = Math.max(finite(rec._floorRiseAllow), lift);
   _vecWriteScratch.x = 0;
   _vecWriteScratch.y = (lift - Math.max(0, finite(v.y))) * mass;
   _vecWriteScratch.z = 0;

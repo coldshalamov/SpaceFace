@@ -47,6 +47,7 @@ import {
 } from '../data/scenarios/47aLiveScene.js';
 import { resolveRuntimeManifest } from './resolveRuntimeManifest.js';
 import { applyBudgetedLabPackage, applyPreparedCrucibleSetup, applySandboxSetup } from '../ui/sandbox/sandboxSetup.js';
+import { floorProofScene } from './floorProofScene.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { runNewGameSimBoot } from '../core/newGameBoot.js';
 import { LEGACY47A_FEATURES } from './runtimeProfiles.js';
@@ -2281,6 +2282,13 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       ['labBudgetPackage', (args) => applyBudgetedLabPackage(
         { state, helpers: sim.helpers, registry, bus: host.bus },
         (args && args.packageSpec) || {},
+      )],
+      // FLOOR-GRAVITY-1 continue #3: the staged proving scene (one quiet Foundry corner for a
+      // capture — rocks, crates, parked hulls, a real bomb, a real throw and kill). Debug-page
+      // bridge only; ordinary play never calls it.
+      ['floorProofScene', (args) => floorProofScene(
+        { state, helpers: sim.helpers, registry, bus: host.bus },
+        args || {},
       )],
       // New-game boot: the whole sim-side mutation sequence (entity clear, run reset,
       // system resets, starter pick, NG+, scene bootstrap) replays inside this directive

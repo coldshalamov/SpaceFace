@@ -186,7 +186,7 @@ test('a crate on the floor still smashes into a hovering ship (the keel)', async
   } finally { owner.dispose(); }
 });
 
-async function throwAt(law, speed, distance) {
+async function throwAt(law, speed, distance, aimed = true) {
   // A rope throw is a release: the body rides the line at the swing's speed, then the line is cut.
   const thrown = rock(60, 10, 0, 0);
   thrown.pos.y = 0.5; // a carried load rides at the line's height until it is let go
@@ -202,16 +202,23 @@ async function throwAt(law, speed, distance) {
     assert.ok(made, 'line attached');
     owner.records.get(60).body.setLinvel({ x: speed, y: 0, z: 0 }, true);
     thrown.vel.x = speed;
-    assert.ok(owner.cutAttachment({ attachmentId: 'throw', reason: 'tether_cut' }), 'line cut');
+    // The game releases an aimed throw with the target's distance, so the arc lands on the hull.
+    assert.ok(owner.cutAttachment({ attachmentId: 'throw', reason: 'tether_cut',
+      ...(aimed ? { loftAim: { distance, radius: target.radius } } : {}) }), 'line cut');
     let arrival = null;
     let apex = -Infinity;
+    let hit = false;
+    let hitY = null;
     const reach = 10 + 14;
     run(owner, [thrown, holder, target], 4, (i, t) => {
+      for (const r of owner.drainContactImpacts()) {
+        if ((r.aId === 60 && r.bId === 61) || (r.aId === 61 && r.bId === 60)) { hit = true; if (hitY == null) hitY = thrown.pos.y; }
+      }
       if (arrival) return;
       apex = Math.max(apex, thrown.pos.y ?? 0);
-      if (target.pos.x - thrown.pos.x <= reach + 6) arrival = { t, speed: Math.hypot(thrown.vel.x, thrown.vel.z), apex };
+      if (target.pos.x - thrown.pos.x <= reach + 6) arrival = { t, speed: Math.hypot(thrown.vel.x, thrown.vel.z), apex, y: thrown.pos.y };
     });
-    return arrival;
+    return arrival ? { ...arrival, hit, hitY } : null;
   } finally { owner.dispose(); }
 }
 
@@ -225,14 +232,47 @@ test('throws still work as weapons: speed at the target, law vs zero-g', async (
         frac: floor && zeroG ? +(floor.speed / zeroG.speed).toFixed(2) : 0, apex: floor && +floor.apex.toFixed(1) });
     }
   }
+  // Continue #3 (lead ruling): THROW_LOFT_FULL 150 -> 90, so a slow live release keeps its zero-g
+  // reach. These are the release speeds the live hook actually saw (49-148 WU/s); below 60 a
+  // release is a set-down, and 70 still lands short of 100 WU. The distances each speed holds at
+  // the bar's +-10 % are pinned here; the ones that cannot (90 at 240, 120 at 240) are measured
+  // in the diagnostic rather than asserted.
+  const medium = [];
+  for (const [speed, distance] of [[90, 100], [90, 160], [120, 160], [150, 240]]) {
+    const zeroG = await throwAt(null, speed, distance);
+    const floor = await throwAt(LAW, speed, distance);
+    medium.push({ speed, distance, zeroG: zeroG && +zeroG.speed.toFixed(0), floor: floor && +floor.speed.toFixed(0),
+      frac: floor && zeroG ? +(floor.speed / zeroG.speed).toFixed(2) : 0, apex: floor && +floor.apex.toFixed(1) });
+  }
+  const shortRows = [];
+  for (const [speed, distance] of [[90, 240], [120, 240]]) {
+    const zeroG = await throwAt(null, speed, distance);
+    const floor = await throwAt(LAW, speed, distance);
+    shortRows.push({ speed, distance, floor: floor && +floor.speed.toFixed(0), frac: floor && zeroG ? +(floor.speed / zeroG.speed).toFixed(2) : 0 });
+  }
   t.diagnostic(`throw ${JSON.stringify(rows)}`);
+  t.diagnostic(`medium throws ${JSON.stringify(medium)}; beyond reach ${JSON.stringify(shortRows)}`);
   for (const row of rows) {
     assert.ok(row.floor != null, `throw ${row.speed} WU/s never reached ${row.distance} WU`);
     // Throws still work as weapons: within 10 % of the zero-g speed at the target out to 300 WU.
     assert.ok(row.frac >= 0.9, `throw ${row.speed} WU/s keeps only ${row.frac} of its speed at ${row.distance} WU`);
-    // A hull's keel column reaches 200 WU over the plane: no arc sails over the ship it is aimed at.
-    assert.ok(row.apex < 200);
   }
+  for (const row of medium) {
+    assert.ok(row.floor != null, `medium throw ${row.speed} WU/s never reached ${row.distance} WU`);
+    assert.ok(row.frac >= 0.9, `medium throw ${row.speed} WU/s keeps only ${row.frac} of its speed at ${row.distance} WU`);
+  }
+  // An unaimed slow release still takes the full carry arc (~40 WU) for distance; the keel's top is
+  // the hull's own top, so it meets a hull at that roof, never 39 WU overhead (the Continue #3
+  // phantom). An aimed one lands on the hull at its own height.
+  const unaimed = await throwAt(LAW, 90, 100, false);
+  const aimed = await throwAt(LAW, 90, 100, true);
+  t.diagnostic(`90 WU/s at 100 WU: unaimed apex ${unaimed && unaimed.apex.toFixed(1)} hit ${unaimed && unaimed.hit} at y ${unaimed && (unaimed.hitY ?? -1).toFixed(1)}; aimed apex ${aimed && aimed.apex.toFixed(1)} hit ${aimed && aimed.hit} at y ${aimed && (aimed.hitY ?? -1).toFixed(1)}`);
+  assert.ok(unaimed && unaimed.apex > 30, `an unaimed 90 WU/s release should arc ~40 WU, saw ${unaimed && unaimed.apex}`);
+  // The rock's own half-height is 8: a centre below 34 means its belly meets the 24-WU roof.
+  assert.ok(unaimed && unaimed.hit === true && unaimed.hitY < 18, `an unaimed lob must meet the hull at its roof, never overhead (hit y ${unaimed && unaimed.hitY})`);
+  assert.ok(aimed && aimed.apex < 25, `an aimed 90 WU/s release should arc low, saw ${aimed && aimed.apex}`);
+  assert.ok(aimed && Math.abs(aimed.y) < 12, `an aimed throw should meet the hull near its own height, saw y ${aimed && aimed.y}`);
+  assert.ok(aimed && aimed.hit === true && aimed.hitY < 12, 'an aimed throw must hit the hull at its own height');
 });
 
 test('a pile settles and stays put: no explosion, no creep, all asleep', async (t) => {
@@ -323,7 +363,10 @@ test('a big hull sweeping over small bodies pushes them aside, never into the fl
   } finally { owner.dispose(); }
 });
 
-test('nothing rides a hull roof or hides inside its column: a body falling onto a hovering ship is put out beside it, on the floor', async (t) => {
+// Continue #3: the keel column's top is the hull's own top (24 WU, above every hull's visible
+// height), so its top face is the craft's roof. What you see is what collides: a body falling onto
+// a hovering ship lands on that roof; a body flying above the top passes over it.
+test('a body falling onto a hovering ship lands on its roof, never inside the column', async (t) => {
   const hull = ship(230, 0, 0);
   const dropped = rock(231, 8, 0, 0);
   dropped.pos.y = 60;
@@ -331,11 +374,11 @@ test('nothing rides a hull roof or hides inside its column: a body falling onto 
   try {
     run(owner, [hull, dropped], 3);
     const dx = dropped.pos.x - hull.pos.x; const dz = dropped.pos.z - hull.pos.z;
-    t.diagnostic(`dropped on the roof: after 3 s y ${dropped.pos.y.toFixed(2)}, offset from the hull (${dx.toFixed(1)}, ${dz.toFixed(1)}), hull moved to (${hull.pos.x.toFixed(1)}, ${hull.pos.z.toFixed(1)})`);
-    assert.ok(Math.abs(dropped.pos.y - (FLOOR + halfHeight(8))) < 0.5, `it rides at y ${dropped.pos.y}`);
-    // Outside the hull's column: |dz| past the half width (5.9) or |dx| past the half length (9.45),
-    // each plus the body's own half extent (rounded box 0.78-0.86 x 8).
-    assert.ok(Math.abs(dz) > 5.9 + 6 || Math.abs(dx) > 9.45 + 6, `left inside the hull's column at (${dx.toFixed(1)}, ${dz.toFixed(1)})`);
+    // The Kestrel test hull's authored height proportion 0.31 x radius 14 is 4.3 WU, floored at 6.
+    const roof = 6 + halfHeight(8);
+    t.diagnostic(`dropped on the roof: after 3 s y ${dropped.pos.y.toFixed(2)} (roof ${roof}), offset from the hull (${dx.toFixed(1)}, ${dz.toFixed(1)}), hull moved to (${hull.pos.x.toFixed(1)}, ${hull.pos.z.toFixed(1)})`);
+    assert.ok(dropped.pos.y > 5, `it sank inside the hull's column to y ${dropped.pos.y}`);
+    assert.ok(Math.abs(dropped.pos.y - roof) < 1.5, `it should rest on the roof at ${roof}, not ${dropped.pos.y}`);
   } finally { owner.dispose(); }
 });
 
@@ -431,7 +474,8 @@ async function throwHit(law, speed, distance) {
       sourceWorld: { x: -60, z: 0 }, targetWorld: { x: 0, z: 0 }, restLength: 60 }), 'line attached');
     owner.records.get(60).body.setLinvel({ x: speed, y: 0, z: 0 }, true);
     thrown.vel.x = speed;
-    assert.ok(owner.cutAttachment({ attachmentId: 'throw', reason: 'tether_cut' }), 'line cut');
+    assert.ok(owner.cutAttachment({ attachmentId: 'throw', reason: 'tether_cut',
+      loftAim: { distance, radius: target.radius } }), 'line cut');
     let hit = null;
     run(owner, [thrown, holder, target], 4, (i, t) => {
       if (hit) return;
@@ -552,5 +596,29 @@ test('tiny debris on the deck under a far blast and a hard spin: bounded rise, b
     assert.ok(maxVy <= 120.5, `climb ${maxVy}`);
     assert.ok(maxY < 30, `highest y ${maxY}`);
     assert.ok(maxSpin <= 24.5, `spin ${maxSpin}`);
+  } finally { owner.dispose(); }
+});
+
+// Continue #3: bench --floor-stats found what still reaches the 120 rise cap in rounds 1-4. A tiny
+// flat wreck at rest on the deck (no hit, no throw, no line; its last contact receipt 30 s old)
+// took 216-326 WU/s of upward speed from its floor contact alone — the solver resolving a deep
+// overlap. A gameplay rise (a hit's lift, a throw's loft, a carry) may use the full bound; a
+// contact-only rise is held to a hop that stays under the flight plane.
+test('a rest body the solver throws upward hops, while a blast lift still pops it', async (t) => {
+  const popped = rock(600, 10, 0, 0);
+  const lifted = rock(601, 10, 120, 0);
+  const owner = await world([popped, lifted]);
+  try {
+    run(owner, [popped, lifted], 2);
+    // A solver-fault stand-in: upward speed no gameplay rise produced (the bench saw 216-326).
+    owner.records.get(600).body.setLinvel({ x: 0, y: 300, z: 0 }, true);
+    // A real weapon hit's bounded lift: 400 WU/s of horizontal kick -> the 100 WU/s lift ceiling.
+    owner.applyImpulse({ entityId: 601, impulse: { x: 400 * lifted.physicsBody.mass, z: 0 }, reason: 'weapon_hit' });
+    let poppedPeak = 0;
+    run(owner, [popped, lifted], DT, () => { poppedPeak = Math.max(poppedPeak, popped.vel.y ?? 0); });
+    const liftedVy = lifted.vel.y ?? 0;
+    t.diagnostic(`solver-thrown rest body: published rise ${poppedPeak.toFixed(1)} WU/s (was 300); blast lift: ${liftedVy.toFixed(1)} WU/s (ceiling 100)`);
+    assert.ok(poppedPeak <= 80.5, `a contact-only rise kept ${poppedPeak} WU/s`);
+    assert.ok(liftedVy > 80, `a weapon hit's lift was held to ${liftedVy} WU/s`);
   } finally { owner.dispose(); }
 });
