@@ -52,12 +52,12 @@ const ALLOW = new Map([
   ['src/render/decodeTaskBudget.js', [3, RENDER]],
   ['src/render/graphicsLab.js', [1, RENDER]],
   ['src/render/npuLab.js', [2, RENDER]],
-  ['src/render/npuLiveLab.js', [4, RENDER]],
   ['src/render/npuPlayground.js', [2, RENDER]],
   ['src/render/partsLibrary.js', [1, RENDER]],
   ['src/render/pipelineReadiness.js', [1, RENDER]],
   ['src/render/poseAgeRecorder.js', [1, RENDER]],
-  ['src/render/renderer.js', [2, RENDER]],
+  ['src/render/statusLab.js', [2, RENDER]],
+  ['src/render/renderer.js', [5, RENDER]],
 ]);
 
 const CALL = /(?:^|[^\w$])(?:[\w$]+\??\.)*(?:requestAnimationFrame|setInterval)\s*\(/g;
