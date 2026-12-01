@@ -14,7 +14,8 @@ export const BURNING_SPREAD = Object.freeze({
 // cannot catch from proximity, even when an author has tagged the surrounding cargo.
 export function isFlammableBody(state, entity) {
   if (isDestroyedBody(entity)) return false;
-  const active = state?.combat?.entities?.[entity.id]?.statuses?.[BURNING_ID];
+  const runtime = state?.combat?.entities?.[entity.id];
+  const active = statusRuntimeMatchesBody(runtime, entity) && runtime?.statuses?.[BURNING_ID];
   if (entity.type === 'asteroid') return !!active && active.expiresTick > (state?.tick || 0);
   const data = entity.data || {};
   if (COMBAT_FLAMMABILITY.types[entity.type] === true) return true;
@@ -117,12 +118,13 @@ export function createStatusService(context) {
     spreadSources.length = 0;
     spreadBurningRocks.length = 0;
     for (const id in table) {
-      const burn = table[id]?.statuses?.[BURNING_ID];
+      const runtime = table[id];
+      const burn = runtime?.statuses?.[BURNING_ID];
       if (!burn || burn.expiresTick <= tick) continue;
       const body = state.entities.get(id) || state.entities.get(Number(id));
-      if (isDestroyedBody(body) || !body.pos) continue;
+      if (isDestroyedBody(body) || !body.pos || !statusRuntimeMatchesBody(runtime, body)) continue;
       if (body.type === 'asteroid') spreadBurningRocks.push(body);
-      if (burn.appliedTick !== tick && !cryoBlocksBurn(table[id], tick)) spreadSources.push(body);
+      if (burn.appliedTick !== tick && !cryoBlocksBurn(runtime, tick)) spreadSources.push(body);
     }
     spreadSources.sort(compareEntityIds);
     for (const source of spreadSources) {
@@ -469,6 +471,12 @@ export function createStatusService(context) {
 
 function generationMismatch(entity, generation) {
   return generation != null && generation !== occupantGenerationOf(entity);
+}
+
+function statusRuntimeMatchesBody(runtime, entity) {
+  const generation = occupantGenerationOf(entity);
+  return runtime?.occupantGeneration == null || generation == null
+    || runtime.occupantGeneration === generation;
 }
 
 function isCryoLocked(runtime, tick) {

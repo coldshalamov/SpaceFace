@@ -169,6 +169,30 @@ test('D2: recycled recipient ids do not inherit another occupant’s cooldown', 
   assert.deepEqual(h.spreads().filter(e => e.sourceId === 1).map(e => e.tick), [6, 12]);
 });
 
+test('D2: stale burned runtimes cannot ignite from recycled ids or make a fresh asteroid flammable', () => {
+  const observer = body(1, 10000), oldSource = body(2, 0, { occupantGeneration: 7 });
+  const neighbor = body(3, 50);
+  const h = fixture([observer, oldSource, neighbor]);
+  h.ignite(2);
+  oldSource.alive = false;
+  const replacement = body(2, 0, { type: 'projectile', occupantGeneration: 8 });
+  h.state.entities.set(2, replacement); h.state.entityList[1] = replacement;
+  // The global batch runs before this recycled body's combat row could be rebuilt.
+  h.step(6, [observer, neighbor]);
+  assert.deepEqual(h.spreads(), []);
+  assert.equal(h.runtime(3).pendingStatuses.length, 0);
+
+  const source = body(10, 0), oldRock = body(11, 50, { type: 'asteroid', occupantGeneration: 9 });
+  const rocks = fixture([source, oldRock]);
+  rocks.ignite(10); rocks.ignite(11);
+  oldRock.alive = false;
+  const coldRock = body(11, 50, { type: 'asteroid', occupantGeneration: 10 });
+  rocks.state.entities.set(11, coldRock); rocks.state.entityList[1] = coldRock;
+  assert.equal(isFlammableBody(rocks.state, coldRock), false);
+  rocks.step(6, [source]);
+  assert.deepEqual(rocks.spreads(), []);
+});
+
 test('D2: burning environmental bodies advance through the existing combat roster', () => {
   const rock = body(7, 0, { type: 'asteroid' });
   const state = { tick: 0, simTime: 0, combat: {}, entities: new Map([[rock.id, rock]]),
