@@ -243,18 +243,23 @@ async function measureOneCell({ seed, source, hullId, kIntended, eventTrace, bef
     const massRatio = hullMass > 0 ? attackerMass / hullMass : 0;
     const mF = clamp(Math.sqrt(Math.max(0.1, massRatio)), MF_MIN, MF_MAX);
 
+    // The instrument measures the helm-loss law, not a body's survival: every source can hurl
+    // the victim into arena furniture at high k, and a hull that dies mid-tumble ends the
+    // measurement above the law (the k=1.3 gun cell read 2.1 s before this). The punching bag
+    // keeps its helm clock; collision already needed this for its own contact damage.
+    victim.hull = 10000;
+    victim.hullMax = 10000;
+    victim.shield = 10000;
+    victim.shieldMax = 10000;
+    if (victim.data && victim.data.derived) {
+      victim.data.derived.hull = 10000;
+      victim.data.derived.hullMax = 10000;
+      victim.data.derived.shield = 10000;
+      victim.data.derived.shieldMax = 10000;
+    }
+
     let asteroid = null;
     if (source === 'collision') {
-      victim.hull = 10000;
-      victim.hullMax = 10000;
-      victim.shield = 10000;
-      victim.shieldMax = 10000;
-      if (victim.data && victim.data.derived) {
-        victim.data.derived.hull = 10000;
-        victim.data.derived.hullMax = 10000;
-        victim.data.derived.shield = 10000;
-        victim.data.derived.shieldMax = 10000;
-      }
       const approachSpeed = kIntended * cruise.cruiseSpeed * 1.05;
       victim.vel = { x: approachSpeed, z: 0 };
       const gap = (victim.radius || 14) + 22 + 2;
