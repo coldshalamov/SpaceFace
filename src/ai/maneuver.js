@@ -448,19 +448,19 @@ export class ManeuverPlanner {
       massBand: selfPose.operationalMassBand,
     });
     let desired;
-    if (choreo && choreo.coast) {
+    if (huntClosing) {
+      // A hunt order is a real boost pursuit: solve the intercept at the hunt budget and let
+      // the envelope/boost below carry it. The normal doctrine resumes inside engagement range.
+      const scale = hullScale && hullScale.speed > 0 ? hullScale.speed : 1;
+      desired = intercept(selfPose, target, this.config.interceptHorizonTicks, 0,
+        this.config.huntSpeed * scale, this.config, intent);
+    } else if (choreo && choreo.coast) {
       desired = coastHold(selfPose);
     } else if (choreo) {
       let cap = this.config.interceptSpeed * (Number.isFinite(choreo.speedFraction) ? choreo.speedFraction : 0.8);
       if (disruption.phase === 'regroup') cap = Math.min(cap, this.config.patrolSpeed * (hullScale && hullScale.speed > 0 ? hullScale.speed : 1));
       desired = commitPoint(selfPose, intent.formationSlot, cap, intent.formationVelocity);
       desired = separateDesiredFromFriends(desired, selfPose, contactSource.ships, 72);
-    } else if (huntClosing) {
-      // A hunt order is a real boost pursuit: solve the intercept at the hunt budget and let
-      // the envelope/boost below carry it. The normal doctrine resumes inside engagement range.
-      const scale = hullScale && hullScale.speed > 0 ? hullScale.speed : 1;
-      desired = intercept(selfPose, target, this.config.interceptHorizonTicks, 0,
-        this.config.huntSpeed * scale, this.config, intent);
     } else if (mustRejoin) {
       desired = trackPoint(selfPose, predictFormationSlot(intent, this.config.formationPredictionTicks), intent.formationVelocity, 1);
     } else {
@@ -655,11 +655,11 @@ export class ManeuverPlanner {
     const forwardDot = Math.cos(selfPose.rot) * desiredUnit.x + Math.sin(selfPose.rot) * desiredUnit.z;
     const rightDot = -Math.sin(selfPose.rot) * desiredUnit.x + Math.cos(selfPose.rot) * desiredUnit.z;
     const arrival = desired.arrivalDistance == null ? Infinity : desired.arrivalDistance;
-    const slowRadius = choreo && !choreo.coast
+    const slowRadius = choreo && !choreo.coast && !huntClosing
       ? this.config.arrivalRadius
       : approachSlowRadius(kind, formationBound, this.config, intent);
     const envelope = motionEnvelope(kind, intent, arrival, formationDistance, formationBound, this.config, hullScale);
-    if (choreo && !choreo.coast) {
+    if (choreo && !choreo.coast && !huntClosing) {
       const frac = Number.isFinite(choreo.speedFraction) ? choreo.speedFraction : 0.8;
       envelope.maxSpeed = this.config.interceptSpeed * (hullScale && hullScale.speed > 0 ? hullScale.speed : 1) * frac;
     }
@@ -759,7 +759,7 @@ export class ManeuverPlanner {
       rawForward = 0;
       rawRight = 0;
     }
-    if (choreo && choreo.coast && !desired.obstacleAvoidance) {
+    if (choreo && choreo.coast && !huntClosing && !desired.obstacleAvoidance) {
       rawForward = 0;
       rawRight = 0;
     }
