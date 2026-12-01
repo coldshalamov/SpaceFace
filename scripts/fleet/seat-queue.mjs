@@ -147,6 +147,13 @@ for (;;) {
   log(`start ${item.id} (timeout ${item.timeout} min)`);
   setLine(item.index, (l) => `running: ${l}`);
   const code = await runPacket(item.id, item.timeout);
+  if (code === 4) {
+    // run.mjs exit 4: the fleet's worker cap is full, so nothing ran (and an older run's receipt must not mark it done).
+    log(`${item.id}: fleet at its worker cap; retrying in 2 min`);
+    setLine(item.index, (l) => l.replace(/^running:\s*/, ''));
+    await sleep(120_000);
+    continue;
+  }
   const dir = latestRun(item.id);
   const receipt = dir && existsSync(join(dir, 'RECEIPT.md'));
   let tail = '';
