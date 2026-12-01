@@ -33,7 +33,11 @@
       H.charged++;
       if (H.firstChargedAt == null) { H.firstChargedAt = p.atSim; H.firstChargedPerf = performance.now(); request('coil-first-charged'); return; }
       // A chain through a pack: one frame at most every 3 s, the moment the bolt is on the glass.
-      if (hits >= 2 && performance.now() - H.lastShotAt > 3000) request(`coil-chain-${hits}`);
+      if (hits >= 2 && performance.now() - H.lastShotAt > 3000) {
+        request(`coil-chain-${hits}`);
+        // A bolt lives ~110 ms; the next discharge is 0.5 s out. Ask again just before it lands.
+        setTimeout(() => { if (!window.__sfShotRequest) request(`coil-chain-next-${hits}`); }, 440);
+      }
     } else if (H.discharges <= 3 && performance.now() - H.lastShotAt > 3000) request('coil-dormant-zap');
   });
   bus.on('hazard:totemMode', (p) => {
@@ -64,10 +68,16 @@
       }
       H.coilsSeen = Math.max(H.coilsSeen, n);
       out.coils = n;
-      if (best && bd < 700) {
+      const tether = S.player && S.player.tether;
+      const towing = !!(tether && tether.active && best && tether.targetId === best.id);
+      out.towing = towing;
+      if (best && bd < 1400) {
         const p = project(best.pos);
         const on = !!(p && p.onScreen !== false && p.x > 30 && p.x < innerWidth - 30 && p.y > 30 && p.y < innerHeight - 30);
         out.rock = { x: p ? p.x : innerWidth / 2, y: p ? p.y : innerHeight / 2, on, d: bd, type: 'coil', id: best.id };
+        // Not towing: the coil is where the pilot heads (the pilot steers at its "hostile" goal), so
+        // the Line can reach it. Towing: the real pack is the goal — drag the coil through it.
+        if (!towing && !(tether && tether.active)) out.hostile = { x: out.rock.x, y: out.rock.y, on, d: bd, coil: true };
         if (!restShot && on && bd < 420 && H.latches === 0 && performance.now() - H.lastShotAt > 1500) { restShot = true; request('coil-at-rest'); }
       }
     } catch (_) { /* read model busy */ }

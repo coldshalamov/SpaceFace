@@ -122,12 +122,12 @@ export function hazardTotemKind(kindId) {
 /**
  * Where the Foundry's coils stand, in hall-local WU (src/data/foundryHall.js frame: +x is screen
  * LEFT, +z is screen UP). One is in sight of the start pocket (0, 260): just screen-left of the
- * pilot, clear of the Crate spots, the taps, the hearth and the optic fuse berth, so it is in the
+ * pilot (about 400 px left of the ship in the round-one frame, measured), clear of the Crate spots, the taps, the hearth and the optic fuse berth, so it is in the
  * first frame after the gatehouse. Two stand on the open wing floors at the middle partition gaps,
  * where packs pour through from the wing doors.
  */
 export const FOUNDRY_HAZARD_SPOTS = Object.freeze([
-  Object.freeze({ id: 'arc_start', kind: 'arc', x: 230, z: 330 }),
+  Object.freeze({ id: 'arc_start', kind: 'arc', x: 180, z: 320 }),
   Object.freeze({ id: 'arc_wing_west', kind: 'arc', x: -1525, z: -60 }),
   Object.freeze({ id: 'arc_wing_east', kind: 'arc', x: 1525, z: -60 }),
 ]);
