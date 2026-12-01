@@ -254,7 +254,7 @@ export const SYSTEM_ACTIVITY_SCOPES = Object.freeze({
   presentationOrchestrator: 'global',
   presentationAdapters: 'global',
   ships: 'global',
-  crafting: 'sector',
+  crafting: 'global',
   heat: 'global',
   traffic: 'entity-tier',
   varianceAdjustmentBerth: 'global',

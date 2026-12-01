@@ -37,7 +37,7 @@ Initially eligible order: asteroidSites, economy, massSignature, ambushSignature
 
 ## Conversions (each: closed-form or catch-up, U, equivalence result)
 
-asteroidSites, economy, massSignature, and automation were rejected after two equivalent failures each and remain global. ambushSignatures and the remaining timer/queue candidates are under equivalence testing, in measured work order.
+asteroidSites, economy, massSignature, automation, and crafting were rejected after two equivalent failures each and remain global. ambushSignatures and the remaining timer/queue candidates are under equivalence testing, in measured work order.
 
 For each currently eligible system, the busiest-sector median is 0 records/tick when zero-work ticks are included. Thus U = 0.10 × 0 = 0. Positive-work replay is unavailable for these candidates. No rounding up or nonzero-tick-only median is used.
 
@@ -79,6 +79,8 @@ The fully profiled 20-repeat run matches. The expected file is unchanged. Each a
 | massSignature | Both 3600-tick equality gates exited 1: wake-time scanning loses the historical signature `{resolvedBy: remote_scanner, profile: scale_barge, massT: 55, heat: 0.34, atS: 1.5166666666666666}`. Two remote-motion histories end with identical external inputs but different earned signatures; the endpoint candidate returns null. Authored scanner radii remain intact. U=0 prohibits historical scans. No runtime change was installed; scope is global. |
 
 | automation | Both 3600-tick equality gates exited 1: wake-time quotes produce a no-spread receipt with 0 credited versus the awake 480-credit receipt; wallet 9982 versus 10462, and two market-pressure events disappear. Both paths complete one real remote-trader cycle and consume the same loss RNG. A real owner serialize/deserialize at dormant tick 1800 preserves the rejected candidate, but cannot restore historical quotes. U=0 prohibits replay; source unchanged and scope global. |
+
+| crafting | Both strict equality runs exited 1 for two real 20-second module recipes: `crafting rejected: mi_1203_1 became mi_3601_2; delayed completion reorders the shared inventory authority`. The original product completes at tick 1203 before a separate real ships reward at 1800; deferred completion at 3601 changes both persisted IDs and mint order. Actual awake and dormant owner saves at tick 873 each match their unsaved counterpart, but the candidate still differs from the awake run. U=0 prohibits replay. No runtime conversion remains; scope is global. |
 
 The retained tests normally assert these rejections. `SF_DORMANCY_REQUIRE_EQUIVALENCE=1 node --test test/pro-dormancy-asteroidSites.test.mjs` reproduces the failed equality gate. No dormant-save or mid-catch-up equivalence is claimed for a rejected conversion.
 
