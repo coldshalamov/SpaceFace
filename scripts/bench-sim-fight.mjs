@@ -19,6 +19,11 @@
 //        [--emit-result]        arm-run output for the --ab parent: no banner, result JSON last line
 //        [--arena=<id>]         Swarm arena (default the Foundry, helios_core); e.g. cryo_drift for a space room
 //        [--floor-stats]        FLOOR-GRAVITY-1: floor bodies, sleep, lowest/highest, escapes, landings, kills by cause
+//        [--tail]               whole-run per-system tails (implies --profile). The profile table's p50/p95 come
+//                               from a 256-tick ring (the last ~4 s of the arm); --tail keeps every measured tick
+//                               for physics/AI/fields, counts GC pauses, and counts physics-ONLY spikes (physics
+//                               far over its median while the rest of the step was not), which tells a physics
+//                               tail from a machine-wide stall.
 //
 // For a function-level profile:  node --cpu-prof --cpu-prof-dir=.devshots/sim-bench scripts/bench-sim-fight.mjs ...
 // Writes the report to .devshots/sim-bench by default, or the requested --out file.
@@ -44,7 +49,8 @@ if (TAPE_PATH && (TAPE?.schema !== 'spaceface.reference-input-tape.v1'
 }
 const STEPS = TAPE ? TAPE.commands.at(-1).tick + 1 : Number(argv.steps || 3600);
 const WARM = TAPE ? 0 : Number(argv.warm || 900);
-const PROFILE = argv.profile === true;
+const TAIL = argv.tail === true;
+const PROFILE = argv.profile === true || TAIL;
 const HASH = argv.hash === true;
 const MORTAL = argv.mortal === true;
 const ROUNDS = Number(argv.rounds || 2);
@@ -71,6 +77,7 @@ const { swarmStartAtRound, swarmArcadeSeedFor } = await import('../src/data/swar
 const { getSimStepProfiler } = await import('../src/core/simStepProfiler.js');
 const { setSimCoreFlags } = await import('../src/core/simCoreFlags.js');
 const { resolveArenaFloorLaw } = await import('../src/core/physics.js');
+const { fieldContainsPoint } = await import('../src/core/fields/fieldKernel.js');
 
 const scenarioContract = JSON.parse(readFileSync(join(ROOT, 'src/data/scenarios/47a.scenario.json'), 'utf8'));
 const now = () => performance.now();
@@ -94,6 +101,246 @@ function fnv(h, v) {
   let x = Math.round(v * 1000) | 0;
   for (let i = 0; i < 4; i++) { h ^= x & 255; h = Math.imul(h, 16777619); x >>>= 8; }
   return h >>> 0;
+}
+
+// FLOOR-GRAVITY-1 (--floor-stats): who wakes a sleeping floor body. The owner's explicit wake
+// paths are tagged as they run; a body Rapier itself woke (touched by a moving body, or its
+// island) carries no tag and counts as "solver".
+if (FLOOR_STATS) {
+  const { Sg02DynamicBodyOwner } = await import('../src/core/sg02DynamicBodyOwner.js');
+  const P = Sg02DynamicBodyOwner.prototype;
+  const sleepingFloor = (rec) => !!(rec && rec.floorBody === true && rec.body
+    && typeof rec.body.isSleeping === 'function' && rec.body.isSleeping() === true);
+  const srcCaller = () => {
+    const lines = String(new Error().stack || '').split('\n');
+    const at = lines.find((l, k) => k > 1 && /src[\\/]/.test(l) && !/_wakeSleepingBody/.test(l)) || '';
+    const m = at.match(/at (?:[\w$]+\.)?([\w$<>]+) /);
+    return m ? m[1] : '?';
+  };
+  const wrapTag = (name, pick, tag) => {
+    const orig = P[name];
+    if (typeof orig !== 'function') return;
+    P[name] = function wrappedForWakeTag(...args) {
+      const rec = pick.call(this, ...args);
+      if (sleepingFloor(rec)) rec._benchWake = tag(args);
+      return orig.apply(this, args);
+    };
+  };
+  wrapTag('_wakeSleepingBody', (rec) => rec, () => 'explicit:' + srcCaller());
+  wrapTag('_applyCommand', (rec) => rec, (args) => (args[1] && args[1].control ? 'command:control' : 'command:impulse'));
+  wrapTag('applyImpulse', function pick(input) { return this.records && this.records.get(input && input.entityId); },
+    (args) => 'applyImpulse:' + String((args[0] && (args[0].reason || args[0].kind || args[0].source)) || '?'));
+  const resync = P._maybeResyncBodyPose;
+  P._maybeResyncBodyPose = function wrappedResync(rec, entity) {
+    const was = sleepingFloor(rec);
+    const wrote = resync.call(this, rec, entity);
+    if (was && wrote === true) rec._benchWake = 'resync';
+    return wrote;
+  };
+}
+
+/**
+ * FLOOR-GRAVITY-1 (--floor-stats): every floor body classified each 10 ticks as asleep, carried
+ * (on a line), airborne, still (awake, not moving), slow (0.3-10 WU/s or under 1.5 rad/s on the
+ * floor) or moving. A body slow for a full second is CREEPING: a skid at the floor's friction
+ * passes through that band in under 0.2 s, so a second of it means something keeps pushing.
+ * "Free" creep is creep with no ship within touching distance and no field on the body.
+ */
+function createFloorCreepMeter(host, state) {
+  const SAMPLE = 10;
+  const dt = SAMPLE / 60;
+  const physicsSys = host.registry && typeof host.registry.get === 'function' ? host.registry.get('physics') : null;
+  const owner = () => (physicsSys && physicsSys._sg02) || null;
+  const m = { cls: { asleep: 0, still: 0, slow: 0, moving: 0, carried: 0, airborne: 0 }, wakes: Object.create(null),
+    creepPerSecond: [], freeCreepPerSecond: [], visibleCreepPerSecond: [], creepIds: new Set(), worst: new Map() };
+  const now = { creep: new Set(), free: new Set(), visible: new Set() };
+  const prev = new Map();
+  // Insomniacs: awake, still on the floor for 2.5 s or more (Rapier sleeps a body still for 2 s).
+  // What they touch and which body calls they receive says what keeps them up.
+  const insomnia = { samples: 0, touching: Object.create(null), calls: Object.create(null), fields: Object.create(null), patched: false };
+  const BODY_CALLS = ['wakeUp', 'setLinvel', 'setAngvel', 'setTranslation', 'setRotation', 'applyImpulse', 'applyImpulseAtPoint',
+    'addForce', 'addTorque', 'applyTorqueImpulse', 'setGravityScale', 'setAdditionalMassProperties', 'setLinearDamping',
+    'setAngularDamping', 'enableCcd', 'setSoftCcdPrediction', 'lockRotations', 'setEnabledRotations', 'setEnabledTranslations',
+    'resetForces', 'resetTorques', 'recomputeMassPropertiesFromColliders', 'setDominanceGroup'];
+  const patchBodyCalls = (R) => {
+    if (insomnia.patched || !R || !R.RigidBody) return;
+    insomnia.patched = true;
+    const P = R.RigidBody.prototype;
+    for (const name of BODY_CALLS) {
+      const orig = P[name];
+      if (typeof orig !== 'function') continue;
+      P[name] = function countedForInsomnia(...args) {
+        if (this.__fgInsomniac === true) {
+          const n = insomnia.calls[name] = (insomnia.calls[name] || 0) + 1;
+          if (n % 97 === 1) {
+            // Who calls it: the first three frames in src/, and the size of what it applies.
+            const frames = String(new Error().stack || '').split('\n').filter((l) => /src[\\/]/.test(l)).slice(0, 3)
+              .map((l) => (l.match(/at (?:[\w$]+\.)?([\w$<>]+) .*[\\/]([\w.]+\.js):(\d+)/) || []).slice(1).join(':'));
+            const a0 = args[0];
+            const mag = a0 && typeof a0 === 'object' ? Math.round(Math.hypot(a0.x || 0, a0.y || 0, a0.z || 0) * 1000) / 1000 : null;
+            const key = name + ' <- ' + frames.join(' <- ');
+            const row = (insomnia.callers ||= Object.create(null))[key] ||= { n: 0, mags: [] };
+            row.n++;
+            if (row.mags.length < 6) row.mags.push(mag);
+          }
+        }
+        return orig.apply(this, args);
+      };
+    }
+  };
+  const touchKinds = (o, rec) => {
+    const kinds = new Set();
+    const floorCollider = o._floorStatic && o._floorStatic.collider;
+    for (const collider of rec.colliders && rec.colliders.length ? rec.colliders : [rec.collider]) {
+      if (!collider) continue;
+      o.world.contactPairsWith(collider, (other) => {
+        let active = false;
+        o.world.contactPair(collider, other, (manifold) => { if (manifold.numSolverContacts() > 0) active = true; });
+        if (!active) return;
+        if (floorCollider && other.handle === floorCollider.handle) { kinds.add('floor'); return; }
+        const owned = o._colliderOwners && o._colliderOwners.get(other.handle);
+        const orec = owned && owned.rec;
+        if (!orec) { kinds.add('unowned'); return; }
+        if (((other.collisionGroups() >>> 16) & 0x0020) !== 0) { kinds.add('keel'); return; }
+        if (orec.floorBody === true) { kinds.add(orec.body.isSleeping() ? 'floorBody-asleep' : 'floorBody-awake'); return; }
+        kinds.add(orec.spec && orec.spec.dynamic ? 'dynamic-' + (orec.entity && orec.entity.type) : 'fixed-' + (orec.entity && orec.entity.type));
+      });
+    }
+    return kinds;
+  };
+  const fieldsSys = host.registry && typeof host.registry.get === 'function' ? host.registry.get('fields') : null;
+  // Which fields hold a body: environmental (ambient room), player, npc, or other tags, by kind.
+  const fieldTags = (e) => {
+    const list = fieldsSys && fieldsSys._kernel && typeof fieldsSys._kernel.list === 'function' ? fieldsSys._kernel.list() : [];
+    const tags = [];
+    for (const f of list) {
+      if (!f || !e.pos || !fieldContainsPoint(f, e.pos.x, e.pos.z)) continue;
+      const who = f.tag || (f.ownerId != null ? (f.ownerId === state.playerId ? 'player' : 'npc') : 'untagged');
+      tags.push(who + ':' + f.kind);
+    }
+    return tags.sort().join('+') || 'none';
+  };
+  const shipNear = (e, r) => {
+    for (const o of state.entityList) {
+      if (!o || o.alive === false || (o.type !== 'ship' && o.type !== 'drone') || !o.pos || !e.pos) continue;
+      if (Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) < (o.radius || 14) * 1.4 + r + 20) return o.id;
+    }
+    return null;
+  };
+  return {
+    tick(i) {
+      const o = owner();
+      if (!o || !o.dynamicRecords || !o._floorLaw) return;
+      const law = o._floorLaw;
+      patchBodyCalls(o.RAPIER);
+      for (const rec of o.dynamicRecords) {
+        if (rec.floorBody !== true || !rec.body) continue;
+        const asleep = rec.body.isSleeping() === true;
+        if (rec._benchWasAsleep === true && !asleep) {
+          const tag = rec._benchWake || 'solver';
+          m.wakes[tag] = (m.wakes[tag] || 0) + 1;
+        }
+        rec._benchWasAsleep = asleep;
+        rec._benchWake = null;
+      }
+      if (i % SAMPLE !== 0) return;
+      const affected = state.fieldsRuntime && state.fieldsRuntime.affectedIds;
+      for (const rec of o.dynamicRecords) {
+        if (rec.floorBody !== true || !rec.body || !rec.entity) continue;
+        const e = rec.entity;
+        const t = rec.body.translation();
+        const q = rec.body.rotation();
+        const p = prev.get(e.id);
+        const r = (rec.spec && rec.spec.radius) || 1;
+        const cur = { x: t.x, y: t.y, z: t.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w, run: 0,
+          dist: p ? p.dist : 0, maxRun: p ? p.maxRun : 0, stillRun: 0 };
+        prev.set(e.id, cur);
+        const d = p ? Math.hypot(t.x - p.x, t.z - p.z) : 0;
+        if (!p || d > 400) continue; // first sight, or a frame-origin rebase
+        const vy = Math.abs(t.y - p.y) / dt;
+        const dot = Math.min(1, Math.abs(q.x * p.qx + q.y * p.qy + q.z * p.qz + q.w * p.qw));
+        const sp = d / dt;
+        const wr = 2 * Math.acos(dot) / dt;
+        let c;
+        if (rec._floorCarried === true) c = 'carried';
+        else if (rec.body.isSleeping() === true) c = 'asleep';
+        else if (vy > 2 || t.y > law.floorTopY + 2.2 * r + 2) c = 'airborne';
+        else if (sp < 0.3 && wr < 0.05) c = 'still';
+        else if (sp < 10 && wr < 1.5) c = 'slow';
+        else c = 'moving';
+        m.cls[c]++;
+        cur.stillRun = c === 'still' ? p.stillRun + 1 : 0;
+        const insomniac = cur.stillRun >= 15;
+        rec.body.__fgInsomniac = insomniac;
+        if (insomniac) {
+          insomnia.samples++;
+          const kinds = touchKinds(o, rec);
+          const key = kinds.size ? [...kinds].sort().join('+') : 'nothing';
+          insomnia.touching[key] = (insomnia.touching[key] || 0) + 1;
+          if (insomnia.samples % 7 === 1) {
+            const ft = fieldTags(e);
+            insomnia.fields[ft] = (insomnia.fields[ft] || 0) + 1;
+          }
+          if (!insomnia.example && key === 'floor') {
+            const v = rec.body.linvel(); const w = rec.body.angvel();
+            insomnia.example = { id: e.id, type: e.type, r, v: [v.x, v.y, v.z].map((n) => Math.round(n * 1000) / 1000),
+              w: [w.x, w.y, w.z].map((n) => Math.round(n * 1000) / 1000), y: Math.round(t.y * 100) / 100,
+              lengthUnit: o.world.integrationParameters && o.world.integrationParameters.lengthUnit };
+          }
+        }
+        if (c === 'slow') { cur.run = p.run + 1; cur.dist += d; }
+        cur.maxRun = Math.max(cur.maxRun, cur.run);
+        if (cur.run >= 6) {
+          now.creep.add(e.id);
+          m.creepIds.add(e.id);
+          const near = shipNear(e, r);
+          const field = !!(affected && typeof affected.has === 'function' && affected.has(e.id));
+          if (near == null && !field) now.free.add(e.id);
+          if (sp >= 1 || wr >= 0.2) now.visible.add(e.id);
+          const w = m.worst.get(e.id) || { id: e.id, type: e.type, r: Math.round(r * 10) / 10, dist: 0, maxRunS: 0, sp: 0, wr: 0, nearShip: 0, field: 0, samples: 0 };
+          w.dist = Math.round(cur.dist * 10) / 10;
+          w.maxRunS = Math.round(cur.maxRun * dt * 10) / 10;
+          w.sp = Math.max(w.sp, Math.round(sp * 100) / 100);
+          w.wr = Math.max(w.wr, Math.round(wr * 100) / 100);
+          if (near != null) w.nearShip++;
+          if (field) w.field++;
+          w.samples++;
+          const ft = fieldTags(e);
+          (w.fields ||= {})[ft] = (w.fields[ft] || 0) + 1;
+          m.worst.set(e.id, w);
+        }
+      }
+      if (i % 60 === 0) {
+        m.creepPerSecond.push(now.creep.size); now.creep.clear();
+        m.freeCreepPerSecond.push(now.free.size); now.free.clear();
+        m.visibleCreepPerSecond.push(now.visible.size); now.visible.clear();
+        if (prev.size > 600) for (const id of prev.keys()) if (!state.entities.get(id)) prev.delete(id);
+      }
+    },
+    report() {
+      const total = Object.values(m.cls).reduce((a, b) => a + b, 0) || 1;
+      const stat = (arr) => {
+        const s = arr.slice().sort((a, b) => a - b);
+        return { mean: r2(arr.reduce((a, b) => a + b, 0) / Math.max(1, arr.length)), p95: s.length ? s[Math.min(s.length - 1, Math.ceil(0.95 * s.length) - 1)] : 0, max: s.at(-1) || 0, seconds: arr.length };
+      };
+      return {
+        bodySamples: total,
+        share: Object.fromEntries(Object.entries(m.cls).map(([k, v]) => [k, r2(v / total)])),
+        creepingPerSecond: stat(m.creepPerSecond),
+        freeCreepingPerSecond: stat(m.freeCreepPerSecond),
+        visibleCreepingPerSecond: stat(m.visibleCreepPerSecond),
+        creepBodies: m.creepIds.size,
+        wakes: Object.fromEntries(Object.entries(m.wakes).sort((a, b) => b[1] - a[1])),
+        insomniacs: { samples: insomnia.samples, share: r2(insomnia.samples / total),
+          touching: Object.fromEntries(Object.entries(insomnia.touching).sort((a, b) => b[1] - a[1])),
+          bodyCallsWhileInsomniac: Object.fromEntries(Object.entries(insomnia.calls).sort((a, b) => b[1] - a[1])),
+          callers: insomnia.callers || null,
+          fieldsSampled: Object.fromEntries(Object.entries(insomnia.fields).sort((a, b) => b[1] - a[1])),
+          example: insomnia.example || null },
+        worst: [...m.worst.values()].sort((a, b) => b.dist - a.dist).slice(0, 8),
+      };
+    },
+  };
 }
 
 async function runArm(label, flags) {
@@ -179,11 +426,24 @@ async function runArm(label, flags) {
       });
     }
     lane.host.bus.on('entity:spawned', () => { spawned++; });
+    const floorCreep = floor ? createFloorCreepMeter(lane.host, state) : null;
     const profiler = getSimStepProfiler();
+    const TAIL_IDS = ['physics', 'physics.authority', 'physics.worldStep', 'physics.impacts', 'physics.post', 'physics.sync',
+      'sg02.worldStep', 'sg02.preStep', 'sg02.syncDynamic', 'sg02.publish', 'sg02.readback', 'sg02.contacts', 'tacticalAI', 'fields'];
+    const tail = TAIL ? { step: [], ids: Object.fromEntries(TAIL_IDS.map((id) => [id, []])), gc: [], measuring: false } : null;
+    let gcObserver = null;
+    if (tail) {
+      const { PerformanceObserver } = await import('node:perf_hooks');
+      gcObserver = new PerformanceObserver((list) => {
+        if (!tail.measuring) return;
+        for (const e of list.getEntries()) tail.gc.push({ ms: e.duration, kind: e.detail ? e.detail.kind : e.kind });
+      });
+      gcObserver.observe({ entryTypes: ['gc'] });
+    }
     let measuredFrom = null;
     const total = WARM + STEPS;
     for (let i = 0; i < total; i++) {
-      if (i === WARM) { if (PROFILE) profiler.reset(); measuredFrom = now(); deaths = 0; spawned = 0; }
+      if (i === WARM) { if (PROFILE) profiler.reset(); measuredFrom = now(); deaths = 0; spawned = 0; if (tail) tail.measuring = true; }
       const beat = Math.floor(i / 12);
       const sub = i % 12;
       const commands = [];
@@ -203,6 +463,13 @@ async function runArm(label, flags) {
       if (i >= WARM) {
         times.push(dt);
         cpuTimes.push((c1.user + c1.system) / 1000);
+        if (tail) {
+          const last = profiler.lastTick();
+          tail.step.push(last.ms);
+          for (const id of TAIL_IDS) tail.ids[id].push(0);
+          const at = tail.step.length - 1;
+          for (const row of last.systems) if (tail.ids[row.id]) tail.ids[row.id][at] += row.ms;
+        }
         if (reply) {
           for (const k of Object.keys(replyClocks)) {
             const v = reply[k];
@@ -213,6 +480,7 @@ async function runArm(label, flags) {
           const scale = readTimeEffectScale(state, COMBAT_PACE_TIME_SOURCE);
           paceSamples.set(scale, (paceSamples.get(scale) || 0) + 1);
         }
+        if (floorCreep) floorCreep.tick(i);
         if (floor && i % 30 === 0) {
           const law = resolveArenaFloorLaw(state);
           let n = 0; let asleep = 0;
@@ -295,6 +563,42 @@ async function runArm(label, flags) {
     };
     out.replyClocks = Object.fromEntries(Object.entries(replyClocks)
       .map(([k, arr]) => [k, clockStats(arr)]).filter(([, v]) => v));
+    if (tail) {
+      tail.measuring = false;
+      if (gcObserver) gcObserver.disconnect();
+      const dist = (arr) => {
+        const s = arr.slice().sort((a, b) => a - b);
+        return { mean: r2(arr.reduce((a, b) => a + b, 0) / Math.max(1, arr.length)), p50: r2(q(s, 0.5)),
+          p95: r2(q(s, 0.95)), p99: r2(q(s, 0.99)), max: r2(s.at(-1) || 0) };
+      };
+      const phys = tail.ids.physics;
+      const rest = tail.step.map((ms, k) => Math.max(0, ms - phys[k]));
+      const physP50 = q(phys.slice().sort((a, b) => a - b), 0.5);
+      const restP50 = q(rest.slice().sort((a, b) => a - b), 0.5);
+      // A physics-only spike: physics well over its own median while the rest of the step was
+      // ordinary. A machine-wide stall (another process, a GC) lifts both and is not counted.
+      let physicsOnly = 0; let machineWide = 0;
+      const worst = [];
+      for (let k = 0; k < phys.length; k++) {
+        const spike = phys[k] > Math.max(physP50 * 2.5, physP50 + 6);
+        if (!spike) continue;
+        if (rest[k] < restP50 * 1.5) physicsOnly++; else machineWide++;
+        worst.push(k);
+      }
+      worst.sort((a, b) => phys[b] - phys[a]);
+      const gcMs = tail.gc.map((g) => g.ms);
+      out.tail = {
+        ticks: tail.step.length,
+        step: dist(tail.step),
+        rest: dist(rest),
+        systems: Object.fromEntries(TAIL_IDS.map((id) => [id, dist(tail.ids[id])])),
+        physicsSpikes: { physicsOnly, machineWide, threshold: r2(Math.max(physP50 * 2.5, physP50 + 6)) },
+        worstPhysicsTicks: worst.slice(0, 8).map((k) => ({ at: k, rest: r2(rest[k]),
+          ...Object.fromEntries(TAIL_IDS.filter((id) => id !== 'tacticalAI' && id !== 'fields').map((id) => [id, r2(tail.ids[id][k])])) })),
+        gc: { count: gcMs.length, totalMs: r2(gcMs.reduce((a, b) => a + b, 0)), maxMs: r2(Math.max(0, ...gcMs)),
+          over5ms: gcMs.filter((v) => v > 5).length },
+      };
+    }
     // Composition counters: how many receipts/bodies/frames the measured ticks carried.
     const physDiag = lane.host.state?.physicsRuntime?.diagnostics;
     if (physDiag) {
@@ -352,6 +656,10 @@ async function runArm(label, flags) {
         out.floor = { ...floor, asleepFrac: undefined, asleepMean: fr.length ? r2(fr.reduce((a, b) => a + b, 0) / fr.length) : 0,
           lowest: r2(floor.lowest), highest: r2(floor.highest), maxSpeed: r2(floor.maxSpeed), landingMax: r2(floor.landingMax) };
         console.log('FLOOR ' + JSON.stringify(out.floor));
+        if (floorCreep) {
+          out.floorCreep = floorCreep.report();
+          console.log('CREEP ' + JSON.stringify(out.floorCreep));
+        }
       }
     }
     out.run = state.run ? { phase: state.run.phase, wave: state.run.wave, kind: state.run.kind } : null;
@@ -417,6 +725,8 @@ if (AB) {
     if (HASH) args.push('--hash');
     if (MORTAL) args.push('--mortal');
     if (PROFILE) args.push('--profile');
+    if (TAIL) args.push('--tail');
+    if (FLOOR_STATS) args.push('--floor-stats');
     const offs = on ? OFF : [...OFF, ...AB];
     if (offs.length) args.push(`--off=${offs.join(',')}`);
     if (on) args.push(`--on=${AB.join(',')}`);
@@ -463,6 +773,19 @@ if (AB) {
       const on = med(results.filter((x) => x.label === 'ON').map(pick).filter((v) => v != null));
       if (off && on) console.log(`  ${(group + '.' + key).padEnd(16)} OFF ${off}  ON ${on}  (${r2((on - off) / off * 100)} %)`);
     }
+    if (TAIL) {
+      console.log('whole-run tails (every measured tick; median of arms):');
+      const pickTail = (x, path) => path.reduce((o, k) => (o == null ? o : o[k]), x.tail);
+      for (const path of [['step', 'p95'], ['rest', 'p95'], ...['physics', 'physics.worldStep', 'sg02.worldStep', 'sg02.preStep', 'tacticalAI', 'fields']
+        .flatMap((id) => [['systems', id, 'p50'], ['systems', id, 'p95'], ['systems', id, 'p99']]),
+      ['physicsSpikes', 'physicsOnly'], ['physicsSpikes', 'machineWide'], ['gc', 'count'], ['gc', 'totalMs'], ['gc', 'over5ms']]) {
+        const off = med(results.filter((x) => x.label === 'OFF').map((x) => pickTail(x, path)).filter((v) => v != null));
+        const on = med(results.filter((x) => x.label === 'ON').map((x) => pickTail(x, path)).filter((v) => v != null));
+        if (off == null || on == null) continue;
+        console.log(`  ${path.filter((p) => p !== 'systems').join('.').padEnd(28)} OFF ${off}  ON ${on}${off ? `  (${r2((on - off) / off * 100)} %)` : ''}`);
+      }
+      for (const res of results) console.log(`  ${res.label} arm: physics ${JSON.stringify(res.tail?.systems?.physics)} spikes ${JSON.stringify(res.tail?.physicsSpikes)} gc ${JSON.stringify(res.tail?.gc)}${res.floor ? ' floor ' + JSON.stringify(res.floor) : ''}`);
+    }
   }
 } else {
   const res = await runArm(LABEL, { ...flagSet(OFF, false), ...flagSet(ON, true) });
@@ -476,6 +799,7 @@ if (AB) {
     const rest = res.systems.slice(TOP).filter((s) => !s.nested);
     console.log(`  (${rest.length} more top-level rows: ${r2(rest.reduce((a, s) => a + s.msPerTick, 0))} ms)`);
   }
+  if (res.tail && !EMIT_RESULT) console.log('TAIL ' + JSON.stringify(res.tail));
 }
 if (!EMIT_RESULT) {
   mkdirSync(dirname(OUTPUT), { recursive: true });
