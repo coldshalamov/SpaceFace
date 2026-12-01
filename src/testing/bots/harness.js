@@ -107,6 +107,9 @@ export class BotInputBridge {
   }
 
   pressOneShot(code, ticks = 2) {
+    // A verb held for line control must end that hold before the tap; otherwise no new
+    // key-down edge exists for the input grammar to measure as a throw tap.
+    if (this.keysDown.has(code)) this._setKey(code, false);
     this.oneShots.set(code, Math.max(1, ticks | 0));
     this._setKey(code, true);
   }
