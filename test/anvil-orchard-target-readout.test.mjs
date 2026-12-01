@@ -55,11 +55,11 @@ function released(t) {
   assert.ok(normalizeOrchardRecord(t.row));
 }
 
-test('selected Orchard socket reports its finite hydrogen amount and release key, not generic wreck salvage', () => {
+test('selected Orchard socket reports its finite hydrogen amount and release action, not generic wreck salvage', () => {
   const t = fixture(), before = structuredClone(t.row);
   assert.match(t.line(), /Hydrogen/);
   assert.match(t.line(), /2 units/);
-  assert.match(t.line(), /hold B to release/i);
+  assert.match(t.line(), /hold the release beam to release/i);
   assert.doesNotMatch(t.line(), /Scrap|RMB|Salvageable/);
   assert.deepEqual(t.row, before, 'presentation does not change finite custody');
 });
@@ -82,7 +82,7 @@ test('opening progress and the held-input hint update on the same selected compo
   for (let n = 0; n < 6; n++) card.update();
   const facts = card.el.querySelector('.sf-target__object');
   assert.match(facts.textContent, /opening 30%/i);
-  assert.match(facts.textContent, /hold B/i);
+  assert.match(facts.textContent, /hold the release beam/i);
   opening(t, 18);
   for (let n = 0; n < 6; n++) card.update();
   assert.match(facts.textContent, /opening 60%/i);

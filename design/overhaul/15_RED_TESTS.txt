@@ -1,169 +1,96 @@
-# Red unit tests on the current tree, 2026-12-01, after RED-TESTS-2 (DeepSeek seat).
-#
-# Coverage: 1 244 of the 6 260 unit test files were run today; about 5 000 were NOT run.
-# What was run:
-#   - shards 0-2 (180 files, alphabetical) with node --test --test-concurrency=2;
-#   - 500 files through scripts/test-sweep.mjs --conc=6 --timeout=90;
-#   - all 621 test files changed since the 2026-11-26 all-green sweep, one process per file;
-#   - 244 distinct red files from those runs, re-run alone against the current tree.
-# Not run in full because eleven other fleet sessions held this machine all afternoon:
-# throughput was ~15 test files a minute against 0.68 s/file on the quiet 2026-11-26 machine.
-#
-# Of the 244 first-observed reds, 153 were still red at the final re-run
-# (123 failing assertions, 30 over the 45 s ceiling), and 53 had gone green —
-# 8 of them fixed in this packet, the rest fixed by other agents while it ran.
-#
-# stat      class  file  first failing assertion
-RED	(a) manifest count pin after the Foundry pulse content change	adventure-migration.test.mjs	the Foundry pulse joins the reserved-unique manifest with a frozen count (5.806ms)
-RED	(c) opposing intercepts now graze each other (6 contact ticks)	ai-maneuver.review.test.mjs	tracking pilots avoid hard contact on opposing approach legs (934.8059ms)
-RED	(a) AL route pin reads pre-rebalance hull/UI numbers	al-fight-3-charge-cells.test.mjs	seed 4242, waves 4–6: paired repeatable 90-second tapes starve guns and sustain mass play (80.258ms)
-RED	(a) AL route pin reads pre-rebalance hull/UI numbers	al-hf-01-grudge-fires-4242.test.mjs	a non-grudge hostile keeps its old first-fire tick (1222.7465ms)
-RED	(a) AL route pin reads pre-rebalance hull/UI numbers	al-hf-04-time-trial-restart-4242.test.mjs	an active Massline tether refuses the restart and changes nothing (75.3259ms)
-RED	(a) AL route pin reads pre-rebalance hull/UI numbers	al-hud-1-stranger-readable-4242.test.mjs	compact tape moves only on parent changes and retains actions, visibility and cleanup (30.3104ms)
-RED	(c) tow ladder cannot open the authored doors	al-lg-capability-doors.test.mjs	AL-LG-03: the Great Tanker is a physical body gated past every non-capital fit (32.4314ms)
-RED	(c) tow ladder cannot open the authored doors	al-long-1-revisit-4242.test.mjs	legal upgraded fits open every door on the same public scan route (5.6523ms)
-RED	(a) AL route pin reads pre-rebalance hull/UI numbers	al-long-4-one-works.test.mjs	a refinery forwards to a same-sector relay, whose convoy sells — the hold never carries it (11.2544ms)
-RED	(a) AL route pin reads pre-rebalance hull/UI numbers	al-long-4-retirement-4242.test.mjs	402: current-version retirement preserves fractional goods, position, debt and Continue without a free POI (36.2437ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	al-race-1-contested-line-4242.test.mjs	over the per-file budget
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	al-race-2-sector-circuits-4242.test.mjs	over the per-file budget
-RED	(a) AL route pin reads pre-rebalance hull/UI numbers	al-show-3-attract-4242.test.mjs	test\al-show-3-attract-4242.test.mjs (4388.7054ms)
-RED	(a) AL route pin reads pre-rebalance hull/UI numbers	al-show-5-locales-4242.test.mjs	seed 4242: every capture-inventory caption has a reviewed overlay in all four locales (51.4659ms)
-RED	(a) AL route pin reads pre-rebalance hull/UI numbers	al-story-1-rope-scale-4242.test.mjs	the mounted Cluster answers the line with one weight word — the Line speaks one grammar, director 2026-11-23 (96.4428ms)
-RED	(open) not yet mapped to a cause	anomaly-whisper-chain.test.mjs	ignore and deadline end the encounter silently (13.595ms)
-RED	(c) Anvil/Orchard flow, unclassified	anvil-normal-work.test.mjs	Anvil normal work: real flight/field/physics fly one finite load into a real receiver (14917.0773ms)
-RED	(c) Anvil/Orchard flow, unclassified	anvil-orchard-alin-encounter.test.mjs	late forecast remains truthful and active caption clears at the gust boundary (401.8452ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	anvil-orchard-away-sector-continue.test.mjs	Continue outside Anvil preserves empty Orchard custody through native adoption (2750.5951ms)
-TIMEOUT	(e) over 45 s on this machine — 55/55 when run to completion	anvil-orchard-bearing-query.test.mjs	test\anvil-orchard-bearing-query.test.mjs (46460.5125ms)
-RED	(b) stale model-truth census after the graphics asset review	anvil-orchard-census.test.mjs	canonical accessor convexes preserve every frame part, pivot and separate pod at source precision (416.1326ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	anvil-orchard-collection-residency.test.mjs	over the per-file budget
-RED	(c) Orchard pose after Continue is refused until the first step	anvil-orchard-custody-capability-contract.test.mjs	a genuine pending cold plan cannot be retrieved with a public claim or redirected to another owner (13477.0695ms)
-RED	(c) Orchard pose after Continue is refused until the first step	anvil-orchard-custody-cold-callback.test.mjs	an unrelated entity added during cold adoption does not invalidate the Orchard census (4073.841ms)
-RED	(c) Orchard pose after Continue is refused until the first step	anvil-orchard-custody-collection.test.mjs	ordinary core destruction settles a ready pod as lost and the lost row survives Continue (2490.1789ms)
-RED	(c) Orchard pose after Continue is refused until the first step	anvil-orchard-custody-empty-source-continue.test.mjs	empty source: native Continue preserves dormancy and normal return before first harvest (1807.8432ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	anvil-orchard-custody-handoff.test.mjs	over the per-file budget
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	anvil-orchard-custody-ready.test.mjs	over the per-file budget
-RED	(c) Orchard pose after Continue is refused until the first step	anvil-orchard-custody-residency-lifetime.test.mjs	pod-away: native Continue then ordinary return preserves historical handoff (5218.9088ms)
-RED	(c) Orchard pose after Continue is refused until the first step	anvil-orchard-custody-residency.test.mjs	frame-away: native Continue preserves live dormant custody and unrelated physics (2863.3118ms)
-RED	(c) Orchard pose after Continue is refused until the first step	anvil-orchard-custody-restore-steps.test.mjs	paced save restore preserves drifting Orchard custody through native adoption (4399.1504ms)
-RED	(c) Anvil/Orchard flow, unclassified	anvil-orchard-forecast-worker-transport.test.mjs	production host forecast transport preserves phase, force, clock and life guards (11055.7961ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	anvil-orchard-geometry.test.mjs	over the per-file budget
-RED	(c) Orchard pose after Continue is refused until the first step	anvil-orchard-gust.test.mjs	Orchard gust follows the saved phase through Continue and sector return without touching the Anvil well (1936.0627ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	anvil-orchard-input-route.test.mjs	over the per-file budget
-RED	(c) Anvil/Orchard flow, unclassified	anvil-orchard-motor.test.mjs	one writable motor state cannot belong to two independent source frames (133.5216ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	anvil-orchard-npc-assist.test.mjs	over the per-file budget
-RED	(c) Anvil/Orchard flow, unclassified	anvil-orchard-player-feed.test.mjs	real B feeds earned skim into one native player pod; hold cannot release, fresh B can (845.6218ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	anvil-orchard-pod-shock.test.mjs	over the per-file budget
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	anvil-orchard-pod-thermal-exposure.test.mjs	over the per-file budget
-RED	(c) Orchard pose after Continue is refused until the first step	anvil-orchard-post-step-continue.test.mjs	released Orchard pod retains post-step pose resync through native Continue (12834.1125ms)
-RED	(c) Orchard pose after Continue is refused until the first step	anvil-orchard-production-continue.test.mjs	production Orchard Continue retains loading until the real finalizer and first-picture hold release (15007.3349ms)
-RED	(c) Anvil/Orchard flow, unclassified	anvil-orchard-release-assets.test.mjs	anvil-storm-orchard: normal registered source, release, pilot and package retain exact identity (137.5501ms)
-RED	(c) Anvil/Orchard flow, unclassified	anvil-orchard-target-readout.test.mjs	selected Orchard socket reports its finite hydrogen amount and release key, not generic wreck salvage (39.438ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	anvil-orchard-thermal-readout.test.mjs	over the per-file budget
-RED	(c) Anvil/Orchard flow, unclassified	anvil-orchard-tow-acquisition.test.mjs	raw latch, steering and payout reach maximum capital tow from the authored Orchard (3656.9407ms)
-RED	(c) Anvil/Orchard flow, unclassified	anvil-orchard-tow-safe-pocket.test.mjs	a released Orchard pod stays outside the gust through a native maximum-spool Leviathan escape (17186.3766ms)
-RED	(c) Anvil/Orchard flow, unclassified	anvil-orchard-world-observation.test.mjs	ordinary station native census retains absent body authoring (63.2786ms)
-RED	(c) Anvil/Orchard flow, unclassified	anvil-outbound-field-arrival.test.mjs	field capacity admission governs the collector compensation (39.1395ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	anvil-receiver-delivery.test.mjs	receiver refuses missing-market without losing cargo or changing stock (8.628ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	anvil-spill-recovery.test.mjs	over the per-file budget
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	anvil-work-rematerialization.test.mjs	over the per-file budget
-RED	(c) Anvil/Orchard flow, unclassified	anvil-worker-residency-integration.test.mjs	stationary orchard visitor gets the original worker and a real finite first pod (2192.8872ms)
-RED	(open) not yet mapped to a cause	arcade-structural-fx-mount.test.mjs	off-table kill is culled and does not grow the pool (83.0527ms)
-RED	(open) not yet mapped to a cause	arena-faction-activity.test.mjs	real run transitions resume Adventure field clocks and preserve pending casts in Survival (45.9348ms)
-RED	(open) not yet mapped to a cause	arsenal-material-language.test.mjs	every shipped weapon has an authored source identity, including advanced setup tools (3.4613ms)
-RED	(open) not yet mapped to a cause	arsenal-presentation-input-integrity.test.mjs	touch pylon buffering keeps the existing 64-edge bound and cannot replay overflow later (9.855ms)
-RED	(open) not yet mapped to a cause	ash-cache-courier-ui.test.mjs	mounted courier shows a completion receipt after delayed E confirmation (102.6167ms)
-RED	(open) not yet mapped to a cause	asset-reachability-dynamic-assets.test.mjs	asset reachability reports every dynamic runtime media registry (6370.5407ms)
-RED	(open) not yet mapped to a cause	asset-startup-structural-preload.test.mjs	test\asset-startup-structural-preload.test.mjs (4251.191ms)
-RED	(open) not yet mapped to a cause	asteroid-pool-shadow-scope.test.mjs	test\asteroid-pool-shadow-scope.test.mjs (1063.3485ms)
-RED	(c)/(a) material-surface pin vs the graphics asset review	authored-admission-recovery.test.mjs	a loading gate admission takes readable priority from the packet that owns its exact boundary (4.222ms)
-RED	(open) not yet mapped to a cause	authored-critical-admission-order.test.mjs	post-flight admission is priority-aware, frame-staggered, and serial at composition (13.7534ms)
-RED	(open) not yet mapped to a cause	authored-decode-prefetch-lifetime.test.mjs	a departed owner during current-plan decode is observed without composition (999.5911ms)
-RED	(open) not yet mapped to a cause	authored-entity-plan-budget.test.mjs	initial ship admission prepares exact family and fences approach (19.5982ms)
-RED	(c)/(a) material-surface pin vs the graphics asset review	authored-precompile-residency.test.mjs	synthetic shader precompile creates zero authored asset residency demand (1867.746ms)
-RED	(open) not yet mapped to a cause	authored-preload-missing-diagnostic.test.mjs	the missing list is bounded so long plans stay loggable (2.3962ms)
-RED	(c)/(a) material-surface pin vs the graphics asset review	authority-panel-surface.test.mjs	authority panels share their authored surface and preserve deck and signal materials (42.8046ms)
-RED	(open) not yet mapped to a cause	auto-target-pointer-lock-lease.test.mjs	a pointer-lock request still pending when the mode turns off is released when it lands (6.5599ms)
-RED	(open) not yet mapped to a cause	background-bake-program-lifetime.test.mjs	planet terminator radius follows the body fraction of atlas and ringed textures (3.4139ms)
-RED	(open) not yet mapped to a cause	bar-authored-role-labels.test.mjs	Kessler: actual canonical producer reaches both renderer surfaces without changing dispatch (5.7401ms)
-RED	(c)/(a) material-surface pin vs the graphics asset review	bent-scaffold-surface.test.mjs	damaged scaffold shares the intact scaffold deck and hardware textures (16.2024ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	berth-run-seeded-path.test.mjs	over the per-file budget
-RED	(open) not yet mapped to a cause	black-flag-content-ui.test.mjs	world opportunity is acquired through the shared deck, with no stale-mode or occupant shortcut (2.5796ms)
-RED	(open) not yet mapped to a cause	black-flag-recovery-line.test.mjs	starter tier-zero Massline latches a physical hull without granting Shipjack recovery consent (351.1833ms)
-RED	(open) not yet mapped to a cause	black-flag-runtime.test.mjs	ordinary spawned cutter relinquishes its real job and traffic roster; parked reentry cannot reclaim or destroy it (49.7918ms)
-RED	(open) not yet mapped to a cause	bloom-pass-timing-scratch.test.mjs	shipping render reuses createBloom-lifetime pass functions with fixed argument slots (4.9222ms)
-RED	(c)/(a) material-surface pin vs the graphics asset review	bloom-unready-draw-guard.test.mjs	guard skips a stamped never-compiled material during the pass and queues its mesh once (3.5485ms)
-RED	(open) not yet mapped to a cause	bolus-lore.test.mjs	a mote in the cone flees and is not pinned like a louse (3.6788ms)
-RED	(open) not yet mapped to a cause	bolus-play.test.mjs	a full hold does not spend the nerve sample or contamination outcome (2.999ms)
-RED	(c)/(a) material-surface pin vs the graphics asset review	cargo-pod-surface.test.mjs	cargo variants share their corrugated shell while retaining hazard and damage materials (7.6929ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	ceres-anchor-winching-continuity.test.mjs	over the per-file budget
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	ceres-player-winching.test.mjs	over the per-file budget
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	clock-two-lanes.test.mjs	over the per-file budget
-RED	(open) not yet mapped to a cause	crucible-opening-lesson-choice.test.mjs	the one-enemy start leaves checkpoint launches alone and restores the choice at Round 1 (593.776ms)
-RED	(c)/(a) material-surface pin vs the graphics asset review	dynamic-buffer-ranges.test.mjs	common-rock matrices publish only the changed compacted slot after residency (24.3574ms)
-RED	(open) not yet mapped to a cause	fb-leaving-has-a-shape.test.mjs	undock runs the cradle backwards: chevron apex flips outbound and the beat fades in 0.28 s (5.7134ms)
-RED	(open) not yet mapped to a cause	fix-03-crystal-and-swing-beat.test.mjs	the swing objective follows a live latch and returns to the rock after a break (50.0117ms)
-RED	(open) not yet mapped to a cause	fix-boss-round-debut.test.mjs	wave 5: the versus card names the Iron Maw and the slam names the Detonator Dart (32.3025ms)
-RED	(open) not yet mapped to a cause	foundry-environment.test.mjs	an armed foundry promotion is retired before reveal on every route, and reveal reports it (68.8824ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	foundry-hall.test.mjs	over the per-file budget
-RED	(open) not yet mapped to a cause	foundry-plate-contract.test.mjs	the Foundry round panel shows a real bank approach once and clears it (50.3347ms)
-RED	(open) not yet mapped to a cause	gamepad-lane-discrete-transitions.test.mjs	power and chord transitions land in physical order with no sustained re-press (5.0018ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	gold-453-cabinet.test.mjs	over the per-file budget
-RED	(c)/(a) material-surface pin vs the graphics asset review	habitat-construction-surface.test.mjs	habitats and construction reuse the panel and photovoltaic surfaces without adding primitives (14.5107ms)
-RED	(open) not yet mapped to a cause	hud-flight-attention.test.mjs	receipt placement handles visible and hidden captions with external flight captions (476.1878ms)
-RED	(open) not yet mapped to a cause	hud-g-lag.test.mjs	missile locking executes multi-stage convergence animation (Acquiring -> Tracking -> Locked) (33.0197ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	ilex-ark.test.mjs	over the per-file budget
-RED	(open) not yet mapped to a cause	incinerator-twin-beam.test.mjs	a bare hull burns after release; shield-only contact never ignites (40.4463ms)
-RED	(c)/(a) material-surface pin vs the graphics asset review	industrial-surfaces.test.mjs	industrial housings use the shared panel texture without adding primitives (11.6769ms)
-RED	(open) not yet mapped to a cause	ledger-tape-yield.test.mjs	a figure with no clear slot leaves the tape but stays in the list and the reading (26.3674ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	live-pose-publication.test.mjs	over the per-file budget
-RED	(open) not yet mapped to a cause	live-sector-cook-owner-runtime.test.mjs	actual best-effort admission neither touches nor stamps a timed-out compile and retries when ready (2.3508ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	m6-packaging-parity.test.mjs	over the per-file budget
-RED	(open) not yet mapped to a cause	main-menu-attract.test.mjs	title attract arms after the idle window, resets on input, and tears down its own drift (4.8151ms)
-RED	(c)/(a) material-surface pin vs the graphics asset review	maintenance-deck-surface.test.mjs	maintenance decks share their compressed grate texture without altering light or glass materials (10.7691ms)
-RED	(open) not yet mapped to a cause	massline-input-grammar.test.mjs	Cargo-owned pad input stays out of flight through close until the held buttons release (14.2573ms)
-RED	(open) not yet mapped to a cause	massline-latch-clutter.test.mjs	H4: the cursor reads as aim well past the old 36 wu grace, fading smoothly instead of cutting off (4.9933ms)
-RED	(open) not yet mapped to a cause	massline-orbit-assist.test.mjs	the production forward-plus-turn controller passes the deterministic orbit matrix (18922.2622ms)
-RED	(open) not yet mapped to a cause	one-frame-loop.test.mjs	no requestAnimationFrame or setInterval outside the allow-listed clocks (one frame loop) (8103.9612ms)
-RED	(open) not yet mapped to a cause	one-world-clock-check.test.mjs	the live render tree passes the one-clock gate (852.7152ms)
-RED	(open) not yet mapped to a cause	opening-environment-admission.test.mjs	a deliberate recovery bake releases only live scratch after publishing the CubeUV map (2.9825ms)
-RED	(open) not yet mapped to a cause	opening-loading-admission.test.mjs	loading cohort schedules valid runway actors outside the camera before the authored gate (24.319ms)
-RED	(c)/(a) material-surface pin vs the graphics asset review	ore-container-surface.test.mjs	ore container gives its mapped surfaces UVs and keeps its five packed primitives (13.0835ms)
-RED	(open) not yet mapped to a cause	orrery-hud-adapter.test.mjs	D240: the live context strip is a measured obstacle again, for arrows and tells (42.2327ms)
-RED	(open) not yet mapped to a cause	orrery-scroll-extent.test.mjs	same-frame syncs share one post-layout paint per scroller and keep immediate scroll and resize cues (13.5893ms)
-RED	(open) not yet mapped to a cause	package-geometry-detach.test.mjs	real Wasp Armor survives a dormant pool refill and activation on the same renderer (194.5404ms)
-RED	(c)/(a) material-surface pin vs the graphics asset review	parts-rack-surface.test.mjs	the shipped parts rack shares one compressed wear texture across its structural materials (6.2321ms)
-RED	(open) not yet mapped to a cause	physics-sandbox-routes.test.mjs	crucible route: the generated arena debris field covers every family the arena rolls (143.3667ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	pq-160-02-share-code.test.mjs	over the per-file budget
-RED	(open) not yet mapped to a cause	rc-457-muted-opening.test.mjs	muted opening hook: the first lesson captions 47-A while the waypoint keeps its verb (36.6855ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	rc-458-round1-budget.test.mjs	over the per-file budget
-RED	(open) not yet mapped to a cause	registry-writ-physical-choice.test.mjs	ordinary Elroy retains radius12/mass16: current T0 and T1 admission, attachment-service custody (41.4664ms)
-RED	(open) not yet mapped to a cause	render-package-loader.test.mjs	settled pilot handoff protects a requested live joiner before a warm cache hit can evict it (8.2841ms)
-RED	(open) not yet mapped to a cause	representative-combat-actor-packets.test.mjs	stock Foundry wave ships reconstruct each exact warm root, including distinct shared silhouettes (26.4065ms)
-RED	(open) not yet mapped to a cause	ring-working-berth-readers.test.mjs	default worker original working load reaches the real chart, target, Line and berth readers (17961.1892ms)
-RED	(c)/(a) material-surface pin vs the graphics asset review	rock-surface-library.test.mjs	opening GPU admission waits for the rock maps, and rocks that went out bare are re-skinned when they land (19.827ms)
-RED	(open) not yet mapped to a cause	seed-sc-03-caved-shaft-4242.test.mjs	Hyperion caved shaft is a hollow bore with a fallen mast, seed 4242 (31.4663ms)
-RED	(open) not yet mapped to a cause	seed-sc-09-haumea-fissure-4242.test.mjs	Haumea fissure is a cracked ice sheet with an open mouth, seed 4242 (15.107ms)
-RED	(open) not yet mapped to a cause	seed-sc-12-phoebe-shard-sphere-4242.test.mjs	Phoebe Echo shows a fragment sphere around the shrine heart, seed 4242 (19.96ms)
-RED	(open) not yet mapped to a cause	seed-sc-postcard-landmarks.test.mjs	SEED-SC-18 The Hush is a dark occluding disc at the same world site (5.9185ms)
-RED	(open) not yet mapped to a cause	sim-gameplay-fact-channel.test.mjs	gameplay fact ring preserves order and reports overwrite loss honestly (4.773ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	sim-worker-local-clock.test.mjs	over the per-file budget
-RED	(c)/(a) material-surface pin vs the graphics asset review	solar-array-surface.test.mjs	solar array ships photovoltaic detail on panels while retaining scalar lamps and structural surfaces (16.7179ms)
-RED	(c)/(a) material-surface pin vs the graphics asset review	station-kit-surface.test.mjs	station kits preserve their packed draw groups and images while mapping the shell (227.6682ms)
-RED	(open) not yet mapped to a cause	streaming-census-visibility.test.mjs	a rider inside another body is not in the census until it emerges; a recycled id is a new ship (4.1814ms)
-RED	(open) not yet mapped to a cause	survival-wave-clear-census.test.mjs	Swarm progress names the ship quota, and the live wave owner waits for the wave-five boss (5.0344ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	swarm-causality.test.mjs	over the per-file budget
-RED	(open) not yet mapped to a cause	swarm-forge-taps.test.mjs	the Forge pad and two Taps install at their authored spots with live labels (96.4421ms)
-RED	(open) not yet mapped to a cause	swarm-opening-terrain.test.mjs	ordinary Foundry refill stock covers the ladder tiers a wave can enter (4.7781ms)
-TIMEOUT	(e) over the 45 s per-file budget on this loaded machine	swarm-survive-easy.test.mjs	over the per-file budget
-RED	(c)/(a) material-surface pin vs the graphics asset review	tanker-drone-surface.test.mjs	tanker and welding drone reuse existing deck and panel surfaces without changing signals (12.7172ms)
-RED	(open) not yet mapped to a cause	throw-cue-window.test.mjs	the throw action names the current Line binding or the touch gesture (9.1213ms)
-RED	(open) not yet mapped to a cause	title-doors-route.test.mjs	the doors are the composition at every size, and the lab verbs are hidden unless the dev switch is on (3.2114ms)
-RED	(open) not yet mapped to a cause	triton-field-lab-dressing.test.mjs	actual released envelopes fit conservative radii and leave the west approach and watch stop open (6.2304ms)
-RED	(open) not yet mapped to a cause	ui-stage-popups.test.mjs	no visible page element is created outside src/ui (1632.3325ms)
-RED	(open) not yet mapped to a cause	vfx-clouds-readability.test.mjs	ExplosionRupture bounds armor/mineral/fuel parcels and keeps clouds below ship roofs (9.3464ms)
-RED	(open) not yet mapped to a cause	vfx-mach-tracers.test.mjs	grazing kinetic hits skip; head-on hits dig in (31.7542ms)
-RED	(open) not yet mapped to a cause	works-cargo-port-wire.test.mjs	Cargo port release, manifest, package, and pilot bind to the selected runtime source (16.1196ms)
-RED	(open) not yet mapped to a cause	works-rover-wire.test.mjs	authored Rover source, release, and pilot bindings are hash-identical (168.4251ms)
-RED	(open) not yet mapped to a cause	x1-one-sun.test.mjs	every PROFILE_BY_ID sky hero follows its projected key (one sun) (4.8484ms)
-RED	(open) not yet mapped to a cause	x3-adventure-presenters.test.mjs	Adventure flight: the Cluster keeps the beam and one weight word — the Line speaks one grammar, director 2026-11-23 (116.2038ms)
-RED	(open) not yet mapped to a cause	zc-seed-st-04-taught-verb-keys.test.mjs	scanner and mining prompts name the available tool and follow a remap (2.5323ms)
+# Red unit tests — current ledger, 2026-12-01 evening (CX-083 pass)
+
+This replaces the RED-TESTS-2 snapshot (commit `1f2d71de38`, 153 rows) as the working
+ledger. That snapshot is still in git history; the rows below are the ones re-run and
+classified during the CX-083 pass. This is not a full-suite result: the suite is 6 260
+files, and the tree moves under several agents at once.
+
+## The suite is not fully green
+
+`npm run test:fast` (the CX-006 gate tier): **79/79 passed, 97.7 s** on this loaded
+machine after this pass. The fast tier was 75/79 at the start of the pass.
+
+`npm run check:sim`: **exit 0**, run sha256 `1abc1d30…35cd2b` equals the expected file's
+recorded sha and its 20-repeat baseline. No golden was re-recorded.
+
+## Fixed and verified green in this pass
+
+Orchard Continue and custody (the two real code fixes are noted):
+
+- a successful native restore publishes `sg02Ready`/`rapierReady` at the saved boundary
+  (code fix in `src/core/physics.js`), which unblocked the pose group below;
+- an Orchard ready pod destroyed by the ordinary sweep settles its finite lot as lost
+  before the native lease is dropped (code fix in `physics.js`, `sg02DynamicBodyOwner.js`,
+  `anvilOrchardNative.js`);
+- `anvil-orchard-gust`, `anvil-orchard-custody-cold-callback`, `-collection`,
+  `-empty-source-continue`, `-residency`, `-restore-steps`, `-capability-contract`,
+  `-residency-lifetime`, `-handoff`, `-ready`, `anvil-orchard-post-step-continue`,
+  `anvil-orchard-production-continue`, `anvil-orchard-away-sector-continue`,
+  `anvil-orchard-custody-collection-residency`;
+- `anvil-orchard-input-route`, `anvil-orchard-npc-assist`,
+  `anvil-orchard-pod-thermal-exposure`, `anvil-orchard-target-readout`.
+
+Render surfaces (the 2026-11-29 graphics review embeds byte-identical maps instead of
+external `_shared/images` links; the tests now compare image bytes, not URIs):
+
+- `cargo-pod-surface`, `bent-scaffold-surface`, `authority-panel-surface`,
+  `maintenance-deck-surface`, `ore-container-surface`, `solar-array-surface`,
+  `parts-rack-surface`, `habitat-construction-surface`, `industrial-surfaces`,
+  `station-kit-surface`, `tanker-drone-surface`, `rock-surface-library`.
+
+Content, HUD, combat and tournament surfaces:
+
+- `anomaly-whisper-chain`, `arcade-structural-fx-mount`, `arsenal-material-language`,
+  `ash-cache-courier-ui`, `bolus-lore`, `bolus-play`, `incinerator-twin-beam`,
+  `ledger-tape-yield`, `main-menu-attract`, `hud-flight-attention`,
+  `survival-wave-clear-census`, `swarm-opening-terrain`, `throw-cue-window`,
+  `title-doors-route`, `x1-one-sun`, `zc-seed-st-04-taught-verb-keys`.
+
+Guards and inventories:
+
+- `source-slice-eval-guard` (two 2026-12-01 files recorded as debt in the allowlist:
+  `opening-cook-ledger`, `swarm-glance-chrome`; both need real conversion),
+  `one-frame-loop`, `one-world-clock-check`, `ui-stage-popups`, `swarm-bank`.
+
+Two real render/gameplay fixes in this pass:
+
+- an off-table small-hull kill no longer throws four shards (`src/render/vfx.js`);
+- `wpn_incinerator_m` gets its own force-language source beat instead of borrowing the
+  autocannon fallback (`src/render/forceLanguage/catalog.js`).
+
+Helios Prime's sky terminator now follows the projected key (the player-visible one-sun
+rule): `src/data/sectorVisualProfiles.js` `lightAngle` moved from the old flat-proxy
+2.638 to 3.05.
+
+## Still red, verified during this pass
+
+- `bloom-unready-draw-guard` — 11 failures. Draws that the guard should defer are
+  reported `drawn`; the file pins the renderer's compile/stamp contract and the review
+  pass changed that path. Render owner call, not a test edit.
+- `dynamic-buffer-ranges` — 2 failures. `common-rock matrices…` requests 832 bytes for a
+  one-slot move (the new Plow rim colour attribute's initial full range is still pending
+  when the matrix is acknowledged) and `active field-device geometry…` publishes ranges
+  on the intervening 60 Hz callback instead of the 30 Hz surface cadence.
+- `anvil-orchard-geometry` — the authored source/candidate GLB hash no longer matches
+  `tools/blender/forge/forge.py`; that file is another agent's in-progress forge change.
+- `anvil-orchard-release-assets` — the release-manifest `sourceSha256` and the package
+  provenance `sourceManifest.sha256` are stale against the regenerated source GLBs and
+  `pilots.json`. Needs a render-package rebuild, not a hand-edited hash.
+- `anvil-orchard-motor` — "one writable motor state cannot belong to two independent
+  source frames" still fails.
+- `anvil-orchard-pod-shock` — the duplicate native receipt is withheld by the impact
+  emitter's stale-generation guard, so `emitted` is 1 instead of 2.
+- The AL numeric pins: `al-fight-3-charge-cells`, `al-hf-01-grudge-fires-4242`,
+  `al-hf-04-time-trial-restart-4242`, `al-hud-1-stranger-readable-4242`,
+  `al-lg-capability-doors`, `al-long-1-revisit-4242`, `al-long-4-one-works`,
+  `al-long-4-retirement-4242`, `al-show-3-attract-4242`,
+  `al-show-5-locales-4242`, `al-story-1-rope-scale-4242`. Each still needs its tape
+  re-measured against the post-rebalance hulls; a constant edit would hide whether the
+  behavioural claim is still true.
+
+## Not re-run in this pass
+
+The rest of the original 153, and the ~5 000 files RED-TESTS-2 never reached. The tree
+changed under those rows (the ship/mass rebalance, the graphics review, the UI frame
+clock, the Orchard work). Re-run a file alone before trusting a row from the old
+snapshot; several had already gone green on their own.
