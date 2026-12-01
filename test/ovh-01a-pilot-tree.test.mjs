@@ -94,12 +94,14 @@ function swarmNodeIds() {
 test('data shape: the rebuilt tree (2026-11-20) — only nodes whose effect is in the build', () => {
   // The 81-node transcription of 06 §2.2 carried fifteen power bends, Second Line, Free Hand and
   // most of Ghost with no effect behind them. The tree now holds only built nodes: six combat
-  // branches of at least five non-capstone nodes plus a capstone, and three Adventure work branches.
+  // branches of at least five non-capstone nodes plus a capstone, and three Adventure work
+  // branches. 86e63654c8 wired six new work-branch skills (two per branch), taking each work
+  // branch from six nodes to eight.
   const counts = {};
   for (const node of PILOT_NODES) counts[node.branch] = (counts[node.branch] || 0) + 1;
   assert.deepEqual(counts, {
     gunner: 7, bruiser: 7, rigger: 7, conjurer: 11, juggernaut: 9, ghost: 6,
-    trader: 6, prospector: 6, builder: 6,
+    trader: 8, prospector: 8, builder: 8,
   });
   assert.equal(new Set(PILOT_NODES.map((node) => node.id)).size, PILOT_NODES.length, 'ids are unique');
   for (const node of PILOT_NODES) {

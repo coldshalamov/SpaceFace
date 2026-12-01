@@ -144,7 +144,7 @@ const TRADER = branchNodes('trader', [
   [2, 'Soft Hands', 'Your own trades dent local prices half as hard - good routes last longer.'],
   [2, 'Quick Turn', 'Station docking repairs and refuel cost a third less.', { id: 'trader_quick_turn' }],
   [3, 'House Terms', 'Station trading fees drop by a third on every buy and sell.', { id: 'trader_broker_margin' }],
-  [3, 'Bulk Ledger', 'Buying or selling 10 or more units at once earns an 8% volume break.', { id: 'trader_bulk_ledger' }],
+  [3, 'Bulk Ledger', 'Buying or selling 10 or more units at once earns a small break on every unit.', { id: 'trader_bulk_ledger' }],
   ['capstone', 'Golden Route', 'Trade profits pay half again as much experience and surface route tips across charted sectors.'],
 ]);
 
