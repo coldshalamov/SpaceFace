@@ -1269,6 +1269,160 @@ function measureScreenHeightWorld(camera) {
 // ----------------------------------------------------------------------------
 // Main class
 // ----------------------------------------------------------------------------
+// HITCH-HUNT-2: the L3 star field's arrays, built by one generator so the title's idle-time prepare
+// can run it in slices and the synchronous path runs the same code to completion. The RNG streams,
+// their order and every formula are the shipped ones; yields never sit between draws of one star.
+// Sizes leave here unscaled (Float64, so applying the world scale at adoption rounds exactly once,
+// as the one-step build did).
+const STAR_PREP_YIELD_EVERY = 256;
+const STAR_PREP_SLICE_MS = 4;
+const STAR_PREP_MAX_JOBS = 3;
+const starPrepNow = () => ((typeof performance !== 'undefined' && typeof performance.now === 'function')
+  ? performance.now() : Date.now());
+
+function* starFieldSteps(plan) {
+  const { count, faintCount, deepCount, cell, clusters, lowTier, voidFloor } = plan;
+  const total = count + faintCount + deepCount;
+  const positions = new Float32Array(total * 3);
+  const colors = new Float32Array(total * 3);
+  const unitSizes = new Float64Array(total);
+  const pars = new Float32Array(total);
+  const bases = new Float32Array(total);
+  const twinklePhase = new Float32Array(total);
+  const twinkleSpeed = new Float32Array(total);
+
+  const rnd = mulberry32(plan.skySeed + 101);
+  const tmp = new THREE.Color();
+  // Extra twinkle coverage without touching the shipped RNG stream: the doTwinkle draw below
+  // sits inside the main mulberry32 stream, so raising that threshold would reshuffle every
+  // later star's position, color and size versus the shipped seeds. An independent skySeed-keyed
+  // stream converts a further ~0.235 share of the static pool (0.15 + 0.85 * 0.235 ~= 0.35 total
+  // coverage on medium+ tiers; low tier stays fully static). Shader cost is unchanged - the
+  // vertex shader evaluates the twinkle sine for every star either way.
+  const twinkleTopUp = lowTier ? null : mulberry32((plan.skySeed ^ 0x5f356495) >>> 0);
+
+  let accepted = 0;
+  let attempts = 0;
+  while (accepted < count && attempts < count * 10) {
+    attempts++;
+    if (attempts % STAR_PREP_YIELD_EVERY === 0) yield;
+    const x = (rnd() - 0.5) * cell;
+    const z = (rnd() - 0.5) * cell;
+    let density = voidFloor;
+    for (const cl of clusters) {
+      const d2 = (x - cl.x) ** 2 + (z - cl.z) ** 2;
+      density += cl.strength * Math.exp(-d2 / (2 * cl.r * cl.r));
+    }
+    if (rnd() > Math.min(1, density)) continue;
+
+    const i = accepted;
+    positions[i * 3] = x;
+    positions[i * 3 + 1] = 0;
+    positions[i * 3 + 2] = z;
+
+    pickBlackbody(rnd, tmp);
+    colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b;
+
+    // continuous parallax depth; nearer stars are a touch bigger and brighter
+    // Three magnitude tiers: faint field / mid cluster / sparse bright heads.
+    const par = 0.10 + Math.pow(rnd(), 1.4) * 0.35;
+    pars[i] = par;
+    const parNorm = (par - 0.10) / 0.35;
+    // Bias mid/bright tiers slightly higher near cluster cores for depth hierarchy.
+    let nearCluster = 0;
+    for (const cl of clusters) {
+      const d2 = (x - cl.x) ** 2 + (z - cl.z) ** 2;
+      nearCluster = Math.max(nearCluster, Math.exp(-d2 / (2 * cl.r * cl.r)));
+    }
+    const tier = rnd();
+    let mag;
+    const midCut = 0.62 - nearCluster * 0.12;
+    const brightCut = 0.88 - nearCluster * 0.06;
+    if (tier < midCut) mag = Math.pow(rnd(), 2.5) * 0.42;              // faint field
+    else if (tier < brightCut) mag = 0.46 + Math.pow(rnd(), 1.25) * 0.40; // mid
+    else mag = 0.82 + Math.pow(rnd(), 0.8) * 0.24;                      // bright head
+    unitSizes[i] = (1.25 + mag * 6.6) * (0.78 + 0.55 * parNorm);
+    bases[i] = (0.52 + mag * 0.68) * (0.8 + 0.35 * parNorm);
+
+    const doTwinkle = !lowTier && rnd() < 0.15;
+    twinklePhase[i] = rnd() * Math.PI * 2;
+    twinkleSpeed[i] = doTwinkle ? (0.8 + rnd() * 1.4) : 0;
+    if (twinkleTopUp && !doTwinkle && twinkleTopUp() < 0.235) {
+      // Converted star: speed from the top-up stream; its phase is already set above.
+      twinkleSpeed[i] = 0.8 + twinkleTopUp() * 1.4;
+    }
+    accepted++;
+  }
+
+  // Fill the faint haze tail from its own stream AFTER the rejection loop: that loop and its
+  // RNG stream stay untouched. Every attribute is initialized; the draw range is the only gate.
+  if (faintCount > 0) {
+    const faintRnd = mulberry32(plan.skySeed + 404);
+    for (let f = 0; f < faintCount; f++) {
+      if (f > 0 && f % STAR_PREP_YIELD_EVERY === 0) yield;
+      const i = accepted + f;
+      positions[i * 3] = (faintRnd() - 0.5) * cell;
+      positions[i * 3 + 1] = 0;
+      positions[i * 3 + 2] = (faintRnd() - 0.5) * cell;
+      pickBlackbody(faintRnd, tmp);
+      colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b;
+      pars[i] = 0.10 + faintRnd() * 0.18;      // the far half of the existing depth band
+      // 0.7-1.0 displayed px (the vertex clamp floors at 1.0); brightness below the faint
+      // field tier's ~0.42 floor. Speed 0: a calm haze tier, no shimmer of its own.
+      unitSizes[i] = (0.7 + faintRnd() * 0.3);
+      bases[i] = 0.16 + faintRnd() * 0.14;
+      twinklePhase[i] = faintRnd() * Math.PI * 2;
+      twinkleSpeed[i] = 0;
+    }
+  }
+
+  // Deep star floor fill (see the deepCount note in _starFieldPlan). Own stream, filled after
+  // both shipped RNG loops: the shipped star attribute sequences stay byte-identical. Gently
+  // varied acceptance (clustered at 0.35 strength over a 0.6 floor) so the deep field has
+  // the same soft large-scale structure as the shipped field without repeating its voids.
+  if (deepCount > 0) {
+    const deepRnd = mulberry32((plan.skySeed + 505) >>> 0);
+    for (let d = 0; d < deepCount; d++) {
+      if (d > 0 && d % STAR_PREP_YIELD_EVERY === 0) yield;
+      const i = accepted + faintCount + d;
+      // Rejection sample against the SAME clusters (weakly weighted) so the deep floor
+      // inherits the sector's composition rather than an alien uniform grid.
+      let x = 0;
+      let z = 0;
+      for (let tries = 0; tries < 8; tries++) {
+        x = (deepRnd() - 0.5) * cell;
+        z = (deepRnd() - 0.5) * cell;
+        let density = 0.6;
+        for (const cl of clusters) {
+          const d2 = (x - cl.x) ** 2 + (z - cl.z) ** 2;
+          density += cl.strength * 0.35 * Math.exp(-d2 / (2 * cl.r * cl.r));
+        }
+        if (deepRnd() <= Math.min(1, density)) break;
+      }
+      positions[i * 3] = x;
+      positions[i * 3 + 1] = -DEEP_STAR_DROP;
+      positions[i * 3 + 2] = z;
+      pickBlackbody(deepRnd, tmp);
+      colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b;
+      pars[i] = 0.02 + deepRnd() * 0.07;
+      const mag = deepRnd();
+      unitSizes[i] = (1.0 + mag * 2.0);
+      // DUST P3: brighter with the denser floor — the deep tier must survive the composite's
+      // tone-mapped haze and the sector intensity dial as individual readable points.
+      bases[i] = 0.42 + mag * 0.34;
+      twinklePhase[i] = deepRnd() * Math.PI * 2;
+      twinkleSpeed[i] = 0;
+    }
+  }
+  return { accepted, faintCount, deepCount, positions, colors, unitSizes, pars, bases, twinklePhase, twinkleSpeed };
+}
+
+function runStarFieldSteps(iter) {
+  let step = iter.next();
+  while (!step.done) step = iter.next();
+  return step.value;
+}
+
 export class SpaceBackground {
   constructor(scene, state, opts = {}) {
     this.scene = scene;
@@ -2249,11 +2403,12 @@ export class SpaceBackground {
     return tex;
   }
 
-  // --------------------------------------------------------------------------
-  // L3 — stars
-  // --------------------------------------------------------------------------
-  _createStars() {
-    const st = this.backgroundStructure || resolveBackgroundStructure(null);
+  // The inputs that decide the star field's arrays: everything except the two world-size scales
+  // (starPxToWorld, and the camera-dependent deep-plane scale), which _createStars applies when it
+  // adopts the arrays. The key names a field exactly, so a prepared field is only ever adopted by
+  // the entry that would have built the very same one.
+  _starFieldPlan(skySeed = this.skySeed, structure = this.backgroundStructure, recipe = this.deepFieldRecipe) {
+    const st = structure || resolveBackgroundStructure(null);
     const count = Math.max(200, Math.floor(this.starCount * st.starDensity));
     // Haze-star tier: a tail of very faint sub-pixel stars reserved in the SAME typed arrays and
     // drawn by the SAME Points call, so L3's draw count is unchanged. Medium+ tiers only - low
@@ -2279,19 +2434,8 @@ export class SpaceBackground {
     const deepCount = this.lowTier
       ? Math.max(1024, Math.min(3584, Math.round(deepArea * 2.4e-4)))
       : Math.min(this.tierName === 'mid' ? 11000 : 16000, Math.round(deepArea * 4.8e-4));
-    const total = count + faintCount + deepCount;
-    const positions = new Float32Array(total * 3);
-    const colors = new Float32Array(total * 3);
-    const sizes = new Float32Array(total);
-    const pars = new Float32Array(total);
-    const bases = new Float32Array(total);
-    const twinklePhase = new Float32Array(total);
-    const twinkleSpeed = new Float32Array(total);
-
-    const rnd = mulberry32(this.skySeed + 101);
-    const tmp = new THREE.Color();
     // gaussian clusters give the 6:1 dense/sparse contrast; a floor keeps voids from being empty
-    const clusterRnd = mulberry32(this.skySeed + 202);
+    const clusterRnd = mulberry32(skySeed + 202);
     const clusters = [];
     const nClusters = st.clusterCount;
     for (let i = 0; i < nClusters; i++) {
@@ -2305,8 +2449,8 @@ export class SpaceBackground {
     // Authored stellar associations establish sector composition independently from color.
     // A randomized low-frequency blob layout made unrelated sectors read as the same sky tinted
     // differently; the recipe owns the visible density knots and deliberate negative-space corridor.
-    const recipe = this.deepFieldRecipe || resolveDeepFieldStructureRecipe(st);
-    for (const association of recipe.starAssociations || []) {
+    const rec = recipe || resolveDeepFieldStructureRecipe(st);
+    for (const association of rec.starAssociations || []) {
       clusters.push({
         x: cell * association.x,
         z: cell * association.z,
@@ -2315,140 +2459,119 @@ export class SpaceBackground {
         authored: true,
       });
     }
+    const lowTier = !!this.lowTier;
+    const plan = { skySeed, count, faintCount, deepCount, cell, voidFloor: st.voidFloor, lowTier, clusters, key: '' };
+    plan.key = JSON.stringify([skySeed, count, faintCount, deepCount, cell, st.voidFloor, lowTier,
+      clusters.map((c) => [c.x, c.z, c.r, c.strength])]);
+    return plan;
+  }
 
-    // Extra twinkle coverage without touching the shipped RNG stream: the doTwinkle draw below
-    // sits inside the main mulberry32 stream, so raising that threshold would reshuffle every
-    // later star's position, color and size versus the shipped seeds. An independent skySeed-keyed
-    // stream converts a further ~0.235 share of the static pool (0.15 + 0.85 * 0.235 ~= 0.35 total
-    // coverage on medium+ tiers; low tier stays fully static). Shader cost is unchanged - the
-    // vertex shader evaluates the twinkle sine for every star either way.
-    const twinkleTopUp = this.lowTier ? null : mulberry32((this.skySeed ^ 0x5f356495) >>> 0);
+  /**
+   * HITCH-HUNT-2. The first sector entry of a session builds the whole star field (34k stars on
+   * the high tier) inside the launch press's task: ~150 ms of a 386 ms freeze between "Launch
+   * round 1" and the loading picture. Everything that field depends on is known at the title, so
+   * the title builds it ahead in idle time — small slices, never inside a busy frame — and the
+   * entry adopts the finished arrays. A sector, profile or tier that was not prepared (or a press
+   * faster than the idle time) builds now exactly as before. Only the first entry ever builds a
+   * field from a sector (later entries ease the palette), so nothing is prepared after it.
+   */
+  prepareSectorStars(sectorId, visualProfile = null) {
+    if (!sectorId || this._sectorId != null) return false;
+    const id = String(sectorId);
+    const skySeed = (this.seed ^ hash32(id)) >>> 0;
+    const structure = resolveBackgroundStructure(visualProfile);
+    const recipe = withSectorLandmark(resolveDeepFieldStructureRecipe(structure), id);
+    const plan = this._starFieldPlan(skySeed, structure, recipe);
+    const jobs = this._starPrepJobs || (this._starPrepJobs = new Map());
+    if (jobs.has(plan.key)) return true;
+    if (jobs.size >= STAR_PREP_MAX_JOBS) return false;
+    jobs.set(plan.key, { iter: starFieldSteps(plan), field: null });
+    this._scheduleStarPrep();
+    return true;
+  }
 
-    let accepted = 0;
-    let attempts = 0;
-    while (accepted < count && attempts < count * 10) {
-      attempts++;
-      const x = (rnd() - 0.5) * cell;
-      const z = (rnd() - 0.5) * cell;
-      let density = st.voidFloor;
-      for (const cl of clusters) {
-        const d2 = (x - cl.x) ** 2 + (z - cl.z) ** 2;
-        density += cl.strength * Math.exp(-d2 / (2 * cl.r * cl.r));
-      }
-      if (rnd() > Math.min(1, density)) continue;
-
-      const i = accepted;
-      positions[i * 3] = x;
-      positions[i * 3 + 1] = 0;
-      positions[i * 3 + 2] = z;
-
-      pickBlackbody(rnd, tmp);
-      colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b;
-
-      // continuous parallax depth; nearer stars are a touch bigger and brighter
-      // Three magnitude tiers: faint field / mid cluster / sparse bright heads.
-      const par = 0.10 + Math.pow(rnd(), 1.4) * 0.35;
-      pars[i] = par;
-      const parNorm = (par - 0.10) / 0.35;
-      // Bias mid/bright tiers slightly higher near cluster cores for depth hierarchy.
-      let nearCluster = 0;
-      for (const cl of clusters) {
-        const d2 = (x - cl.x) ** 2 + (z - cl.z) ** 2;
-        nearCluster = Math.max(nearCluster, Math.exp(-d2 / (2 * cl.r * cl.r)));
-      }
-      const tier = rnd();
-      let mag;
-      const midCut = 0.62 - nearCluster * 0.12;
-      const brightCut = 0.88 - nearCluster * 0.06;
-      if (tier < midCut) mag = Math.pow(rnd(), 2.5) * 0.42;              // faint field
-      else if (tier < brightCut) mag = 0.46 + Math.pow(rnd(), 1.25) * 0.40; // mid
-      else mag = 0.82 + Math.pow(rnd(), 0.8) * 0.24;                      // bright head
-      const px = (1.25 + mag * 6.6) * (0.78 + 0.55 * parNorm);
-      sizes[i] = px * this.starPxToWorld;
-      bases[i] = (0.52 + mag * 0.68) * (0.8 + 0.35 * parNorm);
-
-      const doTwinkle = !this.lowTier && rnd() < 0.15;
-      twinklePhase[i] = rnd() * Math.PI * 2;
-      twinkleSpeed[i] = doTwinkle ? (0.8 + rnd() * 1.4) : 0;
-      if (twinkleTopUp && !doTwinkle && twinkleTopUp() < 0.235) {
-        // Converted star: speed from the top-up stream; its phase is already set above.
-        twinkleSpeed[i] = 0.8 + twinkleTopUp() * 1.4;
-      }
-      accepted++;
-    }
-
-    // Fill the faint haze tail from its own stream AFTER the rejection loop: that loop and its
-    // RNG stream stay untouched. Every attribute is initialized; the draw range is the only gate.
-    if (faintCount > 0) {
-      const faintRnd = mulberry32(this.skySeed + 404);
-      for (let f = 0; f < faintCount; f++) {
-        const i = accepted + f;
-        positions[i * 3] = (faintRnd() - 0.5) * cell;
-        positions[i * 3 + 1] = 0;
-        positions[i * 3 + 2] = (faintRnd() - 0.5) * cell;
-        pickBlackbody(faintRnd, tmp);
-        colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b;
-        pars[i] = 0.10 + faintRnd() * 0.18;      // the far half of the existing depth band
-        // 0.7-1.0 displayed px (the vertex clamp floors at 1.0); brightness below the faint
-        // field tier's ~0.42 floor. Speed 0: a calm haze tier, no shimmer of its own.
-        sizes[i] = (0.7 + faintRnd() * 0.3) * this.starPxToWorld;
-        bases[i] = 0.16 + faintRnd() * 0.14;
-        twinklePhase[i] = faintRnd() * Math.PI * 2;
-        twinkleSpeed[i] = 0;
+  /** Advance the prepared fields for up to budgetMs. True while work remains. */
+  pumpStarPrep(budgetMs = STAR_PREP_SLICE_MS) {
+    const jobs = this._starPrepJobs;
+    if (!jobs || !jobs.size) return false;
+    if (this._sectorId != null) { jobs.clear(); return false; }
+    const started = starPrepNow();
+    for (const job of jobs.values()) {
+      while (!job.field) {
+        const step = job.iter.next();
+        if (step.done) job.field = step.value;
+        else if (starPrepNow() - started >= budgetMs) return true;
       }
     }
+    return false;
+  }
 
-    // Deep star floor fill (see the deepCount note above). Own stream, filled after both
-    // shipped RNG loops: the shipped star attribute sequences stay byte-identical. Gently
-    // varied acceptance (clustered at 0.35 strength over a 0.6 floor) so the deep field has
-    // the same soft large-scale structure as the shipped field without repeating its voids.
-    if (deepCount > 0) {
-      const deepRnd = mulberry32((this.skySeed + 505) >>> 0);
-      // World-size per pixel at the deep plane: sizes must scale by the distance ratio or the
-      // deeper stars would render ~3x smaller than intended (the vertex shader divides by
-      // view-space z, which grew by the same drop).
-      let deepPxToWorld = this.starPxToWorld * 2.3;
-      if (this.camera && this.camera.isCamera) {
-        const deepY = this.bgY + STAR_DEPTH - DEEP_STAR_DROP;
-        const cD = castToPlane(this.camera, 0, 0, deepY, new THREE.Vector3());
-        const starPlaneY = this.bgY + STAR_DEPTH;
-        const cS = castToPlane(this.camera, 0, 0, starPlaneY, new THREE.Vector3());
-        if (cD && cS) {
-          const ratio = this.camera.position.distanceTo(cD) / Math.max(1, this.camera.position.distanceTo(cS));
-          if (Number.isFinite(ratio) && ratio > 0.5 && ratio < 12) deepPxToWorld = this.starPxToWorld * ratio;
+  _scheduleStarPrep() {
+    if (this._starPrepScheduled) return;
+    const host = globalThis;
+    const ric = typeof host.requestIdleCallback === 'function' ? host.requestIdleCallback.bind(host) : null;
+    const tick = (deadline) => {
+      this._starPrepScheduled = false;
+      let budget = STAR_PREP_SLICE_MS;
+      try {
+        if (deadline && typeof deadline.timeRemaining === 'function') {
+          budget = Math.max(1, Math.min(STAR_PREP_SLICE_MS, deadline.timeRemaining() - 1));
         }
-      }
-      for (let d = 0; d < deepCount; d++) {
-        const i = accepted + faintCount + d;
-        // Rejection sample against the SAME clusters (weakly weighted) so the deep floor
-        // inherits the sector's composition rather than an alien uniform grid.
-        let x = 0;
-        let z = 0;
-        for (let tries = 0; tries < 8; tries++) {
-          x = (deepRnd() - 0.5) * cell;
-          z = (deepRnd() - 0.5) * cell;
-          let density = 0.6;
-          for (const cl of clusters) {
-            const d2 = (x - cl.x) ** 2 + (z - cl.z) ** 2;
-            density += cl.strength * 0.35 * Math.exp(-d2 / (2 * cl.r * cl.r));
-          }
-          if (deepRnd() <= Math.min(1, density)) break;
-        }
-        positions[i * 3] = x;
-        positions[i * 3 + 1] = -DEEP_STAR_DROP;
-        positions[i * 3 + 2] = z;
-        pickBlackbody(deepRnd, tmp);
-        colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b;
-        pars[i] = 0.02 + deepRnd() * 0.07;
-        const mag = deepRnd();
-        sizes[i] = (1.0 + mag * 2.0) * deepPxToWorld;
-        // DUST P3: brighter with the denser floor — the deep tier must survive the composite's
-        // tone-mapped haze and the sector intensity dial as individual readable points.
-        bases[i] = 0.42 + mag * 0.34;
-        twinklePhase[i] = deepRnd() * Math.PI * 2;
-        twinkleSpeed[i] = 0;
+      } catch (_) { budget = STAR_PREP_SLICE_MS; }
+      if (this.pumpStarPrep(budget)) this._scheduleStarPrep();
+    };
+    this._starPrepScheduled = true;
+    if (ric) { ric(tick); return; }
+    if (typeof host.setTimeout === 'function') {
+      const timer = host.setTimeout(tick, 16);
+      if (timer && typeof timer.unref === 'function') timer.unref();
+      return;
+    }
+    this._starPrepScheduled = false;
+  }
+
+  // The prepared field for this plan, finished now if its slices had not completed; null when
+  // nothing matching was prepared. Every prepared field is released either way: only the first
+  // sector entry builds stars from a sector, so none can be used later.
+  _takePreparedStarField(plan) {
+    const jobs = this._starPrepJobs;
+    if (!jobs || !jobs.size) return null;
+    const job = jobs.get(plan.key) || null;
+    jobs.clear();
+    if (!job) return null;
+    return job.field || runStarFieldSteps(job.iter);
+  }
+
+  // --------------------------------------------------------------------------
+  // L3 — stars
+  // --------------------------------------------------------------------------
+  _createStars() {
+    const plan = this._starFieldPlan();
+    const prepared = this._takePreparedStarField(plan);
+    const field = prepared || runStarFieldSteps(starFieldSteps(plan));
+    this.starFieldSource = prepared ? 'prepared' : 'built';
+    const { accepted, faintCount, deepCount, positions, colors, unitSizes, pars, bases, twinklePhase, twinkleSpeed } = field;
+    const cell = plan.cell;
+    // World-size per pixel at the deep plane: sizes must scale by the distance ratio or the
+    // deeper stars would render ~3x smaller than intended (the vertex shader divides by
+    // view-space z, which grew by the same drop). Camera-dependent, so it is applied here at
+    // adoption and never baked into a prepared field.
+    let deepPxToWorld = this.starPxToWorld * 2.3;
+    if (deepCount > 0 && this.camera && this.camera.isCamera) {
+      const deepY = this.bgY + STAR_DEPTH - DEEP_STAR_DROP;
+      const cD = castToPlane(this.camera, 0, 0, deepY, new THREE.Vector3());
+      const starPlaneY = this.bgY + STAR_DEPTH;
+      const cS = castToPlane(this.camera, 0, 0, starPlaneY, new THREE.Vector3());
+      if (cD && cS) {
+        const ratio = this.camera.position.distanceTo(cD) / Math.max(1, this.camera.position.distanceTo(cS));
+        if (Number.isFinite(ratio) && ratio > 0.5 && ratio < 12) deepPxToWorld = this.starPxToWorld * ratio;
       }
     }
+    const sizes = new Float32Array(unitSizes.length);
+    const shallowEnd = accepted + faintCount;
+    for (let i = 0; i < shallowEnd; i++) sizes[i] = unitSizes[i] * this.starPxToWorld;
+    const deepEnd = shallowEnd + deepCount;
+    for (let i = shallowEnd; i < deepEnd; i++) sizes[i] = unitSizes[i] * deepPxToWorld;
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));

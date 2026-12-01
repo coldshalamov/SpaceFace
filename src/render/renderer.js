@@ -164,6 +164,7 @@ const _liveViewProjView = typeof THREE !== 'undefined' ? new THREE.Matrix4() : n
 // Camera world orientation, read once per sync pass for the Swarm threat marks.
 
 import { createSpaceBackground } from './spaceBackground.js';
+import { prepareOpeningSkyFields } from './openingSkyPrepare.js';
 import { createFlightPlaneProjection } from './flightPlaneProjection.js';
 import * as parallaxLayers from './parallaxLayers.js';
 import * as farPlaneLife from './farPlaneLife.js';
@@ -10828,6 +10829,9 @@ export const render = {
     // depth sheets above/below the plane. Render-only: zero collision, fills the frame's black.
     farPlaneLife.init(scene, state, bus);
     state.render.spaceBg = spaceBg;
+    // HITCH-HUNT-2: the session's first sector entry builds its star field inside the launch
+    // press (149 ms of a 386 ms freeze). Build the likely first skies at the title, in idle time.
+    prepareOpeningSkyFields(spaceBg);
     // Generated backdrop producers publish their exact construction recipe in their constructors;
     // renderer only consumes those immutable boundaries.
     // Render-owned facts cross to the sim over this bus (e.g. wreck:ruptureFired);
