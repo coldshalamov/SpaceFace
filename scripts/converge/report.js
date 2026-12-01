@@ -74,7 +74,7 @@ export function renderReport(evaluation) {
   const machineRan = evaluation.rows.filter((row) => row.machine === 'PASS' || row.machine === 'FAIL');
   const machinePass = evaluation.rows.filter((row) => row.machine === 'PASS').length;
   const visionRan = evaluation.rows.filter((row) => row.vision === 'PASS' || row.vision === 'FAIL' || row.vision === 'UNCLEARED').length;
-  lines.push(`Machine checks: **${machinePass} of ${machineRan.length} passed**. Vision moments with frames: **${visionRan} of ${VISION_MOMENTS.length}**.`);
+  lines.push(`Machine checks: **${machinePass} of ${machineRan.length} passed**. Vision moments with frames: **${visionRan} of ${VISION_MOMENTS.length}**. Route to the first job: **${evaluation.machine.firstJob?.ok ? 'PASS' : 'FAIL'}**.`);
   lines.push('');
   lines.push('Kind: **M** machine-checkable, **V** vision-checkable on frames, **O** owner-only.');
   lines.push('');
@@ -193,6 +193,9 @@ export function renderReport(evaluation) {
   const wrong = [];
   for (const leg of (evaluation.session?.legs || [])) {
     if (leg.error) wrong.push(`${leg.mode} leg stopped with an error: ${String(leg.error).split('\n')[0].slice(0, 200)}`);
+  }
+  if (evaluation.machine.firstJob?.ok !== true) {
+    wrong.push(`The Adventure leg did not reach a first job: ${evaluation.machine.firstJob?.details || 'no board reached'}.`);
   }
   for (const row of evaluation.rows) {
     if (row.machine === 'FAIL') wrong.push(`${row.number}. ${row.line} — ${row.machineDetail}`);
