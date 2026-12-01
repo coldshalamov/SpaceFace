@@ -106,7 +106,7 @@ export const METRICS = Object.freeze([
     source: 'placeholders',
     available: false,
     owner: 'CX-053',
-    tool: 'scripts/converge/collect/placeholders.mjs (live census)',
+    tool: 'the CX-053 live scene census (not built)',
     why: 'Fallback, placeholder and resolving markers drawn on the show route and in the first hour.',
   },
   {
@@ -128,7 +128,7 @@ export const METRICS = Object.freeze([
     source: 'barks',
     available: false,
     owner: 'CX-061',
-    tool: 'scripts/converge/collect/barks.mjs',
+    tool: 'the CX-061 mode tag on every bark line (not built)',
     why: 'Adventure radio or barks played in Swarm (or the reverse), and duplicate speakers.',
   },
 ]);
