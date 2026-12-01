@@ -16,6 +16,7 @@ import {
 } from '../src/data/foundryHall.js';
 import { FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { FOUNDRY_BOSS_LANE_PLATE_CLEAR_WU, FOUNDRY_SPAWN_PLATE_CLEAR_WU, planFoundryFurniture } from '../src/data/foundryArenaPlan.js';
+import { foundryPlateShape } from '../src/data/foundryPlate.js';
 import { createFoundrySet, demoteStaticMaterialForIntegrated } from '../src/render/arenaSets/foundrySet.js';
 import { SHIPS } from '../src/data/ships.js';
 
@@ -86,6 +87,9 @@ test('round-one spawn: no bank plate stands in the start pocket', () => {
   // clearOfPilot push never sees them: the layout itself has to keep the pocket open. The
   // evidence frame (SWARM-15-LOOK-1, `015-seq-doors-open-2.png`) shows the hull under a plate.
   const start = FOUNDRY_HALL_START;
+  const plateRadius = foundryPlateShape({ halfWidth: 48, referenceRadius: 26 }).radius;
+  assert.ok(FOUNDRY_SPAWN_PLATE_CLEAR_WU >= plateRadius + PILOT_RADIUS + SPAWN_MARGIN_WU,
+    'the plate ring rule still covers the widest hull a pilot can bring');
   const phases = ['idle', 'furnace_active', 'boss', 'shutter_slow', 'shutter_alternating'];
   let checked = 0;
   for (let seed = 1; seed <= 64; seed++) {
