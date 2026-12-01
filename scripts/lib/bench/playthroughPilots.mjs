@@ -1188,13 +1188,15 @@ export function createStrangerPilot({ state, bus, ledger, services }) {
   function tryLatch(input, cmd, target, label) {
     const p = player();
     if (!p || !target) return false;
-    const d = flyTo(input, target.pos, { arrive: 20 });
+    const d = flyTo(input, target.pos, { arrive: 20, boost: energyFull(p) });
     // Light bodies punt off the hull on contact, and settle-to-rest brakes are gentle by
     // owner decree: throttle by distance so the hull arrives slow enough to latch, not ram.
     const sp = speedOf(p);
     if (d < 320) {
-      // settle-to-rest decel is gentle: creep only the final approach, chase at speed beyond
-      const maxSp = Math.max(15, d / 12);
+      // settle-to-rest decel is gentle: creep only the final approach, chase at speed beyond.
+      // The latch itself reads <60 WU/s; a 15 WU/s cap settled exactly on its own edge and the
+      // ships hovered outside the press (measured on the raid raider). Keep margin under 60.
+      const maxSp = Math.max(40, d / 10);
       if (sp > maxSp) {
         input.aimAngle = Math.atan2(target.pos.z - p.pos.z, target.pos.x - p.pos.x);
         input.turnIntent = Math.max(-1, Math.min(1, wrapAngle(input.aimAngle - (p.rot || 0)) / 0.5));
@@ -2947,11 +2949,30 @@ export function createStrangerPilot({ state, bus, ledger, services }) {
         const raid = o.raid;
         const raider = raid.ids.raider != null ? state.entities.get(raid.ids.raider) : null;
         if (!raider || !raider.alive) { input.brake = true; return; } // restage pending; coast
-        if (!raidWall || raidWall.alive === false) raidWall = bigRockNear(p.pos, 2400);
+        const authoredWall = raid.ids && raid.ids.throwRock != null
+          ? state.entities.get(raid.ids.throwRock) : null;
+        if (authoredWall && authoredWall.alive !== false) raidWall = authoredWall;
+        else if (!raidWall || raidWall.alive === false) raidWall = bigRockNear(p.pos, 2400);
         const wall = raidWall;
         if (lineAttached && latchedId !== raider.id) {
           cmd.cut = true;
           unhook();
+          return;
+        }
+        // The lesson accepts a gun finish after one retry (`_onRaidKilled`). After the taught
+        // throw has had its attempt, hold the raider on the line and shoot it — the tether keeps
+        // the target in reach instead of chasing a fresh raider across the room.
+        if (!decided.raidGuns && Number.isFinite(raid.enteredAt)
+          && state.simTime - raid.enteredAt > 30) decided.raidGuns = true;
+        if (decided.raidGuns) {
+          if (!lineAttached || latchedId !== raider.id) { tryLatch(input, cmd, raider, 'raider'); return; }
+          input.brake = true;
+          cmd.lineControl = true;
+          cmd.lineLength = dist(p.pos, raider.pos) < 180 ? 0.4 : -0.2;
+          input.aimAngle = Math.atan2(raider.pos.z - p.pos.z, raider.pos.x - p.pos.x);
+          input.turnIntent = Math.max(-1, Math.min(1, wrapAngle(input.aimAngle - (p.rot || 0)) / 0.5));
+          input.fire = dist(p.pos, raider.pos) < 520;
+          input.fireGroup = 1;
           return;
         }
         if (!lineAttached || latchedId !== raider.id) {
@@ -2961,7 +2982,27 @@ export function createStrangerPilot({ state, bus, ledger, services }) {
               { id: 'shoot', tradeoff: 'familiar guns, slow grind, no swing' },
             ],
             'latch_swing');
-          if (choice === 'latch_swing') { tryLatch(input, cmd, raider, 'raider'); return; }
+          if (choice === 'latch_swing') {
+            // The throw needs the raider between the ship and the wall. The opening position is
+            // often the wrong side (the ship between him and the rock), so take station on the
+            // far side first, on the wall line, then latch and drive through him.
+            if (!lineAttached && wall && wall.pos) {
+              const wx = wall.pos.x - raider.pos.x;
+              const wz = wall.pos.z - raider.pos.z;
+              const wd = Math.hypot(wx, wz) || 1;
+              const launch = { x: raider.pos.x - (wx / wd) * 150, z: raider.pos.z - (wz / wd) * 150 };
+              if (dist(p.pos, launch) > 110) {
+                flyTo(input, launch, { arrive: 60, boost: energyFull(p) });
+                input.aimWorld = input.aimWorld || {};
+                input.aimWorld.x = raider.pos.x;
+                input.aimWorld.z = raider.pos.z;
+                input.aimIntentActive = true;
+                return;
+              }
+            }
+            tryLatch(input, cmd, raider, 'raider');
+            return;
+          }
           flyTo(input, raider.pos, { arrive: 300 });
           input.aimAngle = Math.atan2(raider.pos.z - p.pos.z, raider.pos.x - p.pos.x);
           input.fire = dist(p.pos, raider.pos) < 520;
@@ -2990,6 +3031,21 @@ export function createStrangerPilot({ state, bus, ledger, services }) {
           unhook();
           return;
         }
+        // The raider is the projectile: once he is fast and pointed into the wall, release him
+        // rather than driving the ship itself into the rock.
+        if (wall) {
+          const rs = speedOf(raider);
+          const wdx = wall.pos.x - raider.pos.x;
+          const wdz = wall.pos.z - raider.pos.z;
+          const wd = Math.hypot(wdx, wdz) || 1;
+          const towardWall = raider.vel
+            ? (raider.vel.x * wdx + raider.vel.z * wdz) / ((rs || 1) * wd) : 0;
+          if (rs >= 25 && towardWall > 0.5 && wd < (wall.radius || 0) + 350) {
+            cmd.cut = true;
+            unhook();
+            return;
+          }
+        }
         if (wall) {
           const wx = wall.pos.x - p.pos.x;
           const wz = wall.pos.z - p.pos.z;
@@ -3000,7 +3056,9 @@ export function createStrangerPilot({ state, bus, ledger, services }) {
           flyTo(input, raider.pos, { arrive: 60 });
         }
         cmd.lineControl = true;
-        cmd.lineLength = -0.5;
+        // Give the pendulum a working arm: reeling a raider onto the hull leaves no line to
+        // swing, and the tug-of-war parks the ship at the wall. Pay out to ~90 WU before the run.
+        cmd.lineLength = dist(p.pos, raider.pos) < 90 ? 0.6 : -0.2;
         // Tether-lock shot: the raider rides the line right in front of the guns — finish
         // the stagger while the tow swings him through the rock.
         const toRaider = Math.atan2(raider.pos.z - p.pos.z, raider.pos.x - p.pos.x);
@@ -3143,7 +3201,7 @@ export function createStrangerPilot({ state, bus, ledger, services }) {
         }
         if (/derelict|trainer|buoy|beacon|rock/i.test(wp.label || '') && wp.pos) {
           // The attach lesson: fly to the marked body, take the offered line, winch, cut.
-          if (/derelict/i.test(wp.label || '')) {
+          if (/derelict|loose rock/i.test(wp.label || '')) {
             const d = dist(p.pos, wp.pos);
             // The diamond marks ONE body: resolve it and only ever latch that body.
             const wpEntity = nearestEntityTo(wp.pos, 80);

@@ -40,6 +40,9 @@ test('stranger uses the live player line after an unrelated release or a refused
   const state = { meta: { seed: 4242 }, tick: 120, simTime: 2, playerId: 1,
     entities: new Map([[1, player], [2, raider], [3, rock]]), entityList: [player, raider, rock],
     player: { tether: { active: true, targetId: 2 } }, input: { actions: {}, aimWorld: {} },
+    // e5077c5b61: the pilot presses only when the scored receipt names the intended body
+    // (a held press on an unnamed contact is a missed latch, not a retry).
+    masslineAcquisition: { selected: { status: 'ready', targetId: 2 } },
     onboarding: { raid: { active: true, ids: { raider: 2 } }, beatDoneAt: {} } };
   const bus = createBus();
   const pilot = createStrangerPilot({ state, bus, ledger: { recordDecision() {} }, services: {} });
