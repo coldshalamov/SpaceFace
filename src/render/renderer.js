@@ -22259,11 +22259,13 @@ export const render = {
         const id = payload && payload.id;
         if (typeof id === 'string' && (id.indexOf('crucible') === 0 || id === 'mainMenu')) {
           queueMicrotask(() => {
-            // LOAD-2: every title/door mount offers the round-1 stock warm. It is offered
-            // BEFORE the roster/scene warms so its admissions enter the shared decode and
-            // compile lanes first: the launch cannot lift the veil without the stock, and a
-            // stock body queued behind the door's whole roster measured 24 s at the title.
-            this._scheduleTitleSwarmWarm();
+            // LOAD-2: the title mount offers the round-1 stock warm. It is offered BEFORE the
+            // roster/scene warms so its admissions enter the shared decode and compile lanes
+            // first: the launch cannot lift the veil without the stock, and a stock body queued
+            // behind the door's whole roster measured 24 s at the title. Only the main menu
+            // offers it: a door/setup mount happens while a launch is being configured, and a
+            // second reserve reconcile racing the launch's own was a startup hazard.
+            if (id === 'mainMenu') this._scheduleTitleSwarmWarm();
             try { this._beginMenuCrucibleRosterWarm(); }
             catch (error) { stormWarn('menu-crucible-roster-warm-failed', '[render] menu crucible roster warm failed', error); }
             this._scheduleTitleFoundryLightingWarm();
@@ -27247,19 +27249,10 @@ export const render = {
         let issueMs = 0;
         try {
           const issueStarted = performance.now();
-          // LOAD-2: compile through the render system's own admission path, not straight into
-          // `renderer.compile`. That path stamps the live Foundry environment onto the subject's
-          // standard materials before issuing. A raw compile keys the program against whatever
-          // env the hall carried in the title's stage scene; the launch's cook stamps the flight
-          // env and then pays a second link for every hall material it had already "warmed".
-          if (typeof this.state.render.compileObjectPipelines === 'function') {
-            await this.state.render.compileObjectPipelines(unit.node, {
-              explicit: true,
-              isActive: () => state.mode === 'menu' && this._contextLost !== true,
-            });
-          } else {
-            await compileScenePipelinesForRenderTarget(renderer, null, unit.node, this.cam.obj, this.scene);
-          }
+          // Raw target compile, exactly the shape this warm has always used. The admission lane
+          // is the launch's own (opening cohort, pending set) and a title-time join there can
+          // leave launch-time work attributed to the title; the hall only needs its programs.
+          await compileScenePipelinesForRenderTarget(renderer, null, unit.node, this.cam.obj, this.scene);
           issueMs = Math.round(performance.now() - issueStarted);
         } catch (_) { /* best-effort */ }
         if (state.mode !== 'menu') break;
