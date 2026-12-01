@@ -395,7 +395,9 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
               leg.endReason = accepted ? 'first-job-accepted' : 'first-job-not-accepted';
               break;
             }
-            leg.dockDenied.push({ t: round(simNow), stationId, reason: docked.reason });
+            if (leg.dockDenied.length < 50) {
+              leg.dockDenied.push({ t: round(simNow), stationId, reason: docked.reason });
+            }
           }
         }
         intent = { keys: new Set(), aim: null, fire: false };
