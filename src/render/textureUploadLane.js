@@ -84,6 +84,10 @@ export function collectTexturesAwaitingUpload(renderer, source) {
 export function preuploadAuthoredTextures(renderer, source) {
   const manager = renderer && renderer.__sfResidencyManager;
   if (!manager || typeof manager.preuploadTextures !== 'function') return 0;
+  // 'report' is the probe's before capture: the census that produced the owner's gold flash,
+  // with the whole lane that now prevents it switched off (no refusal, no upload request, no
+  // pre-warm), so the two captures differ only by this packet's fix.
+  if (renderer.__sfTextureAdmission === 'report') return 0;
   const pending = collectTexturesAwaitingUpload(renderer, source);
   if (!pending.length) return 0;
   return manager.preuploadTextures(pending) | 0;

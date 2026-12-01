@@ -88,6 +88,9 @@ test('pre-upload hands the pending maps to the residency lane', () => {
   assert.deepEqual(queued, [cold]);
   // A renderer without the lane is a no-op, never an error: the draw guard still owns it.
   assert.equal(preuploadAuthoredTextures({}, blueprint([{ isMaterial: true, map: cold }])), 0);
+  // The probe's before capture runs the pre-fix path: no pre-warm at all.
+  renderer.__sfTextureAdmission = 'report';
+  assert.equal(preuploadAuthoredTextures(renderer, blueprint([{ isMaterial: true, map: texture('other') }])), 0);
 });
 
 test('the proactive lane drips a bounded batch per tick and never repeats a proven version', async () => {
