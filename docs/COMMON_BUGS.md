@@ -33,6 +33,12 @@
 14. [Background rocks blip out and come back in a new arrangement](#14-background-rocks-blip-out-and-come-back-in-a-new-arrangement-fixed-2026-09-08)
 15. [Vercel build fails on "content hash does not match the shipping manifest"](#15-vercel-production-build-fails-on-content-hash-does-not-match-the-shipping-manifest)
 16. [Startup could not finish (Unexpected token …) — a source file cannot parse](#16-startup-could-not-finish-unexpected-token--a-source-file-cannot-parse)
+17. [Dozens of console windows pop up on the owner's desktop](#17-dozens-of-console-windows-titled-cursor-agent--codex--claude-pop-up-on-the-owners-desktop)
+18. [The game-lock queue stalls while the lock is free](#18-the-game-lock-queue-stalls-while-the-lock-is-free)
+19. [An attacked ship vanishes when an effect attaches](#19-an-attacked-ship-vanishes-when-an-effect-attaches)
+20. [The HUD italic looks slightly wrong](#20-the-hud-italic-looks-slightly-wrong)
+21. [A browser capture dies only on reload](#21-a-browser-capture-dies-only-on-reload)
+22. [Windows commit charge grows with no matching working set](#22-windows-commit-charge-grows-with-no-matching-working-set)
 
 ---
 
@@ -761,8 +767,6 @@ boot failures of this shape are almost always an in-tree source edit. A `SyntaxE
 the overlay means a file under `src/`; only `TypeError` (fetch/resolution) points at the server
 or a missing asset.
 
-*Found a bug that took multiple prompts to diagnose? Add a section here so the next agent doesn't repeat the hunt. Verify claims against the working tree (`git diff`) before writing them — HEAD drifts behind.*
-
 ## 17. Dozens of console windows titled `cursor-agent` / `codex` / `claude` pop up on the owner's desktop
 
 **Symptom:** every time a lane launches a terminal agent from Git Bash, a new visible console
@@ -780,3 +784,86 @@ Windows. Use `node scripts/agent-run.mjs --log <log> --timeout <seconds> [--stdi
 and spawns it with `shell:false, windowsHide:true`, kills the whole tree on timeout (exit 124),
 and writes `[agent-run]` marker lines to the log. See `design/program/finish/TOOLS.md` §top and
 `test/agent-run.test.mjs`.
+
+
+## 18. The game-lock queue stalls while the lock is free
+
+**Symptom:** `node scripts/fleet/game-lock.mjs status` says the lock is free, yet several launches sit
+queued for tens of minutes. There is no active capture and no owner session.
+
+**Root cause (seen 2026-12-01):** Windows reuses process IDs quickly. A dead waiter left a ticket in
+`.devshots/fleet/game-queue/`; an unrelated Node process then received the same pid, so the queue
+judged the dead ticket live by pid alone and every later ticket waited behind it. The observed stall
+was 29 minutes with the lock free.
+
+**Fix protocol:** judge a queue ticket by its heartbeat, not by pid alone. A live waiter rewrites its
+JSON ticket with a fresh `beat` on every poll; `TICKET_BEAT_STALE_MS` in `scripts/fleet/game-lock.mjs`
+is the maximum age. If a ticket's heartbeat is older than that, it is dead even when its pid now
+belongs to another process. Do not manually delete tickets as the first move: confirm the beat and
+pid start time, or an unrelated reused pid will mislead you too.
+
+## 19. An attacked ship vanishes when an effect attaches
+
+**Symptom:** a ship that is already visible disappears at the moment a muzzle flash, status effect,
+shield, telegraph, or hit-flash appears, then reappears when that effect is ready.
+
+**Root cause:** `src/render/residencyManager.js` can refuse a draw whose geometry, texture, or
+pipeline is not resident. The old failure mode hid the whole ship root when a newly attached child
+was unready: the parent had already been presented, but one cold effect made the entire root blink.
+The ledger counters for this class are `visibleUnready`, `presentedRefusedDraws`, and
+`visibleUnreadyDraws`.
+
+**Fix protocol:** a body that has been presented is never hidden again because something new on it is
+unready. Admit the presented parent and hold only the never-presented child; warm effects through the
+normal admission path so they are resident before first use. Keep the old whole-root rule only for a
+body that has never been presented. Do not debug this as an AI despawn, a lifetime sweep, or a camera
+culling bug until the residency episode ledger has ruled those out.
+
+## 20. The HUD italic looks slightly wrong
+
+**Symptom:** the speed figure looks slanted, but unevenly so: digits shear, spacing feels unstable,
+or the text looks stale rather than intentionally designed.
+
+**Root cause (owner report 2026-12-01):** no italic font file ships for that numeral face. Setting
+`font-style: italic` made the browser synthesize oblique text by shearing the upright font. That is
+not a designed italic cut, and it does not control the figure as one piece.
+
+**Fix protocol:** check whether the exact font family has a real italic/oblique file before using
+`font-style: italic`. For the speed readout, `src/ui/orrery/visorInstruments.js` sets the upright
+Archivo numeral with tabular lining digits and applies one controlled `skewX(-8deg)` transform to the
+whole figure. That keeps the three-digit seat stable while every digit leans by the same amount. Do
+not tune individual digit spacing to compensate for browser shear.
+
+## 21. A browser capture dies only on reload
+
+**Symptom:** the first page load succeeds, then a capture or probe dies when `page.reload()` runs.
+The browser did not obviously run out of memory, and other processes still look healthy.
+
+**Root cause (measured 2026-12-01):** the Windows game lock wraps browser/game commands in a kernel
+job with a commit limit. When the cap was calculated only from commit headroom at launch, it ignored
+the system-managed pagefile's ability to grow. One capture's reload needed 4,425 MiB and hit the job
+cap even though the host could have expanded the pagefile.
+
+**Fix protocol:** read `[game-lock] Windows job commit limit` and `Windows job peak commit` in the
+run output before blaming Playwright or the page. `scripts/fleet/game-lock-win.cs` now adds
+`PagefileGrowthMiB` (12 GiB) to available commit and keeps `CommitReserveMiB` as the real-exhaustion
+reserve. A caller can request a tighter bound with `SF_LOCK_MAX_COMMIT_MIB`, but raising the cap is
+not permission to run two browser/game instances at once.
+
+## 22. Windows commit charge grows with no matching working set
+
+**Symptom:** Task Manager or a probe shows total commit rising by many GiB while resident memory does
+not rise by the same amount. It looks like a leak, but the machine still has headroom.
+
+**Root cause (measured 2026-12-01):** commit is a promise of backing store, not necessarily resident
+physical memory. A 10 GiB commit-only allocation made the system-managed pagefile grow from about
+41 GiB to 50 GiB while roughly 1 GiB of headroom was preserved. Windows was extending backing store
+on demand; the counter movement itself was not proof of leaked heap or GPU memory.
+
+**Fix protocol:** separate three numbers before diagnosing: process working set, process private
+commit, and system commit limit/pagefile size. Treat pagefile growth caused by commit-only allocation
+as capacity management, not as a leak signature. For game-lock runs, the kernel job's peak commit is
+the relevant bounded measurement; host paging behavior belongs to `game-lock-win.cs`, not to the
+renderer.
+
+*Found a bug that took multiple prompts to diagnose? Add a section here so the next agent doesn't repeat the hunt. Verify claims against the working tree (`git diff`) before writing them — HEAD drifts behind.*

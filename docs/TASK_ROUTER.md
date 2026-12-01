@@ -19,7 +19,7 @@ page assigns or orders work.
 | UI/HUD, screens, words | [`docs/UI_VISUAL_ITERATION.md`](./UI_VISUAL_ITERATION.md), [`design/frontend/STATION_STANDARD.md`](../design/frontend/STATION_STANDARD.md) + [`ORRERY.md`](../design/frontend/ORRERY.md), [`design/overhaul/08_INTERFACE.md`](../design/overhaul/08_INTERFACE.md) |
 | Sound | [`design/overhaul/09_SOUND.md`](../design/overhaul/09_SOUND.md) |
 | Story, canon, characters | [`design/game/16`](../design/game/README.md), [`docs/worldbuilding/`](./worldbuilding/README.md) |
-| Find a module or event/update owner | [`MODULE_MAP.md`](./MODULE_MAP.md), then generated [`SYSTEM_REGISTRY.md`](./SYSTEM_REGISTRY.md) / [`EVENT_ROUTING.md`](./EVENT_ROUTING.md) |
+| Find a module or event/update owner | generated [`MODULE_MAP.md`](./MODULE_MAP.md), then generated [`SYSTEM_REGISTRY.md`](./SYSTEM_REGISTRY.md) / [`EVENT_ROUTING.md`](./EVENT_ROUTING.md); refresh all three with `npm run build:indexes` |
 | Recurring bug or known hazard | [`COMMON_BUGS.md`](./COMMON_BUGS.md), then confirm against current source and behavior |
 | Tests, checks, browser/Electron validation | [`VALIDATION_WORKFLOW.md`](./VALIDATION_WORKFLOW.md), plus the nearest `AGENTS.md` for the files involved |
 | Add a map-visible place or station | `src/data/PLACE_REGISTRATION.md` and its current atlas/map check |

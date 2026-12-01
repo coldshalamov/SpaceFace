@@ -22,8 +22,8 @@ Every Blender/GLB form or surfacing dispatch uses the workflow in
 A flyable ship also follows `docs/visual-assets/FLYABLE_SHIP_WORKFLOW.md`: one
 ship, chase-camera chunks, reference via native imagen or the Codex handoff in
 § E, no cabin kits. The brief may scale by tier,
-but no changed camera-visible zone may inherit a DCC default or wait for a later reviewer to discover
-the primitive/material mismatch.
+but no changed camera-visible zone may inherit a DCC default or leave the primitive/material mismatch
+for a later reviewer to discover.
 
 > Take `<ASSET_ID>` (`<ROLE>`, Tier `<A|B|C|D>`) from its current honest state to `accepted` under
 > `docs/visual-assets/`. Inspect locks, exact source/candidate/release/runtime/fallback identities,

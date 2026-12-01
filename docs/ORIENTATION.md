@@ -13,6 +13,7 @@ document below is section-addressable, so read the section the task names, not w
 | Design truth | [`design/overhaul/`](../design/overhaul/README.md) | What the game is: the [rulings](../design/overhaul/00_RULINGS.md) (owner's words settled into law), [01 The game](../design/overhaul/01_THE_GAME.md), the per-area design pages (combat, swarm, adventure, progression, look, interface, sound), the [engine spec](../design/overhaul/10_ENGINE.md), the [inspection ledger](../design/overhaul/02_INSPECTION_LEDGER.md), the [backend program 23](../design/overhaul/23_BACKEND_PROGRAM.md), [finish program 24](../design/overhaul/24_FINISH_PROGRAM.md), [first-hour plan 25](../design/overhaul/25_FIRST_HOUR_PLAN.md), [directions ledger 26](../design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md), [duplicate systems 27](../design/overhaul/27_DUPLICATE_SYSTEMS.md), [performance targets 28](../design/overhaul/28_PERFORMANCE_TARGETS.md). Worker lanes run from [`design/program/fleet/packets/`](../design/program/fleet/packets/) under the [fleet protocol](../design/program/fleet/PROTOCOL.md). |
 | Current design depth | [`design/game/`](../design/game/README.md) | Docs 09–20: creative direction, the Armory, the Pit, jobs and heists, outposts, arenas, the story, the ladder, the acceptance standard, what players expect, the first hour. The [rulings](../design/overhaul/00_RULINGS.md) amend these where they say so. |
 | Work | [`build_map.md`](../build_map.md) | The plan of work: big chunks for powerful agents, stage-two chunks, the reservoir of smaller ideas, and the chores factory. |
+| Implementation packet library | [`design/program/codex/`](../design/program/codex/README.md) | Reusable build/program/library packets written from verified code facts. |
 | Small work | [`design/inference-workflows/`](../design/inference-workflows/README.md) + [`design/program/INFERENCE_*.md`](../design/program/INFERENCE_LANES.md) | The INFERENCE board: the execution contract, the 19 domain workflows, the [plants](../design/program/INFERENCE_PLANTS.md) (small authored world reactions) and the [idea catalog](../design/program/INFERENCE_IDEAS.md) (small exact chores). |
 | Live status | [ledger 26](../design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md) + [plan 25](../design/overhaul/25_FIRST_HOUR_PLAN.md) | Owner directions and first-hour status; the only status board (docs 12/13/15/16 retired). |
 | Engineering contracts | [`ARCHITECTURE.md`](../ARCHITECTURE.md), [`docs/MODULE_MAP.md`](./MODULE_MAP.md), [`docs/COMMON_BUGS.md`](./COMMON_BUGS.md), [`docs/VALIDATION_WORKFLOW.md`](./VALIDATION_WORKFLOW.md) | Technical law, module ownership, known traps, how to verify. |
@@ -42,14 +43,15 @@ deterministic code uses `state.rng` and `state.simTime`. Rendering, DOM UI, audi
 presentation have separate owners; content is data-driven; one writer per piece of state. Browser
 and Electron boot the same game route. See [`ARCHITECTURE.md`](../ARCHITECTURE.md) for the technical
 contracts and [`docs/SYSTEM_REGISTRY.md`](./SYSTEM_REGISTRY.md) /
-[`docs/EVENT_ROUTING.md`](./EVENT_ROUTING.md) for generated indexes (regenerate with
-`npm run build:indexes`; never hand-edit).
+[`docs/EVENT_ROUTING.md`](./EVENT_ROUTING.md) for generated indexes. `npm run build:indexes`
+regenerates those plus [`MODULE_MAP.md`](./MODULE_MAP.md); never hand-edit any of the three.
+`node scripts/build-module-map.mjs --check` fails when the module map is stale.
 
 ## Repository map
 
 | Path | Contents and entry point |
 |---|---|
-| `src/` | Runtime code. Start with [`MODULE_MAP.md`](./MODULE_MAP.md), then the nearest `AGENTS.md` (every module folder has one). |
+| `src/` | Runtime code. Start with generated [`MODULE_MAP.md`](./MODULE_MAP.md), then the nearest `AGENTS.md`. |
 | `assets/` | Authored ships, places, props, portraits; start at `assets/AGENTS.md` and [`docs/visual-assets/README.md`](./visual-assets/README.md). |
 | `design/` | Design truth (`overhaul/`, `game/`, `frontend/`), the work plan (`../build_map.md`), the INFERENCE board (`inference-workflows/`, `program/INFERENCE_*`), world/expansion design sources. |
 | `docs/` | This navigation layer plus engineering contracts, generated indexes, canon (`worldbuilding/`), asset docs. |

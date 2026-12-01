@@ -40,7 +40,7 @@ the repository. All 53 are now recovered, catalogued and reusable.
   each one to a current event as it is re-reviewed so the ledger stops reporting stale.
 - Only one game instance at a time: prefix any capture with `node scripts/fleet/game-lock.mjs run --`.
   The lock aborts when Windows commit headroom falls under 4,096 MiB. Concurrent agent sessions with
-  headless browsers routinely caused that during this pass, so budget retries or wait for a quiet
+  headless browsers routinely caused that during this pass, so budget retries and use a quiet
   machine. My captures committed ~3.4 GB of the 8 GB allowed, so the failure is host-wide pressure,
   not this work.
 
