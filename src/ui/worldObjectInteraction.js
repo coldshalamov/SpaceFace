@@ -721,8 +721,10 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     const tether = state.player && state.player.tether;
     const heldHere = isAdventureFlight(state) && tether?.active && tether.targetId === entity.id;
     const throwCue = heldHere ? ml2ThrowCueElement() : null;
-    const heldThrowShown = throwCue && throwCue.style.display !== 'none'
-      && throwCue.textContent === throwActionCue(state);
+    // The Massline throw tag already names this press on this body. The hover card is the SAME
+    // instruction, so it steps aside while that tag is painted — matching the copy was too fragile
+    // (a key-label refresh could leave both "THROW" tags on one rock).
+    const heldThrowShown = !!(throwCue && throwCue.style.display !== 'none');
     // The held body's throw tag sits where this card
     // would, so the card steps aside entirely while that tag is painted.
     if (heldThrowShown) { tag.el.hidden = true; return; }

@@ -739,9 +739,11 @@ export const MASSLINE_HUD_CSS = `
 #sf-ml2 .ml2-preview { position:absolute; left:0; top:0; min-width:94px;
   transform:translate3d(-9999px,-9999px,0); padding:6px 9px 5px 9px;
   border:1px solid var(--dp-lamp-dim, #8a6b3a); border-left-width:1px;
-  background:linear-gradient(90deg,rgba(11,13,16,0.86),rgba(11,13,16,0.4));
+  /* A world prompt may stand on a pale boss hull or a sunlit deck: the plate is the backing,
+     not a gradient that fades away under the verb. */
+  background:linear-gradient(90deg,rgba(6,10,14,0.95),rgba(6,10,14,0.91));
   clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,8px 100%,0 calc(100% - 8px));
-  color:var(--dp-ink, #e8e2d4); text-shadow:0 1px 2px #02060b; white-space:nowrap;
+  color:var(--dp-ink-hi, #f4f1ea); text-shadow:0 1px 2px #02060b, 0 0 7px rgb(2 6 11 / .82); white-space:nowrap;
   font:650 12px/1.28 var(--dp-face-read, system-ui), sans-serif; letter-spacing:.1em; text-transform:uppercase;
   animation:ml2preview 1.3s ease-in-out infinite; }
 #sf-ml2 .ml2-preview.ml2-preview-blocked,

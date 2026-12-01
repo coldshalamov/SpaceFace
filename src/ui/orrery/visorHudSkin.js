@@ -541,7 +541,12 @@ ${S} #hud #sf-ml2 .ml2-preview:not(.ml2-preview-verdict), ${S} #hud .sf-first-us
     stroke:#c1e1ed; stroke-width:1.15; stroke-dasharray:none;
   }
   ${S} #sf-ml2 .ml2-preview-mark.ml2-visor-latch-pin i {
-    inset:calc(50% - 5px); border:1.5px solid #d4ebf3; border-radius:50%; box-shadow:none; background:#172631; transform:none;
+    /* The prompt used to end on a 10 px ring that a 1536-wide capture read as a 1–2 px speck.
+       The pin is a real marker: a 16 px lamp ring with a lit centre and a dark halo, so a small
+       rock still has something to point at. */
+    inset:calc(50% - 8px); border:2px solid #eaf6fa; border-radius:50%; transform:none;
+    background:radial-gradient(circle, #eaf6fa 0 2px, #172631 2.5px 100%);
+    box-shadow:0 0 0 2px rgb(5 12 18 / .6), 0 0 10px rgb(212 235 243 / .45);
   }
 }
 @media (min-width:1400px) and (min-height:680px) {
