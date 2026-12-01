@@ -153,7 +153,7 @@ test('no starter adds a permanent restriction — the record stays an ordinary o
   for (const starter of NEW_GAME_STARTERS) {
     // The catalog itself carries no lock/class/verb gate.
     assert.deepEqual(Object.keys(starter).sort(),
-      ['blurb', 'fittedModules', 'id', 'line', 'name', 'shipId', 'swarmProfile', 'tag'],
+      ['blurb', 'fittedModules', 'id', 'line', 'name', 'shipId', 'summary', 'swarmProfile', 'tag'],
       `${starter.id} carries presentation + fit data only`);
 
     const { state, shipSystem } = newGameShips(11);

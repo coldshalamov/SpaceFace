@@ -77,6 +77,8 @@ export const NEW_GAME_STARTERS = Object.freeze([
     name: 'Hitch',
     tag: 'Balanced',
     blurb: 'Balanced chassis. Forgiving helm, steady shield, no weak corner.',
+    // TRAITS-UI-1: the one-line strength/weakness under the six trait bars on both doors.
+    summary: 'Steady at everything.',
     line: 'A balanced starter frame with a forgiving helm, a real shield, and versatile outfitting for salvage, mining, or a first dogfight. The deck plate under the pilot seat is replacement stock — the first one went out with the crew before yours.',
     fittedModules: Object.freeze(NEW_GAME.fittedModules.slice()),
   }),
@@ -87,6 +89,7 @@ export const NEW_GAME_STARTERS = Object.freeze([
     name: 'Mule',
     tag: 'Juggernaut',
     blurb: 'Armored battering ram. Slow to answer, impossible to shove aside.',
+    summary: 'Rams through anything, slow to turn.',
     line: 'A heavy armored starter with a ram plate, a hard bow dash, and enough mass to hold a line through the first brawl. It answers late and arrives all at once. The bow plate is second-hand — the original is still on someone else’s hull.',
     fittedModules: Object.freeze([
       'wpn_autocannon_s',     // weapon slot S (front) — the shove gun
@@ -103,6 +106,7 @@ export const NEW_GAME_STARTERS = Object.freeze([
     name: 'Wasp',
     tag: 'Light',
     blurb: 'Fast light fighter. Quick to accelerate, quick to dash, easy to hurt.',
+    summary: 'Fastest, can’t take a hit.',
     line: 'A light strike frame with rapid acceleration, a short dash clock, and very little plating. Built for pilots who win by not being there when the answer arrives.',
     fittedModules: Object.freeze([
       'wpn_pulse_laser_s',    // weapon slot S (front)

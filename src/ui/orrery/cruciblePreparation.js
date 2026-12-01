@@ -500,7 +500,17 @@ function createSwarmShipStage({ doc, spec, inline = false } = {}) {
     section.dataset.chosen = chosen.starterId;
     carousel.update();
     const liveSheet = typeof spec.sheetFor === 'function' ? spec.sheetFor(chosen.starterId) : chosen.sheet;
-    const sheetHtml = liveSheet ? shipSheetHtml(liveSheet, { compact: true }) : '';
+    // TRAITS-UI-1 continue #2: the ring compares the trio, so every offered sheet is read at the
+    // same gun and the six bars are drawn on one band spanning them. The sheets are the same
+    // `shipStatSheet()` output the run flies; only the presentation scale moves.
+    const comparison = spec.starters
+      .map((starter) => (typeof spec.sheetFor === 'function' ? spec.sheetFor(starter.starterId) : starter.sheet))
+      .filter(Boolean);
+    const sheetHtml = liveSheet ? shipSheetHtml(liveSheet, {
+      compact: true,
+      comparison,
+      verdict: chosen.summary || '',
+    }) : '';
     sheetBody.innerHTML = `<p class="sf-play-ship__hull">${escapeText(chosen.name)}</p>`
       + (chosen.role ? `<p class="sf-play-ship__role">${escapeText(chosen.role)}</p>` : '')
       + (chosen.blurb ? `<p class="sf-play-ship__blurb">${escapeText(chosen.blurb)}</p>` : '')

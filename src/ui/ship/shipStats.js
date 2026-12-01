@@ -539,6 +539,114 @@ export function shipStatDelta(beforeSheet, afterSheet) {
   }));
 }
 
+// ---------------------------------------------------------------------------------------------
+// THE COMPARISON SCALE — the two doors that ask a player to pick one of the offered starters.
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The presentation range the comparing doors draw on. The absolute sheet keeps its documented
+ * 1–10 anchors everywhere a gear change has to be read; a chooser whose whole job is "which of
+ * these three" draws the same raw readings on a band that spans the offered set instead, because
+ * the fixed roster anchors flatten the trio into near-identical bars.
+ */
+export const COMPARISON_SCALE = Object.freeze({ min: 2, max: 9 });
+
+/**
+ * Below one whole point across the WHOLE offered set there is no shape worth stretching: every
+ * bar sits at the middle of the comparison band, so a 0.1 difference never reads as a canyon.
+ */
+export const COMPARISON_FLAT_SPREAD = 10;
+
+function comparisonWords(count) {
+  const other = Math.max(0, Math.round(Number(count) || 0));
+  if (!other) return '';
+  if (other === 1) return 'Compared with the other ship.';
+  if (other === 2) return 'Compared with the other two.';
+  if (other === 3) return 'Compared with the other three.';
+  return `Compared with the other ${other}.`;
+}
+
+/** The plain caption under a compared sheet's bars. Empty when there is nothing to compare. */
+export function comparisonScaleNote(count) {
+  return comparisonWords(count);
+}
+
+const COMPARISON_MID_TENTHS = Math.round(((COMPARISON_SCALE.min + COMPARISON_SCALE.max) / 2) * 10);
+
+/**
+ * One offered sheet, re-drawn on the scale of the whole offered set. This is NOT a second
+ * calculator: every input is the `tenths` value `shipStatSheet()` already produced, and the copy
+ * keeps those absolute readings on the stat as `absoluteTenths`/`absoluteValue`. One band spans
+ * ALL six stats of ALL offered ships — a 7 reads above a 4 on every ship — and the set's lowest
+ * reading maps to 2 while its highest maps to 9.
+ *
+ * @param {object} sheet the chosen ship's absolute sheet
+ * @param {Array<object>} [others] the other sheets on offer, all at the same gun/fit the chooser uses
+ * @returns {object} a presentation copy (or the original when there is nothing to compare)
+ */
+export function shipSheetComparedWith(sheet, others = []) {
+  if (!sheet || !Array.isArray(sheet.stats) || !sheet.stats.length) return sheet;
+  const offered = [];
+  const seen = new Set();
+  for (const entry of [sheet, ...(Array.isArray(others) ? others : [])]) {
+    if (!entry || !Array.isArray(entry.stats) || !entry.stats.length) continue;
+    // A caller passes the whole offered set including the chosen sheet; the same ship must not
+    // count twice and turn "the other two" into "the other three".
+    const key = entry.shipId || entry;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    offered.push(entry);
+  }
+  if (offered.length < 2) return sheet;
+
+  let lowTenths = Infinity;
+  let highTenths = -Infinity;
+  for (const entry of offered) {
+    for (const stat of entry.stats) {
+      const tenths = finite(stat.tenths, finite(stat.value, 1) * 10);
+      lowTenths = Math.min(lowTenths, tenths);
+      highTenths = Math.max(highTenths, tenths);
+    }
+  }
+  const span = highTenths - lowTenths;
+  const flat = !(span >= COMPARISON_FLAT_SPREAD);
+  const band = (COMPARISON_SCALE.max - COMPARISON_SCALE.min) * 10;
+
+  const stats = sheet.stats.map((stat) => {
+    const absoluteTenths = finite(stat.tenths, finite(stat.value, 1) * 10);
+    const shownTenths = flat
+      ? COMPARISON_MID_TENTHS
+      : clamp(
+        Math.round(COMPARISON_SCALE.min * 10 + (band * (absoluteTenths - lowTenths)) / span),
+        COMPARISON_SCALE.min * 10,
+        COMPARISON_SCALE.max * 10,
+      );
+    return Object.freeze({
+      ...stat,
+      absoluteValue: stat.value,
+      absoluteTenths,
+      value: clamp(Math.round(shownTenths / 10), COMPARISON_SCALE.min, COMPARISON_SCALE.max),
+      tenths: shownTenths,
+      compared: true,
+    });
+  });
+
+  const comparedWith = offered.length - 1;
+  return Object.freeze({
+    ...sheet,
+    stats: Object.freeze(stats),
+    scale: Object.freeze({
+      comparedWith,
+      min: COMPARISON_SCALE.min,
+      max: COMPARISON_SCALE.max,
+      lowTenths,
+      highTenths,
+      flat,
+      note: comparisonScaleNote(comparedWith),
+    }),
+  });
+}
+
 /**
  * A short plain sentence for the whole sheet — the line a screen prints under the hull name
  * instead of a paragraph of engineering. It never restates a stat name; it says what the ship is.

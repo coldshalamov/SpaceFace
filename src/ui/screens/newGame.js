@@ -827,10 +827,21 @@ export const newGameScreen = {
       caption.appendChild(sheetHost);
       this._paintStarterSheet = (starter) => {
         const card = starterAirCard(starter);
-        sheetHost.innerHTML = shipSheetHtml(card.sheet, { compact: true });
+        // TRAITS-UI-1 continue #2: Adventure's door compares the same trio, so the six bars span
+        // the offered set (the same `shipStatSheet()` readings; only the presentation scale
+        // moves) and the starter's one-line strength/weakness sits under them.
+        const comparison = NEW_GAME_STARTERS.map((entry) => starterAirCard(entry).sheet).filter(Boolean);
+        sheetHost.innerHTML = shipSheetHtml(card.sheet, {
+          compact: true,
+          comparison,
+          verdict: starter.summary || '',
+        });
         const rootSheet = sheetHost.querySelector('[data-sfs]');
         const sheetWordEl = sheetHost.querySelector('.sfs__word');
-        if (sheetWordEl) sheetWordEl.textContent = starterRoleLabel(starter);
+        if (sheetWordEl) {
+          const role = starterRoleLabel(starter);
+          sheetWordEl.textContent = [starter.tag, role].filter(Boolean).join(' \u00b7 ');
+        }
         const list = rootSheet && rootSheet.querySelector('.sfs__stats');
         const meaningEl = rootSheet && rootSheet.querySelector('[data-sfs-meaning]');
         const clearStatMeaning = () => {

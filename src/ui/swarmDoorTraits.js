@@ -99,6 +99,9 @@ export function swarmDoorStarterCards() {
       role: swarmDoorRoleWord(starter),
       blurb: starter.blurb || '',
       line: starter.line || '',
+      // TRAITS-UI-1 continue #2: the one-line strength/weakness printed under the bars. It lives
+      // on the starter so both doors read the same sentence from the one list.
+      summary: starter.summary || '',
       massT: Math.round(Number(card && card.massT) || 0),
       sheet: swarmDoorStarterSheet(starter),
     });
@@ -118,6 +121,17 @@ export function swarmDoorStarterById(starterId) {
 /** The sheet for a card id at the currently chosen gun; null for an unknown id. */
 export function swarmDoorSheetForStarterId(starterId, gunDefId = SWARM_DEFAULT_GUN_ID) {
   return swarmDoorStarterSheet(STARTER_BY_ID.get(starterId) || null, gunDefId);
+}
+
+/**
+ * The whole offered set at one starting gun: the exact sheets the door's bars are compared
+ * against. Every sheet is built from the same raw readings `shipStatSheet()` derives; the
+ * comparison band is a presentation scale over these, never a second calculator.
+ */
+export function swarmDoorComparisonSheets(gunDefId = SWARM_DEFAULT_GUN_ID) {
+  return NEW_GAME_STARTERS
+    .map((starter) => swarmDoorStarterSheet(starter, gunDefId))
+    .filter(Boolean);
 }
 
 /**

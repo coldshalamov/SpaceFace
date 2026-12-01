@@ -37,6 +37,8 @@ export const SHIP_SHEET_CSS = `
 .sfs__marker.is-loss { background: var(--dp-danger, #FF5038); }
 .sfs__meaning { margin: 8px 0 0; font-size: 12px; line-height: 1.45; color: var(--dp-ink-dim, #B7B4A6); min-height: 2.9em; }
 .sfs__note { margin: 8px 0 0; font-size: 12px; line-height: 1.45; color: var(--dp-ink-dim, #B7B4A6); }
+.sfs__verdict { margin: 7px 0 0; font-size: 12px; line-height: 1.4; color: var(--dp-ink, #E8E2D4); }
+.sfs__scale { margin: 2px 0 0; font-size: 12px; line-height: 1.35; color: var(--dp-ink-mute, #B0AEA6); }
 .sfs__details {
   margin-top: 8px; padding: 0; border: 0; background: none; color: var(--dp-ink-dim, #B7B4A6);
   font: inherit; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; cursor: pointer;

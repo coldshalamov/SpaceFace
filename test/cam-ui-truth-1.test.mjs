@@ -141,12 +141,15 @@ test('New Game: starter role labels match Shipyard shipRoleLattice, Drill Amp ca
           `starter picker must print Shipyard role "${expectedRole}" (got: ${starterSubs.join(', ')})`);
       }
 
-      // Sheet role word matches Hitch's Shipyard role ("Starter Scout"), not "Starter · Skirmisher".
+      // Sheet role word names Hitch's starter role ("Balanced") and its Shipyard role
+      // ("Starter Scout"), never the build word "Skirmisher".
       const sheetHost = findAll(root, (n) => n.classList && n.classList.contains('sf-ng-sheet'))[0];
       assert.ok(sheetHost, 'compact ship sheet mounts on New Game');
-      assert.match(readFileSync(new URL('../src/ui/screens/newGame.js', import.meta.url), 'utf8'),
-        /sheetWordEl\.textContent = starterRoleLabel\(starter\)/,
-        'New Game overwrites compact sheet word with Shipyard role label');
+      const newGameSrc = readFileSync(new URL('../src/ui/screens/newGame.js', import.meta.url), 'utf8');
+      assert.match(newGameSrc, /const role = starterRoleLabel\(starter\);/,
+        'New Game reads the Shipyard role label');
+      assert.match(newGameSrc, /sheetWordEl\.textContent = \[starter\.tag, role\]/,
+        'New Game prints the starter role word beside the Shipyard role label');
 
       // Loadout: Drill Amp includes its size letter (S) and plain note.
       const loadoutList = findAll(root, (n) => n.getAttribute && n.getAttribute('aria-label') === 'Loadout')[0];

@@ -23,7 +23,7 @@
 // screen reader does not hear the same sentence twice on every focus move. Compact sheets (New
 // Game) are not focus stops at all; they keep the meaning line as static text.
 
-import { SHIP_STAT_DEFS, statDetailText } from './shipStats.js';
+import { SHIP_STAT_DEFS, shipSheetComparedWith, statDetailText } from './shipStats.js';
 
 // Material belongs in deckplate/; this module owns the markup and re-exports the idempotent
 // injector so existing callers keep one entry point.
@@ -95,29 +95,37 @@ function pipRow(stat, delta) {
  *
  * @param {object} sheet — `shipStatSheet()` output
  * @param {{delta?: Array, defaultStat?: string, heading?: string, compact?: boolean,
- *          sentence?: string, emptyNote?: string}} [opts]
+ *          sentence?: string, emptyNote?: string, comparison?: Array, verdict?: string}} [opts]
  *   `delta` is `shipStatDelta()` output for a hovered or selected part; it paints the green/red
  *   preview without committing anything. `emptyNote` renders when every delta is a wash, so a
  *   part that changes no bar still says what it adds. `compact` drops the Details door and the
  *   focus stops for a screen that only needs the six readings, the build word and the meaning
- *   (New Game's starter choice); it keeps the meaning line.
+ *   (New Game's starter choice); it keeps the meaning line. `comparison` is the other offered
+ *   sheets; passing it redraws this sheet on the set's shared 2–9 band (a chooser comparing the
+ *   trio) and prints the plain caption. `verdict` is the offered set's one-line strength/weakness,
+ *   printed under the bars.
  */
 export function shipSheetHtml(sheet, opts = {}) {
   if (!sheet) return '';
+  const compared = Array.isArray(opts.comparison) && opts.comparison.length
+    ? shipSheetComparedWith(sheet, opts.comparison)
+    : sheet;
   const compact = opts.compact === true;
   const deltaRows = Array.isArray(opts.delta) ? opts.delta : [];
   const deltaById = new Map(deltaRows.map((row) => [row.id, row]));
-  const meaning = new Map(sheet.stats.map((stat) => [stat.id, stat.meaning]));
-  const initial = opts.defaultStat || (sheet.stats[0] && sheet.stats[0].id) || 'firepower';
+  const meaning = new Map(compared.stats.map((stat) => [stat.id, stat.meaning]));
+  const initial = opts.defaultStat || (compared.stats[0] && compared.stats[0].id) || 'firepower';
+  const scale = compared.scale || null;
+  const scaleAria = scale ? ` ${scale.note}` : '';
   // One id per mounted sheet: two sheets (a chooser preview beside the dock sheet) must not share
   // an `aria-controls` target.
   const engId = `sfs-eng-${nextSheetId()}`;
-  const rows = sheet.stats.map((stat) => {
+  const rows = compared.stats.map((stat) => {
     const delta = deltaById.get(stat.id) || null;
     const deltaText = deltaTextFor(delta);
     const deltaCls = delta && delta.tone !== 'same' ? ` is-${delta.tone}` : '';
     const deltaAria = deltaText ? ` Now ${tenthsWord(delta.afterTenths)} of 10, ${signedTenths(delta.delta)}.` : '';
-    const label = `${stat.label} ${stat.value} of 10. ${stat.meaning}${deltaAria}`;
+    const label = `${stat.label} ${stat.value} of 10.${scaleAria} ${stat.meaning}${deltaAria}`;
     return (
       // Compact sheets are readings: no meaning panel and no fake button role. A full sheet keeps
       // one honest focusable list item per stat; its aria-label carries the meaning and delta.
@@ -138,7 +146,7 @@ export function shipSheetHtml(sheet, opts = {}) {
     ? `<p class="sfs__note">${escapeHtml(opts.emptyNote)}</p>`
     : '';
 
-  const detail = sheet.detail || {};
+  const detail = compared.detail || {};
   const engineering = [
     ['Mass', `${detail.mass} t`],
     ['Ram weight', `${detail.ramWeight} t`],
@@ -156,14 +164,21 @@ export function shipSheetHtml(sheet, opts = {}) {
     ['Burst window', detail.sustainedFireS == null ? 'held' : `${detail.sustainedFireS} s`],
   ].map(([term, value]) => `<dt>${escapeHtml(term)}</dt><dd>${escapeHtml(value)}</dd>`).join('');
 
+  const verdict = typeof opts.verdict === 'string' && opts.verdict.trim()
+    ? `<p class="sfs__verdict">${escapeHtml(opts.verdict.trim())}</p>`
+    : '';
+  const scaleNote = scale ? `<p class="sfs__scale">${escapeHtml(scale.note)}</p>` : '';
+
   return (
-    `<section class="sfs${compact ? ' sfs--compact' : ''}" data-sfs data-sfs-identity="${escapeHtml(sheet.identity.id)}" ` +
-      `data-sfs-default="${escapeHtml(initial)}">` +
+    `<section class="sfs${compact ? ' sfs--compact' : ''}" data-sfs data-sfs-identity="${escapeHtml(compared.identity.id)}" ` +
+      `data-sfs-default="${escapeHtml(initial)}"${scale ? ' data-sfs-compared="1"' : ''}>` +
       `<header class="sfs__head">` +
-        `<p class="sfs__word"><span class="sfs__class">${escapeHtml(sheet.roleLabel || 'Ship')}</span> \u00b7 ${escapeHtml(sheet.identity.label)}</p>` +
-        `<p class="sfs__line">${escapeHtml(opts.sentence || sheet.sentence || sheet.identity.gloss)}</p>` +
+        `<p class="sfs__word"><span class="sfs__class">${escapeHtml(compared.roleLabel || 'Ship')}</span> \u00b7 ${escapeHtml(compared.identity.label)}</p>` +
+        `<p class="sfs__line">${escapeHtml(opts.sentence || compared.sentence || compared.identity.gloss)}</p>` +
       `</header>` +
       `<ul class="sfs__stats">${rows}</ul>` +
+      verdict +
+      scaleNote +
       emptyNote +
       `<p class="sfs__meaning" data-sfs-meaning aria-hidden="true">${escapeHtml(meaning.get(initial) || '')}</p>` +
       (compact ? '' : (
