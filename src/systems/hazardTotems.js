@@ -1,0 +1,474 @@
+// HAZARD-TOW-1 — the towable-hazard owner (the Arc Coil first; ledger 26 rows 25-28).
+//
+// A hazard totem is a loose body with a power around it. The pilot latches it with the Line and
+// tows it, and wherever it goes behind the ship is mayhem. This module owns the totems' lifecycle
+// (spawned once per Foundry hall, they persist across rounds), their clocks, and their effect.
+//
+// Ownership (one writer each):
+//   * The coil is an ordinary dynamic body (type 'prop', real authored mass). The physics owner
+//     moves it; the tether latches and tows it exactly like any other loose mass. This module never
+//     writes a pose, a velocity or tether state. It READS who is latched from the attachment
+//     authority's records (state.combat.attachments.byId).
+//   * Damage goes through combat's single damage route (kernel.routeDamage). Shoves go through the
+//     SG-02 command membrane (queuePhysicsImpulse). The chain is the shared hop rule
+//     (combat/attackChain selectChainTarget: score, then distance, then id — never insertion order,
+//     never a roll) paying the shared lineage proc budget (combat/attackLineage), the same pieces the
+//     Storm Lattice's conductAlongGraph walks with. It does not go through fields.js.
+//   * Presentation is told by events only: 'hazard:totemMode' (dormant/charged edges) and
+//     'hazard:arcDischarge' (the committed walk, in sim coordinates). Render never feeds back.
+//
+// Determinism: state.simTime and state.tick only; no rng; ids and lineage ids are explicit.
+// Flag OFF (src/data/hazardTotems.js): the install hook returns before touching state, update()
+// returns on an empty roster, and nothing is spawned — no entity, no rng draw, no id shift.
+//
+// Hosting: survivalArena creates this director beside its other Foundry machinery (init/update/
+// destroy). Spawning happens on 'survivalArena:installed' — inside round planning, behind the
+// loading veil — so the body is built before the first frame of the round.
+
+import { Masks } from '../core/entity.js';
+import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { selectChainTarget } from '../combat/attackChain.js';
+import {
+  PROC_COSTS,
+  createLineage,
+  recordTargetHit,
+  tryConsumeProc,
+} from '../combat/attackLineage.js';
+import { getCombatKernel } from '../combat/kernel.js';
+import { scalarHitToDamagePacket } from '../combat/damage.js';
+import { isHostileToPlayer } from './scannerReadModel.js';
+import { activeFoundryHall } from './foundryHallRuntime.js';
+import { foundryHallFieldSpot } from '../data/foundryHall.js';
+import {
+  FOUNDRY_HAZARD_SPOTS,
+  HAZARD_TOTEM_TAG,
+  hazardTotemKind,
+  hazardTotemsEnabled,
+} from '../data/hazardTotems.js';
+
+export const HAZARD_TOTEM_OWNER = 'hazard-totems';
+export const HAZARD_DISCHARGE_EVENT = 'hazard:arcDischarge';
+export const HAZARD_MODE_EVENT = 'hazard:totemMode';
+const HINT_STATE_KEY = 'hazardArcCoil';
+
+function finite(value, fallback = 0) {
+  return Number.isFinite(value) ? value : fallback;
+}
+
+function simTimeOf(state) {
+  return Number.isFinite(state && state.simTime) ? state.simTime : (Number(state && state.tick) || 0) / 60;
+}
+
+function compareIds(a, b) {
+  const as = String(a);
+  const bs = String(b);
+  return as < bs ? -1 : as > bs ? 1 : 0;
+}
+
+/** A Swarm champion or capital boss — the marker set collisionConsequences/survivalWave use. */
+export function isHazardBossBody(entity) {
+  const data = entity && entity.data;
+  return !!(data && (data.isBoss === true || data.bossId != null
+    || data.missionTag === 'capital_boss' || data.bossDressing != null));
+}
+
+// ---- placement --------------------------------------------------------------------------------
+
+function onHallMachine(hall, x, z, r) {
+  for (const solid of hall.solids || []) {
+    if (!solid || solid.hallPiece !== 'obstacle' || !solid.pos) continue;
+    const hx = finite(solid.halfX) + r + 12;
+    const hz = finite(solid.halfZ) + r + 12;
+    if (Math.abs(x - solid.pos.x) < hx && Math.abs(z - solid.pos.z) < hz) return true;
+  }
+  return false;
+}
+
+/**
+ * PURE. The world spots for this hall's totems: each authored hall-local spot, or — if a machine,
+ * door mouth or partition covers it — the nearest clear point on a fixed ring walk (8 bearings,
+ * 60 WU steps, bearing order fixed). Never a roll.
+ */
+export function planFoundryHazardSpots(hall, spots = FOUNDRY_HAZARD_SPOTS) {
+  const out = [];
+  if (!hall || !hall.at) return out;
+  for (const spot of spots) {
+    const kind = hazardTotemKind(spot.kind);
+    if (!kind) continue;
+    const r = kind.radius;
+    const bx = hall.at.x + spot.x;
+    const bz = hall.at.z + spot.z;
+    const clear = (x, z) => foundryHallFieldSpot(hall, x, z, r) && !onHallMachine(hall, x, z, r);
+    let pos = clear(bx, bz) ? { x: bx, z: bz } : null;
+    for (let step = 1; !pos && step <= 6; step++) {
+      for (let k = 0; k < 8 && !pos; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const x = bx + Math.cos(a) * step * 60;
+        const z = bz + Math.sin(a) * step * 60;
+        if (clear(x, z)) pos = { x, z };
+      }
+    }
+    if (pos) out.push({ id: spot.id, kind: kind.id, pos });
+  }
+  return out;
+}
+
+/** PURE spawn spec for one totem body: a loose, latchable prop with real authored mass. */
+export function hazardTotemSpawnSpec(kindId, spotId, pos) {
+  const kind = hazardTotemKind(kindId);
+  if (!kind || !pos) return null;
+  const r = kind.radius;
+  const m = kind.mass;
+  return {
+    type: 'prop',
+    pos: { x: pos.x, z: pos.z },
+    vel: { x: 0, z: 0 },
+    rot: 0,
+    angVel: 0,
+    radius: r,
+    mass: m,
+    hull: kind.hull,
+    hullMax: kind.hull,
+    collides: true,
+    collisionMask: Masks.SHIP | Masks.STATION | Masks.ASTEROID | Masks.PROJECTILE
+      | Masks.DRONE | Masks.PAYLOAD | Masks.WRECK,
+    physicsBody: {
+      schemaVersion: 1,
+      radius: r,
+      mass: m,
+      inertiaY: Math.round(m * r * r * 0.5),
+      dynamic: true,
+      ccd: true,
+      revision: 0,
+    },
+    data: {
+      [HAZARD_TOTEM_TAG]: kind.id,
+      hazardTotemSpot: spotId,
+      hazardTotemOwner: HAZARD_TOTEM_OWNER,
+      // Real mass on the Line: deliberately latchable and throwable, never a berth. A 'prop' has no
+      // default combat profile, so it carries the loose-mass tether socket rocks and wrecks wear
+      // (without it the attachment authority refuses with target_socket_unavailable).
+      combatProfileId: 'combat_profile_tether_anchor',
+      masslineTetherable: true,
+      throwable: true,
+      nonHostile: true,
+      dockable: false,
+      scanLabel: kind.scanLabel,
+      surfaceMaterial: 'station',
+    },
+  };
+}
+
+// ---- the chain --------------------------------------------------------------------------------
+
+/**
+ * The hostiles a totem may strike: live ships/drones the pilot's own rule calls hostile. The pilot,
+ * the pilot's team (wingmen, call-ins) and anything neutral are never on this list.
+ */
+export function hazardTargetCandidates(state, center, radius, out = []) {
+  out.length = 0;
+  const list = state && state.entityList;
+  if (!Array.isArray(list)) return out;
+  const playerId = state.playerId;
+  const player = state.entities && typeof state.entities.get === 'function' ? state.entities.get(playerId) : null;
+  const team = player ? player.team : 0;
+  const r2 = radius * radius;
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (!e || e.alive === false || (e.type !== 'ship' && e.type !== 'drone')) continue;
+    if (e.id === playerId || e.isPlayer === true) continue;
+    if (player && e.team === team) continue;
+    if (!e.pos || !Number.isFinite(e.pos.x) || !Number.isFinite(e.pos.z)) continue;
+    const dx = e.pos.x - center.x;
+    const dz = e.pos.z - center.z;
+    if (dx * dx + dz * dz > r2) continue;
+    if (!isHostileToPlayer(e, team, state)) continue;
+    out.push({ id: e.id, pos: e.pos, score: isHazardBossBody(e) ? 0 : 1, valid: true, entity: e });
+  }
+  // Candidate order never decides anything (selectTargets sorts by score, distance, id), but a
+  // stable list keeps any diagnostic dump readable.
+  out.sort((a, b) => compareIds(a.id, b.id));
+  return out;
+}
+
+function chainSpec(kind) {
+  return {
+    digest: `hazard_totem_${kind.id}`,
+    constraints: {
+      lineageProcBudget: kind.procBudget,
+      generationMax: 8,
+      childMax: Math.max(1, kind.charged.hops),
+      sameTargetCooldownTicks: 0,
+      activeFamilyCap: 24,
+      descendantsPerTickMax: 24,
+    },
+    trajectory: {},
+    propagation: { chain: { count: kind.charged.hops, range: kind.charged.hopRangeWu } },
+  };
+}
+
+/**
+ * PURE walk. Strike the best target inside `reach` of the origin (the direct payload: free), then
+ * hop on up to `hops` times inside `hopRange` of the last struck body. Every hop pays
+ * PROC_COSTS.chain on the shared lineage budget and records the target on the lineage's visited
+ * set, so a body is never struck twice by one discharge. Stops on no target, budget, or hopMax.
+ */
+export function walkHazardChain(origin, candidates, lineage, {
+  reach, hops = 0, hopRange = 0, tick = 0, excludeId = null,
+} = {}) {
+  const hits = [];
+  const suppressed = [];
+  const visited = lineage ? lineage.visitedTargets : new Map();
+  const first = selectChainTarget(candidates, { sourcePos: origin, range: reach, visited, excludeId });
+  if (!first) return { hits, suppressed };
+  if (lineage) recordTargetHit(lineage, first.id, tick); else visited.set(first.id, tick);
+  hits.push(first);
+  let current = first;
+  for (let n = 0; n < hops; n++) {
+    const next = selectChainTarget(candidates, {
+      sourcePos: current.pos, range: hopRange, visited, excludeId: current.id,
+    });
+    if (!next) break;
+    if (lineage) {
+      const paid = tryConsumeProc(lineage, PROC_COSTS.chain, 'chain');
+      if (!paid.ok) {
+        suppressed.push({ id: next.id, reason: paid.reason || 'proc_budget' });
+        break;
+      }
+      recordTargetHit(lineage, next.id, tick);
+    } else visited.set(next.id, tick);
+    hits.push(next);
+    current = next;
+  }
+  return { hits, suppressed };
+}
+
+// ---- the director -----------------------------------------------------------------------------
+
+/**
+ * Hosted on survivalArena's slot: init() once, update() every fixed tick of a live Swarm run,
+ * destroy() with the host. Spawns on 'survivalArena:installed' when the flag is on.
+ */
+export function createHazardTotemDirector(ctx) {
+  const state = ctx && ctx.state;
+  const bus = ctx && ctx.bus;
+  let coils = [];          // { entity, spotId, kind, mode, nextAt, hotUntil, latched }
+  let hall = null;
+  let serial = 0;
+  let unsubs = [];
+  const scratch = [];
+
+  const emit = (event, payload) => { if (bus && typeof bus.emit === 'function') bus.emit(event, payload); };
+
+  function liveCoil(rec) {
+    const e = rec && rec.entity;
+    return !!(e && e.alive !== false && state && state.entities && state.entities.get(e.id) === e);
+  }
+
+  function release() {
+    const remove = ctx && ctx.helpers && ctx.helpers.removeEntity;
+    for (const rec of coils) {
+      if (!liveCoil(rec)) continue;
+      if (typeof remove === 'function') remove(rec.entity.id, { reason: 'hazard_totem_release' });
+      else rec.entity.alive = false;
+    }
+    coils = [];
+    hall = null;
+  }
+
+  function spawnFor(nextHall) {
+    const spawn = ctx && ctx.helpers && ctx.helpers.spawnEntity;
+    if (typeof spawn !== 'function') return;
+    const now = simTimeOf(state);
+    const have = new Set(coils.filter(liveCoil).map((rec) => rec.spotId));
+    coils = coils.filter(liveCoil);
+    for (const spot of planFoundryHazardSpots(nextHall)) {
+      if (have.has(spot.id)) continue;
+      const spec = hazardTotemSpawnSpec(spot.kind, spot.id, spot.pos);
+      const entity = spec ? spawn(spec) : null;
+      if (!entity || typeof entity !== 'object') continue;
+      const kind = hazardTotemKind(spot.kind);
+      coils.push({ entity, spotId: spot.id, kind, mode: 'dormant', latched: false,
+        nextAt: now + kind.dormant.periodS, hotUntil: -Infinity });
+    }
+    hall = nextHall;
+  }
+
+  function onInstalled() {
+    if (!state || !hazardTotemsEnabled(state)) return;
+    const nextHall = activeFoundryHall(state);
+    if (!nextHall) return;
+    if (hall && hall !== nextHall) release();
+    // Persist across rounds: a coil the pilot towed somewhere stays there. A missing one (a new
+    // hall, or a body something removed) is placed at its authored spot.
+    spawnFor(nextHall);
+  }
+
+  function heldByPilot(coilId) {
+    const byId = state.combat && state.combat.attachments ? state.combat.attachments.byId : null;
+    if (!byId || typeof byId !== 'object') return false;
+    const playerId = state.playerId;
+    for (const id in byId) {
+      if (!Object.prototype.hasOwnProperty.call(byId, id)) continue;
+      const a = byId[id];
+      if (!a || a.state !== 'active') continue;
+      if (a.targetId !== coilId && a.ownerId !== coilId) continue;
+      const holder = a.targetId === coilId ? a.ownerId : a.targetId;
+      if (holder === playerId || a.controllerId === playerId) return true;
+    }
+    return false;
+  }
+
+  function fightLive() {
+    const run = state.run;
+    return state.mode === 'flight' && !!run && (run.phase === 'active' || run.phase === 'cleanup');
+  }
+
+  function discharge(rec, now, charged) {
+    const kind = rec.kind;
+    const tune = charged ? kind.charged : kind.dormant;
+    const coil = rec.entity;
+    const origin = { x: coil.pos.x, z: coil.pos.z };
+    const tick = state.tick | 0;
+    const span = tune.reachWu + tune.hopRangeWu * tune.hops;
+    const candidates = hazardTargetCandidates(state, origin, span, scratch);
+    if (!candidates.length) return false;
+    const lineage = createLineage({
+      spec: chainSpec(kind),
+      lineageId: `hazard:${coil.id}:${tick}`,
+      createdTick: tick,
+      sourceEntityId: coil.id,
+    });
+    const walk = walkHazardChain(origin, candidates, lineage, {
+      reach: tune.reachWu, hops: tune.hops, hopRange: tune.hopRangeWu, tick, excludeId: coil.id,
+    });
+    if (!walk.hits.length) return false;
+    let kernel = null;
+    try { kernel = getCombatKernel(ctx); } catch (_) { kernel = null; }
+    const attackerId = charged ? state.playerId : coil.id;
+    const segments = [];
+    const hits = [];
+    let from = origin;
+    for (const hit of walk.hits) {
+      const body = hit.entity;
+      const to = { x: body.pos.x, z: body.pos.z };
+      segments.push({ ax: from.x, az: from.z, bx: to.x, bz: to.z });
+      const damage = tune.damage * (isHazardBossBody(body) ? kind.bossShare : 1);
+      let applied = 0;
+      if (kernel && typeof kernel.routeDamage === 'function') {
+        const packet = scalarHitToDamagePacket({
+          damage, damageType: kind.damageType, pos: to,
+          approach: { x: to.x - from.x, z: to.z - from.z },
+          source: { kind: 'hazard_arc', coilId: coil.id, charged },
+        });
+        const result = kernel.routeDamage({ attackerId, targetId: body.id, packet,
+          origin: { kind: 'hazard_arc', id: coil.id } });
+        applied = result && Number.isFinite(result.totalApplied) ? result.totalApplied : 0;
+      }
+      // A jolt, not a launch: the arc's direction of travel, a capped mass.
+      const dx = to.x - from.x;
+      const dz = to.z - from.z;
+      const d = Math.hypot(dx, dz) || 1;
+      const mass = Math.min(kind.shoveMassCap, Math.max(1, finite(body.physicsBody && body.physicsBody.mass, finite(body.mass, 20))));
+      if (body.alive !== false) {
+        queuePhysicsImpulse(body, { x: (dx / d) * tune.shoveWuS * mass, y: 0, z: (dz / d) * tune.shoveWuS * mass },
+          { tick, kind: 'hazard_arc_shove', actorId: coil.id, tag: 'hazard_arc_shove' });
+      }
+      hits.push({ id: body.id, x: to.x, z: to.z, applied });
+      from = to;
+    }
+    serial += 1;
+    emit(HAZARD_DISCHARGE_EVENT, {
+      serial, coilId: coil.id, kind: kind.id, charged, atSim: now, tick,
+      origin, segments, hits, suppressed: walk.suppressed.length,
+    });
+    const audio = kind.audio;
+    emit('audio:cue', {
+      id: charged ? audio.charged : audio.dormant,
+      position: { x: origin.x, z: origin.z },
+      gain: charged ? audio.chargedGain : audio.dormantGain,
+    });
+    return true;
+  }
+
+  function maybeHint(now) {
+    const hint = coils.length && coils[0].kind ? coils[0].kind.hint : null;
+    if (!hint || !state.player) return;
+    if (!state.player.hints) state.player.hints = {};
+    if (state.player.hints[HINT_STATE_KEY]) return;
+    const player = state.entities.get(state.playerId);
+    if (!player || !player.pos) return;
+    const r2 = hint.nearWu * hint.nearWu;
+    for (const rec of coils) {
+      if (!liveCoil(rec)) continue;
+      const dx = rec.entity.pos.x - player.pos.x;
+      const dz = rec.entity.pos.z - player.pos.z;
+      if (dx * dx + dz * dz > r2) continue;
+      state.player.hints[HINT_STATE_KEY] = true;
+      emit('swarm:teach', { id: hint.id, mechanic: hint.mechanic, kicker: hint.kicker,
+        title: hint.title, line: hint.line, entityId: rec.entity.id, atSim: now });
+      return;
+    }
+  }
+
+  return {
+    init() {
+      unsubs = [];
+      if (bus && typeof bus.on === 'function') {
+        unsubs.push(bus.on('survivalArena:installed', () => onInstalled()));
+      }
+    },
+
+    update(_dt, st) {
+      if (!coils.length) return;
+      const s = st || state;
+      if (s !== state) return;
+      if (!activeFoundryHall(state)) { release(); return; }
+      const now = simTimeOf(state);
+      const live = fightLive();
+      for (const rec of coils) {
+        if (!liveCoil(rec)) continue;
+        const kind = rec.kind;
+        const latched = heldByPilot(rec.entity.id);
+        if (latched) rec.hotUntil = now + kind.hotS;
+        const charged = latched || now < rec.hotUntil;
+        const mode = charged ? 'charged' : 'dormant';
+        if (mode !== rec.mode || latched !== rec.latched) {
+          // Latching pulls the next discharge in: the Line closing on the coil is the moment.
+          if (mode === 'charged' && rec.mode !== 'charged') rec.nextAt = Math.min(rec.nextAt, now + 0.15);
+          rec.mode = mode;
+          rec.latched = latched;
+          emit(HAZARD_MODE_EVENT, { coilId: rec.entity.id, kind: kind.id, mode, latched,
+            reachWu: charged ? kind.charged.reachWu : kind.dormant.reachWu, atSim: now });
+        }
+        if (!live || now < rec.nextAt) continue;
+        const tune = charged ? kind.charged : kind.dormant;
+        rec.nextAt = discharge(rec, now, charged) ? now + tune.periodS : now + kind.idleRecheckS;
+      }
+      if (live) maybeHint(now);
+    },
+
+    destroy() {
+      for (const off of unsubs) if (typeof off === 'function') off();
+      unsubs = [];
+      coils = [];
+      hall = null;
+    },
+
+    diagnostics() {
+      return {
+        enabled: hazardTotemsEnabled(state),
+        serial,
+        coils: coils.map((rec) => ({
+          id: rec.entity && rec.entity.id,
+          spot: rec.spotId,
+          kind: rec.kind && rec.kind.id,
+          alive: liveCoil(rec),
+          mode: rec.mode,
+          latched: rec.latched,
+          pos: rec.entity && rec.entity.pos ? { x: rec.entity.pos.x, z: rec.entity.pos.z } : null,
+        })),
+      };
+    },
+  };
+}

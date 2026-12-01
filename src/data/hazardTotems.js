@@ -1,0 +1,133 @@
+// HAZARD-TOW-1 — towable hazards ("totems"): bodies with a power around them that the pilot latches
+// and tows, so the mayhem follows the line (ledger 26 rows 25-28).
+//
+// Data only. One row per hazard kind; the sim owner (src/systems/hazardTotems.js) reads the row and
+// never branches on the kind's name, so a later kind (a neutron-star chunk that pulls, fire,
+// radiation, a shield generator towed close for a bubble) is a new row plus its own effect function,
+// not a rewrite. The render module (src/render/vfx/hazardArcVfx.js) reads the same row for the look.
+//
+// Units: WU, seconds, tonnes (the physics owner's mass unit). The Swarm starter (Ricochet Runner, a
+// Hornet) is a 36 t body in the live physics owner.
+
+/**
+ * THE SHIP DECISION. The whole feature sits behind this one constant. OFF: no coil spawns, nothing
+ * subscribes to a fight, no rng is drawn and no entity id moves. Flip it to `true` to ship it ON.
+ *
+ * For captures without editing code: `state.settings.gameplay.hazardTotems = true` (written through
+ * the lane's settings command, so it reaches the sim worker) or `SF_HAZARD_TOTEMS=1` in a Node harness.
+ */
+export const HAZARD_TOTEMS_DEFAULT_ON = false;
+
+/** The run-time switch. A settings override wins, then the Node environment, then the default. */
+export function hazardTotemsEnabled(state) {
+  const override = state && state.settings && state.settings.gameplay
+    ? state.settings.gameplay.hazardTotems : undefined;
+  if (typeof override === 'boolean') return override;
+  const proc = typeof process !== 'undefined' ? process : null;
+  const env = proc && proc.env ? proc.env.SF_HAZARD_TOTEMS : undefined;
+  if (env === '1' || env === 'true') return true;
+  if (env === '0' || env === 'false') return false;
+  return HAZARD_TOTEMS_DEFAULT_ON;
+}
+
+/** The entity data tag every hazard body carries (its value is the kind id). */
+export const HAZARD_TOTEM_TAG = 'hazardTotem';
+
+/**
+ * The Arc Coil — Madame Kiln's forge capacitor. A squat steel drum wound in copper with one
+ * blue-white core band. It is real mass on the line (1.7x the Swarm starter's 36 t), indestructible,
+ * and it never hurts the pilot or an ally.
+ *
+ *   dormant  — nobody holds it: it zaps ONE hostile inside a short reach on a slow clock (a trap and
+ *              a landmark, telegraphed by the arcs crawling over its skin).
+ *   charged  — the pilot's line is on it (and for `hotS` after letting go): longer reach, a fast
+ *              clock, and every discharge chains on to further hostiles by the shared hop rule.
+ *
+ * Damage is per hit, typed 'energy' through combat's damage route (shields, armour and the ion
+ * channel all apply). Tuned by measurement on the real route with Swarm-feel specs at waves 1, 6
+ * and 12 (test/hazard-tow-1.test.mjs pins it): charged, a Reaver (light raider) dies in 3 hits, a
+ * Corsair in 4, a Bruiser in 6 and Swarm fodder in 1; dormant, fodder still dies in one zap. A boss
+ * takes `bossShare` of each hit (a Dreadnought would need ~370) and is the chain's last choice.
+ */
+export const ARC_COIL = Object.freeze({
+  id: 'arc',
+  label: 'Arc Coil',
+  scanLabel: 'ARC COIL',
+  radius: 24,
+  // Measured (headless, real Rapier, the same five-leg tow): a 1 t load leaves the starter at a
+  // 155 WU/s mean; this coil holds it to 135 (-13 %) and swings wide on every hard turn.
+  mass: 62,
+  hull: 100000,
+  // The look (render reads these; sim never does).
+  look: Object.freeze({
+    bodyColor: 0x2b3036,
+    copperColor: 0xb4693a,
+    coreColor: 0xbfe6ff,
+    arcColor: 0xd6f0ff,
+    arcGlow: 0x7fc8ff,
+    height: 30,
+  }),
+  dormant: Object.freeze({
+    reachWu: 120,
+    periodS: 1.2,
+    damage: 30,
+    hops: 0,
+    hopRangeWu: 0,
+    shoveWuS: 26,
+  }),
+  charged: Object.freeze({
+    reachWu: 220,
+    periodS: 0.5,
+    damage: 110,
+    hops: 3,
+    hopRangeWu: 170,
+    shoveWuS: 46,
+  }),
+  // A released coil stays charged this long before it goes back to dormant.
+  hotS: 2,
+  // A boss takes this share of a hit.
+  bossShare: 0.35,
+  // The chain's shared proc budget: exactly three paid hops (PROC_COSTS.chain is 2).
+  procBudget: 6,
+  // While idle (nothing in reach) the coil looks again this often instead of waiting a whole period,
+  // so the first zap on a hull that walks in is prompt; after a discharge the period rules.
+  idleRecheckS: 0.1,
+  // The largest mass a shove pays for: a boss is jolted by the same impulse a heavy is, not launched.
+  shoveMassCap: 140,
+  // How the hit is typed through combat's damage route.
+  damageType: 'energy',
+  audio: Object.freeze({
+    charged: 'sfx_shield_blowout_discharge',
+    dormant: 'sfx_shield_break_crack',
+    chargedGain: 0.55,
+    dormantGain: 0.4,
+  }),
+  // One teaching card, the first time a pilot comes this close (the Swarm teaching lane).
+  hint: Object.freeze({
+    id: 'swarm:teach:hazard_arc_coil',
+    mechanic: 'hazardTow',
+    kicker: 'Hazard',
+    title: 'Arc Coil',
+    line: 'Latch the Arc Coil — tow it through them.',
+    nearWu: 400,
+  }),
+});
+
+export const HAZARD_TOTEM_KINDS = Object.freeze({ arc: ARC_COIL });
+
+export function hazardTotemKind(kindId) {
+  return (typeof kindId === 'string' && HAZARD_TOTEM_KINDS[kindId]) || null;
+}
+
+/**
+ * Where the Foundry's coils stand, in hall-local WU (src/data/foundryHall.js frame: +x is screen
+ * LEFT, +z is screen UP). One is in sight of the start pocket (0, 260): just screen-left of the
+ * pilot, clear of the Crate spots, the taps, the hearth and the optic fuse berth, so it is in the
+ * first frame after the gatehouse. Two stand on the open wing floors at the middle partition gaps,
+ * where packs pour through from the wing doors.
+ */
+export const FOUNDRY_HAZARD_SPOTS = Object.freeze([
+  Object.freeze({ id: 'arc_start', kind: 'arc', x: 230, z: 330 }),
+  Object.freeze({ id: 'arc_wing_west', kind: 'arc', x: -1525, z: -60 }),
+  Object.freeze({ id: 'arc_wing_east', kind: 'arc', x: 1525, z: -60 }),
+]);

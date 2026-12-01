@@ -150,6 +150,7 @@ import { createSwarmLegendaryDirector } from './swarmLegendaries.js';
 import { createSwarmCallinsDirector } from './swarmCallins.js';
 import { createFreightLaneDirector } from './freightLane.js';
 import { createSwarmFloorDirector } from './swarmFloor.js';
+import { createHazardTotemDirector } from './hazardTotems.js';
 import { swarmEventFor } from '../data/swarmEvents.js';
 
 const CRYO_LOCK_REFRESH_LEAD_TICKS = 30;
@@ -1185,6 +1186,9 @@ export const survivalArena = {
     // buy through the run purse on fly-through, and tear down with the room.
     this._floor = createSwarmFloorDirector(ctx);
     this._floor.init();
+    // HAZARD-TOW-1 — towable hazards (the Arc Coil) spawn with the Foundry hall and persist across rounds.
+    this._hazards = createHazardTotemDirector(ctx);
+    this._hazards.init();
     this._plateTheft = createPlateTheft(ctx);
     this._plateTheftPlan = null;
     if (!this.bus || typeof this.bus.on !== 'function') return;
@@ -1262,6 +1266,7 @@ export const survivalArena = {
     if (this._callins) this._callins.destroy();
     if (this._freight) this._freight.destroy();
     if (this._floor) this._floor.destroy();
+    if (this._hazards) this._hazards.destroy();
     if (this._plateTheft) this._plateTheft.destroy();
     this._teardown('destroy');
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
@@ -1317,6 +1322,7 @@ export const survivalArena = {
     // it must still run once to release its field and drop its pending shoves.
     if (this._legendaries) this._legendaries.update(_dt, st);
     if (this._callins) this._callins.update(_dt, st);
+    if (this._hazards) this._hazards.update(_dt, st);
     if (!liveSurvivalRun(st)) {
       if (this._dischargePending) this._resetStormDischarge();
       return;
