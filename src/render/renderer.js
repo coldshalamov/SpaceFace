@@ -17433,7 +17433,7 @@ export const render = {
                 }
               },
               touchMany: (subjects) => touchExactTargetSubjects(subjects, settleDrawableSession),
-              touchBatchSize: state.mode === 'loading' ? 8 : 1,
+              touchBatchSize: state.mode === 'loading' ? 4 : 1,
               // Loading shell: issues and touches share a frame until ~8 ms of work, as the cook's touches
               // do. A frame-plus-flush yield after each one spent 26 frames on the 14 stragglers found on
               // the owner's laptop. The jump shell keeps one item per frame.
@@ -17889,7 +17889,7 @@ export const render = {
                     return touchExactTargetSubjects(drawable, poolSealTouchSession);
                   }
                   : null,
-                touchBatchSize: 64,
+                touchBatchSize: 24,
                 yieldToMain: yieldToBrowser,
               });
               if (cookStale()) return cookSuperseded;
@@ -20161,7 +20161,7 @@ export const render = {
                   return touchExactTargetSubjects(drawable, rockTouchSession);
                 }
                 : null,
-              touchBatchSize: 64,
+              touchBatchSize: 24,
               yieldToMain: rockPoolYield,
             });
             if (cookStale()) return cookSuperseded;
@@ -21277,7 +21277,7 @@ export const render = {
                 return touchExactTargetSubjects(subjects, lateTouchSession);
               }
               : null,
-            touchBatchSize: 64,
+            touchBatchSize: 24,
             yieldToMain: yieldToBrowser,
           });
         } catch (error) {
@@ -21507,7 +21507,7 @@ export const render = {
                 return touchExactTargetSubjects(subjects, rescanTouchSession);
               }
               : null,
-            touchBatchSize: 64,
+            touchBatchSize: 24,
             yieldToMain: yieldToBrowser,
           });
         } catch (error) {
