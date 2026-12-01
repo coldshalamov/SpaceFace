@@ -87,6 +87,7 @@ Several agents edit this one folder at the same time.
 | How the engine fits together | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
 | What the game should be | [`design/overhaul/`](design/overhaul/README.md) |
 | Where the work is (big chunks, reservoir, refusals) | [`build_map.md`](build_map.md) |
+| Reusable implementation packets | [`design/program/codex/README.md`](design/program/codex/README.md) |
 | Small polish, chores, plants (INFERENCE) | [`design/program/INFERENCE_LANES.md`](design/program/INFERENCE_LANES.md) → [`design/inference-workflows/README.md`](design/inference-workflows/README.md) |
 | What landed and who is building what | [`design/overhaul/26`](design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md) + [`25`](design/overhaul/25_FIRST_HOUR_PLAN.md) |
 | Known traps and their causes | [`docs/COMMON_BUGS.md`](docs/COMMON_BUGS.md) |

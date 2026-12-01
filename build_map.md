@@ -710,11 +710,10 @@ Agent-facing, player-invisible, but load-bearing for every other chunk:
    `gfx-parity-loop.mjs`, and the camera-distance/celestial-scale composition gap.
 8. **The vm-drop inbox is retired** (2026-11-27): the remote-VM perf fleet is not running; the
    repo's own audits recorded the patch stack as imported (`build_map_done.md` era) and the later
-   quiet-latch wave landed as PERF-01…09. Only two categories were left pending and both wait on
-   the remote machine that no longer runs: the nine `*-chase` per-hull chase-pass REVISEs (fresh
-   remote candidates, judged against the live chase camera) and the HOLDs the digest marks
-   do-not-take. If remote VM work resumes, revive the inbox from git history rather than the
-   working tree.
+   quiet-latch wave landed as PERF-01…09. Only two categories were left pending, both tied to the remote machine that no longer runs:
+   the nine `*-chase` per-hull chase-pass REVISEs (fresh remote candidates, judged against the live
+   chase camera) and the digest entries marked do-not-take. If remote VM work resumes, revive the
+   inbox from git history rather than the working tree.
 
 ---
 
