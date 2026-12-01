@@ -154,6 +154,8 @@ export function hazardTotemSpawnSpec(kindId, spotId, pos) {
       nonHostile: true,
       dockable: false,
       scanLabel: kind.scanLabel,
+      // The Line's aim tag names what it would catch ("Arc Coil", not "Prop").
+      displayName: kind.label,
       surfaceMaterial: 'station',
     },
   };
