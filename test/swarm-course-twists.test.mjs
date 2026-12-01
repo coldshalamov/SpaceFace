@@ -18,6 +18,7 @@ import { survivalRewards } from '../src/systems/survivalRewards.js';
 import { swarmDrops } from '../src/systems/swarmDrops.js';
 import { swarmCourseTwists } from '../src/systems/swarmCourseTwists.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
+import { SWARM_FORGE_PRICE, SWARM_TAP_PRICES } from '../src/data/swarmMods.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { FREIGHT_STRING_COUNT, FREIGHT_LANE_HALF_LENGTH, FREIGHT_SPEED_WU_S, FREIGHT_SPACING_WU } from '../src/systems/freightLane.js';
 import { FOUNDRY_FREIGHT_HALF_LENGTH } from '../src/data/foundryHall.js';
@@ -541,9 +542,11 @@ test('Everything Must Go: ninety seconds at half price on every till, chip on th
       } else if (rec.kind === 'crate') {
         assert.equal(rec.price, 475, `crate at half (${rec.price})`);
       } else if (rec.kind === 'forge') {
-        assert.equal(rec.price, 2500, `forge at half (${rec.price})`);
+        // 4d2a6c4dca re-priced the Forge at 3500 (the old 5000 was the passive-income-era
+        // price); the half-price sale follows the live till, not a copied number.
+        assert.equal(rec.price, SWARM_FORGE_PRICE * 0.5, `forge at half (${rec.price})`);
       } else if (rec.kind === 'tap') {
-        assert.equal(rec.price, 750, `first tap step at half (${rec.price})`);
+        assert.equal(rec.price, SWARM_TAP_PRICES[0] * 0.5, `first tap step at half (${rec.price})`);
       }
       if (rec.price != null) assert.ok(rec.label.endsWith(` · ${rec.price}`) || rec.label.includes(String(rec.price)),
         `the tag the player reads moved with the till (${rec.label})`);
