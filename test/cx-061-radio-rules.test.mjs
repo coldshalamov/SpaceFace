@@ -88,8 +88,30 @@ function* stringsOf(value) {
 test('every authored bark line in every catalog carries a live mode tag', () => {
   const modules = { barks: barksModule, barkSituationFill: barkFillModule, barkDirector: directorModule };
   const found = new Set();
+  // The contact corpus is keyed by situation: the cell's tag is the runtime situation's tag
+  // (the `distress` cell is Adventure even though scan/warn/taunt are contact chatter).
+  for (const [moduleName, module] of Object.entries(modules)) {
+    for (const [name, value] of Object.entries(module)) {
+      if (!['BARKS', 'BARK_SITUATION_FILL'].includes(name)) continue;
+      let lines = 0;
+      for (const factionId of Object.keys(value)) {
+        const pack = value[factionId];
+        for (const situation of Object.keys(pack || {})) {
+          const mode = barkModeForSituation(situation);
+          assert.ok(mode, `${moduleName}.${name}.${factionId}.${situation} has no live mode tag`);
+          for (const line of stringsOf(pack[situation])) {
+            assert.equal(typeof line, 'string');
+            assert.ok(line.trim().length > 0, `${moduleName}.${name}.${factionId}.${situation} holds an empty line`);
+            lines += 1;
+          }
+        }
+      }
+      assert.ok(lines > 0, `${moduleName}.${name} holds no lines`);
+    }
+  }
   for (const [moduleName, module] of Object.entries(modules)) {
     for (const [exportName, value] of Object.entries(module)) {
+      if (['BARKS', 'BARK_SITUATION_FILL'].includes(exportName)) continue;
       if (!Object.hasOwn(BARK_CATALOG_MODES, exportName)) continue;
       found.add(exportName);
       const mode = BARK_CATALOG_MODES[exportName];
@@ -104,6 +126,7 @@ test('every authored bark line in every catalog carries a live mode tag', () => 
     }
   }
   for (const name of Object.keys(BARK_CATALOG_MODES)) {
+    if (['BARKS', 'BARK_SITUATION_FILL'].includes(name)) continue;
     assert.ok(found.has(name),
       `BARK_CATALOG_MODES tags '${name}' but no catalog module exports it — the tag guards nothing`);
   }
