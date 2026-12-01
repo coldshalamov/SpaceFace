@@ -38,6 +38,7 @@ its build-map chunk.
 | 2 | [CX-056](design/program/codex/CX-056-the-one-voice.md) | I/J | # CX-056: The one voice. Deadpan ledger, loud physics. Every word a player reads |
 | 2 | [CX-081](design/program/codex/CX-081-one-system-per-idea.md) | M | # CX-081: One system per idea. Delete the duplicates, the dead code and the retired machinery |
 | 2 | [CX-082](design/program/codex/CX-082-owner-performance-overlay.md) | M/A | # CX-082: An owner performance overlay. One key shows what the frame is spending, in plain words |
+| 2 | [CX-084](design/program/codex/CX-084-docs-agents-can-trust.md) | M | # CX-084: Documentation agents can trust. The front door, the maps and the rules match the code, with stale orders deleted |
 | 2 | [CX-090](design/program/codex/CX-090-the-ten-minute-card.md) | M | # CX-090: The ten-minute card. The owner's own checklist, made into a harness Codex can run every day |
 | 3 | [CX-010](design/program/codex/CX-010-the-line-hummingbird-and-wrecking-ball.md) | B | # CX-010: The Line. A light ship is a hummingbird, a heavy ship is a wrecking ball, and the player feels which one they are |
 | 3 | [CX-011](design/program/codex/CX-011-every-gun-trades-damage-for-kick.md) | B | # CX-011: Every gun trades damage for kick, measured, and a cannon is also a cue |
@@ -60,6 +61,7 @@ its build-map chunk.
 | 3 | [CX-064](design/program/codex/CX-064-side-modes-finished-or-hidden.md) | D/M | # CX-064: Side modes are finished or not reachable: the rover, Field Build, third-person and planets |
 | 3 | [CX-070](design/program/codex/CX-070-web-release.md) | M/I | # CX-070: The web release. Strangers open a link and play a smooth, complete game: fast, cached, honest about limits |
 | 3 | [CX-085](design/program/codex/CX-085-the-electron-shell.md) | M/I | # CX-085: The Play SpaceFace shell. It launches like a real game: one click, full screen, the right icon, never a dev window |
+| 3 | [CX-092](design/program/codex/CX-092-gun-families-complete.md) | B | # CX-092: The gun families complete. Every family distinct in damage, kick, rhythm, sound and look |
 | 4 | [CX-016](design/program/codex/CX-016-towable-hazards-totems.md) | B | # CX-016: Towable hazards. Latch an Arc Coil, a gravity totem or a brazier and drag it into the fight |
 | 4 | [CX-017](design/program/codex/CX-017-statuses-as-physics.md) | B | # CX-017: Statuses that matter. Fire spreads, cryo slows mass, shock arcs, and each meets the room |
 | 4 | [CX-022](design/program/codex/CX-022-destination-builds-in-one-run.md) | C/F | # CX-022: Every destination build is reachable in one Swarm run, and feels like its sentence |
@@ -81,20 +83,29 @@ its build-map chunk.
 | 4 | [CX-051](design/program/codex/CX-051-one-effects-language.md) | H | # CX-051: One effects language. Muzzle flashes, thrusters, explosions and sparks are force made visible, the same way everywhere |
 | 4 | [CX-058](design/program/codex/CX-058-settings-that-respect-the-player.md) | I | # CX-058: Settings that respect the player: one preset chosen once, full remapping, real accessibility |
 | 4 | [CX-061](design/program/codex/CX-061-radio-and-barks.md) | J/I | # CX-061: Radio and barks. One voice, the right mode, never twice, never over the action |
+| 4 | [CX-068](design/program/codex/CX-068-madame-kiln-hosts-the-pit.md) | C/J | # CX-068: Madame Kiln hosts the Pit. Swarm is a show with a host who notices what you do |
 | 4 | [CX-071](design/program/codex/CX-071-phones.md) | I/M | # CX-071: Phones. Landscape twin-stick play that feels native, at a steady frame rate, with readable text |
 | 4 | [CX-072](design/program/codex/CX-072-controllers.md) | I | # CX-072: Controllers. Full parity, the right glyphs, and rumble that tells you mass |
 | 4 | [CX-086](design/program/codex/CX-086-ships-move-like-machines.md) | H/B | # CX-086: Ships move like machines. Thrusters fire where the physics says, hulls bank, and engines show effort |
 | 4 | [CX-087](design/program/codex/CX-087-rocks-and-fields.md) | H | # CX-087: Rocks and fields. Asteroids look heavy, varied and lit, because they are the game's ammunition |
+| 4 | [CX-088](design/program/codex/CX-088-region-skies.md) | H/E | # CX-088: Region skies you'd recognise in a screenshot. Each region has its sky, its sun and its light |
 | 4 | [CX-089](design/program/codex/CX-089-difficulty-as-composition.md) | C | # CX-089: Difficulty as composition. Easy, Normal and Hard change who shows up and how they fight, never their hit points |
+| 4 | [CX-091](design/program/codex/CX-091-living-traffic.md) | E | # CX-091: Living traffic. Helios and the lanes are busy with ships doing visible work, calm until you touch them |
+| 4 | [CX-093](design/program/codex/CX-093-pickups-glow-from-within.md) | B/H | # CX-093: Pickups and canisters glow from their own material, read at a glance, and can be thrown |
+| 4 | [CX-094](design/program/codex/CX-094-the-shipyard.md) | F/I | # CX-094: The shipyard. Your hull on a lit stand, parts fitted in place, choices you can feel before you buy |
+| 4 | [CX-097](design/program/codex/CX-097-lanes-are-fun.md) | D | # CX-097: Lanes are fun to fly. Drafting, lane boost, and choosing your line through the field |
 | 4 | [CX-099](design/program/codex/CX-099-jobs-are-physical.md) | D/F | # CX-099: The job board. Every job is a physical verb, eight kinds, so the work itself is fun |
 | 5 | [CX-025](design/program/codex/CX-025-daily-seed-and-run-card.md) | C | # CX-025: A daily seed, a local best board, and a run card people can share |
 | 5 | [CX-033](design/program/codex/CX-033-asteroid-build-puzzle.md) | F | # CX-033: The asteroid build puzzle. Build inside a rock, where what is next to what decides everything |
 | 5 | [CX-034](design/program/codex/CX-034-drones-and-yard-raids.md) | E/F | # CX-034: Drones carry the money, pirates hunt the drones, and your yard gets raided by named Swarm rounds |
+| 5 | [CX-035](design/program/codex/CX-035-wingmen.md) | D/G | # CX-035: Wingmen you hire and command. They fly competently, use the Line, and obey one radial |
 | 5 | [CX-038](design/program/codex/CX-038-the-world-remembers.md) | E/G | # CX-038: The world remembers. Factions, named rivals, and places that change because of you |
 | 5 | [CX-039](design/program/codex/CX-039-ghost-stealth.md) | B/D | # CX-039: The Ghost. Cold drift, shadows, sabotage, and the shot from out of sight |
 | 5 | [CX-040](design/program/codex/CX-040-refining-and-processing.md) | F | # CX-040: Refining. Raw ore becomes worth more, if you have the skill, the building and the right neighbour |
 | 5 | [CX-041](design/program/codex/CX-041-asteroids-restore-world-persists.md) | E | # CX-041: Asteroids heal slowly, yards stay forever, and the galaxy never runs out |
+| 5 | [CX-044](design/program/codex/CX-044-comms-hail-threaten-bribe.md) | D/E | # CX-044: Comms. Hail, threaten, bribe or request, with physical outcomes and no dialogue trees |
 | 5 | [CX-048](design/program/codex/CX-048-your-gear-shows-on-your-hull.md) | F/H | # CX-048: Your gear shows on your hull, with your kill tally and your scars |
+| 5 | [CX-059](design/program/codex/CX-059-accessibility-deep.md) | I | # CX-059: Accessibility beyond settings: threat cues that don't rely on colour, captions with speakers, one-handed play |
 | 5 | [CX-060](design/program/codex/CX-060-campaign-arc-through-play.md) | J | # CX-060: The campaign arc, told through fights. From hired labour to owner, against the people who used to beat you |
 | 5 | [CX-063](design/program/codex/CX-063-faction-identities.md) | J/H | # CX-063: Factions you can tell apart at a glance: hulls, colours, lights, voices and how they fight |
 | 5 | [CX-065](design/program/codex/CX-065-adaptive-music.md) | K | # CX-065: Adaptive music. The score breathes with the fight, per place, with no gaps or jumps |
@@ -103,9 +114,11 @@ its build-map chunk.
 | 5 | [CX-073](design/program/codex/CX-073-save-portability.md) | M | # CX-073: Saves travel. Export, import, and the web and Electron builds sharing one format |
 | 5 | [CX-074](design/program/codex/CX-074-high-preset-earns-its-name.md) | H/A | # CX-074: The High preset earns its name on a discrete GPU: the same game, richer, never different |
 | 5 | [CX-078](design/program/codex/CX-078-achievements-that-teach.md) | I/F | # CX-078: Achievements and statistics that teach the game's depth instead of counting chores |
+| 5 | [CX-098](design/program/codex/CX-098-yard-defence-layout.md) | F/E | # CX-098: Yard defence. Turrets, traps and choke points you lay out, tested by raids you fight in |
 | 6 | [CX-062](design/program/codex/CX-062-the-war-front.md) | G | # CX-062: The war is a front line on the map that moves because of what players do |
 | 6 | [CX-075](design/program/codex/CX-075-the-signature-minute.md) | L | # CX-075: The signature minute. One minute of play that is only possible in SpaceFace, captured and shareable |
 | 6 | [CX-079](design/program/codex/CX-079-clips-and-photo-mode.md) | L/I | # CX-079: Clips and a photo mode. The moments players want to share, captured without a hitch |
+| 6 | [CX-100](design/program/codex/CX-100-the-stage-one-acceptance.md) | M (the capstone) | # CX-100: Stage one's acceptance. "No lapse in quality that anyone would notice", checked all at once |
 | 7 | [CX-076](design/program/codex/CX-076-the-weight-expansion.md) | N | # CX-076: THE WEIGHT. The expansion bible's heaviest ideas, after stage one's gate |
 | 7 | [CX-077](design/program/codex/CX-077-alien-ecology.md) | O | # CX-077: The alien ecology. Living things in the deep that obey the same physics and change how you fight |
 
