@@ -88,6 +88,8 @@ test('a decoded, uploaded texture is draw-ready; render targets and video are ne
   assert.equal(textureReadinessFault(texture({ isRenderTargetTexture: true, image: null }), renderer), null);
   assert.equal(textureReadinessFault(texture({ isVideoTexture: true, image: null }), renderer), null);
   assert.equal(textureReadinessFault(texture({ isExternalTexture: true, image: null }), renderer), null);
+  // A canvas map is painted by the app just before its draw and re-versions on every repaint.
+  assert.equal(textureReadinessFault(texture({ isCanvasTexture: true, image: null }), renderer), null);
   // A DataTexture is a per-frame GPU parameter buffer (thruster ribbon rows), not an asset map:
   // it re-versions every update, so its stored proof is stale by construction and it must draw.
   assert.equal(textureReadinessFault(texture({ isDataTexture: true, image: { data: new Uint8Array(16), width: 4, height: 1 } }), renderer), null);

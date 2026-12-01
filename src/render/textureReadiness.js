@@ -37,7 +37,11 @@ function excluded(texture) {
     || texture.isVideoTexture === true || texture.isExternalTexture === true
     || texture.isFramebufferTexture === true || texture.isDataArrayTexture === true
     || texture.isCompressedArrayTexture === true || texture.isDataTexture === true
-    || texture.isData3DTexture === true;
+    || texture.isData3DTexture === true
+    // A canvas texture is drawn by the app (a holo plate, a generated decal) and re-versions
+    // whenever its canvas is painted. Its first draw uploads it in the same frame with content
+    // the app just produced; gating it would hide a live readout and re-refuse every repaint.
+    || texture.isCanvasTexture === true;
 }
 
 /**
