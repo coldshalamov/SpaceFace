@@ -168,11 +168,12 @@ export async function runBotSession({
   maxTicks = null,
   hullId = 'ship_hornet',
   loadout = null,
+  wave = 1,
   instrumentation = null,
   completion = null,
 } = {}) {
   const wallStart = performance.now();
-  const config = mode === 'swarm' ? swarmLaunchConfig({ seed, hullId, loadout }) : null;
+  const config = mode === 'swarm' ? swarmLaunchConfig({ seed, hullId, loadout, wave }) : null;
   const rt = await bootHeadlessGame({ seed, swarm: mode === 'swarm', config });
   const state = rt.state;
   const metrics = createMetricState();

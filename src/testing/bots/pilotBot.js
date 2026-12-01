@@ -3,10 +3,12 @@
 // and returns device-level input intent. It never calls gameplay systems directly.
 
 import { resolvePersona } from './personas.js';
+import { readIronMawMouth } from '../../combat/capitalBossGeometry.js';
+import { IRON_MAW } from '../../data/encounters/capital-boss/iron-maw.js';
 
 const TAU = Math.PI * 2;
 const HOSTILE_TYPES = new Set(['ship', 'drone']);
-const ROCK_TYPES = new Set(['asteroid', 'debris', 'wreck', 'rock']);
+const ROCK_TYPES = new Set(['asteroid', 'debris', 'wreck', 'rock', 'payload']);
 const PROJECTILE_TYPES = new Set(['bullet', 'projectile', 'missile']);
 
 function wrapAngle(a) {
@@ -46,12 +48,24 @@ function publicBody(e) {
     radius: Number.isFinite(e.radius) ? e.radius : 0,
     hull: Number.isFinite(e.hull) ? e.hull : null,
     hullMax: Number.isFinite(e.hullMax) ? e.hullMax : null,
+    detonator: e.data?.detonator ? true : undefined,
     team: e.team,
     factionId: e.factionId || null,
     ownerId: e.ownerId ?? e.data?.ownerId ?? null,
     alive: e.alive !== false,
     label: e.data?.name || e.name || e.type || `entity ${e.id}`,
   };
+}
+
+function liveDetonator(snapshot, player) {
+  let best = null;
+  let bestDistance = Infinity;
+  for (const hostile of snapshot.hostiles || []) {
+    if (hostile?.detonator !== true || !hostile.pos) continue;
+    const d = dist(hostile.pos, player.pos);
+    if (d < bestDistance) { bestDistance = d; best = hostile; }
+  }
+  return best;
 }
 
 /**
@@ -73,6 +87,16 @@ export function createBotWorldSnapshot(state) {
     if (HOSTILE_TYPES.has(body.type) && body.team !== 0) hostiles.push(body);
     if (PROJECTILE_TYPES.has(body.type)) projectiles.push(body);
     if (ROCK_TYPES.has(body.type) || body.type === 'asteroid') rocks.push(body);
+  }
+  const mawMouth = readIronMawMouth(state, {});
+  let mawMouthView = null;
+  if (mawMouth) {
+    const exposure = IRON_MAW.score.beats.find((beat) => beat.id === mawMouth.fight?.recovery?.beatId)?.expose;
+    const elapsedTicks = Math.max(0, (mawMouth.fight?.clock ?? 0) - (mawMouth.fight?.recovery?.startedAt ?? 0));
+    mawMouthView = {
+      x: mawMouth.x, z: mawMouth.z, radius: mawMouth.radius, bossId: mawMouth.boss?.id ?? null,
+      remainingS: exposure ? Math.max(0, (exposure.durationTicks - elapsedTicks) / 60) : null,
+    };
   }
   return {
     tick: state?.tick || 0,
@@ -98,6 +122,10 @@ export function createBotWorldSnapshot(state) {
     hud: {
       targetId: state?.player?.targetId ?? null,
       tetherActive: !!(state?.player?.tether?.active || state?.player?.remoteMassline?.active),
+      tetherTargetId: (state?.player?.tether?.active ? state.player.tether : state?.player?.remoteMassline?.active ? state.player.remoteMassline : null)?.targetId ?? null,
+      throwWindowOpen: state?.massline2?.throw?.solution?.windowOpen === true,
+      throwAimTargetId: state?.massline2?.throw?.aimTargetId ?? null,
+      mawMouth: mawMouthView,
       docked: !!state?.ui?.docked,
       mode: state?.mode,
     },
@@ -159,6 +187,37 @@ function entityName(e) {
   return `${type} ${e.id}`;
 }
 
+function looksCapitalTarget(e) {
+  if (!e) return false;
+  const label = String(e.label || '').toLowerCase();
+  return label.includes('iron maw') || label.includes('leviathan')
+    || (Number.isFinite(e.radius) && e.radius >= 28)
+    || (Number.isFinite(e.hullMax) && e.hullMax >= 600);
+}
+
+function visibleBody(snapshot, id) {
+  if (id == null) return null;
+  return snapshot.rocks.find((e) => e.id === id)
+    || snapshot.hostiles.find((e) => e.id === id)
+    || snapshot.bodies.find((e) => e.id === id)
+    || null;
+}
+
+function throwableRock(snapshot, player) {
+  let best = null;
+  let bestScore = -Infinity;
+  for (const rock of snapshot.rocks || []) {
+    if (!rock?.pos) continue;
+    const d = dist(rock.pos, player.pos);
+    if (d > 380) continue;
+    const typeBias = rock.type === 'wreck' ? 180 : rock.type === 'payload' ? 150 : rock.type === 'asteroid' ? 80 : -60;
+    const sizeBias = (Number.isFinite(rock.radius) ? rock.radius : 8) * 5;
+    const score = typeBias + sizeBias - d;
+    if (score > bestScore) { bestScore = score; best = rock; }
+  }
+  return best;
+}
+
 export class PilotBot {
   constructor({ persona = 'gunner:ordinary', seed = 1, logEveryS = 1.2 } = {}) {
     this.spec = resolvePersona(persona);
@@ -181,6 +240,11 @@ export class PilotBot {
     this.fireHoldoffUntilTick = -1;
     this.stuckSince = null;
     this.lastPos = null;
+    this.ropePhase = 'idle';
+    this.ropePayloadId = null;
+    this.ropePhaseTick = -1;
+    this.ropeWindUntilTick = -1;
+    this.ropeManualThrowTick = -1;
   }
 
   _noiseFor(id) {
@@ -207,7 +271,8 @@ export class PilotBot {
       const closeScore = 1 / Math.max(40, d);
       const finishScore = (1 - hullFrac) * woundedBias * 0.012;
       const speedPenalty = speedOf(h) * 0.0002;
-      const score = closeScore + finishScore - speedPenalty + this.rng() * 0.0001;
+      const capitalBonus = looksCapitalTarget(h) ? 0.02 : 0;
+      const score = closeScore + finishScore + capitalBonus - speedPenalty + this.rng() * 0.0001;
       if (score > bestScore) { bestScore = score; best = h; }
     }
     if (best) {
@@ -313,26 +378,98 @@ export class PilotBot {
 
   _ropeIntent(snapshot, target) {
     const p = this.persona;
-    if (!target || snapshot.tick < this.nextRopeTick || p.ropeUse < this.rng()) return null;
     const player = snapshot.player;
-    const rockPick = nearest(snapshot.rocks, player.pos, (rock) => dist(rock.pos, player.pos) < 320);
-    const ammo = rockPick && rockPick.entity;
-    if (!ammo && p.id === 'rigger') return null;
-    const body = ammo || target;
-    this.nextRopeTick = snapshot.tick + 240 + Math.floor((1 - this.skill.discipline) * 180);
-    if (ammo) {
+    if (!target || !player) return null;
+    const capitalTarget = looksCapitalTarget(target);
+    const attached = snapshot.hud.tetherActive === true && snapshot.hud.tetherTargetId != null;
+
+    if (attached) {
+      const payload = visibleBody(snapshot, snapshot.hud.tetherTargetId);
+      if (this.ropePhase !== 'winding' && this.ropePhase !== 'ready') {
+        this.ropePhase = 'winding';
+        this.ropePayloadId = snapshot.hud.tetherTargetId;
+        this.ropePhaseTick = snapshot.tick;
+        this.ropeWindUntilTick = snapshot.tick + (capitalTarget ? 150 : 80);
+        this.ropeManualThrowTick = snapshot.tick + (capitalTarget ? 270 : 170);
+      }
+      const payloadName = payload ? entityName(payload) : 'the line payload';
+      const mouth = snapshot.hud.mawMouth;
+      const feedingMaw = capitalTarget && payload?.detonator === true;
+      const aim = feedingMaw && mouth
+        ? { x: mouth.x, z: mouth.z }
+        : { x: target.pos.x, z: target.pos.z };
+      if (feedingMaw && !mouth) {
+        return {
+          hold: true,
+          aim,
+          verb: 'swing',
+          line: `keeping ${payloadName} swinging for the Maw's mouth`,
+        };
+      }
+      if (snapshot.tick < this.ropeWindUntilTick && !(feedingMaw && mouth)) {
+        return {
+          hold: true,
+          aim,
+          verb: 'swing',
+          line: `swinging ${payloadName} toward ${entityName(target)}`,
+        };
+      }
+      this.ropePhase = 'ready';
+      const windowOpen = snapshot.hud.throwWindowOpen === true
+        && (snapshot.hud.throwAimTargetId == null || snapshot.hud.throwAimTargetId === target.id);
+      const mouthClosing = feedingMaw && mouth && Number.isFinite(mouth.remainingS) && mouth.remainingS < 0.35;
+      if (windowOpen || snapshot.tick >= this.ropeManualThrowTick || mouthClosing) {
+        this.ropePhase = 'throwing';
+        this.ropePhaseTick = snapshot.tick;
+        return {
+          code: 'KeyF',
+          verb: 'throw',
+          aim,
+          line: feedingMaw && mouth
+            ? `feeding ${payloadName} to the Maw`
+            : windowOpen
+              ? `throwing ${payloadName} into ${entityName(target)}`
+              : `releasing ${payloadName} toward ${entityName(target)}`,
+        };
+      }
       return {
-        code: 'KeyF',
-        verb: 'latch',
-        aim: { x: body.pos.x, z: body.pos.z },
-        line: `latching ${entityName(body)} to throw at ${entityName(target)}`,
+        hold: feedingMaw,
+        aim,
+        verb: 'wait-throw',
+        line: feedingMaw && mouth
+          ? 'waiting for the mouth throw window'
+          : `waiting for the throw window on ${entityName(target)}`,
       };
     }
+
+    if (this.ropePhase === 'throwing') {
+      this.ropePhase = 'idle';
+      this.ropePayloadId = null;
+      this.nextRopeTick = snapshot.tick + 45;
+      return null;
+    }
+    if (this.ropePhase === 'latching' && snapshot.tick - this.ropePhaseTick < 55) {
+      const payload = visibleBody(snapshot, this.ropePayloadId);
+      return {
+        aim: payload ? { x: payload.pos.x, z: payload.pos.z } : { x: target.pos.x, z: target.pos.z },
+        verb: 'latch-wait',
+        line: `latching ${payload ? entityName(payload) : 'a throw mass'}`,
+      };
+    }
+    if (snapshot.tick < this.nextRopeTick) return null;
+    if (!capitalTarget && p.ropeUse < this.rng()) return null;
+
+    const ammo = (capitalTarget && liveDetonator(snapshot, player)) || throwableRock(snapshot, player);
+    if (!ammo) return null;
+    this.ropePhase = 'latching';
+    this.ropePayloadId = ammo.id;
+    this.ropePhaseTick = snapshot.tick;
+    this.nextRopeTick = snapshot.tick + 100;
     return {
       code: 'KeyF',
       verb: 'latch',
-      aim: { x: body.pos.x, z: body.pos.z },
-      line: `latching ${entityName(body)} to drag it off line`,
+      aim: { x: ammo.pos.x, z: ammo.pos.z },
+      line: `latching ${entityName(ammo)} to throw at ${entityName(target)}`,
     };
   }
 
@@ -356,6 +493,7 @@ export class PilotBot {
       actionLine = rope.line;
       activeVerb = rope;
       aim = rope.aim;
+      if (rope.hold) movement.keys.add('KeyF');
     } else if (power) {
       actionLine = power.line;
       activeVerb = power;
