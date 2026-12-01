@@ -456,6 +456,10 @@ export function createTacticalAISystem({
     return live ? foundryGateHold(live, entity, out) : false;
   }
   let stack = null;
+  // The run this runtime belongs to: the state.meta object it was built under. resetRunState
+  // (newGameBoot.js) gives every replacement run a fresh meta, so identity — not tick order —
+  // says whether a tick belongs to this runtime's run.
+  let stackRunMeta = null;
   let inspection = null;
   let ctxRef = null;
   let lastDecisionTick = -Infinity;
@@ -489,6 +493,7 @@ export function createTacticalAISystem({
   function ensureStack(state) {
     if (stack) return stack;
     if (!ctxRef) throw new Error('tacticalAI used before init');
+    stackRunMeta = (state && state.meta) || null;
     const helpers = ctxRef.helpers || (ctxRef.helpers = {});
     const baseManeuver = maneuver || helpers.aiManeuver;
     const ports = {
@@ -580,6 +585,7 @@ export function createTacticalAISystem({
     committedLaneCues = new WeakMap();
     heldLaneTelegraphs = new WeakMap();
     stack = null;
+    stackRunMeta = null;
     inspection = null;
     lastDecisionTick = -Infinity;
     lastOwnershipRefreshTick = -Infinity;
@@ -785,6 +791,12 @@ export function createTacticalAISystem({
     },
 
     update(_dt, state) {
+      // HITCH-HUNT-2: a tick from a different run never reaches this run's runtime. On a loaded
+      // host the replacement run's opening step can run before its game:new reset arrives; the
+      // old stack then met tick 1 after tick 1885 and the new run failed to start ("AI tick must
+      // advance monotonically"), dropping the player to the menu on the second Again. Keyed to
+      // run identity, so a backwards tick inside the SAME run still throws in the stack.
+      if (stack && stackRunMeta !== ((state && state.meta) || null)) resetRuntime();
       // Sub-phase attribution for the step profiler: one boolean read per tick when it is off.
       const ph = getSimStepProfiler();
       const phOn = ph.active;
