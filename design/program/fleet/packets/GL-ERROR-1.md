@@ -36,3 +36,16 @@ LOAD-2, TEXTURE-LATE-1 and VISUAL-DEFECTS-1 work: read their commits and build o
 - **The error is gone**, with before/after logs from the same capture.
 - **Sim and playable.** `npm run check:sim` unchanged. Playable 18/18 (through the lock; WAIT when queued).
 - **Commits** by exact paths; receipt with the cause.
+
+## Continue #2 (2026-12-01 02:00) — your first pass timed out (150 min, ~350 lock waits, nothing committed)
+Your logs are in `.devshots/fleet/runs/GL-ERROR-1.deepseek.2026-12-01T*/` (check-playable-gl-errors*.log, census).
+Your last leads were the ship headlight SpotLight pool (`src/render/renderer.js` ~10797) and the nocturne shadow slots
+(`src/render/nocturne/shadows.js` / `director.js` / `runtime.js`: "an unrendered map must never darken the lit surface:
+mute its comparison", which sets `light.shadow.intensity = 0` while `castShadow` stays on).
+- **The classic cause.** A program compiled with a `sampler2DShadow` for a light whose shadow map is not rendered
+  leaves that sampler on unit 0, next to a `sampler2D` → INVALID_OPERATION, and the draw is dropped. three's fix
+  pattern is to always bind a valid depth texture (an empty shadow texture) for an unrendered map, or to keep
+  `castShadow` and the program's shadow count consistent.
+- **Confirm with ONE short capture** (a Swarm round with your gl-error page hook; ≤ 10 min lock turn), fix, and
+  confirm with one more.
+- **Commit the moment the fix works; write the receipt after each step.** Do not spend lock turns on broad censuses.
