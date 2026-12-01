@@ -979,7 +979,7 @@ try {
       report.notes.push(`this capture starts at round ${START_ROUND} on the launch seam (crucibleLaunch.requestCrucibleRun), not through the door`);
       await page.waitForFunction(() => { const ui = window.SF.registry && window.SF.registry.get && window.SF.registry.get('ui'); const m = ui && (ui.screenManager || ui.manager); return !!(m && typeof m.hasScreen === 'function' && m.hasScreen('crucibleDraft')); }, null, { timeout: 120_000 }).catch(() => {});
       launchAt = mark('seam-launch', { round: START_ROUND });
-      const res = await page.evaluate(async (round, hullId) => {
+      const res = await page.evaluate(async ({ round, hullId }) => {
         const { swarmStartAtRound, swarmArcadeSeedFor } = await import('/src/data/swarmLadder.js');
         const L = await import('/src/ui/crucibleLaunch.js');
         const { SWARM_RULESET } = await import('/src/data/swarmMode.js');
@@ -992,7 +992,7 @@ try {
         const access = window.SF.state.settings && window.SF.state.settings.accessibility; if (access) access.firstLightOffered = true;
         L.requestCrucibleRun(window.SF.bus, setup, SWARM_RULESET);
         return { ok: true, arenaId, wave: start.startWave, hull: setup.value.hullId };
-      }, START_ROUND, CAPTURE_HULL).catch((e) => ({ ok: false, error: String(e).slice(0, 200) }));
+      }, { round: START_ROUND, hullId: CAPTURE_HULL }).catch((e) => ({ ok: false, error: String(e).slice(0, 200) }));
       report.seamLaunch = res;
       if (!res.ok) throw new Error(`seam launch failed: ${JSON.stringify(res)}`);
     } else {
