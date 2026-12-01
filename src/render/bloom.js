@@ -3757,6 +3757,37 @@ export function createBloom(renderer, width, height, instrumentation = null) {
       // dropping below display res mid-flight never links the GLSL3 program inside a frame.
       quadMesh.material = casMat;
       if (typeof renderer.compile === 'function') renderer.compile(quadScene, quadCam);
+      // Warm every attached distortion producer directly against rtDistortion so the first
+      // Pull/Shove/Plow or weapon refraction never links SF_PowerSceneRefraction mid-fight.
+      if (rtDistortion && distortionProducers && typeof renderer.compile === 'function') {
+        renderer.setRenderTarget(rtDistortion);
+        for (let i = 0; i < distortionProducers.length; i++) {
+          const producer = distortionProducers[i];
+          const pScene = producer && producer.scene;
+          if (!pScene) continue;
+          const restored = [];
+          pScene.traverse((obj) => {
+            if (!obj || !obj.isMesh) return;
+            const prevVis = obj.visible;
+            const prevCount = obj.isInstancedMesh ? obj.count : null;
+            if (!prevVis || (prevCount !== null && prevCount < 1)) {
+              restored.push([obj, prevVis, prevCount]);
+              obj.visible = true;
+              if (prevCount !== null && prevCount < 1) obj.count = 1;
+            }
+          });
+          try {
+            renderer.compile(pScene, quadCam);
+          } finally {
+            for (let r = 0; r < restored.length; r++) {
+              const [obj, prevVis, prevCount] = restored[r];
+              obj.visible = prevVis;
+              if (prevCount !== null) obj.count = prevCount;
+            }
+          }
+        }
+        renderer.setRenderTarget(null);
+      }
     } finally {
       quadMesh.material = previousMat;
       if (typeof renderer.setRenderTarget === 'function') {

@@ -757,6 +757,47 @@ export class SpaceRenderGraph {
       this._distortionLive = false;
       onPreparationStep?.('warm-graph-composite');
       this._renderComposite(this.distortionTarget);
+      // Warm attached distortion producers directly against distortionTarget so the first power
+      // or weapon distortion never compiles SF_PowerSceneRefraction mid-fight.
+      const distortionList = Array.isArray(this.distortionProducers) && this.distortionProducers.length
+        ? this.distortionProducers
+        : (this.distortionField ? [this.distortionField] : null);
+      if (this.distortionTarget && distortionList && typeof renderer.compile === 'function') {
+        renderer.setRenderTarget(this.distortionTarget);
+        const warmCam = options.camera || this.quad.camera;
+        for (let i = 0; i < distortionList.length; i++) {
+          const producer = distortionList[i];
+          const pScene = producer && producer.scene;
+          if (!pScene) continue;
+          const restored = [];
+          pScene.traverse((obj) => {
+            if (!obj || !obj.isMesh) return;
+            const prevVis = obj.visible;
+            const prevCount = obj.isInstancedMesh ? obj.count : null;
+            if (!prevVis || (prevCount !== null && prevCount < 1)) {
+              restored.push([obj, prevVis, prevCount]);
+              obj.visible = true;
+              if (prevCount !== null && prevCount < 1) obj.count = 1;
+            }
+          });
+          try {
+            onPreparationStep?.('compile-distortion-producer', pScene.name);
+            renderer.compile(pScene, warmCam);
+            pScene.traverse((obj) => {
+              if (obj?.isMesh && obj.material && renderer.properties) {
+                const prog = renderer.properties.get(obj.material)?.currentProgram;
+                if (prog) screenPrograms.push(prog);
+              }
+            });
+          } finally {
+            for (let r = 0; r < restored.length; r++) {
+              const [obj, prevVis, prevCount] = restored[r];
+              obj.visible = prevVis;
+              if (prevCount !== null) obj.count = prevCount;
+            }
+          }
+        }
+      }
       renderer.setRenderTarget(null);
       if (typeof renderer.compile === 'function') {
         const materials = this._photoFiltersActive()

@@ -1463,6 +1463,9 @@ function addCommonRockPipelineWarmup(root, vf) {
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.setMatrixAt(0, new THREE.Matrix4().makeScale(12, 12, 12));
+  // Match asteroidInstancePool's instanceColor lane (USE_INSTANCING_COLOR + Plow rim ABI) so the
+  // precompiled common-rock variant is byte-identical to live pooled chunks.
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1]), 3);
   mesh.userData.precompileRetainedPipeline = 'common-rock-instanced-pbr';
   // The visual factory owns these globally cached resources. Retaining the exact material pins its
   // custom geology program, but precompile invalidation must never dispose the shared maps.
