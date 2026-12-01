@@ -649,10 +649,19 @@ export const swarmBossTricks = {
   // ---- shared receipts ---------------------------------------------------------------------
 
   _onEntitySpawned(payload) {
-    if (!this._trick || this._trick.kind !== 'formation') return;
+    if (!this._trick) return;
     const entity = (payload && payload.entity)
       || entityAt(this.state, payload && payload.id);
     if (!entity || !cohortBody(entity)) return;
+    if (this._trick.kind !== 'formation') {
+      // Stamp the capital hull on its spawn receipt, before the tick that can fire at it.
+      if (!this._boss && entity.data && entity.data.missionTag === 'capital_boss'
+        && this._trick.enemyIds.includes(entity.data.lootTableId)) {
+        this._boss = entity;
+        this._stampBoss(entity);
+      }
+      return;
+    }
     if (!entity.data || !this._trick.enemyIds.includes(entity.data.lootTableId)) return;
     if (Number.isInteger(entity.data.runWave) && entity.data.runWave !== this._wave) return;
     if (entity.data.swarmBossWing !== this._trick.id) this._stampWingMember(entity);
