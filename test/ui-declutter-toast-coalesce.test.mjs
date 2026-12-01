@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createToasts } from '../src/ui/toasts.js';
+import { createKillFeed } from '../src/ui/killFeed.js';
 
 function installDom() {
   const byId = new Map();
@@ -192,6 +193,41 @@ test('six distinct receipts never stack past the cap in Adventure either', () =>
     }
     assert.ok(h.dom.cards().length <= 2, 'the lane keeps its two-card ceiling');
   } finally { h.cleanup(); }
+});
+
+test('the quiet feed stands down when the receipt owner takes the kill', () => {
+  const nodes = [];
+  const makeNode = (tag) => {
+    const node = {
+      tagName: String(tag).toUpperCase(), children: [], style: {}, dataset: {}, textContent: '',
+      className: '', id: '', parentNode: null,
+      classList: { values: new Set(), add(...c) { c.forEach((v) => this.values.add(v)); }, remove(...c) { c.forEach((v) => this.values.delete(v)); }, contains(c) { return this.values.has(c); } },
+      appendChild(child) { child.parentNode = node; node.children.push(child); },
+      removeChild(child) { node.children = node.children.filter((c) => c !== child); child.parentNode = null; },
+      setAttribute() {},
+    };
+    nodes.push(node);
+    return node;
+  };
+  const head = makeNode('head');
+  const body = makeNode('body');
+  const doc = {
+    head, body, documentElement: makeNode('html'), createElement: makeNode,
+    getElementById: (id) => nodes.find((n) => n.id === id) || null,
+  };
+  body.ownerDocument = doc;
+  const bus = { on() { return () => {}; } };
+  const entry = { victim: 'Wasp', cause: 'Guns', playerCaused: true, killerLabel: 'You' };
+
+  const taken = createKillFeed({ bus, state: {}, root: body, sink: () => true });
+  taken.push(entry);
+  assert.equal(taken.el, null, 'the fallback feed never mounts when the sink takes the line');
+  taken.destroy();
+
+  const kept = createKillFeed({ bus, state: {}, root: body, sink: () => false });
+  kept.push(entry);
+  assert.ok(kept.el && kept.el.children.length === 1, 'a host with no receipt owner keeps the quiet row');
+  kept.destroy();
 });
 
 test('the receipt lane is a column with a gap and cards never position themselves', () => {
