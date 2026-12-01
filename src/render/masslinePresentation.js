@@ -372,6 +372,30 @@ export function resolveTumbleRecoverPose(input = {}, out = {}) {
  * Neon / energy scale for force cues. Hulls stay grounded; only force lanes use these multipliers.
  * baselineIntensity is the lane's current authored intensity (1 = as-authored).
  */
+/**
+ * Which tether record the cable draws from this frame.
+ *
+ * A committed combat frame is authoritative only while it actually carries a line. When it is
+ * `managed` but empty (the tick before its attachment row lands, or a packet that publishes no
+ * attachment), the legacy player tether is still live and must keep drawing: a latched Line is
+ * never allowed to vanish because one publication path is a frame behind. Pure so the rule can be
+ * pinned without a renderer.
+ */
+export function resolveTetherCableView(playerTether, remoteTether, committed) {
+  const committedTether = committed && committed.managed === true && committed.tether
+    ? committed.tether
+    : null;
+  const remote = committedTether
+    ? committedTether.remote === true
+    : !!(remoteTether && remoteTether.active
+      && remoteTether.sourceId != null && remoteTether.targetId != null);
+  return {
+    tether: committedTether || (remote ? remoteTether : playerTether) || null,
+    remote,
+    committed: committedTether !== null,
+  };
+}
+
 export function resolveForceNeonScale(kind, metrics = {}) {
   const k = String(kind || '');
   const load = clamp01(finite(metrics.load, metrics.tension, 0));

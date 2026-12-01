@@ -342,6 +342,7 @@ import {
   resolveMasslineCableProfile,
   resolveMasslineCableRadiance,
   resolveMasslineWhipGlow,
+  resolveTetherCableView,
   resolveTumbleContinuousVfxPlan,
 } from './masslinePresentation.js';
 import {
@@ -8704,10 +8705,15 @@ export const vfx = {
     const accessibility = resolveVfxAccessibilityProfile(state && state.settings);
     const video = state && state.settings && state.settings.video;
     const reducedMotion = !!(video && video.motionReduce);
+    // Berthed/docked: the ship is not flying the approach lane, so only the pad settle mark draws.
+    // The rails/ticks/chevrons sit in open space beyond the pad and read as detached markers once
+    // the camera parks at the station.
+    const docked = state?.mode === 'station' || readout?.phase === 'berthed';
     const geometry = writeDockingCradleGeometry(dc.scratch, cradle, {
       y: 0.35,
       reducedMotion,
       gain: accessibility.flashOpacityScale,
+      docked,
     });
     if (!(geometry.indexCount > 0)) {
       if (dc.mesh.visible) {
@@ -9658,16 +9664,20 @@ export const vfx = {
     const committed = this.state.render?.combatLine;
     const playerTether = this.state.player && this.state.player.tether;
     const remoteTether = this.state.player && this.state.player.remoteMassline;
-    const remote = committed?.managed ? committed.tether?.remote === true
-      : !!(remoteTether && remoteTether.active && remoteTether.sourceId != null && remoteTether.targetId != null);
-    const tether = committed?.managed ? committed.tether : remote ? remoteTether : playerTether;
+    // A committed combat frame is authoritative ONLY while it actually carries a line. When the
+    // frame is `managed` but empty (the tick before its attachment row lands, or a packet that
+    // publishes no attachment), fall back to the legacy player tether instead of drawing nothing:
+    // a latched Line must stay visible the whole time it is held, slack included.
+    const view = resolveTetherCableView(playerTether, remoteTether, committed);
+    const { remote, committed: committedLine } = view;
+    const tether = view.tether;
     const player = representativePlayer(this.state)
       || (this.helpers && this.helpers.player ? this.helpers.player() : this._ent(this.state.playerId))
-      || (committed?.managed && !remote ? tether?.source : null);
-    const source = committed?.managed && tether ? committedLineEntity(this.state, tether.source)
+      || (committedLine && !remote ? tether?.source : null);
+    const source = committedLine ? committedLineEntity(this.state, tether.source)
       : remote ? this._ent(tether.sourceId) : player;
     const active = !!(tether && tether.active && player && player.alive && source && source.alive);
-    const target = active ? (committed?.managed ? committedLineEntity(this.state, tether.target)
+    const target = active ? (committedLine ? committedLineEntity(this.state, tether.target)
       : exactLineEntity(this, tether.targetId, tether.targetGeneration)) : null;
     const live = active && target && target.alive;
     const sourceId = live ? source.id : null;
@@ -12766,11 +12776,12 @@ export const vfx = {
     const cable = this._tetherCable;
     if (!cable) return false;
     if (cable.fade > 0.001) return true;
-    const committed = this.state.render?.combatLine;
-    if (committed?.managed) return committed.tether !== null;
-    const tether = this.state.player && this.state.player.tether;
-    const remote = this.state.player && this.state.player.remoteMassline;
-    return !!((tether && tether.active) || (remote && remote.active));
+    const view = resolveTetherCableView(
+      this.state.player && this.state.player.tether,
+      this.state.player && this.state.player.remoteMassline,
+      this.state.render?.combatLine,
+    );
+    return !!(view.tether && view.tether.active);
   },
 
   // Fingerprint quiet-irrelevant seam sleep so consecutive ticks skip the

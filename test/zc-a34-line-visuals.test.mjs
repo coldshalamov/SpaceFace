@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { applyLineClassCableProfile } from '../src/render/lineVisualProfile.js';
-import { MASSLINE_LINE_COLOR, resolveForceNeonScale, resolveMasslineCableProfile, resolveMasslineCableRadiance } from '../src/render/masslinePresentation.js';
+import { MASSLINE_LINE_COLOR, resolveForceNeonScale, resolveMasslineCableProfile, resolveMasslineCableRadiance, resolveTetherCableView } from '../src/render/masslinePresentation.js';
 import {
   createMasslineReleaseArcGeometry,
   createMasslineReleaseArcPlan,
@@ -188,6 +188,33 @@ test('row 492: the release arc draws whenever the Line is held, and only then', 
   });
   assert.equal(released.visible, true);
   assert.equal(released.stage, 'released');
+});
+
+test('row 492: a managed-but-empty committed frame never blanks a held Line', () => {
+  const held = { active: true, targetId: 7, phase: 'slack' };
+  const remoteHeld = { active: true, sourceId: 3, targetId: 7 };
+  const committedLine = { active: true, targetId: 7, phase: 'slack', remote: false, source: {}, target: {} };
+
+  // The packet has no attachment row this tick: the legacy player tether is still the truth.
+  const empty = resolveTetherCableView(held, null, { managed: true, tether: null });
+  assert.equal(empty.tether, held);
+  assert.equal(empty.remote, false);
+  assert.equal(empty.committed, false);
+
+  // The packet carries the committed line: it wins, unchanged.
+  const committed = resolveTetherCableView(held, null, { managed: true, tether: committedLine });
+  assert.equal(committed.tether, committedLine);
+  assert.equal(committed.committed, true);
+
+  // Remote line: the packet's own remote flag is the source of truth while a line exists.
+  const remoteCommitted = { ...committedLine, remote: true };
+  assert.equal(resolveTetherCableView(held, remoteHeld, { managed: true, tether: remoteCommitted }).tether, remoteCommitted);
+  // No committed line: a live remote tether is chosen over the local one.
+  const remoteLegacy = resolveTetherCableView(held, remoteHeld, { managed: false, tether: null });
+  assert.equal(remoteLegacy.tether, remoteHeld);
+  assert.equal(remoteLegacy.remote, true);
+  // Nothing held at all stays null.
+  assert.equal(resolveTetherCableView(null, null, { managed: true, tether: null }).tether, null);
 });
 
 test('no latch rim ring around bound bodies (no rings around things, owner 2026-11-23)', () => {
