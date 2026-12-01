@@ -77,3 +77,16 @@ still in the tree (the `materialTextureFault` import and use in `src/render/bloo
 - **Add `texturesLate` to check:backend** (budget 0, exact) with a test.
 - **Show before/after** texturesLate on a Swarm and an Adventure capture.
 - **Commit each step as soon as it works; append to the receipt after each step.** Keep each lock turn short.
+- **Don't let the gate stall loading (ADV-SMOOTH-1's receipt, 01:40).** With your uncommitted `bloom.js` wiring in the
+  shared tree, authored bodies WAIT for their maps:
+  - Adventure launch → control went 18.6 → **29.5 s** (traffic reserve 4.1 → 7.6 s, first picture 8.0 → 15.1 s);
+  - the title's Swarm stock warm staged only **1 of 41** bodies in its 20 s dwell (the first Wasp sat at
+    "awaiting-authored-admission" 8.6 s; `stageRefusal: window-closed`).
+
+  The rule stays (nothing drawn before its maps), but uploads must be PROACTIVE, as a shipped streamer does:
+  - start each texture's decode + `initTexture` the moment its asset is parsed (time-sliced, a few per frame), not
+    when the body asks for admission;
+  - the admission check then only confirms.
+
+  **Target:** Adventure launch → control back at or below 18.6 s, and the title warm staging all 41 bodies, with
+  `texturesLate` still 0. Coordinate with LOAD-2 (deepseek, running; it owns the title warm) through its commits.
