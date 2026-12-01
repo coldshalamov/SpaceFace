@@ -550,13 +550,17 @@ export async function bootStatusLab() {
   const api = {
     ready: true, presets: ALL_STATUS_LAB_PRESETS, select: selectPreset,
     get state() { return state; }, scene, camera, renderer, bloom,
-    measure() {
+    measure({ restoreFrame = true } = {}) {
       const enabled = effectsEnabled;
+      // select() has just rendered the identical frozen enabled scene. Its real renderer.info
+      // receipt is reusable; only the disabled comparison needs another submission.
+      if (!enabled || !renderCounts) { effectsEnabled = true; draw(); }
+      const withEffects = { ...renderCounts };
       effectsEnabled = false; draw(); const without = { ...renderCounts };
-      effectsEnabled = true; draw(); const withEffects = { ...renderCounts };
       let lights = 0; powerGroup.traverse(node => { if (node.isPointLight && node.intensity > 0) lights++; });
       effectsEnabled = enabled;
-      if (!enabled) draw();
+      powerGroup.visible = current.kind === 'power' && effectsEnabled;
+      if (restoreFrame) draw();
       return { without, withEffects, addedDrawCalls: withEffects.calls - without.calls, lights };
     },
     measureFlash(samples = 19) {
@@ -586,6 +590,7 @@ export async function bootStatusLab() {
     report: () => ({ preset: current.name, tick: state.tick, time: state.simTime, held,
       cameraDistance, cameraPitch: 60,
       models: shipSeats.map(seat => ({ id: seat.defId, ...bodies.get(seat.id).root.userData.labAsset })),
+      distortion: bloom.diagnostics().passFamilies,
       prewarmedPrograms, newProgramsAfterReady: (renderer.info.programs?.length || 0) - prewarmedPrograms,
       fireAvailable: !!fire, status: { ...matter.stats }, rendering: renderCounts,
       power: current.kind === 'power' ? { name: current.power, density: powerDensity,

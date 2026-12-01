@@ -27,6 +27,17 @@ export function writePlowArc(out, ax, az, bx, bz, tick, bodyId, prong = 0) {
   return out;
 }
 
+/** Reuse the authored visual extent so the prongs sit on the drawn bow. */
+export function writePlowBowMount(out, player, root) {
+  const bounds = root?.userData?.visualBounds;
+  const radius = Math.max(6, player.radius || 12);
+  const size = bounds?.size, center = bounds?.center;
+  out.bow = size?.[0] > 0 ? (center?.[0] || 0) + size[0] * 0.5 + 0.6 : radius * 0.82 + 0.6;
+  out.side = size?.[2] > 0 ? Math.max(0.7, size[2] * 0.25) : radius * 0.32;
+  out.y = (player.pos.y || 0) + (size?.[1] > 0 ? (center?.[1] || 0) + size[1] * 0.2 : 2);
+  return out;
+}
+
 function collectHeld(fx, state) {
   const rows = fx._plowPocket || (fx._plowPocket = []);
   const cache = fx._plowRowCache || (fx._plowRowCache = []);
@@ -49,7 +60,7 @@ function arcToBody(fx, body, bx, bz, by, tick, prong) {
   const hitX = ex - dx / len * radius * 0.88, hitZ = ez - dz / len * radius * 0.88;
   const hitY = Number.isFinite(body.pos.y) ? body.pos.y + 1 : 1;
   writePlowArc(scratchArc, bx, bz, hitX, hitZ, tick, body.id, prong);
-  const r = arcColor.r * 4, g = arcColor.g * 4, b = arcColor.b * 4;
+  const r = arcColor.r * 2, g = arcColor.g * 2, b = arcColor.b * 2;
   for (let segment = 0; segment < PLOW_LOOK.segments; segment++) {
     const y0 = by + (hitY - by) * segment / PLOW_LOOK.segments;
     const y1 = by + (hitY - by) * (segment + 1) / PLOW_LOOK.segments;
@@ -68,7 +79,7 @@ function grindingContacts(fx, rows, tick) {
       const b = rows[j].body;
       const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, distance = Math.hypot(dx, dz);
       const sumRadius = (a.radius || 8) + (b.radius || 8);
-      if (!(distance > 0.01) || distance > sumRadius + 2) continue;
+      if (!(distance > 0.01) || distance > sumRadius + 0.1) continue;
       const share = (a.radius || 8) / sumRadius;
       const local = fx._toLocal(a.pos.x + dx * share, a.pos.z + dz * share), x = local.x, z = local.z;
       const y = ((a.pos.y || 0) + (b.pos.y || 0)) * 0.5 + 1;
@@ -95,8 +106,9 @@ export function sustainPlowPower(fx, state, hashString) {
   const dx = cone.dir?.x ?? Math.cos(player.rot || 0), dz = cone.dir?.z ?? Math.sin(player.rot || 0);
   const heading = Math.atan2(dz, dx), half = Math.max(0.08, Math.min(1.2, cone.halfAngleRad || 0.56));
   const local = fx._toLocal(player.pos.x, player.pos.z), x = local.x, z = local.z;
-  const radius = Math.max(6, player.radius || 12), bow = radius + 2, sideOffset = radius * 0.55;
-  const y = (player.pos.y || 0) + 2;
+  const mount = fx._plowBowMount || (fx._plowBowMount = { bow: 0, side: 0, y: 0 });
+  writePlowBowMount(mount, player, state.render?.meshes?.get(player.id));
+  const bow = mount.bow, sideOffset = mount.side, y = mount.y;
   if (!fx.plow) { fx.plow = { seed: hashString(`plow:${cone.id}`), born: t, half, R: cone.radius }; fx.stats.casts++; }
   const rows = collectHeld(fx, state);
   const roots = fx._plowRimRoots || (fx._plowRimRoots = new Map());
@@ -113,8 +125,8 @@ export function sustainPlowPower(fx, state, hashString) {
     const side = prong ? 1 : -1;
     const bx = x + dx * bow - dz * sideOffset * side, bz = z + dz * bow + dx * sideOffset * side;
     emitSustainedSheet(fx, bx - dx * 3, y, bz - dz * 3, bx + dx * 3, y, bz + dz * 3,
-      1.1, 0.45, 0, 0, arcColor.r * 3, arcColor.g * 3, arcColor.b * 3, SHEET_KIND.TENSION_CABLE,
-      arcColor.r * 3, arcColor.g * 3, arcColor.b * 3, 0, 0.9, prong * 0.37, 0, 1);
+      1.1, 0.45, 0, 0, arcColor.r * 2, arcColor.g * 2, arcColor.b * 2, SHEET_KIND.TENSION_CABLE,
+      arcColor.r * 2, arcColor.g * 2, arcColor.b * 2, 0, 0.9, prong * 0.37, 0, 1);
     for (const row of rows) arcToBody(fx, row.body, bx, bz, y, tick, prong);
   }
   const light = fx._plowLightSpec || (fx._plowLightSpec = { color: PLOW_LOOK.color, intensity: 8 });
@@ -124,7 +136,7 @@ export function sustainPlowPower(fx, state, hashString) {
   if (fx.host.distortion && !fx.reduced.motion) {
     const center = fx._toLocal(cone.center.x, cone.center.z);
     const front = fx._plowDistortionSpec || (fx._plowDistortionSpec = {
-      y: 0, mode: 2, speed: 0, strength: 1, maxPixels: 3, width: 1.5, life: 0.04,
+      y: 0, mode: 2, speed: 0, strength: 1, maxPixels: 6, width: 1.5, life: 0.04,
     });
     front.x = center.x; front.z = center.z; front.radius = cone.radius; front.from = cone.radius;
     front.arcStart = heading - half; front.arcSpan = half * 2;
@@ -139,7 +151,9 @@ export function emitPlowLaunchedPower(fx, payload, state, seed) {
   const player = state.entities?.get(state.playerId);
   if (!player?.pos) return;
   const dir = payload?.dir || { x: Math.cos(player.rot || 0), z: Math.sin(player.rot || 0) };
-  const bow = Math.max(6, player.radius || 12) + 2, t = fx.time;
+  const mount = fx._plowBowMount || (fx._plowBowMount = { bow: 0, side: 0, y: 0 });
+  writePlowBowMount(mount, player, state.render?.meshes?.get(player.id));
+  const bow = mount.bow, t = fx.time;
   const gx = player.pos.x + dir.x * bow, gz = player.pos.z + dir.z * bow;
   const local = fx._toLocal(gx, gz), x = local.x, z = local.z;
   powerLight(fx, `plow:${state.playerId}`, { x: gx, y: (player.pos.y || 0) + 9, z: gz,
@@ -149,7 +163,7 @@ export function emitPlowLaunchedPower(fx, payload, state, seed) {
     const a = Math.atan2(dir.z, dir.x) + (unit(seed, i) - 0.5) * 0.8;
     const speed = 180 + 160 * unit(seed, i + 30);
     fx._spark(x, 2, z, Math.cos(a) * speed, 0, Math.sin(a) * speed, t, 0.22,
-      1.2, 0.3, 0, 0.06, arcColor.r * 4, arcColor.g * 4, arcColor.b * 4,
+      1.2, 0.3, 0, 0.06, arcColor.r * 2.2, arcColor.g * 2.2, arcColor.b * 2.2,
       arcColor.r, arcColor.g, arcColor.b, SPARK_SHAPE.STREAK, SPARK_ADD);
   }
 }

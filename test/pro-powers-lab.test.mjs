@@ -39,5 +39,5 @@ test('P2: a power contact sheet contains six fixed 60 Hz views at full resolutio
   assert.match(source, /width: WIDTH \* 3, height: HEIGHT \* 2/);
   assert.match(source, /\.devshots\/pro-powers/);
   assert.match(source, /DEADLINE_MS = 300_000/);
-  assert.match(source, /globalThis\.__STATUS_LAB__\.measure\(\)/);
+  assert.match(source, /globalThis\.__STATUS_LAB__\.measure\(/);
 });

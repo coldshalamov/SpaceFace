@@ -70,8 +70,8 @@ export async function createPowerScenario({ preset = 'pull-yank', seed = 4242,
     const amount = rockCount ?? (density == null ? 25 : density);
     for (let i = 0; i < amount; i++) {
       const row = Math.floor(i / 5), col = i % 5;
-      spawnRock({ x: player.pos.x + 82 + row * 25 + state.rng() * 3,
-        z: (col - 2) * 23 + (state.rng() - 0.5) * 3 }, i);
+      spawnRock({ x: player.pos.x + 82 + row * 22,
+        z: (col - 2) * 22 }, i);
     }
   } else { host.dispose(); throw new RangeError(`Unknown power scenario: ${preset}`); }
   for (const name of POWER_SCENARIO_EVENTS) bus.on(name, payload => {
@@ -94,7 +94,7 @@ export async function createPowerScenario({ preset = 'pull-yank', seed = 4242,
       if (autoInput && power === 'bomb' && preset === 'bomb-detonate' && tick === 96) press('bomb');
       if (autoInput && power === 'plow') {
         const turn = preset === 'plow-turn' || preset === 'plow-launch';
-        writeRealPathInput(state, { moveX: tick < 45 ? 0.4 : 0,
+        writeRealPathInput(state, { moveX: preset === 'plow-capture' ? (tick < 90 ? 0.9 : 0) : (tick < 45 ? 0.4 : 0),
           turnIntent: turn && tick >= 60 ? Math.max(-0.5, Math.min(0.5, (Math.PI / 2 - player.rot) * 4)) : 0 });
         if (turn && tick >= 60) state.input.aimWorld = { x: player.pos.x, z: player.pos.z + 300 };
         if (preset === 'plow-launch' && tick === 300) press('plow');

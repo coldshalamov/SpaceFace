@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { PowerFx, createPowerFxPrecompileGroup } from '../src/render/vfx/kit/powerFx.js';
-import { PLOW_LOOK, writePlowArc } from '../src/render/vfx/kit/powerPlow.js';
+import { PLOW_LOOK, writePlowArc, writePlowBowMount } from '../src/render/vfx/kit/powerPlow.js';
 import { applyPowerLight } from '../src/render/vfx/kit/powerVisualShared.js';
 import { installPlowRimMaterial, markPlowRim, PLOW_RIM_STRENGTH } from '../src/render/forceLanguage/plowRim.js';
 
@@ -41,6 +41,17 @@ test('P8: every rock receives two four-segment arcs at both density limits, with
     assert.equal(distortion.mode, 2); assert.ok(distortion.arcSpan < Math.PI); assert.equal(distortion.width, 1.5);
     f.fx.dispose(); assert.equal(f.lights.size, 0);
   }
+});
+
+test('P8: bow prongs use the measured hull extent, without changing the body', () => {
+  const body = { radius: 14, pos: { y: 0 } }, root = { userData: { visualBounds: {
+    center: [-0.3, 0.3, 0], size: [23.4, 5.8, 11.3],
+  } } };
+  const out = { bow: 0, side: 0, y: 0 };
+  writePlowBowMount(out, body, root);
+  assert.ok(Math.abs(out.bow - 12) < 1e-8);
+  assert.equal(out.side, 2.825);
+  assert.equal(body.radius, 14);
 });
 
 test('P8: arc reseeding uses six-tick epochs and body identity with fixed endpoints', () => {
