@@ -5,7 +5,7 @@
 // multipliers.movement = 0, which is a stun if the helm multiplies by it.
 // This composer keeps a steer floor and never reads hull hit points, the
 // stick, or that movement multiplier.
-import { SHIPJACK_SHUTDOWN_STATUS_ID } from '../../data/combatDefs.js';
+import { IONIZED_CONTROL_EFFECTS, IONIZED_STATUS_ID, SHIPJACK_SHUTDOWN_STATUS_ID } from '../../data/combatDefs.js';
 
 /** Below this fraction a dead main drive is still a drive: weak, not a stun. */
 export const DAMAGED_DRIVE_AUTHORITY_FLOOR = 0.22;
@@ -58,17 +58,22 @@ function thrusterWeight(value) {
  * `multipliers.movement` is not an input. With no thruster list, forward
  * and reverse take the drive fraction and yaw/strafe stay full.
  */
-export function composePlayerDriveAuthority(thrusters, runtime) {
+export function composePlayerDriveAuthority(thrusters, runtime, tick = null) {
   // Safe shutdown isolates the live bus; unlike a damaged drive there is no emergency thrust.
   // Status expiry reboots the controller through the canonical combat prePhysics tick.
   if (runtime?.statuses?.[SHIPJACK_SHUTDOWN_STATUS_ID]) return { forward: 0, reverse: 0, strafe: 0, yaw: 0 };
   const driveScale = combatDriveScale(runtime);
+  const ionized = runtime?.statuses?.[IONIZED_STATUS_ID];
+  const shocked = ionized && !ionized.pending
+    && !(Number.isInteger(tick) && Number.isInteger(ionized.expiresTick) && ionized.expiresTick <= tick);
+  const thrustScale = shocked ? IONIZED_CONTROL_EFFECTS.thrustInputScale : 1;
   // Default craft thrusters are a synthetic port/starboard/RCS set installed
   // for every hull. Mixing those full-health RCS weights into a drive hit
   // hides the drive fraction. Use the drive fraction itself until a thruster
   // is actually hurt.
   if (!Array.isArray(thrusters) || thrusters.length === 0 || thrustersAreUndamaged(thrusters)) {
-    return { forward: driveScale, reverse: driveScale, strafe: 1, yaw: 1 };
+    return { forward: driveScale * thrustScale, reverse: driveScale * thrustScale, strafe: thrustScale, yaw: 1,
+      ...(shocked ? { thrustInputScale: thrustScale } : null) };
   }
   let forward = 0;
   let reverse = 0;
@@ -97,10 +102,11 @@ export function composePlayerDriveAuthority(thrusters, runtime) {
     yawMax += yw;
   }
   return {
-    forward: forwardMax > 0 ? forward / forwardMax : driveScale,
-    reverse: reverseMax > 0 ? reverse / reverseMax : driveScale,
-    strafe: strafeMax > 0 ? strafe / strafeMax : 1,
+    forward: (forwardMax > 0 ? forward / forwardMax : driveScale) * thrustScale,
+    reverse: (reverseMax > 0 ? reverse / reverseMax : driveScale) * thrustScale,
+    strafe: (strafeMax > 0 ? strafe / strafeMax : 1) * thrustScale,
     yaw: yawMax > 0 ? yaw / yawMax : 1,
+    ...(shocked ? { thrustInputScale: thrustScale } : null),
   };
 }
 

@@ -20,6 +20,8 @@
 //        [--arena=<id>]         Swarm arena (default the Foundry, helios_core); e.g. cryo_drift for a space room
 //        [--floor-stats]        FLOOR-GRAVITY-1: floor bodies, sleep, lowest/highest, escapes, landings, kills by cause
 //        [--pay]                every paid kill's cause phrase and experience per kill (room kills pay 2.5x)
+//        [--weapon=<id>]        fit one named weapon through the ships owner before the fight
+//        [--status-stats]       report kills by cause, burning stacks and rolling 60-tick spread
 //        [--tail]               whole-run per-system tails (implies --profile). The profile table's p50/p95 come
 //                               from a 256-tick ring (the last ~4 s of the arm); --tail keeps every measured tick
 //                               for physics/AI/fields, counts GC pauses, and counts physics-ONLY spikes (physics
@@ -40,6 +42,22 @@ const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
   const m = a.match(/^--([^=]+)(?:=(.*))?$/);
   return m ? [m[1], m[2] ?? true] : [a, true];
 }));
+if (argv.help === true) {
+  console.log(`Usage: node scripts/bench-sim-fight.mjs [options]
+  --scene=swarm6|swarm12|adventure  Scene (default swarm6)
+  --steps=3600 --warm=900          Measured and warm-up steps
+  --weapon=<id>                   Fit one weapon using the existing ships owner
+  --status-stats                  Burning stack/spread bounds and kills by cause
+  --pay --floor-stats             Existing reward and floor reports
+  --profile --tail --hash         Existing diagnostic reports
+  --arena=<id> --mortal           Arena selection and player mortality
+  --reference-tape=<json>         Recorded public input tape
+  --on=<flags> --off=<flags>      Simulation flag overrides
+  --ab=<flags> --rounds=2         Matched flag comparison
+  --out=<file> --label=<name>     Report destination and label
+  --emit-result                  Print machine-readable result`);
+  process.exit(0);
+}
 const SCENE = String(argv.scene || 'swarm6');
 const TAPE_PATH = typeof argv['reference-tape'] === 'string' ? resolve(ROOT, argv['reference-tape']) : null;
 if (TAPE_PATH && statSync(TAPE_PATH).size > 256 * 1024) throw new RangeError('Reference input tape is too large');
@@ -63,6 +81,8 @@ const LABEL = typeof argv.label === 'string' ? argv.label : SCENE;
 const ARENA = typeof argv.arena === 'string' ? argv.arena : null;
 const FLOOR_STATS = argv['floor-stats'] === true;
 const PAY = argv.pay === true;
+const WEAPON_ID = typeof argv.weapon === 'string' ? argv.weapon : null;
+const STATUS_STATS = argv['status-stats'] === true;
 const OUTPUT = typeof argv.out === 'string' ? resolve(ROOT, argv.out)
   : join(ROOT, '.devshots/sim-bench', `${SCENE}${AB ? '-ab' : ''}.json`);
 const TOP = Number(argv.top || 34);
@@ -463,6 +483,70 @@ function createPayTally(bus) {
   };
 }
 
+// Observation only: the simulation's own status receipts and trace are the evidence.
+function createStatusTally(bus, state) {
+  const killsByCause = Object.create(null);
+  const spread = [];
+  let maxBurningStacks = 0;
+  let maxSpreadBodiesPerSecond = 0;
+  let spreadApplications = 0;
+  let lastTraceSeq = (state.combat?.trace?.nextSeq || 1) - 1;
+  let traceGap = false;
+  bus.on('entity:killed', (event) => {
+    const cause = String(event?.cause || event?.causePhrase || event?.presentation?.cause || event?.killCause || event?.damageType || event?.source || '?');
+    killsByCause[cause] = (killsByCause[cause] || 0) + 1;
+  });
+  bus.on('combat:statusApplied', (event) => {
+    if (event?.statusId === 'status_burning') maxBurningStacks = Math.max(maxBurningStacks, event.stacks || 0);
+  });
+  return {
+    tick() {
+      for (const runtime of Object.values(state.combat?.entities || {})) {
+        const burning = runtime.statuses?.status_burning;
+        if (burning?.expiresTick > state.tick) maxBurningStacks = Math.max(maxBurningStacks, burning.stacks || 0);
+      }
+      const events = state.combat?.trace?.events || [];
+      for (const event of events) {
+        if (event.seq <= lastTraceSeq) continue;
+        if (event.seq !== lastTraceSeq + 1) traceGap = true;
+        lastTraceSeq = event.seq;
+        if (event.kind !== 'status.spread') continue;
+        spreadApplications++;
+        while (spread.length && spread[0].tick <= event.tick - 60) spread.shift();
+        spread.push({ tick: event.tick, targetId: event.targetId });
+        maxSpreadBodiesPerSecond = Math.max(maxSpreadBodiesPerSecond, new Set(spread.map(row => row.targetId)).size);
+      }
+    },
+    report() {
+      const report = { killsByCause, maxBurningStacks, spreadApplications, maxSpreadBodiesPerSecond,
+        windowTicks: 60, traceComplete: !traceGap };
+      if (traceGap || maxBurningStacks > 3 || maxSpreadBodiesPerSecond > 6) {
+        throw new Error('Status bounds failed: ' + JSON.stringify(report));
+      }
+      return report;
+    },
+  };
+}
+
+async function fitBenchWeapon(host, weaponId) {
+  if (!weaponId) return null;
+  const [{ WEAPONS }, { SHIPS }, { buildSlotList, fits }] = await Promise.all([
+    import('../src/data/weapons.js'), import('../src/data/ships.js'), import('../src/systems/ships.js'),
+  ]);
+  const weapon = WEAPONS.find(row => row.id === weaponId);
+  if (!weapon) throw new Error('Unknown bench weapon: ' + weaponId);
+  const owner = host.registry.get('ships');
+  const owned = owner?.ownedShip();
+  const hull = owned && SHIPS.find(row => row.id === owned.defId);
+  if (!hull) throw new Error('Bench player has no owned hull');
+  const slots = buildSlotList(hull);
+  const slot = slots.find(row => fits(row, weapon));
+  if (!slot || !owner.fitModule({ slotIndex: slot.index, defId: weaponId, swarmGrant: true })) {
+    throw new Error('Bench weapon fit refused: ' + weaponId);
+  }
+  return { weaponId, slotIndex: slot.index, hullId: hull.id };
+}
+
 async function runArm(label, flags) {
   const { adaptiveCombatPace, ...simFlags } = flags;
   setSimCoreFlags(simFlags);
@@ -491,6 +575,7 @@ async function runArm(label, flags) {
     if (!ack || !ack.result || ack.result.ok !== true) throw new Error('boot refused: ' + JSON.stringify(ack).slice(0, 300));
     const state = lane.host.state;
     if (swarmRound) await send(0, { kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: null } });
+    if (WEAPON_ID) out.loadout = await fitBenchWeapon(lane.host, WEAPON_ID);
     await send(1, { kind: 'mode', mode: 'flight' });
     // Let asynchronous owners (the Rapier authority) finish starting.
     for (let i = 0; i < 40; i++) { await new Promise((ok) => setImmediate(ok)); await send(1); }
@@ -522,6 +607,7 @@ async function runArm(label, flags) {
     if (!TAPE) await send(0, key('keydown', 'KeyW'), { kind: 'domEvent', d: { type: 'mousedown', button: 0 } });
     const powers = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];
     const payTally = PAY ? createPayTally(lane.host.bus) : null;
+    const statusTally = STATUS_STATS ? createStatusTally(lane.host.bus, state) : null;
     const times = [];
     // Process CPU per step beside wall time: on a machine shared with other agents a step's wall
     // time swings with their load, its CPU time much less.
@@ -581,6 +667,7 @@ async function runArm(label, flags) {
       const reply = await send(1, ...commands);
       const dt = now() - t0;
       const c1 = process.cpuUsage(c0);
+      if (statusTally) statusTally.tick();
       if (i >= WARM) {
         times.push(dt);
         cpuTimes.push((c1.user + c1.system) / 1000);
@@ -784,6 +871,10 @@ async function runArm(label, flags) {
       if (payTally) {
         out.pay = payTally.report();
         console.log('PAY ' + JSON.stringify(out.pay));
+      }
+      if (statusTally) {
+        out.status = statusTally.report();
+        console.log('STATUS ' + JSON.stringify(out.status));
       }
       if (floor) {
         const fr = floor.asleepFrac;

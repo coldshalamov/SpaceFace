@@ -202,6 +202,10 @@ export function createCombatKernel(ctx, options = {}) {
       onEntityGone(payload);
     }));
     subscriptions.push(bus.on('combat:requestAction', (payload) => actions.requestAction(payload || {})));
+    subscriptions.push(bus.on('tether:broken', statusesRaw.noteThrownRelease));
+    subscriptions.push(bus.on('physics:impact', (payload) => {
+      if (statusesRaw.onThrownImpact(payload)) noteCombatPrePhysicsWake();
+    }));
     subscriptions.push(bus.on('save:loaded', admitRestoredShipjackStatus));
     subscriptions.push(bus.on('combat:routeDamage', (payload) => routeDamage(payload || {})));
     subscriptions.push(bus.on('combat:repairSubsystem', (payload) => {

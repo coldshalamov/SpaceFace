@@ -37,6 +37,8 @@ import {
   tryConsumeProc,
 } from '../combat/attackLineage.js';
 import { getCombatKernel } from '../combat/kernel.js';
+import { ensureCombatant } from '../combat/runtime.js';
+import { isFlammableBody } from '../combat/statuses.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
@@ -52,6 +54,7 @@ export const HAZARD_TOTEM_OWNER = 'hazard-totems';
 export const HAZARD_DISCHARGE_EVENT = 'hazard:arcDischarge';
 export const HAZARD_MODE_EVENT = 'hazard:totemMode';
 export const HAZARD_HUM_EVENT = 'hazard:totemHum';
+export const HAZARD_FIRE_WAKE_EVENT = 'hazard:fireWake';
 const HINT_STATE_KEY = 'hazardArcCoil';
 
 function finite(value, fallback = 0) {
@@ -167,10 +170,10 @@ export function hazardTotemSpawnSpec(kindId, spotId, pos) {
 // ---- the chain --------------------------------------------------------------------------------
 
 /**
- * The hostiles a totem may strike: live ships/drones the pilot's own rule calls hostile. The pilot,
- * the pilot's team (wingmen, call-ins) and anything neutral are never on this list.
+ * The hostiles a totem may strike: live ships/drones by default; fire supplies its own body filter.
+ * Every kind shares the pilot's hostility rule and excludes the pilot, allies and neutrals.
  */
-export function hazardTargetCandidates(state, center, radius, out = []) {
+export function hazardTargetCandidates(state, center, radius, out = [], acceptsBody = null) {
   out.length = 0;
   const list = state && state.entityList;
   if (!Array.isArray(list)) return out;
@@ -180,7 +183,8 @@ export function hazardTargetCandidates(state, center, radius, out = []) {
   const r2 = radius * radius;
   for (let i = 0; i < list.length; i++) {
     const e = list[i];
-    if (!e || e.alive === false || (e.type !== 'ship' && e.type !== 'drone')) continue;
+    if (!e || e.alive === false) continue;
+    if (acceptsBody ? !acceptsBody(e) : (e.type !== 'ship' && e.type !== 'drone')) continue;
     if (e.id === playerId || e.isPlayer === true) continue;
     if (player && e.team === team) continue;
     if (!e.pos || !Number.isFinite(e.pos.x) || !Number.isFinite(e.pos.z)) continue;
@@ -197,18 +201,19 @@ export function hazardTargetCandidates(state, center, radius, out = []) {
 }
 
 function chainSpec(kind) {
+  const hops = kind.charged.hops || 0;
   return {
     digest: `hazard_totem_${kind.id}`,
     constraints: {
       lineageProcBudget: kind.procBudget,
       generationMax: 8,
-      childMax: Math.max(1, kind.charged.hops),
+      childMax: Math.max(1, hops),
       sameTargetCooldownTicks: 0,
       activeFamilyCap: 24,
       descendantsPerTickMax: 24,
     },
     trajectory: {},
-    propagation: { chain: { count: kind.charged.hops, range: kind.charged.hopRangeWu } },
+    propagation: { chain: { count: hops, range: kind.charged.hopRangeWu || 0 } },
   };
 }
 
@@ -269,6 +274,28 @@ export function walkHazardBurst(origin, candidates, lineage, {
   return { hits, suppressed };
 }
 
+/**
+ * One burning paint is a paid status-reaction action. Like the coil's direct payload, all of its
+ * recipients share that action; charging per recipient would wrongly cap a radius pulse at three.
+ * Repeated walks on the same lineage pay from the same ledger and cannot revisit a recipient.
+ */
+export function walkHazardFire(candidates, lineage, { tick = 0 } = {}) {
+  const hits = [];
+  const seen = new Set();
+  for (const candidate of candidates || []) {
+    if (!candidate || candidate.id == null || candidate.valid === false || seen.has(candidate.id)
+      || lineage?.visitedTargets.has(candidate.id)) continue;
+    seen.add(candidate.id);
+    hits.push(candidate);
+  }
+  hits.sort((a, b) => compareIds(a.id, b.id));
+  if (!hits.length) return { hits, suppressed: [] };
+  const paid = tryConsumeProc(lineage, PROC_COSTS.statusReactionChild, 'hazard_burning');
+  if (!paid.ok) return { hits: [], suppressed: hits.map((hit) => ({ id: hit.id, reason: paid.reason })) };
+  for (const hit of hits) recordTargetHit(lineage, hit.id, tick);
+  return { hits, suppressed: [] };
+}
+
 // ---- the director -----------------------------------------------------------------------------
 
 /**
@@ -283,6 +310,9 @@ export function createHazardTotemDirector(ctx) {
   let serial = 0;
   let unsubs = [];
   const scratch = [];
+  const fireCenter = { x: 0, z: 0 };
+  const liveFireBody = (entity) => state.entities.get(entity.id) === entity;
+  const flammableFireBody = (entity) => liveFireBody(entity) && isFlammableBody(state, entity);
 
   const emit = (event, payload) => { if (bus && typeof bus.emit === 'function') bus.emit(event, payload); };
 
@@ -294,6 +324,7 @@ export function createHazardTotemDirector(ctx) {
   function release() {
     const remove = ctx && ctx.helpers && ctx.helpers.removeEntity;
     for (const rec of coils) {
+      clearFireWake(rec);
       if (!liveCoil(rec)) continue;
       if (rec.mode === 'charged') setHum(rec, false);
       if (typeof remove === 'function') remove(rec.entity.id, { reason: 'hazard_totem_release' });
@@ -316,7 +347,12 @@ export function createHazardTotemDirector(ctx) {
       if (!entity || typeof entity !== 'object') continue;
       const kind = hazardTotemKind(spot.kind);
       coils.push({ entity, spotId: spot.id, kind, mode: 'dormant', latched: false,
-        nextAt: now + kind.dormant.periodS, hotUntil: -Infinity });
+        nextAt: now + (kind.dormant.periodS || 0), hotUntil: -Infinity,
+        fire: kind.effect === 'burning' ? {
+          points: new Array(kind.charged.pointLimit), head: 0, count: 0, lastSampleTick: -1,
+          nextDormantTick: (state.tick | 0) + kind.dormant.periodTicks,
+          targetTicks: new WeakMap(),
+        } : null });
     }
     hall = nextHall;
   }
@@ -349,6 +385,105 @@ export function createHazardTotemDirector(ctx) {
   function fightLive() {
     const run = state.run;
     return state.mode === 'flight' && !!run && (run.phase === 'active' || run.phase === 'cleanup');
+  }
+
+  function emitFireWake(rec, tick = state.tick | 0) {
+    const fire = rec.fire;
+    const points = [];
+    for (let i = 0; i < fire.count; i++) {
+      const point = fire.points[(fire.head + i) % fire.points.length];
+      points.push({ x: point.x, z: point.z, tick: point.tick });
+    }
+    emit(HAZARD_FIRE_WAKE_EVENT, { entityId: rec.entity.id, kind: rec.kind.id, tick, points });
+  }
+
+  function clearFireWake(rec) {
+    if (!rec.fire || !rec.fire.count) return;
+    rec.fire.points.fill(undefined);
+    rec.fire.head = rec.fire.count = 0;
+    emitFireWake(rec);
+  }
+
+  function paintFire(rec, candidates, tick, wake) {
+    if (!candidates.length) return;
+    const lineage = createLineage({
+      spec: chainSpec(rec.kind), lineageId: `hazard:${rec.entity.id}:${tick}`,
+      createdTick: tick, sourceEntityId: rec.entity.id,
+    });
+    const walk = walkHazardFire(candidates, lineage, { tick });
+    if (!walk.hits.length) return;
+    const kernel = getCombatKernel(ctx);
+    for (const hit of walk.hits) {
+      const entity = hit.entity;
+      const runtime = ensureCombatant(state, entity, kernel.catalog);
+      const result = kernel.statuses.schedule(entity, runtime, { id: 'status_burning', stacks: 1 }, {
+        attackerId: wake ? state.playerId : rec.entity.id,
+      });
+      if (wake && result.ok) rec.fire.targetTicks.set(entity, tick);
+    }
+  }
+
+  function updateFire(rec, now, live) {
+    const { kind, fire } = rec;
+    const tick = state.tick | 0;
+    const latched = heldByPilot(rec.entity.id);
+    if (latched !== rec.latched) {
+      rec.latched = latched;
+      rec.mode = latched ? 'charged' : 'dormant';
+      if (!latched) fire.nextDormantTick = tick + kind.dormant.periodTicks;
+      emit(HAZARD_MODE_EVENT, { coilId: rec.entity.id, kind: kind.id, mode: rec.mode, latched,
+        reachWu: latched ? kind.charged.reachWu : kind.dormant.reachWu, atSim: now });
+    }
+    const tune = kind.charged;
+    let changed = false;
+    while (fire.count && tick - fire.points[fire.head].tick >= tune.pointLifetimeTicks) {
+      fire.points[fire.head] = undefined;
+      fire.head = (fire.head + 1) % fire.points.length;
+      fire.count--;
+      changed = true;
+    }
+    if (live && latched && tick % tune.sampleTicks === 0 && fire.lastSampleTick !== tick) {
+      const index = (fire.head + fire.count) % fire.points.length;
+      fire.points[index] = { x: rec.entity.pos.x, z: rec.entity.pos.z, tick };
+      if (fire.count < fire.points.length) fire.count++;
+      else fire.head = (fire.head + 1) % fire.points.length;
+      fire.lastSampleTick = tick;
+      changed = true;
+    }
+    if (changed) emitFireWake(rec, tick);
+    if (!live) return;
+    if (!latched && tick >= fire.nextDormantTick) {
+      // Empty pulses still advance by the full period. No idle fast-recheck and no catch-up burst.
+      fire.nextDormantTick = tick + kind.dormant.periodTicks;
+      paintFire(rec, hazardTargetCandidates(state, rec.entity.pos, kind.dormant.reachWu,
+        scratch, flammableFireBody), tick, false);
+    }
+    if (!fire.count) return;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (let i = 0; i < fire.count; i++) {
+      const point = fire.points[(fire.head + i) % fire.points.length];
+      minX = Math.min(minX, point.x); maxX = Math.max(maxX, point.x);
+      minZ = Math.min(minZ, point.z); maxZ = Math.max(maxZ, point.z);
+    }
+    fireCenter.x = (minX + maxX) * 0.5;
+    fireCenter.z = (minZ + maxZ) * 0.5;
+    const reach = Math.hypot(maxX - minX, maxZ - minZ) * 0.5 + tune.reachWu;
+    const candidates = hazardTargetCandidates(state, fireCenter, reach, scratch, liveFireBody);
+    let count = 0;
+    const reachSq = tune.reachWu * tune.reachWu;
+    for (const candidate of candidates) {
+      const previous = fire.targetTicks.get(candidate.entity);
+      if (previous != null && tick - previous < tune.targetCooldownTicks) continue;
+      for (let i = 0; i < fire.count; i++) {
+        const point = fire.points[(fire.head + i) % fire.points.length];
+        const dx = candidate.pos.x - point.x, dz = candidate.pos.z - point.z;
+        if (dx * dx + dz * dz > reachSq) continue;
+        candidates[count++] = candidate;
+        break;
+      }
+    }
+    candidates.length = count;
+    paintFire(rec, candidates, tick, true);
   }
 
   function discharge(rec, now, charged) {
@@ -390,6 +525,7 @@ export function createHazardTotemDirector(ctx) {
         const packet = scalarHitToDamagePacket({
           damage, damageType: kind.damageType, pos: to,
           approach: { x: to.x - from.x, z: to.z - from.z },
+          statuses: [{ id: 'status_ionized', stacks: 1 }],
           source: { kind: 'hazard_arc', coilId: coil.id, charged },
         });
         const result = kernel.routeDamage({ attackerId, targetId: body.id, packet,
@@ -424,7 +560,7 @@ export function createHazardTotemDirector(ctx) {
 
   /** The hum follows the mode edge (including the 2 s afterglow). Audio stops it by coil id. */
   function setHum(rec, on) {
-    if (!rec || !rec.kind) return;
+    if (!rec || !rec.kind || !rec.kind.audio) return;
     const audio = rec.kind.audio;
     emit(HAZARD_HUM_EVENT, {
       coilId: rec.entity.id,
@@ -445,7 +581,7 @@ export function createHazardTotemDirector(ctx) {
     if (!player || !player.pos) return;
     const r2 = hint.nearWu * hint.nearWu;
     for (const rec of coils) {
-      if (!liveCoil(rec)) continue;
+      if (!liveCoil(rec) || !rec.kind.hint) continue;
       const dx = rec.entity.pos.x - player.pos.x;
       const dz = rec.entity.pos.z - player.pos.z;
       if (dx * dx + dz * dz > r2) continue;
@@ -472,7 +608,8 @@ export function createHazardTotemDirector(ctx) {
       const now = simTimeOf(state);
       const live = fightLive();
       for (const rec of coils) {
-        if (!liveCoil(rec)) continue;
+        if (!liveCoil(rec)) { clearFireWake(rec); continue; }
+        if (rec.fire) { updateFire(rec, now, live); continue; }
         const kind = rec.kind;
         const latched = heldByPilot(rec.entity.id);
         if (latched) rec.hotUntil = now + kind.hotS;
@@ -498,6 +635,7 @@ export function createHazardTotemDirector(ctx) {
       for (const off of unsubs) if (typeof off === 'function') off();
       unsubs = [];
       for (const rec of coils) if (rec.mode === 'charged') setHum(rec, false);
+      for (const rec of coils) clearFireWake(rec);
       coils = [];
       hall = null;
     },

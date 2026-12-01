@@ -38,8 +38,13 @@ export const SURVIVAL_DRAFT_CHOICES = 3;
 export function swarmPurchasePrice(defId) {
   const def = FITTING_BY_ID.get(defId);
   if (!def) return null;
+  return swarmTierPrice(def.tier);
+}
+
+/** The existing short-round tier ladder also prices drift payloads on the service shelf. */
+export function swarmTierPrice(authoredTier) {
   const prices = [12, 18, 28, 48, 76, 112];
-  const tier = Math.max(0, Math.min(prices.length - 1, Math.trunc(Number(def.tier) || 0)));
+  const tier = Math.max(0, Math.min(prices.length - 1, Math.trunc(Number(authoredTier) || 0)));
   return prices[tier];
 }
 

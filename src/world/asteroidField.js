@@ -23,6 +23,7 @@ export const ASTEROID_FIELD_SCHEMA = 'spaceface.asteroidField.v1';
 export const PROJECTILE_FIELD_PROMOTION_LIMIT = 8;
 const nativeFieldLives = new WeakMap();
 const promotedFieldRocks = new WeakMap();
+const fieldCollisionBounds = new WeakMap();
 let nextFieldLife = 0;
 
 export function isPromotedFieldRock(entity) {
@@ -76,6 +77,7 @@ export function ensureAsteroidField(state) {
     maxRockSpeed: 0,
     minDriftRockLastExactT: null,
   };
+  fieldCollisionBounds.set(field, 0);
   world.asteroidField = field;
   return field;
 }
@@ -120,6 +122,7 @@ function cellKey(x, z) {
 }
 
 function gridAdd(field, rec) {
+  noteFieldCollisionRadius(field, rec);
   const key = cellKey(finite(rec.pos && rec.pos.x), finite(rec.pos && rec.pos.z));
   rec._cell = key;
   let bucket = field.grid.get(key);
@@ -144,7 +147,27 @@ function gridRemove(field, rec) {
 
 function rebuildGrid(field) {
   field.grid = new Map();
+  fieldCollisionBounds.set(field, 0);
   for (let i = 0; i < field.rocks.length; i++) gridAdd(field, field.rocks[i]);
+}
+
+/** Conservative private bound; a prebuilt restored grid initializes its cache only once. */
+export function asteroidFieldCollisionRadiusBound(state) {
+  const field = state?.world?.asteroidField;
+  return field ? fieldCollisionRadiusBound(field) : 0;
+}
+
+function fieldCollisionRadiusBound(field) {
+  if (!fieldCollisionBounds.has(field)) {
+    let max = 0;
+    for (const rec of field.rocks || []) max = Math.max(max, masslineObstacleRadius(rec));
+    fieldCollisionBounds.set(field, max);
+  }
+  return fieldCollisionBounds.get(field);
+}
+
+function noteFieldCollisionRadius(field, rec) {
+  fieldCollisionBounds.set(field, Math.max(fieldCollisionRadiusBound(field), masslineObstacleRadius(rec)));
 }
 
 function allocatePresentationId(state, occupied, reserved = 0) {
@@ -268,6 +291,7 @@ export function applyAsteroidFieldPresentationDelta(state, upserts = [], removal
     row.data = update.rockAppearance || {};
     row._noMesh = update.noMesh === true;
     if (changedCell) gridAdd(field, row);
+    else noteFieldCollisionRadius(field, row);
     noteFieldRockMotion(field, row);
     field.dirtyPoseIds.add(row.id);
     field.version++;
@@ -431,6 +455,8 @@ function masslineObstacleRadius(rock) {
     ? opticColliderRadius(data, visual)
     : asteroidColliderRadius(data.typeId, visual);
 }
+
+export { masslineObstacleRadius as physicalBodyCollisionRadius };
 
 /** Current XZ of an obstacle without modifying it. Dormant rows drift ballistically between
  * exact catch-ups, so their stored pos can be stale; the live XZ is stored pos + vel × elapsed

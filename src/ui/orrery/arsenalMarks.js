@@ -151,6 +151,13 @@ export const MARKS = Object.freeze({
   }),
   // Ion: the bolt, cased.
   static: mark((p) => { p.case(9.4, 2.8, H); p.bolt(13.8, 4.4, 10.2, 19.6, 10); }),
+  // Flame: a nozzle opening into three tongues, distinct from a cased thermite payload.
+  flame: mark((p) => {
+    p.line([[9, 21], [9, 16.8], [15, 16.8], [15, 21]], S);
+    p.drop(12, 11.2, 2, 12, 2.5);
+    p.drop(7.2, 12.8, 1.5, 3.5, 5.5);
+    p.drop(16.8, 12.8, 1.5, 20.5, 5.5);
+  }),
   // Thermite: a flame leaning off its wick, a hotter tongue inside it.
   thermite: mark((p) => {
     p.case(9.4, 2.8, H); p.stroke(p.dropD(13, 14.6, 4.2, 10, 4.2), S); p.drop(13.3, 15, 2, 11.2, 10.6);

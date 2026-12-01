@@ -6,6 +6,13 @@ import { LAST_ARGUMENT_SUBSYSTEMS, LAST_ARGUMENT_COMBAT_PROFILE } from './lastAr
 
 export const COMBAT_SCHEMA_VERSION = 1;
 
+// Passive fire spread reads these flags; direct weapon ignition is independent of them.
+// Cargo pods and pickups use their existing kind/payloadType rather than a second entity type.
+export const COMBAT_FLAMMABILITY = Object.freeze({
+  types: Object.freeze({ ship: true, drone: true, wreck: true, crate: true }),
+  cargoKinds: Object.freeze({ crate: true, cargo: true, jettisoned_cargo: true, civilian_manifest: true }),
+});
+
 export const GRAVITY_MARK_STATUS_ID = 'status_gravity_marked';
 // PQ-026.01: the mark is a 3× field multiplier, not a 1.9× clip into markedCap 0.95.
 // FIELD_COUPLING.markedMult / markedCap in src/data/fields.js must stay in lockstep.
@@ -45,6 +52,8 @@ export const INERTIAL_SHUNT_TUNING = Object.freeze({
 });
 export const UNMOORED_STATUS_ID = 'status_unmoored';
 export const CRYO_LOCK_STATUS_ID = 'status_cryo_lock';
+export const IONIZED_STATUS_ID = 'status_ionized';
+export const IONIZED_CONTROL_EFFECTS = Object.freeze({ weaponMisfireChance: 0.5, thrustInputScale: 0.6 });
 export const SHIPJACK_SHUTDOWN_STATUS_ID = 'status_shipjack_shutdown';
 
 export const COMBAT_CUE_IDS = Object.freeze([
@@ -238,9 +247,9 @@ export const STATUS_DEFS = Object.freeze([
     periodic: null, cueId: 'combat.status.gravity_marked',
   },
   {
-    id: 'status_ionized', version: 1, tags: ['ion'], durationTicks: 90,
+    id: IONIZED_STATUS_ID, version: 1, tags: ['ion'], durationTicks: 24,
     stacking: { mode: 'refresh', maxStacks: 3 }, immunityTags: ['ion_immune'],
-    effects: { multipliers: { capRegen: 0.70 } },
+    effects: { multipliers: { capRegen: 0.70 }, ...IONIZED_CONTROL_EFFECTS },
     interactions: [{ with: 'status_overheated', apply: 'status_scrambled', consumeWith: false }],
     periodic: null, cueId: 'combat.status.ionized',
   },

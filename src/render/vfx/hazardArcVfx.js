@@ -28,6 +28,7 @@ import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from '../sharedMaterial
 import { installIllustratedSurface, canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
 import { FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
 import { HAZARD_TOTEM_TAG, hazardTotemKind } from '../../data/hazardTotems.js';
+import { buildFireBrazierVisual, updateFireBrazierVisuals } from './hazardFireVfx.js';
 
 const BOLT_LIFE_S = 0.11;
 const BOLT_REJAG_S = 0.04;
@@ -370,7 +371,9 @@ export function buildArcCoilVisual(entity) {
 export function installHazardTotemVisuals(vf) {
   if (!vf || typeof vf.build !== 'function' || vf.__hazardTotemWrapped) return vf;
   const inner = vf.build.bind(vf);
-  vf.build = (entity) => (isHazardTotemEntity(entity) ? buildArcCoilVisual(entity) : inner(entity));
+  vf.build = (entity) => (isHazardTotemEntity(entity)
+    ? entity.data[HAZARD_TOTEM_TAG] === 'fire' ? buildFireBrazierVisual(entity) : buildArcCoilVisual(entity)
+    : inner(entity));
   vf.__hazardTotemWrapped = true;
   return vf;
 }
@@ -691,6 +694,7 @@ function tickCoil(root, now, reduced, f, state, origin) {
  */
 export function updateHazardTotemVisuals(host, simNow, dt, a11y) {
   if (!host || !host.scene) return;
+  updateFireBrazierVisuals(host, simNow, dt, a11y);
   bind(host.bus);
   if (coilRoots.size === 0 && queue.length === 0) return;
   const scene = host.scene;

@@ -39,6 +39,8 @@ import { createBeaconLampPrecompileMesh } from './beaconLampLife.js';
 import { arenaMaterials } from './arenaFinish.js';
 import { createArenaStagePrecompileGroup } from './arenaSets/arenaStageSet.js';
 import { createCanonicalShaderWarmupGroup } from './canonicalMaterials.js';
+import { createStatusMatterPrewarmGroup } from './vfx/statusMatterVfx.js';
+import { createFireHazardPrewarmGroup } from './vfx/hazardFireVfx.js';
 
 const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((weapon) => [weapon.id, weapon]));
@@ -1311,6 +1313,7 @@ export function createLateCombatPipelineWarmupGroup() {
   const group = new THREE.Group();
   group.name = 'SF_Precompile_LateCombat_KeepAlive';
   group.add(createBeaconLampPrecompileMesh());
+  group.add(createStatusMatterPrewarmGroup(), createFireHazardPrewarmGroup());
   const tinyPlane = new THREE.PlaneGeometry(1, 1);
   const tinyBox = new THREE.BoxGeometry(1, 1, 1);
   const tinyMat4 = new THREE.Matrix4();

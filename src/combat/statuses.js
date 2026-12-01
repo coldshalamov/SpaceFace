@@ -1,8 +1,198 @@
 import { appendCombatTrace } from './trace.js';
-import { cloneData } from './runtime.js';
+import { cloneData, ensureCombatant } from './runtime.js';
+import { COMBAT_FLAMMABILITY, CRYO_LOCK_STATUS_ID } from '../data/combatDefs.js';
+import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
+import { occupantGenerationOf } from '../core/entity.js';
+
+const BURNING_ID = 'status_burning';
+const THROWN_FIRE_TICKS = 120;
+export const BURNING_SPREAD = Object.freeze({
+  everyTicks: 6, hullEdgeWu: 30, sourceCooldownTicks: 60, windowTicks: 60, maxPerWindow: 6,
+});
+
+// Pure eligibility shared by the status owner and towable fire hazards. A cold asteroid
+// cannot catch from proximity, even when an author has tagged the surrounding cargo.
+export function isFlammableBody(state, entity) {
+  if (isDestroyedBody(entity)) return false;
+  const runtime = state?.combat?.entities?.[entity.id];
+  const active = statusRuntimeMatchesBody(runtime, entity) && runtime?.statuses?.[BURNING_ID];
+  if (entity.type === 'asteroid') return !!active && active.expiresTick > (state?.tick || 0);
+  const data = entity.data || {};
+  if (COMBAT_FLAMMABILITY.types[entity.type] === true) return true;
+  if (entity.tags?.includes?.('flammable') || data.tags?.includes?.('flammable')
+    || entity.tags?.includes?.('crate') || data.tags?.includes?.('crate') || data.flammable === true) return true;
+  return (entity.type === 'pickup' || entity.type === 'payload' || entity.type === 'prop')
+    && (COMBAT_FLAMMABILITY.cargoKinds[data.kind] === true
+      || COMBAT_FLAMMABILITY.cargoKinds[data.payloadType] === true);
+}
 
 export function createStatusService(context) {
   const { state, catalog, bus } = context;
+  let spreadTick = -1;
+  let spreadTable = null;
+  let spreadCooldowns = new WeakMap();
+  const spreadHistory = [];
+  const spreadSources = [];
+  const spreadBurningRocks = [];
+  const spreadCandidates = [];
+  const spreadQuery = [];
+  const spreadSeen = new Set();
+  // Release/contact bookkeeping belongs to the status owner, not the saved body shape.
+  // Both the runtime and occupant identity must survive; recycled ids inherit nothing.
+  const thrownReleases = new WeakMap();
+
+  function noteThrownRelease(payload) {
+    if (payload?.reason !== 'tether_cut') return false;
+    const source = state.entities?.get(payload.targetId);
+    if (isDestroyedBody(source) || generationMismatch(source, payload.targetGeneration)) return false;
+    const runtime = state.combat?.entities?.[source.id];
+    const burning = runtime?.statuses?.[BURNING_ID];
+    if (!burning || burning.expiresTick <= state.tick) return false;
+    const previous = thrownReleases.get(runtime);
+    if (previous?.source === source && previous.releaseTick === state.tick
+      && previous.attachmentId === payload.attachmentId) return false;
+    thrownReleases.set(runtime, {
+      source, generation: occupantGenerationOf(source), releaseTick: state.tick,
+      attachmentId: payload.attachmentId,
+      attackerId: payload.actorId ?? payload.controllerId ?? payload.ownerId ?? burning.attackerId,
+      actionId: burning.actionId,
+      contacts: new WeakMap(),
+    });
+    return true;
+  }
+
+  function onThrownImpact(payload) {
+    if (payload?.consequenceKernelVersion !== 1 || !Number.isInteger(payload.tick)
+      || payload.tick > state.tick) return 0;
+    const a = state.entities?.get(payload.aId), b = state.entities?.get(payload.bId);
+    if (a === b || isDestroyedBody(a) || isDestroyedBody(b)
+      || generationMismatch(a, payload.aGeneration) || generationMismatch(b, payload.bGeneration)) return 0;
+    // The contact receipt is pooled by physics. Consume its scalar fields now, without
+    // retaining the receipt or issuing another spatial/physics query.
+    return compareEntityIds(a, b) <= 0
+      ? igniteThrownContact(a, b, payload.tick) + igniteThrownContact(b, a, payload.tick)
+      : igniteThrownContact(b, a, payload.tick) + igniteThrownContact(a, b, payload.tick);
+  }
+
+  function igniteThrownContact(source, target, contactTick) {
+    const runtime = state.combat?.entities?.[source.id];
+    const released = runtime && thrownReleases.get(runtime);
+    if (!released || released.source !== source
+      || released.generation !== occupantGenerationOf(source)) return 0;
+    const age = contactTick - released.releaseTick;
+    if (age < 0 || age > THROWN_FIRE_TICKS) return 0;
+    const burning = runtime.statuses?.[BURNING_ID];
+    if (!burning || burning.expiresTick <= state.tick) return 0;
+    const targetRuntime = ensureCombatant(state, target, catalog);
+    if (released.contacts.get(targetRuntime) === contactTick) return 0;
+    const result = schedule(target, targetRuntime, { id: BURNING_ID, stacks: 1 }, {
+      attackerId: released.attackerId, actionId: released.actionId,
+    });
+    if (!result.ok) return 0;
+    released.contacts.set(targetRuntime, contactTick);
+    appendCombatTrace(state.combat, state.tick, 'status.thrownFire', {
+      actorId: released.attackerId ?? null, sourceId: source.id, targetId: target.id,
+      statusId: BURNING_ID, stacks: 1, releaseTick: released.releaseTick, contactTick,
+      applyTick: state.tick + 1,
+    });
+    return 1;
+  }
+
+  // One batch per beat, before any recipient advances. Both source and target order are
+  // stable even if the caller's entity traversal is not. New burns wait for the next beat.
+  // The rolling budget is shared by every source, so a clump cannot grow an unbounded chain.
+  function spreadBurning() {
+    const tick = state.tick >>> 0;
+    const table = state.combat?.entities;
+    if (!table || !state.entities?.get || tick % BURNING_SPREAD.everyTicks !== 0) return;
+    if (spreadTable !== table || tick < spreadTick) {
+      spreadTable = table;
+      spreadTick = -1;
+      spreadCooldowns = new WeakMap();
+      spreadHistory.length = 0;
+    }
+    if (spreadTick === tick) return;
+    spreadTick = tick;
+    while (spreadHistory.length && spreadHistory[0] <= tick - BURNING_SPREAD.windowTicks) spreadHistory.shift();
+    if (spreadHistory.length >= BURNING_SPREAD.maxPerWindow) return;
+    spreadSources.length = 0;
+    spreadBurningRocks.length = 0;
+    for (const id in table) {
+      const runtime = table[id];
+      const burn = runtime?.statuses?.[BURNING_ID];
+      if (!burn || burn.expiresTick <= tick) continue;
+      const body = state.entities.get(id) || state.entities.get(Number(id));
+      if (isDestroyedBody(body) || !body.pos || !statusRuntimeMatchesBody(runtime, body)) continue;
+      if (body.type === 'asteroid') spreadBurningRocks.push(body);
+      if (burn.appliedTick !== tick && !cryoBlocksBurn(runtime, tick)) spreadSources.push(body);
+    }
+    spreadSources.sort(compareEntityIds);
+    for (const source of spreadSources) {
+      if (spreadHistory.length >= BURNING_SPREAD.maxPerWindow) break;
+      const sourceRuntime = table[source.id];
+      const burning = sourceRuntime.statuses[BURNING_ID];
+      const reach = radiusOf(source) + BURNING_SPREAD.hullEdgeWu;
+      collectSpreadCandidates(source, reach);
+      let cooldowns = spreadCooldowns.get(sourceRuntime);
+      if (!cooldowns) { cooldowns = new WeakMap(); spreadCooldowns.set(sourceRuntime, cooldowns); }
+      for (const target of spreadCandidates) {
+        if (spreadHistory.length >= BURNING_SPREAD.maxPerWindow) break;
+        const distance = reach + radiusOf(target);
+        const dx = target.pos.x - source.pos.x, dz = target.pos.z - source.pos.z;
+        if (dx * dx + dz * dz > distance * distance) continue;
+        const runtime = ensureCombatant(state, target, catalog);
+        const previous = cooldowns.get(runtime);
+        if (previous != null && tick - previous < BURNING_SPREAD.sourceCooldownTicks) continue;
+        const result = schedule(target, runtime, { id: BURNING_ID, stacks: 1 }, {
+          attackerId: burning.attackerId, actionId: burning.actionId,
+        });
+        if (!result.ok) continue;
+        cooldowns.set(runtime, tick);
+        spreadHistory.push(tick);
+        appendCombatTrace(state.combat, tick, 'status.spread', {
+          actorId: burning.attackerId ?? null, sourceId: source.id, targetId: target.id,
+          statusId: BURNING_ID, stacks: 1, applyTick: tick + 1,
+        });
+      }
+    }
+    spreadSources.length = spreadBurningRocks.length = spreadCandidates.length = spreadQuery.length = 0;
+    spreadSeen.clear();
+  }
+
+  function collectSpreadCandidates(source, reach) {
+    spreadCandidates.length = 0;
+    spreadSeen.clear();
+    const add = (entity) => {
+      if (!entity || entity.id === source.id || spreadSeen.has(entity.id) || !entity.pos
+        || !isFlammableBody(state, entity)) return;
+      // An indexed id can outlive its occupant until the lifetime sweep; the map is truth.
+      if (state.entities.get(entity.id) !== entity) return;
+      spreadSeen.add(entity.id);
+      spreadCandidates.push(entity);
+    };
+    const nearby = queryNearbyEntities(state, source.pos, reach, spreadQuery,
+      state.entityList || Array.from(state.entities.values()));
+    for (const entity of nearby) add(entity);
+    // Rock collider radii deliberately exceed their visual/reference radius. The shared
+    // hash indexes the latter; supplement only this small active-burn set, never the belt.
+    for (const entity of spreadBurningRocks) add(entity);
+    if (hasActiveSpatialHash(state.spatialHash)) {
+      const index = state.entityIndex;
+      // Loose cargo/wrecks may be non-colliding and absent from the collision hash. Reuse
+      // their existing lanes, with the same bounded-domain fallback as physical effects.
+      if (index?.__spacefaceEntityIndexV1 && index.ready !== false) {
+        for (const lane of ['pickups', 'payloads', 'wrecks', 'props']) {
+          for (const entity of index[lane] || []) add(entity);
+        }
+      } else {
+        for (const entity of state.entityList || state.entities.values()) {
+          if (entity?.type === 'pickup' || entity?.type === 'payload'
+            || entity?.type === 'wreck' || entity?.type === 'prop' || entity?.type === 'crate') add(entity);
+        }
+      }
+    }
+    spreadCandidates.sort(compareEntityIds);
+  }
 
   function schedule(targetEntity, runtime, application, source = {}) {
     const def = catalog.statuses.get(application && application.id);
@@ -10,6 +200,7 @@ export function createStatusService(context) {
     // A corpse or an immune hull must not queue a later cue. The damage owner still
     // decides accepted packets; this refusal publishes nothing.
     if (isDestroyedBody(targetEntity)) return { ok: false, reason: 'destroyed' };
+    if (def.id === BURNING_ID && cryoBlocksBurn(runtime, state.tick)) return { ok: false, reason: 'cryo' };
     if (isStatusImmune(def, runtime)) {
       appendCombatTrace(state.combat, state.tick, 'status.immune', {
         actorId: source.attackerId == null ? null : source.attackerId,
@@ -49,6 +240,12 @@ export function createStatusService(context) {
     if (hasOwn(application, 'data') && application.data !== undefined) pending.data = cloneData(application.data);
     runtime.pendingStatuses.push(pending);
     runtime.pendingStatuses.sort((a, b) => a.applyTick - b.applyTick || a.seq - b.seq);
+    if (def.id === BURNING_ID && !['ship', 'station', 'drone', 'wreck'].includes(targetEntity.type)) {
+      // Reuse the existing marked-matter combat roster so a burning rock or cargo pod
+      // keeps its periodic/expiry clock while travelling outside the ship tick lanes.
+      const marked = state.combat.markedEnvironment || (state.combat.markedEnvironment = []);
+      if (!marked.includes(targetEntity.id)) marked.push(targetEntity.id);
+    }
     appendCombatTrace(state.combat, state.tick, 'status.scheduled', {
       actorId: source.attackerId == null ? null : source.attackerId,
       targetId: targetEntity.id,
@@ -57,6 +254,16 @@ export function createStatusService(context) {
       applyTick: Math.max(state.tick, applyTick),
     });
     return { ok: true };
+  }
+
+  function cryoBlocksBurn(runtime, tick) {
+    if (isCryoLocked(runtime, tick)) return true;
+    const cryo = catalog.statuses.get(CRYO_LOCK_STATUS_ID);
+    if (!cryo || isStatusImmune(cryo, runtime)) return false;
+    // The global spread batch precedes per-body advancement. Respect an admitted cryo
+    // application already due this tick so traversal cannot let extinguished fire escape.
+    return runtime.pendingStatuses?.some(pending => pending.id === CRYO_LOCK_STATUS_ID
+      && pending.applyTick <= tick) === true;
   }
 
   // Quiet combatants dominate prePhysics: empty statuses + empty pending still paid
@@ -71,6 +278,7 @@ export function createStatusService(context) {
 
   function advance(targetEntity, runtime, routeDamage) {
     const tick = state.tick >>> 0;
+    spreadBurning();
     if (isDestroyedBody(targetEntity)) {
       // Drop queued applications and park periodic clocks. Time spent destroyed must not
       // catch up as a burst of hits if the body is alive again later.
@@ -108,8 +316,13 @@ export function createStatusService(context) {
     const due = dueScratch;
     due.length = 0;
     while (pending.length && pending[0].applyTick <= tick) due.push(pending.shift());
+    // Cold wins simultaneous applications independently of their queue order. The normal
+    // apply gate then refuses due burns before they can emit a cue or a periodic packet.
     for (let i = 0; i < due.length; i++) {
-      if (applyActive(targetEntity, runtime, due[i])) changed = true;
+      if (due[i].id === CRYO_LOCK_STATUS_ID && applyActive(targetEntity, runtime, due[i])) changed = true;
+    }
+    for (let i = 0; i < due.length; i++) {
+      if (due[i].id !== CRYO_LOCK_STATUS_ID && applyActive(targetEntity, runtime, due[i])) changed = true;
     }
 
     if (hasActiveStatusKeys(statuses)) {
@@ -172,6 +385,7 @@ export function createStatusService(context) {
     // Immunity can arrive between schedule and apply. Interactions call applyActive
     // directly, so the cue gate has to live here — not only on schedule.
     if (isDestroyedBody(targetEntity)) return false;
+    if (def.id === BURNING_ID && cryoBlocksBurn(runtime, state.tick)) return false;
     if (isStatusImmune(def, runtime)) {
       appendCombatTrace(state.combat, state.tick, 'status.immune', {
         actorId: pending.attackerId == null ? null : pending.attackerId,
@@ -214,6 +428,7 @@ export function createStatusService(context) {
       if (active.attackerId == null) active.attackerId = pending.attackerId;
     }
     replaceStatusData(active, pending);
+    if (def.id === CRYO_LOCK_STATUS_ID) clear(targetEntity, runtime, BURNING_ID, 'cryo');
 
     appendCombatTrace(state.combat, state.tick, 'status.applied', {
       actorId: pending.attackerId,
@@ -251,7 +466,34 @@ export function createStatusService(context) {
     return true;
   }
 
-  return Object.freeze({ schedule, advance, clear });
+  return Object.freeze({ schedule, advance, clear, noteThrownRelease, onThrownImpact });
+}
+
+function generationMismatch(entity, generation) {
+  return generation != null && generation !== occupantGenerationOf(entity);
+}
+
+function statusRuntimeMatchesBody(runtime, entity) {
+  const generation = occupantGenerationOf(entity);
+  return runtime?.occupantGeneration == null || generation == null
+    || runtime.occupantGeneration === generation;
+}
+
+function isCryoLocked(runtime, tick) {
+  const cryo = runtime?.statuses?.[CRYO_LOCK_STATUS_ID];
+  return !!cryo && cryo.expiresTick > tick;
+}
+
+function radiusOf(entity) {
+  const authored = Number(entity?.physicsBody?.radius);
+  if (Number.isFinite(authored) && authored > 0) return authored;
+  return Math.max(0, Number(entity?.radius) || 0);
+}
+
+function compareEntityIds(a, b) {
+  if (Number.isFinite(a.id) && Number.isFinite(b.id)) return a.id - b.id;
+  const left = String(a.id), right = String(b.id);
+  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function isDestroyedBody(targetEntity) {

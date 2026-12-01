@@ -22,6 +22,7 @@ function queryFootprintKey(x0, x1, z0, z1, scanActive) {
 export class SpatialHash {
   constructor(cell = 64) {
     this.cell = cell;
+    this._collisionRadiusBound = 0;
     // Exact inverse for power-of-2 cell sizes (e.g. 64 => 1/64 = 0.015625 is bit-identical to / 64).
     this._invCell = (cell > 0 && (cell | 0) === cell && (cell & (cell - 1)) === 0) ? (1 / cell) : 0;
     this.buckets = new Map(); // dynamic/full layer: cx -> Map<cz, Entity[]>
@@ -110,6 +111,7 @@ export class SpatialHash {
   clear() {
     this._clearDynamicLayer();
     this._clearStaticLayer();
+    this._collisionRadiusBound = 0;
     this._seenIds.clear();
     this._seenIdArray.fill(0);
     this._queryStamp = 1;
@@ -139,7 +141,19 @@ export class SpatialHash {
     this._insertInto(this._staticBuckets, this._staticActiveBuckets, this._staticActiveCellX, this._staticActiveCellZ, e);
   }
 
+  // Collision-disc queries can conservatively pad their existing cell walk. This private
+  // high-water bound is maintained by index writes, never by a global scan at query time.
+  collisionRadiusBound() { return this._collisionRadiusBound; }
+
+  _noteCollisionRadius(e) {
+    const physical = e.physicsBody && e.physicsBody.radius;
+    const radius = Math.max(Number.isFinite(e.radius) ? e.radius : 0,
+      Number.isFinite(physical) ? physical : 0);
+    if (radius > this._collisionRadiusBound) this._collisionRadiusBound = radius;
+  }
+
   _insertInto(buckets, activeBuckets, activeCellX, activeCellZ, e) {
+    this._noteCollisionRadius(e);
     const c = this.cell;
     const r = e.radius || 0;
     const x0 = Math.floor((e.pos.x - r) / c), x1 = Math.floor((e.pos.x + r) / c);
@@ -246,6 +260,7 @@ export class SpatialHash {
 
       const fastId = id >= 0 && id < 4096 && (id | 0) === id;
       const prev = fastId ? dynArr[id] : dynMap.get(id);
+      this._noteCollisionRadius(e);
       // A native sleeper can receive a restored center or radius without waking. All
       // unchanged members still skip cell computation after this exact identity/pose check.
       const px = e.pos.x;
@@ -393,6 +408,7 @@ export class SpatialHash {
         continue;
       }
 
+      this._noteCollisionRadius(e);
       const span = this._cellSpan(e);
       const prev = this._staticMembers.get(key);
       if (!prev || prev.entity !== e) {
