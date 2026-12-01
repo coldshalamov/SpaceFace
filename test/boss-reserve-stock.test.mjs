@@ -16,7 +16,7 @@ import { planFoundryVisualReserve } from '../src/runtime/foundryVisualReservePla
 import {
   makeSwarmStockVisualSpec, representativeCombatActorRecipe, representativeCombatRecipeForEntity,
 } from '../src/runtime/representativeCombatActors.js';
-import { flightStockKey } from '../src/render/partsLibrary.js';
+import { authoredCompositionFingerprintForEntity, flightStockKey } from '../src/render/partsLibrary.js';
 
 const ARENA_ID = 'helios_core';
 const SEED = 73311;
@@ -70,6 +70,22 @@ test('a boss hull keys to its reserve stock without a swarm character row', () =
   // wearing the same recipe. Both must key the boss row or stage/claim refuse (`no-stock-key`).
   const prepared = { ...spec, id: `foundry-flight-reserve:1:${bossRow.key}:0` };
   assert.equal(flightStockKey(prepared, STATE, 'foundry'), bossRow.key);
+  // The claim also proves the prepared body is this exact composition (the stock appearance
+  // match). Materialization stamps (ai, runWave, missionTag, swarmChampion...) are not authored
+  // selectors, so the live packet actor fingerprints the same as the prepared exemplar.
+  const liveBoss = {
+    ...spec, id: 368,
+    data: {
+      ...spec.data, runWave: 5, runRole: 'elite', missionTag: 'capital_boss',
+      swarmChampion: true, swarmGateGroup: 'rear', ai: { huntPlayer: true, forcePlayerTarget: true },
+    },
+  };
+  assert.equal(
+    authoredCompositionFingerprintForEntity({ ...prepared, id: liveBoss.id }),
+    authoredCompositionFingerprintForEntity(liveBoss),
+    'the live boss wears the prepared hull exactly',
+  );
+
   const packetActor = { ...spec, id: 368, visualRecipe: recipe };
   STATE.render = { combatActors: { active: true, entities: new Map([[368, packetActor]]), owns: () => true } };
   try {
