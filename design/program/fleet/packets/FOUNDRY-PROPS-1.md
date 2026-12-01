@@ -59,3 +59,18 @@ launch measurements.
 - Do not touch the boss AI (BOSS-UNSTICK-1), the reserve (BOSS-RESERVE-1), the floor law or `src/render/renderer.js`.
 - The lead runs playable and pushes.
 - Never write the word "demo".
+
+## Continue #2 (lead, 2026-12-01 10:45)
+The previous run timed out after 300 min with nothing committed and no receipt. Its measure runs failed: the game queue
+was stalled 29 min by a dead ticket (fixed), and host pressure killed captures (the reserves are fixed). Start from what
+is in the tree: `git status`, plus `.devshots/director/marathon/foundry-props-1/`. Then work in small slices, and
+**commit each slice as soon as its focused test passes. Do not wait for a capture to commit a tested fix.**
+1. Part A, first and only:
+   - name the cubes (file:line);
+   - fix or remove them;
+   - the layout clearance test (`test/foundry-layout-clearance.test.mjs`) passes, committed;
+   - ONE capture (`--capture=swarm --rounds=2`), with the frame paths listed in the receipt.
+2. Part B (normal and AO maps on the integrated tier) only after A is committed, and only if LOAD-3 has landed. If it
+   has not, write the plan for B into the receipt and stop.
+
+Write the receipt as you go: `.devshots/director/marathon/FOUNDRY-PROPS-1.RECEIPT.md`.
