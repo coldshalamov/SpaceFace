@@ -753,6 +753,16 @@ export const HUD_CSS = `
   .sf-threat-halo__slot--arc[data-closing="boost"] .sf-threat-halo__arc {
     color:var(--k-red, #ff4d3d);
   }
+  /* S11: one pulse when the last few hostiles receive their hunt order. The arrow is already
+     the off-screen pointer; this only marks the moment the tail turns and burns in. */
+  .sf-threat-halo__slot--hunt .sf-threat-halo__arc {
+    animation: sf-threat-halo-hunt 0.9s ease-out 1;
+  }
+  @keyframes sf-threat-halo-hunt {
+    0% { transform:scale(1.5); opacity:1; }
+    55% { transform:scale(1.14); opacity:1; }
+    100% { transform:scale(1); opacity:.9; }
+  }
   /* Telegraph states ride the JS-set inline channel colour (setForceHue) — border, wash, hairline,
      ticks and bloom all read currentColor, so no per-kind colour overrides live here anymore. */
   .sf-threat-halo__slot--telegraph {
@@ -769,12 +779,15 @@ export const HUD_CSS = `
   @media (prefers-reduced-motion: reduce) {
     .sf-threat-halo__slot--telegraph,
     .sf-threat-halo__slot--missile,
+    .sf-threat-halo__slot--hunt .sf-threat-halo__arc,
     .sf-threat-halo__slot--arc[data-closing="boost"] { animation: none; opacity:.9; }
   }
   html.sf-reduce-motion .sf-threat-halo__slot--telegraph,
   html.sf-reduce-motion .sf-threat-halo__slot--missile,
+  html.sf-reduce-motion .sf-threat-halo__slot--hunt .sf-threat-halo__arc,
   html.sf-reduce-motion .sf-threat-halo__slot--arc[data-closing="boost"] { animation:none; opacity:.9; }
   html.sf-reduce-flash .sf-threat-halo__slot--missile,
+  html.sf-reduce-flash .sf-threat-halo__slot--hunt .sf-threat-halo__arc,
   html.sf-reduce-flash .sf-threat-halo__slot--arc[data-closing="boost"],
   html.sf-reduce-flash .sf-threat-halo__slot--telegraph { animation:none; }
 

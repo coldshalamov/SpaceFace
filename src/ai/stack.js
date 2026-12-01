@@ -280,12 +280,15 @@ export class TacticalAIStack {
         // no decision to replay — a fresh spawn — falls through and thinks immediately, off-slot.
         if (phasedThink && !due && priorDecision != null) {
           let cached = retickDecision(priorDecision, tick, priorDecision.combatDoctrine);
-          const mind = mindPlans && mindPlans.get(member.id) || null;
+          const cachedPerception = perceptionsByEntity.get(member.id);
+          const mind = cachedPerception && cachedPerception.self && cachedPerception.self.swarmHunt === true
+            ? null
+            : (mindPlans && mindPlans.get(member.id) || null);
           const mindAction = applyEnemyMindBehavior(cached.action, mind, freeze);
           const authoredAction = this.shapeBehavior(mindAction, member.id);
           const authoredManeuver = authoredAction !== mindAction;
           if (mind || authoredManeuver) {
-            const perception = perceptionsByEntity.get(member.id);
+            const perception = cachedPerception;
             const squadDirective = squadResult.directives.get(member.id);
             if (perception && squadDirective) {
               const combatDoctrine = priorDecision.combatDoctrine || null;
@@ -310,7 +313,12 @@ export class TacticalAIStack {
         const perception = perceptionsByEntity.get(member.id);
         const squadDirective = squadResult.directives.get(member.id);
         if (!perception || !squadDirective) continue;
-        const mind = mindPlans && mindPlans.get(member.id) || null;
+        // S11: the wave owner's hunt order is an authoritative ATTACK_RUN. The Enemy Mind is an
+        // advisory pilot layer and must not re-point the hull's locomotion to a waypoint or a
+        // hold while the order is bringing the last few hostiles to the pilot.
+        const mind = perception.self && perception.self.swarmHunt === true
+          ? null
+          : (mindPlans && mindPlans.get(member.id) || null);
         const directive = applyEnemyMindDirective(
           overrideDirectiveForWingOrder(squadDirective, perception, freeze), mind, freeze);
         const doctrineId = normalizeCombatDoctrineId(directive.combatDoctrineId, perception.self && perception.self.combatDoctrineId);
@@ -748,6 +756,7 @@ function doctrineDecisionChanged(previous, next) {
     || previous.targetId !== next.targetId
     || previous.actionId !== next.actionId
     || previous.fireWindow !== next.fireWindow
+    || previous.hunt !== next.hunt
     || previous.maneuverKind !== next.maneuverKind;
 }
 

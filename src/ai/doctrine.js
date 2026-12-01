@@ -131,7 +131,7 @@ export function effectiveActivityForAI(ai) {
  */
 const AUTHORITATIVE_ASSIGNMENT_PREFIXES = Object.freeze([
   'ambush_snare:', 'security_response:', 'wanted_warrant:', 'heist:pressure:', 'npc_grudge:',
-  'onboarding_raid:', 'swarm_fortify:',
+  'onboarding_raid:', 'swarm_fortify:', 'swarm_hunt:',
 ]);
 
 export function isAuthoritativeAssignmentReason(reason) {
@@ -260,7 +260,9 @@ export function overrideDirectiveForWingOrder(directive, perception, freeze = Ob
                 ? 'npc_grudge_target'
                 : reason.startsWith('onboarding_raid:')
                   ? 'onboarding_raid_target'
-                  : 'security_response_target',
+                  : reason.startsWith('swarm_hunt:')
+                    ? 'swarm_hunt_target'
+                    : 'security_response_target',
       }),
     });
   }
@@ -368,9 +370,11 @@ export function movementForActivity(maneuver, activityValue, directive, freeze =
   const activity = normalizeActivity(activityValue);
   if (!activity || !maneuver) return maneuver;
   const anchor = activity.anchor || maneuver.formationSlot || (directive && directive.formation && directive.formation.slot) || null;
+  const hunt = String(activity.reason || '').startsWith('swarm_hunt:');
   const base = {
     ...maneuver,
     reason: activity.reason || maneuver.reason,
+    ...(hunt ? { hunt: true, huntRange: Math.max(60, activity.preferredRange || finite(maneuver.preferredRange, 180)) } : {}),
   };
   if (anchor) base.formationSlot = freeze({ x: finite(anchor.x), z: finite(anchor.z) });
 

@@ -425,6 +425,9 @@ export class CombatDoctrineRuntime {
     record.ramAuthorized = self && self.ramAuthorized === true;
     record.swarmTellFloor = !!(self && (self.swarmTellFloor === true
       || (self.ai && self.ai.swarmTellFloor === true)));
+    // S11: the wave owner's last-few hunt order rides the same snapshot as the doctrine so
+    // every layer (movement, egress, enemy mind) reads one owner for the hull's intent.
+    record.swarmHunt = !!(self && self.swarmHunt === true);
     record.outcome = null;
     record.fallbackRearmed = false;
     record.telegraphStartedTick = null;
@@ -589,6 +592,14 @@ export function applyCombatDoctrineToSelection(selected, doctrine) {
   const corridor = selected.maneuver && selected.maneuver.squadCorridor === true
     ? selected.maneuver.flightPoint
     : null;
+  // S11: a hunted hull's order is an ATTACK_RUN focused on the pilot. It must not keep flying
+  // a formation point, an egress leg or a wounded retreat while the tail is still far out; the
+  // maneuver layer owns the boost approach once the range is closed. Bosses never carry the
+  // order (the wave owner exempts them), so no boss choreography is disturbed here.
+  const hunt = doctrine.hunt === true && doctrine.targetId != null;
+  const huntKind = hunt && doctrine.maneuverKind === ManeuverKind.RETREAT
+    ? ManeuverKind.INTERCEPT
+    : doctrine.maneuverKind;
   return {
     ...selected,
     actionId,
@@ -596,8 +607,8 @@ export function applyCombatDoctrineToSelection(selected, doctrine) {
     targetContact: actionId ? selected.targetContact : null,
     maneuver: {
       ...(selected.maneuver || {}),
-      kind: corridor ? ManeuverKind.RETREAT : doctrine.maneuverKind,
-      targetId: doctrine.maneuverTargetId,
+      kind: corridor ? ManeuverKind.RETREAT : huntKind,
+      targetId: hunt ? doctrine.targetId : doctrine.maneuverTargetId,
       preferredRange: doctrine.preferredRange,
       lateralSign: doctrine.lateralSign,
       faceTarget: doctrine.faceTarget === true,
@@ -607,10 +618,10 @@ export function applyCombatDoctrineToSelection(selected, doctrine) {
       // anti-contact layers (crossing lane, pass-around, closing-speed caps, mass clearance)
       // treat it like an authorized ram approach for that target only.
       contactRun: doctrine.doctrineId === CombatDoctrineId.DETONATOR_RUN,
-      flightPoint: corridor || doctrine.flightPoint,
+      flightPoint: hunt ? (corridor || null) : (corridor || doctrine.flightPoint),
       squadCorridor: corridor ? true : selected.maneuver && selected.maneuver.squadCorridor === true,
       formationLocked: corridor ? false : doctrine.formationLocked,
-      breakFormation: corridor ? true : !doctrine.formationLocked,
+      breakFormation: corridor ? true : (hunt ? true : !doctrine.formationLocked),
       attackLine: doctrine.attackLine || null,
       crossingLane: (doctrine.doctrineId === CombatDoctrineId.INTERCEPTOR_FLYBY &&
           (doctrine.phase === 'engine_flare' || doctrine.phase === 'strike'))
@@ -622,6 +633,7 @@ export function applyCombatDoctrineToSelection(selected, doctrine) {
       committedRun: doctrine.committedRun === true,
       exposedRecovery: doctrine.exposedRecovery === true,
       reason: `combat_doctrine:${doctrine.doctrineId}:${doctrine.phase}`,
+      ...(hunt ? { hunt: true, huntRange: doctrine.preferredRange } : {}),
     },
   };
 }
@@ -1266,9 +1278,11 @@ function updateCapitalBroadside(record, tick, self, distance) {
  * a rapid sequence of flank→flare→strike→extend beats instead of the raider flyby's long cycles.
  */
 function updatePackPursuit(record, tick, self, target, distance, perception) {
-  // S10 last-three commit: a hull the wave marker says must come to the pilot never buys
-  // a wounded retreat — the whole point of the commit is that the fight ends here.
-  const committed = !!(self && (self.swarmLastStand === true || (self.ai && self.ai.swarmLastStand === true)));
+  // S10 last-three commit / S11 last-few hunt: a hull the wave marker says must come to the
+  // pilot never buys a wounded retreat — the whole point of the commit is that the fight ends
+  // here.
+  const committed = !!(self && (self.swarmLastStand === true || self.swarmHunt === true
+    || (self.ai && (self.ai.swarmLastStand === true || self.ai.swarmHunt === true))));
   const wound = committed ? 1 : woundedSubsystemFraction(self);
   // Hysteresis: a repaired-above-exit hull re-arms its one fallback; until then the spent wound
   // cannot re-trigger, so a crippled hull fights hurt instead of flickering press/retreat.
@@ -1572,6 +1586,7 @@ function snapshot(record, target, directive, factionBehavior = null, self = null
       || directive.formation.breakReason === 'ambush_snare_prey'
       || directive.formation.breakReason === 'wanted_warrant_target'
       || directive.formation.breakReason === 'heist_pressure_target'
+      || directive.formation.breakReason === 'swarm_hunt_target'
       // X-02: the onboarding raid wing's 'onboarding_raid:' ATTACK_RUN is the same class of
       // authoritative singleton assignment — it must close on the player it is staged for, not
       // hold a formation anchor parked on the crippled crew leader ~370 WU short of the fire gate.
@@ -1859,6 +1874,9 @@ function snapshot(record, target, directive, factionBehavior = null, self = null
     turretEdge: record.turretEdge || 0,
     fireWindow: !!record.fireWindow,
     ramAuthorized: record.ramAuthorized === true,
+    // S11: the last-few hunt order (see update()). Surface-only; the maneuver layer turns it
+    // into the boost approach and the order's ACTIVITY remains the authoritative assignment.
+    hunt: record.swarmHunt === true,
     phaseChanged: !!target && record.phaseChangedTick === record.lastTick,
     formationLocked,
     maneuverTargetId,

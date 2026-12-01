@@ -69,6 +69,8 @@ import {
 import { SWARM_THREAT_MARK_SCALE } from '../data/swarmThreatMark.js';
 import { turretLossCount } from '../combat/turretSubsystems.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
+import { setEntityDoctrine } from '../ai/doctrine.js';
+import { requestActivityReclassify } from '../world/activityRuntime.js';
 
 export const SURVIVAL_WAVE_OWNER_PREFIX = 'survival-wave:';
 export const GAUNTLET_REGENT_FIGHT_ID = `gauntlet:w${WAVE_30_SYSTEM_EVENT.wave}`;
@@ -199,6 +201,16 @@ const SWARM_HALL_STRAGGLER_LEASH_WU = 450;
 // m6-active). Once the clock is spent they stop circling and commit to the pilot: a climax.
 const SWARM_LAST_STAND_MAX = 3;
 const SWARM_LAST_STAND_DOCTRINE = 'brawler_commit';
+// Last-few hunt. The Foundry hall is 5,200 WU across; a tail of one to three Wasps can sit
+// 1.8-2.4 km out behind a partition and turn the end of a round into a 20-40 s walk. When the
+// round is down to three non-boss hulls and none has been inside this range for six seconds of
+// sim time, they receive a real hunt order: close to their own engagement range at boost speed,
+// then fight. The boss is exempt (BOSS-UNSTICK-1 owns it). This is aggression, not a rubber
+// band — nothing is moved, only ordered.
+const SWARM_HUNT_MAX = 3;
+const SWARM_HUNT_RANGE_WU = 900;
+const SWARM_HUNT_QUIET_TICKS = 6 * 60;
+const SWARM_HUNT_REASON_PREFIX = 'swarm_hunt:';
 
 function playerIsAlive(state) {
   if (!state || state.playerId == null || !state.entities || typeof state.entities.get !== 'function') {
@@ -284,6 +296,7 @@ export const survivalWave = {
     this._sweepFlares();
     this._commitLastThree();
     this._commitStragglers();
+    this._commitHunt();
     this._commitLastStand();
     this._swarmPackCalls();
     this._tickCircuitObjective();
@@ -453,6 +466,9 @@ export const survivalWave = {
     this._requestedTotal = 0;
     this._resolved = 0;
     this._lastThreeAnnounced = false;
+    this._huntAnnounced = false;
+    this._huntQuietTicks = 0;
+    this._releaseHuntOrders();
     this._flares = [];
     this._waveStartedSimTime = this.state && Number.isFinite(this.state.simTime)
       ? this.state.simTime
@@ -1949,6 +1965,113 @@ export const survivalWave = {
       data.ai.swarmLastStand = true;
       if (member) member.strayTicks = 0;
     }
+  },
+
+  /**
+   * A carried survivor keeps its hull and its damage, but not last round's hunt order. The
+   * new round's own wave owner decides whether the tail hunts again; a stale aggressive stamp
+   * on every carried body would read as a grudge the player never earned.
+   */
+  _releaseHuntOrders() {
+    if (!this._cohort || this._cohort.size === 0) return;
+    const playerId = this.state && this.state.playerId != null ? this.state.playerId : null;
+    for (const [id, member] of this._cohort.entries()) {
+      const entity = this._resolveCohortEntity(id, member);
+      const data = entity && entity.data;
+      const ai = data && data.ai;
+      if (!ai || ai.swarmHunt !== true) continue;
+      ai.swarmHunt = false;
+      // The hunt's scheduled wake belonged to the old round; the new wave's stream owns
+      // arrivals and wakes from here.
+      delete ai.nextEventAtT;
+      if (data) delete data.nextEventAtT;
+      setEntityDoctrine(entity, {
+        activity: {
+          kind: 'attack_run',
+          reason: 'survival_pursuit',
+          targetId: playerId,
+          anchor: null,
+        },
+      });
+    }
+  },
+
+  /**
+   * S11 — the last few hostiles hunt the pilot. A round down to SWARM_HUNT_MAX or fewer
+   * non-boss hulls, none of which has been inside SWARM_HUNT_RANGE_WU for the quiet window,
+   * receives a real ATTACK_RUN order through the ordinary doctrine path and closes at boost
+   * speed. The order names the pilot and is an authoritative assignment, so no squad vote,
+   * morale fallback, egress beat or Enemy Mind waypoint can keep the hull parked across the
+   * hall. Bosses are exempt: their choreography belongs to BOSS-UNSTICK-1.
+   */
+  _commitHunt() {
+    if (!this._swarm || !this._cohort || this._cohort.size === 0) return;
+    const state = this.state;
+    if (!state || !state.entities || typeof state.entities.get !== 'function') return;
+    const player = state.entities.get(state.playerId);
+    if (!player || player.alive === false || !player.pos) return;
+    const range2 = SWARM_HUNT_RANGE_WU * SWARM_HUNT_RANGE_WU;
+    const rows = [];
+    let nearest2 = Infinity;
+    for (const [id, member] of this._cohort.entries()) {
+      if (this._isBossHull(id, member)) continue;
+      if (!this._isCohortMemberActionable(id, member)) continue;
+      const entity = this._resolveCohortEntity(id, member);
+      if (!entity || !entity.pos) continue;
+      rows.push([id, member, entity]);
+      const dx = entity.pos.x - player.pos.x;
+      const dz = entity.pos.z - player.pos.z;
+      const distance2 = dx * dx + dz * dz;
+      if (distance2 < nearest2) nearest2 = distance2;
+    }
+    // A round still holding more than the tail, or already in contact, resets the quiet clock:
+    // the six seconds only begin once the last few are actually alone and out of reach.
+    if (rows.length === 0 || rows.length > SWARM_HUNT_MAX || nearest2 <= range2) {
+      this._huntQuietTicks = 0;
+      return;
+    }
+    this._huntQuietTicks = (this._huntQuietTicks || 0) + 1;
+    if (this._huntQuietTicks < SWARM_HUNT_QUIET_TICKS) return;
+    const ids = [];
+    for (const [id, member, entity] of rows) {
+      const data = entity.data || (entity.data = {});
+      const ai = data.ai || (data.ai = {});
+      if (ai.swarmHunt !== true) {
+        ai.swarmHunt = true;
+        // A far hull is shelved out of the AI owner view (the same reason it drifts: no think
+        // reaches it). The hunt order is a scheduled wake at this sim instant, so the next
+        // classify admits the body and the stack can fly the boost approach.
+        const wakeAt = Number.isFinite(state.simTime) ? state.simTime : Math.max(0, this._cursor / 60);
+        ai.nextEventAtT = wakeAt;
+        if (data) data.nextEventAtT = wakeAt;
+        setEntityDoctrine(entity, {
+          activity: {
+            kind: 'attack_run',
+            reason: `${SWARM_HUNT_REASON_PREFIX}${this._wave}`,
+            targetId: state.playerId,
+            anchor: null,
+            startedTick: this._cursor,
+          },
+        });
+        requestActivityReclassify(state, entity);
+        if (member) member.strayTicks = 0;
+      }
+      ids.push(id);
+    }
+    if (!this._huntAnnounced) {
+      this._huntAnnounced = true;
+      // One pulse for the off-screen arrows: the pilot learns the tail is coming before it
+      // re-enters the frame. Presentation only; no order depends on this receipt.
+      this._emit('swarm:hunt', { wave: this._wave, ids, tick: this._cursor });
+    }
+  },
+
+  _isBossHull(id, member) {
+    if (this._bossIds && this._bossIds.has(id)) return true;
+    const entity = this._resolveCohortEntity(id, member);
+    const data = entity && entity.data;
+    return !!(data && (data.isBoss === true || data.bossId != null
+      || data.missionTag === 'capital_boss' || data.bossDressing != null));
   },
 
   _commitStragglers() {

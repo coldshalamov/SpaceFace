@@ -68,6 +68,11 @@ const SURFACE_DECEL = 70;
 const SURFACE_MARGIN_WU = 10;
 const FIRE_RECHECK_TICKS = 6;
 const HAZARD_CLEARANCE = 22;
+// S11 last-few hunt: outside its own ring the hull stops orbiting and flies at the player.
+// The request flags boost, so the physics ceiling is the hull's real boosted top speed; this
+// multiplier is only the desired-velocity line the controller tracks.
+const HUNT_SPEED_MULT = 1.75;
+const HUNT_APPROACH_PAD_WU = 80;
 // A box obstacle's nearest surface point is steered round as a small disc of this radius.
 const BOX_SURFACE_RADIUS = 4;
 const TTC_BRAKE_S = 1.5;
@@ -456,6 +461,16 @@ export class PackBrain {
     const age = tick - rec.phaseTick;
     const cruise = arch.speed;
     const strikeSpeed = cruise * arch.strikeSpeedMult;
+    // S11: the wave owner's last-few hunt order. Outside the hull's own ring it gives up the
+    // role script's orbit/recover geometry and flies the pilot down at boost speed; inside the
+    // ring it resumes the ordinary approach -> tell -> strike cycle. A hunted hull never buys
+    // the wounded fallback retreat.
+    const hunting = ai.swarmHunt === true;
+    const huntRangeWU = Math.max(80, finite(arch.ringWU, 210));
+    const huntingApproach = hunting && dist > huntRangeWU + HUNT_APPROACH_PAD_WU;
+    if (hunting && huntingApproach && rec.phase !== PACK_PHASE.APPROACH) {
+      this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
+    }
     // Lead pursuit: where the player will be when we get there.
     const leadT = clamp(dist / Math.max(60, cruise), 0, 1.6);
     const predX = px + pvx * leadT; const predZ = pz + pvz * leadT;
@@ -472,7 +487,8 @@ export class PackBrain {
       this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
     }
     // Wounded fallback: below 30 % hull a pack hull breaks off once and runs a recovery leg.
-    if (arch.attack !== 'ram_fuse' && e.hullMax > 0 && e.hull > 0
+    // A hunted hull does not: the order exists to end the round, not to kite it.
+    if (!hunting && arch.attack !== 'ram_fuse' && e.hullMax > 0 && e.hull > 0
       && e.hull / e.hullMax <= WOUNDED_FALLBACK_HULL_FRAC && !rec.woundedFallbackDone) {
       rec.woundedFallbackDone = true;
       rec.woundedFallbackUntil = tick + WOUNDED_FALLBACK_TICKS;
@@ -544,7 +560,14 @@ export class PackBrain {
     const fs = this.flightSum;
     const hasFlight = f != null && f >= 0 && fs[f * 5 + 4] > 1;
     let goalX = 0; let goalZ = 0;
-    if (searching) {
+    if (huntingApproach) {
+      // Straight at the pilot (the closed level's route check below still owns partitions).
+      const gx = px - ex; const gz = pz - ez;
+      const gl = Math.sqrt(gx * gx + gz * gz) || 1;
+      goalX = gx / gl; goalZ = gz / gl;
+      writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.05);
+      speed = cruise * HUNT_SPEED_MULT;
+    } else if (searching) {
       // A visible search, never a freeze: close on the last known position, then spread around
       // it on a per-hull ring that sweeps (hash-phased, side-signed), widening after the first
       // AWARENESS_SEARCH_S so a pack that missed fans out across the area.
@@ -626,12 +649,13 @@ export class PackBrain {
       clearMap(interest);
       goalX = rx / rl; goalZ = rz / rl;
       writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.2);
-      speed = cruise;
+      speed = huntingApproach ? cruise * HUNT_SPEED_MULT : cruise;
       aim = false;
       routed = true;
     }
-    // Flight flow and cohesion as interest terms: the river's shape.
-    if (!routed && hasFlight && rec.phase !== PACK_PHASE.STRIKE) {
+    // Flight flow and cohesion as interest terms: the river's shape. A hunt approach is a
+    // direct line and must not be bent by the flight's old orbit.
+    if (!routed && !huntingApproach && hasFlight && rec.phase !== PACK_PHASE.STRIKE) {
       const fvx = fs[f * 5 + 2]; const fvz = fs[f * 5 + 3];
       const fl = Math.sqrt(fvx * fvx + fvz * fvz);
       if (fl > 15) addInterest(interest, fvx / fl, fvz / fl, w.flow * 0.6);
@@ -730,13 +754,14 @@ export class PackBrain {
     // gentle-touch speed at contact. A light hull that meets a wall faster than ~30 WU/s
     // crumples (impulseKernel TERRAIN_CRUMPLE_LAW), so competent pilots never arrive faster.
     let brakeForSurface = false;
+    const governorTop = huntingApproach ? cruise * HUNT_SPEED_MULT : cruise;
     for (let k = 0; k < rec.hzCount; k++) {
       let nx = rec.hz[k * 3] - ex; let nz = rec.hz[k * 3 + 1] - ez;
       const nd = Math.sqrt(nx * nx + nz * nz) || 1;
       nx /= nd; nz /= nd;
       const gap = nd - rec.hz[k * 3 + 2] - radius;
       if (gap > SURFACE_WATCH_WU) continue;
-      const allowed = Math.min(cruise, SURFACE_TOUCH_SPEED
+      const allowed = Math.min(governorTop, SURFACE_TOUCH_SPEED
         + Math.sqrt(2 * SURFACE_DECEL * Math.max(0, gap - SURFACE_MARGIN_WU)));
       const want = vdx * nx + vdz * nz;
       if (want > allowed) { vdx -= (want - allowed) * nx; vdz -= (want - allowed) * nz; }
@@ -753,7 +778,9 @@ export class PackBrain {
       if (faceX * faceX + faceZ * faceZ < 100) { faceX = toPx; faceZ = toPz; }
     }
     this._motor(rec, tick, e, rot, evx, evz, vdx, vdz, Math.atan2(faceZ, faceX),
-      rec.phase === PACK_PHASE.STRIKE || tick < rec.dodgeUntil, cruise);
+      rec.phase === PACK_PHASE.STRIKE || tick < rec.dodgeUntil,
+      huntingApproach ? cruise * HUNT_SPEED_MULT : cruise,
+      huntingApproach);
 
     // ---- fire: the shared gate decides every shot -------------------------------------------
     // The full gate (authority, lead, friendly lane, optic lane, line of sight) is the costly
@@ -920,7 +947,7 @@ export class PackBrain {
     rec.dodgeArmTick = -1;
   }
 
-  _motor(rec, tick, e, rot, evx, evz, vdx, vdz, face, fast, cruise) {
+  _motor(rec, tick, e, rot, evx, evz, vdx, vdz, face, fast, cruise, boost = false) {
     const gap = Math.max(1, tick - rec.lastRotTick);
     const wy = wrapAngle(rot - rec.lastRot) / (gap / 60);
     rec.lastRot = rot; rec.lastRotTick = tick;
@@ -944,10 +971,11 @@ export class PackBrain {
       kind: fast ? ManeuverKind.INTERCEPT : ManeuverKind.ORBIT,
       forceLocal: { forward: rec.smF, right: rec.smR },
       torqueYaw: rec.smT,
+      boost,
       brake: speed > cruise * 1.45 || rec.brakeForSurface === true,
       targetHeading: face,
       horizonTicks: 30,
-      reason: 'pack_context_steering',
+      reason: boost ? 'pack_hunt' : 'pack_context_steering',
     });
   }
 }

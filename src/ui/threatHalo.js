@@ -570,6 +570,15 @@ function setOpacity(el, opacity) {
   el.style.opacity = next;
 }
 
+// S11 hunt pulse: a one-shot class on the slot. Cached so the overlay's ordinary passes do no
+// classList work unless the pulse actually starts or ends.
+function setHuntPulse(el, active) {
+  const next = active === true;
+  if (el._sfHuntPulse === next) return;
+  el._sfHuntPulse = next;
+  el.classList.toggle('sf-threat-halo__slot--hunt', next);
+}
+
 // Quantized numeric early-out: settled chevrons rebuilt translate3d every overlay tick
 // just to strcmp _sfTransform. Cache tenths-of-a-px so a still cue skips toFixed + template.
 // Picture unchanged (same toFixed(1) rounding).
@@ -694,6 +703,10 @@ export function createThreatHalo(root, busOrOpts) {
   const telegraphCues = [];
   let busUnsub = null;
   let phaseUnsub = null;
+  let huntUnsub = null;
+  // S11: entities the wave owner ordered to hunt. The edge arrow pulses once (a 900 ms
+  // one-shot class); the map entry expires on its own so a recycled slot never inherits it.
+  const huntPulseUntil = new Map();
   // Entity id → latch. Parallel hostile arrays are sorted; the label stays with the id.
   const tetherCutLatches = new Map();
   const tetherPhaseById = new Map();
@@ -1104,6 +1117,15 @@ export function createThreatHalo(root, busOrOpts) {
       const tick = payload && Number.isInteger(payload.tick) ? payload.tick : haloTick;
       noteTetherPhase(payload, tick);
       dropDetonatorCueOnDisarm(payload);
+    }, { committedPresentation: true });
+    // S11: the last few hostiles receive their hunt order. Pulse each named off-screen arrow
+    // once — the pilot learns the tail is burning in before it re-enters the frame. The class
+    // is removed by applySlots after the window; reduced-motion CSS holds it steady instead.
+    huntUnsub = bus.on('swarm:hunt', (payload) => {
+      const ids = payload && Array.isArray(payload.ids) ? payload.ids : [];
+      if (!ids.length) return;
+      const until = performance.now() + 900;
+      for (const id of ids) huntPulseUntil.set(id, until);
     }, { committedPresentation: true });
   }
 
@@ -1806,11 +1828,16 @@ export function createThreatHalo(root, busOrOpts) {
           continue;
         }
         clearSlotTelegraph(slot);
+        setHuntPulse(slot, false);
         setDisplay(slot, false);
         continue;
       }
       slot._sfShownAt = publicationAt;
       setDisplay(slot, true, 'block');
+      const huntUntil = huntPulseUntil.get(hostileId[i]);
+      const huntPulsing = huntUntil != null && publicationAt < huntUntil;
+      if (huntUntil != null && !huntPulsing) huntPulseUntil.delete(hostileId[i]);
+      setHuntPulse(slot, huntPulsing);
       setEdge(slot, placement.edge);
       setHudTransform(slot, placement.x, placement.y);
       if (slot._sfAttackerChev && slot._sfAttackerChev.style) {
@@ -1954,9 +1981,14 @@ export function createThreatHalo(root, busOrOpts) {
         phaseUnsub();
         phaseUnsub = null;
       }
+      if (typeof huntUnsub === 'function') {
+        huntUnsub();
+        huntUnsub = null;
+      }
       tetherCutLatches.clear();
       tetherPhaseById.clear();
       telegraphCues.length = 0;
+      huntPulseUntil.clear();
       if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
     },
   };

@@ -1,0 +1,203 @@
+// S11 — the last few hostiles hunt the pilot.
+//
+// The Foundry hall is 5,200 WU across; a round can end with one to three Wasps parked behind a
+// partition 1.8-2.4 km out, turning the finish into a 20-40 s walk. The wave owner gives the tail
+// a real ATTACK_RUN order once the round is down to three non-boss hulls and none has been within
+// 900 WU for six seconds of sim time. The order closes at boost speed and then fights. The boss
+// is exempt (BOSS-UNSTICK-1 owns its choreography).
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { createRunState } from '../src/core/runState.js';
+import { createSimulation } from '../src/core/sim.js';
+import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { survivalWave } from '../src/systems/survivalWave.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { aiPorts } from '../src/systems/aiPorts.js';
+import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
+import { actions } from '../src/systems/actions.js';
+import { weapons } from '../src/systems/weapons.js';
+import { flightV3 } from '../src/systems/flightV3.js';
+import { combat } from '../src/systems/combat.js';
+
+const DT = 1 / 60;
+const SEED = 4242;
+
+function rosterEntity(state, id, { x, z, boss = false } = {}) {
+  const entity = {
+    id, type: 'ship', alive: true, team: 2, radius: 12, mass: 16, hull: 55, hullMax: 55,
+    pos: { x, z }, vel: { x: 0, z: 0 }, data: {
+      runCohort: 'survival', isBoss: boss, ai: {}, combat: {},
+    },
+  };
+  state.entities.set(id, entity);
+  state.entityList.push(entity);
+  return entity;
+}
+
+function huntOwner(state, bus, cohort) {
+  const owner = Object.create(survivalWave);
+  owner.state = state;
+  owner.bus = bus;
+  owner._wave = 4;
+  owner._cursor = 0;
+  owner._swarm = { killTarget: 2 };
+  owner._bossIds = new Set();
+  owner._cohort = new Map();
+  owner._huntAnnounced = false;
+  owner._huntQuietTicks = 0;
+  for (const entity of cohort) {
+    owner._cohort.set(entity.id, { role: 'member', entity });
+    if (entity.data.isBoss === true) owner._bossIds.add(entity.id);
+  }
+  return owner;
+}
+
+test('the hunt order waits for the quiet window, exempts the boss, and fires once', () => {
+  const state = createGameState(SEED);
+  const bus = createBus();
+  const events = [];
+  const emit = bus.emit.bind(bus);
+  bus.emit = (event, payload) => { events.push({ event, payload }); emit(event, payload); };
+  const player = rosterEntity(state, state.nextEntityId++, { x: 0, z: 0 });
+  state.playerId = player.id;
+  const a = rosterEntity(state, state.nextEntityId++, { x: 2400, z: 0 });
+  const b = rosterEntity(state, state.nextEntityId++, { x: -1400, z: 1400 });
+  const boss = rosterEntity(state, state.nextEntityId++, { x: 0, z: -2400, boss: true });
+  const owner = huntOwner(state, bus, [a, b, boss]);
+  for (let t = 0; t < 6 * 60 - 1; t++) {
+    state.simTime += DT;
+    state.tick += 1;
+    owner._cursor = state.tick;
+    owner._commitHunt();
+  }
+  assert.equal(events.filter((e) => e.event === 'swarm:hunt').length, 0,
+    'the order must wait the full six seconds of quiet');
+  for (let t = 0; t < 2; t++) {
+    state.simTime += DT;
+    state.tick += 1;
+    owner._cursor = state.tick;
+    owner._commitHunt();
+  }
+  const calls = events.filter((e) => e.event === 'swarm:hunt');
+  assert.equal(calls.length, 1, 'the hunt receipt fires once for the round');
+  assert.deepEqual(calls[0].payload.ids.slice().sort(), [a.id, b.id].sort(),
+    'both remaining hostiles are named, the boss is not');
+  for (const entity of [a, b]) {
+    assert.equal(entity.data.ai.swarmHunt, true, 'the tail carries the hunt order');
+    assert.equal(entity.data.ai.activity.kind, 'attack_run');
+    assert.equal(entity.data.ai.activity.reason, 'swarm_hunt:4');
+    assert.equal(entity.data.ai.activity.targetId, player.id, 'the order names the pilot');
+  }
+  assert.notEqual(boss.data.ai.swarmHunt, true, 'the boss keeps its own choreography');
+  // A later pass cannot re-announce the same hunt.
+  for (let t = 0; t < 30; t++) {
+    state.simTime += DT;
+    state.tick += 1;
+    owner._cursor = state.tick;
+    owner._commitHunt();
+  }
+  assert.equal(events.filter((e) => e.event === 'swarm:hunt').length, 1,
+    'the arrow pulse is a single receipt per round');
+});
+
+test('two hostiles at 2.4 km hunted by the idle pilot close inside 900 WU in 10 s and open fire', async () => {
+  const sim = createSimulation({
+    seed: SEED,
+    systems: [combat, createTacticalAISystem(), actions, flightV3, weapons, aiPorts],
+    updateOrder: [],
+  });
+  const native = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT });
+  sim.helpers.combatPhysics = native;
+  try {
+    const state = sim.state;
+    state.mode = 'flight';
+    state.run = Object.assign(
+      createRunState({ kind: 'survival', ruleset: 'swarm', seed: SEED }),
+      { wave: 4, phase: 'active' },
+    );
+    state.physicsRuntime = { diagnostics: { backend: 'rapier-dynamic', sg02Ready: true } };
+    const player = sim.spawn({
+      type: 'ship', isPlayer: true, team: 0, pos: { x: 0, z: 0 },
+      radius: 8, mass: 100, hull: 100, hullMax: 100, collides: true,
+      physicsBody: { schemaVersion: 1, dynamic: true, shape: 'ball', radius: 8, mass: 100, inertiaY: 3200 },
+    });
+    state.playerId = player.id;
+    const bearings = [[1, 0], [-0.6, 0.8]];
+    const tail = bearings.map(([ux, uz]) => {
+      const spec = makeEnemySpawnSpec('wasp_swarmer', 1, { x: ux * 2400, z: uz * 2400 }, {});
+      const e = sim.spawn(spec);
+      e.data = e.data || {};
+      e.data.runCohort = 'survival';
+      e.data.ai = e.data.ai || {};
+      // The cohort admission block from waveMaterialization, verbatim where it matters.
+      e.data.ai.spawnContext = 'encounter';
+      e.data.ai.forcePlayerTarget = true;
+      e.data.ai.huntPlayer = true;
+      e.data.ai.moraleImmune = true;
+      e.data.ai.surrenderImmune = true;
+      e.data.ai.activity = { kind: 'attack_run', reason: 'survival_pursuit', targetId: player.id, anchor: null };
+      // A wave cohort always arrives with a wing id (waveMaterialization); without one the
+      // tactical stack has no squad to put the pair in and a fixture-only fallback flies them.
+      e.data.ai.wingId = 'swarm:4:test';
+      e.data.combat = { targetId: player.id };
+      e.data.ai.lawful = false;
+      e.data.ai.roe = 'weapons_free';
+      e.data.ai.motive = 'arena_contract';
+      e.data.ai.engagementTrigger = 'authorized_hostile_spawn';
+      e.data.ai.combatDoctrineId = 'pack_pursuit';
+      return e;
+    });
+    const owner = huntOwner(state, sim.bus, tail);
+    native.syncFromEntities(state.entityList);
+    state.input.actions = {};
+    state.input.aimAngle = 0;
+    state.input.fire = false;
+    const tai = sim.registry.get('tacticalAI');
+    const fly = sim.registry.get(flightV3.name);
+    const ports = sim.registry.get('aiPorts');
+    const act = sim.registry.get('actions');
+    let huntAt = null;
+    let withinAt = null;
+    let maxSpeed = 0;
+    const fired = new Set();
+    const start = state.simTime;
+    for (let t = 0; t < 30 * 60; t++) {
+      state.simTime += DT;
+      state.tick += 1;
+      state.spatialHash.rebuild(state.entityList);
+      owner._cursor = state.tick;
+      // The wave owner runs before the AI thinks, exactly as the fixed-step update runs.
+      owner._commitHunt();
+      if (huntAt == null && owner._huntAnnounced) huntAt = state.simTime;
+      tai.update(DT, state);
+      act.update(DT, state);
+      fly.update(DT, state);
+      ports.update(DT, state);
+      native.step(DT, state.tick);
+      let allInside = true;
+      for (const e of tail) {
+        const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+        if (d >= 900) allInside = false;
+        const speed = Math.hypot(e.vel.x || 0, e.vel.z || 0);
+        if (speed > maxSpeed) maxSpeed = speed;
+        if (e.data.intent && e.data.intent.fire === true) fired.add(e.id);
+      }
+      if (huntAt != null && allInside && withinAt == null) withinAt = state.simTime - huntAt;
+      if (huntAt != null && state.simTime - huntAt > 22) break;
+    }
+    assert.ok(huntAt != null, 'the idle pilot was alone long enough for the hunt order');
+    assert.ok(withinAt != null && withinAt <= 10,
+      `both hostiles must be inside 900 WU within 10 s of the hunt (${withinAt == null ? 'never' : withinAt.toFixed(2) + ' s'})`);
+    assert.ok(maxSpeed > 150,
+      `the hunt closes at boost speed, not cruise (max ${maxSpeed.toFixed(1)} WU/s)`);
+    assert.deepEqual([...fired].sort(), tail.map((e) => e.id).sort(),
+      'both hunted hulls open fire once they arrive');
+    assert.ok(state.simTime - start < 30, 'the whole chase stays inside half a minute');
+  } finally {
+    sim.dispose();
+  }
+});

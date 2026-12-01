@@ -226,6 +226,11 @@ const DEFAULTS = Object.freeze({
   interceptSpeed: MANEUVER_SPEED_CAPS.interceptSpeed,
   retreatSpeed: MANEUVER_SPEED_CAPS.retreatSpeed,
   escapeSpeed: MANEUVER_SPEED_CAPS.escapeSpeed,
+  // S11: the last-few hunt is a boosted pursuit, not a faster cruise. The hull still flies
+  // (no teleport); this is the closing budget the plan asks for while it is outside its own
+  // engagement range. Physical propulsion still caps the request (the request sets boost, so a
+  // Wasp's own boost ceiling is what it can actually reach).
+  huntSpeed: 175,
   clearDeadlockSpeed: 104,
   maxOrbitClosingSpeed: 24,
   // SF-2b (#4): the 24 WU/s orbit closing cap is a ring-keeping brake. Applied to a hull far
@@ -381,6 +386,13 @@ export class ManeuverPlanner {
       : contactIndex
         ? contactIndex.target
         : findContactById(contacts, intent.targetId, this.workCounters);
+    // S11: a hunt order closes at boost speed until the hull is inside its own engagement range.
+    // The order does not change what the doctrine does once it arrives — only the approach leg.
+    const huntRange = Number.isFinite(intent.huntRange) && intent.huntRange >= 0
+      ? intent.huntRange
+      : (Number.isFinite(intent.preferredRange) ? intent.preferredRange : 140);
+    const huntClosing = !!(intent.hunt === true && target && target.pos
+      && distance2(selfPose.pos, target.pos) > huntRange + 120);
     const contactSource = contactIndex || { ships: contacts, tethers: contacts, obstacles: contacts };
     // Two unequal hulls holding one slot behind a narrow gap queue by hull clearance.
     // A wide gap or a solo hull keeps the shared slot. collisionRadius is never written.
@@ -443,6 +455,12 @@ export class ManeuverPlanner {
       if (disruption.phase === 'regroup') cap = Math.min(cap, this.config.patrolSpeed * (hullScale && hullScale.speed > 0 ? hullScale.speed : 1));
       desired = commitPoint(selfPose, intent.formationSlot, cap, intent.formationVelocity);
       desired = separateDesiredFromFriends(desired, selfPose, contactSource.ships, 72);
+    } else if (huntClosing) {
+      // A hunt order is a real boost pursuit: solve the intercept at the hunt budget and let
+      // the envelope/boost below carry it. The normal doctrine resumes inside engagement range.
+      const scale = hullScale && hullScale.speed > 0 ? hullScale.speed : 1;
+      desired = intercept(selfPose, target, this.config.interceptHorizonTicks, 0,
+        this.config.huntSpeed * scale, this.config, intent);
     } else if (mustRejoin) {
       desired = trackPoint(selfPose, predictFormationSlot(intent, this.config.formationPredictionTicks), intent.formationVelocity, 1);
     } else {
@@ -456,8 +474,9 @@ export class ManeuverPlanner {
       if (goal && Number.isFinite(goal.x) && Number.isFinite(goal.z)
         && this.config.levelRoute(selfPose.pos.x, selfPose.pos.z, goal.x, goal.z, this.routeScratch)) {
         const scale = hullScale && hullScale.speed > 0 ? hullScale.speed : 1;
+        const routeSpeed = huntClosing ? this.config.huntSpeed : this.config.interceptSpeed;
         desired = {
-          ...commitPoint(selfPose, { x: this.routeScratch.x, z: this.routeScratch.z }, this.config.interceptSpeed * scale, ZERO_VEL, true),
+          ...commitPoint(selfPose, { x: this.routeScratch.x, z: this.routeScratch.z }, routeSpeed * scale, ZERO_VEL, true),
           levelRoute: true,
         };
       }
@@ -551,7 +570,7 @@ export class ManeuverPlanner {
       desired.obstacleAvoidance = false;
     }
 
-    let kind = mustRejoin ? ManeuverKind.FORMATION : intent.kind;
+    let kind = huntClosing ? ManeuverKind.INTERCEPT : (mustRejoin ? ManeuverKind.FORMATION : intent.kind);
     let reason = mustRejoin ? 'formation_bound_exceeded' : intent.reason || 'action_intent';
     if (disruption.phase === 'recover') {
       kind = ManeuverKind.HOLD;
@@ -587,6 +606,7 @@ export class ManeuverPlanner {
       if (reversing) {
         const exempt = desired.obstacleAvoidance === true
           || reflex != null
+          || huntClosing
           || kind === ManeuverKind.RETREAT
           || kind === ManeuverKind.ESCAPE_TETHER
           || kind === ManeuverKind.CLEAR_DEADLOCK;
@@ -642,6 +662,13 @@ export class ManeuverPlanner {
     if (choreo && !choreo.coast) {
       const frac = Number.isFinite(choreo.speedFraction) ? choreo.speedFraction : 0.8;
       envelope.maxSpeed = this.config.interceptSpeed * (hullScale && hullScale.speed > 0 ? hullScale.speed : 1) * frac;
+    }
+    if (huntClosing) {
+      // The hunt order owns the closing budget: boost speed, still inside the hull's own
+      // physical limit. The temperament scaling below keeps each pilot's appetite intact.
+      const scale = hullScale && hullScale.speed > 0 ? hullScale.speed : 1;
+      envelope.maxSpeed = this.config.huntSpeed * scale;
+      envelope.maxClosingSpeed = envelope.maxSpeed * 1.5;
     }
     if (!choreo) {
       // Verve is the pilot's speed appetite; reflex bursts and hot plates gate it further.
@@ -758,6 +785,7 @@ export class ManeuverPlanner {
 
     const boostWanted = ((kind === ManeuverKind.RETREAT || kind === ManeuverKind.ESCAPE_TETHER || kind === ManeuverKind.CLEAR_DEADLOCK) &&
       speed < envelope.maxSpeed * 0.85 && Math.abs(angleError) < 0.78)
+      || (huntClosing && speed < envelope.maxSpeed * 0.95 && Math.abs(angleError) < 0.62)
       || (reflex != null && reflex.boost === true && Math.abs(angleError) < 0.9);
     const boost = boostWanted && !desired.obstacleAvoidance && !desired.obstacleBrake
       && !(reflex && reflex.simmer) && !disruption.active
