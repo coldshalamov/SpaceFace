@@ -460,7 +460,7 @@ export const physics = {
     gate.mix = knownMix !== null
       ? knownMix
       : (layers && Array.isArray(layers.dynamics)
-        ? dynamicMembershipMix(hash && hash.cell, layers.dynamics)
+        ? dynamicMembershipMix(hash, layers.dynamics)
         : 0);
   },
 
@@ -1922,7 +1922,13 @@ export const physics = {
       && Array.isArray(index.spatialStatics) && Array.isArray(index.spatialDynamics));
     this._projectileBroadphaseReady = ready;
     if (!ready) return;
-    if (!this._projectileBroadphase) this._projectileBroadphase = new SpatialHash(64);
+    const mainHash = state.spatialHash;
+    if (!this._projectileBroadphase) {
+      this._projectileBroadphase = mainHash && mainHash.cell === 64 && typeof mainHash.createView === 'function'
+        ? mainHash.createView() : new SpatialHash(64);
+    } else if (typeof this._projectileBroadphase.shareStorage === 'function') {
+      this._projectileBroadphase.shareStorage(mainHash);
+    }
     // Solid dressing rows join the sweep so rounds stop on the hulls the player sees.
     const staticLayer = dressingStaticLayerFor(state, index.spatialStatics, index.spatialStaticVersion || 0);
     const dynamics = index.spatialDynamics;
@@ -1943,7 +1949,7 @@ export const physics = {
       && gate.source === dynamics
       && gate.members === members
       && (indexVersion == null || indexVersion === gate.indexVersion);
-    const mix = dynamicMembershipMix(this._projectileBroadphase.cell, dynamics);
+    const mix = dynamicMembershipMix(this._projectileBroadphase, dynamics);
     if (canSkip && gate.mix === mix) return;
     this._projectileBroadphase.rebuildLayers(
       staticLayer.statics,
@@ -2577,9 +2583,11 @@ function entityIndexGateVersion(state) {
  * member swap still perturbs it). Pure integer math — identical inputs give an identical
  * flag on every host and every backend.
  */
-function dynamicMembershipMix(cell, dynamics) {
+function dynamicMembershipMix(hash, dynamics) {
+  const cell = hash && hash.cell;
   const c = Number.isFinite(cell) && cell > 0 ? cell : 64;
   const invC = ((c | 0) === c && (c & (c - 1)) === 0) ? (1 / c) : 0;
+  const sharedGeometry = hash && hash.cell === c && typeof hash._geometrySpan === 'function';
   let mix = dynamics.length | 0;
   for (let i = 0; i < dynamics.length; i++) {
     const e = dynamics[i];
@@ -2587,13 +2595,14 @@ function dynamicMembershipMix(cell, dynamics) {
       mix = Math.imul(mix ^ 0x5bd1e995, 16777619) | 0;
       continue;
     }
-    const r = e.radius || 0;
+    const span = sharedGeometry ? hash._geometrySpan(e) : null;
+    const r = span ? span.r : (e.radius || 0);
     const px = e.pos.x;
     const pz = e.pos.z;
-    const x0 = invC ? Math.floor((px - r) * invC) : Math.floor((px - r) / c);
-    const x1 = invC ? Math.floor((px + r) * invC) : Math.floor((px + r) / c);
-    const z0 = invC ? Math.floor((pz - r) * invC) : Math.floor((pz - r) / c);
-    const z1 = invC ? Math.floor((pz + r) * invC) : Math.floor((pz + r) / c);
+    const x0 = span ? span.x0 : (invC ? Math.floor((px - r) * invC) : Math.floor((px - r) / c));
+    const x1 = span ? span.x1 : (invC ? Math.floor((px + r) * invC) : Math.floor((px + r) / c));
+    const z0 = span ? span.z0 : (invC ? Math.floor((pz - r) * invC) : Math.floor((pz - r) / c));
+    const z1 = span ? span.z1 : (invC ? Math.floor((pz + r) * invC) : Math.floor((pz + r) / c));
     mix = Math.imul(mix ^ (
       Math.imul(x0, 73856093) ^ Math.imul(x1, 19349663)
       ^ Math.imul(z0, 83492791) ^ Math.imul(z1, -1640531527)
@@ -2626,7 +2635,7 @@ function checkDynamicSpatialHashGate(state) {
   if (indexVersion != null && indexVersion !== gate.indexVersion) return out;
   const members = hash._dynamicMembers ? hash._dynamicMembers.size : 0;
   if (members !== gate.members) return out;
-  const mix = dynamicMembershipMix(hash.cell, layers.dynamics);
+  const mix = dynamicMembershipMix(hash, layers.dynamics);
   out.mix = mix;
   out.rebuild = mix !== gate.mix;
   return out;

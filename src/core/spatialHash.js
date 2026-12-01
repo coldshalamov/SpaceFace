@@ -2,6 +2,8 @@
 // Static colliders live in a cached layer; dynamic bodies use incremental membership so only
 // entities that cross cells / change radius / spawn / die are removed and reinserted.
 
+import { SpatialGridStorage } from './spatialGridStorage.js';
+
 const QUERY_KEY_CELL_RANGE = 4096;
 const QUERY_KEY_CELL_OFFSET = QUERY_KEY_CELL_RANGE / 2;
 
@@ -20,15 +22,16 @@ function queryFootprintKey(x0, x1, z0, z1, scanActive) {
 }
 
 export class SpatialHash {
-  constructor(cell = 64) {
+  constructor(cell = 64, storage = null) {
     this.cell = cell;
     // Exact inverse for power-of-2 cell sizes (e.g. 64 => 1/64 = 0.015625 is bit-identical to / 64).
     this._invCell = (cell > 0 && (cell | 0) === cell && (cell & (cell - 1)) === 0) ? (1 / cell) : 0;
-    this.buckets = new Map(); // dynamic/full layer: cx -> Map<cz, Entity[]>
+    this._storage = storage || new SpatialGridStorage(cell);
+    this.buckets = this._storage.createLayer(); // dynamic/full ordered view
     this._activeBuckets = [];
     this._activeCellX = [];
     this._activeCellZ = [];
-    this._staticBuckets = new Map();
+    this._staticBuckets = this._storage.createLayer();
     this._staticActiveBuckets = [];
     this._staticActiveCellX = [];
     this._staticActiveCellZ = [];
@@ -107,6 +110,39 @@ export class SpatialHash {
     };
   }
 
+  createView() {
+    return new SpatialHash(this.cell, this._storage);
+  }
+
+  // Physics can outlive a GameState/hash replacement. Move the same bucket arrays into
+  // the new coordinate table without resetting either view's historical insertion order,
+  // accepted spans, gate, or query caches. Clearing one view never clears another view.
+  shareStorage(hash) {
+    if (!hash || hash.cell !== this.cell || !hash._storage || hash._storage === this._storage) return;
+    const dynamic = hash._storage.createLayer();
+    const statics = hash._storage.createLayer();
+    this._moveLayer(dynamic, this._activeBuckets, this._activeCellX, this._activeCellZ);
+    this._moveLayer(statics, this._staticActiveBuckets, this._staticActiveCellX, this._staticActiveCellZ);
+    this._storage.releaseLayer(this.buckets);
+    this._storage.releaseLayer(this._staticBuckets);
+    this._storage = hash._storage;
+    this.buckets = dynamic;
+    this._staticBuckets = statics;
+  }
+
+  _moveLayer(layer, buckets, cellX, cellZ) {
+    for (let i = 0; i < buckets.length; i++) {
+      const bucket = buckets[i];
+      if (bucket.length === 0) continue;
+      const row = layer.get(cellX[i]) || layer.createRow(cellX[i]);
+      row.set(cellZ[i], bucket);
+    }
+  }
+
+  _geometrySpan(entity) {
+    return this._storage.spanFor(entity);
+  }
+
   clear() {
     this._clearDynamicLayer();
     this._clearStaticLayer();
@@ -140,13 +176,11 @@ export class SpatialHash {
   }
 
   _insertInto(buckets, activeBuckets, activeCellX, activeCellZ, e) {
-    const c = this.cell;
-    const r = e.radius || 0;
-    const x0 = Math.floor((e.pos.x - r) / c), x1 = Math.floor((e.pos.x + r) / c);
-    const z0 = Math.floor((e.pos.z - r) / c), z1 = Math.floor((e.pos.z + r) / c);
+    const span = this._geometrySpan(e);
+    const x0 = span.x0, x1 = span.x1, z0 = span.z0, z1 = span.z1;
     for (let cx = x0; cx <= x1; cx++) {
       let row = buckets.get(cx);
-      if (!row) { row = new Map(); buckets.set(cx, row); }
+      if (!row) row = buckets.createRow(cx);
       for (let cz = z0; cz <= z1; cz++) {
         let b = row.get(cz);
         if (!b) { b = []; row.set(cz, b); }
@@ -217,8 +251,6 @@ export class SpatialHash {
     const list = dynamicEntities || [];
     const dynMap = this._dynamicMembers;
     const dynArr = this._dynamicMembersArr;
-    const c = this.cell;
-    const invC = this._invCell;
 
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
@@ -257,10 +289,8 @@ export class SpatialHash {
         continue;
       }
 
-      const x0 = invC ? Math.floor((px - pr) * invC) : Math.floor((px - pr) / c);
-      const x1 = invC ? Math.floor((px + pr) * invC) : Math.floor((px + pr) / c);
-      const z0 = invC ? Math.floor((pz - pr) * invC) : Math.floor((pz - pr) / c);
-      const z1 = invC ? Math.floor((pz + pr) * invC) : Math.floor((pz + pr) / c);
+      const span = this._geometrySpan(e);
+      const x0 = span.x0, x1 = span.x1, z0 = span.z0, z1 = span.z1;
 
       if (!prev || prev.entity !== e) {
         // New entity, id reuse with a different object, or first insert after clear.
@@ -490,14 +520,13 @@ export class SpatialHash {
   }
 
   _cellSpan(e) {
-    const c = this.cell;
-    const r = e.radius || 0;
+    const geometry = this._geometrySpan(e);
     const span = this._spanScratch;
-    span.r = r;
-    span.x0 = Math.floor((e.pos.x - r) / c);
-    span.x1 = Math.floor((e.pos.x + r) / c);
-    span.z0 = Math.floor((e.pos.z - r) / c);
-    span.z1 = Math.floor((e.pos.z + r) / c);
+    span.r = geometry.r;
+    span.x0 = geometry.x0;
+    span.x1 = geometry.x1;
+    span.z0 = geometry.z0;
+    span.z1 = geometry.z1;
     return span;
   }
 
