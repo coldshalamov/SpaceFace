@@ -101,6 +101,10 @@ export async function collectGate({ outDir, withBoot = false, budgetScale = 1, l
     });
     const parsed = gateResultSince(started);
     const doc = parsed?.doc || null;
+    const firstRed = doc && Array.isArray(doc.steps) ? doc.steps.find((step) => step.ok !== true) : null;
+    const firstRedLine = firstRed
+      ? String(firstRed.detail || '').split(/\r?\n/)[0].slice(0, 240)
+      : null;
     const steps = doc && Array.isArray(doc.steps)
       ? doc.steps.map((step) => ({
         id: step.id,
@@ -119,7 +123,7 @@ export async function collectGate({ outDir, withBoot = false, budgetScale = 1, l
       steps,
       passed: steps.filter((s) => s.pass).length,
       total: steps.length,
-      failure: child.ok ? null : (doc?.finalLine || lastMeaningfulLine(child.err || child.out)),
+      failure: child.ok ? null : (firstRedLine || doc?.finalLine || lastMeaningfulLine(child.err || child.out)),
       evidence: parsed ? parsed.outDir.replaceAll('\\', '/').split('/').slice(-1)[0] : null,
       note: 'CX-006 show-route gate, --no-boot (its boot step runs separately through the game lock).',
     };
