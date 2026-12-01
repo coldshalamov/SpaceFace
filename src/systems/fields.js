@@ -2587,13 +2587,14 @@ export const fields = {
         || (ambientTerrain && !playerHandledTerrain && passiveEnvironmentalHasDamping(mf)))
         ? e.vel : null;
       sampleFieldAcceleration(e.pos, velSample, mf, now, profile, accel, this._wellContributions);
-      if (ambientTerrain && !playerHandledTerrain && isFloorLawBody(e)) {
+      if (ambientTerrain && isFloorLawBody(e)) {
         // FLOOR-GRAVITY-1: under an arena floor law loose terrain lies on the deck and gravity
         // and the floor's friction govern it. The fields this branch covers — the passive room
         // current and enemy fields, which only ever drift terrain gently (the capped drift below)
         // — are a zero-g drift: they neither slide a resting body across the floor (creep) nor
-        // keep it from sleeping. Ships still feel them. A player's power, and any field acting on
-        // a body the player is handling, still moves it in full.
+        // keep it from sleeping, and that holds for a body the player just shot or threw too (it
+        // flies its arc; it does not drift on the current). Ships still feel them, and a player's
+        // own power still moves a floor body in full (its field is not in this branch).
         accel.ax = 0;
         accel.az = 0;
       }

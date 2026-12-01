@@ -343,12 +343,13 @@ test('nothing rides a hull roof or hides inside its column: a body falling onto 
 // the deck. Cause: the Foundry's passive room wells (a zero-g drift for loose terrain) pushed every
 // resting body each tick. Under a floor law the room current (and an enemy field's equally gentle
 // terrain drift) no longer acts on loose terrain; a player's power still does.
-async function wellRun({ law, ownerId = null, strength = 34 }) {
+async function wellRun({ law, ownerId = null, strength = 34, handled = false }) {
   const { createGameState } = await import('../src/core/gameState.js');
   const { createBus } = await import('../src/core/eventBus.js');
   const { SpatialHash } = await import('../src/core/spatialHash.js');
   const { packCombatTable } = await import('../src/core/combatTable.js');
   const { fields } = await import('../src/systems/fields.js');
+  const { recordImpulseProvenance } = await import('../src/combat/impulseKernel.js');
   const state = createGameState(17);
   const player = ship(1, -900, 0, { isPlayer: true, team: 0 });
   const r = rock(2, 10, 60, 0);
@@ -377,6 +378,8 @@ async function wellRun({ law, ownerId = null, strength = 34 }) {
     let asleepAt = null;
     for (let i = 0; i < 300; i++) {
       state.tick++; state.simTime += DT;
+      // A body the player keeps hitting (a shot every half second) is "player-handled" terrain.
+      if (handled && i % 30 === 0) recordImpulseProvenance(r, { actorId: 1, weaponId: 'test_gun', tag: 'weapon_hit', appliedTick: state.tick, magnitude: 1 });
       state.combatTable && (state.combatTable.packedOnce = false);
       state.spatialHash.rebuild(bodies);
       packCombatTable(state);
@@ -396,12 +399,17 @@ test('the room current does not slide or wake loose terrain resting on the floor
   // An enemy field only ever drifts terrain gently (the same capped drift as the room current),
   // so under the law it leaves a resting body where it lies too.
   const enemy = await wellRun({ law: LAW, ownerId: 99, strength: 240 });
-  t.diagnostic(`5 s in a room well: zero-g drift ${zeroG.moved.toFixed(1)} WU; floor law ${room.moved.toFixed(3)} WU, asleep at ${room.asleepAt?.toFixed(2)} s; player well under the law ${power.moved.toFixed(1)} WU; enemy well under the law ${enemy.moved.toFixed(3)} WU`);
+  // The shutter_alternating current (120) on a body the player keeps shooting: it does not drift.
+  const handled = await wellRun({ law: LAW, strength: 120, handled: true });
+  const handledZeroG = await wellRun({ law: null, strength: 120, handled: true });
+  t.diagnostic(`5 s in a room well: zero-g drift ${zeroG.moved.toFixed(1)} WU; floor law ${room.moved.toFixed(3)} WU, asleep at ${room.asleepAt?.toFixed(2)} s; player well under the law ${power.moved.toFixed(1)} WU; enemy well under the law ${enemy.moved.toFixed(3)} WU; a body the player keeps hitting, room current 120: law ${handled.moved.toFixed(3)} WU, zero-g ${handledZeroG.moved.toFixed(1)} WU`);
   assert.ok(zeroG.moved > 5, `the room well must be live in zero-g (moved ${zeroG.moved})`);
   assert.ok(room.moved < 0.05, `a resting body crept ${room.moved} WU under the room well`);
   assert.ok(room.asleepAt != null, 'a resting body under the room well never slept');
   assert.ok(power.moved > 5, `a player well must still drag a floor body (moved ${power.moved})`);
   assert.ok(enemy.moved < 0.05 && enemy.asleepAt != null, `an enemy well crept a resting body ${enemy.moved} WU`);
+  assert.ok(handledZeroG.moved > 5, `the current must move a handled body in zero-g (moved ${handledZeroG.moved})`);
+  assert.ok(handled.moved < 0.05, `the room current slid a body the player is handling ${handled.moved} WU across the deck`);
 });
 
 // Continue #2: throw DAMAGE, not just speed. The same release at the same hull, law on (the rock
