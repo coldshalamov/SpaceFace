@@ -22,6 +22,7 @@ import {
   isWarningSituation,
 } from '../src/data/barkPolicy.js';
 import { BARK_SPEAKERS, barkSpeakerFor } from '../src/data/barkSpeakers.js';
+import { arenaGatesComms } from '../src/ui/comms.js';
 
 const PLAYER_TEAM = 0;
 
@@ -270,6 +271,21 @@ test('the cast table names every faction and every working register', () => {
       assert.ok(line.includes('{deed}'), `dock deed line does not cite the deed: ${line}`);
     }
   }
+});
+
+test('the comms feed applies the same mode rule as the radio', () => {
+  const swarm = { run: { kind: 'survival', phase: 'round' } };
+  const adventure = { run: { kind: 'adventure', phase: 'active' } };
+  assert.equal(arenaGatesComms(swarm, { mode: 'adventure', text: 'Yardmaster: loose ore' }), true,
+    'an adventure line is gated in a live Swarm run');
+  assert.equal(arenaGatesComms(swarm, { mode: 'both', text: 'contact chatter' }), false);
+  assert.equal(arenaGatesComms(swarm, { mode: 'swarm', text: 'arena receipt' }), false);
+  assert.equal(arenaGatesComms(swarm, { swarmAuthored: true, text: 'round call' }), false);
+  assert.equal(arenaGatesComms(adventure, { mode: 'adventure', text: 'Dock control' }), false);
+  assert.equal(arenaGatesComms(adventure, { mode: 'swarm', text: 'arena receipt' }), true,
+    'a swarm-tagged line never draws in the open world feed');
+  assert.equal(arenaGatesComms(adventure, { text: 'untagged legacy line' }), false,
+    'untagged legacy payloads keep the old contract');
 });
 
 test('ten minutes of radio holds all three targets', () => {

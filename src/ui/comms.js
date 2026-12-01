@@ -311,8 +311,12 @@ export function scenarioDialogueCommsPayload(payload) {
  *  The same test hud.js uses to turn the radio strip off. Swarm-authored lines opt back in with `swarmAuthored`. */
 export function arenaGatesComms(state, p) {
   const run = state && state.run;
-  if (!(run && run.kind === 'survival' && run.phase !== 'inactive')) return false;
-  return !(p && p.swarmAuthored === true);
+  const liveArena = !!(run && run.kind === 'survival' && run.phase !== 'inactive');
+  // CX-061: a line tagged for one door never draws in the other. The bark director tags its own
+  // popups; untagged legacy payloads keep the old swarmAuthored contract.
+  if (!liveArena) return !!(p && p.mode === 'swarm');
+  if (!p) return true;
+  return !(p.swarmAuthored === true || p.mode === 'swarm' || p.mode === 'both');
 }
 
 export function isDurableStoryReceipt(p) {

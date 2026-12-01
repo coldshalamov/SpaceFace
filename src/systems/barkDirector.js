@@ -1594,6 +1594,7 @@ export const barkDirector = {
       sender: 'BOUNTY DESK',
       text: `Payment posted — the hunt cools ${pct}%.`,
       category: 'law',
+      mode: 'adventure',
       ttl: 6,
     });
     return true;
@@ -1618,6 +1619,7 @@ export const barkDirector = {
         ? `Custody acknowledged${name ? ` at ${name}` : ''} — repeat profile on the pad; this crew is on file.`
         : `Custody acknowledged${name ? ` at ${name}` : ''} — transfer logged; yard crews take the hull from here.`,
       category: 'law',
+      mode: 'adventure',
       ttl: 6,
     });
     return true;
@@ -1694,6 +1696,7 @@ export const barkDirector = {
       sender: 'FULFILLMENT ROUTE DESK',
       text: `Manifest line reassigned under ${payload.routingCode || 'routing hold'} — proceed to the holding point.`,
       category: 'law',
+      mode: 'adventure',
       ttl: 6,
     });
     return true;
@@ -1974,7 +1977,7 @@ export const barkDirector = {
     if (record.safeSince == null) record.safeSince = tick;
     if (tick-record.safeSince < 72 || tick < queued.eligibleTick) return;
     if (!voiceOn && transcriptOn) {
-      this._emit('comms:popup', { sender: queued.speakerName, text: queued.text, category: 'ambient', factionId: queued.factionId });
+      this._emit('comms:popup', { sender: queued.speakerName, text: queued.text, category: 'ambient', factionId: queued.factionId, mode: 'adventure' });
       this._completeStuntBark(queued, 'transcript');
       return;
     }
@@ -2027,7 +2030,7 @@ export const barkDirector = {
       incidentId: queued.incidentId, text: queued.text, t: tick/60, channel };
     if (channel === 'voice') {
       this._emit('barkDirector:voice', { ...receipt, situation: 'stunt-recognition' });
-      if (state.settings?.accessibility?.captions !== false) this._emit('comms:popup', { sender: queued.speakerName, text: queued.text, category: 'ambient', _viaVoice: true });
+      if (state.settings?.accessibility?.captions !== false) this._emit('comms:popup', { sender: queued.speakerName, text: queued.text, category: 'ambient', _viaVoice: true, mode: 'adventure' });
     }
     this._emit('barkDirector:stuntRecognition', receipt);
   },
