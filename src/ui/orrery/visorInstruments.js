@@ -1,4 +1,5 @@
 import { hullPosterUrl } from '../hullPosters.js';
+import { reducedMotion } from './motion.js';
 
 const STYLE_ID = 'sf-visor-instruments';
 
@@ -63,28 +64,43 @@ const CSS = `
 /* the figure floats: one soft pool of shade inside the ring, a radial fade and never an edge */
 .orr-visor__readouts .orr-speeddial::before { inset:12px; opacity:1;
   background:radial-gradient(closest-side, rgb(3 9 14 / .5), rgb(3 9 14 / .36) 52%, rgb(3 9 14 / .12) 74%, rgb(3 9 14 / 0) 86%); }
-.orr-visor__vitals { display:grid; align-content:start; gap:7px; min-width:0; margin-top:12px; min-height:104px; }
-.orr-visor__vitals--condition { grid-column:2; padding-right:clamp(8px,1.6vw,27px); }
-.orr-visor__vitals--systems { grid-column:3; gap:20px; padding-inline:clamp(9px,1.28vw,22px) clamp(8px,1.2vw,20px); }
-.orr-visor__vitals--systems, .orr-visor__portrait { border-inline-start:1px solid rgb(200 226 233 / .46); }
+/* The stat block sits on the dial's centre line: both columns are as tall as the ring's upper nine
+   tenths and centre their rows in it, so hull, shield and heat stand level with the speed figure. */
+.orr-visor__vitals { display:grid; align-content:center; align-self:start; gap:9px; min-width:0; margin-top:0;
+  height:calc(var(--visor-dial-size) * .9); margin-bottom:calc(var(--visor-readout-height) - var(--visor-dial-size) * .9); }
+.orr-visor__vitals--condition { grid-column:2; padding-inline:clamp(4px,.5vw,8px) clamp(10px,1.4vw,24px); }
+.orr-visor__vitals--systems { grid-column:3; gap:20px; padding-inline:clamp(10px,1.4vw,24px) clamp(8px,1.2vw,20px); }
+.orr-visor__vitals--systems { background:linear-gradient(transparent, rgb(200 226 233 / .42) 22%, rgb(200 226 233 / .42) 78%, transparent) left center / 1px 84px no-repeat; }
+.orr-visor__portrait { border-inline-start:1px solid rgb(200 226 233 / .46); }
 .orr-visor__reading { min-width:0; --visor-fill:#92d9eb; }
 .orr-visor__reading[data-meter="energy"] { --visor-fill:#f3d178; }
 .orr-visor__reading[data-meter="heat"] { --visor-fill:#f1b059; }
 .orr-visor__reading.has-critical, .orr-visor__reading.is-hot { --visor-fill:var(--dp-danger, #ff7159); }
 .orr-visor__line { display:flex; gap:6px; justify-content:space-between; align-items:baseline; line-height:1; }
-.orr-visor__line .orr-label { font:500 var(--visor-type)/1.1 var(--visor-font); font-variation-settings:normal; letter-spacing:0; color:#ecf3f3; }
-.orr-visor__line b { font:650 var(--visor-value-type)/1 var(--visor-font); font-variation-settings:normal; font-variant-numeric:tabular-nums; }
-.orr-visor__line i { font:inherit; margin-left:1px; }
-.orr-visor__line .is-critical { color:var(--dp-danger, #ff7159); }
-.orr-visor__meter { position:relative; height:7px; margin:4px 3px 0; overflow:hidden; transform:skewX(-36deg); --visor-bar-step:7.15%; }
-.orr-visor__vitals--systems .orr-visor__meter { height:9px; --visor-bar-step:14.29%; }
-.orr-visor__meter::before, .orr-visor__meter::after {
-  content:""; position:absolute; inset:0;
-  background:repeating-linear-gradient(90deg,currentColor 0 calc(var(--visor-bar-step) - 1.5px),transparent calc(var(--visor-bar-step) - 1.5px) var(--visor-bar-step));
-}
-.orr-visor__meter::before { color:rgb(166 202 221 / .25); }
-.orr-visor__meter::before { border-block:1px solid rgb(192 224 234 / .15); box-sizing:border-box; }
-.orr-visor__meter::after { color:var(--visor-fill); clip-path:inset(0 calc(100% - var(--visor-meter, 0%)) 0 0); transition:clip-path 160ms ease-out; }
+.orr-visor__line .orr-label { font:500 var(--visor-type)/1.1 var(--visor-font); font-variation-settings:normal; letter-spacing:.04em; color:#ecf3f3; }
+.orr-visor__line b { font:650 var(--visor-value-type)/1 var(--visor-font); font-variation-settings:normal; font-variant-numeric:tabular-nums lining-nums; text-align:right; }
+.orr-visor__line i { font:inherit; font-style:normal; margin-left:1px; }
+.orr-visor__line .is-critical, .orr-visor__line .is-critical i { color:var(--dp-danger, #ff7159); }
+.orr-visor__line .orr-label, .orr-visor__line b { text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)), 0 1px 3px rgb(3 8 12 / .6); }
+/* A bar is a recessed well with a lit fill in it (the hatch stripes are gone, owner 2026-12-01).
+   The well: an inset shade under its top wall and a light lip under its foot. The fill: the meter's
+   colour under a top-lit gradient, a pale leading edge, and a notch every tenth. It moves by
+   transform only. A loss leaves a pale ghost that drains to the new value; any change glints the
+   leading edge once. The slanted ends are the bar's own shape and stay. */
+.orr-visor__meter { position:relative; height:8px; margin:6px 3px 0; overflow:hidden; transform:skewX(-36deg); border-radius:1px;
+  background:var(--dp-fin-well-bg, rgb(255 255 255 / .08));
+  box-shadow:var(--dp-fin-well, inset 0 1px 2px rgb(0 0 0 / .5), 0 1px 0 rgb(255 255 255 / .07)); }
+.orr-visor__vitals--systems .orr-visor__meter { height:10px; }
+.orr-visor__meter-fill, .orr-visor__meter-ghost { position:absolute; inset:0; transform:translateX(-100%); }
+.orr-visor__meter-fill { box-sizing:border-box; border-right:2px solid var(--dp-fin-lead, rgb(255 255 255 / .85));
+  background:var(--dp-fin-lit, linear-gradient(180deg, rgb(255 255 255 / .3), rgb(255 255 255 / 0) 55%, rgb(0 0 0 / .16))), var(--visor-fill);
+  transition:transform 180ms var(--dp-ease-out, ease-out); }
+.orr-visor__meter-ghost { background:#f4fbff; opacity:0; }
+.orr-visor__meter-glint { position:absolute; inset:0 0 0 auto; width:22px; opacity:0;
+  background:linear-gradient(90deg, rgb(255 255 255 / 0), rgb(255 255 255 / .95)); }
+.orr-visor__meter::after { content:""; position:absolute; inset:0; pointer-events:none;
+  background:repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgb(0 0 0 / .42) calc(10% - 1px) 10%);
+  box-shadow:inset 0 1px 1px rgb(0 0 0 / .38); }
 .orr-visor__portrait { position:relative; grid-column:4; min-width:0; margin:12px 0 0; padding-inline:clamp(8px,1.1vw,18px) clamp(11px,2.1vw,35px); height:104px; display:grid; justify-items:center; grid-template-rows:75px auto; gap:6px; }
 .orr-visor__hull-stage { position:relative; width:100%; height:100%; min-height:0; display:grid; place-items:center; }
 .orr-visor__plan { display:block; width:100%; height:100%; min-height:0; object-fit:contain; padding:5px 6px; box-sizing:border-box;
@@ -275,8 +291,8 @@ const CSS = `
 }
 @media (max-width:1200px) {
   .orr-cluster.orr-cluster--visor { --visor-dial-scale:.49; --visor-readout-height:102px; width:54vw; }
-  .orr-visor__vitals { min-height:82px; margin-top:6px; gap:5px; }
-  .orr-visor__vitals--systems { gap:12px; }
+  .orr-visor__vitals { gap:5px; }
+  .orr-visor__vitals--systems { gap:12px; background-size:1px 56px; }
   .orr-visor__portrait { height:82px; margin-top:6px; grid-template-rows:56px auto; }
   .orr-cluster--visor .orr-cluster__keys { margin-left:3px; padding-bottom:8px; }
   .orr-cluster.orr-cluster--visor .orr-cluster__key { height:58px; min-width:44px; }
@@ -341,12 +357,19 @@ export function createVisorReadouts(dial, shipId, variantId, name, rows) {
   const condition = el('div', 'orr-visor__vitals orr-visor__vitals--condition');
   const systems = el('div', 'orr-visor__vitals orr-visor__vitals--systems');
   const meters = new Map();
+  const meterParts = new Map();
   for (const [key, label, value] of rows) {
     const reading = el('div', 'orr-visor__reading');
     reading.setAttribute('data-meter', key);
     const line = el('div', 'orr-visor__line');
     const meter = el('div', 'orr-visor__meter');
     meter.setAttribute('aria-hidden', 'true');
+    const ghost = el('span', 'orr-visor__meter-ghost');
+    const fill = el('span', 'orr-visor__meter-fill');
+    const glint = el('span', 'orr-visor__meter-glint');
+    fill.appendChild(glint);
+    meter.append(ghost, fill);
+    meterParts.set(key, { ghost, fill, glint, shown: -1 });
     line.append(label, value);
     reading.append(line, meter);
     (key === 'energy' || key === 'heat' ? systems : condition).appendChild(reading);
@@ -478,7 +501,27 @@ export function createVisorReadouts(dial, shipId, variantId, name, rows) {
     setMeter(key, fraction) {
       const meter = meters.get(key);
       if (!meter) return;
-      meter.style.setProperty('--visor-meter', `${Math.round(fraction * 1000) / 10}%`);
+      // Tenths of a percent: the fill slides by transform, and a settled value writes nothing.
+      const parts = meterParts.get(key);
+      const pct = Math.round(Math.max(0, Math.min(1, Number(fraction) || 0)) * 1000) / 10;
+      if (parts && parts.shown !== pct) {
+        const from = parts.shown;
+        parts.shown = pct;
+        const seat = (p) => `translateX(${(p - 100).toFixed(1)}%)`;
+        parts.fill.style.transform = seat(pct);
+        // The first value is a seat, not an event. After that: a change glints the leading edge for
+        // one beat, and a real loss (more than a point) leaves a pale ghost that drains to the new value.
+        if (from >= 0 && !reducedMotion() && typeof parts.fill.animate === 'function') {
+          parts.glint.animate([{ opacity: 0 }, { opacity: 1, offset: .25 }, { opacity: 0 }], { duration: 260, easing: 'ease-out' });
+          if (from - pct > 1) {
+            parts.ghost.animate([
+              { transform: seat(from), opacity: .9 },
+              { transform: seat(from), opacity: .8, offset: .3 },
+              { transform: seat(pct), opacity: 0 },
+            ], { duration: 420, easing: 'cubic-bezier(.3, 0, .2, 1)' });
+          }
+        }
+      }
       const parent = meter.parentElement || meter.parentNode;
       if (key === 'heat' && parent && parent.classList) parent.classList.toggle('is-hot', fraction > .75);
     },

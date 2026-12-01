@@ -117,7 +117,7 @@ const CSS = `
 /* The fight cluster's readout grid after the ship portrait is dropped: dial · hull/shield · heat.
    Three columns, no portrait seat. Specificity beats the library's own grid, which is injected later. */
 .orr-visor__readouts.is-fight {
-  grid-template-columns:max(26.85%, calc(var(--visor-dial-size) + 6px)) 23.15% minmax(0, 1fr);
+  grid-template-columns:max(26.85%, calc(var(--visor-dial-size) + 6px)) minmax(0, 1fr) minmax(0, 1fr);
 }
 .orr-visor__readouts.is-fight .orr-visor__vitals--systems { gap:0; }
 .orr-visor__line .orr-label.is-naming-gun { color:var(--dp-hand-hot, #ffd98c); white-space:normal;
@@ -478,6 +478,25 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   const hullRow = legendRow('hull', 'Hull');
   hullRow.val.classList.add('is-hull');
   const shieldRow = legendRow('shield', 'Shield');
+  // The fight cluster's hull and shield are the same unit, a percentage, and count to a new value
+  // over a beat instead of jumping (tabular digits, so nothing shifts). The number is one text node
+  // beside a fixed unit mark; it is rewritten only when the shown whole number changes.
+  const rollPercent = (node) => {
+    const doc = globalThis.document;
+    if (!visor || !doc || typeof doc.createTextNode !== 'function') return null;
+    node.textContent = '';
+    const digits = doc.createTextNode('0');
+    node.append(digits, el('i', null, '%'));
+    let shown = 0;
+    let seated = false;
+    const spring = createSpring({ value: 0, preset: 'snap', onUpdate: (v) => {
+      const n = Math.max(0, Math.min(100, Math.round(v)));
+      if (n !== shown) { shown = n; digits.data = String(n); }
+    } });
+    return { set(n) { spring.set(n, { instant: !seated }); seated = true; }, stop() { spring.stop(); } };
+  };
+  const hullRoll = rollPercent(hullRow.val);
+  const shieldRoll = rollPercent(shieldRow.val);
   const armorRow = legendRow('armor', 'Armor');
 
   // ---- S12: the Swarm perk loadout — two lit chips beside the ring stack ----------------------------
@@ -742,7 +761,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     if (changed('hull', Math.round(hullF * 1000))) {
       hull.set(hullF);
       hull.setTone(hullF < 0.3 ? 'threat' : 'phos');
-      hullRow.val.innerHTML = `${Math.round(hullF * 100)}<i>%</i>`;
+      if (hullRoll) hullRoll.set(Math.round(hullF * 100));
+      else hullRow.val.innerHTML = `${Math.round(hullF * 100)}<i>%</i>`;
       hullRow.val.classList.toggle('is-critical', hullF < 0.3);
       hullRow.lab.classList.toggle('is-critical', hullF < 0.3);
       // The visor reading turns its fill to danger with the value. A class on the reading, set here
@@ -754,7 +774,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     const shieldF = frac(d.shield, d.shieldMax);
     if (changed('shield', Math.round(shieldF * 1000))) {
       shield.set(shieldF);
-      shieldRow.val.textContent = String(Math.round(shieldF * 100));
+      if (shieldRoll) shieldRoll.set(Math.round(shieldF * 100));
+      else shieldRow.val.textContent = String(Math.round(shieldF * 100));
       readouts?.setMeter('shield', shieldF);
     }
     const armorF = frac(d.armor, d.armorMax);
@@ -1120,6 +1141,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       for (const g of [shield, armor, hull, energy, heat, strain, dial]) g.dispose();
       handSpring.stop();
       for (const sk of sockets) sk.spring.stop();
+      hullRoll?.stop();
+      shieldRoll?.stop();
     },
   };
 }
