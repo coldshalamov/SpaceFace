@@ -179,6 +179,24 @@ test('the inbound chevron march rides the speed-aware clock; reduced motion keep
   assert.equal(DOCKING_CRADLE_CHEVRON_MARCH > 0, true);
 });
 
+test('docked: only the pad settle mark draws, never the approach-lane crosses', () => {
+  const cradle = createDockingCradle();
+  run(cradle, { ...HOT_LANE, phase: 'berthed' }, 1.0);
+  const out = createDockingCradleGeometry();
+  const moving = writeDockingCradleGeometry(out, cradle, { y: 0.35, reducedMotion: false, gain: 1 });
+  assert.equal(moving.indexCount / 6, 18, 'in flight the full lane draws: rails 2 + ticks 8 + chevrons 6 + settle 2');
+  const docked = writeDockingCradleGeometry(out, cradle, { y: 0.35, reducedMotion: false, gain: 1, docked: true });
+  assert.equal(docked.indexCount / 6, 2, 'docked: the settle mark alone (no detached crosses)');
+  // The two settle quads are centred on the berth, not out along the corridor axis.
+  for (let q = 0; q < 2; q++) {
+    for (let v = 0; v < 4; v++) {
+      const o = (q * 4 + v) * 3;
+      assert.ok(Math.hypot(docked.positions[o] - cradle.berthX, docked.positions[o + 2] - cradle.berthZ) < cradle.radius,
+        'settle mark sits on the berth');
+    }
+  }
+});
+
 test('the release beat still plays and reset clears the motion reads', () => {
   const cradle = createDockingCradle();
   run(cradle, { ...HOT_LANE, phase: 'berthed' }, 1.0);

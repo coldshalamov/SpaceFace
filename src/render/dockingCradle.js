@@ -178,6 +178,10 @@ export function writeDockingCradleGeometry(out, cradle, opts) {
   const y = finite(opts && opts.y, 0.35);
   const reducedMotion = !!(opts && opts.reducedMotion);
   const gain = clamp01(opts && opts.gain != null ? opts.gain : 1);
+  // A berthed ship is not flying the lane. The approach rails, acquisition ticks and chevrons sit
+  // out in open space; left on while the camera is parked at the station they read as markers that
+  // have come unstuck from the pad. Only the settle mark stays.
+  const docked = !!(opts && opts.docked === true);
   const vis = cradle.visible01;
   const phase = cradle.phase;
   const bx = cradle.berthX, bz = cradle.berthZ;
@@ -215,17 +219,19 @@ export function writeDockingCradleGeometry(out, cradle, opts) {
   const laneSpan = laneFar - laneNear;
   const laneSide = R * 0.72;
   const nx = -az, nz = ax;
-  for (const side of [-1, 1]) {
-    const cx = bx + nx * laneSide * side, cz = bz + nz * laneSide * side;
-    emitted = emitQuad(out, emitted,
-      cx + ax * laneNear, cz + az * laneNear,
-      cx + ax * laneFar, cz + az * laneFar,
-      Math.max(0.55, R * 0.045), y, cr * master, cg * master, cb * master);
+  if (!docked) {
+    for (const side of [-1, 1]) {
+      const cx = bx + nx * laneSide * side, cz = bz + nz * laneSide * side;
+      emitted = emitQuad(out, emitted,
+        cx + ax * laneNear, cz + az * laneNear,
+        cx + ax * laneFar, cz + az * laneFar,
+        Math.max(0.55, R * 0.045), y, cr * master, cg * master, cb * master);
+    }
   }
   // --- Acquisition ticks: four short perpendicular markers walking the lane edges. Their sweep
   // rate is the ship's own closing speed; reduced motion holds the calm sweep. ----------------
   const sweep = reducedMotion ? 0 : (cradle.sweepT % 1);
-  for (let k = 0; k < BRACKET_COUNT; k++) {
+  for (let k = 0; k < (docked ? 0 : BRACKET_COUNT); k++) {
     const u = (k / BRACKET_COUNT + sweep) % 1;
     const d = laneNear + u * laneSpan;
     for (const side of [-1, 1]) {
@@ -246,7 +252,7 @@ export function writeDockingCradleGeometry(out, cradle, opts) {
   const drift = releasing ? (1 - vis) * (R * 0.5 + 3) : 0;
   const march = !reducedMotion && working
     ? Math.sin(cradle.sweepT * DOCKING_CRADLE_CHEVRON_MARCH) : 0;
-  for (let k = 0; k < CHEVRON_COUNT; k++) {
+  for (let k = 0; k < (docked ? 0 : CHEVRON_COUNT); k++) {
     const d = R + 4 + drift + k * (R * 0.42 + 3);
     const cx = bx + ax * d, cz = bz + az * d;
     const size = Math.max(1.4, R * 0.16) * (1 - k * 0.16);
