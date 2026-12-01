@@ -149,6 +149,13 @@ function observe(rt, leg) {
     leg.latched = (leg.latched || 0) + 1;
     leg.lastLatch = { t: round(state.simTime), targetId: p.targetId ?? null };
   });
+  on('tether:whipImpact', (p) => {
+    if (p.targetId == null || p.victimId == null) return;
+    leg.impacts.push({
+      t: round(state.simTime), aId: p.targetId, bId: p.victimId,
+      impulse: 1, preSolveClosingSpeed: 1, playerCaused: true, whip: true,
+    });
+  });
   on('run:waveCleared', (p) => {
     const wave = Number.isInteger(p.wave) ? p.wave : state.run?.wave;
     if (Number.isInteger(wave) && !leg.roundsCleared.includes(wave)) leg.roundsCleared.push(wave);
