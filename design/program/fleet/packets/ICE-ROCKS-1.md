@@ -51,3 +51,9 @@ capture). You cannot see them; this is what they show:
   own hunks (`git apply --cached` a patch of your hunks). Better: move the ice-specific demotion rule into its own
   module.
 - Never write the word "demo".
+
+## Continue (lead, 2026-12-01 11:47)
+The first run (11:29-11:43) died on an opencode error ("Failed to execute statement") after finding the ice assets:
+`ice_monolith.glb`, `ice_boulder.glb`, `ice_pebble.glb`, and the code in `ice.js`, `iceBody.js`, `iceModel.js` and
+`iceVisuals.js`. Run `git status` and `git diff` for any edits it left in those files. Then continue from step 2 of
+"Find the cause". Commit each tested fix as soon as it passes, and do not wait for the capture to commit.
