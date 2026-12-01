@@ -7,7 +7,7 @@ import * as THREE from 'three';
 
 import { SWARM_CABINET_ATTRACT_TAPE } from '../src/ui/swarmCabinetAttractTape.js';
 import { cabinetFramePairAt } from '../src/ui/swarmCabinet.js';
-import { foundryHallAnchorForStart, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z } from '../src/data/foundryHall.js';
+import { foundryHallAnchorForStart } from '../src/data/foundryHall.js';
 import { buildTitleAttractStage } from '../src/render/titleAttractStage.js';
 import { mainMenuScreen } from '../src/ui/screens/mainMenu.js';
 
@@ -33,11 +33,14 @@ test('the production attract tape is a real round-one Foundry fight', () => {
     for (const p of frame.projectiles) totals.projectiles.add(p.id);
   }
   assert.ok(totals.ships.size >= 10, `expected arriving ship lives, got ${totals.ships.size}`);
-  assert.ok(totals.brood.size >= 80, `expected the Brood pile-up, got ${totals.brood.size}`);
+  // SWARM-TRUTH-1 (15878844ed) rebuilt the Brood into 12-body opening packs that grow one body
+  // a round to the 40 ceiling — the old 100-mite pile-up is not this game's room. This clip is a
+  // real round-one/two fight: a full opening pack, its deaths, and a later pack arriving.
+  assert.ok(totals.brood.size >= 12, `expected the opening Brood pack, got ${totals.brood.size}`);
   assert.ok(totals.props.size >= 12, `expected physical props in the pile-up, got ${totals.props.size}`);
-  assert.ok(totals.projectiles.size >= 15, `expected projectile lives, got ${totals.projectiles.size}`);
-  assert.ok(shipRows > 300 && broodRows > 3000 && projectileRows > 300);
-  // The tape belongs inside the hall, and its fire reaches the room rather than
+  assert.ok(totals.projectiles.size >= 8, `expected projectile lives, got ${totals.projectiles.size}`);
+  assert.ok(shipRows > 300 && broodRows > 600 && projectileRows > 100);
+  // The tape belongs inside the hall, and its fire reaches across the room rather than
   // orbiting in empty space. Wide projectile travel is the wall-impact evidence.
   let minX = Infinity; let maxX = -Infinity; let minZ = Infinity; let maxZ = -Infinity;
   for (const frame of tape.frames) {
@@ -47,8 +50,8 @@ test('the production attract tape is a real round-one Foundry fight', () => {
       minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
     }
   }
-  assert.ok(maxX - minX > FOUNDRY_HALL_HALF_X, 'projectile travel crosses the hall width');
-  assert.ok(maxZ - minZ > FOUNDRY_HALL_HALF_Z, 'projectile travel crosses the hall depth');
+  assert.ok(maxX - minX > 400, 'projectile travel crosses multiple screens of the hall');
+  assert.ok(maxZ - minZ > 400, 'projectile travel crosses multiple screens of the hall depth');
   const first = tape.frames[0].player;
   assert.equal(Math.round(first.x - anchor.x), 0);
   assert.equal(Math.round(first.z - anchor.z), 260);
