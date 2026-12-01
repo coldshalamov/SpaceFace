@@ -47,3 +47,8 @@ parts of this)
 
 ## Don'ts
 - No HP scaling to make a boss "harder". No invulnerability bubbles (they are rings).
+
+## Lead ruling (2026-12-01, from TRUTH-AUDIT-1)
+Wave 25 (the Anvil) is one body short of `swarmPressureAt(25)` (7 chaff + 3 boss bodies = 10 against 11). **Ruling:
+count the stationary Anvil as a two-body threat in the pressure contract. Do not add chaff.** A boss round's pressure
+is the boss, and extra chaff only adds noise.
