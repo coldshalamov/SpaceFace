@@ -1476,13 +1476,18 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   // moves focus, so the two sticks never do the same job.
   function padScrollHost(root) {
     const active = document.activeElement;
+    const scrollable = (el) => {
+      if (!el || !(el.scrollHeight > (el.clientHeight || 0) + 4)) return false;
+      const view = el.ownerDocument && el.ownerDocument.defaultView;
+      const style = view && typeof view.getComputedStyle === 'function' ? view.getComputedStyle(el) : null;
+      return !style || /(auto|scroll)/.test(style.overflowY || '');
+    };
     for (let el = active; el && el !== root && el !== document.body; el = el.parentElement || el.parentNode) {
-      if (!el || !(el.scrollHeight > (el.clientHeight || 0) + 4)) continue;
-      return el;
+      if (scrollable(el)) return el;
     }
-    if (root && root.scrollHeight > (root.clientHeight || 0) + 4) return root;
+    if (scrollable(root)) return root;
     const screens = document.getElementById('screens');
-    if (root && screens && screens.scrollHeight > (screens.clientHeight || 0) + 4) return screens;
+    if (scrollable(screens)) return screens;
     return null;
   }
 
