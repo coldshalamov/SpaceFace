@@ -4852,8 +4852,10 @@ export class Sg02DynamicBodyOwner {
     if (!law) return;
     const R = this.RAPIER;
     const body = this.world.createRigidBody(R.RigidBodyDesc.fixed());
-    const halfX = positive(law.halfX, 2600) + 400;
-    const halfZ = positive(law.halfZ, 2000) + 400;
+    // The deck reaches far past the hall's walls: every place a loose body can reach (the freight
+    // tunnels, the gatehouse, a body knocked through a door) has a floor under it.
+    const halfX = Math.max(positive(law.halfX, 2600) + 400, FLOOR_SLAB_MIN_HALF);
+    const halfZ = Math.max(positive(law.halfZ, 2000) + 400, FLOOR_SLAB_MIN_HALF);
     const depth = 60;
     const desc = R.ColliderDesc.cuboid(halfX, depth, halfZ)
       .setTranslation(0, law.floorTopY - depth, 0)
@@ -4921,6 +4923,21 @@ export class Sg02DynamicBodyOwner {
     let vx = finite(v.x);
     let vy = finite(v.y);
     let vz = finite(v.z);
+    let py = finite(p.y);
+    if (law && py < law.floorTopY - FLOOR_OUT_OF_WORLD_DEPTH) {
+      // A body below the deck has left the world (a solver fault or a place the floor does not
+      // reach). It never falls forever: it is put back on the deck where it is, at rest, and
+      // counted, so a rescue that ever fires shows in the physics diagnostics.
+      py = law.floorTopY + floorBodyHalfExtents(rec.entity, rec.spec).hy + 0.01;
+      _vecWriteScratch.x = finite(p.x); _vecWriteScratch.y = py; _vecWriteScratch.z = finite(p.z);
+      rec.body.setTranslation(_vecWriteScratch, true);
+      _vecWriteScratch.x = 0; _vecWriteScratch.y = 0; _vecWriteScratch.z = 0;
+      rec.body.setLinvel(_vecWriteScratch, true);
+      rec.body.setAngvel(_vecWriteScratch, true);
+      vx = 0; vy = 0; vz = 0;
+      rec._floorPrevVy = 0;
+      this._diagnostics.floorRescues = (this._diagnostics.floorRescues | 0) + 1;
+    }
     const ceiling = law ? law.maxSpeed : Infinity;
     const speed = Math.hypot(vx, vy, vz);
     if (speed > ceiling) {
@@ -4941,7 +4958,7 @@ export class Sg02DynamicBodyOwner {
     out.wy = -finite(w.y) || 0;
     const entity = rec.entity;
     if (entity) {
-      const y = finite(p.y);
+      const y = py;
       if (entity.pos) entity.pos.y = y;
       if (entity.vel) entity.vel.y = vy;
       const quat = entity.quat || (entity.quat = { x: 0, y: 0, z: 0, w: 1 });
@@ -6609,6 +6626,10 @@ const FLOOR_LIFT_MAX = 100;
 // hull's roof and nothing is pressed under a hull into the floor.
 const KEEL_TOP_ABOVE = 200;
 const KEEL_BELOW_FLOOR = 150;
+// The deck slab's least half extent (WU) and the depth below the deck at which a body has left
+// the world and is put back on it.
+const FLOOR_SLAB_MIN_HALF = 16000;
+const FLOOR_OUT_OF_WORLD_DEPTH = 120;
 
 function floorLawLooseEligible(law, entity, spec, material) {
   if (!law || !entity || !spec || spec.dynamic !== true) return false;

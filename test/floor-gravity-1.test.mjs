@@ -501,3 +501,22 @@ test('an off-centre hit on small debris lying on the deck spins it flat and kick
     assert.ok(maxY < 15, `debris climbed to y ${maxY}`);
   } finally { owner.dispose(); }
 });
+
+// Continue #2: the law-on gate capture drew a loose body at y -246282 — something fell out of the
+// world and kept falling. The deck now reaches 16 000 WU each way from the hall, and a body found
+// below the deck is put back on it (counted in the owner's diagnostics).
+test('nothing falls out of the world: far past the hall there is still a deck, and a body below it is put back', async (t) => {
+  const far = rock(400, 8, 4200, -3100);     // beyond the old slab (hall half extents + 400)
+  far.pos.y = 0.5;
+  const lost = rock(401, 8, 0, 0);
+  const owner = await world([far, lost]);
+  try {
+    run(owner, [far, lost], 1);
+    owner.records.get(401).body.setTranslation({ x: 0, y: -700, z: 0 }, true); // a solver fault stand-in
+    run(owner, [far, lost], 3);
+    t.diagnostic(`far body y ${far.pos.y.toFixed(2)}; lost body y ${lost.pos.y.toFixed(2)}; rescues ${owner._diagnostics.floorRescues | 0}`);
+    assert.ok(Math.abs(far.pos.y - (FLOOR + halfHeight(8))) < 0.5, `a body past the hall fell to y ${far.pos.y}`);
+    assert.ok(Math.abs(lost.pos.y - (FLOOR + halfHeight(8))) < 0.5, `a body below the deck stayed at y ${lost.pos.y}`);
+    assert.equal(owner._diagnostics.floorRescues | 0, 1);
+  } finally { owner.dispose(); }
+});

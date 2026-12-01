@@ -142,7 +142,9 @@ if (FLOOR_STATS) {
 }
 
 /**
- * FLOOR-GRAVITY-1 (--floor-stats): every floor body classified each 10 ticks as asleep, carried
+ * FLOOR-GRAVITY-1 (--floor-stats): launches (a floor body leaving the deck at over 200 WU/s, past
+ * any hit's bounded lift) with what it touched, and the highest/lowest body height.
+ * Every floor body classified each 10 ticks as asleep, carried
  * (on a line), airborne, still (awake, not moving), slow (0.3-10 WU/s or under 1.5 rad/s on the
  * floor) or moving. A body slow for a full second is CREEPING: a skid at the floor's friction
  * passes through that band in under 0.2 s, so a second of it means something keeps pushing.
@@ -154,6 +156,7 @@ function createFloorCreepMeter(host, state) {
   const physicsSys = host.registry && typeof host.registry.get === 'function' ? host.registry.get('physics') : null;
   const owner = () => (physicsSys && physicsSys._sg02) || null;
   const m = { cls: { asleep: 0, still: 0, slow: 0, moving: 0, carried: 0, airborne: 0 }, wakes: Object.create(null),
+    maxVy: 0, maxY: -Infinity, minY: Infinity, launches: [],
     creepPerSecond: [], freeCreepPerSecond: [], visibleCreepPerSecond: [], creepIds: new Set(), worst: new Map() };
   const now = { creep: new Set(), free: new Set(), visible: new Set() };
   const prev = new Map();
@@ -244,6 +247,22 @@ function createFloorCreepMeter(host, state) {
         }
         rec._benchWasAsleep = asleep;
         rec._benchWake = null;
+        if (!asleep) {
+          // A body leaving the deck faster than any hit's bounded lift is a launch (jank).
+          const lv = rec.body.linvel();
+          const prevVy = rec._benchVy || 0;
+          rec._benchVy = lv.y;
+          if (lv.y > 200 && prevVy < 150 && m.launches.length < 12) {
+            const tr = rec.body.translation();
+            m.launches.push({ tick: state.tick, id: rec.entity && rec.entity.id, type: rec.entity && rec.entity.type,
+              r: rec.spec && rec.spec.radius, y: Math.round(tr.y * 10) / 10, v: [lv.x, lv.y, lv.z].map(Math.round),
+              carried: rec._floorCarried === true, touching: [...touchKinds(o, rec)].sort().join('+') || 'nothing' });
+          }
+          if (lv.y > m.maxVy) m.maxVy = lv.y;
+          const ty = rec.body.translation().y;
+          if (ty > m.maxY) m.maxY = ty;
+          if (ty < m.minY) m.minY = ty;
+        }
       }
       if (i % SAMPLE !== 0) return;
       const affected = state.fieldsRuntime && state.fieldsRuntime.affectedIds;
@@ -340,6 +359,8 @@ function createFloorCreepMeter(host, state) {
           fieldsSampled: Object.fromEntries(Object.entries(insomnia.fields).sort((a, b) => b[1] - a[1])),
           example: insomnia.example || null },
         worst: [...m.worst.values()].sort((a, b) => b.dist - a.dist).slice(0, 8),
+        climb: { maxVy: r2(m.maxVy), maxY: r2(m.maxY), minY: r2(m.minY), launches: m.launches,
+          rescuedFromBelowDeck: (owner() && owner()._diagnostics && owner()._diagnostics.floorRescues) | 0 },
       };
     },
   };
@@ -531,6 +552,15 @@ async function runArm(label, flags) {
             }
             if (law && law.at && (Math.abs(e.pos.x - law.at.x) > law.halfX + 60 || Math.abs(e.pos.z - law.at.z) > law.halfZ + 60)) floor.escaped++;
             floor.maxSpeed = Math.max(floor.maxSpeed, Math.hypot(e.vel?.x || 0, e.vel?.y || 0, e.vel?.z || 0));
+          }
+          // Every entity, floor body or not: the lowest drawn height anywhere (a body leaving the
+          // world shows here even if it is not a floor body).
+          for (const e of state.entityList) {
+            if (!e || e.alive === false || !e.pos || !Number.isFinite(e.pos.y)) continue;
+            if (!floor.anyLowest || e.pos.y < floor.anyLowest.y) {
+              floor.anyLowest = { id: e.id, type: e.type, y: Math.round(e.pos.y * 10) / 10, x: Math.round(e.pos.x), z: Math.round(e.pos.z),
+                quat: !!e.quat, tick: state.tick };
+            }
           }
           floor.samples++;
           floor.bodiesMax = Math.max(floor.bodiesMax, n);
