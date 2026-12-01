@@ -57,6 +57,9 @@ import { createOpaqueStateSort, createTransparentStateSort } from './opaqueState
 import { createFrameTaskScheduler } from '../core/frameTaskScheduler.js';
 // Per-frame budget for render work that only has to be recent (see _ensureFrameTasks).
 const FRAME_TASK_BUDGET_MS = 2;
+// LOAD-2 matched-capture seam: the title's round-1 stock warm and the title-armed arena scene
+// warm. False keeps the pre-LOAD-2 title for an A/B on one tree; production ships true.
+const TITLE_SWARM_WARM = true;
 // Sliced residency passes: while one is in flight the service keeps a 30 Hz drain.
 const RESIDENCY_SLICED_PASS_FIELDS = ['_reconcileIter', '_residencyPollIter', '_residentReattachIter',
   '_cacheLeaseIter', '_holdExemptWarmIter', '_holdExemptDegradeIter', '_arrivalReserveIter',
@@ -509,6 +512,8 @@ import { tickLampBus } from './lampBus.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { SWARM_RULESET, swarmEligibleEnemyIds } from '../data/swarmMode.js';
+import { doorSwarmPreviewRun, doorSwarmRoundForecast } from '../data/swarmDoorRound.js';
+import { bootMark } from '../core/bootTimeline.js';
 import { applySectorExitResidency, getAssetResidency } from './assetResidency.js';
 import { createCrucibleWarmPackageResidency } from './crucibleWarmPackageResidency.js';
 import {
@@ -11126,6 +11131,7 @@ export const render = {
         stashStaleWebGlDisposeProvenance(contextDisposeProvenance);
         this._environmentDisposeListenerProvenance = createWebGlDisposeListenerProvenance();
         if (this._assetResidency) this._assetResidency.handleContextLost();
+        this._cancelTitleSwarmWarm({ discard: false, reason: 'context-lost' });
         clearFoundryFlightBoundaries(renderer, state);
         // UI stages keep their own scene/camera shells outside the renderer scene. Retire both
         // the visible stage and berth prewarm now, while residency owners are already marked lost,
@@ -22193,6 +22199,9 @@ export const render = {
           queueMicrotask(() => {
             try { this._beginMenuCrucibleRosterWarm(); }
             catch (error) { stormWarn('menu-crucible-roster-warm-failed', '[render] menu crucible roster warm failed', error); }
+            // LOAD-2: every title/door mount offers the round-1 stock warm. The 2 s delay
+            // lets the title's own picture and hall land first.
+            this._scheduleTitleSwarmWarm();
           });
           return;
         }
@@ -22212,9 +22221,10 @@ export const render = {
     });
     // A failed/abandoned transition never reaches the cook — drop the staged warm root now
     // rather than leaving it mounted hidden until the next New Game supersedes it.
-    onBus('game:startFailed', () => { discardTitleAttractFoundrySet(); this._discardEarlyCrucibleWarm(); });
+    onBus('game:startFailed', () => { discardTitleAttractFoundrySet(); this._discardEarlyCrucibleWarm(); this._cancelTitleSwarmWarm({ discard: true, reason: 'start-failed' }); });
     onBus('save:restoring', () => {
       discardTitleAttractFoundrySet();
+      this._cancelTitleSwarmWarm({ discard: true, reason: 'save-restoring' });
       this._posePackEpoch = (this._posePackEpoch | 0) + 1;
       clearWreckRetirementBridges(this);
       for (const record of this._appearanceReplacements?.values() || []) record.cancel('appearance-save-restoring');
@@ -23535,6 +23545,9 @@ export const render = {
     onBus('mode:changed', ({ mode } = {}) => {
       if (mode === 'menu') {
         clearFoundryFlightBoundaries(this.renderer, state);
+        // The title's stock died with the reserve above; the next title offers a fresh warm.
+        this._titleSwarmWarm = null;
+        if (state.render?.titleSwarmWarm) state.render.titleSwarmWarm.cleared = true;
         this._syncFoundrySet();
       }
       // Backstop for the armed foundry promotion: the sector-load yields and the un-awaited
@@ -25627,6 +25640,11 @@ export const render = {
     const { scene, state } = this;
     if (!scene || !state) return;
     if (!survivalRunHoldsArena(state) || state.run?.arenaId !== FOUNDRY_ARENA_ID) discardTitleAttractFoundrySet();
+    // LOAD-2: New Game and Continue never inherit the title's Swarm stock. A Swarm launch
+    // keeps it (the cook reconciles it against the run's own round); anything else frees it.
+    if (!survivalRunHoldsArena(state) || state.run?.ruleset !== SWARM_RULESET) {
+      this._cancelTitleSwarmWarm({ discard: true, reason: 'other-launch' });
+    }
     const staged = this._earlyCrucibleWarm;
     if (staged) {
       // A door-staged warm belongs to THIS launch when the staged run is the survival one —
@@ -25713,6 +25731,16 @@ export const render = {
       // LOAD-03: the same pre-match dwell also warms the picked arena's sector scene — the
       // authored bodies, traffic hulls and instanced rock families the first survival cook
       // otherwise links behind the veil. The latest embark speculation names its sector.
+      // LOAD-2: the title does not wait for the door's speculation — the remembered door press
+      // names the room, its sector and its authored seed, so the title arms the same warm.
+      if (!this._menuSwarmSpec) {
+        const forecast = TITLE_SWARM_WARM ? doorSwarmRoundForecast() : null;
+        if (forecast && forecast.sectorId) {
+          this._menuSwarmSpec = {
+            sectorId: forecast.sectorId, seed: forecast.seed, arenaOnly: true, titleForecast: true,
+          };
+        }
+      }
       try { this._armMenuSwarmSceneWarm(this._menuSwarmSpec); }
       catch (_) { /* scene warm is best-effort */ }
     } catch (error) {
@@ -27002,6 +27030,114 @@ export const render = {
   },
 
   /**
+   * The stock rows one round's launch will reconcile against: the carried lives, the wave's
+   * ship families and the geology families. The launch reserve and the title-dwell warm both
+   * plan through here, so "what the title warmed" and "what the launch asks for" cannot drift.
+   */
+  _planRunFlightStockReserveRows(run, wavePlan, { carried = [], carriedGeology = new Map() } = {}) {
+    const foundryPlan = wavePlan && planFoundryVisualReserve(wavePlan, {
+      arenaId: run?.arenaId, seed: run?.seed, carried, carriedSharesWaveBudget: true, oneFamilyRootBudget: 64,
+    });
+    return withFoundryStowawayReserve([
+      ...planFoundryGeologyReserve(carriedGeology, foundryGeologyReserveOptions(this)),
+      ...(foundryPlan?.rows ?? []),
+    ]);
+  },
+
+  /**
+   * LOAD-2: the title dwell is long enough to prepare the round the Swarm door is about to
+   * ask for. The launch used to spend ~9 s of its first veil building this same 41-body stock;
+   * Again spends ~1.5 s because the reserve is already there. The title builds it into that
+   * same reserve, and the launch's own reconcile adopts the idle roots exactly as Again does.
+   *
+   * Sliced on the title's own presented frame: one body enters the admission lane per title
+   * frame, and the decode/link work sits between draws (R27: the title stays flat). A press
+   * before the warm finishes simply stops the slicing; the launch builds the remainder.
+   */
+  _scheduleTitleSwarmWarm() {
+    if (!TITLE_SWARM_WARM) return;
+    if (this._titleSwarmWarm?.pending) return;
+    if (this._titleSwarmWarmTimer) clearTimeout(this._titleSwarmWarmTimer);
+    this._titleSwarmWarmTimer = setTimeout(() => {
+      this._titleSwarmWarmTimer = null;
+      void this.warmTitleSwarmRound().catch(() => null);
+    }, 2000);
+  },
+
+  async warmTitleSwarmRound(forecast = null) {
+    if (!TITLE_SWARM_WARM) return { skipped: 'disabled' };
+    const { state } = this;
+    if (!state || state.mode !== 'menu' || this.state !== state || !this.renderer || !this.scene) {
+      return { skipped: 'not-title' };
+    }
+    if (this._titleSwarmWarm?.pending) return this._titleSwarmWarm.promise;
+    const door = forecast || doorSwarmRoundForecast();
+    const previewRun = doorSwarmPreviewRun(state.run, door);
+    if (!previewRun) return { skipped: 'unknown-door-round' };
+    const wavePlan = planOrdinarySwarmRound(previewRun, 1);
+    if (!wavePlan) return { skipped: 'no-wave-plan' };
+    const rows = this._planRunFlightStockReserveRows(previewRun, wavePlan);
+    if (!rows.length) return { skipped: 'empty-rows' };
+    const started = performance.now();
+    const warm = { pending: true, cancelled: false, promise: null, door, wave: 1 };
+    this._titleSwarmWarm = warm;
+    bootMark('title-swarm-warm-start', `${door.arenaId}/${door.seed}/${door.stakeId}`);
+    const active = () => !warm.cancelled && this.state === state && state.mode === 'menu'
+      && this._contextLost !== true && performance.now() - started < 60000;
+    const nextTitleFrame = () => new Promise((resolve) => {
+      let done = false;
+      const finish = () => { if (done) return; done = true; resolve(); };
+      if (typeof globalThis.requestAnimationFrame === 'function') globalThis.requestAnimationFrame(finish);
+      // A hidden/throttled tab may never paint; the slice clock still has to advance.
+      setTimeout(finish, 100);
+    });
+    warm.promise = this._prepareFlightStockReserve(rows, active, 1, null, null, null, {
+      stockScope: 'foundry',
+      reportKey: 'titleFlightReserve',
+      sliceYield: nextTitleFrame,
+    }).then((result) => {
+      warm.result = result;
+      if (state.render) {
+        state.render.titleSwarmWarm = {
+          arenaId: door.arenaId, sectorId: door.sectorId, seed: door.seed, stakeId: door.stakeId,
+          wave: 1, ms: Math.round(performance.now() - started),
+          target: result?.target ?? 0, staged: result?.staged ?? 0,
+          missing: result?.missing ?? 0, adopted: 0,
+        };
+      }
+      bootMark('title-swarm-warm-done',
+        `${result?.staged ?? 0}/${result?.target ?? 0} ${Math.round(performance.now() - started)}ms`);
+      return result;
+    }).catch((error) => {
+      bootMark('title-swarm-warm-done', `failed ${String(error && error.message || error).slice(0, 80)}`);
+      throw error;
+    }).finally(() => {
+      warm.pending = false;
+    });
+    return warm.promise;
+  },
+
+  /** Stop the title's slicing. `discard` also frees the prepared stock (a non-Swarm launch). */
+  _cancelTitleSwarmWarm({ discard = false, reason = null } = {}) {
+    if (this._titleSwarmWarmTimer) {
+      clearTimeout(this._titleSwarmWarmTimer);
+      this._titleSwarmWarmTimer = null;
+    }
+    const warm = this._titleSwarmWarm;
+    if (warm) warm.cancelled = true;
+    if (!discard) return;
+    this._titleSwarmWarm = null;
+    if (this.state?.render) {
+      this.state.render.titleSwarmWarm = null;
+      this.state.render.titleFlightReserve = null;
+    }
+    if (this.renderer) {
+      try { clearFoundryFlightBoundaries(this.renderer, this.state); } catch (_) { /* best-effort */ }
+    }
+    bootMark('title-swarm-warm-discarded', reason || 'other-launch');
+  },
+
+  /**
    * The run's flight stock, built behind the loading shell: one prepared root per body the
    * opening wave can field. It belongs to the run, not to the sector cook - a first launch and
    * Again (new run, sector already cooked) both build it before the veil lifts.
@@ -27053,13 +27189,7 @@ export const render = {
     const launchWave = run?.phase === 'draft' || run?.wave === 0 ? run.wave + 1 : run.wave;
     const wavePlan = actual?.swarm?.wave === launchWave && actual ? actual
       : planOrdinarySwarmRound(run, launchWave);
-    const foundryPlan = wavePlan && planFoundryVisualReserve(wavePlan, {
-      arenaId: run?.arenaId, seed: run?.seed, carried, carriedSharesWaveBudget: true, oneFamilyRootBudget: 64,
-    });
-    const rows = withFoundryStowawayReserve([
-      ...planFoundryGeologyReserve(carriedGeology, foundryGeologyReserveOptions(this)),
-      ...(foundryPlan?.rows ?? []),
-    ]);
+    const rows = this._planRunFlightStockReserveRows(run, wavePlan, { carried, carriedGeology });
     const manifest = buildRunContentManifest(state, wavePlan, rows);
     state.render.runContentManifest = manifest;
     const wave = wavePlan?.swarm?.wave ?? Math.max(1, run.wave || 0);
@@ -27101,6 +27231,11 @@ export const render = {
         shipMissing: result.shipMissing,
       };
     }
+    // LOAD-2: the title's warm stock is idle in this same reserve; reconcile just retained it
+    // for this round. Report what the launch actually adopted instead of assuming.
+    if (result && this._titleSwarmWarm && state.render?.titleSwarmWarm) {
+      state.render.titleSwarmWarm.adopted = Math.max(0, result.retained ?? 0);
+    }
     const refusalCounts = new Map();
     for (const row of result?.rows || []) {
       if (row.staged < row.target && row.stageRefusal) {
@@ -27126,11 +27261,15 @@ export const render = {
     return result;
   },
 
-  async _prepareFlightStockReserve(rows, isActive, wave = null, canFinishRetained = null, targetDepthForRow = null, stockHold = null) {
+  async _prepareFlightStockReserve(rows, isActive, wave = null, canFinishRetained = null, targetDepthForRow = null, stockHold = null, options = {}) {
     const { state, renderer, scene } = this;
     if (!rows.length || !isActive()) return null;
     const foundry = wave !== null;
     const role = foundry ? 'foundry-flight-reserve' : 'adventure-flight-reserve';
+    const stockScope = typeof options.stockScope === 'string' && options.stockScope ? options.stockScope : null;
+    const reportKey = typeof options.reportKey === 'string' && options.reportKey
+      ? options.reportKey : (foundry ? 'foundryFlightReserve' : 'adventureFlightReserve');
+    const sliceYield = typeof options.sliceYield === 'function' ? options.sliceYield : null;
     const retained = reconcileFoundryFlightBoundaries(renderer, scene, state, rows);
     const group = new THREE.Group();
     group.name = foundry ? 'Foundry flight reserve' : 'Adventure flight reserve';
@@ -27157,7 +27296,7 @@ export const render = {
       target, staged, missing: Math.max(0, target - staged), retained: staged,
       shipTarget, shipStaged, shipMissing: Math.max(0, shipTarget - shipStaged),
       bound: 0, parked: 0, reused: 0, rows: countsByRow, bodyTimings: [] };
-    state.render[foundry ? 'foundryFlightReserve' : 'adventureFlightReserve'] = report;
+    state.render[reportKey] = report;
     const holdBetweenRounds = foundry && Number.isInteger(wave) && wave > 0
       && state.mode !== 'loading' && report.shipMissing > 0
       && ['cleanup', 'draft', 'refit', 'wave_intro'].includes(state.run?.phase);
@@ -27223,7 +27362,7 @@ export const render = {
               buildAt = performance.now();
               const ready = mayFinish()
                 && await stageFoundryFlightBoundary(spec, boundary, renderer, scene, {
-                  capacity: row.capacity, state, stowawayCount: row.stowawayCount ?? 0,
+                  capacity: row.capacity, state, stowawayCount: row.stowawayCount ?? 0, stockScope,
                 });
               // LOAD-1 measurement: where a stock body's wall time goes. `request` is decode and
               // pipeline preparation, `stage` is the deferred publication touch (the program
@@ -27254,7 +27393,7 @@ export const render = {
             }
             // Fixed slice: at most one stock body enters the admission lane per browser
             // frame. The slice never shrinks with a slow frame; slow frames simply carry it.
-            await yieldToBrowser();
+            await (sliceYield ? sliceYield() : yieldToBrowser());
           }
         }
       }

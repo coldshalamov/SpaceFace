@@ -479,6 +479,24 @@ try {
   await sleep(TITLE_S * 1000);
   const titleSample = await sample('title-attract');
   if (!titleSample.uiStageFrames) note('uiStageFrames was zero/null after title attract dwell');
+  // LOAD-2: the title's own stock warm window (marks are performance.now()-based, the same
+  // clock as the frame recorder). Report the title's frames while that warm ran.
+  const titleWarmFrames = await page.evaluate(() => {
+    const marks = (window.__SF_BOOT_TIMELINE__ && window.__SF_BOOT_TIMELINE__.marks) || [];
+    const starts = marks.filter((m) => m && m.name === 'title-swarm-warm-start');
+    const start = starts.length ? starts[starts.length - 1] : null;
+    if (!start) return null;
+    const dones = marks.filter((m) => m && m.name === 'title-swarm-warm-done' && m.t >= start.t);
+    const done = dones.length ? dones[dones.length - 1] : null;
+    const end = done ? done.t : performance.now();
+    return {
+      fromMs: Math.round(start.t), toMs: Math.round(end), done: !!done,
+      detail: done ? done.detail : null,
+      frames: window.__soakFrames?.snapshotRange(start.t, end) || null,
+    };
+  }).catch(() => null);
+  if (titleWarmFrames) report.transitions.push({ name: 'title-stock-warm', seconds: null, ...titleWarmFrames });
+  else note('no title-swarm-warm marks: the title warm did not start in this boot');
   if (Number.isFinite(titleVeilAt)) {
     report.transitions.push({ name: 'boot-title-post-veil-frames', seconds: null,
       postVeilFrames: await page.evaluate(([a, b]) => window.__soakFrames?.snapshotRange(a, b), [titleVeilAt, titleVeilAt + 10000]).catch(() => null) });

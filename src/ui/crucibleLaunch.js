@@ -27,6 +27,7 @@ import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
 import { clearQueuedChallenge } from '../systems/survivalMutators.js';
 import { swarmQuickStartExtras } from '../data/swarmQuickStart.js';
 import { swarmArcadeSeedFor } from '../data/swarmLadder.js';
+import { SWARM_DOOR_PICK_KEY, SWARM_LAST_STAKE_KEY, storedSwarmStakeId } from '../data/swarmDoorRound.js';
 
 /**
  * The door's default room — where a run lands when nothing else was picked. Every Combat Lab
@@ -447,7 +448,7 @@ export function swarmOpeningGuns(hullId) {
     }));
 }
 
-const DOOR_PICK_KEY = 'sf.swarm.doorPick.v1';
+const DOOR_PICK_KEY = SWARM_DOOR_PICK_KEY;
 /**
  * The door's remembered picks — arena, hull and the starting gun per hull — persisted across
  * sessions like the stake. Every read is guarded: an unknown arena, hull or gun falls back to the
@@ -516,13 +517,10 @@ export function swarmPlaySetup({
   };
 }
 
-const LAST_STAKE_KEY = 'sf.swarm.lastStake.v1';
+const LAST_STAKE_KEY = SWARM_LAST_STAKE_KEY;
 /** The stake the player last flew, persisted across sessions; null for a first-timer. */
 export function lastSwarmStakeUsed() {
-  try {
-    const v = globalThis.localStorage && globalThis.localStorage.getItem(LAST_STAKE_KEY);
-    return typeof v === 'string' && v ? normalizeSwarmStake(v) : null;
-  } catch { return null; }
+  return storedSwarmStakeId();
 }
 export function rememberSwarmStake(stakeId) {
   try { if (globalThis.localStorage && stakeId) globalThis.localStorage.setItem(LAST_STAKE_KEY, normalizeSwarmStake(stakeId)); } catch { /* optional */ }

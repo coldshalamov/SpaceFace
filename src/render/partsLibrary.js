@@ -12209,8 +12209,8 @@ function foundryStowawayStockRecipe(entity, scope) {
   return recipe && representativeCombatActorRecipe(recipe.key) === recipe ? recipe : null;
 }
 
-function flightStockKey(entity, state) {
-  const scope = flightStockScope(state);
+function flightStockKey(entity, state, scopeOverride = null) {
+  const scope = scopeOverride || flightStockScope(state);
   if (!scope || !entity || entity.isPlayer || (entity.type !== 'ship' && entity.type !== 'asteroid')) return null;
   const recipe = (representativeActorForId(state, entity.id) === entity
     ? entity.visualRecipe : representativeCombatRecipeForEntity(entity))
@@ -12509,6 +12509,21 @@ export function createFoundryFlightPreparationEntity(entity) {
   return spec;
 }
 
+/**
+ * Whether a reserve's home (scope + sector) may serve this state. Two cases beyond an exact
+ * match are deliberate:
+ * - a null current scope or sector is the doorway (menu before a run/world is published, or
+ *   between a run and its world); idle stock parks through it and is stamped on the far side.
+ * - a reserve with no sector yet was built on the menu (the title-dwell warm); the first
+ *   concrete sector it meets claims it. A concrete mismatch always refuses.
+ */
+export function foundryReserveHomeAdmits(reserve, state) {
+  const scope = flightStockScope(state);
+  const sectorId = state?.world?.currentSectorId;
+  if (scope != null && reserve.scope !== scope) return false;
+  return sectorId == null || reserve.sectorId == null || reserve.sectorId === sectorId;
+}
+
 function foundryReserveIsCurrent(reserve, renderer, scene, state) {
   // Run and admission generations own the asynchronous preparation that created a
   // boundary, not the proven GPU boundary after staging. Exact stock is a visual
@@ -12519,11 +12534,9 @@ function foundryReserveIsCurrent(reserve, renderer, scene, state) {
   // A null scope/sector is the transition doorway (run or world object already swapped,
   // destination not published yet), not proof of a different physical home. Idle stock may
   // park through that doorway; no entity can claim it until a real scope and sector return.
-  const scope = flightStockScope(state);
   const sectorId = state?.world?.currentSectorId;
   const current = reserve.scene === scene && reserve.state === state
-    && (scope == null || reserve.scope === scope)
-    && (sectorId == null || reserve.sectorId === sectorId)
+    && foundryReserveHomeAdmits(reserve, state)
     && reserve.context === state?.contextRestoreSeq
     && reserve.generation === currentResidencyContextGeneration()
     && reserve.gl === renderer.getContext?.() && reserve.environment === scene.environment
@@ -12531,6 +12544,9 @@ function foundryReserveIsCurrent(reserve, renderer, scene, state) {
     && state?.render?.contextRecovery?.pending !== true
     && renderer.getContext?.()?.isContextLost?.() !== true;
   if (current) {
+    // A title-dwell reserve has no sector yet; the first concrete home stamps it so later
+    // sector changes can never inherit it.
+    if (reserve.sectorId == null && sectorId != null) reserve.sectorId = sectorId;
     reserve.world = state?.world;
     reserve.run = state?.run;
     reserve.admission = state?.render?.admissionRunGeneration;
@@ -12629,8 +12645,9 @@ export function reconcileFoundryFlightBoundaries(renderer, scene, state, planRow
 /** Adopt one independently composed, proven-resident witness. True transfers cleanup ownership. */
 export async function stageFoundryFlightBoundary(spec, boundary, renderer, scene, {
   capacity, state = authoredRuntimeState(scene), allowGeologyTemplate = true, stowawayCount = 0,
+  stockScope = null,
 } = {}) {
-  const key = flightStockKey(spec, state);
+  const key = flightStockKey(spec, state, stockScope);
   const receipt = preparedFoundryInstanceReceipts.get(boundary);
   // Every refusal names itself on the boundary (`foundryStageRefusal`): a reserve that stages
   // nothing used to report only "not ready", which hid why Again's stock never built.
@@ -12659,7 +12676,7 @@ export async function stageFoundryFlightBoundary(spec, boundary, renderer, scene
     reserve = null;
   }
   if (!reserve) {
-    reserve = { scene, state, world: state.world, run: state.run, scope: flightStockScope(state),
+    reserve = { scene, state, world: state.world, run: state.run, scope: stockScope || flightStockScope(state),
       sectorId: state.world?.currentSectorId, enterSerial: state.world?.enterSerial,
       admission: state.render?.admissionRunGeneration, context: state.contextRestoreSeq,
       generation: receipt.generation, gl: receipt.gl, environment: receipt.environment,

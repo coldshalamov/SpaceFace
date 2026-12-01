@@ -51,6 +51,9 @@ const REFERENCE_WINDOW_END_S = Number(argv['reference-window-end'] ?? 120);
 const BOSS_CAP_S = Number(argv['boss-cap-s'] || 480);
 const UNTIL_S = argv['until-s'] ? Number(argv['until-s']) : null;
 const PROFILE = argv.profile ? String(argv.profile) : '';
+// LOAD-2: a real dwell on the title before the Swarm door. The title-dwell warm only earns
+// back during real dwell; 0 keeps the honest instant-press floor.
+const TITLE_DWELL_S = Math.max(0, Number(argv['title-dwell'] ?? 0));
 const ARENAS = String(argv.arenas || 'helios_core,asteroid_mill,cinder_sluice,the_hive,helios_core').split(',').filter(Boolean);
 // --shot-period=<s>: the periodic frame cadence in flight (default 10 s; a look at fast events wants 2).
 const SHOT_PERIOD_MS = Math.max(1000, Number(argv['shot-period'] || 10) * 1000);
@@ -591,7 +594,8 @@ function installRecorder(invulnOn) {
   B.final = () => {
     try { B.sampleReserve(); } catch (_) { /* diagnostic only */ }
     const out = { ships: Object.values(B.ships), standIns: Object.values(B.standIns), censusMax: B.censusMax, loafOk: B.loafOk, hullMin: B.hullMin,
-      zeroOpen: B.zeroOpen, reserve: { cookLedgers: B.cookLedgers, builds: B.reserveBuilds } };
+      zeroOpen: B.zeroOpen, reserve: { cookLedgers: B.cookLedgers, builds: B.reserveBuilds },
+      titleSwarmWarm: S.render?.titleSwarmWarm || null, titleFlightReserve: S.render?.titleFlightReserve || null };
     try { out.freezeLog = JSON.parse(JSON.stringify(window.__SF_FREEZE_LOG__ || [])); } catch (_) { out.freezeLog = null; }
     // LOAD-1: the boot timeline's final table carries the title-dwell warm's start/done marks,
     // which analyze() uses to report the title's frame time while the warm runs.
@@ -859,6 +863,10 @@ try {
   if (!PIN_REFERENCE) hand.start();
   const pilot = createPilot(vp);
   await shot('title');
+  if (TITLE_DWELL_S > 0) {
+    report.notes.push(`title dwell ${TITLE_DWELL_S}s before the Swarm door (LOAD-2)`);
+    await sleep(TITLE_DWELL_S * 1000);
+  }
   const drainTimer = setInterval(() => { drain().catch(() => {}); }, 60_000);
   const schedTimer = setInterval(() => { schedule('recheck').catch(() => {}); }, 60_000);
   const memTimer = setInterval(() => { gamePids().then((p) => { appCpuSamples.push({ at: Date.now(), cpu: p.reduce((s, m) => s + (Number(m.cpu) || 0), 0) }); sampleMemory(p); }).catch(() => {}); }, 10_000);
@@ -1508,6 +1516,33 @@ function analyze(rep) {
         renderP50: pct(inWin.map((x) => x.rnd), 0.5),
       };
     } else A.titleWarm = null;
+    // LOAD-2: the stock warm's own window (the last offer in the boot — a menu re-entry
+    // offers a fresh warm, and the launch met that one). Same frame rows as above.
+    { const starts = timeline.filter((m) => m && m.name === 'title-swarm-warm-start');
+      const start = starts.length ? starts[starts.length - 1] : null;
+      const dones = timeline.filter((m) => m && m.name === 'title-swarm-warm-done'
+        && (!start || m.ms >= start.ms));
+      const done = dones.length ? dones[dones.length - 1] : null;
+      if (start && Number.isFinite(start.ms)) {
+        const a = start.ms;
+        const b = Number.isFinite(done?.ms) ? done.ms : a + 30000;
+        const inWin = [];
+        for (let i = 0; i + 6 < titleRows.length; i += 7) {
+          const t = titleRows[i];
+          if (t >= a && t <= b) inWin.push({ t, cb: titleRows[i + 4], rnd: titleRows[i + 5] });
+        }
+        const iv = [];
+        for (let i = 1; i < inWin.length; i++) iv.push(+(inWin[i].t - inWin[i - 1].t).toFixed(1));
+        A.titleStockWarm = {
+          fromS: +(a / 1000).toFixed(2), toS: Number.isFinite(done?.ms) ? +(done.ms / 1000).toFixed(2) : null,
+          done: !!done, detail: done?.detail ?? null, startDetail: start.detail ?? null,
+          frames: iv.length, p50: pct(iv, 0.5), p95: pct(iv, 0.95),
+          max: iv.length ? +Math.max(...iv).toFixed(1) : null,
+          cbP50: pct(inWin.map((x) => x.cb), 0.5), cbP95: pct(inWin.map((x) => x.cb), 0.95),
+          renderP50: pct(inWin.map((x) => x.rnd), 0.5),
+        };
+      } else A.titleStockWarm = null;
+    }
     // The boot's own largest stage-to-stage costs, so launch -> title has named parts.
     const deltas = timeline
       .filter((m) => m && Number.isFinite(m.deltaMs) && m.deltaMs > 0 && m.name !== 'electron-process-start')
@@ -1803,6 +1838,8 @@ function summaryText(rep) {
   for (const b of A.bodies.lateByDefAndWave.slice(0, 12)) L.push(`   late ${b.def} wave ${b.wave}: x${b.n} worst ${b.worstS} s${b.neverReal ? ` (${b.neverReal} never drew real)` : ''}`);
   L.push(`freeze: ${JSON.stringify(A.freeze)}`);
   if (A.titleWarm) L.push(`title dwell warm: ${JSON.stringify(A.titleWarm)}`);
+  if (A.titleStockWarm) L.push(`title stock warm: ${JSON.stringify(A.titleStockWarm)}`);
+  if (rep.final && rep.final.titleSwarmWarm) L.push(`title stock warm report: ${JSON.stringify(rep.final.titleSwarmWarm)}`);
   if (A.boot && A.boot.top && A.boot.top.length) L.push(`boot top deltas: ${A.boot.top.map((d) => `${d.name} ${d.ms}ms@${d.atS}s`).join('; ')}`);
   L.push(`rounds: ${JSON.stringify({ arenaByWave: A.rounds.arenaByWave, fight: A.rounds.fight })}`);
   if (rep.swarm) L.push(`swarm: ${JSON.stringify(rep.swarm)}`);

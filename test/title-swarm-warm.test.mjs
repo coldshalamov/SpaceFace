@@ -1,0 +1,154 @@
+// LOAD-2 — the title warms the round the Swarm door is about to launch, and the launch's own
+// reserve reconcile adopts it exactly as Again does.
+//
+// The contract this pins is the adoption rule's input: the forecast the title plans from must
+// name the same run the door's launch begins (room, authored seed, stake), so the prepared
+// stock rows the launch reconciles are the rows the title actually built. If either side drifts
+// (a default room change, a stake default change, a new run field that moves the planner), the
+// title would warm one round and the launch would rebuild another behind the veil.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import {
+  doorSwarmPreviewRun, doorSwarmRoundForecast, SWARM_DOOR_PICK_KEY, SWARM_LAST_STAKE_KEY,
+} from '../src/data/swarmDoorRound.js';
+import { planOrdinarySwarmRound } from '../src/runtime/survivalRoundPlan.js';
+import { planFoundryVisualReserve } from '../src/runtime/foundryVisualReservePlan.js';
+import { foundryReserveHomeAdmits } from '../src/render/partsLibrary.js';
+import { withFoundryStowawayReserve } from '../src/render/renderer.js';
+import { runSession } from '../src/systems/runSession.js';
+
+function withStorage(entries, fn) {
+  const prior = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const store = new Map(Object.entries(entries));
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key) => (store.has(key) ? store.get(key) : null),
+      setItem: (key, value) => { store.set(key, String(value)); },
+      removeItem: (key) => { store.delete(key); },
+    },
+  });
+  try { return fn(store); } finally {
+    if (prior) Object.defineProperty(globalThis, 'localStorage', prior);
+    else delete globalThis.localStorage;
+  }
+}
+
+function stockSignature(plan) {
+  const rows = plan?.rows || [];
+  return rows.map((row) => ({
+    enemyId: row.enemyId ?? null,
+    key: row.key,
+    capacity: row.capacity,
+    warmCount: row.warmCount,
+    scheduled: row.scheduled,
+    opensWave: row.opensWave === true,
+  }));
+}
+
+function planForRun(run) {
+  const wavePlan = planOrdinarySwarmRound(run, 1);
+  assert.ok(wavePlan, 'round one has a plan');
+  const reserve = planFoundryVisualReserve(wavePlan, {
+    arenaId: run.arenaId, seed: run.seed, carried: [], carriedSharesWaveBudget: true, oneFamilyRootBudget: 64,
+  });
+  assert.ok(reserve, 'round one has a stock reserve');
+  return withFoundryStowawayReserve(reserve.rows);
+}
+
+test('a blank profile forecasts the shipped Foundry round: helios_core, authored seed, default stake', () => {
+  withStorage({}, () => {
+    const forecast = doorSwarmRoundForecast();
+    assert.equal(forecast.arenaId, 'helios_core');
+    assert.equal(forecast.seed, 73311);
+    assert.equal(forecast.sectorId, 'sector_helios_prime');
+    assert.equal(forecast.stakeId, 'contender');
+    assert.equal(forecast.deterministic, true);
+    const preview = doorSwarmPreviewRun(null, forecast);
+    assert.equal(preview.kind, 'survival');
+    assert.equal(preview.ruleset, SWARM_RULESET);
+    assert.equal(preview.seed, 73311);
+    assert.equal(preview.arenaId, 'helios_core');
+    assert.equal(preview.telemetry.swarmStake, 'contender');
+    assert.deepEqual(preview.modifiers, []);
+    assert.deepEqual(preview.arenaMutators, []);
+  });
+});
+
+test('the remembered door room and stake lead the forecast, and a side room declines to forecast', () => {
+  withStorage({
+    [SWARM_DOOR_PICK_KEY]: JSON.stringify({ arenaId: 'asteroid_mill' }),
+    [SWARM_LAST_STAKE_KEY]: 'veteran',
+  }, () => {
+    const forecast = doorSwarmRoundForecast();
+    assert.equal(forecast.arenaId, 'asteroid_mill');
+    assert.equal(forecast.seed, 73316);
+    assert.equal(forecast.stakeId, 'veteran');
+    assert.equal(forecast.deterministic, true);
+  });
+  withStorage({
+    [SWARM_DOOR_PICK_KEY]: JSON.stringify({ arenaId: 'ceres_belt' }),
+  }, () => {
+    const forecast = doorSwarmRoundForecast();
+    assert.equal(forecast.arenaId, 'ceres_belt');
+    assert.equal(forecast.seed, null, 'a side room rolls a fresh seed at launch');
+    assert.equal(forecast.deterministic, false);
+    assert.equal(doorSwarmPreviewRun(null, forecast), null,
+      'the title declines to warm a round no menu can name');
+  });
+});
+
+test('LOAD-2: the title forecast plans exactly the stock a real door launch begins', () => {
+  withStorage({}, () => {
+    const forecast = doorSwarmRoundForecast();
+    const state = createGameState();
+    const bus = createBus();
+    runSession.init({ state, bus });
+    try {
+      // The same fields the door's requestCrucibleRun sends for the remembered room.
+      bus.emit('run:beginRequested', {
+        kind: 'survival', ruleset: SWARM_RULESET, seed: forecast.seed,
+        arenaId: forecast.arenaId, swarmStake: forecast.stakeId,
+        zeroScrapOpening: true, openArmoryBeforeRound1: false,
+      });
+      assert.equal(state.run.kind, 'survival');
+      assert.equal(state.run.wave, 0, 'the launch begins before round one is planned');
+      const launchRows = planForRun(state.run);
+      const preview = doorSwarmPreviewRun(state.run, forecast);
+      const titleRows = planForRun(preview);
+      assert.deepEqual(stockSignature({ rows: titleRows }), stockSignature({ rows: launchRows }),
+        'the title warmed the same body roster the launch asks for');
+      assert.deepEqual(titleRows.map((row) => [row.key, row.warmCount]),
+        launchRows.map((row) => [row.key, row.warmCount]));
+      assert.equal(titleRows.reduce((sum, row) => sum + row.warmCount, 0),
+        launchRows.reduce((sum, row) => sum + row.warmCount, 0));
+    } finally {
+      runSession.destroy();
+    }
+  });
+});
+
+test('a title reserve keeps its home through the menu doorway and the launch scope, and refuses a different game', () => {
+  const titleState = { run: { kind: 'adventure', ruleset: null, phase: 'inactive' }, world: { currentSectorId: null } };
+  const reserve = { scope: 'foundry', sectorId: null };
+  assert.equal(foundryReserveHomeAdmits(reserve, titleState), true,
+    'the menu before a run publishes no scope: idle stock parks through it');
+  const launching = { run: { kind: 'survival', ruleset: SWARM_RULESET }, world: { currentSectorId: 'sector_helios_prime' } };
+  assert.equal(foundryReserveHomeAdmits(reserve, launching), true,
+    'the first concrete sector stamps a title reserve');
+  reserve.sectorId = 'sector_helios_prime';
+  assert.equal(foundryReserveHomeAdmits(reserve, launching), true);
+  assert.equal(foundryReserveHomeAdmits(reserve, {
+    run: { kind: 'survival', ruleset: SWARM_RULESET }, world: { currentSectorId: 'sector_other' },
+  }), false, 'a different sector never inherits the stock');
+  assert.equal(foundryReserveHomeAdmits(reserve, {
+    run: { kind: 'adventure', ruleset: null }, world: { currentSectorId: 'sector_helios_prime' },
+  }), false, 'an Adventure launch never adopts the Foundry stock');
+  assert.equal(foundryReserveHomeAdmits({ scope: 'adventure', sectorId: 'sector_helios_prime' }, {
+    run: { kind: 'survival', ruleset: SWARM_RULESET }, world: { currentSectorId: 'sector_helios_prime' },
+  }), false, 'a Foundry launch never adopts Adventure stock');
+});
