@@ -341,8 +341,8 @@ test('nothing rides a hull roof or hides inside its column: a body falling onto 
 
 // Continue #2: in a real swarm6 fight 65 % of floor bodies were awake and some slid slowly across
 // the deck. Cause: the Foundry's passive room wells (a zero-g drift for loose terrain) pushed every
-// resting body each tick. Under a floor law the room current no longer acts on loose terrain; a
-// player's power still does.
+// resting body each tick. Under a floor law the room current (and an enemy field's equally gentle
+// terrain drift) no longer acts on loose terrain; a player's power still does.
 async function wellRun({ law, ownerId = null, strength = 34 }) {
   const { createGameState } = await import('../src/core/gameState.js');
   const { createBus } = await import('../src/core/eventBus.js');
@@ -393,9 +393,13 @@ test('the room current does not slide or wake loose terrain resting on the floor
   const zeroG = await wellRun({ law: null });
   const room = await wellRun({ law: LAW });
   const power = await wellRun({ law: LAW, ownerId: 1, strength: 240 });
-  t.diagnostic(`5 s in a room well: zero-g drift ${zeroG.moved.toFixed(1)} WU; floor law ${room.moved.toFixed(3)} WU, asleep at ${room.asleepAt?.toFixed(2)} s; player well under the law ${power.moved.toFixed(1)} WU`);
+  // An enemy field only ever drifts terrain gently (the same capped drift as the room current),
+  // so under the law it leaves a resting body where it lies too.
+  const enemy = await wellRun({ law: LAW, ownerId: 99, strength: 240 });
+  t.diagnostic(`5 s in a room well: zero-g drift ${zeroG.moved.toFixed(1)} WU; floor law ${room.moved.toFixed(3)} WU, asleep at ${room.asleepAt?.toFixed(2)} s; player well under the law ${power.moved.toFixed(1)} WU; enemy well under the law ${enemy.moved.toFixed(3)} WU`);
   assert.ok(zeroG.moved > 5, `the room well must be live in zero-g (moved ${zeroG.moved})`);
   assert.ok(room.moved < 0.05, `a resting body crept ${room.moved} WU under the room well`);
   assert.ok(room.asleepAt != null, 'a resting body under the room well never slept');
   assert.ok(power.moved > 5, `a player well must still drag a floor body (moved ${power.moved})`);
+  assert.ok(enemy.moved < 0.05 && enemy.asleepAt != null, `an enemy well crept a resting body ${enemy.moved} WU`);
 });
