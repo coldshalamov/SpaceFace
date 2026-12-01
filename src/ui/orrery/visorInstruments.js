@@ -141,15 +141,11 @@ const CSS = `
   box-sizing:border-box; border-radius:0; cursor:pointer; will-change:auto; isolation:isolate;
   transition:background 120ms ease, opacity 120ms ease;
 }
-.orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="pull"] { flex:.86 1 0; min-width:58px; }
-.orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="shove"] { flex:.96 1 0; min-width:66px; }
-.orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="pin"] { flex:.80 1 0; min-width:54px; }
-.orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="bomb"] { flex:1.34 1 0; min-width:94px; }
-.orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="rig"],
-.orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="plow"] { flex:1.02 1 0; min-width:74px; }
-.orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="line"] { flex:1.38 1 0; min-width:96px; }
-.orr-cluster--visor .orr-cluster__key + .orr-cluster__key::before {
-  content:""; position:absolute; inset:3px auto 10px 0; width:1px; background:linear-gradient(transparent, rgb(216 236 240 / .5) 27%,rgb(216 236 240 / .5) 88%,transparent);
+/* Equal rhythm: the five powers share one pitch. The Line is its own group and takes the room its
+   two-key cap needs; a rule stands only between groups (powers | Line | More). */
+.orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="line"] { flex:1.4 1 0; min-width:96px; }
+.orr-cluster--visor .orr-cluster__key[data-power="line"]::before {
+  content:""; position:absolute; inset:5px auto 12px 0; width:1px; background:linear-gradient(transparent, rgb(216 236 240 / .46) 24%, rgb(216 236 240 / .46) 80%, transparent);
 }
 .orr-cluster--visor .orr-cluster__key::after {
   content:""; position:absolute; left:18%; right:18%; bottom:-7px; height:2px;
@@ -157,29 +153,52 @@ const CSS = `
 }
 .orr-cluster--visor .orr-cluster__key > svg { top:2px; left:calc(50% - 22px); width:44px; height:44px; }
 .orr-cluster--visor .orr-cluster__key > svg > circle { visibility:hidden; }
+/* The ORRERY cooldown arc is a zero-length dash here, and its round cap printed a stray dot above
+   every glyph. The visor draws cooldown as the sweep inside the socket instead. */
+.orr-cluster--visor .orr-cluster__key > svg > path { visibility:hidden; }
 .orr-cluster--visor .orr-cluster__key.is-firing > svg .orr-pulse-ring { visibility:visible; }
 .orr-cluster--visor .orr-cluster__key .orr-cluster__icon {
   top:2px; left:50%; width:44px; height:44px; margin:0 0 0 -22px; opacity:1;
 }
 .orr-cluster--visor .orr-cluster__icon.has-arsenal svg { stroke-width:1.62; }
-/* Active ring around the icon while a power is running or a charge is armed. */
+/* The socket. At rest it is a shallow recess the glyph sits in: shade under its upper wall, a lit
+   lip under its foot, no outline to read as a plain circle. Selected, running or armed it becomes a
+   lit ring in the power's colour: a soft glow pooled inside it, one highlight arc on its upper edge,
+   and the glyph itself lit. Static paint; only its opacity and transform ever move. */
 .orr-cluster--visor .orr-cluster__ring {
   position:absolute; top:1px; left:50%; width:46px; height:46px; margin-left:-23px;
-  border-radius:50%; border:2px solid transparent; box-sizing:border-box; pointer-events:none;
-  opacity:0; transition:opacity 140ms ease, border-color 140ms ease;
+  border-radius:50%; border:1px solid rgb(216 236 240 / .07); box-sizing:border-box; pointer-events:none;
+  background:radial-gradient(circle at 50% 30%, rgb(4 10 16 / .34), rgb(4 10 16 / .12) 62%, rgb(4 10 16 / 0) 72%);
+  box-shadow:inset 0 1px 2px rgb(0 0 0 / .42), 0 1px 0 rgb(255 255 255 / .06);
+  transition:transform 160ms var(--dp-ease-spring, ease-out);
 }
-.orr-cluster--visor .orr-cluster__key:is(.is-running,.is-active,.is-armed) .orr-cluster__ring {
-  opacity:1; border-color:var(--orr-power-col, var(--dp-hand-hot, #ffd98c));
-  box-shadow:inset 0 0 10px color-mix(in srgb, var(--orr-power-col, #ffd98c) 26%, transparent);
+.orr-cluster--visor .orr-cluster__ring::before, .orr-cluster--visor .orr-cluster__ring::after {
+  content:""; position:absolute; border-radius:50%; opacity:0; transition:opacity 140ms ease;
 }
+.orr-cluster--visor .orr-cluster__ring::before { inset:-1px; border:1.5px solid var(--orr-power-col, var(--dp-hand-hot, #ffd98c));
+  background:radial-gradient(circle at 50% 58%, color-mix(in srgb, var(--orr-power-col, #ffd98c) 30%, transparent), color-mix(in srgb, var(--orr-power-col, #ffd98c) 9%, transparent) 60%, transparent 71%);
+  box-shadow:inset 0 0 9px color-mix(in srgb, var(--orr-power-col, #ffd98c) 34%, transparent), inset 0 1px 2px rgb(0 0 0 / .4); }
+.orr-cluster--visor .orr-cluster__ring::after { inset:-1px; border:2px solid transparent; border-top-color:rgb(255 255 255 / .82); transform:rotate(-24deg); }
+.orr-cluster--visor .orr-cluster__key:is(.is-running,.is-active,.is-armed,.is-detonate) .orr-cluster__ring::before,
+.orr-cluster--visor .orr-cluster__key:is(.is-running,.is-active,.is-armed,.is-detonate) .orr-cluster__ring::after { opacity:1; }
+/* One soft shimmer crosses the socket when a power comes off cooldown (played once from the state
+   change, see flightCluster.js); at rest the band is parked outside the socket and invisible. */
+.orr-cluster--visor .orr-cluster__shine { position:absolute; top:1px; left:50%; width:46px; height:46px; margin-left:-23px;
+  border-radius:50%; overflow:hidden; pointer-events:none; }
+.orr-cluster--visor .orr-cluster__shine::before { content:""; position:absolute; inset:-4px; opacity:0; transform:translateX(-110%);
+  background:linear-gradient(105deg, rgb(255 255 255 / 0) 30%, rgb(255 255 255 / .55) 50%, rgb(255 255 255 / 0) 70%); }
+/* A real key or button press shows on the glass: the cap goes down a pixel and the socket presses
+   in, for as long as the key is held. Driven by the input event itself, never a timer. */
+.orr-cluster--visor .orr-cluster__key.is-pressed .orr-cluster__ring,
+.orr-cluster--visor .orr-cluster__key.is-pressed .orr-cluster__icon { transform:scale(.94); transition-duration:var(--dp-d-press, 80ms); }
+.orr-cluster--visor .orr-cluster__key .orr-cluster__icon { transition:transform 160ms var(--dp-ease-spring, ease-out); }
 /* Armed charge: tile 4 reads Detonate and pulses visibly. */
 .orr-cluster--visor .orr-cluster__key.is-detonate {
   color:#ffb357;
   background:linear-gradient(0deg, rgb(255 154 61 / .22), transparent 82%);
 }
 .orr-cluster--visor .orr-cluster__key.is-detonate .orr-cluster__ring {
-  opacity:1; border-color:#ff9e42;
-  box-shadow:inset 0 0 14px rgb(255 140 50 / .36);
+  --orr-power-col:#ff9e42;
   animation:orr-visor-detonate 0.95s ease-in-out infinite;
 }
 .orr-cluster--visor .orr-cluster__key.is-detonate .orr-cluster__keyword { color:#ffd99c; font-weight:700; }
@@ -194,12 +213,22 @@ const CSS = `
 .orr-cluster--visor .orr-cluster__key.is-detonate .arsenal-fuse-rays { fill:#ff8f3d; stroke:#ff8f3d; animation-duration:0.45s; }
 @keyframes orr-fuse-blink { 0%, 58% { opacity:1; } 59%, 100% { opacity:.22; } }
 /* Cooldown wipe + whole-second numeral right inside the tile. */
+/* Cooldown is a clockwise sweep inside the socket: the shaded part is the time still to wait, and it
+   closes up clockwise from twelve. Two half-discs, each turned by transform alone from the one
+   --cd-rem value the cluster already writes. */
 .orr-cluster--visor .orr-cluster__cdwipe {
   display:none; position:absolute; top:2px; left:calc(50% - 22px); width:44px; height:44px;
-  border-radius:4px; overflow:hidden; pointer-events:none;
-  background:rgb(4 10 16 / .72); border-top:2px solid rgb(169 237 244 / .85);
-  transform-origin:bottom center; transform:scaleY(var(--cd-rem, 0));
+  border-radius:50%; overflow:hidden; pointer-events:none;
+  box-shadow:inset 0 0 0 1px rgb(169 237 244 / .5);
 }
+.orr-cluster--visor .orr-cluster__cdwipe > i { position:absolute; top:0; bottom:0; width:50%; overflow:hidden; }
+.orr-cluster--visor .orr-cluster__cdwipe > i::before { content:""; position:absolute; inset:0; background:rgb(4 10 16 / .74); }
+.orr-cluster--visor .orr-cluster__cdwipe > i:first-child { left:50%; }
+.orr-cluster--visor .orr-cluster__cdwipe > i:first-child::before { transform-origin:0 50%;
+  transform:rotate(clamp(0deg, calc((1 - var(--cd-rem, 0)) * 360deg), 180deg)); }
+.orr-cluster--visor .orr-cluster__cdwipe > i:last-child { left:0; }
+.orr-cluster--visor .orr-cluster__cdwipe > i:last-child::before { transform-origin:100% 50%;
+  transform:rotate(clamp(0deg, calc((1 - var(--cd-rem, 0)) * 360deg - 180deg), 180deg)); }
 .orr-cluster--visor .orr-cluster__key.is-cooldown .orr-cluster__cdwipe { display:block; }
 .orr-cluster--visor .orr-cluster__cdnum {
   display:none; position:absolute; top:2px; left:50%; width:44px; height:44px; margin-left:-22px;
@@ -217,9 +246,18 @@ const CSS = `
 .orr-cluster.orr-cluster--visor .orr-cluster__key .orr-cluster__keyword { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .orr-cluster.orr-cluster--visor .orr-cluster__key .orr-cluster__keyshort { display:none; }
 .orr-cluster.orr-cluster--visor .orr-cluster__key .orr-cluster__keytag b {
-  order:-1; margin:0; min-width:22px; padding:0 4px; border:1px solid rgb(230 239 240 / .86); border-radius:4px;
-  background:rgb(8 18 26 / .52); white-space:nowrap;
+  order:-1; margin:0 0 2px; min-width:22px; padding:0 4px; border:1px solid rgb(230 239 240 / .62); border-radius:4px;
+  /* an outdented cap, like a physical key: light top edge, darker foot, a face that falls off */
+  background:var(--dp-fin-key-face, linear-gradient(180deg, rgb(255 255 255 / .17), rgb(255 255 255 / .05))), rgb(8 18 26 / .72);
+  box-shadow:var(--dp-fin-key, inset 0 1px 0 rgb(255 255 255 / .3), inset 0 -1px 0 rgb(0 0 0 / .4), 0 2px 0 rgb(0 0 0 / .55));
+  white-space:nowrap; box-sizing:border-box;
   font:670 max(12px, calc(var(--visor-type) - 1px))/1.26 var(--visor-font); letter-spacing:0; flex:none; text-align:center;
+  transition:transform 160ms var(--dp-ease-spring, ease-out);
+}
+.orr-cluster.orr-cluster--visor .orr-cluster__key.is-pressed .orr-cluster__keytag b,
+.orr-visor__more.is-pressed b {
+  transform:translateY(1px); transition-duration:var(--dp-d-press, 80ms);
+  box-shadow:var(--dp-fin-key-down, inset 0 1px 0 rgb(255 255 255 / .18), inset 0 -1px 0 rgb(0 0 0 / .4), 0 1px 0 rgb(0 0 0 / .55));
 }
 .orr-cluster--visor .orr-cluster__keytag b:empty { display:none; }
 .orr-cluster--visor .orr-cluster__count {
@@ -234,16 +272,23 @@ const CSS = `
 /* Small Q · More pill sitting after Line for the context wheel. */
 .orr-visor__more {
   flex:0 0 auto; align-self:flex-end; display:inline-flex; align-items:center; gap:6px;
-  margin:0 0 1px 10px; padding:4px 10px; min-height:28px; box-sizing:border-box;
-  border:1px solid rgb(206 230 236 / .42); border-radius:4px;
-  background:rgb(8 20 30 / .58); color:#e4eff2; cursor:pointer; pointer-events:auto;
+  margin:0 0 1px 14px; padding:4px 10px 5px; min-height:30px; box-sizing:border-box; position:relative;
+  border:1px solid rgb(206 230 236 / .3); border-radius:5px;
+  background:var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), rgb(8 20 30 / .66);
+  box-shadow:0 0 0 1px rgb(0 0 0 / .4), inset 0 1px 0 rgb(255 255 255 / .09), 0 3px 8px rgb(0 0 0 / .3);
+  color:#e4eff2; cursor:pointer; pointer-events:auto;
   font:540 clamp(12px,.95vw,14px)/1.15 var(--visor-font); text-transform:none; letter-spacing:0;
   white-space:nowrap; text-shadow:0 1px 2px #060c13;
   transition:background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
+.orr-visor__more::before { content:""; position:absolute; inset:-2px auto -2px -8px; width:1px;
+  background:linear-gradient(transparent, rgb(216 236 240 / .46) 24%, rgb(216 236 240 / .46) 80%, transparent); }
 .orr-visor__more b {
-  min-width:19px; padding:0 4px; border:1px solid rgb(230 239 240 / .82); border-radius:3px;
-  background:rgb(8 18 26 / .55); font:700 12px/1.25 var(--visor-font); text-align:center;
+  min-width:22px; padding:0 4px; border:1px solid rgb(230 239 240 / .62); border-radius:4px; box-sizing:border-box;
+  background:var(--dp-fin-key-face, linear-gradient(180deg, rgb(255 255 255 / .17), rgb(255 255 255 / .05))), rgb(8 18 26 / .72);
+  box-shadow:var(--dp-fin-key, inset 0 1px 0 rgb(255 255 255 / .3), inset 0 -1px 0 rgb(0 0 0 / .4), 0 2px 0 rgb(0 0 0 / .55));
+  font:670 max(12px, calc(var(--visor-type) - 1px))/1.26 var(--visor-font); text-align:center;
+  transition:transform 160ms var(--dp-ease-spring, ease-out);
 }
 .orr-visor__more:is(:hover,:focus-visible) {
   background:rgb(118 191 214 / .2); border-color:var(--visor-ice, #a9edf4); color:#ffffff;
@@ -300,7 +345,7 @@ const CSS = `
   .orr-cluster--visor .orr-cluster__key .orr-cluster__icon,
   .orr-cluster--visor .orr-cluster__cdwipe,
   .orr-cluster--visor .orr-cluster__cdnum { width:32px; height:32px; margin-left:-16px; left:50%; }
-  .orr-cluster--visor .orr-cluster__ring { width:34px; height:34px; margin-left:-17px; }
+  .orr-cluster--visor .orr-cluster__ring, .orr-cluster--visor .orr-cluster__shine { width:34px; height:34px; margin-left:-17px; }
   .orr-cluster--visor .orr-cluster__key .orr-cluster__keytag { gap:4px; }
   .orr-cluster.orr-cluster--visor .orr-cluster__key .orr-cluster__keytag b { min-width:15px; padding-inline:3px; }
   .orr-visor__more { padding:4px 7px; min-height:30px; margin-left:4px; }

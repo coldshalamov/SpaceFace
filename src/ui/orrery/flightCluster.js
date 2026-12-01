@@ -18,7 +18,7 @@
 // zig-zag, speed 400 px from its scale, bronze donuts, tether too small) → this.
 import { svg, arcD, polar, circularText, ticksD } from './svg.js';
 import { arcGauge, orbitRing, ring } from './instruments.js';
-import { createSpring } from './motion.js';
+import { createSpring, reducedMotion } from './motion.js';
 import { createSpeedDial, SPEED_DIAL } from './speedDial.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { nextFlightDecision, NEXT_DECISION_CLASS } from './nextDecision.js';
@@ -649,7 +649,10 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     k.appendChild(ic);
     const cdWipe = visor ? el('span', 'orr-cluster__cdwipe') : null;
     const cdNum = visor ? el('span', 'orr-cluster__cdnum') : null;
-    if (cdWipe) { cdWipe.setAttribute('aria-hidden', 'true'); k.appendChild(cdWipe); }
+    // two half-discs: the cooldown sweep turns them by transform (visorInstruments.js)
+    if (cdWipe) { cdWipe.setAttribute('aria-hidden', 'true'); cdWipe.append(el('i'), el('i')); k.appendChild(cdWipe); }
+    const shine = visor ? el('span', 'orr-cluster__shine') : null;
+    if (shine) { shine.setAttribute('aria-hidden', 'true'); k.appendChild(shine); }
     if (cdNum) { cdNum.setAttribute('aria-hidden', 'true'); k.appendChild(cdNum); }
     const tag = el('span', 'orr-label orr-cluster__keytag');
     // The words live in their own span so a verb whose meaning changes ("Bomb" → "Detonate",
@@ -668,8 +671,56 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     k.appendChild(count);
     keyLayer.appendChild(k);
     const spring = createSpring({ value: 0, preset: 'settle', onUpdate: (v) => cd.setAttribute('stroke-dasharray', `${Math.max(0, Math.min(1, v))} 1`) });
-    return { el: k, armed, armedB, spring, count, label, tip, iconEl: ic, cdWipe, cdNum, arsenalId: '', labelNode, shortLabelNode, keyNode, slot: slotRef, group: groupRef };
+    return { el: k, armed, armedB, spring, count, label, tip, iconEl: ic, cdWipe, cdNum, shine, ringEl: activeRing, pressed: false, arsenalId: '', labelNode, shortLabelNode, keyNode, slot: slotRef, group: groupRef };
   };
+
+  const readyBeat = (sk) => {
+    if (reducedMotion() || !sk.shine || typeof sk.shine.animate !== 'function') return;
+    try {
+      sk.shine.animate([{ transform: 'translateX(-110%)', opacity: 1 }, { transform: 'translateX(110%)', opacity: 1 }],
+        { duration: 300, easing: 'ease-out', pseudoElement: '::before' });
+      sk.iconEl.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.06)', offset: .4 }, { transform: 'scale(1)' }],
+        { duration: 180, easing: 'ease-out' });
+    } catch (_) { /* a host without pseudo-element animation keeps the plain state change */ }
+  };
+
+  // ---- the press, shown on the glass -----------------------------------------------------------
+  // The audience should see which key the pilot hit. The cluster listens to the same key and mouse
+  // events the game does (passively: it never prevents or consumes one) and holds `is-pressed` on
+  // the socket whose printed cap names that input, for as long as it is held. No timer plays it.
+  const MOUSE_CAPS = ['LMB', 'MMB', 'RMB'];
+  const capTokens = (text) => String(text || '').toUpperCase().split('/').map((t) => t.trim()).filter(Boolean);
+  const inputToken = (e) => {
+    if (!e) return '';
+    if (e.type === 'mousedown' || e.type === 'mouseup') return MOUSE_CAPS[e.button] || '';
+    const key = typeof e.key === 'string' ? e.key : '';
+    return key === ' ' ? 'SPACE' : key.toUpperCase();
+  };
+  const setPressed = (token, down) => {
+    if (!token) return;
+    for (const sk of sockets) {
+      if (sk.pressed === down || !sk.keyNode) continue;
+      if (!capTokens(sk.keyNode.textContent).includes(token)) continue;
+      sk.pressed = down;
+      sk.el.classList.toggle('is-pressed', down);
+    }
+    if (moreBtn && moreKeyEl && capTokens(moreKeyEl.textContent).includes(token)) moreBtn.classList.toggle('is-pressed', down);
+  };
+  const onPressDown = (e) => { if (!e.repeat) setPressed(inputToken(e), true); };
+  const onPressUp = (e) => setPressed(inputToken(e), false);
+  const onPressLost = () => {
+    for (const sk of sockets) if (sk.pressed) { sk.pressed = false; sk.el.classList.remove('is-pressed'); }
+    if (moreBtn) moreBtn.classList.remove('is-pressed');
+  };
+  const pressHost = visor && typeof globalThis.addEventListener === 'function' ? globalThis : null;
+  if (pressHost) {
+    const quiet = { passive: true, capture: true };
+    pressHost.addEventListener('keydown', onPressDown, quiet);
+    pressHost.addEventListener('keyup', onPressUp, quiet);
+    pressHost.addEventListener('mousedown', onPressDown, quiet);
+    pressHost.addEventListener('mouseup', onPressUp, quiet);
+    pressHost.addEventListener('blur', onPressLost, quiet);
+  }
 
   let openGroup = null;
   let handSlot = restSlot != null ? String(restSlot) : null;
@@ -943,6 +994,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       }
       if (sk.state !== state || sk.live !== live || sk.active !== active || sk.running !== running
         || sk.detonate !== detonate || sk.firing !== firing || sk.held !== held) {
+        // Off cooldown: one shimmer crosses the socket and it pops a hair, once, from the state change.
+        if (visor && sk.state === 'cooldown' && state === 'ready') readyBeat(sk);
         sk.state = state;
         sk.live = live;
         sk.active = active;
@@ -950,7 +1003,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
         sk.detonate = detonate;
         sk.firing = firing;
         sk.held = held;
-        sk.el.className = `orr-cluster__key${node ? ' is-node' : ''} is-${state}${live ? ' is-live' : ''}${active ? ' is-active' : ''}${running ? ' is-running' : ''}${detonate ? ' is-detonate' : ''}${held ? ' is-held' : ''}${firing ? ' is-firing' : ''}`;
+        sk.el.className = `orr-cluster__key${node ? ' is-node' : ''} is-${state}${live ? ' is-live' : ''}${active ? ' is-active' : ''}${running ? ' is-running' : ''}${detonate ? ' is-detonate' : ''}${held ? ' is-held' : ''}${firing ? ' is-firing' : ''}${sk.pressed ? ' is-pressed' : ''}`;
         rigMirrorDirty = true;
         const lit = state === 'armed' || active || running || detonate || firing;
         sk.armed.setAttribute('opacity', lit ? '1' : '0');
@@ -1143,6 +1196,14 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       for (const sk of sockets) sk.spring.stop();
       hullRoll?.stop();
       shieldRoll?.stop();
+      if (pressHost) {
+        const quiet = { capture: true };
+        pressHost.removeEventListener('keydown', onPressDown, quiet);
+        pressHost.removeEventListener('keyup', onPressUp, quiet);
+        pressHost.removeEventListener('mousedown', onPressDown, quiet);
+        pressHost.removeEventListener('mouseup', onPressUp, quiet);
+        pressHost.removeEventListener('blur', onPressLost, quiet);
+      }
     },
   };
 }
