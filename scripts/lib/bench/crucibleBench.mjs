@@ -227,6 +227,9 @@ export async function simulateCrucibleSwarm({
   loadoutId = 'energy_baseline',
   seed,
   waveCount = CRUCIBLE_WAVE_TARGET,
+  // SWARM-LATE-ROUNDS-1 — open the run on this course round (the ?swarmRound developer
+  // route's own start). 0/absent keeps the ordinary opening.
+  startWave = 0,
   tickCap = CRUCIBLE_TICK_CAP,
   onTick = null,
   // Fresh-profile door flag. Default off so existing bench hashes stay put.
@@ -386,6 +389,7 @@ export async function simulateCrucibleSwarm({
       //    a live survival run. runSession accepts a begin only from phase inactive.
       harnessEmit(bus, harnessBusEmits, 'run:beginRequested', {
         kind: 'survival', ruleset: 'swarm', seed, arenaId,
+        ...(Number.isInteger(startWave) && startWave > 1 ? { startWave } : {}),
         ...(openingLesson === true ? { openingLesson: true } : {}),
       });
 
@@ -642,6 +646,7 @@ export async function simulateCrucibleSwarm({
         arenaId,
         loadoutId,
         seed,
+        startWave: Number.isInteger(startWave) && startWave > 1 ? startWave : 0,
         waveCount: waveTarget,
       },
       waveCheckpoints,

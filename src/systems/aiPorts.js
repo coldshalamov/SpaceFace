@@ -1229,7 +1229,8 @@ function sensorSelf(state, entity, capabilities = capabilitiesFor(state, entity)
   const ramAuthorized = explicitRamAuthorization(entity, ai, activity, bands)
     || acePassAuthorization(state, entity, ai, activity);
   const specialistKind = isSwarmSpecialistRun(state) && entity.data?.runCohort === 'survival'
-    ? swarmSpecialistKind(entity.data?.lootTableId || entity.data?.enemyTypeId) : null;
+    ? (swarmSpecialistKind(entity.data?.lootTableId || entity.data?.enemyTypeId)
+      || (entity.data?.swarmChoirSinger === true ? 'warden' : null)) : null;
   const bodyDodgeTier = bodyDodgeTierFor(entity, bands);
   const self = {
     id: entity.id,

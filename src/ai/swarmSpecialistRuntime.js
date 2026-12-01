@@ -51,7 +51,8 @@ function validWard(ward, guard, state) {
     && ward.team === guard.team && ward.data?.runCohort === 'survival'
     && ward.data.runWave === guard.data.runWave
     && (guard.data.swarmWardPair != null ? isSwarmWardenPair(guard, ward)
-      : (ward.data.lootTableId || ward.data.enemyTypeId) !== 'warden_escort');
+      : ((ward.data.lootTableId || ward.data.enemyTypeId) !== 'warden_escort'
+        && ward.data.swarmChoirSinger !== true));
 }
 
 /** One deterministic, same-wave ward choice shared by the production AI sensor and verb. */

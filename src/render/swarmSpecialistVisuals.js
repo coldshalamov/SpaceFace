@@ -141,7 +141,8 @@ function buildRing(root) {
 
 /** Render-only phase view, attached to the stable authored-asset boundary, never its fallback. */
 export function attachSwarmSpecialistVisual(root, entity) {
-  const kind = entity?.data?.swarmSpecialist?.kind || KINDS[entity?.data?.lootTableId];
+  const kind = entity?.data?.swarmSpecialist?.kind
+    || (entity?.data?.swarmChoirSinger === true ? 'warden' : KINDS[entity?.data?.lootTableId]);
   if (!root || !NODES[kind] || root.userData.swarmSpecialistVisual) return false;
   let content = null, emitter = null, link = null, wake = null, ring = null;
   const pivots = [], rests = [];

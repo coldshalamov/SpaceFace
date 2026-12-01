@@ -602,6 +602,14 @@ function planSwarmWave({ seed, wave, rng, mutators, buildSummary, swarmStake, sw
     for (const pkg of packages) {
       if (pkg.enemyId === 'reaver_pirate') { pkg.rideFreight = true; break; }
     }
+  } else if (twist && twist.id === 'tailgate') {
+    // Tailgate: the round's heavy does not gate in either — it rides the first freight
+    // string through the room, so the only way to hit it is from the lane.
+    let heavy = null;
+    for (const pkg of packages) {
+      if (pkg.enemyId === 'bruiser_brawler') { heavy = pkg; if (pkg.staged === true) break; }
+    }
+    if (heavy) heavy.rideFreight = true;
   } else if (twist && twist.id === 'everything_must_go') {
     // Everything Must Go: the authored opening stands (the 24-body burst cap is the
     // room's own law) — the doubling rides the reinforcement stream instead; the

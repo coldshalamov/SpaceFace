@@ -188,6 +188,20 @@ export function specialistPlanByEnemyId(enemyId) {
   return SPECIALIST_PLANS.find((row) => row.enemyId === enemyId) || null;
 }
 
+/**
+ * The verb a live specialist body runs. Ordinary specialists answer by enemy id; the Choir's
+ * singer (round 23) is a zealot carrying the warden's guard link, so it borrows the warden
+ * plan without a second catalog row or a second verb.
+ */
+export function specialistPlanForEntity(entity, enemyId = null) {
+  const id = enemyId
+    || (entity && entity.data && (entity.data.lootTableId || entity.data.enemyTypeId))
+    || null;
+  return specialistPlanByEnemyId(id)
+    || (entity && entity.data && entity.data.swarmChoirSinger === true
+      ? specialistPlanById('cargo_protector') : null);
+}
+
 export function specialistPlanByDoctrine(doctrineId) {
   if (doctrineId === SCISSORWAKE.doctrineId) return SCISSORWAKE_PLAN;
   return SPECIALIST_PLANS.find((row) => row.doctrineId === doctrineId) || null;

@@ -17,6 +17,10 @@ import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
 
 /** Round 29 — the hold before every gate opens at once. 40 s at the 60 Hz sim clock. */
 export const SWARM_QUIET_HOLD_TICKS = 40 * 60;
+/** Round 16 — Rush Hour runs the lane at twice the cadence and both ways. */
+export const SWARM_RUSH_PERIOD_S = 20;
+/** Round 16 — the first rush string is warned 3 s out and lands this soon after the round opens. */
+export const SWARM_RUSH_FIRST_S = 8;
 /** Round 24 — the sale runs the round's authored 90 seconds at half price. */
 export const SWARM_EMG_SECONDS = 90;
 export const SWARM_EMG_PRICE_FACTOR = 0.5;
@@ -40,6 +44,9 @@ export const SWARM_TWIST_BY_ID = Object.freeze({
   highway_robbery: Object.freeze({ id: 'highway_robbery', name: 'Highway Robbery' }),
   the_law: Object.freeze({ id: 'the_law', name: 'The Law', get arenas() { return [FOUNDRY_ARENA_ID]; } }),
   the_yardmaster: Object.freeze({ id: 'the_yardmaster', name: 'The Yardmaster', get arenas() { return [FOUNDRY_ARENA_ID]; } }),
+  rush_hour: Object.freeze({ id: 'rush_hour', name: 'Rush Hour', get arenas() { return [FOUNDRY_ARENA_ID]; } }),
+  tailgate: Object.freeze({ id: 'tailgate', name: 'Tailgate', get arenas() { return [FOUNDRY_ARENA_ID]; } }),
+  choir: Object.freeze({ id: 'choir', name: 'The Choir' }),
   chain_gang: Object.freeze({ id: 'chain_gang', name: 'Chain Gang' }),
   everything_must_go: Object.freeze({ id: 'everything_must_go', name: 'Everything Must Go', get arenas() { return [FOUNDRY_ARENA_ID]; } }),
   black_friday: Object.freeze({ id: 'black_friday', name: 'Black Friday' }),

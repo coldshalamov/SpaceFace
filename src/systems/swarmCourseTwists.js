@@ -29,6 +29,8 @@ import {
   SWARM_YARDMASTER_REVERSALS,
   SWARM_EMG_SECONDS,
   SWARM_EMG_PRICE_FACTOR,
+  SWARM_RUSH_PERIOD_S,
+  SWARM_RUSH_FIRST_S,
   SWARM_QUIET_HOLD_TICKS,
 } from '../data/swarmTwists.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
@@ -69,8 +71,12 @@ function simTime(state) {
  * body's seat). At the lane midpoint each rider steps off and fights. Cut a container
  * loose before the midpoint and it carries its rider away ballistically — the rider
  * only hops off to fight if the box stalls mid-room, and is routed if it sails out.
+ *
+ * Round 27 — Tailgate uses the same seat law with `keepRiding`: the heavy stays on its
+ * box for the whole pass and only steps off when the string ends (or the box stalls), so
+ * it can only be hit from the lane.
  */
-function createDeliveryModule(host) {
+function createDeliveryModule(host, { keepRiding = false } = {}) {
   const riders = new Map(); // riderId → { memberId, released, stillTicks }
   let lane = null; // { x0, z0, x1, z1, dir }
 
@@ -131,7 +137,8 @@ function createDeliveryModule(host) {
         const onString = member.data && member.data.freightString != null;
         if (onString) {
           // Still riding the string — step off at the midpoint along the travel direction.
-          if ((member.pos.x - midX) * dir >= 0) release(riderId, rec, 'midpoint');
+          // Tailgate's heavy keeps its seat for the whole pass instead.
+          if (!keepRiding && (member.pos.x - midX) * dir >= 0) release(riderId, rec, 'midpoint');
           continue;
         }
         // Cut loose before the midpoint: the box carries its rider away ballistically.
@@ -179,6 +186,93 @@ function createLightsOutModule(host) {
     },
     teardown() {
       host._arenaLights(1, SWARM_LIGHTS_OUT_RAMP_S, 'swarm_lights_restore');
+    },
+  };
+}
+
+/**
+ * Round 16 — Rush Hour. The freight owner's lane runs at twice the cadence and each
+ * string enters from the other mouth, so the room reads as two-way rush-hour traffic
+ * instead of the ordinary 40 s one-way pour. The module only asks through
+ * `freight:rushRequested`; the lane owns its own schedule, warnings and bodies.
+ */
+function createRushHourModule(host) {
+  return {
+    activate() {
+      if (host.bus && typeof host.bus.emit === 'function') {
+        host.bus.emit('freight:rushRequested', {
+          wave: host.wave,
+          periodS: SWARM_RUSH_PERIOD_S,
+          firstDepartS: SWARM_RUSH_FIRST_S,
+          alternateDir: true,
+          requestedBy: 'swarm:rush_hour',
+        });
+      }
+    },
+    teardown() {},
+  };
+}
+
+/**
+ * Round 23 — The Choir. One zealot in the pack is the singer: it runs the Warden's
+ * finite guard link on its nearest packmate (damage routes through the singer), and the
+ * teal link is the tell a player follows back to it. Kill the singer and every halo
+ * drops for the rest of the round — no re-election, because the song is broken.
+ */
+function createChoirModule(host) {
+  let singerId = null;
+  let elected = false;
+
+  function eligible(e) {
+    return !!(e && e.alive !== false && e.type === 'ship'
+      && e.data && e.data.runCohort === 'survival'
+      && e.data.lootTableId === 'choir_zealot'
+      && e.data.swarmChoirSinger !== true);
+  }
+
+  function elect() {
+    if (elected) return;
+    const list = host.state && host.state.entityList;
+    if (!Array.isArray(list)) return;
+    let pick = null;
+    for (const e of list) {
+      if (!eligible(e)) continue;
+      // Lowest id is the deterministic first arrival; the ring lands in gate order.
+      if (!pick || e.id < pick.id) pick = e;
+    }
+    if (!pick) return;
+    elected = true;
+    singerId = pick.id;
+    pick.data.swarmChoirSinger = true;
+  }
+
+  return {
+    activate() { elect(); },
+    update() { if (!elected) elect(); },
+    onEntitySpawned(payload) {
+      if (elected) return;
+      const e = (payload && payload.entity) || entityAt(host.state, payload && payload.id);
+      if (eligible(e)) {
+        elected = true;
+        singerId = e.id;
+        e.data.swarmChoirSinger = true;
+      }
+    },
+    onEntityKilled(payload) {
+      if (payload && payload.id === singerId) singerId = null;
+    },
+    onEntityRetired(payload) {
+      if (payload && payload.id === singerId) singerId = null;
+    },
+    teardown() {
+      const list = host.state && host.state.entityList;
+      if (Array.isArray(list)) {
+        for (const e of list) {
+          if (e && e.data && e.data.swarmChoirSinger === true) e.data.swarmChoirSinger = false;
+        }
+      }
+      singerId = null;
+      elected = false;
     },
   };
 }
@@ -651,7 +745,10 @@ function createQuietModule(host) {
 
 const MODULES = {
   delivery: createDeliveryModule,
+  tailgate: (host) => createDeliveryModule(host, { keepRiding: true }),
   lights_out: createLightsOutModule,
+  rush_hour: createRushHourModule,
+  choir: createChoirModule,
   highway_robbery: createHighwayRobberyModule,
   the_law: createTheLawModule,
   the_yardmaster: createYardmasterModule,

@@ -309,13 +309,16 @@ test('the named formations resolve through the gate seam', () => {
   }
   assert.deepEqual(gatesFor(7, 'wasp_swarmer').sort(), ['front', 'rear'],
     'round 7 wasps hold the middle bearings');
-  // Round 11 — a Warden shielding gunners: the dome's first sighting steps out alone
-  // on the debut beat, on a bearing the gunner line does not use.
+  // Round 11 — a Warden shielding gunners: the dome's first sighting rides the gunner line's
+  // own gate so the guard link is live from the moment it lands.
   {
-    const warden = gatesFor(11, 'warden_escort');
+    const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 11, ruleset: 'swarm' });
+    const warden = plan.packages.filter((pkg) => pkg.enemyId === 'warden_escort');
     assert.equal(warden.length, 1, 'round 11 fields one warden');
-    const lancerGates = new Set(gatesFor(11, 'lancer_sniper'));
-    assert.ok(!lancerGates.has(warden[0]), 'round 11 warden steps out on its own bearing');
+    const firstLancers = plan.packages.filter((pkg) => pkg.enemyId === 'lancer_sniper' && pkg.atTick === 0);
+    assert.ok(firstLancers.some((pkg) => pkg.gateGroup === warden[0].gateGroup),
+      'round 11 warden lands on the gunner line’s gate');
+    assert.equal(warden[0].debut, true, 'the Warden still owes a readable first sighting');
   }
   // Round 21 — heavies shoulder to shoulder: the wall crosses the north bearings as one front.
   {

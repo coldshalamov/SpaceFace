@@ -194,10 +194,10 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'choir_zealot', count: 3 }], entrance: { gate: 'rear', atTick: 12 }, formation: 'river' },
     ],
   }, 'Pin one Corsair mid-pass and the wing breaks'),
-  // 11 — a Warden shielding gunners: the warden's first sighting steps out alone
-  // on the debut beat; the dome screens whatever pack it lands beside.
+  // 11 — a Warden shielding gunners: the dome's first sighting rides the gunner line's own
+  // gate so the link is live from the moment it lands, not a lone hull waiting for a pack.
   castRound(11, [W('lancer_sniper', 5), W('wasp_swarmer', 4), W('warden_escort', 3)], [
-    P('warden_escort', 1, { debut: true }),
+    P('warden_escort', 1, { gateIndex: 0, atTick: 0, debut: true }),
     P('lancer_sniper', 4, { gateIndex: 0, atTick: 0 }),
     P('lancer_sniper', 3, { gateIndex: 2, atTick: 12 }),
     P('wasp_swarmer', 6, { gateIndex: 4, atTick: 24 }),
@@ -297,7 +297,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
     P('tether_control_raider', 4, { gate: 'se', atTick: 36 }),
   ]),
   // 23 — Zealots in rings: one arrival on every bearing at once — the ring is the
-  // formation. The singer itself is shepherd_pulse's business (the dealt twist).
+  // formation. One of them is the singer, and the room's Choir twist runs its guard link.
   castRound(23, [W('choir_zealot', 8), W('wasp_swarmer', 2)], [
     P('choir_zealot', 3, { gate: 'nw', atTick: 0 }),
     P('choir_zealot', 3, { gate: 'ne', atTick: 0 }),
@@ -332,9 +332,9 @@ export const SWARM_COURSE_CAST = Object.freeze([
     P('lancer_sniper', 4, { gateIndex: 2, atTick: 12 }),
     P('wasp_swarmer', 9, { gate: 'rear', atTick: 24 }),
   ]),
-  // 27 — a heavy rides the freight round and round. The ride itself is no shipped
-  // mechanic (C01-05 covers rounds 12/19/20 freight work but not this one); the cast
-  // fields THE heavy, staged alone on its own bearing, plus the pack it rides through.
+  // 27 — a heavy rides the freight round and round. The planner hands its staged package to
+  // the lane (rideFreight) and the room's Tailgate twist keeps it seated for the whole pass;
+  // the pack it rides through is the rest of the cast.
   castRound(27, [W('bruiser_brawler', 5), W('wasp_swarmer', 4), W('corsair_raider', 3)], [
     P('bruiser_brawler', 1, { staged: true }),
     P('wasp_swarmer', 6, { gateIndex: 0, atTick: 0 }),

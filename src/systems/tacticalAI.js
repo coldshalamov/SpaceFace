@@ -52,7 +52,7 @@ import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
 import { simCoreFlag } from '../core/simCoreFlags.js';
 import { indexedShipLikeScan, indexedShipLikeOrEntitiesScan, entityIndexVersion } from '../world/livingWorldViews.js';
 import { applySpecialistCounterplay } from '../ai/specialistCounterplay.js';
-import { specialistPlanByEnemyId, BODY_LAUNCH, bodyLaunchStep, bodyLauncherWeaponId,
+import { specialistPlanForEntity, BODY_LAUNCH, bodyLaunchStep, bodyLauncherWeaponId,
   isBodyLauncherEnemy } from '../ai/specialistPlans.js';
 import { applyMineLayerVerb } from '../ai/mineLayerVerb.js';
 import { applyNpcBombMirror } from '../ai/npcBombMirror.js';
@@ -1073,7 +1073,7 @@ export function createTacticalAISystem({
         const fieldsSys = ctxRef && ctxRef.registry && typeof ctxRef.registry.get === 'function'
           ? ctxRef.registry.get('fields')
           : null;
-        if (entity && !capitalBossOrder(state, entity.id)?.suppressStockFire && nemesisFireAllowed(entity, state) && specialistPlanByEnemyId(enemyId) && ctxRef) {
+        if (entity && !capitalBossOrder(state, entity.id)?.suppressStockFire && nemesisFireAllowed(entity, state) && specialistPlanForEntity(entity, enemyId) && ctxRef) {
           const kernel = getCombatKernel(ctxRef);
           applySpecialistCounterplay({
             state,
@@ -1461,6 +1461,11 @@ export function markCheapCohortMembers(state, shipLikeList = indexedShipLikeScan
     const entity = list[i];
     const ai = entity.data && entity.data.ai;
     if (!ai) continue;
+    // A role-problem hull (support screen, anchor, disruptor, elite ace) and a specialist's
+    // verb (warden guard link, anchor snare, jackal wake) run on the tactical stack. The
+    // cheap-cohort stamp is the passive lane and would take the hull out of it, so a role
+    // cluster stamp can never demote one of these to a passive drone.
+    if (entity.data.counterVerb || swarmSpecialistKind(entity.data.lootTableId || entity.data.enemyTypeId)) continue;
     // Idempotent stamp: entities already marked cheap re-write the same two fields, so the
     // recipe lookup is only paid for members that still need marking.
     if (ai.passive === true && ai.allowPassiveManeuver === false) continue;

@@ -109,6 +109,9 @@ export function isPackCandidate(entity, state) {
   const ai = data.ai;
   if (!ai) return false;
   if (!packArchetypeFor(data.lootTableId || data.enemyTypeId)) return false;
+  // The Choir's singer runs the warden guard link through the tactical stack; the pack brain
+  // must not also drive it, or the shared pass would overwrite the singer's held screen.
+  if (data.swarmChoirSinger === true) return false;
   if (data.swarmChampion === true || data.runRole === 'elite' || data.nemesis || data.missionTag) return false;
   if (isCounterplayOwned(entity, state)) return false;
   return true;

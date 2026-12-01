@@ -3,13 +3,14 @@
 // "The Course — thirty rounds with names". A round's name is a promise about what the
 // round IS; the twist is the round's own "What it is" text, unaltered.
 //
-// twistId names an EXISTING mechanic that already does the twist's work — today that is
-// always a card id in SWARM_EVENT_BY_ID (src/data/swarmEvents.js), dealt on the round by
-// the ordinary event seam: swarmEventFor answers with the course's card on non-band rounds
+// twistId names an EXISTING mechanic that already does the twist's work — either a card id in
+// SWARM_EVENT_BY_ID (src/data/swarmEvents.js), dealt on the round by the ordinary event seam, or a
+// room mechanic id in SWARM_TWIST_BY_ID (src/data/swarmTwists.js), run by swarmCourseTwists through
+// the canonical owners. swarmEventFor answers with the course's card on non-band rounds
 // (telegraphed 'warn', full authored wager, `install` specs pre-placed by planArenaInstall),
-// and swarmMinorEventFor serves it on the ≡2,8-mod-10 band rounds at the band's scaled
+// and swarmMinorEventFor serves a card on the ≡2,8-mod-10 band rounds at the band's scaled
 // wager and 'info' voice — so a band round may only name a `minor`-tagged card or the
-// twist would silently never deal.
+// twist would silently never deal. A room-mechanic id owns the round outright and deals no card.
 //
 // twistId: null means no shipped mechanic carries the twist — composition lessons
 // (the round IS its roster), freight/traffic rounds, lights, economy and clock twists,
@@ -58,8 +59,10 @@ export const SWARM_COURSE = Object.freeze([
   courseRound(13, 'Lights Out', 'Follow the lane lights. Fear the dark.', 'lights_out'),
   courseRound(14, 'Pinned Down', 'They pin your toys. Don\'t stop throwing.', null),
   courseRound(15, 'Mirrorjaw Foreman', 'Hit it with a rock, never guns.', null),
-  // Rush Hour is the lane again, doubled — the same crosswise pour the course already taught.
-  courseRound(16, 'Rush Hour', 'Both lanes run. Let traffic do it.', 'sling_tide'),
+  // Rush Hour is the lane again, doubled: the freight owner runs strings both ways at twice
+  // the cadence for the round (SWARM-LATE-ROUNDS-1). The card it used to deal pulled the room
+  // sideways, which was never traffic.
+  courseRound(16, 'Rush Hour', 'Both lanes run. Let traffic do it.', 'rush_hour'),
   courseRound(17, 'No Small Change', 'Small things die. Throw something big.', null),
   // sprocket_crate is salvage riding in that you lose if you do not go get it — the
   // Highway Robbery's chase-or-lose-it pressure as one authored crate.
@@ -70,12 +73,14 @@ export const SWARM_COURSE = Object.freeze([
   // reef_surge's own telegraph is the round's lesson: the room moves. Let it throw for you.
   courseRound(21, 'The Wall', 'Guns won\'t help. Let the room kill.', 'reef_surge'),
   courseRound(22, 'Chain Gang', 'Swing one. You\'ll swing them all.', 'chain_gang'),
-  // shepherd_pulse's tell — "they fly as one. Break the one." — is the Choir's find-the-singer.
-  courseRound(23, 'The Choir', 'Find the singer. Break the song.', 'shepherd_pulse'),
+  // shepherd_pulse's tell — "they fly as one. Break the one." — is the Choir's find-the-singer,
+  // and the room now fields one: a zealot singers the pack through the warden guard link until
+  // it dies (SWARM-LATE-ROUNDS-1). The card is no longer dealt over the room's own singer.
+  courseRound(23, 'The Choir', 'Find the singer. Break the song.', 'choir'),
   courseRound(24, 'Everything Must Go', 'Half price. Double trouble. Ninety seconds.', 'everything_must_go'),
   courseRound(25, 'The Anvil', 'It won\'t move. Feed it everything else.', null),
   courseRound(26, 'The Umbrella, Again', 'Two Wardens. Split them. Strip them.', null),
-  courseRound(27, 'Tailgate', 'It rides the freight. Hit it from the lane.', null),
+  courseRound(27, 'Tailgate', 'It rides the freight. Hit it from the lane.', 'tailgate'),
   courseRound(28, 'Black Friday', 'Everything falls at once. Grab and throw.', 'black_friday'),
   courseRound(29, 'Quiet', 'Forty quiet seconds. Then every gate opens.', 'quiet'),
   courseRound(30, 'The Forge Regent', 'Feed furnace. Dodge furnace. Kill Regent.', null),

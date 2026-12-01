@@ -29,7 +29,7 @@ import { isSwarmSpecialistRun, SWARM_SPECIALIST_TUNING } from '../data/swarmSpec
 import {
   breakSwarmGuard, isSwarmWardenPair, swarmWardOccupantMatches, updateSwarmWarden, updateSwarmAnchor,
 } from './swarmSpecialistRuntime.js';
-import { specialistPlanByEnemyId } from './specialistPlans.js';
+import { specialistPlanForEntity } from './specialistPlans.js';
 import { wrapAngle } from './contracts.js';
 import { entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
 import { entityLocalPointToWorld } from '../combat/geometry.js';
@@ -116,6 +116,8 @@ function enemyTypeId(entity) {
 // latches the shipLike lane only: projectile spawn/expire churn bumps the whole-map version
 // several times a frame under fire while shipLike stays still, and the rebuild pool is the
 // ship bucket, not every entity. Membership and order are identical on both paths.
+// The Choir's singer (round 23) is a zealot carrying the same guard link, so it joins the
+// roster by its own stamp rather than a second roster.
 const WARD_LANES = ['shipLike'];
 const _wardRoster = { version: null, source: null, list: [] };
 function wardRosterFor(state) {
@@ -131,7 +133,7 @@ function wardRosterFor(state) {
     cache.list.length = 0;
     const pool = useIndex ? index.shipLike : shipsOf(state);
     for (const e of pool) {
-      if (e && enemyTypeId(e) === WARD_ID) cache.list.push(e);
+      if (e && (enemyTypeId(e) === WARD_ID || e.data?.swarmChoirSinger === true)) cache.list.push(e);
     }
   }
   return cache.list;
@@ -382,7 +384,7 @@ export function applySpecialistCounterplay({
   const id = enemyId
     || (specialist && specialist.data && (specialist.data.lootTableId || specialist.data.enemyTypeId))
     || null;
-  const plan = specialistPlanByEnemyId(id);
+  const plan = specialistPlanForEntity(specialist, id);
   if (!plan || !specialist || specialist.alive === false) return null;
   const data = specialist.data || (specialist.data = {});
   if (plan.engineeredPass) return scissorwakeCut({ state, specialist, doctrine, doctrinePhase, tick, attachments, plan });

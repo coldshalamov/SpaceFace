@@ -44,6 +44,9 @@ export const FREIGHT_FIRST_DEPART_S = 20;
 // Exchange traffic is already underway when the first fight opens.
 export const TETHYS_FIRST_DEPART_S = 8;
 export const FREIGHT_PERIOD_S = 40;
+/** Rush Hour — twice the cadence, and strings run back the other way between departures. */
+export const FREIGHT_RUSH_PERIOD_S = 20;
+export const FREIGHT_RUSH_FIRST_S = 8;
 /**
  * PIT-01 — the lane debuts on 'Mind the Gap': the Foundry's fourth round is the
  * first one the lane runs at all ("the lane runs for the first time"). Earlier
@@ -160,6 +163,8 @@ export function createFreightLaneDirector(ctx) {
       nextDepartAt: t0 + firstDeparture,
       warnAt: t0 + firstDeparture - FREIGHT_WARN_LEAD_S,
       dir: 1,
+      periodS: FREIGHT_PERIOD_S,
+      alternateDir: false,
     };
   }
 
@@ -497,7 +502,10 @@ export function createFreightLaneDirector(ctx) {
     // Departure.
     if (t >= armed.nextDepartAt) {
       _spawnString(st, armed.nextDepartAt);
-      armed.nextDepartAt += FREIGHT_PERIOD_S;
+      armed.nextDepartAt += Number.isFinite(armed.periodS) && armed.periodS > 0
+        ? armed.periodS : FREIGHT_PERIOD_S;
+      // Rush Hour — the room runs both ways, so each new string enters from the other mouth.
+      if (armed.alternateDir === true) armed.dir = armed.dir === -1 ? 1 : -1;
       armed.warnAt = armed.nextDepartAt - FREIGHT_WARN_LEAD_S;
     }
 
@@ -605,10 +613,36 @@ export function createFreightLaneDirector(ctx) {
     emit('audio:cue', { id: FREIGHT_HORN, position: { x: lane.x1, z: lane.z1 }, gain: 0.9 });
   }
 
+  /**
+   * Round 16 — Rush Hour's lever. While armed, the lane runs at the requested cadence
+   * (half the ordinary period) and alternates direction per string, so the round's
+   * "both lanes" reads as two-way traffic in the one lane the room has. The first
+   * rush string is pulled forward only when the request arrives before it would
+   * have departed, always keeping the authored amber lead. Requests while unarmed
+   * are dropped — the lane still owns its own schedule.
+   */
+  function _onRushRequested(payload) {
+    if (!armed) return;
+    if (payload && Number.isInteger(payload.wave) && payload.wave !== armed.wave) return;
+    const wantPeriod = Number.isFinite(payload && payload.periodS) ? payload.periodS : FREIGHT_RUSH_PERIOD_S;
+    armed.periodS = Math.max(8, Math.min(FREIGHT_PERIOD_S, wantPeriod));
+    armed.alternateDir = payload?.alternateDir === true;
+    const wantFirst = Number.isFinite(payload && payload.firstDepartS)
+      ? payload.firstDepartS : FREIGHT_RUSH_FIRST_S;
+    const st = ctx && ctx.state;
+    const t = simTimeOf(st);
+    const next = t + Math.max(FREIGHT_WARN_LEAD_S + 1, wantFirst);
+    if (armed.nextDepartAt > next) {
+      armed.nextDepartAt = next;
+      armed.warnAt = next - FREIGHT_WARN_LEAD_S;
+    }
+  }
+
   return {
     init() {
       if (bus && typeof bus.on === 'function') {
         unsubs.push(bus.on('freight:reverseRequested', (p) => _onReverseRequested(p)));
+        unsubs.push(bus.on('freight:rushRequested', (p) => _onRushRequested(p)));
       }
     },
     arm,
@@ -624,6 +658,9 @@ export function createFreightLaneDirector(ctx) {
         armed: !!armed,
         nextDepartAt: armed ? armed.nextDepartAt : null,
         warnAt: armed ? armed.warnAt : null,
+        periodS: armed ? armed.periodS : null,
+        alternateDir: armed ? armed.alternateDir : false,
+        dir: armed ? armed.dir : null,
         strings: strings.map((r) => ({ id: r.id, members: r.members.length, departAt: r.departAt })),
         lastWarning: warnEmit,
       };
