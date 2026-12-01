@@ -35,7 +35,7 @@ Initially eligible order: asteroidSites, economy, massSignature, ambushSignature
 
 ## Conversions (each: closed-form or catch-up, U, equivalence result)
 
-asteroidSites and economy were rejected after two equivalent failures each and remain global. massSignature and ambushSignatures are under equivalence testing, in measured work order.
+asteroidSites, economy, and massSignature were rejected after two equivalent failures each and remain global. ambushSignatures and the remaining timer/queue candidates are under equivalence testing, in measured work order.
 
 For each currently eligible system, the busiest-sector median is 0 records/tick when zero-work ticks are included. Thus U = 0.10 × 0 = 0. Positive-work replay is unavailable for these candidates. No rounding up or nonzero-tick-only median is used.
 
@@ -71,7 +71,9 @@ The fully profiled 20-repeat run matches. The expected file is unchanged. Each a
 | asteroidSites | Both 3600-tick gates exited 1 with `AssertionError [ERR_ASSERTION]: asteroidSites rejected: one elapsed-time step differs from 3600 awake ticks`. Connected fabricator job progress: candidate 0 versus awake 35.88749999999998 seconds; material stores and heat also differ. U=0 prohibits replay of the sixty real production steps. No runtime conversion remains; scope is global. |
 | economy | Both 3600-tick gates (seeds 9021 and 4242) exited 1 after the same eleven market sweeps. Awake iron stock 40.13059612617295 versus reconstructed 39.64745600401404. Each original small industry pressure dent falls below the 0.25 pruning threshold, while one accumulated dent of -0.4831401221589049 survives. U=0 prohibits exact sweep replay. The attempted runtime change was fully reverted; scope is global. |
 
-The retained test normally asserts this rejection. `SF_DORMANCY_REQUIRE_EQUIVALENCE=1 node --test test/pro-dormancy-asteroidSites.test.mjs` reproduces the failed equality gate. No dormant-save or mid-catch-up equivalence is claimed for a rejected conversion.
+| massSignature | Both 3600-tick equality gates exited 1: wake-time scanning loses the historical signature `{resolvedBy: remote_scanner, profile: scale_barge, massT: 55, heat: 0.34, atS: 1.5166666666666666}`. Two remote-motion histories end with identical external inputs but different earned signatures; the endpoint candidate returns null. Authored scanner radii remain intact. U=0 prohibits historical scans. No runtime change was installed; scope is global. |
+
+The retained tests normally assert these rejections. `SF_DORMANCY_REQUIRE_EQUIVALENCE=1 node --test test/pro-dormancy-asteroidSites.test.mjs` reproduces the failed equality gate. No dormant-save or mid-catch-up equivalence is claimed for a rejected conversion.
 
 Dominant physics, weapons, historical witness, and coupled world owners remain outside the eligible scope; details are in the S1 audit.
 

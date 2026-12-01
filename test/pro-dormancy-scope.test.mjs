@@ -8,6 +8,7 @@ import {
   getSystemActivityScope,
   getSystemActivityRadius,
   isSystemScopeActive,
+  isActivityScopeActive,
 } from '../src/core/activityScheduler.js';
 import { PRODUCTION_INIT_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
 import { SIM_TIER } from '../src/world/activityClassification.js';
@@ -78,15 +79,15 @@ test('near-player scope includes the exact 3000 WU XZ boundary and honors an aut
   assert.equal(NEAR_PLAYER_ACTIVITY_RADIUS_WU, 3000);
   assert.equal(getSystemActivityRadius('massSignature'), 3000);
   const entity = { id: 2, pos: { x: 1900, y: 90000, z: 2360 } };
-  assert.equal(isSystemScopeActive(state, 'massSignature', { entity }), true);
+  assert.equal(isActivityScopeActive(state, 'near-player', { entity }), true);
   entity.pos.x += 0.01;
-  assert.equal(isSystemScopeActive(state, 'massSignature', { entity }), false);
+  assert.equal(isActivityScopeActive(state, 'near-player', { entity }), false);
   entity.pos = { x: 180, z: -40 };
   assert.equal(getSystemActivityRadius('massSignature', 80), 80);
-  assert.equal(isSystemScopeActive(state, 'massSignature', { entity, radius: 80 }), true);
+  assert.equal(isActivityScopeActive(state, 'near-player', { entity, radius: 80 }), true);
   entity.pos.x += 0.01;
-  assert.equal(isSystemScopeActive(state, 'massSignature', { entity, radius: 80 }), false);
-  assert.equal(isSystemScopeActive(state, 'massSignature', {
+  assert.equal(isActivityScopeActive(state, 'near-player', { entity, radius: 80 }), false);
+  assert.equal(isActivityScopeActive(state, 'near-player', {
     entity: { id: 3, pos: { x: 100, z: -40 } }, sectorId: 'sector_b',
   }), false);
 });
@@ -96,10 +97,10 @@ test('incomplete sector and spatial context stays awake rather than losing fidel
   assert.equal(isSystemScopeActive(null, 'fieldDepletion', { sectorId: 'sector_b' }), true);
   assert.equal(isSystemScopeActive({}, 'fieldDepletion', { sectorId: 'sector_b' }), true);
   assert.equal(isSystemScopeActive(state, 'fieldDepletion'), true);
-  assert.equal(isSystemScopeActive(state, 'massSignature'), true);
-  assert.equal(isSystemScopeActive(state, 'massSignature', { entity: { pos: { x: NaN, z: 0 } } }), true);
+  assert.equal(isActivityScopeActive(state, 'near-player'), true);
+  assert.equal(isActivityScopeActive(state, 'near-player', { entity: { pos: { x: NaN, z: 0 } } }), true);
   state.entities.clear();
-  assert.equal(isSystemScopeActive(state, 'massSignature', { entity: { pos: { x: 90000, z: 0 } } }), true);
+  assert.equal(isActivityScopeActive(state, 'near-player', { entity: { pos: { x: 90000, z: 0 } } }), true);
 });
 
 test('explicit sector membership wins over a travelling entity home sector', () => {

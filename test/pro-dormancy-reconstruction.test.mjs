@@ -139,23 +139,21 @@ test('a partial tick cursor is durable and cannot publish readiness prematurely'
   assert.deepEqual(visits, [[1, 0], [1, 1]]);
 });
 
-test('targeted wake requests reconstruction outside the radius; entity lifetimes do not share cursors', () => {
+test('targeted wake reconstructs an off-sector record; retired records do not share cursors', () => {
   const state = stateAt();
-  const entity = { id: 2, occupantGeneration: 4, pos: { x: 4000, z: 0 }, data: {} };
   let elapsed = 0;
-  const options = { entity, reconstruct(value) { elapsed += value.elapsedTicks; }, applyCurrent() {} };
-  updateSystemScope(state, 'massSignature', options);
+  const options = { sectorId: 'away', recordId: 'field_a',
+    reconstruct(value) { elapsed += value.elapsedTicks; }, applyCurrent() {} };
+  updateSystemScope(state, 'fieldDepletion', options);
   at(state, 3601);
-  assert.equal(requestSystemScopeWake(state, 'massSignature', options), false);
-  assert.equal(updateSystemScope(state, 'massSignature', options).ready, true);
+  assert.equal(requestSystemScopeWake(state, 'fieldDepletion', options), false);
+  assert.equal(updateSystemScope(state, 'fieldDepletion', options).ready, true);
   assert.equal(elapsed, 3600);
-  entity.occupantGeneration++;
-  entity.pos.x = 0;
-  assert.equal(updateSystemScope(state, 'massSignature', options).ready, true);
+  forgetSystemScope(state, 'fieldDepletion', options);
+  assert.equal(Object.keys(state.world.systemActivity.systems.fieldDepletion).length, 0);
+  state.world.currentSectorId = 'away';
+  assert.equal(updateSystemScope(state, 'fieldDepletion', options).ready, true);
   assert.equal(elapsed, 3600);
-  entity.occupantGeneration--;
-  forgetSystemScope(state, 'massSignature', options);
-  assert.equal(Object.keys(state.world.systemActivity.systems.massSignature).length, 0);
 });
 
 test('global and Swarm execution do not allocate or change dormancy metadata', () => {

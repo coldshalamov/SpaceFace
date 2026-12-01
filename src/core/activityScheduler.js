@@ -23,8 +23,8 @@ export const NEAR_PLAYER_ACTIVITY_RADIUS_WU = 3000;
 // One declaration per registered owner, keyed by canonical manifest ID. Declarations
 // alone never suppress an update: each conversion must prove its reconstruction rule.
 // Physics, control, combat, player records, cross-owner events and presentation stay
-// global. Sector candidates own station/field/site/lane records. massSignature owns
-// spatial sensor records; AI and traffic retain the existing simTier authority.
+// global. Sector candidates own station/field/site/lane records. Historical sensor
+// observations stay global; AI and traffic retain the existing simTier authority.
 export const SYSTEM_ACTIVITY_SCOPES = Object.freeze({
   core: 'global',
   runSession: 'global',
@@ -215,7 +215,7 @@ export const SYSTEM_ACTIVITY_SCOPES = Object.freeze({
   gravedigger: 'global',
   recoveryEncounter: 'global',
   factions: 'global',
-  massSignature: 'near-player',
+  massSignature: 'global',
   faction_concord: 'global',
   faction_meridian: 'global',
   faction_helix: 'global',
@@ -359,7 +359,11 @@ function scopeSectorId(options) {
  * reconstruction-ready flag before observing a newly active dormant record.
  */
 export function isSystemScopeActive(state, systemId, options = {}) {
-  const scope = getSystemActivityScope(systemId);
+  return isActivityScopeActive(state, getSystemActivityScope(systemId), options);
+}
+
+/** Membership by scope, also usable before an owner opts into a spatial policy. */
+export function isActivityScopeActive(state, scope, options = {}) {
   if (scope === SYSTEM_ACTIVITY_SCOPE.GLOBAL || !state) return true;
   if (resolveActiveSimMode(state) === SIM_MODE.SWARM) return true;
   const entity = options.entity;
@@ -383,7 +387,7 @@ export function isSystemScopeActive(state, systemId, options = {}) {
   const px = player.pos.x, pz = player.pos.z;
   if (!Number.isFinite(x) || !Number.isFinite(z)
       || !Number.isFinite(px) || !Number.isFinite(pz)) return true;
-  const radius = getSystemActivityRadius(systemId, options.radius);
+  const radius = getSystemActivityRadius(null, options.radius);
   const dx = x - px, dz = z - pz;
   return dx * dx + dz * dz <= radius * radius;
 }
