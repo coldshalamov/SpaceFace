@@ -28,7 +28,9 @@ for (const hardKnock of [false, true]) {
       assert.equal(offer.params.qty, 10);
       assert.equal(offer.params.handlingLimit, FRAGILE_CARGO_HARD_DELTA_V);
       assert.match(offer.title, /Ice Volatiles for Ceres Refinery/);
-      assert.match(offer.brief, /Handling limit 18/);
+      // 485b7cb47d's plain-words pass replaced the old "Handling limit 18" label with the
+      // sentence a dock worker would say; the limit itself is still named on the row.
+      assert.match(offer.brief, /harder than 18/);
       assert.doesNotMatch(offer.title + offer.brief, /cmdty_|station_|volatile_lot/);
       assert.equal(warmRows(C.destStationId).length, 0, 'the buyer posts only at Helios');
       assert.equal(warmRows(C.stationId).length, 1, 'cached board reads cannot duplicate it');

@@ -168,7 +168,8 @@ test('M03 seed 4242: the board names the handling limit, and a gentle run pays t
   assert.ok(card, 'the preflight card readout names the lot');
   assert.equal(card.text, row.title);
   assert.match(card.text, /Ice Volatiles/);
-  assert.match(card.text, new RegExp(`Handling limit ${LIMIT}`));
+  // 485b7cb47d's plain-words pass says the limit the way the dock says it; the number is named.
+  assert.match(card.text, new RegExp(`harder than ${LIMIT}`));
   assert.doesNotMatch(card.text, /cmdty_|volatile_lot|snake/);
   assert.equal(WARM_CARGO_CONTRACT.handlingLimit, LIMIT, 'the card limit is the fragile handling constant');
   assert.equal(row.reward_cr, WARM_CARGO_CONTRACT.paysCr);
