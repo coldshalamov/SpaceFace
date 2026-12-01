@@ -497,7 +497,8 @@ test('an off-centre hit on small debris lying on the deck spins it flat and kick
       for (const e of bits) { maxVy = Math.max(maxVy, e.vel.y ?? 0); maxY = Math.max(maxY, e.pos.y ?? 0); }
     });
     t.diagnostic(`six r3.2 bodies hit off-centre at 150-500 WU/s: highest climb ${maxVy.toFixed(1)} WU/s, highest y ${maxY.toFixed(1)} (deck ${FLOOR})`);
-    assert.ok(maxVy <= 105, `a hit launched debris at ${maxVy} WU/s`);
+    // A hit's lift is <= 100 WU/s; the free-body bound holds any bounce at 120 WU/s.
+    assert.ok(maxVy <= 120.5, `a hit launched debris at ${maxVy} WU/s`);
     assert.ok(maxY < 15, `debris climbed to y ${maxY}`);
   } finally { owner.dispose(); }
 });
@@ -518,5 +519,38 @@ test('nothing falls out of the world: far past the hall there is still a deck, a
     assert.ok(Math.abs(far.pos.y - (FLOOR + halfHeight(8))) < 0.5, `a body past the hall fell to y ${far.pos.y}`);
     assert.ok(Math.abs(lost.pos.y - (FLOOR + halfHeight(8))) < 0.5, `a body below the deck stayed at y ${lost.pos.y}`);
     assert.equal(owner._diagnostics.floorRescues | 0, 1);
+  } finally { owner.dispose(); }
+});
+
+// Continue #2: after the hit-height fix, round 3 still threw two tiny wrecks (mass 0.4-1.2) off
+// the deck at 243-269 WU/s, one tumbling at 79 rad/s: a far blast's yaw kick on a tilted tiny body
+// became a tumble the deck turned into a launch. A free body now has the sanity bound a planar body
+// always had: it never rises faster than 120 WU/s (a blast's lift is 100, a throw's loft 110) and
+// never spins faster than 24 rad/s.
+test('tiny debris on the deck under a far blast and a hard spin: bounded rise, bounded tumble', async (t) => {
+  const bits = [];
+  for (let i = 0; i < 6; i++) bits.push(rock(500 + i, 2.3 + (i % 3) * 0.5, i * 50, 0, { type: 'wreck', mass: 0.4 }));
+  for (const e of bits) { e.physicsBody.mass = 0.4 + (e.id % 3) * 0.4; e.physicsBody.inertiaY = 0.4 * e.physicsBody.mass * e.radius * e.radius; }
+  const owner = await world(bits);
+  try {
+    run(owner, bits, 2);
+    for (const [i, e] of bits.entries()) {
+      // A bomb 60 WU off to the side: a big planar push, its point far from the body.
+      owner.applyImpulse({ entityId: e.id, impulse: { x: 300 * e.physicsBody.mass, z: 120 * e.physicsBody.mass },
+        point: { x: e.pos.x - 60, z: e.pos.z + 25 + i }, reason: 'impulse_charge' });
+      owner.records.get(e.id).body.setAngvel({ x: 60, y: 40, z: -30 }, true); // a solver-fault spin
+    }
+    let maxVy = 0; let maxY = -Infinity; let maxSpin = 0;
+    run(owner, bits, 4, () => {
+      for (const e of bits) {
+        maxVy = Math.max(maxVy, e.vel.y ?? 0); maxY = Math.max(maxY, e.pos.y ?? 0);
+        const w = owner.records.get(e.id).body.angvel();
+        maxSpin = Math.max(maxSpin, Math.hypot(w.x, w.y, w.z));
+      }
+    });
+    t.diagnostic(`six tiny bodies, far blasts + 78 rad/s spins: climb ${maxVy.toFixed(1)} WU/s, highest y ${maxY.toFixed(1)}, spin ${maxSpin.toFixed(1)} rad/s`);
+    assert.ok(maxVy <= 120.5, `climb ${maxVy}`);
+    assert.ok(maxY < 30, `highest y ${maxY}`);
+    assert.ok(maxSpin <= 24.5, `spin ${maxSpin}`);
   } finally { owner.dispose(); }
 });

@@ -137,6 +137,9 @@ if (FLOOR_STATS) {
     const was = sleepingFloor(rec);
     const wrote = resync.call(this, rec, entity);
     if (was && wrote === true) rec._benchWake = 'resync';
+    // A gameplay system wrote this body's place (a story prop's script, a pad move): its motion is
+    // scripted, not physics.
+    if (wrote === true && rec) rec._benchResyncTick = this.tick;
     return wrote;
   };
 }
@@ -148,7 +151,8 @@ if (FLOOR_STATS) {
  * (on a line), airborne, still (awake, not moving), slow (0.3-10 WU/s or under 1.5 rad/s on the
  * floor) or moving. A body slow for a full second is CREEPING: a skid at the floor's friction
  * passes through that band in under 0.2 s, so a second of it means something keeps pushing.
- * "Free" creep is creep with no ship within touching distance and no field on the body.
+ * "Free" creep is creep with no ship within touching distance and no field on the body. A body a
+ * gameplay script is moving (its place was written in the last half second) is "scripted", not creep.
  */
 function createFloorCreepMeter(host, state) {
   const SAMPLE = 10;
@@ -157,8 +161,8 @@ function createFloorCreepMeter(host, state) {
   const owner = () => (physicsSys && physicsSys._sg02) || null;
   const m = { cls: { asleep: 0, still: 0, slow: 0, moving: 0, carried: 0, airborne: 0 }, wakes: Object.create(null),
     maxVy: 0, maxY: -Infinity, minY: Infinity, launches: [],
-    creepPerSecond: [], freeCreepPerSecond: [], visibleCreepPerSecond: [], creepIds: new Set(), worst: new Map() };
-  const now = { creep: new Set(), free: new Set(), visible: new Set() };
+    creepPerSecond: [], freeCreepPerSecond: [], visibleCreepPerSecond: [], scriptedSlowPerSecond: [], creepIds: new Set(), worst: new Map() };
+  const now = { creep: new Set(), free: new Set(), visible: new Set(), scripted: new Set() };
   const prev = new Map();
   // Insomniacs: awake, still on the floor for 2.5 s or more (Rapier sleeps a body still for 2 s).
   // What they touch and which body calls they receive says what keeps them up.
@@ -311,7 +315,9 @@ function createFloorCreepMeter(host, state) {
         }
         if (c === 'slow') { cur.run = p.run + 1; cur.dist += d; }
         cur.maxRun = Math.max(cur.maxRun, cur.run);
-        if (cur.run >= 6) {
+        const scripted = rec._benchResyncTick != null && o.tick - rec._benchResyncTick < 30;
+        if (cur.run >= 6 && scripted) now.scripted.add(e.id);
+        if (cur.run >= 6 && !scripted) {
           now.creep.add(e.id);
           m.creepIds.add(e.id);
           const near = shipNear(e, r);
@@ -335,6 +341,7 @@ function createFloorCreepMeter(host, state) {
         m.creepPerSecond.push(now.creep.size); now.creep.clear();
         m.freeCreepPerSecond.push(now.free.size); now.free.clear();
         m.visibleCreepPerSecond.push(now.visible.size); now.visible.clear();
+        m.scriptedSlowPerSecond.push(now.scripted.size); now.scripted.clear();
         if (prev.size > 600) for (const id of prev.keys()) if (!state.entities.get(id)) prev.delete(id);
       }
     },
@@ -350,6 +357,8 @@ function createFloorCreepMeter(host, state) {
         creepingPerSecond: stat(m.creepPerSecond),
         freeCreepingPerSecond: stat(m.freeCreepPerSecond),
         visibleCreepingPerSecond: stat(m.visibleCreepPerSecond),
+        // Slow on the deck because a gameplay script moves it (not counted as creep).
+        scriptedSlowPerSecond: stat(m.scriptedSlowPerSecond),
         creepBodies: m.creepIds.size,
         wakes: Object.fromEntries(Object.entries(m.wakes).sort((a, b) => b[1] - a[1])),
         insomniacs: { samples: insomnia.samples, share: r2(insomnia.samples / total),

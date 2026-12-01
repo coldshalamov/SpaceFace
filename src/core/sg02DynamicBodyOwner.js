@@ -1804,6 +1804,7 @@ export class Sg02DynamicBodyOwner {
       // floor takes the blast's downward half). Bounded, so nothing leaves the hall.
       applyFloorLift(rec, impulse, this._floorLaw);
     }
+    if (rec.floorBody === true && this._floorLaw) boundFloorBodyMotion(rec);
     if (evidenceBefore) observeAppliedImpulse(rec.entity, evidenceBefore, rec.body.linvel(), input.provenance, input.tick, input.reason);
     return true;
   }
@@ -1851,7 +1852,9 @@ export class Sg02DynamicBodyOwner {
   applyTorqueImpulse(input = {}) {
     if(!orchardNativeMutationReady(this))return false;
     const rec = this.records.get(input.entityId);
-    return applyYawTorqueImpulse(rec, input.impulse, input);
+    const applied = applyYawTorqueImpulse(rec, input.impulse, input);
+    if (rec && rec.floorBody === true && this._floorLaw) boundFloorBodyMotion(rec);
+    return applied;
   }
 
   drainContactImpacts() {
@@ -4946,6 +4949,10 @@ export class Sg02DynamicBodyOwner {
       _vecWriteScratch.x = vx; _vecWriteScratch.y = vy; _vecWriteScratch.z = vz;
       rec.body.setLinvel(_vecWriteScratch, true);
     }
+    if (law && (vy > FLOOR_RISE_MAX || Math.hypot(finite(w.x), finite(w.y), finite(w.z)) > FLOOR_SPIN_MAX)) {
+      boundFloorBodyMotion(rec);
+      if (vy > FLOOR_RISE_MAX) vy = FLOOR_RISE_MAX;
+    }
     rec._bodyPoseX = p.x;
     rec._bodyPoseZ = p.z;
     invalidatePreStepYaw(rec);
@@ -6764,6 +6771,30 @@ function loftFloorBodyOnRelease(rec, law) {
   _vecWriteScratch.y = loft;
   _vecWriteScratch.z = finite(v.z);
   rec.body.setLinvel(_vecWriteScratch, true);
+}
+
+// A free body's motion has the same kind of sanity bound a planar body's has (its yaw-rate
+// ceiling and contact dv budget). Nothing in a hall throws a body up faster than a blast's lift or
+// a throw's loft, and nothing spins debris faster than a hard tumble: past these, the motion is a
+// solver fault (a tiny body's tilted inertia turning a far blast's yaw kick into a tumble, a deep
+// overlap resolving), and left alone it launches the body off the deck.
+const FLOOR_RISE_MAX = 120;   // WU/s upward (above FLOOR_LIFT_MAX 100 and THROW_LOFT_MAX 110)
+const FLOOR_SPIN_MAX = 24;    // rad/s, about four turns a second
+
+function boundFloorBodyMotion(rec) {
+  if (!rec || !rec.body) return;
+  const v = rec.body.linvel();
+  if (finite(v.y) > FLOOR_RISE_MAX) {
+    _vecWriteScratch.x = finite(v.x); _vecWriteScratch.y = FLOOR_RISE_MAX; _vecWriteScratch.z = finite(v.z);
+    rec.body.setLinvel(_vecWriteScratch, true);
+  }
+  const w = rec.body.angvel();
+  const spin = Math.hypot(finite(w.x), finite(w.y), finite(w.z));
+  if (spin > FLOOR_SPIN_MAX) {
+    const k = FLOOR_SPIN_MAX / spin;
+    _vecWriteScratch.x = finite(w.x) * k; _vecWriteScratch.y = finite(w.y) * k; _vecWriteScratch.z = finite(w.z) * k;
+    rec.body.setAngvel(_vecWriteScratch, true);
+  }
 }
 
 function applyFloorLift(rec, impulse, law) {
