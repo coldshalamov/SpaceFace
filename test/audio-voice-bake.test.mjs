@@ -253,13 +253,18 @@ test('voice-cap steal retires the losing shell and the new voice reuses it', asy
   try {
     const ctx = makeCtx(counts);
     const host = makeHost(ctx);
-    host.play(LASER, { gain: 0.8 });
+    // AUDIO-AUDIT-1 caps combat recipes per sound (six for fire), so this test of the GLOBAL
+    // budget uses a sound with no per-recipe cap: the UI click. The budget's steal, the shell
+    // retirement and the reuse are recipe-agnostic; using an uncapped sound keeps the test
+    // pointed at the budget instead of at the new per-sound rule.
+    const FILLER = 'sfx_ui_click';
+    host.play(FILLER, { gain: 0.8 });
     await settle();
     gcFinished(host, ctx);
 
     // Fill the cap with baked voices (each keeps its shell while alive).
     while (host.rt.voices.length < MAX_AUDIO_VOICES) {
-      assert.ok(host.play(LASER, { gain: 0.8 }), 'baked play admitted under the cap');
+      assert.ok(host.play(FILLER, { gain: 0.8 }), 'baked play admitted under the cap');
     }
     assert.equal(host.rt.voices.length, MAX_AUDIO_VOICES);
 
@@ -267,7 +272,7 @@ test('voice-cap steal retires the losing shell and the new voice reuses it', asy
     // its shell hits the pool, and the new voice immediately reuses it. The whole
     // steal+admit cycle mints a single BufferSource.
     const b = totalCreated(counts);
-    const admitted = host.play(LASER, { gain: 0.8 });
+    const admitted = host.play(FILLER, { gain: 0.8 });
     assert.ok(admitted && admitted._bakedShell, 'steal admitted a baked voice');
     assert.equal(host.rt.voices.length, MAX_AUDIO_VOICES, 'cap held through the steal');
     assert.equal(totalCreated(counts) - b, 1,

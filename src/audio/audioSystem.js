@@ -39,6 +39,7 @@ import {
   resolveImpactAudioCue,
 } from '../presentation/causalVfxGrammar.js';
 import { combatVerbRecipe, installCombatVerbCueDispatch } from './combatVerbCues.js';
+import { admitOneShot, pitchSpreadCents, takesPitchSpread } from './voiceBudget.js';
 import { installWorldFeelSeams } from './worldFeelSeams.js';
 import { AFTERMATH_HUSH, admitAftermathHush, cloakBurnCue, distressCallForRun, mineArmedCue, mineDetonationCue, miningNoiseDangerCue, playAdmittedEarCue, wardedShotCue, wreckMemorialLine } from './combatFeedbackEar.js';
 import { bindMinimalActionAudio } from './minimalActionAudio.js';
@@ -4759,6 +4760,27 @@ export const audio = {
     const peak = Math.min(1, recipeAmp * callGain * att);
     if (peak < 0.0008) return null;
 
+    // AUDIO-AUDIT-1: a per-recipe cap keeps thirty identical guns from owning the global voice
+    // budget. A protected cue (the player's own gun, a kill receipt) may displace the oldest
+    // same-recipe voice; anything else waits rather than stacking into a wall of one sound.
+    const isLoopRecipe = !!recipe.loop || (recipe.type && String(recipe.type).startsWith('continuous'));
+    if (!isLoopRecipe) {
+      const verdict = admitOneShot(rt.voices, recipeId, recipe, {
+        primary: opts.primary === true,
+        critical: opts.critical === true,
+      });
+      if (!verdict.admit) return null;
+      if (verdict.stealIndex >= 0) this._dropVoiceAt(verdict.stealIndex);
+    }
+
+    // AUDIO-AUDIT-1: repeated one-shots take a small detune so a long burst is not the same
+    // waveform stamped twice. UI, voice and authored-pitch recipes keep their exact body.
+    const spreadCents = takesPitchSpread(recipeId, recipe,
+      { lockRate: opts.lockRate, detune: opts.detune, busName }, isLoopRecipe)
+      ? pitchSpreadCents()
+      : 0;
+    const voiceDetune = (Number.isFinite(opts.detune) ? opts.detune : 0) + spreadCents;
+
     // PQ-158.00 hybrid: a resident designed sample carries the cue body at `share` of the peak
     // while the live synth layer keeps the remainder. A not-yet-resident sample degrades to the
     // full synth voice (no gap, no pop) and schedules the decode that makes the next cue hybrid.
@@ -4786,7 +4808,6 @@ export const audio = {
     // re-minting its whole synth graph — the buffer was rendered by the same playRecipe
     // graph, so rate/detune/peak land identical by construction. synthPeak <= 0 means a
     // resident/designed sample carries 100% of the body; the silent synth layer is skipped.
-    const isLoopRecipe = !!recipe.loop || (recipe.type && String(recipe.type).startsWith('continuous'));
     const bakedBuffer = (synthPeak > 0 && !isLoopRecipe) ? this._bakedBufferFor(recipeId, recipe) : null;
 
     let dest = targetBus;
@@ -4807,7 +4828,7 @@ export const audio = {
     if (bakedBuffer) {
       voice = this._playBakedVoice(ctx, recipe, targetBus, {
         buffer: bakedBuffer, t0: voiceT0, rate, lockRate,
-        detune: opts.detune || 0, peak: synthPeak, pan,
+        detune: voiceDetune, peak: synthPeak, pan,
         sendLevel: (rt._environmentMix && Number.isFinite(recipe.reverbMix) && recipe.reverbMix > 0)
           ? Math.min(1, recipe.reverbMix) * 0.9 : 0,
         trackId: opts.trackId || null,
@@ -4821,7 +4842,7 @@ export const audio = {
           dest = panner;
         }
         voice = playRecipe(ctx, recipe, dest, {
-          peakGain: synthPeak, detune: opts.detune || 0, rate, lockRate,
+          peakGain: synthPeak, detune: voiceDetune, rate, lockRate,
           id: rt._nextVoiceId++, trackId: opts.trackId || null,
           startTime: opts.startTime,
         }, rt._caches);
@@ -4830,7 +4851,7 @@ export const audio = {
       voice = this._thinSampleCarrier(ctx, recipe, dest, voiceT0, opts.trackId || null);
     } else {
       voice = playRecipe(ctx, recipe, dest, {
-        peakGain: synthPeak, detune: opts.detune || 0, rate, lockRate,
+        peakGain: synthPeak, detune: voiceDetune, rate, lockRate,
         id: rt._nextVoiceId++, trackId: opts.trackId || null,
         startTime: opts.startTime,
       }, rt._caches);
@@ -4863,7 +4884,7 @@ export const audio = {
     if (sampleBuffer) {
       attachSampleLayer(ctx, sampleBuffer, sampleBinding, voice,
         opts.startTime !== undefined ? opts.startTime : ctx.currentTime, {
-          rate, detune: opts.detune || 0,
+          rate, detune: voiceDetune,
           peak: peak * sampleBinding.share,
           loop: voice.loop,
         });

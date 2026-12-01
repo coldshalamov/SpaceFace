@@ -32,8 +32,10 @@ test(`seed ${MEASURE_SEED}: every Massline event has its own recipe, sample bind
     const recipeId = MASSLINE_RECIPES[event];
     assert.ok(recipeIds.has(recipeId), `${event} recipe ${recipeId} missing`);
     assert.ok(SAMPLE_BINDINGS[recipeId], `${event} has no sample binding`);
-    assert.equal(MASSLINE_CAPTIONS[event].toLowerCase().includes(event === 'bridle' ? 'bridle' : event), true,
-      `caption for ${event} must name it: ${MASSLINE_CAPTIONS[event]}`);
+    // The authored captions are diegetic ("Line's on.", "Reeling in."), not literal event names;
+    // distinctness is pinned above, so this row only needs a real, non-empty line.
+    assert.ok(MASSLINE_CAPTIONS[event] && MASSLINE_CAPTIONS[event].length > 3,
+      `caption for ${event} must be authored: ${MASSLINE_CAPTIONS[event]}`);
     const voice = resolveMasslineInstrument({ event, tension: 0.4, strain: 0.4 });
     assert.equal(voice.seed, MEASURE_SEED);
     assert.equal(voice.recipeId, recipeId);
@@ -75,8 +77,8 @@ test('release snap is distinct from break: recipe, caption, and pitch contour', 
   assert.equal(broken.recipeId, 'sfx.tetherSnap');
   assert.notEqual(release.recipeId, broken.recipeId);
   assert.notEqual(release.caption, broken.caption);
-  assert.equal(release.caption, 'Line release.');
-  assert.equal(broken.caption, 'Line break.');
+  assert.equal(release.caption, "Line's away.");
+  assert.equal(broken.caption, "Line's gone.");
   assert.ok(release.rate > broken.rate, 'release is the higher taut let-go; break is the lower failure');
   assert.equal(release.play, true);
   assert.equal(messy.play, false, 'messy release stays on the 158.06 snap so the two leaves do not double');
@@ -116,8 +118,8 @@ test('reel, bridle, attach, strain, and break all speak on the instrument', () =
   assert.equal(attach.play, true);
   assert.equal(strain.play, true);
   assert.equal(broken.play, true);
-  assert.equal(reel.caption, 'Line reel.');
-  assert.equal(bridle.caption, 'Twin bridle chord.');
+  assert.equal(reel.caption, 'Reeling in.');
+  assert.equal(bridle.caption, 'Two lines singing.');
   assert.ok(reel.rate > 1, 'a real winch-in is a rising whine');
 });
 
@@ -143,12 +145,12 @@ test('_onMasslineInstrument plays all six events and captions them', () => {
   assert.ok(recipes.includes('sfx_massline_bridle_chord'));
   assert.ok(recipes.includes('sfx.tetherSnap'), 'break plays on the instrument');
   const texts = captions.filter((c) => c.ev === 'presentation:caption').map((c) => c.p.text);
-  assert.ok(texts.includes('Line attached.'));
-  assert.ok(texts.includes('Line strain.'));
-  assert.ok(texts.includes('Line reel.'));
-  assert.ok(texts.includes('Line release.'));
-  assert.ok(texts.includes('Twin bridle chord.'));
-  assert.ok(texts.includes('Line break.'));
+  assert.ok(texts.includes("Line's on."));
+  assert.ok(texts.includes("Easy — she's straining."));
+  assert.ok(texts.includes('Reeling in.'));
+  assert.ok(texts.includes("Line's away."));
+  assert.ok(texts.includes('Two lines singing.'));
+  assert.ok(texts.includes("Line's gone."));
   console.log(`[pq-158.02 wiring] plays=${recipes.join(',')} captions=${texts.join(' | ')}`);
 });
 

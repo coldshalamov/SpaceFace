@@ -182,6 +182,94 @@ export const SAMPLE_MANIFEST = Object.freeze(new Map([
   }]),
 ]));
 
+// AUDIO-AUDIT-1 — per-asset loudness trim, measured, never by editing the files.
+//
+// `scripts/audio/loudness-audit.mjs` decodes every asset the runtime fetches and measures
+// BS.1770 K-weighted loudness (whole-sound for one-shots shorter than the 400 ms gate, gated
+// integrated for music-length files) plus 4x-oversampled true peak. Assets more than 4 LU from
+// their family target get a trim here; assets inside the window keep the unity default and do
+// not appear. Trims are clamped to -12..+6 dB so a very quiet body is lifted without turning a
+// near-full-scale transient into a limiter event. `resolveSampleBinding`, the collision ladder
+// and the bark register path all multiply this trim into the binding gain, so the synth layer,
+// the bus faders and the authored WAVs are untouched.
+export const SAMPLE_LOUDNESS_GAIN = Object.freeze({
+  // combat — target -15 LUFS
+  wpn_beam_loop: 0.596,
+  doctrine_spool: 1.995,
+  doctrine_broadside: 0.501,
+  doctrine_escort: 1.799,
+  impact_armor: 1.778,
+  impact_kiss: 1.995,
+  ladder_rock_light: 1.995,
+  exp_large: 0.543,
+  exp_capital: 0.543,
+  vector_mine: 1.995,
+  shield_break: 1.995,
+  player_death: 0.507,
+  mine_impact: 1.995,
+  mine_seam: 1.905,
+  mine_vent: 1.718,
+  mine_gas: 1.995,
+  mine_gravel: 1.995,
+  boost_whoosh: 1.679,
+  dash_punch: 1.995,
+  travel_commit: 1.884,
+  massline_throw: 1.698,
+  tether_latch: 1.995,
+  tether_snap: 1.622,
+  massline_deny: 1.862,
+  ore_tick: 1.995,
+  hopper_thock: 1.995,
+  // ui — target -20 LUFS
+  ui_hover: 0.49,
+  ui_tab: 0.596,
+  ui_deny: 0.596,
+  ui_alert: 0.351,
+  ui_lock: 0.617,
+  ui_mission: 0.575,
+  ui_detent: 0.624,
+  wanted_alert: 0.398,
+  // voice — target -16 LUFS
+  bark_scn: 0.331,
+  bark_mts: 0.313,
+  bark_dmc: 0.355,
+  bark_reach: 0.32,
+  bark_quiet: 0.309,
+  bark_choir: 0.309,
+  bark_free: 0.32,
+  bark_vael: 0.355,
+  bark_archive: 0.327,
+  bark_fulfillment: 0.305,
+  bark_pitborn: 0.343,
+  bark_understory: 0.355,
+  bark_verge: 0.302,
+  bark_helix: 0.302,
+  bark_mechanic: 0.343,
+  bark_instructor: 0.313,
+  // world — target -16 LUFS
+  station_hum_loop: 0.589,
+  rock_groan: 0.513,
+  arrival_charon_expanse: 1.928,
+  arrival_phoebe_echo: 0.617,
+  arrival_the_bolus: 0.589,
+  // music — target -18 LUFS
+  theme_travel: 0.403,
+  theme_combat: 0.269,
+  theme_station: 0.38,
+  theme_wanted: 0.335,
+  theme_boss: 0.367,
+  bed_helios: 0.339,
+  bed_ceres: 0.417,
+  bed_tethys: 0.251,
+  bed_vesta: 0.437,
+  bed_pallas: 0.363,
+  bed_io: 0.359,
+  bed_charon: 0.422,
+  bed_sker: 0.359,
+  bed_veil: 0.359,
+  bed_ashfall: 0.437,
+});
+
 // Default decoded-audio residency: generous enough that the whole library (86 files,
 // ~5 MiB encoded / ~10 MiB decoded at runtime sample rates) stays resident in a normal session —
 // the gate exists for bounded memory, not for austerity. Unit tests force it lower to prove eviction.
@@ -202,7 +290,7 @@ export function resolveSampleBinding(recipeId) {
     tier: entry.tier,
     loop: !!entry.loop,
     share: opts.share == null ? 0.62 : opts.share,
-    gain: opts.gain == null ? 1 : opts.gain,
+    gain: (opts.gain == null ? 1 : opts.gain) * (SAMPLE_LOUDNESS_GAIN[sampleId] || 1),
     rate: opts.rate == null ? 1 : opts.rate,
   };
 }
@@ -234,7 +322,7 @@ export function resolveLadderBinding(ladderId) {
     tier: manifestEntry.tier,
     loop: !!manifestEntry.loop,
     share: entry.share == null ? 0.62 : entry.share,
-    gain: entry.gain == null ? 1 : entry.gain,
+    gain: (entry.gain == null ? 1 : entry.gain) * (SAMPLE_LOUDNESS_GAIN[entry.id] || 1),
     rate: entry.rate == null ? 1 : entry.rate,
   };
 }

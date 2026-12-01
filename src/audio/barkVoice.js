@@ -5,7 +5,7 @@
 // Agents run scripts/generate-bark-voice.mjs to emit representative WAVs.
 
 import { BARKS, BARK_EVENT_SITUATIONS, BARK_FACTIONS, BARK_SITUATIONS } from '../data/barks.js';
-import { SAMPLE_MANIFEST } from './sampleLibrary.js';
+import { SAMPLE_MANIFEST, SAMPLE_LOUDNESS_GAIN } from './sampleLibrary.js';
 import { detectPitchHz, decodePcmWav } from './themeCompose.js';
 
 export const BARK_VOICE_SEED = 15804;
@@ -348,7 +348,7 @@ export function resolveBarkSampleBinding(sampleId) {
     tier: entry.tier,
     loop: !!entry.loop,
     share: 0.78,
-    gain: 1,
+    gain: SAMPLE_LOUDNESS_GAIN[sampleId] || 1,
     rate: 1,
   };
 }

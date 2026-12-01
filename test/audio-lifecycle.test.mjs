@@ -336,16 +336,17 @@ test('audio destroy stops every music scheduler and removes context state owners
   const host = Object.create(audio);
   host.rt = createRuntime(ctx);
   host.rt._contextStateChangeHandler = handler;
-  for (const key of ['A', 'B', 'C', 'D']) {
+  // The boss stem (E) is part of STEM_KEYS since X4; destroy must stop and clear all five.
+  for (const key of ['A', 'B', 'C', 'D', 'E']) {
     host.rt.stems[key] = { stop() { stops++; } };
   }
 
   host.destroy();
 
-  assert.equal(stops, 4);
+  assert.equal(stops, 5);
   assert.equal(removes, 1);
   assert.equal(closes, 1);
-  assert.deepEqual(host.rt.stems, { A: null, B: null, C: null, D: null });
+  assert.deepEqual(host.rt.stems, { A: null, B: null, C: null, D: null, E: null });
 });
 
 test('gesture context access stays inert while lifecycle is suspended', () => {

@@ -1,0 +1,1572 @@
+[
+  {
+    "id": "wpn_pulse",
+    "file": "assets/audio/wpn/wpn_pulse.wav",
+    "family": "combat",
+    "seconds": 0.34,
+    "lufs": -16.9,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -1.9
+  },
+  {
+    "id": "wpn_cannon",
+    "file": "assets/audio/wpn/wpn_cannon.wav",
+    "family": "combat",
+    "seconds": 0.5,
+    "lufs": -14.1,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 0.9
+  },
+  {
+    "id": "wpn_rail",
+    "file": "assets/audio/wpn/wpn_rail.wav",
+    "family": "combat",
+    "seconds": 0.9,
+    "lufs": -11.4,
+    "truePeakDb": -0.1,
+    "target": -15,
+    "delta": 3.6
+  },
+  {
+    "id": "wpn_missile_loop",
+    "file": "assets/audio/wpn/wpn_missile_loop.wav",
+    "family": "combat",
+    "seconds": 2.4,
+    "lufs": -13.7,
+    "truePeakDb": -0.1,
+    "target": -15,
+    "delta": 1.3
+  },
+  {
+    "id": "wpn_beam_loop",
+    "file": "assets/audio/wpn/wpn_beam_loop.wav",
+    "family": "combat",
+    "seconds": 2,
+    "lufs": -10.5,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 4.5
+  },
+  {
+    "id": "near_miss",
+    "file": "assets/audio/wpn/near_miss.wav",
+    "family": "combat",
+    "seconds": 0.4,
+    "lufs": -17.5,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -2.5
+  },
+  {
+    "id": "doctrine_flyby",
+    "file": "assets/audio/doctrine/doctrine_flyby.wav",
+    "family": "combat",
+    "seconds": 0.5,
+    "lufs": -16.8,
+    "truePeakDb": -0.1,
+    "target": -15,
+    "delta": -1.8
+  },
+  {
+    "id": "doctrine_spool",
+    "file": "assets/audio/doctrine/doctrine_spool.wav",
+    "family": "combat",
+    "seconds": 0.55,
+    "lufs": -24.5,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -9.5
+  },
+  {
+    "id": "doctrine_charge",
+    "file": "assets/audio/doctrine/doctrine_charge.wav",
+    "family": "combat",
+    "seconds": 0.65,
+    "lufs": -16.4,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -1.4
+  },
+  {
+    "id": "doctrine_broadside",
+    "file": "assets/audio/doctrine/doctrine_broadside.wav",
+    "family": "combat",
+    "seconds": 1.5,
+    "lufs": -9,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 6
+  },
+  {
+    "id": "doctrine_escort",
+    "file": "assets/audio/doctrine/doctrine_escort.wav",
+    "family": "combat",
+    "seconds": 0.6,
+    "lufs": -20.1,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -5.1
+  },
+  {
+    "id": "doctrine_growl",
+    "file": "assets/audio/doctrine/doctrine_growl.wav",
+    "family": "combat",
+    "seconds": 0.85,
+    "lufs": -11.9,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 3.1
+  },
+  {
+    "id": "impact_hull",
+    "file": "assets/audio/impact/impact_hull.wav",
+    "family": "combat",
+    "seconds": 0.55,
+    "lufs": -14.5,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 0.5
+  },
+  {
+    "id": "impact_rock",
+    "file": "assets/audio/impact/impact_rock.wav",
+    "family": "combat",
+    "seconds": 0.6,
+    "lufs": -16.9,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -1.9
+  },
+  {
+    "id": "impact_armor",
+    "file": "assets/audio/impact/impact_armor.wav",
+    "family": "combat",
+    "seconds": 0.5,
+    "lufs": -20,
+    "truePeakDb": -0.1,
+    "target": -15,
+    "delta": -5
+  },
+  {
+    "id": "impact_kiss",
+    "file": "assets/audio/impact/impact_kiss.wav",
+    "family": "combat",
+    "seconds": 0.45,
+    "lufs": -21.5,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -6.5
+  },
+  {
+    "id": "impact_slam",
+    "file": "assets/audio/impact/impact_slam.wav",
+    "family": "combat",
+    "seconds": 1.1,
+    "lufs": -12.4,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 2.6
+  },
+  {
+    "id": "ladder_hull_light",
+    "file": "assets/audio/impact/ladder_hull_light.wav",
+    "family": "combat",
+    "seconds": 0.42,
+    "lufs": -18.3,
+    "truePeakDb": -0.1,
+    "target": -15,
+    "delta": -3.3
+  },
+  {
+    "id": "ladder_hull_medium",
+    "file": "assets/audio/impact/ladder_hull_medium.wav",
+    "family": "combat",
+    "seconds": 0.65,
+    "lufs": -15.5,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -0.5
+  },
+  {
+    "id": "ladder_hull_heavy",
+    "file": "assets/audio/impact/ladder_hull_heavy.wav",
+    "family": "combat",
+    "seconds": 1.05,
+    "lufs": -13.8,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 1.2
+  },
+  {
+    "id": "ladder_rock_light",
+    "file": "assets/audio/impact/ladder_rock_light.wav",
+    "family": "combat",
+    "seconds": 0.4,
+    "lufs": -21.7,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -6.7
+  },
+  {
+    "id": "ladder_rock_medium",
+    "file": "assets/audio/impact/ladder_rock_medium.wav",
+    "family": "combat",
+    "seconds": 0.62,
+    "lufs": -18.7,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -3.7
+  },
+  {
+    "id": "ladder_rock_heavy",
+    "file": "assets/audio/impact/ladder_rock_heavy.wav",
+    "family": "combat",
+    "seconds": 1,
+    "lufs": -15.7,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -0.7
+  },
+  {
+    "id": "ladder_station_light",
+    "file": "assets/audio/impact/ladder_station_light.wav",
+    "family": "combat",
+    "seconds": 0.5,
+    "lufs": -16.4,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -1.4
+  },
+  {
+    "id": "ladder_station_medium",
+    "file": "assets/audio/impact/ladder_station_medium.wav",
+    "family": "combat",
+    "seconds": 0.8,
+    "lufs": -15,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 0
+  },
+  {
+    "id": "ladder_station_heavy",
+    "file": "assets/audio/impact/ladder_station_heavy.wav",
+    "family": "combat",
+    "seconds": 1.4,
+    "lufs": -15.4,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -0.4
+  },
+  {
+    "id": "exp_small",
+    "file": "assets/audio/explosion/exp_small.wav",
+    "family": "combat",
+    "seconds": 0.9,
+    "lufs": -12.3,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 2.7
+  },
+  {
+    "id": "exp_large",
+    "file": "assets/audio/explosion/exp_large.wav",
+    "family": "combat",
+    "seconds": 1.7,
+    "lufs": -9.7,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 5.3
+  },
+  {
+    "id": "exp_capital",
+    "file": "assets/audio/explosion/exp_capital.wav",
+    "family": "combat",
+    "seconds": 2.6,
+    "lufs": -9.7,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 5.3
+  },
+  {
+    "id": "vector_mine",
+    "file": "assets/audio/explosion/vector_mine.wav",
+    "family": "combat",
+    "seconds": 0.7,
+    "lufs": -21.2,
+    "truePeakDb": -0.1,
+    "target": -15,
+    "delta": -6.2
+  },
+  {
+    "id": "shield_break",
+    "file": "assets/audio/explosion/shield_break.wav",
+    "family": "combat",
+    "seconds": 0.7,
+    "lufs": -22.9,
+    "truePeakDb": 0,
+    "target": -15,
+    "delta": -7.9
+  },
+  {
+    "id": "shield_blowout",
+    "file": "assets/audio/explosion/shield_blowout.wav",
+    "family": "combat",
+    "seconds": 0.6,
+    "lufs": -15.8,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -0.8
+  },
+  {
+    "id": "player_death",
+    "file": "assets/audio/explosion/player_death.wav",
+    "family": "combat",
+    "seconds": 2.4,
+    "lufs": -9.1,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 5.9
+  },
+  {
+    "id": "mine_beam_loop",
+    "file": "assets/audio/mining/mine_beam_loop.wav",
+    "family": "combat",
+    "seconds": 2,
+    "lufs": -16.5,
+    "truePeakDb": -0.1,
+    "target": -15,
+    "delta": -1.5
+  },
+  {
+    "id": "mine_impact",
+    "file": "assets/audio/mining/mine_impact.wav",
+    "family": "combat",
+    "seconds": 0.4,
+    "lufs": -22.6,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -7.6
+  },
+  {
+    "id": "mine_scan",
+    "file": "assets/audio/mining/mine_scan.wav",
+    "family": "combat",
+    "seconds": 0.6,
+    "lufs": -18.8,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -3.8
+  },
+  {
+    "id": "mine_seam",
+    "file": "assets/audio/mining/mine_seam.wav",
+    "family": "combat",
+    "seconds": 0.8,
+    "lufs": -20.6,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -5.6
+  },
+  {
+    "id": "mine_fracture",
+    "file": "assets/audio/mining/mine_fracture.wav",
+    "family": "combat",
+    "seconds": 1.2,
+    "lufs": -17.1,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -2.1
+  },
+  {
+    "id": "mine_core",
+    "file": "assets/audio/mining/mine_core.wav",
+    "family": "combat",
+    "seconds": 1.1,
+    "lufs": -17.9,
+    "truePeakDb": -0.1,
+    "target": -15,
+    "delta": -2.9
+  },
+  {
+    "id": "mine_drill",
+    "file": "assets/audio/mining/mine_drill.wav",
+    "family": "combat",
+    "seconds": 0.7,
+    "lufs": -18.6,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -3.6
+  },
+  {
+    "id": "mine_vent",
+    "file": "assets/audio/mining/mine_vent.wav",
+    "family": "combat",
+    "seconds": 1.1,
+    "lufs": -19.7,
+    "truePeakDb": -0.1,
+    "target": -15,
+    "delta": -4.7
+  },
+  {
+    "id": "mine_abort",
+    "file": "assets/audio/mining/mine_abort.wav",
+    "family": "combat",
+    "seconds": 0.55,
+    "lufs": -17.8,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -2.8
+  },
+  {
+    "id": "mine_gas",
+    "file": "assets/audio/mining/mine_gas.wav",
+    "family": "combat",
+    "seconds": 1.8,
+    "lufs": -22.6,
+    "truePeakDb": -0.1,
+    "target": -15,
+    "delta": -7.6
+  },
+  {
+    "id": "mine_gravel",
+    "file": "assets/audio/mining/mine_gravel.wav",
+    "family": "combat",
+    "seconds": 0.6,
+    "lufs": -23.9,
+    "truePeakDb": -0.1,
+    "target": -15,
+    "delta": -8.9
+  },
+  {
+    "id": "ui_click",
+    "file": "assets/audio/ui/ui_click.wav",
+    "family": "ui",
+    "seconds": 0.14,
+    "lufs": -17.1,
+    "truePeakDb": -0.2,
+    "target": -20,
+    "delta": 2.9
+  },
+  {
+    "id": "ui_hover",
+    "file": "assets/audio/ui/ui_hover.wav",
+    "family": "ui",
+    "seconds": 0.02,
+    "lufs": -13.8,
+    "truePeakDb": 0.5,
+    "target": -20,
+    "delta": 6.2
+  },
+  {
+    "id": "ui_tab",
+    "file": "assets/audio/ui/ui_tab.wav",
+    "family": "ui",
+    "seconds": 0.04,
+    "lufs": -15.5,
+    "truePeakDb": -0.9,
+    "target": -20,
+    "delta": 4.5
+  },
+  {
+    "id": "ui_confirm",
+    "file": "assets/audio/ui/ui_confirm.wav",
+    "family": "ui",
+    "seconds": 0.5,
+    "lufs": -17.9,
+    "truePeakDb": -0.2,
+    "target": -20,
+    "delta": 2.1
+  },
+  {
+    "id": "ui_deny",
+    "file": "assets/audio/ui/ui_deny.wav",
+    "family": "ui",
+    "seconds": 0.45,
+    "lufs": -15.5,
+    "truePeakDb": -0.2,
+    "target": -20,
+    "delta": 4.5
+  },
+  {
+    "id": "ui_open",
+    "file": "assets/audio/ui/ui_open.wav",
+    "family": "ui",
+    "seconds": 0.4,
+    "lufs": -17.4,
+    "truePeakDb": -0.2,
+    "target": -20,
+    "delta": 2.6
+  },
+  {
+    "id": "ui_alert",
+    "file": "assets/audio/ui/ui_alert.wav",
+    "family": "ui",
+    "seconds": 1,
+    "lufs": -10.9,
+    "truePeakDb": -0.2,
+    "target": -20,
+    "delta": 9.1
+  },
+  {
+    "id": "ui_lock",
+    "file": "assets/audio/ui/ui_lock.wav",
+    "family": "ui",
+    "seconds": 0.3,
+    "lufs": -15.8,
+    "truePeakDb": -0.2,
+    "target": -20,
+    "delta": 4.2
+  },
+  {
+    "id": "ui_mission",
+    "file": "assets/audio/ui/ui_mission.wav",
+    "family": "ui",
+    "seconds": 0.7,
+    "lufs": -15.2,
+    "truePeakDb": -0.2,
+    "target": -20,
+    "delta": 4.8
+  },
+  {
+    "id": "ui_loot",
+    "file": "assets/audio/ui/ui_loot.wav",
+    "family": "ui",
+    "seconds": 0.35,
+    "lufs": -18.2,
+    "truePeakDb": -0.2,
+    "target": -20,
+    "delta": 1.8
+  },
+  {
+    "id": "ui_dock",
+    "file": "assets/audio/ui/ui_dock.wav",
+    "family": "ui",
+    "seconds": 1,
+    "lufs": -16.2,
+    "truePeakDb": -0.2,
+    "target": -20,
+    "delta": 3.8
+  },
+  {
+    "id": "ui_undock",
+    "file": "assets/audio/ui/ui_undock.wav",
+    "family": "ui",
+    "seconds": 0.8,
+    "lufs": -16.8,
+    "truePeakDb": -0.2,
+    "target": -20,
+    "delta": 3.2
+  },
+  {
+    "id": "ui_respawn",
+    "file": "assets/audio/ui/ui_respawn.wav",
+    "family": "ui",
+    "seconds": 1,
+    "lufs": -16.6,
+    "truePeakDb": -0.2,
+    "target": -20,
+    "delta": 3.4
+  },
+  {
+    "id": "ui_detent",
+    "file": "assets/audio/ui/ui_detent.wav",
+    "family": "ui",
+    "seconds": 0.16,
+    "lufs": -15.9,
+    "truePeakDb": -0.2,
+    "target": -20,
+    "delta": 4.1
+  },
+  {
+    "id": "engine_thrust_loop",
+    "file": "assets/audio/engine/engine_thrust_loop.wav",
+    "family": "combat",
+    "seconds": 3,
+    "lufs": -12.7,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 2.3
+  },
+  {
+    "id": "boost_whoosh",
+    "file": "assets/audio/engine/boost_whoosh.wav",
+    "family": "combat",
+    "seconds": 0.7,
+    "lufs": -19.5,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -4.5
+  },
+  {
+    "id": "dash_punch",
+    "file": "assets/audio/engine/dash_punch.wav",
+    "family": "combat",
+    "seconds": 0.4,
+    "lufs": -23.6,
+    "truePeakDb": -0.1,
+    "target": -15,
+    "delta": -8.6
+  },
+  {
+    "id": "jump_charge",
+    "file": "assets/audio/engine/jump_charge.wav",
+    "family": "combat",
+    "seconds": 1.7,
+    "lufs": -14.9,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 0.1
+  },
+  {
+    "id": "jump_arrive",
+    "file": "assets/audio/engine/jump_arrive.wav",
+    "family": "combat",
+    "seconds": 1,
+    "lufs": -19,
+    "truePeakDb": 0.1,
+    "target": -15,
+    "delta": -4
+  },
+  {
+    "id": "travel_lock",
+    "file": "assets/audio/engine/travel_lock.wav",
+    "family": "combat",
+    "seconds": 0.5,
+    "lufs": -17.7,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -2.7
+  },
+  {
+    "id": "travel_gate",
+    "file": "assets/audio/engine/travel_gate.wav",
+    "family": "combat",
+    "seconds": 1.5,
+    "lufs": -16,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -1
+  },
+  {
+    "id": "travel_commit",
+    "file": "assets/audio/engine/travel_commit.wav",
+    "family": "combat",
+    "seconds": 1,
+    "lufs": -20.5,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -5.5
+  },
+  {
+    "id": "travel_arrival",
+    "file": "assets/audio/engine/travel_arrival.wav",
+    "family": "combat",
+    "seconds": 1.2,
+    "lufs": -18.5,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -3.5
+  },
+  {
+    "id": "travel_fail",
+    "file": "assets/audio/engine/travel_fail.wav",
+    "family": "combat",
+    "seconds": 0.9,
+    "lufs": -15.4,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -0.4
+  },
+  {
+    "id": "travel_interdict",
+    "file": "assets/audio/engine/travel_interdict.wav",
+    "family": "combat",
+    "seconds": 0.8,
+    "lufs": -16.8,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -1.8
+  },
+  {
+    "id": "squelch_story",
+    "file": "assets/audio/comms/squelch_story.wav",
+    "family": "voice",
+    "seconds": 0.9,
+    "lufs": -16.1,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -0.1
+  },
+  {
+    "id": "squelch_ambient",
+    "file": "assets/audio/comms/squelch_ambient.wav",
+    "family": "voice",
+    "seconds": 0.15,
+    "lufs": -18,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -2
+  },
+  {
+    "id": "squelch_danger",
+    "file": "assets/audio/comms/squelch_danger.wav",
+    "family": "voice",
+    "seconds": 0.9,
+    "lufs": -15.3,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 0.7
+  },
+  {
+    "id": "massline_throw",
+    "file": "assets/audio/massline/massline_throw.wav",
+    "family": "combat",
+    "seconds": 0.5,
+    "lufs": -19.6,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -4.6
+  },
+  {
+    "id": "massline_sling",
+    "file": "assets/audio/massline/massline_sling.wav",
+    "family": "combat",
+    "seconds": 0.9,
+    "lufs": -16.7,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -1.7
+  },
+  {
+    "id": "massline_tumble",
+    "file": "assets/audio/massline/massline_tumble.wav",
+    "family": "combat",
+    "seconds": 0.9,
+    "lufs": -16,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -1
+  },
+  {
+    "id": "massline_bt",
+    "file": "assets/audio/massline/massline_bt.wav",
+    "family": "combat",
+    "seconds": 0.6,
+    "lufs": -17,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -2
+  },
+  {
+    "id": "massline_cloak",
+    "file": "assets/audio/massline/massline_cloak.wav",
+    "family": "combat",
+    "seconds": 0.9,
+    "lufs": -17.3,
+    "truePeakDb": -0.1,
+    "target": -15,
+    "delta": -2.3
+  },
+  {
+    "id": "tether_latch",
+    "file": "assets/audio/massline/tether_latch.wav",
+    "family": "combat",
+    "seconds": 0.3,
+    "lufs": -22.8,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -7.8
+  },
+  {
+    "id": "tether_snap",
+    "file": "assets/audio/massline/tether_snap.wav",
+    "family": "combat",
+    "seconds": 0.5,
+    "lufs": -19.2,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -4.2
+  },
+  {
+    "id": "tether_strain",
+    "file": "assets/audio/massline/tether_strain.wav",
+    "family": "combat",
+    "seconds": 0.6,
+    "lufs": -18.5,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -3.5
+  },
+  {
+    "id": "massline_reel",
+    "file": "assets/audio/massline/massline_reel.wav",
+    "family": "combat",
+    "seconds": 0.55,
+    "lufs": -16.4,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -1.4
+  },
+  {
+    "id": "massline_release",
+    "file": "assets/audio/massline/massline_release.wav",
+    "family": "combat",
+    "seconds": 0.35,
+    "lufs": -18.6,
+    "truePeakDb": 0,
+    "target": -15,
+    "delta": -3.6
+  },
+  {
+    "id": "massline_bridle",
+    "file": "assets/audio/massline/massline_bridle.wav",
+    "family": "combat",
+    "seconds": 0.55,
+    "lufs": -18.2,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -3.2
+  },
+  {
+    "id": "massline_deny",
+    "file": "assets/audio/massline/massline_deny.wav",
+    "family": "combat",
+    "seconds": 0.05,
+    "lufs": -20.4,
+    "truePeakDb": -2.3,
+    "target": -15,
+    "delta": -5.4
+  },
+  {
+    "id": "bark_scn",
+    "file": "assets/audio/voice/bark_scn.wav",
+    "family": "voice",
+    "seconds": 1.05,
+    "lufs": -6.4,
+    "truePeakDb": -0.1,
+    "target": -16,
+    "delta": 9.6
+  },
+  {
+    "id": "bark_mts",
+    "file": "assets/audio/voice/bark_mts.wav",
+    "family": "voice",
+    "seconds": 1.05,
+    "lufs": -5.9,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 10.1
+  },
+  {
+    "id": "bark_dmc",
+    "file": "assets/audio/voice/bark_dmc.wav",
+    "family": "voice",
+    "seconds": 1.05,
+    "lufs": -7,
+    "truePeakDb": 0.1,
+    "target": -16,
+    "delta": 9
+  },
+  {
+    "id": "bark_reach",
+    "file": "assets/audio/voice/bark_reach.wav",
+    "family": "voice",
+    "seconds": 1.05,
+    "lufs": -6.1,
+    "truePeakDb": -0.1,
+    "target": -16,
+    "delta": 9.9
+  },
+  {
+    "id": "bark_quiet",
+    "file": "assets/audio/voice/bark_quiet.wav",
+    "family": "voice",
+    "seconds": 1.05,
+    "lufs": -5.8,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 10.2
+  },
+  {
+    "id": "bark_choir",
+    "file": "assets/audio/voice/bark_choir.wav",
+    "family": "voice",
+    "seconds": 1.05,
+    "lufs": -5.8,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 10.2
+  },
+  {
+    "id": "bark_free",
+    "file": "assets/audio/voice/bark_free.wav",
+    "family": "voice",
+    "seconds": 1.05,
+    "lufs": -6.1,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 9.9
+  },
+  {
+    "id": "bark_vael",
+    "file": "assets/audio/voice/bark_vael.wav",
+    "family": "voice",
+    "seconds": 1.05,
+    "lufs": -7,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 9
+  },
+  {
+    "id": "bark_archive",
+    "file": "assets/audio/voice/bark_archive.wav",
+    "family": "voice",
+    "seconds": 1.05,
+    "lufs": -6.3,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 9.7
+  },
+  {
+    "id": "bark_fulfillment",
+    "file": "assets/audio/voice/bark_fulfillment.wav",
+    "family": "voice",
+    "seconds": 1.05,
+    "lufs": -5.7,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 10.3
+  },
+  {
+    "id": "bark_pitborn",
+    "file": "assets/audio/voice/bark_pitborn.wav",
+    "family": "voice",
+    "seconds": 1.05,
+    "lufs": -6.7,
+    "truePeakDb": 0,
+    "target": -16,
+    "delta": 9.3
+  },
+  {
+    "id": "bark_understory",
+    "file": "assets/audio/voice/bark_understory.wav",
+    "family": "voice",
+    "seconds": 1.05,
+    "lufs": -7,
+    "truePeakDb": -0.1,
+    "target": -16,
+    "delta": 9
+  },
+  {
+    "id": "bark_verge",
+    "file": "assets/audio/voice/bark_verge.wav",
+    "family": "voice",
+    "seconds": 1.05,
+    "lufs": -5.6,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 10.4
+  },
+  {
+    "id": "bark_helix",
+    "file": "assets/audio/voice/bark_helix.wav",
+    "family": "voice",
+    "seconds": 1.05,
+    "lufs": -5.6,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 10.4
+  },
+  {
+    "id": "bark_mechanic",
+    "file": "assets/audio/voice/bark_mechanic.wav",
+    "family": "voice",
+    "seconds": 1.05,
+    "lufs": -6.7,
+    "truePeakDb": 0,
+    "target": -16,
+    "delta": 9.3
+  },
+  {
+    "id": "bark_instructor",
+    "file": "assets/audio/voice/bark_instructor.wav",
+    "family": "voice",
+    "seconds": 1.05,
+    "lufs": -5.9,
+    "truePeakDb": -0.3,
+    "target": -16,
+    "delta": 10.1
+  },
+  {
+    "id": "kill_confirm_chime",
+    "file": "assets/audio/combat/kill_confirm_chime.wav",
+    "family": "combat",
+    "seconds": 0.5,
+    "lufs": -17.2,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -2.2
+  },
+  {
+    "id": "subsystem_pop",
+    "file": "assets/audio/combat/subsystem_pop.wav",
+    "family": "combat",
+    "seconds": 0.5,
+    "lufs": -18.2,
+    "truePeakDb": 0.6,
+    "target": -15,
+    "delta": -3.2
+  },
+  {
+    "id": "cm_chaff",
+    "file": "assets/audio/combat/cm_chaff.wav",
+    "family": "combat",
+    "seconds": 0.5,
+    "lufs": -18.3,
+    "truePeakDb": 0.6,
+    "target": -15,
+    "delta": -3.3
+  },
+  {
+    "id": "cm_ecm",
+    "file": "assets/audio/combat/cm_ecm.wav",
+    "family": "combat",
+    "seconds": 0.9,
+    "lufs": -15.2,
+    "truePeakDb": -0.1,
+    "target": -15,
+    "delta": -0.2
+  },
+  {
+    "id": "rcs_disrupt",
+    "file": "assets/audio/combat/rcs_disrupt.wav",
+    "family": "combat",
+    "seconds": 0.5,
+    "lufs": -13.4,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": 1.6
+  },
+  {
+    "id": "escalation_sub",
+    "file": "assets/audio/combat/escalation_sub.wav",
+    "family": "combat",
+    "seconds": 0.7,
+    "lufs": -18.5,
+    "truePeakDb": -0.2,
+    "target": -15,
+    "delta": -3.5
+  },
+  {
+    "id": "wanted_alert",
+    "file": "assets/audio/ui/wanted_alert.wav",
+    "family": "ui",
+    "seconds": 1.3,
+    "lufs": -12,
+    "truePeakDb": -0.2,
+    "target": -20,
+    "delta": 8
+  },
+  {
+    "id": "wanted_clear",
+    "file": "assets/audio/ui/wanted_clear.wav",
+    "family": "ui",
+    "seconds": 0.8,
+    "lufs": -16.4,
+    "truePeakDb": -0.2,
+    "target": -20,
+    "delta": 3.6
+  },
+  {
+    "id": "station_hum_loop",
+    "file": "assets/audio/station/station_hum_loop.wav",
+    "family": "world",
+    "seconds": 4,
+    "lufs": -11.4,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 4.6
+  },
+  {
+    "id": "station_tick",
+    "file": "assets/audio/station/station_tick.wav",
+    "family": "world",
+    "seconds": 0.3,
+    "lufs": -20,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -4
+  },
+  {
+    "id": "traffic_blip",
+    "file": "assets/audio/station/traffic_blip.wav",
+    "family": "world",
+    "seconds": 0.5,
+    "lufs": -17.2,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -1.2
+  },
+  {
+    "id": "rock_groan",
+    "file": "assets/audio/world/rock_groan.wav",
+    "family": "world",
+    "seconds": 2.8,
+    "lufs": -10.2,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 5.8
+  },
+  {
+    "id": "rock_calve",
+    "file": "assets/audio/world/rock_calve.wav",
+    "family": "world",
+    "seconds": 1.2,
+    "lufs": -17.5,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -1.5
+  },
+  {
+    "id": "ambient_swell",
+    "file": "assets/audio/world/ambient_swell.wav",
+    "family": "world",
+    "seconds": 2.2,
+    "lufs": -14.4,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 1.6
+  },
+  {
+    "id": "fringe_tick",
+    "file": "assets/audio/world/fringe_tick.wav",
+    "family": "world",
+    "seconds": 0.2,
+    "lufs": -19.8,
+    "truePeakDb": -0.1,
+    "target": -16,
+    "delta": -3.8
+  },
+  {
+    "id": "arrival_helios_prime",
+    "file": "assets/audio/arrival/arrival_helios_prime.wav",
+    "family": "world",
+    "seconds": 0.9,
+    "lufs": -16.9,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -0.9
+  },
+  {
+    "id": "arrival_tethys_junction",
+    "file": "assets/audio/arrival/arrival_tethys_junction.wav",
+    "family": "world",
+    "seconds": 0.85,
+    "lufs": -16.9,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -0.9
+  },
+  {
+    "id": "arrival_ceres_belt",
+    "file": "assets/audio/arrival/arrival_ceres_belt.wav",
+    "family": "world",
+    "seconds": 0.8,
+    "lufs": -15.4,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 0.6
+  },
+  {
+    "id": "arrival_vesta_forge",
+    "file": "assets/audio/arrival/arrival_vesta_forge.wav",
+    "family": "world",
+    "seconds": 0.9,
+    "lufs": -16,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 0
+  },
+  {
+    "id": "arrival_charon_expanse",
+    "file": "assets/audio/arrival/arrival_charon_expanse.wav",
+    "family": "world",
+    "seconds": 1,
+    "lufs": -21.7,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -5.7
+  },
+  {
+    "id": "arrival_pallas_drift",
+    "file": "assets/audio/arrival/arrival_pallas_drift.wav",
+    "family": "world",
+    "seconds": 0.7,
+    "lufs": -17.1,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -1.1
+  },
+  {
+    "id": "arrival_io_reach",
+    "file": "assets/audio/arrival/arrival_io_reach.wav",
+    "family": "world",
+    "seconds": 0.7,
+    "lufs": -16.7,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -0.7
+  },
+  {
+    "id": "arrival_sker_haven",
+    "file": "assets/audio/arrival/arrival_sker_haven.wav",
+    "family": "world",
+    "seconds": 0.7,
+    "lufs": -17.6,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -1.6
+  },
+  {
+    "id": "arrival_veil_nebula",
+    "file": "assets/audio/arrival/arrival_veil_nebula.wav",
+    "family": "world",
+    "seconds": 1.4,
+    "lufs": -12.5,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 3.5
+  },
+  {
+    "id": "arrival_ashfall_reach",
+    "file": "assets/audio/arrival/arrival_ashfall_reach.wav",
+    "family": "world",
+    "seconds": 1.5,
+    "lufs": -12.1,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 3.9
+  },
+  {
+    "id": "arrival_nyx_march",
+    "file": "assets/audio/arrival/arrival_nyx_march.wav",
+    "family": "world",
+    "seconds": 0.7,
+    "lufs": -17.3,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -1.3
+  },
+  {
+    "id": "arrival_hyperion_cut",
+    "file": "assets/audio/arrival/arrival_hyperion_cut.wav",
+    "family": "world",
+    "seconds": 0.8,
+    "lufs": -15,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 1
+  },
+  {
+    "id": "arrival_kepler_scar",
+    "file": "assets/audio/arrival/arrival_kepler_scar.wav",
+    "family": "world",
+    "seconds": 0.7,
+    "lufs": -16.8,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -0.8
+  },
+  {
+    "id": "arrival_orcus_shadow",
+    "file": "assets/audio/arrival/arrival_orcus_shadow.wav",
+    "family": "world",
+    "seconds": 1.4,
+    "lufs": -12.8,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 3.2
+  },
+  {
+    "id": "arrival_rhea_cinder",
+    "file": "assets/audio/arrival/arrival_rhea_cinder.wav",
+    "family": "world",
+    "seconds": 0.8,
+    "lufs": -15.2,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 0.8
+  },
+  {
+    "id": "arrival_haumea_rift",
+    "file": "assets/audio/arrival/arrival_haumea_rift.wav",
+    "family": "world",
+    "seconds": 0.7,
+    "lufs": -18.5,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -2.5
+  },
+  {
+    "id": "arrival_eris_margin",
+    "file": "assets/audio/arrival/arrival_eris_margin.wav",
+    "family": "world",
+    "seconds": 0.7,
+    "lufs": -16.8,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -0.8
+  },
+  {
+    "id": "arrival_phoebe_echo",
+    "file": "assets/audio/arrival/arrival_phoebe_echo.wav",
+    "family": "world",
+    "seconds": 1.4,
+    "lufs": -11.8,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 4.2
+  },
+  {
+    "id": "arrival_nereid_shoal",
+    "file": "assets/audio/arrival/arrival_nereid_shoal.wav",
+    "family": "world",
+    "seconds": 0.7,
+    "lufs": -16.8,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -0.8
+  },
+  {
+    "id": "arrival_proteus_well",
+    "file": "assets/audio/arrival/arrival_proteus_well.wav",
+    "family": "world",
+    "seconds": 0.7,
+    "lufs": -16.6,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -0.6
+  },
+  {
+    "id": "arrival_triton_wake",
+    "file": "assets/audio/arrival/arrival_triton_wake.wav",
+    "family": "world",
+    "seconds": 1.4,
+    "lufs": -13.7,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 2.3
+  },
+  {
+    "id": "arrival_eunomia_gulf",
+    "file": "assets/audio/arrival/arrival_eunomia_gulf.wav",
+    "family": "world",
+    "seconds": 0.7,
+    "lufs": -19.2,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -3.2
+  },
+  {
+    "id": "arrival_sedna_dark",
+    "file": "assets/audio/arrival/arrival_sedna_dark.wav",
+    "family": "world",
+    "seconds": 1.4,
+    "lufs": -13,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 3
+  },
+  {
+    "id": "arrival_dione_lane",
+    "file": "assets/audio/arrival/arrival_dione_lane.wav",
+    "family": "world",
+    "seconds": 0.85,
+    "lufs": -17.5,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": -1.5
+  },
+  {
+    "id": "arrival_the_bolus",
+    "file": "assets/audio/arrival/arrival_the_bolus.wav",
+    "family": "world",
+    "seconds": 1.4,
+    "lufs": -11.4,
+    "truePeakDb": -0.2,
+    "target": -16,
+    "delta": 4.6
+  },
+  {
+    "id": "ore_tick",
+    "file": "assets/audio/mining/ore_tick.wav",
+    "family": "combat",
+    "seconds": 0.25,
+    "lufs": -21.1,
+    "truePeakDb": -0.1,
+    "target": -15,
+    "delta": -6.1
+  },
+  {
+    "id": "hopper_thock",
+    "file": "assets/audio/mining/hopper_thock.wav",
+    "family": "combat",
+    "seconds": 0.3,
+    "lufs": -22.3,
+    "truePeakDb": -0.1,
+    "target": -15,
+    "delta": -7.3
+  },
+  {
+    "id": "theme_travel",
+    "file": "assets/audio/music/theme_travel.wav",
+    "family": "music",
+    "seconds": 16,
+    "lufs": -10.1,
+    "truePeakDb": -0.3,
+    "target": -18,
+    "delta": 7.9
+  },
+  {
+    "id": "theme_combat",
+    "file": "assets/audio/music/theme_combat.wav",
+    "family": "music",
+    "seconds": 16,
+    "lufs": -6.6,
+    "truePeakDb": 0.7,
+    "target": -18,
+    "delta": 11.4
+  },
+  {
+    "id": "theme_station",
+    "file": "assets/audio/music/theme_station.wav",
+    "family": "music",
+    "seconds": 16,
+    "lufs": -9.6,
+    "truePeakDb": -0.3,
+    "target": -18,
+    "delta": 8.4
+  },
+  {
+    "id": "theme_wanted",
+    "file": "assets/audio/music/theme_wanted.wav",
+    "family": "music",
+    "seconds": 16,
+    "lufs": -8.5,
+    "truePeakDb": -0.3,
+    "target": -18,
+    "delta": 9.5
+  },
+  {
+    "id": "theme_boss",
+    "file": "assets/audio/music/theme_boss.wav",
+    "family": "music",
+    "seconds": 16,
+    "lufs": -9.3,
+    "truePeakDb": 0.6,
+    "target": -18,
+    "delta": 8.7
+  },
+  {
+    "id": "bed_helios",
+    "file": "assets/audio/music/bed_helios.wav",
+    "family": "music",
+    "seconds": 2,
+    "lufs": -8.6,
+    "truePeakDb": -0.3,
+    "target": -18,
+    "delta": 9.4
+  },
+  {
+    "id": "bed_ceres",
+    "file": "assets/audio/music/bed_ceres.wav",
+    "family": "music",
+    "seconds": 2,
+    "lufs": -10.4,
+    "truePeakDb": -0.3,
+    "target": -18,
+    "delta": 7.6
+  },
+  {
+    "id": "bed_tethys",
+    "file": "assets/audio/music/bed_tethys.wav",
+    "family": "music",
+    "seconds": 2,
+    "lufs": -5.2,
+    "truePeakDb": -0.2,
+    "target": -18,
+    "delta": 12.8
+  },
+  {
+    "id": "bed_vesta",
+    "file": "assets/audio/music/bed_vesta.wav",
+    "family": "music",
+    "seconds": 2,
+    "lufs": -10.8,
+    "truePeakDb": 0.9,
+    "target": -18,
+    "delta": 7.2
+  },
+  {
+    "id": "bed_pallas",
+    "file": "assets/audio/music/bed_pallas.wav",
+    "family": "music",
+    "seconds": 2,
+    "lufs": -9.2,
+    "truePeakDb": -0.3,
+    "target": -18,
+    "delta": 8.8
+  },
+  {
+    "id": "bed_io",
+    "file": "assets/audio/music/bed_io.wav",
+    "family": "music",
+    "seconds": 2,
+    "lufs": -9.1,
+    "truePeakDb": -0.2,
+    "target": -18,
+    "delta": 8.9
+  },
+  {
+    "id": "bed_charon",
+    "file": "assets/audio/music/bed_charon.wav",
+    "family": "music",
+    "seconds": 2,
+    "lufs": -10.5,
+    "truePeakDb": -0.3,
+    "target": -18,
+    "delta": 7.5
+  },
+  {
+    "id": "bed_sker",
+    "file": "assets/audio/music/bed_sker.wav",
+    "family": "music",
+    "seconds": 2,
+    "lufs": -9.1,
+    "truePeakDb": 0.4,
+    "target": -18,
+    "delta": 8.9
+  },
+  {
+    "id": "bed_veil",
+    "file": "assets/audio/music/bed_veil.wav",
+    "family": "music",
+    "seconds": 2,
+    "lufs": -9.1,
+    "truePeakDb": -0.3,
+    "target": -18,
+    "delta": 8.9
+  },
+  {
+    "id": "bed_ashfall",
+    "file": "assets/audio/music/bed_ashfall.wav",
+    "family": "music",
+    "seconds": 2,
+    "lufs": -10.8,
+    "truePeakDb": 1.2,
+    "target": -18,
+    "delta": 7.2
+  }
+]

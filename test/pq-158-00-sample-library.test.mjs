@@ -48,7 +48,9 @@ test('every binding resolves to a live recipe and a manifest sample, and shares 
     // binding keeps recipe+sample provenance on record while the cue stays pure synth.
     if (raw.share === 0) continue;
     assert.ok(binding.share > 0 && binding.share < 1, `"${recipeId}" share must split the hybrid, got ${binding.share}`);
-    assert.ok(binding.gain > 0 && binding.gain <= 1.5, `"${recipeId}" sample gain out of range`);
+    // AUDIO-AUDIT-1: a measured per-asset loudness trim may LIFT a quiet body by up to +6 dB
+    // (gain 1.995) as well as cut a hot one. The old ceiling of 1.5 forbade the lift.
+    assert.ok(binding.gain > 0 && binding.gain <= 2.0, `"${recipeId}" sample gain out of range (trim is -12..+6 dB)`);
     assert.ok(binding.rate > 0 && binding.rate < 4, `"${recipeId}" sample rate out of range`);
   }
 });
