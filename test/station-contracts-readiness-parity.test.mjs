@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { ONE_LOAD_CARGO_TYPES } from '../src/data/missions.js';
+import { slotCountForCargoCap } from '../src/data/cargoSlots.js';
 import { missions } from '../src/systems/missions.js';
 import { missionPreflight } from '../src/ui/missionPreflight.js';
 import {
@@ -9,13 +10,14 @@ import {
   missionDossierReadiness,
 } from '../src/ui/station/screens/contracts.js';
 
-function makeState({ capVolume = 12, usedVolume = 0 } = {}) {
+function makeState({ capVolume = 12, usedVolume = 0, slots = [] } = {}) {
   return {
     simTime: 0,
     playerId: 1,
     player: {
       credits: 10_000,
-      cargo: { items: {}, usedVolume, usedMass: 0, capVolume, capMass: 100 },
+      cargo: { items: {}, usedVolume, usedMass: 0, capVolume, capMass: 100,
+        slots, slotCount: slotCountForCargoCap(capVolume) },
     },
     missions: {
       active: [],
@@ -52,7 +54,11 @@ test('station dossier and live accept preflight share the one-load free-hold gat
     );
 
     for (const type of ONE_LOAD_CARGO_TYPES) {
-      const state = makeState({ capVolume: 8, usedVolume: 6 });
+      // CARGO-BUILD-1 (7592bb895f) made the hold a slot bag: slots, not free volume, are the
+      // one-load admission cap. The old volume fixture left all eight slots empty, so the lot
+      // correctly fits and the live gate admits it. Fill the bag to exercise the free-hold gate.
+      const state = makeState({ capVolume: 8, usedVolume: 6,
+        slots: Array.from({ length: 8 }, () => ({ commodityId: 'cmdty_ore_iron', qty: 1 })) });
       const offer = makeOffer(type);
       missions.state = state;
 

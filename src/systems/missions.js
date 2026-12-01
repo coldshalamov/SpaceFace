@@ -2129,7 +2129,10 @@ export const missions = {
     if (requiredUnits > 0 && p.cmdtyId && slotFitFor(this.state, p.cmdtyId) < requiredUnits) {
       return {
         ok: false,
-        reason: `Need ${fmtCargoUnits(requiredVolume)}u cargo capacity for this contract`,
+        // CARGO-BUILD-1 (7592bb895f): the hold is a slot bag. Name the units the slots refuse,
+        // in the same words the dossier's shared preflight shows — the old volume line read
+        // "5u cargo capacity" for a two-unit lot and disagreed with the screen beside it.
+        reason: `Need ${fmtCargoUnits(requiredUnits)} units of hold space for this contract`,
       };
     }
     return { ok: true };
