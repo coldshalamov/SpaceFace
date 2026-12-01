@@ -1,6 +1,6 @@
 ## Summary
 
-Implement the requested deterministic fire, shock and cryo rules, Swarm flamethrower, Fire Brazier and standalone effects lab on `pro/status-fire`, based on latest `master`.
+Implement D1–D9 on `pro/status-fire`, based on master `7e6ff3e57efc596f02a633e0ce0fc6079825c501`. Fire, thrown contacts, cryo and shock use the existing combat/status owners. The Swarm weapon/shop paths, hazard owner and presentation modules are extended in place. No saved shape changes or new simulation owner.
 
 - [x] D1: Audit
 - [x] D2: Burning spread
@@ -9,8 +9,10 @@ Implement the requested deterministic fire, shock and cryo rules, Swarm flamethr
 - [x] D5: Shock from the Arc Coil
 - [x] D6: Flamethrower and existing thermite in Swarm
 - [x] D7: Fire Brazier
-- [ ] D8: Visuals and reviewed frames
+- [x] D8: Visuals and reviewed frames
 - [x] D9: Effects lab
+
+All seven prohibited files are unchanged. Existing line endings are preserved. Burning remains **120 ticks**, **4 thermal every 30 ticks**, **maximum 3 stacks**. The bomb catalog is unchanged, including thermite's **2 stacks / 104 WU**. `HAZARD_TOTEMS_DEFAULT_ON` remains **false**.
 
 ### Burning/shock API contract
 
@@ -23,13 +25,35 @@ The existing combat status service remains the sole owner:
 - D3 consumes `tether:broken` with `reason: 'tether_cut'` and the physics owner's version-1 `physics:impact` receipt. Its transient records check occupant identity/generation, active burn, contact tick and the inclusive 120-tick release window. Kernel subscriptions share the existing disposal lifecycle.
 - D5 keeps `status_ionized` and extends the existing weapon and flight status readers. It uses `state.rng` for each shot attempt.
 
+
 ### Specification contradictions
 
-The user brief takes precedence over `design/overhaul/31_WEAPONS_AND_STATUS.md`: it requires the new `flame` family, a 6-tick cone weapon, proximity spread, the existing `status_ionized` rather than a new shock status, cryo extinguishing/refusal, and a `fire` brazier with the specified mass/radius/cadence/wake. The design document instead describes an existing-family sustained-fire weapon, contact-only spread, a new shock status, a steam interaction, and a `brazier` row with different dimensions and field/heat behavior. The brief also prohibits re-recording the Adventure golden. The final description will enumerate the precise resolved differences.
+The explicit brief takes precedence over `design/overhaul/31_WEAPONS_AND_STATUS.md`. Resolved differences:
+
+| Design section | Design proposal | Delivered rule from the brief |
+|---|---|---|
+| §1, §2.1, §6 | Keep seven families; no new family; tier-2 continuous hitscan/volley flamethrower using sustained-burn refresh and heat-per-second tuning. | New `flame` family; Autocannon S's tier/availability; 220-WU cone with 30° half-angle, every 6 ticks, ordinary one-stack hits, 3 direct thermal, impulse 8.4. |
+| §2.1 | Contact-only fire spread; no spread across open distance. | Hull-edge distance ≤30 WU, checked every 6 ticks, flammability gate and 60-tick same-source cooldown. Thrown contact additionally uses the existing physics receipt within 120 ticks of release. |
+| §2.1 | Burn plus cryo consumes into steam. | Cryo removes all burn in its application tick and blocks new burn with reason `cryo`; no new steam behavior. |
+| §2.2, §4 | Brazier paints whatever lies in its radius, including cold rocks. | Dormant brazier affects flammable hostiles within 90 WU. Its towed wake affects hostiles within 40 WU of retained points. Pilot/allies are excluded. The flamethrower can ignite rocks directly; proximity spread cannot ignite a cold asteroid. |
+| §2.3 | Rework burning into prescribed one-seam/two-seam/full-etch steps and new tongue shaping. | Existing burning visuals retained; their attachment to a moving thrown rock is verified in the lab. |
+| §3.1, §3.3, §6 | Keep ionized at 90 ticks and add `status_shock` at 45 ticks with movement ×0.85, capacitor ×0.50 and application heat 2; swap the EMP bomb's status. | Reuse `status_ionized` at 24 ticks, seeded 50% per-shot misfire and thrust input ×0.6. Arc direct and hop strikes apply one stack. Existing ionized capacitor/interaction behavior remains; the bomb catalog is unchanged. |
+| §3.1 | Reconcile cryo movement to a new table multiplier of 0.8. | Existing cryo control reader remains; this brief adds extinguishing/refusal and the specified visual. |
+| §3.2 | Shock is a one-shot seam spark plus two-tick running-light jitter; cryo is speed-scaled frost edging. | Ionized has 3 four-segment arcs, 6–10 WU, `#bfe6ff`, reseeded every 6 ticks. Cryo has a 25% `#d8f3ff` hull tint and 4 static white top-face points. |
+| §4, §6 | Fire data kind `brazier`, mass 44, radius 22; dormant radius 60; hot radius 150/repaint every 0.5 s with sustained burn, gun-like heat venting and a floor-radius read. | Kind `fire`, mass 27 = 1.5 × Kestrel's 18, radius 24; dormant one-stack pulse every 120 ticks at 90 WU; towed 15-point/6-tick ring, 40-WU wake and 30-tick per-hostile cooldown. The specified drum, rim, three cones and fading flame quads supply its appearance. |
+| §3.3, §6 | Re-record the Adventure golden for a status-table change. | Master and branch hashes must match; no golden was re-recorded. |
+
+The design's additional radiation, gravity, shield and combo proposals are outside this brief.
 
 ## What a player gets
 
-Burning bodies ignite nearby flammable matter through the existing status owner, with deterministic ordering, per-source cooldowns and a bounded spread rate. The Swarm draft/shop also offers the 220-WU flamethrower and the existing thermite payload. Thrown burning bodies transfer fire on physical contact within 120 ticks, cryo extinguishes fire and blocks reignition, and Arc strikes briefly disrupt guns and thrust. With the existing hazard flag enabled, the Foundry also contains a towable Fire Brazier that leaves a burning wake; the flag remains OFF by default. The standalone lab loads real ship models and effects without launching the game. Visual completion and acceptance are tracked above.
+Burning ships, drones, wrecks and crates can ignite nearby flammable bodies, with deterministic id ordering, per-source cooldowns and at most six proximity transfers in a rolling second. A burning body thrown from a tether transfers fire on contact for the next 120 ticks. Cryo extinguishes it immediately when applied and prevents reignition while active.
+
+Every Arc Coil strike briefly ionizes its victim: each committed weapon shot has a seeded 50% misfire chance and thrust input is scaled to 0.6. The Swarm draft/shop offers the 220-WU flamethrower and the existing thermite payload at the requested tiers.
+
+When the existing hazard flag is enabled, the Foundry gains one Fire Brazier at the second coil's wing position plus 160 WU on x. Its dormant pulse and towed wake affect hostiles and spend the Arc Coil's shared proc budget. The flag stays OFF by default.
+
+The permanent standalone effects lab loads the real player trio and a Swarm Wasp, the real Foundry environment/materials/bloom, and the game's 144-WU/60° camera. Eight URL presets drive the production effect modules without booting the game.
 
 ## D1 audit table
 
@@ -49,6 +73,7 @@ Baseline audited at `7e6ff3e57efc596f02a633e0ce0fc6079825c501`; source line numb
 | `status_overheated` | **none** — the catalog defines it, but the live simulation contains no producer that schedules this status. Ordinary weapon heat/venting is separate. | If restored or explicitly applied: 60 ticks, refresh, one stack. Blocks weapon/burst actions, heat dissipation ×0.35. Combines with ionized to apply scrambled. | **No attached effect** — absent from `src/render/statusAttachedVfx.js:25`. `status_hull_vent` is a separate hull-integrity visual, not this status. A condition label exists in `src/ui/targetCondition.js:62`. |
 | `status_scrambled` | Catalog interaction when ionized meets overheated, in both application orders: `src/data/combatDefs.js:244` and `:286`, resolved by `src/combat/statuses.js:235`. No independent live producer; overheated currently has no ordinary producer. | 75 ticks, refresh, one stack. Disables sensor capability and blocks `lock`/`sensor` actions. | **No attached effect** — absent from `src/render/statusAttachedVfx.js:25`; sensor-offline HUD text is read by `src/ui/targetCondition.js:49`. |
 
+
 ## D6 DPS table
 
 Nominal sustained full-payload comparison from the definitions. The burning column assumes the flamethrower has reached and maintains three stacks; it is zero during initial ramp-up until the periodic ticks begin. Direct and status damage are shown separately.
@@ -59,41 +84,90 @@ Nominal sustained full-payload comparison from the definitions. The burning colu
 | `wpn_flamethrower_s` | 3 thermal | 10 | 30 | 24 | 54 | 220 | 11,880 |
 | `wpn_pulse_laser_s` | 10 | 5.5 | 55 | 0 | 55 | 240 | 13,200 |
 
-The requested direct damage of **3 is retained**: the complete payload already falls strictly between the other two guns. Burning contributes `4 × (60 / 30) × 3 = 24` thermal DPS when fully stacked. An earlier direct-only comparison was corrected before final acceptance. Impulse is exactly `56 × 0.15 = 8.4`. Burn duration/period/stack cap remain 120/30/3. These are definitions-based rates, not heat-duty-cycle or armor-adjusted encounter measurements.
+The requested direct damage of **3 is retained**: the complete payload already falls strictly between the other two guns. Burning contributes `4 × (60 / 30) × 3 = 24` thermal DPS when fully stacked. Impulse is exactly `56 × 0.15 = 8.4`. Burn duration/period/stack cap remain 120/30/3. These are definitions-based rates, not heat-duty-cycle or armor-adjusted encounter measurements.
 
 The flamethrower shares Autocannon S's tier 1, 18-Scrap ask, wave availability and `number` draw classification; no explicit rarity field exists. Thermite remains two stacks/radius 104 and uses Frag's tier 1. The named `swarmMods.js` contains Forge/Tap modifiers, not a weapon/bomb pool; the live Swarm shelf and bomb-rack owners provide the actual paid equip route. Displaced rounds return to existing stock.
 
+
 ## Tests and commands run (with output summaries)
 
-- `npm ci`: exit 0; 648 packages installed. Existing dependency/deprecation warnings recorded.
-- Master `npm run check:sim`: exit 0; deterministic, 20 repeats, 720 ticks and save/reload at tick 600.
-- D1 `npm run check:src-syntax`: exit 0; 3,737 modules parse clean.
-- D2 focused and existing seam-status tests: 15/15 passed. Boundary, cadence, cooldown, insertion order, six-spread rolling cap, immunity, recycled ids, loose bodies and existing burn numbers verified. D2 syntax: exit 0.
-- D2 occupant-identity review: 11/11 focused tests passed; recycled ids cannot inherit a previous occupant's burning source or asteroid flammability.
-- D2 collision-radius review: 10/10 focused tests passed, including authored rock colliders extending beyond the spatial hash's reference radius; syntax passed.
-- D3 `node --test test/pro-status-d3.test.mjs`: 10/10 passed, including 119/120/121 ticks, actual attachment cut, duplicate contacts, expired/extinguished fire, stale generations and disposal. No added physics query.
-- D4 focused tests: 8/8 passed. Cryo removes every burning stack and pending burn in its application tick; burning is refused with reason `cryo`. Simultaneous applications and a spread tick with due cryo are order-independent, while immune/rejected cryo leaves fire intact.
-- D5 focused tests: 7/7 passed. The real weapon path produced 511 misfires in 1,000 seeded attempts (51.1%), with exactly 1,000 chance draws. Expiry at 24 ticks, Arc direct/hop packets, paid cadence, twin beams, player/NPC/drone thrust at 0.6, preserved yaw and external impulses verified. Combined existing drive/status/hazard checks: 31/31 passed; syntax passed.
-- D6 root rerun: 12/12 focused/family tests passed. Builder checks also passed glyph presentation 7/7, bomb-rack economy 12/12, armory repair 7/7 and arsenal identity 5/5. The initial glyph export omission was corrected once and its regression passed.
-- D6 collider integration: 8/8 focused tests passed. Flame reaches live and compact physical rock colliders beyond the reference radius, using cached conservative bounds maintained by existing indexes. A first run exposed dormant-rock eligibility; that correction passed the next run. No new saved fields or per-shot global field scan.
-- D6 complete-payload review: direct damage restored to the requested 3; 6/6 focused tests passed using the explicit direct-plus-burn comparison.
-- The fight benchmark now supports the required named weapon loadout and status/cause observation; `--help` exits cleanly without starting a fight.
-- D7 focused plus existing hazard tests: 24/24 passed (13 new and 11 existing), including dormant cadence, all direct recipients, shared proc-budget payment/exhaustion, 15-point wake, per-hostile cooldown, cryo refusal, pilot/allies/neutral exclusion, flag OFF, clear floor placement and real Arc towing. Syntax passed.
-- D8 implementation checkpoint: 29/29 focused/legacy hazard and status tests passed, including seven new non-GPU proofs. Ionized/cryo map, precise arc geometry, static top-face sparkles, read-only tint overlay, thrown-rock attachment, fire factory/wake and existing material prewarm are covered. The browser import-map addition passed the lab's four tests. Import and syntax gates now pass (3,738 modules; 14,997 relative specifiers). Visual batch review is in progress.
-- D9 `node --test test/pro-status-lab.test.mjs`: 3/3 passed. All eight presets, real import specifiers, 60 Hz times and 400-WU arc checked. Browser captures follow D8.
+### Final acceptance
 
-### Wave 2 acceptance
+All commands below exited **0**. The complete status suite and import/syntax checks were rerun after the final visual correction. The causality and fight runs used the final simulation sources; the subsequent correction touched presentation and its tests only.
 
-`npm ci` passed. `check:sim` passed with the master hash. The exact requested status/tumble/hazard command passed **246/246** tests. Source syntax passed; the first import check identified only the not-yet-created D8 `hazardFireVfx.js` module referenced by the lab and will be rerun after that implementation. The three-wave/30-second Swarm causality check passed all contracts. Full-length default and flamethrower fight measurements are being collected; final acceptance repeats after visual integration.
+| Command | Output summary |
+|---|---|
+| `npm ci` | 648 packages installed; completed successfully. Existing dependency/configuration warnings do not fail installation. |
+| `npm run check:sim` | Deterministic across 20 repeats, 720 ticks, save/reload at tick 600. Printed sha256 exactly matches master below. |
+| `node --test test/pro-status-*.test.mjs test/*status*.test.mjs test/*tumble*.test.mjs test/hitstun-curve.test.mjs test/hazard-tow-1.test.mjs` | **257 tests, 257 pass, 0 fail, 0 skipped.** |
+| `npm run check:src-imports && npm run check:src-syntax` | **3,738 modules**, **14,997 relative specifiers resolved**; all **3,738 modules parse clean**. |
+| `node scripts/check-swarm-causality.mjs --waves=3 --seconds=30` | **ALL SWARM CAUSALITY CONTRACTS PASSED**, seed 4242. Passive R3: 0 deaths, 0 XP, 0 scrap. Cruise/no-fire R3: 3 deaths, 0 XP, 0 scrap. Deliberate spark R1: 5 credited kills, 25 XP, 80 scrap, chain peak 6. |
+| `node scripts/bench-sim-fight.mjs --help` | Available flags checked; exits without starting a fight. |
+| `node scripts/bench-sim-fight.mjs --pay --status-stats --out=../final-bench-default.json` | Default loadout; 900 warm-up + 3,600 measured steps, complete status trace across all 4,500 steps. Cause/limit results below. |
+| `node scripts/bench-sim-fight.mjs --weapon=wpn_flamethrower_s --pay --status-stats --out=../final-bench-flame.json` | Flamethrower loadout; same full-length run and observation span. Cause/limit results below. |
+| `SPACEFACE_CHROMIUM_PATH=/home/agent/.cache/puppeteer/chrome-headless-shell/linux-142.0.7444.175/chrome-headless-shell-linux64/chrome-headless-shell node scripts/capture-status-lab.mjs` | All **8** presets at **1920×1080** in **37.144 s**, below 180 s total. SwiftShader images opened and reviewed; no render-performance inference. |
+
+The capture script uses Playwright's normal Chromium default when installed; the optional browser-path environment variable selected the installed headless shell in this workspace.
+
+### Kills by cause and burning limits
+
+These are the observer's exact kill-receipt categories across the complete run, including room-caused kills. `generic` is retained as reported and is not relabeled as burning.
+
+| Recorded cause | Default loadout | Flamethrower loadout |
+|---|---:|---:|
+| `kinetic` | 7 | 1 |
+| `terrain_collision` | 20 | 11 |
+| `ship_collision` | 4 | 2 |
+| `generic` | 0 | 7 |
+| `wasted` | 0 | 3 |
+| **Total** | **31** | **24** |
+
+| Observed bound | Default loadout | Flamethrower loadout |
+|---|---:|---:|
+| Maximum burning stacks | 0 | **3** |
+| Proximity-spread applications | 0 | **403** |
+| Maximum distinct proximity-spread recipients in any rolling 60 ticks | 0 | **6** |
+| Trace complete | true | true |
+
+The service enforces these limits; the benchmark observes them without changing simulation behavior. The one-second spread measurement covers proximity propagation, separately from direct weapon/bomb/hazard hits.
+
+### Deliverable proofs
+
+| Deliverable | Focused result and important cases |
+|---|---|
+| D1 | Eleven catalog statuses audited against the base commit; the table above is copied from `docs/STATUS_AUDIT.md`. |
+| D2 | **11/11**: 30-WU inclusion / 31-WU exclusion, 6-tick cadence, 60-tick cooldown, id order, rolling spread cap, immunity, authored collision radii, loose bodies and recycled-occupant identity. |
+| D3 | **10/10**: actual tether cut, contact ages 119/120/121, duplicate contacts, expiry/extinguishing, stale generations and disposal. Existing version-1 physics contact receipt; no new physics query. |
+| D4 | **8/8**: all-stack extinguish, queued burn cancellation, reason `cryo`, simultaneous applications and due-cryo/spread ordering, rejected cryo leaves fire intact. |
+| D5 | **7/7**: duration 24; **511/1,000 misfires (51.1%)** with exactly 1,000 seeded chance draws; paid cadence, twin beams, Arc direct/hop strikes, player/NPC/drone thrust ×0.6, unchanged yaw/external impulses. Combined drive/status/hazard checks **31/31**. |
+| D6 | **8/8** final focused tests: exact definitions, complete-payload DPS condition, existing thermite/shop integration, live and compact authored rock colliders. Existing family, glyph, bomb-rack, armory and arsenal-identity checks also passed. Conservative query bounds are maintained by the existing indexes; no per-shot global field scan. |
+| D7 | **13/13** new tests plus **11/11** existing hazard tests: dormant cadence, all eligible recipients, shared-budget exhaustion, 15-point wake/cooldowns, pilot/allies/neutral exclusion, cryo refusal, flag OFF and real Arc towing. |
+| D8 | **7/7**: map entries, exact arc construction, top-face points, read-only tint, thrown-rock attachment, GPU-free fire factory/wake and material prewarm. |
+| D9 | **5/5**: all eight presets, real module import specifiers, 60-Hz advance/hold, 400-WU tow path, browser import map, frozen-body transform and measured visual bounds. Final D8+D9 correction run **12/12**. |
+
+### Wave 2 checkpoint and resolved failures
+
+After wave 2, installation, the master-matching simulation hash, source syntax, all causality contracts and both full-length fight runs passed. The exact requested status command passed **246/246**. The first import gate identified the lab's reference to the not-yet-landed D8 fire module; final import validation passes after D8.
+
+During focused integration, a missing family glyph export and dormant-rock query eligibility each failed once, were corrected, and passed the next run. No deliverable failed twice for the same reason. No unrelated failing tests were changed.
+
+The final source-policy review found no edits to the seven prohibited files, no line-ending conversions in modified existing files, no newly introduced restricted word, and no prohibited simulation randomness, wall-clock, Three.js or DOM access. New runtime bookkeeping is private/transient; no save migration is needed.
 
 ## check:sim sha256 (master vs branch)
 
-Master (`7e6ff3e57efc596f02a633e0ce0fc6079825c501`): `1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b`.
-Wave 2 branch (`43485499a034d1576d268af4d74c73c7e185373b`): `1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b` — identical. Final branch rerun pending; no golden was re-recorded.
+| Revision | Printed sha256 | Result |
+|---|---|---|
+| Master `7e6ff3e57efc596f02a633e0ce0fc6079825c501` | `1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b` | exit 0 |
+| Wave 2 `43485499a034d1576d268af4d74c73c7e185373b` | `1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b` | identical |
+| Final code `c7ae24f6a2668bc8f459d4dfed97c67ebc58cf50` | `1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b` | exit 0; identical |
+
+No golden was re-recorded. Later commits attach the reviewed frames and this evidence only.
 
 ## Frames (the six D8 captures, inline)
 
 ### Review checklists
+
+Published in the draft before the first capture:
 
 | Effect / presets | Colour | Count and size | Timing / motion | 60° review criterion |
 |---|---|---|---|---|
@@ -105,14 +179,57 @@ Wave 2 branch (`43485499a034d1576d268af4d74c73c7e185373b`): `1abc1d302514cd8c1df
 | Towed brazier (`brazier-towed`) | Same body/flame palette | Small flame quads along the retained points | 400-WU arc; last 15 points sampled every 6 ticks; wake fades over 1.5 s | Wake is visible behind the body at the same gameplay camera |
 | Arc Coil reference (`arc-coil-towed`) | Existing colours unchanged | Existing effect unchanged | Existing towed presentation | Reference remains visually intact |
 
-One batch of all eight presets per review pass; at most two passes total per effect. New materials/programs must use the existing prewarm path. These images establish appearance only, not GPU performance.
 
-Final frames pending.
+The existing prewarm path includes every new material/program family; the lab compiles its scene behind the loading cover. Both agents opened and reviewed all eight final PNGs together against this checklist. Static images establish appearance; source and focused tests establish exact dimensions, counts, tick timing and expiry.
+
+**Two batches total, one bounded correction pass.** Batch one took 37.6 s. It exposed a frozen rock transform/missing measured bounds, clipped wake framing and possible repeated cryo overlay coats. The correction updated only the lab's pose/bounds/framing adapter and the tint's depth behavior. The final batch took **37.144 s** and passes: the thrown rock carries visible attached fire, the entire retained wake span fits on canvas, and cryo uses one 25% coat. No further visual adjustments or captures were made. All frames use **144 WU / 60°**.
+
+### 1. Burning ship — one stack
+
+![Burning ship, one stack](https://raw.githubusercontent.com/coldshalamov/SpaceFace/797b5de558f2344439fbd6ba93e4022297a9fd9e/.devshots/pro-status-fire/burning-ship-1.png)
+
+### Burning ship — three stacks
+
+![Burning ship, three stacks](https://raw.githubusercontent.com/coldshalamov/SpaceFace/797b5de558f2344439fbd6ba93e4022297a9fd9e/.devshots/pro-status-fire/burning-ship-3.png)
+
+### 2. Burning rock after throw — 300 WU/s
+
+At tick 72, the rock is at x = 360 WU with the existing burn effect seated on its measured body bounds.
+
+![Thrown burning rock](https://raw.githubusercontent.com/coldshalamov/SpaceFace/797b5de558f2344439fbd6ba93e4022297a9fd9e/.devshots/pro-status-fire/burning-rock-thrown.png)
+
+### 3. Ionized ship
+
+Three pale-blue arcs per hull at tick 12, within the 24-tick status lifetime.
+
+![Ionized ships](https://raw.githubusercontent.com/coldshalamov/SpaceFace/797b5de558f2344439fbd6ba93e4022297a9fd9e/.devshots/pro-status-fire/ionized-ship.png)
+
+### 4. Cryo-locked ship
+
+A 25% hull tint and four white top-face points per hull.
+
+![Cryo-locked ships](https://raw.githubusercontent.com/coldshalamov/SpaceFace/797b5de558f2344439fbd6ba93e4022297a9fd9e/.devshots/pro-status-fire/cryo-ship.png)
+
+### 5. Brazier at rest
+
+![Fire Brazier at rest](https://raw.githubusercontent.com/coldshalamov/SpaceFace/797b5de558f2344439fbd6ba93e4022297a9fd9e/.devshots/pro-status-fire/brazier-rest.png)
+
+### 6. Brazier towed, with wake
+
+The complete retained wake span is visible; its oldest end fades, and the newest points can be naturally occluded by the drum.
+
+![Towed Fire Brazier and fading wake](https://raw.githubusercontent.com/coldshalamov/SpaceFace/797b5de558f2344439fbd6ba93e4022297a9fd9e/.devshots/pro-status-fire/brazier-towed.png)
+
+### Existing Arc Coil — reference
+
+![Towed Arc Coil reference](https://raw.githubusercontent.com/coldshalamov/SpaceFace/797b5de558f2344439fbd6ba93e4022297a9fd9e/.devshots/pro-status-fire/arc-coil-towed.png)
+
+The eight PNGs and `capture-report.json` are committed under `.devshots/pro-status-fire/`; the report records preset, tick, held-frame state, real model assets, camera and capture runtime.
 
 ## Not done / not verified (frame-time performance: no GPU)
 
-Frame-time performance is unverified: this environment has no hardware GPU. Software WebGL frames are used only for visual inspection.
+Frame-time performance on a hardware GPU is unverified. This workspace uses SwiftShader; these captures establish appearance and capture-script completion only. No frame-time performance claim is made. No requested deliverable remains unfinished.
 
 ## Follow-ups
 
-Pending implementation and acceptance results.
+Hardware-GPU frame-time validation remains separate from this visual/software-rendering acceptance. No additional gameplay feature is proposed by this PR.
