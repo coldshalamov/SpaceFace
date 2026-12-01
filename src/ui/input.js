@@ -14,6 +14,7 @@ import { getPromptDeck } from './promptDeck.js';
 import {
   BINDINGS,
   flightHudFocusShortcut,
+  getPromptDevice,
   setPromptDevice,
   setGamepadPromptBindings,
   setGamepadGlyphSet,
@@ -1598,6 +1599,12 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
 
     const modalOpen = screenManager.isOpen();
     const top = modalOpen && screenManager.top ? screenManager.top() : null;
+    // CONTROLLER-1: a screen opened on the pad shows its focus ring at once, before the first
+    // D-pad move — the same class the ring is keyed on. A keyboard user on a pad-connected
+    // machine never sees it because the prompt device is the arbiter.
+    if (modalOpen && getPromptDevice() === 'gamepad') {
+      document.documentElement.classList.add('sf-gamepad-focus');
+    }
 
     // Navigation: D-pad or left stick. Use a simple repeat timer.
     const dz = typeof cfg.deadzone === 'number' ? cfg.deadzone : 0.12;
