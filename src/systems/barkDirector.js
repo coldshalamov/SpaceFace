@@ -469,6 +469,11 @@ export function nearMissBarkText(source, body) {
   return `That ${motion} ${nearMissBodyNoun(body)} nearly hit us. Clear the lane!`;
 }
 
+export const HAULER_REGROUP_LINES = Object.freeze({
+  escorted: 'Something\'s pulling us off the lane \u2014 escorts close up!',
+  alone: 'Something\'s pulling us off the lane \u2014 hold on!',
+});
+
 /** A crew inside this of a spill pod is the one that watched it. Farther hulls did not. */
 export const SPILL_NOTICE_WATCH_WU = 280;
 
@@ -540,8 +545,12 @@ export function playerIsRichSeamHelp(state, payload) {
   return payload.source === 'contact_hail' && payload.targetId != null;
 }
 
+export const RICH_SEAM_HELP_LINES = Object.freeze([
+  'You are the help. I am taking the hot cut. Stay with the seam.',
+]);
+
 export function richSeamHelpHailText() {
-  return 'You are the help. I am taking the hot cut. Stay with the seam.';
+  return RICH_SEAM_HELP_LINES[0];
 }
 
 export function emptyLoadKey(payload) {
@@ -2490,9 +2499,7 @@ export const barkDirector = {
     const voice = this.helpers && this.helpers.voice;
     if (!voice || typeof voice.say !== 'function') return null;
     const escorted = Array.isArray(payload.escortIds) && payload.escortIds.length > 0;
-    const text = escorted
-      ? 'Something\'s pulling us off the lane \u2014 escorts close up!'
-      : 'Something\'s pulling us off the lane \u2014 hold on!';
+    const text = escorted ? HAULER_REGROUP_LINES.escorted : HAULER_REGROUP_LINES.alone;
     const factionId = factionFor(hauler);
     const voiceId = `barkDirector:${hauler.id}:well-drag`;
     const accepted = voice.say({

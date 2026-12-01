@@ -2941,11 +2941,16 @@ export function lawStepBarkFor(eventName) {
 // the booth's own customs register. The read bolt names what the gate kept — the manifest it
 // held before the hull ran; the speed run files the silhouette. These are the lawful channel
 // confirming the paperwork the immediate alert only shouted about.
+export const LAW_RESPONSE_BARKS = Object.freeze({
+  read_bolt: 'Gate control: the read held half your manifest — report to the booth or wear the flag.',
+  unread_transit: 'Gate control: unread transit filed. The lane checkpoints have your silhouette.',
+});
+
 export function lawResponseBarkFor(payload) {
   if (!payload || payload.action !== 'weir_bolt') return null;
   return payload.kind === 'read_bolt'
-    ? 'Gate control: the read held half your manifest — report to the booth or wear the flag.'
-    : 'Gate control: unread transit filed. The lane checkpoints have your silhouette.';
+    ? LAW_RESPONSE_BARKS.read_bolt
+    : LAW_RESPONSE_BARKS.unread_transit;
 }
 
 // ── Passengers are people — the person a contract is about ───────────────────────────────────
