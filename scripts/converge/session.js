@@ -415,7 +415,7 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
       if (line) {
         const ready = throwWindowOpen(stateNow);
         const sinceLatch = leg.lastLatch?.t != null ? simNow - leg.lastLatch.t : Infinity;
-        const grace = mode === 'adventure' ? 1.2 : 0.5;
+        const grace = mode === 'adventure' ? 1.2 : 1.0;
         if (!handledThrow && ready && sinceLatch >= grace && simNow - ctrl.lastThrow >= 1.2) {
           input.tapRightMouse(stateNow);
           ctrl.lastThrow = simNow;
