@@ -125,6 +125,24 @@ test('counted work reaches the stage ceiling; dynamic totals never rewind it',()
   assert.equal(acc.accept({kind:'cook-step',step:'lane',outcome:'sample'}),null);
   assert.equal(acc.accept({kind:'cook-step',step:'failed',outcome:'timeout'}),null);
 });
+// POLISH-2 / FRAME-QA-4 row 12: two counted passes share a stage band. The detail line reads the
+// pass still being worked; when all are in, the pass that finished last names the one verdict.
+test('the accumulator names the running pass and the one that finished last',()=>{
+  const acc=createBootWorkAccumulator({id:'render-pipelines',progress:.78});
+  const textures=acc.accept({key:1,kind:'textures',total:11,completed:11});
+  assert.equal(textures.pending,null);
+  assert.equal(textures.lastCompletedKind,'textures');
+  const scenery=acc.accept({key:2,kind:'geometry',total:27,completed:20});
+  assert.equal(scenery.pending.kind,'geometry');
+  assert.equal(scenery.pending.completed,20);
+  // A finished pass re-reporting complete does not take the line back from the running one.
+  const reReport=acc.accept({key:1,kind:'textures',total:11,completed:11});
+  assert.equal(reReport.pending.kind,'geometry');
+  assert.equal(reReport.lastCompletedKind,'textures');
+  const finished=acc.accept({key:2,kind:'geometry',total:27,completed:27});
+  assert.equal(finished.pending,null);
+  assert.equal(finished.lastCompletedKind,'geometry');
+});
 test('warm-up milestones earn visible progress, never a step count',()=>{
   const acc=createBootWorkAccumulator({id:'render-pipelines',progress:.78});
   let last=null;

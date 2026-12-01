@@ -46,6 +46,12 @@ export function createBootWorkAccumulator(stage) {
   const jobs = new Map();
   const milestones = new Set();
   let high = base;
+  let touchSeq = 0;
+  // POLISH-2 (FRAME-QA-4 row 12): two counted passes share one stage band, and each finishing
+  // report used to take the detail line back from the other, so a load parked at 90 % flipped
+  // between two finished verdicts and read as stuck. The line names the pass still being worked;
+  // when every pass is in, one verdict holds, named by the pass that finished last.
+  let lastCompletedKind = '';
   return {
     accept(receipt) {
       if (!receipt || receipt.status === 'failed' || receipt.outcome === 'timeout'
@@ -57,10 +63,22 @@ export function createBootWorkAccumulator(stage) {
         if (!Number.isFinite(receipt.total) || receipt.total <= 0 || !Number.isFinite(receipt.completed)) return null;
         // A bounded table; overwrite updates of the same pass rather than accumulate every event.
         if (jobs.size >= 128 && !jobs.has(receipt.key)) return null;
-        jobs.set(receipt.key, { total: receipt.total, completed: Math.min(receipt.total, receipt.completed) });
+        const previous = jobs.get(receipt.key);
+        const wasComplete = !!previous && previous.completed >= previous.total;
+        const job = {
+          total: receipt.total,
+          completed: Math.min(receipt.total, receipt.completed),
+          kind: receipt.kind,
+          seq: ++touchSeq,
+        };
+        jobs.set(receipt.key, job);
+        if (!wasComplete && job.completed >= job.total) lastCompletedKind = job.kind;
       }
-      let total = 0, completed = 0;
-      for (const job of jobs.values()) { total += job.total; completed += job.completed; }
+      let total = 0, completed = 0, pending = null;
+      for (const job of jobs.values()) {
+        total += job.total; completed += job.completed;
+        if (job.completed < job.total && (!pending || job.seq > pending.seq)) pending = job;
+      }
       const workFraction = total ? Math.min(1, completed / total) : 0;
       // Cook steps have no promised total. Each distinct milestone earns a twentieth of the
       // band — visible in whole percents at every step, capped at the ceiling so a long
@@ -68,7 +86,12 @@ export function createBootWorkAccumulator(stage) {
       const stepFraction = Math.min(1, milestones.size / 20);
       const fraction = Math.max(workFraction, stepFraction);
       high = Math.max(high, base + Math.max(0, end - base) * fraction);
-      return { progress: high, completed, total, milestones: milestones.size };
+      return {
+        progress: high, completed, total, milestones: milestones.size, lastCompletedKind,
+        pending: pending
+          ? { kind: pending.kind, completed: pending.completed, total: pending.total }
+          : null,
+      };
     },
   };
 }

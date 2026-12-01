@@ -211,11 +211,22 @@ export function plainWorkDetail(receipt, work) {
   if (receipt.kind === 'cook-step') {
     return plainCookWords(receipt.step);
   }
-  const words = WORK_KIND_WORDS[receipt.kind] || 'Preparing';
+  // The pass still being worked is the line. Two counted passes can share one stage band, and a
+  // verdict on the pass that just finished must not take the line from the one still landing —
+  // the flip between two finished verdicts read as a stuck load (FRAME-QA-4 row 12).
+  const pending = work && work.pending;
+  if (pending && Number.isFinite(pending.total) && pending.total > 0) {
+    const words = WORK_KIND_WORDS[pending.kind] || 'Preparing';
+    return `${words} — ${pending.completed} of ${pending.total}`;
+  }
+  // Every counted pass is in: one verdict holds, named by the pass that finished last, so a
+  // repeating completion report cannot alternate the words.
+  const kind = (work && work.lastCompletedKind) || receipt.kind;
+  const words = WORK_KIND_WORDS[kind] || 'Preparing';
   const done = Number(receipt.completed);
   const total = Number(receipt.total);
   if (Number.isFinite(done) && Number.isFinite(total) && total > 0) {
-    if (done >= total) return WORK_KIND_DONE_WORDS[receipt.kind] || 'Preparing the scene';
+    if (done >= total) return WORK_KIND_DONE_WORDS[kind] || 'Preparing the scene';
     return `${words} — ${done} of ${total}`;
   }
   return words;

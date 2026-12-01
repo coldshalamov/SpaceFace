@@ -33,3 +33,17 @@ test('an unnamed cook step adds no second stage label', () => {
   assert.equal(plainWorkDetail({ kind: 'textures', completed: 11, total: 17 }, { total: 17, milestones: 0 }),
     'Uploading the textures — 11 of 17');
 });
+
+test('a running pass names the line, and a finished set holds one verdict', () => {
+  // FRAME-QA-4 row 12: two passes share the 90 % band, so the line flipped "The textures are in"
+  // -> "The scenery is placed" while the load was parked. The pass still landing owns the line.
+  assert.equal(plainWorkDetail({ kind: 'textures', completed: 11, total: 11 }, {
+    total: 38, milestones: 0, lastCompletedKind: 'textures',
+    pending: { kind: 'geometry', completed: 20, total: 27 },
+  }), 'Placing the scenery — 20 of 27');
+  // Once nothing remains, the last pass to finish is the verdict — a repeated complete report
+  // from the other pass cannot alternate the words.
+  assert.equal(plainWorkDetail({ kind: 'textures', completed: 11, total: 11 }, {
+    total: 38, milestones: 0, lastCompletedKind: 'geometry', pending: null,
+  }), 'The scenery is placed');
+});
