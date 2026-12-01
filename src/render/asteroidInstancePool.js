@@ -762,6 +762,7 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
       const strength = Number(root.userData.powerPlowRim) || 0;
       const red = Math.fround(1 + strength);
       if (rimColors.getX(submitted) !== red) {
+        markDynamicBufferItems(dynamicBufferOwner, 1, submitted);
         rimColors.setXYZ(submitted, red, 1, 1); rimDirty = true;
       }
     }
@@ -770,7 +771,7 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
     submitted++;
   }
 
-  if (rimDirty) rimColors.needsUpdate = true;
+  if (rimDirty && !dynamicBufferOwner) rimColors.needsUpdate = true;
   const countChanged = bucket.mesh.count !== submitted;
   if (dynamicBufferOwner) commitDynamicBufferOwner(dynamicBufferOwner, submitted);
   else bucket.mesh.count = submitted;
@@ -1107,7 +1108,10 @@ function ensureCapacity(pool, bucket, required, rebuild = false) {
   bucket.dynamicBufferOwner = registerDynamicBufferOwner(pool.scene, {
     id: isVariantBucket ? `common-rock-instances-v${bucket.variant}` : `keyed-asteroid-instances:${bucket.key}`,
     mesh,
-    attributes: [{ name: 'instanceMatrix', attribute: mesh.instanceMatrix }],
+    attributes: [
+      { name: 'instanceMatrix', attribute: mesh.instanceMatrix },
+      { name: 'instanceColor', attribute: mesh.instanceColor },
+    ],
   });
 }
 

@@ -336,6 +336,10 @@ export async function bootStatusLab() {
   const victims = [];
   const wake = [];
   let current = resolveStatusLabPreset();
+  const labDistortionProducers = weaponPresenter.distortionProducers.map(producer => ({
+    scene: producer.scene, get hasLive() { return current.kind === 'power' && effectsEnabled && producer.hasLive; },
+  }));
+  bloom.attachDistortionProducers(labDistortionProducers);
   let focusId = null;
   let held = true;
   let raf = null;
@@ -388,9 +392,8 @@ export async function bootStatusLab() {
     if (current.kind === 'power') {
       weaponPresenter.state = state;
       powerFx.update(1 / STATUS_LAB_HZ, state);
-      weaponPresenter._syncWellDistortion();
-      weaponPresenter.distortion.update(1 / STATUS_LAB_HZ, state.simTime);
-      weaponPresenter.lights.update(1 / STATUS_LAB_HZ);
+      weaponPresenter.update(1 / STATUS_LAB_HZ, { state, camera, interpolationAlpha: 1,
+        viewportHeight: window.innerHeight });
       updatePinEngine();
     }
     attached.collectStatusAttachedVictims(state, victims);
@@ -439,7 +442,6 @@ export async function bootStatusLab() {
   function draw() {
     rockPool.syncAsteroidInstancePool(powerRockPool, { camera, recordsDirty: true });
     powerGroup.visible = current.kind === 'power' && effectsEnabled;
-    bloom.attachDistortionProducers(powerGroup.visible ? weaponPresenter.distortionProducers : null);
     renderer.info.autoReset = false;
     renderer.info.reset();
     bloom.render(scene, camera);
@@ -528,10 +530,17 @@ export async function bootStatusLab() {
   for (const name of ALL_STATUS_LAB_PRESETS) {
     const preset = resolveStatusLabPreset(name);
     if (preset.kind === 'fire' && !fire) continue;
+    powerDensity = preset.kind === 'power' ? 50 : null;
     await reset(preset);
     for (let i = 0; i < 12; i++) tick();
+    if (preset.power === 'pin') {
+      for (let i = 0; i < 36; i++) pinPlume.update(1 / STATUS_LAB_HZ, 1.18, pinSockets, {
+        boost: 0, a11y: { reducedMotion: false, reducedFlash: false, lowQuality: false, qualityTier: 'high' },
+      });
+    }
     await bloom.compileScenePipelines(scene, camera);
   }
+  powerDensity = null;
   const params = new URLSearchParams(location.search);
   const initialName = params.get('preset') || STATUS_LAB_PRESETS[0];
   const initialTime = params.has('t') ? Number(params.get('t')) : null;
@@ -548,6 +557,27 @@ export async function bootStatusLab() {
       effectsEnabled = enabled;
       if (!enabled) draw();
       return { without, withEffects, addedDrawCalls: withEffects.calls - without.calls, lights };
+    },
+    measureFlash(samples = 19) {
+      const width = renderer.domElement.width, height = renderer.domElement.height;
+      const rgba = new Uint8Array(width * height * 4), consecutive = new Uint8Array(width * height);
+      const gl = renderer.getContext(), frames = [];
+      let maxConsecutiveTicks = 0;
+      for (let sample = 0; sample < samples; sample++) {
+        if (sample) tick();
+        flushHeldPowerBuffers(); draw();
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+        let nearWhite = 0;
+        for (let pixel = 0, i = 0; i < rgba.length; pixel++, i += 4) {
+          const white = rgba[i] >= 240 && rgba[i + 1] >= 240 && rgba[i + 2] >= 240;
+          consecutive[pixel] = white ? consecutive[pixel] + 1 : 0;
+          if (white) nearWhite++;
+          if (consecutive[pixel] > maxConsecutiveTicks) maxConsecutiveTicks = consecutive[pixel];
+        }
+        frames.push({ tick: state.tick, time: state.simTime, nearWhiteFraction: nearWhite / (width * height) });
+      }
+      return { threshold: 240, frames, maxNearWhiteFraction: Math.max(...frames.map(frame => frame.nearWhiteFraction)),
+        maxConsecutiveTicks, maxNearWhiteSeconds: maxConsecutiveTicks / STATUS_LAB_HZ };
     },
     report: () => ({ preset: current.name, tick: state.tick, time: state.simTime, held,
       cameraDistance, cameraPitch: 60,

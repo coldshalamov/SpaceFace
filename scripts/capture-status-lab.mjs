@@ -25,6 +25,7 @@ const { chromium } = await loadPlaywright();
 const server = await startFreshServer();
 let browser;
 const errors = [], presets = [], measurements = [];
+let bombFlash = null;
 const remaining = () => Math.max(1, DEADLINE_MS - (performance.now() - started));
 try {
   browser = await chromium.launch({ headless: true,
@@ -58,6 +59,13 @@ try {
     if (sheet) writeFileSync(path.join(POWER_OUTPUT, `${name}.png`), PNG.sync.write(sheet, { colorType: 2, deflateLevel: 3 }));
     presets.push({ name, file: `${name}.png`, width: sheet ? WIDTH * 3 : WIDTH, height: sheet ? HEIGHT * 2 : HEIGHT, frames });
     console.log(`${name}: ${frames.length} frames, ${sheet ? '5760x2160' : '1920x1080'}`);
+    if (name === 'bomb-detonate' && !args.includes('--skip-counts')) {
+      await page.evaluate(async ({ name, time }) => globalThis.__STATUS_LAB__.select(name, time), { name, time: preset.time });
+      bombFlash = await page.evaluate(() => globalThis.__STATUS_LAB__.measureFlash(19));
+      if (bombFlash.maxNearWhiteFraction > 0.15 || bombFlash.maxNearWhiteSeconds > 0.2) {
+        throw new Error(`Bomb near-white limit failed: ${JSON.stringify(bombFlash)}`);
+      }
+    }
     if (power && !args.includes('--skip-counts')) {
       for (const density of [1, 50]) {
         await page.evaluate(async ({ name, time, density }) => globalThis.__STATUS_LAB__.select(name, time, { density }), { name, time: preset.time + 0.1, density });
@@ -70,7 +78,7 @@ try {
   const elapsedMs = performance.now() - started;
   if (elapsedMs >= DEADLINE_MS) throw new Error(`Capture exceeded five minutes: ${(elapsedMs / 1000).toFixed(1)} s`);
   writeFileSync(path.join(POWER_OUTPUT, 'capture-report.json'), JSON.stringify({
-    presets, measurements, elapsedSeconds: elapsedMs / 1000,
+    presets, measurements, bombFlash, elapsedSeconds: elapsedMs / 1000,
     rendering: 'SwiftShader; visual inspection only',
     frameWidth: WIDTH, frameHeight: HEIGHT, offsets: POWER_FILMSTRIP_OFFSETS,
   }, null, 2) + '\n');
