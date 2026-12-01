@@ -8,7 +8,24 @@ export const STATUS_LAB_PRESETS = Object.freeze([
   'cryo-ship', 'brazier-rest', 'brazier-towed', 'arc-coil-towed',
 ]);
 
+export const POWER_LAB_PRESETS = Object.freeze([
+  'pull-yank', 'pull-hold', 'shove-punch', 'pin-land', 'pin-hold',
+  'bomb-stuck', 'bomb-detonate', 'plow-capture', 'plow-turn', 'plow-launch',
+]);
+export const ALL_STATUS_LAB_PRESETS = Object.freeze([...STATUS_LAB_PRESETS, ...POWER_LAB_PRESETS]);
+export const POWER_FILMSTRIP_OFFSETS = Object.freeze([0, 0.1, 0.2, 0.35, 0.5, 0.8]);
+
 const PRESETS = Object.freeze({
+  'pull-yank': Object.freeze({ name: 'pull-yank', label: '1 Pull · yank', kind: 'power', power: 'pull', time: 0.05 }),
+  'pull-hold': Object.freeze({ name: 'pull-hold', label: '1 Pull · hold', kind: 'power', power: 'pull', time: 1.25 }),
+  'shove-punch': Object.freeze({ name: 'shove-punch', label: '2 Shove · punch', kind: 'power', power: 'shove', time: 1 / 60 }),
+  'pin-land': Object.freeze({ name: 'pin-land', label: '3 Pin · bolt and landing', kind: 'power', power: 'pin', time: 1 / 60 }),
+  'pin-hold': Object.freeze({ name: 'pin-hold', label: '3 Pin · hold', kind: 'power', power: 'pin', time: 0.5 }),
+  'bomb-stuck': Object.freeze({ name: 'bomb-stuck', label: '4 Bomb · stuck charge', kind: 'power', power: 'bomb', time: 1.3 }),
+  'bomb-detonate': Object.freeze({ name: 'bomb-detonate', label: '4 Bomb · detonation', kind: 'power', power: 'bomb', time: 1.6 }),
+  'plow-capture': Object.freeze({ name: 'plow-capture', label: '5 Plow · 25 rocks', kind: 'power', power: 'plow', time: 0.05 }),
+  'plow-turn': Object.freeze({ name: 'plow-turn', label: '5 Plow · 90° turn', kind: 'power', power: 'plow', time: 1.8 }),
+  'plow-launch': Object.freeze({ name: 'plow-launch', label: '5 Plow · launch', kind: 'power', power: 'plow', time: 5 }),
   'burning-ship-1': Object.freeze({ name: 'burning-ship-1', label: 'Burning · 1 stack', kind: 'ships', statusId: 'status_burning', stacks: 1, time: 1.2 }),
   'burning-ship-3': Object.freeze({ name: 'burning-ship-3', label: 'Burning · 3 stacks', kind: 'ships', statusId: 'status_burning', stacks: 3, time: 1.2 }),
   'burning-rock-thrown': Object.freeze({ name: 'burning-rock-thrown', label: 'Thrown burning rock · 300 WU/s', kind: 'rock', statusId: 'status_burning', stacks: 1, time: 1.2 }),
@@ -85,6 +102,11 @@ export async function bootStatusLab() {
     import('./worldFrame.js'),
   ]);
   const fireModule = await import('./vfx/hazardFireVfx.js');
+  const [powerScenario, powerModule, weaponModule] = await Promise.all([
+    import('../testing/powersScenario.js'), import('./vfx/kit/powerFx.js'), import('./weapons/presenter.js'),
+  ]);
+  // These are the same input and force owners used by the shared simulation fixture.
+  await Promise.all([import('../systems/powerVerbs.js'), import('../systems/plow.js'), import('../systems/fields.js')]);
   const canvas = document.getElementById('status-lab-canvas');
   const loading = document.getElementById('lab-loading');
   const select = document.getElementById('lab-preset');
@@ -101,13 +123,14 @@ export async function bootStatusLab() {
   scene.background = new THREE.Color(0x080b10);
   scene.environmentIntensity = look.LOOK_BASE.surface.sceneEnv;
   const bus = events.createBus();
-  const state = {
+  let state = {
     tick: 0, simTime: 0, playerId: 1, entities: new Map(), entityList: [],
     combat: { entities: Object.create(null) },
     camera: { zoom: cameraPolicy.CHASE_ZOOM_DEFAULT, tilt: 60 },
     settings: { video: { fov: 50 }, accessibility: {} },
     render: { meshes: new Map(), interpolationAlpha: 1 },
   };
+  const statusState = state;
   const camera = cameraOwner.createChaseCamera(state, window).obj;
   const baseCameraOffset = camera.position.clone();
   const bloom = bloomModule.createBloom(renderer, window.innerWidth, window.innerHeight);
@@ -221,6 +244,54 @@ export async function bootStatusLab() {
   }
   const matter = new matterModule.StatusMatterVfx(scene);
   const host = { scene, state, bus, _frameMembrane: { origin: { x: 0, z: 0 } } };
+  const powerGroup = new THREE.Group();
+  powerGroup.name = 'status-lab-production-powers'; scene.add(powerGroup);
+  const weaponPresenter = new weaponModule.WeaponVfxPresenter({ scene: powerGroup, state });
+  const powerFx = new powerModule.PowerFx(powerGroup, {
+    toLocal(x, z, out) { out.x = x; out.z = z; return out; },
+    flashLight(pos, color, peak, decay, radius, priority) {
+      return weaponPresenter.lights.spawn({ x: pos.x, y: 12, z: pos.z, color,
+        intensity: peak, life: 1 / Math.max(1, decay), distance: radius, priority });
+    },
+    distortion(spec) { return weaponPresenter.distortion.spawn(spec); },
+  });
+  const powerRoots = new Map();
+  let powerScenarioHost = null;
+  let effectsEnabled = true;
+  let powerDensity = null;
+  let renderCounts = null;
+  function powerReceipt(name, payload, simState) {
+    if (name === 'fields:deployed') powerFx.onFieldDeployed(payload, simState);
+    else if (name === 'massSeed:stakeCast') powerFx.stakeCast(payload, simState);
+    else if (name === 'massSeed:staked') powerFx.staked(payload, simState);
+    else if (name === 'massSeed:stakeReleased') powerFx.stakeReleased(payload, simState);
+    else if (name === 'massSeed:deployed') powerFx.pinFired(payload);
+    else if (name === 'massSeed:locking') powerFx.pinLanding(payload, false);
+    else if (name === 'massSeed:locked') powerFx.pinLanding(payload, true);
+    else if (name === 'fields:plowLaunched') powerFx.plowLaunched(payload, simState);
+    else if (name === 'charge:detonated' || name === 'bombs:detonated') {
+      const pos = payload.pos || payload.center;
+      if (pos) powerFx.bomb(pos.x, pos.z, payload.radius, payload.id, { shoves: payload.shoves });
+    }
+  }
+  function syncPowerBodies() {
+    for (const root of powerRoots.values()) root.visible = false;
+    for (const entity of state.entityList) {
+      if (!entity || entity.alive === false) continue;
+      let root = powerRoots.get(entity.id);
+      if (!root) {
+        if (entity.type === 'ship') root = bodies.get(entity.id === state.playerId ? 1 : 4).root.clone(true);
+        else if (entity.type === 'asteroid') root = vf.build(entity);
+        else continue;
+        root.name = `power-lab-body-${entity.id}`;
+        root.userData.labEntityId = entity.id;
+        powerRoots.set(entity.id, root); scene.add(root);
+        state.render.meshes.set(entity.id, root);
+      }
+      root.visible = true;
+      updateStatusLabBodyPose(root, entity);
+    }
+  }
   const victims = [];
   const wake = [];
   let current = resolveStatusLabPreset();
@@ -239,7 +310,8 @@ export async function bootStatusLab() {
     bodies.get(entity.id).root.visible = true;
   }
   function poseBodies() {
-    for (const entity of state.entityList) {
+    if (current.kind === 'power') syncPowerBodies();
+    for (const entity of current.kind === 'power' ? [] : state.entityList) {
       const root = bodies.get(entity.id).root;
       updateStatusLabBodyPose(root, entity);
     }
@@ -249,7 +321,20 @@ export async function bootStatusLab() {
       fx = (fx + wake[0].x) / 2;
       fz = (fz + wake[0].z) / 2;
     }
-    camera.position.copy(baseCameraOffset).add(new THREE.Vector3(fx, 0, fz));
+    let distanceScale = 1;
+    if (current.kind === 'power') {
+      const player = state.entities.get(state.playerId);
+      if (current.power === 'pull') { fx = -30; fz = 0; distanceScale = 3.7; }
+      else if (current.power === 'plow') {
+        fx = player.pos.x + Math.cos(player.rot) * 110;
+        fz = player.pos.z + Math.sin(player.rot) * 110; distanceScale = 3.3;
+        if (current.name === 'plow-launch' && state.tick > 300 && powerScenarioHost.rocks.length) {
+          fx = powerScenarioHost.rocks.reduce((sum, e) => sum + e.pos.x, 0) / powerScenarioHost.rocks.length;
+          fz = powerScenarioHost.rocks.reduce((sum, e) => sum + e.pos.z, 0) / powerScenarioHost.rocks.length;
+        }
+      } else { fx = current.power === 'shove' ? player.pos.x : 0; fz = 0; distanceScale = 2.3; }
+    }
+    camera.position.copy(baseCameraOffset).multiplyScalar(distanceScale).add(new THREE.Vector3(fx, 0, fz));
     camera.lookAt(fx, 0, fz);
     key.position.set(fx + look.FOUNDRY_LIGHT.keyOffset.x, look.FOUNDRY_LIGHT.keyOffset.y, fz + look.FOUNDRY_LIGHT.keyOffset.z);
     key.target.position.set(fx, 0, fz);
@@ -258,6 +343,13 @@ export async function bootStatusLab() {
   function presentEffects() {
     poseBodies();
     clock.beginWorldFrame({ wallDt: 1 / STATUS_LAB_HZ, presentedS: state.simTime, leadS: state.simTime });
+    if (current.kind === 'power') {
+      weaponPresenter.state = state;
+      powerFx.update(1 / STATUS_LAB_HZ, state);
+      weaponPresenter._syncWellDistortion();
+      weaponPresenter.distortion.update(1 / STATUS_LAB_HZ, state.simTime);
+      weaponPresenter.lights.update(1 / STATUS_LAB_HZ);
+    }
     attached.collectStatusAttachedVictims(state, victims);
     for (const victim of victims) matter.touchStatus(victim, state);
     matter.update(state);
@@ -265,6 +357,7 @@ export async function bootStatusLab() {
     clockLabel.textContent = `${state.tick} ticks · ${state.simTime.toFixed(2)} s · 60° · ${cameraPolicy.CHASE_ZOOM_DEFAULT} WU`;
   }
   function tick() {
+    if (current.kind === 'power') { powerScenarioHost.step(); presentEffects(); return; }
     state.tick += 1;
     state.simTime = state.tick / STATUS_LAB_HZ;
     if (current.kind === 'rock') {
@@ -289,8 +382,24 @@ export async function bootStatusLab() {
     }
     presentEffects();
   }
-  function draw() { bloom.render(scene, camera); }
-  function reset(preset) {
+  function draw() {
+    powerGroup.visible = current.kind === 'power' && effectsEnabled;
+    bloom.attachDistortionProducers(powerGroup.visible ? weaponPresenter.distortionProducers : null);
+    renderer.info.autoReset = false;
+    renderer.info.reset();
+    bloom.render(scene, camera);
+    renderCounts = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
+      lines: renderer.info.render.lines, points: renderer.info.render.points,
+      programs: renderer.info.programs?.length || 0 };
+  }
+  async function reset(preset) {
+    if (powerScenarioHost) { powerScenarioHost.dispose(); powerScenarioHost = null; }
+    for (const root of powerRoots.values()) scene.remove(root);
+    powerRoots.clear();
+    powerFx.clear(); weaponPresenter.distortion.clear(); weaponPresenter.wellDistortion.clear();
+    weaponPresenter.lights.clear();
+    state = statusState; host.state = state;
+    powerGroup.visible = false;
     bus.emit('game:started', {});
     matter.clear();
     state.entities.clear();
@@ -299,7 +408,14 @@ export async function bootStatusLab() {
     for (const { root } of bodies.values()) root.visible = false;
     state.tick = 0; state.simTime = 0; wake.length = 0; focusId = null;
     current = preset;
-    if (preset.kind === 'ships') {
+    if (preset.kind === 'power') {
+      powerScenarioHost = await powerScenario.createPowerScenario({ preset: preset.name, density: powerDensity,
+        onEvent: powerReceipt });
+      state = powerScenarioHost.state; host.state = state;
+      state.render = { meshes: new Map(), interpolationAlpha: 1 };
+      state.settings.video = { ...state.settings.video, fov: 50 };
+      powerGroup.visible = effectsEnabled;
+    } else if (preset.kind === 'ships') {
       for (const seat of shipSeats) activate(bodies.get(seat.id).entity);
     } else {
       const body = preset.kind === 'rock' ? rock : preset.kind === 'fire' ? fire : arc;
@@ -320,11 +436,12 @@ export async function bootStatusLab() {
     caption.textContent = `${preset.label}${preset.kind === 'ships' ? ` — ${catalogueText}` : ''}`;
     select.value = preset.name;
   }
-  async function selectPreset(name, seconds = null, { updateUrl = true } = {}) {
+  async function selectPreset(name, seconds = null, { updateUrl = true, density = null, effects = true } = {}) {
     held = true;
     const preset = resolveStatusLabPreset(name);
     const ticks = seconds == null ? 0 : statusLabTickAt(seconds);
-    reset(preset);
+    effectsEnabled = effects; powerDensity = density;
+    await reset(preset);
     for (let i = 0; i < ticks; i++) tick();
     presentEffects();
     if (updateUrl) {
@@ -338,7 +455,7 @@ export async function bootStatusLab() {
     return { preset: name, tick: state.tick, time: state.simTime, held };
   }
 
-  for (const name of STATUS_LAB_PRESETS) {
+  for (const name of ALL_STATUS_LAB_PRESETS) {
     const option = document.createElement('option');
     option.value = name;
     option.textContent = resolveStatusLabPreset(name).label;
@@ -349,10 +466,10 @@ export async function bootStatusLab() {
   for (const { root } of bodies.values()) root.visible = true;
   await bloom.prepareResources();
   await bloom.compileScenePipelines(scene, camera);
-  for (const name of STATUS_LAB_PRESETS) {
+  for (const name of ALL_STATUS_LAB_PRESETS) {
     const preset = resolveStatusLabPreset(name);
     if (preset.kind === 'fire' && !fire) continue;
-    reset(preset);
+    await reset(preset);
     for (let i = 0; i < 12; i++) tick();
     await bloom.compileScenePipelines(scene, camera);
   }
@@ -362,14 +479,28 @@ export async function bootStatusLab() {
   await selectPreset(initialName, initialTime, { updateUrl: false });
   loading.hidden = true;
   const api = {
-    ready: true, presets: STATUS_LAB_PRESETS, select: selectPreset,
-    state, scene, camera, renderer, bloom,
+    ready: true, presets: ALL_STATUS_LAB_PRESETS, select: selectPreset,
+    get state() { return state; }, scene, camera, renderer, bloom,
+    measure() {
+      const enabled = effectsEnabled;
+      effectsEnabled = false; draw(); const without = { ...renderCounts };
+      effectsEnabled = true; draw(); const withEffects = { ...renderCounts };
+      let lights = 0; powerGroup.traverse(node => { if (node.isPointLight && node.intensity > 0) lights++; });
+      effectsEnabled = enabled;
+      if (!enabled) draw();
+      return { without, withEffects, addedDrawCalls: withEffects.calls - without.calls, lights };
+    },
     report: () => ({ preset: current.name, tick: state.tick, time: state.simTime, held,
       cameraDistance: baseCameraOffset.length(), cameraPitch: 60,
       models: shipSeats.map(seat => ({ id: seat.defId, ...bodies.get(seat.id).root.userData.labAsset })),
-      fireAvailable: !!fire, status: { ...matter.stats } }),
+      fireAvailable: !!fire, status: { ...matter.stats }, rendering: renderCounts,
+      power: current.kind === 'power' ? { name: current.power, density: powerDensity,
+        bodies: powerScenarioHost.targets.length + powerScenarioHost.rocks.length,
+        captured: state.fields?.plow?.held?.length || 0, proof: powerScenarioHost.proof(),
+        events: powerScenarioHost.events.map(event => ({ name: event.name, tick: event.tick })) } : null }),
     dispose() {
       disposed = true; if (raf != null) cancelAnimationFrame(raf);
+      powerScenarioHost?.dispose(); powerFx.dispose(); weaponPresenter.dispose();
       matter.dispose(); bloom.dispose(); environmentTarget.dispose(); ibl.dispose(); pmrem.dispose(); renderer.dispose();
     },
   };
