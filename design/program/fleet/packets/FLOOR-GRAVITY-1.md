@@ -97,3 +97,23 @@ Do the receipt's "Still to do before ON" in this order — headless first, the l
 Lock: other lanes share it (HAZARD-TOW-1, HITCH-HUNT-2, ADV-SMOOTH-1, PLAYER-BUILD-1, LOAD-1) — ≤ ~10 min turns; wait.
 HAZARD-TOW-1's Arc Coil is a loose body under your law (it must rest on the floor and ride the line) — if its builder
 asks, answer; do not edit its files. Commit by exact paths; receipt: append "Continue #2" to the same receipt.
+
+## Continue #3 (2026-11-30 22:50) — the proof, then the ship decision (seat: DeepSeek)
+Read the receipt's "Continue #2" first (verdict, the 10 commits 750decd770 … ba0fd2d9a2). The second builder fixed the
+measurement (no physics tail: p95 16.6 ms law ON vs 26.3 OFF), creep (78–89 % asleep), launches, and out-of-world
+bodies. Playable is 18/18 with the law ON. check:sim passes on the tree (lead, 22:45).
+**Lead decision on throws:** take option B. `THROW_LOFT_FULL` 150 → 90, so slow live releases (49–148 WU/s) reach
+their zero-g distance. Throwing is the core verb; a throw that falls short reads as weak, not weighty. Verify it in
+frames (below) and keep it unless a frame shows the higher arc reading as a phantom hit over hulls.
+Do, in order (the switch stays OFF in every commit; capture with a wrapper that flips and restores it):
+1. **A staged proving capture** through the lock (≤ ~10 min turns): a quiet Foundry corner with a few loose rocks and
+   crates, a blast that pops debris, a wreck falling, bodies at rest with floor shadows, and a throw that hits a ship.
+   Add a probe pilot / scene seam if needed; the hazard builder's capture pilot is a model. OPEN the frames and describe
+   them. Judge the keel-column phantom-hit question from the 60° camera.
+2. **Find what still kicks small debris into the 120 WU/s rise cap** in rounds 1–4. The cap contains it; name the source
+   and fix it if it is a real kick, not containment.
+3. **`npm run check:backend` with the law ON**, on a QUIET machine (it refuses when other load > 25 %, exit 2 — retry
+   later in the night when fewer lanes run).
+4. **Receipt "Continue #3"**: frames, the gate result, and a one-line verdict ON/OFF with the flip line. The lead
+   decides by 2026-12-01 12:00 ET.
+Keep out of: hazard files, SHIP-TRIAD/TRAITS-UI files, `src/render/renderer.js` beyond tiny hunks. Commit by exact paths.
