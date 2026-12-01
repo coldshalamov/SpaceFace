@@ -60,3 +60,30 @@ test('adventure contacts use the same hostility read as the player scanner', () 
   assert.deepEqual(snapshot.hostiles.map((h) => h.id), [3]);
 });
 
+test('the pilot works the opening loose-rock lesson at the visible waypoint', () => {
+  const player = entity(1, 'ship', 0, 0, { team: 0 });
+  const rock = entity(9, 'asteroid', 80, 0, { team: 0 });
+  const state = stateFor([player, rock]);
+  state.run = null;
+  const snapshot = createBotWorldSnapshot(state);
+  snapshot.nav = { x: 80, z: 0, label: 'Loose rock', targetEntityId: 9 };
+  const bot = new PilotBot({ persona: 'rigger:ordinary', seed: 73311 });
+  const latch = bot.decide(snapshot);
+  assert.equal(latch.verbPress, 'KeyF');
+  assert.equal(latch.verb, 'training-latch');
+  assert.deepEqual(latch.aim, { x: 80, z: 0 });
+
+  const heldState = createBotWorldSnapshot(state);
+  heldState.nav = snapshot.nav;
+  heldState.hud.tetherActive = true;
+  heldState.hud.tetherTargetId = 9;
+  const held = bot.decide(heldState);
+  assert.equal(held.keys.has('KeyF'), true);
+  assert.equal(held.verbPress, undefined);
+
+  heldState.tick += 140;
+  const release = bot.decide(heldState);
+  assert.equal(release.verbPress, 'KeyF');
+  assert.equal(release.verb, 'training-release');
+});
+

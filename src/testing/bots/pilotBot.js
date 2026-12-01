@@ -223,6 +223,13 @@ function throwableRock(snapshot, player) {
   return best;
 }
 
+function navRock(snapshot, player) {
+  if (!snapshot.nav?.targetEntityId) return null;
+  const body = visibleBody(snapshot, snapshot.nav.targetEntityId);
+  if (!body?.pos || !ROCK_TYPES.has(body.type)) return null;
+  return dist(body.pos, player.pos) <= 420 ? body : null;
+}
+
 export class PilotBot {
   constructor({ persona = 'gunner:ordinary', seed = 1, logEveryS = 1.2 } = {}) {
     this.spec = resolvePersona(persona);
@@ -250,6 +257,9 @@ export class PilotBot {
     this.ropePhaseTick = -1;
     this.ropeWindUntilTick = -1;
     this.ropeManualThrowTick = -1;
+    this.trainingRopePhase = 'idle';
+    this.trainingRopeTick = -1;
+    this.trainingRopeReadyTick = 0;
   }
 
   _noiseFor(id) {
@@ -381,6 +391,65 @@ export class PilotBot {
     return { code: pick[0], verb: pick[2], line: `${pick[1]} ${entityName(target)}` };
   }
 
+  _trainingRopeIntent(snapshot) {
+    const player = snapshot.player;
+    if (!player) return null;
+    const rock = navRock(snapshot, player);
+    if (!rock) {
+      if (!snapshot.hud.tetherActive) this.trainingRopePhase = 'idle';
+      return null;
+    }
+    const attached = snapshot.hud.tetherActive === true && snapshot.hud.tetherTargetId === rock.id;
+    const aim = { x: rock.pos.x, z: rock.pos.z };
+    if (attached) {
+      if (this.trainingRopePhase !== 'reeling' && this.trainingRopePhase !== 'release') {
+        this.trainingRopePhase = 'reeling';
+        this.trainingRopeTick = snapshot.tick;
+      }
+      if (this.trainingRopePhase === 'reeling' && snapshot.tick - this.trainingRopeTick < 130) {
+        return {
+          hold: true,
+          aim,
+          verb: 'training-reel',
+          line: `winching ${entityName(rock)} in`,
+        };
+      }
+      if (this.trainingRopePhase !== 'release') {
+        this.trainingRopePhase = 'release';
+        this.trainingRopeTick = snapshot.tick;
+        return {
+          code: 'KeyF',
+          verb: 'training-release',
+          aim,
+          line: `cutting ${entityName(rock)} loose`,
+        };
+      }
+      return {
+        hold: false,
+        aim,
+        verb: 'training-release-wait',
+        line: `letting ${entityName(rock)} go`,
+      };
+    }
+    if (this.trainingRopePhase === 'release') {
+      this.trainingRopePhase = 'idle';
+      this.trainingRopeReadyTick = snapshot.tick + 45;
+      return null;
+    }
+    if (snapshot.tick < this.trainingRopeReadyTick) return null;
+    if (this.trainingRopePhase === 'latching' && snapshot.tick - this.trainingRopeTick < 55) {
+      return { aim, verb: 'training-latch-wait', line: `latching ${entityName(rock)}` };
+    }
+    this.trainingRopePhase = 'latching';
+    this.trainingRopeTick = snapshot.tick;
+    return {
+      code: 'KeyF',
+      verb: 'training-latch',
+      aim,
+      line: `latching ${entityName(rock)}`,
+    };
+  }
+
   _ropeIntent(snapshot, target) {
     const p = this.persona;
     const player = snapshot.player;
@@ -494,7 +563,7 @@ export class PilotBot {
     let actionLine = movement.moveNote;
     let activeVerb = null;
 
-    const rope = this._ropeIntent(snapshot, target);
+    const rope = this._ropeIntent(snapshot, target) || this._trainingRopeIntent(snapshot);
     const power = this._powerIntent(snapshot, target);
     if (rope) {
       actionLine = rope.line;
