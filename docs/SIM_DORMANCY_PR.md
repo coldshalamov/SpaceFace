@@ -7,13 +7,13 @@ Extend the existing activity scheduler and world activity authority with determi
 - [x] S3: dormant/waking authority, shared per-system replay budgets, optional saved progress, focused tests
 - [x] S4: exhausted the eight eligible candidates in measured order; two accepted, six rejected, no more than six conversions
 - [x] S5: both conversions pass exact 3600-tick equivalence and dormant-save gates; full save-envelope replay fixture covers mid-catch-up continuation
-- [ ] S6: matched busy/empty/multi-sector counters and full acceptance suite
+- [ ] S6: matched busy/empty/multi-sector counters complete; existing acceptance failures under baseline triage
 
-Measured constraint: initially eligible sector/near-player owners account for 75,191 of 15,152,157 Adventure visits (0.4962%). Even removing all their work cannot meet 40% on this measured route. The largest remaining owners were audited and retained global/entity-tier because they perform physical, historical-observation, or coupled world work. No result is represented as meeting the target.
+The measured busy-sector reduction is 0.001108753%; the requested 40% target is unmet. Initially eligible sector/near-player owners account for 75,191 of 15,152,157 Adventure visits (0.4962%). Even removing all their work cannot meet 40% on this measured route. The largest remaining owners were audited and retained global/entity-tier because they perform physical, historical-observation, or coupled world work. This PR remains a draft.
 
 ## What the player feels
 
-Remote ambush tell timestamps can now sleep and reconstruct exactly before a scan or arrival. The same scan pulse resolves the same labels, and dormant tells survive both same-instance and cold save/load. Remote worked fields also skip recovery visits and recover exactly before mining, regrowth, or scanning reads. Their zero-depletion and rich-seam expiry ticks remain exact. Pirate rumors, trade, fabrication, sensor histories, and factory production retain their original live behavior after failed equivalence attempts. Matched after measurements are underway; the 40% target is not claimed.
+Remote ambush tell timestamps can now sleep and reconstruct exactly before a scan or arrival. The same scan pulse resolves the same labels, and dormant tells survive both same-instance and cold save/load. Remote worked fields also skip recovery visits and recover exactly before mining, regrowth, or scanning reads. Their zero-depletion and rich-seam expiry ticks remain exact. Pirate rumors, trade, fabrication, sensor histories, and factory production retain their original live behavior after failed equivalence attempts. These changes preserve the tested outcomes, but the matched routes show no material overall work reduction and do not verify arrival frame pacing.
 
 ## S1 counter table (before)
 
@@ -51,7 +51,23 @@ The optional world.systemActivity bag has its own version and explicit absent/in
 
 ## S6 counters (after)
 
-Pending final conversions and matched measurements. No speed or frame-pacing target is claimed yet.
+Full before/after tables for all 267 production owners and 14 legacy owners: [docs/SIM_WORK_COUNTERS_AFTER.md](https://github.com/coldshalamov/SpaceFace/blob/pro/sim-dormancy/docs/SIM_WORK_COUNTERS_AFTER.md). Exact figures, benchmark groups, provenance and entry maxima: [docs/SIM_WORK_COUNTERS_AFTER.json](https://github.com/coldshalamov/SpaceFace/blob/pro/sim-dormancy/docs/SIM_WORK_COUNTERS_AFTER.json).
+
+| Matched route | Before visits/tick | After visits/tick | Total visit change |
+|---|---:|---:|---:|
+| Busy Adventure, 720 ticks | 21,044.662 | 21,044.429 | -168 / 15,152,157 (-0.001108753%) |
+| Empty Adventure fixture, 720 ticks | 1,673.317 | 1,673.317 | 0 |
+| Multi-sector fixture, 720 ticks | 63,703.726 | 63,703.842 | +83 / 45,866,683 |
+| Required 47a replay, 7200 ticks | 434.189 | 434.189 | 0 |
+| Swarm round 6, 720 ticks | 16,217.900 | 16,217.900 | 0 |
+
+The 168 avoided visits are repeated inspections of seven non-tell-producing pending plans over 24 ambush-owner calls; the converted owner reuses an empty partition cache prepared before measurement. The encounter director's pending queue still receives the same 84 visits. This is cached filtering, with no measured populated remote-tell workload. Rebuilding these partitions over repeated sector entries adds the 83 multi-sector visits. fieldDepletion has zero record visits in these routes, so its nonempty equivalence tests establish correctness but these counters establish no field throughput gain.
+
+Swarm retains exactly 11,676,888 visits, 39,984 invocations and FNV `f9801135`; all 267 owner totals, invocation counts, medians, maxima and deterministic benchmark counter groups match. Busy Adventure FNV stays `c04d011f`. The 7200-tick 47a SHA-256 stays `5bb5e69eb90c8e7ba1c69c1e48f0001ac35af274f4ded7cd0aca13227e8649e0`.
+
+Largest observed historical catch-up: 0 records per system per tick, including first ticks after all 149 multi-sector entries. This meets the derived U=0 replay limit. It does not bound synchronous sector materialization or closed-form arrival work outside registered updates. The 40% work target fails; Swarm equality passes; real arrival pacing remains unverified.
+
+All five after commands exited 0. Every one of the 2,537 distinct captured source-text hashes matches final runtime commit `72ddab8c68323432bfe5d981c5bca7ffcf580d33`; the profiler and route-adapter bytes match baseline.
 
 ## Tests and commands run (with output summaries)
 
@@ -74,7 +90,7 @@ Pending final conversions and matched measurements. No speed or frame-pacing tar
 - node scripts/check-swarm-causality.mjs --waves=3 --seconds=30: exit 0, ALL SWARM CAUSALITY CONTRACTS PASSED.
 - npm run check:src-imports: exit 0, 3737 modules / 14971 relative specifiers. The first attempt found three tracked files absent from the sparse checkout; materializing their exact committed bytes resolved it without source edits.
 - npm run check:src-syntax: exit 0, 3737 modules parse cleanly.
-- The 130 existing matching test files are still running.
+- The 130 existing matching test files are still running. Failures are being compared against exact master sources; no unrelated source or test fixes are being made.
 
 ## check:sim (master vs branch)
 
@@ -88,13 +104,9 @@ The fully profiled 20-repeat run matches. The expected file is unchanged. Both a
 |---|---|
 | asteroidSites | Both 3600-tick gates exited 1 with `AssertionError [ERR_ASSERTION]: asteroidSites rejected: one elapsed-time step differs from 3600 awake ticks`. Connected fabricator job progress: candidate 0 versus awake 35.88749999999998 seconds; material stores and heat also differ. U=0 prohibits replay of the sixty real production steps. No runtime conversion remains; scope is global. |
 | economy | Both 3600-tick gates (seeds 9021 and 4242) exited 1 after the same eleven market sweeps. Awake iron stock 40.13059612617295 versus reconstructed 39.64745600401404. Each original small industry pressure dent falls below the 0.25 pruning threshold, while one accumulated dent of -0.4831401221589049 survives. U=0 prohibits exact sweep replay. The attempted runtime change was fully reverted; scope is global. |
-
 | massSignature | Both 3600-tick equality gates exited 1: wake-time scanning loses the historical signature `{resolvedBy: remote_scanner, profile: scale_barge, massT: 55, heat: 0.34, atS: 1.5166666666666666}`. Two remote-motion histories end with identical external inputs but different earned signatures; the endpoint candidate returns null. Authored scanner radii remain intact. U=0 prohibits historical scans. No runtime change was installed; scope is global. |
-
 | automation | Both 3600-tick equality gates exited 1: wake-time quotes produce a no-spread receipt with 0 credited versus the awake 480-credit receipt; wallet 9982 versus 10462, and two market-pressure events disappear. Both paths complete one real remote-trader cycle and consume the same loss RNG. A real owner serialize/deserialize at dormant tick 1800 preserves the rejected candidate, but cannot restore historical quotes. U=0 prohibits replay; source unchanged and scope global. |
-
 | crafting | Both strict equality runs exited 1 for two real 20-second module recipes: `crafting rejected: mi_1203_1 became mi_3601_2; delayed completion reorders the shared inventory authority`. The original product completes at tick 1203 before a separate real ships reward at 1800; deferred completion at 3601 changes both persisted IDs and mint order. Actual awake and dormant owner saves at tick 873 each match their unsaved counterpart, but the candidate still differs from the awake run. U=0 prohibits replay. No runtime conversion remains; scope is global. |
-
 | pirateRumor | Two docked-save equality checks failed for the same calendar-boundary reason. Original resumed heat 9.99665; elapsed restoration produced 9.9962, and captured-mode gating produced 9.9967. At tick 3600: original 9.821649999999995 versus 9.821199999999994 and 9.821699999999995. The retained opt-in gate reproduces both failures (1 arithmetic test passes, 2 equality tests fail). Exact arithmetic passed 16,672 independent review cases after a bin-boundary correction, but that did not establish whole-owner equivalence. All candidate runtime changes and temporary save/calendar hooks were reverted; the published ambush pending-change notice remains. Scope is global. |
 
 The retained tests normally assert these rejections. `SF_DORMANCY_REQUIRE_EQUIVALENCE=1 node --test test/pro-dormancy-asteroidSites.test.mjs` reproduces the failed equality gate. No dormant-save or mid-catch-up equivalence is claimed for a rejected conversion.
@@ -107,9 +119,9 @@ Real GPU frame pacing, presentation quality, and graphical sector travel are unv
 
 ## Follow-ups
 
-- Complete remaining conversion proofs, matched route counters, and the requested acceptance suite.
+- Finish baseline triage of the existing acceptance failures and publish the exact outcomes.
 - Existing test/field-regrowth-heartbeat.test.mjs:189 expects a second regrown batch but receives one; the same failure reproduces with all simulation sources pinned to master. No unrelated change was made.
 - Existing test/ceres-activity-ambush-director.test.mjs:217 fails its exact generic-row assertion because the original planner also adds two DUST rows; reproduced against original source. No unrelated planner or test change was made.
-- Record the final target result honestly; broad indexing/physics refactors are outside this request.
+- Reaching 40% requires work on the dominant global/entity-tier owners or a broader architectural change; the accepted conversions cannot supply that reduction. Broad indexing/physics refactors are outside this request.
 - An extra save-schema check found a pre-existing missing generated row for settings.accessibility.slowMotionInHeavyFights. No unrelated schema update was made.
 - The existing game-lock wrapper duplicates arguments for non-Node executables on this host. npm checks use a Node child-process wrapper under the same lock; the wrapper itself is unchanged.
