@@ -461,7 +461,7 @@ export class PilotBot {
     if (snapshot.tick < this.nextRopeTick) return null;
     if (!capitalTarget && p.ropeUse < this.rng()) return null;
 
-    const ammo = (capitalTarget && liveDetonator(snapshot, player)) || throwableRock(snapshot, player);
+    const ammo = capitalTarget ? liveDetonator(snapshot, player) : throwableRock(snapshot, player);
     if (!ammo) return null;
     this.ropePhase = 'latching';
     this.ropePayloadId = ammo.id;
