@@ -30,6 +30,7 @@ export function createStatusService(context) {
   let spreadCooldowns = new WeakMap();
   const spreadHistory = [];
   const spreadSources = [];
+  const spreadBurningRocks = [];
   const spreadCandidates = [];
   const spreadQuery = [];
   const spreadSeen = new Set();
@@ -52,11 +53,14 @@ export function createStatusService(context) {
     while (spreadHistory.length && spreadHistory[0] <= tick - BURNING_SPREAD.windowTicks) spreadHistory.shift();
     if (spreadHistory.length >= BURNING_SPREAD.maxPerWindow) return;
     spreadSources.length = 0;
+    spreadBurningRocks.length = 0;
     for (const id in table) {
       const burn = table[id]?.statuses?.[BURNING_ID];
-      if (!burn || burn.expiresTick <= tick || burn.appliedTick === tick) continue;
+      if (!burn || burn.expiresTick <= tick) continue;
       const body = state.entities.get(id) || state.entities.get(Number(id));
-      if (!isDestroyedBody(body) && body.pos) spreadSources.push(body);
+      if (isDestroyedBody(body) || !body.pos) continue;
+      if (body.type === 'asteroid') spreadBurningRocks.push(body);
+      if (burn.appliedTick !== tick) spreadSources.push(body);
     }
     spreadSources.sort(compareEntityIds);
     for (const source of spreadSources) {
@@ -87,7 +91,7 @@ export function createStatusService(context) {
         });
       }
     }
-    spreadSources.length = spreadCandidates.length = spreadQuery.length = 0;
+    spreadSources.length = spreadBurningRocks.length = spreadCandidates.length = spreadQuery.length = 0;
     spreadSeen.clear();
   }
 
@@ -105,6 +109,9 @@ export function createStatusService(context) {
     const nearby = queryNearbyEntities(state, source.pos, reach, spreadQuery,
       state.entityList || Array.from(state.entities.values()));
     for (const entity of nearby) add(entity);
+    // Rock collider radii deliberately exceed their visual/reference radius. The shared
+    // hash indexes the latter; supplement only this small active-burn set, never the belt.
+    for (const entity of spreadBurningRocks) add(entity);
     if (hasActiveSpatialHash(state.spatialHash)) {
       const index = state.entityIndex;
       // Loose cargo/wrecks may be non-colliding and absent from the collision hash. Reuse
@@ -381,6 +388,8 @@ export function createStatusService(context) {
 }
 
 function radiusOf(entity) {
+  const authored = Number(entity?.physicsBody?.radius);
+  if (Number.isFinite(authored) && authored > 0) return authored;
   return Math.max(0, Number(entity?.radius) || 0);
 }
 

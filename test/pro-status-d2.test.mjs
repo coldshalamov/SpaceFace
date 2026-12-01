@@ -137,6 +137,25 @@ test('D2: expired sources and immune recipients produce no ignition or budget ch
   assert.equal(h.spreads().filter(e => e.sourceId === 1).length, 6);
 });
 
+test('D2: hull-edge checks use authored collider radii, including burning rocks beyond hash cells', () => {
+  const source = body(1, 0, { type: 'asteroid', physicsBody: { radius: 16 } });
+  const at30 = body(2, 56), at31 = body(3, 57);
+  const h = fixture([source, at30, at31]);
+  h.ignite(1);
+  h.step(6);
+  assert.deepEqual(h.spreads().filter(e => e.sourceId === 1).map(e => e.targetId), [2]);
+
+  const ship = body(10, 0);
+  const rock = body(11, 148.5, { type: 'asteroid', radius: 70, physicsBody: { radius: 108.5 } });
+  const indexed = fixture([ship, rock]);
+  indexed.state.spatialHash = new SpatialHash(64);
+  indexed.state.spatialHash.rebuild(indexed.state.entityList);
+  indexed.ignite(10);
+  indexed.ignite(11);
+  indexed.step(6);
+  assert.ok(indexed.spreads().some(e => e.sourceId === 10 && e.targetId === 11));
+});
+
 test('D2: recycled recipient ids do not inherit another occupant’s cooldown', () => {
   const source = body(1, 0), target = body(2, 50, { occupantGeneration: 1 });
   const h = fixture([source, target]);
