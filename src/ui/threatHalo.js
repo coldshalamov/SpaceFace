@@ -1127,7 +1127,7 @@ export function createThreatHalo(root, busOrOpts) {
       const ids = payload && Array.isArray(payload.ids) ? payload.ids : [];
       if (!ids.length) return;
       const until = performance.now() + 900;
-      for (const id of ids) huntPulseUntil.set(id, until);
+      for (const id of ids) huntPulseUntil.set(String(id), until);
     }, { committedPresentation: true });
   }
 
@@ -1836,9 +1836,10 @@ export function createThreatHalo(root, busOrOpts) {
       }
       slot._sfShownAt = publicationAt;
       setDisplay(slot, true, 'block');
-      const huntUntil = huntPulseUntil.get(hostileId[i]);
+      const huntKey = String(hostileId[i]);
+      const huntUntil = huntPulseUntil.get(huntKey);
       const huntPulsing = huntUntil != null && publicationAt < huntUntil;
-      if (huntUntil != null && !huntPulsing) huntPulseUntil.delete(hostileId[i]);
+      if (huntUntil != null && !huntPulsing) huntPulseUntil.delete(huntKey);
       setHuntPulse(slot, huntPulsing);
       setEdge(slot, placement.edge);
       setHudTransform(slot, placement.x, placement.y);
