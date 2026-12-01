@@ -117,3 +117,18 @@ Do, in order (the switch stays OFF in every commit; capture with a wrapper that 
 4. **Receipt "Continue #3"**: frames, the gate result, and a one-line verdict ON/OFF with the flip line. The lead
    decides by 2026-12-01 12:00 ET.
 Keep out of: hazard files, SHIP-TRIAD/TRAITS-UI files, `src/render/renderer.js` beyond tiny hunks. Commit by exact paths.
+
+## Continue #4 (2026-12-01 02:30) — film the proof, then the verdict (seat: DeepSeek)
+Pass #3 (`3bd335d748`, `9056cd1f22`) fixed the phantom hit (an aimed throw lands at hull height; the keel column tops
+out at the craft's own roof) and named the rise-cap source (a solver pop on tiny flat wrecks at rest; a contact-only
+rise is now held to 80 WU/s). It built the staged scene `src/runtime/floorProofScene.js`. Its last edits to that file
+are UNCOMMITTED in the tree: read `git diff -- src/runtime/floorProofScene.js`, finish them, and commit.
+The capture was blocked by the shared Swarm launch break. SWARM-LAUNCH-1 (Neon) fixed it before this pass started;
+read its receipt.
+1. **Run the staged proving capture** with the law ON (the wrapper that flips and restores the switch): a blast popping
+   debris, a wreck falling, bodies at rest with floor shadows, an aimed throw hitting a hull, a shove skid. OPEN the
+   frames and describe each.
+2. **`npm run check:backend` with the law ON** (needs a quiet machine; exit 2 = busy, retry later).
+3. **Fill the receipt's empty sections** ("What the player now sees", "What I could not verify", "What is left"), and give
+   the one-line ON/OFF verdict. The lead decides by 12:00 ET today.
+Commit each step as it works.
