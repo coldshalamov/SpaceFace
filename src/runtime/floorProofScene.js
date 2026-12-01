@@ -8,6 +8,7 @@
 //   build   rocks, crates and small debris on the deck, two parked hulls, two thrower hulls
 //   blast   a shove drum over the pile, through the real bomb owner
 //   throw   resting rocks released off real combat attachments at throw speed at the hulls
+//   shove   one resting rock pushed at a measured speed, so its skid is a number and a frame
 //   kill    the real combat kill of the first parked hull (the wreck then falls through the law)
 //
 // It never runs in ordinary play (nothing calls it), never writes a save, and only works in a live
@@ -22,6 +23,7 @@ import { getCombatKernel } from '../combat/kernel.js';
 import { Masks } from '../core/entity.js';
 import { requestActivityPhysicsInterest } from '../world/activityRuntime.js';
 import { setSimCoreFlags } from '../core/simCoreFlags.js';
+import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 
 const STAGE_PREFER = Object.freeze({ x: 0, z: 1450 }); // hall-local, the empty patch by the near wall
 const STAGE_CLEAR_RADIUS = 260;
@@ -198,6 +200,8 @@ function buildScene(ctx) {
     // One close frame per beat: the pile, the two throw lanes, and a wide establishing frame.
     camera: { focusX: center.x, focusZ: center.z + 20, zoom: 250 },
     pileCamera: { focusX: pile.x, focusZ: pile.z, zoom: 118 },
+    // The shove rock skids about 105 WU along -x, away from the pile; this frame holds its run.
+    skidCamera: { focusX: pile.x - 78, focusZ: pile.z - 26, zoom: 168 },
     lineCamera: { focusX: lineX, focusZ: center.z + THROW_TARGET_DZ - 6, zoom: 124 },
     laneBCamera: { focusX: lineX - 60, focusZ: center.z + 130 - 10, zoom: 132 },
     throwSpeed: THROW_SPEED,
@@ -283,6 +287,26 @@ function throwRelease(ctx, request) {
   return { ok: cut === true || (cut && cut.ok === true), which, aimed, speed: THROW_SPEED, distance: Math.round(d) };
 }
 
+/**
+ * Push one resting rock along -x at a measured speed, through the gameplay impulse channel a hit
+ * uses. `state` then reports how far it has skidded and whether it has stopped, so the receipt's
+ * "a skid reads as heavy steel" item has a number next to its frame.
+ */
+function shovePile(ctx, request) {
+  const { state } = ctx;
+  const scene = SCENES.get(state);
+  if (!scene) return { ok: false, reason: 'no-scene' };
+  const speed = Math.max(10, Math.min(400, Number(request && request.speed) || 100));
+  const id = scene.ids.pile[0];
+  const rock = id == null ? null : state.entities.get(id);
+  if (!rock || !rock.pos) return { ok: false, reason: 'no-rock' };
+  const mass = Number(rock.physicsBody && rock.physicsBody.mass) || Number(rock.mass) || 1;
+  // Away from the pile (-x), into open deck: a clean skid, not a collision with its neighbour.
+  if (!queuePhysicsImpulse(rock, { x: -speed * mass, z: 0 })) return { ok: false, reason: 'impulse-refused' };
+  scene.shove = { id: rock.id, x0: rock.pos.x, z0: rock.pos.z, speed, startTick: state.tick };
+  return { ok: true, id: rock.id, speed, mass: Math.round(mass) };
+}
+
 /** The real kill: the first parked hull dies, its wreck becomes a loose body and falls to the deck. */
 function killHull(ctx) {
   const { state } = ctx;
@@ -291,9 +315,11 @@ function killHull(ctx) {
   const hull = state.entities.get(scene.ids.hulls[0]);
   if (!hull || hull.alive === false) return { ok: false, reason: 'hull-gone' };
   // The combat system's own kill transition (reward/credit settle there; the wreck is the
-  // aftermath owner's successor body on the same tick).
+  // aftermath owner's successor body on the same tick). The hull's id can be recycled onto a new
+  // body, so remember where it died: the wreck is found by that place, not by the id.
   const combatSystem = ctx.registry.get('combat');
   if (!combatSystem || typeof combatSystem.kill !== 'function') return { ok: false, reason: 'no-combat' };
+  scene.killAt = { x: hull.pos.x, z: hull.pos.z };
   combatSystem.kill(hull, state.playerId);
   return { ok: hull.alive === false, hullId: hull.id };
 }
@@ -313,14 +339,21 @@ function sceneState(ctx) {
       vy: e.vel ? Math.round((e.vel.y ?? 0) * 10) / 10 : 0,
       quat: e.quat ? [+e.quat.x.toFixed(2), +e.quat.y.toFixed(2), +e.quat.z.toFixed(2), +e.quat.w.toFixed(2)] : null });
   }
-  // The wreck the kill minted, if any (the nearest wreck to the hull's last place).
+  // The wreck the kill minted, if any: the nearest wreck to where the hull died (a killed ship's
+  // id can be recycled and other fights leave wrecks about, so the place is the identity).
   let wreck = null;
+  let wreckNear = Infinity;
+  const deathAt = scene.killAt || null;
   if (typeof state.entities.forEach === 'function') {
-    const hull = scene.ids.hulls[0] != null ? state.entities.get(scene.ids.hulls[0]) : null;
+    const hull = !deathAt && scene.ids.hulls[0] != null ? state.entities.get(scene.ids.hulls[0]) : null;
+    const at = deathAt || (hull && hull.pos) || null;
     for (const e of state.entities.values()) {
-      if (!e || e.type !== 'wreck' || e.alive === false || !e.pos) continue;
-      const near = hull && hull.pos ? Math.hypot(e.pos.x - hull.pos.x, e.pos.z - hull.pos.z) : Infinity;
-      if (near < 120) wreck = { id: e.id, y: Math.round((e.pos.y ?? 0) * 10) / 10, vy: Math.round((e.vel && e.vel.y || 0) * 10) / 10 };
+      if (!e || e.type !== 'wreck' || e.alive === false || !e.pos || !at) continue;
+      const near = Math.hypot(e.pos.x - at.x, e.pos.z - at.z);
+      if (near < 160 && near < wreckNear) {
+        wreckNear = near;
+        wreck = { id: e.id, y: Math.round((e.pos.y ?? 0) * 10) / 10, vy: Math.round((e.vel && e.vel.y || 0) * 10) / 10, near: Math.round(near) };
+      }
     }
   }
   // The wreck is minted after the kill; the stage's activity interest must cover it too or it
@@ -335,7 +368,20 @@ function sceneState(ctx) {
         { expiresAt: (Number(state.simTime) || 0) + 240, sectorId }) || null;
     }
   }
-  return { ok: true, rows, wreck, stage: scene.stage };
+  return { ok: true, rows, wreck, stage: scene.stage, shove: shoveReport(state, scene) };
+}
+
+/** How far the shoved rock has gone, how fast it still moves, and how long it has been sliding. */
+function shoveReport(state, scene) {
+  const s = scene.shove;
+  if (!s) return null;
+  const e = state.entities.get(s.id);
+  if (!e || !e.pos) return { id: s.id, speed0: s.speed, gone: true };
+  const travelled = Math.hypot(e.pos.x - s.x0, e.pos.z - s.z0);
+  const speed = e.vel ? Math.hypot(e.vel.x || 0, e.vel.z || 0) : 0;
+  return { id: s.id, speed0: s.speed, travelled: Math.round(travelled * 10) / 10,
+    speed: Math.round(speed * 10) / 10, y: Math.round((e.pos.y ?? 0) * 10) / 10,
+    elapsedS: Math.round(((state.tick - s.startTick) / 60) * 100) / 100, resting: speed < 0.5 };
 }
 
 /**
@@ -373,6 +419,7 @@ export function floorProofScene(ctx, request) {
       case 'blast': return blastNow(ctx);
       case 'throwPrep': return throwPrep(ctx, request);
       case 'throw': return throwRelease(ctx, request);
+      case 'shove': return shovePile(ctx, request);
       case 'kill': return killHull(ctx);
       case 'state': return sceneState(ctx);
       default: return { ok: false, reason: 'unknown-action' };
