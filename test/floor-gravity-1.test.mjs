@@ -403,3 +403,68 @@ test('the room current does not slide or wake loose terrain resting on the floor
   assert.ok(power.moved > 5, `a player well must still drag a floor body (moved ${power.moved})`);
   assert.ok(enemy.moved < 0.05 && enemy.asleepAt != null, `an enemy well crept a resting body ${enemy.moved} WU`);
 });
+
+// Continue #2: throw DAMAGE, not just speed. The same release at the same hull, law on (the rock
+// meets the hull's keel column) vs zero-g (it meets the hull): the solver's first contact receipt
+// between the two, then the real damage resolver (src/combat/impulseKernel.js) on that receipt.
+async function throwHit(law, speed, distance) {
+  const { resolveCollisionConsequence } = await import('../src/combat/impulseKernel.js');
+  const thrown = rock(60, 10, 0, 0);
+  thrown.pos.y = 0.5;
+  const holder = ship(62, -60, 0);
+  const target = ship(61, distance, 0, { hull: 400, hullMax: 400, team: 1 });
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT });
+  try {
+    owner.setFloorLaw(law);
+    owner.syncFromEntities([thrown, holder, target]);
+    owner.step(DT);
+    owner.drainContactImpacts();
+    assert.ok(owner.createAttachment({ attachmentId: 'throw', ownerId: 62, targetId: 60, defId: 'tether_standard',
+      sourceWorld: { x: -60, z: 0 }, targetWorld: { x: 0, z: 0 }, restLength: 60 }), 'line attached');
+    owner.records.get(60).body.setLinvel({ x: speed, y: 0, z: 0 }, true);
+    thrown.vel.x = speed;
+    assert.ok(owner.cutAttachment({ attachmentId: 'throw', reason: 'tether_cut' }), 'line cut');
+    let hit = null;
+    run(owner, [thrown, holder, target], 4, (i, t) => {
+      if (hit) return;
+      for (const r of owner.drainContactImpacts()) {
+        const ids = [r.aId, r.bId];
+        if (ids.includes(60) && ids.includes(61)) { hit = { ...r, t }; break; }
+      }
+    });
+    if (!hit) return null;
+    const consequence = resolveCollisionConsequence({
+      target, other: thrown, exchangedMomentum: Math.max(0, hit.impulse),
+      preSolveClosingSpeed: hit.preSolveClosingSpeed,
+      projectileStrike: { strikerMass: thrown.mass, closingSpeed: hit.preSolveClosingSpeed },
+      provenance: { actorId: 62, weaponId: 'tether_standard', tag: 'tether_throw', appliedTick: 1 },
+      tick: 1, uncaused: false, pos: hit.pos, normal: hit.normal,
+    });
+    return { t: hit.t, closing: hit.preSolveClosingSpeed, impulse: hit.impulse, causal: hit.causalActorId,
+      damage: consequence ? consequence.impactDamage : 0, control: consequence ? consequence.control : 'none' };
+  } finally { owner.dispose(); }
+}
+
+test('throws still work as weapons: the hull takes the same hit, law vs zero-g (+-10 %)', async (t) => {
+  const rows = [];
+  for (const speed of [200, 350, 500]) {
+    for (const distance of [160, 240, 300]) {
+      const zeroG = await throwHit(null, speed, distance);
+      const floor = await throwHit(LAW, speed, distance);
+      rows.push({ speed, distance,
+        closing: [zeroG && +zeroG.closing.toFixed(0), floor && +floor.closing.toFixed(0)],
+        damage: [zeroG && +zeroG.damage.toFixed(1), floor && +floor.damage.toFixed(1)],
+        control: [zeroG && zeroG.control, floor && floor.control],
+        causal: [zeroG && zeroG.causal, floor && floor.causal],
+        frac: zeroG && floor && zeroG.damage > 0 ? +(floor.damage / zeroG.damage).toFixed(2) : null });
+    }
+  }
+  t.diagnostic(`throw damage [zero-g, law] ${JSON.stringify(rows)}`);
+  for (const row of rows) {
+    assert.ok(row.damage[0] != null && row.damage[1] != null, `throw ${row.speed} WU/s at ${row.distance} WU missed`);
+    assert.ok(row.damage[0] > 0, `zero-g throw ${row.speed}@${row.distance} did no damage`);
+    assert.ok(row.frac >= 0.9 && row.frac <= 1.1, `throw ${row.speed}@${row.distance}: damage ${row.damage[1]} vs ${row.damage[0]} zero-g`);
+    assert.equal(row.control[1], row.control[0], `throw ${row.speed}@${row.distance} changes the hit's control effect`);
+    assert.equal(row.causal[1], row.causal[0], `throw ${row.speed}@${row.distance} changes who caused the contact`);
+  }
+});
