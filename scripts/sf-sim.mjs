@@ -11,4 +11,10 @@
 // tmpdir; it is absent before Node 22.1, so the optional call stays a no-op there.
 import nodeModule from 'node:module';
 try { nodeModule.enableCompileCache?.(); } catch {}
+const workFlag = process.argv.indexOf('--work-counters');
+const workOutput = workFlag >= 0 ? process.argv[workFlag + 1] : process.env.SPACEFACE_SIM_WORK_COUNTERS;
+if (workOutput) {
+  const { installSystemWorkInstrumentation } = await import('./lib/systemWorkInstrumentation.mjs');
+  installSystemWorkInstrumentation({ outputPath: workOutput });
+}
 await import('./sf-sim-cli.mjs');

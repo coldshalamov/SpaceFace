@@ -272,6 +272,7 @@ if (command === 'inspect') {
     metrics: first.metrics,
     traceSummary: first.traceSummary,
   };
+  if (globalThis.__sfSystemWorkCounter) result.workCounters = globalThis.__sfSystemWorkCounter.snapshot({ includeTicks: false });
   if (includeSnapshot) result.snapshot = first.snapshot;
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 }
@@ -373,6 +374,7 @@ async function run47a({
     },
   });
   const { state, bus, registry } = sim;
+  globalThis.__sfSystemWorkCounter?.reset();
   state.settings.gameplay.physicsBackend = physicsBackend;
   state.settings.gameplay.aiBackend = tacticalAI ? 'sg06-tactical' : 'legacy';
   // Record the selected flight controller so diagnostics/registry selection stay consistent.
@@ -1135,6 +1137,7 @@ function usage(code, message) {
   process.stderr.write('  node scripts/sf-sim.mjs inspect 47a --seed 47 --tick 360 --inputs test/47a.inputs.json [--reload-at 600] [--physics-backend custom|rapier|rapier-dynamic]\n');
   process.stderr.write('  node scripts/sf-sim.mjs compare 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json --expect test/47a.telemetry.save-v27.expected.json --reload-at 600 [--physics-backend custom|rapier|rapier-dynamic]\n');
   process.stderr.write('  node scripts/sf-sim.mjs trace 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json [--events combat.*,story.*] [--limit 500] [--physics-backend custom|rapier|rapier-dynamic] [--load-envelope path] [--write-envelope path]\n');
+  process.stderr.write('  Add --work-counters <path.json> for deterministic per-tick invocation/record counts.\n');
   process.stderr.write('  node scripts/sf-sim.mjs profile 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json [--expect test/47a.telemetry.save-v27.expected.json] [--reload-at 600] [--physics-backend custom|rapier|rapier-dynamic]\n');
   process.stderr.write('  default physics backend: rapier-dynamic\n');
   process.stderr.write('  Optional: --scenario-contract src/data/scenarios/47a.scenario.json, --tactical-ai, --counter-tether-probe dash|cut\n');

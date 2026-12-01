@@ -17,6 +17,7 @@ import { core as coreDefinition } from './coreSystem.js';
 import { partitionUpdateSystems } from './catchupPolicy.js';
 import { createAuthoritativeStepper } from './authoritativeSimStep.js';
 import { getSystemEventModeScope } from '../runtime/authoritativeSystemManifest.js';
+import { getSystemWorkCounters } from './systemWorkCounters.js';
 
 export const SIM_DT = 1 / 60;
 
@@ -86,6 +87,7 @@ export function createSimulation(options = {}) {
     instances.push(instance);
   }
 
+  getSystemWorkCounters()?.register(instances.map(system => system.name));
   const core = instances[0];
   const byName = new Map(instances.map((system) => [system.name, system]));
 
