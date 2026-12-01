@@ -124,7 +124,10 @@ test('raw input harvests an Orchard lot and Continue preserves worker hardware a
       assert.equal(state.ui.componentSelection?.targetId, frame.id);
       assert.equal(state.ui.componentSelection?.componentId, `orchard_socket_${socket}`);
     };
-    for (let i = 0; i < 7200 && !state.sites.anvilOrchard.lots.some(l => l.units === 4); i++) {
+    // The rebalanced Mule sweeps the band more slowly than the pre-rebalance hull, so one
+    // four-unit lot takes two passes into the same stowed socket rather than one. The loop
+    // bound measures the ordinary route, not a speed promise.
+    for (let i = 0; i < 14400 && !state.sites.anvilOrchard.lots.some(l => l.units === 4); i++) {
       pilot(); sim.step();
     }
     brake();

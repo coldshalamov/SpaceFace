@@ -3,6 +3,7 @@ import test from 'node:test';
 import { readTimeEffectsRequests } from '../src/core/timeEffects.js';
 import { GameStartReadinessError } from '../src/core/newGameStartTransition.js';
 import { traffic } from '../src/systems/traffic.js';
+import { SHIPS } from '../src/data/ships.js';
 import { anvilWorkerRecordId } from '../src/systems/anvilWork.js';
 import { isOrchardFrame } from '../src/data/anvilOrchardIdentity.js';
 import { deferred, nextHostTurn, productionContinueFixture } from './fixtures/production-continue-finalizer.mjs';
@@ -69,7 +70,9 @@ test('production Orchard Continue retains loading until the real finalizer and f
       const carriers = [...h.state.entityList, ...(h.state.world.farActors?.rows || [])]
         .filter(e => e.alive !== false && e.data?.worldRecordId === recordId);
       assert.equal(carriers.length, 1, `${role} has one durable carrier after the full tick`);
-      assert.equal(carriers[0].mass, 55);
+      const mule = SHIPS.find(ship => ship.id === 'ship_mule');
+      assert.ok(mule, 'the public catalog still ships the Mule hardware Anvil borrows');
+      assert.equal(carriers[0].mass, mule.mass, `${role} keeps the catalogued Mule mass through Continue`);
       assert.equal(carriers[0].data.cargoManifest.totalQty, 0);
     }
   } finally { gate.resolve(true); h.close(); }
