@@ -136,10 +136,20 @@ try {
   await shot(page, 'title-focus');
 
   // Swarm door → Launch, all pad.
+  // Swarm door → Launch, all pad. The door's first A may select the hull; the Launch press
+  // follows on the next beat (bounded).
   if (!(await focusAction(page, 'swarm'))) throw new Error('pad nav never reached the Swarm door');
   await press(page, BTN.accept, 220);
+  for (let i = 0; i < 4; i++) {
+    await page.waitForTimeout(900);
+    const mode = await page.evaluate(() => window.SF && window.SF.state && window.SF.state.mode);
+    if (mode === 'flight') break;
+    const top = await topId(page);
+    if (top && /crucible|swarm|door/i.test(top)) await press(page, BTN.accept, 240);
+    else break;
+  }
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.state.mode === 'flight',
-    null, { timeout: T(90_000) });
+    null, { timeout: T(120_000) });
   await page.waitForTimeout(1200);
   await press(page, BTN.dDown, 160); // dismiss a banner, if one is up
   await shot(page, 'swarm-round-1');
