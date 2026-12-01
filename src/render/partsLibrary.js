@@ -12269,7 +12269,7 @@ function foundryStowawayStockRecipe(entity, scope) {
   return recipe && representativeCombatActorRecipe(recipe.key) === recipe ? recipe : null;
 }
 
-function flightStockKey(entity, state, scopeOverride = null) {
+export function flightStockKey(entity, state, scopeOverride = null) {
   const scope = scopeOverride || flightStockScope(state);
   if (!scope || !entity || entity.isPlayer || (entity.type !== 'ship' && entity.type !== 'asteroid')) return null;
   const recipe = (representativeActorForId(state, entity.id) === entity
@@ -12292,8 +12292,14 @@ function flightStockKey(entity, state, scopeOverride = null) {
       && isFoundryStowaway(entity, state)) return recipe.key;
   if (recipe.radius !== entity.radius || recipe.team !== entity.team
       || recipe.factionId !== entity.factionId) return null;
+  // The character sheet stamps the roster's small silhouettes; a capital champion (each boss
+  // round's hull) is a survival hostile with an authored whole-ship body and no character row.
+  // Its roster recipe is still its stock identity: requiring a character stamp here refused the
+  // boss at every stage and every claim (`no-stock-key`), so the reserve reported it missing and
+  // the wave's one hull composed in its entrance instead. Any other survival body already needs
+  // the same lootTableId as its recipe, which only roster hostiles carry.
   if (scope === 'foundry' && entity.team === 1 && recipe.data.runCohort === 'survival'
-      && recipe.data.swarmCharacter && recipe.data.lootTableId === entity.data.lootTableId) return recipe.key;
+      && recipe.data.lootTableId === entity.data.lootTableId) return recipe.key;
   if (scope === 'adventure' && recipe.key >= FIRST_ADVENTURE_TRAFFIC_KEY
       && recipe.data.homeSectorId === state.world.currentSectorId
       && recipe.data.trafficRole === entity.data.trafficRole) return recipe.key;

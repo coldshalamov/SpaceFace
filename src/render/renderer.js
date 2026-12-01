@@ -347,6 +347,7 @@ import {
   warmAsteroidInstanceVariants,
 } from './asteroidInstancePool.js';
 import { createCreditChipBatch } from './creditChipBatch.js';
+import { createBombPresentationPrecompileMesh } from './bombPresentation.js';
 import {
   beginRenderEntityFrame,
   classifyRenderEntity,
@@ -27758,12 +27759,78 @@ export const render = {
           });
         }
       }
+      // The calm that just built this round's hulls is also the last calm before the round can
+      // first telegraph a bomb; link that program family here, not in the fight.
+      if (foundry && options.calmEffectWarm === true) {
+        await this._warmFoundryCalmEffectPipelines(rows, windowOpen);
+      }
       return report;
     } finally {
       if (hold) this._endFoundryWaveStockHold(hold);
       report.finishedPhase = state.run?.phase ?? null;
       group.removeFromParent();
     }
+  },
+
+  /**
+   * BOSS-RESERVE-1 — a round's first-use effect programs must link while the round is still
+   * waiting, never inside its play. The bomb-field telegraph debuts with the first bomb-bearing
+   * family (the detonator dart, round 5) and its material is minted with the live batch, so the
+   * boot cook's menu-time copy linked a different program key and the first telegraph paid the
+   * link live (measured: BombTelegraphGeometry x2 at wave 5). Build the exact kept-alive copy
+   * here, on the reserve's own calm clock, and keep it mounted hidden for the run: the program
+   * stays referenced, and the first live telegraph reuses it. Never called from the title/launch
+   * cook — only the between-round reserve passes `calmEffectWarm`.
+   */
+  async _warmFoundryCalmEffectPipelines(rows, isActive) {
+    const { state, renderer, scene } = this;
+    if (!state || !renderer || !scene || !this.cam?.obj || this._contextLost === true) return null;
+    const run = state.run;
+    if (!run || run.ruleset !== SWARM_RULESET) return null;
+    // The hull families this round's plan can field decide whether a bomb effect is due yet.
+    const bombDue = (rows || []).some((row) => row?.exemplar?.data?.detonator
+      || row?.exemplar?.data?.physicalClass === 'ammunition' && row?.exemplar?.data?.telegraph?.cue === 'detonator_fuse');
+    if (!bombDue) return null;
+    const calm = () => (state.mode === 'paused'
+      || (state.mode === 'flight' && ['cleanup', 'draft', 'refit', 'wave_intro'].includes(state.run?.phase)))
+      && (typeof isActive !== 'function' || isActive() === true)
+      && this.state === state && this.renderer === renderer && this.scene === scene
+      && this._contextLost !== true;
+    let warm = this._foundryCalmEffectWarm;
+    if (!warm || warm.renderer !== renderer || warm.scene !== scene || warm.root?.parent !== scene) {
+      const root = new THREE.Group();
+      root.name = 'SF_FoundryCalmEffectWarm';
+      root.visible = false;
+      root.userData.rosterPrewarm = 'foundry-calm-effects';
+      const bomb = createBombPresentationPrecompileMesh();
+      bomb.visible = false;
+      root.add(bomb);
+      scene.add(root);
+      this._rosterPrewarmRoots = Array.isArray(this._rosterPrewarmRoots) ? this._rosterPrewarmRoots : [];
+      this._rosterPrewarmRoots.push(root);
+      warm = this._foundryCalmEffectWarm = { renderer, scene, root, bomb, runToken: run.retireToken, status: 'pending' };
+    }
+    warm.runToken = run.retireToken;
+    if (warm.status === 'resolved') return warm;
+    if (!calm()) {
+      warm.status = 'skipped';
+      (warm.skipped || (warm.skipped = [])).push(state.run?.phase ?? state.mode ?? null);
+      if (state.render) state.render.foundryCalmEffectWarm = { status: 'skipped', phase: state.run?.phase ?? null };
+      return warm;
+    }
+    const started = performance.now();
+    try {
+      await this._compilePostRoute(this._selectPostRoute(), warm.root, this.cam.obj, scene, { isActive: calm });
+      warm.status = 'resolved';
+      warm.ms = Math.round(performance.now() - started);
+    } catch (_) {
+      warm.status = 'failed';
+      warm.ms = Math.round(performance.now() - started);
+    }
+    if (state.render) {
+      state.render.foundryCalmEffectWarm = { status: warm.status, ms: warm.ms ?? null, wave: run.wave ?? null };
+    }
+    return warm;
   },
 
   _warmFoundryNextWave(wavePlan = null, outgoingPlan = this._foundryFlightWavePlan) {
@@ -27842,6 +27909,7 @@ export const render = {
     this._foundryDeferredReserve = work;
     work.promise = this._prepareFlightStockReserve(rows, active, wave, canFinishRetained, null, {
       owner: work.stockHoldOwner,
+      calmEffectWarm: true,
     }).then((result) => {
       work.result = result;
       return result;
@@ -28454,6 +28522,7 @@ export const render = {
     this._foundryStreamRefillPending = null;
     this._foundryStreamRefillTail = null;
     this._foundryRunPhase = null;
+    this._foundryCalmEffectWarm = null;
     this._releaseAllFoundryWaveStockHolds();
     // Keep proven idle flight stock across run_ended so Again reuses it immediately;
     // menu exit, context loss, renderer teardown and sector/scope changes still clear it.
