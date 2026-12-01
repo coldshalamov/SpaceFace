@@ -96,6 +96,11 @@ function liveRoot(j, id, tick) {
   const root = j.roots.get(id);
   return root && !root.truncated && tick >= root.tick && tick - root.tick <= EVIDENCE_LIMITS.horizon ? root : null;
 }
+function deliverImpulseObservation(state, entity, before, after, provenance, tick, kind, root) {
+  const listeners = IMPULSE_OBSERVERS.get(state);
+  if (listeners) for (const fn of listeners) fn({ entity, before, after, provenance, tick, kind, root });
+  return root;
+}
 export function observeAppliedImpulse(entity, before, after, provenance, tick, kind = 'impulse', state = activeState) {
   const j = journalFor(state);
   if (!j || !entity || state.entities?.get(entity.id)!==entity || !before || !after || !Number.isFinite(tick)) return null;
@@ -105,14 +110,10 @@ export function observeAppliedImpulse(entity, before, after, provenance, tick, k
   if (!Number.isFinite(dvx) || !Number.isFinite(dvz) || (dvx * dvx + dvz * dvz) < 1e-16) return null;
   const life = bodyLife(entity, state);
   const dv = { x: dvx, z: dvz };
-  const delivered=root=>{
-    for(const fn of IMPULSE_OBSERVERS.get(state)??[])fn({entity,before,after,provenance,tick,kind,root});
-    return root;
-  };
   const existing = j.bodies.get(life.id);
   if(kind==='field') {
     const root=existing&&liveRoot(j,existing.rootId,tick),f=provenance?.field;
-    if(!root||existing.edges>=4)return delivered(null);
+    if(!root||existing.edges>=4)return deliverImpulseObservation(state, entity, before, after, provenance, tick, kind, null);
     if(!f){root.truncated=true;j.withheld++;delete root.fieldActive;return null;}
     let span=root.fieldActive;
     if(span&&span.fieldId!==f.id){root.truncated=true;j.withheld++;return null;}
@@ -126,13 +127,13 @@ export function observeAppliedImpulse(entity, before, after, provenance, tick, k
     }
     span.dv.x+=dv.x;span.dv.z+=dv.z;span.after.x=after.x;span.after.z=after.z;span.lastTick=tick;
     existing.lastTick=tick;
-    return delivered(root);
+    return deliverImpulseObservation(state, entity, before, after, provenance, tick, kind, root);
   }
   const actorId = provenance?.actorId;
   // Unknown force can remove retained useful ownership; it never creates player authorship.
   if (actorId == null || actorId !== state.playerId || kind === 'collision') {
     if (existing) { existing.other.x += dv.x; existing.other.z += dv.z; }
-    return delivered(null);
+    return deliverImpulseObservation(state, entity, before, after, provenance, tick, kind, null);
   }
   const previous = existing && liveRoot(j, existing.rootId, tick);
   const continuingConstraint=kind==='constraint'&&previous?.constraint?.attached&&previous.constraint.id===provenance.attachmentId;
@@ -146,7 +147,7 @@ export function observeAppliedImpulse(entity, before, after, provenance, tick, k
     previousNode.endTick = tick;
     existing.useful.x += dv.x; existing.useful.z += dv.z;
     existing.lastTick=tick;
-    return delivered(previous);
+    return deliverImpulseObservation(state, entity, before, after, provenance, tick, kind, previous);
   }
   pruneEvidence(state, tick);
   if (j.roots.size + (j.pendingRootTicks?.size || 0) >= EVIDENCE_LIMITS.episodes) { j.withheld++; return null; }
@@ -169,7 +170,7 @@ export function observeAppliedImpulse(entity, before, after, provenance, tick, k
   node(j, root, { kind, tick, entityId: entity.id, lifeId: life.id, pos: point(entity.pos), before: point(before), after: point(after), dv: point(dv) });
   j.roots.set(root.id, root);
   j.bodies.set(life.id, { rootId: root.id, lastTick: tick, edges: 0, useful: point(dv), other: { x: 0, z: 0 },origin:{pos:point(entity.pos),before:point(before),tick} });
-  return delivered(root);
+  return deliverImpulseObservation(state, entity, before, after, provenance, tick, kind, root);
 }
 
 export function observeConstraint(attachment, before, after, tick, state = activeState) {
@@ -220,7 +221,12 @@ export function observeReleaseGrade(targetId, grade, tick, state = activeState) 
     if (root?.release?.id === c.release.id) root.release.grade = grade;
   }
 }
-export function contactKey(tick, a, b) { return `${tick}|${[idKey(a), idKey(b)].sort().join('|')}`; }
+export function contactKey(tick, a, b) {
+  const prefix = `${tick}|`;
+  const ak = idKey(a), bk = idKey(b);
+  // Both keys are strings; relational order matches the former default sort.
+  return ak <= bk ? prefix + ak + '|' + bk : prefix + bk + '|' + ak;
+}
 export function observeContact(a, b, contact, state = activeState) {
   const j = journalFor(state);
   if (!j || state.entities?.get(a.id)!==a || state.entities?.get(b.id)!==b || !contact.beforeA || !contact.beforeB) return;
@@ -399,12 +405,31 @@ export function evidenceForConsequence(receipt, state = activeState) {
 }
 export function pruneEvidence(state, tick, livesSweepEvery = 1) {
   const j = journalFor(state); if (!j) return;
-  for (const [id,r] of j.roots) if (tick-r.tick > 480 || tick < r.tick) j.roots.delete(id);
-  for (const [id,savedTick] of j.pendingRootTicks || []) if (tick-savedTick > 480 || tick < savedTick) j.pendingRootTicks.delete(id);
-  for (const [id,b] of j.bodies) if (!j.roots.has(b.rootId)) j.bodies.delete(id);
-  for (const [id,c] of j.contacts) if (tick-c.tick > 180) j.contacts.delete(id);
-  for (const [id,c] of j.constraints) if (!c.attached && tick-c.lastTick > 480) j.constraints.delete(id);
-  if (j.bridles) for (const [id,b] of j.bridles) if (tick-b.startTick > EVIDENCE_LIMITS.horizon || tick < b.startTick) j.bridles.delete(id);
+  // Key iteration avoids allocating one [key, value] pair for every retained record.
+  for (const id of j.roots.keys()) {
+    const r = j.roots.get(id);
+    if (tick-r.tick > 480 || tick < r.tick) j.roots.delete(id);
+  }
+  if (j.pendingRootTicks) for (const id of j.pendingRootTicks.keys()) {
+    const savedTick = j.pendingRootTicks.get(id);
+    if (tick-savedTick > 480 || tick < savedTick) j.pendingRootTicks.delete(id);
+  }
+  for (const id of j.bodies.keys()) {
+    const b = j.bodies.get(id);
+    if (!j.roots.has(b.rootId)) j.bodies.delete(id);
+  }
+  for (const id of j.contacts.keys()) {
+    const c = j.contacts.get(id);
+    if (tick-c.tick > 180) j.contacts.delete(id);
+  }
+  for (const id of j.constraints.keys()) {
+    const c = j.constraints.get(id);
+    if (!c.attached && tick-c.lastTick > 480) j.constraints.delete(id);
+  }
+  if (j.bridles) for (const id of j.bridles.keys()) {
+    const b = j.bridles.get(id);
+    if (tick-b.startTick > EVIDENCE_LIMITS.horizon || tick < b.startTick) j.bridles.delete(id);
+  }
   // `lives` is the one unbounded scan here — a long fight accrues a record per body that ever
   // entered an observation, and the sweep re-reads every one of those entity ids per tick
   // (PQ-210.01 Crucible CPU profile). The per-tick caller may sweep it on a cadence instead:
@@ -412,7 +437,8 @@ export function pruneEvidence(state, tick, livesSweepEvery = 1) {
   // invisible to every read (bodyLife rebinds through its identity check), and the serialize
   // path prunes with the default cadence 1 before it reads, so saves are byte-identical.
   if (livesSweepEvery <= 1 || tick % livesSweepEvery === 0) {
-    for (const [id,l] of j.lives) {
+    for (const id of j.lives.keys()) {
+      const l = j.lives.get(id);
       if (state.entities?.get?.(l.entity.id)!==l.entity && !j.bodies.has(l.id)) {
         j.lives.delete(id);
         if (j.livesByEntity) j.livesByEntity.delete(l.entity);
