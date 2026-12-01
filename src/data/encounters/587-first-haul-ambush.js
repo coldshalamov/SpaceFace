@@ -32,9 +32,10 @@ export default defineEncounter(trigger, {
   squad: {
     // Only throw-class hulls: every attacker is itself ammunition for the lesson. No heavy anchor,
     // no detonator, no reinforcement package — the starter hull can survive mistakes while the
-    // correct mass answer remains visibly decisive.
+    // correct mass answer remains visibly decisive. Three or four attackers keep the road's lesson
+    // readable (R19: a few distinct kinds, not a crowd) while still reading as a pack.
     archetypes: ['wasp_swarmer'],
-    size: [2, 3],
+    size: [3, 4],
     doctrine: 'scavenger',
     formation: 'wedge',
     terrain: 'lee',
@@ -42,4 +43,13 @@ export default defineEncounter(trigger, {
   bark: 'first_haul_ambush_tele',
   motive: 'sealed_freight_opportunism',
   engagementTrigger: 'lane_shadow_spring',
+  // The road teaches the throw: the lane shadow's loose rock is the ammunition the run sheet
+  // promises. terrainAnchors arms the field rocks already there and fills any shortfall with
+  // light throwable bodies (mass 220, the same weight as the opening lesson rock). The cover
+  // monoliths stay cover: only rocks at or below maxRadius are armed as ammunition.
+  teaching: {
+    armLooseRocksWithinWU: 250,
+    armLooseRocksMaxRadius: 18,
+    throwableRocks: { min: 3, radiusWU: 220, size: [8, 10], mass: 220 },
+  },
 });

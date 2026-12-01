@@ -1961,6 +1961,7 @@ export const encounterDirector = {
       sectorId: live.sectorId, zoneId: live.zoneId, zoneName: live.zoneName,
       pos: live.anchor ? { x: live.anchor.x, z: live.anchor.z } : null,
       relocated: item.relocated === true,
+      teaching: shape.teaching || null,
       causality: { ...live.causality },
     });
     const script = encounterScriptFor(live);

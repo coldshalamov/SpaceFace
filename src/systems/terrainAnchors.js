@@ -23,7 +23,7 @@ import { SWARM_FLOOR_APRON_WU, SWARM_FLOOR_CRATE_RADIUS, swarmFloorPlanFor } fro
 import { Masks } from '../core/entity.js';
 import { bumpCollidesFlipEpoch, indexedTypeScan } from '../world/livingWorldViews.js';
 import { swarmPlacementIsClear } from './swarmSafety.js';
-import { markFieldRockAtRest } from './spawnClearance.js';
+import { markFieldRockAtRest, findClearSpawnPoint } from './spawnClearance.js';
 import {
   PALLAS_REEF_MINES,
   PALLAS_REEF_MINE_BODY,
@@ -192,7 +192,10 @@ export const terrainAnchors = {
         }
       }
     });
-    if (present >= required) return;
+    if (present >= required) {
+      this._armTeachingThrowables(payload, Number.isFinite(state.simTime) ? state.simTime : 0);
+      return;
+    }
 
     const want = (arcade ? required : Math.min(ANCHOR_MAX, ANCHOR_MIN + 1)) - present;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
@@ -290,6 +293,7 @@ export const terrainAnchors = {
       spawnAnchor(dx, dz, size, i, openingLane);
       placed++;
     }
+    this._armTeachingThrowables(payload, now);
     // NXI-076 — replenishment is explained only when a real replacement is admitted: adopting
     // surviving in-bubble anchors is ownership bookkeeping, not new geometry, so the receipt
     // fires on `spawned > 0` alone and carries how much was already standing.
@@ -299,6 +303,95 @@ export const terrainAnchors = {
         kind: payload.kind || null,
         spawned,
         alreadyPresent: present,
+      });
+    }
+  },
+
+  /**
+   * Teaching pockets: a shape may ask for loose rock ammunition in its own shadow. The field
+   * rocks already in reach are armed as throwable (they were always the picture's mass; the
+   * throw verb simply never offered on them), and a light authored pocket fills any shortfall so
+   * the lesson does not depend on which field rocks streamed in. Cover monoliths stay cover.
+   */
+  _armTeachingThrowables(payload, now) {
+    const teaching = payload && payload.teaching;
+    if (!teaching || !this.state || !payload.pos) return;
+    const radiusWU = Number(teaching.armLooseRocksWithinWU);
+    if (!(radiusWU > 0)) return;
+    const maxRadius = Number(teaching.armLooseRocksMaxRadius) || 18;
+    const pos = payload.pos;
+    let throwable = 0;
+    for (const entity of indexedTypeScan(this.state, 'asteroids')) {
+      if (!entity || entity.alive === false || !entity.pos) continue;
+      if (!(Number.isFinite(entity.radius) && entity.radius <= maxRadius)) continue;
+      const dx = entity.pos.x - pos.x;
+      const dz = entity.pos.z - pos.z;
+      if (dx * dx + dz * dz > radiusWU * radiusWU) continue;
+      if (!entity.data) entity.data = {};
+      if (entity.data.throwable !== true) entity.data.throwable = true;
+      throwable += 1;
+    }
+    const pocket = teaching.throwableRocks;
+    if (!pocket || !this.helpers || typeof this.helpers.spawnEntity !== 'function') return;
+    const min = Math.max(0, Math.round(Number(pocket.min) || 0));
+    if (throwable >= min) return;
+    const want = min - throwable;
+    const radius = Number(pocket.radiusWU) || 200;
+    const sizes = Array.isArray(pocket.size) ? pocket.size : [8, 10];
+    const mass = Number(pocket.mass) || 220;
+    const ownership = sectorOwnershipFor(pos);
+    let spawned = 0;
+    for (let i = 0; i < want; i++) {
+      const ang = (Math.PI * 2 * i) / want + this._rng() * 0.6;
+      const dist = radius * (0.65 + this._rng() * 0.35);
+      const size = sizes[0] + this._rng() * Math.max(0, (sizes[1] || sizes[0]) - sizes[0]);
+      const collider = asteroidColliderRadius(ANCHOR_TYPE_ID, size);
+      const seat = findClearSpawnPoint(this.state, {
+        x: pos.x + Math.cos(ang) * dist,
+        z: pos.z + Math.sin(ang) * dist,
+        radius: collider,
+        rng: this._rng,
+        attempts: 20,
+      });
+      if (!seat) continue;
+      const oreHP = Math.round(360 + size * 14);
+      const data = {
+        typeId: ANCHOR_TYPE_ID,
+        tier: 0,
+        tierCap: 0,
+        oreHP,
+        oreHPMax: oreHP,
+        yieldU: Math.round(6 + size * 0.4),
+        size,
+        throwable: true,
+        isChunk: true,
+        terrainAnchor: true,
+        terrainAnchorEncounterIds: payload.encounterId ? [payload.encounterId] : [],
+        despawnAt: now + ANCHOR_TTL_S,
+        ...ownership.dataExtras,
+      };
+      markFieldRockAtRest(this.helpers.spawnEntity({
+        type: 'asteroid',
+        homeSectorId: ownership.homeSectorId,
+        pos: { x: seat.x, z: seat.z },
+        vel: { x: 0, z: 0 },
+        radius: size,
+        physicsBody: { radius: collider, mass },
+        mass,
+        angVel: (this._rng() - 0.5) * 0.08,
+        hull: oreHP,
+        hullMax: oreHP,
+        collides: true,
+        data,
+      }), { simTime: now });
+      spawned += 1;
+    }
+    if (spawned > 0 && this.bus && typeof this.bus.emit === 'function') {
+      this.bus.emit('terrainAnchors:replenished', {
+        encounterId: payload.encounterId || null,
+        kind: payload.kind || null,
+        spawned,
+        alreadyPresent: throwable,
       });
     }
   },

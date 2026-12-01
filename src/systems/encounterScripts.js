@@ -495,8 +495,15 @@ function ambushOpening(live) {
 
 function sayAmbushOpen(d, live) {
   const text = live.shape && live.shape.claimVictim ? ambushOpening(live) : null;
-  if (text) d.say(live, 'alert', text, null, { literal: true, primary: true });
-  else d.say(live, 'bark', 'ambush_tele', null, { primary: true });
+  if (text) { d.say(live, 'alert', text, null, { literal: true, primary: true }); return; }
+  // An authored bark is the encounter's own voice: the first haul's "Light hulls are mass" is
+  // the road's lesson, not the generic lane warning. Only fall back when the authored id has no
+  // line in the bark table, so a shape can never go silent.
+  const authored = live.shape && typeof live.shape.bark === 'string' ? live.shape.bark : '';
+  const authoredText = authored && authored !== 'ambush_tele'
+    ? barkText(authored, live.vars, live.id)
+    : '';
+  d.say(live, 'bark', authoredText ? authored : 'ambush_tele', null, { primary: true });
 }
 
 function claimHostilesLeft(d, live) {

@@ -722,6 +722,11 @@ export const travelLanes = {
     this._applyClaimSlingRings(dt, state, player);
     this._applyDisruption(state, disrupted);
     this._armAmbushApproach(state, player, authoredFix);
+    // The first-haul lane is a second authored string; it owes the same approach tell. Without
+    // this the teaching trap springs with no warning and its squad gets no decode runway.
+    if (firstHaulFix.inLane) {
+      this._armAmbushApproach(state, player, firstHaulFix, this.firstHaulLane, this.firstHaulGeometry);
+    }
     if (authoredDisrupted) this._requestAmbush(state, authoredFix.segment);
     if (firstHaulDisrupted) {
       this._requestAmbush(state, firstHaulFix.segment, this.firstHaulLane, this.firstHaulGeometry);
@@ -1202,10 +1207,8 @@ export const travelLanes = {
    * and this is the only positional lead that exists ahead of the segment boundary.
    * `_ambushArmAt` caps one emit per LANE_AMBUSH_REARM_S per (lane, segment).
    */
-  _armAmbushApproach(state, player, fix) {
+  _armAmbushApproach(state, player, fix, lane = this.lane, geometry = this.geometry) {
     if (!fix || !fix.inLane || !player || !player.pos) return;
-    const geometry = this.geometry;
-    const lane = this.lane;
     if (!geometry || !lane || !lane.ambushShapeId) return;
     const now = Math.max(0, finite(state && state.simTime, 0));
     const armedAt = this._ambushArmAt || (this._ambushArmAt = new Map());

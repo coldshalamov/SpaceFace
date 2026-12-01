@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 
 import { travelLanes } from '../src/systems/travelLanes.js';
 import { onboarding } from '../src/systems/onboarding.js';
-import { TRAVEL_FLAGS } from '../src/data/featureFlags.js';
+import { terrainAnchors } from '../src/systems/terrainAnchors.js';
+import { ENCOUNTER_SCRIPTS } from '../src/systems/encounterScripts.js';
+import { TRAVEL_FLAGS, MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { LANE_HELIOS_CERES, buildLaneGeometry } from '../src/data/travelLaneRoutes.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { ENCOUNTERS } from '../src/data/encounters/index.generated.js';
 import { planAuthoredEncounterItem } from '../src/data/encounters/planning.js';
 import { sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
+import { hash32, mulberry32 } from '../src/core/rng.js';
 
 const GEOMETRY = buildLaneGeometry(LANE_HELIOS_CERES);
 const DEAD = GEOMETRY.segments.find((segment) => segment.disrupted);
@@ -103,6 +106,38 @@ test('the first freight lane dead segment requests the small mass-lesson ambush 
   });
 });
 
+test('the first freight lane arms its ambush approach before the dead segment', () => {
+  withTravelFlags(() => {
+    // Segment 0, 1100 WU along the lane: inside the corridor, 1460 WU short of the dead
+    // segment's midpoint. The generic lane arm radius (2400) covers it; the first haul lane must
+    // publish the same approach tell or the squad's decode gets no runway on the ordinary road.
+    const along = 1100;
+    const at = {
+      x: GEOMETRY.from.x + GEOMETRY.axis.x * along,
+      z: GEOMETRY.from.z + GEOMETRY.axis.z * along,
+    };
+    const state = laneState(at);
+    const bus = makeBus();
+    const sys = Object.create(travelLanes);
+    sys.init({
+      state,
+      bus,
+      helpers: { spawnEntity(spec) { return { id: 99, ...spec, pos: { ...spec.pos } }; } },
+      registry: { get() { return null; } },
+    });
+
+    sys.update(1 / 60, state);
+
+    const armed = bus.events.filter((event) => event.name === 'lane:ambushArmed');
+    assert.equal(armed.length, 1, 'the first haul lane publishes one approach arm');
+    assert.equal(armed[0].payload.laneId, 'lane_helios_ceres');
+    assert.equal(armed[0].payload.shapeId, 'first_haul_ambush');
+    assert.equal(armed[0].payload.zoneType, 'ambush_lane');
+    assert.deepEqual(armed[0].payload.anchor, { x: DEAD.midpoint.x, z: DEAD.midpoint.z });
+    assert.ok(armed[0].payload.zoneRadius > 0);
+  });
+});
+
 test('the dead segment is anchored inside Helios beside real asteroid mass', () => {
   assert.equal(sectorMembershipAtGlobal(DEAD.midpoint), 'sector_helios_prime');
   const helios = SECTORS.find((sector) => sector.id === 'sector_helios_prime');
@@ -113,7 +148,7 @@ test('the dead segment is anchored inside Helios beside real asteroid mass', () 
     `rock mass is at the ambush anchor (${dist.toFixed(1)} WU)`);
 });
 
-test('the authored plan is two or three light wasps at the lane anchor, never a heavy anchor hull', () => {
+test('the authored plan is three or four light wasps at the lane anchor, never a heavy anchor hull', () => {
   const payload = {
     shapeId: 'first_haul_ambush',
     encounterId: 'lane_ambush_lane_helios_ceres_1',
@@ -134,7 +169,8 @@ test('the authored plan is two or three light wasps at the lane anchor, never a 
     encounters: ENCOUNTERS,
   });
   assert.ok(planned && planned.item, 'the authored request resolves to a spawnable plan');
-  assert.ok(planned.item.ships.length >= 2 && planned.item.ships.length <= 3);
+  assert.ok(planned.item.ships.length >= 3 && planned.item.ships.length <= 4,
+    "the first-haul teaching fight fields at least three attackers so the road's lesson reads");
   assert.ok(planned.item.ships.every((ship) => ship.archetype === 'wasp_swarmer'));
   assert.ok(planned.item.ships.every((ship) => ship.level <= 3), 'starter-fight levels stay light');
   assert.equal(planned.item.terrain, 'lee');
@@ -184,6 +220,131 @@ function fakeDom() {
   }
   return new FakeDocument();
 }
+
+test('the first haul speaks its own teaching line, not the generic ambush bark', () => {
+  const said = [];
+  const live = {
+    id: 'lane_ambush_lane_helios_ceres_1',
+    shapeId: 'first_haul_ambush',
+    shape: {
+      id: 'first_haul_ambush',
+      bark: 'first_haul_ambush_tele',
+      springBark: null,
+      claimVictim: null,
+      shape: { situation: 'ambush', place: ['ambush_lane'], twist: 'none', actor: 'faction_reach' },
+    },
+    plan: { ships: [{ archetype: 'wasp_swarmer', pos: { x: 0, z: 0 } }], zoneType: 'ambush_lane' },
+    data: {},
+    vars: {},
+    phase: 'offer',
+    ids: [],
+    roles: {},
+    factionId: 'faction_reach',
+    lastBarkAt: -999,
+    primarySaid: false,
+    deadlineAt: 0,
+  };
+  const d = {
+    now: () => 10,
+    spawnShips: () => [1],
+    setPassive: () => {},
+    say: (l, channel, bark, vars, o) => { said.push({ channel, bark, primary: !!(o && o.primary) }); return true; },
+    aliveCount: () => 1,
+    minDist2ToSquad: () => 0,
+    playerNearZone: () => false,
+    emit: () => {},
+    stream: () => mulberry32(1),
+  };
+  const state = {
+    simTime: 10,
+    entities: new Map(),
+    player: { id: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } },
+    meta: { seed: 1 },
+    encounterDirector: {},
+  };
+  ENCOUNTER_SCRIPTS.ambush.fire(d, live, state);
+  assert.equal(said.length, 1, 'the telegraph says one primary line');
+  assert.equal(said[0].bark, 'first_haul_ambush_tele',
+    'the first haul uses the line authored for it ("Light hulls are mass"), not the generic lane bark');
+  assert.equal(said[0].primary, true);
+
+  // A shape whose authored bark id has no line must still speak the generic ambush bark, not go
+  // silent. This is the guard the first-haul fix needs: the bark table is not a guarantee.
+  said.length = 0;
+  const unresolved = { ...live, primarySaid: false, lastBarkAt: -999,
+    shape: { ...live.shape, bark: 'attack' } };
+  ENCOUNTER_SCRIPTS.ambush.fire(d, unresolved, state);
+  assert.equal(said.length, 1);
+  assert.equal(said[0].bark, 'ambush_tele', 'an unresolvable authored bark falls back to the lane bark');
+});
+
+test('the first haul furnishes three throwable loose rocks in the lane shadow', () => {
+  const bus = makeBus();
+  const entities = new Map();
+  const entityList = [];
+  let nextId = 100;
+  const spawnEntity = (spec) => {
+    const ent = {
+      id: nextId++,
+      type: spec.type,
+      pos: { ...spec.pos },
+      vel: { x: 0, z: 0 },
+      radius: spec.radius,
+      mass: spec.mass,
+      hull: spec.hull,
+      hullMax: spec.hullMax,
+      collides: true,
+      data: { ...(spec.data || {}) },
+      physicsBody: spec.physicsBody ? { ...spec.physicsBody } : undefined,
+    };
+    entities.set(ent.id, ent);
+    entityList.push(ent);
+    return ent;
+  };
+  // One real field rock already in the shadow: the fix must arm it, not ignore it.
+  const existing = spawnEntity({
+    type: 'asteroid', pos: { x: 60, z: 20 }, radius: 6.5, mass: 460,
+    hull: 400, hullMax: 400, data: { typeId: 'ast_common_rock', size: 6.5, fieldId: 'f_helios_gate_shadow' },
+  });
+  const state = {
+    simTime: 100,
+    meta: { seed: 4242 },
+    entities,
+    entityList,
+    world: { currentSectorId: 'sector_helios_prime' },
+  };
+  const system = Object.create(terrainAnchors);
+  system.init({ state, bus, helpers: { spawnEntity, hash32, mulberry32 }, registry: { get: () => null } });
+  const priorEnabled = MASSLINE2_FLAGS.enabled;
+  const priorAnchors = MASSLINE2_FLAGS.terrainAnchors;
+  MASSLINE2_FLAGS.enabled = true;
+  MASSLINE2_FLAGS.terrainAnchors = true;
+  try {
+    system._onTelegraph({
+      encounterId: 'lane_ambush_lane_helios_ceres_1',
+      kind: 'first_haul_ambush',
+      pos: { x: 0, z: 0 },
+      zoneRadius: 512,
+      teaching: {
+        armLooseRocksWithinWU: 250,
+        throwableRocks: { min: 3, radiusWU: 220, size: [8, 10], mass: 220 },
+      },
+    });
+    const inReach = entityList.filter((e) => e.type === 'asteroid'
+      && Math.hypot(e.pos.x, e.pos.z) <= 250);
+    const throwable = inReach.filter((e) => e.data && e.data.throwable === true);
+    assert.ok(throwable.length >= 3,
+      `the fight must offer at least three throwable rocks in reach (found ${throwable.length})`);
+    assert.ok(existing.data.throwable === true, 'an existing field rock in the shadow is armed as ammunition');
+    const pocketRocks = throwable.filter((e) => e !== existing);
+    assert.ok(pocketRocks.length >= 2, 'the shortfall is filled with authored loose rocks');
+    assert.ok(pocketRocks.every((e) => !(e.mass > 300)), 'the pocket is light enough to throw, not another cover anchor');
+  } finally {
+    MASSLINE2_FLAGS.enabled = priorEnabled;
+    MASSLINE2_FLAGS.terrainAnchors = priorAnchors;
+    system.destroy();
+  }
+});
 
 test('the ambush telegraph teaches the mass answer once and persists it in player hints', () => {
   const previousDocument = globalThis.document;
