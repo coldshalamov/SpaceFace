@@ -437,6 +437,12 @@ export function spawnImpactStructuralBeats({
   const radius = Math.max(0.05, rec.radiusWU);
   const serial = rec.serial | 0;
   const y = Number.isFinite(ly) ? ly : 0;
+  // Ship breakup plates and shards inherit the dying hull's travel momentum so debris
+  // sweeps visibly downrange instead of stopping dead at the kill point. Keyed solely off
+  // rec.vx/vz (never nx/nz) so E2 unsigned normal-flip invariance holds verbatim.
+  const carryMomentum = rec.eventClass === 'breakup' && rec.hasVelocity;
+  const carryVx = carryMomentum ? rec.vx * 0.78 : 0;
+  const carryVz = carryMomentum ? rec.vz * 0.78 : 0;
   let spawned = 0;
 
   for (let b = 0; b < beats.length; b++) {
@@ -446,6 +452,7 @@ export function spawnImpactStructuralBeats({
       const ctx = {
         row, k, n: row.count, radius, serial, beatIndex: b,
         nx, nz, tx, tz, normalAngle, outAngle, bodyAngle, reduced,
+        carryVx, carryVz,
         // Last line of defence for E2. The grammar already substitutes symmetric layouts for an
         // unsigned axis; the pose code refuses to aim one even if a caller hands it a sheet that
         // slipped through, because this is the step that actually writes a direction.
@@ -712,8 +719,11 @@ function poseSolid(spec, ctx) {
     }
   }
 
-  spec.vx = Math.cos(angle) * speed;
-  spec.vz = Math.sin(angle) * speed;
+  spec.vx = Math.cos(angle) * speed + (ctx.carryVx || 0);
+  spec.vz = Math.sin(angle) * speed + (ctx.carryVz || 0);
+  if (ctx.carryVx || ctx.carryVz) {
+    spec.drag = Math.min(spec.drag, 0.72);
+  }
   spec.vy = (reduced ? 0.4 : 1) * (0.6 + j1 * 1.8);
   spec.angle = angle;
 }

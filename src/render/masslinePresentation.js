@@ -441,7 +441,7 @@ export function resolveTumbleBodyLanguage(input = {}, out = {}) {
   // While control is lost (in + over), the helm is dead: opposing RCS thrusters fire in
   // phase 3 (out/recovery), never as random noise during free tumble.
   const rcsThrash = 0;
-  const motionTrail = mode === 'tumbling' ? clamp01((currentSpeed - 26) / 140) : 0;
+  const motionTrail = mode === 'tumbling' ? clamp01((currentSpeed - 16) / 115) : 0;
   const muzzleScatter = mode === 'tumbling' ? clamp01(0.4 + spinNorm * 0.6) : 0.15 * spinNorm;
 
   out.mode = mode;

@@ -6283,9 +6283,6 @@ export const vfx = {
       ? presentation.position
       : this._posFrom(p, p && p.id);
     if (!pos) return false;
-    // A ship's death also gets the kit's blast grammar (shock front, sparks, chips, soot); the phased
-    // explosion keeps its fireball and owns the light.
-    if (p && p.type === 'ship') this._ensurePowerFx()?.bomb(pos.x, pos.z, Number.isFinite(radiusOverride) ? radiusOverride : (p.radius || 12), p.id, { light: false, cast: false });
     const direction = presentation && Object.hasOwn(presentation, 'direction')
       ? presentation.direction
       : p && (p.direction || p.vel || p.approach) || null;
@@ -6295,6 +6292,16 @@ export const vfx = {
     const targetVelocity = presentation && Object.hasOwn(presentation, 'targetVelocity')
       ? presentation.targetVelocity
       : p && (p.targetVelocity || p.vel) || null;
+    // A ship's death also gets the kit's blast grammar (shock front, sparks, chips, soot); the phased
+    // explosion keeps its fireball and owns the light. Forward velocity so plumes carry momentum.
+    if (p && p.type === 'ship') {
+      this._ensurePowerFx()?.bomb(
+        pos.x, pos.z,
+        Number.isFinite(radiusOverride) ? radiusOverride : (p.radius || 12),
+        p.id,
+        { light: false, cast: false, velocity: targetVelocity },
+      );
+    }
     const admission = deriveVfxAdmissionMetadata(p || {}, this.state);
     const radius = Number.isFinite(radiusOverride)
       ? Math.max(2, radiusOverride)
@@ -6381,6 +6388,49 @@ export const vfx = {
         );
       } finally {
         this._suppressBreakupGas = false;
+      }
+    } else if (classId === 'small' && p && p.type === 'ship'
+      && !krakenPieces && !mineralSource && sourceMaterial !== 'fuel'
+      && this._arcadeStructural && this._arcadeStructural.shards) {
+      // Compact lit 3D hull shards for light craft kills (Wasps/scouts) carrying ship momentum
+      // downrange without enlarging the flash or altering medium/capital breakup composition.
+      const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
+      const spec = this._smallKillShardSpec || (this._smallKillShardSpec = {
+        priority: 0.78, life: 1.05, delay: 0,
+        x: 0, y: 0.9, z: 0, vx: 0, vy: 4, vz: 0,
+        drag: 0.65, gravity: -11,
+        angle: 0, angularVelocity: 8, pitch: 0, pitchVelocity: 7, roll: 0, rollVelocity: 7,
+        length0: 1.8, length1: 1.8, width0: 1.0, width1: 1.0,
+        minWidthPixels: 2.5, minLengthPixels: 3.6,
+        intensity: 1, color: 0xffd28e, endColor: 0x4b433d,
+      });
+      const baseSeed = mixArcadeVictimId(p.id);
+      const shardCount = this._isReduced() ? 2 : 4;
+      const baseDir = req.hasDir ? Math.atan2(req.dirZ, req.dirX) : (baseSeed % 628) * 0.01;
+      const pieceLen = Math.max(1.4, Math.min(3.2, radius * 0.28));
+      for (let k = 0; k < shardCount; k++) {
+        const spread = ((k + 0.5) / shardCount) * Math.PI * 2 + ((baseSeed >>> (k * 3)) & 7) * 0.14;
+        const a = baseDir + spread;
+        const sp = 24 + (((baseSeed >>> (k * 4 + 1)) & 15) / 15) * 42;
+        spec.priority = Math.max(0.72, admission.admissionPriority);
+        spec.life = 0.85 + (((baseSeed >>> (k * 2)) & 7) / 7) * 0.55;
+        spec.x = local.x + Math.cos(a) * radius * 0.22;
+        spec.y = 0.9 + (k % 2) * 0.5;
+        spec.z = local.z + Math.sin(a) * radius * 0.22;
+        spec.vx = req.velX * 0.82 + Math.cos(a) * sp;
+        spec.vy = 3.2 + (k % 3) * 1.6;
+        spec.vz = req.velZ * 0.82 + Math.sin(a) * sp;
+        spec.angle = a;
+        spec.angularVelocity = (k % 2 ? 1 : -1) * (7.5 + k * 1.4);
+        spec.pitch = a * 0.6;
+        spec.pitchVelocity = (k % 2 ? -1 : 1) * 7.2;
+        spec.roll = a * 0.4;
+        spec.rollVelocity = (k % 2 ? 1 : -1) * 6.8;
+        spec.length0 = pieceLen * (0.85 + (k % 2) * 0.3);
+        spec.length1 = spec.length0;
+        spec.width0 = spec.length0 * 0.55;
+        spec.width1 = spec.width0;
+        this._arcadeStructural.shards.spawn(spec);
       }
     }
     if (this._weaponPresenter && this._weaponPresenter.quarks) {
@@ -8340,11 +8390,11 @@ export const vfx = {
     const accessibility = resolveVfxAccessibilityProfile(state && state.settings);
     const geometry = writeMasslineSwingTraceGeometry(st.scratch, trace, {
       nowS: this._t,
-      lifeS: MASSLINE_SWING_TRACE_LIFE_S,
+      lifeS: Math.min(MASSLINE_SWING_TRACE_LIFE_S, 0.95),
       fade: trace.fade * accessibility.flashOpacityScale,
       y: 1.35,
-      width: 2.6,
-      brightness: 0.4,
+      width: 1.45,
+      brightness: 0.34,
     });
     if (!(geometry.indexCount > 0)) {
       if (st.mesh.visible) {
@@ -9796,9 +9846,10 @@ export const vfx = {
       const wl = Math.min(1, Math.max(cable.loadSmooth, cable.strainSmooth));
       w.ax = ax; w.az = az; w.bx = bx; w.bz = bz;
       // Cyan stays cyan; a working line warms the arc toward its load colour.
+      // Tight, load-driven opacity keeps the crackle hugging the core without blanketing targets.
       const warm = Math.max(0, (wl - 0.45) / 0.55);
-      w.r = 1 + warm * 0.6; w.g = 1 - warm * 0.35; w.b = 1 - warm * 0.7;
-      w.opacity = 0.35 + 0.65 * Math.max(wl, 0.25);
+      w.r = 0.85 + warm * 0.55; w.g = 0.96 - warm * 0.30; w.b = 1.0 - warm * 0.65;
+      w.opacity = (0.16 + 0.40 * wl) * cable.fade * masslineA11y.opacityScale;
       this._tetherWispLive = true;
     }
 
@@ -9953,11 +10004,10 @@ export const vfx = {
     updateEnergyMaterial(cable.mesh.material, ribbonFrame);
     updateEnergyMaterial(cable.glow.material, {
       ...ribbonFrame,
-      // Halo: wide and coloured. Its centre needs to clear the bright-pass threshold so the rope
-      // gets a real bloom skirt, but only its centre — push this higher and the sheath saturates
-      // across its whole width and the cable stops being a cable and becomes a plume.
+      // Halo: tight and coloured. Its centre clears the bright-pass threshold for a crisp bloom
+      // skirt around the white filament without swelling into a translucent sheet over the fight.
       intensity: cableRadiance.sheath * radiance * masslineA11y.radianceScale,
-      opacity: (0.24 + 0.20 * l + cable.reelGlow * 0.20 + visualWhip * 0.16 + lineVisual.heat * .20)
+      opacity: (0.18 + 0.16 * l + cable.reelGlow * 0.14 + visualWhip * 0.14 + lineVisual.heat * 0.18)
         * cable.fade * masslineA11y.opacityScale,
     });
     // Ferrules run on the same shader as the rope, so the load colour, the travelling pulse and the
@@ -10030,8 +10080,8 @@ export const vfx = {
     writeMasslineCollarSurface(cable.collars, cable.centerline, profile, 1.55);
     const isLargeAnchor = tr >= 18 || anchorEnt.type === 'station';
     const anchorScale = isLargeAnchor
-      ? Math.max(6.5, Math.min(28, tr * 0.24))
-      : Math.max(3.8, Math.min(18, tr * 0.16));
+      ? Math.max(4.5, Math.min(14, tr * 0.16))
+      : Math.max(3.2, Math.min(10.5, tr * 0.14));
     // The contact point breathes with load and shivers with strain, so the spot where the force is
     // actually applied is the second-loudest thing after the rope itself. It is the only attachment
     // marker now — no ring, so no lasso read (owner direction 2026-09-17).
@@ -11402,6 +11452,52 @@ export const vfx = {
     if (!p || p.victimId == null) return;
     const evMap = this.state && this.state.render && this.state.render.tumbleEvents;
     if (evMap) evMap.delete(p.victimId);
+    if (!this._scene || !this.state || p.victimId === this.state.playerId) return;
+    const poseEnt = representativeActorForId(this.state, p.victimId) || this._ent(p.victimId);
+    if (!poseEnt || !poseEnt.alive || !poseEnt.pos) return;
+    // Clear settle confirmation beat: brief stern drive relight + twin cold-gas trim vents so
+    // the player reads the exact moment a tumbled ship locks back onto its helm.
+    const pos = poseEnt.pos;
+    const vel = poseEnt.vel;
+    const r = Math.max(4, poseEnt.radius || 8);
+    const hullScale = Math.max(0.85, Math.min(2.4, r / 10));
+    const rot = Number(poseEnt.rot) || 0;
+    const cf = Math.cos(rot);
+    const sf = Math.sin(rot);
+    const rx = -sf;
+    const rz = cf;
+    const reduced = this._isReduced();
+    const vx = (vel && Number.isFinite(vel.x)) ? vel.x : 0;
+    const vz = (vel && Number.isFinite(vel.z)) ? vel.z : 0;
+    const sternX = pos.x - cf * r * 0.82;
+    const sternZ = pos.z - sf * r * 0.82;
+    this._spawnSprite(
+      SPR_FLASH, sternX, 0.55, sternZ,
+      0.13, 2.2 * hullScale, 5.2 * hullScale,
+      reduced ? 0.44 : 0.84, 0, '#d8f4ff',
+      vx * 0.35 - cf * 14, vz * 0.35 - sf * 14, 1.8, rot + Math.PI,
+    );
+    const jetLen = (reduced ? 6.0 : 10.5) * hullScale;
+    const jetW = (reduced ? 0.42 : 0.68) * hullScale;
+    this._spawnProjectileTrailStreak(
+      sternX - cf * jetLen * 0.45, 0.42, sternZ - sf * jetLen * 0.45,
+      0.16, jetW, jetLen,
+      reduced ? 0.45 : 0.88, '#9be8ff',
+      vx * 0.35 - cf * 44, vz * 0.35 - sf * 44,
+      -cf, -sf, 0.82,
+    );
+    if (!reduced) {
+      this._c0.set('#e8f7ff'); this._c1.set('#3b6078');
+      for (let side = -1; side <= 1; side += 2) {
+        this._spawnParticle(
+          pos.x + cf * r * 0.42 + rx * side * r * 0.42,
+          pos.z + sf * r * 0.42 + rz * side * r * 0.42,
+          vx * 0.4 + rx * side * 20, vz * 0.4 + rz * side * 20,
+          0.22, 1.5 * hullScale, 0.35 * hullScale,
+          this._c0, this._c1, 2.6, 0.5, 0.4,
+        );
+      }
+    }
   },
 
   _onShipDeathPop(p) {
@@ -15020,8 +15116,8 @@ export const vfx = {
       let angularPeriod = 0;
       if (angularActive) {
         const cadenceHz = recovering && plan.spawnThrash
-          ? Math.max(8, plan.thrashCadenceHz || 14)
-          : (plan.spawnMotionTrail ? 9 : 6);
+          ? Math.max(9, plan.thrashCadenceHz || 14)
+          : (plan.spawnMotionTrail ? 12 : 9);
         angularPeriod = 1 / cadenceHz;
         angularAge = (cd.get(e.id) || 0) + frameDt;
         if (angularAge >= angularPeriod) {
@@ -15118,16 +15214,14 @@ export const vfx = {
             ux * jetSpeed, uz * jetSpeed,
             ux, uz, 0.85,
           );
-          if (hullScale > 1.2) {
-            const roll = Math.atan2(uz, ux);
-            this._spawnSprite(
-              SPR_FLASH, px + ux * r * 0.14, 0.36, pz + uz * r * 0.14,
-              0.11 + power * 0.07,
-              (1.2 + power * 1.1) * hullScale, (2.6 + power * 2.4) * hullScale,
-              reduced ? 0.5 : 0.88, 0, '#dff4ff',
-              ux * 16 * hullScale, uz * 16 * hullScale, 3.0, roll,
-            );
-          }
+          const roll = Math.atan2(uz, ux);
+          this._spawnSprite(
+            SPR_FLASH, px + ux * r * 0.14, 0.52, pz + uz * r * 0.14,
+            0.11 + power * 0.07,
+            (1.35 + power * 1.1) * hullScale, (2.8 + power * 2.4) * hullScale,
+            reduced ? 0.50 : 0.92, 0, '#dff4ff',
+            ux * 16 * hullScale, uz * 16 * hullScale, 3.0, roll,
+          );
         };
         // Pair 1: bow-corner opposing cold-gas jet.
         emitOpposingJet(
@@ -15146,45 +15240,145 @@ export const vfx = {
           intensity * 0.92,
         );
       }
-      // TUMBLE-ANIM-1 phase 2 ("over"): faint translational motion trail along the flying
-      // bowling ball's trajectory when moving fast (no cartoon spin lines or pink blur blobs).
-      if (!recovering && !thrownActive && plan.spawnMotionTrail && vel) {
-        const tvx = vel.x || 0;
-        const tvz = vel.z || 0;
-        const tsp = Math.hypot(tvx, tvz);
-        if (tsp > 26) {
-          const ax = tvx / tsp;
-          const az = tvz / tsp;
-          const trailStr = plan.motionTrail;
-          const hullScale = Math.max(0.9, Math.min(2.2, r / 12));
-          const len = ((reduced ? 7 : 9) + trailStr * (reduced ? 8 : 15)) * hullScale;
-          const width = ((reduced ? 0.22 : 0.28) + trailStr * 0.22) * hullScale;
-          const opacity = reduced ? (0.10 + trailStr * 0.08) : (0.16 + trailStr * 0.14);
-          const cx = pos.x - ax * (r * 0.85 + len * 0.45);
-          const cz = pos.z - az * (r * 0.85 + len * 0.45);
+      // Translational bowling-ball motion wake while tumbling (readable at the 60-deg camera).
+      const tvx = vel ? (vel.x || 0) : 0;
+      const tvz = vel ? (vel.z || 0) : 0;
+      const tsp = Math.hypot(tvx, tvz);
+      const hullScale = Math.max(0.95, Math.min(2.3, r / 10));
+      const simT = Number(this.state && worldNowFor(this.state)) || 0;
+      const spinNorm = Math.min(1, Math.max(0, visualSpin / 4.5));
+      if (!recovering && !thrownActive && plan.spawnMotionTrail && tsp > 14) {
+        const ax = tvx / tsp;
+        const az = tvz / tsp;
+        const trailStr = plan.motionTrail;
+        const len = ((reduced ? 9 : 13) + trailStr * (reduced ? 10 : 22)) * hullScale;
+        const width = ((reduced ? 0.34 : 0.48) + trailStr * 0.42) * hullScale;
+        const opacity = reduced ? (0.18 + trailStr * 0.14) : (0.36 + trailStr * 0.28);
+        const cx = pos.x - ax * (r * 0.78 + len * 0.45);
+        const cz = pos.z - az * (r * 0.78 + len * 0.45);
+        this._spawnProjectileTrailStreak(
+          cx, 0.28, cz,
+          0.18 + trailStr * 0.10,
+          width, len, opacity,
+          '#d8eeff',
+          tvx * 0.28, tvz * 0.28,
+          ax, az, 0.68,
+        );
+      }
+      // Short tangential spin smear off the flipping nose/tail extremity + centrifugal sparks
+      // so end-over-end rotation reads immediately across consecutive gameplay frames.
+      if (!recovering && !thrownActive && visualSpin > 0.75) {
+        const rot = Number(poseEnt.rot) || 0;
+        const cf = Math.cos(rot);
+        const sf = Math.sin(rot);
+        const pitchNow = Number.isFinite(poseEnt.pitch)
+          ? poseEnt.pitch
+          : (tumble && Number.isFinite(tumble.flipAngle) ? tumble.flipAngle : simT * visualSpin);
+        const flipSign = (tumble && tumble.flipSign < 0) ? -1 : 1;
+        const yawSign = (tumble && tumble.yawSign < 0) ? -1 : 1;
+        const cosPitch = Math.cos(pitchNow);
+        const endSign = cosPitch >= 0 ? 1 : -1;
+        const reach = r * (0.48 + 0.52 * Math.abs(cosPitch));
+        const tipX = pos.x + cf * endSign * reach;
+        const tipZ = pos.z + sf * endSign * reach;
+        // Tangential whip vector blends the end-over-end pitch sweep with lateral yaw spin.
+        const tangRawX = -sf * yawSign * endSign * 0.85 - cf * flipSign * Math.sin(pitchNow) * 0.55;
+        const tangRawZ = cf * yawSign * endSign * 0.85 - sf * flipSign * Math.sin(pitchNow) * 0.55;
+        const tangLen = Math.hypot(tangRawX, tangRawZ) || 1;
+        const tax = tangRawX / tangLen;
+        const taz = tangRawZ / tangLen;
+        const smearLen = ((reduced ? 3.4 : 4.8) + spinNorm * (reduced ? 3.8 : 7.6)) * hullScale;
+        const smearW = ((reduced ? 0.24 : 0.34) + spinNorm * 0.28) * hullScale;
+        this._spawnProjectileTrailStreak(
+          tipX - tax * smearLen * 0.25, 0.65, tipZ - taz * smearLen * 0.25,
+          reduced ? 0.08 : 0.11,
+          smearW, smearLen,
+          reduced ? 0.22 : (0.46 + spinNorm * 0.26),
+          '#ffdfb0',
+          tvx * 0.55 + tax * 18, tvz * 0.55 + taz * 18,
+          tax, taz, 0.72,
+        );
+        // Centrifugal sparks flung off the spinning hull edge (deterministic, zero Math.random).
+        if (!reduced) {
+          const sparkAngle = rot + pitchNow * 1.7 + (Number(e.id) || 0) * 1.13 + simT * 9.3;
+          const scos = Math.cos(sparkAngle);
+          const ssin = Math.sin(sparkAngle);
+          const sx = pos.x + scos * r * 0.62;
+          const sz = pos.z + ssin * r * 0.62;
+          const flingX = -ssin * yawSign * 0.82 + scos * 0.57;
+          const flingZ = scos * yawSign * 0.82 + ssin * 0.57;
+          const flingSpd = 34 + spinNorm * 42;
+          this._c0.set('#fff1c4'); this._c1.set('#d94a14');
+          this._spawnParticle(
+            sx, sz,
+            tvx * 0.65 + flingX * flingSpd, tvz * 0.65 + flingZ * flingSpd,
+            0.34 + spinNorm * 0.16, 1.85 * hullScale, 0.25,
+            this._c0, this._c1, 1.35, 0.92, 0.2,
+          );
+          const oppAngle = sparkAngle + 2.35;
+          const ocos = Math.cos(oppAngle);
+          const osin = Math.sin(oppAngle);
+          const ofX = -osin * yawSign * 0.82 + ocos * 0.57;
+          const ofZ = ocos * yawSign * 0.82 + osin * 0.57;
+          this._spawnParticle(
+            pos.x + ocos * r * 0.58, pos.z + osin * r * 0.58,
+            tvx * 0.65 + ofX * (flingSpd * 0.82), tvz * 0.65 + ofZ * (flingSpd * 0.82),
+            0.28 + spinNorm * 0.14, 1.45 * hullScale, 0.2,
+            this._c0, this._c1, 1.45, 0.85, 0.2,
+          );
           this._spawnProjectileTrailStreak(
-            cx, 0.12, cz,
-            0.14 + trailStr * 0.08,
-            width, len, opacity,
-            '#c8dff2',
-            tvx * 0.24, tvz * 0.24,
-            ax, az, 0.52,
+            sx, 0.72, sz,
+            0.14, 0.24 * hullScale, (4.8 + spinNorm * 3.2) * hullScale,
+            0.80, '#ffd38a',
+            tvx * 0.68 + flingX * (flingSpd * 1.15), tvz * 0.68 + flingZ * (flingSpd * 1.15),
+            flingX, flingZ, 0.68,
           );
         }
       }
-      // Subtle disabled-drive smoke wisp while tumbling (understated so the 3D hull flip
-      // silhouette remains the hero read; no cartoon spark spray on thrown-trail tests).
-      if (!recovering && !thrownActive && bodyHitEnabled() && vel) {
-        const tvx = vel.x || 0; const tvz = vel.z || 0;
-        const tsp = Math.hypot(tvx, tvz);
-        if (tsp > 8) {
-          const simT = Number(this.state && worldNowFor(this.state)) || 0;
-          const off = corkscrewOffset(e.id, simT, visualSpin || (tumble && tumble.spin), r * 0.65);
-          const px = -tvz / tsp; const pz = tvx / tsp;
-          const cx = pos.x + px * off; const cz = pos.z + pz * off;
-          this._c0.set('#9e978f'); this._c1.set('#282420');
-          this._spawnParticle(cx, cz, -tvx * 0.1, -tvz * 0.1, 0.52, 1.15, 2.8, this._c0, this._c1, 0.85, 0.45, 1.2);
-        }
+      // Real lit 3D tumbling metallic debris chips shed off the spin (all tumbling ships, zero alloc).
+      if (!recovering && !reduced && visualSpin > 0.8 && this._arcadeStructural && this._arcadeStructural.shards) {
+        const chipAngle = simT * (visualSpin * 2.1 + 5.7) + (Number(e.id) || 1) * 2.17;
+        const ccos = Math.cos(chipAngle);
+        const csin = Math.sin(chipAngle);
+        const chipX = pos.x + ccos * r * 0.55;
+        const chipZ = pos.z + csin * r * 0.55;
+        const local = this._toLocalXZ(chipX, chipZ, this._spawnLocalXZ);
+        const yawSign = (tumble && tumble.yawSign < 0) ? -1 : 1;
+        const throwX = -csin * yawSign * 0.78 + ccos * 0.62;
+        const throwZ = ccos * yawSign * 0.78 + csin * 0.62;
+        const throwSpd = 22 + spinNorm * 34;
+        const spec = this._tumbleShardSpec || (this._tumbleShardSpec = {
+          priority: 0.62, life: 0.85, delay: 0,
+          x: 0, y: 1.1, z: 0, vx: 0, vy: 3.5, vz: 0,
+          drag: 0.9, gravity: -12,
+          angle: 0, angularVelocity: 9, pitch: 0, pitchVelocity: 8, roll: 0, rollVelocity: 7,
+          length0: 1.5, length1: 1.5, width0: 0.85, width1: 0.85,
+          minWidthPixels: 2.2, minLengthPixels: 3.2,
+          intensity: 1, color: 0xffcf86, endColor: 0x524b45,
+        });
+        const chipLen = (1.15 + spinNorm * 0.75) * hullScale;
+        spec.life = 0.68 + spinNorm * 0.36;
+        spec.x = local.x; spec.y = 1.1; spec.z = local.z;
+        spec.vx = tvx * 0.72 + throwX * throwSpd;
+        spec.vy = 2.8 + spinNorm * 3.2;
+        spec.vz = tvz * 0.72 + throwZ * throwSpd;
+        spec.angle = chipAngle;
+        spec.angularVelocity = yawSign * (7.5 + spinNorm * 5.5);
+        spec.pitch = chipAngle * 0.7;
+        spec.pitchVelocity = 6.5 + spinNorm * 4.5;
+        spec.roll = chipAngle * 0.5;
+        spec.rollVelocity = -7.0 - spinNorm * 4.0;
+        spec.length0 = chipLen; spec.length1 = chipLen;
+        spec.width0 = chipLen * 0.58; spec.width1 = chipLen * 0.58;
+        this._arcadeStructural.shards.spawn(spec);
+      }
+      // Corkscrewing damaged-drive wisp while tumbling (suppressed on thrown-trail tests).
+      if (!recovering && !thrownActive && bodyHitEnabled() && tsp > 8) {
+        const off = corkscrewOffset(e.id, simT, visualSpin || (tumble && tumble.spin), r * 0.65);
+        const px = -tvz / tsp; const pz = tvx / tsp;
+        const cx = pos.x + px * off; const cz = pos.z + pz * off;
+        this._c0.set('#9e978f'); this._c1.set('#282420');
+        this._spawnParticle(cx, cz, tvx * 0.12, tvz * 0.12, 0.56, 1.45 * hullScale, 3.2 * hullScale, this._c0, this._c1, 0.85, 0.52, 1.1);
       }
     }
     // Bound map growth: drop ids for dead entities occasionally.
@@ -17020,10 +17214,14 @@ export const vfx = {
       const roll = Math.atan2(e[1] * dx + e[9] * dz, e[0] * dx + e[8] * dz);
       const len = Math.hypot(dx, dz);
       const crackle = (this._t * 14) % 1;
+      // Keep the plasma-arc crackle strictly inside the bow-to-hitch span and tight to the core
+      // filament so it never overshoots onto the player ship or blankets the target hull.
+      const spanLen = Math.max(8, len * 0.88);
+      const spanWidth = Math.min(11, 4.2 + len * 0.025);
       writeInstancedSpriteFields(
         this._spriteBatches, 'flipWisp',
-        (wisp.ax + wisp.bx) * 0.5, 2, (wisp.az + wisp.bz) * 0.5,
-        len * 1.25, len * 1.25, Math.min(46, 16 + len * 0.12),
+        (wisp.ax + wisp.bx) * 0.5, 1.75, (wisp.az + wisp.bz) * 0.5,
+        spanLen, spanLen, spanWidth,
         roll, wisp.r, wisp.g, wisp.b, wisp.opacity, crackle, 0, roll,
       );
       this._tetherWispPublished = true;
