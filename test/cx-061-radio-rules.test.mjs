@@ -331,6 +331,16 @@ test('the comms feed applies the same mode rule as the radio', () => {
     'untagged legacy payloads keep the old contract');
 });
 
+test('a law dispatch speaks once, from the responder nearest the player', () => {
+  const h = makeHarness({ run: { kind: 'adventure', phase: 'active' } });
+  const far = h.add({ id: 90, team: 2, factionId: 'faction_scn', x: 900, data: { ai: { lawful: true, fsm: 'patrol' } } });
+  const near = h.add({ id: 91, team: 2, factionId: 'faction_scn', x: 120, data: { ai: { lawful: true, fsm: 'patrol' } } });
+  h.bus.emit('law:dispatchStarted', { responderIds: [far.id, near.id], incidentId: 'inc-1', t: 0 });
+  const rows = ledger(h.state);
+  assert.equal(rows.length, 1, 'one dispatch gets one voice');
+  assert.equal(rows[0].speakerId, near.id, 'the hull nearest the player carries the call');
+});
+
 test('ten minutes of radio holds all three targets', () => {
   const h = makeHarness({ run: { kind: 'survival', phase: 'round' } });
   const speakers = [];
