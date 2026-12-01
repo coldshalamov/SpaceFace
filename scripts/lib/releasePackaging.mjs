@@ -42,10 +42,163 @@ const RELEASE_GAMEPLAY_BACKENDS = Object.freeze({
 });
 
 export const RELEASE_COPY_MAPPINGS = Object.freeze([
-  Object.freeze({ source: 'styles', destination: 'styles' }),
+  // The web show build ships only what a player can reach. Style sheets carry two authoring
+  // scripts and the retired graphics-lab sheet; neither is fetched by any shipped route.
+  Object.freeze({
+    source: 'styles',
+    destination: 'styles',
+    exclude: Object.freeze([
+      'AGENTS.md',
+      'graphics-lab.css',
+      'fonts/vendor-kit-font.py',
+    ]),
+  }),
   Object.freeze({ source: 'assets/cinematics', destination: 'assets/cinematics' }),
-  Object.freeze({ source: 'assets/ui', destination: 'assets/ui' }),
-  Object.freeze({ source: 'assets/background', destination: 'assets/background' }),
+  // The Field Hardware kit is an authoring library. Retail now paints every surface with CSS
+  // (src/ui/kit/computedMaterial.js) and the browser never requests these source surfaces:
+  // measured against the shipped JS/CSS/HTML and the kit's registries, only the arena/mode
+  // tiles, the berth-bay backdrop, the icons/marks/logotype URL families and the two kit
+  // stylesheets are reachable. The lab pages, Python/Blender tools, contact sheets, unused
+  // nine-slices and the rest of the kit source tree are authoring-only. Excludes are
+  // fail-closed: rename one of these files and the build names the stale rule.
+  Object.freeze({
+    source: 'assets/ui',
+    destination: 'assets/ui',
+    exclude: Object.freeze([
+      // Lab pages, authoring docs and the raw kit modules (the game imports src/ui/kit/*,
+      // which is bundled; the kit copies are only loaded by kit/kit/index.html and friends).
+      'kit/README.md',
+      'kit/prompts-p15.md',
+      'kit/prompts-p16.md',
+      'kit/serve.py',
+      'kit/kit-manifest.json',
+      'kit/screens/',
+      'kit/tools/',
+      'kit/tokens/tokens.json',
+      'kit/kit/MOTION_SPEC.md',
+      'kit/kit/SOUND_SPEC.md',
+      'kit/kit/demo-motion.html',
+      'kit/kit/demo-sound.html',
+      'kit/kit/index.html',
+      'kit/kit/fh.js',
+      'kit/kit/motion.js',
+      'kit/kit/motion.css',
+      'kit/kit/sound.js',
+      'kit/kit/sound-recipes.js',
+      'kit/kit/sound-recipes.json',
+      'kit/kit/sprites.js',
+      // Authoring contact sheets and generated source sprites (the runtime uses the
+      // individual SVG/PNG outputs and the in-bundle glyph path tables).
+      'kit/icons/_sheet.png',
+      'kit/icons/_sheet-forced-colours.png',
+      'kit/icons/_sprite-24.svg',
+      'kit/icons/_sprite-32.svg',
+      'kit/icons/_sprite-48.svg',
+      'kit/icons/glyph-paths.json',
+      'kit/marks/_sheet.png',
+      'kit/marks/_sheet-forced-colours.png',
+      'kit/marks/_sprite.svg',
+      'kit/marks/logotype/_explorations.png',
+      // Nine-slice families the shipped screens stopped painting when the kit moved to CSS
+      // (computedMaterial.js ignores the legacy `file` fields). No shipped JS/CSS/HTML URL
+      // names these directories.
+      'kit/assets/badges/',
+      'kit/assets/controls/',
+      'kit/assets/gauges/',
+      'kit/assets/keys/',
+      'kit/assets/lights/',
+      'kit/assets/sockets/',
+      'kit/assets/strips/',
+      'kit/assets/tapes/',
+      'kit/assets/wear/',
+      'kit/assets/windows/',
+      'kit/assets/radar/radar-glyphs.svg',
+      'kit/assets/radar/radar.bezel.png',
+      'kit/assets/radar/radar.bezel@2x.png',
+      'kit/assets/radar/radar.face.png',
+      'kit/assets/radar/radar.face@2x.png',
+      'kit/assets/radar/radar.n-lit.png',
+      'kit/assets/radar/radar.n-lit@2x.png',
+      'kit/assets/radar/radar.wanted-face.png',
+      'kit/assets/radar/radar.wanted-face@2x.png',
+      'kit/assets/plates/_contact-sheet.png',
+      'kit/assets/plates/plate.backdrop.berth-bay-cold.png',
+      'kit/assets/plates/plate.backdrop.hangar-wall-cold.png',
+      'kit/assets/plates/plate.backdrop.hangar-wall.png',
+      'kit/assets/plates/plate.backdrop.workshop-bench-cold.png',
+      'kit/assets/plates/plate.backdrop.workshop-bench.png',
+      'kit/assets/plates/plate.bench.paper.png',
+      'kit/assets/plates/plate.bench.paper@2x.png',
+      'kit/assets/plates/plate.bench.primary.png',
+      'kit/assets/plates/plate.bench.primary@2x.png',
+      'kit/assets/plates/plate.bench.raised.png',
+      'kit/assets/plates/plate.bench.raised@2x.png',
+      'kit/assets/plates/plate.bench.sunk.png',
+      'kit/assets/plates/plate.bench.sunk@2x.png',
+      'kit/assets/plates/plate.edge.small.png',
+      'kit/assets/plates/plate.edge.small@2x.png',
+      'kit/assets/plates/plate.legend.strip-lit.png',
+      'kit/assets/plates/plate.legend.strip-lit@2x.png',
+      'kit/assets/plates/plate.legend.strip-red.png',
+      'kit/assets/plates/plate.legend.strip-red@2x.png',
+      'kit/assets/plates/plate.legend.strip-white.png',
+      'kit/assets/plates/plate.legend.strip-white@2x.png',
+      'kit/assets/plates/plate.legend.strip.png',
+      'kit/assets/plates/plate.legend.strip@2x.png',
+      'kit/assets/plates/plate.objective.png',
+      'kit/assets/plates/plate.objective@2x.png',
+      'kit/assets/plates/plate.poster.rail.png',
+      'kit/assets/plates/plate.poster.rail@2x.png',
+      'kit/assets/plates/plate.row.selected.png',
+      'kit/assets/plates/plate.row.selected@2x.png',
+      'kit/assets/tiles/_contact-sheet.png',
+      'kit/assets/tiles/tile.arena.cinder-sluice-masked.png',
+      'kit/assets/tiles/tile.arena.cinder-sluice-masked@2x.png',
+      'kit/assets/tiles/tile.arena.cryo-drift-masked.png',
+      'kit/assets/tiles/tile.arena.cryo-drift-masked@2x.png',
+      'kit/assets/tiles/tile.arena.lagrange-crucible-masked.png',
+      'kit/assets/tiles/tile.arena.lagrange-crucible-masked@2x.png',
+      'kit/assets/tiles/tile.arena.ricochet-foundry-masked.png',
+      'kit/assets/tiles/tile.arena.ricochet-foundry-masked@2x.png',
+      'kit/assets/tiles/tile.arena.storm-lattice-masked.png',
+      'kit/assets/tiles/tile.arena.storm-lattice-masked@2x.png',
+      'kit/assets/tiles/tile.difficulty.1.png',
+      'kit/assets/tiles/tile.difficulty.1@2x.png',
+      'kit/assets/tiles/tile.difficulty.2.png',
+      'kit/assets/tiles/tile.difficulty.2@2x.png',
+      'kit/assets/tiles/tile.difficulty.3.png',
+      'kit/assets/tiles/tile.difficulty.3@2x.png',
+      'kit/assets/tiles/tile.difficulty.4.png',
+      'kit/assets/tiles/tile.difficulty.4@2x.png',
+      'kit/assets/tiles/tile.edge.light.png',
+      'kit/assets/tiles/tile.edge.light@2x.png',
+      'kit/assets/tiles/tile.grain.png',
+      'kit/assets/tiles/tile.grain@2x.png',
+      'kit/assets/tiles/tile.hazard.stripe-red.png',
+      'kit/assets/tiles/tile.hazard.stripe-red@2x.png',
+      'kit/assets/tiles/tile.hazard.stripe.png',
+      'kit/assets/tiles/tile.hazard.stripe@2x.png',
+      // A stale HUD art experiment; the live ship-condition bars are CSS.
+      'hud/ship-condition-scout.png',
+      // Texture baking scripts; the runtime reads the baked textures beside them.
+      'deckplate/tools/',
+    ]),
+  }),
+  // The foundry fallback is deep_space_2k.hdr (foundryEnvironment.js). The industrial-workshop
+  // HDR/F32 pair is a retained input credited in src/data/credits.js but fetched by nothing.
+  // Prompt text files are authoring notes.
+  Object.freeze({
+    source: 'assets/background',
+    destination: 'assets/background',
+    exclude: Object.freeze([
+      'env/industrial_workshop_foundry_2k.f32.bin',
+      'env/industrial_workshop_foundry_2k.f32.json',
+      'env/industrial_workshop_foundry_2k.hdr',
+      'foundry-worn-steel.png',
+      'quiet-planets.prompt.txt',
+      'quiet-planets-2.prompt.txt',
+    ]),
+  }),
   // Authored 2D runtime textures (arena panels, signs, decals) are fetched by URL exactly
   // like the cinematics/UI trees; without this row the bundle booted but dropped every
   // texture reference under assets/textures/.
@@ -62,7 +215,7 @@ export const RELEASE_COPY_MAPPINGS = Object.freeze([
   // Sealed runtime.motionBank URIs are fetched during package preparation, not just
   // during authoring. Omitting this small JSON subtree rejects otherwise valid GLBs.
   Object.freeze({ source: 'assets/ships/motions', destination: 'assets/ships/motions' }),
-  Object.freeze({ source: 'assets/portraits', destination: 'assets/portraits' }),
+  Object.freeze({ source: 'assets/portraits', destination: 'assets/portraits', exclude: Object.freeze(['AGENTS.md']) }),
   Object.freeze({ source: 'assets/characters/ruckus/ruckus-lod0.glb', destination: 'assets/characters/ruckus/ruckus-lod0.glb' }),
   Object.freeze({ source: 'assets/characters/ruckus/ruckus-lod1.glb', destination: 'assets/characters/ruckus/ruckus-lod1.glb' }),
   Object.freeze({ source: 'assets/characters/ruckus/ruckus-lod2.glb', destination: 'assets/characters/ruckus/ruckus-lod2.glb' }),
@@ -77,7 +230,7 @@ export const RELEASE_COPY_MAPPINGS = Object.freeze([
   Object.freeze({
     source: 'assets/audio',
     destination: 'assets/audio',
-    exclude: Object.freeze(['voice/line_', 'voice/blind/']),
+    exclude: Object.freeze(['voice/line_', 'voice/blind/', 'generate-samples.mjs', 'generate-themes.mjs']),
   }),
   // Runtime plume/RCS masks and animated combat atlases each use their own runtime directory.
   Object.freeze({ source: 'assets/fx/thruster', destination: 'assets/fx/thruster' }),

@@ -149,6 +149,35 @@ for (const debugToken of ['dev=shippreview', 'dev=shipshot', '[SpaceFace] booted
   assert.ok(!bundledMain.includes(debugToken), `production main.js must strip debug route token ${debugToken}`);
 }
 
+// The web show build is the player's download. Nothing a player cannot reach may ship: no lab
+// pages, no source maps, no authoring scripts, no developer pill. These are file-level assertions
+// on the published tree, not a second build, so they cannot be satisfied by a stale index.html.
+async function walkBundle(dir, out = []) {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const p = join(dir, entry.name);
+    if (entry.isDirectory()) await walkBundle(p, out);
+    else out.push(p);
+  }
+  return out;
+}
+const bundleFiles = (await walkBundle(BUILD_WEB)).map((p) => p.slice(BUILD_WEB.length + 1).split('\\').join('/'));
+const labHtml = bundleFiles.filter((f) => /(?:^|\/)(?:[^/]*lab|npu-[^/]*)\.html$/i.test(f));
+assert.deepEqual(labHtml, [], `lab/dev pages must not ship: ${labHtml.join(', ')}`);
+const htmlPages = bundleFiles.filter((f) => /\.html?$/i.test(f));
+assert.deepEqual(htmlPages, ['index.html'], `the player route must ship one HTML entry, got: ${htmlPages.join(', ')}`);
+const sourceMaps = bundleFiles.filter((f) => /\.map$/i.test(f));
+assert.deepEqual(sourceMaps, [], `source maps must not ship: ${sourceMaps.slice(0, 5).join(', ')}`);
+const authoringScripts = bundleFiles.filter((f) => /^assets\/.*\.(?:py|mjs)$/i.test(f));
+assert.deepEqual(authoringScripts, [], `authoring scripts must not ship: ${authoringScripts.slice(0, 5).join(', ')}`);
+let devPillFound = false;
+for (const file of bundleFiles.filter((entry) => entry.endsWith('.js'))) {
+  if ((await readFile(join(BUILD_WEB, ...file.split('/')), 'utf8')).includes('sf-af-trigger')) {
+    devPillFound = true;
+    break;
+  }
+}
+assert.ok(!devPillFound, 'the agent-feedback "Mark" pill must not enter the player bundle');
+
 // 6. The bundle is meaningfully smaller than raw JS. Keep this JS-to-JS measure independent from
 // the source-GLB projection asserted above.
 const rawJs = await jsSize(join(ROOT, 'src')) + await jsSize(join(ROOT, 'vendor'));

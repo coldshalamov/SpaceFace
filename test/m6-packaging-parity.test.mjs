@@ -71,16 +71,19 @@ test('release copy map ships the authored audio tree used by the sample manifest
   }
 });
 
-test('audio copy exclusions omit exactly the acceptance corpus — never a runtime-fetched file', async () => {
+test('audio copy exclusions omit exactly the acceptance corpus and authoring generators — never a runtime-fetched file', async () => {
   // The stale-prefix guard only fires on under-matching; an over-matching exclude (e.g.
   // 'voice/') would silently strip shipped bark_* clips while the receipt stays valid.
-  // Pin the omission set to exactly the delivered corpus + blind fixtures.
+  // Pin the omission set to exactly the delivered corpus + blind fixtures + the two
+  // authoring-only generator scripts (the player never imports them).
   const plans = await createReleaseCopyPlans({ root: ROOT });
   const audio = plans.find((p) => p.mapping.source === 'assets/audio');
   assert.ok(audio, 'assets/audio copy plan missing');
   const expected = new Set([
     ...enumerateDeliveredBarkWavs().map((r) => r.file.replace('assets/audio/', '')),
     ...BLIND_REGISTER_CLIPS.map((c) => c.file.replace('assets/audio/', '')),
+    'generate-samples.mjs',
+    'generate-themes.mjs',
   ]);
   const omitted = new Set(audio.omissions.map((o) => o.path));
   assert.deepEqual(omitted, expected);

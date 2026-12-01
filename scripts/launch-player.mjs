@@ -18,8 +18,9 @@
 // written in one is visible in the others. The server is server.js with
 // SPACEFACE_WEB_ROOT=build/web (shared gameServer core; no dev-only routes).
 // --no-build skips the freshness check (bundle already built). --port=N (browser
-// runtimes only) overrides the server port. Dev builds stay on launch-electron.mjs /
-// launch-browser.mjs (SpaceFace Dev.bat) — untouched by this script.
+// runtimes only) overrides the server port. --web-root=<dir> serves a frozen build
+// (build/show-<shortsha>) exactly as written: no freshness check, no rebuild. Dev builds stay on
+// launch-electron.mjs / launch-browser.mjs (SpaceFace Dev.bat) — untouched by this script.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -38,6 +39,11 @@ const { resolvePlayerSaveDir } = require('./lib/playerSaveStore.cjs');
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const BUNDLE_DIR = path.join(ROOT, 'build', 'web');
+const CUSTOM_WEB_ROOT = flagValue('--web-root');
+// A frozen snapshot (build/show-<shortsha>) is served exactly as it is: no freshness check, no
+// rebuild. The preview/show flow passes this to keep tonight's build byte-identical while the
+// shared source tree keeps moving.
+const WEB_ROOT_DIR = CUSTOM_WEB_ROOT ? path.resolve(ROOT, CUSTOM_WEB_ROOT) : BUNDLE_DIR;
 const STAMP_PATH = path.join(ROOT, 'build', 'player-build-stamp.json');
 // The measured winner for this laptop (PLAYER-BUILD-1, 2026-12-01, fair comparison): the same
 // player bundle, same Swarm round 1, same owner Auto preset (fixed 30 fps on this integrated
@@ -70,7 +76,12 @@ try {
   if (!['electron', 'chrome', 'edge', 'browser'].includes(RUNTIME)) {
     throw new Error(`unknown --runtime=${RUNTIME} (electron | chrome | edge | browser)`);
   }
-  if (!DRY_BUILD) await ensurePlayerBundle();
+  if (CUSTOM_WEB_ROOT) {
+    if (!existsSync(path.join(WEB_ROOT_DIR, 'index.html'))) {
+      throw new Error(`--web-root has no player bundle: ${WEB_ROOT_DIR}`);
+    }
+    console.log(`Serving the frozen show build at ${path.relative(ROOT, WEB_ROOT_DIR) || WEB_ROOT_DIR}`);
+  } else if (!DRY_BUILD) await ensurePlayerBundle();
   else if (!existsSync(path.join(BUNDLE_DIR, 'index.html'))) {
     throw new Error('no player bundle at build/web — run without --no-build to build it');
   }
@@ -181,7 +192,7 @@ async function launchElectron() {
   const logPath = path.join(launchRoot, `${launchId}.log`);
   const logFd = openSync(logPath, 'a');
   const env = electronApplicationEnvironment(process.env, {
-    SPACEFACE_WEB_ROOT: BUNDLE_DIR,
+    SPACEFACE_WEB_ROOT: WEB_ROOT_DIR,
     NODE_ENV: 'production',
     SPACEFACE_PLAYER_STORE_DIR: PLAYER_STORE_DIR,
     SPACEFACE_LAUNCH_RECEIPT: receiptPath,
@@ -243,7 +254,7 @@ async function launchBrowserFamily() {
     windowsHide: true,
     env: {
       ...process.env,
-      SPACEFACE_WEB_ROOT: BUNDLE_DIR,
+      SPACEFACE_WEB_ROOT: WEB_ROOT_DIR,
       NODE_ENV: 'production',
       SPACEFACE_PLAYER_STORE_DIR: PLAYER_STORE_DIR,
     },
