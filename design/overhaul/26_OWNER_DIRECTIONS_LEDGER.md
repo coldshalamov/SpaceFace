@@ -12,7 +12,7 @@ QUEUED (packet written, seat assigned) · RECORDED (idea kept for later; no seat
 ## Standing rules (always apply)
 | # | Direction (owner's words, short) | Home | Status |
 |---|---|---|---|
-| S1 | Performance and stability first: no hitches, nothing moving at different speeds | plan 25 A/B; memory | standing |
+| S1 | Performance and stability first: no hitches, nothing moving at different speeds | plan 25 A/B; memory | standing (00:50: Again fixed twice; the veil lifts only onto smooth frames; launch-press and first-launch post-lift frames → HITCH-HUNT-3) |
 | S2 | "We just can't have invisible objects" — widen the loading radius if nothing smarter works | plan 25 A; VISIBLE-1/2 | standing |
 | S3 | No runtime adaptive quality; one preset, make it run correctly | memory owner-rule-no-runtime-adaptive-quality | standing |
 | S4 | Never write the word "demo" on anything | marathon memory | standing |
