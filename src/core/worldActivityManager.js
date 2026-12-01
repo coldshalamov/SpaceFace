@@ -13,6 +13,15 @@ export {
   registerActivityPresentationMirror,
 } from '../world/activityRuntime.js';
 
+export {
+  SYSTEM_ACTIVITY_SCOPE,
+  SYSTEM_ACTIVITY_SCOPES,
+  NEAR_PLAYER_ACTIVITY_RADIUS_WU,
+  getSystemActivityScope,
+  getSystemActivityRadius,
+  isSystemScopeActive,
+} from './activityScheduler.js';
+
 import { ensureActivityClassified as classify } from '../world/activityRuntime.js';
 
 export function publishActivityFrame(state) {

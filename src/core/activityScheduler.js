@@ -8,6 +8,385 @@
 // When world activityRuntime has stamped simTier, S2/S3/S4 owners do no per-tick think.
 
 import { SIM_TIER } from '../world/activityClassification.js';
+import { resolveActiveSimMode, SIM_MODE } from './catchupPolicy.js';
+
+/** Spatial scope is independent of the existing table/near/calendar clock. */
+export const SYSTEM_ACTIVITY_SCOPE = Object.freeze({
+  GLOBAL: 'global',
+  SECTOR: 'sector',
+  NEAR_PLAYER: 'near-player',
+  ENTITY_TIER: 'entity-tier',
+});
+
+export const NEAR_PLAYER_ACTIVITY_RADIUS_WU = 3000;
+
+// One declaration per registered owner, keyed by canonical manifest ID. Declarations
+// alone never suppress an update: each conversion must prove its reconstruction rule.
+// Physics, control, combat, player records, cross-owner events and presentation stay
+// global. Sector candidates own station/field/site/lane records. massSignature owns
+// spatial sensor records; AI and traffic retain the existing simTier authority.
+export const SYSTEM_ACTIVITY_SCOPES = Object.freeze({
+  core: 'global',
+  runSession: 'global',
+  survivalWave: 'global',
+  survivalRewards: 'global',
+  survivalDraft: 'global',
+  survivalResults: 'global',
+  killReplay: 'global',
+  chainKills: 'global',
+  killcamRecorder: 'global',
+  survivalAnnounce: 'global',
+  survivalArena: 'global',
+  swarmArena: 'global',
+  swarmFortify: 'global',
+  swarmSupply: 'global',
+  swarmDrops: 'global',
+  swarmChain: 'global',
+  swarmJuice: 'global',
+  swarmElites: 'global',
+  swarmCourseTwists: 'global',
+  survivalRun: 'global',
+  voiceArbiter: 'global',
+  input: 'global',
+  autoTargetAssist: 'global',
+  flybyFocus: 'global',
+  bulletTime: 'global',
+  cloak: 'global',
+  scanner: 'global',
+  spectrum: 'global',
+  scanReveal: 'global',
+  buildIdentity: 'global',
+  lawSecurity: 'global',
+  pirateDisguise: 'global',
+  pirateParley: 'global',
+  pirateDisengage: 'global',
+  aceMemory: 'global',
+  barkDirector: 'entity-tier',
+  aiSlot: 'entity-tier',
+  dockingCorridor: 'global',
+  physics: 'global',
+  latchNine: 'global',
+  aiPorts: 'entity-tier',
+  reactiveMatter: 'global',
+  orbitalGallery: 'global',
+  kineticLeague: 'global',
+  tumbleStates: 'global',
+  collisionConsequences: 'global',
+  stuntGrammar: 'global',
+  aiEncounter: 'global',
+  actions: 'global',
+  heroManeuvers: 'global',
+  flightSlot: 'global',
+  cruise: 'global',
+  weapons: 'global',
+  countermeasures: 'global',
+  impulseCharges: 'global',
+  hullBurst: 'global',
+  mines: 'global',
+  bombs: 'global',
+  emergentPrimitives: 'global',
+  environmentMaterials: 'global',
+  massSeed: 'global',
+  uniqueLootAbilities: 'global',
+  fields: 'global',
+  stormChase: 'global',
+  gyreSnare: 'global',
+  shieldPylons: 'global',
+  environmentalMachinery: 'global',
+  planetRuntime: 'global',
+  combat: 'global',
+  combatOutcome: 'global',
+  aftermathWrecks: 'global',
+  dyingHull: 'global',
+  capitalBossEncounters: 'global',
+  uniqueWrecks: 'global',
+  titles: 'global',
+  wingMorale: 'global',
+  tetherGameplay: 'global',
+  surrenderRecovery: 'global',
+  shipjack: 'global',
+  custodyConsequences: 'global',
+  mercyService: 'global',
+  wreckCourt: 'global',
+  masslineTelemetry: 'global',
+  masslineThreats: 'global',
+  masslineImpacts: 'global',
+  masslineSnares: 'global',
+  masslineThrow: 'global',
+  masslineImpactDamage: 'global',
+  lootShards: 'global',
+  understoryGardens: 'global',
+  fulfillmentRoutes: 'global',
+  pitbornCull: 'global',
+  vaelLiens: 'global',
+  archiveRedaction: 'global',
+  choirResonance: 'global',
+  vergeCourt: 'global',
+  frontierHomesteads: 'global',
+  terrainAnchors: 'global',
+  jettisonImpulse: 'global',
+  volatileExposure: 'global',
+  mining: 'global',
+  fieldDepletion: 'sector',
+  cargo: 'global',
+  fragileCargo: 'global',
+  moistureLoss: 'global',
+  economy: 'sector',
+  automation: 'sector',
+  asteroidSites: 'sector',
+  industrialDisasters: 'global',
+  asteroidFormations: 'global',
+  wingmen: 'global',
+  intervention: 'global',
+  lossLedger: 'global',
+  provenanceLedger: 'global',
+  chronicler: 'global',
+  factionPresence: 'global',
+  spawnBudget: 'global',
+  world: 'global',
+  heistFacilities: 'global',
+  regionalEcology: 'global',
+  tensionDirector: 'global',
+  derelictExpedition: 'global',
+  encounterDirector: 'global',
+  convoyRaid: 'global',
+  towjaw: 'global',
+  kineticCatalysts: 'global',
+  rockCore: 'global',
+  scissorwake: 'global',
+  nemesis: 'global',
+  nemesisEncounter: 'global',
+  nemesisSignals: 'global',
+  routeFollower: 'global',
+  travelLanes: 'global',
+  livingPoiBehaviors: 'global',
+  pirateRumor: 'sector',
+  ambushSignatures: 'sector',
+  bountyHunt: 'global',
+  stationSideEventDirector: 'global',
+  stationContacts: 'global',
+  stationContactLoadBoundary: 'global',
+  stationServices: 'global',
+  difficultyDirector: 'global',
+  gateControlDirector: 'global',
+  morrow: 'global',
+  vesper: 'global',
+  bracket: 'global',
+  ravel: 'global',
+  solstice: 'global',
+  rubric: 'global',
+  ruckus: 'global',
+  ruud: 'global',
+  docket: 'global',
+  wexTicket: 'global',
+  salvage: 'global',
+  tallyThree: 'global',
+  lastShift: 'global',
+  lastShiftPrompt: 'global',
+  redKite: 'global',
+  redKitePrompt: 'global',
+  sableVenn: 'global',
+  ilexArk: 'global',
+  ilexArkPrompt: 'global',
+  kilnback: 'global',
+  mothlight: 'global',
+  mothlightPrompt: 'global',
+  palletJack: 'global',
+  palletJackPrompt: 'global',
+  secondRinse: 'global',
+  lossInvestigation: 'global',
+  salvageActions: 'global',
+  survivorPod: 'global',
+  rookBooth: 'global',
+  kesslerScale: 'global',
+  furnaceIntake: 'global',
+  gateThreeWeir: 'global',
+  slateColumn: 'global',
+  bouncer: 'global',
+  receipt: 'global',
+  mop: 'global',
+  tallyho: 'global',
+  tare: 'global',
+  lamplighter: 'global',
+  shepherd12: 'global',
+  quill: 'global',
+  holdfast: 'global',
+  bellhop: 'global',
+  gravedigger: 'global',
+  recoveryEncounter: 'global',
+  factions: 'global',
+  massSignature: 'near-player',
+  faction_concord: 'global',
+  faction_meridian: 'global',
+  faction_helix: 'global',
+  faction_drift: 'global',
+  lineHeads: 'global',
+  sectorSim: 'global',
+  towlineTable: 'global',
+  towlineTablePrompt: 'global',
+  shipbreakingYard: 'global',
+  shipbreakingYardBrowser: 'global',
+  rigWorkshop: 'global',
+  salvageTender: 'global',
+  salvageTenderPrompt: 'global',
+  cinderglassJob: 'global',
+  cinderglassJobPrompt: 'global',
+  counterweightCircuit: 'global',
+  counterweightCircuitPrompt: 'global',
+  breakwaterSpur: 'global',
+  breakwaterSpurPrompt: 'global',
+  borrowedSun: 'global',
+  borrowedSunPrompt: 'global',
+  borrowedVoice: 'global',
+  borrowedVoicePrompt: 'global',
+  salvageOutfits: 'global',
+  salvageOutfitsPrompt: 'global',
+  npcJobsRuntime: 'global',
+  careerOrigins: 'global',
+  careerLadders: 'global',
+  liveCareerLadderBranches: 'global',
+  missions: 'global',
+  careerContracts: 'global',
+  economyContracts: 'global',
+  postEndingReplay: 'global',
+  story: 'global',
+  scenarioRuntime: 'global',
+  presentationOrchestrator: 'global',
+  presentationAdapters: 'global',
+  ships: 'global',
+  crafting: 'sector',
+  heat: 'global',
+  traffic: 'entity-tier',
+  varianceAdjustmentBerth: 'global',
+  drill: 'global',
+  claims: 'global',
+  beacons: 'global',
+  bandRadio: 'global',
+  plants: 'global',
+  v2FlavorRuntime: 'global',
+  longBerth: 'global',
+  crew: 'global',
+  onboarding: 'global',
+  masslineHud: 'global',
+  massSeedHud: 'global',
+  fieldHud: 'global',
+  gyreHud: 'global',
+  pylonHud: 'global',
+  planetHud: 'global',
+  miningHud: 'global',
+  survivalHud: 'global',
+  swarmJuiceHud: 'global',
+  crucibleFocus: 'global',
+  sectorPostcard: 'global',
+  sectorArrivalPlate: 'global',
+  dockDenyBanner: 'global',
+  stationBroadcast: 'global',
+  hazardHints: 'global',
+  noFireAdvisory: 'global',
+  bulkHaulTag: 'global',
+  dangerGradient: 'global',
+  causeLedger: 'global',
+  customsPrompt: 'global',
+  impoundPayPrompt: 'global',
+  warrantOfferPrompt: 'global',
+  moralTrapPrompt: 'global',
+  wreckChoicePrompt: 'global',
+  stuckTowPrompt: 'global',
+  deedRecord: 'global',
+  historyWear: 'global',
+  cargoConscience: 'global',
+  securityReadoutSystem: 'global',
+  priceForecastSystem: 'global',
+  contractClausesSystem: 'global',
+  moralTrapSystem: 'global',
+  moralMemory: 'global',
+  special500: 'global',
+  special500Spectacle: 'global',
+  special500Question: 'global',
+  special500Invoice: 'global',
+  special500PortraitBuoys: 'global',
+  special500Sommelier: 'global',
+  special500DockLedger: 'global',
+  special500HullLog: 'global',
+  special500ReadEverything: 'global',
+  special500CollectiveHours: 'global',
+  special500Confessional: 'global',
+  special500DeathBell: 'global',
+  special500ForgeKaraoke: 'global',
+  mail: 'global',
+  worldClock: 'global',
+  worldPressure: 'global',
+  lineProgression: 'global',
+  render: 'global',
+  vfx: 'global',
+  feel: 'global',
+  audio: 'global',
+  ui: 'global',
+  save: 'global',
+});
+
+// Runtime slots share the declaration of their canonical owner, never a second row.
+const SYSTEM_ACTIVITY_ALIASES = Object.freeze({
+  ai: 'aiSlot',
+  tacticalAI: 'aiSlot',
+  flight: 'flightSlot',
+  moralTrap: 'moralTrapSystem',
+  v2Flavor: 'v2FlavorRuntime',
+});
+
+export function getSystemActivityScope(systemId) {
+  const id = Object.prototype.hasOwnProperty.call(SYSTEM_ACTIVITY_ALIASES, systemId)
+    ? SYSTEM_ACTIVITY_ALIASES[systemId] : systemId;
+  return Object.prototype.hasOwnProperty.call(SYSTEM_ACTIVITY_SCOPES, id)
+    ? SYSTEM_ACTIVITY_SCOPES[id] : SYSTEM_ACTIVITY_SCOPE.GLOBAL;
+}
+
+/** A caller passes its existing authored radius; otherwise the contract is 3000 WU. */
+export function getSystemActivityRadius(_systemId, authoredRadius) {
+  return Number.isFinite(authoredRadius) && authoredRadius > 0
+    ? authoredRadius : NEAR_PLAYER_ACTIVITY_RADIUS_WU;
+}
+
+function scopeSectorId(options) {
+  const entity = options.entity;
+  return options.sectorId ?? entity?.sectorId ?? entity?.data?.sectorId
+    ?? entity?.homeSectorId ?? entity?.data?.homeSectorId ?? null;
+}
+
+/**
+ * Pure membership test for an opted-in owner; does not write stamps or schedule work.
+ * Missing identity/position stays awake. Callers must still gate gameplay on the
+ * reconstruction-ready flag before observing a newly active dormant record.
+ */
+export function isSystemScopeActive(state, systemId, options = {}) {
+  const scope = getSystemActivityScope(systemId);
+  if (scope === SYSTEM_ACTIVITY_SCOPE.GLOBAL || !state) return true;
+  if (resolveActiveSimMode(state) === SIM_MODE.SWARM) return true;
+  const entity = options.entity;
+  if (scope === SYSTEM_ACTIVITY_SCOPE.ENTITY_TIER) {
+    // This is only the membership half; owner phase and near-work budget remain with
+    // shouldOwnerThink/entityNeedsAiThink and the existing activity frame.
+    if (!entity || entity.isPlayer === true || entity.id === state.playerId) return true;
+    const activity = entity.activity;
+    if (!activity || activity.pinnedExact) return true;
+    return activity.simTier !== SIM_TIER.S2_ABSTRACT
+      && activity.simTier !== SIM_TIER.S3_DORMANT
+      && activity.simTier !== SIM_TIER.S4_AGGREGATE;
+  }
+  const sectorId = scopeSectorId(options);
+  const currentSectorId = state.world?.currentSectorId;
+  if (sectorId != null && currentSectorId != null && sectorId !== currentSectorId) return false;
+  if (scope === SYSTEM_ACTIVITY_SCOPE.SECTOR) return true;
+  const player = state.entities?.get?.(state.playerId);
+  if (!player?.pos || !entity?.pos) return true;
+  const x = entity.pos.x, z = entity.pos.z;
+  const px = player.pos.x, pz = player.pos.z;
+  if (!Number.isFinite(x) || !Number.isFinite(z)
+      || !Number.isFinite(px) || !Number.isFinite(pz)) return true;
+  const radius = getSystemActivityRadius(systemId, options.radius);
+  const dx = x - px, dz = z - pz;
+  return dx * dx + dz * dz <= radius * radius;
+}
 
 const FNV_OFFSET = 2166136261;
 const FNV_PRIME = 16777619;
