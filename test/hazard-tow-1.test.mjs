@@ -24,7 +24,7 @@ import {
   planFoundryHazardSpots,
   walkHazardBurst,
 } from '../src/systems/hazardTotems.js';
-import { ARC_COIL, FOUNDRY_HAZARD_SPOTS, HAZARD_TOTEM_TAG, hazardTotemsEnabled } from '../src/data/hazardTotems.js';
+import { ARC_COIL, FOUNDRY_HAZARD_SPOTS, HAZARD_TOTEM_TAG, hazardTotemKind, hazardTotemsEnabled } from '../src/data/hazardTotems.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { foundryHallFieldSpot } from '../src/data/foundryHall.js';
 
@@ -95,7 +95,7 @@ test('flag OFF: nothing spawns, no id shift, no rng draw — the round is the ro
   assert.equal(discharges(off.events).length, 0);
 });
 
-test('flag ON: three coils stand in the Foundry hall on clear floor and persist across rounds', (t) => {
+test('flag ON: the authored hazards stand on clear Foundry floor and persist across rounds', (t) => {
   const h = fixture(t);
   const coils = h.coils();
   assert.equal(coils.length, FOUNDRY_HAZARD_SPOTS.length);
@@ -104,7 +104,8 @@ test('flag ON: three coils stand in the Foundry hall on clear floor and persist 
   for (const coil of coils) {
     assert.equal(coil.type, 'prop');
     assert.ok(foundryHallFieldSpot(hall, coil.pos.x, coil.pos.z, coil.radius), `${coil.data.hazardTotemSpot} on clear floor`);
-    assert.equal(coil.physicsBody.mass, ARC_COIL.mass, 'real authored mass on the body the physics owner reads');
+    assert.equal(coil.physicsBody.mass, hazardTotemKind(coil.data[HAZARD_TOTEM_TAG]).mass,
+      'real authored mass on the body the physics owner reads');
     assert.equal(coil.physicsBody.dynamic, true);
   }
   const start = coils.find((c) => c.data.hazardTotemSpot === 'arc_start');
@@ -114,7 +115,7 @@ test('flag ON: three coils stand in the Foundry hall on clear floor and persist 
   start.pos.x += 90;
   const ids = coils.map((c) => c.id).sort();
   withFlag(true, () => h.bus.emit('run:wavePlanned', { wave: 2, plan: planWave({ seed: 11, arenaId: FOUNDRY, wave: 2 }), tick: h.state.tick }));
-  assert.deepEqual(h.coils().map((c) => c.id).sort(), ids, 'round two keeps the same three bodies');
+  assert.deepEqual(h.coils().map((c) => c.id).sort(), ids, 'round two keeps the same hazard bodies');
   assert.equal(start.alive, true);
   assert.deepEqual(planFoundryHazardSpots(hall).map((s) => s.id), FOUNDRY_HAZARD_SPOTS.map((s) => s.id));
 });

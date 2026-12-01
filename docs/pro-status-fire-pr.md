@@ -8,7 +8,7 @@ Implement the requested deterministic fire, shock and cryo rules, Swarm flamethr
 - [x] D4: Cryo puts out fire
 - [x] D5: Shock from the Arc Coil
 - [x] D6: Flamethrower and existing thermite in Swarm
-- [ ] D7: Fire Brazier
+- [x] D7: Fire Brazier
 - [ ] D8: Visuals and reviewed frames
 - [x] D9: Effects lab
 
@@ -29,7 +29,7 @@ The user brief takes precedence over `design/overhaul/31_WEAPONS_AND_STATUS.md`:
 
 ## What a player gets
 
-Burning bodies ignite nearby flammable matter through the existing status owner, with deterministic ordering, per-source cooldowns and a bounded spread rate. The Swarm draft/shop also offers the 220-WU flamethrower and the existing thermite payload. The standalone lab loads real ship models and effects without launching the game. Further deliverables are tracked above.
+Burning bodies ignite nearby flammable matter through the existing status owner, with deterministic ordering, per-source cooldowns and a bounded spread rate. The Swarm draft/shop also offers the 220-WU flamethrower and the existing thermite payload. Thrown burning bodies transfer fire on physical contact within 120 ticks, cryo extinguishes fire and blocks reignition, and Arc strikes briefly disrupt guns and thrust. With the existing hazard flag enabled, the Foundry also contains a towable Fire Brazier that leaves a burning wake; the flag remains OFF by default. The standalone lab loads real ship models and effects without launching the game. Visual completion and acceptance are tracked above.
 
 ## D1 audit table
 
@@ -76,6 +76,7 @@ The flamethrower shares Autocannon S's tier 1, 18-Scrap ask, wave availability a
 - D6 root rerun: 12/12 focused/family tests passed. Builder checks also passed glyph presentation 7/7, bomb-rack economy 12/12, armory repair 7/7 and arsenal identity 5/5. The initial glyph export omission was corrected once and its regression passed.
 - D6 complete-payload review: direct damage restored to the requested 3; 6/6 focused tests passed using the explicit direct-plus-burn comparison.
 - The fight benchmark now supports the required named weapon loadout and status/cause observation; `--help` exits cleanly without starting a fight.
+- D7 focused plus existing hazard tests: 24/24 passed (13 new and 11 existing), including dormant cadence, all direct recipients, shared proc-budget payment/exhaustion, 15-point wake, per-hostile cooldown, cryo refusal, pilot/allies/neutral exclusion, flag OFF, clear floor placement and real Arc towing. Syntax passed.
 - D9 `node --test test/pro-status-lab.test.mjs`: 3/3 passed. All eight presets, real import specifiers, 60 Hz times and 400-WU arc checked. Browser captures follow D8.
 
 ## check:sim sha256 (master vs branch)

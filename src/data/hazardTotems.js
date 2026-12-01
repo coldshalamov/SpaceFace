@@ -9,6 +9,8 @@
 // Units: WU, seconds, tonnes (the physics owner's mass unit). The Swarm starter (Ricochet Runner, a
 // Hornet) is a 36 t body in the live physics owner.
 
+import { SHIPS } from './ships.js';
+
 /**
  * THE SHIP DECISION. The whole feature sits behind this one constant. OFF: no coil spawns, nothing
  * subscribes to a fight, no rng is drawn and no entity id moves. Flip it to `true` to ship it ON.
@@ -134,7 +136,38 @@ export const ARC_COIL = Object.freeze({
   }),
 });
 
-export const HAZARD_TOTEM_KINDS = Object.freeze({ arc: ARC_COIL });
+/** Fire carried on the Line: a slow scorch pulse at rest, a short-lived sampled wake when towed. */
+export const FIRE_BRAZIER = Object.freeze({
+  id: 'fire',
+  effect: 'burning',
+  label: 'Fire Brazier',
+  scanLabel: 'FIRE BRAZIER',
+  radius: 24,
+  mass: SHIPS.find((ship) => ship.id === 'ship_kestrel').mass * 1.5,
+  hull: ARC_COIL.hull,
+  look: Object.freeze({
+    bodyColor: 0x2b2b2e,
+    rimColor: 0xff7a1a,
+    flameBaseColor: 0xffb347,
+    flameTipColor: 0xff5a1f,
+    flameCount: 3,
+    flickerMinHz: 8,
+    flickerMaxHz: 12,
+  }),
+  dormant: Object.freeze({ reachWu: 90, periodTicks: 120 }),
+  charged: Object.freeze({
+    reachWu: 40,
+    sampleTicks: 6,
+    pointLimit: 15,
+    pointLifetimeTicks: 90,
+    targetCooldownTicks: 30,
+  }),
+  // One status-paint action pays the shared ledger; its recipients are direct payload, as the
+  // coil's in-ring strikes are. The pulse therefore reaches every eligible hostile in its radius.
+  procBudget: ARC_COIL.procBudget,
+});
+
+export const HAZARD_TOTEM_KINDS = Object.freeze({ arc: ARC_COIL, fire: FIRE_BRAZIER });
 
 export function hazardTotemKind(kindId) {
   return (typeof kindId === 'string' && HAZARD_TOTEM_KINDS[kindId]) || null;
@@ -151,4 +184,5 @@ export const FOUNDRY_HAZARD_SPOTS = Object.freeze([
   Object.freeze({ id: 'arc_start', kind: 'arc', x: 180, z: 320 }),
   Object.freeze({ id: 'arc_wing_west', kind: 'arc', x: -1525, z: -60 }),
   Object.freeze({ id: 'arc_wing_east', kind: 'arc', x: 1525, z: -60 }),
+  Object.freeze({ id: 'fire_wing_west', kind: 'fire', x: -1365, z: -60 }),
 ]);
