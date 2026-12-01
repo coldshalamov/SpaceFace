@@ -1,8 +1,18 @@
+import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
+import { simCoreFlag } from '../core/simCoreFlags.js';
+
 // Contact ink needs a real, visible surface. Builders may declare clone-safe footprints in
 // root.userData.contactShadowReceivers: [{ nodeName, outerRadius, innerRadius?, centerX?,
 // centerZ?, y }]. Dimensions are in the named mesh's coordinates, inside bevels/edges.
 // Replace the declaration array when the geometry changes. No bounding-box or dock-radius guess.
 export const CONTACT_SHADOW_SURFACE_OFFSET = 0.025;
+
+/** The live arena floor's height for shadows (FLOOR-GRAVITY-1), or null when the arena has no law. */
+export function arenaFloorShadowY(state) {
+  if (!simCoreFlag('floorGravity')) return null;
+  const law = arenaFloorLawFor(state && state.run && state.run.arenaId);
+  return law ? law.floorTopY : null;
+}
 const MIN_SHADOW_RADIUS = 0.5;
 
 // Exact authored apron contract from forge/ships/place_station_trade_hub.py. These are the
@@ -86,6 +96,15 @@ function updateReceiver(row, scene) {
 }
 
 /** Return retained pool-owned records. The shared render classification frame stays untouched. */
+// FLOOR-GRAVITY-1: an arena floor (a hall under a floor law) is a receiver for everything above
+// it. The ink is a soft blob under the body that shrinks as the body rises, so a falling crate's
+// shadow tightens onto the floor as it lands and a hull hovering above the deck reads its height.
+const FLOOR_SHADOW_FADE_HEIGHT = 160;
+function floorShadowRadius(baseRadius, height) {
+  const k = 1 - Math.max(0, height) / FLOOR_SHADOW_FADE_HEIGHT;
+  return baseRadius * Math.max(0.35, Math.min(1, k));
+}
+
 export function selectContactShadowsOnReceivers(selection, frameOrRecords, meshes) {
   const source = Array.isArray(frameOrRecords?.records) ? frameOrRecords.records
     : Array.isArray(frameOrRecords) ? frameOrRecords : [];
@@ -103,11 +122,15 @@ export function selectContactShadowsOnReceivers(selection, frameOrRecords, meshe
       if (updateReceiver(row, scene)) receivers.push(row);
     }
   }
+  const floorY = Number.isFinite(selection.floorY) ? selection.floorY : null;
   for (const item of casters) {
     const entity = item?.entity || item;
-    if (entity?.type !== 'ship' || entity.alive === false || entity._noShadow) continue;
+    if (!entity || entity.alive === false || entity._noShadow) continue;
     const mesh = item?.mesh || meshes?.get(entity.id);
-    if (!mesh?.userData?.hasContactShadow) continue;
+    const free = mesh?.userData?.freeAttitude === true;
+    if (entity.type !== 'ship' && !free) continue;
+    if (!free && !mesh?.userData?.hasContactShadow) continue;
+    if (free && floorY === null) continue;
     const scene = visibleScene(mesh);
     if (!scene) continue;
     mesh.updateWorldMatrix(true, false);
@@ -130,12 +153,20 @@ export function selectContactShadowsOnReceivers(selection, frameOrRecords, meshe
       if (fit < MIN_SHADOW_RADIUS || best && receiver.y <= best.y) continue;
       best = receiver; radius = fit;
     }
+    let shadowY = best ? best.y + CONTACT_SHADOW_SURFACE_OFFSET : 0;
+    if (floorY !== null && (!best || best.y < floorY) && y > floorY) {
+      // The arena floor: a free body's blob is its own footprint, a hull's its declared ink.
+      const base = free ? Math.max(4, (entity.radius || 8) * 1.15) : requestedRadius;
+      radius = floorShadowRadius(base, y - floorY - (free ? (entity.radius || 8) * 0.8 : 0));
+      shadowY = floorY + CONTACT_SHADOW_SURFACE_OFFSET;
+      best = true;
+    }
     if (!best) continue;
     const index = output.length;
     const record = selection.recordPool[index] || (selection.recordPool[index] = {});
     record.entity = entity; record.mesh = mesh;
     record.shadowX = x; record.shadowZ = z;
-    record.shadowY = best.y + CONTACT_SHADOW_SURFACE_OFFSET;
+    record.shadowY = shadowY;
     record.shadowRadius = radius;
     output.push(record);
   }

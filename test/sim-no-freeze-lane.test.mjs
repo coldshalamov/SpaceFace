@@ -322,9 +322,10 @@ test('a drawn row whose life the simulation no longer has is hidden at once; a r
   world.allocateRecord({ entityId: 7, generation: 1, sequence: 9, x: 0, z: 0 }, { id: 7, occupantGeneration: 70 });
   world.allocateRecord({ entityId: 8, generation: 1, sequence: 12, x: 0, z: 0 }, { id: 8, occupantGeneration: 80 });
   // The structural reader already has spawn 12 while the pose roster covers only through 11.
+  // Pose table v6 rows (FLOOR-GRAVITY-1): 12 pose cells then QX..QW, zero for a planar body.
   const snapshot = { count: 2, journalEnd: 11, rows: new Float64Array([
-    5, 2, 51, 40, 0, 0, 0, 0, 0, 0, 0, 0,
-    6, 2, 60, 50, 0, 0, 0, 0, 0, 0, 0, 0,
+    5, 2, 51, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    6, 2, 60, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   ]) };
   assert.equal(world.applySharedPoseTable({ ...snapshot, overflow: true }), 1);
   assert.equal(world.doomed[world.getSlotForEntityId(7)], 0, 'a truncated roster cannot hide a missing row');

@@ -3045,6 +3045,8 @@ export const vfx = {
     add('combat:damage', committedImpact((p) => this._onDamage(p)), { committedPresentation: true });
     add('combat:weakPointHit', (p) => this._onWeakPointHit(p));
     add('physics:impact', (p) => { this._onPhysicsImpact(p); this._onChainPhysicsImpact(p); });
+    // FLOOR-GRAVITY-1: a body crashing onto an arena floor throws grit and sparks off the deck.
+    add('physics:floorLanding', (p) => this._onFloorLanding(p));
     // A01-02 — the Foundry freight lane publishes its endpoints on warning; the lane lights
     // burn from that truth until freight:clear (last container past) or a world reset.
     add('freight:warning', (p) => this._onFreightLaneWarning(p));
@@ -5580,6 +5582,26 @@ export const vfx = {
   _stepShotBody(entity, dt) {
     if (!this._projectileBodies) this._projectileBodies = createProjectileBodies();
     return stepProjectileBody(this._projectileBodies, entity, dt);
+  },
+
+  // FLOOR-GRAVITY-1: a landing is a contact with the deck: the same pooled contact matter as a
+  // terrain graze, its severity from the body's real momentum into the floor.
+  _onFloorLanding(p) {
+    if (!p || !(p.speed > 0) || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return false;
+    const receipt = this._floorLandingReceipt || (this._floorLandingReceipt = {
+      pos: { x: 0, y: 0, z: 0 }, normal: { x: 1, z: 0 }, aId: null, bId: null, tick: 0,
+      dp: 0, impulse: 0, preSolveClosingSpeed: 0, surface: 'terrain', floorLanding: true,
+    });
+    const serial = (Number(p.entityId) || 0) * 0.618 + (Number(this.state && this.state.tick) || 0) * 0.37;
+    receipt.pos.x = p.x; receipt.pos.y = Number.isFinite(p.y) ? p.y : 0; receipt.pos.z = p.z;
+    receipt.normal.x = Math.cos(serial); receipt.normal.z = Math.sin(serial);
+    receipt.aId = p.entityId ?? null;
+    receipt.tick = Number(this.state && this.state.tick) || 0;
+    const mass = Number.isFinite(p.mass) && p.mass > 0 ? p.mass : 16;
+    receipt.dp = p.speed * mass * 0.5;
+    receipt.impulse = receipt.dp;
+    receipt.preSolveClosingSpeed = p.speed;
+    return this._emitLowCollisionContact(receipt);
   },
 
   _emitLowCollisionContact(p) {

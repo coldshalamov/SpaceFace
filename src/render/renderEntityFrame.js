@@ -79,10 +79,11 @@ export function classifyRenderEntity(frame, entity, mesh, options = false) {
   record.sx = scale.x; record.sy = scale.y; record.sz = scale.z;
   record.initialized = true;
 
+  // FLOOR-GRAVITY-1: a free body (falling and resting on an arena floor) casts its floor shadow too.
   record.contactShadow = visible
-    && (entity.type === 'ship' || entity.type === 'station')
     && entity._noShadow !== true
-    && userData.hasContactShadow === true;
+    && (((entity.type === 'ship' || entity.type === 'station') && userData.hasContactShadow === true)
+      || userData.freeAttitude === true);
   record.shipAuxiliary = visible && entity.type === 'ship';
   record.authored = visible && (
     userData.authoredAssetState != null

@@ -20,6 +20,8 @@ export const PRESENTATION_FLAGS = Object.freeze({
   NEVER_CULL: 1 << 2,
   PLAYER: 1 << 3,
   LEDGER: 1 << 4,
+  // FLOOR-GRAVITY-1: the row's quaternion is a full attitude (a free body), not a yaw.
+  FREE_ATTITUDE: 1 << 5,
 });
 
 const DEFAULT_CAPACITY = 256;
@@ -219,6 +221,8 @@ export function createPresentationWorld(options = {}) {
     yawCos: new Float64Array(0),
     bank: new Float64Array(0),
     pitch: new Float64Array(0),
+    // FLOOR-GRAVITY-1: a free body's attitude quaternion (x, y, z, w per slot; all zero = planar).
+    attitude: new Float64Array(0),
     activeSlots: new Uint32Array(0),
     activePositions: new Int32Array(0),
     freeSlots: new Uint32Array(0),
@@ -284,6 +288,7 @@ export function createPresentationWorld(options = {}) {
     world.yawCos = growTyped(world.yawCos, Float64Array, capacity);
     world.bank = growTyped(world.bank, Float64Array, capacity);
     world.pitch = growTyped(world.pitch, Float64Array, capacity);
+    world.attitude = growTyped(world.attitude, Float64Array, capacity * 4);
     world.activeSlots = growTyped(world.activeSlots, Uint32Array, capacity);
     world.activePositions = growTyped(world.activePositions, Int32Array, capacity, INVALID_INDEX);
     world.freeSlots = growTyped(world.freeSlots, Uint32Array, capacity);
@@ -461,6 +466,13 @@ export function createPresentationWorld(options = {}) {
   }
 
   function writePoseValues(slot, source) {
+    // A source that names its attitude (an entity-built record) writes it; journal transforms
+    // leave it to the pose table, which re-asserts every free body's attitude each frame.
+    if (source && source.quat !== undefined) {
+      const q = source.quat;
+      if (q) writeAttitude(slot, finite(q.x), finite(q.y), finite(q.z), finite(q.w));
+      else writeAttitude(slot, 0, 0, 0, 0);
+    }
     const nextX = finite(source && source.x);
     const nextY = finite(source && source.y);
     const nextZ = finite(source && source.z);
@@ -490,7 +502,25 @@ export function createPresentationWorld(options = {}) {
     );
   }
 
+  // A free body's attitude. Returns true when it changed (the packed row and the transform dirty).
+  function writeAttitude(slot, qx, qy, qz, qw) {
+    const a = world.attitude;
+    const o = slot * 4;
+    qx = finite(qx); qy = finite(qy); qz = finite(qz); qw = finite(qw);
+    if (a[o] === qx && a[o + 1] === qy && a[o + 2] === qz && a[o + 3] === qw) return false;
+    a[o] = qx; a[o + 1] = qy; a[o + 2] = qz; a[o + 3] = qw;
+    markPackedDirty(slot);
+    return true;
+  }
+
+  function writeEntityAttitude(slot, entity) {
+    const q = entity && entity.quat;
+    return q ? writeAttitude(slot, finite(q.x), finite(q.y), finite(q.z), finite(q.w))
+      : writeAttitude(slot, 0, 0, 0, 0);
+  }
+
   function writeEntityPose(slot, entity) {
+    writeEntityAttitude(slot, entity);
     const value = entity && typeof entity === 'object' ? entity : EMPTY_OBJECT;
     const pos = value.pos && typeof value.pos === 'object' ? value.pos : EMPTY_OBJECT;
     const prevPos = value.prevPos && typeof value.prevPos === 'object' ? value.prevPos : pos;
@@ -709,6 +739,7 @@ export function createPresentationWorld(options = {}) {
       prevRot: entity.prevRot,
       prevBank: entity.prevBank,
       prevPitch: entity.prevPitch,
+      quat: entity.quat || null,
       visualRevision: entity.presentationVisualRevision,
     }, entity);
   }
@@ -729,6 +760,7 @@ export function createPresentationWorld(options = {}) {
   }
 
   function retireSlot(slot) {
+    world.attitude.fill(0, slot * 4, slot * 4 + 4);
     const entityId = world.entityIds[slot];
     const wasAsteroid = typeNames[world.typeCodes[slot]] === 'asteroid';
     const retiredRadius = world.radii[slot];
@@ -791,9 +823,10 @@ export function createPresentationWorld(options = {}) {
     return slot;
   }
 
-  function writeSharedPose(slot, x, y, z, rot, bank, pitch) {
+  function writeSharedPose(slot, x, y, z, rot, bank, pitch, qx = 0, qy = 0, qz = 0, qw = 0) {
+    const turned = writeAttitude(slot, qx, qy, qz, qw);
     const changed = writePoseScalars(slot, x, y, z, world.x[slot], world.y[slot], world.z[slot],
-      rot, bank, pitch, world.rot[slot], world.bank[slot], world.pitch[slot]);
+      rot, bank, pitch, world.rot[slot], world.bank[slot], world.pitch[slot]) || turned;
     if (changed) {
       markDirtyBits(slot, PRESENTATION_DIRTY.TRANSFORM);
       if (typeNames[world.typeCodes[slot]] === 'asteroid') asteroidDirty = true;
@@ -830,7 +863,8 @@ export function createPresentationWorld(options = {}) {
         ? occupant === occupantGen
         : generation === sourceGen || (sourceGen === 0 && occupantGen === occupant);
       if (matches && writeSharedPose(slot, rows[o + POSE_ROW.X], rows[o + POSE_ROW.Y],
-        rows[o + POSE_ROW.Z], rows[o + POSE_ROW.ROT], rows[o + POSE_ROW.BANK], rows[o + POSE_ROW.PITCH])) applied++;
+        rows[o + POSE_ROW.Z], rows[o + POSE_ROW.ROT], rows[o + POSE_ROW.BANK], rows[o + POSE_ROW.PITCH],
+        rows[o + POSE_ROW.QX], rows[o + POSE_ROW.QY], rows[o + POSE_ROW.QZ], rows[o + POSE_ROW.QW])) applied++;
     }
     if (!retire) return applied;
 

@@ -12,8 +12,10 @@
 // This module never touches the DOM or Three.js; both realms import it.
 
 export const POSE_TABLE_MAGIC = 0x50534531; // 'PSE1'
-export const POSE_TABLE_VERSION = 5;
-export const POSE_ROW_STRIDE = 12;
+export const POSE_TABLE_VERSION = 6;
+// v6 (FLOOR-GRAVITY-1): QX..QW carry a free body's full attitude (a body falling and tumbling
+// under an arena floor law); all four zero for a body that only yaws in the plane.
+export const POSE_ROW_STRIDE = 16;
 export const POSE_OMITTED_STRIDE = 2; // id and exact occupant generation
 export const POSE_PLAYER_FIELDS = Object.freeze([
   'hull', 'hullMax', 'shield', 'shieldMax', 'cap', 'capMax', 'fuel', 'fuelMax',
@@ -183,6 +185,15 @@ export function createPoseTableWriter(descriptor = null, { capacity = POSE_TABLE
         rows[o + 9] = vel ? finiteOr(vel.x) : 0;
         rows[o + 10] = vel ? finiteOr(vel.z) : 0;
         rows[o + 11] = finiteOr(e.angVel);
+        const quat = e.quat;
+        if (quat) {
+          rows[o + 12] = finiteOr(quat.x);
+          rows[o + 13] = finiteOr(quat.y);
+          rows[o + 14] = finiteOr(quat.z);
+          rows[o + 15] = finiteOr(quat.w);
+        } else {
+          rows[o + 12] = 0; rows[o + 13] = 0; rows[o + 14] = 0; rows[o + 15] = 0;
+        }
         count++;
       }
       if (omittedCount > 0) rows.set(omitted.subarray(0, omittedCount * POSE_OMITTED_STRIDE), count * POSE_ROW_STRIDE);
@@ -436,4 +447,5 @@ export function getActivePoseFeed() { return activeFeed; }
 /** Row accessors over a snapshot's `rows` (row index i). */
 export const POSE_ROW = Object.freeze({
   ID: 0, GENERATION: 1, OCCUPANT: 2, X: 3, Y: 4, Z: 5, ROT: 6, BANK: 7, PITCH: 8, VX: 9, VZ: 10, ANG: 11,
+  QX: 12, QY: 13, QZ: 14, QW: 15,
 });

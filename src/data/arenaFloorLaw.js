@@ -18,8 +18,6 @@
 // - `angularDamping` / `linearDamping`: a loose body's rolling/tumble loss; nothing spins forever.
 // - `maxSpeed`: the absolute speed ceiling for a loose body (a solver-spike backstop, far above
 //   any blast or throw).
-// - `throwLoft`: the most upward speed a body let go off a line leaves with (a low arc whose top
-//   stays below a hovering hull's top, so a throw never sails over the ship it is aimed at).
 // - `landingMinSpeed`: the vertical speed at which a body hitting the floor is a landing (dust,
 //   sparks, clang) rather than settling.
 
@@ -28,7 +26,7 @@ import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
 
 export const FOUNDRY_FLOOR_LAW = Object.freeze({
   id: 'foundry_floor',
-  gravity: 200,
+  gravity: 150,
   floorTopY: FOUNDRY_FLOOR_TOP_Y,
   hoverY: 0,
   floorFriction: 0.5,
@@ -38,7 +36,6 @@ export const FOUNDRY_FLOOR_LAW = Object.freeze({
   linearDamping: 0.02,
   maxSpeed: 2400,
   landingMinSpeed: 45,
-  throwLoft: 60,
 });
 
 const LAWS = Object.freeze({ [FOUNDRY_ARENA_ID]: FOUNDRY_FLOOR_LAW });

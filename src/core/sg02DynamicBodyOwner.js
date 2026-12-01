@@ -2457,6 +2457,15 @@ export class Sg02DynamicBodyOwner {
       }
     }
     for (const rec of this.dynamicRecords) {
+      if (rec.floorBody === true) {
+        // FLOOR-GRAVITY-1: a body on a line rides at the line's height (the Massline carries its
+        // load); gravity takes it back the moment the line lets go.
+        const carried = held.has(rec);
+        if ((rec._floorCarried === true) !== carried) {
+          rec._floorCarried = carried;
+          if (typeof rec.body.setGravityScale === 'function') rec.body.setGravityScale(carried ? 0 : 1, true);
+        }
+      }
       const allow = (rec.floorBody === true || mayRapierIslandSleep(rec.entity, rec.spec)) && !held.has(rec)
         && !(rec.entity && rec.entity.flags && rec.entity.flags.noInterp);
       if (rec._sleepAllowed !== allow) {
@@ -3475,7 +3484,7 @@ export class Sg02DynamicBodyOwner {
     try {
       if (floorBody) {
         desc = R.RigidBodyDesc.dynamic()
-          .setTranslation(posX, floorSpawnY(entity, law), posZ)
+          .setTranslation(posX, floorSpawnY(entity, law, spec), posZ)
           .setRotation(floorSpawnQuat(entity))
           .setLinvel(vel.x, finite(vel.y), vel.z)
           .setAngvel({ x: 0, y: -yawRate, z: 0 })
@@ -4867,6 +4876,17 @@ export class Sg02DynamicBodyOwner {
   }
 
   _captureFloorExpected(rec) {
+    if (rec._floorCarried === true && this._floorLaw) {
+      // Critically damped lift to the line's height (about half a second from the floor).
+      const p0 = rec.body.translation();
+      const v0 = rec.body.linvel();
+      const dt = this.fixedDt;
+      const ay = -FLOOR_CARRY_STIFFNESS * (finite(p0.y) - this._floorLaw.hoverY) - FLOOR_CARRY_DAMPING * finite(v0.y);
+      _vecWriteScratch.x = finite(v0.x);
+      _vecWriteScratch.y = finite(v0.y) + ay * dt;
+      _vecWriteScratch.z = finite(v0.z);
+      rec.body.setLinvel(_vecWriteScratch, true);
+    }
     const v = rec.body.linvel();
     const w = rec.body.angvel();
     const p = rec.body.translation();
@@ -6551,7 +6571,15 @@ const FLOOR_BOX_ROCK = Object.freeze({ hx: 0.78, hy: 0.8, hz: 0.86, border: 0.12
 const FLOOR_BOX_PLATE = Object.freeze({ hx: 0.82, hy: 0.34, hz: 0.56, border: 0.08 });
 // A hit lifts a floor body by this fraction of its horizontal kick, up to the ceiling (WU/s).
 const FLOOR_LIFT_FRACTION = 0.3;
-const FLOOR_LIFT_MAX = 150;
+// A carried body's lift to the line's height: a critically damped spring (s^-2, s^-1).
+const FLOOR_CARRY_STIFFNESS = 64;
+const FLOOR_CARRY_DAMPING = 16;
+const FLOOR_LIFT_MAX = 100;
+// A craft's keel column: from well under the floor to far above anything a blast can pop (a lift
+// of FLOOR_LIFT_MAX reaches about 35 WU at the Foundry's gravity). So nothing comes to rest on a
+// hull's roof and nothing is pressed under a hull into the floor.
+const KEEL_TOP_ABOVE = 200;
+const KEEL_BELOW_FLOOR = 150;
 
 function floorLawLooseEligible(law, entity, spec, material) {
   if (!law || !entity || !spec || spec.dynamic !== true) return false;
@@ -6586,12 +6614,17 @@ function floorBodyInertia(entity, spec, inertiaScale = 1) {
   };
 }
 
-/** Spawn height: a body keeps a known height; anything new starts in the ships' plane and falls. */
-function floorSpawnY(entity, law) {
+/**
+ * Spawn height. A body that knows its height keeps it. A new one with no height lies on the floor
+ * (the arena's placed rocks, a round's cargo), except a wreck: a killed hull's wreck starts where
+ * the hull flew, in the ships' plane, and crashes down.
+ */
+function floorSpawnY(entity, law, spec = null) {
   const y = entity && entity.pos && entity.pos.y;
-  const floor = law.floorTopY;
-  if (!Number.isFinite(y) || y < floor || y > law.hoverY + 400) return law.hoverY;
-  return y;
+  if (Number.isFinite(y) && y !== 0 && y >= law.floorTopY && y <= law.hoverY + 400) return y;
+  if (entity && entity.type === 'wreck') return law.hoverY;
+  if (Number.isFinite(y) && y === 0 && entity && entity.quat) return y;
+  return law.floorTopY + floorBodyHalfExtents(entity, spec).hy + 0.01;
 }
 
 function floorSpawnQuat(entity) {
@@ -6606,7 +6639,9 @@ function floorSpawnQuat(entity) {
 function floorLawCollisionGroups(entity, spec, material) {
   const base = computeCollisionGroups(entity, spec, material);
   const member = ((base >>> 16) & 0xffff) | COLLISION_GROUP_FLOOR_BODY;
-  const filter = (base & 0xffff) | COLLISION_GROUP_FLOOR_BODY | COLLISION_GROUP_KEEL | COLLISION_GROUP_FLOOR;
+  // A floor body meets a craft through its keel column only: the column's walls push it out
+  // sideways, where a hull's rounded underside would press it into the floor.
+  const filter = ((base & 0xffff) & ~COLLISION_GROUP_CRAFT) | COLLISION_GROUP_FLOOR_BODY | COLLISION_GROUP_KEEL | COLLISION_GROUP_FLOOR;
   return (member << 16) | filter;
 }
 
@@ -6626,21 +6661,25 @@ function buildFloorBodyColliderDesc(R, entity, spec, material, law, captureConta
 }
 
 /**
- * A hovering craft's reach down to the floor: a box under the hull's footprint from the floor to
- * the flight plane. It meets only loose floor bodies, so a crate on the floor still smashes into a
- * ship and a skidding slab still hits, while craft-craft contact keeps the hull alone.
+ * A hovering craft's reach down to the floor: a column under the hull's footprint, from below the
+ * floor to well above anything a blast can pop. It meets only loose floor bodies (craft-craft
+ * contact keeps the hull alone), so a crate on the floor still smashes into a ship and a skidding
+ * slab still hits; its walls push bodies out sideways (never into the floor, never onto the roof).
  */
 function buildKeelColliderDesc(R, entity, spec, material, law, captureContactImpacts = true) {
   const proportions = resolveCraftProportions(entity, spec);
   const R_ref = positive(spec && spec.radius, positive(entity && entity.radius, 14));
-  const length = Math.max(0.1, positive(proportions && proportions.length, 1.35) * R_ref);
-  const halfWidth = Math.max(0.1, positive(proportions && proportions.halfWidth, 0.42) * R_ref);
+  const hl = Math.max(0.1, positive(proportions && proportions.length, 1.35) * R_ref) * 0.5;
+  const hw = Math.max(0.1, positive(proportions && proportions.halfWidth, 0.42) * R_ref);
   const com = (spec && spec.centerOfMass) || {};
-  const top = law.hoverY;
-  const bottom = law.floorTopY + 0.5;
-  const half = Math.max(0.5, (top - bottom) * 0.5);
-  const desc = R.ColliderDesc.cuboid(length * 0.5, half, halfWidth)
-    .setTranslation(finite(com.x, 0), (bottom + top) * 0.5 - law.hoverY, finite(com.z, 0))
+  const cx = finite(com.x, 0);
+  const cz = finite(com.z, 0);
+  const bottom = law.floorTopY - KEEL_BELOW_FLOOR - law.hoverY;
+  const top = KEEL_TOP_ABOVE;
+  // A box: box-box contact separates along the true least-overlap axis even from deep inside
+  // (a wreck minted where another hull hovers is put out beside it, never left inside).
+  const desc = R.ColliderDesc.cuboid(hl, (top - bottom) * 0.5, hw)
+    .setTranslation(cx, (top + bottom) * 0.5, cz)
     .setDensity(0)
     .setFriction(0)
     .setFrictionCombineRule(R.CoefficientCombineRule.Min)
@@ -6650,12 +6689,26 @@ function buildKeelColliderDesc(R, entity, spec, material, law, captureContactImp
   return desc;
 }
 
+// A throw's carry: a body let go off a line at throwing speed leaves on an arc that keeps it in
+// the air for this far (the Massline's working throw range) before it lands and skids.
+const THROW_CARRY_WU = 300;
+const THROW_LOFT_MAX = 110;
+const THROW_LOFT_FROM = 60;   // below this a release is a set-down: no loft
+const THROW_LOFT_FULL = 150;  // full loft from here up
+
 function loftFloorBodyOnRelease(rec, law) {
   if (!rec || !rec.body) return;
   const v = rec.body.linvel();
   const planar = Math.hypot(finite(v.x), finite(v.z));
-  if (!(planar >= 25)) return;
-  const loft = Math.min(positive(law.throwLoft, 60), planar * FLOOR_LIFT_FRACTION);
+  if (!(planar > THROW_LOFT_FROM)) return;
+  const g = positive(law.gravity, 150);
+  const p = rec.body.translation();
+  const rest = law.floorTopY + floorBodyHalfExtents(rec.entity, rec.spec).hy;
+  const drop = Math.max(0, finite(p.y) - rest);
+  const airtime = THROW_CARRY_WU / planar;
+  const carry = Math.max(0, g * airtime * 0.5 - drop / airtime);
+  const ramp = Math.min(1, (planar - THROW_LOFT_FROM) / (THROW_LOFT_FULL - THROW_LOFT_FROM));
+  const loft = Math.min(THROW_LOFT_MAX, carry) * ramp;
   if (finite(v.y) >= loft) return;
   _vecWriteScratch.x = finite(v.x);
   _vecWriteScratch.y = loft;

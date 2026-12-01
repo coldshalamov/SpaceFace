@@ -18,6 +18,7 @@
 //        [--on=<flag>,..]       single arm with these flags on (complement of --off)
 //        [--emit-result]        arm-run output for the --ab parent: no banner, result JSON last line
 //        [--arena=<id>]         Swarm arena (default the Foundry, helios_core); e.g. cryo_drift for a space room
+//        [--floor-stats]        FLOOR-GRAVITY-1: floor bodies, sleep, lowest/highest, escapes, landings, kills by cause
 //
 // For a function-level profile:  node --cpu-prof --cpu-prof-dir=.devshots/sim-bench scripts/bench-sim-fight.mjs ...
 // Writes the report to .devshots/sim-bench by default, or the requested --out file.
@@ -53,6 +54,7 @@ const ON = typeof argv.on === 'string' ? argv.on.split(',').filter(Boolean) : []
 const EMIT_RESULT = argv['emit-result'] === true;
 const LABEL = typeof argv.label === 'string' ? argv.label : SCENE;
 const ARENA = typeof argv.arena === 'string' ? argv.arena : null;
+const FLOOR_STATS = argv['floor-stats'] === true;
 const OUTPUT = typeof argv.out === 'string' ? resolve(ROOT, argv.out)
   : join(ROOT, '.devshots/sim-bench', `${SCENE}${AB ? '-ab' : ''}.json`);
 const TOP = Number(argv.top || 34);
@@ -68,6 +70,7 @@ const { crucibleSetupFor, requestCrucibleRun, CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAUL
 const { swarmStartAtRound, swarmArcadeSeedFor } = await import('../src/data/swarmLadder.js');
 const { getSimStepProfiler } = await import('../src/core/simStepProfiler.js');
 const { setSimCoreFlags } = await import('../src/core/simCoreFlags.js');
+const { resolveArenaFloorLaw } = await import('../src/core/physics.js');
 
 const scenarioContract = JSON.parse(readFileSync(join(ROOT, 'src/data/scenarios/47a.scenario.json'), 'utf8'));
 const now = () => performance.now();
@@ -165,6 +168,16 @@ async function runArm(label, flags) {
     const ents = []; const ships = [];
     let deaths = 0; let spawned = 0;
     lane.host.bus.on('entity:destroyed', () => { deaths++; });
+    const floor = FLOOR_STATS ? { landings: 0, landingMax: 0, samples: 0, bodiesMax: 0, below: 0, escaped: 0, lowest: Infinity,
+      highest: -Infinity, asleepFrac: [], maxSpeed: 0, causes: {}, kills: 0 } : null;
+    if (floor) {
+      lane.host.bus.on('physics:floorLanding', (l) => { floor.landings++; floor.landingMax = Math.max(floor.landingMax, l.speed); });
+      lane.host.bus.on('entity:killed', (k) => {
+        floor.kills++;
+        const cause = String(k?.cause || k?.causePhrase || k?.killCause || k?.damageType || k?.source || '?');
+        floor.causes[cause] = (floor.causes[cause] || 0) + 1;
+      });
+    }
     lane.host.bus.on('entity:spawned', () => { spawned++; });
     const profiler = getSimStepProfiler();
     let measuredFrom = null;
@@ -199,6 +212,36 @@ async function runArm(label, flags) {
         if (paceSamples) {
           const scale = readTimeEffectScale(state, COMBAT_PACE_TIME_SOURCE);
           paceSamples.set(scale, (paceSamples.get(scale) || 0) + 1);
+        }
+        if (floor && i % 30 === 0) {
+          const law = resolveArenaFloorLaw(state);
+          let n = 0; let asleep = 0;
+          for (const e of state.entityList) {
+            if (!e || e.alive === false || !e.quat || !e.pos) continue;
+            n++;
+            if (e.physicsSleeping === true) asleep++;
+            const y = e.pos.y || 0;
+            floor.lowest = Math.min(floor.lowest, y);
+            floor.highest = Math.max(floor.highest, y);
+            const r = e.physicsBody?.radius || e.radius || 1;
+            if (law && y < law.floorTopY + 0.2 * r - 1) {
+              floor.below++;
+              if ((floor.belowRows ||= []).length < 6) {
+                let overhead = null;
+                for (const o of state.entityList) {
+                  if (!o || o.alive === false || o.type !== 'ship' || !o.pos) continue;
+                  const d = Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z);
+                  if (d < (o.radius || 14) + r && (!overhead || d < overhead.d)) overhead = { id: o.id, d: Math.round(d), r: o.radius };
+                }
+                floor.belowRows.push({ id: e.id, type: e.type, r: Math.round(r * 10) / 10, y: Math.round(y * 10) / 10, tick: state.tick, overhead });
+              }
+            }
+            if (law && law.at && (Math.abs(e.pos.x - law.at.x) > law.halfX + 60 || Math.abs(e.pos.z - law.at.z) > law.halfZ + 60)) floor.escaped++;
+            floor.maxSpeed = Math.max(floor.maxSpeed, Math.hypot(e.vel?.x || 0, e.vel?.y || 0, e.vel?.z || 0));
+          }
+          floor.samples++;
+          floor.bodiesMax = Math.max(floor.bodiesMax, n);
+          if (n) floor.asleepFrac.push(asleep / n);
         }
         if (i % 30 === 0) {
           ents.push(state.entityList.length);
@@ -304,6 +347,12 @@ async function runArm(label, flags) {
         kinds.set(k, (kinds.get(k) || 0) + 1);
       }
       out.census = [...kinds.entries()].sort((x, y) => y[1] - x[1]).slice(0, 14);
+      if (floor) {
+        const fr = floor.asleepFrac;
+        out.floor = { ...floor, asleepFrac: undefined, asleepMean: fr.length ? r2(fr.reduce((a, b) => a + b, 0) / fr.length) : 0,
+          lowest: r2(floor.lowest), highest: r2(floor.highest), maxSpeed: r2(floor.maxSpeed), landingMax: r2(floor.landingMax) };
+        console.log('FLOOR ' + JSON.stringify(out.floor));
+      }
     }
     out.run = state.run ? { phase: state.run.phase, wave: state.run.wave, kind: state.run.kind } : null;
     out.simTime = r2(state.simTime || 0);

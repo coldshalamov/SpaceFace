@@ -114,7 +114,7 @@ test('a repeated pose table reapplies only after journal writes or a new world',
   world.allocateRecord(row, { id: 1 });
   const owner = Object.assign(Object.create(render), { _presentationWorld: world });
   const snapshot = { writes: 1, count: 1, simTime: DT,
-    rows: new Float64Array([1, 1, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0]) };
+    rows: new Float64Array([1, 1, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) };
   setActivePoseFeed({ active: true, snapshot });
   t.after(() => setActivePoseFeed(null));
   const apply = t.mock.method(world, 'applySharedPoseTable');

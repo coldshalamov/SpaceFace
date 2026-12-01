@@ -3004,6 +3004,8 @@ export const audio = {
     // fields were a strict subset of the pooled payload's, and the pair+tick dedupe window
     // already collapsed the double-emit into one voice).
     bus.on('physics:impact', (p) => this._onCollision(p), { presentation: true });
+    // FLOOR-GRAVITY-1: a body crashing onto an arena floor sounds as steel on the deck plate.
+    bus.on('physics:floorLanding', (p) => this._onFloorLanding(p), { presentation: true });
     // Optic lattice contacts: weapons settles bolt-vs-prism and publishes the response here.
     // Each response kind owns one cue, and a ring can light a whole lattice neighborhood in a
     // single tick — the handlers collapse the burst through the shared `_heardRecipes` window,
@@ -5607,6 +5609,27 @@ export const audio = {
     }
     this._collisionCueContacts.set(key, { tick, dp });
     return true;
+  },
+
+  _onFloorLanding(p) {
+    if (!p || !(p.speed > 0) || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
+    const cueArg = _collisionCueArg;
+    const mass = Number.isFinite(p.mass) && p.mass > 0 ? p.mass : 16;
+    cueArg.dp = p.speed * mass;
+    cueArg.impulse = p.speed * mass;
+    cueArg.massA = mass;
+    cueArg.massB = null;
+    cueArg.typeA = p.type;
+    cueArg.typeB = 'station';
+    cueArg.closingSpeed = p.speed;
+    cueArg.hullDamage = undefined;
+    const cue = resolveCollisionCue(cueArg);
+    const playOpts = _collisionPlayOpts;
+    playOpts.position = { x: p.x, y: Number.isFinite(p.y) ? p.y : 0, z: p.z };
+    playOpts.gain = cue.gain;
+    playOpts.rate = cue.rate;
+    playOpts.ladderId = cue.ladderId || undefined;
+    this.play(cue.recipeId, playOpts);
   },
 
   _onCollision(p) {

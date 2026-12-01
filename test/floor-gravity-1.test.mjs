@@ -81,7 +81,8 @@ test('law off: no floor, no gravity, every body stays in the plane', async () =>
 
 test('bodies at rest are AT REST: land, no jitter, no sinking, asleep within ~2 s of settling', async (t) => {
   const radii = [6, 12, 20, 26];
-  const rocks = radii.map((r, i) => rock(10 + i, r, i * 120, 0));
+  // Dropped from just above the ships' plane (a body knocked loose); placed bodies start on the floor.
+  const rocks = radii.map((r, i) => { const e = rock(10 + i, r, i * 120, 0); e.pos.y = 0.5; return e; });
   const owner = await world(rocks);
   try {
     const land = new Map(); const sleep = new Map(); const ys = new Map();
@@ -156,6 +157,7 @@ test('no tunnelling at the extremes: a max blast into a wall and a slam into the
 
 test('a body dropped hard onto the floor stays above it (max-speed slam)', async (t) => {
   const r = rock(40, 6, 0, 0);
+  r.pos.y = 0.5;
   r.vel.y = -4000;
   const owner = await world([r]);
   try {
@@ -187,6 +189,7 @@ test('a crate on the floor still smashes into a hovering ship (the keel)', async
 async function throwAt(law, speed, distance) {
   // A rope throw is a release: the body rides the line at the swing's speed, then the line is cut.
   const thrown = rock(60, 10, 0, 0);
+  thrown.pos.y = 0.5; // a carried load rides at the line's height until it is let go
   const holder = ship(62, -60, 0);
   const target = ship(61, distance, 0);
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT });
@@ -225,8 +228,10 @@ test('throws still work as weapons: speed at the target, law vs zero-g', async (
   t.diagnostic(`throw ${JSON.stringify(rows)}`);
   for (const row of rows) {
     assert.ok(row.floor != null, `throw ${row.speed} WU/s never reached ${row.distance} WU`);
-    // The arc never clears a hovering hull's top (hull half-height ~6 WU, rock half-height 8 WU).
-    assert.ok(row.apex - 8 < 6, `throw ${row.speed} WU/s sails over the target (apex ${row.apex})`);
+    // Throws still work as weapons: within 10 % of the zero-g speed at the target out to 300 WU.
+    assert.ok(row.frac >= 0.9, `throw ${row.speed} WU/s keeps only ${row.frac} of its speed at ${row.distance} WU`);
+    // A hull's keel column reaches 200 WU over the plane: no arc sails over the ship it is aimed at.
+    assert.ok(row.apex < 200);
   }
 });
 
@@ -259,5 +264,77 @@ test('a wreck spawned at hover height crashes to the floor and reports the landi
     t.diagnostic(`wreck landings ${JSON.stringify(landings.map((l) => ({ speed: +l.speed.toFixed(0), y: +l.y.toFixed(1) })))} rest y ${wreck.pos.y.toFixed(2)}`);
     assert.ok(landings.length >= 1, 'no landing reported');
     assert.ok(Math.abs(wreck.pos.y - 0.34 * 16 - FLOOR) < 0.3, `wreck rests at ${wreck.pos.y}`);
+  } finally { owner.dispose(); }
+});
+
+test('a body on a line rides at the line height; let go, it falls back to the floor', async (t) => {
+  const load = rock(95, 10, 0, 0);
+  const holder = ship(96, -80, 0);
+  const owner = await world([load, holder]);
+  try {
+    run(owner, [load, holder], 2);
+    const resting = load.pos.y;
+    assert.ok(resting < -15, `load rests on the floor first (${resting})`);
+    assert.ok(owner.createAttachment({ attachmentId: 'carry', ownerId: 96, targetId: 95, defId: 'tether_standard',
+      sourceWorld: { x: -80, z: 0 }, targetWorld: { x: 0, z: 0 }, restLength: 80 }));
+    run(owner, [load, holder], 1.5);
+    const carried = load.pos.y;
+    owner.cutAttachment({ attachmentId: 'carry', reason: 'tether_cut' });
+    let landedAt = null;
+    run(owner, [load, holder], 2, (i, tt) => { if (landedAt == null && load.pos.y < resting + 0.5) landedAt = tt; });
+    t.diagnostic(`carried: rest y ${resting.toFixed(1)} -> on the line ${carried.toFixed(2)}; let go, back on the floor in ${landedAt?.toFixed(2)} s`);
+    assert.ok(Math.abs(carried - LAW.hoverY) < 2, `carried load at ${carried}`);
+    assert.ok(landedAt != null && landedAt < 1.2, 'the released load fell back to the floor');
+  } finally { owner.dispose(); }
+});
+
+test('placed bodies start resting on the floor; a body with no height never drops in from the plane', async (t) => {
+  const placed = rock(97, 12, 0, 0);
+  const owner = await world([placed]);
+  try {
+    const y0 = owner.records.get(97).body.translation().y;
+    run(owner, [placed], 0.5);
+    t.diagnostic(`placed rock starts at y ${y0.toFixed(2)} (floor ${FLOOR}, half-height ${halfHeight(12)})`);
+    assert.ok(Math.abs(y0 - (FLOOR + halfHeight(12))) < 0.05);
+    assert.ok(Math.abs(placed.pos.y - y0) < 0.05, 'it did not move');
+  } finally { owner.dispose(); }
+});
+
+test('a big hull sweeping over small bodies pushes them aside, never into the floor', async (t) => {
+  const smalls = [];
+  for (let i = 0; i < 10; i++) smalls.push(rock(200 + i, 4, 60 + i * 18, (i % 3 - 1) * 10));
+  const big = ship(220, -60, 0);
+  big.radius = 34; big.physicsBody.radius = 34; big.physicsBody.mass = 400; big.mass = 400;
+  const owner = await world([...smalls, big]);
+  try {
+    run(owner, [...smalls, big], 1);
+    let lowest = Infinity; let moved = 0;
+    const x0 = smalls.map((e) => e.pos.x);
+    for (let s = 0; s < 150; s++) {
+      owner.records.get(220).body.setLinvel({ x: 260, y: 0, z: 0 }, true);
+      run(owner, [...smalls, big], DT, () => {
+        for (const e of smalls) lowest = Math.min(lowest, e.pos.y - halfHeight(4));
+      });
+    }
+    for (const [i, e] of smalls.entries()) if (Math.hypot(e.pos.x - x0[i], e.pos.z) > 8) moved++;
+    t.diagnostic(`hull r34 at 260 WU/s over ten r4 bodies: lowest bottom ${lowest.toFixed(2)} (floor ${FLOOR}), ${moved}/10 shoved aside`);
+    assert.ok(lowest > FLOOR - 0.5, `a body was pressed into the floor (${lowest})`);
+    assert.ok(moved >= 8, `only ${moved}/10 bodies were shoved`);
+  } finally { owner.dispose(); }
+});
+
+test('nothing rides a hull roof or hides inside its column: a body falling onto a hovering ship is put out beside it, on the floor', async (t) => {
+  const hull = ship(230, 0, 0);
+  const dropped = rock(231, 8, 0, 0);
+  dropped.pos.y = 60;
+  const owner = await world([hull, dropped]);
+  try {
+    run(owner, [hull, dropped], 3);
+    const dx = dropped.pos.x - hull.pos.x; const dz = dropped.pos.z - hull.pos.z;
+    t.diagnostic(`dropped on the roof: after 3 s y ${dropped.pos.y.toFixed(2)}, offset from the hull (${dx.toFixed(1)}, ${dz.toFixed(1)}), hull moved to (${hull.pos.x.toFixed(1)}, ${hull.pos.z.toFixed(1)})`);
+    assert.ok(Math.abs(dropped.pos.y - (FLOOR + halfHeight(8))) < 0.5, `it rides at y ${dropped.pos.y}`);
+    // Outside the hull's column: |dz| past the half width (5.9) or |dx| past the half length (9.45),
+    // each plus the body's own half extent (rounded box 0.78-0.86 x 8).
+    assert.ok(Math.abs(dz) > 5.9 + 6 || Math.abs(dx) > 9.45 + 6, `left inside the hull's column at (${dx.toFixed(1)}, ${dz.toFixed(1)})`);
   } finally { owner.dispose(); }
 });

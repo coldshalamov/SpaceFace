@@ -356,6 +356,10 @@ export const environmentMaterials = {
     const childPlaceId = authoredRockPlaceId(d.substance, childRadius);
     const positions = fracturePositions(this.state, this.registry, body, pose, childSpec, parentInertia);
     if (!positions) return false;
+    // FLOOR-GRAVITY-1: under a floor law the pieces break off at the parent's own height (a rock
+    // lying on the floor breaks into pieces on the floor). Open space keeps every body in the plane.
+    const parentY = body.pos && body.pos.y;
+    if (Number.isFinite(parentY) && parentY !== 0) for (const p of positions) p.y = parentY;
     const childInertia = resolvePhysicsBodySpec(childSpec).inertiaY;
     const totalInertia = positions.reduce((sum, pos) => sum + childInertia
       + childMass * ((pos.x - pose.pos.x) ** 2 + (pos.z - pose.pos.z) ** 2), 0);

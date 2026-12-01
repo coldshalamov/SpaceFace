@@ -1615,7 +1615,7 @@ export function resolveExtrapolationAlpha(alpha, prevX, prevZ, x, z, spanS = 0) 
 
 // Reused pose scratch for the mesh writer (one drawn row at a time; never retained).
 const _poseWriteScratch = {
-  x: 0, y: 0, z: 0, qy: 0, qw: 1, rot: 0, t: 1, index: -1, prev: -1, valid: false,
+  x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, rot: 0, t: 1, index: -1, prev: -1, valid: false,
 };
 
 /** True when the packed pose bytes of two bracket rows differ (the row animates as alpha runs). */
@@ -1627,7 +1627,9 @@ function rowPoseDiffers(columnsA, rowA, columnsB, rowB) {
     || columnsA.position[pa + 2] !== columnsB.position[pb + 2]) return true;
   const qa = rowA * 4;
   const qb = rowB * 4;
-  if (columnsA.quaternion[qa + 1] !== columnsB.quaternion[qb + 1]
+  if (columnsA.quaternion[qa] !== columnsB.quaternion[qb]
+    || columnsA.quaternion[qa + 2] !== columnsB.quaternion[qb + 2]
+    || columnsA.quaternion[qa + 1] !== columnsB.quaternion[qb + 1]
     || columnsA.quaternion[qa + 3] !== columnsB.quaternion[qb + 3]) return true;
   if (columnsA.bank && columnsB.bank && columnsA.bank[rowA] !== columnsB.bank[rowB]) return true;
   if (columnsA.pitch && columnsB.pitch && columnsA.pitch[rowA] !== columnsB.pitch[rowB]) return true;
@@ -1674,8 +1676,11 @@ function resolvePoseInto(snapshot, previous, entityId, alpha, slotHint, out, row
   const p = index * 3;
   const q = index * 4;
   let x = snapshot.columns.position[p];
+  let y = snapshot.columns.position[p + 1] || 0;
   let z = snapshot.columns.position[p + 2];
+  let qx = snapshot.columns.quaternion[q];
   let qy = snapshot.columns.quaternion[q + 1];
+  let qz = snapshot.columns.quaternion[q + 2];
   let qw = snapshot.columns.quaternion[q + 3];
   let t = Number.isFinite(alpha) ? alpha : 1;
   let prev = -1;
@@ -1697,20 +1702,31 @@ function resolvePoseInto(snapshot, previous, entityId, alpha, slotHint, out, row
     t = resolveExtrapolationAlpha(t, px, pz, x, z, spanS);
     x = px + (x - px) * t;
     z = pz + (z - pz) * t;
+    // Height blends like x/z (a falling body draws on the same clock as its slide).
+    const py = previous.columns.position[pp + 1] || 0;
+    if (py !== y) y = py + (y - py) * t;
+    const prevQx = previous.columns.quaternion[pq];
     const prevQy = previous.columns.quaternion[pq + 1];
+    const prevQz = previous.columns.quaternion[pq + 2];
     const prevQw = previous.columns.quaternion[pq + 3];
     // Opposite quaternion signs can encode adjacent headings at the ±π wrap.
-    if (prevQy * qy + prevQw * qw < 0) {
+    if (prevQx * qx + prevQy * qy + prevQz * qz + prevQw * qw < 0) {
+      qx = -qx;
       qy = -qy;
+      qz = -qz;
       qw = -qw;
     }
+    qx = prevQx + (qx - prevQx) * t;
     qy = prevQy + (qy - prevQy) * t;
+    qz = prevQz + (qz - prevQz) * t;
     qw = prevQw + (qw - prevQw) * t;
   }
   out.x = x;
-  out.y = snapshot.columns.position[p + 1] || 0;
+  out.y = y;
   out.z = z;
+  out.qx = qx;
   out.qy = qy;
+  out.qz = qz;
   out.qw = qw;
   out.t = t;
   out.index = index;
@@ -1731,6 +1747,21 @@ export function applySnapshotPoseToMesh(mesh, snapshot, entityId, origin, previo
   mesh.position.x = pose.x - ox;
   mesh.position.y = pose.y - oy;
   mesh.position.z = pose.z - oz;
+  const flagsColumn = snapshot.columns.flags;
+  const ud = mesh.userData || (mesh.userData = {});
+  if (flagsColumn && (flagsColumn[pose.index] & FREE_ATTITUDE_FLAG) !== 0) {
+    const n = Math.hypot(pose.qx, pose.qy, pose.qz, pose.qw) || 1;
+    mesh.quaternion.set(-pose.qx / n, -pose.qy / n, -pose.qz / n, pose.qw / n);
+    ud.freeAttitude = true;
+    if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
+    return true;
+  }
+  if (ud.freeAttitude === true) {
+    // Back in the plane (the law went off): drop the tilt, keep the heading below.
+    mesh.rotation.x = 0;
+    mesh.rotation.z = 0;
+    ud.freeAttitude = false;
+  }
   mesh.rotation.y = -2 * Math.atan2(pose.qy, pose.qw);
   // Static-presentation roots keep matrixAutoUpdate=false (PERF-59): compose the pose here or
   // the walk never sees it.
@@ -1782,18 +1813,37 @@ function fastPackPrevious(world, fence, poseEpoch) {
 
 // Shared row rewrite for the fast pack: same bytes the classic walk's write +
 // setLean + setGeneration sequence produces, at the row the slot already owns.
-function rewritePackedRow(snapshot, world, slot, row, entityId) {
-  let qy;
-  let qw;
+// FLOOR-GRAVITY-1: the packed quaternion for a slot. A planar body packs its yaw (0, sin, 0, cos of
+// rot/2); a free body (falling, tumbling) packs the conjugate of its physics attitude, which is
+// the same convention for an upright body, and raises FREE_ATTITUDE so the mesh writer applies the
+// whole rotation. Consumers that only read the yaw pair still get the body's heading.
+const FREE_ATTITUDE_FLAG = 1 << 5;
+const _packedQuatScratch = { x: 0, y: 0, z: 1, w: 1, flag: 0 };
+function packedAttitude(world, slot, out) {
+  const a = world.attitude;
+  if (a) {
+    const o = slot * 4;
+    const ax = a[o]; const ay = a[o + 1]; const az = a[o + 2]; const aw = a[o + 3];
+    if (ax !== 0 || ay !== 0 || az !== 0 || aw !== 0) {
+      out.x = -ax; out.y = -ay; out.z = -az; out.w = aw; out.flag = FREE_ATTITUDE_FLAG;
+      return out;
+    }
+  }
   if (world.yawSin && world.yawCos) {
-    qy = world.yawSin[slot];
-    qw = world.yawCos[slot];
+    out.y = world.yawSin[slot];
+    out.w = world.yawCos[slot];
   } else {
     const rot = world.rot ? Number(world.rot[slot]) || 0 : 0;
     const half = rot * 0.5;
-    qy = Math.sin(half);
-    qw = Math.cos(half);
+    out.y = Math.sin(half);
+    out.w = Math.cos(half);
   }
+  out.x = 0; out.z = 0; out.flag = 0;
+  return out;
+}
+
+function rewritePackedRow(snapshot, world, slot, row, entityId) {
+  const packedQ = packedAttitude(world, slot, _packedQuatScratch);
   snapshot.rewriteAt(
     row,
     entityId,
@@ -1801,9 +1851,9 @@ function rewritePackedRow(snapshot, world, slot, row, entityId) {
     world.x[slot],
     world.y[slot],
     world.z[slot],
-    0, qy, 0, qw,
+    packedQ.x, packedQ.y, packedQ.z, packedQ.w,
     1, 1, 1,
-    world.flags[slot] >>> 0,
+    (world.flags[slot] | packedQ.flag) >>> 0,
   );
   if (typeof snapshot.setLean === 'function') {
     snapshot.setLean(
@@ -1901,26 +1951,16 @@ export function packPresentationWorldToFence(world, fence, simTime = 0, poseEpoc
     }
     // Prefer presentation-world half-yaw cache (filled on rot write). Fall back to sin/cos
     // for worlds that predate the cache columns or omit them in tests.
-    let qy;
-    let qw;
-    if (world.yawSin && world.yawCos) {
-      qy = world.yawSin[slot];
-      qw = world.yawCos[slot];
-    } else {
-      const rot = world.rot ? Number(world.rot[slot]) || 0 : 0;
-      const half = rot * 0.5;
-      qy = Math.sin(half);
-      qw = Math.cos(half);
-    }
+    const packedQ = packedAttitude(world, slot, _packedQuatScratch);
     const packedIndex = snapshot.write(
       entityId,
       world.typeCodes ? world.typeCodes[slot] : 0,
       world.x[slot],
       world.y[slot],
       world.z[slot],
-      0, qy, 0, qw,
+      packedQ.x, packedQ.y, packedQ.z, packedQ.w,
       1, 1, 1,
-      world.flags[slot] >>> 0,
+      (world.flags[slot] | packedQ.flag) >>> 0,
     );
     if (typeof snapshot.setLean === 'function') {
       snapshot.setLean(
@@ -2063,26 +2103,16 @@ export function* packPresentationWorldToFenceSteps(world, fence, simTime = 0, po
         return;
       }
     }
-    let qy;
-    let qw;
-    if (world.yawSin && world.yawCos) {
-      qy = world.yawSin[slot];
-      qw = world.yawCos[slot];
-    } else {
-      const rot = world.rot ? Number(world.rot[slot]) || 0 : 0;
-      const half = rot * 0.5;
-      qy = Math.sin(half);
-      qw = Math.cos(half);
-    }
+    const packedQ = packedAttitude(world, slot, _packedQuatScratch);
     const packedIndex = snapshot.write(
       entityId,
       world.typeCodes ? world.typeCodes[slot] : 0,
       world.x[slot],
       world.y[slot],
       world.z[slot],
-      0, qy, 0, qw,
+      packedQ.x, packedQ.y, packedQ.z, packedQ.w,
       1, 1, 1,
-      world.flags[slot] >>> 0,
+      (world.flags[slot] | packedQ.flag) >>> 0,
     );
     if (typeof snapshot.setLean === 'function') {
       snapshot.setLean(
