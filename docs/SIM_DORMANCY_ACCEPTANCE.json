@@ -1,0 +1,1168 @@
+{
+  "masterCommit": "7e6ff3e57efc596f02a633e0ce0fc6079825c501",
+  "initialRuntimeCommit": "72ddab8c68323432bfe5d981c5bca7ffcf580d33",
+  "correctedRuntimeCommit": "a59877f2059b82d01e5be6c9914d897f8a919c5a",
+  "correctedSourceTree": "2179b678679eda9da7c76ba84f94ac99388c8e23",
+  "method": "Exact master bytes substituted for imported src modules by a source-only Node load hook; no counter instrumentation. Tests unchanged. Filesystem source reads checked separately. Serial game-lock execution.",
+  "initialRequiredExistingSuite": {
+    "files": 130,
+    "tests": 935,
+    "pass": 891,
+    "fail": 44,
+    "exitCode": 1,
+    "selectedFiles": [
+      "test/activity-broken-attachment-continuation.test.mjs",
+      "test/activity-capture-control-native.test.mjs",
+      "test/activity-classification.test.mjs",
+      "test/activity-runtime.test.mjs",
+      "test/activity-scheduler-lifecycle.test.mjs",
+      "test/activity-scheduler.test.mjs",
+      "test/anvil-orchard-activity-partition-handoff.test.mjs",
+      "test/arena-faction-activity.test.mjs",
+      "test/autosave-capture-plan-contract.test.mjs",
+      "test/berth-latch-save-load.test.mjs",
+      "test/black-flag-rendezvous-save.test.mjs",
+      "test/black-flag-save-loop.test.mjs",
+      "test/borrowed-sun-save-wiring.test.mjs",
+      "test/bounded-autosave.test.mjs",
+      "test/breakaway-third-shift-save-reload.test.mjs",
+      "test/capital-boss-save-roundtrip.test.mjs",
+      "test/ceres-activity-ambush-director.test.mjs",
+      "test/ceres-activity-faction-tender.test.mjs",
+      "test/ceres-activity-runtime-lifecycle.test.mjs",
+      "test/ceres-activity-traffic-cast.test.mjs",
+      "test/ceres-anchor-winching-save.test.mjs",
+      "test/ceres-workfleet-attachment-save.test.mjs",
+      "test/charon-compost-cold-save.test.mjs",
+      "test/chronicler-news-headline-save.test.mjs",
+      "test/depth-program-unique-wreck-save.test.mjs",
+      "test/e5-save-parity.test.mjs",
+      "test/economy-save-history-compaction.test.mjs",
+      "test/encounter-save-loaded-replan.test.mjs",
+      "test/exp-09-10-activity-wrecks-4242.test.mjs",
+      "test/faction-ledgers-save-roundtrip.test.mjs",
+      "test/fb-deployables-survive-save.test.mjs",
+      "test/fb-onboarding-pad-save.test.mjs",
+      "test/fb-pallas-activity-pockets.test.mjs",
+      "test/fb-repaired-save-notice.test.mjs",
+      "test/fb-save-fuzz.test.mjs",
+      "test/fb-save-slot-label-still.test.mjs",
+      "test/fb-save-write-bound-gzip.test.mjs",
+      "test/flight-dormant-skip.test.mjs",
+      "test/flight-ui-dormant-gates.test.mjs",
+      "test/frame-task-scheduler.test.mjs",
+      "test/gold-ledger-444-save-4242.test.mjs",
+      "test/helios-activity-pocket-chain.test.mjs",
+      "test/inf-enter-activity-wreck-4242.test.mjs",
+      "test/infer-onboarding-main-rail-save.test.mjs",
+      "test/infer-save-sync-interleaved-write.test.mjs",
+      "test/infer-worldnews-save-persistence.test.mjs",
+      "test/lab-save-load.test.mjs",
+      "test/lantern-ward-autosave.test.mjs",
+      "test/lantern-ward-save-import-bridge.test.mjs",
+      "test/lantern-ward-save.test.mjs",
+      "test/m2b-save-anchor-stability.test.mjs",
+      "test/m3-role-kit-save-load.test.mjs",
+      "test/m6-corrupt-save-recovery.test.mjs",
+      "test/mining-session-save-restore.test.mjs",
+      "test/model-truth-save-roundtrip.test.mjs",
+      "test/native-attestation-save-parity.test.mjs",
+      "test/native-attestation-save-roundtrip.test.mjs",
+      "test/nemesis-enemy-mind-save.test.mjs",
+      "test/npc-activity-identity.test.mjs",
+      "test/orchard-dormant-frame-continue.test.mjs",
+      "test/pallas-activity-pocket-chain.test.mjs",
+      "test/pause-save-line.test.mjs",
+      "test/pb-cont-c-save-continuity.test.mjs",
+      "test/pb-save-heat.test.mjs",
+      "test/performance-worker-save-ui-audio.test.mjs",
+      "test/physics-sandbox-recoil-save.test.mjs",
+      "test/player-save-store-atomicity.test.mjs",
+      "test/player-save-store.test.mjs",
+      "test/pq-156-01-save-portrait.test.mjs",
+      "test/pq019c-heist-save-reload.test.mjs",
+      "test/pq146-save-episodes.test.mjs",
+      "test/pq146-save-roundtrip.test.mjs",
+      "test/pro-06-exit-to-menu-autosave.test.mjs",
+      "test/rc-43-empty-save-slot.test.mjs",
+      "test/save-arbitration-insertion-order.test.mjs",
+      "test/save-card-standing-factions.test.mjs",
+      "test/save-cargo-mass-restore-order.test.mjs",
+      "test/save-cold-card-default-facade.test.mjs",
+      "test/save-entity-flags.test.mjs",
+      "test/save-envelope-fidelity.test.mjs",
+      "test/save-exit-quota.test.mjs",
+      "test/save-growth-dock-trade-flat.test.mjs",
+      "test/save-gzip-read-bound.test.mjs",
+      "test/save-import-bounds.test.mjs",
+      "test/save-import-html-safety.test.mjs",
+      "test/save-import-worker-rpc.test.mjs",
+      "test/save-jump-boundary.test.mjs",
+      "test/save-load-integrity.test.mjs",
+      "test/save-load-standing-mounted.test.mjs",
+      "test/save-loaded-completion.test.mjs",
+      "test/save-market-intel-import-budget.test.mjs",
+      "test/save-old-version-continue-matrix.test.mjs",
+      "test/save-paced-stale-generation.test.mjs",
+      "test/save-player-bounded-capture.test.mjs",
+      "test/save-rejected-candidate.test.mjs",
+      "test/save-restore-atomicity.test.mjs",
+      "test/save-restore-hardening.test.mjs",
+      "test/save-restore-normalization.test.mjs",
+      "test/save-restore-worker-seed-mirror.test.mjs",
+      "test/save-shared-continuation.test.mjs",
+      "test/save-slot-discovery.test.mjs",
+      "test/save-slot-gzip-scar-reader.test.mjs",
+      "test/save-slot-intent-boundary.test.mjs",
+      "test/save-stale-restore-error.test.mjs",
+      "test/save-sync-quota.test.mjs",
+      "test/save-temporary-load-continuity.test.mjs",
+      "test/save-tether-reference-restore.test.mjs",
+      "test/save-utf8-write-bound.test.mjs",
+      "test/save-v9-global-coordinates.test.mjs",
+      "test/save-worker-rpc-settlement.test.mjs",
+      "test/save-writelane-fixes.test.mjs",
+      "test/sedna-activity-pocket-chain.test.mjs",
+      "test/sg02-native-save-duplicate-record.test.mjs",
+      "test/sg02-native-save-reconciliation.test.mjs",
+      "test/sg02-native-save-supersession.test.mjs",
+      "test/sg06-reinforcement-save-latch.test.mjs",
+      "test/sker-activity-pocket-chain.test.mjs",
+      "test/special500-save-continue.test.mjs",
+      "test/story-campaign47a-embodied-save.test.mjs",
+      "test/sweep-window-recovery-save.test.mjs",
+      "test/tethys-activity-pocket-chain.test.mjs",
+      "test/vesta-activity-pocket-chain.test.mjs",
+      "test/vfx-save-restore-destroy.test.mjs",
+      "test/w2a-mail-calendar-save.test.mjs",
+      "test/worker-mirror-activity.test.mjs",
+      "test/worker-paused-save-completion.test.mjs",
+      "test/worker-save-flight-admission.test.mjs",
+      "test/world-activity-persistence-production.test.mjs",
+      "test/world-activityRuntime.review.test.mjs",
+      "test/world-answers-c11-deniable-save-latch.test.mjs"
+    ]
+  },
+  "failureDisposition": {
+    "introducedFailuresCorrected": 6,
+    "missingFixtureFailuresCleared": 1,
+    "failuresReproducedOnMaster": 37,
+    "baselineFailureFiles": 14
+  },
+  "finalNewSuite": {
+    "files": 13,
+    "tests": 68,
+    "pass": 68,
+    "fail": 0,
+    "exitCode": 0,
+    "selectedFiles": [
+      "test/pro-dormancy-ambushSignatures.test.mjs",
+      "test/pro-dormancy-asteroidSites.test.mjs",
+      "test/pro-dormancy-automation.test.mjs",
+      "test/pro-dormancy-crafting.test.mjs",
+      "test/pro-dormancy-economy.test.mjs",
+      "test/pro-dormancy-fieldDepletion.test.mjs",
+      "test/pro-dormancy-massSignature.test.mjs",
+      "test/pro-dormancy-pirateRumor.test.mjs",
+      "test/pro-dormancy-prepare.test.mjs",
+      "test/pro-dormancy-reconstruction.test.mjs",
+      "test/pro-dormancy-saves.test.mjs",
+      "test/pro-dormancy-scope.test.mjs",
+      "test/pro-dormancy-work-counters.test.mjs"
+    ]
+  },
+  "fixedFocusedSuite": {
+    "files": [
+      "test/bounded-autosave.test.mjs",
+      "test/pro-dormancy-ambushSignatures.test.mjs"
+    ],
+    "tests": 41,
+    "pass": 41,
+    "fail": 0,
+    "exitCode": 0
+  },
+  "npcFixtureRerun": {
+    "master": {
+      "pass": 7,
+      "fail": 0
+    },
+    "branch": {
+      "pass": 7,
+      "fail": 0
+    }
+  },
+  "finalGates": [
+    {
+      "name": "new-tests-final",
+      "command": [
+        "node",
+        "--test",
+        "--test-concurrency=1",
+        "test/pro-dormancy-ambushSignatures.test.mjs",
+        "test/pro-dormancy-asteroidSites.test.mjs",
+        "test/pro-dormancy-automation.test.mjs",
+        "test/pro-dormancy-crafting.test.mjs",
+        "test/pro-dormancy-economy.test.mjs",
+        "test/pro-dormancy-fieldDepletion.test.mjs",
+        "test/pro-dormancy-massSignature.test.mjs",
+        "test/pro-dormancy-pirateRumor.test.mjs",
+        "test/pro-dormancy-prepare.test.mjs",
+        "test/pro-dormancy-reconstruction.test.mjs",
+        "test/pro-dormancy-saves.test.mjs",
+        "test/pro-dormancy-scope.test.mjs",
+        "test/pro-dormancy-work-counters.test.mjs"
+      ],
+      "exitCode": 0
+    },
+    {
+      "name": "check-sim-long-final",
+      "command": [
+        "npm",
+        "run",
+        "check:sim:long"
+      ],
+      "exitCode": 0
+    },
+    {
+      "name": "check-swarm-causality-final",
+      "command": [
+        "node",
+        "scripts/check-swarm-causality.mjs",
+        "--waves=3",
+        "--seconds=30"
+      ],
+      "exitCode": 0
+    },
+    {
+      "name": "check-src-imports-final",
+      "command": [
+        "npm",
+        "run",
+        "check:src-imports"
+      ],
+      "exitCode": 0
+    },
+    {
+      "name": "check-src-syntax-final",
+      "command": [
+        "npm",
+        "run",
+        "check:src-syntax"
+      ],
+      "exitCode": 0
+    }
+  ],
+  "standardReplay": {
+    "masterExitCode": 0,
+    "branchExitCode": 0,
+    "repeat": 20,
+    "reloadAt": 600,
+    "sha256": "1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b",
+    "expectedFileChanged": false
+  },
+  "longReplay": {
+    "ticks": 36120,
+    "exitCode": 0,
+    "sha256": "29e32f9b245ec24a3886437785b2134c0eb7b08059530aa05721d4d5fac5812e"
+  },
+  "perFileFailureComparison": [
+    {
+      "file": "test/anvil-orchard-activity-partition-handoff.test.mjs",
+      "initialBranch": {
+        "pass": 0,
+        "fail": 5
+      },
+      "master": {
+        "pass": 0,
+        "fail": 5
+      },
+      "correctedBranch": null,
+      "failures": [
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n\n0 !== 4\n",
+          "code": "ERR_ASSERTION",
+          "actual": "0",
+          "expected": "4",
+          "operator": "strictEqual",
+          "testName": "fixed-to-dynamic handoff wakes warmed parked activity partitions",
+          "errorName": "AssertionError"
+        },
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n\n0 !== 4\n",
+          "code": "ERR_ASSERTION",
+          "actual": "0",
+          "expected": "4",
+          "operator": "strictEqual",
+          "testName": "fixed-to-dynamic handoff wakes warmed flying activity partitions",
+          "errorName": "AssertionError"
+        },
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n\n0 !== 4\n",
+          "code": "ERR_ASSERTION",
+          "actual": "0",
+          "expected": "4",
+          "operator": "strictEqual",
+          "testName": "handoff refuses readonly partition storage before native retirement",
+          "errorName": "AssertionError"
+        },
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n\n0 !== 4\n",
+          "code": "ERR_ASSERTION",
+          "actual": "0",
+          "expected": "4",
+          "operator": "strictEqual",
+          "testName": "handoff refuses accessor partition storage before native retirement",
+          "errorName": "AssertionError"
+        },
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n\n0 !== 4\n",
+          "code": "ERR_ASSERTION",
+          "actual": "0",
+          "expected": "4",
+          "operator": "strictEqual",
+          "testName": "partition change after preparation refuses commit without overwriting the new value",
+          "errorName": "AssertionError"
+        }
+      ]
+    },
+    {
+      "file": "test/arena-faction-activity.test.mjs",
+      "initialBranch": {
+        "pass": 2,
+        "fail": 12
+      },
+      "master": {
+        "pass": 2,
+        "fail": 12
+      },
+      "correctedBranch": null,
+      "failures": [
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "The expression evaluated to a falsy value:\n\n  assert.ok(f.state.entityList.some((e) => e.data?.censorFrigate === true))\n",
+          "code": "ERR_ASSERTION",
+          "actual": "false",
+          "expected": "true",
+          "operator": "==",
+          "testName": "real run transitions resume Adventure field clocks and preserve pending casts in Survival",
+          "errorName": "AssertionError"
+        },
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n\n0 !== 1\n",
+          "code": "ERR_ASSERTION",
+          "actual": "0",
+          "expected": "1",
+          "operator": "strictEqual",
+          "testName": "Survival retains equipped head_index work and revokes a dead target",
+          "errorName": "AssertionError"
+        },
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n\n0 !== 1\n",
+          "code": "ERR_ASSERTION",
+          "actual": "0",
+          "expected": "1",
+          "operator": "strictEqual",
+          "testName": "Survival retains equipped head_override work and revokes a dead target",
+          "errorName": "AssertionError"
+        },
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n\n0 !== 1\n",
+          "code": "ERR_ASSERTION",
+          "actual": "0",
+          "expected": "1",
+          "operator": "strictEqual",
+          "testName": "Survival retains equipped head_weld work and revokes a dead target",
+          "errorName": "AssertionError"
+        },
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n\n0 !== 1\n",
+          "code": "ERR_ASSERTION",
+          "actual": "0",
+          "expected": "1",
+          "operator": "strictEqual",
+          "testName": "Survival retains equipped head_spore work and revokes a dead target",
+          "errorName": "AssertionError"
+        },
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n\n200 !== 330\n",
+          "code": "ERR_ASSERTION",
+          "actual": "200",
+          "expected": "330",
+          "operator": "strictEqual",
+          "testName": "an existing weld rides its joint and releases a recycled occupant without an equipped head",
+          "errorName": "AssertionError"
+        },
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n+ actual - expected\n\n+ undefined\n- true\n",
+          "code": "ERR_ASSERTION",
+          "actual": "undefined",
+          "expected": "true",
+          "operator": "strictEqual",
+          "testName": "Survival retains censor pulses, page-drone motion, and orphaned redaction healing",
+          "errorName": "AssertionError"
+        },
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n\n29 !== 24\n",
+          "code": "ERR_ASSERTION",
+          "actual": "29",
+          "expected": "24",
+          "operator": "strictEqual",
+          "testName": "Survival heals a disappeared lien even on an otherwise untagged host",
+          "errorName": "AssertionError"
+        },
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n+ actual - expected\n\n+ undefined\n- true\n",
+          "code": "ERR_ASSERTION",
+          "actual": "undefined",
+          "expected": "true",
+          "operator": "strictEqual",
+          "testName": "Survival retains bodyless mark, invoice, lead and drop deadlines",
+          "errorName": "AssertionError"
+        },
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "The expression evaluated to a falsy value:\n\n  assert.ok(!f.state.entities.has(cast.id) || cast.alive === false)\n",
+          "code": "ERR_ASSERTION",
+          "actual": "false",
+          "expected": "true",
+          "operator": "==",
+          "testName": "Survival still retires expired field casts and orphaned raiders with no book rows",
+          "errorName": "AssertionError"
+        },
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n+ actual - expected\n\n+ undefined\n- true\n",
+          "code": "ERR_ASSERTION",
+          "actual": "undefined",
+          "expected": "true",
+          "operator": "strictEqual",
+          "testName": "Survival retains actual reefs, orphan-cache cleanup, and quiet notice decay",
+          "errorName": "AssertionError"
+        },
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n\nundefined !== 2\n",
+          "code": "ERR_ASSERTION",
+          "actual": "undefined",
+          "expected": "2",
+          "operator": "strictEqual",
+          "testName": "Survival retains either machine contract and bodyless permit expiry",
+          "errorName": "AssertionError"
+        }
+      ]
+    },
+    {
+      "file": "test/bounded-autosave.test.mjs",
+      "initialBranch": {
+        "pass": 19,
+        "fail": 6
+      },
+      "master": {
+        "pass": 25,
+        "fail": 0
+      },
+      "correctedBranch": {
+        "pass": 25,
+        "fail": 0
+      },
+      "failures": [
+        {
+          "testName": "production capture plan is fixed-tick, worker-encoded, phased, and truthfully reports raw 8/12ms limits",
+          "classification": "introduced optional-slot defect; corrected",
+          "masterFailed": false,
+          "message": "incremental worker path must preserve exact canonical save data\n  + actual - expected\n  ... Skipped lines\n  \n    {\n      aceMemory: {\n        history: [\n          {\n            commodityId: 'commodity-1',\n  ...\n      },\n  -   ambushSignatures: undefined,\n      archive: {},\n      automation: {\n        accumulators: {\n          creditBuffer: 0,\n          upkeepDebt: 0",
+          "sameAssertionMessage": false,
+          "sameActualExpected": false
+        },
+        {
+          "testName": "three serial production autosaves preserve exact data, report the 8ms target, and meet the raw 12ms hard limit",
+          "classification": "introduced optional-slot defect; corrected",
+          "masterFailed": false,
+          "message": "serial autosave 1 must match canonical serialization exactly\n  + actual - expected\n  ... Skipped lines\n  \n    {\n      aceMemory: {\n        history: [\n          {\n            commodityId: 'commodity-1',\n  ...\n      },\n  -   ambushSignatures: undefined,\n      archive: {},\n      automation: {\n        accumulators: {\n          creditBuffer: 0,\n          upkeepDebt: 0",
+          "sameAssertionMessage": false,
+          "sameActualExpected": false
+        },
+        {
+          "testName": "six simultaneous autosave requests coalesce into one exact production save",
+          "classification": "introduced optional-slot defect; corrected",
+          "masterFailed": false,
+          "message": "worker save must match canonical serialization exactly\n  + actual - expected\n  ... Skipped lines\n  \n    {\n      aceMemory: {\n        history: [\n          {\n            commodityId: 'commodity-1',\n  ...\n      },\n  -   ambushSignatures: undefined,\n      archive: {},\n      automation: {\n        accumulators: {\n          creditBuffer: 0,\n          upkeepDebt: 0",
+          "sameAssertionMessage": false,
+          "sameActualExpected": false
+        },
+        {
+          "testName": "production snapshot completes during 120+ continuously advancing scheduled turns without rerunning serializers",
+          "classification": "introduced optional-slot defect; corrected",
+          "masterFailed": false,
+          "message": "live-tick capture must equal the canonical snapshot at its captured tick\n  + actual - expected\n  ... Skipped lines\n  \n    {\n      aceMemory: {\n        history: [\n          {\n            commodityId: 'commodity-1',\n  ...\n      },\n  -   ambushSignatures: undefined,\n      archive: {},\n      automation: {\n        accumulators: {\n          creditBuffer: 0,\n          upkeepDebt: 0",
+          "sameAssertionMessage": false,
+          "sameActualExpected": false
+        },
+        {
+          "testName": "batched encode_part dispatch uses far fewer schedule turns than save keys while still completing",
+          "classification": "introduced optional-slot defect; corrected",
+          "masterFailed": false,
+          "message": "worker save must match canonical serialization exactly\n  + actual - expected\n  ... Skipped lines\n  \n    {\n      aceMemory: {\n        history: [\n          {\n            commodityId: 'commodity-1',\n  ...\n      },\n  -   ambushSignatures: undefined,\n      archive: {},\n      automation: {\n        accumulators: {\n          creditBuffer: 0,\n          upkeepDebt: 0",
+          "sameAssertionMessage": false,
+          "sameActualExpected": false
+        },
+        {
+          "testName": "batched worker dispatch yields before repeated clone posts can cross the 12ms hard slice",
+          "classification": "introduced optional-slot defect; corrected",
+          "masterFailed": false,
+          "message": "batched worker dispatch clone posts failed all 3 retry-to-clean attempts — every attempt must satisfy the unchanged raw hard bound (D48):\n  attempt 1/3: worker save must match canonical serialization exactly\n  + actual - expected\n  ... Skipped lines\n  \n    {\n      aceMemory: {\n        history: [\n          {\n            commodityId: 'commodity-1',\n  ...\n      },\n  -   ambushSignatures: undefined,\n      archive: {},\n      automation: {\n        accumulators: {\n          creditBuffer: 0,\n          upkeepDebt: 0\n  \n  ---\n  attempt 2/3: worker save must match canonical serialization exactly\n  + actual - expected\n  ... Skipped lines\n  \n    {\n      aceMemory: {\n        history: [\n          {\n            commodityId: 'commodity-1',\n  ...\n      },\n  -   ambushSignatures: undefined,\n      archive: {},\n      automation: {\n        accumulators: {\n          creditBuffer: 0,\n          upkeepDebt: 0\n  \n  ---\n  attempt 3/3: worker save must match canonical serialization exactly\n  + actual - expected\n  ... Skipped lines\n  \n    {\n      aceMemory: {\n        history: [\n          {\n            commodityId: 'commodity-1',\n  ...\n      },\n  -   ambushSignatures: undefined,\n      archive: {},\n      automation: {\n        accumulators: {\n          creditBuffer: 0,\n          upkeepDebt: 0",
+          "sameAssertionMessage": false,
+          "sameActualExpected": false
+        }
+      ]
+    },
+    {
+      "file": "test/ceres-activity-ambush-director.test.mjs",
+      "initialBranch": {
+        "pass": 6,
+        "fail": 1
+      },
+      "master": {
+        "pass": 6,
+        "fail": 1
+      },
+      "correctedBranch": null,
+      "failures": [
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "non-Ceres planner output and ordering are untouched\n+ actual - expected\n... Skipped lines\n\n  [\n    {\n      bark: undefined,\n      deck: 'civilian',\n      defers: 0,\n...\n    },\n+   {\n+     bark: undefined,\n+     deck: 'civilian',\n+     defers: 0,\n+     delay: 126.9928165152669,\n+     dueAt: 126.9928165152669,\n+     dustLane: true,\n+     encounterId: 'dust:enc_sector_tethys_junction_0_lived_planetary_mass_distress_patrol_lawman_none_0',\n+     engagementTrigger: 'hailed',\n+     factionId: 'faction_free',\n+     levelBand: [\n+       2,\n+       5\n+     ],\n+     motive: 'lane_courtesy',\n+     predation: null,\n+     script: 'whisper',\n+     sectorId: 'sector_tethys_junction',\n+     shapeId: 'lived_planetary_mass_distress_patrol_lawman_none',\n+     ships: [],\n+     squadId: 'dust:enc_sector_tethys_junction_0_lived_planetary_mass_distress_patrol_lawman_none_0',\n+     terrain: null,\n+     tier: 'ambient',\n+     variantKind: null,\n+     warmAssets: null,\n+     warmShips: null,\n+     zoneCenter: {\n+       x: 14288,\n+       z: 5992\n+     },\n+     zoneId: 'zone_tethys_anvil',\n+     zoneName: 'The Anvil',\n+     zoneRadius: 1000,\n+     zoneType: 'planetary_mass'\n+   },\n+   {\n+     bark: undefined,\n+     deck: 'civilian',\n+     defers: 0,\n+     delay: 427.05284966155887,\n+     dueAt: 427.05284966155887,\n+     dustLane: true,\n+     encounterId: 'dust:enc_sector_tethys_junction_0_lived_derelict_field_wake_none_none_1',\n+     engagementTrigger: 'hailed',\n+     factionId: 'faction_free',\n+     levelBand: [\n+       1,\n+       4\n+     ],\n+     motive: 'lane_courtesy',\n+     predation: null,\n+     script: 'whisper',\n+     sectorId: 'sector_tethys_junction',\n+     shapeId: 'lived_derelict_field_wake_none_none',\n+     ships: [],\n+     squadId: 'dust:enc_sector_tethys_junction_0_lived_derelict_field_wake_none_none_1',\n+     terrain: null,\n+     tier: 'ambient',\n+     variantKind: null,\n+     warmAssets: null,\n+     warmShips: null,\n+     zoneCenter: {\n+       x: 11488,\n+       z: 9792\n+     },\n+     zoneId: 'zone_tethys_split_station',\n+     zoneName: 'The Split Station',\n+     zoneRadius: 460,\n+     zoneType: 'derelict_field'\n+   }\n  ]\n",
+          "code": "ERR_ASSERTION",
+          "actual": "[\n  {\n    encounterId: 'enc_sector_tethys_junction_0_two_ships_one_mistake_4',\n    shapeId: 'two_ships_one_mistake',\n    script: 'whisper',\n    tier: 'ambient',\n    deck: 'civilian',\n    squadId: 'enc_sector_tethys_junction_0_two_ships_one_mistake_4',\n    zoneId: 'zone_tethys_lane',\n    zoneName: 'Junction Trade Lane',\n    zoneType: 'trade_lane',\n    zoneCenter: { x: 12788, z: 9692 },\n    zoneRadius: 1000,\n    factionId: 'faction_mts',\n    bark: undefined,\n    motive: 'the load should stay whole or come apart clean',\n    engagementTrigger: null,\n    variantKind: null,\n    levelBand: [ 1, 4 ],\n    delay: 88.06060417089611,\n    ships: [],\n    warmAssets: null,\n    warmShips: null,\n    terrain: null,\n    predation: null,\n    regionalWeight: 0.55,\n    sectorId: 'sector_tethys_junction',\n    dueAt: 88.06060417089611,\n    defers: 0\n  },\n  {\n    encounterId: 'enc_sector_tethys_junction_0_trader_run_1',\n    shapeId: 'trader_run',\n    script: 'traderRun',\n    tier: 'ambient',\n    deck: 'civilian',\n    squadId: 'enc_sector_tethys_junction_0_trader_run_1',\n    zoneId: 'zone_tethys_hub',\n    zoneName: 'Meridian Exchange',\n    zoneType: 'civilian_core',\n    zoneCenter: { x: 13338, z: 8572 },\n    zoneRadius: 1500,\n    factionId: 'faction_mts',\n    bark: 'trader_pass',\n    motive: null,\n    engagementTrigger: null,\n    variantKind: null,\n    levelBand: [ 1, 3 ],\n    delay: 272.82287270762026,\n    ships: [\n      {\n        archetype: 'mule_trader',\n        combatDoctrineId: null,\n        level: 3,\n        pos: [Object],\n        factionId: 'faction_mts',\n        context: 'convoy_civilian',\n        doctrine: 'balanced',\n        formation: 'loose',\n        team: undefined,\n        passive: undefined,\n        roe: undefined,\n        role: 'hauler',\n        factionPresenceDoctrine: undefined,\n        cultureId: undefined,\n        cohortRecipe: undefined,\n        squadRecipe: undefined,\n        squadSocket: undefined\n      }\n    ],\n    warmAssets: null,\n    warmShips: null,\n    terrain: null,\n    predation: null,\n    regionalWeight: 4,\n    sectorId: 'sector_tethys_junction',\n    dueAt: 272.82287270762026,\n    defers: 0\n  },\n  {\n    encounterId: 'enc_sector_tethys_junction_0_salvage_signal_2',\n    shapeId: 'salvage_signal',\n    script: 'salvageSignal',\n    tier: 'ambient',\n    deck: 'civilian',\n    squadId: 'enc_sector_tethys_junction_0_salvage_signal_2',\n    zoneId: 'zone_tethys_split_station',\n    zoneName: 'The Split Station',\n    zoneType: 'derelict_field',\n    zoneCenter: { x: 11488, z: 9792 },\n    zoneRadius: 460,\n    factionId: undefined,\n    bark: 'salvage_ping',\n    motive: null,\n    engagementTrigger: null,\n    variantKind: null,\n    levelBand: [ 1, 4 ],\n    delay: 474.96182980947196,\n    ships: [],\n    warmAssets: null,\n    warmShips: null,\n    terrain: null,\n    predation: null,\n    regionalWeight: 2,\n    sectorId: 'sector_tethys_junction',\n    dueAt: 474.96182980947196,\n    defers: 0\n  },\n  {\n    encounterId: 'enc_sector_tethys_junction_0_volatile_tail_0',\n    shapeId: 'volatile_tail',\n    script: 'whisper',\n    tier: 'minor',\n    deck: 'combat',\n    squadId: 'enc_sector_tethys_junction_0_volatile_tail_0',\n    zoneId: 'zone_tethys_lane',\n    zoneName: 'Junction Trade Lane',\n    zoneType: 'trade_lane',\n    zoneCenter: { x: 12788, z: 9692 },\n    zoneRadius: 1000,\n    factionId: 'faction_reach',\n    bark: null,\n    motive: 'cargo_raid',\n    engagementTrigger: 'authorized_hostile_spawn',\n    variantKind: null,\n    levelBand: [ 1, 4 ],\n    delay: 519.961829809472,\n    ships: [\n      {\n        archetype: 'mule_trader',\n        combatDoctrineId: null,\n        level: 3,\n        pos: [Object],\n        factionId: 'faction_mts',\n        context: 'civilian',\n        doctrine: undefined,\n        formation: undefined,\n        team: 2,\n        passive: true,\n        roe: undefined,\n        role: 'hauler',\n        factionPresenceDoctrine: undefined,\n        cultureId: undefined,\n        cohortRecipe: undefined,\n        squadRecipe: undefined,\n        sq",
+          "expected": "[\n  {\n    encounterId: 'enc_sector_tethys_junction_0_two_ships_one_mistake_4',\n    shapeId: 'two_ships_one_mistake',\n    script: 'whisper',\n    tier: 'ambient',\n    deck: 'civilian',\n    squadId: 'enc_sector_tethys_junction_0_two_ships_one_mistake_4',\n    zoneId: 'zone_tethys_lane',\n    zoneName: 'Junction Trade Lane',\n    zoneType: 'trade_lane',\n    zoneCenter: { x: 12788, z: 9692 },\n    zoneRadius: 1000,\n    factionId: 'faction_mts',\n    bark: undefined,\n    motive: 'the load should stay whole or come apart clean',\n    engagementTrigger: null,\n    variantKind: null,\n    levelBand: [ 1, 4 ],\n    delay: 88.06060417089611,\n    ships: [],\n    warmAssets: null,\n    warmShips: null,\n    terrain: null,\n    predation: null,\n    regionalWeight: 0.55,\n    sectorId: 'sector_tethys_junction',\n    dueAt: 88.06060417089611,\n    defers: 0\n  },\n  {\n    encounterId: 'enc_sector_tethys_junction_0_trader_run_1',\n    shapeId: 'trader_run',\n    script: 'traderRun',\n    tier: 'ambient',\n    deck: 'civilian',\n    squadId: 'enc_sector_tethys_junction_0_trader_run_1',\n    zoneId: 'zone_tethys_hub',\n    zoneName: 'Meridian Exchange',\n    zoneType: 'civilian_core',\n    zoneCenter: { x: 13338, z: 8572 },\n    zoneRadius: 1500,\n    factionId: 'faction_mts',\n    bark: 'trader_pass',\n    motive: null,\n    engagementTrigger: null,\n    variantKind: null,\n    levelBand: [ 1, 3 ],\n    delay: 272.82287270762026,\n    ships: [\n      {\n        archetype: 'mule_trader',\n        combatDoctrineId: null,\n        level: 3,\n        pos: [Object],\n        factionId: 'faction_mts',\n        context: 'convoy_civilian',\n        doctrine: 'balanced',\n        formation: 'loose',\n        team: undefined,\n        passive: undefined,\n        roe: undefined,\n        role: 'hauler',\n        factionPresenceDoctrine: undefined,\n        cultureId: undefined,\n        cohortRecipe: undefined,\n        squadRecipe: undefined,\n        squadSocket: undefined\n      }\n    ],\n    warmAssets: null,\n    warmShips: null,\n    terrain: null,\n    predation: null,\n    regionalWeight: 4,\n    sectorId: 'sector_tethys_junction',\n    dueAt: 272.82287270762026,\n    defers: 0\n  },\n  {\n    encounterId: 'enc_sector_tethys_junction_0_salvage_signal_2',\n    shapeId: 'salvage_signal',\n    script: 'salvageSignal',\n    tier: 'ambient',\n    deck: 'civilian',\n    squadId: 'enc_sector_tethys_junction_0_salvage_signal_2',\n    zoneId: 'zone_tethys_split_station',\n    zoneName: 'The Split Station',\n    zoneType: 'derelict_field',\n    zoneCenter: { x: 11488, z: 9792 },\n    zoneRadius: 460,\n    factionId: undefined,\n    bark: 'salvage_ping',\n    motive: null,\n    engagementTrigger: null,\n    variantKind: null,\n    levelBand: [ 1, 4 ],\n    delay: 474.96182980947196,\n    ships: [],\n    warmAssets: null,\n    warmShips: null,\n    terrain: null,\n    predation: null,\n    regionalWeight: 2,\n    sectorId: 'sector_tethys_junction',\n    dueAt: 474.96182980947196,\n    defers: 0\n  },\n  {\n    encounterId: 'enc_sector_tethys_junction_0_volatile_tail_0',\n    shapeId: 'volatile_tail',\n    script: 'whisper',\n    tier: 'minor',\n    deck: 'combat',\n    squadId: 'enc_sector_tethys_junction_0_volatile_tail_0',\n    zoneId: 'zone_tethys_lane',\n    zoneName: 'Junction Trade Lane',\n    zoneType: 'trade_lane',\n    zoneCenter: { x: 12788, z: 9692 },\n    zoneRadius: 1000,\n    factionId: 'faction_reach',\n    bark: null,\n    motive: 'cargo_raid',\n    engagementTrigger: 'authorized_hostile_spawn',\n    variantKind: null,\n    levelBand: [ 1, 4 ],\n    delay: 519.961829809472,\n    ships: [\n      {\n        archetype: 'mule_trader',\n        combatDoctrineId: null,\n        level: 3,\n        pos: [Object],\n        factionId: 'faction_mts',\n        context: 'civilian',\n        doctrine: undefined,\n        formation: undefined,\n        team: 2,\n        passive: true,\n        roe: undefined,\n        role: 'hauler',\n        factionPresenceDoctrine: undefined,\n        cultureId: undefined,\n        cohortRecipe: undefined,\n        squadRecipe: undefined,\n        sq",
+          "operator": "deepStrictEqual",
+          "testName": "only the exact generic Ceres ambush row is suppressed and non-Ceres planning remains identical",
+          "errorName": "AssertionError"
+        }
+      ]
+    },
+    {
+      "file": "test/ceres-activity-runtime-lifecycle.test.mjs",
+      "initialBranch": {
+        "pass": 29,
+        "fail": 1
+      },
+      "master": {
+        "pass": 29,
+        "fail": 1
+      },
+      "correctedBranch": null,
+      "failures": [
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "(owner.state.entityList || [(...((intermediate value) || []))]).filter is not a function",
+          "testName": "the five admitted Ceres target tuples bind once and drive without a steady entity scan",
+          "errorName": "TypeError"
+        }
+      ]
+    },
+    {
+      "file": "test/ceres-activity-traffic-cast.test.mjs",
+      "initialBranch": {
+        "pass": 13,
+        "fail": 4
+      },
+      "master": {
+        "pass": 13,
+        "fail": 4
+      },
+      "correctedBranch": null,
+      "failures": [
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "ceres_refinery_hauler uses its pocket-anchor pose\n+ actual - expected\n\n  {\n    x: -13336,\n+   z: 8870\n-   z: 8794\n  }\n",
+          "code": "ERR_ASSERTION",
+          "actual": "{ x: -13336, z: 8870 }",
+          "expected": "{ x: -13336, z: 8794 }",
+          "operator": "deepStrictEqual",
+          "testName": "fresh Ceres entry replaces random ambient traffic with the exact stable 7+1 authored cast",
+          "errorName": "AssertionError"
+        },
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  {\n    state: 0,\n+   traffic: 1\n-   traffic: 0\n  }\n",
+          "code": "ERR_ASSERTION",
+          "actual": "{ state: 0, traffic: 1 }",
+          "expected": "{ state: 0, traffic: 0 }",
+          "operator": "deepStrictEqual",
+          "testName": "fresh Ceres bodies use the constructor graph while repeated entry retains full repair",
+          "errorName": "AssertionError"
+        },
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  {\n    state: 0,\n+   traffic: 1\n-   traffic: 0\n  }\n",
+          "code": "ERR_ASSERTION",
+          "actual": "{ state: 0, traffic: 1 }",
+          "expected": "{ state: 0, traffic: 0 }",
+          "operator": "deepStrictEqual",
+          "testName": "active records without bodies and terminal tombstones suppress exact slots without fallback",
+          "errorName": "AssertionError"
+        },
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  {\n    state: 0,\n+   traffic: 1\n-   traffic: 0\n  }\n",
+          "code": "ERR_ASSERTION",
+          "actual": "{ state: 0, traffic: 1 }",
+          "expected": "{ state: 0, traffic: 0 }",
+          "operator": "deepStrictEqual",
+          "testName": "destroying the stable Cinder service slot leaves the hook empty and emits no freight loss",
+          "errorName": "AssertionError"
+        }
+      ]
+    },
+    {
+      "file": "test/npc-activity-identity.test.mjs",
+      "initialBranch": {
+        "pass": 6,
+        "fail": 1
+      },
+      "master": {
+        "pass": 7,
+        "fail": 0
+      },
+      "correctedBranch": null,
+      "branchAfterFixtureRestore": {
+        "pass": 7,
+        "fail": 0
+      },
+      "failures": [
+        {
+          "classification": "initial missing tracked asset; both revisions pass after exact HEAD fixture restoration",
+          "masterFailed": false,
+          "message": "Missing tracked fixture; both revisions pass after restoration.",
+          "testName": "every artifact the runtime resolution chain needs exists and is internally consistent"
+        }
+      ]
+    },
+    {
+      "file": "test/orchard-dormant-frame-continue.test.mjs",
+      "initialBranch": {
+        "pass": 8,
+        "fail": 2
+      },
+      "master": {
+        "pass": 8,
+        "fail": 2
+      },
+      "correctedBranch": null,
+      "failures": [
+        {
+          "testName": "ordinary never-native Orchard frame survives ordinary snapshot Continue from raw authoring",
+          "classification": "same failure reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n  \n  false !== true",
+          "name": "AssertionError",
+          "code": "ERR_ASSERTION",
+          "actual": "false",
+          "expected": "true",
+          "operator": "strictEqual",
+          "sameAssertionMessage": true,
+          "sameActualExpected": true
+        },
+        {
+          "testName": "late dormant source mutation rolls normalized mirrors back atomically",
+          "classification": "same failure reproduced on exact master source",
+          "masterFailed": true,
+          "message": "The expression evaluated to a falsy value:\n  \n    assert.ok(mutations > 0)",
+          "name": "AssertionError",
+          "code": "ERR_ASSERTION",
+          "actual": "false",
+          "expected": "true",
+          "operator": "==",
+          "sameAssertionMessage": true,
+          "sameActualExpected": true
+        }
+      ]
+    },
+    {
+      "file": "test/pb-cont-c-save-continuity.test.mjs",
+      "initialBranch": {
+        "pass": 7,
+        "fail": 1
+      },
+      "master": {
+        "pass": 7,
+        "fail": 1
+      },
+      "correctedBranch": null,
+      "failures": [
+        {
+          "testName": "a pre-v11 save loads with preserved resources and truthful empty feature defaults",
+          "classification": "same failure reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly deep-equal:\n  + actual - expected\n  \n    {\n      byId: {},\n  +   lanternWard: null\n    }",
+          "name": "AssertionError",
+          "code": "ERR_ASSERTION",
+          "actual": "{ byId: {}, lanternWard: null }",
+          "expected": "{ byId: {} }",
+          "operator": "deepStrictEqual",
+          "sameAssertionMessage": true,
+          "sameActualExpected": true
+        }
+      ]
+    },
+    {
+      "file": "test/pq146-save-roundtrip.test.mjs",
+      "initialBranch": {
+        "pass": 1,
+        "fail": 5
+      },
+      "master": {
+        "pass": 1,
+        "fail": 5
+      },
+      "correctedBranch": null,
+      "failures": [
+        {
+          "testName": "a save between release and impact preserves root identity (full-hull nonmaterial wingman)",
+          "classification": "same failure reproduced on exact master source",
+          "masterFailed": true,
+          "message": "the native wingman collision deals actual damage",
+          "name": "AssertionError",
+          "code": "ERR_ASSERTION",
+          "actual": "undefined",
+          "expected": "true",
+          "operator": "==",
+          "sameAssertionMessage": true,
+          "sameActualExpected": true
+        },
+        {
+          "testName": "a save between release and impact preserves root identity (wounded lethal wingman)",
+          "classification": "same failure reproduced on exact master source",
+          "masterFailed": true,
+          "message": "the native wingman collision deals actual damage",
+          "name": "AssertionError",
+          "code": "ERR_ASSERTION",
+          "actual": "undefined",
+          "expected": "true",
+          "operator": "==",
+          "sameAssertionMessage": true,
+          "sameActualExpected": true
+        },
+        {
+          "testName": "a save after the first payoff keeps the amendment window: an actually wounded wingman amends the saved incident and a replay pays nothing",
+          "classification": "same failure reproduced on exact master source",
+          "masterFailed": true,
+          "message": "the struck pursuer is still a loose projectile at the save boundary",
+          "name": "AssertionError",
+          "code": "ERR_ASSERTION",
+          "actual": "null",
+          "expected": "true",
+          "operator": "==",
+          "sameAssertionMessage": true,
+          "sameActualExpected": true
+        },
+        {
+          "testName": "uninterrupted and post-payoff Continue retain the same native causal outcome (full-hull)",
+          "classification": "same failure reproduced on exact master source",
+          "masterFailed": true,
+          "message": "the native wingman collision deals actual damage",
+          "name": "AssertionError",
+          "code": "ERR_ASSERTION",
+          "actual": "undefined",
+          "expected": "true",
+          "operator": "==",
+          "sameAssertionMessage": true,
+          "sameActualExpected": true
+        },
+        {
+          "testName": "uninterrupted and post-payoff Continue retain the same native causal outcome (wounded)",
+          "classification": "same failure reproduced on exact master source",
+          "masterFailed": true,
+          "message": "the native wingman collision deals actual damage",
+          "name": "AssertionError",
+          "code": "ERR_ASSERTION",
+          "actual": "undefined",
+          "expected": "true",
+          "operator": "==",
+          "sameAssertionMessage": true,
+          "sameActualExpected": true
+        }
+      ]
+    },
+    {
+      "file": "test/sedna-activity-pocket-chain.test.mjs",
+      "initialBranch": {
+        "pass": 4,
+        "fail": 1
+      },
+      "master": {
+        "pass": 4,
+        "fail": 1
+      },
+      "correctedBranch": null,
+      "failures": [
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n\n10 !== 8\n",
+          "code": "ERR_ASSERTION",
+          "actual": "10",
+          "expected": "8",
+          "operator": "strictEqual",
+          "testName": "the activity-pocket registry includes Sedna Dark, and the older sectors are unchanged",
+          "errorName": "AssertionError"
+        }
+      ]
+    },
+    {
+      "file": "test/sker-activity-pocket-chain.test.mjs",
+      "initialBranch": {
+        "pass": 4,
+        "fail": 1
+      },
+      "master": {
+        "pass": 4,
+        "fail": 1
+      },
+      "correctedBranch": null,
+      "failures": [
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n\n10 !== 8\n",
+          "code": "ERR_ASSERTION",
+          "actual": "10",
+          "expected": "8",
+          "operator": "strictEqual",
+          "testName": "the activity-pocket registry includes Sker Haven, and the older sectors are unchanged",
+          "errorName": "AssertionError"
+        }
+      ]
+    },
+    {
+      "file": "test/story-campaign47a-embodied-save.test.mjs",
+      "initialBranch": {
+        "pass": 4,
+        "fail": 1
+      },
+      "master": {
+        "pass": 4,
+        "fail": 1
+      },
+      "correctedBranch": null,
+      "failures": [
+        {
+          "testName": "B2 cinder-board contract survives Continue",
+          "classification": "same failure reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n  + actual - expected\n  \n  + 'campaign47a:b0:recovery'\n  - 'campaign47a:b2:cinder'\n                  ^",
+          "name": "AssertionError",
+          "code": "ERR_ASSERTION",
+          "actual": "'campaign47a:b0:recovery'",
+          "expected": "'campaign47a:b2:cinder'",
+          "operator": "strictEqual",
+          "sameAssertionMessage": true,
+          "sameActualExpected": true
+        }
+      ]
+    },
+    {
+      "file": "test/sweep-window-recovery-save.test.mjs",
+      "initialBranch": {
+        "pass": 0,
+        "fail": 1
+      },
+      "master": {
+        "pass": 0,
+        "fail": 1
+      },
+      "correctedBranch": null,
+      "failures": [
+        {
+          "testName": "native Eris catch-up keeps beam danger and Save receipts honest",
+          "classification": "same failure reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n  \n  0 !== 1",
+          "name": "AssertionError",
+          "code": "ERR_ASSERTION",
+          "actual": "0",
+          "expected": "1",
+          "operator": "strictEqual",
+          "sameAssertionMessage": true,
+          "sameActualExpected": true
+        }
+      ]
+    },
+    {
+      "file": "test/vesta-activity-pocket-chain.test.mjs",
+      "initialBranch": {
+        "pass": 4,
+        "fail": 1
+      },
+      "master": {
+        "pass": 4,
+        "fail": 1
+      },
+      "correctedBranch": null,
+      "failures": [
+        {
+          "classification": "same assertion/exception reproduced on exact master source",
+          "masterFailed": true,
+          "message": "Expected values to be strictly equal:\n\n10 !== 8\n",
+          "code": "ERR_ASSERTION",
+          "actual": "10",
+          "expected": "8",
+          "operator": "strictEqual",
+          "testName": "the activity-pocket registry includes Vesta Forge, and the older sectors are unchanged",
+          "errorName": "AssertionError"
+        }
+      ]
+    },
+    {
+      "file": "test/worker-paused-save-completion.test.mjs",
+      "initialBranch": {
+        "pass": 9,
+        "fail": 1
+      },
+      "master": {
+        "pass": 9,
+        "fail": 1
+      },
+      "correctedBranch": null,
+      "failures": [
+        {
+          "testName": "a failed paused save drain reports once without retrying still-pending durable data",
+          "classification": "same failure reproduced on exact master source",
+          "masterFailed": true,
+          "message": "postErrorToMain is not defined",
+          "name": "ReferenceError",
+          "sameAssertionMessage": true,
+          "sameActualExpected": true
+        }
+      ]
+    }
+  ],
+  "sourceReadChecks": {
+    "master": "7e6ff3e57efc596f02a633e0ce0fc6079825c501",
+    "files": [
+      {
+        "file": "src/core/wholeSimBrowserWorker.js",
+        "sameAsMaster": true,
+        "masterSha256": "1ec71275909e4943b7356a2279ccee7b1aff1761397cd7364d4089514660435c",
+        "currentSha256": "1ec71275909e4943b7356a2279ccee7b1aff1761397cd7364d4089514660435c"
+      },
+      {
+        "file": "scripts/probe-performance-profile.mjs",
+        "sameAsMaster": true,
+        "masterSha256": "f5220e990c606de1327f65d10f415b50c8eda39f08f89a05c19dacb2c226019b",
+        "currentSha256": "f5220e990c606de1327f65d10f415b50c8eda39f08f89a05c19dacb2c226019b"
+      },
+      {
+        "file": "src/data/scenarios/47a.scenario.json",
+        "sameAsMaster": true,
+        "masterSha256": "6f659c70879e1a680fbf814a6ce1206fc4f1bd02e33f2a37c46da9f568e84033",
+        "currentSha256": "6f659c70879e1a680fbf814a6ce1206fc4f1bd02e33f2a37c46da9f568e84033"
+      },
+      {
+        "file": "test/bounded-autosave.test.mjs",
+        "sameAsMaster": true,
+        "masterSha256": "0c03c0019d5bb5d12f0744356374abe748d266864db73fe461fc7ceae8e66a06",
+        "currentSha256": "0c03c0019d5bb5d12f0744356374abe748d266864db73fe461fc7ceae8e66a06"
+      },
+      {
+        "file": "test/orchard-dormant-frame-continue.test.mjs",
+        "sameAsMaster": true,
+        "masterSha256": "86bc9146b15461064c3229307cfbf0833ab2f694d6a893d7d9397795bd7d0361",
+        "currentSha256": "86bc9146b15461064c3229307cfbf0833ab2f694d6a893d7d9397795bd7d0361"
+      },
+      {
+        "file": "test/pb-cont-c-save-continuity.test.mjs",
+        "sameAsMaster": true,
+        "masterSha256": "02de2faba28331cbe9b2b936ff682d9497299bcd1cf829189fbdf0dd443f9e20",
+        "currentSha256": "02de2faba28331cbe9b2b936ff682d9497299bcd1cf829189fbdf0dd443f9e20"
+      },
+      {
+        "file": "test/pq146-save-roundtrip.test.mjs",
+        "sameAsMaster": true,
+        "masterSha256": "a611997e18fd9b9c2dd3d1a14cb479d4078c95438cd317860db519a9632232b6",
+        "currentSha256": "a611997e18fd9b9c2dd3d1a14cb479d4078c95438cd317860db519a9632232b6"
+      },
+      {
+        "file": "test/story-campaign47a-embodied-save.test.mjs",
+        "sameAsMaster": true,
+        "masterSha256": "70ea46b53e84c9eda4f43b82fb8b41862646abf631e64ea877efa6e42d87c6fa",
+        "currentSha256": "70ea46b53e84c9eda4f43b82fb8b41862646abf631e64ea877efa6e42d87c6fa"
+      },
+      {
+        "file": "test/sweep-window-recovery-save.test.mjs",
+        "sameAsMaster": true,
+        "masterSha256": "6a7884a3f4cc0ec71a9906bdab2a01c06a9eee9e3a7a02ccffbfe41ce6f03bef",
+        "currentSha256": "6a7884a3f4cc0ec71a9906bdab2a01c06a9eee9e3a7a02ccffbfe41ce6f03bef"
+      },
+      {
+        "file": "test/worker-paused-save-completion.test.mjs",
+        "sameAsMaster": true,
+        "masterSha256": "2cce8d90c68de46dcd7d305a993af616c74700d738f3573d60a87b7e0dbeb305",
+        "currentSha256": "2cce8d90c68de46dcd7d305a993af616c74700d738f3573d60a87b7e0dbeb305"
+      }
+    ]
+  },
+  "sourceAssertionChecks": [
+    {
+      "name": "prompt scheduling",
+      "masterPass": true,
+      "branchPass": true
+    },
+    {
+      "name": "no long idle deadline",
+      "masterPass": true,
+      "branchPass": true
+    },
+    {
+      "name": "target unchanged",
+      "masterPass": true,
+      "branchPass": true
+    },
+    {
+      "name": "hard limit unchanged",
+      "masterPass": true,
+      "branchPass": true
+    },
+    {
+      "name": "encoder batching",
+      "masterPass": true,
+      "branchPass": true
+    },
+    {
+      "name": "validation batching",
+      "masterPass": true,
+      "branchPass": true
+    }
+  ],
+  "restoredTrackedFixtures": [
+    {
+      "path": "assets/ships/parts/parts_manifest.json",
+      "bytes": 366756,
+      "sha256": "525097e45a12444224f66accb6262762b39bf7345f87f7c9960e6fee2b3904e3"
+    },
+    {
+      "path": "assets/ships/release/release_manifest.json",
+      "bytes": 324953,
+      "sha256": "46e1c6305518c94d5e63fe19076061f93429f83e43b3d514c7d0c4dc6911f11a"
+    },
+    {
+      "path": "assets/ships/render-packages/pilots.json",
+      "bytes": 353862,
+      "sha256": "3bb70fdf3c529ec3e7cb4992ed290e50bc95e50faf1919e0ec062bbbc5b36be4"
+    },
+    {
+      "path": "assets/ships/parts/wholeships/ore_barge.glb",
+      "bytes": 3893328,
+      "sha256": "cf2650ec9dfe29a78ef60e1a2b8e35f6fc03b2ea7138327f5c08c82ec5f53546"
+    },
+    {
+      "path": "assets/ships/release/parts/wholeships/ore_barge.glb",
+      "bytes": 1288136,
+      "sha256": "06fabcbb0cfcb509a500d72cc914d26f0de1d024343c12c17d94f2fb8b90b990"
+    },
+    {
+      "path": "assets/ships/release/render-packages/ore-barge/render-package.json",
+      "bytes": 230511,
+      "sha256": "aa8242ec7e290ce0ec48361672ce27f5a6fd77f940f7348bd08e2b7198e13975"
+    },
+    {
+      "path": "assets/ships/parts/wholeships/repair_tender.glb",
+      "bytes": 3687796,
+      "sha256": "b88c0a1b978782b78ec1215481493256cf2f949bc2b1a6accd451362ec3cafbc"
+    },
+    {
+      "path": "assets/ships/release/parts/wholeships/repair_tender.glb",
+      "bytes": 1083364,
+      "sha256": "f75998890fc931454f112d7f88f48cbb15e895ba8290abbedf3194caa7c61bbb"
+    },
+    {
+      "path": "assets/ships/release/render-packages/repair-tender/render-package.json",
+      "bytes": 131889,
+      "sha256": "f6e33de6495327daf5620a43340d984c5d3a62f643a0509013b038f8fbe70b21"
+    },
+    {
+      "path": "assets/ships/parts/wholeships/salvage_cutter.glb",
+      "bytes": 2608056,
+      "sha256": "231296a750a1bb8085e1c62765e5c7727b2a191ffe48221ca1fa2957a89aca93"
+    },
+    {
+      "path": "assets/ships/release/parts/wholeships/salvage_cutter.glb",
+      "bytes": 925932,
+      "sha256": "348a6cadadde8a87cbe893620e3a4413d8085a1973d59562f0366eb9825c6056"
+    },
+    {
+      "path": "assets/ships/release/render-packages/salvage-cutter/render-package.json",
+      "bytes": 206273,
+      "sha256": "9bbd1dfb1b5c61c93d1a9801e7927f4d7fd614a2fead5c44a255ef9df2b34bdc"
+    },
+    {
+      "path": "assets/ships/parts/wholeships/survey_pin.glb",
+      "bytes": 3448852,
+      "sha256": "eb11b6aee149bbed7b92c047878fb1dfece55f470f8820a7159e59d862ba07a0"
+    },
+    {
+      "path": "assets/ships/release/parts/wholeships/survey_pin.glb",
+      "bytes": 978104,
+      "sha256": "9b4b32e1b37d96e088d1d7a24712417044cc59aea3978f26f7bd0f36a0ff6ac1"
+    },
+    {
+      "path": "assets/ships/release/render-packages/survey-pin/render-package.json",
+      "bytes": 119724,
+      "sha256": "f0fac0ff92827c42cf72726b22365d5b5160250e942340836994f1521b3ed64d"
+    }
+  ],
+  "logSha256": {
+    "npm-ci-master.log": "8afeef24bf7603b67b84c3adaaa17bf3ba2541c83f9f99272875f14d37f11ca1",
+    "check-sim-master.log": "00bb97de68457a7bfa6b3f9438e36d7b00ffa3b774354bd8e2c7e8980702807f",
+    "check-sim-save-fix.log": "00bb97de68457a7bfa6b3f9438e36d7b00ffa3b774354bd8e2c7e8980702807f",
+    "new-tests-final.log": "6b165e43c25c5b692bf075e7e209f75c3b9823cab64d4b7e5116d0b7eb700a84",
+    "check-sim-long-final.log": "80a4e08f1c0da9b6f3388d742bd35006dc97f8f1018db9f3f4bb057933b06723",
+    "check-swarm-causality-final.log": "39b0a3ebb5fa03077ef6824c5d5bf43a2d03179f596b16431aaf9cb7883f7aea",
+    "check-src-imports-final.log": "c74008d20491ec3f08930fa9efdcd8682de6572cf75537a092a7bdb787a89e55",
+    "check-src-syntax-final.log": "69c0a7b54b55002262b2a5558ca709112c8e7f6f500d8216ff76726d8b24421e",
+    "existing-tests.log": "5458f8ccb71bf55980afb8ba2ac0ce13c8d7f699e79a9b3d3a318e95b045e411",
+    "save-master-review.log": "ddefbba0157028652904d6b216cbcdaf243506e60216ca028b3a89454896c41f",
+    "save-fixed-review.log": "58bd6332b82dee4e7921c87337fd2fe83abcd90539051176efd876277f011836"
+  },
+  "limits": [
+    "The full 935-test suite was run before the optional-slot correction; affected bounded-autosave and new tests were rerun after it. The fourteen baseline-failing files were not rerun on the corrected branch.",
+    "Raw elapsed timings are not performance evidence.",
+    "The required existing suite remains non-green; unrelated tests were not changed."
+  ]
+}
