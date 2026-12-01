@@ -132,7 +132,7 @@ export const SYSTEM_ACTIVITY_SCOPES = Object.freeze({
   fragileCargo: 'global',
   moistureLoss: 'global',
   economy: 'global',
-  automation: 'sector',
+  automation: 'global',
   asteroidSites: 'global',
   industrialDisasters: 'global',
   asteroidFormations: 'global',
