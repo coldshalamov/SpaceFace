@@ -808,6 +808,8 @@ function createPilot(vp) {
       // the Line: aim at a loose body, F to latch, carry it a beat, aim at the pack, F to let go
       if (lineState === 0 && now > nextLine && st.rock && st.rock.on && st.rock.d < 420) { lineState = 1; lineAt = now; }
       else if (lineState === 1 && now - lineAt > 450) { hand.tap('KeyF'); this.counts.lineTaps++; lineState = 2; lineAt = now; }
+      // A press that caught nothing is retried soon, not held for the whole carry window.
+      else if (lineState === 2 && !st.tether && now - lineAt > 1000 && LINE_HOLD_MS > 1800) { lineState = 0; nextLine = now + 1500; }
       else if (lineState === 2 && now - lineAt > LINE_HOLD_MS) { if (st.tether) { this.counts.latched++; hand.tap('KeyF'); this.counts.lineTaps++; } lineState = 0; nextLine = now + 6500; }
     },
     rest() { hand.releaseAll(); lineState = 0; },
