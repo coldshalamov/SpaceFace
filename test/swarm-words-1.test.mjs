@@ -208,6 +208,33 @@ test('a live Foundry opening speaks the door word, not the gate table', () => {
   }
 });
 
+test('a reinforcement tell names the receipt’s true arrival point', () => {
+  const state = foundryState();
+  const raw = createBus();
+  const emitted = [];
+  const bus = {
+    on: raw.on.bind(raw),
+    off: raw.off.bind(raw),
+    once: raw.once.bind(raw),
+    emit(event, payload) { emitted.push({ event, payload }); raw.emit(event, payload); },
+  };
+  survivalAnnounce.init({ state, bus, helpers: {} });
+  try {
+    state.simTime = 10;
+    const spoke = survivalAnnounce._tryReinforcementTell(1, {
+      wave: 1, reinforcement: true, gateGroup: 'ne', admitted: 2, tick: 9,
+      arrival: { x: -200, z: 0 },
+    });
+    assert.equal(spoke, true);
+    const alert = emitted.find((e) => e.event === 'alert');
+    assert.ok(alert, 'the arrival tell still speaks');
+    assert.match(alert.payload.text, /out of the east\./);
+    assert.doesNotMatch(alert.payload.text, /southwest/);
+  } finally {
+    survivalAnnounce.destroy();
+  }
+});
+
 // ── 4c. A latch caption never points past the Line’s reach ───────────────────────────────────
 
 test('the latch caption reads the radar’s live Line reach', () => {
