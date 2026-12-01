@@ -639,7 +639,12 @@ export function createResidencyManager(options = {}) {
 
   /** Queue exact textures for one off-frame upload pass (batched: one pass per frame burst). */
   function queueTextureUpload(texture) {
-    if (!requestTextures || !textureUploadQueueable(texture)) return false;
+    if (!requestTextures || !texture || texture.isTexture !== true) return false;
+    // A refused draw outranks the drip: move its map to the front of the urgent batch even if
+    // the proactive lane already queued it, so a body on the glass never waits behind a warm.
+    const preuploadIndex = texturePreupload.indexOf(texture);
+    if (preuploadIndex >= 0) texturePreupload.splice(preuploadIndex, 1);
+    if (preuploadIndex < 0 && !textureUploadQueueable(texture)) return false;
     textureQueuedVersion.set(texture, texture.version);
     textureRequestBatch.push(texture);
     counters.textureUploadRequests += 1;
