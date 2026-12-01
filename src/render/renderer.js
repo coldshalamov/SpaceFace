@@ -25794,6 +25794,20 @@ export const render = {
     // A live survival run already carries its warm; mid-run draft/refit screens share the
     // crucible screen ids, so both guards are needed, not just the screen name.
     if (state.mode === 'flight' || survivalRunHoldsArena(state)) return;
+    // LOAD-2: the round-1 stock is the veil's own critical path. The door's roster/scene warm
+    // posts the same hull decodes and the same GPU links; offered beside the stock it put the
+    // stock's first body 24 s deep (the 41-body walk took 39 s). Give the stock its lead first,
+    // then let the door's warm run — its runway is the player's dwell, not the veil.
+    if (titleSwarmWarmEnabled() && this._titleStockWarmOffered && this._menuWarmDeferredForStock !== true
+        && state.mode === 'menu') {
+      this._menuWarmDeferredForStock = true;
+      void this._waitTitleStockLead(12000).then(() => {
+        this._menuWarmDeferredForStock = false;
+        if (this.state !== state || state.mode !== 'menu' || this._earlyCrucibleWarm) return;
+        this._beginMenuCrucibleRosterWarm();
+      }).catch(() => { this._menuWarmDeferredForStock = false; });
+      return;
+    }
     try {
       const warm = this._beginCrucibleBoundedRosterWarm({
         yieldToMain: yieldToBrowser,
