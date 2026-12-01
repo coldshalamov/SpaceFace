@@ -2024,14 +2024,16 @@ export const survivalWave = {
       const distance2 = dx * dx + dz * dz;
       if (distance2 < nearest2) nearest2 = distance2;
     }
-    // A round still holding more than the tail, or already in contact, resets the quiet clock:
-    // the six seconds only begin once the last few are actually alone and out of reach.
-    if (rows.length === 0 || rows.length > SWARM_HUNT_MAX || nearest2 <= range2) {
+    // The quiet clock tracks how long the remaining field has been out of reach, even while
+    // the round is still above the tail count: a fourth kill can leave three hulls that have
+    // already been alone for six seconds, and those must hunt at once rather than wait another
+    // six. An empty field (or one already in contact) resets it.
+    if (rows.length === 0 || nearest2 <= range2) {
       this._huntQuietTicks = 0;
       return;
     }
     this._huntQuietTicks = (this._huntQuietTicks || 0) + 1;
-    if (this._huntQuietTicks < SWARM_HUNT_QUIET_TICKS) return;
+    if (rows.length > SWARM_HUNT_MAX || this._huntQuietTicks < SWARM_HUNT_QUIET_TICKS) return;
     const ids = [];
     for (const [id, member, entity] of rows) {
       const data = entity.data || (entity.data = {});
