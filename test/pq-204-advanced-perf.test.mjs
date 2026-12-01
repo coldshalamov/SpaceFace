@@ -100,7 +100,7 @@ test('combat SoA reuses last packed columns when pose and membership stay still'
 
 test('roster drift after the journal wipes still rebuilds the table', () => {
   // Production order: beginDirtyTick wipes last tick's marks before pack runs,
-  // so MEMBERSHIP is never observed at pack time â€” entityIndex.version (bumped
+  // so MEMBERSHIP is never observed at pack time — entityIndex.version (bumped
   // synchronously on every append/remove) is the rebuild signal.
   const newcomer = { id: 7, alive: true, pos: { x: 9, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 3, team: 1 };
   const state = {
@@ -110,7 +110,7 @@ test('roster drift after the journal wipes still rebuilds the table', () => {
     entityIndex: {
       __spacefaceEntityIndexV1: true,
       ready: true,
-      // The drift signal is the per-lane counter, not the global version â€” shipLike is the
+      // The drift signal is the per-lane counter, not the global version — shipLike is the
       // lane the combat table reads (COMBAT_TABLE_LANES), bumped on every append/remove.
       laneVersions: { shipLike: 0 },
       laneEpoch: 0,
@@ -414,9 +414,9 @@ test('packed-ORM family keys drop compile-source concatenation', () => {
   assert.match(renderer, /installProgramBinaryCache/);
   assert.match(renderer, /pickNextContactCompileSubject/);
   // cf9d2fe9b re-admitted the decode-runway promote under a !recook guard for approach
-  // admissions â€” pin the guarded form so the recook path still cannot reach it.
+  // admissions — pin the guarded form so the recook path still cannot reach it.
   assert.match(renderer, /if \(!recook && this\._simHelpers\) requestDecodeRunwayPromote\(state, this\._simHelpers\)/);
-  // Exactly one call site â€” the guarded one above; a second unguarded promote fails the count.
+  // Exactly one call site — the guarded one above; a second unguarded promote fails the count.
   assert.equal((renderer.match(/requestDecodeRunwayPromote\(state, this\._simHelpers\)/g) || []).length, 1);
 });
 
@@ -523,19 +523,21 @@ test('hitch compile waits for leftover sim and sleeping islands skip extra WASM'
   assert.match(runner, /!skipPresentation && !capSkip[\s\S]*?_drainCompileArg\.leftoverMs = remainMs;/);
   assert.doesNotMatch(runner, /remainMs >= 2/);
   assert.doesNotMatch(runner, /drainAfterPresentCompile\(diagnostics\.lastLeftoverMs\)/);
-  // Arrival slices now drain through the bus's emit-slice budget rather than a bespoke call â€”
+  // Arrival slices now drain through the bus's emit-slice budget rather than a bespoke call —
   // the call grew a maxMs arg (the same drain, also time-bounded): pin the budget, allow the ms cap.
   assert.match(runner, /sliceBus\.drainEmitSlice\(SECTOR_ENTER_DRAIN_BUDGET/);
   const owner = fs.readFileSync(path.join(ROOT, 'src/core/sg02DynamicBodyOwner.js'), 'utf8');
-  // Ledger D78 close, 2026-09-27: the sleeping-island CPU skip this pin awaited IS LANDED â€”
+  // Ledger D78 close, 2026-09-27: the sleeping-island CPU skip this pin awaited IS LANDED —
   // `_sleepingRecordSkipsCpu` guards the commandless step-through (the vm patch's mechanism,
   // imported with a stricter shape than the originally pinned patch text: it additionally
   // demands `!continuation`, so a reeled/continuing body never skips). Pin the semantics,
   // not the patch's exact bytes.
   // 242c19afdf0d (2026-10-14) kept that skip and closed the pre-step spin caches before
-  // continue, so a skipped sleeper cannot leave a stale torque sample. The old one-line
-  // `) continue` pin is the shape that commit replaced.
-  assert.match(owner, /if \(!command && !continuation && this\._sleepingRecordSkipsCpu\(rec, false\)\) \{\s*closePreStepAngular\(rec\);\s*invalidatePreStepYaw\(rec\);\s*closePreStepYaw\(rec\);\s*continue;/);
+  // stepping on, so a skipped sleeper cannot leave a stale torque sample. The 0ac86b41a78
+  // snapshot turned the skip into the pre-step else branch (the post-step skip still
+  // continues); the per-record command stamp (dcb805e491f) sits between the continuation read
+  // and the branch. Pin the semantics, not their adjacency.
+  assert.match(owner, /const continuation = consumeProjectileContinuation\(rec\.entity\);[\s\S]{0,160}?if \(!command && !continuation && this\._sleepingRecordSkipsCpu\(rec, false\)\) \{\s*closePreStepAngular\(rec\);\s*invalidatePreStepYaw\(rec\);\s*closePreStepYaw\(rec\);\s*\} else \{/);
   assert.match(owner, /rec\._sleepAllowed !== allow/);
   // The post-step verdict is cached once per record per step: a sleeping island skips the
   // WASM kinematics readback and the give pass (a no-op on a body that did not move), and the
@@ -549,17 +551,29 @@ test('hitch compile waits for leftover sim and sleeping islands skip extra WASM'
   assert.match(lanes, /const list = indexedShipLikeScan\(state\);/);
 });
 
-test('sleeping still dynamics skip spatial-hash cell-span; noInterp still rehashes', () => {
+test('sleeping still dynamics skip spatial-hash cell-span; a restored center rehashes', () => {
   const hash = new SpatialHash(64);
   const parked = { id: 3, alive: true, collides: true, pos: { x: 4, z: 4 }, radius: 3, vel: { x: 0, z: 0 }, physicsSleeping: true };
   hash.rebuildLayers([], [parked], 1);
+  // Still means still: the pose check already skips cell computation for an unchanged sleeper.
+  const reinserts = hash.diagnostics.dynamicReinserts;
+  hash.rebuildLayers([], [parked], 1);
+  assert.equal(hash.diagnostics.dynamicReinserts, reinserts,
+    'an unchanged sleeping hull skips its cell-span work');
+  assert.ok(hash.queryRadius(4, 4, 20, []).includes(parked));
+  // A retained sleeper CAN receive a restored center without waking (save load). That is a
+  // real teleport: the projectile broadphase must find it at the new center.
   parked.pos.x = 400;
   hash.rebuildLayers([], [parked], 1);
-  assert.ok(hash.queryRadius(4, 4, 20, []).includes(parked),
-    'a sleeping hull keeps its last hash cell');
-  parked.flags = { noInterp: true };
-  hash.rebuildLayers([], [parked], 1);
   assert.ok(hash.queryRadius(400, 4, 20, []).includes(parked),
+    'a restored sleeping center rehashes to its new cell');
+  assert.ok(!hash.queryRadius(4, 4, 20, []).includes(parked),
+    'the old cell no longer answers for the restored sleeper');
+  // A deliberate noInterp teleport rehashes immediately too.
+  parked.flags = { noInterp: true };
+  parked.pos.x = 700;
+  hash.rebuildLayers([], [parked], 1);
+  assert.ok(hash.queryRadius(700, 4, 20, []).includes(parked),
     'a sleeping teleport with noInterp rehashes');
 });
 
@@ -651,7 +665,7 @@ test('fulfillment blackout skips the flight draw but keeps systems ticking', () 
   assert.equal(shouldFreezeFlightSubmit(covered), false);
   assert.equal(shouldSkipFullTickSystems(covered), false, 'the boarding FSM must keep advancing under the fence');
   assert.equal(shouldSkipFlightDraw(covered), true, 'opaque cover makes the flight submit pure waste');
-  // During loading the draw call is the cook itself â€” never skip it.
+  // During loading the draw call is the cook itself — never skip it.
   assert.equal(shouldSkipFlightDraw({ mode: 'loading', ui: { fulfillmentBlackoutActive: true } }), false);
   assert.equal(shouldSkipFlightDraw({ mode: 'flight', ui: { fulfillmentBlackoutActive: false } }), false);
   assert.equal(shouldSkipFlightDraw({ mode: 'flight', ui: {} }), false);
