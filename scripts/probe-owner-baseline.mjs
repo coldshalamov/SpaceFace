@@ -1632,9 +1632,18 @@ function analyze(rep) {
     const fold = raw.samples.filter((s) => Number.isFinite(s.applyFoldMs)).map((s) => s.applyFoldMs);
     const rec = raw.samples.filter((s) => Number.isFinite(s.applyReconcileMs)).map((s) => s.applyReconcileMs);
     const evts = raw.samples.filter((s) => Number.isFinite(s.applyEventsMs)).map((s) => s.applyEventsMs);
+    // HITCH-HUNT-2: topTypes ranks by COUNT (the 80x ship:* run-start notices, which main already
+    // coalesces to one replay per ship), so it never names what made a slow apply slow. The owner
+    // is the slowest single listener emit inside that apply's own time span.
+    const owners = applies.map((a) => {
+      const end = Number(a.atMs); const applyMs = Number(a.applyMs) || 0;
+      const inside = slowEvents.filter((e) => Number(e.atMs) >= end - applyMs - 1 && Number(e.atMs) <= end + 1)
+        .sort((x, y) => (Number(y.ms) || 0) - (Number(x.ms) || 0));
+      return inside.length ? { applyMs: +applyMs.toFixed(1), mode: a.mode || null, listener: inside[0].t, listenerMs: +(Number(inside[0].ms) || 0).toFixed(1) } : null;
+    }).filter(Boolean).sort((x, y) => y.applyMs - x.applyMs).slice(0, 3);
     A.slowApply = { slowApplies: applies.length, over100: lane.applyOver100 ?? null, maxMs: lane.applyMaxMs ?? null,
-      topTypes, slowEvents: slowEvents.length,
-      topListeners: [...byListener.values()].sort((a, b) => (b.count - a.count) || (b.worstMs - a.worstMs)).slice(0, 3),
+      owners, topTypes, slowEvents: slowEvents.length,
+      topListeners: [...byListener.values()].sort((a, b) => (b.worstMs - a.worstMs) || (b.count - a.count)).slice(0, 3),
       applySplit: { fold: { p50: pct(fold, 0.5), p95: pct(fold, 0.95), n: fold.length },
         reconcile: { p50: pct(rec, 0.5), p95: pct(rec, 0.95), n: rec.length },
         events: { p50: pct(evts, 0.5), p95: pct(evts, 0.95), n: evts.length } } }; }
@@ -1768,6 +1777,7 @@ function summaryText(rep) {
   // MEASURE-SPLIT-1: one line each for the render split and the slow applies.
   if (A.renderSplit) { const R = A.renderSplit; const f = (x) => (x == null ? 'n/a' : String(x)); L.push(`render split p50/p95 ms of render: prepare ${f(R.prepare && R.prepare.p50)}/${f(R.prepare && R.prepare.p95)} draw ${f(R.draw && R.draw.p50)}/${f(R.draw && R.draw.p95)} post ${f(R.post && R.post.p50)}/${f(R.post && R.post.p95)} (render ${f(R.render && R.render.p50)}/${f(R.render && R.render.p95)}, sum residual p95 ${f(R.sumResidual && R.sumResidual.p95)} ms, frames ${R.frames})`); }
   else L.push('render split p50/p95 ms of render: n/a (no split samples)');
+  if (A.slowApply && (A.slowApply.owners || []).length) L.push(`slow apply owners (slowest listener inside each): ${A.slowApply.owners.map((o) => `${o.listener} ${o.listenerMs} ms of a ${o.applyMs} ms apply (${o.mode || '?'})`).join('; ')}`);
   if (A.slowApply) { const S = A.slowApply; const types = (S.topTypes || []).map((x) => `${x.type} x${x.count} worst ${x.worstMs} ms`).join('; ') || 'none'; const listeners = (S.topListeners || []).map((x) => `${x.type} x${x.count} worst ${x.worstMs} ms`).join('; ') || 'none'; const max = S.maxMs == null ? 'n/a' : (+S.maxMs).toFixed(1); L.push(`slow applies >10 ms: ${S.slowApplies} in ring (over100 ${S.over100 ?? 'n/a'}, max ${max} ms); top types: ${types}; slow listeners >=8 ms: ${S.slowEvents} top: ${listeners}; apply split p50 fold/reconcile/events: ${JSON.stringify(S.applySplit || null)}`); }
   else L.push('slow applies >10 ms: n/a (no lane evidence)');
   if (A.mirror) L.push(`mirror age (presented minus main mirror): ${JSON.stringify(A.mirror)}`);

@@ -204,7 +204,10 @@ export function printMeasureLines(report) {
   if (S) {
     const types = (S.topTypes || []).map((x) => `${x.type} x${x.count} worst ${x.worstMs}ms`).join(', ') || 'none';
     const max = S.maxMs == null ? 'n/a' : (+S.maxMs).toFixed(1);
-    console.log(`  ${'slow-applies'.padEnd(30)} ${`${S.slowApplies} ring (max ${max}ms) top: ${types}`.padStart(9)}   measurement only (no budget)`);
+    // The owner first: the counts in `top` are what the slow reply carried, not what cost the time.
+    const owner = (S.owners || [])[0];
+    const ownerText = owner ? `owner ${owner.listener} ${owner.listenerMs}ms of ${owner.applyMs}ms (${owner.mode || '?'}); ` : '';
+    console.log(`  ${'slow-applies'.padEnd(30)} ${`${S.slowApplies} ring (max ${max}ms) ${ownerText}top: ${types}`.padStart(9)}   measurement only (no budget)`);
   } else {
     console.log(`  ${'slow-applies'.padEnd(30)} ${'n/a'.padStart(9)}   measurement only (no budget)`);
   }
