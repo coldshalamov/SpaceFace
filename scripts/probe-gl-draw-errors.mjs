@@ -31,7 +31,12 @@ const argv = Object.fromEntries(process.argv.slice(2).map((arg) => {
 }));
 if (argv.help) {
   console.log('node scripts/probe-gl-draw-errors.mjs [--route=playable|swarm] [--seconds=10] [--out=DIR]');
+  console.log('       [--mode=frame|perdraw|passive|minimal] [--roundtrip] [--plain]');
   console.log('Report-only capture of WebGL draws the driver refuses; names program, samplers and material.');
+  console.log('  frame    one getError drain per renderer.render, with a ring of that render\'s draws (default)');
+  console.log('  perdraw  getError around every draw: exact attribution, slow');
+  console.log('  passive  observe draws, never query GL (the console warning alone names nothing)');
+  console.log('  plain    no instrumentation at all; diff a sampler census taken at launch vs at the warning');
   process.exit(0);
 }
 const { requireGameLock } = await import('./lib/gameLockOwnership.mjs');

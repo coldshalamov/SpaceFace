@@ -514,7 +514,9 @@ export function installGlDrawErrorObserver() {
                 method,
                 at: typeof performance !== 'undefined' ? num(performance.now()) : null,
               });
-              if (frameDraws.length > 512) frameDraws.shift();
+              // Trim in one splice at the cap, not a shift per draw: a 2k-draw frame would
+              // otherwise move ~1M array slots and distort the very frame timing this observes.
+              if (frameDraws.length > 1024) frameDraws = frameDraws.slice(-512);
             } catch (error) { note(error); }
             return result;
           }
