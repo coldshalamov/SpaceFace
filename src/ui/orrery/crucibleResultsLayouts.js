@@ -431,7 +431,8 @@ const RO = 'html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-run
 export const RUN_OVER_CSS = `
 ${RO} { display:block !important; padding:0 !important; margin:0 !important; overflow:hidden !important;
   background:linear-gradient(90deg, rgb(9 9 10 / .95) 0%, rgb(9 9 10 / .9) 44%, rgb(9 9 10 / .62) 100%) !important;
-  color:var(--dp-ink, #ffffff); font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif); }
+  color:var(--dp-ink, #ffffff); font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
+  font-synthesis:none; font-variant-numeric:tabular-nums; }
 ${RO}::before, ${RO}::after { display:none !important; }
 ${RO} > .sf-runover__plate { position:absolute; left:clamp(24px, 5vw, 96px); top:50%; transform:translateY(-50%);
   width:min(600px, calc(52vw - 24px)); max-height:calc(100% - 32px); overflow:auto; overscroll-behavior:contain;
@@ -453,7 +454,9 @@ ${RO} .sf-runover__main { margin:0; font:600 18px/1.35 var(--dp-face-read, "Inst
 ${RO} .sf-runover__detail { margin:4px 0 0; font:400 14px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba); }
 ${RO} .sf-runover__figures { margin-top:20px; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); gap:8px; }
 ${RO} .sf-runover__figure { margin:0; padding:12px 16px; display:flex; flex-direction:column; gap:4px;
-  background:rgb(17 17 18 / .86); border:1px solid rgb(255 255 255 / .1); border-radius:8px; }
+  /* the finish: each figure sits in a recessed well (shared --dp-fin-* vocabulary) */
+  background:rgb(13 13 14 / .9); border:1px solid rgb(255 255 255 / .08); border-radius:8px;
+  box-shadow:var(--dp-fin-well); }
 ${RO} .sf-runover__n { font:800 40px/1 var(--dp-face-display, "Archivo", sans-serif); font-variant-numeric:tabular-nums;
   color:#ffffff; white-space:nowrap; }
 ${RO} .sf-runover__w { font:600 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0;
@@ -469,27 +472,33 @@ ${RO} .sf-runover__foot { margin-top:24px; display:flex; flex-wrap:wrap; gap:8px
 ${RO} .sf-runover__again { flex:1 1 240px; height:56px; margin:0; display:flex; align-items:center; justify-content:center; gap:16px;
   cursor:pointer; border:0; border-radius:8px; color:#121213; background:#f2b950;
   font:700 20px/1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none;
-  box-shadow:0 8px 24px rgb(242 185 80 / .24);
-  transition:transform 140ms ease-out, box-shadow 160ms ease-out, filter 140ms ease-out; }
-${RO} .sf-runover__again:hover { filter:brightness(1.08); box-shadow:0 10px 32px rgb(242 185 80 / .38); }
+  /* a lit, outdented key: top-lit gold fill, bright lip, a 2px step down and one static warm cast.
+     Hover lifts it 1px and brightens the fill; press seats it. Transform only — no animated shadow or filter. */
+  background-image:var(--dp-fin-lit);
+  box-shadow:var(--dp-fin-key), 0 8px 24px rgb(242 185 80 / .24);
+  transition:transform var(--dp-d-press, 80ms) var(--dp-ease-out, ease-out), background-color 140ms ease-out; }
+${RO} .sf-runover__again:hover { background-color:#ffcf5c; transform:translateY(-1px); }
 ${RO} .sf-runover__again:focus-visible { outline:2px solid #ffffff; outline-offset:2px; }
-${RO} .sf-runover__again:active { transform:translateY(1px) scale(.995); filter:brightness(.96); }
+${RO} .sf-runover__again:active { transform:translateY(1px); background-color:#e9ae45; box-shadow:var(--dp-fin-key-down), 0 4px 12px rgb(242 185 80 / .2); }
 ${RO} .sf-runover__again:disabled { filter:saturate(.4) brightness(.8); cursor:default; }
-${RO} .sf-runover__key { display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:8px;
-  border:1px solid rgb(18 18 19 / .4); font:600 12px/1 var(--dp-face-read, "Instrument Sans");
-  letter-spacing:0; text-transform:none; }
+${RO} .sf-runover__key { display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:6px;
+  border:1px solid rgb(18 18 19 / .4); font:600 12px/1 var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace);
+  letter-spacing:0; text-transform:none;
+  background:rgb(255 255 255 / .22); box-shadow:inset 0 1px 0 rgb(255 255 255 / .45), 0 1px 0 rgb(18 18 19 / .35); }
 ${RO} .sf-runover__quiet { height:56px; margin:0; padding:0 20px; cursor:pointer; background:rgb(17 17 18 / .86);
-  border:1px solid rgb(255 255 255 / .18); border-radius:8px; box-shadow:none; color:var(--dp-ink, #ffffff);
+  border:1px solid rgb(255 255 255 / .18); border-radius:8px; color:var(--dp-ink, #ffffff);
+  background-image:var(--dp-fin-key-face); box-shadow:var(--dp-fin-key);
   font:600 15px/1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none;
-  transition:border-color 140ms ease-out, background-color 140ms ease-out, transform 120ms ease-out; }
-${RO} .sf-runover__quiet:hover { border-color:rgb(255 255 255 / .4); background:rgb(30 30 31 / .94); }
+  transition:border-color 140ms ease-out, background-color 140ms ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, ease-out); }
+${RO} .sf-runover__quiet:hover { border-color:rgb(255 255 255 / .4); background-color:rgb(30 30 31 / .94); transform:translateY(-1px); }
 ${RO} .sf-runover__quiet:focus-visible { outline:2px solid var(--dp-lamp, #f2b950); outline-offset:2px; }
-${RO} .sf-runover__quiet:active { transform:translateY(1px); }
+${RO} .sf-runover__quiet:active { transform:translateY(1px); box-shadow:var(--dp-fin-key-down); }
 ${RO} .sf-runover__quiet[hidden] { display:none !important; }
 /* DEMO-SWARM-UX-2: Share opens the run code / ghost register in place of the short rows, so the
    ordinary Run Over plate never carries internal codes and the panel still fits the frame. */
 ${RO} .sf-runover__share { margin-top:20px; padding:12px 16px; box-sizing:border-box; max-height:46vh; overflow:auto;
-  background:rgb(9 10 12 / .72); border-top:1px solid rgb(242 185 80 / .34); }
+  border-radius:8px; background:var(--dp-fin-sheen), rgb(14 15 18 / .9); border:1px solid rgb(255 255 255 / .1);
+  border-top:2px solid var(--dp-lamp, #f2b950); box-shadow:var(--dp-fin-plate); }
 ${RO} .sf-runover__share[hidden] { display:none !important; }
 ${RO} .sf-runover__plate.is-sharing :is(.sf-runover__rows, .sf-runover__figures, .sf-runover__row--build, .sf-runover__take) {
   display:none !important; }
@@ -499,9 +508,9 @@ ${RO} .sf-runover__share .sf-crres__share-row { display:grid; grid-template-colu
   column-gap:10px; margin:0 0 6px; }
 ${RO} .sf-runover__share .sf-crres__share-cap { font:600 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif);
   letter-spacing:0; color:rgb(255 255 255 / .66); white-space:nowrap; }
-${RO} .sf-runover__share .sf-crres__share-code { width:100%; min-width:0; height:24px; box-sizing:border-box; padding:0 8px;
-  border:1px solid rgb(255 255 255 / .30); border-radius:8px; background:rgb(17 17 18 / .86); color:var(--dp-ink, #fff);
-  font:500 12px/1 var(--dp-face-read, "Instrument Sans", sans-serif); }
+${RO} .sf-runover__share .sf-crres__share-code { width:100%; min-width:0; height:26px; box-sizing:border-box; padding:0 8px;
+  border:1px solid rgb(255 255 255 / .16); border-radius:6px; background:var(--dp-fin-well-bg); color:var(--dp-ink, #fff);
+  box-shadow:var(--dp-fin-well); font:500 12px/1 var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace); }
 ${RO} .sf-runover__share .sf-crres__share-link { white-space:nowrap; font:600 12px/1 var(--dp-face-read, "Instrument Sans", sans-serif);
   letter-spacing:0; color:#ffd98c; border-bottom:1px solid rgb(255 217 140 / .4); text-decoration:none; cursor:pointer; }
 ${RO} .sf-runover__share .sf-crres__share-note { margin:0 0 8px; font:400 12px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif);
@@ -540,6 +549,7 @@ ${RO} > .sf-runover__dial { position:absolute; top:32px; bottom:32px; right:clam
   ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build) { transition:none; }
 }
 html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build) { transition:none; }
+html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet):is(:hover, :active) { transform:none; }
 `;
 
 export function injectRunOverLayouts(doc = globalThis.document) {

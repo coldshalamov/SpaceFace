@@ -1261,9 +1261,12 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   grid-template-rows: auto minmax(0, 1fr) auto auto;
   grid-template-areas: "head" "stage" "vitals" "hits";
   gap: 16px;
-  background: #141416;
-  border: 1px solid rgb(255 255 255 / .1);
+  background: var(--dp-fin-sheen), #141416;
+  border: 1px solid rgb(255 255 255 / .12);
   border-radius: 10px;
+  box-shadow: var(--dp-fin-plate);
+  font-synthesis: none;
+  font-variant-numeric: tabular-nums;
   z-index: 2;
   pointer-events: none;
 }
@@ -1281,8 +1284,9 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-dir {
   padding: 3px 10px;
   border-radius: 6px;
-  background: rgb(255 80 56 / .14);
-  border: 1px solid rgb(255 80 56 / .32);
+  background: var(--dp-fin-sheen), rgb(255 80 56 / .16);
+  border: 1px solid rgb(255 80 56 / .36);
+  box-shadow: var(--dp-fin-bevel);
   font: 600 12px/1.25 var(--dp-face-read, "Instrument Sans", sans-serif);
   color: #ff8e7a;
 }
@@ -1293,9 +1297,10 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   container-type: size;
   display: grid;
   place-items: center;
-  background: #0e0e10;
-  border: 1px solid rgb(255 255 255 / .06);
+  background: #0b0c0f;
+  border: 1px solid rgb(255 255 255 / .08);
   border-radius: 8px;
+  box-shadow: var(--dp-fin-well);
   overflow: hidden;
 }
 /* The picture is 112 units of the diagram's 190 (the arrow's tip stops just short of the hull), so it
@@ -1347,9 +1352,10 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   color: #ff7a5c;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vital-track {
-  height: 4px;
+  height: 5px;
   border-radius: 2px;
-  background: #232327;
+  background: var(--dp-fin-well-bg);
+  box-shadow: var(--dp-fin-well);
   overflow: hidden;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vital.is-empty .sf-runover__vital-track {
@@ -1358,7 +1364,7 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vital-fill {
   height: 100%;
   border-radius: 2px;
-  background: #f4f5f7;
+  background: var(--dp-fin-lit), #f4f5f7;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hits {
   grid-area: hits;
@@ -1389,11 +1395,12 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-strip {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
-  padding: 8px 10px;
-  background: #0e0e10;
-  border: 1px solid rgb(255 255 255 / .06);
+  gap: 5px;
+  padding: 10px 12px;
+  background: #0c0d10;
+  border: 1px solid rgb(255 255 255 / .08);
   border-radius: 8px;
+  box-shadow: var(--dp-fin-well);
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-row {
   display: grid;
@@ -1413,17 +1420,19 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-well {
   height: 10px;
   border-radius: 3px;
-  background: rgb(255 255 255 / .05);
+  background: var(--dp-fin-well-bg);
+  box-shadow: var(--dp-fin-well);
   overflow: hidden;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-bar {
   height: 100%;
   min-width: 6px;
   border-radius: 0 3px 3px 0;
-  background: rgb(255 112 88 / .48);
+  background: var(--dp-fin-lit), rgb(255 112 88 / .58);
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-row.is-fatal .sf-runover__hit-bar {
-  background: #ff5038;
+  background: var(--dp-fin-lit), #ff5038;
+  border-right: 1px solid var(--dp-fin-lead);
   box-shadow: none;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__hit-who {
