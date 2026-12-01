@@ -57,6 +57,9 @@ const TITLE_DWELL_S = Math.max(0, Number(argv['title-dwell'] ?? 0));
 const ARENAS = String(argv.arenas || 'helios_core,asteroid_mill,cinder_sluice,the_hive,helios_core').split(',').filter(Boolean);
 // --shot-period=<s>: the periodic frame cadence in flight (default 10 s; a look at fast events wants 2).
 const SHOT_PERIOD_MS = Math.max(1000, Number(argv['shot-period'] || 10) * 1000);
+// --line-hold-s=<s>: how long the pilot keeps a latched body on the Line before letting go (default 1.8 s;
+// HAZARD-TOW-1 tows an Arc Coil through the pack for longer with scripts/hazard-tow-page-hook.js).
+const LINE_HOLD_MS = Math.max(500, Number(argv['line-hold-s'] || 1.8) * 1000);
 if (PIN_REFERENCE && (CAPTURE !== 'swarm' || START_ROUND < 2)) throw new Error('--pin-reference requires --capture=swarm --start-round=<round 2+>');
 if (PIN_REFERENCE && !(REFERENCE_WINDOW_END_S > REFERENCE_WINDOW_START_S)) throw new Error('reference window end must be after its start');
 if (PIN_REFERENCE && REFERENCE_WINDOW_END_S * 60 > REFERENCE_TAPE_STEPS) throw new Error('reference window extends beyond the generated input tape');
@@ -733,7 +736,7 @@ function createPilot(vp) {
       // the Line: aim at a loose body, F to latch, carry it a beat, aim at the pack, F to let go
       if (lineState === 0 && now > nextLine && st.rock && st.rock.on && st.rock.d < 420) { lineState = 1; lineAt = now; }
       else if (lineState === 1 && now - lineAt > 450) { hand.tap('KeyF'); this.counts.lineTaps++; lineState = 2; lineAt = now; }
-      else if (lineState === 2 && now - lineAt > 1800) { if (st.tether) { this.counts.latched++; hand.tap('KeyF'); this.counts.lineTaps++; } lineState = 0; nextLine = now + 6500; }
+      else if (lineState === 2 && now - lineAt > LINE_HOLD_MS) { if (st.tether) { this.counts.latched++; hand.tap('KeyF'); this.counts.lineTaps++; } lineState = 0; nextLine = now + 6500; }
     },
     rest() { hand.releaseAll(); lineState = 0; },
   };
@@ -1018,6 +1021,8 @@ try {
     }
     report.hitchCapture = hitchCaptureResult;
     report.swarm = { ended, cards, runOversUnplanned: runOvers, reachedWave: lastWave, pilot: pilot.counts, playedS: Math.round((Date.now() - t0) / 1000) };
+    // HAZARD-TOW-1: the hazard hook's summary (absent without --page-hook=scripts/hazard-tow-page-hook.js).
+    report.hazardTow = await page.evaluate(() => window.__blHazard || null).catch(() => null);
     mark('swarm-main-ended', report.swarm);
     if (PIN_REFERENCE && report.referenceTape) report.referenceTape.finalProgress = await referenceTapeProgress();
     await drain();

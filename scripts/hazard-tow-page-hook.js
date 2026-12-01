@@ -1,0 +1,77 @@
+// HAZARD-TOW-1 capture hook for scripts/probe-owner-baseline.mjs (--page-hook=scripts/hazard-tow-page-hook.js).
+//
+// Evaluated in the page at the title, right after the recorder. Measurement + capture only:
+//   1. Turns the Arc Coil ON for this boot through the lane's settings command
+//      (settings.gameplay.hazardTotems = true reaches the sim worker; nothing is saved).
+//   2. Makes the pilot's Line go for the nearest coil: the recorder's status() reports the nearest
+//      coil as the loose body to latch (the pilot aims, taps F, tows for --line-hold-s, lets go).
+//   3. Counts discharges and asks the probe for a frame on the first latch and on chained
+//      discharges through a pack (window.__sfShotRequest), and keeps a summary on window.__blHazard.
+(async () => {
+  const S = window.SF && window.SF.state;
+  const bus = window.SF && window.SF.bus;
+  if (!S || !bus) return { ok: false, reason: 'no SF' };
+  const lane = await import('/src/core/simLaneSharedCommands.js');
+  const sinkBound = lane.simCommandSink != null;
+  if (!S.settings.gameplay) S.settings.gameplay = {};
+  lane.laneWriteSetting(S, 'settings.gameplay.hazardTotems', true);
+  S.settings.gameplay.hazardTotems = true;
+  const H = window.__blHazard = {
+    sinkBound, discharges: 0, charged: 0, maxHits: 0, hitsTotal: 0, latches: 0, modes: [],
+    firstDischargeAt: null, firstChargedAt: null, firstChargedPerf: null, shots: 0, lastShotAt: 0,
+    coilsSeen: 0, kills: 0, cards: 0,
+  };
+  const request = (label) => { window.__sfShotRequest = { label }; H.shots++; H.lastShotAt = performance.now(); };
+  bus.on('hazard:arcDischarge', (p) => {
+    if (!p) return;
+    H.discharges++;
+    const hits = Array.isArray(p.hits) ? p.hits.length : 0;
+    H.hitsTotal += hits;
+    H.maxHits = Math.max(H.maxHits, hits);
+    if (H.firstDischargeAt == null) H.firstDischargeAt = p.atSim;
+    if (p.charged) {
+      H.charged++;
+      if (H.firstChargedAt == null) { H.firstChargedAt = p.atSim; H.firstChargedPerf = performance.now(); request('coil-first-charged'); return; }
+      // A chain through a pack: one frame at most every 3 s, the moment the bolt is on the glass.
+      if (hits >= 2 && performance.now() - H.lastShotAt > 3000) request(`coil-chain-${hits}`);
+    } else if (H.discharges <= 3 && performance.now() - H.lastShotAt > 3000) request('coil-dormant-zap');
+  });
+  bus.on('hazard:totemMode', (p) => {
+    if (!p) return;
+    H.modes.push({ t: +performance.now().toFixed(0), id: p.coilId, mode: p.mode, latched: !!p.latched });
+    if (H.modes.length > 60) H.modes.shift();
+    if (p.latched) { H.latches++; if (H.latches === 1) request('coil-latched'); }
+  });
+  bus.on('swarm:teach', (p) => { if (p && /hazard/.test(String(p.id || ''))) H.cards++; });
+  bus.on('entity:killed', (p) => { if (p && p.cause && /hazard/.test(JSON.stringify(p.cause))) H.kills++; });
+  // The pilot's Line target: the nearest coil within reach of a latch, else what the recorder found.
+  const B = window.__bl;
+  const helpers = window.SF.ctx && window.SF.ctx.helpers;
+  const project = (pos) => { try { const q = helpers && helpers.worldToScreen ? helpers.worldToScreen({ x: pos.x, y: 0, z: pos.z }) : null; return q && Number.isFinite(q.x) ? q : null; } catch (_) { return null; } };
+  const status = B.status.bind(B);
+  let restShot = false;
+  B.status = () => {
+    const out = status();
+    try {
+      const me = S.entities.get(S.playerId);
+      if (!me || !me.pos) return out;
+      let best = null; let bd = Infinity; let n = 0;
+      for (const e of S.entities.values()) {
+        if (!e || e.alive === false || !e.data || !e.data.hazardTotem || !e.pos) continue;
+        n++;
+        const d = Math.hypot(e.pos.x - me.pos.x, e.pos.z - me.pos.z);
+        if (d < bd) { bd = d; best = e; }
+      }
+      H.coilsSeen = Math.max(H.coilsSeen, n);
+      out.coils = n;
+      if (best && bd < 700) {
+        const p = project(best.pos);
+        const on = !!(p && p.onScreen !== false && p.x > 30 && p.x < innerWidth - 30 && p.y > 30 && p.y < innerHeight - 30);
+        out.rock = { x: p ? p.x : innerWidth / 2, y: p ? p.y : innerHeight / 2, on, d: bd, type: 'coil', id: best.id };
+        if (!restShot && on && bd < 420 && H.latches === 0 && performance.now() - H.lastShotAt > 1500) { restShot = true; request('coil-at-rest'); }
+      }
+    } catch (_) { /* read model busy */ }
+    return out;
+  };
+  return { ok: true, sinkBound, flag: S.settings.gameplay.hazardTotems === true };
+})()

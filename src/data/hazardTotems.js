@@ -62,7 +62,7 @@ export const ARC_COIL = Object.freeze({
   look: Object.freeze({
     bodyColor: 0x2b3036,
     copperColor: 0xb4693a,
-    coreColor: 0xbfe6ff,
+    coreColor: 0x86ccff,
     arcColor: 0xd6f0ff,
     arcGlow: 0x7fc8ff,
     height: 30,
