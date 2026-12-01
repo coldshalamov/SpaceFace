@@ -48,6 +48,31 @@ test('the replacement run\'s first tick arriving BEFORE game:new starts a fresh 
   sim.dispose();
 });
 
+test('the old run\'s Enemy Mind memory never meets the new run\'s clock, even after game:new', () => {
+  // after-soak-5: with the stack keyed to its run, Again 2 then failed on the next clock in line —
+  // "Enemy Mind clock moved backwards" — because state.enemyMind (cleared by game:started) still
+  // held the old run's tick when the new run's first step arrived. game:new had already run here.
+  const tactical = createTacticalAISystem({ config: { enemyMind: { enabled: true }, trace: { enabled: false } } });
+  const sim = createSimulation({ seed: 4242, systems: [aiPorts, tactical, combat] });
+  const populate = () => {
+    sim.state.mode = 'flight';
+    sim.state.world.currentSectorId = 'sector_helios_gate';
+    const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 500 }, radius: 12, data: { defId: 'ship_kestrel', ai: {} } });
+    sim.state.playerId = player.id;
+    sim.spawn(makeEnemySpawnSpec('reaver_pirate', 4, { x: 0, z: 0 }, { startedTick: sim.state.tick }));
+  };
+  populate();
+  for (let i = 0; i < 30; i++) sim.step();
+  assert.ok(sim.state.enemyMind && sim.state.enemyMind.lastTick > 10, 'the first run built Enemy Mind memory');
+
+  sim.bus.emit('game:new', { crucibleLaunch: true });
+  resetRunState(sim.state, { seed: 778 });
+  populate();
+  assert.doesNotThrow(() => { for (let i = 0; i < 6; i++) sim.step(); }, 'the new run starts before game:started');
+  assert.ok(!sim.state.enemyMind || sim.state.enemyMind.lastTick <= sim.state.tick, 'its memory is the new run\'s');
+  sim.dispose();
+});
+
 test('a backwards tick inside the same run still throws', () => {
   const { sim } = fightingSim();
   for (let i = 0; i < 12; i++) sim.step();

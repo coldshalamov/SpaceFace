@@ -456,10 +456,12 @@ export function createTacticalAISystem({
     return live ? foundryGateHold(live, entity, out) : false;
   }
   let stack = null;
-  // The run this runtime belongs to: the state.meta object it was built under. resetRunState
-  // (newGameBoot.js) gives every replacement run a fresh meta, so identity — not tick order —
-  // says whether a tick belongs to this runtime's run.
-  let stackRunMeta = null;
+  // The run this system last served: that run's state.meta object. resetRunState (newGameBoot.js)
+  // gives every replacement run a fresh meta, so identity — not tick order, and not whether the
+  // game:new / game:started resets have arrived yet — says whether a tick belongs to the run whose
+  // runtime and memory this system holds. A reset keeps it; only serving a run (or restoring one)
+  // moves it.
+  let servedRunMeta = null;
   let inspection = null;
   let ctxRef = null;
   let lastDecisionTick = -Infinity;
@@ -493,7 +495,6 @@ export function createTacticalAISystem({
   function ensureStack(state) {
     if (stack) return stack;
     if (!ctxRef) throw new Error('tacticalAI used before init');
-    stackRunMeta = (state && state.meta) || null;
     const helpers = ctxRef.helpers || (ctxRef.helpers = {});
     const baseManeuver = maneuver || helpers.aiManeuver;
     const ports = {
@@ -585,7 +586,6 @@ export function createTacticalAISystem({
     committedLaneCues = new WeakMap();
     heldLaneTelegraphs = new WeakMap();
     stack = null;
-    stackRunMeta = null;
     inspection = null;
     lastDecisionTick = -Infinity;
     lastOwnershipRefreshTick = -Infinity;
@@ -600,6 +600,8 @@ export function createTacticalAISystem({
 
   function restoreRuntime(payload) {
     resetRuntime();
+    // The restored world is the run this system now serves, whatever its runtime payload holds.
+    if (ctxRef?.state) servedRunMeta = ctxRef.state.meta || null;
     if (!payload?.tacticalAI || !ctxRef?.state) return;
     const state = ctxRef.state;
     const liveStack = ensureStack(state);
@@ -761,6 +763,7 @@ export function createTacticalAISystem({
         listenLifecycle(ctx.bus, 'game:started', () => {
           if (ctxRef && ctxRef.state) { delete ctxRef.state.enemyMind; delete ctxRef.state.aiAwareness; }
           resetRuntime();
+          if (ctxRef && ctxRef.state) servedRunMeta = ctxRef.state.meta || null;
         });
         listenLifecycle(ctx.bus, 'save:loaded', restoreRuntime);
         listenLifecycle(ctx.bus, 'game:new', () => {
@@ -791,12 +794,26 @@ export function createTacticalAISystem({
     },
 
     update(_dt, state) {
-      // HITCH-HUNT-2: a tick from a different run never reaches this run's runtime. On a loaded
-      // host the replacement run's opening step can run before its game:new reset arrives; the
-      // old stack then met tick 1 after tick 1885 and the new run failed to start ("AI tick must
-      // advance monotonically"), dropping the player to the menu on the second Again. Keyed to
-      // run identity, so a backwards tick inside the SAME run still throws in the stack.
-      if (stack && stackRunMeta !== ((state && state.meta) || null)) resetRuntime();
+      // HITCH-HUNT-2: a tick from a different run never reaches the last run's runtime or memory.
+      // On a loaded host the replacement run's opening step can run before its game:new /
+      // game:started resets arrive; the old stack then met tick 1 after tick 1885 ("AI tick must
+      // advance monotonically") and the old Enemy Mind memory its clock ("Enemy Mind clock moved
+      // backwards"), and the new run failed to start, dropping the player to the menu on Again.
+      // Keyed to run identity, so a backwards tick inside the SAME run still throws.
+      const runMeta = (state && state.meta) || null;
+      if (servedRunMeta !== null && runMeta !== servedRunMeta) {
+        resetRuntime();
+        // The same memory game:started clears, but only what belongs to the old run: awareness is
+        // never saved; an Enemy Mind memory whose clock is ahead of this run's belongs to the old
+        // one (a restored snapshot sits at or behind the world it was saved with).
+        delete state.aiAwareness;
+        const mind = state.enemyMind;
+        const tick = Number.isInteger(state.tick) ? state.tick : 0;
+        const simTime = Number.isFinite(state.simTime) ? state.simTime : 0;
+        if (mind && ((Number.isInteger(mind.lastTick) && mind.lastTick > tick)
+          || (Number.isFinite(mind.lastTime) && mind.lastTime > simTime))) delete state.enemyMind;
+      }
+      servedRunMeta = runMeta;
       // Sub-phase attribution for the step profiler: one boolean read per tick when it is off.
       const ph = getSimStepProfiler();
       const phOn = ph.active;
