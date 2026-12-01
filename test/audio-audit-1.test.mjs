@@ -50,8 +50,8 @@ const SHOW_ROUTE = Object.freeze([
   // --- Title and menus -----------------------------------------------------------------------
   { leg: 'title', event: 'UI hover', emitter: 'ui/input.js focus move → audio:cue hover', recipe: 'sfx_ui_hover', sample: 'ui_hover', gain: 0.8, minIntervalS: 0, cap: 0 },
   { leg: 'title', event: 'UI click', emitter: 'ui/hud.js / ui/input.js → audio:cue click', recipe: 'sfx_ui_click', sample: 'ui_click', gain: 0.8, minIntervalS: 0, cap: 0 },
-  { leg: 'title', event: 'UI confirm', emitter: 'ui/kit cue(confirm) → audio:cue confirm', recipe: 'sfx_ui_confirm', sample: 'ui_confirm', gain: 0.8, minIntervalS: 0, cap: 0 },
-  { leg: 'title', event: 'UI back', emitter: 'ui/input.js → audio:cue ui_back', recipe: 'sfx_ui_back', sample: 'ui_open', gain: 0.8, minIntervalS: 0, cap: 0 },
+  { leg: 'title', event: 'UI confirm', emitter: 'ui/kit cue(confirm) → audio:cue confirm', recipe: 'sfx_ui_confirm', sample: 'ui_confirm', gain: 0.6, minIntervalS: 0, cap: 0 },
+  { leg: 'title', event: 'UI back', emitter: 'ui/kit cue(close) → audio:cue ui_back', recipe: 'sfx_ui_back', sample: 'ui_open', gain: 0.6, minIntervalS: 0, cap: 0 },
 
   // --- Swarm door and rounds -----------------------------------------------------------------
   { leg: 'swarm', event: 'Round start (plain)', emitter: 'swarmJuice._slamCues → audio:cue swarm.slamThud', recipe: 'sfx_swarm_slam_thud', sample: null, gain: 0.5, minIntervalS: 0.5, cap: 0 },
@@ -59,8 +59,8 @@ const SHOW_ROUTE = Object.freeze([
   { leg: 'swarm', event: 'Round slam stinger', emitter: 'swarmJuice._slamCues → audio:cue swarm.slamStinger', recipe: 'sfx_moment_stinger', sample: 'ui_mission', gain: 0.85, minIntervalS: 0.5, cap: 0 },
   { leg: 'swarm', event: 'Round clear tally row', emitter: 'swarmJuice._tallyCues → audio:cue swarm.tallyTick', recipe: 'sfx_ui_confirm', sample: 'ui_confirm', gain: 0.5, minIntervalS: 0, cap: 0 },
   { leg: 'swarm', event: 'Round clear resolve', emitter: 'swarmJuice._tallyCues → audio:cue swarm.clearResolve', recipe: 'sfx_promotion_chord', sample: null, gain: 0.55, minIntervalS: 0.5, cap: 0 },
-  { leg: 'swarm', event: 'Level-up card opens', emitter: 'ui/screens/crucibleDraft.js onShow → cue(open)', recipe: 'sfx_ui_open', sample: 'ui_open', gain: 0.8, minIntervalS: 0, cap: 0 },
-  { leg: 'swarm', event: 'Level-up card pick', emitter: 'ui/screens/crucibleDraft.js → cue(confirm)', recipe: 'sfx_ui_confirm', sample: 'ui_confirm', gain: 0.8, minIntervalS: 0, cap: 0 },
+  { leg: 'swarm', event: 'Level-up card opens', emitter: 'ui/screens/crucibleDraft.js onShow → cue(open)', recipe: 'sfx_ui_open', sample: 'ui_open', gain: 0.6, minIntervalS: 0, cap: 0 },
+  { leg: 'swarm', event: 'Level-up card pick', emitter: 'ui/screens/crucibleDraft.js → cue(confirm)', recipe: 'sfx_ui_confirm', sample: 'ui_confirm', gain: 0.6, minIntervalS: 0, cap: 0 },
   { leg: 'swarm', event: 'Fire: pulse laser', emitter: 'combat:fire → audioSystem._onFire → recipeForWeapon', recipe: 'sfx_wpn_pulse_laser', sample: 'wpn_pulse', gain: 0.85, minIntervalS: 0, cap: VOICE_CAPS.fire },
   { leg: 'swarm', event: 'Fire: autocannon', emitter: 'combat:fire → audioSystem._onFire → recipeForWeapon', recipe: 'sfx_wpn_autocannon', sample: 'wpn_cannon', gain: 0.85, minIntervalS: 0, cap: VOICE_CAPS.fire },
   { leg: 'swarm', event: 'Hit on hull', emitter: 'combat:damage → audioSystem._onDamage', recipe: 'sfx.hullHit', sample: 'impact_hull', gain: 0.9, minIntervalS: 0.04, cap: VOICE_CAPS.hit },
@@ -83,8 +83,8 @@ const SHOW_ROUTE = Object.freeze([
   { leg: 'swarm', event: 'Alert: shield down', emitter: 'combat:shieldBreak (player) → audioSystem', recipe: 'sfx_shield_blowout_alarm', sample: 'ui_alert', gain: 0.8, minIntervalS: 0, cap: 0 },
   { leg: 'swarm', event: 'Boss arrival', emitter: 'swarmJuice._slamCues heavy → swarm.slamStinger', recipe: 'sfx_moment_stinger', sample: 'ui_mission', gain: 0.85, minIntervalS: 0.5, cap: 0 },
   { leg: 'swarm', event: 'Boss death', emitter: 'swarmJuice._publishBossHp → audio:cue moment.stinger', recipe: 'sfx_moment_stinger', sample: 'ui_mission', gain: 0.9, minIntervalS: 0.5, cap: 0 },
-  { leg: 'swarm', event: 'Run Over plate', emitter: 'ui/screens/crucible.js onShow → cue(open)', recipe: 'sfx_ui_open', sample: 'ui_open', gain: 0.8, minIntervalS: 0, cap: 0 },
-  { leg: 'swarm', event: 'Again', emitter: 'ui/screens/crucible.js startRunOverAgain → cue(confirm)', recipe: 'sfx_ui_confirm', sample: 'ui_confirm', gain: 0.8, minIntervalS: 0, cap: 0 },
+  { leg: 'swarm', event: 'Run Over plate', emitter: 'ui/screens/crucible.js onShow → cue(open)', recipe: 'sfx_ui_open', sample: 'ui_open', gain: 0.6, minIntervalS: 0, cap: 0 },
+  { leg: 'swarm', event: 'Again', emitter: 'ui/screens/crucible.js startRunOverAgain → cue(confirm)', recipe: 'sfx_ui_confirm', sample: 'ui_confirm', gain: 0.6, minIntervalS: 0, cap: 0 },
 
   // --- Adventure -----------------------------------------------------------------------------
   { leg: 'adventure', event: 'Objective complete', emitter: 'mission:completed → audioSystem handler', recipe: 'sfx_mission_complete', sample: 'ui_mission', gain: 0.8, minIntervalS: 0, cap: 0 },
