@@ -1456,8 +1456,27 @@ export const ui = {
     let dockSkipOff = null;
     document.getElementById('ui-root').appendChild(dockFade);
     const dockFadeLeases = createFadeLeaseController(dockFade);
+    // The veil is a transition, never a state: a missed release in one of the many dock/undock
+    // paths must not leave the flight scene and HUD under a near-black sheet. Every acquisition
+    // arms one bounded release; the ordinary release clears it.
+    let dockFadeWatchdog = 0;
+    const clearDockFadeWatchdog = () => {
+      if (!dockFadeWatchdog) return;
+      clearTimeout(dockFadeWatchdog);
+      dockFadeWatchdog = 0;
+    };
+    const armDockFadeWatchdog = (ms, reason = 'dock') => {
+      clearDockFadeWatchdog();
+      dockFadeWatchdog = setTimeout(() => {
+        dockFadeWatchdog = 0;
+        dockFadeLeases.release(reason);
+      }, Math.max(250, Number(ms) || 0));
+    };
     const showDockFade = (reason = 'dock') => dockFadeLeases.acquire(reason);
-    const hideDockFade = (reason = 'dock') => dockFadeLeases.release(reason);
+    const hideDockFade = (reason = 'dock') => {
+      clearDockFadeWatchdog();
+      dockFadeLeases.release(reason);
+    };
     const boardingAnnouncement = {
       blackout: 'Fulfillment administrative boarding. Flight and interface controls are locked.',
       transit: 'Fulfillment administrative transit in progress.',
@@ -1538,6 +1557,8 @@ export const ui = {
       invalidateDockedStationPresentation(this);
       // Phase 1: fade to dark
       showDockFade('dock');
+      // The station screen has its own retry; the veil is never allowed to outlive this bound.
+      armDockFadeWatchdog(2_600);
       // Arrival beat: ~0.9 s of veil (0.35 s under reduced motion) with the berth's name on the
       // first dock, ended early by any key. The sim is already docked; nothing here blocks it.
       const reducedDock = !!(this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce)
@@ -1616,25 +1637,26 @@ export const ui = {
 
       invalidateDockedStationPresentation(this);
 
-      // Phase 1: fade to dark
+      // Phase 1: a short dip, not a hold. Undocking is not a scene load: the berth screen is
+      // already mounted, so the player should be flying before the dip can read as dusk.
       showDockFade('dock');
+      armDockFadeWatchdog(900);
 
       // Launch reveal: a brief push-zoom on undock so emerging from the station reads as momentum.
       const camCtrl = this.state.render && this.state.render.cameraCtrl;
       if (camCtrl && typeof camCtrl.pushZoom === 'function') camCtrl.pushZoom(0.18, 0.7);
 
       setTimeout(() => {
-        // Phase 2: at peak darkness, do the screen swap
+        // Phase 2: at the dip's foot, do the screen swap
         laneInputWrite(this.state, 'ui.docked', false);
         laneInputWrite(this.state, 'ui.dockedStationId', null);
         if (this.screenManager.top() === 'station') this.screenManager.popScreen();
         this.screenManager.syncVisibility();
 
-        // Phase 3: fade back in
-        setTimeout(() => {
-          hideDockFade('dock');
-        }, 50);
-      }, 400);
+        // Phase 3: release at once — the CSS 0.4 s fade is the reveal, and the player is already
+        // flying underneath it.
+        hideDockFade('dock');
+      }, 180);
     });
 
     let activeDrillApproach = null;
@@ -1648,6 +1670,7 @@ export const ui = {
       activeDrillApproach = { asteroidId, attachmentId };
       laneInputWrite(this.state, 'input.blocked', true);
       showDockFade('drill');
+      armDockFadeWatchdog(2_200, 'drill');
       this._ensureDrillScreenRegistered().catch(() => {});
 
       const camCtrl = this.state.render && this.state.render.cameraCtrl;
