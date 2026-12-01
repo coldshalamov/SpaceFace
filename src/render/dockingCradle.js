@@ -1,16 +1,18 @@
 // Magnetic docking cradle (feature 14) — pure state and geometry writes.
 //
 // The sim-side dockingCorridor system already owns the capture assist and publishes a readout on
-// state.dockingCorridor (phase, berth point, lane flags). This module is ONLY the hologram: a
-// green geometric pad projected onto the bay floor at the berth — lane chevrons, a square settle
-// mark, and no ring. Rings were owner-banned: the berth reads as a lit lane, not a target circle.
+// state.dockingCorridor (phase, berth point, lane flags). This module is ONLY the hologram: one
+// settle diamond at the berth — the pad itself. The lane rails, marching acquisition ticks and
+// inbound chevrons were a cloud of green bars/crosses floating off the station (FRAME-QA-4); the
+// undock beat keeps three outgoing arrows that fade. No ring. Rings were owner-banned: the berth
+// reads as a lit landing mark, not a target circle.
 //
 // Same contract as masslineSwingTrace.js: no Three.js objects, no GameState reads, typed-array
 // geometry written into caller-owned buffers. The VFX adapter binds them to one additive mesh.
 
 const MAX_INDEXED_QUADS = 16383; // 4 vertices each, the Uint16 index ceiling.
 
-export const DOCKING_CRADLE_QUADS = 96;      // chevrons + square settle mark (budget retained)
+export const DOCKING_CRADLE_QUADS = 16;      // settle diamond + release arrows (budget retained)
 export const DOCKING_CRADLE_FADE_S = 0.28;   // ease in/out so the cradle never pops
 // inf-corridor-speed-read — the pad's answer to your own motion:
 export const DOCKING_CRADLE_HOT_FADE_S = 0.22;      // caution read eases in/out quickly
@@ -20,10 +22,7 @@ export const DOCKING_CRADLE_SWEEP_SPEED_GAIN = 0.9; // + this at speed01 1.0 (th
 export const DOCKING_CRADLE_SWEEP_CALM_RATE = 0.22; // berthed: the sweep settles
 /** Hot lane shifts the holo green toward dock-caution amber by this share — never a full swap. */
 export const DOCKING_CRADLE_HOT_TINT = 0.55;
-/** Chevron march: brightness walks inbound; its phase rides the same speed-aware sweep clock. */
-export const DOCKING_CRADLE_CHEVRON_MARCH = 1.6;
-const RING_SEGMENTS = 44;
-const BRACKET_COUNT = 4;
+/** Chevron march is retired with the inbound lane; release arrows fade statically. */
 const CHEVRON_COUNT = 3;
 
 /** Allocate once at VFX init. Never call from the frame update. */
@@ -186,10 +185,6 @@ export function writeDockingCradleGeometry(out, cradle, opts) {
   const y = finite(opts && opts.y, 0.35);
   const reducedMotion = !!(opts && opts.reducedMotion);
   const gain = clamp01(opts && opts.gain != null ? opts.gain : 1);
-  // A berthed ship is not flying the lane. The approach rails, acquisition ticks and chevrons sit
-  // out in open space; left on while the camera is parked at the station they read as markers that
-  // have come unstuck from the pad. Only the settle mark stays.
-  const docked = !!(opts && opts.docked === true);
   const vis = cradle.visible01;
   const phase = cradle.phase;
   const bx = cradle.berthX, bz = cradle.berthZ;
@@ -197,12 +192,8 @@ export function writeDockingCradleGeometry(out, cradle, opts) {
   const ax = cradle.axisX, az = cradle.axisZ;
 
   const releasing = phase === 'release';
-  // The corridor is working: engaged phases plus the hot-lane hold (update eases hot01 toward 1
-  // whenever the pad previews a lane the sim is currently refusing).
-  const working = phase === 'corridor' || phase === 'capture' || phase === 'berthed'
-    || cradle.hot01 > 0.05;
-  // Phase brightness: corridor is a soft guide, capture pulses with the lock, berthed holds solid,
-  // release reads at nearly-berthed level so the reversed beat is unmistakable as it fades.
+  // Phase brightness: capture pulses with the lock, berthed holds solid, release reads at
+  // nearly-berthed level so the reversed beat is unmistakable as it fades.
   let level = phase === 'capture' ? 0.62 : phase === 'berthed' ? 0.95 : releasing ? 0.85 : 0.42;
   // A hot lane (in the corridor, gates refusing) holds the pad clearly visible — the pilot most
   // needs the lane when the sim is refusing it, so the caution read never dims to the preview.
@@ -219,72 +210,28 @@ export function writeDockingCradleGeometry(out, cradle, opts) {
   const cr = 0.30 + (0.98 - 0.30) * hot, cg = 1.0 + (0.66 - 1.0) * hot, cb = 0.52 + (0.26 - 0.52) * hot;
 
   let emitted = 0;
-  // POLISH-2: an unengaged approach draws the pad itself — a bracket hugging the berth — instead
-  // of the full approach lane. The rails, marching ticks and chevrons are lane signage: out in
-  // open space, before the corridor gates you in, they read as crosses floating off the station.
-  const preview = phase === 'approach' && cradle.hot01 <= 0.05;
-  // --- Lane edge bars: two straight rails beside the mouth. The owner banned ring arcs; the
-  // cradle reads as a berth lane instead. Rails sit outside the capture half-width and stop at
-  // the settle mark, so they guide without circling the ship. A PREVIEW (outside the gated lane)
-  // draws only the settle mark: the rails and marching ticks out in open space read as detached
-  // green bars, not as part of the berth. ------------------------------------------------
-  const laneNear = R * 0.18;
-  const laneFar = R * 1.05;
-  const laneSpan = laneFar - laneNear;
-  const laneSide = R * 0.72;
+  // One pad, one mark. FRAME-QA-4: the lane rails plus the marching acquisition ticks read as two
+  // rows of detached green crosses hanging in open space beside the berth, and the inbound
+  // chevrons as stray arrows. The berth now speaks through a single settle diamond at the exact
+  // capture point; only the undock beat keeps its outgoing arrows, and they fade away.
   const nx = -az, nz = ax;
-  if (!docked && !preview) {
-    const railNear = laneNear;
-    const railFar = laneFar;
-    const railSide = laneSide;
-    for (const side of [-1, 1]) {
-      const cx = bx + nx * railSide * side, cz = bz + nz * railSide * side;
-      emitted = emitQuad(out, emitted,
-        cx + ax * railNear, cz + az * railNear,
-        cx + ax * railFar, cz + az * railFar,
-        Math.max(0.55, R * 0.045), y, cr * master, cg * master, cb * master);
+  if (releasing) {
+    const dir = 1;
+    const drift = (1 - vis) * (R * 0.5 + 3);
+    for (let k = 0; k < CHEVRON_COUNT; k++) {
+      const d = R + 4 + drift + k * (R * 0.42 + 3);
+      const cx = bx + ax * d, cz = bz + az * d;
+      const size = Math.max(1.4, R * 0.16) * (1 - k * 0.16);
+      const fade = master * (1 - k * 0.24);
+      // Apex points OUTBOUND (+axis) on release.
+      const tipX = cx + ax * size * 0.5 * dir, tipZ = cz + az * size * 0.5 * dir;
+      const backX = cx - ax * size * 0.5 * dir, backZ = cz - az * size * 0.5 * dir;
+      const sx = -az, sz = ax; // lateral
+      emitted = emitQuad(out, emitted, tipX, tipZ, backX + sx * size, backZ + sz * size,
+        0.45, y, cr * fade, cg * fade, cb * fade);
+      emitted = emitQuad(out, emitted, tipX, tipZ, backX - sx * size, backZ - sz * size,
+        0.45, y, cr * fade, cg * fade, cb * fade);
     }
-  }
-  // --- Acquisition ticks: four short perpendicular markers walking the lane edges. Their sweep
-  // rate is the ship's own closing speed; reduced motion holds the calm sweep. ----------------
-  const sweep = reducedMotion ? 0 : (cradle.sweepT % 1);
-  for (let k = 0; k < (docked || preview ? 0 : BRACKET_COUNT); k++) {
-    const u = (k / BRACKET_COUNT + sweep) % 1;
-    const d = laneNear + u * laneSpan;
-    for (const side of [-1, 1]) {
-      const cx = bx + nx * laneSide * side + ax * d;
-      const cz = bz + nz * laneSide * side + az * d;
-      emitted = emitQuad(out, emitted,
-        cx - nx * R * 0.12 * side, cz - nz * R * 0.12 * side,
-        cx + nx * R * 0.12 * side, cz + nz * R * 0.12 * side,
-        Math.max(0.5, R * 0.04), y + 0.02, cr * master * 1.2, cg * master * 1.2, cb * master * 1.2);
-    }
-  }
-  // --- Chevrons: three arrows along the corridor axis. Inbound while docking; on release they
-  // flip apex-out and slide away along the axis — the pad itself is showing the way out. While
-  // the lane works, a brightness march walks INBOUND along them (outermost first, toward the
-  // pad) at the speed-aware sweep rate: the faster you close, the faster the way in lights up.
-  // Reduced motion keeps the static inward fade, never the march. -------------------------
-  const dir = releasing ? 1 : -1;
-  const drift = releasing ? (1 - vis) * (R * 0.5 + 3) : 0;
-  const march = !reducedMotion && working
-    ? Math.sin(cradle.sweepT * DOCKING_CRADLE_CHEVRON_MARCH) : 0;
-  for (let k = 0; k < (docked || preview ? 0 : CHEVRON_COUNT); k++) {
-    const d = R + 4 + drift + k * (R * 0.42 + 3);
-    const cx = bx + ax * d, cz = bz + az * d;
-    const size = Math.max(1.4, R * 0.16) * (1 - k * 0.16);
-    // March phase: outermost chevron (k = CHEVRON_COUNT-1) lights first, the walk runs inward.
-    const marchGain = march !== 0
-      ? 0.18 + 0.22 * Math.sin(march + k * 1.9) : 0;
-    const fade = master * ((1 - k * 0.24) + marchGain);
-    // Apex points INBOUND (-axis) while docking, OUTBOUND (+axis) on release.
-    const tipX = cx + ax * size * 0.5 * dir, tipZ = cz + az * size * 0.5 * dir;
-    const backX = cx - ax * size * 0.5 * dir, backZ = cz - az * size * 0.5 * dir;
-    const sx = -az, sz = ax; // lateral
-    emitted = emitQuad(out, emitted, tipX, tipZ, backX + sx * size, backZ + sz * size,
-      0.45, y, cr * fade, cg * fade, cb * fade);
-    emitted = emitQuad(out, emitted, tipX, tipZ, backX - sx * size, backZ - sz * size,
-      0.45, y, cr * fade, cg * fade, cb * fade);
   }
   // --- Settle mark: a small square diamond at the exact capture point. -----------------------
   const pipR = Math.max(1.6, R * 0.14);
