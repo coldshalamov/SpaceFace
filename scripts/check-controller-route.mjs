@@ -251,11 +251,17 @@ try {
   if (runSwarm) {
   check(await focusAction(page, 'swarm'), 'pad nav reaches the Swarm door');
   await press(page, BTN.accept, 220);
-  // The title's door opens the crucible sheet. If it is still up, walk to its Launch verb and
-  // accept; a door that auto-launched simply falls through to the flight wait below.
-  await page.waitForTimeout(1000);
-  const doorTop = await topId(page);
-  if (doorTop && /crucible|swarm|door/i.test(doorTop)) {
+  // The title's door opens the crucible sheet asynchronously. Wait for it to mount (or for a
+  // door that auto-launched straight into flight), then walk to its Launch verb and accept.
+  const doorTop = await page.waitForFunction(() => {
+    const st = window.SF && window.SF.state;
+    if (st && st.mode === 'flight') return 'flight';
+    const stack = st && st.ui && st.ui.screenStack;
+    if (!stack || !stack.length) return null;
+    const top = String(stack[stack.length - 1] && stack[stack.length - 1].id || stack[stack.length - 1]);
+    return /crucible|swarm|door/i.test(top) ? top : null;
+  }, null, { timeout: T(30_000) }).then((h) => h.jsonValue()).catch(() => null);
+  if (doorTop && doorTop !== 'flight') {
     await focusLabel(page, /launch|embark|begin|start/i, { max: 14, dirs: [BTN.dDown, BTN.dRight, BTN.dUp, BTN.dLeft] });
     await press(page, BTN.accept, 240);
   }
