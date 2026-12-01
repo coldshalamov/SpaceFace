@@ -27220,6 +27220,15 @@ export const render = {
       return { skipped: 'not-title' };
     }
     if (this._titleSwarmWarm?.pending) return this._titleSwarmWarm.promise;
+    // The Foundry HDRI lands asynchronously; let an in-flight load settle before the reserve
+    // pins its environment (bounded — a slow load must not eat the dwell).
+    if (state.render && this._foundryIblPromise) {
+      await Promise.race([
+        Promise.resolve(this._foundryIblPromise).catch(() => null),
+        new Promise((resolve) => setTimeout(resolve, 1500)),
+      ]);
+      if (state.mode !== 'menu') return { skipped: 'left-title' };
+    }
     const door = forecast || doorSwarmRoundForecast();
     const previewRun = doorSwarmPreviewRun(state.run, door);
     if (!previewRun) return { skipped: 'unknown-door-round' };

@@ -12581,6 +12581,16 @@ export function foundryReserveHomeAdmits(reserve, state) {
   return sectorId == null || reserve.sectorId == null || reserve.sectorId === sectorId;
 }
 
+/** The program key sees an environment's slot shape, not its pixels: a PMREM swap of the same
+ * mapping/color space reuses every prepared program. */
+function sameEnvironmentProgramShape(a, b) {
+  if (!a || !b) return false;
+  return a.isTexture === true && b.isTexture === true
+    && a.mapping === b.mapping
+    && a.colorSpace === b.colorSpace
+    && a.isRenderTargetTexture === b.isRenderTargetTexture;
+}
+
 function foundryReserveIsCurrent(reserve, renderer, scene, state) {
   // Run and admission generations own the asynchronous preparation that created a
   // boundary, not the proven GPU boundary after staging. Exact stock is a visual
@@ -12592,11 +12602,20 @@ function foundryReserveIsCurrent(reserve, renderer, scene, state) {
   // destination not published yet), not proof of a different physical home. Idle stock may
   // park through that doorway; no entity can claim it until a real scope and sector return.
   const sectorId = state?.world?.currentSectorId;
+  // The Foundry HDRI lands asynchronously. A menu-built reserve prepared against the previous
+  // PMREM keeps the same program slot shape, so a same-shape swap is restamped instead of
+  // discarding the whole warm; any shape change still clears.
+  let environmentCurrent = reserve.environment === scene.environment;
+  if (!environmentCurrent && reserve.menuWarm === true
+      && sameEnvironmentProgramShape(reserve.environment, scene.environment)) {
+    reserve.environment = scene.environment;
+    environmentCurrent = true;
+  }
   const current = reserve.scene === scene && reserve.state === state
     && foundryReserveHomeAdmits(reserve, state)
     && reserve.context === state?.contextRestoreSeq
     && reserve.generation === currentResidencyContextGeneration()
-    && reserve.gl === renderer.getContext?.() && reserve.environment === scene.environment
+    && reserve.gl === renderer.getContext?.() && environmentCurrent
     && reserve.signature === authoredBoundaryPreparationSignature(renderer, state, reserve.generation)
     && state?.render?.contextRecovery?.pending !== true
     && renderer.getContext?.()?.isContextLost?.() !== true;
@@ -12743,7 +12762,11 @@ export async function stageFoundryFlightBoundary(spec, boundary, renderer, scene
   }
   if (receipt.renderer !== renderer || receipt.scene !== scene
       || receipt.generation !== currentResidencyContextGeneration()
-      || receipt.gl !== renderer.getContext?.() || receipt.environment !== scene.environment) return refuse('receipt-other-context');
+      || receipt.gl !== renderer.getContext?.()
+      || (receipt.environment !== scene.environment
+        && !(stockScope != null && sameEnvironmentProgramShape(receipt.environment, scene.environment)))) {
+    return refuse('receipt-other-context');
+  }
   if (receipt.signature !== authoredBoundaryPreparationSignature(renderer, state, receipt.generation)) return refuse('receipt-signature');
   if (receipt.epoch !== boundary.userData.admissionEpoch || boundary.visible !== false
       || boundary.userData.authoredAssetState !== 'authored-prepared'
@@ -12757,6 +12780,7 @@ export async function stageFoundryFlightBoundary(spec, boundary, renderer, scene
   }
   if (!reserve) {
     reserve = { scene, state, world: state.world, run: state.run, scope: stockScope || flightStockScope(state),
+      menuWarm: stockScope != null,
       sectorId: state.world?.currentSectorId, enterSerial: state.world?.enterSerial,
       admission: state.render?.admissionRunGeneration, context: state.contextRestoreSeq,
       generation: receipt.generation, gl: receipt.gl, environment: receipt.environment,
