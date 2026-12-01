@@ -57,6 +57,15 @@ const CRESCENT_START = 35;
 const HEAT_HOT_FRAC = 0.6;
 export const FLIGHT_CLUSTER_SIZE = Object.freeze({ width: W, height: H });
 
+/** The tether's weight word. The ORRERY layout prints it bare beside the tether; the visor layout
+ *  has no visible tether line beside it, so the chip names its owner ("Line · Heavy") instead of
+ *  reading as a stray word in empty space. */
+export function weightReadoutText(weight, visor = false) {
+  const word = String(weight || '');
+  if (!word) return '';
+  return visor ? `Line · ${word}` : word;
+}
+
 const CSS = `
 .orr-cluster { position:relative; width:${W}px; height:${H}px; pointer-events:none; color:var(--dp-ink, #e8e2d4);
   transform-origin:0 100%; transform:scale(var(--orr-cluster-scale, 1)); }
@@ -1036,7 +1045,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     }
     const weight = !quietPayload && tethered && (t.weight === 'Light' || t.weight === 'Heavy') ? t.weight : '';
     if (changed('weight', weight)) {
-      weightEl.textContent = weight;
+      weightEl.textContent = weightReadoutText(weight, visor);
       payload.style.visibility = weight ? 'visible' : 'hidden';
     }
     if (tethered) {
