@@ -43,6 +43,9 @@ const MINUTES = Number(argv.minutes || 8);
 const ROUNDS = Number(argv.rounds || (argv.minutes ? 99 : 10));
 const MAX_MIN = Number(argv['max-min'] || (argv.minutes ? MINUTES : 30));
 const INVULN = argv['no-invuln'] !== true;
+// TEXTURE-LATE-1 before/after: the "before" capture runs the same probe with the presented
+// draw's texture admission switched off, so the measured lateness is the pre-fix behaviour.
+const TEXTURE_ADMISSION = argv['texture-admission'] !== 'off' && argv['no-texture-admission'] !== true;
 const START_ROUND = Number(argv['start-round'] || 1);
 const PIN_REFERENCE = argv['pin-reference'] === true;
 const REFERENCE_TAPE_STEPS = Number(argv['reference-tape-steps'] || 7200);
@@ -161,7 +164,10 @@ async function shot(label, extra = {}) {
 mkdirSync(path.join(OUT, 'frames'), { recursive: true });
 
 // ------------------------------------------------------------------ in-page recorder
-function installRecorder(invulnOn) {
+function installRecorder(installOptions) {
+  const opts = installOptions && typeof installOptions === 'object' ? installOptions : {};
+  const invulnOn = opts.invuln !== false;
+  const textureAdmission = opts.textureAdmission !== false;
   const S = window.SF.state;
   const renderOwner = window.SF.registry?.get('render');
   const helpers = window.SF.ctx?.helpers;
@@ -179,6 +185,50 @@ function installRecorder(invulnOn) {
   try { if (S.perfRuntime && typeof S.perfRuntime.setRenderWorkEnabled === 'function') S.perfRuntime.setRenderWorkEnabled(true); } catch (_) { /* diagnostic only */ }
   try { globalThis.__SF_TASK_TRACE__ = true; } catch (_) { /* diagnostic only */ }
   window.__bl = B;
+  // TEXTURE-LATE-1: the presented draw guard measures map lateness itself (the residency
+  // snapshot carries the distinct bodies, worst frame, and the faulting material/slot rows).
+  // The switch only decides whether that guard refuses the draw: 'report' is the before
+  // capture (same measurement, pre-fix behaviour), off skips it, default enforces.
+  try { if (S.render && S.render.renderer) S.render.renderer.__sfTextureAdmission = textureAdmission ? undefined : 'report'; } catch (_) { /* diagnostic only */ }
+  // Companion census for the same owner report: an authored body drawn with a structural
+  // material that samples no map at all (not late — absent) is the flat white / gold box
+  // family. Legitimate factor-only materials (glass, lamps, forged trim) are excluded.
+  const UM = B.unmapped = { bodies: 0, seen: new WeakSet(), rows: Object.create(null), samples: [], scans: 0 };
+  const unmappedStructural = (m) => !!m && m.isMaterial === true && !m.transparent
+    && !(m.emissive && m.emissive.getHex && m.emissive.getHex() !== 0)
+    && m.color && m.color.getHex && m.color.getHex() !== 0
+    && !m.map && !m.normalMap && !m.roughnessMap && !m.metalnessMap && !m.aoMap && !m.emissiveMap;
+  B.sampleUnmapped = () => {
+    UM.scans += 1;
+    let map = null;
+    try { map = S.render && S.render.meshes; } catch (_) { map = null; }
+    if (!map || typeof map.forEach !== 'function') return;
+    map.forEach((root) => {
+      if (!root || root.visible === false) return;
+      const ud = root.userData || {};
+      if (!(ud.authoredAssetState || ud.authoredVisualRoot || ud.foundryPreparedRecipeKey != null || ud.authoredAssetId)) return;
+      if (UM.seen.has(root)) return;
+      let hit = null;
+      try {
+        root.traverse((node) => {
+          if (hit) return;
+          const list = node && node.material ? (Array.isArray(node.material) ? node.material : [node.material]) : [];
+          for (const m of list) if (unmappedStructural(m)) { hit = { node, material: m }; break; }
+        });
+      } catch (_) { hit = null; }
+      if (!hit) return;
+      UM.seen.add(root);
+      UM.bodies += 1;
+      const tag = `${ud.authoredVisualRoot || ud.authoredAssetId || root.name || '?'}|${String(hit.material.name || hit.material.type || '?')}`;
+      UM.rows[tag] = (UM.rows[tag] || 0) + 1;
+      if (UM.samples.length < 16) UM.samples.push({ atS: +(performance.now() / 1000).toFixed(1), root: String(root.name || '').slice(0, 50),
+        asset: ud.authoredAssetId || null, material: String(hit.material.name || hit.material.type || '').slice(0, 60),
+        color: hit.material.color.getHexString(), metalness: hit.material.metalness, roughness: hit.material.roughness });
+    });
+  };
+  B.unmappedReport = () => ({ bodies: UM.bodies, scans: UM.scans,
+    rows: Object.entries(UM.rows).sort((x, y) => y[1] - x[1]).slice(0, 16).map(([tag, n]) => ({ tag, n })),
+    samples: UM.samples });
   window.addEventListener('keydown', (e) => { if (e && e.code) B.keys[e.code] = true; }, true);
   window.addEventListener('keyup', (e) => { if (e && e.code) B.keys[e.code] = false; }, true);
   window.addEventListener('blur', () => { B.keys = Object.create(null); });
@@ -410,6 +460,7 @@ function installRecorder(invulnOn) {
       }
     }
     if (k % 10 === 0) {
+      try { B.sampleUnmapped(); } catch (_) { /* diagnostic only */ }
       let ships = 0; try { for (const e of S.entities.values()) if (e && e.type === 'ship' && e.id !== S.playerId && e.alive !== false) ships++; } catch (_) { /* read model busy */ }
       const d = window.__THREE_GAME_DIAGNOSTICS__;
       Object.assign(row, { ships, ents: S.entities && S.entities.size, wave: wave(), phase: phase(), arena: (S.run && S.run.arenaId) || null, sector: (S.world && S.world.currentSectorId) || null,
@@ -599,7 +650,8 @@ function installRecorder(invulnOn) {
     const out = { ships: Object.values(B.ships), standIns: Object.values(B.standIns), censusMax: B.censusMax, loafOk: B.loafOk, hullMin: B.hullMin,
       zeroOpen: B.zeroOpen, reserve: { cookLedgers: B.cookLedgers, builds: B.reserveBuilds },
       titleSwarmWarm: S.render?.titleSwarmWarm || null, titleFlightReserve: S.render?.titleFlightReserve || null,
-      titleFoundryWarm: S.render?.titleFoundryWarm || null, menuSceneWarm: S.render?.menuSceneWarm || null };
+      titleFoundryWarm: S.render?.titleFoundryWarm || null, menuSceneWarm: S.render?.menuSceneWarm || null,
+      flightReserveRefusal: S.render?.flightReserveRefusal || null };
     try { out.freezeLog = JSON.parse(JSON.stringify(window.__SF_FREEZE_LOG__ || [])); } catch (_) { out.freezeLog = null; }
     // LOAD-1: the boot timeline's final table carries the title-dwell warm's start/done marks,
     // which analyze() uses to report the title's frame time while the warm runs.
@@ -609,6 +661,24 @@ function installRecorder(invulnOn) {
     try { out.geometryCaches = { staticBatch: S.render?.staticBatchGeometryCache ?? null, staticMerge: S.render?.staticMergeGeometryCache ?? null }; } catch (_) { out.geometryCaches = null; }
     try { out.onGlass = globalThis.__SF_LIVE_PROGRAMS__ ? globalThis.__SF_LIVE_PROGRAMS__() : null; } catch (_) { out.onGlass = null; }
     try { const m = S.render.renderer.__sfResidencyManager || renderOwner?._residencyManager; out.residency = m && m.snapshot ? m.snapshot() : null; } catch (_) { out.residency = null; }
+    // TEXTURE-LATE-1: the drawn-with-unready-map line lives on the residency manager (the draw
+    // guard that refuses the draw counts it). The unmapped-authored census is the companion.
+    try {
+      const R = out.residency || {};
+      const U = B.unmappedReport ? B.unmappedReport() : null;
+      out.texturesLate = {
+        bodies: Number.isFinite(R.textureUnreadyBodies) ? R.textureUnreadyBodies : null,
+        worstPerFrame: Number.isFinite(R.textureUnreadyWorstPerFrame) ? R.textureUnreadyWorstPerFrame : null,
+        worstFrames: Number.isFinite(R.textureUnreadyWorstFrames) ? R.textureUnreadyWorstFrames : null,
+        framesWithLate: Number.isFinite(R.textureUnreadyFrames) ? R.textureUnreadyFrames : null,
+        unreadyDraws: Number.isFinite(R.textureUnreadyDraws) ? R.textureUnreadyDraws : null,
+        uploadRequests: Number.isFinite(R.textureUploadRequests) ? R.textureUploadRequests : null,
+        uploads: Number.isFinite(R.textureUploads) ? R.textureUploads : null,
+        failOpen: Number.isFinite(R.textureFailOpen) ? R.textureFailOpen : null,
+        rows: Array.isArray(R.textureFaults) ? R.textureFaults : [],
+        unmappedBodies: U ? U.bodies : null, unmapped: U ? U.rows : [], unmappedSamples: U ? U.samples : [],
+      };
+    } catch (_) { out.texturesLate = null; }
     try { const d = typeof globalThis.__sfPackageDetachDiagnostics === 'function' ? globalThis.__sfPackageDetachDiagnostics() : null; out.detachBlocks = d ? { total: d.presentedBlocks, byCause: d.presentedBlocksByCause } : null; } catch (_) { out.detachBlocks = null; }
     try { const r = S.render.renderer; out.compile = { refusals: r.__sfCompileRefusalCount | 0, fallbacks: r.__sfCompileFallbacks | 0, failOpen: r.__sfCompileFailOpen | 0, programs: r.info.programs.length, geometries: r.info.memory.geometries, textures: r.info.memory.textures }; } catch (_) { out.compile = null; }
     try { const g = window.SF.simLaneDiag();
@@ -854,7 +924,7 @@ try {
   report.realm.workerBundleDigest = await page.evaluate(async () => { try { const res = await fetch('/src/core/wholeSimBrowserWorker.js', { method: 'HEAD', cache: 'no-store' }); return res.headers.get('X-SpaceFace-Dev-Sim-Worker-Digest') || null; } catch (_) { return null; } }).catch(() => null);
   const t1 = Date.now(); const pageNow = await page.evaluate(() => performance.now()); const t2 = Date.now();
   pageClockOffset = pageNow - (t1 + t2) / 2;
-  await page.evaluate(installRecorder, report.invulnerable);
+  await page.evaluate(installRecorder, { invuln: report.invulnerable, textureAdmission: TEXTURE_ADMISSION });
   // --page-hook=<file>: an extra measurement script evaluated in the page right after the recorder
   // (it may wrap window.__bl.drain to ride raw.ndjson). Measurement only; the default capture is unchanged.
   if (argv['page-hook']) { report.pageHook = { file: String(argv['page-hook']), result: await page.evaluate(readFileSync(path.resolve(ROOT, String(argv['page-hook'])), 'utf8')).catch((err) => `failed: ${err && err.message}`) }; log(`page hook ${JSON.stringify(report.pageHook)}`); }
@@ -1782,6 +1852,18 @@ function analyze(rep) {
       reserve: f.reserve ? { openingSteps: openingReserveSteps, cookLedgers, builds: f.reserve.builds || [] } : null,
       residency: f.residency ? { visibleUnready: f.residency.visibleUnready, visibleUnreadyDraws: f.residency.visibleUnreadyDraws, preAdmittedHolds: f.residency.preAdmittedHolds, heldRoots: f.residency.heldRoots, failOpenReleases: f.residency.failOpenReleases, refusedDraws: f.residency.refusedDraws, refusedByReason: f.residency.refusedByReason, uploadMsMax: f.residency.uploadMsMax } : null,
       holdsByHolder: f.residency ? f.residency.holdsByHolder || null : null, detachBlocks: f.detachBlocks || null }; }
+  // TEXTURE-LATE-1: presented flight draws whose material had a map the GPU could not sample
+  // yet (no image / still decoding / still transcoding / not uploaded). Report-only.
+  { const T = (rep.final && rep.final.texturesLate) || null;
+    const n = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    A.texturesLate = T ? {
+      bodies: n(T.bodies), worstPerFrame: n(T.worstPerFrame), worstFrames: n(T.worstFrames),
+      framesWithLate: n(T.framesWithLate), unreadyDraws: n(T.unreadyDraws),
+      uploadRequests: n(T.uploadRequests), uploads: n(T.uploads), failOpen: n(T.failOpen),
+      rows: Array.isArray(T.rows) ? T.rows : [],
+      unmappedBodies: n(T.unmappedBodies), unmapped: Array.isArray(T.unmapped) ? T.unmapped : [],
+      unmappedSamples: Array.isArray(T.unmappedSamples) ? T.unmappedSamples : [],
+    } : null; }
   { const f = rep.final || {};
     A.freeze = { logEntries: f.freezeLog ? f.freezeLog.length : null, episodes: (f.freezeLog || []).slice(-12).map((e) => ({ ms: Math.round(e.durationMs || 0), gapAtOpenMs: Math.round(e.gapAtOpenMs || 0) })),
       poseAge: f.poseAge ? { worstPoseAgeMs: f.poseAge.worstPoseAgeMs, worstNetPoseAgeMs: f.poseAge.worstNetPoseAgeMs, worstDataAgeMs: f.poseAge.worstDataAgeMs, worstSilentHoldMs: f.poseAge.worstSilentHoldMs, worstFrameGapMs: f.poseAge.worstFrameGapMs, poseAgeOver100Frames: f.poseAge.poseAgeOver100Frames, frameGapOver100: f.poseAge.frameGapOver100, episodes: (f.poseAge.episodes || []).slice(0, 10) } : null }; }
@@ -1860,6 +1942,9 @@ function summaryText(rep) {
   L.push(`programs: ${JSON.stringify({ created: A.programs.totalCreated, afterVeil: A.programs.afterVeil, afterVeilLive: A.programs.afterVeilWhileLive, onGlass: A.programs.onGlass && A.programs.onGlass.programs })}`);
   for (const w of A.programs.byWave) L.push(`   wave ${w.wave}: ${w.programs} programs in ${w.events} events; ${Object.entries(w.names).map(([k, v]) => `${k} x${v}`).join(', ').slice(0, 300)}`);
   L.push(`bodies: ${JSON.stringify({ shipsSeen: A.bodies.shipsSeen, late: A.bodies.shipsLateReal, standIns: A.bodies.standInsOnScreen, censusMax: A.bodies.censusMax, residency: A.bodies.residency })}`);
+  if (A.texturesLate) L.push(`textures late: ${JSON.stringify({ bodies: A.texturesLate.bodies, worstPerFrame: A.texturesLate.worstPerFrame, worstFrames: A.texturesLate.worstFrames, framesWithLate: A.texturesLate.framesWithLate, unreadyDraws: A.texturesLate.unreadyDraws, uploadRequests: A.texturesLate.uploadRequests, uploads: A.texturesLate.uploads, failOpen: A.texturesLate.failOpen, unmappedBodies: A.texturesLate.unmappedBodies })}${
+    (A.texturesLate.rows || []).length ? `; top: ${A.texturesLate.rows.slice(0, 6).map((r) => `${r.root}/${r.material}/${r.slot}(${r.reason}) x${r.draws}`).join(', ')}` : ''}`);
+  for (const b of (A.texturesLate && A.texturesLate.unmappedSamples || []).slice(0, 6)) L.push(`   unmapped authored ${b.root || '?'} asset=${b.asset || '-'} material=${b.material} color=#${b.color} metal=${b.metalness} rough=${b.roughness} at ${b.atS}s`);
   if (A.bodies.reserve) {
     const open = (A.bodies.reserve.openingSteps || []).map((s) => `${s.step}=${s.outcome}(${s.ms}ms${s.staged != null ? ` ${s.staged}/${s.target}` : ''}${s.shipTarget != null ? ` ships ${s.shipStaged}/${s.shipTarget}` : ''}${s.retained ? ` ret=${s.retained}` : ''}${s.refusals ? ` ref=${s.refusals}` : ''}${s.reason ? ` ${s.reason}` : ''})`).join(', ');
     const builds = (A.bodies.reserve.builds || []).map((b) => `w${b.wave ?? '?'} ${b.startedIn}/${b.startedPhase}->${b.finishedPhase ?? 'open'} ${b.staged}/${b.target}${b.shipTarget != null ? `(ships ${b.shipStaged}/${b.shipTarget})` : ''}`).join('; ');
@@ -1876,6 +1961,7 @@ function summaryText(rep) {
   if (rep.final && rep.final.titleSwarmWarm) L.push(`title stock warm report: ${JSON.stringify(rep.final.titleSwarmWarm)}`);
   if (rep.final && rep.final.titleFoundryWarm) L.push(`title foundry warm report: ${JSON.stringify(rep.final.titleFoundryWarm)}`);
   if (rep.final && rep.final.menuSceneWarm) L.push(`menu scene warm report: ${JSON.stringify(rep.final.menuSceneWarm)}`);
+  if (rep.final && rep.final.flightReserveRefusal) L.push(`flight reserve refusal: ${JSON.stringify(rep.final.flightReserveRefusal)}`);
   if (A.boot && A.boot.top && A.boot.top.length) L.push(`boot top deltas: ${A.boot.top.map((d) => `${d.name} ${d.ms}ms@${d.atS}s`).join('; ')}`);
   L.push(`rounds: ${JSON.stringify({ arenaByWave: A.rounds.arenaByWave, fight: A.rounds.fight })}`);
   if (rep.swarm) L.push(`swarm: ${JSON.stringify(rep.swarm)}`);

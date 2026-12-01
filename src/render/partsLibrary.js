@@ -48,6 +48,7 @@ import { isPalletJackEntity, PALLET_JACK_RADIUS } from '../data/palletJackBody.j
 import { isMothlightTender, isMothlightLamp, MOTHLIGHT_RADIUS } from '../data/mothlightBody.js';
 import { recordCeresWorkfleetAuthoredSource, recordLatchAuthoredSource } from '../core/machineryPresentation.js';
 import { dedupWarn, noteLaneFault } from '../core/warnDedup.js';
+import { rootTextureFault } from './textureReadiness.js';
 import { installCeresCradleLayoutGuard, installCeresCradleLayoutGuardSteps } from './ceresCradleLayoutVisuals.js';
 import { ceresWorkfleetCatalogRows, ceresWorkfleetRole, isCeresWorkfleetPlace, ceresWorkfleetPlaceFile, ceresWorkfleetPlaceTransform, CERES_BREAKER_ASSET, CERES_BREAKER_FILE, CERES_BREAKER_NORMALIZED_SCALE } from './ceresWorkfleetVisuals.js';
 import { normalizeCeresWorkfleetPackageNodes } from './ceresWorkfleetPackageNodes.js';
@@ -4922,6 +4923,22 @@ export async function commitAuthoredPlaceBoundary(
     else unregisterPreparedAuthoredAdmission(authored);
     return false;
   }
+  // TEXTURE-LATE-1: the same rule for places — the authored body is not grafted over its
+  // finished stock stand-in until every map it samples can be drawn.
+  if (typeof options.ensureAuthoredTexturesReady === 'function') {
+    try { await options.ensureAuthoredTexturesReady(authored.root); }
+    catch (_) { /* fail open on the presented draw guard's bounded deadline */ }
+    if (!boundary.parent
+        || (options.admissionEpoch != null && boundary.userData.admissionEpoch != null
+            && boundary.userData.admissionEpoch !== options.admissionEpoch)
+        || (typeof options.isAbortedStalledAdmission === 'function' && options.isAbortedStalledAdmission())
+        || (admissionEntity && admissionEntity.alive === false)) {
+      if (disposePrepared) await disposePrepared();
+      else unregisterPreparedAuthoredAdmission(authored);
+      return false;
+    }
+  }
+  detachBoundaryResolvingMarker(boundary);
   detachBoundaryResolvingMarker(boundary);
   boundary.remove(fallbackRoot);
   boundary.add(authored.root);
@@ -8066,6 +8083,29 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
             deferredFoundryColorBoundary: !required && admissionOptions.deferFoundryColor === true
               && foundryPreparationEntities.has(entity) && boundary?.visible === false ? boundary : undefined,
           }), required);
+        }
+      : null,
+    // TEXTURE-LATE-1: the graft is the last moment the stock look is still on screen. Before
+    // the swap, prove every map the authored body samples is decoded and on this GPU; if any
+    // is not, run one dedicated upload pass on the off-frame residency lane and wait for it
+    // (bounded). The caller commits anyway if the pass times out, so a map that never decodes
+    // cannot keep the authored body off the glass — the presented draw guard's own deadline
+    // then draws it rather than leaving a hole.
+    ensureAuthoredTexturesReady: renderer && residency
+      ? async (root) => {
+          if (!root || !rootTextureFault(root, renderer)) return true;
+          const work = residency.call(root, {
+            isActive: () => !!boundary && boundary.parent != null && (!entity || entity.alive !== false),
+            ownerKey: {},
+            unSliced: true,
+            openingRequired: openingRequired(),
+            foundryFlightReserve: foundryPreparationEntities.has(entity),
+          });
+          await Promise.race([
+            Promise.resolve(work).catch(() => null),
+            new Promise((resolve) => setTimeout(resolve, 900)),
+          ]);
+          return !rootTextureFault(root, renderer);
         }
       : null,
     overlapAuthoredPipelineCompile: !!(liveState && liveState.mode !== 'flight'),
@@ -11401,6 +11441,23 @@ async function commitAuthoredBoundary(
     return false;
   }
 
+  // TEXTURE-LATE-1: nothing is published before its textures. The graft replaces the stock
+  // look with the authored body; if a map the authored body samples is not decoded/uploaded
+  // yet, that first draw would show the raw material factor (the owner's gold flash). Prove
+  // (and, if needed, upload) the maps now, while the stock body is still the picture.
+  if (typeof options.ensureAuthoredTexturesReady === 'function') {
+    try { await options.ensureAuthoredTexturesReady(authored.root); }
+    catch (_) { /* fail open on the draw guard's own bounded deadline */ }
+    if ((options.admissionEpoch != null && boundary.userData.admissionEpoch != null
+          && boundary.userData.admissionEpoch !== options.admissionEpoch)
+        || (typeof options.isAbortedStalledAdmission === 'function' && options.isAbortedStalledAdmission())
+        || (entity && entity.alive === false)
+        || !boundary.parent) {
+      await disposePreparedShip(authored);
+      return false;
+    }
+  }
+
   if (options.initialLodFile) {
     const currentEntity = boundaryLiveEntity(boundary, entity);
     if (!isAuthoredAdmissionBoundaryCurrent(options) || options.asyncAdmission?.signal.aborted
@@ -12551,6 +12608,29 @@ function foundryReserveIsCurrent(reserve, renderer, scene, state) {
     reserve.run = state?.run;
     reserve.admission = state?.render?.admissionRunGeneration;
     reserve.enterSerial = state?.world?.enterSerial;
+    if (state?.render) state.render.flightReserveRefusal = null;
+  } else if (state?.render) {
+    // Report-only: when a prepared reserve is thrown away, name the term that failed so the
+    // next capture says why instead of "retained 0".
+    state.render.flightReserveRefusal = {
+      scene: reserve.scene === scene,
+      home: foundryReserveHomeAdmits(reserve, state),
+      context: reserve.context === state?.contextRestoreSeq,
+      generation: reserve.generation === currentResidencyContextGeneration(),
+      gl: reserve.gl === renderer.getContext?.(),
+      environment: reserve.environment === scene.environment,
+      signature: reserve.signature === authoredBoundaryPreparationSignature(renderer, state, reserve.generation),
+      recoveryPending: state?.render?.contextRecovery?.pending === true,
+      contextLost: renderer.getContext?.()?.isContextLost?.() === true,
+      reserve: {
+        scope: reserve.scope, sectorId: reserve.sectorId ?? null,
+        generation: reserve.generation, context: reserve.context,
+        environmentType: reserve.environment?.type ?? null,
+        environmentMapping: reserve.environment?.mapping ?? null,
+        sceneEnvironmentType: scene?.environment?.type ?? null,
+        sceneEnvironmentMapping: scene?.environment?.mapping ?? null,
+      },
+    };
   }
   return current;
 }

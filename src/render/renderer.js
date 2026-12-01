@@ -64,6 +64,16 @@ const TITLE_SWARM_WARM = true;
 // the before and after captures boot identical files. Retail has no SF_DEBUG, so it is inert.
 const titleSwarmWarmEnabled = () => TITLE_SWARM_WARM
   && !(SF_DEBUG && globalThis.__SF_NO_TITLE_SWARM_WARM__ === true);
+
+/** Wait for the title's next presented frame (or 100 ms if the tab never paints). */
+function nextPresentedFrame() {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (done) return; done = true; resolve(); };
+    if (typeof globalThis.requestAnimationFrame === 'function') globalThis.requestAnimationFrame(finish);
+    setTimeout(finish, 100);
+  });
+}
 // Sliced residency passes: while one is in flight the service keeps a 30 Hz drain.
 const RESIDENCY_SLICED_PASS_FIELDS = ['_reconcileIter', '_residencyPollIter', '_residentReattachIter',
   '_cacheLeaseIter', '_holdExemptWarmIter', '_holdExemptDegradeIter', '_arrivalReserveIter',
@@ -27123,31 +27133,46 @@ export const render = {
       return n;
     };
     chunks.sort((a, b) => chunkWeight(b) - chunkWeight(a));
+    // Compile per material-owning unit, not per hall chunk: one chunk is hundreds of programs
+    // and its compile blocks the title's presented frames. Same split the global title warm
+    // uses; one unit per presented frame keeps the title flat.
+    const units = [];
+    const pushUnits = (node) => {
+      if (!node) return;
+      let materials = 0;
+      node.traverse((object) => { if (object.material) materials += 1; });
+      if (!materials) return;
+      if (materials <= 4 || node.material) { units.push({ node, materials }); return; }
+      for (const child of node.children) pushUnits(child);
+    };
+    for (const chunk of chunks) pushUnits(chunk);
+    units.sort((a, b) => b.materials - a.materials);
     let scratch = null;
+    let compiledUnits = 0;
     try {
       scratch = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, stencilBuffer: false });
-      for (const chunk of chunks) {
-        if (!chunk || !set.root.parent || state.mode !== 'menu' || this._contextLost === true
+      for (const unit of units) {
+        if (!set.root.parent || state.mode !== 'menu' || this._contextLost === true
             || !titleSwarmWarmEnabled()) break;
         try {
-          await compileScenePipelinesForRenderTarget(renderer, null, chunk, this.cam.obj, this.scene);
+          await compileScenePipelinesForRenderTarget(renderer, null, unit.node, this.cam.obj, this.scene);
         } catch (_) { /* best-effort */ }
         if (state.mode !== 'menu') break;
         try {
-          await compileScenePipelinesForRenderTarget(renderer, scratch, chunk, this.cam.obj, this.scene);
+          await compileScenePipelinesForRenderTarget(renderer, scratch, unit.node, this.cam.obj, this.scene);
         } catch (_) { /* best-effort */ }
-        warm.chunks += 1;
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        compiledUnits += 1;
+        await nextPresentedFrame();
       }
-      return warm;
+      return { ...warm, units: units.length, compiledUnits };
     } finally {
       try { scratch?.dispose?.(); } catch (_) { /* scratch target is best-effort */ }
       warm.pending = false;
       const ms = Math.round(performance.now() - started);
-      bootMark('title-foundry-warm-done', `${warm.chunks}/${chunks.length} chunks ${ms}ms`);
+      bootMark('title-foundry-warm-done', `${compiledUnits}/${units.length} units ${ms}ms`);
       if (state.render) {
         state.render.titleFoundryWarm = {
-          chunks: warm.chunks, totalChunks: chunks.length, ms, pending: false,
+          chunks: chunks.length, units: units.length, compiledUnits, ms, pending: false,
         };
       }
     }
@@ -27222,17 +27247,10 @@ export const render = {
     bootMark('title-swarm-warm-start', `${door.arenaId}/${door.seed}/${door.stakeId}`);
     const active = () => !warm.cancelled && this.state === state && state.mode === 'menu'
       && this._contextLost !== true && performance.now() - started < 60000;
-    const nextTitleFrame = () => new Promise((resolve) => {
-      let done = false;
-      const finish = () => { if (done) return; done = true; resolve(); };
-      if (typeof globalThis.requestAnimationFrame === 'function') globalThis.requestAnimationFrame(finish);
-      // A hidden/throttled tab may never paint; the slice clock still has to advance.
-      setTimeout(finish, 100);
-    });
     warm.promise = this._prepareFlightStockReserve(rows, active, 1, null, null, null, {
       stockScope: 'foundry',
       reportKey: 'titleFlightReserve',
-      sliceYield: nextTitleFrame,
+      sliceYield: nextPresentedFrame,
     }).then((result) => {
       warm.result = result;
       const prior = state.render?.titleSwarmWarm || null;
@@ -35053,7 +35071,9 @@ export const render = {
     // E6 residency: reset the per-frame inline upload wallet. A drawable's first upload is
     // either small enough to pay here or held for the off-screen residency lane.
     if (this._residencyManager) {
-      this._residencyManager.beginFrame();
+      // TEXTURE-LATE-1: the map census is armed for flight frames only — the gate scores the
+      // flight picture, and the opening behind the veil is owned by the opening residency plan.
+      this._residencyManager.beginFrame(undefined, !!(this.state && this.state.mode === 'flight'));
       // Publish the counters at ~2 Hz for probes and the E10 dashboard. One small object per
       // 30 frames, never per draw.
       const frameSeq = (this._residencyPublishSeq = (this._residencyPublishSeq | 0) + 1);
