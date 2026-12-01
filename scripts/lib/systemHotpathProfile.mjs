@@ -24,15 +24,17 @@ export function windowsOverlap(start, end, gcStart, gcEnd) {
 export function auditGcWindows(starts, ends, events, length = starts.length) {
   const crossed = [];
   const ordered = events.slice().sort((a, b) => a.startTime - b.startTime);
+  const latestEnd = new Float64Array(ordered.length);
+  for (let i = 0; i < ordered.length; i++) latestEnd[i] = Math.max(i ? latestEnd[i - 1] : -Infinity,
+    ordered[i].startTime + ordered[i].duration);
   for (let i = 0; i < length; i++) {
     let lo = 0; let hi = ordered.length;
     while (lo < hi) {
       const middle = (lo + hi) >>> 1;
-      if (ordered[middle].startTime + ordered[middle].duration < starts[i]) lo = middle + 1;
+      if (ordered[middle].startTime <= ends[i]) lo = middle + 1;
       else hi = middle;
     }
-    const event = ordered[lo];
-    if (event && windowsOverlap(starts[i], ends[i], event.startTime, event.startTime + event.duration)) crossed.push(i);
+    if (lo && latestEnd[lo - 1] >= starts[i]) crossed.push(i);
   }
   return crossed;
 }
@@ -110,7 +112,10 @@ export function createSystemHotpathProfile({ mode = 'cpu', capacity = 8192, forc
   function beginTick(state) {
     if (count >= capacity) throw new RangeError('Hotpath sample capacity exhausted');
     // GC is a measurement boundary, never charged to the measured game interval.
-    if (forceGc) global.gc({ type: 'minor', execution: 'sync' });
+    if (forceGc) {
+      if (count % 64 === 0) global.gc();
+      else global.gc({ type: 'minor', execution: 'sync' });
+    }
     if (allocation) {
       const heap = getHeapStatistics(); startHeap = heap.used_heap_size; startExternal = heap.external_memory;
     }
@@ -206,7 +211,7 @@ export function createSystemHotpathProfile({ mode = 'cpu', capacity = 8192, forc
     const residue = rawHeap.map((value, i) => value - perTickOwnerHeap[i]);
     return { schema: 'spaceface.systemHotpathProfile.v1', mode, ticksMeasured: count,
       clock: 'process.hrtime.bigint elapsed nanoseconds; process.cpuUsage user+system microseconds per complete step',
-      allocationMethod: 'signed v8.getHeapStatistics used_heap_size deltas; forced full GC at reset, forced minor GC before each allocation tick; single-threaded V8, allocation-buffer parking disabled; no collection probes',
+      allocationMethod: 'signed v8.getHeapStatistics used_heap_size deltas; forced full GC at reset and every 64 tick boundaries, forced minor GC at other allocation tick boundaries; single-threaded V8, allocation-buffer parking disabled; no collection probes',
       externalMethod: 'signed external_memory change; net external retention, not an allocation counter; Wasm/native allocation totals unavailable',
       flags: process.execArgv.slice(), capacity, emptyBracketBytes, calibration: distribution(calibration),
       elapsedMsPerTick: distribution(tickMs), processCpuMsPerTick: distribution(cpuMs),

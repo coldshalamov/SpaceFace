@@ -109,6 +109,10 @@ export function installSystemWorkInstrumentation({ outputPath = null,
   const counter = observer ? createHotpathCounterAdapter(observer) : createSystemWorkCounters();
   const inventory = [];
   const sourceHashes = Object.create(null);
+  const measurementSourceHashes = Object.fromEntries([
+    'scripts/lib/systemHotpathProfile.mjs', 'scripts/lib/systemWorkInstrumentation.mjs',
+    'scripts/profile-sim-hotpath.mjs', 'scripts/bench-sim-fight.mjs', 'scripts/sf-sim.mjs', 'scripts/sf-sim-cli.mjs',
+  ].map(path => [path, createHash('sha256').update(readFileSync(resolve(ROOT, path))).digest('hex')]));
   const referenceBlobs = new Map();
   const referenceCommit = sourceRef ? execFileSync('git', ['rev-parse', `${sourceRef}^{commit}`],
     { cwd: ROOT, encoding: 'utf8' }).trim() : null;
@@ -155,6 +159,7 @@ export function installSystemWorkInstrumentation({ outputPath = null,
     sites: inventory.slice().sort((a, b) => a.id.localeCompare(b.id)),
     collectionProbesEnabled: recordVisits,
     sourceHashes,
+    measurementSourceHashes,
     referenceCommit,
     adapterCommit,
     adapterPaths: adapterCommit ? adapterPaths : [],

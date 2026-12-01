@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
@@ -32,9 +32,20 @@ const manifest = { schema: 'spaceface.hotpathRuns.v1', baseline, candidate: cand
   adapterCommit: adapter, runsPerCpuArm: runs, node: process.version, pass, scenarios, runs: [] };
 const manifestPath = resolve(output, `manifest-${pass}.json`);
 const expected = new Map();
+if (argv.resume && existsSync(manifestPath)) {
+  const previous = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  assert.equal(previous.baseline, manifest.baseline);
+  assert.equal(previous.candidate, manifest.candidate);
+  manifest.runs = previous.runs.filter(run => !run.profile || run.kind !== 'allocation' || run.profile.validAllocationWindow);
+  for (const run of manifest.runs) expected.set(run.scene, run.deterministic);
+}
 
 function capture(scene, arm, kind, repetition) {
   const identity = `${scene}-${kind}-${arm}-${String(repetition).padStart(2, '0')}`;
+  if (manifest.runs.some(run => run.identity === identity)) {
+    process.stdout.write(`RETAIN ${identity}\n`);
+    return;
+  }
   const rawPath = resolve(output, `${identity}.json.gz`);
   const resultPath = resolve(output, `${identity}-result.json`);
   const logPath = resolve(output, `${identity}.log`);
@@ -72,7 +83,7 @@ function capture(scene, arm, kind, repetition) {
     command: [process.execPath, ...flags, ...command], deterministic,
     rawSha256: createHash('sha256').update(rawBuffer).digest('hex'),
     sourceCount: Object.keys(raw.coverage.sourceHashes).length,
-    sourceManifestSha256: createHash('sha256').update(JSON.stringify(raw.coverage.sourceHashes)).digest('hex'),
+    sourceManifestSha256: createHash('sha256').update(JSON.stringify(Object.entries(raw.coverage.sourceHashes).sort(([a], [b]) => a.localeCompare(b)))).digest('hex'),
     ...(hotpath ? { profile: { ...hotpath, systems: hotpath.systems.map(({ samples, ...row }) => row), samples: undefined } }
       : { work: { systems: raw.systems, totalRecords: raw.totalRecords } }),
     populationSamples: result.populationSamples || null };

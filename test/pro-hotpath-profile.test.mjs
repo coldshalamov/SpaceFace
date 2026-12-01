@@ -36,6 +36,7 @@ test('profile adapter preserves owned state and thrown-call boundaries over 3600
 test('GC overlap audit rejects nested and positive-growth collection windows', () => {
   assert.deepEqual(auditGcWindows([0, 1, 5, 9], [10, 2, 6, 12], [{ startTime: 5.2, duration: 0.5 }]), [0, 2]);
   assert.deepEqual(auditGcWindows([0, 3], [2, 5], [{ startTime: 2.25, duration: 0.25 }]), []);
+  assert.deepEqual(auditGcWindows([5], [6], [{ startTime: 0, duration: 10 }, { startTime: 2, duration: 1 }]), [0]);
   assert.deepEqual(distribution([1, 2, 3, 4]), { count: 4, mean: 2.5, median: 2.5,
     q1: 1.75, q3: 3.25, iqr: 1.5, p99: 3.9699999999999998, max: 4 });
 });
