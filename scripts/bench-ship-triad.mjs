@@ -342,6 +342,17 @@ async function runFightCell(hullId, options) {
     out.dashes = 0;
     out.damageDealt = 0;
     out.damageDealtBy = {};
+    out.inputDebug = {
+      shiftKeydowns: 0,
+      shiftKeyups: 0,
+      wantDashSamples: 0,
+      inputBoostSamples: 0,
+      flagBoostSamples: 0,
+      closestWantDash: null,
+      firstWantDash: null,
+      nearestApproach: null,
+      controlScheme: null,
+    };
     lane.host.bus?.on('ship:dash', (payload) => {
       const live = lane.host.state;
       if (live && payload?.shipId === live.playerId) out.dashes += 1;
@@ -383,12 +394,23 @@ async function runFightCell(hullId, options) {
     const ack = boot?.rpcAcks?.find((row) => row.id === 'triad-boot');
     if (!ack?.result?.ok) throw new Error('boot refused: ' + JSON.stringify(ack).slice(0, 300));
     const state = lane.host.state;
+    if (state.settings?.gameplay) state.settings.gameplay.controlScheme = 'pilot';
+    out.inputDebug.controlScheme = state.settings?.gameplay?.controlScheme || null;
     await send(0, { kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: null } });
     await send(1, { kind: 'mode', mode: 'flight' });
     for (let i = 0; i < 40; i++) { await new Promise((ok) => setImmediate(ok)); await send(1); }
     for (let i = 0; i < 240 && state.run && state.run.phase !== 'active'; i++) await send(4);
 
-    const key = (type, code) => ({ kind: 'domEvent', d: { type, code, key: code.replace(/^Key|^Digit/, '').toLowerCase(), repeat: false } });
+    const key = (type, code) => ({
+      kind: 'domEvent',
+      d: {
+        type,
+        code,
+        key: code.replace(/^Key|^Digit/, '').toLowerCase(),
+        pressed: type === 'keydown',
+        repeat: false,
+      },
+    });
     const player = () => state.entities.get(state.playerId);
     const aim = () => {
       const p0 = player(); let best = null; let bestD = Infinity;
@@ -422,6 +444,16 @@ async function runFightCell(hullId, options) {
         const bearing = Math.atan2(dz, dx);
         const noseErr = wrapAngle(bearing - (p.rot || 0));
         const rammingHull = hullId === 'ship_mule';
+        if (rammingHull && (!out.inputDebug.nearestApproach || dist < out.inputDebug.nearestApproach.dist)) {
+          out.inputDebug.nearestApproach = {
+            simTime: round(state.simTime, 3),
+            dist: round(dist, 2),
+            noseErrDeg: round(noseErr * 180 / Math.PI, 2),
+            targetId: target.id,
+            playerRotDeg: round((p.rot || 0) * 180 / Math.PI, 2),
+            inputBoost: state.input?.boost === true,
+          };
+        }
         const steerBearing = rammingHull && dist < 240 ? bearing : bearing + Math.PI / 2;
         const err = wrapAngle(steerBearing - (p.rot || 0));
         if (Math.abs(err) > 0.12) turn = err > 0 ? 'KeyD' : 'KeyA';
@@ -430,12 +462,36 @@ async function runFightCell(hullId, options) {
           && Math.abs(noseErr) < 0.32
           && !(p.boost?.dashCdT > 0)
           && (p.boost?.energy || 0) >= (p.boost?.dashCost || 0);
+        if (rammingHull && dist < 190) {
+          const nearest = {
+            simTime: round(state.simTime, 3),
+            dist: round(dist, 2),
+            noseErrDeg: round(noseErr * 180 / Math.PI, 2),
+            energy: round(p.boost?.energy, 2),
+            dashCost: round(p.boost?.dashCost, 2),
+            dashCdT: round(p.boost?.dashCdT, 3),
+            inputBoost: state.input?.boost === true,
+            flagBoost: p.flags?.boosting === true,
+            wantDash,
+          };
+          if (!out.inputDebug.closestWantDash || nearest.dist < out.inputDebug.closestWantDash.dist) {
+            out.inputDebug.closestWantDash = nearest;
+          }
+          if (wantDash) {
+            out.inputDebug.wantDashSamples += 1;
+            if (!out.inputDebug.firstWantDash) out.inputDebug.firstWantDash = nearest;
+          }
+        }
       }
+      if (state.input?.boost === true) out.inputDebug.inputBoostSamples += 1;
+      if (p.flags?.boosting === true) out.inputDebug.flagBoostSamples += 1;
       if (wantDash && !dashHeld) {
         commands.push(key('keydown', 'ShiftLeft'));
+        out.inputDebug.shiftKeydowns += 1;
         dashHeld = true;
       } else if (dashHeld && ((p.boost?.dashCdT || 0) > 0 || !wantDash)) {
         commands.push(key('keyup', 'ShiftLeft'));
+        out.inputDebug.shiftKeyups += 1;
         dashHeld = false;
       }
       if (turn !== heldTurn) {
@@ -463,6 +519,15 @@ async function runFightCell(hullId, options) {
     out.damageTaken = round(out.damageTaken, 3);
     out.damageDealt = round(out.damageDealt, 3);
     out.simSeconds = round(state.simTime - startSim, 3);
+    const finalPlayer = player();
+    out.finalBoost = finalPlayer?.boost ? {
+      energy: round(finalPlayer.boost.energy, 3),
+      max: round(finalPlayer.boost.max, 3),
+      dashCost: round(finalPlayer.boost.dashCost, 3),
+      dashCd: round(finalPlayer.boost.dashCd, 3),
+      dashCdT: round(finalPlayer.boost.dashCdT, 3),
+    } : null;
+    out.finalInputBoost = state.input?.boost === true;
     return out;
   } finally {
     if (typeof lane.shutdown === 'function') lane.shutdown();
