@@ -19777,6 +19777,10 @@ export const render = {
           residencySubmissionMs: Math.round(layerTiming.submissionMs),
           residencySyncMs: Math.round(layerTiming.syncMs),
         });
+      // LOAD-2 measurement: the stamp + field census + pool-capacity pass between the layer
+      // upload and the bounded roster warm. It read as ~2.8 s of unattributed cook time in the
+      // owner probe; naming it keeps the receipt's table honest.
+      const fieldStockStarted = cookNow();
       if (typeof state.render.restLiveFlightEffectsAfterCook === 'function') {
         state.render.restLiveFlightEffectsAfterCook();
       }
@@ -19886,6 +19890,13 @@ export const render = {
           stormWarn('asteroid-instance-pool-warm-failed', '[render] asteroid instance pool warm failed', error);
         }
 
+        recordOpeningCookStep(state.render, 'cook.fieldStock', fieldStockStarted, 'resolved', {
+          stamped: stampedCookRoots.length,
+          rockVariants: requiredByVariant.reduce((sum, n) => sum + n, 0),
+          keyedKeys: requiredByKey && typeof requiredByKey.size === 'number' ? requiredByKey.size : undefined,
+          poolRoots: typeof collectAsteroidInstancePoolRoots === 'function'
+            ? collectAsteroidInstancePoolRoots(this._asteroidInstancePool).length : undefined,
+        });
         // Finish the bounded warm LAST before the compile-root snapshot: the census of decoded
         // authored records is a snapshot, and upgrade-queue jobs still decoding during the cook
         // only become warmable once this runs (the +21 s site/wreck links were mid-cook decodes
@@ -27222,7 +27233,19 @@ export const render = {
         let issueMs = 0;
         try {
           const issueStarted = performance.now();
-          await compileScenePipelinesForRenderTarget(renderer, null, unit.node, this.cam.obj, this.scene);
+          // LOAD-2: compile through the render system's own admission path, not straight into
+          // `renderer.compile`. That path stamps the live Foundry environment onto the subject's
+          // standard materials before issuing. A raw compile keys the program against whatever
+          // env the hall carried in the title's stage scene; the launch's cook stamps the flight
+          // env and then pays a second link for every hall material it had already "warmed".
+          if (typeof this.state.render.compileObjectPipelines === 'function') {
+            await this.state.render.compileObjectPipelines(unit.node, {
+              explicit: true,
+              isActive: () => state.mode === 'menu' && this._contextLost !== true,
+            });
+          } else {
+            await compileScenePipelinesForRenderTarget(renderer, null, unit.node, this.cam.obj, this.scene);
+          }
           issueMs = Math.round(performance.now() - issueStarted);
         } catch (_) { /* best-effort */ }
         if (state.mode !== 'menu') break;
