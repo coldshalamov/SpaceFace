@@ -50,11 +50,7 @@ already withdrew one physics pass today. So:
   reason into your receipt, and the lead re-records it.
 
 ## Checks
-- `npm run check:sim`. This changes behaviour, so if the hash moves:
-  - re-record `test/47a.telemetry.save-v27.expected.json` (the hash and every `phase0ObservedTraceCounts` value) in the
-    same commit, and explain it in the message;
-  - run `git log -3 -- test/47a.telemetry.save-v27.expected.json` first, because BEAT-11-LOOK-1 may also re-record
-    today.
+- `npm run check:sim`: with the flag off it must match today, apart from item 1. See the ruling above: the lead re-records.
 - `npm run check:src-syntax`, plus `node --test test/pro-powers-*.test.mjs` and the fields tests.
 - One lock turn at the end, a Swarm capture of rounds 1-3:
   `node scripts/fleet/game-lock.mjs run -- node scripts/probe-owner-baseline.mjs --capture=swarm --rounds=3 --max-min=6 --out=.devshots/director/marathon/powers-physics-1/after`.
