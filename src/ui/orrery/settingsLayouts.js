@@ -74,7 +74,8 @@ const SETTINGS_CSS = `
 ${S} { grid-template-columns:minmax(148px, 196px) minmax(600px, 660px) minmax(0, 1fr) !important;
   grid-template-rows:auto minmax(0, 1fr) auto !important;
   grid-template-areas:"title title title" "hang stage preview" "foot foot foot" !important;
-  column-gap:clamp(28px, 3.4vw, 72px) !important; row-gap:clamp(18px, 3.6vh, 44px) !important; }
+  column-gap:clamp(28px, 3.4vw, 72px) !important; row-gap:clamp(18px, 3.6vh, 44px) !important;
+  font-synthesis:none; font-variant-numeric:tabular-nums; }
 ${S}::before { background:
   radial-gradient(90% 70% at 72% 48%, rgb(8 12 18 / .38), transparent 62%),
   radial-gradient(120% 95% at 18% 36%, rgb(5 7 10 / .92), rgb(5 7 10 / .76) 52%, rgb(5 7 10 / .52)) !important; }
@@ -82,15 +83,17 @@ ${S} > .k-title { align-self:end; }
 ${S} > .k-title > p { ${LABEL} margin:14px 0 0 !important; font-size: 12px !important; letter-spacing:.26em !important; color:rgb(${BONE} / .6) !important;
   display:flex; align-items:center; gap:14px; }
 ${S} > .k-title > p::after { content:""; width:72px; height:1px; background:linear-gradient(90deg, rgb(${BONE} / .42), rgb(${BONE} / 0)); }
-${S} > .orr-set-preview { grid-area:preview; align-self:stretch; justify-self:stretch; min-height:0; }
+${S} > .orr-set-preview { grid-area:preview; align-self:stretch; justify-self:stretch; min-height:0;
+  background:var(--dp-fin-sheen), #14161b !important; border:1px solid rgb(255 255 255 / .12) !important;
+  box-shadow:var(--dp-fin-plate) !important; }
 /* The focused channel owns the mixer's caption. Inner ring spacing becomes smaller than a
    label at laptop sizes; keep every ring, and reveal its name as its control is focused. */
 ${S} .orr-set-mixer .orr-set-ch:not(.is-focus) .orr-set-mixer__lab { visibility:hidden; }
 /* ui-polish-480: the hub caption (MASTER · OUT) hangs below the numeral, out where the inner rings
    run, so the innermost lit arc struck through OUT at every width (1920, 1280, 960). It sits on its
    own small dark chip with a hairline edge, so the rings pass behind it instead of through it. */
-${S} .orr-set-mixer__outlab { padding:2px 7px; border:1px solid rgb(${BONE} / .16); border-radius:4px;
-  background:rgb(7 9 12 / .92); line-height:1.25; }
+${S} .orr-set-mixer__outlab { padding:3px 9px; border:1px solid rgb(255 255 255 / .12); border-radius:4px;
+  background:var(--dp-fin-well-bg); box-shadow:var(--dp-fin-well); line-height:1.25; }
 
 /* ------------------------------------------------ the category ladder -------------------------- */
 ${S} > .k-hang { overflow:visible !important; padding:0 !important; margin:0 !important; align-self:start; max-height:none !important; }
@@ -104,15 +107,19 @@ ${S} #sf-settings-pane { ${PLAIN} backdrop-filter:none !important; -webkit-backd
 ${S} #sf-settings-pane::-webkit-scrollbar { display:none; }
 /* scroll cue: a thin bone rail on the pane's edge + a "More ▾" chip below the stage's bottom edge while rows continue */
 ${S} > .orr-set-more { grid-area:stage; align-self:end; justify-self:start; z-index:3; display:none; margin:0 0 -34px 30px !important; padding:5px 13px 6px !important; cursor:pointer;
-  ${PLAIN} ${LABEL} font-size:12px !important; letter-spacing:.18em !important; color:rgb(${BONE} / .78) !important; background:rgb(8 10 14 / .88) !important;
-  border:0 !important; border-radius:0 !important; }
+  ${PLAIN} ${LABEL} font-size:12px !important; letter-spacing:.08em !important; color:#f4f5f7 !important;
+  background:var(--dp-fin-key-face), #1a1a1d !important;
+  border:1px solid rgb(255 255 255 / .14) !important; border-radius:6px !important;
+  box-shadow:var(--dp-fin-key) !important; }
 ${S} > .orr-set-more::after { content:""; display:inline-block; width:8px; height:5px; margin-left:8px; vertical-align:2px;
   background:rgb(${BONE} / .6); clip-path:polygon(0 0, 100% 0, 50% 100%); }
 ${S} > .orr-set-more:hover::after { background:rgb(${BONE} / .95); }
 ${S} > .orr-set-more.is-on { display:inline-block; animation:orr-more-bob 2.4s ease-in-out infinite; }
-${S} > .orr-set-more:hover { color:rgb(${BONE}) !important; }
+${S} > .orr-set-more:hover { color:#ffffff !important; border-color:rgb(255 255 255 / .26) !important; background:var(--dp-fin-key-face), #24252a !important; }
+${S} > .orr-set-more:active { box-shadow:var(--dp-fin-key-down) !important; }
 @keyframes orr-more-bob { 0%, 100% { transform:translateY(0); } 50% { transform:translateY(3px); } }
 @media (prefers-reduced-motion:reduce) { ${S} > .orr-set-more.is-on { animation:none; } }
+html.sf-reduce-motion ${S} > .orr-set-more.is-on { animation:none !important; }
 /* one scroll cue, not two: the shared rim cue (scrollExtent's "MORE" foot) stands down here, where the
    pane's own clickable More chip already says the rows continue */
 ${S} .orr-extent--foot { display:none !important; }
@@ -191,30 +198,30 @@ ${S} #sf-settings-pane .k-row > div.k-words--row > span { ${PLAIN} font-family:v
   text-transform:none !important; font-variant-numeric:tabular-nums lining-nums; text-align:right !important; width:auto !important; margin:0 !important; color:rgb(255 253 248) !important;
   text-shadow:0 0 16px rgb(255 250 236 / .18); }
 
-/* a switch / a choice: the words on the line, the chosen one lit with a bead of light; focus stands the
-   Hand beside the word (a vertical segment of amber) */
-${S} #sf-settings-pane .k-row .k-words--row:has(> li) { ${PLAIN} display:flex !important; flex-direction:row !important; flex-wrap:wrap !important; align-items:center !important;
-  gap:4px 22px !important; width:auto !important; height:auto !important; min-width:0 !important; padding:2px 0 6px !important; justify-self:start !important;
-  background:linear-gradient(0deg, rgb(${BONE} / .22) 0 1.5px, transparent 1.5px) 0 100% / 100% 100% no-repeat !important; }
-${S} #sf-settings-pane .k-row .k-words--row:has(> li) > li { list-style:none !important; margin:0 !important; }
-/* a switch / a choice: ONE segmented control — a hairline box whose chosen side is lit. The state
-   reads from the fill, not from a bead the player has to decode (STATION_STANDARD §4: a stepper or
-   a segmented pair, not loose words). */
+/* a switch / a choice: ONE segmented control — a recessed well whose chosen side rises as an
+   outdented keycap using the shared --dp-fin-* finish vocabulary. */
 ${S} #sf-settings-pane .k-row .k-words--row:has(> li) { ${PLAIN} display:inline-flex !important; flex-direction:row !important; flex-wrap:nowrap !important; align-items:stretch !important;
-  gap:0 !important; width:auto !important; height:auto !important; min-width:0 !important; padding:0 !important; justify-self:start !important;
-  background:rgb(6 8 11 / .6) !important; border:1px solid rgb(${BONE} / .32) !important; border-radius:2px !important; overflow:hidden !important; }
+  gap:2px !important; width:auto !important; height:auto !important; min-width:0 !important; padding:2px !important; justify-self:start !important;
+  background:var(--dp-fin-well-bg) !important; border:1px solid rgb(255 255 255 / .12) !important; border-radius:6px !important;
+  box-shadow:var(--dp-fin-well) !important; overflow:visible !important; }
 ${S} #sf-settings-pane .k-row .k-words--row:has(> li) > li { list-style:none !important; margin:0 !important; }
 ${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word { all:unset !important; box-sizing:border-box !important; position:relative !important; display:inline-flex !important; align-items:center !important;
-  cursor:pointer !important; padding:7px 16px 8px !important; ${LABEL} font-size: 13px !important; letter-spacing:.05em !important; line-height:1 !important;
-  color:rgb(${BONE} / .58) !important; transition:color var(--dp-d-cut, 80ms) linear, background var(--dp-d-cut, 80ms) linear; }
+  cursor:pointer !important; padding:6px 14px 6px !important; border-radius:4px !important; ${LABEL} font-size: 13px !important; letter-spacing:.05em !important; line-height:1 !important;
+  color:rgb(${BONE} / .62) !important;
+  transition:color var(--dp-d-press, 80ms) ease-out, background-color var(--dp-d-press, 80ms) ease-out,
+    transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word::after { content:none !important; display:none !important; }
 ${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word::before { content:none !important; display:none !important; }
-${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word + .k-word { border-left:1px solid rgb(${BONE} / .22) !important; }
-${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word:hover { color:rgb(${BONE} / .95) !important; background:rgb(${BONE} / .06) !important; }
-${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word[aria-pressed="true"] { color:rgb(255 253 248) !important;
-  background:linear-gradient(0deg, rgb(${HOT} / .85) 0 2px, transparent 2px), rgb(${BONE} / .12) !important;
-  text-shadow:0 0 12px rgb(255 250 236 / .28); }
-${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word[aria-pressed="true"]:hover { background:linear-gradient(0deg, rgb(${HOT} / .85) 0 2px, transparent 2px), rgb(${BONE} / .16) !important; }
+${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word + .k-word { border-left:0 !important; }
+${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word:hover { color:rgb(${BONE} / .95) !important; background:rgb(255 255 255 / .06) !important; }
+${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word:active { transform:translateY(1px); }
+${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word[aria-pressed="true"] { color:#ffffff !important;
+  background:var(--dp-fin-key-face), #272b34 !important;
+  border:1px solid rgb(255 255 255 / .16) !important;
+  box-shadow:var(--dp-fin-key) !important;
+  text-shadow:none; }
+${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word[aria-pressed="true"]:hover { background:var(--dp-fin-key-face), #2f343f !important; }
+${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word[aria-pressed="true"]:active { box-shadow:var(--dp-fin-key-down) !important; }
 
 /* a choice from a list: the chosen word in the label face, its options engraved beneath as a short tick
    scale (one tick per option, the chosen one lit); it opens as the instrument column below */
@@ -236,11 +243,9 @@ ${S} #sf-settings-pane .k-row:has(select:focus) .orr-set-stops > b.is-on { backg
    down its edge, the chosen option lit; the native control stays the control (keys, pad, probes) */
 ${S} #sf-settings-pane select.k-select, ${S} #sf-settings-pane select.k-select::picker(select) { appearance:base-select !important; }
 ${S} #sf-settings-pane select.k-select::picker-icon { display:none; }
-${S} #sf-settings-pane select.k-select::picker(select) { border:0; border-radius:0; padding:14px 0; margin-top:6px; margin-left:-12px; width:max-content; min-width:240px; max-width:440px; right:auto;
-  background:linear-gradient(90deg, transparent 13px, rgb(${BONE} / .34) 13px 15px, transparent 15px), rgb(6 8 12);
-  /* opaque glass; only its top and bottom breathe out (inside its own padding), so nothing beneath reads through */
-  -webkit-mask-image:linear-gradient(180deg, transparent, #000 10px, #000 calc(100% - 10px), transparent); mask-image:linear-gradient(180deg, transparent, #000 10px, #000 calc(100% - 10px), transparent);
-  box-shadow:0 18px 40px rgb(0 0 0 / .7); color:rgb(${HOT}); }
+${S} #sf-settings-pane select.k-select::picker(select) { border:1px solid rgb(255 255 255 / .14); border-radius:8px; padding:10px 0; margin-top:6px; margin-left:-12px; width:max-content; min-width:240px; max-width:440px; right:auto;
+  background:linear-gradient(90deg, transparent 13px, rgb(${BONE} / .34) 13px 15px, transparent 15px), var(--dp-fin-sheen), #14161b;
+  box-shadow:var(--dp-fin-plate); color:rgb(${HOT}); }
 ${S} #sf-settings-pane select.k-select option { position:relative; display:flex; align-items:center; min-height:36px; padding:0 30px 0 34px;
   background:none; border:0; outline:none !important; box-shadow:none; color:rgb(${BONE} / .78); font-family:var(--dp-face-read, "Instrument Sans") !important; font-size:14px; font-weight:500; cursor:pointer;
   text-transform:none !important; letter-spacing:0 !important; font-variation-settings:normal !important; font-stretch:100% !important; }
@@ -251,28 +256,40 @@ ${S} #sf-settings-pane select.k-select option:checked { color:rgb(${HOT}); backg
 ${S} #sf-settings-pane select.k-select option:checked::before { left:24px; width:5px; height:5px; margin-top:-2.5px; border-radius:50%; background:var(--dp-hand-hot, #ffd98c);
   box-shadow:0 0 6px rgb(255 217 140 / .7); }
 
-/* a binding is its key in label caps; focus stands the Hand beside it; listening runs ice */
+/* a binding is an outdented mono keycap; focus stands the Hand beside it; listening runs ice */
 ${S} #sf-settings-pane .sf-bind-btn { all:unset !important; box-sizing:border-box !important; position:relative !important; justify-self:start !important; cursor:pointer !important;
-  padding:7px 0 7px 14px !important; min-width:28px !important; ${LABEL} font-size:12.5px !important; letter-spacing:.16em !important; line-height:1 !important; color:rgb(${HOT}) !important;
-  background:none !important; white-space:nowrap !important; text-shadow:0 0 12px rgb(255 250 236 / .2); }
+  padding:6px 12px 6px 20px !important; min-width:40px !important;
+  font-family:var(--dp-face-code, "Spline Sans Mono", monospace) !important; font-size:12.5px !important; font-weight:600 !important; letter-spacing:.08em !important; line-height:1.1 !important;
+  color:rgb(${HOT}) !important;
+  background:var(--dp-fin-key-face), #1a1a1d !important;
+  border:1px solid rgb(255 255 255 / .15) !important; border-radius:6px !important;
+  box-shadow:var(--dp-fin-key) !important; white-space:nowrap !important; text-shadow:var(--dp-fin-ink-drop);
+  transition:color var(--dp-d-press, 80ms) ease-out, border-color var(--dp-d-press, 80ms) ease-out,
+    background-color var(--dp-d-press, 80ms) ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${S} #sf-settings-pane .sf-bind-btn::after { content:none !important; display:none !important; }
-${S} #sf-settings-pane .sf-bind-btn::before { content:"" !important; display:block !important; position:absolute !important; left:1px !important; top:50% !important; width:4px !important;
-  height:4px !important; margin-top:-2px !important; border-radius:50% !important; background:rgb(${BONE} / .4) !important; transform:none !important; box-shadow:none !important; border:0 !important; }
-${S} #sf-settings-pane .sf-bind-btn:hover { color:rgb(255 253 248) !important; }
-${S} #sf-settings-pane .sf-bind-btn:focus-visible { color:var(--dp-hand-hot, #ffd98c) !important; }
-${S} #sf-settings-pane .sf-bind-btn:focus-visible::before { left:1.5px !important; width:3px !important; height:16px !important; margin-top:-8px !important; border-radius:0 !important;
+${S} #sf-settings-pane .sf-bind-btn::before { content:"" !important; display:block !important; position:absolute !important; left:8px !important; top:50% !important; width:4px !important;
+  height:4px !important; margin-top:-2px !important; border-radius:50% !important; background:rgb(${BONE} / .45) !important; transform:none !important; box-shadow:none !important; border:0 !important; }
+${S} #sf-settings-pane .sf-bind-btn:hover { color:#ffffff !important; background:var(--dp-fin-key-face), #24252a !important;
+  border-color:rgb(255 255 255 / .28) !important; transform:translateY(-1px); }
+${S} #sf-settings-pane .sf-bind-btn:active { transform:translateY(1px); box-shadow:var(--dp-fin-key-down) !important; }
+${S} #sf-settings-pane .sf-bind-btn:focus-visible { color:var(--dp-hand-hot, #ffd98c) !important; border-color:rgb(242 185 80 / .58) !important; }
+${S} #sf-settings-pane .sf-bind-btn:focus-visible::before { left:8px !important; width:3px !important; height:14px !important; margin-top:-7px !important; border-radius:1px !important;
   background:var(--dp-hand-hot, #ffd98c) !important; box-shadow:0 0 8px rgb(255 217 140 / .7) !important; }
-${S} #sf-settings-pane .sf-bind-btn:is(.sf-bind-btn--capture, [aria-pressed="true"]) { color:var(--dp-ice, #8fcbff) !important; text-shadow:0 0 12px rgb(143 203 255 / .4); }
-${S} #sf-settings-pane .sf-bind-btn:is(.sf-bind-btn--capture, [aria-pressed="true"])::before { left:1.5px !important; width:3px !important; height:16px !important; margin-top:-8px !important;
-  border-radius:0 !important; background:var(--dp-ice, #8fcbff) !important; box-shadow:0 0 8px rgb(143 203 255 / .7) !important; animation:orr-set-listen-seg 1s ease-in-out infinite; }
+${S} #sf-settings-pane .sf-bind-btn:is(.sf-bind-btn--capture, [aria-pressed="true"]) { color:var(--dp-ice, #8fcbff) !important;
+  background:var(--dp-fin-well-bg) !important; border-color:rgb(143 203 255 / .55) !important; box-shadow:var(--dp-fin-well) !important;
+  text-shadow:0 0 12px rgb(143 203 255 / .4); }
+${S} #sf-settings-pane .sf-bind-btn:is(.sf-bind-btn--capture, [aria-pressed="true"])::before { left:8px !important; width:3px !important; height:14px !important; margin-top:-7px !important;
+  border-radius:1px !important; background:var(--dp-ice, #8fcbff) !important; box-shadow:0 0 8px rgb(143 203 255 / .7) !important; animation:orr-set-listen-seg 1s ease-in-out infinite; }
 @keyframes orr-set-listen-seg { 50% { opacity:.35; } }
 /* a fixed shortcut shares the row grammar: its name in label caps over its note, the key in the bind column */
 ${S} #sf-settings-pane .k-row[data-orr-kind="shortcut"] { grid-template-columns:var(--orr-label-w, 206px) minmax(0, 1fr) !important; align-items:start !important; padding-top:9px !important; }
 ${S} #sf-settings-pane .k-row[data-orr-kind="shortcut"] .k-row__name { ${LABEL} font-size: 12px !important; letter-spacing:.13em !important; line-height:1.3 !important; color:rgb(${BONE} / .84) !important; }
 ${S} #sf-settings-pane .k-row[data-orr-kind="shortcut"] .k-row__sub { display:block; margin-top:4px; font-family:var(--dp-face-read, "Instrument Sans") !important; font-size: 12px !important;
   line-height:1.4 !important; color:rgb(${BONE} / .64) !important; white-space:normal !important; text-transform:none !important; letter-spacing:0 !important; }
-${S} #sf-settings-pane .k-row[data-orr-kind="shortcut"] > .k-t-emph { ${LABEL} justify-self:start !important; padding-left:14px !important; font-size:12.5px !important; letter-spacing:.16em !important;
-  color:rgb(${HOT}) !important; text-align:left !important; margin-top:1px; }
+${S} #sf-settings-pane .k-row[data-orr-kind="shortcut"] > .k-t-emph { font-family:var(--dp-face-code, "Spline Sans Mono", monospace) !important; font-weight:600 !important;
+  justify-self:start !important; padding:4px 9px !important; font-size:12px !important; letter-spacing:.08em !important;
+  color:rgb(${HOT}) !important; text-align:left !important; margin-top:1px;
+  background:var(--dp-fin-well-bg) !important; border:1px solid rgb(255 255 255 / .12) !important; border-radius:4px !important; box-shadow:var(--dp-fin-well) !important; }
 /* a section head in the rows, and a quiet sentence between lists */
 ${S} #sf-settings-pane .k-row[data-orr-kind="head"] { min-height:0 !important; padding:28px 0 8px 30px !important; grid-template-columns:minmax(0, 1fr) !important; }
 ${S} #sf-settings-pane .k-row[data-orr-kind="head"]::before { top:auto !important; bottom:12px !important; width:12px !important; background:rgb(${BONE} / .7) !important; }
@@ -281,32 +298,51 @@ ${S} #sf-settings-pane .k-row .k-caps { ${PLAIN} ${LABEL} display:flex !importan
 ${S} #sf-settings-pane .k-row .k-caps::after { content:""; flex:1 1 auto; max-width:120px; height:1px; background:linear-gradient(90deg, rgb(${BONE} / .3), rgb(${BONE} / 0)); }
 ${S} #sf-settings-pane > p.k-sentence { ${PLAIN} font-family:var(--dp-face-read, "Instrument Sans") !important; font-size:13px !important; line-height:1.55 !important;
   color:rgb(${BONE} / .74) !important; max-width:58ch !important; margin:10px 0 14px 30px !important; padding:0 !important; text-transform:none !important; letter-spacing:0 !important; }
-${S} #sf-settings-pane > .k-words { ${PLAIN} display:flex !important; flex-wrap:wrap; align-items:baseline; gap:6px 16px !important; margin:10px 0 12px 30px !important; padding:0 !important; }
-${S} #sf-settings-pane > .k-words > .k-word { all:unset !important; box-sizing:border-box !important; cursor:pointer !important; padding:5px 0 !important; ${LABEL} font-size: 12px !important;
-  letter-spacing:.18em !important; color:rgb(${HOT}) !important; }
-${S} #sf-settings-pane > .k-words > .k-word::before { content:"›  " !important; color:rgb(${BONE} / .6); }
+${S} #sf-settings-pane > .k-words { ${PLAIN} display:flex !important; flex-wrap:wrap; align-items:center; gap:8px 14px !important; margin:10px 0 14px 30px !important; padding:0 !important; }
+${S} #sf-settings-pane > .k-words > .k-word { all:unset !important; box-sizing:border-box !important; cursor:pointer !important; display:inline-flex !important; align-items:center !important; gap:6px !important;
+  padding:7px 14px !important; ${LABEL} font-size: 12px !important; letter-spacing:.08em !important; line-height:1 !important;
+  color:#f4f5f7 !important;
+  background:var(--dp-fin-key-face), #1a1a1d !important;
+  border:1px solid rgb(255 255 255 / .15) !important; border-radius:6px !important;
+  box-shadow:var(--dp-fin-key) !important;
+  transition:color var(--dp-d-press, 80ms) ease-out, border-color var(--dp-d-press, 80ms) ease-out,
+    background-color var(--dp-d-press, 80ms) ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
+${S} #sf-settings-pane > .k-words > .k-word::before { content:"›" !important; color:var(--dp-hand, #f2b950); font-size:14px; line-height:1; }
 ${S} #sf-settings-pane > .k-words > .k-word::after { content:none !important; display:none !important; }
-${S} #sf-settings-pane > .k-words > .k-word:hover { color:rgb(255 253 248) !important; }
-${S} #sf-settings-pane > .k-words > .k-word:focus-visible { color:var(--dp-hand-hot, #ffd98c) !important; }
-${S} #sf-settings-pane > .k-words > .k-t-fine { font-family:var(--dp-face-read, "Instrument Sans") !important; font-size: 12px !important; color:rgb(${BONE} / .6) !important; }
+${S} #sf-settings-pane > .k-words > .k-word:hover { color:#ffffff !important; background:var(--dp-fin-key-face), #24252a !important;
+  border-color:rgb(255 255 255 / .28) !important; transform:translateY(-1px); }
+${S} #sf-settings-pane > .k-words > .k-word:active { transform:translateY(1px); box-shadow:var(--dp-fin-key-down) !important; }
+${S} #sf-settings-pane > .k-words > .k-word:focus-visible { color:var(--dp-hand-hot, #ffd98c) !important; border-color:rgb(242 185 80 / .58) !important; }
+${S} #sf-settings-pane > .k-words > .k-t-fine { font-family:var(--dp-face-read, "Instrument Sans") !important; font-size: 12px !important; color:rgb(${BONE} / .64) !important; }
 ${S} #sf-settings-pane > .orr-extent::before { left:7px; }
 /* a category arrives row by row */
 ${S} #sf-settings-pane .orr-set-rise { animation:orr-rise 460ms var(--dp-ease-out, ease-out) both; animation-delay:var(--orr-delay, 0ms); }
 html.sf-reduce-motion ${S} #sf-settings-pane .orr-set-rise { animation:none !important; }
+html.sf-reduce-motion ${S} :is(.k-word, .sf-bind-btn, .sf-back, .orr-set-more) { transition:none !important; transform:none !important; }
+@media (prefers-reduced-motion:reduce) {
+  ${S} :is(.k-word, .sf-bind-btn, .sf-back, .orr-set-more) { transition:none !important; transform:none !important; }
+}
 /* the screens stand above their spotlight */
 ${S} > :is(.k-title, .k-hang, .orr-set-preview, .k-foot) { position:relative; z-index:1; }
 ${S} #sf-settings-pane { z-index:1; }
 
 /* ------------------------------------------------ the way back --------------------------------- */
 ${S} > .k-foot { align-items:center !important; }
-${S} > .k-foot .sf-back { all:unset !important; box-sizing:border-box !important; cursor:pointer !important; display:inline-flex !important; align-items:baseline !important; gap:0 !important;
-  padding:10px 0 12px !important; ${LABEL} font-size:13.5px !important; letter-spacing:.1em !important; color:rgb(255 253 248) !important;
-  background:linear-gradient(0deg, rgb(${BONE} / .28) 0 1.5px, transparent 1.5px) 0 100% / 120px 100% no-repeat !important; }
-${S} > .k-foot .sf-back::before { content:"‹" !important; margin-right:12px; font-size:15px; color:rgb(${BONE} / .6); }
-${S} > .k-foot .sf-back::after { all:unset !important; content:"ESC" / "" !important; display:inline-block !important; margin-left:16px !important; padding:3px 7px 4px !important;
-  ${LABEL} font-size:12px !important; letter-spacing:.16em !important; line-height:1 !important; color:rgb(${BONE} / .9) !important;
-  background:rgb(${BONE} / .1) !important; border:1px solid rgb(${BONE} / .5) !important; border-radius:3px !important; vertical-align:baseline !important; }
-${S} > .k-foot .sf-back:is(:hover, :focus-visible) { color:var(--dp-hand-hot, #ffd98c) !important; }
+${S} > .k-foot .sf-back { all:unset !important; box-sizing:border-box !important; cursor:pointer !important; display:inline-flex !important; align-items:center !important; gap:0 !important;
+  padding:8px 14px !important; ${LABEL} font-size:13px !important; letter-spacing:.08em !important; line-height:1 !important; color:#f4f5f7 !important;
+  background-color:#1a1a1d !important; border:1px solid rgb(255 255 255 / .14) !important; border-radius:6px !important;
+  box-shadow:var(--dp-fin-key) !important;
+  transition:color var(--dp-d-press, 80ms) ease-out, border-color var(--dp-d-press, 80ms) ease-out,
+    background-color var(--dp-d-press, 80ms) ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
+${S} > .k-foot .sf-back::before { content:"‹" !important; margin-right:10px; font-size:15px; color:rgb(${BONE} / .65); }
+${S} > .k-foot .sf-back::after { all:unset !important; content:"ESC" / "" !important; display:inline-block !important; margin-left:12px !important; padding:3px 7px 3px !important;
+  font-family:var(--dp-face-code, "Spline Sans Mono", monospace) !important; font-weight:600 !important; font-size:11px !important; letter-spacing:.08em !important; line-height:1 !important;
+  color:rgb(${BONE} / .88) !important;
+  background:var(--dp-fin-well-bg) !important; border:1px solid rgb(255 255 255 / .16) !important; border-radius:4px !important;
+  box-shadow:var(--dp-fin-well) !important; vertical-align:middle !important; }
+${S} > .k-foot .sf-back:is(:hover, :focus-visible) { color:var(--dp-hand-hot, #ffd98c) !important; background-color:#24252a !important;
+  border-color:rgb(255 255 255 / .28) !important; transform:translateY(-1px); }
+${S} > .k-foot .sf-back:active { transform:translateY(1px); box-shadow:var(--dp-fin-key-down) !important; }
 
 @media (min-width:1501px) { ${S} #sf-settings-pane.is-roomy { --orr-scale-w:294px; } }
 /* UI polish: at 1080p the label column fits every label on one or two lines, and the composition reads at 1.12 so 12px legends are not tiny on a 24in screen */
