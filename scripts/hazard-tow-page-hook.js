@@ -13,6 +13,13 @@
   if (!S || !bus) return { ok: false, reason: 'no SF' };
   const lane = await import('/src/core/simLaneSharedCommands.js');
   const sinkBound = lane.simCommandSink != null;
+  // The charged reach the sim owner will use, read from the same data row it reads (no copy of 280).
+  let coilReachWu = 280;
+  try {
+    const data = await import('/src/data/hazardTotems.js');
+    const row = data.hazardTotemKind('arc');
+    if (row && row.charged && Number.isFinite(row.charged.reachWu)) coilReachWu = row.charged.reachWu;
+  } catch (_) { /* keep the measured default */ }
   if (!S.settings.gameplay) S.settings.gameplay = {};
   lane.laneWriteSetting(S, 'settings.gameplay.hazardTotems', true);
   S.settings.gameplay.hazardTotems = true;
@@ -23,13 +30,17 @@
     // Continue #2: the mayhem rate, measured against seconds actually on the line.
     chargedHits: 0, strikesTotal: 0, maxStrikes: 0, longestChain: 0,
     towStartedAt: null, towedS: 0, tows: [], towDischarges: 0, towHits: 0,
+    // Continue #3: why the rate is what it is — the real ship->coil gap, and how many hostiles
+    // stood inside the coil's charged reach at each tow sample.
+    coilReachWu, samples: 0, gapSum: 0, gapMax: 0, inReachSum: 0, inReachMax: 0,
+    nearestFoeMin: null, passes: 0, wasInReach: false,
   };
   const towNow = () => (H.towStartedAt != null ? Math.max(0, (performance.now() - H.towStartedAt) / 1000) : 0);
   const towedSeconds = () => H.towedS + towNow();
   const closeTow = () => {
     if (H.towStartedAt == null) return;
     const rec = H.tows[H.tows.length - 1];
-    if (rec) { rec.seconds = +(towNow()).toFixed(2); rec.discharges = H.discharges - rec.d0; rec.hits = H.chargedHits - rec.h0; }
+    if (rec) { rec.seconds = +(towNow()).toFixed(2); rec.discharges = H.charged - rec.d0; rec.hits = H.chargedHits - rec.h0; }
     H.towedS += towNow();
     H.towStartedAt = null;
   };
@@ -40,6 +51,11 @@
     H.hitsPerTowedS = secs > 0 ? +(H.chargedHits / secs).toFixed(2) : 0;
     H.avgHitsPerDischarge = H.charged > 0 ? +(H.chargedHits / H.charged).toFixed(2) : 0;
     H.avgStrikesPerDischarge = H.charged > 0 ? +(H.strikesTotal / H.discharges).toFixed(2) : 0;
+    H.avgTowGapWu = H.samples > 0 ? +(H.gapSum / H.samples).toFixed(1) : null;
+    H.maxTowGapWu = +H.gapMax.toFixed(1);
+    H.avgHostilesInReach = H.samples > 0 ? +(H.inReachSum / H.samples).toFixed(2) : null;
+    H.maxHostilesInReach = H.inReachMax;
+    H.passSamplesInReach = H.passes;
   };
   setInterval(refresh, 500);
   refresh();
@@ -76,7 +92,7 @@
     if (p.latched) {
       H.latches++;
       if (H.towStartedAt == null) H.towStartedAt = performance.now();
-      H.tows.push({ id: p.coilId, at: +(performance.now() / 1000).toFixed(2), d0: H.discharges, h0: H.chargedHits, seconds: 0, discharges: 0, hits: 0 });
+      H.tows.push({ id: p.coilId, at: +(performance.now() / 1000).toFixed(2), d0: H.charged, h0: H.chargedHits, seconds: 0, discharges: 0, hits: 0 });
       if (H.latches === 1) request('coil-latched');
     } else if (p.mode === 'dormant') {
       // The 2 s afterglow is still charged: keep the clock through it, stop when it cools.
@@ -119,13 +135,27 @@
         if (!restShot && on && bd < 420 && H.latches === 0 && performance.now() - H.lastShotAt > 1500) { restShot = true; request('coil-at-rest'); }
       }
       if (towing) {
-        // Drag it through the pack: aim at the densest knot of hostiles (most neighbours within
-        // 250 WU), not merely the nearest straggler.
-        const foes = [];
+        // Drag it THROUGH the pack: aim at a point beyond the densest knot, so the ship crosses it
+        // and the coil (trailing ~100 WU behind) passes through too. Aiming AT a knot stops the
+        // ship short of it and leaves the coil outside its own reach.
+        const gap = Math.hypot(best.pos.x - me.pos.x, best.pos.z - me.pos.z);
+        H.samples++;
+        H.gapSum += gap;
+        H.gapMax = Math.max(H.gapMax, gap);
+        const foes = []; let inReach = 0; let nearest = Infinity;
         for (const e of S.entities.values()) {
           if (!e || e.alive === false || !e.pos || (e.type !== 'ship' && e.type !== 'drone') || e.id === S.playerId || e.team === me.team) continue;
-          if (Math.hypot(e.pos.x - me.pos.x, e.pos.z - me.pos.z) < 1100) foes.push(e);
+          const dShip = Math.hypot(e.pos.x - me.pos.x, e.pos.z - me.pos.z);
+          if (dShip < 1400) foes.push(e);
+          const dCoil = Math.hypot(e.pos.x - best.pos.x, e.pos.z - best.pos.z);
+          if (dCoil < nearest) nearest = dCoil;
+          if (dCoil <= coilReachWu) inReach++;
         }
+        H.inReachSum += inReach;
+        H.inReachMax = Math.max(H.inReachMax, inReach);
+        if (inReach > 0 && !H.wasInReach) H.passes++;
+        H.wasInReach = inReach > 0;
+        if (Number.isFinite(nearest)) H.nearestFoeMin = H.nearestFoeMin == null ? nearest : Math.min(H.nearestFoeMin, nearest);
         let knot = null; let most = 0;
         for (const a of foes) {
           let n = 0;
@@ -133,7 +163,10 @@
           if (n > most) { most = n; knot = a; }
         }
         if (knot) {
-          const p = project(knot.pos);
+          const dx = knot.pos.x - me.pos.x; const dz = knot.pos.z - me.pos.z;
+          const d = Math.hypot(dx, dz) || 1;
+          const beyond = { x: knot.pos.x + (dx / d) * 260, z: knot.pos.z + (dz / d) * 260 };
+          const p = project(beyond);
           if (p) out.hostile = { x: p.x, y: p.y, on: true, d: Math.hypot(knot.pos.x - me.pos.x, knot.pos.z - me.pos.z), knot: most };
         }
       }
