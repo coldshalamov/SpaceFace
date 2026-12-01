@@ -251,18 +251,13 @@ try {
   if (runSwarm) {
   check(await focusAction(page, 'swarm'), 'pad nav reaches the Swarm door');
   await press(page, BTN.accept, 220);
-  // The title's door opens the crucible sheet; its first A may select the hull, so the Launch
-  // press follows on the next beat (bounded), then the boot gets a load-tolerant wait.
-  for (let i = 0; i < 4; i++) {
-    await page.waitForTimeout(900);
-    const mode = await page.evaluate(() => window.SF && window.SF.state && window.SF.state.mode);
-    if (mode === 'flight') break;
-    const doorTop = await topId(page);
-    if (doorTop && /crucible|swarm|door/i.test(doorTop)) {
-      await focusLabel(page, /launch|embark|begin|start/i, { max: 12, dirs: [BTN.dDown, BTN.dRight, BTN.dUp, BTN.dLeft] });
-      await press(page, BTN.accept, 240);
-    }
-    else break;
+  // The title's door opens the crucible sheet. If it is still up, walk to its Launch verb and
+  // accept; a door that auto-launched simply falls through to the flight wait below.
+  await page.waitForTimeout(1000);
+  const doorTop = await topId(page);
+  if (doorTop && /crucible|swarm|door/i.test(doorTop)) {
+    await focusLabel(page, /launch|embark|begin|start/i, { max: 14, dirs: [BTN.dDown, BTN.dRight, BTN.dUp, BTN.dLeft] });
+    await press(page, BTN.accept, 240);
   }
   await page.waitForFunction(() => {
     const st = window.SF && window.SF.state;
