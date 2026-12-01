@@ -2382,6 +2382,13 @@ export function drillGrindMix(drillState, out = {}) {
 //     rows had no reachable cue at all. §11.9's live invariant ("the music/AMBIENCE bus gain is
 //     > 0 while screen `drill` is active") is satisfied by the bed below, on the ambient bus.
 export const MINE_SCREEN_ID = 'drill';
+/** WEB-FIRST-RUN-1: the front-of-house screens are the ones allowed a voice — the title and the
+ *  two doors' setup screens, so a stranger's first click on a door keeps the music instead of
+ *  silencing it a frame later. Every other pausing screen (pause, settings, help, the mine) keeps
+ *  the shipped silence rule. */
+export const TITLE_SCREEN_ID = 'mainMenu';
+export const TITLE_MUSIC_SCREENS = Object.freeze(new Set([TITLE_SCREEN_ID, 'crucible', 'newGame']));
+export const TITLE_MUSIC_SCALE = 0.7;
 
 /** 'front' = the mine owns the glass; 'behind' = a pause/settings screen sits on top of it. */
 export function mineScreenPresence(screenStack) {
@@ -2428,8 +2435,12 @@ export function resolveMineAudioIntent(input = {}, out = {}) {
   out.mineActive = mineActive;
   out.bedActive = mineActive;
   out.bedDuck = mineActive ? (presence === 'front' ? 1 : MINE_BED_DUCK_BEHIND) : 0;
-  // Legacy rule (`muted || paused`) plus the §8 clause: the score never plays inside the rock.
-  out.musicSilenced = muted || paused || mineActive;
+  // The main menu is a pausing screen too, but it is the one place a stranger should hear the
+  // game: its calm stem plays at TITLE_MUSIC_SCALE while the sim is frozen. Every other pausing
+  // screen keeps the legacy rule (`muted || paused`) and the §8 clause stays absolute.
+  const titleMusic = input.titleScreen === true && paused && !mineActive && !muted;
+  out.musicSilenced = muted || (paused && !titleMusic) || mineActive;
+  out.musicScale = titleMusic ? TITLE_MUSIC_SCALE : 1;
   // While the mine owns the ear it also owns the drill cue voices, so the flight-mix recipes
   // routed through presentation do not double the synthesized mine cue.
   out.cuesOwnedByMine = mineActive;
@@ -3633,6 +3644,12 @@ export const audio = {
     // not emit a free "boop" just because the player clicked New Game.
     bus.on('sim:pause', () => this._onPause(true));
     bus.on('sim:resume', () => this._onPause(false));
+    // Screen pushes do not pause the sim again, so the title's stem would otherwise keep playing
+    // behind Settings or the Swarm setup. One screen-top change re-runs the same pause decision.
+    bus.on('ui:screenTop', () => {
+      if (!this.rt || !this.rt.ctx) return;
+      this._onPause(!!this.rt._paused);
+    });
 
     // ---- the mine's voice (PQ-130.08, law §5/§8) ----
     // Every row of the law's §5 table, wired to the sim event that actually fires. All of these
@@ -4442,13 +4459,22 @@ export const audio = {
     const ctx = rt.ctx;
     if (!ctx) return;
     if (paused) {
-      // Instant silence on pause/menu — no audible ramp-out blip when the first gesture unlocks audio.
+      // Every pausing screen is silent at once — no audible ramp-out blip when the first gesture
+      // unlocks audio — except the title, where the calm stem is the first-impression voice the
+      // player just asked for with that click. It ramps in under the menu only.
       try {
         const t = ctx.currentTime;
         if (rt.musicBus) {
           invalidateBusGainCache(rt, 'music');
           rt.musicBus.gain.cancelScheduledValues(t);
-          rt.musicBus.gain.setValueAtTime(0, t);
+          if (mine.musicSilenced) {
+            rt.musicBus.gain.setValueAtTime(0, t);
+          } else {
+            rt.musicBus.gain.setValueAtTime(Math.max(0.0001, rt.musicBus.gain.value), t);
+            rt.musicBus.gain.linearRampToValueAtTime(
+              Math.max(0.0001, (rt._musicBase || 0.5) * (mine.musicScale || 1) * (rt._bulletTimeMusicMult || 1)),
+              t + 0.6);
+          }
         }
       } catch (_) {}
       this._silenceContinuousSources();
@@ -4617,7 +4643,8 @@ export const audio = {
     const weightDuck = rt._weightDuckEnvelope
       ? weightDuckGainForTarget('music', rt._weightDuckEnvelope, nowMs)
       : 1;
-    const musicTarget = musicSilenced ? 0 : rt._musicBase * (rt._bulletTimeMusicMult || 1) * weightDuck * hush * musicPressure * commsDuck * fuelThin;
+    const musicScale = Number.isFinite(mine.musicScale) ? mine.musicScale : 1;
+    const musicTarget = musicSilenced ? 0 : rt._musicBase * musicScale * (rt._bulletTimeMusicMult || 1) * weightDuck * hush * musicPressure * commsDuck * fuelThin;
     ramp('music', rt.musicBus.gain, musicTarget, musicSilenced);
     // The mine bus is NOT ramped here: its envelope is the law's enter/retract fade (§9, ≤600 ms
     // in), owned by `_updateMine`. It still inherits master + sfx/ambient sliders through
@@ -6486,6 +6513,8 @@ export const audio = {
     input.screenStack = ui && ui.screenStack;
     input.paused = !!(rt && rt._paused);
     input.muted = this._isMuted();
+    input.titleScreen = Array.isArray(input.screenStack) && input.screenStack.length === 1
+      && TITLE_MUSIC_SCREENS.has(input.screenStack[0]);
     const intent = resolveMineAudioIntent(input, rt ? rt._mineIntent : undefined);
     if (rt) { rt._mineIntent = intent; rt._wantMineBed = intent.bedActive; }
     return intent;

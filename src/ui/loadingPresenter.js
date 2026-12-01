@@ -5,11 +5,13 @@ import { dataState } from './uiPrimitives.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
-import { MOVE_CARD_ACTIONS, compactKeys } from '../data/inputContexts.js';
-import { resolveActionLabel } from '../systems/input.js';
-import { getPromptDevice, getGamepadGlyphSet } from './bindings.js';
-import { GAMEPAD_VERB_ALIASES, gamepadButtonLabels, resolveGamepadBindings } from '../systems/gamepad.js';
 import { createVeilPreroll } from './veilPreroll.js';
+import {
+  FLIGHT_CARD_FOOTER,
+  FLIGHT_CARD_TITLE,
+  flightCardRows,
+  flightCardRowText,
+} from './loadingFlightCard.js';
 
 const DEFAULT_STAGE = Object.freeze({ id: 'restoring-save', progress: .05,
   label: 'Restoring flight state', detail: 'Rebuilding the current sector and critical visuals' });
@@ -87,30 +89,14 @@ export function swarmSceneLine(ruleset, arenaId) {
   const named = SWARM_ARENA_LINE_NAMES[arenaId] || (COMBAT_LAB_ARENAS.find((entry) => entry.id === arenaId) || {}).label;
   return `Round 1 · ${named || SWARM_ARENA_LINE_NAMES.helios_core}`;
 }
-/** The one controls card: the five verbs a first minute needs. The keys column is the shipped
- *  default; the painted card resolves every row through the live binding map (Help's own rule), so
- *  a rebind never reads a key the player no longer has, and a pad player reads their own buttons. */
-export const LOADING_CONTROLS = Object.freeze([
-  Object.freeze(['W A S D', 'Fly', 'move']),
-  Object.freeze(['Mouse', 'Aim', null]),
-  Object.freeze(['LMB', 'Fire', 'fire']),
-  Object.freeze(['RMB / F', 'Line: hook, swing, throw', 'tether']),
-  Object.freeze(['Shift', 'Boost', 'boost']),
-]);
-/** Split a row's keys so a spaced slash is a separator, never a chip: 'F / T' paints two keys
- *  with a plain '/' between them, matching Help's card. 'W A S D' still paints four chips, and a
- *  key's own glyph pair from the live Fly row ('W/↑ A/← S/↓ D/→') stays one chip per direction. */
-export function loadingKeyCapTokens(keys) {
-  const out = [];
-  const chunks = String(keys || '').split(/\s+\/\s+/);
-  for (let i = 0; i < chunks.length; i++) {
-    if (i) out.push({ kind: 'sep', text: '/' });
-    for (const cap of chunks[i].trim().split(/\s+/).filter(Boolean)) {
-      out.push({ kind: 'kbd', text: cap });
-    }
-  }
-  return out;
-}
+/** The one controls card the loading screen teaches with. Its words live in
+ *  `loadingFlightCard.js`; the presenter paints the rows from the live binding map. */
+export {
+  FLIGHT_CARD_FOOTER,
+  FLIGHT_CARD_TITLE,
+  flightCardRows,
+  flightCardRowText,
+} from './loadingFlightCard.js';
 // Longest the flight reveal waits on the opening first draw before lifting the veil anyway.
 export const FIRST_DRAW_REVEAL_CAP_MS = 20000;
 export const FIRST_DRAW_STAGE_LABEL_MS = 3000;
@@ -307,7 +293,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     delete render.veilPollCost;
   }
 
-  /** The picture, its shade and the controls card, built once behind the lockup. */
+  /** The launch picture and its shade, built once behind the lockup. */
   function ensureSceneNodes() {
     if (sceneNodes) return sceneNodes;
     if (!document || typeof document.createElement !== 'function') return null;
@@ -328,11 +314,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     art.alt = '';
     art.decoding = 'async';
     const shade = make('div', 'boot-dest__shade');
-    const keys = make('aside', 'boot-dest__keys');
-    keys.appendChild(make('p', 'boot-dest__keys-title', 'Controls'));
-    const list = make('ul', 'boot-dest__keys-list');
-    keys.appendChild(list);
-    add(root, art, shade, keys);
+    add(root, art, shade);
     if (typeof overlay.insertBefore === 'function') overlay.insertBefore(root, overlay.firstChild || null);
     else overlay.appendChild?.(root);
     const line = make('span', 'boot-dest__line');
@@ -341,68 +323,53 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const dest = destinationNode();
     if (dest && dest.parentNode === host && typeof host.insertBefore === 'function') host.insertBefore(line, dest.nextSibling);
     else host?.appendChild?.(line);
-    sceneNodes = { root, art, line, keys, keysList: list, keysPainted: null };
+    sceneNodes = { root, art, line };
     return sceneNodes;
   }
-  /** The five rows with the player's live keys — Help's own rules, one owner per label: the Fly row
-   *  is the resolved move set (single glyphs run together, exactly the Help card's Move row), Fire
-   *  and Boost are the live labels, and the Line prints its live key. A pad player reads the
-   *  pad's own buttons (sticks fly and aim), falling back to the live
-   *  keyboard label when their map leaves a verb without one; a row nothing can express is dropped
-   *  rather than taught with a phantom key — the same rule as the Help card. */
-  function loadingControlRows() {
-    if (!state) return LOADING_CONTROLS.map(([keys, verb]) => [keys, verb]);
-    const padMap = getPromptDevice() === 'gamepad' ? resolveGamepadBindings(state.settings) : null;
-    const rows = [];
-    for (const [stock, verb, action] of LOADING_CONTROLS) {
-      let keys = '';
-      // The labels resolve straight from the binding map (input.js keeps them context-ungated:
-      // "labels stay honest in every context"), so the card shows the keys the player actually
-      // has whatever place they are restoring into.
-      if (action === 'move') {
-        keys = compactKeys(MOVE_CARD_ACTIONS.map((a) => resolveActionLabel(state, a)));
-      } else if (action === 'tether') {
-        keys = resolveActionLabel(state, 'tether', { sep: ' / ' });
-      } else if (action != null) {
-        keys = resolveActionLabel(state, action) || stock;
-      } else {
-        keys = stock;
+  // --- the one teaching card (WEB-FIRST-RUN-1) -------------------------------------------------
+  // It belongs to every loading screen — the cold boot a stranger sees first and each launch
+  // afterwards. The rows are resolved from the live binding map, so a rebind is taught honestly.
+  let flightCard = null, flightCardList = null, flightCardPainted = null;
+  function ensureFlightCard() {
+    if (flightCard) return flightCard;
+    if (!document || typeof document.createElement !== 'function') return null;
+    try {
+      // index.html ships the card from parse time; adopt its nodes and repaint the rows with the
+      // live map. Only a shell without the markup creates its own.
+      const shipped = overlay.querySelector?.('[data-boot-teach]');
+      const shippedList = shipped && shipped.querySelector?.('.boot-flt__list');
+      if (shipped && shippedList) {
+        flightCard = shipped; flightCardList = shippedList; flightCardPainted = null;
+        return shipped;
       }
-      // When the pad is the live device, the same rows name the pad's own grammar — sticks fly and
-      // aim, and a verb with a button prints it. A verb the player's map left without one keeps
-      // the keyboard label rather than print a pad lie (bindings.js's own fallback rule).
-      if (padMap) {
-        if (action === 'move') keys = 'L-stick';
-        else if (action == null) keys = 'R-stick';
-        else {
-          const pad = gamepadButtonLabels(GAMEPAD_VERB_ALIASES[action] || action, padMap, { glyphSet: getGamepadGlyphSet() });
-          if (pad.length) keys = pad.join(' / ');
-        }
-      }
-      if (keys) rows.push([keys, verb]);
-    }
-    return rows;
+      const card = make('aside', 'boot-flt');
+      card.setAttribute('data-boot-teach', '');
+      card.setAttribute('aria-label', FLIGHT_CARD_TITLE);
+      const title = make('p', 'boot-flt__title', FLIGHT_CARD_TITLE);
+      const list = make('ul', 'boot-flt__list');
+      const foot = make('p', 'boot-flt__foot', FLIGHT_CARD_FOOTER);
+      add(card, title, list, foot);
+      overlay.appendChild(card);
+      flightCard = card; flightCardList = list;
+      return card;
+    } catch (_) { return null; }
   }
-  /** Repaint the controls card's rows when the live labels move (a rebind between runs, a pad
-   *  taking over). Same signature, same rows: no work on the no-op pass. */
-  function paintControlsCard() {
-    const nodes = ensureSceneNodes();
-    if (!nodes || !nodes.keysList) return;
-    const rows = loadingControlRows();
-    const painted = rows.map(([keys]) => keys).join('|');
-    if (nodes.keysPainted === painted) return;
-    nodes.keysPainted = painted;
-    const list = nodes.keysList;
-    while (list.firstChild) list.removeChild(list.firstChild);
-    for (const [key, verb] of rows) {
-      const row = make('li', 'boot-dest__key');
-      const caps = make('span', 'boot-dest__caps');
-      for (const token of loadingKeyCapTokens(key)) {
-        if (token.kind === 'sep') caps.appendChild(make('span', 'boot-dest__caps-sep', token.text));
-        else caps.appendChild(make('kbd', '', token.text));
-      }
-      add(row, caps, make('span', 'boot-dest__verb', verb));
-      list.appendChild(row);
+  function paintFlightCard() {
+    const card = ensureFlightCard();
+    if (!card || !flightCardList) return;
+    let rows;
+    try { rows = flightCardRows(state || { settings: {} }); }
+    catch (_) { rows = flightCardRows({ settings: {} }); }
+    const painted = rows.map(flightCardRowText).join('|');
+    if (flightCardPainted === painted) return;
+    flightCardPainted = painted;
+    while (flightCardList.firstChild) flightCardList.removeChild(flightCardList.firstChild);
+    for (const row of rows) {
+      const li = make('li', 'boot-flt__row');
+      li.appendChild(make('span', 'boot-flt__verb', row.verb));
+      li.appendChild(make('span', 'boot-flt__dash', '—'));
+      li.appendChild(make('span', 'boot-flt__keys', row.note ? `${row.keys} · ${row.note}` : row.keys));
+      flightCardList.appendChild(li);
     }
   }
   /** Latch where this launch is going. The picture starts decoding at once, before the veil needs it;
@@ -425,7 +392,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     }
     const words = sceneLine || LOADING_SCENE_LINE[scene] || '';
     if (nodes.line.textContent !== words) nodes.line.textContent = words;
-    if (scene) paintControlsCard();
+    paintFlightCard();
   }
   /** Show the place (a launch) or give the overlay back to the boot film (null). */
   function applyScene(on) {
@@ -1128,6 +1095,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     hide({ completed: false });
   }
   const unsubs = [
+    // A rebind or a quality change while a later load is on screen must reach the teaching card
+    // before the veil lifts.
+    bus.on('settings:changed', ({ section } = {}) => {
+      if (section === 'controls' || section === 'gameplay' || section === 'video') paintFlightCard();
+    }),
     bus.on('game:loadingProgress', (stage) => {
       // Progress owns the loading shell only until the committed flight handoff. A queued or
       // generation-less receipt landing afterward must not re-show the veil and cancel the
@@ -1240,6 +1212,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     bus.on('game:scenePrepared', (payload = {}) => { refreshSceneDestination(payload && typeof payload === 'object' ? payload : {}); }),
     bus.on('sector:enter', (payload = {}) => { nameSectorFromEnter(payload && typeof payload === 'object' ? payload : {}); }),
   ];
+  paintFlightCard();
   if (visible()) {
     // Do not replace boot-modules with restoring-save at the entry -> main handoff.
     ring?.start(); const art = artwork(); art.start();
@@ -1253,6 +1226,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     unsubscribePaint(); unsubscribeWork(); cancelRevealWait(); clearWork();
     if (hideTimer !== null) clearTimeout(hideTimer);
     hideTimer = null; detachPointer(); removeFailurePane(); (terminalArt || NO_ART).destroy();
+    try { if (flightCard && flightCard.parentNode) flightCard.parentNode.removeChild(flightCard); } catch (_) { /* overlay owns the card */ }
+    flightCard = null; flightCardList = null; flightCardPainted = null;
     terminalArt = null; retainedCanvas = null; ring?.destroy(); disposed = true;
   } };
 }

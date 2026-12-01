@@ -5,7 +5,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
-import { LOADING_SCENE_ART, LOADING_SCENE_LINE, LOADING_CONTROLS, loadingKeyCapTokens, swarmSceneLine } from '../src/ui/loadingPresenter.js';
+import { LOADING_SCENE_ART, LOADING_SCENE_LINE, swarmSceneLine } from '../src/ui/loadingPresenter.js';
+import {
+  FLIGHT_CARD_FOOTER, FLIGHT_CARD_TITLE, flightCardRows, flightCardRowText,
+} from '../src/ui/loadingFlightCard.js';
 
 const ROOT = new URL('../', import.meta.url);
 const SRC = readFileSync(new URL('src/ui/loadingPresenter.js', ROOT), 'utf8');
@@ -17,33 +20,40 @@ test('every launch picture is a file that ships', () => {
   }
 });
 
-test('the controls card is one short card in plain words', () => {
-  assert.ok(LOADING_CONTROLS.length >= 4 && LOADING_CONTROLS.length <= 6);
-  for (const [keys, verb] of LOADING_CONTROLS) {
-    assert.ok(keys && verb);
-    assert.ok(verb.split(/\s+/).length <= 8, `"${verb}" is eight words or fewer`);
-  }
+// WEB-FIRST-RUN-1: the loading card a stranger reads is fixed player copy — the words below are
+// the packet's, and every key is resolved from the live input map so a rebind never teaches a
+// phantom. The cold boot and every launch share this one card.
+const STRANGER_STATE = { settings: { controls: {}, gameplay: { controlScheme: 'helm-assist' } } };
+
+test('the loading card says exactly the five things a stranger needs', () => {
+  const rows = flightCardRows(STRANGER_STATE);
+  const byVerb = Object.fromEntries(rows.map((row) => [row.verb, row]));
+  assert.equal(FLIGHT_CARD_TITLE, 'Flight controls');
+  assert.equal(FLIGHT_CARD_FOOTER, 'Best with mouse and keyboard, full screen.');
+  assert.equal(byVerb.Fly.keys, 'W A S D');
+  assert.equal(byVerb.Aim.keys, 'Mouse');
+  assert.equal(byVerb.Fire.keys, 'Left mouse');
+  assert.equal(flightCardRowText(byVerb['The Line']),
+    'The Line — Right mouse or F · tap to latch, tap to throw, hold to reel');
+  assert.equal(flightCardRowText(byVerb.Powers), 'Powers — 1 Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow');
+  assert.equal(byVerb.Boost.keys, 'Shift');
+  assert.equal(byVerb.Pause.keys, 'Esc');
+  assert.equal(rows.length, 7, 'no slogan or extra line rides the card');
   for (const line of Object.values(LOADING_SCENE_LINE)) assert.doesNotMatch(line, /Crucible|AFTERMATH/i);
 });
 
-test('the controls card teaches RMB / F for the Line', () => {
-  const line = LOADING_CONTROLS.find(([, verb]) => /^Line/.test(verb));
-  assert.ok(line, 'the card still has its Line row');
-  assert.equal(line[0], 'RMB / F');
-  assert.equal(line[1], 'Line: hook, swing, throw', 'the Line speaks one grammar, director 2026-11-23');
-  assert.deepEqual(loadingKeyCapTokens(line[0]), [
-    { kind: 'kbd', text: 'RMB' }, { kind: 'sep', text: '/' }, { kind: 'kbd', text: 'F' },
-  ]);
-  assert.deepEqual(loadingKeyCapTokens('F / T'), [
-    { kind: 'kbd', text: 'F' },
-    { kind: 'sep', text: '/' },
-    { kind: 'kbd', text: 'T' },
-  ], 'the slash is plain text between two chips, not a third key');
-  assert.deepEqual(loadingKeyCapTokens('W A S D').map((t) => t.text), ['W', 'A', 'S', 'D']);
-  // The live Fly row joins each direction's two keys with an unspaced slash; each pair is one chip,
-  // never 'W / ↑ A / ← …' with the slashes pairing the wrong glyphs (demo batch review 2026-11-23).
-  assert.deepEqual(loadingKeyCapTokens('W/↑ A/← S/↓ D/→').map((t) => `${t.kind}:${t.text}`),
-    ['kbd:W/↑', 'kbd:A/←', 'kbd:S/↓', 'kbd:D/→']);
+test('the loading card reads a rebind from the live input map instead of the stock key', () => {
+  const rebound = {
+    settings: {
+      controls: { bindings: { forward: ['KeyI'], boost: ['KeyJ'], tether: ['KeyK'], pull: ['KeyU'] } },
+      gameplay: { controlScheme: 'helm-assist' },
+    },
+  };
+  const rows = Object.fromEntries(flightCardRows(rebound).map((row) => [row.verb, row]));
+  assert.equal(rows.Fly.keys, 'I A S D', 'the rebound forward key replaces W');
+  assert.equal(rows['The Line'].keys, 'Right mouse or K');
+  assert.equal(rows.Powers.keys, 'U Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow');
+  assert.equal(rows.Boost.keys, 'J');
 });
 
 test('a Swarm launch names the room it is entering; a Gauntlet names itself', () => {

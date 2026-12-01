@@ -1,0 +1,66 @@
+// The one controls card the web loading screen teaches with (WEB-FIRST-RUN-1).
+//
+// The words are fixed player copy; the keys are read from the live binding map, exactly the way
+// Help reads them, so a rebound key is never taught as a phantom. A stranger sees this card while
+// the cold boot or a launch is still loading — never after the first flight frame.
+import { MOVE_CARD_ACTIONS } from '../data/inputContexts.js';
+import { formatBindingCode, resolveActionCodes, resolveActionLabel } from '../systems/input.js';
+
+export const FLIGHT_CARD_TITLE = 'Flight controls';
+export const FLIGHT_CARD_FOOTER = 'Best with mouse and keyboard, full screen.';
+export const FLIGHT_CARD_LINE_GRAMMAR = 'tap to latch, tap to throw, hold to reel';
+
+const POWER_ROWS = Object.freeze([
+  Object.freeze({ action: 'pull', name: 'Pull' }),
+  Object.freeze({ action: 'shove', name: 'Shove' }),
+  Object.freeze({ action: 'pin', name: 'Pin' }),
+  Object.freeze({ action: 'bomb', name: 'Bomb' }),
+  Object.freeze({ action: 'rig', name: 'Plow' }),
+]);
+
+/** The Line's fixed right-mouse seat plus the live keyboard half, in the card's own wording. */
+function lineKeys(state) {
+  const live = resolveActionLabel(state, 'tether', { sep: ' or ' });
+  if (!live) return 'Right mouse';
+  if (live === 'RMB') return 'Right mouse';
+  // resolveActionLabel writes the mouse seat as `RMB / <key>` even when the keyboard separator is
+  // `or`; the card's grammar is one word, so normalise that one join here.
+  const match = /^RMB\s*\/\s*(.+)$/.exec(live);
+  return match ? `Right mouse or ${match[1]}` : live;
+}
+
+function powerKeys(state) {
+  const parts = [];
+  for (const row of POWER_ROWS) {
+    const key = resolveActionLabel(state, row.action);
+    parts.push(key ? `${key} ${row.name}` : row.name);
+  }
+  return parts.join(' · ');
+}
+
+/** Rows in the order a first minute needs them: `verb` is the action, `keys` the live binding(s). */
+export function flightCardRows(state) {
+  // One key per direction: the primary seat, not every arrow alias. The card teaches the letter
+  // cluster a stranger's hands already know; Help still lists the arrows beside it.
+  const moves = MOVE_CARD_ACTIONS
+    .map((action) => {
+      const codes = resolveActionCodes(state, action);
+      return codes.length ? formatBindingCode(codes[0]) : '';
+    })
+    .filter(Boolean);
+  return [
+    { verb: 'Fly', keys: moves.length ? moves.join(' ') : 'W A S D' },
+    { verb: 'Aim', keys: 'Mouse' },
+    { verb: 'Fire', keys: 'Left mouse' },
+    { verb: 'The Line', keys: lineKeys(state), note: FLIGHT_CARD_LINE_GRAMMAR },
+    { verb: 'Powers', keys: powerKeys(state) },
+    { verb: 'Boost', keys: resolveActionLabel(state, 'boost') || 'Shift' },
+    { verb: 'Pause', keys: 'Esc' },
+  ];
+}
+
+/** One row's complete player-visible text, in the card's `action — key` shape. */
+export function flightCardRowText(row) {
+  const keys = row.note ? `${row.keys} · ${row.note}` : row.keys;
+  return `${row.verb} — ${keys}`;
+}

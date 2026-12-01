@@ -971,7 +971,7 @@ export const settingsScreen = {
         const chosen = QUALITY_PRESETS.find((preset) => preset.id === matched);
         build.note(chosen
           ? `Chosen at launch for this graphics card: ${chosen.label}. It never changes during play.`
-          : 'Chosen at launch for this graphics card. It never changes during play.');
+          : 'Modified — the video rows differ from every preset. Pick a quality mode to re-pin them.');
         if (vd.renderGraph === true) {
           build.note('Automatic uses adaptive bloom. Choose a manual quality mode to use render-graph ambient occlusion.');
         }

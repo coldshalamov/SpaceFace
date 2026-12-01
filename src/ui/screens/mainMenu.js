@@ -323,6 +323,27 @@ function objectiveSummaryText(meta) {
 
 let refs = null;
 
+/** WEB-FIRST-RUN-1: the title's own Full screen word and its F11 hint. Never forced — this only
+ *  answers a click or an F11 press, the way the browser's own full-screen command does. */
+export function toggleFullscreen(host = globalThis) {
+  try {
+    const doc = host.document;
+    if (!doc) return false;
+    if (doc.fullscreenElement) {
+      const exit = doc.exitFullscreen || doc.webkitExitFullscreen;
+      if (typeof exit !== 'function') return false;
+      Promise.resolve(exit.call(doc)).catch(() => {});
+      return true;
+    }
+    const el = doc.documentElement;
+    if (!el) return false;
+    const request = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (typeof request !== 'function') return false;
+    Promise.resolve(request.call(el)).catch(() => {});
+    return true;
+  } catch (_) { return false; }
+}
+
 /** The door that holds focus on arrival: Continue when a save exists, else the Swarm door — the
  *  first step into a run for a stranger: choose a ship and its opening equipment. */
 export function titlePrimaryAction(hasSave) {
@@ -431,7 +452,7 @@ function titleTabLadder(r) {
   const groups = [r.list, r.root && r.root.querySelector('.of-title-aside')].filter(Boolean);
   const out = [];
   for (const g of groups) for (const b of g.querySelectorAll('button[data-action]')) out.push(b);
-  out.push(r.bCredits, r.bAchievements);
+  out.push(r.bFullscreen, r.bCredits, r.bAchievements);
   return out.filter((b) => b && typeof b.getClientRects === 'function' && b.getClientRects().length > 0);
 }
 /** A Tab stop is a word that can act: a still-loading verb is passed over, the same rule the arrow
@@ -651,6 +672,42 @@ export const mainMenuScreen = {
     // lives in its own span so _loadVersion can rewrite it without touching the word.
     const version = el('footer', 'dp-frame__foot dp-etch');
     version.dataset.role = 'version';
+    // WEB-FIRST-RUN-1: a browser visitor can ask for the full frame from the title, with the
+    // browser's own shortcut printed beside it. Never forced; a click or F11 is the only trigger.
+    const bFullscreen = el('button', 'dp-menu__item dp-menu__item--fine of-title-fs', 'Full screen');
+    bFullscreen.type = 'button';
+    bFullscreen.dataset.action = 'fullscreen';
+    bFullscreen.setAttribute('aria-label', 'Full screen, F11');
+    bFullscreen.setAttribute('aria-pressed', 'false');
+    const fsKey = el('kbd', 'of-title-fs__key', 'F11');
+    fsKey.setAttribute('aria-hidden', 'true');
+    bFullscreen.appendChild(fsKey);
+    bFullscreen.addEventListener('click', () => { cue('confirm'); toggleFullscreen(); });
+    version.appendChild(bFullscreen);
+    const fsDot = el('span', 'of-title-foot__dot', '·');
+    fsDot.setAttribute('aria-hidden', 'true');
+    version.appendChild(fsDot);
+    if (this._onFullscreenKey) window.removeEventListener('keydown', this._onFullscreenKey, true);
+    this._onFullscreenKey = (ev) => {
+      if (ev.key !== 'F11' || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      if (!menuIsCurrent(ctx)) return;
+      // The desktop shell owns F11 itself (a native window command); only the browser tab needs
+      // the page-level shortcut that matches the hint on the button.
+      try {
+        if (window.spacefaceShell || /\bElectron\/\d/i.test(String(navigator.userAgent || ''))) return;
+      } catch (_) { return; }
+      ev.preventDefault();
+      toggleFullscreen();
+    };
+    window.addEventListener('keydown', this._onFullscreenKey, true);
+    if (this._onFullscreenChange) document.removeEventListener('fullscreenchange', this._onFullscreenChange);
+    this._onFullscreenChange = () => {
+      if (!refs || !refs.bFullscreen) return;
+      const on = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      refs.bFullscreen.setAttribute('aria-pressed', on ? 'true' : 'false');
+      refs.bFullscreen.title = on ? 'Leave full screen (F11)' : 'Full screen (F11)';
+    };
+    document.addEventListener('fullscreenchange', this._onFullscreenChange);
     // The two quiet words first (Credits · Achievements), then the build string set apart at the
     // far end: a version jammed against the links read as one run-on line ("BETA.1 · CREDITS").
     const bCredits = el('button', 'dp-menu__item dp-menu__item--fine', 'Credits');
@@ -682,7 +739,7 @@ export const mainMenuScreen = {
     rootEl.appendChild(version);
 
     refs = {
-      root: rootEl, backdrop, title, stage, aside, list, version, versionText, bCredits, bAchievements, saveSummary, status,
+      root: rootEl, backdrop, title, stage, aside, list, version, versionText, bCredits, bAchievements, bFullscreen, saveSummary, status,
       bNew, bContinue, bSwarm, bSwarmSetup, bLoad, bSettings, bSandbox, bQuit, bArchive, bCircuits, bHelp, bPhysics,
       titleContinueFailure: null,
       buttons: [bContinue, bSwarm, bSwarmSetup, bNew, bLoad, bHelp, bArchive, bCircuits, bPhysics, bSettings, bSandbox, bQuit].filter(Boolean),
@@ -1101,6 +1158,10 @@ export const mainMenuScreen = {
     this._onArrowKey = null;
     if (this._glossDetach) { this._glossDetach(); this._glossDetach = null; }
     this._glossAwake = null;
+    if (this._onFullscreenKey && typeof window !== 'undefined') window.removeEventListener('keydown', this._onFullscreenKey, true);
+    this._onFullscreenKey = null;
+    if (this._onFullscreenChange && typeof document !== 'undefined') document.removeEventListener('fullscreenchange', this._onFullscreenChange);
+    this._onFullscreenChange = null;
     for (const off of this._offBus || []) { try { off(); } catch (_) {} }
     this._offBus = [];
     refs = null;

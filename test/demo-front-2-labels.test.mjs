@@ -2,21 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { loadingKeyCapTokens } from '../src/ui/loadingPresenter.js';
 import {
   playerFacingContractTitle,
   playerFacingObjectiveSummary,
 } from '../src/ui/sim/missionRecap.js';
 import { pauseStatusLines } from '../src/ui/screens/pause.js';
 import { slotObjectiveSummary } from '../src/ui/screens/saveLoad.js';
-
-test('Line keys paint two chips with a slash, not a third "/" key', () => {
-  assert.deepEqual(loadingKeyCapTokens('F / RMB'), [
-    { kind: 'kbd', text: 'F' },
-    { kind: 'sep', text: '/' },
-    { kind: 'kbd', text: 'RMB' },
-  ]);
-});
 
 test('Pause names the 47-A job, not the filing title', () => {
   const mission = {

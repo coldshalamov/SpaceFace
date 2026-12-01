@@ -113,6 +113,8 @@ const {
   mineScreenPresence,
   mineTileHardness,
   resolveMineAudioIntent,
+  TITLE_MUSIC_SCALE,
+  TITLE_MUSIC_SCREENS,
 } = await import('../src/audio/audioSystem.js');
 const { createBus } = await import('../src/core/eventBus.js');
 const { materialHardness } = await import('../src/systems/drill.js');
@@ -221,10 +223,11 @@ function busSnapshot(rt) {
 // §1 — pause-path parity across the REAL pausing set (pure policy)
 // ===========================================================================
 section('§1 pause policy: every non-drill pausing screen keeps the legacy rule', () => {
-  const LEGACY = { presence: 'none', mineActive: false, bedActive: false, bedDuck: 0, musicSilenced: true, cuesOwnedByMine: false };
+  const LEGACY = { presence: 'none', mineActive: false, bedActive: false, bedDuck: 0, musicSilenced: true, musicScale: 1, cuesOwnedByMine: false };
   let checked = 0;
   for (const id of PAUSING_SCREENS) {
     if (id === MINE_SCREEN_ID) continue;
+    if (id === 'mainMenu') continue; // WEB-FIRST-RUN-1: the title is the one voiced pause screen
     const got = resolveMineAudioIntent({ screenStack: [id], paused: true, muted: false });
     assert.deepEqual(got, LEGACY, `pausing screen "${id}" must behave exactly as before`);
     // and unpaused (a live overlay that somehow lands here) must not silence music either
@@ -236,8 +239,25 @@ section('§1 pause policy: every non-drill pausing screen keeps the legacy rule'
   assert.ok(checked >= 11, `expected to cover the whole pausing set, covered ${checked}`);
   // Flight: nothing changes at all.
   assert.deepEqual(resolveMineAudioIntent({ screenStack: [], paused: false, muted: false }), {
-    presence: 'none', mineActive: false, bedActive: false, bedDuck: 0, musicSilenced: false, cuesOwnedByMine: false,
+    presence: 'none', mineActive: false, bedActive: false, bedDuck: 0, musicSilenced: false, musicScale: 1, cuesOwnedByMine: false,
   });
+});
+
+section('§1 pause policy: the front-of-house screens start the calm stem on the first gesture', () => {
+  const title = resolveMineAudioIntent({ screenStack: ['mainMenu'], paused: true, muted: false, titleScreen: true });
+  assert.equal(title.musicSilenced, false, 'the title is allowed a voice after the first click');
+  assert.equal(title.musicScale, TITLE_MUSIC_SCALE);
+  assert.equal(title.bedActive, false);
+  // A door's setup screen is still front of house; the score continues while a stranger picks a ship.
+  for (const id of ['mainMenu', 'crucible', 'newGame']) assert.ok(TITLE_MUSIC_SCREENS.has(id), `${id} keeps the front-of-house voice`);
+  for (const id of ['pause', 'settings', 'help', 'drill']) assert.equal(TITLE_MUSIC_SCREENS.has(id), false, `${id} keeps the old silence`);
+  // A modal over the title (settings, first-light ask) is not the title: it keeps the old silence.
+  const modal = resolveMineAudioIntent({ screenStack: ['mainMenu', 'settings'], paused: true, muted: false });
+  assert.equal(modal.musicSilenced, true);
+  // Muted stays hard silence, title included.
+  const muted = resolveMineAudioIntent({ screenStack: ['mainMenu'], paused: true, muted: true, titleScreen: true });
+  assert.equal(muted.musicSilenced, true);
+  assert.equal(muted.musicScale, 1);
 });
 
 section('§1 pause policy: screen `drill` raises the bed and keeps the score out', () => {
@@ -271,7 +291,7 @@ section('§1 pause policy: screen `drill` raises the bed and keeps the score out
 // ===========================================================================
 // §2 — the same rule, on the live graph
 // ===========================================================================
-section('§2 live graph: the mine bus is the ONLY bus that differs from a plain pause', () => {
+section('§2 live graph: every pausing screen except the title matches a plain pause', () => {
   // Reference = the legacy situation: paused, and the stack is something the mine code cannot
   // possibly care about. The new code reads nothing but the stack, so an identical vector here is
   // proof that flight/menu audio is untouched.
@@ -285,6 +305,7 @@ section('§2 live graph: the mine bus is the ONLY bus that differs from a plain 
 
   for (const id of PAUSING_SCREENS) {
     if (id === MINE_SCREEN_ID) continue;
+    if (TITLE_MUSIC_SCREENS.has(id)) continue; // WEB-FIRST-RUN-1: front of house has a voice
     const h = boot([id]);
     h.bus.emit('sim:pause', {});
     advance(h, 1.2);
@@ -293,6 +314,17 @@ section('§2 live graph: the mine bus is the ONLY bus that differs from a plain 
     assert.equal(h.rt._mineGrind, null, `"${id}" must not build a mine grind`);
     assert.equal(audio._mineOwnsEar(), false, `"${id}" must not take the mine's ear`);
   }
+
+  // The title is the deliberate exception: after the first gesture its calm stem is audible,
+  // quietlier than flight, and no mine graph exists.
+  const title = boot(['mainMenu']);
+  title.bus.emit('sim:pause', {});
+  advance(title, 1.2);
+  const titleSnap = busSnapshot(title.rt);
+  assert.ok(titleSnap.music > 0, `the title must start the calm stem on the first gesture, got ${titleSnap.music}`);
+  assert.ok(titleSnap.music < 0.01, `the title stem stays a bed, got ${titleSnap.music}`);
+  assert.equal(title.rt._mineBed, null, 'the title never builds a mine bed');
+  assert.equal(title.rt._mineGrind, null, 'the title never builds a mine grind');
 });
 
 section('§2 live graph: screen `drill` gets an audible bed while the sim is paused', () => {

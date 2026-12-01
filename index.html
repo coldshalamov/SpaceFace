@@ -1719,8 +1719,88 @@
   <link rel="modulepreload" fetchpriority="low" href="./vendor/addons/utils/BufferGeometryUtils.js" />
   <link rel="modulepreload" fetchpriority="low" href="./vendor/three.core.js" />
   <!-- modulepreload:registry:end -->
+  <!-- WEB-FIRST-RUN-1: one plain page instead of a crash. The gate below runs before the game
+       shell and paints this page in the browser's own text; the heavy module graph never starts. -->
+  <style>
+    #sf-refusal-page { display: none; }
+    html.sf-refused, html.sf-refused body { min-height: 100%; margin: 0; background: #080a0c; color: #f4f2ec; }
+    html.sf-refused body > *:not(#sf-refusal-page) { display: none !important; }
+    html.sf-refused #sf-refusal-page {
+      display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+      min-height: 100vh; min-height: 100dvh; padding: 32px 24px;
+      font-family: "Instrument Sans", system-ui, sans-serif;
+    }
+    .sf-refusal__card { max-width: 46ch; }
+    .sf-refusal__mark { margin: 0 0 22px; font: 700 13px/1 "Archivo", system-ui, sans-serif; letter-spacing: .22em; color: rgb(236 230 216 / .66); }
+    .sf-refusal__text { margin: 0; font-size: clamp(18px, 2.4vw, 24px); line-height: 1.4; color: #f4f2ec; }
+    .sf-refusal__retry { display: inline-block; margin-top: 22px; font-size: 15px; line-height: 1.4; color: #ffd98c; text-underline-offset: 3px; }
+    .sf-refusal__retry:focus-visible { outline: 2px solid #ffd98c; outline-offset: 4px; }
+  </style>
 </head>
 <body class="sf-boot-open">
+  <script>
+    // The one gate a stranger meets when this browser cannot run the game. It runs before any
+    // game markup, so the page is plain text even on a phone that would stall on the graphics
+    // path. `?tryAnyway=1` is the deliberate override on the graphics page only.
+    (function () {
+      try {
+        if (new URLSearchParams(location.search).get('tryAnyway') === '1') return;
+        // MOBILE-1 owns the phone path. When its first slice lands, flip this one constant to true
+        // (its receipt is the proof); phones then walk the same gate as a computer browser.
+        var PHONE_PLAYABLE = false;
+        var ua = String(navigator.userAgent || '');
+        var screenW = Number(window.screen && window.screen.width) || 0;
+        var screenH = Number(window.screen && window.screen.height) || 0;
+        var smallScreen = screenW > 0 && screenH > 0 && Math.min(screenW, screenH) <= 600;
+        var mobile = (navigator.userAgentData && navigator.userAgentData.mobile === true)
+          || /iphone|ipod|android/i.test(ua)
+          || (/ipad/i.test(ua))
+          || (smallScreen && Number(navigator.maxTouchPoints) > 1 && window.matchMedia
+            && window.matchMedia('(pointer: coarse)').matches);
+        var kind = null;
+        if (mobile && !PHONE_PLAYABLE && window.__SF_PHONE_PLAYABLE__ !== true) {
+          kind = 'phone';
+        } else {
+          var gl = null;
+          try {
+            var canvas = document.createElement('canvas');
+            gl = canvas.getContext('webgl2');
+            var lose = gl && gl.getExtension && gl.getExtension('WEBGL_lose_context');
+            if (lose) lose.loseContext();
+          } catch (e) { gl = null; }
+          if (!gl) kind = 'graphics';
+          else if (window.crossOriginIsolated === false) kind = 'headers';
+        }
+        if (!kind) return;
+        window.__SF_REFUSAL__ = { kind: kind };
+        document.documentElement.classList.add('sf-refused');
+        var page = document.createElement('div');
+        page.id = 'sf-refusal-page';
+        page.setAttribute('role', 'main');
+        var card = document.createElement('div');
+        card.className = 'sf-refusal__card';
+        var mark = document.createElement('p');
+        mark.className = 'sf-refusal__mark';
+        mark.textContent = 'SPACEFACE';
+        var text = document.createElement('p');
+        text.className = 'sf-refusal__text';
+        text.textContent = kind === 'phone'
+          ? 'SpaceFace needs a keyboard and mouse for now. Open this link on a computer.'
+          : 'SpaceFace needs a computer browser with graphics acceleration: Chrome, Edge or Firefox.';
+        card.appendChild(mark);
+        card.appendChild(text);
+        if (kind !== 'phone') {
+          var retry = document.createElement('a');
+          retry.className = 'sf-refusal__retry';
+          retry.href = '?tryAnyway=1';
+          retry.textContent = 'Try anyway';
+          card.appendChild(retry);
+        }
+        page.appendChild(card);
+        document.body.appendChild(page);
+      } catch (e) { /* a gate that cannot read the browser leaves the ordinary boot alone */ }
+    })();
+  </script>
   <canvas id="gl-canvas"></canvas>
   <div id="ui-root">
     <div id="hud">
@@ -1778,7 +1858,7 @@
             var reduced = root.classList.contains('sf-reduce-motion')
               || root.classList.contains('sf-reduce-flash')
               || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-            if (!video || reduced) return;
+            if (window.__SF_REFUSAL__ || !video || reduced) return;
             var source = video.querySelector('source');
             var href = source && source.getAttribute('src');
             if (!href || !window.fetch) return;
@@ -1825,7 +1905,24 @@
           <span class="boot-progress"><span data-loading-progress></span></span>
           <span class="boot-progress-pct" data-loading-pct>0%</span>
         </div>
+        <span class="boot-bytes" data-loading-bytes aria-hidden="true"></span>
       </div>
+      <!-- WEB-FIRST-RUN-1: the card is painted here from parse time so a slow first module never
+           leaves a stranger with an empty loading screen. loadingFlightCard.js rewrites the rows
+           from the live binding map as soon as the presenter mounts; the words are the packet's. -->
+      <aside class="boot-flt" data-boot-teach aria-label="Flight controls">
+        <p class="boot-flt__title">Flight controls</p>
+        <ul class="boot-flt__list">
+          <li class="boot-flt__row"><span class="boot-flt__verb">Fly</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">W A S D</span></li>
+          <li class="boot-flt__row"><span class="boot-flt__verb">Aim</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">Mouse</span></li>
+          <li class="boot-flt__row"><span class="boot-flt__verb">Fire</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">Left mouse</span></li>
+          <li class="boot-flt__row"><span class="boot-flt__verb">The Line</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">Right mouse or F · tap to latch, tap to throw, hold to reel</span></li>
+          <li class="boot-flt__row"><span class="boot-flt__verb">Powers</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">1 Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow</span></li>
+          <li class="boot-flt__row"><span class="boot-flt__verb">Boost</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">Shift</span></li>
+          <li class="boot-flt__row"><span class="boot-flt__verb">Pause</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">Esc</span></li>
+        </ul>
+        <p class="boot-flt__foot">Best with mouse and keyboard, full screen.</p>
+      </aside>
     </div>
   </div>
   <script>

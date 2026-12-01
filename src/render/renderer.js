@@ -460,6 +460,9 @@ import {
   detectGpu,
   shouldSuggestIntegratedPreset,
   applyAutoQualityPreset,
+  autoWebQualityPresetForGpu,
+  isWebRuntimeHost,
+  matchingQualityPreset,
   DEFAULT_QUALITY_PRESET,
   dynResFloorForTier,
   qualityModeForVideo,
@@ -12693,16 +12696,41 @@ export const render = {
     // performance preset. The owner explicitly chose a stable picture over a spiky 60 on this
     // hardware. A Manual preset or any explicit video key is never overridden.
     //
+    // WEB-FIRST-RUN-1: a browser visitor is a stranger with an untouched profile, so the web
+    // route makes the same one-time choice for every GPU class (autoWebQualityPresetForGpu:
+    // Low for integrated or software, Balanced for an unknown/hidden renderer, High for a
+    // discrete card). Electron keeps the established policy above. Both paths write the preset
+    // once and never look at frame time again; Settings → Video shows and changes it.
+    //
     // DEMO-SWARM-UX-2: this used to announce itself with a toast 1.6 s later — which landed on
     // the first fight beat when the arena rebuilt the renderer. Settings → Video now carries the
     // fact (a standing note), so the fight is never interrupted by a system-settings message.
-    const integratedVideo = state.settings && state.settings.video;
-    if (gpu && gpu.tier === 'integrated' && qualityModeForVideo(integratedVideo) === 'auto'
-        && !this._integratedAutoApplied) {
-      this._integratedAutoApplied = true;
-      applyAutoQualityPreset(state.settings, 'low');
-      try { bus.emit('settings:changed', { section: 'video', key: null }); } catch (_) { /* live apply is best-effort */ }
-    } else if (shouldSuggestIntegratedPreset(gpu, state.settings && state.settings.video) && !this._integratedPresetSuggested) {
+    const autoVideo = state.settings && state.settings.video;
+    const webRuntime = isWebRuntimeHost();
+    const autoPreset = webRuntime
+      ? autoWebQualityPresetForGpu(gpu)
+      : (gpu && (gpu.tier === 'integrated' || gpu.tier === 'software') ? 'low' : null);
+    const autoMatches = autoPreset ? matchingQualityPreset(autoVideo) : null;
+    if (autoPreset && qualityModeForVideo(autoVideo) === 'auto' && !this._bootQualityApplied) {
+      this._bootQualityApplied = true;
+      // A hand-tweaked Automatic picture (no preset matches exactly) is the player's, never ours
+      // to re-pin on a renderer rebuild. A matching preset is the boot choice; move it when this
+      // GPU class resolves to a different one.
+      const applied = autoMatches === null ? null : applyAutoQualityPreset(state.settings, autoPreset);
+      if (webRuntime) {
+        try {
+          const root = globalThis.document && globalThis.document.documentElement;
+          if (root && root.dataset) {
+            root.dataset.sfQualityPreset = autoPreset;
+            root.dataset.sfQualitySource = autoMatches === null ? 'web-player' : 'web-gpu';
+            root.dataset.sfQualityRenderer = String(gpu && gpu.renderer || 'unknown');
+          }
+        } catch (_) { /* the dataset is a display fact; never a boot gate */ }
+      }
+      if (applied) {
+        try { bus.emit('settings:changed', { section: 'video', key: null }); } catch (_) { /* live apply is best-effort */ }
+      }
+    } else if (shouldSuggestIntegratedPreset(gpu, autoVideo) && !this._integratedPresetSuggested) {
       // The preset is never auto-applied when the player has made a Manual choice; the suggestion
       // is a Settings → Video note for the same reason the applied preset is.
       this._integratedPresetSuggested = true;

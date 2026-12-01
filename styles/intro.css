@@ -145,6 +145,18 @@
   margin-top: 14px;
   width: min(56vw, 380px);
 }
+/* WEB-FIRST-RUN-1: real bytes this page has received, not a timer. The counted stage work drives
+   the bar; this is the receipt beside it, and it is only shown on the cold boot. */
+.boot-bytes {
+  margin-top: 6px;
+  min-height: 1.2em;
+  font: 500 11px/1.3 "Spline Sans Mono", ui-monospace, monospace;
+  letter-spacing: .04em;
+  font-variant-numeric: tabular-nums;
+  color: rgb(236 230 216 / .45);
+}
+.boot-bytes:empty { display: none; }
+#boot-overlay#boot-overlay[data-loading-scene] .boot-bytes { display: none; }
 .boot-progress {
   flex: 1;
   height: 2px;
@@ -584,32 +596,29 @@ html.sf-reduce-motion .boot-dest__art.is-ready { animation:none; transform:none;
 #boot-overlay#boot-overlay[data-loading-scene] .boot-progress-pct {
   display:block; position:static; inset:auto; transform:none; min-width:40px; text-align:right; font:600 13px/1 "Instrument Sans", system-ui, sans-serif;
   font-variant-numeric:tabular-nums; letter-spacing:.02em; color:rgb(236 230 216 / .86); text-shadow:none; }
-/* the one controls card: lower right */
-.boot-dest__keys {
+/* The one teaching card: every loading screen (cold boot and launch), lower right. Its words and
+   live keys are WEB-FIRST-RUN-1's card; the shell only seats it away from the name and progress. */
+.boot-flt {
   position:absolute; right:48px; bottom:clamp(40px, 8vh, 72px); z-index:2; box-sizing:border-box;
-  min-width:256px; padding:16px 20px; border-radius:8px;
-  background:rgb(20 20 22 / .92); border:1px solid rgb(242 240 234 / .14); box-shadow:0 8px 24px rgb(0 0 0 / .4); }
-.boot-dest__keys-title { margin:0 0 12px; font:600 13px/1.2 "Instrument Sans", system-ui, sans-serif; letter-spacing:0;
+  width:min(438px, calc(100vw - 96px)); padding:18px 22px 16px; border-radius:8px;
+  background:rgb(20 20 22 / .92); border:1px solid rgb(242 240 234 / .14); box-shadow:0 8px 24px rgb(0 0 0 / .4);
+  pointer-events:none; }
+.boot-flt__title { margin:0 0 12px; font:600 13px/1.2 "Instrument Sans", system-ui, sans-serif; letter-spacing:0;
   text-transform:none; color:rgb(236 230 216 / .7); }
-.boot-dest__keys-list { display:grid; grid-template-columns:auto 1fr; gap:8px 16px; align-items:center; margin:0; padding:0; list-style:none; }
-.boot-dest__key { display:contents; }
-.boot-dest__caps { display:flex; gap:4px; align-items:center; }
-.boot-dest__caps-sep {
-  display:inline-flex; align-items:center; padding:0 2px;
-  font:500 12px/1 "Instrument Sans", system-ui, sans-serif;
-  color:rgb(236 230 216 / .7); }
-.boot-dest__caps kbd {
-  display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; min-width:24px; height:24px; padding:0 6px;
-  font:500 12px/1 "Spline Sans Mono", ui-monospace, monospace; color:rgb(248 244 234);
-  background:rgb(236 230 216 / .07); border:1px solid rgb(236 230 216 / .28); border-radius:5px; }
-.boot-dest__verb { font:500 14px/1.3 "Instrument Sans", system-ui, sans-serif; color:rgb(236 230 216 / .92); }
+.boot-flt__list { display:grid; grid-template-columns:auto auto minmax(0, 1fr); gap:7px 6px; align-items:baseline; margin:0; padding:0; list-style:none; }
+.boot-flt__row { display:contents; }
+.boot-flt__verb { font:500 13px/1.35 "Instrument Sans", system-ui, sans-serif; color:rgb(236 230 216 / .92); white-space:nowrap; }
+.boot-flt__dash { font:500 13px/1.35 "Instrument Sans", system-ui, sans-serif; color:rgb(236 230 216 / .45); }
+.boot-flt__keys { font:500 13px/1.35 "Spline Sans Mono", ui-monospace, monospace; color:rgb(248 244 234); overflow-wrap:anywhere; }
+.boot-flt__foot { margin:12px 0 0; padding-top:10px; border-top:1px solid rgb(236 230 216 / .12);
+  font:500 12px/1.4 "Instrument Sans", system-ui, sans-serif; color:rgb(236 230 216 / .6); }
 /* a touch phone has its own controls, and a narrow screen has no room for the card beside the name */
-:root[data-sf-mobile="1"] .boot-dest__keys { display:none; }
+:root[data-sf-mobile="1"] .boot-flt { display:none; }
 @media (max-width:820px) {
-  .boot-dest__keys { display:none; }
+  .boot-flt { display:none; }
   #boot-overlay#boot-overlay[data-loading-scene] .boot-lockup { left:24px; width:calc(100vw - 48px); bottom:40px; }
 }
 @media (max-height:560px) {
-  .boot-dest__keys { bottom:24px; padding:12px 16px; }
+  .boot-flt { bottom:24px; padding:12px 16px; }
   #boot-overlay#boot-overlay[data-loading-scene] .boot-lockup { bottom:24px; }
 }

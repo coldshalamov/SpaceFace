@@ -30,9 +30,10 @@
 //  * build-bundle.mjs publishes only to build/web (lock + atomic swap + path guards, Vercel-critical), so the
 //    default mode builds THERE and serves it in place; evidence (report.json and screenshots) goes to
 //    .devshots/retail-boot/ (ignored). Nothing here edits or redirects the builder.
-//  * A tiny static server, not scripts/lib/gameServer.cjs: that server adds COOP/COEP cross-origin isolation,
-//    dev diagnostics and a player store, which the retail route does not have (vercel.json sets none of them).
-//    Using it would boot the page down a different code path than a player gets. Plain files + Range + MIME only.
+//  * A tiny static server, not scripts/lib/gameServer.cjs: that server adds dev diagnostics and a
+//    player store, which the retail route does not have. The server still sends vercel.json's exact
+//    COOP/COEP pair, because the web entry is gated on crossOriginIsolated and this gate exists to
+//    boot the route a player actually receives.
 //  * Software GL is forced (SwiftShader) so a green run on a GPU workstation means the same as a green run on
 //    a CI runner. Recent Chromium no longer falls back to SwiftShader silently, hence --enable-unsafe-swiftshader.
 //  * Do NOT set VERCEL_URL when running this: it would pin chunk URLs to /_releases/<deployment>/ (see
@@ -220,6 +221,10 @@ export function createStaticServer(root) {
       const { size } = await stat(file);
       const headers = {
         'Content-Type': mimeTypeFor(file), 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store',
+        // vercel.json's isolation pair: the retail entry is gated on crossOriginIsolated, so a
+        // local server without these headers is not the route a player gets.
+        'Cross-Origin-Opener-Policy': 'same-origin',
+        'Cross-Origin-Embedder-Policy': 'credentialless',
       };
       const range = parseRange(req.headers.range, size);
       if (range === 'bad') {

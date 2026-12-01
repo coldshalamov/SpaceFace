@@ -10,6 +10,40 @@ import {
 
 bootMark('boot-entry-evaluated');
 
+/** The cold boot's real byte receipt: every resource this page has actually received, summed
+ *  from the browser's own timing entries. It never drives the bar (the counted stage work does);
+ *  it is the honest number beside it, and it stops when the veil lifts. */
+function trackBootBytes(doc, win) {
+  if (!doc || !win || typeof win.PerformanceObserver !== 'function') return;
+  const el = doc.querySelector?.('[data-loading-bytes]');
+  const overlay = doc.getElementById?.('boot-overlay');
+  if (!el || !overlay) return;
+  const seen = new Set();
+  let total = 0;
+  const paint = () => { el.textContent = total > 0 ? `${(total / 1048576).toFixed(1)} MB loaded` : ''; };
+  const add = (entries) => {
+    for (const entry of entries || []) {
+      if (!entry || seen.has(entry.name)) continue;
+      seen.add(entry.name);
+      const bytes = Number(entry.transferSize) || Number(entry.encodedBodySize) || 0;
+      if (bytes > 0) total += bytes;
+    }
+    paint();
+  };
+  const observer = new win.PerformanceObserver((list) => add(list.getEntries()));
+  try { observer.observe({ type: 'resource', buffered: true }); } catch (_) { return; }
+  add(win.performance?.getEntriesByType?.('resource'));
+  if (typeof win.MutationObserver === 'function') {
+    const stop = () => {
+      if (!overlay.classList.contains('hidden')) return;
+      try { observer.disconnect(); } catch (_) { /* already gone */ }
+      try { watch.disconnect(); } catch (_) { /* already gone */ }
+    };
+    const watch = new win.MutationObserver(stop);
+    watch.observe(overlay, { attributes: true, attributeFilter: ['class'] });
+  }
+}
+
 function sessionStore() {
   try { return window.sessionStorage; } catch { return null; }
 }
@@ -65,6 +99,10 @@ function armBootFilmSkip(overlay, artwork) {
 }
 
 async function start() {
+  // WEB-FIRST-RUN-1: the inline gate has already painted the one plain refusal page. Do not fetch
+  // the game graph behind it (the graph is a dynamic import, so returning here keeps the phone or
+  // the no-WebGL2 browser on the text page instead of downloading and parsing 39 MB for nothing).
+  if (typeof window !== 'undefined' && window.__SF_REFUSAL__) return;
   const overlay = document.getElementById('boot-overlay');
   watchBootVeil(overlay);
   let ring = null, artwork = null;
@@ -75,6 +113,7 @@ async function start() {
     ring = getSharedLoadingDriver(document, window);
     ring.report({ id: 'boot-modules', progress: .01, ceiling: .14, label: 'Loading flight systems' });
     ring.start();
+    trackBootBytes(document, window);
     bootMark('boot-instrument-mounted');
   } catch (error) { console.warn('[boot] progress instrument unavailable', error); }
   try {

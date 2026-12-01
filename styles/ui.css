@@ -3390,3 +3390,14 @@ html.sf-reduce-motion .sf-speaker.sf-speaker--out { transition: none; }
   .sf-speaker { width: min(300px, calc(100vw - 24px)); gap: 9px; padding: 7px 10px 7px 8px; }
   .sf-speaker__face { width: 44px; height: 44px; } .sf-speaker__line { font-size: 13px; } }
 @media (forced-colors: active) { .sf-speaker { border-color: CanvasText; background: Canvas; color: CanvasText; } }
+
+/* WEB-FIRST-RUN-1: the title's Full screen word. The word stays the verb; the browser's own F11
+   hint sits beside it as a small keycap, never as a second button. */
+.of-title-fs { display:inline-flex; align-items:center; gap:8px; }
+.of-title-fs__key {
+  display:inline-flex; align-items:center; justify-content:center; min-width:26px; height:18px; padding:0 5px; margin-left:8px;
+  font:600 12px/1 var(--dp-face-numeral, "Space Grotesk", sans-serif); letter-spacing:.08em;
+  color:rgb(236 230 216 / .62); background:rgb(236 230 216 / .06); box-shadow:none;
+  border:1px solid rgb(236 230 216 / .22); border-radius:3px; }
+.of-title-fs[aria-pressed="true"] .of-title-fs__key { color:var(--dp-lamp, #f2b950); border-color:rgb(242 185 80 / .5); }
+
