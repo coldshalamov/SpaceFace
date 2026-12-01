@@ -195,6 +195,9 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'loading', screen: 'bootOverlay', backdrop: 'title' },
   { id: 'loading-swarm', screen: 'bootOverlay', backdrop: 'title', loading: 'swarm' },
   { id: 'loading-adventure', screen: 'bootOverlay', backdrop: 'title', loading: 'adventure' },
+  // The late load's counted pass: `Lighting the scene` with the texture upload complete, where the
+  // shell used to print a finished count beside a 90 % bar (POLISH-2 / FRAME-QA-2 row 3).
+  { id: 'loading-counted', screen: 'bootOverlay', backdrop: 'title', loading: 'adventure', counted: true },
   { id: 'loading-boot', screen: 'bootOverlay', backdrop: 'title', loading: 'boot' },
   { id: 'automation', screen: 'automation', backdrop: 'shell', outposts: 'stocked' },
   { id: 'automation-outposts', screen: 'automation', backdrop: 'shell', outposts: 'stocked', focus: 'outposts' },

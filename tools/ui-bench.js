@@ -1063,6 +1063,22 @@ async function mountLoadingShot(shot = {}) {
     bus.emit('game:loadingProgress', { ...stage });
     await sleep(100);
   }
+  // POLISH-2: the counted pass a real load runs (`Uploading the textures — n of m`). The still is
+  // the state FRAME-QA-2 row 3 caught: the last texture landed while the bar held its stage share.
+  if (shot && shot.counted) {
+    const { beginBootWork } = await import('../src/core/bootWork.js');
+    bus.emit('game:loadingProgress', {
+      id: 'render-pipelines', progress: 0.86, ceiling: 0.90,
+      label: 'Lighting the scene', detail: '',
+    });
+    await sleep(120);
+    const work = beginBootWork(state.render, 'textures', 11);
+    for (let done = 1; done <= 11; done++) {
+      work.update(done);
+      await sleep(20);
+    }
+    await sleep(500);
+  }
   // The bar chases each stage through the presenter's easing; hold the shot until it has settled.
   await sleep(1500);
   state.mode = benchPriorMode;

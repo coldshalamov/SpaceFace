@@ -167,6 +167,17 @@ const WORK_KIND_WORDS = Object.freeze({
   'first-draws': 'Warming the first look',
   meshes: 'Building the arena',
 });
+// POLISH-2: a finished pass is a verdict, never "11 of 11" under a bar still short of 100%. The
+// bar fills this stage's share and then waits for the next stage, so a completed fraction beside
+// it read as "done but not done" on every load (FRAME-QA-2 row 3). Same rule as the boot systems
+// count above: when the last unit lands, the line says so.
+const WORK_KIND_DONE_WORDS = Object.freeze({
+  geometry: 'The scenery is placed',
+  textures: 'The textures are in',
+  programs: 'The shaders are compiled',
+  'first-draws': 'The first look is ready',
+  meshes: 'The arena is built',
+});
 /** FIRST-PICTURE-1: warm-up milestones in player words. The cook ledger
  *  names its steps after the work it just finished (mesh staging, the
  *  sector cook, the pipeline drain, GPU residency) — the player reads
@@ -204,6 +215,7 @@ export function plainWorkDetail(receipt, work) {
   const done = Number(receipt.completed);
   const total = Number(receipt.total);
   if (Number.isFinite(done) && Number.isFinite(total) && total > 0) {
+    if (done >= total) return WORK_KIND_DONE_WORDS[receipt.kind] || 'Preparing the scene';
     return `${words} — ${done} of ${total}`;
   }
   return words;
@@ -655,7 +667,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
           const currentLine = String(detail.textContent || '');
           const workOwned = currentLine === 'Preparing the scene'
             || COOK_STEP_WORDS.some(([, wordsForStep]) => wordsForStep === currentLine)
-            || Object.values(WORK_KIND_WORDS).some((wordsForKind) => currentLine.startsWith(wordsForKind));
+            || Object.values(WORK_KIND_WORDS).some((wordsForKind) => currentLine.startsWith(wordsForKind))
+            || Object.values(WORK_KIND_DONE_WORDS).some((wordsForDone) => currentLine === wordsForDone);
           if (workOwned) detail.textContent = '';
         }
       }
