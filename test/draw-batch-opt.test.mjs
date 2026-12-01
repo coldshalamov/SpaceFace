@@ -261,17 +261,17 @@ test('syncAuthoredInstancePools keeps a pooled prop chunk resident and drawn acr
 test('Foundry deck shares one Lambert program when shadows are off on integrated GPUs', () => {
   const scene = new THREE.Scene();
   const set = createFoundrySet(scene, { gpu: { tier: 'integrated' }, shadows: false });
+  // The hall art pass instanced the plating and dropped the separate roller trim; the deck still
+  // owes the integrated tier ONE plain Lambert program across its steel and its grout.
   const plating = set.root.getObjectByName('Foundry steel plating');
-  const trim = set.root.getObjectByName('Foundry deck trim and rollers');
   const foundation = set.root.getObjectByName('Foundry deck foundation');
-  assert.ok(plating && trim && foundation);
-  assert.equal(plating.material, trim.material, 'floor plating and steel trim share one Lambert material when shadows are off');
+  assert.ok(plating && foundation);
   assert.equal(plating.material.isMeshLambertMaterial, true);
   assert.equal(typeof foundation.material.customProgramCacheKey, 'function');
   assert.equal(
     foundation.material.customProgramCacheKey(),
-    trim.material.customProgramCacheKey(),
-    'grout shares the plain Lambert program key with steel/floor when shadows are off',
+    plating.material.customProgramCacheKey(),
+    'grout shares the plain Lambert program key with steel when shadows are off',
   );
   set.dispose();
 });
