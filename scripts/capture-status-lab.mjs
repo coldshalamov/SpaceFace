@@ -21,7 +21,9 @@ const errors = [];
 const frames = [];
 const remaining = () => Math.max(1, DEADLINE_MS - (performance.now() - started));
 try {
-  browser = await chromium.launch({ headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  browser = await chromium.launch({ headless: true,
+    ...(process.env.SPACEFACE_CHROMIUM_PATH ? { executablePath: process.env.SPACEFACE_CHROMIUM_PATH } : {}),
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
   page.on('pageerror', error => errors.push(error.message));
   const first = resolveStatusLabPreset(STATUS_LAB_PRESETS[0]);
