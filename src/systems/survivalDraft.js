@@ -35,6 +35,7 @@ import {
   offerDraft,
   rerollPrice,
   swarmPurchasePrice,
+  swarmTierPrice,
   swarmSellPrice,
   fittingName,
 } from '../data/survivalDraft.js';
@@ -66,9 +67,11 @@ import {
   verbBuildFamily,
 } from '../data/runModifiers.js';
 import { WEAPONS } from '../data/weapons.js';
+import { BOMB_DEFS } from '../data/bombs.js';
 import { buildSlotList, fits, getDerivedStats } from './ships.js';
 import { swarmHullPrice } from '../data/swarmCatalog.js';
 import {
+  SWARM_BOMB_OFFERS,
   SWARM_CALLIN_CATALOG,
   SWARM_HULL_PATCH,
   SWARM_PACT_ONE_HULL,
@@ -346,6 +349,8 @@ export const survivalDraft = {
             ? 'Hull already sound'
           : entry.service === 'ordnance' && (entry._serviceCharges || 0) >= SWARM_ORDNANCE_RACK_MAX
             ? 'Rack already full'
+            : entry.service === 'payload' && entry._payloadBlocked
+              ? entry._payloadBlocked
             : entry.service === 'mystery' && entry._mysteryEmpty
               ? 'Nothing this hull can mount'
               : entry.service === 'pact' && entry._pactBound
@@ -1391,6 +1396,26 @@ export const survivalDraft = {
       price: ask(SWARM_ORDNANCE_PRICE), category: 'Service', slotLabel: 'Cargo',
       _serviceCharges: held,
     });
+    const rack = this.state?.bombs?.rack;
+    for (const entry of SWARM_BOMB_OFFERS) {
+      const def = BOMB_DEFS[entry.id];
+      const fittedIndex = rack?.cells?.findIndex((cell) => cell?.id === entry.id) ?? -1;
+      const socketIndex = fittedIndex >= 0 ? fittedIndex : (rack?.sockets || 0) - 1;
+      const cell = rack?.cells?.[socketIndex];
+      const full = cell?.id === entry.id && cell.count >= def.magazine;
+      const rackOwner = this.registry?.get?.('bombs');
+      extras.push({
+        id: entry.offerId, kind: SWARM_SERVICE_OFFER_KIND, service: 'payload',
+        payloadId: entry.id, payloadSocketIndex: socketIndex,
+        verb: entry.verb, name: entry.name, blurb: entry.blurb,
+        price: ask(swarmTierPrice(entry.tier)), category: 'Service',
+        slotLabel: cell && cell.id !== entry.id
+          ? `Bomb bay ${socketIndex + 1} · replaces ${BOMB_DEFS[cell.id]?.name || cell.id}`
+          : `Bomb bay ${socketIndex + 1} · full magazine`,
+        _payloadBlocked: socketIndex < 0 || !rackOwner?.grantSwarmPayloadMagazine
+          ? 'No bomb rack available' : full ? 'Magazine already full' : null,
+      });
+    }
     // SWARM-07 B7 (row 270) — the room-control legendaries ride the service counter, gated on
     // cleared waves like every other armory row. They are not fittings: no defId, no slotIndex,
     // no demo. Ownership is derived afresh from the run's own modifier ledger on every refresh —
@@ -1840,6 +1865,23 @@ export const survivalDraft = {
       }
       this._purchased.add(pending.id);
       this._notice = `${counted(added, 'impulse charge', 'impulse charges')} racked.`;
+      this._emit('run:shopPurchased', { wave: this._wave, offerId: pending.id, price: pending.price });
+      return;
+    }
+    if (pending.service === 'payload') {
+      const run = liveSurvivalRun(this.state);
+      const entry = SWARM_BOMB_OFFERS.find((row) => row.offerId === pending.id
+        && row.id === pending.payloadId);
+      const rackOwner = this.registry?.get?.('bombs');
+      if (!run || run.phase !== 'draft' || !isSwarmRuleset(run.ruleset) || !entry
+        || !rackOwner?.grantSwarmPayloadMagazine?.({
+          socketIndex: pending.payloadSocketIndex, payloadId: entry.id,
+        })) {
+        refund(`That payload could not be loaded. ${pending.price} cr refunded.`);
+        return;
+      }
+      this._purchased.add(pending.id);
+      this._notice = `${entry.name} loaded — a full magazine is ready.`;
       this._emit('run:shopPurchased', { wave: this._wave, offerId: pending.id, price: pending.price });
       return;
     }

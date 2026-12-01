@@ -7,7 +7,7 @@ Implement the requested deterministic fire, shock and cryo rules, Swarm flamethr
 - [ ] D3: Thrown fire
 - [ ] D4: Cryo puts out fire
 - [ ] D5: Shock from the Arc Coil
-- [ ] D6: Flamethrower and existing thermite in Swarm
+- [x] D6: Flamethrower and existing thermite in Swarm
 - [ ] D7: Fire Brazier
 - [ ] D8: Visuals and reviewed frames
 - [x] D9: Effects lab
@@ -29,7 +29,7 @@ The user brief takes precedence over `design/overhaul/31_WEAPONS_AND_STATUS.md`:
 
 ## What a player gets
 
-Burning bodies ignite nearby flammable matter through the existing status owner, with deterministic ordering, per-source cooldowns and a bounded spread rate. Further deliverables are tracked above.
+Burning bodies ignite nearby flammable matter through the existing status owner, with deterministic ordering, per-source cooldowns and a bounded spread rate. The Swarm draft/shop also offers the 220-WU flamethrower and the existing thermite payload. The standalone lab loads real ship models and effects without launching the game. Further deliverables are tracked above.
 
 ## D1 audit table
 
@@ -51,7 +51,17 @@ Baseline audited at `7e6ff3e57efc596f02a633e0ce0fc6079825c501`; source line numb
 
 ## D6 DPS table
 
-Pending definitions and calculation.
+Direct-fire comparison from the final weapon definitions; range is WU and cadence is shots/s.
+
+| Weapon | Damage/hit | Shots/s | Direct DPS | Effective range (WU) | DPS × range |
+|---|---:|---:|---:|---:|---:|
+| `wpn_autocannon_s` | 16 | 3 | 48 | 240 | 11,520 |
+| `wpn_flamethrower_s` | 5.5 thermal | 10 | 55 | 220 | 12,100 |
+| `wpn_pulse_laser_s` | 10 | 5.5 | 55 | 240 | 13,200 |
+
+The specified starting damage of 3 gives 6,600. Only the flamethrower's direct damage was adjusted, to 5.5, so its product falls strictly between the other two. Impulse is exactly `56 × 0.15 = 8.4`. Burning is separate: 4 thermal every 30 ticks gives 8 DPS per stack, up to 24 at three stacks. Burn duration/period/stack cap remain 120/30/3.
+
+The flamethrower shares Autocannon S's tier 1, 18-Scrap ask, wave availability and `number` draw classification; no explicit rarity field exists. Thermite remains two stacks/radius 104 and uses Frag's tier 1. The named `swarmMods.js` contains Forge/Tap modifiers, not a weapon/bomb pool; the live Swarm shelf and bomb-rack owners provide the actual paid equip route. Displaced rounds return to existing stock.
 
 ## Tests and commands run (with output summaries)
 
@@ -59,6 +69,9 @@ Pending definitions and calculation.
 - Master `npm run check:sim`: exit 0; deterministic, 20 repeats, 720 ticks and save/reload at tick 600.
 - D1 `npm run check:src-syntax`: exit 0; 3,737 modules parse clean.
 - D2 focused and existing seam-status tests: 15/15 passed. Boundary, cadence, cooldown, insertion order, six-spread rolling cap, immunity, recycled ids, loose bodies and existing burn numbers verified. D2 syntax: exit 0.
+- D2 collision-radius review: 10/10 focused tests passed, including authored rock colliders extending beyond the spatial hash's reference radius; syntax passed.
+- D6 root rerun: 12/12 focused/family tests passed. Builder checks also passed glyph presentation 7/7, bomb-rack economy 12/12, armory repair 7/7 and arsenal identity 5/5. The initial glyph export omission was corrected once and its regression passed.
+- The fight benchmark now supports the required named weapon loadout and status/cause observation; `--help` exits cleanly without starting a fight.
 - D9 `node --test test/pro-status-lab.test.mjs`: 3/3 passed. All eight presets, real import specifiers, 60 Hz times and 400-WU arc checked. Browser captures follow D8.
 
 ## check:sim sha256 (master vs branch)

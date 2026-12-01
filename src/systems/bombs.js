@@ -904,6 +904,26 @@ export const bombs = {
     return true;
   },
 
+  // The Swarm wallet has paid before this call. Keep the grant and the fit in the rack owner;
+  // displaced rounds return to the existing stock bag through the normal fitting operation.
+  grantSwarmPayloadMagazine({ socketIndex, payloadId } = {}) {
+    if (this._preparationInFlight || this.state?.run?.ruleset !== 'swarm'
+      || this.state.run.phase !== 'draft') return false;
+    const def = BOMB_DEFS[payloadId];
+    const rt = ensureRuntime(this.state), i = Number(socketIndex);
+    if (!def || !Number.isSafeInteger(i) || i < 0 || i >= rt.rack.sockets) return false;
+    const fitted = rt.rack.cells.find((cell) => cell?.id === payloadId);
+    const missing = Math.max(0, def.magazine - (fitted?.count || 0));
+    if (missing <= 0) return false;
+    const hadStock = Object.hasOwn(rt.stock, payloadId);
+    const stockBefore = rt.stock[payloadId] || 0;
+    rt.stock[payloadId] = stockBefore + missing;
+    if (this.fitPayload({ socketIndex: i, payloadId })) return true;
+    if (hadStock) rt.stock[payloadId] = stockBefore;
+    else delete rt.stock[payloadId];
+    return false;
+  },
+
   // Fit loads the socket's magazine from hangar stock. Fitting a payload already seated in
   // another socket consolidates its load here (one payload lives in one socket); the socket's
   // previous occupant returns its remaining units to stock.

@@ -25,6 +25,7 @@
 //   * Kind strings stay literal here so this file never imports survivalDraft (that file imports us).
 
 import { SWARM_RULESET } from './swarmMode.js';
+import { BOMB_DEFS } from './bombs.js';
 
 export const SWARM_DRAFT_SCHEMA_VERSION = 1;
 
@@ -32,6 +33,10 @@ export const SWARM_DRAFT_SCHEMA_VERSION = 1;
  * The trait pool. Verb-shape cards lead. Number cards stay at the tail so the audit can name them.
  */
 export const SWARM_DRAFT_OFFERS = Object.freeze([
+  {
+    id: 'flamethrower', defId: 'wpn_flamethrower_s', verb: 'Scorch', kind: 'number', shape: null,
+    blurb: 'Coat the close fight in fire, then turn away while the hulls keep burning.',
+  },
   {
     id: 'snarl', defId: 'wpn_snarl_s', verb: 'Web', kind: 'verb', shape: null,
     blurb: 'Hits stitch nearby enemies together. Their thrust fights their partners; a shove swings the knot.',
@@ -229,6 +234,15 @@ export const SWARM_DRAFT_OFFERS = Object.freeze([
 
 /** Every defId this pool can offer, for validators and tests. */
 export const SWARM_DRAFT_DEF_IDS = Object.freeze(SWARM_DRAFT_OFFERS.map((o) => o.defId));
+
+/** Drift payloads use the existing bomb rack; their shelf tier is independent of Adventure. */
+export const SWARM_BOMB_OFFERS = Object.freeze([
+  Object.freeze({
+    id: 'bomb_thermite', offerId: 'payload_bomb_thermite', tier: BOMB_DEFS.bomb_frag.unlockTier,
+    verb: 'Thermite', name: BOMB_DEFS.bomb_thermite.name,
+    blurb: 'Load a thermite magazine. Its hot splash leaves the caught hulls burning.',
+  }),
+]);
 
 // ── the room-control legendaries (build-map row 270) ───────────────────────────────────────────
 //

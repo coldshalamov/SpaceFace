@@ -1,7 +1,7 @@
 // src/data/gunFamilies.js – OVH-08a: the §3.1 gun-curve families as data.
 // Design authority: design/overhaul/03_COMBAT.md §3.1 (ruling R5: every gun trades damage for
 // kick; kick = momentum delivered per second of fire). Every weapon id in src/data/weapons.js is
-// mapped to one of the seven families by its stats and its own sentence; the bands are the §3.1
+// mapped to an authored family by its stats and its own sentence; the bands are the §3.1
 // "starting target vs a Wasp (16 t) at mid range" column as numbers, for a bench to measure
 // against (scripts/bench-gun-curve.mjs). This file is pure data — it tunes nothing.
 
@@ -12,9 +12,9 @@ import { INERTIAL_SHUNT_TUNING } from './combatDefs.js';
  * one screen is 126 WU") — one owner, no second number. */
 export const SCREEN_DEPTH_WU = INERTIAL_SHUNT_TUNING.screenDepthWu;
 
-/** The seven §3.1 families, in table order. */
+/** The §3.1 families, with D6's close-range flame family after thermal beams. */
 export const GUN_FAMILIES = Object.freeze([
-  'hose', 'pew', 'burn', 'needle', 'thump', 'boom', 'trick',
+  'hose', 'pew', 'burn', 'flame', 'needle', 'thump', 'boom', 'trick',
 ]);
 
 // Each band's `kick` clause names the metric the §3.1 sentence actually prices:
@@ -47,6 +47,14 @@ export const GUN_FAMILY_BANDS = Object.freeze({
     shotsToKill: null,
     kick: Object.freeze({ metric: 'displacementDepthPerS', min: null, max: 0.1 }),
     note: 'kills in ~1.5 s (±0.5 s); none — it melts (kick ceiling as Hose’s ~none)',
+  }),
+  flame: Object.freeze({
+    family: 'flame',
+    source: 'docs/pro-status-fire-pr.md D6',
+    ttk: null,
+    shotsToKill: null,
+    kick: null,
+    note: 'a short-range cone applies burning; direct DPS times range sits between the small autocannon and pulse laser',
   }),
   needle: Object.freeze({
     family: 'needle',
@@ -109,6 +117,9 @@ export const GUN_FAMILY_BY_WEAPON_ID = Object.freeze({
   wpn_incinerator_m: 'burn',       // fixed twin thermal conduit.
   wpn_heavy_beam_l: 'burn',        // siege-class continuous cut.
   unique_lighthouse_heavy_beam: 'burn', // the siege cut tuned hotter.
+
+  // ── Flame: close-range paint that leaves burning behind.
+  wpn_flamethrower_s: 'flame',
 
   // ── Needle: high damage per shot, through-and-pin.
   wpn_railgun_m: 'needle',         // the spinal penetrator: punches plates, staggers the rest.
@@ -192,6 +203,7 @@ export const GUN_FAMILY_LABELS = Object.freeze({
   hose: 'Stream',
   pew: 'Pulse',
   burn: 'Thermal',
+  flame: 'Flame',
   needle: 'Piercer',
   thump: 'Impact',
   boom: 'Ordnance',

@@ -144,6 +144,22 @@ export function isAnchoredOrbitShooter(state, entity) {
 const RAD = Math.PI / 180;
 const TWO_PI = Math.PI * 2;
 
+/** A circular hull intersects a finite cone, including its two sides and curved end. */
+export function weaponConeContainsBody(origin, dir, range, halfAngleDeg, body) {
+  if (!origin || !body?.pos || !(range > 0) || !(halfAngleDeg > 0)) return false;
+  const dx = body.pos.x - origin.x, dz = body.pos.z - origin.z;
+  const c = Math.cos(dir), s = Math.sin(dir);
+  const forward = dx * c + dz * s, side = Math.abs(-dx * s + dz * c);
+  const half = halfAngleDeg * RAD;
+  const distance = Math.hypot(forward, side);
+  const radius = Math.max(0, Number(body.physicsBody?.radius ?? body.radius) || 0);
+  const inAngle = Math.atan2(side, forward) <= half + 1e-12;
+  if (inAngle && distance <= range + radius) return true;
+  const edgeX = Math.cos(half), edgeZ = Math.sin(half);
+  const alongEdge = Math.max(0, Math.min(range, forward * edgeX + side * edgeZ));
+  return (forward - alongEdge * edgeX) ** 2 + (side - alongEdge * edgeZ) ** 2 <= radius ** 2 + 1e-12;
+}
+
 // CW-WPN (INV-21 item 4) — a real turret slew. A turret cradle carries its own world bearing,
 // converges on the firing solution at no more than this rate, and releases a round only when the
 // barrel is on that solution. A close, fast orbit out-turns a capital battery; a stationary hull
@@ -682,6 +698,7 @@ export const weapons = {
     this._attackMetrics = emptyAttackMetrics();
     this._attackLive = new Map();
     this._attackQueryScratch = [];
+    this._coneQueryScratch = [];
     this._weaponsQuiet = null;  // NPC-idle quiet latch
     this._momentumSinkImpulse = { x: 0, y: 0, z: 0 };
     this._shuntImpulseA = { x: 0, y: 0, z: 0 };
@@ -1962,7 +1979,9 @@ export const weapons = {
       turretSolution = bTgt && bTgt.pos ? this._arcadeMountAngle(e, w, bTgt, bSpeed) : e.rot;
       this._stepTurretBearing(e, w, def, turretSolution, dt);
     }
-    if ((w._cooldown || 0) > 0) return capLeft;
+    // A six-tick cone must not gain a seventh tick from 0.1 - six binary 1/60 steps.
+    // Other weapons retain their existing cadence exactly.
+    if ((w._cooldown || 0) > (def.coneHalfAngleDeg > 0 ? 1e-9 : 0)) return capLeft;
     if (this._releaseMomentumSinkIfReady(e, w, def, state)) return capLeft;
 
     const energyCost = w.energyCost != null ? w.energyCost : def.energyCost || 0;
@@ -2127,7 +2146,8 @@ export const weapons = {
     // consume missile lock so each missile needs a fresh lock
     if (isMissile && e.data.combat) { e.data.combat.lockProgress = 0; }
 
-    this._emitProjectileVolley(e, w, def, dir, tgt, isMissile, state, spec);
+    if (def.coneHalfAngleDeg > 0) this._emitWeaponCone(e, w, def, dir, state);
+    else this._emitProjectileVolley(e, w, def, dir, tgt, isMissile, state, spec);
 
     // RW-01: heavy single shots answer on the shooter. Full strength (player_maneuver provenance
     // bypasses the external-impulse nudge scale); a taut winch brace against a massive anchor
@@ -2156,6 +2176,39 @@ export const weapons = {
       _fireGunEmitDepth -= 1;
     }
     return capLeft;
+  },
+
+  _emitWeaponCone(e, w, def, dir, state) {
+    const origin = this._muzzle(e, w, dir);
+    const range = w.range != null ? w.range : def.range;
+    const bodies = queryPhysicalBodies(state, origin, range, this.helpers,
+      this._coneQueryScratch || (this._coneQueryScratch = []), {
+        excludeId: e.id,
+        contains: (body) => body.type !== 'projectile'
+          && weaponConeContainsBody(origin, dir, range, def.coneHalfAngleDeg, body),
+      });
+    bodies.sort((a, b) => typeof a.id === 'number' && typeof b.id === 'number'
+      ? a.id - b.id : String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0);
+    const kernel = getCombatKernel(this.ctx);
+    const damage = (w.dmg != null ? w.dmg : def.dmg)
+      * (e.id === state.playerId ? swarmChainDamageScale(state) : 1)
+      * swarmWeaponDamageScale(state, e, w.defId);
+    const knockScale = swarmWeaponImpulseScale(state, e, w.defId);
+    const packetView = knockScale !== 1
+      ? { ...w, impulsePerHit: (w.impulsePerHit ?? def.impulsePerHit) * knockScale } : w;
+    for (const body of bodies) {
+      const dx = body.pos.x - origin.x, dz = body.pos.z - origin.z;
+      const distance = Math.hypot(dx, dz) || 1;
+      const radius = Math.max(0, Number(body.physicsBody?.radius ?? body.radius) || 0);
+      const point = { x: body.pos.x - dx / distance * radius, z: body.pos.z - dz / distance * radius };
+      const packet = buildWeaponDamagePacket(packetView, def, damage, w.damageType || def.damageType, point);
+      packet.hit.approach = { x: dx / distance, z: dz / distance };
+      // Loose bodies can carry fire too. This narrowly opts this cone into the existing
+      // environment route; invulnerability and friendly-fire admission remain authoritative.
+      if (isEnvironmentalBody(body)) packet.flags = { ...packet.flags, allowAnyTarget: true };
+      kernel.routeDamage({ attackerId: e.id, targetId: body.id, packet,
+        origin: { kind: 'weapon', weaponId: w.defId, sourceEntityId: e.id } });
+    }
   },
 
   _releaseMomentumSinkIfReady(e, w, def, state) {

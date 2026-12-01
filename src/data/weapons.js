@@ -79,6 +79,18 @@ export const SHIPPED_WEAPONS = [
     npcProfile: { dmg: 14, rof: 2.2, dps: 31, armorPierce: 0.5, impulsePerHit: 28, heatPerShot: 9, heatDissip: 28 },
   },
   {
+    id: 'wpn_flamethrower_s', name: 'Flamethrower S', slotType: 'weapon', size: 'S', tier: 1, mass: 4, price: 5200,
+    sentence: 'A short-range fan of fire coats hulls and loose bodies. The burn stays after you turn away.',
+    // D6: direct DPS × range = 55 × 220 = 12100, between Autocannon S (11520)
+    // and Pulse Laser S (13200). Only direct damage moved from the requested 3 to 5.5.
+    dmg: 5.5, rof: 10, dps: 55, damageType: 'thermal', energyCost: 1.5,
+    projSpeed: 320, range: 220, tracking: 'fixed', spreadDeg: 0, coneHalfAngleDeg: 30,
+    heatPerShot: 7, heatMax: 100, heatDissip: 26, armorPierce: 0.65,
+    // Autocannon S authors 56 momentum per hit; the flame carries exactly 15 percent.
+    impulsePerHit: 8.4, tumbleTorque: 4, impulseProvenance: 'flamethrower_heat',
+    statuses: [{ id: 'status_burning', stacks: 1 }],
+  },
+  {
     id: 'wpn_flak_turret_s', name: 'Flak/PD Turret S', slotType: 'weapon', size: 'S', tier: 2, mass: 3, price: 11000,
     mount: 'turret',
     dmg: 4, rof: 8.0, dps: 32, damageType: 'kinetic', energyCost: 1,

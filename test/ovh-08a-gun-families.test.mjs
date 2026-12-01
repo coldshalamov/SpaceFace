@@ -26,7 +26,7 @@ import {
 } from '../scripts/bench-gun-curve.mjs';
 
 // OVH-08a (design/overhaul/03_COMBAT.md §3.1, ruling R5): the family table is data — every
-// weapon id maps to one of the seven families, every family carries its §3.1 band, and the
+// weapon id maps to an authored family, every family carries its band, and the
 // bench's pure helpers behave on fixed input. This test never boots the game.
 
 test('every weapon id in weapons.js maps to one §3.1 gun family', () => {
@@ -46,8 +46,8 @@ test('every weapon id in weapons.js maps to one §3.1 gun family', () => {
   assert.equal(GUN_FAMILY_BY_WEAPON_ID.wpn_concussion_cannon_m, 'thump');
 });
 
-test('every family has a band, and the §3.1 target numbers are pinned', () => {
-  assert.deepEqual(GUN_FAMILIES, ['hose', 'pew', 'burn', 'needle', 'thump', 'boom', 'trick']);
+test('every family including flame has a band, and the existing §3.1 target numbers stay pinned', () => {
+  assert.deepEqual(GUN_FAMILIES, ['hose', 'pew', 'burn', 'flame', 'needle', 'thump', 'boom', 'trick']);
   assert.equal(SCREEN_DEPTH_WU, 126, 'the screen depth is combatDefs\' 126 WU (FEEL_CONTRACT B3/B5 unit)');
   for (const family of GUN_FAMILIES) {
     const band = GUN_FAMILY_BANDS[family];

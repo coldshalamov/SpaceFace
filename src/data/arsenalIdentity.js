@@ -6,6 +6,7 @@ const rows = [
   ['wpn_pulse_laser_m', 'pulse-heavy', 'Heavier pulse bolts with a stronger shove. A steady aim beats spraying the room.'],
   ['unique_mirrorjaw_pulse', 'pulse-mirror', 'A fast pulse volley with a sharper follow-up. Keep pressure on a single opening.'],
   ['wpn_autocannon_s', 'slug', 'Armor-biting slugs kick light hulls sideways. Aim off-center to spoil their firing line.'],
+  ['wpn_flamethrower_s', 'flame', 'A short-range fan coats hulls and loose bodies in fire. The burn stays after you turn away.'],
   ['wpn_autocannon_m', 'slug-heavy', 'Heavy slugs bite armor and rock light ships. Work the recoil in measured bursts.'],
   ['unique_ironsong_ac', 'slug-ironsong', 'A tighter, faster heavy volley. Less bite per slug, more pressure between openings.'],
   ['wpn_flak_turret_s', 'flak', 'A tracking flak turret that also intercepts incoming missiles. Its firing arc leaves your rear exposed.'],
