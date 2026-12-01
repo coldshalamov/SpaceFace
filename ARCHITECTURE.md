@@ -264,6 +264,29 @@ mining → cargo → economy → automation → world → factions → missions 
   `entity:destroyed`/spawn are **deferred to the lifetime sweep** (entities are never
   spliced mid-step; mark `alive=false`, sweep at end).
 
+#### Spatial scope and dormant owner state
+
+`src/core/activityScheduler.js` declares one spatial scope per canonical registered owner:
+`global`, `sector`, `near-player`, or `entity-tier`. Unknown owners remain global. These declarations
+are independent of the existing mode/clock queues and do not alone suppress an update. The default
+near-player radius is 3000 WU; an owner with an existing authored radius passes that radius.
+Swarm bypasses spatial dormancy. Existing physics shelving keeps its S0–S4 vocabulary and ownership.
+
+Converted owners call the existing `worldActivityManager.js` authority from their ordinary slot.
+Its optional `world.systemActivity` bag records the dormant tick, processed tick, partial-record
+cursor, readiness and shared per-system replay budget. Closed-form reconstruction applies only to
+rules proven exact over the missing interval. Otherwise one replay unit executes one original
+record visit, under U = 0.10 times the measured busiest-sector median (including zero-work ticks).
+Fractional budgets are never rounded up. A waking partition stays unavailable to gameplay until
+its history reaches the live tick and its current rule commits. Presentation need not wait.
+The owner must retain targeted one-shot requests while unavailable and deliver them in order.
+
+The world save owner persists this optional bag with its own schema version and validates it before
+adoption. Missing old-save state remains absent; a new game clears it. This additive migration keeps
+the envelope version unchanged to preserve the owner's pinned replay-version contract. The bag
+never reuses physics-owned activity timestamps. See [SIM_WORK_COUNTERS](docs/SIM_WORK_COUNTERS.md)
+for the measured units, coverage and reconstruction limits.
+
 ### 2.4 `renderFrame(alpha, frameDt)` (`src/render/renderer.js`)
 ```
 renderFrame(alpha, frameDt):

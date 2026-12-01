@@ -1,51 +1,80 @@
 ## Summary
 
-Deterministic Adventure simulation dormancy and reconstruction, built on the existing activity scheduler and world activity authority.
+Extend the existing activity scheduler and world activity authority with deterministic Adventure system scopes, dormant cursors, exact reconstruction, and persisted progress.
 
-- [ ] S1: opt-in deterministic per-system work counters and baseline table
-- [ ] S2: system scope contract and tests
-- [ ] S3: dormancy, bounded reconstruction, and persisted progress
-- [ ] S4: convert up to six eligible systems in measured work order
-- [ ] S5: exact equivalence and save/reload coverage for every conversion
-- [ ] S6: matched counters and full acceptance suite
+- [x] S1: opt-in deterministic work counters, required 7200-tick 47a replay, production Adventure/Swarm baseline table
+- [x] S2: one scope declaration per canonical registered owner, global fallback, contract tests
+- [x] S3: dormant/waking authority, shared per-system replay budgets, optional saved progress, focused tests
+- [ ] S4: convert eligible systems in measured work order, at most six successful conversions
+- [ ] S5: per-conversion 3600-tick exact equivalence and dormant/mid-catch-up saves
+- [ ] S6: matched busy/empty/multi-sector counters and full acceptance suite
+
+Measured constraint: initially eligible sector/near-player owners account for 75,191 of 15,152,157 Adventure visits (0.4962%). Even removing all their work cannot meet 40% on this measured route. The largest remaining owners were audited and retained global/entity-tier because they perform physical, historical-observation, or coupled world work. No result is represented as meeting the target.
 
 ## What the player feels
 
-Pending implementation and verification.
+The infrastructure is implemented. Player-facing conversions and their validation are in progress; no completed speed improvement is claimed at this checkpoint.
 
 ## S1 counter table (before)
 
-Pending the 7200-tick Adventure route, any existing multi-sector route, busy/empty sector measurements, and Swarm baseline.
+Full sorted tables: [docs/SIM_WORK_COUNTERS.md](https://github.com/coldshalamov/SpaceFace/blob/pro/sim-dormancy/docs/SIM_WORK_COUNTERS.md). Machine-readable baseline: docs/SIM_WORK_COUNTERS_BASELINE.json.
+
+| Route | Ticks | Record visits/tick | Total visits |
+|---|---:|---:|---:|
+| Required 47a input tape | 7200 | 434.189 | 3,126,164 |
+| Production Adventure, Helios, seed 4242 | 720 | 21,044.662 | 15,152,157 |
+| Production Swarm 6, seed 73311 | 720 | 16,217.900 | 11,676,888 |
+
+The 47a CLI is a curated 14-owner runtime; the production baseline includes all 267 registered simulation owners, including explicit zero rows. Additional headless multi-sector and empty fixture baselines are in progress.
 
 ## Scope decisions
 
-Pending code audit. Undeclared systems remain global. The existing scheduler remains the only scheduler.
+297 canonical manifest declarations; aliases share one declaration. Unknown IDs stay global. Existing authored radii are preserved, otherwise R=3000 WU. Swarm bypasses spatial dormancy. Declarations alone do not suppress updates.
+
+Initially eligible order: asteroidSites, economy, massSignature, ambushSignatures, automation, crafting, fieldDepletion, pirateRumor. Counter table and source audit explain the high-work global owners. Input, flight, weapons, collisions, physics, clock, and save remain global. Existing entity-tier owners keep their S0–S4 authority.
 
 ## Conversions (each: closed-form or catch-up, U, equivalence result)
 
-Pending baseline selection. Catch-up U is 10% of each system's S1 median per-tick work in its busiest sector.
+In progress: asteroidSites and economy, in descending measured work order.
+
+For each currently eligible system, the busiest-sector median is 0 records/tick when zero-work ticks are included. Thus U = 0.10 × 0 = 0. Positive-work replay is unavailable for these candidates. No rounding up or nonzero-tick-only median is used.
+
+The shared mechanism targets the live tick, carries partial-record cursors and same-tick spent budget across saves, and publishes readiness only after the normal current rule commits. Tests prove a small partition catches a moving target when replay capacity exceeds its ongoing work. Converted owners must retain one-shot targeted requests while unavailable.
+
+The optional world.systemActivity bag has its own version and explicit absent/invalid-state migration tests. The envelope stays at version 26 because a version-only hash change would violate this task's golden restriction. No snapshot exclusions or expected hash were changed.
 
 ## S6 counters (after)
 
-Pending matched measurements. Targets: at least 40% less busy Adventure work; no tick exceeds U; Swarm work unchanged.
+Pending final conversions and matched measurements. No speed or frame-pacing target is claimed yet.
 
 ## Tests and commands run (with output summaries)
 
-Pending. Required: npm ci; check:sim on master and branch; check:sim:long; Swarm causality; source import/syntax checks; all new dormancy tests and existing activity, scheduler, save, and dormant tests.
+- npm ci: exit 0, 648 packages installed.
+- Master npm run check:sim: exit 0, 20 repeats, reload at tick 600.
+- Profiled check:sim-equivalent command: exit 0 with the same SHA-256, 20 repeats and reload at tick 600.
+- Required 47a 7200-tick work-counter run: exit 0.
+- Production Adventure and Swarm 720-tick counter runs: exit 0.
+- New counter, scope, and reconstruction tests: 23 passed, 0 failed.
+- Existing activity scheduler tests plus initial scope tests: 17 passed, 0 failed.
+- Full acceptance suite remains pending.
 
 ## check:sim (master vs branch)
 
-Baseline master: 7e6ff3e57efc596f02a633e0ce0fc6079825c501. Baseline hash pending.
-Golden changes require the owner's stated timing-change and equivalence conditions.
+Master: 7e6ff3e57efc596f02a633e0ce0fc6079825c501.
+Master runtime SHA-256: 1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b.
+The fully profiled 20-repeat run matches. The expected file is unchanged. Each accepted conversion will be checked before its checkpoint.
 
 ## Not converted
 
-Pending candidate audit and test results.
+Candidate equivalence work is in progress. Dominant physics, weapons, historical witness, and coupled world owners remain outside the eligible scope; details are in the S1 audit.
 
 ## Not verified (real frame pacing: no GPU)
 
-Real frame pacing is unverified. Shared VM wall-clock timings are not performance evidence.
+Real GPU frame pacing, presentation quality, and graphical sector travel are unverified on this VM. Shared VM elapsed timings are not performance evidence. The existing graphical multi-sector route is being adapted only as a labeled headless diagnostic.
 
 ## Follow-ups
 
-Pending results.
+- Complete conversion proofs, matched route counters, and the requested acceptance suite.
+- Record the final target result honestly; broad indexing/physics refactors are outside this request.
+- An extra save-schema check found a pre-existing missing generated row for settings.accessibility.slowMotionInHeavyFights. No unrelated schema update was made.
+- The existing game-lock wrapper duplicates arguments for non-Node executables on this host. npm checks use a Node child-process wrapper under the same lock; the wrapper itself is unchanged.

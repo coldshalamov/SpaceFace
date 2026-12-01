@@ -47,6 +47,7 @@ import { FENCES } from '../data/fences.js';
 // compress synchronously when localStorage is full; unload cannot await a worker.
 import { gzipSaveEnvelopeSync, decodeSaveEnvelopeForWriter } from './saveSyncGzip.js';
 import { MIGRATIONS, CURRENT_VERSION } from './migrations.js';
+import { migrateSystemActivity } from '../core/worldActivityManager.js';
 import { createScreenMemory } from '../ui/screenMemory.js';
 import { normalizeWatchlist } from '../ui/watchlist.js';
 import { playerFacingContractTitle } from '../ui/sim/missionRecap.js';
@@ -9375,6 +9376,8 @@ function normalizeRestorableData(data) {
   data.salvage = data.salvage && typeof data.salvage === 'object' && !Array.isArray(data.salvage)
     ? data.salvage
     : {};
+  try { migrateSystemActivity(data.world?.systemActivity, data.entities.tick); }
+  catch (_) { return { ok: false, reason: 'invalid_system_activity' }; }
   data.world = normalizeWorldSaveRecord(data.world);
   data.entities.player = normalizePlayerEntitySave(savedPlayer, data.player);
   return { ok: true };

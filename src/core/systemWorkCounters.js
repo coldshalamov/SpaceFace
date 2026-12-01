@@ -69,6 +69,18 @@ export function createSystemWorkCounters() {
       if (!owners) sites.set(site, owners = Object.create(null));
       owners[owner] = (owners[owner] || 0) + 1;
     },
+    // A partial replay resumes one original main-loop record without entering
+    // that loop again. Count that visit explicitly; nested helper probes still
+    // count their real visits. The enclosing registered update owns invocation.
+    replayRecord(id, fn, receiver, args) {
+      if (!active) return fn.apply(receiver, args);
+      const previous = owner;
+      const wasCatchup = catchup;
+      owner = id;
+      catchup = true;
+      try { this.visit(`replay:${id}`); return fn.apply(receiver, args); }
+      finally { owner = previous; catchup = wasCatchup; }
+    },
     snapshot({ includeTicks = true } = {}) {
       const sectorIds = [...new Set(ticks.map(t => t.sector))];
       const systems = [...registered].map(id => {

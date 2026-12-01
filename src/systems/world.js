@@ -4,6 +4,7 @@ import {TALLY_THREE} from '../data/tallyThree.js';
 import {tallyAssessorRecordSpec} from '../world/tallyThreeIdentity.js';
 import { handlePayloadSectorTransition } from '../combat/industrialBeam.js';
 import { installAdventureXp } from '../world/adventureXp.js';
+import { migrateSystemActivity, restoreSystemActivity } from '../core/worldActivityManager.js';
 // World / Sectors / Navigation system (ARCHITECTURE §2.3 step 13, §3.8, design 05).
 //
 // Owns: the sector graph (loaded copy of SECTORS), the active sector's live contents
@@ -9252,6 +9253,7 @@ export const world = {
       discovery: cloneSaveTree(state.world.discovery || {}),
       wreckCourtRulings: normalizeCourtRulings(state.world.wreckCourtRulings),
       scanPings: cloneSaveTree(state.world.scanPings || {}),
+      ...(state.world.systemActivity ? { systemActivity: migrateSystemActivity(state.world.systemActivity, state.tick) } : {}),
       pendingSpawns: cloneSaveTree(state.world.pendingSpawns || {}),
       frontierRumors: cloneSaveTree(this._frontierRumorState()),
       vestaOreCache: cloneSaveTree(this._vestaOreCacheState()),
@@ -9314,6 +9316,7 @@ export const world = {
     const arrangementVersion = readArrangementVersion(data.arrangementVersion);
     const state = this.state;
     state.world.arrangementVersion = arrangementVersion;
+    restoreSystemActivity(state, data.systemActivity);
     if (state.world.swarmArenaOnly) {
       delete state.world.swarmArenaOnly;
       state.world.sectors = freshCampaignSectorCatalog();
@@ -9407,6 +9410,7 @@ export const world = {
 
   newGame({ campaign = true } = {}) {
     const state = this.state;
+    restoreSystemActivity(state, undefined);
     this._clearAdoptedSalvorApproachState(state);
     // reset overlay + jump/fuel to defaults; the home sector is entered by main.js post-boot.
     // main.startNewGame replaces state.world with a fresh record after system init, so rebuild the
