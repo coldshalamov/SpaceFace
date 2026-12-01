@@ -44,6 +44,7 @@ const MINUTES = Number(argv.minutes || 8);
 const ROUNDS = Number(argv.rounds || (argv.minutes ? 99 : 10));
 const MAX_MIN = Number(argv['max-min'] || (argv.minutes ? MINUTES : 30));
 const INVULN = argv['no-invuln'] !== true;
+const SKIP_PLANNED_DEATH = argv['skip-planned-death'] === true;
 // TEXTURE-LATE-1 before/after: the "before" capture runs the same probe with the presented
 // draw's texture admission switched off, so the measured lateness is the pre-fix behaviour.
 const TEXTURE_ADMISSION = argv['texture-admission'] !== 'off' && argv['no-texture-admission'] !== true;
@@ -1154,7 +1155,7 @@ try {
     mark('swarm-main-ended', report.swarm);
     if (PIN_REFERENCE && report.referenceTape) report.referenceTape.finalProgress = await referenceTapeProgress();
     await drain();
-    if (!PIN_REFERENCE) {
+    if (!PIN_REFERENCE && !SKIP_PLANNED_DEATH) {
     // ---- the planned death: switch off, stop fighting, Run Over, Again -> control
     await page.evaluate(() => { window.__bl.invuln = false; try { window.SF.bus.emit('debug:invulnerable', { on: false, probe: true }); } catch (_) { /* dev switch */ } });
     mark('invulnerability-off');
