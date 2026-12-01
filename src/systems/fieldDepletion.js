@@ -1,4 +1,5 @@
 import { hash32 } from '../core/rng.js';
+import { prepareSystemScope, updateSystemScope, forgetSystemScope } from '../core/worldActivityManager.js';
 
 // fieldDepletion.js - BP-02 FIELD-MEMORY backend ledger.
 //
@@ -6,6 +7,30 @@ import { hash32 } from '../core/rng.js';
 // and slow recovery lets belts heal over time. World already consumes field:depletedChanged.
 
 const STATE_VERSION = 2;
+const FIELD_ACTIVITY_CLOCK_VERSION = 1;
+const FIELD_MICRO_UNITS = 1e6;
+const fieldOwnerByState = new WeakMap();
+const fieldOwnerByData = new WeakMap();
+
+function scopedFields(state) {
+  return !!(state && state.world && state.runtime?.profileId === 'production'
+    && state.mode === 'flight' && Number.isSafeInteger(state.tick) && state.tick > 0
+    && !(state.run?.kind === 'survival' && state.run.phase !== 'inactive'));
+}
+
+function prepareFieldSector(state, sectorId) {
+  if (!sectorId || !scopedFields(state)) return;
+  fieldOwnerByState.get(state)?._prepareSector(sectorId);
+}
+
+function prepareFieldRecord(state, fieldId) {
+  const rec = state?.fieldDepletion?.fields?.[fieldId];
+  if (rec) prepareFieldSector(state, rec.sectorId);
+}
+
+function fieldRecordWritten(state, fieldId) {
+  fieldOwnerByState.get(state)?._indexField(fieldId, true);
+}
 export const FIELD_DEPLETION_PER_YIELD_U = 0.0025;
 export const FIELD_DEPLETION_MAX_DELTA = 0.08;
 export const FIELD_DEPLETION_RECOVERY_PER_S = 1 / (45 * 60);
@@ -121,6 +146,8 @@ function storeOpportunityRecord(own, key, rec) {
     own.opportunitiesOpen = Math.max(0, (own.opportunitiesOpen | 0) + (nowOpen ? 1 : -1));
   }
   own.opportunities[key] = rec;
+  if (wasOpen !== nowOpen || prev?.expiresAtT !== rec?.expiresAtT
+    || prev?.sectorId !== rec?.sectorId) fieldOwnerByData.get(own)?._opportunityChanged(rec);
 }
 
 function removeOpportunityRecord(own, key) {
@@ -129,6 +156,7 @@ function removeOpportunityRecord(own, key) {
     own.opportunitiesOpen = Math.max(0, (own.opportunitiesOpen | 0) - 1);
   }
   delete own.opportunities[key];
+  fieldOwnerByData.get(own)?._opportunityChanged(null);
 }
 
 function normalizeRichSeamOpportunity(input, key = null) {
@@ -204,6 +232,7 @@ export function openRichSeamOpportunity(state, payload = {}) {
   const key = opportunityKey(payload.fieldId, payload.activityObjectSlotId);
   if (!key) return null;
   const own = ensureFieldDepletionState(state);
+  prepareFieldSector(state, sectorIdOf(state, payload));
   const now = finiteNonNegative(payload.simTime, finiteNonNegative(state && state.simTime));
   const sourceCycle = Math.max(0, Math.floor(finiteNonNegative(payload.sourceCycle)));
   const attempt = Math.max(0, Math.floor(finiteNonNegative(payload.attempt, 0)));
@@ -242,6 +271,7 @@ export function openRichSeamOpportunity(state, payload = {}) {
 export function richSeamOpportunityReadout(state, fieldId, activityObjectSlotId) {
   const own = ensureFieldDepletionState(state);
   const key = opportunityKey(fieldId, activityObjectSlotId);
+  prepareFieldSector(state, own.opportunities[key]?.sectorId);
   const rec = key ? normalizeRichSeamOpportunity(own.opportunities[key], key) : null;
   return rec ? { ...rec } : null;
 }
@@ -260,6 +290,7 @@ export function richSeamOpportunityForEntity(state, entity) {
 export function reserveRichSeamOpportunity(state, payload = {}) {
   const own = ensureFieldDepletionState(state);
   const key = opportunityKey(payload.fieldId, payload.activityObjectSlotId);
+  prepareFieldSector(state, own.opportunities[key]?.sectorId);
   const rec = key ? normalizeRichSeamOpportunity(own.opportunities[key], key) : null;
   if (!rec || rec.state !== 'open' || payload.reservedByKind !== 'npc' || payload.reservedById == null
     || typeof payload.reservedByStableId !== 'string' || !payload.reservedByStableId
@@ -300,6 +331,7 @@ export function reserveRichSeamOpportunity(state, payload = {}) {
 export function claimRichSeamOpportunity(state, payload = {}) {
   const own = ensureFieldDepletionState(state);
   const key = opportunityKey(payload.fieldId, payload.activityObjectSlotId);
+  prepareFieldSector(state, own.opportunities[key]?.sectorId);
   const rec = key ? normalizeRichSeamOpportunity(own.opportunities[key], key) : null;
   if (!rec || rec.state !== 'open') return null;
   const now = finiteNonNegative(payload.simTime, finiteNonNegative(state && state.simTime));
@@ -342,6 +374,7 @@ export function missReservedRichSeamOpportunity(state, payload = {}) {
     if (payload.reservedByActivityActorSlotId
       && rec.reservedByActivityActorSlotId !== payload.reservedByActivityActorSlotId) continue;
     if (payload.reservedByJobId && rec.reservedByJobId !== payload.reservedByJobId) continue;
+    prepareFieldSector(state, rec.sectorId);
     rec.state = 'missed';
     rec.resolution = 'miss';
     rec.resolvedAtT = now;
@@ -425,6 +458,7 @@ export function fieldMemoryBand(depletion) {
 export function fieldMemoryReadout(state, fieldId) {
   const own = ensureFieldDepletionState(state);
   const id = fieldIdOf(fieldId);
+  if (id) prepareFieldRecord(state, id);
   const rec = id && own.fields[id] ? normalizeFieldRecord(own.fields[id], id) : normalizeFieldRecord({}, id || '');
   const band = fieldMemoryBand(rec.depletion);
   return {
@@ -446,6 +480,7 @@ export function recordFieldExtraction(state, payload = {}) {
   if (!fieldId) return null;
   const own = ensureFieldDepletionState(state);
   const sectorId = sectorIdOf(state, payload);
+  prepareFieldSector(state, own.fields[fieldId]?.sectorId || sectorId);
   const simTime = round6(payload.simTime != null ? payload.simTime : state && state.simTime);
   const extractedU = Math.max(0, Number(payload.extractedU != null ? payload.extractedU : payload.yieldU) || 0);
   const delta = depletionDeltaForYield(extractedU);
@@ -476,17 +511,18 @@ export function recordFieldExtraction(state, payload = {}) {
   if (own.receipts.length > FIELD_DEPLETION_MAX_RECEIPTS) {
     own.receipts.splice(0, own.receipts.length - FIELD_DEPLETION_MAX_RECEIPTS);
   }
+  fieldRecordWritten(state, fieldId);
   return { ...rec, delta, receipt };
 }
 
-export function recoverFieldDepletion(state, dt) {
+export function recoverFieldDepletion(state, dt, fieldIds = null) {
   const own = ensureFieldDepletionState(state);
   const elapsed = Math.max(0, Number(dt) || 0);
   const recovery = elapsed * FIELD_DEPLETION_RECOVERY_PER_S;
   if (recovery <= 0) return [];
   const changed = [];
   const now = round6(state && state.simTime);
-  for (const fieldId of Object.keys(own.fields)) {
+  for (const fieldId of fieldIds || Object.keys(own.fields)) {
     const rec = fieldRecord(own, fieldId);
     if (rec.depletion <= 0) continue;
     const before = rec.depletion;
@@ -508,6 +544,7 @@ export function recoverFieldDepletion(state, dt) {
 export function fieldRegrowthDue(state, fieldId, simTime = state && state.simTime) {
   const own = ensureFieldDepletionState(state);
   const id = fieldIdOf(fieldId);
+  if (id) prepareFieldRecord(state, id);
   const rec = id && own.fields[id] ? normalizeFieldRecord(own.fields[id], id) : null;
   if (!rec) return null;
   if (rec.depletion < FIELD_REGROWTH_MIN_DEPLETION) return null;
@@ -653,6 +690,7 @@ export function releaseNextFieldOpportunity(state, sectorId) {
   const own = ensureFieldDepletionState(state);
   const id = fieldIdOf(sectorId);
   if (!id || !own.nextFields || own.nextFields[id] == null) return false;
+  prepareFieldSector(state, id);
   delete own.nextFields[id];
   return true;
 }
@@ -661,6 +699,7 @@ export function recordNextFieldOpportunity(state, payload = {}) {
   const own = ensureFieldDepletionState(state);
   const sectorId = fieldIdOf(payload.sectorId);
   if (!sectorId || !payload.fieldId || !payload.center) return null;
+  prepareFieldSector(state, sectorId);
   // The seam's rock positions are frozen into the record: the live bag's fields/gates re-roll
   // under a different rng offset once the field is used up, so re-deriving the plan at
   // rematerialize would relocate the seam. The record is the placement truth.
@@ -686,12 +725,14 @@ export function recordFieldRegrowth(state, payload = {}) {
   const own = ensureFieldDepletionState(state);
   const id = fieldIdOf(payload.fieldId);
   if (!id) return null;
+  prepareFieldSector(state, own.fields[id]?.sectorId || payload.sectorId);
   const rec = fieldRecord(own, id, payload.sectorId || null);
   const simTime = round6(payload.simTime != null ? payload.simTime : state && state.simTime);
   rec.regrownBatches = Math.max(0, Math.floor(Number(rec.regrownBatches) || 0))
     + Math.max(1, Math.floor(Number(payload.batches) || 1));
   rec.lastRegrowT = simTime;
   rec.lastChangedT = simTime;
+  fieldRecordWritten(state, id);
   return { ...rec };
 }
 
@@ -702,6 +743,8 @@ export function recordFieldRegrowth(state, payload = {}) {
  */
 export function sectorDepletionPressure(state, sectorId) {
   const own = ensureFieldDepletionState(state);
+  if (sectorId) prepareFieldSector(state, sectorId);
+  else fieldOwnerByState.get(state)?._prepareAllSectors();
   let fields = 0;
   let extractedU = 0;
   let depletionU = 0;
@@ -740,6 +783,28 @@ function clonePlain(value) {
   return value == null ? value : JSON.parse(JSON.stringify(value));
 }
 
+export function migrateFieldActivityClock(input) {
+  if (input == null) return null;
+  if (!input || typeof input !== 'object' || Array.isArray(input)
+    || input.schemaVersion !== FIELD_ACTIVITY_CLOCK_VERSION
+    || !Number.isSafeInteger(input.units) || input.units < 0
+    || !Number.isFinite(input.accumulator) || input.accumulator < 0
+    || input.accumulator >= FIELD_DEPLETION_RECOVERY_STEP_S
+    || !Number.isFinite(input.lastRecoveryT) || input.lastRecoveryT < 0
+    || !input.fieldUnits || typeof input.fieldUnits !== 'object' || Array.isArray(input.fieldUnits)) {
+    throw new TypeError('Invalid field activity clock');
+  }
+  const fieldUnits = {};
+  for (const [id, units] of Object.entries(input.fieldUnits)) {
+    if (!Number.isSafeInteger(units) || units < 0 || units > input.units) {
+      throw new TypeError('Invalid field activity checkpoint');
+    }
+    Object.defineProperty(fieldUnits, id, { value: units, enumerable: true, writable: true, configurable: true });
+  }
+  return { schemaVersion: FIELD_ACTIVITY_CLOCK_VERSION, units: input.units,
+    accumulator: input.accumulator, lastRecoveryT: input.lastRecoveryT, fieldUnits };
+}
+
 export const fieldDepletion = {
   name: 'fieldDepletion',
 
@@ -748,36 +813,249 @@ export const fieldDepletion = {
     this.bus = ctx && ctx.bus;
     this._recoveryAccum = 0;
     ensureFieldDepletionState(this.state);
+    this._initActivityClock();
     this._onDestroyed = (payload) => this._onAsteroidDestroyed(payload || {});
     this._onNpcExtraction = (payload) => this._onNpcMinerExtraction(payload || {});
     this._onNewGame = () => this.newGame();
+    this._onRestoring = () => { this._saveRestoring = true; };
+    this._onRestored = () => { this._saveRestoring = false; };
     if (this.bus && typeof this.bus.on === 'function') {
       this.bus.on('asteroid:destroyed', this._onDestroyed);
       this.bus.on('mining:npcExtraction', this._onNpcExtraction);
       this.bus.on('game:newGame', this._onNewGame);
+      this.bus.on('save:restoring', this._onRestoring);
+      this.bus.on('save:loaded', this._onRestored);
+      this.bus.on('save:error', this._onRestored);
     }
   },
 
   newGame() {
+    for (const sectorId of this._fieldIdsBySector?.keys() || []) {
+      if (sectorId) forgetSystemScope(this.state, 'fieldDepletion', { sectorId });
+    }
     if (this.state) this.state.fieldDepletion = freshState();
     this._recoveryAccum = 0;
+    this._initActivityClock();
+  },
+
+  _initActivityClock(saved = null) {
+    const clock = migrateFieldActivityClock(saved);
+    this._recoveryAccum = clock?.accumulator || 0;
+    this._recoveryUnits = clock?.units || 0;
+    this._recoveryLastT = clock?.lastRecoveryT || 0;
+    this._activityClockUsed = !!clock;
+    this._fieldRecoveryUnits = new Map(Object.entries(clock?.fieldUnits || {}));
+    this._fieldIdsBySector = new Map();
+    this._fieldSectorById = new Map();
+    this._sectorAppliedUnits = new Map();
+    this._sectorZeroUnits = new Map();
+    this._nextZeroUnits = Infinity;
+    this._pendingWakeSectors = new Set();
+    this._sleepSectors = new Set();
+    this._activeSector = this.state?.world?.currentSectorId || null;
+    this._expiryDirty = true;
+    this._nextOpportunityExpiry = Infinity;
+    if (!this.state) return;
+    const own = ensureFieldDepletionState(this.state);
+    fieldOwnerByState.set(this.state, this);
+    fieldOwnerByData.set(own, this);
+    for (const fieldId of Object.keys(own.fields)) this._indexField(fieldId, false);
+    for (const rec of Object.values(own.opportunities)) this._registerSector(rec?.sectorId);
+  },
+
+  _registerSector(sectorId) {
+    const id = sectorId || null;
+    if (!this._fieldIdsBySector.has(id)) {
+      this._fieldIdsBySector.set(id, new Set());
+      if (id && id !== this.state?.world?.currentSectorId) this._sleepSectors.add(id);
+    }
+  },
+
+  _indexField(fieldId, written = false) {
+    if (!this._fieldIdsBySector) return;
+    const rec = this.state?.fieldDepletion?.fields?.[fieldId];
+    if (!rec) return;
+    const sectorId = rec.sectorId || null;
+    const previous = this._fieldSectorById.get(fieldId);
+    if (this._fieldSectorById.has(fieldId) && previous !== sectorId) {
+      this._fieldIdsBySector.get(previous)?.delete(fieldId);
+      this._refreshSectorDeadline(previous);
+    }
+    this._registerSector(sectorId);
+    this._fieldIdsBySector.get(sectorId).add(fieldId);
+    this._fieldSectorById.set(fieldId, sectorId);
+    if (written || !this._fieldRecoveryUnits.has(fieldId)) {
+      this._fieldRecoveryUnits.set(fieldId, this._recoveryUnits);
+    }
+    this._refreshSectorDeadline(sectorId);
+    if (scopedFields(this.state)) this._activityClockUsed = true;
+  },
+
+  _refreshSectorDeadline(sectorId) {
+    let earliest = Infinity;
+    let applied = this._recoveryUnits;
+    for (const fieldId of this._fieldIdsBySector.get(sectorId) || []) {
+      const rec = this.state.fieldDepletion.fields[fieldId];
+      if (!rec) continue;
+      const units = this._fieldRecoveryUnits.get(fieldId) ?? this._recoveryUnits;
+      applied = Math.min(applied, units);
+      const depletion = clamp01(rec.depletion);
+      if (depletion <= 0) continue;
+      // Legacy saves may contain an unrounded scalar. Its first ordinary recovery
+      // runs the original rule before the integer closed form can take ownership.
+      const deadline = depletion === round6(depletion)
+        ? units + Math.round(depletion * FIELD_MICRO_UNITS) : this._recoveryUnits + 1;
+      earliest = Math.min(earliest, deadline);
+    }
+    this._sectorAppliedUnits.set(sectorId, applied);
+    this._sectorZeroUnits.set(sectorId, earliest);
+    this._nextZeroUnits = Infinity;
+    for (const units of this._sectorZeroUnits.values()) this._nextZeroUnits = Math.min(this._nextZeroUnits, units);
+  },
+
+  _reconstructSector(sectorId, throughUnits = this._recoveryUnits, atT = this._recoveryLastT) {
+    if ((this._sectorAppliedUnits.get(sectorId) ?? throughUnits) >= throughUnits) return;
+    const own = ensureFieldDepletionState(this.state);
+    for (const fieldId of this._fieldIdsBySector.get(sectorId) || []) {
+      const beforeUnits = this._fieldRecoveryUnits.get(fieldId) ?? throughUnits;
+      const elapsedUnits = Math.max(0, throughUnits - beforeUnits);
+      if (!elapsedUnits) continue;
+      const rec = fieldRecord(own, fieldId);
+      if (rec.depletion > 0) {
+        rec.depletion = Math.max(0,
+          Math.round(rec.depletion * FIELD_MICRO_UNITS) - elapsedUnits) / FIELD_MICRO_UNITS;
+        rec.richnessMult = richnessMultiplierForDepletion(rec.depletion);
+        rec.lastChangedT = atT;
+      }
+      this._fieldRecoveryUnits.set(fieldId, throughUnits);
+    }
+    this._refreshSectorDeadline(sectorId);
+  },
+
+  _prepareSector(sectorId) {
+    if (this._saveRestoring || !scopedFields(this.state) || !this._fieldIdsBySector.has(sectorId)) return;
+    const result = prepareSystemScope(this.state, 'fieldDepletion', {
+      sectorId, medianWork: 0,
+      reconstruct: () => this._reconstructSector(sectorId),
+    });
+    if (!result.ready) throw new Error('Field closed-form reconstruction did not finish');
+    // The owned checkpoint is also sufficient when an older world envelope has
+    // no optional scope bag. A newly admitted scope has no tick history to replay.
+    this._reconstructSector(sectorId);
+    this._pendingWakeSectors.add(sectorId);
+  },
+
+  _prepareAllSectors() {
+    if (!scopedFields(this.state)) return;
+    for (const sectorId of this._fieldIdsBySector.keys()) if (sectorId) this._prepareSector(sectorId);
+  },
+
+  _opportunityChanged(rec) {
+    this._expiryDirty = true;
+    if (rec) this._registerSector(rec.sectorId);
+    if (scopedFields(this.state)) this._activityClockUsed = true;
+  },
+
+  _nextExpiry() {
+    if (!this._expiryDirty) return this._nextOpportunityExpiry;
+    let next = Infinity;
+    for (const rec of Object.values(this.state.fieldDepletion.opportunities)) {
+      if (rec?.state === 'open') next = Math.min(next, rec.expiresAtT);
+    }
+    this._nextOpportunityExpiry = next;
+    this._expiryDirty = false;
+    return next;
+  },
+
+  _applyRecovery(sectorId, elapsed, currentSectorId) {
+    const ids = this._fieldIdsBySector.get(sectorId);
+    if (!ids?.size) return [];
+    const changed = recoverFieldDepletion(this.state, elapsed, ids);
+    for (const fieldId of ids) this._fieldRecoveryUnits.set(fieldId, this._recoveryUnits);
+    this._refreshSectorDeadline(sectorId);
+    return sectorId === currentSectorId ? changed : [];
   },
 
   update(dt, state) {
-    const expired = expireRichSeamOpportunities(state);
+    const scoped = scopedFields(state);
+    const expired = !scoped || Number(state.simTime) >= this._nextExpiry()
+      ? expireRichSeamOpportunities(state) : [];
     for (const rec of expired) {
+      if (scoped) this._prepareSector(rec.sectorId);
       if (this.bus && typeof this.bus.emit === 'function') this.bus.emit('field:richSeamMissed', rec);
     }
     this._recoveryAccum = (this._recoveryAccum || 0) + Math.max(0, Number(dt) || 0);
-    if (this._recoveryAccum < FIELD_DEPLETION_RECOVERY_STEP_S) return;
-    const elapsed = this._recoveryAccum;
-    this._recoveryAccum = 0;
-    const changed = recoverFieldDepletion(state, elapsed);
-    const currentSectorId = state && state.world && state.world.currentSectorId;
-    for (const rec of changed) {
-      if (!rec || rec.sectorId !== currentSectorId) continue;
-      this._emitChanged(rec, 'recovery');
+    const due = this._recoveryAccum >= FIELD_DEPLETION_RECOVERY_STEP_S;
+    const elapsed = due ? this._recoveryAccum : 0;
+    const previousUnits = this._recoveryUnits;
+    const previousT = this._recoveryLastT;
+    if (due) {
+      this._recoveryAccum = 0;
+      this._recoveryUnits += Math.round(elapsed * FIELD_DEPLETION_RECOVERY_PER_S * FIELD_MICRO_UNITS);
+      this._recoveryLastT = round6(state.simTime);
     }
+    const currentSectorId = state && state.world && state.world.currentSectorId;
+    if (!scoped) {
+      if (!due) return;
+      const changed = recoverFieldDepletion(state, elapsed);
+      for (const fieldId of Object.keys(state.fieldDepletion.fields)) this._indexField(fieldId, true);
+      for (const rec of changed) {
+        if (rec?.sectorId === currentSectorId) this._emitChanged(rec, 'recovery');
+      }
+      return;
+    }
+    if (state.fieldDepletion.opportunitiesOpen || this._fieldSectorById.size) {
+      this._activityClockUsed = true;
+    }
+    if (this._activeSector !== currentSectorId) {
+      if (this._activeSector && this._fieldIdsBySector.has(this._activeSector)) {
+        this._sleepSectors.add(this._activeSector);
+      }
+      this._activeSector = currentSectorId;
+    }
+    const awake = new Set(this._pendingWakeSectors);
+    this._pendingWakeSectors.clear();
+    if (this._fieldIdsBySector.has(currentSectorId)) awake.add(currentSectorId);
+    if (due && this._nextZeroUnits <= this._recoveryUnits) {
+      for (const [sectorId, threshold] of this._sectorZeroUnits) {
+        if (sectorId && threshold <= this._recoveryUnits) awake.add(sectorId);
+      }
+    }
+    // A half-micro tie is not distributive under binary floating-point subtraction.
+    // Such a noncanonical caller runs this original boundary for every partition.
+    const rawUnits = elapsed * FIELD_DEPLETION_RECOVERY_PER_S * FIELD_MICRO_UNITS;
+    if (due && Math.abs(rawUnits - Math.floor(rawUnits) - 0.5) < 1e-7) {
+      for (const sectorId of this._fieldIdsBySector.keys()) if (sectorId) awake.add(sectorId);
+    }
+    const sleeping = this._sleepSectors;
+    this._sleepSectors = new Set();
+    const notifications = [];
+    for (const sectorId of sleeping) {
+      if (awake.has(sectorId)) continue;
+      const result = updateSystemScope(state, 'fieldDepletion', { sectorId, medianWork: 0,
+        reconstruct: () => this._reconstructSector(sectorId, previousUnits, previousT),
+        applyCurrent: () => {
+          if (due) notifications.push(...this._applyRecovery(sectorId, elapsed, currentSectorId));
+        },
+      });
+      // A saved prepared read retains wakeRequested in the authority even though
+      // the transient pending set is rebuilt. Retire that grant on the next tick.
+      if (result.ready) this._sleepSectors.add(sectorId);
+    }
+    for (const sectorId of awake) {
+      updateSystemScope(state, 'fieldDepletion', { sectorId, medianWork: 0,
+        wake: sectorId !== currentSectorId,
+        reconstruct: () => this._reconstructSector(sectorId, previousUnits, previousT),
+        applyCurrent: () => {
+          if (due) notifications.push(...this._applyRecovery(sectorId, elapsed, currentSectorId));
+        },
+      });
+      if (sectorId !== currentSectorId) this._sleepSectors.add(sectorId);
+    }
+    if (due) notifications.push(...this._applyRecovery(null, elapsed, currentSectorId));
+    // The original global pass committed every field before notifying listeners.
+    // Scope readiness must be committed too: synchronous readers may re-enter here.
+    for (const rec of notifications) this._emitChanged(rec, 'recovery');
   },
 
   _onAsteroidDestroyed(payload) {
@@ -856,6 +1134,22 @@ export const fieldDepletion = {
       receipts: clonePlain(own.receipts.slice(-FIELD_DEPLETION_MAX_RECEIPTS)),
     };
     if (own.nextFields && Object.keys(own.nextFields).length) data.nextFields = clonePlain(own.nextFields);
+    if (this._activityClockUsed) {
+      const fieldUnits = {};
+      for (const id of Object.keys(fields)) {
+        Object.defineProperty(fieldUnits, id, {
+          value: this._fieldRecoveryUnits.get(id) ?? this._recoveryUnits,
+          enumerable: true, writable: true, configurable: true,
+        });
+      }
+      data.activityClock = {
+        schemaVersion: FIELD_ACTIVITY_CLOCK_VERSION,
+        accumulator: this._recoveryAccum,
+        units: this._recoveryUnits,
+        lastRecoveryT: this._recoveryLastT,
+        fieldUnits,
+      };
+    }
     return data;
   },
 
@@ -865,6 +1159,7 @@ export const fieldDepletion = {
 
   // Generator twin: each record normalize is atomic — yields sit only at record/section boundaries.
   *deserializeChunked(data) {
+    const activityClock = migrateFieldActivityClock(data?.activityClock);
     const own = ensureFieldDepletionState(this.state);
     own.fields = {};
     const fields = data && data.fields && typeof data.fields === 'object' ? data.fields : {};
@@ -905,6 +1200,7 @@ export const fieldDepletion = {
     }
     own.schemaVersion = STATE_VERSION;
     this._recoveryAccum = 0;
+    if (typeof this._initActivityClock === 'function') this._initActivityClock(activityClock);
   },
 
   destroy() {
@@ -912,8 +1208,14 @@ export const fieldDepletion = {
       if (this._onDestroyed) this.bus.off('asteroid:destroyed', this._onDestroyed);
       if (this._onNpcExtraction) this.bus.off('mining:npcExtraction', this._onNpcExtraction);
       if (this._onNewGame) this.bus.off('game:newGame', this._onNewGame);
+      if (this._onRestoring) this.bus.off('save:restoring', this._onRestoring);
+      if (this._onRestored) this.bus.off('save:loaded', this._onRestored);
+      if (this._onRestored) this.bus.off('save:error', this._onRestored);
     }
     this._onDestroyed = this._onNpcExtraction = this._onNewGame = null;
+    this._onRestoring = this._onRestored = null;
+    if (fieldOwnerByState.get(this.state) === this) fieldOwnerByState.delete(this.state);
+    if (fieldOwnerByData.get(this.state?.fieldDepletion) === this) fieldOwnerByData.delete(this.state.fieldDepletion);
   },
 };
 

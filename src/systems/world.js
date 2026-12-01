@@ -116,6 +116,7 @@ import {
   FIELD_USED_UP_DEPLETION,
   NEXT_FIELD_MAX_WU,
   fieldMemoryBand,
+  fieldMemoryReadout,
   fieldRegrowthDue,
   nextFieldOpportunityRecord,
   planUsedUpFieldOpportunity,
@@ -6589,9 +6590,7 @@ export const world = {
     const usedUp = [];
     for (const field of active.fields) {
       if (!field || !field.id || !field.center) continue;
-      const rec = state.fieldDepletion && state.fieldDepletion.fields
-        ? state.fieldDepletion.fields[field.id]
-        : null;
+      const rec = fieldMemoryReadout(state, field.id);
       if (!rec || rec.depletion < FIELD_USED_UP_DEPLETION) continue;
       if (this._liveFieldRockCount(state, field.id) > 0) continue;
       usedUp.push(field);
@@ -7778,8 +7777,7 @@ export const world = {
     let best = null;
     for (const f of fields) {
       if (!f || !f.id || !f.center) continue;
-      const rec = state.fieldDepletion && state.fieldDepletion.fields
-        ? state.fieldDepletion.fields[f.id] : null;
+      const rec = fieldMemoryReadout(state, f.id);
       const depletion = rec && Number.isFinite(rec.depletion) ? rec.depletion : 0;
       const dx = f.center.x - player.pos.x;
       const dz = f.center.z - player.pos.z;

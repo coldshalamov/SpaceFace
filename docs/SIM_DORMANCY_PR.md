@@ -13,7 +13,7 @@ Measured constraint: initially eligible sector/near-player owners account for 75
 
 ## What the player feels
 
-Remote ambush tell timestamps can now sleep and reconstruct exactly before a scan or arrival. The same scan pulse resolves the same labels, and dormant tells survive both same-instance and cold save/load. Field recovery and rumor decay are still in validation; aggregate speed improvement is not yet measured.
+Remote ambush tell timestamps can now sleep and reconstruct exactly before a scan or arrival. The same scan pulse resolves the same labels, and dormant tells survive both same-instance and cold save/load. Remote worked fields also skip recovery visits and recover exactly before mining, regrowth, or scanning reads. Their zero-depletion and rich-seam expiry ticks remain exact. Rumor decay is still in validation; aggregate speed improvement is not yet measured.
 
 ## S1 counter table (before)
 
@@ -37,10 +37,10 @@ Initially eligible order: asteroidSites, economy, massSignature, ambushSignature
 
 ## Conversions (each: closed-form or catch-up, U, equivalence result)
 
-asteroidSites, economy, massSignature, automation, and crafting were rejected after two equivalent failures each and remain global. ambushSignatures passed its exactness and save gates. fieldDepletion and pirateRumor remain under equivalence testing.
+asteroidSites, economy, massSignature, automation, and crafting were rejected after two equivalent failures each and remain global. ambushSignatures and fieldDepletion passed their exactness and save gates. pirateRumor remains under equivalence testing.
 
 - [x] ambushSignatures: closed form; U=0. Rebuild lastSeenAt from the exact prior scheduled owner time, with pending-plan mutation wakes and synchronous scan preparation. Eleven tests pass, including N=3600 at cadence 1 and 30, pending additions/removals, same-pulse event order, dormant owner saves, real warm/cold envelopes, and invalid/absent schema migration. No positive-work replay or mid-replay state exists for this owner.
-- [ ] fieldDepletion: validation in progress.
+- [x] fieldDepletion: closed form; U=0. The existing recovery cadence maintains cumulative integer micro-depletion; a sleeping field subtracts the difference at wake. Exact zero crossings and rich-seam deadlines wake at their original boundary. Twelve tests pass, including N=3600 nonempty fields, unchanged raw sleeping records, targeted mining/reservation events, same-tick notification reads, prepared-save transitions, old/invalid clocks, and real warm/cold dormant envelopes at tick 1700. No positive-work replay or mid-replay state exists for this owner.
 - [ ] pirateRumor: exact floating-point decay under investigation.
 
 For each currently eligible system, the busiest-sector median is 0 records/tick when zero-work ticks are included. Thus U = 0.10 × 0 = 0. Positive-work replay is unavailable for these candidates. No rounding up or nonzero-tick-only median is used.
@@ -66,13 +66,14 @@ Pending final conversions and matched measurements. No speed or frame-pacing tar
 - automation rejection witness plus existing production/offline suites: 35 passed, 0 failed.
 - massSignature rejection witness plus existing sensor suites: 39 passed, 0 failed.
 - ambushSignatures conversion: 11/11 new tests pass; integrated check:sim exits 0 with the original SHA-256. Relevant existing suites: 56/57 pass. The Ceres plan-row assertion also fails on the original encounterDirector source with the same two extra existing DUST rows.
+- fieldDepletion conversion: 12/12 new tests pass; integrated check:sim exits 0 with the original SHA-256. Review caught and fixed notification-before-readiness and prepared-save return-to-dormancy edges.
 - Full acceptance suite remains pending.
 
 ## check:sim (master vs branch)
 
 Master: 7e6ff3e57efc596f02a633e0ce0fc6079825c501.
 Master runtime SHA-256: 1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b.
-The fully profiled 20-repeat run matches. The expected file is unchanged. The ambush conversion checkpoint passes the same 20-repeat/reload gate with that exact hash. The expected file, including every phase0ObservedTraceCounts value, remains unchanged.
+The fully profiled 20-repeat run matches. The expected file is unchanged. Both accepted conversion checkpoints pass the same 20-repeat/reload gate with that exact hash. The expected file, including every phase0ObservedTraceCounts value, remains unchanged.
 
 ## Not converted
 
@@ -98,6 +99,7 @@ Real GPU frame pacing, presentation quality, and graphical sector travel are unv
 ## Follow-ups
 
 - Complete remaining conversion proofs, matched route counters, and the requested acceptance suite.
+- Existing test/field-regrowth-heartbeat.test.mjs:189 expects a second regrown batch but receives one; the same failure reproduces with all simulation sources pinned to master. No unrelated change was made.
 - Existing test/ceres-activity-ambush-director.test.mjs:217 fails its exact generic-row assertion because the original planner also adds two DUST rows; reproduced against original source. No unrelated planner or test change was made.
 - Record the final target result honestly; broad indexing/physics refactors are outside this request.
 - An extra save-schema check found a pre-existing missing generated row for settings.accessibility.slowMotionInHeavyFights. No unrelated schema update was made.

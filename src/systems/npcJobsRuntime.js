@@ -83,6 +83,7 @@ import {
   NPC_JOB_SCHEMA,
 } from './npcJobs.js';
 import { hash32 } from '../core/rng.js';
+import { fieldMemoryReadout } from './fieldDepletion.js';
 import { captainDetourRoute } from './captainMemory.js';
 import { armLaneErrands, applyLaneErrandIntent } from './laneErrands.js';
 import { tickLivedVignettes } from './livedWorldDirector.js';
@@ -4277,9 +4278,7 @@ export const npcJobsRuntime = {
 
   _fieldDepletionValue(fieldId) {
     const id = cleanFieldId(fieldId);
-    const rec = id && this.state.fieldDepletion && this.state.fieldDepletion.fields
-      ? this.state.fieldDepletion.fields[id]
-      : null;
+    const rec = id ? fieldMemoryReadout(this.state, id) : null;
     return clamp(finite(rec && rec.depletion, 0), 0, 1);
   },
 
