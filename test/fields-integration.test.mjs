@@ -24,6 +24,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { fields } from '../src/systems/fields.js';
 import { physics } from '../src/core/physics.js';
 import { FIELD_DEFS, FIELD_FLAGS, FIELD_MAX_ACTIVE } from '../src/data/fields.js';
+import { oneFeelCooldownS, oneFeelPhaseTable } from '../src/data/swarmFeelProfile.js';
 import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 
 const DT = SIM_DT;
@@ -227,19 +228,26 @@ test('a field alone (no physics system) never mutates a body velocity directly',
 });
 
 // ── lifecycle: expiry + cooldown ────────────────────────────────────────────────────────────────
-test('a deployed Well expires on its bounded lifetime and starts a cooldown', () => {
+test('a deployed Well expires on its bounded lifetime; its recharge still starts at the press', () => {
   withFlag(true, () => {
     const t = boot();
     pressDeploy(t, 'deployWell', { x: 300, z: 0 });
     assert.equal(t.fieldsSys._kernel.size, 1);
-    const ticks = Math.ceil(FIELD_DEFS.well.durationS / DT) + 4;
+    const pressAt = t.state.simTime; // the tick pressDeploy stepped, where the key was consumed
+    const readyAt = t.state.fields.cooldowns.well;
+    assert.ok(Math.abs(readyAt - (pressAt + oneFeelCooldownS('well'))) < 1e-6,
+      `the press owns the recharge (${readyAt})`);
+    const phases = oneFeelPhaseTable('well');
+    const ticks = Math.ceil((phases.punchS + phases.fadeS) / DT) + 4;
     for (let i = 0; i < ticks; i++) t.sim.step();
     assert.equal(t.fieldsSys._kernel.size, 0, 'field unregistered at expiry');
     assert.equal([...t.state.entities.values()].filter((e) => e.type === 'fieldEmitter' && e.alive).length, 0, 'emitter despawned');
     assert.ok(t.events.some((e) => e.name === 'fields:ended' && e.p.reason === 'field_expired'), 'expiry event fired');
-    // Immediately redeploying is denied by cooldown.
+    // Retirement does not push the recharge out: it still points at the press's own 6 s.
+    assert.equal(t.state.fields.cooldowns.well, readyAt, 'expiry does not rewrite the cooldown');
+    // Inside that six seconds a second press is denied.
     pressDeploy(t, 'deployWell', { x: 300, z: 0 });
-    assert.ok(t.events.some((e) => e.name === 'fields:deployDenied' && e.p.reason === 'cooldown'), 'cooldown denies immediate redeploy');
+    assert.ok(t.events.some((e) => e.name === 'fields:deployDenied' && e.p.reason === 'cooldown'), 'cooldown denies a press before the press clock expires');
   });
 });
 

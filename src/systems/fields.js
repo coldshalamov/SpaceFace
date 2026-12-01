@@ -1998,11 +1998,10 @@ export const fields = {
     }
     const entity = state.entities && state.entities.get ? state.entities.get(rec.emitterId) : null;
     if (entity && entity.alive !== false && reason !== FIELD_END_REASONS.expired) entity.alive = false;
-    // Cooldown starts when a deployed field actually leaves the field (not on a replacement).
-    // Planted hostile fields must not write the player's well/repulsor cooldown.
-    if (reason !== FIELD_END_REASONS.replaced && !rec.planted && rt.cooldowns[rec.kind] != null && FIELD_DEFS[rec.kind]) {
-      rt.cooldowns[rec.kind] = nowOf(state) + (rec.collector ? COLLECTOR_KNOT : FIELD_DEFS[rec.kind]).cooldownS;
-    }
+    // Retirement NEVER touches the cooldown. The recharge starts on the key press that deployed
+    // the field (once, in _deployRadial) and lasts its authored number; a field living its own
+    // lifetime, ending early, being shot down or being replaced must not extend it. Before this,
+    // Pull showed 6 s but came back after duration + 7 s (10.2 s) and Shove after 1.85 + 8 (9.85).
     if (rt.hitches) {
       for (const id of Object.keys(rt.hitches)) {
         if (rt.hitches[id] && rt.hitches[id].fieldId === rec.fieldId) delete rt.hitches[id];
