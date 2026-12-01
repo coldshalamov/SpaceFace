@@ -476,7 +476,10 @@ test('the E course to the berth is spent once docked, so the raid instruction ta
   const st = h.state;
   const helios = makeEntity({ type: 'station', pos: { x: 0, z: 340 }, radius: 100, data: { stationId: 'station_helios' } });
   helios.id = 500; st.entities.set(500, helios); st.entityList.push(helios);
-  st.nav.waypoint = { kind: 'local', pos: { x: 0, z: 340 }, targetEntityId: 500, label: 'Helios Station' };
+  st.nav.waypoint = { kind: 'local', pos: { x: 0, z: 340 }, targetEntityId: 500,
+    // DEMO-ADV-2 (38d6d5eeae / 681ed94b54): only the course the berth key laid is retired.
+    // ui/input.js stamps the plotted course; a plain player course to the same station stays.
+    berthAutopilot: true, berthStationId: 'station_helios', label: 'Helios Station' };
   completeBerth(h);
   assert.equal(st.nav.waypoint?.kind === 'local' && st.nav.waypoint?.targetEntityId === 500, false,
     'the arrived course no longer reads as the pilot\'s plan');
@@ -493,7 +496,10 @@ test('an arrived berth course that lost its target bind is still retired by its 
   const st = h.state;
   const helios = makeEntity({ type: 'station', pos: { x: 0, z: 340 }, radius: 100, data: { stationId: 'station_helios' } });
   helios.id = 501; st.entities.set(501, helios); st.entityList.push(helios);
-  st.nav.waypoint = { kind: 'local', pos: { x: 120, z: 300 }, label: 'Helios Station' };
+  st.nav.waypoint = { kind: 'local', pos: { x: 120, z: 300 },
+    // The same DEMO-ADV-2 rule: the stamp proves this is the berth run even when its target
+    // bind was lost; position alone no longer retires a player's own course.
+    berthAutopilot: true, berthStationId: 'station_helios', label: 'Helios Station' };
   completeBerth(h);
   advanceTime(h); tick(h);
   assert.equal(st.nav.waypoint && st.nav.waypoint.markerId, 'onboarding:raid');
