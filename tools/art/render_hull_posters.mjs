@@ -4,6 +4,8 @@
 //   node tools/art/render_hull_posters.mjs                 # every player hull
 //   node tools/art/render_hull_posters.mjs ship_kestrel    # one or more hulls
 //   --hud-only rebuilds the flight schematics without touching the other posters
+//   --holo-only re-cuts the instrument-light glyphs from the published plan renders (no render):
+//              for a change to holo_glyph.py alone
 //   --write-posters-js also rewrites src/ui/hullPosters.js to list every rendered hull
 //
 // Per hull: Cycles hero / side / top (tools/art/render_hull.py), the refit-jig line drawing
@@ -141,6 +143,17 @@ async function main() {
   for (const id of ids) if (!PLAYER_HULLS[id]) throw new Error(`unknown hull ${id}`);
   if (process.argv.includes('--hud-only')) {
     for (const id of ids) await renderFlightPlans(id);
+    return;
+  }
+  if (process.argv.includes('--holo-only')) {
+    // the published plan render is already nose up, so the glyph is cut from it unturned
+    for (const id of ids) {
+      const top = path.join(OUT, `${id}.top.webp`);
+      if (!statSync(top, { throwIfNoEntry: false })) continue;
+      run(PYTHON, ['tools/art/holo_glyph.py', top, path.join(OUT, `${id}.holo.webp`), '0']);
+      rmSync(path.join(OUT, `${id}.holo_prev.jpg`), { force: true }); // holo_glyph.py's review preview
+      process.stdout.write(`  ${id} holo ok\n`);
+    }
     return;
   }
   const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8'));
