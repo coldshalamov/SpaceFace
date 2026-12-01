@@ -21,7 +21,7 @@ export const SWARM_STARTER_PROFILES = Object.freeze({
   }),
   ship_mule: Object.freeze({
     hullMult: 1.15,
-    shieldMult: 1.10,
+    shieldMult: 2.00,
     weaponDmgMult: 0.85,
     note: 'Juggernaut: the wall of the trio, paying damage for effective HP.',
   }),
