@@ -66,7 +66,7 @@ test('the pilot works the opening loose-rock lesson at the visible waypoint', ()
   const state = stateFor([player, rock]);
   state.run = null;
   const snapshot = createBotWorldSnapshot(state);
-  snapshot.nav = { x: 80, z: 0, label: 'Loose rock', targetEntityId: 9 };
+  snapshot.nav = { x: 80, z: 0, label: 'Loose rock', targetEntityId: null };
   const bot = new PilotBot({ persona: 'rigger:ordinary', seed: 73311 });
   const latch = bot.decide(snapshot);
   assert.equal(latch.verbPress, 'KeyF');

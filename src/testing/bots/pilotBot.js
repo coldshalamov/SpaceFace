@@ -224,9 +224,13 @@ function throwableRock(snapshot, player) {
 }
 
 function navRock(snapshot, player) {
-  if (!snapshot.nav?.targetEntityId) return null;
-  const body = visibleBody(snapshot, snapshot.nav.targetEntityId);
-  if (!body?.pos || !ROCK_TYPES.has(body.type)) return null;
+  if (!snapshot.nav) return null;
+  let body = visibleBody(snapshot, snapshot.nav.targetEntityId);
+  if (!body?.pos || !ROCK_TYPES.has(body.type)) {
+    body = nearest(snapshot.rocks, { x: snapshot.nav.x, z: snapshot.nav.z })?.entity || null;
+    if (!body?.pos || dist(body.pos, snapshot.nav) > 90) return null;
+  }
+  if (!ROCK_TYPES.has(body.type)) return null;
   return dist(body.pos, player.pos) <= 420 ? body : null;
 }
 
