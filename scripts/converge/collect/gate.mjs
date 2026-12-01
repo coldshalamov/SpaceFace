@@ -53,9 +53,19 @@ function gateResultSince(startedMs) {
       .filter((row) => row.mtime >= startedMs)
       .sort((a, b) => b.mtime - a.mtime);
     if (!rows.length) return null;
-    const text = readFileSync(rows[0].path, 'utf8');
-    const doc = JSON.parse(text);
-    return { doc, outDir: join(GATE_SUMMARY_DIR, rows[0].name) };
+    // Another agent may run the gate at the same time; ours is the result whose startedAt is closest
+    // to the moment this collector launched it (within two minutes), not merely the newest file.
+    let best = null;
+    for (const row of rows) {
+      try {
+        const doc = JSON.parse(readFileSync(row.path, 'utf8'));
+        const delta = Math.abs(Date.parse(doc.startedAt) - startedMs);
+        if (Number.isFinite(delta) && (best == null || delta < best.delta)) {
+          best = { doc, outDir: join(GATE_SUMMARY_DIR, row.name), delta };
+        }
+      } catch { /* skip an unreadable or half-written result */ }
+    }
+    return best && best.delta <= 120_000 ? best : null;
   } catch {
     return null;
   }
