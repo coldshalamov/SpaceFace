@@ -148,8 +148,16 @@ export class BotInputBridge {
   }
 
   drainActionReceipts() {
+    // Headless hosts have no presentation consumer for the action journal. Resolve and drain
+    // it as input instrumentation; this never alters gameplay state.
+    if (this.inputSystem && typeof this.inputSystem.commitFlightActions === 'function') {
+      this.inputSystem.commitFlightActions(this.rt.state.tick);
+    }
     if (this.inputSystem && typeof this.inputSystem.takeFlightActionReceipts === 'function') {
       this.inputSystem.takeFlightActionReceipts();
+    }
+    if (this.inputSystem && this.inputSystem._flightActions && typeof this.inputSystem._flightActions.pull === 'function') {
+      this.inputSystem._flightActions.pull();
     }
   }
 
