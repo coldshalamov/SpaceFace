@@ -60,6 +60,10 @@ QUEUED (packet written, seat assigned) · RECORDED (idea kept for later; no seat
 | 31 | Review and tune ship handling and weapons — set long ago by a weak agent, likely immature | SHIP-TRIAD-1 handling targets; maturity audit row 32 | lead | IN PROGRESS |
 | 32 | Lead's job: find which parts of the game are immature/weak vs the rest, and the higher-ROI improvements | doc 29 maturity map (lead) | lead | IN PROGRESS |
 | 33 | (tool) agy-fleet accounts: Gemini out, Claude Sonnet in agy can invoke Imagen for high-def 2D art (frontend redo) — light usage, image calls only | memory; use for ship/gear art if the trait screens need it | — | RECORDED |
+| 34 | Fold ZCode (GLM 5.3 Flash, max reasoning, has vision; resets every 5 h) into the workflow and never drop a seat when it runs dry — schedule its return after each reset (same for agy) | seat-queue.mjs per seat (sleeps to the stated reset, probes others); seat roster in memory | lead | IN PROGRESS |
+| 35 | OpenCode Go (DeepSeek) has a huge unused allowance — use it much more | more concurrent deepseek lanes; Claude subagents only for what needs them | lead | IN PROGRESS |
+| 36 | HungerG is no longer free (released as Step5) — stop using it; DeepSeek has ~5x the usage | fleet roster; memory | lead | DONE (retired) |
+| 37 | Objects show reflective gold, then their textures blip in: textures arrive after the model (late, not on time) | TEXTURE-LATE-1 (measure texture lateness as a gate line; nothing drawn before its textures are ready) | deepseek | QUEUED |
 
 ## How the lead keeps this honest
 - Update this table at every landing; record a new direction here before acting on it.
