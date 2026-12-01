@@ -131,6 +131,11 @@
       "budget": 0,
       "rule": "nothing is drawn before its textures — a body whose map is missing, decoding, transcoding or not yet on the GPU keeps its previous (or stock) look until the map is ready"
     },
+    "presentedBodiesHidden": {
+      "direction": "exact",
+      "budget": 0,
+      "rule": "a body that has been on screen is never hidden again because a new effect, material or geometry on it is not ready; the unready child waits, the body keeps drawing"
+    },
     "standIns": {
       "direction": "lower",
       "budget": 0,

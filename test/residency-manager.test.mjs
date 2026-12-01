@@ -184,21 +184,62 @@ test('a failed upload keeps the drawable held and records the failure', async ()
   assert.equal(failures.length, 1);
 });
 
-test('a drawable that was already presented and becomes unready again is a blink', () => {
+test('a presented drawable that becomes unready again keeps drawing and is named', () => {
   const manager = createResidencyManager({ requestRoots: () => {} });
   // First life: a small resident draw, so the drawable has been presented.
+  manager.beginFrame();
+  const first = geometryWith(1024);
+  const mesh = drawable({ userData: { presentationEntityId: 41, presentationEntityType: 'ship' } });
+  mesh.name = 'SF_Hull_3';
+  mesh.material = { name: 'hull_plate', type: 'MeshStandardMaterial' };
+  assert.equal(manager.admitGeometry(mesh, first), true);
+  manager.noteDrawn(mesh, first);
+  // Second life: a new, over-budget geometry replaces it. VANISH-1: the body keeps drawing;
+  // hiding a presented hull while its variant uploads was the attacked-ship vanish.
+  manager.beginFrame();
+  const replacement = geometryWith(RESIDENCY_INLINE_UPLOAD_BYTES * 8);
+  replacement.uuid = 'geom-hull-new';
+  assert.equal(manager.admitGeometry(mesh, replacement), true, 'a presented body is never refused');
+  assert.equal(mesh.visible, true, 'the body is on screen through the swap');
+  const snap = manager.snapshot();
+  assert.equal(snap.visibleUnready, 0, 'it never left the picture');
+  assert.equal(snap.presentedUnreadyAdmits, 1, 'the one-shot presented admission is counted');
+  assert.equal(snap.preAdmittedHolds, 0);
+  assert.equal(snap.presentedRefusalEpisodes.length, 1, 'the episode is named');
+  const episode = snap.presentedRefusalEpisodes[0];
+  assert.deepEqual({
+    entityId: episode.entityId, kind: episode.kind, drawable: episode.drawable,
+    reason: episode.reason, material: episode.material, geometryId: episode.geometryId,
+    added: episode.addedAfterPresentation, held: episode.held,
+  }, {
+    entityId: 41, kind: 'ship', drawable: 'SF_Hull', reason: 'geometry',
+    material: 'hull_plate', geometryId: 'geom-hull-new', added: false, held: false,
+  });
+  // The draw that follows uploads the new geometry and ends the episode with a frame count.
+  manager.beginFrame();
+  assert.equal(manager.noteDrawn(mesh, replacement), true);
+  const after = manager.snapshot();
+  assert.equal(after.presentedRefusalEpisodes[0].ended, 'drawn');
+  assert.equal(after.presentedRefusalEpisodes[0].frames, 1);
+  assert.ok(after.presentedRefusalByCulprit.length >= 1, 'the culprit table aggregates the episode');
+});
+
+test('report mode reproduces the pre-fix hide and still names the episode', () => {
+  const manager = createResidencyManager({ requestRoots: () => {}, presentedHoldReport: true });
   manager.beginFrame();
   const first = geometryWith(1024);
   const mesh = drawable();
   assert.equal(manager.admitGeometry(mesh, first), true);
   manager.noteDrawn(mesh, first);
-  // Second life: a new, over-budget geometry replaces it.
   manager.beginFrame();
   const replacement = geometryWith(RESIDENCY_INLINE_UPLOAD_BYTES * 8);
-  assert.equal(manager.admitGeometry(mesh, replacement), false);
+  assert.equal(manager.admitGeometry(mesh, replacement), false, 'the before capture can measure the old rule');
+  assert.equal(mesh.visible, false);
   const snap = manager.snapshot();
-  assert.equal(snap.visibleUnready, 1, 'drawn before, unready now: the blink class');
-  assert.equal(snap.preAdmittedHolds, 0);
+  assert.equal(snap.visibleUnready, 1, 'the old rule blanked a presented body');
+  assert.equal(snap.presentedHoldReport, true);
+  assert.equal(snap.presentedRefusalEpisodes[0].held, true);
+  assert.equal(manager.setPresentedHoldReport(false), false, 'the switch restores the shipped rule');
 });
 
 test('a drawable hidden before its first presentation stays hidden and is not a blink', () => {
@@ -437,7 +478,7 @@ test('the renderer drain admits empty geometry with the same census stillPending
   const source = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   const start = source.indexOf('_installResidencyManager() {');
   assert.ok(start >= 0, 'the renderer owns residency manager installation');
-  const wiring = source.slice(start, start + 1600);
+  const wiring = source.slice(start, start + 3600);
   assert.match(wiring, /prepareStartupGeometryResidency\(this\.renderer, roots, \{[\s\S]*?includeEmpty: true/,
     'the upload driver must admit the empty geometry the release predicate counts');
   assert.match(wiring, /hasUnresidentGeometry,/,
@@ -469,10 +510,10 @@ test('draw-point refusals count every refused drawable, including previously pre
   assert.equal(manager.admitGeometry(mesh, first), true);
   manager.noteDrawn(mesh, first);
 
-  const replacement = geometryWith(RESIDENCY_INLINE_UPLOAD_BYTES * 8);
-  assert.equal(manager.admitGeometry(mesh, replacement), false);
-  manager.noteRefusedDraw(mesh, 'geometry-not-resident');
-  manager.noteRefusedDraw(mesh, 'geometry-not-resident');
+  // A presented draw refused later in the guard (an unlinked program variant) is counted per
+  // draw and deduped as one presentation-refusal episode.
+  manager.noteRefusedDraw(mesh, 'program-not-linked');
+  manager.noteRefusedDraw(mesh, 'program-not-linked');
 
   const fresh = drawable();
   assert.equal(manager.admitGeometry(fresh, geometryWith(RESIDENCY_INLINE_UPLOAD_BYTES * 8)), false);
@@ -481,10 +522,14 @@ test('draw-point refusals count every refused drawable, including previously pre
   const snap = manager.snapshot();
   assert.equal(snap.refusedDraws, 3, 'every refused draw is visible at the draw point');
   assert.equal(snap.presentedRefusedDraws, 2, 'raw refusals on the presented drawable');
-  assert.equal(snap.visibleUnreadyDraws, 1, 'the already-presented drawable is one deduped blink');
+  assert.equal(snap.visibleUnreadyDraws, 1, 'the already-presented drawable is one deduped refusal');
   assert.equal(snap.presentedRefusedEntities, 1, 'deduped presentation refusals');
-  assert.equal(snap.refusedByReason.geometry, 3, 'every refusal is named by its path');
-  assert.equal(snap.visibleUnready, 1, 'the existing hold counter stays for compatibility');
+  assert.equal(snap.refusedByReason.compile, 2, 'every refusal is named by its path');
+  assert.equal(snap.refusedByReason.geometry, 1);
+  assert.equal(snap.visibleUnready, 0, 'no body was hidden again: refusal is named, not blanked');
+  assert.equal(snap.presentedRefusalEpisodes.length, 1, 'the presented refusal is one named episode');
+  assert.equal(snap.presentedRefusalEpisodes[0].reason, 'compile');
+  assert.equal(snap.presentedRefusalEpisodes[0].refusals, 2);
 });
 
 test('a hold past the 2 s deadline fails open even while its upload is still pending', () => {
@@ -515,11 +560,12 @@ test('cancelRoot releases a pooled mesh hold and queue entry before reuse', () =
     requestRoots: () => new Promise(() => {}),
   });
   const mesh = drawable({ parent: {} });
-  mesh.__sfPresentedOnce = true;
   mesh.__sfInstanceResidentCount = 4;
   manager.holdRoot(mesh, 'bind', geometryWith(RESIDENCY_INLINE_UPLOAD_BYTES * 8));
   assert.equal(manager.drainUploads(), 1);
   assert.equal(manager.isHeld(mesh), true);
+  // The pooled mesh has drawn before the owner lets it go (the record cancelRoot must clear).
+  mesh.__sfPresentedOnce = true;
   assert.equal(manager.cancelRoot(mesh), true);
   assert.equal(mesh.visible, true);
   assert.equal(manager.isHeld(mesh), false);
@@ -713,6 +759,8 @@ test('a redrawn-while-held root cannot renew its hold deadline', () => {
 test('a first-time child under a presented hull is a deduped presentation refusal', () => {
   const manager = createResidencyManager({ requestRoots: () => {} });
   const hullRoot = new THREE.Group();
+  hullRoot.userData.presentationEntityId = 9;
+  hullRoot.userData.presentationEntityType = 'ship';
   const hullLeaf = { isMesh: true, parent: hullRoot, visible: true, userData: {} };
   const turret = { isMesh: true, parent: hullRoot, visible: true, userData: {} };
   manager.beginFrame(0);
@@ -729,15 +777,61 @@ test('a first-time child under a presented hull is a deduped presentation refusa
   assert.equal(snap.presentedRefusedEntities, 1, 'the missing leaf is one deduped entity');
   assert.equal(snap.visibleUnreadyDraws, 1);
   assert.equal(snap.refusedByReason.geometry, 2);
+  assert.equal(snap.visibleUnready, 0, 'the hull behind the held child never blinked');
+  assert.deepEqual({
+    kind: snap.presentedRefusalEpisodes[0].kind,
+    entityId: snap.presentedRefusalEpisodes[0].entityId,
+    added: snap.presentedRefusalEpisodes[0].addedAfterPresentation,
+    held: snap.presentedRefusalEpisodes[0].held,
+  }, { kind: 'ship', entityId: 9, added: true, held: true }, 'the episode names the late child');
   // Re-presenting the leaf ends the episode; the next refusal is a new transition.
   turretGeometry.userData.spacefaceGpuResident = true;
   manager.releaseRoot(turret);
   assert.equal(manager.admitGeometry(turret, turretGeometry), true);
   manager.noteDrawn(turret, turretGeometry);
-  assert.equal(manager.admitGeometry(turret, geometryWith(RESIDENCY_INLINE_UPLOAD_BYTES * 8)), false);
-  manager.noteRefusedDraw(turret, 'geometry-not-resident');
+  assert.equal(manager.snapshot().presentedRefusalEpisodes[0].ended, 'drawn');
+  manager.noteRefusedDraw(turret, 'program-not-linked');
   snap = manager.snapshot();
   assert.equal(snap.presentedRefusedEntities, 2, 'a later transition counts again');
+  assert.equal(snap.presentedRefusalEpisodes.length, 2, 'a later transition is a new named episode');
+});
+
+test('a presented root keeps drawing when it gains an unready effect child', () => {
+  const requests = [];
+  const manager = createResidencyManager({ requestRoots: (roots) => requests.push(roots.slice()) });
+  const shipRoot = new THREE.Group();
+  shipRoot.userData.presentationEntityId = 12;
+  shipRoot.userData.presentationEntityType = 'ship';
+  const hull = { isMesh: true, parent: shipRoot, visible: true, userData: {}, name: 'SF_Hull' };
+  manager.beginFrame(0);
+  const hullGeometry = geometryWith(1024);
+  assert.equal(manager.admitGeometry(hull, hullGeometry), true);
+  manager.noteDrawn(hull, hullGeometry);
+  // A muzzle flash / status matter child mounts on the live ship with a cold, over-budget mesh.
+  const flash = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  flash.name = 'SF_MuzzleFlash_7';
+  flash.userData.presentationEntityId = 12;
+  flash.userData.presentationEntityType = 'ship';
+  shipRoot.add(flash);
+  const flashGeometry = geometryWith(RESIDENCY_INLINE_UPLOAD_BYTES * 8);
+  assert.equal(manager.admitGeometry(flash, flashGeometry), false, 'the new child waits');
+  assert.equal(flash.visible, false, 'only the unready child is held');
+  assert.equal(shipRoot.visible, true, 'the presented body keeps drawing');
+  assert.equal(hull.visible, true);
+  assert.equal(manager.snapshot().visibleUnready, 0, 'the body never blinked');
+  assert.equal(manager.snapshot().presentedRefusalEpisodes[0].drawable, 'SF_MuzzleFlash');
+  assert.equal(manager.snapshot().presentedRefusalEpisodes[0].addedAfterPresentation, true);
+  assert.equal(manager.pendingCount(), 1, 'the child upload is queued once');
+  assert.equal(manager.drainUploads(), 1);
+  assert.equal(requests.length, 1);
+  // Once its buffers are resident the child is released and shows.
+  flashGeometry.userData.spacefaceGpuResident = true;
+  manager.releaseRoot(flash);
+  manager.beginFrame(1);
+  assert.equal(manager.admitGeometry(flash, flashGeometry), true);
+  manager.noteDrawn(flash, flashGeometry);
+  assert.equal(flash.visible, true);
+  assert.equal(shipRoot.visible, true);
 });
 
 test('a real capacity-0 pool is not pending and a forced hold releases without fail-open', () => {

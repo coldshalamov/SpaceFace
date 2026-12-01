@@ -44,6 +44,7 @@ export const LINES = Object.freeze([
   { name: 'programsOnGlass', unit: '', what: 'shader programs built while their object was on screen', get: (r) => num(r.analysis?.programs?.onGlass?.programs) },
   { name: 'bodiesLate', unit: '', what: 'ships whose real hull arrived late', get: (r) => num(r.analysis?.bodies?.shipsLateReal) },
   { name: 'texturesLate', unit: '', what: 'bodies drawn before their textures were ready (no image, decoding, transcoding or not uploaded)', get: (r) => num(r.analysis?.texturesLate?.bodies) },
+  { name: 'presentedBodiesHidden', unit: '', what: 'bodies hidden again after they had already been presented (a new effect on a live ship must never blank it)', get: (r) => num(r.analysis?.presentedRefusals?.bodiesHidden) },
   { name: 'standIns', unit: '', what: 'stand-in bodies seen on screen', get: (r) => num(r.analysis?.bodies?.standInsOnScreen) },
   { name: 'frameCapSeen', unit: 'fps', what: 'frame caps seen during the fight (one value = the cap never changed)', get: (r) => {
     const v = r.analysis?.rounds?.fight?.frameCapSeen; return Array.isArray(v) && v.length ? v : null;

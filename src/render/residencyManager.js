@@ -52,6 +52,8 @@ const RESIDENCY_REQUEST_RETRIES = 1;
 /** A held drawable is released this long after its FIRST hold (never renewed). */
 const RESIDENCY_HOLD_DEADLINE_MS = 600;
 const HOLD_LEDGER_ROWS = 48;
+/** Bounded named episodes of a presented drawable refused (the VANISH-1 ledger). */
+const PRESENTED_EPISODE_ROWS = 96;
 /** One outstanding drain batch, selected for at most this long / this many roots. */
 const RESIDENCY_DRAIN_BUDGET_MS = 10;
 const RESIDENCY_DRAIN_MAX_ROOTS = 16;
@@ -257,6 +259,12 @@ export function createResidencyManager(options = {}) {
     ? options.hasUnresidentGeometry
     : null;
   const clock = typeof options.now === 'function' ? options.now : nowMs;
+  /**
+   * VANISH-1 before/after: report mode reproduces the pre-fix rule (a presented drawable is
+   * held while its new variant uploads) while still naming every episode. The default (false)
+   * is the shipped rule: a presented body is never hidden again.
+   */
+  let presentedHoldReport = options.presentedHoldReport === true;
 
   /** Roots waiting for an off-screen upload. */
   const pendingRoots = [];
@@ -290,8 +298,15 @@ export function createResidencyManager(options = {}) {
     /** Attempts to hold a protected root that were refused. */
     protectedHoldRefusals: 0,
     heldDraws: 0,
-    /** Drawables held again after they had already been presented: the blink class. Must be 0. */
+    /**
+     * Drawables hidden after they had already been presented: the blink class. The shipped rule
+     * never hides a presented body (must be 0); report mode reproduces the pre-fix count.
+     */
     visibleUnready: 0,
+    /** A presented drawable found unready again and admitted instead of being hidden (never blink). */
+    presentedUnreadyAdmits: 0,
+    /** A direct hold request on a presented drawable: refused so the body keeps drawing. */
+    presentedHoldRefusals: 0,
     /** Drawables held before their first presentation: pre-admission working as intended. */
     preAdmittedHolds: 0,
     uploadRequests: 0,
@@ -377,6 +392,119 @@ export function createResidencyManager(options = {}) {
     }
     return row;
   }
+  // VANISH-1: every presented-refusal / held-again episode is named by entity, drawable,
+  // material, geometry and duration. The owner reported an attacked ship vanishing "when it
+  // uses some kind of vfx"; a counter alone cannot say which drawable went away or why.
+  const presentedEpisodes = [];
+  const openEpisodeByObject = new WeakMap();
+  const episodeCulprits = new Map();
+  function entityIdentity(object) {
+    let id = null; let kind = null;
+    for (let node = object; node; node = node.parent) {
+      const data = node.userData;
+      if (!data) continue;
+      if (id == null && data.presentationEntityId != null) id = data.presentationEntityId;
+      if (kind == null && data.presentationEntityType != null) kind = data.presentationEntityType;
+      if (id == null && data.entityId != null) id = data.entityId;
+      if (kind == null && data.entityType != null) kind = data.entityType;
+      if (id != null && kind != null) break;
+    }
+    return { id, kind };
+  }
+  function drawableName(object) {
+    const raw = (object && (object.name || object.type)) || '?';
+    return String(raw).replace(/_?[0-9]+$/, '').slice(0, 64);
+  }
+  function materialName(object) {
+    const material = object && object.material;
+    const first = Array.isArray(material) ? material[0] : material;
+    const raw = (first && (first.name || first.type)) || (Array.isArray(material) && material.length > 1 ? `${material.length} materials` : '?');
+    return String(raw || '?').slice(0, 64);
+  }
+  function geometryId(geometry) {
+    if (!geometry) return null;
+    return String(geometry.uuid || geometry.id || '?').slice(0, 40);
+  }
+  function episodeCulpritRow(record) {
+    const key = `${record.kind || '?'}|${record.drawable}|${record.reason}|${record.addedAfterPresentation ? 'new' : 'self'}`;
+    let row = episodeCulprits.get(key);
+    if (!row) {
+      if (episodeCulprits.size >= HOLD_LEDGER_ROWS) return null;
+      row = { kind: record.kind || '?', drawable: record.drawable, reason: record.reason,
+        addedAfterPresentation: record.addedAfterPresentation, episodes: 0, closed: 0,
+        refusals: 0, framesTotal: 0, maxFrames: 0, hiddenEpisodes: 0 };
+      episodeCulprits.set(key, row);
+    }
+    return row;
+  }
+  function notePresentedEpisode(object, rawReason, geometry, held) {
+    if (disposed || !object) return null;
+    if (!wasEverPresented(object)) return null;
+    const key = REFUSAL_REASON_KEY[rawReason] || String(rawReason || 'other');
+    let record = object.__sfEpisodeOpen === true ? openEpisodeByObject.get(object) : null;
+    if (record) {
+      record.refusals += 1;
+      record.lastFrame = counters.frames;
+      if (held === true) record.held = true;
+      const row = episodeCulprits.get(`${record.kind || '?'}|${record.drawable}|${record.reason}|${record.addedAfterPresentation ? 'new' : 'self'}`);
+      if (row) {
+        row.refusals += 1;
+        if (held === true && record.hiddenEpisodesCounted !== true) {
+          record.hiddenEpisodesCounted = true;
+          row.hiddenEpisodes += 1;
+        }
+      }
+      return record;
+    }
+    const identity = entityIdentity(object);
+    record = {
+      entityId: identity.id,
+      kind: identity.kind,
+      drawable: drawableName(object),
+      reason: key,
+      rawReason: String(rawReason || ''),
+      material: materialName(object),
+      geometryId: geometryId(geometry || (object && object.geometry)),
+      addedAfterPresentation: object.__sfPresentedOnce !== true,
+      held: held === true,
+      refusals: 1,
+      openedFrame: counters.frames,
+      lastFrame: counters.frames,
+      frames: 0,
+      ended: 'open',
+      hiddenEpisodesCounted: held === true,
+    };
+    openEpisodeByObject.set(object, record);
+    object.__sfEpisodeOpen = true;
+    presentedEpisodes.push(record);
+    if (presentedEpisodes.length > PRESENTED_EPISODE_ROWS) {
+      const at = presentedEpisodes.findIndex((row) => row.ended !== 'open');
+      presentedEpisodes.splice(at >= 0 ? at : 0, 1);
+    }
+    const row = episodeCulpritRow(record);
+    if (row) {
+      row.episodes += 1;
+      row.refusals += 1;
+      if (held === true) row.hiddenEpisodes += 1;
+    }
+    return record;
+  }
+  function closePresentedEpisode(object, ended) {
+    if (!object || object.__sfEpisodeOpen !== true) return false;
+    const record = openEpisodeByObject.get(object);
+    if (!record) { object.__sfEpisodeOpen = false; return false; }
+    openEpisodeByObject.delete(object);
+    object.__sfEpisodeOpen = false;
+    record.ended = ended || 'drawn';
+    record.frames = Math.max(0, counters.frames - record.openedFrame);
+    const row = episodeCulprits.get(`${record.kind || '?'}|${record.drawable}|${record.reason}|${record.addedAfterPresentation ? 'new' : 'self'}`);
+    if (row) {
+      row.closed += 1;
+      row.framesTotal += record.frames;
+      if (record.frames > row.maxFrames) row.maxFrames = record.frames;
+    }
+    return true;
+  }
   let delayWrite = 0;
   let frameStartedAt = 0;
   let frameUploadBytes = 0;
@@ -457,8 +585,15 @@ export function createResidencyManager(options = {}) {
       // have no pending instance upload, so only walk their ancestors when a hold is possible.
       const instanceReason = instanceDrawHoldReason(object);
       if (instanceReason && !isResidencyProtected(object)) {
-        if (instanceReason === 'instanced-capacity') {
-          counters.instancedCapacityDefects += 1;
+        // VANISH-1: an instance buffer that grew under a body already on screen must not
+        // blank that body. Admit it and let this draw upload the buffer (the same one-shot
+        // admission the capacity-defect path already uses); a never-presented pool keeps the
+        // off-screen hold and arrives whole.
+        if (instanceReason === 'instanced-capacity'
+            || (object.__sfPresentedOnce === true && presentedHoldReport !== true)) {
+          if (instanceReason === 'instanced-capacity') counters.instancedCapacityDefects += 1;
+          else counters.presentedUnreadyAdmits += 1;
+          notePresentedEpisode(object, instanceReason, geometry, false);
           object.__sfResidencyPendingGeometry = geometry;
           counters.admittedFailOpen += 1;
           return true;
@@ -489,6 +624,15 @@ export function createResidencyManager(options = {}) {
         && frameUploadBytes + bytes <= RESIDENCY_FRAME_UPLOAD_BYTES) {
       counters.admittedInline += 1;
       // The draw that follows uploads the buffers; noteDrawn stamps the proof.
+      object.__sfResidencyPendingGeometry = geometry;
+      return true;
+    }
+    // VANISH-1: a drawable that has itself been on screen is never hidden again because a
+    // variant it needs is not resident. It keeps drawing and uploads this draw; the episode
+    // is named (and the gate scores it) so the warm path is fixed at the cause.
+    if (object.__sfPresentedOnce === true && presentedHoldReport !== true) {
+      counters.presentedUnreadyAdmits += 1;
+      notePresentedEpisode(object, 'geometry-not-resident', geometry, false);
       object.__sfResidencyPendingGeometry = geometry;
       return true;
     }
@@ -523,7 +667,11 @@ export function createResidencyManager(options = {}) {
     }
     // A new presentation ends the current refusal episode: a later refusal is a new blink.
     markPresented(object);
+    closePresentedEpisode(object, 'drawn');
     if (object.__sfPresentedRefusalCounted === true) object.__sfPresentedRefusalCounted = false;
+    if (object.userData && object.userData.sfResidencyVisibleUnreadyCounted === true) {
+      object.userData.sfResidencyVisibleUnreadyCounted = false;
+    }
     if (object.isInstancedMesh === true) {
       const version = Number(object.instanceMatrix && object.instanceMatrix.version) || 0;
       const proven = Number(object.__sfInstanceResidentVersion);
@@ -554,6 +702,7 @@ export function createResidencyManager(options = {}) {
     }
     if (wasEverPresented(object)) {
       counters.presentedRefusedDraws += 1;
+      notePresentedEpisode(object, reason, object.geometry, false);
       if (object.__sfPresentedRefusalCounted !== true) {
         object.__sfPresentedRefusalCounted = true;
         counters.visibleUnreadyDraws += 1;
@@ -871,6 +1020,17 @@ export function createResidencyManager(options = {}) {
       if (isHeld(root)) releaseRoot(root);
       return false;
     }
+    // VANISH-1: a body that has itself been presented is never hidden again because
+    // something new on it is not ready. Only its unready child (a drawable with no
+    // presentation of its own) is held; the parent keeps drawing.
+    if (root.__sfPresentedOnce === true && presentedHoldReport !== true) {
+      counters.presentedHoldRefusals += 1;
+      if (isHeld(root)) releaseRoot(root);
+      notePresentedEpisode(root, reason, geometry, false);
+      root.userData.sfResidencyFailOpen = true;
+      root.__sfResidencyFailOpen = true;
+      return false;
+    }
     const data = root.userData;
     const wasPresented = wasEverPresented(root);
     if (data[RESIDENCY_HELD] === true) {
@@ -897,9 +1057,13 @@ export function createResidencyManager(options = {}) {
     // of forcing a hidden child on screen.
     data.sfResidencyPriorVisible = root.visible !== false;
     if (wasPresented) {
-      // It had already been on screen and is now unready again: the blink/pop class. Counted
-      // once per hold episode, not once per refused frame.
-      if (data.sfResidencyVisibleUnreadyCounted !== true) {
+      // The ancestor is on screen and this drawable is new under it: hold only the new
+      // child (the body keeps drawing). Named as a presentation-refusal episode, never as
+      // a body that blinked out of a picture it was already part of.
+      notePresentedEpisode(root, reason, geometry, true);
+      if (presentedHoldReport === true && data.sfResidencyVisibleUnreadyCounted !== true) {
+        // Report mode only: the pre-fix rule blanked a drawable whose ancestor had drawn
+        // (including a late child, which the old counter also called a blink).
         data.sfResidencyVisibleUnreadyCounted = true;
         counters.visibleUnready += 1;
       }
@@ -977,6 +1141,7 @@ export function createResidencyManager(options = {}) {
     root.__sfResidencyRefusalReason = null;
     root.__sfPresentedRefusalCounted = false;
     root.__sfResidencyProtected = false;
+    closePresentedEpisode(root, 'cancel');
     if (root.userData) {
       root.userData.sfResidencyVisibleUnreadyCounted = false;
       root.userData.sfResidencyProtected = false;
@@ -1452,6 +1617,33 @@ export function createResidencyManager(options = {}) {
       protectedHoldRefusals: counters.protectedHoldRefusals,
       heldDraws: counters.heldDraws,
       visibleUnready: counters.visibleUnready,
+      presentedUnreadyAdmits: counters.presentedUnreadyAdmits,
+      presentedHoldRefusals: counters.presentedHoldRefusals,
+      presentedHoldReport,
+      /**
+       * VANISH-1: every presented-refusal episode with entity, drawable, material, geometry,
+       * reason and frame duration. `presentedRefusalByCulprit` aggregates them as
+       * culprit -> episodes -> mean/max frames for the probe's table.
+       */
+      presentedRefusalEpisodes: presentedEpisodes.map((episode) => ({
+        ...episode,
+        frames: episode.ended === 'open'
+          ? Math.max(0, counters.frames - episode.openedFrame)
+          : episode.frames,
+      })),
+      presentedRefusalByCulprit: [...episodeCulprits.values()].map((row) => ({
+        ...row,
+        meanFrames: row.closed > 0 ? Math.round((row.framesTotal / row.closed) * 10) / 10 : null,
+        openEpisodes: (() => {
+          let open = 0;
+          for (const episode of presentedEpisodes) {
+            if (episode.ended !== 'open') continue;
+            const key = `${episode.kind || '?'}|${episode.drawable}|${episode.reason}|${episode.addedAfterPresentation ? 'new' : 'self'}`;
+            if (episodeCulprits.get(key) === row) open += 1;
+          }
+          return open;
+        })(),
+      })).sort((a, b) => b.episodes - a.episodes).slice(0, 16),
       preAdmittedHolds: counters.preAdmittedHolds,
       refusedDraws: counters.refusedDraws,
       presentedRefusedDraws: counters.presentedRefusedDraws,
@@ -1528,6 +1720,11 @@ export function createResidencyManager(options = {}) {
     drainUploads,
     dispose,
     snapshot,
+    /** VANISH-1 report mode: reproduce the pre-fix hide while naming every episode. */
+    setPresentedHoldReport(on) {
+      presentedHoldReport = on === true;
+      return presentedHoldReport;
+    },
     counters,
   };
 }

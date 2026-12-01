@@ -69,6 +69,9 @@ const SKIP_PLANNED_DEATH = argv['skip-planned-death'] === true;
 // TEXTURE-LATE-1 before/after: the "before" capture runs the same probe with the presented
 // draw's texture admission switched off, so the measured lateness is the pre-fix behaviour.
 const TEXTURE_ADMISSION = argv['texture-admission'] !== 'off' && argv['no-texture-admission'] !== true;
+// VANISH-1 before/after: the same capture can run the pre-fix presented-hold rule ('report' =
+// a presented drawable was hidden while its new variant uploaded) with the same episode ledger.
+const PRESENTED_HOLD_REPORT = argv['presented-hold'] === 'report';
 const START_ROUND = Number(argv['start-round'] || 1);
 const PIN_REFERENCE = argv['pin-reference'] === true;
 const REFERENCE_TAPE_STEPS = Number(argv['reference-tape-steps'] || 7200);
@@ -219,6 +222,9 @@ function installRecorder(installOptions) {
   // The switch only decides whether that guard refuses the draw: 'report' is the before
   // capture (same measurement, pre-fix behaviour), off skips it, default enforces.
   try { if (S.render && S.render.renderer) S.render.renderer.__sfTextureAdmission = textureAdmission ? undefined : 'report'; } catch (_) { /* diagnostic only */ }
+  // VANISH-1: report mode reproduces the pre-fix hide while the residency manager names every
+  // episode (entity, drawable, material, geometry, reason, frames) exactly as the fix does.
+  try { S.render?.renderer?.__sfResidencyManager?.setPresentedHoldReport?.(PRESENTED_HOLD_REPORT); } catch (_) { /* diagnostic only */ }
   // Companion census for the same owner report: an authored body drawn with a structural
   // material that samples no map at all (not late — absent) is the flat white / gold box
   // family. Legitimate factor-only materials (glass, lamps, forged trim) are excluded.
@@ -723,6 +729,22 @@ function installRecorder(installOptions) {
         unmappedBodies: U ? U.bodies : null, unmapped: U ? U.rows : [], unmappedSamples: U ? U.samples : [],
       };
     } catch (_) { out.texturesLate = null; }
+    // VANISH-1: the presented-refusal ledger. `bodiesHidden` is the gate line: how many
+    // drawables that had already been on screen were hidden again. `byCulprit` is the table:
+    // entity kind/drawable/reason -> episodes -> mean and max frames.
+    try {
+      const R = out.residency || {};
+      const episodes = Array.isArray(R.presentedRefusalEpisodes) ? R.presentedRefusalEpisodes : [];
+      out.presentedRefusals = {
+        bodiesHidden: Number.isFinite(R.visibleUnready) ? R.visibleUnready : null,
+        presentedAdmits: Number.isFinite(R.presentedUnreadyAdmits) ? R.presentedUnreadyAdmits : null,
+        holdRefusals: Number.isFinite(R.presentedHoldRefusals) ? R.presentedHoldRefusals : null,
+        refusals: Number.isFinite(R.visibleUnreadyDraws) ? R.visibleUnreadyDraws : null,
+        report: R.presentedHoldReport === true,
+        episodes: episodes.slice(0, 48),
+        byCulprit: Array.isArray(R.presentedRefusalByCulprit) ? R.presentedRefusalByCulprit : [],
+      };
+    } catch (_) { out.presentedRefusals = null; }
     try { const d = typeof globalThis.__sfPackageDetachDiagnostics === 'function' ? globalThis.__sfPackageDetachDiagnostics() : null; out.detachBlocks = d ? { total: d.presentedBlocks, byCause: d.presentedBlocksByCause } : null; } catch (_) { out.detachBlocks = null; }
     try { const r = S.render.renderer; out.compile = { refusals: r.__sfCompileRefusalCount | 0, fallbacks: r.__sfCompileFallbacks | 0, failOpen: r.__sfCompileFailOpen | 0, programs: r.info.programs.length, geometries: r.info.memory.geometries, textures: r.info.memory.textures }; } catch (_) { out.compile = null; }
     try { const g = window.SF.simLaneDiag();
@@ -1994,6 +2016,16 @@ function analyze(rep) {
       unmappedBodies: n(T.unmappedBodies), unmapped: Array.isArray(T.unmapped) ? T.unmapped : [],
       unmappedSamples: Array.isArray(T.unmappedSamples) ? T.unmappedSamples : [],
     } : null; }
+  // VANISH-1: presented-refusal episodes, named. `bodiesHidden` is the measured gate line.
+  { const P = (rep.final && rep.final.presentedRefusals) || null;
+    const n = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    A.presentedRefusals = P ? {
+      bodiesHidden: n(P.bodiesHidden), presentedAdmits: n(P.presentedAdmits),
+      holdRefusals: n(P.holdRefusals), refusals: n(P.refusals), report: P.report === true,
+      episodes: Array.isArray(P.episodes) ? P.episodes : [],
+      byCulprit: Array.isArray(P.byCulprit) ? P.byCulprit : [],
+      hiddenEpisodes: (Array.isArray(P.episodes) ? P.episodes : []).filter((e) => e && e.held === true),
+    } : null; }
   { const f = rep.final || {};
     A.freeze = { logEntries: f.freezeLog ? f.freezeLog.length : null, episodes: (f.freezeLog || []).slice(-12).map((e) => ({ ms: Math.round(e.durationMs || 0), gapAtOpenMs: Math.round(e.gapAtOpenMs || 0) })),
       poseAge: f.poseAge ? { worstPoseAgeMs: f.poseAge.worstPoseAgeMs, worstNetPoseAgeMs: f.poseAge.worstNetPoseAgeMs, worstDataAgeMs: f.poseAge.worstDataAgeMs, worstSilentHoldMs: f.poseAge.worstSilentHoldMs, worstFrameGapMs: f.poseAge.worstFrameGapMs, poseAgeOver100Frames: f.poseAge.poseAgeOver100Frames, frameGapOver100: f.poseAge.frameGapOver100, episodes: (f.poseAge.episodes || []).slice(0, 10) } : null }; }
@@ -2076,6 +2108,17 @@ function summaryText(rep) {
   if (A.texturesLate) L.push(`textures late: ${JSON.stringify({ bodies: A.texturesLate.bodies, worstPerFrame: A.texturesLate.worstPerFrame, worstFrames: A.texturesLate.worstFrames, framesWithLate: A.texturesLate.framesWithLate, unreadyDraws: A.texturesLate.unreadyDraws, uploadRequests: A.texturesLate.uploadRequests, uploads: A.texturesLate.uploads, failOpen: A.texturesLate.failOpen, unmappedBodies: A.texturesLate.unmappedBodies })}${
     (A.texturesLate.rows || []).length ? `; top: ${A.texturesLate.rows.slice(0, 6).map((r) => `${r.root}/${r.material}/${r.slot}(${r.reason}) drawn ${r.drawn || 0} refused ${r.refused || 0}`).join(', ')}` : ''}`);
   for (const b of (A.texturesLate && A.texturesLate.unmappedSamples || []).slice(0, 6)) L.push(`   unmapped authored ${b.root || '?'} asset=${b.asset || '-'} material=${b.material} color=#${b.color} metal=${b.metalness} rough=${b.roughness} at ${b.atS}s`);
+  // VANISH-1: presented bodies hidden again (the gate line) and the culprit table.
+  if (A.presentedRefusals) {
+    const P = A.presentedRefusals;
+    L.push(`presented bodies hidden again: ${P.bodiesHidden == null ? 'missing' : P.bodiesHidden} (mode ${P.report ? 'report/pre-fix' : 'never-hide'}; presented-unready admits ${P.presentedAdmits ?? 0}; refused episodes ${P.refusals ?? 0})`);
+    for (const r of (P.byCulprit || []).slice(0, 10)) {
+      L.push(`   culprit ${r.kind || '?'} / ${r.drawable} / ${r.reason} (${r.addedAfterPresentation ? 'new child' : 'presented body'}): ${r.episodes} episodes, mean ${r.meanFrames ?? 'open'} frames, max ${r.maxFrames} frames, hidden ${r.hiddenEpisodes || 0}`);
+    }
+    for (const e of (P.hiddenEpisodes || []).slice(0, 8)) {
+      L.push(`   episode ${e.kind || '?'}#${e.entityId ?? '?'} ${e.drawable} ${e.reason} material=${e.material} geometry=${e.geometryId || '-'} ${e.frames} frames`);
+    }
+  }
   if (A.bodies.reserve) {
     const open = (A.bodies.reserve.openingSteps || []).map((s) => `${s.step}=${s.outcome}(${s.ms}ms${s.staged != null ? ` ${s.staged}/${s.target}` : ''}${s.shipTarget != null ? ` ships ${s.shipStaged}/${s.shipTarget}` : ''}${s.retained ? ` ret=${s.retained}` : ''}${s.refusals ? ` ref=${s.refusals}` : ''}${s.reason ? ` ${s.reason}` : ''})`).join(', ');
     const builds = (A.bodies.reserve.builds || []).map((b) => `w${b.wave ?? '?'} ${b.startedIn}/${b.startedPhase}->${b.finishedPhase ?? 'open'} ${b.staged}/${b.target}${b.shipTarget != null ? `(ships ${b.shipStaged}/${b.shipTarget})` : ''}`).join('; ');
