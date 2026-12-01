@@ -66,7 +66,10 @@ test('live-sector cook drains meshes in yielded slices, not an Infinity block', 
   assert.match(renderer, /drainMeshBuildsBehindShell/);
   assert.match(renderer, /await drainMeshBuildsBehindShell\(\)/);
   assert.match(renderer, /_drainMeshBuildQueue\(1\)/);
-  assert.match(renderer, /PREPARE_BUDGET_MS = survivalRunHoldsArena\(state\) \? 60000 : 20000/);
+  // A survival run still gets a real 60 s cook window and a menu/Adventure leg keeps its 20 s;
+  // the scalar may pass through the shared startup-pacing scale (LOAD-3), so the pin reads the
+  // rule rather than one literal expression.
+  assert.match(renderer, /PREPARE_BUDGET_MS = survivalRunHoldsArena\(state\) \? openingGateBudgetMs\(60000\) : 20000/);
   assert.match(renderer, /deadlineMs: Math.min\(6000, remainingMs\(\)\)/);
   assert.match(renderer, /holdLeftoverFx: true/);
   assert.match(renderer, /if \(cookOverBudget\(\)\) break;/);
@@ -75,7 +78,7 @@ test('live-sector cook drains meshes in yielded slices, not an Infinity block', 
   assert.match(renderer, /reason: 'loading-budget'/);
   assert.match(renderer, /console\.info\(\s*`\[render\] opening submission post-submit validation failed/);
   const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.match(main, /waitForOpeningFirstPicture\(state, budgetMs, \{ isActive \}\)/);
+  assert.match(main, /waitForOpeningFirstPictureWithSingleOwnerRetry\(state, budgetMs, \{/);
   // startupPacing (2026-10-23) device-scales the adventure leg of this budget; the pin guards
   // that it stays the bounded fail-closed expression rather than an unbounded wait.
   assert.match(main, /budgetMs = state\.run\?\.kind === 'survival'\s*\?\s*INITIAL_AUTHORED_VISUAL_TIMEOUT_MS\s*:\s*openingGateBudgetMs\(\)/);
