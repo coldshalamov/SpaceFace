@@ -1,0 +1,334 @@
+{
+  "frames": [
+    {
+      "name": "burning-ship-1",
+      "file": "burning-ship-1.png",
+      "url": "http://127.0.0.1:33868/status-lab.html?preset=burning-ship-1&t=1.2",
+      "preset": "burning-ship-1",
+      "tick": 72,
+      "time": 1.2,
+      "held": true,
+      "cameraDistance": 144,
+      "cameraPitch": 60,
+      "models": [
+        {
+          "id": "ship_kestrel",
+          "file": "wholeships/kestrel.glb",
+          "assetId": "SF_K0_KESTREL_BORROWED_TIME_V4"
+        },
+        {
+          "id": "ship_wasp",
+          "file": "wholeships/wasp_production_v1.glb",
+          "assetId": "SF_WASP_PRODUCTION_V1"
+        },
+        {
+          "id": "ship_mule",
+          "file": "wholeships/mule_production_v1.glb",
+          "assetId": "SF_MULE_PRODUCTION_V1"
+        },
+        {
+          "id": "ship_wasp",
+          "file": "wholeships/ashline_dart.glb",
+          "assetId": "SF_WHOLESHIP_ASHLINE_DART"
+        }
+      ],
+      "fireAvailable": true,
+      "status": {
+        "live": 4,
+        "surfaces": 24,
+        "particles": 8,
+        "powered": 4,
+        "dropped": 0
+      }
+    },
+    {
+      "name": "burning-ship-3",
+      "file": "burning-ship-3.png",
+      "url": "http://127.0.0.1:33868/status-lab.html?preset=burning-ship-3&t=1.2",
+      "preset": "burning-ship-3",
+      "tick": 72,
+      "time": 1.2,
+      "held": true,
+      "cameraDistance": 144,
+      "cameraPitch": 60,
+      "models": [
+        {
+          "id": "ship_kestrel",
+          "file": "wholeships/kestrel.glb",
+          "assetId": "SF_K0_KESTREL_BORROWED_TIME_V4"
+        },
+        {
+          "id": "ship_wasp",
+          "file": "wholeships/wasp_production_v1.glb",
+          "assetId": "SF_WASP_PRODUCTION_V1"
+        },
+        {
+          "id": "ship_mule",
+          "file": "wholeships/mule_production_v1.glb",
+          "assetId": "SF_MULE_PRODUCTION_V1"
+        },
+        {
+          "id": "ship_wasp",
+          "file": "wholeships/ashline_dart.glb",
+          "assetId": "SF_WHOLESHIP_ASHLINE_DART"
+        }
+      ],
+      "fireAvailable": true,
+      "status": {
+        "live": 4,
+        "surfaces": 24,
+        "particles": 18,
+        "powered": 4,
+        "dropped": 0
+      }
+    },
+    {
+      "name": "burning-rock-thrown",
+      "file": "burning-rock-thrown.png",
+      "url": "http://127.0.0.1:33868/status-lab.html?preset=burning-rock-thrown&t=1.2",
+      "preset": "burning-rock-thrown",
+      "tick": 72,
+      "time": 1.2,
+      "held": true,
+      "cameraDistance": 144,
+      "cameraPitch": 60,
+      "models": [
+        {
+          "id": "ship_kestrel",
+          "file": "wholeships/kestrel.glb",
+          "assetId": "SF_K0_KESTREL_BORROWED_TIME_V4"
+        },
+        {
+          "id": "ship_wasp",
+          "file": "wholeships/wasp_production_v1.glb",
+          "assetId": "SF_WASP_PRODUCTION_V1"
+        },
+        {
+          "id": "ship_mule",
+          "file": "wholeships/mule_production_v1.glb",
+          "assetId": "SF_MULE_PRODUCTION_V1"
+        },
+        {
+          "id": "ship_wasp",
+          "file": "wholeships/ashline_dart.glb",
+          "assetId": "SF_WHOLESHIP_ASHLINE_DART"
+        }
+      ],
+      "fireAvailable": true,
+      "status": {
+        "live": 1,
+        "surfaces": 6,
+        "particles": 3,
+        "powered": 1,
+        "dropped": 0
+      }
+    },
+    {
+      "name": "ionized-ship",
+      "file": "ionized-ship.png",
+      "url": "http://127.0.0.1:33868/status-lab.html?preset=ionized-ship&t=0.2",
+      "preset": "ionized-ship",
+      "tick": 12,
+      "time": 0.2,
+      "held": true,
+      "cameraDistance": 144,
+      "cameraPitch": 60,
+      "models": [
+        {
+          "id": "ship_kestrel",
+          "file": "wholeships/kestrel.glb",
+          "assetId": "SF_K0_KESTREL_BORROWED_TIME_V4"
+        },
+        {
+          "id": "ship_wasp",
+          "file": "wholeships/wasp_production_v1.glb",
+          "assetId": "SF_WASP_PRODUCTION_V1"
+        },
+        {
+          "id": "ship_mule",
+          "file": "wholeships/mule_production_v1.glb",
+          "assetId": "SF_MULE_PRODUCTION_V1"
+        },
+        {
+          "id": "ship_wasp",
+          "file": "wholeships/ashline_dart.glb",
+          "assetId": "SF_WHOLESHIP_ASHLINE_DART"
+        }
+      ],
+      "fireAvailable": true,
+      "status": {
+        "live": 4,
+        "surfaces": 0,
+        "particles": 0,
+        "powered": 4,
+        "dropped": 0
+      }
+    },
+    {
+      "name": "cryo-ship",
+      "file": "cryo-ship.png",
+      "url": "http://127.0.0.1:33868/status-lab.html?preset=cryo-ship&t=0.8",
+      "preset": "cryo-ship",
+      "tick": 48,
+      "time": 0.8,
+      "held": true,
+      "cameraDistance": 144,
+      "cameraPitch": 60,
+      "models": [
+        {
+          "id": "ship_kestrel",
+          "file": "wholeships/kestrel.glb",
+          "assetId": "SF_K0_KESTREL_BORROWED_TIME_V4"
+        },
+        {
+          "id": "ship_wasp",
+          "file": "wholeships/wasp_production_v1.glb",
+          "assetId": "SF_WASP_PRODUCTION_V1"
+        },
+        {
+          "id": "ship_mule",
+          "file": "wholeships/mule_production_v1.glb",
+          "assetId": "SF_MULE_PRODUCTION_V1"
+        },
+        {
+          "id": "ship_wasp",
+          "file": "wholeships/ashline_dart.glb",
+          "assetId": "SF_WHOLESHIP_ASHLINE_DART"
+        }
+      ],
+      "fireAvailable": true,
+      "status": {
+        "live": 4,
+        "surfaces": 0,
+        "particles": 0,
+        "powered": 4,
+        "dropped": 0
+      }
+    },
+    {
+      "name": "brazier-rest",
+      "file": "brazier-rest.png",
+      "url": "http://127.0.0.1:33868/status-lab.html?preset=brazier-rest&t=1.2",
+      "preset": "brazier-rest",
+      "tick": 72,
+      "time": 1.2,
+      "held": true,
+      "cameraDistance": 144,
+      "cameraPitch": 60,
+      "models": [
+        {
+          "id": "ship_kestrel",
+          "file": "wholeships/kestrel.glb",
+          "assetId": "SF_K0_KESTREL_BORROWED_TIME_V4"
+        },
+        {
+          "id": "ship_wasp",
+          "file": "wholeships/wasp_production_v1.glb",
+          "assetId": "SF_WASP_PRODUCTION_V1"
+        },
+        {
+          "id": "ship_mule",
+          "file": "wholeships/mule_production_v1.glb",
+          "assetId": "SF_MULE_PRODUCTION_V1"
+        },
+        {
+          "id": "ship_wasp",
+          "file": "wholeships/ashline_dart.glb",
+          "assetId": "SF_WHOLESHIP_ASHLINE_DART"
+        }
+      ],
+      "fireAvailable": true,
+      "status": {
+        "live": 0,
+        "surfaces": 0,
+        "particles": 0,
+        "powered": 0,
+        "dropped": 0
+      }
+    },
+    {
+      "name": "brazier-towed",
+      "file": "brazier-towed.png",
+      "url": "http://127.0.0.1:33868/status-lab.html?preset=brazier-towed&t=3",
+      "preset": "brazier-towed",
+      "tick": 180,
+      "time": 3,
+      "held": true,
+      "cameraDistance": 144,
+      "cameraPitch": 60,
+      "models": [
+        {
+          "id": "ship_kestrel",
+          "file": "wholeships/kestrel.glb",
+          "assetId": "SF_K0_KESTREL_BORROWED_TIME_V4"
+        },
+        {
+          "id": "ship_wasp",
+          "file": "wholeships/wasp_production_v1.glb",
+          "assetId": "SF_WASP_PRODUCTION_V1"
+        },
+        {
+          "id": "ship_mule",
+          "file": "wholeships/mule_production_v1.glb",
+          "assetId": "SF_MULE_PRODUCTION_V1"
+        },
+        {
+          "id": "ship_wasp",
+          "file": "wholeships/ashline_dart.glb",
+          "assetId": "SF_WHOLESHIP_ASHLINE_DART"
+        }
+      ],
+      "fireAvailable": true,
+      "status": {
+        "live": 0,
+        "surfaces": 0,
+        "particles": 0,
+        "powered": 0,
+        "dropped": 0
+      }
+    },
+    {
+      "name": "arc-coil-towed",
+      "file": "arc-coil-towed.png",
+      "url": "http://127.0.0.1:33868/status-lab.html?preset=arc-coil-towed&t=3",
+      "preset": "arc-coil-towed",
+      "tick": 180,
+      "time": 3,
+      "held": true,
+      "cameraDistance": 144,
+      "cameraPitch": 60,
+      "models": [
+        {
+          "id": "ship_kestrel",
+          "file": "wholeships/kestrel.glb",
+          "assetId": "SF_K0_KESTREL_BORROWED_TIME_V4"
+        },
+        {
+          "id": "ship_wasp",
+          "file": "wholeships/wasp_production_v1.glb",
+          "assetId": "SF_WASP_PRODUCTION_V1"
+        },
+        {
+          "id": "ship_mule",
+          "file": "wholeships/mule_production_v1.glb",
+          "assetId": "SF_MULE_PRODUCTION_V1"
+        },
+        {
+          "id": "ship_wasp",
+          "file": "wholeships/ashline_dart.glb",
+          "assetId": "SF_WHOLESHIP_ASHLINE_DART"
+        }
+      ],
+      "fireAvailable": true,
+      "status": {
+        "live": 0,
+        "surfaces": 0,
+        "particles": 0,
+        "powered": 0,
+        "dropped": 0
+      }
+    }
+  ],
+  "elapsedSeconds": 37.144356137,
+  "rendering": "SwiftShader; visual inspection only"
+}
