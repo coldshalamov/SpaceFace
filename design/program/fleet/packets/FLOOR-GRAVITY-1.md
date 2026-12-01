@@ -75,3 +75,25 @@ share (8.7 % of the step with the hall pieces as contacts), step p50, and every 
   foundryGate.js) — one static hall query can replace all of those reads.
 - Start with a law-off harness proving a short Swarm run in a SPACE arena gives an identical hash before any per-arena
   law code goes in. Ships only if the no-jank bar holds by 2026-12-01 15:00 ET; otherwise the Foundry stays zero-g.
+
+## Continue #2 (2026-11-30 19:40) — from the first builder's receipt to a ship decision
+Read `.devshots/director/marathon/FLOOR-GRAVITY-1.RECEIPT.md` first (commits d9759fc9f0, fa2a5b8f3b, 5f2f135a1f; switch
+`floorGravity` in src/core/simCoreFlags.js, OFF). The law-off state is clean: the lead's quiet-machine check:backend on
+38485c40f8 (which includes all three commits) passed every line, so the law-off picture changes cost nothing measurable.
+Do the receipt's "Still to do before ON" in this order — headless first, the lock only for frames:
+1. **The ON physics p95 tail (~2x, came in with step 2).** Bisect headless in the receipt's order (keel column, hull
+   filter change, carry, floor placement). Then do the hall compound-body collapse (packet "Added"): ~260 static
+   `_noMesh` pieces as one compound static body is the standard answer to broadphase/contact cost and may be the tail.
+2. **Sleep in a real fight (10 % asleep).** Separate "awake but still" (fine if cheap) from "creeping" (jank). Bodies
+   brushed by keels / plow fields / contact receipts should not wake for sub-threshold touches; resting bodies must
+   not creep. Report the per-second count of creeping bodies before/after.
+3. **Frames that prove the law (through the lock, short turns):** shoot on `physics:floorLanding`, a blast pop, a wreck
+   crashing, bodies at rest with floor shadows, a throw hitting a ship. Judge the keel-column deviation from the
+   60° camera: if a throw visibly passing over a hull reads as a phantom hit, narrow the column's top.
+4. Throw damage and room-kill pay law ON vs OFF (no regression), law-on hash twice (determinism), Swarm Again with the law on.
+5. **Ship decision by 2026-12-01 12:00 ET:** if 1–4 hold (no tail, no creep, frames read as weight, playable 18/18
+   with the law ON, check:backend passes with the law ON), say so in the receipt and give the one-line flip; the lead
+   flips it. Otherwise it stays OFF for the show and the receipt lists exactly what is left.
+Lock: other lanes share it (HAZARD-TOW-1, HITCH-HUNT-2, ADV-SMOOTH-1, PLAYER-BUILD-1, LOAD-1) — ≤ ~10 min turns; wait.
+HAZARD-TOW-1's Arc Coil is a loose body under your law (it must rest on the floor and ride the line) — if its builder
+asks, answer; do not edit its files. Commit by exact paths; receipt: append "Continue #2" to the same receipt.
