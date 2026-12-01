@@ -497,14 +497,14 @@ try {
   const titleWarmFrames = await page.evaluate(() => {
     const marks = (window.__SF_BOOT_TIMELINE__ && window.__SF_BOOT_TIMELINE__.marks) || [];
     const starts = marks.filter((m) => m && m.name === 'title-swarm-warm-start');
-    const start = starts.length ? starts[starts.length - 1] : null;
+    const start = starts.length ? starts[0] : null;
     if (!start) return null;
     const dones = marks.filter((m) => m && m.name === 'title-swarm-warm-done' && m.t >= start.t);
-    const done = dones.length ? dones[dones.length - 1] : null;
+    const done = dones.length ? dones[0] : null;
     const end = done ? done.t : performance.now();
     return {
       fromMs: Math.round(start.t), toMs: Math.round(end), done: !!done,
-      detail: done ? done.detail : null,
+      detail: done ? done.detail : null, offers: starts.length,
       frames: window.__soakFrames?.snapshotRange(start.t, end) || null,
     };
   }).catch(() => null);

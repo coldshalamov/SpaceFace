@@ -1524,10 +1524,10 @@ function analyze(rep) {
     // LOAD-2: the stock warm's own window (the last offer in the boot — a menu re-entry
     // offers a fresh warm, and the launch met that one). Same frame rows as above.
     { const starts = timeline.filter((m) => m && m.name === 'title-swarm-warm-start');
-      const start = starts.length ? starts[starts.length - 1] : null;
+      const start = starts.length ? starts[0] : null;
       const dones = timeline.filter((m) => m && m.name === 'title-swarm-warm-done'
         && (!start || m.ms >= start.ms));
-      const done = dones.length ? dones[dones.length - 1] : null;
+      const done = dones.length ? dones[0] : null;
       if (start && Number.isFinite(start.ms)) {
         const a = start.ms;
         const b = Number.isFinite(done?.ms) ? done.ms : a + 30000;
@@ -1541,6 +1541,7 @@ function analyze(rep) {
         A.titleStockWarm = {
           fromS: +(a / 1000).toFixed(2), toS: Number.isFinite(done?.ms) ? +(done.ms / 1000).toFixed(2) : null,
           done: !!done, detail: done?.detail ?? null, startDetail: start.detail ?? null,
+          offers: starts.length,
           frames: iv.length, p50: pct(iv, 0.5), p95: pct(iv, 0.95),
           max: iv.length ? +Math.max(...iv).toFixed(1) : null,
           cbP50: pct(inWin.map((x) => x.cb), 0.5), cbP95: pct(inWin.map((x) => x.cb), 0.95),

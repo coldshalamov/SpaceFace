@@ -25651,6 +25651,11 @@ export const render = {
     // keeps it (the cook reconciles it against the run's own round); anything else frees it.
     if (!survivalRunHoldsArena(state) || state.run?.ruleset !== SWARM_RULESET) {
       this._cancelTitleSwarmWarm({ discard: true, reason: 'other-launch' });
+    } else if (this._menuSwarmSceneWarm?.building === true) {
+      // A scene/rock warm still decoding when the veil takes the screen would ride into the
+      // cook as extra hidden roots and pending admissions; its finished programs are already
+      // in the driver cache, so stop the remainder here instead of charging the launch for it.
+      this._discardMenuSwarmSceneWarm(this._menuSwarmSceneWarm);
     }
     const staged = this._earlyCrucibleWarm;
     if (staged) {
@@ -25936,6 +25941,7 @@ export const render = {
     // uses, so pre-match frames stay under the ~33 ms budget while the cohort works.
     const now = (typeof performance !== 'undefined' && typeof performance.now === 'function')
       ? () => performance.now() : () => Date.now();
+    const startedAt = now();
     let sliceStartedAt = now();
     let lastDebitAt = sliceStartedAt;
     const paceIfDue = async () => {
@@ -26031,6 +26037,7 @@ export const render = {
             }), `menu-scene:file:${request.url}`);
           } catch (_) { record = null; }
           if (!record || !alive()) continue;
+          warm.decoded = (warm.decoded || 0) + 1;
           const holder = new THREE.Group();
           holder.visible = false;
           root.add(holder);
@@ -26055,6 +26062,7 @@ export const render = {
           } catch (_) { /* instantiate is best-effort */ }
           try { canonicalizeObjectSurfaceProgramKeys(holder); } catch (_) { /* best-effort */ }
           await track(compile(holder), `menu-scene:compile:${request.url}`);
+          warm.compiled = (warm.compiled || 0) + 1;
           await paceIfDue();
         }
       };
@@ -26075,6 +26083,15 @@ export const render = {
     } finally {
       warm.building = false;
       if (root.userData) root.userData.warmBuilding = false;
+      // Attribution for the first launch: did the title's rock/scene warm actually finish
+      // before the player pressed Launch, and how much did it decode/compile?
+      if (state.render) {
+        state.render.menuSceneWarm = {
+          sectorId: warm.sectorId, arenaOnly: warm.arenaOnly === true,
+          decoded: warm.decoded || 0, compiled: warm.compiled || 0,
+          startedAt: Math.round(startedAt), finishedAt: Math.round(now()),
+        };
+      }
       // Same settle contract as the part catalog: once the admissions drain, the hidden
       // subtree leaves the presented scene so per-frame walks stop paying for it. The root
       // stays reachable through _rosterPrewarmRoots — reskin sweeps, the cook census and
@@ -27089,13 +27106,18 @@ export const render = {
     const warm = { pending: true, cancelled: false, promise: null, door, wave: 1 };
     this._titleSwarmWarm = warm;
     const target = rows.reduce((sum, row) => sum + (row.warmCount ?? 0), 0);
-    if (state.render) {
+    const priorSummary = state.render?.titleSwarmWarm || null;
+    if (state.render && (!priorSummary || priorSummary.pending === true || priorSummary.cleared === true)) {
       // Publish the offer immediately: a launch that begins before the warm finishes still
       // knows what the title was preparing, and the launch's reconcile can mark adoption.
       state.render.titleSwarmWarm = {
         arenaId: door.arenaId, sectorId: door.sectorId, seed: door.seed, stakeId: door.stakeId,
         wave: 1, pending: true, ms: 0, target, staged: 0, missing: target, adopted: 0,
       };
+    } else if (priorSummary) {
+      // A later menu re-entry offers the warm again; the first completed offer is the record
+      // (its build time is the real one, the re-offer finds the reserve already full).
+      priorSummary.reoffered = (priorSummary.reoffered ?? 0) + 1;
     }
     bootMark('title-swarm-warm-start', `${door.arenaId}/${door.seed}/${door.stakeId}`);
     const active = () => !warm.cancelled && this.state === state && state.mode === 'menu'
@@ -27113,13 +27135,15 @@ export const render = {
       sliceYield: nextTitleFrame,
     }).then((result) => {
       warm.result = result;
-      if (state.render) {
+      const prior = state.render?.titleSwarmWarm || null;
+      if (state.render && (!prior || prior.pending === true || prior.cleared === true)) {
         state.render.titleSwarmWarm = {
           arenaId: door.arenaId, sectorId: door.sectorId, seed: door.seed, stakeId: door.stakeId,
           wave: 1, pending: false, ms: Math.round(performance.now() - started),
           target: result?.target ?? 0, staged: result?.staged ?? 0,
           missing: result?.missing ?? 0,
-          adopted: state.render.titleSwarmWarm?.adopted ?? 0,
+          adopted: prior?.adopted ?? 0,
+          reoffered: prior?.reoffered ?? 0,
         };
       }
       bootMark('title-swarm-warm-done',
@@ -27173,6 +27197,10 @@ export const render = {
     const { state } = this;
     const run = state.run;
     const reserveStarted = performance.now();
+    if (state.render?.menuSceneWarm) {
+      state.render.menuSceneWarm.launchAt = Math.round(reserveStarted);
+      state.render.menuSceneWarm.buildingAtLaunch = this._menuSwarmSceneWarm?.building === true;
+    }
     if (run?.ruleset !== SWARM_RULESET) return null;
     if (state.mode !== 'loading') {
       recordOpeningCookStep(state.render, 'live.foundryFlightReserve', reserveStarted, 'skipped', {
