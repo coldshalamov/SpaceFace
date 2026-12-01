@@ -1,6 +1,7 @@
 // src/data/newGameDefaults.js – canonical new-game starting state.
 // All IDs use canonical prefixes per ARCHITECTURE §0.4.
-// Pure data, no imports.
+// Pure data; the Swarm power table is imported so the door and the sim read one source.
+import { SWARM_STARTER_PROFILES } from './swarmStarterProfiles.js';
 
 export const NEW_GAME = {
   credits: 5000,
@@ -28,7 +29,7 @@ export const NEW_GAME = {
     'wpn_pulse_laser_s',   // weapon slot S (starter gun, visible in loadout)
     'mod_mining_laser_s',   // mining slot S (starter laser, price 0)
     'mod_engine_ion_m',     // engine slot M
-    'mod_shield_liner_s',   // shield slot S — light shield, so the Hitch reads as the fragile skirmisher
+    'mod_shield_booster_s',  // shield slot S — the balanced starter's real first shield
     'mod_drill_amp',        // utility slot S — the hitch's cut; the other two hulls do not carry it
   ],
 
@@ -72,42 +73,43 @@ export const NEW_GAME_STARTERS = Object.freeze([
   Object.freeze({
     id: 'starter_hitch',
     shipId: 'ship_kestrel',
+    swarmProfile: SWARM_STARTER_PROFILES.ship_kestrel,
     name: 'Hitch',
-    tag: 'Skater',
-    blurb: 'Light on the line. Quick to bank. Responsive tether agility.',
-    line: 'Light and nimble chassis with versatile starter outfitting. Balanced for salvage, mining, or dogfighting. The deck plate under the pilot seat is replacement stock — the first one went out with the crew before yours.',
+    tag: 'Balanced',
+    blurb: 'Balanced chassis. Forgiving helm, steady shield, no weak corner.',
+    line: 'A balanced starter frame with a forgiving helm, a real shield, and versatile outfitting for salvage, mining, or a first dogfight. The deck plate under the pilot seat is replacement stock — the first one went out with the crew before yours.',
     fittedModules: Object.freeze(NEW_GAME.fittedModules.slice()),
   }),
   Object.freeze({
-    id: 'starter_pelican',
-    shipId: 'ship_pelican',
-    name: 'Pelican',
-    tag: 'Tug',
-    blurb: 'Industrial hauler. Heavy-duty winch and dual mining lasers.',
-    line: 'Reinforced frame with dual mining lasers, heavy winch, and expanded cargo holds. Built for deep salvage and bulk hauling. The winch drum still carries the score marks from the tow that bought her.',
+    id: 'starter_mule',
+    shipId: 'ship_mule',
+    swarmProfile: SWARM_STARTER_PROFILES.ship_mule,
+    name: 'Mule',
+    tag: 'Juggernaut',
+    blurb: 'Armored battering ram. Slow to answer, impossible to shove aside.',
+    line: 'A heavy armored starter with a ram plate, a hard bow dash, and enough mass to hold a line through the first brawl. It answers late and arrives all at once. The bow plate is second-hand — the original is still on someone else’s hull.',
     fittedModules: Object.freeze([
-      'wpn_pulse_laser_s',    // weapon slot S
-      'mod_shield_booster_s', // shield slot S
+      'wpn_autocannon_s',     // weapon slot S (front) — the shove gun
+      'mod_shield_booster_s', // shield slot M (S def, S fits M)
       'mod_engine_ion_m',     // engine slot M
       'mod_cargo_pod_m',      // cargo slot M
-      'mod_mining_laser_s',   // mining slot M (S def, S fits M)
-      'mod_mining_laser_s',   // mining slot M
-      'mod_winch_hd',         // utility slot S — the tow line
+      'mod_ram_plate',        // utility slot S — the ram
     ]),
   }),
   Object.freeze({
     id: 'starter_wasp',
     shipId: 'ship_wasp',
+    swarmProfile: SWARM_STARTER_PROFILES.ship_wasp,
     name: 'Wasp',
-    tag: 'Brawler',
-    blurb: 'Fast strike interceptor. High acceleration and dual offensive mounts.',
-    line: 'Dual ballistic weapons and a reinforced ram plate with rapid acceleration. Built for aggressive bounties and fast skirmishes. The ram plate is second-hand — the original is still on someone else\'s hull.',
+    tag: 'Light',
+    blurb: 'Fast light fighter. Quick to accelerate, quick to dash, easy to hurt.',
+    line: 'A light strike frame with rapid acceleration, a short dash clock, and very little plating. Built for pilots who win by not being there when the answer arrives.',
     fittedModules: Object.freeze([
       'wpn_pulse_laser_s',    // weapon slot S (front)
-      'wpn_autocannon_s',     // weapon slot S (front) — the shove gun
-      'mod_shield_booster_s', // shield slot M (S def, S fits M)
+      'wpn_pulse_laser_s',    // second weapon slot S (front) — fragile, but it bites
+      'mod_shield_liner_s',   // shield slot M (S def, S fits M) — thin on purpose
       'mod_engine_ion_m',     // engine slot M
-      'mod_ram_plate',        // utility slot S — the brawl
+      'mod_scoop_ring_s',     // utility slot S — keeps the light hull working while it learns
     ]),
   }),
 ]);

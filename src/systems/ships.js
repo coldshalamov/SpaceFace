@@ -30,6 +30,7 @@ import {
   getLatticeRow,
   roleOperationalBiases,
 } from '../data/shipRoleLattice.js';
+import { swarmStarterProfileFor } from '../data/swarmStarterProfiles.js';
 import { syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { resolveTravelCeiling } from '../core/flight/propulsionKernel.js';
@@ -1347,6 +1348,15 @@ function buildDerivedPropulsion(shipDef, flightClass, totalMass, engine, equippe
   scaleProfileKeys(shaped, base, HULL_SPEED_PROFILE_KEYS, hullShape.speed);
   scaleProfileKeys(shaped, base, HULL_ACCEL_PROFILE_KEYS, hullShape.accel);
   scaleProfileKeys(shaped, base, HULL_TURN_PROFILE_KEYS, hullShape.turn);
+  // SHIP-TRIAD-1: the starter hulls own their helm identity explicitly. The shared drive gives a
+  // sane baseline, but turn rate, yaw acceleration and yaw braking are three separate feel axes —
+  // a light hull can be quick without being twitchy only when braking outranks the rate ceiling.
+  const yawControl = shipDef.yawControl || null;
+  if (yawControl) {
+    if (Number.isFinite(yawControl.rateMult)) shaped.maxYawRate *= yawControl.rateMult;
+    if (Number.isFinite(yawControl.accelMult)) shaped.yawAccel *= yawControl.accelMult;
+    if (Number.isFinite(yawControl.brakeMult)) shaped.yawBrake *= yawControl.brakeMult;
+  }
   const derived = {
     ...shaped,
     travelCeiling: resolveTravelCeiling(shaped) * mult,
@@ -1748,14 +1758,15 @@ function computeDerivedStats(defId, fittings = [], player = null) {
   const playerShieldMult = adventureShieldAssist ? 3.0 : 1.0;
   const playerShieldRegenMult = adventureShieldAssist ? 3.5 : 1.0;
 
-  const hullMax = shipDef.hull + hullFlat;
-  const shieldMax = (shipDef.shield + shieldFlat) * playerShieldMult;
+  const swarmProfile = player && player.combatProfile === 'crucible' ? swarmStarterProfileFor(shipDef.id) : null;
+  const hullMax = shipDef.hull * (swarmProfile ? swarmProfile.hullMult : 1) + hullFlat;
+  const shieldMax = (shipDef.shield * (swarmProfile ? swarmProfile.shieldMult : 1) + shieldFlat) * playerShieldMult;
   const shieldRegenRate = ((shipDef.baseShieldRegen * playerShieldRegenMult) + shieldRegenFlat) * shieldRegenMult;
   const capMax = shipDef.energyCap;
   const capRegen = shipDef.energyRegen * energyRegenMult;
   const cargoCap = Math.floor((shipDef.cargo + cargoFlat) * (1 + cargoCapPct) * cargoCapMult);
   const weaponRangeMult = weaponRangePct + 1;
-  const weaponDmgMult = weaponDmgPct + 1;
+  const weaponDmgMult = (weaponDmgPct + 1) * (swarmProfile ? swarmProfile.weaponDmgMult : 1);
   const weaponHeatDissipMult = weaponHeatDissipPct + 1;
   const radarRangeMult = radarRangePct + 1;
   let maxWeaponRange = 0;

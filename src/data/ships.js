@@ -46,15 +46,16 @@ export const SHIPS = [
     // Player-facing name is ALWAYS "Hitch". Internal id ship_kestrel is legacy (saves/assets/CI);
     // never surface "Kestrel" in UI copy — grep player strings for Hitch only.
     id: 'ship_kestrel', name: 'Hitch', role: 'starter', tier: 0,
-    hull: 140, shield: 55, baseShieldRegen: 7, cargo: 250, mass: 18, handling: 1.05,
+    hull: 220, shield: 90, baseShieldRegen: 8, cargo: 250, mass: 18, handling: 1.05,
     outfitSpace: 20, weaponCapacity: 4, engineCapacity: 9, designMass: 35,
     bankFactor: 0.55,   // how aggressively the hull rolls into a turn (0..1.2) — lower = less pin-spin
     driveId: 'drive_reaction_m',  // baseline vector reaction drive — momentum-conserving, no hidden drag
-    energyCap: 80, energyRegen: 12, collisionRadius: 14, price: 0, buyback: 8000,
+    energyCap: 110, energyRegen: 16, collisionRadius: 14, price: 0, buyback: 8000,
     // FB-062 — the home yard keeps the Hitch line on the slip; other yards do not stock the frame.
     shopOffers: { station_helios: { price: 0, exclusive: true } },
     // boost: {max, drainRate (while boosting), regenRate (idle), dashImpulse (units), dashCooldown (s)}
     boost: { max: 200, drainRate: 38, regenRate: 22, dashImpulse: 150, dashCooldown: 2.0 },
+    yawControl: { rateMult: 2.00, accelMult: 3.20, brakeMult: 5.50 },
     slots: { weapon: ['S'], shield: ['S'], engine: ['M'], cargo: ['S'], mining: ['S'], utility: ['S'], thruster: ['S'] },
     thrusterId: 'mod_thruster_stock_s',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
     visuals: {
@@ -98,12 +99,13 @@ export const SHIPS = [
     // FIRST HOUR (2026-11-21): the starter fighter is bought with credits alone — a research gate in
     // front of the first combat hull stood between a new pilot and the fight the game is about.
     id: 'ship_wasp', name: 'Wasp', role: 'fighter', tier: 1,
-    hull: 150, shield: 110, baseShieldRegen: 10, cargo: 120, mass: 16, handling: 1.4,
+    hull: 110, shield: 70, baseShieldRegen: 9, cargo: 120, mass: 16, handling: 1.4,
     outfitSpace: 22, weaponCapacity: 7, engineCapacity: 9, designMass: 31,
     bankFactor: 1.00,
     driveId: 'drive_reaction_s',  // hot reaction drive — high thrust-to-mass for twitchy combat bursts
     energyCap: 140, energyRegen: 22, collisionRadius: 14, price: 28000,
-    boost: { max: 220, drainRate: 36, regenRate: 28, dashImpulse: 170, dashCooldown: 1.8 },  // twitchy combat bursts
+    boost: { max: 220, drainRate: 36, regenRate: 28, dashImpulse: 185, dashCooldown: 1.15 },  // short-cooldown light-hull dashes
+    yawControl: { rateMult: 1.60, accelMult: 8.00, brakeMult: 8.00 },
     // twin fixed guns: one straight-front, one slightly off for a wider gimbal envelope
     slots: { weapon: ['S', { size:'S', facing:'front' }], shield: ['M'], engine: ['M'], cargo: [], mining: [], utility: ['S'], thruster: ['S'] },
     thrusterId: 'mod_thruster_stock_s',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
@@ -120,23 +122,24 @@ export const SHIPS = [
     },
   },
   {
-    id: 'ship_mule', name: 'Mule', role: 'freighter', tier: 1,
-    hull: 200, shield: 70, baseShieldRegen: 8, cargo: 1500, mass: 55, handling: 0.6,
+    id: 'ship_mule', name: 'Mule', role: 'juggernaut', tier: 1,
+    hull: 420, shield: 70, baseShieldRegen: 9, cargo: 800, mass: 55, handling: 0.6,
     outfitSpace: 30, weaponCapacity: 4, engineCapacity: 9, designMass: 76,
     bankFactor: 0.35,
-    driveId: 'drive_reaction_l',  // large reaction drive — long burns for the loaded hauler
-    energyCap: 100, energyRegen: 14, collisionRadius: 18, price: 35000,
-    // FB-062 — the hauler lines are Tethys work; a Mule is only built where the freight slips are.
+    driveId: 'drive_reaction_l',  // large reaction drive — slow to answer, hard to stop once moving
+    energyCap: 130, energyRegen: 18, collisionRadius: 18, price: 35000,
+    // FB-062 — the heavy frame is Tethys work; a Mule is only built where the freight slips are.
     shopOffers: { station_tethys: { price: 32000, exclusive: true } },
-    boost: { max: 260, drainRate: 30, regenRate: 30, dashImpulse: 240, dashCooldown: 2.2 },  // strong escape-dash, quick recharge (the archetype)
-    // hauler: a rear-facing gun to discourage pursuit while it runs
-    slots: { weapon: [{ size:'S', facing:'rear' }], shield: ['M'], engine: ['M'], cargo: ['M','M','M'], mining: [], utility: ['S'], thruster: ['S'] },
+    boost: { max: 300, drainRate: 30, regenRate: 24, dashImpulse: 360, dashCooldown: 4.0 },  // ram dash: one heavy shove, then a long wait
+    yawControl: { rateMult: 3.65, accelMult: 3.30, brakeMult: 7.00 },
+    // juggernaut: one bow gun and deep utility room; the hull itself is the weapon
+    slots: { weapon: ['S'], shield: ['M'], engine: ['M'], cargo: ['M'], mining: [], utility: ['S'], thruster: ['S'] },
     thrusterId: 'mod_thruster_stock_s',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
     visuals: {
-      family: 'freighter',
-      proportions: { length: 1.72, halfWidth: 0.37, height: 0.35 },
+      family: 'frigate',
+      proportions: { length: 1.72, halfWidth: 0.48, height: 0.46 },
       tiers: [
-        { minTier: 0, name: 'Mk.I', hints: { plating: 'smooth', greeble: 0.5, podCols: 1, podRows: 2 } },
+        { minTier: 0, name: 'Mk.I', hints: { plating: 'armored', greeble: 0.8, podCols: 1, podRows: 2 } },
         { minTier: 7, name: 'Mk.II', hints: { plating: 'paneled', greeble: 0.8, podCols: 2, podRows: 2 } },
         { minTier: 15, name: 'Mk.III', hints: { plating: 'armored', greeble: 1.0, podCols: 2, podRows: 3 } },
       ],

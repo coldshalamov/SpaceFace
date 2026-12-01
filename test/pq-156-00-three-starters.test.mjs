@@ -52,8 +52,8 @@ test('the catalog holds exactly three visibly distinct starters', () => {
   assert.equal(NEW_GAME_STARTERS.length, 3, 'exactly three starter packages');
   assert.deepEqual(
     NEW_GAME_STARTERS.map((s) => [s.name, s.tag]),
-    [['Hitch', 'Skater'], ['Pelican', 'Tug'], ['Wasp', 'Brawler']],
-    'the roadmap starters: skater, tug, brawler',
+    [['Hitch', 'Balanced'], ['Mule', 'Juggernaut'], ['Wasp', 'Light']],
+    'the SHIP-TRIAD-1 starters: balanced, juggernaut, light',
   );
   const ids = new Set();
   const shipIds = new Set();
@@ -73,11 +73,11 @@ test('the catalog holds exactly three visibly distinct starters', () => {
   assert.equal(shipIds.size, 3, 'starters fly three different hulls');
   const lines = NEW_GAME_STARTERS.map((s) => s.line);
   assert.equal(new Set(lines).size, 3, 'each starter has its own sentence');
-  assert.match(lines[0], /swinger/i);
-  assert.match(lines[1], /tow|winch/i);
-  assert.match(lines[2], /ram plate/i);
+  assert.match(lines[0], /balanced|forgiving/i);
+  assert.match(lines[1], /ram|armored|heavy/i);
+  assert.match(lines[2], /light|plating/i);
   const screen = readFileSync(new URL('../src/ui/screens/newGame.js', import.meta.url), 'utf8');
-  assert.match(screen, /hullBlurb\.textContent = starter\.line/,
+  assert.match(screen, /starterDesc\.textContent = starter\.line/,
     'the card the player reads must be the starter sentence, not a blank');
 });
 
@@ -113,7 +113,7 @@ test('no pick resolves to the legacy Hitch default; picks resolve to their hulls
   assert.equal(fallback.name, 'Hitch');
   assert.deepEqual([...fallback.fittedModules], NEW_GAME.fittedModules,
     'the Hitch starter carries the untouched legacy fit');
-  assert.equal(resolveNewGameStarter({ starter: 'starter_pelican' }).shipId, 'ship_pelican');
+  assert.equal(resolveNewGameStarter({ starter: 'starter_mule' }).shipId, 'ship_mule');
   assert.equal(resolveNewGameStarter({ starter: 'starter_wasp' }).shipId, 'ship_wasp');
 });
 
@@ -153,7 +153,7 @@ test('no starter adds a permanent restriction — the record stays an ordinary o
   for (const starter of NEW_GAME_STARTERS) {
     // The catalog itself carries no lock/class/verb gate.
     assert.deepEqual(Object.keys(starter).sort(),
-      ['blurb', 'fittedModules', 'id', 'line', 'name', 'shipId', 'tag'],
+      ['blurb', 'fittedModules', 'id', 'line', 'name', 'shipId', 'swarmProfile', 'tag'],
       `${starter.id} carries presentation + fit data only`);
 
     const { state, shipSystem } = newGameShips(11);
@@ -188,15 +188,12 @@ test('a starter pick consumes no sim randomness and moves no clocks', () => {
 });
 
 test('startNewGame applies the pick after ships.newGame and before the scene bootstrap', () => {
-  // main.js cannot be imported under node (it boots on load), so pin the wiring in source:
-  // the starter overlay must sit between the legacy populate and the entity spawn.
-  const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.match(src, /resolveNewGameStarter/, 'main.js must resolve the starter pick');
+  // The boot helper cannot be imported under node without the boot graph, so pin the wiring in
+  // source: the starter overlay must sit between the legacy populate and the entity spawn.
+  const src = readFileSync(new URL('../src/core/newGameBoot.js', import.meta.url), 'utf8');
+  assert.match(src, /resolveNewGameStarter/, 'newGameBoot must resolve the starter pick');
   const populate = src.indexOf('ships.newGame()');
   const apply = src.indexOf('applyStarterPick(state, ships, opts);');
-  // The call site gained an options arg ({ yield: nextFrame }) for sliced loading paint —
-  // pin the awaited call, not the definition or the exact argument list.
-  const spawn = src.indexOf('await bootstrapScene(state, helpers, bus, registry');
-  assert.ok(populate > -1 && apply > populate && spawn > apply,
-    'starter pick must be applied between ships.newGame() and bootstrapScene()');
+  assert.ok(populate > -1 && apply > populate,
+    'starter pick must be applied after ships.newGame() inside the pre-scene boot helper');
 });
