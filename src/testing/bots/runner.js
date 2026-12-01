@@ -184,6 +184,7 @@ export async function runBotSession({
   let endReason = 'tick-limit';
   let targetDistanceSince = null;
   let targetDistanceBest = Infinity;
+  let targetHullBest = Infinity;
   let lastTargetId = null;
   let lowMotionSince = null;
 
@@ -272,9 +273,13 @@ export async function runBotSession({
           if (lastTargetId !== intent.targetId) {
             lastTargetId = intent.targetId;
             targetDistanceBest = d;
+            targetHullBest = Number.isFinite(target.hull) ? target.hull : Infinity;
             targetDistanceSince = state.simTime;
           } else if (d < targetDistanceBest - 12) {
             targetDistanceBest = d;
+            targetDistanceSince = state.simTime;
+          } else if (d < 650 || (Number.isFinite(target.hull) && target.hull < targetHullBest - 1)) {
+            targetHullBest = Number.isFinite(target.hull) ? target.hull : targetHullBest;
             targetDistanceSince = state.simTime;
           } else if (targetDistanceSince != null && state.simTime - targetDistanceSince > 20
               && !metrics.stuckEvents.some((s) => s.kind === 'enemy-unreachable' && s.id === intent.targetId)) {
