@@ -537,6 +537,7 @@ async function runArm(label, flags) {
     const paceSamples = typeof adaptiveCombatPace === 'boolean' ? new Map() : null;
     const crowdSamples = [];
     const ents = []; const ships = [];
+    const populationSamples = workCounter ? [] : null;
     let deaths = 0; let spawned = 0;
     lane.host.bus.on('entity:destroyed', () => { deaths++; });
     const floor = FLOOR_STATS ? { landings: 0, landingMax: 0, samples: 0, bodiesMax: 0, below: 0, escaped: 0, lowest: Infinity,
@@ -648,6 +649,9 @@ async function runArm(label, flags) {
           ents.push(state.entityList.length);
           let s = 0; for (const e of state.entityList) if (e && e.alive !== false && e.type === 'ship') s++;
           ships.push(s);
+          if (populationSamples) populationSamples.push({ ordinal: i - WARM + 1, tick: state.tick,
+            entities: state.entityList.length, ships: s, phase: state.run?.phase || null,
+            wave: state.run?.wave || null, playerAlive: player()?.alive !== false && !!player() });
           const p = paceSamples ? player() : null;
           if (p?.pos && state.entityIndex?.ready) {
             const ranges = [192, 320, 480, 640];
@@ -685,6 +689,7 @@ async function runArm(label, flags) {
     }
     const sorted = times.slice().sort((a, b) => a - b);
     out.ticks = times.length;
+    if (populationSamples) out.populationSamples = populationSamples;
     out.meanMs = r2(times.reduce((a, b) => a + b, 0) / Math.max(1, times.length));
     out.p50 = r2(q(sorted, 0.5)); out.p95 = r2(q(sorted, 0.95)); out.p99 = r2(q(sorted, 0.99)); out.max = r2(sorted.at(-1) || 0);
     out.over16 = times.filter((t) => t > 16.7).length;
@@ -825,7 +830,10 @@ async function runArm(label, flags) {
       out.topLevelMsPerTick = r2(snap.topLevelMeasuredMs / Math.max(1, snap.ticksMeasured));
       out.systemsMeasured = snap.systemsMeasured;
     }
-    if (workCounter) out.workCounters = workCounter.snapshot({ includeTicks: false });
+    if (workCounter) {
+      await workCounter.flushMeasurements?.();
+      out.workCounters = workCounter.snapshot({ includeTicks: false });
+    }
     out.wallS = r2((now() - measuredFrom) / 1000);
   } finally {
     try { lane.host.registry && lane.host.registry.get('save') && (lane.host.registry.get('save')._suppressUnloadExitSave = true); } catch (_) { /* bench teardown */ }

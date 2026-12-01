@@ -4,8 +4,13 @@ import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { resolve, relative } from 'node:path';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { parse } from '@babel/parser';
 import { createSystemWorkCounters, installSystemWorkCounters } from '../../src/core/systemWorkCounters.js';
+import { createHotpathCounterAdapter, createSystemHotpathProfile } from './systemHotpathProfile.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const COLLECTION_METHODS = new Set(['forEach', 'map', 'filter', 'find', 'findIndex', 'some', 'every', 'reduce', 'reduceRight', 'flatMap']);
@@ -91,10 +96,35 @@ export function instrumentCollectionLoops(source, path) {
   return { source: transformed, sites };
 }
 
-export function installSystemWorkInstrumentation({ outputPath = null } = {}) {
+export function installSystemWorkInstrumentation({ outputPath = null,
+  profileMode = process.env.SPACEFACE_SIM_HOTPATH || null,
+  sourceRef = process.env.SPACEFACE_SIM_WORK_SOURCE_REF || null,
+  adapterRef = process.env.SPACEFACE_SIM_WORK_ADAPTER_REF || null,
+  recordVisits = !profileMode,
+} = {}) {
   if (globalThis.__sfSystemWorkCounter) return globalThis.__sfSystemWorkCounter;
-  const counter = createSystemWorkCounters();
+  const observer = profileMode ? createSystemHotpathProfile({ mode: profileMode,
+    capacity: Number(process.env.SPACEFACE_SIM_PROFILE_CAPACITY || 8192) }) : null;
+  if (observer && recordVisits) throw new Error('Collection probes cannot be combined with timing/allocation samples');
+  const counter = observer ? createHotpathCounterAdapter(observer) : createSystemWorkCounters();
   const inventory = [];
+  const sourceHashes = Object.create(null);
+  const referenceBlobs = new Map();
+  const referenceCommit = sourceRef ? execFileSync('git', ['rev-parse', `${sourceRef}^{commit}`],
+    { cwd: ROOT, encoding: 'utf8' }).trim() : null;
+  const adapterCommit = adapterRef ? execFileSync('git', ['rev-parse', `${adapterRef}^{commit}`],
+    { cwd: ROOT, encoding: 'utf8' }).trim() : null;
+  const adapterPaths = ['src/core/authoritativeSimStep.js', 'src/core/sim.js'];
+  if (referenceCommit) {
+    const listing = execFileSync('git', ['ls-tree', '-r', referenceCommit, '--', 'src'],
+      { cwd: ROOT, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    for (const line of listing.split('\n')) {
+      const match = line.match(/^\d+ blob ([0-9a-f]+)\t(.+)$/);
+      if (match) referenceBlobs.set(match[2], match[1]);
+    }
+    if (adapterCommit) for (const path of adapterPaths) referenceBlobs.set(path,
+      execFileSync('git', ['rev-parse', `${adapterCommit}:${path}`], { cwd: ROOT, encoding: 'utf8' }).trim());
+  }
   globalThis.__sfSystemWorkCounter = counter;
   installSystemWorkCounters(counter);
   const hooks = registerHooks({
@@ -102,8 +132,17 @@ export function installSystemWorkInstrumentation({ outputPath = null } = {}) {
       const loaded = nextLoad(url, context);
       if (!url.startsWith('file:') || loaded.format !== 'module') return loaded;
       const path = relative(ROOT, fileURLToPath(url)).replace(/\\/g, '/');
-      if (!path.startsWith('src/') || !path.endsWith('.js') || EXCLUDED.test(path)) return loaded;
-      const source = typeof loaded.source === 'string' ? loaded.source : Buffer.from(loaded.source).toString('utf8');
+      if (!path.startsWith('src/') || !path.endsWith('.js')) return loaded;
+      let source = typeof loaded.source === 'string' ? loaded.source : Buffer.from(loaded.source).toString('utf8');
+      if (referenceCommit) {
+        const expected = referenceBlobs.get(path);
+        if (!expected && path !== 'src/core/systemWorkCounters.js') throw new Error(`Source absent from reference: ${path}`);
+        const actual = createHash('sha1').update(`blob ${Buffer.byteLength(source)}\0`).update(source).digest('hex');
+        if (expected && actual !== expected) source = execFileSync('git', ['cat-file', 'blob', expected],
+          { cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+      }
+      sourceHashes[path] = createHash('sha256').update(source).digest('hex');
+      if (!recordVisits || EXCLUDED.test(path)) return { ...loaded, source };
       const changed = instrumentCollectionLoops(source, path);
       inventory.push(...changed.sites);
       return { ...loaded, source: changed.source };
@@ -114,13 +153,21 @@ export function installSystemWorkInstrumentation({ outputPath = null } = {}) {
     exclusions: ['presentation/UI/audio/data modules', 'private native body owner', 'string/byte/matrix loops', 'native solver internals'],
     attribution: 'collection visits synchronously performed by the current registered system invocation, including helpers',
     sites: inventory.slice().sort((a, b) => a.id.localeCompare(b.id)),
+    collectionProbesEnabled: recordVisits,
+    sourceHashes,
+    referenceCommit,
+    adapterCommit,
+    adapterPaths: adapterCommit ? adapterPaths : [],
+    measurementAdapterSha256: createHash('sha256').update(readFileSync(resolve(ROOT, 'src/core/systemWorkCounters.js'))).digest('hex'),
   });
-  counter.dispose = () => { hooks.deregister(); installSystemWorkCounters(null); delete globalThis.__sfSystemWorkCounter; };
+  counter.flushMeasurements = () => observer?.flush();
+  counter.dispose = () => { observer?.dispose(); hooks.deregister(); installSystemWorkCounters(null); delete globalThis.__sfSystemWorkCounter; };
   counter.writeOutput = () => {
     if (!outputPath) return;
     const target = resolve(outputPath);
     mkdirSync(resolve(target, '..'), { recursive: true });
-    writeFileSync(target, JSON.stringify({ ...counter.snapshot(), coverage: counter.coverage() }, null, 2) + '\n');
+    const serialized = JSON.stringify({ ...counter.snapshot(), coverage: counter.coverage() }) + '\n';
+    writeFileSync(target, target.endsWith('.gz') ? gzipSync(serialized) : serialized);
   };
   if (outputPath) process.on('beforeExit', counter.writeOutput);
   return counter;

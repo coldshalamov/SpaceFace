@@ -272,7 +272,10 @@ if (command === 'inspect') {
     metrics: first.metrics,
     traceSummary: first.traceSummary,
   };
-  if (globalThis.__sfSystemWorkCounter) result.workCounters = globalThis.__sfSystemWorkCounter.snapshot({ includeTicks: false });
+  if (globalThis.__sfSystemWorkCounter) {
+    await globalThis.__sfSystemWorkCounter.flushMeasurements?.();
+    result.workCounters = globalThis.__sfSystemWorkCounter.snapshot({ includeTicks: false });
+  }
   if (includeSnapshot) result.snapshot = first.snapshot;
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 }
