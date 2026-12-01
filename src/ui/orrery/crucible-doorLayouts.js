@@ -146,6 +146,98 @@ ${PF} .sf-play__quiet:active { transform:translateY(1px); }
 ${PF} .sf-play__quiet-sub { font-weight:400; font-size:13px; letter-spacing:0; color:#9a9da4; }
 ${PF} .sf-play__back { margin-left:auto; }
 ${PF} .sf-play__key--quiet { background:rgb(255 255 255 / .06); color:#c9cbcf; }
+/* TRAITS-UI-1 — the ship choice is Adventure's yard ring with the six-stat sheet beside it. The
+   ring owns the left of the art (the Foundry stays readable behind it); the sheet is one dark plate
+   on the right, at the same 12px floor as the picks. The stage itself is pointer-transparent so the
+   picture stays whole; only the names and the sheet take the pointer. */
+${PF} .sf-play-ship { position:absolute; left:calc(min(664px, 100%) + 24px); right:24px; top:26px; bottom:70px;
+  z-index:2; display:grid; grid-template-columns:minmax(0, 1fr) minmax(260px, 306px);
+  grid-template-rows:auto minmax(0, 1fr); grid-template-areas:"head head" "yard sheet";
+  gap:8px 24px; align-items:center; pointer-events:none; }
+${PF} .sf-play-ship__head { grid-area:head; display:flex; align-items:baseline; gap:14px; padding:0 2px; z-index:140; }
+${PF} .sf-play-ship__kicker { margin:0; font:600 12px/1.3 var(--dp-face-label, "Archivo", sans-serif);
+  letter-spacing:.18em; text-transform:uppercase; color:rgb(255 255 255 / .7); }
+${PF} .sf-play-ship__hint { margin:0; font:400 12px/1.35 var(--dp-face-read, "Instrument Sans", sans-serif);
+  letter-spacing:0; text-transform:none; color:#9a9da4; }
+${PF} .sf-play-ship__yard { grid-area:yard; position:relative; align-self:stretch; min-height:0; height:100%; }
+${PF} .sf-play-ship__stage { position:absolute; inset:0; }
+${PF} .sf-play-ship__hero { position:absolute; left:15%; width:70%; top:29%; height:27%; }
+/* the names are bare words on the picture (the same grammar as New Game's ring) */
+${PF} .sf-play-ship .k-word { display:block; padding:2px; margin:0; background:none !important; border:0 !important;
+  border-radius:0; box-shadow:none !important; color:rgb(255 255 255 / .92); text-align:center;
+  font:600 17px/1.1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none;
+  text-shadow:0 1px 2px rgb(0 0 0 / .9), 0 2px 12px rgb(0 0 0 / .7); cursor:pointer; }
+${PF} .sf-play-ship .k-word:is(:hover, :focus-visible) { color:#ffffff; outline:none; }
+${PF} .sf-play-ship .k-word:focus-visible { outline:2px solid var(--dp-lamp, #f2b950); outline-offset:3px; }
+${PF} .sf-play-ship .k-word[aria-pressed="true"] { color:var(--dp-lamp-hot, #ffd98c); }
+${PF} .sf-play-ship .k-word-sub { display:block; margin-top:3px; font:500 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif);
+  letter-spacing:.14em; text-transform:uppercase; color:rgb(255 255 255 / .72); }
+${PF} .sf-play-ship .k-word[aria-pressed="true"] .k-word-sub { color:var(--dp-lamp, #f2b950); }
+${PF} .sf-play-ship__names > li { pointer-events:auto; opacity:1 !important; }
+/* the arena art is a warm photograph, so the ring's bone marks need a little more light here than
+   they do on New Game's void; the names stay bright choices rather than the rear dimming to 0.5 */
+${PF} .sf-play-ship .orr-yard .orr-edge { stroke:rgb(255 240 214 / .55) !important; }
+${PF} .sf-play-ship .orr-yard .orr-band { fill:rgb(255 240 214 / .035) !important; }
+${PF} .sf-play-ship .orr-yard .orr-tick { stroke:rgb(255 244 226 / .4) !important; }
+${PF} .sf-play-ship__sheet { grid-area:sheet; position:relative; z-index:140; align-self:center; padding:16px 16px 14px;
+  background:rgb(12 12 13 / .9); border:1px solid rgb(255 255 255 / .1); border-radius:10px;
+  box-shadow:0 18px 48px rgb(0 0 0 / .45); pointer-events:auto; }
+${PF} .sf-play-ship__hull { margin:0 0 3px; font:700 21px/1.05 var(--dp-face-display, "Archivo", sans-serif);
+  letter-spacing:-.01em; text-transform:none; color:#ffffff; }
+${PF} .sf-play-ship__role { margin:0 0 4px; font:600 12px/1.2 var(--dp-face-label, "Archivo", sans-serif);
+  letter-spacing:.16em; text-transform:uppercase; color:var(--dp-lamp-hot, #ffd98c); }
+${PF} .sf-play-ship__blurb { margin:0 0 8px; font:400 12px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif);
+  color:rgb(255 255 255 / .68); }
+${PF} .sf-play-ship__sheet .sfs { max-width:none; }
+${PF} .sf-play-ship__sheet .sfs__head { display:none !important; }
+${PF} .sf-play-ship__sheet .sfs__word { font:600 13px/1.15 var(--dp-face-read, "Instrument Sans", sans-serif); text-transform:none; }
+${PF} .sf-play-ship__sheet .sfs__class { color:var(--dp-lamp-hot, #ffd98c); font-size:12px; letter-spacing:.12em; }
+${PF} .sf-play-ship__sheet .sfs__line { max-width:none; margin-top:3px; color:rgb(255 255 255 / .62); }
+${PF} .sf-play-ship__sheet .sfs__stat { border-bottom-color:rgb(255 255 255 / .1); padding:4px 0 5px; }
+${PF} .sf-play-ship__sheet .sfs__name { color:rgb(255 255 255 / .62); font-size:12px; }
+${PF} .sf-play-ship__sheet .sfs__num { color:#ffffff; font-family:var(--dp-face-read, "Instrument Sans", sans-serif);
+  font-weight:600; font-variant-numeric:tabular-nums; }
+${PF} .sf-play-ship__sheet .sfs__pip { height:3px; background:rgb(255 255 255 / .14); }
+${PF} .sf-play-ship__sheet .sfs__pip.is-lit { background:rgb(255 253 248); }
+${PF} .sf-play-ship__sheet .sfs__meaning { display:none; }
+${PF} .sf-play-ship__exotic { margin-top:12px; padding-top:10px; border-top:1px solid rgb(255 255 255 / .12); }
+${PF} .sf-play-ship__exotic[hidden] { display:none; }
+${PF} .sf-play-ship__exotic-head { margin:0; font:600 12px/1.3 var(--dp-face-label, "Archivo", sans-serif);
+  letter-spacing:.16em; text-transform:uppercase; color:#9a9da4; }
+${PF} .sf-play-ship__exotic[data-earned="0"] .sf-play-ship__exotic-head { color:var(--dp-lamp, #f2b950); }
+${PF} .sf-play-ship__exotic-name { margin:3px 0 0; font:600 15px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif); color:#ffffff; }
+${PF} .sf-play-ship__exotic-line { margin:3px 0 0; font:400 12px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif);
+  color:rgb(255 255 255 / .6); }
+/* the phone composition: the stage sits in the panel's scroll column, under the title */
+${PF} .sf-play-ship.is-inline { position:static; display:block; margin:6px 0 18px; }
+${PF} .sf-play-ship.is-inline .sf-play-ship__head { margin-bottom:6px; }
+${PF} .sf-play-ship.is-inline .sf-play-ship__yard { height:264px; }
+${PF} .sf-play-ship.is-inline .sf-play-ship__hero { left:10%; width:80%; top:30%; height:32%; }
+${PF} .sf-play-ship.is-inline .sf-play-ship__sheet { margin-top:12px; padding:12px 12px 10px; }
+${PF} .sf-play-ship.is-inline .sfs__stats { grid-template-columns:1fr 1fr; column-gap:16px; }
+${PF} .sf-play-ship.is-inline .sf-play-ship__names { position:absolute !important; left:0; right:0; bottom:0 !important;
+  top:auto !important; display:flex !important; gap:8px; justify-content:space-between; }
+${PF} .sf-play-ship.is-inline .sf-play-ship__names > li { position:static !important; transform:none !important;
+  left:auto !important; top:auto !important; flex:1 1 0; min-width:0; opacity:1 !important; text-align:center;
+  pointer-events:auto !important; }
+${PF} .sf-play-ship.is-inline .orr-yard > svg.orr-svg,
+${PF} .sf-play-ship.is-inline .orr-yard__back { display:none !important; }
+${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; visibility:hidden; }
+@media (max-width:1440px) and (min-width:641px) {
+  ${PF} .sf-play-ship { left:calc(min(664px, 100%) + 14px); right:14px; gap:8px 14px;
+    grid-template-columns:minmax(0, 1fr) minmax(230px, 252px); }
+  ${PF} .sf-play-ship__hero { left:18%; width:64%; }
+  ${PF} .sf-play-ship__sheet { padding:12px 12px 10px; }
+}
+@media (max-height:700px) {
+  ${PF} .sf-play-ship { top:18px; bottom:54px; }
+  ${PF} .sf-play-ship__sheet { padding:12px 12px 10px; }
+  ${PF} .sf-play-ship__sheet .sfs__stat { padding:2px 0 3px; }
+  ${PF} .sf-play-ship .k-word { font-size:15px; }
+}
+@media (max-width:640px) {
+  ${PF} .sf-play__panel { justify-content:flex-start !important; }
+}
 /* short windows (1366x650): the same stack, a little tighter */
 @media (max-height:700px) {
   ${PF} .sf-play__panel { padding-top:24px; padding-bottom:24px; }

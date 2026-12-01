@@ -194,7 +194,10 @@ test('ordinary Swarm shows distinct ships and sends the chosen hull to equipment
       const ids = ships.map(ship => ship.dataset.starterId);
       assert.equal(new Set(ids).size, ids.length);
       assert.ok(ids.length > 1 && ids.every(id => id.startsWith('hull:')));
-      assert.equal(ships.find(ship => ship.getAttribute('aria-pressed') === 'true')?.dataset.starterId, 'hull:ship_hornet');
+      // TRAITS-UI-1: the Swarm front now offers the three New Game starters (Hitch / Mule /
+      // Wasp), so the first starter — Hitch — leads the door until the player picks another. The
+      // full hull list still lives behind More, which is what this test walks below.
+      assert.equal(ships.find(ship => ship.getAttribute('aria-pressed') === 'true')?.dataset.starterId, 'hull:ship_kestrel');
       const drifter = ships.find(ship => ship.dataset.starterId === 'hull:ship_drifter');
       drifter.click();
       assert.equal(drifter.getAttribute('aria-pressed'), 'true');

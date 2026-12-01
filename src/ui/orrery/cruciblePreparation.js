@@ -17,6 +17,9 @@ import { createHullRing } from './hullRing.js';
 import { rollTo } from './text.js';
 import { createSpring } from './motion.js';
 import { createSlotJig } from './slotJig.js';
+import { createYardCarousel } from './yardCarousel.js';
+import { injectOrreryTurntableStyles } from './stopDial.js';
+import { ensureShipSheetStyles, shipSheetHtml } from '../ship/shipSheet.js';
 import { injectCruciblePreparation } from './cruciblePreparationLayouts.js';
 import { requestUiFrame } from '../uiFrameClock.js';
 
@@ -387,20 +390,168 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
     dispose() { onPreviewVisibility(false); jig.dispose(); ring.dispose(); for (const ro of roPool) ro.disconnect(); } };
 }
 
+function escapeText(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * TRAITS-UI-1 — the Swarm door's ship choice as the New Game yard ring.
+ *
+ * The same `createYardCarousel` Adventure's New Game mounts: three starter names on a lit floor,
+ * their produced hero renders riding the ring, the chosen one at the front under the amber index.
+ * A click on a name (or a Left/Right step) turns the ring and picks it; the screen owns the value.
+ * Beside the ring, the six-stat sheet from `shipStats.js` says what the chosen hull is good at,
+ * and the earned exotic (the Saucer) stands below as the locked goal it is.
+ *
+ * The sheet is the SAME block New Game and the dock mount (`shipSheetHtml`), so the role word,
+ * build word and six numbers are one system on both doors. The caller decides the numbers: the
+ * Swarm door passes each starter's own sheet, including its Swarm profile when the ship work has
+ * added one. This module never re-derives a stat.
+ *
+ * `inline` is the phone composition: the stage sits in the panel's scroll column, under the title,
+ * instead of floating over the key art. Same nodes, same controls.
+ */
+function createSwarmShipStage({ doc, spec, inline = false } = {}) {
+  if (!doc || typeof doc.createElement !== 'function' || !spec || !Array.isArray(spec.starters) || !spec.starters.length) return null;
+  ensureShipSheetStyles(doc);
+  injectOrreryTurntableStyles(doc);
+  const make = (tag, cls, text) => {
+    const n = doc.createElement(tag); if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    if (tag === 'button') n.type = 'button';
+    return n;
+  };
+  const section = make('section', `sf-play-ship${inline ? ' is-inline' : ''}`);
+  section.setAttribute('aria-label', 'Choose your ship');
+  const head = make('div', 'sf-play-ship__head');
+  head.append(make('p', 'sf-play-ship__kicker', 'Your ship'), make('p', 'sf-play-ship__hint', 'Spin the ring or pick a name.'));
+  const yard = make('div', 'sf-play-ship__yard');
+  const anchor = make('div', 'sf-play-ship__stage');
+  const hero = make('div', 'sf-play-ship__hero');
+  hero.setAttribute('aria-hidden', 'true');
+  anchor.appendChild(hero);
+  yard.appendChild(anchor);
+  const row = make('ul', 'k-words k-words--row sf-play-ship__names');
+  row.setAttribute('aria-label', 'Ship');
+  const buttons = [];
+  for (const starter of spec.starters) {
+    const li = make('li');
+    const b = make('button', 'k-word');
+    b.dataset.action = `starter:${starter.starterId}`;
+    b.dataset.starterId = starter.starterId;
+    b.setAttribute('aria-pressed', 'false');
+    b.append(make('span', 'k-word__label', starter.name), make('span', 'k-word-sub', starter.role || 'Ship'));
+    b.addEventListener('click', () => {
+      if (spec.chosen && spec.chosen() === starter.starterId) { spec.rechoose?.(starter.starterId); return; }
+      if (spec.choose) spec.choose(starter.starterId);
+      if (typeof spec.onChange === 'function') spec.onChange();
+    });
+    li.appendChild(b);
+    row.appendChild(li);
+    buttons.push(b);
+  }
+  yard.appendChild(row);
+  const sheet = make('div', 'sf-play-ship__sheet');
+  const sheetBody = make('div', 'sf-play-ship__sheet-body');
+  const exotic = make('div', 'sf-play-ship__exotic');
+  sheet.append(sheetBody, exotic);
+  section.append(head, yard, sheet);
+
+  const art = {};
+  const mass = {};
+  for (const starter of spec.starters) {
+    if (starter.art) art[`starter:${starter.starterId}`] = starter.art;
+    mass[`starter:${starter.starterId}`] = Number(starter.massT) > 0 ? Number(starter.massT) : 32;
+  }
+  const carousel = createYardCarousel({
+    row,
+    host: yard,
+    anchor,
+    hero: '.sf-play-ship__hero',
+    art,
+    artWidth: 132,
+    mass,
+    modelRing: true,
+  });
+  let disposed = false;
+
+  function paintExotic() {
+    exotic.textContent = '';
+    const goal = spec.exotic;
+    if (!goal) { exotic.hidden = true; return; }
+    exotic.hidden = false;
+    const kicker = make('p', 'sf-play-ship__exotic-head', goal.earned ? 'Earned exotic' : 'Locked exotic');
+    const name = make('p', 'sf-play-ship__exotic-name', goal.name);
+    const line = make('p', 'sf-play-ship__exotic-line',
+      goal.earned ? `Earned. ${goal.name} joins the hull list behind More.` : goal.earnText);
+    exotic.append(kicker, name, line);
+    exotic.dataset.earned = goal.earned ? '1' : '0';
+  }
+
+  function update() {
+    if (disposed) return;
+    const chosenId = typeof spec.chosen === 'function' ? spec.chosen() : null;
+    const chosen = spec.starters.find((starter) => starter.starterId === chosenId) || spec.starters[0];
+    for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.starterId === chosen.starterId));
+    section.dataset.chosen = chosen.starterId;
+    carousel.update();
+    const liveSheet = typeof spec.sheetFor === 'function' ? spec.sheetFor(chosen.starterId) : chosen.sheet;
+    const sheetHtml = liveSheet ? shipSheetHtml(liveSheet, { compact: true }) : '';
+    sheetBody.innerHTML = `<p class="sf-play-ship__hull">${escapeText(chosen.name)}</p>`
+      + (chosen.role ? `<p class="sf-play-ship__role">${escapeText(chosen.role)}</p>` : '')
+      + (chosen.blurb ? `<p class="sf-play-ship__blurb">${escapeText(chosen.blurb)}</p>` : '')
+      + sheetHtml;
+  }
+
+  row.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const count = spec.starters.length;
+    if (count < 2) return;
+    const here = Math.max(0, spec.starters.findIndex((starter) => starter.starterId === (typeof spec.chosen === 'function' ? spec.chosen() : null)));
+    const next = spec.starters[(here + (event.key === 'ArrowRight' ? 1 : -1) + count) % count];
+    if (!next) return;
+    event.preventDefault(); event.stopPropagation();
+    if (spec.choose) spec.choose(next.starterId);
+    if (typeof spec.onChange === 'function') spec.onChange();
+    const target = buttons.find((b) => b.dataset.starterId === next.starterId);
+    if (target && typeof target.focus === 'function') target.focus({ preventScroll: true });
+  });
+
+  paintExotic();
+  update();
+  return {
+    el: section,
+    update,
+    setActive(value) { carousel.setActive(value); },
+    chosenButton() { return buttons.find((b) => b.getAttribute('aria-pressed') === 'true') || buttons[0] || null; },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      carousel.dispose();
+      section.remove();
+    },
+  };
+}
+
 /**
  * THE SWARM FRONT (04_SWARM.md §7): the screen a player meets. The Foundry's key art, one big PLAY,
- * and three remembered picks — the room, the difficulty and the ship with its starting gun.
- * Everything else the door can do (the other modes, the Daily, challenges, seeds, records) stays
- * whole behind one More, which hands over to the full setup this module already composes.
+ * the ship ring with its six traits, and the remembered picks — the room, the difficulty and the
+ * starting gun. Everything else the door can do (the other modes, the Daily, challenges, seeds,
+ * records) stays whole behind one More, which hands over to the full setup this module already
+ * composes.
  *
  * Each pick is a roving radio group: Left/Right (keyboard or pad) step it and wrap, the chevrons
  * step it for a mouse or a thumb, and only the chosen option is drawn. Up/Down walk between the
- * picks and PLAY. Enter is PLAY anywhere on the front (the screen's onKey owns it); Esc leaves.
- * The screen owns every value and the launch: this module draws and reports.
+ * ship, the picks and PLAY. Enter is PLAY anywhere on the front (the screen's onKey owns it); Esc
+ * leaves. The screen owns every value and the launch: this module draws and reports.
  */
 export function createSwarmPlayFront({
   root, picks = [], pitch = '', onPlay = () => {}, onMore = () => {}, onBack = () => {},
-  resume = null, art = () => null, roomName = () => '',
+  resume = null, art = () => null, roomName = () => '', ship = null,
 } = {}) {
   const doc = root?.ownerDocument;
   if (!doc?.createElementNS || !root.querySelector) return null;
@@ -432,6 +583,7 @@ export function createSwarmPlayFront({
   const lede = make('p', 'sf-play__pitch', pitch);
   const list = make('div', 'sf-play__picks');
   panel.append(kicker, title, lede, list);
+  let shipStage = null;
 
   const rows = [];
   for (const spec of picks) {
@@ -499,8 +651,10 @@ export function createSwarmPlayFront({
   front.append(artBox, shade, room, panel);
   root.appendChild(front);
 
-  // Up/Down walk the front's stops: each pick's chosen option, PLAY, then the quiet keys.
-  const stops = () => [...rows.map((r) => r.buttons.find((b) => b.getAttribute('aria-checked') === 'true')), go,
+  // Up/Down walk the front's stops: the chosen ship, each pick's chosen option, PLAY, then the
+  // quiet keys.
+  const stops = () => [...(shipStage ? [shipStage.chosenButton()].filter(Boolean) : []),
+    ...rows.map((r) => r.buttons.find((b) => b.getAttribute('aria-checked') === 'true')), go,
     ...alt.querySelectorAll('button')].filter(Boolean);
   front.addEventListener('keydown', (event) => {
     // Let each native button own its action. In particular Enter on a selector must
@@ -565,8 +719,34 @@ export function createSwarmPlayFront({
       row.prev.hidden = single; row.next.hidden = single;
       row.group.classList.toggle('is-single', single);
     }
+    if (shipStage) shipStage.update();
     room.textContent = roomName();
     paintArt();
+  }
+
+  if (ship) {
+    const view = doc.defaultView || null;
+    const mobileFlag = !!(doc.documentElement && doc.documentElement.dataset
+      && doc.documentElement.dataset.sfMobile === '1');
+    const narrow = typeof view?.matchMedia === 'function' && view.matchMedia('(max-width: 640px)').matches;
+    const inline = mobileFlag || narrow || (Number(root.clientWidth) > 0 && Number(root.clientWidth) < 641);
+    shipStage = createSwarmShipStage({
+      doc,
+      inline,
+      spec: {
+        starters: ship.starters || [],
+        exotic: ship.exotic || null,
+        chosen: ship.chosen,
+        choose: ship.choose,
+        rechoose: ship.rechoose,
+        sheetFor: ship.sheetFor,
+        onChange: paint,
+      },
+    });
+    if (shipStage) {
+      if (inline) panel.insertBefore(shipStage.el, list);
+      else front.insertBefore(shipStage.el, panel);
+    }
   }
   paint();
   return {
@@ -574,8 +754,9 @@ export function createSwarmPlayFront({
     play: go,
     update: paint,
     focus() { try { (stops()[0] || go).focus({ preventScroll: true }); } catch { /* best-effort */ } },
+    setActive(value) { shipStage?.setActive?.(value); },
     /** All non-launch controls own their native Enter action. */
     ownsEnter(active) { return !!active && active !== go && front.contains(active); },
-    dispose() { front.remove(); },
+    dispose() { shipStage?.dispose?.(); shipStage = null; front.remove(); },
   };
 }

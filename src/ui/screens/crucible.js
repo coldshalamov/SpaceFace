@@ -81,6 +81,7 @@ import {
 import { SURVIVAL_UNLOCK_CATALOG } from '../../data/survivalUnlocks.js';
 import { createStationRow } from '../orrery/stopDial.js';
 import { createCruciblePreparation, createSwarmPlayFront } from '../orrery/cruciblePreparation.js';
+import { swarmDoorExotic, swarmDoorSheetForStarterId, swarmDoorStarterCards } from '../swarmDoorTraits.js';
 import { reducedMotion as orreryMotionReduced } from '../orrery/motion.js';
 import { cabinetDailySnapshot, createCabinetAttract, createCabinetEntryBand, renderCabinetBoard } from '../swarmCabinet.js';
 import { SWARM_CABINET_ATTRACT_TAPE } from '../swarmCabinetAttractTape.js';
@@ -2764,6 +2765,16 @@ export const crucibleScreen = {
       }
       if (!playArenaOpen(arenaId)) arenaId = CRUCIBLE_ARENA_ID;
       const playHullId = () => (String(swarmShipId).startsWith('hull:') ? String(swarmShipId).slice(5) : SWARM_DEFAULT_HULL_ID);
+      // TRAITS-UI-1: the front's ship choice is the three New Game starters, not the 14-hull
+      // carousel. A remembered hull that is not in that trio (an older pick, or a hull bought from
+      // the hangar) is not silently flown here: the door falls back to the first starter, and the
+      // full hull list stays available behind More.
+      const doorStarters = swarmDoorStarterCards();
+      const doorStarterByHull = new Map(doorStarters.map((card) => [card.shipId, card]));
+      if (!doorStarterByHull.has(playHullId())) {
+        const remembered = doorStarters.find((card) => card.shipId === doorPick.hullId);
+        swarmShipId = `hull:${(remembered || doorStarters[0]).shipId}`;
+      }
       let playGun = swarmDoorGunFor(playHullId(), doorPick)?.defId || null;
       let launching = false;
       const playSwarm = () => {
@@ -2790,20 +2801,31 @@ export const crucibleScreen = {
         pitch: SWARM_FRONT_PITCH,
         art: () => kitUrl((ARENA_TILE[arenaId] || MODE_TILE.swarm).replace(/\.png$/, '@2x.png')),
         roomName: () => (arenaDescriptions[arenaId] || [])[0] || '',
-        picks: [
-          {
-            id: 'ship', label: 'Ship',
-            options: () => playHulls.map((c) => {
-              const ship = SHIPS.find((s) => s.id === c.hullId);
-              return { value: c.hullId, name: c.name, line: swarmHullLine(ship), art: hullPosterUrl(c.hullId, 'top') };
-            }),
-            value: () => playHullId(),
-            choose: (id) => {
-              swarmShipId = `hull:${id}`;
-              playGun = swarmDoorGunFor(id)?.defId || null;
-              cue('confirm'); syncHull(); syncGhost();
-            },
+        // TRAITS-UI-1: the ship choice is the New Game yard ring and the six-bar sheet, offering
+        // exactly `NEW_GAME_STARTERS`. The trio comes from that one list, so a retuned starter or a
+        // different heavy hull lands here with no second roster to update. The Saucer is the locked
+        // goal below the bars; the full hull list still lives behind More.
+        ship: {
+          starters: doorStarters.map((card) => ({
+            ...card,
+            art: hullPosterUrl(card.shipId, 'hero') || hullPosterUrl(card.shipId, 'jig'),
+          })),
+          exotic: swarmDoorExotic(),
+          chosen: () => (doorStarterByHull.get(playHullId()) || doorStarters[0]).starterId,
+          sheetFor: (starterId) => swarmDoorSheetForStarterId(starterId, playGun),
+          choose: (starterId) => {
+            if (launching) return;
+            const card = doorStarters.find((entry) => entry.starterId === starterId);
+            if (!card) return;
+            swarmShipId = `hull:${card.shipId}`;
+            playGun = swarmDoorGunFor(card.shipId)?.defId || null;
+            cue('confirm');
+            syncHull();
+            syncGhost();
           },
+          rechoose: () => cue('confirm'),
+        },
+        picks: [
           {
             id: 'gun', label: 'Starting gun', sub: true,
             options: () => swarmOpeningGuns(playHullId()).map((g) => ({ value: g.defId, name: g.name, line: g.line })),
@@ -2839,6 +2861,7 @@ export const crucibleScreen = {
           door._doorView = view;
           rootEl.dataset.doorView = view;
           rootEl.setAttribute('aria-labelledby', view === 'play' ? 'sf-play-title' : 'sf-crucible-title');
+          this._front?.setActive?.(view === 'play');
           this._cabinetAttract?.setVisible(view !== 'play' && !!preparation.previewVisible);
         };
         this._showFront = () => {
@@ -2934,6 +2957,7 @@ export const crucibleScreen = {
 
   onHide() {
     this._embarkSpecActive = false;
+    this._front?.setActive?.(false);
     this._cabinetAttract?.stop();
     this._cabinetDoc?.removeEventListener?.('visibilitychange', this._dailyVisibility);
     if (canAnimate()) cue('close');
