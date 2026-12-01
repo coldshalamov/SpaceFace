@@ -161,7 +161,7 @@ void main() {
     float bow = fC.w * env;
     float halfW = mix(fC.x, fC.y, u) * 0.5 * (1.0 + strain * 0.22);
     vec2 centerXZ = mix(p0.xz, p1.xz, u) + side * (bow + crackle);
-    float liftY = (1.2 + fC.z * 0.24) * env;
+    float liftY = fC.z > 1e-4 ? (1.2 + fC.z * 0.24) * env : 0.0;
     world = vec3(centerXZ.x + side.x * v * halfW, mix(p0.y, p1.y, u) + liftY, centerXZ.y + side.y * v * halfW);
     heightRatio = 1.0 - abs(v);
   } else if (kind < 3.5) {

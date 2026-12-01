@@ -38,7 +38,7 @@ export function pinEngineDrive(state, entity, baseDrive = 0, activeStakes = null
   if (!pinned) return baseDrive;
   const reduced = state?.settings?.accessibility?.reducedMotion || state?.settings?.video?.motionReduce;
   const tick = Math.floor(now * 60 + 1e-7);
-  return Math.max(baseDrive, reduced ? 0.92 : 0.82 + 0.36 * unit(entity.id, Math.floor(tick / 2)));
+  return Math.max(baseDrive, reduced ? 0.92 : 0.65 + 0.7 * unit(entity.id, Math.floor(tick / 6)));
 }
 
 function bolt(fx, from, to, duration, key, seed) {
@@ -87,7 +87,7 @@ export function emitPinStaked(fx, p, state, seed) {
   fx.activeStakes.set(p.targetId, { targetId: p.targetId, pos: { x: p.pos.x, z: p.pos.z },
     born: fx.time, endAt, generation: ent?.generation, pulseUntil: fx.time + PIN_LANDING_LIGHT_SECONDS });
   landingSparks(fx, p.pos, seed);
-  flare(fx, pinKey(p), p.pos, 5, PIN_LANDING_LIGHT_SECONDS);
+  flare(fx, pinKey(p), p.pos, 10, PIN_LANDING_LIGHT_SECONDS);
 }
 
 function stakeShape(fx, x, z, top, seed) {
@@ -108,21 +108,22 @@ function drawStake(fx, state, st, index) {
   // A real hull socket to the fixed world anchor stays visible even when its centre is locked.
   const sx = ex - Math.cos(rotation) * radius * 0.72;
   const sz = ez - Math.sin(rotation) * radius * 0.72;
-  const top = Math.max(3, radius * 0.55);
-  stakeShape(fx, ax, az, top + 0.5, index * 0.13);
-  emitSustainedSheet(fx, sx, top, sz, ax, top + 2.5, az,
+  const top = Math.max(2.5, radius * 0.18), anchorTop = Math.max(9, radius * 1.35);
+  stakeShape(fx, ax, az, anchorTop, index * 0.13);
+  emitSustainedSheet(fx, sx, top, sz, ax, anchorTop + 2.5, az,
     1.8, 1.5, 0, 0, pr, pg, pb, SHEET_KIND.TENSION_CABLE,
     pr, pg, pb, 0.65, 0.96, index * 0.17, 2, 0);
   // Spark grains slide along the cable; the engine response uses its own production nozzle.
-  const dx = ax - sx, dz = az - sz, length = Math.hypot(dx, dz) || 1;
+  const dx = ax - sx, dy = anchorTop + 2.5 - top, dz = az - sz;
+  const length = Math.hypot(dx, dy, dz) || 1;
   for (let i = 0; i < 6; i++) {
     const f = ((Math.floor(fx.time * 60) % 12) / 12 + i / 6) % 1;
-    fx._spark(sx + dx * f, top + 1, sz + dz * f, dx / length * 8, 0, dz / length * 8,
-      fx.time, 1 / 60, 0.32, 0.2, 0, 0.025,
+    fx._spark(sx + dx * f, top + dy * f, sz + dz * f, dx / length * 8, dy / length * 8, dz / length * 8,
+      fx.time, 0.06, 0.5, 0.2, 0, 0.025,
       pr, pg, pb, pr, pg, pb, SPARK_SHAPE.STREAK, SPARK_ADD);
   }
   const cache = fx.activeStakes?.get(st.targetId);
-  flare(fx, pinKey(st), st.pos, fx.time < (cache?.pulseUntil || 0) ? 5 : 0.55);
+  flare(fx, pinKey(st), st.pos, fx.time < (cache?.pulseUntil || 0) ? 10 : 2.5, 1 / 30, anchorTop + 4);
   return true;
 }
 
@@ -152,8 +153,8 @@ export function emitPinStakeReleased(fx, p, state, seed) {
   const local = fx._toLocal(pos.x, pos.z), ax = local.x, az = local.z;
   const body = fx._toLocal(entity.pos.x, entity.pos.z), bx = body.x, bz = body.z;
   const radius = Number(entity.radius) || 8, rot = Number(entity.rot) || 0;
-  emitSheet(fx, bx - Math.cos(rot) * radius * 0.72, radius * 0.55, bz - Math.sin(rot) * radius * 0.72,
-    fx.time, ax, radius * 0.55 + 2, az, PIN_WHIP_SECONDS,
+  emitSheet(fx, bx - Math.cos(rot) * radius * 0.72, Math.max(2.5, radius * 0.18), bz - Math.sin(rot) * radius * 0.72,
+    fx.time, ax, Math.max(9, radius * 1.35) + 2.5, az, PIN_WHIP_SECONDS,
     1.8, 0.25, fx.reduced.motion ? 0 : 6, 0,
     pr, pg, pb, SHEET_KIND.TENSION_CABLE, 0, 0, 0, 0.4, 0.9, unit(seed, 1), 4, 1);
 }
@@ -217,21 +218,21 @@ export function sustainLiveCharges(fx, state) {
     retained.vz = Number(host?.vel?.z ?? body.vel?.z) || 0;
     retained.seen = time;
     const local = fx._toLocal(body.pos.x, body.pos.z), x = local.x, z = local.z;
-    const top = Math.max(2.4, retained.radius * 0.55 + 1.5);
+    const top = Math.max(1.2, retained.radius * 0.18);
     const brightness = bombLampBrightness(time);
     // The charge's lamp is a tiny raised, beveled housing on the actual moving host.
     emitSustainedSheet(fx, x, top, z, Number(body.rot) || 0, 0, 0, 4.5, 4.5, 2.2, 1.4,
       lampColor.r * 2.8, lampColor.g * 2.8, lampColor.b * 2.8, SHEET_KIND.CLAMP_VANE,
       lampColor.r, lampColor.g, lampColor.b, 0.55, 0.2 + brightness * 0.8, (body.id % 17) / 17, 1, 1);
     sourceLight(fx, `bomb:${body.id}`, body.pos.x, top + 1.5, body.pos.z,
-      BOMB_LAMP_COLOR, 0.25 + brightness * 5.5, BOMB_LAMP_RADIUS, time + 1 / 30);
+      BOMB_LAMP_COLOR, 1 + brightness * 14, BOMB_LAMP_RADIUS, time + 1 / 30);
   }
   for (const [id, retained] of fx._chargeHosts) if (time - retained.seen > 0.5) fx._chargeHosts.delete(id);
   if (fx._bombBursts) for (const [id, burst] of fx._bombBursts) {
     const age = time - burst.born;
     if (age >= BOMB_LIGHT_SECONDS) { fx._bombBursts.delete(id); continue; }
     sourceLight(fx, `bomb:${id}`, burst.x, 16, burst.z, '#ffb35c',
-      0.3 + 12 * Math.pow(1 - age / BOMB_LIGHT_SECONDS, 2),
+      0.3 + 65 * Math.pow(1 - age / BOMB_LIGHT_SECONDS, 2),
       burst.radius, burst.born + BOMB_LIGHT_SECONDS);
   }
 }
@@ -243,8 +244,8 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   const host = fx._chargeHosts?.get(id);
   const hostRadius = Number(opts?.hostRadius) || host?.radius || Number(radius) || 12;
   const R = kill ? Math.max(22, Math.min(64, hostRadius * 1.45)) : bombFireballRadius(hostRadius);
-  const vx = Number(opts?.velocity?.x) || host?.vx || 0;
-  const vz = Number(opts?.velocity?.z) || host?.vz || 0;
+  const vx = Number.isFinite(opts?.velocity?.x) ? opts.velocity.x : Number(host?.vx) || 0;
+  const vz = Number.isFinite(opts?.velocity?.z) ? opts.velocity.z : Number(host?.vz) || 0;
   const scale = (kill ? 0.5 : 1) * (fx.reduced.motion ? 0.65 : 1);
   if (!kill) fx.stats.casts++;
   // One surface-seated decal. It fades for six seconds without a growing radial outline.
@@ -308,7 +309,7 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   if (opts?.light !== false) {
     fx._bombBursts ||= new Map();
     fx._bombBursts.set(id, { born: t, x: gx, z: gz, radius: Math.max(300, R * 6) });
-    sourceLight(fx, `bomb:${id}`, gx, 16, gz, '#ffb35c', 12.3,
+    sourceLight(fx, `bomb:${id}`, gx, 16, gz, '#ffb35c', 65.3,
       Math.max(300, R * 6), t + BOMB_LIGHT_SECONDS);
   }
   fx._chargeHosts?.delete(id);
