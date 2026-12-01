@@ -123,12 +123,14 @@
       H.coilsSeen = Math.max(H.coilsSeen, n);
       out.coils = n;
       const tether = S.player && S.player.tether;
+      out.tetherTargetId = tether && tether.targetId != null ? tether.targetId : null;
       const towing = !!(tether && tether.active && best && tether.targetId === best.id);
       out.towing = towing;
+      if (best) out.coilId = best.id;
       if (best && bd < 1400) {
         const p = project(best.pos);
         const on = !!(p && p.onScreen !== false && p.x > 30 && p.x < innerWidth - 30 && p.y > 30 && p.y < innerHeight - 30);
-        out.rock = { x: p ? p.x : innerWidth / 2, y: p ? p.y : innerHeight / 2, on, d: bd, type: 'coil', id: best.id };
+        out.rock = { x: p ? p.x : innerWidth / 2, y: p ? p.y : innerHeight / 2, on, d: bd, type: 'coil', coil: true, id: best.id };
         // Not towing: the coil is where the pilot heads (the pilot steers at its "hostile" goal), so
         // the Line can reach it. Towing: the real pack is the goal — drag the coil through it.
         if (!towing && !(tether && tether.active)) out.hostile = { x: out.rock.x, y: out.rock.y, on, d: bd, coil: true };
@@ -142,13 +144,13 @@
         H.samples++;
         H.gapSum += gap;
         H.gapMax = Math.max(H.gapMax, gap);
-        const foes = []; let inReach = 0; let nearest = Infinity;
+        const foes = []; let inReach = 0; let nearest = Infinity; let nearestE = null;
         for (const e of S.entities.values()) {
           if (!e || e.alive === false || !e.pos || (e.type !== 'ship' && e.type !== 'drone') || e.id === S.playerId || e.team === me.team) continue;
           const dShip = Math.hypot(e.pos.x - me.pos.x, e.pos.z - me.pos.z);
           if (dShip < 1400) foes.push(e);
           const dCoil = Math.hypot(e.pos.x - best.pos.x, e.pos.z - best.pos.z);
-          if (dCoil < nearest) nearest = dCoil;
+          if (dCoil < nearest) { nearest = dCoil; nearestE = e; }
           if (dCoil <= coilReachWu) inReach++;
         }
         H.inReachSum += inReach;
@@ -156,18 +158,28 @@
         if (inReach > 0 && !H.wasInReach) H.passes++;
         H.wasInReach = inReach > 0;
         if (Number.isFinite(nearest)) H.nearestFoeMin = H.nearestFoeMin == null ? nearest : Math.min(H.nearestFoeMin, nearest);
-        let knot = null; let most = 0;
-        for (const a of foes) {
-          let n = 0;
-          for (const b of foes) if (Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) < 250) n++;
-          if (n > most) { most = n; knot = a; }
+        out.coilInReach = inReach;
+        out.coilGap = +gap.toFixed(1);
+        // Nothing in the ring: fly straight at the nearest body and drive through it. Something in
+        // the ring: aim past the densest knot so the ship keeps crossing the crowd, not orbiting.
+        let target = null; let beyondWu = 140;
+        if (inReach === 0) {
+          target = nearestE;
+        } else {
+          let knot = null; let most = 0;
+          for (const a of foes) {
+            let n = 0;
+            for (const b of foes) if (Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) < 250) n++;
+            if (n > most) { most = n; knot = a; }
+          }
+          target = knot || nearestE; beyondWu = 260;
         }
-        if (knot) {
-          const dx = knot.pos.x - me.pos.x; const dz = knot.pos.z - me.pos.z;
+        if (target) {
+          const dx = target.pos.x - me.pos.x; const dz = target.pos.z - me.pos.z;
           const d = Math.hypot(dx, dz) || 1;
-          const beyond = { x: knot.pos.x + (dx / d) * 260, z: knot.pos.z + (dz / d) * 260 };
+          const beyond = { x: target.pos.x + (dx / d) * beyondWu, z: target.pos.z + (dz / d) * beyondWu };
           const p = project(beyond);
-          if (p) out.hostile = { x: p.x, y: p.y, on: true, d: Math.hypot(knot.pos.x - me.pos.x, knot.pos.z - me.pos.z), knot: most };
+          if (p) out.hostile = { x: p.x, y: p.y, on: true, d };
         }
       }
     } catch (_) { /* read model busy */ }

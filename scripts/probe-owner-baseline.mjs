@@ -601,6 +601,8 @@ function installRecorder(installOptions) {
       runOver: visible(document.querySelector('.sf-runover__again')), docked: !!(S.ui && S.ui.docked), dockInRange: !!(S.ui && S.ui.dockInRange),
       hull: me && Number.isFinite(me.hull) ? me.hull : null, hullMax: me ? me.hullMax ?? null : null, alive: me ? me.alive !== false : false,
       speed: me && me.vel ? Math.hypot(me.vel.x || 0, me.vel.z || 0) : 0,
+      rot: me && Number.isFinite(me.rot) ? me.rot : 0,
+      controlScheme: S.settings?.gameplay?.controlScheme || null,
       sim: (() => { const g = laneNow(); return g?.poseTable?.active && Number.isFinite(g.poseTable.simTime) ? g.poseTable.simTime : S.simTime; })(), programs: B.seenPrograms,
       tether: (() => { const t = S.player && S.player.tether; const byId = S.combat && S.combat.attachments && S.combat.attachments.byId; const n = byId ? (byId.size ?? Object.keys(byId).length) : 0; return (t && (t.count > 0 || t.phase === 'latched' || t.phase === 'carry')) || n > 0; })(),
       buttons: [...document.querySelectorAll('#screens button, #screens [role="button"]')].filter(visible).slice(0, 14).map((b) => String(b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40)),
@@ -631,7 +633,11 @@ function installRecorder(installOptions) {
         } else if ((e.type === 'asteroid' || e.type === 'wreck' || e.type === 'payload') && d < bdR && d < 520) { bdR = d; bestR = e; }
       }
     } catch (_) { /* read model busy */ }
-    if (bestH) out.hostile = { ...clampPoint(project(bestH.pos), bestH.pos), d: bestHd };
+    if (bestH) {
+      const bearing = Math.atan2(bestH.pos.z - me.pos.z, bestH.pos.x - me.pos.x);
+      const noseErr = Math.atan2(Math.sin(bearing - (me.rot || 0)), Math.cos(bearing - (me.rot || 0)));
+      out.hostile = { ...clampPoint(project(bestH.pos), bestH.pos), d: bestHd, noseErr };
+    }
     if (bestR) out.rock = { ...clampPoint(project(bestR.pos), bestR.pos), d: bdR, type: bestR.type };
     const w = S.nav && S.nav.waypoint;
     if (w) {
@@ -788,17 +794,42 @@ function createPilot(vp) {
     return aim;
   });
   let turnUntil = 0; let turnKey = 'KeyD'; let nextPower = Date.now() + 3000; let powerI = 0; let nextLine = Date.now() + 5000; let lineState = 0; let lineAt = 0;
-  let fireOffUntil = 0; let nextFireBreak = Date.now() + 2600;
+  let fireOffUntil = 0; let nextFireBreak = Date.now() + 2600; let nextDash = 0;
   return {
-    counts: { powers: 0, lineTaps: 0, latched: 0 },
+    counts: { powers: 0, lineTaps: 0, latched: 0, dashTaps: 0 },
     fly(st, { thrust = true, fire = true } = {}) {
       const now = Date.now();
-      if (thrust) hand.down('KeyW'); else hand.up('KeyW');
-      if (now > turnUntil) { // W held, A and D alternate in uneven holds with short gaps
-        hand.up(turnKey);
-        turnKey = turnKey === 'KeyD' ? 'KeyA' : 'KeyD';
-        if ((now / 1000 | 0) % 5 !== 0) hand.down(turnKey);
-        turnUntil = now + 700 + ((now * 7919) % 1500);
+      // HAZARD-TOW-1: while a towed coil is already biting (a foe in its reach), ease off so the
+      // pack stays in the storm instead of being outrun. With nothing in reach, fly at the pack.
+      // Reads the hazard page hook; without it this is the old pilot.
+      const stormHold = st.towing === true && Number(st.coilInReach) >= 1 && Number(st.speed) > 95;
+      if (stormHold) {
+        hand.up('KeyW'); hand.up(turnKey);
+        hand.down('KeyS');
+        turnUntil = now + 400;
+      } else {
+        hand.up('KeyS');
+        if (thrust) hand.down('KeyW'); else hand.up('KeyW');
+        const ramCapture = CAPTURE_HULL === 'ship_mule' && st.hostile
+          && Number.isFinite(st.hostile.noseErr) && Number.isFinite(st.hostile.d) && st.hostile.d < 320;
+        if (ramCapture) {
+          const err = st.hostile.noseErr;
+          const ramKey = err > 0 ? 'KeyD' : 'KeyA';
+          hand.up(ramKey === 'KeyD' ? 'KeyA' : 'KeyD');
+          if (st.controlScheme === 'pilot' && Math.abs(err) > 0.16) { hand.down(ramKey); turnKey = ramKey; }
+          else hand.up(ramKey);
+          if (Math.abs(err) < 0.28 && st.hostile.d < 220 && now > nextDash) {
+            hand.tap('ShiftLeft');
+            this.counts.dashTaps++;
+            nextDash = now + 1100;
+          }
+          turnUntil = now + 250;
+        } else if (now > turnUntil) { // W held, A and D alternate in uneven holds with short gaps
+          hand.up(turnKey);
+          turnKey = turnKey === 'KeyD' ? 'KeyA' : 'KeyD';
+          if ((now / 1000 | 0) % 5 !== 0) hand.down(turnKey);
+          turnUntil = now + 700 + ((now * 7919) % 1500);
+        }
       }
       let goal = st.hostile || st.nav || null;
       if (lineState === 1 && st.rock) goal = st.rock;
@@ -812,6 +843,9 @@ function createPilot(vp) {
       // the Line: aim at a loose body, F to latch, carry it a beat, aim at the pack, F to let go
       if (lineState === 0 && now > nextLine && st.rock && st.rock.on && st.rock.d < 420) { lineState = 1; lineAt = now; }
       else if (lineState === 1 && now - lineAt > 450) { hand.tap('KeyF'); this.counts.lineTaps++; lineState = 2; lineAt = now; }
+      // HAZARD-TOW-1: a press that caught the wrong body (a rock) drops it at once and retries the
+      // coil, so the carry window is not spent towing something that is not the hazard.
+      else if (lineState === 2 && st.tether && st.coilId != null && st.tetherTargetId != null && st.tetherTargetId !== st.coilId) { hand.tap('KeyF'); this.counts.lineTaps++; lineState = 0; nextLine = now + 900; }
       // A press that caught nothing is retried soon, not held for the whole carry window.
       else if (lineState === 2 && !st.tether && now - lineAt > 1000 && LINE_HOLD_MS > 1800) { lineState = 0; nextLine = now + 1500; }
       else if (lineState === 2 && now - lineAt > LINE_HOLD_MS) { if (st.tether) { this.counts.latched++; hand.tap('KeyF'); this.counts.lineTaps++; } lineState = 0; nextLine = now + 6500; }
