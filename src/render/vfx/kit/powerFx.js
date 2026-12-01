@@ -26,6 +26,7 @@ import {
   emitPullStreams,
   emitShoveEcho,
   emitShovePower,
+  sustainShovePower,
   sustainEnergisedTrails,
   sustainLiveCharges,
   sustainPinAnchor,
@@ -53,13 +54,13 @@ const BRANCH_HEX = Object.freeze({ gunner: 0xf2b950, bruiser: 0xff6f4a, rigger: 
 export const POWER_FIELD_MAX_RADIUS = 220; // legacy export: the boundary-line weight for unknown fields
 export const SPARK_BUDGET_PER_CAST = 420;
 
-// Shove's front: duration and ease (must match the shell's EXPAND curve, 1-(1-t)^2.6).
-export const SHOVE_FRONT_S = 0.34;
-const SHOVE_EASE = 2.6;
+// Shove's pressure front follows the same linear 0.35 s sweep as its simulation punch.
+export const SHOVE_FRONT_S = 0.35;
+const SHOVE_EASE = 1;
 /** Seconds after the cast at which the Shove front reaches distance d of a field of radius R. */
 export function shoveFrontDelay(d, R) {
   const e = Math.max(0, Math.min(1, d / Math.max(1, R)));
-  return SHOVE_FRONT_S * (1 - Math.pow(1 - e, 1 / SHOVE_EASE));
+  return SHOVE_FRONT_S * e;
 }
 
 // Deterministic cosmetic stream (no Math.random, no sim RNG).
@@ -186,17 +187,7 @@ export class PowerFx {
     }
   }
 
-  /**
-   * SHOVE — a pressure front sweeps out from the hull and slams what it meets.
-   *   0 ms   white-hot core flash on the hull, warm HeroLight spike, refraction punch, thin
-   *          shell born at the hull.
-   *   80 ms  the front is ~60 % out, braking; a cooler second shock trails it; sparks race
-   *          ahead of it; deck dust is kicked outward exactly when the front reaches it.
-   *   250 ms the front reaches the field's TRUE edge; every body it touched sparks on the side
-   *          facing the ship and sheds a puff, at the moment the front arrives there.
-   *   1 s    sparks cooled to embers, dust settling; faint echo fronts every 0.7 s while the
-   *          sim's repulsor field persists; its true edge stays drawn as a hairline.
-   */
+  /** Radial Shove: three open pressure fronts sweep the real footprint in 0.35 s. */
   shove(gx, gz, R, fieldId, state) {
     const seed = hashString(`${fieldId}:${Math.round(this.time * 1000)}`);
     emitShovePower(this, gx, gz, R, fieldId, state, { shoveFrontDelay, SHOVE_FRONT_S, SHOVE_EASE, seed });
@@ -938,6 +929,7 @@ export class PowerFx {
     this.sheets.time = this.time;
     this.sheets.beginSustained();
     this._sustain(state);
+    sustainShovePower(this, state);
     this._sustainWells(state);
     this._sustainPin(state);
     sustainLiveCharges(this, state);
