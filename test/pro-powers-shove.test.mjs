@@ -31,6 +31,8 @@ test('P5: Shove builds without a GPU, preserves radial geometry, and has one sou
   f.step(1);assert.ok(mockRenderer.compile(f.scene)>=3);
   assert.equal(JSON.stringify(f.state.entityList),before);assert.equal(f.lights.size,1);
   assert.equal([...f.lights.values()][0].color.getHex(),0xffd9a0);
+  assert.equal(f.distortion.material.side,THREE.DoubleSide,'the world-XZ front faces the elevated camera');
+  assert.equal(f.distortion.material.forceSinglePass,true,'two-sided refraction still submits one draw');
   const slots=f.distortion.slots.filter(s=>s.alive);
   assert.equal(slots.length,3);
   for(const s of slots){assert.equal(s.mode,2);assert.equal(s.radius,170);assert.ok(s.arcSpan<Math.PI);}

@@ -101,7 +101,8 @@ export class DistortionField {
     this.material = new THREE.ShaderMaterial({
       name: 'SF_PowerSceneRefraction', vertexShader: VERTEX_SHADER, fragmentShader: FRAGMENT_SHADER,
       transparent: true, uniforms: { uTime: { value: 0 }, uResolution: { value: new THREE.Vector2(1920,1080) } },
-      blending: THREE.NormalBlending, depthTest: false, depthWrite: false, toneMapped: false, fog: false,
+      blending: THREE.NormalBlending, side: THREE.DoubleSide, forceSinglePass: true,
+      depthTest: false, depthWrite: false, toneMapped: false, fog: false,
     });
     this.mesh = new THREE.InstancedMesh(this.geometry, this.material, this.capacity);
     this.mesh.name = 'SF_WeaponDistortion'; this.mesh.count = 0; this.mesh.frustumCulled = false;
