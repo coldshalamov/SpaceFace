@@ -8093,6 +8093,9 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
     // then draws it rather than leaving a hole.
     ensureAuthoredTexturesReady: renderer && residency
       ? async (root) => {
+          // 'report' is the probe's before capture: the pre-fix path, where the graft did not
+          // wait for its maps and the first draw uploaded them (the owner's gold flash).
+          if (renderer.__sfTextureAdmission === 'report') return true;
           if (!root || !rootTextureFault(root, renderer)) return true;
           const work = residency.call(root, {
             isActive: () => !!boundary && boundary.parent != null && (!entity || entity.alive !== false),
