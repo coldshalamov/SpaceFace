@@ -55,11 +55,6 @@ function throwWindowOpen(state) {
   return solution.windowOpen === true || (solution.onSolution === true && solution.windowOpen !== false);
 }
 
-function heldPayloadSpeed(state, line) {
-  const body = line?.targetId != null ? state.entities.get(line.targetId) : null;
-  return body?.vel ? Math.hypot(body.vel.x || 0, body.vel.z || 0) : 0;
-}
-
 function boardOffers(state, stationId) {
   const board = stationId && state?.missions?.boards?.[stationId];
   const slots = Array.isArray(board?.slots) ? board.slots : [];
@@ -332,7 +327,7 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
     offs = observe(rt, leg);
     const pilot = createPilot({ persona, seed });
     input = createCardInput(rt);
-    const ctrl = { lastLatch: -Infinity, lastThrow: -Infinity, lineSince: null, throwTries: 0, dockTryAt: -Infinity };
+    const ctrl = { lastLatch: -Infinity, lastThrow: -Infinity, throwTries: 0, dockTryAt: -Infinity };
     const stepMs = [];
     const flightStepMs = [];
     let maxAtSim = null;
@@ -413,18 +408,12 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
       // mouse tap the browser player makes; it is not a direct call into the throw system.
       const line = heldLine(stateNow);
       if (line) {
-        if (ctrl.lineSince == null) ctrl.lineSince = simNow;
-        const speed = heldPayloadSpeed(stateNow, line);
-        const heldFor = simNow - ctrl.lineSince;
         const ready = throwWindowOpen(stateNow);
-        const manual = heldFor > (mode === 'adventure' ? 3.5 : 2.5) && speed > 25;
-        if (!handledThrow && (ready || manual) && simNow - ctrl.lastThrow >= 1.2) {
+        if (!handledThrow && ready && simNow - ctrl.lastThrow >= 1.2) {
           input.tapRightMouse(stateNow);
           ctrl.lastThrow = simNow;
           ctrl.throwTries += 1;
         }
-      } else {
-        ctrl.lineSince = null;
       }
 
       input.apply(intent);
