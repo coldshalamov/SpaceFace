@@ -70,6 +70,7 @@ export function smoothnessOf(leg) {
   const summary = leg?.smooth || {};
   const steps = finite(summary.flightSteps, 0);
   const maxMs = finite(summary.maxMs, 0);
+  const maxAtSim = Number.isFinite(summary.maxAtSim) ? summary.maxAtSim : null;
   const over50 = finite(summary.over50, 0);
   const over100 = finite(summary.over100, 0);
   const simJumps = finite(summary.simJumps, 0);
@@ -89,6 +90,7 @@ export function smoothnessOf(leg) {
     ok: failures.length === 0,
     steps,
     maxMs,
+    maxAtSim,
     p95Ms: finite(summary.p95Ms, 0),
     p99Ms: finite(summary.p99Ms, 0),
     over50,
@@ -99,7 +101,7 @@ export function smoothnessOf(leg) {
     failures,
     details: failures.length
       ? failures.join('; ')
-      : `${steps} flight steps, longest ${maxMs.toFixed(1)} ms, p99 ${finite(summary.p99Ms, 0).toFixed(1)} ms, no clock jump`,
+      : `${steps} flight steps, longest ${maxMs.toFixed(1)} ms${maxAtSim != null ? ` at ${maxAtSim.toFixed(1)} s` : ''}, p99 ${finite(summary.p99Ms, 0).toFixed(1)} ms, no clock jump`,
   };
 }
 

@@ -180,13 +180,14 @@ function observe(rt, leg) {
   };
 }
 
-function stepSummary(stepMs, flightStepMs, simJumps) {
+function stepSummary(stepMs, flightStepMs, simJumps, maxAtSim = null) {
   const sorted = [...flightStepMs].sort((a, b) => a - b);
   const pick = (p) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : 0;
   return {
     steps: stepMs.length,
     flightSteps: flightStepMs.length,
     maxMs: round(sorted.length ? sorted[sorted.length - 1] : 0, 2),
+    maxAtSim: Number.isFinite(maxAtSim) ? round(maxAtSim, 2) : null,
     p50Ms: round(pick(0.5), 2),
     p95Ms: round(pick(0.95), 2),
     p99Ms: round(pick(0.99), 2),
@@ -328,6 +329,8 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
     const ctrl = { lastLatch: -Infinity, lastThrow: -Infinity, lineSince: null, throwTries: 0, dockTryAt: -Infinity };
     const stepMs = [];
     const flightStepMs = [];
+    let maxAtSim = null;
+    let maxStepMs = 0;
     let simJumps = 0;
     let samplesAt = 0;
     let lastWallCheck = performance.now();
@@ -432,6 +435,7 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
         && playerEntity(afterState)?.alive !== false && afterState.timeScale !== 0;
       if (flightNow) {
         flightStepMs.push(stepTook);
+        if (stepTook > maxStepMs) { maxStepMs = stepTook; maxAtSim = after; }
         const delta = after - before;
         if (delta < -1e-6 || delta > BOT_FRAME_DT * 2.5 + 1e-6) simJumps += 1;
       }
@@ -497,7 +501,7 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
       entities: rt.state.entityList.length,
       sector: rt.state.world?.currentSectorId ?? null,
     };
-    leg.smooth = stepSummary(stepMs, flightStepMs, simJumps);
+    leg.smooth = stepSummary(stepMs, flightStepMs, simJumps, maxAtSim);
   } catch (error) {
     leg.endReason = 'error';
     leg.error = String(error?.stack || error?.message || error).slice(0, 2000);
