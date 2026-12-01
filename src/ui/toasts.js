@@ -77,6 +77,11 @@ export function createToasts(ctx) {
     host.appendChild(root);
   }
   if (root && root.classList) root.classList.add('sf-receipts');
+  // The owner exists before #hud is rebuilt (uiRoot creates this before createHud), so a kill
+  // that lands before the first toast push can still tell the lane is live and must own it.
+  if (typeof document !== 'undefined' && document.body && document.body.dataset) {
+    document.body.dataset.sfToastOwner = '1';
+  }
   let liveRegion = document.getElementById('toast-live');
   // G16-03 the Stage enforces: receipts ride the feed slot's door — at most three visible at a
   // time, queued overflow promoted on a clear, and the lane's own oldest-out eviction keeps the
@@ -686,7 +691,11 @@ export function createToasts(ctx) {
   // scene. Bound BEFORE the bind*Ui calls below: automationPayoff emits its "while you were away"
   // receipt on save:loaded, and that new-session receipt must land in the lane AFTER this clear.
   for (const name of ['save:loaded', 'game:new', 'game:newGame']) {
-    offSession.push(bus.on(name, () => { { swarmWait.length = 0; while (live.length) dismiss(live[live.length - 1], { instant: true }); } }));
+    offSession.push(bus.on(name, () => {
+      swarmWait.length = 0;
+      killRepeats.clear();
+      while (live.length) dismiss(live[live.length - 1], { instant: true });
+    }));
   }
   bindStuntReceipts(bus);
   bindCombatDenialToasts(bus, () => ctx.state);
@@ -700,6 +709,10 @@ export function createToasts(ctx) {
 
   return { push, tick, destroy() {
     destroyed = true;
+    if (typeof document !== 'undefined' && document.body && document.body.dataset
+      && document.body.dataset.sfToastOwner === '1') {
+      delete document.body.dataset.sfToastOwner;
+    }
     offPresenter();
     approach.destroy();
     offToast?.();

@@ -2893,6 +2893,11 @@ export function createHud(ctx, alerts) {
     bus: ctx.bus, state, root,
     sink: (entry) => {
       if (!isSwarmGlass(state)) return false;
+      // The receipt owner must actually exist. A bench or a host page that mounts only the HUD
+      // keeps the quiet feed's own rows; uiRoot's createToasts publishes the owner before #hud is
+      // rebuilt, so a kill never falls back to a second column in the live game.
+      const body = typeof document !== 'undefined' ? document.body : null;
+      if (!body || body.dataset?.sfToastOwner !== '1') return false;
       const text = killFeedSentence(entry);
       if (!text) return true;
       ctx.bus.emit('toast', { text, kind: 'kill', ttl: 4, channel: 'combat' });
