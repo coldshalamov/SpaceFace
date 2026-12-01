@@ -52,3 +52,37 @@ The title already warms the round-1 stock (41 bodies adopted, ~1 s).
 - Lock turns ≤ ~10 min.
 - Receipt `.devshots/director/marathon/LOAD-3.RECEIPT.md`, written as you go: before/after table, frames, gate lines.
 - Never write the word "demo".
+
+
+## Continuation (2026-12-01T11:41:37.522Z)
+A previous attempt on this seat was cut by a usage limit before it wrote its receipt. Read `git log --oneline -15` and `git diff` for its committed and uncommitted work, keep what is correct, and finish the packet.
+
+## Continue #2 (lead, 2026-12-01 06:45) — DeepSeek takes over; the Neon seat ran out of credits mid-work
+The Neon run died on "AI credits balance is too low" (`.devshots/fleet/runs/LOAD-3.neon1.2026-12-01T09-09-41/run.log`).
+Its diagnosis is in `.devshots/director/marathon/LOAD-3.RECEIPT.md`: four root causes, and a 27.41 s press-to-control
+baseline. It left UNCOMMITTED edits in the shared tree:
+- `src/main.js`
+- `src/render/openingGpuAdmission.js`
+- `src/render/compilePresentSlice.js`
+- `src/render/partsLibrary.js`
+- `src/render/renderer.js` (about +900 lines)
+- `test/opening-gpu-admission.test.mjs`
+
+**BOSS-RESERVE-1 is editing the wave reserve in `renderer.js` / `partsLibrary.js` at the same time. Never discard or
+commit its hunks.** Its work is the round-5 boss reserve; yours is the title warm, the menu-time compile flush,
+`materialHasCompiledProgram`, the launch cook dedupe and `live.postOpeningPipelines`.
+
+Do, in order:
+1. Read `git diff` of those files. Sort every hunk into LOAD-3's or another lane's, by what it touches. Write the hunk
+   list into your receipt.
+2. **Finish LOAD-3's hunks** to the packet's bar:
+   - the launch measured shorter (before/after with the packet's soak command);
+   - ZERO new gameplay hitches (ruling R27 wins over load time);
+   - `node --test test/opening-gpu-admission.test.mjs`;
+   - `npm run check:sim` (sha256 unchanged);
+   - playable through the lock.
+3. **Commit only your hunks.** Build a patch of just your hunks, `git apply --cached <yours>.patch`, then commit. Never
+   `git add` a whole shared file. Never stash, reset, amend or rebase.
+4. **If two honest attempts cannot show a shorter launch with no new hitch, remove ONLY your hunks**
+   (`git apply -R <yours>.patch` on the working tree). Leave every other lane's hunk untouched. Say so plainly in the
+   receipt.
