@@ -164,6 +164,16 @@ try {
   record('SWARM_CONTROL', true, 'Esc pause opened in flight');
   await page.screenshot({ path: path.join(OUT, '04-swarm-pause.png') });
 
+  // --- Run over -> Again, the replay door a real player uses after a run ends ---
+  await page.getByRole('button', { name: 'End run', exact: true }).click({ timeout: T(15000) });
+  await page.getByRole('button', { name: 'Retire run', exact: true }).click({ timeout: T(15000) });
+  await page.locator('button[data-action="again"]').first().waitFor({ state: 'visible', timeout: T(120000) });
+  record('SWARM_RUN_OVER', true, 'retiring the run reaches the Run over plate with Again');
+  await page.screenshot({ path: path.join(OUT, '04b-swarm-run-over.png') });
+  await page.locator('button[data-action="again"]').first().click({ timeout: T(15000) });
+  await page.waitForFunction(waitForFlightDom, null, { timeout: T(180000) });
+  record('SWARM_AGAIN_FLIGHT', true, 'Again launched the next round into live flight');
+
   // --- Adventure door (fresh boot) ---
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('[data-screen="mainMenu"]').first().waitFor({ state: 'visible', timeout: T(90000) });
@@ -190,11 +200,17 @@ try {
   server.kill();
 }
 
-record('NO_CONSOLE_ERRORS', consoleErrors.length === 0 && pageErrors.length === 0 && failedRequests.length === 0,
-  `console=${consoleErrors.length} page=${pageErrors.length} requests=${failedRequests.length}` +
-  (consoleErrors.length ? ` first: ${consoleErrors[0]}` : '')
+// A request cancelled by the smoke's own reload/navigation (the parse-time boot movie) is not a
+// failure — check-game-playable reports the same shape as "cancelled (not a failure)". Any real
+// network failure (404, reset, refused) still fails this row.
+const cancelledRequests = failedRequests.filter((row) => /net::ERR_ABORTED/.test(row));
+const realRequestFailures = failedRequests.filter((row) => !/net::ERR_ABORTED/.test(row));
+record('NO_CONSOLE_ERRORS', consoleErrors.length === 0 && pageErrors.length === 0 && realRequestFailures.length === 0,
+  `console=${consoleErrors.length} page=${pageErrors.length} requests=${realRequestFailures.length}`
+  + (cancelledRequests.length ? ` cancelled-on-navigation=${cancelledRequests.length}` : '')
+  + (consoleErrors.length ? ` first: ${consoleErrors[0]}` : '')
   + (pageErrors.length ? ` page-first: ${pageErrors[0]}` : '')
-  + (failedRequests.length ? ` req-first: ${failedRequests[0]}` : ''));
+  + (realRequestFailures.length ? ` req-first: ${realRequestFailures[0]}` : ''));
 
 const failed = results.filter((r) => !r.pass);
 for (const r of results) trace(`${r.pass ? 'ok  ' : 'FAIL'} ${r.name}`);

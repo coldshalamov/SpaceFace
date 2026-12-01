@@ -14,6 +14,11 @@
 // PLAYER-BUILD-1's receipt.
 //
 //   node scripts/probe-player-runtimes.mjs [--seconds=30] [--out=path.json]
+//     [--only=electron,chrome,edge,dev]  pick runtimes (default all four)
+//     [--onscreen]  put the --app window on the desktop (a player reading); default park it
+//
+// Each row records the machine's idle share in the 3 s before launch and its busy share during
+// the measured seconds, so a busy-host row is never read as a hardware verdict.
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -42,7 +47,11 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SECONDS = Number(process.argv.find((a) => a.startsWith('--seconds='))?.split('=')[1] || 30);
 const OUT_ARG = process.argv.find((a) => a.startsWith('--out='))?.split('=').slice(1).join('=');
 const ONLY = (process.argv.find((a) => a.startsWith('--only='))?.split('=')[1] || '').toLowerCase();
-const WANT = (name) => !ONLY || ONLY === name;
+const WANT = (name) => !ONLY || ONLY.split(',').includes(name);
+// An --app window parked off-screen can be treated as occluded by the compositor. --onscreen
+// measures the same window where the player sees it (top-left, over the desktop); the player
+// launcher's configuration is what must win, so the on-screen reading is the acceptance one.
+const ONSCREEN = process.argv.includes('--onscreen');
 const T = (ms) => ms;
 
 // ANGLE d3d11 + raster/zero-copy + shell trims: the switches electron/main.cjs sets
@@ -157,10 +166,9 @@ async function launchAppBrowser(name, url) {
     '--no-default-browser-check',
     '--disable-session-crashed-bubble',
     '--hide-crash-restore-bubble',
-    // Real --app window, parked away from the owner's desktop rather than headless.
-    // The anti-throttling switches above keep this off-screen measurement on the
-    // same clock as the foreground game window it stands in for.
-    '--window-position=-32000,-32000',
+    // Real --app window. Default parked away from the owner's desktop rather than headless;
+    // --onscreen puts it where a player sees it (the acceptance reading for a launcher choice).
+    ONSCREEN ? '--window-position=0,0' : '--window-position=-32000,-32000',
     ...CHROMIUM_ARGS,
   ];
   const child = spawn(binary, args, { stdio: 'ignore', windowsHide: true });
@@ -197,6 +205,32 @@ async function launchAppBrowser(name, url) {
   }
 }
 
+function cpuSnapshot() {
+  let idle = 0;
+  let total = 0;
+  for (const cpu of os.cpus()) {
+    for (const value of Object.values(cpu.times)) total += value;
+    idle += cpu.times.idle;
+  }
+  return { idle, total };
+}
+
+function busyFraction(before, after) {
+  const total = after.total - before.total;
+  const idle = after.idle - before.idle;
+  return total > 0 ? round(1 - idle / total) : null;
+}
+
+// Report the other lanes' load in the seconds before this runtime launches: 1 = machine idle,
+// 0 = every core saturated. The game's own work is not in this window.
+async function idleFractionBeforeLaunch(ms = 3000) {
+  const before = cpuSnapshot();
+  await sleep(ms);
+  const after = cpuSnapshot();
+  const busy = busyFraction(before, after);
+  return busy == null ? null : round(1 - busy);
+}
+
 async function sampleScene(page, seconds, url, alreadyLoaded = false, timingStart = null) {
   const navStart = Date.now();
   // Electron's shell navigates itself; a redundant goto there races the window's own
@@ -229,6 +263,10 @@ async function sampleScene(page, seconds, url, alreadyLoaded = false, timingStar
     return hudReady && screensClosed && canvasReady && loadingHidden;
   }, null, { timeout: T(180000) });
   await page.waitForTimeout(4000); // settle: pipelines, admission
+  // Machine load during the measured seconds: the one reading that says whether a row was
+  // captured on a quiet box (the game's own CPU is included; the launcher's cold-start
+  // baseline before launch is recorded separately as `machine.idleBeforeLaunch`).
+  const cpuBeforeSample = cpuSnapshot();
   const frameSample = await page.evaluate((secs) => new Promise((resolve) => {
     const probe = globalThis.__SF_RUNTIME_PRESENT_PROBE__ || { draws: 0 };
     const deltas = [];
@@ -259,10 +297,14 @@ async function sampleScene(page, seconds, url, alreadyLoaded = false, timingStar
     const start = performance.now();
     requestAnimationFrame(step);
   }), seconds);
+  const cpuAfterSample = cpuSnapshot();
   const frames = summarizeFrames(frameSample.present.length >= 10 ? frameSample.present : frameSample.raf, seconds);
   frames.measured = frameSample.present.length >= 10 ? 'webgl-present' : 'raf-fallback';
   frames.presentCount = frameSample.presentCount;
-  frames.rafP50 = summarizeFrames(frameSample.raf, seconds).p50;
+  frames.presentFps = round(frameSample.presentCount / seconds);
+  const rafFrames = summarizeFrames(frameSample.raf, seconds);
+  frames.rafP50 = rafFrames.p50;
+  frames.rafP95 = rafFrames.p95;
   const renderer = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
@@ -277,7 +319,15 @@ async function sampleScene(page, seconds, url, alreadyLoaded = false, timingStar
     height: globalThis.innerHeight,
     pixelRatio: globalThis.devicePixelRatio,
   }));
-  return { loadMs, launchMs, frames, renderer, heapMB, viewport };
+  return {
+    loadMs,
+    launchMs,
+    frames,
+    renderer,
+    heapMB,
+    viewport,
+    machine: { busyFractionDuringSample: busyFraction(cpuBeforeSample, cpuAfterSample) },
+  };
 }
 
 function summarizeFrames(frames, seconds) {
@@ -333,11 +383,13 @@ if (WANT('electron')) { try {
       NODE_ENV: 'production',
     },
   });
+  const electronIdle = await idleFractionBeforeLaunch();
   const electronNavStart = Date.now();
   const app = await pw._electron.launch(launch.options);
   try {
     const page = await app.firstWindow({ timeout: 120000 });
     results.runs.electron = await sampleScene(page, SECONDS, page.url(), true, electronNavStart);
+    results.runs.electron.machine.idleFractionBeforeLaunch = electronIdle;
     // Keep the historical field as an alias; launchMs is the comparable cold-start number.
     results.runs.electron.loadMsTotal = results.runs.electron.launchMs;
     results.runs.electron.loadNote = 'electron player route (SPACEFACE_WEB_ROOT=build/web)';
@@ -390,11 +442,15 @@ for (const name of ['chrome', 'edge']) {
   let appRuntime = null;
   try {
     console.log(`[measure] ${name}: starting player server + --app window…`);
+    const idleBeforeLaunch = await idleFractionBeforeLaunch();
     server = await startPlayerServer();
     appRuntime = await launchAppBrowser(name, server.url);
     results.runs[name] = await sampleScene(appRuntime.page, SECONDS, server.url, true, server.startedAt);
+    results.runs[name].machine.idleFractionBeforeLaunch = idleBeforeLaunch;
     results.runs[name].launchArgs = CHROMIUM_ARGS;
-    results.runs[name].runtimeMode = 'installed --app window, clean temporary profile, parked off-screen';
+    results.runs[name].runtimeMode = ONSCREEN
+      ? 'installed --app window, clean temporary profile, on the desktop'
+      : 'installed --app window, clean temporary profile, parked off-screen';
     results.runs[name].cdpPort = appRuntime.debugPort;
   } catch (error) {
     console.log(`[measure] ${name}: FAILED ${error && error.stack ? String(error.stack).slice(0, 900) : error}`);

@@ -38,7 +38,12 @@ const { resolvePlayerSaveDir } = require('./lib/playerSaveStore.cjs');
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const BUNDLE_DIR = path.join(ROOT, 'build', 'web');
 const STAMP_PATH = path.join(ROOT, 'build', 'player-build-stamp.json');
-// The measured winner for this laptop (PLAYER-BUILD-1 runtime comparison).
+// The measured winner for this laptop (PLAYER-BUILD-1, 2026-12-01, fair comparison): the same
+// player bundle, same Swarm round 1, same owner Auto preset (fixed 30 fps on this integrated
+// GPU), 1536x864 class viewport, presented WebGL frames. Electron p50 33.3 ms / p95 50.0 ms,
+// 94-114 frames over 50 ms per minute; installed Chrome --app p50 33.3 / p95 50.0, 132-134 over
+// 50 ms per minute, 1.7-2.7 s faster to title. Smoothness first (ruling R27): Electron stays the
+// default. --runtime=chrome|edge|browser are kept available.
 const DEFAULT_RUNTIME = 'electron';
 const PLAYER_PORT = 41788;
 const START_TIMEOUT_MS = 120000;
