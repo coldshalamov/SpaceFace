@@ -58,6 +58,7 @@ Pending final conversions and matched measurements. No speed or frame-pacing tar
 - Production Adventure and Swarm 720-tick counter runs: exit 0.
 - New counter, scope, reconstruction, and synchronous-preparation tests: 28 passed, 0 failed.
 - Existing activity scheduler tests plus initial scope tests: 17 passed, 0 failed.
+- Real world/save-envelope integration: 2 passed. A nonlinear authority fixture reaches the same value at tick 7199 with no save, a dormant save at tick 1800, or a mid-replay save at tick 4200; same-tick budget cannot be replenished. Old envelopes clear the optional bag, and invalid future cursors are rejected before adoption. This is infrastructure coverage, not a claimed fieldDepletion conversion.
 - automation rejection witness plus existing production/offline suites: 35 passed, 0 failed.
 - massSignature rejection witness plus existing sensor suites: 39 passed, 0 failed.
 - Full acceptance suite remains pending.
