@@ -635,7 +635,7 @@ import {
 } from './shadowDepthAdmission.js';
 import { preloadRockSurfaceLibrary } from './rockSurfaceLibrary.js';
 import { preloadRockFamilyLibrary } from './rockFamilyLibrary.js';
-import { preloadRockTriplanarLibrary } from './rockTriplanar.js';
+import { preloadRockTriplanarLibrary, scheduleRockTriplanarRetry } from './rockTriplanar.js';
 import { preloadCreatureSkinLibrary } from './creatureSkinLibrary.js';
 import { preloadPlanetDetailLibrary } from './planetDetailLibrary.js';
 import {
@@ -11622,8 +11622,13 @@ export const render = {
     // The generated surface families for metallic / crystalline / exotic rocks decode alongside. Never
     // fatal: on failure those types keep the flat tinted material (rockFamilyLibrary.js resolves null).
     this.rockFamilyLibraryReady = preloadRockFamilyLibrary(renderer);
-    // LOOK-05A: triplanar sets for the UV-less authored rock bodies (never fatal; rocks keep their authored look).
+    // LOOK-05A: triplanar sets for the UV-less authored rock bodies (never fatal; rocks keep their
+    // substance colour). A boot that loses the map race gets one quiet retry after the first picture.
     this.rockTriplanarLibraryReady = preloadRockTriplanarLibrary(renderer);
+    this.rockTriplanarLibraryReady.then((ok) => {
+      if (ok === false) scheduleRockTriplanarRetry(renderer);
+    }).catch(() => {});
+    state.render.rockTriplanarLibraryReady = this.rockTriplanarLibraryReady;
     // Alien fauna tissue and Verge-Layer machine nacre decode alongside (never fatal; flat colours on failure).
     this.creatureSkinLibraryReady = preloadCreatureSkinLibrary(renderer);
     // Planet-site relief tiles decode only when a site needs them; other modes pay no catalog cost.

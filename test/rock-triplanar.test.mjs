@@ -117,7 +117,7 @@ test('the shader is injected once per stage and every family shares one program'
     fragmentShader: '#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>\n#include <normal_fragment_maps>',
   };
   a.onBeforeCompile(shader, null);
-  for (const key of ['sfTpAlbedo', 'sfTpNormal', 'sfTpOn', 'sfTpTile', 'sfTpTint']) assert.ok(key in shader.uniforms, key);
+  for (const key of ['sfTpAlbedo', 'sfTpNormal', 'sfTpOn', 'sfTpLimb', 'sfTpTile', 'sfTpTint']) assert.ok(key in shader.uniforms, key);
   assert.match(shader.vertexShader, /vTpPos = position/);
   assert.match(shader.fragmentShader, /whiteout|abs\(sfTpNx\.z\)/i);
   assert.match(shader.fragmentShader, /normal = normalize\(normalMatrix \* sfTpNormalOut\)/);
@@ -155,12 +155,17 @@ test('the same rock shader keeps its authored flat color until the maps upload a
       loadTexture: async () => { throw new Error('decode failed'); },
     });
     assert.equal(decodeFailure, false);
+    assert.equal(rockTriplanarReady(), false);
+    assertMapSwitch(0);
+    // A warm-up upload failure is not a decode failure: the maps are valid and the first draw
+    // uploads them lazily. (ICE-ROCKS-1: a boot-time upload throw used to leave every rock flat
+    // for the whole session.)
     const uploadFailure = await preloadRockTriplanarLibrary({ initTexture() { throw new Error('upload failed'); } }, {
       loadTexture: async () => new THREE.Texture(),
     });
-    assert.equal(uploadFailure, false);
-    assert.equal(rockTriplanarReady(), false);
-    assertMapSwitch(0);
+    assert.equal(uploadFailure, true);
+    assert.equal(rockTriplanarReady(), true);
+    assertMapSwitch(1);
   } finally { console.warn = warn; }
 
   const loaded = await preloadRockTriplanarLibrary(null, { loadTexture: async () => new THREE.Texture() });

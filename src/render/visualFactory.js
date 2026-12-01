@@ -48,7 +48,7 @@ import { modelTruthMountFractions } from '../data/modelTruth.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec, ROCK_SURFACE_VARIANTS } from './rockSurfaceLibrary.js';
 import { getReadyRockFamilies, rockFamilyFor, ROCK_FAMILY_TINT_MIX, ROCK_FAMILY_EMISSIVE_LIFT } from './rockFamilyLibrary.js';
-import { installTriplanarRock } from './rockTriplanar.js';
+import { installTriplanarRock, ROCK_TRIPLANAR_FLAT } from './rockTriplanar.js';
 import { getReadyVolatileSurface, preloadVolatileSurface } from './volatileSurfaceLibrary.js';
 import { preloadSurveyorSurface, surveyorSurfaceRendererLifecycle } from './surveyorSurfaceLibrary.js';
 import {
@@ -2885,7 +2885,10 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
     // ROCK-03: the triplanar install goes on BEFORE getMaterial chains installIllustratedSurface,
     // which is exactly the order the shared family is built for — the Look's governor, rim and
     // rock fill keep working on top of the substance surface.
-    if (tpFamily) installTriplanarRock(material, tpFamily);
+    // A procedural fallback carries no authored stone colour; without this its maps-off branch
+    // is the neutral `def.color` (white), which is the pale placeholder read on the road. The
+    // substance's own colour keeps the body reading as iron/ice/stone from its first frame.
+    if (tpFamily) installTriplanarRock(material, tpFamily, { flatColor: ROCK_TRIPLANAR_FLAT[tpFamily] });
     if (!family && !tpFamily && typeId !== 'ast_common_rock' && def.variant !== 'ice') {
       material.userData = {
         ...(material.userData || {}),

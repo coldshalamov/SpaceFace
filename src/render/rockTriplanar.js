@@ -24,16 +24,23 @@ export const ROCK_TRIPLANAR_FAMILIES = Object.freeze({
   // ember: hot-vein emission (0 off); metal: worn-edge iron metalness (never a mirror finish); frost: lifts pale facets;
   // floor: minimum pigment so darkest crevices never crush to pure black;
   // rim: tight cool edge highlight (pow 3.4) that separates silhouettes from black space without hazy chalk halos.
-  silicate: Object.freeze({ files: { baseColor: `${ROOT}silicate_basecolor.jpg`, normal: `${ROOT}silicate_normal.png` }, tile: 30, normal: 1.50, tint: [1.85, 1.80, 1.72], sat: 0.16, contrast: 1.48, rough: 0.92, ao: 1.30, ember: 0, metal: 0, frost: 0, floor: 0.055, rim: [0.075, 0.098, 0.165] }),
-  slag: Object.freeze({ files: null, alias: 'silicate', tile: 28, normal: 1.48, tint: [0.46, 0.45, 0.48], sat: 0.14, contrast: 1.60, rough: 0.70, ao: 1.30, ember: 3.8, metal: 0, frost: 0, floor: 0.050, rim: [0.062, 0.078, 0.135] }),
-  metal: Object.freeze({ files: { baseColor: `${ROOT}metal_basecolor.jpg`, normal: `${ROOT}metal_normal.png` }, tile: 26, normal: 1.55, tint: [1.36, 1.50, 1.70], sat: 0.20, contrast: 1.65, rough: 0.84, ao: 1.30, ember: 0, metal: 0.65, frost: 0, floor: 0.060, rim: [0.072, 0.104, 0.185] }),
-  crystal: Object.freeze({ files: { baseColor: `${ROOT}crystal_basecolor.jpg`, normal: `${ROOT}crystal_normal.png` }, tile: 26, normal: 1.35, tint: [0.88, 0.84, 0.98], sat: 0.30, contrast: 1.62, rough: 0.84, ao: 1.25, ember: 0, metal: 0, frost: 0, floor: 0.045, rim: [0.060, 0.052, 0.120] }),
-  exotic: Object.freeze({ files: null, alias: 'crystal', tile: 24, normal: 1.42, tint: [0.72, 0.68, 0.78], sat: 0.20, contrast: 1.68, rough: 0.84, ao: 1.30, ember: 0, metal: 0.20, frost: 0, floor: 0.042, rim: [0.075, 0.045, 0.125] }),
-  ice: Object.freeze({ files: { baseColor: `${ROOT}ice_basecolor.jpg`, normal: `${ROOT}ice_normal.png` }, tile: 30, normal: 1.25, tint: [1.48, 1.64, 1.84], sat: 0.62, contrast: 1.32, rough: 0.44, ao: 0.95, ember: 0, metal: 0, frost: 0.35, floor: 0.055, rim: [0.048, 0.076, 0.118] }),
-  cooked: Object.freeze({ files: null, alias: 'silicate', tile: 30, normal: 1.42, tint: [1.22, 0.88, 0.66], sat: 0.42, contrast: 1.50, rough: 0.88, ao: 1.22, ember: 1.15, metal: 0, frost: 0, floor: 0.050, rim: [0.080, 0.100, 0.172] }),
-  gas: Object.freeze({ files: null, alias: 'silicate', tile: 26, normal: 1.50, tint: [0.88, 1.08, 0.98], sat: 0.26, contrast: 1.55, rough: 0.94, ao: 1.35, ember: 0, metal: 0, frost: 0, floor: 0.045, rim: [0.052, 0.088, 0.110] }),
-  junk: Object.freeze({ files: null, alias: 'silicate', tile: 28, normal: 1.45, tint: [0.96, 0.82, 0.72], sat: 0.28, contrast: 1.55, rough: 0.86, ao: 1.25, ember: 0, metal: 0.28, frost: 0, floor: 0.055, rim: [0.078, 0.098, 0.170] }),
+  // flat: the substance's own stone/ice colour for the maps-off branch (a late or failed map decode must look like
+  // the substance, not like a white placeholder). Picked from the authored rock palettes beside these families.
+  silicate: Object.freeze({ files: { baseColor: `${ROOT}silicate_basecolor.jpg`, normal: `${ROOT}silicate_normal.png` }, tile: 30, normal: 1.50, tint: [1.85, 1.80, 1.72], sat: 0.16, contrast: 1.48, rough: 0.92, ao: 1.30, ember: 0, metal: 0, frost: 0, floor: 0.055, rim: [0.075, 0.098, 0.165], flat: 0x6b665e }),
+  slag: Object.freeze({ files: null, alias: 'silicate', tile: 28, normal: 1.48, tint: [0.46, 0.45, 0.48], sat: 0.14, contrast: 1.60, rough: 0.70, ao: 1.30, ember: 3.8, metal: 0, frost: 0, floor: 0.050, rim: [0.062, 0.078, 0.135], flat: 0x4a4038 }),
+  metal: Object.freeze({ files: { baseColor: `${ROOT}metal_basecolor.jpg`, normal: `${ROOT}metal_normal.png` }, tile: 26, normal: 1.55, tint: [1.36, 1.50, 1.70], sat: 0.20, contrast: 1.65, rough: 0.84, ao: 1.30, ember: 0, metal: 0.65, frost: 0, floor: 0.060, rim: [0.072, 0.104, 0.185], flat: 0x5b5650 }),
+  crystal: Object.freeze({ files: { baseColor: `${ROOT}crystal_basecolor.jpg`, normal: `${ROOT}crystal_normal.png` }, tile: 26, normal: 1.35, tint: [0.88, 0.84, 0.98], sat: 0.30, contrast: 1.62, rough: 0.84, ao: 1.25, ember: 0, metal: 0, frost: 0, floor: 0.045, rim: [0.060, 0.052, 0.120], flat: 0x4a4458 }),
+  exotic: Object.freeze({ files: null, alias: 'crystal', tile: 24, normal: 1.42, tint: [0.72, 0.68, 0.78], sat: 0.20, contrast: 1.68, rough: 0.84, ao: 1.30, ember: 0, metal: 0.20, frost: 0, floor: 0.042, rim: [0.075, 0.045, 0.125], flat: 0x4e3a4a }),
+  ice: Object.freeze({ files: { baseColor: `${ROOT}ice_basecolor.jpg`, normal: `${ROOT}ice_normal.png` }, tile: 30, normal: 1.25, tint: [1.48, 1.64, 1.84], sat: 0.62, contrast: 1.32, rough: 0.44, ao: 0.95, ember: 0, metal: 0, frost: 0.35, floor: 0.055, rim: [0.048, 0.076, 0.118], flat: 0x9fc3d3 }),
+  cooked: Object.freeze({ files: null, alias: 'silicate', tile: 30, normal: 1.42, tint: [1.22, 0.88, 0.66], sat: 0.42, contrast: 1.50, rough: 0.88, ao: 1.22, ember: 1.15, metal: 0, frost: 0, floor: 0.050, rim: [0.080, 0.100, 0.172], flat: 0x5a473a }),
+  gas: Object.freeze({ files: null, alias: 'silicate', tile: 26, normal: 1.50, tint: [0.88, 1.08, 0.98], sat: 0.26, contrast: 1.55, rough: 0.94, ao: 1.35, ember: 0, metal: 0, frost: 0, floor: 0.045, rim: [0.052, 0.088, 0.110], flat: 0x44544b }),
+  junk: Object.freeze({ files: null, alias: 'silicate', tile: 28, normal: 1.45, tint: [0.96, 0.82, 0.72], sat: 0.28, contrast: 1.55, rough: 0.86, ao: 1.25, ember: 0, metal: 0.28, frost: 0, floor: 0.055, rim: [0.078, 0.098, 0.170], flat: 0x5a4b40 }),
 });
+
+/** The maps-off colour for a family: the substance's stone, never the placeholder white. */
+export const ROCK_TRIPLANAR_FLAT = Object.freeze(
+  Object.fromEntries(Object.entries(ROCK_TRIPLANAR_FAMILIES).map(([name, spec]) => [name, spec.flat])),
+);
 
 const SUBSTANCE_FAMILY = Object.freeze({
   silicate: 'silicate', slag: 'slag', metallic_ore: 'metal', reef_metal: 'metal',
@@ -52,8 +59,9 @@ export function rockTriplanarFamilyForAsset(assetId) {
   return null;
 }
 
-// Shared by every installed material: one object per slot, written once when the maps decode.
-const TP_ON = { value: 0 };
+// Shared by every installed material: one set of uniforms per family, written when that family's
+// maps decode. Each family carries its own on/off value, so one failed decode (a busy boot, a
+// dropped upload) darkens only its own rocks instead of leaving every rock on the flat placeholder.
 const flat = (r, g, b) => {
   const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1);
   t.needsUpdate = true;
@@ -61,12 +69,24 @@ const flat = (r, g, b) => {
 };
 const PLACEHOLDER_ALBEDO = flat(255, 255, 255);
 const PLACEHOLDER_NORMAL = flat(128, 128, 255);
-const slots = new Map(); // base family -> { albedo: {value}, normal: {value} }
+const slots = new Map(); // base family -> { albedo: {value}, normal: {value}, on: {value}, ready }
+let enabled = true;
+
+function refreshSlotOn(slot) {
+  slot.on.value = enabled && slot.ready ? 1 : 0;
+  // A family that never decoded keeps a thin substance limb so its silhouette still reads as a
+  // rock on black space. The look-bench "off" switch stays the authored flat floor (no limb).
+  slot.limb.value = slot.ready ? 0 : 1;
+  return slot.on.value;
+}
 
 function slotFor(base) {
   let slot = slots.get(base);
   if (!slot) {
-    slot = { albedo: { value: PLACEHOLDER_ALBEDO }, normal: { value: PLACEHOLDER_NORMAL } };
+    slot = {
+      albedo: { value: PLACEHOLDER_ALBEDO }, normal: { value: PLACEHOLDER_NORMAL },
+      on: { value: 0 }, limb: { value: 1 }, ready: false,
+    };
     slots.set(base, slot);
   }
   return slot;
@@ -74,6 +94,13 @@ function slotFor(base) {
 
 let readyPromise = null;
 let ready = false;
+
+/** Per-family readiness, for a probe or the renderer's late retry. */
+export function rockTriplanarFamilyState() {
+  return Object.fromEntries([...slots.entries()].map(([name, slot]) => [name, {
+    ready: slot.ready, on: slot.on.value,
+  }]));
+}
 
 function configure(texture, color) {
   texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -87,37 +114,88 @@ function configure(texture, color) {
   return texture;
 }
 
-/** Decode every family set and warm it on the GPU. Never fatal: failure leaves the rocks on their authored look. */
+// One family is two image decodes and two uploads. A transient failure (boot-time GPU pressure,
+// a dropped request) used to reject the whole set and leave every rock on its flat colour for the
+// rest of the session; each family is retried once and published on its own now.
+async function loadFamilySet(name, spec, loadTexture, renderer) {
+  let lastError = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const [albedo, normal] = await Promise.all([loadTexture(spec.files.baseColor), loadTexture(spec.files.normal)]);
+      configure(albedo, true); configure(normal, false);
+      // The upload is a warm-up, not a gate: under boot-time GPU pressure it can throw for a
+      // texture that is perfectly valid. The first draw uploads it lazily, so a failed warm-up
+      // must not darken the family for the session.
+      if (renderer && typeof renderer.initTexture === 'function') {
+        try { renderer.initTexture(albedo); } catch { /* uploaded on first draw */ }
+        try { renderer.initTexture(normal); } catch { /* uploaded on first draw */ }
+      }
+      return [albedo, normal];
+    } catch (error) { lastError = error; }
+  }
+  throw lastError;
+}
+
+/**
+ * Decode every family set and warm it on the GPU. Never fatal: a family that fails keeps its own
+ * rocks on the family's stone colour while the rest of the families turn on.
+ */
 export function preloadRockTriplanarLibrary(renderer, options = {}) {
   if (readyPromise) return readyPromise;
   const loadTexture = typeof options.loadTexture === 'function'
     ? options.loadTexture : (url) => new THREE.TextureLoader().loadAsync(url);
   const bases = Object.entries(ROCK_TRIPLANAR_FAMILIES).filter(([, f]) => f.files);
-  readyPromise = Promise.all(bases.map(async ([name, f]) => {
-    const [albedo, normal] = await Promise.all([loadTexture(f.files.baseColor), loadTexture(f.files.normal)]);
-    configure(albedo, true); configure(normal, false);
-    if (renderer && typeof renderer.initTexture === 'function') { renderer.initTexture(albedo); renderer.initTexture(normal); }
-    return [name, albedo, normal];
-  })).then((sets) => {
-    for (const [name, albedo, normal] of sets) {
-      const slot = slotFor(name);
-      slot.albedo.value = albedo; slot.normal.value = normal;
-    }
-    ready = true;
-    TP_ON.value = 1;
-    return true;
-  }).catch((error) => {
-    readyPromise = null;
-    if (typeof console !== 'undefined') console.warn('[rocks] triplanar rock maps failed; rocks keep their authored look.', error);
-    return false;
-  });
+  const pending = bases.filter(([name]) => !slots.get(name)?.ready);
+  if (pending.length === 0) { ready = true; return Promise.resolve(true); }
+  for (const [name] of pending) slotFor(name);
+  readyPromise = Promise.allSettled(pending.map(([name, f]) => loadFamilySet(name, f, loadTexture, renderer)))
+    .then((results) => {
+      let anyReady = false;
+      results.forEach((result, index) => {
+        if (result.status !== 'fulfilled') {
+          if (typeof console !== 'undefined') {
+            console.warn('[rocks] triplanar rock maps failed for one family; that family keeps its stone colour.',
+              result.reason);
+          }
+          return;
+        }
+        const name = pending[index][0];
+        const slot = slotFor(name);
+        const [albedo, normal] = result.value;
+        slot.albedo.value = albedo; slot.normal.value = normal;
+        slot.ready = true;
+        refreshSlotOn(slot);
+        anyReady = true;
+      });
+      ready = anyReady;
+      readyPromise = null;
+      // A later retry can still pick up any family that failed; a total failure leaves the
+      // library unready so the next caller re-attempts instead of caching the miss.
+      return anyReady;
+    });
   return readyPromise;
 }
 
 export function rockTriplanarReady() { return ready; }
 
 /** Look-bench / A-B switch: off puts every installed rock back on its authored flat look without a recompile. */
-export function setRockTriplanarEnabled(on) { TP_ON.value = on && ready ? 1 : 0; }
+export function setRockTriplanarEnabled(on) {
+  enabled = !!on;
+  for (const slot of slots.values()) refreshSlotOn(slot);
+}
+
+/**
+ * One delayed retry for a boot that lost the map race. Explicit (the renderer calls it) so tests
+ * and other hosts never get a surprise timer.
+ */
+export function scheduleRockTriplanarRetry(renderer, delayMs = 4000) {
+  if (typeof setTimeout !== 'function') return null;
+  const timer = setTimeout(() => {
+    preloadRockTriplanarLibrary(renderer).catch(() => {});
+  }, Math.max(250, Number(delayMs) || 4000));
+  if (timer && typeof timer.unref === 'function') timer.unref();
+  return timer;
+}
 
 export const ROCK_TRIPLANAR_TOKEN = 'spaceface-rock-triplanar-v1';
 
@@ -153,6 +231,7 @@ uniform float sfTpAo;
 uniform float sfTpEmber;
 uniform float sfTpFrost;
 uniform float sfTpFloor;
+uniform float sfTpLimb;
 uniform vec3 sfTpRim;
 uniform vec3 sfTpTint;
 uniform vec3 sfTpFlatColor;
@@ -249,6 +328,12 @@ if (sfTpOn > 0.5) {
     totalEmissiveRadiance += vec3(1.0, 0.32, 0.06) * (sfTpEmber * sfTpEmberMask);
   }
 }
+if (sfTpLimb > 0.5) {
+  // The family's maps never decoded (boot pressure, a dropped decode). The body wears its stone
+  // colour; this one thin cool edge keeps it a readable solid instead of a flat silhouette blob.
+  float sfTpLimbGrazing = clamp(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
+  totalEmissiveRadiance += sfTpRim * pow(sfTpLimbGrazing, 3.4);
+}
 `;
 const FRAGMENT_NORMAL = `
 if (sfTpOn > 0.5) {
@@ -260,7 +345,7 @@ if (sfTpOn > 0.5) {
  * Install the triplanar surface on a UV-less rock material. Chain order matters: call this BEFORE
  * installIllustratedSurface so the Look's governor wraps it. Returns false when the family is unknown.
  */
-export function installTriplanarRock(material, family) {
+export function installTriplanarRock(material, family, options = {}) {
   const spec = ROCK_TRIPLANAR_FAMILIES[family];
   if (!spec || !material || (!material.isMeshStandardMaterial && !material.isMeshPhysicalMaterial)) return false;
   if (material.userData?.spacefaceTriplanarRock) return true;
@@ -273,9 +358,14 @@ export function installTriplanarRock(material, family) {
   const lum = Math.max(0.0001, material.color.r * 0.2126 + material.color.g * 0.7152 + material.color.b * 0.0722);
   const rel = Math.max(0.72, Math.min(1.15, Math.sqrt(lum / 0.1)));
   const tint = new THREE.Vector3(spec.tint[0] * rel, spec.tint[1] * rel, spec.tint[2] * rel);
+  // The maps-off branch must read as the substance even when the caller's authored colour is a
+  // neutral white (procedural fallbacks carry no tint). Authored stone faces keep their own colour.
+  const flatColor = options.flatColor == null
+    ? material.color.clone()
+    : new THREE.Color(options.flatColor);
   const uniforms = {
-    sfTpAlbedo: slot.albedo, sfTpNormal: slot.normal, sfTpOn: TP_ON,
-    sfTpFlatColor: { value: material.color.clone() },
+    sfTpAlbedo: slot.albedo, sfTpNormal: slot.normal, sfTpOn: slot.on, sfTpLimb: slot.limb,
+    sfTpFlatColor: { value: flatColor },
     sfTpTile: { value: 1 / spec.tile }, sfTpNormalScale: { value: spec.normal },
     sfTpMetal: { value: spec.metal }, sfTpTint: { value: tint },
     sfTpSat: { value: spec.sat }, sfTpContrast: { value: spec.contrast }, sfTpRough: { value: spec.rough },
