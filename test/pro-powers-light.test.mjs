@@ -83,3 +83,36 @@ test('Pin generic cues and owned field glows cannot add a duplicate light', () =
   assert.equal(reads[0].active, false, 'the generic field adapter yields to the existing power source');
   field.dispose(); h.dispose();
 });
+
+test('two and three simultaneous powers claim physical Nocturne point lights immediately ahead of plumes and flashes', () => {
+  const h = fixture(12);
+  // Occupy all 3 physical GPU point lights with high-priority non-power events right on focus.
+  h.runtime.director.setFocus(0, 0, 0);
+  const plume = h.runtime.createLight('plume:player', 'point', { priority: 3, importance: 2.5 });
+  plume.position.set(0, 4, 0); plume.distance = 160; plume.intensity = 9000;
+  const muzzle = h.runtime.createLight('weapon:muzzle', 'point', { priority: 3, importance: 2.2 });
+  muzzle.position.set(5, 4, 0); muzzle.distance = 150; muzzle.intensity = 7000;
+  const fixtureLamp = h.runtime.createLight('fixture:deck', 'point', { priority: 2, importance: 1.5 });
+  fixtureLamp.position.set(-10, 12, 0); fixtureLamp.distance = 220; fixtureLamp.intensity = 4000;
+  h.runtime.director.update(0.5, h.camera);
+  assert.equal(points(h.scene, true), 3);
+
+  // Cast Pull + distant 40-WU Bomb lamp + Plow simultaneously; all three must preempt on frame 0 (dt=0 flush).
+  assert.equal(h.system._setPowerLight('pull:1', { x: 80, y: 22, z: 0, color: '#d9c8ff', intensity: 36, radius: 190 }), true);
+  assert.equal(h.system._setPowerLight('bomb:2', { x: -160, y: 6, z: 40, color: '#ff5a3c', intensity: 15, radius: 40 }), true);
+  assert.equal(h.system._setPowerLight('plow:3', { x: 18, y: 10, z: 0, color: '#8fd8ff', intensity: 14, radius: 260 }), true);
+  h.runtime.flush(h.camera);
+
+  const litColors = h.runtime.pointLights.filter(l => l.intensity > 0).map(l => l.color.getHex()).sort();
+  assert.deepEqual(litColors, [0x8fd8ff, 0xd9c8ff, 0xff5a3c].sort(), 'all three simultaneous powers hold physical GPU lights immediately');
+
+  // Releasing one power immediately hands its physical slot back to the plume/weapon pool.
+  h.system._retireEventLightSlot(h.system._findSustainedEventLight('power:plow:3'));
+  h.runtime.flush(h.camera);
+  assert.equal(points(h.scene, true), 3);
+  const afterColors = h.runtime.pointLights.filter(l => l.intensity > 0).map(l => l.color.getHex());
+  assert.ok(afterColors.includes(0xd9c8ff) && afterColors.includes(0xff5a3c), 'remaining two powers stay physically lit');
+
+  plume.dispose(); muzzle.dispose(); fixtureLamp.dispose();
+  h.dispose();
+});

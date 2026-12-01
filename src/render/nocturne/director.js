@@ -105,7 +105,7 @@ export class NocturneDirector {
     const distance2 = p.distanceToSquared(this._cameraPosition);
     const range = Math.max(1, finite(source.range, 1));
     if (kindFor(source) !== 'directional') {
-      if (!source.critical && distance2 > (this.maxDistance + range) ** 2) return 0;
+      if (!source.critical && source.priority < 4 && distance2 > (this.maxDistance + range) ** 2) return 0;
       this._sphere.center.copy(p);
       this._sphere.radius = range;
       if (camera && !this._frustum.intersectsSphere(this._sphere)) return 0;
@@ -126,7 +126,7 @@ export class NocturneDirector {
       ? 1 + (p.distanceTo(this._focus) / (range * 1.5)) ** 2
       : 1 + Math.sqrt(distance2) / (range * 4);
     let score = projected * energy * (2 ** priority) * Math.max(0.001, finite(source.importance, 1)) / falloff;
-    if (source.critical) score *= 4;
+    if (source.critical || priority >= 4) score = 1e6 + score * 4;
     for (const slot of this.slots) if (slot.source === source || slot.pending === source) { score *= 1 + this.hysteresis; break; }
     return score;
   }
@@ -210,7 +210,9 @@ export class NocturneDirector {
     for (const slot of this.slots) {
       let source = slot.source;
       const valid = usable(source);
-      if (!valid) slot.level = 0;
+      const pendingCritical = !!(slot.pending && (slot.pending.critical || slot.pending.priority >= 4));
+      const currentCritical = !!(source && (source.critical || source.priority >= 4));
+      if (!valid || (pendingCritical && !currentCritical && slot.source !== slot.pending)) slot.level = 0;
       const fade = (source?.priority >= 3 || slot.pending?.priority >= 3) ? 0.035 : this.fadeSeconds;
       const rate = step / fade;
       slot.level = source === slot.pending && valid && enabled

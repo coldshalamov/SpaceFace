@@ -70,6 +70,13 @@ export function powerLight(fx, key, spec) {
 /** The existing light pool and the lab share placement, colour and range conversion. */
 export function applyPowerLight(light, spec, toLocal, gain = 1, scratch = { x: 0, z: 0 }) {
   if (!light || !spec) return false;
+  if (light._nocturneSource) {
+    // Critical tier (4) guarantees simultaneous player powers claim Nocturne's physical point
+    // lights ahead of thruster plumes, weapon flashes and fixtures; retired slots are reset by
+    // _claimEventLightSlot when reused for ordinary events.
+    light._nocturneSource.priority = 4;
+    light._nocturneSource.importance = 4;
+  }
   const pos = toLocal ? toLocal(spec.x, spec.z, scratch) : spec;
   light.position.set(pos.x, Number.isFinite(spec.y) ? spec.y : 12, pos.z);
   light.color.set(spec.color);
