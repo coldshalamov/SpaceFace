@@ -1005,7 +1005,7 @@ try {
       launchAt = mark('launch-round-1');
       await launchBtn.click({ timeout: 15_000 });
     }
-    await timeToControl('playToControl', launchAt, { onPoll: async () => { if (START_ROUND > 1 || CAPTURE_HULL) { await clickButton('^Fit free'); await clickButton('^(Launch round \\d+|Launch|Keep current loadout|Continue|Start run)'); } if (Date.now() - lastPeriodic > 4000) { lastPeriodic = Date.now(); await shot('loading'); } } });
+    await timeToControl('playToControl', launchAt, { onPoll: async () => { if (START_ROUND > 1 || CAPTURE_HULL) { await clickButton('^Fit free'); await clickButton('^(Launch round \\d+|Launch|Keep current loadout|Continue|Start run|Retry)'); } if (Date.now() - lastPeriodic > 4000) { lastPeriodic = Date.now(); await shot('loading'); } } });
     report.times.launchToFirstControlS = +(((report.times.playToControl.movedS ?? report.times.playToControl.liveS ?? NaN) * 1000 + (launchAt - report.times.launchedAt)) / 1000).toFixed(2);
     report.configInFlight = await readConfig();
     let referenceWindow = null;
