@@ -48,7 +48,7 @@ QUEUED (packet written, seat assigned) · RECORDED (idea kept for later; no seat
 | 19 | Debuffs like burning; a flamethrower / fire-AoE gun; weapon variety as a rich vein | plan 25 K (after the show) | — | RECORDED |
 | 20 | Every other Swarm arena commits to inside-with-gravity or open-space-with-an-edge | plan 25 K (after the show) | — | RECORDED |
 | 21 | Planet surfaces later reuse the gravity law | FLOOR-GRAVITY-1 design | — | RECORDED |
-| 22 | Speed: the world must not slow down under load (sim headroom) | SIM-COST-1 520a0cc8b3; SIM-WASTE-1 1bbd2509d7 | deepseek | LANDED (reply tail -27 %, sensors halved, step p50 -14 %; quiet-machine gate still owed) |
+| 22 | Speed: the world must not slow down under load (sim headroom) | SIM-COST-1 520a0cc8b3; SIM-WASTE-1 1bbd2509d7 | deepseek | LANDED (reply tail -27 %, sensors halved, step p50 -14 %; quiet-machine gate SCORED 19:18: world pace 0.992, callback p50 15.8 ms, 0 late bodies, 0 stand-ins) |
 | 23 | Flight responsiveness (the one-clock change must not add lag) | CLOCK-2 4b12641988 | Opus fixer | LANDED (3 ms clean) |
 
 ## How the lead keeps this honest
