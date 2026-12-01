@@ -8,6 +8,11 @@ import {
   hasAmbushSignature,
 } from '../data/ambushSignatures.js';
 import { zonesForSector } from '../data/sectorZones.js';
+import {
+  forgetSystemScope,
+  prepareSystemScope,
+  updateSystemScope,
+} from '../core/worldActivityManager.js';
 
 export { ambushSignatureForShape } from '../data/ambushSignatures.js';
 
@@ -21,24 +26,97 @@ export const ambushSignatures = {
     this.state = ctx.state;
     this.bus = ctx.bus || null;
     this._subs = [];
+    this._partitions = null;
+    this._pendingDirty = true;
+    this._lastUpdateTime = this.state.simTime || 0;
+    this._saveRestoring = false;
     ensureState(this.state);
     this._listen('scan:pulse', (p) => this._onScanPulse(p));
+    this._listen('encounter:pendingChanged', () => { this._pendingDirty = true; });
+    this._listen('save:restoring', () => { this._saveRestoring = true; });
+    this._listen('save:loaded', () => { this._saveRestoring = false; });
+    this._listen('save:error', () => { this._saveRestoring = false; });
     // Continuous free-flight membership handoff (M2-C1): keep active ambush tells so scan
     // reveals survive Voronoi edges. Hard wipe only on intentional jump / load / non-continuous exit.
     this._listen('sector:exit', (p) => {
       if (p && (p.continuous || p.noTeleport)) return;
-      if (this.state) this.state.ambushSignatures = freshState();
+      this.newGame();
     });
   },
 
   newGame() {
-    if (this.state) this.state.ambushSignatures = freshState();
+    if (!this.state) return;
+    if (!this._saveRestoring) {
+      const records = this.state.world?.systemActivity?.systems?.ambushSignatures;
+      for (const record of Object.values(records || {})) {
+        forgetSystemScope(this.state, 'ambushSignatures', { sectorId: record.sectorId });
+      }
+    }
+    this.state.ambushSignatures = freshState();
+    this._partitions = null;
+    this._pendingDirty = true;
+    this._lastUpdateTime = this.state.simTime || 0;
   },
 
   update(_dt, state) {
     if (!state || (state.mode && state.mode !== 'flight')) return;
     this.state = state;
-    syncPendingTells(state);
+    const pending = pendingPlans(state);
+    // Production mutations publish their wake once; reference/length checks also
+    // cover initialization and callers that install a complete plan directly.
+    const changed = this._pendingDirty || this._pendingReference !== pending
+      || this._pendingLength !== pending.length
+      || (this._implicitSector && this._indexedSectorId !== currentSectorId(state));
+    if (changed || !this._partitions) {
+      this._partitions = partitionTells(state);
+      this._pendingReference = pending;
+      this._pendingLength = pending.length;
+      this._indexedSectorId = currentSectorId(state);
+      this._implicitSector = pending.some((item) => item && !item.sectorId);
+      this._pendingDirty = false;
+    }
+    for (const [sectorId, partition] of this._partitions) {
+      updateSystemScope(state, 'ambushSignatures', {
+        sectorId,
+        wake: changed,
+        medianWork: 0,
+        reconstruct: () => refreshLastSeen(partition, this._lastUpdateTime),
+        applyCurrent: () => syncPendingTells(state, partition),
+      });
+    }
+    // This is the exact previous scheduled owner invocation, including the
+    // production cadence; subtracting one world tick would invent observations.
+    this._lastUpdateTime = state.simTime || 0;
+  },
+
+  serialize() {
+    const records = this.state?.world?.systemActivity?.systems?.ambushSignatures;
+    if (!records || !Object.keys(records).length) return undefined;
+    return {
+      schemaVersion: STATE_VERSION,
+      owned: JSON.parse(JSON.stringify(ensureState(this.state))),
+      previousUpdateTime: this._lastUpdateTime,
+    };
+  },
+
+  deserialize(saved) {
+    if (saved == null) {
+      this.state.ambushSignatures = freshState();
+      this._lastUpdateTime = this.state.simTime || 0;
+    } else {
+      if (saved.schemaVersion !== STATE_VERSION || !saved.owned || typeof saved.owned !== 'object'
+          || Array.isArray(saved.owned) || saved.owned.schemaVersion !== STATE_VERSION
+          || !saved.owned.tells || typeof saved.owned.tells !== 'object' || Array.isArray(saved.owned.tells)
+          || !Number.isFinite(saved.previousUpdateTime) || saved.previousUpdateTime < 0
+          || saved.previousUpdateTime > (this.state.simTime || 0)) {
+        throw new TypeError('Invalid ambush signature dormancy save');
+      }
+      this.state.ambushSignatures = JSON.parse(JSON.stringify(saved.owned));
+      ensureState(this.state);
+      this._lastUpdateTime = saved.previousUpdateTime;
+    }
+    this._partitions = null;
+    this._pendingDirty = true;
   },
 
   destroy() {
@@ -59,6 +137,13 @@ export const ambushSignatures = {
     const origin = payload && payload.pos;
     if (!origin) return;
     const sectorId = currentSectorId(this.state);
+    const partition = (this._partitions || partitionTells(this.state)).get(sectorId);
+    const prepared = prepareSystemScope(this.state, 'ambushSignatures', {
+      sectorId,
+      medianWork: 0,
+      reconstruct: () => refreshLastSeen(partition, this._lastUpdateTime),
+    });
+    if (!prepared.ready) return;
     const own = ensureState(this.state);
     for (const tell of Object.values(own.tells)) {
       if (!tell || tell.sectorId !== sectorId || tell.scanned || tell.active === false) continue;
@@ -117,10 +202,34 @@ export function ambushSignaturesMissingTells(state) {
   return missing;
 }
 
-function syncPendingTells(state) {
+function partitionTells(state) {
+  const own = ensureState(state);
+  const partitions = new Map();
+  const partition = (sectorId) => {
+    let row = partitions.get(sectorId);
+    if (!row) { row = { pending: [], tells: [] }; partitions.set(sectorId, row); }
+    return row;
+  };
+  for (const item of pendingPlans(state)) {
+    if (!item || !item.encounterId || !hasAmbushSignature(shapeOf(item))) continue;
+    const existing = own.tells[tellIdFor(item)];
+    partition(existing?.sectorId || item.sectorId || currentSectorId(state)).pending.push(item);
+  }
+  for (const tell of Object.values(own.tells)) partition(tell.sectorId).tells.push(tell);
+  return partitions;
+}
+
+function refreshLastSeen(partition, previousUpdateTime) {
+  if (!partition) return;
+  for (const tell of partition.tells) {
+    if (tell.active !== false) tell.lastSeenAt = previousUpdateTime;
+  }
+}
+
+function syncPendingTells(state, partition) {
   const own = ensureState(state);
   const liveTellIds = new Set();
-  for (const item of pendingPlans(state)) {
+  for (const item of partition.pending) {
     const shapeId = shapeOf(item);
     const signature = signatureForShape(shapeId);
     if (!signature || !item.encounterId) continue;
@@ -135,10 +244,11 @@ function syncPendingTells(state) {
       existing.lastSeenAt = state.simTime || 0;
       continue;
     }
-    own.tells[id] = makeTell(state, item, signature, sectorId, zone, id);
+    const tell = own.tells[id] = makeTell(state, item, signature, sectorId, zone, id);
+    partition.tells.push(tell);
   }
-  for (const [id, tell] of Object.entries(own.tells)) {
-    if (!liveTellIds.has(id)) tell.active = false;
+  for (const tell of partition.tells) {
+    if (!liveTellIds.has(tell.id)) tell.active = false;
   }
 }
 

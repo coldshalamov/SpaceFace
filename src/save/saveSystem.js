@@ -1196,6 +1196,7 @@ export const save = {
       // rail step N resumes at step N instead of dropping to the returning-pilot path.
       ['onboarding', () => this._callSerialize('onboarding')],
       ['encounterDirector', () => this._serializeEncounterDirector()],
+      ['ambushSignatures', () => (this._callSerialize('ambushSignatures') ?? undefined)],
       // The chart's own memory: wreck fields you witnessed, couriers still missing, and the
       // world-beat dedupe keys (starved shelves, claim legs, day snapshot, chronicler-legend
       // day). Without this section every save/load wipes the marks the galaxy map draws and
@@ -1457,6 +1458,8 @@ export const save = {
     yield 'serialize:onboarding';
     data.encounterDirector = this._serializeEncounterDirector();
     yield 'serialize:encounterDirector';
+    data.ambushSignatures = (this._callSerialize('ambushSignatures') ?? undefined);
+    yield 'serialize:ambushSignatures';
     // The chart's own memory (witnessed wreck marks, courier pins, world-beat dedupe keys).
     data.worldNews = this._serializeWorldNews();
     yield 'serialize:worldNews';
@@ -1799,8 +1802,10 @@ export const save = {
     const d = this.state.encounterDirector;
     if (!d || typeof d !== 'object') return {};
     const nestVisit = this.helpers?.captureNestVisit ? this.helpers.captureNestVisit() : d.nestVisit;
+    const dormantPending = this.registry?.get?.('encounterDirector')?.serializeDormantPending?.();
     const snapshot = clonePlain({
       ...(nestVisit !== undefined ? { nestVisit } : {}),
+      ...(dormantPending !== undefined ? { dormantPending } : {}),
       named: d.named || {},
       receipts: Array.isArray(d.receipts) ? d.receipts.slice(-12) : [],
       cooldowns: d.cooldowns || {},
@@ -7695,9 +7700,15 @@ export const save = {
       // Campaign-director durable state. Staged here so the director's save:loaded handler can
       // durable-merge it (named captains persist; transients rebuild). Absent in old saves → null
       // → the director starts fresh (migration-safe absence handling).
+      try {
+        this.registry?.get?.('encounterDirector')?.validateDormantPending?.(data.encounterDirector?.dormantPending);
+      } catch (err) { throw this._annotateRegion(err, 'encounterDirector'); }
       this.state.encounterDirector = (data.encounterDirector && typeof data.encounterDirector === 'object')
         ? data.encounterDirector
         : null;
+      // Restore dormant tell history before the director's save:loaded replanning.
+      this._callDeserialize('ambushSignatures', data.ambushSignatures);
+      yield 'ambush-signatures-restored';
       // Genie 02: session-drama arc state rides the save:loaded payload — the owner's handler
       // schema-checks it against the restored sim clock and honestly resets when incompatible.
       this.state.tensionDirector = (data.tensionDirector && typeof data.tensionDirector === 'object')

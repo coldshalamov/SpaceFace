@@ -58,6 +58,7 @@ import { bumpCollidesFlipEpoch, indexedShipLikeOrEntitiesScan, indexedShipLikeSc
 import { syncEntityCollisionIndexMembership } from '../core/coreSystem.js';
 import { writePickupRemainder } from '../core/pickupAcceptance.js';
 import { zonesForSector, zoneAt, zoneThreat } from '../data/sectorZones.js';
+import { hasAmbushSignature } from '../data/ambushSignatures.js';
 import { ZONE_CERES_THROUGHLINE } from '../data/authoredPlaces.js';
 import { CERES_NINTH_MOUTH } from '../data/ceresNinthMouth.js';
 import {
@@ -330,6 +331,7 @@ const FREIGHT_PICKUP_MASS_MAX = 80;
 const FREIGHT_PICKUP_RADIUS_MIN = 2.2;
 const FREIGHT_PICKUP_RADIUS_MAX = 5.5;
 const FREIGHT_CUSTODY_SAVE_VERSION = 1;
+const DORMANT_PENDING_SAVE_VERSION = 1;
 const FREIGHT_CUSTODY_SAVE_CAP = 4;
 const FREIGHT_CUSTODY_POD_SAVE_CAP = 3;
 const FREIGHT_CUSTODY_ESCAPE_RADIUS_DEFAULT = 600;
@@ -454,6 +456,7 @@ export const encounterDirector = {
     this._routeToScript('convoy', 'lifecycle', { reason: 'new_game' });
     clearAllPredationBindings(this.state, 'new_game');
     this.state.encounterDirector = freshState();
+    this._notifyPendingChanged();
     ensureNamed(this.state.encounterDirector);
     publishEscalationSeeds([]);
     // The tactical director reads this published phase — a stale 'quiet' from the previous run
@@ -751,6 +754,7 @@ export const encounterDirector = {
     dir.live = {};
     dir.squadMembership = {};
     dir.pending = [];
+    this._notifyPendingChanged();
     dir.active = {};                                   // spawnBudget hard-resets on non-continuous exit
     dir.activeMembership = {};
     dir.scriptProbeRows = 0;
@@ -834,6 +838,45 @@ export const encounterDirector = {
       this._planSector(sectorId, { reconstructingAfterLoad: true });
     }
     this._seedCeresActivityAmbush(this._currentSectorId(), { loaded: true });
+    this.restoreDormantPending(prev && prev.dormantPending);
+  },
+
+  // Pending plans normally rebuild on load. Sleeping ambush sectors preserve
+  // their existing source rows so a restore cannot erase unobserved tell history.
+  serializeDormantPending() {
+    const records = this.state?.world?.systemActivity?.systems?.ambushSignatures;
+    if (!records || !Object.keys(records).length) return undefined;
+    const current = this._currentSectorId();
+    const rows = (this.state.encounterDirector?.pending || [])
+      .filter((item) => item && item.sectorId && item.sectorId !== current
+        && hasAmbushSignature(item.shapeId || item.kind || item.shape));
+    if (!rows.length) return undefined;
+    return { schemaVersion: DORMANT_PENDING_SAVE_VERSION, rows: JSON.parse(JSON.stringify(rows)) };
+  },
+
+  restoreDormantPending(saved) {
+    this.validateDormantPending(saved);
+    if (saved == null) return;
+    const rows = JSON.parse(JSON.stringify(saved.rows));
+    const dir = ensureDirectorState(this.state);
+    const current = this._currentSectorId();
+    const seen = new Set(dir.pending.map((item) => item.encounterId));
+    for (const item of rows) {
+      if (item.sectorId === current || seen.has(item.encounterId)) continue;
+      dir.pending.push(item);
+      seen.add(item.encounterId);
+    }
+    this._notifyPendingChanged();
+  },
+
+  validateDormantPending(saved) {
+    if (saved == null) return;
+    if (saved.schemaVersion !== DORMANT_PENDING_SAVE_VERSION || !Array.isArray(saved.rows)
+        || saved.rows.some((item) => !item || typeof item.encounterId !== 'string'
+          || !item.encounterId || typeof item.sectorId !== 'string' || !item.sectorId
+          || !hasAmbushSignature(item.shapeId || item.kind || item.shape))) {
+      throw new TypeError('Invalid dormant encounter plan save');
+    }
   },
 
   // Opt-in only: other encounters retain their existing lifecycle and persistence owners.
@@ -927,6 +970,7 @@ export const encounterDirector = {
     dir.pending = queuedCeresActivityAmbush
       ? [queuedCeresActivityAmbush, ...carriedGuarantees]
       : carriedGuarantees;
+    this._notifyPendingChanged();
 
     const zones = zonesForSector(sectorId);
     if (!zones.length) return;                         // no zones → schedule nothing (additive)
@@ -1345,12 +1389,21 @@ export const encounterDirector = {
     if (dueIdx < 0) return;
     const item = dir.pending[dueIdx];
     const shape = ENCOUNTERS[item.shapeId];
-    if (!shape || !encounterScriptFor(shape)) { dir.pending.splice(dueIdx, 1); return; }
+    if (!shape || !encounterScriptFor(shape)) {
+      dir.pending.splice(dueIdx, 1);
+      this._notifyPendingChanged();
+      return;
+    }
 
     const defer = () => { item.dueAt = now + DEFER_S; };
     const gateDefer = () => {
       item.defers = (item.defers | 0) + 1;
-      if (item.defers > MAX_GATE_DEFERS) { dir.pending.splice(dueIdx, 1); dir.stats.fizzled++; return; }
+      if (item.defers > MAX_GATE_DEFERS) {
+        dir.pending.splice(dueIdx, 1);
+        this._notifyPendingChanged();
+        dir.stats.fizzled++;
+        return;
+      }
       defer();
     };
 
@@ -1454,6 +1507,7 @@ export const encounterDirector = {
       }
     }
     dir.pending.splice(dueIdx, 1);
+    this._notifyPendingChanged();
     this._fire(dir, state, item, shape, now);
   },
 
@@ -1536,6 +1590,7 @@ export const encounterDirector = {
       zoneCenter: { x: p.pos.x, z: p.pos.z },
       zoneRadius: 200,
     });
+    this._notifyPendingChanged();
     return true;
   },
 
@@ -1691,7 +1746,10 @@ export const encounterDirector = {
     // the module stays once-ever-unconsumed and can be re-offered in a later zone.
     for (let i = dir.pending.length - 1; i >= 0; i--) {
       const it = dir.pending[i];
-      if (it && it.dustLive === true && now - it.dueAt > 120) dir.pending.splice(i, 1);
+      if (it && it.dustLive === true && now - it.dueAt > 120) {
+        dir.pending.splice(i, 1);
+        this._notifyPendingChanged();
+      }
     }
     if (isTutorialActive(state)) return;
     if (Number.isFinite(dir.stats.dustLastAt) && now - dir.stats.dustLastAt < DUST_FIRE_GAP_S) return;
@@ -1715,6 +1773,7 @@ export const encounterDirector = {
     const rotation = dustRotationMap(dir);
     rotation[item.shapeId] = (rotation[item.shapeId] | 0) + 1;
     dir.pending.push({ ...item, sectorId, dueAt: now + item.delay, defers: 0, dustLane: true, dustLive: true });
+    this._notifyPendingChanged();
   },
 
   /** Authored "in view" reach: slide the formation so its victim anchor (the hauler when one is
@@ -3646,6 +3705,7 @@ export const encounterDirector = {
     item.defers = 0;
     item.data = { ...response, poiId };
     dir.pending.push(item);
+    this._notifyPendingChanged();
     this.emit('resonance:patrolQueued', {
       encounterId: item.encounterId,
       sectorId,
@@ -3694,6 +3754,7 @@ export const encounterDirector = {
       && item.shapeId === 'ambush_snare'
       && item.zoneId === CERES_ACTIVITY_AMBUSH_ZONE_ID
       && !(item.data && item.data.ceresActivityAmbush === true)));
+    this._notifyPendingChanged();
 
     const durable = dir.stats.ceresActivityAmbush;
     const phase = durable && durable.phase;
@@ -3786,6 +3847,7 @@ export const encounterDirector = {
     const item = makeCeresActivityAmbushItem(this.state, this.now());
     if (!item) return false;
     dir.pending.push(item);
+    this._notifyPendingChanged();
     if (!options.preservePhase) dir.stats.ceresActivityAmbush = { phase: 'queued' };
     return true;
   },
@@ -3858,7 +3920,12 @@ export const encounterDirector = {
     if (live) this.abort(live, 'sector_exit');
     else restoreCeresActivityAmbushEntities(this.state, dir._ceresActivityAmbush);
     dir.pending = dir.pending.filter((item) => item && item.encounterId !== CERES_ACTIVITY_AMBUSH_ENCOUNTER_ID);
+    this._notifyPendingChanged();
     dir._ceresActivityAmbush = null;
+  },
+
+  _notifyPendingChanged() {
+    this.emit('encounter:pendingChanged', { sectorId: this._currentSectorId() });
   },
 
   _currentSectorId() {

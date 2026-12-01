@@ -328,7 +328,10 @@ export const pirateRumor = {
     const signature = `${dir.plannedKey || 'unkeyed'}:${routeFeedbackSignature(state)}`;
     if (!signature || own.lastRouteFeedbackPlanKey === signature) return;
     const adjusted = routeAdjustedEncounterPlan(state, dir.pending);
-    if (!samePlanShape(dir.pending, adjusted)) dir.pending = adjusted;
+    if (!samePlanShape(dir.pending, adjusted)) {
+      dir.pending = adjusted;
+      emit(this.bus, 'encounter:pendingChanged', { sectorId: currentSectorId(state) });
+    }
     own.lastRouteFeedbackPlanKey = signature;
   },
 };

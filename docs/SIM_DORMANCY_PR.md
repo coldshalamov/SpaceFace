@@ -13,7 +13,7 @@ Measured constraint: initially eligible sector/near-player owners account for 75
 
 ## What the player feels
 
-The infrastructure is implemented. Player-facing conversions and their validation are in progress; no completed speed improvement is claimed at this checkpoint.
+Remote ambush tell timestamps can now sleep and reconstruct exactly before a scan or arrival. The same scan pulse resolves the same labels, and dormant tells survive both same-instance and cold save/load. Field recovery and rumor decay are still in validation; aggregate speed improvement is not yet measured.
 
 ## S1 counter table (before)
 
@@ -37,7 +37,11 @@ Initially eligible order: asteroidSites, economy, massSignature, ambushSignature
 
 ## Conversions (each: closed-form or catch-up, U, equivalence result)
 
-asteroidSites, economy, massSignature, automation, and crafting were rejected after two equivalent failures each and remain global. ambushSignatures and the remaining timer/queue candidates are under equivalence testing, in measured work order.
+asteroidSites, economy, massSignature, automation, and crafting were rejected after two equivalent failures each and remain global. ambushSignatures passed its exactness and save gates. fieldDepletion and pirateRumor remain under equivalence testing.
+
+- [x] ambushSignatures: closed form; U=0. Rebuild lastSeenAt from the exact prior scheduled owner time, with pending-plan mutation wakes and synchronous scan preparation. Eleven tests pass, including N=3600 at cadence 1 and 30, pending additions/removals, same-pulse event order, dormant owner saves, real warm/cold envelopes, and invalid/absent schema migration. No positive-work replay or mid-replay state exists for this owner.
+- [ ] fieldDepletion: validation in progress.
+- [ ] pirateRumor: exact floating-point decay under investigation.
 
 For each currently eligible system, the busiest-sector median is 0 records/tick when zero-work ticks are included. Thus U = 0.10 × 0 = 0. Positive-work replay is unavailable for these candidates. No rounding up or nonzero-tick-only median is used.
 
@@ -61,13 +65,14 @@ Pending final conversions and matched measurements. No speed or frame-pacing tar
 - Real world/save-envelope integration: 2 passed. A nonlinear authority fixture reaches the same value at tick 7199 with no save, a dormant save at tick 1800, or a mid-replay save at tick 4200; same-tick budget cannot be replenished. Old envelopes clear the optional bag, and invalid future cursors are rejected before adoption. This is infrastructure coverage, not a claimed fieldDepletion conversion.
 - automation rejection witness plus existing production/offline suites: 35 passed, 0 failed.
 - massSignature rejection witness plus existing sensor suites: 39 passed, 0 failed.
+- ambushSignatures conversion: 11/11 new tests pass; integrated check:sim exits 0 with the original SHA-256. Relevant existing suites: 56/57 pass. The Ceres plan-row assertion also fails on the original encounterDirector source with the same two extra existing DUST rows.
 - Full acceptance suite remains pending.
 
 ## check:sim (master vs branch)
 
 Master: 7e6ff3e57efc596f02a633e0ce0fc6079825c501.
 Master runtime SHA-256: 1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b.
-The fully profiled 20-repeat run matches. The expected file is unchanged. Each accepted conversion will be checked before its checkpoint.
+The fully profiled 20-repeat run matches. The expected file is unchanged. The ambush conversion checkpoint passes the same 20-repeat/reload gate with that exact hash. The expected file, including every phase0ObservedTraceCounts value, remains unchanged.
 
 ## Not converted
 
@@ -92,7 +97,8 @@ Real GPU frame pacing, presentation quality, and graphical sector travel are unv
 
 ## Follow-ups
 
-- Complete conversion proofs, matched route counters, and the requested acceptance suite.
+- Complete remaining conversion proofs, matched route counters, and the requested acceptance suite.
+- Existing test/ceres-activity-ambush-director.test.mjs:217 fails its exact generic-row assertion because the original planner also adds two DUST rows; reproduced against original source. No unrelated planner or test change was made.
 - Record the final target result honestly; broad indexing/physics refactors are outside this request.
 - An extra save-schema check found a pre-existing missing generated row for settings.accessibility.slowMotionInHeavyFights. No unrelated schema update was made.
 - The existing game-lock wrapper duplicates arguments for non-Node executables on this host. npm checks use a Node child-process wrapper under the same lock; the wrapper itself is unchanged.
