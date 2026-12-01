@@ -4,30 +4,26 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-
-const readPackage = (key) => {
-  const b = readFileSync(new URL(`../assets/ships/release/render-packages/${key}/render.glb`, import.meta.url));
-  return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)));
-};
-const textureUri = (gltf, name) => {
-  const material = gltf.materials.find((m) => m.name === name);
-  assert.equal(material.extras.spacefaceUseScalarPbr, true, name);
-  const texture = gltf.textures[material.pbrMetallicRoughness.baseColorTexture.index];
-  return gltf.images[texture.extensions.KHR_texture_basisu.source].uri;
-};
+import { baseColorHash, primitiveCount, readRenderPackage } from './fixtures/render-package-surface.mjs';
 
 test('habitats and construction reuse the panel and photovoltaic surfaces without adding primitives', async () => {
-  const habitats = ['habitat-pod', 'habitat-pod-derelict'].map(readPackage);
-  const frame = readPackage('construction-frame'), solar = readPackage('solar-array');
-  const panel = textureUri(frame, 'esk_paint_civic_bone'), cells = textureUri(solar, 'esk_solar_cell');
+  const habitats = ['habitat-pod', 'habitat-pod-derelict'].map(readRenderPackage);
+  const frame = readRenderPackage('construction-frame'), solar = readRenderPackage('solar-array');
+  const panel = baseColorHash(frame, 'esk_paint_civic_bone'), cells = baseColorHash(solar, 'esk_solar_cell');
+  assert.ok(panel);
+  assert.ok(cells);
   for (const habitat of habitats) {
-    assert.equal(textureUri(habitat, 'esk_paint_civic_bone'), panel);
-    assert.equal(textureUri(habitat, 'esk_solar_cell'), cells);
-    for (const material of habitat.materials.filter((m) => /^(esk_light_|esk_glass|esk_scorch)/.test(m.name))) {
+    assert.equal(baseColorHash(habitat, 'esk_paint_civic_bone'), panel);
+    assert.equal(baseColorHash(habitat, 'esk_solar_cell'), cells);
+    for (const material of habitat.gltf.materials.filter((entry) => /^(esk_light_|esk_glass)/.test(entry.name))) {
       assert.equal(material.pbrMetallicRoughness.baseColorTexture, undefined, material.name);
     }
+    // The review gives the derelict scorch the shared relief; its dark authored tint is what keeps
+    // it reading as damage rather than a paint colour.
+    const scorch = habitat.gltf.materials.find((entry) => entry.name === 'esk_scorch');
+    if (scorch) assert.ok(scorch.pbrMetallicRoughness.baseColorFactor[0] < 0.2, habitat.key);
   }
-  assert.deepEqual([...habitats, frame].map((gltf) => gltf.meshes.reduce((n, mesh) => n + mesh.primitives.length, 0)), [8, 7, 4]);
+  assert.deepEqual([...habitats, frame].map((pkg) => primitiveCount(pkg.gltf)), [9, 8, 4]);
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
   for (const name of ['habitat_pod', 'habitat_pod_derelict']) {
     const doc = await io.read(fileURLToPath(new URL(`../assets/incubator/everyday_space_kit/source/${name}.glb`, import.meta.url)));

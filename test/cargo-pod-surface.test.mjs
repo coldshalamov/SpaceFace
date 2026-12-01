@@ -1,26 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import {
+  baseColorHash, primitiveCount, readRenderPackage,
+} from './fixtures/render-package-surface.mjs';
 
 test('cargo variants share their corrugated shell while retaining hazard and damage materials', () => {
-  const read = (key) => {
-    const b = readFileSync(new URL(`../assets/ships/release/render-packages/${key}/render.glb`, import.meta.url));
-    return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)));
-  };
-  const hazmat = read('cargo-pod-hazmat'), breached = read('cargo-pod-standard-breached');
-  const imageUri = (gltf, name) => {
-    const material = gltf.materials.find((m) => m.name === name);
-    assert.ok(material?.pbrMetallicRoughness.baseColorTexture, name);
-    assert.equal(material.extras.spacefaceUseScalarPbr, true, name);
-    const texture = gltf.textures[material.pbrMetallicRoughness.baseColorTexture.index];
-    return gltf.images[texture.extensions.KHR_texture_basisu.source].uri;
-  };
-  const uri = imageUri(hazmat, 'esk_tank_shell');
-  assert.equal(uri, imageUri(hazmat, 'esk_struct_alloy'));
-  assert.equal(uri, imageUri(breached, 'esk_paint_logistics_teal'));
-  assert.equal(uri, imageUri(breached, 'esk_struct_alloy'));
-  for (const [gltf, name] of [[hazmat, 'esk_hazard_volatile'], [breached, 'esk_scorch']]) {
-    assert.equal(gltf.materials.find((m) => m.name === name).pbrMetallicRoughness.baseColorTexture, undefined);
-  }
-  assert.deepEqual([hazmat, breached].map((gltf) => gltf.meshes.reduce((n, mesh) => n + mesh.primitives.length, 0)), [6, 6]);
+  const hazmat = readRenderPackage('cargo-pod-hazmat'), breached = readRenderPackage('cargo-pod-standard-breached');
+  const shell = baseColorHash(hazmat, 'esk_tank_shell');
+  assert.ok(shell, 'the corrugated shell carries the shared wear map');
+  assert.equal(shell, baseColorHash(hazmat, 'esk_struct_alloy'));
+  const paint = baseColorHash(breached, 'esk_paint_logistics_teal');
+  assert.ok(paint);
+  assert.equal(paint, baseColorHash(breached, 'esk_struct_alloy'));
+  // The graphics review gives mapped surfaces one shared embedded relief. The hazard band stays
+  // a flat authored signal colour; the breach keeps its own dark-tinted scorch material.
+  const hazard = hazmat.gltf.materials.find((material) => material.name === 'esk_hazard_volatile');
+  assert.equal(hazard.pbrMetallicRoughness.baseColorTexture, undefined);
+  const scorch = breached.gltf.materials.find((material) => material.name === 'esk_scorch');
+  assert.ok(scorch.pbrMetallicRoughness.baseColorTexture, 'the breach keeps its scorch material');
+  assert.ok(scorch.pbrMetallicRoughness.baseColorFactor[0] < 0.2, 'the scorch keeps its authored dark tint');
+  assert.deepEqual([hazmat, breached].map((pkg) => primitiveCount(pkg.gltf)), [6, 6]);
 });

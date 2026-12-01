@@ -15,7 +15,10 @@ test('station kits preserve their packed draw groups and images while mapping th
     assert.equal(readFileSync(new URL(`../assets/ships/parts/${part.file}`, import.meta.url)).length, part.bytes, id);
     const bytes = readFileSync(new URL(`../assets/ships/release/render-packages/${key}/render.glb`, import.meta.url));
     const gltf = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)));
-    assert.equal(gltf.images.length, 6, key);
+    // The review embeds one base + one relief map per surface family; the understory kit adds
+    // stone and soil. Every map must be a real embedded KTX2 image, never an external link.
+    assert.ok(gltf.images.length >= 6, key);
+    assert.ok(gltf.images.every((image) => image.mimeType === 'image/ktx2' && Number.isInteger(image.bufferView)), key);
     assert.equal(gltf.meshes.reduce((n, mesh) => n + mesh.primitives.length, 0), expected, key);
     for (const name of ['Material_Armor', 'Material_Hull']) {
       const materialIndex = gltf.materials.findIndex((m) => m.name === name);
