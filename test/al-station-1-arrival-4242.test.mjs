@@ -112,6 +112,29 @@ class FakeEl {
     return null;
   }
   get lastChild() { return this.children.length ? this.children[this.children.length - 1] : null; }
+  // Real DOM basics the shared renderers rely on: the scroll-extent foot is a sibling
+  // inserted after the scroller, so a double without these would crash a real screen.
+  get ownerDocument() { return globalThis.document; }
+  get parentElement() { return this.parentNode; }
+  get nextElementSibling() {
+    const parent = this.parentNode;
+    if (!parent) return null;
+    return parent.children[parent.children.indexOf(this) + 1] || null;
+  }
+  insertBefore(node, ref) {
+    const at = ref ? this.children.indexOf(ref) : -1;
+    if (at < 0) this.children.push(node); else this.children.splice(at, 0, node);
+    if (node) node.parentNode = this;
+    return node;
+  }
+  insertAdjacentElement(position, element) {
+    const parent = this.parentNode;
+    if (!parent) return null;
+    const at = parent.children.indexOf(this);
+    parent.children.splice(position === 'afterend' ? at + 1 : at, 0, element);
+    if (element) element.parentNode = parent;
+    return element;
+  }
   get childElementCount() { return this.children.length; }
   getBoundingClientRect() { return { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 }; }
 }
@@ -458,7 +481,8 @@ test('live Bar updates owner-backed recognition only while visible and keeps sel
   assert.match(beforeFace, /barkeep_16\.jpg$/);
   let talks = 0; bus.on('ui:talkContact', () => talks++);
   for (const choiceId of ['rumors', 'word', 'drink']) bus.emit('ui:talkContact', { contactId: host.id, stationId: 'station_helios', name: host.name, choiceId });
-  assert.match(rail.innerHTML, /barkeep · Trusted/);
+  // Role labels are capitalised on the rail like every other station sub-line.
+  assert.match(rail.innerHTML, /Barkeep · Trusted/);
   assert.match(stage.innerHTML, /They kept a place for you\./);
   assert.match(stage.innerHTML, /Koda Craine/);
   assert.equal(stage.querySelector('[data-bigpic]').lastChild.src, beforeFace);
