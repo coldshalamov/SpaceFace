@@ -454,14 +454,15 @@ async function runFightCell(hullId, options) {
             inputBoost: state.input?.boost === true,
           };
         }
-        const steerBearing = rammingHull && dist < 240 ? bearing : bearing + Math.PI / 2;
+        const dashReady = !(p.boost?.dashCdT > 0)
+          && (p.boost?.energy || 0) >= (p.boost?.dashCost || 0);
+        const steerBearing = rammingHull && dashReady && dist < 260 ? bearing : bearing + Math.PI / 2;
         const err = wrapAngle(steerBearing - (p.rot || 0));
         if (Math.abs(err) > 0.12) turn = err > 0 ? 'KeyD' : 'KeyA';
         wantDash = rammingHull
           && dist < 170
           && Math.abs(noseErr) < 0.32
-          && !(p.boost?.dashCdT > 0)
-          && (p.boost?.energy || 0) >= (p.boost?.dashCost || 0);
+          && dashReady;
         if (rammingHull && dist < 190) {
           const nearest = {
             simTime: round(state.simTime, 3),
