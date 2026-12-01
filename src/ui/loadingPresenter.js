@@ -625,7 +625,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
           // line this path owns is cleared; an authored stage detail stays.
           const currentLine = String(detail.textContent || '');
           const workOwned = currentLine === 'Preparing the scene'
-            || COOK_STEP_WORDS.some(([, wordsForStep]) => wordsForStep === currentLine);
+            || COOK_STEP_WORDS.some(([, wordsForStep]) => wordsForStep === currentLine)
+            || Object.values(WORK_KIND_WORDS).some((wordsForKind) => currentLine.startsWith(wordsForKind));
           if (workOwned) detail.textContent = '';
         }
       }
