@@ -67,3 +67,18 @@ reachable.
 - Shared checkout: commit each screen by exact paths, with the message `SCREENS-POLISH-1: <screen> — <one line>`. Never
   stash, reset, amend or rebase.
 - Never write the word "demo".
+
+## Continue (lead, 2026-12-01 10:40): new seat, ZCode (vision)
+The first seat (a Fable agent) was stopped for budget after about 15 minutes, with nothing committed. Its uncommitted
+edits are probably in these files. They are unverified, so judge every hunk:
+- `src/ui/orrery/titleDoorsLayouts.js`, `src/ui/orrery/crucible-doorLayouts.js`, `src/ui/orrery/crucibleResultsLayouts.js`;
+- `src/ui/pilotCardsCss.js`, `src/ui/promptDeck.js`, `src/ui/screens/settings.js`;
+- maybe `styles/deckplate.generated.css`.
+
+Other lanes (MOBILE-1, CONTROLLER-1, REVIEW-UI-1, WEB-FIRST-RUN-1) also edit `src/ui/**`, so run `git diff -- <file>`
+first and keep to hunks that are screen-finish work.
+
+The HUD agent landed the shared finish tokens (`99abb16b14`, `src/ui/orrery/tokens.js`, `--dp-fin-*`). Use them.
+Shoot each screen before and after, look, and commit per screen by exact paths: `git apply --cached` your own hunks
+when a file has foreign ones. A hunk that is half-done and does not look right gets removed from the file, not
+committed.

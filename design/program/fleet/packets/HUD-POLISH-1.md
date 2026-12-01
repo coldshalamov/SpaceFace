@@ -197,3 +197,17 @@ motion, so they stay cheap.
 
 Still never: `backdrop-filter`, animated `box-shadow` or `filter`, layout work every frame, or DOM writes when nothing
 changed.
+
+## Continue (lead, 2026-12-01 10:40): steps 5-6 and the re-shots
+Steps 1-4 landed (`99abb16b14` `74eb8a9ba5` `5fcd2553ea` `3113997a82` `0da950d145`). The lead looked at
+`.devshots/director/marathon/hud-polish-1/after/crucibleHud.png`: sharper, same HUD. Good. Remaining, from the receipt:
+- **Step 5:** one finish across the other plates.
+  - The minimap and objective card take the `--dp-fin-*` plate.
+  - The minimap's rings become fine dotted lines with N/E/S/W ticks.
+  - The hatched disc's meaning is drawn cleanly.
+  - The objective header uses a middle dot.
+  - The latch callout ends in a small diamond, never a ring.
+- **Step 6:** motion polish (crossfades, alert slide-in).
+- Re-shoot the seven shots not re-shot: `flight-large-text`, `power-rail`, `flight-line-target`, `flight-contacts`,
+  `flight-alerts`, `swarm-chain`, `swarm-slam`, `swarm-boss`, `mobile-flight`. **`mobile-flight` must still read on a
+  phone.**
