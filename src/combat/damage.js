@@ -7,6 +7,7 @@ import { appendCombatTrace } from './trace.js';
 import { difficultyDamageScale } from '../data/difficulty.js';
 import { combatFlag } from '../data/featureFlags.js';
 import {
+  measureHitLeverArm,
   publishHitstunImpulse,
   recordImpulseProvenance,
   signedHitSide,
@@ -844,6 +845,7 @@ export function createDamageRouter(context, statusService, options = {}) {
         ? attacker.mass
         : 1;
       const hitSide = signedHitSide(target, vector, packet.hit, target.id);
+      const leverArm = measureHitLeverArm(target, vector, packet.hit);
       if (provenance) {
         recordImpulseProvenance(target, { ...provenance, magnitude });
       }
@@ -858,6 +860,7 @@ export function createDamageRouter(context, statusService, options = {}) {
           dirX: vector.x,
           dirZ: vector.z,
           hitSide,
+          leverArm,
           provenance,
           tick: state.tick,
         });

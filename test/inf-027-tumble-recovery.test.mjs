@@ -5,7 +5,7 @@ import { normalizeSensorFrame } from '../src/ai/contracts.js';
 import { isRecovering } from '../src/combat/tumbleStatus.js';
 import { createCombatCatalog } from '../src/combat/runtime.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
-import { tumbleStates } from '../src/systems/tumbleStates.js';
+import { tumbleStates, resolveTumbleRecoveryDurationS } from '../src/systems/tumbleStates.js';
 
 // INF-027 — a forced tumble ends in stabilization, not in full tactics.
 //
@@ -113,17 +113,22 @@ function drive(state, between) {
   return events;
 }
 
-test('tumble end opens a stabilization window instead of snapping to tactics', () => {
+test('tumble end opens a spin-and-mass-scaled stabilization window instead of snapping to tactics', () => {
   const npc = makeNpc();
   const state = makeState(npc, 10.0);
+  const expectedS = resolveTumbleRecoveryDurationS(npc, Math.abs(npc.angVel), state);
+  const expectedUntil = 10.0 + expectedS;
   const events = drive(state);
-  assert.equal(npc.data.recoveringUntil, 10.9);
+  assert.equal(npc.data.recoveringUntil, expectedUntil);
   assert.equal(isRecovering(state, npc), true);
+  assert.ok(npc.data.tumbleRecover, 'sim stamps structured recovery state for pulsed RCS arrest and settle');
   const end = events.find((e) => e.event === 'massline:tumbleEnd');
   assert.ok(end, 'the end of the opening still announces');
-  assert.equal(end.payload.recoverUntil, 10.9);
+  assert.equal(end.payload.recoverUntil, expectedUntil);
   const recovering = events.find((e) => e.event === 'massline:recovering');
-  assert.deepEqual(recovering.payload, { victimId: 2, recoverUntil: 10.9 });
+  assert.equal(recovering.payload.victimId, 2);
+  assert.equal(recovering.payload.recoverUntil, expectedUntil);
+  assert.equal(recovering.payload.recoveryS, expectedS);
 });
 
 test('stabilization damps spin, disrupts thrust, and holds fire', () => {
@@ -146,17 +151,19 @@ test('the window closes recognizably and tactics resume at full authority', () =
   const npc = makeNpc();
   const state = makeState(npc, 10.0);
   drive(state);
-  state.simTime = 10.89;
+  const until = npc.data.recoveringUntil;
+  state.simTime = until - 0.02;
   assert.equal(isRecovering(state, npc), true, 'still stabilizing just inside');
-  state.simTime = 11.0;
+  state.simTime = until + 0.05;
   const events = drive(state);
   assert.equal(isRecovering(state, npc), false);
   assert.equal(npc.data.recoveringUntil, undefined, 'the marker clears so nothing strands');
+  assert.equal(npc.data.tumbleRecover, undefined, 'structured recovery state clears cleanly');
   const recovered = events.find((e) => e.event === 'massline:recovered');
   assert.deepEqual(recovered.payload, { victimId: 2 });
   // Full authority downstream: the next intent passes through unscaled.
   npc.data.intent = { fire: true, moveX: 1, moveZ: 0.5, boost: false, brake: false };
-  state.simTime = 11.05;
+  state.simTime = until + 0.1;
   drive(state);
   assert.equal(npc.data.intent.moveX, 1, 'thrust returns whole after the beat');
   assert.equal(npc.data.intent.fire, true, 'guns decide for themselves again');
@@ -165,6 +172,8 @@ test('the window closes recognizably and tactics resume at full authority', () =
 test('kernel status expiry still opens the stabilization window', () => {
   const npc = makeNpc();
   const state = makeState(npc, 10.0);
+  const expectedS = resolveTumbleRecoveryDurationS(npc, Math.abs(npc.angVel), state);
+  const expectedUntil = 10.0 + expectedS;
   // Production order: `actions` ticks the kernel before tumbleStates, so the expiresTick
   // sweep deletes the status on the boundary tick and only the receipt remains — the
   // update walk never observes `until` crossing.
@@ -175,13 +184,14 @@ test('kernel status expiry still opens the stabilization window', () => {
     statusId: 'status_tumbling',
     data: expired.data,
   }));
-  assert.equal(npc.data.recoveringUntil, 10.9);
+  assert.equal(npc.data.recoveringUntil, expectedUntil);
   assert.equal(isRecovering(state, npc), true);
   const end = events.find((e) => e.event === 'massline:tumbleEnd');
   assert.ok(end, 'the end of the opening announces on the kernel-expired path');
-  assert.equal(end.payload.recoverUntil, 10.9);
+  assert.equal(end.payload.recoverUntil, expectedUntil);
   const recovering = events.find((e) => e.event === 'massline:recovering');
-  assert.deepEqual(recovering.payload, { victimId: 2, recoverUntil: 10.9 });
+  assert.equal(recovering.payload.victimId, 2);
+  assert.equal(recovering.payload.recoverUntil, expectedUntil);
 });
 
 test('the player never stabilizes: no window, no events', () => {

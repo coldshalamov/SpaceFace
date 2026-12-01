@@ -104,6 +104,10 @@ function craftCosmeticSettled(rec, entity, options, speed, isBoosting) {
   if (rec.materializeT0 >= 0 || rec.cloakWaveT0 >= 0 || rec.shieldBreathT0 >= 0) return false;
   if (rec.subTumbleT >= 0) return false;
   if (rec.tumbleReadUntil > (rec.frameSim || 0) && rec.tumbleReadStart <= (rec.frameSim || 0)) return false;
+  if (entity.presentation && entity.presentation.tumble
+      && (entity.presentation.tumble.recovering || entity.presentation.tumble.mode === 'tumbling')) {
+    return false;
+  }
   if (rec.isVenting || rec.boostFlashT > 0) return false;
   if ((rec.weaponHeat || 0) > SETTLED_SPRING_EPS) return false;
   if ((rec.bellHeat || 0) >= 0.004) return false;
@@ -1151,6 +1155,25 @@ export function createShipMicroMotionTracker() {
     const tick = Number(payload.tick);
     rec.tumbleReadPhase = (rec.idlePhase * 3.1 + (Number.isFinite(tick) ? tick : 0) * 0.017)
       % (Math.PI * 2);
+    // TUMBLE-ANIM-1: visible entry jolt over the first ~100-200 ms spin-up — directional
+    // hull kick + contact yield along the actual impulse vector.
+    const dx = Number(payload.dirX);
+    const dz = Number(payload.dirZ);
+    const dlen = Math.hypot(Number.isFinite(dx) ? dx : 0, Number.isFinite(dz) ? dz : 0);
+    if (dlen > 1e-4) {
+      const cf = Math.cos(rec.rot || 0);
+      const sf = Math.sin(rec.rot || 0);
+      const nx = dx / dlen;
+      const nz = dz / dlen;
+      const pushFwd = nx * cf + nz * sf;
+      const pushLat = -nx * sf + nz * cf;
+      const jolt = clamp(0.45 + u01 * 0.55, 0.45, 1.0);
+      rec.flinchX = clamp((rec.flinchX || 0) + pushFwd * jolt * 0.55, -1.2, 1.2);
+      rec.flinchZ = clamp((rec.flinchZ || 0) + pushLat * jolt * 0.55, -1.2, 1.2);
+      rec.flinchShudder = Math.min(0.45, Math.max(rec.flinchShudder || 0, 0.22 + u01 * 0.2));
+      const dv = Number(payload.deltaV);
+      if (Number.isFinite(dv) && dv > 0) noteContactYield(rec, pushFwd, pushLat, dv, rec.mass);
+    }
   }
 
   // Stabilization ended (or the helm came back early): stop the precession with it.
@@ -2428,9 +2451,13 @@ export function createShipMicroMotionTracker() {
     // which is −entity.rot, so sim-frame yaw writes mirrored). Absolute set around the authored
     // base, spring-decays back to it; for the player hull that channel is the heading itself, so
     // the stagger helm loss is NPC-only and the player keeps every degree of authored heading.
+    const recoverYawTrim = !isPlayer && entity.presentation && entity.presentation.tumble
+      && Number.isFinite(entity.presentation.tumble.recoverYawTrim)
+      ? entity.presentation.tumble.recoverYawTrim
+      : 0;
     const hullYawOffset = isPlayer
       ? 0
-      : clamp((rec.impactYaw + rec.haulPose.yaw) * (reducedMotion ? 0.3 : 1.0) + rec.subTumbleYaw, -0.62, 0.62);
+      : clamp((rec.impactYaw + rec.haulPose.yaw + recoverYawTrim) * (reducedMotion ? 0.3 : 1.0) + rec.subTumbleYaw, -0.62, 0.62);
     hull.rotation.y = (rec.hullYawBase || 0) - hullYawOffset;
 
     // Hull-scale channels: materialize ramp, cloak ripple, swing stretch, shield breath.

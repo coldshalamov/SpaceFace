@@ -31,6 +31,7 @@ import {
   holdImpulseProvenance,
   impulseProvenanceGeneration,
   isShoveClassHitstunSource,
+  measureHitLeverArm,
   readRecentImpulseProvenance,
   recordImpulseProvenance,
   resolveHitstunLaw,
@@ -63,10 +64,18 @@ export const THROW_CREDIT_MIN_SPEED_WU = 25;
 // X-08 review — a massline:throw's own tether:released echo arrives on the reconcile pass (same
 // tick, the next, or the deferred-echo flush after it); inside this window it is the same release.
 const THROW_RELEASE_ECHO_TICKS = 2;
-// INF-027: post-tumble stabilization window. Long enough to read as its own beat (the ship
-// damps spin and thrusts weakly with no guns), short enough to never be helpless. Sim-time
-// stamped on entity data so save/load cannot strand or skip it.
-const TUMBLE_RECOVERY_S = 0.9;
+// TUMBLE-ANIM-1: three-phase deterministic tumble parameters owned by the sim.
+// Phase 1 (in): spin-up ramp ~110-200 ms scaling with hull mass.
+// Phase 2 (over): angular momentum carried by the body with natural mass-scaled decay.
+// Phase 3 (out): pilot fights back in 2-3 opposing RCS bursts, then snaps nose back with
+// a small overshoot and settle. Recovery scales with residual spin and braking authority,
+// so heavies recover noticeably slower.
+const TUMBLE_TWO_PI = Math.PI * 2;
+export const TUMBLE_IN_MIN_S = 0.11;
+export const TUMBLE_IN_MAX_S = 0.20;
+export const TUMBLE_RECOVERY_MIN_S = 0.55;
+export const TUMBLE_RECOVERY_MAX_S = 2.40;
+export const TUMBLE_RECOVERY_ARREST_FRAC = 0.68;
 const TUMBLE_RECOVERY_THRUST_SCALE = 0.35;
 // A burst is one coherent weapon drill, not a single projectile. The window spans a four-to-five-shot
 // heavy-autocannon burst at its authored rate and closes before ordinary re-aim noise
@@ -221,8 +230,9 @@ export const tumbleStates = {
       if (tumbleActive) {
         const elapsed = now - finite(tumble.data && tumble.data.startedAt, now);
         if (now >= finite(tumble.data && tumble.data.until, now)) {
+          const expiredData = tumble.data || null;
           this._clearTumbleStatus(e, 'duration_elapsed');
-          this._beginRecovery(e, now, elapsed);
+          this._beginRecovery(e, now, elapsed, expiredData);
           tumbleActive = false;
         }
       }
@@ -231,6 +241,7 @@ export const tumbleStates = {
       if (!tumbleActive && !drifting && !rcs && !isRecovering(state, e) && !recoveryMarker) continue;
 
       if (tumbleActive) {
+        if (tumble.data) stepActiveTumbleKinematics(tumble.data, dt, now);
         writePhysicsControl(e, tumbleControl(e, dt, tumble.data && tumble.data.kind));
         if (e.data && e.data.intent) {
           e.data.intent.fire = false;
@@ -250,8 +261,9 @@ export const tumbleStates = {
         continue;
       }
       if (isRecovering(state, e)) {
-        // INF-027 stabilization response: residual spin keeps damping through the ordinary
-        // recovery control while disrupted (not dead) thrust answers the helm and guns hold.
+        // TUMBLE-ANIM-1 / INF-027 stabilization: advance sim-owned pulsed RCS arrest and
+        // nose snap-back, damp spin through real thruster authority, and hold guns silent.
+        stepRecoveryKinematics(e, state, dt, now);
         writePhysicsControl(e, recoveryControl(e, dt, tumble && tumble.data && tumble.data.kind));
         if (e.data && e.data.intent) {
           e.data.intent.fire = false;
@@ -387,6 +399,13 @@ export const tumbleStates = {
     if (!massline2Flag('tumble') || !state) return;
     if (payload.rating !== 'solid' && payload.rating !== 'crushing') return;
     const victim = entityById(state, payload.victimId);
+    const vel = payload && payload.vel;
+    const pos = payload && payload.pos;
+    const leverArm = victim && vel && pos
+      && Number.isFinite(vel.x) && Number.isFinite(vel.z)
+      && Number.isFinite(pos.x) && Number.isFinite(pos.z)
+      ? measureHitLeverArm(victim, { x: vel.x, z: vel.z }, { pos: { x: pos.x, z: pos.z } })
+      : null;
     this._beginFromImpulse(victim, {
       source: 'rope_whip',
       kind: MASSLINE_TUMBLE_KIND,
@@ -398,6 +417,9 @@ export const tumbleStates = {
       // contact offset), not the victim id. A mass striking port spins the victim opposite
       // to one striking starboard; head-on reads fall back to id parity via signedHitSide.
       hitSide: whipReceiptHitSide(victim, payload),
+      leverArm,
+      dirX: vel && Number.isFinite(vel.x) ? vel.x : undefined,
+      dirZ: vel && Number.isFinite(vel.z) ? vel.z : undefined,
       requireMassline: true,
       provenance: Object.freeze({
         schemaVersion: 1,
@@ -429,6 +451,7 @@ export const tumbleStates = {
       attackerId: payload.attackerId,
       attackerMass: payload.attackerMass,
       hitSide: payload.hitSide === -1 ? -1 : 1,
+      leverArm: Number.isFinite(payload.leverArm) ? clamp(payload.leverArm, -1, 1) : null,
       dirX: finite(payload.dirX),
       dirZ: finite(payload.dirZ),
       worldBody: payload.worldBody === true,
@@ -450,7 +473,7 @@ export const tumbleStates = {
     const key = `${input.attackerId == null ? '-' : input.attackerId}|${input.source}|${weaponId || '-'}|${tag || '-'}`;
     let rec = byKey.get(key);
     if (!rec || !(now - rec.at <= SHOVE_BURST_WINDOW_S)) {
-      rec = { at: now, x: 0, z: 0, hits: 0 };
+      rec = { at: now, x: 0, z: 0, hits: 0, leverWeighted: 0, leverWeight: 0 };
       byKey.set(key, rec);
     }
     rec.at = now;
@@ -468,6 +491,10 @@ export const tumbleStates = {
     }
     rec.x += dx * dv;
     rec.z += dz * dv;
+    if (Number.isFinite(input.leverArm)) {
+      rec.leverWeighted += clamp(input.leverArm, -1, 1) * dv;
+      rec.leverWeight += dv;
+    }
     const total = Math.hypot(rec.x, rec.z);
     if (!(total > dv) || rec.hits < 2) return false;
     input.lastHitDeltaV = dv;
@@ -475,6 +502,10 @@ export const tumbleStates = {
     input.dirX = rec.x / total;
     input.dirZ = rec.z / total;
     input.burstHits = rec.hits;
+    if (rec.leverWeight > 1e-6) {
+      input.leverArm = clamp(rec.leverWeighted / rec.leverWeight, -1, 1);
+      if (Math.abs(input.leverArm) > 1e-4) input.hitSide = input.leverArm < 0 ? -1 : 1;
+    }
     return true;
   },
 
@@ -514,6 +545,10 @@ export const tumbleStates = {
     // Shove-class hits (the delivered-impulse weapon family) extend the helm loss to the coast
     // that carries a light victim about one screen off its line (SHOVE_BEAT_LAW); every other
     // source keeps the base law alone.
+    const measuredLeverArm = Number.isFinite(input.leverArm) ? clamp(input.leverArm, -1, 1) : null;
+    const resolvedHitSide = measuredLeverArm != null && Math.abs(measuredLeverArm) > 1e-4
+      ? (measuredLeverArm < 0 ? -1 : 1)
+      : (input.hitSide === -1 ? -1 : 1);
     const law = resolveHitstunLaw({
       deltaV: input.deltaV,
       victimCruise: cruise,
@@ -523,6 +558,7 @@ export const tumbleStates = {
       shove: isShoveClassHitstunSource(input.source),
       chainCount,
       recovering,
+      leverArm: measuredLeverArm,
     });
     if (!(law.durationS > 0)) return;
     this._clearShoveBurst(victim);
@@ -548,6 +584,35 @@ export const tumbleStates = {
       impulseZ = (finite(input.dirZ, 0) / dirLen) * finite(input.lastHitDeltaV, input.deltaV);
     }
     const measuredStartSpeed = Math.hypot(velX + impulseX, velZ + impulseZ);
+    const startRot = existing && existing.data && Number.isFinite(existing.data.startRot)
+      ? existing.data.startRot
+      : finite(victim.rot, 0);
+    const kin = resolveTumbleKinematicsConfig(victim, state);
+    const flipSpin = Number.isFinite(law.flipSpin) ? law.flipSpin : law.entrySpin;
+    const axes = resolveImpulseFlipVelocities({
+      dirX: dirLen > 1e-6 ? finite(input.dirX, 0) / dirLen : finite(velX + impulseX, 0),
+      dirZ: dirLen > 1e-6 ? finite(input.dirZ, 0) / dirLen : finite(velZ + impulseZ, 0),
+      rot: finite(victim.rot, startRot),
+      hitSide: resolvedHitSide,
+      leverArm: measuredLeverArm,
+      flipSpin,
+    });
+    const prevRecover = victim.data && victim.data.tumbleRecover ? victim.data.tumbleRecover : null;
+    const prevData = existing && existing.data ? existing.data : prevRecover;
+    const hasCarry = !!(prevData && Number.isFinite(prevData.pitchAngle) && Number.isFinite(prevData.rollAngle));
+    const initPitchAngle = hasCarry ? prevData.pitchAngle : 0;
+    const initRollAngle = hasCarry ? prevData.rollAngle : 0;
+    const startPitchVel = hasCarry ? finite(prevData.pitchVel, 0) : 0;
+    const startRollVel = hasCarry ? finite(prevData.rollVel, 0) : 0;
+    const targetPitchVel = hasCarry
+      ? clamp(startPitchVel * 0.45 + axes.pitchVel, -7.8, 7.8)
+      : axes.pitchVel;
+    const targetRollVel = hasCarry
+      ? clamp(startRollVel * 0.45 + axes.rollVel, -6.2, 6.2)
+      : axes.rollVel;
+    const inDurationS = hasCarry
+      ? Math.max(1 / 60, Math.round(kin.inDurationS * 0.65 * 60) / 60)
+      : kin.inDurationS;
     const scheduled = this._scheduleTumbleStatus(victim, until - now, {
       kind: input.kind,
       startedAt,
@@ -555,6 +620,8 @@ export const tumbleStates = {
       cause: input.cause,
       source: input.source,
       spin: law.entrySpin,
+      flipSpin,
+      leverArm: measuredLeverArm,
       u: law.u,
       k: law.k,
       mF: law.mF,
@@ -562,13 +629,25 @@ export const tumbleStates = {
       chainCount,
       dirX: Number.isFinite(input.dirX) ? input.dirX : null,
       dirZ: Number.isFinite(input.dirZ) ? input.dirZ : null,
-      hitSide: input.hitSide === -1 ? -1 : 1,
-      startRot: existing && existing.data && Number.isFinite(existing.data.startRot)
-        ? existing.data.startRot
-        : finite(victim.rot, 0),
+      hitSide: resolvedHitSide,
+      startRot,
       startSpeed: existing && existing.data && Number.isFinite(existing.data.startSpeed)
         ? existing.data.startSpeed
         : measuredStartSpeed,
+      // Integrated 3-phase tumble state owned by sim (deterministic, no RNG).
+      phase: 'in',
+      inStartedAt: now,
+      inDurationS,
+      startPitchVel,
+      startRollVel,
+      targetPitchVel,
+      targetRollVel,
+      tumbleDrag: kin.tumbleDrag,
+      pitchAngle: initPitchAngle,
+      rollAngle: initRollAngle,
+      pitchVel: startPitchVel,
+      rollVel: startRollVel,
+      updatedAt: now,
     });
     if (!scheduled) return;
     if (victim.data) victim.data.lastTumbleChainCount = chainCount;
@@ -593,7 +672,9 @@ export const tumbleStates = {
     // ever extends a live record that is this tumble's cause or is already held; it cannot invent,
     // revive, or transfer credit).
     if (combatFlag('tumbleFling')) {
-      const holdTicks = Math.ceil((until - now + TUMBLE_RECOVERY_S) * 60) + 1;
+      // Hold through the active tumble now; _beginRecovery extends the hold to the exact
+      // spin-and-mass-scaled recovery window once the residual spin at tumble end is known.
+      const holdTicks = Math.ceil((until - now) * 60) + 1;
       const cause = input.provenance && Number.isFinite(input.provenance.appliedTick)
         ? input.provenance.appliedTick : null;
       holdImpulseProvenance(victim, (state.tick | 0) + holdTicks, state.tick | 0, cause);
@@ -603,7 +684,7 @@ export const tumbleStates = {
     const body = ensurePhysicsBodySpec(victim);
     const inertia = Math.max(0.1, finite(body && body.inertiaY, finite(profile.inertia, 1)));
     const currentSpin = finite(victim.angVel, 0);
-    const sign = input.hitSide === -1 ? -1 : 1;
+    const sign = resolvedHitSide;
     queuePhysicsTorqueImpulse(victim, { x: 0, y: inertia * (sign * law.entrySpin - currentSpin), z: 0 },
       input.source === 'collision' || input.source === 'rope_whip'
         ? { kind: 'contact_tumble_entry' } : null);
@@ -625,7 +706,8 @@ export const tumbleStates = {
         source: input.source,
         cause: input.cause,
         deltaV: finite(input.deltaV),
-        hitSide: input.hitSide === -1 ? -1 : 1,
+        hitSide: resolvedHitSide,
+        leverArm: measuredLeverArm,
         dirX: finite(input.dirX, NaN),
         dirZ: finite(input.dirZ, NaN),
         worldBody: input.worldBody === true,
@@ -633,6 +715,8 @@ export const tumbleStates = {
         mF: law.mF,
         u: law.u,
         spin: law.entrySpin,
+        flipSpin,
+        inDurationS,
         shoveBeatS: law.shoveBeatS,
         durationS: until - startedAt,
         startedAt,
@@ -648,7 +732,11 @@ export const tumbleStates = {
         id: 'ship.tumble',
         lane: input.kind === MASSLINE_TUMBLE_KIND ? 'massline_tumble' : 'hitstun_tumble',
         pos: { x: victim.pos.x, z: victim.pos.z },
-        particles: 16,
+        targetId: victim.id,
+        dirX: Number.isFinite(input.dirX) ? input.dirX : 0,
+        dirZ: Number.isFinite(input.dirZ) ? input.dirZ : 0,
+        u: law.u,
+        particles: 12,
         lights: 1,
       });
     }
@@ -767,18 +855,72 @@ export const tumbleStates = {
     }
   },
 
-  // INF-027: the opening ends in stabilization, not in full tactics. The helm keeps damping
-  // spin while a fraction of the AI's thrust comes back and guns stay silent;
-  // massline:recovered closes the beat so the end of the opening is recognizable.
-  _beginRecovery(entity, now, durationS) {
-    const recoverUntil = now + TUMBLE_RECOVERY_S;
+  // TUMBLE-ANIM-1 / INF-027: the opening ends in stabilization, not in full tactics.
+  // Recovery duration scales with the residual spin it has to kill and the hull's braking
+  // authority (so heavies recover slower). The sim steps 2-3 opposing RCS braking pulses,
+  // then snaps the nose back toward its heading with a small overshoot and settle.
+  _beginRecovery(entity, now, durationS, tumbleData = null) {
+    this._clearQuietLatch();
+    const state = this.state;
+    const hasAngles = !!(tumbleData && Number.isFinite(tumbleData.pitchAngle) && Number.isFinite(tumbleData.rollAngle));
+    const pitchAngle = hasAngles ? tumbleData.pitchAngle : finite(entity.pitch, 0);
+    const rollAngle = hasAngles ? tumbleData.rollAngle : finite(entity.bank, 0);
+    const pitchVel = hasAngles
+      ? finite(tumbleData.pitchVel, 0)
+      : finite(tumbleData && tumbleData.spin, finite(entity.angVel, 0)) * 0.65;
+    const rollVel = hasAngles ? finite(tumbleData.rollVel, 0) : 0;
+    const residualSpin = Math.max(Math.hypot(pitchVel, rollVel), Math.abs(finite(entity.angVel, 0)));
+    const recoveryS = resolveTumbleRecoveryDurationS(entity, residualSpin, state);
+    const recoverUntil = now + recoveryS;
+    if (combatFlag('tumbleFling') && state) {
+      const holdTicks = Math.ceil(recoveryS * 60) + 1;
+      holdImpulseProvenance(entity, (state.tick | 0) + holdTicks, state.tick | 0, null);
+    }
+    const pulseCount = residualSpin >= 2.2 ? 3 : 2;
+    const flipSign = Math.abs(pitchVel) > 1e-4
+      ? Math.sign(pitchVel)
+      : (tumbleData && tumbleData.hitSide === -1 ? -1 : 1);
+    const yawVal = finite(entity.angVel, 0);
+    const yawSign = Math.abs(yawVal) > 1e-4
+      ? Math.sign(yawVal)
+      : (tumbleData && tumbleData.hitSide === -1 ? -1 : 1);
+    const startRot = tumbleData && Number.isFinite(tumbleData.startRot)
+      ? tumbleData.startRot
+      : finite(entity.rot, 0);
+    const desiredHeading = resolveRecoveryHeading(entity, state, startRot);
     if (entity.data) {
       entity.data.recoveringUntil = recoverUntil;
       entity.data.lastTumbleStartedAt = now - durationS;
+      entity.data.tumbleRecover = {
+        startedAt: now,
+        until: recoverUntil,
+        durationS: recoveryS,
+        pulseCount,
+        arrestFrac: TUMBLE_RECOVERY_ARREST_FRAC,
+        pulseIndex: 0,
+        pulseIntensity: 0,
+        initialSpin: residualSpin,
+        pitchAngle,
+        rollAngle,
+        pitchVel,
+        rollVel,
+        arrestLocked: false,
+        arrestPitch: pitchAngle,
+        arrestRoll: rollAngle,
+        targetPitch: Math.round(pitchAngle / TUMBLE_TWO_PI) * TUMBLE_TWO_PI,
+        targetRoll: Math.round(rollAngle / TUMBLE_TWO_PI) * TUMBLE_TWO_PI,
+        flipSign,
+        yawSign,
+        startRot,
+        desiredHeading,
+        noseOvershoot: 0,
+        settlePhase: 0,
+        updatedAt: now,
+      };
     }
     if (this.bus) {
-      this.bus.emit('massline:tumbleEnd', { victimId: entity.id, durationS, recoverUntil });
-      this.bus.emit('massline:recovering', { victimId: entity.id, recoverUntil });
+      this.bus.emit('massline:tumbleEnd', { victimId: entity.id, durationS, recoverUntil, recoveryS, pulseCount });
+      this.bus.emit('massline:recovering', { victimId: entity.id, recoverUntil, recoveryS, pulseCount });
     }
   },
 
@@ -790,7 +932,7 @@ export const tumbleStates = {
     if (!victim || victim.alive === false || victim.id === state.playerId) return;
     const now = finite(state.simTime, state.tick / 60);
     const data = payload.data && typeof payload.data === 'object' ? payload.data : null;
-    this._beginRecovery(victim, now, now - finite(data && data.startedAt, now));
+    this._beginRecovery(victim, now, now - finite(data && data.startedAt, now), data);
   },
 
   _scheduleTumbleStatus(victim, durationS, data) {
@@ -838,6 +980,7 @@ function freezeTumbleAnnouncement(payload) {
     cause: payload.cause,
     deltaV: finite(payload.deltaV),
     hitSide: payload.hitSide === -1 ? -1 : 1,
+    leverArm: Number.isFinite(payload.leverArm) ? clamp(payload.leverArm, -1, 1) : null,
     dirX: finite(payload.dirX, NaN),
     dirZ: finite(payload.dirZ, NaN),
     worldBody: payload.worldBody === true,
@@ -845,6 +988,8 @@ function freezeTumbleAnnouncement(payload) {
     mF: finite(payload.mF),
     u: finite(payload.u),
     spin: finite(payload.spin),
+    flipSpin: finite(payload.flipSpin, finite(payload.spin)),
+    inDurationS: finite(payload.inDurationS, 0.133),
     shoveBeatS: finite(payload.shoveBeatS),
     durationS: finite(payload.durationS),
     startedAt: finite(payload.startedAt),
@@ -856,7 +1001,219 @@ function freezeTumbleAnnouncement(payload) {
 }
 
 function clearRecovery(entity) {
-  if (entity && entity.data && entity.data.recoveringUntil != null) delete entity.data.recoveringUntil;
+  if (!entity || !entity.data) return;
+  if (entity.data.recoveringUntil != null) delete entity.data.recoveringUntil;
+  if (entity.data.tumbleRecover != null) delete entity.data.tumbleRecover;
+}
+
+/**
+ * Pure deterministic mass-class kinematics parameters for the tumble's spin-up ramp
+ * (`inDurationS`, ~110-200 ms) and natural angular-momentum decay (`tumbleDrag`).
+ */
+export function resolveTumbleKinematicsConfig(entity, state = null) {
+  const mass = massOf(entity);
+  const massNorm = clamp((Math.sqrt(mass / 16) - 1) / 1.5, 0, 1);
+  const inDurationS = Math.round((TUMBLE_IN_MIN_S + massNorm * (TUMBLE_IN_MAX_S - TUMBLE_IN_MIN_S)) * 60) / 60;
+  const tumbleDrag = clamp(0.29 - massNorm * 0.12, 0.16, 0.29);
+  const profile = resolveFlightProfile(entity, state);
+  const propulsion = resolvePropulsionProfile(entity);
+  const yawBrake = positive(propulsion && propulsion.yawBrake, finite(profile.angularBrake, 8));
+  return { mass, massNorm, inDurationS, tumbleDrag, yawBrake };
+}
+
+/**
+ * Recovery duration scales with the residual spin the pilot has to kill and inversely with
+ * the hull's real braking authority & mass, so heavies and violent spins recover slower.
+ */
+export function resolveTumbleRecoveryDurationS(entity, residualSpin, state = null) {
+  const profile = resolveFlightProfile(entity, state);
+  const propulsion = resolvePropulsionProfile(entity);
+  const authority = measureThrusterAuthority(entity);
+  const yaw = clamp(finite(authority && authority.yaw, 1), 0, 1);
+  const maxAlpha = positive(propulsion && propulsion.yawBrake, finite(profile.angularBrake, 8)) * Math.max(0.15, yaw);
+  const mass = massOf(entity);
+  const massSlowdown = clamp(Math.pow(mass / 16, 0.32), 0.85, 2.4);
+  const effectiveBrake = Math.max(1.8, maxAlpha / massSlowdown);
+  const spinMag = Math.max(0, finite(residualSpin, 0));
+  const arrestS = (spinMag / effectiveBrake) * 1.85;
+  const settleS = clamp(0.28 + 0.14 * (massSlowdown - 1), 0.26, 0.48);
+  const raw = clamp(0.32 + arrestS + settleS, TUMBLE_RECOVERY_MIN_S, TUMBLE_RECOVERY_MAX_S);
+  return Math.ceil(raw * 10 - 1e-12) / 10;
+}
+
+/**
+ * Pure two-sub-beat recovery schedule:
+ *  - [0, arrestFrac): 2 or 3 crisp opposing RCS burn-coast pulses that arrest residual spin;
+ *  - [arrestFrac, 1]: nose snap-back with a small damped overshoot and one final trim puff.
+ */
+export function resolveRecoveryPulseState(progress, pulseCount = 2, arrestFrac = TUMBLE_RECOVERY_ARREST_FRAC) {
+  const u = clamp(finite(progress, 0), 0, 1);
+  const count = Math.max(2, Math.min(3, Math.trunc(finite(pulseCount, 2))));
+  const split = clamp(finite(arrestFrac, TUMBLE_RECOVERY_ARREST_FRAC), 0.45, 0.85);
+  if (u < split) {
+    const slot = (u / split) * count;
+    const pulseIndex = Math.min(count - 1, Math.floor(slot));
+    const local = slot - pulseIndex;
+    let pulseIntensity = 0;
+    if (local >= 0.08 && local <= 0.66) {
+      const phase = (local - 0.08) / 0.58;
+      pulseIntensity = Math.pow(Math.sin(Math.PI * phase), 0.7);
+    }
+    return { subPhase: 'arrest', pulseIndex, pulseIntensity, settleU: 0 };
+  }
+  const settleU = clamp((u - split) / Math.max(1e-4, 1 - split), 0, 1);
+  let pulseIntensity = 0;
+  if (settleU >= 0.46 && settleU <= 0.72) {
+    pulseIntensity = 0.58 * Math.sin(Math.PI * (settleU - 0.46) / 0.26);
+  }
+  return {
+    subPhase: 'settle',
+    pulseIndex: pulseIntensity > 0 ? count : -1,
+    pulseIntensity,
+    settleU,
+  };
+}
+
+/**
+ * C1-smooth underdamped settle curve: 0 at s=0, crosses 1.0 at s=0.40, overshoots to ~1.113
+ * at s=0.60, and settles to exact 1.0 with zero velocity at s=1.0.
+ */
+export function overshootSettleCurve(s) {
+  const t = clamp(finite(s, 0), 0, 1);
+  const rem = 1 - t;
+  return 1 - rem * rem * Math.cos(1.25 * Math.PI * t);
+}
+
+function resolveImpulseFlipVelocities({ dirX, dirZ, rot, hitSide, leverArm, flipSpin }) {
+  let dx = finite(dirX, 0);
+  let dz = finite(dirZ, 0);
+  const len = Math.hypot(dx, dz);
+  if (len > 1e-6) {
+    dx /= len;
+    dz /= len;
+  } else {
+    dx = Math.cos(finite(rot, 0));
+    dz = Math.sin(finite(rot, 0));
+  }
+  const r = finite(rot, 0);
+  const cosR = Math.cos(r);
+  const sinR = Math.sin(r);
+  // Impulse vector projected into ship-local axes (+X nose, +Z starboard).
+  const localFwd = dx * cosR + dz * sinR;
+  const localLat = -dx * sinR + dz * cosR;
+  const side = hitSide === -1 ? -1 : 1;
+  const armAbs = Number.isFinite(leverArm) ? clamp(Math.abs(leverArm), 0, 1) : 0.45;
+  // Primary motion is end-over-end around the ship's lateral axis (hull.rotation.z pitch):
+  // struck in the nose (localFwd < 0) -> nose kicks up and over backward (+pitch);
+  // struck in the stern (localFwd > 0) -> nose pitches down and over forward (-pitch);
+  // pure broadside -> deterministic sign from hitSide/lever arm.
+  const pitchDir = Math.abs(localFwd) > 0.15 ? (localFwd < 0 ? 1 : -1) : side;
+  const pitchWeight = 0.72 + 0.28 * Math.abs(localFwd);
+  // Secondary roll coupling from lateral blow (broadside/diagonal shove), amplified by
+  // off-centre lever arm; pure fore/aft strikes pitch cleanly end-over-end with zero barrel roll.
+  const rollDir = Math.abs(localLat) > 0.15 ? (localLat > 0 ? 1 : -1) : side;
+  const rollWeight = clamp(Math.abs(localLat) * (0.45 + 0.25 * armAbs), 0, 0.65);
+  const rate = Math.max(0, finite(flipSpin, 0));
+  return {
+    pitchVel: pitchDir * rate * pitchWeight,
+    rollVel: rollDir * rate * rollWeight,
+  };
+}
+
+function stepActiveTumbleKinematics(data, dt, now) {
+  if (!data || !Number.isFinite(data.pitchAngle) || !Number.isFinite(data.rollAngle)) return;
+  const stepDt = Math.max(0, Math.min(0.1, finite(dt, 1 / 60)));
+  const inDur = Math.max(1 / 60, finite(data.inDurationS, 0.133));
+  const inAge = Math.max(0, now - finite(data.inStartedAt, finite(data.startedAt, now)));
+  if (inAge < inDur) {
+    data.phase = 'in';
+    const frac = clamp(inAge / inDur, 0, 1);
+    const ease = 1 - (1 - frac) * (1 - frac);
+    data.pitchVel = finite(data.startPitchVel, 0) + (finite(data.targetPitchVel, 0) - finite(data.startPitchVel, 0)) * ease;
+    data.rollVel = finite(data.startRollVel, 0) + (finite(data.targetRollVel, 0) - finite(data.startRollVel, 0)) * ease;
+  } else {
+    if (data.phase === 'in') {
+      data.phase = 'over';
+      data.pitchVel = finite(data.targetPitchVel, data.pitchVel);
+      data.rollVel = finite(data.targetRollVel, data.rollVel);
+    }
+    const drag = clamp(finite(data.tumbleDrag, 0.25), 0.08, 0.6);
+    const decay = Math.exp(-drag * stepDt);
+    data.pitchVel *= decay;
+    data.rollVel *= decay;
+  }
+  data.pitchAngle += data.pitchVel * stepDt;
+  data.rollAngle += data.rollVel * stepDt;
+  data.updatedAt = now;
+}
+
+function resolveRecoveryHeading(entity, state, fallbackRot = 0) {
+  const data = entity && entity.data;
+  const targetId = data && (data.targetId ?? (data.ai && data.ai.targetId));
+  if (targetId != null && state && entity && entity.pos) {
+    const tgt = entityById(state, targetId);
+    if (tgt && tgt.alive !== false && tgt.pos) {
+      const dx = finite(tgt.pos.x) - finite(entity.pos.x);
+      const dz = finite(tgt.pos.z) - finite(entity.pos.z);
+      if (Math.hypot(dx, dz) > 1e-3) return Math.atan2(dz, dx);
+    }
+  }
+  const intent = data && data.intent;
+  if (intent && Math.hypot(finite(intent.moveX), finite(intent.moveZ)) > 0.05) {
+    return Math.atan2(finite(intent.moveZ), finite(intent.moveX));
+  }
+  if (entity && entity.vel && Math.hypot(finite(entity.vel.x), finite(entity.vel.z)) > 10) {
+    return Math.atan2(finite(entity.vel.z), finite(entity.vel.x));
+  }
+  return finite(fallbackRot, finite(entity && entity.rot, 0));
+}
+
+function stepRecoveryKinematics(entity, state, dt, now) {
+  const rec = entity && entity.data && entity.data.tumbleRecover;
+  if (!rec) return;
+  const stepDt = Math.max(0, Math.min(0.1, finite(dt, 1 / 60)));
+  const span = Math.max(1 / 60, finite(rec.durationS, finite(rec.until, now) - finite(rec.startedAt, now)));
+  const u = clamp((now - finite(rec.startedAt, now)) / span, 0, 1);
+  const pulse = resolveRecoveryPulseState(u, rec.pulseCount, rec.arrestFrac);
+  rec.pulseIndex = pulse.pulseIndex;
+  rec.pulseIntensity = pulse.pulseIntensity;
+  rec.settlePhase = pulse.settleU;
+  if (pulse.subPhase === 'arrest') {
+    const arrestDur = Math.max(0.15, span * clamp(finite(rec.arrestFrac, TUMBLE_RECOVERY_ARREST_FRAC), 0.45, 0.85));
+    // Concentrate spin arrest into the 2-3 opposing RCS burns (~0.417 duty factor) so the hull
+    // visibly decelerates in distinct bursts with brief coast beats between them.
+    const dampRate = (2.6 / (arrestDur * 0.417)) * (0.04 + 0.96 * pulse.pulseIntensity);
+    const factor = Math.exp(-dampRate * stepDt);
+    rec.pitchVel = finite(rec.pitchVel, 0) * factor;
+    rec.rollVel = finite(rec.rollVel, 0) * factor;
+    rec.pitchAngle = finite(rec.pitchAngle, 0) + rec.pitchVel * stepDt;
+    rec.rollAngle = finite(rec.rollAngle, 0) + rec.rollVel * stepDt;
+    rec.noseOvershoot = 0;
+  } else {
+    if (!rec.arrestLocked) {
+      rec.arrestLocked = true;
+      rec.arrestPitch = finite(rec.pitchAngle, 0);
+      rec.arrestRoll = finite(rec.rollAngle, 0);
+      rec.targetPitch = Math.round((rec.arrestPitch + finite(rec.pitchVel, 0) * 0.12) / TUMBLE_TWO_PI) * TUMBLE_TWO_PI;
+      rec.targetRoll = Math.round((rec.arrestRoll + finite(rec.rollVel, 0) * 0.10) / TUMBLE_TWO_PI) * TUMBLE_TWO_PI;
+      rec.desiredHeading = resolveRecoveryHeading(entity, state, rec.startRot);
+    }
+    const curve = overshootSettleCurve(pulse.settleU);
+    const rem = 1 - pulse.settleU;
+    const deltaPitch = rec.targetPitch - rec.arrestPitch;
+    const nod = Math.abs(deltaPitch) < 0.28
+      ? (rec.flipSign < 0 ? -1 : 1) * 0.13 * Math.sin(1.25 * Math.PI * pulse.settleU) * rem * rem
+      : 0;
+    const prevPitch = finite(rec.pitchAngle, 0);
+    const prevRoll = finite(rec.rollAngle, 0);
+    rec.pitchAngle = rec.arrestPitch + deltaPitch * curve + nod;
+    rec.rollAngle = rec.arrestRoll + (rec.targetRoll - rec.arrestRoll) * curve;
+    const invDt = stepDt > 1e-4 ? 1 / stepDt : 60;
+    rec.pitchVel = (rec.pitchAngle - prevPitch) * invDt;
+    rec.rollVel = (rec.rollAngle - prevRoll) * invDt;
+    rec.noseOvershoot = (rec.yawSign < 0 ? -1 : 1) * 0.10 * Math.sin(1.5 * Math.PI * pulse.settleU) * rem * Math.sqrt(rem);
+  }
+  rec.updatedAt = now;
 }
 
 // Retained control literal: writePhysicsControl copies every field into its own retained command
@@ -898,12 +1255,33 @@ function recoveryControl(entity, dt, kind) {
   const authority = measureThrusterAuthority(entity);
   const yaw = clamp(finite(authority && authority.yaw, 1), 0, 1);
   const maxAlpha = positive(propulsion && propulsion.yawBrake, finite(profile.angularBrake, 8)) * Math.max(0.05, yaw);
-  const error = -finite(entity.angVel, 0);
-  const alpha = clamp(error / Math.max(dt, 1 / 120), -maxAlpha, maxAlpha);
+  const rec = entity && entity.data && entity.data.tumbleRecover;
+  const angVel = finite(entity.angVel, 0);
+  let alpha;
+  if (rec && rec.settlePhase > 0 && Math.abs(angVel) <= 1.2 && Number.isFinite(rec.desiredHeading)) {
+    // Sub-beat 3b (spin arrested): underdamped PD yaw snap back toward recovery heading with
+    // a small physical overshoot and settle, bounded by real thruster authority.
+    const err = wrapAngle(rec.desiredHeading - finite(entity.rot, 0));
+    const wn = clamp(Math.sqrt(maxAlpha * 2.4), 3.6, 8.8);
+    const zeta = 0.48;
+    alpha = clamp(wn * wn * err - 2 * zeta * wn * angVel, -maxAlpha, maxAlpha);
+  } else {
+    // Sub-beat 3a (or high residual spin): damp spin in 2-3 real opposing RCS pulses while
+    // keeping a light opposing trim in the coast gaps so torque always opposes spin.
+    const pulseGain = rec ? (0.22 + 0.78 * clamp(finite(rec.pulseIntensity, 0), 0, 1)) : 1;
+    const capAlpha = maxAlpha * pulseGain;
+    alpha = clamp(-angVel / Math.max(dt, 1 / 120), -capAlpha, capAlpha);
+  }
   // `+ 0` folds -0 (from -angVel at exact rest) into +0 without masking NaN.
   RECOVERY_CONTROL_SCRATCH.torque.y = alpha * inertia + 0;
   RECOVERY_CONTROL_SCRATCH.source = kind === MASSLINE_TUMBLE_KIND ? 'massline_tumble' : 'hitstun';
   return RECOVERY_CONTROL_SCRATCH;
+}
+
+function wrapAngle(a) {
+  let r = (finite(a, 0) + Math.PI) % TUMBLE_TWO_PI;
+  if (r < 0) r += TUMBLE_TWO_PI;
+  return r - Math.PI;
 }
 
 function combatKernel(host) {

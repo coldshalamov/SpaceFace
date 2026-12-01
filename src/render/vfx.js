@@ -3230,6 +3230,7 @@ export const vfx = {
     // Hull-burst shockwave sweep: each body the sim front overtakes answers with one
     // small surface read — the wave becomes a sequence of responses, nearest first.
     add('combat:shockwavePass', (p) => this._onShockwavePass(p));
+    add('combat:tumbled', (p) => this._onCombatTumbled(p), { presentation: true });
     add('ai:telegraph', (p) => this._onAiTelegraph(p), { committedPresentation: true });
     add('ai:doctrinePhase', (p) => this._onDoctrineTellPhase(p), { committedPresentation: true });
     add('ai:flee', (p) => this._onAiFlee(p));
@@ -5204,18 +5205,24 @@ export const vfx = {
     }
     if (id === 'ship.tumble' || lane.includes('massline_tumble') || id === 'ship.tumble.recover') {
       const neon = resolveForceNeonScale('tumble', this._forceNeonMetrics({
-        rcsThrash: lane.includes('recover') ? 0.2 : 0.7,
+        rcsThrash: lane.includes('recover') ? 0.2 : 0.65,
       }));
-      return presentationStyle('#ffe2d6', '#ff5a48', SPR_PUFF, {
-        radial: true,
-        lightPeak: 2.6 * neon.lightPeak,
-        lightDistance: 120,
-        speed0: 22 * neon.particleBoost,
-        speedJitter: 40,
-        life0: 0.5,
-        size0: 1.6 * neon.energy * 0.55,
-        size1: 0.25,
-        drag: 1.4,
+      return presentationStyle('#fff2d6', '#ff9a42', SPR_FLASH, {
+        radial: false,
+        spread: 1.4,
+        lightPeak: 2.2 * neon.lightPeak,
+        lightDistance: 105,
+        speed0: 32 * neon.particleBoost,
+        speedJitter: 44,
+        life0: 0.24,
+        lifeJitter: 0.14,
+        size0: 1.15 * neon.energy * 0.5,
+        size1: 0.1,
+        spriteLife: 0.14,
+        spriteSize0: 0.28,
+        spriteSize1: 1.35,
+        spriteOpacity: 0.55,
+        drag: 2.2,
         forceNeonKind: 'tumble',
         forceNeonEnergy: neon.energy,
         forceNeonLightPeak: neon.lightPeak,
@@ -11258,6 +11265,87 @@ export const vfx = {
     return presentShipRcsPulse(this, p, SHIP_MANEUVER_VFX_HELPERS);
   },
 
+  // TUMBLE-ANIM-1 phase 1 ("in") entry jolt: HIT-FEEL-1 warm metallic hull flash, directional
+  // hit sparks from the struck flank, and a failing-thruster sputter puff at the aft drive.
+  _onCombatTumbled(p) {
+    if (!this._scene || !p || p.victimId == null) return;
+    if (this.state && p.victimId === this.state.playerId) return;
+    const tgt = this.state && this.state.entities && typeof this.state.entities.get === 'function'
+      ? this.state.entities.get(p.victimId)
+      : null;
+    if (!tgt || !tgt.alive || !tgt.pos) return;
+    const now = Number(this.state && worldNowFor(this.state)) || 0;
+    const r = Math.max(4, Number(tgt.radius) || 10);
+    const reduced = this._isReduced();
+    const u = Number.isFinite(p.u) ? Math.max(0.14, Math.min(1.5, p.u)) : 0.45;
+    // 1. HIT-FEEL-1 hull flash: warm metallic glint (even on collision/throw tumbles).
+    if (bodyHitEnabled()) {
+      const strength = Math.min(1, 0.55 + u * 0.4);
+      const sizeScale = r > 40 ? Math.max(0.25, 40 / r) : 1;
+      hullHitFlashBook.noteHit(tgt.id, now, strength * sizeScale);
+    }
+    // 2. Directional hit spark burst off the struck flank (-dirX, -dirZ).
+    let dx = Number(p.dirX);
+    let dz = Number(p.dirZ);
+    const dlen = Math.hypot(Number.isFinite(dx) ? dx : 0, Number.isFinite(dz) ? dz : 0);
+    if (dlen > 1e-4) {
+      dx /= dlen;
+      dz /= dlen;
+    } else {
+      dx = Math.cos(Number(tgt.rot) || 0);
+      dz = Math.sin(Number(tgt.rot) || 0);
+    }
+    const strikeX = tgt.pos.x - dx * r * 0.55;
+    const strikeZ = tgt.pos.z - dz * r * 0.55;
+    const baseAngle = Math.atan2(-dz, -dx);
+    const tick = (this.state && this.state.tick | 0) || 0;
+    const sparkCount = reduced ? 3 : 6;
+    for (let k = 0; k < sparkCount; k++) {
+      const spread = seedSigned(tgt.id, tick + k, 211) * 0.95;
+      const a = baseAngle + spread;
+      const spd = 28 + seed01(tgt.id, tick + k, 223) * 44;
+      const ax = Math.cos(a);
+      const az = Math.sin(a);
+      this._spawnProjectileTrailStreak(
+        strikeX, 0.28, strikeZ,
+        0.16 + seed01(tgt.id, tick + k, 229) * 0.1,
+        0.14, 2.8 + u * 1.4,
+        reduced ? 0.48 : 0.92,
+        k % 2 === 0 ? '#fff4d4' : '#ffbe62',
+        ax * spd, az * spd, ax, az,
+      );
+    }
+    // 3. Failing-thruster sputter puff at the aft drive nozzle as the main drive cuts out.
+    const rot = Number(tgt.rot) || 0;
+    const cf = Math.cos(rot);
+    const sf = Math.sin(rot);
+    const aftX = tgt.pos.x - cf * r * 0.85;
+    const aftZ = tgt.pos.z - sf * r * 0.85;
+    const svx = (tgt.vel && Number(tgt.vel.x)) || 0;
+    const svz = (tgt.vel && Number(tgt.vel.z)) || 0;
+    this._spawnSprite(
+      SPR_PUFF, aftX, 0.12, aftZ,
+      0.34, r * 0.24, r * 0.72,
+      reduced ? 0.3 : 0.55, 0, '#7c7670',
+      svx * 0.25 - cf * 18, svz * 0.25 - sf * 18,
+    );
+    this._c0.set('#ffb464');
+    this._c1.set('#302a26');
+    const coughCount = reduced ? 2 : 4;
+    for (let k = 0; k < coughCount; k++) {
+      const spread = seedSigned(tgt.id, tick + k, 241) * 0.55;
+      const ea = rot + Math.PI + spread;
+      const esp = 16 + seed01(tgt.id, tick + k, 251) * 26;
+      this._spawnParticle(
+        aftX, aftZ,
+        svx * 0.2 + Math.cos(ea) * esp,
+        svz * 0.2 + Math.sin(ea) * esp,
+        0.28 + k * 0.05, 1.35, 0.25,
+        this._c0, this._c1, 2.2, 0.12, 0.5,
+      );
+    }
+  },
+
   _onShipDeathPop(p) {
     if (!this._scene || !p) return;
     if (!Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
@@ -14842,7 +14930,8 @@ export const vfx = {
       const thrownActive = !!(thrownTrail && thrownTrail.active);
       const recovering = !!(tumble && tumble.recovering);
       const angularActive = !!(plan.active
-        && (plan.spawnThrash || plan.spawnRibbon || plan.spawnHullBlur || recovering));
+        && (plan.spawnThrash || plan.spawnMotionTrail || plan.tumblePhase === 'in'
+          || plan.tumblePhase === 'over' || recovering));
       if (!angularActive && !thrownActive) {
         cd.delete(e.id);
         cd.delete(e);
@@ -14850,13 +14939,14 @@ export const vfx = {
       }
       anyActive = true;
       const thrash = plan.thrash;
-      const ribbon = plan.ribbon;
-      const hullBlur = plan.hullBlur;
       let emitAngular = false;
       let angularAge = 0;
       let angularPeriod = 0;
       if (angularActive) {
-        angularPeriod = 1 / Math.max(4, plan.thrashCadenceHz || 8);
+        const cadenceHz = recovering && plan.spawnThrash
+          ? Math.max(8, plan.thrashCadenceHz || 14)
+          : (plan.spawnMotionTrail ? 9 : 6);
+        angularPeriod = 1 / cadenceHz;
         angularAge = (cd.get(e.id) || 0) + frameDt;
         if (angularAge >= angularPeriod) {
           emitAngular = true;
@@ -14905,81 +14995,78 @@ export const vfx = {
         );
       }
       if (!emitAngular) continue;
-      const neon = resolveForceNeonScale('tumble.continuous', this._forceNeonMetrics({
-        rcsThrash: thrash,
-        poseIntensity: tumble.poseIntensity,
-      }));
       const visualSpin = Number.isFinite(tumble && tumble.visualSpinRate)
         ? tumble.visualSpinRate
         : Math.abs((tumble && tumble.spin) || e.angVel || 0);
-      const spinDirection = (tumble && tumble.flipAngle) < 0 ? -1 : 1;
-      const ang = (e.rot || 0) + spinDirection * visualSpin * 0.08;
-      // Frantic RCS thrash: alternating side puffs that weaken as thrash falls (then-failing).
-      if (plan.spawnThrash && !reduced) {
-        const side = (Math.sin((e.id || 0) + angularAge * 17) > 0 ? 1 : -1);
-        const px = e.pos.x + Math.cos(ang + side * 1.2) * r * 0.7;
-        const pz = e.pos.z + Math.sin(ang + side * 1.2) * r * 0.7;
-        const vx = Math.cos(ang + side * 1.2) * (12 + thrash * 28) * neon.particleBoost;
-        const vz = Math.sin(ang + side * 1.2) * (12 + thrash * 28) * neon.particleBoost;
-        this._spawnSprite(SPR_PUFF, px, 0.05, pz, 0.22 + thrash * 0.18, 0.9 * thrash + 0.4, 2.2,
-          0.35 + thrash * 0.35, 0, '#ffe0d0', vx, vz);
+      // TUMBLE-ANIM-1 phase 3 ("out"): visible cold-gas RCS thruster bursts opposing the
+      // actual spin in 2-3 distinct pulses (quiet during coast gaps, zero cartoon spin lines).
+      if (recovering && plan.spawnThrash) {
+        const rot = Number(e.rot) || 0;
+        const cf = Math.cos(rot);
+        const sf = Math.sin(rot);
+        const rx = -sf;
+        const rz = cf;
+        const yawSign = (tumble && tumble.yawSign < 0) ? -1 : 1;
+        const flipSign = (tumble && tumble.flipSign < 0) ? -1 : 1;
+        const intensity = Math.max(0.32, Math.min(1, thrash));
+        const rcsOut = this._tumbleRcsScratch || (this._tumbleRcsScratch = {
+          x: 0, z: 0, dirX: 1, dirZ: 0, intensity: 0, radius: 6, shipId: 0, runaway: false,
+        });
+        // Pair 1: bow-corner opposing cold-gas jet (visible clearly from 60-deg top-down).
+        rcsOut.x = e.pos.x + cf * r * 0.64 + rx * yawSign * r * 0.34;
+        rcsOut.z = e.pos.z + sf * r * 0.64 + rz * yawSign * r * 0.34;
+        rcsOut.dirX = rx * yawSign * 0.92 + cf * flipSign * 0.38;
+        rcsOut.dirZ = rz * yawSign * 0.92 + sf * flipSign * 0.38;
+        rcsOut.intensity = intensity;
+        rcsOut.radius = r;
+        rcsOut.shipId = e.id != null ? e.id : 0;
+        presentShipRcsPulse(this, rcsOut, SHIP_MANEUVER_VFX_HELPERS);
+        // Pair 2: opposing stern-corner counter-couple jet to arrest the rotation.
+        rcsOut.x = e.pos.x - cf * r * 0.64 - rx * yawSign * r * 0.34;
+        rcsOut.z = e.pos.z - sf * r * 0.64 - rz * yawSign * r * 0.34;
+        rcsOut.dirX = -rx * yawSign * 0.92 - cf * flipSign * 0.38;
+        rcsOut.dirZ = -rz * yawSign * 0.92 - sf * flipSign * 0.38;
+        rcsOut.intensity = intensity * 0.9;
+        presentShipRcsPulse(this, rcsOut, SHIP_MANEUVER_VFX_HELPERS);
       }
-      // Spin ribbon: short directional streak opposite angular motion.
-      if (plan.spawnRibbon) {
-        const spinScale = 0.55 + Math.min(1, visualSpin / 6) * 0.45;
-        const tx = -Math.sin(ang) * (18 + ribbon * 40) * spinScale * spinDirection;
-        const tz = Math.cos(ang) * (18 + ribbon * 40) * spinScale * spinDirection;
-        this._c0.set('#ffe2d6');
-        this._c1.set('#ff5a48');
-        this._spawnParticle(
-          e.pos.x, e.pos.z,
-          tx * 0.35, tz * 0.35,
-          0.18 + ribbon * 0.2,
-          1.2 * neon.energy * 0.5, 0.05,
-          this._c0, this._c1,
-          1.3, 0, 0,
-        );
-      }
-      // Hull blur / motion smear — soft ghost puffs along spin (consumes presentation.tumble.hullBlur).
-      if (plan.spawnHullBlur && !reduced) {
-        const smear = hullBlur;
-        const sx = -Math.sin(ang) * r * (0.35 + smear * 0.55);
-        const sz = Math.cos(ang) * r * (0.35 + smear * 0.55);
-        this._spawnSprite(
-          SPR_PUFF,
-          e.pos.x - sx * 0.4, 0.02, e.pos.z - sz * 0.4,
-          0.16 + smear * 0.14,
-          1.1 + smear * 1.4,
-          2.8 + smear * 1.6,
-          0.18 + smear * 0.22,
-          0,
-          '#ffc8b8',
-          -sx * (4 + smear * 10),
-          -sz * (4 + smear * 10),
-        );
-      }
-      // OVH-06b (§7): a body that lost its helm trails a smoke-and-spark corkscrew, the trail
-      // swinging across its travel axis as it rolls. Seeded from the body id and sim clock.
-      if (emitAngular && !recovering && bodyHitEnabled() && e.vel) {
-        const tvx = e.vel.x || 0; const tvz = e.vel.z || 0;
+      // TUMBLE-ANIM-1 phase 2 ("over"): faint translational motion trail along the flying
+      // bowling ball's trajectory when moving fast (no cartoon spin lines or pink blur blobs).
+      if (!recovering && !thrownActive && plan.spawnMotionTrail && e.vel) {
+        const tvx = e.vel.x || 0;
+        const tvz = e.vel.z || 0;
         const tsp = Math.hypot(tvx, tvz);
-        if (tsp > 6) {
-          const simT = Number(this.state && worldNowFor(this.state)) || 0;
-          const off = corkscrewOffset(e.id, simT, visualSpin || (tumble && tumble.spin), r);
-          const px = -tvz / tsp; const pz = tvx / tsp;
-          const cx = e.pos.x + px * off; const cz = e.pos.z + pz * off;
-          this._c0.set('#b9b2aa'); this._c1.set('#2a2622');
-          this._spawnParticle(cx, cz, -tvx * 0.12, -tvz * 0.12, 0.7, 1.6, 4.2, this._c0, this._c1, 0.7, 0.8, 2.0);
-          if (seed01(e.id, (simT * 60) | 0, 131) < 0.5) {
-            const sa = seedSigned(e.id, (simT * 60) | 0, 141) * Math.PI;
-            this._spawnProjectileTrailStreak(cx, 0.3, cz, 0.2, 0.1, 2.4, reduced ? 0.45 : 0.9, '#ffc873',
-              Math.cos(sa) * 18 - tvx * 0.1, Math.sin(sa) * 18 - tvz * 0.1, Math.cos(sa), Math.sin(sa));
-          }
+        if (tsp > 26) {
+          const ax = tvx / tsp;
+          const az = tvz / tsp;
+          const trailStr = plan.motionTrail;
+          const len = (reduced ? 7 : 9) + trailStr * (reduced ? 8 : 15);
+          const width = (reduced ? 0.22 : 0.28) + trailStr * 0.22;
+          const opacity = reduced ? (0.10 + trailStr * 0.08) : (0.15 + trailStr * 0.16);
+          const cx = e.pos.x - ax * (r * 0.85 + len * 0.45);
+          const cz = e.pos.z - az * (r * 0.85 + len * 0.45);
+          this._spawnProjectileTrailStreak(
+            cx, 0.12, cz,
+            0.14 + trailStr * 0.08,
+            width, len, opacity,
+            '#c8dff2',
+            tvx * 0.24, tvz * 0.24,
+            ax, az, 0.52,
+          );
         }
       }
-      // Recover settle flash once when recovering starts (very light).
-      if (recovering && ribbon < 0.25 && angularAge < angularPeriod * 1.5) {
-        this._spawnSprite(SPR_FLASH, e.pos.x, 0, e.pos.z, 0.12, r * 0.3, r * 1.1, 0.35, 0, '#dfefff', 0, 0);
+      // Subtle disabled-drive smoke wisp while tumbling (understated so the 3D hull flip
+      // silhouette remains the hero read; no cartoon spark spray on thrown-trail tests).
+      if (!recovering && !thrownActive && bodyHitEnabled() && e.vel) {
+        const tvx = e.vel.x || 0; const tvz = e.vel.z || 0;
+        const tsp = Math.hypot(tvx, tvz);
+        if (tsp > 8) {
+          const simT = Number(this.state && worldNowFor(this.state)) || 0;
+          const off = corkscrewOffset(e.id, simT, visualSpin || (tumble && tumble.spin), r * 0.65);
+          const px = -tvz / tsp; const pz = tvx / tsp;
+          const cx = e.pos.x + px * off; const cz = e.pos.z + pz * off;
+          this._c0.set('#9e978f'); this._c1.set('#282420');
+          this._spawnParticle(cx, cz, -tvx * 0.1, -tvz * 0.1, 0.52, 1.15, 2.8, this._c0, this._c1, 0.85, 0.45, 1.2);
+        }
       }
     }
     // Bound map growth: drop ids for dead entities occasionally.

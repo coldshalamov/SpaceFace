@@ -22,6 +22,7 @@ import {
   isKickStampSpent,
   markKickStampSpent,
   propagateAssistChain,
+  measureHitLeverArm,
   publishHitstunImpulse,
   readKickStamp,
   readPlayerAssistChain,
@@ -559,24 +560,6 @@ export const collisionConsequences = {
       }
     }
 
-    // R11: an uncaused bump cannot tumble — never publish collision hitstun into tumbleStates,
-    // otherwise the next gentle brush sees isLooseHull=true and insta-kills both hulls.
-    if (!receipt.uncaused) {
-      _impulseArg.source = 'collision';
-      _impulseArg.victimId = target.id;
-      _impulseArg.attackerId = other.id;
-      _impulseArg.attackerMass = hitstunAttackerMassForCollision(other);
-      _impulseArg.victimMass = positiveMass(target);
-      _impulseArg.deltaV = receipt.deltaV;
-      _impulseArg.dirX = finite(receipt.normal && receipt.normal.x);
-      _impulseArg.dirZ = finite(receipt.normal && receipt.normal.z);
-      _hitSidePos.pos = receipt.pos;
-      _impulseArg.hitSide = signedHitSide(target, receipt.normal, _hitSidePos, target.id);
-      _impulseArg.worldBody = isWorldHitstunBody(other);
-      _impulseArg.provenance = hitProvenance;
-      _impulseArg.tick = tick;
-      publishHitstunImpulse(this.bus, _impulseArg);
-    }
     // SFQ-B183 — the signed throw read. physics:impact normals are published oriented aId→bId on
     // both physics backends (contactNormalInto on custom; the capture-time re-orientation on
     // rapier-dynamic), so the way this contact THREW the victim is +normal when the victim is
@@ -590,6 +573,30 @@ export const collisionConsequences = {
     const signedThrow = throwSign !== 0 && (throwNormalX !== 0 || throwNormalZ !== 0)
       ? Object.freeze({ x: throwNormalX * throwSign, z: throwNormalZ * throwSign })
       : null;
+
+    // R11: an uncaused bump cannot tumble — never publish collision hitstun into tumbleStates,
+    // otherwise the next gentle brush sees isLooseHull=true and insta-kills both hulls.
+    if (!receipt.uncaused) {
+      const pushDirX = signedThrow ? signedThrow.x : throwNormalX;
+      const pushDirZ = signedThrow ? signedThrow.z : throwNormalZ;
+      _impulseDirScratch.x = pushDirX;
+      _impulseDirScratch.z = pushDirZ;
+      _impulseArg.source = 'collision';
+      _impulseArg.victimId = target.id;
+      _impulseArg.attackerId = other.id;
+      _impulseArg.attackerMass = hitstunAttackerMassForCollision(other);
+      _impulseArg.victimMass = positiveMass(target);
+      _impulseArg.deltaV = receipt.deltaV;
+      _impulseArg.dirX = pushDirX;
+      _impulseArg.dirZ = pushDirZ;
+      _hitSidePos.pos = receipt.pos;
+      _impulseArg.hitSide = signedHitSide(target, _impulseDirScratch, _hitSidePos, target.id);
+      _impulseArg.leverArm = measureHitLeverArm(target, _impulseDirScratch, _hitSidePos);
+      _impulseArg.worldBody = isWorldHitstunBody(other);
+      _impulseArg.provenance = hitProvenance;
+      _impulseArg.tick = tick;
+      publishHitstunImpulse(this.bus, _impulseArg);
+    }
     const helmLossSeconds = helmLossFromTumbleStatus(readTumbleStatus(state, target), tick);
     const closingSpeed = closingSpeedFromImpact(payload);
     if (isSlamFractureCandidate(target, closingSpeed)) {
@@ -1094,8 +1101,9 @@ const _consequenceArgs = {
 const _strikeArgs = { strikerMass: 0, closingSpeed: undefined };
 const _impulseArg = {
   source: null, victimId: null, attackerId: null, attackerMass: 0, victimMass: 0,
-  deltaV: 0, dirX: 0, dirZ: 0, hitSide: 1, worldBody: false, provenance: null, tick: 0,
+  deltaV: 0, dirX: 0, dirZ: 0, hitSide: 1, leverArm: null, worldBody: false, provenance: null, tick: 0,
 };
+const _impulseDirScratch = { x: 0, z: 0 };
 const _hitSidePos = { pos: null };
 const _slamArg = { closingSpeed: 0, tick: 0 };
 const _traceArg = {};

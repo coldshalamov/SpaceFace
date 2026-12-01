@@ -178,8 +178,8 @@ test('VFX emits a cyan-white pooled streak behind the hull with truthful axis an
   assert.equal(streak.vz, 0);
   assert.equal(streak.admissionPriority, 0.98);
   assert.ok(streak.b > streak.r && streak.g > streak.r, 'marker reads cyan-white, not orange spin');
-  assert.ok(target.presentation.tumble.spinRibbon > 0,
-    'angular spin remains an independent particle cue rather than trail geometry');
+  assert.equal(target.presentation.tumble.spinRibbon, 0,
+    'no cartoon spin lines accompany the thrown-body motion trail');
 });
 
 test('reduced settings retain one shorter slower marker through low-quality trail suppression', () => {
@@ -208,16 +208,15 @@ test('reduced settings retain one shorter slower marker through low-quality trai
   }
 });
 
-test('thrown translation emits immediately and honors its own 8-12 Hz cadence beside 16 Hz spin', () => {
+test('thrown translation emits immediately and honors its own 8-12 Hz cadence with zero cartoon spin clutter', () => {
   const immediate = makeVfxHarness();
   immediate.system._updateTumbleBodyLanguageVfx(1 / 120);
   assert.equal(immediate.system._liveTrailStreakCount, 1,
     'the first truthful thrown plan produces a marker on its first VFX update');
 
-  const { system, target } = makeVfxHarness();
-  target.presentation.tumble.thrashCadenceHz = 16;
+  const { system } = makeVfxHarness();
   let thrownEmissions = 0;
-  let spinEmissions = 0;
+  let spinParticles = 0;
   const spawnTrail = system._spawnProjectileTrailStreak;
   const spawnParticle = system._spawnParticle;
   system._spawnProjectileTrailStreak = function (...args) {
@@ -225,7 +224,7 @@ test('thrown translation emits immediately and honors its own 8-12 Hz cadence be
     return spawnTrail.apply(this, args);
   };
   system._spawnParticle = function (...args) {
-    spinEmissions++;
+    spinParticles++;
     return spawnParticle.apply(this, args);
   };
 
@@ -235,8 +234,8 @@ test('thrown translation emits immediately and honors its own 8-12 Hz cadence be
 
   assert.ok(thrownEmissions >= 8 && thrownEmissions <= 12,
     `authored translational cadence stays within 8-12 Hz, got ${thrownEmissions}`);
-  assert.ok(spinEmissions > thrownEmissions,
-    'the independent 16 Hz angular ribbon cannot pull translation up to its cadence');
+  assert.equal(spinParticles, 0,
+    'cartoon radial spin ribbons are retired; thrown body renders its clean translational trail');
 });
 
 test('hero thrown marker survives ambient saturation and loses to stronger residents', () => {

@@ -1,0 +1,476 @@
+// TUMBLE-ANIM-1 — three-phase physical tumble (in -> over -> out) and bowling-ball chains.
+//
+// Proves the real sim + presentation + VFX routes:
+//   1. In:   glancing vs centred hits read real impulse direction & lever arm about CoM;
+//            spin ramps over ~110-200 ms with HIT-FEEL-1 hull flash, sparks, and thruster puff;
+//            weak hits wobble without tumbling.
+//   2. Over: sim integrates end-over-end pitch around the ship's lateral axis with natural
+//            angular-momentum decay; tumbling hulls bowl pins into tumbles; faint motion trail
+//            only (no cartoon spin lines).
+//   3. Out:  recovery duration scales with residual spin & mass/braking authority (heavies slower);
+//            2-3 distinct opposing cold-gas RCS pulses arrest spin; nose snaps back toward heading
+//            with a small damped overshoot and settle before AI resumes.
+//   4. Determinism: identical sim ticks produce bit-identical trajectories with zero RNG.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+
+import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
+import {
+  HITSTUN_IMPULSE_EVENT,
+  measureHitLeverArm,
+  recordImpulseProvenance,
+  resolveHitstunLaw,
+} from '../src/combat/impulseKernel.js';
+import { createCombatKernel } from '../src/combat/kernel.js';
+import { createBus } from '../src/core/eventBus.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+import { isRecovering, readTumbleStatus } from '../src/combat/tumbleStatus.js';
+import {
+  overshootSettleCurve,
+  resolveRecoveryPulseState,
+  resolveTumbleKinematicsConfig,
+  resolveTumbleRecoveryDurationS,
+  tumbleStates,
+} from '../src/systems/tumbleStates.js';
+import { collisionConsequences } from '../src/systems/collisionConsequences.js';
+import {
+  resolveTumbleBodyLanguage,
+  resolveTumbleContinuousVfxPlan,
+} from '../src/render/masslinePresentation.js';
+import { updateShipPitchPresentation } from '../src/render/shipPitchPresentation.js';
+import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
+import { hullHitFlashBook } from '../src/render/hullHitFlash.js';
+import { vfx } from '../src/render/vfx.js';
+
+const DT = 1 / 60;
+
+function withTumbleFlags(fn) {
+  const prev = {
+    weaponImpulseConsequences: COMBAT_FLAGS.weaponImpulseConsequences,
+    tumbleFling: COMBAT_FLAGS.tumbleFling,
+  };
+  COMBAT_FLAGS.weaponImpulseConsequences = true;
+  COMBAT_FLAGS.tumbleFling = true;
+  try {
+    return fn();
+  } finally {
+    Object.assign(COMBAT_FLAGS, prev);
+  }
+}
+
+function makeShip(id, overrides = {}) {
+  return {
+    id,
+    type: 'ship',
+    alive: true,
+    team: id === 1 ? 0 : 1,
+    factionId: id === 1 ? 'faction_player' : 'faction_reach',
+    pos: { x: 0, z: 0 },
+    prevPos: { x: 0, z: 0 },
+    vel: { x: 0, z: 0 },
+    rot: 0,
+    angVel: 0,
+    radius: 14,
+    mass: 16,
+    maxSpeed: 105,
+    combatSpeed: 105,
+    driveId: 'drive_reaction_s',
+    hull: 400,
+    hullMax: 400,
+    armorHp: 0,
+    armorMax: 0,
+    armorFlat: 0,
+    shield: 0,
+    shieldMax: 0,
+    cap: 100,
+    capMax: 100,
+    capRegen: 5,
+    lastDamageT: -1e9,
+    bank: 0,
+    pitch: 0,
+    flags: {},
+    data: {
+      derived: { damageReductionMult: 1 },
+      combatProfileId: 'combat_profile_standard_ship',
+      intent: { fire: true, moveX: 1, moveZ: 0, boost: false, brake: false },
+    },
+    ...overrides,
+  };
+}
+
+function createSimHarness(ships) {
+  const player = makeShip(1, { isPlayer: true, mass: 33, driveId: 'drive_reaction_l', pos: { x: -200, z: 0 } });
+  const all = [player, ...ships];
+  const entities = new Map(all.map((e) => [e.id, e]));
+  const bus = createBus();
+  const helpers = { combatPhysics: { applyImpulse: () => true } };
+  const state = {
+    tick: 60,
+    simTime: 1.0,
+    mode: 'flight',
+    playerId: 1,
+    entities,
+    entityList: all,
+    combat: { beams: [], threatTables: new Map() },
+    meta: { seed: 47 },
+    settings: {
+      video: { motionReduce: false, flashReduce: false, quality: 'high' },
+      accessibility: { flashReduce: false },
+    },
+    content: {},
+  };
+  const kernel = createCombatKernel({ state, bus, helpers, registry: { get: () => null } });
+  const registry = { get: (name) => (name === 'combat' ? { kernel } : null) };
+  const tumble = Object.create(tumbleStates);
+  tumble.init({ state, bus, helpers, registry });
+  const collisions = Object.create(collisionConsequences);
+  collisions.init({ state, bus, helpers, registry });
+
+  function step(ticks = 1, integrateYaw = true) {
+    for (let i = 0; i < ticks; i++) {
+      state.tick += 1;
+      state.simTime = state.tick / 60;
+      kernel.prePhysics(DT);
+      tumble.update(DT, state);
+      if (integrateYaw) {
+        for (const e of ships) {
+          if (!e.alive) continue;
+          const cmd = consumePhysicsCommand(e);
+          const inertia = Math.max(1, e.mass * e.radius * 0.25);
+          if (cmd && Array.isArray(cmd.torqueImpulses)) {
+            for (const imp of cmd.torqueImpulses) e.angVel += (imp.y || 0) / inertia;
+          }
+          if (cmd && cmd.control && cmd.control.torque) {
+            e.angVel += ((cmd.control.torque.y || 0) / inertia) * DT;
+          }
+          // Token natural angular drag when free-tumbling.
+          e.angVel *= Math.exp(-0.05 * DT);
+          e.rot += e.angVel * DT;
+        }
+      }
+    }
+  }
+
+  return {
+    player,
+    ships,
+    state,
+    bus,
+    kernel,
+    tumble,
+    collisions,
+    step,
+    destroy() {
+      tumble.destroy();
+      collisions.destroy();
+    },
+  };
+}
+
+test('Phase 1 (In): lever arm separates glancing spin from centred shove', () => {
+  const hull = makeShip(2, { pos: { x: 0, z: 0 }, radius: 14 });
+  const impulse = { x: 1, z: 0 };
+
+  const centred = measureHitLeverArm(hull, impulse, { pos: { x: -14, z: 0 } });
+  const portGlance = measureHitLeverArm(hull, impulse, { pos: { x: -4, z: 12 } });
+  const starboardGlance = measureHitLeverArm(hull, impulse, { pos: { x: -4, z: -12 } });
+  const unmeasured = measureHitLeverArm(hull, impulse, null);
+
+  assert.equal(centred, 0, 'hit along the centreline has zero lever arm');
+  assert.ok(portGlance > 0.75, `glancing port hit yields high positive lever arm (${portGlance})`);
+  assert.ok(starboardGlance < -0.75, `glancing starboard hit yields opposite lever arm (${starboardGlance})`);
+  assert.equal(unmeasured, null, 'missing hit geometry stays distinguishable from centred 0');
+
+  const centredLaw = resolveHitstunLaw({
+    deltaV: 55, victimCruise: 105, attackerMass: 33, victimMass: 16, leverArm: centred,
+  });
+  const glancingLaw = resolveHitstunLaw({
+    deltaV: 55, victimCruise: 105, attackerMass: 33, victimMass: 16, leverArm: portGlance,
+  });
+
+  assert.ok(glancingLaw.entrySpin > centredLaw.entrySpin * 4,
+    `glancing hit spins hard (${glancingLaw.entrySpin}) while centred hit shoves (${centredLaw.entrySpin})`);
+  assert.ok(glancingLaw.flipSpin > centredLaw.flipSpin * 1.5,
+    `glancing hit also flips brisker (${glancingLaw.flipSpin} vs ${centredLaw.flipSpin})`);
+});
+
+test('Phase 1 (In): spin-up ramps over ~110-200 ms scaling by class, and entry triggers HIT-FEEL-1 flash + sparks + thruster puff', () => {
+  const waspCfg = resolveTumbleKinematicsConfig(makeShip(2, { mass: 16, driveId: 'drive_reaction_s' }));
+  const bruiserCfg = resolveTumbleKinematicsConfig(makeShip(3, { mass: 70, driveId: 'drive_gravimetric_m' }));
+  const atlasCfg = resolveTumbleKinematicsConfig(makeShip(4, { mass: 200, driveId: 'drive_reaction_l' }));
+
+  assert.ok(waspCfg.inDurationS >= 0.10 && waspCfg.inDurationS <= 0.14,
+    `Wasp spin-up sits around 110-135 ms (${waspCfg.inDurationS})`);
+  assert.ok(bruiserCfg.inDurationS > waspCfg.inDurationS && bruiserCfg.inDurationS <= 0.20,
+    `Bruiser ramps slower than Wasp (${bruiserCfg.inDurationS} vs ${waspCfg.inDurationS})`);
+  assert.ok(atlasCfg.inDurationS >= bruiserCfg.inDurationS && atlasCfg.inDurationS <= 0.21,
+    `Atlas ramps slowest within 200 ms (${atlasCfg.inDurationS})`);
+
+  withTumbleFlags(() => {
+    const victim = makeShip(2, { mass: 16, radius: 12, pos: { x: 0, z: 0 }, vel: { x: 75, z: 0 } });
+    const h = createSimHarness([victim]);
+    hullHitFlashBook.clear();
+
+    const vfxSystem = Object.create(vfx);
+    h.state.render = { scene: new THREE.Scene() };
+    vfxSystem.init({ state: h.state, bus: h.bus, helpers: {} });
+    let sparkStreaks = 0;
+    let puffSprites = 0;
+    const origTrail = vfxSystem._spawnProjectileTrailStreak;
+    const origSprite = vfxSystem._spawnSprite;
+    vfxSystem._spawnProjectileTrailStreak = function (...args) {
+      sparkStreaks++;
+      return origTrail.apply(this, args);
+    };
+    vfxSystem._spawnSprite = function (...args) {
+      puffSprites++;
+      return origSprite.apply(this, args);
+    };
+
+    try {
+      h.bus.emit(HITSTUN_IMPULSE_EVENT, {
+        source: 'gun', victimId: 2, attackerId: 1, attackerMass: 18, victimMass: 16,
+        deltaV: 58, dirX: -1, dirZ: 0, hitSide: 1, leverArm: 0.75, tick: h.state.tick,
+      });
+
+      assert.ok(hullHitFlashBook.level(2, h.state.simTime, false) > 0.4,
+        'entry jolt flashes the struck hull through HIT-FEEL-1');
+      assert.ok(sparkStreaks >= 4, `entry jolt spawns directional hit sparks (got ${sparkStreaks})`);
+      assert.ok(puffSprites >= 1, `entry jolt puffs failing aft thruster (got ${puffSprites})`);
+
+      h.step(1);
+      const statusStart = readTumbleStatus(h.state, victim);
+      assert.equal(statusStart.data.phase, 'in', 'first ticks are inside the spin-up ramp');
+      const spinAtTick1 = Math.abs(statusStart.data.pitchVel);
+
+      h.step(3);
+      const spinAtTick4 = Math.abs(readTumbleStatus(h.state, victim).data.pitchVel);
+      assert.ok(spinAtTick4 > spinAtTick1,
+        `spin ramps up across the first ~100-200 ms (${spinAtTick1.toFixed(2)} -> ${spinAtTick4.toFixed(2)})`);
+
+      h.step(8);
+      const statusOver = readTumbleStatus(h.state, victim);
+      assert.equal(statusOver.data.phase, 'over', 'after ramp duration, tumble coasts in phase "over"');
+    } finally {
+      vfxSystem.destroy?.();
+      h.destroy();
+    }
+  });
+});
+
+test('Phase 2 (Over): end-over-end angular momentum decays naturally and bowling-ball Bruiser tumbles a pin Wasp', () => {
+  withTumbleFlags(() => {
+    const bruiser = makeShip(2, {
+      mass: 70, radius: 20, combatSpeed: 112, maxSpeed: 112, driveId: 'drive_gravimetric_m',
+      pos: { x: 0, z: 0 }, vel: { x: 95, z: 0 }, hull: 400, hullMax: 400,
+    });
+    const waspPin = makeShip(3, {
+      mass: 16, radius: 12, combatSpeed: 105, maxSpeed: 105, driveId: 'drive_reaction_s',
+      pos: { x: 32, z: 6 }, vel: { x: 0, z: 0 }, hull: 1200, hullMax: 1200,
+    });
+    const h = createSimHarness([bruiser, waspPin]);
+    try {
+      // Player Mule rams/launches the Bruiser loose.
+      recordImpulseProvenance(bruiser, {
+        actorId: 1, weaponId: 'mod_ram_plate', tag: 'boost_ram', appliedTick: h.state.tick, magnitude: 4200,
+      });
+      h.bus.emit(HITSTUN_IMPULSE_EVENT, {
+        source: 'collision', victimId: bruiser.id, attackerId: 1, attackerMass: 33, victimMass: 70,
+        deltaV: 78, dirX: 1, dirZ: 0, hitSide: 1, leverArm: 0.65, tick: h.state.tick,
+      });
+      h.step(14); // Past spin-up ramp into 'over'
+      const earlyStatus = readTumbleStatus(h.state, bruiser);
+      assert.equal(earlyStatus.data.phase, 'over');
+      const earlyPitchVel = Math.abs(earlyStatus.data.pitchVel);
+      const earlyAngle = Math.abs(earlyStatus.data.pitchAngle);
+
+      h.step(30); // Half a second later: angular momentum carried & naturally slowing
+      const midStatus = readTumbleStatus(h.state, bruiser);
+      assert.ok(Math.abs(midStatus.data.pitchVel) < earlyPitchVel,
+        `angular momentum decays naturally (${earlyPitchVel.toFixed(2)} -> ${Math.abs(midStatus.data.pitchVel).toFixed(2)})`);
+      assert.ok(Math.abs(midStatus.data.pitchAngle) > earlyAngle + 1.0,
+        'end-over-end angle integrates forward monotonically around the lateral axis');
+
+      // Tumbling Bruiser strikes the stationary Wasp pin off-center (aId=2, bId=3, normal a->b = +x).
+      const consequences = [];
+      h.bus.on('combat:collisionConsequence', (p) => consequences.push(p));
+      h.bus.emit('physics:impact', {
+        consequenceKernelVersion: 1,
+        aId: bruiser.id,
+        bId: waspPin.id,
+        impulse: 16 * 15,
+        dp: 16 * 15,
+        tick: h.state.tick,
+        pos: { x: 20, z: 14 }, // glancing contact on Wasp's flank
+        normal: { x: 1, z: 0 },
+        preSolveClosingSpeed: 95,
+      });
+      h.step(2);
+
+      const pinConsequence = consequences.find((c) => c.targetId === waspPin.id);
+      assert.ok(pinConsequence, 'bowling-ball strike resolves consequence on the pin');
+      assert.equal(pinConsequence.projectileKnock, true, 'tumbling Bruiser hits with full projectile-hull transfer');
+      assert.ok(pinConsequence.impactDamage > 20, `pin takes real kinetic collision damage (${pinConsequence.impactDamage})`);
+      const pinTumble = readTumbleStatus(h.state, waspPin);
+      assert.ok(pinTumble, 'pin Wasp starts tumbling itself from the bowling-ball strike');
+      assert.ok(pinTumble.data.dirX > 0.9, 'pin knock direction matches the physical throw vector');
+      assert.ok(Number.isFinite(pinTumble.data.leverArm) && Math.abs(pinTumble.data.leverArm) > 0.4,
+        `glancing pin impact passes real lever arm (${pinTumble.data.leverArm})`);
+    } finally {
+      h.destroy();
+    }
+  });
+});
+
+test('Phase 3 (Out): recovery scales with spin & mass (heavies slower), damps in 2-3 opposing RCS pulses, overshoots and settles, then AI resumes', () => {
+  // Recovery duration ladder across ship classes & spin levels.
+  const wasp = makeShip(2, { mass: 16, driveId: 'drive_reaction_s' });
+  const corsair = makeShip(3, { mass: 32, driveId: 'drive_gravimetric_s' });
+  const bruiser = makeShip(4, { mass: 70, driveId: 'drive_gravimetric_m' });
+  const atlas = makeShip(5, { mass: 200, driveId: 'drive_reaction_l' });
+
+  const waspLow = resolveTumbleRecoveryDurationS(wasp, 1.0);
+  const waspHigh = resolveTumbleRecoveryDurationS(wasp, 4.5);
+  const corsairHigh = resolveTumbleRecoveryDurationS(corsair, 4.5);
+  const bruiserHigh = resolveTumbleRecoveryDurationS(bruiser, 4.5);
+  const atlasHigh = resolveTumbleRecoveryDurationS(atlas, 4.5);
+
+  assert.ok(waspHigh > waspLow, `higher spin takes longer to recover (${waspLow}s vs ${waspHigh}s)`);
+  assert.ok(corsairHigh > waspHigh, `Corsair recovers slower than Wasp (${corsairHigh}s vs ${waspHigh}s)`);
+  assert.ok(bruiserHigh > corsairHigh, `Bruiser recovers slower than Corsair (${bruiserHigh}s vs ${corsairHigh}s)`);
+  assert.ok(atlasHigh > bruiserHigh, `Atlas recovers slowest (${atlasHigh}s vs ${bruiserHigh}s)`);
+
+  // Verify overshoot settle curve shape: 0 -> crosses 1 -> overshoots (~1.11) -> settles to exact 1.0.
+  assert.equal(overshootSettleCurve(0), 0);
+  assert.ok(overshootSettleCurve(0.60) > 1.08 && overshootSettleCurve(0.60) < 1.18,
+    `nose/pitch snap overshoots gently (~1.11, got ${overshootSettleCurve(0.60)})`);
+  assert.equal(overshootSettleCurve(1), 1);
+
+  // Verify 3 distinct burn-coast pulses for high spin.
+  let pulseWindows = 0;
+  let inBurn = false;
+  for (let i = 0; i <= 100; i++) {
+    const p = resolveRecoveryPulseState((i / 100) * 0.68, 3);
+    if (p.pulseIntensity > 0.25 && !inBurn) {
+      inBurn = true;
+      pulseWindows++;
+    } else if (p.pulseIntensity <= 0.05) {
+      inBurn = false;
+    }
+  }
+  assert.equal(pulseWindows, 3, 'high-spin recovery fires 3 distinct opposing RCS pulses with gaps');
+
+  // Drive full in -> over -> out -> recovered lifecycle through sim + presentation + VFX!
+  withTumbleFlags(() => {
+    const ship = makeShip(2, { mass: 16, radius: 12, driveId: 'drive_reaction_s', vel: { x: 90, z: 0 } });
+    const h = createSimHarness([ship]);
+    const vfxSystem = Object.create(vfx);
+    h.state.render = { scene: new THREE.Scene() };
+    vfxSystem.init({ state: h.state, bus: h.bus, helpers: {} });
+    const micro = createShipMicroMotionTracker();
+    micro.bindEvents(h.bus);
+
+    let rcsFlashesDuringRecovery = 0;
+    let recoveredCount = 0;
+    h.bus.on('massline:recovered', () => { recoveredCount++; });
+    const origSprite = vfxSystem._spawnSprite;
+    vfxSystem._spawnSprite = function (...args) {
+      if (isRecovering(h.state, ship)) rcsFlashesDuringRecovery++;
+      return origSprite.apply(this, args);
+    };
+
+    try {
+      h.bus.emit(HITSTUN_IMPULSE_EVENT, {
+        source: 'collision', victimId: ship.id, attackerId: 1, attackerMass: 18, victimMass: 16,
+        deltaV: 42, dirX: -1, dirZ: 0.2, hitSide: 1, leverArm: 0.85, tick: h.state.tick,
+      });
+      // Advance through 'in' + 'over' into 'out' recovery.
+      let sawIn = false;
+      let sawOver = false;
+      let sawRecoverPulse = false;
+      let sawRecoverGap = false;
+      let sawOvershootTrim = false;
+      let maxAbsPitch = 0;
+
+      for (let t = 0; t < 260; t++) {
+        ship.data.intent = { fire: true, moveX: 1, moveZ: 0, boost: false, brake: false };
+        h.step(1);
+        updateShipPitchPresentation(h.state, DT, h.state.simTime);
+        vfxSystem._updateTumbleBodyLanguageVfx(DT);
+        const pres = ship.presentation && ship.presentation.tumble;
+        if (pres && pres.mode === 'tumbling') {
+          if (pres.tumblePhase === 'in') sawIn = true;
+          if (pres.tumblePhase === 'over') sawOver = true;
+          maxAbsPitch = Math.max(maxAbsPitch, Math.abs(ship.pitch));
+          assert.equal(pres.spinRibbon, 0, 'no cartoon spin lines in any frame');
+          assert.equal(pres.hullBlur, 0, 'no cartoon blur in any frame');
+        }
+        if (pres && pres.recovering) {
+          if (pres.pulseIntensity > 0.4) sawRecoverPulse = true;
+          if (pres.settlePhase === 0 && pres.pulseIntensity === 0) sawRecoverGap = true;
+          if (Math.abs(pres.recoverYawTrim) > 0.02) sawOvershootTrim = true;
+        }
+        if (recoveredCount > 0) break;
+      }
+
+      assert.equal(sawIn, true, 'observed phase 1 ("in") spin-up');
+      assert.equal(sawOver, true, 'observed phase 2 ("over") ballistic tumble');
+      assert.ok(maxAbsPitch > Math.PI, `completed an inverted end-over-end pose (${maxAbsPitch.toFixed(2)} rad)`);
+      assert.equal(sawRecoverPulse, true, 'observed opposing RCS burn pulses in phase 3 ("out")');
+      assert.equal(sawRecoverGap, true, 'observed distinct coast gaps between RCS pulses');
+      assert.equal(sawOvershootTrim, true, 'observed nose snap-back overshoot and settle');
+      assert.ok(rcsFlashesDuringRecovery >= 4, `opposing cold-gas RCS bursts rendered (${rcsFlashesDuringRecovery})`);
+      assert.equal(recoveredCount, 1, 'recovery completed and emitted massline:recovered');
+
+      // AI resumes full authority on next tick.
+      ship.data.intent = { fire: true, moveX: 1, moveZ: 0, boost: false, brake: false };
+      h.step(1);
+      assert.equal(ship.data.intent.fire, true, 'AI guns resume after recovery');
+      assert.equal(ship.data.intent.moveX, 1, 'AI thrust resumes at full authority after recovery');
+    } finally {
+      micro.unbindEvents();
+      vfxSystem.destroy?.();
+      h.destroy();
+    }
+  });
+});
+
+test('Determinism: repeated runs from identical inputs produce bit-identical tumble and recovery trajectories', () => {
+  function runTrace() {
+    return withTumbleFlags(() => {
+      const ship = makeShip(2, { mass: 70, radius: 20, combatSpeed: 112, driveId: 'drive_gravimetric_m' });
+      const h = createSimHarness([ship]);
+      const trace = [];
+      try {
+        h.bus.emit(HITSTUN_IMPULSE_EVENT, {
+          source: 'collision', victimId: 2, attackerId: 1, attackerMass: 33, victimMass: 70,
+          deltaV: 82, dirX: -0.8, dirZ: 0.6, hitSide: -1, leverArm: -0.7, tick: h.state.tick,
+        });
+        for (let i = 0; i < 200; i++) {
+          h.step(1);
+          updateShipPitchPresentation(h.state, DT, h.state.simTime);
+          if (i % 10 === 0) {
+            trace.push([
+              ship.pitch,
+              ship.bank,
+              ship.rot,
+              ship.angVel,
+              ship.presentation?.tumble?.tumblePhase,
+              ship.presentation?.tumble?.pulseIntensity,
+              ship.presentation?.tumble?.recoverYawTrim,
+            ]);
+          }
+        }
+      } finally {
+        h.destroy();
+      }
+      return trace;
+    });
+  }
+
+  const runA = runTrace();
+  const runB = runTrace();
+  assert.deepEqual(runA, runB, 'sim-owned tumble kinematics and presentation pose are strictly deterministic');
+});

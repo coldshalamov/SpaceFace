@@ -50,21 +50,15 @@ test('a tumble is a deterministic end-over-end flip around the horizontal axis o
     simTime: 2.4, elapsedS: 2.4, remainS: 0.4,
   }));
   assert.ok(later.visualSpinRate < forward.visualSpinRate,
-    'the presented spin rate bleeds down as the tumble runs out');
-
-  const stillFast = resolveTumbleBodyLanguage(tumbleInput({
-    simTime: 2.4, elapsedS: 2.4, remainS: 0.4, startSpeed: 100, velX: 95, velZ: 0,
-  }));
-  const slowed = resolveTumbleBodyLanguage(tumbleInput({
-    simTime: 2.4, elapsedS: 2.4, remainS: 0.4, startSpeed: 100, velX: 25, velZ: 0,
-  }));
-  assert.ok(slowed.visualSpinRate < stillFast.visualSpinRate,
-    'the presented spin also bleeds with measured inertia speed, not time alone');
+    'angular momentum carried by the body slows naturally over the tumble');
+  assert.ok(Math.abs(later.pitch) > Math.abs(forward.pitch),
+    'monotonic integration never reverses the flip angle as spin decays');
 
   const sideways = resolveTumbleBodyLanguage(tumbleInput({ dirX: 0, dirZ: 1 }));
-  assert.equal(sideways.flipAxis, 'roll');
-  assert.ok(Math.abs(sideways.bank) > Math.PI,
-    'a sideways knock rolls the hull through inverted poses');
+  assert.ok(Math.abs(sideways.pitch) > Math.PI,
+    'a sideways knock still tumbles end over end around the ship lateral axis');
+  assert.ok(Math.abs(sideways.bank) > Math.abs(forward.bank) * 2,
+    'a sideways knock adds real coupled roll away from the blow');
 });
 
 test('the ship pitch pose path reuses the tumble presentation record across frames', () => {

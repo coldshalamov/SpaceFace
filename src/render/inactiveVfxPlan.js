@@ -6,10 +6,15 @@ export const INACTIVE_TUMBLE_VFX_PLAN = Object.freeze({
   thrash: 0,
   ribbon: 0,
   hullBlur: 0,
+  motionTrail: 0,
   spawnThrash: false,
   spawnRibbon: false,
   spawnHullBlur: false,
+  spawnMotionTrail: false,
   thrashCadenceHz: 0,
+  pulseIndex: -1,
+  recovering: false,
+  tumblePhase: 'idle',
 });
 
 export function tumbleVfxLooksActive(tumble, thrownTrail) {

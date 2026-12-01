@@ -342,15 +342,35 @@ export function resolveHitstunLaw(input = {}) {
       shoveBeatS = beatS;
     }
   }
-  const entrySpin = durationS > 0
+  const rawSpin = durationS > 0
     ? clamp(HITSTUN_LAW.spinPerExcessU * (u - HITSTUN_LAW.uFloor), HITSTUN_LAW.spinMin, HITSTUN_LAW.spinMax)
+    : 0;
+  // TUMBLE-ANIM-1: a real lever arm separates glancing hits (high torque about CoM -> brisk spin)
+  // from centred hits (line of action through CoM -> straight shove with low yaw twist and a
+  // slower, heavier end-over-end turnover). Unmeasured callers (leverArm null/undefined) keep
+  // the raw spin unchanged.
+  const hasLeverArm = Number.isFinite(input.leverArm);
+  const leverArm = hasLeverArm ? clamp(input.leverArm, -1, 1) : null;
+  const armAbs = hasLeverArm ? Math.abs(leverArm) : 0;
+  const entrySpin = durationS > 0
+    ? (hasLeverArm
+      ? clamp(rawSpin * (0.15 + 0.95 * Math.pow(armAbs, 0.85)), 0, HITSTUN_LAW.spinMax)
+      : rawSpin)
+    : 0;
+  const flipSpin = durationS > 0
+    ? (hasLeverArm
+      ? clamp(rawSpin * (0.58 + 0.62 * armAbs), HITSTUN_LAW.spinMin, HITSTUN_LAW.spinMax * 1.25)
+      : rawSpin)
     : 0;
   // SFQ-B036 — a stabilizing ship shrugs sub-shove grazes instead of re-tumbling: the
   // recovery window is its own beat, not an opening for a light follow-up.
   const chainCount = nonNegativeInteger(input.chainCount);
   const recovering = input.recovering === true;
   if (recovering && durationS > 0 && u < HITSTUN_CHAIN_LAW.recoveryReentryMinU) {
-    return Object.freeze({ k, mF, u, durationS: 0, entrySpin: 0, shoveBeatS: 0, worldBody });
+    return Object.freeze({
+      k, mF, u, durationS: 0, entrySpin: 0, shoveBeatS: 0, worldBody,
+      ...(hasLeverArm ? { flipSpin: 0, leverArm } : {}),
+    });
   }
   // SFQ-B036 — chained hits keep 0.65^n of the duration. Tick-quantized like the base law
   // so stacked receipts land on the same clock. First hits are bit-identical to before
@@ -359,9 +379,38 @@ export function resolveHitstunLaw(input = {}) {
     durationS = Math.ceil(durationS * Math.pow(HITSTUN_CHAIN_LAW.decayPerChain, chainCount) * 60 - 1e-12) / 60;
   }
   if (chainCount > 0 || recovering) {
-    return Object.freeze({ k, mF, u, durationS, entrySpin, shoveBeatS, worldBody, chainCount });
+    return Object.freeze({
+      k, mF, u, durationS, entrySpin, shoveBeatS, worldBody, chainCount,
+      ...(hasLeverArm ? { flipSpin, leverArm } : {}),
+    });
   }
-  return Object.freeze({ k, mF, u, durationS, entrySpin, shoveBeatS, worldBody });
+  return Object.freeze({
+    k, mF, u, durationS, entrySpin, shoveBeatS, worldBody,
+    ...(hasLeverArm ? { flipSpin, leverArm } : {}),
+  });
+}
+
+/**
+ * Signed dimensionless lever arm in [-1, 1] for an impulse delivered at `hit.pos` about
+ * `target`'s centre of mass: `(r x J_hat)_y / R`.
+ *
+ * Returns `null` when no contact position is available so callers can distinguish an
+ * explicitly centred hit (~0, shove) from an unmeasured impulse.
+ */
+export function measureHitLeverArm(target, impulse, hit) {
+  const ix = finite(impulse && (impulse.x != null ? impulse.x : impulse.dirX));
+  const iz = finite(impulse && (impulse.z != null ? impulse.z : impulse.dirZ));
+  const mag = Math.hypot(ix, iz);
+  if (!(mag > 1e-9) || !hit || !hit.pos || !target || !target.pos) return null;
+  const hx = Number(hit.pos.x);
+  const hz = Number(hit.pos.z);
+  const tx = Number(target.pos.x);
+  const tz = Number(target.pos.z);
+  if (!Number.isFinite(hx) || !Number.isFinite(hz) || !Number.isFinite(tx) || !Number.isFinite(tz)) return null;
+  const rx = hx - tx;
+  const rz = hz - tz;
+  const radius = Math.max(2, positive(target.radius, 12));
+  return clamp((rz * (ix / mag) - rx * (iz / mag)) / radius, -1, 1);
 }
 
 export function signedHitSide(target, impulse, hit, fallbackId) {
@@ -390,6 +439,7 @@ export function publishHitstunImpulse(bus, payload = {}) {
   const dirX = finite(payload.dirX);
   const dirZ = finite(payload.dirZ);
   const length = Math.hypot(dirX, dirZ);
+  const leverArm = Number.isFinite(payload.leverArm) ? clamp(payload.leverArm, -1, 1) : null;
   bus.emit(HITSTUN_IMPULSE_EVENT, Object.freeze({
     schemaVersion: 1,
     source: stableTag(payload.source) || 'unknown',
@@ -401,6 +451,7 @@ export function publishHitstunImpulse(bus, payload = {}) {
     dirX: length > 1e-9 ? dirX / length : 0,
     dirZ: length > 1e-9 ? dirZ / length : 0,
     hitSide: payload.hitSide === -1 ? -1 : 1,
+    leverArm,
     worldBody: payload.worldBody === true,
     provenance: payload.provenance && typeof payload.provenance === 'object' ? payload.provenance : null,
     tick: nonNegativeInteger(payload.tick),

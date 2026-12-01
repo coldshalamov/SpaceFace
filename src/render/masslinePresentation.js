@@ -57,8 +57,19 @@ export function readControlLossPresentation(state, entity, out = null) {
   result.dirX = tumbling && data ? finite(data.dirX, NaN) : NaN;
   result.dirZ = tumbling && data ? finite(data.dirZ, NaN) : NaN;
   result.hitSide = tumbling && data ? finite(data.hitSide, 1) : 1;
+  result.leverArm = tumbling && data && Number.isFinite(data.leverArm) ? data.leverArm : null;
   result.startRot = tumbling && data ? finite(data.startRot, NaN) : NaN;
   result.startSpeed = tumbling && data ? finite(data.startSpeed, NaN) : NaN;
+  // TUMBLE-ANIM-1: carry sim-owned integrated tumble kinematics straight through to pose resolvers.
+  result.phase = tumbling && data && typeof data.phase === 'string' ? data.phase : null;
+  result.inDurationS = tumbling && data && Number.isFinite(data.inDurationS) ? data.inDurationS : NaN;
+  result.flipSpin = tumbling && data && Number.isFinite(data.flipSpin) ? Math.abs(data.flipSpin) : spin;
+  result.tumbleDrag = tumbling && data && Number.isFinite(data.tumbleDrag) ? data.tumbleDrag : NaN;
+  result.pitchAngle = tumbling && data && Number.isFinite(data.pitchAngle) ? data.pitchAngle : NaN;
+  result.rollAngle = tumbling && data && Number.isFinite(data.rollAngle) ? data.rollAngle : NaN;
+  result.pitchVel = tumbling && data && Number.isFinite(data.pitchVel) ? data.pitchVel : NaN;
+  result.rollVel = tumbling && data && Number.isFinite(data.rollVel) ? data.rollVel : NaN;
+  result.updatedAt = tumbling && data && Number.isFinite(data.updatedAt) ? data.updatedAt : NaN;
   return result;
 }
 
@@ -77,8 +88,18 @@ function writeIdleControlLossPresentation(result) {
   result.dirX = NaN;
   result.dirZ = NaN;
   result.hitSide = 1;
+  result.leverArm = null;
   result.startRot = NaN;
   result.startSpeed = NaN;
+  result.phase = null;
+  result.inDurationS = NaN;
+  result.flipSpin = 0;
+  result.tumbleDrag = NaN;
+  result.pitchAngle = NaN;
+  result.rollAngle = NaN;
+  result.pitchVel = NaN;
+  result.rollVel = NaN;
+  result.updatedAt = NaN;
   return result;
 }
 
@@ -163,21 +184,51 @@ function clearThrownBodyTrailPlan(plan) {
 }
 
 /**
- * Sustained hull pose + thrash/dead-drive intent while control is lost.
+ * Sustained hull pose + control-loss intent while tumbling or drifting.
  * bank/pitch are the existing cosmetic axes applied to hull.rotation.x / .z.
  *
- * TUMBLE-READ-1: this is one continuous end-over-end rotation, not a bounded
- * decorative wobble. The horizontal rotation axis is chosen from the inertia
- * direction recorded by the sim; the rate comes from entry spin and bleeds down
- * over the tumble. Everything is a pure function of sim-time inputs.
+ * TUMBLE-ANIM-1: three-phase physical tumble (in -> over -> out). The sim owns
+ * integrated end-over-end kinematics (pitch around the ship's lateral axis +
+ * coupled roll from lateral/glancing hits) with a ~110-200 ms entry spin-up and
+ * natural angular-momentum decay. Presentation extrapolates smoothly between
+ * sim ticks; no cartoon spin lines or pink blur blobs.
  */
-const TUMBLE_ENTRY_SNAP_S = 0.055;
-const TUMBLE_SPIN_BLEED = 0.42;
+const TUMBLE_ENTRY_TAU_S = 0.065;
+const TUMBLE_FALLBACK_DRAG = 0.26;
 const TUMBLE_TWO_PI = Math.PI * 2;
+const TUMBLE_RECOVER_ARREST_FRAC = 0.68;
 
-function smooth01(x) {
-  const t = clamp01(x);
-  return t * t * (3 - 2 * t);
+function overshootSettle(s) {
+  const t = clamp01(s);
+  const rem = 1 - t;
+  return 1 - rem * rem * Math.cos(1.25 * Math.PI * t);
+}
+
+function recoverPulseEnvelope(progress, pulseCount = 2, arrestFrac = TUMBLE_RECOVER_ARREST_FRAC) {
+  const u = clamp01(progress);
+  const count = Math.max(2, Math.min(3, Math.trunc(finite(pulseCount, 2))));
+  const split = Math.max(0.45, Math.min(0.85, finite(arrestFrac, TUMBLE_RECOVER_ARREST_FRAC)));
+  if (u < split) {
+    const slot = (u / split) * count;
+    const pulseIndex = Math.min(count - 1, Math.floor(slot));
+    const local = slot - pulseIndex;
+    let pulseIntensity = 0;
+    if (local >= 0.08 && local <= 0.66) {
+      pulseIntensity = Math.pow(Math.sin(Math.PI * (local - 0.08) / 0.58), 0.7);
+    }
+    return { subPhase: 'arrest', pulseIndex, pulseIntensity, settleU: 0 };
+  }
+  const settleU = clamp01((u - split) / Math.max(1e-4, 1 - split));
+  let pulseIntensity = 0;
+  if (settleU >= 0.46 && settleU <= 0.72) {
+    pulseIntensity = 0.58 * Math.sin(Math.PI * (settleU - 0.46) / 0.26);
+  }
+  return {
+    subPhase: 'settle',
+    pulseIndex: pulseIntensity > 0 ? count : -1,
+    pulseIntensity,
+    settleU,
+  };
 }
 
 function writeIdleTumbleBodyLanguage(input, out, mode, cause, attackerId, playerCaused, motionReduce) {
@@ -193,11 +244,21 @@ function writeIdleTumbleBodyLanguage(input, out, mode, cause, attackerId, player
   out.spinRibbon = 0;
   out.muzzleScatter = 0;
   out.hullBlur = 0;
+  out.motionTrail = 0;
   out.thrashCadenceHz = 0;
   out.flipAxis = 'pitch';
   out.flipAngle = 0;
+  out.flipVel = 0;
+  out.rollVel = 0;
   out.visualSpinRate = 0;
   out.recovering = false;
+  out.tumblePhase = 'idle';
+  out.pulseIndex = -1;
+  out.pulseIntensity = 0;
+  out.settlePhase = 0;
+  out.recoverYawTrim = 0;
+  out.flipSign = 1;
+  out.yawSign = 1;
   return out;
 }
 
@@ -212,82 +273,129 @@ export function resolveTumbleBodyLanguage(input = {}, out = {}) {
   const simTime = finite(input.simTime, 0);
   const elapsedS = Math.max(0, finite(input.elapsedS, 0));
   const remainS = Math.max(0, finite(input.remainS, 0));
-  const spinAuth = Math.max(Math.abs(angVel), Math.abs(finite(input.spin, 0)));
   const motionReduce = !!input.motionReduce;
 
   if (mode === 'idle' || motionReduce) {
     return writeIdleTumbleBodyLanguage(input, out, mode, cause, attackerId, playerCaused, motionReduce);
   }
 
-  const spinNorm = clamp01(spinAuth / 4.5);
+  const currentSpeed = Math.hypot(finite(input.velX, 0), finite(input.velZ, 0));
+  const phaseBias = finite(input.phaseBias, 0);
+  const hasSimKinematics = mode === 'tumbling'
+    && Number.isFinite(input.pitchAngle)
+    && Number.isFinite(input.rollAngle);
+
+  let pitch;
+  let bank;
+  let pitchVel;
+  let rollVel;
+  let visualSpinRate;
+  let tumblePhase;
+  let flipAxis;
+  let deadThruster;
+
+  if (hasSimKinematics) {
+    pitchVel = finite(input.pitchVel, 0);
+    rollVel = finite(input.rollVel, 0);
+    const updatedAt = finite(input.updatedAt, simTime);
+    const subDt = Math.max(0, Math.min(0.04, simTime - updatedAt));
+    pitch = input.pitchAngle + pitchVel * subDt;
+    bank = input.rollAngle + rollVel * subDt;
+    visualSpinRate = Math.hypot(pitchVel, rollVel);
+    const inDur = Math.max(0.08, finite(input.inDurationS, 0.14));
+    tumblePhase = input.phase === 'in' || elapsedS < inDur ? 'in' : 'over';
+    flipAxis = Math.abs(pitchVel) >= Math.abs(rollVel) * 0.85 ? 'pitch' : 'roll';
+    if (tumblePhase === 'in') {
+      const sputter = Math.sin(simTime * 55 + phaseBias) > 0.35 ? -0.25 : 0;
+      deadThruster = clamp01(0.65 + (elapsedS / inDur) * 0.35 + sputter);
+    } else {
+      deadThruster = 1;
+    }
+  } else {
+    // Pure analytical fallback when called directly without sim-integrated angles
+    // (legacy saves or standalone pose tests): smooth ~140 ms spin-up + natural
+    // exponential angular-momentum decay (strictly monotonic integral, never reverses).
+    const spinBase = Math.max(
+      Math.abs(finite(input.flipSpin, 0)),
+      Math.abs(finite(input.spin, 0)),
+      Math.abs(angVel),
+    );
+    const drag = Math.max(0.08, finite(input.tumbleDrag, TUMBLE_FALLBACK_DRAG));
+    const invTau = 1 / TUMBLE_ENTRY_TAU_S;
+    const rate = spinBase * (1 - Math.exp(-elapsedS * invTau)) * Math.exp(-drag * elapsedS);
+    const angle = spinBase * (
+      (1 - Math.exp(-drag * elapsedS)) / drag
+      - (1 - Math.exp(-(drag + invTau) * elapsedS)) / (drag + invTau)
+    );
+    let dx = finite(input.dirX, NaN);
+    let dz = finite(input.dirZ, NaN);
+    let len = Math.hypot(dx, dz);
+    if (!(len > 1e-5)) {
+      dx = finite(input.velX, 0);
+      dz = finite(input.velZ, 0);
+      len = Math.hypot(dx, dz);
+    }
+    if (!(len > 1e-5)) {
+      dx = 1;
+      dz = 0;
+      len = 1;
+    }
+    dx /= len;
+    dz /= len;
+    const rot = finite(input.rot, 0);
+    const cosR = Math.cos(rot);
+    const sinR = Math.sin(rot);
+    const localFwd = dx * cosR + dz * sinR;
+    const localLat = -dx * sinR + dz * cosR;
+    const hitSide = finite(input.hitSide, 1) < 0 ? -1 : 1;
+    const armAbs = Number.isFinite(input.leverArm) ? clamp01(Math.abs(input.leverArm)) : 0.45;
+    const pitchDir = Math.abs(localFwd) > 0.15 ? (localFwd < 0 ? 1 : -1) : hitSide;
+    const pitchWeight = 0.72 + 0.28 * Math.abs(localFwd);
+    const rollDir = Math.abs(localLat) > 0.15 ? (localLat > 0 ? 1 : -1) : hitSide;
+    // Continuous roll comes from lateral impulse (broadside/diagonal shove), not a pure fore/aft
+    // strike; a subtle precession wobble keeps pure end-over-end flips alive in 3D.
+    const rollWeight = Math.min(0.65, Math.abs(localLat) * (0.45 + 0.25 * armAbs));
+
+    if (mode === 'drifting') {
+      const driftAngle = Math.sin(simTime * 1.4 + phaseBias) * 0.18;
+      pitch = driftAngle;
+      bank = Math.cos(simTime * 1.1 + phaseBias) * 0.14;
+      pitchVel = 0;
+      rollVel = 0;
+      visualSpinRate = Math.abs(angVel);
+      tumblePhase = 'over';
+      flipAxis = 'pitch';
+      deadThruster = 1;
+    } else {
+      const rampWobble = elapsedS > 0 ? 1 - Math.exp(-elapsedS / TUMBLE_ENTRY_TAU_S) : 0;
+      const precessionAmp = (0.045 + clamp01(spinBase / 4.5) * 0.04) * rampWobble;
+      const precession = Math.sin(simTime * (2.2 + spinBase * 0.85) + phaseBias) * precessionAmp;
+      pitch = pitchDir * angle * pitchWeight;
+      bank = rollDir * angle * rollWeight + precession;
+      pitchVel = pitchDir * rate * pitchWeight;
+      rollVel = rollDir * rate * rollWeight;
+      visualSpinRate = Math.hypot(pitchVel, rollVel);
+      const inDur = Math.max(0.08, finite(input.inDurationS, 0.14));
+      tumblePhase = elapsedS < inDur ? 'in' : 'over';
+      flipAxis = Math.abs(pitchWeight) >= Math.abs(rollWeight) * 0.85 ? 'pitch' : 'roll';
+      deadThruster = tumblePhase === 'in'
+        ? clamp01(0.65 + (elapsedS / inDur) * 0.35)
+        : 1;
+    }
+  }
+
+  const spinNorm = clamp01(Math.max(visualSpinRate, Math.abs(angVel)) / 4.5);
   const durationS = Math.max(0.001, elapsedS + remainS);
   const timeProgress = mode === 'tumbling' ? clamp01(elapsedS / durationS) : 0.75;
-  const startSpeed = Math.max(0, finite(input.startSpeed, 0));
-  const currentSpeed = Math.hypot(finite(input.velX, 0), finite(input.velZ, 0));
-  const speedLoss = startSpeed > 1 ? clamp01(1 - currentSpeed / startSpeed) : timeProgress;
-  const progress = clamp01(timeProgress * 0.65 + speedLoss * 0.35);
-  const life = 1 - progress;
-  const snapTau = TUMBLE_ENTRY_SNAP_S;
-  const snapRate = elapsedS > 0 ? 1 - Math.exp(-elapsedS / snapTau) : 0;
-  const rampedAge = Math.max(0, elapsedS - snapTau * (1 - Math.exp(-elapsedS / snapTau)));
-  const rateFactor = Math.max(0.18, 1 - TUMBLE_SPIN_BLEED * progress);
-  const integratedBleed = Math.max(0.2, 1 - TUMBLE_SPIN_BLEED * 0.5 * progress);
-  const spinAngle = spinAuth * rampedAge * integratedBleed;
-  const visualSpinRate = spinAuth * snapRate * rateFactor;
-
-  let dx = finite(input.dirX, NaN);
-  let dz = finite(input.dirZ, NaN);
-  let len = Math.hypot(dx, dz);
-  if (!(len > 1e-5)) {
-    dx = finite(input.velX, 0);
-    dz = finite(input.velZ, 0);
-    len = Math.hypot(dx, dz);
-  }
-  if (!(len > 1e-5)) {
-    dx = 1;
-    dz = 0;
-    len = 1;
-  }
-  dx /= len;
-  dz /= len;
-  const rot = finite(input.rot, 0);
-  const cosR = Math.cos(rot);
-  const sinR = Math.sin(rot);
-  const forward = dx * cosR + dz * sinR;
-  const lateral = -dx * sinR + dz * cosR;
-  const flipAxis = Math.abs(forward) >= Math.abs(lateral) ? 'pitch' : 'roll';
-  const axisSign = flipAxis === 'pitch'
-    ? (forward < 0 ? -1 : 1)
-    : (lateral < 0 ? -1 : 1);
-  const hitSide = finite(input.hitSide, 1) < 0 ? -1 : 1;
-  const flipAngle = hitSide * axisSign * spinAngle;
-
-  const wobblePhase = simTime * (2.2 + spinAuth * 0.85) + finite(input.phaseBias, 0);
-  const wobbleAmp = (0.045 + spinNorm * 0.055) * (0.45 + life * 0.55) * (0.15 + snapRate * 0.85);
-  const wobbleA = Math.sin(wobblePhase) * wobbleAmp;
-  const wobbleB = Math.cos(wobblePhase * 0.83) * wobbleAmp * 0.55;
-  let bank;
-  let pitch;
-  if (flipAxis === 'pitch') {
-    pitch = flipAngle + wobbleB;
-    bank = wobbleA;
-  } else {
-    bank = flipAngle + wobbleA;
-    pitch = wobbleB;
-  }
-
-  const exitFight = smooth01((progress - 0.62) / 0.38);
-  const sputter = progress < 0.22 && Math.sin(simTime * 39 + finite(input.phaseBias, 0)) > 0.25 ? 1 : 0;
-  const thrashLife = clamp01(exitFight * (0.42 + spinNorm * 0.58) + sputter * 0.16);
+  const life = 1 - timeProgress;
   const poseIntensity = mode === 'tumbling'
-    ? clamp01(0.42 + spinNorm * 0.58) * (0.65 + life * 0.35)
+    ? clamp01(0.45 + spinNorm * 0.55) * (0.65 + life * 0.35)
     : clamp01(0.18 + spinNorm * 0.35);
-  const deadThruster = mode === 'drifting' ? 1 : clamp01(1 - exitFight * 0.72);
-  const rcsThrash = mode === 'tumbling' ? thrashLife : thrashLife * 0.4;
-  const spinRibbon = mode === 'tumbling' ? clamp01(spinNorm * 0.9 + rateFactor * 0.25) : spinNorm * 0.25;
+  // While control is lost (in + over), the helm is dead: opposing RCS thrusters fire in
+  // phase 3 (out/recovery), never as random noise during free tumble.
+  const rcsThrash = 0;
+  const motionTrail = mode === 'tumbling' ? clamp01((currentSpeed - 26) / 140) : 0;
   const muzzleScatter = mode === 'tumbling' ? clamp01(0.4 + spinNorm * 0.6) : 0.15 * spinNorm;
-  const hullBlur = mode === 'tumbling' ? clamp01(spinNorm * 0.75) : spinNorm * 0.2;
-  const thrashCadenceHz = rcsThrash > 0.08 ? (5 + rcsThrash * 12) : 0;
 
   out.mode = mode;
   out.cause = cause;
@@ -298,25 +406,35 @@ export function resolveTumbleBodyLanguage(input = {}, out = {}) {
   out.poseIntensity = poseIntensity;
   out.rcsThrash = rcsThrash;
   out.deadThruster = deadThruster;
-  out.spinRibbon = spinRibbon;
+  out.spinRibbon = 0;
   out.muzzleScatter = muzzleScatter;
-  out.hullBlur = hullBlur;
-  out.thrashCadenceHz = thrashCadenceHz;
+  out.hullBlur = 0;
+  out.motionTrail = motionTrail;
+  out.thrashCadenceHz = 0;
   out.flipAxis = flipAxis;
-  out.flipAngle = flipAngle;
+  out.flipAngle = pitch;
+  out.flipVel = pitchVel;
+  out.rollVel = rollVel;
   out.visualSpinRate = visualSpinRate;
   out.recovering = false;
+  out.tumblePhase = tumblePhase;
+  out.pulseIndex = -1;
+  out.pulseIntensity = 0;
+  out.settlePhase = 0;
+  out.recoverYawTrim = 0;
+  out.flipSign = pitchVel < 0 ? -1 : 1;
+  out.yawSign = angVel < 0 ? -1 : (finite(input.hitSide, 1) < 0 ? -1 : 1);
   return out;
 }
 
 /**
  * Continuous VFX spawn plan from presentation.tumble intent.
- * Consumers (vfx._updateTumbleBodyLanguageVfx) must honor these flags — especially hullBlur.
+ * TUMBLE-ANIM-1: no cartoon spin lines or pink blur blobs — only opposing cold-gas RCS
+ * bursts during recovery pulses and a faint translational motion trail while flying loose.
  */
 export function resolveTumbleContinuousVfxPlan(tumble = {}) {
   const thrash = Math.max(0, finite(tumble.rcsThrash, 0));
-  const ribbon = Math.max(0, finite(tumble.spinRibbon, 0));
-  const hullBlur = Math.max(0, finite(tumble.hullBlur, 0));
+  const motionTrail = Math.max(0, finite(tumble.motionTrail, 0));
   const recovering = !!tumble.recovering;
   const mode = tumble.mode || 'idle';
   const active = mode === 'tumbling' || mode === 'drifting' || recovering;
@@ -324,47 +442,169 @@ export function resolveTumbleContinuousVfxPlan(tumble = {}) {
   return {
     active,
     thrash,
-    ribbon,
-    hullBlur,
-    spawnThrash: thrash > 0.08,
-    spawnRibbon: ribbon > 0.15,
-    spawnHullBlur: hullBlur > 0.12,
-    thrashCadenceHz: Math.max(0, finite(tumble.thrashCadenceHz, thrash > 0.08 ? 8 : 0)),
+    ribbon: 0,
+    hullBlur: 0,
+    motionTrail,
+    spawnThrash: recovering && thrash > 0.2,
+    spawnRibbon: false,
+    spawnHullBlur: false,
+    spawnMotionTrail: mode === 'tumbling' && !recovering && motionTrail > 0.08,
+    thrashCadenceHz: recovering && thrash > 0.2 ? (10 + thrash * 8) : 0,
+    pulseIndex: Number.isFinite(tumble.pulseIndex) ? tumble.pulseIndex : -1,
+    recovering,
+    tumblePhase: typeof tumble.tumblePhase === 'string' ? tumble.tumblePhase : (recovering ? 'out' : 'over'),
   };
 }
 
-/** Brief settle after tumble end — damp the residual flip toward the nearest level pose. */
+/** Nearest level angle equivalent to `to` without unwinding completed 2*pi turns. */
 function nearestLevelEquivalent(from, to) {
   return to + Math.round((from - to) / TUMBLE_TWO_PI) * TUMBLE_TWO_PI;
 }
 
+/**
+ * Phase 3 (out): pilot fighting back.
+ * Sub-beat 3a arrests residual spin in 2-3 distinct opposing RCS thruster pulses.
+ * Sub-beat 3b snaps the hull upright and noses back toward heading with a small damped
+ * overshoot and settle before full AI flight resumes.
+ */
 export function resolveTumbleRecoverPose(input = {}, out = {}) {
   const age = Math.max(0, finite(input.ageS, 0));
-  const windowS = Math.max(0.05, finite(input.windowS, 0.35));
+  const windowS = Math.max(0.05, finite(input.windowS, 0.75));
   const t = clamp01(age / windowS);
-  const ease = t * t * (3 - 2 * t);
-  const fromBank = finite(input.fromBank, 0);
-  const fromPitch = finite(input.fromPitch, 0);
   const flightBank = finite(input.flightBank, 0);
   const flightPitch = finite(input.flightPitch, 0);
-  const toBank = nearestLevelEquivalent(fromBank, flightBank);
-  const toPitch = nearestLevelEquivalent(fromPitch, flightPitch);
-  const fight = Math.sin(Math.PI * t);
+  const motionReduce = !!input.motionReduce;
+  const hasSimRecover = Number.isFinite(input.simPitchAngle) && Number.isFinite(input.simRollAngle);
+
+  let bank;
+  let pitch;
+  let flipVel;
+  let rollVel;
+  let pulseIndex;
+  let pulseIntensity;
+  let settlePhase;
+  let recoverYawTrim;
+  let flipSign;
+  let yawSign;
+
+  if (motionReduce) {
+    bank = flightBank;
+    pitch = flightPitch;
+    flipVel = 0;
+    rollVel = 0;
+    const p = recoverPulseEnvelope(t, input.pulseCount, input.arrestFrac);
+    pulseIndex = p.pulseIndex;
+    pulseIntensity = p.pulseIntensity;
+    settlePhase = p.settleU;
+    recoverYawTrim = 0;
+    flipSign = finite(input.flipSign, 1) < 0 ? -1 : 1;
+    yawSign = finite(input.yawSign, 1) < 0 ? -1 : 1;
+  } else if (hasSimRecover) {
+    const simTime = finite(input.simTime, age);
+    const updatedAt = finite(input.updatedAt, simTime);
+    const subDt = Math.max(0, Math.min(0.04, simTime - updatedAt));
+    const arrestFrac = Math.max(0.45, Math.min(0.85, finite(input.arrestFrac, TUMBLE_RECOVER_ARREST_FRAC)));
+    const p = recoverPulseEnvelope(t, input.pulseCount, arrestFrac);
+    pulseIndex = Number.isFinite(input.pulseIndex) && subDt < 0.025 ? input.pulseIndex : p.pulseIndex;
+    pulseIntensity = Number.isFinite(input.pulseIntensity) && subDt < 0.025
+      ? clamp01(input.pulseIntensity)
+      : p.pulseIntensity;
+    settlePhase = p.settleU;
+    flipSign = finite(input.flipSign, 1) < 0 ? -1 : 1;
+    yawSign = finite(input.yawSign, 1) < 0 ? -1 : 1;
+    flipVel = finite(input.simPitchVel, 0);
+    rollVel = finite(input.simRollVel, 0);
+
+    if (p.subPhase === 'arrest' && !input.arrestLocked) {
+      pitch = input.simPitchAngle + flipVel * subDt;
+      bank = input.simRollAngle + rollVel * subDt;
+      recoverYawTrim = 0;
+    } else {
+      const arrestPitch = Number.isFinite(input.arrestPitch) ? input.arrestPitch : input.simPitchAngle;
+      const arrestRoll = Number.isFinite(input.arrestRoll) ? input.arrestRoll : input.simRollAngle;
+      const targetPitch = (Number.isFinite(input.targetPitch)
+        ? input.targetPitch
+        : nearestLevelEquivalent(arrestPitch, 0)) + flightPitch;
+      const targetRoll = (Number.isFinite(input.targetRoll)
+        ? input.targetRoll
+        : nearestLevelEquivalent(arrestRoll, 0)) + flightBank;
+      const curve = overshootSettle(p.settleU);
+      const rem = 1 - p.settleU;
+      const deltaPitch = targetPitch - arrestPitch;
+      const nod = Math.abs(deltaPitch) < 0.28
+        ? flipSign * 0.13 * Math.sin(1.25 * Math.PI * p.settleU) * rem * rem
+        : 0;
+      pitch = arrestPitch + deltaPitch * curve + nod;
+      bank = arrestRoll + (targetRoll - arrestRoll) * curve;
+      recoverYawTrim = Number.isFinite(input.noseOvershoot) && subDt < 0.025
+        ? input.noseOvershoot
+        : yawSign * 0.10 * Math.sin(1.5 * Math.PI * p.settleU) * rem * Math.sqrt(rem);
+    }
+  } else {
+    // Standalone fallback when called without sim-owned tumbleRecover.
+    const fromBank = finite(input.fromBank, 0);
+    const fromPitch = finite(input.fromPitch, 0);
+    const toBank = nearestLevelEquivalent(fromBank, flightBank);
+    const toPitch = nearestLevelEquivalent(fromPitch, flightPitch);
+    const spin0 = Math.max(0, finite(input.visualSpinRate, 0));
+    const pulseCount = spin0 >= 2.2 ? 3 : 2;
+    const p = recoverPulseEnvelope(t, pulseCount, TUMBLE_RECOVER_ARREST_FRAC);
+    pulseIndex = p.pulseIndex;
+    pulseIntensity = p.pulseIntensity;
+    settlePhase = p.settleU;
+    flipSign = (toPitch - fromPitch) < 0 ? -1 : 1;
+    yawSign = finite(input.yawSign, 1) < 0 ? -1 : 1;
+    if (p.subPhase === 'arrest') {
+      const arrestU = clamp01(t / TUMBLE_RECOVER_ARREST_FRAC);
+      const easeArrest = arrestU * (2 - arrestU) * 0.45;
+      bank = fromBank + (toBank - fromBank) * easeArrest;
+      pitch = fromPitch + (toPitch - fromPitch) * easeArrest;
+      flipVel = spin0 * Math.exp(-2.6 * arrestU);
+      rollVel = 0;
+      recoverYawTrim = 0;
+    } else {
+      const midBank = fromBank + (toBank - fromBank) * 0.45;
+      const midPitch = fromPitch + (toPitch - fromPitch) * 0.45;
+      const curve = overshootSettle(p.settleU);
+      const rem = 1 - p.settleU;
+      bank = midBank + (toBank - midBank) * curve;
+      pitch = midPitch + (toPitch - midPitch) * curve;
+      flipVel = (1 - p.settleU) * spin0 * 0.15;
+      rollVel = 0;
+      recoverYawTrim = yawSign * 0.10 * Math.sin(1.5 * Math.PI * p.settleU) * rem * Math.sqrt(rem);
+    }
+  }
+
+  const deadThruster = settlePhase > 0
+    ? clamp01((1 - settlePhase) * 0.35)
+    : clamp01(0.85 - t * 0.55);
+  const visualSpinRate = Math.hypot(flipVel, rollVel);
+
   out.mode = t >= 1 ? 'idle' : 'recovering';
-  out.bank = fromBank + (toBank - fromBank) * ease;
-  out.pitch = fromPitch + (toPitch - fromPitch) * ease;
-  out.poseIntensity = (1 - ease) * 0.35;
-  out.rcsThrash = fight * 0.85;
-  out.deadThruster = 0;
-  out.spinRibbon = (1 - ease) * 0.2;
+  out.bank = bank;
+  out.pitch = pitch;
+  out.poseIntensity = (1 - t) * 0.45;
+  out.rcsThrash = t >= 1 ? 0 : pulseIntensity;
+  out.deadThruster = t >= 1 ? 0 : deadThruster;
+  out.spinRibbon = 0;
   out.muzzleScatter = 0;
   out.hullBlur = 0;
-  out.thrashCadenceHz = fight > 0.05 ? 7 + fight * 9 : 0;
+  out.motionTrail = 0;
+  out.thrashCadenceHz = t < 1 && pulseIntensity > 0.2 ? 10 + pulseIntensity * 8 : 0;
   out.flipAxis = typeof input.flipAxis === 'string' ? input.flipAxis : 'pitch';
-  out.flipAngle = 0;
-  out.visualSpinRate = (1 - ease) * Math.max(0, finite(input.visualSpinRate, 0));
+  out.flipAngle = pitch;
+  out.flipVel = flipVel;
+  out.rollVel = rollVel;
+  out.visualSpinRate = t >= 1 ? 0 : visualSpinRate;
   out.recovering = t < 1;
-  out.settle = ease;
+  out.tumblePhase = t >= 1 ? 'idle' : 'out';
+  out.settle = settlePhase > 0 ? overshootSettle(settlePhase) : t * 0.45;
+  out.pulseIndex = t >= 1 ? -1 : pulseIndex;
+  out.pulseIntensity = t >= 1 ? 0 : pulseIntensity;
+  out.settlePhase = t >= 1 ? 1 : settlePhase;
+  out.recoverYawTrim = t >= 1 ? 0 : recoverYawTrim;
+  out.flipSign = flipSign;
+  out.yawSign = yawSign;
   return out;
 }
 

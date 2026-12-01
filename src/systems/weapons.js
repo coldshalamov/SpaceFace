@@ -42,6 +42,7 @@ import { scalarHitToDamagePacket } from '../combat/damage.js';
 import {
   resolveWeaponImpulseForHit,
   recordImpulseProvenance,
+  measureHitLeverArm,
   publishHitstunImpulse,
   signedHitSide,
 } from '../combat/impulseKernel.js';
@@ -3556,10 +3557,12 @@ export function applyProjectilePhysicalContact(host, payload) {
       }
       if (combatFlag('weaponImpulseConsequences') && target.id !== state.playerId) {
         const owner = state.entities.get(provenance.actorId);
+        const hitGeo = packet?.hit || (payload.pos ? { pos: payload.pos } : null);
         publishHitstunImpulse(host.bus, { source: 'gun', victimId: target.id, attackerId: provenance.actorId,
           attackerMass: Number(owner?.physicsBody?.mass ?? owner?.mass) || 1,
           victimMass: Number(target.physicsBody?.mass ?? target.mass) || 1, deltaV: delivery.deltaV,
-          dirX: ix, dirZ: iz, hitSide: signedHitSide(target, { x: ix, z: iz }, packet?.hit, target.id), provenance, tick: state.tick });
+          dirX: ix, dirZ: iz, hitSide: signedHitSide(target, { x: ix, z: iz }, hitGeo, target.id),
+          leverArm: measureHitLeverArm(target, { x: ix, z: iz }, hitGeo), provenance, tick: state.tick });
       }
     }
   }
@@ -4584,7 +4587,8 @@ export function applyInertialShuntFromImpact(
       deltaV: targetDeltaV,
       dirX: axis.x,
       dirZ: axis.z,
-      hitSide: signedHitSide(target, delivery.impulse, null, target.id),
+      hitSide: signedHitSide(target, delivery.impulse, payload.pos ? { pos: payload.pos } : null, target.id),
+      leverArm: measureHitLeverArm(target, delivery.impulse, payload.pos ? { pos: payload.pos } : null),
       provenance,
       tick,
     });

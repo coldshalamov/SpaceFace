@@ -196,7 +196,8 @@ test('a graze inside the 0.9 s window is refused without clearing recovery; afte
       status = readTumbleStatus(h.state, h.victim);
       assert.ok(status, 'the next hit after recovery tumbles again');
       assert.equal(status.data.chainCount, 0, 'the chain resets after recovery');
-      assert.equal(status.data.until - status.data.startedAt, firstSpan, 'and it lands the full first-hit duration again');
+      assert.ok(Math.abs((status.data.until - status.data.startedAt) - firstSpan) < 1e-9,
+        `and it lands the full first-hit duration again (${status.data.until - status.data.startedAt} vs ${firstSpan})`);
     } finally {
       h.tumble.destroy();
     }
@@ -239,7 +240,8 @@ for (const hitTimes of [[0], [0, 2, 4, 4.5]]) {
           fire(h, SHOVE_DELTA_V);
           const fresh = readTumbleStatus(h.state, h.victim);
           assert.equal(fresh.data.chainCount, 0, 'a fully recovered helm starts a new chain');
-          assert.equal(fresh.data.until - fresh.data.startedAt, 4, 'the next shove regains its full duration');
+          assert.ok(Math.abs((fresh.data.until - fresh.data.startedAt) - 4) < 1e-9,
+            `the next shove regains its full duration (${fresh.data.until - fresh.data.startedAt})`);
         } else {
           assert.equal(renewed.data.startedAt, startedAt, 'reentry before the cap retains the original start');
         }

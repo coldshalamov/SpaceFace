@@ -14,35 +14,61 @@ import {
 import { updateShipPitchPresentation } from '../src/render/shipPitchPresentation.js';
 import { vfx } from '../src/render/vfx.js';
 
-test('tumble body language is end-over-end, engines-dead early and fighting back late', () => {
+test('tumble body language is end-over-end, dead drive while tumbling, opposing RCS bursts in recovery, and no cartoon spin lines', () => {
   const early = resolveTumbleBodyLanguage({
     mode: 'tumbling',
     angVel: 4.2,
     spin: 4.2,
     simTime: 1.0,
-    elapsedS: 0.2,
+    elapsedS: 0.25,
     remainS: 3.5,
+    velX: 110,
+    velZ: 0,
   });
   const late = resolveTumbleBodyLanguage({
     mode: 'tumbling',
     angVel: 1.2,
-    spin: 1.2,
+    spin: 4.2,
     simTime: 4.0,
     elapsedS: 3.2,
     remainS: 0.3,
+    velX: 60,
+    velZ: 0,
   });
   assert.equal(early.mode, 'tumbling');
   assert.ok(Math.abs(early.bank) > 0.02 || Math.abs(early.pitch) > 0.02,
     'tumbling ships must leave the flat plane on bank/pitch');
-  assert.ok(late.rcsThrash > early.rcsThrash,
-    'RCS thrash must rise late as the ship fights back against the bleed-down');
-  assert.ok(early.deadThruster > late.deadThruster,
-    'the drive reads dead on entry and returns during the exit fight');
+  assert.equal(early.rcsThrash, 0, 'uncontrolled tumble carries no pilot RCS thrash');
+  assert.equal(early.deadThruster, 1, 'drive reads dead while tumbling out of control');
   assert.ok(late.visualSpinRate < early.visualSpinRate,
-    'the presented spin rate bleeds down over the tumble');
-  assert.ok(early.spinRibbon > 0.2, 'spin ribbons active during thrash');
+    'angular momentum carried by the body slows naturally over the tumble');
+  assert.equal(early.spinRibbon, 0, 'no cartoon spin lines during tumble');
+  assert.equal(early.hullBlur, 0, 'no cartoon blur puffs during tumble');
+  assert.ok(early.motionTrail > 0.2, 'fast tumbling hull earns a faint translational motion trail');
   assert.ok(early.muzzleScatter > 0.3, 'muzzle scatter while tumbling');
-  assert.ok(early.thrashCadenceHz >= 6, 'thrash cadence is continuous, not one-shot');
+
+  const recoverPulse = resolveTumbleRecoverPose({
+    ageS: 0.08,
+    windowS: 0.9,
+    fromBank: 0,
+    fromPitch: 3.4,
+    flightBank: 0,
+    flightPitch: 0,
+    visualSpinRate: 3.5,
+  });
+  assert.ok(recoverPulse.rcsThrash > 0.3,
+    'opposing RCS thruster bursts fire during recovery pulse');
+  const recoverGap = resolveTumbleRecoverPose({
+    ageS: 0.17,
+    windowS: 0.9,
+    fromBank: 0,
+    fromPitch: 3.4,
+    flightBank: 0,
+    flightPitch: 0,
+    visualSpinRate: 3.5,
+  });
+  assert.equal(recoverGap.rcsThrash, 0,
+    'brief coast gap between opposing RCS bursts goes silent so pulses read distinctly');
 
   const drift = resolveTumbleBodyLanguage({
     mode: 'drifting',
@@ -52,7 +78,7 @@ test('tumble body language is end-over-end, engines-dead early and fighting back
     remainS: 0,
   });
   assert.equal(drift.deadThruster, 1, 'drive-disabled drift kills thruster look');
-  assert.ok(drift.rcsThrash < early.rcsThrash, 'drift thrash quieter than active tumble');
+  assert.equal(drift.rcsThrash, 0, 'drift carries no RCS thrash');
 
   const idle = resolveTumbleBodyLanguage({ mode: 'idle', flightBank: 0.1, flightPitch: -0.05 });
   assert.equal(idle.poseIntensity, 0);
@@ -226,22 +252,39 @@ test('control-loss presentation exposes only active strict player-caused throw t
   assert.equal(collision.active, false, 'collision body language cannot masquerade as a throw');
 });
 
-test('continuous VFX plan consumes hullBlur alongside thrash and spin ribbons', () => {
+test('continuous VFX plan gates faint motion trail during tumble and opposing RCS bursts during recovery (no cartoon spin lines)', () => {
   const body = resolveTumbleBodyLanguage({
     mode: 'tumbling',
     angVel: 4.0,
     spin: 4.0,
     simTime: 1,
-    elapsedS: 0.2,
+    elapsedS: 0.25,
     remainS: 3,
+    velX: 120,
+    velZ: 0,
   });
-  assert.ok(body.hullBlur > 0.12, 'tumble body language must produce hull blur intensity');
+  assert.equal(body.hullBlur, 0, 'no cartoon blur puffs during tumble');
+  assert.equal(body.spinRibbon, 0, 'no cartoon spin lines during tumble');
   const plan = resolveTumbleContinuousVfxPlan(body);
-  assert.equal(plan.spawnHullBlur, true, 'hullBlur must gate continuous hull-smear VFX');
-  assert.equal(plan.spawnRibbon, true);
-  assert.equal(plan.spawnThrash, true);
+  assert.equal(plan.spawnHullBlur, false, 'hullBlur cartoon smear is retired');
+  assert.equal(plan.spawnRibbon, false, 'cartoon spin ribbons are retired');
+  assert.equal(plan.spawnMotionTrail, true, 'fast tumbling hull emits a faint translational motion trail');
+  assert.equal(plan.spawnThrash, false, 'opposing RCS bursts belong to recovery, not free tumble');
+
+  const recoverPose = resolveTumbleRecoverPose({
+    ageS: 0.08,
+    windowS: 0.9,
+    fromBank: 0,
+    fromPitch: 3.6,
+    flightBank: 0,
+    flightPitch: 0,
+    visualSpinRate: 3.5,
+  });
+  const recoverPlan = resolveTumbleContinuousVfxPlan(recoverPose);
+  assert.equal(recoverPlan.spawnThrash, true, 'opposing RCS burst fires during recovery pulse');
   const idlePlan = resolveTumbleContinuousVfxPlan({ mode: 'idle', hullBlur: 0.9 });
   assert.equal(idlePlan.spawnHullBlur, false, 'idle mode never spawns hull blur');
+  assert.equal(idlePlan.spawnThrash, false);
 });
 
 test('_engineDriveFor applies deadThruster kill without throwing and near-zeros drive', () => {
@@ -379,11 +422,12 @@ test('updateShipPitchPresentation owns bank/pitch while tumbling and clears thra
     'sustained thrash pose applied');
   assert.ok(tumbling.presentation && tumbling.presentation.tumble);
   assert.equal(tumbling.presentation.tumble.mode, 'tumbling');
-  assert.ok(tumbling.presentation.tumble.rcsThrash > 0);
+  assert.equal(tumbling.presentation.tumble.deadThruster, 1, 'drive reads dead while tumbling');
+  assert.equal(tumbling.presentation.tumble.rcsThrash, 0, 'opposing RCS thrusters wait for recovery');
 
-  // Clear status → recover settle starts
+  // Clear status → recover settle starts with opposing RCS burst
   delete state.combat.entities[7].statuses[TUMBLE_STATUS_ID];
-  state.simTime = 5.02;
+  state.simTime = 5.14;
   updateShipPitchPresentation(state, 1 / 60);
   assert.ok(tumbling.presentation.tumbleRecover || tumbling.presentation.tumble.mode === 'recovering'
     || tumbling.presentation.tumble.mode === 'idle');
