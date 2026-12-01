@@ -98,6 +98,18 @@ class G:
         (to if to is not None else self.body).append(d)
         return d
 
+    def arch(self, cx, y_base, r_out, r_in, y_spring, to=None):
+        """A shackle: an arch standing on y_base, its legs r_out - r_in wide, sprung at y_spring.
+        Built to meet a body along one edge and never cross it: under even-odd a ring laid over a
+        body hollows the body out, which is how the old lock drew a bag with a round handle."""
+        cxs = self._s(cx)
+        yb, ys = self._s(y_base), self._s(y_spring)
+        ro, ri = self._s(r_out), self._s(r_in)
+        d = (f"M{cxs - ro:.2f},{yb:.2f}V{ys:.2f}A{ro:.2f},{ro:.2f} 0 0 1 {cxs + ro:.2f},{ys:.2f}V{yb:.2f}"
+             f"H{cxs + ri:.2f}V{ys:.2f}A{ri:.2f},{ri:.2f} 0 0 0 {cxs - ri:.2f},{ys:.2f}V{yb:.2f}Z")
+        (to if to is not None else self.body).append(d)
+        return d
+
     def cut(self, *ds):
         """Mark paths as cuts. Even-odd fill removes them from the silhouette, which is what
         'the stroke detail is a cut, never an outline of the whole glyph' means in practice."""
@@ -291,10 +303,11 @@ def _(g):
 
 @glyph("lock")
 def _(g):
-    g.rect(4.6, 10.6, 14.8, 10.4, r=2)
-    g.ring(12, 9.0, 4.6)
-    g.body.append(g.rect(6.6, 9.0, 10.8, 4.2, r=0, to=[]))
-    g.acc(g.rect, 10.8, 13.8, 2.4, 4.2, r=1.1)
+    # the verb: a padlock closed, its keyhole lit
+    g.arch(12.0, 10.8, 4.4, 2.6, 6.2)
+    g.rect(5.6, 10.8, 12.8, 10.2, r=2.0)
+    g.acc(g.circle, 12.0, 15.0, 1.6)
+    g.acc(g.rect, 11.2, 15.4, 1.6, 3.2, r=0.7)
 
 
 @glyph("brake")
@@ -461,11 +474,12 @@ def _(g):
 
 @glyph("mining")
 def _(g):
-    # the rock face, then the drill head biting into it, then the beam as the accent
-    g.poly([(12.6, 3.0), (21.0, 7.0), (21.0, 17.4), (13.4, 21.0), (11.0, 12.0)])
-    g.poly([(2.4, 9.4), (8.0, 9.4), (8.0, 14.6), (2.4, 14.6)])
-    g.poly([(8.0, 10.2), (11.6, 12.0), (8.0, 13.8)])
-    g.acc(g.rect, 8.2, 11.2, 3.6, 1.6, r=0.7)
+    # a drill: the shaft, the bit, one flute cut round the bit, and the hot tip as the accent
+    g.rect(9.6, 2.6, 4.8, 7.8, r=1.0)
+    g.poly([(9.4, 10.4), (14.6, 10.4), (12.0, 21.6)])
+    g.body.append(g.bar(9.9, 12.0, 12.0, 14.0, to=[]))
+    g.body.append(g.bar(12.0, 14.0, 14.1, 12.0, to=[]))
+    g.acc(g.poly, [(11.3, 18.2), (12.7, 18.2), (12.0, 21.6)])
 
 
 @glyph("utility")
@@ -567,6 +581,11 @@ def _(g):
 
 
 # --- contact classes (must read at 10 px on the radar) ----------------------------------
+def _hull():
+    """The player ship's own arrowhead (the `you` glyph, without its light): a dead ship is drawn
+    from the ship the player knows, not from a shape of its own."""
+    return [(12.0, 2.8), (20.0, 20.2), (12.0, 16.0), (4.0, 20.2)]
+
 
 @glyph("you")
 def _(g):
@@ -609,15 +628,18 @@ def _(g):
 
 @glyph("derelict")
 def _(g):
-    g.poly([(4.0, 8.2), (11.0, 6.0), (19.6, 9.4), (17.0, 17.2), (7.6, 18.0), (3.2, 13.4)])
-    g.body.append(g.bar(7.0, 8.0, 15.4, 16.4, w=1.4, to=[]))
+    # a ship with nothing alight in it: the player's arrowhead, its bridge light cut out dark
+    g.poly(_hull())
+    g.body.append(g.circle(12.0, 12.6, 2.0, to=[]))
 
 
 @glyph("wreck")
 def _(g):
-    g.poly([(3.0, 15.2), (8.0, 8.0), (12.4, 12.0), (10.0, 16.0)])
-    g.poly([(13.6, 6.0), (20.4, 9.0), (18.4, 15.0), (13.0, 12.4)])
-    g.poly([(8.6, 17.6), (15.2, 16.0), (17.0, 20.4), (10.0, 21.2)])
+    # the same arrowhead broken across: two halves pushed apart, the break a ragged line from the nose
+    h = _hull()
+    break_line = [h[0], (13.4, 7.6), (10.8, 11.8), h[2]]
+    g.poly([(x - 1.5, y + 0.7) for x, y in break_line + h[3:]])                      # the port half
+    g.poly([(x + 1.5, y - 0.7) for x, y in [break_line[0]] + h[1:2] + break_line[:0:-1]])  # starboard
 
 
 @glyph("station")
@@ -644,10 +666,17 @@ def _(g):
 
 @glyph("asteroid")
 def _(g):
-    g.poly([(11.6, 2.4), (19.2, 6.2), (21.4, 13.6), (16.4, 20.4), (8.0, 21.0), (3.0, 15.0),
-            (3.8, 7.2)])
-    g.body.append(g.circle(9.0, 10.0, 2.0, to=[]))
-    g.body.append(g.circle(15.4, 15.0, 1.6, to=[]))
+    # a lump with no ore in it: ten facets, a bite out of one corner, the chip that came off it,
+    # and three craters
+    rock = []
+    for i, r in enumerate((9.2, 6.6, 9.4, 8.4, 9.0, 8.2, 9.6, 8.8, 9.2, 8.6)):
+        a = math.radians(-90 + 36 * i)
+        rock.append((12 + math.cos(a) * r, 12 + math.sin(a) * r))
+    g.poly(rock)
+    g.poly([(17.2, 2.6), (20.4, 4.8), (18.6, 7.0)])
+    g.body.append(g.circle(9.0, 10.2, 2.4, to=[]))
+    g.body.append(g.circle(14.6, 14.6, 1.3, to=[]))
+    g.body.append(g.circle(9.8, 16.4, 1.0, to=[]))
 
 
 # --- states and UI ---------------------------------------------------------------------
@@ -671,9 +700,11 @@ def _(g):
 
 @glyph("locked")
 def _(g):
-    g.rect(4.6, 10.6, 14.8, 10.4, r=2)
-    g.ring(12, 9.2, 4.6)
-    g.body.append(g.rect(6.6, 9.2, 10.8, 4.2, r=0, to=[]))
+    # the state, in the states' own round badge: a padlock with its keyhole cut dark
+    g.ring(12, 12, 8.8)
+    g.arch(12.0, 11.6, 2.8, 1.3, 9.4)
+    g.rect(8.6, 11.6, 6.8, 5.6, r=1.3)
+    g.body.append(g.circle(12.0, 13.8, 1.1, to=[]))
 
 
 @glyph("offline")
@@ -800,12 +831,13 @@ def _(g):
 
 @glyph("target")
 def _(g):
-    g.ring(12, 12, 8.6, t=2.0)
-    g.circle(12, 12, 2.4)
+    # the four ticks stop at the family's 2-unit margin (they ran to the box edge and were clipped)
+    g.ring(12, 12, 7.6, t=2.0)
+    g.circle(12, 12, 2.3)
     for a in range(0, 360, 90):
         r = math.radians(a)
-        g.bar(12 + math.cos(r) * 8.0, 12 + math.sin(r) * 8.0,
-              12 + math.cos(r) * 11.4, 12 + math.sin(r) * 11.4, w=1.4)
+        g.bar(12 + math.cos(r) * 8.3, 12 + math.sin(r) * 8.3,
+              12 + math.cos(r) * 9.3, 12 + math.sin(r) * 9.3, w=1.4)
 
 
 @glyph("spark")
