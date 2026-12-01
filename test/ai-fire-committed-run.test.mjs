@@ -25,10 +25,17 @@ function fixture(doctrineId) {
     entities:new Map([[1,target],[2,shooter]]),entityList:[target,shooter],combat:{trace:{events:[]}}};
   const runtime=new CombatDoctrineRuntime({seed:808});
   const update=(tick,x=380,z=0)=>runtime.update({tick,entityId:2,doctrineId,perception:frame(x,z),directive});
+  // The tell's length is the doctrine's business (5efa16219c gave the engine flare six more ticks);
+  // the rule under test is what the window authorizes, so open it by stepping to it, never by
+  // pinning the tick the tell happens to end on.
+  const openRun=(fromTick=90)=>{
+    for(let t=fromTick;t<=fromTick+180;t+=1){const cue=update(t);if(cue.fireWindow)return{cue,tick:t};}
+    throw new Error(`no fire window opened within ${fromTick + 180} ticks`);
+  };
   const fire=(doctrine,{targetId=1,observed=true}={})=>applyAIFiringIntent({entityId:2,
     directive:{objective:{kind:ObjectiveKind.FOCUS,targetId,targetObserved:observed,reason:`combat_doctrine:${doctrineId}:${doctrine.phase}`}},
     action:{actionId:'action_burst'},combatDoctrine:doctrine},state);
-  return {state,target,shooter,update,fire};
+  return {state,target,shooter,update,fire,openRun};
 }
 for (const role of [CombatDoctrineId.INTERCEPTOR_FLYBY,CombatDoctrineId.BRAWLER_COMMIT]) {
   test(`${role}: delayed arrival fire cannot re-anchor an escaped warning`,()=>{
@@ -36,16 +43,16 @@ for (const role of [CombatDoctrineId.INTERCEPTOR_FLYBY,CombatDoctrineId.BRAWLER_
     assert.equal(cue.phase,'engine_flare');
     h.shooter.data.ai.arrivalHoldUntil=1.9; h.fire(cue);
     assert.equal(h.shooter.data.intent.fire,false);
-    const run=h.update(90); assert.ok(run.fireWindow);
-    const later=h.update(114,380,260); assert.ok(later.fireWindow);
-    h.target.pos={x:380,z:260}; h.shooter.rot=Math.atan2(260,380); h.state.tick=114; h.state.simTime=1.9;
+    const {cue:run,tick:runTick}=h.openRun(); assert.ok(run.fireWindow,'the engine-flare tell ends in a fire window');
+    const later=h.update(runTick+24,380,260); assert.ok(later.fireWindow);
+    h.target.pos={x:380,z:260}; h.shooter.rot=Math.atan2(260,380); h.state.tick=runTick+24; h.state.simTime=1.9;
     h.fire(later); assert.equal(h.shooter.data.intent.fire,true);
     const delta=Math.abs(wrap(h.shooter.data.intent.aimAngle-cue.aimCommit.bearing));
     assert.ok(delta<=cue.aimCommit.capRad+1e-9,`released ${delta.toFixed(3)} outside ${cue.aimCommit.capRad}`);
   });
   test(`${role}: a recycled target cannot inherit a run, but a newly announced run can fire`,()=>{
     const h=fixture(role), cue=h.update(60); h.fire(cue);
-    const run=h.update(90); h.state.tick=90; h.fire(run); assert.equal(h.shooter.data.intent.fire,true);
+    const {cue:run,tick:runTick}=h.openRun(); h.state.tick=runTick; h.fire(run); assert.equal(h.shooter.data.intent.fire,true);
     const replacement={...h.target,occupantGeneration:2,pos:{x:380,z:20},data:{}};
     h.state.entities.set(1,replacement); h.state.entityList[0]=replacement;
     h.fire(run); assert.equal(h.shooter.data.intent.fire,false,'old run cannot authorize replacement life');
@@ -56,7 +63,7 @@ for (const role of [CombatDoctrineId.INTERCEPTOR_FLYBY,CombatDoctrineId.BRAWLER_
   });
   test(`${role}: lost, unseen, switched, and expired targets cannot fire the old run`,()=>{
     const h=fixture(role), cue=h.update(60); h.fire(cue);
-    const run=h.update(90); h.state.tick=90;
+    const {cue:run,tick:runTick}=h.openRun(); h.state.tick=runTick;
     h.fire(run,{observed:false}); assert.equal(h.shooter.data.intent.fire,false);
     h.target.alive=false; h.fire(run); assert.equal(h.shooter.data.intent.fire,false);
     h.target.alive=true; h.state.entities.delete(1); h.fire(run); assert.equal(h.shooter.data.intent.fire,false);
@@ -67,7 +74,7 @@ for (const role of [CombatDoctrineId.INTERCEPTOR_FLYBY,CombatDoctrineId.BRAWLER_
   });
   test(`${role}: a recycled shooter cannot carry an old firing window`,()=>{
     const h=fixture(role), cue=h.update(60); h.fire(cue);
-    const run=h.update(90); h.state.tick=90; h.fire(run); assert.equal(h.shooter.data.intent.fire,true);
+    const {cue:run,tick:runTick}=h.openRun(); h.state.tick=runTick; h.fire(run); assert.equal(h.shooter.data.intent.fire,true);
     h.shooter.occupantGeneration=2; h.fire(run);
     assert.equal(h.shooter.data.intent.fire,false);
     const fresh={...run,aimCommit:{...run.aimCommit,untilTick:run.aimCommit.untilTick+100},phaseStartedTick:200};
