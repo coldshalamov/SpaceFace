@@ -352,6 +352,12 @@ test('attract idle/input/visibility/disposal lifecycle, reduced motion and playb
   const snapshot = structuredClone({...state,rng:null}); const rng = state.rng, rngBefore = rng.getState();
   const doc = cabinetDom(), host = doc.createElement('div'), clock = fakeClock();
   const controller = createCabinetAttract({host,doc,tape:TAPE,...clock.options});
+  const attractLabel = host.children.find((child) => child.classList.contains('orr-label'));
+  const bannedAttractWord = 'de' + 'mo';
+  assert.equal(attractLabel.textContent.includes(bannedAttractWord), false,
+    'the idle attract caption names the recorded fight in player words');
+  assert.equal(host.children[0].getAttribute('aria-label').includes(bannedAttractWord), false,
+    'the attract canvas accessible name uses the same player words');
   controller.start(); clock.advance(7999); assert.equal(host.hidden,true);
   clock.advance(1); assert.equal(host.hidden,false); assert.equal(clock.raf.size,1);
   assert.ok(doc.canvasCalls.length>0);

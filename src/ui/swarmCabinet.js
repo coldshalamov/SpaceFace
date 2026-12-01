@@ -93,9 +93,9 @@ export function createCabinetAttract({ host, tape, doc = host?.ownerDocument,
   try { canvas = doc.createElement('canvas'); ctx = canvas.getContext('2d'); } catch { /* optional preview */ }
   if (!host || !ctx) return { start() {}, stop() {}, setVisible() {}, dispose() {} };
   canvas.width = 480; canvas.height = 270; canvas.className = 'orr-cabinet-canvas';
-  const seed = tape?.seed ?? 'demo';
-  canvas.setAttribute('aria-label', `Recorded Swarm demo, seed ${seed}`);
-  const label = doc.createElement('p'); label.className = 'orr-label'; label.textContent = `Swarm · demo · seed ${seed}`;
+  const seed = tape?.seed ?? 'attract';
+  canvas.setAttribute('aria-label', `Recorded Swarm fight, seed ${seed}`);
+  const label = doc.createElement('p'); label.className = 'orr-label'; label.textContent = `Swarm · recorded fight · seed ${seed}`;
   host.appendChild(canvas); host.appendChild(label); host.hidden = true;
   const style = doc.defaultView?.getComputedStyle?.(host);
   const colors = Object.fromEntries([['ink', '--dp-ink'], ['danger', '--dp-danger'], ['ice', '--dp-ice']]
