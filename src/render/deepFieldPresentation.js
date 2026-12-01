@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rebuildDeepFieldStars, STELLAR_FORMATIONS } from './deepFieldStars.js';
+import { rebuildDeepFieldStars, scheduleDeepFieldStarsRefill, STELLAR_FORMATIONS } from './deepFieldStars.js';
 import { SECTOR_PALETTE_CLASSES } from '../data/sectors.js';
 import {
   DEEP_FIELD_VOID_SIZE, DEEP_FIELD_FINISHES, DEEP_FIELD_VERTEX, DEEP_FIELD_FRAGMENT,
@@ -179,6 +179,16 @@ export function installDeepFieldPresentation(Background) {
         paintedSky: this._paintedSkyStrength > 0 ? (this.deepSkyPlates?.activeId || null) : null,
         skyBase: this._skyBaseStrength > 0 ? (this.deepSkyBases?.activeId || null) : null,
       };
+    };
+  }
+  // HITCH-HUNT-2: a resize (or fullscreen) refills the stellar formation in idle time now, so the
+  // next bake — the first sector entry, inside the launch press — finds its placement current.
+  const onResize = proto.onResize;
+  if (typeof onResize === 'function') {
+    proto.onResize = function deepFieldResize() {
+      const result = onResize.apply(this, arguments);
+      if (this.renderer && this.group) scheduleDeepFieldStarsRefill(this);
+      return result;
     };
   }
   Object.defineProperty(proto, INSTALL_MARK, { value: true });

@@ -353,13 +353,37 @@ function createFormationRecord(background) {
   return record;
 }
 
-/** Fill the record's buffers in place for this camera. Positions are relative to the camera. */
-function fillFormation(record, background, camera, pixelScale) {
+// The arrays one fill writes: the live attributes, or a staging copy an idle-time refill swaps in.
+function liveFormationTargets(record) {
   const geometry = record.points.geometry;
-  const positions = geometry.getAttribute('position').array;
-  const colors = geometry.getAttribute('aStellarColor').array;
-  const sizes = geometry.getAttribute('aStellarSize').array;
-  const families = geometry.getAttribute('aStellarFamily').array;
+  const paint = record.paint.geometry.attributes;
+  return {
+    positions: geometry.getAttribute('position').array,
+    colors: geometry.getAttribute('aStellarColor').array,
+    sizes: geometry.getAttribute('aStellarSize').array,
+    families: geometry.getAttribute('aStellarFamily').array,
+    paintPosition: paint.position.array,
+    paintUv: paint.aFormationUv.array,
+    paintFamily: paint.aStellarFamily.array,
+  };
+}
+
+function stagingFormationTargets(record) {
+  const live = liveFormationTargets(record);
+  const out = {};
+  for (const key of Object.keys(live)) out[key] = new Float32Array(live[key].length);
+  return out;
+}
+
+const FILL_YIELD_EVERY = 1024;
+
+/**
+ * The formation fill for this camera, as steps. Positions are relative to the camera. The one
+ * synchronous fill runs it to completion; an idle-time refill runs it in slices. Same streams,
+ * same order, same values either way.
+ */
+function* fillFormationSteps(out, background, camera, pixelScale) {
+  const { positions, colors, sizes, families, paintPosition, paintUv, paintFamily } = out;
   const point = new THREE.Vector3();
   const projected = new THREE.Vector3();
   const sample = [0, 0, 0];
@@ -370,6 +394,7 @@ function fillFormation(record, background, camera, pixelScale) {
     const cool = new THREE.Color(spec.cool), warm = new THREE.Color(spec.warm);
     const ct = Math.cos(spec.tilt), st = Math.sin(spec.tilt);
     for (let i = 0; i < STELLAR_CAPACITY_PER_FORMATION; i++) {
+      if (i > 0 && i % FILL_YIELD_EVERY === 0) yield;
       // Interleaving makes every low-quality prefix retain every regional population.
       const index = i * FAMILIES + family;
       sampleStellarFormation(spec.shape, random, sample);
@@ -396,7 +421,6 @@ function fillFormation(record, background, camera, pixelScale) {
       sizes[index] = (0.75 + random() * 0.95) * Math.max(1, -projected.z) / Math.max(1, pixelScale);
       families[index] = family;
     }
-    const paint = record.paint.geometry.attributes;
     for (let segment = 0; segment < 96; segment++) {
       for (let corner = 0; corner < 3; corner++) {
         const angle = (segment + (corner === 2 ? 1 : 0)) / 96 * Math.PI * 2;
@@ -407,17 +431,146 @@ function fillFormation(record, background, camera, pixelScale) {
         point.set(nx, ny, 0.5).unproject(camera).sub(camera.position);
         point.multiplyScalar((depth - camera.position.y) / Math.min(-1e-5, point.y)).add(camera.position);
         const index = (family * 96 + segment) * 3 + corner;
-        paint.position.setXYZ(index, point.x - camera.position.x, SKY_DEPTH - 0.2, point.z - camera.position.z);
-        paint.aFormationUv.setXY(index, sx, sy);
-        paint.aStellarFamily.setX(index, family);
+        paintPosition[index * 3] = point.x - camera.position.x;
+        paintPosition[index * 3 + 1] = SKY_DEPTH - 0.2;
+        paintPosition[index * 3 + 2] = point.z - camera.position.z;
+        paintUv[index * 2] = sx;
+        paintUv[index * 2 + 1] = sy;
+        paintFamily[index] = family;
       }
     }
+    yield;
   }
+}
+
+function runFillSteps(iter) {
+  let step = iter.next();
+  while (!step.done) step = iter.next();
+}
+
+function markFormationFilled(record, pixelScale) {
+  const geometry = record.points.geometry;
   for (const name of ['position', 'aStellarColor', 'aStellarSize', 'aStellarFamily']) {
     geometry.getAttribute(name).needsUpdate = true;
   }
   record.points.material.uniforms.uPixelScale.value = pixelScale;
   for (const attribute of Object.values(record.paint.geometry.attributes)) attribute.needsUpdate = true;
+}
+
+/** Fill the record's buffers in place for this camera. Positions are relative to the camera. */
+function fillFormation(record, background, camera, pixelScale) {
+  runFillSteps(fillFormationSteps(liveFormationTargets(record), background, camera, pixelScale));
+  markFormationFilled(record, pixelScale);
+}
+
+function formationAnchor(background, camera) {
+  const origin = background.state?.world?.frameOrigin || {};
+  // The coordinate bridge temporarily projects in global camera space during resize/sector work.
+  const globalProjection = background._spaceBackgroundGlobalProjection === true;
+  return {
+    x: camera.position.x + (globalProjection ? 0 : Number(origin.x) || 0),
+    z: camera.position.z + (globalProjection ? 0 : Number(origin.z) || 0),
+  };
+}
+
+// HITCH-HUNT-2: idle-time refills. A resize or fullscreen at the title used to leave the formation
+// stale until the next bake — the session's first sector entry, inside the launch press — which
+// then reprojected 8 x 8192 stars synchronously (85-95 ms of that press). A placement change now
+// refills into a staging copy in idle slices (<= 4 ms) and swaps it in whole when done; the bake
+// finds the placement already current, or finishes only the remaining slices of a matching refill.
+const REFILL_SLICE_MS = 4;
+const refillNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
+  ? performance.now() : Date.now());
+
+function currentPlacement(background) {
+  const camera = background.camera;
+  if (!camera?.isPerspectiveCamera || !background.renderer) return null;
+  camera.updateMatrixWorld(true);
+  background.renderer.getDrawingBufferSize(sizeScratch);
+  return { camera, bufferHeight: sizeScratch.y, signature: placementSignature(background, camera, sizeScratch.y) };
+}
+
+function commitRefill(record, background, job) {
+  const live = liveFormationTargets(record);
+  for (const key of Object.keys(live)) live[key].set(job.out[key]);
+  record.anchorX = job.anchorX;
+  record.anchorZ = job.anchorZ;
+  record.phasePeriod = job.phasePeriod;
+  markFormationFilled(record, job.pixelScale);
+  record.signature = job.signature;
+  record.refills += 1;
+  record.pendingRefill = null;
+  background.stellarFormation = record;
+}
+
+/** Start (or keep) an idle-time refill for the current placement. True while one is pending. */
+export function scheduleDeepFieldStarsRefill(background) {
+  const record = background && background.stellarFormation;
+  if (!record || record.points.parent !== background.group) return false;
+  const placement = currentPlacement(background);
+  if (!placement) return false;
+  if (record.signature === placement.signature) { record.pendingRefill = null; return false; }
+  if (record.pendingRefill && record.pendingRefill.signature === placement.signature) return true;
+  // The fill reads the camera at every step: refill against a snapshot so a camera that moves
+  // between slices cannot mix two poses into one formation.
+  const snapshot = placement.camera.clone();
+  snapshot.updateMatrixWorld(true);
+  const anchor = formationAnchor(background, snapshot);
+  const out = stagingFormationTargets(record);
+  const pixelScale = placement.bufferHeight * snapshot.projectionMatrix.elements[5] * 0.5;
+  record.pendingRefill = {
+    signature: placement.signature, out, pixelScale, anchorX: anchor.x, anchorZ: anchor.z,
+    phasePeriod: Math.max(4000, (Number(background.H) || 0) * 80),
+    iter: fillFormationSteps(out, background, snapshot, pixelScale), done: false, scheduled: false,
+  };
+  scheduleRefillSlice(background, record);
+  return true;
+}
+
+/** Advance a pending refill for up to budgetMs; commits it when complete. True while work remains. */
+export function pumpDeepFieldStarsRefill(background, budgetMs = REFILL_SLICE_MS) {
+  const record = background && background.stellarFormation;
+  const job = record && record.pendingRefill;
+  if (!job) return false;
+  const started = refillNow();
+  while (!job.done) {
+    if (job.iter.next().done) job.done = true;
+    else if (refillNow() - started >= budgetMs) return true;
+  }
+  // Commit only if the placement is still the one this refill was made for.
+  const placement = currentPlacement(background);
+  if (placement && placement.signature === job.signature && record.points.parent === background.group) {
+    commitRefill(record, background, job);
+    return false;
+  }
+  record.pendingRefill = null;
+  if (placement) scheduleDeepFieldStarsRefill(background);
+  return !!record.pendingRefill;
+}
+
+function scheduleRefillSlice(background, record) {
+  const job = record.pendingRefill;
+  if (!job || job.scheduled) return;
+  job.scheduled = true;
+  const host = globalThis;
+  const tick = (deadline) => {
+    job.scheduled = false;
+    if (record.pendingRefill !== job) return;
+    let budget = REFILL_SLICE_MS;
+    try {
+      if (deadline && typeof deadline.timeRemaining === 'function') {
+        budget = Math.max(1, Math.min(REFILL_SLICE_MS, deadline.timeRemaining() - 1));
+      }
+    } catch (_) { budget = REFILL_SLICE_MS; }
+    if (pumpDeepFieldStarsRefill(background, budget) && record.pendingRefill) scheduleRefillSlice(background, record);
+  };
+  if (typeof host.requestIdleCallback === 'function') { host.requestIdleCallback(tick); return; }
+  if (typeof host.setTimeout === 'function') {
+    const timer = host.setTimeout(tick, 16);
+    if (timer && typeof timer.unref === 'function') timer.unref();
+    return;
+  }
+  job.scheduled = false;
 }
 
 /**
@@ -445,7 +598,19 @@ export function rebuildDeepFieldStars(background) {
   const bufferHeight = sizeScratch.y;
   const signature = placementSignature(background, camera, bufferHeight);
   const reusable = !!previous && previous.points.parent === background.group;
-  if (reusable && previous.signature === signature) return previous;
+  if (reusable && previous.signature === signature) {
+    previous.pendingRefill = null;
+    return previous;
+  }
+  // HITCH-HUNT-2: an idle-time refill for exactly this placement is finished (its remaining
+  // slices only) and swapped in, instead of refilling the whole formation inside this bake.
+  if (reusable && previous.pendingRefill && previous.pendingRefill.signature === signature) {
+    const job = previous.pendingRefill;
+    if (!job.done) { runFillSteps(job.iter); job.done = true; }
+    commitRefill(previous, background, job);
+    return previous;
+  }
+  if (previous) previous.pendingRefill = null;
   const record = reusable ? previous : createFormationRecord(background);
   if (!reusable) {
     retireFormation(previous);
@@ -454,11 +619,9 @@ export function rebuildDeepFieldStars(background) {
   } else {
     record.refills += 1;
   }
-  const origin = background.state?.world?.frameOrigin || {};
-  // The coordinate bridge temporarily projects in global camera space during resize/sector work.
-  const globalProjection = background._spaceBackgroundGlobalProjection === true;
-  record.anchorX = camera.position.x + (globalProjection ? 0 : Number(origin.x) || 0);
-  record.anchorZ = camera.position.z + (globalProjection ? 0 : Number(origin.z) || 0);
+  const anchor = formationAnchor(background, camera);
+  record.anchorX = anchor.x;
+  record.anchorZ = anchor.z;
   record.phasePeriod = Math.max(4000, (Number(background.H) || 0) * 80);
   const pixelScale = bufferHeight * camera.projectionMatrix.elements[5] * 0.5;
   fillFormation(record, background, camera, pixelScale);
