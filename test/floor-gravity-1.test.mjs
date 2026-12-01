@@ -363,8 +363,8 @@ test('a big hull sweeping over small bodies pushes them aside, never into the fl
   } finally { owner.dispose(); }
 });
 
-// Continue #3: the keel column's top is the hull's own top (24 WU, above every hull's visible
-// height), so its top face is the craft's roof. What you see is what collides: a body falling onto
+// Continue #3: the keel column's top is the hull's own top (its authored height proportion, floored
+// at 6 WU), so its top face is the craft's roof. What you see is what collides: a body falling onto
 // a hovering ship lands on that roof; a body flying above the top passes over it.
 test('a body falling onto a hovering ship lands on its roof, never inside the column', async (t) => {
   const hull = ship(230, 0, 0);
