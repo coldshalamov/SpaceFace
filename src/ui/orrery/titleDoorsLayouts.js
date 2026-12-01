@@ -39,6 +39,7 @@ const LAB = `${T} .of-title-actions > ul.of-title-aside`;
 export const TITLE_DOORS_LAYOUT_CSS = `
 /* the stage: one column in the lower left — the doors, then the row. The frame (fixed, inset 0) is its
    containing block, so the body box must not claim it. */
+${T} { font-synthesis:none; font-variant-numeric:tabular-nums; }
 ${T} > .dp-frame__body { position:static !important; transform:none !important; contain:none !important; }
 ${T} .of-title-actions {
   position:absolute !important; left:${GUTTER} !important; right:auto !important; top:auto !important;
@@ -51,7 +52,7 @@ ${T} .of-title-actions {
   margin:0 !important; padding:0 !important; z-index:2; }
 ${T} .dp-title__eyebrow:empty { display:none !important; }
 ${T} .of-title-strap { margin:12px 0 0 !important; max-width:44ch; font:500 clamp(15px, 2.2vh, 18px)/1.4 ${READ}; letter-spacing:.01em;
-  color:rgb(255 255 255 / .82); text-shadow:none; }
+  color:rgb(255 255 255 / .82); text-shadow:var(--dp-fin-ink-drop); }
 /* the attention pool and lamp beads of the light kit say "awake" a second time; the doors say it themselves */
 ${T} .of-title-actions::before, ${T} .of-title-actions .dp-lit::before { display:none !important; }
 ${LIST} {
@@ -91,12 +92,15 @@ ${DOOR} {
   margin:0 !important; padding:0 20px 18px !important; box-sizing:border-box;
   text-align:left !important; white-space:normal !important; cursor:pointer;
   pointer-events:auto !important; touch-action:manipulation; user-select:none;
-  color:#f4f5f7 !important; background:#141416 !important;
+  /* the finish (shared --dp-fin-* vocabulary): a raised plate — a faint top-lit sheen on the caption
+     block, a crisp dark bevel round the card and one static lift shadow onto the picture behind it */
+  color:#f4f5f7 !important; background:var(--dp-fin-sheen), #141416 !important;
   border:1px solid rgb(255 255 255 / .12) !important; border-radius:10px !important; outline:none !important;
-  box-shadow:none !important; text-shadow:none !important;
+  box-shadow:var(--dp-fin-plate) !important; text-shadow:none !important;
   font:inherit !important; letter-spacing:0 !important; text-transform:none !important;
+  font-synthesis:none; font-variant-numeric:tabular-nums;
   transform:none !important; opacity:1 !important;
-  transition:border-color .16s ${EASE}, transform .16s ${EASE} !important; }
+  transition:border-color .16s ${EASE}, transform var(--dp-d-pop, .18s) ${EASE} !important; }
 ${DOOR} > * { pointer-events:none !important; user-select:none; }
 ${DOOR}::before, ${DOOR}::after { display:none !important; content:none !important; }
 /* the picture is a clipped frame (the art span) around a painted plate (its ::before), so the awake zoom
@@ -109,13 +113,19 @@ ${DOOR} > .of-door__art::before {
   background:var(--door-img) var(--door-img-pos, center) / cover no-repeat;
   transform:scale(1.0); transform-origin:50% 60%;
   transition:transform .32s ${EASE}; }
+/* the picture is seated in the card: a lit rim along its top edge and a dark seam where it meets the
+   caption block, so the two read as one machined part rather than a photo laid on a rectangle */
+${DOOR} > .of-door__art::after {
+  content:""; position:absolute; inset:0; pointer-events:none; border-radius:inherit;
+  box-shadow:inset 0 1px 0 var(--dp-fin-hair-hi), inset 0 -1px 0 rgb(0 0 0 / .6), inset 0 -18px 18px -14px rgb(0 0 0 / .45); }
 ${DOOR}[data-door="swarm"] > .of-door__art { --door-img:url("${SWARM_IMG}"); --door-img-pos:50% 42%; }
 ${DOOR}[data-door="adventure"] > .of-door__art { --door-img:url("${ADVENTURE_IMG}"); --door-img-pos:58% 46%; }
 /* the kind of run is a small badge on the picture, inset from the card's corner as a badge on a photo is */
 ${DOOR} > .of-door__kicker {
   position:absolute; top:12px; left:12px; max-width:calc(100% - 24px); box-sizing:border-box; overflow-wrap:anywhere; padding:5px 8px; border-radius:6px;
   font:600 12px/1.2 ${READ}; letter-spacing:0; text-transform:none;
-  color:rgb(255 255 255 / .92); background:rgb(12 12 13 / .86); border:0; }
+  color:rgb(255 255 255 / .92); background:var(--dp-fin-sheen), rgb(12 12 13 / .88); border:1px solid rgb(255 255 255 / .12);
+  box-shadow:var(--dp-fin-bevel), 0 2px 6px rgb(0 0 0 / .35); }
 ${DOOR} > .of-door__name {
   display:block; max-width:100%; font:800 clamp(28px, min(5.6vh, 14cqw), 52px)/1.05 ${DISPLAY}; letter-spacing:-.02em; text-transform:none;
   color:#ffffff; text-shadow:none;
@@ -132,19 +142,25 @@ ${DOOR} > .of-door__line {
 ${DOOR} > .of-door__go {
   display:inline-flex; align-items:center; gap:8px; margin-top:14px; height:32px; padding:0 12px; border-radius:6px;
   font:600 13px/1 ${READ}; letter-spacing:0; text-transform:none;
-  color:#f4f5f7; background:rgb(255 255 255 / .08); border:0;
-  transition:color .16s ${EASE}, background-color .16s ${EASE}; }
+  /* an outdented key: lit top edge, dark under-edge, a 2px step down to the card */
+  color:#f4f5f7; background:var(--dp-fin-key-face), rgb(255 255 255 / .03); border:0;
+  box-shadow:var(--dp-fin-key);
+  transition:color .16s ${EASE}, background-color .16s ${EASE}, transform var(--dp-d-press, .08s) ${EASE}; }
 ${DOOR} > .of-door__go::after { content:"\\2192"; font-size:15px; letter-spacing:0; transition:transform .16s ${EASE}; }
 ${DOOR} > .of-door__plain { display:none !important; }
 /* awake — the pointer moves focus, so exactly one door is ever lit, and the lit edge is its focus mark
    too: a 2px gold edge (the 1px border and a 1px ring flush against it). */
 ${DOOR}:is(:hover, :focus, [data-awake]) {
   border-color:${GOLD} !important;
-  box-shadow:0 0 0 1px ${GOLD} !important; }
+  /* the awake door lifts 2px off the row; its shadow is a second static value, never an animated one */
+  transform:translateY(-2px) !important;
+  box-shadow:0 0 0 1px ${GOLD}, inset 0 1px 0 rgb(255 236 196 / .24), 0 14px 32px rgb(0 0 0 / .48) !important; }
 ${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__art::before { transform:scale(1.035); }
-${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__go { color:#141414; background:${GOLD}; }
+${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__go { color:#141414; background:var(--dp-fin-lit), ${GOLD};
+  box-shadow:var(--dp-fin-key), 0 4px 14px rgb(242 185 80 / .24); }
 ${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__go::after { transform:translateX(3px); }
-${DOOR}:active { transform:scale(.985) !important; transition-duration:.08s !important; }
+${DOOR}:active { transform:translateY(0) scale(.985) !important; transition-duration:.08s !important; }
+${DOOR}:active > .of-door__go { transform:translateY(1px); box-shadow:var(--dp-fin-key-down); }
 ${DOOR}[aria-disabled="true"] { cursor:progress; }
 ${DOOR}[aria-disabled="true"] > .of-door__go { opacity:.6; }
 
@@ -153,15 +169,18 @@ ${ROW_BTN} {
   position:relative !important; display:inline-flex !important; align-items:center !important; justify-content:center !important;
   min-height:40px !important; height:40px; padding:0 14px !important; margin:0 !important; box-sizing:border-box;
   font:600 14px/1 ${READ} !important; letter-spacing:0 !important; text-transform:none !important; white-space:nowrap;
-  color:#f4f5f7 !important; background:#1a1a1d !important;
+  /* the row keys are the same outdented key as the doors' own, at rest on the picture */
+  color:#f4f5f7 !important; background:var(--dp-fin-key-face), #1a1a1d !important;
   border:1px solid rgb(255 255 255 / .12) !important; border-radius:8px !important; outline:none !important;
-  box-shadow:none !important; text-shadow:none !important; transform:none !important; opacity:1 !important; cursor:pointer;
-  transition:color .16s ${EASE}, background-color .16s ${EASE}, border-color .16s ${EASE}, transform .16s ${EASE} !important; }
+  box-shadow:var(--dp-fin-key), 0 6px 16px rgb(0 0 0 / .3) !important; text-shadow:none !important; transform:none !important; opacity:1 !important; cursor:pointer;
+  font-synthesis:none;
+  transition:color .16s ${EASE}, background-color .16s ${EASE}, border-color .16s ${EASE}, transform var(--dp-d-press, .08s) ${EASE} !important; }
 ${ROW_BTN}::before, ${ROW_BTN}::after { display:none !important; content:none !important; }
 ${ROW_BTN} .dp-lit__note { display:none !important; }
-${ROW_BTN}:is(:hover, :focus, [data-awake]) { color:#ffffff !important; background:#242428 !important; border-color:rgb(255 255 255 / .3) !important; }
+${ROW_BTN}:is(:hover, :focus, [data-awake]) { color:#ffffff !important; background:var(--dp-fin-key-face), #242428 !important; border-color:rgb(255 255 255 / .3) !important;
+  transform:translateY(-1px) !important; }
 ${ROW_BTN}:focus-visible { outline:2px solid ${GOLD} !important; outline-offset:2px !important; }
-${ROW_BTN}:active { transform:scale(.97) !important; transition-duration:.08s !important; }
+${ROW_BTN}:active { transform:translateY(1px) !important; box-shadow:var(--dp-fin-key-down) !important; transition-duration:.08s !important; }
 ${ROW_BTN}.dp-lit__item--danger:is(:hover, :focus) { color:#ff8a70 !important; border-color:rgb(255 122 92 / .6) !important; }
 ${ROW_BTN}[aria-disabled="true"] { color:rgb(255 255 255 / .4) !important; cursor:progress; }
 /* New Game in the row (a save owns the Adventure door): the plain word, none of the door's art */
@@ -187,7 +206,7 @@ ${T} > .dp-frame__foot > .of-title-foot__dot { opacity:.6; }
 ${T} > .dp-frame__foot > .of-title-build { margin-left:auto; display:inline-flex; align-items:center; gap:8px;
   font:500 12px/1.4 ${READ}; letter-spacing:.06em; font-variant-numeric:tabular-nums; }
 ${T} > .dp-frame__foot > .of-title-build, ${T} > .dp-frame__foot > .of-title-build * { color:rgb(255 255 255 / .55) !important; }
-${T} > .dp-frame__foot, ${T} > .dp-frame__foot * { color:rgb(255 255 255 / .82) !important; text-shadow:none !important; }
+${T} > .dp-frame__foot, ${T} > .dp-frame__foot * { color:rgb(255 255 255 / .82) !important; text-shadow:var(--dp-fin-ink-drop) !important; }
 ${T} > .dp-frame__foot .dp-menu__item--fine { font:600 13px/1 ${READ} !important; letter-spacing:0 !important; text-transform:none !important; min-height:28px; padding:4px 6px !important;
   border-radius:2px; transition:color .16s ${EASE}; background:none !important; border:0 !important; cursor:pointer; }
 /* the line's first word starts on the gutter like the name and the doors above it; its 6px of key
@@ -224,6 +243,8 @@ ${T} > .dp-frame__foot .dp-menu__item--fine:focus-visible { outline:2px solid ${
 html.sf-reduce-motion ${DOOR}, html.sf-reduce-motion ${DOOR} > *, html.sf-reduce-motion ${ROW_BTN} { transition:none !important; }
 html.sf-reduce-motion ${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__art::before { transform:none; transition:none; }
 html.sf-reduce-motion ${DOOR}:active, html.sf-reduce-motion ${ROW_BTN}:active { transform:none !important; }
+html.sf-reduce-motion ${DOOR}:is(:hover, :focus, [data-awake]), html.sf-reduce-motion ${ROW_BTN}:is(:hover, :focus, [data-awake]) { transform:none !important; }
+html.sf-reduce-motion ${DOOR}:active > .of-door__go { transform:none; }
 `;
 
 export function injectTitleDoorsLayouts(doc = globalThis.document) {
