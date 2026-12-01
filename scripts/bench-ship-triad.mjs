@@ -384,7 +384,7 @@ async function runFightCell(hullId, options) {
       return { kind: 'domEvent', d: { type: 'cursorProjection', x: p.x, z: p.z } };
     };
     await send(0, key('keydown', 'KeyW'), { kind: 'domEvent', d: { type: 'mousedown', button: 0 } });
-    let lastWave = 0; let startSim = state.simTime; let heldTurn = null;
+    let lastWave = 0; let startSim = state.simTime; let heldTurn = null; let dashHeld = false;
     for (let i = 0; i < options.steps; i += FIGHT_STEP_BATCH) {
       const commands = [aim()];
       if (state.run?.phase === 'draft') {
@@ -394,13 +394,32 @@ async function runFightCell(hullId, options) {
       if (!p) break;
       const target = nearestHostile(state);
       let turn = null;
+      let wantDash = false;
       if (target && p.pos && target.pos) {
         // A simple competent pilot: hold throttle and orbit the nearest hostile while the cursor
-        // aims the gun. This lets hull speed and turning change the measured fight instead of
-        // flying the same blind zig-zag into every answer.
-        const bearing = Math.atan2(target.pos.x - p.pos.x, target.pos.z - p.pos.z);
-        const err = wrapAngle((bearing + Math.PI / 2) - (p.rot || 0));
+        // aims the gun. The Mule instead points its bow at close prey and spends its long-cooldown
+        // dash as a ram — that is the juggernaut verb this power comparison is supposed to measure.
+        const dx = target.pos.x - p.pos.x;
+        const dz = target.pos.z - p.pos.z;
+        const dist = Math.hypot(dx, dz);
+        const bearing = Math.atan2(dx, dz);
+        const noseErr = wrapAngle(bearing - (p.rot || 0));
+        const rammingHull = hullId === 'ship_mule';
+        const steerBearing = rammingHull && dist < 240 ? bearing : bearing + Math.PI / 2;
+        const err = wrapAngle(steerBearing - (p.rot || 0));
         if (Math.abs(err) > 0.12) turn = err > 0 ? 'KeyD' : 'KeyA';
+        wantDash = rammingHull
+          && dist < 170
+          && Math.abs(noseErr) < 0.32
+          && !(p.boost?.dashCdT > 0)
+          && (p.boost?.energy || 0) >= (p.boost?.dashCost || 0);
+      }
+      if (wantDash && !dashHeld) {
+        commands.push(key('keydown', 'ShiftLeft'));
+        dashHeld = true;
+      } else if (dashHeld && ((p.boost?.dashCdT || 0) > 0 || !wantDash)) {
+        commands.push(key('keyup', 'ShiftLeft'));
+        dashHeld = false;
       }
       if (turn !== heldTurn) {
         if (heldTurn) commands.push(key('keyup', heldTurn));

@@ -16,13 +16,13 @@ export const SWARM_STARTER_PROFILES = Object.freeze({
   ship_wasp: Object.freeze({
     hullMult: 2.20,
     shieldMult: 2.00,
-    weaponDmgMult: 2.20,
+    weaponDmgMult: 2.00,
     note: 'Light: still the fragile hull, buying its budget back in damage.',
   }),
   ship_mule: Object.freeze({
     hullMult: 1.55,
     shieldMult: 1.80,
-    weaponDmgMult: 0.80,
+    weaponDmgMult: 1.00,
     note: 'Juggernaut: the weakest guns of the trio; its bow and mass are the weapon.',
   }),
 });
