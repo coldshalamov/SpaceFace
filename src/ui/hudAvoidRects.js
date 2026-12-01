@@ -18,6 +18,9 @@ const HUD_AVOID_SELECTORS = [
   '.sf-prail__slots',
   '.sf-cargo-panel',
   '.sf-commtape',
+  // The station nameplate and its status line (a discovery card, not a world body): a pickup
+  // receipt seats clear of it instead of printing over the name and distance.
+  '.sf-discovery-plate',
   // The flight cluster (speed dial, hull/shield, power ring): 'CONCUSSION CANNON S · 500' printed over the speed
   // numeral in a Swarm fight (lead look, round 12).
   '#hud .orr-speeddial',

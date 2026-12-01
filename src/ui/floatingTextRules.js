@@ -169,11 +169,15 @@ export function createFloatLedger(opts = {}) {
   return {
     live,
     max,
-    admit({ text, x = 0, y = 0, priority = FT_PRIORITY.status, mergeable = true }) {
+    admit({ text, x = 0, y = 0, priority = FT_PRIORITY.status, mergeable = true,
+      mergeWindowS, mergeRadiusPx }) {
       const t = now();
       const parsed = mergeable ? parseFloatWord(text) : null;
       const key = parsed ? parsed.key : null;
-      const hit = findMergeTarget(live, key, x, y, t);
+      const hit = findMergeTarget(live, key, x, y, t, {
+        windowS: mergeWindowS != null ? mergeWindowS : undefined,
+        radiusPx: mergeRadiusPx != null ? mergeRadiusPx : undefined,
+      });
       if (hit >= 0) {
         const entry = live[hit];
         mergeFloatWord(entry.parsed, parsed);

@@ -686,10 +686,25 @@ export function createFloatingText(ctx) {
         const p = helpers.worldToScreen(_ftWorld, _ftScreen);
         if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) { sx = p.x; sy = p.y; }
       }
+      // An Adventure world receipt ("+1 Salvage Electronics") is the same receipt as a pickup
+      // float, just with a leader line: a second pickup while the first card still reads folds
+      // into it ("+2 Salvage Electronics"). It gets a longer window and a wider radius than a
+      // combat word, because a swing or a pass can scoop a pair seconds apart.
       const adm = ledger.admit({ text, x: sx, y: sy, priority: floatPriority(cls, { earned: opts.worldReceipt }),
-        mergeable: !opts.damage && !opts.worldReceipt });
+        mergeable: !opts.damage,
+        mergeWindowS: opts.worldReceipt ? 6 : undefined,
+        mergeRadiusPx: opts.worldReceipt ? 340 : undefined });
       if (adm.action === 'dropped') return;
-      if (adm.action === 'merged') return adm.entry.node || undefined;
+      if (adm.action === 'merged') {
+        const merged = adm.entry.node;
+        // The merged card hangs off the freshest body it counts, not the first one's stale spot.
+        if (merged && opts.worldReceipt) {
+          merged.wx = wx; merged.wz = wz;
+          merged.life = Math.max(merged.life, opts.life || 0);
+          merged.age = 0;
+        }
+        return merged || undefined;
+      }
       entry = adm.entry;
     }
     // T12: the pool steal is priority-aware — background noise dies before it evicts a number
