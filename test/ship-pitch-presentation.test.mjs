@@ -129,3 +129,46 @@ test('ship pitch writes and clears a separate resident thrown-trail plan from li
   assert.equal(updateShipPitchPresentation(state, 1 / 60), 0);
   assert.equal(trailRecord.active, false, 'death clears stale trail intent without replacing it');
 });
+
+test('fallback recovery does not inherit another craft\'s sim recovery signs', () => {
+  const hotRecovering = craft('ship', { id: 11, bank: 0, pitch: 0, data: {} });
+  const fallback = craft('ship', { id: 12, bank: 1.2, pitch: -2.4, data: {} });
+  fallback.presentation = {
+    wasTumbling: true,
+    _lastTumbleBank: 1.2,
+    _lastTumblePitch: -2.4,
+    _lastTumbleFlipAxis: 'pitch',
+    _lastTumbleSpinRate: 0.8,
+  };
+  const state = {
+    playerId: 99,
+    tick: 600,
+    entityList: [hotRecovering, fallback],
+    entities: new Map([[11, hotRecovering], [12, fallback]]),
+    settings: {},
+    render: { tumbleEvents: new Map() },
+    combat: {
+      entities: {},
+      tumble: {
+        11: {
+          mode: 'recover', startedAt: 9.5, until: 10.5,
+          pitchAngle: 4.5, rollAngle: -2.5, pitchVel: 3, rollVel: -1,
+          arrestLocked: true, arrestPitch: 4, arrestRoll: -2,
+          targetPitch: 0.2, targetRoll: -0.1,
+          pulseCount: 3, pulseIndex: 2, pulseIntensity: 0.9,
+          settlePhase: 0.4, noseOvershoot: 0.07,
+          flipSign: -1, yawSign: -1, updatedAt: 10,
+        },
+      },
+    },
+  };
+
+  updateShipPitchPresentation(state, 1 / 60, 10);
+
+  assert.equal(hotRecovering.presentation.tumble.flipSign, -1, 'the live sim mirror keeps its own signs');
+  assert.equal(hotRecovering.presentation.tumble.yawSign, -1);
+  assert.equal(fallback.presentation.tumble.flipSign, 1,
+    'the fallback recovery derives its flip direction from its own stored pose');
+  assert.equal(fallback.presentation.tumble.yawSign, 1,
+    'the fallback recovery does not inherit the previous craft\'s yaw trim sign');
+});

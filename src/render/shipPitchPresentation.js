@@ -94,15 +94,39 @@ const TUMBLE_RECOVER_OPTS = {
   targetPitch: NaN,
   targetRoll: NaN,
   arrestFrac: 0.68,
-  pulseCount: 2,
+  pulseCount: NaN,
   pulseIndex: -1,
   pulseIntensity: 0,
   settlePhase: 0,
   noseOvershoot: 0,
-  flipSign: 1,
-  yawSign: 1,
+  flipSign: NaN,
+  yawSign: NaN,
   updatedAt: NaN,
 };
+
+// The resolver input is module-resident to avoid per-craft allocation. Every field that a live
+// sim recovery mirror can carry must therefore be explicitly invalidated before the fallback
+// path runs, or one craft's arrest signs/pulse schedule leaks into the next craft's recovery.
+function resetTumbleRecoverFallbackOpts() {
+  TUMBLE_RECOVER_OPTS.simPitchAngle = NaN;
+  TUMBLE_RECOVER_OPTS.simRollAngle = NaN;
+  TUMBLE_RECOVER_OPTS.simPitchVel = 0;
+  TUMBLE_RECOVER_OPTS.simRollVel = 0;
+  TUMBLE_RECOVER_OPTS.arrestLocked = false;
+  TUMBLE_RECOVER_OPTS.arrestPitch = NaN;
+  TUMBLE_RECOVER_OPTS.arrestRoll = NaN;
+  TUMBLE_RECOVER_OPTS.targetPitch = NaN;
+  TUMBLE_RECOVER_OPTS.targetRoll = NaN;
+  TUMBLE_RECOVER_OPTS.arrestFrac = 0.68;
+  TUMBLE_RECOVER_OPTS.pulseCount = NaN;
+  TUMBLE_RECOVER_OPTS.pulseIndex = -1;
+  TUMBLE_RECOVER_OPTS.pulseIntensity = 0;
+  TUMBLE_RECOVER_OPTS.settlePhase = 0;
+  TUMBLE_RECOVER_OPTS.noseOvershoot = 0;
+  TUMBLE_RECOVER_OPTS.flipSign = NaN;
+  TUMBLE_RECOVER_OPTS.yawSign = NaN;
+  TUMBLE_RECOVER_OPTS.updatedAt = NaN;
+}
 
 const TUMBLE_BODY_OPTS = {
   mode: 'idle',
@@ -401,13 +425,7 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
       TUMBLE_RECOVER_OPTS.flipAxis = recover.flipAxis;
       TUMBLE_RECOVER_OPTS.visualSpinRate = recover.visualSpinRate;
       TUMBLE_RECOVER_OPTS.motionReduce = motionReduce;
-      TUMBLE_RECOVER_OPTS.simPitchAngle = NaN;
-      TUMBLE_RECOVER_OPTS.simRollAngle = NaN;
-      TUMBLE_RECOVER_OPTS.arrestLocked = false;
-      TUMBLE_RECOVER_OPTS.pulseIndex = -1;
-      TUMBLE_RECOVER_OPTS.pulseIntensity = 0;
-      TUMBLE_RECOVER_OPTS.settlePhase = 0;
-      TUMBLE_RECOVER_OPTS.noseOvershoot = 0;
+      resetTumbleRecoverFallbackOpts();
       const body = resolveTumbleRecoverPose(TUMBLE_RECOVER_OPTS, pres.tumble || (pres.tumble = {}));
       writeShipPresentationAngles(entity, body.bank, body.pitch, noteChanged);
       pres.tumble = body;
@@ -441,13 +459,7 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
       TUMBLE_RECOVER_OPTS.flipAxis = pres.tumbleRecover.flipAxis;
       TUMBLE_RECOVER_OPTS.visualSpinRate = pres.tumbleRecover.visualSpinRate;
       TUMBLE_RECOVER_OPTS.motionReduce = motionReduce;
-      TUMBLE_RECOVER_OPTS.simPitchAngle = NaN;
-      TUMBLE_RECOVER_OPTS.simRollAngle = NaN;
-      TUMBLE_RECOVER_OPTS.arrestLocked = false;
-      TUMBLE_RECOVER_OPTS.pulseIndex = -1;
-      TUMBLE_RECOVER_OPTS.pulseIntensity = 0;
-      TUMBLE_RECOVER_OPTS.settlePhase = 0;
-      TUMBLE_RECOVER_OPTS.noseOvershoot = 0;
+      resetTumbleRecoverFallbackOpts();
       const body = resolveTumbleRecoverPose(TUMBLE_RECOVER_OPTS, pres.tumble || (pres.tumble = {}));
       writeShipPresentationAngles(entity, body.bank, body.pitch, noteChanged);
       pres.tumble = body;
