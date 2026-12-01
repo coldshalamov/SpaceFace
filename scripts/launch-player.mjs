@@ -3,7 +3,8 @@
 //
 // Rebuilds build/web only when the source tree changed since the last player build
 // (content hash stamp in build/player-build-stamp.json), then launches the player
-// configuration the fleet measured as leanest/fastest on this laptop:
+// configuration the fleet measured as the smoothest on this laptop (R27: smoothness before
+// load; Chrome --app loads 1.7-2.7 s sooner but has 18-40 more frames over 50 ms per minute):
 //
 //   --runtime=electron  (default) unpackaged Electron shell serving build/web
 //                       (SPACEFACE_WEB_ROOT) — fullscreen player window, safe

@@ -8,8 +8,8 @@ echo   SpaceFace - Player launcher (lean build)
 echo ============================================
 echo.
 echo Rebuilds the player bundle only when the source tree changed,
-echo then launches the game with no dev tools - the fastest setup
-echo measured on this machine.
+echo then launches the game with no dev tools - the smoothest setup
+echo measured on this machine (ruling R27: smooth play before load time).
 echo.
 
 where node >nul 2>nul
