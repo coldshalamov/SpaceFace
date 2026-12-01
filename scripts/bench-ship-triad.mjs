@@ -339,10 +339,27 @@ async function runFightCell(hullId, options) {
   const out = { hullId, profile: 'swarm', roundsWanted: options.rounds, damageTaken: 0, clearTimesS: {}, endWave: 0, endReason: 'step cap', death: false };
   try {
     const ready = await lane.init({ profile: 'production', seed: options.seed, scenarioContract });
+    out.dashes = 0;
+    out.damageDealt = 0;
+    out.damageDealtBy = {};
+    lane.host.bus?.on('ship:dash', (payload) => {
+      const live = lane.host.state;
+      if (live && payload?.shipId === live.playerId) out.dashes += 1;
+    });
     lane.host.bus?.on('combat:damage', (payload) => {
       const live = lane.host.state;
-      if (!live || payload?.targetId !== live.playerId) return;
-      out.damageTaken += (Number(payload.shieldDamage) || 0) + (Number(payload.armorDamage) || 0) + (Number(payload.hullDamage) || 0);
+      if (!live) return;
+      const amount = (Number(payload.shieldDamage) || 0) + (Number(payload.armorDamage) || 0) + (Number(payload.hullDamage) || 0);
+      if (payload?.targetId === live.playerId) {
+        out.damageTaken += amount;
+        return;
+      }
+      if (!(amount > 0)) return;
+      const causedByPlayer = payload?.attackerId === live.playerId || payload?.impactorId === live.playerId;
+      if (!causedByPlayer) return;
+      out.damageDealt += amount;
+      const key = payload.weaponId || (typeof payload.origin === 'string' ? payload.origin : null) || payload.type || 'unknown';
+      out.damageDealtBy[key] = round((out.damageDealtBy[key] || 0) + amount, 3);
     });
     const ring = createSimCommandRing();
     let ackEnd = ready?.initRebuild?.end || 0;
@@ -402,7 +419,7 @@ async function runFightCell(hullId, options) {
         const dx = target.pos.x - p.pos.x;
         const dz = target.pos.z - p.pos.z;
         const dist = Math.hypot(dx, dz);
-        const bearing = Math.atan2(dx, dz);
+        const bearing = Math.atan2(dz, dx);
         const noseErr = wrapAngle(bearing - (p.rot || 0));
         const rammingHull = hullId === 'ship_mule';
         const steerBearing = rammingHull && dist < 240 ? bearing : bearing + Math.PI / 2;
@@ -444,6 +461,7 @@ async function runFightCell(hullId, options) {
     }
     out.endWave = lastWave;
     out.damageTaken = round(out.damageTaken, 3);
+    out.damageDealt = round(out.damageDealt, 3);
     out.simSeconds = round(state.simTime - startSim, 3);
     return out;
   } finally {

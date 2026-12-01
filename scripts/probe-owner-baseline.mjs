@@ -720,7 +720,7 @@ const referenceTapeProgress = async () => page.evaluate(async () => {
 }).catch(() => null);
 const clickButton = (source) => page.evaluate((src) => {
   const re = new RegExp(src, 'i');
-  const b = [...document.querySelectorAll('#screens button, #screens [role="button"]')].filter((x) => x.offsetParent !== null && !x.disabled)
+  const b = [...document.querySelectorAll('button, [role="button"]')].filter((x) => x.offsetParent !== null && !x.disabled)
     .find((x) => re.test(String(x.textContent || '').replace(/\s+/g, ' ').trim()));
   if (!b) return null;
   b.click();
