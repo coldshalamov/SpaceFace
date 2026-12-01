@@ -48,7 +48,7 @@ the lowest OPEN row whose named paths are free is the default — name a row num
 
 ```text
 BOARD — read build_map.md §1C and take the lowest-numbered OPEN row whose named paths are not in a
-live NOW.md row and not marked CLAIMED/PARKED/ORRERY. If you were told a row number or ID, take that
+live NOW.md row and not already assigned or superseded. If you were told a row number or ID, take that
 row instead. Read the source the row names (ledger row, vm-drop folder, packet, campaign brief §23,
 wave table §22) before mutating — the row routes, the source specifies. Add your NOW.md row and flip
 the board row to CLAIMED <your thread> in the same edit. Finish the row's outcome in player units on
@@ -528,7 +528,7 @@ documented continuation for subsequent agents.
 ```
 
 The final `PQ-045.human-review` is an independent-agent review task. Use the candidate-bound evidence,
-record KEEP or REVISE with the reviewing thread identity, and do not wait for a human verdict.
+record KEEP or REVISE with the reviewing thread identity; a human verdict is not part of that evidence path.
 
 ### 10. Live-route visual cleanup (taste model)
 

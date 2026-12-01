@@ -62,7 +62,7 @@ If the current workflow requires a dispatch entry, register the smallest executa
 
 Read README, 00, 01, 02, the relevant portion of 03, and CEC-A/B in 10. Trace and improve one ordinary-player route that exposes the actual current kit, makes the effective gun target obvious while preserving manual aim, and shows a small enemy group moving stably. Obtain the performance baseline in parallel. This creates an immediately reviewable reference for later physics, stealth, shield, and destruction work.
 
-Run R01/R02/R05 only where their unresolved questions affect that slice. R03/R04 can proceed as disjoint research while the initial convergence is being built. Do not wait for every research commission to finish before fixing a directly observed missing glyph or contradictory control label.
+Run R01/R02/R05 only where their unresolved questions affect that slice. R03/R04 can proceed as disjoint research while the initial convergence is being built. Research commissions do not gate repair of a directly observed missing glyph or contradictory control label.
 
 Copyable lead/worker/research/reviewer briefs are in 11. Their bracketed fields must be filled with the actual candidate identity, exact write paths, and bounded outcome; they are not permission for unlimited scope.
 

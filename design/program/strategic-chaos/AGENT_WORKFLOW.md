@@ -22,7 +22,7 @@ Review evidence against the exact proposed tree, not the author's confidence. Ch
 
 Reject: a second state writer, phantom completion, unrelated events counted as a causal chain, hidden information leaked to the actor, a fixture promoted to ordinary play, weakened goldens, missing tests reported as zero failures, or gameplay complexity manufactured by increasing file size.
 
-An independent review is useful evidence, not an invitation for endless consensus rounds. Correct material findings and move the implementation forward. Do not wait for the user to perform QA.
+An independent review is useful evidence, not an invitation for endless consensus rounds. Correct material findings and move the implementation forward. User QA is not part of the evidence path.
 
 ## Grunt-work dispatch
 

@@ -7,7 +7,7 @@
 
 - One five-axis rubric (Readable, Coherent, Alive, Responsive, Earned), a pass rule, a never list,
   the reviewer procedure, and the evidence layout. It is written to be used by every lane, not to
-  add a second review quota: one independent reviewer per visible claim, one verdict, findings fixed
+  create another approval layer: one independent reviewer per visible claim, one verdict, findings fixed
   before landing.
 
 ## Applied

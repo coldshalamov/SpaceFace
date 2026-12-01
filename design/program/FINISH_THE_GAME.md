@@ -58,7 +58,7 @@ implementers are busy.
 4. **Look.** A teammate (different model) checks unfinished, bugs, cheap. Fix what’s real. No
    review JSON, no unlabeled still archives, no receipt novels.
 5. **Next.** When a lane returns, immediately fill it with the next unfinished thing on that
-   partition. Do not wait for a round to complete. Stop only if the owner said stop, or you would
+   partition. A round boundary is not a reason to leave the lane empty. Stop only if the owner said stop, or you would
    ship the whole boot-to-dock tonight.
 
 INFERENCE is one bounded production change for a player problem with no honest packet. It is not a

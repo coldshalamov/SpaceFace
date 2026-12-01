@@ -365,6 +365,6 @@ Reports land under `.devshots/main-thread-profile/<label>/` and `.devshots/runti
 `.cpuprofile` opens in Chrome DevTools. Attribute costs with caller chains (self time per function
 and its callers), not phase splits alone. Two headed runs at once, or one beside another agent's
 browser soak check, corrupt each other's timings: check for running `check-release-soak-browser`,
-`capture-*` and `probe-*` processes and wait for a quiet machine before measuring. Any program using a
+`capture-*` and `probe-*` processes and measure on a quiet machine. Any program using a
 few cores during the run skews it too (a Playwright headless browser did on 2026-09-13), so record
 machine load while the run is going, not only before it.

@@ -12,8 +12,8 @@ machinery is bright; Massline, fields, weapons, collision, and destruction are b
 
 This bible freezes the pre-gate visual grammar. It is not a runtime asset, render specification,
 palette allowlist, numeric performance ceiling, or substitute for an exact-candidate material bill.
-Versioned support candidates wait for the dependency and exact R8 lease; matched evidence waits for
-the frozen G0 candidate described in [§9](#9-dependency-and-candidate-bound-work).
+Versioned support candidates are tied to the dependency and exact R8 lease; matched evidence is
+tied to the frozen G0 candidate described in [§9](#9-dependency-and-candidate-bound-work).
 
 ## 1. Authority and supersession
 

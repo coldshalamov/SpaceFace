@@ -347,7 +347,7 @@ hygiene sweep, not a performance task — nothing loads them.
   (`visualFactory.js`/`assetLoader.js`/`main.js`) are all mid-edit by other lanes; they queue
   behind those lanes landing.
 - **Director's rulings on work in flight (2026-11-22 09:10 EST).** (1) The uncommitted Foundry
-  edits that put 4 crates on a belt instead of 6 on integrated graphics do not land: R14, never
+  edits that put 4 crates on a belt instead of 6 on integrated graphics violate R14, never
   emptier. The room keeps its contents on every tier; the cost comes out of how it is drawn.
   (2) Demoting the Foundry's static merged pieces to a cheaper lit material on integrated graphics
   may land only with a same-moment before/after pair opened and judged to look right, and it is the

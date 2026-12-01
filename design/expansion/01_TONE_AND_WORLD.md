@@ -3,7 +3,7 @@
 
 Read [`00_README.md`](00_README.md) first. This file holds four things: the map of the Helios Reach,
 its history, the voice, and the look. The canon files it builds on are listed at the end. Lines
-marked **PROPOSED CANON** are new and wait for the narrative lane (see the README).
+marked **PROPOSED CANON** are new and belong to the narrative lane (see the README).
 
 ---
 

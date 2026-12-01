@@ -5,7 +5,7 @@ Branch `codex/mission-briefs`. The integrator moves these onto the build map.
 
 Legend: **TRUE** = already landed, evidence named · **BUILT** = built on this branch ·
 **RESIDUAL→owner** = real remaining work whose native owner is outside this lane's write set ·
-**RESIDUAL (next)** = fits this lane's write set, not built in this PR · **PARKED** = conflicts, with why.
+**RESIDUAL (next)** = fits this lane's write set, not built in this PR · **NOT ADMITTED** = conflicts, with why.
 
 ## Built on this branch
 
@@ -50,12 +50,12 @@ three-digit filenames; they now accept `\d{3,4}`, which the reserved 1100–1199
 | M15 | Shortage at the gate | RESIDUAL→Agent 1 | shortages are already modeled (`src/data/sectors.js`, `newsTemplates.js`); turning one into a delivery + repair offer is contract generation in `economyContracts.js`/`economyContractTemplates.js` (Agent 1). |
 | M16 | Build your own escape | TRUE | `src/data/encounters/569-build-your-own-escape.js`, `test/m16-build-your-own-escape.test.mjs`. |
 | M17 | The working battlefield | TRUE | demolition set pieces `wrecking_ball`, `reef_clearance`, `ore_crusher` in `src/data/missions.js`. |
-| M18 | The honest shortcut | PARKED | same mechanical spine as M12 (declared route exposure on `passenger_transport`) and the brief's optional shortcut through a hazard field is M02/M28's verb; a separate mission would duplicate the clause system. |
+| M18 | The honest shortcut | NOT ADMITTED | same mechanical spine as M12 (declared route exposure on `passenger_transport`) and the brief's optional shortcut through a hazard field is M02/M28's verb; a separate mission would duplicate the clause system. |
 | M19 | Arena of useful wrecks | TRUE (Crucible) | brief is a Crucible scenario, not a campaign mission: current Crucible ruleset, `test/crucible-arena.test.mjs`, `test/crucible-*.test.mjs`. |
 | M20 | A room with a different law | RESIDUAL→Crucible owner | a ruleset variation of the Crucible (`src/data/swarmMode.js` lineage), not a campaign mission and not this write set. |
 | M21 | Cinder Nursery: the physical return | TRUE | `cinder_nursery` in `src/data/alienEcology.js`, `sectorAnchors.js`, `authoredPlaces.js`; test `test/sfq-b078-nursery-claim-crew.test.mjs`. |
 | M22 | The sample that must arrive alive | TRUE | sample library / capture-delivery path, `test/pq-158-00-sample-library.test.mjs`, `test/three-shadow-sampler-array.test.mjs`. |
-| M23 | Glue, meet mass | PARKED | brief is itself a later xenotech slice and depends on adhesive law that lives in `src/systems/alienEcology.js` and combat owners; an encounter that invents adhesion would be a second implementation. |
+| M23 | Glue, meet mass | NOT ADMITTED | brief is itself a later xenotech slice and depends on adhesive law that lives in `src/systems/alienEcology.js` and combat owners; an encounter that invents adhesion would be a second implementation. |
 | M24 | Move the nursery, not the animals | RESIDUAL→ecology owner | relocation of a living site is ecology state in `src/systems/alienEcology.js` (`test/veil-ray-nursery.test.mjs`), outside this write set. |
 | M25 | A fossil made of motion | RESIDUAL→ecology owner | fossil/evidence reads exist in `src/data/alienEcology.js`; the physical-evidence operation is site-runtime work (`worldSiteRuntime.js`, integration). |
 | M26 | The station that kept breathing | TRUE | `breathing_dock` in `src/data/alienEcology.js`, `authoredPlaces.js`, `sectors.js`. |
@@ -64,8 +64,8 @@ three-digit filenames; they now accept `\d{3,4}`, which the reserved 1100–1199
 | M29 | Two correct orders | RESIDUAL→machine runtime | needs persistent machine protocol state; owned by the machine systems, not data modules. |
 | M30 | The clean cylinder | RESIDUAL→ecology/escort owners | escort with current suppression support (`suppression` in `src/data/alienEcology.js`/`precursorMachines.js`); escort runtime is `src/systems/missions.js` (Agent 1). |
 | M31 | The Mason moves the cover | BUILT | `src/data/encounters/1105-mason-cover.js`, natural roll in `sector_pallas_drift`; see the built table. Uses the native `mason` machine kind. |
-| M32 | Two ships, one mistake | PARKED | requires "admitted adhesive law" (brief's own route); same dependency as M23. |
+| M32 | Two ships, one mistake | NOT ADMITTED | requires "admitted adhesive law" (brief's own route); same dependency as M23. |
 | M33 | At the edge of order | BUILT | `src/data/encounters/1106-edge-of-order.js`, natural roll in `sector_ashfall_reach`; see the built table. Uses the native `boundary_walker` machine kind. |
 | M34 | The harvest somebody else owns | BUILT | above (uses the `debris_sorter` machine of `src/data/precursorMachines.js`) |
-| M35 | The route that closes ahead | PARKED | late-campaign story beat owned by the story/set-piece owners; the brief itself says no required new ending, and adding one here would fork the story chain. |
-| M36 | The universe keeps working | PARKED (not a mission) | composite finish-route acceptance over existing modes/missions/story chain; it is an acceptance row, not mission content. |
+| M35 | The route that closes ahead | NOT ADMITTED | late-campaign story beat owned by the story/set-piece owners; the brief itself says no required new ending, and adding one here would fork the story chain. |
+| M36 | The universe keeps working | NOT ADMITTED (not a mission) | composite finish-route acceptance over existing modes/missions/story chain; it is an acceptance row, not mission content. |
