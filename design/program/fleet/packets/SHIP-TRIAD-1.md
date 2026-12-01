@@ -102,3 +102,17 @@ physics owner's 6 rad/s yaw clamp) is accepted.
    - playable 18/18.
 
    Append to your receipt.
+
+## Continue #3 (2026-12-01 01:10) — fly them live and look; plus owed live looks
+Pass 2 landed (56b96c1379 balance, b2264b14fc capture seam): the trio is genuinely distinct now. Remaining, all live,
+through the lock (≤ ~10 min turns; the queue is long — WAIT, never exit because it is busy):
+1. **Fly each hull** in a Swarm Foundry capture with `--hull=` (60–90 s each). OPEN frames. Say whether the Mule reads
+   heavy (slow turns, rams that bowl enemies) and the Wasp reads quick, and fix what looks or feels wrong.
+2. **Owed live looks from earlier tonight**, in the same captures if you can reach them (`--rounds=5 --max-min=8` for
+   the boss):
+   - the round-5 boss's death (VANQUISH-1: flash, seam fire, slabs with momentum);
+   - a Bruiser hit sequence and a rock throw hit (HIT-FEEL-1);
+   - an enemy tumbling end over end (TUMBLE-READ-1).
+
+   Describe each frame; fix what looks wrong in those effects (they are your own earlier lanes' work).
+3. Playable 18/18. Append "Continue #3" to your receipt; commit each step as you go.
