@@ -161,7 +161,8 @@ function createFloorCreepMeter(host, state) {
   const owner = () => (physicsSys && physicsSys._sg02) || null;
   const m = { cls: { asleep: 0, still: 0, slow: 0, moving: 0, carried: 0, airborne: 0 }, wakes: Object.create(null),
     maxVy: 0, maxY: -Infinity, minY: Infinity, launches: [],
-    creepPerSecond: [], freeCreepPerSecond: [], visibleCreepPerSecond: [], scriptedSlowPerSecond: [], creepIds: new Set(), worst: new Map() };
+    creepPerSecond: [], freeCreepPerSecond: [], visibleCreepPerSecond: [], scriptedSlowPerSecond: [], creepIds: new Set(), worst: new Map(),
+    scriptedWorst: new Map() };
   const now = { creep: new Set(), free: new Set(), visible: new Set(), scripted: new Set() };
   const prev = new Map();
   // Insomniacs: awake, still on the floor for 2.5 s or more (Rapier sleeps a body still for 2 s).
@@ -316,7 +317,14 @@ function createFloorCreepMeter(host, state) {
         if (c === 'slow') { cur.run = p.run + 1; cur.dist += d; }
         cur.maxRun = Math.max(cur.maxRun, cur.run);
         const scripted = rec._benchResyncTick != null && o.tick - rec._benchResyncTick < 30;
-        if (cur.run >= 6 && scripted) now.scripted.add(e.id);
+        if (cur.run >= 6 && scripted) {
+          now.scripted.add(e.id);
+          const label = (e.data && (e.data.scanLabel || (e.data.swarmFloorPad && e.data.swarmFloorPad.label) || e.data.storyPropKind)) || null;
+          const sw = m.scriptedWorst.get(e.id) || { id: e.id, type: e.type, label: label && String(label).slice(0, 60), mass: rec.spec && rec.spec.mass, dist: 0, samples: 0 };
+          sw.dist = Math.round(cur.dist * 10) / 10;
+          sw.samples++;
+          m.scriptedWorst.set(e.id, sw);
+        }
         if (cur.run >= 6 && !scripted) {
           now.creep.add(e.id);
           m.creepIds.add(e.id);
@@ -359,6 +367,7 @@ function createFloorCreepMeter(host, state) {
         visibleCreepingPerSecond: stat(m.visibleCreepPerSecond),
         // Slow on the deck because a gameplay script moves it (not counted as creep).
         scriptedSlowPerSecond: stat(m.scriptedSlowPerSecond),
+        scriptedWorst: [...m.scriptedWorst.values()].sort((a, b) => b.dist - a.dist).slice(0, 4),
         creepBodies: m.creepIds.size,
         wakes: Object.fromEntries(Object.entries(m.wakes).sort((a, b) => b[1] - a[1])),
         insomniacs: { samples: insomnia.samples, share: r2(insomnia.samples / total),
