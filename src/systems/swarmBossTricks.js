@@ -6,7 +6,8 @@
 //
 //   10 Corsair Wing      stamps one squad id / 60 WU spacing / one focus on the five raiders;
 //                        a tie between them or a body through the formation breaks every slot
-//                        for two seconds of sim clock; a downed raider leaves heavy chunks.
+//                        inside two seconds of sim clock, and the break holds four;
+//                        a downed raider leaves heavy chunks.
 //   15 Mirrorjaw Foreman stamps the 3x thrown-body collision response. The copy of the last
 //                        GUN is recorded by the fight owner (capitalBossEncounters) because it
 //                        owns the score record the mirror_echo beat asks at fire time.
@@ -15,9 +16,9 @@
 //                        freight reversals are answered as the crane's lane throws.
 //   25 The Anvil         stamps the 8 % gun response and routes thrown-body momentum damage on
 //                        contact, scaled by mass x closing speed.
-//   30 The Forge Regent  reads the fight's act ladder as its three stages, drags loose bodies
-//                        toward the furnace mouth in stage one, and opens the four-second
-//                        overheat crack in stage three.
+//   30 The Forge Regent  reads its hull as the three-stage ladder, drags loose bodies toward
+//                        the furnace mouth in stage one, and opens the four-second overheat
+//                        crack in stage three.
 //
 // Determinism: state.tick / state.simTime only; every body list walk is in entity-list order.
 // Nothing here is persisted — a save mid-fight re-arms from the live wave and hull next tick.
