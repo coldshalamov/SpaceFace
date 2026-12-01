@@ -31,3 +31,9 @@ frames: the ambush (2–3 raiders near rocks), a throw or ram kill if the probe 
 frame, its name card — not empty black), and cruise (speed readable from dust/streaks). Fix what looks wrong there and
 say what you saw in the receipt. Also count the toasts on screen in the opening: the lead saw 6 stacked in one column —
 if it is still more than ~2 at once, find the toast owner and make it queue/coalesce (one readable message at a time).
+
+## Seat change (2026-11-30 21:00)
+Devin was rate-limited for the whole first attempt (no work landed). This packet now runs on DeepSeek. The toast pile
+item above moved to UI-DECLUTTER-1 (another deepseek lane owns the toast system): skip it. Everything else stands. Read
+`git log --since=12:00 --oneline` first: LOAD-2, HITCH-HUNT-2 and TEXTURE-LATE-1 are changing the load/warm and
+post-veil paths tonight — build on their commits, do not undo them.
