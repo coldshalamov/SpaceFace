@@ -81,6 +81,8 @@ import {
 } from '../combat/inertialShunt.js';
 import {
   GRAVITY_MARK_STATUS_ID,
+  IONIZED_CONTROL_EFFECTS,
+  IONIZED_STATUS_ID,
   INERTIAL_SHUNT_TUNING,
   INERTIAL_SHUNT_WEAPON_ID,
   MOMENTUM_SINK_BUNGEE,
@@ -1631,7 +1633,7 @@ export const weapons = {
     let liveMounts = 0;
     for (const w of ws) {
       const def = this._byId.get(w.defId) || {};
-      const bank = weaponBankReadiness(w, combatRuntime);
+      const bank = weaponBankReadiness(w, combatRuntime, state.tick);
       if (bank.disabled) {
         disabledMounts += 1;
         if (def.emergentPrimitive) clearEmergentRay(state, e.id);
@@ -1646,7 +1648,7 @@ export const weapons = {
         continue;
       }
       if (def.emergentPrimitive) {
-        capLeft = this._serviceEmergent(e, w, def, firing, capLeft, state, aimAngle);
+        capLeft = this._serviceEmergent(e, w, def, firing, capLeft, state, aimAngle, bank.misfireChance);
         continue;
       }
       // One law: a mount whose `_lockUntil` is in the future does not fire. Player R5 locks
@@ -1657,11 +1659,11 @@ export const weapons = {
       // deployable that later detonates into a radial impulse; the weapon spends cap/heat here.
       const deploy = (w.tracking || def.tracking) === 'deploy';
       if (continuous) {
-        capLeft = this._serviceBeam(e, w, def, firing, capLeft, dt, state, aimAngle, forceTarget, fireGate);
+        capLeft = this._serviceBeam(e, w, def, firing, capLeft, dt, state, aimAngle, forceTarget, fireGate, bank.misfireChance);
       } else if (deploy) {
-        if (firing) capLeft = this._serviceDeployWeapon(e, w, def, isPlayer, capLeft, state, aimAngle);
+        if (firing) capLeft = this._serviceDeployWeapon(e, w, def, isPlayer, capLeft, state, aimAngle, bank.misfireChance);
       } else if (firing) {
-        capLeft = this._serviceProjectileWeapon(e, w, def, isPlayer, capLeft, dt, state, aimAngle, forceTarget, fireGate);
+        capLeft = this._serviceProjectileWeapon(e, w, def, isPlayer, capLeft, dt, state, aimAngle, forceTarget, fireGate, bank.misfireChance);
       }
     }
     // write the drained capacitor back (cap pool is ours to spend; regen is combat's, §0.6 note)
@@ -1671,7 +1673,7 @@ export const weapons = {
 
   // Emergent primitives spend no capacitor and no heat, so they cannot vent-lock or starve
   // the ship's baseline guns. Cycle rate is the only spacing, and it lives on this mount.
-  _serviceEmergent(e, w, def, firing, capLeft, state, aimAngle) {
+  _serviceEmergent(e, w, def, firing, capLeft, state, aimAngle, misfireChance = 0) {
     const aim = Number.isFinite(aimAngle) ? aimAngle : e.rot;
     const sustained = !!(def.continuous || def.emergentPrimitive === 'thermal');
     if (!firing) {
@@ -1679,12 +1681,17 @@ export const weapons = {
       return capLeft;
     }
     if (sustained) {
+      if (weaponShotMisfires(state, misfireChance)) {
+        clearEmergentRay(state, e.id);
+        return capLeft;
+      }
       setEmergentRay(state, e, def, aim);
       return capLeft;
     }
     if ((w._cooldown || 0) > 0) return capLeft;
     const rof = w.rof != null ? w.rof : def.rof || 0;
     w._cooldown = armedCooldown(!!state && e.id === state.playerId, rof, 0.2, state);
+    if (weaponShotMisfires(state, misfireChance)) return capLeft;
     launchEmergent(state, e, def, aim);
     const origin = this._muzzle ? this._muzzle(e, w, aim) : { x: e.pos.x, z: e.pos.z };
     armFirePayloadSnapshot(this.bus);
@@ -1706,7 +1713,7 @@ export const weapons = {
 
   // Continuous beam: drain cap/heat while firing, push a transient ray, emit combat:fire/beamStop.
   // Damage application is combat's responsibility (we only mark the ray + spend resources).
-  _serviceBeam(e, w, def, firing, capLeft, dt, state, aimAngle, forceTarget = null, fireGate = null) {
+  _serviceBeam(e, w, def, firing, capLeft, dt, state, aimAngle, forceTarget = null, fireGate = null, misfireChance = 0) {
     const energyCost = w.energyCost != null ? w.energyCost : def.energyCost || 0; // cap/s
     const heatPerSec = w.heatPerSec != null ? w.heatPerSec : def.heatPerSec || 0;
     const heatMax = w.heatMax != null ? w.heatMax : def.heatMax || Infinity;
@@ -1749,6 +1756,9 @@ export const weapons = {
       // back under heatMax first, so a beam never vented and held full damage forever.
       this._beginVent(e, state, w);
     }
+
+    // Each paid beam tick is one emission attempt, even for a twin aperture battery.
+    if (weaponShotMisfires(state, misfireChance)) return capLeft;
 
     // A continuous beam still originates from its hardpoint facing and gimbal-assists toward aim.
     const twinThermal = def.id === 'wpn_incinerator_m';
@@ -1965,7 +1975,7 @@ export const weapons = {
   },
 
   // Projectile weapon: gate on cooldown/cap/heat (+lock/+arc), spawn a projectile, emit combat:fire.
-  _serviceProjectileWeapon(e, w, def, isPlayer, capLeft, dt, state, aimAngle, forceTarget, fireGate = null) {
+  _serviceProjectileWeapon(e, w, def, isPlayer, capLeft, dt, state, aimAngle, forceTarget, fireGate = null, misfireChance = 0) {
     const pilotAim = isPlayer && state.settings?.gameplay?.controlScheme !== 'classic';  // R17: mouse-aimed fire in Standard and Pilot
     const tracking = w.tracking || def.tracking || 'fixed';
     const isMissile = tracking === 'homing';
@@ -1982,7 +1992,7 @@ export const weapons = {
     // A six-tick cone must not gain a seventh tick from 0.1 - six binary 1/60 steps.
     // Other weapons retain their existing cadence exactly.
     if ((w._cooldown || 0) > (def.coneHalfAngleDeg > 0 ? 1e-9 : 0)) return capLeft;
-    if (this._releaseMomentumSinkIfReady(e, w, def, state)) return capLeft;
+    if (this._releaseMomentumSinkIfReady(e, w, def, state, misfireChance)) return capLeft;
 
     const energyCost = w.energyCost != null ? w.energyCost : def.energyCost || 0;
     // Prefer instance heat when authored (ships.makeWeaponRuntime copies heatPerShot → heat).
@@ -2146,6 +2156,10 @@ export const weapons = {
     // consume missile lock so each missile needs a fresh lock
     if (isMissile && e.data.combat) { e.data.combat.lockProgress = 0; }
 
+    // A misfire spends the attempted shot's normal resources and cadence. It cannot retry
+    // on the next tick merely because no projectile left the barrel.
+    if (weaponShotMisfires(state, misfireChance)) return capLeft;
+
     if (def.coneHalfAngleDeg > 0) this._emitWeaponCone(e, w, def, dir, state);
     else this._emitProjectileVolley(e, w, def, dir, tgt, isMissile, state, spec);
 
@@ -2211,11 +2225,16 @@ export const weapons = {
     }
   },
 
-  _releaseMomentumSinkIfReady(e, w, def, state) {
+  _releaseMomentumSinkIfReady(e, w, def, state, misfireChance = 0) {
     if (!isMomentumSinkWeapon(w, def)) return false;
     const plant = e && e.data && e.data.momentumSinkPlant;
     if (!plant || !plant.active) return false;
     if (!(plant.storedReceding > MOMENTUM_SINK_BUNGEE.deadbandSpeed)) return false;
+    if (weaponShotMisfires(state, misfireChance)) {
+      const rof = w.rof != null ? w.rof : def.rof || 0;
+      w._cooldown = armedCooldown(!!state && e.id === state.playerId, rof, 0.1, state);
+      return true;
+    }
     const stored = plant.storedReceding;
     if (!queueMomentumSinkRelease(e, plant, this._momentumSinkImpulse, state)) return false;
     const rof = w.rof != null ? w.rof : def.rof || 0;
@@ -2594,7 +2613,7 @@ export const weapons = {
   // and lob a deployable that later detonates into a radial impulse. Deploy is meaningful only when
   // weapon impulse consequences are live (browser); the 47a golden pins the flag OFF, so a deploy
   // weapon can never spawn a mine there even if one were somehow fitted — keeping the sim hash frozen.
-  _serviceDeployWeapon(e, w, def, isPlayer, capLeft, state, aimAngle) {
+  _serviceDeployWeapon(e, w, def, isPlayer, capLeft, state, aimAngle, misfireChance = 0) {
     void aimAngle;
     if (!combatFlag('weaponImpulseConsequences')) return capLeft;
     if ((w._cooldown || 0) > 0) return capLeft;
@@ -2632,6 +2651,7 @@ export const weapons = {
     }
     const rof = w.rof != null ? w.rof : def.rof || 0;
     w._cooldown = armedCooldown(isPlayer, rof, 2, state);
+    if (weaponShotMisfires(state, misfireChance)) return capLeft;
     this._spawnVectorMine(e, w, def, state);
     return capLeft;
   },
@@ -3377,7 +3397,7 @@ export function guidanceAcceptsTarget(data, target) {
   return targetIdentityGeneration(target) === data.targetGeneration;
 }
 
-export function weaponBankReadiness(mount, runtime) {
+export function weaponBankReadiness(mount, runtime, tick = null) {
   const subsystemId = (mount && mount.subsystemId) || 'subsystem_weapon';
   const subsystems = runtime && runtime.subsystems;
   const sub = subsystems && subsystems[subsystemId];
@@ -3387,12 +3407,20 @@ export function weaponBankReadiness(mount, runtime) {
   const heatMax = mount && Number.isFinite(mount.heatMax) && mount.heatMax > 0 ? mount.heatMax : null;
   const hot = heatMax != null && (mount._heat || 0) >= heatMax;
   const ready = !disabled && !cooling && !hot;
+  const ionized = runtime?.statuses?.[IONIZED_STATUS_ID];
+  const shocked = ionized && !ionized.pending
+    && !(Number.isInteger(tick) && Number.isInteger(ionized.expiresTick) && ionized.expiresTick <= tick);
   return {
     subsystemId,
     disabled,
     ready,
     advertised: disabled ? 'disabled' : (ready ? 'ready' : 'not_ready'),
+    ...(shocked ? { misfireChance: IONIZED_CONTROL_EFFECTS.weaponMisfireChance } : null),
   };
+}
+
+function weaponShotMisfires(state, chance) {
+  return chance > 0 && state.rng() < chance;
 }
 
 function combatRuntimeOf(state, entity) {

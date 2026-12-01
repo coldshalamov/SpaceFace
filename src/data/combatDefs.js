@@ -52,6 +52,8 @@ export const INERTIAL_SHUNT_TUNING = Object.freeze({
 });
 export const UNMOORED_STATUS_ID = 'status_unmoored';
 export const CRYO_LOCK_STATUS_ID = 'status_cryo_lock';
+export const IONIZED_STATUS_ID = 'status_ionized';
+export const IONIZED_CONTROL_EFFECTS = Object.freeze({ weaponMisfireChance: 0.5, thrustInputScale: 0.6 });
 export const SHIPJACK_SHUTDOWN_STATUS_ID = 'status_shipjack_shutdown';
 
 export const COMBAT_CUE_IDS = Object.freeze([
@@ -245,9 +247,9 @@ export const STATUS_DEFS = Object.freeze([
     periodic: null, cueId: 'combat.status.gravity_marked',
   },
   {
-    id: 'status_ionized', version: 1, tags: ['ion'], durationTicks: 90,
+    id: IONIZED_STATUS_ID, version: 1, tags: ['ion'], durationTicks: 24,
     stacking: { mode: 'refresh', maxStacks: 3 }, immunityTags: ['ion_immune'],
-    effects: { multipliers: { capRegen: 0.70 } },
+    effects: { multipliers: { capRegen: 0.70 }, ...IONIZED_CONTROL_EFFECTS },
     interactions: [{ with: 'status_overheated', apply: 'status_scrambled', consumeWith: false }],
     periodic: null, cueId: 'combat.status.ionized',
   },

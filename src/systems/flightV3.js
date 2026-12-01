@@ -422,6 +422,7 @@ export const flightV3 = {
     const driveAuthority = composePlayerDriveAuthority(
       entity.physicsBody && entity.physicsBody.thrusters,
       state.combat && state.combat.entities ? state.combat.entities[entity.id] : null,
+      state.tick,
     );
     // A physically extracted drive is absent, rather than merely combat-damaged. A replacement
     // fitted by ships restores it; this does not erase momentum or collision response.
@@ -673,7 +674,8 @@ export const flightV3 = {
         moveX: input.throttle * cf - input.strafe * sf,
         moveZ: input.throttle * sf + input.strafe * cf, brake: input.brake,
       } : rawInput;
-      const velocity = saucerVelocity(intent, boosting, helmControlScaleFromCombat(state, entity.id));
+      const velocity = saucerVelocity(intent, boosting,
+        helmControlScaleFromCombat(state, entity.id) * (driveAuthority.thrustInputScale ?? 1));
       queueSaucerVelocity(entity, velocity, { tick: state.tick, haltYaw: !automatic });
       result.force = { x: 0, y: 0, z: 0 };
       if (!automatic) result.torque = { x: 0, y: 0, z: 0 };

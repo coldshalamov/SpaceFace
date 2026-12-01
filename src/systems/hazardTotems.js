@@ -390,6 +390,7 @@ export function createHazardTotemDirector(ctx) {
         const packet = scalarHitToDamagePacket({
           damage, damageType: kind.damageType, pos: to,
           approach: { x: to.x - from.x, z: to.z - from.z },
+          statuses: [{ id: 'status_ionized', stacks: 1 }],
           source: { kind: 'hazard_arc', coilId: coil.id, charged },
         });
         const result = kernel.routeDamage({ attackerId, targetId: body.id, packet,
