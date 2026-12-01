@@ -266,7 +266,13 @@ function travelIntent(pilot, snapshot, point, label, { keepHostiles = false } = 
     hostiles: keepHostiles ? snapshot.hostiles : [],
     nav: { x: point.x, z: point.z, label, targetEntityId: null },
   };
-  return pilot.decide(navSnapshot);
+  const intent = pilot.decide(navSnapshot);
+  // The pilot's aim is only set when it has a hostile target. A travel leg still needs the
+  // cursor on the destination, because the Line's throw solution reads the cursor body.
+  if (!intent.aim && Number.isFinite(point?.x) && Number.isFinite(point?.z)) {
+    intent.aim = { x: point.x, z: point.z };
+  }
+  return intent;
 }
 
 function stationName(state, stationId) {
