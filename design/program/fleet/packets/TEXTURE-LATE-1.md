@@ -63,3 +63,17 @@ Keep out of:
   - `node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs` 18/18.
   - `npm run check:backend` with the new line (it takes the lock itself; exit 2 means busy — retry later).
 - **Commits** by exact paths, one per step. Never stash, reset, amend or rebase.
+
+## Continue #2 (2026-12-01 00:40) — finish the wiring; write the receipt as you go
+Your first pass timed out at 180 min with nothing committed. The lead saved your module and test
+(`src/render/textureReadiness.js`, `test/texture-readiness.test.mjs`, 9/9) in its own commit. Your uncommitted wiring is
+still in the tree (the `materialTextureFault` import and use in `src/render/bloom.js`; check `git diff` on
+`partsLibrary.js` too — ADV-SMOOTH-1 is also editing that file, so commit ONLY your own hunks, e.g. with
+`git add -p`-free tools: a private index or `git apply --cached` of your hunk).
+- **Your Adventure capture measured it:** `texturesLate` showed 2 bodies (the player's `LOD0_Hull` map, a motion pod's
+  roughnessMap) drawn before upload. That is the owner's gold flash.
+- **Finish the rule.** Nothing is drawn before its maps are uploaded (pre-upload with `initTexture` behind the veil /
+  in the reserve; keep the previous ready look until then).
+- **Add `texturesLate` to check:backend** (budget 0, exact) with a test.
+- **Show before/after** texturesLate on a Swarm and an Adventure capture.
+- **Commit each step as soon as it works; append to the receipt after each step.** Keep each lock turn short.
