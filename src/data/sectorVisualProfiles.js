@@ -99,10 +99,11 @@ const SECTOR_FAMILY_PROFILES = Object.freeze({
           screenNdc: [0.68, 0.42],
           // One sun: renderer._aimKeyLightAtSignatureHero places the key on this hero's authored
           // screen side (world x = +ndcX, world z = -ndcY). The 60° chase camera's real screen basis
-          // is right = -X, up = +Z, so the key lands on screen (-ndcX, +ndcY) and the painted
-          // terminator must follow that same aimed direction: atan2(ndcY, -ndcX) ≈ 2.64 rad.
-          // test/x1-one-sun.test.mjs computes this from screenNdc for every PROFILE_BY_ID hero.
-          lightAngle: 2.638, ringTilt: 0.16,
+          // is right = -X, up = +Z, and the key rides 96 WU above the flight plane, so its projected
+          // screen direction is (-0.996, -0.093), not the old flat (-0.85, 0.53) proxy. The terminator
+          // follows that key just above the horizon; the small upward residual is the key's height,
+          // not a second sun. test/x1-one-sun.test.mjs computes this for every PROFILE_BY_ID hero.
+          lightAngle: 3.05, ringTilt: 0.16,
         },
       },
     },

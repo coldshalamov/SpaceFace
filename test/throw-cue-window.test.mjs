@@ -10,8 +10,8 @@ test('the throw action names the current Line binding or the touch gesture', (t)
   t.after(() => setPromptDevice('kbm'));
   const state = { settings: { controls: { bindings: { tether: ['KeyQ'] } } } };
   setPromptDevice('kbm');
-  assert.equal(verbChip(state, 'tether', 'LATCH'), 'Q · LATCH');
-  assert.equal(throwActionCue(state), 'Q · THROW');
+  assert.equal(verbChip(state, 'tether', 'LATCH'), 'RMB / Q · LATCH');
+  assert.equal(throwActionCue(state), 'RMB / Q · THROW');
 
   setPromptDevice('touch');
   assert.equal(throwActionCue(state), 'FLICK · THROW');

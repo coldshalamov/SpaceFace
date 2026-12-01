@@ -68,7 +68,8 @@ test('the doors are the composition at every size, and the lab verbs are hidden 
   assert.doesNotMatch(MENU, /createArcRail\(/, 'the dial is retired from the title');
   assert.match(MENU, /const labOpen = titleLabOpen\(\);/);
   assert.match(MENU, /for \(const li of aside\.children\) li\.hidden = !labOpen;/);
-  assert.match(MENU, /if \(!IS_DEV\) return false;/);
+  assert.match(MENU, /if \(!\(typeof __SPACEFACE_DEV__ === 'undefined' \|\| __SPACEFACE_DEV__\)\) return false;/,
+    'a player build never exposes the lab verbs');
 });
 
 test('public Swarm opens setup; title never directly issues the quick-start command', () => {

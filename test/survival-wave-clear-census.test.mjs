@@ -75,8 +75,8 @@ test('Swarm progress names the ship quota, and the live wave owner waits for the
   assert.equal(plan.objective.population, 'ships');
   assert.equal(plan.objective.supplementalPopulation, 'brood');
   assert.equal(plan.swarm.bossScoreId, 'capital_boss_hulk', 'the first champion round is the authored Iron Maw encounter');
-  assert.equal(threatPopulationLabel('swarm', plan.objective), 'HOSTILE SHIPS');
-  assert.equal(threatPopulationLabel('swarm', { kind: 'boss' }), 'HOSTILES', 'legacy plans keep their explicit fallback');
+  assert.equal(threatPopulationLabel('swarm', plan.objective), 'Hostiles left');
+  assert.equal(threatPopulationLabel('swarm', { kind: 'boss' }), 'Hostiles left', 'every Swarm plan names the same plain quota');
 
   const state = createGameState(4242);
   state.run = createRunState({ kind: 'survival' });

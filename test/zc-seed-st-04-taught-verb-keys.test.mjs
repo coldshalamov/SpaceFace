@@ -32,13 +32,13 @@ test('scanner and mining prompts name the available tool and follow a remap', ()
   const scan = (st) => taughtVerbLine(st, 'seam', 'Pulse the scanner.');
   const mine = (st) => taughtVerbLine(st, 'seam:scan:hit', 'Beam the bright seams.');
   const keyboard = stateWithBindings({});
-  assert.equal(scan(keyboard), 'Pulse the scanner. Hold Q and choose Scan.');
+  assert.equal(scan(keyboard), 'Pulse the scanner. (C)');
   assert.equal(mine(keyboard), 'Beam the bright seams. Hold Q and choose Mine Beam.');
   const rebound = stateWithBindings({ scanPulse: ['KeyC'], contextWheel: ['KeyT'] });
   assert.equal(scan(rebound), 'Pulse the scanner. (C)');
   assert.equal(mine(rebound), 'Beam the bright seams. Hold T and choose Mine Beam.');
   assert.equal(scan(stateWithBindings({ scanPulse: ['KeyC'] }, 'gamepad')),
-    'Pulse the scanner. Hold Y and choose Scan.');
+    'Pulse the scanner. (LB + B)');
   assert.equal(scan(stateWithBindings({}, 'touch')), 'Pulse the scanner. Tap Powers → Flight → Scan.');
   assert.equal(mine(stateWithBindings({}, 'touch')), 'Beam the bright seams. Hold Mine.');
 });

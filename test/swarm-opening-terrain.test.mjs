@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { swarmArenaTierForRun, swarmArenaDebrisLayout } from '../src/data/swarmArenaLadder.js';
 import { swarmOpeningTerrainStage as stageFor, planSwarmOpeningTerrain as plan } from '../src/data/swarmOpeningTerrain.js';
-import { planSwarmTerrainStock } from '../src/systems/swarmArena.js';
+import { planSwarmTerrainStock, SWARM_DEBRIS_MAX } from '../src/systems/swarmArena.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 
 const layout = swarmArenaDebrisLayout(swarmArenaTierForRun({ wave: 1, ratingT: 0 }));
 const stage = wave => stageFor({ arenaId: 'helios_core', wave, lineTier: 0 });
@@ -16,10 +17,15 @@ test('ordinary Foundry refill stock covers the ladder tiers a wave can enter', (
       .map(({ placeId, refillLimit }) => [placeId, refillLimit]),
   );
   const late = stock(12);
-  assert.equal(late.size, 18);
-  assert.equal(Array.from(late.values()).reduce((sum, limit) => sum + limit, 0), 90);
-  for (const recipe of ['ice_monolith', 'reef_metal_monolith', 'slag_boulder']) {
-    assert.equal(late.get(`place_rock_${recipe}`), 5);
+  // The Foundry mass table authors two substances (slag and metallic ore), each in the three
+  // movable/cover size classes; every place carries the greatest allowance an ordinary tier grants.
+  assert.equal(late.size, 6);
+  assert.equal(Array.from(late.values()).reduce((sum, limit) => sum + limit, 0), 48);
+  assert.ok(Array.from(late.values()).reduce((sum, limit) => sum + limit, 0) >= SWARM_DEBRIS_MAX,
+    'the authored stock covers one full arena batch');
+  for (const recipe of ['slag_pebble', 'slag_boulder', 'slag_monolith',
+    'metallic_ore_pebble', 'metallic_ore_boulder', 'metallic_ore_monolith']) {
+    assert.equal(late.get(`place_rock_${recipe}`), 8, recipe);
   }
   for (const wave of [1, 2, 3]) {
     assert.ok(stage(wave), 'the wave starts in an authored court');
@@ -96,6 +102,9 @@ function arenaHarness({ source, clearance = true, pocket = false } = {}) {
     for (const name of names.split(',').map(s => s.trim()).filter(Boolean)) bindings[name] = () => {};
     return '';
   });
+  // Re-exports are module surface, not harness work: drop them before the `export ` strip would
+  // turn `export { X } from '...'` into a bare (syntax-error) object literal.
+  source = source.replace(/export\s*\{[\s\S]*?\}\s*from\s*['"][^'"]+['"];?/g, '');
   const entities = new Map();
   const player = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, radius: 8, rot: 0, data: {} };
   entities.set(1, player);
@@ -114,6 +123,7 @@ function arenaHarness({ source, clearance = true, pocket = false } = {}) {
     environmentSurfaceData: (material, data) => ({ ...data, material }),
     withBankStone: x => x, applyRockSubstance: () => 1, asteroidColliderRadius: (_, r) => r,
     ROCK_PLACE_SUBSTANCES: ['basalt'], swarmPlacementIsClear: () => clearance,
+    SWARM_DEBRIS_MAX, FOUNDRY_ARENA_ID,
     OPENING_LESSON_RELEASE_TICKS: 180,
     createBroodEngine: () => ({ clear() {}, prepareWave() {}, spawnWave() {} }),
     BROOD_EXPLOSION_EVENTS: [], planOpeningThrowables: () => pocket
