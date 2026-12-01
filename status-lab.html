@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SpaceFace Status Lab</title>
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+  </script>
+  <style>
+    :root { color-scheme: dark; font: 14px/1.5 system-ui, sans-serif; background: #080b10; color: #d7e4ee; }
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow: hidden; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    header { position: fixed; inset: 0 0 auto; z-index: 2; display: flex; align-items: center; gap: 24px; padding: 16px 24px; background: linear-gradient(#080b10ed, #080b1000); }
+    h1 { margin: 0; font-size: 16px; letter-spacing: .08em; text-transform: uppercase; }
+    label { display: flex; gap: 10px; align-items: center; }
+    select { color: inherit; background: #111922; border: 1px solid #3c5260; border-radius: 4px; padding: 7px 10px; font: inherit; }
+    #lab-clock { margin-left: auto; color: #9bb2c4; font-variant-numeric: tabular-nums; }
+    footer { position: fixed; inset: auto 0 0; z-index: 2; padding: 14px 24px; color: #a6b8c8; background: linear-gradient(#080b1000, #080b10ed); }
+    #lab-loading { position: fixed; inset: 0; z-index: 3; display: grid; place-items: center; background: #080b10; color: #a9c3d5; }
+    #lab-loading[hidden] { display: none; }
+    #lab-loading[data-error] { color: #ffad8b; white-space: pre-wrap; padding: 40px; }
+  </style>
+</head>
+<body>
+  <canvas id="status-lab-canvas" aria-label="SpaceFace effects at the flight camera"></canvas>
+  <header>
+    <h1>Status lab</h1>
+    <label>Preset <select id="lab-preset" aria-label="Effect preset"></select></label>
+    <span id="lab-clock"></span>
+  </header>
+  <footer id="lab-caption"></footer>
+  <div id="lab-loading" role="status">Loading the ship models and warming the effects…</div>
+  <script type="module">
+    import { bootStatusLab } from './src/render/statusLab.js';
+    bootStatusLab().catch(error => {
+      globalThis.__STATUS_LAB_ERROR__ = String(error?.stack || error);
+      const message = document.getElementById('lab-loading');
+      message.hidden = false;
+      message.dataset.error = '1';
+      message.textContent = `Status lab could not open.\n${error?.message || error}`;
+      console.error('[status-lab]', error);
+    });
+  </script>
+</body>
+</html>

@@ -10,7 +10,7 @@ Implement the requested deterministic fire, shock and cryo rules, Swarm flamethr
 - [ ] D6: Flamethrower and existing thermite in Swarm
 - [ ] D7: Fire Brazier
 - [ ] D8: Visuals and reviewed frames
-- [ ] D9: Effects lab
+- [x] D9: Effects lab
 
 ### Burning/shock API contract
 
@@ -59,6 +59,7 @@ Pending definitions and calculation.
 - Master `npm run check:sim`: exit 0; deterministic, 20 repeats, 720 ticks and save/reload at tick 600.
 - D1 `npm run check:src-syntax`: exit 0; 3,737 modules parse clean.
 - D2 focused and existing seam-status tests: 15/15 passed. Boundary, cadence, cooldown, insertion order, six-spread rolling cap, immunity, recycled ids, loose bodies and existing burn numbers verified. D2 syntax: exit 0.
+- D9 `node --test test/pro-status-lab.test.mjs`: 3/3 passed. All eight presets, real import specifiers, 60 Hz times and 400-WU arc checked. Browser captures follow D8.
 
 ## check:sim sha256 (master vs branch)
 

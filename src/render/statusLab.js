@@ -1,0 +1,384 @@
+// Standalone presentation fixtures. The game never imports this module.
+// URL: status-lab.html?preset=burning-ship-1&t=1.2
+// A supplied t advances the fixture at exactly 60 Hz and then holds the image.
+
+export const STATUS_LAB_HZ = 60;
+export const STATUS_LAB_PRESETS = Object.freeze([
+  'burning-ship-1', 'burning-ship-3', 'burning-rock-thrown', 'ionized-ship',
+  'cryo-ship', 'brazier-rest', 'brazier-towed', 'arc-coil-towed',
+]);
+
+const PRESETS = Object.freeze({
+  'burning-ship-1': Object.freeze({ name: 'burning-ship-1', label: 'Burning · 1 stack', kind: 'ships', statusId: 'status_burning', stacks: 1, time: 1.2 }),
+  'burning-ship-3': Object.freeze({ name: 'burning-ship-3', label: 'Burning · 3 stacks', kind: 'ships', statusId: 'status_burning', stacks: 3, time: 1.2 }),
+  'burning-rock-thrown': Object.freeze({ name: 'burning-rock-thrown', label: 'Thrown burning rock · 300 WU/s', kind: 'rock', statusId: 'status_burning', stacks: 1, time: 1.2 }),
+  'ionized-ship': Object.freeze({ name: 'ionized-ship', label: 'Ionized · 0.4 s', kind: 'ships', statusId: 'status_ionized', stacks: 1, time: 0.2 }),
+  'cryo-ship': Object.freeze({ name: 'cryo-ship', label: 'Cryo lock', kind: 'ships', statusId: 'status_cryo_lock', stacks: 1, time: 0.8 }),
+  'brazier-rest': Object.freeze({ name: 'brazier-rest', label: 'Fire Brazier · at rest', kind: 'fire', towed: false, time: 1.2 }),
+  'brazier-towed': Object.freeze({ name: 'brazier-towed', label: 'Fire Brazier · towed wake', kind: 'fire', towed: true, time: 3 }),
+  'arc-coil-towed': Object.freeze({ name: 'arc-coil-towed', label: 'Arc Coil · towed', kind: 'arc', towed: true, time: 3 }),
+});
+
+export function resolveStatusLabPreset(name = STATUS_LAB_PRESETS[0]) {
+  const preset = PRESETS[name];
+  if (!preset) throw new RangeError(`Unknown status-lab preset: ${name}`);
+  return preset;
+}
+
+export function statusLabTickAt(seconds) {
+  const time = Number(seconds);
+  if (!Number.isFinite(time) || time < 0 || time > 60) throw new RangeError('Status lab time must be between 0 and 60 seconds');
+  return Math.round(time * STATUS_LAB_HZ);
+}
+
+/** A 400 WU circular arc over six seconds, sampled by the fixture's tick clock. */
+export function statusLabTowPosition(tick) {
+  const angle = Math.min(1, Math.max(0, tick / (6 * STATUS_LAB_HZ))) * 2;
+  return { x: 200 * Math.sin(angle), z: 200 * (1 - Math.cos(angle)) };
+}
+
+export async function bootStatusLab() {
+  // Literal real-module imports remain visible to the lab's contract test. Loading them here
+  // keeps the preset resolver useful to Node capture tooling without a DOM or a GPU.
+  const [THREE, shipData, enemyData, combatData, hazardData, events, bloomModule, materialLibrary,
+    textures, assets, factory, shipAssets, truth, mounts, environment, look, foundry, cameraOwner,
+    cameraPolicy, attached, matterModule, arcModule, clock] = await Promise.all([
+    import('three'),
+    import('../data/ships.js'),
+    import('../data/enemies.js'),
+    import('../data/combatDefs.js'),
+    import('../data/hazardTotems.js'),
+    import('../core/eventBus.js'),
+    import('./bloom.js'),
+    import('./materialLibrary.js'),
+    import('./canvasTextures.js'),
+    import('./assetLoader.js'),
+    import('./visualFactory.js'),
+    import('./partsLibrary.js'),
+    import('../data/modelTruth.js'),
+    import('../data/modelTruthMounts.js'),
+    import('./foundryEnvironment.js'),
+    import('../data/lookMoods.js'),
+    import('../data/foundryHall.js'),
+    import('./camera.js'),
+    import('./tabletopPolicy.js'),
+    import('./statusAttachedVfx.js'),
+    import('./vfx/statusMatterVfx.js'),
+    import('./vfx/hazardArcVfx.js'),
+    import('./worldFrame.js'),
+  ]);
+  // The lab lands before the new effect. Until that module lands, these two presets report
+  // their unavailable dependency instead of drawing a substitute body or copied effect.
+  const fireModule = await import('./vfx/hazardFireVfx.js').catch(() => null);
+  const canvas = document.getElementById('status-lab-canvas');
+  const loading = document.getElementById('lab-loading');
+  const select = document.getElementById('lab-preset');
+  const caption = document.getElementById('lab-caption');
+  const clockLabel = document.getElementById('lab-clock');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+  renderer.setPixelRatio(1);
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x080b10);
+  scene.environmentIntensity = look.LOOK_BASE.surface.sceneEnv;
+  const bus = events.createBus();
+  const state = {
+    tick: 0, simTime: 0, playerId: 1, entities: new Map(), entityList: [],
+    combat: { entities: Object.create(null) },
+    camera: { zoom: cameraPolicy.CHASE_ZOOM_DEFAULT, tilt: 60 },
+    settings: { video: { fov: 50 }, accessibility: {} },
+    render: { meshes: new Map(), interpolationAlpha: 1 },
+  };
+  const camera = cameraOwner.createChaseCamera(state, window).obj;
+  const baseCameraOffset = camera.position.clone();
+  const bloom = bloomModule.createBloom(renderer, window.innerWidth, window.innerHeight);
+  bloom.setOptions({ enabled: true, strength: bloomModule.DEFAULT_BLOOM_STRENGTH, threshold: 1, exposure: 1, aces: 1, grain: 0 });
+  const textureCache = new Map();
+  materialLibrary.configureMaterialLibrary({
+    cache: (key, make) => {
+      if (!textureCache.has(key)) textureCache.set(key, make());
+      return textureCache.get(key);
+    },
+    hullPanel: textures.makeHullPanelTexture,
+    hullNormal: textures.makeHullNormalMap,
+    greeble: textures.makeGreebleTexture,
+    noise: textures.makeNoiseTexture,
+    decal: textures.makeDecalSheet,
+  });
+  // The set and the standalone tool read one Foundry light definition. The full hall is
+  // intentionally not instantiated: the effects need its light and a readable steel deck.
+  const rig = look.resolveLookLighting({ lighting: look.FOUNDRY_LIGHT.rig });
+  const ambient = new THREE.AmbientLight(rig.ambientColor, rig.ambient);
+  const key = new THREE.DirectionalLight(rig.keyColor, rig.key);
+  key.position.copy(look.FOUNDRY_LIGHT.keyOffset);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  const extent = look.FOUNDRY_LIGHT.shadowExtent;
+  Object.assign(key.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent, near: 1, far: look.FOUNDRY_LIGHT.shadowFar });
+  key.shadow.bias = -0.0001;
+  const rim = new THREE.DirectionalLight(rig.rimColor, rig.rim);
+  rim.position.set(160, 100, 180);
+  const fill = new THREE.DirectionalLight(rig.fillColor, rig.fill);
+  fill.position.set(-140, 80, -120);
+  scene.add(ambient, key, key.target, rim, fill);
+  const floorMat = materialLibrary.resolve('bodySecondary', { hull: '#25292f', accent: '#4b535d' });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), floorMat);
+  floor.name = 'status-lab-dark-steel-floor';
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = foundry.FOUNDRY_FLOOR_TOP_Y;
+  floor.receiveShadow = true;
+  scene.add(floor);
+  const [ibl] = await Promise.all([environment.loadFoundryIblTexture(THREE), truth.loadModelTruthCensus()]);
+  if (!ibl) throw new Error('The Foundry environment did not load');
+  const iblScene = new THREE.Scene();
+  iblScene.background = ibl;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const environmentTarget = pmrem.fromScene(iblScene, 0.02, 1, 1000, { size: environment.IBL_PMREM_CUBE_SIZE });
+  scene.environment = environmentTarget.texture;
+  factory.setEnvMapForShips(scene.environment);
+
+  const byShipId = new Map(shipData.SHIPS.map(row => [row.id, row]));
+  const statusById = new Map(combatData.STATUS_DEFS.map(row => [row.id, row]));
+  const enemy = enemyData.ENEMY_TYPES.find(row => row.id === 'wasp_swarmer');
+  const shipSeats = [
+    { id: 1, defId: 'ship_kestrel', x: -37, z: -26, team: 0 },
+    { id: 2, defId: 'ship_wasp', x: 37, z: -26, team: 0 },
+    { id: 3, defId: 'ship_mule', x: -37, z: 26, team: 0 },
+    { id: 4, defId: enemy.shipId, x: 37, z: 26, team: 1, enemy },
+  ];
+  const bodies = new Map();
+  function retainBody(entity, root) {
+    root.name = root.name || `status-lab-body-${entity.id}`;
+    root.userData.labEntityId = entity.id;
+    root.visible = false;
+    scene.add(root);
+    bodies.set(entity.id, { entity, root });
+    state.render.meshes.set(entity.id, root);
+  }
+  await Promise.all(shipSeats.map(async seat => {
+    const def = byShipId.get(seat.defId);
+    const entity = {
+      id: seat.id, type: 'ship', alive: true, team: seat.team, isPlayer: seat.id === 1,
+      radius: def.collisionRadius, mass: def.mass, hull: def.hull, hullMax: def.hull,
+      pos: { x: seat.x, y: 0, z: seat.z }, vel: { x: 0, y: 0, z: 0 }, rot: Math.PI / 8,
+      data: { defId: seat.defId, ...(seat.enemy ? { lootTableId: seat.enemy.id, silhouette: seat.enemy.silhouette } : {}) },
+    };
+    const selection = shipAssets.wholeShipVisualForEntity(entity, { requiredWholeShip: true });
+    if (!selection?.file) throw new Error(`No live ship visual for ${seat.defId}`);
+    const url = `assets/ships/release/parts/${selection.file}`;
+    const record = await assets.loadAuthoredPart(url, { renderer, slot: 'hull', admissionVisible: true });
+    if (!record?.primitives?.length) throw new Error(`The live ship loader could not load ${url}`);
+    const root = new THREE.Group();
+    const hull = new THREE.Group();
+    root.add(hull);
+    factory.instantiatePackagedPrimitives(record, hull);
+    const row = truth.modelTruthRowForEntity(entity);
+    if (!row) throw new Error(`No measured ship bounds for ${seat.defId}`);
+    hull.scale.setScalar(mounts.mountDrawScale(row, entity));
+    hull.position.fromArray(row.drawOffset || [0, 0, 0]);
+    root.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(root);
+    const size = bounds.getSize(new THREE.Vector3());
+    const center = bounds.getCenter(new THREE.Vector3());
+    root.userData.visualBounds = { size: size.toArray(), center: center.toArray() };
+    root.userData.hull = hull;
+    root.userData.labAsset = { file: selection.file, assetId: record.assetId };
+    retainBody(entity, root);
+  }));
+  const rock = { id: 5, type: 'asteroid', alive: true, radius: 13, mass: 25,
+    pos: { x: 0, y: 0, z: 0 }, vel: { x: 300, y: 0, z: 0 }, rot: 0,
+    data: { typeId: 'asteroid_rock', material: 'rock', seed: 19 } };
+  const vf = factory.createVisualFactory({ renderer });
+  const rockRoot = vf.build(rock);
+  if (!rockRoot) throw new Error('The live asteroid builder did not return a body');
+  retainBody(rock, rockRoot);
+  const arc = { id: 6, type: 'prop', alive: true, radius: hazardData.ARC_COIL.radius, mass: hazardData.ARC_COIL.mass,
+    pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, rot: 0, data: { hazardTotem: 'arc' } };
+  retainBody(arc, arcModule.buildArcCoilVisual(arc));
+  let fire = null;
+  if (fireModule && hazardData.hazardTotemKind('fire')) {
+    const def = hazardData.hazardTotemKind('fire');
+    fire = { id: 7, type: 'prop', alive: true, radius: def.radius, mass: def.mass,
+      pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, rot: 0, data: { hazardTotem: 'fire' } };
+    retainBody(fire, fireModule.buildFireBrazierVisual(fire));
+  }
+  const matter = new matterModule.StatusMatterVfx(scene);
+  const host = { scene, state, bus, _frameMembrane: { origin: { x: 0, z: 0 } } };
+  const victims = [];
+  const wake = [];
+  let current = resolveStatusLabPreset();
+  let focusId = null;
+  let held = true;
+  let raf = null;
+  let accumulator = 0;
+  let lastWall = 0;
+  let disposed = false;
+  const catalogueText = 'Hitch · Wasp · Mule · Swarm Wasp';
+
+  function activate(entity) {
+    state.entities.set(entity.id, entity);
+    state.entityList.push(entity);
+    state.combat.entities[entity.id] = { statuses: Object.create(null) };
+    bodies.get(entity.id).root.visible = true;
+  }
+  function poseBodies() {
+    for (const entity of state.entityList) {
+      const root = bodies.get(entity.id).root;
+      root.position.set(entity.pos.x, 0, entity.pos.z);
+      root.rotation.y = -entity.rot;
+      root.updateMatrixWorld(true);
+    }
+    const focus = focusId == null ? null : state.entities.get(focusId)?.pos;
+    const fx = focus?.x || 0, fz = focus?.z || 0;
+    camera.position.copy(baseCameraOffset).add(new THREE.Vector3(fx, 0, fz));
+    camera.lookAt(fx, 0, fz);
+    key.position.set(fx + look.FOUNDRY_LIGHT.keyOffset.x, look.FOUNDRY_LIGHT.keyOffset.y, fz + look.FOUNDRY_LIGHT.keyOffset.z);
+    key.target.position.set(fx, 0, fz);
+    key.target.updateMatrixWorld(true);
+  }
+  function presentEffects() {
+    poseBodies();
+    clock.beginWorldFrame({ wallDt: 1 / STATUS_LAB_HZ, presentedS: state.simTime, leadS: state.simTime });
+    attached.collectStatusAttachedVictims(state, victims);
+    for (const victim of victims) matter.touchStatus(victim, state);
+    matter.update(state);
+    arcModule.updateHazardTotemVisuals(host, state.simTime, 1 / STATUS_LAB_HZ, {});
+    fireModule?.updateFireBrazierVisuals(host, state.simTime, 1 / STATUS_LAB_HZ, {});
+    clockLabel.textContent = `${state.tick} ticks · ${state.simTime.toFixed(2)} s · 60° · ${cameraPolicy.CHASE_ZOOM_DEFAULT} WU`;
+  }
+  function tick() {
+    state.tick += 1;
+    state.simTime = state.tick / STATUS_LAB_HZ;
+    if (current.kind === 'rock') {
+      rock.pos.x = state.simTime * 300;
+      rock.rot = state.simTime * 0.45;
+    }
+    if (current.towed) {
+      const body = current.kind === 'fire' ? fire : arc;
+      const p = statusLabTowPosition(state.tick);
+      body.vel.x = (p.x - body.pos.x) * STATUS_LAB_HZ;
+      body.vel.z = (p.z - body.pos.z) * STATUS_LAB_HZ;
+      body.pos.x = p.x; body.pos.z = p.z;
+      if (state.tick % 6 === 0) {
+        wake.push({ x: p.x, z: p.z, tick: state.tick });
+        if (wake.length > 15) wake.shift();
+        if (current.kind === 'fire') bus.emit('hazard:fireWake', { entityId: body.id, kind: 'fire', tick: state.tick, points: wake });
+      }
+      if (current.kind === 'arc' && state.tick % 30 === 0) {
+        bus.emit('hazard:arcDischarge', { coilId: arc.id, serial: state.tick / 30, charged: true,
+          segments: [{ ax: p.x, az: p.z, bx: p.x + 44, bz: p.z + 18, hop: 0 }] });
+      }
+    }
+    presentEffects();
+  }
+  function draw() { bloom.render(scene, camera); }
+  function reset(preset) {
+    bus.emit('game:started', {});
+    matter.clear();
+    state.entities.clear();
+    state.entityList.length = 0;
+    state.combat.entities = Object.create(null);
+    for (const { root } of bodies.values()) root.visible = false;
+    state.tick = 0; state.simTime = 0; wake.length = 0; focusId = null;
+    current = preset;
+    if (preset.kind === 'ships') {
+      for (const seat of shipSeats) activate(bodies.get(seat.id).entity);
+    } else {
+      const body = preset.kind === 'rock' ? rock : preset.kind === 'fire' ? fire : arc;
+      if (!body) throw new Error('The Fire Brazier effect has not landed yet');
+      body.pos.x = 0; body.pos.z = 0; body.rot = 0;
+      activate(body); focusId = body.id;
+    }
+    if (preset.statusId) {
+      const def = statusById.get(preset.statusId);
+      for (const entity of state.entityList) state.combat.entities[entity.id].statuses[preset.statusId] = {
+        statusId: preset.statusId, stacks: preset.stacks, expiresTick: def.durationTicks,
+      };
+    }
+    // Bind the actual event-driven modules before publishing this fixture's mode edge.
+    presentEffects();
+    if (preset.kind === 'arc') bus.emit('hazard:totemMode', { coilId: arc.id, mode: 'charged', latched: true, reachWu: hazardData.ARC_COIL.charged.reachWu });
+    if (preset.kind === 'fire') bus.emit('hazard:totemMode', { coilId: fire.id, entityId: fire.id, kind: 'fire', mode: preset.towed ? 'charged' : 'dormant', latched: !!preset.towed });
+    caption.textContent = `${preset.label}${preset.kind === 'ships' ? ` — ${catalogueText}` : ''}`;
+    select.value = preset.name;
+  }
+  async function selectPreset(name, seconds = null, { updateUrl = true } = {}) {
+    held = true;
+    const preset = resolveStatusLabPreset(name);
+    const ticks = seconds == null ? 0 : statusLabTickAt(seconds);
+    reset(preset);
+    for (let i = 0; i < ticks; i++) tick();
+    presentEffects();
+    if (updateUrl) {
+      const url = new URL(location.href);
+      url.searchParams.set('preset', name);
+      if (seconds == null) url.searchParams.delete('t'); else url.searchParams.set('t', String(seconds));
+      history.replaceState(null, '', url);
+    }
+    draw();
+    held = seconds != null;
+    return { preset: name, tick: state.tick, time: state.simTime, held };
+  }
+
+  for (const name of STATUS_LAB_PRESETS) {
+    const option = document.createElement('option');
+    option.value = name;
+    option.textContent = resolveStatusLabPreset(name).label;
+    select.appendChild(option);
+  }
+  // Warm every body and status family on the compositor's actual HDR target behind the cover.
+  // The first visible frame therefore takes the same program path as all later captures.
+  for (const { root } of bodies.values()) root.visible = true;
+  await bloom.prepareResources();
+  await bloom.compileScenePipelines(scene, camera);
+  for (const name of STATUS_LAB_PRESETS) {
+    const preset = resolveStatusLabPreset(name);
+    if (preset.kind === 'fire' && !fire) continue;
+    reset(preset);
+    for (let i = 0; i < 12; i++) tick();
+    await bloom.compileScenePipelines(scene, camera);
+  }
+  const params = new URLSearchParams(location.search);
+  const initialName = params.get('preset') || STATUS_LAB_PRESETS[0];
+  const initialTime = params.has('t') ? Number(params.get('t')) : null;
+  await selectPreset(initialName, initialTime, { updateUrl: false });
+  loading.hidden = true;
+  const api = {
+    ready: true, presets: STATUS_LAB_PRESETS, select: selectPreset,
+    state, scene, camera, renderer, bloom,
+    report: () => ({ preset: current.name, tick: state.tick, time: state.simTime, held,
+      cameraDistance: baseCameraOffset.length(), cameraPitch: 60,
+      models: shipSeats.map(seat => ({ id: seat.defId, ...bodies.get(seat.id).root.userData.labAsset })),
+      fireAvailable: !!fire, status: { ...matter.stats } }),
+    dispose() {
+      disposed = true; if (raf != null) cancelAnimationFrame(raf);
+      matter.dispose(); bloom.dispose(); environmentTarget.dispose(); ibl.dispose(); pmrem.dispose(); renderer.dispose();
+    },
+  };
+  globalThis.__STATUS_LAB__ = api;
+  select.addEventListener('change', () => selectPreset(select.value, resolveStatusLabPreset(select.value).time));
+  window.addEventListener('resize', () => {
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    bloom.setSize(window.innerWidth, window.innerHeight);
+    draw();
+  });
+  function frame(now) {
+    if (disposed) return;
+    const elapsed = lastWall ? Math.min(0.25, (now - lastWall) / 1000) : 0;
+    lastWall = now;
+    if (!held) {
+      accumulator += elapsed;
+      while (accumulator >= 1 / STATUS_LAB_HZ) { tick(); accumulator -= 1 / STATUS_LAB_HZ; }
+      draw();
+    }
+    raf = requestAnimationFrame(frame);
+  }
+  raf = requestAnimationFrame(frame);
+  return api;
+}
