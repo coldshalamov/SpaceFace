@@ -15,6 +15,7 @@ function parseArgs(argv) {
   }
   out.seed = Number.parseInt(out.seed, 10) || 73311;
   out.runs = Math.max(1, Number.parseInt(out.runs, 10) || 1);
+  out.maxTicks = Number.isFinite(Number.parseInt(out['max-ticks'], 10)) ? Number.parseInt(out['max-ticks'], 10) : null;
   if (typeof out.rounds === 'string') {
     const [a, b] = out.rounds.split('-').map((v) => Number.parseInt(v, 10));
     out.rounds = [Number.isFinite(a) ? a : 1, Number.isFinite(b) ? b : (Number.isFinite(a) ? a : 5)];
@@ -37,6 +38,7 @@ for (let i = 0; i < args.runs; i += 1) {
     persona: args.persona,
     seed: runSeed,
     rounds: args.rounds,
+    maxTicks: out.maxTicks,
   });
   const id = safeRunId(args, i);
   const dir = join('.devshots', 'bots', id);

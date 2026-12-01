@@ -212,6 +212,15 @@ export async function runBotSession({
     const wave = Number.isInteger(p.wave) ? p.wave : state.run?.wave;
     if (Number.isInteger(wave) && !metrics.roundsCleared.includes(wave)) metrics.roundsCleared.push(wave);
   });
+  on('tether:latched', () => {
+    metrics.verbUse.lineLatches += 1;
+    markAction(metrics, state.simTime);
+  });
+  on('massline:throw', () => {
+    metrics.verbUse.throws += 1;
+    markAction(metrics, state.simTime);
+    markReaction(metrics, state.simTime, 'massline-throw');
+  });
   on('player:death', (p = {}) => {
     metrics.deaths.push({ t: round3(state.simTime), wave: state.run?.wave ?? null, cause: p.cause || null });
   });
@@ -222,10 +231,7 @@ export async function runBotSession({
       const intent = bot.decide(snapshot);
       if (intent.verbPress) {
         bridge.pressOneShot(intent.verbPress, 2);
-        if (intent.verb === 'latch') {
-          metrics.verbUse.lineLatches += 1;
-          metrics.verbUse.throws += intent.verbPress === 'KeyF' && state.player?.tether?.active ? 1 : 0;
-        } else {
+        if (intent.verb !== 'latch') {
           metrics.verbUse.powerCasts += 1;
         }
         markAction(metrics, state.simTime);

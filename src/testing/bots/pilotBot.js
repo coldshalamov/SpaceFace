@@ -89,6 +89,12 @@ export function createBotWorldSnapshot(state) {
       wave: state.run.wave,
       credits: state.run.credits,
     } : null,
+    nav: state?.nav?.waypoint?.pos && Number.isFinite(state.nav.waypoint.pos.x) ? {
+      x: state.nav.waypoint.pos.x,
+      z: state.nav.waypoint.pos.z,
+      label: state.nav.waypoint.label || null,
+      targetEntityId: state.nav.waypoint.targetEntityId ?? null,
+    } : null,
     hud: {
       targetId: state?.player?.targetId ?? null,
       tetherActive: !!(state?.player?.tether?.active || state?.player?.remoteMassline?.active),
@@ -258,6 +264,17 @@ export class PilotBot {
           ? `opening range from ${entityName(target)}`
           : `orbiting ${entityName(target)}`;
       if (persona.boostUse > this.rng() && (radial > 0 || threat)) keys.add('ShiftLeft');
+    } else if (snapshot.nav) {
+      const d = Math.hypot(snapshot.nav.x - p.pos.x, snapshot.nav.z - p.pos.z);
+      if (d > 90) {
+        desired = { x: snapshot.nav.x, z: snapshot.nav.z };
+        moveNote = `flying toward ${snapshot.nav.label || 'the waypoint'}`;
+        if (d > 500 && persona.boostUse > this.rng() * 0.5) keys.add('ShiftLeft');
+      } else {
+        desired = { x: p.pos.x - (p.vel.x || 0) * 2, z: p.pos.z - (p.vel.z || 0) * 2 };
+        moveNote = `arriving at ${snapshot.nav.label || 'the waypoint'}`;
+        if (speedOf(p) > 18) keys.add('KeyX');
+      }
     } else {
       desired = { x: p.pos.x - (p.vel.x || 0) * 2, z: p.pos.z - (p.vel.z || 0) * 2 };
       moveNote = 'scanning the room for a hostile';
