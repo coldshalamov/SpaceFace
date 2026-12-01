@@ -9,6 +9,7 @@ export const PLOW_LOOK = Object.freeze({ color: '#8fd8ff', segments: 4, reseedTi
   rimColor: '#ffb35c', rimStrength: 0.3, launchPulseS: 0.15, trailS: 3 });
 const arcColor = new THREE.Color(PLOW_LOOK.color);
 const scratchArc = new Float32Array((PLOW_LOOK.segments + 1) * 2);
+const EMPTY = Object.freeze([]);
 
 /** Four exact line segments: stable for six ticks, then re-seeded from tick and body id. */
 export function writePlowArc(out, ax, az, bx, bz, tick, bodyId, prong = 0) {
@@ -30,7 +31,7 @@ function collectHeld(fx, state) {
   const rows = fx._plowPocket || (fx._plowPocket = []);
   const cache = fx._plowRowCache || (fx._plowRowCache = []);
   rows.length = 0;
-  for (const held of state?.fields?.plow?.held || []) {
+  for (const held of state?.fields?.plow?.held || EMPTY) {
     const body = state.entities?.get(held.id);
     if (!body?.pos || body.alive === false) continue;
     let row = cache[rows.length];
@@ -84,10 +85,10 @@ function grindingContacts(fx, rows, tick) {
 }
 
 export function sustainPlowPower(fx, state, hashString) {
-  const cone = state?.fields?.active?.find(field => field?.kind === 'cone' && field.center && field.radius > 0
-    && (field.ownerId == null || field.ownerId === state.playerId));
-  clearPlowRims(fx);
-  if (!cone) { fx.plow = null; return; }
+  let cone = null;
+  for (const field of state?.fields?.active || EMPTY) if (field?.kind === 'cone' && field.center && field.radius > 0
+    && (field.ownerId == null || field.ownerId === state.playerId)) { cone = field; break; }
+  if (!cone) { clearPlowRims(fx); fx.plow = null; return; }
   const player = state.entities?.get(state.playerId);
   if (!player?.pos) return;
   const t = fx.time, tick = Number.isFinite(state.tick) ? state.tick : Math.round(t * 60);
@@ -99,6 +100,11 @@ export function sustainPlowPower(fx, state, hashString) {
   if (!fx.plow) { fx.plow = { seed: hashString(`plow:${cone.id}`), born: t, half, R: cone.radius }; fx.stats.casts++; }
   const rows = collectHeld(fx, state);
   const roots = fx._plowRimRoots || (fx._plowRimRoots = new Map());
+  for (const [id, root] of roots) {
+    let held = false;
+    for (const row of rows) if (row.body.id === id) { held = true; break; }
+    if (!held) { markPlowRim(root, 0); roots.delete(id); }
+  }
   for (const row of rows) {
     const root = state.render?.meshes?.get(row.body.id);
     if (root) { markPlowRim(root); roots.set(row.body.id, root); }
@@ -111,13 +117,18 @@ export function sustainPlowPower(fx, state, hashString) {
       arcColor.r * 3, arcColor.g * 3, arcColor.b * 3, 0, 0.9, prong * 0.37, 0, 1);
     for (const row of rows) arcToBody(fx, row.body, bx, bz, y, tick, prong);
   }
-  powerLight(fx, `plow:${state.playerId}`, { x: player.pos.x + dx * bow, y: y + 7,
-    z: player.pos.z + dz * bow, color: PLOW_LOOK.color, intensity: 8, radius: cone.radius, until: t + 1 / 30 });
+  const light = fx._plowLightSpec || (fx._plowLightSpec = { color: PLOW_LOOK.color, intensity: 8 });
+  light.x = player.pos.x + dx * bow; light.y = y + 7; light.z = player.pos.z + dz * bow;
+  light.radius = cone.radius; light.until = t + 1 / 30;
+  powerLight(fx, fx.plow.lightKey || (fx.plow.lightKey = `plow:${state.playerId}`), light);
   if (fx.host.distortion && !fx.reduced.motion) {
     const center = fx._toLocal(cone.center.x, cone.center.z);
-    fx.host.distortion({ x: center.x, y: 0, z: center.z, radius: cone.radius, mode: 2,
-      from: cone.radius, speed: 0, strength: 1, maxPixels: 3, width: 1.5,
-      arcStart: heading - half, arcSpan: half * 2, life: 0.04 });
+    const front = fx._plowDistortionSpec || (fx._plowDistortionSpec = {
+      y: 0, mode: 2, speed: 0, strength: 1, maxPixels: 3, width: 1.5, life: 0.04,
+    });
+    front.x = center.x; front.z = center.z; front.radius = cone.radius; front.from = cone.radius;
+    front.arcStart = heading - half; front.arcSpan = half * 2;
+    fx.host.distortion(front);
   }
   grindingContacts(fx, rows, tick);
   fx.stats.plowHeldBodies = rows.length;
@@ -146,7 +157,7 @@ export function emitPlowLaunchedPower(fx, payload, state, seed) {
 export function sustainEnergisedTrails(fx, state) {
   const now = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
   let count = 0;
-  for (const body of state?.entityList || []) {
+  for (const body of state?.entityList || EMPTY) {
     const until = body?.data?.energisedUntil;
     if (!(until > now) || !body.pos || body.alive === false) continue;
     const vx = body.vel?.x || 0, vz = body.vel?.z || 0, speed = Math.hypot(vx, vz);

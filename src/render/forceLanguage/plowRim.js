@@ -42,7 +42,7 @@ export function installPlowRimMaterial(material) {
 
 /** Presentation metadata only; the asteroid pool carries it in its existing instance-color lane. */
 export function markPlowRim(root, strength = PLOW_RIM_STRENGTH) {
-  if (!root) return;
+  if (!root || root.userData.powerPlowRim === strength) return;
   root.userData.powerPlowRim = strength;
   root.traverse(node => {
     if (!node.isMesh) return;

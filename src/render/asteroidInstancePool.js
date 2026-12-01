@@ -473,6 +473,9 @@ export function warmAsteroidInstanceVariants(pool, resources, requiredByVariant)
     if (bucket.records.length > 0 && !(boundBare && bucket.geometry === res.geometry)) continue;
     if (bucket.mesh && bucket.geometry === res.geometry && bucket.material === res.material) continue;
     bucket.geometry = res.geometry;
+    // Decoded mapped materials may replace a live bare-material batch during the existing
+    // cook. Patch this exact material before that cook admits its mapped shader variant.
+    installPlowRimMaterial(res.material);
     bucket.material = res.material;
     if (bucket.records.length > 0) {
       // Live chunk: swap the material in place — the instanceMatrix buffer and committed
