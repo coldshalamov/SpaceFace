@@ -1,8 +1,9 @@
 // Cryo Drift — arena law. The room FREEZES CONTROL, not velocity.
 //
 // Four thermal quadrants around an insulated island. Cold applies Cryo Lock (momentum copied,
-// helm scaled to 0.35). Heat applies Burning. When both meet, Thermal Shock consumes the freeze,
-// reduces the burn, and adds a bounded impulse — it never zeroes the body first.
+// helm scaled to 0.35). Heat applies Burning. Where the two pockets overlap, Thermal Shock spends
+// the freeze and adds a bounded impulse — it never zeroes the body first. Cryo puts the burn out
+// on contact, so the overlap reacts from the room's own two pockets, not from a surviving stack.
 //
 // This is not Helios ricochet, not Lagrange pull, and not Cinder current. The two kernel slots
 // are occupancy markers for the coolant tank and heat manifold (strength 0), so the freeze cannot

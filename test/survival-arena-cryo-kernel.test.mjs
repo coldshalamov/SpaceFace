@@ -107,7 +107,7 @@ test('Cryo hot pocket applies canonical periodic burning damage without stacking
   }
 });
 
-test('Cryo thermal overlap consumes one burn stack, queues one mass-scaled impulse, then leaves no room override', () => {
+test('Cryo puts the burn out before the overlap reacts, and the shock zone still fires one mass-scaled impulse', () => {
   const h = boot();
   try {
     const ship = h.spawn({ pos: { x: -360, z: 0 } });
@@ -132,7 +132,11 @@ test('Cryo thermal overlap consumes one burn stack, queues one mass-scaled impul
     h.state.tick = 1;
     h.state.simTime = 1 / 60;
     h.kernel.prePhysics(1 / 60);
-    assert.equal(initialRuntime.statuses[BURNING_STATUS_ID].stacks, 2);
+    // D4: cold wins the same-tick application and puts the fire out. The overlap is a
+    // geometric hot/cold meeting, not two statuses surviving side by side.
+    assert.equal(initialRuntime.statuses[BURNING_STATUS_ID], undefined,
+      'cryo applied first and extinguished the burn');
+    assert.ok(initialRuntime.statuses.status_cryo_lock);
     survivalArena.update(1 / 60, h.state);
     let runtime = initialRuntime;
     const command = consumePhysicsCommand(ship);
@@ -140,7 +144,8 @@ test('Cryo thermal overlap consumes one burn stack, queues one mass-scaled impul
     const magnitude = Math.hypot(command.impulses[0].x, command.impulses[0].z);
     assert.equal(magnitude, 160, '80 delta-v is scaled by the body mass of 2');
     assert.equal(runtime.statuses.status_cryo_lock, undefined);
-    assert.equal(runtime.statuses[BURNING_STATUS_ID], undefined);
+    assert.equal(runtime.statuses[BURNING_STATUS_ID], undefined,
+      'the reaction spends the freeze and leaves no burn the cold had already put out');
     assert.ok(runtime.statuses.status_ionized, 'thermal shock leaves unrelated combat statuses intact');
     assert.equal(runtime.subsystems.subsystem_drive.health, driveBeforeShock - 1,
       'the authored pulse removes one drive health unit through the subsystem owner');
@@ -148,10 +153,8 @@ test('Cryo thermal overlap consumes one burn stack, queues one mass-scaled impul
     h.state.simTime = 2 / 60;
     h.kernel.prePhysics(1 / 60);
     survivalArena.update(1 / 60, h.state);
-    assert.equal(runtime.statuses[BURNING_STATUS_ID].stacks, 1,
-      'shock removes one of two burning stacks and preserves the remaining stack via the status owner');
-    assert.equal(runtime.statuses[BURNING_STATUS_ID].attackerId, 'test_source');
-    assert.equal(runtime.statuses[BURNING_STATUS_ID].actionId, 'test_burn_action');
+    assert.equal(runtime.statuses[BURNING_STATUS_ID], undefined,
+      'standing in the overlap never rebuilds a burn the cold has put out');
     assert.equal(runtime.subsystems.subsystem_drive.health, driveBeforeShock - 1,
       'the one-point pulse is applied once, alongside the one-shot physical impulse');
     assert.equal(consumePhysicsCommand(ship), null, 'overlapping hot/cold sources do not impulse every tick');
@@ -188,10 +191,16 @@ test('thermal immunity prevents synthetic arena statuses from triggering or cons
   }
 });
 
-test('a shock in continuous cold does not repeat while its remaining burn stack or Cryo refresh is active', () => {
+test('a shock in continuous overlap does not repeat while the cold keeps the burn out', () => {
   const h = boot();
   try {
-    const ship = h.spawn({ pos: { x: -400, z: 0 } });
+    const ship = h.spawn({ pos: { x: -360, z: 0 } });
+    // The authored hot and cold pockets meet here, so this is the shock overlap, not a plain
+    // cold quadrant. D4 extinguishes the manually scheduled burn on the first cold tick; the
+    // overlap itself must still react exactly once for this exposure.
+    for (const role of ['coolant_tank', 'heat_manifold']) {
+      survivalArena._roomSolids.get(role).pos = { x: -360, z: 0 };
+    }
     const runtime = ensureCombatant(h.state, ship, h.kernel.catalog);
     const driveHealth = runtime.subsystems.subsystem_drive.health;
     h.kernel.statuses.schedule(ship, runtime, {
@@ -200,18 +209,17 @@ test('a shock in continuous cold does not repeat while its remaining burn stack 
     h.tick(ship, 0);
     h.tick(ship, 1);
     const first = consumePhysicsCommand(ship);
-    assert.equal(first?.impulses.length, 1, 'the first canonical pair reacts once');
+    assert.equal(first?.impulses.length, 1, 'the first cold/hot overlap reacts once');
 
     for (let tick = 2; tick <= 70; tick++) {
       h.tick(ship, tick);
       const repeated = consumePhysicsCommand(ship);
       assert.equal(repeated?.impulses.length || 0, 0, `no repeat thermal impulse at tick ${tick}`);
     }
-    assert.equal(runtime.statuses[BURNING_STATUS_ID].stacks, 1);
-    assert.equal(runtime.statuses[BURNING_STATUS_ID].attackerId, 'test_source');
-    assert.equal(runtime.statuses[BURNING_STATUS_ID].actionId, 'continuous_cold_burn');
+    assert.equal(runtime.statuses[BURNING_STATUS_ID], undefined,
+      'the cold keeps the burn out for the rest of the exposure');
     assert.equal(runtime.subsystems.subsystem_drive.health, driveHealth - 1,
-      'ongoing cold and the residual burn stack do not repeat the subsystem pulse');
+      'ongoing cold and the spent overlap do not repeat the subsystem pulse');
   } finally {
     h.destroy();
   }

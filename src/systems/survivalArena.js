@@ -1906,8 +1906,10 @@ export const survivalArena = {
         }, { attackerId: CRYO_ARENA_ID });
       }
       // Burning stacks are gameplay damage. Refresh only after expiry so standing in one hot
-      // pocket cannot build three stacks just by ticking the arena system.
-      if (wantsHot && !burning && !hasPending(BURNING_STATUS_ID)) {
+      // pocket cannot build three stacks just by ticking the arena system. The hot/cold overlap
+      // does not schedule a burn: D4 would refuse it behind the cold, and the overlap's own
+      // reaction is resolved below from the room's geometry.
+      if (wantsHot && zone !== 'shock' && !burning && !hasPending(BURNING_STATUS_ID)) {
         kernel.statuses.schedule(entity, runtime, {
           id: BURNING_STATUS_ID,
           stacks: 1,
@@ -1925,22 +1927,22 @@ export const survivalArena = {
       const result = applyCryoDrift({ ...bodySnapshot(entity), statuses: statusIds }, room, { lineage });
       const hasCanonicalCryo = !!(cryo && cryo.expiresTick > tick);
       const hasCanonicalBurning = !!(burning && burning.expiresTick > tick);
-      if (alreadyShockedThisExposure || !hasCanonicalCryo || !hasCanonicalBurning
+      // D4: cryo extinguishes burning on contact, so a body standing in the hot/cold overlap no
+      // longer carries both statuses at once. The overlap itself is the hot side of the authored
+      // reaction: the room's own two pockets still meet once, and the kill is the shock receipt,
+      // never a burn stack the fire rule has already put out. A thermally immune hull never
+      // counts the heat pocket, exactly as it refuses the burn itself.
+      const heatAcceptsBurn = !(Array.isArray(runtime.immunityTags)
+        && runtime.immunityTags.includes('thermal_immune'));
+      const hotSidePresent = hasCanonicalBurning || (zone === 'shock' && heatAcceptsBurn);
+      if (alreadyShockedThisExposure || !hasCanonicalCryo || !hotSidePresent
         || !result.shock || !result.shock.ok) continue;
 
-      // Status ownership remains in the combat kernel. Thermal Shock consumes one burn stack;
-      // rebuild only its remainder through the same service, preserving its remaining lifetime.
-      const remainingBurnStacks = Math.max(0, Math.trunc(burning && burning.stacks || 0) - 1);
-      const burnRemainingTicks = Math.max(1, Math.trunc((burning && burning.expiresTick || tick + 1) - tick));
+      // Status ownership remains in the combat kernel. Cryo is spent by the reaction; any burn
+      // the body carried is already extinguished by the D4 rule, so there is no remainder to
+      // rebuild. A body still inside the overlap stays cold-locked until it leaves.
       kernel.statuses.clear(entity, runtime, CRYO_LOCK_STATUS_ID, 'thermal_shock');
       kernel.statuses.clear(entity, runtime, BURNING_STATUS_ID, 'thermal_shock');
-      if (remainingBurnStacks > 0) {
-        kernel.statuses.schedule(entity, runtime, {
-          id: BURNING_STATUS_ID,
-          stacks: remainingBurnStacks,
-          durationTicks: burnRemainingTicks,
-        }, { attackerId: burning.attackerId, actionId: burning.actionId });
-      }
 
       const bodySpec = resolvePhysicsBodySpec(entity);
       const mass = bodySpec && Number.isFinite(bodySpec.mass) ? bodySpec.mass : 1;

@@ -122,7 +122,7 @@ test('leaving the menu warm discards the scene cohort and its speculation', () =
   assert.ok(!owner._rosterPrewarmRoots.includes(warm.root));
 });
 
-test('ordinary Swarm adopts both menu warms while the opening equipment screen holds round zero', () => {
+test('ordinary Swarm adopts the roster warm and stops a still-building scene warm at the veil', () => {
   const roster = { root: new THREE.Group(), swarmScoped: true, waveBase: 1 };
   const room = { root: new THREE.Group(), sectorId: 'sector_helios_prime', building: true };
   const owner = menuOwner({
@@ -140,9 +140,12 @@ test('ordinary Swarm adopts both menu warms while the opening equipment screen h
 
   assert.equal(owner._earlyCrucibleWarm, roster);
   assert.equal(owner._earlyCrucibleWarmMenu, false);
-  assert.equal(owner._menuSwarmSceneWarm, room);
-  assert.equal(room.root.parent, owner.scene);
-  assert.equal(room.building, true);
+  // LOAD-2: a scene/rock warm still decoding when the veil takes the screen would ride into
+  // the cook as hidden roots and pending admissions. Its finished programs are already in the
+  // driver cache, so the launch stops the remainder instead of paying for it.
+  assert.equal(owner._menuSwarmSceneWarm, null, 'the unfinished scene warm is stopped at the veil');
+  assert.equal(room.building, false);
+  assert.equal(room.root.parent, null);
 });
 
 test('a checkpoint armory keeps a warm scoped to the bought round', () => {

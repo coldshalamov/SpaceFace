@@ -431,8 +431,10 @@ export function swarmOpeningGuns(hullId) {
   const draft = offerDraft({ seed: 1, wave: 0, hullId, fittings: [], ruleset: SWARM_RULESET, count: 1000 });
   const guns = (draft && draft.offers ? draft.offers : []).filter((offer) => {
     const def = WEAPON_BY_ID.get(offer.defId);
+    // Only the three authored free guns. A tier-one gun that is paid in the armory (the
+    // flamethrower) is a shop card, not a free opening pick, and it has no door line.
     return def && def.slotType === 'weapon' && def.tier <= 1 && offer.defId.startsWith('wpn_')
-      && Number.isInteger(offer.slotIndex);
+      && SWARM_OPENING_GUN_LINES[offer.defId] && Number.isInteger(offer.slotIndex);
   });
   const rank = (defId) => { const i = OPENING_GUN_ORDER.indexOf(defId); return i < 0 ? OPENING_GUN_ORDER.length : i; };
   const seen = new Set();
