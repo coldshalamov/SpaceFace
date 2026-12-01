@@ -2,7 +2,12 @@
 import { reducedMotion, onFrame } from './motion.js';
 import { injectOrrery } from './tokens.js';
 
-const NOISE = '▚▞▖▗▘▝▙▟#%&*+=<>/\\0123456789';
+// Decrypt noise is drawn in the interface faces. The old set leaned on block-drawing glyphs
+// (▚▞▖▗▘▝▙▟) that many of the UI fonts do not carry, so a station dossier mid-reveal showed tofu
+// boxes and stray backslashes instead of a resolving title. Keep the scramble to ASCII the faces
+// always have: digits and operator marks read as machine noise without a missing-glyph box.
+export const DECRYPT_NOISE = '#%&*+=<>?0123456789ABCDEF';
+const NOISE = DECRYPT_NOISE;
 
 // One live decrypt per element: a replaced call retires the previous driver before it can
 // keep writing scramble over the new word.

@@ -1310,7 +1310,11 @@ export function createContractsScreen(ctx) {
     } catch (_) { /* a headless host has no boxes to tether */ }
   }
 
-  function composeDossier(m, state) {
+  // `animate` belongs to a player's selection or the tab's arrival. A repaint that follows an
+  // accept, a track or the driver's own refresh must paint the finished reading at once: leaving
+  // the title typing from zero, the payout rolling from 0 and the route un-drawn made a real job
+  // look hollow for half a second after Accept.
+  function composeDossier(m, state, animate = false) {
     const dossier = dossierEl.querySelector('.sx-dossier');
     if (!dossier) return;
     for (const stop of stopDecrypt.splice(0)) stop();
@@ -1368,8 +1372,8 @@ export function createContractsScreen(ctx) {
         } catch (_) { /* a headless host keeps the static skeleton */ }
       }
     }
-    // the words resolve; the reward rolls
-    if (!reducedMotion()) {
+    // the words resolve; the reward rolls — on selection, never on a repaint
+    if (animate && !reducedMotion()) {
       const targets = [
         dossier.querySelector('.sx-dossier__title .sf-entity-link') || dossier.querySelector('.sx-dossier__title'),
         dossier.querySelector(':scope > .k-caps'),
@@ -1390,7 +1394,7 @@ export function createContractsScreen(ctx) {
     if (heroN && !heroN.querySelector('.orr-counter__digit')) {
       const value = reward(m);
       const counter = createCounter(heroN);
-      if (raf && !reducedMotion()) { counter.set(0); raf(() => raf(() => counter.set(value))); }
+      if (animate && raf && !reducedMotion()) { counter.set(0); raf(() => raf(() => counter.set(value))); }
       else counter.set(value);
     }
     // Accept is the tab's Lamp Key. Only an offer with collateral requires a physical 720 ms
@@ -1667,7 +1671,7 @@ export function createContractsScreen(ctx) {
     } catch (_) { /* cosmetic */ }
   }
 
-  function renderDossier(state) {
+  function renderDossier(state, animate = false) {
     const list = sortBoardOffers(offers(state), state, focusId());
     const m = list.find((x) => String(mid(x)) === selectedId) || list[0];
     if (!m) {
@@ -1704,7 +1708,7 @@ export function createContractsScreen(ctx) {
       openingSell: !!(recommended && String(recommended.missionId) === String(mid(m))),
     });
     dressDossier();
-    composeDossier(m, state);
+    composeDossier(m, state, animate);
   }
 
   function renderActive(state) {
@@ -1751,10 +1755,10 @@ export function createContractsScreen(ctx) {
     dressActive();
   }
 
-  function renderAll(state) {
+  function renderAll(state, { animate = false } = {}) {
     cinderglassContact.frame(state);
     renderBoard(state);
-    renderDossier(state);
+    renderDossier(state, animate);
     renderActive(state);
     // The ladder window is measured again once YOURS has its rows: measured before them, a short
     // screen cut the posted list a row early and left the column's foot empty under MORE.
@@ -1786,7 +1790,7 @@ export function createContractsScreen(ctx) {
     cancelPendingCommit();
     selectedId = String(id);
     const state = ctx.state || {};
-    renderBoard(state); renderDossier(state);
+    renderBoard(state); renderDossier(state, true);
     if (focus) {
       const row = boardEl.querySelector(`[data-mid="${selectedId}"]`);
       if (row && typeof row.focus === 'function') row.focus();
@@ -1970,7 +1974,7 @@ export function createContractsScreen(ctx) {
       const next = c || ctx;
       applyShowOptions(next || {});
       arriving = true;
-      renderAll(next.state || {});
+      renderAll(next.state || {}, { animate: true });
       arriving = false;
     },
     refresh(c) {
