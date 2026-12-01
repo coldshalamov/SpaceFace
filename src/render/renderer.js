@@ -17433,7 +17433,7 @@ export const render = {
                 }
               },
               touchMany: (subjects) => touchExactTargetSubjects(subjects, settleDrawableSession),
-              touchBatchSize: state.mode === 'loading' ? 4 : 1,
+              touchBatchSize: state.mode === 'loading' ? 8 : 1,
               // Loading shell: issues and touches share a frame until ~8 ms of work, as the cook's touches
               // do. A frame-plus-flush yield after each one spent 26 frames on the 14 stragglers found on
               // the owner's laptop. The jump shell keeps one item per frame.
@@ -17889,7 +17889,7 @@ export const render = {
                     return touchExactTargetSubjects(drawable, poolSealTouchSession);
                   }
                   : null,
-                touchBatchSize: 24,
+                touchBatchSize: 64,
                 yieldToMain: yieldToBrowser,
               });
               if (cookStale()) return cookSuperseded;
@@ -20088,6 +20088,17 @@ export const render = {
             : rockPoolYieldBase;
           try {
             let rockTouchSession = null;
+            // LOAD-2 measurement: name what the launch still links after the title's warms.
+            // `readySkips` are subjects whose exact program was resident; `warmVariant` had a
+            // program linked for some other target/instancing spelling; `cold` never had one.
+            const rockIssuedByRoot = new Map();
+            let rockReadySkips = 0;
+            let rockIssuedWarmVariant = 0;
+            let rockIssuedCold = 0;
+            const rawProgramFor = (material) => {
+              try { return renderer.properties.get(material)?.currentProgram || null; }
+              catch (_) { return null; }
+            };
             rockPools = await admitOpeningUnitsAcrossSlices({
               units: cookUnits,
               renderer,
@@ -20105,12 +20116,19 @@ export const render = {
                 // material through now): a subject whose materials all still have
                 // linked programs skips the issue entirely, and one that lost a
                 // program since the census compiles here behind the shell.
+                let warm = true;
                 for (const material of materialList(subject)) {
                   if (!materialAlreadyLinked(material, subject)) {
+                    if (!rawProgramFor(material)) warm = false;
+                    const holder = enclosingCompileRoot(subject);
+                    const name = (holder && (holder.name || holder.type)) || 'detached';
+                    rockIssuedByRoot.set(name, (rockIssuedByRoot.get(name) || 0) + 1);
+                    if (warm) rockIssuedWarmVariant += 1; else rockIssuedCold += 1;
                     await stampSubjectEnvAsync(subject);
                     return whileRevealed(subject, () => this._compilePostRoute(route, subject, cam.obj, scene));
                   }
                 }
+                rockReadySkips += 1;
                 return Promise.resolve({ skipped: true, reason: 'programs-ready' });
               },
               touchOne: (subject) => {
@@ -20132,7 +20150,7 @@ export const render = {
                   return touchExactTargetSubjects(drawable, rockTouchSession);
                 }
                 : null,
-              touchBatchSize: 24,
+              touchBatchSize: 64,
               yieldToMain: rockPoolYield,
             });
             if (cookStale()) return cookSuperseded;
@@ -20185,6 +20203,13 @@ export const render = {
             issueMs: rockPools.timing ? rockPools.timing.issueMs : undefined,
             drainMs: rockPools.timing ? rockPools.timing.drainMs : undefined,
             touchMs: rockPools.timing ? rockPools.timing.touchMs : undefined,
+            readySkips: rockReadySkips,
+            issuedWarmVariant: rockIssuedWarmVariant,
+            issuedCold: rockIssuedCold,
+            issuedRoots: rockIssuedByRoot.size
+              ? [...rockIssuedByRoot].sort((a, b) => b[1] - a[1]).slice(0, 12)
+                .map(([root, n]) => `${root}:${n}`).join('/')
+              : undefined,
           });
       }
       if (cookStale()) return cookSuperseded;
@@ -21241,7 +21266,7 @@ export const render = {
                 return touchExactTargetSubjects(subjects, lateTouchSession);
               }
               : null,
-            touchBatchSize: 24,
+            touchBatchSize: 64,
             yieldToMain: yieldToBrowser,
           });
         } catch (error) {
@@ -21471,7 +21496,7 @@ export const render = {
                 return touchExactTargetSubjects(subjects, rescanTouchSession);
               }
               : null,
-            touchBatchSize: 24,
+            touchBatchSize: 64,
             yieldToMain: yieldToBrowser,
           });
         } catch (error) {
@@ -22223,11 +22248,13 @@ export const render = {
         const id = payload && payload.id;
         if (typeof id === 'string' && (id.indexOf('crucible') === 0 || id === 'mainMenu')) {
           queueMicrotask(() => {
+            // LOAD-2: every title/door mount offers the round-1 stock warm. It is offered
+            // BEFORE the roster/scene warms so its admissions enter the shared decode and
+            // compile lanes first: the launch cannot lift the veil without the stock, and a
+            // stock body queued behind the door's whole roster measured 24 s at the title.
+            this._scheduleTitleSwarmWarm();
             try { this._beginMenuCrucibleRosterWarm(); }
             catch (error) { stormWarn('menu-crucible-roster-warm-failed', '[render] menu crucible roster warm failed', error); }
-            // LOAD-2: every title/door mount offers the round-1 stock warm. The 2 s delay
-            // lets the title's own picture and hall land first.
-            this._scheduleTitleSwarmWarm();
             this._scheduleTitleFoundryLightingWarm();
           });
           return;
@@ -25915,6 +25942,7 @@ export const render = {
       root: new THREE.Group(),
       sectorId,
       arenaOnly: spec.arenaOnly === true,
+      titleForecast: spec.titleForecast === true,
       building: true,
     };
     const root = warm.root;
@@ -25999,6 +26027,10 @@ export const render = {
       lastDebitAt = sliceStartedAt;
     };
     try {
+      // LOAD-2: the title's own arena warm waits its turn behind the round-1 stock. Four
+      // concurrent GPU warms made the stock's first body queue 24 s; the rock/scene cohort is
+      // the least urgent (the hall and stock cover the veil's own subjects) so it yields.
+      if (warm.titleForecast === true) await this._waitTitleStockLead(12000);
       // Rock program families: the leaf/detail warm group, then the pool's variant and
       // keyed instanced chunks — the same admissions cook.rockPools performs behind the
       // veil. The buckets are pool-owned and persist past this root; minting them early
@@ -27136,6 +27168,9 @@ export const render = {
     if (!set || !set.root || !renderer || !state || state.mode !== 'menu') return null;
     if (this._titleFoundryWarm?.pending) return null;
     await Promise.resolve(set.ready).catch(() => null);
+    // LOAD-2: the stock reserve outranks the hall. Starting the hall's GPU-link burst beside
+    // the stock's first body put that body 24 s deep in the queue (title stock warm: 39 s).
+    await this._waitTitleStockLead(12000);
     if (state.mode !== 'menu' || this._contextLost === true || !titleSwarmWarmEnabled()) return null;
     if (typeof compileScenePipelinesForRenderTarget !== 'function' || !this.cam?.obj) return null;
     const started = performance.now();
@@ -27155,31 +27190,56 @@ export const render = {
     // and its compile blocks the title's presented frames. Same split the global title warm
     // uses; one unit per presented frame keeps the title flat.
     const units = [];
+    // The unit is the per-frame budget, not just a material bucket: one chunk can own four
+    // materials across hundreds of meshes, and its single `compile()` issue still blocks the
+    // presented frame. Recurse by node count too, so no unit can spend a long task on the title.
+    const UNIT_NODE_LIMIT = 48;
     const pushUnits = (node) => {
       if (!node) return;
       let materials = 0;
-      node.traverse((object) => { if (object.material) materials += 1; });
+      let nodes = 0;
+      node.traverse((object) => { nodes += 1; if (object.material) materials += 1; });
       if (!materials) return;
-      if (materials <= 4 || node.material) { units.push({ node, materials }); return; }
+      if (node.material || (materials <= 4 && nodes <= UNIT_NODE_LIMIT)) {
+        units.push({ node, materials, nodes });
+        return;
+      }
       for (const child of node.children) pushUnits(child);
     };
     for (const chunk of chunks) pushUnits(chunk);
     units.sort((a, b) => b.materials - a.materials);
     let scratch = null;
     let compiledUnits = 0;
+    const unitTimings = [];
+    let worstUnitMs = 0;
+    let worstUnit = null;
     try {
       scratch = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, stencilBuffer: false });
       for (const unit of units) {
         if (!set.root.parent || state.mode !== 'menu' || this._contextLost === true
             || !titleSwarmWarmEnabled()) break;
+        const unitStarted = performance.now();
+        let issueMs = 0;
         try {
+          const issueStarted = performance.now();
           await compileScenePipelinesForRenderTarget(renderer, null, unit.node, this.cam.obj, this.scene);
+          issueMs = Math.round(performance.now() - issueStarted);
         } catch (_) { /* best-effort */ }
         if (state.mode !== 'menu') break;
+        // Separate presented frames: the screen-target issue and the linear-target issue are
+        // each a synchronous program burst, and stacking both in one task was the title's
+        // longest warm frame.
+        await nextPresentedFrame();
+        if (state.mode !== 'menu' || !set.root.parent) break;
         try {
           await compileScenePipelinesForRenderTarget(renderer, scratch, unit.node, this.cam.obj, this.scene);
         } catch (_) { /* best-effort */ }
         compiledUnits += 1;
+        const unitMs = Math.round(performance.now() - unitStarted);
+        if (unitMs > worstUnitMs) { worstUnitMs = unitMs; worstUnit = `${unit.node.name || unit.node.type}/${unit.materials}m`; }
+        if (unitTimings.length < 80) {
+          unitTimings.push({ node: unit.node.name || unit.node.type, materials: unit.materials, nodes: unit.nodes, issueMs, ms: unitMs });
+        }
         await nextPresentedFrame();
       }
       return { ...warm, units: units.length, compiledUnits };
@@ -27191,7 +27251,9 @@ export const render = {
       if (state.render) {
         state.render.titleFoundryWarm = {
           chunks: chunks.length, units: units.length, compiledUnits, ms, pending: false,
+          worstUnitMs, worstUnit, unitTimings,
         };
+        if (ms > 0) bootMark('title-foundry-warm-worst', `${worstUnitMs}ms ${worstUnit || '-'}`);
       }
     }
   },
@@ -27225,17 +27287,56 @@ export const render = {
     if (!titleSwarmWarmEnabled()) return;
     if (this._titleSwarmWarm?.pending) return;
     if (this._titleSwarmWarmTimer) clearTimeout(this._titleSwarmWarmTimer);
+    // Synchronous offer flag: the door's roster/scene warms are armed in this same microtask,
+    // before the 600 ms timer mints the stock walk. They must see that a stock warm is coming.
+    this._titleStockWarmOffered = true;
+    // LOAD-2: the reserve is the launch's own critical path, so it gets the lanes first.
+    // The picture and hall have already begun their async builds by the time the menu screen
+    // mounts; 600 ms keeps the stock's first decode off the title's arrival frames while still
+    // putting it ahead of every other warm offered from the same mount.
     this._titleSwarmWarmTimer = setTimeout(() => {
       this._titleSwarmWarmTimer = null;
       void this.warmTitleSwarmRound().catch(() => null);
-    }, 2000);
+    }, 600);
+  },
+
+  /**
+   * LOAD-2: one admission lane, four title warms. The round-1 stock is the only one the veil
+   * cannot lift without, and the Foundry lighting/rock warms are long GPU-link bursts. When
+   * they all start together the first stock body queues behind them (measured 24 s for body
+   * one, 39 s for the 41). The secondary warms wait here until the stock's first ships are
+   * staged (the hulls the opening picture needs) or a bounded lead expires, then take the
+   * lanes. `awaitStock` is a no-op when the stock warm is not offered (a non-title menu).
+   */
+  _titleStockLeadReady() {
+    if (!this._titleStockWarmOffered && !this._titleSwarmWarm) return true;
+    const warm = this._titleSwarmWarm;
+    if (warm && warm.cancelled === true) return true;
+    const report = this.state?.render?.titleFlightReserve;
+    if (!report) return false;
+    return (report.shipStaged | 0) >= Math.min(4, report.shipTarget | 0)
+      || report.finishedPhase != null;
+  },
+
+  async _waitTitleStockLead(capMs = 12000) {
+    if (!this._titleStockWarmOffered && !this._titleSwarmWarm) return;
+    const started = performance.now();
+    while (!this._titleStockLeadReady() && performance.now() - started < capMs) {
+      if (this.state?.mode !== 'menu' || this._contextLost === true) return;
+      await nextPresentedFrame();
+    }
   },
 
   async warmTitleSwarmRound(forecast = null) {
-    if (!titleSwarmWarmEnabled()) return { skipped: 'disabled' };
+    // A skipped offer must release the warms waiting on its lead at once, not on their cap.
+    const skip = (reason) => {
+      this._titleStockWarmOffered = false;
+      return { skipped: reason };
+    };
+    if (!titleSwarmWarmEnabled()) return skip('disabled');
     const { state } = this;
     if (!state || state.mode !== 'menu' || this.state !== state || !this.renderer || !this.scene) {
-      return { skipped: 'not-title' };
+      return skip('not-title');
     }
     if (this._titleSwarmWarm?.pending) return this._titleSwarmWarm.promise;
     // The Foundry HDRI lands asynchronously; let an in-flight load settle before the reserve
@@ -27245,15 +27346,15 @@ export const render = {
         Promise.resolve(this._foundryIblPromise).catch(() => null),
         new Promise((resolve) => setTimeout(resolve, 1500)),
       ]);
-      if (state.mode !== 'menu') return { skipped: 'left-title' };
+      if (state.mode !== 'menu') return skip('left-title');
     }
     const door = forecast || doorSwarmRoundForecast();
     const previewRun = doorSwarmPreviewRun(state.run, door);
-    if (!previewRun) return { skipped: 'unknown-door-round' };
+    if (!previewRun) return skip('unknown-door-round');
     const wavePlan = planOrdinarySwarmRound(previewRun, 1);
-    if (!wavePlan) return { skipped: 'no-wave-plan' };
+    if (!wavePlan) return skip('no-wave-plan');
     const rows = this._planRunFlightStockReserveRows(previewRun, wavePlan);
-    if (!rows.length) return { skipped: 'empty-rows' };
+    if (!rows.length) return skip('empty-rows');
     const started = performance.now();
     const warm = { pending: true, cancelled: false, promise: null, door, wave: 1 };
     this._titleSwarmWarm = warm;
@@ -27309,6 +27410,7 @@ export const render = {
       clearTimeout(this._titleSwarmWarmTimer);
       this._titleSwarmWarmTimer = null;
     }
+    this._titleStockWarmOffered = false;
     const warm = this._titleSwarmWarm;
     if (warm) warm.cancelled = true;
     if (warm && this.state?.render?.titleSwarmWarm) {
