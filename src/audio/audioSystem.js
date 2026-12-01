@@ -5447,6 +5447,19 @@ export const audio = {
         this.play('sfx_pack_call_horn', { position: Number.isFinite(p.x) && Number.isFinite(p.z) ? { x: p.x, z: p.z } : undefined, gain: 0.9 });
       }
     }
+    // AUDIO-AUDIT-1: the incoming-mass tell (AL-HF-06) was visual only — an engine flare and an
+    // edge chip. A body already on a collision course must be heard even when the chip is
+    // off-screen. One light, fast alert per 0.8 s, in the same alarm family as the shield-down
+    // voice but a much softer register; the window keeps a rock field from turning into a siren.
+    if (p && p.phase === 'incoming_mass') {
+      const nowS = Number(this.state.simTime) || 0;
+      const until = this.rt._incomingMassWarnUntil || -1e9;
+      if (nowS >= until) {
+        this.rt._incomingMassWarnUntil = nowS + 0.8;
+        this.play('sfx_ui_alert', { gain: 0.32, rate: 1.5 });
+      }
+      return;
+    }
     if (!p || !DOCTRINE_AUDIO_SIGNATURES[p.doctrineId]) return;
     if (p.targetId != null && p.targetId !== this.state.playerId) return;
     const now = Number(this.state.simTime) || 0;
