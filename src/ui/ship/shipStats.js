@@ -552,10 +552,11 @@ export function shipStatDelta(beforeSheet, afterSheet) {
 export const COMPARISON_SCALE = Object.freeze({ min: 2, max: 9 });
 
 /**
- * Below one whole point across the WHOLE offered set there is no shape worth stretching: every
- * bar sits at the middle of the comparison band, so a 0.1 difference never reads as a canyon.
+ * At or below half a point for ONE stat the offered ships are level on it: the bar sits at the
+ * middle of the comparison band, so a 0.3 difference never reads as a canyon. Above it, that
+ * stat's own floor draws 2 and its own ceiling draws 9.
  */
-export const COMPARISON_FLAT_SPREAD = 10;
+export const COMPARISON_FLAT_SPREAD = 5;
 
 function comparisonWords(count) {
   const other = Math.max(0, Math.round(Number(count) || 0));
@@ -574,11 +575,16 @@ export function comparisonScaleNote(count) {
 const COMPARISON_MID_TENTHS = Math.round(((COMPARISON_SCALE.min + COMPARISON_SCALE.max) / 2) * 10);
 
 /**
- * One offered sheet, re-drawn on the scale of the whole offered set. This is NOT a second
+ * One offered sheet, re-drawn on the scale of the offered set, stat by stat. This is NOT a second
  * calculator: every input is the `tenths` value `shipStatSheet()` already produced, and the copy
- * keeps those absolute readings on the stat as `absoluteTenths`/`absoluteValue`. One band spans
- * ALL six stats of ALL offered ships — a 7 reads above a 4 on every ship — and the set's lowest
- * reading maps to 2 while its highest maps to 9.
+ * keeps those absolute readings on the stat as `absoluteTenths`/`absoluteValue`.
+ *
+ * Each of the six traits gets its own band over the offered ships: the best of the trio draws 9,
+ * the worst draws 2, and a trait the trio shares draws level at the middle instead of inventing a
+ * winner. That is what makes the archetypes legible — the Light's speed bar fills while the
+ * Juggernaut's drains, without pretending the Light can tow better because its Muscle differs by
+ * three tenths. The absolute 1–10 scale stays on the refit and the shipworks, where a gear delta
+ * has to be read.
  *
  * @param {object} sheet the chosen ship's absolute sheet
  * @param {Array<object>} [others] the other sheets on offer, all at the same gun/fit the chooser uses
@@ -599,25 +605,28 @@ export function shipSheetComparedWith(sheet, others = []) {
   }
   if (offered.length < 2) return sheet;
 
-  let lowTenths = Infinity;
-  let highTenths = -Infinity;
+  const ranges = new Map();
   for (const entry of offered) {
     for (const stat of entry.stats) {
       const tenths = finite(stat.tenths, finite(stat.value, 1) * 10);
-      lowTenths = Math.min(lowTenths, tenths);
-      highTenths = Math.max(highTenths, tenths);
+      const range = ranges.get(stat.id) || { lowTenths: Infinity, highTenths: -Infinity };
+      range.lowTenths = Math.min(range.lowTenths, tenths);
+      range.highTenths = Math.max(range.highTenths, tenths);
+      ranges.set(stat.id, range);
     }
   }
-  const span = highTenths - lowTenths;
-  const flat = !(span >= COMPARISON_FLAT_SPREAD);
   const band = (COMPARISON_SCALE.max - COMPARISON_SCALE.min) * 10;
-
+  const levels = [];
   const stats = sheet.stats.map((stat) => {
     const absoluteTenths = finite(stat.tenths, finite(stat.value, 1) * 10);
-    const shownTenths = flat
+    const range = ranges.get(stat.id) || { lowTenths: absoluteTenths, highTenths: absoluteTenths };
+    const span = range.highTenths - range.lowTenths;
+    const level = !(span > COMPARISON_FLAT_SPREAD);
+    if (level) levels.push(stat.id);
+    const shownTenths = level
       ? COMPARISON_MID_TENTHS
       : clamp(
-        Math.round(COMPARISON_SCALE.min * 10 + (band * (absoluteTenths - lowTenths)) / span),
+        Math.round(COMPARISON_SCALE.min * 10 + (band * (absoluteTenths - range.lowTenths)) / span),
         COMPARISON_SCALE.min * 10,
         COMPARISON_SCALE.max * 10,
       );
@@ -625,13 +634,16 @@ export function shipSheetComparedWith(sheet, others = []) {
       ...stat,
       absoluteValue: stat.value,
       absoluteTenths,
-      value: clamp(Math.round(shownTenths / 10), COMPARISON_SCALE.min, COMPARISON_SCALE.max),
+      value: level ? Math.round(COMPARISON_MID_TENTHS / 10) : clamp(Math.round(shownTenths / 10), COMPARISON_SCALE.min, COMPARISON_SCALE.max),
       tenths: shownTenths,
+      level,
       compared: true,
     });
   });
 
   const comparedWith = offered.length - 1;
+  const lowTenths = Math.min(...[...ranges.values()].map((range) => range.lowTenths));
+  const highTenths = Math.max(...[...ranges.values()].map((range) => range.highTenths));
   return Object.freeze({
     ...sheet,
     stats: Object.freeze(stats),
@@ -641,7 +653,8 @@ export function shipSheetComparedWith(sheet, others = []) {
       max: COMPARISON_SCALE.max,
       lowTenths,
       highTenths,
-      flat,
+      levels: Object.freeze(levels),
+      flat: levels.length === stats.length,
       note: comparisonScaleNote(comparedWith),
     }),
   });

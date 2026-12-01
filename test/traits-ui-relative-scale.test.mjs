@@ -2,7 +2,8 @@
 // ONE band spanning the offered set, so the same fixed-roster anchors do not flatten the three
 // hulls into near-identical rows. These tests pin the promises the screen makes:
 //   * every bar still reads the raw `tenths` shipStats.js derived — no second calculator;
-//   * the set's lowest reading draws 2 and its highest draws 9, on one shared band;
+//   * each trait gets the offered set's own 2–9 band: its lowest draws 2 and highest draws 9,
+//     and a trait the trio shares draws level instead of inventing a winner;
 //   * a higher raw reading never draws a lower bar, and a flat set draws level bars;
 //   * the caption and the starter's strength/weakness line are printed under the bars;
 //   * both doors carry the same trio, role word and strength line from NEW_GAME_STARTERS.
@@ -38,28 +39,41 @@ test('the comparing doors keep the raw readings and add only a presentation valu
   }
 });
 
-test('one shared band spans all six stats of all three ships, min 2 and max 9', () => {
+test('each of the six traits gets the trio’s own 2–9 band, and a shared trait stays level', () => {
   const views = ADVENTURE_SHEETS.map((sheet) => shipSheetComparedWith(sheet, ADVENTURE_SHEETS));
-  const allTenths = views.flatMap((view) => view.stats.map((stat) => stat.absoluteTenths));
-  const low = Math.min(...allTenths);
-  const high = Math.max(...allTenths);
-  assert.ok(high - low >= COMPARISON_FLAT_SPREAD, 'the fixture trio has a shape worth drawing');
-  for (const view of views) {
-    for (const stat of view.stats) {
-      assert.ok(stat.tenths >= COMPARISON_SCALE.min * 10 && stat.tenths <= COMPARISON_SCALE.max * 10,
-        `${view.hullName} ${stat.id}: stays inside the 2–9 band`);
-      if (stat.absoluteTenths === low) assert.equal(stat.tenths, COMPARISON_SCALE.min * 10,
-        `${view.hullName} ${stat.id}: the offered set's floor draws 2`);
-      if (stat.absoluteTenths === high) assert.equal(stat.tenths, COMPARISON_SCALE.max * 10,
-        `${view.hullName} ${stat.id}: the offered set's ceiling draws 9`);
+  for (const id of views[0].stats.map((stat) => stat.id)) {
+    const rows = views.map((view) => view.stats.find((stat) => stat.id === id));
+    const all = rows.map((row) => row.absoluteTenths);
+    const low = Math.min(...all);
+    const high = Math.max(...all);
+    if (high - low <= COMPARISON_FLAT_SPREAD) {
+      assert.ok(rows.every((row) => row.level && row.tenths === 55),
+        `${id}: a trait the trio shares draws level, not a fake winner`);
+      continue;
+    }
+    for (const row of rows) {
+      assert.ok(row.tenths >= COMPARISON_SCALE.min * 10 && row.tenths <= COMPARISON_SCALE.max * 10,
+        `${row.hullName} ${id}: stays inside the 2–9 band`);
+      if (row.absoluteTenths === low) assert.equal(row.tenths, COMPARISON_SCALE.min * 10,
+        `${row.hullName} ${id}: the trio's worst draws 2`);
+      if (row.absoluteTenths === high) assert.equal(row.tenths, COMPARISON_SCALE.max * 10,
+        `${row.hullName} ${id}: the trio's best draws 9`);
     }
   }
-  // The archetype contrast the owner asked to see: the Wasp's thin plating is the floor of the
-  // trio, while the top handling reads the ceiling instead of both looking like a 4 and a 7.
+  // The archetype contrast the owner asked to see: Light is fastest and most fragile, the
+  // Juggernaut is the wall and the slowest, and Balanced sits between them on both axes.
   const wasp = views.find((view) => view.shipId === 'ship_wasp');
+  const mule = views.find((view) => view.shipId === 'ship_mule');
   const hitch = views.find((view) => view.shipId === 'ship_kestrel');
+  assert.equal(wasp.stats.find((stat) => stat.id === 'speed').value, COMPARISON_SCALE.max);
   assert.equal(wasp.stats.find((stat) => stat.id === 'toughness').value, COMPARISON_SCALE.min);
-  assert.equal(hitch.stats.find((stat) => stat.id === 'handling').value, COMPARISON_SCALE.max);
+  assert.equal(mule.stats.find((stat) => stat.id === 'speed').value, COMPARISON_SCALE.min);
+  assert.equal(mule.stats.find((stat) => stat.id === 'toughness').value, COMPARISON_SCALE.max);
+  const hitchToughness = hitch.stats.find((stat) => stat.id === 'toughness').value;
+  assert.ok(hitchToughness > COMPARISON_SCALE.min && hitchToughness < COMPARISON_SCALE.max,
+    'the Balanced hull is the middle of the trio');
+  // Adventure's Muscle differs by two tenths across the trio; that is not a shape.
+  assert.ok(views.every((view) => view.stats.find((stat) => stat.id === 'muscle').level));
 });
 
 test('a higher raw reading never draws a lower bar', () => {
@@ -75,15 +89,24 @@ test('a higher raw reading never draws a lower bar', () => {
   }
 });
 
-test('a set with no real spread draws level bars instead of inventing a canyon', () => {
-  const stats = () => ['firepower', 'toughness', 'speed', 'handling', 'power', 'muscle']
-    .map((id) => ({ id, label: id, value: 5, tenths: 50, meaning: '', note: null }));
-  const offered = ['flat_a', 'flat_b', 'flat_c'].map((shipId) => ({ shipId, stats: stats() }));
+test('a trait the offered ships share draws level instead of inventing a winner', () => {
+  const stats = (firepowerTenths) => ['firepower', 'toughness', 'speed', 'handling', 'power', 'muscle']
+    .map((id) => ({
+      id,
+      label: id,
+      value: Math.round((id === 'firepower' ? firepowerTenths : 50) / 10),
+      tenths: id === 'firepower' ? firepowerTenths : 50,
+      meaning: '',
+      note: null,
+    }));
+  const offered = [30, 40, 50].map((tenths, index) => ({ shipId: `flat_${index}`, stats: stats(tenths) }));
   const views = offered.map((entry) => shipSheetComparedWith(entry, offered));
-  assert.ok(views[0].scale.flat);
-  for (const view of views) {
-    assert.ok(view.stats.every((stat) => stat.tenths === 55), 'flat set sits at the middle of the band');
-  }
+  const firepower = views.map((view) => view.stats.find((stat) => stat.id === 'firepower'));
+  assert.deepEqual(firepower.map((stat) => stat.tenths),
+    [COMPARISON_SCALE.min * 10, 55, COMPARISON_SCALE.max * 10]);
+  assert.ok(views.every((view) => view.stats.filter((stat) => stat.id !== 'firepower')
+    .every((stat) => stat.level && stat.tenths === 55)), 'shared traits sit level at the middle');
+  assert.ok(!views[0].scale.flat, 'only the shared traits are level, not the whole sheet');
 });
 
 test('the rendered sheet prints the comparison caption and the strength line under the bars', () => {
@@ -94,10 +117,16 @@ test('the rendered sheet prints the comparison caption and the strength line und
   assert.match(html, /data-sfs-compared="1"/);
   assert.match(html, /Compared with the other two\./);
   assert.match(html, new RegExp(summary.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
-  const changed = view.stats.find((stat) => stat.value !== stat.absoluteValue);
+  const changed = view.stats.find((stat) => !stat.level && stat.value !== stat.absoluteValue);
   assert.ok(changed, 'at least one bar moves off its absolute headline on the trio');
   assert.match(html, new RegExp(`data-sfs-stat="${changed.id}"[^>]*>[\\s\\S]*?<span class="sfs__num">${changed.value}</span>`),
     `${changed.id} prints the comparison value`);
+  const level = view.stats.find((stat) => stat.level);
+  assert.ok(level, 'the Adventure trio shares a trait');
+  assert.match(html, new RegExp(`data-sfs-stat="${level.id}"[^>]*data-sfs-level="1"`),
+    `${level.id} is marked level`);
+  assert.match(html, new RegExp(`data-sfs-stat="${level.id}"[^>]*>[\\s\\S]*?<span class="sfs__num">\u2013</span>`),
+    `${level.id} prints a level dash, not a fake number`);
 });
 
 test('both doors read the role word and the strength line from the one starter list', () => {

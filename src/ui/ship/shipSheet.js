@@ -101,9 +101,9 @@ function pipRow(stat, delta) {
  *   part that changes no bar still says what it adds. `compact` drops the Details door and the
  *   focus stops for a screen that only needs the six readings, the build word and the meaning
  *   (New Game's starter choice); it keeps the meaning line. `comparison` is the other offered
- *   sheets; passing it redraws this sheet on the set's shared 2–9 band (a chooser comparing the
- *   trio) and prints the plain caption. `verdict` is the offered set's one-line strength/weakness,
- *   printed under the bars.
+ *   sheets; passing it redraws this sheet on the offered set's 2–9 bands (a chooser comparing the
+ *   trio; a trait the trio shares draws level) and prints the plain caption. `verdict` is the
+ *   offered set's one-line strength/weakness, printed under the bars.
  */
 export function shipSheetHtml(sheet, opts = {}) {
   if (!sheet) return '';
@@ -125,16 +125,21 @@ export function shipSheetHtml(sheet, opts = {}) {
     const deltaText = deltaTextFor(delta);
     const deltaCls = delta && delta.tone !== 'same' ? ` is-${delta.tone}` : '';
     const deltaAria = deltaText ? ` Now ${tenthsWord(delta.afterTenths)} of 10, ${signedTenths(delta.delta)}.` : '';
-    const label = `${stat.label} ${stat.value} of 10.${scaleAria} ${stat.meaning}${deltaAria}`;
+    const level = stat.level === true;
+    const valueText = level ? '\u2013' : String(stat.value);
+    const label = level
+      ? `${stat.label} level with the other two. ${stat.meaning}${deltaAria}`
+      : `${stat.label} ${stat.value} of 10.${scaleAria} ${stat.meaning}${deltaAria}`;
     return (
       // Compact sheets are readings: no meaning panel and no fake button role. A full sheet keeps
       // one honest focusable list item per stat; its aria-label carries the meaning and delta.
       `<li class="sfs__stat" data-sfs-stat="${escapeHtml(stat.id)}" ` +
         `data-sfs-stat-meaning="${escapeHtml(stat.meaning)}" ` +
+        (level ? 'data-sfs-level="1" ' : '') +
         (compact ? '' : 'tabindex="0" ') +
         `aria-label="${escapeHtml(label)}">` +
         `<span class="sfs__name">${escapeHtml(stat.label)}</span>` +
-        `<span class="sfs__val"><span class="sfs__num">${stat.value}</span>` +
+        `<span class="sfs__val"><span class="sfs__num">${valueText}</span>` +
           `${deltaText ? `<i class="sfs__delta${deltaCls}">${escapeHtml(deltaText)}</i>` : ''}</span>` +
         pipRow(stat, delta) +
       `</li>`
