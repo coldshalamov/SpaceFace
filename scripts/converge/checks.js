@@ -212,7 +212,9 @@ export function buildCapturePlan(legs = [], throwImpact = null) {
       atSim: throwImpact.impactT,
       beforeS: 1,
       afterS: 1,
-      reason: `thrown body ${throwImpact.thrownId} strikes body ${throwImpact.otherId}`,
+      reason: throwImpact.whip
+        ? `the Line swung body ${throwImpact.thrownId} into body ${throwImpact.otherId}`
+        : `thrown body ${throwImpact.thrownId} struck body ${throwImpact.otherId}`,
     };
   } else {
     plan.throwImpact = { leg: null, atSim: null, reason: 'no throw contact in this session' };
