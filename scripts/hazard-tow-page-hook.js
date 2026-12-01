@@ -20,17 +20,46 @@
     sinkBound, discharges: 0, charged: 0, maxHits: 0, hitsTotal: 0, latches: 0, modes: [],
     firstDischargeAt: null, firstChargedAt: null, firstChargedPerf: null, shots: 0, lastShotAt: 0,
     coilsSeen: 0, kills: 0, cards: 0,
+    // Continue #2: the mayhem rate, measured against seconds actually on the line.
+    chargedHits: 0, strikesTotal: 0, maxStrikes: 0, longestChain: 0,
+    towStartedAt: null, towedS: 0, tows: [], towDischarges: 0, towHits: 0,
   };
+  const towNow = () => (H.towStartedAt != null ? Math.max(0, (performance.now() - H.towStartedAt) / 1000) : 0);
+  const towedSeconds = () => H.towedS + towNow();
+  const closeTow = () => {
+    if (H.towStartedAt == null) return;
+    const rec = H.tows[H.tows.length - 1];
+    if (rec) { rec.seconds = +(towNow()).toFixed(2); rec.discharges = H.discharges - rec.d0; rec.hits = H.chargedHits - rec.h0; }
+    H.towedS += towNow();
+    H.towStartedAt = null;
+  };
+  const refresh = () => {
+    const secs = towedSeconds();
+    H.towedSeconds = +secs.toFixed(2);
+    H.dischargesPerTowedS = secs > 0 ? +(H.charged / secs).toFixed(2) : 0;
+    H.hitsPerTowedS = secs > 0 ? +(H.chargedHits / secs).toFixed(2) : 0;
+    H.avgHitsPerDischarge = H.charged > 0 ? +(H.chargedHits / H.charged).toFixed(2) : 0;
+    H.avgStrikesPerDischarge = H.charged > 0 ? +(H.strikesTotal / H.discharges).toFixed(2) : 0;
+  };
+  setInterval(refresh, 500);
+  refresh();
   const request = (label) => { window.__sfShotRequest = { label }; H.shots++; H.lastShotAt = performance.now(); };
   bus.on('hazard:arcDischarge', (p) => {
     if (!p) return;
     H.discharges++;
     const hits = Array.isArray(p.hits) ? p.hits.length : 0;
+    const strikes = Number.isFinite(p.strikes) ? p.strikes : hits;
     H.hitsTotal += hits;
     H.maxHits = Math.max(H.maxHits, hits);
+    H.maxStrikes = Math.max(H.maxStrikes, strikes);
+    H.strikesTotal += strikes;
+    const chain = hits > strikes ? hits - strikes : 0;
+    H.longestChain = Math.max(H.longestChain, chain);
     if (H.firstDischargeAt == null) H.firstDischargeAt = p.atSim;
     if (p.charged) {
       H.charged++;
+      H.chargedHits += hits;
+      if (H.towStartedAt != null) { H.towDischarges++; H.towHits += hits; }
       if (H.firstChargedAt == null) { H.firstChargedAt = p.atSim; H.firstChargedPerf = performance.now(); request('coil-first-charged'); return; }
       // A chain through a pack: one frame at most every 3 s, the moment the bolt is on the glass.
       if (hits >= 2 && performance.now() - H.lastShotAt > 3000) {
@@ -44,10 +73,18 @@
     if (!p) return;
     H.modes.push({ t: +performance.now().toFixed(0), id: p.coilId, mode: p.mode, latched: !!p.latched });
     if (H.modes.length > 60) H.modes.shift();
-    if (p.latched) { H.latches++; if (H.latches === 1) request('coil-latched'); }
+    if (p.latched) {
+      H.latches++;
+      H.towStartedAt = performance.now();
+      H.tows.push({ id: p.coilId, at: +(performance.now() / 1000).toFixed(2), d0: H.discharges, h0: H.chargedHits, seconds: 0, discharges: 0, hits: 0 });
+      if (H.latches === 1) request('coil-latched');
+    } else {
+      closeTow();
+    }
   });
   bus.on('swarm:teach', (p) => { if (p && /hazard/.test(String(p.id || ''))) H.cards++; });
   bus.on('entity:killed', (p) => { if (p && p.cause && /hazard/.test(JSON.stringify(p.cause))) H.kills++; });
+  bus.on('run:started', () => closeTow());
   // The pilot's Line target: the nearest coil within reach of a latch, else what the recorder found.
   const B = window.__bl;
   const helpers = window.SF.ctx && window.SF.ctx.helpers;

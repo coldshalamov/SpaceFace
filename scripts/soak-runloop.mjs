@@ -186,6 +186,9 @@ async function sample(step) {
         }),
       } : null,
       scene: scene ? { children: scene.children.length, meshes: meshCount, foundryRoots } : null,
+      // HAZARD-TOW-1: a measurement-only page hook may expose a hazard census (coils per run).
+      hazard: window.__blHazard && typeof window.__blHazard.census === 'function'
+        ? window.__blHazard.census() : null,
       audioVoices: Array.isArray(audio?.rt?.voices) ? audio.rt.voices.length : null,
       dom: { nodes: document.getElementsByTagName('*').length, images: document.images.length, canvases: document.querySelectorAll('canvas').length, buttons: document.querySelectorAll('button').length },
       uiStageFrames: R.uiStageFrames ?? null,
