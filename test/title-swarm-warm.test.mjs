@@ -8,17 +8,20 @@
 // title would warm one round and the launch would rebuild another behind the veil.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import { SWARM_QUICK_START } from '../src/data/swarmQuickStart.js';
+import { CRUCIBLE_ARENA_ID } from '../src/ui/crucibleLaunch.js';
 import {
   doorSwarmPreviewRun, doorSwarmRoundForecast, SWARM_DOOR_PICK_KEY, SWARM_LAST_STAKE_KEY,
 } from '../src/data/swarmDoorRound.js';
 import { planOrdinarySwarmRound } from '../src/runtime/survivalRoundPlan.js';
 import { planFoundryVisualReserve } from '../src/runtime/foundryVisualReservePlan.js';
 import { foundryReserveHomeAdmits } from '../src/render/partsLibrary.js';
-import { withFoundryStowawayReserve } from '../src/render/renderer.js';
+import { render, withFoundryStowawayReserve } from '../src/render/renderer.js';
 import { runSession } from '../src/systems/runSession.js';
 
 function withStorage(entries, fn) {
@@ -62,6 +65,8 @@ function planForRun(run) {
 
 test('a blank profile forecasts the shipped Foundry round: helios_core, authored seed, default stake', () => {
   withStorage({}, () => {
+    assert.equal(CRUCIBLE_ARENA_ID, SWARM_QUICK_START.arenaId,
+      'the door and the quick-start name one default room');
     const forecast = doorSwarmRoundForecast();
     assert.equal(forecast.arenaId, 'helios_core');
     assert.equal(forecast.seed, 73311);
@@ -151,4 +156,45 @@ test('a title reserve keeps its home through the menu doorway and the launch sco
   assert.equal(foundryReserveHomeAdmits({ scope: 'adventure', sectorId: 'sector_helios_prime' }, {
     run: { kind: 'survival', ruleset: SWARM_RULESET }, world: { currentSectorId: 'sector_helios_prime' },
   }), false, 'a Foundry launch never adopts Adventure stock');
+});
+
+test('the title warm plans the door round on the menu and reports it apart from the launch reserve', async () => {
+  withStorage({}, async () => {
+    const forecast = doorSwarmRoundForecast();
+    const state = {
+      mode: 'menu',
+      run: { kind: 'adventure', ruleset: null, phase: 'inactive', seed: 0 },
+      world: { currentSectorId: null, enterSerial: 0 },
+      render: {},
+      entityList: [],
+      entities: new Map(),
+      playerId: 0,
+    };
+    const scene = new THREE.Scene();
+    const owner = {
+      state,
+      renderer: {},
+      scene,
+      vf: { build: () => null },
+      _meshes: new Map(),
+      _contextLost: false,
+      _planRunFlightStockReserveRows: render._planRunFlightStockReserveRows,
+      _prepareFlightStockReserve: render._prepareFlightStockReserve,
+    };
+    const result = await render.warmTitleSwarmRound.call(owner, forecast);
+    assert.ok(result, 'the warm ran');
+    assert.equal(state.mode, 'menu');
+    assert.ok(state.render.titleFlightReserve, 'the title reports its own reserve');
+    assert.equal(state.render.foundryFlightReserve, undefined,
+      'the menu warm never publishes the launch reserve report');
+    const summary = state.render.titleSwarmWarm;
+    assert.ok(summary, 'the title publishes what it prepared');
+    assert.equal(summary.pending, false);
+    assert.equal(summary.arenaId, forecast.arenaId);
+    assert.equal(summary.seed, forecast.seed);
+    assert.ok(summary.target > 0, 'the door round has stock to prepare');
+    assert.equal(summary.staged, 0, 'this fake visual factory builds nothing');
+    assert.equal(summary.missing, summary.target);
+    assert.equal(scene.children.length, 0, 'the warm group never stays mounted');
+  });
 });

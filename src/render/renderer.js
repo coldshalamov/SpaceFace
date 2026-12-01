@@ -27085,6 +27085,15 @@ export const render = {
     const started = performance.now();
     const warm = { pending: true, cancelled: false, promise: null, door, wave: 1 };
     this._titleSwarmWarm = warm;
+    const target = rows.reduce((sum, row) => sum + (row.warmCount ?? 0), 0);
+    if (state.render) {
+      // Publish the offer immediately: a launch that begins before the warm finishes still
+      // knows what the title was preparing, and the launch's reconcile can mark adoption.
+      state.render.titleSwarmWarm = {
+        arenaId: door.arenaId, sectorId: door.sectorId, seed: door.seed, stakeId: door.stakeId,
+        wave: 1, pending: true, ms: 0, target, staged: 0, missing: target, adopted: 0,
+      };
+    }
     bootMark('title-swarm-warm-start', `${door.arenaId}/${door.seed}/${door.stakeId}`);
     const active = () => !warm.cancelled && this.state === state && state.mode === 'menu'
       && this._contextLost !== true && performance.now() - started < 60000;
@@ -27104,9 +27113,10 @@ export const render = {
       if (state.render) {
         state.render.titleSwarmWarm = {
           arenaId: door.arenaId, sectorId: door.sectorId, seed: door.seed, stakeId: door.stakeId,
-          wave: 1, ms: Math.round(performance.now() - started),
+          wave: 1, pending: false, ms: Math.round(performance.now() - started),
           target: result?.target ?? 0, staged: result?.staged ?? 0,
-          missing: result?.missing ?? 0, adopted: 0,
+          missing: result?.missing ?? 0,
+          adopted: state.render.titleSwarmWarm?.adopted ?? 0,
         };
       }
       bootMark('title-swarm-warm-done',
@@ -27129,6 +27139,9 @@ export const render = {
     }
     const warm = this._titleSwarmWarm;
     if (warm) warm.cancelled = true;
+    if (warm && this.state?.render?.titleSwarmWarm) {
+      this.state.render.titleSwarmWarm.cancelled = reason || true;
+    }
     if (!discard) return;
     this._titleSwarmWarm = null;
     if (this.state?.render) {

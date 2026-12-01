@@ -530,7 +530,10 @@ try {
   }
   if (ROUTE !== 'swarm') {
     await resetFrameWindow();
+    const adventureStartedAt = Date.now();
     await adventureToFlight(page, () => {}, {});
+    report.transitions.push({ name: 'title-to-adventure-control',
+      seconds: round((Date.now() - adventureStartedAt) / 1000, 2) });
     const adventureControlAt = Date.now();
     const adventureVeilAt = await page.evaluate(() => Number.isFinite(window.SF?.state?.render?.firstPlayableFrameAt) ? window.SF.state.render.firstPlayableFrameAt : performance.now()).catch(() => null);
     await sleep(10000);
