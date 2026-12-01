@@ -1142,9 +1142,11 @@ test('the presentation loop samples the heap once per frame when performance.mem
   }
 });
 
-test('with Tier-1 counters off the presentation loop never reads performance.memory', () => {
+test('with Tier-1 counters off the presentation loop never reads performance.memory per frame', () => {
   // Production default: counters off. sampleHeap would discard the value, and the Chromium getter
-  // costs tens of microseconds per frame, so the loop must not touch it at all.
+  // costs tens of microseconds per frame, so the loop must not touch it per frame. The frame-truth
+  // recorder still takes its own 1 Hz heap sample (4451c8b6b68) — a diagnostic beat, not a
+  // per-system clock — so three rAF callbacks at the same millisecond read it once.
   const loop = startHeapTestLoop();
   const tier1 = ensurePerfRuntime(loop.state).tier1;
   assert.equal(tier1.isEnabled(), false, 'counters are off by default');
@@ -1158,11 +1160,12 @@ test('with Tier-1 counters off the presentation loop never reads performance.mem
     loop.raf.flushOne(1020);
     loop.raf.flushOne(1040);
     loop.raf.flushOne(1060);
-    assert.equal(reads, 0, 'performance.memory must not be read while counters are off');
+    assert.ok(reads <= 1, 'performance.memory is never read per frame while counters are off');
     assert.equal(tier1.snapshot().nondeterministic.allocation.samples, 0);
+    const beforeCapture = reads;
     tier1.setEnabled(true);
     loop.raf.flushOne(1080);
-    assert.equal(reads, 1, 'a live capture samples once per frame again');
+    assert.equal(reads, beforeCapture + 1, 'a live capture samples once per frame again');
     assert.equal(tier1.snapshot().nondeterministic.allocation.samples, 1);
   } finally {
     if (originalMemory) Object.defineProperty(globalThis.performance, 'memory', originalMemory);
