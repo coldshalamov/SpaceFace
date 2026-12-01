@@ -35,7 +35,7 @@ Initially eligible order: asteroidSites, economy, massSignature, ambushSignature
 
 ## Conversions (each: closed-form or catch-up, U, equivalence result)
 
-In progress: asteroidSites and economy, in descending measured work order.
+asteroidSites was rejected after two equivalent failures and remains global. Economy and massSignature are under equivalence testing, in measured work order.
 
 For each currently eligible system, the busiest-sector median is 0 records/tick when zero-work ticks are included. Thus U = 0.10 × 0 = 0. Positive-work replay is unavailable for these candidates. No rounding up or nonzero-tick-only median is used.
 
@@ -66,7 +66,13 @@ The fully profiled 20-repeat run matches. The expected file is unchanged. Each a
 
 ## Not converted
 
-Candidate equivalence work is in progress. Dominant physics, weapons, historical witness, and coupled world owners remain outside the eligible scope; details are in the S1 audit.
+| Owner | Two-attempt failure and disposition |
+|---|---|
+| asteroidSites | Both 3600-tick gates exited 1 with `AssertionError [ERR_ASSERTION]: asteroidSites rejected: one elapsed-time step differs from 3600 awake ticks`. Connected fabricator job progress: candidate 0 versus awake 35.88749999999998 seconds; material stores and heat also differ. U=0 prohibits replay of the sixty real production steps. No runtime conversion remains; scope is global. |
+
+The retained test normally asserts this rejection. `SF_DORMANCY_REQUIRE_EQUIVALENCE=1 node --test test/pro-dormancy-asteroidSites.test.mjs` reproduces the failed equality gate. No dormant-save or mid-catch-up equivalence is claimed for a rejected conversion.
+
+Dominant physics, weapons, historical witness, and coupled world owners remain outside the eligible scope; details are in the S1 audit.
 
 ## Not verified (real frame pacing: no GPU)
 
