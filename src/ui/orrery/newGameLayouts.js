@@ -446,7 +446,8 @@ ${NGD} .sf-ng-sheet { margin-top:10px !important; padding-top:8px !important; bo
 @media (min-width:481px) and (max-width:1560px) {
   ${NGD} .sf-ng-sheet .sfs--compact { max-width:240px; }
   ${NGD} .sf-ng-sheet .sfs__stats { grid-template-columns:1fr 1fr; column-gap:16px; row-gap:0; }
-  ${NGD} .sf-ng-sheet .sfs__pips { display:none; }
+  /* TRAITS-UI-1 continue #2: the six bars are the point of the comparison. This band used to hide
+     the pips and keep only name+number; the relative bands now fit under each of the two columns. */
   ${NGD} .sf-ng-sheet .sfs--compact .sfs__stat { padding:3px 0 4px; }
 }
 /* 801–1100 wide, ≤600 tall (960×540, 801×461): the six-stat sheet arrived after the hero box was placed
