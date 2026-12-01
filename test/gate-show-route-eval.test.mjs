@@ -120,6 +120,31 @@ test('Swarm fixture evaluation catches slow rounds, a late boss, and unreachable
   assert.ok(judged.failures.some((line) => /engaged after 16s/.test(line)));
 });
 
+
+test('Swarm observation treats an authored capital telegraph as boss engagement', async () => {
+  const { instrumentSwarmObservation } = await import('../scripts/gate-show-route.mjs');
+  const obs = createSwarmObservation();
+  const listeners = new Map();
+  const bus = {
+    on(event, fn) { listeners.set(event, fn); return () => listeners.delete(event); },
+  };
+  const boss = { id: 77, type: 'ship', team: 1, alive: true, data: { typeId: 'dreadnought_boss', name: 'Iron Maw' } };
+  const state = {
+    simTime: 172,
+    run: { wave: 5 },
+    entityList: [boss],
+    entities: new Map([[77, boss]]),
+  };
+  const cleanup = instrumentSwarmObservation(obs)({ state, bus });
+  listeners.get('capitalBoss:started')({ fightId: 'swarm:w5', bossId: 77 });
+  state.simTime = 178;
+  listeners.get('capitalBoss:telegraph')({ fightId: 'swarm:w5', beatId: 'port_battery' });
+  cleanup();
+  assert.equal(obs.boss.id, 77);
+  assert.equal(obs.boss.engagedAt, 178);
+  assert.equal(obs.boss.engageKind, 'capitalBoss:telegraph');
+});
+
 test('Adventure fixture evaluation passes an ordered first-hour route', () => {
   const { metrics, obs } = passingAdventureFixture();
   const judged = evaluateAdventureBotResult(metrics, obs);

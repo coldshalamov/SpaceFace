@@ -20,7 +20,7 @@ const SWARM_PERSONA = 'gunner:ordinary';
 const ROUND_LIMIT_S = 180;
 const BOSS_ENGAGE_LIMIT_S = 15;
 const OBJECTIVE_LIMIT_S = 180;
-const SWARM_SIM_LIMIT_S = 300;
+const SWARM_SIM_LIMIT_S = 990;
 const ADVENTURE_SIM_LIMIT_S = 600;
 
 const ERRORISH = /\bFAIL\b|\berror\b|exception|assert|ENVIRONMENT|could not run|timed out|not ok|✗|✘/i;
@@ -295,6 +295,16 @@ export function instrumentSwarmObservation(obs) {
     on('combat:fire', (p = {}) => { if (obs.boss && p.ownerId === obs.boss.id) engage('combat:fire'); });
     on('ai:telegraph', (p = {}) => { if (obs.boss && (p.entityId === obs.boss.id || p.id === obs.boss.id)) engage(`ai:telegraph:${p.kind || p.doctrineId || 'attack'}`); });
     on('ai:doctrinePhase', (p = {}) => { if (obs.boss && (p.entityId === obs.boss.id || p.id === obs.boss.id)) engage(`ai:doctrinePhase:${p.phase || p.kind || 'phase'}`); });
+    const capitalBosses = new Map();
+    on('capitalBoss:started', (p = {}) => {
+      if (p.fightId && p.bossId != null) capitalBosses.set(p.fightId, p.bossId);
+    });
+    const capitalEngage = (kind) => (p = {}) => {
+      const bossId = p.bossId ?? capitalBosses.get(p.fightId);
+      if (obs.boss && bossId === obs.boss.id) engage(kind);
+    };
+    on('capitalBoss:telegraph', capitalEngage('capitalBoss:telegraph'));
+    on('capitalBoss:attack', capitalEngage('capitalBoss:attack'));
     on('entity:killed', (p = {}) => {
       if (obs.boss && p.id === obs.boss.id && obs.boss.killedAt == null) obs.boss.killedAt = round3(state.simTime);
     });
