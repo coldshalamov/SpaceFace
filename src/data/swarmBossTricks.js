@@ -199,8 +199,12 @@ export function nearestSlotSpacing(slots) {
 export function weaponBurst(weaponId, seconds = MIRROR_ECHO_BURST_SECONDS) {
   const def = WEAPONS.find((weapon) => weapon && weapon.id === weaponId) || null;
   if (!def) return null;
-  const damage = Math.max(0, Number(def.dmg) || 0) * Math.max(0, Number(def.rof) || 0)
-    * Math.max(0, Number(seconds) || 0);
+  const window = Math.max(0, Number(seconds) || 0);
+  // Burst guns author dmg x rof; a continuous beam authors dps with rof 0, so its second
+  // of fire is its dps. Never let a real gun copy for zero.
+  const authored = Math.max(0, Number(def.dmg) || 0) * Math.max(0, Number(def.rof) || 0);
+  const perSecond = authored > 0 ? authored : Math.max(0, Number(def.dps) || 0);
+  const damage = perSecond * window;
   return {
     weaponId: def.id,
     name: typeof def.name === 'string' ? def.name : def.id,
