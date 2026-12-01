@@ -78,7 +78,9 @@ test('SF-157: freight:raiderEscaped names the theft on the comms ribbon', () => 
   h.bus.emit('freight:raiderEscaped', escapePayload(raider));
   assert.equal(h.comms.length, 1, 'one ledger line for the escape');
   assert.match(h.comms[0].text, /40 units of Iron Ore/);
-  assert.match(h.comms[0].text, /headed east/, 'the bounded clue keeps the last bearing');
+  // The compass reads like the map (2026-12-01): north is screen up, east is screen right, and
+  // world +x is west. The raider is moving +x, so the clue says west.
+  assert.match(h.comms[0].text, /headed west/, 'the bounded clue keeps the last bearing');
   assert.equal(h.comms[0].kind, 'cargo');
 });
 
