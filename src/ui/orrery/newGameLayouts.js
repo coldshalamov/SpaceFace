@@ -13,6 +13,7 @@ const NGD = 'html:not([data-sf-mobile="1"]) body #screens > .k-screen.orr-newgam
 const LABEL = 'font-family:var(--dp-face-label, "Archivo") !important; font-stretch:112%; font-variation-settings:"wdth" 112, "wght" 650 !important; font-weight:650 !important; text-transform:uppercase !important;';
 
 export const NEW_GAME_LAYOUT_CSS = `
+${NG} { font-synthesis:none; font-variant-numeric:tabular-nums; }
 /* title + tagline: warmer, clearer on the void */
 ${NG} .orr-ng-title {
   color:rgb(${WARM}) !important;
@@ -31,31 +32,64 @@ ${NG} #sf-ng-seed-desc {
 ${NG} > .k-fine {
   color:rgb(${BONE} / .78) !important; }
 
-/* inputs: brighter rule + placeholder */
+/* inputs: recessed well with crisp hairline and amber focus ring */
 ${NG} .orr-ng-input {
   color:rgb(${WARM}) !important;
-  background-image:linear-gradient(90deg, rgb(${BONE} / .72), rgb(${BONE} / .14)) !important; }
+  box-sizing:border-box;
+  padding:5px 10px !important;
+  border:1px solid rgb(255 255 255 / .12) !important;
+  border-radius:6px !important;
+  background:var(--dp-fin-well-bg) !important;
+  background-image:none !important;
+  background-size:auto !important;
+  box-shadow:var(--dp-fin-well) !important;
+  transition:border-color 140ms ease-out; }
+${NG} .orr-ng-input:hover { border-color:rgb(255 255 255 / .24) !important; }
 ${NG} .orr-ng-input:focus {
-  background-image:linear-gradient(90deg, rgb(${BONE} / .92), rgb(${BONE} / .22)) !important; }
-${NG} .orr-ng-input::placeholder { color:rgb(${BONE} / .7) !important; }
+  border-color:var(--dp-hand, #f2b950) !important;
+  background:rgb(255 255 255 / .10) !important;
+  background-image:none !important;
+  background-size:auto !important;
+  box-shadow:var(--dp-fin-well), 0 0 0 1px rgb(242 185 80 / .35) !important; }
+${NG} .orr-ng-input::placeholder { color:rgb(${BONE} / .62) !important; }
 
 /* difficulty / stop words: rest brighter; pressed stays lit */
 ${NG} .orr-stopscale .k-word,
 ${NG} .orr-stoparc .k-word {
-  color:rgb(${BONE} / .78) !important; }
+  color:rgb(${BONE} / .78) !important;
+  transition:color 140ms ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
+${NG} .orr-stopscale .k-word:is(:hover, :focus-visible),
+${NG} .orr-stoparc .k-word:is(:hover, :focus-visible) { color:rgb(${WARM}) !important; transform:translateX(2px); }
 ${NG} .orr-stopscale .k-word-sub,
 ${NG} .orr-stoparc .k-word-sub {
   color:rgb(${BONE} / .68) !important; }
+/* First flight toggle pills & New seed key: outdented tactile keys using the shared finish tokens */
+${NG} .orr-ng-key--small,
+${NG} .orr-ng-key--legend {
+  display:inline-flex !important; align-items:center !important; justify-content:center !important;
+  padding:6px 12px !important; border-radius:6px !important;
+  border:1px solid rgb(255 255 255 / .12) !important;
+  background:var(--dp-fin-key-face), #1a1a1d !important;
+  box-shadow:var(--dp-fin-key) !important;
+  transition:color 140ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out,
+    transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${NG} .orr-ng-key--small,
 ${NG} .orr-ng-key--legend:not([aria-pressed="true"]) {
-  color:rgb(${BONE} / .82) !important; }
+  color:rgb(${BONE} / .88) !important; }
 ${NG} .orr-ng-key--small::before { color:rgb(${BONE} / .78) !important; }
-/* a choice pair's chosen word is the Hand's word: lamp-hot ink (the crucible door's checked word),
-   the other dimmer; without this the rest colour above flattened pressed and hover to the same ink */
-${NG} .orr-ng-key--legend[aria-pressed="true"] {
-  color:var(--dp-lamp-hot, #ffd98c) !important; text-shadow:0 0 18px rgb(255 217 140 / .35); }
+${NG} .orr-ng-key--small:is(:hover, :focus-visible),
 ${NG} .orr-ng-key--legend:not([aria-pressed="true"]):is(:hover, :focus-visible) {
-  color:rgb(${BONE} / .95) !important; }
+  color:#ffffff !important; border-color:rgb(255 255 255 / .3) !important;
+  background:var(--dp-fin-key-face), #242428 !important; transform:translateY(-1px); }
+${NG} .orr-ng-key--small:active,
+${NG} .orr-ng-key--legend:active {
+  transform:translateY(1px); box-shadow:var(--dp-fin-key-down) !important; }
+/* a choice pair's chosen word is the Hand's word: beveled gold-lit cap */
+${NG} .orr-ng-key--legend[aria-pressed="true"] {
+  color:var(--dp-lamp-hot, #ffd98c) !important; text-shadow:none;
+  border-color:var(--dp-hand, #f2b950) !important;
+  background:var(--dp-fin-sheen), rgb(242 185 80 / .16) !important;
+  box-shadow:0 0 0 1px rgb(242 185 80 / .32), inset 0 1px 0 rgb(255 236 196 / .22), 0 4px 12px rgb(0 0 0 / .35) !important; }
 
 /* hull caption: sentence + route */
 ${NG} .orr-ng-caption > .k-sentence { color:rgb(${BONE} / .88) !important; }
@@ -111,6 +145,10 @@ ${NG} .sf-ng-sheet .sfs__stat.is-active .sfs__name { color:rgb(${WARM}) !importa
    (the deckplate ship sheet paints them in --dp-face-num, which is the mono) */
 ${NG} .sfs__num { font-family:var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif !important; font-weight:600 !important;
   font-variant-numeric:tabular-nums lining-nums !important; }
+${NG} .sf-ng-sheet .sfs__pip { height:5px !important; border-radius:1.5px;
+  background:var(--dp-fin-well-bg) !important; box-shadow:var(--dp-fin-well); }
+${NG} .sf-ng-sheet .sfs__pip.is-lit {
+  background:var(--dp-fin-lit), #f4f1ea !important; box-shadow:0 0 0 1px rgb(255 255 255 / .16); }
 
 /* Remove decorative circular turntable rings around the ship; keep subtle grounded floor shadow
    and crisp Deckplate hull selector framing. */
@@ -155,31 +193,45 @@ ${NG} .orr-ng-seed-field .orr-ng-seed-row {
   display:flex !important; flex-wrap:nowrap !important; align-items:baseline !important; gap:12px !important;
 }
 ${NG} .orr-ng-seed-field .orr-ng-seed { flex:1 1 0 !important; width:auto !important; min-width:0 !important; }
-${NG} .orr-ng-seed-field .orr-ng-key--small { flex:0 0 auto !important; padding:4px 0 !important; white-space:nowrap !important; }
+${NG} .orr-ng-seed-field .orr-ng-key--small { flex:0 0 auto !important; padding:6px 12px !important; white-space:nowrap !important; }
 
 /* foot: ‹ BACK + ESC keycap (matches settings / save-load / help / credits / archive / achievements / statistics).
    Launch stays the Lamp Key — do not restyle .sf-ng-launch here. */
 ${NG} > .sf-ng-footer.k-foot { display:flex !important; align-items:center !important; gap:32px !important; min-height:0; }
 ${NG} > .sf-ng-footer .k-word.sf-back {
   all:unset !important; box-sizing:border-box !important; cursor:pointer !important;
-  display:inline-flex !important; align-items:baseline !important; gap:0 !important;
-  padding:10px 0 12px !important; min-height:44px !important;
-  ${LABEL} font-size:13.5px !important; letter-spacing:.1em !important; color:rgb(255 253 248) !important;
-  background:linear-gradient(0deg, rgb(${BONE} / .28) 0 1.5px, transparent 1.5px) 0 100% / 120px 100% no-repeat !important;
-  text-shadow:none !important; }
+  display:inline-flex !important; align-items:center !important; gap:0 !important;
+  padding:8px 14px 8px 12px !important; min-height:42px !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .12) !important;
+  ${LABEL} font-size:13.5px !important; letter-spacing:.08em !important; color:rgb(255 253 248) !important;
+  background:var(--dp-fin-key-face), #1a1a1d !important;
+  box-shadow:var(--dp-fin-key) !important;
+  text-shadow:none !important;
+  transition:color 140ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out,
+    transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${NG} > .sf-ng-footer .k-word.sf-back::before {
-  all:unset !important; content:"‹" !important; display:inline !important; margin-right:12px !important;
-  font-size:15px !important; color:rgb(${BONE} / .6) !important; }
+  all:unset !important; content:"‹" !important; display:inline !important; margin-right:10px !important;
+  font-size:15px !important; color:rgb(${BONE} / .68) !important; }
 ${NG} > .sf-ng-footer .k-word.sf-back::after {
-  all:unset !important; content:"ESC" / "" !important; display:inline-block !important; margin-left:16px !important;
-  padding:3px 7px 4px !important; ${LABEL} font-size:12px !important; letter-spacing:.06em !important; line-height:1 !important;
-  color:rgb(${BONE} / .9) !important; background:rgb(${BONE} / .1) !important; border:1px solid rgb(${BONE} / .5) !important;
-  border-radius:3px !important; box-shadow:inset 0 -1px 0 rgb(0 0 0 / .35) !important; vertical-align:baseline !important; }
+  all:unset !important; content:"ESC" / "" !important; display:inline-block !important; margin-left:12px !important;
+  padding:3px 7px 4px !important;
+  font-family:var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace) !important; font-weight:600 !important;
+  font-size:12px !important; letter-spacing:.04em !important; line-height:1 !important;
+  color:rgb(${BONE} / .92) !important; background:rgb(0 0 0 / .35) !important; border:1px solid rgb(255 255 255 / .16) !important;
+  border-radius:4px !important; box-shadow:var(--dp-fin-well) !important; vertical-align:baseline !important; }
 ${NG} > .sf-ng-footer .k-word.sf-back :is(.k-kbd, .dp-kbd, kbd) { display:none !important; }
 ${NG} > .sf-ng-footer .k-word.sf-back:is(:hover, :focus-visible) {
-  color:var(--dp-hand-hot, #ffd98c) !important; outline:none !important; text-decoration:none !important; }
+  color:var(--dp-hand-hot, #ffd98c) !important; border-color:rgb(255 255 255 / .3) !important;
+  background:var(--dp-fin-key-face), #242428 !important; transform:translateY(-1px);
+  outline:none !important; text-decoration:none !important; }
+${NG} > .sf-ng-footer .k-word.sf-back:active {
+  transform:translateY(1px); box-shadow:var(--dp-fin-key-down) !important; }
 ${NG} > .sf-ng-footer .k-word.sf-back:focus-visible::after {
-  color:rgb(255 253 248) !important; border-color:rgb(255 253 248 / .45) !important; }
+  color:rgb(255 253 248) !important; border-color:rgb(255 255 255 / .36) !important; }
+html.sf-reduce-motion ${NG} :is(.orr-stopscale .k-word, .orr-stoparc .k-word, .orr-ng-key--small, .orr-ng-key--legend, .k-word.sf-back) {
+  transition:none !important; }
+html.sf-reduce-motion ${NG} :is(.orr-stopscale .k-word, .orr-stoparc .k-word, .orr-ng-key--small, .orr-ng-key--legend, .k-word.sf-back):is(:hover, :focus-visible, :active) {
+  transform:none !important; }
 
 
 /* 1080p band: lift the left column only. Not the whole screen: the yard carousel places hulls and
