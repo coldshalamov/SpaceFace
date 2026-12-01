@@ -38,6 +38,7 @@ import { recordPostRenderTargetAllocation } from './postTelemetry.js';
 import { touchSubjectOnExactTarget } from './openingGpuAdmission.js';
 import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
 import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
+import { materialTextureFault } from './textureReadiness.js';
 import { postTaskAtBackgroundPriorityBounded, revealSubjectWithAncestors } from './compilePresentSlice.js';
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import { CAS_FRAG, CAS_SHARPNESS, applyCasSetup, casSupportsScaling, createCasUniforms, resolveCasSharpenActive } from './cas.js';
@@ -620,6 +621,10 @@ function finiteNumber(value) {
 // Multi-scale pyramid energy runs hotter than a single separable blur; composite multiplies by
 // this before uStrength scales the halo perceptually (0.02 ≈ subtle, 0.40 ≈ default).
 const BLOOM_PYRAMID_NORM = 1.32;
+// TEXTURE-LATE-1: how long a presented draw may wait for a map whose pixels never arrive.
+// Matches the residency lane's own hold deadline so an object is never invisible longer than
+// the rest of the unready class.
+const TEXTURE_REFUSAL_DEADLINE_MS = 600;
 
 /**
  * Compile one Object3D subtree against the exact output target used by the live renderer.
@@ -1827,6 +1832,70 @@ function installUnreadyDrawGuard(renderer) {
     // isReady() is a cached boolean in three, so the settled cost is one properties read.
     const exactSelection = canSelectPresentedProgram && material && presented && !renderer.__sfExactTargetTouch
       && globalThis.__sfRfx?.exactPresentedProgramSelection === true;
+    // TEXTURE-LATE-1: nothing is drawn before its textures. A material whose map three cannot
+    // sample yet (no image, still decoding/transcoding, or no GPU copy on this renderer) would
+    // draw its raw color factor — the owner's "reflective gold, then the textures blip in".
+    // This runs before the exact-selection draw below, so a refused map can never have already
+    // submitted pixels. A body already on the glass keeps its last proven material instead of
+    // blinking out; a body that has never drawn simply arrives on the frame its maps are proven.
+    if (presented && !renderer.__sfExactTargetTouch && material && presentedColor && residency
+        && renderer.__sfTextureAdmission !== false) {
+      // 'report' is the probe's before capture: the exact same census, no refusal and no
+      // off-frame upload, i.e. the pre-fix path the owner saw.
+      const enforceTextureAdmission = renderer.__sfTextureAdmission !== 'report';
+      const textureProps = renderer.properties;
+      let textureFault = materialTextureFault(material, renderer);
+      if (textureFault) {
+        if (!enforceTextureAdmission) {
+          // Report mode: the draw proceeds exactly as before the fix — this is the census.
+          residency.noteTextureFault?.(object, material, textureFault, { drawn: true, request: false });
+          textureFault = null;
+        } else {
+          const now = guardNow();
+          let expired = false;
+          if (object) {
+            if (!(Number(object.__sfTextureRefusedAt) > 0) || object.__sfTextureRefusedMaterial !== material) {
+              object.__sfTextureRefusedAt = now;
+              object.__sfTextureRefusedMaterial = material;
+            } else if (now - Number(object.__sfTextureRefusedAt) >= TEXTURE_REFUSAL_DEADLINE_MS) {
+              // The pixels never arrived (a failed decode or a texture the asset never
+              // shipped). An invisible body is worse than a flat one: draw it, count the
+              // defect, and let the upload lane keep retrying.
+              expired = true;
+              object.__sfTextureRefusedAt = 0;
+              object.__sfTextureRefusedMaterial = null;
+            }
+          }
+          if (expired) {
+            residency.noteTextureFailOpen?.();
+            residency.noteTextureFault?.(object, material, textureFault, { drawn: true, request: true });
+            textureFault = null;
+          } else {
+            residency.noteTextureFault?.(object, material, textureFault, { drawn: false, request: true });
+          }
+        }
+      } else if (object) {
+        object.__sfTextureRefusedAt = 0;
+        object.__sfTextureRefusedMaterial = null;
+      }
+      if (textureFault) {
+        const fallback = presentedFallbackMaterial(object, geometry, group, material, textureProps);
+        const fallbackDrawable = fallback
+          && !materialTextureFault(fallback, renderer)
+          && !preparePresentedDraw(renderer, geometry, fallback);
+        if (fallbackDrawable) {
+          const fallbackResult = inner.call(this, camera, scene, geometry, fallback, object, group,
+            exactSelection ? admitSelectedProgram : undefined);
+          if (fallbackResult !== false) {
+            renderer.__sfCompileFallbacks = (renderer.__sfCompileFallbacks | 0) + 1;
+            if (gated) residency.noteDrawn(object, geometry, fallback);
+            return fallbackResult;
+          }
+        }
+        renderer.__sfMarkCaptureDrawUnready?.();
+        return undefined;
+      }
+    }
     let result;
     if (exactSelection && !uploadBlocked) {
       result = inner.call(this, camera, scene, geometry, material, object, group, admitSelectedProgram);

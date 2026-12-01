@@ -29057,6 +29057,25 @@ export const render = {
     this._residencyDrainTimer = timer;
   },
 
+  // TEXTURE-LATE-1: proactive map uploads. A decoded asset queues its textures the moment its
+  // blueprint exists (assetLoader); this timer drains a couple per tick, so an authored body's
+  // admission finds its pixels already on the GPU instead of waiting for an upload that only a
+  // refused draw would have started. The batch itself yields to the next presented frame.
+  _scheduleTexturePreupload() {
+    if (this._texturePreuploadTimer != null) return;
+    const timer = setTimeout(() => {
+      this._texturePreuploadTimer = null;
+      const manager = this._residencyManager;
+      if (!manager || this._rendererResourcesDisposed === true) return;
+      let started = false;
+      try { started = manager.drainTexturePreuploads() === true; } catch (_) { started = false; }
+      if (started) this._scheduleTexturePreupload();
+    }, 0);
+    // A background tab must not keep a timer alive after teardown.
+    if (timer && typeof timer.unref === 'function') timer.unref();
+    this._texturePreuploadTimer = timer;
+  },
+
   // Create the one residency manager for this renderer generation. Also called after a
   // context-loss restore: the lost-context manager is disposed (its stamps died with the
   // context) and a fresh one gates drawables created after the whole-scene re-upload.
@@ -29083,11 +29102,14 @@ export const render = {
       // TEXTURE-LATE-1: a presented draw whose material map is not on the GPU yet is refused
       // and the exact texture is uploaded on this off-frame lane (the same uploader the opening
       // and authored-admission passes use), so the next presented draw samples real pixels.
-      requestTextures: (textures) => prepareStartupGpuResidency(this.renderer, textures, {
+      requestTextures: (textures, requestOptions = {}) => prepareStartupGpuResidency(this.renderer, textures, {
         includeGeometry: false,
-        urgent: true,
+        urgent: requestOptions.urgent !== false,
         yieldToMain: yieldToBrowser,
       }),
+      // The proactive lane (asset parsed, a few maps per tick) is clocked by a timer, exactly
+      // like the geometry drain: upload work never runs inside the presented frame.
+      onTextureRequest: () => this._scheduleTexturePreupload(),
       hasUnresidentGeometry,
       onRequest: () => this._scheduleResidencyDrain(),
       onError: (message, error) => laneWarn(this, 'residencyManager', `[render] ${message}`, error),
@@ -29105,6 +29127,10 @@ export const render = {
     if (this._residencyDrainTimer != null) {
       clearTimeout(this._residencyDrainTimer);
       this._residencyDrainTimer = null;
+    }
+    if (this._texturePreuploadTimer != null) {
+      clearTimeout(this._texturePreuploadTimer);
+      this._texturePreuploadTimer = null;
     }
     const manager = this._residencyManager;
     this._residencyManager = null;

@@ -31,6 +31,7 @@ import {
   dropPackageDetachManifest,
 } from './packageCpuDetach.js';
 import { createAsyncAdmission } from './asyncAdmission.js';
+import { preuploadAuthoredTextures } from './textureUploadLane.js';
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 
 function authoredRequestUrl(url) {
@@ -746,8 +747,15 @@ export async function loadAuthoredPart(url, options = {}) {
         runtime.renderPackages.regradeCompileFor(renderPackagePilot.metadataUrl, joinClass);
       }
     }
-    return (wrapDecodeClass ? () => wrapDecodeClass(() => loadAuthoredRenderPackagePilot(runtime, renderPackagePilot, url, options))
-      : () => loadAuthoredRenderPackagePilot(runtime, renderPackagePilot, url, options))();
+    const packageLoad = wrapDecodeClass
+      ? () => wrapDecodeClass(() => loadAuthoredRenderPackagePilot(runtime, renderPackagePilot, url, options))
+      : () => loadAuthoredRenderPackagePilot(runtime, renderPackagePilot, url, options);
+    // TEXTURE-LATE-1: the package is decoded, so its maps exist. Start them on the proactive
+    // upload lane now — an authored body admitted later only confirms what is already uploaded.
+    return packageLoad().then((record) => {
+      if (record) preuploadAuthoredTextures(renderer, record);
+      return record;
+    });
   }
   try {
     assertSourceRouteAdmitted(url);
@@ -905,6 +913,9 @@ export async function loadAuthoredPart(url, options = {}) {
     return null;
   }
   if (request && !request.commit()) return null;
+  // TEXTURE-LATE-1: the source GLB is parsed and compiled — its maps' pixels exist. Queue them
+  // for upload now, a few per frame, so the body is never the first thing to ask for them.
+  preuploadAuthoredTextures(renderer, blueprint);
   // Only boundary-scoped loads need the soft lease — the default runtime-cache owner already pins
   // non-boundary decodes for the session, and a second lease there would defeat invalidation.
   if (residency && options.residencyOwner) {

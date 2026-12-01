@@ -245,6 +245,8 @@ function nowMs() {
  */
 export function createResidencyManager(options = {}) {
   const requestRoots = typeof options.requestRoots === 'function' ? options.requestRoots : null;
+  const requestTextures = typeof options.requestTextures === 'function' ? options.requestTextures : null;
+  const onTextureRequest = typeof options.onTextureRequest === 'function' ? options.onTextureRequest : null;
   const onError = typeof options.onError === 'function' ? options.onError : null;
   const onRequest = typeof options.onRequest === 'function' ? options.onRequest : null;
   const hasUnresident = typeof options.hasUnresidentGeometry === 'function'
@@ -320,6 +322,27 @@ export function createResidencyManager(options = {}) {
     },
     /** Holds caused by a grown/replaced instance buffer. */
     instancedGrowthHolds: 0,
+    /**
+     * TEXTURE-LATE-1: presented color draws whose material referenced a map that was not
+     * draw-ready (no image / still decoding / still transcoding / not uploaded). The `drawn`
+     * counters are the owner's "gold, then the textures blip in" frames — the gate line.
+     * `textureUnreadyBodies` counts distinct drawables drawn that way, `textureUnreadyFrames`
+     * counts frames with any. `textureRefused*` counts the draws the guard kept back instead.
+     */
+    textureUnreadyDraws: 0,
+    textureUnreadyBodies: 0,
+    textureUnreadyFrames: 0,
+    textureRefusedDraws: 0,
+    textureRefusedBodies: 0,
+    textureUploadRequests: 0,
+    textureUploads: 0,
+    /** Maps queued proactively at asset-parse time (the lane that runs ahead of admission). */
+    texturePreuploads: 0,
+    /** A refused texture draw that reached its fail-open deadline: the map never arrived. */
+    textureFailOpen: 0,
+    /** Worst presented frame: distinct drawables drawn with an unready map, and the longest run. */
+    textureUnreadyWorstPerFrame: 0,
+    textureUnreadyWorstFrames: 0,
     /** Capacity growth that reached a presented draw unproven. This is a reserve-sizing defect:
      * the draw fails open rather than blanking a visible hull while the defect is counted. */
     instancedCapacityDefects: 0,
@@ -377,11 +400,19 @@ export function createResidencyManager(options = {}) {
   }
 
   /** Start a presented frame: reset the per-frame inline upload wallet. */
-  function beginFrame(atMs = clock()) {
+  function beginFrame(atMs = clock(), textureCensusActive = true) {
     if (disposed) return;
     counters.frames += 1;
     frameStartedAt = atMs;
     frameUploadBytes = 0;
+    // TEXTURE-LATE-1: close the previous presented frame's texture census before this one
+    // starts. A frame with no fault breaks the run of frames that carried one. The census is
+    // armed only for flight frames: menus and the loading shell are not the reference picture
+    // the gate scores (the presented draw still refuses unready maps there).
+    if (!textureFrameMarked) textureFrameRun = 0;
+    textureFrameMarked = false;
+    textureFrameBodies.clear();
+    textureFrameCensusActive = textureCensusActive === true;
     // Cheap liveness passes: a hold past its deadline, or one whose census turned
     // resident, is released before this frame submits anything.
     expireHoldDeadlines(atMs);
@@ -531,6 +562,214 @@ export function createResidencyManager(options = {}) {
       if (counters.admittedInline > 0) counters.admittedInline -= 1;
     }
     return true;
+  }
+
+  // TEXTURE-LATE-1: a material map that cannot be sampled yet is the same refusal class as a
+  // geometry miss, with one difference — the pixels may simply not exist on this machine yet.
+  // Uploads run on two lanes off the presented frame:
+  //   * proactive: the moment a decoded asset's materials exist, its maps join a drip queue and
+  //     a few upload per tick. By the time the body asks for admission its pixels are already on
+  //     the GPU, so the draw-ready check only confirms (a shipped streamer's order of work);
+  //   * on demand: a presented draw that still finds a cold map queues that exact texture now.
+  // The draw refuses until the proof lands and fails open after its own deadline, so a map that
+  // never decodes cannot keep a body invisible.
+  const textureDrawnBodies = new WeakSet();
+  const textureRefusedBodies = new WeakSet();
+  const textureFaultRows = new Map();
+  // The texture version whose upload was queued or proven. A `needsUpdate` bump (a replacement
+  // map, a context restore) makes the entry stale and the texture queueable again; a proven,
+  // unchanged upload is never re-queued.
+  const textureQueuedVersion = new WeakMap();
+  // A texture whose pixels never arrived must not be re-attempted every frame (three warns per
+  // call); retries back off to roughly twice a second until the map decodes or the draw fails open.
+  const textureUploadRetry = new WeakMap();
+  const TEXTURE_UPLOAD_RETRY_MS = 400;
+  let textureFrameMarked = false;
+  const textureFrameBodies = new Set();
+  let textureFrameRun = 0;
+  let textureFrameCensusActive = true;
+  let textureRequestBatch = [];
+  let textureRequestScheduled = false;
+  let texturePreupload = [];
+  let texturePreuploadInFlight = false;
+
+  function forgetTextureUpload(texture) {
+    if (texture && textureQueuedVersion.get(texture) === texture.version) {
+      textureQueuedVersion.delete(texture);
+    }
+    if (texture) {
+      textureUploadRetry.set(texture, { version: texture.version, at: clock() + TEXTURE_UPLOAD_RETRY_MS });
+    }
+  }
+
+  function texturePixelsExist(texture) {
+    if (!texture) return false;
+    if (texture.isCompressedTexture === true) {
+      return Array.isArray(texture.mipmaps) && texture.mipmaps.length > 0;
+    }
+    return !!texture.image && texture.image.complete !== false;
+  }
+
+  function textureUploadQueueable(texture) {
+    if (!texture || texture.isTexture !== true) return false;
+    if (textureQueuedVersion.get(texture) === texture.version) return false;
+    const retry = textureUploadRetry.get(texture);
+    return !(retry && retry.version === texture.version && retry.at > clock());
+  }
+
+  function noteTextureUploaded(batch) {
+    counters.textureUploads += batch.length;
+    for (let i = 0; i < batch.length; i++) {
+      const texture = batch[i];
+      // A pass over a map whose pixels never arrived is not a proof: the next fault (or a
+      // preupload of the same asset) retries after the backoff instead of being deduped away.
+      if (texturePixelsExist(texture)) {
+        textureQueuedVersion.set(texture, texture.version);
+        textureUploadRetry.delete(texture);
+      } else {
+        forgetTextureUpload(texture);
+      }
+    }
+  }
+
+  function noteTextureUploadFailed(batch) {
+    // A failed pass must be retryable: the guard's next fault re-queues the same version.
+    for (let i = 0; i < batch.length; i++) forgetTextureUpload(batch[i]);
+  }
+
+  /** Queue exact textures for one off-frame upload pass (batched: one pass per frame burst). */
+  function queueTextureUpload(texture) {
+    if (!requestTextures || !textureUploadQueueable(texture)) return false;
+    textureQueuedVersion.set(texture, texture.version);
+    textureRequestBatch.push(texture);
+    counters.textureUploadRequests += 1;
+    if (textureRequestScheduled) return true;
+    textureRequestScheduled = true;
+    Promise.resolve().then(() => {
+      textureRequestScheduled = false;
+      const batch = textureRequestBatch;
+      textureRequestBatch = [];
+      if (!batch.length) return undefined;
+      return Promise.resolve(requestTextures(batch, { urgent: true }))
+        .then(() => noteTextureUploaded(batch), () => noteTextureUploadFailed(batch))
+        .finally(() => {
+          // The drip paused while an urgent pass owned the lane; hand it its next tick.
+          if (texturePreupload.length > 0 && typeof onTextureRequest === 'function') {
+            try { onTextureRequest(); } catch (_) { /* next tick retries */ }
+          }
+        });
+    });
+    return true;
+  }
+
+  /**
+   * Proactive lane: enqueue decoded render-package/source-GLB maps before any body asks for
+   * them. Time-sliced by the renderer (`drainTexturePreuploads`); duplicates and textures whose
+   * current version is already queued or proven are dropped.
+   */
+  function preuploadTextures(textures) {
+    if (disposed || !requestTextures || !Array.isArray(textures)) return 0;
+    let added = 0;
+    for (let i = 0; i < textures.length; i++) {
+      const texture = textures[i];
+      if (!texture || texture.isTexture !== true) continue;
+      if (!textureUploadQueueable(texture)) continue;
+      textureQueuedVersion.set(texture, texture.version);
+      texturePreupload.push(texture);
+      added += 1;
+    }
+    if (added > 0) {
+      counters.texturePreuploads += added;
+      if (!texturePreuploadInFlight && typeof onTextureRequest === 'function') {
+        try { onTextureRequest(); } catch (_) { /* a scheduler error must not lose the queue */ }
+      }
+    }
+    return added;
+  }
+
+  /**
+   * Upload one small batch from the proactive queue. Returns true when a pass was started (the
+   * caller schedules the next tick; the pass itself spans a presented frame).
+   */
+  function drainTexturePreuploads(maxTextures = 2) {
+    if (disposed || !requestTextures || texturePreuploadInFlight) return false;
+    const max = Math.max(1, Math.floor(Number(maxTextures)) || 1);
+    // A texture the guard also refused meanwhile waits on the immediate lane instead.
+    if (textureRequestBatch.length > 0) return false;
+    const batch = [];
+    while (texturePreupload.length > 0 && batch.length < max) {
+      const texture = texturePreupload.shift();
+      if (!texture || textureQueuedVersion.get(texture) !== texture.version) continue;
+      batch.push(texture);
+    }
+    if (!batch.length) return false;
+    texturePreuploadInFlight = true;
+    Promise.resolve(requestTextures(batch, { urgent: false }))
+      .then(() => noteTextureUploaded(batch), () => noteTextureUploadFailed(batch))
+      .finally(() => {
+        texturePreuploadInFlight = false;
+        if (texturePreupload.length > 0 && typeof onTextureRequest === 'function') {
+          try { onTextureRequest(); } catch (_) { /* next tick retries */ }
+        }
+      });
+    return true;
+  }
+
+  function hasTexturePreuploads() {
+    return texturePreupload.length > 0 || texturePreuploadInFlight;
+  }
+
+  function noteTextureFault(object, material, fault, options = {}) {
+    if (disposed || !fault) return false;
+    const requestUpload = options.request !== false;
+    const drawn = options.drawn === true;
+    // The upload lane is asked for a refused draw even outside the flight census: the title
+    // and menus must not draw an untextured body either, and the queue work is identical.
+    const texture = fault.texture;
+    if (requestUpload) queueTextureUpload(texture);
+    if (!textureFrameCensusActive) return true;
+    if (drawn) {
+      counters.textureUnreadyDraws += 1;
+      if (object && !textureDrawnBodies.has(object)) {
+        textureDrawnBodies.add(object);
+        counters.textureUnreadyBodies += 1;
+      }
+      if (!textureFrameMarked) {
+        textureFrameMarked = true;
+        counters.textureUnreadyFrames += 1;
+        textureFrameRun += 1;
+        if (textureFrameRun > counters.textureUnreadyWorstFrames) {
+          counters.textureUnreadyWorstFrames = textureFrameRun;
+        }
+      }
+      if (object && !textureFrameBodies.has(object)) {
+        textureFrameBodies.add(object);
+        if (textureFrameBodies.size > counters.textureUnreadyWorstPerFrame) {
+          counters.textureUnreadyWorstPerFrame = textureFrameBodies.size;
+        }
+      }
+    } else {
+      counters.textureRefusedDraws += 1;
+      if (object && !textureRefusedBodies.has(object)) {
+        textureRefusedBodies.add(object);
+        counters.textureRefusedBodies += 1;
+      }
+    }
+    if (textureFaultRows.size < 32) {
+      let root = object;
+      while (root && root.parent) root = root.parent;
+      const rootName = String((root && root.name) || (object && object.name) || '?').slice(0, 48);
+      const materialName = String((material && (material.name || material.type)) || '?').slice(0, 48);
+      const key = `${rootName}|${materialName}|${fault.slot}|${fault.reason}`;
+      const row = textureFaultRows.get(key) || { root: rootName, material: materialName, slot: fault.slot, reason: fault.reason, drawn: 0, refused: 0 };
+      if (drawn) row.drawn += 1; else row.refused += 1;
+      textureFaultRows.set(key, row);
+    }
+    return true;
+  }
+
+  function noteTextureFailOpen() {
+    counters.textureFailOpen += 1;
   }
 
   function rootOf(object) {
@@ -1220,6 +1459,20 @@ export function createResidencyManager(options = {}) {
       uploadFailures: counters.uploadFailures,
       uploadMsTotal: Math.round(counters.uploadMsTotal * 10) / 10,
       uploadMsMax: Math.round(counters.uploadMsMax * 10) / 10,
+      textureUnreadyDraws: counters.textureUnreadyDraws,
+      textureUnreadyBodies: counters.textureUnreadyBodies,
+      textureUnreadyFrames: counters.textureUnreadyFrames,
+      textureUnreadyWorstPerFrame: counters.textureUnreadyWorstPerFrame,
+      textureUnreadyWorstFrames: counters.textureUnreadyWorstFrames,
+      textureRefusedDraws: counters.textureRefusedDraws,
+      textureRefusedBodies: counters.textureRefusedBodies,
+      textureUploadRequests: counters.textureUploadRequests,
+      textureUploads: counters.textureUploads,
+      texturePreuploads: counters.texturePreuploads,
+      texturePreuploadPending: texturePreupload.length,
+      textureFailOpen: counters.textureFailOpen,
+      textureFaults: [...textureFaultRows.values()]
+        .sort((a, b) => (b.drawn + b.refused) - (a.drawn + a.refused)).slice(0, 16),
       heldRoots: counters.heldRoots,
       releasedRoots: counters.releasedRoots,
       pending: pendingCount(),
@@ -1241,6 +1494,11 @@ export function createResidencyManager(options = {}) {
     admitGeometry,
     noteDrawn,
     noteRefusedDraw,
+    noteTextureFault,
+    noteTextureFailOpen,
+    preuploadTextures,
+    drainTexturePreuploads,
+    hasTexturePreuploads,
     holdRoot,
     releaseRoot,
     cancelRoot,

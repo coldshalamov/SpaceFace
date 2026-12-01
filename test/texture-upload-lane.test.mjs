@@ -1,0 +1,146 @@
+// TEXTURE-LATE-1: the map uploads start when the asset is decoded, not when its body is drawn.
+//
+// The owner saw a body drawn as raw metal before its maps landed ("reflective gold, then the
+// textures blip in"). The draw-ready guard stops that draw, but a guard that also owns the
+// upload stalls admission: an authored body held back at admission is never drawn, so the
+// refused draw can never start its own upload. These fixtures pin the order of work that
+// removes the stall — decode queues the maps, the lane drips a few per tick, a refusal only
+// accelerates an exact texture that is already queued or still cold.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { createResidencyManager } from '../src/render/residencyManager.js';
+import {
+  collectSourceTextures,
+  collectTexturesAwaitingUpload,
+  preuploadAuthoredTextures,
+} from '../src/render/textureUploadLane.js';
+
+function texture(name, props = {}) {
+  return {
+    isTexture: true,
+    name,
+    version: props.version ?? 1,
+    image: props.image === undefined ? { width: 4, height: 4, complete: true } : props.image,
+    mipmaps: props.mipmaps ?? [],
+    isCompressedTexture: props.isCompressedTexture === true,
+    isDataTexture: props.isDataTexture === true,
+    ...props,
+  };
+}
+
+function rendererWith(records = new Map()) {
+  return {
+    properties: {
+      get(value) {
+        if (!records.has(value)) records.set(value, {});
+        return records.get(value);
+      },
+    },
+    records,
+  };
+}
+
+function uploaded(renderer, value) {
+  const record = renderer.properties.get(value);
+  record.__webglTexture = { id: 'gl' };
+  record.__version = value.version;
+  return value;
+}
+
+function blueprint(materials) {
+  return { primitives: materials.map((material) => ({ material })) };
+}
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+test('a decoded blueprint names every map, once, across its primitives', () => {
+  const shared = texture('shared');
+  const normal = texture('normal');
+  const other = texture('other');
+  const source = blueprint([
+    { isMaterial: true, map: shared, normalMap: normal },
+    { isMaterial: true, roughnessMap: shared, emissiveMap: other },
+  ]);
+  assert.deepEqual(collectSourceTextures(source), [shared, normal, other]);
+});
+
+test('only maps whose pixels exist and whose GPU copy is missing are queued', () => {
+  const renderer = rendererWith();
+  const ready = uploaded(renderer, texture('ready'));
+  const cold = texture('cold');
+  const noImage = texture('no-image', { image: null });
+  const decoding = texture('decoding', { image: { width: 4, height: 4, complete: false } });
+  const dynamic = texture('dynamic', { isDataTexture: true, image: { data: new Uint8Array(4), width: 1, height: 1 } });
+  const pending = collectTexturesAwaitingUpload(renderer, blueprint([
+    { isMaterial: true, map: ready, normalMap: cold, roughnessMap: noImage, aoMap: decoding, emissiveMap: dynamic },
+  ]));
+  assert.deepEqual(pending, [cold], 'a decoded, unuploaded map is the only pre-warm work');
+});
+
+test('pre-upload hands the pending maps to the residency lane', () => {
+  const renderer = rendererWith();
+  const cold = texture('cold');
+  const queued = [];
+  renderer.__sfResidencyManager = { preuploadTextures: (textures) => { queued.push(...textures); return textures.length; } };
+  const added = preuploadAuthoredTextures(renderer, blueprint([{ isMaterial: true, map: cold }]));
+  assert.equal(added, 1);
+  assert.deepEqual(queued, [cold]);
+  // A renderer without the lane is a no-op, never an error: the draw guard still owns it.
+  assert.equal(preuploadAuthoredTextures({}, blueprint([{ isMaterial: true, map: cold }])), 0);
+});
+
+test('the proactive lane drips a bounded batch per tick and never repeats a proven version', async () => {
+  const calls = [];
+  const manager = createResidencyManager({
+    requestTextures: (textures, options) => { calls.push({ textures: [...textures], options }); return Promise.resolve(); },
+  });
+  const maps = [texture('a'), texture('b'), texture('c'), texture('d')];
+  assert.equal(manager.preuploadTextures(maps), 4);
+  assert.equal(manager.preuploadTextures(maps), 0, 'the same version is not queued twice');
+  assert.equal(manager.drainTexturePreuploads(2), true);
+  assert.deepEqual(calls[0].textures.map((m) => m.name), ['a', 'b']);
+  assert.equal(calls[0].options.urgent, false, 'the drip never preempts geometry');
+  assert.equal(manager.drainTexturePreuploads(2), false, 'one pass is in flight');
+  await flush();
+  assert.equal(manager.drainTexturePreuploads(2), true);
+  assert.deepEqual(calls[1].textures.map((m) => m.name), ['c', 'd']);
+  await flush();
+  assert.equal(manager.drainTexturePreuploads(2), false, 'the queue is empty');
+  const snapshot = manager.snapshot();
+  assert.equal(snapshot.textureUploads, 4);
+  assert.equal(snapshot.texturePreuploads, 4);
+  assert.equal(snapshot.texturePreuploadPending, 0);
+});
+
+test('a refused draw accelerates its exact map on the urgent lane', async () => {
+  const calls = [];
+  const manager = createResidencyManager({
+    requestTextures: (textures, options) => { calls.push({ textures: [...textures], options }); return Promise.resolve(); },
+  });
+  const map = texture('hull-base');
+  manager.noteTextureFault({ name: 'Hull' }, { name: 'Material_Hull' }, { slot: 'map', texture: map, reason: 'not-uploaded' },
+    { drawn: false, request: true });
+  await flush();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].textures, [map]);
+  assert.equal(calls[0].options.urgent, true, 'a draw is waiting on this map');
+  const snapshot = manager.snapshot();
+  assert.equal(snapshot.textureRefusedDraws, 1);
+  assert.equal(snapshot.textureFaults[0].slot, 'map');
+});
+
+test('a map whose pixels never arrived is retried later, not deduped forever', async () => {
+  const calls = [];
+  const manager = createResidencyManager({
+    requestTextures: (textures, options) => { calls.push({ textures: [...textures], options }); return Promise.resolve(); },
+  });
+  const stuck = texture('stuck', { image: null });
+  manager.preuploadTextures([stuck]);
+  assert.equal(manager.drainTexturePreuploads(1), true);
+  await flush();
+  assert.equal(manager.preuploadTextures([stuck]), 0, 'the backoff still holds the immediate retry');
+  // A bumped version is new work at once (a replacement map, or a context restore).
+  stuck.version += 1;
+  assert.equal(manager.preuploadTextures([stuck]), 1);
+});
