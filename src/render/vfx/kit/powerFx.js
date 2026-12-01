@@ -244,15 +244,7 @@ export class PowerFx {
     }
   }
 
-  /**
-   * BOMB — a charge you stuck, then a blast that clears the space around it.
-   *   0 ms   a one-frame white flash; a room-lighting HeroLight; a refraction punch.
-   *   80 ms  a fireball 3-4x the canister (hot additive lobes rolling outward), a thin shock
-   *          front racing to the blast edge, sparks and hot chips flung out radially.
-   *   250 ms the fire has cooled into rolling soot (alpha matter, darkens what is behind it);
-   *          embers drift; chips tumble on.
-   *   1 s    the soot thins and drifts on the momentum it was given; last embers wink out.
-   */
+  /** Bomb: 0.075 s ignition sparks, a 3x-host fireball, a 0.25 s room pulse and 6 s deck scorch. */
   bomb(gx, gz, radius, id, opts = null) {
     const seed = hashString('bomb:' + String(id) + ':' + Math.round(this.time * 1000));
     emitBombPower(this, gx, gz, radius, id, opts, seed);
@@ -885,6 +877,8 @@ export class PowerFx {
     this._arenaFlow?.clear();
     this._chargeBlinkNext?.clear();
     this._chargeSeenAt?.clear();
+    this._bombBursts?.clear();
+    this._chargeHosts?.clear();
     this.activeStakes?.clear();
     this.sched.length = 0;
     if (this._mortarPops) this._mortarPops.length = 0;
@@ -982,6 +976,8 @@ export class PowerFx {
     this.wells.clear();
     this._chargeBlinkNext?.clear();
     this._chargeSeenAt?.clear();
+    this._bombBursts?.clear();
+    this._chargeHosts?.clear();
     this.activeStakes?.clear();
   }
 }

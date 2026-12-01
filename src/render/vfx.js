@@ -10234,9 +10234,8 @@ export const vfx = {
   _onChargeDetonated(p) {
     this._emitJuiceCue('combat.damage.charge', p, 2);
     if (!this._scene || !p || !p.pos) return;
-    // The blast is drawn by the VFX kit (vfx/kit/powerFx.js bomb): one-frame flash, a room-lighting
-    // light, a fireball that cools into soot, a shock front, sparks and chips. It replaces the
-    // compact flash card, the shove sheets and the staged structural impact that read as a puff.
+    // The charge's same pooled lamp becomes the room pulse; host metadata fixes the fireball
+    // size and preserves kicked debris momentum after the simulation removes the charge.
     this._ensurePowerFx()?.bomb(p.pos.x, p.pos.z, Math.max(4, Number(p.radius) || 12), p.id ?? p.ownerId, { shoves: p.shoves, hostRadius: p.hostRadius, velocity: p.hostVelocity });
   },
 
