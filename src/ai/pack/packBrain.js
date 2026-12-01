@@ -735,12 +735,17 @@ export class PackBrain {
     }
 
     const c = chooseDirection(interest, danger, this.choice);
-    // Smooth the chosen heading so a near-tie between two slots cannot flicker.
+    // Smooth the chosen heading so a near-tie between two slots cannot flicker. Keep the raw
+    // blended vector: re-storing the NORMALIZED result made an exact reversal (nose +X, goal
+    // -X) latch at +X forever, because every blend stayed on the same side of zero. The hunt
+    // order exposed that as a straggler burning away from the pilot.
     const blend = rec.phase === PACK_PHASE.STRIKE || tick < rec.dodgeUntil ? 0.6 : 0.35;
-    let dx = rec.dirX + (c.x - rec.dirX) * blend; let dz = rec.dirZ + (c.z - rec.dirZ) * blend;
-    const dl = Math.sqrt(dx * dx + dz * dz) || 1;
-    dx /= dl; dz /= dl;
-    rec.dirX = dx; rec.dirZ = dz;
+    let sx = rec.dirX + (c.x - rec.dirX) * blend;
+    let sz = rec.dirZ + (c.z - rec.dirZ) * blend;
+    let dl = Math.sqrt(sx * sx + sz * sz);
+    if (dl < 1e-4) { sx = c.x; sz = c.z; dl = 1; }
+    const dx = sx / dl; const dz = sz / dl;
+    rec.dirX = sx; rec.dirZ = sz;
     // Danger slows; time-to-collision with a big body brakes.
     speed *= 1 - 0.55 * clamp(c.danger, 0, 1);
     if (ttc < TTC_BRAKE_S) speed *= Math.max(0.25, ttc / TTC_BRAKE_S);

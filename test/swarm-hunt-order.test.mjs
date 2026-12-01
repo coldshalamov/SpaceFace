@@ -152,6 +152,9 @@ test('two hostiles at 2.4 km hunted by the idle pilot close inside 900 WU in 10 
       return e;
     });
     const owner = huntOwner(state, sim.bus, tail);
+    // The quiet window is the unit test's subject; this run starts at the moment the order is
+    // due so the measured claim is the one the packet names: 2.4 km to inside 900 WU in 10 s.
+    owner._huntQuietTicks = 6 * 60 - 1;
     native.syncFromEntities(state.entityList);
     state.input.actions = {};
     state.input.aimAngle = 0;
