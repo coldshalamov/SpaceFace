@@ -35,10 +35,14 @@ test('a harness stall is measured on its own and never lands in a later frame wi
   assert.equal(gc.maxMs, 310, 'the stall is still measured, as the harness GC frame');
   host.__soakFrames.dropRange(gcStart, at());
 
+  const lift = at();
+  frame(41.2); // the first frame after a veil lift is reported on its own, in order
   for (let i = 0; i < 60; i++) frame(16.7); // the next sample comes about a second later
+  assert.deepEqual(host.__soakFrames.firstFrames(lift, 3), [41.2, 16.7, 16.7]);
+  assert.deepEqual(host.__soakFrames.longFrameOwners(0, at()), [], 'no LoAF source in this host: no owners, no throw');
   const later = host.__soakFrames.snapshot(10000);
   assert.equal(later.veryLongFrames, 0, 'the next window does not inherit the harness frame');
-  assert.ok(later.maxMs < 20);
+  assert.ok(later.maxMs < 50, `later window max ${later.maxMs}`);
 });
 
 test('sample() reads its frame window before forcing the collection', () => {

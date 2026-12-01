@@ -160,6 +160,9 @@ async function sample(step) {
     const me = S?.entities?.get?.(S.playerId);
     return {
       mode: S?.mode || null,
+      // The pacing the frame numbers are read against: a 30 fps cap makes 33 ms the normal frame.
+      frameCap: S?.render?.frameCap ?? null,
+      displayHz: S?.render?.displayHz ?? null,
       runKind: S?.run?.kind || null,
       runPhase: S?.run?.phase || null,
       wave: S?.run?.wave ?? null,
@@ -343,6 +346,16 @@ async function waitForControl(name, timeoutS = CONTROL_TIMEOUT_S) {
           if (waitMs > 0) await sleep(waitMs);
           const postVeilFrames = await page.evaluate(([a, b]) => window.__soakFrames?.snapshotRange(a, b), [activeSince, activeSince + 10000]).catch(() => null);
           transitionRow.postVeilFrames = postVeilFrames;
+          // HITCH-HUNT-2: the first frames after the lift, in order, and the owners (LoAF entries
+          // >= 100 ms with their top scripts) of every very long frame in the window.
+          const owners = await page.evaluate(([a, b]) => ({
+            firstFrames: window.__soakFrames?.firstFrames?.(a, 5) ?? null,
+            longFrameOwners: window.__soakFrames?.longFrameOwners?.(a, b) ?? null,
+          }), [activeSince, activeSince + 10000]).catch(() => null);
+          if (owners) {
+            transitionRow.firstPostVeilFrames = owners.firstFrames;
+            transitionRow.postVeilLongFrameOwners = owners.longFrameOwners;
+          }
           return { seconds, status: st, controlHostAt, postVeilFrames, timeline };
         }
       }

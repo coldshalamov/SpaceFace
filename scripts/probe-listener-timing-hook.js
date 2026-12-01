@@ -119,6 +119,39 @@
     wrapMethods(sys, name);
   }
   try { wrapMethods(S.render && S.render.spaceBg, 'spaceBg'); } catch (_) { /* optional */ }
+  // Named three.js entry points only (identity checks elsewhere compare other prototype methods,
+  // e.g. Material.prototype.onBeforeCompile, so the whole prototype is never wrapped).
+  const wrapNamed = (owner, names, ownerName) => {
+    if (!owner) return;
+    for (const name of names) {
+      const orig = owner[name];
+      if (typeof orig !== 'function') continue;
+      const tag = `${ownerName}.${name}`;
+      const w = function timedNamed(...args) {
+        const t0 = now();
+        const myDepth = depth++;
+        try { return orig.apply(this, args); } finally {
+          depth--;
+          const ms = now() - t0;
+          if (ms >= SLOW_METHOD_MS && H.methods.length < 8000) H.methods.push({ t: +t0.toFixed(1), ms: +ms.toFixed(1), m: tag, d: myDepth, mode: S.mode });
+        }
+      };
+      try { owner[name] = w; H.wrappedMethods++; } catch (_) { /* frozen: skip */ }
+    }
+  };
+  try {
+    const T = SF.THREE;
+    if (T) {
+      wrapNamed(T.Material && T.Material.prototype, ['dispose'], 'Material');
+      wrapNamed(T.BufferGeometry && T.BufferGeometry.prototype, ['dispose'], 'BufferGeometry');
+      wrapNamed(T.WebGLRenderTarget && T.WebGLRenderTarget.prototype, ['dispose'], 'RenderTarget');
+      wrapNamed(T.Material && T.Material.prototype, ['setValues'], 'Material');
+      wrapNamed(T.Object3D && T.Object3D.prototype, ['add', 'remove'], 'Object3D');
+      wrapNamed(T.EventDispatcher && T.EventDispatcher.prototype, ['dispatchEvent'], 'EventDispatcher');
+    }
+    const gl = S.render && S.render.renderer;
+    wrapNamed(gl, ['render', 'compile', 'setRenderTarget', 'initRenderTarget', 'initTexture'], 'gl');
+  } catch (_) { /* optional */ }
 
   let last = 0;
   const loop = (t) => {
