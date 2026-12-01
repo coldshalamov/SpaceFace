@@ -165,6 +165,7 @@ try {
     const top = String(stack[stack.length - 1] && stack[stack.length - 1].id || stack[stack.length - 1]);
     return /crucible|swarm|door/i.test(top) ? top : null;
   }, null, { timeout: T(90_000) }).then((h) => h.jsonValue()).catch(() => null);
+  await shot(page, `swarm-door-${doorTop || 'none'}`);
   // The sheet can open on a mode choice, a hull tile or its Launch verb depending on the last
   // run. Walk to the Launch Swarm word and accept, up to a few beats, then let the boot wait.
   for (let beat = 0; doorTop && doorTop !== 'flight' && beat < 4; beat++) {
