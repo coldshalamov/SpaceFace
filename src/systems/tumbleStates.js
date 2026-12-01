@@ -949,7 +949,17 @@ export const tumbleStates = {
     }
     if (this.bus) {
       this.bus.emit('massline:tumbleEnd', { victimId: entity.id, durationS, recoverUntil, recoveryS, pulseCount });
-      this.bus.emit('massline:recovering', { victimId: entity.id, recoverUntil, recoveryS, pulseCount });
+      this.bus.emit('massline:recovering', {
+        victimId: entity.id,
+        startedAt: now,
+        recoverUntil,
+        recoveryS,
+        pulseCount,
+        arrestFrac: TUMBLE_RECOVERY_ARREST_FRAC,
+        flipSign,
+        yawSign,
+        initialSpin: residualSpin,
+      });
     }
   },
 

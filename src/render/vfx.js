@@ -3018,8 +3018,11 @@ export const vfx = {
     }
     const clearTumbleCadenceFor = (p) => {
       const id = p && (p.id ?? p.entityId ?? p.targetId);
+      if (id == null) return;
+      const evMap = this.state && this.state.render && this.state.render.tumbleEvents;
+      if (evMap) evMap.delete(id);
       const cd = this._tumbleVfxCd;
-      if (id == null || !cd) return;
+      if (!cd) return;
       cd.delete(id);
       const indexed = this.state && this.state.entities && this.state.entities.get(id);
       if (indexed) cd.delete(indexed);
@@ -3135,12 +3138,12 @@ export const vfx = {
     // WF-12 law/heat telegraph — authoritative scan + heat observation only (GDX-A25).
     add('player:scannedByPatrol', (p) => this._onLawHeatScan(p));
     add('heat:changed', (p) => this._onLawHeatChanged(p));
-    add('sector:enter', () => { this._markEntityCacheDirty(); this._markProjectileCacheDirty(); this._combatBeams?.clear(); this._beamDamageCueNext.clear(); this._explosions.clear(); this._explosionRupture?.clear(); this._arcadeStructural?.clear(); this._clearTrailStreaks(); this._resetRibbonTrails(); this._tumbleVfxCd?.clear(); this._statusAttachedCd?.clear(); this._statusAttachedQuietEmpty = false; this._statusAttachedQuietSeq = -1; this._tumbleBodyQuietEmpty = false; this._tumbleBodyQuietEpoch = -1; this._trailEmitQuietIdle = false; this._trailEmitQuietIndexVersion = -1; this._projectileTrailsQuietEmpty = false; this._projectileTrailsQuietIndexVersion = -1; this._overlayQuartetQuietEmpty = false; this._lootMagnetQuietEmpty = false; this._lootMagnetQuietIndexVersion = -1; this._gasQuietEmpty = false; this._wreckWispsQuietIdle = false; this._wreckWispsQuietIndexVersion = -1; this._npcJobSignaturesQuietAsleep = false; this._npcJobSignaturesQuietRev = -1; this._resetMomentumSinkPresentation(); this._resetCollisionPresentation(); this._clearStationSideEvents(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); this._resetMasslineReleaseArc(); this._resetMasslineSwingTrace(); this._resetMonofilamentBlade(); this._resetApexFlare(); this._resetPendingDetonations(); this._resetDockingCradle(); this._resetEnergyForBoundary(); });
+    add('sector:enter', () => { this._markEntityCacheDirty(); this._markProjectileCacheDirty(); this._combatBeams?.clear(); this._beamDamageCueNext.clear(); this._explosions.clear(); this._explosionRupture?.clear(); this._arcadeStructural?.clear(); this._clearTrailStreaks(); this._resetRibbonTrails(); this._tumbleVfxCd?.clear(); this.state?.render?.tumbleEvents?.clear?.(); this._statusAttachedCd?.clear(); this._statusAttachedQuietEmpty = false; this._statusAttachedQuietSeq = -1; this._tumbleBodyQuietEmpty = false; this._tumbleBodyQuietEpoch = -1; this._trailEmitQuietIdle = false; this._trailEmitQuietIndexVersion = -1; this._projectileTrailsQuietEmpty = false; this._projectileTrailsQuietIndexVersion = -1; this._overlayQuartetQuietEmpty = false; this._lootMagnetQuietEmpty = false; this._lootMagnetQuietIndexVersion = -1; this._gasQuietEmpty = false; this._wreckWispsQuietIdle = false; this._wreckWispsQuietIndexVersion = -1; this._npcJobSignaturesQuietAsleep = false; this._npcJobSignaturesQuietRev = -1; this._resetMomentumSinkPresentation(); this._resetCollisionPresentation(); this._clearStationSideEvents(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); this._resetMasslineReleaseArc(); this._resetMasslineSwingTrace(); this._resetMonofilamentBlade(); this._resetApexFlare(); this._resetPendingDetonations(); this._resetDockingCradle(); this._resetEnergyForBoundary(); });
     add('sector:exit', () => { this._resetRibbonTrails(); this._clearStationSideEvents(); this._resetMomentumSinkPresentation(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); });
     add('game:new', () => { this._markEntityCacheDirty(); this._resetRibbonTrails(); this._releaseDoctrineTells(); });
-    add('game:newGame', () => { this._markEntityCacheDirty(); this._combatBeams?.clear(); this._beamDamageCueNext.clear(); this._explosions.clear(); this._explosionRupture?.clear(); this._arcadeStructural?.clear(); this._clearTrailStreaks(); this._resetRibbonTrails(); this._tumbleVfxCd?.clear(); this._statusAttachedCd?.clear(); this._statusAttachedQuietEmpty = false; this._statusAttachedQuietSeq = -1; this._tumbleBodyQuietEmpty = false; this._tumbleBodyQuietEpoch = -1; this._trailEmitQuietIdle = false; this._trailEmitQuietIndexVersion = -1; this._projectileTrailsQuietEmpty = false; this._projectileTrailsQuietIndexVersion = -1; this._overlayQuartetQuietEmpty = false; this._lootMagnetQuietEmpty = false; this._lootMagnetQuietIndexVersion = -1; this._gasQuietEmpty = false; this._wreckWispsQuietIdle = false; this._wreckWispsQuietIndexVersion = -1; this._npcJobSignaturesQuietAsleep = false; this._npcJobSignaturesQuietRev = -1; this._resetMomentumSinkPresentation(); this._resetCollisionPresentation(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); this._resetMasslineReleaseArc(); this._resetMasslineSwingTrace(); this._resetMonofilamentBlade(); this._resetApexFlare(); this._resetPendingDetonations(); this._resetDockingCradle(); this._resetEnergyForBoundary(); });
+    add('game:newGame', () => { this._markEntityCacheDirty(); this._combatBeams?.clear(); this._beamDamageCueNext.clear(); this._explosions.clear(); this._explosionRupture?.clear(); this._arcadeStructural?.clear(); this._clearTrailStreaks(); this._resetRibbonTrails(); this._tumbleVfxCd?.clear(); this.state?.render?.tumbleEvents?.clear?.(); this._statusAttachedCd?.clear(); this._statusAttachedQuietEmpty = false; this._statusAttachedQuietSeq = -1; this._tumbleBodyQuietEmpty = false; this._tumbleBodyQuietEpoch = -1; this._trailEmitQuietIdle = false; this._trailEmitQuietIndexVersion = -1; this._projectileTrailsQuietEmpty = false; this._projectileTrailsQuietIndexVersion = -1; this._overlayQuartetQuietEmpty = false; this._lootMagnetQuietEmpty = false; this._lootMagnetQuietIndexVersion = -1; this._gasQuietEmpty = false; this._wreckWispsQuietIdle = false; this._wreckWispsQuietIndexVersion = -1; this._npcJobSignaturesQuietAsleep = false; this._npcJobSignaturesQuietRev = -1; this._resetMomentumSinkPresentation(); this._resetCollisionPresentation(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); this._resetMasslineReleaseArc(); this._resetMasslineSwingTrace(); this._resetMonofilamentBlade(); this._resetApexFlare(); this._resetPendingDetonations(); this._resetDockingCradle(); this._resetEnergyForBoundary(); });
     add('save:restoring', () => this._resetRibbonTrails());
-    add('save:loaded', () => { this._markEntityCacheDirty(); this._markProjectileCacheDirty(); this._combatBeams?.clear(); this._beamDamageCueNext.clear(); this._explosions.clear(); this._explosionRupture?.clear(); this._arcadeStructural?.clear(); this._clearTrailStreaks(); this._resetRibbonTrails(); this._tumbleVfxCd?.clear(); this._statusAttachedCd?.clear(); this._statusAttachedQuietEmpty = false; this._statusAttachedQuietSeq = -1; this._tumbleBodyQuietEmpty = false; this._tumbleBodyQuietEpoch = -1; this._trailEmitQuietIdle = false; this._trailEmitQuietIndexVersion = -1; this._projectileTrailsQuietEmpty = false; this._projectileTrailsQuietIndexVersion = -1; this._overlayQuartetQuietEmpty = false; this._lootMagnetQuietEmpty = false; this._lootMagnetQuietIndexVersion = -1; this._gasQuietEmpty = false; this._wreckWispsQuietIdle = false; this._wreckWispsQuietIndexVersion = -1; this._npcJobSignaturesQuietAsleep = false; this._npcJobSignaturesQuietRev = -1; this._resetMomentumSinkPresentation(); this._resetCollisionPresentation(); this._clearStationSideEvents(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); this._resetMasslineReleaseArc(); this._resetMasslineSwingTrace(); this._resetMonofilamentBlade(); this._resetApexFlare(); this._resetPendingDetonations(); this._resetDockingCradle(); this._resetEnergyForBoundary(); });
+    add('save:loaded', () => { this._markEntityCacheDirty(); this._markProjectileCacheDirty(); this._combatBeams?.clear(); this._beamDamageCueNext.clear(); this._explosions.clear(); this._explosionRupture?.clear(); this._arcadeStructural?.clear(); this._clearTrailStreaks(); this._resetRibbonTrails(); this._tumbleVfxCd?.clear(); this.state?.render?.tumbleEvents?.clear?.(); this._statusAttachedCd?.clear(); this._statusAttachedQuietEmpty = false; this._statusAttachedQuietSeq = -1; this._tumbleBodyQuietEmpty = false; this._tumbleBodyQuietEpoch = -1; this._trailEmitQuietIdle = false; this._trailEmitQuietIndexVersion = -1; this._projectileTrailsQuietEmpty = false; this._projectileTrailsQuietIndexVersion = -1; this._overlayQuartetQuietEmpty = false; this._lootMagnetQuietEmpty = false; this._lootMagnetQuietIndexVersion = -1; this._gasQuietEmpty = false; this._wreckWispsQuietIdle = false; this._wreckWispsQuietIndexVersion = -1; this._npcJobSignaturesQuietAsleep = false; this._npcJobSignaturesQuietRev = -1; this._resetMomentumSinkPresentation(); this._resetCollisionPresentation(); this._clearStationSideEvents(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); this._resetMasslineReleaseArc(); this._resetMasslineSwingTrace(); this._resetMonofilamentBlade(); this._resetApexFlare(); this._resetPendingDetonations(); this._resetDockingCradle(); this._resetEnergyForBoundary(); });
     add('world:playerRelocated', () => this._resetRibbonTrails());
     add('settings:changed', (p) => {
       if (!p || p.section !== 'video') return;
@@ -3231,6 +3234,8 @@ export const vfx = {
     // small surface read — the wave becomes a sequence of responses, nearest first.
     add('combat:shockwavePass', (p) => this._onShockwavePass(p));
     add('combat:tumbled', (p) => this._onCombatTumbled(p), { presentation: true });
+    add('massline:recovering', (p) => this._onTumbleRecovering(p), { presentation: true });
+    add('massline:recovered', (p) => this._onTumbleRecovered(p), { presentation: true });
     add('ai:telegraph', (p) => this._onAiTelegraph(p), { committedPresentation: true });
     add('ai:doctrinePhase', (p) => this._onDoctrineTellPhase(p), { committedPresentation: true });
     add('ai:flee', (p) => this._onAiFlee(p));
@@ -11270,12 +11275,32 @@ export const vfx = {
   _onCombatTumbled(p) {
     if (!this._scene || !p || p.victimId == null) return;
     if (this.state && p.victimId === this.state.playerId) return;
+    const now = Number(this.state && worldNowFor(this.state)) || 0;
+    if (this.state && this.state.render) {
+      const evMap = this.state.render.tumbleEvents || (this.state.render.tumbleEvents = new Map());
+      const startedAt = Number.isFinite(p.startedAt) ? p.startedAt : now;
+      const until = Number.isFinite(p.until) ? p.until : (startedAt + Math.max(0.2, Number(p.durationS) || 1.2));
+      evMap.set(p.victimId, {
+        mode: 'tumbling',
+        cause: typeof p.cause === 'string' ? p.cause : null,
+        attackerId: p.attackerId == null ? null : p.attackerId,
+        startedAt,
+        until,
+        spin: Number.isFinite(p.spin) ? p.spin : 0,
+        flipSpin: Number.isFinite(p.flipSpin) ? p.flipSpin : (Number.isFinite(p.spin) ? p.spin : 0),
+        leverArm: Number.isFinite(p.leverArm) ? p.leverArm : null,
+        inDurationS: Number.isFinite(p.inDurationS) ? p.inDurationS : 0.133,
+        dirX: Number.isFinite(p.dirX) ? p.dirX : NaN,
+        dirZ: Number.isFinite(p.dirZ) ? p.dirZ : NaN,
+        hitSide: p.hitSide === -1 ? -1 : 1,
+        phase: 'in',
+      });
+    }
     const tgt = representativeActorForId(this.state, p.victimId)
       || (this.state && this.state.entities && typeof this.state.entities.get === 'function'
         ? this.state.entities.get(p.victimId)
         : null);
     if (!tgt || !tgt.alive || !tgt.pos) return;
-    const now = Number(this.state && worldNowFor(this.state)) || 0;
     const r = Math.max(4, Number(tgt.radius) || 10);
     const reduced = this._isReduced();
     const u = Number.isFinite(p.u) ? Math.max(0.14, Math.min(1.5, p.u)) : 0.45;
@@ -11346,6 +11371,34 @@ export const vfx = {
         this._c0, this._c1, 2.2, 0.12, 0.5,
       );
     }
+  },
+
+  _onTumbleRecovering(p) {
+    if (!p || p.victimId == null || !this.state || !this.state.render) return;
+    if (p.victimId === this.state.playerId) return;
+    const now = Number(worldNowFor(this.state)) || 0;
+    const evMap = this.state.render.tumbleEvents || (this.state.render.tumbleEvents = new Map());
+    const startedAt = Number.isFinite(p.startedAt) ? p.startedAt : now;
+    const durationS = Math.max(0.1, Number.isFinite(p.recoveryS) ? p.recoveryS : 0.9);
+    const until = Number.isFinite(p.recoverUntil) ? p.recoverUntil : (startedAt + durationS);
+    evMap.set(p.victimId, {
+      mode: 'recover',
+      startedAt,
+      until,
+      durationS,
+      pulseCount: Number.isFinite(p.pulseCount) ? Math.max(2, Math.min(3, p.pulseCount | 0)) : 2,
+      arrestFrac: Number.isFinite(p.arrestFrac) ? p.arrestFrac : 0.68,
+      flipSign: p.flipSign === -1 ? -1 : 1,
+      yawSign: p.yawSign === -1 ? -1 : 1,
+      initialSpin: Number.isFinite(p.initialSpin) ? p.initialSpin : 0,
+    });
+    this._tumbleBodyQuietEmpty = false;
+  },
+
+  _onTumbleRecovered(p) {
+    if (!p || p.victimId == null) return;
+    const evMap = this.state && this.state.render && this.state.render.tumbleEvents;
+    if (evMap) evMap.delete(p.victimId);
   },
 
   _onShipDeathPop(p) {

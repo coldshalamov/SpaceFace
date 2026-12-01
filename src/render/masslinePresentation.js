@@ -21,33 +21,41 @@ export function readControlLossPresentation(state, entity, out = null) {
     || (entity.id != null && entity.id === state.playerId);
   if (idle) return writeIdleControlLossPresentation(result);
   const idKey = String(entity.id);
+  const now = Number.isFinite(worldNowFor(state))
+    ? worldNowFor(state)
+    : (Number.isFinite(state.tick) ? state.tick / 60 : 0);
+  const evMap = state.render && state.render.tumbleEvents;
+  const ev = evMap && typeof evMap.get === 'function' ? evMap.get(entity.id) : null;
+  const evValid = !!(ev && (!Number.isFinite(ev.until) || now < ev.until));
+  const evTumbling = !!(evValid && ev.mode === 'tumbling');
+  const evRecovering = !!(evValid && ev.mode === 'recover');
   const hotBag = state.combat && state.combat.tumble ? state.combat.tumble : null;
   const hot = hotBag ? hotBag[idKey] : null;
   const runtime = state.combat && state.combat.entities
     ? state.combat.entities[idKey]
     : null;
   const status = runtime && runtime.statuses ? runtime.statuses[TUMBLE_STATUS_ID] : null;
-  const now = Number.isFinite(worldNowFor(state))
-    ? worldNowFor(state)
-    : (Number.isFinite(state.tick) ? state.tick / 60 : 0);
   const hotTumbling = !!(hot && hot.mode === 'tumbling');
   const hotRecovering = !!(hot && hot.mode === 'recover');
-  // When the 60 Hz hot worker mirror says this hull has moved to recovery (or dropped out of
-  // tumble once its cold status window passed), never let a 60-tick-stale combat.entities
-  // status keep it pinned in 'tumbling' and suppress the recovery RCS bursts.
-  const staleColdStatus = !!(hotBag && !hot && status
+  // 1-tick bridged bus events (state.render.tumbleEvents) and the hot combat.tumble mirror
+  // both outrank 60-tick-stale cold combat.entities so recovery RCS pulses start on tick 0.
+  const staleColdStatus = !!((hotBag || evMap) && !hot && !evTumbling && status
     && status.data && Number.isFinite(status.data.until) && now >= status.data.until);
-  const tumbling = hotTumbling || (!hotRecovering && !staleColdStatus && !!(status && status.id === TUMBLE_STATUS_ID));
+  const tumbling = evRecovering
+    ? false
+    : (evTumbling || hotTumbling || (!hotRecovering && !staleColdStatus && !!(status && status.id === TUMBLE_STATUS_ID)));
   const drifting = !!(runtime && runtime.capabilities && runtime.capabilities.drive === false);
-  const data = hotTumbling ? hot : (status && status.data ? status.data : null);
+  const data = hotTumbling && !evRecovering
+    ? hot
+    : (evTumbling ? ev : (status && status.data ? status.data : null));
   const startedAt = data && Number.isFinite(data.startedAt) ? data.startedAt : null;
   const until = data && Number.isFinite(data.until) ? data.until : null;
   const spin = data && Number.isFinite(data.spin) ? Math.abs(data.spin) : Math.abs(finite(entity.angVel, 0));
   const elapsedS = startedAt != null ? Math.max(0, now - startedAt) : 0;
   const remainS = until != null ? Math.max(0, until - now) : 0;
   const cause = tumbling && data && typeof data.cause === 'string' ? data.cause : null;
-  const attackerId = hotTumbling
-    ? (hot.attackerId == null ? null : hot.attackerId)
+  const attackerId = (hotTumbling || evTumbling) && data
+    ? (data.attackerId == null ? null : data.attackerId)
     : (tumbling && status && Object.prototype.hasOwnProperty.call(status, 'attackerId')
       ? status.attackerId
       : null);
@@ -94,10 +102,17 @@ export function readTumbleRecoveryPresentation(state, entity, now = NaN) {
   const t = Number.isFinite(now)
     ? now
     : (Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : (Number.isFinite(state.tick) ? state.tick / 60 : 0));
+  const evMap = state.render && state.render.tumbleEvents;
+  const ev = evMap && typeof evMap.get === 'function' ? evMap.get(entity.id) : null;
   const hot = state.combat && state.combat.tumble ? state.combat.tumble[String(entity.id)] : null;
-  if (hot && hot.mode === 'recover' && Number.isFinite(hot.until) && t < hot.until) {
+  const hotValid = !!(hot && hot.mode === 'recover' && Number.isFinite(hot.until) && t < hot.until);
+  const evValid = !!(ev && ev.mode === 'recover' && Number.isFinite(ev.until) && t < ev.until);
+  // If both exist, prefer hot when it carries live sim angles for this same recovery window;
+  // otherwise the 1-tick bridged bus event fires immediately with zero cold-tier delay.
+  if (hotValid && (!evValid || Math.abs(hot.startedAt - ev.startedAt) < 0.08)) {
     return hot;
   }
+  if (evValid) return ev;
   const direct = entity.data && entity.data.tumbleRecover;
   if (direct && Number.isFinite(entity.data.recoveringUntil) && t < entity.data.recoveringUntil) {
     return direct;
@@ -573,21 +588,26 @@ export function resolveTumbleRecoverPose(input = {}, out = {}) {
         : yawSign * 0.10 * Math.sin(1.5 * Math.PI * p.settleU) * rem * Math.sqrt(rem);
     }
   } else {
-    // Standalone fallback when called without sim-owned tumbleRecover.
+    // Standalone / 1-tick bus-event schedule when sim angles have not arrived on the domain leaf yet.
     const fromBank = finite(input.fromBank, 0);
     const fromPitch = finite(input.fromPitch, 0);
     const toBank = nearestLevelEquivalent(fromBank, flightBank);
     const toPitch = nearestLevelEquivalent(fromPitch, flightPitch);
     const spin0 = Math.max(0, finite(input.visualSpinRate, 0));
-    const pulseCount = spin0 >= 2.2 ? 3 : 2;
-    const p = recoverPulseEnvelope(t, pulseCount, TUMBLE_RECOVER_ARREST_FRAC);
+    const pulseCount = Number.isFinite(input.pulseCount) && input.pulseCount >= 2
+      ? Math.min(3, Math.trunc(input.pulseCount))
+      : (spin0 >= 2.2 ? 3 : 2);
+    const arrestFrac = Math.max(0.45, Math.min(0.85, finite(input.arrestFrac, TUMBLE_RECOVER_ARREST_FRAC)));
+    const p = recoverPulseEnvelope(t, pulseCount, arrestFrac);
     pulseIndex = p.pulseIndex;
     pulseIntensity = p.pulseIntensity;
     settlePhase = p.settleU;
-    flipSign = (toPitch - fromPitch) < 0 ? -1 : 1;
+    flipSign = Number.isFinite(input.flipSign)
+      ? (input.flipSign < 0 ? -1 : 1)
+      : ((toPitch - fromPitch) < 0 ? -1 : 1);
     yawSign = finite(input.yawSign, 1) < 0 ? -1 : 1;
     if (p.subPhase === 'arrest') {
-      const arrestU = clamp01(t / TUMBLE_RECOVER_ARREST_FRAC);
+      const arrestU = clamp01(t / arrestFrac);
       const easeArrest = arrestU * (2 - arrestU) * 0.45;
       bank = fromBank + (toBank - fromBank) * easeArrest;
       pitch = fromPitch + (toPitch - fromPitch) * easeArrest;
