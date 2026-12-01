@@ -207,7 +207,13 @@ export function stepCapitalBossFight(r,o) {
         // was harmless must not retroactively count as a hit. Later active ticks use a sweep.
         if(!c.hitKeys.includes(k) && bodyIntersectsBossShapes(body,c.shapes,age>b.tellTicks)) {
           c.hitKeys.push(k);r.telemetry.hits++;
-          emit('damage',{attackerId:boss.id,targetId:body.id,packet:copy(b.packet),origin:{kind:'capital_score',id:c.id}});
+          // SWARM-BOSSES-1 — a beat authored `packetSource: 'mirror'` fires the fight
+          // owner's recorded copy of the last gun that hit the hull instead of its own
+          // placeholder packet. The record is still a damage command; this score only
+          // chooses which authored packet it carries.
+          const fired = b.packetSource === 'mirror' && r.mirrorEcho && r.mirrorEcho.packet
+            ? r.mirrorEcho.packet : b.packet;
+          emit('damage',{attackerId:boss.id,targetId:body.id,packet:copy(fired),origin:{kind:'capital_score',id:c.id}});
           emit('hit',{castId:c.id,beatId:b.id,targetId:body.id,title:b.title,counter:b.counter});
         }
       }

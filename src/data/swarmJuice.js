@@ -8,6 +8,8 @@
 // The vocabulary is deliberately louder than Adventure's restraint — that is the point
 // of the mode. Words, thresholds and counters live here so tests pin language, not CSS.
 
+import { swarmBossKilnLineFor } from './swarmBossTricks.js';
+
 /** Named chain tiers (§5.1). Order matters: ascending. */
 export const SWARM_CHAIN_TIERS = Object.freeze([
   { at: 10, id: 'ignition', name: 'STREAK ×10' },
@@ -344,6 +346,11 @@ export function kilnMomentLine(kind, { wave = 0 } = {}) {
     return KILN_START_POOL[Math.max(0, w - 1) % KILN_START_POOL.length];
   }
   if (kind === 'boss') {
+    // SWARM-BOSSES-1 — the five late champions each carry their own boss-card line
+    // (src/data/swarmBossTricks.js, all marked DRAFT copy for the lead). Rounds without one
+    // keep the old dry rotation.
+    const authored = swarmBossKilnLineFor(w);
+    if (authored) return authored;
     const bossIndex = w > 0 ? Math.floor(w / 5) - 1 : -1;
     return KILN_BOSS_LINES[(bossIndex >= 0 ? bossIndex : 0) % KILN_BOSS_LINES.length];
   }

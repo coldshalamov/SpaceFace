@@ -22,6 +22,7 @@ import { swarmChain } from '../systems/swarmChain.js';
 import { swarmJuice } from '../systems/swarmJuice.js';
 import { swarmElites } from '../systems/swarmElites.js';
 import { swarmCourseTwists } from '../systems/swarmCourseTwists.js';
+import { swarmBossTricks } from '../systems/swarmBossTricks.js';
 import { swarmJuiceHud } from '../ui/swarmJuiceHud.js';
 import { survivalRewards } from '../systems/survivalRewards.js';
 import { survivalWave } from '../systems/survivalWave.js';
@@ -330,6 +331,7 @@ export function getNodeSystemFactoryTable(options = {}) {
     // every Node production-fidelity boot throws "missing system swarmElites for init order".
     ['swarmElites', swarmElites],
     ['swarmCourseTwists', swarmCourseTwists],
+    ['swarmBossTricks', swarmBossTricks],
     ['survivalRun', survivalRun],
     ['voiceArbiter', voiceArbiter],
     ['input', input],

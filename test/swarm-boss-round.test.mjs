@@ -56,7 +56,8 @@ test('the champion rotation walks the thirty-round course — capital rows are t
     for (const id of championIds) {
       assert.ok(
         rosterIds.has(id) || id === 'dreadnought_boss'
-          || id === 'mirrorjaw_foreman' || id === 'yardmaster' || id === 'forge_regent',
+          || id === 'mirrorjaw_foreman' || id === 'yardmaster' || id === 'forge_regent'
+          || id === 'the_anvil',
         `wave ${wave} champion ${id} must be an archetype the player already met — or an authored capital debut`,
       );
     }

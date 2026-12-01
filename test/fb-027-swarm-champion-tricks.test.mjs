@@ -17,6 +17,7 @@ import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { bountyHunt } from '../src/systems/bountyHunt.js';
 import { hunterTrickById } from '../src/data/hunterTricks.js';
 import { SWARM_BOSS_ROTATION, SWARM_RULESET, swarmBossFor } from '../src/data/swarmMode.js';
+import { SWARM_BOSS_TRICKS } from '../src/data/swarmBossTricks.js';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
 
 const DT = 1 / 60;
@@ -94,10 +95,11 @@ function named(h, event) {
   return h.emitted.filter((e) => e.event === event);
 }
 
-test('every compositional rotation row names a shipped trick; capital rows name none', () => {
+test('every compositional rotation row names a shipped trick; capital rows and the two physical tricks name none', () => {
+  // SWARM-BOSSES-1 rewrote the two late compositional champions: the Corsair Wing's trick is
+  // the formation itself and the Anvil is now a capital score. Both carry no hunter trick —
+  // a missile-only jam is exactly the stand-in the packet replaced.
   const tricked = {
-    corsair_wing: 'phase-jammer',
-    the_anvil: 'shield-turtle',
     quiet_choir: 'sensor-ghost',
   };
   for (const boss of SWARM_BOSS_ROTATION) {
@@ -106,13 +108,21 @@ test('every compositional rotation row names a shipped trick; capital rows name 
         `${boss.id} is a capital score — its beats are the telegraphs, a hunter verb would lie`);
       continue;
     }
+    if (boss.id === 'corsair_wing') {
+      assert.equal(boss.trickId, undefined, 'the wing is the trick; no hunter stamp');
+      continue;
+    }
     assert.equal(boss.trickId, tricked[boss.id], `${boss.id} carries its authored trick`);
     assert.ok(hunterTrickById(boss.trickId), `${boss.trickId} is a real trick id`);
   }
-  // The plan carries the row's trick id so the wave owner can stamp it on each champion body.
-  for (const [wave, trickId] of [[35, 'phase-jammer'], [45, 'shield-turtle'], [55, 'sensor-ghost']]) {
+  // The plan carries the row's trick id on a compositional boss wave (60 is quiet_choir past
+  // the win's decade cadence).
+  const choir = planWave({ seed: SEED, arenaId: ARENA, wave: 60, ruleset: SWARM_RULESET });
+  assert.equal(choir.swarm.bossTrickId, 'sensor-ghost', 'wave 60');
+  for (const wave of [35, 45, 55]) {
     const plan = planWave({ seed: SEED, arenaId: ARENA, wave, ruleset: SWARM_RULESET });
-    assert.equal(plan.swarm.bossTrickId, trickId, `wave ${wave}`);
+    assert.equal(plan.swarm.boss, false, `wave ${wave} is an ordinary deep round`);
+    assert.equal(plan.swarm.bossTrickId, null, `wave ${wave} fields no champion trick`);
   }
   // RC-02 — wave 5 is a capital row now: it fields the authored Iron Maw score, no trick.
   const w10 = planWave({ seed: SEED, arenaId: ARENA, wave: 5, ruleset: SWARM_RULESET });
@@ -120,46 +130,20 @@ test('every compositional rotation row names a shipped trick; capital rows name 
   assert.equal(w10.swarm.bossScoreId, 'capital_boss_hulk');
 });
 
-test('a corsair wing lands five hunters on the crucible contract and all telegraph the jam', () => {
-  const h = boot(35);
-  startWave(h, 35);
+test('a corsair wing lands five ordinary cohort raiders, one squad, no hunter stamp', () => {
+  const h = boot(10);
+  startWave(h, 10);
   const hunters = champions(h);
-  assert.equal(hunters.length, 5, 'five raider aces, five hunters');
-  for (const e of hunters) {
-    assert.equal(e.data.lootTableId, 'corsair_raider');
-    assert.equal(e.data.runCohort, SURVIVAL_COHORT_TAG);
-    assert.equal(e.data.bountyHunt.contractId, 'swarm:champion:w35');
-    assert.equal(e.data.bountyHunt.trickId, 'phase-jammer');
-    assert.equal(e.data.contractTargetId, h.state.playerId,
-      'the crucible contract targets the pilot — the hunter pursues them');
+  assert.equal(hunters.length, 0, 'the wing is not a hunter contract any more');
+  const wing = h.spawned.filter((e) => e.data && e.data.runCohort === SURVIVAL_COHORT_TAG
+    && e.data.lootTableId === 'corsair_raider' && e.data.swarmChampion === true);
+  assert.equal(wing.length, 5, 'five raider aces, five champion bodies');
+  for (const e of wing) {
+    assert.equal(e.data.bountyHunt, undefined, 'no missile-only trick on the formation hull');
+    assert.equal(e.data.contractTargetId, undefined, 'no crucible hunter contract');
   }
-  // Ordinary wave chaff never picks up a hunter stamp.
-  const chaff = h.spawned.filter((e) => e.data && e.data.runCohort === SURVIVAL_COHORT_TAG
-    && !(e.data.bountyHunt && e.data.bountyHunt.role === 'hunter'));
-  assert.ok(chaff.length > 0, 'the wave still fields ordinary bodies');
-  for (const e of chaff) assert.equal(e.data.bountyHunt, undefined);
-
-  // First normalize marks them pursuing; the trick telegraphs on the shared path.
-  step(h, 2);
-  for (const e of hunters) {
-    assert.equal(e.data.bountyHunt.pursuing, true);
-    assert.equal(e.data.bountyHunt.trickState.phase, 'telegraphing');
-    assert.ok(Number.isFinite(e.data.bountyHunt.trickState.telegraphHull),
-      'the interrupt bookkeeping is live — damage during the window fizzles interruptible tricks');
-    assert.equal(e.data.intent.mode, 'bounty_player');
-  }
-  const tells = named(h, 'bountyHunt:trickTelegraph');
-  assert.equal(tells.filter((p) => p.payload.trickId === 'phase-jammer').length, 5);
-
-  // Past the counter window the jam fires — once per hunter, then cooldown.
-  step(h, Math.ceil(1.1 / DT) + 4);
-  const fired = named(h, 'bountyHunt:trickActivated').filter((p) => p.payload.trickId === 'phase-jammer');
-  assert.equal(fired.length, 5, 'each champion fires the trick once');
-  for (const e of hunters) {
-    assert.equal(e.data.bountyHunt.trickState.phase, 'cooldown');
-    assert.equal(e.data.cm.effect.cfg.kind, 'ecm',
-      'the phase jam writes the same ECM payload a bounty hunter\'s would');
-  }
+  const trick = SWARM_BOSS_TRICKS.corsair_wing;
+  assert.ok(trick, 'the wing owns the formation trick row');
 });
 
 test('a capital champion never enters the hunter path — its score owns the telegraphs', () => {

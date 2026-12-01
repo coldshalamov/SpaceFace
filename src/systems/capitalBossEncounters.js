@@ -1,4 +1,5 @@
-import { CAPITAL_BOSS_ENCOUNTER_ID, requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
+import { CAPITAL_BOSS_ENCOUNTER_ID, CAPITAL_BOSS_FOREMAN_ENCOUNTER_ID, requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
+import { weaponBurst } from '../data/swarmBossTricks.js';
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
 import { LAST_ARGUMENT } from '../data/lastArgument.js';
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
@@ -357,6 +358,22 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       listen('massline:throw',p=>onSwarmMass('throw',p));
       listen('tether:broken',rememberMawRelease);
       listen('physics:impact',onMawContact);
+      // SWARM-BOSSES-1 — the Mirrorjaw's trick record. Every fight runs its authored score;
+      // only the Foreman's score carries a beat authored `packetSource: 'mirror'`, and the
+      // score asks this record at fire time. A gun hit writes the copy; a thrown body's
+      // collision origin never does, which is the whole "it cannot copy a rock" rule.
+      listen('combat:damage',p=>{
+        if(!p||p.targetId==null||!p.origin||p.origin.kind!=='weapon') return;
+        const weaponId=p.weaponId||p.origin.weaponId||p.origin.id;
+        if(typeof weaponId!=='string'||!weaponId) return;
+        for(const r of Object.values(root().fights)) {
+          if(r.terminal||r.encounterId!==CAPITAL_BOSS_FOREMAN_ENCOUNTER_ID||r.bossId!==p.targetId) continue;
+          const burst=weaponBurst(weaponId);
+          if(!burst||!(burst.damage>0)) continue;
+          r.mirrorEcho={weaponId,name:burst.name,
+            packet:scalarHitToDamagePacket({damage:burst.damage,damageType:burst.damageType})};
+        }
+      });
       listen('detonator:detonated', receipt => {
         if (receipt.trigger === 'iron_maw_mouth') settleMawFeeding(receipt);
         // Detonation happens after the score step. Refresh this same opening

@@ -282,6 +282,35 @@ export function createDamageRouter(context, statusService, options = {}) {
         }
       }
     }
+    // SWARM-BOSSES-1 — a Pit champion's authored physical answer. The trick system stamps
+    // optional fields on the hull it owns; this is the one damage writer that reads them:
+    //   weaponDamageMult     guns land at this fraction (the Anvil, 8 %)
+    //   collisionDamageMult  a thrown body's contact lands this much harder (the Mirrorjaw, 3x)
+    //   swarmWeakSpotUntil / swarmWeakSpotMult  a timed crack (the Yardmaster's staggered core,
+    //                        the Forge Regent's overheat) opens the hull for its four seconds
+    // No other body carries these fields, so every existing packet is byte-identical.
+    if (!shieldOnly && !structural && target && target.data) {
+      const answer = target.data;
+      const originKind = input && input.origin && input.origin.kind;
+      let answerMult = 1;
+      if (originKind === 'weapon' && Number.isFinite(answer.weaponDamageMult)) {
+        answerMult *= clamp(answer.weaponDamageMult, 0, 1);
+      }
+      if (originKind === 'collision' && Number.isFinite(answer.collisionDamageMult)) {
+        answerMult *= Math.max(0, answer.collisionDamageMult);
+      }
+      const weakUntil = Number(answer.swarmWeakSpotUntil);
+      const now = Number(state && state.simTime);
+      if (weakUntil > 0 && Number.isFinite(weakUntil) && Number.isFinite(now) && now <= weakUntil) {
+        answerMult *= Number.isFinite(answer.swarmWeakSpotMult)
+          ? Math.max(0, answer.swarmWeakSpotMult) : 2;
+      }
+      if (answerMult !== 1) {
+        for (const channel of catalog.damageModel.channelOrder) {
+          packet.channels[channel] = (packet.channels[channel] || 0) * answerMult;
+        }
+      }
+    }
     const coreFactor = shieldOnly || structural || difficultyInvariantDisablePacket(packet)
       ? 1 : ironKrakenCoreDamageMultiplier(state, target, input);
     if (coreFactor !== 1) {

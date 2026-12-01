@@ -155,7 +155,14 @@ test('the §5 roster is catalogued — six new colossi plus the four established
     assert.equal(def.loot, null, `${enemyId} drops no loot directly`);
     const row = rotationByEnemy.get(enemyId);
     assert.ok(row, `${enemyId} rides the boss rotation`);
-    assert.equal(NEW_COLOSSI.includes(row.scoreId), true, `${enemyId} names its own score`);
+    if (enemyId === 'yardmaster') {
+      // SWARM-BOSSES-1: the Pit's round-20 Yardmaster is the freight gantry (capital_boss_crane).
+      // The Ashfall magnet-ball colossus still owns its own catalogued score, capital_boss_yardmaster.
+      assert.equal(row.scoreId, 'capital_boss_crane', 'the Pit round fields the crane');
+      assert.ok(CAPITAL_BOSS_ENCOUNTERS.capital_boss_yardmaster, 'the Ashfall colossus stays catalogued');
+    } else {
+      assert.equal(NEW_COLOSSI.includes(row.scoreId), true, `${enemyId} names its own score`);
+    }
     // The room's authored hint is the install's own note — the field survivalArena:installed
     // carries and the swarm room alert speaks verbatim.
     const roomNote = planArenaInstall({

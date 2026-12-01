@@ -547,6 +547,9 @@ export const ENEMY_TYPES = [
     // normalized-arc convention as resolveDirectionalArmor (+X local is the nose). Zero bounty and
     // no loot stay exactly as authored below.
     prowSurface: { arcDeg: 150, material: 'plate' },
+    // SWARM-BOSSES-1 — the other half of "it cannot copy a rock": a thrown body's collision
+    // damage lands three times as hard on the Foreman. `swarmBossTricks` stamps the live hull;
+    // src/combat/damage.js reads the stamp (optional, so every other body is byte-identical).
     // Surface identity of the hull itself, so a physics-issued receipt at this body carries the
     // authored material instead of the shapeless default. Fail-closed elsewhere: an entity without
     // this stamp still resolves the verdict, but the kernel refuses the bank on a non-reflective
@@ -611,6 +614,37 @@ export const ENEMY_TYPES = [
     counterHint: 'The crown sheds the whole front half. Cross its committed pass and shoot the stern, or bank a shot off the room plate into the exposed back.',
     behavior: 'finale committed ram under the furnace crown; wider mirror plate, sustained furnace beam and the room\'s own system',
     bountyCr: 0, shipClass: 'gunship',
+    loot: null,
+  },
+  // SWARM-BOSSES-1 — the Pit's round-25 champion. The Anvil is the one boss that is not a
+  // flight problem: a 2,400 t emplacement gun on the screen-wall floor. It carries no shield,
+  // no dodge and no committed pass; its score (capital-boss/anvil.js) is all stationary
+  // sectors. The authored answer lives in two optional data stamps the trick system applies:
+  // `data.weaponDamageMult` (guns land at 8 %) and thrown-body momentum damage scaled by the
+  // body's own mass and closing speed. Zero pay and no loot, like every survival champion.
+  {
+    id: 'the_anvil', name: 'The Anvil', kind: 'Anvil', shipId: 'ship_leviathan',
+    silhouette: 'dreadnought_enemy', factionId: 'faction_reach',
+    aiArchetype: 'miniboss_capital', levelRange: [8, 12],
+    combatDoctrineId: 'capital_broadside',
+    hull: 1200, armor: 0, armorFlat: 0, shield: 0, shieldRegen: 0,
+    cap: 280, capRegen: 24,
+    // Enough drive to be walked in through the gate; the score holds it at brake from the
+    // first act, and 2,400 t does the rest of the "will not move" work.
+    maxSpeed: 60, accel: 14, turnRate: 0.4, collisionRadius: 38, mass: 2400,
+    weapons: [
+      { id: 'wpn_autocannon_m', count: 3, turret: true },
+      { id: 'wpn_flak_turret_s', count: 2, turret: true },
+    ],
+    aiDoctrine: { defaultActivity: 'reposition', roe: 'weapons_free', preferredRange: 220, leashRadius: 2600 },
+    physicalClass: 'terrain',
+    telegraph: {
+      bark: 'warn', cue: 'engine_flare',
+      line: 'The Anvil is a floor gun. Guns barely scratch it — everything loose in the room is the weapon.',
+    },
+    counterHint: 'Throw the room into it: a rock, a container, an enemy, a torn plate. Momentum is the damage.',
+    behavior: 'stationary 2,400 t emplacement; 8 % gun response, momentum-scaled thrown-body damage',
+    bountyCr: 0, shipClass: 'capital',
     loot: null,
   },
   // SWARM-07 B3 — the Brood champions (SWARM_EXPANSION §4 B3). Both are REAL combat entities:

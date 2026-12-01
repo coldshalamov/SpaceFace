@@ -487,20 +487,26 @@ export const SWARM_BOSS_ROTATION = Object.freeze([
   {
     id: 'corsair_wing',
     label: 'Corsair Wing',
-    line: 'Five raider aces, flying as one. One bank catches the wing.',
+    line: 'Five raider aces, flying as one. Break the formation, not the hulls.',
     room: 'wing_bank',
-    trickId: 'phase-jammer',
+    // SWARM-BOSSES-1 — the wing's trick is the formation itself (one squad id, one shared
+    // aim, 60 WU spacing), owned by src/systems/swarmBossTricks.js. It is not a hunter trick:
+    // the old phase-jammer only fired missiles, which is the one thing the trick is not about.
     packages: [{ enemyId: 'corsair_raider', count: 5, role: 'elite', sameGate: true }],
   },
   {
     id: 'the_anvil',
     label: 'The Anvil',
-    line: 'Shove the screen. The brawlers are what it was covering.',
+    line: 'Guns are noise. Put the room into it.',
     room: 'screen_wall',
-    trickId: 'shield-turtle',
-    packages: [
-      { enemyId: 'pd_screen_escort', count: 2, role: 'support', gateBias: 'near' },
-      { enemyId: 'bruiser_brawler', count: 2, role: 'anchor', gateBias: 'far', distance: 240 },
+    // SWARM-BOSSES-1 — a capital row now: the Anvil is one stationary hull (the_anvil) under
+    // its own score, with two attendants that are themselves ammunition. Guns are authored
+    // at 8 % and thrown momentum is the answer (src/data/swarmBossTricks.js).
+    enemyId: 'the_anvil',
+    scoreId: 'capital_boss_anvil',
+    escort: [
+      { enemyId: 'pd_screen_escort', count: 1, role: 'support', sameGate: true },
+      { enemyId: 'bruiser_brawler', count: 1, role: 'anchor', sameGate: true },
     ],
   },
   {
@@ -585,10 +591,13 @@ export const SWARM_BOSS_ROTATION = Object.freeze([
   {
     id: 'yardmaster',
     label: 'The Yardmaster',
-    line: 'A ball of accreted wreck is rolling. Every piece of it is ammunition — the magnet core is the last tear.',
+    line: 'A crane on rails, and every box on the lane is its hand. Take a container to it at speed.',
     room: 'wreck_magnet',
     enemyId: 'yardmaster',
-    scoreId: 'capital_boss_yardmaster',
+    // SWARM-BOSSES-1 — the Pit round's Yardmaster is the gantry, not the Ashfall magnet-ball.
+    // `capital_boss_yardmaster` remains the WARDEN colossus for its own encounters; this score
+    // is the crane that owns the lanes and can only be derailed by its own freight.
+    scoreId: 'capital_boss_crane',
   },
   {
     id: 'adjudicator_44c',

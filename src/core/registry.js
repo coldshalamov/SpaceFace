@@ -21,6 +21,7 @@ import { swarmChain } from '../systems/swarmChain.js';
 import { swarmJuice } from '../systems/swarmJuice.js';
 import { swarmElites } from '../systems/swarmElites.js';
 import { swarmCourseTwists } from '../systems/swarmCourseTwists.js';
+import { swarmBossTricks } from '../systems/swarmBossTricks.js';
 import { survivalRewards } from '../systems/survivalRewards.js';
 import { survivalHud } from '../ui/survivalHud.js';                 // Crucible run readout (DOM-guarded)
 import { swarmJuiceHud } from '../ui/swarmJuiceHud.js';             // Swarm arcade juice layer (DOM-guarded)
@@ -376,6 +377,7 @@ function buildRegistrySystemLookup(aiSlot, flightSlot) {
     ['swarmJuice', swarmJuice],
     ['swarmElites', swarmElites],
     ['swarmCourseTwists', swarmCourseTwists],
+    ['swarmBossTricks', swarmBossTricks],
     ['survivalRun', survivalRun],
     ['voiceArbiter', voiceArbiter],
     ['input', input],

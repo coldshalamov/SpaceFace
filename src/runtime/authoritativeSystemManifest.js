@@ -38,6 +38,9 @@ export const PRODUCTION_INIT_ORDER = Object.freeze([
   // Packet 09 (Three Capitals): the score system validates helpers.routeCombatDamage /
   // getCombatCapabilities at init, so it initialises after the combat kernel installs them.
   'capitalBossEncounters',
+  // SWARM-BOSSES-1: the five late champions' trick state. It reads the combat damage route
+  // and the capital fight record, so it initialises after both owners exist.
+  'swarmBossTricks',
   // memorialThief is a uniqueWrecks sub-object (no id, no clock). Do not add it here.
   'uniqueWrecks', 'titles', 'wingMorale', 'tetherGameplay', 'surrenderRecovery', 'shipjack', 'custodyConsequences',
   'mercyService', 'wreckCourt', 'masslineTelemetry', 'masslineThreats', 'masslineImpacts', 'masslineSnares', 'masslineThrow',
@@ -195,7 +198,7 @@ export const PRODUCTION_UPDATE_ORDER = Object.freeze([
   // receipt. Immediately before survivalRun so a wave cleared this tick advances the phase this tick.
   // survivalRun: Survival phase machine. After combat/world/spawn/scenario receipts this tick
   // (wave-cleared arrives as an explicit event, never an entity count); before heat/HUD/presentation.
-  'swarmArena', 'survivalWave', 'swarmCourseTwists', 'survivalRun',
+  'swarmArena', 'survivalWave', 'swarmCourseTwists', 'swarmBossTricks', 'survivalRun',
   // swarmChain: the kill chain. It ticks only to notice a lapse, and it reads the phase
   // survivalRun has already settled this tick.
   // killcamRecorder: the instant kill-cam tape (DEMO_READINESS §4). A read-only pose
@@ -312,6 +315,7 @@ export const SYSTEM_CAPABILITIES = Object.freeze({
   swarmChain: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'run' }),
   swarmJuice: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'run' }),
   swarmElites: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'run' }),
+  swarmBossTricks: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'run' }),
   swarmJuiceHud: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
   killcamRecorder: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'run' }),
   massSeedHud: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
@@ -686,6 +690,9 @@ export const TABLE_CLOCK_IDS = Object.freeze([
   // swarmCourseTwists: rider releases, theft touches and yardmaster reversals all read the
   // same settled tick the wave and the freight owner already ran.
   'swarmCourseTwists',
+  // swarmBossTricks: the late champions' trick clocks (wing break, crane stagger, Anvil
+  // contact pay, Regent drag/crack) read the same settled tick the wave and the score ran.
+  'swarmBossTricks',
   // swarmDrops: effect timers and the turret fire on the 60 Hz step.
   'swarmDrops',
   // Fleet movement owner, world bounds/sector authority, WANTED-heat single writer.
@@ -865,6 +872,7 @@ export const SYSTEM_MODE_DECLARATIONS = Object.freeze({
   swarmElites: MODE_SCOPE_SWARM_ONLY,
   swarmDrops: MODE_SCOPE_SWARM_ONLY,
   swarmCourseTwists: MODE_SCOPE_SWARM_ONLY,
+  swarmBossTricks: MODE_SCOPE_SWARM_ONLY,
 
   // Flight & Swarm Combat systems (active when piloting or fighting, inactive when docked)
   autoTargetAssist: MODE_SCOPE_COMBAT_FLIGHT,
@@ -1131,6 +1139,7 @@ const STRICT_EVENT_MODE_SCOPES = Object.freeze({
   swarmJuice: EVENT_SCOPE_SWARM_SET,
   swarmElites: EVENT_SCOPE_SWARM_SET,
   swarmCourseTwists: EVENT_SCOPE_SWARM_SET,
+  swarmBossTricks: EVENT_SCOPE_SWARM_SET,
   survivalRun: EVENT_SCOPE_SWARM_SET,
   killcamRecorder: EVENT_SCOPE_SWARM_SET,
 

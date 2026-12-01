@@ -19,6 +19,12 @@ import { FURNACE_MAW } from './capital-boss/furnace-maw.js';
 import { YARDMASTER } from './capital-boss/yardmaster.js';
 import { ADJUDICATOR_44C } from './capital-boss/adjudicator-44c.js';
 import { HIVE_HULK } from './capital-boss/hive-hulk.js';
+// SWARM-BOSSES-1: the Pit's round-20 crane and round-25 Anvil are their own authored scores.
+// The Ashfall Yardmaster (capital_boss_yardmaster) stays the WARDEN colossus it always was; the
+// crane is a gantry that owns the freight lane, and the Anvil is the stationary gun that asks
+// for the room instead of a bigger gun.
+import { ANVIL } from './capital-boss/anvil.js';
+import { YARDMASTER_CRANE } from './capital-boss/crane.js';
 export { SUBSYSTEM_ROLES as CAPITAL_BOSS_SUBSYSTEM_ROLES } from './capital-boss/shared.js';
 export const CAPITAL_BOSS_ENCOUNTER_ID = 'capital_boss_hulk';
 export const CAPITAL_BOSS_TOLLMAN_ENCOUNTER_ID = 'capital_boss_tollman';
@@ -39,6 +45,8 @@ export const CAPITAL_BOSS_FURNACE_MAW_ENCOUNTER_ID = 'capital_boss_furnace_maw';
 export const CAPITAL_BOSS_YARDMASTER_ENCOUNTER_ID = 'capital_boss_yardmaster';
 export const CAPITAL_BOSS_ADJUDICATOR_ENCOUNTER_ID = 'capital_boss_adjudicator';
 export const CAPITAL_BOSS_HIVE_HULK_ENCOUNTER_ID = 'capital_boss_hive_hulk';
+export const CAPITAL_BOSS_ANVIL_ENCOUNTER_ID = 'capital_boss_anvil';
+export const CAPITAL_BOSS_CRANE_ENCOUNTER_ID = 'capital_boss_crane';
 export const CAPITAL_BOSS_ENCOUNTER = IRON_MAW;
 export const CAPITAL_BOSS_TOLLMAN_ENCOUNTER = TOLLMAN;
 export const CAPITAL_BOSS_ALA_ENCOUNTER = ALA;
@@ -52,6 +60,8 @@ export const CAPITAL_BOSS_FURNACE_MAW_ENCOUNTER = FURNACE_MAW;
 export const CAPITAL_BOSS_YARDMASTER_ENCOUNTER = YARDMASTER;
 export const CAPITAL_BOSS_ADJUDICATOR_ENCOUNTER = ADJUDICATOR_44C;
 export const CAPITAL_BOSS_HIVE_HULK_ENCOUNTER = HIVE_HULK;
+export const CAPITAL_BOSS_ANVIL_ENCOUNTER = ANVIL;
+export const CAPITAL_BOSS_CRANE_ENCOUNTER = YARDMASTER_CRANE;
 export const CAPITAL_BOSS_ENCOUNTERS = Object.freeze({
   [IRON_KRAKEN_HEAVY.id]: IRON_KRAKEN_HEAVY,
   [IRON_KRAKEN_COLOSSUS.id]: IRON_KRAKEN_COLOSSUS,
@@ -62,6 +72,7 @@ export const CAPITAL_BOSS_ENCOUNTERS = Object.freeze({
   [NEST_CARRIER.id]: NEST_CARRIER, [CASKET_WORM.id]: CASKET_WORM,
   [FURNACE_MAW.id]: FURNACE_MAW, [YARDMASTER.id]: YARDMASTER,
   [ADJUDICATOR_44C.id]: ADJUDICATOR_44C, [HIVE_HULK.id]: HIVE_HULK,
+  [ANVIL.id]: ANVIL, [YARDMASTER_CRANE.id]: YARDMASTER_CRANE,
 });
 // Preserve the old fallback for existing callers. New starts use requireCapitalBossEncounter.
 export function capitalBossEncounter(id = CAPITAL_BOSS_ENCOUNTER_ID) {

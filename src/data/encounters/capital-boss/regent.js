@@ -1,4 +1,4 @@
-import { freezeDeep, hullActor, ballast, sector, lane, packet, beat, score,
+import { freezeDeep, hullActor, ballast, sector, lane, ring, packet, beat, score,
   wingMember, THROW_WINDOW, SUBSYSTEM_ROLES } from './shared.js';
 
 // FB-024 — the Crucible's third champion is the authored Forge Regent fight. The crown is the
@@ -41,20 +41,20 @@ export const REGENT = freezeDeep({
       { id: 'the_crown', title: 'I · THE CROWN', callout: 'LEAVE THE BEARING', enter: { hullAtMost: 1.01 },
         bark: 'FORGE REGENT: Furnace to the fore. Stand in it.',
         doctrine: 'capital_broadside', opening: ['crown_check'],
-        pattern: ['furnace_beam', 'crown_check', 'rim_check'],
-        physicalStory: 'The furnace beam sustains on one bearing — a longer active burn that cannot re-aim once the crown locks. The rim check sweeps the edges it cannot face.' },
+        pattern: ['furnace_beam', 'crown_check', 'rim_check', 'feed_pull'],
+        physicalStory: 'The furnace beam sustains on one bearing — a longer active burn that cannot re-aim once the crown locks. The rim check sweeps the edges it cannot face; the intake drags the room toward the mouth it is guarding. Keep the loose bodies off the belt or feed them in where they hurt.' },
       { id: 'the_banked_turn', title: 'II · THE BANKED TURN', callout: 'WORK ITS STERN',
         enter: { hullAtMost: 0.66, anyDisabled: ['subsystem_drive'] },
         bark: 'FORGE REGENT: Drive limps. The plate banks the turn for it.',
         disabledBarks: { subsystem_drive: 'FORGE REGENT: The drive is out. The crown still asks.' }, doctrine: 'capital_broadside',
-        opening: [], pattern: ['crossing_beam', 'furnace_beam', 'rim_check'],
-        physicalStory: 'A hurt drive widens every pass; the crossing beam covers the swept stern while the furnace burn is the honest opening.' },
+        opening: [], pattern: ['slag_sweep', 'crossing_beam', 'furnace_beam', 'slag_sweep', 'rim_check'],
+        physicalStory: 'Stage two feeds the furnace back into the room: slag lanes pour across the floor on the crown\'s tell while the crossing beam sweeps the stern.' },
       { id: 'the_last_furnace', title: 'III · THE LAST FURNACE', callout: 'SPEND THE PLATE',
-        enter: { hullAtMost: 0.30, anyDisabled: ['subsystem_power'] },
+        enter: { hullAtMost: 0.33, anyDisabled: ['subsystem_power'] },
         bark: 'FORGE REGENT: One fire left. Stand in its way.',
         disabledBarks: { subsystem_power: 'FORGE REGENT: The furnace is dark. The crown still weighs.' }, doctrine: 'capital_broadside',
-        opening: [], pattern: ['last_beam', 'crossing_beam', 'furnace_beam'],
-        physicalStory: 'The last burn is the longest window on the hull: it fires slow, coasts long, and leaves the whole stern open while it recovers.' },
+        opening: [], pattern: ['furnace_burst', 'last_beam', 'crossing_beam', 'furnace_burst'],
+        physicalStory: 'Stage three comes out itself: furnace bursts walk the floor on a ring, and the crown overheats on a fixed clock — the four-second crack is the only honest weak spot.' },
     ],
     beats: [
       beat({ id: 'crown_check', title: 'CROWN CHECK', cue: 'maw.rangefinder',
@@ -82,6 +82,31 @@ export const REGENT = freezeDeep({
         shapes: [lane(0, 22, 560, 34, 0, 'target')], packet: packet({ thermal: 28 }),
         expose: THROW_WINDOW,
         counter: 'The final burn commits longest and recovers longest. The room is full of plate — spend it.' }),
+      // SWARM-BOSSES-1 — stage one's intake. A cone toward the furnace mouth, not a chase:
+      // the trick system drags loose bodies in on the same clock this beat telegraphs.
+      beat({ id: 'feed_pull', title: 'FEED THE MOUTH', cue: 'maw.stern',
+        requires: ['power'], trackTicks: 0, tellTicks: 132, activeTicks: 24, recoverTicks: 174,
+        motion: { forward: 0.2, brake: false },
+        shapes: [sector(0, 0.62, 40, 300, 'target')], packet: packet({ thermal: 12 }),
+        counter: 'The intake cone pulls the room toward the mouth. Cross it, or feed it something that hurts.' }),
+      // Stage two — slag lanes across the floor. Four lane halves paint two full lines
+      // through the crown's own axis; the floor warning is the existing capital telegraph.
+      beat({ id: 'slag_sweep', title: 'SLAG LANES', cue: 'maw.crossing',
+        requires: ['weapon'], trackTicks: 0, tellTicks: 150, activeTicks: 26, recoverTicks: 180,
+        motion: { forward: 0.15, brake: false },
+        shapes: [
+          lane(0, 0, 620, 48, 92, 'hull'), lane(Math.PI, 0, 620, 48, -92, 'hull'),
+          lane(0, 0, 620, 48, -92, 'hull'), lane(Math.PI, 0, 620, 48, 92, 'hull'),
+        ],
+        packet: packet({ thermal: 18 }), expose: THROW_WINDOW,
+        counter: 'Two slag lanes pour down the crown axis. Step between them; the pour cannot turn.' }),
+      // Stage three — the furnace comes out. A ring burst walks the floor from the mouth.
+      beat({ id: 'furnace_burst', title: 'FURNACE BURST', cue: 'maw.keel',
+        requires: ['power'], trackTicks: 0, tellTicks: 156, activeTicks: 28, recoverTicks: 190,
+        motion: { forward: 0.4, brake: false },
+        shapes: [ring(72, 320)], packet: packet({ thermal: 22, kinetic: 6 }),
+        expose: THROW_WINDOW,
+        counter: 'The furnace empties itself in a ring. The eye is safe; the rim is safe; the band is the fire.' }),
     ],
   }),
 });
