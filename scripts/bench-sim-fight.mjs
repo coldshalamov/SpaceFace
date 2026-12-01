@@ -19,6 +19,7 @@
 //        [--emit-result]        arm-run output for the --ab parent: no banner, result JSON last line
 //        [--arena=<id>]         Swarm arena (default the Foundry, helios_core); e.g. cryo_drift for a space room
 //        [--floor-stats]        FLOOR-GRAVITY-1: floor bodies, sleep, lowest/highest, escapes, landings, kills by cause
+//        [--pay]                every paid kill's cause phrase and experience per kill (room kills pay 2.5x)
 //        [--tail]               whole-run per-system tails (implies --profile). The profile table's p50/p95 come
 //                               from a 256-tick ring (the last ~4 s of the arm); --tail keeps every measured tick
 //                               for physics/AI/fields, counts GC pauses, and counts physics-ONLY spikes (physics
@@ -61,6 +62,7 @@ const EMIT_RESULT = argv['emit-result'] === true;
 const LABEL = typeof argv.label === 'string' ? argv.label : SCENE;
 const ARENA = typeof argv.arena === 'string' ? argv.arena : null;
 const FLOOR_STATS = argv['floor-stats'] === true;
+const PAY = argv.pay === true;
 const OUTPUT = typeof argv.out === 'string' ? resolve(ROOT, argv.out)
   : join(ROOT, '.devshots/sim-bench', `${SCENE}${AB ? '-ab' : ''}.json`);
 const TOP = Number(argv.top || 34);
@@ -343,6 +345,28 @@ function createFloorCreepMeter(host, state) {
   };
 }
 
+/**
+ * FLOOR-GRAVITY-1 (--pay): every paid kill's cause phrase and experience. A room kill (thrown
+ * mass, the arena's walls, a ram, a chain blast...) pays 2.5x a gun kill (survivalRewards.js), so
+ * experience per kill by phrase shows the room pay holding.
+ */
+function createPayTally(bus) {
+  const kills = Object.create(null);
+  const xp = Object.create(null);
+  bus.on('run:awardRequested', (a) => {
+    if (!a || a.reason !== 'kill') return;
+    const phrase = a.causePhrase || '(none)';
+    kills[phrase] = (kills[phrase] || 0) + 1;
+    xp[phrase] = (xp[phrase] || 0) + (a.xp || 0);
+  });
+  return {
+    report() {
+      return Object.fromEntries(Object.keys(kills).sort((x, y) => kills[y] - kills[x])
+        .map((k) => [k, { kills: kills[k], xpPerKill: r2(xp[k] / kills[k]) }]));
+    },
+  };
+}
+
 async function runArm(label, flags) {
   const { adaptiveCombatPace, ...simFlags } = flags;
   setSimCoreFlags(simFlags);
@@ -401,6 +425,7 @@ async function runArm(label, flags) {
     };
     if (!TAPE) await send(0, key('keydown', 'KeyW'), { kind: 'domEvent', d: { type: 'mousedown', button: 0 } });
     const powers = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];
+    const payTally = PAY ? createPayTally(lane.host.bus) : null;
     const times = [];
     // Process CPU per step beside wall time: on a machine shared with other agents a step's wall
     // time swings with their load, its CPU time much less.
@@ -651,6 +676,10 @@ async function runArm(label, flags) {
         kinds.set(k, (kinds.get(k) || 0) + 1);
       }
       out.census = [...kinds.entries()].sort((x, y) => y[1] - x[1]).slice(0, 14);
+      if (payTally) {
+        out.pay = payTally.report();
+        console.log('PAY ' + JSON.stringify(out.pay));
+      }
       if (floor) {
         const fr = floor.asleepFrac;
         out.floor = { ...floor, asleepFrac: undefined, asleepMean: fr.length ? r2(fr.reduce((a, b) => a + b, 0) / fr.length) : 0,
@@ -727,6 +756,7 @@ if (AB) {
     if (PROFILE) args.push('--profile');
     if (TAIL) args.push('--tail');
     if (FLOOR_STATS) args.push('--floor-stats');
+    if (PAY) args.push('--pay');
     const offs = on ? OFF : [...OFF, ...AB];
     if (offs.length) args.push(`--off=${offs.join(',')}`);
     if (on) args.push(`--on=${AB.join(',')}`);
@@ -773,6 +803,7 @@ if (AB) {
       const on = med(results.filter((x) => x.label === 'ON').map(pick).filter((v) => v != null));
       if (off && on) console.log(`  ${(group + '.' + key).padEnd(16)} OFF ${off}  ON ${on}  (${r2((on - off) / off * 100)} %)`);
     }
+    if (PAY) for (const res of results) console.log(`  ${res.label} arm pay: ${JSON.stringify(res.pay)}${res.hash ? ' hash ' + res.hash : ''}`);
     if (TAIL) {
       console.log('whole-run tails (every measured tick; median of arms):');
       const pickTail = (x, path) => path.reduce((o, k) => (o == null ? o : o[k]), x.tail);
