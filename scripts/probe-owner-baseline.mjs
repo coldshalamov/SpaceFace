@@ -985,9 +985,12 @@ try {
         const { SWARM_RULESET } = await import('/src/data/swarmMode.js');
         const start = swarmStartAtRound(String(round));
         const arenaId = L.CRUCIBLE_ARENA_ID;
+        const openingGun = hullId ? (L.swarmOpeningGuns(hullId).find((gun) => gun.defId === L.SWARM_DEFAULT_GUN_ID) || L.swarmOpeningGuns(hullId)[0] || null) : null;
         const setup = hullId
-          ? L.crucibleHullSetupFor({ hullId, seed: swarmArcadeSeedFor(arenaId) || L.freshSeed(), arenaId, ruleset: SWARM_RULESET, startWave: start.startWave })
+          ? L.crucibleHullSetupFor({ hullId, seed: swarmArcadeSeedFor(arenaId) || L.freshSeed(), arenaId, ruleset: SWARM_RULESET, startWave: start.startWave,
+            loadout: openingGun ? [{ slotIndex: openingGun.slotIndex, defId: openingGun.defId }] : [] })
           : L.crucibleSetupFor({ starterId: L.CRUCIBLE_DEFAULT_STARTER_ID, seed: swarmArcadeSeedFor(arenaId) || L.freshSeed(), arenaId, ruleset: SWARM_RULESET, startWave: start.startWave });
+        if (hullId && setup.ok) setup.value.openArmoryBeforeRound1 = false;
         if (!setup.ok) return { ok: false, issues: (setup.issues || []).map((x) => x.message) };
         const access = window.SF.state.settings && window.SF.state.settings.accessibility; if (access) access.firstLightOffered = true;
         L.requestCrucibleRun(window.SF.bus, setup, SWARM_RULESET);
