@@ -39,7 +39,7 @@ test('the comparing doors keep the raw readings and add only a presentation valu
   }
 });
 
-test('each of the six traits gets the trio’s own 2–9 band, and a shared trait stays level', () => {
+test('each of the six traits gets the trio’s own 2–9 band; Muscle is ram authority', () => {
   const views = ADVENTURE_SHEETS.map((sheet) => shipSheetComparedWith(sheet, ADVENTURE_SHEETS));
   for (const id of views[0].stats.map((stat) => stat.id)) {
     const rows = views.map((view) => view.stats.find((stat) => stat.id === id));
@@ -72,8 +72,12 @@ test('each of the six traits gets the trio’s own 2–9 band, and a shared trai
   const hitchToughness = hitch.stats.find((stat) => stat.id === 'toughness').value;
   assert.ok(hitchToughness > COMPARISON_SCALE.min && hitchToughness < COMPARISON_SCALE.max,
     'the Balanced hull is the middle of the trio');
-  // Adventure's Muscle is within a point across the trio; that is not a shape.
-  assert.ok(views.every((view) => view.stats.find((stat) => stat.id === 'muscle').level));
+  // SHIP-TRIAD-1 (a5135a5cf1) redefined Muscle as ram authority (mass × dash momentum), so
+  // the trio is now distinct on this axis too: Light < Balanced < Juggernaut. This replaces the
+  // old assumption that Adventure's Muscle was flat across the trio.
+  const muscle = (view) => view.stats.find((stat) => stat.id === 'muscle').absoluteTenths;
+  assert.ok(muscle(wasp) < muscle(hitch) && muscle(hitch) < muscle(mule),
+    'Muscle is ram authority: Light < Balanced < Juggernaut');
 });
 
 test('a higher raw reading never draws a lower bar', () => {
@@ -111,9 +115,18 @@ test('a trait the offered ships are close on draws level instead of inventing a 
 
 test('the rendered sheet prints the comparison caption and the strength line under the bars', () => {
   const sheet = ADVENTURE_SHEETS[0];
-  const view = shipSheetComparedWith(sheet, ADVENTURE_SHEETS);
+  // SHIP-TRIAD-1 made every Adventure trait distinct across the trio, so a fully level trait
+  // no longer occurs on the shipped set. Build the flat case explicitly to keep the "level"
+  // rendering under test: the same three hulls with one shared Muscle reading.
+  const flatSheets = ADVENTURE_SHEETS.map((entry) => ({
+    ...entry,
+    stats: entry.stats.map((stat) => (stat.id === 'muscle'
+      ? { ...stat, tenths: 50, value: 5 }
+      : stat)),
+  }));
+  const view = shipSheetComparedWith(flatSheets[0], flatSheets);
   const summary = NEW_GAME_STARTERS[0].summary;
-  const html = shipSheetHtml(sheet, { compact: true, comparison: ADVENTURE_SHEETS, verdict: summary });
+  const html = shipSheetHtml(flatSheets[0], { compact: true, comparison: flatSheets, verdict: summary });
   assert.match(html, /data-sfs-compared="1"/);
   assert.match(html, /Compared with the other two\./);
   assert.match(html, new RegExp(summary.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
@@ -122,7 +135,7 @@ test('the rendered sheet prints the comparison caption and the strength line und
   assert.match(html, new RegExp(`data-sfs-stat="${changed.id}"[^>]*>[\\s\\S]*?<span class="sfs__num">${changed.value}</span>`),
     `${changed.id} prints the comparison value`);
   const level = view.stats.find((stat) => stat.level);
-  assert.ok(level, 'the Adventure trio shares a trait');
+  assert.ok(level, 'a shared trait draws level');
   assert.match(html, new RegExp(`data-sfs-stat="${level.id}"[^>]*data-sfs-level="1"`),
     `${level.id} is marked level`);
   assert.match(html, new RegExp(`data-sfs-stat="${level.id}"[^>]*>[\\s\\S]*?<span class="sfs__num is-word">level</span>`),
