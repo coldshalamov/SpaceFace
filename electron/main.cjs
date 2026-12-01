@@ -87,12 +87,15 @@ const sourceOverlayManifest = launchConfig.isolatedEvidence
   : null;
 // Player-build route (PLAYER-BUILD-1): an unpackaged Electron shell can serve the lean
 // player bundle in build/web exactly like a packaged install, without a full
-// electron-builder package. SPACEFACE_WEB_ROOT is explicit-only and honored only on a
-// normal launch (never isolated evidence, never packaged); it must contain index.html.
+// electron-builder package. SPACEFACE_WEB_ROOT is explicit-only and honored on a normal
+// launch (never packaged). Isolated evidence normally ignores it so a baseline cannot be
+// contaminated by accident; the runtime-comparison probe must additionally opt in with
+// SPACEFACE_EVIDENCE_PLAYER_WEB_ROOT=1. The root must contain index.html.
 const playerWebRoot = (() => {
-  if (app.isPackaged || launchConfig.isolatedEvidence) return null;
+  if (app.isPackaged) return null;
   const override = String(process.env.SPACEFACE_WEB_ROOT || '').trim();
   if (!override) return null;
+  if (launchConfig.isolatedEvidence && (process.env.SPACEFACE_EVIDENCE_PLAYER_WEB_ROOT !== '1' || sourceOverlayManifest)) return null;
   return path.resolve(override);
 })();
 const migratePlayerStore = process.env.SPACEFACE_MIGRATE_PLAYER_STORE === '1';

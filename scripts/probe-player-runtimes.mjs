@@ -4,8 +4,8 @@
 // three runtimes on this laptop, one at a time, quiet machine:
 //
 //   electron  unpackaged Electron shell, SPACEFACE_WEB_ROOT=build/web (player route)
-//   chrome    installed Chrome (playwright channel 'chrome') + player Chromium switches
-//   edge      installed Edge (playwright channel 'msedge') + same switches
+//   chrome    installed Chrome in real --app mode + player Chromium switches
+//   edge      installed Edge in real --app mode + same switches
 //
 // Reports frame p50/p95, >50 ms frames per minute, title load time, JS heap, and the
 // WebGL renderer string actually used (SwiftShader vs the GPU, so software numbers
@@ -272,7 +272,12 @@ async function sampleScene(page, seconds, url, alreadyLoaded = false, timingStar
     } catch { return 'unknown'; }
   });
   const heapMB = await page.evaluate(() => (performance.memory ? performance.memory.usedJSHeapSize / 1048576 : null));
-  return { loadMs, launchMs, frames, renderer, heapMB };
+  const viewport = await page.evaluate(() => ({
+    width: globalThis.innerWidth,
+    height: globalThis.innerHeight,
+    pixelRatio: globalThis.devicePixelRatio,
+  }));
+  return { loadMs, launchMs, frames, renderer, heapMB, viewport };
 }
 
 function summarizeFrames(frames, seconds) {
@@ -317,7 +322,16 @@ if (WANT('electron')) { try {
   console.log('[measure] electron: launching…');
   const launch = createIsolatedElectronLaunch({
     root: ROOT,
-    baseEnv: { ...process.env, SPACEFACE_WEB_ROOT: path.join(ROOT, 'build', 'web'), NODE_ENV: 'production' },
+    baseEnv: {
+      ...process.env,
+      SPACEFACE_WEB_ROOT: path.join(ROOT, 'build', 'web'),
+      // Isolated evidence otherwise ignores SPACEFACE_WEB_ROOT so a source baseline cannot
+      // be contaminated by accident. This probe's whole subject is the player bundle, and
+      // the content-size pin gives Electron the same viewport the browser windows target.
+      SPACEFACE_EVIDENCE_PLAYER_WEB_ROOT: '1',
+      SPACEFACE_EVIDENCE_CONTENT_SIZE: '1536x864',
+      NODE_ENV: 'production',
+    },
   });
   const electronNavStart = Date.now();
   const app = await pw._electron.launch(launch.options);

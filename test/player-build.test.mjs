@@ -29,9 +29,13 @@ test('runtime comparison measures presented WebGL frames rather than raw rAF cad
 
 test('runtime comparison uses installed browsers in app mode and comparable cold-start timing', () => {
   const probe = readFileSync('scripts/probe-player-runtimes.mjs', 'utf8');
+  const electronMain = readFileSync('electron/main.cjs', 'utf8');
   assert.match(probe, /--app=\$\{url\}/);
   assert.match(probe, /connectOverCDP/);
   assert.match(probe, /launchMs/);
+  assert.match(probe, /SPACEFACE_EVIDENCE_PLAYER_WEB_ROOT/);
+  assert.match(probe, /SPACEFACE_EVIDENCE_CONTENT_SIZE: '1536x864'/);
+  assert.match(electronMain, /SPACEFACE_EVIDENCE_PLAYER_WEB_ROOT/);
 });
 
 test('player bundle strips boot-timeline probe writers and makes module boot marks inert', () => {
