@@ -112,7 +112,7 @@ test('recovery final view copies never dispatch owner container iteration or pub
  finally {delete records[Symbol.iterator];delete owners[Symbol.iterator];delete dynamic[Symbol.iterator];delete records.set;delete owners.set;delete owners.delete;delete dynamic.delete;f.close();}
 });
 test('a view preparation callback changing source cannot reach the next native retirement',async()=>{
- const f=await quarantined(),{owner,frame,rec}=f,pool=owner._ghostProjectilePool,values=pool.values;let fired=false;
+ const f=await quarantined(),{owner,frame,rec}=f,pool=owner._retiredBodyPool,values=pool.values;let fired=false;
  pool.values=function(){if(!fired){fired=true;frame.hull=0;}return values.call(this);};
  try {assert.equal(owner.recoverOrchardFrame(),false);assert.equal(fired,true);assert.equal(owner.world.bodies.len(),2);assert.equal(rec.body.numColliders(),31);assert.equal(owner.orchardAuthorityAvailable(),false);}
  finally{delete pool.values;f.close();}
