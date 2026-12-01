@@ -136,6 +136,8 @@ function withDom(run) {
 test('an identical kill line folds into one card with a count', () => {
   const h = withDom(undefined);
   try {
+    assert.equal(globalThis.document.body.dataset.sfToastOwner, '1',
+      'the receipt owner is published before any card pushes');
     h.emit('You smashed the Hull Debris into the wall');
     assert.equal(h.dom.cards().length, 1, 'first kill mounts');
     assert.equal(h.killCountBadge(), null, 'a single kill carries no count');
