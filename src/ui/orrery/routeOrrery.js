@@ -176,7 +176,7 @@ let pathSeq = 0;
  * @param {HTMLElement} host a block the instrument fills
  * @param {{ maxRings?: number }} [opts]
  */
-export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = 'foot', onLayout = null, pulse: ownPulse = true } = {}) {
+export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = 'foot', onLayout = null, pulse: ownPulse = true, instant = false } = {}) {
   const doc = host && host.ownerDocument ? host.ownerDocument : globalThis.document;
   const inert = { el: host, set() {}, relayout() {}, active: () => false, dispose() {} };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
@@ -248,7 +248,9 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     drawnKey = key;
     on = true;
     host.classList.remove('is-off');
-    const arriveNow = !reducedMotion();
+    // A dossier repaint after Accept is not an arrival: its route is already the selected job's,
+    // so the labels are painted finished instead of fading from empty for a frame or two.
+    const arriveNow = !instant && !reducedMotion();
     const fade = (node, delay) => {
       if (!arriveNow) return node;
       node.classList.add('orr-route__fade');

@@ -1338,7 +1338,10 @@ export function createContractsScreen(ctx) {
     dossier.appendChild(routeHost);
     // pulse:false: the tab's one ambient pulse rides the combined key-to-berth path in layTether,
     // not a second loop on the beam
-    routeInstrument = createRouteOrrery(routeHost, { caption: 'tether', pulse: false, onLayout: (g) => layTether(dossier, routeHost, g) });
+    routeInstrument = createRouteOrrery(routeHost, {
+      caption: 'tether', pulse: false, instant: !animate,
+      onLayout: (g) => layTether(dossier, routeHost, g),
+    });
     routeInstrument.set({
       origin: originSectorId(state),
       originName: (ctx.station && ctx.station.name) || 'This station',
