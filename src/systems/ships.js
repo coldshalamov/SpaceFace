@@ -1345,8 +1345,14 @@ function buildDerivedPropulsion(shipDef, flightClass, totalMass, engine, equippe
   const mult = engineMods(engine).travelCeilingMult;
   const hullShape = hullDriveShapeScales(shipDef);
   const shaped = { ...base };
-  scaleProfileKeys(shaped, base, HULL_SPEED_PROFILE_KEYS, hullShape.speed);
-  scaleProfileKeys(shaped, base, HULL_ACCEL_PROFILE_KEYS, hullShape.accel);
+  // SHIP-TRIAD-1: a hull can own its straight-line identity as explicitly as its helm. The shared
+  // drive remains the baseline; speedMult moves every governed/travel ceiling and accelMult moves
+  // the force answers, so a light hull can be honestly fast without cloning another drive profile.
+  const speedControl = shipDef.speedControl || null;
+  const speedMult = positiveMult(speedControl && speedControl.speedMult, 1);
+  const accelMult = positiveMult(speedControl && speedControl.accelMult, 1);
+  scaleProfileKeys(shaped, base, HULL_SPEED_PROFILE_KEYS, hullShape.speed * speedMult);
+  scaleProfileKeys(shaped, base, HULL_ACCEL_PROFILE_KEYS, hullShape.accel * accelMult);
   scaleProfileKeys(shaped, base, HULL_TURN_PROFILE_KEYS, hullShape.turn);
   // SHIP-TRIAD-1: the starter hulls own their helm identity explicitly. The shared drive gives a
   // sane baseline, but turn rate, yaw acceleration and yaw braking are three separate feel axes —

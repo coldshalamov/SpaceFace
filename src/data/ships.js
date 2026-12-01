@@ -46,7 +46,7 @@ export const SHIPS = [
     // Player-facing name is ALWAYS "Hitch". Internal id ship_kestrel is legacy (saves/assets/CI);
     // never surface "Kestrel" in UI copy — grep player strings for Hitch only.
     id: 'ship_kestrel', name: 'Hitch', role: 'starter', tier: 0,
-    hull: 220, shield: 90, baseShieldRegen: 8, cargo: 250, mass: 18, handling: 1.05,
+    hull: 170, shield: 40, baseShieldRegen: 8, cargo: 250, mass: 18, handling: 1.05,
     outfitSpace: 20, weaponCapacity: 4, engineCapacity: 9, designMass: 35,
     bankFactor: 0.55,   // how aggressively the hull rolls into a turn (0..1.2) — lower = less pin-spin
     driveId: 'drive_reaction_m',  // baseline vector reaction drive — momentum-conserving, no hidden drag
@@ -55,7 +55,7 @@ export const SHIPS = [
     shopOffers: { station_helios: { price: 0, exclusive: true } },
     // boost: {max, drainRate (while boosting), regenRate (idle), dashImpulse (units), dashCooldown (s)}
     boost: { max: 200, drainRate: 38, regenRate: 22, dashImpulse: 150, dashCooldown: 2.0 },
-    yawControl: { rateMult: 2.00, accelMult: 3.20, brakeMult: 5.50 },
+    yawControl: { rateMult: 1.75, accelMult: 3.20, brakeMult: 5.50 },
     slots: { weapon: ['S'], shield: ['S'], engine: ['M'], cargo: ['S'], mining: ['S'], utility: ['S'], thruster: ['S'] },
     thrusterId: 'mod_thruster_stock_s',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
     visuals: {
@@ -99,13 +99,14 @@ export const SHIPS = [
     // FIRST HOUR (2026-11-21): the starter fighter is bought with credits alone — a research gate in
     // front of the first combat hull stood between a new pilot and the fight the game is about.
     id: 'ship_wasp', name: 'Wasp', role: 'fighter', tier: 1,
-    hull: 110, shield: 70, baseShieldRegen: 9, cargo: 120, mass: 16, handling: 1.4,
-    outfitSpace: 22, weaponCapacity: 7, engineCapacity: 9, designMass: 31,
+    hull: 90, shield: 60, baseShieldRegen: 9, cargo: 120, mass: 11, handling: 1.4,
+    outfitSpace: 22, weaponCapacity: 7, engineCapacity: 9, designMass: 24,
     bankFactor: 1.00,
     driveId: 'drive_reaction_s',  // hot reaction drive — high thrust-to-mass for twitchy combat bursts
     energyCap: 140, energyRegen: 22, collisionRadius: 14, price: 28000,
     boost: { max: 220, drainRate: 36, regenRate: 28, dashImpulse: 185, dashCooldown: 1.15 },  // short-cooldown light-hull dashes
-    yawControl: { rateMult: 1.60, accelMult: 8.00, brakeMult: 8.00 },
+    speedControl: { speedMult: 1.16, accelMult: 1.45 },
+    yawControl: { rateMult: 2.00, accelMult: 8.00, brakeMult: 8.00 },
     // twin fixed guns: one straight-front, one slightly off for a wider gimbal envelope
     slots: { weapon: ['S', { size:'S', facing:'front' }], shield: ['M'], engine: ['M'], cargo: [], mining: [], utility: ['S'], thruster: ['S'] },
     thrusterId: 'mod_thruster_stock_s',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
@@ -123,15 +124,16 @@ export const SHIPS = [
   },
   {
     id: 'ship_mule', name: 'Mule', role: 'juggernaut', tier: 1,
-    hull: 420, shield: 70, baseShieldRegen: 9, cargo: 800, mass: 55, handling: 0.6,
-    outfitSpace: 30, weaponCapacity: 4, engineCapacity: 9, designMass: 76,
+    hull: 560, shield: 55, baseShieldRegen: 9, cargo: 800, mass: 33, handling: 0.6,
+    outfitSpace: 30, weaponCapacity: 4, engineCapacity: 9, designMass: 50,
     bankFactor: 0.35,
     driveId: 'drive_reaction_l',  // large reaction drive — slow to answer, hard to stop once moving
     energyCap: 130, energyRegen: 18, collisionRadius: 18, price: 35000,
     // FB-062 — the heavy frame is Tethys work; a Mule is only built where the freight slips are.
     shopOffers: { station_tethys: { price: 32000, exclusive: true } },
     boost: { max: 300, drainRate: 30, regenRate: 24, dashImpulse: 360, dashCooldown: 4.0 },  // ram dash: one heavy shove, then a long wait
-    yawControl: { rateMult: 3.65, accelMult: 3.30, brakeMult: 7.00 },
+    speedControl: { speedMult: 0.92, accelMult: 1.35 },
+    yawControl: { rateMult: 3.40, accelMult: 3.30, brakeMult: 7.00 },
     // juggernaut: one bow gun and deep utility room; the hull itself is the weapon
     slots: { weapon: ['S'], shield: ['M'], engine: ['M'], cargo: ['M'], mining: [], utility: ['S'], thruster: ['S'] },
     thrusterId: 'mod_thruster_stock_s',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted

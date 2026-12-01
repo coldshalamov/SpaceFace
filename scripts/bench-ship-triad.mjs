@@ -111,10 +111,12 @@ function staticMeasurement(hullId, plan) {
   const sheet = shipStatSheet({ shipId: hullId, fittings: plan.sheetFittings, player: playerLike });
   const bars = {};
   for (const stat of sheet.stats) bars[stat.id] = stat.value;
+  const shipDef = SHIPS.find((ship) => ship.id === hullId) || null;
   return {
     hullId,
     profile: plan.key,
     label: plan.label,
+    hullMass: round(shipDef?.mass, 3),
     mass: round(derived.operationalMass ?? derived.mass, 3),
     effectiveHp: round(toughnessRawFor(derived), 3),
     muscleRaw: round(muscleRawFor(derived), 3),
