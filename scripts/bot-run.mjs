@@ -38,7 +38,7 @@ for (let i = 0; i < args.runs; i += 1) {
     persona: args.persona,
     seed: runSeed,
     rounds: args.rounds,
-    maxTicks: out.maxTicks,
+    maxTicks: args.maxTicks,
   });
   const id = safeRunId(args, i);
   const dir = join('.devshots', 'bots', id);
