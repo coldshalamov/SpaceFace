@@ -343,6 +343,7 @@ import {
   resolveMasslineCableRadiance,
   resolveMasslineWhipGlow,
   resolveTetherCableView,
+  tetherEndpointIsStale,
   resolveTumbleContinuousVfxPlan,
 } from './masslinePresentation.js';
 import {
@@ -9715,9 +9716,22 @@ export const vfx = {
     }
     const sourceEnt = live ? source : exactLineEntity(this, cable.lastSourceId, cable.lastSourceGeneration);
     const anchorEnt = live ? target : exactLineEntity(this, cable.lastTargetId, cable.lastTargetGeneration);
-    if (!sourceEnt || !anchorEnt
-      || (cable.lastSourceGeneration != null && sourceEnt.occupantGeneration !== cable.lastSourceGeneration)
-      || (cable.lastTargetGeneration != null && anchorEnt.occupantGeneration !== cable.lastTargetGeneration)) {
+    if (!sourceEnt || !anchorEnt) {
+      setTetherCableVisible(cable, false);
+      return;
+    }
+    // The generation guard is for the RELEASE fade: the remembered endpoints must not bind a new
+    // body that reused the id after the line ended. A live committed line's packet endpoints are
+    // this frame's truth — checking them against the previous line's generation hid a freshly
+    // latched line until the stale stamp happened to match, which is exactly the "the Line draws
+    // nothing while it is held" report. Live wins; the guard still protects the fade.
+    if (tetherEndpointIsStale({
+      live,
+      sourceGeneration: sourceEnt.occupantGeneration,
+      targetGeneration: anchorEnt.occupantGeneration,
+      lastSourceGeneration: cable.lastSourceGeneration,
+      lastTargetGeneration: cable.lastTargetGeneration,
+    })) {
       setTetherCableVisible(cable, false);
       return;
     }

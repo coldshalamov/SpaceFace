@@ -396,6 +396,15 @@ export function resolveTetherCableView(playerTether, remoteTether, committed) {
   };
 }
 
+export function tetherEndpointIsStale({
+  live, sourceGeneration = null, targetGeneration = null,
+  lastSourceGeneration = null, lastTargetGeneration = null,
+} = {}) {
+  if (live === true) return false;
+  return (lastSourceGeneration != null && sourceGeneration !== lastSourceGeneration)
+    || (lastTargetGeneration != null && targetGeneration !== lastTargetGeneration);
+}
+
 export function resolveForceNeonScale(kind, metrics = {}) {
   const k = String(kind || '');
   const load = clamp01(finite(metrics.load, metrics.tension, 0));

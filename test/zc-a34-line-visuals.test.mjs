@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { applyLineClassCableProfile } from '../src/render/lineVisualProfile.js';
-import { MASSLINE_LINE_COLOR, resolveForceNeonScale, resolveMasslineCableProfile, resolveMasslineCableRadiance, resolveTetherCableView } from '../src/render/masslinePresentation.js';
+import { MASSLINE_LINE_COLOR, resolveForceNeonScale, resolveMasslineCableProfile, resolveMasslineCableRadiance, resolveTetherCableView, tetherEndpointIsStale } from '../src/render/masslinePresentation.js';
 import {
   createMasslineReleaseArcGeometry,
   createMasslineReleaseArcPlan,
@@ -215,6 +215,26 @@ test('row 492: a managed-but-empty committed frame never blanks a held Line', ()
   assert.equal(remoteLegacy.remote, true);
   // Nothing held at all stays null.
   assert.equal(resolveTetherCableView(null, null, { managed: true, tether: null }).tether, null);
+});
+
+test('a live endpoint is never hidden by the previous line’s generation stamp', () => {
+  // Live: the packet endpoints are this frame's truth, even when the remembered stamp belongs to
+  // a different latched body. This is the slack-at-rest Line that vanished until it went taut.
+  assert.equal(tetherEndpointIsStale({
+    live: true, sourceGeneration: 3, targetGeneration: 77,
+    lastSourceGeneration: 3, lastTargetGeneration: 12,
+  }), false);
+  // During the release fade the remembered body must still be the same occupant, or the cable
+  // would bind a new body that reused the id.
+  assert.equal(tetherEndpointIsStale({
+    live: false, sourceGeneration: 3, targetGeneration: 12,
+    lastSourceGeneration: 3, lastTargetGeneration: 12,
+  }), false);
+  assert.equal(tetherEndpointIsStale({
+    live: false, sourceGeneration: 3, targetGeneration: 77,
+    lastSourceGeneration: 3, lastTargetGeneration: 12,
+  }), true);
+  assert.equal(tetherEndpointIsStale({ live: false, sourceGeneration: 3, lastSourceGeneration: 3 }), false);
 });
 
 test('no latch rim ring around bound bodies (no rings around things, owner 2026-11-23)', () => {
