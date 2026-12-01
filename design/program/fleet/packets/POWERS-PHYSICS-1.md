@@ -62,3 +62,9 @@ already withdrew one physics pass today. So:
 - Do not touch the powers' presentation files (`src/render/vfx/**`, `src/render/forceLanguage/**`).
   PRO-POWERS-LOOK-1 (Neon) owns them.
 - Never write the word "demo".
+
+## Continue (lead, 2026-12-01 10:18)
+A first run (10:07-10:17) started before the ruling above was written. The lead stopped it so this run follows the
+ruling. Its uncommitted edits may be in the tree: `git diff -- src/systems/fields.js src/core/fields src/data/fields.js src/data/swarmFeelProfile.js`.
+Keep what fits the ruling (the cooldown fix on; the tuning behind `powersPhysicsV2`, default off). Rework or drop the
+rest.
