@@ -280,47 +280,21 @@ export class PowerFx {
   pinEnded() {
     const pin = this.pin;
     this.pin = null;
-    if (!pin) return;
-    const t = this.time;
-    for (let i = 0; i < 6; i++) {
-      const a = unit(pin.seed, 400 + i) * TAU;
-      this._spark(pin.x, 1.8, pin.z, Math.cos(a) * 25, 0, Math.sin(a) * 25, t, 0.8, 5, 14, 1.5, 0, 0.35, 0.5, 0.6, 0.2, 0.25, 0.3, SPARK_SHAPE.PUFF, 0.6);
-    }
+    if (pin) this.releasePowerLight(`pin:${pin.seedId}`);
   }
 
   _sustainPin(state) {
     const pin = this.pin;
     if (!pin) return;
     const ms = state && state.massSeed;
-    const t = this.time;
     const ent = ms && ms.seedId != null && state.entities && state.entities.get ? state.entities.get(ms.seedId) : null;
-    if (ent && ent.pos) { const l = this._toLocal(ent.pos.x, ent.pos.z); pin.x = l.x; pin.z = l.z; }
-    if (pin.phase === 'travel' && ent && ent.pos && !this.reduced.motion) {
-      // The flying seed leaves a trail of short-lived hot streaks (a ribbon of light behind it).
-      this._spark(pin.x, 1.9, pin.z, 0, 0, 0, t, 0.22, 6, 1.2, 0, 0, 8, 12, 14, 1, 3, 4, SPARK_SHAPE.GLOW, SPARK_ADD);
+    if (ent && ent.pos) {
+      const local = this._toLocal(ent.pos.x, ent.pos.z);
+      pin.x = local.x; pin.z = local.z;
+      pin.worldX = ent.pos.x; pin.worldZ = ent.pos.z;
     }
-    // A standing post: a steady marker light every frame and short inward claw ticks each second
-    // (no rings around the anchor — owner 2026-11-23).
-    if (pin.phase === 'held') {
-      sustainPinAnchor(this, pin);
-      this._spark(pin.x, 2.2, pin.z, 0, 0, 0, t, 0.05, 6, 6, 0, 0, 3, 7, 8, 3, 7, 8, SPARK_SHAPE.GLOW, SPARK_ADD);
-    }
-    if (pin.phase === 'held' && t >= pin.next) {
-      pin.next = t + 1;
-      pin.n++;
-      this._spark(pin.x, 2, pin.z, 0, 0, 0, t, 0.3, 7, 4, 0, 0, 3, 6.5, 7.5, 1, 2, 2.5, SPARK_SHAPE.GLOW, SPARK_ADD);
-      if (!this.reduced.motion) {
-        const baseA = (pin.n % 2) * (Math.PI / 4);
-        for (let i = 0; i < 4; i++) {
-          const a = baseA + i * (Math.PI / 2);
-          const r0 = 18;
-          this._spark(pin.x + Math.cos(a) * r0, 1.8, pin.z + Math.sin(a) * r0,
-            -Math.cos(a) * 52, 0, -Math.sin(a) * 52, t, 0.28, 1.3, 0.4, 3.2, 0.05,
-            2.2, 5.4, 6.4, 0.6, 1.8, 2.2, SPARK_SHAPE.STREAK, SPARK_ADD);
-        }
-      }
-    }
-    if (t - pin.born > 60) this.pin = null;
+    if (pin.phase === 'held') sustainPinAnchor(this, pin);
+    if (this.time - pin.born > 60) this.pinEnded();
   }
 
   /**

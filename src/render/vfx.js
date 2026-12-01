@@ -380,6 +380,7 @@ import {
 import { createPowerPreview } from './powerPreview.js';
 import { PowerFx, createPowerFxPrecompileGroup } from './vfx/kit/powerFx.js';
 import { applyPowerLight, hasPowerDeck } from './vfx/kit/powerVisualShared.js';
+import { pinEngineDrive } from './vfx/kit/powerPinBomb.js';
 import { ShipMarkers } from './vfx/kit/shipMarkers.js';
 import { powerHeld, powerPreviewPlan } from '../data/powerPreview.js';
 import {
@@ -14856,6 +14857,7 @@ export const vfx = {
       drive *= (1 - kill * 0.92);
       boost *= (1 - kill);
     }
+    drive = pinEngineDrive(this.state, e, drive, this._powerFx?.activeStakes);
     out.drive = drive;
     out.throttle = throttle;
     out.speed = speed;
