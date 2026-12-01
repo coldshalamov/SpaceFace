@@ -194,3 +194,34 @@ test('the integrated tier keeps the authored normal and AO maps on its cheaper m
   assert.equal(demoteStaticMaterialForIntegrated(lamp, (item) => item), lamp);
 });
 
+test('the integrated tier set mounts its authored props on Lambert with the map, normal and AO', async () => {
+  const texture = (name) => {
+    const t = new THREE.Texture();
+    t.name = name;
+    return t;
+  };
+  const map = texture('base');
+  const normalMap = texture('normal');
+  const aoMap = texture('orm-ao');
+  const record = {
+    primitives: [{
+      name: 'LOD0_Hull', tags: { lod: 'lod0' },
+      geometry: new THREE.BoxGeometry(1, 0.6, 0.5),
+      material: new THREE.MeshStandardMaterial({ map, normalMap, aoMap, roughness: 0.5, metalness: 0.4 }),
+    }],
+  };
+  const scene = new THREE.Scene();
+  const set = createFoundrySet(scene, {
+    renderer: {}, loadPart: async () => record, requireAuthoredProps: true, gpu: { tier: 'integrated' },
+  });
+  await set.ready;
+  const cargo = set.root.getObjectByName('Foundry bay cargo');
+  assert.ok(cargo, 'the bay cargo mounted on the integrated tier');
+  assert.equal(cargo.material.isMeshLambertMaterial, true, 'the cheaper tier still draws Lambert');
+  assert.equal(cargo.material.map, map, 'the base texture survives the demotion');
+  assert.equal(cargo.material.normalMap, normalMap, 'the authored normal detail survives the demotion');
+  assert.equal(cargo.material.aoMap, aoMap, 'the authored ambient occlusion survives the demotion');
+  set.dispose();
+  assert.equal(scene.children.length, 0);
+});
+
