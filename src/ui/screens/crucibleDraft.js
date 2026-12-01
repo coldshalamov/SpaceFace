@@ -39,7 +39,9 @@ import { WEAPONS } from '../../data/weapons.js';
 import { formatWeaponShopFigures } from '../../data/gunFamilies.js';
 import { hasTowRating, towClassMassFor } from '../../systems/shipCapabilities.js';
 import { getDerivedStats } from '../../systems/ships.js';
-import { handlingRawFor, shipStatDef, statScoreFor, statTenthsFor } from '../ship/shipStats.js';
+import { handlingRawFor, shipStatDef, shipStatSheet, statScoreFor, statTenthsFor } from '../ship/shipStats.js';
+import { shipSheetHtml, ensureShipSheetStyles } from '../ship/shipSheet.js';
+import { traitPreview, traitTagsText } from '../ship/traitTags.js';
 import {
   bankableRunCredits,
   canExtract,
@@ -113,6 +115,18 @@ function setWordShown(button, show) {
     if (show && typeof li.style.removeProperty === 'function') li.style.removeProperty('display');
     else if (!show) li.style.setProperty('display', 'none', 'important');
   }
+}
+
+/** TRAITS-UI-1: one row's trait words as coloured spans (`+Firepower · −Power`). */
+function appendTraitTagWords(host, tags) {
+  if (!host) return 0;
+  host.textContent = '';
+  const list = Array.isArray(tags) ? tags : [];
+  list.forEach((tag, index) => {
+    if (index) host.appendChild(el('span', 'sf-bench__tag-sep', ' \u00b7 '));
+    host.appendChild(el('span', `sf-bench__tag-text is-${tag.tone}`, tag.text));
+  });
+  return list.length;
 }
 
 // The armory's shelf row: 'All', the six fitting shelves, then the two non-fitting counters
@@ -2749,6 +2763,12 @@ export const crucibleRefitScreen = {
     aside.setAttribute('aria-label', 'Ship and selected slot');
     const shipCard = el('div', 'sf-bench__ship-card');
     const inspector = el('div', 'sf-bench__inspector');
+    // TRAITS-UI-1: the ship's six traits sit with the ship picture, not in a corner of the slot
+    // list. One compact sheet, painted over the current fit and ghosted with the selected slot's
+    // change; the gear rows and their inspector carry the same move in words.
+    const traits = el('div', 'sf-bench__traits');
+    traits.setAttribute('aria-label', 'Ship traits');
+    this._benchTraits = traits;
     aside.append(shipCard, inspector);
     stage.appendChild(aside);
     this._benchAside = aside;
@@ -2761,6 +2781,13 @@ export const crucibleRefitScreen = {
         this._selectBenchSlot(index, { focusRow: true });
       },
     });
+    // The traits block belongs between the ship's name and its picture: the picture keeps the
+    // room it had below, and the six readings read before the eye reaches the hull.
+    if (typeof shipCard.insertBefore === 'function') {
+      const canvas = typeof shipCard.querySelector === 'function' ? shipCard.querySelector('.sf-bench__ship-canvas') : null;
+      shipCard.insertBefore(traits, canvas);
+    }
+    ensureShipSheetStyles(rootEl.ownerDocument || globalThis.document);
 
     rootEl.appendChild(stage);
     rootEl.classList.add('orr-refit');
@@ -3233,7 +3260,11 @@ export const crucibleRefitScreen = {
                 rowThumbHost.ownerDocument || globalThis.document);
               if (nextThumb) rowThumbHost.appendChild(nextThumb);
             }
-            if (this._lit === rowIndex) this._renderBenchInspector(context);
+            this._paintBenchRowTags(row, context);
+            if (this._lit === rowIndex) {
+              this._renderBenchInspector(context);
+              this._renderBenchTraits(context);
+            }
           });
           row._pick = pick;
         }
@@ -3271,6 +3302,17 @@ export const crucibleRefitScreen = {
         } else {
           lineText.appendChild(el('span', 'sf-bench__item sf-bench__item--empty', 'Empty'));
         }
+
+        // TRAITS-UI-1: one line in plain words for what this slot's current choice does to the
+        // ship — fitting the chosen spare, or stripping the fitted part. It is the same delta the
+        // ghost bars draw beside the ship, not a second comparison.
+        const rowChange = this._benchTraitChange(context, row, state);
+        const tagsEl = el('span', 'sf-bench__traits-tags');
+        const tagCount = appendTraitTagWords(tagsEl, rowChange ? rowChange.tags : []);
+        if (!tagCount && rowChange) tagsEl.textContent = 'No stat change';
+        tagsEl.hidden = !rowChange;
+        row._benchTagsEl = tagsEl;
+        lineText.appendChild(tagsEl);
 
         const action = word(lines.action, lines.action === 'Strip' ? 'k-word--body k-word--danger' : 'k-word--body');
         action.classList.add('sf-cru-act', 'sf-bench__act');
@@ -3510,6 +3552,93 @@ export const crucibleRefitScreen = {
     this._dressHull();
   },
 
+  /** The live fit's sheet, or null when there is no ship. */
+  _benchLiveSheet(context) {
+    const fit = activeLoadout(context);
+    if (!fit.hullId) return null;
+    return shipStatSheet({
+      shipId: fit.hullId,
+      fittings: fit.fittings,
+      player: (context && context.state && context.state.player) || null,
+    });
+  },
+
+  /**
+   * What one slot's selected part does to the six traits, read through shipStats alone: fitting
+   * the chosen spare on an empty slot, or stripping the fitted part. Null when the slot has no
+   * part to judge (bare) or the run has no ship.
+   */
+  _benchTraitChange(context, row, state) {
+    if (!row || !Number.isInteger(row.slotIndex)) return null;
+    const fit = activeLoadout(context);
+    if (!fit.hullId) return null;
+    const player = (context && context.state && context.state.player) || null;
+    let defId = null;
+    if (state === 'open') {
+      const spare = this._chosenSpare(row);
+      defId = spare && spare.defId ? spare.defId : null;
+      if (!defId) return null;
+    } else if (state !== 'fitted' || !row.defId) {
+      return null;
+    }
+    return traitPreview({ shipId: fit.hullId, fittings: fit.fittings, player, slotIndex: row.slotIndex, defId });
+  },
+
+  /**
+   * The ship panel on the Swarm Bench: the six bars over the live fit, with the selected slot's
+   * move ghosted on them (green up, red down, a marker at the exact tenth). "Stripping" is said
+   * for a fitted part and "Fitting" for the spare in an empty slot, so the preview never claims a
+   * change it is not about to make.
+   */
+  _renderBenchTraits(context) {
+    const host = this._benchTraits;
+    if (!host) return;
+    const live = this._benchLiveSheet(context);
+    if (!live) { host.hidden = true; return; }
+    host.hidden = false;
+    host.innerHTML = '';
+    const entry = (Array.isArray(this._benchData) && this._benchData[this._lit]) || null;
+    const change = entry ? this._benchTraitChange(context, entry.row, entry.state) : null;
+    const tags = change ? change.tags : [];
+    const cap = el('p', 'sf-bench__traits-cap');
+    cap.append(el('span', 'sf-bench__traits-kicker', 'Traits'), el('span', 'sf-bench__traits-word', live.identity ? live.identity.label : 'Ship'));
+    host.appendChild(cap);
+    const line = el('p', 'sf-bench__traits-change');
+    if (change && entry.state === 'fitted') {
+      line.textContent = `Stripping ${entry.row.name || fittingName(entry.row.defId)}: ${traitTagsText(tags) || 'no stat change'}.`;
+    } else if (change && entry.state === 'open') {
+      const spare = this._chosenSpare(entry.row);
+      const name = (spare && spare.name) || (spare && spare.defId ? fittingName(spare.defId) : 'the spare');
+      line.textContent = `Fitting ${name}: ${traitTagsText(tags) || 'no stat change'}.`;
+    } else if (entry && entry.state === 'fitted') {
+      line.textContent = 'This mount is built in; there is nothing to strip.';
+    } else if (entry && entry.state === 'bare') {
+      line.textContent = 'No spare fits this slot; nothing to preview.';
+    } else {
+      line.textContent = 'Select a slot to see what fitting or stripping it does.';
+    }
+    host.appendChild(line);
+    if (tags.length) {
+      const chips = el('p', 'sf-bench__traits-chips');
+      for (const tag of tags) chips.appendChild(el('span', `sf-bench__tag is-${tag.tone}`, tag.text));
+      host.appendChild(chips);
+    }
+    const sheet = el('div', 'sf-bench__traits-sheet');
+    sheet.innerHTML = shipSheetHtml(live, { compact: true, delta: change ? change.delta : null });
+    host.appendChild(sheet);
+  },
+
+  /** Repaint one row's trait tags after its spare pick changed. */
+  _paintBenchRowTags(row, context) {
+    const tagsEl = row && row._benchTagsEl;
+    if (!tagsEl) return;
+    const entry = (Array.isArray(this._benchData) ? this._benchData : []).find((candidate) => candidate.row === row);
+    const change = entry ? this._benchTraitChange(context, row, entry.state) : null;
+    const count = appendTraitTagWords(tagsEl, change ? change.tags : []);
+    if (!count && change) tagsEl.textContent = 'No stat change';
+    tagsEl.hidden = !change;
+  },
+
   /** Select a slot on the Swarm Bench: highlight its row, light its ship pin, update the inspector. */
   _selectBenchSlot(index, { focusRow = false } = {}) {
     if (!this._isSwarmBench || !Array.isArray(this._benchData) || !this._benchData.length) return;
@@ -3520,6 +3649,7 @@ export const crucibleRefitScreen = {
     });
     if (this._benchShip) this._benchShip.light(clamped);
     this._renderBenchInspector(this._ctx);
+    this._renderBenchTraits(this._ctx);
     if (focusRow) {
       const targetRow = this._benchData[clamped] && this._benchData[clamped].item;
       const btn = targetRow && (targetRow.querySelector('.sf-cru-act:not([hidden]):not(:disabled)') || targetRow.querySelector('button'));
@@ -3643,6 +3773,22 @@ export const crucibleRefitScreen = {
       }
     } else {
       host.appendChild(el('p', 'sf-bench__insp-desc', 'No spare in your run inventory fits this slot.'));
+    }
+
+    // TRAITS-UI-1: the selected part's move in the same words as the row and the ghost bars. A
+    // fitted part says what stripping costs; the spare in an empty slot says what fitting adds.
+    if (state === 'fitted' || state === 'open') {
+      const change = this._benchTraitChange(context, row, state);
+      if (change) {
+        const traits = el('div', 'sf-bench__insp-traits');
+        traits.appendChild(el('span', 'sf-bench__insp-traits-label', state === 'fitted' ? 'Stripping' : 'Fitting'));
+        if (change.tags.length) {
+          for (const tag of change.tags) traits.appendChild(el('span', `sf-bench__tag is-${tag.tone}`, tag.text));
+        } else {
+          traits.appendChild(el('span', 'sf-bench__insp-traits-none', 'No stat change'));
+        }
+        host.appendChild(traits);
+      }
     }
 
     // Single Sell action for the currently selected slot (fitted part or chosen spare).
