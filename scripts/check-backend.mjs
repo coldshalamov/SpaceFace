@@ -147,6 +147,11 @@ export function evaluate(summary, budgets, opts = {}) {
     } else if (b.direction === 'higher') {
       row.pass = measured >= b.budget - tol; row.improved = measured > b.budget + tol;
       if (!row.pass) failures.push(`${line.name}: budget ${show(b.budget)} ${line.unit} or higher (-${round(tol)} noise allowance), measured ${show(measured)}`);
+    } else if (b.direction === 'near') {
+      // A target, not a ratchet: drifting either way is a regression (mirror age: later = latency, earlier = a
+      // frozen mirror-paced layer). Never "improved", so it never ratchets.
+      row.pass = Math.abs(measured - b.budget) <= tol;
+      if (!row.pass) failures.push(`${line.name}: budget ${show(b.budget)} ${line.unit} ± ${round(tol)}, measured ${show(measured)}`);
     } else {
       failures.push(`${line.name}: the budgets file gives an unknown direction "${b.direction}"`);
     }

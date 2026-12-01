@@ -82,7 +82,7 @@
       "setCommit": "0db5461353"
     },
     "mirrorAgeP95Ms": {
-      "direction": "lower",
+      "direction": "near",
       "budget": 7.6,
       "tolerancePct": 0,
       "toleranceAbs": 30,

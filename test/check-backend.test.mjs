@@ -177,8 +177,8 @@ test('the committed budgets file covers every line with a usable budget', () => 
   assert.equal(typeof budgets.scene.shipsInWindow?.max, 'number', 'the committed scene pins the high end of the ship band');
   assert.ok(budgets.scene.probeArgs.includes('--pin-reference'), 'the committed capture args pin the reference input tape');
   for (const [name, b] of Object.entries(budgets.lines)) {
-    assert.ok(['lower', 'higher', 'exact', 'single'].includes(b.direction), `${name} direction`);
-    if (b.direction === 'lower' || b.direction === 'higher') {
+    assert.ok(['lower', 'higher', 'near', 'exact', 'single'].includes(b.direction), `${name} direction`);
+    if (b.direction === 'lower' || b.direction === 'higher' || b.direction === 'near') {
       assert.equal(typeof b.budget, 'number', `${name} budget`);
       assert.ok(b.tolerancePct > 0 || b.toleranceAbs > 0, `${name} needs a noise allowance`);
       assert.ok(b.setFrom, `${name} names the capture it was set from`);
@@ -189,4 +189,18 @@ test('the committed budgets file covers every line with a usable budget', () => 
   assert.equal(budgets.lines.dynResMin.budget, 1);
   assert.equal(budgets.lines.errors.budget, 0);
   assert.equal(budgets.lines.frameCapSeen.direction, 'single');
+});
+
+test('a "near" line is a target, not a ratchet: drifting either way fails and it never tightens', () => {
+  // Mirror age after CLOCK-2 (4b12641988): drawing later than the mirror is latency, drawing far ahead of it is a
+  // frozen mirror-paced layer. Both are regressions; neither is an improvement.
+  const near = () => { const b = fakeBudgets(); b.lines.mirrorAgeP95Ms = { direction: 'near', budget: 7.6, tolerancePct: 0, toleranceAbs: 30, setFrom: 'x' }; return b; };
+  const at = (p95) => evaluate(extract(fakeReport((r) => { r.analysis.mirror.p95 = p95; })), near(), { ratchet: true });
+  assert.equal(at(7.6).status, 'pass');
+  assert.equal(at(-20).status, 'pass', 'inside the allowance on the late side');
+  assert.equal(at(-29.6).status, 'fail', 'the pre-CLOCK-2 lateness fails');
+  assert.equal(at(40).status, 'fail', 'running far ahead of the mirror fails');
+  const ok = at(0);
+  assert.ok(!ok.rows.find((row) => row.name === 'mirrorAgeP95Ms').improved, 'a near line is never improved');
+  assert.equal(ok.budgets.lines.mirrorAgeP95Ms.budget, 7.6, 'a near line never ratchets');
 });
