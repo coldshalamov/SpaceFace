@@ -4808,7 +4808,12 @@ export class Sg02DynamicBodyOwner {
         && (entity.type === 'ship' || entity.type === 'drone');
       if ((rec.floorBody === true) !== wantFloor) {
         // Re-mint as the other kind. A tethered body waits for its line to go (retried each step).
-        if (!wantFloor && entity.pos) entity.pos.y = 0;
+        if (!wantFloor) {
+          // Back in the plane: no height, no tilt left for the picture to draw.
+          if (entity.pos) entity.pos.y = 0;
+          if (entity.vel) entity.vel.y = 0;
+          if (entity.quat) delete entity.quat;
+        }
         if (this._removeRecord(entity.id, rec)) this._floorConversions.delete(rec);
         continue;
       }
