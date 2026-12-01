@@ -253,6 +253,8 @@ export class PilotBot {
       const tx = -nz * this.orbitSign;
       const tz = nx * this.orbitSign;
       let radial = 0;
+      if (d > preferred + 45) radial = 0.65 + persona.aggression * 0.35;
+      else if (d < preferred - 40) radial = -0.72;
       const orbitWeight = persona.strafeUse + 0.35;
       desired = {
         x: p.pos.x + nx * radial * 250 + tx * orbitWeight * 180,

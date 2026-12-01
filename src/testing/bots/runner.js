@@ -168,6 +168,8 @@ export async function runBotSession({
   maxTicks = null,
   hullId = 'ship_hornet',
   loadout = null,
+  instrumentation = null,
+  completion = null,
 } = {}) {
   const wallStart = performance.now();
   const config = mode === 'swarm' ? swarmLaunchConfig({ seed, hullId, loadout }) : null;
@@ -224,6 +226,9 @@ export async function runBotSession({
   on('player:death', (p = {}) => {
     metrics.deaths.push({ t: round3(state.simTime), wave: state.run?.wave ?? null, cause: p.cause || null });
   });
+  const instrumentCleanup = typeof instrumentation === 'function'
+    ? instrumentation({ rt, state, bus: rt.bus, metrics, bot, bridge })
+    : null;
 
   try {
     for (let tick = 0; tick < tickLimit; tick += 1) {
@@ -301,6 +306,13 @@ export async function runBotSession({
         endReason = 'player-death';
         break;
       }
+      if (typeof completion === 'function') {
+        const reason = completion({ state, metrics, tick, mode, route });
+        if (reason) {
+          endReason = String(reason);
+          break;
+        }
+      }
       if (mode === 'swarm') {
         const clearedMax = metrics.roundsCleared.reduce((a, b) => Math.max(a, b), 0);
         if (clearedMax >= targetRound) {
@@ -322,6 +334,7 @@ export async function runBotSession({
     }
   } finally {
     bridge.releaseAll();
+    if (typeof instrumentCleanup === 'function') instrumentCleanup();
     for (const off of offs) {
       if (typeof off === 'function') off();
     }
