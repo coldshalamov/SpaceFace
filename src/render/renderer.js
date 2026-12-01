@@ -25937,6 +25937,23 @@ export const render = {
         ? state.render.compileObjectPipelines(subject, { explicit: true, isActive: ownsCompile })
         : Promise.resolve({ skipped: true })
     );
+    // The live flight draws through bloom's linear working-space target, and Three keys the
+    // program on the target's color space: a menu compile against the screen target leaves
+    // every pool chunk's linear variant cold for the cook's colour sweep (the measured 4-6 s
+    // rock-pool drain). Compile the same subjects against a tiny linear scratch target too.
+    let linearTarget = null;
+    const compileLinear = async (subject) => {
+      if (!subject || !ownsCompile() || !this.cam?.obj
+          || typeof compileScenePipelinesForRenderTarget !== 'function') return null;
+      try {
+        if (!linearTarget) {
+          linearTarget = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, stencilBuffer: false });
+        }
+        return await compileScenePipelinesForRenderTarget(
+          renderer, linearTarget, subject, this.cam.obj, scene,
+        );
+      } catch (_) { return null; }
+    };
     // Menu-dwell pacing: the same 4 ms slice / paced-ledger shape the exemplar build loop
     // uses, so pre-match frames stay under the ~33 ms budget while the cohort works.
     const now = (typeof performance !== 'undefined' && typeof performance.now === 'function')
@@ -25966,6 +25983,7 @@ export const render = {
             await paceIfDue();
             if (!alive()) return;
             await track(compile(leafRoot), 'menu-scene:rock-leaf');
+            await track(compileLinear(leafRoot), 'menu-scene:rock-leaf-linear');
           }
         } catch (_) { /* leaf warm is best-effort */ }
       }
@@ -25981,6 +25999,7 @@ export const render = {
         for (const poolRoot of poolRoots || []) {
           if (!alive()) return;
           await track(compile(poolRoot), 'menu-scene:rock-pool');
+          await track(compileLinear(poolRoot), 'menu-scene:rock-pool-linear');
           await paceIfDue();
         }
       }
@@ -26062,6 +26081,7 @@ export const render = {
           } catch (_) { /* instantiate is best-effort */ }
           try { canonicalizeObjectSurfaceProgramKeys(holder); } catch (_) { /* best-effort */ }
           await track(compile(holder), `menu-scene:compile:${request.url}`);
+          await track(compileLinear(holder), `menu-scene:compile-linear:${request.url}`);
           warm.compiled = (warm.compiled || 0) + 1;
           await paceIfDue();
         }
@@ -26083,6 +26103,7 @@ export const render = {
     } finally {
       warm.building = false;
       if (root.userData) root.userData.warmBuilding = false;
+      try { linearTarget?.dispose?.(); } catch (_) { /* scratch target is best-effort */ }
       // Attribution for the first launch: did the title's rock/scene warm actually finish
       // before the player pressed Launch, and how much did it decode/compile?
       if (state.render) {
