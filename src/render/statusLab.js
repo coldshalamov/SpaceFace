@@ -527,7 +527,9 @@ export async function bootStatusLab() {
   for (const { root } of bodies.values()) root.visible = true;
   await bloom.prepareResources();
   await bloom.compileScenePipelines(scene, camera);
-  for (const name of ALL_STATUS_LAB_PRESETS) {
+  // Powers install the shared rock rim material hook. Warm the original status fixtures
+  // afterwards so their ordinary-rock variants already include that same hook.
+  for (const name of [...POWER_LAB_PRESETS, ...STATUS_LAB_PRESETS]) {
     const preset = resolveStatusLabPreset(name);
     if (preset.kind === 'fire' && !fire) continue;
     powerDensity = preset.kind === 'power' ? 50 : null;
@@ -538,7 +540,19 @@ export async function bootStatusLab() {
         boost: 0, a11y: { reducedMotion: false, reducedFlash: false, lowQuality: false, qualityTier: 'high' },
       });
     }
+    rockPool.syncAsteroidInstancePool(powerRockPool, { camera, recordsDirty: true });
     await bloom.compileScenePipelines(scene, camera);
+    if (preset.kind === 'power') {
+      // Refraction producers own separate scenes; a main-scene compile cannot visit them.
+      for (const producer of weaponPresenter.distortionProducers) {
+        if (producer.hasLive) await bloom.compileScenePipelines(producer.scene, camera);
+      }
+      // The density census removes the power light group. Admit that exact mapped,
+      // instanced rock variant before the first effects-off comparison too.
+      powerGroup.visible = false;
+      await bloom.compileScenePipelines(scene, camera);
+      powerGroup.visible = true;
+    }
   }
   powerDensity = null;
   const params = new URLSearchParams(location.search);
