@@ -3,6 +3,7 @@ import { runHiddenKeepalive, shouldSkipFullTickSystems } from './presentationFre
 import { resolveActiveSimMode, SIM_MODE, updateQueueForThisStep } from './catchupPolicy.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
 import { advanceCollisionProxyResolveEpoch } from '../data/collisionProxyManifests.js';
+import { getSystemWorkCounters } from './systemWorkCounters.js';
 
 export function createAuthoritativeStepper({
   state,
@@ -42,6 +43,8 @@ export function createAuthoritativeStepper({
   }
 
   function step(dt, tickBoundary = null) {
+    const work = getSystemWorkCounters();
+    if (work) work.beginTick(state);
     const perf = getPerf?.(state);
     const start = perf ? perfNow() : 0;
     const tier1 = worker ? null : (perf || state.perfRuntime)?.tier1;
@@ -56,13 +59,17 @@ export function createAuthoritativeStepper({
     if (deferred) bus?.beginStep?.(state.playerId);
     try {
       if (frozen) {
-        if (headless && countSystems) {
-          keepaliveRequest.onInvoke = name => tier1.countSystemInvocation(name);
+        if ((headless && countSystems) || work) {
+          keepaliveRequest.onInvoke = name => {
+            if (headless && countSystems) tier1.countSystemInvocation(name);
+            if (work) work.enterKeepalive(name);
+          };
         }
         try {
           keepalive(dt);
         } finally {
           keepaliveRequest.onInvoke = null;
+          if (work) work.leaveKeepalive();
           // Live runners reserve an input command even on an owed frozen tick.
           // Focused/headless ticks historically leave the tick counter unchanged.
           if (!headless) {
@@ -87,10 +94,14 @@ export function createAuthoritativeStepper({
       if (profile) profiler.beginTick();
 
       if (!measure && !countSystems) {
-        if (core?.preStep) core.preStep(dt, state);
+        if (core?.preStep) {
+          if (work) work.invoke('core', core.preStep, core, [dt, state]);
+          else core.preStep(dt, state);
+        }
         if (input?.update) {
           tickBoundary?.beforeInputSample?.();
-          input.update(dt, state);
+          if (work) work.invoke(input.name || 'input', input.update, input, [dt, state]);
+          else input.update(dt, state);
         }
         publishBoundary(tickBoundary);
         postInputPartitions.drainStep(dt, state);
@@ -98,10 +109,14 @@ export function createAuthoritativeStepper({
         const updateDt = postInputPartitions.updateDt;
         for (let i = 0; i < queue.length; i++) {
           const system = queue[i];
-          system.update(updateDt(system, dt, state), state);
+          if (work) work.invoke(system.name, system.update, system, [updateDt(system, dt, state), state]);
+          else system.update(updateDt(system, dt, state), state);
         }
         if (deferred) bus?.drainStepDeferred?.();
-        if (core?.lifetimeSweep) core.lifetimeSweep(dt, state);
+        if (core?.lifetimeSweep) {
+          if (work) work.invoke('core', core.lifetimeSweep, core, [dt, state]);
+          else core.lifetimeSweep(dt, state);
+        }
         if (worker) advanceCollisionProxyResolveEpoch();
         return 'gameplay';
       }
@@ -109,7 +124,10 @@ export function createAuthoritativeStepper({
       if (core?.preStep) {
         if (countSystems) tier1.countSystemInvocation('core.preStep');
         const t = measure ? now() : 0;
-        try { core.preStep(dt, state); }
+        try {
+          if (work) work.invoke('core', core.preStep, core, [dt, state]);
+          else core.preStep(dt, state);
+        }
         finally { if (measure) recordTiming(perf, profile, now, 'core.preStep', t); }
       }
       if (input?.update) {
@@ -117,7 +135,8 @@ export function createAuthoritativeStepper({
         const t = measure ? now() : 0;
         try {
           tickBoundary?.beforeInputSample?.();
-          input.update(dt, state);
+          if (work) work.invoke(input.name || 'input', input.update, input, [dt, state]);
+          else input.update(dt, state);
         }
         finally { if (measure) recordTiming(perf, profile, now, input.name || 'input', t); }
       }
@@ -135,7 +154,10 @@ export function createAuthoritativeStepper({
         const system = queue[i];
         if (countSystems) tier1.countSystemInvocation(system.name);
         const t = measure ? now() : 0;
-        try { system.update(updateDt(system, dt, state), state); }
+        try {
+          if (work) work.invoke(system.name, system.update, system, [updateDt(system, dt, state), state]);
+          else system.update(updateDt(system, dt, state), state);
+        }
         finally { if (measure) recordTiming(perf, profile, now, system.name, t); }
       }
 
@@ -143,7 +165,10 @@ export function createAuthoritativeStepper({
       if (core?.lifetimeSweep) {
         if (countSystems) tier1.countSystemInvocation('core.lifetimeSweep');
         const t = measure ? now() : 0;
-        try { core.lifetimeSweep(dt, state); }
+        try {
+          if (work) work.invoke('core', core.lifetimeSweep, core, [dt, state]);
+          else core.lifetimeSweep(dt, state);
+        }
         finally { if (measure) recordTiming(perf, profile, now, 'core.lifetimeSweep', t); }
       }
       if (profile) profiler.endTick();
@@ -155,6 +180,7 @@ export function createAuthoritativeStepper({
       if (perf) perf.recordStepTotal(perfNow() - start);
       if (deferred) bus?.endStep?.();
       if (worker) bus?.endSpawnedBatchWindow?.();
+      if (work) work.endTick();
     }
   }
 

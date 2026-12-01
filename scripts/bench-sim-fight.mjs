@@ -68,6 +68,9 @@ const OUTPUT = typeof argv.out === 'string' ? resolve(ROOT, argv.out)
 const TOP = Number(argv.top || 34);
 const RESULT_SENTINEL = 'BENCH_RESULT_JSON ';
 
+const WORK_OUTPUT = typeof argv['work-counters'] === 'string' ? argv['work-counters'] : process.env.SPACEFACE_SIM_WORK_COUNTERS;
+const workCounter = WORK_OUTPUT
+  ? (await import('./lib/systemWorkInstrumentation.mjs')).installSystemWorkInstrumentation({ outputPath: WORK_OUTPUT }) : null;
 const { createSimHost } = await import('./lib/simWorkerHost.mjs');
 const { createSimCommandRing, pushLaneCommand } = await import('./lib/simCommandChannel.mjs');
 const { createBus } = await import('../src/core/eventBus.js');
@@ -564,7 +567,7 @@ async function runArm(label, flags) {
     let measuredFrom = null;
     const total = WARM + STEPS;
     for (let i = 0; i < total; i++) {
-      if (i === WARM) { if (PROFILE) profiler.reset(); measuredFrom = now(); deaths = 0; spawned = 0; if (tail) tail.measuring = true; }
+      if (i === WARM) { if (workCounter) workCounter.reset(); if (PROFILE) profiler.reset(); measuredFrom = now(); deaths = 0; spawned = 0; if (tail) tail.measuring = true; }
       const beat = Math.floor(i / 12);
       const sub = i % 12;
       const commands = [];
@@ -822,6 +825,7 @@ async function runArm(label, flags) {
       out.topLevelMsPerTick = r2(snap.topLevelMeasuredMs / Math.max(1, snap.ticksMeasured));
       out.systemsMeasured = snap.systemsMeasured;
     }
+    if (workCounter) out.workCounters = workCounter.snapshot({ includeTicks: false });
     out.wallS = r2((now() - measuredFrom) / 1000);
   } finally {
     try { lane.host.registry && lane.host.registry.get('save') && (lane.host.registry.get('save')._suppressUnloadExitSave = true); } catch (_) { /* bench teardown */ }
