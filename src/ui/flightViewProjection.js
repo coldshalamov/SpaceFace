@@ -59,3 +59,16 @@ export function resolveSelectedTargetMarker(player, target, projected, width, he
   out.distance = Math.hypot(dx, dz);
   return out;
 }
+
+/**
+ * An off-screen target pinned to the bottom edge must sit above the command deck's key row.
+ * The generic edge margin (66 px) put the readout and its chevron over the last row of keys and
+ * the More key. The reserve scales with the frame so short screens keep their deck too.
+ */
+export function clampSelectedTargetMarkerY(marker, height) {
+  if (!marker || marker.edge !== 'bottom') return marker;
+  const h = Math.max(240, Number(height) || 720);
+  const reserve = Math.min(200, Math.max(112, h * 0.16));
+  marker.y = Math.min(marker.y, h - reserve);
+  return marker;
+}

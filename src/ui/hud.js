@@ -92,7 +92,7 @@ import { settle as kitSettle, cue as kitCue, reducedMotion as kitReducedMotion }
 import { createThreatHalo } from './threatHalo.js';
 import { isSwarmGlass, isSwarmHudActive } from './swarmGlass.js';
 import { targetBracketShape } from './targetBracket.js';
-import { flightBearingAngle, resolveFlightEdgePlacement, resolveSelectedTargetMarker } from './flightViewProjection.js';
+import { clampSelectedTargetMarkerY, flightBearingAngle, resolveFlightEdgePlacement, resolveSelectedTargetMarker } from './flightViewProjection.js';
 import { resolveSteeringView } from '../systems/racingSteer.js';
 import {
   createObjectiveRecall,
@@ -6135,6 +6135,8 @@ export function createHud(ctx, alerts) {
           } else if (rightBox && edgeX > rightBox.left && edgeY > rightBox.top - 14 && edgeY < rightBox.bottom + 14) {
             edgeX = rightBox.left - 18;
           }
+          // A target under the ship pins to the bottom edge; the command deck is there too.
+          clampSelectedTargetMarkerY(marker, window.innerHeight);
           const edgeSafeInset = Math.max(0, (window.innerWidth - window.innerHeight * 16 / 9) / 2);
           if (edgeSafeInset > 0) edgeX = Math.min(Math.max(edgeX, edgeSafeInset + 34), window.innerWidth - edgeSafeInset - 34);
           marker.x = edgeX; marker.y = edgeY;
