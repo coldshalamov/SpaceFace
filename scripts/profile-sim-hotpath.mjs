@@ -21,22 +21,27 @@ const adapter = '6f0e6c906d0e2931fe38c2d4f5023062c9797555';
 const output = resolve(ROOT, argv.outdir || '.devshots/pro-sim-hotpath');
 const runs = Number(argv.runs || 10);
 const pass = argv.pass || 'all';
+const captureOrder = argv['capture-order'] || 'scenario';
+const keepInvalidAllocation = argv['keep-invalid-allocation'] === true;
 const selected = String(argv.scenarios || 'swarm20,adventure,47a').split(',');
 assert.ok(['all', 'cpu', 'allocation', 'work'].includes(pass));
+assert.ok(['scenario', 'pass'].includes(captureOrder));
 assert.ok(Number.isSafeInteger(runs) && runs >= 1);
 const scenarios = { swarm20: { seed: 73311, ticks: 3600 }, adventure: { seed: 4242, ticks: 720 }, '47a': { seed: 47, ticks: 7200 } };
 const keys = ['ticks', 'impactDiag', 'activityDiag', 'aiDiag', 'domainPaths', 'fieldAffected', 'fieldCount',
   'entsMean', 'entsMax', 'shipsMean', 'shipsMax', 'deaths', 'spawned', 'census', 'run', 'simTime', 'physics', 'dockingProxyCache'];
 mkdirSync(output, { recursive: true });
 const manifest = { schema: 'spaceface.hotpathRuns.v1', baseline, candidate: candidate || 'working-tree',
-  adapterCommit: adapter, runsPerCpuArm: runs, node: process.version, pass, scenarios, runs: [] };
+  adapterCommit: adapter, runsPerCpuArm: runs, node: process.version, pass,
+  captureOrder, keepInvalidAllocation, scenarios, runs: [] };
 const manifestPath = resolve(output, `manifest-${pass}.json`);
 const expected = new Map();
 if (argv.resume && existsSync(manifestPath)) {
   const previous = JSON.parse(readFileSync(manifestPath, 'utf8'));
   assert.equal(previous.baseline, manifest.baseline);
   assert.equal(previous.candidate, manifest.candidate);
-  manifest.runs = previous.runs.filter(run => !run.profile || run.kind !== 'allocation' || run.profile.validAllocationWindow);
+  manifest.runs = previous.runs.filter(run => keepInvalidAllocation || !run.profile
+    || run.kind !== 'allocation' || run.profile.validAllocationWindow);
   for (const run of manifest.runs) expected.set(run.scene, run.deterministic);
 }
 
@@ -91,17 +96,27 @@ function capture(scene, arm, kind, repetition) {
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
   process.stdout.write(`DONE ${identity} fingerprint=${result.hash || result.sha256}`
     + (hotpath ? ` cpuMean=${hotpath.processCpuMsPerTick.mean.toFixed(4)} heapValid=${hotpath.validAllocationWindow}` : ` records=${raw.totalRecords}`) + '\n');
-  if (kind === 'allocation') assert.equal(hotpath.validAllocationWindow, true,
-    `${identity} allocation invalid: GC tick=${hotpath.gcCrossedTickOrdinals.length}, call=${hotpath.gcCrossedInvocations.length}, negative=${hotpath.negativeHeapInvocations.length}`);
+  if (kind === 'allocation' && !hotpath.validAllocationWindow) {
+    const reason = `${identity} allocation invalid: GC tick=${hotpath.gcCrossedTickOrdinals.length}, call=${hotpath.gcCrossedInvocations.length}, negative=${hotpath.negativeHeapInvocations.length}`;
+    if (keepInvalidAllocation) process.stdout.write(`DIAGNOSTIC retained unchanged: ${reason}\n`);
+    else assert.equal(hotpath.validAllocationWindow, true, reason);
+  }
 }
 
-for (const scene of selected) {
-  if (pass === 'all' || pass === 'work') for (const arm of ['master', 'branch']) capture(scene, arm, 'work', 1);
-  if (pass === 'all' || pass === 'allocation') for (const arm of ['master', 'branch']) capture(scene, arm, 'allocation', 1);
-  if (pass === 'all' || pass === 'cpu') for (let run = 1; run <= runs; run++) {
+function capturePass(scene, kind) {
+  if (kind !== 'cpu') for (const arm of ['master', 'branch']) capture(scene, arm, kind, 1);
+  else for (let run = 1; run <= runs; run++) {
     // The required order is master, branch, master, branch, in one parent session.
     capture(scene, 'master', 'cpu', run);
     capture(scene, 'branch', 'cpu', run);
   }
+}
+const passes = pass === 'all' ? ['work', 'allocation', 'cpu'] : [pass];
+if (captureOrder === 'pass') {
+  // H7 validates every scene before any long CPU batch. The same expected-state
+  // map and manifest cover all passes; retained invalid heap captures stay invalid.
+  for (const kind of passes) for (const scene of selected) capturePass(scene, kind);
+} else {
+  for (const scene of selected) for (const kind of passes) capturePass(scene, kind);
 }
 process.stdout.write(`MANIFEST ${manifestPath}\n`);

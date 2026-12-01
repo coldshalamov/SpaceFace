@@ -17,6 +17,8 @@ const input = resolve(argv.manifest);
 const source = JSON.parse(readFileSync(input, 'utf8'));
 const phase = argv.phase || 'before';
 assert.ok(['before', 'after'].includes(phase));
+const includeInvalidHeapDiagnostics = argv['include-invalid-heap-diagnostics'] === true;
+assert.ok(!includeInvalidHeapDiagnostics || phase === 'after', 'Invalid heap diagnostics are only available in an after report');
 const beforeBytes = argv.before ? readFileSync(resolve(argv.before)) : null;
 const beforeReport = beforeBytes ? JSON.parse(beforeBytes) : null;
 if (phase === 'after') {
@@ -28,6 +30,7 @@ const output = resolve(argv.out || `docs/SIM_HOTPATH_${phase.toUpperCase()}.md`)
 const jsonOutput = output.replace(/\.md$/, '.json');
 const report = { schema: 'spaceface.hotpathReport.v1', phase, baseline: source.baseline,
   candidate: source.candidate, adapterCommit: source.adapterCommit, node: source.node,
+  captureOrder: source.captureOrder || 'scenario', retainedInvalidAllocation: !!source.keepInvalidAllocation,
   environment: { platform: platform(), release: release(), arch: arch(),
     logicalCpuCount: cpus().length, cpuModel: cpus()[0]?.model || null },
   sourceManifestSha256: createHash('sha256').update(readFileSync(input)).digest('hex'),
@@ -35,9 +38,33 @@ const report = { schema: 'spaceface.hotpathReport.v1', phase, baseline: source.b
   ownerClockUnit: 'process.hrtime.bigint elapsed ms per registered owner invocation',
   quantiles: 'linear interpolation at (n-1)*q; median and IQR across ten independent run means',
   steadyWindow: 'measured ordinal ticks 600 through 3600 inclusive (3001 ticks)',
+  includeInvalidHeapDiagnostics,
+  heapMetricInterpretation: 'signed V8 used_heap_size net-occupancy deltas; operational GC/sign audit does not prove gross bytes allocated or exclude delayed accounting',
+  workCounterInterpretation: 'syntax-selected collection probes; changed callback or loop syntax can change coverage without removing logical body visits',
   scenarios: {}, measurements: [], captureReplacements: source.captureReplacements || [] };
 if (beforeReport) report.allocationBaseline = { file: basename(argv.before),
   sha256: createHash('sha256').update(beforeBytes).digest('hex'), runtimeCommit: beforeReport.baseline };
+const heapInterpretationSources = [
+  { claim: 'used_heap_size reports current occupied heap',
+    url: 'https://nodejs.org/download/release/v24.22.3/docs/api/v8.html#v8getheapstatistics' },
+  { claim: 'GetHeapStatistics frees main-thread linear allocation areas and reads SizeOfObjects',
+    url: 'https://github.com/nodejs/node/blob/v24.22.3/deps/v8/src/api/api.cc#L10331-L10348' },
+  { claim: 'allocation can perform lazy sweeping outside a GC call and then refill a free list',
+    url: 'https://github.com/nodejs/node/blob/v24.22.3/deps/v8/src/heap/main-allocator.cc#L778-L807' },
+  { claim: 'post-sweep accounting refinement can decrease allocated bytes',
+    url: 'https://github.com/nodejs/node/blob/v24.22.3/deps/v8/src/heap/paged-spaces.cc#L198-L216' },
+  { claim: 'Node records GC intervals through GC prologue/epilogue callbacks',
+    url: 'https://github.com/nodejs/node/blob/v24.22.3/src/node_perf.cc#L151-L226' },
+];
+report.heapInterpretationSourceAudit = { nodeVersion: 'v24.22.3', sources: heapInterpretationSources,
+  inference: 'No recorded GC overlap does not prove that used-heap accounting stayed free of prior reclamation; this is a mechanism caveat, not attribution for any observed negative sample' };
+if (phase === 'after') report.heapInterpretationErratum = {
+  h2NumbersAndHashPreserved: true,
+  correction: 'H2 collection-free heap-growth language was too strong. Retain the numbers as signed used-heap occupancy estimates under the unchanged operational GC/sign audit.',
+  priorH3NegativeOwnerDelta: { bytes: -1368, owner: 'impulseCharges', ordinal: 2062,
+    stateTick: 2155, invocationIndex: 114472, recordedGcOverlaps: 0,
+    status: 'rejected; cause not established' },
+};
 const sourceInventories = new Map();
 
 function readRaw(run) {
@@ -54,11 +81,18 @@ function readRaw(run) {
     `${run.identity} measurement seam paths`);
   if (raw.hotpath?.mode === 'allocation') {
     const samples = raw.hotpath.samples;
-    assert.deepEqual(auditGcWindows(samples.startMs, samples.endMs, raw.hotpath.gcEvents), []);
-    assert.deepEqual(auditGcWindows(samples.invocations.startMs, samples.invocations.endMs, raw.hotpath.gcEvents), []);
-    assert.ok(samples.rawHeapBytes.every(value => value >= 0));
-    assert.ok(samples.invocations.rawHeapBytes.every(value => value >= 0));
-    assert.equal(raw.hotpath.validAllocationWindow, true);
+    const gcTicks = auditGcWindows(samples.startMs, samples.endMs, raw.hotpath.gcEvents).map(index => index + 1);
+    const gcCalls = auditGcWindows(samples.invocations.startMs, samples.invocations.endMs, raw.hotpath.gcEvents);
+    const negativeTicks = samples.rawHeapBytes.flatMap((value, index) => value < 0 ? [index + 1] : []);
+    const negativeCalls = samples.invocations.rawHeapBytes.flatMap((value, index) => value < 0 ? [index] : []);
+    assert.deepEqual(raw.hotpath.gcCrossedTickOrdinals, gcTicks, `${run.identity} GC tick audit`);
+    assert.deepEqual(raw.hotpath.gcCrossedInvocations, gcCalls, `${run.identity} GC owner audit`);
+    assert.deepEqual(raw.hotpath.negativeHeapTickOrdinals, negativeTicks, `${run.identity} signed tick audit`);
+    assert.deepEqual(raw.hotpath.negativeHeapInvocations, negativeCalls, `${run.identity} signed owner audit`);
+    const valid = !gcTicks.length && !gcCalls.length && !negativeTicks.length && !negativeCalls.length;
+    assert.equal(raw.hotpath.validAllocationWindow, valid, `${run.identity} captured validity agrees with raw audit`);
+    assert.ok(valid || includeInvalidHeapDiagnostics,
+      `${run.identity} allocation invalid; --include-invalid-heap-diagnostics retains signed diagnostic tables without validating the allocation target`);
   }
   if (raw.hotpath) assert.equal(raw.coverage.collectionProbesEnabled, false);
   const inventory = Object.entries(raw.coverage.sourceHashes).sort(([a], [b]) => a.localeCompare(b));
@@ -116,6 +150,9 @@ function armReport(scene, arm) {
   const gcKinds = {};
   for (const gc of allocation.gcEvents) gcKinds[gc.kind] = (gcKinds[gc.kind] || 0) + 1;
   const adjustedOwnerTotal = systems.reduce((sum, row) => sum + row.adjustedOwnerHeapBytesPerTick, 0);
+  const calls = allocation.samples.invocations;
+  const gcCalls = new Set(allocation.gcCrossedInvocations);
+  const invalidCalls = [...new Set([...allocation.negativeHeapInvocations, ...allocation.gcCrossedInvocations])].sort((a, b) => a - b);
   return { seed: source.scenarios[scene].seed, ticks: source.scenarios[scene].ticks, registeredOwners: ids.length,
     sourceInventoryHashes: [...new Set(report.measurements.filter(row => row.scene === scene && row.arm === arm)
       .map(row => row.sourceManifestSha256))],
@@ -139,6 +176,11 @@ function armReport(scene, arm) {
       gcCrossedInvocations: allocation.gcCrossedInvocations,
       negativeHeapTickOrdinals: allocation.negativeHeapTickOrdinals,
       negativeHeapInvocations: allocation.negativeHeapInvocations,
+      invalidOwnerWindows: invalidCalls.map(index => ({ invocationIndex: index,
+        owner: calls.ownerIds[calls.owner[index]], ordinal: calls.tick[index] + 1,
+        stateTick: allocation.samples.tick[calls.tick[index]], rawHeapBytes: calls.rawHeapBytes[index],
+        startMs: calls.startMs[index], endMs: calls.endMs[index], gcOverlap: gcCalls.has(index) })),
+      gcEvents: allocation.gcEvents,
       rawHeapBytesByTick: allocation.samples.rawHeapBytes,
       rawUnattributedHeapBytesByTick: allocation.samples.rawUnattributedHeapBytes,
       externalBytesByTick: allocation.samples.externalBytes,
@@ -175,10 +217,19 @@ for (const scene of Object.keys(source.scenarios)) {
   }
   const targetHeap = targetBefore
     ? (scene === 'swarm20' ? targetBefore.steadyRawHeapBytesPerTick.mean : targetBefore.rawHeapBytesPerTick.mean) : heapBefore;
+  const heapAuditValid = master.allocation.valid && branch.allocation.valid && (!targetBefore || targetBefore.valid);
+  const targetReduction = targetHeap === 0 ? null : 100 * (1 - heapAfter / targetHeap);
+  const controlReduction = heapBefore === 0 ? null : 100 * (1 - heapAfter / heapBefore);
   report.scenarios[scene] = { master, branch, cpuReductionPercent: cpuReduction,
     allocationTargetBaselineBytesPerTick: targetHeap,
-    rawHeapReductionPercent: 100 * (1 - heapAfter / targetHeap),
-    freshControlRawHeapReductionPercent: 100 * (1 - heapAfter / heapBefore) };
+    allocationProxyAuditValid: heapAuditValid,
+    allocationProxyTargetStatus: !heapAuditValid || targetReduction === null ? 'UNVERIFIED'
+      : targetReduction >= 80 ? 'PASS' : 'NOT MET',
+    rawHeapReductionPercent: heapAuditValid ? targetReduction : null,
+    freshControlRawHeapReductionPercent: heapAuditValid ? controlReduction : null,
+    signedHeapDeltaDiagnostics: { h2ToAfterPercent: targetReduction, freshControlToBranchPercent: controlReduction,
+      acceptanceEligible: heapAuditValid,
+      interpretation: 'arithmetic comparison of signed net-occupancy aggregates; invalid captures cannot satisfy a proxy target' } };
 }
 report.sourceInventories = Object.fromEntries(sourceInventories);
 const cpuHarness = report.measurements.find(row => row.kind === 'cpu').measurementSourceHashes;
@@ -192,6 +243,21 @@ assert.ok(allocationHarness, 'Allocation captures must record the measurement ha
 for (const row of allocations) {
   assert.deepEqual(row.measurementSourceHashes, allocationHarness, `${row.identity} shared allocation harness`);
   assert.deepEqual(row.flags, allocations[0].flags, `${row.identity} shared allocation flags`);
+}
+assert.deepEqual(cpuHarness, allocationHarness, 'CPU and heap passes use one unchanged measurement harness');
+if (beforeReport) {
+  const previous = beforeReport.measurements.find(row => row.kind === 'allocation');
+  const childPaths = ['scripts/lib/systemHotpathProfile.mjs', 'scripts/lib/systemWorkInstrumentation.mjs',
+    'scripts/bench-sim-fight.mjs', 'scripts/sf-sim.mjs', 'scripts/sf-sim-cli.mjs'];
+  for (const path of childPaths) {
+    assert.ok(previous.measurementSourceHashes[path], `H2 records child measurement source ${path}`);
+    assert.equal(allocationHarness[path], previous.measurementSourceHashes[path], `unchanged H2/H7 child measurement source ${path}`);
+  }
+  assert.equal(allocations[0].measurementAdapterSha256, previous.measurementAdapterSha256,
+    'unchanged H2/H7 H1 counter adapter');
+  report.allocationBaseline.childMeasurementSourceHashes = Object.fromEntries(childPaths.map(path => [path, allocationHarness[path]]));
+  report.allocationBaseline.measurementAdapterSha256 = previous.measurementAdapterSha256;
+  report.allocationBaseline.parentChange = 'profile-sim-hotpath.mjs adds opt-in retention and pass ordering; child probe, flags, GC/sign audit and H2 denominator remain unchanged';
 }
 for (const row of report.measurements) assert.equal(row.measurementAdapterSha256,
   report.measurements[0].measurementAdapterSha256, `${row.identity} shared H1 counter adapter`);
@@ -215,6 +281,7 @@ if (argv.rejected) {
 
 const fmt = (value, digits = 3) => Number(value).toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 const medIqr = row => `${fmt(row.median)} / ${fmt(row.iqr)}`;
+const proxyReduction = value => value === null ? 'UNVERIFIED' : `${fmt(value, 2)}%`;
 const labels = { swarm20: 'Swarm round 20', adventure: 'Busy Adventure, Helios', '47a': '47a input replay' };
 const lines = [`# Simulation hotpath — ${phase === 'before' ? 'before changes' : 'after changes'}`, '',
   `Runtime baseline: \`${source.baseline}\`. Candidate: \`${source.candidate}\`. Node: \`${source.node}\`.`, '',
@@ -225,17 +292,25 @@ const lines = [`# Simulation hotpath — ${phase === 'before' ? 'before changes'
   '- Each scenario alternates master then branch ten times in one serial session. Throughput is the median and IQR of ten run means: summed process.cpuUsage user+system time divided by measured ticks. Per-owner tables use process.hrtime.bigint elapsed intervals; these are elapsed cost attribution, not per-thread CPU counters.',
   '- CPU passes use natural GC. All per-tick p99/max values below come from those CPU passes. Collection-loop probes are disabled in CPU and allocation passes. Deterministic visits come from a separate identical-state pass and are joined by owner ID.',
   '- Visits retain the audited declared-collection scope in SIM_WORK_COUNTERS.md. They are deterministic work counters, not a count of every body traversal or all native work; excluded modules and unsupported collection forms remain outside that scope.',
-  '- Allocation passes use signed v8.getHeapStatistics().used_heap_size deltas. Full GC runs before capture and every 64 tick boundaries; minor GC runs at the other boundaries. GC remains outside measured brackets. Flags: --expose-gc --single-threaded --no-allocation-buffer-parking --max-semi-space-size=256 --no-incremental-marking --no-concurrent-marking --no-concurrent-sweeping.',
-  '- These are collection-free JavaScript heap-growth estimates, not exact object-allocation counts. Whole-tick raw growth includes fixed measurement getter/clock/dispatch overhead. It is the conservative allocation target denominator. Owner tables separately show raw and empty-bracket-adjusted estimates; residual allocation outside owner brackets is retained. External-memory deltas are net retention, not native/Wasm allocation totals.',
-  '- Small-owner bracket-adjusted estimates can be negative because the empty bracket does not perfectly reproduce optimized getter/clock overhead. Those signed estimates are retained as calibration noise, not interpreted as negative allocations. The target always uses raw whole-tick growth.',
-  '- Every signed sample is retained; negative deltas and any overlapping GC invalidate allocation evidence. GC entries are drained asynchronously before capture. Typed sample buffers are allocated before measurement. Steady state means measured ordinal ticks 600–3,600 inclusive (3,001 ticks).',
+  ...(phase === 'after' ? ['- H1 visit deltas also depend on syntax-probe coverage: two hoisted AI callbacks lose inline callback probes, the fields dense for(;;) loops still visit the same bodies outside the former loop shape, and the AI cached-gap loop can add newly visible indexed visits. These changes are not interpreted as removed logical scans. Explicit operation and body-visit evidence is recorded in SIM_HOTPATH_H5_WORK.md.'] : []),
+  '- Allocation passes use signed v8.getHeapStatistics().used_heap_size deltas. Full GC is requested before capture and every 64 tick boundaries; minor GC is requested at the other boundaries. Recorded overlaps still invalidate a capture. Flags: --expose-gc --single-threaded --no-allocation-buffer-parking --max-semi-space-size=256 --no-incremental-marking --no-concurrent-marking --no-concurrent-sweeping.',
+  '- The statistic measures net used-heap occupancy. Delayed lazy-sweep accounting can reduce it outside a recorded perf_hooks GC interval; positive brackets can also contain such accounting. A positive delta with no recorded overlap is therefore not guaranteed gross allocated bytes or collection-free growth. The requested threshold is evaluated only as this used-heap proxy when both arms pass the unchanged operational audit.',
+  '- Raw whole-tick deltas include measurement getter/clock/dispatch overhead. Owner tables separately show raw and empty-bracket-adjusted signed deltas, and the unassigned whole-tick residue is retained. External-memory deltas measure net retention and do not establish native/Wasm allocation totals.',
+  '- Small-owner bracket-adjusted values can be negative because empty-bracket calibration does not exactly reproduce owner overhead. This is distinct from a negative raw sample, which invalidates the operational audit. No signed value is clipped or replaced.',
+  '- Negative raw deltas and any recorded GC overlap still invalidate a capture. Opt-in invalid captures appear only as DIAGNOSTIC heap tables and cannot satisfy an allocation proxy target, even when their aggregate whole-tick delta is positive. GC entries are drained asynchronously before capture. Typed sample buffers are allocated before measurement. Steady state means measured ordinal ticks 600–3,600 inclusive (3,001 ticks).',
   `- Master runtime source is read from git in memory. Only the existing H1 measurement seams in authoritativeSimStep.js and sim.js come from \`${source.adapterCommit}\`; the same opt-in counter module and measurement harness serve both arms. No extra checkout is created. Source hashes, flags and raw-report hashes are in ${jsonOutput.split('/').at(-1)}.`, '',
   phase === 'before' ? 'The two arms have identical gameplay source. Their timing difference is calibration noise, not a speed improvement. No performance target is claimed at H2.'
     : 'Performance comparisons below use the fresh interleaved master/branch session in this report. The earlier H2 timing session is not reused as the timing control.', ''];
 
+lines.push('### Used-heap interpretation and version-matched sources', '',
+  `Node v24.22.3 documents [used_heap_size as current occupancy](${heapInterpretationSources[0].url}); its [V8 binding reads SizeOfObjects after freeing main-thread linear allocation areas](${heapInterpretationSources[1].url}). The allocation path can perform [lazy sweeping outside a GC call](${heapInterpretationSources[2].url}), and [post-sweep accounting can decrease allocated bytes](${heapInterpretationSources[3].url}). Node's [GC interval reporting is tied to prologue/epilogue callbacks](${heapInterpretationSources[4].url}).`, '',
+  'This source audit supports a limitation of the proxy: reclamation/accounting need not be confined to an observed GC interval, and a positive net sample does not rule it out. It does not establish the cause of any particular negative sample. The current child probe, GC flags and validity rule are unchanged; no supported cheap complete-sweep barrier was established.', '');
+if (phase === 'after') lines.push('### Interpretation erratum for H2', '',
+  `The original H2 denominator and file hash are preserved in the target table and JSON. H2's collection-free heap-growth wording was too strong: these are signed net used-heap occupancy estimates under the stated operational audit. The earlier H3 impulseCharges sample of −1,368 bytes at measured ordinal 2,062 (state tick 2,155; invocation index 114,472) remains rejected despite having no recorded GC overlap. The source mechanism above is not a cause attribution for that sample. Positive captures retain the same interpretation limitation.`, '');
+
 if (report.rejectedAllocationCaptures?.length) {
   lines.push('### Allocation method validation', '',
-    'The first full-length allocation attempt forced only minor collections at tick boundaries. It was rejected because automatic major collections crossed measured brackets. The retained invalid capture is excluded from every table. Full collections every 64 boundaries then produced valid captures in both arms. A focused test also forces collection inside an owner while allocating enough retained objects to leave a positive net heap delta; the overlap audit still rejects it.', '',
+    'These retained historical captures failed the unchanged GC/sign audit and remain rejected. Their hashes, flags and failure counts are preserved; no retry, clipping or accounting-cause inference is performed by this report. A focused test separately forces collection inside an owner while leaving a positive net heap delta and verifies that overlap still rejects the capture.', '',
     '| Rejected capture | GC-crossed measured tick ordinals | GC-crossed owner calls | Negative tick/call deltas |',
     '|---|---|---:|---:|');
   for (const row of report.rejectedAllocationCaptures) lines.push(`| ${row.identity} | ${row.gcCrossedTickOrdinals.join(', ')} | ${row.gcCrossedInvocationCount} | ${row.negativeHeapTickOrdinals.length}/${row.negativeHeapInvocationCount} |`);
@@ -251,7 +326,7 @@ if (phase === 'before') {
   const clockLeaders = swarmBefore.systems.slice().sort((a, b) => b.elapsedMsPerTick.median - a.elapsedMsPerTick.median).slice(0, 3);
   const heapShare = 100 * heapLeaders.reduce((sum, row) => sum + row.rawHeapBytesPerTick, 0) / swarmBefore.allocation.rawHeapBytesPerTick.mean;
   lines.push('## What the baseline identifies', '',
-    `Swarm’s largest measured allocation owners are ${heapLeaders.map(row => row.id).join(', ')}. Together they account for ${fmt(heapShare, 1)}% of raw whole-window heap growth. The largest elapsed-cost owners are ${clockLeaders.map(row => row.id).join(', ')}. These measurements determine the optimization candidates; an owner’s figures include synchronous work it calls.`, '');
+    `Swarm’s largest observed used-heap-delta owners are ${heapLeaders.map(row => row.id).join(', ')}. Together they account for ${fmt(heapShare, 1)}% of the raw whole-window net delta. The largest elapsed-cost owners are ${clockLeaders.map(row => row.id).join(', ')}. These measurements determine the optimization candidates; an owner’s figures include synchronous work it calls.`, '');
 }
 
 for (const [scene, data] of Object.entries(report.scenarios)) {
@@ -268,36 +343,38 @@ for (const [scene, data] of Object.entries(report.scenarios)) {
   for (const row of arm.systems.slice().sort((a, b) => b.elapsedMsPerTick.median - a.elapsedMsPerTick.median || a.id.localeCompare(b.id)).slice(0, 15)) {
     lines.push(`| ${row.id} | ${row.invocations} | ${fmt(row.recordsPerTick)} | ${fmt(row.elapsedMsPerTick.median, 6)} | ${fmt(row.elapsedMsPerTick.iqr, 6)} |`);
   }
-  lines.push('', `### Top ${Math.min(15, arm.registeredOwners)} by observed owner heap growth`, '',
-    '| System | Invocations | Raw bytes/tick | Bracket-adjusted bytes/tick |', '|---|---:|---:|---:|');
+  lines.push('', `### Top ${Math.min(15, arm.registeredOwners)} by signed owner used-heap delta${data.allocationProxyAuditValid ? '' : ' — DIAGNOSTIC'}`, '',
+    '| System | Invocations | Signed raw heap Δ bytes/tick | Bracket-adjusted Δ bytes/tick |', '|---|---:|---:|---:|');
   for (const row of arm.systems.slice().sort((a, b) => b.rawHeapBytesPerTick - a.rawHeapBytesPerTick || a.id.localeCompare(b.id)).slice(0, 15)) {
     lines.push(`| ${row.id} | ${row.invocations} | ${fmt(row.rawHeapBytesPerTick, 1)} | ${fmt(row.adjustedOwnerHeapBytesPerTick, 1)} |`);
   }
-  lines.push('', `Allocation valid: **${arm.allocation.valid}**. GC-overlap ticks/invocations: ${arm.allocation.gcCrossedTickOrdinals.length}/${arm.allocation.gcCrossedInvocations.length}; negative ticks/invocations: ${arm.allocation.negativeHeapTickOrdinals.length}/${arm.allocation.negativeHeapInvocations.length}. Empty-bracket median/IQR: ${fmt(arm.allocation.calibration.median, 0)}/${fmt(arm.allocation.calibration.iqr, 0)} bytes.`, '');
+  lines.push('', `Operational heap audit valid for this arm: **${arm.allocation.valid}**. GC-overlap ticks/invocations: ${arm.allocation.gcCrossedTickOrdinals.length}/${arm.allocation.gcCrossedInvocations.length}; negative ticks/invocations: ${arm.allocation.negativeHeapTickOrdinals.length}/${arm.allocation.negativeHeapInvocations.length}. Empty-bracket median/IQR: ${fmt(arm.allocation.calibration.median, 0)}/${fmt(arm.allocation.calibration.iqr, 0)} bytes.`, '');
+  if (!data.allocationProxyAuditValid) lines.push('**DIAGNOSTIC:** at least one comparison capture failed the unchanged audit. These signed owner totals do not validate an allocation reduction. The JSON retains every invalid owner window with its exact signed delta, owner, measured ordinal and GC-overlap flag.', '');
 }
 
 lines.push('## Interleaved CPU medians and IQR', '', 'Values are **median / IQR**, milliseconds per tick, across ten run means per arm.', '',
   '| Scenario | Master process CPU | Branch process CPU | Process CPU reduction | Master elapsed | Branch elapsed |',
   '|---|---:|---:|---:|---:|---:|');
 for (const [scene, data] of Object.entries(report.scenarios)) lines.push(`| ${labels[scene]} | ${medIqr(data.master.processCpuMsPerTick)} | ${medIqr(data.branch.processCpuMsPerTick)} | ${fmt(data.cpuReductionPercent, 2)}% | ${medIqr(data.master.elapsedMsPerTick)} | ${medIqr(data.branch.elapsedMsPerTick)} |`);
-lines.push('', '## Allocation per tick', '',
-  '| Scenario/window | Master raw bytes | Branch raw bytes | Reduction | Master adjusted owner sum | Branch adjusted owner sum | Master raw unattributed | Branch raw unattributed |',
-  '|---|---:|---:|---:|---:|---:|---:|---:|');
+lines.push('', '## Used-heap proxy per tick', '',
+  'All byte values below are signed net-occupancy deltas. A DIAGNOSTIC row retains rejected measurements for inspection; its aggregate sign cannot override an invalid owner or tick window.', '',
+  '| Scenario/window | Audit master/branch | Master raw Δ bytes | Branch raw Δ bytes | Valid proxy reduction | Master adjusted owner sum | Branch adjusted owner sum | Master raw residue | Branch raw residue |',
+  '|---|---|---:|---:|---:|---:|---:|---:|---:|');
 for (const [scene, data] of Object.entries(report.scenarios)) {
   const a = data.master.allocation; const b = data.branch.allocation;
   const aHeap = scene === 'swarm20' ? a.steadyRawHeapBytesPerTick.mean : a.rawHeapBytesPerTick.mean;
   const bHeap = scene === 'swarm20' ? b.steadyRawHeapBytesPerTick.mean : b.rawHeapBytesPerTick.mean;
-  lines.push(`| ${labels[scene]} / ${scene === 'swarm20' ? '600–3600' : 'all ticks'} | ${fmt(aHeap, 1)} | ${fmt(bHeap, 1)} | ${fmt(data.freshControlRawHeapReductionPercent, 2)}% | ${fmt(a.adjustedOwnerHeapBytesPerTick, 1)} | ${fmt(b.adjustedOwnerHeapBytesPerTick, 1)} | ${fmt(a.rawUnattributedHeapBytesPerTick.mean, 1)} | ${fmt(b.rawUnattributedHeapBytesPerTick.mean, 1)} |`);
+  lines.push(`| ${labels[scene]} / ${scene === 'swarm20' ? '600–3600' : 'all ticks'}${data.allocationProxyAuditValid ? '' : ' **DIAGNOSTIC**'} | ${a.valid ? 'valid' : 'INVALID'} / ${b.valid ? 'valid' : 'INVALID'} | ${fmt(aHeap, 1)} | ${fmt(bHeap, 1)} | ${proxyReduction(data.freshControlRawHeapReductionPercent)} | ${fmt(a.adjustedOwnerHeapBytesPerTick, 1)} | ${fmt(b.adjustedOwnerHeapBytesPerTick, 1)} | ${fmt(a.rawUnattributedHeapBytesPerTick.mean, 1)} | ${fmt(b.rawUnattributedHeapBytesPerTick.mean, 1)} |`);
 }
 lines.push('', 'Owner sums/residue are whole-window means; the Swarm target raw column uses the stated steady window. The compact JSON retains every whole-tick raw and residue sample so the steady subset is reproducible.', '');
 if (beforeReport) {
-  lines.push('### Allocation target against the pinned H2 capture', '',
-    `The 80% target uses the original H2 allocation denominator in ${report.allocationBaseline.file} (SHA-256 \`${report.allocationBaseline.sha256}\`). The fresh-control comparison above is reported separately.`, '',
-    '| Scenario/window | H2 raw bytes/tick | After raw bytes/tick | H2-to-after reduction |', '|---|---:|---:|---:|');
+  lines.push('### Requested used-heap proxy target against the pinned H2 capture', '',
+    `The 80% proxy threshold retains the exact original H2 denominator in ${report.allocationBaseline.file} (SHA-256 \`${report.allocationBaseline.sha256}\`). The baseline numbers and file are not rewritten. Both fresh arms must pass the unchanged operational audit before this comparison is eligible; positive aggregate deltas cannot validate a rejected capture.`, '',
+    '| Scenario/window | H2 raw heap Δ bytes/tick | After signed heap Δ bytes/tick | Valid H2-to-after proxy reduction |', '|---|---:|---:|---:|');
   for (const [scene, data] of Object.entries(report.scenarios)) {
     const allocation = data.branch.allocation;
     const afterHeap = scene === 'swarm20' ? allocation.steadyRawHeapBytesPerTick.mean : allocation.rawHeapBytesPerTick.mean;
-    lines.push(`| ${labels[scene]} / ${scene === 'swarm20' ? '600–3600' : 'all ticks'} | ${fmt(data.allocationTargetBaselineBytesPerTick, 1)} | ${fmt(afterHeap, 1)} | ${fmt(data.rawHeapReductionPercent, 2)}% |`);
+    lines.push(`| ${labels[scene]} / ${scene === 'swarm20' ? '600–3600' : 'all ticks'}${data.allocationProxyAuditValid ? '' : ' **DIAGNOSTIC**'} | ${fmt(data.allocationTargetBaselineBytesPerTick, 1)} | ${fmt(afterHeap, 1)} | ${proxyReduction(data.rawHeapReductionPercent)} |`);
   }
   lines.push('');
 }
@@ -311,17 +388,17 @@ for (const [label, p99, max] of [['Process CPU', 'processCpuP99AcrossRuns', 'pro
 lines.push('', 'p99 is calculated within each natural-GC run and summarized across runs. Maximum is the largest observed single tick across all ten runs in that arm. Individual run summaries remain in the JSON.', '');
 if (phase === 'after') lines.push('## Targets', '',
   `- Swarm process CPU reduction ≥35%: **${swarm.cpuReductionPercent >= 35 ? 'PASS' : 'NOT MET'}** (${fmt(swarm.cpuReductionPercent, 2)}%).`,
-  `- Swarm steady observed heap reduction ≥80%: **${swarm.rawHeapReductionPercent >= 80 ? 'PASS' : 'NOT MET'}** (${fmt(swarm.rawHeapReductionPercent, 2)}%).`,
+  `- Swarm steady requested used-heap proxy reduction ≥80%: **${swarm.allocationProxyTargetStatus}**${swarm.allocationProxyTargetStatus === 'UNVERIFIED' ? ' (a required capture failed the operational audit)' : ` (${proxyReduction(swarm.rawHeapReductionPercent)})`}. This evaluates the stated V8-delta proxy, not a guarantee of gross bytes allocated.`,
   `- Natural-GC Swarm process-CPU p99 lower: **${swarm.branch.naturalGcTickTails.processCpuP99AcrossRuns.median < swarm.master.naturalGcTickTails.processCpuP99AcrossRuns.median ? 'PASS' : 'NOT MET'}**.`,
-  '- State fingerprints and captured benchmark outcome counters: identical in all matched arms. Work-visit counts may fall because an optimization removes scans; these are reported separately.', '');
+  '- State fingerprints and captured benchmark outcome counters: identical in all matched arms. H1 syntax-probe visit counts are reported separately and are not evidence of removed logical scans when callback/loop coverage changes.', '');
 lines.push('## Limits', '',
   '- No GPU was available. Actual frame delivery and input responsiveness on the owner’s laptop remain unverified.',
   '- The 47a runner has 14 registered owners and uses the curated legacy profile. It is a replay equivalence route, not the full production scene.',
-  '- Node heap statistics do not count all native/Wasm allocations. The allocation target is evaluated only against the stated collection-free JavaScript heap-growth method.',
+  '- Node heap statistics report net occupancy, omit some native/Wasm allocations, and can reflect delayed accounting outside recorded GC intervals. Positive audited captures remain estimates; invalid captures cannot establish the requested proxy threshold.',
   '- Per-owner elapsed time includes synchronous handlers called by that owner. Whole-tick process CPU also includes uncategorized step work; it remains the primary throughput comparison.', '',
   '## Reproduction', '', 'Run the profile parent under the existing game lock; use a fresh output directory for each after session.', '',
-  '```sh', `node scripts/fleet/game-lock.mjs run -- node scripts/profile-sim-hotpath.mjs --baseline-ref=${source.baseline} --candidate-ref=${source.candidate} --runs=10 --pass=all --outdir=<output-dir>`,
-  `node scripts/report-sim-hotpath.mjs --manifest=<output-dir>/manifest-all.json --phase=${phase}${phase === 'after' ? ' --before=docs/SIM_HOTPATH_BEFORE.json' : ''} --out=${output.split('/docs/').length > 1 ? 'docs/' + output.split('/docs/').at(-1) : output}`, '```', '');
+  '```sh', `node scripts/fleet/game-lock.mjs run -- node scripts/profile-sim-hotpath.mjs --baseline-ref=${source.baseline} --candidate-ref=${source.candidate} --runs=10 --pass=all${phase === 'after' ? ' --capture-order=pass --keep-invalid-allocation' : ''} --outdir=<output-dir>`,
+  `node scripts/report-sim-hotpath.mjs --manifest=<output-dir>/manifest-all.json --phase=${phase}${phase === 'after' ? ' --before=docs/SIM_HOTPATH_BEFORE.json' : ''}${includeInvalidHeapDiagnostics ? ' --include-invalid-heap-diagnostics' : ''} --out=${output.split('/docs/').length > 1 ? 'docs/' + output.split('/docs/').at(-1) : output}`, '```', '');
 writeFileSync(jsonOutput, JSON.stringify(report, null, 2) + '\n');
 writeFileSync(output, lines.join('\n'));
 console.log(JSON.stringify({ markdown: output, data: jsonOutput,
