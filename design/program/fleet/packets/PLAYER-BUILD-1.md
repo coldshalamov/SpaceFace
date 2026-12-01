@@ -80,3 +80,18 @@ Left: electron/main.cjs and scripts/build-bundle.mjs still carry uncommitted hun
 finish/commit them); the FAIR runtime comparison (same 30 fps cap, presented frames) Electron vs Chrome --app; pick the
 winner for `Play SpaceFace.bat`; the player smoke green; receipt. Devin was rate-limited until 01:01 UTC — if limited
 again, wait it out rather than exit.
+
+## Continue #4 (2026-12-01 03:20) — seat DeepSeek; the quiet window is NOW
+Devin was rate-limited through every earlier attempt. The machine is quieter now (3 lanes), so this is the window for a
+FAIR comparison. It is the show's launcher choice: the owner plays this evening.
+1. `git diff -- electron/main.cjs scripts/build-bundle.mjs`: commit what belongs to this packet; leave others' hunks.
+2. **Rebuild the player bundle from the current HEAD** (tonight's fixes must be in it): the Swarm launch fix 3d3e0bc86f,
+   the texture upload lane, the smooth lift.
+3. **Fair runtime comparison through the lock.** Electron player route vs Chrome `--app` with a clean profile dir:
+   - SAME 30 fps cap, same settings, presented frames;
+   - a Swarm round 1 (30–60 s) and title → control;
+   - check the gate's other-load reading and say how quiet the machine was.
+4. **Choose by smoothness first (R27), then load time.** Wire `Play SpaceFace.bat` to the winner and keep the other
+   available. Run the player smoke on the winner: boot → title → Swarm round 1 → Again → Adventure New Game.
+5. **Receipt:** the comparison table, the choice and why, and exactly how the owner launches it (one line).
+Commit each step as it works.
