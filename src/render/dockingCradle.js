@@ -111,7 +111,15 @@ export function updateDockingCradle(cradle, dt, readout, proxy) {
       + DOCKING_CRADLE_SWEEP_SPEED_GAIN * cradle.speed01)
     : DOCKING_CRADLE_SWEEP_BASE_RATE;
   cradle.sweepT += Math.max(0, dt) * sweepRate;
-  const target = engaged ? 1 : preview ? (hot ? 0.72 : 0.38) : 0;
+  // POLISH-2: a bare approach preview is a pad marker, not the whole lane. It also only belongs
+  // on screen once the berth is close: the lane furniture 100+ wu out sat in open space beside the
+  // hull and read as loose crosses. Full at the capture gate, gone at 1.6× it.
+  const berthRange = readout && Number.isFinite(readout.distToBerth) ? readout.distToBerth : null;
+  const gateRange = proxy && proxy.corridor && Number.isFinite(proxy.corridor.captureOuterRadius)
+    ? proxy.corridor.captureOuterRadius : null;
+  const approachRange01 = berthRange != null && gateRange != null && gateRange > 0
+    ? clamp01((gateRange * 1.6 - berthRange) / (gateRange * 0.6)) : 1;
+  const target = engaged ? 1 : preview ? (hot ? 0.72 : 0.38) * approachRange01 : 0;
   const step = dt > 0 ? dt / DOCKING_CRADLE_FADE_S : 1;
   cradle.visible01 += clamp(target - cradle.visible01, -step, step);
   cradle.phase = phase;
@@ -211,6 +219,10 @@ export function writeDockingCradleGeometry(out, cradle, opts) {
   const cr = 0.30 + (0.98 - 0.30) * hot, cg = 1.0 + (0.66 - 1.0) * hot, cb = 0.52 + (0.26 - 0.52) * hot;
 
   let emitted = 0;
+  // POLISH-2: an unengaged approach draws the pad itself — a bracket hugging the berth — instead
+  // of the full approach lane. The rails, marching ticks and chevrons are lane signage: out in
+  // open space, before the corridor gates you in, they read as crosses floating off the station.
+  const preview = phase === 'approach' && cradle.hot01 <= 0.05;
   // --- Lane edge bars: two straight rails beside the mouth. The owner banned ring arcs; the
   // cradle reads as a berth lane instead. Rails sit outside the capture half-width and stop at
   // the settle mark, so they guide without circling the ship. --------------------------------
@@ -220,18 +232,23 @@ export function writeDockingCradleGeometry(out, cradle, opts) {
   const laneSide = R * 0.72;
   const nx = -az, nz = ax;
   if (!docked) {
+    // A preview's rails bracket the pad: they sit beside the settle mark and stop at it, so the
+    // whole read is one object at the berth.
+    const railNear = preview ? -R * 0.55 : laneNear;
+    const railFar = preview ? R * 0.55 : laneFar;
+    const railSide = preview ? R * 0.30 : laneSide;
     for (const side of [-1, 1]) {
-      const cx = bx + nx * laneSide * side, cz = bz + nz * laneSide * side;
+      const cx = bx + nx * railSide * side, cz = bz + nz * railSide * side;
       emitted = emitQuad(out, emitted,
-        cx + ax * laneNear, cz + az * laneNear,
-        cx + ax * laneFar, cz + az * laneFar,
+        cx + ax * railNear, cz + az * railNear,
+        cx + ax * railFar, cz + az * railFar,
         Math.max(0.55, R * 0.045), y, cr * master, cg * master, cb * master);
     }
   }
   // --- Acquisition ticks: four short perpendicular markers walking the lane edges. Their sweep
   // rate is the ship's own closing speed; reduced motion holds the calm sweep. ----------------
   const sweep = reducedMotion ? 0 : (cradle.sweepT % 1);
-  for (let k = 0; k < (docked ? 0 : BRACKET_COUNT); k++) {
+  for (let k = 0; k < (docked || preview ? 0 : BRACKET_COUNT); k++) {
     const u = (k / BRACKET_COUNT + sweep) % 1;
     const d = laneNear + u * laneSpan;
     for (const side of [-1, 1]) {
@@ -252,7 +269,7 @@ export function writeDockingCradleGeometry(out, cradle, opts) {
   const drift = releasing ? (1 - vis) * (R * 0.5 + 3) : 0;
   const march = !reducedMotion && working
     ? Math.sin(cradle.sweepT * DOCKING_CRADLE_CHEVRON_MARCH) : 0;
-  for (let k = 0; k < (docked ? 0 : CHEVRON_COUNT); k++) {
+  for (let k = 0; k < (docked || preview ? 0 : CHEVRON_COUNT); k++) {
     const d = R + 4 + drift + k * (R * 0.42 + 3);
     const cx = bx + ax * d, cz = bz + az * d;
     const size = Math.max(1.4, R * 0.16) * (1 - k * 0.16);

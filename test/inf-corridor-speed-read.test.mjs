@@ -197,6 +197,50 @@ test('docked: only the pad settle mark draws, never the approach-lane crosses', 
   }
 });
 
+test('a bare approach preview is the pad bracket, not the whole lane in open space', () => {
+  // POLISH-2 / FRAME-QA-2 row 4: the faint approach preview used to draw the full lane — rails,
+  // marching ticks and three chevrons, reaching ~2R out into empty space beside the hull, where
+  // they read as green crosses floating off the station. The preview now hugs the berth.
+  const cradle = createDockingCradle();
+  const geometry = run(cradle, CALM_APPROACH, 1.2);
+  assert.equal(geometry.indexCount / 6, 4, 'preview: the pad bracket (2 rails) + the settle mark (2)');
+  const reach = cradle.radius * 1.2;
+  for (let vertex = 0; vertex < (geometry.indexCount / 6) * 4; vertex += 1) {
+    const o = vertex * 3;
+    const d = Math.hypot(geometry.positions[o] - cradle.berthX, geometry.positions[o + 2] - cradle.berthZ);
+    assert.ok(d <= reach, `preview vertex ${d.toFixed(1)} wu from the berth must stay on the pad (≤ ${reach.toFixed(1)})`);
+  }
+  // The engaged lane keeps its full signage: rails 2 + ticks 8 + chevrons 6 + settle 2.
+  const engaged = createDockingCradle();
+  const lane = run(engaged, { ...CALM_APPROACH, phase: 'corridor' }, 1.2);
+  assert.equal(lane.indexCount / 6, 18, 'an engaged corridor still draws the lane');
+});
+
+test('the approach preview fades in with the berth in range, never hangs in the distance', () => {
+  const GATE_PROXY = { ...PROXY, corridor: { captureHalfWidth: 10, captureOuterRadius: 100 } };
+  const near = createDockingCradle();
+  const out = createDockingCradleGeometry();
+  for (let i = 0; i < Math.round(1.2 / DT); i++) {
+    updateDockingCradle(near, DT, { ...CALM_APPROACH, distToBerth: 90 }, GATE_PROXY);
+  }
+  assert.ok(Math.abs(near.visible01 - 0.38) < 0.02, 'inside the capture gate the pad preview is at its whisper');
+  assert.ok(writeDockingCradleGeometry(out, near, { y: 0.35, reducedMotion: false, gain: 1 }).indexCount > 0,
+    'a near berth draws its pad');
+  const far = createDockingCradle();
+  for (let i = 0; i < Math.round(1.2 / DT); i++) {
+    updateDockingCradle(far, DT, { ...CALM_APPROACH, distToBerth: 200 }, GATE_PROXY);
+  }
+  assert.equal(far.visible01, 0, 'past 1.6× the gate the pad has faded out');
+  assert.equal(writeDockingCradleGeometry(out, far, { y: 0.35, reducedMotion: false, gain: 1 }).indexCount, 0,
+    'nothing draws in the distance');
+  // A hot lane inside the gate is unaffected by the range fade.
+  const hot = createDockingCradle();
+  for (let i = 0; i < Math.round(1.2 / DT); i++) {
+    updateDockingCradle(hot, DT, { ...HOT_LANE, distToBerth: 60 }, GATE_PROXY);
+  }
+  assert.ok(hot.visible01 > 0.6, 'a hot lane still holds the pad visible');
+});
+
 test('the release beat still plays and reset clears the motion reads', () => {
   const cradle = createDockingCradle();
   run(cradle, { ...HOT_LANE, phase: 'berthed' }, 1.0);
