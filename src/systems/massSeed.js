@@ -26,10 +26,65 @@ import { MASS_SEED_DEF, MASS_SEED_CUT_REASONS } from '../data/massSeed.js';
 import { Masks } from '../core/entity.js';
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { pilotPowerCooldownScale, pilotPowerDepthScale, pilotPowerReachScale } from './powerVerbs.js';
+import { powersPhysicsV2Enabled } from '../data/fields.js';
 
 const TRAVEL_MATERIAL = 'projectile'; // ghost collider family: zero solver contacts in flight
 const ANCHOR_MATERIAL = 'rock';       // solid fixed body once frame-locked
 const COMBAT_PROFILE_ID = 'combat_profile_tether_anchor';
+
+// POWERS-PHYSICS-1 v2 — a staked body holds for four seconds as an immovable anchor. It stays a
+// DYNAMIC body (a fixed one cannot carry a Line: the attachment authority rejects a joint against
+// a static body) but is ballasted to the seed's own containment mass and held by a stiff spring,
+// so rope load and rams buy it almost no motion. It is flagged as a massline anchor for the same
+// hold, and everything (solver mass, inertia, anchor flag, entity mass) is restored when the
+// stake ends, so a hull that was pinned is an ordinary dynamic ship again.
+const PIN_V2_HOLD_S = 4;
+const PIN_V2_OMEGA = 18;        // 1/s: stiff enough that a ram is under 2 WU
+const PIN_V2_MAX_ACCEL = 12000; // wu/s²: how hard the ballast fights a displacement
+
+/** Make a staked body immovable in practice; returns what has to be restored, or null. */
+function ballastStakedBody(target) {
+  const body = target && target.physicsBody;
+  if (!body || !target.pos) return null;
+  const keep = {
+    mass: body.mass,
+    inertiaY: body.inertiaY,
+    entityMass: target.mass,
+    anchor: target.data ? target.data.masslineAnchor : undefined,
+  };
+  const mass = MASS_SEED_DEF.effectiveMass;
+  const inertiaY = Math.max(finite(body.inertiaY, 0) * Math.max(1, mass / Math.max(0.1, finite(body.mass, 1))), mass * 100);
+  target.physicsBody = {
+    ...body,
+    mass,
+    inertiaY,
+    revision: Math.max(0, Math.trunc(finite(body.revision))) + 1,
+  };
+  target.mass = mass;
+  if (target.data) target.data.masslineAnchor = true;
+  if (target.vel) { target.vel.x = 0; target.vel.z = 0; }
+  target.angVel = 0;
+  return keep;
+}
+
+/** Give a body its own motion back when its stake ends (expiry, cut, boundary, save). */
+function unballastStakedBody(target, keep) {
+  if (!target || !keep) return;
+  const body = target.physicsBody;
+  if (body) {
+    target.physicsBody = {
+      ...body,
+      mass: keep.mass != null ? keep.mass : body.mass,
+      inertiaY: keep.inertiaY != null ? keep.inertiaY : body.inertiaY,
+      revision: Math.max(0, Math.trunc(finite(body.revision))) + 1,
+    };
+  }
+  if (keep.entityMass != null) target.mass = keep.entityMass;
+  if (target.data) {
+    if (keep.anchor === undefined) delete target.data.masslineAnchor;
+    else target.data.masslineAnchor = keep.anchor;
+  }
+}
 
 function defaultRuntime() {
   return {
@@ -365,17 +420,24 @@ export const massSeed = {
     const stakes = ensureStakes(state);
     const dist = Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z);
     const flightS = Math.max(0, dist - finite(target.radius, 0)) / MASS_SEED_DEF.boltSpeed;
+    // POWERS-PHYSICS-1 v2 — the Pin is the four-second immovable anchor, not a 4.5 s spring.
+    const v2 = powersPhysicsV2Enabled(state);
     const { holdS, maxAccel } = massSeedStakeTuning(stakeBodyMass(target));
     // A second stake on the same body refreshes it instead of stacking two springs.
-    for (let i = stakes.list.length - 1; i >= 0; i--) if (stakes.list[i].targetId === target.id) stakes.list.splice(i, 1);
+    for (let i = stakes.list.length - 1; i >= 0; i--) {
+      if (stakes.list[i].targetId !== target.id) continue;
+      unballastStakedBody(target, stakes.list[i].frozen);
+      stakes.list.splice(i, 1);
+    }
     const rec = {
       targetId: target.id,
       ownerId: player.id,
       castAt: now,
       startAt: now + flightS,
-      endAt: now + flightS + holdS * pilotPowerDepthScale(state, 'pin'),
+      endAt: now + flightS + (v2 ? PIN_V2_HOLD_S : holdS) * pilotPowerDepthScale(state, 'pin'),
       maxAccel,
       started: false,
+      v2,
       pos: { x: target.pos.x, z: target.pos.z },
     };
     stakes.list.push(rec);
@@ -398,6 +460,7 @@ export const massSeed = {
       const target = state.entities && state.entities.get ? state.entities.get(rec.targetId) : null;
       const gone = !target || target.alive === false || !target.pos;
       if (gone || now >= rec.endAt) {
+        if (!gone) unballastStakedBody(target, rec.frozen);
         stakes.list.splice(i, 1);
         if (rec.started) {
           this.bus.emit('massSeed:stakeReleased', {
@@ -411,21 +474,26 @@ export const massSeed = {
         rec.started = true;
         rec.pos.x = target.pos.x;
         rec.pos.z = target.pos.z;
+        if (rec.v2) rec.frozen = ballastStakedBody(target);
         this.bus.emit('massSeed:staked', {
           targetId: rec.targetId, pos: { ...rec.pos }, endAt: rec.endAt,
-          holdS: rec.endAt - rec.startAt, maxAccel: rec.maxAccel, mass: finite(target.mass, 0),
+          holdS: rec.endAt - rec.startAt, maxAccel: rec.maxAccel,
+          mass: finite(rec.frozen ? rec.frozen.entityMass : target.mass, 0),
         });
       }
       // Critically damped spring toward the stake point, through the physics membrane. The
       // body's own thrust and anything that hits it fight a capped acceleration: it strains.
+      // v2 ballasts the body and stiffens the spring: the strain is under 2 WU for the hold.
+      const springOmega = rec.v2 ? PIN_V2_OMEGA : omega;
+      const springCap = rec.v2 ? PIN_V2_MAX_ACCEL : rec.maxAccel;
       const ex = target.pos.x - rec.pos.x;
       const ez = target.pos.z - rec.pos.z;
       const vx = finite(target.vel && target.vel.x);
       const vz = finite(target.vel && target.vel.z);
-      let ax = -omega * omega * ex - 2 * omega * vx;
-      let az = -omega * omega * ez - 2 * omega * vz;
+      let ax = -springOmega * springOmega * ex - 2 * springOmega * vx;
+      let az = -springOmega * springOmega * ez - 2 * springOmega * vz;
       const a = Math.hypot(ax, az);
-      if (a > rec.maxAccel) { ax *= rec.maxAccel / a; az *= rec.maxAccel / a; }
+      if (a > springCap) { ax *= springCap / a; az *= springCap / a; }
       const mass = stakeBodyMass(target);
       queuePhysicsImpulse(target, { x: ax * step * mass, z: az * step * mass },
         { tick: state.tick, provenance: 'pin_stake' });
@@ -437,7 +505,11 @@ export const massSeed = {
     if (!state || !state.massSeedStakes) return;
     const list = state.massSeedStakes.list || [];
     for (const rec of list) {
-      if (rec.started) this.bus.emit('massSeed:stakeReleased', { targetId: rec.targetId, reason: why, pos: { ...rec.pos } });
+      if (rec.started) {
+        const target = state.entities && state.entities.get ? state.entities.get(rec.targetId) : null;
+        if (target) unballastStakedBody(target, rec.frozen);
+        this.bus.emit('massSeed:stakeReleased', { targetId: rec.targetId, reason: why, pos: { ...rec.pos } });
+      }
     }
     state.massSeedStakes = { schemaVersion: 1, list: [] };
   },
