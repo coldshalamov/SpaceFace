@@ -81,9 +81,9 @@ export const SHIPPED_WEAPONS = [
   {
     id: 'wpn_flamethrower_s', name: 'Flamethrower S', slotType: 'weapon', size: 'S', tier: 1, mass: 4, price: 5200,
     sentence: 'A short-range fan of fire coats hulls and loose bodies. The burn stays after you turn away.',
-    // D6: direct DPS × range = 55 × 220 = 12100, between Autocannon S (11520)
-    // and Pulse Laser S (13200). Only direct damage moved from the requested 3 to 5.5.
-    dmg: 5.5, rof: 10, dps: 55, damageType: 'thermal', energyCost: 1.5,
+    // D6: 30 direct DPS plus the maintained three-stack burn (24 DPS) gives
+    // 54 × 220 = 11880, between Autocannon S (11520) and Pulse Laser S (13200).
+    dmg: 3, rof: 10, dps: 30, damageType: 'thermal', energyCost: 1.5,
     projSpeed: 320, range: 220, tracking: 'fixed', spreadDeg: 0, coneHalfAngleDeg: 30,
     heatPerShot: 7, heatMax: 100, heatDissip: 26, armorPierce: 0.65,
     // Autocannon S authors 56 momentum per hit; the flame carries exactly 15 percent.

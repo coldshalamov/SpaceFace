@@ -17,6 +17,7 @@ import { WEAPONS } from '../src/data/weapons.js';
 import { SHIPS } from '../src/data/ships.js';
 import { TECH_NODES } from '../src/data/tech.js';
 import { BOMB_DEFS } from '../src/data/bombs.js';
+import { STATUS_DEFS } from '../src/data/combatDefs.js';
 import { GUN_FAMILIES, gunFamilyOf } from '../src/data/gunFamilies.js';
 import { arsenalIdentity } from '../src/data/arsenalIdentity.js';
 import { SWARM_BOMB_OFFERS, SWARM_DRAFT_OFFERS } from '../src/data/swarmDraft.js';
@@ -41,13 +42,17 @@ test('D6: flamethrower carries the authored cone, cadence, burn and autocannon i
   assert.equal(arsenalIdentity(ID).glyph, 'flame');
 });
 
-test('D6: direct DPS times range lies strictly between the two existing small guns', () => {
+test('D6: sustained full-payload DPS times range lies between the two existing small guns', () => {
   const auto = definition('wpn_autocannon_s'), pulse = definition('wpn_pulse_laser_s');
-  const score = (def) => def.dmg * def.rof * def.range;
+  const burn = STATUS_DEFS.find(row => row.id === 'status_burning');
+  const burnDps = burn.periodic.packet.channels.thermal * (60 / burn.periodic.everyTicks) * burn.stacking.maxStacks;
+  const score = (def) => (def.dmg * def.rof
+    + (def.statuses?.some(row => row.id === burn.id) ? burnDps : 0)) * def.range;
   assert.equal(flame.dps, flame.dmg * flame.rof);
-  assert.equal(flame.dmg, 5.5, 'only direct damage rises from 3 to meet the explicit budget');
+  assert.equal(flame.dmg, 3, 'the requested direct damage already satisfies the full-payload budget');
+  assert.equal(burnDps, 24, 'steady state means maintained three-stack burning after ramp-up');
   assert.equal(score(auto), 11520);
-  assert.equal(score(flame), 12100);
+  assert.equal(score(flame), 11880);
   assert.equal(score(pulse), 13200);
   assert.ok(score(auto) < score(flame) && score(flame) < score(pulse));
 });

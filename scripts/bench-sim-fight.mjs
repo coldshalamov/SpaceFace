@@ -493,7 +493,7 @@ function createStatusTally(bus, state) {
   let lastTraceSeq = (state.combat?.trace?.nextSeq || 1) - 1;
   let traceGap = false;
   bus.on('entity:killed', (event) => {
-    const cause = String(event?.cause || event?.causePhrase || event?.killCause || event?.damageType || event?.source || '?');
+    const cause = String(event?.cause || event?.causePhrase || event?.presentation?.cause || event?.killCause || event?.damageType || event?.source || '?');
     killsByCause[cause] = (killsByCause[cause] || 0) + 1;
   });
   bus.on('combat:statusApplied', (event) => {

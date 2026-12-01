@@ -51,15 +51,15 @@ Baseline audited at `7e6ff3e57efc596f02a633e0ce0fc6079825c501`; source line numb
 
 ## D6 DPS table
 
-Direct-fire comparison from the final weapon definitions; range is WU and cadence is shots/s.
+Nominal sustained full-payload comparison from the definitions. The burning column assumes the flamethrower has reached and maintains three stacks; it is zero during initial ramp-up until the periodic ticks begin. Direct and status damage are shown separately.
 
-| Weapon | Damage/hit | Shots/s | Direct DPS | Effective range (WU) | DPS × range |
-|---|---:|---:|---:|---:|---:|
-| `wpn_autocannon_s` | 16 | 3 | 48 | 240 | 11,520 |
-| `wpn_flamethrower_s` | 5.5 thermal | 10 | 55 | 220 | 12,100 |
-| `wpn_pulse_laser_s` | 10 | 5.5 | 55 | 240 | 13,200 |
+| Weapon | Damage/hit | Shots/s | Direct DPS | Maintained burn DPS | Total DPS | Effective range (WU) | Total DPS × range |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `wpn_autocannon_s` | 16 | 3 | 48 | 0 | 48 | 240 | 11,520 |
+| `wpn_flamethrower_s` | 3 thermal | 10 | 30 | 24 | 54 | 220 | 11,880 |
+| `wpn_pulse_laser_s` | 10 | 5.5 | 55 | 0 | 55 | 240 | 13,200 |
 
-The specified starting damage of 3 gives 6,600. Only the flamethrower's direct damage was adjusted, to 5.5, so its product falls strictly between the other two. Impulse is exactly `56 × 0.15 = 8.4`. Burning is separate: 4 thermal every 30 ticks gives 8 DPS per stack, up to 24 at three stacks. Burn duration/period/stack cap remain 120/30/3.
+The requested direct damage of **3 is retained**: the complete payload already falls strictly between the other two guns. Burning contributes `4 × (60 / 30) × 3 = 24` thermal DPS when fully stacked. An earlier direct-only comparison was corrected before final acceptance. Impulse is exactly `56 × 0.15 = 8.4`. Burn duration/period/stack cap remain 120/30/3. These are definitions-based rates, not heat-duty-cycle or armor-adjusted encounter measurements.
 
 The flamethrower shares Autocannon S's tier 1, 18-Scrap ask, wave availability and `number` draw classification; no explicit rarity field exists. Thermite remains two stacks/radius 104 and uses Frag's tier 1. The named `swarmMods.js` contains Forge/Tap modifiers, not a weapon/bomb pool; the live Swarm shelf and bomb-rack owners provide the actual paid equip route. Displaced rounds return to existing stock.
 
@@ -72,6 +72,7 @@ The flamethrower shares Autocannon S's tier 1, 18-Scrap ask, wave availability a
 - D2 collision-radius review: 10/10 focused tests passed, including authored rock colliders extending beyond the spatial hash's reference radius; syntax passed.
 - D3 `node --test test/pro-status-d3.test.mjs`: 10/10 passed, including 119/120/121 ticks, actual attachment cut, duplicate contacts, expired/extinguished fire, stale generations and disposal. No added physics query.
 - D6 root rerun: 12/12 focused/family tests passed. Builder checks also passed glyph presentation 7/7, bomb-rack economy 12/12, armory repair 7/7 and arsenal identity 5/5. The initial glyph export omission was corrected once and its regression passed.
+- D6 complete-payload review: direct damage restored to the requested 3; 6/6 focused tests passed using the explicit direct-plus-burn comparison.
 - The fight benchmark now supports the required named weapon loadout and status/cause observation; `--help` exits cleanly without starting a fight.
 - D9 `node --test test/pro-status-lab.test.mjs`: 3/3 passed. All eight presets, real import specifiers, 60 Hz times and 400-WU arc checked. Browser captures follow D8.
 
