@@ -1,0 +1,68 @@
+# The Codex library — plans that carry SpaceFace to the finish (written 2026-12-01)
+
+**Who this is for:** Codex (GPT 6.2 Sol), with parallel subagents, working while the lead (Claude) is away until its
+weekly reset on 2026-12-05 23:00 ET. The owner's brief for you, in his words: "insanely dogged… godlike coding
+abilities and 3d capabilities, but no common sense… they write stupid copy and just overall make lame bad taste
+judgements."
+
+So every taste call in this library has already been made. **Your job is to execute the calls exactly, measure
+relentlessly, and never invent taste.** Where a plan gives copy, use it word for word. Where it gives a look target,
+match it. Where a plan is silent on a creative choice, choose the plainest option that obeys the rulings, and write the
+question into the plan's `## Open questions` section for the lead. Never fill the gap with your own flourish.
+
+## Read first (in this order, fully)
+1. `AGENTS.md`: the one rule ("make a good game") and the shared-checkout rules.
+2. `design/overhaul/01_THE_GAME.md`: what the game is. §9 holds the owner's own words. Read them twice.
+3. `design/overhaul/00_RULINGS.md`: the owner's rulings. They override every other document.
+4. `design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md`: what the owner asked for most recently, and what landed.
+5. `build_map.md` → `# The Codex library`: this library's index, mapped to the build map's chunks.
+
+## How to run this library
+- **One plan = one owner subagent at a time.** Plans list `Parallel-safe with` and `Conflicts with`. Run
+  non-conflicting plans in parallel; never two writers on the same files.
+- **Order:** do the `Wave 1` plans first, because they build the measuring tools every later plan uses: CX-006 (the
+  show-route gate) and CX-007 (player bots). Then the waves in the index.
+- **Every plan ends with numbers.** Each has a `## Targets` table with a measuring command. A plan is done when every
+  target passes on the ordinary player route, a before and after is recorded in its receipt, and the frames named in
+  `## Look targets` exist and match their descriptions.
+- **Anything visible is judged by opening the frame and looking.** You have vision. Use filmstrips: 6-12 frames across
+  a moment, never one still. A passing test is not a look.
+- **Receipts** go to `.devshots/codex/<CX-ID>.RECEIPT.md`: what a player now gets, what was measured (before and
+  after), the frame paths, what is still wrong.
+- **Commit per slice**, by exact paths, with the message `CX-NNN: <player-visible change>`. Never `git add -A`, stash,
+  reset, rebase or force-push. Merge, never rebase. Push master after each green gate (`npm run check:sim`,
+  `npm run check:src-syntax`, `npm run check:src-imports`, plus the CX-006 gate once it exists).
+- **The sim is sacred.** `npm run check:sim` replays a recorded flight against a golden file. A plan that is meant to
+  change simulation behaviour re-records the golden in the same commit and says why. A moved hash anywhere else is a
+  bug in your change.
+- **The one game instance rule:** only one copy of the game may boot at a time on the owner's laptop. Wrap every boot in
+  `node scripts/fleet/game-lock.mjs run -- <command>`. The UI bench (`node scripts/ui-bench.mjs --shot=<id>`) never
+  boots the game, so it needs no lock.
+
+## The bar (from `01_THE_GAME.md` §8). Every plan serves it
+1. The first ten seconds sell it.
+2. In any ten seconds of ordinary play, something is thrown or knocked, something reacts, and a stranger can say what
+   happened.
+3. Every screen passes a fresh-eyes look at 1280×720 and on a phone.
+4. Every light has a source and lands on a surface.
+5. 60 fps in Swarm round 20 and in crowded Helios on the owner's laptop at preset Low. 10 s or less to the title. 5 s
+   or less into a new run.
+6. At 50 bodies the player finds their ship in under a second.
+7. The owner ticks the ten-minute card five out of five.
+8. Nothing a player can reach is a stub.
+
+## Hard laws (the owner's rulings, the ones agents break most)
+- **No rings** around ships, targets, bosses or minimap glyphs (2026-11-28).
+- **No screen shake** on hits or shots. Impact is shown on the thing hit (R10).
+- **No chain reactions the player did not start** (R11, "calm until you touch it").
+- **Never trade smooth play for load time** (R27).
+- **No runtime adaptive quality:** pick a preset once at boot. Never change quality during play.
+- **Faster, never dumber** (R14). Never fix speed by making the game emptier, uglier or dumber.
+- **No cheap web techniques:** no blurry bloom blobs, billboard stickers or flat radial halos (owner bar: A-list).
+- **Power names:** Pull, Shove, Pin, Bomb, Plow. The rope is "the Line" (R17).
+- **Plain words.** Never write the word "demo" anywhere.
+
+## Copy you may never improvise
+Any player-facing text not given word for word in a plan goes through CX-056's voice rules, and is marked
+`// COPY-PENDING` in code plus a line in `.devshots/codex/COPY_QUESTIONS.md` for the lead. Placeholder copy that ships
+is a defect.
