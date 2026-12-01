@@ -40,7 +40,7 @@ export {
 // Save policy: PQ-146 preserves deployed force geometry, emitter identity, expiry and cooldown.
 // Old saves without field data still normalize away; sector changes and new games clear fields.
 
-import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE, FIELD_END_REASONS, FIELD_PALETTE, FIELD_VOLUMES, FIELD_COUPLING, FIELD_FAMILY_READ, WELL_CLUSTER, WELL_GRIND, fieldsFlag, fieldVolumeOf } from '../data/fields.js';
+import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE, FIELD_END_REASONS, FIELD_PALETTE, FIELD_VOLUMES, FIELD_COUPLING, FIELD_FAMILY_READ, WELL_CLUSTER, WELL_GRIND, POWERS_PHYSICS_V2, fieldsFlag, fieldVolumeOf, powersPhysicsV2Enabled } from '../data/fields.js';
 import { createFieldKernel, couplingScale, fieldAffectsBody, fieldContainsPoint, fieldRawAcceleration, sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
 import {
   classifyClusterReceipt,
@@ -491,6 +491,7 @@ export const fields = {
     this._wellContributions = { entries: [], count: 0 };
     this._wellAccum = new WeakMap();
     this._wellBodies = new Set();
+    this._pressureHits = new Map();
     this._haulerDrag = new WeakMap();
     this._haulerDragFired = new Set();
     this._shoveAccum = new WeakMap();
@@ -1534,7 +1535,9 @@ export const fields = {
     // S1 feel (audit P4/P5), one feel in both doors since EC-G18: Pull deploys as a
     // yank-and-hold and Shove as a punch that fades — a phase table stamped onto the same
     // kernel record, in Adventure exactly as in Swarm. Only the collector knot keeps its def.
-    const swarmPhases = collector ? null : oneFeelPhaseTable(kind);
+    // POWERS-PHYSICS-1's tuning rides the same table when its switch is on, so the live field
+    // and the preview read one law (never a second force path).
+    const swarmPhases = collector ? null : oneFeelPhaseTable(kind, powersPhysicsV2Enabled(state) ? POWERS_PHYSICS_V2 : null);
     const deployDurationS = swarmPhases ? swarmPhases.punchS + swarmPhases.fadeS : def.durationS;
     // A01-05 Wide Bore take: power cooldowns read the run ledger's own multiplier.
     // OVH-01c2 conjurer_quick_cast: …and the pilot record's own (×0.75 with the node).
@@ -1628,6 +1631,8 @@ export const fields = {
           // receipt; _applySwarmDeployedPhases rewrites strength/damping each force pass.
           swarmFeelPhases: swarmPhases || undefined,
           baseStrength: spec.strength, baseDamping: spec.damping || 0,
+          // POWERS-PHYSICS-1 — the authored falloff the yank flattens from and returns to.
+          baseFalloff: spec.falloff,
           // OVH-01c2 conjurer_combo — names the power whose field this is (key fires and their
           // echoes; a swarm drop's one-off free deploy stays unnamed).
           powerVerb: (!free || echoDeploy) ? (kind === 'well' ? 'pull' : 'shove') : undefined };
@@ -2007,6 +2012,7 @@ export const fields = {
         if (rt.hitches[id] && rt.hitches[id].fieldId === rec.fieldId) delete rt.hitches[id];
       }
     }
+    if (this._pressureHits) this._pressureHits.delete(rec.fieldId);
     // The cluster watch belongs to this field: once it retires, later detonation receipts must
     // not keep accumulating secondaries under a dead well's id and publish a phantom premium cue.
     if (rt.cluster && rt.cluster.fieldId === rec.fieldId) {
@@ -2059,6 +2065,7 @@ export const fields = {
     if (this._insideRingPrev) this._insideRingPrev.clear();
     this._wellAccum = new WeakMap();
     this._wellBodies = new Set();
+    this._pressureHits = new Map();
     this._haulerDrag = new WeakMap();
     if (this._haulerDragFired) this._haulerDragFired.clear();
     if (this._pinWatch) this._pinWatch.length = 0;
@@ -2320,8 +2327,13 @@ export const fields = {
       damping = baseDamping * at.dampingMult;
       phase = at.punch || at.fadeTo >= 1 ? FIELD_PHASE_ACTIVE : FIELD_PHASE_DISSIPATING;
       rec.lifecyclePhase = phase;
-      if (typeof this._kernel.update === 'function') this._kernel.update(fieldId, { strength, damping });
-      else { rec.strength = strength; rec.damping = damping; }
+      // POWERS-PHYSICS-1 — the yank flattens the falloff so it grips the whole ring; it returns
+      // to the authored law on the fade beat and on every field whose receipt has no v2 row.
+      const falloff = Number.isFinite(at.falloff)
+        ? at.falloff
+        : (Number.isFinite(dep.baseFalloff) ? dep.baseFalloff : rec.falloff);
+      if (typeof this._kernel.update === 'function') this._kernel.update(fieldId, { strength, damping, falloff });
+      else { rec.strength = strength; rec.damping = damping; rec.falloff = falloff; }
     }
   },
 
@@ -2586,6 +2598,8 @@ export const fields = {
         || (ambientTerrain && !playerHandledTerrain && passiveEnvironmentalHasDamping(mf)))
         ? e.vel : null;
       sampleFieldAcceleration(e.pos, velSample, mf, now, profile, accel, this._wellContributions);
+      // POWERS-PHYSICS-1 v2 — the shove's pressure front lands once on the body it reaches.
+      if (hasTumbleField) this._applyPressureFront(state, rt, e, mf, profile, dt, now);
       if (ambientTerrain && isFloorLawBody(e)) {
         // FLOOR-GRAVITY-1: under an arena floor law loose terrain lies on the deck and gravity
         // and the floor's friction govern it. The fields this branch covers — the passive room
@@ -2874,6 +2888,68 @@ export const fields = {
     pf.id = match.id; pf.ownerId = match.ownerId;
     pf.x = match.center.x; pf.z = match.center.z; pf.radius = match.radius;
     return row;
+  },
+
+  // POWERS-PHYSICS-1 v2 — a Shove is a front, not a zone. The Bernoulli falloff is right for a
+  // sustained medium, but inside a 0.35 s punch it leaves the outer band of the ring almost
+  // nothing to deliver: an 11 t hull at 150 of 170 WU left at 16 WU/s, and at 169 at 0.17. The
+  // punch therefore carries one pressure impulse per body, delivered the tick the front travelling
+  // at R/punchS reaches it (so a hull at the rim is hit at the end of the punch, not the start)
+  // and scaled by the same mass coupling every field obeys (a heavy still shrugs). It is ONE
+  // momentum write through the ordinary membrane, followed by the ordinary hitstun receipt with
+  // the delivered Δv — the existing law reads it and starts the tumble. Absent a v2 receipt the
+  // row has no punchPressure and nothing is added.
+  _applyPressureFront(state, rt, entity, fieldsList, profile, dt, now) {
+    if (!(dt > 0) || !rt || !rt.deployed) return;
+    for (let i = 0; i < fieldsList.length; i++) {
+      const field = fieldsList[i];
+      if (!field || field.kind !== FIELD_KINDS.REPULSOR) continue;
+      const dep = rt.deployed[field.id];
+      const p = dep && dep.swarmFeelPhases;
+      if (!p || !(p.punchPressure > 0) || !Number.isFinite(p.punchS) || !(p.punchS > 0)) continue;
+      const elapsed = now - (Number.isFinite(dep.deployedAt) ? dep.deployedAt : field.createdAt);
+      if (elapsed < 0 || elapsed > p.punchS) continue;
+      const dx = entity.pos.x - field.center.x;
+      const dz = entity.pos.z - field.center.z;
+      const r = Math.hypot(dx, dz);
+      if (!(r > 1e-4) || r >= field.radius) continue;
+      // The front's arrival at this radius. One tick of slack so a 60 Hz step can catch it.
+      if (elapsed + dt < (r / field.radius) * p.punchS) continue;
+      const hits = this._pressureHits || (this._pressureHits = new Map());
+      let seen = hits.get(field.id);
+      if (!seen) { seen = new Set(); hits.set(field.id, seen); }
+      if (seen.has(entity.id)) continue;
+      seen.add(entity.id);
+      // Δv the front delivers: pressure x punch duration, growing toward the rim (r/R)^power.
+      const gate = Math.pow(Math.min(1, r / field.radius), Number.isFinite(p.pressurePower) ? p.pressurePower : 1);
+      const dv = p.punchPressure * p.punchS * gate * couplingScale(profile);
+      const mass = positive(entity.physicsBody && entity.physicsBody.mass, positive(entity.mass, 1));
+      if (!(dv > 0) || !(mass > 0)) continue;
+      const ux = dx / r, uz = dz / r;
+      const delivered = deliverPhysicalImpulseDetailed(
+        state, entity, { x: ux * dv * mass, y: 0, z: uz * dv * mass },
+        this._fieldEvidenceFromMembership([field], state),
+        { scaleEnvironment: false, continuous: false, dt },
+      );
+      if (!delivered.accepted || !(delivered.deltaV > 0)) continue;
+      const owner = state.entities && state.entities.get ? state.entities.get(field.ownerId) : null;
+      publishHitstunImpulse(this.bus, {
+        source: 'weapon', victimId: entity.id, attackerId: field.ownerId,
+        attackerMass: owner ? resolvePhysicsBodySpec(owner).mass : 16,
+        victimMass: mass,
+        deltaV: delivered.deltaV,
+        dirX: ux * delivered.deltaV, dirZ: uz * delivered.deltaV,
+        hitSide: signedHitSide(entity, { x: ux, z: uz }, { pos: field.center }, entity.id),
+        provenance: {
+          actorId: field.ownerId,
+          tag: `field_${field.kind}`,
+          appliedTick: state.tick,
+          fieldId: field.id,
+          deploymentId: field.id,
+        },
+        tick: state.tick,
+      });
+    }
   },
 
   // A sustained clearing force must break a hull's helm and roll loose rubble,

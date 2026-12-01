@@ -69,6 +69,47 @@ export const FIELD_FLAGS = { enabled: false };
 /** Read a field flag by name; unknown names read false. Pure. */
 export function fieldsFlag(name) { return !!FIELD_FLAGS[name]; }
 
+// POWERS-PHYSICS-1 — the Pull / Shove feel pass, behind one switch, default OFF (lead ruling
+// 2026-12-01: ship the cooldown bug on, keep the feel change reviewable). The same idiom the
+// Fire Brazier ships with: a process default, a settings override written through the relevance
+// lane (so it reaches the sim worker), and a Node env override for headless harnesses. Read at
+// CALL TIME so a capture can flip it and a profile can leave it alone; the process default is
+// OFF, so the 47-A golden and every ordinary boot run today's force exactly.
+export const POWERS_PHYSICS_V2_DEFAULT_ON = false;
+export function powersPhysicsV2Enabled(state) {
+  const override = state && state.settings && state.settings.gameplay
+    ? state.settings.gameplay.powersPhysicsV2 : undefined;
+  if (typeof override === 'boolean') return override;
+  const proc = typeof process !== 'undefined' ? process : null;
+  const env = proc && proc.env ? proc.env.SF_POWERS_PHYSICS_V2 : undefined;
+  if (env === '1' || env === 'true') return true;
+  if (env === '0' || env === 'false') return false;
+  return POWERS_PHYSICS_V2_DEFAULT_ON;
+}
+
+// The numbers the switch turns on. Every one is a force number, none touches enemy behaviour.
+export const POWERS_PHYSICS_V2 = Object.freeze({
+  // PULL — the yank grips the whole ring, not only its middle. Today's 1.6 falloff leaves a
+  // Wasp 150 WU out at 8 % of the force, so the "yank" lands 0 of 10 inside 40 WU in 1.2 s.
+  // During the 1.2 s yank only, the falloff flattens to 0.35 and the damping stays the authored
+  // rate: convergence 720 / 5.3333 = 135 WU/s (3x the hold's 45), reached at the rim as well as
+  // the middle. The hold beat returns to the authored falloff and strength unchanged.
+  pull: Object.freeze({
+    yankFalloff: 0.35,
+    yankDampingMult: 1.0,
+  }),
+  // SHOVE — the pressure front keeps landing at the rim. A repulsor's acceleration dies with
+  // (1 - r/R)^1.3, so at 150 of 170 WU an 11 t hull left the punch at 16 WU/s and never earned
+  // the hitstun law. Once per body, the tick the front reaches it, the punch delivers
+  // pressureStrength x punchS x (r/R) as one Δv through the ordinary force membrane: at the rim
+  // that is 320 x 0.35 = 112 WU/s, so a light hull anywhere inside leaves at 90+ and the existing
+  // hitstun law turns it into a tumble.
+  shove: Object.freeze({
+    pressureStrength: 320,
+    pressurePower: 1,
+  }),
+});
+
 // Coupling model. Bodies at/under refMass feel the field fully; heavier bodies shrug in
 // proportion (massCouple = refMass / max(mass, refMass)), floored so even a capital ship drifts
 // a little (a shrug, never total immunity). Projectiles and pickups are light + are the marquee

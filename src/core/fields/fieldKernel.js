@@ -804,6 +804,9 @@ export function createFieldKernel() {
       }
       if (patch.strength != null) record.strength = Math.max(0, finite(patch.strength, record.strength));
       if (patch.damping != null) record.damping = Math.max(0, finite(patch.damping, record.damping));
+      // POWERS-PHYSICS-1 — the yank rewrites its falloff each force pass; it is an ordinary field
+      // term to every consumer, the predictor included.
+      if (patch.falloff != null) record.falloff = positive(patch.falloff, record.falloff);
       if (patch.frame) {
         if (!record.frame) record.frame = { x: 0, z: 0 };
         record.frame.x = finite(patch.frame.x, record.frame.x);

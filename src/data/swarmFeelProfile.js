@@ -139,15 +139,34 @@ export const ONE_FEEL = Object.freeze({
  * punch then a berm fading to nothing. The table rides the deployed receipt (fields.js) and the
  * hold-to-preview predictor (powerPreview.js) reads the same rows, so the preview shows the law
  * the press will run.
+ *
+ * `v2` is the POWERS-PHYSICS-1 tuning block (src/data/fields.js), or null. When present the yank
+ * flattens its falloff and the shove punch carries a pressure term; every consumer of this table
+ * gets the same law, so the preview can never show today's force while the press runs v2's.
  */
-export function oneFeelPhaseTable(kind) {
+export function oneFeelPhaseTable(kind, v2 = null) {
   if (kind === 'well') {
     const p = ONE_FEEL.pull;
-    return { punchS: p.yankS, punchStrengthMult: p.yankStrengthMult, punchDampingMult: p.yankDampingMult, fadeS: p.holdS, fadeTo: 1 };
+    return {
+      punchS: p.yankS,
+      punchStrengthMult: p.yankStrengthMult,
+      punchDampingMult: v2 && v2.pull ? v2.pull.yankDampingMult : p.yankDampingMult,
+      punchFalloff: v2 && v2.pull ? v2.pull.yankFalloff : undefined,
+      fadeS: p.holdS,
+      fadeTo: 1,
+    };
   }
   if (kind === 'repulsor') {
     const s = ONE_FEEL.shove;
-    return { punchS: s.punchS, punchStrengthMult: s.punchStrengthMult, punchDampingMult: 1, fadeS: s.bermS, fadeTo: 0 };
+    return {
+      punchS: s.punchS,
+      punchStrengthMult: s.punchStrengthMult,
+      punchDampingMult: 1,
+      punchPressure: v2 && v2.shove ? v2.shove.pressureStrength : 0,
+      pressurePower: v2 && v2.shove ? v2.shove.pressurePower : 1,
+      fadeS: s.bermS,
+      fadeTo: 0,
+    };
   }
   return null;
 }
@@ -158,14 +177,25 @@ export function oneFeelCooldownS(kind) {
 }
 
 /**
- * Strength and damping multipliers `elapsed` seconds into a phase table. Pure; the one law both
- * the live field and the preview evaluate. Past punchS + fadeS the field has expired.
+ * Strength, damping, falloff and pressure `elapsed` seconds into a phase table. Pure; the one law
+ * both the live field and the preview evaluate. Past punchS + fadeS the field has expired.
+ * `falloff` is the punch's flattened falloff (undefined = keep the authored one); `pressure` is
+ * the shove front's pressure parameter — Δv = pressure × punchS × (r/R)^power — and 0 outside the
+ * punch, so no consumer can invent a front the press does not run.
  */
 export function oneFeelPhaseAt(p, elapsed) {
-  if (elapsed < p.punchS) return { strengthMult: p.punchStrengthMult, dampingMult: p.punchDampingMult, punch: true };
+  if (elapsed < p.punchS) {
+    return {
+      strengthMult: p.punchStrengthMult,
+      dampingMult: p.punchDampingMult,
+      punch: true,
+      falloff: p.punchFalloff,
+      pressure: Number.isFinite(p.punchPressure) ? p.punchPressure : 0,
+    };
+  }
   const t = p.fadeS > 0 ? Math.min(1, (elapsed - p.punchS) / p.fadeS) : 1;
   const fadeTo = Number.isFinite(p.fadeTo) ? p.fadeTo : 0;
-  return { strengthMult: 1 + (fadeTo - 1) * t, dampingMult: 1, punch: false, fadeTo };
+  return { strengthMult: 1 + (fadeTo - 1) * t, dampingMult: 1, punch: false, pressure: 0, fadeTo };
 }
 
 /**

@@ -12,7 +12,7 @@
 // Read-only: nothing here writes state. Body queries run with promote:false, the fields it moves
 // are private copies, and the held power is read through powerVerbs.heldPower (a WeakMap, never
 // state), so holding a key cannot change the simulation.
-import { FIELD_DEFS, FIELD_COUPLING, fieldsFlag } from './fields.js';
+import { FIELD_DEFS, FIELD_COUPLING, POWERS_PHYSICS_V2, fieldsFlag, powersPhysicsV2Enabled } from './fields.js';
 import { BOMB_DRIFT, bombDef, resolvedBombDef } from './bombs.js';
 import { faunaSpeciesById } from './alienFauna.js';
 import { faunaSelfTravelBound } from './faunaMotionRead.js';
@@ -191,16 +191,23 @@ function fieldPath(e, profile, own, live, { now, baseStrength, expireS, drift = 
   const steps = Math.round(FIELD_HORIZON_S / STEP_S);
   let k = 0;
   const baseDamping = finite(own.damping);
+  const baseFalloff = finite(own.falloff, 1.5);
+  const couple = couplingScale(profile);
+  let frontLanded = false;
   for (let i = 0; i < steps; i++) {
     const t = i * STEP_S;
+    let at = null;
     if (phases) {
       // EC-G18 one feel: the deployed receipt's phase table owns strength and damping (fields.js
       // _applySwarmDeployedPhases), so the preview runs the same yank/punch law the press will.
-      const at = t < expireS ? oneFeelPhaseAt(phases, t) : null;
+      // POWERS-PHYSICS-1: the same row also owns the yank's falloff and the punch's pressure.
+      at = t < expireS ? oneFeelPhaseAt(phases, t) : null;
       own.strength = at ? baseStrength * at.strengthMult : 0;
       own.damping = at ? baseDamping * at.dampingMult : baseDamping;
+      own.falloff = at && Number.isFinite(at.falloff) ? at.falloff : baseFalloff;
     } else {
       own.strength = baseStrength * fieldLifecyclePhase(0, expireS, t).mult;
+      own.falloff = baseFalloff;
     }
     if (drift) { own.center.x = cx0 + drift.x * t; own.center.z = cz0 + drift.z * t; }
     _inside.length = 0;
@@ -209,11 +216,26 @@ function fieldPath(e, profile, own, live, { now, baseStrength, expireS, drift = 
     _P.x = px; _P.z = pz; _V.x = vx; _V.z = vz;
     sampleFieldAcceleration(_P, gated ? _V : null, _inside, now + t, profile, _A);
     vx += _A.ax * STEP_S; vz += _A.az * STEP_S;
+    // POWERS-PHYSICS-1 — a v2 shove punch's pressure front lands once, when it reaches the body.
+    if (at && at.pressure > 0 && !frontLanded) {
+      const rx = px - own.center.x, rz = pz - own.center.z;
+      const rr = Math.hypot(rx, rz);
+      if (rr > 1e-4 && rr < own.radius) {
+        const arriveS = (rr / own.radius) * phases.punchS;
+        if (t + STEP_S >= arriveS) {
+          const gate = Math.pow(Math.min(1, rr / own.radius), phases.pressurePower || 1);
+          const dv = at.pressure * phases.punchS * gate * couple;
+          vx += (rx / rr) * dv; vz += (rz / rr) * dv;
+          frontLanded = true;
+        }
+      }
+    }
     while (kicks && k < kicks.length && kicks[k].t <= t) { vx += kicks[k].dvx; vz += kicks[k].dvz; k++; }
     px += vx * STEP_S; pz += vz * STEP_S;
     if ((i + 1) % PATH_EVERY === 0) path.push(px, pz);
   }
   own.center.x = cx0; own.center.z = cz0; own.strength = baseStrength; own.damping = baseDamping;
+  own.falloff = baseFalloff;
   _inside.length = 0;
   return path;
 }
@@ -260,7 +282,7 @@ function fieldMoves(state, player, spec, opts) {
   const { registry, live, drift = null, markTargetId = null, kicksById = null } = opts;
   const own = normalizeField({ ...spec, id: `preview:${spec.kind}` });
   const now = simNow(state);
-  const phases = oneFeelPhaseTable(own.kind);
+  const phases = oneFeelPhaseTable(own.kind, powersPhysicsV2Enabled(state) ? POWERS_PHYSICS_V2 : null);
   const envelope = own.kind === 'sheet' ? Math.hypot(own.radius, finite(own.halfWidth)) : own.radius;
   const bodies = bodiesNear(state, own.center, envelope, (e) => fieldContainsPoint(own, e.pos.x, e.pos.z));
   const moves = [];
