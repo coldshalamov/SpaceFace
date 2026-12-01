@@ -12,11 +12,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
+import { ONE_FEEL } from '../src/data/swarmFeelProfile.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { SIM_DT } from '../src/core/sim.js';
 import { makeEntity } from '../src/core/entity.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
+
+// EC-G18 one feel (commit 21a3a741cd): every non-player ship uses ONE_FEEL.contact.tumbleRestitution
+// (0.65) in both Adventure and Swarm rather than the earlier pre-tuning 0.60 placeholder.
+const SHIP_TUMBLE_RESTITUTION = ONE_FEEL.contact.tumbleRestitution;
 
 const ROCK = () => ({
   id: 3, type: 'asteroid', alive: true, team: -1, collides: true, pos: { x: -100, z: 0 }, vel: { x: 0, z: 0 },
@@ -95,18 +100,21 @@ async function hitRock({ speed, spin, mode, hull = 'ship_wasp' }) {
   } finally { owner.dispose(); }
 }
 
-test('spinning authored hulls rebound at 0.6x closing speed along the actual contact normal without gaining energy', async t => {
+test('spinning authored hulls rebound at ONE_FEEL 0.65x closing speed along the actual contact normal without gaining energy (EC-G18 21a3a741cd)', async t => {
+  assert.ok(Math.abs(SHIP_TUMBLE_RESTITUTION - 0.65) < 1e-9,
+    'EC-G18 (21a3a741cd): ONE_FEEL.contact.tumbleRestitution is 0.65');
   await withFlag(true, async () => {
     for (const hull of ['ship_wasp', 'ship_kestrel']) for (const speed of [28, 100]) {
       const hit = await hitRock({ speed, spin: -4.3, mode: 'tumbling', hull });
       assert.ok(hit.colliders > 1, 'use the measured compound hull, not the retired capsule');
-      assert.ok(hit.materials.every(m => Math.abs(m.restitution - 0.6) < 1e-6
-        && m.combine === hit.maxRule && m.friction === 0));
+      assert.ok(hit.materials.every(m => Math.abs(m.restitution - SHIP_TUMBLE_RESTITUTION) < 1e-6
+        && m.combine === hit.maxRule && m.friction === 0),
+        `EC-G18 (21a3a741cd): tumbling ${hull} carries ONE_FEEL restitution ${SHIP_TUMBLE_RESTITUTION} with Max combine`);
       const hardContacts = hit.contacts.filter(c => c.closing > 6);
       assert.ok(hardContacts.length > 0, 'the real native contact crosses the ping floor');
       for (const c of hardContacts) {
-        assert.ok(c.leaving >= 0.6 * c.closing - 1e-4,
-          `${hull} at ${speed}: normal departure ${c.leaving} must meet 0.6 * ${c.closing}`);
+        assert.ok(c.leaving >= SHIP_TUMBLE_RESTITUTION * c.closing - 1e-4,
+          `${hull} at ${speed}: normal departure ${c.leaving} must meet ${SHIP_TUMBLE_RESTITUTION} * ${c.closing} (EC-G18 21a3a741cd)`);
         assert.ok(c.afterEnergy <= c.beforeEnergy + 1e-3,
           'this unpowered impact loses energy across the real angular and linear response');
       }
@@ -145,9 +153,11 @@ test('a piloted hull keeps scraping even with the flag on: the ping is only for 
 test('a graze is not a ping: closing speed under the ricochet floor gets no rebound', async () => {
   await withFlag(true, async () => {
     const graze = await hitRock({ speed: 4, spin: 0, mode: 'tumbling' });
-    // The Max-rule material still bounces a slow hull a little (that is the solver, 0.6x), but the
-    // explicit ricochet does not fire below the floor, so the total never exceeds the solver's own.
-    assert.ok(graze.awayMax <= 0.6 * 4 + 0.2, `a 4 WU/s touch stays a touch (got away ${graze.awayMax.toFixed(2)})`);
+    // The Max-rule material still bounces a slow hull a little (that is the solver, 0.65x under
+    // EC-G18 21a3a741cd), but the explicit ricochet does not fire below the floor, so the total
+    // never exceeds the solver's own.
+    assert.ok(graze.awayMax <= SHIP_TUMBLE_RESTITUTION * 4 + 0.2,
+      `a 4 WU/s touch stays a touch (got away ${graze.awayMax.toFixed(2)})`);
   });
 });
 
@@ -209,7 +219,8 @@ test('disabling tumbleFling restores an existing native body contact profile', a
       const handles = rec.colliders.map(c => c.handle);
       const mass = rec.body.mass();
       const inertia = rec.body.principalInertia().y;
-      assert.ok(rec.colliders.every(c => Math.abs(c.restitution() - 0.6) < 1e-6));
+      assert.ok(rec.colliders.every(c => Math.abs(c.restitution() - SHIP_TUMBLE_RESTITUTION) < 1e-6),
+        `EC-G18 (21a3a741cd): tumbling non-player ships use ONE_FEEL restitution (${SHIP_TUMBLE_RESTITUTION})`);
       const enabledProfile = { restitution: rec.collider.restitution(),
         combine: rec.collider.restitutionCombineRule(), damping: rec.body.angularDamping() };
       COMBAT_FLAGS.tumbleFling = false;
@@ -229,7 +240,8 @@ test('disabling tumbleFling restores an existing native body contact profile', a
       COMBAT_FLAGS.tumbleFling = true;
       writePhysicsControl(ship, CONTROL.tumbling);
       owner.step(SIM_DT);
-      assert.ok(rec.colliders.every(c => Math.abs(c.restitution() - 0.6) < 1e-6));
+      assert.ok(rec.colliders.every(c => Math.abs(c.restitution() - SHIP_TUMBLE_RESTITUTION) < 1e-6),
+        `EC-G18 (21a3a741cd): re-enabling restores ONE_FEEL restitution (${SHIP_TUMBLE_RESTITUTION})`);
     } finally { owner.dispose(); }
   });
 });

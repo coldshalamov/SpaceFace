@@ -39,7 +39,11 @@ const POST_TICKS = Math.ceil((Math.max(LAW_CAP_S, PRODUCTION_TUMBLE_MAX_S) + REC
 const RECOVERY_OBSERVE_TICKS = Math.ceil(RECOVERY_OBSERVE_S * 60);
 const SPIN_WINDOW_TICKS = 10;
 const COLLISION_SETTLE_AFTER_IMPACT_TICKS = 6;
-const VICTIM_POS = Object.freeze({ x: -400, z: 0 });
+// Lateral offset (z = -120) keeps the victim clear of the parked player hull at (0, 0) while
+// staying inside SG-02's admission envelope across the full +X coast (even at k = 1.30 on the
+// lighter 11 t Wasp from SHIP-TRIAD-1 c2fd2b609b). At z = 0 the shoved victim slammed straight
+// into the parked player mid-tumble and chained a second collision stun, breaking monotonicity.
+const VICTIM_POS = Object.freeze({ x: -400, z: -120 });
 const SHOVE_NX = 1;
 const SHOVE_NZ = 0;
 const MF_MIN = 0.5;
@@ -264,7 +268,7 @@ async function measureOneCell({ seed, source, hullId, kIntended, eventTrace, bef
       victim.vel = { x: approachSpeed, z: 0 };
       const gap = (victim.radius || 14) + 22 + 2;
       asteroid = host.spawnObstacle({
-        pos: { x: VICTIM_POS.x + gap, z: 0 },
+        pos: { x: VICTIM_POS.x + gap, z: VICTIM_POS.z },
         radius: 22,
         mass: attackerMass,
         dynamic: false,

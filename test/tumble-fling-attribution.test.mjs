@@ -224,7 +224,11 @@ import { collisionConsequences as x08Collisions } from '../src/systems/collision
 import { THROW_CREDIT_HOLD_TICKS, THROW_CREDIT_MIN_SPEED_WU } from '../src/systems/tumbleStates.js';
 import { createSimulation as x08Sim } from '../src/core/sim.js';
 import { lawSecurity as x08Law } from '../src/systems/lawSecurity.js';
-import { heat as x08Heat } from '../src/systems/heat.js';
+import {
+  heat as x08Heat,
+  heatLevelFor as x08HeatLevelFor,
+  THRESHOLD as X08_WANTED_THRESHOLD,
+} from '../src/systems/heat.js';
 
 const X08_WASP = (id, x) => ({
   id, type: 'ship', alive: true, team: 1, factionId: 'faction_test_1',
@@ -482,8 +486,10 @@ function x08LawfulRockScene({ thrown, flightTicks = 60, impactorType = 'asteroid
   Object.create(x08Collisions).init({ state, bus, helpers, registry });
   const killed = [];
   const adjudicated = [];
+  const receipts = [];
   bus.on('entity:killed', (p) => killed.push(p));
   bus.on('law:killedAdjudicated', (p) => adjudicated.push(p));
+  bus.on('law:reportIncidentReceipt', (p) => receipts.push(p));
   if (thrown) {
     bus.emit('massline:throw', { releaseId: `massline:throw:${state.tick}:${rock.id}`, payloadId: rock.id,
       aimTargetId: lawful.id, aimSynthetic: false, payloadSpeed: 90, mode: 'snap', tick: state.tick, time: state.simTime });
@@ -492,7 +498,7 @@ function x08LawfulRockScene({ thrown, flightTicks = 60, impactorType = 'asteroid
   bus.emit('physics:impact', { consequenceKernelVersion: 1, aId: rock.id, bId: lawful.id,
     impulse: 400 * 90, dp: 400 * 90, tick: state.tick, pos: { x: 290, z: 40 }, normal: { x: -1, z: 0 },
     preSolveClosingSpeed: 90 });
-  return { sim, state, pilot, rock, lawful, killed, adjudicated };
+  return { sim, state, pilot, rock, lawful, killed, adjudicated, receipts };
 }
 
 test('X-08 review 2: a real thrown-rock contact that ends a witnessed lawful hull charges the player and prices heat', () => {
@@ -544,7 +550,9 @@ test('X-08 review fix: the thrown impactor never occludes its own kill; an unrel
       assert.ok(verdict, 'law adjudicated');
       assert.equal(verdict.witnessed, true, 'the impactor cannot hide the kill it caused');
       assert.equal(verdict.outcome, 'charged');
-      assert.ok(seen.state.player.heat > 0, 'heat priced');
+      assert.equal(seen.receipts.length, 1, 'a witnessed thrown-wreck kill emits one law incident receipt');
+      assert.ok(seen.state.player.heat >= X08_WANTED_THRESHOLD, 'witnessed kill crosses WANTED heat');
+      assert.ok(x08HeatLevelFor(seen.state.player.heat) > 0, 'witnessed kill opens a WANTED level');
     } finally { seen.sim.dispose(); }
 
     // Same geometry, but the occluder is an unrelated body — not the impactor — so the
@@ -554,7 +562,18 @@ test('X-08 review fix: the thrown impactor never occludes its own kill; an unrel
     try {
       const verdict = blocked.adjudicated.find((a) => a.victimEntityId === blocked.lawful.id);
       assert.equal(verdict.witnessed, false, 'an unrelated body still occludes the kill');
-      assert.equal(blocked.state.player.heat, 0, 'an unwitnessed kill prices no heat');
+      assert.equal(verdict.outcome, 'unwitnessed', 'an occluded kill is not charged');
+      assert.equal(verdict.kind, null, 'an occluded kill carries no charge kind');
+      assert.equal(blocked.receipts.length, 0, 'an unwitnessed kill emits no signed law incident receipt');
+      // Commit f02310a2e9 fixed wantedHeatVictimType so combat:damage on a live lawful hull
+      // accrues one HIT_NONHOSTILE (0.012) sub-WANTED suspicion chip; the unwitnessed kill
+      // itself still prices zero kill heat and never crosses WANTED.
+      assert.equal(blocked.state.player.heat, 0.012,
+        'an unwitnessed kill prices zero kill heat beyond the 0.012 unprovoked-hit chip (f02310a2e9)');
+      assert.ok(blocked.state.player.heat < X08_WANTED_THRESHOLD,
+        'an unwitnessed kill stays below WANTED (f02310a2e9)');
+      assert.equal(x08HeatLevelFor(blocked.state.player.heat), 0,
+        'an unwitnessed kill stays at WANTED level 0 (f02310a2e9)');
     } finally { blocked.sim.dispose(); }
   });
 });
