@@ -31,6 +31,10 @@ const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/
 const CRUCIBLE_OPENING_GUN = 'wpn_pulse_laser_s';
 const FULL_TURN = Math.PI;
 const SNAP_TURN = Math.PI / 2;
+// Swarm fight measurement batches the fixed-step lane. One lane call per tick made the rounds
+// bench wall-clock-bound on command transport rather than on the game; thirty ticks is still half
+// a second of ship control while combat damage itself is counted exactly from the event bus.
+const FIGHT_STEP_BATCH = 30;
 
 function parseArgs(argv) {
   const out = {
@@ -335,6 +339,11 @@ async function runFightCell(hullId, options) {
   const out = { hullId, profile: 'swarm', roundsWanted: options.rounds, damageTaken: 0, clearTimesS: {}, endWave: 0, endReason: 'step cap', death: false };
   try {
     const ready = await lane.init({ profile: 'production', seed: options.seed, scenarioContract });
+    lane.host.bus?.on('combat:damage', (payload) => {
+      const live = lane.host.state;
+      if (!live || payload?.targetId !== live.playerId) return;
+      out.damageTaken += (Number(payload.shieldDamage) || 0) + (Number(payload.armorDamage) || 0) + (Number(payload.hullDamage) || 0);
+    });
     const ring = createSimCommandRing();
     let ackEnd = ready?.initRebuild?.end || 0;
     let tick = 0;
@@ -375,28 +384,38 @@ async function runFightCell(hullId, options) {
       return { kind: 'domEvent', d: { type: 'cursorProjection', x: p.x, z: p.z } };
     };
     await send(0, key('keydown', 'KeyW'), { kind: 'domEvent', d: { type: 'mousedown', button: 0 } });
-    let lastProtection = null; let lastWave = 0; let startSim = state.simTime;
-    for (let i = 0; i < options.steps; i++) {
-      const commands = [];
-      if (i % 6 === 0) commands.push(aim());
-      const turn = Math.floor(i / 12) % 4 === 0 ? 'KeyA' : Math.floor(i / 12) % 4 === 2 ? 'KeyD' : null;
-      if (i % 12 === 0 && turn) commands.push(key('keydown', turn));
-      if (i % 12 === 6 && turn) commands.push(key('keyup', turn));
+    let lastWave = 0; let startSim = state.simTime; let heldTurn = null;
+    for (let i = 0; i < options.steps; i += FIGHT_STEP_BATCH) {
+      const commands = [aim()];
+      if (state.run?.phase === 'draft') {
+        commands.push({ kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: null } });
+      }
       const p = player();
       if (!p) break;
-      const protection = (p.hull || 0) + (p.shield || 0);
-      if (lastProtection != null && protection < lastProtection) out.damageTaken += lastProtection - protection;
-      lastProtection = protection;
+      const target = nearestHostile(state);
+      let turn = null;
+      if (target && p.pos && target.pos) {
+        // A simple competent pilot: hold throttle and orbit the nearest hostile while the cursor
+        // aims the gun. This lets hull speed and turning change the measured fight instead of
+        // flying the same blind zig-zag into every answer.
+        const bearing = Math.atan2(target.pos.x - p.pos.x, target.pos.z - p.pos.z);
+        const err = wrapAngle((bearing + Math.PI / 2) - (p.rot || 0));
+        if (Math.abs(err) > 0.12) turn = err > 0 ? 'KeyD' : 'KeyA';
+      }
+      if (turn !== heldTurn) {
+        if (heldTurn) commands.push(key('keyup', heldTurn));
+        if (turn) commands.push(key('keydown', turn));
+        heldTurn = turn;
+      }
       if (!options.mortal) {
         const derived = p.data?.derived;
         if (derived) {
           if ((p.hull || 0) < derived.hullMax * 0.35) p.hull = derived.hullMax;
           if ((p.shield || 0) < derived.shieldMax * 0.15) p.shield = derived.shieldMax;
-          lastProtection = (p.hull || 0) + (p.shield || 0);
         }
       }
       if (p.alive === false) { out.death = true; out.endReason = `died in round ${lastWave}`; break; }
-      await send(1, ...commands);
+      await send(Math.min(FIGHT_STEP_BATCH, options.steps - i), ...commands);
       const wave = waveOf(state);
       if (wave !== lastWave) {
         if (lastWave >= 1) out.clearTimesS[String(lastWave)] = round(state.simTime - startSim, 3);
