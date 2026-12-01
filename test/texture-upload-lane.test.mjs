@@ -72,10 +72,13 @@ test('only maps whose pixels exist and whose GPU copy is missing are queued', ()
   const noImage = texture('no-image', { image: null });
   const decoding = texture('decoding', { image: { width: 4, height: 4, complete: false } });
   const dynamic = texture('dynamic', { isDataTexture: true, image: { data: new Uint8Array(4), width: 1, height: 1 } });
+  // A canonical bank handle whose CPU mipmaps were released after another context uploaded it:
+  // this renderer must refill it from the manifest, so it IS pre-warm work.
+  const banked = texture('banked', { isCompressedTexture: true, mipmaps: [] });
   const pending = collectTexturesAwaitingUpload(renderer, blueprint([
-    { isMaterial: true, map: ready, normalMap: cold, roughnessMap: noImage, aoMap: decoding, emissiveMap: dynamic },
+    { isMaterial: true, map: ready, normalMap: cold, roughnessMap: noImage, aoMap: decoding, emissiveMap: dynamic, metalnessMap: banked },
   ]));
-  assert.deepEqual(pending, [cold], 'a decoded, unuploaded map is the only pre-warm work');
+  assert.deepEqual(pending, [cold, banked], 'a decoded or refillable map is the pre-warm work');
 });
 
 test('pre-upload hands the pending maps to the residency lane', () => {
@@ -146,4 +149,28 @@ test('a map whose pixels never arrived is retried later, not deduped forever', a
   // A bumped version is new work at once (a replacement map, or a context restore).
   stuck.version += 1;
   assert.equal(manager.preuploadTextures([stuck]), 1);
+});
+
+test('a detached bank map is proven by the renderer stamp, not by its released mipmaps', async () => {
+  const calls = [];
+  const versions = new WeakMap();
+  const manager = createResidencyManager({
+    isTextureResident: (value) => versions.get(value) === value.version,
+    requestTextures: (textures) => {
+      calls.push([...textures]);
+      for (const value of textures) versions.set(value, value.version);
+      return Promise.resolve();
+    },
+  });
+  // A canonical compressed texture with its CPU mipmaps released: no pixels in hand, but the
+  // upload proves the GPU copy, and the lane must not keep re-queueing it every backoff.
+  const banked = texture('banked', { isCompressedTexture: true, mipmaps: [] });
+  manager.preuploadTextures([banked]);
+  assert.equal(manager.drainTexturePreuploads(1), true);
+  await flush();
+  assert.equal(calls.length, 1);
+  assert.equal(manager.preuploadTextures([banked]), 0, 'a resident copy of the current version is no work');
+  banked.version += 1;
+  versions.delete(banked);
+  assert.equal(manager.preuploadTextures([banked]), 1, 'a re-versioned map is new work');
 });

@@ -29104,6 +29104,9 @@ export const render = {
       // The proactive lane (asset parsed, a few maps per tick) is clocked by a timer, exactly
       // like the geometry drain: upload work never runs inside the presented frame.
       onTextureRequest: () => this._scheduleTexturePreupload(),
+      // Proof used by both texture lanes: this renderer's own upload stamp (a detached bank
+      // handle is proven by it, not by its released mipmaps).
+      isTextureResident: (texture) => textureGpuResident(texture, this.renderer),
       hasUnresidentGeometry,
       onRequest: () => this._scheduleResidencyDrain(),
       onError: (message, error) => laneWarn(this, 'residencyManager', `[render] ${message}`, error),

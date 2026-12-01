@@ -247,6 +247,10 @@ export function createResidencyManager(options = {}) {
   const requestRoots = typeof options.requestRoots === 'function' ? options.requestRoots : null;
   const requestTextures = typeof options.requestTextures === 'function' ? options.requestTextures : null;
   const onTextureRequest = typeof options.onTextureRequest === 'function' ? options.onTextureRequest : null;
+  // Proof that a texture's pixels are on THIS renderer. `prepareStartupGpuResidency` stamps its
+  // own uploads; a canonical texture-bank handle detached on another context is proven by the
+  // same stamp, not by its (released) CPU mipmaps.
+  const isTextureResident = typeof options.isTextureResident === 'function' ? options.isTextureResident : null;
   const onError = typeof options.onError === 'function' ? options.onError : null;
   const onRequest = typeof options.onRequest === 'function' ? options.onRequest : null;
   const hasUnresident = typeof options.hasUnresidentGeometry === 'function'
@@ -613,8 +617,17 @@ export function createResidencyManager(options = {}) {
   function textureUploadQueueable(texture) {
     if (!texture || texture.isTexture !== true) return false;
     if (textureQueuedVersion.get(texture) === texture.version) return false;
+    if (isTextureResident && isTextureResident(texture)) return false;
     const retry = textureUploadRetry.get(texture);
     return !(retry && retry.version === texture.version && retry.at > clock());
+  }
+
+  /** Whether a finished pass actually put this texture on the GPU. */
+  function textureUploadProven(texture) {
+    if (isTextureResident) {
+      try { return isTextureResident(texture) === true; } catch (_) { return false; }
+    }
+    return texturePixelsExist(texture);
   }
 
   function noteTextureUploaded(batch) {
@@ -623,7 +636,7 @@ export function createResidencyManager(options = {}) {
       const texture = batch[i];
       // A pass over a map whose pixels never arrived is not a proof: the next fault (or a
       // preupload of the same asset) retries after the backoff instead of being deduped away.
-      if (texturePixelsExist(texture)) {
+      if (textureUploadProven(texture)) {
         textureQueuedVersion.set(texture, texture.version);
         textureUploadRetry.delete(texture);
       } else {

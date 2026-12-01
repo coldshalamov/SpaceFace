@@ -61,15 +61,21 @@ export function collectSourceTextures(source) {
 /**
  * Textures of this source whose pixels exist but which this renderer has not uploaded yet —
  * exactly the maps that would make a first draw show the raw material factor. A map still
- * decoding/transcoding is not queued here: the loaders resolve only after the pixels exist,
- * and a genuinely late one reaches the on-demand lane through the draw guard.
+ * decoding is not queued here: the loaders resolve only after the pixels exist, and a genuinely
+ * late one reaches the on-demand lane through the draw guard.
+ *
+ * 'transcoding' is included: a canonical texture-bank handle released its CPU mipmaps after
+ * another context uploaded it, and the residency pass refills them from the package manifest
+ * before this renderer's first draw. Leaving those to the draw guard meant the guard refused
+ * for its whole deadline and then failed open — 206 bodies in one reference capture.
  */
 export function collectTexturesAwaitingUpload(renderer, source) {
   const textures = collectSourceTextures(source);
   const pending = [];
   for (let i = 0; i < textures.length; i++) {
     const texture = textures[i];
-    if (textureReadinessFault(texture, renderer) !== 'not-uploaded') continue;
+    const reason = textureReadinessFault(texture, renderer);
+    if (reason !== 'not-uploaded' && reason !== 'transcoding') continue;
     pending.push(texture);
   }
   return pending;
