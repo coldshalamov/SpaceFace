@@ -229,7 +229,8 @@ const CSS = `
 #screens .sf-drawerlayer > .sf-drawer--entity.sf-drawer--entity {
   top: 16px; right: 16px; max-height: calc(100% - 32px);
   border-width: 1px !important; border-style: solid !important; border-color: rgb(255 255 255 / .14) !important;
-  border-radius: 10px !important; box-shadow: none !important; }
+  border-radius: 10px !important; background: var(--dp-fin-sheen), #14161b !important;
+  box-shadow: var(--dp-fin-plate) !important; font-synthesis: none; font-variant-numeric: tabular-nums; }
 @media (max-width: 640px) {
   #screens .sf-drawerlayer > .sf-drawer--entity.sf-drawer--entity { top: 0; right: 0; max-height: none; border-radius: 0 !important; }
 }

@@ -2667,31 +2667,42 @@ body .sf-drawer--entity .sf-tile--calm { background: none !important; }
 body .sf-drawer--entity .sf-entity-link--row { background: none !important; border-radius: 5px; }
 body .sf-drawer--entity .sf-entity-link--row:is(:hover, :focus-visible) { background: rgb(255 255 255 / .05) !important; }
 body .sf-confirm {
-  background: linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%) !important;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 24px 56px rgb(0 0 0 / .68), 0 4px 14px rgb(0 0 0 / .44) !important;
-  border-radius: 6px !important; color: #f4f2ec; }
-body .sf-confirm:not(.sf-confirm--danger) { border: 1px solid rgb(242 240 234 / .16); border-top: 3px solid #f2b950; }
-body .sf-confirm.sf-confirm--danger { border: 1px solid rgb(242 240 234 / .16); border-top: 3px solid #ff624a; }
+  background: var(--dp-fin-sheen), #14161b !important;
+  box-shadow: var(--dp-fin-plate) !important;
+  border-radius: 8px !important; color: #f4f2ec;
+  font-synthesis: none; font-variant-numeric: tabular-nums; }
+body .sf-confirm:not(.sf-confirm--danger) { border: 1px solid rgb(255 255 255 / .14); border-top: 3px solid var(--dp-lamp, #f2b950); }
+body .sf-confirm.sf-confirm--danger { border: 1px solid rgb(255 255 255 / .14); border-top: 3px solid #ff624a; }
 body .sf-confirm .sf-confirm__flag { text-transform: none !important; letter-spacing: 0 !important; font-weight: 700; }
-body .sf-confirm .sf-confirm__title { color: #f6f4ee; }
+body .sf-confirm .sf-confirm__title { color: #f6f4ee; text-shadow: var(--dp-fin-ink-drop); }
 body .sf-confirm .sf-confirm__body { color: #d6d8de; }
-body .sf-confirm .sf-confirm__note { border-inline-start: 3px solid #ff624a; border-radius: 4px; padding: 9px 12px;
-  background: rgb(255 80 56 / .10); color: #ffa698; }
-body .sf-confirm .sf-confirm__keys { border-top-color: rgb(242 240 234 / .12); padding-top: 16px; gap: 10px; }
-body .sf-confirm .sf-confirm__key { border-radius: 5px !important; text-transform: none !important; letter-spacing: 0 !important; }
-body .sf-confirm .sf-confirm__cancel { background: #1c1f26; border: 1px solid rgb(242 240 234 / .18); color: #f4f2ec; }
-body .sf-confirm .sf-confirm__cancel:is(:hover, :focus-visible) { background: #272b34; border-color: rgb(242 240 234 / .34); color: #f6f4ee; }
-body .sf-confirm .sf-confirm__key--hazard { border: 1px solid rgb(255 98 74 / .72) !important; background: rgb(255 80 56 / .12); color: #ff9c8a; }
-body .sf-confirm .sf-confirm__key--hazard:is(:hover, :focus-visible) { background: #ff5e48; border-color: #ff5e48 !important; color: #121010; }
+body .sf-confirm .sf-confirm__note { border-inline-start: 3px solid #ff624a; border-radius: 5px; padding: 9px 12px;
+  background: rgb(255 80 56 / .10); box-shadow: var(--dp-fin-well); color: #ffa698; }
+body .sf-confirm .sf-confirm__keys { border-top-color: rgb(255 255 255 / .10); padding-top: 16px; gap: 10px; }
+body .sf-confirm .sf-confirm__key { border-radius: 6px !important; text-transform: none !important; letter-spacing: 0 !important;
+  box-shadow: var(--dp-fin-key); }
+body .sf-confirm .sf-confirm__key:active { box-shadow: var(--dp-fin-key-down); }
+body .sf-confirm .sf-confirm__cancel { background: var(--dp-fin-key-face), #1a1a1d; border: 1px solid rgb(255 255 255 / .16); color: #f4f2ec; }
+body .sf-confirm .sf-confirm__cancel:is(:hover, :focus-visible) { background: var(--dp-fin-key-face), #24252a; border-color: rgb(255 255 255 / .3); color: #ffffff; }
+body .sf-confirm .sf-confirm__key--lamp {
+  background: var(--dp-fin-lit), var(--dp-lamp, #f2b950); border: 1px solid rgb(255 232 180 / .38); color: #121010;
+  box-shadow: var(--dp-fin-key), 0 8px 20px -8px rgb(242 185 80 / .44); }
+body .sf-confirm .sf-confirm__key--lamp:is(:hover, :focus-visible) {
+  background: var(--dp-fin-lit), var(--dp-lamp-hot, #ffd98c); border-color: rgb(255 244 210 / .52); color: #121010; }
+body .sf-confirm .sf-confirm__key--lamp:active { box-shadow: var(--dp-fin-key-down); }
+body .sf-confirm .sf-confirm__key--hazard { border: 1px solid rgb(255 98 74 / .72) !important; background: var(--dp-fin-key-face), rgb(44 18 18); color: #ff9c8a; }
+body .sf-confirm .sf-confirm__key--hazard:is(:hover, :focus-visible) { background: var(--dp-fin-lit), #ff5e48; border-color: #ff5e48 !important; color: #121010; }
 body #sf-confirm-root .sf-confirm .sf-confirm__key:focus-visible { outline: 2px solid #f2b950 !important; outline-offset: 2px !important; }
 body #sf-confirm-root .sf-confirm .sf-confirm__key--lamp:focus-visible { outline: 2px solid #ffffff !important; outline-offset: 2px !important; }
-body .sf-confirm .sf-confirm__kbd { background: #0c0e12; border: 1px solid rgb(242 240 234 / .2); color: rgb(242 240 234 / .78);
-  border-radius: 4px; box-shadow: inset 0 -1px 0 rgb(0 0 0 / .55); text-shadow: none; }
+body .sf-confirm .sf-confirm__kbd { background: var(--dp-fin-well-bg); border: 1px solid rgb(255 255 255 / .16); color: rgb(242 240 234 / .86);
+  font-family: var(--dp-face-code, "Spline Sans Mono", monospace);
+  border-radius: 4px; box-shadow: var(--dp-fin-well); text-shadow: none; }
 body #sf-why-tip {
-  background: linear-gradient(180deg, #1f232b 0%, #14161c 100%) !important;
-  border: 1px solid rgb(242 240 234 / .18) !important; border-left: 3px solid #f2b950 !important;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 14px 34px rgb(0 0 0 / .64), 0 3px 10px rgb(0 0 0 / .42) !important;
-  border-radius: 6px !important; color: #f4f2ec !important; }
+  background: var(--dp-fin-sheen), #14161b !important;
+  border: 1px solid rgb(255 255 255 / .16) !important; border-left: 3px solid var(--dp-lamp, #f2b950) !important;
+  box-shadow: var(--dp-fin-plate) !important;
+  border-radius: 8px !important; color: #f4f2ec !important;
+  font-synthesis: none; font-variant-numeric: tabular-nums; text-shadow: var(--dp-fin-ink-drop); }
 
 /* ============================================================================
    G16-02 — every popup through one door (design/program/fleet/drafts/G16-one-glass.md §2).
@@ -2703,15 +2714,51 @@ body #sf-why-tip {
    ========================================================================== */
 
 /* ── Tutorial flight card (hudAttention.js — once per profile, dismisses itself) ─────────── */
+body .sf-stage__item.dp-glass:has(> .sf-tutorial-flight-card) {
+  background: var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), #14161b !important;
+  border: 1px solid rgb(255 255 255 / .14) !important;
+  border-top: 2px solid var(--dp-lamp, #f2b950) !important;
+  border-radius: 8px !important;
+  padding: 10px 16px !important;
+  box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35)) !important;
+  clip-path: none !important;
+}
 .sf-tutorial-flight-card {
   box-sizing: border-box; max-width: min(42rem, 86vw); pointer-events: none;
-  text-align: center; line-height: 1.35;
-  color: var(--dp-ink, #e8e2d4); text-shadow: var(--dp-text-legible, 0 1px 0 rgb(0 0 0 / .5));
+  text-align: center; line-height: 1.4;
+  font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
+  font-size: 13.5px; font-weight: 500;
+  font-synthesis: none; font-variant-numeric: tabular-nums;
+  color: var(--dp-ink-hi, #f4f1ea); text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
 /* Legacy #hud seat — only on a host where the Stage never ran. */
 #hud > .sf-tutorial-flight-card {
   position: absolute; left: 50%; top: 18%; transform: translateX(-50%);
-  padding: .45rem .7rem; background: var(--dp-glass-deep, rgb(6 8 12 / .82)); z-index: 30;
+  padding: 10px 16px; border: 1px solid rgb(255 255 255 / .14); border-top: 2px solid var(--dp-lamp, #f2b950);
+  border-radius: 8px;
+  background: var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), #14161b;
+  box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35)); z-index: 30;
+}
+
+/* ── First-use world hint pill (flight-first-use, hud.js) ───────────────────────────────── */
+html body #hud .sf-firstuse {
+  padding: 5px 11px;
+  border: 1px solid rgb(255 255 255 / .16);
+  border-left: 2px solid var(--dp-lamp, #f2b950);
+  border-radius: 6px;
+  background: var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), rgb(16 18 24 / .92);
+  box-shadow: var(--dp-fin-bevel, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07)), 0 8px 20px rgb(0 0 0 / .52);
+  color: #f4f2ec;
+  font-family: var(--dp-face-code, "Spline Sans Mono", monospace);
+  font-size: 12px; font-weight: 600; letter-spacing: .06em; line-height: 1.25;
+  font-synthesis: none; font-variant-numeric: tabular-nums;
+  text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
+}
+@media (forced-colors: active) {
+  body .sf-stage__item.dp-glass:has(> .sf-tutorial-flight-card),
+  html body #hud .sf-firstuse {
+    background: Canvas !important; color: CanvasText !important; border: 1px solid CanvasText !important; box-shadow: none !important;
+  }
 }
 
 /* ── Contact hail (contactHailPrompt.js) ─────────────────────────────────────────────────────

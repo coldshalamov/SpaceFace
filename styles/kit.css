@@ -460,9 +460,9 @@ body.k-screen-top #modal-backdrop { background: none; }
 :root {
   --sf-pop-emblem: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9' stroke-width='1.2'/%3E%3Cpath d='M12 1.4v2.8M12 19.8v2.8M1.4 12h2.8M19.8 12h2.8' stroke-width='1.2'/%3E%3Cpath d='M12 12l6.3-6.3' stroke-width='2.1'/%3E%3C/g%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3C/svg%3E");
   --sf-pop-scrim: rgb(5 6 9 / .86);
-  --sf-pop-glass: linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%);
-  --sf-pop-seam: rgb(242 240 234 / .16);
-  --sf-pop-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 22px 54px rgb(0 0 0 / .66), 0 4px 14px rgb(0 0 0 / .44);
+  --sf-pop-glass: var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .055), transparent 46%)), #14161b;
+  --sf-pop-seam: rgb(255 255 255 / .14);
+  --sf-pop-shadow: var(--dp-fin-plate, inset 0 1px 0 rgb(255 255 255 / .11), 0 14px 36px rgb(0 0 0 / .62));
   --sf-pop-seal: url("../assets/ui/orrery/clearance-marks.svg#seal");
   --sf-pop-interlock: url("../assets/ui/orrery/clearance-marks.svg#interlock");
   --sf-pop-record: url("../assets/ui/orrery/clearance-marks.svg#record");
@@ -470,13 +470,15 @@ body.k-screen-top #modal-backdrop { background: none; }
   --sf-pop-settle: var(--dp-ease-settle, cubic-bezier(.16, 1, .3, 1));
   --sf-pop-over: var(--dp-ease-snap, cubic-bezier(.3, 1.6, .4, 1));
 }
-/* The popups keep that flat plate in flight too. The flight HUD's skin (visorHudSkin.js) re-points the
+/* The popups keep that machined plate in flight too. The flight HUD's skin (visorHudSkin.js) re-points the
    glass and the seam at the HUD's navy glass and pale rim on the body, so as soon as a run started every
    dialog, the search palette, the dossier and the tooltips turned navy again. Each root restates the two
    tokens: an element's own token outranks the one it would inherit (frontend pass, 2026-11-25). */
 #sf-confirm-root, .sf-find, .sf-drawerlayer, .sf-endgame--c, #sf-why-tip {
-  --sf-pop-glass: linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%);
-  --sf-pop-seam: rgb(242 240 234 / .16);
+  --sf-pop-glass: var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .055), transparent 46%)), #14161b;
+  --sf-pop-seam: rgb(255 255 255 / .14);
+  font-synthesis: none;
+  font-variant-numeric: tabular-nums;
 }
 /* The corner brackets — shared by every pane (::before) and every focused key (::after). */
 @keyframes sf-pop-scrim { from { opacity: 0; } to { opacity: 1; } }
@@ -528,15 +530,17 @@ body.k-screen-top #modal-backdrop { background: none; }
 .sf-confirm__key { all: unset; box-sizing: border-box; cursor: pointer; position: relative;
   display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 42px; min-width: 0; max-width: 100%; padding: 8px 18px; overflow-wrap: anywhere;
   font: 650 14px/1.25 var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
-  border-radius: 4px;
+  border-radius: 6px;
   color: var(--dp-ink, #e8e2d4);
-  background: var(--dp-field-ink, rgb(232 226 212 / .08));
-  transition: color 140ms var(--sf-pop-settle), background 140ms var(--sf-pop-settle), box-shadow 200ms var(--sf-pop-settle), transform 90ms var(--sf-pop-settle); }
+  background: var(--dp-fin-key-face), #1a1a1d;
+  box-shadow: var(--dp-fin-key);
+  transition: color var(--dp-d-press, 80ms) ease-out, background-color var(--dp-d-press, 80ms) ease-out, border-color var(--dp-d-press, 80ms) ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 .sf-confirm__key:hover, .sf-confirm__key:focus-visible {
   color: var(--dp-lamp-hot, #ffd98c);
-  background: var(--dp-field-ink-hi, rgb(232 226 212 / .14)); }
+  background: var(--dp-fin-key-face), #24252a;
+  transform: translateY(-1px); }
 .sf-confirm__cancel { border: 1px solid var(--sf-pop-seam); }
-.sf-confirm__key:active { transform: translateY(1px); }
+.sf-confirm__key:active { transform: translateY(1px); box-shadow: var(--dp-fin-key-down); }
 .sf-drawer__verb::after, .sf-drawer__x::after { content: ""; position: absolute; inset: -6px; pointer-events: none; opacity: 0; transform: scale(1.08);
   --sf-bk: var(--dp-ink, #e8e2d4);
   background:
@@ -556,16 +560,17 @@ body.k-screen-top #modal-backdrop { background: none; }
 #sf-confirm-root .sf-confirm__cancel:is(:hover, :focus-visible) { border-color: var(--sf-pop-seam); }
 .sf-drawer__verb:focus-visible::after, .sf-drawer__x:focus-visible::after { opacity: 1; transform: none; }
 .sf-confirm__key--lamp { color: var(--dp-metal-0, #10131a);
-  background: var(--dp-lamp, #f2b950);
+  background: var(--dp-fin-lit), var(--dp-lamp, #f2b950);
+  box-shadow: var(--dp-fin-key), 0 8px 20px -8px rgb(242 185 80 / .44);
   font-variation-settings: "wght" 800, "wdth" 100; }
 .sf-confirm__key--lamp:hover, .sf-confirm__key--lamp:focus-visible {
   color: var(--dp-metal-0, #10131a);
-  background: var(--dp-lamp-hot, #ffd98c); }
+  background: var(--dp-fin-lit), var(--dp-lamp-hot, #ffd98c); }
 /* A destructive key carries a real 1px danger hairline at rest and floods solid danger on intent. */
-.sf-confirm__key--hazard { border: 1px solid rgb(255 98 74 / .68); background: rgb(255 80 56 / .12); color: #ff9c8a; box-shadow: none; }
+.sf-confirm__key--hazard { border: 1px solid rgb(255 98 74 / .68); background: var(--dp-fin-key-face), rgb(44 18 18); color: #ff9c8a; box-shadow: var(--dp-fin-key); }
 .sf-confirm__key--hazard:hover, .sf-confirm__key--hazard:focus-visible {
   color: #121010;
-  background: #ff5e48; border-color: #ff5e48; }
+  background: var(--dp-fin-lit), #ff5e48; border-color: #ff5e48; }
 /* ── A decision put to the player in flight (comms.js) speaks like the confirm dialog: a flat plate, a
    hairline, sentence case, one flat gold key for the way forward. The base sheet's button rule set its
    keys as tracked capitals, and the forward key was an outline. ── */
@@ -599,13 +604,14 @@ body.k-screen-top #modal-backdrop { background: none; }
   #sf-confirm-root, #sf-confirm-root.sf-confirm--in { transition: none; }
   .sf-confirm, .sf-confirm::before, .sf-confirm::after, .sf-confirm > *, .sf-confirm__head::before { animation: none; }
   .sf-confirm__key, .sf-confirm__key::after, .sf-drawer__verb::after, .sf-drawer__x::after { transition: none; }
-  .sf-confirm__key:active { transform: none; }
+  .sf-confirm__key:hover, .sf-confirm__key:focus-visible, .sf-confirm__key:active { transform: none; }
 }
 html.sf-reduce-motion #sf-confirm-root, html.sf-reduce-motion #sf-confirm-root.sf-confirm--in { transition: none; }
 html.sf-reduce-motion .sf-confirm, html.sf-reduce-motion .sf-confirm::before, html.sf-reduce-motion .sf-confirm::after,
 html.sf-reduce-motion .sf-confirm > *, html.sf-reduce-motion .sf-confirm__head::before { animation: none; }
 html.sf-reduce-motion .sf-confirm__key, html.sf-reduce-motion .sf-confirm__key::after,
 html.sf-reduce-motion .sf-drawer__verb::after, html.sf-reduce-motion .sf-drawer__x::after { transition: none; }
+html.sf-reduce-motion .sf-confirm__key:hover, html.sf-reduce-motion .sf-confirm__key:focus-visible,
 html.sf-reduce-motion .sf-confirm__key:active { transform: none; }
 @media (forced-colors: active) {
   .sf-confirm { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
