@@ -31,12 +31,12 @@ test('P7 Bomb builds with existing instanced depth-tested programs and a single 
   const f = fixture(), before = JSON.stringify(f.state.entityList);
   const mockRenderer = { compile(root) { let meshes = 0; root.traverse(node => {
     if (!node.isMesh) return;
-    assert.ok(node.geometry.isInstancedBufferGeometry);
+    assert.ok(node.isInstancedMesh || node.geometry.isInstancedBufferGeometry);
     assert.equal(node.material.depthTest, true);
     meshes++;
   }); return meshes; } };
   assert.equal(mockRenderer.compile(f.scene), 3);
-  assert.equal(mockRenderer.compile(createPowerFxPrecompileGroup()), 3);
+  assert.equal(mockRenderer.compile(createPowerFxPrecompileGroup()), 4);
   assert.equal(f.lights.size, 1);
   assert.equal(f.lights.get('bomb:8').color, '#ff5a3c');
   assert.equal(f.lights.get('bomb:8').radius, 40);

@@ -20,12 +20,12 @@
 //     HDR energy and dark absorption/scorch in the same draw call; precompiled behind the loading veil.
 import * as THREE from 'three';
 
-export const SHEET_SUSTAINED_CAPACITY = 48;
-export const SHEET_SUSTAINED_BUDGET = 24;
+export const SHEET_SUSTAINED_CAPACITY = 512;
+export const SHEET_SUSTAINED_BUDGET = 512;
 export const SHEET_TRANSIENT_CAPACITY = 160;
 export const SHEET_TRANSIENT_BUDGET = 64;
-export const SHEET_CAPACITY = SHEET_SUSTAINED_CAPACITY + SHEET_TRANSIENT_CAPACITY; // 208
-export const SHEET_BUDGET_CAPACITY = SHEET_SUSTAINED_CAPACITY + SHEET_TRANSIENT_BUDGET; // 112
+export const SHEET_CAPACITY = SHEET_SUSTAINED_CAPACITY + SHEET_TRANSIENT_CAPACITY; // 672
+export const SHEET_BUDGET_CAPACITY = SHEET_SUSTAINED_CAPACITY + SHEET_TRANSIENT_BUDGET; // 576
 
 export const SHEET_KIND = Object.freeze({
   BOW_WALL: 0,
@@ -581,7 +581,7 @@ export function sheetSpec() {
 export class ForceSheetField {
   constructor(scene, { capacity = SHEET_CAPACITY, sustainedCapacity = SHEET_SUSTAINED_CAPACITY, name = 'SF_Kit_ForceSheets' } = {}) {
     this.capacity = Math.max(4, capacity);
-    this.sustainedCapacity = Math.min(sustainedCapacity, Math.floor(this.capacity / 2));
+    this.sustainedCapacity = Math.min(sustainedCapacity, this.capacity - 1);
     this.transientBase = this.sustainedCapacity;
     this.transientCapacity = this.capacity - this.transientBase;
 

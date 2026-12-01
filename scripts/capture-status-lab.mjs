@@ -43,7 +43,7 @@ try {
     const sheet = power ? new PNG({ width: WIDTH * 3, height: HEIGHT * 2 }) : null;
     for (let i = 0; i < offsets.length; i++) {
       const time = preset.time + offsets[i];
-      await page.evaluate(async ({ name, time }) => globalThis.__STATUS_LAB__.select(name, time), { name, time });
+      await page.evaluate(async ({ name, time }) => globalThis.__STATUS_LAB__.select(name, time, { reuse: true }), { name, time });
       const report = await page.evaluate(() => globalThis.__STATUS_LAB__.report());
       if (report.preset !== name || !report.held) throw new Error(`Preset did not hold: ${name}`);
       const buffer = await page.screenshot({ timeout: remaining() });
@@ -55,7 +55,7 @@ try {
       else writeFileSync(path.join(STATUS_OUTPUT, `${name}.png`), buffer);
       frames.push({ offset: offsets[i], time, nearWhiteFraction: nearWhite / (WIDTH * HEIGHT), ...report });
     }
-    if (sheet) writeFileSync(path.join(POWER_OUTPUT, `${name}.png`), PNG.sync.write(sheet, { colorType: 2 }));
+    if (sheet) writeFileSync(path.join(POWER_OUTPUT, `${name}.png`), PNG.sync.write(sheet, { colorType: 2, deflateLevel: 3 }));
     presets.push({ name, file: `${name}.png`, width: sheet ? WIDTH * 3 : WIDTH, height: sheet ? HEIGHT * 2 : HEIGHT, frames });
     console.log(`${name}: ${frames.length} frames, ${sheet ? '5760x2160' : '1920x1080'}`);
     if (power && !args.includes('--skip-counts')) {

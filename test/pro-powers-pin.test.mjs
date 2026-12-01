@@ -26,12 +26,12 @@ test('P6 Pin builds and prewarms existing pooled geometry without a GPU', () => 
   f.fx.stakeCast({ targetId: 7, from: { x: 0, z: 0 }, to: f.body.pos, startAt: 0.1, endAt: 4.1 }, f.state);
   const mockRenderer = { compile(root) { const programs = new Set(); root.traverse(node => {
     if (!node.isMesh) return;
-    assert.ok(node.geometry.isInstancedBufferGeometry);
+    assert.ok(node.isInstancedMesh || node.geometry.isInstancedBufferGeometry);
     assert.equal(node.material.depthTest, true);
     programs.add(node.material.vertexShader + node.material.fragmentShader);
   }); return programs.size; } };
   assert.equal(mockRenderer.compile(f.scene), 3);
-  assert.equal(mockRenderer.compile(createPowerFxPrecompileGroup()), 3);
+  assert.equal(mockRenderer.compile(createPowerFxPrecompileGroup()), 4);
   assert.equal(JSON.stringify(f.body), before);
   assert.equal(PIN_COLOR, '#9ff7ff');
   for (let i = 0; i < f.fx.sparks.highWater; i++) assert.notEqual(f.fx.sparks.arrays[3][i * 4 + 3], SPARK_SHAPE.GLOW);

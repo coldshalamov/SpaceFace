@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { PowerFx, createPowerFxPrecompileGroup } from '../src/render/vfx/kit/powerFx.js';
+import { PLOW_LOOK, writePlowArc } from '../src/render/vfx/kit/powerPlow.js';
+import { applyPowerLight } from '../src/render/vfx/kit/powerVisualShared.js';
+import { installPlowRimMaterial, markPlowRim, PLOW_RIM_STRENGTH } from '../src/render/forceLanguage/plowRim.js';
+
+function fixture(count) {
+  const scene = new THREE.Scene(), lights = new Map(), distortions = [];
+  const player = { id: 1, type: 'ship', alive: true, radius: 12, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0 };
+  const rocks = Array.from({ length: count }, (_, i) => ({ id: i + 2, type: 'asteroid', alive: true,
+    radius: 8, pos: { x: 70 + Math.floor(i / 5) * 16, y: 0, z: (i % 5 - 2) * 16 }, vel: { x: 0, z: 0 }, data: {} }));
+  const list = [player, ...rocks], meshes = new Map();
+  for (const rock of rocks) { const root = new THREE.Mesh(new THREE.IcosahedronGeometry(1), new THREE.MeshStandardMaterial()); meshes.set(rock.id, root); scene.add(root); }
+  const state = { tick: 0, simTime: 0, playerId: 1, entityList: list, entities: new Map(list.map(e => [e.id, e])),
+    fields: { active: [{ id: 'plow', ownerId: 1, kind: 'cone', center: player.pos, dir: { x: 1, z: 0 }, halfAngleRad: .56, radius: 260 }],
+      plow: { held: rocks.map(body => ({ id: body.id, f: body.pos.x, l: body.pos.z })) } }, settings: {}, render: { meshes } };
+  const fx = new PowerFx(scene, { distortion(spec) { distortions.push({ ...spec }); },
+    setPowerLight(key, spec) { let light = lights.get(key); if (!light) { light = new THREE.PointLight(); lights.set(key, light); scene.add(light); } applyPowerLight(light, spec); return true; },
+    releasePowerLight(key) { lights.get(key)?.removeFromParent(); lights.delete(key); } });
+  const step = tick => { state.tick = tick; state.simTime = tick / 60; fx.update(1 / 60, state); };
+  return { scene, lights, distortions, rocks, state, fx, step };
+}
+
+test('P8: every rock receives two four-segment arcs at both density limits, without GPU or sim writes', () => {
+  for (const count of [1, 50]) {
+    const f = fixture(count), before = JSON.stringify(f.state.entityList);
+    f.step(0); f.step(1);
+    const mockRenderer = { compile(scene) { let draws = 0; scene.traverse(node => { if (node.isMesh && node.geometry) { assert.ok(node.material); draws++; } }); return draws; } };
+    assert.ok(mockRenderer.compile(f.scene) >= count);
+    assert.equal(f.fx.stats.plowHeldBodies, count);
+    assert.equal(f.fx.stats.plowArcSegments, count * 8);
+    assert.equal(f.fx.sheets.sustainedCursor, count * 8 + 2);
+    assert.equal(f.lights.size, 1);
+    assert.equal([...f.lights.values()][0].color.getHex(), 0x8fd8ff);
+    assert.equal(JSON.stringify(f.state.entityList), before);
+    assert.equal(f.fx.sheets.material.depthTest, true);
+    for (const root of f.state.render.meshes.values()) assert.equal(root.userData.powerPlowRim, .3);
+    const distortion = f.distortions.at(-1);
+    assert.equal(distortion.mode, 2); assert.ok(distortion.arcSpan < Math.PI); assert.equal(distortion.width, 1.5);
+    f.fx.dispose(); assert.equal(f.lights.size, 0);
+  }
+});
+
+test('P8: arc reseeding uses six-tick epochs and body identity with fixed endpoints', () => {
+  const a = new Float32Array(10), b = new Float32Array(10);
+  writePlowArc(a, 3, 5, 70, 30, 0, 27);
+  for (let tick = 1; tick < 6; tick++) { writePlowArc(b, 3, 5, 70, 30, tick, 27); assert.deepEqual(b, a); }
+  writePlowArc(b, 3, 5, 70, 30, 6, 27); assert.notDeepEqual(b, a);
+  assert.deepEqual([b[0], b[1], b[8], b[9]], [3, 5, 70, 30]);
+  writePlowArc(b, 3, 5, 70, 30, 0, 28); assert.notDeepEqual(b, a);
+});
+
+test('P8: launch reuses its one bow source for .15 s and all launched rocks trail for 3 s', () => {
+  const f = fixture(50); f.step(0); f.step(1);
+  f.fx.plowLaunched({ dir: { x: 1, z: 0 }, ids: f.rocks.map(e => e.id), count: 50 }, f.state);
+  f.state.fields.active = []; f.state.fields.plow.held = [];
+  for (const body of f.rocks) { body.vel.x = 500; body.data.energisedUntil = 3 + 1 / 60; }
+  f.step(2); assert.equal(f.fx.stats.plowTrailBodies, 50); assert.equal(f.lights.size, 1);
+  f.step(11); assert.equal(f.lights.size, 0);
+  for (let tick = 12; tick <= 180; tick++) f.step(tick);
+  assert.equal(f.fx.stats.plowTrailBodies, 50);
+  f.step(182); assert.equal(f.fx.stats.plowTrailBodies, 0);
+  assert.equal(PLOW_LOOK.trailS, 3); f.fx.dispose();
+});
+
+test('P8: actual rock material adds a 30% hot rim without an overlay draw and prewarms it', () => {
+  const material = new THREE.MeshStandardMaterial(), root = new THREE.Mesh(new THREE.IcosahedronGeometry(1), material);
+  const children = root.children.length;
+  markPlowRim(root); assert.equal(root.children.length, children); assert.equal(root.userData.powerPlowRim, PLOW_RIM_STRENGTH);
+  const version = material.version; installPlowRimMaterial(material); assert.equal(material.version, version);
+  const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <color_vertex>', fragmentShader: '#include <common>\n#include <emissivemap_fragment>' };
+  material.onBeforeCompile(shader, {});
+  assert.equal(shader.uniforms.sfPlowRimColor.value.getHex(), 0xffb35c);
+  assert.match(shader.vertexShader, /instanceColor\.r - 1\.0/);
+  assert.match(shader.fragmentShader, /totalEmissiveRadiance \+= sfPlowRimColor/);
+  material.onBeforeRender(null, null, null, root.geometry, root, null);
+  assert.equal(shader.uniforms.sfPlowRim.value, .3);
+  const group = createPowerFxPrecompileGroup();
+  assert.ok(group.children.some(node => node.name === 'SF_Precompile_PlowRim'));
+  for (const child of group.children) { child.geometry?.dispose(); child.material?.dispose(); }
+  root.geometry.dispose(); material.dispose();
+});

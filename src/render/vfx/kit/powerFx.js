@@ -38,6 +38,7 @@ import { doctrineDangerTellEnds, doctrineTellPresentationTick, isRequiredDoctrin
 import { representativeActorForId } from '../../representativeCombatActors.js';
 import { enemyJobFor } from '../../../data/enemyJobs.js';
 import { worldNowFor } from '../../worldFrame.js';
+import { clearPlowRims, createPlowRimPrecompileMesh } from '../../forceLanguage/plowRim.js';
 
 // Tell colours: the job palette (minimap CONTACT_JOB_PALETTE), lifted to HDR.
 const TELL_COLORS = Object.freeze({
@@ -855,6 +856,7 @@ export class PowerFx {
   }
 
   clear() {
+    clearPlowRims(this);
     for (const key of this._powerLights.keys()) this.releasePowerLight(key);
     this.sparks.clear();
     if (this.sheets) this.sheets.clear();
@@ -968,6 +970,7 @@ export class PowerFx {
   }
 
   dispose() {
+    clearPlowRims(this);
     for (const key of this._powerLights.keys()) this.releasePowerLight(key);
     this.sparks.dispose();
     this.shells.dispose();
@@ -986,6 +989,7 @@ export class PowerFx {
 export function createPowerFxPrecompileGroup() {
   const group = new THREE.Group();
   group.name = 'SF_Precompile_VfxKit';
+  group.add(createPlowRimPrecompileMesh());
   const fx = new PowerFx(group, {});
   fx.time = 0.05;
   fx.warm();

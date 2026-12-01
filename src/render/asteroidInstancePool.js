@@ -10,6 +10,7 @@
 // migrate to the swapped material's bucket.
 // Renderer view culling is applied before compaction, avoiding sector-wide always-visible batches.
 import * as THREE from 'three';
+import { installPlowRimMaterial } from './forceLanguage/plowRim.js';
 import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import {
@@ -694,6 +695,8 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
     return;
   }
   const matrixArray = bucket.mesh.instanceMatrix.array;
+  const rimColors = bucket.mesh.instanceColor;
+  let rimDirty = false;
   const dynamicBufferOwner = bucket.dynamicBufferOwner;
   assertDynamicBufferOwnerWritable(dynamicBufferOwner);
   for (let index = 0; index < bucket.records.length; index++) {
@@ -752,11 +755,19 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
         matrixArray[offset + component] = value;
       }
     }
+    if (rimColors) {
+      const strength = Number(root.userData.powerPlowRim) || 0;
+      const red = Math.fround(1 + strength);
+      if (rimColors.getX(submitted) !== red) {
+        rimColors.setXYZ(submitted, red, 1, 1); rimDirty = true;
+      }
+    }
     bucket.entityIds[submitted] = record.entityId;
     bucket.submittedRecords[submitted] = record;
     submitted++;
   }
 
+  if (rimDirty) rimColors.needsUpdate = true;
   const countChanged = bucket.mesh.count !== submitted;
   if (dynamicBufferOwner) commitDynamicBufferOwner(dynamicBufferOwner, submitted);
   else bucket.mesh.count = submitted;
@@ -1002,6 +1013,11 @@ function ensureCapacity(pool, bucket, required, rebuild = false) {
     && !(pool.shadowStageGate && pool.shadowStageGate() === true);
   mesh.receiveShadow = bucket.receiveShadow !== false;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  // One per-body rim value in the existing instance-color ABI; the material removes the
+  // encoded value from pigment and adds it only at grazing angles. No extra rock draw.
+  installPlowRimMaterial(bucket.material);
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count * 3).fill(1), 3);
+  mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
   mesh.userData.asteroidInstancePool = true;
   if (bucket.castShadow !== false) mesh.userData.sfPoolCastAuthored = true;
   if (isVariantBucket) mesh.userData.asteroidInstanceVariant = bucket.variant;
@@ -1027,7 +1043,7 @@ function ensureCapacity(pool, bucket, required, rebuild = false) {
       transparent: bucket.material && bucket.material.transparent === true,
       vertexColors: bucket.material && bucket.material.vertexColors === true,
     },
-    instanceAbi: ['instanceMatrix'],
+    instanceAbi: ['instanceMatrix', 'instanceColor'],
   }, {
     assetId: `asteroid-instance-pool-v${bucket.variant}`,
     producer: 'asteroid-instance-pool',

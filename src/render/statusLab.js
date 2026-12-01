@@ -56,7 +56,7 @@ export function statusLabTowPosition(tick) {
 
 /** The live factory freezes loose-body roots; a lab pose write must commit that matrix too. */
 export function updateStatusLabBodyPose(root, entity) {
-  root.position.set(entity.pos.x, 0, entity.pos.z);
+  root.position.set(entity.pos.x, Number.isFinite(entity.pos.y) ? entity.pos.y : 0, entity.pos.z);
   root.rotation.y = -entity.rot;
   root.updateMatrix();
   root.updateMatrixWorld(true);
@@ -102,8 +102,10 @@ export async function bootStatusLab() {
     import('./worldFrame.js'),
   ]);
   const fireModule = await import('./vfx/hazardFireVfx.js');
-  const [powerScenario, powerModule, weaponModule] = await Promise.all([
+  const [powerScenario, powerModule, weaponModule, powerShared, rockPool, foundrySet, plumeModule, plumeRecipes, pinLook] = await Promise.all([
     import('../testing/powersScenario.js'), import('./vfx/kit/powerFx.js'), import('./weapons/presenter.js'),
+    import('./vfx/kit/powerVisualShared.js'), import('./asteroidInstancePool.js'), import('./arenaSets/foundrySet.js'),
+    import('./thruster/systems/continuousPlume.js'), import('./thruster/recipes/registry.js'), import('./vfx/kit/powerPinBomb.js'),
   ]);
   // These are the same input and force owners used by the shared simulation fixture.
   await Promise.all([import('../systems/powerVerbs.js'), import('../systems/plow.js'), import('../systems/fields.js')]);
@@ -163,13 +165,7 @@ export async function bootStatusLab() {
   const fill = new THREE.DirectionalLight(rig.fillColor, rig.fill);
   fill.position.set(-140, 80, -120);
   scene.add(ambient, key, key.target, rim, fill);
-  const floorMat = materialLibrary.resolve('bodySecondary', { hull: '#25292f', accent: '#4b535d' });
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), floorMat);
-  floor.name = 'status-lab-dark-steel-floor';
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = foundry.FOUNDRY_FLOOR_TOP_Y;
-  floor.receiveShadow = true;
-  scene.add(floor);
+  const foundryDeck = await foundrySet.createFoundryDeck(scene);
   const [ibl] = await Promise.all([environment.loadFoundryIblTexture(THREE), truth.loadModelTruthCensus()]);
   if (!ibl) throw new Error('The Foundry environment did not load');
   const iblScene = new THREE.Scene();
@@ -247,7 +243,50 @@ export async function bootStatusLab() {
   const powerGroup = new THREE.Group();
   powerGroup.name = 'status-lab-production-powers'; scene.add(powerGroup);
   const weaponPresenter = new weaponModule.WeaponVfxPresenter({ scene: powerGroup, state });
+  const pinRecipe = plumeRecipes.resolveThrusterRecipes('engine_ion_small').main;
+  const pinTextures = {};
+  const textureIds = [...new Set(pinRecipe.layers.map(layer => layer.texture?.id).filter(Boolean))];
+  await Promise.all(textureIds.map(async id => {
+    const texture = await new THREE.TextureLoader().loadAsync(`assets/fx/thruster/${id}.png`);
+    texture.colorSpace = THREE.NoColorSpace; texture.anisotropy = 4;
+    texture.userData.spacefaceThrusterTexture = true; pinTextures[id] = texture;
+  }));
+  const pinPlume = new plumeModule.ContinuousPlumeSystem(THREE, pinRecipe, {
+    textures: pinTextures, maxSockets: 2, distortionEnabled: false,
+  });
+  scene.add(pinPlume.group);
+  const pinSockets = [{ x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 }];
+  function updatePinEngine() {
+    if (current?.power !== 'pin') { pinPlume.group.visible = false; return; }
+    const target = powerScenarioHost?.targets.find(entity => entity.type === 'ship' && entity.alive !== false);
+    const row = target && truth.modelTruthRowForEntity(target);
+    const nozzle = target && row && mounts.nozzleWorldFromRow(row, target);
+    if (!nozzle) { pinPlume.group.visible = false; return; }
+    const socket = pinSockets[0];
+    socket.x = nozzle.x; socket.y = nozzle.y + (target.pos.y || 0); socket.z = nozzle.z;
+    socket.ax = Math.cos(target.rot || 0); socket.ay = 0; socket.az = Math.sin(target.rot || 0);
+    const drive = pinLook.pinEngineDrive(state, target, 0.18, powerFx.activeStakes);
+    pinPlume.update(1 / STATUS_LAB_HZ, drive, pinSockets, { boost: 0,
+      a11y: { reducedMotion: false, reducedFlash: false, lowQuality: false, qualityTier: 'high' } });
+    pinPlume.group.visible = true;
+  }
+  const powerLightSlots = new Map();
+  const powerRockPool = rockPool.createAsteroidInstancePool(scene);
   const powerFx = new powerModule.PowerFx(powerGroup, {
+    foundryDeck: true,
+    setPowerLight(key, spec) {
+      let slot = powerLightSlots.get(key);
+      if (!slot) {
+        slot = weaponPresenter.lights.slots.find(candidate => ![...powerLightSlots.values()].includes(candidate));
+        if (!slot) return false;
+        powerLightSlots.set(key, slot);
+      }
+      return powerShared.applyPowerLight(slot.light, spec, null, 484);
+    },
+    releasePowerLight(key) {
+      const slot = powerLightSlots.get(key);
+      if (slot) { slot.light.intensity = 0; powerLightSlots.delete(key); }
+    },
     toLocal(x, z, out) { out.x = x; out.z = z; return out; },
     flashLight(pos, color, peak, decay, radius, priority) {
       return weaponPresenter.lights.spawn({ x: pos.x, y: 12, z: pos.z, color,
@@ -260,6 +299,7 @@ export async function bootStatusLab() {
   let effectsEnabled = true;
   let powerDensity = null;
   let renderCounts = null;
+  let cameraDistance = baseCameraOffset.length();
   function powerReceipt(name, payload, simState) {
     if (name === 'fields:deployed') powerFx.onFieldDeployed(payload, simState);
     else if (name === 'massSeed:stakeCast') powerFx.stakeCast(payload, simState);
@@ -271,7 +311,7 @@ export async function bootStatusLab() {
     else if (name === 'fields:plowLaunched') powerFx.plowLaunched(payload, simState);
     else if (name === 'charge:detonated' || name === 'bombs:detonated') {
       const pos = payload.pos || payload.center;
-      if (pos) powerFx.bomb(pos.x, pos.z, payload.radius, payload.id, { shoves: payload.shoves });
+      if (pos) powerFx.bomb(pos.x, pos.z, payload.radius, payload.id, { ...payload, shoves: payload.shoves, state: simState });
     }
   }
   function syncPowerBodies() {
@@ -287,6 +327,7 @@ export async function bootStatusLab() {
         root.userData.labEntityId = entity.id;
         powerRoots.set(entity.id, root); scene.add(root);
         state.render.meshes.set(entity.id, root);
+        if (entity.type === 'asteroid') rockPool.registerAsteroidBaseLeaf(powerRockPool, entity, root);
       }
       root.visible = true;
       updateStatusLabBodyPose(root, entity);
@@ -334,6 +375,7 @@ export async function bootStatusLab() {
         }
       } else { fx = current.power === 'shove' ? player.pos.x : 0; fz = 0; distanceScale = 2.3; }
     }
+    cameraDistance = baseCameraOffset.length() * distanceScale;
     camera.position.copy(baseCameraOffset).multiplyScalar(distanceScale).add(new THREE.Vector3(fx, 0, fz));
     camera.lookAt(fx, 0, fz);
     key.position.set(fx + look.FOUNDRY_LIGHT.keyOffset.x, look.FOUNDRY_LIGHT.keyOffset.y, fz + look.FOUNDRY_LIGHT.keyOffset.z);
@@ -349,12 +391,13 @@ export async function bootStatusLab() {
       weaponPresenter._syncWellDistortion();
       weaponPresenter.distortion.update(1 / STATUS_LAB_HZ, state.simTime);
       weaponPresenter.lights.update(1 / STATUS_LAB_HZ);
+      updatePinEngine();
     }
     attached.collectStatusAttachedVictims(state, victims);
     for (const victim of victims) matter.touchStatus(victim, state);
     matter.update(state);
     arcModule.updateHazardTotemVisuals(host, state.simTime, 1 / STATUS_LAB_HZ, {});
-    clockLabel.textContent = `${state.tick} ticks · ${state.simTime.toFixed(2)} s · 60° · ${cameraPolicy.CHASE_ZOOM_DEFAULT} WU`;
+    clockLabel.textContent = `${state.tick} ticks · ${state.simTime.toFixed(2)} s · 60° · ${cameraDistance.toFixed(1)} WU`;
   }
   function tick() {
     if (current.kind === 'power') { powerScenarioHost.step(); presentEffects(); return; }
@@ -382,7 +425,19 @@ export async function bootStatusLab() {
     }
     presentEffects();
   }
+  function flushHeldPowerBuffers() {
+    // A fixed-time seek may run hundreds of updates without a GPU submission. Owners replace
+    // per-tick upload ranges, so commit the full final buffers once to prevent stale preset slots.
+    for (const pool of [powerFx.sparks, powerFx.sheets, powerFx.shells]) {
+      for (const attribute of pool.attrs || Object.values(pool.geometry?.attributes || {})) {
+        if (!attribute.isInstancedBufferAttribute) continue;
+        attribute.clearUpdateRanges(); attribute.addUpdateRange(0, attribute.array.length);
+        attribute.needsUpdate = true;
+      }
+    }
+  }
   function draw() {
+    rockPool.syncAsteroidInstancePool(powerRockPool, { camera, recordsDirty: true });
     powerGroup.visible = current.kind === 'power' && effectsEnabled;
     bloom.attachDistortionProducers(powerGroup.visible ? weaponPresenter.distortionProducers : null);
     renderer.info.autoReset = false;
@@ -394,8 +449,10 @@ export async function bootStatusLab() {
   }
   async function reset(preset) {
     if (powerScenarioHost) { powerScenarioHost.dispose(); powerScenarioHost = null; }
+    rockPool.clearAsteroidInstancePool(powerRockPool);
     for (const root of powerRoots.values()) scene.remove(root);
     powerRoots.clear();
+    pinPlume.reset(); pinPlume.group.visible = false;
     powerFx.clear(); weaponPresenter.distortion.clear(); weaponPresenter.wellDistortion.clear();
     weaponPresenter.lights.clear();
     state = statusState; host.state = state;
@@ -436,13 +493,14 @@ export async function bootStatusLab() {
     caption.textContent = `${preset.label}${preset.kind === 'ships' ? ` — ${catalogueText}` : ''}`;
     select.value = preset.name;
   }
-  async function selectPreset(name, seconds = null, { updateUrl = true, density = null, effects = true } = {}) {
+  async function selectPreset(name, seconds = null, { updateUrl = true, density = null, effects = true, reuse = false } = {}) {
     held = true;
     const preset = resolveStatusLabPreset(name);
     const ticks = seconds == null ? 0 : statusLabTickAt(seconds);
+    const canSeekForward = reuse && current.name === name && powerDensity === density && ticks >= state.tick;
     effectsEnabled = effects; powerDensity = density;
-    await reset(preset);
-    for (let i = 0; i < ticks; i++) tick();
+    if (!canSeekForward) await reset(preset);
+    while (state.tick < ticks) tick();
     presentEffects();
     if (updateUrl) {
       const url = new URL(location.href);
@@ -450,6 +508,7 @@ export async function bootStatusLab() {
       if (seconds == null) url.searchParams.delete('t'); else url.searchParams.set('t', String(seconds));
       history.replaceState(null, '', url);
     }
+    flushHeldPowerBuffers();
     draw();
     held = seconds != null;
     return { preset: name, tick: state.tick, time: state.simTime, held };
@@ -491,7 +550,7 @@ export async function bootStatusLab() {
       return { without, withEffects, addedDrawCalls: withEffects.calls - without.calls, lights };
     },
     report: () => ({ preset: current.name, tick: state.tick, time: state.simTime, held,
-      cameraDistance: baseCameraOffset.length(), cameraPitch: 60,
+      cameraDistance, cameraPitch: 60,
       models: shipSeats.map(seat => ({ id: seat.defId, ...bodies.get(seat.id).root.userData.labAsset })),
       fireAvailable: !!fire, status: { ...matter.stats }, rendering: renderCounts,
       power: current.kind === 'power' ? { name: current.power, density: powerDensity,
@@ -501,6 +560,8 @@ export async function bootStatusLab() {
     dispose() {
       disposed = true; if (raf != null) cancelAnimationFrame(raf);
       powerScenarioHost?.dispose(); powerFx.dispose(); weaponPresenter.dispose();
+      rockPool.disposeAsteroidInstancePool(powerRockPool); foundryDeck.dispose();
+      pinPlume.dispose(); for (const texture of Object.values(pinTextures)) texture.dispose();
       matter.dispose(); bloom.dispose(); environmentTarget.dispose(); ibl.dispose(); pmrem.dispose(); renderer.dispose();
     },
   };
