@@ -85,6 +85,10 @@ export function cohortRecipeFromEntity(entity) {
   const ai = entity && entity.data && entity.data.ai;
   // A pack-brain hull steers itself (src/ai/pack/packBrain.js); no cohort may also drive it.
   if (!ai || ai.packBrain === true) return null;
+  // A role-problem hull (support screen, anchor, disruptor, elite ace) is a tactical stack
+  // actor with its own verb. Its squad still gives it a formation; the fodder cohort must not
+  // also submit a maneuver or the two drivers fight for the same hull every tick.
+  if (entity.data && entity.data.counterVerb) return null;
   const id = ai.cohortRecipe || ai.fodderRecipe;
   return getCohortRecipe(id) ? id : null;
 }
