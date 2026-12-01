@@ -131,6 +131,8 @@ const CSS = `
 .orr-speeddial__lab[hidden] { display:none; }
 .orr-speeddial__tag { position:absolute; left:50%; top:${C + 92}px; transform:translate(-50%, -50%); letter-spacing:.2em; white-space:nowrap; }
 .orr-speeddial__tag[hidden] { display:none; }
+.orr-speeddial__trail { opacity:0; transition:opacity 220ms var(--dp-ease-out); }
+.orr-speeddial.is-boost .orr-speeddial__trail { opacity:1; }
 .orr-speeddial__tag.is-lit { color:rgb(var(--orr-speed-rgb)); }
 html.sf-reduce-motion .orr-speeddial__streaks, html.sf-reduce-motion .orr-speeddial__halo { transition:none; }
 html.sf-reduce-motion .orr-speeddial__streaks { display:none; }
@@ -152,6 +154,13 @@ const el = (tag, cls, text) => {
 };
 const rgb = ([r, g, b]) => `${r} ${g} ${b}`;
 const f1 = (n) => (Math.round(n * 10) / 10).toString();
+/** The visor fill's colour at a position on the sweep: deep teal at the foot, pale ice at the leading end. */
+function visorBladeTint(t) {
+  const k = Math.pow(clamp01(t), 0.75);
+  const lo = [72, 148, 178];
+  const hi = [188, 244, 252];
+  return `rgb(${lo.map((c, j) => Math.round(c + (hi[j] - c) * k)).join(' ')})`;
+}
 const nowMs = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 const flashReduced = () => globalThis.document?.documentElement?.classList.contains('sf-reduce-flash') === true;
 
@@ -173,9 +182,9 @@ function streakPath(r) {
  * @returns {{ el: HTMLElement, size: number, update(d: {speed:number, ref:number, max?:number, boost?:number, boosting?:boolean, drive?:boolean}): void, arrive(): void, dispose(): void }}
  */
 export function createSpeedDial({ visor = false } = {}) {
-  const bandRadius = visor ? 112 : R_BAND;
-  const bandWidth = visor ? 17.5 : BAND_W;
-  const bladeFloor = visor ? .025 : GHOST;
+  const bandRadius = visor ? 108 : R_BAND;
+  const bandWidth = visor ? 15 : BAND_W;
+  const bladeFloor = visor ? .07 : GHOST;
   const dialFrom = visor ? 244 : FROM;
   const dialTo = visor ? 462 : TO;
   const dialSpan = dialTo - dialFrom;
@@ -223,10 +232,36 @@ export function createSpeedDial({ visor = false } = {}) {
   );
 
   // the band's edges: two hairlines, so the track reads as an instrument and the blades as light on it
-  const edges = visor ? [[121.5, .86]]
-    : [[bandRadius + bandWidth / 2 + 2, .4], [bandRadius - bandWidth / 2 - 2, .26]];
+  const edges = visor ? [] : [[bandRadius + bandWidth / 2 + 2, .4], [bandRadius - bandWidth / 2 - 2, .26]];
   for (const [r, a] of edges) {
-    s.appendChild(svg('path', { d: arcD(C, C, r, dialFrom, dialTo), fill: 'none', stroke: `rgb(233 248 253 / ${a})`, 'stroke-width': visor ? 1.3 : 1.2 }));
+    s.appendChild(svg('path', { d: arcD(C, C, r, dialFrom, dialTo), fill: 'none', stroke: `rgb(233 248 253 / ${a})`, 'stroke-width': 1.2 }));
+  }
+  if (visor) {
+    // The same ring, built like an instrument (owner 2026-12-01): a bezel with a dark outer edge and
+    // one specular arc on its upper left, a recessed track the blades sit in (shadow under its outer
+    // wall, a lit lip on its inner wall), and five fine ticks at 0/25/50/75/100 %. All of it is drawn
+    // once; none of it is ever written again.
+    const rOut = bandRadius + bandWidth / 2;
+    const rIn = bandRadius - bandWidth / 2;
+    const line = (r, stroke, width, from = dialFrom, to = dialTo, cap = 'butt') =>
+      svg('path', { d: arcD(C, C, r, from, to), fill: 'none', stroke, 'stroke-width': width, 'stroke-linecap': cap });
+    const ticks = [];
+    for (let i = 0; i <= 4; i += 1) {
+      const a = dialFrom + dialSpan * i / 4;
+      const [x0, y0] = polar(C, C, rIn - 4.5, a);
+      const [x1, y1] = polar(C, C, rIn - (i % 4 === 0 ? 11.5 : 9), a);
+      ticks.push(`M ${f1(x0)} ${f1(y0)} L ${f1(x1)} ${f1(y1)}`);
+    }
+    s.append(
+      line(120.6, 'rgb(0 0 0 / .5)', 1.3),
+      line(119.4, 'rgb(206 232 240 / .42)', 1.1),
+      line(119.4, 'rgb(255 255 255 / .26)', 1.6, 282, 348, 'round'),
+      line(119.4, 'rgb(255 255 255 / .78)', 1.6, 298, 332, 'round'),
+      line(bandRadius, 'rgb(2 8 13 / .6)', bandWidth + 4),
+      line(rOut + 1.3, 'rgb(0 0 0 / .58)', 1.5),
+      line(rIn - 1.7, 'rgb(255 255 255 / .15)', 1),
+      svg('path', { d: ticks.join(' '), fill: 'none', stroke: 'rgb(226 240 244 / .62)', 'stroke-width': 1.2, 'stroke-linecap': 'butt' }),
+    );
   }
 
   // the blades: a bloom twin under each core. Lit = full colour; unlit = its colour, engraved.
@@ -238,7 +273,8 @@ export function createSpeedDial({ visor = false } = {}) {
   const bladeShown = new Array(bladeCount).fill(-1);
   for (let i = 0; i < bladeCount; i += 1) {
     const d = arcD(C, C, bandRadius, dialFrom + dialSpan * i / bladeCount + GAP / 2, dialFrom + dialSpan * (i + 1) / bladeCount - GAP / 2);
-    const tint = visor ? (i < 3 ? '#529ab4' : i < 7 ? '#82cadd' : '#a5eaf4')
+    // the visor fill keeps its teal and brightens toward its leading end, one even ramp
+    const tint = visor ? visorBladeTint(i / (bladeCount - 1))
       : `rgb(${rgb(speedTint((i + 0.5) / BLADES))})`;
     const bloom = svg('path', { d, fill: 'none', stroke: tint, 'stroke-width': bandWidth + 9, 'stroke-linecap': 'butt', 'stroke-opacity': '.24', opacity: 0 });
     const core = svg('path', { d, fill: 'none', stroke: tint, 'stroke-width': bandWidth, 'stroke-linecap': 'butt', opacity: bladeFloor });
@@ -255,8 +291,23 @@ export function createSpeedDial({ visor = false } = {}) {
   const [g0x, g0y] = polar(C, C, bandRadius - bandWidth / 2 - 5, aRef);
   const [g1x, g1y] = polar(C, C, visor ? bandRadius + bandWidth / 2 + 3 : R_TICK + 30, aRef);
   if (!visor) s.appendChild(svg('path', { d: `M ${f1(g0x)} ${f1(g0y)} L ${f1(g1x)} ${f1(g1y)}`, fill: 'none', stroke: 'rgb(248 244 234 / .92)', 'stroke-width': 2, 'stroke-linecap': 'butt' }));
-  const visorHead = visor ? svg('path', { fill: 'none', stroke: '#f3fbfa', 'stroke-width': 3, 'stroke-linecap': 'square' }) : null;
-  if (visorHead) s.appendChild(visorHead);
+  // the lit head: drawn once at the top of the ring and turned to the reading (one attribute write per
+  // change). A soft twin under the bright line; behind it a short fading trail that only shows on boost.
+  const visorHead = visor ? svg('g', { opacity: 0 }) : null;
+  if (visorHead) {
+    const y0 = C - bandRadius + bandWidth / 2 + 1;
+    const y1 = C - bandRadius - bandWidth / 2 - 1;
+    const trail = svg('g', { class: 'orr-speeddial__trail' });
+    for (const [a0, a1, o] of [[338, 345, .1], [345, 352, .2], [352, 359, .36]]) {
+      trail.appendChild(svg('path', { d: arcD(C, C, bandRadius, a0, a1), fill: 'none', stroke: 'rgb(255 255 255)', 'stroke-width': bandWidth, 'stroke-linecap': 'butt', 'stroke-opacity': o }));
+    }
+    visorHead.append(
+      trail,
+      svg('path', { d: `M ${C} ${f1(y0)} L ${C} ${f1(y1)}`, fill: 'none', stroke: 'rgb(190 244 255 / .34)', 'stroke-width': 9, 'stroke-linecap': 'round' }),
+      svg('path', { d: `M ${C} ${f1(y0)} L ${C} ${f1(y1)}`, fill: 'none', stroke: '#f6fdff', 'stroke-width': 3, 'stroke-linecap': 'round' }),
+    );
+    s.appendChild(visorHead);
+  }
 
   // the wake: three stacked white arcs ending at the head; their length is the acceleration
   const wakes = [0.34, 0.67, 1].map((k, i) => ({
@@ -364,7 +415,8 @@ export function createSpeedDial({ visor = false } = {}) {
     numeral.animate([{ transform: 'skewX(-8deg)' }, { transform: 'skewX(-15deg)', offset: 0.3 }, { transform: 'skewX(-8deg)' }], { duration: 320, easing: 'cubic-bezier(.34, 1.36, .64, 1)' });
   };
 
-  let lastVisorHeadD = null;
+  let lastVisorHeadOn = null;
+  let lastVisorHeadTurn = null;
   let lastNeedleOpacity = null;
   let lastNeedleTransform = null;
   let lastHaloDash = null;
@@ -390,13 +442,10 @@ export function createSpeedDial({ visor = false } = {}) {
     }
     headAngle = dialFrom + dialSpan * f;
     if (visorHead) {
-      const [x0,y0] = polar(C, C, bandRadius - bandWidth / 2, headAngle);
-      const [x1,y1] = polar(C, C, bandRadius + bandWidth / 2, headAngle);
-      const nextD = f > .008 ? `M${f1(x0)} ${f1(y0)}L${f1(x1)} ${f1(y1)}` : '';
-      if (lastVisorHeadD !== nextD) {
-        lastVisorHeadD = nextD;
-        visorHead.setAttribute('d', nextD);
-      }
+      const on = f > .008 ? '1' : '0';
+      if (lastVisorHeadOn !== on) { lastVisorHeadOn = on; visorHead.setAttribute('opacity', on); }
+      const turn = `rotate(${f1(headAngle)} ${C} ${C})`;
+      if (on === '1' && lastVisorHeadTurn !== turn) { lastVisorHeadTurn = turn; visorHead.setAttribute('transform', turn); }
     }
     const nextNeedleOpacity = f > 0.004 ? '1' : '0';
     if (lastNeedleOpacity !== nextNeedleOpacity) {

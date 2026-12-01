@@ -60,7 +60,9 @@ const CSS = `
 .orr-visor__readouts .orr-speeddial__lab,
 .orr-visor__readouts .orr-speeddial.is-rest:not(.is-boost) .orr-speeddial__tag { display:none; }
 .orr-visor__readouts .orr-speeddial__tag { top:74%; font-size:16px; letter-spacing:.08em; }
-.orr-visor__readouts .orr-speeddial::before { opacity:.24; }
+/* the figure floats: one soft pool of shade inside the ring, a radial fade and never an edge */
+.orr-visor__readouts .orr-speeddial::before { inset:12px; opacity:1;
+  background:radial-gradient(closest-side, rgb(3 9 14 / .5), rgb(3 9 14 / .36) 52%, rgb(3 9 14 / .12) 74%, rgb(3 9 14 / 0) 86%); }
 .orr-visor__vitals { display:grid; align-content:start; gap:7px; min-width:0; margin-top:12px; min-height:104px; }
 .orr-visor__vitals--condition { grid-column:2; padding-right:clamp(8px,1.6vw,27px); }
 .orr-visor__vitals--systems { grid-column:3; gap:20px; padding-inline:clamp(9px,1.28vw,22px) clamp(8px,1.2vw,20px); }
