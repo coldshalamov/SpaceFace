@@ -258,7 +258,10 @@ try {
     const mode = await page.evaluate(() => window.SF && window.SF.state && window.SF.state.mode);
     if (mode === 'flight') break;
     const doorTop = await topId(page);
-    if (doorTop && /crucible|swarm|door/i.test(doorTop)) await press(page, BTN.accept, 240);
+    if (doorTop && /crucible|swarm|door/i.test(doorTop)) {
+      await focusLabel(page, /launch|embark|begin|start/i, { max: 12, dirs: [BTN.dDown, BTN.dRight, BTN.dUp, BTN.dLeft] });
+      await press(page, BTN.accept, 240);
+    }
     else break;
   }
   await page.waitForFunction(() => {
