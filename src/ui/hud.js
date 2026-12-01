@@ -6141,7 +6141,8 @@ export function createHud(ctx, alerts) {
             edgeX = rightBox.left - 18;
           }
           // A target under the ship pins to the bottom edge; the command deck is there too.
-          clampSelectedTargetMarkerY(marker, window.innerHeight);
+          const seated = clampSelectedTargetMarkerY({ x: edgeX, y: edgeY, edge: marker.edge }, window.innerHeight);
+          edgeY = seated.y;
           const edgeSafeInset = Math.max(0, (window.innerWidth - window.innerHeight * 16 / 9) / 2);
           if (edgeSafeInset > 0) edgeX = Math.min(Math.max(edgeX, edgeSafeInset + 34), window.innerWidth - edgeSafeInset - 34);
           marker.x = edgeX; marker.y = edgeY;
