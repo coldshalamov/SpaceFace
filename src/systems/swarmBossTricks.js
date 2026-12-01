@@ -202,7 +202,9 @@ export const swarmBossTricks = {
     const trick = this._trick;
     if (!run || !trick) return;
     const wave = payload && Number.isInteger(payload.wave) ? payload.wave : run.wave;
-    if (wave !== this._wave || trick.wave !== wave) return;
+    // The trick follows the ROW, not the authored course number: corsair_wing returns at the
+    // deep decade waves and still flies one formation. `trick.wave` is only its identity.
+    if (wave !== this._wave) return;
     this._refreshBodies();
   },
 

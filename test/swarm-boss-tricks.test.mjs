@@ -561,3 +561,18 @@ test('the five authored tricks are the five course champions — the Iron Maw is
   assert.equal(yardmasterStaggerTicks(89), 0);
   assert.equal(yardmasterStaggerTicks(90), YARDMASTER_STAGGER_TICKS);
 });
+
+test('a champion row that returns in the deep rotation keeps its trick', () => {
+  // The trick belongs to the ROW, not the course number: wave 40 fields the Corsair Wing
+  // again and it must still fly as one formation.
+  const h = createBoot(40);
+  startWave(h, 40);
+  const wing = cohort(h).filter((entity) => entity.data.lootTableId === 'corsair_raider'
+    && entity.data.swarmChampion === true);
+  assert.equal(wing.length, 5, 'the deep decade fields the wing');
+  for (const entity of wing) {
+    assert.equal(entity.data.swarmBossWing, 'corsair_wing');
+    assert.equal(entity.data.ai.squadId, 'swarm:boss:corsair_wing');
+  }
+  assert.equal(activeSwarmBossTrick(h.tricks)?.id, 'corsair_wing');
+});
