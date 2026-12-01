@@ -148,6 +148,9 @@ test('physical verbs count as pilot acts even with the combat stick enabled', ()
 
 test('rebound charge input latches admission before its one-shot action is consumed', () => {
   const h = harness();
+  // 4f5884ea3f (director ruling 2026-11-20): every power acts on press; release-to-preview is
+  // the opt-in "Aim first" setting. This scenario is the opt-in preview path it kept.
+  h.state.settings.gameplay.powerFire = 'aim';
   // The Crucible opens with six impulse charges (swarmSupply); with one aboard the BOMB power
   // throws the charge, and a charge remap saved under the old name drives it (five powers).
   h.state.player.cargo.items.cmdty_impulse_charge = 6;
