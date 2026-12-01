@@ -81,6 +81,9 @@ function waveRows(value, cap = 256) {
     for (const key of ['champion', 'debut', 'wall', 'rideFreight']) {
       if (typeof row[key] === 'boolean') out[key] = row[key];
     }
+    // The Foundry reserve warm reads the roster's composition share across the bridge
+    // (planFoundryVisualReserve streamWeight); hull identity alone is not enough there.
+    if (Number.isFinite(row.weight)) out.weight = row.weight;
     return out;
   }).filter(Boolean);
 }

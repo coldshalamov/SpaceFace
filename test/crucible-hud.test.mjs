@@ -334,8 +334,8 @@ test('wave plan projection preserves the live Swarm quota, hull runway, and main
     collectWaveHullDecodeKeys(original).map((row) => row.key),
     'projected schedule, packages, and roster retain every required authored hull identity',
   );
-  assert.equal(wire.flat.plan.swarm.roster[0].weight, undefined,
-    'the bounded bridge carries hull identity, not the planner roster ledger');
+  assert.equal(wire.flat.plan.swarm.roster[0].weight, original.swarm.roster[0].weight,
+    'the bounded bridge carries the roster weight the Foundry reserve warm reads (f495222d4f)');
 
   withHudDocument(() => {
     const state = createGameState(SEED);
