@@ -70,6 +70,7 @@ import {
 } from './orbitNodeRuntime.js';
 import { planNpcFieldDeploy, npcFieldRole, CIVILIAN_CLEARING_TYPES } from '../ai/npcFieldDeploy.js';
 import { applyThermalFields, normalizeThermalRecipe, thermalPointCooled } from '../core/fields/thermalFields.js';
+import { FieldScratchIndex } from '../core/fields/fieldScratchIndex.js';
 import { createCollectorKnots } from '../matter/collectorKnot.js';
 import { COLLECTOR_KNOT } from '../data/collectorKnot.js';
 import { isSwarmSpecialistRun, swarmSpecialistKind, SWARM_SPECIALIST_TUNING } from '../data/swarmSpecialists.js';
@@ -474,7 +475,7 @@ export const fields = {
     // (field, tick) is observably identical to the old fresh-object-per-entity evidence.
     this._evidenceRows = new WeakMap();
     this._evidenceAmbiguous = { kind: 'field', tick: 0, provenance: null };
-    this._affected = new Map();
+    this._affected = new FieldScratchIndex();
     this._acceptedFieldAccel = new WeakMap();
     this._fieldForcePass = 0;
     this._massStateFields = new Map();
@@ -2358,7 +2359,7 @@ export const fields = {
     if (this._inertTouched) this._inertTouched.clear();
     this._pinWatch.length = 0;
     this._pinWatchSeen.clear();
-    const memberCache = this._tickMemberCache || (this._tickMemberCache = new Map());
+    const memberCache = this._tickMemberCache || (this._tickMemberCache = new FieldScratchIndex());
     memberCache.clear();
     const memberPool = this._tickMemberPool || (this._tickMemberPool = []);
     let memberPoolIdx = 0;
@@ -2543,8 +2544,18 @@ export const fields = {
     const playerTether = state.player && state.player.tether;
     const tetheredId = playerTether && playerTether.active ? playerTether.targetId : null;
     const conveyorRuleset = state.run && state.run.ruleset === 'powered_conveyor';
-    for (const e of affected.keys()) {
-      const mf = affected.get(e);
+    // Local cursors preserve live insertion and clear/repopulate behavior without a Map
+    // iterator result or lookup per body. Each nested pass keeps its own cursor state.
+    const affectedKeys = affected._keys, affectedValues = affected._values;
+    let affectedCursor = 0, affectedGeneration = affected._generation, affectedRows = affected._rows;
+    for (;;) {
+      if (affectedGeneration !== affected._generation || affectedRows !== affected._rows) {
+        affectedGeneration = affected._generation;
+        affectedRows = affected._rows;
+        affectedCursor = 0;
+      }
+      if (affectedCursor >= affected._count) break;
+      const e = affectedKeys[affectedCursor], mf = affectedValues[affectedCursor++];
       affectedIds.add(e.id);
       // OVH-01c2 conjurer_combo — field membership is the power's touch, equilibrium or not.
       this._noteFieldComboTouches(state, rt, e, mf);
@@ -2570,8 +2581,17 @@ export const fields = {
       }
     }
     let affectedCount = 0, accelSum = 0;
-    for (const e of affected.keys()) {
-      const mf = affected.get(e);
+    affectedCursor = 0;
+    affectedGeneration = affected._generation;
+    affectedRows = affected._rows;
+    for (;;) {
+      if (affectedGeneration !== affected._generation || affectedRows !== affected._rows) {
+        affectedGeneration = affected._generation;
+        affectedRows = affected._rows;
+        affectedCursor = 0;
+      }
+      if (affectedCursor >= affected._count) break;
+      const e = affectedKeys[affectedCursor], mf = affectedValues[affectedCursor++];
       const massStateField = this._massStateFields.get(e);
       if (massStateField) this._refreshMassState(state, e, massStateField);
       const cachedMember = memberCache.get(e);

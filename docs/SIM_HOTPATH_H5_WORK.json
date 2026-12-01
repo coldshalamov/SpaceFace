@@ -947,5 +947,644 @@
       "sha256": "159fc2d424eac9c34f2f4af2b5fac52e7e36574b5bd9d199a5e58d55032773f4"
     }
   ],
-  "fields": null
+  "fields": {
+    "status": "focused 6/6 and all per-change H6 gates passed on first attempt",
+    "scope": "Only owner-private _affected and _tickMemberCache; native mass-state Maps and public/saved data unchanged.",
+    "reference": {
+      "sourceCommit": "7e6ff3e57efc596f02a633e0ce0fc6079825c501",
+      "fixture": "test/fixtures/pro-hotpath/fields.master.js.gz",
+      "sourceSha256": "531d29870d11e81ad102a1e33048224319b671080ea9fe8f2b7c92d48f264545",
+      "comparison": "Cumulative fields H3 and H5 against unchanged master source; only the two private index representations are projected to ordered semantic entries."
+    },
+    "before": {
+      "schema": "spaceface.hotpath.fieldMapWork.v1",
+      "pid": 60,
+      "argv": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/workspace/scratch/271884182f49/SpaceFace/scripts/bench-sim-fight.mjs",
+        "--scene=swarm20",
+        "--steps=3600",
+        "--warm=0",
+        "--hash",
+        "--out=/tmp/spaceface-hotpath/h5-ai-swarm20.json"
+      ],
+      "stagedTree": "fede3b8134354e33fc61f4805f7325039906a652",
+      "loads": 1,
+      "sourceSha256": "c9c702f8aba4b8e8fa88085e1704eba0edfe4e97da91c69895c5c974dfe4c56b",
+      "forcePasses": 3452,
+      "firstTick": 242,
+      "lastTick": 3693,
+      "maps": {
+        "_affected": {
+          "instances": 1,
+          "gets": 733920,
+          "hasCalls": 0,
+          "sets": 244640,
+          "updates": 0,
+          "freshInsertions": 244640,
+          "firstSeenKeys": 970,
+          "reinsertedKeys": 243670,
+          "clears": 3452,
+          "keysCleared": 244535,
+          "peakSize": 114
+        },
+        "_massStateFields": {
+          "instances": 1,
+          "gets": 244640,
+          "hasCalls": 0,
+          "sets": 0,
+          "updates": 0,
+          "freshInsertions": 0,
+          "firstSeenKeys": 0,
+          "reinsertedKeys": 0,
+          "clears": 3452,
+          "keysCleared": 0,
+          "peakSize": 0
+        },
+        "_massStateStrengths": {
+          "instances": 1,
+          "gets": 0,
+          "hasCalls": 0,
+          "sets": 0,
+          "updates": 0,
+          "freshInsertions": 0,
+          "firstSeenKeys": 0,
+          "reinsertedKeys": 0,
+          "clears": 3452,
+          "keysCleared": 0,
+          "peakSize": 0
+        },
+        "_tickMemberCache": {
+          "instances": 1,
+          "gets": 489280,
+          "hasCalls": 0,
+          "sets": 244640,
+          "updates": 0,
+          "freshInsertions": 244640,
+          "firstSeenKeys": 970,
+          "reinsertedKeys": 243670,
+          "clears": 3452,
+          "keysCleared": 244535,
+          "peakSize": 114
+        }
+      }
+    },
+    "beforeArtifact": {
+      "sessionPath": "/tmp/spaceface-hotpath/h5-field-before.60.json",
+      "sha256": "71b9cce161843143a88438e6e190ccad1d483842c8785e9d234e236c86ee8025"
+    },
+    "window": "Complete ordinary Swarm20 gate, seed 73311, 3600 ticks, warm=0, including boot; all recorded field force passes were state ticks 242..3693 inside the measured route.",
+    "observationMethod": "Opt-in load hooks wrap the two private indexes and unchanged native mass-state control Maps. Counts are logical operations and backing-index insertions, never allocation bytes or CPU time. Observation is excluded from performance captures.",
+    "sessionObserverSources": [
+      {
+        "sessionPath": "/tmp/spaceface-hotpath/count-field-maps.mjs",
+        "sha256": "8a9052944bf44893f38bcaf9d139b27a28233969c4e8545137d0bf11a1b0c654",
+        "source": "import assert from 'node:assert/strict';\nimport { createHash } from 'node:crypto';\nimport { writeFileSync } from 'node:fs';\nimport { registerHooks } from 'node:module';\n\nconst key = Symbol.for('spaceface.hotpath.fieldMapWork');\nconst work = globalThis[key] = {\n  schema: 'spaceface.hotpath.fieldMapWork.v1', pid: process.pid, argv: process.argv,\n  stagedTree: process.env.SF_HOTPATH_VALIDATE_TREE || null,\n  loads: 0, sourceSha256: null, forcePasses: 0, firstTick: null, lastTick: null,\n  maps: {},\n};\nconst native = {\n  get: Map.prototype.get, has: Map.prototype.has,\n  set: Map.prototype.set, clear: Map.prototype.clear,\n};\n\nfunction trackMap(map, name) {\n  const totals = work.maps[name] || (work.maps[name] = {\n    instances: 0, gets: 0, hasCalls: 0, sets: 0, updates: 0,\n    freshInsertions: 0, firstSeenKeys: 0, reinsertedKeys: 0,\n    clears: 0, keysCleared: 0, peakSize: 0,\n  });\n  totals.instances++;\n  const seen = new WeakSet();\n  Object.defineProperties(map, {\n    get: { value(key) { totals.gets++; return native.get.call(this, key); } },\n    has: { value(key) { totals.hasCalls++; return native.has.call(this, key); } },\n    set: { value(key, value) {\n      totals.sets++;\n      if (native.has.call(this, key)) totals.updates++;\n      else {\n        totals.freshInsertions++;\n        if (seen.has(key)) totals.reinsertedKeys++;\n        else { seen.add(key); totals.firstSeenKeys++; }\n      }\n      const result = native.set.call(this, key, value);\n      if (this.size > totals.peakSize) totals.peakSize = this.size;\n      return result;\n    } },\n    clear: { value() {\n      totals.clears++;\n      totals.keysCleared += this.size;\n      return native.clear.call(this);\n    } },\n  });\n  return map;\n}\nwork.trackMap = trackMap;\n\nregisterHooks({\n  load(url, context, nextLoad) {\n    const loaded = nextLoad(url, context);\n    if (!url.endsWith('/src/systems/fields.js')) return loaded;\n    let source = typeof loaded.source === 'string' ? loaded.source : Buffer.from(loaded.source).toString('utf8');\n    work.loads++;\n    work.sourceSha256 = createHash('sha256').update(source).digest('hex');\n    const replaceOnce = (before, after) => {\n      assert.equal(source.split(before).length, 2, `Expected one field instrumentation seam: ${before}`);\n      source = source.replace(before, after);\n    };\n    for (const name of ['_affected', '_massStateFields', '_massStateStrengths']) {\n      replaceOnce(`this.${name} = new Map();`,\n        `this.${name} = __fieldWork.trackMap(new Map(), '${name}');`);\n    }\n    replaceOnce('this._tickMemberCache = new Map()',\n      \"this._tickMemberCache = __fieldWork.trackMap(new Map(), '_tickMemberCache')\");\n    replaceOnce('  _applyForces(dt, state, rt) {',\n      `  _applyForces(dt, state, rt) {\n    __fieldWork.forcePasses++;\n    if (__fieldWork.firstTick === null) __fieldWork.firstTick = state.tick;\n    __fieldWork.lastTick = state.tick;`);\n    source = \"const __fieldWork = globalThis[Symbol.for('spaceface.hotpath.fieldMapWork')];\\n\" + source;\n    return { ...loaded, source };\n  },\n});\n\nprocess.on('exit', () => {\n  const output = process.env.SF_HOTPATH_FIELD_MAP_WORK_OUT;\n  if (output && work.loads > 0) writeFileSync(`${output}.${process.pid}.json`, JSON.stringify(work, null, 2) + '\\n');\n});\n"
+      },
+      {
+        "sessionPath": "/tmp/spaceface-hotpath/count-field-index-work.mjs",
+        "sha256": "378835bbf8221ebe258df43e86976212fca02ada4f1112912ed75ee8cceefa1c",
+        "source": "// Work-only observation. Never load in CPU or heap captures.\nimport assert from 'node:assert/strict';\nimport { createHash } from 'node:crypto';\nimport { writeFileSync } from 'node:fs';\nimport { registerHooks } from 'node:module';\n\nconst key = Symbol.for('spaceface.hotpath.fieldIndexWork');\nconst work = globalThis[key] = {\n  schema: 'spaceface.hotpath.fieldIndexWork.v2', pid: process.pid, argv: process.argv,\n  stagedTree: process.env.SF_HOTPATH_VALIDATE_TREE || null,\n  loads: 0, sourceSha256: null, indexLoads: 0, indexSourceSha256: null,\n  forcePasses: 0, firstTick: null, lastTick: null, maps: {},\n};\n\nfunction trackIndex(index, name) {\n  const kind = index instanceof Map ? 'Map' : 'FieldScratchIndex';\n  const totals = work.maps[name] || (work.maps[name] = {\n    kind, instances: 0, gets: 0, hasCalls: 0, sets: 0, updates: 0,\n    freshInsertions: 0, firstSeenKeys: 0, reinsertedKeys: 0,\n    backingIndexInsertions: 0, clears: 0, keysCleared: 0, peakSize: 0,\n  });\n  assert.equal(totals.kind, kind);\n  totals.instances++;\n  const seen = new WeakSet();\n  const methods = { get: index.get, has: index.has, set: index.set, clear: index.clear };\n  Object.defineProperties(index, {\n    get: { value(key) { totals.gets++; return methods.get.call(this, key); } },\n    has: { value(key) { totals.hasCalls++; return methods.has.call(this, key); } },\n    set: { value(key, value) {\n      totals.sets++;\n      const present = methods.has.call(this, key);\n      if (present) totals.updates++;\n      else {\n        totals.freshInsertions++;\n        if (seen.has(key)) totals.reinsertedKeys++;\n        else { seen.add(key); totals.firstSeenKeys++; }\n      }\n      if (kind === 'Map' ? !present : !this._rows.has(key)) totals.backingIndexInsertions++;\n      const result = methods.set.call(this, key, value);\n      if (this.size > totals.peakSize) totals.peakSize = this.size;\n      return result;\n    } },\n    clear: { value() {\n      totals.clears++;\n      totals.keysCleared += this.size;\n      return methods.clear.call(this);\n    } },\n  });\n  return index;\n}\nwork.trackIndex = trackIndex;\n\nregisterHooks({\n  load(url, context, nextLoad) {\n    const loaded = nextLoad(url, context);\n    const owner = url.endsWith('/src/systems/fields.js');\n    const index = url.endsWith('/src/core/fields/fieldScratchIndex.js');\n    if (!owner && !index) return loaded;\n    let source = typeof loaded.source === 'string' ? loaded.source : Buffer.from(loaded.source).toString('utf8');\n    const hash = createHash('sha256').update(source).digest('hex');\n    if (index) { work.indexLoads++; work.indexSourceSha256 = hash; return loaded; }\n    work.loads++;\n    work.sourceSha256 = hash;\n    const replaceOnce = (before, after) => {\n      assert.equal(source.split(before).length, 2, `Expected one field instrumentation seam: ${before}`);\n      source = source.replace(before, after);\n    };\n    for (const name of ['_affected', '_massStateFields', '_massStateStrengths']) {\n      const ctor = source.includes(`this.${name} = new FieldScratchIndex();`) ? 'FieldScratchIndex' : 'Map';\n      replaceOnce(`this.${name} = new ${ctor}();`,\n        `this.${name} = __fieldWork.trackIndex(new ${ctor}(), '${name}');`);\n    }\n    const memberCtor = source.includes('this._tickMemberCache = new FieldScratchIndex()') ? 'FieldScratchIndex' : 'Map';\n    replaceOnce(`this._tickMemberCache = new ${memberCtor}()`,\n      `this._tickMemberCache = __fieldWork.trackIndex(new ${memberCtor}(), '_tickMemberCache')`);\n    replaceOnce('  _applyForces(dt, state, rt) {',\n      `  _applyForces(dt, state, rt) {\n    __fieldWork.forcePasses++;\n    if (__fieldWork.firstTick === null) __fieldWork.firstTick = state.tick;\n    __fieldWork.lastTick = state.tick;`);\n    source = \"const __fieldWork = globalThis[Symbol.for('spaceface.hotpath.fieldIndexWork')];\\n\" + source;\n    return { ...loaded, source };\n  },\n});\n\nprocess.on('exit', () => {\n  const output = process.env.SF_HOTPATH_FIELD_INDEX_WORK_OUT;\n  if (output && work.loads > 0) writeFileSync(`${output}.${process.pid}.json`, JSON.stringify(work, null, 2) + '\\n');\n});\n"
+      }
+    ],
+    "focusedProof": {
+      "status": "passed",
+      "tests": [
+        "test/pro-hotpath-fields.test.mjs",
+        "test/pro-hotpath-fields-index.test.mjs"
+      ],
+      "ownerTicksPerArm": 3600,
+      "indexPasses": 3600,
+      "testsPassed": 6,
+      "testsFailed": 0,
+      "equivalenceAttempts": 1,
+      "tree": "5d20ff3d173a4b92cd0fd47a44dfc68ddaae6f24",
+      "log": "✔ private field index preserves 3600 ordered passes, identity and retained values (88.893604ms)\nℹ Backing-index writes: original Map=138151; retained WeakMap=95\n✔ live cursors preserve append, existing-key updates, clear and permanent completion (0.549895ms)\n✔ a cursor created before a clear and generation rollover observes only current entries (0.736551ms)\n✔ two indexes keep independent generations and release unused slots after a smaller pass (0.364654ms)\n✔ direct dense traversal matches native Map through live and nested clear callbacks (0.530662ms)\n✔ fields preserve 3600 ticks of membership, retained references, callbacks, impulses, saves and events (12863.201506ms)\nℹ tests 6\nℹ suites 0\nℹ pass 6\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 13232.356005\n",
+      "sourceHashes": {
+        "src/core/fields/fieldScratchIndex.js": "3c52824833a3fcb7ab2bd4eaf57d41bb87de7cd00480061ad952a0e5d13417e3",
+        "src/systems/fields.js": "9c4cca06075d7025f95c50c9ba56ca8e34eb5337d1308dee327422db3f930faa",
+        "test/pro-hotpath-fields.test.mjs": "451e5e10f8187b1d855dbce5a5ef187db25a2c253b88f85b98272e70b34df852",
+        "test/pro-hotpath-fields-index.test.mjs": "6fd32f6ef56fbdb33d4158854a244a62d0e6642c0a628bfa2ddc6fb4887c5fb4"
+      },
+      "fixtureBackingIndexWrites": {
+        "nativeMapSetCalls": 138151,
+        "retainedWeakMapSetCalls": 95,
+        "interpretation": "Isolated 3600-pass fixture; native Map calls include updates; not bytes or CPU."
+      },
+      "ownerCoverage": [
+        "ordered membership and member profiles",
+        "accepted physics commands and body state",
+        "saved data and ordered events",
+        "retained pool values and alias relationships",
+        "same-ID entity replacement through core helpers",
+        "zero-dt force passes",
+        "owner reinitialization",
+        "empty-pass stale rows",
+        "membership snapshots during field callbacks"
+      ],
+      "nestedClearScope": "Isolated dense-cursor proof; actual owner callback snapshots observe dispatch without forcing owner reentry."
+    },
+    "after": {
+      "schema": "spaceface.hotpath.fieldIndexWork.v2",
+      "pid": 56,
+      "argv": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+        "/workspace/scratch/271884182f49/SpaceFace/scripts/bench-sim-fight.mjs",
+        "--scene=swarm20",
+        "--steps=3600",
+        "--warm=0",
+        "--hash",
+        "--out=/tmp/spaceface-hotpath/h5-fields-swarm20.json"
+      ],
+      "stagedTree": "5d20ff3d173a4b92cd0fd47a44dfc68ddaae6f24",
+      "loads": 1,
+      "sourceSha256": "9c4cca06075d7025f95c50c9ba56ca8e34eb5337d1308dee327422db3f930faa",
+      "indexLoads": 1,
+      "indexSourceSha256": "3c52824833a3fcb7ab2bd4eaf57d41bb87de7cd00480061ad952a0e5d13417e3",
+      "forcePasses": 3452,
+      "firstTick": 242,
+      "lastTick": 3693,
+      "maps": {
+        "_affected": {
+          "kind": "FieldScratchIndex",
+          "instances": 1,
+          "gets": 244640,
+          "hasCalls": 0,
+          "sets": 244640,
+          "updates": 0,
+          "freshInsertions": 244640,
+          "firstSeenKeys": 970,
+          "reinsertedKeys": 243670,
+          "backingIndexInsertions": 970,
+          "clears": 3452,
+          "keysCleared": 244535,
+          "peakSize": 114
+        },
+        "_massStateFields": {
+          "kind": "Map",
+          "instances": 1,
+          "gets": 244640,
+          "hasCalls": 0,
+          "sets": 0,
+          "updates": 0,
+          "freshInsertions": 0,
+          "firstSeenKeys": 0,
+          "reinsertedKeys": 0,
+          "backingIndexInsertions": 0,
+          "clears": 3452,
+          "keysCleared": 0,
+          "peakSize": 0
+        },
+        "_massStateStrengths": {
+          "kind": "Map",
+          "instances": 1,
+          "gets": 0,
+          "hasCalls": 0,
+          "sets": 0,
+          "updates": 0,
+          "freshInsertions": 0,
+          "firstSeenKeys": 0,
+          "reinsertedKeys": 0,
+          "backingIndexInsertions": 0,
+          "clears": 3452,
+          "keysCleared": 0,
+          "peakSize": 0
+        },
+        "_tickMemberCache": {
+          "kind": "FieldScratchIndex",
+          "instances": 1,
+          "gets": 489280,
+          "hasCalls": 0,
+          "sets": 244640,
+          "updates": 0,
+          "freshInsertions": 244640,
+          "firstSeenKeys": 970,
+          "reinsertedKeys": 243670,
+          "backingIndexInsertions": 970,
+          "clears": 3452,
+          "keysCleared": 244535,
+          "peakSize": 114
+        }
+      }
+    },
+    "runtimeGates": {
+      "label": "h5-fields",
+      "tree": "5d20ff3d173a4b92cd0fd47a44dfc68ddaae6f24",
+      "checkSim": {
+        "exit": 0,
+        "sha256": "1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b",
+        "log": "/tmp/spaceface-hotpath/h5-fields-check-sim.log"
+      },
+      "defaultBench": {
+        "exit": 0,
+        "result": "/tmp/spaceface-hotpath/h5-fields-default-bench.json",
+        "log": "/tmp/spaceface-hotpath/h5-fields-default-bench.log",
+        "comparedKeys": [
+          "hash",
+          "ticks",
+          "impactDiag",
+          "activityDiag",
+          "aiDiag",
+          "domainPaths",
+          "fieldAffected",
+          "fieldCount",
+          "entsMean",
+          "entsMax",
+          "shipsMean",
+          "shipsMax",
+          "deaths",
+          "spawned",
+          "census",
+          "run",
+          "simTime",
+          "physics",
+          "dockingProxyCache"
+        ],
+        "deterministic": {
+          "hash": "32f7f5dc",
+          "ticks": 3600,
+          "impactDiag": {
+            "receiptsMaxPerTick": 39,
+            "carryMax": 0,
+            "carriedTotal": 0,
+            "foldedTotal": 52483,
+            "padFullScans": 1,
+            "padAdditions": 167
+          },
+          "activityDiag": {
+            "s0": 113,
+            "s1": 255,
+            "s2": 0,
+            "s3": 24,
+            "s3Mobile": 0,
+            "physicsBodies": 363,
+            "setPieceRetains": 72733
+          },
+          "aiDiag": {
+            "sensorFrames": 15352,
+            "sensorBatches": 3823,
+            "acceptedManeuvers": 76652,
+            "flushedManeuvers": 52401,
+            "contactBaseHit": 309085,
+            "contactBaseBuild": 1205,
+            "contactBaseMiss": 4017,
+            "hazardContactsSkipped": 2006935
+          },
+          "domainPaths": [
+            [
+              "fields",
+              4354,
+              65710732
+            ],
+            [
+              "combat.trace",
+              78,
+              56915230
+            ],
+            [
+              "combat.entities",
+              72,
+              27786879
+            ],
+            [
+              "massline2.cloakTracks",
+              98,
+              1809758
+            ],
+            [
+              "replay.latestPoseSample",
+              101,
+              634148
+            ],
+            [
+              "masslineAcquisition",
+              920,
+              413998
+            ],
+            [
+              "heroManeuverReadModel",
+              759,
+              271548
+            ],
+            [
+              "combat.tumble",
+              373,
+              232229
+            ],
+            [
+              "world.sectors",
+              2,
+              171178
+            ],
+            [
+              "simTime",
+              4555,
+              87732
+            ],
+            [
+              "combat.actions",
+              315,
+              69253
+            ],
+            [
+              "input.aimAngle",
+              2983,
+              60663
+            ]
+          ],
+          "fieldAffected": 110,
+          "fieldCount": 15,
+          "entsMean": 388,
+          "entsMax": 410,
+          "shipsMean": 15,
+          "shipsMax": 17,
+          "deaths": 859,
+          "spawned": 900,
+          "census": [
+            [
+              "station",
+              263
+            ],
+            [
+              "asteroid",
+              43
+            ],
+            [
+              "wreck",
+              25
+            ],
+            [
+              "ship",
+              17
+            ],
+            [
+              "container",
+              10
+            ],
+            [
+              "payload:payload",
+              10
+            ],
+            [
+              "pickup:swarm_floor_pad",
+              6
+            ],
+            [
+              "prop",
+              5
+            ],
+            [
+              "debris",
+              5
+            ],
+            [
+              "projectile:bullet",
+              5
+            ],
+            [
+              "pickup:credit_chip",
+              3
+            ]
+          ],
+          "run": {
+            "phase": "active",
+            "wave": 6,
+            "kind": "survival"
+          },
+          "simTime": 76.55,
+          "physics": {
+            "bodies": 363,
+            "dynamic": 100,
+            "sleeping": 0,
+            "backend": "rapier-dynamic",
+            "ready": true
+          },
+          "dockingProxyCache": null
+        }
+      },
+      "swarm20": {
+        "exit": 0,
+        "result": "/tmp/spaceface-hotpath/h5-fields-swarm20.json",
+        "log": "/tmp/spaceface-hotpath/h5-fields-swarm20.log",
+        "comparedKeys": [
+          "hash",
+          "ticks",
+          "impactDiag",
+          "activityDiag",
+          "aiDiag",
+          "domainPaths",
+          "fieldAffected",
+          "fieldCount",
+          "entsMean",
+          "entsMax",
+          "shipsMean",
+          "shipsMax",
+          "deaths",
+          "spawned",
+          "census",
+          "run",
+          "simTime",
+          "physics",
+          "dockingProxyCache"
+        ],
+        "deterministic": {
+          "hash": "76464842",
+          "ticks": 3600,
+          "impactDiag": {
+            "receiptsMaxPerTick": 97,
+            "carryMax": 0,
+            "carriedTotal": 0,
+            "foldedTotal": 106973,
+            "padFullScans": 1,
+            "padAdditions": 158
+          },
+          "activityDiag": {
+            "s0": 124,
+            "s1": 287,
+            "s2": 0,
+            "s3": 30,
+            "s3Mobile": 0,
+            "physicsBodies": 407,
+            "setPieceRetains": 63404
+          },
+          "aiDiag": {
+            "sensorFrames": 7733,
+            "sensorBatches": 2744,
+            "acceptedManeuvers": 45876,
+            "flushedManeuvers": 45876,
+            "contactBaseHit": 224380,
+            "contactBaseBuild": 1176,
+            "contactBaseMiss": 3549,
+            "hazardContactsSkipped": 901109
+          },
+          "domainPaths": [
+            [
+              "combat.trace",
+              63,
+              24171995
+            ],
+            [
+              "combat.entities",
+              55,
+              21546673
+            ],
+            [
+              "fields",
+              3454,
+              17104719
+            ],
+            [
+              "capitalBossEncounters",
+              3602,
+              2043545
+            ],
+            [
+              "massline2.cloakTracks",
+              77,
+              1144572
+            ],
+            [
+              "combat.tumble",
+              1029,
+              631040
+            ],
+            [
+              "replay.latestPoseSample",
+              122,
+              544063
+            ],
+            [
+              "masslineAcquisition",
+              740,
+              353782
+            ],
+            [
+              "heroManeuverReadModel",
+              609,
+              217848
+            ],
+            [
+              "world.sectors",
+              2,
+              171178
+            ],
+            [
+              "simTime",
+              3655,
+              70717
+            ],
+            [
+              "input.aimAngle",
+              3547,
+              69946
+            ]
+          ],
+          "fieldAffected": 105,
+          "fieldCount": 1,
+          "entsMean": 383,
+          "entsMax": 448,
+          "shipsMean": 14,
+          "shipsMax": 17,
+          "deaths": 895,
+          "spawned": 1011,
+          "census": [
+            [
+              "station",
+              264
+            ],
+            [
+              "asteroid",
+              49
+            ],
+            [
+              "wreck",
+              45
+            ],
+            [
+              "projectile:bullet",
+              19
+            ],
+            [
+              "payload:payload",
+              19
+            ],
+            [
+              "ship",
+              13
+            ],
+            [
+              "container",
+              10
+            ],
+            [
+              "pickup:swarm_floor_pad",
+              6
+            ],
+            [
+              "prop",
+              5
+            ],
+            [
+              "debris",
+              5
+            ],
+            [
+              "pickup:credit_chip",
+              5
+            ],
+            [
+              "mine",
+              2
+            ]
+          ],
+          "run": {
+            "phase": "active",
+            "wave": 20,
+            "kind": "survival"
+          },
+          "simTime": 61.55,
+          "physics": {
+            "bodies": 407,
+            "dynamic": 143,
+            "sleeping": 0,
+            "backend": "rapier-dynamic",
+            "ready": true
+          },
+          "dockingProxyCache": null
+        }
+      }
+    },
+    "normalRouteSummary": {
+      "logicalSetsBefore": 489280,
+      "logicalSetsAfter": 489280,
+      "backingIndexInsertionsBefore": 489280,
+      "backingIndexInsertionsAfter": 1940,
+      "backingIndexInsertionReductionPercent": 99.60349901896664,
+      "affectedGetsBefore": 733920,
+      "affectedGetsAfter": 244640,
+      "explicitClearSlotVisitsAfter": 489070,
+      "interpretation": "Operation counts only. No CPU, byte allocation, or removed logical-body-visit claim."
+    },
+    "structuralProbeCoverage": {
+      "observer": "scripts/lib/systemWorkInstrumentation.mjs:recordIndexedLoop",
+      "omittedAfter": "Both direct for (;;) force traversals lack a loop-local initializer and are not selected by H1. Their logical body visits are unchanged.",
+      "newlySelectedAfter": "FieldScratchIndex.clear indexed loop adds maintenance visits that native Map.clear did not expose to source probes.",
+      "explicitOccupiedSlotsClearedAfter": 489070,
+      "interpretation": "A raw H1 fields total change cannot be credited as reduced logical body work."
+    },
+    "rawEvidence": [
+      {
+        "sessionPath": "/tmp/spaceface-hotpath/h5-field-after.56.json",
+        "sha256": "ba8e66018778305ad2055422ca3e264f1874b27c5d98e6cec62eb0b2b39e1003"
+      },
+      {
+        "sessionPath": "/tmp/spaceface-hotpath/h5-fields-gates.json",
+        "sha256": "21b9eefcb3ce41c119e5e14201a13e71ab910a597179d8ff16fcbf940ba67519"
+      },
+      {
+        "sessionPath": "/tmp/spaceface-hotpath/h5-fields-focused.log",
+        "sha256": "b61bc2870524bc83d16a347c05ecc7ac670a6eaedf16ed73669f8f9ec564a79b"
+      }
+    ]
+  }
 }

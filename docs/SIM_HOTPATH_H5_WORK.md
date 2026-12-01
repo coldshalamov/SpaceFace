@@ -1,8 +1,8 @@
 # H5 deterministic work and equivalence
 
-The fresh owner selection identified **physics, tacticalAI and fields**. The [selection report](SIM_HOTPATH_H5_RANKING.md) contains the required ten alternating CPU runs per arm. This note records deterministic operation counts and exact state proofs for the first two owners. The fields entry will follow its separate change and proof.
+The fresh owner selection identified **physics, tacticalAI and fields**. The [selection report](SIM_HOTPATH_H5_RANKING.md) contains the required ten alternating CPU runs per arm. This note records deterministic operation counts and exact state proofs for all three selected owners.
 
-These counts show removed arithmetic on the normal game route. They are not CPU or allocation measurements; the timing fields generated incidentally by the benchmark are excluded from this evidence. Final throughput, allocation and tail claims require H7's separate measurement passes.
+These counts describe arithmetic and index work on the normal game route. They are not CPU or allocation measurements; the timing fields generated incidentally by the benchmark are excluded from this evidence. Final throughput, allocation and tail claims require H7's separate measurement passes.
 
 ## Workload and source boundary
 
@@ -51,6 +51,80 @@ The pinned physics tree also passed `npm run check:sim` with exit 0 and SHA256 *
 
 Run the focused physics and tactical-AI tests through the game lock. `test/helpers/hotpathPhysicsWork.mjs` performs the ordinary Swarm20 reference/candidate operation-count pair. To reproduce the combined AI observation, load the preserved conditional AI reference preload and observer after the runtime source pin, set `SF_HOTPATH_AI_USE_PHYSICS_WORK=1`, and use the same measured-window flag. The JSON stores their exact source bytes, original fixture hash and environment. Its absolute session paths identify the captured evidence; equivalent fixture paths can be used in a fresh checkout.
 
-## Fields
+## Fields: retain private membership indexes
 
-Pending the separately verified third-owner change. No fields improvement is asserted here yet.
+The third-owner change replaces only `_affected` and `_tickMemberCache` with
+`FieldScratchIndex`: an entity-object WeakMap supplies generation/index records, while retained
+key/value slots preserve first insertion order. Clearing releases occupied strong references
+without truncating array capacity or changing pooled value objects. A bounded generation counter
+resets its WeakMap explicitly at rollover. The two force loops read dense slots directly; local
+cursor stamps preserve live insertion and clear/repopulation behavior, including nested passes.
+Compatible `keys()` and `has(entity)` diagnostics remain available. Native mass-state Maps,
+`_affectedIds`, saved/public data, membership/profile pools, and all original clear/early-return
+locations remain unchanged.
+
+The pre-change counter was attached to the tactical-AI H6 Swarm20 gate; the after counter ran
+in this change's H6 gate. Neither was loaded in a CPU or allocation pass. Both observations cover
+the complete boot plus 3,600-tick route with `--warm=0`. In each, the 3,452 field force passes
+start at state tick 242 and end at 3693, entirely inside the measured route. Before fields source:
+`c9c702f8aba4b8e8fa88085e1704eba0edfe4e97da91c69895c5c974dfe4c56b`. After fields source:
+`9c4cca06075d7025f95c50c9ba56ca8e34eb5337d1308dee327422db3f930faa`; the new index source is
+`3c52824833a3fcb7ab2bd4eaf57d41bb87de7cd00480061ad952a0e5d13417e3`.
+
+| Normal-route work | Affected before | Affected after | Member cache before | Member cache after |
+|---|---:|---:|---:|---:|
+| Logical sets / first insertion in that force pass | 244,640 | 244,640 | 244,640 | 244,640 |
+| Backing-index insertions | 244,640 | 970 | 244,640 | 970 |
+| First-seen entity objects in that container | 970 | 970 | 970 | 970 |
+| Previously seen objects admitted for a new pass | 243,670 | 243,670 | 243,670 | 243,670 |
+| Gets | 733,920 | 244,640 | 489,280 | 489,280 |
+| Clears | 3,452 | 3,452 | 3,452 | 3,452 |
+| Occupied entries removed by clears | 244,535 | 244,535 | 244,535 | 244,535 |
+| Peak live entries | 114 | 114 | 114 | 114 |
+
+Together, backing-index insertions fall **489,280 → 1,940 (99.6035% fewer)**: the original
+native Maps insert each pass's keys anew, while the candidate's WeakMaps retain one metadata
+row per entity object. Logical membership sets remain **489,280**, and the dense loops remove
+**489,280 affected-map gets**. Both native mass-state control Maps retain zero sets in this
+route. Slot reads/writes and clearing still perform work; these counts do not measure table
+allocation size or establish a CPU or byte-allocation improvement.
+
+### Structural-probe coverage boundary
+
+H1's `recordIndexedLoop()` requires an index declaration in a `for` initializer. It therefore
+omits the two new `for (;;)` force traversals, although they still visit the same bodies in the
+same order. It also starts counting the index's explicit slot-clearing loop, which replaces a
+native `Map.clear()` invisible to that source probe. The after observation records 244,535
+occupied slots cleared per index, or 489,070 combined. Those are maintenance visits, not removed
+or added force-body visits. Changes in the raw H1 fields total across this layout change must
+not be credited as reduced logical body work; the dedicated method counts and owned-state
+proof establish the actual boundary.
+
+### Focused equivalence and H6
+
+The focused suite passed **6/6 on its first attempt** on tree
+`5d20ff3d173a4b92cd0fd47a44dfc68ddaae6f24`. The owner proof continues to restore the exact master
+fields source, SHA256 `531d29870d11e81ad102a1e33048224319b671080ea9fe8f2b7c92d48f264545`,
+from the existing unchanged compressed fixture. Thus it checks cumulative fields changes,
+including H3's two Map-iteration edits. Only the two private container representations are
+projected to ordered key/value entries in both arms; their values, membership order, commands,
+events, saved data and remaining owned state are deep-equal on every one of **3,600 ticks**.
+
+`test/pro-hotpath-fields.test.mjs` also verifies retained membership/profile references and
+alias relationships, same-ID replacement through core's remove/spawn helpers, zero-dt force
+passes, owner reinitialization, empty-pass stale rows, and membership snapshots during actual
+field callbacks. `test/pro-hotpath-fields-index.test.mjs` covers 3,600 ordered passes plus
+null/undefined values, shrinking slots, reference release, independent indexes, live cursors,
+permanent completion, rollover and nested clear callbacks. The nested-clear witness exercises
+the dense cursor algorithm in isolation; the owner callback snapshots observe dispatch rather
+than forcing owner reentry. Independent static review found no concrete mismatch.
+
+The isolated fixture counted **138,151 native Map.set calls → 95 retained WeakMap.set calls**.
+Those counts include Map updates and describe that fixture's backing-index writes; they are
+neither allocation counts nor a normal-route performance percentage.
+
+On the same tree, `check:sim` exited 0 with the unchanged SHA256
+`1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b`. The default fight retained
+**`32f7f5dc`**, and Swarm20 retained **`76464842`**, with every compared deterministic outcome
+group unchanged. No equivalence attempt failed and no golden was changed. H7 determines CPU,
+heap-delta and tail results; this section asserts only the verified work and equivalence results.
