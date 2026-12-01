@@ -1,7 +1,7 @@
 import { mulberry32 } from '../core/rng.js';
 import { CRUSHER_CYCLE } from './arenaModuleLibrary.js';
 import { foundryPlateShape } from './foundryPlate.js';
-import { FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X } from './foundryHall.js';
+import { FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_START } from './foundryHall.js';
 import { gateBearing } from './swarmArenaLayout.js';
 
 const TAU = Math.PI * 2;
@@ -74,6 +74,22 @@ function onGatehouseApron(x, z) {
   return x >= lo && x <= hi && Math.abs(z - g.z) <= g.hz + pad;
 }
 
+// The round-one pilot is seated in the start pocket; a bank plate that lands on it covers the
+// ship (its slab is wider than the hull) and, before this rule, the ring of plates could stand
+// right on the spawn (the plates are seeded before the pilot is lifted in, so the runtime
+// clearOfPilot push never applies). A plate keeps the packet's hull-plus-40 margin off it.
+const PLATE_RADIUS_WU = foundryPlateShape({ halfWidth: 48, referenceRadius: 26 }).radius;
+/** The widest Swarm hull's collision radius (src/data/ships.js); the ring clears that one too. */
+const SPAWN_HULL_RADIUS_WU = 45;
+export const FOUNDRY_SPAWN_PLATE_CLEAR_WU = PLATE_RADIUS_WU + SPAWN_HULL_RADIUS_WU + 40;
+
+/** True when hall-local (x, z) is close enough to the start pocket to hide the pilot. */
+function onStartPocket(x, z) {
+  const dx = x - FOUNDRY_HALL_START.x;
+  const dz = z - FOUNDRY_HALL_START.z;
+  return dx * dx + dz * dz < FOUNDRY_SPAWN_PLATE_CLEAR_WU * FOUNDRY_SPAWN_PLATE_CLEAR_WU;
+}
+
 export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hall = null }) {
   const rng = mulberry32((arenaStreamSeed(seed, wave) ^ FOUNDRY_TOY_SALT) >>> 0);
   const toys = [];
@@ -81,9 +97,11 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
     let bearing = spin + (i / 3) * TAU + (rng() - 0.5) * 0.5;
     const distance = 240 + rng() * 70;
     let pos = alongBearing(at, { x: Math.cos(bearing), z: Math.sin(bearing) }, distance);
-    // FOUNDRY-HALL-1: in the closed level a plate never stands on the gatehouse or in the mouth
-    // round one pours out of; it swings a sixth of a turn round the room instead (no extra RNG).
-    for (let k = 0; hall && k < 5 && onGatehouseApron(pos.x - at.x, pos.z - at.z); k++) {
+    // FOUNDRY-HALL-1: in the closed level a plate never stands on the gatehouse, in the mouth
+    // round one pours out of, or on the start pocket the pilot is lifted into; it swings a sixth
+    // of a turn round the room instead (no extra RNG).
+    for (let k = 0; hall && k < 5
+      && (onGatehouseApron(pos.x - at.x, pos.z - at.z) || onStartPocket(pos.x - at.x, pos.z - at.z)); k++) {
       bearing += TAU / 6;
       pos = alongBearing(at, { x: Math.cos(bearing), z: Math.sin(bearing) }, distance);
     }

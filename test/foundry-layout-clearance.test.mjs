@@ -15,6 +15,7 @@ import {
   FOUNDRY_GATEHOUSE, FOUNDRY_HALL_START, FOUNDRY_OBSTACLE_KINDS, planFoundryHall,
 } from '../src/data/foundryHall.js';
 import { FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
+import { FOUNDRY_SPAWN_PLATE_CLEAR_WU, planFoundryFurniture } from '../src/data/foundryArenaPlan.js';
 import { createFoundrySet, demoteStaticMaterialForIntegrated } from '../src/render/arenaSets/foundrySet.js';
 import { SHIPS } from '../src/data/ships.js';
 
@@ -78,6 +79,34 @@ test('boss lane: the straight run from the gatehouse door to the arena centre cl
   assert.ok(worst.distance >= BOSS_RADIUS,
     `the boss lane passes ${worst.distance.toFixed(1)} WU from a ${worst.piece.obstacle} at ${worst.at.toFixed(0)} WU `
     + `out (needs ${BOSS_RADIUS}); move that machine out of the lane`);
+});
+
+test('round-one spawn: no bank plate stands in the start pocket', () => {
+  // The plates are seeded before the pilot is lifted into the start pocket, so the runtime
+  // clearOfPilot push never sees them: the layout itself has to keep the pocket open. The
+  // evidence frame (SWARM-15-LOOK-1, `015-seq-doors-open-2.png`) shows the hull under a plate.
+  const start = FOUNDRY_HALL_START;
+  const phases = ['idle', 'furnace_active', 'boss', 'shutter_slow', 'shutter_alternating'];
+  let checked = 0;
+  for (let seed = 1; seed <= 64; seed++) {
+    for (let wave = 1; wave <= 6; wave++) {
+      for (const phase of phases) {
+        const toys = planFoundryFurniture({
+          arenaPhase: phase, at: { x: 0, z: 0 }, wave, seed, laneGate: 'front', hall: { at: { x: 0, z: 0 } },
+        });
+        for (const toy of toys) {
+          if (toy.kind !== 'plate') continue;
+          checked++;
+          const distance = Math.hypot(toy.pos.x - start.x, toy.pos.z - start.z);
+          assert.ok(distance >= FOUNDRY_SPAWN_PLATE_CLEAR_WU,
+            `seed ${seed} wave ${wave} ${phase}: a bank plate at ${toy.pos.x.toFixed(0)},${toy.pos.z.toFixed(0)} is `
+            + `${distance.toFixed(1)} WU from the spawn (needs ${FOUNDRY_SPAWN_PLATE_CLEAR_WU.toFixed(1)}); `
+            + 'swing it round the ring');
+        }
+      }
+    }
+  }
+  assert.ok(checked > 500, 'the sweep covered every authored phase');
 });
 
 test('every bay conveyor carries its cargo inside its own footprint', () => {
