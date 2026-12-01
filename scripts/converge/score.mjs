@@ -25,6 +25,7 @@
 //   --out=<dir>                  write somewhere other than .devshots/converge/<stamp>
 //   --perf-route=swarm-r6        which recorded smooth route supplies the frame numbers
 //   --max-perf-age-days=3        treat a frame/load source older than this as not current
+//   --gate-budget-scale=2        give the show-route gate a longer budget on a loaded machine
 //   --review=<review.json>       attach a frame review made in its own directory
 //
 // Exit 0 when every gate step passed, every planned bot session finished, no number dropped
@@ -38,7 +39,7 @@ import { collectGate } from './collect/gate.mjs';
 import { collectPerf } from './collect/perf.mjs';
 import { collectDiagnostics } from './collect/static.mjs';
 import { METRIC_BY_ID, scoredMetrics, unavailableMetrics } from './metrics.mjs';
-import { adventureSessions, panelSessions, resolveProfile, swarmSessions } from './profiles.mjs';
+import { adventureSessions, panelSessions, resolveProfile, swarmSessions, verbCeiling } from './profiles.mjs';
 import { compareScores, formatComparison } from './rule.mjs';
 import {
   CONVERGE_DIR, ROOT, gitCommit, gitDirtyCount, readJson, readText, round, stamp, writeJson,
@@ -59,6 +60,7 @@ function parseArgs(argv) {
     out: null,
     perfRoute: 'swarm-r6',
     maxPerfAgeDays: 3,
+    gateBudgetScale: 1,
     review: null,
   };
   for (const arg of argv) {
@@ -75,6 +77,7 @@ function parseArgs(argv) {
     else if (key === 'out') out.out = value;
     else if (key === 'perf-route') out.perfRoute = value;
     else if (key === 'max-perf-age-days') out.maxPerfAgeDays = Math.max(1, Number.parseInt(value, 10) || 3);
+    else if (key === 'gate-budget-scale') out.gateBudgetScale = Math.max(1, Number.parseInt(value, 10) || 1);
     else if (key === 'review') out.review = value;
   }
   return out;
@@ -127,7 +130,7 @@ function spread(values) {
 const sessions = panelSessions(profile);
 const planned = args.skipBots ? 0 : sessions.length;
 const repeatRows = [];
-const gatePromise = args.noGate ? Promise.resolve(null) : collectGate({ outDir: runDir, log });
+const gatePromise = args.noGate ? Promise.resolve(null) : collectGate({ outDir: runDir, budgetScale: args.gateBudgetScale, log });
 
 if (args.skipBots) log('bots skipped (--skip-bots)');
 else {
@@ -143,7 +146,7 @@ else {
 const headline = repeatRows[0] || null;
 const botNoise = {};
 if (repeatRows.length > 1) {
-  for (const id of ['tenSecondTestPercent', 'roomKillShare', 'verbCoverage', 'dangerReadMedianMs', 'deadEnds', 'sessionsCompleted']) {
+  for (const id of ['tenSecondTestPercent', 'roomKillShare', 'verbCoverage', 'deadEnds', 'sessionsCompleted']) {
     const key = id === 'sessionsCompleted' ? 'completed' : id;
     botNoise[id] = spread(repeatRows.map((r) => (r[key] == null ? null : Number(r[key]))));
   }
@@ -159,6 +162,16 @@ if (perf.available) {
 } else log(`perf: unavailable — ${perf.reason}`);
 
 const diagnostics = collectDiagnostics();
+// CX-007 pairs an evasive input with the OLDEST unanswered telegraph inside four seconds, not the
+// nearest one before it, so this median is inflated and is not a scoreboard number until that
+// pairing is fixed. It stays as a diagnostic so the fix is visible, never as a bar to chase.
+diagnostics.dangerReadProxy = {
+  kind: 'diagnostic',
+  value: headline ? headline.dangerReadMedianMs : null,
+  samples: headline ? headline.dangerSamples : null,
+  caveat: 'CX-007 runner picks the oldest open telegraph within 4 s; the readable-reaction median '
+    + 'is inflated and must not be scored until the pairing is fixed.',
+};
 
 // ---- assemble ----------------------------------------------------------------------------------
 
@@ -181,12 +194,7 @@ if (headline) {
   metrics.verbCoverage = metric('verbCoverage', headline.verbCoverage, {
     noiseBand: botNoise.verbCoverage || 0,
     noiseBasis: botNoiseBasis,
-    detail: { kinds: headline.verbKinds, powers: headline.powers, verbs: headline.verbs },
-  });
-  metrics.dangerReadMedianMs = metric('dangerReadMedianMs', headline.dangerReadMedianMs, {
-    noiseBand: botNoise.dangerReadMedianMs || 0,
-    noiseBasis: botNoiseBasis,
-    detail: { samples: headline.dangerSamples },
+    detail: { kinds: headline.verbKinds, powers: headline.powers, verbs: headline.verbs, ceiling: verbCeiling(profile) },
   });
   metrics.deadEnds = metric('deadEnds', headline.deadEnds, {
     noiseBand: botNoise.deadEnds || 0,
@@ -346,7 +354,8 @@ function metricLine(id) {
   const before = row && row.before != null ? fmt(row.before, m.unit) : '—';
   const status = row ? row.status.toUpperCase() : 'FIRST RUN';
   const band = Number.isFinite(m.noiseBand) ? `±${m.noiseBand}` : '—';
-  return `| ${m.label} | ${fmt(m.value, m.unit)} | ${before} | ${band} | ${status}${m.detail?.total ? ` (of ${m.detail.total})` : ''} |`;
+  const of = m.id === 'verbCoverage' ? ` (of ${m.detail?.ceiling ?? 7})` : (m.detail?.total ? ` (of ${m.detail.total})` : '');
+  return `| ${m.label} | ${fmt(m.value, m.unit)} | ${before} | ${band} | ${status}${of} |`;
 }
 
 const tableRows = scoredMetrics().map((m) => metricLine(m.id)).join('\n');
@@ -411,6 +420,7 @@ const historyRow = {
   wallMin: Number(minutes),
   blocked: score.blocked,
   metrics: Object.fromEntries(Object.entries(metrics).map(([id, m]) => [id, m.value])),
+  verbCeiling: metrics.verbCoverage?.detail?.ceiling ?? null,
   gate: gate ? `${gate.passed}/${gate.total}` : null,
   sessions: headline ? `${headline.completed}/${headline.sessions}` : null,
   review: review ? { captured: review.summary?.captured ?? null, blockers: review.summary?.blockers ?? null } : null,
@@ -456,7 +466,7 @@ for (const row of history.slice().reverse()) {
   const m = row.metrics || {};
   daily.push(`| ${String(row.at).slice(0, 16).replace('T', ' ')} | ${row.profile} | ${row.wallMin} min | ${row.blocked ? 'yes' : 'no'} | `
     + `${m.tenSecondTestPercent ?? 'n/a'}${m.tenSecondTestPercent != null ? '%' : ''} | ${m.roomKillShare ?? 'n/a'} | `
-    + `${m.verbCoverage ?? 'n/a'}/7 | ${row.gate ?? 'n/a'} |`);
+    + `${m.verbCoverage ?? 'n/a'}/${row.verbCeiling ?? 7} | ${row.gate ?? 'n/a'} |`);
 }
 daily.push('');
 daily.push('## What this pass is allowed to say');

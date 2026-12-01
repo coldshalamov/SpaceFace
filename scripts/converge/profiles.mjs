@@ -75,3 +75,10 @@ export function adventureSessions(profile) {
 export function panelSessions(profile) {
   return [...swarmSessions(profile), ...adventureSessions(profile)];
 }
+
+// Plow is the Juggernaut's power in CX-007's pilot; Pull, Shove, Pin and Bomb are open to every
+// persona, and the Line and guns are always available. A panel without the Juggernaut therefore
+// cannot reach 7 verbs, and the scoreboard must say "6 of 6", not "6 of 7".
+export function verbCeiling(profile) {
+  return 6 + (profile.personas.includes('juggernaut') ? 1 : 0);
+}

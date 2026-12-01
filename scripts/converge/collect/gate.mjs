@@ -41,6 +41,26 @@ async function runDirectStep(step, outDir) {
   };
 }
 
+// The gate writes one machine-readable result per run. That is the interface: it names every
+// step, its pass/fail, its wall time and the first failure verbatim. The markdown summary is the
+// fallback for an older gate that does not write it yet.
+function gateResultSince(startedMs) {
+  try {
+    const rows = readdirSync(GATE_SUMMARY_DIR)
+      .map((name) => ({ name, path: join(GATE_SUMMARY_DIR, name, 'result.json') }))
+      .filter((row) => existsSync(row.path))
+      .map((row) => ({ ...row, mtime: statSync(row.path).mtimeMs }))
+      .filter((row) => row.mtime >= startedMs)
+      .sort((a, b) => b.mtime - a.mtime);
+    if (!rows.length) return null;
+    const text = readFileSync(rows[0].path, 'utf8');
+    const doc = JSON.parse(text);
+    return { doc, outDir: join(GATE_SUMMARY_DIR, rows[0].name) };
+  } catch {
+    return null;
+  }
+}
+
 function parseGateSummary(text) {
   const steps = [];
   for (const raw of String(text || '').split(/\r?\n/)) {
@@ -67,28 +87,40 @@ function gateSummarySince(startedMs) {
   }
 }
 
-export async function collectGate({ outDir, withBoot = false, log = console.log }) {
+export async function collectGate({ outDir, withBoot = false, budgetScale = 1, log = console.log }) {
   if (existsSync(GATE_SCRIPT)) {
     const started = Date.now();
     const args = [GATE_SCRIPT, '--no-boot'];
-    log('[gate] scripts/gate-show-route.mjs is present; running it with --no-boot');
+    if (budgetScale > 1) args.push(`--budget-scale=${budgetScale}`);
+    log(`[gate] scripts/gate-show-route.mjs is present; running it with --no-boot${budgetScale > 1 ? ` at budget x${budgetScale}` : ''}`);
     const child = await runChild({
       command: process.execPath,
       args,
-      timeoutMs: 15 * 60 * 1000,
+      timeoutMs: 15 * 60 * 1000 * Math.max(1, budgetScale),
       logPath: join(outDir, 'gate', 'gate-show-route.log'),
     });
-    const steps = parseGateSummary(gateSummarySince(started));
+    const parsed = gateResultSince(started);
+    const doc = parsed?.doc || null;
+    const steps = doc && Array.isArray(doc.steps)
+      ? doc.steps.map((step) => ({
+        id: step.id,
+        pass: step.ok === true,
+        wallMs: step.durationMs ?? null,
+        failure: step.ok === true ? null : (step.detail || 'failed'),
+      }))
+      : parseGateSummary(gateSummarySince(started));
     return {
       route: 'gate-show-route',
       present: true,
       withBoot: withBoot === true,
+      budgetScale,
       pass: child.ok,
       wallMs: child.wallMs || Date.now() - started,
       steps,
       passed: steps.filter((s) => s.pass).length,
       total: steps.length,
-      failure: child.ok ? null : lastMeaningfulLine(child.err || child.out),
+      failure: child.ok ? null : (doc?.finalLine || lastMeaningfulLine(child.err || child.out)),
+      evidence: parsed ? parsed.outDir.replaceAll('\\', '/').split('/').slice(-1)[0] : null,
       note: 'CX-006 show-route gate, --no-boot (its boot step runs separately through the game lock).',
     };
   }

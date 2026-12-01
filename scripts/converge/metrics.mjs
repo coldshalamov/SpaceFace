@@ -34,15 +34,6 @@ export const METRICS = Object.freeze([
     why: 'Pull, Shove, Pin, Bomb, Plow, the Line and guns each happened at least once across the panel.',
   },
   {
-    id: 'dangerReadMedianMs',
-    label: 'Danger read median',
-    unit: 'ms',
-    direction: 'lower',
-    source: 'bots',
-    available: true,
-    why: 'CX-015 target: an ordinary pilot answers a telegraph within 450 ms.',
-  },
-  {
     id: 'deadEnds',
     label: 'Dead ends',
     unit: 'count',
