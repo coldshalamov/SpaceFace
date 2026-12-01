@@ -172,6 +172,22 @@ test('a Swarm kill burst holds at most two cards and turns over at a readable ra
     assert.equal(h.dom.cards().length, 1, 'the queued kill takes the freed seat');
     assert.match(h.cardText(h.dom.cards()[0]), /Hull Debris|shot the Wasp/);
 
+    // Let that card retire, then put a different kill live and queue a Hull twin behind it.
+    // An identical kill that arrives while its twin is still queued must not queue a second
+    // card: the ledger counts it and the one queued card shows the total when its seat frees.
+    h.advance(4_200);
+    h.ui.tick();
+    h.emit('You shot the Hornet');
+    h.advance(100);
+    h.emit('You smashed the Hull Debris into the wall');
+    h.advance(100);
+    h.emit('You smashed the Hull Debris into the wall');
+    h.advance(4_200);
+    h.ui.tick();
+    const merged = h.dom.cards()[0];
+    assert.match(h.cardText(merged), /Hull Debris/);
+    assert.equal(h.killCountBadge(), '×2', 'the queued twin is one receipt with the burst count');
+
     // Emit a rapid burst of six distinct kills: never more than the live cap, and no duplicate
     // sentence ever occupies two cards at once.
     for (let i = 0; i < 6; i++) {

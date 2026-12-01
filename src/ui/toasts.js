@@ -361,7 +361,7 @@ export function createToasts(ctx) {
 
   // Returns true when the receipt was drawn (or folded into a live card) and false when it was
   // refused, so a once-only notice sent through the presenter can tell it was never seen.
-  function pushNow({ text = '', kind = 'info', ttl = 4, _fromVoice = false, channel = '', action = null, charonApproach = null, quip = false } = {}) {
+  function pushNow({ text = '', kind = 'info', ttl = 4, _fromVoice = false, channel = '', action = null, charonApproach = null, quip = false, _replay = false } = {}) {
     if (!root || !text) return false;
     // Phone Swarm: the stunt-name receipt ("Tidy.") is a second card in the lane; the centre-lane
     // callout already speaks the moment, and the phone HUD budget has no room for both.
@@ -387,9 +387,15 @@ export function createToasts(ctx) {
     // A kill line that comes back inside the burst window is the same receipt with a count.
     let killCount = 1;
     if (kind === 'kill') {
-      const prior = killRepeats.get(text);
-      if (prior && now - prior.at < KILL_REPEAT_MS) killCount = (prior.count || 1) + 1;
-      killRepeats.set(text, { at: now, count: killCount });
+      if (_replay) {
+        // A queued card is the same kill arriving at its seat, not a second kill: read the
+        // ledger's total without counting it again (a replay used to inflate ×2 into ×4).
+        killCount = killRepeats.get(text)?.count || 1;
+      } else {
+        const prior = killRepeats.get(text);
+        if (prior && now - prior.at < KILL_REPEAT_MS) killCount = (prior.count || 1) + 1;
+        killRepeats.set(text, { at: now, count: killCount });
+      }
       if (killRepeats.size > 32) {
         for (const [t, row] of killRepeats) if (now - row.at >= KILL_REPEAT_MS) killRepeats.delete(t);
       }
@@ -402,6 +408,9 @@ export function createToasts(ctx) {
     const killRapid = kind === 'kill' && newestKill && (now - newestKill.born) < KILL_GAP_MS;
     if (isSwarmGlass(ctx.state) && kind !== 'error' && live.length > 0 && !identicalLive
       && (kind !== 'kill' || killRapid)) {
+      // An identical kill already waiting is the same receipt; the ledger already counted this
+      // arrival, so the queued card will show the new total when its seat frees.
+      if (kind === 'kill' && swarmWait.some((queued) => queued.kind === 'kill' && queued.text === text)) return true;
       swarmWait.push({ text, kind, ttl, channel, action, charonApproach, quip });
       while (swarmWait.length > SWARM_WAIT_MAX) swarmWait.shift();
       return true;
@@ -622,7 +631,7 @@ export function createToasts(ctx) {
     const drainSwarmWait = () => {
       if (!swarmWait.length || live.length) return false;
       if (!isSwarmGlass(ctx.state)) { swarmWait.length = 0; return false; }
-      pushNow(swarmWait.shift());
+      pushNow({ ...swarmWait.shift(), _replay: true });
       return true;
     };
     drainSwarmWait();
