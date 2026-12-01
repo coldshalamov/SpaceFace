@@ -155,7 +155,8 @@ ${S} #hud .sf-commtape .sf-comm-backlog-btn:hover, ${S} #hud .sf-commtape .sf-co
 ${S} #hud .sf-commtape .sf-contact-hail__button[disabled] { opacity:.45; border-color:rgb(236 230 216 / .06) !important; background:transparent !important; }
 ${S} #hud .sf-commtape .sf-fx-comms-trace { min-width:36px; opacity:.55; }
 ${S} #hud .sf-commtape__news { flex:1 0 100%; order:5; padding-top:4px; border-top:1px solid rgb(236 230 216 / .06); }
-${S} #hud .sf-news-ticker { font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-size:13px; line-height:1.42; color:var(--dp-ink-dim, #b7b4a6); }
+${S} #hud .sf-news-ticker { font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-size:13px; line-height:1.42;
+  color:var(--dp-ink-hi, #f4f1ea); background:rgb(4 12 18 / .9); padding:3px 8px; }
 
 /* ---- the radar: its frame is ORRERY light drawn outside the canvas, so the wrap must not clip ---- */
 /* Budget space above the bottom-anchored radar in screen pixels. The compact desktop

@@ -162,10 +162,16 @@ ${S} #hud > .sf-leftcontext > .sf-commtape {
   padding:5px 9px; row-gap:3px; background:linear-gradient(90deg,rgb(7 18 27 / .74),rgb(7 18 27 / .09)) !important;
 }
 ${S} #hud .sf-commtape__news { padding-top:3px; min-width:0; max-width:min(360px, 34vw); overflow:hidden; }
-${S} #hud .sf-news-ticker { display:block; overflow:hidden; }
+/* The wire is a headline, not a watermark: a dark backing plate under the words so a bright
+   station or sun behind the glass cannot swallow the grey type (contrast floor, STATION_STANDARD). */
+${S} #hud .sf-commtape__news:not([hidden]) {
+  padding:5px 9px; background:linear-gradient(90deg,rgb(4 12 18 / .96),rgb(4 12 18 / .88) 82%,rgb(4 12 18 / .62)) !important;
+  border-left:2px solid var(--visor-ice); box-sizing:border-box;
+}
+${S} #hud .sf-news-ticker { display:block; overflow:hidden; color:#eaf6fa; background:none; padding:0; }
 ${S} #hud .sf-news-ticker__item {
   display:block; white-space:normal; overflow-wrap:break-word; overflow:visible; text-overflow:clip;
-  line-height:1.32; font-size:12px; color:#d7eaf0;
+  line-height:1.32; font-size:12px; color:#eaf6fa !important; text-shadow:0 1px 2px rgb(0 0 0 / .9);
 }
 ${S} #hud .sf-news-ticker__item.is-scroll-once {
   display:inline-block; white-space:nowrap; will-change:transform;
