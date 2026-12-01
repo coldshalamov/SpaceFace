@@ -419,6 +419,10 @@ export async function buildTitleAttractStage(built, io) {
       foundry.root.removeFromParent();
       return foundry;
     },
+    /** Read-only handle for the menu's flight-lighting warm; ownership never moves. */
+    foundrySetForWarm() {
+      return foundryTransferred ? null : foundry;
+    },
     dispose({ disposeGpu = true } = {}) {
       if (!foundryTransferred) {
         try { foundry?.dispose?.(); } catch (error) { dedupWarn('title-attract.dispose-foundry', '[title-attract] Foundry dispose failed', error); }

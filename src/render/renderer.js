@@ -49,7 +49,7 @@ import { publishSceneTruthPlayStep } from '../testing/sceneTruthHook.js';
 // calls each animation frame. Sim never touches this; it's all in renderFrame (ARCHITECTURE §1,§2.4).
 import * as THREE from 'three';
 import { VENUE_SECTOR_ID as COUNTERWEIGHT_SECTOR_ID } from '../features/counterweightCircuit/definition.js';
-import { retireUiStageForContextLoss, resumeUiStageAfterContextRestore, claimTitleAttractFoundrySet, discardTitleAttractFoundrySet } from './uiStage.js';
+import { retireUiStageForContextLoss, resumeUiStageAfterContextRestore, claimTitleAttractFoundrySet, discardTitleAttractFoundrySet, titleAttractFoundrySetForWarm } from './uiStage.js';
 import { updatePresentedSceneMatrices } from './presentedSceneMatrices.js';
 import { notePresentationBind, presentationBindIsCurrent } from './presentationBindMemo.js';
 import { spawnBatchNeedsMeshReconcile } from './spawnReconcileGate.js';
@@ -22209,6 +22209,7 @@ export const render = {
             // LOAD-2: every title/door mount offers the round-1 stock warm. The 2 s delay
             // lets the title's own picture and hall land first.
             this._scheduleTitleSwarmWarm();
+            this._scheduleTitleFoundryLightingWarm();
           });
           return;
         }
@@ -27071,6 +27072,76 @@ export const render = {
     }
     for (const [id, mesh] of stale) {
       if (this._meshes.get(id) === mesh) this._detachDestroyedEntityMesh(id, mesh);
+    }
+  },
+
+  /**
+   * TITLE-ATTRACT-1's promise was that the Foundry level is "built and compiled while the
+   * player sits on the title". The hall is built in the title's own stage scene and lit by the
+   * stage rig, so its programs are keyed for that scene, not the flight scene the launch moves
+   * it into: the cook's rock-pool and post-opening sweeps then relaunch the same materials under
+   * the flight light rig (measured 4-6 s drain). Compile the live hall against the flight rig
+   * and both output targets here, while the title still owns the screen. Ownership never moves;
+   * the launch's own claim still takes the hall.
+   */
+  _scheduleTitleFoundryLightingWarm() {
+    if (!titleSwarmWarmEnabled()) return;
+    if (this._titleFoundryWarm?.pending) return;
+    if (this._titleFoundryWarmTimer) clearTimeout(this._titleFoundryWarmTimer);
+    let attempts = 0;
+    const attempt = () => {
+      this._titleFoundryWarmTimer = null;
+      if (!titleSwarmWarmEnabled() || this.state?.mode !== 'menu' || this._contextLost === true) return;
+      const set = titleAttractFoundrySetForWarm();
+      if (!set || !set.root) {
+        if (++attempts < 24) this._titleFoundryWarmTimer = setTimeout(attempt, 500);
+        return;
+      }
+      void this.warmTitleFoundryForFlight(set).catch(() => null);
+    };
+    // The title attract builds its hall asynchronously (decode + sliced assembly).
+    this._titleFoundryWarmTimer = setTimeout(attempt, 1500);
+  },
+
+  async warmTitleFoundryForFlight(set) {
+    const { state, renderer } = this;
+    if (!set || !set.root || !renderer || !state || state.mode !== 'menu') return null;
+    if (this._titleFoundryWarm?.pending) return null;
+    await Promise.resolve(set.ready).catch(() => null);
+    if (state.mode !== 'menu' || this._contextLost === true || !titleSwarmWarmEnabled()) return null;
+    if (typeof compileScenePipelinesForRenderTarget !== 'function' || !this.cam?.obj) return null;
+    const started = performance.now();
+    const warm = { pending: true, chunks: 0 };
+    this._titleFoundryWarm = warm;
+    bootMark('title-foundry-warm-start');
+    const chunks = (set.root.children || []).slice();
+    let scratch = null;
+    try {
+      scratch = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, stencilBuffer: false });
+      for (const chunk of chunks) {
+        if (!chunk || !set.root.parent || state.mode !== 'menu' || this._contextLost === true
+            || !titleSwarmWarmEnabled()) break;
+        try {
+          await compileScenePipelinesForRenderTarget(renderer, null, chunk, this.cam.obj, this.scene);
+        } catch (_) { /* best-effort */ }
+        if (state.mode !== 'menu') break;
+        try {
+          await compileScenePipelinesForRenderTarget(renderer, scratch, chunk, this.cam.obj, this.scene);
+        } catch (_) { /* best-effort */ }
+        warm.chunks += 1;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      return warm;
+    } finally {
+      try { scratch?.dispose?.(); } catch (_) { /* scratch target is best-effort */ }
+      warm.pending = false;
+      const ms = Math.round(performance.now() - started);
+      bootMark('title-foundry-warm-done', `${warm.chunks}/${chunks.length} chunks ${ms}ms`);
+      if (state.render) {
+        state.render.titleFoundryWarm = {
+          chunks: warm.chunks, totalChunks: chunks.length, ms, pending: false,
+        };
+      }
     }
   },
 

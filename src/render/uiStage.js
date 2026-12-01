@@ -537,6 +537,14 @@ export function claimTitleAttractFoundrySet() {
   try { return stage.live.releaseFoundrySet(); } catch (_) { return null; }
 }
 
+/** The live title attract's Foundry set, for the menu's flight-lighting warm. Read-only:
+ * ownership stays with the stage and the launch's claim still owns the handoff. */
+export function titleAttractFoundrySetForWarm() {
+  if (!stage || stage.id !== 'title-attract' || !stage.live
+      || typeof stage.live.foundrySetForWarm !== 'function') return null;
+  try { return stage.live.foundrySetForWarm(); } catch (_) { return null; }
+}
+
 /** Adventure/Continue owns no Foundry launch: the title's warm hall must not become a leak. */
 export function discardTitleAttractFoundrySet() {
   const set = pendingTitleFoundrySet;
