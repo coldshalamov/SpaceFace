@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { STATUS_LAB_PRESETS, resolveStatusLabPreset, statusLabTickAt, statusLabTowPosition } from '../src/render/statusLab.js';
+import * as THREE from 'three';
+import { STATUS_LAB_PRESETS, resolveStatusLabPreset, statusLabTickAt, statusLabTowPosition,
+  updateStatusLabBodyPose, statusLabVisualBounds } from '../src/render/statusLab.js';
 
 test('D9: all eight requested URL presets resolve to executable fixtures', () => {
   const names = ['burning-ship-1', 'burning-ship-3', 'burning-rock-thrown', 'ionized-ship',
@@ -42,4 +44,22 @@ test('D9: the browser import map resolves the real status and asset owners’ pa
   for (const dependency of ['three', 'three/addons/', 'three.quarks', 'quarks.core', 'three-mesh-bvh']) {
     assert.ok(map[dependency], `browser import missing: ${dependency}`);
   }
+});
+
+test('D9: the lab seats frozen loose-body roots and measures their built world-unit geometry once', () => {
+  const root = new THREE.Group();
+  const rock = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial());
+  rock.scale.setScalar(13);
+  root.add(rock);
+  root.matrixAutoUpdate = false;
+  root.updateMatrix();
+  const measured = statusLabVisualBounds(root, new THREE.Box3(), new THREE.Vector3(), new THREE.Vector3());
+  assert.deepEqual(measured.size, [26, 26, 26]);
+  assert.deepEqual(measured.center, [0, 0, 0]);
+  updateStatusLabBodyPose(root, { pos: { x: 360, z: 12 }, rot: 0.54 });
+  const position = new THREE.Vector3().setFromMatrixPosition(root.matrixWorld);
+  assert.deepEqual(position.toArray(), [360, 0, 12]);
+  assert.equal(root.matrixAutoUpdate, false);
+  assert.ok(Math.abs(root.matrixWorld.elements[0] - Math.cos(0.54)) < 1e-12);
+  rock.geometry.dispose(); rock.material.dispose();
 });

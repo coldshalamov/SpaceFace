@@ -59,8 +59,8 @@ function detailMaterials(){
   return {
     arc:new THREE.MeshBasicMaterial({color:0xbfe6ff,transparent:true,blending:THREE.AdditiveBlending,
       depthWrite:false,side:THREE.DoubleSide,toneMapped:false,fog:false}),
-    tint:new THREE.MeshBasicMaterial({color:0xd8f3ff,transparent:true,opacity:.25,depthWrite:false,
-      polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,toneMapped:false,fog:false}),
+    tint:new THREE.MeshBasicMaterial({color:0xd8f3ff,transparent:true,opacity:.25,depthWrite:true,depthFunc:THREE.LessDepth,
+      polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:-1,toneMapped:false,fog:false}),
     sparkle:new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false,fog:false}),
   };
 }

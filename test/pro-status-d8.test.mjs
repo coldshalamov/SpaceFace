@@ -57,6 +57,7 @@ test('cryo tints actual hull geometry by 25%, seats four static white points, an
   const overlay=[...detail.overlays.values()][0].mesh;
   assert.equal(overlay.geometry,f.hull.geometry);assert.equal(overlay.material.opacity,.25);
   assert.equal(overlay.material.color.getHex(),0xd8f3ff);
+  assert.equal(overlay.material.depthWrite,true);assert.equal(overlay.material.depthFunc,THREE.LessDepth);
   assert.equal(detail.sparkles.length,4);
   const seats=detail.sparkles.map(mesh=>mesh.position.toArray());
   for(const sparkle of detail.sparkles){assert.equal(sparkle.material.color.getHex(),0xffffff);assert.ok(sparkle.position.y>=3);}

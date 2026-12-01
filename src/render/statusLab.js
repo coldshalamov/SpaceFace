@@ -37,6 +37,23 @@ export function statusLabTowPosition(tick) {
   return { x: 200 * Math.sin(angle), z: 200 * (1 - Math.cos(angle)) };
 }
 
+/** The live factory freezes loose-body roots; a lab pose write must commit that matrix too. */
+export function updateStatusLabBodyPose(root, entity) {
+  root.position.set(entity.pos.x, 0, entity.pos.z);
+  root.rotation.y = -entity.rot;
+  root.updateMatrix();
+  root.updateMatrixWorld(true);
+}
+
+/** Measure the built visual before placing it, using the caller's real Three.js bounds scratch. */
+export function statusLabVisualBounds(root, bounds, size, center) {
+  root.updateMatrixWorld(true);
+  bounds.setFromObject(root);
+  bounds.getSize(size);
+  bounds.getCenter(center);
+  return { size: size.toArray(), center: center.toArray() };
+}
+
 export async function bootStatusLab() {
   // Literal real-module imports remain visible to the lab's contract test. Loading them here
   // keeps the preset resolver useful to Node capture tooling without a DOM or a GPU.
@@ -149,6 +166,7 @@ export async function bootStatusLab() {
     { id: 4, defId: enemy.shipId, x: 37, z: 26, team: 1, enemy },
   ];
   const bodies = new Map();
+  const boundsScratch = new THREE.Box3(), sizeScratch = new THREE.Vector3(), centerScratch = new THREE.Vector3();
   function retainBody(entity, root) {
     root.name = root.name || `status-lab-body-${entity.id}`;
     root.userData.labEntityId = entity.id;
@@ -178,11 +196,7 @@ export async function bootStatusLab() {
     if (!row) throw new Error(`No measured ship bounds for ${seat.defId}`);
     hull.scale.setScalar(mounts.mountDrawScale(row, entity));
     hull.position.fromArray(row.drawOffset || [0, 0, 0]);
-    root.updateMatrixWorld(true);
-    const bounds = new THREE.Box3().setFromObject(root);
-    const size = bounds.getSize(new THREE.Vector3());
-    const center = bounds.getCenter(new THREE.Vector3());
-    root.userData.visualBounds = { size: size.toArray(), center: center.toArray() };
+    root.userData.visualBounds = statusLabVisualBounds(root, boundsScratch, sizeScratch, centerScratch);
     root.userData.hull = hull;
     root.userData.labAsset = { file: selection.file, assetId: record.assetId };
     retainBody(entity, root);
@@ -193,6 +207,7 @@ export async function bootStatusLab() {
   const vf = factory.createVisualFactory({ renderer });
   const rockRoot = vf.build(rock);
   if (!rockRoot) throw new Error('The live asteroid builder did not return a body');
+  rockRoot.userData.visualBounds = statusLabVisualBounds(rockRoot, boundsScratch, sizeScratch, centerScratch);
   retainBody(rock, rockRoot);
   const arc = { id: 6, type: 'prop', alive: true, radius: hazardData.ARC_COIL.radius, mass: hazardData.ARC_COIL.mass,
     pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, rot: 0, data: { hazardTotem: 'arc' } };
@@ -226,12 +241,14 @@ export async function bootStatusLab() {
   function poseBodies() {
     for (const entity of state.entityList) {
       const root = bodies.get(entity.id).root;
-      root.position.set(entity.pos.x, 0, entity.pos.z);
-      root.rotation.y = -entity.rot;
-      root.updateMatrixWorld(true);
+      updateStatusLabBodyPose(root, entity);
     }
     const focus = focusId == null ? null : state.entities.get(focusId)?.pos;
-    const fx = focus?.x || 0, fz = focus?.z || 0;
+    let fx = focus?.x || 0, fz = focus?.z || 0;
+    if (current.kind === 'fire' && current.towed && wake.length) {
+      fx = (fx + wake[0].x) / 2;
+      fz = (fz + wake[0].z) / 2;
+    }
     camera.position.copy(baseCameraOffset).add(new THREE.Vector3(fx, 0, fz));
     camera.lookAt(fx, 0, fz);
     key.position.set(fx + look.FOUNDRY_LIGHT.keyOffset.x, look.FOUNDRY_LIGHT.keyOffset.y, fz + look.FOUNDRY_LIGHT.keyOffset.z);
