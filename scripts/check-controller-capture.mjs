@@ -197,7 +197,7 @@ try {
       lastShot = elapsed;
       await shot(page, `round-1-${Math.round(elapsed / 1000)}s`);
     }
-    await chord(page, BTN.l1, BTN.dUp, 90); // keep a target locked
+    await chord(page, BTN.l1, BTN.r3, 90); // LB+R3: next target as the pack dies
     await page.waitForTimeout(1200);
   }
   await page.evaluate(() => { const b = window.__vpad.st.buttons[7]; b.pressed = false; b.value = 0; window.__vpad.st.axes = [0, 0, 0, 0]; });
