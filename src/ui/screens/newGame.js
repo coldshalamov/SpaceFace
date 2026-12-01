@@ -838,10 +838,7 @@ export const newGameScreen = {
         });
         const rootSheet = sheetHost.querySelector('[data-sfs]');
         const sheetWordEl = sheetHost.querySelector('.sfs__word');
-        if (sheetWordEl) {
-          const role = starterRoleLabel(starter);
-          sheetWordEl.textContent = [starter.tag, role].filter(Boolean).join(' \u00b7 ');
-        }
+        if (sheetWordEl) sheetWordEl.textContent = starter.tag || starterRoleLabel(starter);
         const list = rootSheet && rootSheet.querySelector('.sfs__stats');
         const meaningEl = rootSheet && rootSheet.querySelector('[data-sfs-meaning]');
         const clearStatMeaning = () => {
