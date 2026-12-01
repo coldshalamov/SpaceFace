@@ -59,11 +59,12 @@ function publicBody(e) {
 
 function liveDetonator(snapshot, player) {
   let best = null;
-  let bestDistance = Infinity;
+  let bestScore = Infinity;
   for (const hostile of snapshot.hostiles || []) {
     if (hostile?.detonator !== true || !hostile.pos) continue;
     const d = dist(hostile.pos, player.pos);
-    if (d < bestDistance) { bestDistance = d; best = hostile; }
+    const score = d + Math.min(240, speedOf(hostile)) * 2;
+    if (score < bestScore) { bestScore = score; best = hostile; }
   }
   return best;
 }
