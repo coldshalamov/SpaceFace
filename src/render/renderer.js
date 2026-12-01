@@ -27396,6 +27396,22 @@ export const render = {
       priorSummary.reoffered = (priorSummary.reoffered ?? 0) + 1;
     }
     bootMark('title-swarm-warm-start', `${door.arenaId}/${door.seed}/${door.stakeId}`);
+    // LOAD-2 measurement: which warm owns a long title frame. Sample presented-frame gaps for
+    // the walk's span; the report keeps the worst gap and when it landed, so a 250 ms frame can
+    // be attributed to the stock walk (this) or the hall warm (`titleFoundryWarm.worstUnitMs`).
+    const frameStats = { max: 0, at: 0 };
+    let frameSampler = 0;
+    if (typeof requestAnimationFrame === 'function') {
+      let lastFrame = performance.now();
+      const sample = () => {
+        const now = performance.now();
+        const gap = now - lastFrame;
+        if (gap > frameStats.max) { frameStats.max = Math.round(gap); frameStats.at = Math.round(now - started); }
+        lastFrame = now;
+        if (warm.pending === true) frameSampler = requestAnimationFrame(sample);
+      };
+      frameSampler = requestAnimationFrame(sample);
+    }
     const active = () => !warm.cancelled && this.state === state && state.mode === 'menu'
       && this._contextLost !== true && performance.now() - started < 60000;
     warm.promise = this._prepareFlightStockReserve(rows, active, 1, null, null, null, {
@@ -27413,6 +27429,7 @@ export const render = {
           missing: result?.missing ?? 0,
           adopted: prior?.adopted ?? 0,
           reoffered: prior?.reoffered ?? 0,
+          frameMaxMs: frameStats.max, frameMaxAtMs: frameStats.at,
         };
       }
       bootMark('title-swarm-warm-done',
@@ -27423,6 +27440,11 @@ export const render = {
       throw error;
     }).finally(() => {
       warm.pending = false;
+      if (frameSampler && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frameSampler);
+      if (state.render?.titleFlightReserve) {
+        state.render.titleFlightReserve.frameMaxMs = frameStats.max;
+        state.render.titleFlightReserve.frameMaxAtMs = frameStats.at;
+      }
     });
     return warm.promise;
   },
