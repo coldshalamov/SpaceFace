@@ -15,7 +15,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { runCardSession } from './converge/session.js';
-import { evaluateSession } from './converge/checks.js';
+import { evaluateSession, SESSION_SCHEMA } from './converge/checks.js';
 import { renderJSON, renderReport } from './converge/report.js';
 import { coverage } from './converge/card.js';
 
@@ -112,6 +112,22 @@ const session = await runCardSession({
   swarmSeconds: args.swarmSeconds,
   maxWallMinutes: args.maxWallMinutes,
   log,
+}).catch((error) => {
+  const message = String(error?.stack || error?.message || error).slice(0, 2000);
+  log?.(`Session failed: ${message.split('\n')[0]}`);
+  return {
+    schema: SESSION_SCHEMA,
+    generatedAt: new Date().toISOString(),
+    seed: args.seed,
+    persona: args.persona,
+    totalSimSeconds: 0,
+    plan: { totalSimSeconds, swarmSeconds: args.swarmSeconds, adventureSeconds: Math.max(0, totalSimSeconds - args.swarmSeconds) },
+    stoppedBecause: 'the session failed to start',
+    legs: [{
+      mode: 'session', simSeconds: 0, wallMs: 0, endReason: 'error', error: message,
+      throws: [], impacts: [], kills: [], deaths: [], dockings: [], samples: [], smooth: null,
+    }],
+  };
 });
 
 const captures = readCaptures(args.captures);
