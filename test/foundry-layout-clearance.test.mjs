@@ -10,10 +10,12 @@
 // no GPU, no runtime, no browser — the same plan the sim builds its solids from.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import {
   FOUNDRY_GATEHOUSE, FOUNDRY_HALL_START, FOUNDRY_OBSTACLE_KINDS, planFoundryHall,
 } from '../src/data/foundryHall.js';
 import { FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
+import { createFoundrySet, demoteStaticMaterialForIntegrated } from '../src/render/arenaSets/foundrySet.js';
 import { SHIPS } from '../src/data/ships.js';
 
 /** The widest hull a Swarm pilot can bring — the clearance has to hold for that one too. */
@@ -111,8 +113,6 @@ test('every work lamp is a lens in a dark housing, never a bare emissive card', 
 });
 
 test('the bay conveyors mount their authored cargo body, one instance per pod', async () => {
-  const THREE = await import('three');
-  const { createFoundrySet } = await import('../src/render/arenaSets/foundrySet.js');
   const record = {
     primitives: [{
       name: 'LOD0_Hull', tags: { lod: 'lod0' },
@@ -131,3 +131,37 @@ test('the bay conveyors mount their authored cargo body, one instance per pod', 
   set.dispose();
   assert.equal(scene.children.length, 0);
 });
+
+test('the integrated tier keeps the authored normal and AO maps on its cheaper material', () => {
+  const texture = (name) => {
+    const t = new THREE.Texture();
+    t.name = name;
+    return t;
+  };
+  const map = texture('base');
+  const normalMap = texture('normal');
+  const aoMap = texture('orm-ao');
+  const emissiveMap = texture('emissive');
+  const standard = new THREE.MeshStandardMaterial({
+    color: 0x8a8177, map, normalMap, aoMap, aoMapIntensity: 0.8, emissiveMap,
+    emissive: 0x221100, emissiveIntensity: 2, roughness: 0.34, metalness: 0.72,
+  });
+  standard.normalScale.set(0.5, 0.5);
+  const owned = [];
+  const lambert = demoteStaticMaterialForIntegrated(standard, (item) => { owned.push(item); return item; });
+  assert.ok(lambert.isMeshLambertMaterial, 'the cheaper tier still draws Lambert');
+  assert.equal(lambert.map, map, 'the base texture survives');
+  assert.equal(lambert.normalMap, normalMap, 'the authored normal detail survives');
+  assert.equal(lambert.aoMap, aoMap, 'the authored ambient occlusion survives');
+  assert.equal(lambert.aoMapIntensity, 0.8);
+  assert.deepEqual([lambert.normalScale.x, lambert.normalScale.y], [0.5, 0.5], 'normal strength is copied');
+  assert.equal(lambert.emissiveMap, emissiveMap);
+  assert.equal(lambert.emissive.getHex(), 0x221100);
+  assert.equal(lambert.emissiveIntensity, 2);
+  assert.equal(lambert.roughness, undefined, 'roughness/metalness are the only data the cheaper tier drops');
+  assert.deepEqual(owned, [lambert], 'the demoted material belongs to the set and is disposed with it');
+  // A lamp-bus material owns its own glow and is never demoted.
+  const lamp = new THREE.MeshStandardMaterial({ userData: { spacefaceLampBusChannel: 'warm' } });
+  assert.equal(demoteStaticMaterialForIntegrated(lamp, (item) => item), lamp);
+});
+

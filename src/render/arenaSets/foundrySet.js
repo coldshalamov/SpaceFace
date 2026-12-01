@@ -489,7 +489,12 @@ function mergeStaticChunkGeometries(chunks, bakeVertexColors) {
   return merged;
 }
 
-function demoteStaticMaterialForIntegrated(material, own) {
+// The integrated/software tier draws the hall's authored props on Lambert (one light response,
+// no PBR IBL) instead of Standard. Lambert shades the same normal and AO maps as Standard, so
+// the authored surface detail — the racks' ribs and fasteners, the pods' panel seams — survives
+// the demotion; only roughness and metalness go, and these props are painted steel whose read is
+// their normal/colour detail, not a highlight.
+export function demoteStaticMaterialForIntegrated(material, own) {
   if (!material || !material.isMeshStandardMaterial || material.transparent || material.alphaTest > 0
       || material.userData?.spacefaceLampBusChannel || material.userData?.lampBus) {
     return material;
@@ -497,6 +502,9 @@ function demoteStaticMaterialForIntegrated(material, own) {
   const next = own(new THREE.MeshLambertMaterial({
     color: material.color ? material.color.clone() : new THREE.Color(0xffffff),
     map: material.map || null,
+    normalMap: material.normalMap || null,
+    aoMap: material.aoMap || null,
+    aoMapIntensity: Number.isFinite(material.aoMapIntensity) ? material.aoMapIntensity : 1,
     emissive: material.emissive ? material.emissive.clone() : new THREE.Color(0x000000),
     emissiveMap: material.emissiveMap || null,
     emissiveIntensity: Number.isFinite(material.emissiveIntensity) ? material.emissiveIntensity : 1,
@@ -507,6 +515,9 @@ function demoteStaticMaterialForIntegrated(material, own) {
     dithering: !!material.dithering,
     name: material.name || '',
   }));
+  if (next.normalMap && material.normalScale && material.normalScale.isVector2) {
+    next.normalScale.copy(material.normalScale);
+  }
   if (material.userData) next.userData = { ...material.userData };
   return next;
 }
