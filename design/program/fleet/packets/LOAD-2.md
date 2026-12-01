@@ -89,3 +89,5 @@ Do:
 - title → Adventure control;
 - memory after an Adventure teardown;
 - playable 18/18.
+5. **Leave the lift moment alone.** `loadingPresenter.js` and the first frames after the veil lifts belong to
+   HITCH-HUNT-2 (Claude, running: a pre-roll behind the veil). Do not edit `loadingPresenter.js`; read its commits.
