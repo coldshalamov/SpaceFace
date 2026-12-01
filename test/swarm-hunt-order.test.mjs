@@ -184,8 +184,8 @@ test('two hostiles at 2.4 km hunted by the idle pilot close inside 900 WU in 10 
       e.data.ai.moraleImmune = true;
       e.data.ai.surrenderImmune = true;
       e.data.ai.activity = { kind: 'attack_run', reason: 'survival_pursuit', targetId: player.id, anchor: null };
-      // A wave cohort always arrives with a wing id (waveMaterialization); without one the
-      // tactical stack has no squad to put the pair in and a fixture-only fallback flies them.
+      // A wave cohort always arrives with a wing id (waveMaterialization); the pack brain
+      // groups its flights by it.
       e.data.ai.wingId = 'swarm:4:test';
       e.data.combat = { targetId: player.id };
       e.data.ai.lawful = false;
