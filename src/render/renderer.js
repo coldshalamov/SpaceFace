@@ -25799,7 +25799,7 @@ export const render = {
     // stock's first body 24 s deep (the 41-body walk took 39 s). Give the stock its lead first,
     // then let the door's warm run — its runway is the player's dwell, not the veil.
     if (titleSwarmWarmEnabled() && this._titleStockWarmOffered && this._menuWarmDeferredForStock !== true
-        && state.mode === 'menu') {
+        && !this._titleStockLeadReady() && state.mode === 'menu') {
       this._menuWarmDeferredForStock = true;
       void this._waitTitleStockLead(12000).then(() => {
         this._menuWarmDeferredForStock = false;
