@@ -234,7 +234,7 @@ test('one destination line already carries distance and ETA', () => {
     HUD_SRC.indexOf('function runContextRowTick'),
   );
   assert.match(paint, /flightDestinationSurface\(state, command, temporaryCircuit\)/);
-  assert.match(paint, /setText\(mtTitle,\s*actLine\)/);
+  assert.match(paint, /setTextSwap\(mtTitle,\s*actLine\)/);
   assert.match(paint, /setDisplay\(mtTitle,\s*!!actLine\)/);
   // mtTime's display is owned by paintTutorialTrackerCaption; no redundant pre-hide.
   assert.match(paint, /paintTutorialTrackerCaption\(mtTime, temporaryCircuit \? null : state\)/);
@@ -410,6 +410,9 @@ test('receipt placement handles visible and hidden captions with external flight
       externalCaptionsStale: false,
       externalFlightCaptions: new Set(external ? [{}] : []),
       swarmColumnObserver: null,
+      // The Swarm column publication is the screen's own CSS-variable duty; the receipt lane only
+      // calls it on the way past. The fixture isolates lane placement and stands it in.
+      publishSwarmReceiptTop: () => {},
       placeAlertLaneInSafeBands: () => {},
       overlaySafeSlot: () => slot,
       freeOverlayBands: () => [{ top: 0, bottom: 160 }],
@@ -1246,11 +1249,17 @@ test('the law paragraph retires during the opening while live incidents still su
     assert.equal(presenter.showSector('sector_helios'), false,
       'the jurisdiction paragraph retires while the opening objective owns the screen');
     assert.equal(presenter.el.hidden, true);
-    // Danger is not an instruction: a live distress incident still surfaces inside the window.
+    // The calm opening rail keeps unrelated NPC-on-NPC skirmishes off the screen; an incident
+    // that actually involves the pilot always surfaces.
     assert.equal(presenter.renderIncident({
       id: 'inc-1', attackerId: 'npc-9', status: 'distress',
       cause: 'npc_piracy', factionId: 'faction_scn',
-    }), true, 'a live authority incident outranks the quiet window');
+    }), false, 'an unrelated skirmish stays off the calm opening rail');
+    assert.equal(presenter.el.hidden, true);
+    assert.equal(presenter.renderIncident({
+      id: 'inc-2', attackerId: 'p1', status: 'distress',
+      cause: 'player_assault', factionId: 'faction_scn',
+    }), true, 'an incident involving the pilot surfaces inside the window');
     assert.equal(presenter.el.hidden, false);
     presenter.hide();
     // After two minutes the entry card returns on the next sector handoff.

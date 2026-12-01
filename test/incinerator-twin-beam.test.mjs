@@ -91,7 +91,9 @@ test('rays independently hit and clip; one battery spends and releases once per 
   w.tick(false); assert.equal(w.state.combat.beams.length,0); assert.equal(new Set(stops).size,2);
 });
 test('a bare hull burns after release; shield-only contact never ignites',()=>{
-  const w=world(); const a=w.target(40,-1.92), shielded=w.target(70,1.92,1000);
+  // Keep the shielded target outside the burning hull's 30-WU spread ring: this test isolates
+  // what the ray itself does to a shield, not what a fire the player started spreads to.
+  const w=world(); const a=w.target(40,-1.92), shielded=w.target(200,1.92,1000);
   for(let i=0;i<10;i++)w.tick();
   w.tick(false);
   const burn=()=>w.state.combat.entities[String(a.id)]?.statuses?.status_burning;
