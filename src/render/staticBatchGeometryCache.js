@@ -41,6 +41,32 @@ export function ensureStaticBatchGeometryBounds(geometry) {
   if (typeof geometry?.computeBoundingBox === 'function') geometry.computeBoundingBox();
   if (record) record.boundsComputed = true;
 }
+/**
+ * Keep the bound on *idle* rebuilds, not on keys a live drawable still holds.
+ *
+ * A cached batch is leased by every object that draws it (`retainStaticBatchGeometryForObject`).
+ * Evicting a leased record cannot free its buffers — the mesh still owns them — so it only drops
+ * the content key. The next identical compose then clones, transforms and merges the same bytes
+ * again and uploads a second copy while the first is still drawn. An Adventure capture measured
+ * 435 admissions / 387 evictions with only 91 hits; the pressure window was the sector cook.
+ * Evicting only unreferenced records frees exactly the memory the cache owns while a live
+ * composition keeps its keys, so a recompose is a hit instead of another merge.
+ */
+function trimUnreferenced(limit) {
+  if (cache.size <= limit) return;
+  let unreferenced = 0;
+  for (const record of cache.values()) if (record.refs === 0) unreferenced++;
+  if (unreferenced <= limit) return;
+  let excess = unreferenced - limit;
+  for (const [key, record] of cache) {
+    if (record.refs !== 0) continue;
+    cache.delete(key);
+    stats.evictions++;
+    retire(record);
+    if (--excess <= 0) return;
+  }
+}
+
 export function rememberStaticBatchGeometry(key, geometry, limit = DEFAULT_LIMIT) {
   if (!key || !geometry) return geometry;
   const existing = cache.get(key);
@@ -59,17 +85,11 @@ export function rememberStaticBatchGeometry(key, geometry, limit = DEFAULT_LIMIT
     record = { geometry, refs: 0, residentCount: 0, disposed: false };
     records.set(geometry, record);
   }
-  // Claim the new cache key before evicting an older key that may alias this same geometry.
+  // Claim the new cache key before trimming an older key that may alias this same geometry.
   record.residentCount++;
-  while (cache.size >= Math.max(1, limit)) {
-    const oldest = cache.keys().next().value;
-    const old = cache.get(oldest);
-    cache.delete(oldest);
-    stats.evictions++;
-    retire(old);
-  }
   (geometry.userData || (geometry.userData = {})).spacefaceSharedAsset = true;
   cache.set(key, record);
+  trimUnreferenced(Math.max(1, limit));
   return geometry;
 }
 export function retainStaticBatchGeometry(geometry) {

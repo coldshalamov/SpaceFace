@@ -291,6 +291,7 @@ import {
   releaseParkedFlightStockTextures,
   clearFoundryFlightBoundaries,
   clearStaleFlightStockReserve,
+  hasMenuWarmFlightStock,
   disposeRejectedFoundryFlightBoundary,
   paletteWarmSubjectsForRecord,
   buildPlacePropRootSteps,
@@ -23570,8 +23571,12 @@ export const render = {
     }, 'swarm:arenaEntered'));
     onBus('mode:changed', ({ mode } = {}) => {
       if (mode === 'menu') {
-        clearFoundryFlightBoundaries(this.renderer, state);
-        // The title's stock died with the reserve above; the next title offers a fresh warm.
+        // ADV-SMOOTH-1: the menu's own stock pool is the title's preload for the Swarm door.
+        // Keep it across a return to the menu (it is hidden, unclaimed and already paid for);
+        // only a run-built arena pool is freed here. The stale-reserve check still drops it if
+        // the sector, context or renderer changed underneath it.
+        if (!hasMenuWarmFlightStock(this.renderer)) clearFoundryFlightBoundaries(this.renderer, state);
+        // A fresh title offer still runs; it reconciles against whatever stock survived.
         this._titleSwarmWarm = null;
         if (state.render?.titleSwarmWarm) state.render.titleSwarmWarm.cleared = true;
         this._syncFoundrySet();
@@ -25667,9 +25672,14 @@ export const render = {
     if (!scene || !state) return;
     if (!survivalRunHoldsArena(state) || state.run?.arenaId !== FOUNDRY_ARENA_ID) discardTitleAttractFoundrySet();
     // LOAD-2: New Game and Continue never inherit the title's Swarm stock. A Swarm launch
-    // keeps it (the cook reconciles it against the run's own round); anything else frees it.
+    // keeps it (the cook reconciles it against the run's own round).
     if (!survivalRunHoldsArena(state) || state.run?.ruleset !== SWARM_RULESET) {
-      this._cancelTitleSwarmWarm({ discard: true, reason: 'other-launch' });
+      // ADV-SMOOTH-1: an Adventure launch cannot use the Foundry stock, but it must not throw
+      // away the session's paid-for menu warm either. The reserve parks scope-neutral and the
+      // next Swarm launch in its own scope adopts it instead of rebuilding 41 bodies behind
+      // its veil (measured 8.4 s to control after an Adventure session). Stop the title's
+      // slicing; keep what it already prepared.
+      this._cancelTitleSwarmWarm({ discard: false, reason: 'other-launch' });
     } else if (this._menuSwarmSceneWarm?.building === true) {
       // A scene/rock warm still decoding when the veil takes the screen would ride into the
       // cook as extra hidden roots and pending admissions; its finished programs are already

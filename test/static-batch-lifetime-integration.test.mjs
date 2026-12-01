@@ -95,11 +95,14 @@ test('real composed source, template and cloned instances survive cache eviction
   assert.equal(disposals, 0, 'second instance still holds the geometry');
   owners.disposeDetachedObject(second.root);
   second.releaseFlightTemplate();
+  assert.equal(disposals, 0, 'the cache still owns the now-idle geometry for the next identical compose');
+  // A newer idle admission trims the oldest idle record; its last borrower is what frees it.
+  rememberStaticBatchGeometry('idle-next', new THREE.BoxGeometry(), 1);
   assert.equal(disposals, 1, 'the last lease retires the evicted geometry exactly once');
   clearStaticBatchGeometryCacheForTests();
 });
 
-test('bounded eviction waits for the last actual renderer borrower', () => {
+test('a leased batch keeps its key under pressure and its buffers free once idle', () => {
   clearStaticBatchGeometryCacheForTests();
   const geometry = new THREE.BoxGeometry();
   let disposals = 0;
@@ -109,13 +112,21 @@ test('bounded eviction waits for the last actual renderer borrower', () => {
   assert.equal(retainStaticBatchGeometryForObject(mesh), true);
   assert.equal(takeCachedStaticBatchGeometry('first'), geometry);
   for (let i = 0; i < 48; i++) rememberStaticBatchGeometry(`other-${i}`, new THREE.BoxGeometry());
-  assert.equal(takeCachedStaticBatchGeometry('first'), null);
+  // A leased record cannot be freed by dropping its key, and the drop makes the next identical
+  // compose build a second copy. The bound therefore counts idle rebuilds, not live keys.
+  assert.equal(takeCachedStaticBatchGeometry('first'), geometry,
+    'the key a live borrower still uses survives cache pressure');
   assert.equal(disposals, 0);
+  for (let i = 0; i < 49; i++) rememberStaticBatchGeometry(`more-${i}`, new THREE.BoxGeometry());
+  assert.equal(takeCachedStaticBatchGeometry('first'), geometry, 'still leased, so still never evicted');
   disposeObjectNode(mesh);
-  assert.equal(disposals, 1);
-  disposeObjectNode(mesh);
-  assert.equal(disposals, 1);
+  assert.equal(disposals, 0, 'the cache keeps a now-idle geometry for the next identical compose');
   assert.equal(releaseStaticBatchGeometryForObject(mesh), false);
+  rememberStaticBatchGeometry('pressure', new THREE.BoxGeometry());
+  assert.equal(takeCachedStaticBatchGeometry('first'), null, 'an idle record is evicted under key pressure');
+  assert.equal(disposals, 1, 'the eviction is what frees the last borrower');
+  disposeObjectNode(mesh);
+  assert.equal(disposals, 1, 'double teardown never disposes twice');
   clearStaticBatchGeometryCacheForTests();
 });
 

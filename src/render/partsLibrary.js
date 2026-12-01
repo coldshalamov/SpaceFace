@@ -12668,9 +12668,41 @@ export function clearFoundryFlightBoundaries(renderer, state = authoredRuntimeSt
   return true;
 }
 
+/**
+ * ADV-SMOOTH-1: a menu-built stock pool owns no run. It is a hidden preload, not a live roster,
+ * so a different run's scope (an Adventure launch) must not free it: the launch cannot claim it
+ * (the scope check in takeFoundryFlightBoundary still refuses) and it is exactly what the next
+ * Swarm launch adopts. Dropping it there made the post-Adventure menu -> Swarm launch rebuild
+ * all 41 bodies behind the veil (measured 8.4 s). Context, scene, renderer and residency
+ * generation changes still invalidate it; only a live run's own pool is freed on run end.
+ */
+export function menuWarmReserveParked(reserve, renderer, scene, state = null) {
+  if (!reserve || reserve.menuWarm !== true) return false;
+  if (reserve.scene !== scene) return false;
+  if (state && reserve.state !== state) return false;
+  if (state && reserve.context !== state.contextRestoreSeq) return false;
+  if (reserve.generation !== currentResidencyContextGeneration()) return false;
+  if (renderer && reserve.gl !== renderer.getContext?.()) return false;
+  if (state?.render?.contextRecovery?.pending === true) return false;
+  if (renderer?.getContext?.()?.isContextLost?.() === true) return false;
+  // Idle stock is per physical home. A real sector move away from the pool's own sector drops it.
+  const sectorId = state?.world?.currentSectorId;
+  if (sectorId != null && reserve.sectorId != null && reserve.sectorId !== sectorId) return false;
+  return true;
+}
+
+/** True while the renderer holds a menu-built (scope-neutral) Foundry stock pool. */
+export function hasMenuWarmFlightStock(renderer) {
+  return foundryInstanceReserves.get(renderer)?.menuWarm === true;
+}
+
 export function clearStaleFlightStockReserve(renderer, scene, state) {
   const reserve = foundryInstanceReserves.get(renderer);
-  if (reserve && !foundryReserveIsCurrent(reserve, renderer, scene, state)) {
+  if (!reserve) return;
+  // Check the park rule first: foundryReserveIsCurrent writes a refusal receipt, and a parked
+  // menu warm is not a refused reserve — it is waiting for its own scope's launch.
+  if (menuWarmReserveParked(reserve, renderer, scene, state)) return;
+  if (!foundryReserveIsCurrent(reserve, renderer, scene, state)) {
     clearFoundryFlightBoundaries(renderer, state);
   }
 }

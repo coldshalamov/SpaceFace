@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BoxGeometry } from 'three';
+import { BoxGeometry, Mesh, MeshBasicMaterial } from 'three';
 
 import {
   clearStaticBatchGeometryCacheForTests,
   ensureStaticBatchGeometryBounds,
+  releaseStaticBatchGeometryForObject,
   rememberStaticBatchGeometry,
+  retainStaticBatchGeometryForObject,
   staticBatchGeometryCacheKey,
   staticBatchGeometryCacheSize,
   takeCachedStaticBatchGeometry,
@@ -35,6 +37,22 @@ test('same urls and part matrices share one immutable marked geometry', () => {
   assert.equal(takeCachedStaticBatchGeometry('missing'), null);
   clearStaticBatchGeometryCacheForTests();
   geometry.dispose();
+});
+
+test('a batch a live mesh still draws keeps its key under cache pressure', () => {
+  clearStaticBatchGeometryCacheForTests();
+  const geometry = new BoxGeometry();
+  rememberStaticBatchGeometry('drawn-live', geometry);
+  const mesh = new Mesh(geometry, new MeshBasicMaterial());
+  assert.equal(retainStaticBatchGeometryForObject(mesh), true);
+  for (let i = 0; i < 96; i++) rememberStaticBatchGeometry(`idle-${i}`, new BoxGeometry());
+  // Evicting a leased record cannot free its buffers: the mesh still owns them. It only loses
+  // the content key, so the next identical compose merges and uploads a second copy. Keep it.
+  assert.equal(takeCachedStaticBatchGeometry('drawn-live'), geometry,
+    'a live batch hit never forces a duplicate merge+upload');
+  assert.equal(staticBatchGeometryCacheSize(), 49, 'the bound still caps idle rebuilds at 48');
+  releaseStaticBatchGeometryForObject(mesh);
+  clearStaticBatchGeometryCacheForTests();
 });
 
 test('shared batch bounds are recomputed once, including when source bounds exist', () => {
