@@ -37,3 +37,12 @@ mule, pelican, ranger, saucer, warden and wasp (`assets/ui/renders/hulls/`). The
 
 ## Don'ts
 - No hull that is just "the same with +10% stats".
+
+## Input from RED-TESTS-2 (2026-12-01)
+Read `.devshots/director/marathon/RED-TESTS-2.REPORT.md` → "The open reds, by cause" #1. Today's ship-ladder rebalance
+left the tow law and its content doors inconsistent:
+- doors require a tonnage the roster cannot reach (240 t);
+- a Warden out-tows a Colossus.
+
+Resolve it as part of this plan's identity table. The mass classes and the Line's mass law decide who tows whom, and
+every tow-gated door must be reachable by at least one buyable hull.
