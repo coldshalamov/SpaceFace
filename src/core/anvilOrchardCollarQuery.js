@@ -242,7 +242,7 @@ export function prepareOrchardNativeObservation(owner, lane, sourceRecord = null
   // The ordinary owner keeps disabled projectile allocations for reuse. They remain in
   // native inventory and must remain disabled; an arbitrary extra body is never omitted.
   const pooled = [];
-  for (const bucket of sourceRecord ? [] : owner._ghostProjectilePool.values()) for (const entry of bucket) {
+  for (const bucket of sourceRecord ? [] : owner._retiredBodyPool.values()) for (const entry of bucket) {
     const body = entry.body, handle = value(body, 'handle');
     if (handles.has(handle)) fail('pooled_body_identity');
     handles.add(handle);
