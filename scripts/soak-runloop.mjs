@@ -190,6 +190,11 @@ async function sample(step) {
       renderInfo: window.SF?.perf?.renderInfo?.getSummary?.(120) || null,
       renderAnomalies: window.SF?.perf?.renderInfo?.anomalies?.slice?.(-12) || null,
       openingCookLedger: Array.isArray(R.openingCookLedger) ? R.openingCookLedger.slice(-80) : null,
+      titleSwarmWarm: R.titleSwarmWarm || null,
+      titleFlightReserve: R.titleFlightReserve ? {
+        target: R.titleFlightReserve.target ?? null, staged: R.titleFlightReserve.staged ?? null,
+        missing: R.titleFlightReserve.missing ?? null, retained: R.titleFlightReserve.retained ?? null,
+      } : null,
       openingEffectWarm: R.openingEffectWarm || null,
       openingPreSubmit: R.openingSubmissionPreSubmitValidation || null,
       pendingPipelineAdmissions: typeof R.pendingPipelineAdmissions === 'function' ? R.pendingPipelineAdmissions() : null,
