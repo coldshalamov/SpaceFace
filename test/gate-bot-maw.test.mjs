@@ -49,4 +49,9 @@ test('the pilot pre-latches a Detonator and throws it into the open Maw mouth', 
   assert.equal(throwing.verbPress, 'KeyF');
   assert.equal(throwing.verb, 'throw');
   assert.deepEqual(throwing.aim, { x: 369, z: 0 });
+
+  const releasing = bot.decide(snapshotFor({ attached: true, mouth, throwWindowOpen: true }));
+  assert.equal(releasing.verbPress, undefined);
+  assert.equal(releasing.keys.has('KeyF'), false);
+  assert.equal(releasing.verb, 'throw-release-wait');
 });

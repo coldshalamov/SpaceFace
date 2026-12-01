@@ -463,6 +463,20 @@ export class PilotBot {
 
     if (attached) {
       const payload = visibleBody(snapshot, snapshot.hud.tetherTargetId);
+      if (this.ropePhase === 'throwing') {
+        if (snapshot.tick - this.ropePhaseTick < 24) {
+          const aim = payload?.pos ? { x: payload.pos.x, z: payload.pos.z } : null;
+          return {
+            hold: false,
+            aim,
+            verb: 'throw-release-wait',
+            line: `letting ${payload ? entityName(payload) : 'the line payload'} fly`,
+          };
+        }
+        this.ropePhase = 'idle';
+        this.ropePayloadId = null;
+        this.nextRopeTick = snapshot.tick + 45;
+      }
       if (this.ropePhase !== 'winding' && this.ropePhase !== 'ready') {
         this.ropePhase = 'winding';
         this.ropePayloadId = snapshot.hud.tetherTargetId;
