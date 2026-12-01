@@ -132,11 +132,16 @@ function beginAndReachActive(harness) {
   return harness.state.run;
 }
 
-test('survivalWave ticks immediately before survivalRun so a clear advances the same tick', () => {
+test('survivalWave ticks before survivalRun so a clear advances the same tick', () => {
   const wave = PRODUCTION_UPDATE_ORDER.indexOf('survivalWave');
   const run = PRODUCTION_UPDATE_ORDER.indexOf('survivalRun');
   assert.ok(wave >= 0, 'survivalWave is in the production update order');
-  assert.equal(run, wave + 1);
+  // C01-05 put the course-twist observer between them and SWARM-BOSSES-1 puts the champion
+  // trick owner after the phase machine. Neither writes the run phase, so the contract that
+  // matters is order, not strict adjacency: the wave settles first and survivalRun reads it.
+  assert.ok(run > wave, `survivalRun (${run}) must tick after survivalWave (${wave})`);
+  assert.ok(run < PRODUCTION_UPDATE_ORDER.indexOf('swarmJuiceHud'),
+    'survivalRun settles the phase before any HUD reads it');
 });
 
 test('the eight authored gate ids all resolve to distinct unit bearings', () => {
