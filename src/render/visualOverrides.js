@@ -581,10 +581,14 @@ function resolvingMarkerFor(entity, targetLengthX = null) {
   marker.name = 'AuthoredResolvingMarker';
   // The unit octahedron draws 2x its scale per axis — the authored-fit basis sizes the same
   // proportions the 3.4r default claims, so a pending silhouette sits at committed size
-  // instead of swelling past the body it covers for.
-  const x = Number.isFinite(targetLengthX) && targetLengthX > 0
+  // instead of swelling past the body it covers for. A LANDMARK-class body must not inflate that
+  // basis into a scene-dominating block: FRAME-QA-4 caught the Candle Fleet's 100 wu target drawn
+  // as a giant pale-blue octahedron beside the berth. The marker is a loading token, not art; cap
+  // its drawn length so a pending 100-340 wu place reads as a small glint, never as a rock.
+  const requested = Number.isFinite(targetLengthX) && targetLengthX > 0
     ? targetLengthX
     : Math.max(4, Number.isFinite(entity && entity.radius) ? entity.radius : 6) * 3.4;
+  const x = Math.min(requested, 20);
   marker.scale.set(x * 0.5, x * (0.3 / 3.4), x * 0.25);
   marker.userData.spacefaceSharedAsset = true;
   marker.userData.authoredResolvingMarker = true;
