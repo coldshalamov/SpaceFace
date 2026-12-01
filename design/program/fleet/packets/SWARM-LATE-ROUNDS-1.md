@@ -1,63 +1,62 @@
-# SWARM-LATE-ROUNDS-1 — rounds 11 to 30 composed, with real bosses at 15, 25 and 30
+# SWARM-LATE-ROUNDS-1 — rounds 11 to 29 each deliver what their name promises
 
-Seat: DeepSeek. Swarm is winnable at round 30 (`design/overhaul/01_THE_GAME.md` §2). Today the course is authored to
-round 10 (build map Chunk C item 6). The design (`design/overhaul/04_SWARM.md` §2, which outranks the build map) is:
-a boss with a trick at rounds 5, 15 and 25; at rounds 10 and 20 the room changes and the Bench opens. Tonight's show
-plays rounds 1-5 only, so rounds 1-10 must not change by one byte.
+Seat: DeepSeek. Swarm is winnable at round 30 (`design/overhaul/01_THE_GAME.md` §2).
 
-## The lead's design (implement this; draft only the words)
-- **Every round is a composed encounter (ruling R19).** A small cast of kinds whose abilities interact; the mix is
-  what the player reads and answers with the verbs. Never "more of the same ship". Use the existing bestiary
-  (`src/data/enemies.js`, `design/program/finish/bible/BESTIARY.md`): every kind has one job, one tell and one best
-  answer.
-- **The arc:**
-  - **10 and 20:** keep the design: the room changes and the Bench opens. Round 10 is not touched; build round 20 on
-    whatever round 10 does.
-  - **11-13:** two-kind mixes that force the rope (a shield-bearer in front of gunners; a tug that ropes you while
-    rammers line up).
-  - **14:** a breather before the boss: a fodder crowd plus rocks, the screen-clear round (moment M25).
-  - **16-19:** three-kind mixes plus room hazards live (crushers, doors, conveyors).
-  - **21-24:** elites with affixes.
-  - **26-29:** the hardest mixes; round 28 brings back the round-5 Iron Maw with plate armour that the Line can shed
-    into throwable bodies (moment M27).
-- **Bosses.** Each boss is beaten by the physics path faster than by guns:
-  - **15 — Mirrorjaw Foreman** (`mirrorjaw_foreman`). His shields reflect your shots back, forward only. The answer:
-    swing behind him on the Line, or throw rocks, which do not reflect.
-  - **25 — Forge Regent** (`forge_regent`). He pours molten slag lanes. The answer: lure him over his own slag, and the
-    crown cracks when he overheats. His slag pools stay as hazards for the rest of the run.
-  - **30 — "The Management":** the Foreman and the Regent together. The reflect plus slag combination is the puzzle.
-    Winning ends the run as a WIN screen with the run's best moment.
-- **Words:** each round gets a name and one line in Madame Kiln's voice. Copy the register of rounds 1-10 in
-  `src/data/swarmCourse.js` (amber, dry, a little cruel, at most 10 words). Mark every new line `// DRAFT copy` so the
-  lead rewrites them.
+All thirty rounds already exist by name in `src/data/swarmCourse.js` (`courseRound(n, name, line, twist)`).
+`design/game/12_SWARM_THE_PIT.md` §"The Course" says what each round IS. Build map Chunk C item 6 says the casts behind
+rounds 11-30 were never composed to match.
+
+Tonight's show plays rounds 1-5 only, so rounds 1-9 must not change by one byte. The bosses (rounds 10, 15, 20, 25, 30)
+belong to SWARM-BOSSES-1, which runs beside you. Do not touch boss rounds.
+
+## The rule (doc 12)
+"A name is a promise about what the round IS; more of the same enemy is never the twist."
 
 ## Do
-1. **Before any change**, write a golden test that serialises the composed roster, timings and words of rounds 1-10 for
-   the default seeds of every arena. It must stay byte-identical after your change.
-2. Author rounds 11-30 in the course owner (`src/data/swarmCourse.js` and its siblings), reusing the wave and recipe
-   machinery. No parallel system.
-3. Boss behaviour: reuse what `enemies.js` and the capital-boss encounter (`src/data/encounters/capital-boss.js`)
-   already give these kinds. Add only the missing piece each boss needs to be beaten by its physics answer, and give
-   each piece a sim test:
-   - Foreman: reflection forward only;
-   - Regent: slag pools that persist, and the overheat crack;
-   - Maw: plates become throwable bodies.
-4. **Tests:**
-   - the golden for 1-10;
-   - each boss's answer works in a sim test (for example, a thrown rock damages the Foreman, and a shot reflects);
+1. **Golden first.** Before any change, write a test that serialises the composed roster, timings and words of rounds
+   1-9 for the default seed of every arena. It must stay byte-identical after your change.
+2. **Audit every non-boss round 11-29** (11-14, 16-19, 21-24, 26-29). For each, write a receipt table row with:
+   - its name;
+   - what doc 12 says it is;
+   - the cast and twist the code actually composes. Read the recipe and wave machinery: `swarmCourse.js`,
+     `swarmCourseCast.js`, `survivalWaves.js` and the twist handlers;
+   - **delivers / partly / no**;
+   - what is missing.
+
+   Prove each claim with the headless sim for that round (`simulateCrucibleSwarm` in
+   `scripts/lib/bench/crucibleBench.mjs`, or the start-at-round path), and print the cast that actually spawns.
+3. **Make every "partly" or "no" round deliver its name**, with the existing machinery and no parallel system. Examples
+   from doc 12:
+   - **12 Delivery** — enemies arrive ON the freight; cut the container loose before it stops.
+   - **13 Lights Out** — the arena dims; Ghosts; only your lamps and the lane lights.
+   - **16 Rush Hour** — both lanes, double traffic, a full pack.
+   - **18 Highway Robbery** — Reavers steal Scrap and run for the gates; kill one and it all falls out.
+   - **19 The Law** — Lawmen and Cutters box you in, and stop for the lane lights.
+   - **22 Chain Gang** — every enemy is tethered to another.
+   - **24 Everything Must Go** — prices halved, enemies doubled, ninety seconds.
+   - **27 Tailgate** — a heavy rides the freight and can only be hit from the lane.
+   - **28 Black Friday** — every drop type and every enemy type at once.
+   - **29 Quiet** — forty seconds of nothing, then all gates open together.
+
+   Every enemy kind keeps its one job, its tell and its best answer (doc 12 cast table; ruling R19).
+4. **Each twist gets a sim test.** Add the round's name test too: with its name hidden, the round's printed cast and
+   twist identify it uniquely.
+5. **Checks:**
+   - the golden for rounds 1-9;
    - `node scripts/check-swarm-causality.mjs --waves=3 --seconds=30`;
-   - a headless sim of rounds 11-30 at the default seed reports enemies alive per second against the frame budget the
-     gate uses.
-5. **One lock turn:** `--start-round=15` and `--start-round=25` captures (`probe-owner-baseline.mjs`). Write the frames
+   - a headless run of rounds 11-29 at the default seed that reports enemies alive per second. Flag any second over the
+     gate's frame budget.
+6. **One lock turn:** `node scripts/fleet/game-lock.mjs run -- node scripts/probe-owner-baseline.mjs --capture=swarm
+   --start-round=12 --rounds=2 --max-min=5 --out=.devshots/director/marathon/swarm-late-rounds-1/r12`. Write the frames
    out; the lead looks.
 
 ## Checks
-- `npm run check:sim`: sha256 unchanged (Adventure must not move).
+- `npm run check:sim`: the sha256 stays unchanged (Adventure must not move).
 - `npm run check:src-syntax`.
-- Receipt: `.devshots/director/marathon/SWARM-LATE-ROUNDS-1.RECEIPT.md`, containing the round table and all DRAFT
-  lines in one list.
+- Receipt: `.devshots/director/marathon/SWARM-LATE-ROUNDS-1.RECEIPT.md`, containing the audit table before and after.
 
 ## Rules
-- Shared checkout; commit by exact paths; never stash, reset, amend or rebase.
-- Do not touch rounds 1-10, the launch path, or SHIP-TRIAD data.
+- Shared checkout: commit by exact paths; never stash, reset, amend or rebase.
+- Do not touch rounds 1-9, boss rounds, the launch path, or SHIP-TRIAD data.
+- Keep the existing round names and lines; they are the lead's.
 - Never write the word "demo".
