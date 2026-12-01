@@ -50,6 +50,7 @@ function sessionRows(evaluation) {
     if (leg.onboarding?.startBeat || leg.onboarding?.endBeat) {
       facts.push(`tutorial ${leg.onboarding.startBeat || '—'} → ${leg.onboarding.endBeat || '—'}${leg.onboarding.finished ? ' (finished)' : ''}`);
     }
+    if (leg.openingSkip) facts.push('opening swing left for Helios');
     if (leg.deaths?.length) facts.push(`${leg.deaths.length} death(s)`);
     if (leg.error) facts.push(`error: ${String(leg.error).split('\n')[0].slice(0, 120)}`);
     if (leg.endReason) facts.push(leg.endReason.replace(/-/g, ' '));

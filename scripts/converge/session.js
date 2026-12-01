@@ -273,6 +273,11 @@ function stationName(state, stationId) {
   return entity?.name || entity?.data?.name || entity?.data?.stationName || null;
 }
 
+function heliosStation(state) {
+  return (state?.entityList || []).find((body) => body?.type === 'station' && body.alive !== false
+    && (body.data?.stationId === 'station_helios' || /helios/i.test(body.data?.name || body.name || ''))) || null;
+}
+
 /**
  * What the opening rail asks for right now, or null to let the ordinary pilot fly.
  * Only reads the public waypoint, the rescue cast and the dock range.
@@ -283,6 +288,14 @@ function adventureDirective({ state, snapshot, pilot, ctrl, simTime, dockInRange
   const rock = rescueIds(state).rock;
   const derelict = rescueIds(state).derelict;
   const wp = state?.nav?.waypoint;
+
+  // A pilot who cannot finish the opening swing can fly to Helios and dock; the rail credits
+  // an early berth. Keep this explicit so the report can say the swing was left.
+  if (ctrl?.skipToBerth) {
+    const helios = heliosStation(state);
+    if (dockInRange === 'station_helios' && helios) return { kind: 'dock' };
+    if (helios?.pos) return { kind: 'travel', point: helios.pos, label: 'Helios Station' };
+  }
 
   // The tutorial's tether lesson: the loose rock is the payload, the derelict is the target.
   const openingLesson = /loose rock|latch/i.test(`${wp?.label || ''} ${state?.onboarding?.beatAction || ''}`)
@@ -328,7 +341,7 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
     offs = observe(rt, leg);
     const pilot = createPilot({ persona, seed });
     input = createCardInput(rt);
-    const ctrl = { lastLatch: -Infinity, lastThrow: -Infinity, throwTries: 0, dockTryAt: -Infinity };
+    const ctrl = { lastLatch: -Infinity, lastThrow: -Infinity, throwTries: 0, dockTryAt: -Infinity, swingStallSince: null, skipToBerth: false };
     const stepMs = [];
     const flightStepMs = [];
     let maxAtSim = null;
@@ -347,6 +360,19 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
       }
       const simNow = stateNow.simTime;
       const snapshot = createVisibleSnapshot(stateNow);
+      if (mode === 'adventure' && !ctrl.skipToBerth) {
+        const ob = stateNow.onboarding;
+        const lineNow = heldLine(stateNow);
+        if (ob?.active && !ob.finished && ob.currentBeat === 0 && !lineNow) {
+          if (ctrl.swingStallSince == null) ctrl.swingStallSince = simNow;
+          else if (simNow - ctrl.swingStallSince > 35) {
+            ctrl.skipToBerth = true;
+            leg.openingSkip = true;
+          }
+        } else {
+          ctrl.swingStallSince = null;
+        }
+      }
       const directive = mode === 'adventure'
         ? adventureDirective({
           state: stateNow, snapshot, pilot, ctrl, simTime: simNow, dockInRange: leg.dockInRange,
@@ -420,6 +446,11 @@ async function runLeg({ mode, seed, persona, capSimSeconds, wallDeadline, log })
           input.tapRightMouse(stateNow);
           ctrl.lastThrow = simNow;
           ctrl.throwTries += 1;
+        } else if (!ready && sinceLatch > 20 && simNow - ctrl.lastThrow > 5) {
+          // A line held with no release window for twenty seconds is a stuck drill, not a
+          // player choice: cut it and let the route try the approach again.
+          input.tapRightMouse(stateNow);
+          ctrl.lastThrow = simNow;
         }
       }
 
