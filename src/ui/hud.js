@@ -3799,11 +3799,13 @@ export function createHud(ctx, alerts) {
       opacity:.7; transform-origin:0 50%; pointer-events:none; }
     .sf-tell {
       position:absolute; left:0; top:0; display:none; align-items:center; gap:6px;
-      max-width:min(58vw, 300px); padding:3px 6px;
-      border:1px solid rgb(240 229 207 / .18); border-radius:3px;
-      background:rgb(9 12 20 / .92);
+      max-width:min(58vw, 300px); padding:4px 9px;
+      border:1px solid var(--dp-fin-border, rgb(214 232 240 / .16)); border-radius:5px;
+      background:var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(14 18 26 / .92), rgb(8 11 18 / .94)));
+      box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
       color:var(--k-text-live); font-family:var(--k-text);
       font-size:var(--k-fs-data); line-height:1.2; white-space:nowrap;
+      text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
       will-change:transform, opacity; opacity:0;
     }
     .sf-tell.is-on { display:inline-flex; opacity:1; }
@@ -7474,7 +7476,13 @@ export function createHud(ctx, alerts) {
       setText(mtActionText, keyed ? keyed.text : actionLine);
       setText(mtActionKey, keyed ? keyed.key : '');
       setHidden(mtActionKey, !keyed);
-      setText(mtReadings, readings.join('\n'));
+      // When the compass bearing dial (sf-mt-dial) is visible, omit the redundant leading
+      // octant arrow from the compact reading line (at 14 px, ↙ reads like a checkmark on an
+      // active step). The full `mtObj` line keeps the bearing glyph for non-dial surfaces.
+      const compactReadings = bearingDeg != null
+        ? readings.map((line, idx) => (idx === 0 ? line.replace(/^[↑↗→↘↓↙←↖•]\s*/, '') : line))
+        : readings;
+      setText(mtReadings, compactReadings.join('\n'));
       setText(mtDetailsText, [actFull, objective, showCaption ? mtTime.textContent : ''].filter(Boolean).join('\n\n'));
       setDisplay(missionTracker, true);
     }

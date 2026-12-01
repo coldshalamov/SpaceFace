@@ -40,7 +40,8 @@ test('journeyActForBeat maps each act boundary and rejects past-the-spine', () =
 });
 
 test('the act line is one stable heading and the beat label stays actionable', () => {
-  assert.equal(journeyActLabel(journeyActForBeat(2)), 'ACT II - THE CINDER BOARD');
+  assert.equal(journeyActLabel(journeyActForBeat(2)), 'ACT II · THE CINDER BOARD',
+    'objective and act headings separate act number and title with a middle dot');
   assert.equal(journeyActTrackletLabelSafe(), true);
   assert.equal(journeyActLabel(null), '');
   assert.equal(storyBeatTitle(STORY_BEATS[2]), 'First Blood');
@@ -52,10 +53,10 @@ function journeyActTrackletLabelSafe() {
   for (const act of JOURNEY_ACTS) {
     const label = journeyActTrackerLabel(act);
     assert.ok(label.length <= 30, `${label} fits the 290px nowrap tracker`);
-    assert.ok(label.startsWith(`ACT ${act.num} - `), 'the tracker keeps the act identity');
+    assert.ok(label.startsWith(`ACT ${act.num} · `), 'the tracker uses a middle dot between act number and title');
   }
-  assert.equal(journeyActTrackerLabel(journeyActForBeat(4)), 'ACT III - THREE DOORS',
-    'the long canon title keeps a short tracker form');
+  assert.equal(journeyActTrackerLabel(journeyActForBeat(4)), 'ACT III · THREE DOORS',
+    'the long canon title keeps a short tracker form with a middle dot');
   return true;
 }
 
@@ -75,7 +76,7 @@ test('the Journal keeps a persistent act strip beside a tracked job, and drops i
   const live = { story: { beatIndex: 5, flags: {} } };
   const strip = journalJourneyActStrip(live);
   assert.ok(strip, 'the act is a Journal surface, not only a recommendation');
-  assert.equal(strip.label, 'ACT III - THREE DOORS, ONE ADMINISTRATOR');
+  assert.equal(strip.label, 'ACT III · THREE DOORS, ONE ADMINISTRATOR');
   assert.match(strip.goal, /Pick a side/);
   assert.equal(journalJourneyActStrip({ story: { beatIndex: 7, flags: { endgame: true } } }), null,
     'the strip is suppressed once the book closes');
@@ -138,13 +139,13 @@ test('the Journal B2 what-next follows the same ordered steps as the tracker', (
 test('the HUD tracker paints the act as its own line above the objective', () => {
   const state = { story: { beatIndex: 2, flags: {} } };
   const story = flightDestinationSurface(state, { owner: 'story' });
-  assert.equal(story.actLine, 'ACT II - THE CINDER BOARD');
+  assert.equal(story.actLine, 'ACT II · THE CINDER BOARD');
   assert.equal(story.show, true);
   const navigation = flightDestinationSurface(state, {
     owner: 'navigation',
     waypoint: { reason: 'Recover the marked sample', label: '47-A Recovery Site' },
   });
-  assert.equal(navigation.actLine, 'ACT II - THE CINDER BOARD');
+  assert.equal(navigation.actLine, 'ACT II · THE CINDER BOARD');
   assert.match(navigation.line, /^Recover the marked sample/,
     'the beat-specific reason owns the objective line');
   const ended = flightDestinationSurface(
@@ -373,7 +374,7 @@ test('Act I announces once on a fresh save while journeyActs stays the durable r
   const h = freshMissionHarness();
   const actOne = h.popups.find((p) => p && p.id === 'act:I');
   assert.ok(actOne, 'the first act has a feed receipt on a fresh save');
-  assert.match(actOne.text, /ACT I - FIRST SHIFT/, 'Adventure words demo pass');
+  assert.match(actOne.text, /ACT I · FIRST SHIFT/, 'objective and act headings use a middle dot instead of a hyphen');
   assert.notEqual(actOne.persist, true, 'the act line is transient; journeyActs is the durable surface');
   assert.equal(h.state.story.journeyActs.current, 'I', 'the act state is the durable destination');
   assert.deepEqual(h.state.story.journeyActs.seen, ['I']);
@@ -389,7 +390,7 @@ test('Act I announces once on a fresh save while journeyActs stays the durable r
   assert.equal(h.state.story.beatIndex, 6);
   const actFour = h.popups.find((p) => p && p.id === 'act:IV');
   assert.ok(actFour, 'the act turn emits a transient act:<n> line');
-  assert.match(actFour.text, /ACT IV - THE DEEP REACH/);
+  assert.match(actFour.text, /ACT IV · THE DEEP REACH/);
   assert.equal(h.state.story.journeyActs.current, 'IV');
   assert.deepEqual(h.state.story.journeyActs.seen, ['I', 'II', 'III', 'IV']);
 });

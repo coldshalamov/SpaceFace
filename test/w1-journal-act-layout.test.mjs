@@ -35,7 +35,7 @@ test('the Journal renders the act beside a tracked job and suppresses it after t
     const strip = page.locator('[data-journey-act="true"]');
     assert.ok(await strip.count() > 0, 'the act strip is a persistent Journal surface');
     assert.match(await page.locator('.sf-mlog-story-line').innerText(), /ACT III/);
-    assert.match(await strip.first().innerText(), /ACT III - THREE DOORS, ONE ADMINISTRATOR/);
+    assert.match(await strip.first().innerText(), /ACT III · THREE DOORS, ONE ADMINISTRATOR/);
     assert.match(await strip.last().innerText(), /Pick a side/);
 
     await page.evaluate(() => {

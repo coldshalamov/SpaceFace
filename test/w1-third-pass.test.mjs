@@ -89,7 +89,7 @@ test('the flight tracker shows the act beside a waypoint in mode flight', () => 
     waypoint: state.nav.waypoint,
   });
   assert.equal(dest.show, true);
-  assert.equal(dest.actLine, 'ACT II - THE CINDER BOARD');
+  assert.equal(dest.actLine, 'ACT II · THE CINDER BOARD');
   assert.match(dest.line, /Recover the marked sample/);
 });
 

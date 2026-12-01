@@ -77,16 +77,16 @@ export function journeyActStoryClosed(story) {
     || story.endgameChoice != null || story.endgameResolved === true;
 }
 
-/** The one-line act heading used by every durable surface: `ACT II - THE CINDER BOARD`. */
+/** The one-line act heading used by every durable surface: `ACT II · THE CINDER BOARD`. */
 export function journeyActLabel(act) {
   if (!act) return '';
-  return `ACT ${act.num} - ${String(act.title).toUpperCase()}`;
+  return `ACT ${act.num} · ${String(act.title).toUpperCase()}`;
 }
 
 /** The short heading the 290px nowrap flight tracker can show without clipping. */
 export function journeyActTrackerLabel(act) {
   if (!act) return '';
-  return `ACT ${act.num} - ${String(act.trackerTitle || act.title).toUpperCase()}`;
+  return `ACT ${act.num} · ${String(act.trackerTitle || act.title).toUpperCase()}`;
 }
 
 /**

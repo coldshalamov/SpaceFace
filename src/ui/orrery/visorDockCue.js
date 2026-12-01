@@ -7,7 +7,7 @@ export function createVisorDockCue(root) {
   const leader = svg('path', { class: 'sf-visor-dock-guide__leader' });
   const approach = svg('path', { class: 'sf-visor-dock-guide__course' });
   const ticks = svg('path', { class: 'sf-visor-dock-guide__ticks' });
-  const pin = svg('circle', { r: 4.4, class: 'sf-visor-dock-guide__pin' });
+  const pin = svg('polygon', { points: '0,-5 5,0 0,5 -5,0', class: 'sf-visor-dock-guide__pin' });
   overlay.append(approach, ticks, leader, pin);
   overlay.style.display = 'none';
   root.appendChild(overlay);
@@ -52,8 +52,7 @@ export function createVisorDockCue(root) {
     const edgeX = tx > x ? tx : tx + box.width;
     const elbowX = edgeX + (edgeX > x ? -1 : 1) * Math.min(15, Math.abs(edgeX - x) * .25);
     leader.setAttribute('d', `M${x} ${y}L${Math.round(elbowX)} ${ty}H${edgeX}`);
-    pin.setAttribute('cx', x);
-    pin.setAttribute('cy', y);
+    pin.setAttribute('transform', `translate(${x} ${y})`);
     const from = projectWorld(player.pos, shipScreen);
     const dx = from ? from.x - x : 0;
     const dy = from ? from.y - y : 0;

@@ -172,10 +172,10 @@ ${S} #hud .sf-news-ticker { font-family:var(--dp-face-read, "Instrument Sans", s
 }
 ${S} #hud .sf-target:not([hidden]):not(:empty),
 ${S} #hud #sf-sector-law:not([hidden]):not(:empty) {
-  background:linear-gradient(180deg, rgb(16 20 28 / .90), rgb(11 14 20 / .90)) !important;
-  border:1px solid rgb(236 230 216 / .13) !important;
-  border-radius:4px !important;
-  box-shadow:inset 0 1px 0 rgb(255 255 255 / .06), 0 12px 28px -8px rgb(0 0 0 / .72) !important;
+  background:var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .90), rgb(7 13 20 / .93))) !important;
+  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15)) !important;
+  border-radius:6px !important;
+  box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35)) !important;
   padding:10px 12px !important;
   font-family:var(--dp-face-read, "Instrument Sans", sans-serif);
   letter-spacing:.015em;
@@ -246,7 +246,7 @@ ${S} #hud .sf-target__threat {
   font-size:12px !important; font-weight:600 !important; letter-spacing:.05em !important;
 }
 ${S} #hud .sf-target__rangerow { gap:8px !important; align-items:center !important; margin-top:1px !important; }
-${S} #hud .sf-target__rangebar { height:3px !important; border-radius:1.5px !important; background:rgb(236 230 216 / .16) !important; }
+${S} #hud .sf-target__rangebar { height:4px !important; border-radius:2px !important; background:var(--dp-fin-well-bg, rgb(255 255 255 / .08)) !important; box-shadow:var(--dp-fin-well, inset 0 1px 2px rgb(0 0 0 / .5), 0 1px 0 rgb(255 255 255 / .07)) !important; }
 ${S} #hud .sf-target__dist {
   font-family:var(--dp-face-read, "Instrument Sans", sans-serif) !important;
   font-size:12px !important; font-weight:600 !important; font-variant-numeric:tabular-nums !important;
@@ -290,13 +290,14 @@ ${S} #hud .sf-target__more {
 }
 ${S} #hud #sf-ml2 .ml2-pill {
   padding:4px 10px !important;
-  border-radius:4px !important;
-  border:1px solid rgb(236 230 216 / .13) !important;
-  background:linear-gradient(180deg, rgb(16 20 28 / .90), rgb(11 14 20 / .90)) !important;
-  box-shadow:inset 0 1px 0 rgb(255 255 255 / .05), 0 6px 16px -4px rgb(0 0 0 / .65) !important;
+  border-radius:5px !important;
+  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15)) !important;
+  background:var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .90), rgb(7 13 20 / .93))) !important;
+  box-shadow:var(--dp-fin-plate) !important;
   font:500 12px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif) !important;
   letter-spacing:.04em !important;
   color:var(--dp-ink, #e8e2d4) !important;
+  text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
 ${S} #hud #sf-ml2 .ml2-pill .ml2-fill {
   width:64px !important;

@@ -53,6 +53,8 @@ export const ORRERY_CSS = `
   --dp-fin-edge:rgb(0 0 0 / .45);
   --dp-fin-hair:rgb(255 255 255 / .07);
   --dp-fin-hair-hi:rgb(255 255 255 / .16);
+  --dp-fin-border:rgb(214 232 240 / .15);
+  --dp-fin-plate-bg:linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92));
   --dp-fin-bevel:0 0 0 1px var(--dp-fin-edge), inset 0 1px 0 var(--dp-fin-hair);
   --dp-fin-lift:0 8px 24px rgb(0 0 0 / .35);
   --dp-fin-plate:var(--dp-fin-bevel), var(--dp-fin-lift);

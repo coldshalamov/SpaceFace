@@ -16,19 +16,16 @@ const CSS = `
   text-shadow:0 1px 2px rgb(3 8 12 / .72);
 }
 .orr-cluster--visor::before {
-  content:""; position:absolute; inset:-28px -30px -18px -26px; z-index:-1;
-  /* One soft glass seat under the whole instrument: the vitals, the speed dial and the power row.
-     FRAME-QA-4: over sunlit Helios tiles the un-backed white HUD lost contrast. This is a graded
-     plate whose own edges dissolve (mask + radial falloff), never a flat box; the left third is
-     darkest because that is where the type sits, and the key row gets a little extra floor. */
+  content:""; position:absolute; inset:-16px -18px -14px -16px; z-index:-1;
+  /* Raised glass cluster plate: one hairline border, 1 px inner top highlight, 1 px dark outer
+     bevel and static lift shadow from --dp-fin-plate (no backdrop-filter, >=4.5:1 over bright
+     Helios stations). Keeps the rounded cluster silhouette with even weight around dial and rail. */
   background:
-    linear-gradient(180deg, rgb(5 12 19 / .18) 0%, rgb(5 12 19 / .34) 58%, rgb(4 10 17 / .56) 100%),
-    linear-gradient(90deg, rgb(5 12 19 / .64) 0%, rgb(5 12 19 / .44) 52%, rgb(5 12 19 / .18) 82%, transparent 100%),
-    radial-gradient(ellipse 84% 74% at 44% 56%, rgb(4 10 17 / .46), rgb(4 10 17 / .22) 68%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 98% 104% at 42% 58%, #000 0 54%, rgb(0 0 0 / .62) 76%, transparent 100%);
-  mask-image: radial-gradient(ellipse 98% 104% at 42% 58%, #000 0 54%, rgb(0 0 0 / .62) 76%, transparent 100%);
-  border-radius:22px;
-  box-shadow:inset 0 1px 0 rgb(196 228 238 / .055);
+    var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))),
+    var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92)));
+  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
+  border-radius:18px;
+  box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
 }
 .orr-cluster--visor > svg { display:none; }
 .orr-visor__readouts {
@@ -336,6 +333,7 @@ const CSS = `
 }
 @media (max-width:1200px) {
   .orr-cluster.orr-cluster--visor { --visor-dial-scale:.49; --visor-readout-height:102px; width:54vw; }
+  .orr-cluster--visor::before { inset:-12px -12px -10px -10px; border-radius:14px; }
   .orr-visor__vitals { gap:5px; }
   .orr-visor__vitals--systems { gap:12px; background-size:1px 56px; }
   .orr-visor__portrait { height:82px; margin-top:6px; grid-template-rows:56px auto; }
@@ -352,6 +350,7 @@ const CSS = `
 }
 @media (max-width:760px) {
   .orr-cluster.orr-cluster--visor { --visor-dial-scale:.43; width:calc(100vw - 36px); }
+  .orr-cluster--visor::before { inset:-10px -10px -8px -10px; border-radius:14px; }
   .orr-visor__readouts { grid-template-columns:calc(var(--visor-dial-size) + 10px) 1fr .9fr; }
   .orr-visor__portrait { display:none; }
 }

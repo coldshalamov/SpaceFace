@@ -212,7 +212,7 @@ test('four persistent receipts cannot starve an ordinary line, and a repeated lo
     system._reconcileJourneyAct();
     system._reconcileJourneyAct();
     assert.match(liveText(feed), /Ordinary line survives/, 'the ordinary line survives repeated loads');
-    assert.doesNotMatch(liveText(feed), /ACT III - THREE DOORS/, 'an announced act is not republished on load');
+    assert.doesNotMatch(liveText(feed), /ACT III · THREE DOORS/, 'an announced act is not republished on load');
   } finally {
     comms.destroy();
     dom.restore();

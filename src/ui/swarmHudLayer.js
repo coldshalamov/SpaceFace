@@ -664,8 +664,9 @@ export const SWARM_HUD_LAYER_CSS = `
   left: 0;
   right: 0;
   height: 6px;
-  background: rgb(7 9 13 / .86);
-  border-bottom: 1px solid rgb(232 226 212 / .14);
+  background: rgb(7 9 13 / .88);
+  border-bottom: 1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
+  box-shadow: var(--dp-fin-well, inset 0 1px 2px rgb(0 0 0 / .5), 0 1px 0 rgb(255 255 255 / .07));
   overflow: hidden;
 }
 .sf-swhud__xp-fill {
@@ -717,10 +718,13 @@ export const SWARM_HUD_LAYER_CSS = `
   display: inline-flex;
   align-items: baseline;
   gap: 5px;
-  padding: 2px 10px 2px 7px;
+  padding: 3px 10px 3px 8px;
+  border: 1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
   border-left: 2px solid var(--fh-hazard, #ff6a2b);
-  background: linear-gradient(90deg, rgb(8 10 14 / .78) 0%, rgb(8 10 14 / .42) 74%, transparent 100%);
-  text-shadow: 0 1px 3px rgb(4 6 9 / .92);
+  border-radius: 5px;
+  background: var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92)));
+  box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
+  text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
 .sf-swhud__lv-k {
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
@@ -758,16 +762,19 @@ export const SWARM_HUD_LAYER_CSS = `
 
 .sf-swhud__picks {
   margin-left: auto;
-  padding: 2px 8px 2px 10px;
+  padding: 3px 9px 3px 10px;
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 600;
   font-size: 12px;
   line-height: 1.25;
   letter-spacing: .03em;
   color: var(--dp-ink-dim, #b7b4a6);
+  border: 1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
   border-right: 2px solid var(--dp-lamp, #f2b950);
-  background: linear-gradient(270deg, rgb(8 10 14 / .78) 0%, rgb(8 10 14 / .44) 76%, transparent 100%);
-  text-shadow: 0 1px 3px rgb(4 6 9 / .92);
+  border-radius: 5px;
+  background: var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92)));
+  box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
+  text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
   white-space: nowrap;
 }
 .sf-swhud__picks[hidden] { display: none; }
@@ -848,19 +855,21 @@ export const SWARM_HUD_LAYER_CSS = `
   max-width: min(520px, 62vw);
 }
 
-/* Ordinary Round Plate — open machined Foundry header, feathered dark scrim, zero app-card chrome */
+/* Ordinary Round Plate — raised glass Foundry header with shared --dp-fin-plate bevel + lift */
 .sf-swhud__round {
   display: inline-flex;
   align-items: center;
   gap: 16px;
-  padding: 5px 22px 6px;
-  background: linear-gradient(90deg, transparent 0%, rgb(8 10 14 / .80) 14%, rgb(8 10 14 / .80) 86%, transparent 100%);
-  border-top: 1px solid rgb(232 226 212 / .18);
-  text-shadow: 0 1px 4px rgb(4 6 9 / .92);
+  padding: 6px 20px 7px;
+  background: var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92)));
+  border: 1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
+  border-radius: 6px;
+  box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
+  text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
 .sf-swhud__round[hidden] { display: none; }
 .sf-swhud__round[data-mode="between"] {
-  border-top-color: color-mix(in srgb, var(--dp-lamp, #f2b950) 55%, transparent);
+  border-top: 2px solid color-mix(in srgb, var(--dp-lamp, #f2b950) 78%, transparent);
 }
 .sf-swhud__round-id {
   display: flex;
@@ -927,17 +936,17 @@ export const SWARM_HUD_LAYER_CSS = `
 /* Boss Machine-Plate — lit Foundry steel plate with heavy 12 px segmented armor bar */
 .sf-swhud__boss {
   width: min(420px, 56vw);
-  padding: 6px 14px 8px;
+  padding: 7px 14px 9px;
   display: flex;
   flex-direction: column;
   gap: 5px;
-  background: linear-gradient(180deg, rgb(22 18 16 / .92) 0%, rgb(11 10 12 / .92) 100%);
+  background: var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), linear-gradient(180deg, rgb(22 18 18 / .92) 0%, rgb(11 11 15 / .94) 100%);
+  border: 1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
   border-top: 2px solid var(--dp-danger, #ff5038);
   border-bottom: 1px solid rgb(255 110 82 / .34);
-  border-left: 1px solid rgb(232 226 212 / .14);
-  border-right: 1px solid rgb(232 226 212 / .14);
-  box-shadow: 0 4px 16px rgb(0 0 0 / .45);
-  text-shadow: 0 1px 3px rgb(4 6 9 / .92);
+  border-radius: 6px;
+  box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
+  text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
 .sf-swhud__boss[hidden] { display: none; }
 .sf-swhud__boss-head {
@@ -985,8 +994,10 @@ export const SWARM_HUD_LAYER_CSS = `
 .sf-swhud__boss-bar {
   position: relative;
   height: 12px;
-  background: rgb(6 7 10 / .94);
-  border: 1px solid rgb(232 226 212 / .22);
+  border-radius: 2px;
+  background: var(--dp-fin-well-bg, rgb(255 255 255 / .08));
+  border: 1px solid rgb(232 226 212 / .18);
+  box-shadow: var(--dp-fin-well, inset 0 1px 2px rgb(0 0 0 / .5), 0 1px 0 rgb(255 255 255 / .07));
   padding: 1px;
   overflow: hidden;
 }
@@ -1001,11 +1012,11 @@ export const SWARM_HUD_LAYER_CSS = `
 .sf-swhud__boss-burn {
   background: #ffd98c;
   opacity: .55;
-  transition: transform .42s ease-out;
+  transition: transform .40s var(--dp-ease-out, ease-out);
 }
 .sf-swhud__boss-fill {
-  background: linear-gradient(180deg, #ff7a58 0%, var(--dp-danger, #ff5038) 38%, #a61e16 100%);
-  transition: transform .12s linear;
+  background: var(--dp-fin-lit, linear-gradient(180deg, rgb(255 255 255 / .30), rgb(255 255 255 / 0) 55%, rgb(0 0 0 / .16))), linear-gradient(180deg, #ff7a58 0%, var(--dp-danger, #ff5038) 38%, #a61e16 100%);
+  transition: transform 180ms var(--dp-ease-out, ease-out);
 }
 .sf-swhud__boss-segs {
   position: absolute;
@@ -1030,9 +1041,12 @@ export const SWARM_HUD_LAYER_CSS = `
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  padding: 2px 16px 3px;
-  background: linear-gradient(90deg, transparent 0%, rgb(8 10 14 / .74) 16%, rgb(8 10 14 / .74) 84%, transparent 100%);
-  text-shadow: 0 1px 3px rgb(4 6 9 / .92);
+  padding: 3px 14px 4px;
+  border: 1px solid var(--dp-fin-border, rgb(214 232 240 / .14));
+  border-radius: 5px;
+  background: var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .84), rgb(7 13 20 / .88)));
+  box-shadow: var(--dp-fin-bevel, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07)), 0 4px 14px rgb(0 0 0 / .30);
+  text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
 .sf-swhud__chain[hidden] { display: none; }
 .sf-swhud__chain-row {
@@ -1086,8 +1100,10 @@ export const SWARM_HUD_LAYER_CSS = `
 .sf-swhud__chain-line[hidden] { display: none; }
 .sf-swhud__chain-track {
   width: 112px;
-  height: 3px;
-  background: rgb(232 226 212 / .18);
+  height: 4px;
+  border-radius: 1px;
+  background: var(--dp-fin-well-bg, rgb(255 255 255 / .08));
+  box-shadow: var(--dp-fin-well, inset 0 1px 2px rgb(0 0 0 / .5), 0 1px 0 rgb(255 255 255 / .07));
   overflow: hidden;
 }
 .sf-swhud__chain-fill {
@@ -1111,10 +1127,13 @@ export const SWARM_HUD_LAYER_CSS = `
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
-  padding: 4px 8px 5px 18px;
+  padding: 5px 10px 6px 14px;
+  border: 1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
   border-right: 2px solid var(--fh-hazard, #ff6a2b);
-  background: linear-gradient(270deg, rgb(8 10 14 / .78) 0%, rgb(8 10 14 / .44) 74%, transparent 100%);
-  text-shadow: 0 1px 4px rgb(4 6 9 / .92);
+  border-radius: 6px;
+  background: var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92)));
+  box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
+  text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
 .sf-swhud__scrap-row {
   display: inline-flex;

@@ -42,16 +42,17 @@ ${S} #hud .sf-radar-wrap--chart { --sf-kit-radar-rim:0px; width:var(--visor-char
 ${S} #hud .sf-radar-wrap--chart .sf-radar {
   display:block; width:100% !important; height:clamp(164px, 14.6vw, 232px) !important; max-width:none; max-height:none;
   border:0; border-radius:0; background:none; box-shadow:none; cursor:pointer;
-  overflow:visible; transition:filter 150ms ease;
+  overflow:visible;
 }
 ${S} #hud .sf-radar-wrap--chart .sf-radar::before,
 ${S} #hud .sf-radar-wrap--chart .sf-radar > :not(.sf-flight-chart) { display:none !important; }
 ${S} #hud .sf-radar-wrap--chart .sf-radar .sf-flight-chart {
   display:block; position:relative; inset:auto; width:100% !important; height:100% !important; border:0; border-radius:0; clip-path:none !important; transform:none;
+  filter:drop-shadow(0 8px 20px rgb(0 0 0 / .42));
   animation:sf-visor-chart-in 170ms ease-out both;
 }
 @keyframes sf-visor-chart-in { from { opacity:.62; } to { opacity:1; } }
-${S} #hud .sf-radar-wrap--chart .sf-radar:hover { filter:brightness(1.08); }
+${S} #hud .sf-radar-wrap--chart .sf-radar:hover { opacity:.98; }
 ${S} #hud .sf-radar-wrap--chart .sf-radar:focus-visible { outline:2px solid var(--visor-ice); outline-offset:3px; }
 ${S} #hud .sf-radar-wrap--chart .sf-radar-objective-key {
   clip-path:inset(50%); height:1px; width:1px; position:absolute; overflow:hidden; margin:0;
@@ -61,30 +62,36 @@ ${S} #hud .sf-radar-wrap--chart .sf-radar-objective-key[data-mode="legend"] { di
    edge, a clear 9px below the bezel, so nothing touches the frame. */
 .sf-flight-chart__footer { display:flex; width:100%; justify-content:flex-end; align-items:center; gap:6px; margin-top:9px; }
 .sf-flight-chart__footer[hidden], .sf-flight-chart[hidden] { display:none !important; }
-.sf-flight-chart__footer::before { content:""; height:1px; flex:1 1 12px; margin-right:4px; background:var(--visor-rule); opacity:.55; }
+.sf-flight-chart__footer::before { content:""; height:1px; flex:1 1 12px; margin-right:4px; background:var(--dp-fin-border, rgb(214 232 240 / .18)); }
 .sf-flight-chart__open, .sf-flight-chart__range {
-  display:inline-flex; align-items:center; gap:6px; min-height:26px; padding:3px 9px;
-  border:1px solid rgb(188 222 234 / .38); border-radius:3px;
-  background:rgb(7 17 26 / .84); color:var(--visor-copy); cursor:pointer; pointer-events:auto;
+  display:inline-flex; align-items:center; gap:6px; min-height:28px; padding:3px 10px 4px;
+  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15)); border-radius:5px;
+  background:var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92)));
+  box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
+  color:var(--visor-copy); cursor:pointer; pointer-events:auto;
   font:560 12px/1.15 var(--visor-font); white-space:nowrap; text-transform:none; letter-spacing:.01em;
-  text-shadow:0 1px 2px rgb(3 8 12 / .85);
+  text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
+  transition:border-color 140ms ease, color 140ms ease;
 }
 .sf-flight-chart__open:hover, .sf-flight-chart__range:hover {
-  border-color:var(--visor-ice); color:var(--visor-ice); background:rgb(12 28 40 / .92);
+  border-color:var(--visor-ice); color:var(--visor-ice);
 }
-.sf-flight-chart__open:focus-visible, .sf-flight-chart__range:focus-visible { outline:2px solid var(--visor-ice); outline-offset:2px; border-radius:3px; }
+.sf-flight-chart__open:focus-visible, .sf-flight-chart__range:focus-visible { outline:2px solid var(--visor-ice); outline-offset:2px; border-radius:5px; }
 .sf-flight-chart__open kbd {
-  min-width:20px; text-align:center;
-  padding:1px 5px; border:1px solid rgb(211 232 235 / .56); border-radius:3px;
-  background:rgb(16 34 46 / .86); color:#f2f8fa;
-  font:700 12px/1.1 var(--visor-font);
+  min-width:22px; text-align:center; box-sizing:border-box;
+  padding:0 5px; border:1px solid rgb(230 239 240 / .62); border-radius:4px;
+  background:var(--dp-fin-key-face, linear-gradient(180deg, rgb(255 255 255 / .17), rgb(255 255 255 / .05))), rgb(8 18 26 / .76);
+  box-shadow:var(--dp-fin-key, inset 0 1px 0 rgb(255 255 255 / .3), inset 0 -1px 0 rgb(0 0 0 / .4), 0 2px 0 rgb(0 0 0 / .55));
+  color:#f2f8fa;
+  font:670 12px/1.26 var(--visor-font);
 }
 .sf-flight-chart__sep { display:none; }
 .sf-flight-chart__range {
   color:#d8eef4;
 }
 .sf-flight-chart__range[aria-pressed="true"] {
-  border-color:var(--visor-ice); color:var(--visor-ice); background:rgb(18 48 64 / .90);
+  border-color:var(--visor-ice); color:var(--visor-ice);
+  background:var(--dp-fin-sheen), linear-gradient(180deg, rgb(18 46 60 / .92), rgb(11 28 40 / .94));
 }
 
 ${S} #hud .sf-ft.sf-ft--world-receipt, ${S} .sf-woi[data-visor-anchor="1"] {
@@ -109,8 +116,8 @@ ${S} #hud .sf-ft--world-receipt .sf-ft-mark {
   transform-origin:0 center; transform:rotate(var(--stem-angle,0rad)); background:var(--visor-edge);
 }
 ${S} #hud .sf-ft--world-receipt .sf-ft-mark::after {
-  content:""; position:absolute; right:-3px; top:50%; transform:translateY(-50%);
-  width:6px; height:6px; border-radius:50%; border:1px solid var(--visor-edge); background:#132531;
+  content:""; position:absolute; right:-3px; top:50%; transform:translateY(-50%) rotate(45deg);
+  width:6px; height:6px; border-radius:1px; border:1px solid #07121a; background:var(--visor-edge);
 }
 ${S} #hud .sf-ft--world-receipt .sf-ft-mark svg { display:none; }
 ${S} .sf-woi[data-visor-anchor="1"] :is(.sf-woi__name,.sf-woi__meta,.sf-woi__hint) {
@@ -146,16 +153,20 @@ ${S} #hud .sf-rightdock:has(.sf-radar-wrap--chart) .race-tape-actions button:ena
   color:var(--visor-ice); background:rgb(172 213 230 / .1);
 }
 
-/* A mission is a small ruled readout on the glass. Comms and cargo keep their own rows. */
+/* A mission is a raised glass readout on the shared finish. Comms and cargo keep their own rows. */
 ${S} #hud > .sf-leftcontext {
   border:0 !important; border-radius:0 !important; padding:0 !important; box-shadow:none !important;
   background:none !important; z-index:14; overflow:visible;
 }
 ${S} #hud > .sf-leftcontext > .sf-mission-tracker {
-  background:linear-gradient(90deg, var(--visor-ice) 31px, rgb(146 209 225 / .36) 31px, transparent) top left / 100% 1px no-repeat,
-    linear-gradient(90deg, rgb(146 209 225 / .65), transparent) bottom left / 100% 1px no-repeat,
-    linear-gradient(90deg, rgb(7 18 27 / .93) 12%, rgb(7 18 27 / .77) 76%, rgb(7 18 27 / .08)) !important;
-  padding-block:12px !important; padding-right:10px !important;
+  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15)) !important;
+  border-radius:6px !important;
+  background:
+    linear-gradient(90deg, var(--visor-ice) 34px, transparent 34px) top left / 100% 2px no-repeat,
+    var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))),
+    var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))) !important;
+  box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35)) !important;
+  padding-block:12px !important; padding-right:12px !important;
 }
 ${S} #hud > .sf-leftcontext > :not(.sf-mission-tracker) { background:linear-gradient(90deg,rgb(7 18 27 / .91),rgb(7 18 27 / .23)) !important; }
 ${S} #hud > .sf-leftcontext > .sf-commtape {
@@ -165,8 +176,11 @@ ${S} #hud .sf-commtape__news { padding-top:3px; min-width:0; max-width:min(360px
 /* The wire is a headline, not a watermark: a dark backing plate under the words so a bright
    station or sun behind the glass cannot swallow the grey type (contrast floor, STATION_STANDARD). */
 ${S} #hud .sf-commtape__news:not([hidden]) {
-  padding:5px 9px; background:linear-gradient(90deg,rgb(4 12 18 / .96),rgb(4 12 18 / .88) 82%,rgb(4 12 18 / .62)) !important;
-  border-left:2px solid var(--visor-ice); box-sizing:border-box;
+  padding:6px 10px;
+  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
+  border-left:2px solid var(--visor-ice); border-radius:5px;
+  background:var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .92), rgb(7 13 20 / .95))) !important;
+  box-shadow:var(--dp-fin-plate); box-sizing:border-box;
 }
 ${S} #hud .sf-news-ticker { display:block; overflow:hidden; color:#eaf6fa; background:none; padding:0; }
 ${S} #hud .sf-news-ticker__item {
@@ -198,6 +212,7 @@ ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-
   :root:not([data-sf-mobile-flight="1"]) ${S} .sf-mt-compact-readings {
     color:#bfdae2; font:400 14px/1.4 var(--visor-font); white-space:normal; overflow:hidden; overflow-wrap:anywhere;
     display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2;
+    font-variant-numeric:tabular-nums; text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
   }
   :root:not([data-sf-mobile-flight="1"]) ${S} .sf-mission-tracker:not(.sf-mt--caption-only):is(:not(.sf-mt--delivery),.sf-mt--has-caption) .sf-mt-details-button {
     display:grid; place-items:center; position:absolute; top:10px; right:9px; width:25px; height:25px;
@@ -216,8 +231,9 @@ ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-
   :root:not([data-sf-mobile-flight="1"]) ${S} .sf-mt-details-button:is(:hover,:focus-visible) { border-color:var(--visor-rule); }
   :root:not([data-sf-mobile-flight="1"]) ${S} .sf-mt-details:not([hidden]) {
     display:flex; flex-direction:column; position:absolute; z-index:2; inset:calc(100% + 8px) 0 auto;
-    padding:12px; max-height:40dvh; border:1px solid var(--visor-rule); border-top-color:var(--visor-ice);
-    background:var(--visor-glass); color:var(--visor-copy); font:400 15px/1.42 var(--visor-font);
+    padding:12px; max-height:40dvh; border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15)); border-top:2px solid var(--visor-ice); border-radius:6px;
+    background:var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .92), rgb(7 13 20 / .95)));
+    box-shadow:var(--dp-fin-plate); color:var(--visor-copy); font:400 15px/1.42 var(--visor-font);
   }
   :root:not([data-sf-mobile-flight="1"]) ${S} .sf-mt-details-close {
     align-self:end; margin-bottom:6px; padding:4px 7px; color:var(--visor-copy); background:none;
@@ -270,11 +286,12 @@ ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-band-hud__button {
     display:inline-flex !important; align-items:center; justify-content:center; gap:6px;
     height:30px; min-height:30px; max-height:30px; padding:0 10px !important; box-sizing:border-box;
-    border:1px solid rgb(188 222 234 / .48) !important; border-radius:2px !important;
-    background:var(--visor-glass) !important; color:var(--visor-copy) !important;
+    border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15)) !important; border-radius:5px !important;
+    background:var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))) !important;
+    color:var(--visor-copy) !important;
     font:560 12px/1 var(--visor-font) !important; font-variation-settings:normal !important;
     letter-spacing:.03em !important; text-transform:none !important; white-space:nowrap;
-    box-shadow:none !important; text-shadow:0 1px 2px rgb(3 8 12 / .85);
+    box-shadow:var(--dp-fin-plate) !important; text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
     cursor:pointer; pointer-events:auto;
   }
   /* The chip style above is !important; a chip its owner hid (the race tape's Recover / Restart /
@@ -298,10 +315,11 @@ ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-
     color:#b5ccd4 !important;
   }
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row :is(.fb-pill-key, .race-tape-view-key) {
-    display:inline-flex; align-items:center; justify-content:center;
-    padding:2px 5px; border:1px solid rgb(211 232 235 / .56); border-radius:3px;
-    background:rgb(16 34 46 / .86); color:var(--visor-ice);
-    font:700 12px/1 var(--visor-font); letter-spacing:0;
+    display:inline-flex; align-items:center; justify-content:center; min-width:22px; box-sizing:border-box;
+    padding:0 5px; border:1px solid rgb(230 239 240 / .62); border-radius:4px;
+    background:var(--dp-fin-key-face), rgb(8 18 26 / .76);
+    box-shadow:var(--dp-fin-key); color:#f2f8fa;
+    font:670 12px/1.26 var(--visor-font); letter-spacing:0;
   }
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row #sf-contact-hail .sf-contact-hail__panel {
     position:absolute; top:calc(100% + 6px); right:0; left:auto;
@@ -352,12 +370,21 @@ ${S} #hud > .sf-leftcontext > .sf-mission-tracker.sf-mt--delivery::after {
 .sf-mt-delivery b + span::before { content:""; display:block; flex:none; width:14px; height:17px; background:#ffcb63; mask:url("${PLACE_MARK}") center / contain no-repeat; }
 .sf-mt-delivery__step { display:flex; align-items:center; gap:11px; margin:3px 0 0 -24px; padding-top:7px; border-top:1px solid rgb(169 210 222 / .32); }
 .sf-mt-delivery__step::before { content:""; width:20px; height:17px; flex:none; border:1px solid var(--visor-rule); border-radius:3px; }
-${S} #hud > .sf-leftcontext > .sf-mission-tracker .sf-mt-title { color:var(--visor-ice); letter-spacing:.04em; font-weight:630; }
+${S} #hud > .sf-leftcontext > .sf-mission-tracker .sf-mt-title {
+  color:var(--visor-ice); font:600 12px/1.15 var(--dp-face-label, var(--visor-font));
+  letter-spacing:.06em; text-transform:uppercase; text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
+}
 ${S} #hud > .sf-leftcontext > .sf-mission-tracker :is(.sf-mt-obj,.sf-mt-compact-action) {
   color:var(--visor-copy) !important; font-size:clamp(13px, 1.12vw, 18px) !important; font-weight:650 !important;
   line-height:1.24 !important; letter-spacing:0 !important; word-spacing:normal !important;
+  text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
-${S} #hud > .sf-leftcontext > .sf-mission-tracker .sf-mt-dial__ring { fill:rgb(9 22 31 / .45); stroke:var(--visor-rule); }
+${S} #hud .sf-mt-compact-action .sf-mt-key {
+  min-width:22px; padding:0 5px; border:1px solid rgb(230 239 240 / .62); border-radius:4px;
+  background:var(--dp-fin-key-face), rgb(8 18 26 / .76); box-shadow:var(--dp-fin-key);
+  color:#f2f8fa; font:670 12px/1.26 var(--visor-font);
+}
+${S} #hud > .sf-leftcontext > .sf-mission-tracker .sf-mt-dial__ring { fill:rgb(4 10 16 / .68); stroke:rgb(214 232 240 / .30); }
 
 /* The deck owns choice routing, focus and expiry. The visor finish does not intercept any of them. */
 @media (min-width:1100px) and (min-height:580px) {
@@ -475,10 +502,20 @@ ${S} #hud .sf-field-pill {
   font-family:var(--dp-face-read,sans-serif); font-variation-settings:normal; letter-spacing:.055em;
 }
 ${S} :is(#alerts,#sf-stage-banner) .sf-alert:not(.sf-alert--dock) {
-  border:0 !important; border-block-start:1px solid var(--visor-rule) !important; border-radius:0 !important;
-  background:linear-gradient(90deg,transparent,rgb(8 21 31 / .9) 18%,rgb(8 21 31 / .9) 82%,transparent) !important;
-  color:var(--visor-copy); box-shadow:none !important;
+  --alert-accent:var(--visor-ice);
+  position:relative; overflow:hidden;
+  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15)) !important; border-radius:5px !important;
+  padding:6px 14px 6px 13px;
+  background:var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .90), rgb(7 13 20 / .94))) !important;
+  box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35)) !important;
+  color:var(--visor-copy); text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
+${S} :is(#alerts,#sf-stage-banner) .sf-alert:not(.sf-alert--dock)::before {
+  content:""; position:absolute; inset:0 auto 0 0; width:3px; pointer-events:none;
+  background:var(--alert-accent); transform-origin:center top;
+}
+${S} :is(#alerts,#sf-stage-banner) .sf-alert.sf-alert--warn:not(.sf-alert--dock) { --alert-accent:#f2b950; }
+${S} :is(#alerts,#sf-stage-banner) .sf-alert.sf-alert--danger:not(.sf-alert--dock) { --alert-accent:#ff624a; }
 ${S} .sf-alert.sf-alert--dock {
   --dock-cut:var(--visor-chip-cut);
   display:inline-flex; justify-content:center; align-items:center; isolation:isolate;
@@ -528,9 +565,11 @@ ${S} #hud #sf-ml2 .ml2-preview:not(.ml2-preview-verdict), ${S} #hud .sf-first-us
   ${S} #hud #sf-ml2 .ml2-visor-latch::before { inset:0; z-index:-1; background:rgb(204 228 236 / .82); clip-path:var(--visor-chip-rim); }
   ${S} #hud #sf-ml2 .ml2-visor-latch::after { inset:0; z-index:-2; background:linear-gradient(145deg,rgb(17 29 35 / .93),rgb(10 21 28 / .85)); }
   ${S} #hud #sf-ml2 .ml2-visor-latch kbd {
-    display:inline-grid; place-items:center; min-width:26px; min-height:22px; background:#d2ebf2; color:#12222d;
-    border-radius:3px; padding:2px 6px; margin-right:0;
-    font:700 clamp(13px,1.02vw,16px)/1 var(--visor-font); text-shadow:none; text-align:center;
+    display:inline-grid; place-items:center; min-width:24px; min-height:22px; box-sizing:border-box;
+    background:var(--dp-fin-key-face, linear-gradient(180deg, rgb(255 255 255 / .17), rgb(255 255 255 / .05))), rgb(10 22 31 / .86);
+    border:1px solid rgb(210 235 242 / .64); box-shadow:var(--dp-fin-key, inset 0 1px 0 rgb(255 255 255 / .3), inset 0 -1px 0 rgb(0 0 0 / .4), 0 2px 0 rgb(0 0 0 / .55));
+    color:#eef8fb; border-radius:4px; padding:0 5px; margin-right:0;
+    font:670 clamp(12px,1vw,15px)/1.2 var(--visor-font); text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)); text-align:center;
   }
   ${S} #hud #sf-ml2 .ml2-visor-latch .ml2-visor-verb { display:inline-block; text-transform:lowercase; }
   ${S} #hud #sf-ml2 .ml2-visor-latch .ml2-visor-verb::first-letter { text-transform:uppercase; }
@@ -541,12 +580,10 @@ ${S} #hud #sf-ml2 .ml2-preview:not(.ml2-preview-verdict), ${S} #hud .sf-first-us
     stroke:#c1e1ed; stroke-width:1.15; stroke-dasharray:none;
   }
   ${S} #sf-ml2 .ml2-preview-mark.ml2-visor-latch-pin i {
-    /* The prompt used to end on a 10 px ring that a 1536-wide capture read as a 1–2 px speck.
-       The pin is a real marker: a 16 px lamp ring with a lit centre and a dark halo, so a small
-       rock still has something to point at. */
-    inset:calc(50% - 8px); border:2px solid #eaf6fa; border-radius:50%; transform:none;
-    background:radial-gradient(circle, #eaf6fa 0 2px, #172631 2.5px 100%);
-    box-shadow:0 0 0 2px rgb(5 12 18 / .6), 0 0 10px rgb(212 235 243 / .45);
+    /* Ends on the target in a small filled diamond rather than a ring (no rings around anything). */
+    inset:calc(50% - 5px); border:1.5px solid #061018; border-radius:1px; transform:rotate(45deg);
+    background:#eaf6fa;
+    box-shadow:0 0 0 1px rgb(234 246 250 / .55), 0 1px 4px rgb(0 0 0 / .65);
   }
 }
 @media (min-width:1400px) and (min-height:680px) {
@@ -636,11 +673,22 @@ ${S} #sf-prompt-deck .sf-prompt__choice:active:not(:disabled) { background:rgb(2
 ${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled):is(:hover,:focus-visible,.is-highlight) b { border-color:#f2b950; background:#1a1a1d; color:#ffd98c; }
 ${S} #sf-prompt-deck .sf-prompt__choice:focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
 ${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled)::after { border-color:#ffd98c; }
-${S} .sf-alert.sf-alert--dock { border:1px solid #f2b950 !important; border-radius:8px !important; background:#141416 !important; color:#ffd98c; }
+${S} .sf-alert.sf-alert--dock {
+  border:1px solid rgb(242 185 80 / .58) !important; border-radius:8px !important;
+  background:var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), linear-gradient(180deg, rgb(20 24 31 / .93), rgb(11 15 21 / .95)) !important;
+  box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35)) !important;
+  color:#ffd98c;
+}
 ${S} .sf-alert.sf-alert--dock::before, ${S} .sf-alert.sf-alert--dock::after { content:none; display:none; }
 ${S} .sf-alert--dock .sf-alert__dock-chip { color:#ffd98c; }
-${S} .sf-alert--dock :is(.sf-alert__text, .sf-alert__dock-chip, .sf-alert__dock-verb) { text-shadow:none !important; }
-${S} .sf-alert__dock-chip kbd { background:#0c0c0d; color:#ffd98c; border:1px solid rgb(242 185 80 / .6); border-radius:4px; box-shadow:none; text-shadow:none; }
+${S} .sf-alert--dock :is(.sf-alert__text, .sf-alert__dock-chip, .sf-alert__dock-verb) { text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)) !important; }
+${S} .sf-alert__dock-chip kbd {
+  min-width:24px; min-height:22px; padding:0 5px; box-sizing:border-box;
+  background:var(--dp-fin-key-face, linear-gradient(180deg, rgb(255 255 255 / .17), rgb(255 255 255 / .05))), rgb(14 20 26 / .86);
+  color:#ffd98c; border:1px solid rgb(242 185 80 / .68); border-radius:4px;
+  box-shadow:var(--dp-fin-key, inset 0 1px 0 rgb(255 255 255 / .3), inset 0 -1px 0 rgb(0 0 0 / .4), 0 2px 0 rgb(0 0 0 / .55));
+  font:670 clamp(12px,1vw,15px)/1.26 var(--visor-font); text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
+}
 /* Shared arcade-industrial popup family over the flight visor: receipts, speaker card, confirm,
    why-tip, prompt card and comm backlog all wear the same top-lit dark-iron plate, 6px precision
    corners, crisp accent crown/rail and grounded elevation shadow (no glow blobs, no cut corners). */

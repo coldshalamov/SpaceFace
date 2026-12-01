@@ -144,25 +144,37 @@ function pointInsideChamfer(x, y, width, height, margin = 10, cut = chamferSize(
   return true;
 }
 
-// Pre-rendered tiny diagonal hatch pattern canvases (zero per-frame allocations).
-function createHatchPattern(ctx, doc, strokeColor, spacing = 7, lineWidth = 1.15) {
-  if (!doc || typeof doc.createElement !== 'function') return null;
-  const c = doc.createElement('canvas');
-  c.width = spacing;
-  c.height = spacing;
-  const hg = c.getContext('2d');
-  if (!hg) return null;
-  hg.strokeStyle = strokeColor;
-  hg.lineWidth = lineWidth;
-  hg.beginPath();
-  hg.moveTo(-1, spacing + 1);
-  hg.lineTo(spacing + 1, -1);
-  hg.moveTo(-1, 1);
-  hg.lineTo(1, -1);
-  hg.moveTo(spacing - 1, spacing + 1);
-  hg.lineTo(spacing + 1, spacing - 1);
-  hg.stroke();
-  return typeof ctx.createPattern === 'function' ? ctx.createPattern(c, 'repeat') : null;
+// Soft radial gradient disc with one thin crisp edge (replaces diagonal hatch fills).
+function drawSoftDisc(g, x, y, r, {
+  center,
+  mid = null,
+  edge,
+  stroke,
+  lineWidth = 1.0,
+} = {}) {
+  g.save();
+  g.beginPath();
+  g.arc(x, y, r, 0, TAU);
+  if (typeof g.createRadialGradient === 'function') {
+    const grad = g.createRadialGradient(x, y, 0, x, y, Math.max(1, r));
+    if (grad && typeof grad.addColorStop === 'function') {
+      grad.addColorStop(0, center);
+      if (mid) grad.addColorStop(0.65, mid);
+      grad.addColorStop(1, edge);
+      g.fillStyle = grad;
+    } else {
+      g.fillStyle = center;
+    }
+  } else {
+    g.fillStyle = center;
+  }
+  g.fill();
+  if (stroke) {
+    g.strokeStyle = stroke;
+    g.lineWidth = lineWidth;
+    g.stroke();
+  }
+  g.restore();
 }
 
 // Cluster-count labels ('2'..'99+') as pre-rendered glyph sprites, the way a game HUD keeps a
@@ -546,30 +558,39 @@ function drawHitRimFlash(ctx, cx, cy, width, height, hitAngle, intensity, layer,
 
 function drawFrameBezel(ctx, width, height, cut) {
   ctx.save();
-  // Crisp outer chamfer border
+  // Crisp 1 px dark outer bevel edge (matches --dp-fin-edge across HUD plates)
   defineChamferPath(ctx, width, height, 0.5, cut);
-  ctx.strokeStyle = 'rgba(182, 222, 236, 0.72)';
-  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.52)';
+  ctx.lineWidth = 1.6;
   ctx.stroke();
-  // Subtle inner machined hairline
-  defineChamferPath(ctx, width, height, 3.0, Math.max(4, cut - 1.5));
-  ctx.strokeStyle = 'rgba(130, 194, 216, 0.16)';
-  ctx.lineWidth = 0.85;
+  // Shared hairline glass border
+  defineChamferPath(ctx, width, height, 1.25, Math.max(4, cut - 0.5));
+  ctx.strokeStyle = 'rgba(214, 232, 240, 0.24)';
+  ctx.lineWidth = 1.0;
   ctx.stroke();
-  // Four bright corner accent bevels (matches visor blueprint corner language)
+  // 1 px inner top highlight along the upper glass lip (matches --dp-fin-hair)
   const c = cut;
-  const arm = 12;
-  ctx.strokeStyle = 'rgba(169, 237, 244, 0.85)';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.11)';
+  ctx.lineWidth = 1.0;
+  ctx.beginPath();
+  ctx.moveTo(2.0, c + 0.5);
+  ctx.lineTo(c + 0.5, 2.0);
+  ctx.lineTo(width - c - 0.5, 2.0);
+  ctx.lineTo(width - 2.0, c + 0.5);
+  ctx.stroke();
+  // Subtle machined corner accent bevels (same cut-corner silhouette, refined weight)
+  const arm = 10;
+  ctx.strokeStyle = 'rgba(169, 237, 244, 0.62)';
+  ctx.lineWidth = 1.25;
   ctx.beginPath();
   // Top-left chamfer
-  ctx.moveTo(0.8, c + arm); ctx.lineTo(0.8, c); ctx.lineTo(c, 0.8); ctx.lineTo(c + arm, 0.8);
+  ctx.moveTo(1.25, c + arm); ctx.lineTo(1.25, c); ctx.lineTo(c, 1.25); ctx.lineTo(c + arm, 1.25);
   // Top-right chamfer
-  ctx.moveTo(width - c - arm, 0.8); ctx.lineTo(width - c, 0.8); ctx.lineTo(width - 0.8, c); ctx.lineTo(width - 0.8, c + arm);
+  ctx.moveTo(width - c - arm, 1.25); ctx.lineTo(width - c, 1.25); ctx.lineTo(width - 1.25, c); ctx.lineTo(width - 1.25, c + arm);
   // Bottom-left chamfer
-  ctx.moveTo(0.8, height - c - arm); ctx.lineTo(0.8, height - c); ctx.lineTo(c, height - 0.8); ctx.lineTo(c + arm, height - 0.8);
+  ctx.moveTo(1.25, height - c - arm); ctx.lineTo(1.25, height - c); ctx.lineTo(c, height - 1.25); ctx.lineTo(c + arm, height - 1.25);
   // Bottom-right chamfer
-  ctx.moveTo(width - c - arm, height - 0.8); ctx.lineTo(width - c, height - 0.8); ctx.lineTo(width - 0.8, height - c); ctx.lineTo(width - 0.8, height - c - arm);
+  ctx.moveTo(width - c - arm, height - 1.25); ctx.lineTo(width - c, height - 1.25); ctx.lineTo(width - 1.25, height - c); ctx.lineTo(width - 1.25, height - c - arm);
   ctx.stroke();
   ctx.restore();
 }
@@ -660,10 +681,6 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
   const hoverTargets = [];
   const drawHalo = createHaloCache(doc, dpr);
   const drawCountGlyph = createCountGlyphCache(doc, dpr);
-
-  let dangerHatch = null;
-  let fieldHatch = null;
-  let nebulaHatch = null;
 
   let staticKey = '';
   let roomBaseKey = '';
@@ -813,76 +830,126 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
     const maxR = Math.hypot(width * 0.55, height * 0.55);
     const scopeR = Math.min(width, height) * 0.43;
 
-    // 1. Resize-only sensor well + crosshair + degree ticks + North mark (zero per-range gradients)
+    // 1. Resize-only sensor well + crosshair + fine dotted rings + N/E/S/W ticks (zero per-range gradients)
     if (wellCtx) {
       const g = wellCtx;
       g.clearRect(0, 0, width, height);
       g.save();
       defineChamferPath(g, width, height, 0.5, cut);
       g.clip();
+      // Warmed slightly toward the cluster's dark slate glass while staying unmistakably a map screen
       if (typeof g.createRadialGradient === 'function') {
         const well = g.createRadialGradient(cx, cy, 4, cx, cy, maxR);
         if (well && typeof well.addColorStop === 'function') {
-          well.addColorStop(0, 'rgba(11, 29, 42, 0.94)');
-          well.addColorStop(0.58, 'rgba(8, 21, 32, 0.96)');
-          well.addColorStop(1, 'rgba(5, 13, 21, 0.98)');
+          well.addColorStop(0, 'rgba(13, 25, 35, 0.94)');
+          well.addColorStop(0.58, 'rgba(9, 18, 26, 0.96)');
+          well.addColorStop(1, 'rgba(5, 11, 17, 0.98)');
           g.fillStyle = well;
         } else {
-          g.fillStyle = 'rgba(8, 21, 32, 0.96)';
+          g.fillStyle = 'rgba(9, 18, 26, 0.96)';
         }
       } else {
-        g.fillStyle = 'rgba(8, 21, 32, 0.96)';
+        g.fillStyle = 'rgba(9, 18, 26, 0.96)';
       }
       g.fillRect(0, 0, width, height);
 
+      // Subtle vertical glass sheen (matches --dp-fin-sheen on the other HUD plates)
+      if (typeof g.createLinearGradient === 'function') {
+        const sheen = g.createLinearGradient(0, 0, 0, height);
+        if (sheen && typeof sheen.addColorStop === 'function') {
+          sheen.addColorStop(0, 'rgba(255, 255, 255, 0.045)');
+          sheen.addColorStop(0.42, 'rgba(255, 255, 255, 0)');
+          sheen.addColorStop(1, 'rgba(0, 0, 0, 0.14)');
+          g.fillStyle = sheen;
+          g.fillRect(0, 0, width, height);
+        }
+      }
+
       const innerGap = 15;
-      g.strokeStyle = 'rgba(162, 208, 226, 0.08)';
+      const crossOuter = Math.max(innerGap + 6, scopeR - 6);
+      g.strokeStyle = 'rgba(168, 208, 224, 0.08)';
       g.lineWidth = 1;
       g.beginPath();
-      g.moveTo(cx, 6); g.lineTo(cx, cy - innerGap);
-      g.moveTo(cx, cy + innerGap); g.lineTo(cx, height - 6);
-      g.moveTo(6, cy); g.lineTo(cx - innerGap, cy);
-      g.moveTo(cx + innerGap, cy); g.lineTo(width - 6, cy);
+      g.moveTo(cx, cy - crossOuter); g.lineTo(cx, cy - innerGap);
+      g.moveTo(cx, cy + innerGap); g.lineTo(cx, cy + crossOuter);
+      g.moveTo(cx - crossOuter, cy); g.lineTo(cx - innerGap, cy);
+      g.moveTo(cx + innerGap, cy); g.lineTo(cx + crossOuter, cy);
       g.stroke();
 
-      g.strokeStyle = COLOR_REF_RING;
-      g.lineWidth = 1;
+      // Fine dotted scope rings (replaces flat solid 1 px circles)
+      g.save();
+      g.lineCap = 'round';
+      g.strokeStyle = 'rgba(192, 224, 236, 0.28)';
+      g.lineWidth = 1.0;
+      g.setLineDash([1.5, 4.5]);
       g.beginPath();
       g.arc(cx, cy, scopeR, 0, TAU);
       g.stroke();
 
-      g.strokeStyle = 'rgba(176, 218, 232, 0.22)';
-      g.lineWidth = 0.9;
+      g.strokeStyle = 'rgba(182, 218, 232, 0.17)';
+      g.lineWidth = 0.95;
+      g.setLineDash([1.2, 5.2]);
       g.beginPath();
-      for (let i = 0; i < 36; i += 1) {
-        const a = (TAU * i) / 36;
-        const major = i % 9 === 0;
-        const r0 = scopeR - (major ? 4.5 : 2.2);
-        const r1 = scopeR;
+      g.arc(cx, cy, scopeR * 0.5, 0, TAU);
+      g.stroke();
+      g.setLineDash([]);
+      g.restore();
+
+      // Crisp N/E/S/W cardinal ticks (inward on N/S so top/bottom frame stays clear) + 45 deg ticks
+      g.strokeStyle = 'rgba(214, 236, 244, 0.52)';
+      g.lineWidth = 1.25;
+      g.beginPath();
+      for (let i = 0; i < 4; i += 1) {
+        const a = (TAU * i) / 4;
+        const vertical = i === 1 || i === 3;
+        const r0 = scopeR - 5.5;
+        const r1 = vertical ? scopeR + 0.5 : scopeR + 2.0;
         g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
         g.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
       }
       g.stroke();
 
-      g.strokeStyle = 'rgba(170, 212, 228, 0.09)';
-      g.lineWidth = 0.85;
+      g.strokeStyle = 'rgba(176, 216, 232, 0.24)';
+      g.lineWidth = 0.9;
       g.beginPath();
-      g.arc(cx, cy, scopeR * 0.5, 0, TAU);
+      for (let i = 0; i < 4; i += 1) {
+        const a = (TAU * i) / 4 + Math.PI * 0.25;
+        const r0 = scopeR - 3.0;
+        const r1 = scopeR + 0.5;
+        g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+        g.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      }
       g.stroke();
 
       const northX = width * 0.5;
-      g.fillStyle = 'rgba(214, 236, 242, 0.76)';
+      g.fillStyle = 'rgba(220, 240, 246, 0.84)';
       g.font = canvasFont(650, 12, 'data');
       g.textAlign = 'center';
       g.textBaseline = 'top';
-      g.fillText('N', northX, 5);
-      g.strokeStyle = 'rgba(169, 237, 244, 0.65)';
+      g.fillText('N', northX, 4);
+      g.strokeStyle = 'rgba(169, 237, 244, 0.68)';
       g.lineWidth = 1.1;
       g.beginPath();
-      g.moveTo(northX - 3, 21);
-      g.lineTo(northX, 17.5);
-      g.lineTo(northX + 3, 21);
+      g.moveTo(northX - 3, 20);
+      g.lineTo(northX, 16.5);
+      g.lineTo(northX + 3, 20);
       g.stroke();
+
+      // Subtle E / W cardinal markers on desktop flanks; S only when vertical margin clears the bezel
+      if (width >= 220) {
+        g.fillStyle = 'rgba(186, 216, 228, 0.52)';
+        g.font = canvasFont(600, 11, 'data');
+        g.textAlign = 'left';
+        g.textBaseline = 'middle';
+        g.fillText('E', cx + scopeR + 6, cy);
+        g.textAlign = 'right';
+        g.fillText('W', cx - scopeR - 6, cy);
+        if (height - (cy + scopeR) >= 19) {
+          g.textAlign = 'center';
+          g.textBaseline = 'top';
+          g.fillText('S', cx, cy + scopeR + 4);
+        }
+      }
       g.restore();
     }
   };
@@ -966,12 +1033,6 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
   }) : null;
   observer?.observe(canvas);
 
-  function ensurePatterns(targetCtx) {
-    if (!dangerHatch) dangerHatch = createHatchPattern(targetCtx, doc, 'rgba(255, 118, 76, 0.56)', 6, 1.2);
-    if (!fieldHatch) fieldHatch = createHatchPattern(targetCtx, doc, 'rgba(138, 220, 242, 0.40)', 7, 1.05);
-    if (!nebulaHatch) nebulaHatch = createHatchPattern(targetCtx, doc, 'rgba(164, 198, 224, 0.34)', 8, 1.05);
-  }
-
   function paintStaticLayer({
     cx, cy, scale, range, gunRange, lineReach, blind, cut,
   }) {
@@ -989,13 +1050,14 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
     g.clip();
     const maxR = Math.hypot(width * 0.55, height * 0.55);
 
-    // Meaningful ring 1: Gun range (warm faint dashed ring)
+    // Meaningful ring 1: Gun range (warm fine dotted ring)
     const gunR = gunRange > 0 ? gunRange * scale : 0;
     if (gunR >= 10 && gunR <= maxR) {
       g.save();
       g.strokeStyle = COLOR_GUN_RING;
       g.lineWidth = 1.05;
-      g.setLineDash([4, 4]);
+      g.lineCap = 'round';
+      g.setLineDash([1.5, 4.0]);
       g.beginPath();
       g.arc(cx, cy, gunR, 0, TAU);
       g.stroke();
@@ -1003,19 +1065,20 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
       g.restore();
     }
 
-    // Meaningful ring 2: Line reach (crisp faint cyan dotted ring + 4 cardinal micro-notches)
+    // Meaningful ring 2: Line reach (crisp fine cyan dotted ring + 4 intercardinal notches)
     const lineR = lineReach > 0 ? lineReach * scale : 0;
     if (lineR >= 8 && lineR <= maxR) {
       g.save();
       g.strokeStyle = COLOR_LINE_RING;
       g.lineWidth = 1.0;
-      g.setLineDash([2, 3]);
+      g.lineCap = 'round';
+      g.setLineDash([1.3, 3.6]);
       g.beginPath();
       g.arc(cx, cy, lineR, 0, TAU);
       g.stroke();
       g.setLineDash([]);
       // Distinct 45-deg Line notches so gun ring and Line ring read apart without colour
-      g.strokeStyle = 'rgba(169, 237, 244, 0.42)';
+      g.strokeStyle = 'rgba(169, 237, 244, 0.44)';
       g.lineWidth = 1.1;
       g.beginPath();
       for (const a of [Math.PI * 0.25, Math.PI * 0.75, -Math.PI * 0.75, -Math.PI * 0.25]) {
@@ -1128,13 +1191,12 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
   }) {
     const g = roomCtx;
     if (!g) return;
-    ensurePatterns(g);
     const rw = width + ROOM_SCROLL_PAD * 2;
     const rh = height + ROOM_SCROLL_PAD * 2;
     g.clearRect(0, 0, rw, rh);
     g.save();
 
-    // 1. Static sector hazards (nebula, radiation, furnace intake) — hatched!
+    // 1. Static sector hazards (nebula, radiation, furnace intake) — soft radial gradient disc + crisp thin edge
     if (Array.isArray(staticHazards)) {
       for (let i = 0; i < staticHazards.length; i += 1) {
         const hz = staticHazards[i];
@@ -1143,18 +1205,19 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
         const rPx = Math.max(5, hz.radius * scale);
         if (at.x + rPx < -10 || at.x - rPx > rw + 10 || at.y + rPx < -10 || at.y - rPx > rh + 10) continue;
         const isThermal = hz.type === 'radiation' || hz.type === 'furnace';
-        g.save();
-        g.beginPath();
-        g.arc(at.x, at.y, rPx, 0, TAU);
-        g.fillStyle = (isThermal ? dangerHatch : nebulaHatch)
-          || (isThermal ? 'rgba(255, 114, 72, 0.14)' : 'rgba(146, 178, 206, 0.10)');
-        g.fill();
-        g.strokeStyle = isThermal ? 'rgba(255, 124, 80, 0.54)' : 'rgba(154, 186, 214, 0.32)';
-        g.lineWidth = 1.0;
-        g.setLineDash([4, 4]);
-        g.stroke();
-        g.setLineDash([]);
-        g.restore();
+        drawSoftDisc(g, at.x, at.y, rPx, isThermal ? {
+          center: 'rgba(255, 114, 72, 0.24)',
+          mid: 'rgba(255, 96, 58, 0.11)',
+          edge: 'rgba(255, 122, 80, 0.18)',
+          stroke: 'rgba(255, 132, 88, 0.56)',
+          lineWidth: 1.0,
+        } : {
+          center: 'rgba(154, 192, 222, 0.18)',
+          mid: 'rgba(142, 178, 210, 0.08)',
+          edge: 'rgba(160, 198, 226, 0.14)',
+          stroke: 'rgba(164, 202, 228, 0.34)',
+          lineWidth: 1.0,
+        });
       }
     }
 
@@ -1299,7 +1362,6 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
   }) {
     const t0 = typeof performance !== 'undefined' && performance.now ? performance.now() : 0;
     const cut = chamferSize(width);
-    ensurePatterns(ctx);
 
     // Docking approach zoom only in calm Adventure flight when approaching a targeted dock
     const objectiveStationId = objective?.cueOwner?.stationId;
@@ -1408,26 +1470,21 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
     }
     drawLiveRocks(roomRockRefs, project, scale, cut, cx, cy);
 
-    // 3. Dynamic hazards (hatched): heat zones, furnaces/crushers, active force fields, mines
+    // 3. Dynamic hazards (soft gradient discs with one crisp thin edge): heat zones, furnaces/crushers, active force fields, mines
     if (heatZone && heatZone.active && heatZone.radius > 0 && heatZone.center) {
       const hzAt = project(heatZone.center.x, heatZone.center.z);
       const rPx = Math.max(6, heatZone.radius * scale);
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(hzAt.x, hzAt.y, rPx, 0, TAU);
-      ctx.fillStyle = dangerHatch || 'rgba(255, 84, 112, 0.14)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 98, 92, 0.56)';
-      ctx.lineWidth = 1.1;
-      ctx.setLineDash([5, 4]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
+      drawSoftDisc(ctx, hzAt.x, hzAt.y, rPx, {
+        center: 'rgba(255, 92, 92, 0.24)',
+        mid: 'rgba(255, 84, 96, 0.10)',
+        edge: 'rgba(255, 102, 96, 0.18)',
+        stroke: 'rgba(255, 108, 102, 0.58)',
+        lineWidth: 1.0,
+      });
     }
 
     // Furnaces & crushers from roomWalls
     if (roomWalls.length) {
-      let roomHazardCtxSaved = false;
       for (let i = 0; i < roomWalls.length; i += 1) {
         const wall = roomWalls[i];
         if (!wall || !wall.pos || wall.alive === false) continue;
@@ -1436,18 +1493,15 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
         const at = project(wall.pos.x, wall.pos.z);
         const rPx = clamp((wall.radius || 28) * scale, 7, 26);
         if (at.x + rPx < -8 || at.x - rPx > width + 8 || at.y + rPx < -8 || at.y - rPx > height + 8) continue;
-        if (!roomHazardCtxSaved) {
-          ctx.save();
-          ctx.lineWidth = 1.4;
-          roomHazardCtxSaved = true;
-        }
-        ctx.beginPath();
-        ctx.arc(at.x, at.y, rPx, 0, TAU);
-        ctx.fillStyle = dangerHatch || 'rgba(255, 116, 62, 0.28)';
-        ctx.fill();
-        ctx.strokeStyle = '#ff7d47';
-        ctx.stroke();
+        drawSoftDisc(ctx, at.x, at.y, rPx, {
+          center: 'rgba(255, 128, 72, 0.34)',
+          mid: 'rgba(255, 104, 56, 0.16)',
+          edge: 'rgba(255, 125, 71, 0.24)',
+          stroke: 'rgba(255, 134, 82, 0.76)',
+          lineWidth: 1.15,
+        });
         // Tiny thermal core diamond
+        ctx.save();
         ctx.fillStyle = '#ffd18a';
         ctx.beginPath();
         ctx.moveTo(at.x, at.y - 3);
@@ -1456,15 +1510,12 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
         ctx.lineTo(at.x - 3, at.y);
         ctx.closePath();
         ctx.fill();
+        ctx.restore();
       }
-      if (roomHazardCtxSaved) ctx.restore();
     }
 
     // Active fields (snare wells, currents, player/environmental fields)
     if (activeFields.length) {
-      ctx.save();
-      ctx.lineWidth = 1.0;
-      ctx.setLineDash([3, 3]);
       for (let i = 0; i < activeFields.length; i += 1) {
         const field = activeFields[i];
         if (!field || !field.center || !(field.radius > 0)) continue;
@@ -1472,21 +1523,35 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
         const rPx = clamp(field.radius * scale, 6, Math.max(width, height));
         if (at.x + rPx < -8 || at.x - rPx > width + 8 || at.y + rPx < -8 || at.y - rPx > height + 8) continue;
         const hostileField = field.kind === 'snare' || field.kind === 'thermal' || field.tag === 'hostile';
-        // A field bigger than the scope would hatch the whole instrument: draw its edge only.
+        // A field bigger than the scope would wash the whole instrument: draw its edge only.
         const hugeField = rPx > Math.min(width, height) * 0.6;
-        ctx.beginPath();
-        ctx.arc(at.x, at.y, rPx, 0, TAU);
-        if (!hugeField) {
-          ctx.fillStyle = (hostileField ? dangerHatch : fieldHatch) || 'rgba(138, 216, 238, 0.16)';
-          ctx.fill();
+        if (hugeField) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(at.x, at.y, rPx, 0, TAU);
+          ctx.strokeStyle = hostileField ? 'rgba(255, 132, 86, 0.50)' : 'rgba(154, 232, 248, 0.44)';
+          ctx.lineWidth = 1.0;
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          drawSoftDisc(ctx, at.x, at.y, rPx, hostileField ? {
+            center: 'rgba(255, 118, 76, 0.24)',
+            mid: 'rgba(255, 102, 66, 0.10)',
+            edge: 'rgba(255, 126, 82, 0.17)',
+            stroke: 'rgba(255, 134, 88, 0.56)',
+            lineWidth: 1.0,
+          } : {
+            center: 'rgba(142, 226, 246, 0.22)',
+            mid: 'rgba(134, 218, 240, 0.08)',
+            edge: 'rgba(154, 232, 248, 0.16)',
+            stroke: 'rgba(154, 232, 248, 0.48)',
+            lineWidth: 1.0,
+          });
         }
-        ctx.strokeStyle = hostileField ? 'rgba(255, 126, 78, 0.52)' : 'rgba(148, 224, 244, 0.42)';
-        ctx.stroke();
       }
-      ctx.restore();
     }
 
-    // Mines (hatched blast disc + spiked mine pip)
+    // Mines (soft gradient blast disc + spiked mine pip)
     if (mines.length) {
       let drawnMines = null;
       for (let i = 0; i < mines.length; i += 1) {
@@ -1498,18 +1563,16 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
         drawnMines.push(at.x, at.y, clamp((mine.data?.triggerRadius || 55) * scale, 5, 22));
       }
       if (drawnMines) {
-        ctx.save();
-        ctx.fillStyle = dangerHatch || 'rgba(255, 108, 70, 0.20)';
-        ctx.strokeStyle = 'rgba(255, 118, 78, 0.52)';
-        ctx.lineWidth = 0.85;
-        ctx.setLineDash([2, 3]);
         for (let i = 0; i < drawnMines.length; i += 3) {
-          ctx.beginPath();
-          ctx.arc(drawnMines[i], drawnMines[i + 1], drawnMines[i + 2], 0, TAU);
-          ctx.fill();
-          ctx.stroke();
+          drawSoftDisc(ctx, drawnMines[i], drawnMines[i + 1], drawnMines[i + 2], {
+            center: 'rgba(255, 112, 74, 0.22)',
+            mid: 'rgba(255, 104, 68, 0.09)',
+            edge: 'rgba(255, 118, 78, 0.16)',
+            stroke: 'rgba(255, 122, 82, 0.50)',
+            lineWidth: 0.9,
+          });
         }
-        ctx.setLineDash([]);
+        ctx.save();
         ctx.strokeStyle = '#ff7254';
         ctx.lineWidth = 1.25;
         ctx.beginPath();
