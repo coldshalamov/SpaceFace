@@ -140,3 +140,13 @@ electricity fucking shit up ... wherever it goes behind me is mayhem". Lead deci
 the flip (`HAZARD_TOTEMS_DEFAULT_ON` in `src/data/hazardTotems.js`). The lead decides by 2026-12-01 12:00 ET.
 Keep out of: physics owner/Foundry builders, SHIP-TRIAD/TRAITS-UI files, `src/render/renderer.js` beyond tiny hunks.
 Lock ≤ ~10 min turns; WAIT when queued. Commit by exact paths.
+
+## Continue #3 (2026-12-01 02:35) — the live ON proof (seat: DeepSeek)
+Pass #2 built the storm, the 6-target strike, reach 280 and the hum (flag OFF; commits a0e703eda3 … 09323f358a). The
+live ON capture and the Again soak were blocked by the shared Swarm launch break, which SWARM-LAUNCH-1 (Neon) fixed
+before this pass started (read its receipt).
+1. **Capture with the flag ON:** `--page-hook=scripts/hazard-tow-page-hook.js`, Swarm, 2–3 rounds. Report discharges
+   per second of towing, hits per second, programsOnGlass 0 and errors 0. OPEN the towed-coil-in-a-pack frames and
+   describe whether it reads as mayhem.
+2. **Soak with the flag ON:** 3 rounds, then Again ×3. 0 errors; the coils re-seat every run.
+3. **Append "Continue #3"** to the receipt with a one-line ON/OFF verdict. The lead decides by 12:00 ET today.
