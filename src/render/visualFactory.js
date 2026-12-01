@@ -5472,6 +5472,15 @@ function packagedBodyTemplateKey(relativeFile, entity) {
   return `${relativeFile}|${dead ? 'dead' : 'normal'}|${dead && entity.data?.fracturePiece ? 'residual' : 'quiet'}`;
 }
 
+export function weatherWreckPaintMaterial(material) {
+  if (!material || material.name !== 'Forge_ore_barge_paint' || !material.color
+    || material.userData?.spacefaceWreckPaint === true) return false;
+  material.userData = { ...(material.userData || {}), spacefaceWreckPaint: true };
+  material.color.multiplyScalar(0.68);
+  if (Number.isFinite(material.roughness)) material.roughness = Math.min(1, Math.max(material.roughness, 0.78));
+  return true;
+}
+
 function readyPackagedWreck(cache, relativeFile, entity) {
   if (!cache) return null;
   const ready = cache.acquire(packagedBodyTemplateKey(relativeFile, entity), {
@@ -5479,6 +5488,11 @@ function readyPackagedWreck(cache, relativeFile, entity) {
     patchMaterial: material => {
       if (material.envMap) material.envMap = SHIP_ENV_MAP;
       if (material.userData?.hulkEmberGain != null) material.emissiveIntensity = 0;
+      // Wreck paint is old paint. The ore-barge cream is authored at fresh-yard value; on a large
+      // torn face under the sector key it clips to a flat near-white slab and the panel albedo's
+      // seams disappear. Weather it down once per template so the cream reads as paint with its
+      // panel grid, without touching the live ore-barge traffic that shares the same atlas.
+      weatherWreckPaintMaterial(material);
     },
   });
   if (!ready) return null;
