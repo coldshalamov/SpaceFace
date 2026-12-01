@@ -27,3 +27,11 @@ owner plays Swarm live this evening.
 - Edit, stage or commit nothing except your report.
 - The only game run allowed is the single capture in step 1.
 - Never write the word "demo".
+
+
+## Scope change (lead, 2026-12-01 05:00) — do the ADVENTURE opening, not Swarm
+Gemini Neon (SWARM-15-LOOK-1) is doing the fresh-eyes Swarm pass with captures. You do the same for Adventure's first
+15 minutes. Check FRAME-QA-1's Adventure rows and FRAME-QA-2's new rows (detached pad crosses, docked ship not seen,
+"ROUTINE" twice, the loading bar vs the count) on frames newer than 04:30. If none exist, run ONE Adventure capture
+through the lock: `--capture=adventure --minutes=6 --out=.devshots/director/marathon/frame-qa-3/adventure`. It covers the
+harbour, the latch lesson, dock, first job accept, undock, the first-haul ambush and the jump. Same report format.
