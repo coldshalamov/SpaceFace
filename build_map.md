@@ -15,6 +15,67 @@ work is struck from here and recorded in [`build_map_done.md`](build_map_done.md
 Landed since this map was consolidated (2026-11-27) also appears in `build_map_done.md`; an open
 row below whose work already landed gets struck in the same commit that lands it.
 
+# The Codex library (written 2026-12-01, for Codex while the lead is away until 2026-12-05 23:00)
+
+Exact plans, with every taste call already made, for a dogged coder with no taste. Start with
+[`design/program/codex/README.md`](design/program/codex/README.md): how to run them, the bar, the hard laws, and the
+copy rule. **Waves run in order;** plans inside a wave run in parallel unless they list a conflict. Each plan names
+its build-map chunk.
+
+| Wave | Plan | Chunk | The player-visible outcome |
+|---|---|---|---|
+| 1 | [CX-006](design/program/codex/CX-006-show-route-gate.md) | M (machinery) | # CX-006: The show-route gate. One command proves the first hour still works |
+| 1 | [CX-007](design/program/codex/CX-007-player-bots.md) | M | # CX-007: Player bots that play like a person and report whether the game was fun |
+| 1 | [CX-080](design/program/codex/CX-080-the-convergence-loop.md) | M | # CX-080: The convergence loop. How Codex knows the game got better, every hour, without a human |
+| 2 | [CX-001](design/program/codex/CX-001-sixty-on-the-laptop.md) | A | # CX-001: 60 fps in Swarm round 20 and crowded Helios on the owner's laptop, preset Low, with nothing dumber |
+| 2 | [CX-002](design/program/codex/CX-002-ten-seconds-to-title.md) | A | # CX-002: Ten seconds to the title, five seconds into a run, and a first picture that sells it |
+| 2 | [CX-003](design/program/codex/CX-003-finish-sim-hotpath.md) | A | # CX-003: Finish PR #1139 (the sim hot path) with exact equivalence, and land it |
+| 2 | [CX-004](design/program/codex/CX-004-nothing-pops-nothing-vanishes.md) | A | # CX-004: Nothing pops in, nothing vanishes, and nothing moves at a different speed than the world |
+| 2 | [CX-008](design/program/codex/CX-008-long-session-soak.md) | A/M | # CX-008: Two hours of play, no leak, no hitch growth, no crash |
+| 2 | [CX-056](design/program/codex/CX-056-the-one-voice.md) | I/J | # CX-056: The one voice. Deadpan ledger, loud physics. Every word a player reads |
+| 2 | [CX-081](design/program/codex/CX-081-one-system-per-idea.md) | M | # CX-081: One system per idea. Delete the duplicates, the dead code and the retired machinery |
+| 3 | [CX-010](design/program/codex/CX-010-the-line-hummingbird-and-wrecking-ball.md) | B | # CX-010: The Line. A light ship is a hummingbird, a heavy ship is a wrecking ball, and the player feels which one they are |
+| 3 | [CX-011](design/program/codex/CX-011-every-gun-trades-damage-for-kick.md) | B | # CX-011: Every gun trades damage for kick, measured, and a cannon is also a cue |
+| 3 | [CX-012](design/program/codex/CX-012-the-room-is-a-weapon.md) | B/C | # CX-012: The room is a weapon. Every arena has kill machines, and a room kill pays more than a bullet |
+| 3 | [CX-013](design/program/codex/CX-013-the-tumble-and-the-tumbler-gun.md) | B | # CX-013: The tumble: knocked ships go end over end like TIE fighters, and the Tumbler gun makes it a build |
+| 3 | [CX-014](design/program/codex/CX-014-gravity-wells-black-holes-planets.md) | B/E | # CX-014: Gravity wells, black holes and planets are stage weapons you can see and use |
+| 3 | [CX-015](design/program/codex/CX-015-readable-at-any-density.md) | B/I | # CX-015: Readable at any density. Find your ship in half a second, read every hit in one frame |
+| 3 | [CX-018](design/program/codex/CX-018-impact-without-shake.md) | B | # CX-018: Every hit lands on the thing hit: impact, hit-stop and damage that read with no screen shake |
+| 3 | [CX-020](design/program/codex/CX-020-thirty-composed-rounds.md) | C | # CX-020: Thirty composed rounds. Each round has a name, a cast, a twist and a moment, and a bot proves it |
+| 3 | [CX-021](design/program/codex/CX-021-six-bosses.md) | C | # CX-021: Six bosses that each teach a verb and die like a set piece |
+| 3 | [CX-024](design/program/codex/CX-024-run-over-and-again.md) | C | # CX-024: Run Over → Again in five seconds, with a summary that makes you want one more |
+| 3 | [CX-030](design/program/codex/CX-030-adventure-first-hour.md) | D | # CX-030: Adventure's first hour plays clean from undock to the second job, with zero dead ends |
+| 3 | [CX-052](design/program/codex/CX-052-powers-force-made-visible.md) | B/H | # CX-052: The five powers at the A-list bar. Force made visible, on surfaces and bodies |
+| 3 | [CX-053](design/program/codex/CX-053-no-placeholder-shapes.md) | H | # CX-053: No placeholder shapes anywhere a player can reach. Every box, slab and pod is a real asset |
+| 3 | [CX-054](design/program/codex/CX-054-the-title-is-a-lit-place.md) | H/I | # CX-054: The title is a lit place. The first ten seconds sell the game |
+| 3 | [CX-055](design/program/codex/CX-055-one-finish-every-screen.md) | I | # CX-055: One finish across every screen: the HUD's polish everywhere, on a phone, with a controller |
+| 3 | [CX-057](design/program/codex/CX-057-teach-by-play.md) | I/C/D | # CX-057: Teach by play. The first ten minutes teach every verb without a wall of text |
+| 3 | [CX-070](design/program/codex/CX-070-web-release.md) | M/I | # CX-070: The web release. Strangers open a link and play a smooth, complete game: fast, cached, honest about limits |
+| 4 | [CX-016](design/program/codex/CX-016-towable-hazards-totems.md) | B | # CX-016: Towable hazards. Latch an Arc Coil, a gravity totem or a brazier and drag it into the fight |
+| 4 | [CX-022](design/program/codex/CX-022-destination-builds-in-one-run.md) | C/F | # CX-022: Every destination build is reachable in one Swarm run, and feels like its sentence |
+| 4 | [CX-023](design/program/codex/CX-023-crate-and-forge.md) | C | # CX-023: The Crate and the Forge. Spending scrap on the floor mid-round is fast, juicy and readable |
+| 4 | [CX-026](design/program/codex/CX-026-swarm-arenas.md) | C/H | # CX-026: Five Swarm arenas, each a lit industrial room with its own machines and a sky you'd recognise |
+| 4 | [CX-031](design/program/codex/CX-031-road-cast-and-towns.md) | D/E | # CX-031: The road has a cast and the towns have a recipe, so travel is never empty |
+| 4 | [CX-032](design/program/codex/CX-032-mining-laser-and-rover.md) | F | # CX-032: Mining. The laser is quick and random, the rover is exact, and the player naturally graduates |
+| 4 | [CX-036](design/program/codex/CX-036-swarm-to-adventure-catalogue.md) | F | # CX-036: The shop window. Everything you used in Swarm appears in Adventure's catalogue with where to get it |
+| 4 | [CX-045](design/program/codex/CX-045-pilot-tree-specialise-or-stay-ordinary.md) | F | # CX-045: The Pilot Tree. Six styles, capstones that break rules, and the math proves specialising wins |
+| 4 | [CX-047](design/program/codex/CX-047-hulls-light-and-heavy.md) | F/H | # CX-047: Hulls. Light, medium and heavy ships play differently on the same rope, and each hull has an identity |
+| 4 | [CX-050](design/program/codex/CX-050-three-reference-frames.md) | H | # CX-050: Light like the three reference frames: every glow has a source and lands on a surface |
+| 4 | [CX-058](design/program/codex/CX-058-settings-that-respect-the-player.md) | I | # CX-058: Settings that respect the player: one preset chosen once, full remapping, real accessibility |
+| 4 | [CX-061](design/program/codex/CX-061-radio-and-barks.md) | J/I | # CX-061: Radio and barks. One voice, the right mode, never twice, never over the action |
+| 4 | [CX-071](design/program/codex/CX-071-phones.md) | I/M | # CX-071: Phones. Landscape twin-stick play that feels native, at a steady frame rate, with readable text |
+| 4 | [CX-072](design/program/codex/CX-072-controllers.md) | I | # CX-072: Controllers. Full parity, the right glyphs, and rumble that tells you mass |
+| 5 | [CX-025](design/program/codex/CX-025-daily-seed-and-run-card.md) | C | # CX-025: A daily seed, a local best board, and a run card people can share |
+| 5 | [CX-033](design/program/codex/CX-033-asteroid-build-puzzle.md) | F | # CX-033: The asteroid build puzzle. Build inside a rock, where what is next to what decides everything |
+| 5 | [CX-034](design/program/codex/CX-034-drones-and-yard-raids.md) | E/F | # CX-034: Drones carry the money, pirates hunt the drones, and your yard gets raided by named Swarm rounds |
+| 5 | [CX-038](design/program/codex/CX-038-the-world-remembers.md) | E/G | # CX-038: The world remembers. Factions, named rivals, and places that change because of you |
+| 5 | [CX-039](design/program/codex/CX-039-ghost-stealth.md) | B/D | # CX-039: The Ghost. Cold drift, shadows, sabotage, and the shot from out of sight |
+| 5 | [CX-041](design/program/codex/CX-041-asteroids-restore-world-persists.md) | E | # CX-041: Asteroids heal slowly, yards stay forever, and the galaxy never runs out |
+| 5 | [CX-060](design/program/codex/CX-060-campaign-arc-through-play.md) | J | # CX-060: The campaign arc, told through fights. From hired labour to owner, against the people who used to beat you |
+| 5 | [CX-065](design/program/codex/CX-065-adaptive-music.md) | K | # CX-065: Adaptive music. The score breathes with the fight, per place, with no gaps or jumps |
+| 5 | [CX-066](design/program/codex/CX-066-mass-aware-sound.md) | K | # CX-066: Mass-aware sound. Heavy things thud, light things ping, the Line creaks, and every power has a signature |
+
+
 ## How to take a chunk
 
 A **chunk** is a player-visible area of work big enough that one strong agent invents the mechanism
