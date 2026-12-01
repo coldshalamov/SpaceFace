@@ -60,6 +60,10 @@ const FRAME_TASK_BUDGET_MS = 2;
 // LOAD-2 matched-capture seam: the title's round-1 stock warm and the title-armed arena scene
 // warm. False keeps the pre-LOAD-2 title for an A/B on one tree; production ships true.
 const TITLE_SWARM_WARM = true;
+// Debug-build A/B hook: a page hook can disable the LOAD-2 warms without editing the tree, so
+// the before and after captures boot identical files. Retail has no SF_DEBUG, so it is inert.
+const titleSwarmWarmEnabled = () => TITLE_SWARM_WARM
+  && !(SF_DEBUG && globalThis.__SF_NO_TITLE_SWARM_WARM__ === true);
 // Sliced residency passes: while one is in flight the service keeps a 30 Hz drain.
 const RESIDENCY_SLICED_PASS_FIELDS = ['_reconcileIter', '_residencyPollIter', '_residentReattachIter',
   '_cacheLeaseIter', '_holdExemptWarmIter', '_holdExemptDegradeIter', '_arrivalReserveIter',
@@ -25734,7 +25738,7 @@ export const render = {
       // LOAD-2: the title does not wait for the door's speculation — the remembered door press
       // names the room, its sector and its authored seed, so the title arms the same warm.
       if (!this._menuSwarmSpec) {
-        const forecast = TITLE_SWARM_WARM ? doorSwarmRoundForecast() : null;
+        const forecast = titleSwarmWarmEnabled() ? doorSwarmRoundForecast() : null;
         if (forecast && forecast.sectorId) {
           this._menuSwarmSpec = {
             sectorId: forecast.sectorId, seed: forecast.seed, arenaOnly: true, titleForecast: true,
@@ -27055,7 +27059,7 @@ export const render = {
    * before the warm finishes simply stops the slicing; the launch builds the remainder.
    */
   _scheduleTitleSwarmWarm() {
-    if (!TITLE_SWARM_WARM) return;
+    if (!titleSwarmWarmEnabled()) return;
     if (this._titleSwarmWarm?.pending) return;
     if (this._titleSwarmWarmTimer) clearTimeout(this._titleSwarmWarmTimer);
     this._titleSwarmWarmTimer = setTimeout(() => {
@@ -27065,7 +27069,7 @@ export const render = {
   },
 
   async warmTitleSwarmRound(forecast = null) {
-    if (!TITLE_SWARM_WARM) return { skipped: 'disabled' };
+    if (!titleSwarmWarmEnabled()) return { skipped: 'disabled' };
     const { state } = this;
     if (!state || state.mode !== 'menu' || this.state !== state || !this.renderer || !this.scene) {
       return { skipped: 'not-title' };

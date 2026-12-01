@@ -4,7 +4,7 @@
 // Metrics are evidence, not gameplay mutation: process memory, JS heap, entity and renderer counts,
 // Again-to-control time, post-veil frame pacing, audio voices, and console errors.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,6 +23,9 @@ const ADVENTURE_S = Number(argv['adventure-s'] || 60);
 const TITLE_S = Number(argv['title-s'] || 20);
 const CONTROL_TIMEOUT_S = Number(argv['control-timeout-s'] || 45);
 const ROUTE = String(argv.route || 'full');
+// Measurement-only page hook (evaluated once the title is up): an A/B can disable a warm
+// without editing the tree, so before and after boot identical files.
+const PAGE_HOOK = argv['page-hook'] ? String(argv['page-hook']) : null;
 const OUT = path.resolve(ROOT, String(argv.out || '.devshots/fleet/soak/SOAK-1'));
 mkdirSync(OUT, { recursive: true });
 
@@ -467,6 +470,11 @@ try {
 
   await installFrameRecorder();
   const titleVeilAt = await waitTitle();
+  if (PAGE_HOOK) {
+    report.pageHook = await page.evaluate(readFileSync(path.resolve(ROOT, PAGE_HOOK), 'utf8'))
+      .catch((error) => ({ error: String(error && error.message || error).slice(0, 300) }));
+    note(`page hook ${PAGE_HOOK}`);
+  }
   await page.evaluate(() => {
     if (window.SF?.perf?.renderInfo) {
       window.SF.perf.renderInfo.enable();
