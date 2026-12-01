@@ -598,7 +598,8 @@ function installRecorder(invulnOn) {
     try { B.sampleReserve(); } catch (_) { /* diagnostic only */ }
     const out = { ships: Object.values(B.ships), standIns: Object.values(B.standIns), censusMax: B.censusMax, loafOk: B.loafOk, hullMin: B.hullMin,
       zeroOpen: B.zeroOpen, reserve: { cookLedgers: B.cookLedgers, builds: B.reserveBuilds },
-      titleSwarmWarm: S.render?.titleSwarmWarm || null, titleFlightReserve: S.render?.titleFlightReserve || null };
+      titleSwarmWarm: S.render?.titleSwarmWarm || null, titleFlightReserve: S.render?.titleFlightReserve || null,
+      titleFoundryWarm: S.render?.titleFoundryWarm || null, menuSceneWarm: S.render?.menuSceneWarm || null };
     try { out.freezeLog = JSON.parse(JSON.stringify(window.__SF_FREEZE_LOG__ || [])); } catch (_) { out.freezeLog = null; }
     // LOAD-1: the boot timeline's final table carries the title-dwell warm's start/done marks,
     // which analyze() uses to report the title's frame time while the warm runs.
@@ -1549,6 +1550,32 @@ function analyze(rep) {
         };
       } else A.titleStockWarm = null;
     }
+    // LOAD-2: the Foundry hall compiled against the flight light rig. Same frame rows.
+    { const starts = timeline.filter((m) => m && m.name === 'title-foundry-warm-start');
+      const start = starts.length ? starts[0] : null;
+      const dones = timeline.filter((m) => m && m.name === 'title-foundry-warm-done'
+        && (!start || m.ms >= start.ms));
+      const done = dones.length ? dones[0] : null;
+      if (start && Number.isFinite(start.ms)) {
+        const a = start.ms;
+        const b = Number.isFinite(done?.ms) ? done.ms : a + 30000;
+        const inWin = [];
+        for (let i = 0; i + 6 < titleRows.length; i += 7) {
+          const t = titleRows[i];
+          if (t >= a && t <= b) inWin.push({ t, cb: titleRows[i + 4], rnd: titleRows[i + 5] });
+        }
+        const iv = [];
+        for (let i = 1; i < inWin.length; i++) iv.push(+(inWin[i].t - inWin[i - 1].t).toFixed(1));
+        A.titleFoundryWarm = {
+          fromS: +(a / 1000).toFixed(2), toS: Number.isFinite(done?.ms) ? +(done.ms / 1000).toFixed(2) : null,
+          done: !!done, detail: done?.detail ?? null, offers: starts.length,
+          frames: iv.length, p50: pct(iv, 0.5), p95: pct(iv, 0.95),
+          max: iv.length ? +Math.max(...iv).toFixed(1) : null,
+          cbP50: pct(inWin.map((x) => x.cb), 0.5), cbP95: pct(inWin.map((x) => x.cb), 0.95),
+          renderP50: pct(inWin.map((x) => x.rnd), 0.5),
+        };
+      } else A.titleFoundryWarm = null;
+    }
     // The boot's own largest stage-to-stage costs, so launch -> title has named parts.
     const deltas = timeline
       .filter((m) => m && Number.isFinite(m.deltaMs) && m.deltaMs > 0 && m.name !== 'electron-process-start')
@@ -1845,7 +1872,10 @@ function summaryText(rep) {
   L.push(`freeze: ${JSON.stringify(A.freeze)}`);
   if (A.titleWarm) L.push(`title dwell warm: ${JSON.stringify(A.titleWarm)}`);
   if (A.titleStockWarm) L.push(`title stock warm: ${JSON.stringify(A.titleStockWarm)}`);
+  if (A.titleFoundryWarm) L.push(`title foundry warm: ${JSON.stringify(A.titleFoundryWarm)}`);
   if (rep.final && rep.final.titleSwarmWarm) L.push(`title stock warm report: ${JSON.stringify(rep.final.titleSwarmWarm)}`);
+  if (rep.final && rep.final.titleFoundryWarm) L.push(`title foundry warm report: ${JSON.stringify(rep.final.titleFoundryWarm)}`);
+  if (rep.final && rep.final.menuSceneWarm) L.push(`menu scene warm report: ${JSON.stringify(rep.final.menuSceneWarm)}`);
   if (A.boot && A.boot.top && A.boot.top.length) L.push(`boot top deltas: ${A.boot.top.map((d) => `${d.name} ${d.ms}ms@${d.atS}s`).join('; ')}`);
   L.push(`rounds: ${JSON.stringify({ arenaByWave: A.rounds.arenaByWave, fight: A.rounds.fight })}`);
   if (rep.swarm) L.push(`swarm: ${JSON.stringify(rep.swarm)}`);

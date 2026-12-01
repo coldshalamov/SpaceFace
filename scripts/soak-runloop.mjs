@@ -191,6 +191,8 @@ async function sample(step) {
       renderAnomalies: window.SF?.perf?.renderInfo?.anomalies?.slice?.(-12) || null,
       openingCookLedger: Array.isArray(R.openingCookLedger) ? R.openingCookLedger.slice(-80) : null,
       titleSwarmWarm: R.titleSwarmWarm || null,
+      titleFoundryWarm: R.titleFoundryWarm || null,
+      menuSceneWarm: R.menuSceneWarm || null,
       titleFlightReserve: R.titleFlightReserve ? {
         target: R.titleFlightReserve.target ?? null, staged: R.titleFlightReserve.staged ?? null,
         missing: R.titleFlightReserve.missing ?? null, retained: R.titleFlightReserve.retained ?? null,
