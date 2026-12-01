@@ -35,6 +35,7 @@ const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
   return m ? [m[1], m[2] ?? true] : [a, true];
 }));
 const CAPTURE = String(argv.capture || 'swarm');
+const CAPTURE_HULL = argv.hull ? String(argv.hull) : '';
 const OUT = path.resolve(ROOT, String(argv.out || `.devshots/director/polish/baseline/${CAPTURE}`));
 // Lead 2026-11-30: --minutes is honoured by swarm captures too. Agents passed --minutes=2 expecting a short
 // capture and got ten rounds under a 30-minute cap, holding the one game lock for 15-30 minutes. When --minutes is
@@ -962,23 +963,25 @@ try {
 
   if (CAPTURE === 'swarm') {
     let launchAt;
-    if (START_ROUND > 1) {
+    if (START_ROUND > 1 || CAPTURE_HULL) {
       // Rounds past the first are entered on the game's own launch seam (the door only opens round 1).
       report.notes.push(`this capture starts at round ${START_ROUND} on the launch seam (crucibleLaunch.requestCrucibleRun), not through the door`);
       await page.waitForFunction(() => { const ui = window.SF.registry && window.SF.registry.get && window.SF.registry.get('ui'); const m = ui && (ui.screenManager || ui.manager); return !!(m && typeof m.hasScreen === 'function' && m.hasScreen('crucibleDraft')); }, null, { timeout: 120_000 }).catch(() => {});
       launchAt = mark('seam-launch', { round: START_ROUND });
-      const res = await page.evaluate(async (round) => {
+      const res = await page.evaluate(async (round, hullId) => {
         const { swarmStartAtRound, swarmArcadeSeedFor } = await import('/src/data/swarmLadder.js');
         const L = await import('/src/ui/crucibleLaunch.js');
         const { SWARM_RULESET } = await import('/src/data/swarmMode.js');
         const start = swarmStartAtRound(String(round));
         const arenaId = L.CRUCIBLE_ARENA_ID;
-        const setup = L.crucibleSetupFor({ starterId: L.CRUCIBLE_DEFAULT_STARTER_ID, seed: swarmArcadeSeedFor(arenaId) || L.freshSeed(), arenaId, ruleset: SWARM_RULESET, startWave: start.startWave });
+        const setup = hullId
+          ? L.crucibleHullSetupFor({ hullId, seed: swarmArcadeSeedFor(arenaId) || L.freshSeed(), arenaId, ruleset: SWARM_RULESET, startWave: start.startWave })
+          : L.crucibleSetupFor({ starterId: L.CRUCIBLE_DEFAULT_STARTER_ID, seed: swarmArcadeSeedFor(arenaId) || L.freshSeed(), arenaId, ruleset: SWARM_RULESET, startWave: start.startWave });
         if (!setup.ok) return { ok: false, issues: (setup.issues || []).map((x) => x.message) };
         const access = window.SF.state.settings && window.SF.state.settings.accessibility; if (access) access.firstLightOffered = true;
         L.requestCrucibleRun(window.SF.bus, setup, SWARM_RULESET);
         return { ok: true, arenaId, wave: start.startWave, hull: setup.value.hullId };
-      }, START_ROUND).catch((e) => ({ ok: false, error: String(e).slice(0, 200) }));
+      }, START_ROUND, CAPTURE_HULL).catch((e) => ({ ok: false, error: String(e).slice(0, 200) }));
       report.seamLaunch = res;
       if (!res.ok) throw new Error(`seam launch failed: ${JSON.stringify(res)}`);
     } else {
