@@ -752,6 +752,11 @@ export const physics = {
     this._pendingSg02Snapshot = null;
     this._nativeRestorePending = false;
     this._nativeRestoreContext = null;
+    // The committed world sits exactly at the saved boundary, so it can answer pose and
+    // motion reads before the first ordinary step. Continue promises that boundary to the
+    // first presented frame; every refusal above still leaves both flags fail-closed.
+    this._diag.rapierReady = true;
+    this._diag.sg02Ready = true;
     if (!state.physicsRuntime) state.physicsRuntime = {};
     state.physicsRuntime.nativeRestore = { mode: adopted ? 'native' : 'scalar', exact: adopted, reason: adopted ? null : reason };
     return adopted;
@@ -814,6 +819,10 @@ export const physics = {
     this._pendingSg02Snapshot = null;
     this._nativeRestorePending = false;
     this._nativeRestoreContext = null;
+    // Same boundary promise as the stepped twin: a committed restore answers reads at the
+    // saved pose. Refusals above keep the pair fail-closed.
+    this._diag.rapierReady = true;
+    this._diag.sg02Ready = true;
     if (!state.physicsRuntime) state.physicsRuntime = {};
     state.physicsRuntime.nativeRestore = { mode: adopted ? 'native' : 'scalar', exact: adopted, reason: adopted ? null : reason };
     return adopted;
