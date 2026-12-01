@@ -153,7 +153,8 @@ function observe(rt, leg) {
     if (p.targetId == null || p.victimId == null) return;
     leg.impacts.push({
       t: round(state.simTime), aId: p.targetId, bId: p.victimId,
-      impulse: 1, preSolveClosingSpeed: 1, playerCaused: true, whip: true,
+      impulse: 1, preSolveClosingSpeed: round(p.relSpeed, 2), playerCaused: true, whip: true,
+      rating: p.rating || null, massSpeed: round(p.massSpeed, 2), slung: p.slung === true,
     });
   });
   on('run:waveCleared', (p) => {

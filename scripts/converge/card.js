@@ -123,8 +123,8 @@ export const MACHINE_CHECKS = Object.freeze({
   throwImpact: Object.freeze({
     id: 'throwImpact',
     lineId: 'threw',
-    label: 'A thrown body strikes another body',
-    measure: 'The player threw at least one body, and the thrown body struck something within five seconds.',
+    label: 'A thrown or swung body strikes another body',
+    measure: 'The player threw or swung at least one body, and that body struck something within five seconds.',
   }),
   smooth: Object.freeze({
     id: 'smooth',

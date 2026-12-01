@@ -87,6 +87,20 @@ test('a thrown body that strikes another body is found inside five seconds', () 
   const none = findThrownImpact({ throws: [], impacts: [] });
   assert.equal(none.ok, false);
   assert.match(none.details, /no throw/);
+
+  const whip = findThrownImpact({
+    throws: [],
+    impacts: [{ t: 20, aId: 5, bId: 6, whip: true, rating: 'solid', playerCaused: true }],
+  });
+  assert.equal(whip.ok, true);
+  assert.equal(whip.whip, true);
+  assert.match(whip.details, /the Line swung body 5 into body 6/);
+
+  const glance = findThrownImpact({
+    throws: [],
+    impacts: [{ t: 20, aId: 5, bId: 6, whip: true, rating: 'glance', playerCaused: true }],
+  });
+  assert.equal(glance.ok, false);
 });
 
 test('smoothness fails a freeze, a stutter and a clock jump', () => {

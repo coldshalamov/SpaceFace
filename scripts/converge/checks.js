@@ -33,7 +33,7 @@ function samplesOf(leg) {
   return Array.isArray(leg?.samples) ? leg.samples : [];
 }
 
-/** First thrown body that struck another body inside the window. */
+/** First player-driven body that struck another body: a Line throw, or a Line swing/whip. */
 export function findThrownImpact({ throws = [], impacts = [], windowS = THROW_IMPACT_WINDOW_S } = {}) {
   for (const thrown of throws) {
     const id = thrown?.entityId ?? thrown?.id ?? null;
@@ -56,12 +56,30 @@ export function findThrownImpact({ throws = [], impacts = [], windowS = THROW_IM
       };
     }
   }
+  // The Line's swing is the same experience: the player's tethered mass driven into a body.
+  // masslineImpacts emits this only for the player's Line target at >=25 wu/s, so it is a real
+  // player-caused hit; a glance is not.
+  const whip = impacts.find((impact) => impact?.whip === true
+    && (impact.rating == null || impact.rating !== 'glance'));
+  if (whip) {
+    return {
+      ok: true,
+      thrownId: whip.aId,
+      throwT: whip.t,
+      impactT: whip.t,
+      otherId: whip.bId,
+      impulse: finite(whip.impulse, 0),
+      playerCaused: true,
+      whip: true,
+      details: `the Line swung body ${whip.aId} into body ${whip.bId}${whip.rating ? ` (${whip.rating})` : ''}`,
+    };
+  }
   return {
     ok: false,
     thrownId: null,
     details: throws.length
       ? `${throws.length} throw(s), none of the thrown bodies struck another body within ${windowS} s`
-      : 'no throw was attempted',
+      : 'no throw or Line swing struck another body',
   };
 }
 

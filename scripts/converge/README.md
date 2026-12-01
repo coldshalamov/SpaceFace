@@ -28,7 +28,7 @@ node scripts/fleet/game-lock.mjs run -- node scripts/ten-minute-card.mjs --quick
 
 | Card line | Kind | Check |
 |---|---|---|
-| I threw something into something, and it was satisfying. | M | A thrown body strikes another body within five seconds. |
+| I threw something into something, and it was satisfying. | M | A thrown or Line-swung body strikes another body within five seconds. |
 | Nothing froze, jumped or stuttered. | M | No step over 150 ms, at most two over 100 ms per minute, under 10% over 50 ms, no sim-time jump. |
 | I could read everything on screen, and nothing overlapped. | V | Filmstrip rubric. |
 | I always knew what I could do next. | M | Every half-second in-play sample names a next action. |
