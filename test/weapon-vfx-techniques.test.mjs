@@ -125,8 +125,9 @@ test('distortion is a graph pass and stays off when nothing is live', () => {
   graph.render(new THREE.Scene(), new THREE.PerspectiveCamera(), { time: 0 });
   assert.equal(graph.diagnostics().passFamilies.distortion, 1);
   assert.ok(clearHistory.some((entry) => entry.clear && entry.alpha === 0
-    && entry.color === new THREE.Color(0.5, 0.5, 0).getHex()),
-  'distortion target must clear to encoded neutral with an empty envelope');
+    && entry.color === new THREE.Color(0, 0, 0).getHex()),
+  'signed half-float distortion clears to zero with an empty envelope');
+  assert.equal(graph.distortionTarget.texture.type, THREE.HalfFloatType);
   assert.equal(clearColor.getHex(), 0x060912, 'graph restores the renderer clear color');
   assert.equal(clearAlpha, 1, 'graph restores the renderer clear alpha');
   graph.dispose();
@@ -254,10 +255,10 @@ test('energy-card recipes never fall back to a cylinder identity', () => {
   }
 });
 
-test('distortion encodes signed offsets around neutral and composite decodes them', () => {
+test('distortion transports signed half-float UV offsets without 8 bit bias quantization', () => {
   const scene = new THREE.Scene();
   const presenter = new WeaponVfxPresenter({ scene });
-  assert.match(presenter.distortion.material.fragmentShader, /offset \* 0\.5 \+ 0\.5/);
+  assert.match(presenter.distortion.material.fragmentShader, /gl_FragColor = vec4\(offset,/);
   const renderer = {
     isWebGLRenderer: true,
     capabilities: { isWebGL2: false },
@@ -266,7 +267,8 @@ test('distortion encodes signed offsets around neutral and composite decodes the
     setRenderTarget() {}, clear() {}, render() {},
   };
   const graph = new SpaceRenderGraph(renderer, { ao: false, bloom: false });
-  assert.match(graph.compositeMaterial.fragmentShader, /distortion\.xy \* 2\.0 - 1\.0/);
+  assert.match(graph.compositeMaterial.fragmentShader, /distortion\.xy/);
+  assert.doesNotMatch(graph.compositeMaterial.fragmentShader, /distortion\.xy \* 2\.0 - 1\.0/);
   assert.match(graph.compositeMaterial.fragmentShader, /step\(1e-5, distortion\.z\)/);
   graph.dispose();
 });

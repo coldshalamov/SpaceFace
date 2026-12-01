@@ -95,7 +95,7 @@ export async function createPowerScenario({ preset = 'pull-yank', seed = 4242,
       if (autoInput && power === 'plow') {
         const turn = preset === 'plow-turn' || preset === 'plow-launch';
         writeRealPathInput(state, { moveX: tick < 45 ? 0.4 : 0,
-          turnIntent: turn && tick >= 60 && tick < 150 ? 0.35 : 0 });
+          turnIntent: turn && tick >= 60 ? Math.max(-0.5, Math.min(0.5, (Math.PI / 2 - player.rot) * 4)) : 0 });
         if (turn && tick >= 60) state.input.aimWorld = { x: player.pos.x, z: player.pos.z + 300 };
         if (preset === 'plow-launch' && tick === 300) press('plow');
       }

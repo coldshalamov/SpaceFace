@@ -24,7 +24,7 @@ const PRESETS = Object.freeze({
   'bomb-stuck': Object.freeze({ name: 'bomb-stuck', label: '4 Bomb · stuck charge', kind: 'power', power: 'bomb', time: 1.3 }),
   'bomb-detonate': Object.freeze({ name: 'bomb-detonate', label: '4 Bomb · detonation', kind: 'power', power: 'bomb', time: 1.6 }),
   'plow-capture': Object.freeze({ name: 'plow-capture', label: '5 Plow · 25 rocks', kind: 'power', power: 'plow', time: 0.05 }),
-  'plow-turn': Object.freeze({ name: 'plow-turn', label: '5 Plow · 90° turn', kind: 'power', power: 'plow', time: 1.8 }),
+  'plow-turn': Object.freeze({ name: 'plow-turn', label: '5 Plow · 90° turn', kind: 'power', power: 'plow', time: 1.0 }),
   'plow-launch': Object.freeze({ name: 'plow-launch', label: '5 Plow · launch', kind: 'power', power: 'plow', time: 5 }),
   'burning-ship-1': Object.freeze({ name: 'burning-ship-1', label: 'Burning · 1 stack', kind: 'ships', statusId: 'status_burning', stacks: 1, time: 1.2 }),
   'burning-ship-3': Object.freeze({ name: 'burning-ship-3', label: 'Burning · 3 stacks', kind: 'ships', statusId: 'status_burning', stacks: 3, time: 1.2 }),
@@ -545,6 +545,7 @@ export async function bootStatusLab() {
   const initialName = params.get('preset') || STATUS_LAB_PRESETS[0];
   const initialTime = params.has('t') ? Number(params.get('t')) : null;
   await selectPreset(initialName, initialTime, { updateUrl: false });
+  const prewarmedPrograms = renderer.info.programs?.length || 0;
   loading.hidden = true;
   const api = {
     ready: true, presets: ALL_STATUS_LAB_PRESETS, select: selectPreset,
@@ -567,14 +568,17 @@ export async function bootStatusLab() {
         if (sample) tick();
         flushHeldPowerBuffers(); draw();
         gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
-        let nearWhite = 0;
+        let nearWhite = 0, nonBlack = 0;
         for (let pixel = 0, i = 0; i < rgba.length; pixel++, i += 4) {
           const white = rgba[i] >= 240 && rgba[i + 1] >= 240 && rgba[i + 2] >= 240;
+          if (rgba[i] + rgba[i + 1] + rgba[i + 2] > 0) nonBlack++;
           consecutive[pixel] = white ? consecutive[pixel] + 1 : 0;
           if (white) nearWhite++;
           if (consecutive[pixel] > maxConsecutiveTicks) maxConsecutiveTicks = consecutive[pixel];
         }
-        frames.push({ tick: state.tick, time: state.simTime, nearWhiteFraction: nearWhite / (width * height) });
+        if (nonBlack < width * height * 0.1) throw new Error('Bomb flash census received an empty colour buffer');
+        frames.push({ tick: state.tick, time: state.simTime, nearWhiteFraction: nearWhite / (width * height),
+          readbackNonBlackFraction: nonBlack / (width * height) });
       }
       return { threshold: 240, frames, maxNearWhiteFraction: Math.max(...frames.map(frame => frame.nearWhiteFraction)),
         maxConsecutiveTicks, maxNearWhiteSeconds: maxConsecutiveTicks / STATUS_LAB_HZ };
@@ -582,10 +586,11 @@ export async function bootStatusLab() {
     report: () => ({ preset: current.name, tick: state.tick, time: state.simTime, held,
       cameraDistance, cameraPitch: 60,
       models: shipSeats.map(seat => ({ id: seat.defId, ...bodies.get(seat.id).root.userData.labAsset })),
+      prewarmedPrograms, newProgramsAfterReady: (renderer.info.programs?.length || 0) - prewarmedPrograms,
       fireAvailable: !!fire, status: { ...matter.stats }, rendering: renderCounts,
       power: current.kind === 'power' ? { name: current.power, density: powerDensity,
         bodies: powerScenarioHost.targets.length + powerScenarioHost.rocks.length,
-        captured: state.fields?.plow?.held?.length || 0, proof: powerScenarioHost.proof(),
+        captured: state.fields?.plow?.held?.length || 0, playerHeading: state.entities.get(state.playerId)?.rot, proof: powerScenarioHost.proof(),
         events: powerScenarioHost.events.map(event => ({ name: event.name, tick: event.tick })) } : null }),
     dispose() {
       disposed = true; if (raf != null) cancelAnimationFrame(raf);
