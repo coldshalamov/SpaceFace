@@ -160,7 +160,7 @@ export const SYSTEM_ACTIVITY_SCOPES = Object.freeze({
   routeFollower: 'global',
   travelLanes: 'global',
   livingPoiBehaviors: 'global',
-  pirateRumor: 'sector',
+  pirateRumor: 'global',
   ambushSignatures: 'sector',
   bountyHunt: 'global',
   stationSideEventDirector: 'global',

@@ -5,7 +5,7 @@ Extend the existing activity scheduler and world activity authority with determi
 - [x] S1: opt-in deterministic work counters, required 7200-tick 47a replay, production Adventure/Swarm baseline table
 - [x] S2: one scope declaration per canonical registered owner, global fallback, contract tests
 - [x] S3: dormant/waking authority, shared per-system replay budgets, optional saved progress, focused tests
-- [ ] S4: convert eligible systems in measured work order, at most six successful conversions
+- [x] S4: exhausted the eight eligible candidates in measured order; two accepted, six rejected, no more than six conversions
 - [ ] S5: per-conversion 3600-tick exact equivalence and dormant/mid-catch-up saves
 - [ ] S6: matched busy/empty/multi-sector counters and full acceptance suite
 
@@ -13,7 +13,7 @@ Measured constraint: initially eligible sector/near-player owners account for 75
 
 ## What the player feels
 
-Remote ambush tell timestamps can now sleep and reconstruct exactly before a scan or arrival. The same scan pulse resolves the same labels, and dormant tells survive both same-instance and cold save/load. Remote worked fields also skip recovery visits and recover exactly before mining, regrowth, or scanning reads. Their zero-depletion and rich-seam expiry ticks remain exact. Rumor decay is still in validation; aggregate speed improvement is not yet measured.
+Remote ambush tell timestamps can now sleep and reconstruct exactly before a scan or arrival. The same scan pulse resolves the same labels, and dormant tells survive both same-instance and cold save/load. Remote worked fields also skip recovery visits and recover exactly before mining, regrowth, or scanning reads. Their zero-depletion and rich-seam expiry ticks remain exact. Pirate rumors, trade, fabrication, sensor histories, and factory production retain their original live behavior after failed equivalence attempts. Matched after measurements are underway; the 40% target is not claimed.
 
 ## S1 counter table (before)
 
@@ -37,11 +37,11 @@ Initially eligible order: asteroidSites, economy, massSignature, ambushSignature
 
 ## Conversions (each: closed-form or catch-up, U, equivalence result)
 
-asteroidSites, economy, massSignature, automation, and crafting were rejected after two equivalent failures each and remain global. ambushSignatures and fieldDepletion passed their exactness and save gates. pirateRumor remains under equivalence testing.
+asteroidSites, economy, massSignature, automation, crafting, and pirateRumor were rejected after two equivalent failures each and remain global. ambushSignatures and fieldDepletion passed their exactness and save gates. All eight initially eligible candidates have been resolved; two conversions remain.
 
 - [x] ambushSignatures: closed form; U=0. Rebuild lastSeenAt from the exact prior scheduled owner time, with pending-plan mutation wakes and synchronous scan preparation. Eleven tests pass, including N=3600 at cadence 1 and 30, pending additions/removals, same-pulse event order, dormant owner saves, real warm/cold envelopes, and invalid/absent schema migration. No positive-work replay or mid-replay state exists for this owner.
 - [x] fieldDepletion: closed form; U=0. The existing recovery cadence maintains cumulative integer micro-depletion; a sleeping field subtracts the difference at wake. Exact zero crossings and rich-seam deadlines wake at their original boundary. Twelve tests pass, including N=3600 nonempty fields, unchanged raw sleeping records, targeted mining/reservation events, same-tick notification reads, prepared-save transitions, old/invalid clocks, and real warm/cold dormant envelopes at tick 1700. No positive-work replay or mid-replay state exists for this owner.
-- [ ] pirateRumor: exact floating-point decay under investigation.
+- pirateRumor: rejected after two calendar/save-boundary equivalence failures; global. Its isolated exact arithmetic passed, but the whole owner did not. No runtime codec or calendar-provenance hook remains.
 
 For each currently eligible system, the busiest-sector median is 0 records/tick when zero-work ticks are included. Thus U = 0.10 × 0 = 0. Positive-work replay is unavailable for these candidates. No rounding up or nonzero-tick-only median is used.
 
@@ -67,7 +67,8 @@ Pending final conversions and matched measurements. No speed or frame-pacing tar
 - massSignature rejection witness plus existing sensor suites: 39 passed, 0 failed.
 - ambushSignatures conversion: 11/11 new tests pass; integrated check:sim exits 0 with the original SHA-256. Relevant existing suites: 56/57 pass. The Ceres plan-row assertion also fails on the original encounterDirector source with the same two extra existing DUST rows.
 - fieldDepletion conversion: 12/12 new tests pass; integrated check:sim exits 0 with the original SHA-256. Review caught and fixed notification-before-readiness and prepared-save return-to-dormancy edges.
-- Full acceptance suite remains pending.
+- pirateRumor rejection witness: 3/3 normal tests pass; opt-in equality gate exits 1 with both calendar/save failures.
+- Full acceptance suite is running.
 
 ## check:sim (master vs branch)
 
@@ -87,6 +88,8 @@ The fully profiled 20-repeat run matches. The expected file is unchanged. Both a
 | automation | Both 3600-tick equality gates exited 1: wake-time quotes produce a no-spread receipt with 0 credited versus the awake 480-credit receipt; wallet 9982 versus 10462, and two market-pressure events disappear. Both paths complete one real remote-trader cycle and consume the same loss RNG. A real owner serialize/deserialize at dormant tick 1800 preserves the rejected candidate, but cannot restore historical quotes. U=0 prohibits replay; source unchanged and scope global. |
 
 | crafting | Both strict equality runs exited 1 for two real 20-second module recipes: `crafting rejected: mi_1203_1 became mi_3601_2; delayed completion reorders the shared inventory authority`. The original product completes at tick 1203 before a separate real ships reward at 1800; deferred completion at 3601 changes both persisted IDs and mint order. Actual awake and dormant owner saves at tick 873 each match their unsaved counterpart, but the candidate still differs from the awake run. U=0 prohibits replay. No runtime conversion remains; scope is global. |
+
+| pirateRumor | Two docked-save equality checks failed for the same calendar-boundary reason. Original resumed heat 9.99665; elapsed restoration produced 9.9962, and captured-mode gating produced 9.9967. At tick 3600: original 9.821649999999995 versus 9.821199999999994 and 9.821699999999995. The retained opt-in gate reproduces both failures (1 arithmetic test passes, 2 equality tests fail). Exact arithmetic passed 16,672 independent review cases after a bin-boundary correction, but that did not establish whole-owner equivalence. All candidate runtime changes and temporary save/calendar hooks were reverted; the published ambush pending-change notice remains. Scope is global. |
 
 The retained tests normally assert these rejections. `SF_DORMANCY_REQUIRE_EQUIVALENCE=1 node --test test/pro-dormancy-asteroidSites.test.mjs` reproduces the failed equality gate. No dormant-save or mid-catch-up equivalence is claimed for a rejected conversion.
 
