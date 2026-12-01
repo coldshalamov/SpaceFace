@@ -51,7 +51,10 @@ const SEED = 90210;
 const ARENA = 'helios_core';
 const SWARM = 'swarm';
 const PHYSICS_VERBS = new Set(SURVIVAL_PHYSICS_VERBS);
-const HEAVY_IDS = new Set(['bruiser_brawler', 'corsair_raider', 'field_anchor_controller']);
+// SWARM-BOSSES-1 added the Anvil (a Leviathan capital) and its Bastion point-defence screen.
+// Both are heavy hulls; the mutator's bench is the authored set, not a frozen three.
+const HEAVY_IDS = new Set(['bruiser_brawler', 'corsair_raider', 'field_anchor_controller',
+  'the_anvil', 'pd_screen_escort']);
 
 function busWithLog() {
   const raw = createBus();
