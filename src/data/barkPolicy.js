@@ -195,7 +195,11 @@ export function barkModeForRequest(request) {
 /** Warnings are the one class that may speak inside a telegraph window. */
 export function isWarningSituation(situation) {
   if (typeof situation !== 'string' || !situation) return false;
+  // A warning tells the player what is about to hurt them. Receipts (law-step, dock-deed) and
+  // flavour do not qualify; a heave-to demand and a mayday do.
   return situation === 'warn'
     || situation === 'distress'
-    || situation.startsWith('law-');
+    || situation === 'law-surrender'
+    || situation === 'law-intervention'
+    || situation === 'law-pursuit';
 }

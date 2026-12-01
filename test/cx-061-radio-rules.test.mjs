@@ -166,6 +166,8 @@ test('every runtime situation the director can speak is tagged, and untagged is 
   assert.equal(isWarningSituation('warn'), true);
   assert.equal(isWarningSituation('distress'), true);
   assert.equal(isWarningSituation('taunt'), false);
+  assert.equal(isWarningSituation('law-surrender'), true);
+  assert.equal(isWarningSituation('law-step'), false, 'a receipt is not a warning');
 });
 
 test('a Swarm run refuses the open world and keeps contact chatter', () => {
