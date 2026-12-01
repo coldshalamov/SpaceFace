@@ -576,7 +576,9 @@ function setHuntPulse(el, active) {
   const next = active === true;
   if (el._sfHuntPulse === next) return;
   el._sfHuntPulse = next;
-  el.classList.toggle('sf-threat-halo__slot--hunt', next);
+  if (el.classList && typeof el.classList.toggle === 'function') {
+    el.classList.toggle('sf-threat-halo__slot--hunt', next);
+  }
 }
 
 // Quantized numeric early-out: settled chevrons rebuilt translate3d every overlay tick

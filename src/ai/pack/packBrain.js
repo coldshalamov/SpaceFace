@@ -477,7 +477,7 @@ export class PackBrain {
 
     // A closed level's opening hold (the Foundry gatehouse, round one): ctx.levelHold is null
     // elsewhere. A held hull keeps its approach phase and its guns cold.
-    const held = typeof ctx.levelHold === 'function' && ctx.levelHold(e, this.holdPoint) === true;
+    const held = !hunting && typeof ctx.levelHold === 'function' && ctx.levelHold(e, this.holdPoint) === true;
     if (held) {
       if (rec.phase !== PACK_PHASE.APPROACH) this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
       rec.cooldownUntil = Math.max(rec.cooldownUntil, tick + 30);

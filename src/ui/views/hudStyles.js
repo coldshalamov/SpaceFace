@@ -779,17 +779,21 @@ export const HUD_CSS = `
   @media (prefers-reduced-motion: reduce) {
     .sf-threat-halo__slot--telegraph,
     .sf-threat-halo__slot--missile,
-    .sf-threat-halo__slot--hunt .sf-threat-halo__arc,
     .sf-threat-halo__slot--arc[data-closing="boost"] { animation: none; opacity:.9; }
   }
   html.sf-reduce-motion .sf-threat-halo__slot--telegraph,
   html.sf-reduce-motion .sf-threat-halo__slot--missile,
-  html.sf-reduce-motion .sf-threat-halo__slot--hunt .sf-threat-halo__arc,
   html.sf-reduce-motion .sf-threat-halo__slot--arc[data-closing="boost"] { animation:none; opacity:.9; }
   html.sf-reduce-flash .sf-threat-halo__slot--missile,
-  html.sf-reduce-flash .sf-threat-halo__slot--hunt .sf-threat-halo__arc,
   html.sf-reduce-flash .sf-threat-halo__slot--arc[data-closing="boost"],
   html.sf-reduce-flash .sf-threat-halo__slot--telegraph { animation:none; }
+  /* S11: the one-shot hunt pulse is motion, not information: hold it steady under both
+     reduced-motion switches instead of animating a repeated flash. */
+  @media (prefers-reduced-motion: reduce) {
+    .sf-threat-halo__slot--hunt .sf-threat-halo__arc { animation:none; }
+  }
+  html.sf-reduce-motion .sf-threat-halo__slot--hunt .sf-threat-halo__arc,
+  html.sf-reduce-flash .sf-threat-halo__slot--hunt .sf-threat-halo__arc { animation:none; }
 
   /* Feature 20: first-discovery glass plate — slides out of the right HUD edge, holds 3 s,
      then tucks back. A moment surface, not a receipt line; the codex record is already durable. */
