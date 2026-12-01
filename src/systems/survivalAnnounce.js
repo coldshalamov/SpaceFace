@@ -45,6 +45,8 @@ import {
 import { playerBearingName } from '../core/playerCompass.js';
 import { CRYO_ARENA_ID } from './cryoDriftArena.js';
 import { GATE_BEARINGS } from './waveMaterialization.js';
+import { rankFoundryDoors } from '../data/foundryHall.js';
+import { ensureFoundryHall } from './foundryHallRuntime.js';
 import { isSwarmSpecialistRun, swarmSpecialistBriefForEnemy } from '../data/swarmSpecialists.js';
 import { SWARM_TEACH_MECHANIC_BY_ENEMY } from '../data/swarmTeaching.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
@@ -120,6 +122,45 @@ const BEARING_WORD = Object.freeze(Object.fromEntries(
     return [gateGroup, `the ${playerBearingName(bearing.x, bearing.z)}`];
   }),
 ));
+
+/**
+ * The compass word for a world point as the pilot reads it right now, or null when either the
+ * pilot or the point is unknown. This is the only honest source in the Foundry, where arrivals
+ * are seated at the hall's blast doors rather than along the abstract gate vector.
+ */
+function bearingWordTo(state, point) {
+  const player = state?.entities?.get?.(state.playerId);
+  if (!player || player.alive === false || !player.pos || !point) return null;
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) return null;
+  const word = playerBearingName(point.x - player.pos.x, point.z - player.pos.z);
+  return word ? `the ${word}` : null;
+}
+
+/**
+ * Where a planned package actually enters, in the pilot's compass. Outside the Foundry that is
+ * the gate's own bearing: materializeWaveBatch anchors each batch on the CURRENT pilot and walks
+ * the gate vector from there, so the static gate word is already pilot-relative. In the closed
+ * hall arrivals are seated at blast doors; round one pours out of the gatehouse beside the start
+ * pocket (east on screen), while the gate id it was planned under can name the opposite corner.
+ * Null means "no better answer — use the gate table".
+ */
+export function gateBearingWordFor(state, wave, pkg) {
+  if (!pkg || typeof pkg.gateGroup !== 'string') return null;
+  const player = state?.entities?.get?.(state.playerId);
+  if (!player || !player.pos) return null;
+  const hall = ensureFoundryHall(state);
+  if (!hall) return null;
+  // Round one's pack is lifted into the gatehouse bay and poured out through its one door, no
+  // matter which gate the plan named.
+  if (wave === 1 && hall.gateDoor) return bearingWordTo(state, hall.gateDoor.pos);
+  const bearing = GATE_BEARINGS[pkg.gateGroup];
+  if (!bearing) return null;
+  // The materializer proposes the gate vector from the pilot and seats the batch at the door
+  // whose bearing best matches it. Ranking is the same pure ordering the seat search uses.
+  const proposed = { x: player.pos.x + bearing.x * 1000, z: player.pos.z + bearing.z * 1000 };
+  const door = rankFoundryDoors(hall, player.pos, proposed)[0];
+  return door ? bearingWordTo(state, door.pos) : null;
+}
 
 /**
  * Player-facing prose for the authored counterHint tokens in src/data/enemies.js.
@@ -279,9 +320,16 @@ export function swarmCircuitClosingLine(circuit) {
                   : 'Break the pack.';
 }
 
-export function waveOpeningLine(wave, plan) {
+export function waveOpeningLine(wave, plan, bearingWordFor = null) {
   const packages = packagesOf(plan);
   if (!Number.isInteger(wave) || wave < 1 || packages.length === 0) return null;
+  const bearingWord = (pkg) => {
+    if (typeof bearingWordFor === 'function') {
+      const word = bearingWordFor(pkg);
+      if (typeof word === 'string' && word) return word;
+    }
+    return BEARING_WORD[pkg && pkg.gateGroup] || null;
+  };
 
   // A SWARM WAVE IS NOT A BODY COUNT.
   //
@@ -293,7 +341,7 @@ export function waveOpeningLine(wave, plan) {
   if (swarm) {
     const bearings = [];
     for (const pkg of packages) {
-      const word = BEARING_WORD[pkg && pkg.gateGroup];
+      const word = bearingWord(pkg);
       if (word && !bearings.includes(word)) bearings.push(word);
     }
     const where = joinBearings(bearings);
@@ -359,7 +407,7 @@ export function waveOpeningLine(wave, plan) {
   for (const pkg of packages) {
     const count = Number.isInteger(pkg && pkg.count) && pkg.count > 0 ? pkg.count : 0;
     bodies += count;
-    const word = BEARING_WORD[pkg && pkg.gateGroup];
+    const word = bearingWord(pkg);
     if (word && !bearings.includes(word)) bearings.push(word);
   }
   if (bodies <= 0) return null;
@@ -621,7 +669,10 @@ export const survivalAnnounce = {
   },
 
   _speakOpening(wave) {
-    const line = waveOpeningLine(wave, this._plan);
+    // Read the room the player is in: in the Foundry the door the pack actually pours out of is
+    // a blast door (round one: the gatehouse east of the start pocket), not the gate id's vector.
+    const line = waveOpeningLine(wave, this._plan,
+      (pkg) => gateBearingWordFor(this.state, wave, pkg));
     // 'objective' (60) — this IS the objective nudge: it yields to danger and story, and outranks
     // enemy chatter. voiceArbiter.js:41.
     const spoke = this._say('objective', `survival:w${wave}:open`, line, 6);
@@ -722,7 +773,12 @@ export const survivalAnnounce = {
     const now = Number.isFinite(this.state && this.state.simTime) ? this.state.simTime : 0;
     if (now - this._reinforceAt < REINFORCE_TELL_GAP_S) return false;
     if (this._reinforceLines >= MAX_REINFORCE_LINES_PER_WAVE) return false;
-    const where = BEARING_WORD[rec.gateGroup] || null;
+    // The receipt carries the batch's true entry point. In the open arena that is the gate
+    // vector walked from the pilot; in the closed hall it is the blast-door seat. Reading the
+    // point instead of the gate id keeps the word true in both rooms.
+    const where = bearingWordTo(this.state, rec.arrival)
+      || gateBearingWordFor(this.state, wave, { gateGroup: rec.gateGroup })
+      || BEARING_WORD[rec.gateGroup] || null;
     const text = where
       ? `${capitalize(countWord(rec.admitted))} more inbound — out of ${where}.`
       : `${capitalize(countWord(rec.admitted))} more inbound, on approach.`;

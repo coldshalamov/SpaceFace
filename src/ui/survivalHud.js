@@ -302,6 +302,19 @@ export function swarmStyleReadout(chain, { cause = null, step = 0, overdriveRate
 }
 
 /**
+ * The chain readout only exists once there is a multiplier to read. A one- to four-kill chain is
+ * still ×1: flashing a bold red/amber ×1 above the plate taught the player that the chain had
+ * already paid when it had not. The first real step (×1.5 at five kills) still shows, so the
+ * instrument climbs from a number that means something.
+ */
+export function swarmChainReadout(chain, opts = null) {
+  const style = Number.isFinite(chain) && chain > 0
+    ? swarmStyleReadout(chain, opts || {})
+    : null;
+  return style && style.mult !== '×1' ? style : null;
+}
+
+/**
  * Seconds left in the chain window from the kill's sim-time anchor (INF-032). Pure: the same
  * subtraction swarmChain's lapse check runs — `expiresIn` restated from the event's `at` — so
  * the mark agrees with the four-second window by construction. Slow time advances simTime
@@ -424,6 +437,20 @@ export function waveElapsedFill(remainingTicks, durationTicks) {
   if (duration <= 0) return 0;
   const remaining = Number.isInteger(remainingTicks) ? Math.max(0, remainingTicks) : 0;
   return Math.max(0, Math.min(1, (duration - remaining) / duration));
+}
+
+/**
+ * The one level both readouts print. `run:levelUp` can cross the worker boundary a presented
+ * frame before the state snapshot carries the new `run.level`; while the ride is live the event's
+ * level is the earliest truth, so the corner `LV` and the centre `LEVEL` never disagree. After
+ * the ride the snapshot owns it again.
+ */
+export function readoutLevel(runLevel, rideLevel = 0, rideUntil = -1, simTime = 0) {
+  const base = Number.isInteger(runLevel) && runLevel > 0 ? runLevel : 1;
+  const ride = Number.isInteger(rideLevel) && rideLevel > 0
+    && Number.isFinite(rideUntil) && Number.isFinite(simTime) && simTime <= rideUntil
+    ? rideLevel : 0;
+  return Math.max(base, ride);
 }
 
 /** Fraction of this level's XP the player has earned, 0..1. */
@@ -995,7 +1022,7 @@ export const survivalHud = {
 
     this._setText(dom.score, num(run.score));
     this._setText(dom.credits, num(run.credits));
-    this._setText(dom.level, `LV ${Math.max(1, run.level || 1)}`);
+    this._setText(dom.level, `LV ${readoutLevel(run.level, this._levelRideLevel, this._levelRideUntil, simNowCast)}`);
     // MOB-07: the phone's one-line round readout. Same figures the full panel prints.
     const roundWord = circuitRound
       ? `S${circuitRound.stage}·R${circuitRound.localRound}`
@@ -1079,8 +1106,8 @@ export const survivalHud = {
         || document.documentElement.classList.contains('sf-reduce-flash')));
     v.reduced = eff === 'reduced' || htmlReduced;
 
-    // 1. Top edge XP bar + flanks
-    const level = Math.max(1, run.level || 1);
+    // 1. Top edge XP bar + flanks — the same level the corner reads (one source of truth).
+    const level = readoutLevel(run.level, this._levelRideLevel, this._levelRideUntil, simTime);
     const xpFrac = levelProgress(run);
     v.level = level;
     v.xpFracQ = Math.round(xpFrac * 1000) / 1000;
@@ -1240,9 +1267,9 @@ export const survivalHud = {
     const chainStep = this._chain > 0 ? this._chainStep : swarmChainBridge.step;
     const chainAt = this._chain > 0 ? this._chainAt : swarmChainBridge.at;
     const overdriveRate = this._overdriveRate > 0 ? this._overdriveRate : (swarmChainBridge.overdriveRate || 0);
-    const style = chain > 0
-      ? swarmStyleReadout(chain, { cause: chainCause, step: chainStep, overdriveRate, arenaId: run.arenaId })
-      : null;
+    const style = swarmChainReadout(chain, {
+      cause: chainCause, step: chainStep, overdriveRate, arenaId: run.arenaId,
+    });
     if (style) {
       const remaining = chainWindowRemaining(chainAt, simTime);
       const deplete = Math.max(0, Math.min(1, remaining / SWARM_CHAIN_WINDOW_S));

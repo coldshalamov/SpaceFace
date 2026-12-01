@@ -23,6 +23,7 @@ import {
   chainCauseBadge,
   chainWindowRemaining,
   swarmChainBridge,
+  swarmChainReadout,
   swarmStyleReadout,
 } from './survivalHud.js';
 import { getStage } from './stage.js';
@@ -97,6 +98,25 @@ export function swarmSlamSub({ wave = null, boss = null, newcomer = null, arenaI
   return '';
 }
 
+/**
+ * The round-slam card's words. The persistent Round Plate already reads `ROUND N · <Name> · N
+ * left`, so the card below it must not repeat the kicker or the name; it carries the round's one
+ * subtitle and, only when that subtitle is not already Madame Kiln's own authored question, her
+ * one start line. Two near-identical Kiln sentences in a row (round 2) read as a stutter.
+ */
+export function swarmSlamBanner({ wave = null, boss = null, newcomer = null, arenaId = null } = {}) {
+  const sub = swarmSlamSub({ wave, boss, newcomer, arenaId });
+  const course = Number.isInteger(wave) ? swarmCourseFor(wave, arenaId) : null;
+  const subIsKiln = !!(course && typeof course.question === 'string'
+    && sub === course.question.trim());
+  return Object.freeze({
+    kicker: '',
+    title: '',
+    sub,
+    kiln: subIsKiln ? null : kilnMomentLine('start', { wave: Number.isInteger(wave) ? wave : 0 }),
+  });
+}
+
 /** Plain-language style tier label for the top-centre meter (never IGNITION/FLARE/NOVA). */
 export function swarmHeroTierText(chain, arenaId = null) {
   const read = swarmStyleReadout(chain, { arenaId });
@@ -168,7 +188,7 @@ export const swarmJuiceHud = {
     // inf-overdrive-mark: the opened window keeps a persistent mark on the chain hero while it
     // holds — the one-shot announcement named it, the hero keeps saying it until the chain breaks.
     this._unsubs.push(this.bus.on('swarm:overdrive', (p) => this._onHeroOverdrive(p)));
-    this._unsubs.push(this.bus.on('run:waveStarted', () => this._onFight()));
+    this._unsubs.push(this.bus.on('run:waveStarted', (p) => this._onFight(p)));
     this._unsubs.push(this.bus.on('run:started', () => this._resetModel()));
     this._unsubs.push(this.bus.on('run:ended', () => this._resetModel()));
     this._unsubs.push(this.bus.on('swarm:scoreboardToggle', () => this._onScoreboardToggle()));
@@ -363,7 +383,8 @@ export const swarmJuiceHud = {
         }
         this._text(dom.slamKicker, slam.kicker || '');
         setHidden(dom.slamKicker, !slam.kicker);
-        this._text(dom.slamTitle, slam.title);
+        this._text(dom.slamTitle, slam.title || '');
+        setHidden(dom.slamTitle, !slam.title);
         this._text(dom.slamSub, slam.sub);
         setHidden(dom.slamSub, !slam.sub);
         const kiln = slam.kiln || '';
@@ -372,7 +393,8 @@ export const swarmJuiceHud = {
       } else {
         this._text(dom.slamKicker, '');
         setHidden(dom.slamKicker, true);
-        this._text(dom.slamTitle, this._fightWord);
+        this._text(dom.slamTitle, this._fightWord || '');
+        setHidden(dom.slamTitle, !this._fightWord);
         setHidden(dom.slamSub, true);
         setHidden(dom.slamKiln.root, true);
       }
@@ -473,8 +495,8 @@ export const swarmJuiceHud = {
     const chainStep = this._chain > 0 ? this._chainStep : swarmChainBridge.step;
     const chainAt = this._chain > 0 ? this._chainAt : swarmChainBridge.at;
     const overdriveRate = this._overdriveRate > 0 ? this._overdriveRate : (swarmChainBridge.overdriveRate || 0);
-    const style = !layerOwnsHud && !bannerOwnsTop && chain > 0
-      ? swarmStyleReadout(chain, { cause: chainCause, step: chainStep, overdriveRate, arenaId: this.state && this.state.run ? this.state.run.arenaId : null })
+    const style = !layerOwnsHud && !bannerOwnsTop
+      ? swarmChainReadout(chain, { cause: chainCause, step: chainStep, overdriveRate, arenaId: this.state && this.state.run ? this.state.run.arenaId : null })
       : null;
     setHidden(dom.hero, !style);
     if (style) {
@@ -692,18 +714,13 @@ export const swarmJuiceHud = {
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
     const wave = Math.max(1, p.wave);
     const arenaId = this.state && this.state.run ? this.state.run.arenaId : null;
-    const course = swarmCourseFor(wave, arenaId);
-    const name = course && typeof course.name === 'string' && course.name
-      ? course.name
-      : `Round ${String(wave).padStart(2, '0')}`;
+    // The Round Plate owns `ROUND N · <Name>`; the event line below carries only what the plate
+    // cannot say. SWARM-FIRST-RUN-1 — the host keeps the moment: her one line rides the card when
+    // the subtitle is not already her authored question (the boss card carries hers on a boss
+    // round). One Kiln line per round start.
     this._slam = {
       wave: p.wave,
-      kicker: `ROUND ${wave}`,
-      title: name,
-      sub: swarmSlamSub({ ...p, arenaId }),
-      // SWARM-FIRST-RUN-1 — the host keeps the moment: her one line rides the round-slam
-      // card (the boss card carries hers on a boss round).
-      kiln: kilnMomentLine('start', { wave }),
+      ...swarmSlamBanner({ ...p, wave, arenaId }),
       shownAt: null,
       until: now + SLAM_MAX_S,
     };
@@ -714,9 +731,16 @@ export const swarmJuiceHud = {
     if (this._dom) this._dom.tally.hidden = true;
   },
 
-  _onFight() {
-    if (!this._slam) return;
+  _onFight(p) {
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
+    const wave = p && Number.isInteger(p.wave) ? p.wave : null;
+    // `run:waveStarted` lands on the same beat as the round's intro. It must not wipe the plate:
+    // round one used to show Madame Kiln's plate for a single frame, then a bare FIGHT. A plate
+    // for THIS wave keeps its authored time; a stale plate from another wave is retired.
+    if (this._slam && (wave == null || this._slam.wave === wave)) {
+      this._fightUntil = 0;
+      return;
+    }
     this._fightUntil = now + SLAM_LINGER_S;
     this._slam = null;
   },

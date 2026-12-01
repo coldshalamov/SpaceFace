@@ -326,15 +326,17 @@ test('the host plate rides the round start, the boss and the clear', async (t) =
   const h = await juiceBoot({ wave: 2 });
   t.after(() => h.swarmJuiceHud.destroy());
 
-  // Round start: the slam card carries her line.
+  // Round start: her authored question IS the card's one line. The persistent Round Plate
+  // already carries ROUND 2 / Second Helpings, so the card below repeats neither, and her
+  // separate start quote stays off the glass — one Kiln line per round start, not two.
   h.emit('swarm:roundSlam', { wave: 2, boss: null, newcomer: null });
   h.tick();
   assert.equal(h.dom.slam.hidden, false, 'the slam shows');
-  assert.equal(h.dom.slamKiln.root.hidden, false, 'the host plate shows');
-  assert.equal(h.dom.slamKiln.line.textContent, '"Second helping. Mind both doors."');
-  const kilnName = h.dom.slamKiln.root.children.find((c) => c.className === 'sf-sj__kilnname');
-  assert.equal(kilnName.textContent, 'MADAME KILN');
-  h.emit('run:waveStarted', {});
+  assert.equal(h.dom.slamSub.textContent, 'Second helpings, darling. Mind both doors.');
+  assert.equal(h.dom.slamKiln.root.hidden, true, 'the subtitle already speaks in her voice');
+  assert.equal(h.dom.slamKicker.hidden, true, 'the Round Plate owns ROUND 2');
+  assert.equal(h.dom.slamTitle.hidden, true, 'and the round name');
+  h.emit('run:waveStarted', { wave: 2 });
   h.tick(2.5);
 
   // The boss: her line rides the boss card.

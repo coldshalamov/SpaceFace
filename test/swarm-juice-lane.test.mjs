@@ -117,15 +117,17 @@ test('round slam, boss card, clear tally, scoreboard and boss-down never show to
   swarmJuiceHud.destroy();
 });
 
-test('a waiting boss card starts its clock when it first shows, then ends', () => {
+test('a round plate holds its authored beat, then the waiting boss card takes the lane', () => {
   const h = boot();
   h.emit('swarm:roundSlam', { wave: 5 });
   h.emit('swarm:bossIntro', { name: 'Iron Maw', line: '' });
   h.tick();
-  h.emit('run:waveStarted', {});
+  h.emit('run:waveStarted', { wave: 5 });
   h.tick(0.1);
-  assert.deepEqual(h.shown(), ['slam'], 'FIGHT lingers first');
+  assert.deepEqual(h.shown(), ['slam'], 'the round plate keeps its time — no bare FIGHT wipe');
   h.tick(1.2);
+  assert.deepEqual(h.shown(), ['slam'], 'still inside the plate’s own ~1.9 s');
+  h.tick(0.8);
   assert.deepEqual(h.shown(), ['card'], 'the card shows once the slam clears');
   h.tick(1.2);
   assert.deepEqual(h.shown(), ['card'], 'still inside its own ~1.5 s (HUD-2 item 9: one short headline)');

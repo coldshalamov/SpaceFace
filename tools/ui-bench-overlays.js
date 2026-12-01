@@ -89,7 +89,9 @@ KINDS.set('swarm-slam', async (B) => {
   advance(B, 0.4);
   hud.update(0.4, B.state);
   B.bus.emit('run:waveStarted', { wave: 5 });
-  advance(B, 1.6);
+  // The plate now holds its authored beat (SWARM-WORDS-1): 0.6 s after the wave starts is inside
+  // it, so the shot photographs the card instead of the chain row that follows it.
+  advance(B, 0.6);
   hud.update(0.4, B.state);
   const col = document.querySelector('#hud .sf-sj');
   if (col) B.el(col);

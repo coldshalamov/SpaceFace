@@ -2464,6 +2464,9 @@ export const barkDirector = {
     const state = this.state;
     if (!state || !payload || payload.stationId == null || !payload.kind) return null;
     if (state.mode && state.mode !== 'flight') return null;
+    // A Swarm run is an arena, not a berth: the station side-event radio belongs to the open
+    // world. Left unguarded it read over the fight as Adventure hauling chatter.
+    if (state.run && state.run.kind === 'survival') return null;
     const station = entityAt(state, payload.stationId);
     if (!station || station.alive === false || station.type !== 'station' || !finitePos(station.pos)) return null;
     const player = entityAt(state, state.playerId);
@@ -2518,6 +2521,9 @@ export const barkDirector = {
     const state = this.state;
     if (!state || !payload) return null;
     if (state.mode && state.mode !== 'flight') return null;
+    // Arena wrecks use the Swarm reward pipeline, not the open world's ore-flood economy: the
+    // Yardmaster has no lane to call in here.
+    if (state.run && state.run.kind === 'survival') return null;
     if (payload.byPlayer !== true || !(Number(payload.yieldU) >= ORE_FLOOD_BARK_MIN_U)) return null;
     if (payload.bodyId == null) return null;
     const sectorId = payload.sectorId || null;
@@ -3074,6 +3080,9 @@ export const barkDirector = {
     const state = this.state;
     if (!state || !payload || payload.id == null && payload.entityId == null) return false;
     if (state.mode && state.mode !== 'flight') return false;
+    // The dying hull's last transmission is open-world faction radio (rescues, hauls, payment in
+    // guns). In the Pit every wreck would key the channel; the arena keeps its own voices.
+    if (state.run && state.run.kind === 'survival') return false;
     if (payload.type !== 'ship' && payload.type !== 'drone') return false;
     const id = payload.id != null ? payload.id : payload.entityId;
     if (id === state.playerId) return false;

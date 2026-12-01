@@ -213,7 +213,9 @@ test('Item 2: top-centre Round Plate, between-round countdown, Boss Machine-Plat
     swarmJuiceHud.update(DT, state);
     survivalHud.update(DT, state);
     assert.equal(swarmJuiceHud._dom.slam.hidden, false);
-    assert.equal(swarmJuiceHud._dom.slamTitle.textContent, 'Iron Maw');
+    assert.equal(swarmJuiceHud._dom.slamSub.textContent, 'Boss · Iron Maw');
+    assert.equal(swarmJuiceHud._dom.slamTitle.hidden, true,
+      'the boss plate already names it — the event line does not repeat it');
     assert.equal(d.boss.hidden, false, 'the boss header keeps its seat under the banner');
     assert.equal(d.round.hidden, true, 'the boss plate is the header for a boss round');
     state.simTime += 2.0;
@@ -256,7 +258,7 @@ test('Item 3: a round-clear summary owns the beat; the level-up card waits for i
   });
 });
 
-test('Item 1: a round-start FIGHT word never takes the header or the hostiles-left count', () => {
+test('Item 1: the round-start plate keeps its time and never takes the header or hostiles-left', () => {
   withFakeDoc(() => {
     const state = makeSwarmState({ wave: 6, threatBudget: 16, spawnedThreat: 16, resolvedThreat: 4 });
     state.run.phase = 'wave_intro';
@@ -268,8 +270,9 @@ test('Item 1: a round-start FIGHT word never takes the header or the hostiles-le
     swarmJuiceHud.update(DT, state);
     survivalHud.update(DT, state);
     const d = survivalHud._swarmLayer.dom;
-    assert.equal(swarmJuiceHud._dom.slam.hidden, false, 'FIGHT/round start is the event word');
-    assert.equal(swarmJuiceHud._dom.slamTitle.textContent, 'FIGHT');
+    assert.equal(swarmJuiceHud._dom.slam.hidden, false, 'the round plate is the event word');
+    assert.equal(swarmJuiceHud._dom.slamTitle.hidden, true,
+      'waveStarted does not wipe the round plate for a bare FIGHT');
     assert.equal(d.round.hidden, false, 'the round header stays seated');
     assert.equal(d.roundKicker.textContent, 'ROUND 6');
     assert.equal(d.roundNum.textContent, '12');
@@ -301,8 +304,7 @@ test('Item 3: Chain under round plate shows multiplier + Kiln voice line only wh
 
     bus.emit('swarm:chain', { chain: 3, best: 28, cause: 'direct', step: 1, at: state.simTime });
     survivalHud.update(DT, state);
-    assert.equal(d.chainMult.textContent, '×1');
-    assert.equal(d.chainPay.hidden, true, '×1 is no chain bonus, so it does not say Scrap');
+    assert.equal(d.chain.hidden, true, 'a 1-4 kill chain is still ×1 — no readout, no red ×1 flash');
 
     bus.emit('swarm:chainBroken', {});
     survivalHud.update(DT, state);

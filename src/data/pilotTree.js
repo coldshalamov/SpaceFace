@@ -83,7 +83,7 @@ const GUNNER = branchNodes('gunner', [
 const BRUISER = branchNodes('bruiser', [
   [1, 'Heavy Slugs', 'Heavy guns knock what they hit about a third further.'],
   [1, 'Stagger', 'A hard knock stops them firing for a second.'],
-  [1, 'Cue Sight', 'Your kick-gun aim line previews the second bounce and hits rocks harder.'],
+  [1, 'Cue Sight', 'Your Impact gun\'s aim line previews the second bounce and hits rocks harder.'],
   [2, 'Billiards', 'Knock one flying: it kills the first enemy it meets, whatever its hull.'],
   [3, 'Pass It On', 'Your flying body knocks the next one flying too.'],
   [3, 'Wall Splat', 'Anything you knock into a wall or station dies.'],

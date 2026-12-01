@@ -433,6 +433,19 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       used(SWARM_TEACH_MECHANIC.shoot);
       if (firstUse && followUps.has(SWARM_TEACH_MECHANIC.shoot)) offer(followUps.get(SWARM_TEACH_MECHANIC.shoot));
     }));
+    // A round brief describes ITS round. On the next round's start the previous brief (and any
+    // follow-up it handed over) retires at once, so round one's "Shoot the nearest Wasp first"
+    // never sits over round two while the new contact card waits behind it. The new brief is
+    // offered from the same `run:waveStarted` beat; either subscription order still leaves only
+    // the current round's brief on the glass.
+    unsubs.push(bus.on('run:waveStarted', (p) => {
+      const wave = p && Number.isInteger(p.wave) ? p.wave : null;
+      if (wave == null) return;
+      const keep = `swarm:brief:${wave}`;
+      for (const id of [...cards.keys()]) {
+        if (id.startsWith('swarm:brief:') && id !== keep) retireCard(id);
+      }
+    }));
     unsubs.push(bus.on('run:started', clearGlass));
     unsubs.push(bus.on('run:ended', clearGlass));
     unsubs.push(bus.on('run:resultsReady', clearGlass));

@@ -496,6 +496,23 @@ test('round one shoots first, then the Line lesson lands on a rock or canister',
   }, { state });
 });
 
+test('a new round retires the previous round brief on the wave boundary', () => {
+  withLane(({ lane, bus }) => {
+    lane.offer(BRIEF);
+    lane.offer({
+      id: 'swarm:brief:1:line-object', mechanic: SWARM_TEACH_MECHANIC.lineObject, repeat: true,
+      kicker: 'Line', title: 'Use the Line', line: 'Aim at a rock or canister, then use the Line',
+    });
+    assert.equal(lane.visibleId(), BRIEF.id, 'round one brief owns the seat');
+    bus.emit('run:waveStarted', { wave: 2, tick: 1 });
+    assert.equal(lane.visibleId(), null, 'round one brief left the glass at the boundary');
+    assert.deepEqual(lane.liveIds(), [], 'its follow-up left with it');
+    // The HUD offers the new round's brief on the same beat; it takes the free seat at once.
+    assert.equal(lane.offer({ ...BRIEF, id: 'swarm:brief:2', kicker: 'ROUND 2', title: 'Second Helpings' }), 'shown');
+    assert.equal(lane.visibleId(), 'swarm:brief:2', 'only the current round brief is on the glass');
+  });
+});
+
 test('Run Over empties the teaching lane with every other combat callout', () => {
   withLane(({ lane, bus }) => {
     lane.offer(BRIEF);

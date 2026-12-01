@@ -1645,6 +1645,18 @@ function doctrineTellSlotSource(state, slot) {
     : state.entities?.get?.(slot.entityId);
 }
 
+/**
+ * The identity of the words a tell chip is actually carrying. The chip is seated from its measured
+ * box, so a measurement taken before the lead's final sentence (or its pack count) was written is
+ * a box for different words — the old bug read `COMING Sidestep…` because the width came from a
+ * hint-less chip and the sentence was restored after it. Geometry is cached and refreshed under
+ * this key, so the seat always describes the words on the glass.
+ */
+export function doctrineTellGeometryKey(tellId, hint, count = 1) {
+  const n = Number.isInteger(count) && count > 1 ? count : 0;
+  return `${tellId || ''}\u0000${hint ? 1 : 0}\u0000${n}`;
+}
+
 function pickLeadTell(slots, state) {
   const me = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
   let best = null;
@@ -3889,6 +3901,7 @@ export function createHud(ctx, alerts) {
     tellRoot.appendChild(el);
     tellSlots.push({
       el, linkEl, layoutOffset: null, geometry: { width: TELL_VISUAL_WIDTH, height: TELL_VISUAL_HEIGHT },
+      geometryKey: null,
       iconEl: el.querySelector('.sf-tell__icon'),
       kindEl: el.querySelector('.sf-tell__kind'),
       hintEl: el.querySelector('.sf-tell__hint'),
@@ -3936,7 +3949,7 @@ export function createHud(ctx, alerts) {
     slot.el.hidden = true;
     slot.linkEl.hidden = true;
     slot.layoutOffset = null;
-    slot.needsGeometry = false;
+    slot.geometryKey = null;
     slot.pulseToken = (slot.pulseToken | 0) + 1;
     slot.iconGlyph = null;
     slot.iconEl.innerHTML = '';
@@ -4007,10 +4020,10 @@ export function createHud(ctx, alerts) {
     slot.el.hidden = false;
     slot.el.classList.add('is-on');
     // A new kind changes its text width. Measuring here reads layout right after a batch of
-    // writes (forced sync layout mid-event); mark it and let updateDoctrineTells' own read
-    // phase measure before seating. The observer maintains this cache on later
+    // writes (forced sync layout mid-event); clearing the key lets updateDoctrineTells' own read
+    // phase measure the final words before seating. The observer maintains this cache on later
     // responsive/font-size changes.
-    if (!wasSame) slot.needsGeometry = true;
+    if (!wasSame) slot.geometryKey = null;
     // Visual chips are non-live (aria-hidden); one shared assertive region announces once.
     const announce = `${kindLabel}. ${hint}`.trim();
     if (announce !== slot.announced) {
@@ -4063,23 +4076,41 @@ export function createHud(ctx, alerts) {
     // The tells seat against the last published obstacles; a stale set is re-read after this
     // frame's own layout pass, where the rectangles are already computed.
     if (!refreshObstaclesAfterLayout()) refreshFlightTextObstacleSnapshot();
+    // The lead chip's final words are written BEFORE its box is measured. `pickLeadTell` restores
+    // the hint sentence and the pack count here, so the measure below is the box of the sentence
+    // the player actually reads; measuring first and restoring after seated a wide sentence from
+    // a narrow box and pushed `COMING Sidestep or send it back` off the left edge.
+    const lead = pickLeadTell(tellSlots, state);
+    const leadSlot = lead ? lead.slot : null;
+    if (leadSlot) {
+      const label = lead.count > 1 ? `${leadSlot.tellId} · ${lead.count}` : leadSlot.tellId;
+      setText(leadSlot.kindEl, label);
+      setText(leadSlot.hintEl, DOCTRINE_TELL_HINT[leadSlot.tellId] || '');
+    }
     // Deferred tell measures land here, in the frame's read phase, instead of a forced
-    // layout inside the push handler. Seating uses the result in the same pass.
+    // layout inside the push handler. Seating uses the result in the same pass. Only the lead is
+    // drawn, so only the lead needs a box; a chip that waited behind a sibling is still
+    // `display:none`, and is made measurable for this one synchronous read (no paint happens
+    // before it is seated below). A phone's compact class hides the hint/icon, so it is cleared
+    // first: a compact word must never become the size the full chip is seated at.
     const tellGeomCache = updateDoctrineTells._geomCache || (updateDoctrineTells._geomCache = new Map());
-    for (const slot of tellSlots) {
-      if (slot.needsGeometry && slot.age < Infinity) {
-        slot.needsGeometry = false;
-        const geomKey = `${slot.tellId || slot.kindEl?.textContent || ''}\u0000${slot.hintEl?.textContent ? 1 : 0}`;
-        const cached = geomKey ? tellGeomCache.get(geomKey) : null;
+    if (leadSlot) {
+      const hint = DOCTRINE_TELL_HINT[leadSlot.tellId] || '';
+      const geomKey = doctrineTellGeometryKey(leadSlot.tellId, hint, lead.count);
+      if (leadSlot.geometryKey !== geomKey) {
+        setDisplay(leadSlot.el, true, 'inline-flex');
+        setClass(leadSlot.el, 'is-compact', false);
+        const cached = tellGeomCache.get(geomKey);
         if (cached) {
-          slot.geometry = cached;
+          leadSlot.geometry = cached;
         } else {
-          const tellBox = slot.el.getBoundingClientRect?.();
+          const tellBox = leadSlot.el.getBoundingClientRect?.();
           if (tellBox?.width > 0 && tellBox?.height > 0) {
-            slot.geometry = { width: tellBox.width + 8, height: tellBox.height + 8 };
-            if (geomKey) tellGeomCache.set(geomKey, slot.geometry);
+            leadSlot.geometry = { width: tellBox.width + 8, height: tellBox.height + 8 };
+            tellGeomCache.set(geomKey, leadSlot.geometry);
           }
         }
+        leadSlot.geometryKey = geomKey;
       }
     }
     const phoneTells = document.documentElement?.getAttribute?.('data-sf-mobile-flight') === '1';
@@ -4105,7 +4136,6 @@ export function createHud(ctx, alerts) {
     // HUD-2 Item 9: ONE threat direction prompt at a time (most urgent kind, nearest carrier),
     // anchored cleanly to the viewport edge in the threat's direction — never stacking multiple
     // floating threat boxes and never drawing a red stabbing wire across the ship.
-    const lead = pickLeadTell(tellSlots, state);
     const playerEnt = state.entities?.get?.(state.playerId);
     let playerOrigin = null;
     if (w2s && playerEnt && playerEnt.pos) {

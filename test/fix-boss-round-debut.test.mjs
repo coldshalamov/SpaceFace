@@ -112,8 +112,8 @@ test('wave 5: the versus card names the Iron Maw and the slam names the Detonato
   // The HUD model: the champion holds the versus card and the bar; the slam names the debut.
   assert.equal(r.hudCard.title, "Dreadnought 'Iron Maw'");
   assert.equal(r.hudBar.name, "Dreadnought 'Iron Maw'");
-  assert.equal(r.hudSlam.title, 'ROUND 05');
-  assert.equal(r.hudSlam.sub, 'NEW THREAT · Detonator Dart', 'the debut is named on the round slam');
+  assert.equal(r.hudSlam.title, '', 'the Boss Machine-Plate already names the round and the champion');
+  assert.equal(r.hudSlam.sub, 'New threat · Detonator Dart', 'the debut is named on the round slam');
   // The intro readout and voice: the champion speaks first, then the namecheck.
   assert.match(r.line, /Dreadnought 'Iron Maw'\. Cross its bow before the guns fire\. Detonator Dart is new\./);
   assert.match(r.line, /Break the pack\.$/);

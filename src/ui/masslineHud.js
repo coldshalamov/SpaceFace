@@ -52,6 +52,7 @@ import { announceStrokeGrade } from './stuntCallout.js';
 import { formatSpeed } from './units.js';
 import { isCrackerRunWorkLoad } from './crackerRunGuidance.js';
 import { isSwarmGlass } from './swarmGlass.js';
+import { lineReachForEntity } from './radar.js';
 import { verbChip } from './controlPrompts.js';
 import { releaseWindowOpen, throwActionCue } from './throwCue.js';
 import { lineRelationWord, lineBodyMassT } from './lineRelation.js';
@@ -1054,6 +1055,21 @@ function acquisitionDisplayTarget(state, selected) {
     && (selected.occupantGeneration ?? null) === (target.occupantGeneration ?? null) ? target : null;
 }
 
+/**
+ * A ready latch callout is a promise: this press will grab that body. In a Swarm fight the
+ * acquisition receipt can outlive the gap it was published in, and a Wasp at the edge of the
+ * frame can be past the Line's actual reach while the receipt still says ready. The radar's
+ * Line ring already owns the live reach read, so the caption reads the same number: a target
+ * outside it never wears the latch word. Mirrors the latch's own surface distance (hull radius
+ * included).
+ */
+export function latchTargetWithinReach(state, player, target) {
+  if (!player?.pos || !target?.pos) return false;
+  const reach = lineReachForEntity(state, player);
+  const radius = Math.max(0, Number(target.radius) || 0);
+  return Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z) <= reach + radius;
+}
+
 function appendEntityFields(fields, cursor, state, id, entity = state.entities?.get?.(id)) {
   if (id == null) return cursor;
   fields[cursor++] = id;
@@ -1777,6 +1793,12 @@ export const masslineHud = {
     const liveObstacles = collectLiveHudPanelRects(this._flightTextObstacles);
     if (pointUnderHud(cueX, cueY, liveObstacles, 18)) return this._hideAcquisitionPreview(dom);
     const ready = selected.status === 'ready';
+    // A latch caption must only point at a body the Line can actually take. Swarm's starter line
+    // has a fixed reach and the radar ring draws that same number; a receipt that says ready for
+    // a Wasp beyond it would promise a grab the press cannot make.
+    if (ready && isSwarmGlass(state) && !latchTargetWithinReach(state, player, target)) {
+      return this._hideAcquisitionPreview(dom);
+    }
     const readyDetonator = ready && target.alive === true && target.data?.lootTableId === 'detonator_dart'
       && selected.occupantGeneration != null && selected.occupantGeneration === target.occupantGeneration
       && Number.isFinite(receipt.validUntil) && state.simTime <= receipt.validUntil
