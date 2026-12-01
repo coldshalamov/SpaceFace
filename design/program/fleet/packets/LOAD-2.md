@@ -64,3 +64,28 @@ Keep out of:
   - `node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs` 18/18.
 - **Commits.** Commit by exact paths (`git commit -m ... -- <paths>`), one commit per step. Never stash, reset, amend or
   rebase.
+
+## Continue #2 (2026-12-01 00:00) — the other ~20 s, and the 250 ms title frame
+Your first pass timed out without a receipt; its commits landed (2ee293d8ab … d0213234aa). Your own after-capture
+(`after-probe-d/report.json`):
+- **What worked:** the title's stock warm is adopted (reserve 0.97 s, 41 bodies retained, was 14.3 s).
+- **Still slow:** title → Swarm control is **21.4 s**; Again → control 5.07 s.
+- **A title hitch:** the title warm window had frame p95 16.8 ms but a **max of 250.7 ms**. That one frame breaks R27
+  ("no frame over ~50 ms during the warm").
+
+Do:
+1. **Name the remaining ~20 s** between the Launch press and control, from the boot/veil timeline and the cook
+   breakdown: opening composition, rock pools, touch compile, environment bake, Foundry set build, veil minimum hold,
+   arena reseat. Write the table in the receipt first.
+2. **Move what can run on the title** (time-sliced, adopted like the stock), so title → control approaches Again's ~5 s.
+   Never at the cost of a title frame or a post-veil frame (R27).
+3. **Find and slice the 250 ms title frame**; the hall warm per material unit is the first suspect.
+4. **ADV-SMOOTH-1** (deepseek, running) is editing the menu warm park rule in `partsLibrary.js` / `renderer.js`
+   (`menuWarmReserveParked`). Read it; do not undo it.
+
+**Receipt (write it as you go, not at the end — your first pass lost everything to the timeout):**
+- before/after title → control;
+- the title warm max frame;
+- title → Adventure control;
+- memory after an Adventure teardown;
+- playable 18/18.
