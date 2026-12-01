@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
-import { resolve, dirname } from 'node:path';
+import { resolve, dirname, extname, sep } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 const args = process.argv.slice(2);
@@ -21,37 +21,37 @@ const { chromium } = await import(process.env.BOOT_PLAYWRIGHT
 const port = Number(process.env.BOOT_PROOF_PORT || 8128);
 const url = process.env.BOOT_PROOF_URL || `http://127.0.0.1:${port}/tools/cinematic/boot-media-proof.html`;
 const report = { scope: 'Real media, presenter, event bus and ring; fixture render-frame gate. Not a full-game boot benchmark.',
-  transport: local ? 'Local source/media bytes injected via Playwright; no network request or browser-policy change.' : 'HTTP byte-range server',
+  transport: local ? 'Local source/media bytes injected via Playwright: modules, styles and assets answered from disk by request interception, media as blob URLs; no network request or browser-policy change.' : 'HTTP byte-range server',
   browser: '', checks: [], captures: {}, baselineSkipped: skipBaseline, originalOnly };
 let server, browser;
 const check = (name, ok, detail = null) => {
   report.checks.push({ name, pass: !!ok, detail }); assert.ok(ok, `${name}: ${JSON.stringify(detail)}`);
 };
 const exists = path => access(path).then(() => true, () => false);
-const moduleCache = new Map();
-async function moduleURL(path) {
-  path = resolve(path);
-  if (moduleCache.has(path)) return moduleCache.get(path);
-  let source = await readFile(path, 'utf8');
-  const re = /((?:from\s*|import\()['"])([^'"]+)(['"]\)?)/g;
-  const matches = [...source.matchAll(re)];
-  for (const m of matches.reverse()) {
-    if (!m[2].startsWith('.')) continue;
-    const replacement = m[1] + await moduleURL(resolve(dirname(path), m[2])) + m[3];
-    source = source.slice(0, m.index) + replacement + source.slice(m.index + m[0].length);
-  }
-  const result = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
-  moduleCache.set(path, result); return result;
+// --local-bytes names the tree under an origin that resolves nowhere and answers every request for it
+// from disk. The first version inlined each import as a base64 data URL inside its importer, so a
+// module was embedded once per importer and each of those again inside ITS importers: the graph's
+// third level (loadingPresenter.js) exhausted a 6 GB heap. Nothing is inlined now; the browser asks,
+// Playwright fulfils, and every file is read once however many modules import it.
+const LOCAL_ORIGIN = 'http://boot-proof.local/';
+const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2',
+  '.html': 'text/html', '.wasm': 'application/wasm' };
+const localServed = new WeakSet();
+async function serveLocally(context) {
+  if (localServed.has(context)) return;
+  localServed.add(context);
+  await context.route(`${LOCAL_ORIGIN}**`, async route => {
+    const file = resolve(root, `.${decodeURIComponent(new URL(route.request().url()).pathname)}`);
+    if (!file.startsWith(root + sep) || !(await exists(file))) return route.abort();
+    await route.fulfill({ path: file, contentType: TYPES[extname(file)] || 'application/octet-stream',
+      headers: { 'access-control-allow-origin': '*' } }); // the page is set on about:blank, an opaque origin: module scripts need this
+  });
 }
 async function localPage(page, query) {
+  await serveLocally(page.context());
   let html = await readFile(resolve(root, 'tools/cinematic/boot-media-proof.html'), 'utf8');
-  html = html.replace('<base href="/">', '');
-  for (const match of [...html.matchAll(/<link rel="stylesheet" href="\/([^"]+)">/g)]) {
-    html = html.replace(match[0], `<style>${await readFile(resolve(root, match[1]), 'utf8')}</style>`);
-  }
-  for (const match of [...html.matchAll(/((?:from\s*|import\()['"])\/([^'"]+)(['"]\)?)/g)]) {
-    html = html.replace(match[0], match[1] + await moduleURL(resolve(root, match[2])) + match[3]);
-  }
+  html = html.replace('<base href="/">', `<base href="${LOCAL_ORIGIN}">`);
   html = html.replace('new URLSearchParams(location.search)', `new URLSearchParams(${JSON.stringify(query)})`);
   await page.goto('about:blank');
   const sources = {}, blobs = new Map();
@@ -76,8 +76,11 @@ async function localPage(page, query) {
   await page.setContent(html, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.boot-ring__emblem', { state: 'attached' });
   const emblem = resolve(root, 'assets/ui/emblem/orrery-emblem.svg');
-  if (await exists(emblem)) await page.locator('.boot-ring__emblem').evaluate((el, href) => el.setAttribute('href', href),
-    `data:image/svg+xml;base64,${(await readFile(emblem)).toString('base64')}`);
+  if (await exists(emblem)) {
+    const data = `data:image/svg+xml;base64,${(await readFile(emblem)).toString('base64')}`;
+    // the emblem is its own <img> outside the ring SVG (test/loading-first-seconds-layout D6); a <use> would take href
+    await page.locator('.boot-ring__emblem').evaluate((el, src) => { if (el.namespaceURI === 'http://www.w3.org/2000/svg') el.setAttribute('href', src); else el.setAttribute('src', src); }, data);
+  }
 }
 async function open(page, query = '') {
   if (local) await localPage(page, query); else await page.goto(url + query, { waitUntil: 'domcontentloaded' });
@@ -163,7 +166,16 @@ try {
   check('hidden loading surface pauses video', await page.locator('video').evaluate(v => v.paused));
   const held = await page.locator('video').evaluate(v => v.currentTime);
   await page.locator('#load').click(); await page.waitForTimeout(300);
-  check('Continue resumes instead of restarting', await page.locator('video').evaluate(v => v.currentTime) >= held - .05);
+  // Each fresh loading session enters the ambient loop at a varied offset (077e84a971), so Continue
+  // jumps rather than resuming from `held`; verify it unpauses and keeps advancing cleanly.
+  const resumed = await page.locator('video').evaluate(async v => {
+    const t0 = v.currentTime;
+    await new Promise(r => setTimeout(r, 250));
+    return { paused: v.paused, t0, t1: v.currentTime, duration: v.duration };
+  });
+  check('Continue starts a playing session in the ambient loop',
+    !resumed.paused && (resumed.t1 > resumed.t0 + .05 || (resumed.t0 > resumed.duration - .6 && resumed.t1 < .6)),
+    { held, ...resumed });
   check('Continue reuses one ring', await page.locator('.boot-instrument').count() === 1);
   await page.evaluate(() => __bootMediaProof.fail()); await page.waitForTimeout(80);
   check('failure pauses media without declaring completion', await page.evaluate(() => document.querySelector('video').paused && !__bootMediaProof.ring.snapshot().complete));
