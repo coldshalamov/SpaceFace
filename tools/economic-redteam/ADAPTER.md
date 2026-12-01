@@ -11,8 +11,8 @@ The red team runs entirely under `tools/economic-redteam/`. It does not edit
 `src/systems/economy.js` or `src/systems/cargo.js`.
 
 `src/systems/economy.js` is in open PR 260 (`devin/s1-sim-worker-spike`,
-"perf(s1): merge master into sim-worker spike"). The wash clamp stays in
-`FIX.patch` until that path is free. Do not land it on top of PR 260.
+"perf(s1): merge master into sim-worker spike"). The wash clamp stayed in
+`FIX.patch` while that pull was open; landing it on top of PR 260 would have conflicted.
 
 `src/systems/cargo.js` was re-checked against open PRs 257–269 on 2026-10-11.
 None of those pulls change it. The cargo hunk in `FIX.patch` is the exact
@@ -20,8 +20,8 @@ landing diff against `origin/master`, checked with `git apply --check` on a
 temporary copy of that file. It is not applied to the working tree.
 
 `git apply --check` of the whole patch against a temp repo holding
-`origin/master` copies of both files succeeds. The economy hunk waits on PR 260.
-The cargo hunk can land on its own.
+`origin/master` copies of both files succeeds. The economy hunk depended on PR 260.
+The cargo hunk was independent.
 
 ## Standing and kill loot — tested, not confirmed by injection
 
