@@ -163,6 +163,7 @@ its build-map chunk.
 | 5 | [CX-150](design/program/codex/CX-150-world-progression-decided.md) | E/G | # CX-150: World progression, decided. Region unlocks, ore by region, the front's sectors and standing levels (implements CX-032/038/062/101/125) |
 | 5 | [CX-152](design/program/codex/CX-152-yards-in-the-world-decided.md) | H/F | # CX-152: Yards in the world, decided. How a player's asteroid works and drones look from the cockpit (implements CX-033/034/041 visuals) |
 | 5 | [CX-156](design/program/codex/CX-156-adventure-encounters-decided.md) | D/E | # CX-156: Adventure encounters by region, decided. Who you meet, how many, and how dangerous (implements CX-031/062/101 combat content) |
+| 5 | [CX-158](design/program/codex/CX-158-cosmetics-and-swarm-hulls-decided.md) | F | # CX-158: Cosmetics and Swarm hull availability, decided (every unlockable look, and when each hull appears in the Pit) |
 | 6 | [CX-062](design/program/codex/CX-062-the-war-front.md) | G | # CX-062: The war is a front line on the map that moves because of what players do |
 | 6 | [CX-075](design/program/codex/CX-075-the-signature-minute.md) | L | # CX-075: The signature minute. One minute of play that is only possible in SpaceFace, captured and shareable |
 | 6 | [CX-079](design/program/codex/CX-079-clips-and-photo-mode.md) | L/I | # CX-079: Clips and a photo mode. The moments players want to share, captured without a hitch |
