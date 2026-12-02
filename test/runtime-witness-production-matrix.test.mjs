@@ -7,25 +7,39 @@ import {
   summarizeRuntimeWitnessProductionWindow,
   formatRuntimeWitnessProductionMatrix,
   installStartupRouteMarks,
+  readStartupRouteMarks,
   alignStartupRouteMarks,
 } from '../scripts/lib/runtimeWitnessProductionMatrix.mjs';
 
-test('startup marks require trusted Launch and align observed milestones without inventing missing data', () => {
+function withStartupMarkRealm(run) {
   const oldWindow = globalThis.window, oldDocument = globalThis.document, oldPerformance = globalThis.performance;
   const handlers = {}, busHandlers = {};
+  const state = { mode: 'menu', render: {} };
   let now = 100;
   try {
     globalThis.performance = { now: () => now };
     globalThis.document = { addEventListener: (type, listener) => { handlers[type] = listener; } };
-    globalThis.window = { SF: { state: { mode: 'menu' }, bus: { on: (type, listener) => { busHandlers[type] = listener; } } } };
+    globalThis.window = { SF: { state, bus: { on: (type, listener) => { busHandlers[type] = listener; } } } };
+    run({ state, handlers, busHandlers, setTime: (time) => { now = time; } });
+  } finally {
+    if (oldWindow === undefined) delete globalThis.window; else globalThis.window = oldWindow;
+    if (oldDocument === undefined) delete globalThis.document; else globalThis.document = oldDocument;
+    globalThis.performance = oldPerformance;
+  }
+}
+
+test('startup marks require trusted Launch and align observed milestones without inventing missing data', () => {
+  withStartupMarkRealm(({ state, handlers, busHandlers, setTime }) => {
     installStartupRouteMarks();
     const button = { textContent: 'Launch', closest: () => ({}) };
     const target = { closest: () => button };
     handlers.click({ target, isTrusted: false });
     assert.equal(window.__SF_STARTUP_ROUTE_MARKS__.launch, null);
     handlers.click({ target, isTrusted: true });
-    now = 150; busHandlers['game:started']();
-    window.SF.state.mode = 'flight'; now = 200;
+    setTime(150);
+    busHandlers['game:started']();
+    state.mode = 'flight';
+    setTime(200);
     handlers.keydown({ code: 'KeyW', isTrusted: true });
     const result = alignStartupRouteMarks(window.__SF_STARTUP_ROUTE_MARKS__,
       [{ performanceAtMs: 125 }], [{ performanceAtMs: 175 }, {}]);
@@ -35,14 +49,54 @@ test('startup marks require trusted Launch and align observed milestones without
     assert.equal(result.events[0].sinceLaunchMs, 25);
     assert.equal(result.samples[0].sinceLaunchMs, 75);
     assert.equal(result.samples[1].sinceLaunchMs, null);
+    assert.equal(result.firstPlayableFrame, null);
     assert.equal(result.inputPresented, null);
     assert.equal(result.workerHandshake, null);
     assert.equal(alignStartupRouteMarks(null, [{ performanceAtMs: 120 }]).events[0].sinceLaunchMs, null);
-  } finally {
-    if (oldWindow === undefined) delete globalThis.window; else globalThis.window = oldWindow;
-    if (oldDocument === undefined) delete globalThis.document; else globalThis.document = oldDocument;
-    globalThis.performance = oldPerformance;
-  }
+  });
+});
+
+test('Crucible observes the trusted public Launch button and latches the native first-playable clock', () => {
+  withStartupMarkRealm(({ state, handlers, busHandlers, setTime }) => {
+    installStartupRouteMarks({ launchRoute: 'crucible' });
+    const click = (screen, hasClass, isTrusted) => {
+      const button = {
+        textContent: 'Launch round 1 Enter',
+        matches: (selector) => hasClass && selector === '.sf-play__go',
+        closest: (selector) => selector === `[data-screen="${screen}"]` ? {} : null,
+      };
+      handlers.click({ isTrusted, target: { closest: (selector) => selector === 'button' ? button : null } });
+    };
+    click('crucible', true, false);
+    click('newGame', true, true);
+    click('crucible', false, true);
+    assert.equal(readStartupRouteMarks().launch, null);
+
+    click('crucible', true, true);
+    state.mode = 'loading';
+    setTime(150);
+    busHandlers['game:started']();
+    state.render.firstPlayableFrameAt = 155;
+    assert.equal(readStartupRouteMarks({ captureFirstPlayableFrame: true }).firstPlayableFrame, null, 'still loading');
+    state.mode = 'flight';
+    state.render.firstPlayableFrameAt = 99;
+    assert.equal(readStartupRouteMarks({ captureFirstPlayableFrame: true }).firstPlayableFrame, null, 'stale launch');
+    state.render.firstPlayableFrameAt = 155;
+    assert.equal(readStartupRouteMarks().firstPlayableFrame, null, 'capture is explicit');
+
+    setTime(240);
+    const marks = readStartupRouteMarks({ captureFirstPlayableFrame: true });
+    assert.deepEqual(marks.firstPlayableFrame, { atMs: 155, observation: 'renderer first playable frame' });
+    assert.equal(marks.publicInput, null);
+    state.render.firstPlayableFrameAt = 260;
+    setTime(300);
+    handlers.keydown({ code: 'KeyW', isTrusted: true });
+    const result = alignStartupRouteMarks(readStartupRouteMarks({ captureFirstPlayableFrame: true }));
+    assert.equal(result.firstPlayableFrame.sinceLaunchMs, 55);
+    assert.equal(result.gameStarted.sinceLaunchMs, 50);
+    assert.equal(result.publicInput.sinceLaunchMs, 200);
+    assert.equal(result.inputPresented, null);
+  });
 });
 
 test('production matrix names all seven player-visible routes', () => {

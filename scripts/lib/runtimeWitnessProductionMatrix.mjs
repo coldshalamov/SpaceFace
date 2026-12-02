@@ -11,16 +11,18 @@ export const RUNTIME_WITNESS_PRODUCTION_ROUTES = Object.freeze([
   { id: 'busy-site-save-reload', label: 'busy-site save / reload', driver: 'public-save-reload' },
 ]);
 
-/** Installed in the page realm before the public New Game route. */
-export function installStartupRouteMarks() {
-  const marks = { launch: null, gameStarted: null, publicInput: null, inputPresented: null };
+/** Installed in the page realm before a public launch. */
+export function installStartupRouteMarks({ launchRoute = 'new-game' } = {}) {
+  const marks = { launch: null, gameStarted: null, firstPlayableFrame: null, publicInput: null, inputPresented: null };
   window.__SF_STARTUP_ROUTE_MARKS__ = marks;
   document.addEventListener('click', event => {
+    if (marks.launch || event.isTrusted !== true) return;
     const button = event.target?.closest?.('button');
-    if (!marks.launch && event.isTrusted === true && button?.closest?.('[data-screen="newGame"]')
-      && /^launch$/i.test(String(button.textContent || '').trim())) {
-      marks.launch = { atMs: performance.now(), trusted: true };
-    }
+    const launch = launchRoute === 'crucible'
+      ? button?.matches?.('.sf-play__go') && button?.closest?.('[data-screen="crucible"]')
+      : launchRoute === 'new-game' && button?.closest?.('[data-screen="newGame"]')
+        && /^launch$/i.test(String(button.textContent || '').trim());
+    if (launch) marks.launch = { atMs: performance.now(), trusted: true };
   }, true);
   document.addEventListener('keydown', event => {
     if (!marks.publicInput && marks.launch && event.isTrusted === true && event.code === 'KeyW'
@@ -31,6 +33,18 @@ export function installStartupRouteMarks() {
   });
 }
 
+/** Read in the page realm after entry. The renderer's stamp is already on the page clock. */
+export function readStartupRouteMarks({ captureFirstPlayableFrame = false } = {}) {
+  const marks = window.__SF_STARTUP_ROUTE_MARKS__ || null;
+  if (!captureFirstPlayableFrame || marks?.launch?.trusted !== true || marks.firstPlayableFrame) return marks;
+  const state = window.SF?.state;
+  const atMs = state?.render?.firstPlayableFrameAt;
+  if (state?.mode === 'flight' && Number.isFinite(atMs) && atMs >= marks.launch.atMs) {
+    marks.firstPlayableFrame = { atMs, observation: 'renderer first playable frame' };
+  }
+  return marks;
+}
+
 /** Align existing monotonic observations without inventing missing milestones. */
 export function alignStartupRouteMarks(marks, events = [], samples = []) {
   const launch = Number.isFinite(marks?.launch?.atMs) ? marks.launch.atMs : null;
@@ -39,6 +53,7 @@ export function alignStartupRouteMarks(marks, events = [], samples = []) {
   const milestone = mark => mark ? { ...mark,
     sinceLaunchMs: launch !== null && Number.isFinite(mark.atMs) ? mark.atMs - launch : null } : null;
   return { launch: milestone(marks?.launch), gameStarted: milestone(marks?.gameStarted),
+    firstPlayableFrame: milestone(marks?.firstPlayableFrame),
     publicInput: milestone(marks?.publicInput), inputPresented: milestone(marks?.inputPresented),
     workerHandshake: null, events: align(events), samples: align(samples) };
 }

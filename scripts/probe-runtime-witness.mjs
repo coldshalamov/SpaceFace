@@ -30,6 +30,7 @@ import {
   productionRouteById,
   summarizeRuntimeWitnessProductionWindow,
   installStartupRouteMarks,
+  readStartupRouteMarks,
   alignStartupRouteMarks,
 } from './lib/runtimeWitnessProductionMatrix.mjs';
 
@@ -2762,7 +2763,14 @@ async function stopProductionMatrixRecorder(targetPage) {
 async function launchProductionCrucible(targetPage, route) {
   if (SAMPLE_LINE_RESPONSE) {
     await pressTitleAction(targetPage, 'swarm', { timeout: 30_000 });
-    await targetPage.getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout: 30_000 });
+    const launch = targetPage.getByRole('button', { name: 'Launch round 1', exact: true });
+    await launch.waitFor({ state: 'visible', timeout: 30_000 });
+    const setup = targetPage.locator('[data-screen="crucible"]');
+    await setup.waitFor({ state: 'visible', timeout: 15_000 });
+    // The setup frame is reviewed separately and kept outside the flight timing window.
+    await targetPage.screenshot({ path: path.join(OUT, 't-swarm-setup.png'), timeout: 8_000 })
+      .catch(() => {});
+    await launch.click({ timeout: 30_000 });
   } else {
     await launchSeededProductionCrucible(targetPage);
   }
@@ -2806,6 +2814,15 @@ async function armRuntimeLineResponse(targetPage) {
     return targetPage.evaluate(observePlayerLineResponse, { code: 'KeyF' });
   }
   return { status: 'unavailable', reason: 'no-displayed-latch-target' };
+}
+
+async function finishRuntimeLineResponse(targetPage, mode = 'read') {
+  if (!targetPage || targetPage.isClosed()) return { status: 'unavailable', reason: 'page-closed' };
+  try { return await targetPage.evaluate(observePlayerLineResponse, { mode }); }
+  catch {
+    await targetPage.evaluate(observePlayerLineResponse, { mode: 'cancel' }).catch(() => {});
+    return { status: 'unavailable', reason: 'capture-read-failed' };
+  }
 }
 
 async function selectNearestAsteroidOnLocalMap(targetPage) {
@@ -3542,6 +3559,7 @@ try {
     log(PRODUCTION_CRUCIBLE_ROUTE ? 'Crucible Swarm' : 'new game');
     await installLoadingReadinessWitness(page);
     if (!PRODUCTION_CRUCIBLE_ROUTE) await page.evaluate(installStartupRouteMarks);
+    else if (SAMPLE_LINE_RESPONSE) await page.evaluate(installStartupRouteMarks, { launchRoute: 'crucible' });
     if (OPENING_FIRST_TOUCH_OWNER_DIAGNOSTIC) {
       openingFirstTouchOwner = await installOpeningFirstTouchOwnerWitness(page);
       if (openingFirstTouchOwner?.hooks?.openingInstalled !== true) {
@@ -3568,6 +3586,7 @@ try {
     }
     if (PRODUCTION_CRUCIBLE_ROUTE) {
       entered = await launchProductionCrucible(page, PRODUCTION_ROUTE);
+      if (SAMPLE_LINE_RESPONSE) await page.evaluate(readStartupRouteMarks, { captureFirstPlayableFrame: true });
     } else {
       await page.getByRole('button', { name: 'New Game', exact: true }).click({ timeout: 30_000 });
       await page.fill('#sf-ng-seed', String(FIXED_SEED));
@@ -3948,12 +3967,45 @@ try {
           'tether:snapCatch', 'massline:snareEnded', 'tether:latchDenied']) {
           try { window.SF.bus.on(name, record(name)); } catch (_) {}
         }
+        document.addEventListener('animationstart', (event) => {
+          if (event.animationName === 'ml2-press-ack' || event.animationName === 'ml2-press-ack-still') {
+            window.__SF_TETHER_EVENTS__.push({ at: event.timeStamp, type: 'line:pressAnimation' });
+          }
+        }, true);
+        const hud = window.SF?.registry?.get?.('masslineHud');
+        if (typeof hud?.acknowledgeLinePress === 'function') {
+          const acknowledge = hud.acknowledgeLinePress;
+          hud.acknowledgeLinePress = function recordLineAcknowledgement(edge) {
+            const mark = edge?.tetherPreview;
+            const glyph = this._dom?.previewMark;
+            const before = {
+              at: performance.now(), type: 'line:pressAdmission',
+              pressWallMs: edge?.pressWallMs ?? null,
+              submittedMark: this.state?.render?.getSubmittedLineMark?.() === mark,
+              paused: this._receiptPaused === true, resetting: this._receiptResetting === true,
+              glyphDisplay: glyph?.style.display ?? null,
+              glyphOffscreen: glyph?.classList.contains('ml2-offscreen') ?? null,
+              targetId: mark?.selected?.targetId ?? null,
+            };
+            const admitted = acknowledge.call(this, edge);
+            window.__SF_TETHER_EVENTS__.push({ ...before, admitted });
+            requestAnimationFrame(at => {
+              window.__SF_TETHER_EVENTS__.push({ at, type: 'line:pressPaintCandidate',
+                pressedGlyph: glyph?.classList.contains('ml2-press-ack') ?? null });
+            });
+            return admitted;
+          };
+        }
       }).catch(() => {});
       if (SAMPLE_LINE_RESPONSE) {
         lineResponse = await armRuntimeLineResponse(page)
           .catch(error => ({ status: 'unavailable', reason: 'capture-arm-failed',
             detail: String(error?.message || error).split('\n', 1)[0] }));
-        if (lineResponse.status === 'armed') await page.keyboard.press('KeyF');
+        if (lineResponse.status === 'armed') {
+          await page.keyboard.press('KeyF');
+          // Let the bounded in-page draw witness finish before snapshots or worker RPCs.
+          lineResponse = await finishRuntimeLineResponse(page);
+        }
       } else {
         await page.keyboard.press('ControlLeft+Space');
       }
@@ -4245,13 +4297,7 @@ try {
   log(`probe failed: ${error && error.stack ? error.stack : error}`);
 } finally {
   if (lineResponse?.status === 'armed') {
-    lineResponse = page && !page.isClosed()
-      ? await page.evaluate(observePlayerLineResponse, { mode: primaryError ? 'cancel' : 'read' })
-        .catch(async () => {
-          await page.evaluate(observePlayerLineResponse, { mode: 'cancel' }).catch(() => {});
-          return { status: 'unavailable', reason: 'capture-read-failed' };
-        })
-      : { status: 'unavailable', reason: 'page-closed' };
+    lineResponse = await finishRuntimeLineResponse(page, primaryError ? 'cancel' : 'read');
   }
   if (page && !page.isClosed()) startupRouteMarks = await page.evaluate(() => window.__SF_STARTUP_ROUTE_MARKS__ || null).catch(() => null);
   await stopCpuProfile();
