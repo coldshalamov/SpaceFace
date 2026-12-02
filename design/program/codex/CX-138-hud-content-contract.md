@@ -110,12 +110,56 @@ of the ship crossing the lower-left corner in which the hull stays visible in ev
 line 135). The plate's own border is at .15 and its dividers peak at .46, so this hairline reads as a stray underline.
 **Fix:** `rgb(216 236 240 / .26)`. Nothing else about the rail changes.
 
-### For the owner (change nothing until he answers)
-1. **Hull against speed.** The speed figure is the largest number on the HUD (about 51 px) and hull is 20 px. In a
-   brawler, hull is the number a player needs at a glance. One option inside the same design: hull percent one step
-   larger, speed one step smaller.
-2. **Size.** At 1280×720 the cluster's plate is 51% of the picture's width. If he wants it smaller in fights, the one
-   number is the cluster's `width: min(49vw, …, 792px)`.
+### The owner answered (2026-12-02). Build these two
+His words: "the speed is a number and a gauge around it and the hull was like the silhouette or wireframe of the
+ship with color that goes down it to indicate and with red"; and "the instrument panel could shrink but only a
+tiny tiny bit".
+
+#### Owner 1. Hull is the ship's own silhouette, draining. Speed stays the dial
+**What exists (read 2026-12-02):**
+- The speed dial is already what he describes. Do not change it.
+- Hull and shield are two flat bars today (`.orr-visor__vitals--condition`, built in `createVisorReadouts`,
+  `src/ui/orrery/visorInstruments.js`).
+- **The instrument he describes is already written and nothing mounts it.** `src/ui/views/hullIntegrity.js`
+  ("Lamina"): `shipConditionMarkup(defId, namespace)` returns the active hull's silhouette from
+  `SHIP_SILHOUETTES`, cut into 16 slices that drain (`INTEGRITY_LAMINAE`), with a loss trail of 0.78 s, an impact
+  flash, a shield envelope round the hull that drains and breaks, and recharge marks.
+  `updateShipCondition(host, entity, dt, reducedMotion, reducedFlash)` drives it from the player's entity. Styles:
+  `src/ui/views/hullIntegrityStyles.js`. It has no caller anywhere in `src`.
+- The fight cluster removes the old ship picture on purpose (`src/ui/orrery/flightCluster.js`, about lines
+  787-794: "the hull plan was a portrait, not an instrument"). That reasoning was right, and it stays removed.
+  Lamina is the instrument that belongs in its place.
+
+**Build:**
+1. **Look first.** Add a bench shot `integrity` that mounts `shipConditionMarkup` by itself for each of the three
+   Swarm hulls at four states: hull 100 / shield 100; hull 55 / shield 20; hull 18 / shield 0; hull 100 with the
+   shield recharging. Open the PNGs. Confirm the hull reads as that ship from above, the fill drains from the
+   nose toward the stern or the reverse in one consistent direction, and the critical state is red.
+2. **Mount it.** In the fight cluster, the second column of `.orr-visor__readouts.is-fight` holds a Lamina host in
+   place of the HULL and SHIELD bars. Call `updateShipCondition` from the place that writes the hull and shield
+   meters today, with the same entity and the frame's `dt`.
+3. **Size and place.** The silhouette is the panel's second hero, beside the dial: its drawn height is 86% of the
+   dial's diameter (about 138 px at 1280×720), nose up, centred in its column. Lamina's own readouts are restyled,
+   not rebuilt: `HULL` and its percent on one line, `SHIELD` and its percent on the next, both 18 px, to the right
+   of the silhouette, in the third column above HEAT. Hide Lamina's `INTEGRITY` heading and the hull's name inside
+   the cluster (the panel has no room for labels that repeat the picture).
+4. **Colour.** Use Lamina's own states. Check them against this and correct only what differs: hull fill is the
+   panel's ice white above 50%, amber from 50% to 25%, red below 25%; the shield envelope is the panel's cyan and
+   is gone at 0 with the break marks shown. Never colour alone: the drained slices are also visibly empty.
+5. **What must survive:** the two percentages as text (a screen reader's label on the host); the low-hull edge
+   pulse and every existing hull alert (they read the entity, not the bars); HEAT exactly as it is; the powers row.
+6. **Check:** `crucibleHud`, `swarm-clear`, `swarm-boss` and `flight` at 1280×720 and 1920×1080, each at hull
+   100, 55 and 18. The contrast audit (`ui-contrast`). Reduced motion: no trail and no flash, the fill still
+   steps. One sentence per PNG in the receipt, and the before shots beside them (DIRECTOR-BRIEF §5c).
+
+#### Owner 2. The panel is 4% narrower, and no more
+In `src/ui/orrery/visorInstruments.js`, in the `.orr-cluster.orr-cluster--visor` rule, `49vw` becomes `47vw`,
+`.54` becomes `.52` and `792px` becomes `760px`; in the `max-width:1200px` rule `54vw` becomes `52vw`. That is
+627 px to about 601 px at 1280×720. The powers row is 617 px wide today, so its pitch must shrink with the panel:
+scale the gap between keys, never a key's own size. **Check with `ui-bench-eval` at 1280×720, 1920×1080 and
+1024×640:** no key wraps or clips, every key keeps a hit box of at least 44 px, `More` stays on the row, and the
+plate's right edge has moved left. If the row cannot fit at 47vw without shrinking a key, stop at the widest value
+that fits and write that number here.
 
 ### Checked and correct. Do not "fix" these
 - The power row's pitch is already even, and HEAT is already the same length as HULL and SHIELD.

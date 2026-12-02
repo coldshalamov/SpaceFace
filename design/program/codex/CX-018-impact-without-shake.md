@@ -38,7 +38,7 @@ built, remove it** and keep the shipped system named in the table below.
 | Damage numbers | `src/ui/floatingText.js` | **Off by default** (`settings.gameplay.damageNumbers`); 16 px, 24 px for a hit of 25 or more. Hit pips are a separate setting and stay on |
 | No shake | `src/render/shakeAdmission.js`; `camera.js` in the working tree | Room causes are refused; trauma, kick and kill zoom are zero |
 | A short hold on four hero beats | `src/render/feel.js` | At most 0.05 s, presentation only; the simulation never pauses (the ruling in `00_RULINGS.md`). Stays |
-| "Stunt moments" | `src/systems/bulletTime.js`, a Settings row (`gameplay.stuntMoments`, default `cinematic`) | A pulse that slows **the simulation** to 0.8× for 0.2 s, at most once in 12 s. On by default, with no mode gate. See gap 6 |
+| "Stunt moments" | `src/systems/bulletTime.js`, a Settings row (`gameplay.stuntMoments`, default `cinematic`) | A pulse that slows the simulation to 0.8× for 0.2 s. On by default today. The owner has ruled it off by default: gap 6 |
 
 ## What is weak, why, and the fix
 
@@ -92,14 +92,40 @@ gone as today. Each arrival plays the shipped pickup tick, pitched up one step p
 announces `SHIELDS DOWN` for 3 s. **Step 1:** photograph a shield break and confirm both are on screen together.
 **Fix if so:** keep the alert-lane line; the HUD keeps its flicker but not its words. One message, one place.
 
-### Gap 6. A slowed moment may be firing in Swarm (measure; the default is the owner's call)
-The pulse above slows simulation time, which is not the presentation-only hold the ruling describes (R10), and this
-library's own bar says no slowed time. At 0.2 s it can also read as a dropped frame on a laptop that is fighting
-for sixty. Nobody has confirmed whether it fires in a Swarm run.
-**Step 1:** on default settings, three seeded bot runs of rounds 1 to 5: count how many times the moment pulse is
-set (`MOMENT_TIME_SOURCE` in `_updateMomentPulse`) and what triggered each. Put the counts in the receipt.
-**Do not change the default.** Whether Swarm keeps the slowed moment is the owner's decision and it is on his list.
-The director's recommendation, if it fires: off by default in Swarm, the Settings row kept.
+### Gap 6. Slow motion: the stunt moment goes quiet, the heavy-fight pace comes on (the owner, 2026-12-02)
+His words: "the flyby stunt camera thing can be kind of gotten rid of or relaxed, it was an idea, but now we kind
+of do slow motion a little bit when there's a lot of things on the screen like combat and that helps performance
+also, so that's kind of the same thing and a better idea."
+
+**What exists (read 2026-12-02), and it is the opposite of what he believes:**
+- The stunt moment is **on** by default: `stuntMoments: 'cinematic'` (`src/core/gameState.js`, line 87), a pulse to
+  0.80× for 0.2 s (`MOMENT_SLOWMO_SCALE`, `src/systems/bulletTime.js`).
+- The heavy-fight pace is **off**: `ADAPTIVE_PACE_DEFAULT = false` (`src/core/gameState.js`, line 15). Its code is
+  whole and dormant in `src/systems/combatPace.js`: with 3 or more hostiles inside 720 × 640 WU of the pilot, and
+  after 2 s of the pilot's own fighting, the world eases toward 0.88× (`COMBAT_PACE_MIN_SCALE`) over 0.5 s and
+  back over 0.8 s. The music and ambience follow it (`ADAPTIVE_PACE_AUDIO`). A Settings row, "Slow-motion in
+  heavy fights", appears when the feature is on. It was switched off as F2.11 of `design/overhaul/24_FINISH_PROGRAM.md`
+  by an agent's reading of the owner's rule against adaptive picture quality. The owner's words above settle it:
+  this is pace, not picture quality, and he wants it.
+
+**Build:**
+1. **The stunt moment defaults to off.** `stuntMoments` defaults to `'flow'` in `gameState.js`. In
+   `src/combat/stuntRunRules.js` `stuntAssistProfile` returns `'cinematic'` only when the setting is exactly
+   `'cinematic'`, and `'flow'` otherwise; the same in `src/save/profileSettings.js`. A profile that stored
+   `'cinematic'` before this change is moved to `'flow'` once, by a migration, because it was the default and not a
+   choice. The Settings row lists `Flow · continuous play` first and keeps `Cinematic · brief slowdown` as the
+   option. Remove any camera framing that exists only for the stunt moment if `'flow'` leaves it without a caller.
+2. **The heavy-fight pace is on.** `ADAPTIVE_PACE_DEFAULT = true`. Keep every number in `combatPace.js` as it is.
+3. **Prove both halves of his sentence** on three seeded bot runs of rounds 1 to 10, before and after:
+   - it fires when the screen is busy and not otherwise: log each ease-in with the hostile count at that moment;
+   - it helps the frame: the median and 95th-centile frame time in rounds 8 to 10, before and after. Report the
+     numbers as they are. If the frame does not improve, the feature still stays on (he also wants it for feel);
+     say so plainly.
+4. **One clock:** the pace scales the whole simulation through `timeEffects`, so everything slows together. Check
+   one strip of a busy round for anything that keeps real-time speed while the world eases (a HUD timer, a
+   particle, a sound) and list what you find.
+5. Both changes move the recorded flight. Re-record the golden in the same commit and say so. Rewrite any test
+   that pins the old defaults, with the new rule in its message.
 
 ## Build order
 1. The three tests of gaps 2 and 3 (they decide whether there is anything to change).
