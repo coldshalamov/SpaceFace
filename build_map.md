@@ -172,6 +172,7 @@ its build-map chunk.
 | 5 | [CX-175](design/program/codex/CX-175-the-practice-yard.md) | D/B | # CX-175: The practice yard. A sandbox beside Helios where every verb is free to play with, and the shipyard's Try lives |
 | 5 | [CX-176](design/program/codex/CX-176-cargo-has-mass.md) | B/F | # CX-176: Cargo has mass. What you carry hangs off your hull, slows your turns, and makes you the wrecking ball |
 | 5 | [CX-179](design/program/codex/CX-179-the-rock-jam.md) | D/B | # CX-179: The rock jam. The owner's favourite image, ploughing a rock field into the enemy, arrives in Adventure's second hour, not its fortieth |
+| 5 | [CX-180](design/program/codex/CX-180-pit-nights-from-adventure.md) | C/F | # CX-180: Pit nights from Adventure. Entering Kiln's Pit from the Reach: what you bring, what you win, what carries back |
 | 6 | [CX-062](design/program/codex/CX-062-the-war-front.md) | G | # CX-062: The war is a front line on the map that moves because of what players do |
 | 6 | [CX-075](design/program/codex/CX-075-the-signature-minute.md) | L | # CX-075: The signature minute. One minute of play that is only possible in SpaceFace, captured and shareable |
 | 6 | [CX-079](design/program/codex/CX-079-clips-and-photo-mode.md) | L/I | # CX-079: Clips and a photo mode. The moments players want to share, captured without a hitch |

@@ -295,3 +295,11 @@ table) and the footer with `Controller ready.`
 ## CX-179: Rock Jam
 Brief: `Rock jam on the ore lane. Plough it out. A Red Wake picket is sitting behind it.`
 Radio (Mara, after the Plow card): `Push it through. They're right behind it.`
+
+## CX-180: Pit nights
+| Use | Line |
+|---|---|
+| Kiln's greeting at her Pit (return) | `Back for more? The floor remembers you.` |
+| Kiln's greeting at her Pit (first visit) | `So you're the one from the yard. Show me.` |
+| Pit door buttons | `Enter the floor`, `The board` |
+| Run Over additions | `Paid out: {cr} cr`, `Back to the Reach` |
