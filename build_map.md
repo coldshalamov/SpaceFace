@@ -29,6 +29,7 @@ its build-map chunk.
 | 1 | [CX-007](design/program/codex/CX-007-player-bots.md) | M | # CX-007: Player bots that play like a person and report whether the game was fun |
 | 1 | [CX-080](design/program/codex/CX-080-the-convergence-loop.md) | M | # CX-080: The convergence loop. How Codex knows the game got better, every hour, without a human |
 | 1 | [CX-083](design/program/codex/CX-083-green-suite-zero-reds.md) | M | # CX-083: An honest green suite. Zero red tests on master, every test meaning something |
+| 1 | [CX-109](design/program/codex/CX-109-review-and-integrate-every-pr.md) | M | # CX-109: Review and integrate every open PR and post-merge branch, measured, the owner's way |
 | 2 | [CX-001](design/program/codex/CX-001-sixty-on-the-laptop.md) | A | # CX-001: 60 fps in Swarm round 20 and crowded Helios on the owner's laptop, preset Low, with nothing dumber |
 | 2 | [CX-002](design/program/codex/CX-002-ten-seconds-to-title.md) | A | # CX-002: Ten seconds to the title, five seconds into a run, and a first picture that sells it |
 | 2 | [CX-003](design/program/codex/CX-003-finish-sim-hotpath.md) | A | # CX-003: Finish PR #1139 (the sim hot path) with exact equivalence, and land it |
