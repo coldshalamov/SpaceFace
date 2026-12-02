@@ -6,7 +6,8 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 
 import { candidatePreviewReceiptPath, RELEASE_CANDIDATE_SCHEMA, webReleaseVerificationSteps } from '../scripts/deploy-web.mjs';
-import { resolvePlayerLaunchRoot } from '../scripts/launch-player.mjs';
+import { probeSpaceFace, resolvePlayerLaunchRoot } from '../scripts/launch-player.mjs';
+import gameServer from '../scripts/lib/gameServer.cjs';
 import { digestTree, RELEASE_BUILD_RECEIPT, RELEASE_RECEIPT_FILE } from '../scripts/lib/releasePackaging.mjs';
 import { selectDesktopRelease } from '../scripts/release-rollback.mjs';
 
@@ -23,7 +24,7 @@ async function fixture(t) {
     const webRoot = join(parent, 'web');
     const vercel = '{"headers":[]}';
     await mkdir(webRoot, { recursive: true });
-    await writeFile(join(webRoot, 'index.html'), commit);
+    await writeFile(join(webRoot, 'index.html'), `<title>SpaceFace</title>\n<!-- ${commit} -->\n`);
     await writeFile(join(parent, 'vercel.json'), vercel);
     const { digest: buildDigest } = await digestTree(webRoot);
     await json(join(webRoot, RELEASE_RECEIPT_FILE), { schema: RELEASE_BUILD_RECEIPT, output: { digest: buildDigest } });
@@ -36,6 +37,16 @@ async function fixture(t) {
   const preview = ({ webRoot, ...identity }, url) => ({ schema: 'spaceface.webPreview.v2', ...identity, url, smokeVerified: true });
   await mkdir(join(root, 'build', 'web-previews'), { recursive: true });
   return { root, json, candidate, preview };
+}
+
+async function listen(t, root, appSourceImmutable, userContentDir) {
+  const server = gameServer.createGameServer({ root, async: true, appSourceImmutable, userContentDir });
+  await new Promise((ready, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', ready);
+  });
+  t.after(() => new Promise(resolveClose => server.close(resolveClose)));
+  return `http://127.0.0.1:${server.address().port}/`;
 }
 
 test('rollback selects a prior verified candidate while an explicit frozen root wins', async t => {
@@ -67,6 +78,39 @@ test('digest or header policy mismatch leaves no web rollback command', async t 
   assert.equal((await selectDesktopRelease(first, root)).webCommand, null);
   await json(history, good);
   assert.equal((await selectDesktopRelease(first, root)).webCommand, 'vercel promote https://earlier.vercel.app');
+});
+
+test('a selected build reuses a server only when its pinned index and full receipt agree', async t => {
+  const { root, json, candidate } = await fixture(t);
+  const earlier = await candidate(first);
+  const recent = await candidate(second);
+  await selectDesktopRelease(first, root);
+  const selected = await resolvePlayerLaunchRoot({ root, argv: [] });
+  const existing = await listen(t, recent.webRoot, true);
+  await assert.rejects(probeSpaceFace(existing, earlier.buildDigest), /did not confirm player build/);
+  assert.deepEqual(await probeSpaceFace(existing, recent.buildDigest), { reachable: true, ok: true });
+
+  const userContentDir = join(root, 'mods');
+  await mkdir(userContentDir);
+  const correct = await listen(t, selected, true, userContentDir);
+  assert.deepEqual(await probeSpaceFace(correct, earlier.buildDigest), { reachable: true, ok: true });
+  const differentTail = earlier.buildDigest.slice(0, -1) + (earlier.buildDigest.endsWith('0') ? '1' : '0');
+  await json(join(selected, RELEASE_RECEIPT_FILE), { schema: RELEASE_BUILD_RECEIPT, output: { digest: differentTail } });
+  await assert.rejects(probeSpaceFace(correct, earlier.buildDigest), /did not confirm player build/);
+});
+
+test('a development server cannot reuse a packaged digest exposed at its release receipt URL', async t => {
+  const { root, json, candidate } = await fixture(t);
+  const earlier = await candidate(first);
+  const developmentBundle = join(root, 'build', 'web');
+  await mkdir(developmentBundle);
+  await writeFile(join(root, 'index.html'), '<title>SpaceFace</title>\n');
+  await json(join(developmentBundle, RELEASE_RECEIPT_FILE), { schema: RELEASE_BUILD_RECEIPT, output: { digest: earlier.buildDigest } });
+  const url = await listen(t, root, false);
+  const advertised = await fetch(new URL(RELEASE_RECEIPT_FILE, url)).then(response => response.json());
+  assert.equal(advertised.output.digest, earlier.buildDigest);
+  assert.deepEqual(await probeSpaceFace(url), { reachable: true, ok: true });
+  await assert.rejects(probeSpaceFace(url, earlier.buildDigest), /did not confirm player build/);
 });
 
 test('corrupt candidates cannot replace a selection, and a stale selection refuses to launch', async t => {

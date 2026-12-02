@@ -65,6 +65,8 @@ const PLAYER_STORE_DIR = resolvePlayerSaveDir(process.env);
 
 const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const EDGE_PATH = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const RELEASE_RECEIPT_FILE = 'spaceface-release-build.json';
+const RELEASE_PROBE_MAX_BYTES = 8 * 1024 * 1024;
 
 export async function resolvePlayerLaunchRoot({ root = ROOT, argv = process.argv } = {}) {
   const explicit = resolvePlayerWebRoot({ root, argv });
@@ -135,7 +137,7 @@ async function ensurePlayerBundle() {
   console.log('Player bundle ready.');
 }
 
-function probeSpaceFace(url) {
+function readProbeResponse(url, { maxBytes, prefixOnly = false, timeoutMs = 1500 }) {
   return new Promise((resolve) => {
     let response = null;
     let settled = false;
@@ -145,24 +147,69 @@ function probeSpaceFace(url) {
       clearTimeout(deadline);
       resolve(result);
     };
-    const fail = () => finish({ reachable: response !== null, ok: false });
+    const fail = () => finish({ reachable: response !== null });
     const req = http.get(url, (res) => {
       response = res;
-      let body = '';
-      res.setEncoding('utf8');
-      res.on('data', (chunk) => { if (body.length < 16384) body += chunk; });
+      let bytes = 0;
+      const chunks = [];
+      res.on('data', (chunk) => {
+        if (!prefixOnly && bytes + chunk.length > maxBytes) { fail(); req.destroy(); return; }
+        if (bytes >= maxBytes) return;
+        const kept = chunk.subarray(0, maxBytes - bytes);
+        chunks.push(kept);
+        bytes += kept.length;
+      });
       res.on('end', () => {
-        finish({ reachable: true, ok: res.statusCode === 200 && /<title>SpaceFace<\/title>|id="gl-canvas"/.test(body) });
+        finish({ reachable: true, statusCode: res.statusCode, cookies: res.headers['set-cookie'],
+          body: Buffer.concat(chunks, bytes).toString('utf8') });
       });
       res.on('aborted', fail);
       res.on('error', fail);
     });
-    const deadline = setTimeout(() => { fail(); req.destroy(); }, 1500);
+    const deadline = setTimeout(() => { fail(); req.destroy(); }, timeoutMs);
     req.on('error', fail);
   });
 }
 
-async function launchElectron() {
+function receiptDigest(text) {
+  try {
+    const receipt = JSON.parse(text);
+    const digest = receipt?.output?.digest;
+    if (receipt?.schema === 'spaceface.releaseBuild.v2' && typeof digest === 'string' && /^[a-f0-9]{64}$/.test(digest)) return digest;
+  } catch { /* an unreadable response cannot identify a release */ }
+  return null;
+}
+
+function readPlayerBundleDigest(webRoot) {
+  const file = path.join(webRoot, RELEASE_RECEIPT_FILE);
+  let raw;
+  try { raw = readFileSync(file, 'utf8'); }
+  catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+  const digest = receiptDigest(raw);
+  if (!digest) throw new Error(`Invalid player build receipt: ${file}`);
+  return digest;
+}
+
+export async function probeSpaceFace(url, expectedDigest = null) {
+  const index = await readProbeResponse(url, { maxBytes: 16_384, prefixOnly: true });
+  const ok = index.statusCode === 200 && /<title>SpaceFace<\/title>|id="gl-canvas"/.test(index.body ?? '');
+  if (!expectedDigest || !index.reachable) return { reachable: index.reachable, ok };
+
+  // The development server can expose build/web's receipt while serving source HTML. Only the
+  // packaged index carries this digest cookie, including when the server injects user content.
+  const buildCookie = `sf-build=${expectedDigest.slice(0, 24)};`;
+  if (ok && index.cookies?.some(cookie => cookie.startsWith(buildCookie))) {
+    const receipt = await readProbeResponse(new URL(RELEASE_RECEIPT_FILE, url), {
+      maxBytes: RELEASE_PROBE_MAX_BYTES, timeoutMs: 2500,
+    });
+    if (receipt.statusCode === 200 && receiptDigest(receipt.body) === expectedDigest) return { reachable: true, ok: true };
+  }
+  throw new Error(`Existing server at ${url} did not confirm player build ${expectedDigest.slice(0, 12)}. Close it before launching this build.`);
+}
+
+async function launchElectron(expectedDigest) {
+  const url = `http://127.0.0.1:${PLAYER_PORT}/`;
+  if (expectedDigest) await probeSpaceFace(url, expectedDigest);
   const electronRuntime = provisionElectronRuntime({ root: ROOT });
   if (!electronRuntime) throw new Error('Electron runtime is not installed (run npm install once).');
   const launchRoot = path.join(os.tmpdir(), 'spaceface-launcher');
@@ -197,9 +244,9 @@ async function launchElectron() {
   const started = Date.now();
   while (Date.now() - started < START_TIMEOUT_MS) {
     if (spawnError) throw spawnError;
-    const probe = await probeSpaceFace(`http://127.0.0.1:41788/`);
+    const probe = await probeSpaceFace(url, expectedDigest);
     if (probe.ok) {
-      console.log('SpaceFace player is up -> http://127.0.0.1:41788/');
+      console.log(`SpaceFace player is up -> ${url}`);
       return;
     }
     await sleep(500);
@@ -218,9 +265,9 @@ const CHROMIUM_PLAYER_SWITCHES = [
   'disable-component-update',
 ];
 
-async function launchBrowserFamily() {
+async function launchBrowserFamily(expectedDigest) {
   // Reuse an existing player server on the port (same bundle, same origin).
-  const existing = await probeSpaceFace(GAME_URL);
+  const existing = await probeSpaceFace(GAME_URL, expectedDigest);
   if (existing.ok) {
     console.log(`SpaceFace player is already running -> ${GAME_URL}`);
     openInRuntime(GAME_URL);
@@ -247,7 +294,7 @@ async function launchBrowserFamily() {
 
   const started = Date.now();
   while (Date.now() - started < START_TIMEOUT_MS) {
-    const probe = await probeSpaceFace(GAME_URL);
+    const probe = await probeSpaceFace(GAME_URL, expectedDigest);
     if (probe.ok) {
       console.log(`Opening SpaceFace player -> ${GAME_URL}`);
       openInRuntime(GAME_URL);
@@ -299,16 +346,18 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (!['electron', 'chrome', 'edge', 'browser'].includes(RUNTIME)) {
       throw new Error(`unknown --runtime=${RUNTIME} (electron | chrome | edge | browser)`);
     }
-    WEB_ROOT_DIR = await resolvePlayerLaunchRoot();
-    if (WEB_ROOT_DIR) {
-      console.log(`Serving the frozen build at ${describePlayerWebRoot(WEB_ROOT_DIR, ROOT)}`);
+    const frozenWebRoot = await resolvePlayerLaunchRoot();
+    if (frozenWebRoot) {
+      console.log(`Serving the frozen build at ${describePlayerWebRoot(frozenWebRoot, ROOT)}`);
     } else if (!DRY_BUILD) await ensurePlayerBundle();
     else if (!existsSync(path.join(BUNDLE_DIR, 'index.html'))) {
       throw new Error('no player bundle at build/web — run without --no-build to build it');
     }
+    WEB_ROOT_DIR = frozenWebRoot ?? BUNDLE_DIR;
+    const expectedDigest = readPlayerBundleDigest(WEB_ROOT_DIR);
 
-    if (RUNTIME === 'electron') await launchElectron();
-    else await launchBrowserFamily();
+    if (RUNTIME === 'electron') await launchElectron(expectedDigest);
+    else await launchBrowserFamily(expectedDigest);
   } catch (error) {
     console.error(error && error.message ? error.message : error);
     process.exit(1);
