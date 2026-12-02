@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import {
-  buildSwarmAgainRequest, clearCrucibleSetup, crucibleHullChoices, lastSwarmDoorPick, rememberSwarmDoorPick,
+  buildSwarmAgainRequest, clearCrucibleSetup, crucibleHullChoices, lastCrucibleSetup, lastSwarmDoorPick, rememberSwarmDoorPick,
   requestCrucibleRun, swarmDoorGunFor, swarmOpeningGuns, swarmPlaySetup, swarmQuickStartSetup,
   SWARM_OPENING_GUN_LINES,
 } from '../src/ui/crucibleLaunch.js';
@@ -77,6 +77,26 @@ test('Again replays the Course on a ladder run and deals a fresh layout off it',
   assert.notEqual(fresh.setup.seed, side.seed, 'a side room deals a fresh layout');
   assert.equal(fresh.sameSeed.setup.seed, side.seed, 'and still offers the exact replay');
   clearCrucibleSetup();
+});
+
+test('Again before the result arrives carries the fitted PLAY gun into Round 1', () => {
+  clearCrucibleSetup();
+  const bus = createBus();
+  const requests = [];
+  bus.on('game:new', (options) => requests.push(options));
+  try {
+    const play = swarmPlaySetup({ arenaId: 'helios_core', hullId: 'ship_hornet', gunDefId: 'wpn_pulse_laser_s' });
+    assert.equal(requestCrucibleRun(bus, play, 'swarm'), true);
+    const opening = requests[0].crucibleSetup.retryOpeningEquipment;
+    assert.equal(opening.gun.defId, 'wpn_pulse_laser_s');
+
+    // Run Over's first frame has the remembered launch but no result yet.
+    const again = buildSwarmAgainRequest(null, lastCrucibleSetup(), 'swarm');
+    assert.equal(requestCrucibleRun(bus, again.setup, again.ruleset), true);
+    assert.equal(requests[1].crucibleSetup.zeroScrapOpening, true);
+    assert.deepEqual(requests[1].crucibleSetup.retryOpeningEquipment, opening,
+      'the same free gun skips the starting Armory on Again');
+  } finally { clearCrucibleSetup(); }
 });
 
 test('PLAY boots round 1 in flight: chosen hull, its free gun fitted, zero Scrap, no armory', async () => {

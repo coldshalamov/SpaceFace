@@ -358,7 +358,7 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   if (zeroScrapOpening) lastSetup.zeroScrapOpening = true;
   // Training is an explicit choice on the Crucible door. A new profile must meet the ordinary
   // opening horde immediately; history is not consent to replace that encounter with a lesson.
-  requestSandboxGame(bus, crucibleLaunchConfig(launchSetup, resolved, {
+  const config = crucibleLaunchConfig(launchSetup, resolved, {
     openingLesson,
     practice,
     dailyDateKey,
@@ -374,7 +374,11 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
     // it rides beside the setup like the stake and lands on run:beginRequested.
     swarmResume: setup.resume && typeof setup.resume === 'object' ? setup.resume : undefined,
     bootRehearsal: setup.bootRehearsal === true,
-  }));
+  });
+  if (config.retryOpeningEquipment) {
+    lastSetup.retryOpeningEquipment = copyOpeningEquipment(config.retryOpeningEquipment);
+  }
+  requestSandboxGame(bus, config);
   return true;
 }
 
@@ -532,10 +536,16 @@ export function rememberSwarmStake(stakeId) {
 /** First-timers start on Exhibition (the roomy purse); after that, the stake last used. */
 export function defaultSwarmStakeId() { return lastSwarmStakeUsed() || 'exhibition'; }
 
+function copyOpeningEquipment({ hullId, gun }) {
+  return { hullId, gun: gun === null ? null : { ...gun } };
+}
+
 /** The setup the live (or most recent) run launched with, or null before the first launch. */
 export function lastCrucibleSetup() {
   if (!lastSetup) return null;
-  return { ...lastSetup, loadout: lastSetup.loadout.map((entry) => ({ ...entry })) };
+  const copy = { ...lastSetup, loadout: lastSetup.loadout.map((entry) => ({ ...entry })) };
+  if (copy.retryOpeningEquipment) copy.retryOpeningEquipment = copyOpeningEquipment(copy.retryOpeningEquipment);
+  return copy;
 }
 
 /** The ruleset the live (or most recent) run launched under. */
@@ -563,8 +573,7 @@ export function buildCrucibleRetryRequest(setup = lastCrucibleSetup(), ruleset =
   if (setup.zeroScrapOpening === true && resolvedRuleset === SWARM_RULESET && result?.ruleset === resolvedRuleset
     && result.seed === setup.seed && result.arenaId === setup.arenaId && opening?.hullId === setup.hullId
     && !result.circuit && !result.recordRules?.circuit) {
-    retrySetup.retryOpeningEquipment = { hullId: opening.hullId,
-      gun: opening.gun === null ? null : { ...opening.gun } };
+    retrySetup.retryOpeningEquipment = copyOpeningEquipment(opening);
   }
   return { setup: retrySetup, ruleset: resolvedRuleset };
 }
@@ -612,6 +621,11 @@ export function buildSwarmAgainRequest(result = null, setup = lastCrucibleSetup(
   const replay = { ...retry, sameSeed: null };
   if (retry.ruleset !== SWARM_RULESET || s.dailyDateKey || s.weeklyMutatorId || s.ghostHash != null
     || s.practice || (Number.isInteger(s.wave) && s.wave > 1)) return replay;
+  // Run Over can launch before the result arrives. A PLAY run already sent its
+  // starting fit, so preserve it while the results recorder catches up.
+  if (!result && s.zeroScrapOpening === true && setup.retryOpeningEquipment?.hullId === s.hullId) {
+    s.retryOpeningEquipment = copyOpeningEquipment(setup.retryOpeningEquipment);
+  }
   const ladderSeed = swarmArcadeSeedFor(s.arenaId);
   if (ladderSeed != null && s.seed === ladderSeed) return replay;
   return { setup: { ...s, seed: freshSeed() }, ruleset: retry.ruleset, sameSeed: retry };
