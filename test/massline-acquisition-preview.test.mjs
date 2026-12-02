@@ -372,6 +372,63 @@ function submittedHudDraws(hud, state) {
   };
 }
 
+test('the first Adventure lesson hides passive denials on passing bodies while keeping the press result', t => {
+  allowConsecutiveSubmittedHudDraws(t);
+  const previousDocument = globalThis.document;
+  const previousWindow = globalThis.window;
+  const previousEnabled = MASSLINE2_FLAGS.enabled;
+  const document = fakeDocument();
+  globalThis.document = document;
+  globalThis.window = { innerWidth: 1440, innerHeight: 900 };
+  MASSLINE2_FLAGS.enabled = true;
+  const p = player();
+  const freighter = target(20, 'ship', 150, 145);
+  const rock = target(21, 'asteroid', 145, 150, { data: { rescueRole: 'rock' } });
+  const selected = { targetId: freighter.id, status: 'invalid', reason: 'target_socket_unavailable' };
+  const state = {
+    mode: 'flight', simTime: 1, playerId: p.id,
+    player: { tether: { active: false } },
+    entities: new Map([[p.id, p], [freighter.id, freighter], [rock.id, rock]]),
+    onboarding: { active: true, firstThrowSeen: false },
+    massline2: {}, masslineAcquisition: { id: 'first-pull-preview', selected },
+  };
+  const hud = Object.assign({}, masslineHud);
+  const bus = createBus();
+  try {
+    hud.init({ state, bus, helpers: { worldToScreen: ({ x, z }) => ({ x: x + 300, y: z + 200, onScreen: true }) } });
+    const draw = submittedHudDraws(hud, state);
+    draw();
+    const root = document.getElementById('sf-ml2');
+    const preview = findByClass(root, 'ml2-preview');
+    const mark = findByClass(root, 'ml2-preview-mark');
+    assert.equal(preview.style.display, 'none', 'a passing body has no passive denial over the lesson');
+    assert.equal(mark.style.display, 'none');
+    assert.equal(mark.attributes['aria-hidden'], 'true');
+
+    state.onboarding.firstThrowSeen = true;
+    draw();
+    assert.equal(preview.style.display, 'block', 'the same preview can speak once the first throw lands');
+    assert.equal(preview.textContent, 'CANNOT LATCH');
+
+    state.onboarding.firstThrowSeen = false;
+    bus.emit('tether:latchDenied', { targetId: freighter.id, reason: selected.reason });
+    draw();
+    assert.equal(preview.style.display, 'block', 'an actual failed press still explains itself');
+    assert.equal(preview.textContent, 'CANNOT LATCH');
+
+    state.simTime += 2;
+    state.masslineAcquisition.selected = { targetId: rock.id, status: 'ready', reason: null };
+    draw();
+    assert.equal(mark.style.display, 'block', 'the taught rock keeps its live aim feedback');
+    assert.equal(preview.attributes['data-target-id'], String(rock.id));
+  } finally {
+    hud.destroy();
+    MASSLINE2_FLAGS.enabled = previousEnabled;
+    if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
+    if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
+  }
+});
+
 test('the acquisition preview marks the candidate itself and never draws a cable-like line', t => {
   allowConsecutiveSubmittedHudDraws(t);
   const previousEnabled = MASSLINE2_FLAGS.enabled;

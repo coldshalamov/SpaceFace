@@ -1239,6 +1239,8 @@ function writeMasslineHudFields(fields, state, player) {
   fields[index++] = verdict ? Math.max(0, Math.ceil((finite(verdict.untilSimTime) - finite(state.simTime)) * 4)) : 0;
   fields[index++] = selected.status;
   fields[index++] = selected.reason;
+  // The lesson can release the same candidate without a new acquisition receipt.
+  fields[index++] = openingHushesLatchVerb(state);
   fields[index++] = selected.targetId;
   fields[index++] = selected.occupantGeneration;
   fields[index++] = selected.confidence;
@@ -1765,7 +1767,9 @@ export const masslineHud = {
     }
     if (!selected || tethered || higherWorldPromptActive()) return this._hideAcquisitionPreview(dom);
     const target = acquisitionDisplayTarget(state, selected);
-    if (!target) return this._hideAcquisitionPreview(dom);
+    // During the opening, the lesson body owns the passive aim cue. Denials from
+    // a real press are still painted by the earlier receipt path.
+    if (!target || openingHushesLatchVerb(state, target)) return this._hideAcquisitionPreview(dom);
     // The aim tag names a thing to grab: never the pilot's own hull, nor anything riding on it.
     if (target.id === state.playerId || (player && player.pos && Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z) < 16)) {
       return this._hideAcquisitionPreview(dom);
@@ -1808,8 +1812,7 @@ export const masslineHud = {
     const playerMass = lineBodyMassT(player);
     const massRead = massPreviewRead(target, playerMass);
     const relation = seedPreview ? '' : lineRelationWord(target, playerMass);
-    const heavyHushed = openingHushesLatchVerb(state, target);
-    const massText = !seedPreview && ready && !heavyHushed
+    const massText = !seedPreview && ready
       ? (quietTelemetry
         ? verbChip(state, 'tether', readyDetonator ? 'Latch Detonator' : (relation || 'LATCH'))
         : massPreviewWord(target, playerMass, state))
