@@ -11,6 +11,9 @@
 //                               (--rounds=2 pairs), one process per arm: the matched comparison
 //                               on a machine whose load swings 2-3x a minute, with a pristine
 //                               Rapier heap per arm so same-flags arms hash identically
+//        [--source-baseline=<ref> --source-modules=src/a.js,src/b.js]
+//                               compare the named Git files against their working-tree versions
+//                               with identical flags. All other files come from the working tree.
 //        [--off=<flag>,..]      single arm with these flags off
 //        [--hash]               print a state hash (run twice: the same seed must give the same hash)
 //        [--mortal]             let the player die (default: the hull is refilled so the fight lasts)
@@ -31,6 +34,7 @@
 // For a function-level profile:  node --cpu-prof --cpu-prof-dir=.devshots/sim-bench scripts/bench-sim-fight.mjs ...
 // Writes the report to .devshots/sim-bench by default, or the requested --out file.
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -54,6 +58,8 @@ if (argv.help === true) {
   --reference-tape=<json>         Recorded public input tape
   --on=<flags> --off=<flags>      Simulation flag overrides
   --ab=<flags> --rounds=2         Matched flag comparison
+  --source-baseline=<ref> --source-modules=src/a.js,src/b.js
+                                  Matched Git-versus-working-tree comparison of those modules
   --out=<file> --label=<name>     Report destination and label
   --emit-result                  Print machine-readable result`);
   process.exit(0);
@@ -70,10 +76,13 @@ const STEPS = TAPE ? TAPE.commands.at(-1).tick + 1 : Number(argv.steps || 3600);
 const WARM = TAPE ? 0 : Number(argv.warm || 900);
 const TAIL = argv.tail === true;
 const PROFILE = argv.profile === true || TAIL;
-const HASH = argv.hash === true;
+const SOURCE_ARM = argv['source-arm'] === true;
+const HASH = argv.hash === true || SOURCE_ARM;
 const MORTAL = argv.mortal === true;
 const ROUNDS = Number(argv.rounds || 2);
 const AB = typeof argv.ab === 'string' ? argv.ab.split(',').filter(Boolean) : null;
+const SOURCE_AB = argv['source-baseline'] != null || argv['source-modules'] != null;
+const COMPARE = AB || SOURCE_AB;
 const OFF = typeof argv.off === 'string' ? argv.off.split(',').filter(Boolean) : [];
 const ON = typeof argv.on === 'string' ? argv.on.split(',').filter(Boolean) : [];
 const EMIT_RESULT = argv['emit-result'] === true;
@@ -84,24 +93,40 @@ const PAY = argv.pay === true;
 const WEAPON_ID = typeof argv.weapon === 'string' ? argv.weapon : null;
 const STATUS_STATS = argv['status-stats'] === true;
 const OUTPUT = typeof argv.out === 'string' ? resolve(ROOT, argv.out)
-  : join(ROOT, '.devshots/sim-bench', `${SCENE}${AB ? '-ab' : ''}.json`);
+  : join(ROOT, '.devshots/sim-bench', `${SCENE}${SOURCE_AB ? '-source-ab' : AB ? '-ab' : ''}.json`);
 const TOP = Number(argv.top || 34);
 const RESULT_SENTINEL = 'BENCH_RESULT_JSON ';
 
-const { createSimHost } = await import('./lib/simWorkerHost.mjs');
-const { createSimCommandRing, pushLaneCommand } = await import('./lib/simCommandChannel.mjs');
-const { createBus } = await import('../src/core/eventBus.js');
-const { COMBAT_PACE_TIME_SOURCE, readTimeEffectScale } = await import('../src/core/timeEffects.js');
-const { isHostileToPlayer } = await import('../src/systems/scannerReadModel.js');
-const { SWARM_RULESET } = await import('../src/data/swarmMode.js');
-const { crucibleSetupFor, requestCrucibleRun, CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAULT_STARTER_ID } = await import('../src/ui/crucibleLaunch.js');
-const { swarmStartAtRound, swarmArcadeSeedFor } = await import('../src/data/swarmLadder.js');
-const { getSimStepProfiler } = await import('../src/core/simStepProfiler.js');
-const { setSimCoreFlags } = await import('../src/core/simCoreFlags.js');
-const { resolveArenaFloorLaw } = await import('../src/core/physics.js');
-const { fieldContainsPoint } = await import('../src/core/fields/fieldKernel.js');
+if (SOURCE_AB && (AB || EMIT_RESULT || typeof argv['source-baseline'] !== 'string' || !argv['source-baseline']
+    || typeof argv['source-modules'] !== 'string' || !argv['source-modules'])) {
+  throw new Error('Source comparison requires both --source-baseline and --source-modules without --ab or --emit-result');
+}
+if (SOURCE_AB && (!Number.isSafeInteger(ROUNDS) || ROUNDS < 1 || !Number.isSafeInteger(STEPS) || STEPS < 1
+    || !Number.isSafeInteger(WARM) || WARM < 0)) {
+  throw new Error('Source comparison requires positive integer rounds and measured steps, and nonnegative integer warm-up');
+}
+if (SOURCE_ARM && (COMPARE || !EMIT_RESULT)) throw new Error('--source-arm is reserved for source comparison children');
+const sourceOverlay = SOURCE_AB || SOURCE_ARM ? await import('./lib/simBenchSourceOverlay.mjs') : null;
+const installedSources = SOURCE_ARM
+  ? sourceOverlay.installBenchSourceSnapshot(ROOT, JSON.parse(readFileSync(0, 'utf8')))
+  : null;
 
-const scenarioContract = JSON.parse(readFileSync(join(ROOT, 'src/data/scenarios/47a.scenario.json'), 'utf8'));
+// Only an arm imports the simulation graph, after installing its exact source snapshot.
+const loadArmModule = (specifier) => COMPARE ? {} : import(specifier);
+const { createSimHost } = await loadArmModule('./lib/simWorkerHost.mjs');
+const { createSimCommandRing, pushLaneCommand } = await loadArmModule('./lib/simCommandChannel.mjs');
+const { createBus } = await loadArmModule('../src/core/eventBus.js');
+const { COMBAT_PACE_TIME_SOURCE, readTimeEffectScale } = await loadArmModule('../src/core/timeEffects.js');
+const { isHostileToPlayer } = await loadArmModule('../src/systems/scannerReadModel.js');
+const { SWARM_RULESET } = await loadArmModule('../src/data/swarmMode.js');
+const { crucibleSetupFor, requestCrucibleRun, CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAULT_STARTER_ID } = await loadArmModule('../src/ui/crucibleLaunch.js');
+const { swarmStartAtRound, swarmArcadeSeedFor } = await loadArmModule('../src/data/swarmLadder.js');
+const { getSimStepProfiler } = await loadArmModule('../src/core/simStepProfiler.js');
+const { setSimCoreFlags } = await loadArmModule('../src/core/simCoreFlags.js');
+const { resolveArenaFloorLaw } = await loadArmModule('../src/core/physics.js');
+const { fieldContainsPoint } = await loadArmModule('../src/core/fields/fieldKernel.js');
+
+const scenarioContract = COMPARE ? null : JSON.parse(readFileSync(join(ROOT, 'src/data/scenarios/47a.scenario.json'), 'utf8'));
 const now = () => performance.now();
 const q = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1))] : 0);
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -868,6 +893,10 @@ async function runArm(label, flags) {
         kinds.set(k, (kinds.get(k) || 0) + 1);
       }
       out.census = [...kinds.entries()].sort((x, y) => y[1] - x[1]).slice(0, 14);
+      if (SOURCE_ARM) {
+        const fullCensus = [...kinds].sort(([a], [b]) => String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0);
+        out.populationHash = createHash('sha256').update(JSON.stringify([ents, ships, deaths, spawned, fullCensus])).digest('hex');
+      }
       if (payTally) {
         out.pay = payTally.report();
         console.log('PAY ' + JSON.stringify(out.pay));
@@ -936,41 +965,50 @@ function referenceFightKey(result) {
 
 const results = [];
 const flagSet = (names, on) => Object.fromEntries(names.map((n) => [n, on]));
-if (AB) {
+let exitCode = 0;
+if (COMPARE) {
   // One process per arm. Sequential arms in a single process share the Rapier WASM heap:
   // the first arm's world is collected and freed only at GC time, so the next arm's world
   // can land on a different heap layout and flip low bits inside world.step (rapier#910 —
   // observed as same-flags arms hashing differently). A fresh process per arm gives every
   // arm a pristine heap; two arms of the same flags then always produce the same hash.
   const self = fileURLToPath(import.meta.url);
-  const armArgs = (on) => {
+  const snapshots = SOURCE_AB ? sourceOverlay.captureBenchSourceSnapshots(ROOT, argv['source-baseline'], argv['source-modules']) : null;
+  const [baseline, candidate] = SOURCE_AB ? ['BASE', 'WORKTREE'] : ['OFF', 'ON'];
+  const armArgs = (on, label) => {
     const args = [self, `--scene=${SCENE}`, `--steps=${STEPS}`, `--warm=${WARM}`, '--emit-result'];
     if (TAPE_PATH) args.push(`--reference-tape=${TAPE_PATH}`);
     if (ARENA) args.push(`--arena=${ARENA}`);
-    if (HASH) args.push('--hash');
+    if (HASH || SOURCE_AB) args.push('--hash');
     if (MORTAL) args.push('--mortal');
     if (PROFILE) args.push('--profile');
     if (TAIL) args.push('--tail');
     if (FLOOR_STATS) args.push('--floor-stats');
     if (PAY) args.push('--pay');
-    const offs = on ? OFF : [...OFF, ...AB];
+    if (WEAPON_ID) args.push(`--weapon=${WEAPON_ID}`);
+    if (STATUS_STATS) args.push('--status-stats');
+    const offs = SOURCE_AB || on ? OFF : [...OFF, ...AB];
+    const ons = SOURCE_AB ? ON : on ? AB : [];
     if (offs.length) args.push(`--off=${offs.join(',')}`);
-    if (on) args.push(`--on=${AB.join(',')}`);
-    args.push(`--label=${on ? 'ON' : 'OFF'}`);
+    if (ons.length) args.push(`--on=${ons.join(',')}`);
+    if (SOURCE_AB) args.push('--source-arm');
+    args.push(`--label=${label}`);
     return args;
   };
   for (let r = 0; r < ROUNDS; r++) {
     for (const on of r % 2 === 0 ? [false, true] : [true, false]) {
-      const arm = spawnSync(process.execPath, armArgs(on), {
+      const label = on ? candidate : baseline;
+      const arm = spawnSync(process.execPath, armArgs(on, label), {
         encoding: 'utf8',
         maxBuffer: 64 * 1024 * 1024,
         cwd: ROOT,
+        input: snapshots ? JSON.stringify(on ? snapshots.candidate : snapshots.baseline) : undefined,
       });
       if (arm.error) throw arm.error;
       if (arm.stderr) process.stderr.write(arm.stderr);
       if (arm.status !== 0) {
         if (arm.stdout) process.stdout.write(arm.stdout);
-        throw new Error(`bench arm ${on ? 'ON' : 'OFF'} exited ${arm.status}`);
+        throw new Error(`bench arm ${label} exited ${arm.status}`);
       }
       const rows = String(arm.stdout || '').split('\n').filter(Boolean);
       const sentinel = rows.findLast((row) => row.startsWith(RESULT_SENTINEL));
@@ -980,24 +1018,35 @@ if (AB) {
       }
       const res = JSON.parse(sentinel.slice(RESULT_SENTINEL.length));
       results.push(res);
-      for (const row of rows) if (!row.startsWith(RESULT_SENTINEL)) console.log(row);
+      if (!SOURCE_AB) for (const row of rows) if (!row.startsWith(RESULT_SENTINEL)) console.log(row);
     }
   }
   const med = (arr) => { const s = arr.slice().sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
   const firstFight = TAPE && referenceFightKey(results[0]);
-  if (TAPE && (!firstFight || !results.every(result => referenceFightKey(result) === firstFight))) {
-    console.log('Reference fight state or census diverged. Timing comparison withheld.');
+  const tapeMismatch = TAPE && (!firstFight || !results.every(result => referenceFightKey(result) === firstFight));
+  const mismatch = (SOURCE_AB && sourceOverlay.benchSourceMismatch(results, STEPS))
+    || (tapeMismatch && 'Reference fight state or census diverged');
+  if (SOURCE_AB) {
+    console.log(`Source comparison: ${baseline} ${snapshots.baseline.revision}, ${candidate} at ${snapshots.candidate.revision}`);
+    for (const res of results) res.sourceComparison = { matched: !mismatch, reason: mismatch || null };
+  }
+  if (mismatch) {
+    console.log(`${mismatch}. Timing comparison withheld.`);
+    if (SOURCE_AB) exitCode = 1;
   } else {
+    const baselineResults = results.filter((x) => x.label === baseline);
+    const candidateResults = results.filter((x) => x.label === candidate);
+    if (SOURCE_AB) for (const res of results) console.log(line(res));
     for (const k of ['meanMs', 'cpuMeanMs', 'p50', 'p95', 'p99', 'worst10sMeanMs']) {
-      const off = med(results.filter((x) => x.label === 'OFF').map((x) => x[k]));
-      const on = med(results.filter((x) => x.label === 'ON').map((x) => x[k]));
-      console.log(`  ${k.padEnd(16)} OFF ${off}  ON ${on}  (${r2((on - off) / off * 100)} %)`);
+      const off = med(baselineResults.map((x) => x[k]));
+      const on = med(candidateResults.map((x) => x[k]));
+      console.log(`  ${k.padEnd(16)} ${baseline} ${off}  ${candidate} ${on}${off ? `  (${r2((on - off) / off * 100)} %)` : ''}`);
     }
     for (const [group, key] of [['stepsMs', 'p50'], ['stepsMs', 'mean'], ['packMs', 'mean'], ['tailMs', 'mean']]) {
       const pick = (x) => x.replyClocks && x.replyClocks[group] ? x.replyClocks[group][key] : null;
-      const off = med(results.filter((x) => x.label === 'OFF').map(pick).filter((v) => v != null));
-      const on = med(results.filter((x) => x.label === 'ON').map(pick).filter((v) => v != null));
-      if (off && on) console.log(`  ${(group + '.' + key).padEnd(16)} OFF ${off}  ON ${on}  (${r2((on - off) / off * 100)} %)`);
+      const off = med(baselineResults.map(pick).filter((v) => v != null));
+      const on = med(candidateResults.map(pick).filter((v) => v != null));
+      if (off && on) console.log(`  ${(group + '.' + key).padEnd(16)} ${baseline} ${off}  ${candidate} ${on}  (${r2((on - off) / off * 100)} %)`);
     }
     if (PAY) for (const res of results) console.log(`  ${res.label} arm pay: ${JSON.stringify(res.pay)}${res.hash ? ' hash ' + res.hash : ''}`);
     if (TAIL) {
@@ -1006,16 +1055,17 @@ if (AB) {
       for (const path of [['step', 'p95'], ['rest', 'p95'], ...['physics', 'physics.worldStep', 'sg02.worldStep', 'sg02.preStep', 'tacticalAI', 'fields']
         .flatMap((id) => [['systems', id, 'p50'], ['systems', id, 'p95'], ['systems', id, 'p99']]),
       ['physicsSpikes', 'physicsOnly'], ['physicsSpikes', 'machineWide'], ['gc', 'count'], ['gc', 'totalMs'], ['gc', 'over5ms']]) {
-        const off = med(results.filter((x) => x.label === 'OFF').map((x) => pickTail(x, path)).filter((v) => v != null));
-        const on = med(results.filter((x) => x.label === 'ON').map((x) => pickTail(x, path)).filter((v) => v != null));
+        const off = med(baselineResults.map((x) => pickTail(x, path)).filter((v) => v != null));
+        const on = med(candidateResults.map((x) => pickTail(x, path)).filter((v) => v != null));
         if (off == null || on == null) continue;
-        console.log(`  ${path.filter((p) => p !== 'systems').join('.').padEnd(28)} OFF ${off}  ON ${on}${off ? `  (${r2((on - off) / off * 100)} %)` : ''}`);
+        console.log(`  ${path.filter((p) => p !== 'systems').join('.').padEnd(28)} ${baseline} ${off}  ${candidate} ${on}${off ? `  (${r2((on - off) / off * 100)} %)` : ''}`);
       }
       for (const res of results) console.log(`  ${res.label} arm: physics ${JSON.stringify(res.tail?.systems?.physics)} spikes ${JSON.stringify(res.tail?.physicsSpikes)} gc ${JSON.stringify(res.tail?.gc)}${res.floor ? ' floor ' + JSON.stringify(res.floor) : ''}`);
     }
   }
 } else {
   const res = await runArm(LABEL, { ...flagSet(OFF, false), ...flagSet(ON, true) });
+  if (SOURCE_ARM) res.sourceOverlay = installedSources.finish();
   results.push(res);
   if (!EMIT_RESULT) console.log(`bench-sim-fight ${SCENE} on ${os.cpus()[0].model.trim()} (${res.wallS} s wall for ${res.simTime} s sim)`);
   console.log(line(res));
@@ -1032,4 +1082,4 @@ if (!EMIT_RESULT) {
   mkdirSync(dirname(OUTPUT), { recursive: true });
   writeFileSync(OUTPUT, JSON.stringify(results, null, 1));
 }
-process.exit(0);
+process.exit(exitCode);
