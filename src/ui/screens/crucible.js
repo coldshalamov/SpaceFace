@@ -4807,6 +4807,7 @@ export const crucibleResultsScreen = {
       }
       plate.appendChild(foot);
       rootEl.appendChild(plate);
+      rootEl.appendChild(buildRunOverSummaryCard(result, hullId, hullName));
       bindRunOverConfirm(this, rootEl, ctx, keep);
       this._dial = null;
       injectRunOverLayouts(doc);
@@ -4886,7 +4887,9 @@ export const crucibleResultsScreen = {
     // The still of the blow: ring-free ship diagram with ONE directional threat arc, flat vitals,
     // and the plain last-hits strip (no concentric circles or dashed radial gauges around the ship).
     this._dial = null;
-    if (ORRERY && result.defeat) {
+    if (kind !== 'defeat') {
+      rootEl.appendChild(buildRunOverSummaryCard(result, hullId, hullName));
+    } else if (ORRERY && result.defeat) {
       const spec = deathDialSpec(result, ctx);
       const impact = buildRunOverImpactCard(doc, spec);
       if (impact) rootEl.appendChild(impact);
@@ -5195,6 +5198,76 @@ export function kilnPlateLine(result, kind = 'defeat') {
 
 function runOverRound(result) {
   return Math.max(Number(result && result.deepestWave) || 0, Number(result && result.wave) || 0);
+}
+
+function buildRunOverSummaryCard(result, hullId, hullName) {
+  const card = el('aside', 'sf-runover__impact sf-runover__summary');
+  card.setAttribute('aria-label', 'Your run');
+  const head = el('div', 'sf-runover__impact-head');
+  head.appendChild(el('h2', 'sf-runover__impact-kicker', 'Your run'));
+  if (hullName) head.appendChild(el('span', 'sf-runover__summary-hull', hullName));
+  card.appendChild(head);
+
+  const body = el('div', 'sf-runover__summary-body');
+  const stage = el('div', 'sf-runover__impact-stage');
+  const jig = hullPosterUrl(hullId, 'jig');
+  const poster = hullPosterUrl(hullId, 'top') || jig;
+  if (poster) {
+    const view = el('img', 'sf-runover__impact-hull');
+    view.alt = '';
+    view.decoding = 'async';
+    view.draggable = false;
+    view.src = poster;
+    view.addEventListener('error', () => {
+      if (jig && poster !== jig && view.dataset.fallback !== '1') {
+        view.dataset.fallback = '1';
+        view.src = jig;
+      } else view.hidden = true;
+    });
+    stage.appendChild(view);
+  }
+  const gun = result.openingEquipment?.gun;
+  if (gun?.defId && Number.isInteger(gun.slotIndex) && gun.slotIndex >= 0) {
+    stage.appendChild(el('p', 'sf-runover__summary-fit', `Opening mount ${gun.slotIndex + 1} · ${weaponDisplayName(gun.defId)}`));
+  } else if (gun === null) {
+    stage.appendChild(el('p', 'sf-runover__summary-fit', 'Launched without a gun'));
+  }
+  if (stage.children.length) {
+    body.classList.add('has-plan');
+    body.appendChild(stage);
+  }
+
+  const reached = Number.isInteger(result.highestRoundEntered) ? result.highestRoundEntered : runOverRound(result);
+  const start = Math.max(1, Number.isInteger(result.startWave) ? result.startWave : 1);
+  const rounds = el('div', 'sf-runover__summary-rounds');
+  rounds.appendChild(el('h3', 'sf-runover__summary-label', 'Rounds'));
+  const range = reached < start ? 'No rounds entered' : reached === start ? `Round ${reached}` : `Rounds ${start}–${reached}`;
+  rounds.appendChild(el('span', 'sf-runover__summary-range', range));
+  const pips = el('ol', 'sf-runover__summary-pips');
+  pips.setAttribute('aria-hidden', 'true');
+  for (let round = 1; round <= 30; round++) {
+    const pip = el('li', 'sf-runover__summary-pip');
+    if (round >= start && round <= reached) pip.classList.add('is-entered');
+    if (round % 5 === 0) pip.classList.add('is-boss');
+    pips.appendChild(pip);
+  }
+  rounds.appendChild(pips);
+  body.appendChild(rounds);
+
+  const detail = el('div', 'sf-runover__summary-detail');
+  const picks = buildSteps(Array.isArray(result.picks) ? result.picks.filter(isRunBuildPick) : []).slice(0, 6);
+  if (picks.length) {
+    detail.appendChild(el('h3', 'sf-runover__summary-label', 'Picks'));
+    const chips = el('ul', 'sf-runover__summary-picks');
+    for (const pick of picks) chips.appendChild(el('li', 'sf-runover__summary-pick', pick.verb));
+    detail.appendChild(chips);
+  }
+  if (result.rematch?.prior && typeof result.rematch.line === 'string' && result.rematch.line.trim()) {
+    detail.appendChild(el('p', 'sf-runover__summary-rematch', result.rematch.line));
+  }
+  if (detail.children.length) body.appendChild(detail);
+  card.appendChild(body);
+  return card;
 }
 
 /** Madame Kiln's one line about what the pilot did — eight words or fewer, never a stat dump. */

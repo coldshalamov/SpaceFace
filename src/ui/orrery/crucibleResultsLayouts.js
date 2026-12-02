@@ -524,6 +524,30 @@ ${RO} > .sf-runover__dial .orr-deathdial__groups { display:none; }
 ${RO} .sf-runover__legend { margin:4px 0 0; text-align:center; font:600 12px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif);
   letter-spacing:0; color:var(--dp-ink-mute, #aeafb4); }
 ${RO} > .sf-runover__dial { position:absolute; top:32px; bottom:32px; right:clamp(16px, 4vw, 64px); width:min(40vw, 560px); z-index:1; }
+/* The non-death recap shares the Fatal blow frame and keeps its facts in one column. */
+${RO} .sf-runover__summary .sf-runover__impact-kicker { margin:0; }
+${RO} .sf-runover__summary-hull { color:var(--dp-ink, #e8e2d4); font-size:14px; font-weight:600; }
+${RO} .sf-runover__summary-body { grid-row:2 / -1; grid-column:1 / -1; display:grid; min-width:0; min-height:0;
+  grid-template-areas:"rounds" "detail"; grid-template-rows:auto auto; align-content:center; gap:12px; }
+${RO} .sf-runover__summary-body.has-plan { grid-template-areas:"stage" "rounds" "detail"; grid-template-rows:minmax(0, 1fr) auto auto;
+  align-content:stretch; }
+${RO} .sf-runover__summary .sf-runover__impact-stage { min-width:0; }
+${RO} .sf-runover__summary-fit { position:absolute; inset:auto 8px 8px; z-index:1; justify-self:center;
+  margin:0; padding:4px 8px; border-radius:4px; background:rgb(9 10 12 / .88);
+  color:var(--dp-ink, #e8e2d4); font-size:12px; font-weight:600; text-align:center; }
+${RO} .sf-runover__summary-rounds { grid-area:rounds; display:grid; grid-template-columns:1fr auto; align-items:baseline; gap:6px 12px; }
+${RO} .sf-runover__summary-label, ${RO} .sf-runover__summary-range { margin:0; color:var(--dp-ink-dim, #b4b5ba); font-size:13px; font-weight:600; }
+${RO} .sf-runover__summary-range { color:var(--dp-ink, #e8e2d4); }
+${RO} .sf-runover__summary-pips { grid-column:1 / -1; display:grid; grid-template-columns:repeat(30, minmax(0, 1fr));
+  align-items:center; gap:2px; list-style:none; margin:0; padding:0; }
+${RO} .sf-runover__summary-pip { height:5px; border:1px solid rgb(255 255 255 / .24); border-radius:1px; }
+${RO} .sf-runover__summary-pip.is-entered { border-color:var(--dp-lamp, #f2b950); background:var(--dp-lamp, #f2b950); }
+${RO} .sf-runover__summary-pip.is-boss { height:9px; }
+${RO} .sf-runover__summary-detail { grid-area:detail; display:grid; gap:6px; min-width:0; }
+${RO} .sf-runover__summary-picks { display:flex; flex-wrap:wrap; gap:4px 6px; margin:0; padding:0; list-style:none; }
+${RO} .sf-runover__summary-pick { margin:0; padding:3px 8px; border:1px solid rgb(255 255 255 / .14); border-radius:4px;
+  background:rgb(255 255 255 / .045); color:var(--dp-ink, #e8e2d4); font-size:12px; font-weight:600; }
+${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba); font-size:13px; line-height:1.4; }
 @media (max-height:700px) {
   ${RO} .sf-runover__title { font-size:46px; }
   ${RO} .sf-runover__quote { font-size:19px; }

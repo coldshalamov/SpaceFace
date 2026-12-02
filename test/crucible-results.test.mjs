@@ -1088,6 +1088,8 @@ test('Retry after a fatal hit requests one fresh run on the chosen Swarm hull', 
     const result = survivalResults.lastResult();
     assert.equal(result.stopReason, 'player_death');
     const plate = mountResults(result);
+    assert.equal(findByClass(plate.root, 'sf-runover__summary').length, 0);
+    assert.ok(plate.lines.includes('Fatal blow'), 'defeat retains its existing diagnosis');
     // Run Over (04_SWARM.md §8): seed 7 is no Course seed, so Again deals a fresh layout and
     // Same seed is the exact replay this test pins.
     const retry = plate.buttons.find(button => button.dataset.action === 'same');
@@ -1335,10 +1337,12 @@ test('the share band is one aligned row per item: caption, single-line field, sa
 test('a round-30 swarm win reads the Run Over plate and offers exactly Keep going and Take the win', () => {
   // Superseded by design/overhaul/04_SWARM.md section 8: the win reads on the six-line plate
   // (Kiln's line, best moment, the figures big, the build) instead of the full ledger.
-  const { lines, buttons, emitted } = mountResults({
+  const { root, lines, buttons, emitted } = mountResults({
     outcome: 'victory', ruleset: 'swarm', seed: 4242, wave: 30, deepestWave: 30,
     wavesCleared: 30, kills: 412, score: 9100, credits: 540, xp: 2400, level: 12, bestChain: 31,
-    picks: [{ verb: 'Volume', defId: 'wpn_autocannon_m', wave: 10 }],
+    picks: ['Volume', 'Pierce', 'Screen', 'Pull', 'Shove', 'Pin', 'Plow']
+      .map((verb, index) => ({ verb, wave: index + 2 })),
+    rematch: { prior: { collisions: 4 }, line: 'Same sea, attempt 2: the room hit your hull 4 times last run — 2 this time.' },
     headline: 'The Pit is yours. Thirty rounds, every champion down.',
     defeat: null, damageTrail: [],
   });
@@ -1348,6 +1352,13 @@ test('a round-30 swarm win reads the Run Over plate and offers exactly Keep goin
   assert.ok(text.includes('412'), 'the kills read big');
   assert.ok(!text.includes('Killed by'), 'a win names no killer');
   assert.ok(!/Deepest round|Run purse|Build code/.test(text), 'no ledger rows on the win plate');
+  const [summary] = findByClass(root, 'sf-runover__summary');
+  assert.ok(summary);
+  assert.equal(findByClass(summary, 'is-entered').length, 30);
+  assert.equal(findByClass(summary, 'is-boss').length, 6);
+  assert.deepEqual(findByClass(summary, 'sf-runover__summary-pick').map((node) => node.textContent),
+    ['Volume', 'Pierce', 'Screen', 'Pull', 'Shove', 'Pin']);
+  assert.match(textLines(summary).join('\n'), /4 times last run — 2 this time/);
   const verbs = buttons.map((b) => b.dataset.action).filter(Boolean);
   assert.deepEqual(verbs, ['keep-going', 'take-win'],
     'the win plate offers exactly the two authored choices');
@@ -1362,9 +1373,13 @@ test('a round-30 swarm win reads the Run Over plate and offers exactly Keep goin
 });
 
 test('End run from pause reads on the Run Over plate: Run ended, no killer, Again under Enter', () => {
-  const { lines, buttons } = mountResults({
+  const { root, lines, buttons } = mountResults({
     outcome: 'aborted', stopReason: 'player_retired', ruleset: 'swarm', seed: 4242, wave: 4, deepestWave: 4,
     kills: 22, bestChain: 9, durationS: 180, defeat: null, damageTrail: [],
+    startWave: 2, highestRoundEntered: 4,
+    openingEquipment: { hullId: 'ship_hornet', gun: { defId: 'wpn_autocannon_s', slotIndex: 0 } },
+    picks: [{ defId: 'wpn_autocannon_s', startingEquipment: true, wave: 1 }],
+    rematch: { prior: null, line: null },
     bankLine: 'Retired run — unranked. Unbanked salvage does not carry back to the hangar.',
   });
   const text = lines.join('\n');
@@ -1373,6 +1388,13 @@ test('End run from pause reads on the Run Over plate: Run ended, no killer, Agai
   assert.match(text, /Ended early, so this run is unranked\./);
   assert.ok(!text.includes('Killed by'), 'an ended run names no killer');
   assert.ok(!/salvage|hangar\.|Run ledger|Build code/.test(text), 'no ledger or salvage words');
+  const [summary] = findByClass(root, 'sf-runover__summary');
+  assert.ok(summary);
+  assert.match(findByClass(summary, 'sf-runover__impact-hull')[0].src, /ship_hornet/);
+  assert.deepEqual(textLines(summary), ['Your run', 'Hornet', 'Opening mount 1 · Autocannon S', 'Rounds', 'Rounds 2–4']);
+  const pips = findByClass(summary, 'sf-runover__summary-pip');
+  assert.equal(pips.length, 30);
+  assert.deepEqual(pips.flatMap((pip, index) => pip.classList.contains('is-entered') ? [index + 1] : []), [2, 3, 4]);
   const actions = buttons.map((b) => b.dataset.action).filter(Boolean);
   assert.equal(actions[0], 'again', 'Again leads');
   assert.ok(actions.includes('hangar') && actions.includes('menu'), actions.join(','));
