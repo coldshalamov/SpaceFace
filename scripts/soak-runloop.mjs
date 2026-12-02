@@ -13,7 +13,11 @@ import { createIsolatedElectronLaunch, assertIsolatedElectronRootUrl } from './l
 import { closeOwnedElectronRuntime, createElectronCanonicalUrlTracker, createElectronProcessMonitor } from './lib/alphaLiveBaselineElectronContracts.mjs';
 import { installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
 import { installSoakFrameRecorder } from './lib/soakFrameRecorder.mjs';
+import { launchSwarmRoundOne, leaveAdventure, leaveSwarmRunOver, settleSwarmRunOver,
+  SWARM_RUN_OVER_AGAIN, swarmRunOverDomVerdict } from './lib/soakRunover.mjs';
 import { installFirstLightPromptHandler, answerFirstRunPrompt, dismissCinematicIntro, clickText, adventureToFlight, waitBootOverlayGone } from './player-truth/routes.mjs';
+
+export { swarmRunOverDomVerdict } from './lib/soakRunover.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const invokedDirectly = import.meta.main ?? (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url);
@@ -35,27 +39,6 @@ const ROUTE = String(argv.route || 'full');
 // without editing the tree, so before and after boot identical files.
 const PAGE_HOOK = argv['page-hook'] ? String(argv['page-hook']) : null;
 const OUT = path.resolve(ROOT, String(argv.out || '.devshots/fleet/soak/SOAK-1'));
-const SWARM_RUN_OVER_AGAIN = '[data-screen="crucibleResults"][data-plate]:not([data-plate="reading"]) .sf-runover__again[data-action="again"]';
-const DOM_CHANGE_LIMIT_PCT = 2;
-
-export function swarmRunOverDomVerdict({ args, samples }) {
-  if (args.runs < 5 || args.route === 'adventure') return null;
-  const runs = [1, 5].map((number) => {
-    const row = samples.find((sample) => sample.step === `run${number}-runover`);
-    const comparable = row?.runRuleset === 'swarm' && row.runPhase === 'ended'
-      && row.screen === 'crucibleResults' && row.runOverPlate && row.runOverPlate !== 'reading';
-    const nodes = row?.dom?.nodes;
-    return { number, nodes: comparable && Number.isSafeInteger(nodes) && nodes > 0 ? nodes : null };
-  });
-  const [first, fifth] = runs;
-  const missingRuns = runs.filter((run) => run.nodes === null).map((run) => run.number);
-  const changePct = missingRuns.length ? null : ((fifth.nodes - first.nodes) * 100) / first.nodes;
-  return {
-    verdict: changePct !== null && Math.abs(changePct) <= DOM_CHANGE_LIMIT_PCT ? 'PASS' : 'FAIL',
-    run1Nodes: first.nodes, run5Nodes: fifth.nodes, changePct, limitPct: DOM_CHANGE_LIMIT_PCT, missingRuns,
-  };
-}
-
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const t00 = Date.now();
 const round = (v, n = 2) => Number.isFinite(v) ? +v.toFixed(n) : null;
@@ -309,17 +292,6 @@ async function status() {
   }).catch(() => null);
 }
 
-async function clickVisible(pattern) {
-  return page.evaluate((src) => {
-    const re = new RegExp(src, 'i');
-    const nodes = [...document.querySelectorAll('#screens button, #screens [role="button"], .sf-confirm button, #sf-confirm-root button')];
-    const b = nodes.find((x) => x.getClientRects().length && !x.disabled && re.test((x.getAttribute('aria-label') || x.textContent || '').replace(/\s+/g, ' ').trim()));
-    if (!b) return false;
-    b.click();
-    return String(b.getAttribute('aria-label') || b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-  }, pattern).catch(() => false);
-}
-
 /** The same press, with the page clock reading taken at the click itself (HITCH-HUNT-3: the launch
  *  press is measured from here, not from the first frame some later report happened to carry). */
 async function clickVisibleAt(pattern) {
@@ -369,15 +341,6 @@ async function pressAndLift(clickAt) {
       liftOwners: liftAt != null && F ? F.longFrameOwners(liftAt, liftAt + 2000) : null,
     };
   }, clickAt).catch(() => null);
-}
-
-async function clickConfirm() {
-  return page.evaluate(() => {
-    const b = document.querySelector('#sf-confirm-root .sf-confirm__ok');
-    if (!b || !b.getClientRects().length || b.disabled) return false;
-    b.click();
-    return true;
-  }).catch(() => false);
 }
 
 async function waitForControl(name, timeoutS = CONTROL_TIMEOUT_S) {
@@ -473,14 +436,7 @@ async function flyFor(seconds, label, startAt = Date.now()) {
 }
 
 async function endRunAndWaitPlate(index) {
-  const st0 = await status();
-  if (!st0?.runOver) {
-    await page.keyboard.press('Escape');
-    await page.waitForSelector('[data-screen="pause"]', { state: 'visible', timeout: 20000 });
-    await clickVisible('^End run$');
-    await clickConfirm();
-  }
-  await page.waitForSelector(SWARM_RUN_OVER_AGAIN, { state: 'visible', timeout: 30000 });
+  await settleSwarmRunOver(page);
   await sample(`run${index}-runover`);
 }
 
@@ -496,46 +452,8 @@ async function pressAgain(index) {
   return { ...control, wallSinceClick: (Date.now() - before) / 1000, pressClickAt: click.at };
 }
 
-async function exitRunToMenu() {
-  const clickedMenu = await page.evaluate(() => {
-    const root = [...document.querySelectorAll('[data-screen="crucibleResults"]')].find((x) => x.getClientRects().length > 0);
-    const b = root && root.querySelector('.sf-runover__menu');
-    if (!b || b.disabled) return false;
-    b.click();
-    return true;
-  }).catch(() => false);
-  note(`exit run menu click ${clickedMenu ? 'landed' : 'missed'}`);
-  if (clickedMenu) {
-    await page.waitForFunction(() => window.SF?.state?.mode === 'menu', null, { timeout: 30000 }).catch(() => {});
-  }
-  if ((await status())?.mode !== 'menu') {
-    await page.keyboard.press('Escape').catch(() => {});
-    await clickVisible('^(Main Menu|End run)$');
-    await clickConfirm();
-    await page.waitForFunction(() => window.SF?.state?.mode === 'menu', null, { timeout: 30000 });
-  }
-  await page.waitForFunction(() => {
-    const el = document.querySelector('[data-screen="mainMenu"]');
-    return !!el && el.getClientRects().length > 0;
-  }, null, { timeout: 30000 });
-}
-
-async function backToMenuFromAdventure() {
-  await page.keyboard.press('Escape');
-  await page.waitForSelector('[data-screen="pause"]', { state: 'visible', timeout: 20000 });
-  await clickVisible('^Main Menu$');
-  await clickConfirm();
-  await page.waitForFunction(() => window.SF?.state?.mode === 'menu', null, { timeout: 30000 });
-  await page.waitForFunction(() => {
-    const el = document.querySelector('[data-screen="mainMenu"]');
-    return !!el && el.getClientRects().length > 0;
-  }, null, { timeout: 30000 });
-}
-
 async function launchSwarmFromMenu(name) {
-  await page.locator('[data-screen="mainMenu"] [data-action="swarm"]').first().click({ timeout: 60000 });
-  await page.waitForFunction(() => window.SF?.ctx?.screenManager?.top?.() === 'crucible', null, { timeout: 60000 });
-  await clickVisible('^Launch round 1$');
+  await launchSwarmRoundOne(page);
   await resetFrameWindow();
   return waitForControl(name, CONTROL_TIMEOUT_S * 2);
 }
@@ -644,7 +562,7 @@ async function runSoak() {
       await endRunAndWaitPlate(i + 1);
     }
 
-    await exitRunToMenu();
+    await leaveSwarmRunOver(page);
     await sample('menu-after-swarm');
   }
   if (ROUTE !== 'swarm') {
@@ -663,7 +581,7 @@ async function runSoak() {
     await sample('adventure-control');
     await flyFor(ADVENTURE_S, 'adventure', adventureControlAt);
     await sample('adventure-after-60s');
-    await backToMenuFromAdventure();
+    await leaveAdventure(page);
     await sample('menu-after-adventure');
     await launchSwarmFromMenu('post-adventure-swarm-launch');
     await sample('post-adventure-swarm-control');

@@ -6,7 +6,7 @@
 // forced HeapProfiler GC before each memory sample is one 150-400 ms frame), so no later window —
 // a run-over sample a second after an after-60s sample, say — counts the harness's own stall as
 // the game's.
-export function installSoakFrameRecorder(host = globalThis, { compareFlight = false, missingAfterMs = 10_000 } = {}) {
+export function installSoakFrameRecorder(host = globalThis, { compareFlight = false, missingAfterMs = 10_000, requiredRuleset = null } = {}) {
   if (host.__soakFrames) return false;
   const rows = [];
   const origin = compareFlight ? host.performance.now() : null;
@@ -37,7 +37,8 @@ export function installSoakFrameRecorder(host = globalThis, { compareFlight = fa
     if (host.document?.visibilityState !== 'visible' || state?.mode !== 'flight' || !(state.timeScale > 0)
         || state.ui?.docked || state.ui?.screenStack?.length || state.ui?.agentFeedbackActive || state.ui?.fulfillmentBlackoutActive
         || render?.flightVeilHoldsSim || render?.sectorShellAdmission || render?.contextRecovery?.pending
-        || render?.contextRecovery?.simPaused || (state.run?.kind === 'survival' && state.run.phase !== 'active')) {
+        || render?.contextRecovery?.simPaused || (state.run?.kind === 'survival' && state.run.phase !== 'active')
+        || (requiredRuleset && state.run?.ruleset !== requiredRuleset)) {
       clearFlightInterval();
       return;
     }

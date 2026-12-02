@@ -7,9 +7,11 @@
 //
 //   node scripts/fleet/game-lock.mjs run -- node scripts/soak.mjs --mode=adventure [--minutes=120]
 //   node scripts/fleet/game-lock.mjs run -- node scripts/soak.mjs --mode=swarm     [--minutes=120]
+//   node scripts/fleet/game-lock.mjs run -- node scripts/soak.mjs --mode=mixed     [--minutes=120]
 //
 // Options:
-//   --mode=adventure|swarm   which door to take from the title (default adventure)
+//   --mode=adventure|swarm|mixed  mixed plays Swarm, Adventure, and Swarm in one document
+//                                (default adventure)
 //   --minutes=N              play budget, counted from first flight entry (default 120)
 //   --out=<path>             JSONL report path (default .devshots/soak/<mode>-<timestamp>.jsonl)
 //   --headed                 show the browser window (default headless)
@@ -49,8 +51,11 @@
 import { mkdirSync, createWriteStream } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { requireGameLock } from './lib/gameLockOwnership.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { installSoakFrameRecorder } from './lib/soakFrameRecorder.mjs';
+import { clickSwarmAgain, launchSwarmRoundOne, leaveAdventure, leaveSwarmRunOver,
+  readSwarmRunOverDom, settleSwarmRunOver, swarmRunOverDomVerdict } from './lib/soakRunover.mjs';
 import { launchChromium, keepHeadedWindowNormal, installSessionSignalGuard } from './player-truth/browser.mjs';
 import { startBenchServer } from './lib/benchServer.mjs';
 import { bootToMenu, adventureToFlight, crucibleToArmory, waitForPreparationLaunch,
@@ -67,7 +72,7 @@ const argv = Object.fromEntries((invokedDirectly ? process.argv.slice(2) : []).m
   const m = a.match(/^--([^=]+)(?:=(.*))?$/); return m ? [m[1], m[2] ?? true] : [a, true];
 }));
 const MODE = String(argv.mode || 'adventure');
-if (!['adventure', 'swarm'].includes(MODE)) throw new Error('--mode must be adventure or swarm');
+if (!['adventure', 'swarm', 'mixed'].includes(MODE)) throw new Error('--mode must be adventure, swarm, or mixed');
 const MINUTES = Number(argv.minutes ?? 120);
 if (!(MINUTES > 0)) throw new Error('--minutes must be > 0');
 const HEADED = argv.headed === true || argv.headed === 'true' || argv.headed === '1';
@@ -111,6 +116,10 @@ let fatal = null;              // { reason, at } — first fatal observation win
 let navT0 = null;              // wall clock at navigation (report timeline)
 let playT0 = null;             // wall clock at first flight entry (the --minutes budget)
 let flightFrameWindows = null;
+let mixedAgainPresses = 0;
+let mixedAdventureEntered = false;
+let mixedSwarmReentered = false;
+const mixedRunOverSamples = [];
 let jsonl = null;
 let restarts = 0;              // run/session restarts (swarm re-runs, adventure recoveries)
 const samples = [];            // in-memory copy of the periodic JSONL sample rows
@@ -966,7 +975,7 @@ async function restartSwarm(deadline) {
       const word = await armoryLaunchWord(page);
       await clickText(page, word || 'Launch round 1');
     } else {
-      await page.locator('[data-screen="mainMenu"] [data-action="swarm"]').first().click({ timeout: T(60000) });
+      await launchSwarmRoundOne(page);
     }
   }
   await waitUntilFlight(page, { timeout: T(120000), active: true }).catch(() => {});
@@ -975,10 +984,11 @@ async function restartSwarm(deadline) {
   return `restart via "${clicked || (onMenu ? 'swarm door' : 'none')}" → phase ${now?.ph || '?'}`;
 }
 
-async function swarmBeat(deadline, beat) {
+async function swarmBeat(deadline, beat, { allowRestart = true } = {}) {
   const ph = await readPhase();
   if (!ph) return skipBeat('observe', 'no phase read');
   if (ph.ph === 'ended' || ph.ph === 'victory' || ph.top === 'crucibleResults') {
+    if (!allowRestart) return false;
     return attempt('restart', () => restartSwarm(deadline), { budgetMs: 180000 });
   }
   if (ph.top === 'pilotCards') {
@@ -1041,7 +1051,119 @@ export function nextSoakSampleAt(playStartMs, nowMs) {
   return playStartMs + (Math.floor(elapsedMs / SAMPLE_MS) + 1) * SAMPLE_MS;
 }
 
+export async function playMixedSoak({ startAt, deadline, now = Date.now, checkHealth,
+  playSwarm, finishSwarmRun, again, enterAdventure, playAdventure, enterSwarm }) {
+  const duration = deadline - startAt;
+  const firstSwarmEndsAt = startAt + Math.min(20 * 60_000, duration / 6);
+  const adventureEndsAt = startAt + Math.min(105 * 60_000, duration * 7 / 8);
+  const latestClosingSwarmEntry = Math.min(deadline, startAt + 110 * 60_000);
+  const openingRunMs = Math.min(60_000, duration / 60);
+
+  for (let run = 1; run <= 5; run++) {
+    checkHealth(firstSwarmEndsAt);
+    await playSwarm(Math.min(firstSwarmEndsAt, now() + openingRunMs), { allowRestart: false });
+    checkHealth(firstSwarmEndsAt);
+    await finishSwarmRun(run);
+    checkHealth(firstSwarmEndsAt);
+    await again(run);
+  }
+  await playSwarm(firstSwarmEndsAt);
+  checkHealth(adventureEndsAt);
+  await enterAdventure();
+  checkHealth(adventureEndsAt);
+  await playAdventure(adventureEndsAt);
+  checkHealth(latestClosingSwarmEntry);
+  await enterSwarm();
+  checkHealth(latestClosingSwarmEntry);
+  await playSwarm(deadline);
+}
+
+async function takeScheduledSample() {
+  if (!await takeSample()) return;
+  // Early streaming can cross a ceiling and settle. The end-of-run verdict decides.
+  for (const v of allVerdicts()) {
+    if (v.verdict === 'FAIL' && !growthFlagged.has(v.key)) {
+      growthFlagged.add(v.key);
+      event('growth-flag', `${v.key}: ${v.detail} — continuing; the end-of-run verdict decides`);
+    }
+  }
+}
+
+async function driveMixedSoak(deadline, enterMode) {
+  let sampleTimer;
+  let sampleInFlight;
+  let sampling = true;
+  const sampleOnClock = () => {
+    if (!sampling || fatal || Date.now() >= deadline) return;
+    sampleInFlight = takeScheduledSample().catch(error => {
+      fatal ??= { reason: `sample failed: ${error.message}`, at: wallMs() };
+    }).finally(() => {
+      if (sampling && !fatal) {
+        const now = Date.now();
+        sampleTimer = setTimeout(sampleOnClock, nextSoakSampleAt(playT0, now) - now);
+      }
+    });
+  };
+  const checkHealth = (transitionDeadline) => {
+    if (fatal) throw new Error(fatal.reason);
+    if (Date.now() >= transitionDeadline) throw new Error('Mixed route did not reach its next checkpoint before the scheduled handoff');
+  };
+  let swarmBeatIndex = 0;
+  let adventureBeatIndex = 0;
+  sampleOnClock();
+  try {
+    await playMixedSoak({
+      startAt: playT0, deadline, checkHealth,
+      async playSwarm(until, options) {
+        while (!fatal && Date.now() < until) {
+          if (await swarmBeat(until, swarmBeatIndex++, options) === false) return;
+        }
+      },
+      async finishSwarmRun(run) {
+        await settleSwarmRunOver(page);
+        if (run === 1 || run === 5) {
+          const sample = await readSwarmRunOverDom(page, run);
+          mixedRunOverSamples.push(sample);
+          writeRow({ t: 'swarm-runover-dom', wallMs: wallMs(), ...sample });
+        }
+      },
+      async again(run) {
+        markLoadWindow(180000);
+        await clickSwarmAgain(page);
+        await waitUntilFlight(page, { timeout: T(120000), active: true });
+        await waitBootOverlayGone(page);
+        mixedAgainPresses++;
+        restarts++;
+        event('mixed-swarm-again', `Run ${run + 1} reached active flight`);
+      },
+      async enterAdventure() {
+        await settleSwarmRunOver(page);
+        await leaveSwarmRunOver(page);
+        markLoadWindow(300000);
+        await enterMode('adventure');
+        mixedAdventureEntered = true;
+      },
+      async playAdventure(until) {
+        while (!fatal && Date.now() < until) await adventureBeat(until, adventureBeatIndex++);
+      },
+      async enterSwarm() {
+        const current = await readFlight();
+        if (current?.top !== 'gameOver') await ensureFlightHud();
+        await leaveAdventure(page);
+        markLoadWindow(300000);
+        await enterMode('swarm');
+        mixedSwarmReentered = true;
+      },
+    });
+  } finally {
+    sampling = false;
+    clearTimeout(sampleTimer);
+    await sampleInFlight;
+  }
+}
+
 async function main() {
+  requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/soak.mjs');
   mkdirSync(path.dirname(OUT), { recursive: true });
   jsonl = createWriteStream(OUT, { flags: 'a' });
   writeRow({ t: 'meta', at: new Date().toISOString(), mode: MODE, minutes: MINUTES, seed: SEED, swarmRoute: SWARM_ROUTE, headed: HEADED, node: process.version });
@@ -1079,10 +1201,16 @@ async function main() {
   navT0 = Date.now();
   await bootToMenu(page, server.baseUrl, stepLog);
   event('menu', `${((Date.now() - navT0) / 1000).toFixed(1)}s to main menu`);
+  if (MODE === 'mixed') {
+    page.on('domcontentloaded', () => {
+      fatal ??= { reason: 'mixed soak lost its original page document', at: wallMs() };
+    });
+  }
 
   // Enter the mode through the ordinary player route.
-  const enterMode = async () => {
-    if (MODE === 'adventure') {
+  const initialMode = MODE === 'mixed' ? 'swarm' : MODE;
+  const enterMode = async (mode = initialMode) => {
+    if (mode === 'adventure') {
       const info = await adventureToFlight(page, stepLog, { seed: SEED });
       event('launched', `adventure seed ${info.runSeed}`);
     } else {
@@ -1092,7 +1220,7 @@ async function main() {
         const word = await armoryLaunchWord(page);
         await clickText(page, word || 'Launch round 1');
       } else {
-        await page.locator('[data-screen="mainMenu"] [data-action="swarm"]').first().click({ timeout: T(60000) });
+        await launchSwarmRoundOne(page);
       }
       await waitUntilFlight(page, { timeout: T(600000), active: true });
       await waitBootOverlayGone(page);
@@ -1113,9 +1241,9 @@ async function main() {
         markLoadWindow(300000);
         event('startup-retry', `failure pane Retry (attempt ${attemptNo})`);
         try {
-          await waitUntilFlight(page, { timeout: T(600000), active: MODE === 'swarm' });
+          await waitUntilFlight(page, { timeout: T(600000), active: initialMode === 'swarm' });
           await waitBootOverlayGone(page).catch(() => {});
-          event('launched', `${MODE} after the failure pane's Retry`);
+          event('launched', `${initialMode} after the failure pane's Retry`);
           booted = true;
           break;
         } catch (retryErr) {
@@ -1152,28 +1280,22 @@ async function main() {
 
   if (MINUTES >= 120) {
     // Keep both the play origin and frame timestamps on the page's monotonic clock.
-    await evalPage(`(${installSoakFrameRecorder})(globalThis, { compareFlight: true, missingAfterMs: ${RAF_HANG_MS} })`);
+    const frameOptions = { compareFlight: true, missingAfterMs: RAF_HANG_MS, requiredRuleset: MODE === 'mixed' ? 'swarm' : null };
+    await evalPage(`(${installSoakFrameRecorder})(globalThis, ${JSON.stringify(frameOptions)})`);
   }
   playT0 = Date.now();
   const deadline = playT0 + MINUTES * 60000;
+  if (MODE === 'mixed') {
+    await driveMixedSoak(deadline, enterMode);
+    return;
+  }
   let nextSampleAt = playT0;   // baseline sample immediately, then every SAMPLE_MS
   let idx = 0; let beat = 0;
 
   while (!fatal && Date.now() < deadline) {
     if (Date.now() >= nextSampleAt) {
-      const sample = await takeSample();
+      await takeScheduledSample();
       nextSampleAt = nextSoakSampleAt(playT0, Date.now());
-      if (sample) {
-        // A growth flag does NOT abort the soak — early-run asset streaming can
-        // cross a ceiling and then settle, and the long-window verdict at run end
-        // is the honest call. The event records when it first looked bad.
-        for (const v of allVerdicts()) {
-          if (v.verdict === 'FAIL' && !growthFlagged.has(v.key)) {
-            growthFlagged.add(v.key);
-            event('growth-flag', `${v.key}: ${v.detail} — continuing; the end-of-run verdict decides`);
-          }
-        }
-      }
     }
     if (fatal) break;
     if (page.isClosed()) { fatal = { reason: 'page closed', at: wallMs() }; break; }
@@ -1209,9 +1331,18 @@ function printSummary() {
   const sustainedHeap = sustainedMainHeapVerdict(rows, MINUTES);
   if (sustainedHeap) verdicts.push(sustainedHeap);
   const flightP99 = sustainedFlightP99Verdict(flightFrameWindows, MINUTES);
-  if (flightP99) verdicts.push(flightP99);
+  if (flightP99) verdicts.push(MODE === 'mixed' ? { ...flightP99, workload: 'swarm' } : flightP99);
+  let mixed = null;
+  if (MODE === 'mixed') {
+    const dom = swarmRunOverDomVerdict({ args: { runs: 5, route: 'mixed' }, samples: mixedRunOverSamples });
+    mixed = { againPresses: mixedAgainPresses, adventureEntered: mixedAdventureEntered, swarmReentered: mixedSwarmReentered,
+      adventureDriver: 'live flight, objectives and free-roam actions', swarmRunOverDom: dom };
+    verdicts.push({ key: 'swarmRunOverDom', verdict: dom.verdict === 'PASS' ? 'ok' : 'FAIL',
+      detail: dom.missingRuns.length ? `missing settled samples for run ${dom.missingRuns.join(' and ')}`
+        : `${dom.run1Nodes} → ${dom.run5Nodes} nodes (${dom.changePct.toFixed(2)}%, limit ±${dom.limitPct}%)` });
+  }
   const pick = (key) => ({
-    first: rows.length ? baselineFor(key) : null,
+    first: rows.length ? baselineFor(rows, key) : null,
     mid: rows.length ? rows[Math.floor(rows.length / 2)][key] : null,
     last: rows.length ? rows[rows.length - 1][key] : null,
   });
@@ -1251,6 +1382,7 @@ function printSummary() {
     t: 'summary', at: new Date().toISOString(), wallMs: wallMs(), mode: MODE,
     minutesPlayed: Math.round(wallMs() / 600) / 100, sampleCount: rows.length,
     restarts, fatal: fatal || null,
+    ...(mixed ? { mixed } : {}),
     metrics: Object.fromEntries(metricLines.map(([key]) => [key, pick(key)])),
     verdicts,
     consoleErrors: errList, consoleWarnings: warnList,
