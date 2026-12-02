@@ -982,6 +982,12 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
   // result separate from native proof. The game's WebGL renderer always requires proof.
   const compatibilityOnly = !observing && renderer.isWebGLRenderer !== true && typeof priorDraw !== 'function';
   const exactTarget = renderTarget || null;
+  const warmupScissor = options.scissorForWarmup === true && !options.normalOverrideMaterial
+    && exactTarget?.isWebGLRenderTarget === true && exactTarget.samples === 0
+    && exactTarget.scissorTest === false && exactTarget.scissor?.isVector4 === true
+    && exactTarget.viewport?.isVector4 === true && exactTarget.viewport.z >= 1 && exactTarget.viewport.w >= 1
+    ? exactTarget.scissor : null;
+  let previousWarmupScissor = null;
   const onExactTarget = () => renderer.getRenderTarget() === exactTarget
     && (typeof renderer.getActiveCubeFace !== 'function' || renderer.getActiveCubeFace() === 0)
     && (typeof renderer.getActiveMipmapLevel !== 'function' || renderer.getActiveMipmapLevel() === 0);
@@ -1087,6 +1093,14 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
     }
     for (const node of cullable) node.frustumCulled = false;
     renderer.autoClear = false;
+    if (warmupScissor && drawableSubjects.length > 0) {
+      previousWarmupScissor = warmupScissor.clone();
+      const { x, y, z: width, w: height } = exactTarget.viewport;
+      // Keep the real target, projection and viewport. Warming binds programs and uploads via
+      // native draw calls, while the same 1x1 footprint as geometry residency limits color work.
+      warmupScissor.set(Math.floor(x + (width - 1) / 2), Math.floor(y + (height - 1) / 2), 1, 1);
+      exactTarget.scissorTest = true;
+    }
     if (typeof renderer.setRenderTarget === 'function') renderer.setRenderTarget(exactTarget);
     if (drawableSubjects.length > 0) {
       // The native traversal follows the selected leaves and their live ancestors. A cached
@@ -1295,6 +1309,10 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
     }
     for (const [node, wasVisible] of hiddenForTouch) {
       try { node.visible = wasVisible; } catch (_) { /* teardown race: node already disposed */ }
+    }
+    if (previousWarmupScissor) {
+      warmupScissor.copy(previousWarmupScissor);
+      exactTarget.scissorTest = false;
     }
     renderer.autoClear = previousAutoClear;
     if (typeof renderer.setRenderTarget === 'function') {

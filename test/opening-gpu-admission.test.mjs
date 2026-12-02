@@ -675,6 +675,45 @@ function makeExactTargetRenderer(render, submit = () => true) {
   return { renderer, originalTarget };
 }
 
+test('a scissored color touch proves native submission even with no covered sample', () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  const target = new THREE.WebGLRenderTarget(1280, 720);
+  target.viewport.set(17, 21, 960, 540);
+  target.scissor.set(5, 7, 123, 456);
+  const viewport = target.viewport.toArray();
+  const originalScissor = target.scissor.toArray();
+  scene.add(mesh);
+  const rasterSample = { x: 200, y: 100 };
+  let coveredSamples = 0;
+  const { renderer, originalTarget } = makeExactTargetRenderer((active, drawScene, drawCamera) => {
+    assert.equal(active.getRenderTarget(), target, 'bind the original scene target');
+    assert.equal(drawScene, scene);
+    assert.equal(drawCamera, camera);
+    assert.deepEqual(target.viewport.toArray(), viewport, 'keep the original screen projection');
+    assert.equal(target.scissorTest, true);
+    assert.deepEqual(target.scissor.toArray(), [496, 290, 1, 1]);
+    active.renderBufferDirect(drawCamera, drawScene, mesh.geometry, mesh.material, mesh, null);
+  }, () => {
+    const { x, y, z: w, w: h } = target.scissor;
+    if (!target.scissorTest || (rasterSample.x >= x && rasterSample.x < x + w
+      && rasterSample.y >= y && rasterSample.y < y + h)) coveredSamples++;
+    return true; // Three counts an issued GL draw even when its scissor rejects every fragment.
+  });
+  const receipt = touchSubjectOnExactTarget(renderer, target, mesh, camera, scene, { scissorForWarmup: true });
+
+  assert.equal(coveredSamples, 0);
+  assert.equal(renderer.info.render.calls, 1);
+  assert.equal(receipt.nativeDrawObserved, true);
+  assert.equal(receipt.incomplete, false);
+  assert.deepEqual(receipt.drawnLeafIds, [mesh.uuid]);
+  assert.equal(target.scissorTest, false);
+  assert.deepEqual(target.scissor.toArray(), originalScissor);
+  assert.deepEqual(target.viewport.toArray(), viewport);
+  assert.equal(renderer.getRenderTarget(), originalTarget);
+});
+
 test('exact-target touch warms an off-frustum batch and its next live draw reculls', () => {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
@@ -867,6 +906,9 @@ test('an exact-target draw failure restores the wrapper, target, masks and parke
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
   const staging = new THREE.Group();
+  const target = new THREE.WebGLRenderTarget(1280, 720);
+  target.scissor.set(7, 11, 253, 319);
+  const originalScissor = target.scissor.toArray();
   const subject = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
   const sibling = subject.clone();
   staging.add(subject);
@@ -874,12 +916,16 @@ test('an exact-target draw failure restores the wrapper, target, masks and parke
   const { renderer, originalTarget } = makeExactTargetRenderer((active, drawScene, drawCamera) => {
     assert.equal(subject.parent, scene);
     assert.equal(sibling.visible, false);
+    assert.equal(target.scissorTest, true);
     active.renderBufferDirect(drawCamera, drawScene, subject.geometry, subject.material, subject, null);
   }, () => { throw new Error('native draw failed'); });
   const direct = renderer.renderBufferDirect;
-  assert.throws(() => touchSubjectOnExactTarget(renderer, null, subject, camera, scene), /native draw failed/);
+  assert.throws(() => touchSubjectOnExactTarget(renderer, target, subject, camera, scene,
+    { scissorForWarmup: true }), /native draw failed/);
   assert.equal(renderer.renderBufferDirect, direct);
   assert.equal(renderer.getRenderTarget(), originalTarget);
+  assert.equal(target.scissorTest, false);
+  assert.deepEqual(target.scissor.toArray(), originalScissor);
   assert.equal(renderer.autoClear, true);
   assert.equal(Object.hasOwn(renderer, '__sfExactTargetTouch'), false);
   assert.equal(subject.parent, staging);

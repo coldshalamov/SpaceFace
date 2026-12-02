@@ -12871,7 +12871,7 @@ export const render = {
       if (root.traverse) root.traverse(remember); else remember(root);
     };
     // Loading-shell form of the touch above: one render draws the whole group on the same target.
-    const touchExactTargetSubjects = async (subjects, drawableSession = null) => {
+    const touchExactTargetSubjects = async (subjects, drawableSession = null, { scissorForWarmup = false } = {}) => {
       const list = (Array.isArray(subjects) ? subjects : [subjects]).filter(Boolean);
       if (list.length === 0) return { skipped: true, reason: 'empty touch group' };
       for (const subject of list) await stampSubjectEnvAsync(subject);
@@ -12882,7 +12882,9 @@ export const render = {
       const restores = [];
       try {
         for (const subject of list) restores.push(revealSubjectWithAncestors(subject));
-        return this._touchPostRoute(this._selectPostRoute(), list, cam.obj, scene, { drawableSession });
+        return this._touchPostRoute(this._selectPostRoute(), list, cam.obj, scene, {
+          drawableSession, scissorForWarmup: scissorForWarmup && state.mode === 'loading',
+        });
       } finally {
         for (let index = restores.length - 1; index >= 0; index--) restores[index]();
       }
@@ -21297,7 +21299,7 @@ export const render = {
               ? async (subjects) => {
                 // Mint the session before the reveal (paced mint suspends).
                 lateTouchSession = lateTouchSession || (await mintTouchDrawableSession(scene));
-                return touchExactTargetSubjects(subjects, lateTouchSession);
+                return touchExactTargetSubjects(subjects, lateTouchSession, { scissorForWarmup: true });
               }
               : null,
             touchBatchSize: 24,
