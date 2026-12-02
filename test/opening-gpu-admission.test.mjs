@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import * as THREE from 'three';
+import { observeBootWork } from '../src/core/bootWork.js';
 
 import { openingProgramSubjectKey } from '../src/render/openingSubmissionPlan.js';
 import {
@@ -24,6 +25,43 @@ import {
 import { openingCompileIssueKey } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { revealSubjectWithAncestors } from '../src/render/compilePresentSlice.js';
 import { beginScenePipelineReadinessBatch, compileScenePipelinesForRenderTarget } from '../src/render/bloom.js';
+
+test('duplicate program indices coalesce progress and retain their ordered first draws', async () => {
+  const renderer = {};
+  const subjects = Array.from({ length: 6 }, (_, index) => ({ index, key: index < 3 ? 'a' : 'b' }));
+  const progress = [];
+  const started = [];
+  const settle = [];
+  const drawn = [];
+  const stop = observeBootWork(receipt => {
+    if (receipt.owner === renderer && receipt.kind === 'programs') progress.push(receipt.completed);
+  });
+  try {
+    const result = await admitOpeningUnitsAcrossSlices({
+      units: { programSubjects: subjects }, renderer, strict: true,
+      issueKeyFor: subject => subject.key,
+      beginReadinessBatch: () => ({
+        drain() { for (const finish of settle) finish(); return { programs: 0 }; },
+        close() {},
+      }),
+      compileOne: subject => {
+        started.push(subject.index);
+        return new Promise(resolve => settle.push(() => resolve({ representative: subject.index })));
+      },
+      touchOne: subject => { drawn.push(subject.index); return { skipped: false }; },
+    });
+    assert.deepEqual(started, [0, 3]);
+    assert.equal(result.issueDedupeSkips, 4);
+    assert.equal(result.touched, 6);
+    assert.deepEqual(drawn, [0, 1, 2, 3, 4, 5]);
+    assert.deepEqual(result.results.map(row => row.compiled.representative ?? row.compiled.reason),
+      [0, 'program-signature-covered', 'program-signature-covered', 3,
+        'program-signature-covered', 'program-signature-covered']);
+    assert.deepEqual(progress, [0, 2, 4, 5, 6]);
+  } finally {
+    stop();
+  }
+});
 
 test('the last opening leaf joins the shared drain after its already-complete environment stamp', async () => {
   const subject = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());

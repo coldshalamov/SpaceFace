@@ -1372,6 +1372,11 @@ export async function retryPendingExactTouch(touch, { renderer, isActive, timeou
   } finally { canvas?.removeEventListener?.('webglcontextlost', onLost); }
 }
 
+const COVERED_PROGRAM_ISSUE = Object.freeze({
+  status: 'fulfilled',
+  value: Object.freeze({ skipped: true, reason: 'program-signature-covered' }),
+});
+
 export async function admitOpeningUnitsAcrossSlices(options = {}) {
   const units = options.units || uniqueAdmissionUnits(options.subjects || []);
   const compileOne = typeof options.compileOne === 'function' ? options.compileOne : null;
@@ -1517,10 +1522,10 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
     : undefined;
   let paceDebtMs = 0;
   let paceDebtUnits = 0;
-  const issued = [];
-  let compiled = [];
+  const issueSettled = [];
+  const pendingIssues = [];
+  let issuesDone = null;
   let drained = null;
-  let issueSettled = [];
   // Where the step's wall time went. A cook that reads "110 s" in the ledger is unreadable
   // without knowing whether it was issuing, waiting on the driver, or touching.
   let issueMs = 0;
@@ -1535,6 +1540,16 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
   const issueKeyFor = typeof options.issueKeyFor === 'function' ? options.issueKeyFor : null;
   const seenIssueKeys = issueKeyFor ? new Set() : null;
   let issueDedupeSkips = 0;
+  let reportedIssueDedupeSkips = 0;
+  const reportCoveredPrograms = () => {
+    if (!programWork || reportedIssueDedupeSkips === issueDedupeSkips) return;
+    const covered = issueDedupeSkips - reportedIssueDedupeSkips;
+    reportedIssueDedupeSkips = issueDedupeSkips;
+    queueMicrotask(() => {
+      programsDone += covered;
+      programWork.update(programsDone);
+    });
+  };
   try {
     // Start every compile without awaiting link completion. Compiles that join this batch
     // settle only after drain(), so waiting for their promises here would deadlock.
@@ -1547,22 +1562,24 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
         try { issueKey = issueKeyFor(subject); } catch (_) { issueKey = null; }
       }
       if (issueKey && seenIssueKeys.has(issueKey)) {
-        // Keep `issued` index-aligned with `ordered` so the touch gate still counts this
-        // subject as issued — its program is covered by the sibling's in-flight compile.
-        issued.push(countCompiled(Promise.resolve({ skipped: true, reason: 'program-signature-covered' })));
+        // Keep the touch index without scheduling a promise for a covered compile.
+        issueSettled.push(COVERED_PROGRAM_ISSUE);
         issueDedupeSkips += 1;
         continue;
       }
+      reportCoveredPrograms();
       if (issueKey) seenIssueKeys.add(issueKey);
       const unitStarted = now();
       const submit = () => (compileOne ? compileOne(subject, compileOptions) : null);
       const issuedCompile = countCompiled(submitSerial ? submitSerial(submit, submitAdmission) : submit());
-      // Issued compiles span yieldToMain() beats before Promise.allSettled(issued) runs: observe
-      // rejections immediately so an owner retiring mid-loop (e.g. post-route AbortError on
-      // launch) never fires a spurious unhandled rejection while preserving the rejection for
-      // strict settlement below.
-      Promise.resolve(issuedCompile).then(undefined, () => {});
-      issued.push(issuedCompile);
+      // Keep receipts index-aligned across yields. Observe rejections immediately and keep
+      // them for strict settlement without building promises for the covered indices.
+      const issueIndex = issueSettled.length;
+      issueSettled.push(null);
+      pendingIssues.push(Promise.resolve(issuedCompile).then(
+        value => { issueSettled[issueIndex] = { status: 'fulfilled', value }; },
+        reason => { issueSettled[issueIndex] = { status: 'rejected', reason }; },
+      ));
       paceDebtMs += now() - unitStarted;
       paceDebtUnits += 1;
       // Pace before the scheduled yield: the pacer drains everything queued so far behind a
@@ -1580,6 +1597,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
       }
       if (yieldToMain && index < ordered.length - 1) await yieldToMain();
     }
+    reportCoveredPrograms();
     // The last leaf has no inter-unit yield. Let an already-complete environment stamp's
     // continuation issue its link before the batch closes to joiners.
     if (!submitSerial) await Promise.resolve();
@@ -1590,19 +1608,18 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
     );
     // One rejected compile must not discard the cohort's touches — every issued unit that skips
     // its draw still links inside the first presented scene pass. Settle each and keep going.
-    issueSettled = await Promise.allSettled(issued);
-    compiled = issueSettled
-      .map((entry) => (entry && entry.status === 'fulfilled' ? entry.value : null));
+    issuesDone = Promise.all(pendingIssues);
+    await issuesDone;
     if (strict) {
-      if (issued.length < ordered.length) {
-        throw new Error(`opening GPU admission incomplete: issued ${issued.length}/${ordered.length}`);
+      if (issueSettled.length < ordered.length) {
+        throw new Error(`opening GPU admission incomplete: issued ${issueSettled.length}/${ordered.length}`);
       }
       if (!drained || drained.contextLost === true || drained.incomplete === true
         || Number(drained.programs) > 0) {
         const remaining = Number(drained?.programs) || 0;
         const reason = drained?.reason || (drained?.contextLost ? 'context-lost'
           : remaining > 0 ? 'pending-programs' : 'incomplete');
-        throw new Error(`opening GPU admission incomplete: readiness drain did not settle (${reason}, ${remaining} pending, ${issued.length} issued)`);
+        throw new Error(`opening GPU admission incomplete: readiness drain did not settle (${reason}, ${remaining} pending, ${issueSettled.length} issued)`);
       }
       const rejected = issueSettled.find((entry) => entry && entry.status === 'rejected');
       if (rejected) throw rejected.reason || new Error('opening GPU admission compile rejected');
@@ -1621,7 +1638,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
     // Settling only RESOLVES each suspended compile; the `finally` that restores its captured
     // render target runs a microtask later, and those captures nest into one another. Wait for
     // every one of them to unwind, then put the renderer back where the batch found it.
-    await Promise.allSettled(issued);
+    await (issuesDone || Promise.all(pendingIssues));
     if (typeof batch.restoreEntryTarget === 'function') batch.restoreEntryTarget();
   }
   // A timed-out batch releases its local waiters, not the driver's pending programs. Do not
@@ -1633,7 +1650,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
   if (incomplete) {
     return {
       batched: true, incomplete: true, contextLost: drained?.contextLost === true,
-      skipped: false, subjects: ordered.length, issued: issued.length, issueDedupeSkips,
+      skipped: false, subjects: ordered.length, issued: issueSettled.length, issueDedupeSkips,
       touched: 0, materials: Number(units.materialCount) || (units.programSubjects || []).length,
       geometries: Number(units.geometryCount) || (units.geometrySubjects || []).length,
       timing: { issueMs: Math.round(issueMs), drainMs: Math.round(drainMs), reattachMs: 0, touchMs: 0 },
@@ -1670,10 +1687,10 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
   // issued stay budget-gated, since their touch would pay a full blocking link under the shell.
   if (touchMany && touchBatchSize > 1) {
     for (let index = 0; index < ordered.length; index += touchBatchSize) {
-      if (overBudget() && index >= issued.length) break;
+      if (overBudget() && index >= issueSettled.length) break;
       // A batch must not straddle the issued boundary: an unissued subject pays a full
       // blocking link under the shell, which is exactly what the deadline exists to avoid.
-      const group = ordered.slice(index, Math.min(index + touchBatchSize, issued.length));
+      const group = ordered.slice(index, Math.min(index + touchBatchSize, issueSettled.length));
       if (!group.length) break;
       // A throwing touch reports per-row and keeps the rest of the cohort drawing — every
       // skipped issued subject would otherwise link inside the first presented scene pass.
@@ -1692,7 +1709,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
         if (strict) touchFailures.push(error);
       }
       for (let offset = 0; offset < group.length; offset++) {
-        results.push({ compiled: compiled[index + offset] ?? null, touched, touchError });
+        results.push({ compiled: issueSettled[index + offset]?.value ?? null, touched, touchError });
       }
       countTouched(results.length);
       if (!submitSerial && paceQueue) await paceQueue();
@@ -1700,7 +1717,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
     }
   } else {
     for (let index = 0; index < ordered.length; index++) {
-      if (overBudget() && index >= issued.length) break;
+      if (overBudget() && index >= issueSettled.length) break;
       let touched = null;
       let touchError = null;
       const touchUnitStarted = now();
@@ -1717,7 +1734,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
         if (strict) touchFailures.push(error);
       }
       results.push({
-        compiled: compiled[index] ?? null,
+        compiled: issueSettled[index]?.value ?? null,
         touched,
         touchError,
       });
@@ -1738,13 +1755,13 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
   if (strict && touchFailures.length > 0) throw touchFailures[0];
   return {
     batched: true,
-    incomplete: issued.length < ordered.length || results.length < issued.length
+    incomplete: issueSettled.length < ordered.length || results.length < issueSettled.length
       || issueSettled.some((entry) => entry.status === 'rejected')
       || results.some((result) => result.touchError || exactTouchFailed(result.touched)),
     contextLost: drained ? drained.contextLost === true : false,
     skipped: ordered.length === 0,
     subjects: ordered.length,
-    issued: issued.length,
+    issued: issueSettled.length,
     issueDedupeSkips,
     touched: results.length,
     materials: Number(units.materialCount) || (units.programSubjects || []).length,
