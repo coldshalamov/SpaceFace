@@ -93,6 +93,11 @@ test('a blast beside a generated station drives bounded recoil that settles exac
     assert.equal(station.pos.x, rest.x);
     assert.equal(station.pos.z, rest.z, 'the station returns to the exact authored pose');
     assert.equal(Math.hypot(station.vel.x, station.vel.z), 0);
+
+    assert.equal(queuePhysicsImpulse(station, { x: station.physicsBody.mass * 6, z: 0 }), true);
+    sim.runTicks(12, DT);
+    assert.equal(recoil.settled, false, 'a later impulse wakes a settled recoil spring');
+    assert.ok(station.pos.x > rest.x, 'the same native station responds to the next impact');
   } finally { t.sim.dispose(); }
 });
 

@@ -14,12 +14,11 @@ const EXTERNAL_FEEDBACK = new WeakMap();
 // inventing motion from a key press or serializing transient hit feedback.
 export function readExternalPhysicsFeedback(entity) { return EXTERNAL_FEEDBACK.get(entity) || null; }
 const ANCHORED_IMPULSES = new WeakMap();
-let _pendingAnchoredImpulseCount = 0;
+let anchoredImpulseRevision = 0;
 export function consumeAnchoredPhysicsImpulse(entity) {
   const impulse = ANCHORED_IMPULSES.get(entity);
   if (impulse !== undefined) {
     ANCHORED_IMPULSES.delete(entity);
-    if (_pendingAnchoredImpulseCount > 0) _pendingAnchoredImpulseCount--;
     return impulse;
   }
   return null;
@@ -27,8 +26,8 @@ export function consumeAnchoredPhysicsImpulse(entity) {
 export function hasPendingAnchoredPhysicsImpulse(entity) {
   return ANCHORED_IMPULSES.has(entity);
 }
-export function hasAnyPendingAnchoredPhysicsImpulse() {
-  return _pendingAnchoredImpulseCount > 0;
+export function anchoredPhysicsImpulseRevision() {
+  return anchoredImpulseRevision;
 }
 
 export function prepareExternalPhysicsImpulse(entity, impulse, evidence = null, tickOverride = null) {
@@ -241,7 +240,7 @@ export function queuePhysicsImpulse(entity, impulse, evidence = null) {
     if (!previous) {
       previous = { x: 0, z: 0 };
       ANCHORED_IMPULSES.set(entity, previous);
-      _pendingAnchoredImpulseCount++;
+      anchoredImpulseRevision++;
     }
     previous.x += prepared.x / body.mass; previous.z += prepared.z / body.mass;
     return true;

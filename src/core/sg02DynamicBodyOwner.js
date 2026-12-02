@@ -15,7 +15,7 @@ import { LATCH_BODY_ID } from '../data/latchNineBody.js';
 import { stepCeresWorkfleetSlides, syncCeresWorkfleetColliders } from './ceresWorkfleetArticulation.js';
 import { ceresWorkfleetSlideRole } from '../data/ceresWorkfleetArticulation.js';
 import {
-  consumeAnchoredPhysicsImpulse, hasPendingAnchoredPhysicsImpulse, hasAnyPendingAnchoredPhysicsImpulse,
+  consumeAnchoredPhysicsImpulse, hasPendingAnchoredPhysicsImpulse, anchoredPhysicsImpulseRevision,
   queuePhysicsImpulse, prepareExternalPhysicsImpulse,
   consumePhysicsCommand,
   takeConsumedPhysicsControlReceipt,
@@ -458,6 +458,9 @@ export class Sg02DynamicBodyOwner {
     this.records = new Map();
     this.dynamicRecords = new Set();
     this.staticRecords = new Set();
+    this._activeAnchoredRecoilRecords = new Set();
+    this._anchoredRecoilRosterDirty = true;
+    this._anchoredImpulseRevision = -1;
     this.ceresWorkfleetRecords = new Set();
     this.attachments = new Map();
     this._suspendedAttachments = new Map();
@@ -1368,6 +1371,7 @@ export class Sg02DynamicBodyOwner {
       spec,
       revision: spec.revision,
       bodyBinding: null,
+      _anchoredRecoilProfile: undefined,
       body,
       collider: colliders[0],
       colliders,
@@ -1431,7 +1435,7 @@ export class Sg02DynamicBodyOwner {
     for (const owned of colliders) this._colliderOwners.set(owned.handle, { rec: record, collider: owned });
     this.records.set(entity.id, record);
     if (spec.dynamic) this.dynamicRecords.add(record);
-    else this.staticRecords.add(record);
+    else this._addStaticRecord(record);
     // Same contract as rebindEntity: the restored body already holds the entity's saved
     // scalars, so the next sync must not force a scalar pose write over solver state.
     this._reboundEntityIds.add(entity.id);
@@ -1619,6 +1623,7 @@ export class Sg02DynamicBodyOwner {
     if (dx * dx + dz * dz > POSE_RESYNC_EPS2) return false;
     // Keep event/ownership identity current even when a save/rebuild supplied an equivalent
     // replacement object. This mirrors `_syncRecord` without touching Rapier.
+    this._noteStaticRecoilBinding(rec, entity);
     rec.entity = entity;
     this._syncCeresWorkfleetRecord(rec);
     return true;
@@ -1741,6 +1746,7 @@ export class Sg02DynamicBodyOwner {
     if (this.world && typeof this.world.free === 'function') this.world.free();
     if (this._eventQueue && typeof this._eventQueue.free === 'function') this._eventQueue.free();
     this._eventQueue = null;
+    this._activeAnchoredRecoilRecords.clear();
     this.ceresWorkfleetRecords.clear();
     this._colliderOwners.clear();
     this._contactImpacts.length = 0;
@@ -2383,16 +2389,27 @@ export class Sg02DynamicBodyOwner {
     const moved = this._recoilMovedScratch || (this._recoilMovedScratch = []);
     moved.length = 0;
     if (this.staticRecords.size === 0) return moved;
-    const anyPendingImpulse = hasAnyPendingAnchoredPhysicsImpulse();
-    // Restored recoil lives on the durable body profile, so admission resumes it.
-    // Only anchored fixed bodies with live recoil work past the cheap skip; once a
-    // recoil settles it snaps to the rest pose exactly once and the kinematic body
-    // then holds that pose undriven (no more setNextKinematicTranslation).
-    for (const rec of this.staticRecords) {
-      if (rec.spec.dynamic !== false) continue;
+    const active = this._activeAnchoredRecoilRecords;
+    const impulseRevision = anchoredPhysicsImpulseRevision();
+    // Rebuild on admissions and fresh commands, preserving static body order. A
+    // restored spring joins through its saved body profile, even without an impulse.
+    if (this._anchoredRecoilRosterDirty || this._anchoredImpulseRevision !== impulseRevision) {
+      active.clear();
+      for (const rec of this.staticRecords) {
+        const recoil = rec.entity.physicsBody?.anchorRecoil;
+        rec._anchoredRecoilProfile = recoil;
+        if (rec.spec.dynamic === false && recoil
+          && (recoil.settled !== true || hasPendingAnchoredPhysicsImpulse(rec.entity))) active.add(rec);
+      }
+      this._anchoredRecoilRosterDirty = false;
+      this._anchoredImpulseRevision = impulseRevision;
+    }
+    for (const rec of active) {
       const recoil = rec.entity.physicsBody?.anchorRecoil;
-      if (!recoil) continue;
-      if (recoil.settled === true && (!anyPendingImpulse || !hasPendingAnchoredPhysicsImpulse(rec.entity))) continue;
+      if (!recoil || (recoil.settled === true && !hasPendingAnchoredPhysicsImpulse(rec.entity))) {
+        active.delete(rec);
+        continue;
+      }
       const impulse = consumeAnchoredPhysicsImpulse(rec.entity);
       if (impulse) { recoil.vx += impulse.x; recoil.vz += impulse.z; }
       const dt = this.fixedDt;
@@ -2407,6 +2424,7 @@ export class Sg02DynamicBodyOwner {
       if (offset < 0.002 && Math.hypot(recoil.vx, recoil.vz) < 0.02 && !impulse) {
         recoil.x = recoil.z = recoil.vx = recoil.vz = 0;
         recoil.settled = true;
+        active.delete(rec);
         if (rec.body.isKinematic()) {
           const rest = globalToFrame({ x: recoil.rest.x, z: recoil.rest.z }, this._frameOrigin);
           rec.body.setTranslation({ x: rest.x, y: 0, z: rest.z }, true);
@@ -2423,6 +2441,19 @@ export class Sg02DynamicBodyOwner {
       moved.push(rec);
     }
     return moved;
+  }
+
+  _addStaticRecord(rec) {
+    this.staticRecords.add(rec);
+    this._noteStaticRecoilBinding(rec, rec.entity);
+  }
+
+  _noteStaticRecoilBinding(rec, entity) {
+    const recoil = entity.physicsBody?.anchorRecoil;
+    if (rec.entity !== entity || rec._anchoredRecoilProfile !== recoil) {
+      rec._anchoredRecoilProfile = recoil;
+      this._anchoredRecoilRosterDirty = true;
+    }
   }
 
   // Historical name: this identifies the explicit legacy replay-canonicalization policy.
@@ -3651,6 +3682,7 @@ export class Sg02DynamicBodyOwner {
       spec,
       revision: spec.revision,
       bodyBinding: null,
+      _anchoredRecoilProfile: undefined,
       body,
       collider,
       colliders,
@@ -3840,7 +3872,7 @@ export class Sg02DynamicBodyOwner {
     if(orchardRetirement)return orchardRetirement.run();
     detachOrchardFrame(this,rec,options.destructionReceipt || null);
     this.dynamicRecords.delete(rec);
-    this.staticRecords.delete(rec);
+    if (this.staticRecords.delete(rec)) this._activeAnchoredRecoilRecords.delete(rec);
     this.ceresWorkfleetRecords.delete(rec);
     const colliders = Array.isArray(rec.colliders) && rec.colliders.length ? rec.colliders : [rec.collider];
     if (this._poolRetirable(rec) && this.world.getRigidBody(rec.body.handle) === rec.body && typeof rec.body.setEnabled === 'function') {
@@ -4014,7 +4046,7 @@ export class Sg02DynamicBodyOwner {
         this._deferredMintEntities.delete(id);
         this.records.set(id,next);
         if(next.spec.dynamic)this.dynamicRecords.add(next);
-        else this.staticRecords.add(next);
+        else this._addStaticRecord(next);
         this._applyCcdGate(next,entity);
         clearPhysicsBodyNativeFailure(entity,this,pending.failureReceipt);
         this._pendingNativeRebuilds.delete(id);
@@ -4202,6 +4234,7 @@ export class Sg02DynamicBodyOwner {
       if (rec) {
         if (rec.entity === entity) this._parkRecordAttachments(rec, true);
         if (this._removeRecord(entity.id, rec) === false) {
+          if (!rec.spec.dynamic) this._noteStaticRecoilBinding(rec, entity);
           rec.entity = entity;
           return rec;
         }
@@ -4211,6 +4244,7 @@ export class Sg02DynamicBodyOwner {
     }
     if (!recordMatchesSpec(rec, spec) || (rec && rec.proxyId !== proxyId)) {
       if (rec && rec.proxyId === proxyId && massPropertiesOnlyChanged(rec, spec) && this._updateMassPropertiesInPlace(rec, spec)) {
+        if (!rec.spec.dynamic) this._noteStaticRecoilBinding(rec, entity);
         rec.entity = entity;
         retainRecordBodyBinding(rec, entity, authoredBody);
         this._syncCeresWorkfleetRecord(rec);
@@ -4245,7 +4279,7 @@ export class Sg02DynamicBodyOwner {
           this._deferredMintEntities.delete(entity.id);
           this.records.set(entity.id, next);
           if (next.spec.dynamic) this.dynamicRecords.add(next);
-          else this.staticRecords.add(next);
+          else this._addStaticRecord(next);
           for (const attachment of held) {
             if (attachment.owner === rec) attachment.owner = next;
             if (attachment.target === rec) attachment.target = next;
@@ -4271,6 +4305,7 @@ export class Sg02DynamicBodyOwner {
       if (rec && this._removeRecord(entity.id, rec) === false) {
         // A live attachment holds the old body; keep the existing record so its replacement
         // would not orphan a body that stays in the world. The spec change retries each sync.
+        if (!rec.spec.dynamic) this._noteStaticRecoilBinding(rec, entity);
         rec.entity = entity;
         return rec;
       }
@@ -4290,12 +4325,13 @@ export class Sg02DynamicBodyOwner {
       this._deferredMintEntities.delete(entity.id);
       this.records.set(entity.id, next);
       if (next.spec.dynamic) this.dynamicRecords.add(next);
-      else this.staticRecords.add(next);
+      else this._addStaticRecord(next);
       this._applyCcdGate(next, entity);
       retainOrchardResidentPod(this, next);
       retainRecordBodyBinding(next, entity, authoredBody);
       return next;
     }
+    if (!rec.spec.dynamic) this._noteStaticRecoilBinding(rec, entity);
     rec.entity = entity;
     this._syncCeresWorkfleetRecord(rec);
     retainRecordBodyBinding(rec, entity, authoredBody);
