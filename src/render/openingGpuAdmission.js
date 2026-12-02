@@ -984,9 +984,11 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
   const exactTarget = renderTarget || null;
   const warmupScissor = options.scissorForWarmup === true && !options.normalOverrideMaterial
     && exactTarget?.isWebGLRenderTarget === true && exactTarget.samples === 0
-    && exactTarget.scissorTest === false && exactTarget.scissor?.isVector4 === true
+    && exactTarget.scissor?.isVector4 === true
     && exactTarget.viewport?.isVector4 === true && exactTarget.viewport.z >= 1 && exactTarget.viewport.w >= 1
+    && (!exactTarget.scissorTest || exactTarget.scissor.equals(exactTarget.viewport))
     ? exactTarget.scissor : null;
+  const previousWarmupScissorTest = exactTarget?.scissorTest;
   let previousWarmupScissor = null;
   const onExactTarget = () => renderer.getRenderTarget() === exactTarget
     && (typeof renderer.getActiveCubeFace !== 'function' || renderer.getActiveCubeFace() === 0)
@@ -1312,7 +1314,7 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
     }
     if (previousWarmupScissor) {
       warmupScissor.copy(previousWarmupScissor);
-      exactTarget.scissorTest = false;
+      exactTarget.scissorTest = previousWarmupScissorTest;
     }
     renderer.autoClear = previousAutoClear;
     if (typeof renderer.setRenderTarget === 'function') {

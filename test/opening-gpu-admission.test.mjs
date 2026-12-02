@@ -675,13 +675,14 @@ function makeExactTargetRenderer(render, submit = () => true) {
   return { renderer, originalTarget };
 }
 
-test('a scissored color touch proves native submission even with no covered sample', () => {
+test('a scissored color touch reuses the full-scissored live target even with no covered sample', () => {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
   const target = new THREE.WebGLRenderTarget(1280, 720);
   target.viewport.set(17, 21, 960, 540);
-  target.scissor.set(5, 7, 123, 456);
+  target.scissor.copy(target.viewport);
+  target.scissorTest = true;
   const viewport = target.viewport.toArray();
   const originalScissor = target.scissor.toArray();
   scene.add(mesh);
@@ -708,7 +709,7 @@ test('a scissored color touch proves native submission even with no covered samp
   assert.equal(receipt.nativeDrawObserved, true);
   assert.equal(receipt.incomplete, false);
   assert.deepEqual(receipt.drawnLeafIds, [mesh.uuid]);
-  assert.equal(target.scissorTest, false);
+  assert.equal(target.scissorTest, true);
   assert.deepEqual(target.scissor.toArray(), originalScissor);
   assert.deepEqual(target.viewport.toArray(), viewport);
   assert.equal(renderer.getRenderTarget(), originalTarget);
