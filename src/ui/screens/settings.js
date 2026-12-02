@@ -1074,7 +1074,10 @@ export const settingsScreen = {
         });
       });
       rowToggle('Pause when the window loses focus', () => g.pauseOnFocusLoss !== false, (v) => this._set(ctx, 'gameplay', 'pauseOnFocusLoss', v));
-      rowSelect('Stunt moments', () => g.stuntMoments || 'cinematic', [['cinematic', 'Cinematic · brief slowdown'], ['flow', 'Flow · continuous play']], (v) => this._set(ctx, 'gameplay', 'stuntMoments', v));
+      rowSelect('Stunt moments', () => g.stuntMoments === 'cinematic' ? 'cinematic' : 'flow', [
+        ['flow', 'Flow · continuous play'],
+        ['cinematic', 'Cinematic · brief slowdown'],
+      ], (v) => this._set(ctx, 'gameplay', 'stuntMoments', v));
       rowSelect('Game speed', () => String(g.gameSpeed ?? 1), [['1', '100% · full speed'], ['0.9', '90%'], ['0.8', '80%'], ['0.7', '70% · assisted']], (v) => this._set(ctx, 'gameplay', 'gameSpeed', Number(v)));
       // OVH-01b: when a level-up's cards appear. Absent = at the round's end (the shipped default).
       rowToggle('Pick level-ups at once', () => g.pilotPickAtOnce === true, (v) => this._set(ctx, 'gameplay', 'pilotPickAtOnce', v === true));

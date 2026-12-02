@@ -12,9 +12,9 @@ function receipt(id='one_two',time=13,changes={}) {
     consequence:{killed:true},sourceRadius:6,metrics:{availableMomentum:1500,referenceMomentum:400},
     modifiers:{collateralCount:1},...changes};
 }
-function boot(profile='cinematic',visible=true) {
+function boot(profile,visible=true) {
   const state=createGameState(146);state.mode='flight';state.playerId=0;
-  state.settings.gameplay.stuntMoments=profile;
+  if (profile != null) state.settings.gameplay.stuntMoments=profile;
   for(let id=0;id<3;id++)state.entities.set(id,{id,pos:{x:id*10,z:0},radius:6,vel:{x:0,z:0}});
   const bus=createBus(),effects=createTimeEffects(state),system=Object.create(bulletTime);
   const seen={moments:[],cues:[],amendments:[]};
@@ -31,19 +31,20 @@ test('design arithmetic: 5.40 One-Two, 4.20 Collateral Bolas, 3.96 Kickstart; no
   assert.equal(rateMoment(receipt('rock_discovery',13,{rarity:'common'})).qualifies,false);
   assert.equal(rateMoment(receipt('one_two',13,{metrics:{exchangedMomentum:999999,speed:999999}})).qualifies,false);
 });
-test('first qualifying chronological consequence owns moment; amendments update peak without new cue',()=>{
-  const h=boot();try{
+test('an opted-in Cinematic pulse starts on update; amendments update peak without a new cue',()=>{
+  const h=boot('cinematic');try{
     const r=receipt('bolas',28,{rarity:'uncommon',metrics:{availableMomentum:960,referenceMomentum:400},modifiers:{collateralCount:2}});
-    h.emit(r);assert.equal(h.seen.moments.length,1);assert.equal(h.seen.cues.length,1);assert.equal(h.state.timeScale,.8);
+    h.emit(r);assert.equal(h.seen.moments.length,1);assert.equal(h.seen.cues.length,1);
+    h.system.update(1/60,h.state);assert.equal(h.state.timeScale,.8);
     h.emit({...r,tick:1800,modifiers:{collateralCount:3}},'stunt:trickAmended');
     assert.equal(h.seen.moments.length,1);assert.equal(h.seen.cues.length,1);
     assert.ok(Math.abs(h.seen.amendments[0].peakScore-6.48)<1e-12);
     h.system.update(1/60,h.state);assert.equal(h.state.timeScale,1);
   }finally{h.close();}
 });
-test('Flow and reduced motion preserve recognition while skipping live time assist',()=>{
-  for(const [profile,reduced] of [['flow',false],['cinematic',true]]) {
-    const h=boot(profile);try{h.state.settings.video.motionReduce=reduced;h.emit(receipt());assert.equal(h.seen.moments.length,1);assert.equal(h.state.timeScale,1);}finally{h.close();}
+test('fresh Flow and reduced motion preserve recognition with no stunt slowdown on update',()=>{
+  for(const [profile,reduced] of [[undefined,false],['cinematic',true]]) {
+    const h=boot(profile);try{h.state.settings.video.motionReduce=reduced;h.emit(receipt());h.system.update(1/60,h.state);assert.equal(h.seen.moments.length,1);assert.equal(h.state.timeScale,1);}finally{h.close();}
   }
 });
 test('unknown camera, offscreen terminal, tiny causal object and nonconsequential release cannot emit a moment',()=>{

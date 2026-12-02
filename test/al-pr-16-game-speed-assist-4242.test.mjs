@@ -148,25 +148,25 @@ test('Gameplay page reset restores 100%', () => {
   assert.equal(state.settings.gameplay.gameSpeed, 1);
 });
 
-test('Swarm records no longer name or distinguish the unnamed pace preference', () => {
+test('Swarm records keep the same Flow identity with standard heavy-fight pace on or off', () => {
   const state = liveSurvivalState(1);
   state.run.ruleset = 'swarm';
   const steady = currentStuntRunRules(state, 'swarm');
   state.settings.accessibility[ADAPTIVE_PACE_ACCESSIBILITY_KEY] = false;
   const withoutPreference = currentStuntRunRules(state, 'swarm');
-  assert.equal(steady.simulationAssistProfile, 'cinematic');
-  assert.equal(withoutPreference.simulationAssistProfile, 'cinematic');
+  assert.equal(steady.simulationAssistProfile, 'flow');
+  assert.deepEqual(withoutPreference, steady);
 
   const bus = createBus();
   const results = Object.create(survivalResults);
   results.init({ state, bus, helpers: {}, registry: null });
   try {
     results._onWaveStarted({ wave: 1 });
-    assert.equal(results._stuntRules.simulationAssistProfile, 'cinematic');
+    assert.equal(results._stuntRules.simulationAssistProfile, 'flow');
     settingsScreen._set({ state, bus }, 'accessibility', ADAPTIVE_PACE_ACCESSIBILITY_KEY, true);
-    assert.equal(results._stuntRules.simulationAssistProfile, 'cinematic');
+    assert.equal(results._stuntRules.simulationAssistProfile, 'flow');
     settingsScreen._set({ state, bus }, 'accessibility', ADAPTIVE_PACE_ACCESSIBILITY_KEY, false);
-    assert.equal(results._stuntRules.simulationAssistProfile, 'cinematic');
+    assert.equal(results._stuntRules.simulationAssistProfile, 'flow');
   } finally {
     results.destroy();
   }
@@ -207,11 +207,13 @@ test('Crucible rules stamp the speed only when assisted and normalize to a recor
   };
 
   const full = liveSurvivalState(1);
+  full.settings.gameplay.stuntMoments = 'cinematic';
   const fullRules = currentStuntRunRules(full, 'arc');
   assert.equal(fullRules.simulationSpeedAssist, undefined, 'at 100% the key is absent');
-  assert.deepEqual(fullRules, HEAD_UNASSISTED, 'a 100% run is byte-identical to HEAD behaviour');
+  assert.deepEqual(fullRules, HEAD_UNASSISTED, 'an explicitly Cinematic 100% run keeps its historical rule identity');
 
   const assisted = liveSurvivalState(0.7);
+  assisted.settings.gameplay.stuntMoments = 'cinematic';
   const assistedRules = currentStuntRunRules(assisted, 'arc');
   assert.equal(assistedRules.simulationSpeedAssist, 0.7);
 

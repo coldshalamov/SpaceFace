@@ -47,7 +47,7 @@ function fixture(hostileCount = 3) {
   const bus = createBus();
   const timeEffects = createTimeEffects(state);
   const lease = () => readLocalTimeEffectsSnapshot(state).requests[COMBAT_PACE_TIME_SOURCE]?.scale ?? 1;
-  const owner = createCombatPaceController(timeEffects, { enabled: (nextState) => adaptiveCombatPaceEnabled(nextState, true) });
+  const owner = createCombatPaceController(timeEffects);
   owner.update(STEP, state);
   return { player, ships, state, bus, timeEffects, lease, owner };
 }
@@ -197,14 +197,14 @@ test('the audio treatment is low depth and limited to music/ambience rates', () 
   assert.ok(Math.abs(audioOwner._musicNoteFreq('A', 4) - 440 * 0.92) < 1e-9, 'only the music bed is pitch-shifted');
 });
 
-test('the feature ships off behind one constant and the player control is the plain accessibility preference', () => {
-  assert.equal(ADAPTIVE_PACE_DEFAULT, false);
+test('heavy-fight pace ships on and the accessibility preference can turn it off', () => {
+  assert.equal(ADAPTIVE_PACE_DEFAULT, true);
   const settings = createGameState(1).settings;
   assert.equal(settings.gameplay.adaptiveCombatPace, undefined);
   assert.equal(settings.accessibility[ADAPTIVE_PACE_ACCESSIBILITY_KEY], true);
-  assert.equal(adaptiveCombatPaceEnabled({ settings }, true), true);
+  assert.equal(adaptiveCombatPaceEnabled({ settings }), true);
   settings.accessibility[ADAPTIVE_PACE_ACCESSIBILITY_KEY] = false;
-  assert.equal(adaptiveCombatPaceEnabled({ settings }, true), false);
+  assert.equal(adaptiveCombatPaceEnabled({ settings }), false);
   assert.equal(adaptiveCombatPaceEnabled({ settings }, false), false);
 
   const source = readFileSync(new URL('../src/ui/screens/settings.js', import.meta.url), 'utf8');

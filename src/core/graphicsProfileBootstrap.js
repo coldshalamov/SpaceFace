@@ -12,6 +12,7 @@ export const ONE_SET_OF_KEYS_VERSION = 1;
 export const AUDIO_DEFAULT_MUTE_VERSION = 2;
 export const GAME_MOTION_DEFAULT_VERSION = 1;
 export const SHADOWS_DEFAULT_VERSION = 1;
+export const STUNT_MOMENTS_DEFAULT_VERSION = 1;
 // Stamp for the Auto frame-cap migration below.
 export const AUTO_FRAME_CAP_VERSION = 1;
 
@@ -176,10 +177,22 @@ export function mergeProfileSettings(baseSettings, profileSettings) {
     merged.video.resolution = normalizeWorldResolution(merged.video.resolution);
   }
 
-  // Runtime backend selection is a build contract, not a player-profile choice. Preserve the
-  // createGameState defaults even if a hand-edited/legacy profile contains these keys.
   if (!isPlainObject(merged.gameplay)) merged.gameplay = {};
   const baseGameplay = isPlainObject(base.gameplay) ? base.gameplay : {};
+  const incomingGameplay = profileSettings?.gameplay;
+  const stuntSource = isPlainObject(incomingGameplay) && Object.hasOwn(incomingGameplay, 'stuntMoments')
+    ? incomingGameplay : baseGameplay;
+  const stuntVersion = stuntSource.stuntMomentsDefaultVersion;
+  // Read the stamp from the same layer as the option, before it can inherit the fresh defaults.
+  const cinematicChosen = stuntSource.stuntMoments === 'cinematic'
+    && Number.isSafeInteger(stuntVersion) && stuntVersion >= STUNT_MOMENTS_DEFAULT_VERSION;
+  merged.gameplay.stuntMoments = cinematicChosen ? 'cinematic' : 'flow';
+  if (!Number.isSafeInteger(merged.gameplay.stuntMomentsDefaultVersion)
+    || merged.gameplay.stuntMomentsDefaultVersion < STUNT_MOMENTS_DEFAULT_VERSION) {
+    merged.gameplay.stuntMomentsDefaultVersion = STUNT_MOMENTS_DEFAULT_VERSION;
+  }
+  // Runtime backend selection is a build contract, not a player-profile choice. Preserve the
+  // createGameState defaults even if a hand-edited/legacy profile contains these keys.
   for (const key of LOCKED_GAMEPLAY_KEYS) {
     if (Object.prototype.hasOwnProperty.call(baseGameplay, key)) merged.gameplay[key] = baseGameplay[key];
   }

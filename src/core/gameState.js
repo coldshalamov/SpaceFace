@@ -5,14 +5,13 @@ import { mulberry32 } from './rng.js';
 import { SpatialHash } from './spatialHash.js';
 import { CURRENT_VERSION } from '../data/saveVersion.js';
 import { AI_CONTRACT_VERSION } from '../ai/contracts.js';
-import { AUDIO_DEFAULT_MUTE_VERSION, AUTO_FRAME_CAP_VERSION, GAME_MOTION_DEFAULT_VERSION, SHADOWS_DEFAULT_VERSION } from './graphicsProfileBootstrap.js';
+import { AUDIO_DEFAULT_MUTE_VERSION, AUTO_FRAME_CAP_VERSION, GAME_MOTION_DEFAULT_VERSION, SHADOWS_DEFAULT_VERSION, STUNT_MOMENTS_DEFAULT_VERSION } from './graphicsProfileBootstrap.js';
 import { createRunState } from './runState.js';
 import { DEFAULT_VIDEO_FRAME_CAP } from '../render/adaptiveQuality.js';
 import { DEFAULT_WORLD_RESOLUTION } from '../render/worldResolution.js';
 
-// Director gate for the unnamed heavy-fight slow-motion feature. Shipping builds keep it off;
-// flipping this one constant enables it, with the Accessibility preference defaulting on.
-export const ADAPTIVE_PACE_DEFAULT = false;
+// Heavy-fight pace ships on and has an explicit player opt-out in Accessibility.
+export const ADAPTIVE_PACE_DEFAULT = true;
 export const ADAPTIVE_PACE_ACCESSIBILITY_KEY = 'slowMotionInHeavyFights';
 
 function defaultSettings() {
@@ -84,7 +83,8 @@ function defaultSettings() {
       // everything shipped with); off is zero correction. Persisted like the orbit assist.
       targetAssistStrength: 'full',
       masslineReleaseAssist: 'snap',
-      stuntMoments: 'cinematic',
+      stuntMoments: 'flow',
+      stuntMomentsDefaultVersion: STUNT_MOMENTS_DEFAULT_VERSION,
       gameSpeed: 1,
       // FB-019: three-state hit pips (shield ring / armor chevron / hull cross) at the impact
       // point. A control receipt independent of damage numbers — they stay on when numbers are

@@ -7,11 +7,13 @@ import {
   AUDIO_DEFAULT_MUTE_VERSION,
   PROFILE_SETTINGS_KEY,
   SHADOWS_DEFAULT_VERSION,
+  STUNT_MOMENTS_DEFAULT_VERSION,
   bootstrapProfileSettingsBeforeRegistry,
   mergeProfileSettings,
   publishChosenPhoneProfile,
   readProfileSettings,
 } from '../src/core/graphicsProfileBootstrap.js';
+import { profileGameplaySnapshot } from '../src/save/profileSettings.js';
 
 function storageWith(raw) {
   let writes = 0;
@@ -112,6 +114,33 @@ test('pre-registry bootstrap applies current graphics profile without rewriting 
     'an older custom render scale remains a manual choice after merging current defaults');
   assert.equal(storage.getItem(PROFILE_SETTINGS_KEY), raw);
   assert.equal(storage.writes(), 0);
+});
+
+test('unstamped Cinematic migrates to Flow while preserving the heavy-fight pace opt-out', () => {
+  const raw = JSON.stringify({ settings: {
+    gameplay: { stuntMoments: 'cinematic' }, accessibility: { slowMotionInHeavyFights: false },
+  } });
+  const storage = storageWith(raw);
+  const state = createGameState(1);
+  assert.equal(state.settings.gameplay.stuntMoments, 'flow');
+  assert.equal(bootstrapProfileSettingsBeforeRegistry(state, storage), true);
+  assert.equal(state.settings.gameplay.stuntMoments, 'flow');
+  assert.equal(state.settings.gameplay.stuntMomentsDefaultVersion, STUNT_MOMENTS_DEFAULT_VERSION);
+  assert.equal(state.settings.accessibility.slowMotionInHeavyFights, false);
+  assert.equal(storage.getItem(PROFILE_SETTINGS_KEY), raw);
+  assert.equal(storage.writes(), 0);
+});
+
+test('a later explicit Cinematic choice survives profile snapshot and legacy save restore', () => {
+  const state = createGameState(1);
+  state.settings.gameplay.stuntMoments = 'cinematic';
+  const savedProfile = { gameplay: profileGameplaySnapshot(state.settings.gameplay) };
+  assert.equal(savedProfile.gameplay.stuntMomentsDefaultVersion, STUNT_MOMENTS_DEFAULT_VERSION);
+  const legacySave = mergeProfileSettings(createGameState(2).settings, { gameplay: { stuntMoments: 'cinematic' } });
+  assert.equal(legacySave.gameplay.stuntMoments, 'flow');
+  const restored = mergeProfileSettings(legacySave, savedProfile);
+  assert.equal(restored.gameplay.stuntMoments, 'cinematic');
+  assert.equal(mergeProfileSettings(restored, { gameplay: { gameSpeed: 0.8 } }).gameplay.stuntMoments, 'cinematic');
 });
 
 test('legacy Balanced and Auto effects pin their saved picture and compatible frame cap', () => {

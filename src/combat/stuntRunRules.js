@@ -1,7 +1,9 @@
 // Explicit revision boundary for new PQ-146 records. Never applied to historical records.
 import { normalizeGameSpeed } from '../core/timeEffects.js';
 export const STUNT_RULE_REVISIONS=Object.freeze({balanceRevision:'pq146-threat-2',physicsRevision:'rapier-dynamic-pq146-2',scoringRevision:'2'});
-export function stuntAssistProfile(state) { return state.settings?.gameplay?.stuntMoments==='flow'?'flow':'cinematic'; }
+export function stuntAssistProfile(state) {
+  return state.settings?.gameplay?.stuntMoments === 'cinematic' ? 'cinematic' : 'flow';
+}
 export function recordSimulationAssistProfile(state) {
   return stuntAssistProfile(state);
 }
