@@ -332,6 +332,142 @@ test('persistent backup quota sacrifices the recovery copy but never the save', 
   } finally { h.restore(); }
 });
 
+test('synchronous autosaves retain the latest three distinct generations', () => {
+  const storage = makeStorage();
+  const h = installHarness(storage);
+  try {
+    const generations = [0, 1, 2, 3].map(minute => makeEnvelope({
+      slot: 'auto', savedAt: `2026-07-12T00:0${minute}:00.000Z`, playtimeS: (minute + 1) * 60,
+    }));
+    let result;
+    for (const generation of generations) {
+      result = save._writeSlot('auto', generation);
+      assert.equal(result.ok, true);
+    }
+    assert.equal(storage.getItem('sf.save.auto'), JSON.stringify(generations[3]));
+    assert.equal(storage.getItem('sf.recovery.auto'), JSON.stringify(generations[2]));
+    assert.equal(storage.getItem('sf.recovery.index'), JSON.stringify(generations[1]));
+    assert.equal(result.mirrorPatch['sf.recovery.index'], JSON.stringify(generations[1]));
+
+    storage.setItem('sf.recovery.auto', '{damaged');
+    assert.equal(save._writeSlot('auto', makeEnvelope({ slot: 'auto', playtimeS: 300 })).ok, true);
+    assert.equal(storage.getItem('sf.recovery.index'), JSON.stringify(generations[1]),
+      'a damaged first rollback cannot displace the last older recovery');
+  } finally { h.restore(); }
+});
+
+test('a worker relay quota failure for optional history cannot roll back the primary', async () => {
+  const storage = makeStorage();
+  const h = installHarness(storage);
+  try {
+    const current = JSON.stringify(makeEnvelope({ slot: 'auto', playtimeS: 300 }));
+    const previous = JSON.stringify(makeEnvelope({ slot: 'auto', playtimeS: 240 }));
+    const historyKey = 'sf.recovery.index';
+    storage.setItem('sf.save.auto', current);
+    storage.setItem('sf.recovery.auto', previous);
+    const retired = [];
+    storage.checkSaveCommit = async patch => ({
+      ok: false,
+      quotaKeys: [historyKey],
+      snapshot: { ...patch, [historyKey]: null },
+    });
+    storage.restoreSaveSnapshot = snapshot => {
+      assert.deepEqual(snapshot, { [historyKey]: null });
+      storage.removeItem(historyKey);
+    };
+    storage.retireFailedSavePatches = patches => retired.push(...patches);
+    const next = makeEnvelope({ slot: 'auto', playtimeS: 360 });
+    save.serialize = () => next;
+    save._hasPlayerEntity = () => true;
+    assert.equal(save.save('auto'), true);
+    assert.equal(await save._lastSaveDurability, true);
+    assert.equal(storage.getItem('sf.save.auto'), JSON.stringify(next));
+    assert.equal(storage.getItem('sf.recovery.auto'), current);
+    assert.equal(storage.getItem(historyKey), null);
+    assert.deepEqual(retired, [{ [historyKey]: previous }]);
+    assert.ok(h.events.some(event => event.name === 'save:completed'));
+  } finally { h.restore(); }
+});
+
+test('Continue discovers the oldest valid autosave, promotes it, and deletes all copies', () => {
+  const storage = makeStorage();
+  const h = installHarness(storage);
+  const queueMirror = save._queueSharedStoreMirror;
+  try {
+    const oldest = makeEnvelope({ slot: 'auto', playtimeS: 365 });
+    const oldestRaw = JSON.stringify(oldest);
+    storage.setItem('sf.save.auto', '{current-damaged');
+    storage.setItem('sf.recovery.auto', '{backup-damaged');
+    storage.setItem('sf.recovery.index', oldestRaw);
+    const mirrored = [];
+    save._queueSharedStoreMirror = (patch) => mirrored.push(patch);
+    const restored = [];
+    save._restore = (data, slot) => restored.push({ playtimeS: data.meta.playtimeS, slot });
+    assert.deepEqual(Object.keys(save.listSlots()), ['auto']);
+    assert.equal(save.listSlots().auto.integrity, 'recovery');
+    assert.equal(save.exportSlot('auto'), oldestRaw);
+    assert.equal(save._prepareNewGamePlusSlot('auto')?.data.meta.playtimeS, 365);
+    assert.equal(save.load('latest'), true);
+    assert.deepEqual(restored, [{ playtimeS: 365, slot: 'auto' }]);
+    assert.equal(storage.getItem('sf.save.auto'), oldestRaw);
+    assert.ok(h.events.some(event => event.name === 'save:recovered' && event.payload.promoted));
+
+    save.deleteSlot('auto');
+    assert.equal(storage.getItem('sf.save.auto'), null);
+    assert.equal(storage.getItem('sf.recovery.auto'), null);
+    assert.equal(storage.getItem('sf.recovery.index'), null);
+    assert.equal(save._latestSlot(), null);
+    assert.equal(mirrored.at(-1)['sf.recovery.index'], null);
+  } finally {
+    save._queueSharedStoreMirror = queueMirror;
+    h.restore();
+  }
+});
+
+test('paced Continue selects the oldest autosave only while the nearer copies stay unchanged', async () => {
+  const storage = makeStorage();
+  const h = installHarness(storage);
+  const prepare = save._prepareEnvelopeStringAsync;
+  const sequence = save._restoreSequence;
+  try {
+    save._restoreSequence = 0;
+    const oldestRaw = JSON.stringify(makeEnvelope({ slot: 'auto', playtimeS: 365 }));
+    const nearerRaw = JSON.stringify(makeEnvelope({ slot: 'auto', playtimeS: 425 }));
+    storage.setItem('sf.save.auto', '{current-damaged');
+    storage.setItem('sf.recovery.auto', '{backup-damaged');
+    storage.setItem('sf.recovery.index', oldestRaw);
+    const restored = [];
+    save._restore = data => { restored.push(data.meta.playtimeS); save._restoreSequence++; };
+    save.listSlotsIndexCards();
+    await save._slotIndexValidationInFlight?.promise;
+    assert.equal(save.listSlotsIndexCards().auto.integrity, 'recovery');
+    assert.equal(await save.exportSlotAsync('auto'), oldestRaw);
+    assert.equal((await save._prepareNewGamePlusSlotAsync('auto'))?.data.meta.playtimeS, 365);
+    save._prepareEnvelopeStringAsync = async function (raw) {
+      const prepared = await prepare.call(this, raw);
+      if (raw === oldestRaw) storage.setItem('sf.recovery.auto', nearerRaw);
+      return prepared;
+    };
+    assert.equal(await save.loadAsync('latest'), false);
+    assert.deepEqual(restored, []);
+    assert.equal(storage.getItem('sf.save.auto'), '{current-damaged');
+    save._prepareEnvelopeStringAsync = prepare;
+    assert.equal(await save.loadAsync('latest'), true);
+    assert.deepEqual(restored, [425]);
+    assert.equal(storage.getItem('sf.save.auto'), nearerRaw);
+
+    storage.setItem('sf.save.auto', '{current-damaged');
+    storage.setItem('sf.recovery.auto', '{backup-damaged');
+    assert.equal(await save.loadAsync('latest'), true);
+    assert.deepEqual(restored, [425, 365]);
+    assert.equal(storage.getItem('sf.save.auto'), oldestRaw);
+  } finally {
+    save._prepareEnvelopeStringAsync = prepare;
+    save._restoreSequence = sequence;
+    h.restore();
+  }
+});
+
 test('named load recovers a corrupt primary without publishing a false load error', () => {
   const storage = makeStorage();
   const h = installHarness(storage);

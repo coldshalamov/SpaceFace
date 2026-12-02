@@ -562,6 +562,7 @@ test('three serial production autosaves preserve exact data, report the 8ms targ
   try {
     primeProductionAutosave(h);
     const receipts = [];
+    const storedGenerations = [];
     for (let run = 0; run < 3; run++) {
       const eventStart = h.events.length;
       assert.equal(save.requestAutosave(`serial_${run}`, { force: true }), true);
@@ -575,10 +576,13 @@ test('three serial production autosaves preserve exact data, report the 8ms targ
         `serial autosave ${run + 1} must truthfully report the raw 8ms target`);
       assert.equal(completed.payload.observedHardLimitMet, true,
         `serial autosave ${run + 1} must meet the raw 12ms hard limit`);
-      assertCanonicalSaveData(h.storage.getItem('sf.save.auto'),
+      storedGenerations.push(h.storage.getItem('sf.save.auto'));
+      assertCanonicalSaveData(storedGenerations.at(-1),
         `serial autosave ${run + 1} must match canonical serialization exactly`);
     }
     assert.equal(receipts.length, 3);
+    assert.equal(h.storage.getItem('sf.recovery.auto'), storedGenerations[1]);
+    assert.equal(h.storage.getItem('sf.recovery.index'), storedGenerations[0]);
   } finally { h.restore(); }
 });
 

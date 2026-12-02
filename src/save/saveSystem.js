@@ -173,6 +173,9 @@ function _collectSharedStoreFallback(owner = null) {
 const RECOVERY_PREFIX = 'sf.recovery.';
 const FMT = 'spaceface-save';
 const AUTOSAVE_SLOT = 'auto';
+const AUTOSAVE_RECOVERY_KEY = RECOVERY_PREFIX + AUTOSAVE_SLOT;
+// A reserved slot suffix keeps older builds from treating this generation as a separate slot.
+const OLDER_AUTOSAVE_KEY = RECOVERY_PREFIX + 'index';
 // Import limits are deliberately generous relative to current saves (which are normally well
 // below 1 MiB) while bounding parser, migration, and restore work before any recursive operation.
 // The byte ceiling matches the loopback store's request ceiling, and the entity ceiling leaves
@@ -869,7 +872,13 @@ export const save = {
       // Profile generations must remain ordered while retaining page-outliving
       // keepalive when the payload fits the browser's limit.
       const profileRaw = typeof keys[PROFILE_SETTINGS_KEY] === 'string' ? keys[PROFILE_SETTINGS_KEY] : null;
-      const work = pushSharedPlayerStore(keys, { keepalive: true, serialize: profileRaw !== null, expectedPrimary }).then((landed) => {
+      // A third envelope must not make an otherwise valid primary-and-rollback PUT exceed
+      // the store's request limit or keep the primary waiting for an optional history write.
+      const historyPatch = Object.hasOwn(keys, OLDER_AUTOSAVE_KEY) ? { [OLDER_AUTOSAVE_KEY]: keys[OLDER_AUTOSAVE_KEY] } : null;
+      if (historyPatch) delete keys[OLDER_AUTOSAVE_KEY];
+      const storeWrite = pushSharedPlayerStore(keys, { keepalive: true, serialize: profileRaw !== null, expectedPrimary });
+      if (historyPatch) pushSharedPlayerStore(historyPatch, { serialize: true }).catch(() => {});
+      const work = storeWrite.then((landed) => {
         if (!ownerCurrent()) return landed || sharedPlayerStoreCapability().status === 'absent';
         if (!landed && sharedPlayerStoreCapability().status === 'absent'
           && profileRaw !== null && this._currentDirtyProfile() === profileRaw) this._profileMirrorDirty = null;
@@ -1991,6 +2000,11 @@ export const save = {
       if (!keepRecoveryKey || !recoveries.includes(keepRecoveryKey)) {
         keepRecoveryKey = recoveries[recoveries.length - 1] || null;
       }
+      if (keepRecoveryKey === AUTOSAVE_RECOVERY_KEY && recoveries.includes(OLDER_AUTOSAVE_KEY)) {
+        const raw = localStorage.getItem(AUTOSAVE_RECOVERY_KEY);
+        const recovery = this._cachedPreparedEnvelope(raw) || this._prepareEnvelopeForWriter(raw);
+        if (!recovery.ok) keepRecoveryKey = OLDER_AUTOSAVE_KEY;
+      }
       for (const key of recoveries) {
         if (key !== keepRecoveryKey) doomed.push(key);
       }
@@ -2009,6 +2023,50 @@ export const save = {
       this._queueSharedStoreMirror(patch);
     }
     return freed;
+  },
+
+  _readOlderAutosave(raws = null) {
+    try { return raws ? (raws.get(OLDER_AUTOSAVE_KEY) ?? null) : localStorage.getItem(OLDER_AUTOSAVE_KEY); }
+    catch { return null; }
+  },
+
+  _olderAutosaveCard(raw, envelope) {
+    if (envelope) return slotCardFromEnvelopeData(AUTOSAVE_SLOT, envelope, null);
+    const peek = this._peekSaveEnvelope(raw);
+    return peek?.ok ? slotMetaFromGzipEnvelope(AUTOSAVE_SLOT, peek.env) : null;
+  },
+
+  async _olderAutosaveCardAsync(raw) {
+    if (!raw) return null;
+    const verdict = await this._prepareEnvelopeMetaAsync(raw);
+    if (verdict?.ok) return slotCardFromEnvelopeData(AUTOSAVE_SLOT, verdict.cardEnv || this._prepareEnvelopeMeta(raw), null);
+    if (!isGzippedSaveText(raw)) return null;
+    const prepared = await this._prepareEnvelopeStringAsync(raw);
+    return prepared.ok ? slotCardFromEnvelopeData(AUTOSAVE_SLOT, prepared.env, null) : null;
+  },
+
+  _autosaveHistoryCandidate(previousRaw) {
+    try {
+      const raw = localStorage.getItem(AUTOSAVE_RECOVERY_KEY);
+      return raw && raw !== previousRaw ? raw : null;
+    } catch { return null; }
+  },
+
+  async _validatedAutosaveHistory(raw) {
+    const prepared = this._cachedPreparedEnvelope(raw)
+      || await this._prepareEnvelopeStringAsync(raw).catch(() => null);
+    return prepared?.ok ? raw : null;
+  },
+
+  _writeOlderAutosave(raw) {
+    // Compare the candidate at the write boundary after any paced validation. When a write
+    // already rolled back, the first recovery can duplicate the primary: keep the older copy.
+    if (!raw) return null;
+    try {
+      if (localStorage.getItem(AUTOSAVE_RECOVERY_KEY) !== raw || this._readOlderAutosave() === raw) return null;
+      localStorage.setItem(OLDER_AUTOSAVE_KEY, raw);
+      return raw;
+    } catch { return null; } // An optional generation cannot block an autosave under quota.
   },
 
   // ── save (write a slot) ─────────────────────────────────────────────────────────────────────
@@ -2422,6 +2480,9 @@ export const save = {
         }
         if (previousPrepared) this._rememberPreparedEnvelope(previousRaw, previousPrepared);
       }
+      const historyCandidate = slot === AUTOSAVE_SLOT && previousPrepared?.ok
+        ? this._autosaveHistoryCandidate(previousRaw) : null;
+      const historyRaw = historyCandidate ? await this._validatedAutosaveHistory(historyCandidate) : null;
       r = abortReason();
       if (r) return fail(r);
       samples.push({ phase: 'verify-previous', ms: nowMs() - t });
@@ -2432,7 +2493,7 @@ export const save = {
 
       // Storage leg — atomic platform I/O: rotate, setItem ladder, read-back verify, index.
       t = nowMs();
-      const write = this._writeSlot(slot, envelope, { json, previousRaw, previousPrepared });
+      const write = this._writeSlot(slot, envelope, { json, previousRaw, previousPrepared, historyRaw });
       const writeMs = nowMs() - t;
       samples.push({ phase: 'write', ms: writeMs });
 
@@ -2528,6 +2589,16 @@ export const save = {
     if (previousRaw && !previousPrepared) {
       previousPrepared = this._cachedPreparedEnvelope(previousRaw) || this._prepareEnvelopeForWriter(previousRaw);
       this._rememberPreparedEnvelope(previousRaw, previousPrepared);
+    }
+    let oldestWritten = null;
+    if (slot === AUTOSAVE_SLOT && previousPrepared?.ok) {
+      let historyRaw = options.historyRaw;
+      if (historyRaw === undefined) {
+        const candidate = this._autosaveHistoryCandidate(previousRaw);
+        const prepared = candidate && (this._cachedPreparedEnvelope(candidate) || this._prepareEnvelopeForWriter(candidate));
+        historyRaw = prepared?.ok ? candidate : null;
+      }
+      oldestWritten = this._writeOlderAutosave(historyRaw);
     }
     let backupCreated = false;
     // Tracks the recovery key's final disposition for the shared-store mirror patch: a rotated
@@ -2689,6 +2760,7 @@ export const save = {
     const mirrorPatch = { [primaryKey]: json };
     if (backupCreated && !recoveryGone) mirrorPatch[recoveryKey] = previousRaw;
     else if (recoveryGone) mirrorPatch[recoveryKey] = null;
+    if (oldestWritten && this._readOlderAutosave() === oldestWritten) mirrorPatch[OLDER_AUTOSAVE_KEY] = oldestWritten;
     if (typeof indexJson === 'string') mirrorPatch[INDEX_KEY] = indexJson;
     return {
       ok: true,
@@ -2810,8 +2882,25 @@ export const save = {
       const ownerCurrent = () => this.state === savedState && this.bus === savedBus
         && this._runEpoch === savedRunEpoch && this._restoreSequence === savedRestoreSequence
         && this._sharedStoreMirrorGeneration === savedMirrorGeneration;
+      const checkLocalSave = async (patch) => {
+        const result = await checkLocal(patch);
+        const actual = result?.snapshot;
+        if (result?.ok !== false || !actual || !Object.hasOwn(patch, OLDER_AUTOSAVE_KEY)
+          || !Object.hasOwn(actual, OLDER_AUTOSAVE_KEY) || actual[OLDER_AUTOSAVE_KEY] === patch[OLDER_AUTOSAVE_KEY]
+          || Object.entries(patch).some(([key, value]) => key !== OLDER_AUTOSAVE_KEY && actual[key] !== value)) return result;
+        // The relay can run out of space for history even though localStorage's worker shim
+        // accepted it. The primary and first rollback still count as a committed save.
+        const expectedHistory = patch[OLDER_AUTOSAVE_KEY];
+        localStorage.retireFailedSavePatches?.([{ [OLDER_AUTOSAVE_KEY]: expectedHistory }]);
+        if (this._laneSaveCommitSerial === localSerial && ownerCurrent() && this._readOlderAutosave() === expectedHistory
+          && typeof localStorage.restoreSaveSnapshot === 'function') {
+          localStorage.restoreSaveSnapshot({ [OLDER_AUTOSAVE_KEY]: actual[OLDER_AUTOSAVE_KEY] }, null);
+          bumpSaveStoreGeneration(null);
+        }
+        return { ...result, ok: true };
+      };
       const localCommit = checkLocal && write.mirrorPatch
-        ? checkLocal(write.mirrorPatch) : Promise.resolve({ ok: true });
+        ? checkLocalSave(write.mirrorPatch) : Promise.resolve({ ok: true });
       this._lastSaveDurability = Promise.all([
         Promise.resolve(this._queueSharedStoreMirror(mirrorPatch)), localCommit,
       ]).then(async ([mirrored, local]) => {
@@ -2835,7 +2924,7 @@ export const save = {
             if (retry?.ok && retry.mirrorPatch) {
               attemptedPatches.push(retry.mirrorPatch);
               lastExpected = retry.mirrorPatch[primary];
-              local = await checkLocal(retry.mirrorPatch);
+              local = await checkLocalSave(retry.mirrorPatch);
               lastSnapshot = local?.snapshot || lastSnapshot;
             }
             else local = { ok: false };
@@ -3324,6 +3413,11 @@ export const save = {
             });
           }
         }
+        if (!merged[AUTOSAVE_SLOT] && !verdicts[AUTOSAVE_SLOT]?.primary && !verdicts[AUTOSAVE_SLOT]?.recovery) {
+          const older = await this._olderAutosaveCardAsync(this._readOlderAutosave(collectedRaws));
+          if (('gen:' + _saveStoreGeneration) !== sig) return;
+          if (older) merged[AUTOSAVE_SLOT] = { ...older, recoveryAvailable: true, integrity: 'recovery' };
+        }
         const cache = this._slotIndexCache;
         if (cache && cache.sig === sig && cache.authoritative) return;
         this._slotIndexCache = { sig, merged, authoritative: false, cardDatas };
@@ -3681,6 +3775,13 @@ export const save = {
         const meta = peek && peek.ok ? slotMetaFromGzipEnvelope(slot, peek.env) : null;
         if (meta) out[slot] = meta;
       }
+      if (!primarySlots[AUTOSAVE_SLOT] && !out[AUTOSAVE_SLOT]) {
+        const oldest = this._readOlderAutosave(raws);
+        if (oldest) {
+          const card = this._olderAutosaveCard(oldest, this._prepareEnvelopeMeta(oldest));
+          if (card) out[AUTOSAVE_SLOT] = card;
+        }
+      }
     } catch (err) {
       // Backup discovery is best-effort; explicit load still attempts the named recovery key.
     }
@@ -3733,6 +3834,10 @@ export const save = {
             }
           })));
         if (i + 4 < pendingVerdicts.length) await this._restoreFrameYield();
+      }
+      if (!primarySlots[AUTOSAVE_SLOT] && !out[AUTOSAVE_SLOT]) {
+        const card = await this._olderAutosaveCardAsync(this._readOlderAutosave(raws));
+        if (card) out[AUTOSAVE_SLOT] = card;
       }
     } catch (err) {
       // Backup discovery is best-effort; explicit load still attempts the named recovery key.
@@ -3804,7 +3909,10 @@ export const save = {
     }
     const primary = await this._prepareEnvelopeStringAsync(primaryRaw);
     if (primary.ok) return { ...primary, slot };
-    const recovery = await this._prepareEnvelopeStringAsync(recoveryRaw);
+    let recovery = await this._prepareEnvelopeStringAsync(recoveryRaw);
+    if (!recovery.ok && slot === AUTOSAVE_SLOT) {
+      recovery = await this._prepareEnvelopeStringAsync(this._readOlderAutosave());
+    }
     return recovery.ok ? { ...recovery, slot } : null;
   },
 
@@ -3844,7 +3952,8 @@ export const save = {
     }
     const primary = this._prepareEnvelopeString(primaryRaw);
     if (primary.ok) return { ...primary, slot };
-    const recovery = this._prepareEnvelopeString(recoveryRaw);
+    let recovery = this._prepareEnvelopeString(recoveryRaw);
+    if (!recovery.ok && slot === AUTOSAVE_SLOT) recovery = this._prepareEnvelopeString(this._readOlderAutosave());
     return recovery.ok ? { ...recovery, slot } : null;
   },
 
@@ -3887,6 +3996,10 @@ export const save = {
     const backup = this._prepareEnvelopeString(backupRaw);
     if (backup.ok) return null;
     if (backup.reason === 'compressed_envelope') return null;
+    if (best === AUTOSAVE_SLOT) {
+      const oldest = this._prepareEnvelopeString(this._readOlderAutosave());
+      if (oldest.ok || oldest.reason === 'compressed_envelope') return null;
+    }
     return { slot: best, reason: primary.reason || 'no_save', recoveryReason: backup.reason || 'no_backup' };
   },
 
@@ -3922,8 +4035,8 @@ export const save = {
       this._prepareEnvelopeMetaAsync(primaryRaw),
       this._prepareEnvelopeMetaAsync(backupRaw),
     ]);
-    if (primary.ok) return null;
-    if (backup.ok) return null;
+    if (primary.ok || backup.ok) return null;
+    if (best === AUTOSAVE_SLOT && await this._olderAutosaveCardAsync(this._readOlderAutosave())) return null;
     return { slot: best, reason: primary.reason || 'no_save', recoveryReason: backup.reason || 'no_backup' };
   },
 
@@ -3932,6 +4045,7 @@ export const save = {
       if (typeof localStorage !== 'undefined') {
         localStorage.removeItem(LS_PREFIX + slot);
         localStorage.removeItem(RECOVERY_PREFIX + slot);
+        if (slot === AUTOSAVE_SLOT) localStorage.removeItem(OLDER_AUTOSAVE_KEY);
       }
       // A delete is a self-describing mutation — it needs no blob verification. The
       // removeItems already bumped the generation, so consulting _slotIndexWithFallback
@@ -3955,6 +4069,7 @@ export const save = {
       this._queueSharedStoreMirror({
         [LS_PREFIX + slot]: null,
         [RECOVERY_PREFIX + slot]: null,
+        ...(slot === AUTOSAVE_SLOT ? { [OLDER_AUTOSAVE_KEY]: null } : null),
         [INDEX_KEY]: JSON.stringify(idx),
       });
     } catch (err) { /* ignore */ }
@@ -4987,6 +5102,8 @@ export const save = {
       previousPrepared = this._prepareEnvelopeForWriter(previousRaw);
     }
     if (previousPrepared) this._rememberPreparedEnvelope(previousRaw, previousPrepared);
+    const historyCandidate = previousPrepared?.ok ? this._autosaveHistoryCandidate(previousRaw) : null;
+    const historyRaw = historyCandidate ? await this._validatedAutosaveHistory(historyCandidate) : null;
     // Liveness re-check after the paced prepare: a restore/run boundary crossed during
     // the await already cancelled this job and published its own terminal receipt —
     // finish quietly instead of writing over the newer generation.
@@ -5006,6 +5123,7 @@ export const save = {
     const write = this._writeSlot(AUTOSAVE_SLOT, snapshot.envelope, {
       json: snapshot.json,
       stringifyMs: snapshot.stringifyMs,
+      historyRaw,
       ...(previousRaw !== undefined ? { previousRaw, previousPrepared } : {}),
     });
     const writeSliceMs = workNowMs() - writeStarted;
@@ -5248,6 +5366,7 @@ export const save = {
       // assembles — the same bookkeeping _writeSlot keeps as backupCreated/recoveryGone.
       recoveryWritten: false,
       recoveryGone: false,
+      oldestWritten: null,
       rollbackScheduled: false,
       rollbackDone: false,
       cancelReason: null,
@@ -5267,7 +5386,7 @@ export const save = {
     tx.readbackMs += readMs;
     this._pushAutosaveSlice(tx, 'storage_read_previous', readMs);
     if (!tx.previousRaw) {
-      this._scheduleAutosaveWork(() => this._autosaveWriteBackup(job, snapshot, tx));
+      this._scheduleAutosaveWork(() => this._autosavePreserveOlderBackup(job, snapshot, tx));
       return true;
     }
     return this._autosaveValidatePrevious(job, snapshot, tx);
@@ -5283,7 +5402,7 @@ export const save = {
         && player && typeof player === 'object' && (!player.type || player.type === 'ship')) {
       tx.previousValid = true;
       tx.previousSavedAt = envelope.savedAt || null;
-      this._scheduleAutosaveWork(() => this._autosaveWriteBackup(job, snapshot, tx));
+      this._scheduleAutosaveWork(() => this._autosavePreserveOlderBackup(job, snapshot, tx));
       return true;
     }
     const started = workNowMs();
@@ -5296,7 +5415,7 @@ export const save = {
       if (result && result.ok && result.version === CURRENT_VERSION) {
         tx.previousValid = true;
         tx.previousSavedAt = result.savedAt || null;
-        this._scheduleAutosaveWork(() => this._autosaveWriteBackup(job, snapshot, tx));
+        this._scheduleAutosaveWork(() => this._autosavePreserveOlderBackup(job, snapshot, tx));
         return;
       }
       if (result && result.ok && result.version < CURRENT_VERSION) {
@@ -5310,11 +5429,11 @@ export const save = {
           this._pushAutosaveSlice(tx, 'validate_previous_migration', verifyMs);
           tx.previousValid = !!prepared.ok;
           tx.previousSavedAt = prepared.ok && prepared.env.savedAt || null;
-          this._scheduleAutosaveWork(() => this._autosaveWriteBackup(job, snapshot, tx));
+          this._scheduleAutosaveWork(() => this._autosavePreserveOlderBackup(job, snapshot, tx));
         });
         return;
       }
-      this._scheduleAutosaveWork(() => this._autosaveWriteBackup(job, snapshot, tx));
+      this._scheduleAutosaveWork(() => this._autosavePreserveOlderBackup(job, snapshot, tx));
     }, (error) => {
       if (error && error.message === 'superseded') {
         this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'superseded' });
@@ -5350,8 +5469,30 @@ export const save = {
     this._pushAutosaveSlice(tx, 'validate_previous_sync', verifyMs);
     tx.previousValid = !!prepared.ok;
     tx.previousSavedAt = prepared.ok && prepared.env.savedAt || null;
-    this._scheduleAutosaveWork(() => this._autosaveWriteBackup(job, snapshot, tx));
+    this._scheduleAutosaveWork(() => this._autosavePreserveOlderBackup(job, snapshot, tx));
     return true;
+  },
+
+  async _autosavePreserveOlderBackup(job, snapshot, tx) {
+    if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
+    const candidate = tx.previousValid ? this._autosaveHistoryCandidate(tx.previousRaw) : null;
+    const raw = candidate ? await this._validatedAutosaveHistory(candidate) : null;
+    if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
+    if (raw) {
+      const started = workNowMs();
+      try {
+        if (localStorage.getItem(LS_PREFIX + AUTOSAVE_SLOT) === tx.previousRaw) {
+          tx.oldestWritten = this._writeOlderAutosave(raw);
+        }
+      } catch { /* the first backup's generation guard reports read failures */ }
+      const sliceMs = workNowMs() - started;
+      tx.backupMs += sliceMs;
+      this._pushAutosaveSlice(tx, 'storage_write_older_backup', sliceMs);
+      // Two multi-MB storage writes must not share a paced task.
+      this._scheduleAutosaveWork(() => this._autosaveWriteBackup(job, snapshot, tx));
+      return true;
+    }
+    return this._autosaveWriteBackup(job, snapshot, tx);
   },
 
   _autosaveWriteBackup(job, snapshot, tx) {
@@ -5370,7 +5511,7 @@ export const save = {
       return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'superseded' });
     }
     if (tx.previousRaw && tx.previousValid) {
-      const recoveryKey = RECOVERY_PREFIX + AUTOSAVE_SLOT;
+      const recoveryKey = AUTOSAVE_RECOVERY_KEY;
       try {
         localStorage.setItem(recoveryKey, tx.previousRaw);
         tx.recoveryWritten = true;
@@ -5420,6 +5561,9 @@ export const save = {
         try { recoveryRaw = localStorage.getItem(recoveryKey); } catch (_) { /* best effort */ }
         if (recoveryRaw === tx.previousRaw) {
           try { localStorage.removeItem(recoveryKey); } catch (_) { /* best effort */ }
+        }
+        if (tx.oldestWritten && this._readOlderAutosave() === tx.oldestWritten) {
+          try { localStorage.removeItem(OLDER_AUTOSAVE_KEY); } catch (_) { /* best effort */ }
         }
       }
       return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'superseded' });
@@ -5629,6 +5773,7 @@ export const save = {
       } else if (tx.recoveryGone) {
         mirrorPatch[RECOVERY_PREFIX + AUTOSAVE_SLOT] = null;
       }
+      if (tx.oldestWritten && this._readOlderAutosave() === tx.oldestWritten) mirrorPatch[OLDER_AUTOSAVE_KEY] = tx.oldestWritten;
       if (typeof result.indexJson === 'string') mirrorPatch[INDEX_KEY] = result.indexJson;
       write.mirrorPatch = mirrorPatch;
     }
@@ -5715,16 +5860,16 @@ export const save = {
    * Self-heal: write the recovery copy a restore just accepted back over the slot's damaged
    * primary. Continue's restore is a long await window (worker prepare, chunked frames), and
    * another tab or the shared-store reconcile can land newer bytes in either key during it.
-   * Promote only while BOTH keys still hold exactly the bytes the choice was made on; a stale
-   * recovery copy must never replace newer progress. Returns whether the primary now holds the
-   * recovery bytes. A failed write leaves the recovered session playable.
+   * Promote only while the stored bytes still match the decision. The third generation also
+   * requires the nearer copy to stay unchanged. A failed write leaves the recovered session playable.
    */
-  _promoteRecoveryCopy(slot, backup, backupRaw, primaryRaw) {
+  _promoteRecoveryCopy(slot, backup, backupRaw, primaryRaw, recoveryKey = RECOVERY_PREFIX + slot, nearerRaw = null) {
     let promoted = false;
     try {
       if (typeof localStorage === 'undefined') return false;
       if (localStorage.getItem(LS_PREFIX + slot) !== primaryRaw) return false;
-      if (localStorage.getItem(RECOVERY_PREFIX + slot) !== backupRaw) return false;
+      if (localStorage.getItem(recoveryKey) !== backupRaw) return false;
+      if (recoveryKey === OLDER_AUTOSAVE_KEY && localStorage.getItem(AUTOSAVE_RECOVERY_KEY) !== nearerRaw) return false;
       localStorage.setItem(LS_PREFIX + slot, backupRaw);
       promoted = localStorage.getItem(LS_PREFIX + slot) === backupRaw;
       if (promoted) {
@@ -5812,7 +5957,17 @@ export const save = {
     let backupRaw = null;
     try { backupRaw = (typeof localStorage !== 'undefined') ? localStorage.getItem(RECOVERY_PREFIX + slot) : null; }
     catch (err) { /* primary failure below remains the player-facing reason */ }
-    const backup = this._prepareEnvelopeString(backupRaw);
+    let backup = this._prepareEnvelopeString(backupRaw);
+    let recoveryKey = RECOVERY_PREFIX + slot;
+    const nearerRaw = backupRaw;
+    if (slot === AUTOSAVE_SLOT && !backup.ok && backup.reason !== 'compressed_envelope') {
+      const oldest = this._readOlderAutosave();
+      if (oldest) {
+        recoveryKey = OLDER_AUTOSAVE_KEY;
+        backupRaw = oldest;
+        backup = this._prepareEnvelopeString(backupRaw);
+      }
+    }
     if (!backup.ok && backup.reason === 'compressed_envelope' && typeof this.loadAsync === 'function') {
       return this.loadAsync(slot);
     }
@@ -5820,7 +5975,7 @@ export const save = {
       const restored = this._restorePreparedEnvelope(backup, slot, Object.assign(
         { emitError: false, recovered: true }, skippedNewer ? { skippedNewer } : null));
       if (restored) {
-        const promoted = this._promoteRecoveryCopy(slot, backup, backupRaw, primaryRawSeen);
+        const promoted = this._promoteRecoveryCopy(slot, backup, backupRaw, primaryRawSeen, recoveryKey, nearerRaw);
         this._publishRecovery({
           slot,
           source: 'previous_generation',
@@ -6051,6 +6206,32 @@ export const save = {
         rollbackSnapshotError,
       });
     }
+    let recoveryKey = RECOVERY_PREFIX + slot;
+    const nearerRaw = backupRaw;
+    if (slot === AUTOSAVE_SLOT && !backup.ok) {
+      const oldest = readStoredSave(OLDER_AUTOSAVE_KEY);
+      if (oldest.ok && oldest.raw) {
+        const candidate = await this._prepareEnvelopeStringAsync(oldest.raw);
+        if (this._restoreRequestStale(request)) return true;
+        const generations = [
+          [LS_PREFIX + slot, selectedPrimaryRaw],
+          [AUTOSAVE_RECOVERY_KEY, nearerRaw],
+          [OLDER_AUTOSAVE_KEY, oldest.raw],
+        ];
+        if (generations.some(([key, raw]) => {
+          const current = readStoredSave(key);
+          return !current.ok || current.raw !== raw;
+        })) {
+          this.bus.emit('save:error', {
+            slot, reason: 'load_failed', error: 'The save changed while recovery was being checked. Try Continue again.',
+          });
+          return false;
+        }
+        recoveryKey = OLDER_AUTOSAVE_KEY;
+        backupRaw = oldest.raw;
+        backup = candidate;
+      }
+    }
     if (backup.ok) {
       if (this.bus && this.bus.emit) {
         this.bus.emit('save:envelopePrepared', { slot, data: backup.data });
@@ -6069,7 +6250,7 @@ export const save = {
         if (acceptEpoch !== this._runEpoch || acceptSeq !== restoreSeqBefore
           || this._restoreSequence > restoreSeqBefore + 1) return true;
         const promoted = this._restoreSequence === restoreSeqBefore + 1
-          && this._promoteRecoveryCopy(slot, backup, backupRaw, selectedPrimaryRaw);
+          && this._promoteRecoveryCopy(slot, backup, backupRaw, selectedPrimaryRaw, recoveryKey, nearerRaw);
         this._publishRecovery({
           slot,
           source: 'previous_generation',
@@ -8935,7 +9116,11 @@ export const save = {
     if (!primary.ok) {
       let recovery = null;
       try { recovery = (typeof localStorage !== 'undefined') ? localStorage.getItem(RECOVERY_PREFIX + slot) : null; } catch (e) {}
-      const preparedRecovery = this._cachedPreparedEnvelope(recovery) || this._prepareEnvelopeString(recovery);
+      let preparedRecovery = this._cachedPreparedEnvelope(recovery) || this._prepareEnvelopeString(recovery);
+      if (!preparedRecovery.ok && slot === AUTOSAVE_SLOT) {
+        recovery = this._readOlderAutosave();
+        preparedRecovery = this._cachedPreparedEnvelope(recovery) || this._prepareEnvelopeString(recovery);
+      }
       if (preparedRecovery.ok) {
         json = recovery;
         this.bus.emit('save:exportRecovery', {
@@ -8961,9 +9146,14 @@ export const save = {
     if (!primary.ok) {
       let recovery = null;
       try { recovery = (typeof localStorage !== 'undefined') ? localStorage.getItem(RECOVERY_PREFIX + slot) : null; } catch (e) {}
-      const preparedRecovery = this._cachedPreparedEnvelope(recovery)
-        || await this._prepareEnvelopeStringAsync(recovery).catch(() => ({ ok: false, reason: 'load_failed' }));
-      if (preparedRecovery && preparedRecovery.ok) {
+      let preparedRecovery = this._cachedPreparedEnvelope(recovery)
+        || await this._prepareEnvelopeStringAsync(recovery).catch(() => null);
+      if (!preparedRecovery?.ok && slot === AUTOSAVE_SLOT) {
+        recovery = this._readOlderAutosave();
+        preparedRecovery = this._cachedPreparedEnvelope(recovery)
+          || await this._prepareEnvelopeStringAsync(recovery).catch(() => null);
+      }
+      if (preparedRecovery?.ok) {
         json = recovery;
         this.bus.emit('save:exportRecovery', {
           slot,
