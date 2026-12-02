@@ -7938,6 +7938,9 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
   const openingRequired = () => !!(opening && opening.call(boundaryLiveEntity(boundary, entity)));
   const trackOpeningWork = (promise, required) => required && trackOpening
     ? trackOpening.call(boundaryLiveEntity(boundary, entity), promise) : promise;
+  const hasFoundryReserveOwner = () => foundryPreparationEntities.has(entity)
+    || foundryPreparationEntities.has(boundaryLiveEntity(boundary, entity));
+  const isTitleReserve = () => getAuthoredRuntimeState()?.mode === 'menu' && hasFoundryReserveOwner();
   const data = entity && entity.data || {};
   const sectorId = data.sectorId || entity && entity.homeSectorId
     || liveState && liveState.world && liveState.world.currentSectorId
@@ -7979,8 +7982,12 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
           const foundryShipBetweenRounds = isFoundryReserve && liveEntity?.type !== 'asteroid'
             && (st?.mode === 'paused'
               || ['cleanup', 'draft', 'refit', 'wave_intro'].includes(st?.run?.phase));
+          const menuSliced = st?.mode === 'menu' && isFoundryReserve;
           const compileOptions = {
-            urgent: onGlass || foundryShipBetweenRounds,
+            // Title stock cannot wait on the ambient hold for a first flight
+            // frame. Submit just this body and keep its GPU work paced.
+            urgent: onGlass || foundryShipBetweenRounds || menuSliced,
+            ...(menuSliced ? { menuSliced: true } : {}),
             openingRequired: required,
             foundryFlightReserve: isFoundryReserve,
             debugBy: isFoundryReserve ? 'foundry-flight-reserve' : 'authored-prepare',
@@ -8022,7 +8029,9 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
       ? (root, touchOptions = {}) => {
           const required = openingRequired();
           const isActive = () => touch.isActive() && touchOptions.isActive?.() !== false;
-          const work = Promise.resolve(touch.call(root, { isActive, strict: required }))
+          const work = Promise.resolve(touch.call(root, {
+            isActive, strict: required, ...(isTitleReserve() ? { menuSliced: true } : {}),
+          }))
             .then((result) => {
               const poolBackedSkip = result?.skipped === true
                 && result?.excluded === true
@@ -8072,14 +8081,15 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
               nestedAdmissionOwner: nestedSnapshot,
             };
           };
-          const isFoundryReserve = foundryPreparationEntities.has(entity)
-            || foundryPreparationEntities.has(boundaryLiveEntity(boundary, entity));
+          const foundryFlightReserve = hasFoundryReserveOwner();
+          const menuSliced = st?.mode === 'menu' && foundryFlightReserve;
           return trackOpeningWork(residency.call(root, {
             isActive,
             ownerKey: isActive.ownerKey,
-            unSliced: admissionOptions.unSliced === true || onGlass,
+            unSliced: !menuSliced && (admissionOptions.unSliced === true || onGlass),
+            ...(menuSliced ? { menuSliced: true } : {}),
             openingRequired: required,
-            foundryFlightReserve: isFoundryReserve,
+            foundryFlightReserve,
             deferredFoundryColorBoundary: !required && admissionOptions.deferFoundryColor === true
               && foundryPreparationEntities.has(entity) && boundary?.visible === false ? boundary : undefined,
           }), required);
@@ -8097,10 +8107,12 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
           // wait for its maps and the first draw uploaded them (the owner's gold flash).
           if (renderer.__sfTextureAdmission === 'report') return true;
           if (!root || !rootTextureFault(root, renderer)) return true;
+          const menuSliced = isTitleReserve();
           const work = residency.call(root, {
             isActive: () => !!boundary && boundary.parent != null && (!entity || entity.alive !== false),
             ownerKey: {},
-            unSliced: true,
+            unSliced: !menuSliced,
+            ...(menuSliced ? { menuSliced: true } : {}),
             openingRequired: openingRequired(),
             foundryFlightReserve: foundryPreparationEntities.has(entity),
           });

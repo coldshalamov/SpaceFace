@@ -8873,7 +8873,8 @@ export function preparePipelineSubjectResidency(tracker, subject, admissionOptio
   return tracker.prepare(subject, {
     isActive,
     ownerKey,
-    unSliced: urgent === true,
+    unSliced: urgent === true && admissionOptions.menuSliced !== true,
+    ...(admissionOptions.menuSliced === true ? { menuSliced: true } : {}),
   });
 }
 
@@ -12853,7 +12854,7 @@ export const render = {
       return error;
     };
     const isOwnerInactiveTouchError = (error) => error && error.code === 'SF_EXACT_TARGET_OWNER_INACTIVE';
-    const submitExactSubjectTouch = (subject, isActive = null, urgent = false) => {
+    const submitExactSubjectTouch = (subject, isActive = null, urgent = false, menuSliced = false) => {
       const pace = makeGpuQueuePacer(renderer, { scheduleTask: postTaskAtBackgroundPriorityBounded });
       const submit = () => {
         if (isRetiredRigidOpaqueBatch(subject)
@@ -12865,11 +12866,13 @@ export const render = {
         try { return touchExactTargetSubject(subject); }
         finally { restore(); }
       };
-      const pending = retryPendingExactTouch(() => pace?.submit
+      const submitOffFrame = () => pace?.submit
         ? pace.submit(submit, { urgent: urgent === true, isActive: () => !isActive || isActive(subject) })
-        : Promise.resolve().then(submit), {
-        renderer, isActive: () => !isRetiredRigidOpaqueBatch(subject) && (!isActive || isActive(subject)),
-      });
+        : Promise.resolve().then(submit);
+      const pending = retryPendingExactTouch(
+        () => menuSliced ? admissionPaceYield().then(submitOffFrame) : submitOffFrame(),
+        { renderer, isActive: () => !isRetiredRigidOpaqueBatch(subject) && (!isActive || isActive(subject)) },
+      );
       return Promise.resolve(pending).then((result) => {
         // The serial queue can reject a stale owner before running submit. Convert its tagged
         // skip into the same cancellation used by the exact callback so awaited admission owners
@@ -13156,7 +13159,9 @@ export const render = {
       // A loading admission can outlive the flight handoff. Keep the live player in
       // its scene while linking; the staging batch below reparents roots until ready.
       const includesPlayer = batch.includes(this._meshes?.get(state.playerId));
-      if (includesPlayer || (state.mode === 'loading' && compileOptions?.openingRequired === true) || shouldSliceFlightAdmission({
+      const menuSliced = compileOptions?.menuSliced === true;
+      const requiredDuringLoad = state.mode === 'loading' && compileOptions?.openingRequired === true;
+      if (includesPlayer || menuSliced || requiredDuringLoad || shouldSliceFlightAdmission({
         mode: state.mode,
         firstPlayable: Number.isFinite(state.render && state.render.firstPlayableFrameAt),
         urgent: compileOptions && compileOptions.urgent === true,
@@ -13166,6 +13171,7 @@ export const render = {
         const sliced = batch.flatMap((root) => collectUniqueCompileSubjects(root, openingCompileIssueKey)
           .map((subject) => ({ subject, root })));
         return finish((async () => {
+          if (menuSliced) await admissionPaceYield();
           // Issue each drawable's compile paced across presents without awaiting its
           // readiness: renderer.compile() only STARTS the driver link, and pooling the
           // program wait into one per-link readiness batch collapses the link wall to
@@ -13220,6 +13226,7 @@ export const render = {
               },
               admissionPaceYield,
               {
+                ...(menuSliced ? { budgetMs: 2 } : {}),
                 // The last private-clock flight slicer: consult the shared wallet
                 // between compiles and debit the spend so the frame's other
                 // drains see it (serial-route paceQueue drains are real GL work).
@@ -13392,9 +13399,10 @@ export const render = {
       // unSliced is the on-glass deadline lane: while the frame's paced wallet
       // is fresh its uploads still land in this one turn (an invisible on-screen
       // object is worse than one bounded burst) — the ledger gate below bounds it.
-      const unSliced = admissionOptions && admissionOptions.unSliced === true;
+      const menuSliced = admissionOptions.menuSliced === true;
+      const unSliced = !menuSliced && admissionOptions.unSliced === true;
       const yieldSlice = createSlicedYield(async () => {
-        if (state.mode === 'flight' && Number.isFinite(state.render && state.render.firstPlayableFrameAt)) {
+        if (menuSliced || (state.mode === 'flight' && Number.isFinite(state.render && state.render.firstPlayableFrameAt))) {
           await admissionPaceYield();
         } else {
           await yieldToBrowser();
@@ -13410,7 +13418,7 @@ export const render = {
         shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
         debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
       });
-      return prepareStartupGpuResidency(renderer, subject, {
+      const prepare = () => prepareStartupGpuResidency(renderer, subject, {
         includeGeometry: true,
         // Late-admitted roots carry dormant pools (plume/RCS layers sit at count 0 until
         // thrust). Skipping them leaves the full-capacity instance buffers unuploaded, so the
@@ -13432,6 +13440,7 @@ export const render = {
         },
         onBlockingSlice: recordAuthoredAdmissionBlockingSlice,
       });
+      return menuSliced ? admissionPaceYield().then(prepare) : prepare();
     });
     this._gpuResidencyAdmissions = gpuResidencyAdmissions;
     state.render.isRequiredOpeningEntity = (entity) => state.mode === 'loading'
@@ -13677,8 +13686,9 @@ export const render = {
       // touch legs ride the urgent lane instead of parking behind ambient queue depth
       // or a superseded owner's still-running pass. Flight callers keep the ambient
       // tier explicit non-urgent lanes use for pacing.
-      const deadlineLane = urgent === true
-        || (state.mode !== 'flight' && admissionOptions && admissionOptions.explicit === true);
+      const menuSliced = admissionOptions.menuSliced === true;
+      const deadlineLane = !menuSliced && (urgent === true
+        || (state.mode !== 'flight' && admissionOptions && admissionOptions.explicit === true));
       if (admissionOptions && admissionOptions.joinOutstanding === true) {
         const existing = inFlightSubjectAdmissions.get(subject);
         if (existing && existing.size > 0) {
@@ -13848,7 +13858,9 @@ export const render = {
             // state — the same touch the opening plan runs — so any residual variant links here,
             // behind the pending latch, instead of inside a presented bloom frame.
             try {
-              const touchReceipt = await submitExactSubjectTouch(subject, admissionOptions.isActive, deadlineLane);
+              const touchReceipt = await submitExactSubjectTouch(
+                subject, admissionOptions.isActive, deadlineLane, menuSliced,
+              );
               if (touchReceipt?.skipped || touchReceipt?.incomplete || touchReceipt?.contextLost) {
                 exactTargetReady = false;
                 exactTouchFailure = touchReceipt;
@@ -14043,6 +14055,8 @@ export const render = {
         queueContextRecoveryExactTargetTouch(recovery, subject, admissionOptions);
         return { skipped: true, reason: 'context-recovery-queued' };
       }
+      const submitTouch = () => submitExactSubjectTouch(subject, admissionOptions.isActive,
+        false, admissionOptions.menuSliced === true);
       // The seam runs inside a paced admission leg, so the pending scan rides the
       // Steps twin — the sync collect paid an atomic O(roots×nodes) texture
       // traverse inside this publish seam. A cpu-detached package texture this
@@ -14084,7 +14098,7 @@ export const render = {
                   laneWarn(this, 'admissionTouch', '[render] exact-target compressed refill failed', error);
                 }
                 try {
-                  const result = await submitExactSubjectTouch(subject, admissionOptions.isActive);
+                  const result = await submitTouch();
                   if (state.mode === 'loading' && !result?.skipped && !result?.incomplete && !result?.contextLost) {
                     rememberOpeningPreparedLeaves(subject, new Set(result?.drawnLeafIds));
                   }
@@ -14109,7 +14123,7 @@ export const render = {
             laneWarn(this, 'admissionTouch', '[render] exact-target compressed refill failed', error);
           }
           try {
-            const result = await submitExactSubjectTouch(subject, admissionOptions.isActive);
+            const result = await submitTouch();
             if (state.mode === 'loading' && !result?.skipped && !result?.incomplete && !result?.contextLost) {
               rememberOpeningPreparedLeaves(subject, new Set(result?.drawnLeafIds));
             }
@@ -14172,6 +14186,7 @@ export const render = {
         isActive: options.isActive,
         ownerKey,
         unSliced: options.unSliced === true,
+        ...(options.menuSliced === true ? { menuSliced: true } : {}),
       });
     };
     state.render.pendingAuthoredGpuResidency = () => gpuResidencyAdmissions.pendingCount;

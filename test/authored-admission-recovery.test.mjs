@@ -10,14 +10,15 @@ import {
   boundaryLiveEntity,
   AUTHORED_ADMISSION_RETRY_BASE_DELAY_MS,
   AUTHORED_ADMISSION_RETRY_MAX,
+  createFoundryFlightPreparationEntity,
   isAdventureEntryGate,
   markAuthoredBoundaryForReadmission,
   promoteReadableAdmission,
   retryFailedAuthoredAdmission,
   residencyOptionsForBoundary,
 } from '../src/render/partsLibrary.js';
-import { createOpeningLoadingAdmission } from '../src/render/pipelineReadiness.js';
-import { assertCompleteAppearanceAdmission } from '../src/render/renderer.js';
+import { createOpeningLoadingAdmission, createPipelineAdmissionTracker } from '../src/render/pipelineReadiness.js';
+import { assertCompleteAppearanceAdmission, compilePipelineSubject } from '../src/render/renderer.js';
 import { shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 
 import { vfx } from '../src/render/vfx.js';
@@ -25,6 +26,73 @@ import { vfx } from '../src/render/vfx.js';
 function freshRuntime() {
   return { assets: new Map(), failures: new Map(), retiring: false };
 }
+
+test('title stock admits just its own body while ambient compilation waits for flight', async () => {
+  const previousWindow = globalThis.window;
+  const entity = { id: 1, type: 'ship', alive: true };
+  const stock = createFoundryFlightPreparationEntity(entity);
+  const authored = new THREE.Group();
+  const ambient = new THREE.Group();
+  const submissions = [];
+  const calls = [];
+  const state = { mode: 'menu', render: { renderer: {} } };
+  const tracker = createPipelineAdmissionTracker(async (subjects, options) => {
+    submissions.push({ subjects, options });
+    return { skipped: false };
+  }, { deferAutoFlush: () => state.mode === 'menu' });
+  const deferred = tracker.compile(ambient);
+  Object.assign(state.render, {
+    isRequiredOpeningEntity: () => state.mode === 'loading',
+    compileObjectPipelines: (subject, options) => {
+      calls.push({ leg: 'compile', ...options });
+      if (subject !== authored) return { skipped: false };
+      assert.equal(options.urgent, true);
+      return compilePipelineSubject(tracker, subject, options, options.urgent);
+    },
+    prepareAuthoredGpuResidency: (_subject, options) => {
+      calls.push({ leg: 'upload', ...options });
+      return { skipped: false };
+    },
+    touchSubjectExactTarget: (_subject, options) => {
+      calls.push({ leg: 'touch', ...options });
+      return { skipped: false };
+    },
+  });
+  globalThis.window = { SF: { state } };
+  try {
+    const reserve = residencyOptionsForBoundary(stock, new THREE.Group(), state.render.renderer);
+    await reserve.prepareAuthoredPipelines(authored);
+    await reserve.prepareAuthoredGpuResidency(authored, { unSliced: true });
+    await reserve.touchAuthoredExactTarget(authored);
+    assert.equal(submissions.length, 1);
+    assert.deepEqual(submissions[0].subjects, [authored]);
+    assert.equal(submissions[0].options.menuSliced, true);
+    assert.equal(tracker.queuedCount, 1);
+    assert.deepEqual(calls.map(({ leg, menuSliced }) => [leg, menuSliced]), [
+      ['compile', true], ['upload', true], ['touch', true],
+    ]);
+    assert.equal(calls[1].unSliced, false);
+
+    const other = residencyOptionsForBoundary(entity, new THREE.Group(), state.render.renderer);
+    await other.prepareAuthoredPipelines(new THREE.Group());
+    assert.equal(calls[3].urgent, false);
+    assert.equal(calls[3].menuSliced, undefined);
+
+    state.mode = 'loading';
+    await reserve.prepareAuthoredPipelines(new THREE.Group());
+    await reserve.touchAuthoredExactTarget(authored);
+    assert.equal(calls[4].openingRequired, true);
+    assert.equal(calls[4].menuSliced, undefined);
+    assert.equal(calls[5].strict, true);
+    assert.equal(calls[5].menuSliced, undefined);
+  } finally {
+    state.mode = 'loading';
+    await tracker.flushOneAfterPresent();
+    await deferred;
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
+});
 
 test('required loading admission tracks its timeout retry until the same owner is ready', async () => {
   const previousWindow = globalThis.window;
@@ -142,20 +210,24 @@ test('a loading gate admission takes readable priority from the packet that owns
     job.entity = gate;
     job.options.admissionVisible = false;
     assert.equal(promoteReadableAdmission(job), true, 'the same in-flight job may predate packet binding');
-    assert.equal(authoredUpgradePriority(job), 1.25, 'the queued gate grades before ordinary visible dressing');
+    assert.equal(job.options.admissionVisible, true);
+    const readablePriority = authoredUpgradePriority(job);
+
+    const routeJob = { ...job, options: { admissionEpoch: 3 } };
     actor.activity = null;
     state.nav = { autopilot: { active: true, target: { ...gate.pos } } };
-    assert.equal(authoredUpgradePriority(job), 1.25, 'an exact route target earns the arrival rank before first glass');
+    const arrivalPriority = authoredUpgradePriority(routeJob);
+    assert.equal(arrivalPriority, 1.25, 'an exact route target earns the arrival rank before first glass');
+    assert.ok(readablePriority < arrivalPriority, 'a promoted visible gate takes precedence over an off-glass arrival');
     state.nav.autopilot.target.x++;
-    assert.notEqual(authoredUpgradePriority(job), 1.25, 'a nearby point does not claim this gate');
+    assert.notEqual(authoredUpgradePriority(routeJob), 1.25, 'a nearby point does not claim this gate');
     state.nav.autopilot.target.x--;
-    job.options.admissionVisible = false;
     view.epoch++;
-    assert.equal(promoteReadableAdmission(job), false, 'an old boundary cannot borrow a new packet epoch');
-    assert.notEqual(authoredUpgradePriority(job), 1.25);
+    assert.equal(promoteReadableAdmission(routeJob), false, 'an old boundary cannot borrow a new packet epoch');
+    assert.notEqual(authoredUpgradePriority(routeJob), 1.25);
     boundary.userData.combatActorEpoch = view.epoch;
     actor.occupantGeneration++;
-    assert.equal(promoteReadableAdmission(job), false, 'a recycled id cannot borrow the new life');
+    assert.equal(promoteReadableAdmission(routeJob), false, 'a recycled id cannot borrow the new life');
   } finally {
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
