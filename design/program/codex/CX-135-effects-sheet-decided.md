@@ -11,7 +11,7 @@ tables (CX-115, CX-052, CX-134).
 | Hose stream | trail per tracer | 18 | 120 | every 3rd round | pale amber | none |
 | Light hit | cone sparks | 4 | 120 | 4-6 | hot white → amber | none |
 | Medium hit | sparks + plate dent decal | 6 | 200 (decal 4,000) | 8 | as above | none |
-| Heavy hit | sparks + deck surface wave + hit-stop on the target | 10; the wave grows to 30 | 300; the wave 400 | 12 | as above | 60 WU for 120 ms |
+| Heavy hit | sparks + deck surface wave + the impact punch on the target (CX-018) | 10; the wave grows to 30 | 300; the wave 400 | 12 | as above | 60 WU for 120 ms |
 | Kill, light hull | hull chunks + flash on the body | chunks 2-4; flash ≤ the hull radius | chunks 2,500 (cooling white-gold → ember); flash 60 | 6-10 chunks | white-gold | 90 WU for 150 ms |
 | Kill, heavy hull | the phased breakup + soot + chunks | per hull | 600 + debris 6,000 | 14-20 | white-gold | 140 WU for 250 ms |
 | Tumble smear (CX-013) | two trailing copies | the hull | 80 each | 2 | 30% and 15% opacity | none |

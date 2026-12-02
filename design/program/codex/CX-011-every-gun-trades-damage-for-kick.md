@@ -26,7 +26,7 @@ Law 2: hoses shred and do not push; cannons push and do not shred. Rocks take ki
    into enemies. A rock killing an enemy after a cannon hit counts as a **room kill** (CX-012), credited to the
    shooter. The kill-feed line comes from CX-056's voice; use its table entry `cue-kill`.
 4. **The kick reads.** A heavy-kick hit shows on the body hit: a directional spark cone and a 60-90 ms per-body
-   hit-stop on the *target only*. No screen shake (R10).
+   the impact punch on the *target only* (CX-018: flash, give and push; never a freeze). No screen shake (R10).
 
 ## Targets
 | Target | Measure |

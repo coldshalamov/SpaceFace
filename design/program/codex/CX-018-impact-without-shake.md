@@ -1,4 +1,4 @@
-# CX-018: Every hit lands on the thing hit: impact, hit-stop and damage that read with no screen shake
+# CX-018: Every hit lands on the thing hit: impact, punch and damage that read with no screen shake
 
 Chunk: B · Wave 3 · Owners: hit feedback in `src/render/vfx/**`, `src/combat/**` and the damage-number UI
 
@@ -14,7 +14,7 @@ impact is felt on the thing that was hit.
    momentum.
 3. **The heavy hit** (Thump, cue rock, ram):
    - the above;
-   - a **per-body hit-stop:** the target alone freezes for 60-90 ms in presentation; the sim does not stop;
+   - a **per-body impact punch, never a freeze** (the owner's #1 complaint, 2026-11-29, was bodies freezing while others move, then blipping): the struck panel flashes white-hot for 2 frames, the hull compresses about 3% along the hit direction and recovers in about 100 ms (settle), and the body visibly carries the push; presentation only, the sim is untouched;
    - a shock ring on the *deck surface* under the impact, as a decal that expands and fades. It sits on a surface, so
      it is not a ring around a ship;
    - the tumble (CX-013).
@@ -32,7 +32,7 @@ impact is felt on the thing that was hit.
 |---|---|
 | A static test proves the camera never moves from impacts: no camera offset from any hit event | `node --test test/no-screen-shake.test.mjs` |
 | Every gun family's hit is a visible change in ≤ 1 frame at the hit point (the frame diff ≥ X in the hit's 24 px box) | a frame-diff harness |
-| Hit-stop never pauses the sim: check:sim is unchanged by toggling it | sha256 |
+| The impact punch never touches the sim: check:sim is unchanged by toggling it, and no body's drawn pose holds still while it should move | sha256 |
 | Filmstrips: a light, a heavy and a kill | the frames |
 
 ## Don'ts

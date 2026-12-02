@@ -50,7 +50,7 @@ its build-map chunk.
 | 3 | [CX-013](design/program/codex/CX-013-the-tumble-and-the-tumbler-gun.md) | B | # CX-013: The tumble: knocked ships go end over end like TIE fighters, and the Tumbler gun makes it a build |
 | 3 | [CX-014](design/program/codex/CX-014-gravity-wells-black-holes-planets.md) | B/E | # CX-014: Gravity wells, black holes and planets are stage weapons you can see and use |
 | 3 | [CX-015](design/program/codex/CX-015-readable-at-any-density.md) | B/I | # CX-015: Readable at any density. Find your ship in half a second, read every hit in one frame |
-| 3 | [CX-018](design/program/codex/CX-018-impact-without-shake.md) | B | # CX-018: Every hit lands on the thing hit: impact, hit-stop and damage that read with no screen shake |
+| 3 | [CX-018](design/program/codex/CX-018-impact-without-shake.md) | B | # CX-018: Every hit lands on the thing hit: impact, punch and damage that read with no screen shake |
 | 3 | [CX-019](design/program/codex/CX-019-the-camera-never-loses-the-fight.md) | B | # CX-019: The camera never loses the fight, never shakes, and frames what matters |
 | 3 | [CX-020](design/program/codex/CX-020-thirty-composed-rounds.md) | C | # CX-020: Thirty composed rounds. Each round has a name, a cast, a twist and a moment, and a bot proves it |
 | 3 | [CX-021](design/program/codex/CX-021-six-bosses.md) | C | # CX-021: Six bosses that each teach a verb and die like a set piece |
@@ -735,7 +735,7 @@ restorable verbatim from git history (`build_map.md` §22.8, pre-consolidation):
 | F6 | Credit chips can be thrown | latch, swing, release changes chip speed; payout unchanged until collection |
 | F7 | A hot arrival spills the bay | dock above the threshold spills 1–2 pods; below it, none |
 | F8 | The search is a volume | the wanted search radius drawn as patrol lights; escaping it drops the tier |
-| F9 | A chain holds a beat | one extra hit-stop for a third body hit within the window, once per chain |
+| F9 | A chain holds a beat | one extra-strength impact punch (a brighter flash and a deeper thud, never a freeze) for a third body hit within the window, once per chain |
 | F10 | The three starters are jobs | three starter cards name their verb in words that match derived stats |
 | F11 | The winner flies off with the pod | an ignored raid's pod rides a real flee route; catching spills it |
 | F12 | The mining beam opens a pod | beam on a pod splits it into its commodity; beam on a rock still mines |
