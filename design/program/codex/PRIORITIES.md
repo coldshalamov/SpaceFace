@@ -15,6 +15,7 @@ items wait if a higher one is unfinished. Wave 1 tools come first because they m
 |---:|---|---|
 | 0 | CX-000 triage, CX-109 PR integration | a clean base; the owner's PR rule |
 | 1 | CX-007 bots, CX-006 gate, CX-080 scoreboard, CX-083 zero reds | everything else is measured by these |
+| 1.5 | **POLISH-PROGRAM P1-P8** (frame pacing, stability, motion, image quality, game feel, audio, UI, boot), then P9-P12 continuously | the owner: "not nearly as polished as a game on steam would be". Polish of the SAME game outranks every new feature |
 | 2 | CX-104 release discipline | no build may again ship from a dirty tree |
 | 3 | CX-003 sim ≤ 8 ms/tick (busy Adventure is over budget today) | the root of the jarring feel |
 | 4 | CX-004 nothing pops or vanishes | owner priority 2 |

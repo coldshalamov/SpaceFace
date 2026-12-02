@@ -19,6 +19,7 @@ question into the plan's `## Open questions` section for the lead. Never fill th
 0e. **`PILLARS.md`**: the five pillars. When every rule is silent, serve these.
 0d. **`PRIORITIES.md`**: if time runs short, the order that matters most (the owner's priorities).
 0c. **`DEFINITION-OF-DONE.md`**: the checklist every plan must pass before it is complete.
+0a. **`POLISH-PROGRAM.md`**: twelve polish workflows (the A-list technical craft), to run BEFORE new features.
 0b. **`TASTE-RULES.md`** (how to resolve ANY ambiguity without inventing) and **`COPY.md`** (every player-facing line,
    written by the lead; a plan naming `CX-xxx-*.md` copy means that section of COPY.md).
 1. `AGENTS.md`: the one rule ("make a good game") and the shared-checkout rules.
