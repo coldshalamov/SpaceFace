@@ -206,8 +206,7 @@ ${PF} .sf-play-ship__sheet .sfs__stat { border-bottom-color:rgb(255 255 255 / .1
 ${PF} .sf-play-ship__sheet .sfs__name { color:rgb(255 255 255 / .62); font-size:12px; }
 ${PF} .sf-play-ship__sheet .sfs__num { color:#ffffff; font-family:var(--dp-face-read, "Instrument Sans", sans-serif);
   font-weight:600; font-variant-numeric:tabular-nums; }
-${PF} .sf-play-ship__sheet .sfs__num.is-word { font-size:12px; letter-spacing:.08em; text-transform:uppercase;
-  color:rgb(255 255 255 / .6); }
+${PF} .sf-play-ship__sheet .sfs__num.is-even { color:var(--dp-ink-mute, #B0AEA6); }
 ${PF} .sf-play-ship__sheet .sfs__pip { height:5px; border-radius:1.5px; background:var(--dp-fin-well-bg); box-shadow:var(--dp-fin-well); }
 ${PF} .sf-play-ship__sheet .sfs__pip.is-lit { background:var(--dp-fin-lit), rgb(255 253 248); box-shadow:0 0 0 1px rgb(255 255 255 / .18); }
 ${PF} .sf-play-ship__sheet .sfs__meaning { display:none; }

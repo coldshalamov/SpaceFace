@@ -3,7 +3,7 @@
 // hulls into near-identical rows. These tests pin the promises the screen makes:
 //   * every bar still reads the raw `tenths` shipStats.js derived — no second calculator;
 //   * each trait gets the offered set's own 2–9 band: its lowest draws 2 and highest draws 9,
-//     and a trait the trio is close on draws level instead of inventing a winner;
+//     and a trait the trio is close on draws the same rating without inventing a winner;
 //   * a higher raw reading never draws a lower bar, and a flat set draws level bars;
 //   * the caption and the starter's strength/weakness line are printed under the bars;
 //   * both doors carry the same trio, role word and strength line from NEW_GAME_STARTERS.
@@ -116,7 +116,7 @@ test('a trait the offered ships are close on draws level instead of inventing a 
 test('the rendered sheet prints the comparison caption and the strength line under the bars', () => {
   const sheet = ADVENTURE_SHEETS[0];
   // SHIP-TRIAD-1 made every Adventure trait distinct across the trio, so a fully level trait
-  // no longer occurs on the shipped set. Build the flat case explicitly to keep the "level"
+  // no longer occurs on the shipped set. Build the flat case explicitly to keep the tied
   // rendering under test: the same three hulls with one shared Muscle reading.
   const flatSheets = ADVENTURE_SHEETS.map((entry) => ({
     ...entry,
@@ -138,8 +138,21 @@ test('the rendered sheet prints the comparison caption and the strength line und
   assert.ok(level, 'a shared trait draws level');
   assert.match(html, new RegExp(`data-sfs-stat="${level.id}"[^>]*data-sfs-level="1"`),
     `${level.id} is marked level`);
-  assert.match(html, new RegExp(`data-sfs-stat="${level.id}"[^>]*>[\\s\\S]*?<span class="sfs__num is-word">level</span>`),
-    `${level.id} says level, not a fake number or a minus sign`);
+  assert.match(html, new RegExp(`data-sfs-stat="${level.id}"[^>]*>[\\s\\S]*?<span class="sfs__num is-even">${level.value}</span>`),
+    `${level.id} prints its shared comparison rating`);
+});
+
+test('the Swarm launch panel shows and explains the actual tied Power number', () => {
+  const roster = swarmDoorComparisonSheets();
+  const chosen = roster[0];
+  const power = shipSheetComparedWith(chosen, roster).stats.find((stat) => stat.id === 'power');
+  assert.equal(power.level, true, 'default Swarm starters share a Power rating');
+  const html = shipSheetHtml(chosen, { compact: true, comparison: roster });
+  const row = html.match(/<li[^>]*data-sfs-stat="power"[^>]*>.*?<\/li>/s)?.[0] || '';
+  const rating = `Power ${power.value} of 10. The offered hulls share this rating.`;
+  assert.ok(row.includes(`<span class="sfs__num is-even">${power.value}</span>`));
+  assert.ok(row.includes(`title="${rating}"`));
+  assert.ok(row.includes(`aria-label="${rating} `));
 });
 
 test('both doors read the role word and the strength line from the one starter list', () => {

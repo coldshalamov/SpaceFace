@@ -126,19 +126,19 @@ export function shipSheetHtml(sheet, opts = {}) {
     const deltaCls = delta && delta.tone !== 'same' ? ` is-${delta.tone}` : '';
     const deltaAria = deltaText ? ` Now ${tenthsWord(delta.afterTenths)} of 10, ${signedTenths(delta.delta)}.` : '';
     const level = stat.level === true;
-    const label = level
-      ? `${stat.label} level with the other two. ${stat.meaning}${deltaAria}`
-      : `${stat.label} ${stat.value} of 10.${scaleAria} ${stat.meaning}${deltaAria}`;
+    const rating = `${stat.label} ${stat.value} of 10.`;
+    const explanation = level ? ' The offered hulls share this rating.' : scaleAria;
+    const label = `${rating}${explanation} ${stat.meaning}${deltaAria}`;
     return (
       // Compact sheets are readings: no meaning panel and no fake button role. A full sheet keeps
       // one honest focusable list item per stat; its aria-label carries the meaning and delta.
       `<li class="sfs__stat" data-sfs-stat="${escapeHtml(stat.id)}" ` +
         `data-sfs-stat-meaning="${escapeHtml(stat.meaning)}" ` +
-        (level ? 'data-sfs-level="1" ' : '') +
+        (level ? `data-sfs-level="1" title="${escapeHtml(rating + explanation)}" ` : '') +
         (compact ? '' : 'tabindex="0" ') +
         `aria-label="${escapeHtml(label)}">` +
         `<span class="sfs__name">${escapeHtml(stat.label)}</span>` +
-        `<span class="sfs__val"><span class="sfs__num${level ? ' is-word' : ''}">${level ? 'level' : stat.value}</span>` +
+        `<span class="sfs__val"><span class="sfs__num${level ? ' is-even' : ''}">${stat.value}</span>` +
           `${deltaText ? `<i class="sfs__delta${deltaCls}">${escapeHtml(deltaText)}</i>` : ''}</span>` +
         pipRow(stat, delta) +
       `</li>`

@@ -24,7 +24,7 @@ export const SHIP_SHEET_CSS = `
 .sfs__name { font-size: 12px; letter-spacing: .06em; color: var(--dp-ink-dim, #B7B4A6); text-transform: uppercase; }
 .sfs__val { display: inline-flex; align-items: baseline; gap: 6px; }
 .sfs__num { font-family: var(--dp-face-num, monospace); font-size: 17px; line-height: 1; color: var(--dp-ink, #E8E2D4); }
-.sfs__num.is-word { font-family: var(--dp-face-read, inherit); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--dp-ink-mute, #B0AEA6); }
+.sfs__num.is-even { color: var(--dp-ink-mute, #B0AEA6); }
 .sfs__delta { font-family: var(--dp-face-num, monospace); font-size: 12px; font-style: normal; letter-spacing: 0; }
 .sfs__delta.is-gain { color: var(--dp-good, #7FE7A6); }
 .sfs__delta.is-loss { color: var(--dp-danger, #FF5038); }
