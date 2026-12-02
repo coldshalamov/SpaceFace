@@ -97,9 +97,11 @@ export function verifiedPreviewForBundle(preview, digest = preview?.buildDigest)
 
 export function promotablePreview(preview) {
   const verified = verifiedPreviewForBundle(preview);
-  return verified && typeof verified.sourceCommit === 'string' && COMMIT_ID.test(verified.sourceCommit)
-    && typeof verified.vercelConfigDigest === 'string' && SHA256.test(verified.vercelConfigDigest)
-    ? verified : null;
+  if (!verified || typeof verified.sourceCommit !== 'string' || !COMMIT_ID.test(verified.sourceCommit)
+    || typeof verified.vercelConfigDigest !== 'string' || !SHA256.test(verified.vercelConfigDigest)) return null;
+  const url = new URL(verified.url);
+  return /^[a-z0-9][a-z0-9-]*\.vercel\.app$/i.test(url.hostname) && !url.username && !url.password
+    && !url.port && url.pathname === '/' && !url.search && !url.hash ? verified : null;
 }
 
 export function candidatePreviewReceiptPath(projectRoot, sourceCommit) {
@@ -147,6 +149,30 @@ export async function readVerifiedCandidate(projectRoot, folder) {
   if (createHash('sha256').update(policy).digest('hex') !== vercelConfigDigest
     || !isDeepStrictEqual(config, JSON.parse(policy))) throw new Error(`Candidate Vercel policy changed: ${root}`);
   return { webRoot, sourceCommit, buildDigest, vercelConfigDigest, rules };
+}
+
+export async function readPromotionPreview(projectRoot = ROOT) {
+  const root = resolve(projectRoot);
+  const latestPath = join(root, 'build', 'web-preview.json');
+  await assertReleasePathSafe({ root, path: latestPath, label: 'latest preview receipt' });
+  const preview = promotablePreview(JSON.parse(readFileSync(latestPath, 'utf8')));
+  if (!preview) throw new Error('the recorded preview lacks verified candidate provenance; preview a release candidate first');
+
+  const historyPath = candidatePreviewReceiptPath(root, preview.sourceCommit);
+  await assertReleasePathSafe({ root, path: historyPath, label: 'candidate preview history' });
+  const history = promotablePreview(JSON.parse(readFileSync(historyPath, 'utf8')));
+  if (!history || history.url !== preview.url || history.sourceCommit !== preview.sourceCommit
+    || history.buildDigest !== preview.buildDigest || history.vercelConfigDigest !== preview.vercelConfigDigest) {
+    throw new Error('the latest preview does not match its candidate preview history');
+  }
+
+  const candidate = await readVerifiedCandidate(root, `build/rc-${preview.sourceCommit.slice(0, 12)}`);
+  if (candidate.sourceCommit !== preview.sourceCommit || candidate.buildDigest !== preview.buildDigest
+    || candidate.vercelConfigDigest !== preview.vercelConfigDigest) {
+    throw new Error('the verified candidate does not match the preview revision, bytes and policy');
+  }
+  await assertBundleBytes(candidate.webRoot, preview.buildDigest);
+  return preview;
 }
 
 export function webReleaseVerificationSteps({
@@ -221,10 +247,8 @@ async function deployPreview(candidate) {
   else console.log('[deploy] legacy diagnostic preview has unknown source provenance and cannot be promoted');
 }
 
-function promoteProduction() {
-  if (!existsSync(PREVIEW_RECEIPT)) throw new Error('no verified preview recorded — run --preview first');
-  const preview = promotablePreview(JSON.parse(readFileSync(PREVIEW_RECEIPT, 'utf8')));
-  if (!preview) throw new Error('the recorded preview lacks verified candidate provenance; preview a release candidate first');
+async function promoteProduction() {
+  const preview = await readPromotionPreview();
   console.log(`\n[deploy] promoting the verified preview to production: ${preview.url}`);
   run('vercel', ['promote', preview.url, '--yes'], { capture: false });
   const receipt = { ...preview, promotedAt: new Date().toISOString() };
@@ -287,7 +311,7 @@ async function main() {
     const candidate = candidatePath ? await readVerifiedCandidate(ROOT, candidatePath) : null;
     if (!candidate && mode !== 'prod') await assertReleasePathSafe({ root: ROOT, path: WEB, label: 'web bundle' });
     if (mode === 'preview') await deployPreview(candidate);
-    else if (mode === 'prod') promoteProduction();
+    else if (mode === 'prod') await promoteProduction();
     else await snapshot(candidate);
   } finally {
     await lock.release();
