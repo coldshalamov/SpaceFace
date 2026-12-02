@@ -427,7 +427,9 @@ export function injectCrucibleResultsLayouts(doc = globalThis.document) {
 // and the quiet keys; the death dial stands at the right as the still of the blow. Archivo for the
 // title and the numerals only; Instrument Sans for every word; Spline Sans Mono in the key cap.
 const RUN_OVER_STYLE_ID = 'sf-run-over-style';
-const RO = 'html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover';
+const RUN_OVER_SCREEN = 'body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover';
+const RO = `html ${RUN_OVER_SCREEN}`;
+const PHONE_RO = `html[data-sf-mobile="1"][data-sf-phone="1"] ${RUN_OVER_SCREEN}`;
 export const RUN_OVER_CSS = `
 ${RO} { display:block !important; padding:0 !important; margin:0 !important; overflow:hidden !important;
   background:linear-gradient(90deg, rgb(9 9 10 / .95) 0%, rgb(9 9 10 / .9) 44%, rgb(9 9 10 / .62) 100%) !important;
@@ -544,6 +546,11 @@ ${RO} > .sf-runover__dial { position:absolute; top:32px; bottom:32px; right:clam
   ${RO} .sf-runover__again { flex-basis:100%; }
   ${RO} .sf-runover__quiet { flex:1 1 0; padding:0 12px; }
   ${RO} > .sf-runover__dial { display:none; }
+}
+@media (orientation:landscape) and (max-height:600px) {
+  /* Keep the first-tap action in view while the report scrolls in its original reading order. */
+  ${PHONE_RO} .sf-runover__foot { position:sticky; bottom:0; z-index:1; flex-shrink:0;
+    padding:8px; background:rgb(12 12 13); border-top:1px solid rgb(255 255 255 / .14); }
 }
 @media (prefers-reduced-motion:reduce) {
   ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build) { transition:none; }

@@ -137,6 +137,7 @@ const HELIOS_STATION_NAME = WORST_CASE
   : 'Helios Station';
 if (PHONE) {
   document.documentElement.dataset.sfMobile = '1';
+  document.documentElement.dataset.sfPhone = Math.min(window.innerWidth, window.innerHeight) <= 600 ? '1' : '0';
   await loadCssSidecar(document, { id: 'sf-mobile-style', path: MOBILE_CSS_PATH,
     fallback: async () => (await import('../src/systems/mobile/mobileCssSource.js')).MOBILE_CSS });
 }
