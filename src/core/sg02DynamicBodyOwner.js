@@ -3266,7 +3266,6 @@ export class Sg02DynamicBodyOwner {
   // would hold a stretched pair in place while its velocity stays.
   _repairSolverPoseJump(rec, e) {
     if (!rec.body || typeof rec.body.translation !== 'function') return;
-    if (this.attachments && this.attachments.size > 0 && this._endpointOfStepJoint(rec)) return;
     const post = rec.postStep;
     const pose = (post && post.p && post.pDirty !== true && rec._postStepReadTick === this.tick)
       ? post.p : rec.body.translation();
@@ -3276,6 +3275,8 @@ export class Sg02DynamicBodyOwner {
     const jx = Number.isFinite(px) ? px - e.x : SANE_MAX_SOLVER_POSE_JUMP * 2;
     const jz = Number.isFinite(pz) ? pz - e.z : SANE_MAX_SOLVER_POSE_JUMP * 2;
     if (jx * jx + jz * jz <= SANE_MAX_SOLVER_POSE_JUMP * SANE_MAX_SOLVER_POSE_JUMP) return;
+    // A normal pose needs no repair or joint lookup, even while a Line is active.
+    if (this.attachments && this.attachments.size > 0 && this._endpointOfStepJoint(rec)) return;
     _vecWriteScratch.x = e.x;
     _vecWriteScratch.y = 0;
     _vecWriteScratch.z = e.z;
