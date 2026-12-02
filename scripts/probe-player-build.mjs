@@ -176,7 +176,7 @@ function readFlightState() {
     if (entity !== player && entity.alive
       && (entity.type === 'ship' || entity.type === 'asteroid' || entity.type === 'station')) bodies++;
   }
-  return { speed, time: state?.simTime ?? null, bodies,
+  return { speed, time: state?.simTime ?? null, wallAtMs: performance.now(), bodies,
     player: player?.alive && player.hullMax > 0 && Number.isFinite(player.pos?.x) && Number.isFinite(player.pos?.z)
       ? { x: player.pos.x, z: player.pos.z, speed: Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0) } : null };
 }
@@ -268,10 +268,12 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
     const move = before.player && after.player
       ? Math.hypot(after.player.x - before.player.x, after.player.z - before.player.z) : null;
     const simSeconds = start.time !== null && before.time !== null ? before.time - start.time : null;
+    const wallSeconds = (before.wallAtMs - start.wallAtMs) / 1000;
+    const pace = simSeconds !== null && wallSeconds > 0 ? simSeconds / wallSeconds : null;
     record(`${door}_WORLD`, Boolean(before.player) && before.bodies > 0,
       `player=${Boolean(before.player)}, bodies=${before.bodies}`);
-    record(`${door}_SIM`, simSeconds !== null && simSeconds >= (routeOnly ? 15 : 1),
-      `advanced ${simSeconds?.toFixed(2) ?? 'unknown'} sim seconds in ${wait / 1000} wall seconds`);
+    record(`${door}_SIM`, pace !== null && pace >= (routeOnly ? 0.75 : 1 / 3),
+      `advanced ${simSeconds?.toFixed(2) ?? 'unknown'} sim seconds in ${wallSeconds.toFixed(2)} wall seconds (${pace?.toFixed(3) ?? 'unknown'}×)`);
     record(`${door}_THRUST`, move !== null && move > 1 && after.player.speed > before.player.speed + 0.5,
       `moved ${move?.toFixed(2) ?? 'unknown'}, speed ${before.player?.speed.toFixed(1)} → ${after.player?.speed.toFixed(1)}`);
   } else {
