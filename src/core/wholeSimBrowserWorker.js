@@ -728,6 +728,7 @@ const { host, tick, init, finalize, shutdown, drainStorageOps, hasPendingDurable
 let chain = Promise.resolve();
 let rehearsed = false;
 let sabEnv = null;
+let directiveDecodeFailed = false;
 
 // One reply path. In a shared realm every per-frame record for main (clock replies, outcome
 // batches, input receipts, epoch announcements, errors) rides the reply ring, which the
@@ -2642,6 +2643,7 @@ async function primeCombatPictureOpening(token) {
 // One directive, one dispatch — shared by the pre-arm message path and the
 // post-arm ring park loop. Returns true only for 'shutdown'.
 async function dispatchDirective(msg) {
+  if (directiveDecodeFailed) return true;
   try {
     if (msg.kind === 'init') {
       // Simulation publishes authored source strings; locale selection belongs to the main
@@ -2835,6 +2837,7 @@ async function sabParkLoop() {
 export { localMergeReply, localMaterializePack, localAckReplyAction, localDurableCount, postTickLikeReply, publishLocalReply };
 
 self.onmessage = (event) => {
+  if (directiveDecodeFailed) return;
   const msg = event && event.data;
   if (!msg || typeof msg !== 'object') return;
   if (msg.kind === 'attachCombatPicture') {
@@ -2949,6 +2952,22 @@ self.onmessage = (event) => {
   }
   releaseLocalClockAckOnReceipt(msg);
   chain = chain.then(() => dispatchDirective(msg));
+};
+
+self.onmessageerror = () => {
+  if (directiveDecodeFailed) return;
+  directiveDecodeFailed = true;
+  localClock.active = false;
+  localClock.stopped = true;
+  cancelLocalClockWake();
+  localDisarmStaleAckWatchdog();
+  // A lost directive has no sequence to acknowledge. Tell main on the same channel
+  // that carries boot and ready, even if the reply ring has not been armed.
+  try {
+    self.postMessage({ kind: 'error', message: 'sim worker directive deserialization failed' });
+  } finally {
+    self.close();
+  }
 };
 
 self.postMessage({ kind: 'boot', workerDataPresent: false });
