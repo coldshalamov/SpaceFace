@@ -83,3 +83,13 @@ Read their receipts (`.devshots/codex/CX-GROUND-*.RECEIPT.md`, `CX-CONSISTENCY-1
 - `scripts/fleet/lead/freeze.sh` is the show freeze: stop the lanes by verified pid, clean-export HEAD, build, run
   deploy-web's verify and a private preview, snapshot, and run the captures. Its fixed start time (16:20) and paths are
   examples; edit them before using.
+
+## Ready-made grunt packets (launch these on DeepSeek on day one; you review)
+`design/program/fleet/packets/DATA-*.md` hold one packet per decided sheet. Each enters that sheet's tables into the
+game's data, with tests:
+- **Parallel-safe (UI and data only):** `DATA-COPY`, `DATA-NAMES`, `DATA-TOWNS`.
+- **One at a time (they may move the sim golden):** `DATA-ROUNDS`, `DATA-GUNS`, `DATA-HULLS`, `DATA-TREE`,
+  `DATA-POWERS`, `DATA-ECONOMY`.
+
+Example: `printf 'DATA-COPY 240\nDATA-NAMES 240\nDATA-TOWNS 240\n' >> .devshots/fleet/queues/ds-pool.txt`, then the sim
+ones one by one as each lands.
