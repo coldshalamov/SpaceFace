@@ -437,7 +437,11 @@ test('paced Continue selects the oldest autosave only while the nearer copies st
     storage.setItem('sf.recovery.auto', '{backup-damaged');
     storage.setItem('sf.recovery.index', oldestRaw);
     const restored = [];
-    save._restore = data => { restored.push(data.meta.playtimeS); save._restoreSequence++; };
+    save._restore = data => {
+      restored.push(data.meta.playtimeS);
+      save._restoreSequence++;
+      return { restored: true };
+    };
     save.listSlotsIndexCards();
     await save._slotIndexValidationInFlight?.promise;
     assert.equal(save.listSlotsIndexCards().auto.integrity, 'recovery');

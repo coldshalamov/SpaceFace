@@ -202,16 +202,57 @@ test('a restore superseded by a newer load promotes nothing and announces no rep
   } finally { t.restoreEnv(); }
 });
 
-test('a restore the owner reports without running promotes nothing', async () => {
+test('a restore the owner reports without running makes no recovery claim', async () => {
   const t = setup();
   try {
     // The stale-accept / deferral / queued answers: truthy, but no session ran.
     t.shell.save._restorePreparedEnvelopeAsync = async () => true;
     assert.equal(await t.shell.save.loadAsync('quick'), true);
     assert.equal(t.storage.getItem('sf.save.quick'), t.corruptRaw);
-    assert.equal(recoveredReceipts(t.shell)[0].payload.promoted, false);
+    assert.equal(t.shell.state.economy.marker, 'local-world');
+    assert.equal(recoveredReceipts(t.shell).length, 0);
+    assert.equal(t.shell.state.save.lastRecovery, undefined);
   } finally { t.restoreEnv(); }
 });
+
+for (const superseded of [false, true]) {
+  test(`a parked recovery ${superseded ? 'stays quiet when superseded' : 'reports only after it commits'}`,
+    { timeout: 5000 }, async () => {
+      const t = setup();
+      const { save, state } = t.shell;
+      save._restoring = true;
+      const defer = save.deferRunTransition.bind(save);
+      let parked;
+      const waitForDeferral = new Promise(resolve => { parked = resolve; });
+      save.deferRunTransition = (callback, onSuperseded) => {
+        const deferred = defer(callback, onSuperseded);
+        if (deferred) parked();
+        return deferred;
+      };
+      try {
+        const load = save.loadAsync('quick');
+        await waitForDeferral;
+        assert.equal(state.economy.marker, 'local-world');
+        assert.equal(recoveredReceipts(t.shell).length, 0);
+        assert.equal(t.storage.getItem('sf.save.quick'), t.corruptRaw);
+
+        if (superseded) defer(() => {});
+        else {
+          save._restoring = false;
+          await save._takePendingRunTransition()();
+        }
+        assert.equal(await load, true, 'a superseded load still reports the route was handled');
+        assert.equal(t.shell.events.some(event => event.name === 'save:error'), false);
+        assert.equal(state.economy.marker, superseded ? 'local-world' : 'older-recovery');
+        assert.equal(t.storage.getItem('sf.save.quick'), superseded ? t.corruptRaw : t.recoveryRaw);
+        assert.equal(recoveredReceipts(t.shell).length, superseded ? 0 : 1);
+      } finally {
+        save._restoring = false;
+        save._takePendingRunTransition();
+        t.restoreEnv();
+      }
+    });
+}
 
 test('the synchronous Continue lane applies the same guard', () => {
   const t = setup();

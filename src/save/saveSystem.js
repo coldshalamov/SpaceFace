@@ -6236,21 +6236,21 @@ export const save = {
       if (this.bus && this.bus.emit) {
         this.bus.emit('save:envelopePrepared', { slot, data: backup.data });
       }
-      // A restore that commits bumps _restoreSequence exactly once, so exactly one bump proves
-      // this recovery landed and no later load began. A truthy return alone does not: a stale
-      // accept, a deferral and a queued restore all answer true without restoring anything.
+      // A queued load reports whether the route was handled. Recovery copy promotion and its
+      // receipt instead wait for the winning candidate to finish its own restore.
       const restoreSeqBefore = this._restoreSequence;
+      let deferredSuperseded = false;
       const restored = await this._restorePreparedEnvelopeAsync(backup, slot, Object.assign(
-        { emitError: false, recovered: true },
+        { emitError: false, recovered: true, requireCommit: true,
+          onDeferredSuperseded: () => { deferredSuperseded = true; } },
         skippedNewer ? { skippedNewer } : null,
         { acceptSeq, acceptEpoch, rollbackSnapshot, rollbackSnapshotError }));
       if (restored) {
         // A newer load took over this one: its world, not the recovered copy, is what the
         // player is in, so there is nothing to promote and no repair to announce.
         if (acceptEpoch !== this._runEpoch || acceptSeq !== restoreSeqBefore
-          || this._restoreSequence > restoreSeqBefore + 1) return true;
-        const promoted = this._restoreSequence === restoreSeqBefore + 1
-          && this._promoteRecoveryCopy(slot, backup, backupRaw, selectedPrimaryRaw, recoveryKey, nearerRaw);
+          || this._restoreSequence !== restoreSeqBefore + 1) return true;
+        const promoted = this._promoteRecoveryCopy(slot, backup, backupRaw, selectedPrimaryRaw, recoveryKey, nearerRaw);
         this._publishRecovery({
           slot,
           source: 'previous_generation',
@@ -6261,6 +6261,7 @@ export const save = {
         });
         return true;
       }
+      if (deferredSuperseded) return true;
     }
     if (this._restoreRequestStale(request)) return true;
     this.bus.emit('save:error', Object.assign(
@@ -6938,7 +6939,10 @@ export const save = {
           if (complete) complete(false);
           return { restored: false, slot, error: true };
         }
-      }, complete ? () => complete(false) : null);
+      }, complete ? () => {
+        options.onDeferredSuperseded?.();
+        complete(false);
+      } : null);
       // Slot requests report that the route was handled. Import's UI success means
       // committed: wait for the winning queued restore, or settle false if replaced.
       return pending || true;
