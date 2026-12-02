@@ -16,7 +16,7 @@ import { activeFoundryHall } from './foundryHallRuntime.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { spaceLevelRoute } from '../data/swarmSpaceLevels.js';
 import { foundryHallRoute } from '../data/foundryHall.js';
-import { foundryCapitalSeat, foundryGateHold } from './foundryGate.js';
+import { foundryCapitalSeat, foundryGateHold, foundryPressApproachPoint } from './foundryGate.js';
 import { shapeLevelTransitRequest } from '../ai/levelTransit.js';
 import { kilnbackDecision } from '../ai/kilnback.js';
 import { palletJackDecision } from '../ai/palletJack.js';
@@ -434,9 +434,11 @@ export function createTacticalAISystem({
   };
   // The live run's closed level, if it has one: a pursuer whose straight line to its goal runs
   // into a partition steers for the gap that makes the shortest path (pure geometry, no RNG).
-  function levelRoute(fromX, fromZ, toX, toZ, out) {
+  function levelRoute(fromX, fromZ, toX, toZ, out, actor, searching) {
     const live = ctxRef && ctxRef.state;
     if (!live) return false;
+    if (actor && live.run?.wave === 4 && foundryPressApproachPoint(live, actor, out)) return true;
+    if (searching) return false;
     const space = activeSwarmSpaceLevel(live);
     if (space) return spaceLevelRoute(space, fromX, fromZ, toX, toZ, out);
     const hall = activeFoundryHall(live);

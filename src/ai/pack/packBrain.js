@@ -675,8 +675,8 @@ export class PackBrain {
       speed = cruise * clamp(hl / 140, 0.05, 0.75);
       aim = true;
       routed = true;
-    } else if (typeof ctx.levelRoute === 'function' && !searching
-      && ctx.levelRoute(ex, ez, px, pz, this.routePoint)) {
+    } else if (typeof ctx.levelRoute === 'function'
+      && ctx.levelRoute(ex, ez, px, pz, this.routePoint, e, searching)) {
       const rx = this.routePoint.x - ex; const rz = this.routePoint.z - ez;
       const rl = Math.sqrt(rx * rx + rz * rz) || 1;
       clearMap(interest);

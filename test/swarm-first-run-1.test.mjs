@@ -215,15 +215,27 @@ test('the clear line speaks the word the tally speaks: Round', () => {
 // ------------------------------------------------------- item 4: briefs true to the room ----
 
 import { swarmCourseFor } from '../src/data/swarmCourse.js';
+import { swarmCastFor } from '../src/data/swarmCourseCast.js';
 import { swarmSlamSub } from '../src/ui/swarmJuiceHud.js';
+import { FOUNDRY_START_PRESS_ID } from '../src/data/foundryHall.js';
+import { SWARM_MIN_ARRIVAL_WU } from '../src/data/swarmMode.js';
+import { foundryPressApproachPoint } from '../src/systems/foundryGate.js';
+import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { makeBudgetApi } from '../src/systems/spawnBudget.js';
+import { survivalWave } from '../src/systems/survivalWave.js';
 
-test('round 4 owns a room-true brief: the lane only where lanes run', () => {
-  // The Foundry and Tethys run freight; both keep the authored lane line.
-  for (const arenaId of ['helios_core', 'tethys_hub']) {
-    const row = swarmCourseFor(4, arenaId);
-    assert.equal(row.twist, 'The lane kills for you. Stand clear.', `${arenaId} keeps the lane line`);
-    assert.equal(row.question, 'Mind the gap. It bites both ways.', `${arenaId} keeps the question`);
-  }
+test('round 4 teaches the Foundry press and keeps the freight lesson at Tethys', () => {
+  const foundry = swarmCourseFor(4, 'helios_core');
+  assert.equal(foundry.twist, 'The press kills for you. Mind the gap.');
+  assert.equal(foundry.question, 'Mind the gap. It bites both ways.');
+  const foundryCast = swarmCastFor(4, 'helios_core');
+  const tethysCast = swarmCastFor(4, 'tethys_hub');
+  assert.equal(foundryCast.answer, 'Shove the pack into the press');
+  assert.equal(tethysCast.answer, 'Shove the pack under the freight');
+  assert.deepEqual(foundryCast.packages, tethysCast.packages);
+  const tethys = swarmCourseFor(4, 'tethys_hub');
+  assert.equal(tethys.twist, 'The lane kills for you. Stand clear.');
+  assert.equal(tethys.question, foundry.question);
   // Every other arena has no lane: the brief must not name one.
   for (const arenaId of ['lagrange_crucible', 'cinder_sluice', 'cryo_drift', 'storm_lattice', 'asteroid_mill', 'the_hive']) {
     const row = swarmCourseFor(4, arenaId);
@@ -236,6 +248,95 @@ test('round 4 owns a room-true brief: the lane only where lanes run', () => {
   for (const wave of [1, 2, 3, 5]) {
     assert.equal(swarmCourseFor(wave, 'the_hive').twist, swarmCourseFor(wave).twist,
       `round ${wave} is true everywhere already`);
+  }
+});
+
+test('Foundry round 4 seats both rivers at their partition doors and routes past the live press', () => {
+  const seed = 73311;
+  const state = createGameState(seed);
+  state.mode = 'flight';
+  state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed });
+  Object.assign(state.run, { phase: 'active', arenaId: 'helios_core', wave: 4 });
+  const pilot = { id: 'pilot', type: 'ship', alive: true, radius: 14, pos: { x: -1900, z: -2200 } };
+  state.playerId = pilot.id;
+  state.entities.set(pilot.id, pilot);
+  const hall = ensureFoundryHall(state);
+  const press = hall.presses.find((p) => p.id === FOUNDRY_START_PRESS_ID);
+  // Round four uses the already-installed hall after the pilot moves in the earlier rounds.
+  pilot.pos = { x: hall.start.x - 100, z: hall.start.z + 320 };
+
+  const bus = createBus();
+  const spawned = [];
+  const waves = Object.create(survivalWave);
+  waves.init({ state, bus, helpers: {
+    spawnBudget: makeBudgetApi(state),
+    spawnEntity(spec) {
+      const entity = { ...spec, id: String(state.nextEntityId++), alive: true };
+      state.entities.set(entity.id, entity);
+      state.entityList.push(entity);
+      if (entity.data?.runCohort === 'survival') spawned.push(entity);
+      return entity;
+    },
+  } });
+  let answer;
+  const batches = [];
+  bus.on('encounter:castAnnounced', (payload) => { answer = payload.answer; });
+  bus.on('run:waveMaterialized', ({ gateGroup, enemyId, admitted, tick }) => {
+    batches.push([tick, gateGroup, enemyId, admitted]);
+  });
+  const plan = planWave({ seed, arenaId: 'helios_core', wave: 4, mode: 'swarm', playerOrigin: pilot.pos });
+  try {
+    bus.emit('run:wavePlanned', { wave: 4, plan });
+    bus.emit('run:waveStarted', { wave: 4 });
+    assert.equal(answer, 'Shove the pack into the press');
+    assert.equal(spawned.length, 4);
+    for (let i = 0; i < 80; i++) {
+      state.tick += 1;
+      state.simTime += 1 / 60;
+      waves.update();
+    }
+    assert.equal(spawned.length, 10);
+    assert.deepEqual(batches, [
+      [0, 'diagonal_a', 'wasp_swarmer', 4],
+      [80, 'diagonal_a', 'choir_zealot', 1],
+      [80, 'diagonal_b', 'wasp_swarmer', 5],
+    ]);
+
+    const routes = swarmCastFor(4, 'helios_core').pressApproaches;
+    for (const [gate, side] of [['diagonal_a', -1], ['diagonal_b', 1]]) {
+      const door = hall.doors.find((d) => d.id === routes[gate].doorId);
+      const pack = spawned.filter((ship) => ship.data.swarmGateGroup === gate);
+      assert.equal(pack.length, 5);
+      for (const ship of pack) {
+        assert.equal(door.normal.x, -side);
+        assert.ok(Math.hypot(ship.pos.x - pilot.pos.x, ship.pos.z - pilot.pos.z) >= SWARM_MIN_ARRIVAL_WU);
+        assert.ok(Math.abs(ship.pos.x - door.pos.x) <= 220 && Math.abs(ship.pos.z - door.pos.z) < 80);
+        const next = {};
+        if (gate === 'diagonal_a' && ship === pack[0]) {
+          // Avoidance may steer around a wingmate and miss the centre of a turn.
+          ship.pos = { x: hall.at.x - 795, z: hall.at.z + 520 };
+          assert.equal(foundryPressApproachPoint(state, ship, next), true);
+          const secondTurn = { x: hall.at.x - 350, z: hall.at.z + 425 };
+          assert.deepEqual(next, secondTurn, 'a nearby hull with a clear next leg can take the turn');
+          ship.pos = { x: hall.at.x - 390, z: hall.at.z + 383 };
+          assert.equal(foundryPressApproachPoint(state, ship, next), true);
+          assert.deepEqual(next, secondTurn, 'a line through the gatehouse wall cannot cut the turn');
+          ship.pos = secondTurn;
+          assert.equal(foundryPressApproachPoint(state, ship, next), true);
+          ship.pos = { ...next };
+        } else {
+          for (let i = 0; i <= routes[gate].via.length; i++) {
+            assert.equal(foundryPressApproachPoint(state, ship, next), true, `${gate} leg ${i + 1}`);
+            ship.pos = { ...next };
+          }
+        }
+        assert.ok(Math.sign(next.x - press.pos.x) === side);
+        assert.ok(Math.hypot(next.x - press.pos.x, next.z - press.pos.z) + 16 <= 120);
+        assert.equal(foundryPressApproachPoint(state, ship, next), false, 'arrived ships return to normal pursuit');
+      }
+    }
+  } finally {
+    waves.destroy();
   }
 });
 

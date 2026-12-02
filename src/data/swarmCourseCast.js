@@ -59,6 +59,7 @@
 // only the MIX is authored.
 
 import { SURVIVAL_GATE_GROUPS } from './survivalWaves.js';
+import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
 import { swarmCharacterFor } from './swarmCharacter.js';
 import { composeEncounter } from '../systems/encounterComposer.js';
 
@@ -392,9 +393,27 @@ export const SWARM_COURSE_CAST = Object.freeze([
 
 const CAST_GATE_SET = new Set(SURVIVAL_GATE_GROUPS);
 
+const FOUNDRY_PRESS_CAST = Object.freeze({
+  ...SWARM_COURSE_CAST[3], answer: 'Shove the pack into the press',
+  pressApproaches: Object.freeze({
+    diagonal_a: Object.freeze({
+      doorId: 'door_pw_s_main',
+      // Follow the open floor around the west machine bay and the gatehouse wall.
+      via: Object.freeze([Object.freeze({ x: -820, z: 500 }), Object.freeze({ x: -350, z: 425 })]),
+      offset: Object.freeze({ x: -80, z: 12 }),
+    }),
+    diagonal_b: Object.freeze({
+      doorId: 'door_pe_s_wing', // Inward-facing side of the east partition.
+      via: Object.freeze([]),
+      offset: Object.freeze({ x: 100, z: -17 }),
+    }),
+  }),
+});
+
 /** The authored cast row for a course wave — literal rounds 1..30 only. */
-export function swarmCastFor(wave) {
+export function swarmCastFor(wave, arenaId = null) {
   const w = Number.isInteger(wave) ? wave : 0;
+  if (w === 4 && arenaId === FOUNDRY_ARENA_ID) return FOUNDRY_PRESS_CAST;
   return w >= 1 && w <= SWARM_COURSE_CAST.length ? SWARM_COURSE_CAST[w - 1] : null;
 }
 

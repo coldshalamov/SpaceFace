@@ -50,8 +50,10 @@
 // Ownership: read-only presentation. It never writes state.run and never emits a gameplay intent.
 
 import { SWARM_TEACHING_TTL_S, SWARM_TEACH_MECHANIC, SWARM_TEACH_MECHANIC_BY_ENEMY } from '../data/swarmTeaching.js';
+import { verbChip } from './controlPrompts.js';
 import { reducedMotion, settle } from './kit/motion.js';
 import { injectOrrery } from './orrery/tokens.js';
+import { FLIGHT_POWER_COPY, POWER_SLOT } from './powerRail.js';
 
 /** How long a teaching card stays on the glass. The token table owns the number (~6 s, owner demo). */
 export const SWARM_TEACHING_TTL_MS = SWARM_TEACHING_TTL_S * 1000;
@@ -419,7 +421,10 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     // of a voice line) so the three teachers can be sequenced at one door.
     unsubs.push(bus.on('swarm:teach', (p) => {
       if (!p || typeof p !== 'object') return;
-      offer(p);
+      if (p.power === 'shove') {
+        const copy = FLIGHT_POWER_COPY[POWER_SLOT.shove];
+        offer({ ...p, kicker: verbChip(state, 'shove', copy.name), line: copy.caption });
+      } else offer(p);
     }));
     // The Line is the mechanic the round brief and the first-sighting cards both teach — but only
     // a catch on a hull whose lesson IS the line counts: latching a rock or a crate proves nothing
@@ -450,7 +455,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       if (wave == null) return;
       const keep = `swarm:brief:${wave}`;
       for (const id of [...cards.keys()]) {
-        if (id.startsWith('swarm:brief:') && id !== keep) retireCard(id);
+        if (id.startsWith('swarm:brief:') && id !== keep && !id.startsWith(`${keep}:`)) retireCard(id);
       }
     }));
     unsubs.push(bus.on('run:started', clearGlass));

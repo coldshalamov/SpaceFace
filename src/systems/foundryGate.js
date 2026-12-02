@@ -9,7 +9,7 @@
 
 import {
   FOUNDRY_GATE_GRIND_S, FOUNDRY_GATE_LAMP_S, foundryGatehouseBay, foundryHallContains, foundryHallFieldSpot,
-  foundryHallOnFreightStrip, foundryHallOnPartition,
+  foundryHallOnFreightStrip, foundryHallOnPartition, FOUNDRY_START_PRESS_ID,
 } from '../data/foundryHall.js';
 import { capitalBossOrder } from '../ai/capitalBossOrders.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
@@ -97,6 +97,10 @@ const SEAT_RINGS = Object.freeze([FOUNDRY_CAPITAL_SEAT_WU, 340, 420]);
 const SEAT_ANGLES = 16;
 const CAPITAL_BOXES = new WeakMap();
 const CAPITAL_SOLIDS = new WeakMap();
+const PRESS_APPROACHES = new WeakMap();
+const PRESS_APPROACH_SECONDS = 24;
+const PRESS_APPROACH_ARRIVAL_WU = 16;
+const PRESS_APPROACH_TURN_WU = 60;
 const contactNormalScratch = { x: 0, z: 0 };
 const backoffScratch = { x: 0, z: 0 };
 
@@ -175,6 +179,56 @@ function segmentClearOfSolids(ax, az, bx, bz, radius, boxes) {
       b.x - b.hx - radius, b.x + b.hx + radius, b.z - b.hz - radius, b.z + b.hz + radius)) return false;
   }
   return true;
+}
+
+/** The Round 4 routes use hall-local legs and finish beside the installed press. */
+export function prepareFoundryPressApproach(state, route, hullRadius) {
+  const hall = activeFoundryHall(state);
+  const press = hall?.presses.find((row) => row.id === FOUNDRY_START_PRESS_ID);
+  if (!press) return null;
+  const points = route.via.map((p) => ({ x: hall.at.x + p.x, z: hall.at.z + p.z }));
+  points.push({ x: press.pos.x + route.offset.x, z: press.pos.z + route.offset.z });
+  const radius = hullRadius + 8;
+  const boxes = hallSolidBoxes(hall);
+  const clear = (from, to) => segmentClearOfSolids(from.x, from.z, to.x, to.z, radius, boxes);
+  for (let i = 0; i < points.length; i++) {
+    const point = points[i];
+    if (onMachine(boxes, point.x, point.z, radius) || (i > 0 && !clear(points[i - 1], point))) return null;
+  }
+  return { hall, points, clear };
+}
+
+export function startFoundryPressApproach(state, entity, approach) {
+  if (!entity) return;
+  PRESS_APPROACHES.set(entity, {
+    ...approach, step: 0, until: state.simTime + PRESS_APPROACH_SECONDS,
+  });
+}
+
+/** Gives the existing pack route a destination until the ingress leg reaches the press. */
+export function foundryPressApproachPoint(state, entity, out) {
+  const approach = PRESS_APPROACHES.get(entity);
+  if (!approach) return false;
+  if (state.run?.phase !== 'active' || state.simTime >= approach.until || activeFoundryHall(state) !== approach.hall) {
+    PRESS_APPROACHES.delete(entity);
+    return false;
+  }
+  while (approach.step < approach.points.length) {
+    const point = approach.points[approach.step];
+    const onward = approach.points[approach.step + 1];
+    const distance = Math.hypot(point.x - entity.pos.x, point.z - entity.pos.z);
+    const reached = onward
+      ? distance <= PRESS_APPROACH_TURN_WU && approach.clear(entity.pos, onward)
+      : distance <= PRESS_APPROACH_ARRIVAL_WU;
+    if (!reached) {
+      out.x = point.x;
+      out.z = point.z;
+      return true;
+    }
+    approach.step += 1;
+  }
+  PRESS_APPROACHES.delete(entity);
+  return false;
 }
 
 /** Outward contact normal of the nearest hall solid the hull touches, or null in free space. */

@@ -14,6 +14,7 @@
 import { mulberry32 } from '../core/rng.js';
 import { findSwarmArrival } from './swarmSafety.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
+import { prepareFoundryPressApproach, startFoundryPressApproach } from './foundryGate.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { findClearSpawnPoint } from './spawnClearance.js';
 import { makeEnemySpawnSpec } from './enemySpawnSpec.js';
@@ -368,6 +369,7 @@ export function materializeWaveBatch(ctx, request) {
         spec.vel = { x: Number.isFinite(pinned.vx) ? pinned.vx : 0, z: Number.isFinite(pinned.vz) ? pinned.vz : 0 };
       }
       if (feel) applySwarmFeelSpec(spec, req.enemyId, feel);
+      let pressApproach = null;
       if (req.swarm === true && !pinned) {
         const player = ctx.state?.entities?.get?.(ctx.state?.playerId);
         // The one reserve for Iron Maw's first warning must admit an ordinary line.
@@ -380,9 +382,23 @@ export function materializeWaveBatch(ctx, request) {
             ...contextualAttachmentWorlds(player, lineTarget, candidate) });
         } : null;
         // `ingress`: in the Foundry's closed hall the pack is seated at that side's blast door.
-        const open = findSwarmArrival(ctx.state, pos, Number.isFinite(spec.radius) ? spec.radius : 10,
-          { anchor, velocity: spec.vel, reserved, clusterCenter: clumped ? { x: clumpX, z: clumpZ } : null,
-            clusterRadius: SWARM_CLUMP_RADIUS_WU, require, ingress: true, gate: ingressGroup });
+        const radius = Number.isFinite(spec.radius) ? spec.radius : 10;
+        const seatOptions = { anchor, velocity: spec.vel, reserved,
+          clusterCenter: clumped ? { x: clumpX, z: clumpZ } : null,
+          clusterRadius: SWARM_CLUMP_RADIUS_WU, require, ingress: true, gate: ingressGroup };
+        const route = req.foundryPressRoute;
+        let open = null;
+        if (route && !fortifiedIngress) {
+          const approach = prepareFoundryPressApproach(ctx.state, route, radius);
+          if (approach) {
+            open = findSwarmArrival(ctx.state, pos, radius, {
+              ...seatOptions, foundryDoorId: route.doorId,
+              require: (seat) => approach.clear(seat, approach.points[0]) && (!require || require(seat)),
+            });
+            if (open) pressApproach = approach;
+          }
+        }
+        open ??= findSwarmArrival(ctx.state, pos, radius, seatOptions);
         // E4: the blocked-arrival search may legally settle closer than the materialisation
         // line (its own floor is hull-clearance, not the screen). A slot that cannot offer a
         // spot outside the line defers — the batch retries next window, it does not pop in.
@@ -506,6 +522,7 @@ export function materializeWaveBatch(ctx, request) {
         }
         continue;
       }
+      if (pressApproach) startFoundryPressApproach(ctx.state, ctx.state.entities?.get(id), pressApproach);
       if (fortifiedIngress && !ingressPose) ingressPose = { ...spec.data.swarmIngressPose };
       // E4: the group's true entry point, for the gate flare and the arrival receipt —
       // the clump centre when the pack is throw-shaped, else the first hull's own spot.

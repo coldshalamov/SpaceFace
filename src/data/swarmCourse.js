@@ -26,6 +26,8 @@
 // theatrical, loves damage). Names pass the doc-12 name test: a stranger shown the clip
 // matches it to its name.
 
+import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
+
 function courseRound(round, name, twist, twistId, question = null) {
   return Object.freeze({ round, name, twist, twistId, question });
 }
@@ -101,6 +103,10 @@ export const SWARM_COURSE_NO_LANE_FIXES = Object.freeze({
   }),
 });
 
+const FOUNDRY_PRESS_ROUND = Object.freeze({
+  ...SWARM_COURSE[3], twist: 'The press kills for you. Mind the gap.',
+});
+
 /**
  * The authored row for a course wave — literal rounds 1..30 only. The open ladder past
  * the win recombines names rather than replaying them, so it answers null here.
@@ -112,6 +118,7 @@ export const SWARM_COURSE_NO_LANE_FIXES = Object.freeze({
 export function swarmCourseFor(wave, arenaId = null) {
   const w = Number.isInteger(wave) ? wave : 0;
   if (!(w >= 1 && w <= SWARM_COURSE.length)) return null;
+  if (w === 4 && arenaId === FOUNDRY_ARENA_ID) return FOUNDRY_PRESS_ROUND;
   const base = SWARM_COURSE[w - 1];
   if (typeof arenaId !== 'string' || SWARM_COURSE_LANE_ARENAS.includes(arenaId)) return base;
   const fix = SWARM_COURSE_NO_LANE_FIXES[w];

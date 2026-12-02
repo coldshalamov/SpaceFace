@@ -258,10 +258,12 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
     const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat);
     if (seat) return seat;
   }
-  const doors = r >= FOUNDRY_CAPITAL_ARRIVAL_RADIUS && pilot
-    ? hall.doors.slice().sort((a, b) => Math.hypot(a.pos.x - pilot.x, a.pos.z - pilot.z)
-      - Math.hypot(b.pos.x - pilot.x, b.pos.z - pilot.z))
-    : rankFoundryDoors(hall, from, proposed);
+  const doors = options.foundryDoorId
+    ? hall.doors.filter((door) => door.id === options.foundryDoorId)
+    : (r >= FOUNDRY_CAPITAL_ARRIVAL_RADIUS && pilot
+      ? hall.doors.slice().sort((a, b) => Math.hypot(a.pos.x - pilot.x, a.pos.z - pilot.z)
+        - Math.hypot(b.pos.x - pilot.x, b.pos.z - pilot.z))
+      : rankFoundryDoors(hall, from, proposed));
   for (const door of doors) {
     const mouthX = door.pos.x + door.normal.x * (r + 10);
     const mouthZ = door.pos.z + door.normal.z * (r + 10);

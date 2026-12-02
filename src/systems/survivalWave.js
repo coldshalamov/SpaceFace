@@ -483,7 +483,7 @@ export const survivalWave = {
     this._reinforceIndex = 0;
     // R19: a composed round names its cast before contact — the round card and the minimap read
     // this one receipt (the jobs of each arriving group, the cast in plain words, the answer).
-    const castRow = this._swarm ? swarmCastFor(wave) : null;
+    const castRow = this._swarm ? swarmCastFor(wave, this._swarm.circuit ? null : run.arenaId) : null;
     if (castRow && castRow.plan) {
       this._emit('encounter:castAnnounced', {
         wave,
@@ -1092,6 +1092,8 @@ export const survivalWave = {
     if (!plan) return;
     const run = liveSurvivalRun(this.state);
     const seed = run && Number.isInteger(run.seed) ? run.seed : 1;
+    const pressCast = this._wave === 4 && this._swarm && !this._swarm.circuit
+      ? swarmCastFor(this._wave, run?.arenaId) : null;
     const gauntletFinale = !this._swarm && run?.ruleset === 'scored'
       && this._wave === WAVE_30_SYSTEM_EVENT.wave && plan.systemEvent?.id === WAVE_30_SYSTEM_EVENT.id;
     // The swarm always materializes at swarmLevel 1 so scaleCombatant cannot inflate hull.
@@ -1185,6 +1187,9 @@ export const survivalWave = {
       const wardenPair = this._swarm && !this._swarm.circuit && this._wave === 26
         && entry.staged === true && entry.enemyId === 'warden_escort'
         && Number.isInteger(entry.packageIndex) ? entry.packageIndex : null;
+      const authored = pressCast?.packages[entry.packageIndex];
+      const foundryPressRoute = authored && authored.enemyId === entry.enemyId
+        ? pressCast.pressApproaches?.[entry.gateGroup] : null;
       const receipt = materializeWaveBatch(this.ctx, {
         ownerId,
         enemyId: entry.enemyId,
@@ -1199,6 +1204,7 @@ export const survivalWave = {
         role: entry.role,
         swarm: !!this._swarm,
         wardenPair,
+        foundryPressRoute,
         requireClearMassline: !!maw && !maw.mawSupplyTell && !maw.bossKilled && !maw.terminal,
         champion: entry.champion === true,
         distance: Number.isFinite(entry.distance) ? entry.distance : this._spawnDistance,
