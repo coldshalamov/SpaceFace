@@ -17456,8 +17456,11 @@ export const render = {
                   restore();
                 }
               },
-              touchMany: (subjects) => touchExactTargetSubjects(subjects, settleDrawableSession),
-              touchBatchSize: state.mode === 'loading' ? 4 : 1,
+              touchMany: (subjects) => touchExactTargetSubjects(subjects, settleDrawableSession,
+                { scissorForWarmup: true }),
+              // The covered late-color sweep already admits 24 subjects per exact-target draw.
+              // Use the same bound here to keep the live material set out of the first frame.
+              touchBatchSize: state.mode === 'loading' ? 24 : 1,
               // Loading shell: issues and touches share a frame until ~8 ms of work, as the cook's touches
               // do. A frame-plus-flush yield after each one spent 26 frames on the 14 stragglers found on
               // the owner's laptop. The jump shell keeps one item per frame.
