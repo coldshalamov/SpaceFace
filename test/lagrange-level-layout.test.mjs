@@ -322,10 +322,24 @@ test('the 2.5x slingshot reading requires tangential motion in the inclusive 350
   }
 });
 
+function readApproachChevron(batch, index, arm, length) {
+  batch.getMatrixAt(index, arm);
+  near(Math.hypot(arm.elements[0], arm.elements[1], arm.elements[2]), length, 'first chevron arm length');
+  const tip = new Vector3(0.5, 0, 0).applyMatrix4(arm);
+  const heading = new Vector3(1, 0, 0).transformDirection(arm);
+  batch.getMatrixAt(index + 1, arm);
+  near(Math.hypot(arm.elements[0], arm.elements[1], arm.elements[2]), length, 'second chevron arm length');
+  assert.ok(tip.distanceTo(new Vector3(0.5, 0, 0).applyMatrix4(arm)) < 1e-4);
+  heading.add(new Vector3(1, 0, 0).transformDirection(arm)).normalize();
+  return { tip, heading };
+}
+
 function assertApproachChevrons(stage) {
   const batch = stage.root.getObjectByName('space-arena-buoy-pips');
   const first = stage.diagnostics().buoys;
-  assert.equal(batch.count - first, 20, 'five two-arm chevrons per wing share the perimeter draw');
+  const westArms = 20;
+  const coveArms = 8;
+  assert.equal(batch.count - first, westArms + coveArms, 'both routes share the perimeter draw');
   const level = spaceLevelFor(ARENA);
   const gate = level.gates.find(value => value.id === 'crucible-gate-west');
   const arm = new Matrix4();
@@ -334,14 +348,10 @@ function assertApproachChevrons(stage) {
     const headings = [];
     for (let i = 0; i < 5; i++) {
       const index = first + (side < 0 ? 0 : 10) + i * 2;
-      batch.getMatrixAt(index, arm);
-      const tip = new Vector3(0.5, 0, 0).applyMatrix4(arm);
-      const heading = new Vector3(1, 0, 0).transformDirection(arm);
-      batch.getMatrixAt(index + 1, arm);
-      assert.ok(tip.distanceTo(new Vector3(0.5, 0, 0).applyMatrix4(arm)) < 1e-4);
+      const { tip, heading } = readApproachChevron(batch, index, arm, 24);
       assert.ok(tip.z * side > 0, 'each chevron stays on its gate flank');
       tips.push(tip);
-      headings.push(heading.add(new Vector3(1, 0, 0).transformDirection(arm)).normalize());
+      headings.push(heading);
     }
     let from = gate.pos;
     for (let i = 0; i < tips.length; i++) {
@@ -363,7 +373,43 @@ function assertApproachChevrons(stage) {
     assert.ok(skim.inBand);
     near(skim.radialSpeed, 0, 'the final marker points along the tangent to the core');
   }
+
+  const cove = level.debrisPockets.find(pocket => pocket.id === 'crucible-cove-south');
+  const coveApproach = [];
+  for (let offset = 0; offset < coveArms; offset += 2) {
+    coveApproach.push(readApproachChevron(batch, first + westArms + offset, arm, 9));
+  }
+  const firstTip = coveApproach[0].tip;
+  assert.ok(Math.hypot(firstTip.x - level.start.x, firstTip.z - level.start.z) < 90,
+    'the first chevron is near the opening ship');
+  assert.ok(firstTip.x - level.start.x > 35 && firstTip.z - level.start.z > 35,
+    'the first chevron sits off the centre sightlines');
+  let from = level.start;
+  for (const [index, { tip, heading }] of coveApproach.entries()) {
+    const remaining = Math.hypot(tip.x - cove.x, tip.z - cove.z);
+    assert.ok(remaining < Math.hypot(from.x - cove.x, from.z - cove.z));
+    assert.ok(remaining > cove.radius + 30, 'the trail stops clear of the boulder seats');
+    const next = coveApproach[index + 1]?.tip || cove;
+    const nextHeading = new Vector3(next.x - tip.x, 0, next.z - tip.z).normalize();
+    assert.ok(heading.dot(nextHeading) > 0.999, 'the marker points toward the next leg or the cove');
+    const dir = { x: tip.x - from.x, z: tip.z - from.z };
+    const halfLength = Math.hypot(dir.x, dir.z) / 2;
+    for (const hull of level.solids) {
+      assert.equal(runwayOverlapsSolid({ pos: from, dir }, hull, halfLength, 0, 60), false,
+        `the ore approach stays at least 60 WU clear of ${hull.id}`);
+    }
+    from = tip;
+  }
 }
+
+test('Lagrange launch-to-cove chevrons share the west trail batch and clear the authored hulls', () => {
+  const stage = createLagrangeSet(new Group());
+  try {
+    assertApproachChevrons(stage);
+  } finally {
+    stage.dispose();
+  }
+});
 
 test('the shared stage mounts the shelf, vortex, gate approaches and four stationary lights', async () => {
   const scene = new Group();
@@ -405,7 +451,6 @@ test('the shared stage mounts the shelf, vortex, gate approaches and four statio
     }
     assert.equal(stage.root.getObjectByName('space-arena-thermal-plume'), undefined);
     assert.equal(stage.diagnostics().gates, 4);
-    assertApproachChevrons(stage);
     assert.ok(loaded.some((file) => file.endsWith('place_gate_jump_ring.glb')));
     assert.ok(loaded.some((file) => file.endsWith('place_interdiction_buoy.glb')));
     assert.equal(lights.length, 4);

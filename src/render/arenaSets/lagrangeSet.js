@@ -14,21 +14,31 @@ import { createSpaceStageSet } from './spaceStageSet.js';
 const WEST_APPROACH = [
   [-2012, 96], [-1900, 310], [-1600, 370], [-1320, 370], [-1050, 370],
 ];
-const approachChevrons = [-1, 1].flatMap(side => WEST_APPROACH.map(([x, z], i) => {
+const westApproachChevrons = [-1, 1].flatMap(side => WEST_APPROACH.map(([x, z], i) => {
   const [fromX, fromZ] = i + 1 < WEST_APPROACH.length ? WEST_APPROACH[i] : WEST_APPROACH[i - 1];
   const [toX, toZ] = WEST_APPROACH[Math.min(i + 1, WEST_APPROACH.length - 1)];
   return { x, z: side * z, yaw: Math.atan2(-side * (toZ - fromZ), toX - fromX) };
 }));
 
+// Keep the first marker off the launch sightline. The trail ends outside the ore pocket.
+const SOUTH_COVE_APPROACH = [
+  [126, 267], [157, 313], [187, 416], [170, 563],
+];
+
 export function createLagrangeSet(scene, opts = {}) {
   const level = spaceLevelFor('lagrange_crucible', { x: 0, z: 0 });
+  const southCove = level.debrisPockets.find(pocket => pocket.id === 'crucible-cove-south');
+  const coveChevrons = southCove ? SOUTH_COVE_APPROACH.map(([x, z], i) => {
+    const [nextX, nextZ] = SOUTH_COVE_APPROACH[i + 1] || [southCove.x, southCove.z];
+    return { x, z, yaw: Math.atan2(z - nextZ, nextX - x), lengthWu: 9 };
+  }) : [];
   return createSpaceStageSet(scene, 'lagrange_crucible', {
     ...level,
     seed: 1,
     planet: { ...level.planet, planetType: 'scorched' },
     vortex: { ...level.vortex, shardTiers: 3, accentHex: 0x6ad4ff },
     plume: null,
-  }, { ...opts, approachChevrons });
+  }, { ...opts, approachChevrons: [...westApproachChevrons, ...coveChevrons] });
 }
 
 export function createLagrangePrecompileNodes() {

@@ -261,6 +261,24 @@ test('the live stage graph mounts the ice planet, amber plume and cathedral guid
     });
     assert.deepEqual(guides, [[900, 34, -1822.5], [900, 34, -1657.5],
       [1500, 34, -1822.5], [1500, 34, -1657.5]], 'both pairs flank the translated east–west opening');
+    const buoys = stage.root.getObjectByName('space-arena-buoy-pips');
+    assert.equal(buoys.count, 32, 'six shelter chevrons share the perimeter draw');
+    const anchoredLevel = spaceLevelFor(ARENA, stage.center);
+    const shelterNames = ['liner', 'cathedral', 'reactor'];
+    for (let i = 0; i < shelterNames.length; i++) {
+      const island = worldPoint(CRYO_ISLANDS[shelterNames[i]], stage.center);
+      for (let side = 0; side < 2; side++) {
+        const arm = 20 + i * 4 + side * 2;
+        buoys.getMatrixAt(arm, matrix);
+        const tip = buoys.localToWorld(new THREE.Vector3(0.5, 0, 0).applyMatrix4(matrix));
+        const tail = buoys.localToWorld(new THREE.Vector3(-0.5, 0, 0).applyMatrix4(matrix));
+        assert.equal(anchoredLevel.zoneAt(tip.x, tip.z), 'insulated');
+        assert.ok(Math.hypot(tip.x - island.x, tip.z - island.z) < Math.hypot(tail.x - island.x, tail.z - island.z),
+          'the lights point out of cold space and into full steering');
+        assert.ok(anchoredLevel.solids.every(solid => hullDistance(tip, solid) > 24),
+          'the lights lead through a free approach');
+      }
+    }
     stage.root.traverse((node) => {
       if (node.geometry) {
         assert.ok(!['RingGeometry', 'TorusGeometry'].includes(node.geometry.type));

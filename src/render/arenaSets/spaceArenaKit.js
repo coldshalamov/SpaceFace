@@ -352,7 +352,7 @@ export function mountThermalPlume(ctx, opts = {}) {
  * `opts.gates`: [{ pos, dir, id }] — authored GLBs are mounted when `ctx.loadAuthored` exists;
  * otherwise a composed industrial lintel (two posts + crossbeam) stands in, never a flat ring.
  * `opts.markedCorridor` is an authored passage with two endpoints; `opts.approachChevrons`
- * are optional stage-local tips `{ x, z, yaw }` pointing along their rotated local +X.
+ * are optional stage-local tips `{ x, z, yaw, lengthWu }` pointing along their rotated local +X.
  */
 export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
   const gates = Array.isArray(opts.gates) ? opts.gates : [];
@@ -439,11 +439,12 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
   }
   const pipRows = buoyPoints.map((point) => [point.x, 34, point.z, 7, 7, 7, accentHex]);
   for (const tip of opts.approachChevrons || []) {
+    const length = tip.lengthWu ?? 24;
     for (const side of [-1, 1]) {
       const yaw = tip.yaw + side * Math.PI / 5;
       // The forward ends meet at the supplied tip. Both arms stay in the buoy instance batch.
-      pipRows.push([tip.x - Math.cos(yaw) * 12, 34, tip.z + Math.sin(yaw) * 12,
-        24, 5, 4, accentHex, yaw]);
+      pipRows.push([tip.x - Math.cos(yaw) * length / 2, 34, tip.z + Math.sin(yaw) * length / 2,
+        length, length * 5 / 24, length / 6, accentHex, yaw]);
     }
   }
   if (pipRows.length) {
