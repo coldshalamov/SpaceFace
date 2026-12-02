@@ -37,6 +37,7 @@ import {
   shouldDrawTableVfx,
   tableLookAtDelta,
   tableInstanceFarCullWu,
+  frameScaleAt,
   tableNpcTrailTier,
   TABLE_TRAIL_TIER,
   TABLE_LOOT_MAGNET_CAP_WU,
@@ -50,6 +51,8 @@ import {
   tableTravelSpeed,
   tableVfxDrawWuFromState,
 } from '../src/render/tabletopPolicy.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { FOUNDRY_FLOOR_TOP_Y } from '../src/data/foundryHall.js';
 import {
   isEntityAuthoredUpgradeRelevant,
   isEntityRenderRelevant,
@@ -58,6 +61,34 @@ import {
   authoredUpgradePriority,
   shouldAutoTriggerAuthoredUpgrade,
 } from '../src/render/partsLibrary.js';
+
+test('frame scale measures a 100 WU Foundry floor line through the player at the actual viewport', () => {
+  const viewport = { width: 1280, height: 720 };
+  const pos = { x: 0, y: 2, z: 0 };
+  const state = {
+    playerId: 1,
+    entities: new Map([[1, { id: 1, pos }]]),
+    run: { arenaId: FOUNDRY_ARENA_ID },
+    camera: { displayedZoom: 235, tilt: 60, focusX: 0, focusZ: 0 },
+  };
+  const focal720 = 360 / Math.tan(25 * Math.PI / 180);
+  const fallbackDepth = 235 - FOUNDRY_FLOOR_TOP_Y * Math.sin(Math.PI / 3);
+  assert.ok(Math.abs(frameScaleAt(state, viewport) - focal720 * 100 / fallbackDepth) < 1e-8);
+
+  pos.x = 100_025;
+  pos.z = -200_040;
+  state.world = { frameOrigin: { x: 800_000, z: 600_000 } };
+  Object.assign(state.camera, {
+    frameOriginX: 100_000, frameOriginZ: -200_000,
+    eyeX: 25, eyeY: 300, eyeZ: -40,
+    quatX: -Math.SQRT1_2, quatY: 0, quatZ: 0, quatW: Math.SQRT1_2,
+    displayFov: 50,
+  });
+  const poseScale720 = focal720 * 100 / (300 - FOUNDRY_FLOOR_TOP_Y);
+  assert.ok(Math.abs(frameScaleAt(state, viewport) - poseScale720) < 1e-8);
+  assert.ok(Math.abs(frameScaleAt(state, { width: 640, height: 360 }) - poseScale720 / 2) < 1e-8);
+  assert.equal(frameScaleAt(state, { width: 0, height: 0 }), null);
+});
 
 test('default glass is a table, not a thousand-unit fake-visible box', () => {
   const glass = glassHalfExtents(144, 50, 16 / 9, 60);

@@ -21,6 +21,7 @@ import {
   VL_EXCEPTIONAL_SPEED_RATIO_MAX,
 } from './velocityLanguage.js';
 import { BOOST_LAG_FRACTION } from '../presentation/flightOverheadMath.js';
+import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 
 // The shared chase-framing derivation below was lifted verbatim out of camera.js
@@ -1849,27 +1850,21 @@ function projectDisplayedPose(framing, pos, out) {
   );
 }
 
-export function tableWorldToScreen(state, viewport, pos, out) {
-  if (!pos || !Number.isFinite(Number(pos.x)) || !Number.isFinite(Number(pos.z))) {
-    return writeGlassProjection(out, 0, 0, false, false);
-  }
-  const framing = tableChaseFraming(state, viewport, _laneFraming);
-  // A complete transported pose answers with the real perspective transform —
-  // the only honest answer for the racing stern rig and blended/director
-  // frames the top-down derivation cannot describe.
-  if (framing.poseReady) return projectDisplayedPose(framing, pos, out);
+function projectChasePlane(framing, pos, out, y = 0) {
   const dx = (Number(pos.x) || 0) - framing.focusX;
   const dz = (Number(pos.z) || 0) - framing.focusZ;
   const tilt = framing.tiltDeg * Math.PI / 180;
+  const sinTilt = Math.sin(tilt);
+  const cosTilt = Math.cos(tilt);
   const tanHalf = Math.tan((framing.fov * Math.PI / 180) * 0.5);
-  const depth = framing.distance + Math.cos(tilt) * dz;
+  const depth = framing.distance + cosTilt * dz - sinTilt * y;
   // Behind the camera the perspective divide mirrors x/y — report `behind` like
   // the real helper so consumers reading raw signs land on the right edge.
   if (!(depth > 0) || !(tanHalf > 0)) {
     return writeGlassProjection(out, 0, 0, false, depth <= 0);
   }
   const ndcX = (-dx / depth) / (tanHalf * framing.aspect);
-  const ndcY = (Math.sin(tilt) * dz / depth) / tanHalf;
+  const ndcY = ((sinTilt * dz + cosTilt * y) / depth) / tanHalf;
   const onScreen = Math.abs(ndcX) <= 1 && Math.abs(ndcY) <= 1;
   return writeGlassProjection(
     out,
@@ -1880,6 +1875,43 @@ export function tableWorldToScreen(state, viewport, pos, out) {
     ndcX,
     ndcY,
   );
+}
+
+export function tableWorldToScreen(state, viewport, pos, out) {
+  if (!pos || !Number.isFinite(Number(pos.x)) || !Number.isFinite(Number(pos.z))) {
+    return writeGlassProjection(out, 0, 0, false, false);
+  }
+  const framing = tableChaseFraming(state, viewport, _laneFraming);
+  // A complete transported pose answers with the real perspective transform —
+  // the only honest answer for the racing stern rig and blended/director
+  // frames the top-down derivation cannot describe.
+  return framing.poseReady
+    ? projectDisplayedPose(framing, pos, out)
+    : projectChasePlane(framing, pos, out);
+}
+
+const FRAME_SCALE_LINE_WU = 100;
+const _scalePoint = { x: 0, y: 0, z: 0 };
+const _scaleLeft = {};
+const _scaleRight = {};
+
+/** Pixels covered by a 100 WU line along the floor through the player's X/Z. */
+export function frameScaleAt(state, viewport) {
+  const pos = state?.entities?.get?.(state.playerId)?.pos;
+  if (!Number.isFinite(pos?.x) || !Number.isFinite(pos.z)) return null;
+  const framing = tableChaseFraming(state, viewport, _laneFraming);
+  if (!(framing.width > 0 && framing.height > 0)) return null;
+
+  const project = framing.poseReady ? projectDisplayedPose : projectChasePlane;
+  _scalePoint.y = arenaFloorLawFor(state.run?.arenaId)?.floorTopY ?? 0;
+  _scalePoint.z = pos.z;
+  _scalePoint.x = pos.x - FRAME_SCALE_LINE_WU / 2;
+  project(framing, _scalePoint, _scaleLeft, _scalePoint.y);
+  _scalePoint.x += FRAME_SCALE_LINE_WU;
+  project(framing, _scalePoint, _scaleRight, _scalePoint.y);
+  if (_scaleLeft.behind || _scaleRight.behind) return null;
+  const scale = Math.hypot(_scaleRight.x - _scaleLeft.x, _scaleRight.y - _scaleLeft.y);
+  return Number.isFinite(scale) && scale > 0 ? scale : null;
 }
 
 export function submitRunwayWu(speed = TABLE_REFERENCE_SPEED_WU) {
