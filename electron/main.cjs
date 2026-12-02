@@ -466,17 +466,27 @@ if (safeGraphics.safe) {
   });
 }
 
-// GPU hints (shell-only — must not change gameplay/renderer features).
-applyGpuHintSwitches(app.commandLine, safeGraphics);
-// ANGLE backend pin: Windows Chromium already selects d3d11 through its own heuristics, so
-// the pin only stops per-machine drift (field trials, driver changes) between hardware
-// runs. SPACEFACE_ANGLE_BACKEND overrides it on probe boxes ('default' leaves Chromium
-// unpinned); other platforms keep their platform backend untouched.
-const ANGLE_BACKEND_CHOICES = new Set(['d3d9', 'd3d11', 'd3d11on12', 'vulkan', 'gl', 'gles']);
-if (process.platform === 'win32') {
-  const requestedAngle = String(process.env.SPACEFACE_ANGLE_BACKEND || '').trim().toLowerCase();
-  if (requestedAngle !== 'default') {
-    app.commandLine.appendSwitch('use-angle', ANGLE_BACKEND_CHOICES.has(requestedAngle) ? requestedAngle : 'd3d11');
+// A Windows bugcheck interrupted an isolated Electron flight probe. Use Chromium's
+// software WebGL mode for disposable local functional checks. Hardware timing runs
+// deliberately opt in on a suitable host. The player launch keeps its own policy.
+const softwareEvidenceGraphics = process.platform === 'win32' && launchConfig.isolatedEvidence
+  && process.env.SPACEFACE_EVIDENCE_HARDWARE_GPU !== '1';
+if (softwareEvidenceGraphics) {
+  app.disableHardwareAcceleration();
+  app.commandLine.appendSwitch('use-gl', 'angle');
+  app.commandLine.appendSwitch('use-angle', 'swiftshader-webgl');
+  app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+  console.log('[electron] isolated evidence uses software WebGL');
+  receipt('evidence-graphics', { backend: 'swiftshader-webgl', hardware: false });
+} else {
+  applyGpuHintSwitches(app.commandLine, safeGraphics);
+  // Pin the backend on hardware runs to keep same-machine captures comparable.
+  const angleBackendChoices = new Set(['d3d9', 'd3d11', 'd3d11on12', 'vulkan', 'gl', 'gles']);
+  if (process.platform === 'win32') {
+    const requestedAngle = String(process.env.SPACEFACE_ANGLE_BACKEND || '').trim().toLowerCase();
+    if (requestedAngle !== 'default') {
+      app.commandLine.appendSwitch('use-angle', angleBackendChoices.has(requestedAngle) ? requestedAngle : 'd3d11');
+    }
   }
 }
 // V8 young-gen pacing: the flight loop holds near-zero steady-state allocation, so

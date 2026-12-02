@@ -78,6 +78,7 @@ function seedReport(reportsDir, name, { event, writtenAt, schema = 'spaceface.cr
 async function loadShell({
   isolatedEvidence = false,
   argv,
+  env = {},
   listenError = null,
   probe = 'spaceface',
   loadFailures = [],
@@ -97,6 +98,7 @@ async function loadShell({
   const receipts = [];
   const logs = [];
   const switches = [];
+  const switchValues = new Map();
   const timers = [];
   const windows = [];
   const exits = [];
@@ -119,7 +121,7 @@ async function loadShell({
   };
 
   const processEvents = emitter({
-    env: { SPACEFACE_BUILD_HASH: 'cafe1234beef', SPACEFACE_DEV_SIM_WORKER_BUNDLE: '0' },
+    env: { SPACEFACE_BUILD_HASH: 'cafe1234beef', SPACEFACE_DEV_SIM_WORKER_BUNDLE: '0', ...env },
     platform: 'win32',
     execPath: paths.exe,
     resourcesPath: path.join(tmpRoot, 'resources'),
@@ -136,7 +138,8 @@ async function loadShell({
   const crashReporter = { start() {} };
   const app = emitter({
     isPackaged: false,
-    commandLine: { appendSwitch(name) { switches.push(name); } },
+    commandLine: { appendSwitch(name, value) { switches.push(name); switchValues.set(name, value); } },
+    disableHardwareAcceleration() { events.push('disableHardwareAcceleration'); },
     getVersion() { return '0.0.0-test'; },
     getPath(name) { return paths[name] || path.join(tmpRoot, `.electron-${name}`); },
     setPath(name, value) { paths[name] = value; },
@@ -284,7 +287,7 @@ async function loadShell({
   vm.runInNewContext(readFileSync(MAIN_PATH, 'utf8'), sandbox, { filename: MAIN_PATH });
   await settle();
   return {
-    app, dialog, events, exits, ipcMain, logs, paths, powerMonitor, processEvents, quits, receipts, switches,
+    app, dialog, events, exits, ipcMain, logs, paths, powerMonitor, processEvents, quits, receipts, switches, switchValues,
     timers, tmpRoot, windows, clock,
     win: windows[0],
     exports: sandbox.module.exports,
@@ -389,6 +392,31 @@ test('isolated evidence never raises a blocking box or recovers over a crash', a
     assert.equal(live.timers.filter((timer) => !timer.cleared).length, 0);
   } finally {
     live.cleanup();
+  }
+});
+
+test('Windows isolated checks select software before navigation unless hardware is requested', async () => {
+  const software = await loadShell({ isolatedEvidence: true, env: { SPACEFACE_ANGLE_BACKEND: 'd3d11' } });
+  try {
+    const disabledAt = software.events.indexOf('disableHardwareAcceleration');
+    assert.ok(disabledAt >= 0 && disabledAt < software.events.indexOf('loadURL'));
+    assert.equal(software.switchValues.get('use-gl'), 'angle');
+    assert.equal(software.switchValues.get('use-angle'), 'swiftshader-webgl');
+    assert.ok(software.switches.includes('enable-unsafe-swiftshader'));
+    assert.ok(!software.switches.includes('enable-gpu-rasterization'));
+    for (const name of OPTIONAL_GPU_HINTS) assert.ok(!software.switches.includes(name), name);
+    assert.equal(software.receipts.find(entry => entry.status === 'evidence-graphics')?.details.hardware, false);
+  } finally {
+    software.cleanup();
+  }
+
+  const hardware = await loadShell({ isolatedEvidence: true, env: { SPACEFACE_EVIDENCE_HARDWARE_GPU: '1' } });
+  try {
+    assert.ok(!hardware.events.includes('disableHardwareAcceleration'));
+    assert.equal(hardware.switchValues.get('use-angle'), 'd3d11');
+    assert.ok(!hardware.switches.includes('enable-unsafe-swiftshader'));
+  } finally {
+    hardware.cleanup();
   }
 });
 

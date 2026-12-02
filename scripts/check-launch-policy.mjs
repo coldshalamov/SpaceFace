@@ -48,8 +48,8 @@ assert.match(
 assert.match(electronMain, /const \{ createGameServer \}/, 'Electron main must destructure createGameServer from the shared module');
 assert.match(
   electronMain,
-  /createGameServer\(\s*\{\s*root,[\s\S]*?async:\s*true,\s*devDiagnostics:\s*!app\.isPackaged,[\s\S]*?staticHeaders:[\s\S]*?ELECTRON_CONTENT_SECURITY_POLICY[\s\S]*?\}\s*\)/,
-  'Electron main must build its server via createGameServer (not inline its own HTTP server)'
+  /createGameServer\(\s*\{\s*root,[\s\S]*?async:\s*true,\s*devDiagnostics:\s*!app\.isPackaged\s*&&\s*!playerWebRoot,[\s\S]*?staticHeaders:[\s\S]*?ELECTRON_CONTENT_SECURITY_POLICY[\s\S]*?\}\s*\)/,
+  'Electron must use the shared server and keep debug routes off packaged and explicit player roots'
 );
 assert.match(electronMain, /const PORT = 41788;/, 'Electron must use the fixed packaged-app port so localStorage saves survive relaunches');
 assert.match(
@@ -104,8 +104,8 @@ assert.match(
   /require\(['"]\.\/scripts\/lib\/gameServer\.cjs['"]\)/,
   'Browser server must require the shared gameServer module via createRequire (single source of truth)'
 );
-assert.match(devServer, /createGameServer\(\s*\{\s*root:\s*ROOT,[\s\S]*async:\s*true/, 'Browser server must build its server via createGameServer (async mode)');
-assert.match(devServer, /devDiagnostics:\s*true/, 'Source browser server must explicitly enable dev diagnostics');
+assert.match(devServer, /createGameServer\(\s*\{\s*root:\s*SERVE_ROOT,[\s\S]*async:\s*true/, 'Browser server must use the shared async server for the selected root');
+assert.match(devServer, /devDiagnostics:\s*!playerWebRoot/, 'Browser debug routes must be available only on the source launch');
 assert.match(devServer, /__dev_freshness|extraRoutes/, 'Browser server may keep its /__dev_freshness + /__shot routes via extraRoutes');
 assert.doesNotMatch(
   devServer,
@@ -113,10 +113,10 @@ assert.doesNotMatch(
   'Browser server must NOT inline its own MIME table or freshness logic — it must come from the shared module'
 );
 
-const browserLauncher = read('SpaceFace.bat');
-assert.match(browserLauncher, /node scripts\\launch-browser\.mjs/, 'Browser .bat must use the robust launcher helper');
+const playerLauncher = read('SpaceFace.bat');
+assert.match(playerLauncher, /node scripts\\launch-player\.mjs/, 'Player .bat must go through the shared player launcher');
 assert.doesNotMatch(
-  browserLauncher,
+  playerLauncher,
   /start\s+""\s+"http:\/\/localhost:8123\/"[\s\S]*node server\.js/,
   'Browser .bat must not open the browser before proving the server is ready'
 );
@@ -126,7 +126,8 @@ assert.match(browserLauncherHelper, /probeSpaceFace/, 'Browser launcher helper m
 assert.match(browserLauncherHelper, /SpaceFace is already running/, 'Browser launcher helper must reuse an existing healthy SpaceFace server');
 assert.match(browserLauncherHelper, /waitForSpaceFace/, 'Browser launcher helper must wait for readiness after starting the server');
 assert.match(browserLauncherHelper, /SPACEFACE_PLAYER_STORE_DIR/, 'Browser launcher must hand the shared player save directory to the game server');
-assert.match(devServer, /SPACEFACE_PLAYER_STORE_DIR/, 'Browser server must opt into the shared player save store only when the launcher provides a directory');
+assert.match(devServer, /playerStoreDir:\s*resolveMountedPlayerStoreDir\(process\.env\)/,
+  'Browser source and player roots must resolve the shared store and honor an isolated store override');
 
 // ─────────────────────────────────────────────────────────────────────────────
 // RUNTIME — backend defaults, asset mode, save canonicalization, no URL forks.
@@ -145,8 +146,8 @@ assert.match(
 
 const main = read('src/main.js');
 assert.doesNotMatch(main, /prod=1|get\('prod'\)|\?prod/, 'Boot/debug policy must not use a prod query flag to fork the runtime');
-assert.match(main, /typeof __SPACEFACE_PRODUCTION__ !== 'undefined'/,
-  'Boot debug policy must expose a compile-time production branch that release bundling can remove');
+assert.match(main, /const SF_DEBUG\s*=\s*\(typeof __SPACEFACE_DEV__ === 'undefined' \|\| __SPACEFACE_DEV__\)/,
+  'Boot debug mode must use the development flag that the release build compiles to false');
 assert.match(main, /SF_DEBUG_ONLY:\s*if \(SF_DEBUG\)/,
   'Public debug handles and query tools must be explicitly removable from the production bundle');
 assert.ok(
@@ -164,8 +165,11 @@ const loadedTransitionMatch = main.match(
 assert.ok(loadedTransitionMatch,
   'Save restore must define one bounded loaded-game transition helper');
 const loadedTransition = loadedTransitionMatch[1];
+const loadReservation = main.match(/const reserveLoadedGameTransition\s*=\s*\(\)\s*=>\s*\{([\s\S]{0,1300}?)\n\s*\};/)?.[1] || '';
+assert.match(loadReservation, /runTransitionGuard\.begin\('load'\)/,
+  'Both worker and main Continue must reserve from the same transition owner');
 const loadTokenMatch = loadedTransition.match(
-  /const\s+([A-Za-z_$][\w$]*)\s*=\s*runTransitionGuard\.begin\('load'\);/,
+  /const\s+([A-Za-z_$][\w$]*)\s*=\s*reserveLoadedGameTransition\(\);/,
 );
 const loadReservationIndex = loadTokenMatch ? loadedTransition.indexOf(loadTokenMatch[0]) : -1;
 const loadingProgressIndex = loadedTransition.indexOf("bus.emit('game:loadingProgress'");
@@ -182,7 +186,7 @@ assert.ok(loadingProgressIndex >= 0,
   'Save restore must publish a visible loading state before destructive restore work begins');
 assert.match(
   main,
-  /bus\.on\('game:new',[\s\S]*const startNewGameTransition\s*=\s*\(\)\s*=>\s*\{[\s\S]*runTransitionGuard\.begin\('new-game'\)[\s\S]*registry\.get\('save'\)[\s\S]*deferRunTransition\(startNewGameTransition\)[\s\S]*startNewGameTransition\(\)/,
+  /bus\.on\('game:new',[\s\S]*const startNewGameTransition\s*=\s*\([^)]*\)\s*=>\s*\{[\s\S]*runTransitionGuard\.begin\('new-game'\)[\s\S]*registry\.get\('save'\)[\s\S]*deferRunTransition\(startNewGameTransition\)[\s\S]*startNewGameTransition\(\)/,
   'New Game must defer its entire generation/start operation while destructive save restore owns the route',
 );
 assert.match(
@@ -236,6 +240,7 @@ assert.ok(
 assert.match(bundle, /writeReleaseBuildReceipt/, 'Production bundle must emit a deterministic hash-bound receipt');
 assert.match(bundle, /__SPACEFACE_PRODUCTION__:\s*'true'/,
   'Production bundle must compile out public debug routes instead of relying on a launcher query flag');
+assert.match(bundle, /__SPACEFACE_DEV__:\s*'false'/, 'Production bundle must disable the shared development flag');
 assert.match(bundle, /dropLabels:\s*\['SF_DEBUG_ONLY'\]/,
   'Production bundle must remove labeled public debug statements and their dynamic imports');
 assert.doesNotMatch(bundle, /copyDir\(join\(ROOT, 'assets', 'ships'\)/,
