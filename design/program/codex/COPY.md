@@ -228,3 +228,11 @@ The voice: **deadpan ledger, loud physics.** The world talks like paperwork, and
 | Accept chip | `{key} · Accept` |
 | Wager won (Kiln) | `Wager won. The house is annoyed.` |
 | Wager lost (Kiln) | `Wager lost. The house thanks you.` |
+
+## CX-167: intercepts (in the speaker's faction voice) and spoofing
+| Event | Line |
+|---|---|
+| Convoy intercept | `Convoy leaves {place} at {time}. Light escort.` |
+| Ambush intercept | `We hit the lane at {place}. Wait for the hauler.` |
+| Stash intercept | `Drop's at {place}. Nobody's watching it.` |
+| Spoof option (radial) | `Spoof` |
