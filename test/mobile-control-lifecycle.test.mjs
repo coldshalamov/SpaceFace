@@ -186,6 +186,50 @@ function pinWheel(w, bank = 0) {
 }
 const wheelOpen = w => w.q('.mf-wheel').hidden === false;
 
+test('the nearby Swarm Select key arms only a presented floor quote', () => {
+  const w = mount();
+  try {
+    w.state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', arenaId: 'helios_core' };
+    w.state.entities.set(w.state.playerId, { pos: { x: 0, z: 0 }, alive: true });
+    w.state.entities.set('forge', { id: 'forge', pos: { x: 30, z: 0 }, data: {
+      kind: 'swarm_floor_pad', swarmFloorPad: { padId: 'foundry-forge', kind: 'forge', price: 3500 },
+    } });
+    const key = w.q('.mf-dock');
+    const pads = w.doc.createElement('div');
+    pads.id = 'sf-floorpads';
+    const quote = w.doc.createElement('div');
+    pads.appendChild(quote);
+    w.doc.body.appendChild(pads);
+
+    w.view.render();
+    assert.equal(key.hidden, false, 'the nearby interaction keeps its space in the touch deck');
+    key.click();
+    assert.deepEqual(w.calls.activate, [], 'a nearby pad with no visible quote cannot be selected');
+    assert.equal(key.disabled, true);
+
+    quote.setAttribute('data-floor-quote', 'another-pad');
+    w.view.render();
+    assert.equal(key.disabled, true);
+    quote.setAttribute('data-floor-quote', 'forge');
+    w.view.render();
+    assert.equal(key.disabled, false);
+    assert.equal(key.querySelector('span').textContent, 'Select');
+    key.click();
+    assert.deepEqual(w.calls.activate, ['dock']);
+    assert.equal(w.view.taught.has('dock'), false, 'Select does not teach station docking');
+
+    quote.removeAttribute('data-floor-quote');
+    w.view.render();
+    assert.equal(key.disabled, true);
+    w.view.setDockReady(true);
+    w.view.render();
+    assert.equal(key.disabled, false);
+    assert.equal(key.querySelector('span').textContent, 'Dock');
+    key.click();
+    assert.equal(w.view.taught.has('dock'), true);
+  } finally { w.dispose(); }
+});
+
 test('a touch pilot can open More, pick Flight, then Scan to request a scanner pulse', () => {
   const w = mount();
   try {

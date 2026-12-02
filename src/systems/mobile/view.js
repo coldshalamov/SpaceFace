@@ -263,8 +263,12 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     saveConfig(key, value); applyConfig();
   });
   listen(pauseKey, 'click', () => { cancelAll(); activate({ id: 'pause', kind: 'ui' }); });
-  listen(dockKey, 'pointerdown', () => teach('dock'));
-  listen(dockKey, 'click', () => { teach('dock'); haptic(); activate({ id: 'dock', kind: 'ui' }); });
+  listen(dockKey, 'pointerdown', () => { if (dockReady) teach('dock'); });
+  listen(dockKey, 'click', () => {
+    if (dockKey.disabled) return;
+    if (dockReady) teach('dock');
+    haptic(); activate({ id: 'dock', kind: 'ui' });
+  });
   // The five fighting powers are one tap each; they are the arc's whole reason to exist.
   for (const key of powerKeys) {
     listen(key, 'click', () => {
@@ -563,6 +567,11 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     paintAim(f);
     const armPad = !dockReady && nearestSwarmFloorPad(state);
     const showDock = dockReady || !!armPad;
+    // Keep the key's footprint stable while the quote is seated around the touch controls.
+    // The label owner exposes this marker only while the selected quote can be read.
+    const selectDisabled = !!armPad && !doc.getElementById('sf-floorpads')
+      ?.querySelector(`[data-floor-quote="${armPad.id}"]`);
+    if (dockKey.disabled !== selectDisabled) dockKey.disabled = selectDisabled;
     const interactLabel = armPad ? 'Select' : 'Dock';
     if (dockLabel.textContent !== interactLabel) {
       dockLabel.textContent = interactLabel;
