@@ -649,20 +649,27 @@ export function rootOnLiveGlass(bounds, frustum, position, radius) {
  * on the mesh record, so sweeping a path costs one BVH window query per cell per structure.
  */
 export function cameraRoofAt(owner, x, z, pad = 0) {
+  const frame = _roofFrame;
+  if (frame && frame.owner === owner && frame.recs) {
+    return owner?._meshes ? cameraClearanceFloorWalk(frame.meshes, x, z, -Infinity, pad, frame.recs) : -Infinity;
+  }
   const structural = clearanceStructuralMeshes(owner);
   if (!structural) return -Infinity;
-  const frame = _roofFrame;
-  if (frame) {
-    // Inside a glide frame the mesh set is not edited between queries, so each record is
-    // validated once (the first query) and every later query walks the frozen list.
-    if (frame.owner === null) {
-      frame.owner = owner;
-      frame.meshes = structural.slice();
-      frame.recs = frame.meshes.map((mesh) => cameraClearanceBoxForMesh(mesh));
+  if (frame?.owner === null) {
+    // Validate in roster order once. A null answer cannot gain a roof during this frame.
+    // Retain mutable records so the walk still shares their cached geometry and cell answers.
+    frame.owner = owner;
+    const meshes = [];
+    const recs = [];
+    for (const mesh of structural) {
+      const rec = cameraClearanceBoxForMesh(mesh);
+      if (!rec) continue;
+      meshes.push(mesh);
+      recs.push(rec);
     }
-    if (frame.owner === owner) {
-      return cameraClearanceFloorWalk(frame.meshes, x, z, -Infinity, pad, frame.recs);
-    }
+    frame.meshes = meshes;
+    frame.recs = recs;
+    return cameraClearanceFloorWalk(meshes, x, z, -Infinity, pad, recs);
   }
   return cameraClearanceFloorWalk(structural, x, z, -Infinity, pad);
 }

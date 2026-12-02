@@ -86,6 +86,36 @@ test('a structure that moves between frames is re-validated, not replayed from t
   }
 });
 
+test('one roster lookup serves a frame with a pending root that settles between frames', () => {
+  const pending = structure('station', [180, 79, 160], [0, 0]);
+  pending.userData.authoredAssetState = 'awaiting-authored-admission';
+  const ready = structure('place', [180, 79, 160], [800, 0]);
+  const owner = stubOwner([pending, ready]);
+  let rosterLookups = 0;
+  Object.defineProperty(owner, '_meshesVersion', {
+    get() { rosterLookups++; return 1; },
+  });
+
+  beginCameraRoofFrame();
+  try {
+    assert.equal(cameraRoofAt(owner, 0, 0), -Infinity);
+    assert.ok(Number.isFinite(cameraRoofAt(owner, 800, 0)));
+    assert.equal(cameraRoofAt(owner, 3000, 0), -Infinity);
+    assert.equal(rosterLookups, 1);
+  } finally {
+    endCameraRoofFrame();
+  }
+
+  pending.userData.authoredAssetState = 'authored';
+  beginCameraRoofFrame();
+  try {
+    assert.ok(Number.isFinite(cameraRoofAt(owner, 0, 0)));
+    assert.equal(rosterLookups, 2);
+  } finally {
+    endCameraRoofFrame();
+  }
+});
+
 test('a closed frame leaves no snapshot behind for plain queries', () => {
   const hub = structure('station', [180, 79, 160], [0, 0]);
   const owner = stubOwner([hub]);
