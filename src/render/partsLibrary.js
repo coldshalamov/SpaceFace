@@ -384,6 +384,7 @@ const upgradeQueuesByScene = new WeakMap();
 // Kept boundaries can be reused by a new queue after save/load retires the old one. A late
 // continuation must only release or publish resources belonging to its own admission.
 const upgradeTokensByBoundary = new WeakMap();
+const publishedShipSceneByBoundary = new WeakMap();
 const bootstrapResidencyOwnersByRenderer = new WeakMap();
 const authoredInstancedMeshDisposeRegistrationByRenderer = new WeakMap();
 const authoredInstancedMeshDisposeProbeByRenderer = new WeakMap();
@@ -3060,7 +3061,13 @@ export function admissionOwnerInactive(options, entity, error = null) {
 export function markAuthoredBoundaryForReadmission(boundary, reason) {
   if (!boundary || !boundary.userData) return false;
   boundary.userData.authoredAssetState = 'awaiting-authored-admission';
-  boundary.userData.authoredVisualRoot = 'none-pending-admission';
+  if (hasMountedAuthoredShip(boundary)) {
+    boundary.userData.authoredPendingFallbackDrawn = true;
+    boundary.userData.authoredVisualRoot = 'authored-root';
+  } else {
+    if (publishedShipSceneByBoundary.has(boundary)) delete boundary.userData.authoredPendingFallbackDrawn;
+    boundary.userData.authoredVisualRoot = 'none-pending-admission';
+  }
   boundary.userData.authoredReadmissionReason = reason || 'owner-inactive';
   delete boundary.userData.authoredUpgradePromise;
   // The orphaned job's publish hook survives its own settle â€” drop it too, or the abandoned
@@ -3075,6 +3082,13 @@ export function markAuthoredBoundaryForReadmission(boundary, reason) {
     delete boundary.userData.authoredAdmissionNextRetryAt;
   }
   return true;
+}
+
+function hasMountedAuthoredShip(boundary) {
+  const scene = publishedShipSceneByBoundary.get(boundary);
+  const hull = boundary?.userData?.hull;
+  return !!scene && !!hull && boundaryBelongsToScene(boundary, scene)
+    && boundaryBelongsToEntityMesh(hull, boundary);
 }
 
 /**
@@ -8882,7 +8896,8 @@ function admitNextUpgradeJob(state) {
       // Post-commit aborts (e.g. the deferred dispose-yield rejecting after publish
       // ran) land here too â€” releasing residency or re-marking readmission on an
       // already-committed boundary only churns the mounted authored root.
-      if (job.options.retainGpuOwnershipUntilSettled === true) {
+      const retainMountedShip = cancelled && !timedOut && hasMountedAuthoredShip(job.boundary);
+      if (!retainMountedShip && job.options.retainGpuOwnershipUntilSettled === true) {
         const release = () => {
           if (job.options.isAdmissionBoundaryCurrent()
               && job.boundary?.userData?.authoredAssetState !== 'authored'
@@ -8893,7 +8908,7 @@ function admitNextUpgradeJob(state) {
         work.then(release, release).catch(error => {
           dedupWarn('partsLibrary:residency-retirement', '[partsLibrary] deferred authored residency retirement failed', error);
         });
-      } else {
+      } else if (!retainMountedShip) {
         releaseBoundaryResidency(job.renderer, job.boundary, 'queued-upgrade-failed');
       }
       if (timedOut) {
@@ -10493,7 +10508,11 @@ async function handleAuthoredBoundaryAdmissionError(boundary, entity, renderer, 
   // always runs regardless.
   const staleRunVerdict = staleAuthoredRunVerdict(boundary, options);
   if (!swapped) {
-    releaseBoundaryResidency(renderer, boundary, 'authored-swap-failed', admissionEpoch);
+    const retainMountedShip = !staleRunVerdict && hasMountedAuthoredShip(boundary)
+      && admissionOwnerInactive(options, entity, error);
+    // The boundary's residency owns its published hull as well as the readmission.
+    // Dispose this attempt below without dropping the shared owner on cancellation.
+    if (!retainMountedShip) releaseBoundaryResidency(renderer, boundary, 'authored-swap-failed', admissionEpoch);
     const cleanupErrors = [];
     const preparedDisposal = disposeOwnedPreparedBoundary(boundary, installedDisposer);
     if (preparedDisposal !== false) {
@@ -10520,7 +10539,7 @@ async function handleAuthoredBoundaryAdmissionError(boundary, entity, renderer, 
       (cause) => cause && /owner became inactive/i.test(String(cause && (cause.message || cause))),
     );
     if (!staleRunVerdict) {
-      if ((ownerInactiveOnly || (entity && entity.alive === false)) && boundary.parent) {
+      if ((retainMountedShip || ownerInactiveOnly || (entity && entity.alive === false)) && boundary.parent) {
         // Kept-GPU recook: the boundary outlived the entity record that owned this admission.
         // A terminal 'unavailable' here would strand the restored entity â€” the mesh is still
         // mounted and reattach re-requests the upgrade for its live owner.
@@ -11490,6 +11509,8 @@ async function commitAuthoredBoundary(
 
   // Publish exactly one identity after the authored payload and bindings exist. The hidden substrate
   // is never a live readability layer and cannot turn a box or blue-clay body into a different ship.
+  publishedShipSceneByBoundary.delete(boundary);
+  delete boundary.userData.authoredPendingFallbackDrawn;
   boundary.remove(fallbackRoot);
   // The substrate's stand-in rode onto the boundary's userData at wrap time; it leaves with the
   // substrate, or the boundary keeps reporting a resolving marker over the committed hero hull.
@@ -11562,6 +11583,7 @@ async function commitAuthoredBoundary(
       recordLatchAuthoredSource(boundary, authored.root.userData.latchNineAuthoredSource);
     }
     boundary.userData.authoredAssetState = 'authored';
+    publishedShipSceneByBoundary.set(boundary, scene);
     // This boundary's program set is now provably linked (the exact-target touch above
     // paid any residual variant) â€” record the signatures so same-family boundaries can
     // take the resident fast lane instead of re-pacing the serial queue.
@@ -12101,6 +12123,7 @@ export function releaseBoundaryResidency(renderer, boundary, reason, admissionEp
   // the new epoch's instance slots the same way. Detach/disposal callers pass no epoch.
   if (admissionEpoch != null && boundary && boundary.userData
       && boundary.userData.admissionEpoch !== admissionEpoch) return 0;
+  if (publishedShipSceneByBoundary.delete(boundary)) delete boundary.userData.authoredPendingFallbackDrawn;
   if (boundary) releaseOwnerInstances(boundary, admissionEpoch);
   return residency && boundary ? residency.releaseOwner(boundary, reason) : 0;
 }

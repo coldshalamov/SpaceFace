@@ -6,14 +6,20 @@ import {
   authoredPreloadPlanForEntity,
   invalidatePartsLibraryCaches,
   isPackagedLiveWholeShipFile,
+  markAuthoredBoundaryForReadmission,
   preloadAuthoredAssetsForEntity,
   preloadAuthoredPartLibrary,
+  registerOwnerRelease,
   requiresProductionWholeShipForEntity,
   resolveRequiredWholeShipRecord,
   spawnableShipArchetypePrewarmUrls,
   wholeShipVisualForEntity,
   wrapShipWithAuthoredParts,
 } from '../src/render/partsLibrary.js';
+import { loadAuthoredPart } from '../src/render/assetLoader.js';
+import { getAssetResidency } from '../src/render/assetResidency.js';
+import { isAuthoredPendingStatus, shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
+import { authoredPendingBoundarySubmitsStandIn } from '../src/render/renderer.js';
 import { presentationAllowsTargetLock } from '../src/core/presentationAdmission.js';
 
 function makeStubCanvas() {
@@ -244,6 +250,84 @@ test('admission re-reads the live whole-ship plan after identity lands during de
 });
 
 describe('live authored publication', { concurrency: 1 }, () => {
+for (const detached of [false, true]) {
+  test(`canceled ship readmission ${detached ? 'releases a detached' : 'preserves a mounted'} hull`, async () => {
+    const renderer = {};
+    const scene = new THREE.Scene();
+    const container = new THREE.Group();
+    scene.add(container);
+    const entity = makeWasp('retained-wasp');
+    const harness = installFlightQueueHarness(scene);
+    const { scheduledFrames } = harness;
+    const coldDecode = Promise.withResolvers();
+    let readmitting = false;
+    let decodeStarted = false;
+    let ownerActive = true;
+    const options = {
+      releaseMode: true,
+      requiredWholeShip: true,
+      libraryScope: 'initial-retained-wasp',
+      bootstrapPlan: {},
+      loadAuthoredPart: async (url, loadOptions) => {
+        if (!readmitting) return makeRecord(url);
+        decodeStarted = true;
+        await coldDecode.promise;
+        return loadAuthoredPart(url, loadOptions);
+      },
+    };
+    try {
+      const boundary = wrapShipWithAuthoredParts(entity, emptySubstrate(), options);
+      entity.mesh = container;
+      container.add(boundary);
+      const initial = boundary.userData.requestAuthoredUpgrade(renderer, scene);
+      assert.equal(await drainQueuedUpgrade(scheduledFrames, boundary), 'authored');
+      await initial;
+      const hull = boundary.userData.hull;
+      let released = false;
+      registerOwnerRelease(boundary, () => { released = true; });
+      const submitsOnGlass = () => shouldSubmitEntityMesh({
+        onLiveGlass: true,
+        authoredPending: isAuthoredPendingStatus(boundary.userData.authoredAssetState)
+          && !authoredPendingBoundarySubmitsStandIn(boundary),
+        geometryPending: boundary.userData.geometryPending === true,
+      });
+
+      markAuthoredBoundaryForReadmission(boundary, 'test-owner-rebind');
+      assert.equal(submitsOnGlass(), true, 'readmission keeps the exact published hull eligible to draw');
+      boundary.userData.geometryPending = true;
+      assert.equal(submitsOnGlass(), false, 'invalidated geometry still blocks the old hull');
+      delete boundary.userData.geometryPending;
+      readmitting = true;
+      let completion;
+      boundary.userData.requestAuthoredUpgrade(renderer, scene, {
+        libraryScope: 'cold-retained-wasp',
+        isResidencyOwnerActive: () => ownerActive,
+      }).then((value) => { completion = value; });
+      for (let turn = 0; turn < 80 && !decodeStarted; turn++) {
+        await Promise.resolve();
+        if (scheduledFrames.length) scheduledFrames.shift()();
+      }
+      assert.equal(decodeStarted, true, 'the exact replacement body is loading on the ordinary queue');
+      ownerActive = false;
+      if (detached) container.removeFromParent();
+      coldDecode.resolve();
+      for (let turn = 0; turn < 80 && !completion; turn++) {
+        await Promise.resolve();
+        if (scheduledFrames.length) scheduledFrames.shift()();
+      }
+      assert.equal(completion?.status, 'awaiting-authored-admission');
+      assert.equal(boundary.userData.hull, hull);
+      assert.equal(released, detached, 'the published hull releases its slots only after scene detach');
+      assert.equal(getAssetResidency(renderer).isOwnerReleased(boundary), detached);
+      assert.equal(submitsOnGlass(), !detached, 'only the still-mounted hull can keep its pending draw admission');
+    } finally {
+      coldDecode.resolve();
+      harness.restore();
+      invalidatePartsLibraryCaches(renderer);
+    }
+  });
+}
+
 test('a live reaver-family Wasp publishes its rig body after identity lands during prefetch', async () => {
   const renderer = {};
   const scene = new THREE.Scene();
