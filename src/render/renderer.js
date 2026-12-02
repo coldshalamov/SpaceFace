@@ -20933,7 +20933,7 @@ export const render = {
             for (;;) {
               const poolStep = poolIt.next();
               if (poolStep.done) { unresidentPools = poolStep.value; break; }
-              await yieldLiveSectorGpu();
+              await pacePoolCensus();
               if (cookStale()) return cookSuperseded;
             }
           } else {
@@ -20977,6 +20977,13 @@ export const render = {
         // re-arm the guards are permanent: every authored body materialized in the arriving sector
         // prepares and then parks, and the destination station stays `pending` for the session.
         armSectorArrivalPublishRelease(this);
+            // Census checkpoints share a frame while there is CPU budget left.
+            // The upload below still yields on the actual GPU admission clock.
+            const pacePoolCensus = createSlicedYield(yieldLiveSectorGpu, {
+              shouldYield: () => pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
+              debit: notePacedFrameSpend,
+              debitGate: () => state.mode === 'flight',
+            });
         }
       }
     };

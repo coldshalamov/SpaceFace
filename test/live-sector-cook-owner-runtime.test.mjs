@@ -17,9 +17,10 @@ import { adventureTrafficVisualReserveRows, FIRST_ADVENTURE_TRAFFIC_KEY } from '
 import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../src/runtime/representativeCombatActors.js';
 import * as lifecycleHelpers from '../src/core/sectorEnterDefer.js';
 import { openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
-import { collectStartupGeometries } from '../src/render/startupGpuResidency.js';
+import { collectStartupGeometries, collectUnresidentInstancedDrawablesSteps } from '../src/render/startupGpuResidency.js';
+import { stampGeometryGpuResident } from '../src/render/residencyManager.js';
 import { retainPackageGeometryCpu } from '../src/render/packageCpuDetach.js';
-import { createOpeningLoadingAdmission, createProgressDeadline, observePipelineAdmission, prepareMobileOpeningFirstPicture, renderWorkProgressMark, waitForOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
+import { createOpeningLoadingAdmission, createProgressDeadline, createSlicedYield, observePipelineAdmission, prepareMobileOpeningFirstPicture, renderWorkProgressMark, waitForOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
 import { createCatalogStationRestore } from '../src/save/catalogStationRestore.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
@@ -824,7 +825,7 @@ test('a replacement material with an already covered signature seals without rec
   assert.deepEqual(f.stamped, [plan]);
 });
 
-function fixture(providers = []) {
+function fixture(providers = [], overrides = {}) {
   const frames = [], marks = [];
   let now = 0;
   const state = { mode: 'flight', enterSerialSeq: 7, simTime: 10,
@@ -869,6 +870,7 @@ function fixture(providers = []) {
     // Ledger consults inside the cook's slice clocks: a never-spent wallet keeps
     // the fixture on the private-clock path it asserts (ordering, cancellation).
     notePacedFrameSpend: noop, pacedFrameSpend: () => 0, PACED_FRAME_BUDGET_MS: 8,
+    ...overrides,
   };
   values.isAdventureEntryTraffic = evaluate(source.slice(adventureEntryTrafficNode.start, adventureEntryTrafficNode.end), owner, values);
   owner._syncFoundrySet = evaluateRendererMethod('_syncFoundrySet', owner, values);
@@ -925,6 +927,64 @@ test('actual complete renderer normal completion retains order and publishes onc
   assert.deepEqual(f.marks, ['hold', 'freeze', 'release']);
   assert.equal(f.state.render.liveSectorGpuAdmission, false);
 });
+
+test('arrival pool census shares frames while its exact GPU upload keeps its own frame wait', async t => {
+  t.mock.method(performance, 'now', () => 0);
+  const scene = new THREE.Scene();
+  scene.environment = {};
+  const material = new THREE.MeshBasicMaterial();
+  const active = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, 1);
+  const resident = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, 1);
+  stampGeometryGpuResident(resident.geometry);
+  const dormant = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, 1);
+  dormant.count = 0;
+  scene.add(active, resident, dormant);
+  for (let i = 3; i < 2048; i++) scene.add(new THREE.Group());
+
+  async function run(shareFrame) {
+    const frameWaits = { census: 0, upload: 0 };
+    let phase;
+    let elapsed = 0;
+    let uploaded;
+    const f = fixture([], {
+      scene,
+      renderer: { getContext: () => ({
+        flush: () => { if (phase) frameWaits[phase] += 1; },
+        isContextLost: () => false,
+      }) },
+      createSlicedYield: (yieldFrame, options) => shareFrame
+        ? createSlicedYield(yieldFrame, { ...options, now: () => elapsed }) : yieldFrame,
+      collectUnresidentInstancedDrawablesSteps: function* (root) {
+        phase = 'census';
+        const steps = collectUnresidentInstancedDrawablesSteps(root);
+        let step;
+        while (!(step = steps.next()).done) {
+          elapsed += 2;
+          yield;
+        }
+        return step.value;
+      },
+      prepareStartupGpuResidency: async (_renderer, subjects, { includeEmpty, yieldToMain }) => {
+        phase = 'upload';
+        assert.equal(includeEmpty, true);
+        uploaded = subjects;
+        await yieldToMain();
+        phase = null;
+        return { skipped: false };
+      },
+      recordAuthoredAdmissionBlockingSlice() {},
+    });
+    const result = await flush(f.cook({ id: 'ceres' }), f.frames);
+    assert.equal(result.skipped, false);
+    assert.deepEqual(f.marks, ['hold', 'freeze', 'release']);
+    assert.deepEqual(uploaded, [active, dormant]);
+    return frameWaits;
+  }
+
+  assert.deepEqual(await run(false), { census: 8, upload: 1 });
+  assert.deepEqual(await run(true), { census: 2, upload: 1 });
+});
+
 test('actual complete renderer newer cook owns late finalization', async () => {
   const log = [], f = fixture([() => provider(log)]);
   const oldRun = f.cook({ id: 'ceres' });
