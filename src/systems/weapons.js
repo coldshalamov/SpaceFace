@@ -1223,19 +1223,20 @@ export const weapons = {
     const data = e.data;
     const now = state.simTime || 0;
     if (e.id === this.state.playerId) { this._tickPlayerGunHeat(e, ws, data, dt, now); return; }
-    const wasVenting = anyMountLocked(ws, now);
-    if (!wasVenting) {
-      let pegged = null;
+    let venting = anyMountLocked(ws, now);
+    if (!venting) {
       for (const w of ws) {
+        const heat = w._heat || 0;
+        if (!(heat > 0)) continue;
         const def = this._byId.get(w.defId) || {};
         const heatMax = w.heatMax != null ? w.heatMax : def.heatMax;
-        if (Number.isFinite(heatMax) && heatMax > 0 && (w._heat || 0) >= heatMax) { pegged = w; break; }
-      }
-      if (pegged) {
-        this._beginVent(e, state, pegged);
+        if (Number.isFinite(heatMax) && heatMax > 0 && heat >= heatMax) {
+          this._beginVent(e, state, w);
+          venting = anyMountLocked(ws, now);
+          break;
+        }
       }
     }
-    const venting = anyMountLocked(ws, now);
     if (venting) {
       for (const w of ws) {
         const def = this._byId.get(w.defId) || {};

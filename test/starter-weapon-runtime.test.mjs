@@ -99,11 +99,12 @@ function starterHarness(options = {}) {
   combatSystem.init({ state, bus, helpers });
 
   const fireTimes = [];
+  const npcFireTimes = [];
   const vents = [];
   bus.on('combat:fire', (payload) => {
-    if (payload?.ownerId === player.id && payload.weaponId === 'wpn_pulse_laser_s') {
-      fireTimes.push(state.simTime);
-    }
+    if (payload?.weaponId !== 'wpn_pulse_laser_s') return;
+    if (payload.ownerId === player.id) fireTimes.push(state.simTime);
+    if (npc && payload.ownerId === npc.id) npcFireTimes.push(state.simTime);
   });
   bus.on('weapons:vent', (payload) => vents.push(payload));
 
@@ -117,7 +118,7 @@ function starterHarness(options = {}) {
     }
   }
 
-  return { state, player, npc, fireTimes, vents, tick };
+  return { state, player, npc, fireTimes, npcFireTimes, vents, tick };
 }
 
 function deterministicStarterCycle() {
@@ -201,8 +202,35 @@ test('live NPC starter pulse obeys the same thermal lockout without claiming pla
   while (!npcLocked() && h.state.simTime < 12) h.tick();
   assert.ok(npcLocked(),
     'NPC pulse enters the same live thermal lockout as the player');
+  const lockedUntil = Math.max(...h.npc.data.weapons.map(w => w._lockUntil || 0));
+  const shotsAtVent = h.npcFireTimes.length;
+  while (h.state.simTime < lockedUntil) h.tick();
+  assert.equal(h.npcFireTimes.length, shotsAtVent, 'no NPC round fires during the vent');
+  while (h.npcFireTimes.length === shotsAtVent && h.state.simTime < lockedUntil + 1) h.tick();
+  assert.equal(npcLocked(), false);
+  assert.equal(h.npc.data._weaponVenting, false);
+  assert.ok(h.npcFireTimes.at(-1) >= lockedUntil, 'the NPC fires again after the lock expires');
   assert.equal(h.vents.filter((event) => event.ownerId === h.npc.id).length, 0,
     'NPC thermal timer does not emit player HUD/audio vent receipts');
+});
+
+test('a cold NPC bank checks lock state once without resolving weapon definitions', () => {
+  const state = { simTime: 10, playerId: 1, runtime: { features: PRODUCTION_FEATURES } };
+  let lockReads = 0;
+  let defReads = 0;
+  const mounts = [1, 2].map(id => ({
+    defId: `cold-${id}`, _heat: 0,
+    get _lockUntil() { lockReads++; return 9; },
+  }));
+  const npc = { id: 2, data: { weapons: mounts, _weaponVenting: true } };
+  const system = { ...weapons, state, _byId: { get() { defReads++; return { heatMax: 10 }; } } };
+
+  system._tickVent(npc, DT, state);
+
+  assert.equal(lockReads, mounts.length);
+  assert.equal(defReads, 0);
+  assert.equal(npc.data._weaponVenting, false, 'an expired lock clears the live vent flag');
+  assert.ok(mounts.every(mount => mount._heat === 0));
 });
 
 test('R5 heat is rhythm: let go in the amber band and the gun cools at once', () => {
