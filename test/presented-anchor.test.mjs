@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { presentedAnchorRot, presentedAnchorXZ } from '../src/render/presentedAnchor.js';
+import { beginPresentedAnchorFrame, endPresentedAnchorFrame, presentedAnchorRot, presentedAnchorXZ } from '../src/render/presentedAnchor.js';
 import { writeTetherVisualEndpoints } from '../src/render/vfx.js';
 
 const DT = 1 / 60;
@@ -108,6 +108,42 @@ test('a Line follows the represented source life and the legacy counterpart', ()
   player.worldEpoch = 4;
   view.owns = () => false;
   assert.equal(presentedAnchorRot(player, 0.5, -1, state), 0);
+});
+
+test('a committed Line follows its already posed structural life through a floating origin', () => {
+  const scene = {};
+  const packet = { id: 2, occupantGeneration: 7, worldEpoch: 2, packetLineEndpoint: true,
+    pos: { x: 1320, z: -540 }, rot: 0.25, lineRadius: 20 };
+  const root = { parent: scene, visible: true, position: { x: 200, z: 0 }, rotation: { y: -0.5 }, userData: {
+    presentationEntityId: packet.id, presentationOccupantGeneration: packet.occupantGeneration, sfPoseWriteSeq: 4,
+  } };
+  const body = { id: packet.id, occupantGeneration: packet.occupantGeneration, alive: true, mesh: root };
+  const state = { entities: new Map([[body.id, body]]), render: { scene }, world: { frameOrigin: { x: 1000, z: -600 } } };
+  const source = movingEntity({ x0: 1000, x1: 1000, z0: -600, z1: -600, radius: 6 });
+  const out = {};
+
+  beginPresentedAnchorFrame();
+  try {
+    assert.equal(writeTetherVisualEndpoints(source, packet, false, out, 1, state), true);
+    assert.equal(out.bx, 1200 - 20 * 0.88);
+    assert.equal(out.bz, -600);
+    assert.equal(presentedAnchorRot(packet, 1, -1, state), 0.5);
+
+    delete root.userData.sfPoseWriteSeq;
+    assert.deepEqual(presentedAnchorXZ(packet, 1, {}, -1, state), packet.pos, 'unposed birth uses the packet');
+    root.userData.sfPoseWriteSeq = 4;
+    root.parent = null;
+    assert.deepEqual(presentedAnchorXZ(packet, 1, {}, -1, state), packet.pos, 'detached mesh uses the packet');
+    root.parent = scene;
+    root.userData.presentationOccupantGeneration++;
+    assert.deepEqual(presentedAnchorXZ(packet, 1, {}, -1, state), packet.pos, 'replacement mesh cannot take the old Line');
+    root.userData.presentationOccupantGeneration--;
+    body.occupantGeneration++;
+    assert.deepEqual(presentedAnchorXZ(packet, 1, {}, -1, state), packet.pos, 'recycled entity cannot take the old Line');
+    assert.equal(presentedAnchorRot(packet, 1, -1, state), packet.rot);
+  } finally {
+    endPresentedAnchorFrame();
+  }
 });
 
 test('a moving remote-tether source and target both blend; degenerates fail closed', () => {

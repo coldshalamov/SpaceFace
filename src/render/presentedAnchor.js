@@ -14,6 +14,7 @@
 
 import { getLatestSnapshotFence } from './snapshotFence.js';
 import { representativeActorForId } from './representativeCombatActors.js';
+import { readFrameOrigin } from './frameCoordinates.js';
 
 // Same continuity cap as camera.js's resolvePlayerAnchorLocal fallback.
 const MAX_CONTINUITY_SPAN_WU = 400;
@@ -89,9 +90,25 @@ function representativeAnchorPose(state, entity) {
   return actor;
 }
 
+function posedStructuralLineRoot(state, endpoint) {
+  // Window prepare has posed and culled its structural roots before the VFX anchor frame.
+  // The attachment packet has no pose history of its own for these endpoints.
+  if (!_frameOpen || !endpoint?.packetLineEndpoint) return null;
+  const generation = endpoint.occupantGeneration;
+  if (!Number.isSafeInteger(generation) || generation <= 0) return null;
+  const body = state?.entities?.get(endpoint.id);
+  if (body?.alive !== true || body.occupantGeneration !== generation) return null;
+  const root = body.mesh;
+  const data = root?.userData;
+  return root?.visible === true && root.parent && root.parent === state.render?.scene
+    && data?.presentationEntityId === endpoint.id && data.presentationOccupantGeneration === generation
+    && data.sfPoseWriteSeq > 0 && Number.isFinite(root.position?.x) && Number.isFinite(root.position?.z)
+    ? root : null;
+}
+
 /**
- * The entity's anchor at the drawn moment. Prefer a same-life representative actor,
- * then the legacy fence or newest-tick prevPos→pos blend. out must be
+ * The entity's anchor at the drawn moment. Prefer a same-life representative actor or
+ * bound Line root, then the legacy fence or newest-tick prevPos→pos blend. out must be
  * caller-owned ({x, z}); it is always written so a call
  * can never read a stale scratch.
  *
@@ -104,6 +121,13 @@ export function presentedAnchorXZ(entity, alpha, out, slotHint = -1, state = nul
   if (Number.isFinite(represented?.pos?.x) && Number.isFinite(represented?.pos?.z)) {
     out.x = represented.pos.x;
     out.z = represented.pos.z;
+    return out;
+  }
+  const root = posedStructuralLineRoot(state, entity);
+  if (root) {
+    readFrameOrigin(state, out);
+    out.x += root.position.x;
+    out.z += root.position.z;
     return out;
   }
   const presented = fencePresentedPose(entity, slotHint);
@@ -135,6 +159,8 @@ export function presentedAnchorXZ(entity, alpha, out, slotHint = -1, state = nul
 export function presentedAnchorRot(entity, alpha, slotHint = -1, state = null) {
   const represented = representativeAnchorPose(state, entity);
   if (represented) return represented.rot || 0;
+  const meshYaw = posedStructuralLineRoot(state, entity)?.rotation?.y;
+  if (Number.isFinite(meshYaw)) return -meshYaw;
   const presented = fencePresentedPose(entity, slotHint);
   if (presented) return presented.rot;
   const rot = entity && Number.isFinite(entity.rot) ? entity.rot : 0;
