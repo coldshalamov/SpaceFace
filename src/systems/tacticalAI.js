@@ -97,24 +97,17 @@ const incomingMassPool = [];
  * pooled contact; the pool is the caller's, sized once.
  */
 function admitIncomingMassContact(state, player, body) {
-  if (body === player || !body || !body.alive || body.collides === false) return;
-  const type = body.type;
-  if (type === 'station' && body._noMesh === true && body.physicsBody?.dynamic === false) {
-    const data = body.data;
-    // The Foundry hall author seats these collision-only bodies. Reject them before pose reads.
-    if (data?.roomOwner === 'survival-arena' && data.roomDynamic === false && data.foundryHallPiece) return;
-  }
-  const { pos, vel } = body;
-  if (!pos || !vel || !(vel.x * vel.x + vel.z * vel.z >= 120 * 120)) return;
-  const ship = type === 'ship' || type === 'drone';
-  if (type === 'projectile' || type === 'pickup' || type === 'fieldEmitter') return;
+  if (body === player || !body || !body.alive || body.collides === false || !body.pos || !body.vel
+    || !(body.vel.x * body.vel.x + body.vel.z * body.vel.z >= 120 * 120)) return;
+  const ship = body.type === 'ship' || body.type === 'drone';
+  if (body.type === 'projectile' || body.type === 'pickup' || body.type === 'fieldEmitter') return;
   const tumbling = ship && isTumbling(state, body);
   if (!tumbling && !isDynamicPhysicsBodyEntity(body)) return;
   const index = incomingMassContacts.length;
   const contact = incomingMassPool[index] || (incomingMassPool[index] = {});
   contact.id = body.id;
-  contact.pos = pos;
-  contact.vel = vel;
+  contact.pos = body.pos;
+  contact.vel = body.vel;
   contact.radius = body.radius;
   contact.planarRadius = body.planarRadius;
   contact.kind = ship ? 'ship' : 'hazard';
