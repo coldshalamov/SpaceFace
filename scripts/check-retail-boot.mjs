@@ -380,7 +380,7 @@ async function waitForMenu(page, timeoutMs, state) {
   return { ok: false, reason: `the title menu did not become visible within ${timeoutMs} ms (last observation: ${JSON.stringify(state.lastMenu)})` };
 }
 
-function inspectFlight() {
+export function inspectFlight() {
   const visible = (element) => {
     if (!element || element.hidden || element.getClientRects().length === 0) return false;
     const style = getComputedStyle(element);
@@ -391,7 +391,7 @@ function inspectFlight() {
   const canvas = document.querySelector('#gl-canvas');
   const overlay = document.querySelector('#boot-overlay');
   const armory = screens?.querySelector('[data-screen="crucibleDraft"][aria-modal="true"]');
-  const round = document.querySelector('.sf-crun__wave');
+  const round = document.querySelector('.sf-swhud__round[data-mode="fight"] .sf-swhud__round-kicker');
   const meter = hud?.querySelector('[role="meter"][aria-label="Speed"]');
   const value = meter?.getAttribute('aria-valuenow');
   const speed = visible(meter) && value?.trim() ? Number(value) : null;
@@ -415,6 +415,10 @@ function inspectFlight() {
     currentNavigation, swarmRound, armoryVisible: visible(screens) && visible(armory), overlayVisible,
     failure: failure?.textContent.trim().slice(0, 300) || null,
   };
+}
+
+export function isRetailFlightReady(seen, mode) {
+  return seen.ready && (mode !== 'swarm' || (seen.currentNavigation && seen.swarmRound === 'ROUND 1'));
 }
 
 async function waitForFlightObservation(page, timeoutMs, flight, select) {
@@ -500,7 +504,7 @@ async function exerciseFlight(page, options, record) {
     }
     flight.stage = 'first playable picture';
     // The journal stamps first paint once per game launch, even if Equipment is still covering it.
-    const flightReady = (seen) => seen.ready && (!swarm || (seen.currentNavigation && seen.swarmRound === 'ROUND 01'));
+    const flightReady = (seen) => isRetailFlightReady(seen, options.mode);
     const ready = await waitForFlightObservation(page, options.flightTimeoutMs, flight, flightReady);
     record('flight', true, `${swarm ? 'Swarm round 1 (Hornet)' : 'Adventure'} flight HUD and first playable picture (${Math.round(ready.firstPictureAt)} ms since navigation)`);
 

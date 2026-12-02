@@ -7,11 +7,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 
 import {
   CHECK_NAMES, NEW_GAME_SELECTOR, UsageError, buildPlan, isCancelledAssetRequest, mimeTypeFor, parseArgs, parseRange,
-  resolveStaticFile, summarizeWorldPicture,
+  inspectFlight, isRetailFlightReady, resolveStaticFile, summarizeWorldPicture,
 } from '../scripts/check-retail-boot.mjs';
+import { formatSwarmRoundKicker } from '../src/ui/swarmHudLayer.js';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/check-retail-boot.mjs', import.meta.url));
 
@@ -55,6 +57,42 @@ test('--mode=swarm plans the ordinary Hornet and Equipment route', () => {
   assert.match(result.stdout, /Swarm -> Choose ship \(Hornet\) -> Select starting gun -> Launch round 1 -> first playable picture/);
   assert.match(result.stdout, /check speed and world pixels under W/);
   assert.match(result.stdout, /dry-run OK/);
+});
+
+test('Swarm retail readiness uses the current round-one fight plate and the unveiled picture', () => {
+  function observe({ wave = 1, phase = 'fight', covered = false, timeOrigin = 10 } = {}) {
+    const box = (options = {}) => ({
+      getClientRects: () => [{}], getAttribute: () => null, ...options,
+    });
+    const meter = box({ getAttribute: () => '0' });
+    const elements = new Map([
+      ['#hud', box({ querySelector: () => meter })],
+      ['#screens', box({ hidden: true, getAttribute: () => 'true', querySelector: () => null })],
+      ['#gl-canvas', box({ clientWidth: 1280, clientHeight: 720 })],
+      ['#boot-overlay', box({ hidden: !covered })],
+    ]);
+    if (phase === 'fight') {
+      elements.set('.sf-swhud__round[data-mode="fight"] .sf-swhud__round-kicker',
+        box({ textContent: formatSwarmRoundKicker({ wave }) }));
+    }
+    const current = { status: 'playing', timeOrigin, sample: { firstPlayableFrameAt: 100 } };
+    return runInNewContext(`(${inspectFlight.toString()})()`, {
+      document: {
+        querySelector: (selector) => elements.get(selector), querySelectorAll: () => [],
+        body: { classList: { contains: (name) => name === 'sf-swarm-flight' } },
+      },
+      getComputedStyle: () => ({ visibility: 'visible', opacity: '1' }),
+      sessionStorage: { getItem: () => JSON.stringify({ current }) },
+      performance: { timeOrigin: 10 },
+    });
+  }
+
+  const firstRound = observe();
+  assert.equal(firstRound.swarmRound, 'ROUND 1');
+  assert.equal(isRetailFlightReady(firstRound, 'swarm'), true);
+  for (const state of [{ wave: 2 }, { phase: 'between' }, { covered: true }, { timeOrigin: 9 }]) {
+    assert.equal(isRetailFlightReady(observe(state), 'swarm'), false, JSON.stringify(state));
+  }
 });
 
 test('an unknown flag or a bad number is a usage error (exit 2), not a run', () => {
