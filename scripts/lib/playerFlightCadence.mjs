@@ -1,0 +1,134 @@
+// Serialized directly into the source smoke's existing page. A start call adds one
+// timestamp to a fixed buffer per accepted draw. A stop call reads the existing rings.
+export function observePlayerFlightCadence({ durationMs = null } = {}) {
+  const captureKey = '__SF_PLAYER_FLIGHT_CADENCE__';
+  const witnessKey = '__SF_WORLD_DRAW_WITNESS__';
+  if (durationMs === null) {
+    return window[captureKey]?.finish() ?? { status: 'unavailable', reason: 'capture-missing' };
+  }
+  const prior = window[captureKey];
+  if (prior && window.performance.now() > prior.deadline) prior.close();
+  if (window[captureKey] || window[witnessKey] != null) {
+    return { status: 'unavailable', reason: 'draw-witness-in-use' };
+  }
+  if (!Number.isFinite(durationMs) || durationMs <= 0) {
+    return { status: 'unavailable', reason: 'invalid-window' };
+  }
+  const state = window.SF?.state;
+  const render = state?.render;
+  if (state?.mode !== 'flight' || !Number.isFinite(render?.firstPlayableFrameAt)
+      || render.flightVeilHoldsSim === true) {
+    return { status: 'unavailable', reason: 'flight-not-revealed' };
+  }
+
+  const stamp = () => window.performance.now();
+  const settings = () => {
+    const video = state.settings?.video;
+    const raster = render.readWorldRaster?.();
+    return { resolution: video?.resolution ?? null, qualityPreset: video?.qualityPreset ?? null,
+      qualityMode: video?.qualityMode ?? null, frameCap: render.frameCap ?? null,
+      worldRaster: raster ? { width: raster.width, height: raster.height, path: raster.path } : null };
+  };
+  const startSettings = settings();
+  const world = state.world;
+  const generation = render.admissionRunGeneration;
+  const startedAtMs = stamp();
+  const deadline = startedAtMs + durationMs;
+  // Twenty seconds at the highest supported native display cadence still fits in
+  // this buffer. Explicit overflow is reported rather than silently biasing p99.
+  const submissions = new Float64Array(8192);
+  let count = 0;
+  let overflow = false;
+  let detached = false;
+  let witnessReplaced = false;
+
+  function detach() {
+    if (detached) return;
+    detached = true;
+    if (window[witnessKey] === observe) delete window[witnessKey];
+    else witnessReplaced = true;
+  }
+
+  function observe(drawRender) {
+    const at = stamp();
+    if (at > deadline) { detach(); return; }
+    if (drawRender !== render || state.mode !== 'flight') return;
+    if (count < submissions.length) submissions[count++] = at;
+    else overflow = true;
+  }
+
+  const quantiles = (values) => {
+    values.sort((a, b) => a - b);
+    const at = (p) => values.length ? values[Math.ceil(p * values.length) - 1] : null;
+    return { count: values.length, p50: at(.5), p95: at(.95), p99: at(.99), max: at(1) };
+  };
+
+  function close() {
+    window.clearTimeout(timer);
+    detach();
+    if (window[captureKey] === capture) delete window[captureKey];
+  }
+
+  function finish() {
+    const endedAtMs = Math.min(deadline, stamp());
+    close();
+    const intervalMs = [];
+    for (let i = 1; i < count; i++) intervalMs.push(submissions[i] - submissions[i - 1]);
+    const truth = state.frameTruth ?? window.__SF_FRAME_TRUTH__;
+    const costs = (ring, fields) => {
+      if (!ring?.columns?.wallMs || !Number.isFinite(truth?.startedAtMs)) return {};
+      const values = Object.fromEntries(fields.map(field => [field, []]));
+      const start = (ring.write - ring.count + ring.size) % ring.size;
+      for (let i = 0; i < ring.count; i++) {
+        const index = (start + i) % ring.size;
+        const at = truth.startedAtMs + ring.columns.wallMs[index];
+        if (at < startedAtMs || at > endedAtMs) continue;
+        for (const field of fields) {
+          const value = ring.columns[field]?.[index];
+          if (Number.isFinite(value)) values[field].push(value);
+        }
+      }
+      return Object.fromEntries(fields.map(field => [field, quantiles(values[field])]));
+    };
+    const { rawFrameDtMs, callbackMs, ...groups } = costs(truth?.frames,
+      ['rawFrameDtMs', 'callbackMs', 'renderPrepareMs', 'renderDrawMs', 'renderPostMs', 'vfxMs', 'uiMs', 'feelMs']);
+    const frameGroups = Object.entries(groups)
+      .filter(([, cost]) => cost.count > 0 && cost.max > 0)
+      .sort((a, b) => b[1].p99 - a[1].p99).map(([group, cost]) => ({ group, ...cost }));
+    const longWork = (truth?.timeline ?? []).filter(row =>
+      (row.kind === 'longtask' || row.kind === 'long-animation-frame')
+      && row.startMs < endedAtMs && row.startMs + row.durationMs > startedAtMs)
+      .map(row => ({ kind: row.kind, startMs: row.startMs, durationMs: row.durationMs,
+        overlapMs: Math.min(row.startMs + row.durationMs, endedAtMs) - Math.max(row.startMs, startedAtMs),
+        scripts: row.scripts?.slice(0, 3) ?? [] }))
+      .sort((a, b) => b.overlapMs - a.overlapMs).slice(0, 5);
+
+    const endSettings = settings();
+    const fixed720Balanced = [startSettings, endSettings].every(sample => sample.resolution === 720
+      && sample.qualityPreset === 'medium' && sample.qualityMode === 'manual'
+      && Math.min(sample.worldRaster?.width, sample.worldRaster?.height) === 720);
+    const sameFlight = window.SF?.state === state && state.render === render
+      && state.world === world && render.admissionRunGeneration === generation && state.mode === 'flight';
+    const truncated = (ring) => !!ring?.columns?.wallMs && ring.count === ring.size
+      && truth.startedAtMs + ring.columns.wallMs[ring.write] > startedAtMs;
+    const measuredMs = endedAtMs - startedAtMs;
+    return { status: sameFlight && endedAtMs === deadline && !overflow && !witnessReplaced && count >= 2
+      ? 'captured' : 'incomplete',
+      evidence: 'accepted world submissions, display scanout unmeasured', startedAtMs, endedAtMs, measuredMs,
+      timeOriginMs: window.performance.timeOrigin, startSettings, endSettings, sameFlight, fixed720Balanced,
+      overflow, witnessReplaced,
+      submits: count, intervalMs: quantiles(intervalMs),
+      leadingWaitMs: count > 0 ? submissions[0] - startedAtMs : measuredMs,
+      trailingWaitMs: count > 0 ? endedAtMs - submissions[count - 1] : measuredMs,
+      frameTruthAvailable: !!truth?.frames,
+      attributionTruncated: { frames: truncated(truth?.frames), replies: truncated(truth?.replies) },
+      browserCallback: rawFrameDtMs ?? null, callbackWork: callbackMs ?? null, frameGroups,
+      workerReplyGroups: costs(truth?.replies, ['stepsMs', 'packMs', 'applyMs']), longWork };
+  }
+
+  const capture = { deadline, finish, close };
+  const timer = window.setTimeout(detach, durationMs);
+  window[captureKey] = capture;
+  window[witnessKey] = observe;
+  return { status: 'armed' };
+}

@@ -82,15 +82,24 @@ test('source opening evidence keeps the browser phase boundaries and the slow co
     { name: 'flight-entered', t: 115 }, { name: 'first-flight-frame', t: 145 },
     { name: 'flight-entered', t: 64_501 }, { name: 'first-flight-frame', t: 64_590 },
   ] };
+  const renderScript = { sourceURL: 'src/render/renderer.js', duration: 60 };
+  window.SF.state.frameTruth = { timeline: [
+    { kind: 'longtask', startMs: 63_000, durationMs: 1_500 },
+    { kind: 'long-animation-frame', startMs: 64_570, durationMs: 80, scripts: [renderScript] },
+    { kind: 'longtask', startMs: 64_650, durationMs: 50 },
+    ...Array.from({ length: 7 }, (_, n) => ({ kind: 'longtask', startMs: 64_600 + n, durationMs: 30 - n })),
+    { kind: 'longtask', startMs: 64_691, durationMs: 100 },
+  ] };
   const beforeLaunch = { atMs: 160, timeOriginMs: 1_000 };
   const domReadyMark = 'spaceface:player-build:ADVENTURE:dom-ready';
   const withoutDomMark = readPlayerBuildOpening({ beforeLaunch, domReadyMark });
   assert.equal(withoutDomMark.browserTiming.flightDomReadyAtMs, null);
   assert.equal(withoutDomMark.browserTiming.firstDrawSubmittedAtMs, 64_601);
   assert.deepEqual(withoutDomMark.openingFirstPicturePhase, openingFirstPicturePhase);
+  assert.equal(Object.hasOwn(withoutDomMark, 'openingLongWork'), false);
 
   window.performance.mark(domReadyMark, { startTime: 64_895 });
-  const evidence = readPlayerBuildOpening({ beforeLaunch, domReadyMark });
+  const evidence = readPlayerBuildOpening({ beforeLaunch, domReadyMark, includeLongWork: true });
   assert.equal(evidence.openingCookLedger.length, 20);
   assert.equal(evidence.openingCookLedger[0].step, 'begin');
   assert.deepEqual(evidence.openingCookLedger[1], slow);
@@ -106,6 +115,11 @@ test('source opening evidence keeps the browser phase boundaries and the slow co
   assert.equal(evidence.veilLiftReason, 'first-draw');
   assert.deepEqual(evidence.veilPreroll, veilPreroll);
   assert.deepEqual(evidence.openingSubmissionPreSubmitValidation, validation);
+  assert.equal(evidence.openingLongWork.length, 5);
+  assert.deepEqual(evidence.openingLongWork.slice(0, 2), [
+    { kind: 'long-animation-frame', startMs: 64_570, durationMs: 80, overlapMs: 60, scripts: [renderScript] },
+    { kind: 'longtask', startMs: 64_650, durationMs: 50, overlapMs: 40, scripts: [] },
+  ]);
 });
 
 test('source Adventure opening drops inherited Swarm timing while keeping the current reveal', (t) => {

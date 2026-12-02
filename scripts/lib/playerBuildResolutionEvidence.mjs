@@ -77,7 +77,7 @@ export function waitForPlayerBuildFlightDom(domReadyMark) {
 }
 
 // Serialized into the page. A new launch can inherit the prior door's cook and stamps.
-export function readPlayerBuildOpening({ beforeLaunch, domReadyMark } = {}) {
+export function readPlayerBuildOpening({ beforeLaunch, domReadyMark, includeLongWork = false } = {}) {
   const render = window.SF?.state?.render;
   const observedAtMs = window.performance.now();
   const timeOriginMs = window.performance.timeOrigin;
@@ -114,6 +114,15 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark } = {}) {
   const phase = render?.openingFirstPicturePhase;
   const openingFirstPicturePhase = fromThisLaunch(phase?.startedAt) === null ? null : phase;
   const veilLiftAtMs = fromThisLaunch(render?.veilLiftAt);
+  const truth = includeLongWork ? window.SF?.state?.frameTruth ?? window.__SF_FRAME_TRUTH__ : null;
+  const openingLongWork = truth && firstFlightFrameAtMs !== null && veilLiftAtMs > firstFlightFrameAtMs
+    ? (truth.timeline ?? []).filter(row => (row.kind === 'longtask' || row.kind === 'long-animation-frame')
+      && row.startMs < veilLiftAtMs && row.startMs + row.durationMs > firstFlightFrameAtMs)
+      .map(row => ({ kind: row.kind, startMs: row.startMs, durationMs: row.durationMs,
+        overlapMs: Math.min(row.startMs + row.durationMs, veilLiftAtMs) - Math.max(row.startMs, firstFlightFrameAtMs),
+        scripts: row.scripts?.slice(0, 3) ?? [] }))
+      .sort((a, b) => b.overlapMs - a.overlapMs).slice(0, 5)
+    : null;
   const validation = flightEnteredAtMs !== null && (rows || openingFirstPicturePhase)
     ? render?.openingSubmissionPreSubmitValidation : null;
   return {
@@ -134,6 +143,7 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark } = {}) {
     openingCookLedger: rows,
     openingPaintMarks,
     openingFirstPicturePhase,
+    ...(includeLongWork ? { openingLongWork } : {}),
     veilLiftReason: veilLiftAtMs === null ? null : render?.veilLiftReason ?? null,
     veilPreroll: veilLiftAtMs === null ? null : render?.veilPreroll ?? null,
     openingSubmissionPreSubmitValidation: validation ? {
