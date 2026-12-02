@@ -11,10 +11,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
+import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
-import { CRYO_ARENA_ID, CRYO_BOSS_ROLE, planCryoInstall } from '../src/systems/cryoDriftArena.js';
+import { CRYO_START } from '../src/data/cryoLevel.js';
+import { CRYO_ARENA_ID, CRYO_BOSS_ROLE } from '../src/systems/cryoDriftArena.js';
 import {
   STORM_ARENA_ID,
   STORM_BOSS_ROLE,
@@ -117,8 +119,8 @@ function installRun(harness, { wave = 1, arenaId, kind = 'survival', ruleset = '
   return run;
 }
 
-function emitPlanned(harness, { wave = 1, arenaId }) {
-  const plan = planWave({ seed: SEED, arenaId, wave });
+function emitPlanned(harness, { wave = 1, arenaId, ruleset }) {
+  const plan = planWave({ seed: SEED, arenaId, wave, ruleset });
   assert.notEqual(plan.ok, false, `${arenaId} wave ${wave} must plan`);
   harness.bus.emit('run:wavePlanned', { wave, plan, tick: 0 });
   return plan;
@@ -184,29 +186,31 @@ test('storm install exposes the pylon ring and relay seed poses', () => {
 
 // ---- room dressing tracker ----
 
-test('cryo dressing places both props on the authored hulk docks without occupancy pylons', () => {
+test('cryo install reaches the dressing bridge with the translated stage and authored prop docks', () => {
+  const h = boot();
+  installRun(h, { arenaId: CRYO_ARENA_ID, ruleset: 'swarm' });
+  emitPlanned(h, { arenaId: CRYO_ARENA_ID, ruleset: 'swarm' });
+  const { event, payload } = named(h.emitted, 'survivalArena:installed')[0];
+  const projected = projectBridgeEvent(event, payload);
+  assert.equal(projected.dropped, false, projected.hits?.path);
+  const install = structuredClone(projected.flat);
+  assert.deepEqual(install.spaceLevel, payload.spaceLevel);
+  assert.deepEqual(install.spaceLevel.at, {
+    x: ANCHOR.x - CRYO_START.x,
+    z: ANCHOR.z - CRYO_START.z,
+  });
+  assert.deepEqual(install.roomSpec, payload.roomSpec);
+
   const dressing = createLawArenaDressing();
   const scene = new THREE.Scene();
-  const install = planCryoInstall({ arenaPhase: 'idle', at: ANCHOR });
-  dressing.handleInstall({
-    arenaId: CRYO_ARENA_ID,
-    installedAtSim: 5,
-    fieldSpecs: install.fields,
-    toySpecs: install.toys,
-    spaceLevel: { omitDeck: true },
-    roomSpec: {
-      at: install.at,
-      thermal: install.thermal,
-      props: install.props,
-    },
-  }, scene);
+  dressing.handleInstall(install, scene);
   const room = dressing.peekRoom();
   assert.ok(room);
   const names = room.parts.map((p) => p.root.name);
   for (const [name, role] of [['cryo_tank', 'coolant'], ['cryo_manifold', 'heat']]) {
     const prop = room.parts.find((part) => part.root.name === name);
     assert.ok(prop, `${role} has a physical prop`);
-    assert.deepEqual({ x: prop.root.position.x, z: prop.root.position.z }, install.props[role][0],
+    assert.deepEqual({ x: prop.root.position.x, z: prop.root.position.z }, payload.roomSpec.props[role][0],
       `${role} dressing uses the authored dock, not a quadrant marker`);
   }
   assert.equal(names.some((name) => name.startsWith('law_plate_') || name === 'law_shutter'), false,

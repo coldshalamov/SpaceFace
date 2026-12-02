@@ -12,6 +12,7 @@
 // nothing explains the rejection (adapter-fallback is always unintentional:
 // the adapter exists and still failed).
 
+import { CRYO_LEVEL_ID } from '../../src/data/cryoLevel.js';
 import { SHIPBREAKING_YARD_EVENT_BRIDGE_ADAPTERS } from '../../src/features/shipbreakingYard/bridge.js';
 import { SWARM_FORTIFY_EVENT_BRIDGE_ADAPTERS } from '../../src/data/swarmFortifyView.js';
 
@@ -245,8 +246,17 @@ export const EVENT_BRIDGE_ADAPTERS = {
     const { roomSpec, ...receipt } = p;
     const flat = flattenEventPayload(receipt);
     const { at, thermal, islandRadius, fieldRadius, props, pylons, relays } = roomSpec;
-    const room = flattenEventPayload({ at, thermal, islandRadius, fieldRadius, props, pylons, relays });
+    const cryo = p.arenaId === CRYO_LEVEL_ID;
+    const room = flattenEventPayload({
+      at, thermal: cryo ? null : thermal, islandRadius, fieldRadius, props, pylons, relays,
+    });
     if (flat === REJECT || room === REJECT) return undefined;
+    // The authored Cryo channel directions sit one level deeper than the room's prop poses.
+    if (cryo) {
+      const thermalMap = flattenEventPayload(thermal);
+      if (thermalMap === REJECT) return undefined;
+      room.thermal = thermalMap;
+    }
     flat.roomSpec = room;
     return flat;
   },
