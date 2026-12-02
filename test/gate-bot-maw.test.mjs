@@ -69,3 +69,24 @@ test('the pilot keeps a Maw dart for the mouth instead of spending it closed', (
   assert.equal(held.verb, 'swing');
   assert.match(held.log || '', /Maw's mouth/);
 });
+
+test('the pilot keeps the dart through a closing mouth and a long swing until the throw cue opens', () => {
+  for (const { elapsed, remainingS } of [{ elapsed: 1, remainingS: 0.12 }, { elapsed: 300, remainingS: 1.1 }]) {
+    const bot = createPilotBot({ persona: 'gunner:ordinary', seed: 73311 });
+    const attached = snapshotFor({ attached: true });
+    bot.decide(attached);
+    const mouth = { x: 369, z: 0, radius: 7, bossId: 77, remainingS };
+    const offCourse = snapshotFor({ attached: true, mouth });
+    offCourse.tick = attached.tick + elapsed;
+    const waiting = bot.decide(offCourse);
+    assert.equal(waiting.verbPress, undefined);
+    assert.equal(waiting.verb, 'wait-throw');
+    assert.equal(waiting.keys.has('KeyF'), true);
+
+    const open = snapshotFor({ attached: true, mouth: { ...mouth, remainingS: 1.1 }, throwWindowOpen: true });
+    open.tick = offCourse.tick + 1;
+    const ready = bot.decide(open);
+    assert.equal(ready.verbPress, 'KeyF');
+    assert.equal(ready.verb, 'throw');
+  }
+});

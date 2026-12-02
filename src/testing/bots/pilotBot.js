@@ -511,9 +511,9 @@ export class PilotBot {
       this.ropePhase = 'ready';
       const windowOpen = snapshot.hud.throwWindowOpen === true
         && (snapshot.hud.throwAimTargetId == null || snapshot.hud.throwAimTargetId === target.id);
-      const mouthClosing = feedingMaw && mouth && Number.isFinite(mouth.remainingS) && mouth.remainingS < 0.35;
-      const manualFallback = snapshot.tick >= this.ropeManualThrowTick && (!feedingMaw || mouth);
-      if (windowOpen || manualFallback || mouthClosing) {
+      // Follow the public throw cue when feeding a dart. A timer cannot put it on course.
+      const manualFallback = !feedingMaw && snapshot.tick >= this.ropeManualThrowTick;
+      if (windowOpen || manualFallback) {
         this.ropePhase = 'throwing';
         this.ropePhaseTick = snapshot.tick;
         return {
