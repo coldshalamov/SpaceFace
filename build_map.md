@@ -156,6 +156,7 @@ its build-map chunk.
 | 5 | [CX-134](design/program/codex/CX-134-faction-palettes-decided.md) | H/J | # CX-134: Faction palettes and markings, decided. Exact colours and one marking each (implements CX-063) |
 | 5 | [CX-142](design/program/codex/CX-142-moments-of-the-adventure-decided.md) | J/I | # CX-142: Adventure's crafted moments, decided. The ticket paid, the raid warning, the wingman's voice, and the endings (implements CX-034/035/108) |
 | 5 | [CX-148](design/program/codex/CX-148-codex-and-records-screens-decided.md) | I | # CX-148: The codex, catalogue, achievements and statistics screens, decided (a content contract; the layout stays as today) |
+| 5 | [CX-150](design/program/codex/CX-150-world-progression-decided.md) | E/G | # CX-150: World progression, decided. Region unlocks, ore by region, the front's sectors and standing levels (implements CX-032/038/062/101/125) |
 | 6 | [CX-062](design/program/codex/CX-062-the-war-front.md) | G | # CX-062: The war is a front line on the map that moves because of what players do |
 | 6 | [CX-075](design/program/codex/CX-075-the-signature-minute.md) | L | # CX-075: The signature minute. One minute of play that is only possible in SpaceFace, captured and shareable |
 | 6 | [CX-079](design/program/codex/CX-079-clips-and-photo-mode.md) | L/I | # CX-079: Clips and a photo mode. The moments players want to share, captured without a hitch |
