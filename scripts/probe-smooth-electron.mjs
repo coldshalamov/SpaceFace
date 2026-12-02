@@ -372,6 +372,20 @@ try {
       && Math.abs(devicePixelRatio - dpr) < 0.01, WANT, { timeout: 5000 }).catch(() => {});
     realm = await readRealm();
   }
+  // Windows can give a frameless window a slightly different Chromium client size
+  // from the DIP size requested at construction. Correct the actual native window.
+  if (NATIVE_720_REFERENCE && Math.abs(realm.dpr - WANT.dpr) < 0.01) {
+    for (let attempt = 0; attempt < 2 && !sizeOk(realm); attempt++) {
+      await app.evaluate(({ BrowserWindow }, { dw, dh }) => {
+        const window = BrowserWindow.getAllWindows()[0];
+        const [width, height] = window.getContentSize();
+        window.setContentSize(width + dw, height + dh);
+      }, { dw: WANT.w - realm.w, dh: WANT.h - realm.h });
+      await page.waitForFunction(({ w, h }) => innerWidth === w && innerHeight === h,
+        WANT, { timeout: 1000 }).catch(() => {});
+      realm = await readRealm();
+    }
+  }
   if (!sizeOk(realm)) {
     if (requiresNativeClient) {
       const client = DISPLAY_WITNESS ? 'DXGI' : 'Native reference';
@@ -1138,8 +1152,12 @@ try {
         const { state, registry } = window.SF;
         const { render } = state;
         const view = render.combatActors;
-        const foundry = registry.get('render')._foundrySet?.root;
+        const owner = registry.get('render');
+        const set = owner._foundrySet;
+        const foundry = set?.root;
         const deck = foundry?.getObjectByName('Foundry steel plating');
+        const deckProperties = deck?.material && owner.renderer?.properties?.get(deck.material);
+        const worldToHall = deckProperties?.uniforms?.foundryWorldToHall?.value;
         const matches = [];
         for (const actor of view?.entities.values() ?? []) {
           if (!actor.data?.trafficRole) continue;
@@ -1151,13 +1169,52 @@ try {
         }
         return { frame: render.worldSubmittedFrames, epoch: view?.epoch, traffic: matches,
           foundrySet: { arenaId: state.run?.arenaId, attached: foundry?.parent === render.scene,
-            visible: foundry?.visible === true, deckVisible: deck?.visible === true, deckCount: deck?.count ?? null },
+            visible: foundry?.visible === true, deckVisible: deck?.visible === true, deckCount: deck?.count ?? null,
+            anchor: set?.center ? { x: set.center.x, z: set.center.z } : null,
+            rootTranslation: foundry?.matrixWorld.elements.slice(12, 15) ?? null,
+            frameOrigin: owner._frameMembrane?.origin ?? null,
+            storedLight: set?.lightBakeStats ?? null,
+            deckProgram: deckProperties?.currentProgram?.id ?? null,
+            storedLightDials: deckProperties?.uniforms?.foundryDials?.value.toArray() ?? null,
+            worldToHallTranslation: worldToHall?.elements.slice(12, 15) ?? null },
           beams: render.combatBeams?.beams.length ?? 0, graphPrep: render.startupGpuResidency?.post ?? null,
           foundryReserve: render.foundryFlightReserve ?? null,
           adventureReserve: render.adventureFlightReserve ?? null,
           reserveCook: render.openingCookLedger?.find(row => row.step === 'live.foundryFlightReserve'
             || row.step === 'live.adventureFlightReserve') ?? null };
       });
+      if (ACCEPTED_PICTURE_CAMERA) {
+        const worldShot = await withPlaywrightDeadline(5_000,
+          () => new Error('Submitted canvas capture did not respond'),
+          () => page.evaluate(() => new Promise(resolve => {
+            const state = window.SF.state;
+            const render = state.render;
+            const prior = render.flightFootagePresentHook;
+            const finish = result => {
+              clearTimeout(timer);
+              if (render.flightFootagePresentHook === capture) render.flightFootagePresentHook = prior;
+              resolve(result);
+            };
+            const capture = canvas => {
+              try {
+                if (canvas && state.render === render && state.mode === 'flight') {
+                  finish({ frame: render.worldSubmittedFrames, tick: state.tick,
+                    png: canvas.toDataURL('image/png') });
+                }
+              } catch (error) { finish({ reason: String(error) }); }
+              finally { prior?.(canvas); }
+            };
+            const timer = setTimeout(() => finish({ reason: 'no-submitted-canvas' }), 2_000);
+            render.flightFootagePresentHook = capture;
+          }))).catch(error => ({ reason: String(error?.message || error) }));
+        const { png, ...receipt } = worldShot;
+        const prefix = 'data:image/png;base64,';
+        if (png?.startsWith(prefix)) {
+          receipt.file = 'fight-world.png';
+          writeFileSync(join(OUT, receipt.file), Buffer.from(png.slice(prefix.length), 'base64'));
+        } else if (!receipt.reason) receipt.reason = 'invalid-canvas-export';
+        report.submittedWorldCapture = receipt;
+      }
       await page.screenshot({ path: join(OUT, 'fight.png') }).catch(() => {});
     }
   }
