@@ -13216,7 +13216,8 @@ export const render = {
               if (splitIssue && !submitSerial) acknowledgeIssue();
               await drain;
             }
-            return Promise.all(issued);
+            // Observe a rejected link before cleanup awaits any other links in the cohort.
+            return await Promise.all(issued);
           } finally {
             if (linkBatch) {
               linkBatch.close();

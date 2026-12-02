@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { setImmediate as nextTask } from 'node:timers/promises';
 import * as THREE from 'three';
 import { collectUniqueCompileSubjects, compileSubjectsAcrossPresents } from '../src/render/compilePresentSlice.js';
+import { observePipelineAdmission } from '../src/render/pipelineReadiness.js';
 
 const source = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 const start = source.indexOf('const compileForCurrentTarget = ') + 'const compileForCurrentTarget = '.length;
@@ -10,7 +12,7 @@ const end = source.indexOf('\n    const recordAuthoredAdmissionBlockingSlice', s
 assert.ok(start > 0 && end > start);
 const compileExpression = source.slice(start, end).trim().replace(/;$/, '');
 
-function fixture() {
+function fixture({ compileSubject = null, linkBatch = null } = {}) {
   const scene = new THREE.Scene(), player = new THREE.Group(), other = new THREE.Group();
   player.name = 'Authored_Kestrel_Boundary';
   player.userData.authoredAssetState = 'authored';
@@ -30,10 +32,13 @@ function fixture() {
   const compiled = [];
   const bindings = {
     state, renderer: {}, THREE, shouldSliceFlightAdmission: () => false, makeGpuQueuePacer: () => null,
-    compileSubjectColorAndDepth: subject => { compiled.push(subject); return admission; },
+    compileSubjectColorAndDepth: subject => {
+      compiled.push(subject);
+      return compileSubject ? compileSubject(subject) : admission;
+    },
     collectUniqueCompileSubjects, openingCompileIssueKey: subject => subject.material?.uuid || subject.uuid,
-    beginScenePipelineReadinessBatch: () => null, compileSubjectsAcrossPresents,
-    observePipelineAdmission: promise => promise, admissionPaceYield: async () => {},
+    beginScenePipelineReadinessBatch: () => linkBatch, compileSubjectsAcrossPresents,
+    observePipelineAdmission, admissionPaceYield: async () => {},
     postTaskAtBackgroundPriorityBounded: async callback => callback(), pacedFrameSpend: () => 0,
     PACED_FRAME_BUDGET_MS: 4, notePacedFrameSpend() {},
     captureObjectHome: object => ({ object, parent: object.parent }),
@@ -75,4 +80,40 @@ test('player compile cancellation preserves parentage and never steals a success
   f.reject(new Error('admission superseded'));
   assert.match((await observed).message, /superseded/);
   assert.strictEqual(f.player.parent, successor, 'the retired compile owns no parentage restore after a new scene adopts the player');
+});
+
+test('sliced compile cancellation reaches its caller after the sibling and cleanup settle', async () => {
+  const playerCompile = Promise.withResolvers();
+  const siblingCompile = Promise.withResolvers();
+  const abort = Object.assign(new Error('post-route compile owner became inactive'), { name: 'AbortError' });
+  const events = [];
+  const f = fixture({
+    compileSubject: subject => subject === f.hull ? playerCompile.promise : siblingCompile.promise,
+    linkBatch: {
+      async drain() { events.push('drain'); },
+      close() { events.push('close'); },
+      restoreEntryTarget() { events.push('restore'); },
+    },
+  });
+  const observed = f.compile([f.player, f.other], {}).catch(error => {
+    events.push('caller rejected');
+    return error;
+  });
+
+  try {
+    await nextTask();
+    assert.deepEqual(f.compiled, [f.hull, f.other.children[0]]);
+    assert.equal(events[0], 'drain');
+    playerCompile.reject(abort);
+    // Keep the sibling pending for a native task. Node reports any unhandled
+    // intermediate rejection during this window even though the caller is observed.
+    await nextTask();
+    assert.deepEqual(events, ['drain', 'close']);
+  } finally {
+    playerCompile.resolve();
+    siblingCompile.resolve({ ready: true });
+  }
+
+  assert.strictEqual(await observed, abort);
+  assert.deepEqual(events, ['drain', 'close', 'restore', 'caller rejected']);
 });
