@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import {
+  doctrineTellGeometryKey,
   doctrineTellKind,
+  queueDoctrineTellGeometryRead,
   resolveDoctrineTellPlacement,
   resolveObjectiveHudLayout,
 } from '../src/ui/hud.js';
+import { runAfterLayout } from '../src/ui/hudAvoidRects.js';
 
 const hudSource = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
 
@@ -25,6 +28,71 @@ function chipRect(placement) {
     height: placement.height,
   };
 }
+
+function doctrineGeometryFixture({ compact = false } = {}) {
+  const events = [];
+  const doc = { defaultView: { ResizeObserver: class {}, setTimeout() {}, performance: { now: () => 0 } } };
+  const parentNode = {
+    sample: null,
+    appendChild(el) { this.sample = el; el.isConnected = true; events.push('mount hidden full chip'); },
+  };
+  const chip = (name, classes) => ({
+    hidden: false, isConnected: true, parentNode, style: { display: 'inline-flex' },
+    classList: { contains: key => classes.has(key), remove: (...keys) => keys.forEach(key => classes.delete(key)) },
+    cloneNode() { return chip('specimen', new Set(classes)); },
+    remove() { this.isConnected = false; events.push('remove specimen'); },
+    getBoundingClientRect() {
+      assert.equal(classes.has('is-compact'), false);
+      events.push(`read ${name}`);
+      return { width: 275, height: 24 };
+    },
+  });
+  const el = chip('live chip', new Set(compact ? ['is-compact'] : []));
+  const slot = { el, geometry: { width: 328, height: 40 },
+    geometryKey: doctrineTellGeometryKey('INCOMING', 'Sidestep or send it back') };
+  return { doc, slot, cache: new Map(), events, parentNode };
+}
+
+test('a new tell can seat its first picture before the DOM read and reuse the laid-out full box', () => {
+  const { doc, slot, cache, events } = doctrineGeometryFixture();
+  events.push('write final tell words and show');
+  queueDoctrineTellGeometryRead(slot, cache, doc);
+  assert.deepEqual(events, ['write final tell words and show']);
+  const seat = resolveDoctrineTellPlacement(1024, 576, { x: 0, y: 260, onScreen: false },
+    0, [], null, slot.geometry, { edgeAnchor: true });
+  assert.ok(chipRect(seat).x >= 8 && slot.el.style.display === 'inline-flex');
+
+  runAfterLayout(doc);
+  assert.deepEqual(events, ['write final tell words and show', 'read live chip']);
+  assert.deepEqual(slot.geometry, { width: 283, height: 32 });
+  queueDoctrineTellGeometryRead(slot, cache, doc);
+  assert.equal(runAfterLayout(doc), false, 'the same words need no further reads');
+});
+
+test('a compact tell stays visible while the hidden full geometry is read and then removed', () => {
+  const { doc, slot, cache, events, parentNode } = doctrineGeometryFixture({ compact: true });
+  queueDoctrineTellGeometryRead(slot, cache, doc);
+  assert.equal(parentNode.sample.style.visibility, 'hidden');
+  assert.equal(slot.el.classList.contains('is-compact'), true);
+  assert.deepEqual(events, ['mount hidden full chip']);
+
+  runAfterLayout(doc);
+  assert.deepEqual(events, ['mount hidden full chip', 'read specimen', 'remove specimen']);
+  assert.equal(parentNode.sample.isConnected, false);
+  assert.equal(slot.el.classList.contains('is-compact'), true);
+  assert.deepEqual(cache.get(slot.geometryKey), { width: 283, height: 32 });
+});
+
+test('retired or reconfigured tell geometry cannot publish into a reused chip', () => {
+  const { doc, slot, cache, events } = doctrineGeometryFixture();
+  queueDoctrineTellGeometryRead(slot, cache, doc);
+  slot.geometryRead = null;
+  slot.geometryKey = doctrineTellGeometryKey('INCOMING', 'Cambie de rumbo');
+  queueDoctrineTellGeometryRead(slot, cache, doc);
+  runAfterLayout(doc);
+  assert.deepEqual(events, ['read live chip']);
+  assert.deepEqual([...cache.keys()], [slot.geometryKey]);
+});
 
 test('live doctrine telegraphs map to the three player-readable tells', () => {
   assert.equal(doctrineTellKind({ kind: 'engine_flare' }), 'FLYBY');

@@ -4,7 +4,6 @@
 // Run: node --test test/swarm-words-1.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -56,19 +55,6 @@ test('a chip seated from the final width stays inside the left safe margin', () 
   );
   assert.ok(finalSeat.x - finalWidth / 2 >= 8, 'the final-width seat holds the left margin');
   assert.ok(finalSeat.y - finalSeat.height / 2 >= 8);
-});
-
-test('updateDoctrineTells writes the lead hint before it measures the box', () => {
-  const source = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
-  const start = source.indexOf('function updateDoctrineTells(frameDt, swarm)');
-  const end = source.indexOf('// ---- HUD meta-arc', start);
-  assert.ok(start >= 0 && end > start, 'the tell update has an auditable boundary');
-  const section = source.slice(start, end);
-  const hintWrite = section.indexOf('setText(leadSlot.hintEl, DOCTRINE_TELL_HINT');
-  const measure = section.indexOf('leadSlot.el.getBoundingClientRect');
-  assert.ok(hintWrite >= 0, 'the lead sentence is written in the read phase');
-  assert.ok(measure > hintWrite, 'the box is measured AFTER the final sentence is written');
-  assert.match(section, /doctrineTellGeometryKey\(/, 'the measure is cached under the final words');
 });
 
 // ── 2. Adventure radio stays out of the arena ──────────────────────────────────────────────────

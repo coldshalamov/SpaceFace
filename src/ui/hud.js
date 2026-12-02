@@ -1654,7 +1654,38 @@ function doctrineTellSlotSource(state, slot) {
  */
 export function doctrineTellGeometryKey(tellId, hint, count = 1) {
   const n = Number.isInteger(count) && count > 1 ? count : 0;
-  return `${tellId || ''}\u0000${hint ? 1 : 0}\u0000${n}`;
+  return `${tellId || ''}\u0000${hint || ''}\u0000${n}`;
+}
+
+export function queueDoctrineTellGeometryRead(slot, cache, doc, schedule = afterLayout) {
+  const key = slot.geometryKey;
+  if (!key || slot.geometryRead || cache.has(key)) return;
+  const chip = slot.el;
+  const compact = chip.classList.contains('is-compact');
+  // A compact chip can show its warning right away. Its hidden specimen keeps the full words laid
+  // out for the exact size, even if the provisional size has no full-size seat yet.
+  const sample = compact ? chip.cloneNode(true) : chip;
+  if (compact) {
+    sample.classList.remove('is-compact', 'is-pulse');
+    sample.style.visibility = 'hidden';
+    chip.parentNode.appendChild(sample);
+  }
+  const read = () => {
+    if (compact) schedule(doc, () => sample.remove(), { writes: true });
+    if (slot.geometryRead !== read) return;
+    slot.geometryRead = null;
+    if (slot.geometryKey !== key || cache.has(key) || !sample.isConnected || sample.hidden
+        || sample.style.display === 'none' || sample.classList.contains('is-compact')) return;
+    const box = sample.getBoundingClientRect?.();
+    if (!(box?.width > 0 && box?.height > 0)) return;
+    slot.geometry = { width: box.width + 8, height: box.height + 8 };
+    cache.set(key, slot.geometry);
+  };
+  slot.geometryRead = read;
+  if (!schedule(doc, read)) {
+    slot.geometryRead = null;
+    if (compact) sample.remove();
+  }
 }
 
 function pickLeadTell(slots, state) {
@@ -3928,17 +3959,19 @@ export function createHud(ctx, alerts) {
       announced: '',
     });
   }
+  const tellGeomCache = new Map();
+  let tellGeometryScope = '';
   const tellGeometryObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
     for (const entry of entries) {
       const slot = tellSlots.find(item => item.el === entry.target);
       const rect = entry.contentRect;
       const box = entry.borderBoxSize?.[0];
-      if (slot && rect?.width > 0 && rect?.height > 0) {
-        // A phone chip shrunk to its kind word must not become the size the full chip is seated at.
-        if (!slot.el.classList.contains('is-compact')) slot.geometry = {
+      if (slot?.geometryKey && !slot.el.classList.contains('is-compact') && rect?.width > 0 && rect?.height > 0) {
+        slot.geometry = {
           width: (box?.inlineSize ?? rect.width + 14) + 8,
           height: (box?.blockSize ?? rect.height + 8) + 8,
         };
+        tellGeomCache.set(slot.geometryKey, slot.geometry);
       }
     }
   }) : null;
@@ -3964,6 +3997,7 @@ export function createHud(ctx, alerts) {
     slot.linkEl.hidden = true;
     slot.layoutOffset = null;
     slot.geometryKey = null;
+    slot.geometryRead = null;
     slot.pulseToken = (slot.pulseToken | 0) + 1;
     slot.iconGlyph = null;
     slot.iconEl.innerHTML = '';
@@ -4029,15 +4063,16 @@ export function createHud(ctx, alerts) {
       slot.iconGlyph = null;
       setText(slot.iconEl, icon);
     }
+    const wordsChanged = slot.kindEl._sfText !== kindLabel || slot.hintEl._sfText !== hint;
     setText(slot.kindEl, kindLabel);
     setText(slot.hintEl, hint);
     slot.el.hidden = false;
     slot.el.classList.add('is-on');
-    // A new kind changes its text width. Measuring here reads layout right after a batch of
-    // writes (forced sync layout mid-event); clearing the key lets updateDoctrineTells' own read
-    // phase measure the final words before seating. The observer maintains this cache on later
-    // responsive/font-size changes.
-    if (!wasSame) slot.geometryKey = null;
+    // This event can arrive before the queued read. Reseat from the final words when the slot leads.
+    if (!wasSame || wordsChanged) {
+      slot.geometryKey = null;
+      slot.geometryRead = null;
+    }
     // Visual chips are non-live (aria-hidden); one shared assertive region announces once.
     const announce = `${kindLabel}. ${hint}`.trim();
     if (announce !== slot.announced) {
@@ -4087,47 +4122,37 @@ export function createHud(ctx, alerts) {
     const tick = Number.isInteger(state.tick) ? state.tick : 0;
     const w = (typeof window !== 'undefined' && window.innerWidth) || 1280;
     const h = (typeof window !== 'undefined' && window.innerHeight) || 720;
+    const html = document.documentElement;
+    const phoneTells = html?.getAttribute?.('data-sf-mobile-flight') === '1';
+    const scope = `${w}x${h}|${document.defaultView?.devicePixelRatio ?? 1}|${phoneTells}|${html?.lang || ''}|${state.settings?.locale || ''}`;
+    if (tellGeometryScope !== scope) {
+      tellGeometryScope = scope;
+      tellGeomCache.clear();
+      for (const slot of tellSlots) {
+        slot.geometryKey = null;
+        slot.geometryRead = null;
+      }
+    }
     // The tells seat against the last published obstacles; a stale set is re-read after this
     // frame's own layout pass, where the rectangles are already computed.
     if (!refreshObstaclesAfterLayout()) refreshFlightTextObstacleSnapshot();
-    // The lead chip's final words are written BEFORE its box is measured. `pickLeadTell` restores
-    // the hint sentence and the pack count here, so the measure below is the box of the sentence
-    // the player actually reads; measuring first and restoring after seated a wide sentence from
-    // a narrow box and pushed `COMING Sidestep or send it back` off the left edge.
+    // The first picture seats the final words with the CSS width cap and room for wrapped text.
+    // The following layout pass publishes the tighter, measured box for those same words.
     const lead = pickLeadTell(tellSlots, state);
     const leadSlot = lead ? lead.slot : null;
     if (leadSlot) {
       const label = lead.count > 1 ? `${leadSlot.tellId} · ${lead.count}` : leadSlot.tellId;
-      setText(leadSlot.kindEl, label);
-      setText(leadSlot.hintEl, DOCTRINE_TELL_HINT[leadSlot.tellId] || '');
-    }
-    // Deferred tell measures land here, in the frame's read phase, instead of a forced
-    // layout inside the push handler. Seating uses the result in the same pass. Only the lead is
-    // drawn, so only the lead needs a box; a chip that waited behind a sibling is still
-    // `display:none`, and is made measurable for this one synchronous read (no paint happens
-    // before it is seated below). A phone's compact class hides the hint/icon, so it is cleared
-    // first: a compact word must never become the size the full chip is seated at.
-    const tellGeomCache = updateDoctrineTells._geomCache || (updateDoctrineTells._geomCache = new Map());
-    if (leadSlot) {
       const hint = DOCTRINE_TELL_HINT[leadSlot.tellId] || '';
+      setText(leadSlot.kindEl, label);
+      setText(leadSlot.hintEl, hint);
       const geomKey = doctrineTellGeometryKey(leadSlot.tellId, hint, lead.count);
       if (leadSlot.geometryKey !== geomKey) {
-        setDisplay(leadSlot.el, true, 'inline-flex');
-        setClass(leadSlot.el, 'is-compact', false);
-        const cached = tellGeomCache.get(geomKey);
-        if (cached) {
-          leadSlot.geometry = cached;
-        } else {
-          const tellBox = leadSlot.el.getBoundingClientRect?.();
-          if (tellBox?.width > 0 && tellBox?.height > 0) {
-            leadSlot.geometry = { width: tellBox.width + 8, height: tellBox.height + 8 };
-            tellGeomCache.set(geomKey, leadSlot.geometry);
-          }
-        }
+        leadSlot.geometry = tellGeomCache.get(geomKey) || { width: Math.min(w * 0.58, 300) + 28,
+          height: phoneTells ? 76 : 40 };
         leadSlot.geometryKey = geomKey;
+        leadSlot.geometryRead = null;
       }
     }
-    const phoneTells = document.documentElement?.getAttribute?.('data-sf-mobile-flight') === '1';
     // Blocker rows are written into the reused pool above: same values, same order, no per-frame
     // array plus one object literal per measured obstacle.
     const obstacles = getFlightTextObstacles();
@@ -4216,6 +4241,7 @@ export function createHud(ctx, alerts) {
         placement = seat && seat.placement;
         setClass(slot.el, 'is-compact', !!(seat && seat.compact));
       } else {
+        setClass(slot.el, 'is-compact', false);
         // The pack count ('FLYBY · 3') is written after the chip was measured; seat the wider
         // footprint rather than nudging a finished placement back into a body or panel.
         const countPad = lead && lead.slot === slot && lead.count > 1 ? 28 : 0;
@@ -4244,6 +4270,7 @@ export function createHud(ctx, alerts) {
       }
       setHidden(slot.el, false);
       setClass(slot.el, 'is-on', true);
+      if (slot === leadSlot) queueDoctrineTellGeometryRead(slot, tellGeomCache, document);
     }
   }
 
