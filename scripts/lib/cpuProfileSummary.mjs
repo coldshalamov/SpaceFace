@@ -16,6 +16,53 @@ function fnKey(frame) {
   return `${name} ${shortUrl(frame.url)}:${(frame.lineNumber | 0) + 1}`;
 }
 
+// Exclusive buckets below drawPreparedFrame. Post and shadow passes retain all
+// of their nested work. Unrecognized or inlined stacks stay visible as other.
+export function summarizeDrawCpuStages(profile) {
+  const byId = new Map((profile?.nodes || []).map(node => [node.id, node]));
+  const parent = new Map();
+  for (const node of byId.values()) for (const child of node.children || []) parent.set(child, node.id);
+  const membership = new Map();
+  const buckets = Object.fromEntries(['sceneWalkAndSort', 'drawReadinessGuard', 'programAndUniforms',
+    'drawSubmission', 'shadowPass', 'postPasses', 'other'].map(name => [name, { samples: 0, ms: 0 }]));
+  const samples = profile?.samples || [];
+  const deltas = profile?.timeDeltas || [];
+
+  function classify(id) {
+    let category = 'other';
+    let enclosingPass = null;
+    for (let cursor = id; cursor != null; cursor = parent.get(cursor)) {
+      const { functionName = '', url = '' } = byId.get(cursor)?.callFrame || {};
+      if (/(^|\.)drawPreparedFrame$/.test(functionName)) return enclosingPass ?? category;
+      if (/^render(Downsample|Composite|Bloom|Bright|Resolve)Pass$/.test(functionName)) enclosingPass = 'postPasses';
+      if (/^renderShadow(Caster|Casters|Map|Pass)$/.test(functionName)) enclosingPass = 'shadowPass';
+      if (category !== 'other') continue;
+      if (/^(projectObject(?:SortZ)?|painterSortStable|reversePainterSortStable|renderObjects)$/.test(functionName)) {
+        category = 'sceneWalkAndSort';
+      } else if (functionName === 'unreadyDrawGuard') {
+        category = 'drawReadinessGuard';
+      } else if (/^(setProgram|uploadObjectMatrices)$/.test(functionName)
+          || (functionName === 'upload' && url.includes('WebGLUniforms'))) {
+        category = 'programAndUniforms';
+      } else if (/^draw(Arrays|Elements)(Instanced)?$/.test(functionName)
+          || /WebGL(?:Indexed)?BufferRenderer\.js/.test(url)) {
+        category = 'drawSubmission';
+      }
+    }
+    return null;
+  }
+
+  for (let i = 0; i < samples.length; i++) {
+    const id = samples[i];
+    if (!membership.has(id)) membership.set(id, classify(id));
+    const bucket = buckets[membership.get(id)];
+    if (!bucket) continue;
+    bucket.samples++;
+    bucket.ms += Math.max(0, deltas[i + 1] ?? deltas[i] ?? 0) / 1000;
+  }
+  return buckets;
+}
+
 /**
  * The longest stretches of back-to-back non-idle samples (a long task / long frame), each with the
  * game-source functions that owned most of it. Answers "what paid for the 5 s frame".

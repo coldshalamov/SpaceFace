@@ -11,6 +11,7 @@
 // The census and hold wrappers distort timings, so they run after the profile has stopped.
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { summarizeDrawCpuStages } from './cpuProfileSummary.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -25,7 +26,7 @@ export async function runProfile({ cdp, out, seconds = 45, intervalUs = 250, log
   const file = path.join(out, 'fight.cpuprofile');
   writeFileSync(file, JSON.stringify(profile));
   log(`profile saved: ${profile.samples.length} samples`);
-  return { file, samples: profile.samples.length, seconds, intervalUs };
+  return { file, samples: profile.samples.length, seconds, intervalUs, drawStages: summarizeDrawCpuStages(profile) };
 }
 
 // ---- in-page: draw census over live frames -------------------------------------------------
@@ -98,6 +99,203 @@ export async function runCensus({ page, out, frames = 90, log = () => {} }) {
   writeFileSync(path.join(out, 'draw-census.json'), JSON.stringify(res));
   log(`census: ${res.rows.length} owner rows over ${frames} rAF ticks`);
   return { file: 'draw-census.json', rows: res.rows.length };
+}
+
+// A separate, short structural census. Sampling native binding calls and per-pass
+// targets is deliberately outside the cadence window. A refused draw contributes no row.
+export function readAcceptedFrameLedger({ frames = 12, timeoutMs = 2500 } = {}) {
+  const sf = window.SF;
+  const owner = sf?.registry?.get('render');
+  const renderer = owner?.renderer;
+  const gl = renderer?.getContext?.();
+  if (!gl || typeof renderer.info?.update !== 'function' || typeof owner?.drawPreparedFrame !== 'function') {
+    return { status: 'unavailable', reason: 'World renderer has no WebGL draw counters' };
+  }
+  const restores = [];
+  const rows = [];
+  let frame = null;
+  let shadow = false;
+  let shadowBody = null;
+
+  function wrap(object, key, instrument) {
+    const original = object?.[key];
+    if (typeof original !== 'function') return false;
+    const descriptor = Object.getOwnPropertyDescriptor(object, key);
+    const installed = function (...args) { return instrument(original, this, args); };
+    try { object[key] = installed; } catch { return false; }
+    if (object[key] !== installed) return false;
+    restores.push(() => {
+      if (object[key] !== installed) return;
+      if (descriptor) Object.defineProperty(object, key, descriptor);
+      else delete object[key];
+    });
+    return true;
+  }
+
+  return new Promise(resolve => {
+    const finish = status => {
+      clearTimeout(deadline);
+      for (const restore of restores.reverse()) restore();
+      resolve({ status, frames, rows });
+    };
+    const deadline = setTimeout(() => finish(rows.length ? 'partial' : 'unavailable'), timeoutMs);
+    const nativeBindings = [
+      ['useProgram', 'programSwitches'], ['bindTexture', 'textureBinds'], ['bindFramebuffer', 'framebufferBinds'],
+    ];
+    const trackedBindings = nativeBindings.filter(([method, field]) => wrap(gl, method, (original, self, args) => {
+      const result = original.apply(self, args);
+      if (frame) frame[field]++;
+      return result;
+    })).map(([, field]) => field);
+    const countDraws = wrap(renderer.info, 'update', (original, self, args) => {
+      const result = original.apply(self, args);
+      if (frame) {
+        frame.drawCalls++;
+        if (args[1] === gl.TRIANGLES) frame.triangles += args[0] * args[2] / 3;
+        if (shadowBody) frame.shadowBodies.add(shadowBody);
+      }
+      return result;
+    });
+    const countShadowPass = wrap(renderer.shadowMap, 'render', (original, self, args) => {
+      if (!frame) return original.apply(self, args);
+      shadow = true;
+      try { return original.apply(self, args); }
+      finally { shadow = false; }
+    });
+    const countShadowBodies = countShadowPass && wrap(renderer, 'renderBufferDirect', (original, self, args) => {
+      if (!shadow) return original.apply(self, args);
+      shadowBody = args[4];
+      try { return original.apply(self, args); }
+      finally { shadowBody = null; }
+    });
+    const countTargets = wrap(renderer, 'setRenderTarget', (original, self, args) => {
+      if (!frame) return original.apply(self, args);
+      const previous = renderer.getRenderTarget();
+      const result = original.apply(self, args);
+      if (renderer.getRenderTarget() !== previous) frame.renderTargetSwitches++;
+      return result;
+    });
+    const countPasses = wrap(renderer, 'render', (original, self, args) => {
+      if (!frame) return original.apply(self, args);
+      const [scene, camera] = args;
+      const target = renderer.getRenderTarget();
+      const drawStart = frame.drawCalls;
+      const result = original.apply(self, args);
+      frame.passes.push({
+        target: target?.texture?.name || target?.name || (target ? 'unnamed target' : 'canvas'),
+        width: target?.width ?? gl.drawingBufferWidth, height: target?.height ?? gl.drawingBufferHeight,
+        format: target?.texture?.format ?? null, type: target?.texture?.type ?? null,
+        internalFormat: target?.texture?.internalFormat ?? null,
+        purpose: scene === owner.scene ? 'world' : camera?.isOrthographicCamera ? 'screen-space' : 'auxiliary',
+        draws: frame.drawCalls - drawStart,
+      });
+      return result;
+    });
+    const countFrames = wrap(owner, 'drawPreparedFrame', (original, self, args) => {
+      const row = { drawCalls: 0, triangles: 0, renderTargetSwitches: countTargets ? 0 : null,
+        passes: [], shadowBodies: new Set(),
+        ...Object.fromEntries(trackedBindings.map(field => [field, 0])) };
+      frame = row;
+      let accepted;
+      try { accepted = original.apply(self, args); }
+      finally { frame = null; }
+      if (accepted === true) {
+        const lights = {};
+        const worldCamera = owner.cam?.obj;
+        owner.scene?.traverseVisible?.(object => {
+          if (object.isLight && (!worldCamera?.layers || object.layers?.test(worldCamera.layers))) {
+            lights[object.type] = (lights[object.type] || 0) + 1;
+          }
+        });
+        rows.push({ ...row, visibleLightsByKind: lights, wave: sf.state?.run?.wave ?? null,
+          shadowBodies: countShadowBodies ? row.shadowBodies.size : null });
+        if (rows.length === frames) finish('captured');
+      }
+      return accepted;
+    });
+    if (!countFrames || !countDraws || !countPasses) finish('unavailable');
+  });
+}
+
+// These reversible switches run only inside the source probe. Keep the configured video
+// preset intact so the changed cost can be read separately from the ordinary baseline.
+export function setFrameCostAblation(variant) {
+  const slot = '__sfFrameCostAblation';
+  if (variant === null) {
+    window[slot]?.restore();
+    delete window[slot];
+    return { status: 'restored' };
+  }
+  if (window[slot]) return { status: 'unavailable', reason: 'Another frame ablation is active' };
+  const owner = window.SF?.registry?.get('render');
+  if (!owner?.scene || !owner.renderer) return { status: 'unavailable', reason: 'World draw owner is absent' };
+
+  const changes = [];
+  const change = (object, key, value) => {
+    const previous = Object.getOwnPropertyDescriptor(object, key);
+    object[key] = value;
+    changes.push(() => {
+      if (previous) Object.defineProperty(object, key, previous);
+      else delete object[key];
+    });
+  };
+  const restore = () => { for (const undo of changes.reverse()) undo(); };
+  let affected = 0;
+  try {
+    switch (variant) {
+      case 'hud0': {
+        // This removes the HUD composition. Its update callbacks retain their ordinary inputs.
+        const style = document.getElementById('hud')?.style;
+        if (!style) break;
+        const value = style.getPropertyValue('display');
+        const priority = style.getPropertyPriority('display');
+        style.setProperty('display', 'none', 'important');
+        changes.push(() => style.setProperty('display', value, priority));
+        affected = 1;
+        break;
+      }
+      case 'post0':
+        if (typeof owner._selectPostRoute !== 'function') break;
+        change(owner, '_selectPostRoute', () => 'straight');
+        affected = 1;
+        break;
+      case 'shadow0':
+        if (typeof owner.renderer.shadowMap?.render !== 'function') break;
+        change(owner.renderer.shadowMap, 'render', () => {});
+        affected = 1;
+        break;
+      case 'world0': {
+        const root = owner._foundrySet?.root;
+        if (!root?.parent) break;
+        for (const child of root.children) {
+          if (child.isLight || !child.visible || child.name?.startsWith('Foundry blast door ')) continue;
+          change(child, 'visible', false);
+          affected++;
+        }
+        break;
+      }
+      case 'lights1': {
+        if (!owner._keyLight?.isLight) break;
+        owner.scene.traverse(light => {
+          if (!light.isLight || light === owner._keyLight || !light.layers?.mask) return;
+          change(light.layers, 'mask', 0);
+          affected++;
+        });
+        break;
+      }
+      default:
+        return { status: 'unavailable', reason: 'Unknown frame ablation' };
+    }
+    if (affected) {
+      window[slot] = { restore };
+      return { status: 'active', variant, affected };
+    }
+  } catch (error) {
+    restore();
+    return { status: 'unavailable', reason: String(error?.message || error) };
+  }
+  restore();
+  return { status: 'unavailable', reason: 'No matching draw owner for this ablation' };
 }
 
 // ---- in-page: held frame ---------------------------------------------------------------------
