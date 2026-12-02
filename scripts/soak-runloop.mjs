@@ -1,15 +1,23 @@
 #!/usr/bin/env node
 // SOAK-1: repeated live-event run loop in the real Electron shell.
 // boot -> title attract -> Swarm -> End run -> Again xN -> menu -> Adventure -> menu -> Swarm.
-// Metrics are evidence, not gameplay mutation: process memory, JS heap, entity and renderer counts,
-// Again-to-control time, post-veil frame pacing, audio voices, and console errors.
+// Metrics include process memory, JS heap, DOM, entity and renderer counts, Again-to-control time,
+// post-veil frame pacing, audio voices, and console errors.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { requireGameLock } from './lib/gameLockOwnership.mjs';
+import { loadPlaywright } from './lib/load-playwright.mjs';
+import { createIsolatedElectronLaunch, assertIsolatedElectronRootUrl } from './lib/electronTestIsolation.mjs';
+import { closeOwnedElectronRuntime, createElectronCanonicalUrlTracker, createElectronProcessMonitor } from './lib/alphaLiveBaselineElectronContracts.mjs';
+import { installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
+import { installSoakFrameRecorder } from './lib/soakFrameRecorder.mjs';
+import { installFirstLightPromptHandler, answerFirstRunPrompt, dismissCinematicIntro, clickText, adventureToFlight, waitBootOverlayGone } from './player-truth/routes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
+const invokedDirectly = import.meta.main ?? (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url);
+const argv = Object.fromEntries((invokedDirectly ? process.argv.slice(2) : []).map((a) => {
   const m = a.match(/^--([^=]+)(?:=(.*))?$/);
   return m ? [m[1], m[2] ?? true] : [a, true];
 }));
@@ -27,16 +35,26 @@ const ROUTE = String(argv.route || 'full');
 // without editing the tree, so before and after boot identical files.
 const PAGE_HOOK = argv['page-hook'] ? String(argv['page-hook']) : null;
 const OUT = path.resolve(ROOT, String(argv.out || '.devshots/fleet/soak/SOAK-1'));
-mkdirSync(OUT, { recursive: true });
+const SWARM_RUN_OVER_AGAIN = '[data-screen="crucibleResults"][data-plate]:not([data-plate="reading"]) .sf-runover__again[data-action="again"]';
+const DOM_CHANGE_LIMIT_PCT = 2;
 
-const { requireGameLock } = await import('./lib/gameLockOwnership.mjs');
-requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/soak-runloop.mjs');
-const { loadPlaywright } = await import('./lib/load-playwright.mjs');
-const { createIsolatedElectronLaunch, assertIsolatedElectronRootUrl } = await import('./lib/electronTestIsolation.mjs');
-const { closeOwnedElectronRuntime, createElectronCanonicalUrlTracker, createElectronProcessMonitor } = await import('./lib/alphaLiveBaselineElectronContracts.mjs');
-const { installCspSafePlaywrightPolling } = await import('./lib/playwrightCspPolling.mjs');
-const { installSoakFrameRecorder } = await import('./lib/soakFrameRecorder.mjs');
-const { installFirstLightPromptHandler, answerFirstRunPrompt, dismissCinematicIntro, clickText, adventureToFlight, waitBootOverlayGone } = await import('./player-truth/routes.mjs');
+export function swarmRunOverDomVerdict({ args, samples }) {
+  if (args.runs < 5 || args.route === 'adventure') return null;
+  const runs = [1, 5].map((number) => {
+    const row = samples.find((sample) => sample.step === `run${number}-runover`);
+    const comparable = row?.runRuleset === 'swarm' && row.runPhase === 'ended'
+      && row.screen === 'crucibleResults' && row.runOverPlate && row.runOverPlate !== 'reading';
+    const nodes = row?.dom?.nodes;
+    return { number, nodes: comparable && Number.isSafeInteger(nodes) && nodes > 0 ? nodes : null };
+  });
+  const [first, fifth] = runs;
+  const missingRuns = runs.filter((run) => run.nodes === null).map((run) => run.number);
+  const changePct = missingRuns.length ? null : ((fifth.nodes - first.nodes) * 100) / first.nodes;
+  return {
+    verdict: changePct !== null && Math.abs(changePct) <= DOM_CHANGE_LIMIT_PCT ? 'PASS' : 'FAIL',
+    run1Nodes: first.nodes, run5Nodes: fifth.nodes, changePct, limitPct: DOM_CHANGE_LIMIT_PCT, missingRuns,
+  };
+}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const t00 = Date.now();
@@ -54,9 +72,9 @@ const note = (text) => { report.notes.push({ atS: round((Date.now() - t00) / 100
 const fail = (text) => { report.failures.push(text); note(`FAIL ${text}`); };
 
 function renderTable(rep) {
-  const rows = ['| step | private MB | JS heap MB | entities | programs | geometries | textures | audio voices | frame p95 ms | long frames | console errors |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|'];
+  const rows = ['| step | private MB | JS heap MB | DOM elements | entities | programs | geometries | textures | audio voices | frame p95 ms | long frames | console errors |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|'];
   for (const s of rep.samples) {
-    rows.push(`| ${s.step} | ${round(s.memory?.totalPrivateMB, 1) ?? ''} | ${round(s.jsHeap?.usedMB, 1) ?? ''} | ${s.entities ?? ''} | ${s.renderer?.programs ?? ''} | ${s.renderer?.geometries ?? ''} | ${s.renderer?.textures ?? ''} | ${s.audioVoices ?? ''} | ${round(s.frames?.p95Ms, 1) ?? ''} | ${s.frames?.longFrames ?? ''} | ${s.consoleErrors ?? ''} |`);
+    rows.push(`| ${s.step} | ${round(s.memory?.totalPrivateMB, 1) ?? ''} | ${round(s.jsHeap?.usedMB, 1) ?? ''} | ${s.dom?.nodes ?? ''} | ${s.entities ?? ''} | ${s.renderer?.programs ?? ''} | ${s.renderer?.geometries ?? ''} | ${s.renderer?.textures ?? ''} | ${s.audioVoices ?? ''} | ${round(s.frames?.p95Ms, 1) ?? ''} | ${s.frames?.longFrames ?? ''} | ${s.consoleErrors ?? ''} |`);
   }
   rows.push('', '## Transitions', '', '| transition | seconds |', '|---|---:|');
   for (const t of rep.transitions) rows.push(`| ${t.name} | ${round(t.seconds, 2) ?? ''} |`);
@@ -144,7 +162,7 @@ async function sample(step) {
       return out;
     }, gcStartedAt).catch(() => null)
     : null;
-  const pageMetrics = await page.evaluate(() => {
+  const pageMetrics = await page.evaluate((runOverAgainSelector) => {
     const S = window.SF?.state;
     const R = S?.render || {};
     const renderer = R.renderer || null;
@@ -158,6 +176,8 @@ async function sample(step) {
     const audio = window.SF?.registry?.get?.('audio');
     const renderOwner = window.SF?.registry?.get?.('renderer') || null;
     const me = S?.entities?.get?.(S.playerId);
+    const settledAgain = [...document.querySelectorAll(runOverAgainSelector)]
+      .find((button) => button.getClientRects().length > 0 && getComputedStyle(button).visibility !== 'hidden');
     return {
       mode: S?.mode || null,
       // The pacing the frame numbers are read against: a 30 fps cap makes 33 ms the normal frame.
@@ -165,6 +185,8 @@ async function sample(step) {
       displayHz: S?.render?.displayHz ?? null,
       runKind: S?.run?.kind || null,
       runPhase: S?.run?.phase || null,
+      runRuleset: S?.run?.ruleset || null,
+      runOverPlate: settledAgain?.closest('[data-screen="crucibleResults"]')?.dataset.plate ?? null,
       wave: S?.run?.wave ?? null,
       entities: S?.entities?.size ?? null,
       playerAlive: me ? me.alive !== false : null,
@@ -220,7 +242,7 @@ async function sample(step) {
       world: S?.world ? { sectorId: S.world.currentSectorId ?? null, enterSerial: S.world.enterSerial ?? null } : null,
       screen: window.SF?.ctx?.screenManager?.top?.() || null,
     };
-  }).catch((e) => ({ error: String(e).slice(0, 240) }));
+  }, SWARM_RUN_OVER_AGAIN).catch((e) => ({ error: String(e).slice(0, 240) }));
   const procs = await appMetrics();
   const isolates = await isolateUsage();
   const totals = Array.isArray(procs) ? procs.reduce((acc, p) => {
@@ -458,11 +480,7 @@ async function endRunAndWaitPlate(index) {
     await clickVisible('^End run$');
     await clickConfirm();
   }
-  await page.waitForFunction(() => {
-    const root = [...document.querySelectorAll('[data-screen="crucibleResults"]')].find((x) => x.getClientRects().length > 0);
-    const x = root && root.querySelector('.sf-runover__again');
-    return !!(x && x.getClientRects().length > 0);
-  }, null, { timeout: 30000 });
+  await page.waitForSelector(SWARM_RUN_OVER_AGAIN, { state: 'visible', timeout: 30000 });
   await sample(`run${index}-runover`);
 }
 
@@ -522,7 +540,7 @@ async function launchSwarmFromMenu(name) {
   return waitForControl(name, CONTROL_TIMEOUT_S * 2);
 }
 
-try {
+async function runSoak() {
   iso = createIsolatedElectronLaunch({
     root: ROOT,
     taskId: 'soak-runloop',
@@ -672,18 +690,32 @@ try {
     if ((pv.veryLongFrames || 0) > 0) note(`${t.name}: ${pv.veryLongFrames} very long frame(s) (>=100 ms) in first post-veil window, max ${round(pv.maxMs, 1)} ms`);
     if ((pv.longFrames || 0) > 0) note(`${t.name}: ${pv.longFrames} long frame(s) (>=50 ms) in first post-veil window, p95 ${round(pv.p95Ms, 1)} ms`);
   }
-} catch (error) {
-  fail(String(error?.stack || error).slice(0, 1000));
-  process.exitCode = 1;
-} finally {
-  save();
-  try {
-    if (ownedRuntime) report.cleanup = await closeOwnedElectronRuntime(ownedRuntime);
-    else if (app) await app.close();
-  } catch (error) {
-    note(`cleanup error: ${String(error).slice(0, 200)}`);
-    try { if (app) await app.close(); } catch (_) {}
-  }
-  try { iso?.cleanup({ runtimeClosed: true }); } catch (_) {}
-  save();
+}
+
+if (invokedDirectly) {
+  requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/soak-runloop.mjs');
+  mkdirSync(OUT, { recursive: true });
+  await runSoak().catch((error) => {
+    fail(String(error?.stack || error).slice(0, 1000));
+    process.exitCode = 1;
+  }).finally(async () => {
+    const dom = swarmRunOverDomVerdict(report);
+    report.swarmRunOverDom = dom;
+    if (dom?.verdict === 'FAIL') {
+      fail(dom.missingRuns.length
+        ? `Missing settled Swarm Run Over DOM samples for run ${dom.missingRuns.join(' and ')}`
+        : `Swarm Run Over DOM changed ${round(dom.changePct, 2)}% from run 1 to run 5 (limit ±${dom.limitPct}%)`);
+      process.exitCode = 1;
+    }
+    save();
+    try {
+      if (ownedRuntime) report.cleanup = await closeOwnedElectronRuntime(ownedRuntime);
+      else if (app) await app.close();
+    } catch (error) {
+      note(`cleanup error: ${String(error).slice(0, 200)}`);
+      try { if (app) await app.close(); } catch (_) {}
+    }
+    try { iso?.cleanup({ runtimeClosed: true }); } catch (_) {}
+    save();
+  });
 }

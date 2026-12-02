@@ -2,7 +2,7 @@
 // SOAK — long-session stability harness. Boots the REAL game in a real Chromium browser through
 // the ordinary player route (the same bench server + player-truth routes as
 // scripts/capture-opening.mjs), then plays with trusted keyboard/mouse input only — never a
-// hidden state write. Every minute it records a JSONL row of memory / DOM / WebGL / entity /
+// hidden state write. Every 30 seconds it records a JSONL row of memory / DOM / WebGL / entity /
 // frame-time counters; at exit it prints a compact start/mid/final summary and a verdict.
 //
 //   node scripts/fleet/game-lock.mjs run -- node scripts/soak.mjs --mode=adventure [--minutes=120]
@@ -77,21 +77,21 @@ if (!['quick', 'door'].includes(SWARM_ROUTE)) throw new Error('--swarm-route mus
 const STAMP = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const OUT = path.resolve(String(argv.out || path.join('.devshots', 'soak', `${MODE}-${STAMP}.jsonl`)));
 
-const SAMPLE_MS = 60_000;          // one JSONL sample row per minute
+const SAMPLE_MS = 30_000;
 const RAF_HANG_MS = 10_000;        // no rAF frame for this long = hang (requirement 6)
 const PAGE_CALL_TIMEOUT_MS = 20_000; // a page evaluate/wait that never answers = unresponsive page
 
 // Growth ceilings (requirement 7). One rule for every run length, from a smoke to a
 // 12-hour soak: least-squares slope of the metric against elapsed minutes over the
-// last slopeWindow samples (all of them on short runs). Unbounded growth = the
+// last 60 minutes (all of them on short runs). Unbounded growth = the
 // slope's ~95% CI excludes zero AND the slope beats the per-minute ceiling —
 // significance first, so an oscillating series (assets streaming in, then settling)
 // cannot read as a leak the way a raw endpoint rate could. A significant slope
 // under the ceiling is logged as a "watch" note, not a failure. Fewer than minRows
 // samples or a span under minElapsedMin reports "insufficient data" (passes).
 const GROWTH = {
-  slopeWindow: 60,
-  baselineSamples: 3,
+  slopeWindowMin: 60,
+  baselineWindowMin: 3,
   minRows: 4,
   minElapsedMin: 1.5,
   heapMBPerMin: 3,        // sustained JS heap growth beyond 3 MB/min is a leak
@@ -113,7 +113,7 @@ let playT0 = null;             // wall clock at first flight entry (the --minute
 let flightFrameWindows = null;
 let jsonl = null;
 let restarts = 0;              // run/session restarts (swarm re-runs, adventure recoveries)
-const samples = [];            // per-minute rows (in-memory copy of the JSONL sample rows)
+const samples = [];            // in-memory copy of the periodic JSONL sample rows
 const consoleErrors = new Map();   // normalized text -> { text, count, at }
 const consoleWarnings = new Map();
 const activityLog = [];        // tail of activity outcomes for the summary
@@ -290,10 +290,11 @@ async function sampleMetrics() {
 
 function rowToSample(row) {
   const heap = row.heapBytes ?? row.cdp?.heapBytes ?? null;
+  const elapsedMs = wallMs();
   return {
     at: new Date().toISOString(),
-    wallMs: wallMs(),
-    minute: Math.round(wallMs() / 60000 * 100) / 100,
+    wallMs: elapsedMs,
+    minute: Math.round(elapsedMs / 60000 * 100) / 100,
     mode: row.mode, top: row.top, phase: row.run?.phase ?? null, wave: row.run?.wave ?? null,
     docked: row.docked, playerAlive: row.playerAlive,
     heapMB: heap != null ? Math.round(heap / 1048576 * 100) / 100 : null,
@@ -387,13 +388,14 @@ async function takeSample() {
 
 // ---------- unbounded-growth analysis ----------
 function metricValue(s, key) { const v = s[key]; return Number.isFinite(v) ? v : null; }
-function baselineFor(key) {
-  const vals = samples.slice(0, GROWTH.baselineSamples).map((s) => metricValue(s, key)).filter((v) => v != null);
+function baselineFor(rows, key) {
+  const endMs = rows[0]?.wallMs + GROWTH.baselineWindowMin * 60_000;
+  const vals = rows.filter(row => row.wallMs < endMs)
+    .map(row => metricValue(row, key)).filter(value => value != null);
   return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
 }
 function slopeFit(pts) {
-  // least squares over [elapsedMinutes, value] pairs — samples are ~1/min but the
-  // clock is the truth (beats can stretch a sampling interval).
+  // Fit actual elapsed minutes because a play beat can stretch a sampling interval.
   const n = pts.length;
   const xm = pts.reduce((a, p) => a + p[0], 0) / n;
   const ym = pts.reduce((a, p) => a + p[1], 0) / n;
@@ -412,19 +414,21 @@ function slopeFit(pts) {
 const ciExcludesZero = ({ slope, se }, n) =>
   n >= 3 && (se === 0 ? slope !== 0 : Math.abs(slope) > (1.96 + 2.5 / (n - 1)) * se);
 
-function growthVerdict(key, { ceilingAbs = null, ceilingRel = null } = {}) {
-  const pts = samples.map((s) => [s.wallMs / 60000, metricValue(s, key)]).filter((p) => p[1] != null);
+export function growthVerdict(rows, key, { ceilingAbs = null, ceilingRel = null } = {}) {
+  const pts = rows.map(row => [row.wallMs / 60_000, metricValue(row, key)])
+    .filter(([minute, value]) => Number.isFinite(minute) && value != null);
   const vals = pts.map((p) => p[1]);
-  const base = baselineFor(key);
+  const base = baselineFor(rows, key);
   const last = vals.length ? vals[vals.length - 1] : null;
   const out = { key, first: base, mid: vals.length ? vals[Math.floor(vals.length / 2)] : null, last, verdict: 'insufficient data', detail: '' };
-  const spanMin = pts.length > 1 ? pts[pts.length - 1][0] - pts[0][0] : 0;
-  if (vals.length < GROWTH.minRows || base == null || spanMin < GROWTH.minElapsedMin) return out;
+  const windowStart = rows.at(-1)?.wallMs / 60_000 - GROWTH.slopeWindowMin;
+  const win = pts.filter(([minute]) => minute > windowStart);
+  const spanMin = win.length > 1 ? win.at(-1)[0] - win[0][0] : 0;
+  if (win.length < GROWTH.minRows || base == null || spanMin < GROWTH.minElapsedMin) return out;
   const cap = Math.max(
     ceilingAbs != null ? ceilingAbs : -Infinity,
     ceilingRel != null && base != null ? base * ceilingRel : -Infinity,
   );
-  const win = pts.slice(-GROWTH.slopeWindow);
   const fit = slopeFit(win);
   const significant = ciExcludesZero(fit, win.length);
   out.detail = `slope ${fit.slope >= 0 ? '+' : ''}${fit.slope.toFixed(3)}/min over ${win.length} samples (se ${fit.se.toFixed(3)}, cap ${cap.toFixed(2)}/min)`;
@@ -438,13 +442,13 @@ function allVerdicts() {
   return [
     // performance.memory is bucketed (it sat flat all run in headless Chromium);
     // CDP JSHeapUsedSize is the fine-grained series — check whichever exists.
-    growthVerdict('cdpHeapMB', { ceilingAbs: GROWTH.heapMBPerMin }),
-    growthVerdict('heapMB', { ceilingAbs: GROWTH.heapMBPerMin }),
-    growthVerdict('domNodes', { ceilingRel: GROWTH.relPerMin }),
-    growthVerdict('geometries', { ceilingRel: GROWTH.relPerMin }),
-    growthVerdict('textures', { ceilingRel: GROWTH.relPerMin }),
-    growthVerdict('entities', { ceilingAbs: GROWTH.entitiesPerMin, ceilingRel: GROWTH.entitiesRelPerMin }),
-    growthVerdict('jsEventListeners', { ceilingRel: GROWTH.relPerMin }),
+    growthVerdict(samples, 'cdpHeapMB', { ceilingAbs: GROWTH.heapMBPerMin }),
+    growthVerdict(samples, 'heapMB', { ceilingAbs: GROWTH.heapMBPerMin }),
+    growthVerdict(samples, 'domNodes', { ceilingRel: GROWTH.relPerMin }),
+    growthVerdict(samples, 'geometries', { ceilingRel: GROWTH.relPerMin }),
+    growthVerdict(samples, 'textures', { ceilingRel: GROWTH.relPerMin }),
+    growthVerdict(samples, 'entities', { ceilingAbs: GROWTH.entitiesPerMin, ceilingRel: GROWTH.entitiesRelPerMin }),
+    growthVerdict(samples, 'jsEventListeners', { ceilingRel: GROWTH.relPerMin }),
   ];
 }
 
@@ -453,14 +457,16 @@ export function sustainedMainHeapVerdict(rows, requestedMinutes) {
   const key = 'mainHeapSustained';
   const ceiling = 0.5;
   // performance.memory can sit at a fixed bucket. Use the page CDP session's exact heap size.
-  const points = rows.filter(row => Number.isFinite(row.wallMs) && row.wallMs >= 10 * 60_000
+  const warmupMin = 10;
+  const intervalMin = SAMPLE_MS / 60_000;
+  const points = rows.filter(row => Number.isFinite(row.wallMs) && row.wallMs >= warmupMin * 60_000
       && Number.isFinite(row.cdpHeapBytes) && row.cdpHeapBytes > 0)
     .map(row => [row.wallMs / 60_000, row.cdpHeapBytes / 1048576]);
   const first = points[0]?.[0];
   const last = points.at(-1)?.[0];
   if (points.length < GROWTH.minRows || last - first < GROWTH.minElapsedMin
-      || last < requestedMinutes - SAMPLE_MS / 60_000) {
-    return { key, verdict: 'FAIL', detail: 'CDP main heap samples must cover the post-warm-up run through its final sampling interval' };
+      || first > warmupMin + intervalMin || last < requestedMinutes - intervalMin) {
+    return { key, verdict: 'FAIL', detail: 'CDP main heap samples must cover the first interval after warm-up and the final interval' };
   }
   const { slope } = slopeFit(points);
   return {
@@ -1029,6 +1035,12 @@ async function swarmBeat(deadline, beat) {
 }
 
 // ---------- main ----------
+export function nextSoakSampleAt(playStartMs, nowMs) {
+  // If a long beat missed one or more slots, take one current sample and resume at the next slot.
+  const elapsedMs = Math.max(0, nowMs - playStartMs);
+  return playStartMs + (Math.floor(elapsedMs / SAMPLE_MS) + 1) * SAMPLE_MS;
+}
+
 async function main() {
   mkdirSync(path.dirname(OUT), { recursive: true });
   jsonl = createWriteStream(OUT, { flags: 'a' });
@@ -1149,8 +1161,8 @@ async function main() {
 
   while (!fatal && Date.now() < deadline) {
     if (Date.now() >= nextSampleAt) {
-      nextSampleAt += SAMPLE_MS;
       const sample = await takeSample();
+      nextSampleAt = nextSoakSampleAt(playT0, Date.now());
       if (sample) {
         // A growth flag does NOT abort the soak — early-run asset streaming can
         // cross a ceiling and then settle, and the long-window verdict at run end
