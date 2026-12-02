@@ -929,6 +929,39 @@ function lampFixture(color, scale, intensity = 1.15) {
 // >1.0 with toneMapped:false so the bloom pipeline picks it up SELECTIVELY (per the taste constitution
 // §3: "Bloom is selective — raise per-material emissiveIntensity, never the global bloom"). This is the
 // professional 2026 energy-weapon primitive, not a flat additive sprite.
+const DART_FUSE_ARMED = new THREE.Color(0xff5030);
+const DART_FUSE_HELD = new THREE.Color(0x39d0ff);
+
+/** Private lens state shared by both procedural and authored Dart hulls. */
+export function createDetonatorDartFuse(scale) {
+  const root = lampFixture('#ff5030', scale, 1.1);
+  const lens = root.children[1];
+  lens.name = 'Detonator Dart fuse';
+  lens.material = lens.material.clone();
+  const material = lens.material;
+  const steady = material.emissiveIntensity;
+  const update = (entity, _time, a11y, state) => {
+    const player = state?.player;
+    const { tether } = resolveTetherCableView(player?.tether, player?.remoteMassline, state?.render?.combatLine);
+    const held = tether?.active === true && tether.targetId === entity.id
+      && (tether.targetGeneration ?? null) === (entity.occupantGeneration ?? null);
+    const color = held ? DART_FUSE_HELD : DART_FUSE_ARMED;
+    // A parked stock root can restore its material before the next life claims it.
+    if (!material.emissive.equals(color)) material.emissive.copy(color);
+    let until = entity.data?.dartLessonUntilTick;
+    if (until == null && state?.run?.wave === 3 && Number.isSafeInteger(entity.occupantGeneration)) {
+      // Packet actors keep their recipe data. The dated introduction belongs to this spawned life.
+      const spawned = state.entities?.get?.(entity.id);
+      if (spawned?.occupantGeneration === entity.occupantGeneration) until = spawned.data?.dartLessonUntilTick;
+    }
+    const left = until - state?.tick;
+    const pulse = !held && a11y?.reducedFlash !== true && left > 0 && left <= 240;
+    const intensity = pulse ? steady * (0.66 + 0.34 * Math.cos(left * Math.PI / 30)) : steady;
+    if (material.emissiveIntensity !== intensity) material.emissiveIntensity = intensity;
+  };
+  return { root, material, update };
+}
+
 //
 // Caching: keyed by `bolt:<color>:<variant>` so each team×variant pair gets its own tuned material
 // instance (variants differ in geometry AND in shader params like flowSpeed/intensity). Three.js caches
@@ -2130,33 +2163,10 @@ function buildDetonatorDart(ctx) {
   const glow = new THREE.Mesh(getGeometry('edr:dartGlow', () => new THREE.CircleGeometry(0.08, 10)), accent);
   glow.position.set(0, 0, noz.position.z - 0.1 * R); glow.scale.setScalar(R * 0.75); g.add(glow);
   // The lit fuse lamp above the warhead: the one light on this hull that means "running".
-  const fuse = lampFixture('#ff5030', R * 0.04, 1.1);
-  fuse.position.set(0, 0.4 * R, 0.22 * R); g.add(fuse);
-  const lens = fuse.children[1];
-  lens.name = 'Detonator Dart fuse';
-  lens.material = lens.material.clone();
-  const steady = lens.material.emissiveIntensity;
-  let held = false;
-  ctx.updateFuseLamp = (entity, _time, a11y, state) => {
-    const player = state?.player;
-    const { tether } = resolveTetherCableView(player?.tether, player?.remoteMassline, state?.render?.combatLine);
-    const connected = tether?.active === true && tether.targetId === entity.id
-      && (tether.targetGeneration ?? null) === (entity.occupantGeneration ?? null);
-    if (connected !== held) {
-      held = connected;
-      lens.material.emissive.setHex(held ? 0x39d0ff : 0xff5030);
-    }
-    let until = entity.data?.dartLessonUntilTick;
-    if (until == null && state?.run?.wave === 3 && Number.isSafeInteger(entity.occupantGeneration)) {
-      // Packet actors keep their recipe data. The dated introduction belongs to this spawned life.
-      const spawned = state.entities?.get?.(entity.id);
-      if (spawned?.occupantGeneration === entity.occupantGeneration) until = spawned.data?.dartLessonUntilTick;
-    }
-    const left = until - state?.tick;
-    const pulse = !held && a11y?.reducedFlash !== true && left > 0 && left <= 240;
-    const intensity = pulse ? steady * (0.66 + 0.34 * Math.cos(left * Math.PI / 30)) : steady;
-    if (lens.material.emissiveIntensity !== intensity) lens.material.emissiveIntensity = intensity;
-  };
+  const fuse = createDetonatorDartFuse(R * 0.04);
+  fuse.root.position.set(0, 0.4 * R, 0.22 * R);
+  g.add(fuse.root);
+  ctx.updateFuseLamp = fuse.update;
 }
 
 const ENEMY_FAMILY_BUILDERS = {

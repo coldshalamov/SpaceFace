@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import * as THREE from 'three';
 
@@ -21,6 +22,8 @@ import { getAssetResidency } from '../src/render/assetResidency.js';
 import { isAuthoredPendingStatus, shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 import { authoredPendingBoundarySubmitsStandIn } from '../src/render/renderer.js';
 import { presentationAllowsTargetLock } from '../src/core/presentationAdmission.js';
+import { installVisualOverrides } from '../src/render/visualOverrides.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 
 function makeStubCanvas() {
   const context = {
@@ -170,6 +173,94 @@ function installFlightQueueHarness(scene) {
     },
   };
 }
+
+test('the direct-authored Dart admits a private dorsal fuse with the exact Line life', async () => {
+  const file = 'wholeships/wasp_production_v1.glb';
+  const glb = readFileSync(new URL('../' + RELEASE_ROOT + file, import.meta.url));
+  const gltf = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)));
+  const marker = gltf.nodes.find(node => node.name === 'SOCKET_Utility_Dorsal');
+  assert.ok(marker?.translation);
+  const loaded = [];
+  const loadAuthoredPart = async url => {
+    const record = makeRecord(url);
+    loaded.push(relativeFile(url));
+    if (relativeFile(url) === file) {
+      record.markers.push({ name: marker.name,
+        matrix: new THREE.Matrix4().makeTranslation(...marker.translation.map(value => value / 20)),
+        tags: { socket: true }, userData: {} });
+    }
+    return record;
+  };
+  const renderer = {};
+  const scene = new THREE.Scene();
+  const harness = installFlightQueueHarness(scene);
+  const state = globalThis.window.SF.state;
+  let compiledFuse;
+  state.render.compileObjectPipelines = async subject => {
+    const lamp = subject.getObjectByName('Detonator Dart fuse');
+    if (lamp) compiledFuse = lamp;
+    return { skipped: true };
+  };
+  const factory = installVisualOverrides({ build() { assert.fail('must use the direct authored mount'); } }, {
+    releaseMode: true, directAuthoredMount: true,
+  });
+
+  async function admit(entity) {
+    const boundary = factory.build(entity);
+    entity.mesh = boundary;
+    scene.add(boundary);
+    boundary.userData.requestAuthoredUpgrade(renderer, scene, { loadAuthoredPart });
+    assert.equal(await drainQueuedUpgrade(harness.scheduledFrames, boundary, 260), 'authored');
+    return boundary;
+  }
+
+  try {
+    await preloadAuthoredPartLibrary(renderer, { releaseMode: true, loadAuthoredPart });
+    const dart = { ...makeEnemySpawnSpec('detonator_dart', 1, { x: 0, z: 0 }), id: 11, occupantGeneration: 3 };
+    const boundary = await admit(dart);
+    const lens = boundary.getObjectByName('Detonator Dart fuse');
+    const socket = boundary.getObjectByName(marker.name);
+    assert.ok(loaded.includes(file));
+    assert.equal(compiledFuse, lens, 'the visible lamp is part of the pre-publication pipeline subject');
+    assert.ok(lens && socket);
+    const socketPosition = lens.parent.parent.worldToLocal(socket.getWorldPosition(new THREE.Vector3()));
+    assert.ok(lens.parent.position.y > socketPosition.y, 'the fuse rises off the released dorsal socket');
+    assert.equal(lens.parent.position.x, socketPosition.x);
+    assert.equal(lens.material.emissive.getHex(), 0xff5030);
+    const steady = lens.material.emissiveIntensity;
+
+    const otherDart = { ...dart, id: 12, occupantGeneration: 4, mesh: undefined };
+    const other = await admit(otherDart);
+    const otherLens = other.getObjectByName('Detonator Dart fuse');
+    assert.notEqual(otherLens.material, lens.material);
+    const wasp = await admit(makeWasp(13));
+    assert.equal(wasp.getObjectByName('Detonator Dart fuse'), undefined);
+
+    state.player = { tether: { active: true, targetId: dart.id, targetGeneration: 2 } };
+    state.render.combatLine = { managed: true,
+      tether: { active: true, targetId: dart.id, targetGeneration: dart.occupantGeneration } };
+    state.run = { wave: 3 };
+    state.tick = 100;
+    state.entities = new Map([[dart.id, { ...dart, data: { ...dart.data, dartLessonUntilTick: 130 } }]]);
+    boundary.userData.updateAuthoredMotion(dart, 0, {}, state);
+    assert.equal(lens.material.emissive.getHex(), 0x39d0ff);
+    assert.equal(lens.material.emissiveIntensity, steady);
+    assert.equal(otherLens.material.emissive.getHex(), 0xff5030);
+
+    lens.material.emissive.setHex(0xff5030);
+    boundary.userData.updateAuthoredMotion(dart, 0, {}, state);
+    assert.equal(lens.material.emissive.getHex(), 0x39d0ff, 'reset material state follows the current held life');
+    state.render.combatLine.tether.targetGeneration = 2;
+    boundary.userData.updateAuthoredMotion(dart, 0, {}, state);
+    assert.equal(lens.material.emissive.getHex(), 0xff5030);
+    assert.ok(lens.material.emissiveIntensity < steady, 'the debut lesson still pulses on the matching live record');
+    boundary.userData.updateAuthoredMotion(dart, 0, { reducedFlash: true }, state);
+    assert.equal(lens.material.emissiveIntensity, steady);
+  } finally {
+    harness.restore();
+    invalidatePartsLibraryCaches(renderer);
+  }
+});
 
 test('spawnable prewarm URLs include the Ashline rig body', () => {
   const urls = spawnableShipArchetypePrewarmUrls();
