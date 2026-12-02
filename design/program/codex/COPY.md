@@ -246,3 +246,6 @@ The voice: **deadpan ledger, loud physics.** The world talks like paperwork, and
 
 ## CX-175: the Practice Yard
 Place name: `the Practice Yard`. Records board: `Longest throw · {m} m`, `Longest orbit · {s} s`, `Biggest avalanche · {n} rocks`, `Heaviest tow · {t} t`.
+
+## CX-176: cargo mass
+Class-flip card (once): `Loaded. You're the heavy one now.`
