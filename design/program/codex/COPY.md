@@ -236,3 +236,10 @@ The voice: **deadpan ledger, loud physics.** The world talks like paperwork, and
 | Ambush intercept | `We hit the lane at {place}. Wait for the hauler.` |
 | Stash intercept | `Drop's at {place}. Nobody's watching it.` |
 | Spoof option (radial) | `Spoof` |
+
+## CX-170: Endless
+| Use | Line |
+|---|---|
+| Door tab | `Endless · the house keeps going` |
+| Run Over title | `Endless round {n}` |
+| Endless round names | `{Twist A name}, {Twist B name}`, using each twist's short name (`Lights Out`, `Rock Rain`, `Hot Potato`, `Mind the Gap`, `Magnet Storm`, `Mirror Pack`, `Crusher Wake`, `Low Gravity`, `Room Pays`, `Convoy`, `Well Tide`, `Totem Drop`, `Swarmlight`) |
