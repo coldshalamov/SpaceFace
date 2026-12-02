@@ -85,8 +85,7 @@ export function textureReadinessFault(texture, renderer) {
  * sampled slots cannot change without a new list.
  */
 export function materialTextureFault(material, renderer) {
-  if (!material || material.isMaterial !== true) return null;
-  const slots = materialTextureSlots(material);
+  const slots = materialTextureRoster(material).firstSlots;
   for (let i = 0; i < slots.length; i++) {
     const entry = slots[i];
     const reason = textureReadinessFault(entry.texture, renderer);
@@ -96,12 +95,18 @@ export function materialTextureFault(material, renderer) {
 }
 
 const slotLists = new WeakMap();
+const EMPTY_SLOTS = Object.freeze([]);
+const EMPTY_ROSTER = Object.freeze({ slots: EMPTY_SLOTS, firstSlots: EMPTY_SLOTS });
 
 /** The non-null { slot, texture } samples of one material, cached by its version. */
 export function materialTextureSlots(material) {
-  if (!material || material.isMaterial !== true) return EMPTY_SLOTS;
+  return materialTextureRoster(material).slots;
+}
+
+function materialTextureRoster(material) {
+  if (!material || material.isMaterial !== true) return EMPTY_ROSTER;
   const cached = slotLists.get(material);
-  if (cached && cached.version === material.version) return cached.slots;
+  if (cached && cached.version === material.version) return cached;
   const slots = [];
   for (let i = 0; i < TEXTURE_DRAW_SLOTS.length; i++) {
     const slot = TEXTURE_DRAW_SLOTS[i];
@@ -115,15 +120,26 @@ export function materialTextureSlots(material) {
       if (value && value.isTexture === true) slots.push({ slot: `uniform:${key}`, texture: value });
     }
   }
-  slotLists.set(material, { version: material.version, slots });
-  return slots;
+  // GPU readiness belongs to the texture. Keep the first slot for diagnostics when a
+  // packed ORM texture (or a shader uniform alias) supplies several slots on this material.
+  let firstSlots = slots;
+  if (slots.length > 1) {
+    const seen = new Set();
+    const unique = slots.filter(({ texture }) => {
+      if (seen.has(texture)) return false;
+      seen.add(texture);
+      return true;
+    });
+    if (unique.length !== slots.length) firstSlots = unique;
+  }
+  const roster = { version: material.version, slots, firstSlots };
+  slotLists.set(material, roster);
+  return roster;
 }
-
-const EMPTY_SLOTS = Object.freeze([]);
 
 /** Every texture one material samples (slots + uniforms), appended to `out` without duplicates. */
 export function collectMaterialTextures(material, out) {
-  const slots = materialTextureSlots(material);
+  const slots = materialTextureRoster(material).firstSlots;
   for (let i = 0; i < slots.length; i++) {
     const texture = slots[i].texture;
     if (!out.includes(texture)) out.push(texture);

@@ -12,6 +12,7 @@ import {
   TEXTURE_DRAW_SLOTS,
   collectMaterialTextures,
   materialTextureFault,
+  materialTextureSlots,
   textureReadinessFault,
 } from '../src/render/textureReadiness.js';
 
@@ -146,6 +147,32 @@ test('shader uniform maps count as material maps', () => {
   const fault = materialTextureFault(material, renderer);
   assert.equal(fault.slot, 'uniform:sfStencilMap');
   assert.equal(fault.texture, stencil);
+});
+
+test('a packed ORM texture needs one live GPU proof per material draw', () => {
+  const renderer = rendererWith();
+  const base = uploaded(renderer, texture());
+  const orm = uploaded(renderer, texture());
+  const material = { isMaterial: true, version: 1, map: base, roughnessMap: orm, metalnessMap: orm, aoMap: orm };
+  const get = renderer.properties.get;
+  const reads = [];
+  renderer.properties.get = (tex) => { reads.push(tex); return get(tex); };
+
+  assert.equal(materialTextureFault(material, renderer), null);
+  assert.deepEqual(reads, [base, orm]);
+  assert.deepEqual(materialTextureSlots(material).map(({ slot }) => slot),
+    ['map', 'roughnessMap', 'metalnessMap', 'aoMap']);
+
+  // Recheck the live texture even when the material roster has not changed.
+  orm.version++;
+  assert.deepEqual(materialTextureFault(material, renderer),
+    { slot: 'roughnessMap', texture: orm, reason: 'not-uploaded' });
+
+  const nextOrm = uploaded(renderer, texture());
+  material.roughnessMap = nextOrm;
+  material.version++;
+  assert.deepEqual(materialTextureFault(material, renderer),
+    { slot: 'metalnessMap', texture: orm, reason: 'not-uploaded' });
 });
 
 test('the texture collector returns slots and uniforms once each', () => {
