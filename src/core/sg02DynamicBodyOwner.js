@@ -4565,27 +4565,35 @@ export class Sg02DynamicBodyOwner {
 
   _maybeResyncBodyPose(rec, entity) {
     if (!rec || !rec.body || !entity) return false;
+    const noInterp = !!(entity.flags && entity.flags.noInterp);
     if (entity.physicsSleeping === true
-      && !(entity.flags && entity.flags.noInterp)
+      && !noInterp
       && shouldSkipSleepingKinematics(entity, rec.spec, { sleeping: true })) {
       return false;
     }
-    const local = globalToFrame(entity.pos, this._frameOrigin, this._frameScratch);
     // _bodyPoseX/Z mirror the body's stored f32 translation (maintained at every setTranslation
     // site and refreshed post-step by _enforcePlane), so this comparison usually avoids a WASM
     // object allocation entirely. Falls back to a live read for records created before the
     // mirror existed or touched by an unmaintained path.
     let px = rec._bodyPoseX;
     let pz = rec._bodyPoseZ;
+    if (!noInterp && px !== undefined && pz !== undefined) {
+      // The owner normalizes its origin on creation and rebase. Compare in the same subtraction
+      // order as globalToFrame without writing the scratch position used by actual repairs.
+      const pos = entity.pos;
+      const dx = finite(pos && pos.x) - this._frameOrigin.x - finite(px);
+      const dz = finite(pos && pos.z) - this._frameOrigin.z - finite(pz);
+      if (dx * dx + dz * dz <= POSE_RESYNC_EPS2) return false;
+    }
+    const local = globalToFrame(entity.pos, this._frameOrigin, this._frameScratch);
     if (px === undefined || pz === undefined) {
       const p = rec.body.translation();
       px = rec._bodyPoseX = p.x;
       pz = rec._bodyPoseZ = p.z;
+      const dx = local.x - finite(px);
+      const dz = local.z - finite(pz);
+      if (!noInterp && dx * dx + dz * dz <= POSE_RESYNC_EPS2) return false;
     }
-    const dx = local.x - finite(px);
-    const dz = local.z - finite(pz);
-    const noInterp = !!(entity.flags && entity.flags.noInterp);
-    if (!noInterp && dx * dx + dz * dz <= POSE_RESYNC_EPS2) return false;
     // Continue marks restored entities noInterp even when a fixed authored root is
     // already exact. Rapier's setter normalizes the descriptor's f32 quaternion again;
     // that unnecessary rewrite invalidates Orchard's strict native geometry custody.

@@ -19,6 +19,38 @@ function craft(id, x, isPlayer = false) {
   };
 }
 
+test('ordinary mirrored poses avoid the frame scratch and still repair after rebase or noInterp', async () => {
+  const owner = await createSg02DynamicBodyOwner({
+    frameOrigin: { x: -8192, z: 4096 }, publishTelemetry: false,
+  });
+  try {
+    const entity = craft(1, -8128, true);
+    entity.pos.z = 4120;
+    owner.syncFromEntities([entity]);
+    const rec = owner.records.get(entity.id);
+    const scratch = { x: 900, z: -450 };
+    Object.assign(owner._frameScratch, scratch);
+    entity.pos.x += 0.005;
+    assert.equal(owner._maybeResyncBodyPose(rec, entity), false);
+    assert.deepEqual(owner._frameScratch, scratch);
+    assert.equal(rec.body.translation().x, 64);
+
+    entity.flags.noInterp = true;
+    assert.equal(owner._maybeResyncBodyPose(rec, entity), true);
+    assert.equal(entity.flags.noInterp, false);
+    assert.notDeepEqual(owner._frameScratch, scratch);
+
+    assert.equal(owner.setFrameOrigin({ x: 4096, z: -8192 }, 2), true);
+    Object.assign(owner._frameScratch, scratch);
+    assert.equal(owner._maybeResyncBodyPose(rec, entity), false);
+    assert.deepEqual(owner._frameScratch, scratch);
+
+    entity.pos.z += 20;
+    assert.equal(owner._maybeResyncBodyPose(rec, entity), true);
+    assert.equal(rec.body.translation().z, 12332);
+  } finally { owner.dispose(); }
+});
+
 test('ordinary awake bodies read native translation once per fixed tick', async () => {
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
   try {
