@@ -1179,6 +1179,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       // An unrelated save receipt does not own an in-progress New Game admission. Hiding here
       // exposes the menu while the launch continues and can release its presentation hold.
       if (newGamePending && loadingRoute) return;
+      // Save-write receipts can arrive while Continue owns the veil, even after its envelope is ready.
+      const saveWriteFailed = payload.reason === 'settings_write_failed'
+        || (payload.ok === false && typeof payload.autosave === 'boolean' && typeof payload.failure === 'string');
+      if (destinationRoute === 'restore' && saveWriteFailed && visible()) return;
       hide({ completed: false });
     }),
     // Row 473 — the destination slate. These are its own door: `resetForNewSession` above is a

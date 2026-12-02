@@ -251,8 +251,11 @@ test('canonical game shell and transition wire the shared staged loading present
     'current-sector shader admission must not begin after the first playable frame');
   assert.match(renderer, /gpu\.software[\s\S]{0,300}?bounded on-demand pipeline admission/,
     'software renderers must not pay a multi-second speculative sector compile');
-  assert.match(renderer, /state\.render\.dynResScale = softwareEmergency\.dynFloor[\s\S]{0,120}?this\._applySize\(\)/,
-    'software renderers must begin at their emergency scale instead of freezing the first full-size frame');
+  const softwareFallback = renderer.match(/const softwareEmergency = softwareRendererEmergencyProfile\(gpu\);[\s\S]*?\n    \}/)?.[0] ?? '';
+  assert.match(softwareFallback, /bus\.emit\('toast', \{ \.\.\.softwareEmergency\.toast \}\)/,
+    'software startup publishes the emergency notice');
+  assert.doesNotMatch(softwareFallback, /dynResScale|_applySize\(/,
+    'software startup keeps the configured fixed world resolution');
 });
 
 test('flight handoff keeps the shell up until the renderer presents past the mode change', () => {
@@ -988,6 +991,36 @@ test('unrelated save errors do not dismiss an active New Game loading shell', as
       assert.equal(f.overlay.querySelector('[data-startup-failure]'), null);
     }
     assert.equal(f.state.mode, 'loading');
+  } finally {
+    presenter.destroy(); globalThis.document = f.priorDocument;
+  }
+});
+
+test('unrelated save writes do not dismiss the Continue loading shell', async () => {
+  const f = fixture('menu');
+  const presenter = await makePresenter(f);
+  try {
+    f.bus.emit('game:load', { slot: 'auto' });
+    f.bus.emit('save:error', { slot: 'settings', reason: 'settings_write_failed' });
+    assert.equal(f.overlay.classList.contains('hidden'), false);
+    assert.equal(f.overlay.getAttribute('aria-busy'), 'true');
+
+    f.state.mode = 'loading';
+    f.bus.emit('mode:changed', { mode: 'loading', previousMode: 'menu' });
+    f.bus.emit('save:envelopePrepared', {
+      slot: 'auto',
+      data: { world: { currentSectorId: 'sector_pallas', sectors: { sector_pallas: { name: 'Pallas Drift' } } } },
+    });
+    f.bus.emit('save:error', save._saveTiming({
+      slot: 'auto', reason: 'interval', autosave: true, started: performance.now(),
+      ok: false, failure: 'write_failed',
+    }));
+    assert.equal(f.overlay.classList.contains('hidden'), false);
+    assert.equal(f.overlay.getAttribute('aria-busy'), 'true');
+    assert.equal(f.overlay.querySelector('[data-startup-failure]'), null);
+
+    f.bus.emit('save:error', { slot: 'auto', reason: 'load_failed', error: 'Could not restore save' });
+    assert.ok(f.overlay.querySelector('[data-startup-failure]'));
   } finally {
     presenter.destroy(); globalThis.document = f.priorDocument;
   }
