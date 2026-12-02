@@ -26,6 +26,7 @@
 //   --out=<dir>                  write somewhere other than .devshots/converge/<stamp>
 //   --perf-route=swarm-r6        which recorded smooth route supplies the frame numbers
 //   --max-perf-age-days=3        treat a frame/load source older than this as not current
+//   --native-cadence-report=<report.json>  attach a native two-door source smoke as a diagnostic
 //   --gate-budget-scale=2        give the show-route gate a longer budget on a loaded machine
 //   --write-baseline             when this run is green, save it as scripts/converge/baseline.json
 //                                (the durable baseline a clean CI checkout can compare against)
@@ -39,7 +40,7 @@ import { cpus } from 'node:os';
 import { join, relative } from 'node:path';
 import { collectBots } from './collect/bots.mjs';
 import { collectGate } from './collect/gate.mjs';
-import { collectPerf } from './collect/perf.mjs';
+import { collectPerf, formatNativeCadence, summarizeNativeCadence } from './collect/perf.mjs';
 import { collectDiagnostics } from './collect/static.mjs';
 import { METRIC_BY_ID, scoredMetrics, unavailableMetrics } from './metrics.mjs';
 import { adventureSessions, panelSessions, resolveProfile, swarmSessions, verbCeiling } from './profiles.mjs';
@@ -64,6 +65,7 @@ function parseArgs(argv) {
     out: null,
     perfRoute: 'swarm-r6',
     maxPerfAgeDays: 3,
+    nativeCadenceReport: null,
     gateBudgetScale: 1,
     writeBaseline: false,
     review: null,
@@ -83,6 +85,7 @@ function parseArgs(argv) {
     else if (key === 'out') out.out = value;
     else if (key === 'perf-route') out.perfRoute = value;
     else if (key === 'max-perf-age-days') out.maxPerfAgeDays = Math.max(1, Number.parseInt(value, 10) || 3);
+    else if (key === 'native-cadence-report') out.nativeCadenceReport = arg.slice('--native-cadence-report='.length);
     else if (key === 'gate-budget-scale') out.gateBudgetScale = Math.max(1, Number.parseInt(value, 10) || 1);
     else if (key === 'write-baseline') out.writeBaseline = true;
     else if (key === 'review') out.review = value;
@@ -170,6 +173,9 @@ if (perf.available) {
 } else log(`perf: unavailable — ${perf.reason}`);
 
 const diagnostics = collectDiagnostics();
+if (args.nativeCadenceReport !== null) {
+  diagnostics.nativeCadence = summarizeNativeCadence(readJson(args.nativeCadenceReport), args.nativeCadenceReport);
+}
 // CX-007 pairs an evasive input with the OLDEST unanswered telegraph inside four seconds, not the
 // nearest one before it, so this median is inflated and is not a scoreboard number until that
 // pairing is fixed. It stays as a diagnostic so the fix is visible, never as a bar to chase.
@@ -432,6 +438,7 @@ if (comparison.regressions.length) {
   summaryLines.push('', 'Regressions:');
   for (const r of comparison.regressions) summaryLines.push(`- ${r.label}: ${fmt(r.before, r.unit)} -> ${fmt(r.after, r.unit)} — ${r.note}`);
 }
+summaryLines.push(...formatNativeCadence(diagnostics.nativeCadence, runDir));
 writeFileSync(join(runDir, 'summary.md'), `${summaryLines.join('\n')}\n`);
 
 // ---- DAILY.md ----------------------------------------------------------------------------------
@@ -487,6 +494,7 @@ daily.push('');
 daily.push(`Rule: **${ruleStatus}**${ruleDetail ? ` (${ruleDetail})` : ''}`
   + ` · Bot sessions: ${headline ? `${headline.completed}/${headline.sessions}` : 'skipped'}`
   + ` · Gate: ${gate ? `${gate.passed}/${gate.total} (${gate.scope})` : 'skipped'}`);
+daily.push(...formatNativeCadence(diagnostics.nativeCadence, CONVERGE_DIR));
 daily.push('');
 daily.push('## Top failing rubric items');
 daily.push('');

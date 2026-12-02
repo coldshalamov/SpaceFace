@@ -5,8 +5,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { aggregateSessions, outcomeOf, powerKindsFromLog } from '../scripts/converge/collect/bots.mjs';
-import { summarizePerfHistory } from '../scripts/converge/collect/perf.mjs';
+import { formatNativeCadence, summarizeNativeCadence, summarizePerfHistory } from '../scripts/converge/collect/perf.mjs';
 import { summarizeGateReceipt } from '../scripts/converge/collect/gate.mjs';
+import { compareScores } from '../scripts/converge/rule.mjs';
 
 function session(overrides = {}) {
   return outcomeOf({
@@ -103,6 +104,80 @@ const readFixtureCapture = entry => entry.missing ? null : ({
   },
 });
 
+const nativeCadenceArtifact = '.devshots/play-route/source 720/report.json';
+function nativeCadenceReport() {
+  const settings = {
+    resolution: 720, frameCap: 60, qualityMode: 'manual', qualityPreset: 'medium',
+    worldRaster: { width: 1280, height: 720, path: 'bloom' },
+  };
+  const window = (startedAtMs, submits, intervalMs, pictureAgeAtSubmitMs, p95, p99, overBudget) => ({
+    status: 'captured', timeOriginMs: Date.UTC(2026, 11, 2), startedAtMs, measuredMs: 20000,
+    startSettings: settings, endSettings: settings, fixed720Balanced: true,
+    submits, intervalMs, pictureAgeAtSubmitMs,
+    authoritativeWorker: {
+      completeStepSamples: 1200, completeStepMsP95: p95, completeStepMsP99: p99,
+      completeStepBudgetMs: 8, completeStepOverBudget: overBudget, timingWindowTruncated: 0,
+    },
+  });
+  return {
+    ok: true, scope: 'player-route', sourceRoot: true,
+    runtime: 'chromium', chromiumHardware: true, chromiumSoftware: false,
+    results: [
+      { name: 'CHROMIUM_HARDWARE', pass: true, detail: 'ANGLE (Intel D3D11)' },
+      { name: 'SWARM_THRUST', pass: true, detail: 'moved 128.24, speed 0.3 → 184.9' },
+      { name: 'ADVENTURE_THRUST', pass: true, detail: 'moved 140.07, speed 0.0 → 194.4' },
+    ],
+    flightCadenceEvidence: {
+      SWARM: window(1000, 402, { p50: 44, p95: 73, p99: 92 }, { p50: 41, p95: 58, p99: 78 }, 9.39, 11.42, 195),
+      ADVENTURE: window(25000, 312, { p50: 64, p95: 80, p99: 86 }, { p50: 50, p95: 69, p99: 92 }, 23.36, 28.49, 1043),
+    },
+  };
+}
+
+test('native source cadence renders both doors with separate post-window movement evidence', () => {
+  const report = nativeCadenceReport();
+  const cadence = summarizeNativeCadence(report, nativeCadenceArtifact);
+  assert.equal(cadence.available, true);
+  assert.equal(cadence.artifact, nativeCadenceArtifact);
+  assert.equal(cadence.doors.SWARM.startedAt, '2026-12-02T00:00:01.000Z');
+  assert.equal(cadence.doors.ADVENTURE.startedAt, '2026-12-02T00:00:25.000Z');
+  assert.equal(cadence.doors.ADVENTURE.startSettings.frameCap, 60);
+  const summary = formatNativeCadence(cadence, '.devshots/converge/run').join('\n');
+  assert.match(summary, /20-second native source smoke · accepted world submissions · display scanout unmeasured/);
+  assert.match(summary, /Thrust after window/);
+  assert.match(summary, /\| Swarm \| 20 s \/ 402.*44.00 \/ 73.00 \/ 92.00.*41.00 \/ 58.00 \/ 78.00.*9.39 \/ 11.42 · 195\/1200 over 8 ms.*Pass · moved 128.24/);
+  assert.match(summary, /\| Adventure \| 20 s \/ 312.*64.00 \/ 80.00 \/ 86.00.*50.00 \/ 69.00 \/ 92.00.*23.36 \/ 28.49 · 1043\/1200 over 8 ms.*Pass · moved 140.07/);
+  assert.ok(summary.includes('[Source report](<../../play-route/source%20720/report.json>)'));
+  const daily = formatNativeCadence(cadence, '.devshots/converge').join('\n');
+  assert.ok(daily.includes('[Source report](<../play-route/source%20720/report.json>)'));
+  assert.equal(summarizePerfHistory([report]).available, false);
+  assert.equal(summarizePerfHistory([hardwareSample()], { readCapture: () => report }).available, false);
+});
+
+test('native cadence marks unavailable evidence at the report, door, and worker levels', () => {
+  assert.equal(summarizeNativeCadence(null, nativeCadenceArtifact).available, false);
+  const report = nativeCadenceReport();
+  assert.equal(summarizeNativeCadence({ ...report, sourceRoot: false }, nativeCadenceArtifact).available, false);
+  assert.equal(summarizeNativeCadence({ ...report, results: report.results.slice(1) }, nativeCadenceArtifact).available, false);
+  report.flightCadenceEvidence.SWARM = { status: 'unavailable', reason: 'Witness did not arm' };
+  delete report.flightCadenceEvidence.ADVENTURE.authoritativeWorker;
+  const cadence = summarizeNativeCadence(report, nativeCadenceArtifact);
+  assert.equal(cadence.doors.SWARM.available, false);
+  assert.equal(cadence.doors.ADVENTURE.available, true);
+  assert.equal(cadence.doors.ADVENTURE.completeStep, null);
+  const markdown = formatNativeCadence(cadence, '.devshots/converge').join('\n');
+  assert.match(markdown, /Swarm.*Unavailable · Witness did not arm.*Pass · moved 128.24/);
+  assert.match(markdown, /Adventure.*\| Unavailable \| Pass · moved 140.07/);
+
+  const incomplete = nativeCadenceReport();
+  incomplete.flightCadenceEvidence.SWARM.measuredMs = 15000;
+  incomplete.flightCadenceEvidence.ADVENTURE.authoritativeWorker.timingWindowTruncated = 1;
+  const partial = summarizeNativeCadence(incomplete, nativeCadenceArtifact);
+  assert.equal(partial.doors.SWARM.available, false);
+  assert.equal(partial.doors.ADVENTURE.completeStep, null);
+  assert.match(formatNativeCadence(partial, '.devshots/converge').join('\n'), /timing window truncated/);
+});
+
 test('the perf band uses three same-revision hardware repeats with matching settings', () => {
   const entries = [
     hardwareSample({ p95: 88, p99: 110, frameCap: 30 }),
@@ -112,8 +187,12 @@ test('the perf band uses three same-revision hardware repeats with matching sett
     hardwareSample(),
     hardwareSample({ p95: 25, p99: 40, software: true }),
     hardwareSample({ p95: 31, p99: 42, profiled: true }),
+    hardwareSample({ p95: 73, p99: 92, sourceSmoke: true }),
   ];
-  const perf = summarizePerfHistory(entries, { route: 'swarm-r6', readCapture: readFixtureCapture });
+  const report = nativeCadenceReport();
+  const perf = summarizePerfHistory(entries, {
+    route: 'swarm-r6', readCapture: entry => entry.sourceSmoke ? report : readFixtureCapture(entry),
+  });
   assert.equal(perf.available, true);
   assert.equal(perf.values.frameP95Ms, 63);
   assert.equal(perf.values.frameP99Ms, 84);
@@ -123,6 +202,14 @@ test('the perf band uses three same-revision hardware repeats with matching sett
   assert.equal(perf.noise.loadSeconds, 4);
   assert.equal(perf.source.renderer, 'ANGLE (Intel D3D11)');
   assert.match(perf.noise.basis, /last 3/);
+
+  const frameP95Ms = { status: 'measured', value: perf.values.frameP95Ms, noiseBand: perf.noise.frameP95Ms };
+  const score = { perf, metrics: { frameP95Ms } };
+  const baseline = { perf, metrics: { frameP95Ms: { ...frameP95Ms, value: 55 } } };
+  const verdict = compareScores(score, baseline);
+  assert.equal(verdict.blocked, true);
+  const diagnostics = { nativeCadence: summarizeNativeCadence(report, nativeCadenceArtifact) };
+  assert.deepEqual(compareScores({ ...score, diagnostics }, baseline), verdict);
 });
 
 test('a dirty hardware capture can be observed but cannot prove repeat variance', () => {
