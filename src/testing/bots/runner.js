@@ -113,6 +113,9 @@ function finalizeMetrics(metrics, extra) {
   const passing = windows.filter((w) => w.acted && w.reacted).length;
   const hummingRates = metrics.hummingbird.map((h) => Math.abs(h.angularVelocity));
   const killTotal = metrics.roomKills + metrics.bulletKills + metrics.otherKills;
+  // Keep the opening trace for the convergence collector and the final decisions for failure diagnosis.
+  const intentLog = metrics.log.slice(0, 1200);
+  const finalIntentLog = metrics.log.slice(Math.max(intentLog.length, metrics.log.length - 160));
   return {
     schema: 'spaceface.botMetrics.v1',
     ...extra,
@@ -149,7 +152,8 @@ function finalizeMetrics(metrics, extra) {
       readings: metrics.dangerReads.slice(0, 160),
     },
     stuckAndDeadEnds: metrics.stuckEvents,
-    intentLog: metrics.log.slice(0, 1200),
+    intentLog,
+    finalIntentLog,
   };
 }
 
