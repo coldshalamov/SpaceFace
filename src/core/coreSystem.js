@@ -193,6 +193,8 @@ function captureStagedIndexInputs(entity, transition = false) {
     'capitalBossActorKey','capitalBossWingKey','activityObjectSlotId','activityActorSlotId','ai','weapons',
     'isGate','dockless','stationId','respawnAt','isWormhole','placeId','isLandmark','isLandmarkRock',
     'landmark','archetype','archetypeGlb']))return null;
+  if(stagedOwnValue(entity,'type')==='station' && (!retain(entity,['_noMesh'])
+    || (data && !retain(data,['roomOwner','foundryHallPiece','roomDynamic']))))return null;
   const weapons=data && stagedOwnValue(data,'weapons');
   if(weapons && !retain(weapons,['length']))return null;
   if(body && typeof body==='object'){
@@ -1017,6 +1019,7 @@ function ensureEntityIndex(state) {
     spatialStaticVersion: 0,
     spatialDynamicsVersion: 0,
     physicsBodies: [],
+    incomingMassBodies: null,
     physicsStatics: [],
     physicsDynamics: [],
     physicsStaticVersion: 0,
@@ -1103,6 +1106,10 @@ function repairEntityIndex(index) {
   if (!Number.isFinite(index.spatialStaticVersion)) index.spatialStaticVersion = 0;
   if (!Number.isFinite(index.spatialDynamicsVersion)) index.spatialDynamicsVersion = 0;
   if (!Array.isArray(index.physicsBodies)) index.physicsBodies = [];
+  if (index.incomingMassBodies !== null && !Array.isArray(index.incomingMassBodies)) {
+    index.incomingMassBodies = null;
+    index.ready = false;
+  }
   if (!Array.isArray(index.physicsStatics)) index.physicsStatics = [];
   if (!Array.isArray(index.physicsDynamics)) index.physicsDynamics = [];
   if (!Number.isFinite(index.physicsStaticVersion)) index.physicsStaticVersion = 0;
@@ -1174,6 +1181,7 @@ function clearEntityIndex(index) {
   index.spatialDynamics.length = 0;
   index.spatialDynamicsVersion++;
   index.physicsBodies.length = 0;
+  index.incomingMassBodies = null;
   index.physicsStatics.length = 0;
   index.physicsDynamics.length = 0;
   index.radarContacts.length = 0;
@@ -1252,6 +1260,38 @@ function typedLaneMaskBit(type) {
   }
 }
 
+function isFixedFoundryHallBody(entity) {
+  if (entity.type !== 'station' || entity._noMesh !== true) return false;
+  const data = entity.data;
+  // The Foundry hall author seats these collision-only station bodies permanently. The
+  // live cue rejects a fixed non-ship even if it carries a stale or scripted velocity.
+  return data?.roomOwner === 'survival-arena'
+    && !!data.foundryHallPiece && data.roomDynamic === false && entity.physicsBody?.dynamic === false;
+}
+
+function syncIncomingMassBody(index, entity, physical) {
+  const bodies = index.physicsBodies;
+  const rows = index.incomingMassBodies;
+  const fixed = physical && isFixedFoundryHallBody(entity);
+  if (!rows) {
+    if (fixed) index.incomingMassBodies = bodies.filter(body => body !== entity);
+    return;
+  }
+  const wanted = physical && !fixed;
+  const current = rows.indexOf(entity);
+  if (!wanted && current !== -1) rows.splice(current, 1);
+  if (wanted && current === -1) {
+    // A same-life publication can admit a previous hall body between existing candidates.
+    // Keep the source physics lane's order, including typed IDs with equal string keys.
+    let next = 0;
+    for (let i = 0; i < bodies.length && bodies[i] !== entity; i++) {
+      if (bodies[i] === rows[next]) next++;
+    }
+    rows.splice(next, 0, entity);
+  }
+  if (rows.length === bodies.length) index.incomingMassBodies = null;
+}
+
 // Rare same-life body publication. Preserve row order in unchanged lanes and invalidate
 // cached static geometry once; the next normal classify pass batches all changed owners.
 export function refreshEntityPhysicsIndex(state, entity, occupantGeneration) {
@@ -1261,10 +1301,10 @@ export function refreshEntityPhysicsIndex(state, entity, occupantGeneration) {
       || !index._indexedIds.has(entity.id)) return false;
   const body=entity.physicsBody, previous=PHYSICS_INDEX_REFRESH.get(entity);
   if(previous?.index===index && previous.life===occupantGeneration && previous.body===body
-      && previous.revision===body?.revision && previous.proxy===body?.collisionProxyManifest
+      && previous.revision===body?.revision && previous.dynamic===body?.dynamic && previous.proxy===body?.collisionProxyManifest
       && previous.collides===entity.collides)return false;
   PHYSICS_INDEX_REFRESH.set(entity,{index,life:occupantGeneration,body,revision:body?.revision,
-    proxy:body?.collisionProxyManifest,collides:entity.collides});
+    dynamic:body?.dynamic,proxy:body?.collisionProxyManifest,collides:entity.collides});
   const movable=isMovableEntity(entity), physical=shouldSyncPhysicsBodyEntity(entity);
   const dynamic=isDynamicPhysicsBodyEntity(entity), collides=entity.collides===true;
   let membershipChanged=false;
@@ -1276,6 +1316,7 @@ export function refreshEntityPhysicsIndex(state, entity, occupantGeneration) {
   set(index.collidables,collides);
   set(index.spatialStatics,collides&&!movable);set(index.spatialDynamics,collides&&movable);
   set(index.physicsBodies,physical);
+  syncIncomingMassBody(index, entity, physical);
   set(index.physicsStatics,physical&&!dynamic);set(index.physicsDynamics,physical&&dynamic);
   set(index.movables,movable);
   const prevMask = ENTITY_INDEX_MASK.get(entity);
@@ -1315,6 +1356,11 @@ function appendEntityIndex(index, e) {
     }
   }
   if (shouldSyncPhysicsBodyEntity(e)) {
+    if (isFixedFoundryHallBody(e)) {
+      index.incomingMassBodies ??= index.physicsBodies.slice();
+    } else {
+      index.incomingMassBodies?.push(e);
+    }
     index.physicsBodies.push(e);
     mask |= IDX_M_PHYSICS;
     if (isDynamicPhysicsBodyEntity(e)) {
@@ -1530,7 +1576,13 @@ function removeEntityIndex(index, e) {
   if ((m & IDX_M_COLLIDABLE) && removeFromIndexArray(index.collidables, e)) bumpLaneVersion(index, 'collidables');
   const removedSpatialStatic = (m & IDX_M_SPATIAL_STATIC) ? removeFromIndexArray(index.spatialStatics, e) : false;
   if ((m & IDX_M_SPATIAL_DYNAMIC) && removeFromIndexArray(index.spatialDynamics, e)) index.spatialDynamicsVersion++;
-  if (m & IDX_M_PHYSICS) removeFromIndexArray(index.physicsBodies, e);
+  if (m & IDX_M_PHYSICS) {
+    removeFromIndexArray(index.physicsBodies, e);
+    if (index.incomingMassBodies) {
+      removeFromIndexArray(index.incomingMassBodies, e);
+      if (index.incomingMassBodies.length === index.physicsBodies.length) index.incomingMassBodies = null;
+    }
+  }
   const removedPhysicsStatic = (m & IDX_M_PHYSICS_STATIC) ? removeFromIndexArray(index.physicsStatics, e) : false;
   if (m & IDX_M_PHYSICS_DYNAMIC) removeFromIndexArray(index.physicsDynamics, e);
   if (m & IDX_M_MOVABLE) removeFromIndexArray(index.movables, e);
@@ -1781,6 +1833,7 @@ export function syncEntityTypeLaneMembership(index, e) {
       index.physicsStaticVersion++;
     }
   }
+  syncIncomingMassBody(index, e, index.physicsBodies.includes(e));
   const prevMask = ENTITY_INDEX_MASK.get(e);
   if (prevMask !== undefined) {
     let addMask = typedLaneMaskBit(e.type);
@@ -1930,7 +1983,13 @@ function removeEntitiesFromIndex(index, corpses) {
   }
   if (unionMask & IDX_M_SPATIAL_STATIC) index.spatialStaticVersion += removeCorpsesFromIndexArray(index.spatialStatics, removed);
   if (unionMask & IDX_M_SPATIAL_DYNAMIC) index.spatialDynamicsVersion += removeCorpsesFromIndexArray(index.spatialDynamics, removed);
-  if (unionMask & IDX_M_PHYSICS) removeCorpsesFromIndexArray(index.physicsBodies, removed);
+  if (unionMask & IDX_M_PHYSICS) {
+    removeCorpsesFromIndexArray(index.physicsBodies, removed);
+    if (index.incomingMassBodies) {
+      removeCorpsesFromIndexArray(index.incomingMassBodies, removed);
+      if (index.incomingMassBodies.length === index.physicsBodies.length) index.incomingMassBodies = null;
+    }
+  }
   if (unionMask & IDX_M_PHYSICS_STATIC) index.physicsStaticVersion += removeCorpsesFromIndexArray(index.physicsStatics, removed);
   if (unionMask & IDX_M_PHYSICS_DYNAMIC) removeCorpsesFromIndexArray(index.physicsDynamics, removed);
   if (unionMask & IDX_M_MOVABLE) removeCorpsesFromIndexArray(index.movables, removed);

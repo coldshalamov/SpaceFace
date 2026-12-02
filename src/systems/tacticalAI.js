@@ -121,16 +121,13 @@ export function emitIncomingMassCue(state, bus) {
   const player = state.entities?.get(state.playerId);
   if (state.mode !== 'flight' || !player || player.alive === false || !bus?.emit) return;
   incomingMassContacts.length = 0;
-  // F1(a) — the per-tick candidate walk rides the entity index's physics-owned body lane
-  // instead of the whole universe: physicsBodies holds exactly the entities whose pose the
-  // physics owns (shouldSyncPhysicsBodyEntity), and the per-body predicate below keeps the
-  // speed/type/dynamic law identical on both paths. The one class a body lane cannot carry
-  // is the schema's own opt-out (physicsBody === false / unauthored fx) — scripted
-  // presentation movers whose pose the physics never owned, so they were never a thrown
-  // body the warning owed the pilot. Unready index falls back to the same universe walk.
+  // The ordered cue projection omits the permanently fixed Foundry hall pieces. Its live
+  // predicate still checks speed, pose, and combat state, including same-tick wakes and throws.
+  // Older indexes use their physics lane. An unready index keeps the universe fallback.
   const index = state.entityIndex;
   const rows = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
-    && Array.isArray(index.physicsBodies) ? index.physicsBodies : null;
+    && Array.isArray(index.physicsBodies)
+    ? (Array.isArray(index.incomingMassBodies) ? index.incomingMassBodies : index.physicsBodies) : null;
   if (rows) {
     for (const body of rows) admitIncomingMassContact(state, player, body);
   } else {
