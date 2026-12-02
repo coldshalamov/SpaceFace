@@ -1,3 +1,33 @@
+// Aim through the same projection the HUD uses. The visible Line mark still decides
+// whether a public latch press can be timed.
+export function readLineAimPoints(_unused, page = window) {
+  const game = page.SF;
+  const state = game?.state;
+  const owner = game?.registry?.get('render');
+  const canvas = page.document.getElementById('gl-canvas')?.getBoundingClientRect();
+  const player = state?.entities?.get(state.playerId);
+  if (!canvas?.width || !canvas.height || !player?.pos || typeof owner?.worldToScreen !== 'function') return [];
+
+  const actors = state.render?.combatActors?.entities;
+  const candidates = [];
+  const findCandidates = (rows, skip) => {
+    for (const entity of rows) {
+      if (!entity || entity.id === state.playerId || skip?.has(entity.id) || entity.alive === false || !entity.pos
+        || !['asteroid', 'ship', 'wreck', 'drone', 'freighter'].includes(entity.type)
+        || entity.data?.masslineTetherable === false || entity.data?.respawnAt != null) continue;
+      const mark = owner.worldToScreen(entity.pos);
+      if (!mark?.onScreen || mark.behind || !Number.isFinite(mark.x) || !Number.isFinite(mark.y)
+        || mark.x < 1 || mark.x >= canvas.width || mark.y < 1 || mark.y >= canvas.height) continue;
+      candidates.push({ x: canvas.x + mark.x, y: canvas.y + mark.y,
+        distance: Math.hypot(entity.pos.x - player.pos.x, entity.pos.z - player.pos.z) });
+    }
+  };
+  if (actors) findCandidates(actors.values());
+  findCandidates(state.entities.values(), actors);
+  candidates.sort((left, right) => left.distance - right.distance);
+  return candidates.length ? candidates.slice(0, 6) : [{ x: canvas.x + canvas.width * 0.5, y: canvas.y + canvas.height * 0.5 }];
+}
+
 // Page-serializable. Arm immediately before one public latch press, then read in the same page.
 export function observePlayerLineResponse({ mode = 'arm', code = 'KeyF', control = false, timeoutMs = 1500 } = {}, page = window) {
   const captureKey = '__SF_PLAYER_LINE_RESPONSE__';

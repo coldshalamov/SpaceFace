@@ -20,7 +20,7 @@ import {
 } from './lib/electronTestIsolation.mjs';
 import { classifyRuntimeWitness, formatHitchAttributionDetailLines, formatRuntimeWitnessReport } from '../src/core/runtimeWitness.js';
 import { loadPlaywright } from './lib/load-playwright.mjs';
-import { observePlayerLineResponse } from './lib/playerLineResponseEvidence.mjs';
+import { observePlayerLineResponse, readLineAimPoints } from './lib/playerLineResponseEvidence.mjs';
 import { consumePageConditionValue, installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
 import { pressTitleAction } from './lib/titleRoute.mjs';
 import { digestSourcePaths, listSrcJsSourcePaths } from './lib/validationFingerprint.mjs';
@@ -2796,14 +2796,10 @@ async function launchSeededProductionCrucible(targetPage) {
 }
 
 async function armRuntimeLineResponse(targetPage) {
-  const canvas = await targetPage.evaluate(() => {
-    const rect = document.getElementById('gl-canvas')?.getBoundingClientRect();
-    return rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null;
-  });
-  if (!canvas?.width || !canvas.height) return { status: 'unavailable', reason: 'flight-canvas-missing' };
-  // Sweep the public cursor over the flight view and stop as soon as the HUD shows a ready Line mark.
-  for (const [x, y] of [[0.5, 0.5], [0.5, 0.32], [0.37, 0.42], [0.63, 0.42], [0.37, 0.62], [0.63, 0.62]]) {
-    await targetPage.mouse.move(canvas.x + x * canvas.width, canvas.y + y * canvas.height);
+  const points = await targetPage.evaluate(readLineAimPoints);
+  if (!points.length) return { status: 'unavailable', reason: 'flight-canvas-missing' };
+  for (const { x, y } of points) {
+    await targetPage.mouse.move(x, y);
     const mark = await targetPage.waitForFunction(observePlayerLineResponse, { mode: 'ready' },
       { timeout: 500 }).catch(() => null);
     if (!(await consumePageConditionValue(mark))) continue;

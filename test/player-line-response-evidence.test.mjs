@@ -1,6 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { observePlayerLineResponse } from '../scripts/lib/playerLineResponseEvidence.mjs';
+import { observePlayerLineResponse, readLineAimPoints } from '../scripts/lib/playerLineResponseEvidence.mjs';
+
+test('the public cursor aims at visible world bodies and prefers the committed actor pose', () => {
+  const player = { id: 1, type: 'ship', pos: { x: 0, z: 20 } };
+  const committed = { id: 2, type: 'asteroid', pos: { x: 20, z: 30 } };
+  const farther = { id: 3, type: 'ship', pos: { x: 70, z: 65 } };
+  const props = [player, farther, { ...committed, pos: { x: 10, z: 25 } },
+    { id: 4, type: 'projectile', pos: { x: 5, z: 10 } },
+    { id: 5, type: 'asteroid', pos: { x: 150, z: 10 } }];
+  const page = {
+    document: { getElementById: () => ({ getBoundingClientRect: () => ({ x: 10, y: 20, width: 100, height: 100 }) }) },
+    SF: {
+      state: { playerId: 1, entities: new Map(props.map(entity => [entity.id, entity])),
+        render: { combatActors: { entities: new Map([[committed.id, committed]]) } } },
+      registry: new Map([['render', { worldToScreen: ({ x, z }) => ({ x, y: z, onScreen: true }) }]]),
+    },
+  };
+  assert.deepEqual(readLineAimPoints(null, page).map(({ x, y }) => [x, y]), [[30, 50], [80, 85]]);
+});
 
 function makeFlight() {
   let now = 100;
