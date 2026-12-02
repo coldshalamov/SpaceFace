@@ -95,6 +95,9 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark } = {}) {
   const firstFlightFrameAtMs = flightEnteredAtMs === null ? null : marks.find(mark =>
     mark?.name === 'first-flight-frame' && Number.isFinite(mark.t)
     && mark.t >= flightEnteredAtMs && mark.t <= observedAtMs)?.t ?? null;
+  const openingPaintMarks = flightEnteredAtMs === null ? null : marks.filter(mark =>
+    mark?.name?.startsWith('opening-paint-') && Number.isFinite(mark.t)
+    && mark.t >= flightEnteredAtMs && mark.t <= observedAtMs).slice(0, 24);
   const ledger = render?.openingCookLedger;
   const begin = Array.isArray(ledger) ? ledger.find(row => row?.step === 'begin') : null;
   const openingCookStartedAtMs = fromThisLaunch(begin?.startedAt);
@@ -129,6 +132,7 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark } = {}) {
       flightDomReadyAtMs,
     },
     openingCookLedger: rows,
+    openingPaintMarks,
     openingFirstPicturePhase,
     veilLiftReason: veilLiftAtMs === null ? null : render?.veilLiftReason ?? null,
     veilPreroll: veilLiftAtMs === null ? null : render?.veilPreroll ?? null,

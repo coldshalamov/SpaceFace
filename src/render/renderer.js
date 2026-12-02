@@ -36637,10 +36637,15 @@ export const render = {
       const paintWorld = this.state.world;
       const paintGeneration = paintRender.admissionRunGeneration;
       const paintContext = this.state.contextRestoreSeq;
+      const traceOpeningPaint = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)
+        && !Number.isFinite(paintRender.firstPlayableFrameAt);
+      if (traceOpeningPaint) bootMark('opening-paint-armed');
       const releasePaint = () => {
-        if (this.state.render !== paintRender || this.state.world !== paintWorld
+        const stale = this.state.render !== paintRender || this.state.world !== paintWorld
             || paintRender.admissionRunGeneration !== paintGeneration
-            || this.state.contextRestoreSeq !== paintContext || this._contextLost === true) return;
+            || this.state.contextRestoreSeq !== paintContext || this._contextLost === true;
+        if (traceOpeningPaint) bootMark('opening-paint-release', stale ? 'stale' : this.state.mode);
+        if (stale) return;
         applyFirstPlayablePaintRelease(this);
       };
       const release = lifecycle
@@ -36649,7 +36654,7 @@ export const render = {
       const schedule = lifecycle
         ? (callback) => lifecycle.setTimeout(callback, 0)
         : null;
-      afterBrowserPaint(release, schedule);
+      afterBrowserPaint(release, schedule, traceOpeningPaint);
     }
     // Only a completed world draw counts; Three's frame counter also counts warm-up and
     // intermediate post passes, which can advance behind a held flight picture.
@@ -39155,7 +39160,7 @@ export function releaseOpeningGraphPublication(owner) {
   return true;
 }
 
-function afterBrowserPaint(callback, schedule = null) {
+function afterBrowserPaint(callback, schedule = null, traceOpeningPaint = false) {
   const scheduleLater = typeof schedule === 'function'
     ? schedule
     : (next) => setTimeout(next, 0);
@@ -39164,10 +39169,14 @@ function afterBrowserPaint(callback, schedule = null) {
     return;
   }
   requestAnimationFrame(() => {
+    if (traceOpeningPaint) bootMark('opening-paint-raf');
     // Second hop rides the same post-present contract as every other resume
     // seam — a nested rAF would land the callback pre-present inside the
     // next frame's rAF task (the surface shape closed everywhere else).
-    scheduleLater(() => postTaskAtBackgroundPriorityBounded(callback));
+    scheduleLater(() => {
+      if (traceOpeningPaint) bootMark('opening-paint-timer');
+      postTaskAtBackgroundPriorityBounded(callback);
+    });
   });
 }
 

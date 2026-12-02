@@ -119,7 +119,7 @@ test('source Adventure opening drops inherited Swarm timing while keeping the cu
   stubPage(t, null, { state: { render } });
   window.performance.now = () => 500;
   window.__SF_BOOT_TIMELINE__ = { marks: [
-    { name: 'flight-entered', t: 135 }, { name: 'first-flight-frame', t: 150 },
+    { name: 'flight-entered', t: 135 }, { name: 'opening-paint-armed', t: 140 }, { name: 'first-flight-frame', t: 150 },
     { name: 'first-flight-frame', t: 205 }, { name: 'flight-entered', t: 225 },
   ] };
   const beforeLaunch = { atMs: 190, timeOriginMs: 1_000 };
@@ -139,15 +139,19 @@ test('source Adventure opening drops inherited Swarm timing while keeping the cu
   assert.equal(evidence.browserTiming.flightDomReadyAtMs, 450);
   assert.equal(readPlayerBuildOpening({ beforeLaunch, domReadyMark: priorDomMark }).browserTiming.flightDomReadyAtMs, null);
 
-  window.__SF_BOOT_TIMELINE__.marks.push({ name: 'first-flight-frame', t: 235 });
+  const paintArmed = { name: 'opening-paint-armed', t: 230 };
+  const paintRelease = { name: 'opening-paint-release', t: 242, detail: 'flight' };
+  window.__SF_BOOT_TIMELINE__.marks.push(paintArmed, { name: 'first-flight-frame', t: 235 }, paintRelease);
   const withDraw = readPlayerBuildOpening({ beforeLaunch, domReadyMark });
   assert.equal(withDraw.browserTiming.firstFlightFrameAtMs, 235);
+  assert.deepEqual(withDraw.openingPaintMarks, [paintArmed, paintRelease]);
   assert.equal(withDraw.browserTiming.firstDrawSubmittedAtMs, null, 'accepted world submission is independent of strict validation');
 
   const afterNavigation = readPlayerBuildOpening({ beforeLaunch: { atMs: 10, timeOriginMs: 999 }, domReadyMark });
   assert.equal(afterNavigation.openingCookLedger, null);
   assert.equal(afterNavigation.browserTiming.beforeLaunchAtMs, null);
   assert.equal(afterNavigation.browserTiming.firstFlightFrameAtMs, null);
+  assert.equal(afterNavigation.openingPaintMarks, null);
   assert.equal(afterNavigation.browserTiming.veilLiftAtMs, null);
   assert.equal(afterNavigation.browserTiming.flightDomReadyAtMs, 450);
 });
