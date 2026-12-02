@@ -1069,10 +1069,9 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
     renderer.autoClear = false;
     if (typeof renderer.setRenderTarget === 'function') renderer.setRenderTarget(exactTarget);
     if (drawableSubjects.length > 0) {
-      // A topology change since a session's census could leave a new peer visible in its hide
-      // pass. Keep that existing session behavior and use the native filter for full-census touches.
-      const nativeDrawableFilter = !options.drawableSession
-        && renderer.canFilterExactTargetDrawables?.(lightingScene, camera) === true;
+      // The native traversal follows the selected leaves and their live ancestors. A cached
+      // drawable census is only the fallback for renderers that need a visibility pass.
+      const nativeDrawableFilter = renderer.canFilterExactTargetDrawables?.(lightingScene, camera) === true;
       const draw = () => {
         for (const item of drawableSubjects) {
           if (typeof item.updateMatrixWorld === 'function') item.updateMatrixWorld(true);

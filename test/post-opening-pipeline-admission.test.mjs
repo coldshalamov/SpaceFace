@@ -454,8 +454,7 @@ test('individual exact-target touches reuse only the current cook drawable censu
   assert.equal(resolveTouchDrawableSession(census, otherScene, 7), null);
   assert.equal(resolveTouchDrawableSession(census, scene, 8), null);
   assert.equal(resolveTouchDrawableSession(null, scene, 7), null);
-  assert.match(renderer, /touchScenePipelines\(subject, cam\.obj, scene, \{ drawableSession \}\)/);
-  assert.match(renderer, /touchSubjectOnExactTarget\(renderer, null, subject, cam\.obj, scene, \{ drawableSession \}\)/);
+  assert.match(renderer, /_touchPostRoute\(this\._selectPostRoute\(\), subject, cam\.obj, scene, \{ drawableSession \}\)/);
   assert.match(renderer, /const restore = revealSubjectWithAncestors\(subject\);[\s\S]{0,140}touchExactTargetSubject\(subject\)/,
     'the owner reveal/submit cancellation envelope remains in place');
   assert.match(renderer, /typeof isActive === 'function' && !isActive\(subject\)\)\) throw ownerInactiveTouchError\(\)/,
@@ -493,5 +492,43 @@ test('exact-target touch restores the cached-session visibility state after a dr
     sibling.geometry.dispose();
     subject.material.dispose();
     sibling.material.dispose();
+  }
+});
+
+test('grouped opening touches use the renderer’s live filter even with a cached census', () => {
+  const scene = new THREE.Scene();
+  const selected = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  const other = new THREE.Mesh(selected.geometry, selected.material);
+  const latePeer = new THREE.Mesh(selected.geometry, selected.material);
+  scene.add(selected, other);
+  const drawableSession = { scene, drawables: [selected, other] };
+  scene.add(latePeer);
+  const camera = new THREE.PerspectiveCamera();
+  let nativeCalls = 0;
+  const renderer = {
+    autoClear: true,
+    getRenderTarget: () => null,
+    setRenderTarget() {},
+    canFilterExactTargetDrawables: (world, eye) => world === scene && eye === camera,
+    render() { assert.fail('the cached whole-scene visibility path is unnecessary'); },
+    renderExactTargetDrawables(world, eye, keep, admission) {
+      nativeCalls++;
+      assert.equal(admission, true);
+      assert.equal(world, scene);
+      assert.equal(eye, camera);
+      assert.ok(keep.has(selected));
+      assert.ok(!keep.has(other));
+      assert.ok(!keep.has(latePeer), 'a late arrival cannot leak from a stale census into the draw');
+      assert.equal(other.visible, true, 'native filtering does not mutate sibling visibility');
+    },
+  };
+  try {
+    const report = touchSubjectOnExactTarget(renderer, null, [selected], camera, scene, { drawableSession });
+    assert.equal(nativeCalls, 1);
+    assert.equal(report.drawn, 1);
+    assert.ok(!report.incomplete);
+  } finally {
+    selected.geometry.dispose();
+    selected.material.dispose();
   }
 });
