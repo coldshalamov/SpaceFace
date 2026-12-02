@@ -50,6 +50,7 @@ const FULL_SYSTEM_TIMING = process.env.SPACEFACE_WITNESS_FULL_SYSTEM_TIMING === 
 const CONTINUE_ROUTE = process.argv.includes('--continue');
 const CONTINUE_PROFILE = process.argv.includes('--continue-profile');
 const SECTOR_ENTRY_ROUTE = process.argv.includes('--sector-entry');
+const GL_DRAW_ERROR_OBSERVER = process.argv.includes('--gl-draw-error-observer');
 const SHADOWS_OFF_DIAGNOSTIC = process.argv.includes('--shadows-off-diagnostic');
 const OPAQUE_BATCH_OFF_DIAGNOSTIC = process.argv.includes('--opaque-batch-off-diagnostic');
 const OPENING_FIRST_TOUCH_OWNER_DIAGNOSTIC = process.argv.includes('--opening-first-touch-owner');
@@ -106,6 +107,9 @@ if (PRODUCTION_ROUTE_ID && !PRODUCTION_ROUTE) {
 }
 if (CONTINUE_ROUTE && PRODUCTION_CRUCIBLE_ROUTE) {
   throw new Error('--continue cannot be combined with Crucible production routes');
+}
+if (GL_DRAW_ERROR_OBSERVER && (!SECTOR_ENTRY_ROUTE || PRODUCTION_CRUCIBLE_ROUTE)) {
+  throw new Error('--gl-draw-error-observer requires the Adventure --sector-entry route');
 }
 if (SAMPLE_LINE_RESPONSE && !TETHER_STRESS) {
   throw new Error('--line-response requires a tether-stress route');
@@ -3420,6 +3424,42 @@ async function jumpToCeres(targetPage) {
   }, null, { timeout: 180_000 });
 }
 
+async function readCeresGlDrawErrors(targetPage) {
+  if (!targetPage || targetPage.isClosed()) return { error: 'page unavailable' };
+  let timeout;
+  try {
+    return await Promise.race([
+      targetPage.evaluate(() => {
+        const snapshot = window.__SF_GL_DRAW_ERRORS__?.snapshot();
+        if (!snapshot) return { error: 'observer unavailable' };
+        return {
+          phase: snapshot.phase,
+          drawsChecked: snapshot.drawsChecked,
+          errorsTotal: snapshot.errorsTotal,
+          invalidDraws: snapshot.invalidDraws,
+          notes: snapshot.notes.slice(0, 4).map(note => String(note).slice(0, 240)),
+          frameWitnesses: snapshot.frameWitnesses.slice(-4).map(frame => ({
+            at: frame.at, phase: frame.phase, boundary: frame.boundary, frame: frame.frame,
+            errors: frame.errors, draws: frame.draws, programCount: frame.programCount,
+            lastDraw: frame.lastDraw,
+            colliding: frame.colliding.slice(0, 6).map(program => ({
+              program: program.program, name: program.name, cacheKey: program.cacheKey?.slice(0, 400),
+              collisions: program.collisions.slice(0, 8), samplers: program.samplers.slice(0, 24),
+            })),
+            programs: frame.programs.slice(-12).map(({ program, name }) => ({ program, name })),
+            materials: frame.materials.slice(-12).map(({ name, type, object }) => ({ name, type, object })),
+          })),
+        };
+      }),
+      new Promise(resolve => { timeout = setTimeout(() => resolve({ error: 'observer read timed out' }), 2000); }),
+    ]);
+  } catch (error) {
+    return { error: String(error.message || error).slice(0, 240) };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 let app = null;
 let childProcess = null;
 let page = null;
@@ -3433,6 +3473,11 @@ let cleanupError = null;
 let lineResponse = SAMPLE_LINE_RESPONSE ? { status: 'unavailable', reason: 'latch-not-reached' } : null;
 let gpu = null;
 let shadowDiagnostic = null;
+const glDrawErrorObserver = GL_DRAW_ERROR_OBSERVER ? {
+  initialized: false, mode: null, timingUse: 'diagnostic-only', warningCount: 0, warnings: [],
+} : null;
+let glDrawErrorPhase = 'before-ceres-entry';
+let glDrawErrorWarningRead = null;
 let routeInfo = {
   kind: PRODUCTION_CRUCIBLE_ROUTE ? 'crucible' : 'new-game',
   label: PRODUCTION_CRUCIBLE_ROUTE && SAMPLE_LINE_RESPONSE
@@ -3488,6 +3533,15 @@ try {
   );
   page.on('console', (msg) => {
     const text = msg.text();
+    if (glDrawErrorObserver && /\bGL_INVALID_[A-Z_]+\b/.test(text)) {
+      glDrawErrorObserver.warningCount++;
+      if (glDrawErrorObserver.warnings.length < 4) {
+        glDrawErrorObserver.warnings.push({ phase: glDrawErrorPhase, text: text.slice(0, 400) });
+      }
+      if (glDrawErrorObserver.initialized && glDrawErrorWarningRead === null) {
+        glDrawErrorWarningRead = readCeresGlDrawErrors(page);
+      }
+    }
     if (
       msg.type() === 'error'
       || /\[loop\]|world-motion-hold|context lost|frame error|WebGL|GPU/i.test(text)
@@ -3638,11 +3692,38 @@ try {
   if (SECTOR_ENTRY_ROUTE) {
     await installSectorTransitionWitness(page);
     await armSectorTransitionWitness(page);
+    if (glDrawErrorObserver) {
+      glDrawErrorPhase = 'ceres-entry';
+      try {
+        const { installGlDrawErrorObserver } = await import('./lib/glDrawErrorObserver.mjs');
+        await page.evaluate(installGlDrawErrorObserver, { mode: 'frame' });
+        const receipt = await page.evaluate(() => {
+          const observer = window.__SF_GL_DRAW_ERRORS__;
+          observer?.setPhase('ceres-entry');
+          const snapshot = observer?.snapshot();
+          return {
+            initialized: snapshot?.available === true && snapshot.renderers > 0
+              && snapshot.instrumentedMethods.includes('drawArrays'),
+            mode: snapshot?.mode ?? null,
+          };
+        });
+        Object.assign(glDrawErrorObserver, receipt);
+        if (!receipt.initialized) glDrawErrorObserver.initError = 'live renderer drawArrays hook was unavailable';
+      } catch (error) {
+        glDrawErrorObserver.initError = String(error.message || error).slice(0, 240);
+      }
+    }
     log('public sector entry to Ceres Belt with hitch attribution armed');
     await jumpToCeres(page);
     await page.waitForTimeout(1500);
     sectorTransitionTrace = await collectSectorTransitionWitness(page);
     await page.evaluate(() => window.SF?.state?.perfRuntime?.reset?.());
+    if (glDrawErrorObserver) {
+      glDrawErrorPhase = 'ceres-flight';
+      if (glDrawErrorObserver.initialized) {
+        await page.evaluate(() => window.__SF_GL_DRAW_ERRORS__?.setPhase('ceres-flight')).catch(() => {});
+      }
+    }
     routeInfo.label += ' -> public Ceres Belt sector entry';
     routeInfo.sectorEntry = 'sector_ceres_belt';
   } else {
@@ -4306,6 +4387,10 @@ try {
   primaryError = error;
   log(`probe failed: ${error && error.stack ? error.stack : error}`);
 } finally {
+  if (glDrawErrorObserver) {
+    glDrawErrorObserver.onWarning = await glDrawErrorWarningRead;
+    glDrawErrorObserver.final = await readCeresGlDrawErrors(page);
+  }
   if (lineResponse?.status === 'armed') {
     lineResponse = await finishRuntimeLineResponse(page, primaryError ? 'cancel' : 'read');
   }
@@ -4589,6 +4674,7 @@ const report = {
   openingExactOwnerTouch,
   noSubmitDiagnostic,
   sectorTransition: sectorTransitionTrace,
+  ...(glDrawErrorObserver ? { glDrawErrorObserver } : {}),
   tableCensus,
   hitchAttribution,
   hostLoad,
