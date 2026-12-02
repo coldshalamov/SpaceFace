@@ -35,3 +35,7 @@ plan's J2 fresh-eyes pass, done early enough that what it finds can still be fix
 - Shared checkout. Commit by exact paths; never stash, reset, amend or rebase.
 - Playable 23/23 after any fix (`node scripts/fleet/game-lock.mjs run -- node scripts/check-game-playable.mjs`).
 - Lock turns ≤ ~10 min. Never write the word "demo".
+
+
+## Continuation (2026-12-01T11:43:38.459Z)
+A previous attempt on this seat was cut by a usage limit before it wrote its receipt. Read `git log --oneline -15` and `git diff` for its committed and uncommitted work, keep what is correct, and finish the packet.

@@ -26,3 +26,7 @@ The owner plays live tomorrow evening.
 - Edit, stage or commit nothing except your report.
 - Never run the game.
 - Never write the word "demo".
+
+
+## Continuation (2026-12-01T03:26:17.815Z)
+A previous attempt on this seat was cut by a usage limit before it wrote its receipt. Read `git log --oneline -15` and `git diff` for its committed and uncommitted work, keep what is correct, and finish the packet.

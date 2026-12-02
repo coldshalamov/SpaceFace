@@ -33,3 +33,7 @@ From `.devshots/director/marathon/FRAME-QA-2.REPORT.md`, new rows 3–6. Reprodu
 - Receipt: `.devshots/director/marathon/POLISH-2.RECEIPT.md`, one row per item: fixed / already fixed / not a defect,
   with before/after shots.
 - Never write the word "demo".
+
+
+## Continuation (2026-12-01T09:41:45.772Z)
+A previous attempt on this seat was cut by a usage limit before it wrote its receipt. Read `git log --oneline -15` and `git diff` for its committed and uncommitted work, keep what is correct, and finish the packet.
