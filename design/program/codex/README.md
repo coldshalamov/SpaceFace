@@ -13,6 +13,7 @@ question into the plan's `## Open questions` section for the lead. Never fill th
 ## Read first (in this order, fully)
 0. **`design/program/codex/CX-000-START-HERE.md`**: the handoff (state on 2026-12-01 evening, the frozen show build you
    must not touch, the orphaned-edit triage that is your first job, and what each started plan has already done).
+0h. **`FLEET-FOR-CODEX.md`**: the other agent seats (DeepSeek, Devin, ZCode, Neon, Ember), how to direct them with packets, and how to review their work.
 0g. **`GLOSSARY.md`**: the game's words, for UI text and code identifiers.
 0f. **`OWNER-IMAGES.md`**: the owner's twelve pictures; each must be reachable early. A miss is a top-priority defect.
 0e. **`PILLARS.md`**: the five pillars. When every rule is silent, serve these.
