@@ -185,6 +185,51 @@ test('the live-sector cook flushes the admission lane while it waits', async () 
   assert.match(cook, /\(state\.mode === 'loading' \|\| state\.render\?\.flightVeilHoldsSim === true\)\s*\?\s*createSlicedYield\(yieldAndFlushLiveSectorGpu, \{[\s\S]*?\}\)\s*:\s*yieldAndFlushLiveSectorGpu/);
 });
 
+test('settled Swarm composition advances the cook while the general upgrade queue drains', async () => {
+  const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+  const start = renderer.indexOf('const openingPromise = recook');
+  const end = renderer.indexOf('if (!recook && this._sectorArchetypeBank', start);
+  assert.ok(start >= 0 && end > start);
+  const driveEarlyCook = new Function('fixture', `
+    const { state, waitForOpeningCompositionSettled, waitForAuthoredUpgradeQueueIdle,
+      observePipelineAdmission, startRunFlightReserveBehindShell, recordOpeningCookStep,
+      survivalRunHoldsArena } = fixture;
+    const recook = false, scene = {}, renderer = {}, liveStepStarted = 0;
+    const cookStale = () => false, remainingMs = () => 12000;
+    const yieldAndFlushLiveSectorGpu = async () => {};
+    const loadPolicy = { compositionSettleMs: 12000 };
+    return (async () => { ${renderer.slice(start, end)} })();
+  `);
+
+  async function run({ survival, settled }) {
+    const { promise: queue, resolve: finishQueue } = Promise.withResolvers();
+    const observed = [];
+    const state = { render: {} };
+    let advanced = false;
+    const work = driveEarlyCook.call({ _meshes: new Map() }, {
+      state,
+      waitForOpeningCompositionSettled: async () => ({ settled, pending: settled ? 0 : 1 }),
+      waitForAuthoredUpgradeQueueIdle: () => queue,
+      observePipelineAdmission: (promise) => observed.push(promise),
+      startRunFlightReserveBehindShell() {},
+      recordOpeningCookStep() {},
+      survivalRunHoldsArena: () => survival,
+    }).then(() => { advanced = true; });
+    await new Promise(setImmediate);
+    const advancedWhileQueuePending = advanced;
+    finishQueue({ idle: true, pending: 0, inFlight: 0, compiling: false });
+    await work;
+    assert.ok(observed.includes(queue), 'the owner still observes the queue pump');
+    return advancedWhileQueuePending;
+  }
+
+  const settledSwarm = await run({ survival: true, settled: true });
+  const pendingSwarm = await run({ survival: true, settled: false });
+  const settledAdventure = await run({ survival: false, settled: true });
+  assert.deepEqual({ settledSwarm, pendingSwarm, settledAdventure },
+    { settledSwarm: true, pendingSwarm: false, settledAdventure: false });
+});
+
 test('cookLiveSceneGpu records cook.rockPools across populated, empty, and failing pool passes', async () => {
   // SWARM-LAUNCH-1 regression: rockReadySkips / rockIssued* were block-scoped inside the
   // cook.rockPools try block and read outside both the try and if blocks at recordOpeningCookStep,
