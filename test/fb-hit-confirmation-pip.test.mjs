@@ -20,6 +20,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
+import { SWARM_FLOOR_PAD_KIND } from '../src/data/swarmFloor.js';
 import { createFloatingText } from '../src/ui/floatingText.js';
 
 // ── minimal DOM stub ─────────────────────────────────────────────────────────
@@ -129,6 +130,34 @@ test('world labels read layout only when a tag needs to be drawn', () => {
   assert.equal(padLayer.children[0].style.display, 'block');
 });
 
+test('Swarm floor quotes say what the selected purchase does before the pilot crosses', () => {
+  const { state, ft, layer } = makeWorld({ helpers: {
+    worldToScreen: () => ({ x: 200, y: 100, onScreen: true }),
+  } });
+  state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', arenaId: 'helios_core' };
+  state.entities.set(state.playerId, { id: state.playerId, pos: { x: 0, z: 0 }, alive: true });
+  const forge = { kind: 'forge', padId: 'foundry-forge', price: 3500, label: 'THE FORGE · 3500' };
+  const tap = { kind: 'tap', padId: 'foundry-tap-west', price: 650, modId: 'overbore' };
+  const pad = { id: 'forge-pad', pos: { x: 30, z: 0 }, data: {
+    kind: SWARM_FLOOR_PAD_KIND, swarmFloorPad: forge,
+  } };
+  state.entities.set(pad.id, pad);
+  const padLayer = layer.children.find(el => el.id === 'sf-floorpads');
+
+  ft.update(0.016);
+  const card = padLayer.children[0];
+  assert.equal(card.getAttribute('data-floor-quote'), pad.id);
+  assert.equal(card.textContent, 'WEAPON FORGE · 3500\nUpgrade your equipped gun\n[ E ] Select');
+
+  forge.armedUntil = 4;
+  ft.update(0.016);
+  assert.equal(card.textContent, 'WEAPON FORGE · 3500\nUpgrade your equipped gun\nCross pad to buy');
+
+  pad.data.swarmFloorPad = tap;
+  ft.update(0.016);
+  assert.equal(card.textContent, 'HEAVY KNOCK · 650\n2× knockback, slower fire\n[ E ] Select');
+});
+
 test('an arena run never builds an ambient world label; a priced till and Adventure still do', () => {
   // SWARM-LEAK-01 — COFFEE HATCH / ANSEL'S SILL / CUSTOMS QUEUE / FIELD COIL CRADLE are Adventure
   // world texture; a live Swarm round reads the fight (20_THE_FIRST_HOUR rule 3). The label was
@@ -145,13 +174,13 @@ test('an arena run never builds an ambient world label; a priced till and Advent
 
   world.target.data = { swarmFloorPad: { label: 'THE CRATE · 950', kind: 'crate', price: 950 } };
   world.ft.update(0.016);
-  assert.deepEqual(padLayer.children.map((el) => el.textContent), ['THE CRATE · 950'],
+  assert.deepEqual(padLayer.children.map((el) => el.textContent), ['WEAPON CRATE · 950'],
     'a priced till is still a fight decision and keeps its tag');
 
   world.state.run = { kind: 'adventure', phase: 'inactive' };
   world.ft.update(0.016);
   assert.deepEqual(padLayer.children.map((el) => el.textContent).sort(),
-    ['COFFEE HATCH', 'THE CRATE · 950'], 'Adventure keeps both');
+    ['COFFEE HATCH', 'WEAPON CRATE · 950'], 'Adventure keeps both');
 });
 
 test('two floor tags projected onto one point take separate seats', () => {
@@ -187,7 +216,7 @@ test('a paid floor tag shows its terms early and reports the selected and armed 
     helpers: { worldToScreen: () => ({ x: 230, y: 170, onScreen: true }) },
   });
   state.run = { kind: 'survival', phase: 'active', ruleset: 'swarm', arenaId: 'helios_core' };
-  const pilot = { id: state.playerId, pos: { x: -75, z: -40 }, alive: true };
+  const pilot = { id: state.playerId, pos: { x: -14, z: -40 }, alive: true };
   state.entities.set(pilot.id, pilot);
   target.data = { kind: 'swarm_floor_pad', swarmFloorPad: {
     padId: 'foundry-gun-south', kind: 'wall_gun', price: 500, label: 'PULSE LASER S · 500',
@@ -199,7 +228,7 @@ test('a paid floor tag shows its terms early and reports the selected and armed 
   assert.doesNotMatch(tag.className, /sf-fp--far/);
   assert.equal(tag.getAttribute('data-floor-quote'), null);
 
-  pilot.pos.x += 90;
+  pilot.pos.x += 28;
   ft.update(0.016);
   assert.match(tag.textContent, /\[ E \] Select/);
   assert.equal(tag.getAttribute('data-floor-quote'), target.id);

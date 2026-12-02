@@ -170,7 +170,9 @@ export function formatFloorPadLabel(rec) {
     };
   }
   if (/^THE CRATE\b/i.test(raw)) raw = raw.replace(/^THE CRATE\b/i, 'WEAPON CRATE');
-  if (/^THE FORGE\b/i.test(raw)) raw = raw.replace(/^THE FORGE\b/i, 'WEAPON FORGE');
+  if (/^THE FORGE\b/i.test(raw)) {
+    return { title: raw.replace(/^THE FORGE\b/i, 'WEAPON FORGE'), sub: 'Upgrade your equipped gun' };
+  }
   return { title: raw, sub: '' };
 }
 
@@ -507,7 +509,7 @@ export function createFloatingText(ctx) {
       const denied = Number.isFinite(rec.refusedUntil) && rec.refusedUntil > now;
       const fit = (rec.kind === 'wall_gun' || rec.kind === 'crate') && typeof rec.fitPreview === 'string'
         ? rec.fitPreview
-        : (formatted.detail || '');
+        : formatted.sub;
       const hint = armed ? 'Cross pad to buy' : selected
         ? (getPromptDevice() === 'touch' ? 'Tap Select' : `${promptLabel('dock')} Select`) : '';
       if (node.lastText !== text || node.lastFit !== fit || node.lastHint !== hint) {
