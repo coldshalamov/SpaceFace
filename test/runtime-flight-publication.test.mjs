@@ -212,6 +212,7 @@ test('a refused actor packet keeps the committed shots and receipt through wire 
     }, (columns) => {
       const counts = fill(state, columns);
       if (options.handback) columns.rows[COMBAT_DRAW_ROW.FLAGS] = 1024;
+      if (options.unknownVisual) columns.rows[COMBAT_DRAW_ROW.VISUAL_KEY] = 999_999;
       return counts;
     }));
     const transfer = writer.takeTransfer();
@@ -223,23 +224,29 @@ test('a refused actor packet keeps the committed shots and receipt through wire 
   const first = publish();
   assert.equal(display.applyAccepted(first, 2), true);
   assert.equal(display.projectiles.entities[0].pos.x, 2);
+  const injected = { ...first, sequence: first.sequence + 1, coverageTick: 51, simTime: 51 / 60, rows: first.rows.slice() };
+  injected.rows[COMBAT_DRAW_ROW.VISUAL_KEY] = 999_999;
+  assert.equal(display.projectiles.apply(injected), undefined, 'direct input still checks its visual keys');
+  assert.equal(display.projectiles.newestTimeS, 50 / 60);
   state.tick++;
   assert.equal(publish({ handback: true, apparentTick: 200 }), first);
   state.tick++;
   assert.equal(publish({ version: 2, apparentTick: 200 }), first);
-  assert.equal(reader.getStats().invalid, 2);
-  for (const tick of [53, 54, 55]) {
+  state.tick++;
+  assert.equal(publish({ unknownVisual: true }), first);
+  assert.equal(reader.getStats().invalid, 3);
+  for (const tick of [54, 55, 56]) {
     state.tick = tick;
     projectile.pos.x += 2;
     assert.equal(publish().coverageTick, tick);
   }
-  assert.equal(first.coverageTick, 55, 'the wire reader reused its first frame object');
+  assert.equal(first.coverageTick, 56, 'the wire reader reused its first frame object');
   assert.equal(display.observation.coverageTick, 50);
   assert.equal(display.observation.outcomeSequence, 50);
   assert.equal(display.projectiles.entities[0].pos.x, 2);
 
   assert.equal(display.applyAccepted(reader.read(), 2), true);
-  assert.equal(display.observation.coverageTick, 55);
+  assert.equal(display.observation.coverageTick, 56);
   assert.equal(display.projectiles.entities[0].pos.x, 8);
 });
 

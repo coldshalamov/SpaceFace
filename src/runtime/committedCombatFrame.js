@@ -68,9 +68,12 @@ export function writeCommittedCombatFrame(writer, state, coverage, {
 
 /** Retain the covered picture and its observation across all presentation adapters. */
 export function createCommittedCombatFrameView() {
+  const readerProofs = new WeakMap();
+  let validatedProjectileFrame = null;
   const projectiles = createProjectileDrawView({
     scope: REPRESENTATIVE_COMBAT_SCOPE,
     isActorRecipe: key => isAdventurePlayerRecipeKey(key) || representativeCombatActorRecipe(key),
+    hasValidatedVisualKeys: frame => frame === validatedProjectileFrame,
   });
   const actors = createRepresentativeCombatActorView();
   const beams = createCombatBeamDrawView();
@@ -126,12 +129,34 @@ export function createCommittedCombatFrameView() {
   }
 
   function createReader(admissionGeneration, lifecycleGeneration) {
-    return createCombatDrawPacketReader({
-      validateSample: (frame) => frame.contentVersion === CONTENT_VERSION
-        && frame.admissionGeneration === admissionGeneration()
-        && (!lifecycleGeneration || frame.lifecycleGeneration === lifecycleGeneration())
-        && beams.validate(frame) && validatePlayerRecipe(frame) && actors.validateRows(frame),
+    let validated = null;
+    const reader = createCombatDrawPacketReader({
+      validateSample(frame) {
+        if (frame.contentVersion !== CONTENT_VERSION || frame.admissionGeneration !== admissionGeneration()
+            || (lifecycleGeneration && frame.lifecycleGeneration !== lifecycleGeneration())
+            || !beams.validate(frame) || !validatePlayerRecipe(frame) || !actors.validateRows(frame)) return false;
+        validated = frame;
+        return true;
+      },
     });
+    const read = reader.read;
+    reader.read = () => {
+      const frame = read();
+      if (!frame || frame !== validated) return frame;
+      validated = null;
+      // Stamp only the accepted private sample, after the shared-bank race check.
+      let proof = readerProofs.get(frame);
+      if (!proof) {
+        proof = {};
+        readerProofs.set(frame, proof);
+      }
+      proof.rows = frame.rows;
+      proof.rowCount = frame.rowCount;
+      proof.epoch = frame.epoch;
+      proof.sequence = frame.sequence;
+      return frame;
+    };
+    return reader;
   }
 
   function applyAccepted(frame, admissionGeneration) {
@@ -146,7 +171,14 @@ export function createCommittedCombatFrameView() {
     }
     // The reader already checked all visual keys and handback markers, and the
     // actor view admitted this sample's lifetime and commit.
-    projectiles.apply(frame);
+    const proof = readerProofs.get(frame);
+    if (proof?.rows === frame.rows && proof.rowCount === frame.rowCount
+        && proof.epoch === frame.epoch && proof.sequence === frame.sequence) validatedProjectileFrame = frame;
+    try {
+      projectiles.apply(frame);
+    } finally {
+      validatedProjectileFrame = null;
+    }
     projectileProjectionPending = false;
     beams.apply(frame);
     line.apply(frame);
