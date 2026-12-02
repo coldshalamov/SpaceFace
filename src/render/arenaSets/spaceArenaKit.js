@@ -351,6 +351,8 @@ export function mountThermalPlume(ctx, opts = {}) {
  * Mount the Jump-Ring gates and perimeter interdiction buoys.
  * `opts.gates`: [{ pos, dir, id }] — authored GLBs are mounted when `ctx.loadAuthored` exists;
  * otherwise a composed industrial lintel (two posts + crossbeam) stands in, never a flat ring.
+ * `opts.markedCorridor` is an authored passage with two endpoints; `opts.approachChevrons`
+ * are optional stage-local tips `{ x, z, yaw }` pointing along their rotated local +X.
  */
 export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
   const gates = Array.isArray(opts.gates) ? opts.gates : [];
@@ -388,6 +390,22 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
     postRows.push([gate.pos.x, 140, gate.pos.z, 200, 18, 18, postHex]);
     hdrRows.push([gate.pos.x, 150, gate.pos.z, 150, 4, 4, accentHex]);
   }
+  const corridor = opts.markedCorridor;
+  if (corridor) {
+    const dx = corridor.b.x - corridor.a.x;
+    const dz = corridor.b.z - corridor.a.z;
+    const length = Math.hypot(dx, dz);
+    if (length > 0 && corridor.halfWidth > 0) {
+      const offset = corridor.halfWidth * 0.75 / length;
+      const yaw = Math.atan2(-dz, dx);
+      for (const endpoint of [corridor.a, corridor.b]) {
+        for (const side of [-1, 1]) {
+          hdrRows.push([endpoint.x - dz * offset * side, 34, endpoint.z + dx * offset * side,
+            22, 5, 5, accentHex, yaw]);
+        }
+      }
+    }
+  }
   if (postRows.length) {
     const frameMat = ctx.own(greyMaterial(0x3b4658, 0.62, 0.35));
     buildInstancedBlocks(group, 'space-arena-gate-frames', sharedSimpleBoxGeometry(),
@@ -420,6 +438,14 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
     })), 'space-arena-buoys'));
   }
   const pipRows = buoyPoints.map((point) => [point.x, 34, point.z, 7, 7, 7, accentHex]);
+  for (const tip of opts.approachChevrons || []) {
+    for (const side of [-1, 1]) {
+      const yaw = tip.yaw + side * Math.PI / 5;
+      // The forward ends meet at the supplied tip. Both arms stay in the buoy instance batch.
+      pipRows.push([tip.x - Math.cos(yaw) * 12, 34, tip.z + Math.sin(yaw) * 12,
+        24, 5, 4, accentHex, yaw]);
+    }
+  }
   if (pipRows.length) {
     const buoyPipMat = ctx.own(hdrMaterial(accentHex, 2.1));
     buildInstancedBlocks(group, 'space-arena-buoy-pips', sharedSimpleBoxGeometry(),

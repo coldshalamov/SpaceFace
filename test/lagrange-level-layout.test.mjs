@@ -1,7 +1,7 @@
 // Lagrange Rift's room geometry, fixed field law and shared stage graph, without a browser.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Color, Group, Vector3 } from 'three';
+import { Color, Group, Matrix4, Vector3 } from 'three';
 
 import { auditSpaceLevel } from '../src/contracts/spaceLevelAudit.js';
 import { fieldRawAcceleration, normalizeField } from '../src/core/fields/fieldKernel.js';
@@ -175,16 +175,17 @@ test('open north and south lanes stay 420 WU clear and a blocked spine crossing 
 });
 
 // Separating-axis test for the entire runway rectangle, rather than only points along its center.
-function runwayOverlapsSolid(gate, solid) {
+function runwayOverlapsSolid(gate, solid, halfLength = 130, halfWidth = 60, clearance = 0) {
   const length = Math.hypot(gate.dir.x, gate.dir.z);
   const u = { x: gate.dir.x / length, z: gate.dir.z / length };
   const v = { x: -u.z, z: u.x };
-  const dx = gate.pos.x + u.x * 130 - solid.pos.x;
-  const dz = gate.pos.z + u.z * 130 - solid.pos.z;
+  const dx = gate.pos.x + u.x * halfLength - solid.pos.x;
+  const dz = gate.pos.z + u.z * halfLength - solid.pos.z;
   for (const axis of [{ x: 1, z: 0 }, { x: 0, z: 1 }, u, v]) {
-    const runwayExtent = 130 * Math.abs(u.x * axis.x + u.z * axis.z)
-      + 60 * Math.abs(v.x * axis.x + v.z * axis.z);
-    const hullExtent = solid.levelBox.hx * Math.abs(axis.x) + solid.levelBox.hz * Math.abs(axis.z);
+    const runwayExtent = halfLength * Math.abs(u.x * axis.x + u.z * axis.z)
+      + halfWidth * Math.abs(v.x * axis.x + v.z * axis.z);
+    const hullExtent = (solid.levelBox.hx + clearance) * Math.abs(axis.x)
+      + (solid.levelBox.hz + clearance) * Math.abs(axis.z);
     if (Math.abs(dx * axis.x + dz * axis.z) > runwayExtent + hullExtent) return false;
   }
   return true;
@@ -321,7 +322,50 @@ test('the 2.5x slingshot reading requires tangential motion in the inclusive 350
   }
 });
 
-test('the shared stage mounts the scorched planet, three cyan tiers, gates and four stationary lights', async () => {
+function assertApproachChevrons(stage) {
+  const batch = stage.root.getObjectByName('space-arena-buoy-pips');
+  const first = stage.diagnostics().buoys;
+  assert.equal(batch.count - first, 20, 'five two-arm chevrons per wing share the perimeter draw');
+  const level = spaceLevelFor(ARENA);
+  const gate = level.gates.find(value => value.id === 'crucible-gate-west');
+  const arm = new Matrix4();
+  for (const side of [-1, 1]) {
+    const tips = [];
+    const headings = [];
+    for (let i = 0; i < 5; i++) {
+      const index = first + (side < 0 ? 0 : 10) + i * 2;
+      batch.getMatrixAt(index, arm);
+      const tip = new Vector3(0.5, 0, 0).applyMatrix4(arm);
+      const heading = new Vector3(1, 0, 0).transformDirection(arm);
+      batch.getMatrixAt(index + 1, arm);
+      assert.ok(tip.distanceTo(new Vector3(0.5, 0, 0).applyMatrix4(arm)) < 1e-4);
+      assert.ok(tip.z * side > 0, 'each chevron stays on its gate flank');
+      tips.push(tip);
+      headings.push(heading.add(new Vector3(1, 0, 0).transformDirection(arm)).normalize());
+    }
+    let from = gate.pos;
+    for (let i = 0; i < tips.length; i++) {
+      const tip = tips[i];
+      const dir = { x: tip.x - from.x, z: tip.z - from.z };
+      const halfLength = Math.hypot(dir.x, dir.z) / 2;
+      assert.ok(dir.x > 0, 'the trail leads inward from the west gate');
+      for (const hull of level.solids) {
+        assert.equal(runwayOverlapsSolid({ pos: from, dir }, hull, halfLength, 0, 60), false,
+          `the centerline stays at least 60 WU clear of ${hull.id}`);
+      }
+      const nextHeading = i + 1 < tips.length
+        ? tips[i + 1].clone().sub(tip).normalize()
+        : new Vector3(dir.x, 0, dir.z).normalize();
+      assert.ok(headings[i].dot(nextHeading) > 0.999, 'the marker points along the next leg');
+      from = tip;
+    }
+    const skim = lagrangeSlingshotRead({ pos: from, vel: headings.at(-1) });
+    assert.ok(skim.inBand);
+    near(skim.radialSpeed, 0, 'the final marker points along the tangent to the core');
+  }
+}
+
+test('the shared stage mounts the shelf, vortex, gate approaches and four stationary lights', async () => {
   const scene = new Group();
   const loaded = [];
   const lights = [];
@@ -361,6 +405,7 @@ test('the shared stage mounts the scorched planet, three cyan tiers, gates and f
     }
     assert.equal(stage.root.getObjectByName('space-arena-thermal-plume'), undefined);
     assert.equal(stage.diagnostics().gates, 4);
+    assertApproachChevrons(stage);
     assert.ok(loaded.some((file) => file.endsWith('place_gate_jump_ring.glb')));
     assert.ok(loaded.some((file) => file.endsWith('place_interdiction_buoy.glb')));
     assert.equal(lights.length, 4);

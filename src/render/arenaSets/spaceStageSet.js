@@ -91,6 +91,8 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
       halfX: level.halfX,
       halfZ: level.halfZ,
       accentHex: level.gates?.[0]?.accentHex ?? (arenaId === 'cryo_drift' ? 0xff9e42 : 0x6ad4ff),
+      markedCorridor: arenaId === 'cryo_drift' ? level.corridors?.find(row => row.id === 'cathedral-corridor') : null,
+      approachChevrons: opts.approachChevrons,
     });
     for (const load of perimeter.loads || []) readyTasks.push(load);
     if (level.setpieces && level.setpieces.length > 0) {

@@ -1,6 +1,6 @@
 // Lagrange Rift stage set — open zero-g space, no deck.
 //
-// The level data owns every coordinate; `spaceStageSet` owns the root/center contract and the
+// The level data owns the room geometry; `spaceStageSet` owns the root/center contract and the
 // shared visual kit. It calls mountBelowPlanePlanet, mountSingularityVortex and
 // mountPerimeterGatesAndBuoys once, with their resources, authored loads and frame handlers all
 // inside the same lifetime. Lagrange selects the scorched shelf and cyan shards here; the reentry
@@ -8,6 +8,17 @@
 
 import { spaceLevelFor } from '../../data/swarmSpaceLevels.js';
 import { createSpaceStageSet } from './spaceStageSet.js';
+
+// Two visual trails bend off the west gate's straight approach. The last
+// legs run tangent to the core, inside the gaps between the containment jaws.
+const WEST_APPROACH = [
+  [-2012, 96], [-1900, 310], [-1600, 370], [-1320, 370], [-1050, 370],
+];
+const approachChevrons = [-1, 1].flatMap(side => WEST_APPROACH.map(([x, z], i) => {
+  const [fromX, fromZ] = i + 1 < WEST_APPROACH.length ? WEST_APPROACH[i] : WEST_APPROACH[i - 1];
+  const [toX, toZ] = WEST_APPROACH[Math.min(i + 1, WEST_APPROACH.length - 1)];
+  return { x, z: side * z, yaw: Math.atan2(-side * (toZ - fromZ), toX - fromX) };
+}));
 
 export function createLagrangeSet(scene, opts = {}) {
   const level = spaceLevelFor('lagrange_crucible', { x: 0, z: 0 });
@@ -17,7 +28,7 @@ export function createLagrangeSet(scene, opts = {}) {
     planet: { ...level.planet, planetType: 'scorched' },
     vortex: { ...level.vortex, shardTiers: 3, accentHex: 0x6ad4ff },
     plume: null,
-  }, opts);
+  }, { ...opts, approachChevrons });
 }
 
 export function createLagrangePrecompileNodes() {

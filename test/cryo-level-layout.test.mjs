@@ -215,7 +215,7 @@ test('all four perimeter gates have inward 300 WU runways with an entirely clear
   }
 });
 
-test('the live stage graph mounts one ice planet, a 150 WU amber plume, four gates and four stationary lights', async () => {
+test('the live stage graph mounts the ice planet, amber plume and cathedral guides in its four-light stage', async () => {
   const lights = [];
   const scene = new THREE.Scene();
   const stage = createCryoSet(scene, {
@@ -251,6 +251,16 @@ test('the live stage graph mounts one ice planet, a 150 WU amber plume, four gat
     stage.frame(1 / 60, { motionReduce: true, flashReduce: true });
     assert.deepEqual(stage.root.position.toArray(), [1200, 0, -800]);
     assert.deepEqual(lights[1].position.toArray(), [80, 80, -40]);
+    const pips = stage.root.getObjectByName('space-arena-gate-pips');
+    assert.equal(pips.isInstancedMesh, true);
+    assert.equal(pips.count, 8, 'the four corridor guides share the four gate lights’ instance batch');
+    const matrix = new THREE.Matrix4();
+    const guides = [4, 5, 6, 7].map(i => {
+      pips.getMatrixAt(i, matrix);
+      return pips.localToWorld(new THREE.Vector3().setFromMatrixPosition(matrix)).toArray();
+    });
+    assert.deepEqual(guides, [[900, 34, -1822.5], [900, 34, -1657.5],
+      [1500, 34, -1822.5], [1500, 34, -1657.5]], 'both pairs flank the translated east–west opening');
     stage.root.traverse((node) => {
       if (node.geometry) {
         assert.ok(!['RingGeometry', 'TorusGeometry'].includes(node.geometry.type));
