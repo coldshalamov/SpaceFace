@@ -1,19 +1,19 @@
-// Cryo Graveyard — authored zero-g level description (foundation stub).
+// Cryo Graveyard — three warm wrecks in a still, zero-g glacial graveyard.
 //
 // Three heated capital-ship hulks, three straight deep-freeze channels, and a ruptured reactor
-// plume. The Cloud implementation owns the final setpiece dressing; this baseline gives the
-// runtime its islands, channels, pockets, gates and shop plan, and passes `auditSpaceLevel`.
+// plume. Geometry, thermal regions and shop positions stay local to the fixed room anchor;
+// spaceLevelFor translates the level and cryoDriftArena applies its thermal law.
 
 import { solidsForSetpiece } from './spaceSetpieceCatalog.js';
 
 export const CRYO_LEVEL_ID = 'cryo_drift';
 export const CRYO_HALF_X = 2100;
 export const CRYO_HALF_Z = 1600;
-export const CRYO_START = Object.freeze({ x: -1020, z: 200 });
+export const CRYO_START = Object.freeze({ x: -820, z: 520 });
 
 export const CRYO_ISLANDS = Object.freeze({
   cathedral: Object.freeze({ x: 0, z: -940, warmRadius: 340 }),
-  liner: Object.freeze({ x: -1020, z: 640, warmRadius: 470 }),
+  liner: Object.freeze({ x: -1120, z: 760, warmRadius: 420 }),
   reactor: Object.freeze({ x: 1020, z: 640, warmRadius: 330 }),
 });
 
@@ -21,6 +21,22 @@ export const CRYO_PLUME = Object.freeze({
   from: Object.freeze({ x: 860, z: 520 }),
   to: Object.freeze({ x: 520, z: 240 }),
   width: 150,
+  accentHex: 0xff7b38,
+});
+
+export const CRYO_CHANNELS = Object.freeze([
+  Object.freeze({ id: 'cryo-channel-west', x: -680, z: 0, halfX: 325, halfZ: 900,
+    dir: Object.freeze({ x: 0, z: 1 }) }),
+  Object.freeze({ id: 'cryo-channel-centre', x: 0, z: 0, halfX: 325, halfZ: 900,
+    dir: Object.freeze({ x: 0, z: 1 }) }),
+  Object.freeze({ id: 'cryo-channel-east', x: 680, z: 0, halfX: 325, halfZ: 900,
+    dir: Object.freeze({ x: 0, z: 1 }) }),
+]);
+
+// Both docks sit on warm outer lips, clear of the full measured wreck hulls.
+export const CRYO_PROP_DOCKS = Object.freeze({
+  coolant: Object.freeze({ x: -810, z: 800 }),
+  heat: Object.freeze({ x: 1240, z: 420 }),
 });
 
 export const CRYO_FLOOR_PLAN = Object.freeze({
@@ -41,22 +57,24 @@ export const CRYO_FLOOR_PLAN = Object.freeze({
 });
 
 function islandSolids() {
+  // Align the liner with the warm lip. Its full 340 WU model and collider leave the start
+  // over 140 WU clear; shrinking its collision disc would lie about the drawn wreck.
   return [
     solidsForSetpiece({
       id: 'place_landmark_wreck_cathedral', x: 0, z: -940, yaw: 0, fit: 520,
       solidMode: 'corridor', corridorWidth: 220, extra: { spaceStructure: 'cathedral', warmRadius: 340 },
     }),
     solidsForSetpiece({
-      id: 'place_aftermath_wreck_liner_bow_authored_down', x: -1020, z: 640, yaw: 0.4, fit: 340,
-      solidMode: 'disc', extra: { spaceStructure: 'liner-bow', warmRadius: 330 },
+      id: 'place_aftermath_wreck_liner_bow_authored_down', x: -1120, z: 760, yaw: 0, fit: 340,
+      solidMode: 'disc', extra: { spaceStructure: 'liner-bow', warmRadius: 420 },
     }),
     solidsForSetpiece({
-      id: 'place_dead_hulk', x: -1120, z: 760, yaw: 0.7, fit: 260,
-      solidMode: 'disc', extra: { spaceStructure: 'liner-hulk', warmRadius: 330 },
+      id: 'place_dead_hulk', x: -1370, z: 850, yaw: 0.7, fit: 260,
+      solidMode: 'disc', extra: { spaceStructure: 'liner-hulk', warmRadius: 420 },
     }),
     solidsForSetpiece({
-      id: 'place_worklight_tower', x: -880, z: 560, yaw: 0, fit: 76,
-      solidMode: 'disc', extra: { spaceStructure: 'liner-light', warmRadius: 330 },
+      id: 'place_worklight_tower', x: -920, z: 1000, yaw: 0, fit: 76,
+      solidMode: 'disc', extra: { spaceStructure: 'liner-light', warmRadius: 420 },
     }),
     solidsForSetpiece({
       id: 'place_io_reach_wreck', x: 1020, z: 640, yaw: -0.3, fit: 300,
@@ -73,6 +91,25 @@ function islandSolids() {
   ];
 }
 
+function corridorWalls() {
+  // The long plate's long axis is local Z. Turning it east-west puts its measured width
+  // across the passage; seat each inner face exactly 110 WU from the corridor centreline.
+  return [-1, 1].map((side) => {
+    const piece = solidsForSetpiece({
+      id: 'place_ceres_second_measure_long_plate', instance: `cryo-cathedral-plate-${side < 0 ? 'north' : 'south'}`,
+      x: 0, z: 0, yaw: Math.PI / 2, fit: 240, solidMode: 'solid',
+      extra: { spaceStructure: 'cathedral-wall', corridorSide: side },
+    });
+    // Use the helper's dimensions rather than guessing the authored asset's aspect ratio.
+    return solidsForSetpiece({
+      id: piece.id, instance: `cryo-cathedral-plate-${side < 0 ? 'north' : 'south'}`,
+      x: 0, z: CRYO_ISLANDS.cathedral.z + side * (110 + piece.footprint.hx),
+      yaw: Math.PI / 2, fit: 240, solidMode: 'solid',
+      extra: { spaceStructure: 'cathedral-wall', corridorSide: side },
+    });
+  });
+}
+
 function iceSpires() {
   const spots = [
     [-1880, -1120, 0.2], [-1880, 1120, 0.9], [1880, -1120, 1.7], [1880, 1120, 2.4],
@@ -86,9 +123,9 @@ function iceSpires() {
 
 function debrisPockets() {
   return [
-    { id: 'cryo-lip-sw', x: -680, z: 420, radius: 150, material: 'ice' },
-    { id: 'cryo-lip-se', x: 680, z: 420, radius: 150, material: 'ice' },
-    { id: 'cryo-lip-n', x: 0, z: -600, radius: 150, material: 'ice' },
+    { id: 'cryo-lip-sw', x: -680, z: 420, radius: 150, count: 4, pull: 0, material: 'cryo' },
+    { id: 'cryo-lip-se', x: 680, z: 420, radius: 150, count: 4, pull: 0, material: 'cryo' },
+    { id: 'cryo-lip-n', x: 0, z: -600, radius: 150, count: 4, pull: 0, material: 'cryo' },
   ];
 }
 
@@ -104,17 +141,9 @@ function gates() {
 function landmarks() {
   return [
     { id: 'cryo-cathedral', kind: 'cathedral', x: 0, z: -940, radius: 340 },
-    { id: 'cryo-liner', kind: 'liner', x: -1020, z: 640, radius: 330 },
+    { id: 'cryo-liner', kind: 'liner', x: -1120, z: 760, radius: 420 },
     { id: 'cryo-reactor', kind: 'reactor', x: 1020, z: 640, radius: 330 },
     { id: 'cryo-plume', kind: 'plume', x: 700, z: 380, radius: 210 },
-  ];
-}
-
-function channels() {
-  return [
-    { id: 'cryo-channel-west', x: -680, z: 0, halfX: 325, halfZ: 900, dir: { x: 0, z: 1 } },
-    { id: 'cryo-channel-centre', x: 0, z: 0, halfX: 325, halfZ: 700, dir: { x: 0, z: 1 } },
-    { id: 'cryo-channel-east', x: 680, z: 0, halfX: 325, halfZ: 900, dir: { x: 0, z: 1 } },
   ];
 }
 
@@ -123,6 +152,15 @@ function warmZoneAt(x, z) {
     if (Math.hypot(x - island.x, z - island.z) <= island.warmRadius) return true;
   }
   return false;
+}
+
+/** Room-local thermal geometry, shared by the level and the live Cryo law. */
+export function cryoLevelZoneAt(x, z) {
+  if (warmZoneAt(x, z)) return 'insulated';
+  if (plumeZoneAt(x, z)) return 'hot';
+  // Every channel and the open space between them are cold. Channels name the straight
+  // bowling lanes; there are no hidden hot quadrants or phase-rotated boundaries.
+  return 'cold';
 }
 
 function plumeZoneAt(x, z) {
@@ -141,25 +179,29 @@ export function CRYO_SPACE_LEVEL({ at = { x: 0, z: 0 } } = {}) {
   void at;
   const islands = islandSolids();
   const spires = iceSpires();
-  const setpieces = [...islands, ...spires];
+  const setpieces = [...islands, ...corridorWalls(), ...spires];
   const solids = setpieces.flatMap((piece) => piece.toys);
-  const laneList = channels();
+  const pockets = debrisPockets();
+  const laneList = CRYO_CHANNELS;
   return {
     id: CRYO_LEVEL_ID,
     label: 'Cryo Graveyard',
     halfX: CRYO_HALF_X,
     halfZ: CRYO_HALF_Z,
+    floorGravity: false,
+    omitDeck: true,
+    seed: 2,
     start: CRYO_START,
     startZone: 'insulated',
     startFieldFree: true,
     setpieces,
     solids,
     gates: gates(),
-    debrisPockets: debrisPockets(),
+    debrisPockets: pockets,
     maxDebris: 12,
     landmarks: landmarks(),
     lanePairs: [
-      { id: 'cryo-lane-north', a: { x: -1000, z: -1560 }, b: { x: 1000, z: -1560 } },
+      { id: 'cryo-lane-north', a: { x: -1000, z: -1560 }, b: { x: 1000, z: -1560 }, clearanceWu: 350 },
       { id: 'cryo-lane-centre', a: { x: 0, z: -350 }, b: { x: 0, z: 1400 } },
     ],
     corridors: [
@@ -176,6 +218,7 @@ export function CRYO_SPACE_LEVEL({ at = { x: 0, z: 0 } } = {}) {
     bossRole: { id: 'manifold_warden', hullId: 'dreadnought_boss', role: 'elite', law: CRYO_LEVEL_ID },
     channels: laneList,
     islands: CRYO_ISLANDS,
+    propDocks: CRYO_PROP_DOCKS,
     ambient: {
       warmIslands: Object.values(CRYO_ISLANDS),
       channels: laneList,
@@ -190,18 +233,24 @@ export function CRYO_SPACE_LEVEL({ at = { x: 0, z: 0 } } = {}) {
     forge: { x: 0, z: -940 },
     lights: [
       { id: 'cathedral-warm', color: 0xff9e42, x: 0, z: -940, y: 90, intensity: 20000, range: 600 },
-      { id: 'liner-warm', color: 0xff9e42, x: -1020, z: 640, y: 80, intensity: 18000, range: 520 },
+      { id: 'liner-warm', color: 0xff9e42, x: -1120, z: 760, y: 80, intensity: 18000, range: 520 },
       { id: 'reactor-hot', color: 0xff6a24, x: 1020, z: 640, y: 90, intensity: 21000, range: 620 },
       { id: 'channel-cold', color: 0x7ae2ff, x: 0, z: 0, y: 60, intensity: 12000, range: 900 },
     ],
     stage: { omitDeck: true, kind: 'cryo' },
-    zoneAt(x, z) {
-      if (warmZoneAt(x, z)) return 'insulated';
-      if (plumeZoneAt(x, z)) return 'hot';
-      return 'cold';
-    },
+    zoneAt: cryoLevelZoneAt,
     fieldSpot(x, z, radius = 0) {
-      void radius;
+      if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(radius) || radius < 0) return false;
+      if (!pockets.some((pocket) => Math.hypot(x - pocket.x, z - pocket.z) + radius <= pocket.radius)) return false;
+      for (const solid of solids) {
+        if (solid.kind === 'setpiece') {
+          if (Math.hypot(x - solid.pos.x, z - solid.pos.z) < solid.radius + radius + 24) return false;
+        } else {
+          const dx = Math.max(0, Math.abs(x - solid.pos.x) - solid.levelBox.hx);
+          const dz = Math.max(0, Math.abs(z - solid.pos.z) - solid.levelBox.hz);
+          if (Math.hypot(dx, dz) < radius + 24) return false;
+        }
+      }
       return true;
     },
   };

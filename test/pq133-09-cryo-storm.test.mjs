@@ -46,6 +46,7 @@ import {
   COMBAT_LAB_ENEMY_PACKAGES,
   COMBAT_LAB_STARTER_PACKAGES,
 } from '../src/data/combatLabSetups.js';
+import { CRYO_START } from '../src/data/cryoLevel.js';
 import { peakConcurrentDemand, SURVIVAL_WAVES } from '../src/data/survivalWaves.js';
 import { CINDER_ARENA_ID } from '../src/systems/cinderSluiceArena.js';
 import {
@@ -335,10 +336,10 @@ test('law modules do not call Math.random or Date.now', () => {
   }
 });
 
-test('Cryo Lock copies velocity and a far body is outside the field', () => {
+test('Cryo channels preserve velocity, warm hulks restore grip, and far bodies are outside the room', () => {
   const room = planCryoInstall({ arenaPhase: 'idle', at: ORIGIN, lane: { x: 1, z: 0 } });
   const frozen = applyCryoDrift({
-    id: 'in', pos: { x: -80, z: 0 }, vx: 40, vz: -12, statuses: [],
+    id: 'in', pos: { x: -680, z: 0 }, vx: 40, vz: -12, statuses: [],
   }, room);
   assert.equal(frozen.zone, 'cold');
   assert.equal(frozen.vx, 40);
@@ -358,15 +359,15 @@ test('Cryo Lock copies velocity and a far body is outside the field', () => {
   assert.ok(CRYO_FIELD_RADIUS < 20000);
 
   const island = applyCryoDrift({
-    id: 'hub', pos: { x: 0, z: 0 }, vx: 9, vz: 3, statuses: [],
+    id: 'warm-lip', pos: { ...CRYO_START }, vx: 9, vz: 3, statuses: [],
   }, room);
-  assert.equal(island.zone, 'insulated');
+  assert.equal(island.zone, 'insulated', 'the authored start lies on a warm hulk lip');
   assert.equal(island.controlScale, 1);
 });
 
-test('heat meeting Cryo Lock is Thermal Shock, not a stun', () => {
+test('the authored exhaust plume meeting Cryo Lock resolves Thermal Shock without stopping the hull', () => {
   const room = planCryoInstall({ arenaPhase: 'idle', at: ORIGIN, lane: { x: 1, z: 0 } });
-  const before = { id: 'hot', pos: { x: 80, z: 0 }, vx: 40, vz: 0, statuses: [CRYO_LOCK_STATUS_ID] };
+  const before = { id: 'hot', pos: { x: 690, z: 380 }, vx: 40, vz: 0, statuses: [CRYO_LOCK_STATUS_ID] };
   const hit = applyCryoDrift(before, room);
   assert.equal(hit.shock && hit.shock.ok, true);
   assert.notEqual(hit.vx, 0);
@@ -510,13 +511,14 @@ test('live Helios wave 1 is still empty; live Cryo and Storm wave 1 are not', ()
   assert.equal(survivalArena.diagnostics().lawId, STORM_ARENA_ID);
 });
 
-test('Cryo tick is arena-scoped: far bodies and other arena ids stay inert', () => {
+test('Cryo tick uses the anchored channel map; far bodies and other arena ids stay inert', () => {
   const cryo = boot();
   installRun(cryo, { arenaId: CRYO_ARENA_ID, wave: 1 });
   emitPlanned(cryo, { arenaId: CRYO_ARENA_ID, wave: 1 });
+  const at = survivalArena._cryoRoom.at;
   const cold = cryo.helpers.spawnEntity({
     type: 'ship',
-    pos: { x: ANCHOR.x - 80, z: ANCHOR.z },
+    pos: { x: at.x - 680, z: at.z },
     vel: { x: 40, z: 0 },
     statuses: [],
   });

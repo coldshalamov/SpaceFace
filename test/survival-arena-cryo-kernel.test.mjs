@@ -91,10 +91,10 @@ test('Cryo room cold pocket reaches the helm reader and expires through combat s
   }
 });
 
-test('Cryo hot pocket applies canonical periodic burning damage without stacking each tick', () => {
+test('Cryo authored exhaust plume applies canonical burning damage without stacking each tick', () => {
   const h = boot();
   try {
-    const ship = h.spawn({ pos: { x: 400, z: 0 } });
+    const ship = h.spawn({ pos: { x: 690, z: 380 } });
     h.tick(ship, 0);
     let runtime = h.tick(ship, 1);
     assert.equal(runtime.statuses[BURNING_STATUS_ID].stacks, 1);
@@ -196,7 +196,7 @@ test('a shock in continuous overlap does not repeat while the cold keeps the bur
   try {
     const ship = h.spawn({ pos: { x: -360, z: 0 } });
     // The authored hot and cold pockets meet here, so this is the shock overlap, not a plain
-    // cold quadrant. D4 extinguishes the manually scheduled burn on the first cold tick; the
+    // cold channel. D4 extinguishes the manually scheduled burn on the first cold tick; the
     // overlap itself must still react exactly once for this exposure.
     for (const role of ['coolant_tank', 'heat_manifold']) {
       survivalArena._roomSolids.get(role).pos = { x: -360, z: 0 };
