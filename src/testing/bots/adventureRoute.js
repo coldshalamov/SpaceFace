@@ -19,6 +19,7 @@ const HELIOS = 'station_helios';
 const NO_FLIGHT_INPUT = { keys: new Set(), fire: false };
 const GATE_STALL_SECONDS = 7;
 const GATE_PROGRESS_WU = 60;
+const GATE_MIN_APPROACH_SPEED = 22;
 const AMBUSH_LINE_SECONDS = 8;
 const LINE_RELEASE_RETRY_SECONDS = 0.75;
 const STARTER_PULSE = SHIPPED_WEAPONS.find(weapon => weapon.id === 'wpn_pulse_laser_s');
@@ -41,8 +42,12 @@ function flyGateByHand(player, gate, inRange) {
   const angle = Math.atan2(dz, dx) - player.heading;
   const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
   const speed = Math.hypot(player.vel.x, player.vel.z);
-  const approachSpeed = Math.max(22, Math.min(170, (distance - 35) * 0.45));
-  const brake = speed > approachSpeed || (speed > 65 && Math.abs(turn) > 0.9);
+  const courseLength = Math.max(1, distance);
+  const closingSpeed = (player.vel.x * dx + player.vel.z * dz) / courseLength;
+  const lateralSpeed = Math.abs(player.vel.x * dz - player.vel.z * dx) / courseLength;
+  const offCourse = Math.max(lateralSpeed, -closingSpeed) > Math.max(GATE_MIN_APPROACH_SPEED, closingSpeed);
+  const approachSpeed = Math.max(GATE_MIN_APPROACH_SPEED, Math.min(170, (distance - 35) * 0.45));
+  const brake = speed > approachSpeed || offCourse || (speed > 65 && Math.abs(turn) > 0.9);
   const keys = inRange ? new Set(['KeyX']) : manualHelmKeys(turn, brake, true);
   return { keys, aim: { x: gate.x, z: gate.z }, fire: false };
 }

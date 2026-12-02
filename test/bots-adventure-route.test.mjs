@@ -102,6 +102,23 @@ test('Adventure bot takes over a stalled gate course and requires the authored h
   sampleControls(controls());
   assert.equal(state.input.moveZ, 1);
   assert.equal(state.input.moveX, 0, 'release arrow yaw before holding forward');
+  for (const [vel, reason] of [
+    [{ x: 0, z: 125 }, 'sideways drift'],
+    [{ x: -125, z: 0 }, 'receding below the approach speed cap'],
+  ]) {
+    state.simTime += 0.1;
+    player.vel = vel;
+    const correction = controls();
+    assert.deepEqual([...correction.keys], ['KeyX'], reason);
+    sampleControls(correction);
+    assert.equal(state.input.brake, true, 'the public brake checks off-course momentum');
+  }
+  state.simTime += 0.1;
+  player.vel = { x: 125, z: 0 };
+  sampleControls(controls());
+  assert.equal(state.input.brake, false);
+  assert.equal(state.input.moveZ, 1, 'closing along the course keeps ordinary forward thrust');
+  player.vel = { x: 0, z: 0 };
   assert.equal(courses.filter(course => course.targetEntityId === gate.id).length, 1);
 
   state.simTime = 15;
