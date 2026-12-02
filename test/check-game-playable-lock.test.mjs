@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -22,6 +22,7 @@ test('playable acquires the game lock before loading Playwright and reuses an in
     'check-game-playable.mjs', 'lib/gameLockOwnership.mjs', 'lib/titleRoute.mjs',
     'lib/electronTestIsolation.mjs', 'lib/electronLaunchProtocol.cjs', 'lib/quietLaunch.mjs',
     'lib/playwrightCspPolling.mjs', 'lib/browser-issues.mjs',
+    'lib/glDrawErrorObserver.mjs', 'lib/playerWebRoot.mjs',
   ]) {
     copyFileSync(new URL(`../scripts/${path}`, import.meta.url), join(scripts, path));
   }
@@ -51,6 +52,14 @@ test('playable acquires the game lock before loading Playwright and reuses an in
     });
     process.exit(child.status ?? 1);
   `);
+
+  const help = spawnSync(process.execPath, [script, '--help'], {
+    cwd: root, encoding: 'utf8', timeout: 5_000, windowsHide: true,
+  });
+  assert.ifError(help.error);
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /^Usage: node scripts\/check-game-playable\.mjs/);
+  assert.equal(existsSync(lockPath), false, 'help must return before acquiring the game lock');
 
   const args = ['--electron', '--real-saves', '--slot', 'a slot "quoted"', '--verbose'];
   const run = (owner, via) => {

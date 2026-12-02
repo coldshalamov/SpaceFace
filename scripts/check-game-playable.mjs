@@ -55,6 +55,22 @@ import { describePlayerWebRoot, isolatedEvidencePlayerWebRootEnv, playerWebRootE
 const requireCjs = createRequire(import.meta.url);
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
+if (process.argv.includes('--help') || process.argv.includes('-h')) {
+  console.log([
+    'Usage: node scripts/check-game-playable.mjs [options]',
+    '',
+    'Default: check Adventure New Game, Continue, and the Swarm opening.',
+    '  --swarm              Check only the Swarm opening.',
+    '  --circuit            Check the temporary circuit.',
+    '  --electron           Use the isolated desktop shell.',
+    '  --real-saves         Check copies of the player’s saved games.',
+    '  --web-root=<dir>     Serve an existing player build.',
+    '  --print-web-root     Print the resolved root and exit.',
+    '  --verbose            Show additional failure diagnostics.',
+  ].join('\n'));
+  process.exit(0);
+}
+
 // --web-root=<dir> serves a frozen player bundle exactly as scripts/launch-player.mjs does (the
 // same resolver, not a copy): the show build the owner plays, with no rebuild and no freshness
 // check. Resolved before the lock guard so a mistyped root fails in a second with a clear message
