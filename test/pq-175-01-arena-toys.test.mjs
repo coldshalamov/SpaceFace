@@ -11,12 +11,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { TERRAIN_CRUMPLE_LAW } from '../src/combat/impulseKernel.js';
+import { recordImpulseProvenance, TERRAIN_CRUMPLE_LAW } from '../src/combat/impulseKernel.js';
 import { compileAttackSpec } from '../src/combat/attackSpec.js';
 import { createLineage } from '../src/combat/attackLineage.js';
+import { getCombatKernel } from '../src/combat/kernel.js';
 import { resolveRicochet } from '../src/combat/surfaceReflection.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createRunState } from '../src/core/runState.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { surfaceContactFromBodies } from '../src/core/surfaceContact.js';
 import {
   ARENA_TOY_HAZARDS,
@@ -42,6 +44,7 @@ import {
   survivalArena,
 } from '../src/systems/survivalArena.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
+import { activeSwarmSpaceLevel } from '../src/systems/swarmSpaceLevelRuntime.js';
 
 const SEED = 17501;
 const ARENAS = [LAGRANGE_ARENA_ID, CINDER_ARENA_ID, CRYO_ARENA_ID, STORM_ARENA_ID];
@@ -97,8 +100,8 @@ function makeFakeFields() {
   };
 }
 
-function boot(arenaId, wave = 1, seed = SEED) {
-  const plan = planWave({ seed, arenaId, wave });
+function boot(arenaId, wave = 1, seed = SEED, ruleset = 'scored') {
+  const plan = planWave({ seed, arenaId, wave, ruleset });
   assert.notEqual(plan.ok, false, `${arenaId} wave ${wave} must plan`);
   const state = {
     run: null,
@@ -125,7 +128,7 @@ function boot(arenaId, wave = 1, seed = SEED) {
   };
   const fakeFields = makeFakeFields();
   const registry = { get: (name) => (name === 'fields' ? fakeFields : null) };
-  const run = createRunState({ kind: 'survival', ruleset: 'scored', seed });
+  const run = createRunState({ kind: 'survival', ruleset, seed });
   run.arenaId = arenaId;
   run.phase = 'active';
   run.wave = wave;
@@ -137,9 +140,10 @@ function boot(arenaId, wave = 1, seed = SEED) {
   const expected = planArenaInstall({
     arenaPhase: plan.arenaPhase,
     arenaId,
+    ruleset,
     wave,
     seed,
-    anchor: ANCHOR,
+    anchor: activeSwarmSpaceLevel(state)?.at ?? ANCHOR,
     laneGate: dominantGate(plan),
   });
   const toys = listArenaToys(expected);
@@ -308,6 +312,95 @@ test('crusher: surge slams a resting body past the crumple speed and calm leaves
   calm.tick(120, false);
   assert.equal(speedOf(calmBody), 0, 'calm must not move the body');
   calm.system.destroy();
+});
+
+test('Lagrange throat pulls inward through native commands and credits an already thrown hull', t => {
+  const h = boot(LAGRANGE_ARENA_ID, 1, SEED, 'swarm');
+  t.after(() => h.system.destroy());
+  const throat = h.toys.find(toy => toy.fieldKind === 'well');
+  assert.ok(throat);
+  assert.equal(h.expected.fields.length, 2);
+
+  const ship = (dx, dz, vx = 0) => h.spawn({
+    type: 'ship', team: 3, data: {}, pos: add(throat.pos, { x: dx, z: dz }),
+    vel: { x: vx, z: 0 }, mass: 16, radius: 6, hull: 300, hullMax: 300,
+  });
+  const east = ship(32, 0);
+  const north = ship(0, -32);
+  const outside = ship(throat.radius + 1, 0, -60);
+  const thrown = ship(throat.radius, 0, -60);
+  thrown.vx = 0;
+  recordImpulseProvenance(thrown, { actorId: h.state.playerId, tag: 'massline_throw', appliedTick: 0, magnitude: 960 });
+
+  h.system._deferredFields = [];
+  h.system._tickToys(DT, h.state);
+  assert.equal(consumePhysicsCommand(east), null);
+  assert.equal(thrown.hull, 300);
+
+  h.system._deferredFields = null;
+  h.system._tickToys(DT, h.state);
+  const [eastPull] = consumePhysicsCommand(east).impulses;
+  const [northPull] = consumePhysicsCommand(north).impulses;
+  assert.ok(eastPull.x < 0 && eastPull.z === 0 && northPull.z > 0 && northPull.x === 0);
+  assert.ok(Math.abs(eastPull.x + northPull.z) < 1e-8);
+  assert.deepEqual(east.vel, { x: 0, z: 0 });
+  assert.equal(consumePhysicsCommand(outside), null);
+  assert.equal(outside.hull, 300);
+  assert.ok(thrown.hull < 300);
+  const [crush] = h.emitted.filter(event => event.event === 'combat:crushed');
+  assert.equal(crush.payload.attackerId, h.state.playerId);
+});
+
+test('Lagrange furnace ignites the translated annular lip at the canonical burn cadence', t => {
+  const h = boot(LAGRANGE_ARENA_ID, 1, SEED, 'swarm');
+  t.after(() => h.system.destroy());
+  const furnace = h.toys.find(toy => toy.effect === 'reentry_burn');
+  assert.ok(furnace);
+  const ship = (distance) => h.spawn({
+    type: 'ship', team: 3, pos: add(furnace.sourceCenter, { x: 0, z: distance }),
+    vel: { x: 0, z: 0 }, mass: 16, radius: 6, hull: 300, hullMax: 300,
+  });
+  const below = ship(furnace.innerRadius - 1);
+  const inner = ship(furnace.innerRadius);
+  const outer = ship(furnace.outerRadius);
+  const above = ship(furnace.outerRadius + 1);
+  const kernel = getCombatKernel(h.system.ctx);
+  const statusId = 'status_burning';
+
+  h.system._deferredFields = [];
+  h.system._tickToys(DT, h.state);
+  assert.equal(h.state.combat.entities[inner.id], undefined);
+
+  h.system._deferredFields = null;
+  h.system._tickToys(DT, h.state);
+  h.system._tickToys(DT, h.state);
+  assert.equal(h.state.combat.entities[below.id], undefined);
+  assert.equal(h.state.combat.entities[above.id], undefined);
+  const runtime = h.state.combat.entities[inner.id];
+  assert.equal(runtime.pendingStatuses.length, 1);
+  assert.equal(h.state.combat.entities[outer.id].pendingStatuses[0].id, statusId);
+
+  h.state.tick = runtime.pendingStatuses[0].applyTick;
+  kernel.statuses.advance(inner, runtime, kernel.routeDamage);
+  const active = runtime.statuses[statusId];
+  assert.equal(active.stacks, 1);
+  assert.equal(active.expiresTick - h.state.tick, 120);
+  assert.equal(active.nextPeriodicTick - h.state.tick, 30);
+  h.system._tickToys(DT, h.state);
+  assert.equal(runtime.pendingStatuses.length, 0);
+
+  inner.pos.z = above.pos.z;
+  h.state.tick = active.nextPeriodicTick;
+  kernel.statuses.advance(inner, runtime, kernel.routeDamage);
+  assert.ok(inner.hull < 300, 'leaving the shelf does not cancel an admitted burn');
+  h.state.tick = active.expiresTick;
+  kernel.statuses.advance(inner, runtime, kernel.routeDamage);
+  h.system._tickToys(DT, h.state);
+  assert.equal(runtime.pendingStatuses.length, 0, 'an outside hull is not reignited after expiry');
+
+  inner.pos.z = furnace.sourceCenter.z + furnace.innerRadius;
+  h.system._tickToys(DT, h.state);
+  assert.equal(runtime.pendingStatuses[0].id, statusId, 'new exposure ignites a single fresh burn');
 });
 
 test('current: the installed cone carries a resting body along dir and ignores an outsider', () => {

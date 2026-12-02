@@ -67,6 +67,7 @@ import { ensureCombatant } from '../combat/runtime.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { terrainCrumpleDamage, playerTerrainCrumpleDamage, playerTerrainBounceSpeed, readRecentImpulseProvenance, TERRAIN_CRUMPLE_LAW, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
+import { deliverContinuousImpulseInto } from '../combat/physicalEffects.js';
 import { CRYO_LOCK_DURATION_TICKS, CRYO_LOCK_STATUS_ID } from '../combat/cryoLock.js';
 import { BURNING_STATUS_ID } from '../combat/thermalShock.js';
 import { makeEnemySpawnSpec } from './combat.js';
@@ -218,6 +219,7 @@ export const ARENA_MINE_OWNER = 'survival-arena';
 export const ARENA_MINE_MAX = 4;
 
 const _arenaBodiesScratch = [];
+const _throatImpulseResult = { accepted: false, x: 0, y: 0, z: 0 };
 const _arenaProjectileScratch = [];
 const _heldBodyScratch = new Set();
 
@@ -2155,16 +2157,55 @@ export const survivalArena = {
     for (let i = 0; i < toys.length; i++) {
       const toy = toys[i];
       if (!toy) continue;
-      if (roomStill && (toy.kind === 'crusher' || toy.kind === 'current')) continue;
+      const reentryFurnace = toy.kind === 'furnace' && toy.effect === 'reentry_burn';
+      if (roomStill && (toy.kind === 'crusher' || toy.kind === 'current' || reentryFurnace)) continue;
       if (toy.kind === 'crusher') {
+        const radial = toy.fieldKind === 'well';
         for (let b = 0; b < bodies.length; b++) {
           const entity = bodies[b];
-          const next = stepCrusher(toy, toyBodyOf(entity), elapsed, step);
-          writeVel(entity, next.vel.x, next.vel.z);
+          const body = toyBodyOf(entity);
+          if (radial) {
+            const spec = resolvePhysicsBodySpec(entity);
+            if (!spec?.dynamic || entity.flags?.docked || (entity.id === state.playerId && state.ui?.docked)) continue;
+            body.mass = spec.mass;
+            if (Number.isFinite(entity.vel?.x) && Number.isFinite(entity.vel.z)) body.vel = entity.vel;
+          }
+          const next = stepCrusher(toy, body, elapsed, step);
+          if (radial) {
+            const dvx = next.vel.x - body.vel.x;
+            const dvz = next.vel.z - body.vel.z;
+            if (dvx !== 0 || dvz !== 0) {
+              // The native owner applies the pull. It must not replace the
+              // pilot's previous throw provenance with room attribution.
+              deliverContinuousImpulseInto(state, entity, {
+                x: dvx * body.mass, z: dvz * body.mass,
+              }, { kind: 'arena_throat' }, step, _throatImpulseResult);
+            }
+          } else {
+            writeVel(entity, next.vel.x, next.vel.z);
+          }
           // The verdict the room used to throw away: surge-phase jaws meeting a body at
           // crumple speed. The bite is the terrain-crumple law's own reading, credited to
           // whoever set the body moving — the hazard is a weapon the physics aims.
           if (next.crushed) this._crushBody(entity, toy, next, state);
+        }
+      } else if (reentryFurnace && this.ctx) {
+        // An annulus around the planetoid, including both authored edges.
+        // The lip marker's circle is presentation data.
+        const kernel = getCombatKernel(this.ctx);
+        const innerSq = toy.innerRadius ** 2;
+        const outerSq = toy.outerRadius ** 2;
+        for (const entity of bodies) {
+          const distanceSq = (entity.pos.x - toy.sourceCenter.x) ** 2 + (entity.pos.z - toy.sourceCenter.z) ** 2;
+          if (!(distanceSq >= innerSq && distanceSq <= outerSq)) continue;
+          const runtime = ensureCombatant(state, entity, kernel.catalog);
+          if (!runtime || runtime.statuses?.[BURNING_STATUS_ID]
+            || runtime.pendingStatuses?.some(status => status?.id === BURNING_STATUS_ID)) continue;
+          // One ordinary exposure burns at the status's own periodic cadence,
+          // and only an expired burn can be reacquired while still inside.
+          kernel.statuses.schedule(entity, runtime, {
+            id: BURNING_STATUS_ID, stacks: 1, durationTicks: BURNING_STATUS_DURATION_TICKS,
+          }, { attackerId: LAGRANGE_ARENA_ID });
         }
       } else if (toy.kind === 'current' && !coneFieldBacksCurrent(fields, toy)) {
         for (let b = 0; b < bodies.length; b++) {

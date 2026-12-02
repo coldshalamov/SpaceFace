@@ -244,7 +244,8 @@ function cycleOf(crusher) {
 }
 
 export function listArenaToys(install) {
-  return Array.isArray(install && install.toys) ? install.toys : [];
+  const toys = Array.isArray(install?.toys) ? install.toys : [];
+  return install?.innerThroat ? [...toys, install.innerThroat] : toys;
 }
 
 export function validateArenaToys(toys) {
@@ -434,15 +435,19 @@ export function stepCrusher(crusher, body, elapsedS, dt = ARENA_TOY_DT) {
   const clock = crusherPhase(crusher, elapsedS);
   const pos = vec(body && body.pos);
   const vel = vec(body && (body.vel || { x: body.vx, z: body.vz }));
+  const radial = crusher?.fieldKind === 'well';
+  const center = radial || clock.strength > 0 ? vec(crusher && crusher.pos) : null;
+  const radius = center ? Math.max(8, finite(crusher && crusher.radius, 72)) : 0;
+  const admitted = !radial || (pos.x - center.x) ** 2 + (pos.z - center.z) ** 2 <= radius ** 2;
   let ax = 0;
   let az = 0;
-  if (clock.strength > 0) {
+  if (clock.strength > 0 && admitted) {
     const field = normalizeField({
       id: crusher && crusher.id ? String(crusher.id) : 'crusher',
-      kind: crusher && crusher.fieldKind === 'sheet' ? 'sheet' : 'cone',
-      center: vec(crusher && crusher.pos),
+      kind: radial ? 'well' : crusher?.fieldKind === 'sheet' ? 'sheet' : 'cone',
+      center,
       dir: vec(crusher && crusher.dir, 1, 0),
-      radius: Math.max(8, finite(crusher && crusher.radius, 72)),
+      radius,
       strength: clock.strength,
       falloff: Math.max(0.2, finite(crusher && crusher.falloff, 1.08)),
       halfAngleRad: Math.max(0.05, finite(crusher && crusher.halfAngleRad, 0.42)),
@@ -459,9 +464,12 @@ export function stepCrusher(crusher, body, elapsedS, dt = ARENA_TOY_DT) {
   const next = { x: pos.x + vx * step, z: pos.z + vz * step };
   const anvil = vec(crusher && crusher.anvil);
   const dist = Math.hypot(next.x - anvil.x, next.z - anvil.z);
-  const speed = Math.hypot(vx, vz);
+  // The radial throat consumes a hull already moving at crumple speed inside
+  // its radius. Its queued pull cannot stand in for a native velocity sample.
+  const speed = radial ? hypotOf(vel) : Math.hypot(vx, vz);
   const reach = Math.max(4, finite(crusher && crusher.anvilRadius, 22)) + Math.max(1, finite(body && body.radius, ARENA_TOY_LIGHT_RADIUS));
-  const crushed = clock.phase === 'surge' && dist <= reach && speed >= TERRAIN_CRUMPLE_LAW.threshold;
+  const crushed = clock.phase === 'surge' && admitted && (radial || dist <= reach)
+    && speed >= TERRAIN_CRUMPLE_LAW.threshold;
   return { pos: next, vel: { x: vx, z: vz }, phase: clock.phase, speed, crushed, dist };
 }
 
