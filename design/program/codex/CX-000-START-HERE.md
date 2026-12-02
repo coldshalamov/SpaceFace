@@ -91,3 +91,13 @@ If you can finish only part of the library, follow `PRIORITIES.md` top-down.
 - Never write the word "demo".
 - Plain-words copy only, from the plans' tables. Anything else is `COPY-PENDING`.
 - One game boot at a time, through `scripts/fleet/game-lock.mjs`.
+
+## 6. The week, until the lead's reset (Saturday 2026-12-05 23:00 ET)
+| Day | Focus (PRIORITIES rows) | End-of-day proof |
+|---|---|---|
+| Wed 12-02 | triage (CX-000), PR integration (CX-109), the tools: bots, gate, scoreboard, zero reds (row 1), release discipline (row 2) | `npm run gate:show` green; the first `.devshots/converge/DAILY.md` |
+| Thu 12-03 | engine: the sim under 8 ms (CX-003), nothing pops or vanishes (CX-004), 60 fps and the load (CX-001/002), flight and collisions (row 6) | the scoreboard's frame and sim numbers before and after |
+| Fri 12-04 | the Swarm hook: the first five minutes, rounds 1-10, Iron Maw and Corsair Wing, powers, the Line, impact, effects, arenas (rows 7-12) | the 24 moments' frames reviewed; CX-106's beat sheet green |
+| Sat 12-05 | interface finish, the Adventure first hour, sound, web/phone/pad (rows 13-17) | a release candidate (CX-104) with verify plus the player smoke passed, NOT published; `FOR_THE_OWNER.md` summarising the week in plain words |
+
+Then keep going down PRIORITIES. Every day ends with a pushed master, a green gate, and DAILY.md.
