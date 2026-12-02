@@ -1,6 +1,6 @@
 # CX-181: The Foundry is a place. The same hall, relit with stored light, with machines that kill and a first screen that shows one
 
-Chunk: H/B/A · Wave 2 · Director's cut · 2026-12-02 · Track B, second (after CX-019) · Conflicts: CX-001 stage 1 and
+Chunk: H/B/A · Wave 2 · Director's cut · 2026-12-02 · Track B (order: `PRIORITIES.md`) · Conflicts: CX-001 stage 1 and
 CX-182 share `src/render/arenaSets/foundrySet.js`; this plan lands first
 
 Owners: `src/data/foundryHall.js` (the one description of the hall), `src/render/arenaSets/foundrySet.js`,
@@ -110,17 +110,30 @@ One kind of toy (`crusher`), one bite (`_crushBody`), one credit rule (the shipp
 | `anvilRadius` | 22 |
 | `cycle` | the same shape as `CRUSHER_CYCLE`: 1.5 s warning, 1.0 s surge, 4.5 s calm. In round 1 the first warning starts 12 s after first control |
 
-For a `ram` toy, `stepCrusher`'s verdict is: surge phase and the body's centre inside `anvilRadius`. The damage is
-`terrainCrumpleDamage(RAM_SPEED_WU_S, mass)` through the same kernel call, with the last shover as the attacker.
-Set `RAM_SPEED_WU_S` by test, starting at 160, to the lowest value at which **a Wasp dies in one stamp and the
-pilot at full hull keeps at least 55%**. Write the number here. The shipped Swarm rule stands: the jaws catch the
-pilot too.
+**Under way (2026-12-02):** `stepCrusher` in `src/data/arenaModuleLibrary.js` already reads `ram` and `ramSpeedWuS`,
+and `foundryArenaPlan.js` already pushes `foundry_start_press_ram` with `START_PRESS_RAM_SPEED_WU_S`. Keep those
+names. For a `ram` toy the verdict is: surge phase and the body's centre inside `anvilRadius`. The damage is
+`terrainCrumpleDamage(ramSpeedWuS, mass)` through the same kernel call, with the last shover as the attacker.
+Set `START_PRESS_RAM_SPEED_WU_S` by test to the lowest value at which **a Wasp dies in one stamp and the pilot at
+full hull keeps at least 55%**. Write the number here. The shipped Swarm rule stands: the jaws catch the pilot too.
+
+**The ram's neighbours (sim tests; each must pass before this lands):**
+- The ram's pull reaches down the screen to about z = 414. The furnace's push field (radius 430 from the hearth)
+  runs up the same line through the start in rounds 2 and 5. A pilot at rest at the start, hands off, for 30 s of
+  round 2 and of round 5, is never carried inside the ram's `anvilRadius`.
+- The optic fuse's default origin is hall-local `(0, 402)` (`src/data/swarmOpticArenas.js`). No fuse cell lies
+  inside the ram's pull cone. If one does, shorten the cone (`radius`) until it does not; do not move the fuse.
+- The opening rocks are not swept into the throat by themselves: 60 s of round 1 with no input ends with every
+  opening rock still outside `anvilRadius`.
 
 **B. The ram is drawn.** In `src/render/arenaSets/foundrySet.js`, a live press has a ram: one instanced box in
 `LEVEL_COLORS.piston`, the width of the throat, that rests 30 WU above the die bed. It is driven from the toy's
 cycle in `frame()`, beside the door leaves:
-- **Warning:** the press's two column lamps blink hazard red at 6 Hz (the door lamps' own code); the ram shudders
-  down 3 WU; a rising hydraulic hiss.
+- **The lamps.** Today a press draws two piston columns (the two `LEVEL_COLORS.piston` rows in the `press` case of
+  `obstacleRows`, `foundryLevelArchitecture.js`) and one lamp at the centre of its top. On a live press, the centre
+  lamp is replaced by two, one on top of each piston column, and they are dynamic rows like the door lamps.
+- **Warning:** the two lamps blink hazard red at 6 Hz (the door lamps' own code); the ram shudders down 3 WU; a
+  rising hydraulic hiss.
 - **Surge:** the ram drops in 0.12 s, holds, and rises over the last 0.6 s of the surge. A flat clang on the drop.
   Sparks at the bed only if something was under it.
 - **Calm:** the lamps are steady amber.
@@ -130,7 +143,11 @@ up. Never animate a ram that cannot kill.
 **C. The tenth-round crusher gets the same body.** Add one press fixture to `foundryHall.js`,
 `foundry_crusher_press`, at hall-local `(348, 0)`, turned so its throat lies along the crusher's `dir` (the x
 axis). The crusher's field and numbers do not change. Its ram and lamps are drawn by B, from `foundry_crusher`'s
-own cycle. On the nine rounds in ten when the crusher sleeps, its lamps are dark.
+own cycle. On the nine rounds in ten when the crusher sleeps, its lamps are dark. It is a permanent solid, and the
+seeded bank plates sit 240 to 310 WU from the centre (`foundryArenaPlan.js`): the plate placement must keep clear of
+it. Add it to the keep-clear list the plates already obey and run the placement over seeds 1 to 200: no plate
+overlaps the press, and no seed loses a plate. If a seed does, move the press and the crusher's mouth and anvil
+together along +x in steps of 20 WU until none does, and write the numbers here.
 
 **D. The hearth is the furnace. Show its push; add no new hazard.** Step 1: photograph round 2 at the hearth and
 write down what a player can see of the block and the field. Then, drawn only: while the furnace field is on, the
@@ -155,7 +172,7 @@ Sim change: two toys and one fixture change the recorded flight. Re-record the g
 | Machine bodies | cast iron, 10-14% | a lighter worn edge on every top edge (2 WU bevel strip, 22%); one accent panel per machine kind in its own colour from `LEVEL_COLORS` | Tops are lighter than sides so a machine reads as a volume from above |
 | Walls and partitions | riveted plate, 9% | a row of amber marker lamps at 160 WU spacing along the top | The far wall and the side walls must be visible as walls when the camera is within 500 WU |
 | Pillars | 12% at the floor fading to black by y = 140 | — | They rise past the camera. They are the room's depth |
-| Kill parts (ram face, hearth grate, smelter mouth) | emissive, from the fire palette | — | The only self-lit surfaces besides lamps |
+| Hot parts (ram face, hearth grate, smelter mouth) | emissive, from the fire palette | — | The only self-lit surfaces besides lamps |
 
 Never one flat colour per box. Every box face gets the plate texture in world-space and its stored light.
 

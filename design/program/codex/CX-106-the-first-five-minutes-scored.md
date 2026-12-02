@@ -1,6 +1,6 @@
 # CX-106: The first five rounds, scripted second by second. Five lessons, each one the easiest way to win, ending in a boss you feed
 
-Chunk: C/D/I · Wave 3 · Director's cut · 2026-12-02 · Track B, sixth (after CX-019, CX-181, CX-182, CX-018, CX-010)
+Chunk: C/D/I · Wave 3 · Director's cut · 2026-12-02 · Track B (order: `PRIORITIES.md`) (after CX-019, CX-181, CX-182, CX-018, CX-010)
 
 Owners: `src/data/swarmCourse.js` (names, briefs), `src/data/swarmCourseCast.js` (casts, entrances; rounds 1-10 are
 composed recipes), `src/data/foundryHall.js` (the room; CX-181), `src/data/swarmFloor.js` (floor shops),
@@ -28,7 +28,7 @@ A lesson is never a sentence. It is a situation in which the verb is the easiest
 | 2 | Second Helpings | **Scrap buys the room.** | A gun pad lights beside you in the breath. Then packs come from two sides: the gun holds one, you bowl the other. |
 | 3 | Hot Potato | **Their bomb is your bomb.** | One Dart steps out alone, slowly, lamp blinking. Rope it. Throw it home. |
 | 4 | Mind the Gap | **The room kills for you.** | Two rivers of Wasps converge past the start press. One Shove puts four of them under the hammer. |
-| 5 | Iron Maw | **Feed it everything.** | CX-113. Husks, slugs, rocks, live Darts: all of it goes in the jaw. |
+| 5 | Iron Maw | **Feed it everything.** | CX-113. Wrecks, slugs, rocks, live Darts: all of it goes in the jaw. |
 
 ## Before first control
 
@@ -67,20 +67,42 @@ A lesson is never a sentence. It is a situation in which the verb is the easiest
 | First act | What happens |
 |---|---|
 | Shoots a Wasp | It dies in 2-3 hits and leaves a wreck (CX-018). The callout jumps to the wreck. The other two wake and begin fly-by passes. |
-| Latches a rock or a pallet | The Line snaps taut; the word `TOW`. The floor arc (CX-010) points at the three Wasps and bends to them inside 8°. A release bowls through them: `×2 · DOUBLE` or `×3 · TRIPLE`. |
+| Latches a rock or a pallet | The Line snaps taut; the word `TOW`. The shipped dashed path (CX-010) shows where the body will meet them and turns gold when the window opens. A release bowls through them: `Pile-up 2` or `Pile-up 3` (CX-018 gap 3). |
 | Presses a power | Shove flings the three back through their own door; Pull heaps them; Plow gathers the slag rocks. Each is funny at once. |
-| Boosts at them | A ram is a Medium blow: the Wasp tumbles (CX-013) into the gatehouse wall. |
+| Boosts at them | A ram at 55 WU/s or more is a `solid` blow (`masslineImpacts.js`): the Wasp tumbles (CX-013) into the gatehouse wall. |
 | Nothing, for 8 s | The seven arrive anyway (next row). |
 
 | Time | On the glass | Rule |
 |---:|---|---|
 | when the three are touched, or 8 s after they appear | **The river under the hammer.** The other seven pour out of the gatehouse in a river that loops up the screen past the start, **through the start press's throat** (the throat runs up and down the screen; CX-181 §1). Release them on the tick that puts the third Wasp of the river inside the throat on a stamp. It is stamped flat: a press print on the floor (CX-182), slag, one roof-board lamp goes dark. | The one authored exception in the run. It is the room's own advertised cycle (R11, CX-012). It is uncredited and pays nothing |
-| after | Six Wasps and whatever is left of the three make fly-by passes. Husks pile up among the rocks and pallets of the start court. | — |
+| after | Six Wasps and whatever is left of the three make fly-by passes. Wrecks pile up among the rocks and pallets of the start court. | — |
 | last kill | **The vacuum (CX-018 gap 4: drawn only; the pay is the shipped sweep)** (see The breath). | — |
 
 Target length: 60-80 s.
 
+## The room in rounds 1 to 5, as shipped (score the rounds against this room)
+From `swarmArenaPhase` in `src/data/swarmMode.js`. **Step 1 of scoring:** print the phase and the toys of rounds 1 to
+5 from a seeded run. An authored act row can override the cycle (`src/systems/survivalWavePlanner.js`, about line
+785); if one does, correct this table before scoring.
+
+| Round | Phase | What the room adds |
+|---:|---|---|
+| 1 | `loose_plate` | Up to 8 opening rocks and the 4 court pebbles. Nothing in the room is hostile. The start press bites from 12 s (CX-181 §2) |
+| 2 | `furnace_active` | A solid furnace core, radius 34, on the hearth, and a push field of radius 430 around it. **The field reaches the start.** Room fields wait 4 s before they switch on. The first wall gun |
+| 3 | `shutter_slow` | Two moving shutters, 230 WU either side of the centre, across the lane. They stop shots and bodies. A wall gun |
+| 4 | `shutter_lane_close` | Up to 4 mines at the mouth of the arrival lane. The freight line's first train at 20 s, then every 40 s, 1,420 WU up the screen from the start |
+| 5 | `boss` | The furnace core and its push field again, with the Iron Maw |
+
+Two things follow. In rounds 2 and 5 the furnace bends every throw that passes near the hearth, so report the bot's
+throw-hit rate for those rounds by themselves. And no round's description below may promise an empty floor where
+this table puts a machine.
+
 ## The breath (after every round)
+**What the gap is in the code (2026-12-02):** 0.75 s of cleanup and a 1.5 s round intro, about **2.25 s** when no
+pick is banked. With a pick banked, "Pick one" opens and the game is paused until it closes. (`SWARM_BREATH_TICKS`,
+4 s, is a different thing: a pause between groups inside a round.) **Keep those lengths.** So nothing in this
+section may ask for more than 2 s of a player's attention unless the cards are up, and a pad that glows in the gap
+stays lit and buyable through the first 10 s of the next round.
 
 | Time | What |
 |---:|---|
@@ -151,7 +173,7 @@ CX-113. It comes out of the gatehouse, jaw first.
 | The room kills one in view (the river under the hammer) | ≤ 30 s, 100% | 0% |
 | First kill by thrown mass | ≤ 45 s in ≥ 70% | — |
 | Round 1 cleared | 60-80 s | — |
-| First floor shop bought in a breath | by the end of breath 2, ≥ 60% | — |
+| First floor shop bought | by the end of round 2, ≥ 60% | — |
 | A `Pile-up 3` or better seen | by the end of round 3, ≥ 50% | — |
 | First power cast | by the end of round 4, 100% | — |
 | A credited press kill | in round 4, ≥ 70% | 0% |
@@ -179,7 +201,7 @@ CX-113. It comes out of the gatehouse, jaw first.
 ## How this was chosen
 - **Diverge:** (A) a cold open mid-fight; (B) a tutorial gauntlet; (C) a watch-then-do by an ally; (D) the first
   round as a toybox; (E) five rounds as five situations.
-- **Chosen:** E, with D as round 1 and one line of C: the room demonstrates itself by killing a Wasp.
+- **Chosen:** E, with D as round 1 and one line of C: the room shows itself: the start press stamps its empty bed in plain view, lamps blinking, before anyone is under it.
 - **Anchor:** *Portal.* Each early chamber is one idea, and the chamber is built so that the idea is the first thing
   that works. Nobody is told anything.
 

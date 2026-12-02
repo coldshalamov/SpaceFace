@@ -1,6 +1,6 @@
 # CX-182: Every body touches the floor, and the floor remembers. Laid shadows and lasting marks, in two draws
 
-Chunk: H/B · Wave 2 · Director's cut · 2026-12-02 · Track B, third (after CX-181) · Conflicts: CX-181 and CX-001
+Chunk: H/B · Wave 2 · Director's cut · 2026-12-02 · Track B (order: `PRIORITIES.md`) · Conflicts: CX-181 and CX-001
 stage 1 share `src/render/arenaSets/foundrySet.js`; this plan lands after CX-181
 
 Owners: `src/render/vfx/kit/shipMarkers.js` (the shipped pad under every ship; it becomes the shadow), a new
@@ -11,7 +11,7 @@ Owners: `src/render/vfx/kit/shipMarkers.js` (the shipped pad under every ship; i
 
 | Thing | Where | State on the owner's laptop, Balanced |
 |---|---|---|
-| A dark pad under every ship | `src/render/vfx/kit/shipMarkers.js`, driven from `vfx.js` (about 11866-11894) | **On.** One instanced quad per live ship, half-size radius × 1.9, alpha 0.45 for the player. It is drawn at `view.position.y - 1.5`: on the play plane, about 22 WU **above** the floor, directly under the hull |
+| A dark contrast pool under every ship | `src/render/vfx/kit/shipMarkers.js`, driven from `vfx.js` (about 11866-11894) | **On.** One instanced quad per live ship, half-size radius × 1.9, alpha 0.45 for the player. It is drawn at `view.position.y - 1.5`: on the play plane, about 22 WU **above** the floor, directly under the hull |
 | A pooled contact shadow | `renderer.js` (`attachContactShadow`, `syncContactShadowPool`), `contactShadowReceivers.js` | **Draws nothing in the Foundry.** It needs the `floorGravity` flag (off) or a declared receiver (the Foundry declares none) |
 | A real shadow map | `_ensureKeyLightShadows` in `renderer.js` | **Off** on Balanced, by a migration. Stays off |
 | Rocks, wrecks, pickups | | **Nothing under them at all** |
@@ -19,24 +19,27 @@ Owners: `src/render/vfx/kit/shipMarkers.js` (the shipped pad under every ship; i
 | Marks on hulls | `HullScorchPool` in `src/render/weapons/contactMarks.js` | Shipped. Not this plan |
 
 ## What is weak, and why
-The pad is on the wrong plane. Because it sits directly under the hull, the tilted camera sees it exactly behind
-the ship, as a dark halo. A shadow reads as a shadow only when it lies on the floor, where the tilt shows it
-**offset from the body**: that offset is the whole read of "this thing is in the air above a floor". Rocks and
-wrecks have nothing, so they read as stickers. And the floor at the end of a round is the same floor as at the
-start: nothing that happened left a trace.
+The shipped pad is not a failed shadow. Its own header says what it is for: a soft dark pool under every hull that
+"separates its silhouette from what is behind it". It does that job, and that job must survive. But it sits on the
+play plane directly under the hull, so the tilted camera sees it exactly behind the ship. Nothing lies **on the
+floor, offset from the body**, and that offset is the whole read of "this thing is in the air above a floor".
+Rocks and wrecks have nothing at all, so they read as stickers. And the floor at the end of a round is the same
+floor as at the start: nothing that happened left a trace.
 
-## Step 0: lay the shipped pad on the floor (do this first; it is small and it may be most of the win)
+## Step 0: add a floor shadow from the shipped pool (do this first; it is small and it may be most of the win)
+**What must survive:** the contrast pool under each hull, unchanged. Measure it before and after: over the hearth's
+light pool, the luminance step between a Wasp's hull and the pixels just outside it must not fall.
 1. Photograph the start pocket and a round-3 fight from the play camera. Keep the frames.
-2. In an arena with a deck, draw the marker pool's quads at the floor's height (`FOUNDRY_FLOOR_TOP_Y` + 0.5) and
-   not at `view.position.y - 1.5`, pushed away from the nearest lamp by `height × 0.6`. In open space, with no
-   deck, the pad stays where it is.
-3. Give rocks, wrecks and pickups larger than 3 WU a pad from the same pool (capacity 900 is enough; alpha 0.3).
+2. In an arena with a deck, each ship gets a **second** quad from the same instanced draw (the capacity of 900
+   covers two per body): at the floor's height (`FOUNDRY_FLOOR_TOP_Y` + 0.5), pushed away from the nearest lamp by
+   `height × 0.6`, alpha 0.35, the same soft falloff. The first quad stays exactly where it is.
+3. Rocks, wrecks and pickups larger than 3 WU get the floor quad too (they have no contrast pool and need none).
 4. Remove the Foundry's calls into the contact-shadow pool, which draw nothing there. One system (CX-081).
 5. Photograph the same two frames. Lay them beside the first pair.
 
-If the after pair is clearly better, it lands by itself. Part 1 then replaces the pad's round blob with the body's
-outline, judged the same way: a third pair of frames, and it lands only if the outline is clearly better than the
-blob on the floor.
+If the after pair is clearly better, it lands by itself. Part 1 then replaces the floor quad's round blob with the
+body's outline, judged the same way: a third pair of frames, and it lands only if the outline is clearly better than
+the blob.
 
 ## Part 1: laid shadows
 

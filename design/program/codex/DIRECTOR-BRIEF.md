@@ -30,7 +30,7 @@ Everything a player loves about it comes from one loop, and every plan is judged
 
 Two more things make it a game people show each other:
 
-- **The room is a machine that kills.** Presses stamp on a rhythm. A furnace mouth burns. Freight runs through. A kill
+- **The room is a machine that kills.** A press bites what you throw into it. The furnace shoves. Freight runs through. A kill
   by the room pays more than a kill by a bullet, so a good player stops shooting and starts arranging accidents.
 - **A host with taste.** Madame Kiln runs the Pit. Each round has a name that is a promise and a twist that is a joke
   with a punchline. She is dry, never loud, and never explains.
@@ -107,13 +107,15 @@ calm until touched, one world clock.
 
 1. **The first kill makes the first ammunition.** A dead Wasp leaves a wreck you can rope. Round 1 teaches the throw
    with no words: shoot one, the prompt appears on its wreck, throw it at its friends. (CX-106 §Round 1.)
-2. **The loaded Line.** The rope shows its load: thicker, brighter, higher in pitch. At full load a clean tone sounds:
-   the sweet spot. (CX-010.)
-3. **The game agrees with what you meant.** A release within 8° of a good target bends toward it. The arc on the floor
-   shows the bent path before you let go, so it never feels like a cheat. (CX-010.)
-4. **The struck body carries the punctuation.** No frozen frames, no shaking camera. The thing that was hit flashes
-   white-gold for two frames, squashes 12% along the blow, springs back, tumbles, and sheds chunks that keep the
-   hitter's momentum. (CX-018.)
+2. **The loaded Line.** Already shipped, and good: the rope runs cyan to amber to red with its load, hums higher as it
+   loads, and turns pale gold while the release window is open. What is missing is a number for whether throws
+   land. (CX-010.)
+3. **The game helps you choose the moment, never the direction.** Shipped: a press near the right instant releases
+   on it, and the aim target snaps to the nearest body. A thrown body goes where physics sends it. If the bot's
+   numbers say throws miss, those two shipped windows widen on Easy; nothing ever steers. (CX-010.)
+4. **The struck body carries the punctuation.** No frozen frames, no shaking camera. The flash, the sparks, the dust
+   and the scar are shipped. The one thing missing is that nothing bends: a struck body squashes along the blow and
+   springs back. (CX-018.)
 5. **The floor remembers.** Scorch, scrape trails and dents stay for the whole run, in one draw. By round 5 the floor
    near the start tells the story of your fight. (CX-182.)
 6. **The door reveal.** Before a pack arrives, the door lamps go red, the door grinds, and a long wedge of furnace
@@ -168,21 +170,21 @@ worse. So before replacing a shipped system of this kind:
 
 ## 6. The order of work
 
-`PRIORITIES.md` is rewritten to match. In one line: **two tracks at once, split by files, and nothing below the
-line until both tracks pass.**
+`PRIORITIES.md` sets the order and wins over any "Track B, third" label in a plan's header. In one line: **two
+tracks at once, and nothing below the line until both pass.**
 
-- **Track A, the frame** (files under `src/render/` core, the worker and the sim): CX-001, then CX-003. It ends when
-  promise 4 holds.
-- **Track B, the first ten minutes** (camera, the Foundry, the Line, impact, rounds 1-5, Iron Maw, HUD, cards, title,
-  Run Over, sound for those): CX-019, CX-181, CX-182, CX-018, CX-010, CX-106, CX-113, CX-138, CX-144, CX-131, CX-024.
-  It ends when promises 1-3 and 5-7 hold.
+- **Track A, work a number judges:** the frame, the tick, the wait (CX-001, CX-003, CX-004, CX-002).
+- **Track B, work an eye judges:** the first route in the order a player meets it. The small exact fixes come
+  first (the title, the setup screen, the HUD, Run over), then the Foundry, shadows, impact, the Line, the Iron Maw,
+  the camera's proofs, and the scoring of rounds 1 to 5.
 - **Below the line:** Adventure, the long game, phones, the web release, side modes. They are good plans. They wait.
 
 ## 7. How to work from a Director's-cut plan
 
 1. **Shipped code is the starting point.** Each plan lists what already exists and where. Extend the owner file. Do
-   not build a second system. If the plan and the code disagree about a number, the plan's `Decided` table wins and
-   the code changes; if the plan is silent, the code's number stands.
+   not build a second system. **Shipped code is canon unless the plan names a real weakness in it.** If a plan and the
+   code disagree and the plan does not say what is wrong with the shipped thing, the code stands and the plan is
+   corrected (`LEAD-ANSWERS.md`). A `Director's review` that names a fault and gives a value is the exception: it wins.
 2. **Measure with a command that exists, or build the measure first.** Every target names its command. Where none
    exists the plan's step 1 is "build the measure". A target with no measure is not done.
 3. **Look at the frame.** Every visible change ends with you opening the PNG and writing one sentence per frame about

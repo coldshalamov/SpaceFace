@@ -42,6 +42,11 @@ that hinge apart. Behind them is the firebox, white-orange, the brightest thing 
 batteries with visible barrels. Do not change its mass or radius.
 
 ### Health is counted in bites
+**Built (2026-12-02).** `mawBiteFor` in `src/systems/capitalBossEncounters.js` sorts a swallowed body into four kinds:
+a live Dart, a pallet or plate, a ship or wreck (its key is `husk`), and a slug or slag rock. That matches the table
+below. Check the four `open` values in `mawSpec.bites` against the right-hand column and list any difference in the
+receipt; do not rebuild the sorter.
+
 One bar, four segments (CX-138). Set the hull, armour and shield numbers so these hold, then never show the player a
 raw number.
 
@@ -56,7 +61,7 @@ raw number.
 - **The jaw target** is a disc of radius **40 WU** (was 14.4) centred 70 WU ahead of the hull's centre. A body counts
   as swallowed if any part of it crosses that disc while the jaw is open, at any speed above 80 WU/s, however it got
   there: thrown, towed, shoved, pulled, or knocked in by another body.
-- **A swallowed body is gone.** The firebox flares, the hull swells 6% and settles (the squash of CX-018), fire spits
+- **A swallowed body is gone.** The firebox flares, the hull swells 6% and settles (drawn only, by the same squash owner as CX-018 gap 1), fire spits
   from the side seams for 0.4 s, and the bar drops. Never a spit-back. Delete that branch and its toast.
 
 ### The loop (sim seconds)
@@ -75,7 +80,7 @@ shipped), so the first lesson costs little.
 
 **Below half the bar** it adds the shipped Keelbreaker between broadsides: engines flare for 2.6 s, then it lunges
 560 WU in a straight line. If the lunge ends against a press column, a pillar, a wall or its own earlier wreckage, it
-is stunned for 4 s **with the jaw open**. If it crosses the hearth during a vent it takes a 10% bite. The start
+is stunned for 4 s **with the jaw open**. The furnace core stands on the hearth in a boss round (CX-106's room table): a lunge that ends against it stuns the same way. The start
 press and the hearth are both within 300 WU of where this fight begins (CX-181 §1). That is why they are there.
 
 ### Its company (shipped cast, kept)
@@ -95,7 +100,7 @@ the floor under it, no screen effect). The hull splits along the keel into two h
 real bodies of mass 600 each. They stay through round 6. Sixty scrap pieces fountain from the firebox and are drawn
 to the player (the scrap flight, CX-018 gap 4). The house lights go to full for 2 s. Kill feed: COPY.md.
 
-### Kiln (at most three lines this round)
+### Kiln (at most three lines during the fight; the two lines before it, round start and the intro beat, are shipped and do not count)
 | When | Line |
 |---|---|
 | Round start | `Patience, darling. Let it shout first.` (shipped) |

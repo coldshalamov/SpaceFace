@@ -1,6 +1,6 @@
 # CX-018: Every hit lands on the thing hit. Most of it is built; this plan closes five real gaps, with no shake and no stopped time
 
-Chunk: B · Wave 3 · Director's cut · 2026-12-02 · Track B, fourth
+Chunk: B · Wave 3 · Director's cut · 2026-12-02 · Track B (order: `PRIORITIES.md`)
 
 Owners: `src/render/feel.js` (the one hit-feel owner), `src/render/vfx/**`, the instanced body draws (CX-001 stage 2:
 the per-instance `flash` scalar and transform), `src/systems/tumbleStates.js` + `src/combat/tumbleStatus.js` (CX-013),
@@ -38,7 +38,7 @@ built, remove it** and keep the shipped system named in the table below.
 | Damage numbers | `src/ui/floatingText.js` | **Off by default** (`settings.gameplay.damageNumbers`); 16 px, 24 px for a hit of 25 or more. Hit pips are a separate setting and stay on |
 | No shake | `src/render/shakeAdmission.js`; `camera.js` in the working tree | Room causes are refused; trauma, kick and kill zoom are zero |
 | A short hold on four hero beats | `src/render/feel.js` | At most 0.05 s, presentation only; the simulation never pauses (the ruling in `00_RULINGS.md`). Stays |
-| "Stunt moments" | `src/systems/bulletTime.js`, a Settings row | Shipped, the player's choice. Not changed by this plan |
+| "Stunt moments" | `src/systems/bulletTime.js`, a Settings row (`gameplay.stuntMoments`, default `cinematic`) | A pulse that slows **the simulation** to 0.8× for 0.2 s, at most once in 12 s. On by default, with no mode gate. See gap 6 |
 
 ## What is weak, why, and the fix
 
@@ -91,6 +91,15 @@ gone as today. Each arrival plays the shipped pickup tick, pitched up one step p
 `src/ui/hud.js` (about line 2955) shows a `SHIELDS DOWN` pill for 2.5 s and `src/ui/alerts.js` (about line 744)
 announces `SHIELDS DOWN` for 3 s. **Step 1:** photograph a shield break and confirm both are on screen together.
 **Fix if so:** keep the alert-lane line; the HUD keeps its flicker but not its words. One message, one place.
+
+### Gap 6. A slowed moment may be firing in Swarm (measure; the default is the owner's call)
+The pulse above slows simulation time, which is not the presentation-only hold the ruling describes (R10), and this
+library's own bar says no slowed time. At 0.2 s it can also read as a dropped frame on a laptop that is fighting
+for sixty. Nobody has confirmed whether it fires in a Swarm run.
+**Step 1:** on default settings, three seeded bot runs of rounds 1 to 5: count how many times the moment pulse is
+set (`MOMENT_TIME_SOURCE` in `_updateMomentPulse`) and what triggered each. Put the counts in the receipt.
+**Do not change the default.** Whether Swarm keeps the slowed moment is the owner's decision and it is on his list.
+The director's recommendation, if it fires: off by default in Swarm, the Settings row kept.
 
 ## Build order
 1. The three tests of gaps 2 and 3 (they decide whether there is anything to change).

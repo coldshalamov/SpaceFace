@@ -1,6 +1,6 @@
 # CX-010: The Line. It is the most complete system in the game; measure whether throws land, then tune what exists
 
-Chunk: B · Wave 3 · Director's cut · 2026-12-02 · Track B, fifth · Conflicts: CX-047 (hull mass tables) runs after
+Chunk: B · Wave 3 · Director's cut · 2026-12-02 · Track B (order: `PRIORITIES.md`) · Conflicts: CX-047 (hull mass tables) runs after
 this; CX-016, CX-046 and CX-103 also touch `tetherGameplay.js`, so land the drawn and heard parts first
 
 ## The owner's words (01 §9)
@@ -63,12 +63,21 @@ beside their constants in `masslineThrow.js`.
 | Standard | 90 ms | 48 WU |
 | Hard and above | 90 ms | 48 WU |
 
-Re-measure. Stop when Easy reaches 55%. These are sim numbers: re-record the golden in the same change and say so.
+**Before changing either number, log why throws miss.** For every release that hits nothing, the bot log records
+one cause: `no target within 600 WU`, `released outside the window`, `target moved` (it was within 48 WU of the path
+at release and was not at arrival), or `blocked` (the payload struck a solid first). Widen a window only if
+`released outside the window` or `target moved` is the largest cause. If `no target` or `blocked` is the largest,
+the fault is the room or the round, not the Line: report it and change nothing here.
+
+Re-measure after the one step. Stop when Easy reaches 55%. **If one step does not reach it, stop anyway** and
+report the cause table; a second widening is the lead's decision. These are sim numbers: re-record the golden in
+the same change and say so.
 
 ### Gap 3. The Settings row names the wrong default
 `src/ui/screens/settings.js` (about lines 1118-1122) labels `arm` as "(default)". The code's default is `snap`
-(`src/core/gameState.js`, line 86). **Decided: `snap` is the default** (the player's own press releases). Move the
-"(default)" label to `snap`.
+(`src/core/gameState.js`, line 86). **Decided: `snap` is the default** (the player's own press releases). In the `rowSelect('Line release assist', …)` options, change
+`['arm', 'Auto-release on solution (default)']` to `['arm', 'Auto-release on solution']` and
+`['snap', 'Snap window on manual release']` to `['snap', 'Snap window on manual release (default)']`.
 
 ### Gap 4. Three path drawings: make sure the player sees one
 The armed-throw path, the "if cut now" segment and the self-sling dashes each answer a different question, and each

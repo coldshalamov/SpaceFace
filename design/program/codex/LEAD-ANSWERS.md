@@ -1,4 +1,4 @@
-# LEAD-ANSWERS: every `LEAD-QUESTION` in this library, settled (Director, 2026-12-02)
+# LEAD-ANSWERS: all 34 `LEAD-QUESTION`s in this library, in 14 plans, settled (Director, 2026-12-02)
 
 One rule decided most of these. Nearly every question has the same shape: *the plan describes a thing one way and
 the shipped code does it another way*. **Unless a plan names a real weakness in the shipped thing, the shipped
@@ -64,7 +64,7 @@ bot latches it in at least one run in three, and a strip of it firing is opened 
 | Question | Answer |
 |---|---|
 | Build the three parts, or open their doors? | **Open the doors.** All three exist. Each of the 8 builds must be completable inside one Swarm run on a profile that owns its unlocks. The Tumbler gets a Swarm door at wave 8; the Coupler stays a meta unlock; the Mortar stays at wave 6 |
-| The plan's capstones or the shipped ones? | **The shipped:** Gold Thread, Newton's Cradle, Hurricane, Landslide. Replace the plan's capstone text with them |
+| The plan's capstones or the shipped ones? | **The shipped, all six:** Gold Thread, Newton's Cradle, Hurricane, Landslide, Phantom and the Juggernaut's. The plan's six are not new designs; replace its capstone text with the shipped ones |
 | Is the drafting bot in scope? | It is a prerequisite and it lives in CX-007: a persona's pick policy is a table of tag weights. CX-022 supplies the 8 tables |
 
 ## CX-026 Arenas
@@ -93,7 +93,7 @@ bot latches it in at least one run in three, and a strip of it firing is opened 
 |---|---|
 | Physical courier drones, or the shipped shuttle? | **Upgrade the shipped shuttle in place.** No new lane entity, traffic or save shape in this plan |
 | Per-trip interception, or the shipped guard check? | **The shipped:** the 180 s belt check of guard against pressure |
-| May it add a playable raid at your asteroid? | **Not in this plan.** It is a new arena recipe and a new plan, and it does not start until the Swarm route is finished. The shipped raid stays |
+| May it add a playable raid at your asteroid? | **Not in this plan.** A playable raid is a new arena recipe and a new plan, and it does not start until the Swarm route is finished. The raid stays an off-screen event; give it a visible aftermath at the site when the player next arrives (scorch, the missing stock) |
 
 ## CX-040 Refining
 

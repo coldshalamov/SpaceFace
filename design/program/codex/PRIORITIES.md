@@ -18,8 +18,8 @@ The two tracks touch different files and run at the same time.
 
 | Started in the working tree | What it owes before it lands |
 |---|---|
-| The Iron Maw's jaw takes any moving body (`capitalBossEncounters.js`, `iron-maw.js`, `masslineImpacts.js`) | It matches CX-113. Finish its tests and the strip of a fed boss |
-| The Foundry start court and press throats (`foundryHall.js`, `foundryLevelArchitecture.js`) | The first-screen test of CX-181 §1. Move only a piece the test fails |
+| The Iron Maw's jaw takes any moving body (`capitalBossEncounters.js`, `iron-maw.js`, `masslineImpacts.js`) | Its four kinds of bite match CX-113's table. Check the four values against the table, list any difference, then finish its tests and the strip of a fed boss |
+| The Foundry start court, press throats and the start press's ram (`foundryHall.js`, `foundryLevelArchitecture.js`, `foundryArenaPlan.js`, `stepCrusher`) | The first-screen test of CX-181 §1 (move only a piece the test fails) and the ram's three neighbour tests in CX-181 §2 |
 | The stored-light bake (CX-181 §4) | Continue at 1,040 × 800 and the 400 ms budget. Do not raise the size |
 | **The camera rewrite** (`src/render/camera.js`, `cameraFraming.js`) | It replaced about 700 lines of a camera that worked. It owes the four proofs in CX-019's review: every older camera test passing unedited, the shipped behaviours listed and kept, the offset cap, and a before-and-after strip. **If the strip is not at least as steady, it does not land** |
 | Any orphaned edit not listed here | CX-000's triage |
@@ -70,4 +70,4 @@ CX-022, CX-045, CX-116); CX-016 towable hazards (built and switched off; see LEA
 
 A plan below the line that was written before 2026-12-02 may describe as "to build" something that already ships.
 Before starting any of them, do its step 1 as an inventory: read the owner files, write what exists into the
-receipt, and build only the difference. `LEAD-ANSWERS.md` records fifteen plans where that was the case.
+receipt, and build only the difference. `LEAD-ANSWERS.md` records fourteen plans where that was the case.
