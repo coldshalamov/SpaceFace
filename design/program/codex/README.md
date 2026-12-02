@@ -11,6 +11,8 @@ match it. Where a plan is silent on a creative choice, choose the plainest optio
 question into the plan's `## Open questions` section for the lead. Never fill the gap with your own flourish.
 
 ## Read first (in this order, fully)
+0. **`design/program/codex/CX-000-START-HERE.md`**: the handoff (state on 2026-12-01 evening, the frozen show build you
+   must not touch, the orphaned-edit triage that is your first job, and what each started plan has already done).
 1. `AGENTS.md`: the one rule ("make a good game") and the shared-checkout rules.
 2. `design/overhaul/01_THE_GAME.md`: what the game is. §9 holds the owner's own words. Read them twice.
 3. `design/overhaul/00_RULINGS.md`: the owner's rulings. They override every other document.

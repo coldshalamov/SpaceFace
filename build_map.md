@@ -24,6 +24,7 @@ its build-map chunk.
 
 | Wave | Plan | Chunk | The player-visible outcome |
 |---|---|---|---|
+|  | [CX-000](design/program/codex/CX-000-START-HERE.md) |  | START HERE: the handoff from the lead (2026-12-01 evening) and Codex's first day |
 | 1 | [CX-006](design/program/codex/CX-006-show-route-gate.md) | M (machinery) | # CX-006: The show-route gate. One command proves the first hour still works |
 | 1 | [CX-007](design/program/codex/CX-007-player-bots.md) | M | # CX-007: Player bots that play like a person and report whether the game was fun |
 | 1 | [CX-080](design/program/codex/CX-080-the-convergence-loop.md) | M | # CX-080: The convergence loop. How Codex knows the game got better, every hour, without a human |
