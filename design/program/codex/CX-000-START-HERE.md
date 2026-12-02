@@ -66,6 +66,9 @@ Write the outcome per file in `.devshots/codex/CX-000.RECEIPT.md`.
 | CX-002 load | LOAD-3 timed out. Its receipt names the two causes (a single-task burst that builds the first stock body; a guard that keeps the title's warm from starting on the main menu), and the patch it set aside to re-apply on a quiet machine. | `.devshots/director/marathon/LOAD-3.RECEIPT.md` |
 | CX-003 sim hot path | PR #1139 is a draft that conflicts with master: finish it on its branch | the PR |
 
+## 3b. Priorities
+If you can finish only part of the library, follow `PRIORITIES.md` top-down.
+
 ## 4. Day one, in parallel (subagents), after the triage. Also start CX-109 (review and integrate every PR) on day one
 **Wave 1 (tools):**
 - finish CX-007 (the Adventure route);

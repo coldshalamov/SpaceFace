@@ -13,6 +13,7 @@ question into the plan's `## Open questions` section for the lead. Never fill th
 ## Read first (in this order, fully)
 0. **`design/program/codex/CX-000-START-HERE.md`**: the handoff (state on 2026-12-01 evening, the frozen show build you
    must not touch, the orphaned-edit triage that is your first job, and what each started plan has already done).
+0d. **`PRIORITIES.md`**: if time runs short, the order that matters most (the owner's priorities).
 0c. **`DEFINITION-OF-DONE.md`**: the checklist every plan must pass before it is complete.
 0b. **`TASTE-RULES.md`** (how to resolve ANY ambiguity without inventing) and **`COPY.md`** (every player-facing line,
    written by the lead; a plan naming `CX-xxx-*.md` copy means that section of COPY.md).
