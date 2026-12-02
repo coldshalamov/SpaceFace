@@ -93,6 +93,34 @@ test('refused opening submissions leave the first-draw scene census untouched', 
   assert.equal(f.owner.state.render.openingFirstDrawIdentityCensus, undefined);
 });
 
+test('an accepted world draw schedules the opening release directly on one browser task', () => {
+  const f = fixture();
+  const tasks = [];
+  Object.assign(f.owner, {
+    cam: { obj: new THREE.PerspectiveCamera() },
+    _dynamicBuffers: { arm: () => null },
+    _selectPostRoute: () => null,
+    _renderPostRoute: () => { f.draw(); return true; },
+    _rendererLifecycle: { setTimeout: (callback) => tasks.push(callback) },
+  });
+
+  assert.equal(f.owner.drawPreparedFrame(), true);
+  assert.equal(f.owner.state.render.worldSubmittedFrames, 1);
+  assert.equal(tasks.length, 1);
+  assert.equal(f.owner.state.render.firstPlayableFrameAt, undefined);
+  const previousWorld = f.owner.state.world;
+  f.owner.state.world = {};
+  tasks.shift()();
+  assert.equal(f.owner.state.render.firstPlayableFrameAt, undefined, 'a replaced world cannot use the old draw');
+
+  f.owner.state.world = previousWorld;
+  f.owner._firstPlayablePaintScheduledAtMs = performance.now() - 3_000;
+  assert.equal(f.owner.drawPreparedFrame(), true);
+  assert.equal(tasks.length, 1);
+  tasks.shift()();
+  assert.ok(Number.isFinite(f.owner.state.render.firstPlayableFrameAt));
+});
+
 test('geometry admitted behind the hold and geometry admitted on submission are distinct', () => {
   const f = fixture();
   const laterGeometry = new THREE.Mesh(new THREE.BoxGeometry(), f.leaf.material);

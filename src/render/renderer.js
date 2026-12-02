@@ -1376,9 +1376,8 @@ const CACHE_LEASE_MAX_BYTES = 128 * 1024 * 1024;
 // The opening first-picture hold is a startup latch measured in frames, not seconds. If the paint
 // latch has not ended it after this long, the paint callback is never coming; resume streaming.
 const OPENING_PICTURE_HOLD_FAILSAFE_MS = 15000;
-// An armed first-playable paint release is expected to land within two frames (~33 ms). If the
-// stamp is still missing after this much longer, treat the armed afterBrowserPaint chain as lost
-// and let shouldScheduleFirstPlayablePaintRelease re-arm it (the release is idempotent).
+// The first-playable release runs on the browser task after a complete world draw. Re-arm if
+// that task is lost or delayed this long, as during a lifecycle transition.
 const FIRST_PLAYABLE_PAINT_REARM_MS = 2000;
 // Live-flight admission slices pace one slot per present through yieldToNextPresent. On a
 // healthy cadence that is exactly right — each bounded slice lands just after its present
@@ -35842,7 +35841,7 @@ export const render = {
     // do exactly that for 1–2 frames per heavy hit: every hull froze, the sim ran on underneath,
     // and the picture then snapped a frame or two forward — the player's own ship included. Weight
     // on impact is a time dip (feel.js hit-stop), which resumes from where it stopped.
-    // Failsafe: the opening hold normally ends in the afterBrowserPaint latch after the first
+    // Failsafe: the opening hold normally ends in the browser task after the first
     // playable draw. If that callback never fires (lost paint signal, validation-time mode flip),
     // the hold would freeze syncEntityViews/camera/instance submission for the rest of the session.
     // Release it after a bounded grace so a missed latch degrades to one stale picture, not a
@@ -36572,8 +36571,7 @@ export const render = {
       this.state.render.openingSubmissionValidation = validation;
       if (!validation.ok) {
         // Post-submit diagnostic for late admissions the plan could not name. The evidence stays on
-        // state.render; the mesh defer still releases after the first paint (see afterBrowserPaint
-        // below) — a failed diagnostic must never strand flight without mesh streaming.
+        // state.render; the mesh defer still releases in the browser task after the first draw.
         // Informational channel like the other admission diagnostics (first-visible-pass-residency
         // above): exactly one per document, non-blocking, payload persisted on
         // state.render.openingSubmissionValidation — a soak's zero-warnings contract must not fail
@@ -36627,6 +36625,16 @@ export const render = {
       }
     }
     if (useCpu) perf.recordRenderWork('drawPreparedFrame', performance.now() - t0);
+    // Only a completed world draw counts; Three's frame counter also counts warm-up and
+    // intermediate post passes, which can advance behind a held flight picture.
+    if (contextSubmission) {
+      if (!commitContextRecoverySubmission(this, contextSubmission)) return false;
+      this.bus.emit('toast', { text: 'Graphics recovered.', kind: 'good', ttl: 3 });
+    } else {
+      this._lastWorldRasterPath = this._lastRenderPath;
+      this.state.render.worldSubmittedFrames = (this.state.render.worldSubmittedFrames || 0) + 1;
+      this.state.render.presentedContextGeneration = this._contextRecovery?.generation ?? 0;
+    }
     if (shouldScheduleFirstPlayablePaintRelease(this)) {
       this._firstPlayablePaintScheduled = true;
       this._firstPlayablePaintScheduledAtMs = typeof performance !== 'undefined' && typeof performance.now === 'function'
@@ -36644,27 +36652,15 @@ export const render = {
         const stale = this.state.render !== paintRender || this.state.world !== paintWorld
             || paintRender.admissionRunGeneration !== paintGeneration
             || this.state.contextRestoreSeq !== paintContext || this._contextLost === true;
-        if (traceOpeningPaint) bootMark('opening-paint-release', stale ? 'stale' : this.state.mode);
-        if (stale) return;
+        if (stale || (Number.isFinite(paintRender.firstPlayableFrameAt)
+            && this._deferNoncriticalMeshStreaming !== true)) return;
+        if (traceOpeningPaint) bootMark('opening-paint-release', this.state.mode);
         applyFirstPlayablePaintRelease(this);
       };
-      const release = lifecycle
-        ? lifecycle.guard(releasePaint)
-        : releasePaint;
-      const schedule = lifecycle
-        ? (callback) => lifecycle.setTimeout(callback, 0)
-        : null;
-      afterBrowserPaint(release, schedule, traceOpeningPaint);
-    }
-    // Only a completed world draw counts; Three's frame counter also counts warm-up and
-    // intermediate post passes, which can advance behind a held flight picture.
-    if (contextSubmission) {
-      if (!commitContextRecoverySubmission(this, contextSubmission)) return false;
-      this.bus.emit('toast', { text: 'Graphics recovered.', kind: 'good', ttl: 3 });
-    } else {
-      this._lastWorldRasterPath = this._lastRenderPath;
-      this.state.render.worldSubmittedFrames = (this.state.render.worldSubmittedFrames || 0) + 1;
-      this.state.render.presentedContextGeneration = this._contextRecovery?.generation ?? 0;
+      // This frame submitted a complete canvas. A browser task yields the current paint
+      // before revealing it, without waiting for another world draw or background queue slot.
+      if (lifecycle) lifecycle.setTimeout(releasePaint, 0);
+      else setTimeout(releasePaint, 0);
     }
     submitWorldHoldPicture();
     const restore = this.state.render.continueAdmission;
@@ -38979,13 +38975,8 @@ export function shouldScheduleFirstPlayablePaintRelease(owner) {
   const render = state.render;
   const stampMissing = !render || !Number.isFinite(render.firstPlayableFrameAt);
   if (owner._firstPlayablePaintScheduled === true) {
-    // The armed afterBrowserPaint chain (rAF -> timer -> rAF) can drop its callback
-    // without a trace — a lifecycle timer resolving during a transient inactive
-    // window, or a rAF delivery lost under main-thread contention. applyFirstPlayablePaintRelease
-    // is idempotent, so a duplicate delivery is harmless while a dropped one wedges
-    // the latch forever: firstPlayableFrameAt gates mesh streaming, the residency
-    // hold, and every opening-latch release. Re-arm once the arm outlives a grace
-    // window far beyond the chain's ~33 ms transit.
+    // A lost or delayed lifecycle timer cannot strand the opening latch.
+    // Re-arm after a grace period while mesh streaming still waits for release.
     // A later mode:changed -> flight re-arms streaming while this completed paint flag and
     // the old first-playable receipt can both survive.
     // That old receipt only proves release while the current defer is actually cleared.
@@ -39160,7 +39151,7 @@ export function releaseOpeningGraphPublication(owner) {
   return true;
 }
 
-function afterBrowserPaint(callback, schedule = null, traceOpeningPaint = false) {
+function afterBrowserPaint(callback, schedule = null) {
   const scheduleLater = typeof schedule === 'function'
     ? schedule
     : (next) => setTimeout(next, 0);
@@ -39169,14 +39160,10 @@ function afterBrowserPaint(callback, schedule = null, traceOpeningPaint = false)
     return;
   }
   requestAnimationFrame(() => {
-    if (traceOpeningPaint) bootMark('opening-paint-raf');
     // Second hop rides the same post-present contract as every other resume
     // seam — a nested rAF would land the callback pre-present inside the
     // next frame's rAF task (the surface shape closed everywhere else).
-    scheduleLater(() => {
-      if (traceOpeningPaint) bootMark('opening-paint-timer');
-      postTaskAtBackgroundPriorityBounded(callback);
-    });
+    scheduleLater(() => postTaskAtBackgroundPriorityBounded(callback));
   });
 }
 
