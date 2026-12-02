@@ -85,6 +85,8 @@ If you can finish only part of the library, follow `PRIORITIES.md` top-down.
 
 **Each night,** run CX-080's scoreboard and write `.devshots/converge/DAILY.md`. The owner reads it.
 
+**Use the fleet from day one** (`FLEET-FOR-CODEX.md`). Run DeepSeek lanes on the lock-free parts of Wave 1-2 (test repair, tooling, data entry from the decided sheets), with Devin on long tool work and Neon or ZCode on look reviews when signed in, while you do the hardest plans yourself. Every lane gets an exact packet, and you review every result (receipt, diff, gate, frames).
+
 ## 5. The rules that protect the owner
 - Never touch the frozen show build or its launcher.
 - Never publish to Vercel production without the owner's instruction that day.
