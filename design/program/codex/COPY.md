@@ -179,3 +179,29 @@ The voice: **deadpan ledger, loud physics.** The world talks like paperwork, and
 - Recovering (CX-009): `Recovering…`; `Graphics restarted.`; `SpaceFace restarted after a problem.`
 - Saves (CX-073): `Export save`, `Import save`, `Imported: {pilot}, {hours} h`, and
   `Your browser may clear this save. Export a copy from Settings.`
+
+## HUD alert lines (CX-138: one at a time, ≤ 3 s; keep any that exist today with the same meaning)
+| Trigger | Line |
+|---|---|
+| shield reaches 0 | `Shield down — protect the hull` |
+| hull below 25% | `Hull critical` |
+| heat at the warning threshold | `Running hot` |
+| a wall or structure ahead at speed | `Wall ahead — turn` |
+| a boss engages | (the boss bar appears; no alert line) |
+| a gravity well within 400 WU and pulling | `Well pull` |
+| a Line about to break (95% tension) | `Line straining` |
+| out of the arena's bounds or a region's edge | `Turn back` |
+| low fuel in the rover (CX-128) | `Fuel low` |
+| raid incoming (CX-142) | `Raid on {yard}` |
+
+## Prompt keycaps (`{key} · Action`, centre-low)
+`Dock`, `Undock`, `Take job`, `Hail`, `Tow`, `Board`, `Repair`, `Enter Pit`, `Start trial`, `Save incident`
+
+## Kill feed (CX-056's table is the source; these complete it)
+| Event | Line |
+|---|---|
+| ordinary gun kill | `{target} · {gun}` |
+| your Line throw kill | `{target} · returned to sender` |
+| a rival settled | `{rival} · settled` |
+| a wingman's kill | `{wingman} got {target}` |
+| your death (Adventure) | `{you} · insured` |
