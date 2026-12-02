@@ -75,6 +75,8 @@ its build-map chunk.
 | 3 | [CX-131](design/program/codex/CX-131-title-scene-decided.md) | H/I | # CX-131: The title scene, decided. Camera, staging, light and the tug loop, in numbers (implements CX-054) |
 | 3 | [CX-137](design/program/codex/CX-137-the-numbers-sheet.md) | B/F | # CX-137: The numbers sheet. Starting values for every tunable the plans named without a number (CX-103 tunes within ±20%) |
 | 3 | [CX-138](design/program/codex/CX-138-hud-content-contract.md) | I | # CX-138: The HUD content contract. Exactly what the HUD shows in each mode, and nothing else (guards CX-055 and every plan that adds UI) |
+| 3 | [CX-144](design/program/codex/CX-144-level-up-cards-decided.md) | C/I | # CX-144: Level-up cards, decided. What a card shows, how three are chosen, and how the six seconds feel (implements CX-022/023) |
+| 3 | [CX-145](design/program/codex/CX-145-death-time-and-saves-decided.md) | E/F | # CX-145: Death, time and saves in Adventure, decided. The rules Codex must not invent (affects CX-034, CX-037, CX-041, CX-073, CX-099) |
 | 4 | [CX-016](design/program/codex/CX-016-towable-hazards-totems.md) | B | # CX-016: Towable hazards. Latch an Arc Coil, a gravity totem or a brazier and drag it into the fight |
 | 4 | [CX-017](design/program/codex/CX-017-statuses-as-physics.md) | B | # CX-017: Statuses that matter. Fire spreads, cryo slows mass, shock arcs, and each meets the room |
 | 4 | [CX-022](design/program/codex/CX-022-destination-builds-in-one-run.md) | C/F | # CX-022: Every destination build is reachable in one Swarm run, and feels like its sentence |
