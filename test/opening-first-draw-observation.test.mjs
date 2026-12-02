@@ -14,6 +14,8 @@ import {
   validateOpeningSubmissionReceipt,
 } from '../src/render/openingSubmissionPlan.js';
 import { render } from '../src/render/renderer.js';
+import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
+import { createResidencyManager, RESIDENCY_INLINE_UPLOAD_BYTES } from '../src/render/residencyManager.js';
 
 function fixture() {
   const scene = new THREE.Scene();
@@ -207,6 +209,43 @@ test('guard-skipped attempts are excluded and the prior wrapper is restored afte
   assert.throws(() => f.draw(), /existing draw wrapper failed/);
   assert.strictEqual(f.renderer.renderBufferDirect, throwing);
   failed.cancel();
+});
+
+test('observing the first submit keeps the settled bloom residency guard in the draw path', () => {
+  const f = fixture();
+  const raw = f.renderer.renderBufferDirect;
+  f.bindings.get(f.leaf.material).currentProgram.program = {};
+  const coldGeometry = new THREE.BufferGeometry().setAttribute('position',
+    new THREE.BufferAttribute(new Float32Array(RESIDENCY_INLINE_UPLOAD_BYTES * 3 / 4), 3));
+  const cold = new THREE.Mesh(coldGeometry, f.leaf.material);
+  f.scene.add(cold);
+  const residency = createResidencyManager({ requestRoots() {} });
+  f.renderer.__sfResidencyManager = residency;
+  const guard = createUnreadyDrawableGuard(f.renderer, { disarmOnSettle: true });
+  for (let pass = 0; pass < 2; pass++) { guard.hide(f.scene); guard.restore(); }
+  assert.equal(f.renderer.renderBufferDirect, raw, 'the menu settled on the raw Three draw');
+
+  const observer = beginObservation(f);
+  try {
+    guard.hide(f.scene);
+    try {
+      f.draw(cold);
+      f.draw();
+    } finally {
+      guard.restore();
+    }
+    assert.equal(residency.snapshot().refusedByReason.geometry, 1);
+    assert.equal(f.renderer.info.render.calls, 1);
+    assert.deepEqual(observer.finish().draws.map((row) => row.object), [f.leaf],
+      'only a drawable with admitted geometry reaches Three and the submission receipt');
+    assert.equal(f.renderer.renderBufferDirect, raw);
+  } finally {
+    observer.cancel();
+    residency.dispose();
+    coldGeometry.dispose();
+    f.leaf.geometry.dispose();
+    f.leaf.material.dispose();
+  }
 });
 
 test('a recook between deferred slices still prevents the old plan from publishing a verdict', () => {

@@ -195,6 +195,12 @@ export function beginOpeningFirstDrawObservation(renderer, {
   const before = captureOpeningSubmissionValidationState(null, renderer,
     preSubmitValidation && preSubmitValidation.currentResources);
   const previous = renderer && renderer.renderBufferDirect;
+  // A settled bloom guard normally rearms by finding its exact raw inner draw. The
+  // observation temporarily occupies that slot, so keep the guard in its delegate.
+  const draw = renderer?.__sfUnreadyDrawGuardWrapped === true
+    && previous === renderer.__sfUnreadyDrawGuardInner
+    && typeof renderer.__sfUnreadyDrawGuardFn === 'function'
+    ? renderer.__sfUnreadyDrawGuardFn : previous;
   const records = [];
   let active = true;
   let finished = null;
@@ -214,7 +220,7 @@ export function beginOpeningFirstDrawObservation(renderer, {
   const wrapper = function openingFirstDrawObserver(camera, drawScene, geometry, material, object, group) {
     const callsBefore = renderer.info && renderer.info.render && renderer.info.render.calls;
     let result;
-    try { result = previous.call(this, camera, drawScene, geometry, material, object, group); }
+    try { result = draw.call(this, camera, drawScene, geometry, material, object, group); }
     catch (error) { close(); throw error; }
     const callsAfter = renderer.info && renderer.info.render && renderer.info.render.calls;
     if (!Number.isFinite(callsBefore) || !Number.isFinite(callsAfter)) complete = false;

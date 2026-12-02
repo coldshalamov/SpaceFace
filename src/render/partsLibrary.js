@@ -9533,6 +9533,7 @@ export async function waitForOpeningCompositionSettled(state, options = {}) {
     });
   };
   let lastRequest = { requested: 0, ids: [] };
+  const observedUpgrades = new WeakSet();
   // Settle-verdict latch: under the worker lane the readiness verdict reads a mirror that can
   // sit one transport frame behind the authored upgrades it gates. Require pending===0 on two
   // consecutive observations (the mirror consumes a fresh transport frame between polls); the
@@ -9585,18 +9586,16 @@ export async function waitForOpeningCompositionSettled(state, options = {}) {
         queue: describeAuthoredUpgradeQueue(options.scene),
       };
     }
-    const promises = stillOpen
-      .map((entry) => {
-        const root = openingAssetRoot(entry, state, options.meshes);
-        return root && root.userData && root.userData.authoredUpgradePromise;
-      })
-      .filter((promise) => promise && typeof promise.then === 'function');
-    if (promises.length) {
-      await Promise.race([
-        Promise.allSettled(promises),
-        Promise.resolve().then(() => yieldToMain()),
-      ]);
+    for (const entry of stillOpen) {
+      const root = openingAssetRoot(entry, state, options.meshes);
+      const promise = root?.userData?.authoredUpgradePromise;
+      if (!promise || typeof promise.then !== 'function' || observedUpgrades.has(promise)) continue;
+      observedUpgrades.add(promise);
+      // A published completion can be a derived promise. Observe rejection without
+      // holding the poll for it or installing another listener on each loading frame.
+      Promise.resolve(promise).catch(() => {});
     }
+    // Only the next loading turn can recheck the published readiness snapshot.
     await yieldToMain();
   }
   const readiness = authoredCriticalVisualReadiness(state);

@@ -44,6 +44,7 @@ function fixture({ status = 'authored', supersede = false, overrides = {} } = {}
     renderer: {}, scene: {}, meshes: new Map(), sectorId: 'test',
     recordOpeningCookStep() {}, console: { info() {}, warn() {} },
     resumed: true, upgrades: {}, pending: {}, cook: {}, leftover: {},
+    runFlightReservePromise: Promise.resolve(),
   };
   // Renderer methods access their captured state through this.
   Object.assign(values, {
@@ -69,6 +70,38 @@ test('a completed opening gets both final observations after the broad cook allo
   assert.equal(f.observations.length, 2, 'a slow frame cannot replace the second fresh observation');
   assert.equal(f.yields, 1);
   assert.equal(f.state.render.sessionLiveSectorCookedId, 'test');
+});
+
+test('pending opening composition observes each upgrade once and yields once per poll', async () => {
+  const { state } = fixture({ status: 'loading' });
+  const boundary = state.entities.get(state.playerId).mesh;
+  const upgrade = deferred();
+  let polls = 0;
+  let subscriptions = 0;
+  const yieldedAfter = [];
+  boundary.userData.authoredUpgradePromise = {
+    then(resolve, reject) {
+      subscriptions++;
+      return upgrade.promise.then(resolve, reject);
+    },
+  };
+
+  const result = await waitForOpeningCompositionSettled(state, {
+    pump() {},
+    request() { polls++; return { requested: 0, ids: [] }; },
+    async yieldToMain() {
+      yieldedAfter.push(polls);
+      if (polls === 2) {
+        boundary.userData.authoredAssetState = 'authored';
+        upgrade.resolve();
+      }
+    },
+  });
+
+  assert.equal(result.settled, true);
+  assert.equal(polls, 4, 'two pending polls are followed by two fresh complete observations');
+  assert.deepEqual(yieldedAfter, [1, 2, 3]);
+  assert.equal(subscriptions, 1);
 });
 
 test('a missing boundary remains refused instead of turning a larger final window into admission', async () => {
@@ -153,6 +186,7 @@ function queuedPublicationFixture() {
     waitForOpeningCompositionSettled, yieldAndFlushLiveSectorGpu: () => delay(2),
     renderer, scene, sectorId: 'test', recordOpeningCookStep() {},
     console: { info() {}, warn() {} }, resumed: true, upgrades: {}, pending: {}, cook: {}, leftover: {},
+    runFlightReservePromise: Promise.resolve(),
     survivalRunHoldsArena: () => false, openingGateBudgetMs: () => 1000,
     releaseOpeningGraphPublication, ownsFirstPictureBarrier: true,
     prepareStartupGpuResidency: async () => { events.push(['residency', boundary.userData.hull.uuid]); return { skipped: false }; },
