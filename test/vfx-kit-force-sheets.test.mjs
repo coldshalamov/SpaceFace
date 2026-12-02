@@ -213,6 +213,15 @@ test('transients submit only live slots and keep exact ring order after holes, w
   assert.deepEqual(visibleX(), [140, 130]);
   sheets.update(0.5);
   assert.deepEqual(visibleX(), [140, 130], 'reprojection of resident data and the ring agrees');
+  emit(120, 0.5, 0.8);
+  emit(130, 0.5, 0.8);
+  sheets.update(0.5);
+  batch.attrs.forEach(attr => attr.clearUpdateRanges());
+  const colorVersion = batch.attrs[3].version;
+  emit(150, 0.5, 0.8);
+  sheets.update(0.5);
+  assert.equal(batch.attrs[3].version, colorVersion, 'changing position does not upload unchanged color');
+  assert.deepEqual(batch.attrs[0].updateRanges, [{ start: 0, count: 1 }]);
   sheets.update(2);
   assert.equal(batch.mesh.visible, false);
   sheets.dispose();

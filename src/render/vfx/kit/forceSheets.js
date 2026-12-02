@@ -644,6 +644,8 @@ export class ForceSheetField {
     this.time = 0;
     this.transientDirty = false;
     this.nextTransientChange = Infinity;
+    this.transientDirtyStarts = new Int32Array(NAMES.length);
+    this.transientDirtyEnds = new Int32Array(NAMES.length);
     this.emitted = 0;
     this.endTimes = new Float32Array(this.transientCapacity);
     this._budgetActive = false;
@@ -757,13 +759,13 @@ export class ForceSheetField {
     const batch = this.transient;
     let count = 0;
     let next = Infinity;
-    let dirtyLo = Infinity;
-    let dirtyHi = 0;
+    const starts = this.transientDirtyStarts.fill(this.transientCapacity * STRIDE);
+    const ends = this.transientDirtyEnds.fill(0);
     for (let slot = 0; slot < this.highWater; slot++) {
       const input = (this.transientBase + slot) * STRIDE;
       const birth = this.arrays[0][input + 3];
       const end = this.endTimes[slot];
-      if (end <= time || this.arrays[1][input + 3] <= 0) continue;
+      if (!(end > time && this.arrays[1][input + 3] > 0) || !Number.isFinite(birth)) continue;
       if (birth > time) {
         next = Math.min(next, birth);
         continue;
@@ -774,15 +776,16 @@ export class ForceSheetField {
         const from = this.arrays[a];
         const to = batch.arrays[a];
         for (let c = 0; c < STRIDE; c++) {
-          if (to[output + c] === from[input + c]) continue;
-          to[output + c] = from[input + c];
-          dirtyLo = Math.min(dirtyLo, output);
-          dirtyHi = output + STRIDE;
+          const offset = output + c;
+          if (to[offset] === from[input + c]) continue;
+          to[offset] = from[input + c];
+          starts[a] = Math.min(starts[a], offset);
+          ends[a] = offset + 1;
         }
       }
     }
-    if (dirtyHi > dirtyLo) {
-      for (const attr of batch.attrs) addSheetUpdate(attr, dirtyLo, dirtyHi - dirtyLo);
+    for (let a = 0; a < batch.attrs.length; a++) {
+      if (ends[a] > starts[a]) addSheetUpdate(batch.attrs[a], starts[a], ends[a] - starts[a]);
     }
     setSheetCount(batch, count);
     this.transientDirty = false;
