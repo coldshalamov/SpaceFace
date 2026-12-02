@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node scripts/fleet/game-lock.mjs run -- node scripts/probe-browser-combat-packets.mjs [--transfer | --local-fallback] [--recover [--replace-canvas]] [--line] [--headless | --headless-hardware]
+// node scripts/fleet/game-lock.mjs run -- node scripts/probe-browser-combat-packets.mjs [--transfer | --local-fallback] [--recover [--replace-canvas] | --fire-latency] [--line] [--headless | --headless-hardware]
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startBenchServer } from './lib/benchServer.mjs';
@@ -12,14 +12,17 @@ const localFallback = process.argv.includes('--local-fallback');
 const recover = process.argv.includes('--recover');
 const replaceCanvas = process.argv.includes('--replace-canvas');
 const line = process.argv.includes('--line');
+const fireLatency = process.argv.includes('--fire-latency');
 const headlessHardware = process.argv.includes('--headless-hardware');
 const headless = headlessHardware || process.argv.includes('--headless');
 if (transfer && localFallback) throw new Error('Choose either transferable worker or local fallback');
 if (replaceCanvas && !recover) throw new Error('--replace-canvas requires --recover');
+if (fireLatency && (line || recover)) throw new Error('--fire-latency measures one pulse without the Line or recovery routes');
 const transport = localFallback ? 'local' : transfer ? 'transfer' : 'shared';
 const stamp = process.argv.find((arg) => /^--stamp=[\w-]+$/.test(arg))?.slice(8);
-const out = join('.devshots', 'runtime-combat-packets', stamp ? `${transport}-${stamp}` : transport);
-const report = { transport, headless, headlessHardware, replaceCanvas, errors: [], laneWarnings: [], steps: [] };
+const out = join('.devshots', 'runtime-combat-packets',
+  stamp ? `${transport}-${stamp}` : fireLatency ? `${transport}-fire-latency` : transport);
+const report = { transport, headless, headlessHardware, replaceCanvas, fireLatency, errors: [], laneWarnings: [], steps: [] };
 let server;
 let browser;
 const protocol = (label, operation, timeout = 10_000) => withPlaywrightDeadline(
@@ -151,6 +154,27 @@ try {
   }));
   report.before = await observe();
   step('usable projectile feed', report.before.packets.mode === transport, report.before.packets.mode);
+  if (fireLatency) await exerciseFireLatency(page);
+  else await exercisePacketRoute(page, observe);
+} catch (error) {
+  step(report.stage ?? 'probe', false, error.message);
+} finally {
+  let cleanupFailed = false;
+  try { await protocol('browser teardown', () => browser?.close(), 5000); }
+  catch (error) { cleanupFailed = true; step('browser teardown', false, error.message); }
+  try { await protocol('server teardown', () => server?.close(), 5000); }
+  catch (error) { cleanupFailed = true; step('server teardown', false, error.message); }
+  report.ok = report.steps.length > 0 && report.steps.every((entry) => entry.ok) && report.errors.length === 0;
+  try {
+    await writeFile(join(out, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
+  } finally {
+    // Return ownership to game-lock if Chromium leaves handles or children alive.
+    if (cleanupFailed) process.exit(1);
+  }
+  if (!report.ok) process.exitCode = 1;
+}
+
+async function exercisePacketRoute(page, observe) {
   if (line) await exerciseLine(page);
 
   await page.evaluate(() => {
@@ -479,22 +503,175 @@ try {
       && pictures.every(({ flight }) => flight.mode === 'flight' && flight.timeScale > 0 && !flight.screens?.length),
     JSON.stringify({ covers, duringCapture: report.recoveredPictureCovers, flight: pictures.map(picture => picture.flight) }));
   }
-} catch (error) {
-  step(report.stage ?? 'probe', false, error.message);
-} finally {
-  let cleanupFailed = false;
-  try { await protocol('browser teardown', () => browser?.close(), 5000); }
-  catch (error) { cleanupFailed = true; step('browser teardown', false, error.message); }
-  try { await protocol('server teardown', () => server?.close(), 5000); }
-  catch (error) { cleanupFailed = true; step('server teardown', false, error.message); }
-  report.ok = report.steps.length > 0 && report.steps.every((entry) => entry.ok) && report.errors.length === 0;
+}
+
+async function exerciseFireLatency(page) {
+  report.stage = 'isolated fire latency';
+  // The existing ordinary combat arm aims here. Keep the cursor stationary through the pulse.
+  await page.mouse.move(710, 282);
+  await page.evaluate(() => {
+    const sf = window.SF;
+    const { state, bus, registry } = sf;
+    const render = state.render;
+    const world = registry.get('render');
+    const bolts = registry.get('vfx')?._weaponPresenter?.bolts;
+    const mesh = bolts?.mesh;
+    const canvas = render.renderer?.domElement;
+    const bloomTarget = world?.bloom?.contextLossResources?.()[0];
+    if (!mesh || typeof bolts._presentedBodyIndex !== 'function' || typeof world?._renderPostRoute !== 'function'
+      || !canvas || document.elementFromPoint(710, 282) !== canvas || window.__SF_WORLD_DRAW_WITNESS__) {
+      throw new Error('The ordinary window color draw or a clear canvas pointer target is unavailable');
+    }
+
+    const playerId = state.playerId;
+    const admission = render.admissionRunGeneration;
+    const graphics = render.presentedContextGeneration;
+    const actor = () => render.combatActors?.entities.get(playerId);
+    const generation = actor()?.occupantGeneration;
+    if (!Number.isSafeInteger(generation)) throw new Error('No committed shooter life');
+    const playerShots = () => (state.weaponVfxProjectiles || []).filter(shot => shot.ownerId === playerId);
+    const fires = [];
+    let press = null, sample = null, failure = null, activeColor = null, pending = null, calls = null;
+    const onPress = event => {
+      if (!event.isTrusted || event.button !== 0 || event.target !== canvas) return;
+      if (press || state.input?.fire || state.input?.autoFire || playerShots().length) {
+        failure = 'Fire pulse overlapped other player fire';
+        return;
+      }
+      press = { capturedAt: performance.timeOrigin + event.timeStamp, frame: render.worldSubmittedFrames };
+    };
+    const offFire = bus.on('combat:fire', event => {
+      if (press && event.presentationCommitted === true && event.ownerId === playerId && fires.length < 2) {
+        fires.push({ tick: event.tick, ownerId: event.ownerId, generation: event.ownerGeneration,
+          weapon: event.weaponId, epoch: event.presentationEpoch });
+      }
+    }, { committedPresentation: true });
+
+    const nativePost = world._renderPostRoute;
+    const nativeBefore = mesh.onBeforeRender;
+    const nativeAfter = mesh.onAfterRender;
+    const post = function (route, scene, camera, ...args) {
+      if (!press || sample || failure) return nativePost.call(this, route, scene, camera, ...args);
+      pending = null;
+      const target = route === 'bloom' ? bloomTarget : route === 'renderGraph' ? this._renderGraph?.sceneTarget : null;
+      if (route !== 'straight' && !target) {
+        failure = 'No exact world color target';
+        return nativePost.call(this, route, scene, camera, ...args);
+      }
+      const color = { route, scene, camera, target, shot: null };
+      activeColor = color;
+      try {
+        const drew = nativePost.call(this, route, scene, camera, ...args);
+        if (drew !== false && color.shot) pending = { route, ...color.shot };
+        return drew;
+      } finally {
+        activeColor = null;
+        calls = null;
+      }
+    };
+    const before = function (renderer, scene, camera, geometry, material, group) {
+      nativeBefore.call(this, renderer, scene, camera, geometry, material, group);
+      const color = activeColor;
+      calls = color && renderer === render.renderer && scene === color.scene && camera === color.camera
+        && material === mesh.material && renderer.getRenderTarget() === color.target
+        ? renderer.info.render.calls : null;
+    };
+    const after = function (...args) {
+      const beforeCalls = calls;
+      calls = null;
+      nativeAfter.apply(this, args);
+      if (beforeCalls == null || args[0].info.render.calls <= beforeCalls || !activeColor) return;
+      const shots = playerShots();
+      if (shots.length > 1) { failure = 'More than one player projectile reached the isolated color draw'; return; }
+      const shot = shots[0];
+      if (shot && bolts._presentedBodyIndex(shot) >= 0) {
+        activeColor.shot = { id: shot.id, occupantGeneration: shot.occupantGeneration, epoch: shot.worldEpoch };
+      }
+    };
+    const submitted = sourceRender => {
+      if (!press || sample || failure) return;
+      const shot = pending;
+      pending = null;
+      if (sourceRender !== render || state.render !== render || state.playerId !== playerId
+        || actor()?.occupantGeneration !== generation || render.admissionRunGeneration !== admission
+        || render.presentedContextGeneration !== graphics) {
+        failure = 'Shooter life or render ownership changed after the press';
+        return;
+      }
+      if (!shot) return;
+      if (!Number.isSafeInteger(shot.epoch) || render.combatActors.epoch !== shot.epoch) {
+        failure = 'Shooter and projectile came from different picture epochs';
+        return;
+      }
+      const veil = document.getElementById('boot-overlay');
+      const covered = (veil && getComputedStyle(veil).display !== 'none')
+        || document.getElementById('sf-world-hold') || document.getElementById('sf-focus-pause');
+      if (covered || state.ui?.screenStack?.length || state.mode !== 'flight' || !(state.timeScale > 0)) {
+        failure = 'The first matching world submission was covered';
+        return;
+      }
+      sample = { ...shot, frame: render.worldSubmittedFrames, coverageTick: render.combatActors.coverageTick,
+        shooterId: playerId, shooterGeneration: generation, submittedAt: performance.timeOrigin + performance.now() };
+    };
+
+    world._renderPostRoute = post;
+    mesh.onBeforeRender = before;
+    mesh.onAfterRender = after;
+    window.__SF_WORLD_DRAW_WITNESS__ = submitted;
+    window.addEventListener('mousedown', onPress, true);
+    window.__sfPacketFireLatency = {
+      read() {
+        const diag = sf.simLaneDiag?.(), local = diag ? null : sf.loop.getDiagnostics().simulation;
+        const ledger = diag?.flightActions?.receipts ?? local?.flightActionReceipts;
+        const receipt = press && ledger?.find(r => r.action === 'fire' && r.source === 'mouse'
+          && r.pressed && r.capturedAt === press.capturedAt);
+        const watermark = (diag ?? local)?.combatDrawPackets?.resolvedInputSequence;
+        const shot = fires.length === 1 ? fires[0] : null;
+        const reason = failure || (fires.length > 1 ? 'More than one committed ignition for one pulse' : null)
+          || (receipt?.status === 'rejected' ? receipt.reason || 'Fire edge rejected' : null);
+        return { press, receipt, watermark, fires: fires.slice(), sample, reason,
+          ready: !!reason || !!(receipt && shot && sample && watermark >= receipt.sequence) };
+      },
+      stop() {
+        offFire();
+        window.removeEventListener('mousedown', onPress, true);
+        if (window.__SF_WORLD_DRAW_WITNESS__ === submitted) delete window.__SF_WORLD_DRAW_WITNESS__;
+        if (world._renderPostRoute === post) world._renderPostRoute = nativePost;
+        if (mesh.onBeforeRender === before) mesh.onBeforeRender = nativeBefore;
+        if (mesh.onAfterRender === after) mesh.onAfterRender = nativeAfter;
+        delete window.__sfPacketFireLatency;
+      },
+    };
+  });
+  let held = false;
   try {
-    await writeFile(join(out, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
+    held = true;
+    await page.mouse.down();
+    await page.mouse.up();
+    held = false;
+    await page.waitForFunction(() => window.__sfPacketFireLatency.read().ready,
+      null, { polling: 50, timeout: 12_000 });
   } finally {
-    // Return ownership to game-lock if Chromium leaves handles or children alive.
-    if (cleanupFailed) process.exit(1);
+    if (held) await page.mouse.up().catch(() => {});
+    report.fireLatencyWitness = await page.evaluate(() => {
+      const witness = window.__sfPacketFireLatency;
+      try { return witness.read(); }
+      finally { witness.stop(); }
+    }).catch(() => null);
   }
-  if (!report.ok) process.exitCode = 1;
+  const { press, receipt, fires, sample, reason } = report.fireLatencyWitness || {};
+  const fire = fires?.[0];
+  const exact = !reason && receipt?.status === 'applied' && Number.isSafeInteger(receipt.tick) && fire?.tick === receipt.tick
+    && sample?.frame > press?.frame && sample.coverageTick >= fire.tick
+    && fire.ownerId === sample.shooterId && fire.generation === sample.shooterGeneration
+    && fire.epoch === sample.epoch && Number.isSafeInteger(sample.id) && Number.isSafeInteger(sample.occupantGeneration)
+    && Number.isFinite(sample.submittedAt) && sample.submittedAt >= press.capturedAt;
+  if (exact) {
+    report.fireLatencyWitness.milliseconds = sample.submittedAt - press.capturedAt;
+    report.fireLatencyWitness.basis = 'Trusted browser mousedown to accepted world color submission';
+  }
+  step('one accepted fire edge reaches its exact projectile color submission', exact,
+    exact ? `${report.fireLatencyWitness.milliseconds.toFixed(2)} ms` : reason ?? 'Fire edge, shooter, or submitted projectile did not match');
 }
 
 async function exerciseLine(page) {
