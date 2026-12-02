@@ -72,6 +72,7 @@ its build-map chunk.
 | 3 | [CX-120](design/program/codex/CX-120-enemy-sheets-decided.md) | B/C | # CX-120: Enemy sheets, decided. Size, speed, attacks with exact telegraphs, behaviour and the counter for every kind (implements CX-028) |
 | 3 | [CX-121](design/program/codex/CX-121-interface-states-decided.md) | I | # CX-121: Interface states, decided. Every control's look in every state, plus each show-route screen's primary action (implements CX-055) |
 | 3 | [CX-131](design/program/codex/CX-131-title-scene-decided.md) | H/I | # CX-131: The title scene, decided. Camera, staging, light and the tug loop, in numbers (implements CX-054) |
+| 3 | [CX-137](design/program/codex/CX-137-the-numbers-sheet.md) | B/F | # CX-137: The numbers sheet. Starting values for every tunable the plans named without a number (CX-103 tunes within ±20%) |
 | 4 | [CX-016](design/program/codex/CX-016-towable-hazards-totems.md) | B | # CX-016: Towable hazards. Latch an Arc Coil, a gravity totem or a brazier and drag it into the fight |
 | 4 | [CX-017](design/program/codex/CX-017-statuses-as-physics.md) | B | # CX-017: Statuses that matter. Fire spreads, cryo slows mass, shock arcs, and each meets the room |
 | 4 | [CX-022](design/program/codex/CX-022-destination-builds-in-one-run.md) | C/F | # CX-022: Every destination build is reachable in one Swarm run, and feels like its sentence |
@@ -116,6 +117,8 @@ its build-map chunk.
 | 4 | [CX-126](design/program/codex/CX-126-line-trial-courses-decided.md) | B/C | # CX-126: The ten Line Trial courses, decided. Name, place, the line through it, and the technique each teaches (implements CX-107) |
 | 4 | [CX-128](design/program/codex/CX-128-rover-minigame-decided.md) | F | # CX-128: The rover minigame, decided. Two minutes, exact blocks, fuel and depth (implements CX-032) |
 | 4 | [CX-133](design/program/codex/CX-133-map-glyphs-decided.md) | I | # CX-133: Map glyphs, decided. One glyph per thing across the minimap, the chart and the HUD (implements CX-043) |
+| 4 | [CX-135](design/program/codex/CX-135-effects-sheet-decided.md) | H/B | # CX-135: The effects sheet, decided. Size, life, count and colour for every common effect (implements CX-051/018/013) |
+| 4 | [CX-136](design/program/codex/CX-136-arena-layouts-decided.md) | C/H | # CX-136: Arena layouts, decided. Floor, gates, machines, cover and rock spawns for the five arenas (implements CX-026) |
 | 5 | [CX-025](design/program/codex/CX-025-daily-seed-and-run-card.md) | C | # CX-025: A daily seed, a local best board, and a run card people can share |
 | 5 | [CX-033](design/program/codex/CX-033-asteroid-build-puzzle.md) | F | # CX-033: The asteroid build puzzle. Build inside a rock, where what is next to what decides everything |
 | 5 | [CX-034](design/program/codex/CX-034-drones-and-yard-raids.md) | E/F | # CX-034: Drones carry the money, pirates hunt the drones, and your yard gets raided by named Swarm rounds |
