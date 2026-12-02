@@ -203,7 +203,12 @@ async function checkFlight(door, beforeFrame, afterFrame) {
   if (T(wait) < wait) throw new Error('Insufficient time left for the flight observation');
   await page.waitForTimeout(wait);
   const before = await page.evaluate(readFlightState);
-  const first = await capture(beforeFrame, true);
+  const pictureErrors = [];
+  const flightPicture = (name) => capture(name, true).catch((error) => {
+    pictureErrors.push(`${name}: ${String(error.message || error).split('\n')[0]}`);
+    return null;
+  });
+  const first = await flightPicture(beforeFrame);
   await page.mouse.move(routeOnly ? (viewport.width / 2 + 8) : 520, routeOnly ? (viewport.height / 2 + 2) : 290);
   await page.keyboard.down('KeyW');
   let after;
@@ -211,13 +216,14 @@ async function checkFlight(door, beforeFrame, afterFrame) {
   try {
     await page.waitForTimeout(T(1600));
     after = await page.evaluate(readFlightState);
-    second = await capture(afterFrame, true);
+    second = await flightPicture(afterFrame);
   } finally {
     await page.keyboard.up('KeyW').catch(() => {});
   }
-  const image = inspectPlayRouteFrames(first, second);
-  record(`${door}_FLIGHT`, image.nonblank && image.moving,
-    `${image.texturedBefore}/${image.texturedAfter} textured tiles, ${(image.changedFraction * 100).toFixed(1)}% canvas change`);
+  const image = first && second ? inspectPlayRouteFrames(first, second) : null;
+  record(`${door}_FLIGHT`, Boolean(image?.nonblank && image?.moving), image
+    ? `${image.texturedBefore}/${image.texturedAfter} textured tiles, ${(image.changedFraction * 100).toFixed(1)}% canvas change`
+    : pictureErrors.join(' | '));
   if (sourceRoot) {
     const move = before.player && after.player
       ? Math.hypot(after.player.x - before.player.x, after.player.z - before.player.z) : null;
