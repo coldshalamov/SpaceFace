@@ -167,6 +167,7 @@ its build-map chunk.
 | 5 | [CX-159](design/program/codex/CX-159-the-crowd-and-the-house-lights.md) | C/H | # CX-159: The crowd and the house lights. The Pit feels like a show through light in the room, never through HUD |
 | 5 | [CX-160](design/program/codex/CX-160-the-line-in-daily-life.md) | B/D | # CX-160: The Line in daily life. Hitch a ride, rescue the pods, anchor to the world: the hero verb beyond combat |
 | 5 | [CX-166](design/program/codex/CX-166-kilns-wagers.md) | C | # CX-166: Kiln's wagers. Before some rounds, Kiln offers a bet: a self-imposed rule for a bigger payout, accepted with one key |
+| 5 | [CX-175](design/program/codex/CX-175-the-practice-yard.md) | D/B | # CX-175: The practice yard. A sandbox beside Helios where every verb is free to play with, and the shipyard's Try lives |
 | 6 | [CX-062](design/program/codex/CX-062-the-war-front.md) | G | # CX-062: The war is a front line on the map that moves because of what players do |
 | 6 | [CX-075](design/program/codex/CX-075-the-signature-minute.md) | L | # CX-075: The signature minute. One minute of play that is only possible in SpaceFace, captured and shareable |
 | 6 | [CX-079](design/program/codex/CX-079-clips-and-photo-mode.md) | L/I | # CX-079: Clips and a photo mode. The moments players want to share, captured without a hitch |

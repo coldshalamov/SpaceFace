@@ -243,3 +243,6 @@ The voice: **deadpan ledger, loud physics.** The world talks like paperwork, and
 | Door tab | `Endless · the house keeps going` |
 | Run Over title | `Endless round {n}` |
 | Endless round names | `{Twist A name}, {Twist B name}`, using each twist's short name (`Lights Out`, `Rock Rain`, `Hot Potato`, `Mind the Gap`, `Magnet Storm`, `Mirror Pack`, `Crusher Wake`, `Low Gravity`, `Room Pays`, `Convoy`, `Well Tide`, `Totem Drop`, `Swarmlight`) |
+
+## CX-175: the Practice Yard
+Place name: `the Practice Yard`. Records board: `Longest throw · {m} m`, `Longest orbit · {s} s`, `Biggest avalanche · {n} rocks`, `Heaviest tow · {t} t`.
