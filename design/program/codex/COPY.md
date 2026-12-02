@@ -205,3 +205,9 @@ The voice: **deadpan ledger, loud physics.** The world talks like paperwork, and
 | a rival settled | `{rival} · settled` |
 | a wingman's kill | `{wingman} got {target}` |
 | your death (Adventure) | `{you} · insured` |
+
+## CX-160: escape pods (kill-feed lines)
+| Event | Line |
+|---|---|
+| A pod delivered to a lawful station | `{pilot} · rescued` |
+| A pod delivered to a Red Wake port | `{pilot} · sold` |

@@ -165,6 +165,7 @@ its build-map chunk.
 | 5 | [CX-156](design/program/codex/CX-156-adventure-encounters-decided.md) | D/E | # CX-156: Adventure encounters by region, decided. Who you meet, how many, and how dangerous (implements CX-031/062/101 combat content) |
 | 5 | [CX-158](design/program/codex/CX-158-cosmetics-and-swarm-hulls-decided.md) | F | # CX-158: Cosmetics and Swarm hull availability, decided (every unlockable look, and when each hull appears in the Pit) |
 | 5 | [CX-159](design/program/codex/CX-159-the-crowd-and-the-house-lights.md) | C/H | # CX-159: The crowd and the house lights. The Pit feels like a show through light in the room, never through HUD |
+| 5 | [CX-160](design/program/codex/CX-160-the-line-in-daily-life.md) | B/D | # CX-160: The Line in daily life. Hitch a ride, rescue the pods, anchor to the world: the hero verb beyond combat |
 | 6 | [CX-062](design/program/codex/CX-062-the-war-front.md) | G | # CX-062: The war is a front line on the map that moves because of what players do |
 | 6 | [CX-075](design/program/codex/CX-075-the-signature-minute.md) | L | # CX-075: The signature minute. One minute of play that is only possible in SpaceFace, captured and shareable |
 | 6 | [CX-079](design/program/codex/CX-079-clips-and-photo-mode.md) | L/I | # CX-079: Clips and a photo mode. The moments players want to share, captured without a hitch |
