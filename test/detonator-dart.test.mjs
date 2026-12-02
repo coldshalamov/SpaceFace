@@ -27,17 +27,23 @@ import {
   swarmCatalogIssues,
   swarmEligibleEnemyIds,
 } from '../src/data/swarmMode.js';
+import { swarmCastFor } from '../src/data/swarmCourseCast.js';
 import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { combat, makeEnemySpawnSpec } from '../src/systems/combat.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
 import { presentationOrchestrator } from '../src/systems/presentationOrchestrator.js';
 import { lightCookoffEligible } from '../src/combat/lightCookoff.js';
+import { createAttachmentService } from '../src/combat/attachments.js';
+import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { resolveBossSurfaceContact } from '../src/combat/bossSurface.js';
 import { specialistPlanByEnemyId } from '../src/ai/specialistPlans.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { makeEntity, stampOccupantGeneration } from '../src/core/entity.js';
+import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { save } from '../src/save/saveSystem.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { runSession } from '../src/systems/runSession.js';
 import {
@@ -294,15 +300,15 @@ function dart(id, x, z, extras = {}) {
   };
 }
 
-function blastHarness({ dartAlive = true, dartX = 40, wingman = null } = {}) {
+function blastHarness({ dartAlive = true, dartX = 40, wingman = null, sampleSolidContacts } = {}) {
   const player = {
-    id: 1, type: 'ship', alive: true, team: 0,
+    id: 1, occupantGeneration: 1, type: 'ship', alive: true, team: 0,
     mass: 40, radius: 12,
     pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
     hull: 200, hullMax: 200, shield: 0, armorHp: 0,
     data: {},
   };
-  const d = dart(7, dartX, 0, { alive: dartAlive });
+  const d = dart(7, dartX, 0, { alive: dartAlive, occupantGeneration: 7 });
   const entityList = [player, d];
   if (wingman) entityList.push(wingman);
   const events = [];
@@ -328,10 +334,15 @@ function blastHarness({ dartAlive = true, dartX = 40, wingman = null } = {}) {
   const impulses = [];
   const damage = [];
   const system = Object.create(impulseCharges);
-  system.init({
+  const context = {
     state, bus,
     helpers: {
-      combatPhysics: { applyImpulse(req) { impulses.push(req); return true; } },
+      combatPhysics: {
+        applyImpulse(req) { impulses.push(req); return true; },
+        createAttachment() { return 'fixture-line'; },
+        cutAttachment() { return true; },
+        sampleSolidContacts,
+      },
       routeCombatDamage(req) {
         damage.push(req);
         const target = state.entities.get(req.targetId);
@@ -367,9 +378,181 @@ function blastHarness({ dartAlive = true, dartX = 40, wingman = null } = {}) {
       },
     },
     registry: { get() { return null; } },
-  });
-  return { events, impulses, damage, player, dart: d, state, bus, system };
+  };
+  system.init(context);
+  return { events, impulses, damage, player, dart: d, state, bus, system, helpers: context.helpers };
 }
+
+function catchDart(h) {
+  ensureCombatState(h.state);
+  const lines = createAttachmentService({ ...h, catalog: createCombatCatalog() });
+  const result = lines.create({ defId: 'tether_standard', ownerId: h.player.id, targetId: h.dart.id });
+  assert.equal(result.ok, true, result.reason);
+  return () => assert.equal(lines.cut(result.attachment.id, h.player.id, 'tether_cut').ok, true);
+}
+
+function stepDart(h, tick) {
+  h.state.tick = tick;
+  h.state.simTime = tick / 60;
+  h.system.update(1 / 60, h.state);
+}
+
+test('a caught Dart ignores proximity and contacts, then uses the first physical touch after 15 ticks', () => {
+  let samples = 0;
+  const h = blastHarness({ dartX: 30, sampleSolidContacts(id, { out }) {
+    samples++;
+    assert.equal(id, h.dart.id);
+    // No force event is delivered for this low-force physical touch. A row from a previous
+    // tick or a previous life must never be mistaken for the post-release contact.
+    out.push({ tick: 114, sourceLife: 7, sourcePoint: { x: 99, z: 99 } });
+    out.push({ tick: 116, sourceLife: 6, sourcePoint: { x: 99, z: 99 } });
+    if (h.state.tick === 116) out.push({ tick: 116, sourceLife: 7, sourcePoint: { x: 29, z: 1 } });
+    return out;
+  } });
+  const release = catchDart(h);
+  const impact = {
+    backend: 'rapier-dynamic', aId: 1, aGeneration: 1, bId: 7, bGeneration: 7,
+    tick: 83, dp: 1, pos: { x: 29, z: 1 },
+  };
+  h.bus.emit('physics:impact', impact);
+  stepDart(h, 83);
+  stepDart(h, 100);
+  assert.equal(h.dart.alive, true, 'hostile inside the proximity ring cannot fire a held fuse');
+  release();
+  h.bus.emit('physics:impact', { ...impact, tick: 114 });
+  stepDart(h, 114);
+  assert.equal(samples, 0, 'a grace-period contact does not queue a blast');
+  stepDart(h, 115);
+  assert.equal(samples, 1, 'the first armed tick is release + 15');
+  assert.equal(h.dart.alive, true, 'proximity and stale contact facts cannot fire the contact fuse');
+  stepDart(h, 116);
+  stepDart(h, 117);
+  const receipts = h.events.filter((e) => e.name === 'detonator:detonated');
+  assert.equal(receipts.length, 1);
+  assert.equal(receipts[0].payload.trigger, 'line_contact');
+  assert.equal(receipts[0].payload.killerId, h.player.id);
+  assert.deepEqual(receipts[0].payload.pos, { x: 29, z: 1 });
+  assert.equal(h.dart.alive, false);
+});
+
+test('first armed impact survives same-tick collision death and retains the first contact', () => {
+  const h = blastHarness();
+  const release = catchDart(h);
+  release();
+  h.state.tick = 15;
+  const impact = {
+    backend: 'rapier-dynamic', aId: 7, aGeneration: 7, bId: 55, bGeneration: 55,
+    tick: 15, dp: 2, pos: { x: 42, z: 1 },
+  };
+  h.bus.emit('physics:impact', { ...impact, aGeneration: 6, pos: { x: 99, z: 99 } });
+  h.bus.emit('physics:impact', impact);
+  impact.pos.x = 90;
+  h.bus.emit('physics:impact', impact);
+  h.dart.alive = false;
+  h.bus.emit('entity:killed', { id: h.dart.id, killerId: 55 });
+  stepDart(h, 15);
+  const receipts = h.events.filter((e) => e.name === 'detonator:detonated');
+  assert.equal(receipts.length, 1);
+  assert.equal(receipts[0].payload.trigger, 'line_contact');
+  assert.deepEqual(receipts[0].payload.pos, { x: 42, z: 1 });
+});
+
+test('an armed Dart bursts using the real solved contact manifold alone', async () => {
+  const native = await createSg02DynamicBodyOwner({ fixedDt: 1 / 60, quantum: 1e-5, mode: 'rapier-dynamic' });
+  try {
+    const h = blastHarness({ dartX: 800, sampleSolidContacts: native.sampleSolidContacts.bind(native) });
+    const ground = {
+      id: 55, occupantGeneration: 55, type: 'debris', alive: true, collides: true,
+      pos: { x: 835, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 10, mass: 1000,
+      physicsBody: { schemaVersion: 1, radius: 10, mass: 1000, shape: 'ball', dynamic: false, revision: 0 },
+    };
+    Object.assign(h.dart, { collides: true, maxSpeed: 400, rot: 0, vel: { x: 40, z: 0 } });
+    h.dart.physicsBody = { schemaVersion: 1, radius: 10, mass: 20, dynamic: true, ccd: true, revision: 0 };
+    const release = catchDart(h);
+    release();
+    native.syncFromEntities([h.dart, ground]);
+    let contactTick = null;
+    for (let tick = 1; tick <= 60; tick++) {
+      native.step(1 / 60, tick);
+      const contacts = native.sampleSolidContacts(h.dart.id, { targetId: ground.id });
+      if (contacts.length && contactTick == null) contactTick = tick;
+      stepDart(h, tick);
+      if (!h.dart.alive) break;
+    }
+    assert.ok(contactTick >= 15, 'the fixture enters the surface after arming');
+    assert.equal(h.state.tick, contactTick);
+    assert.equal(h.events.find((e) => e.name === 'detonator:detonated')?.payload.trigger, 'line_contact');
+  } finally {
+    native.dispose();
+  }
+});
+
+test('destroying a held or rearming Dart is inert and cannot change the fuse on a recycled id', () => {
+  for (const releaseFirst of [false, true]) {
+    const h = blastHarness();
+    const release = catchDart(h);
+    if (releaseFirst) release();
+    h.dart.alive = false;
+    h.bus.emit('entity:killed', { id: h.dart.id, killerId: h.player.id });
+    stepDart(h, 7);
+    assert.equal(h.events.filter((e) => e.name === 'detonator:detonated').length, 0);
+    const next = dart(h.dart.id, 35, 0, { occupantGeneration: 8 });
+    h.state.entityList[1] = next;
+    h.state.entities.set(next.id, next);
+    stepDart(h, 8);
+    const receipts = h.events.filter((e) => e.name === 'detonator:detonated');
+    assert.equal(receipts.length, 1);
+    assert.equal(receipts[0].payload.trigger, 'proximity');
+  }
+});
+
+test('Adventure continues a saved Dart with the same arming tick and player credit on its new life', () => {
+  for (const savedTick of [105, 117]) {
+    const prior = blastHarness({ dartX: 30 });
+    prior.dart.flags = { persistent: true };
+    const release = catchDart(prior);
+    stepDart(prior, 100);
+    release();
+    stepDart(prior, savedTick);
+    const snapshot = JSON.parse(JSON.stringify(save._serializeEntities.call({ state: prior.state })));
+
+    // The old numeric id is occupied on load. The fuse belongs to the restored hull's data.
+    const h = blastHarness({ dartX: 900 });
+    h.state.nextOccupantGeneration = 71;
+    const remap = new Map();
+    const restore = { state: h.state, helpers: { spawnEntity(spec) {
+      const entity = makeEntity(spec);
+      entity.id = 8;
+      stampOccupantGeneration(h.state, entity);
+      h.state.entities.set(entity.id, entity);
+      h.state.entityList.push(entity);
+      return entity;
+    } } };
+    save._restoreSimClock.call(restore, { entities: snapshot });
+    save._spawnPersistentEntities.call(restore, snapshot.persistent, remap);
+    const restored = h.state.entities.get(remap.get(String(prior.dart.id)));
+    h.bus.emit('save:loaded', {});
+    assert.equal(h.state.tick, savedTick);
+    assert.notEqual(restored.occupantGeneration, prior.dart.occupantGeneration);
+
+    const armedTick = Math.max(savedTick + 1, 115);
+    const contact = {
+      backend: 'rapier-dynamic', aId: restored.id, aGeneration: restored.occupantGeneration,
+      bId: h.player.id, bGeneration: h.player.occupantGeneration, dp: 1, pos: { x: 27, z: 2 },
+    };
+    if (savedTick < 115) h.bus.emit('physics:impact', { ...contact, tick: 114 });
+    stepDart(h, armedTick - 1);
+    assert.equal(restored.alive, true, 'restore preserves grace and disables proximity');
+    h.bus.emit('physics:impact', { ...contact, tick: armedTick });
+    stepDart(h, armedTick);
+    const receipt = h.events.find((e) => e.name === 'detonator:detonated');
+    assert.equal(receipt?.payload.entityId, restored.id);
+    assert.equal(receipt.payload.trigger, 'line_contact');
+    assert.equal(receipt.payload.killerId, h.player.id);
+    assert.equal(receipt.payload.tick, armedTick);
+    assert.equal(h.dart.alive, true);
+  }
+});
 
 test('proximity: a dart that reaches a hostile pops itself through the shared blast', () => {
   const h = blastHarness({ dartX: 30 });
@@ -617,13 +800,18 @@ test('wave 2 of the default authored route fields the dart in its rear pressure 
   assert.ok(plan.packages.some((p) => p.enemyId === 'detonator_dart'), 'the planner carries the package');
 });
 
-test('the swarm roster carries the dart from wave 5, and every swarm-named id resolves', () => {
+test('the authored course introduces the Dart in round 3 before its round 5 roster unlock', () => {
   const row = SWARM_ROSTER.find((entry) => entry.enemyId === 'detonator_dart');
   assert.ok(row, 'the endless ruleset must field the dart');
   assert.equal(row.role, 'pressure');
-  assert.equal(row.fromWave, 5, 'one newcomer per wave — wave 5 was the free slot');
-  assert.ok(!swarmEligibleEnemyIds(4).has('detonator_dart'), 'not yet legal at wave 4');
-  assert.ok(swarmEligibleEnemyIds(5).has('detonator_dart'), 'legal from its unlock wave');
+  assert.equal(row.fromWave, 5, 'the weighted survival roster unlocks at round 5');
+  assert.ok(!swarmEligibleEnemyIds(2).has('detonator_dart'));
+  const debut = swarmCastFor(3).packages[0];
+  assert.equal(debut.enemyId, 'detonator_dart');
+  assert.equal(debut.count, 1);
+  assert.equal(debut.debut, true);
+  assert.equal(debut.formation, 'solo');
+  for (const wave of [3, 4, 5]) assert.ok(swarmEligibleEnemyIds(wave).has('detonator_dart'));
   // Wave-5 newcomer bias is 2.5x; a roll at the top of the wheel lands the dart.
   const dart = pickSwarmArchetype(5, 0.99);
   assert.equal(dart.enemyId, 'detonator_dart', 'the unlock wave actually fields it, not just lists it');

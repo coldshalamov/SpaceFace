@@ -16,6 +16,7 @@ import { isCeresWorkfleetPlace, ceresWorkfleetPlaceFile } from './ceresWorkfleet
 import { CERES_SHIPBREAK_FILES, isCeresShipbreakSection } from './ceresShipbreakVisuals.js';
 import { LAST_SHIFT, lastShiftBodyKey } from '../data/lastShift.js';
 import { worldPhase } from './worldFrame.js';
+import { resolveTetherCableView } from './masslinePresentation.js';
 // Builds Three.js meshes for entities from primitives, deterministic procedural maps, and visual
 // libraries that were fully decoded before flight admission. Contract: createVisualFactory() ->
 // { build(entity) }
@@ -2131,6 +2132,19 @@ function buildDetonatorDart(ctx) {
   // The lit fuse lamp above the warhead: the one light on this hull that means "running".
   const fuse = lampFixture('#ff5030', R * 0.04, 1.1);
   fuse.position.set(0, 0.4 * R, 0.22 * R); g.add(fuse);
+  const lens = fuse.children[1];
+  lens.name = 'Detonator Dart fuse';
+  lens.material = lens.material.clone();
+  let held = false;
+  ctx.updateFuseLamp = (entity, _time, _a11y, state) => {
+    const player = state?.player;
+    const { tether } = resolveTetherCableView(player?.tether, player?.remoteMassline, state?.render?.combatLine);
+    const connected = tether?.active === true && tether.targetId === entity.id
+      && (tether.targetGeneration ?? null) === (entity.occupantGeneration ?? null);
+    if (connected === held) return;
+    held = connected;
+    lens.material.emissive.setHex(held ? 0x39d0ff : 0xff5030);
+  };
 }
 
 const ENEMY_FAMILY_BUILDERS = {
@@ -2363,6 +2377,7 @@ function buildShipMesh(e, pal, chromeMaterials) {
     };
   }
   outer.userData.kind = 'ship';
+  if (ctx.updateFuseLamp) outer.userData.updateAuthoredMotion = ctx.updateFuseLamp;
 
   // GR-5: persistent 3D shield bubble. Shared via shipKit so authored compositions use the same
   // geometry/material contract; per-instance material carries its own flash state.

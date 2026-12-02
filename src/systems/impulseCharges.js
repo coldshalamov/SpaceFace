@@ -35,6 +35,7 @@ import {
   stampAssistChain,
 } from '../combat/impulseKernel.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
+import { occupantGenerationOf } from '../core/entity.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
 import { MODULES } from '../data/modules.js';
@@ -73,6 +74,10 @@ export function ordnanceChargeDebit(stock, request) {
   return have - 1;
 }
 const STICK_TYPES = new Set(['ship', 'drone', 'asteroid']);
+const DETONATOR_LINE_REARM_TICKS = 15; // 0.25 s at the authoritative 60 Hz.
+const DETONATOR_LINE_DEFS = new Set([
+  'tether_standard', 'attachment_massline', 'attachment_twin_bridle', 'attachment_flail_link',
+]);
 
 // A plate sticks to hulls and rocks. The body on your line is often a wreck or a
 // crate, which that list misses, so the live tow is the one extra surface a dart
@@ -237,6 +242,8 @@ export const impulseCharges = {
         // that from inside another system's tick would put a blast in the middle of the physics
         // owner's own contact pass.
         this.bus.on('physics:impact', (p) => this._onPhysicsImpact(p)),
+        this.bus.on('tether:attached', (p) => this._onDetonatorLineAttached(p)),
+        this.bus.on('tether:broken', (p) => this._onDetonatorLineBroken(p)),
         this.bus.on('well:grind', (p) => this._onWellGrind(p)),
         this.bus.on('entity:killed', (p) => {
           this._onPrimedDeath(p);
@@ -288,6 +295,8 @@ export const impulseCharges = {
     this._pendingDeaths = [];
     this._pendingCookoffs = [];
     this._pendingDetonations = [];
+    this._lineDartFuses = new Map();
+    this._lineDartContactScratch = [];
     // Entity-object keyed, not id keyed: core recycles ids into freeIds the same step a body
     // dies, so an id-keyed once-gate would mark the NEXT dart dealt that id as spent forever.
     this._detonatedEnts = new WeakSet();
@@ -382,6 +391,27 @@ export const impulseCharges = {
     const saved = this._pendingRestoredChain;
     this._pendingRestoredChain = null;
     this._resetChainState();
+    for (const attachment of Object.values(this.state?.combat?.attachments?.byId || {})) {
+      if (attachment?.state !== 'active') continue;
+      this._onDetonatorLineAttached({
+        attachmentDefId: attachment.defId, attachmentId: attachment.id,
+        actorId: attachment.ownerId, ownerGeneration: attachment.ownerGeneration,
+        targetId: attachment.targetId, targetGeneration: attachment.targetGeneration,
+      });
+    }
+    // The entity snapshot carries this optional field only for bodies it actually saves. The
+    // restored simulation tick gives the same remaining grace and the new entity gives the life.
+    for (const dart of this.state?.entityList || []) {
+      const release = dart?.data?.detonatorLineRelease;
+      if (!dart?.alive || !dart.data?.detonator || release == null) continue;
+      if (!Number.isSafeInteger(release.armAtTick) || release.armAtTick < 0
+          || release.armAtTick > this.state.tick + DETONATOR_LINE_REARM_TICKS
+          || typeof release.playerReleased !== 'boolean') {
+        delete dart.data.detonatorLineRelease;
+        continue;
+      }
+      this._lineDartFuses.set(dart.id, { ent: dart, attachments: new Set(), impact: null });
+    }
     if (!saved) return;
     this._applyRestoredChain(saved);
   },
@@ -458,6 +488,10 @@ export const impulseCharges = {
    */
   _onPhysicsImpact(payload) {
     if (!payload || payload.aId == null || payload.bId == null) return;
+    if (this._lineDartFuses.size) {
+      this._noteLineDartImpact(payload.aId, payload.aGeneration, payload);
+      this._noteLineDartImpact(payload.bId, payload.bGeneration, payload);
+    }
     const closing = Number.isFinite(payload.preSolveClosingSpeed)
       ? Math.max(0, payload.preSolveClosingSpeed)
       : 0;
@@ -494,12 +528,90 @@ export const impulseCharges = {
 
   _tickChain(state) {
     this._resolveDetonatorDeaths(state);
+    this._resolveLineDartContacts(state);
     this._tickDetonatorFuses(state);
     this._resolveLightCookoffs(state);
     this._resolvePrimedDeaths(state);
     this._expirePrimes(state);
     this._resolveGrinds(state);
     this._resolveSlams(state);
+  },
+
+  _onDetonatorLineAttached(payload) {
+    if (!DETONATOR_LINE_DEFS.has(payload?.attachmentDefId) || payload.attachmentId == null) return;
+    this._attachDetonatorEnd(payload.targetId, payload.targetGeneration, payload.attachmentId);
+    this._attachDetonatorEnd(payload.actorId, payload.ownerGeneration, payload.attachmentId);
+  },
+
+  _attachDetonatorEnd(id, generation, attachmentId) {
+    const ent = this.state.entities.get(id);
+    if (!ent?.alive || !ent.data?.detonator || occupantGenerationOf(ent) !== (generation ?? null)) return;
+    let fuse = this._lineDartFuses.get(id);
+    if (fuse?.ent !== ent) {
+      fuse = { ent, attachments: new Set(), impact: null };
+      this._lineDartFuses.set(id, fuse);
+    }
+    fuse.attachments.add(attachmentId);
+    delete ent.data.detonatorLineRelease;
+    fuse.impact = null;
+  },
+
+  _onDetonatorLineBroken(payload) {
+    if (payload?.attachmentId == null || !this._lineDartFuses.size) return;
+    const playerId = this.state.playerId;
+    const playerReleased = playerId != null && (payload.ownerId === playerId || payload.controllerId === playerId);
+    this._releaseDetonatorEnd(payload.targetId, payload.targetGeneration, payload.attachmentId, playerReleased);
+    this._releaseDetonatorEnd(payload.ownerId, payload.ownerGeneration, payload.attachmentId, playerReleased);
+  },
+
+  _releaseDetonatorEnd(id, generation, attachmentId, playerReleased) {
+    const fuse = this._lineDartFuses.get(id);
+    if (!fuse || occupantGenerationOf(fuse.ent) !== (generation ?? null)
+        || !fuse.attachments.delete(attachmentId) || fuse.attachments.size) return;
+    fuse.ent.data.detonatorLineRelease = {
+      armAtTick: this.state.tick + DETONATOR_LINE_REARM_TICKS,
+      playerReleased,
+    };
+  },
+
+  _noteLineDartImpact(id, generation, payload) {
+    const fuse = this._lineDartFuses.get(id);
+    const release = fuse?.ent.data.detonatorLineRelease;
+    if (!release || !(payload.tick >= release.armAtTick) || !(payload.dp > 0)
+        || (payload.backend === 'rapier-dynamic' && occupantGenerationOf(fuse.ent) !== generation)
+        || (fuse.impact && fuse.impact.tick <= payload.tick)) return;
+    // The impact payload is pooled. Preserve the contact before another pair reuses its record.
+    fuse.impact = { tick: payload.tick, x: payload.pos?.x, z: payload.pos?.z };
+  },
+
+  _resolveLineDartContacts(state) {
+    for (const [id, fuse] of this._lineDartFuses) {
+      const dart = fuse.ent;
+      if (state.entities.get(id) !== dart || this.isDetonatorSpent(dart)
+          || (!dart.alive && !fuse.impact)) {
+        this._lineDartFuses.delete(id);
+        continue;
+      }
+      const release = dart.data.detonatorLineRelease;
+      if (!release || !(state.tick >= release.armAtTick)
+          || (dart.data.runCohort === 'survival' && !swarmPilotHasActed(state))) continue;
+      let point = fuse.impact;
+      if (!point) {
+        // Native force receipts miss low-force touches. The physics owner can read the current
+        // solved manifold for this one armed Dart without changing any global contact threshold.
+        const contacts = this.helpers?.combatPhysics?.sampleSolidContacts?.(id, { out: this._lineDartContactScratch });
+        const contact = contacts?.find((row) => row.tick === state.tick && row.sourceLife === occupantGenerationOf(dart));
+        point = contact?.sourcePoint;
+        this._lineDartContactScratch.length = 0;
+      }
+      if (!point) continue;
+      this._detonatorBlast(state, {
+        id, ent: dart, spec: dart.data.detonator,
+        pos: Number.isFinite(point.x) && Number.isFinite(point.z) ? point : dart.pos,
+      }, 'line_contact', release.playerReleased ? state.playerId : null, dart);
+      delete dart.data.detonatorLineRelease;
+      this._lineDartFuses.delete(id);
+    }
   },
 
   /**
@@ -521,6 +633,8 @@ export const impulseCharges = {
     // was recycled onto a new hull and this is a stale or duplicated receipt, not a death.
     if (victim.alive !== false) return;
     if (this._detonatedEnts.has(victim)) return;
+    // A caught Dart has a contact fuse only. Gunfire and deaths during the arming delay are inert.
+    if (this._lineDartFuses.get(victim.id)?.ent === victim) return;
     if (!this._pendingDetonations) this._pendingDetonations = [];
     if (this._pendingDetonations.length >= 8) return;
     // A duplicated kill receipt for a corpse still awaiting its blast used to queue a second
@@ -557,7 +671,11 @@ export const impulseCharges = {
     // Kill receipts first, same travelling beat as primed deaths: a dart killed inside another
     // dart's blast queues for next tick, so a chain of darts reads as links, not a white frame.
     for (const rec of pending) {
-      if (rec.trigger === 'iron_maw_mouth' && state.entities.get(rec.id) !== rec.ent) continue;
+      if (rec.trigger === 'iron_maw_mouth') {
+        if (state.entities.get(rec.id) !== rec.ent) continue;
+        const fuse = this._lineDartFuses.get(rec.id);
+        if (fuse?.ent === rec.ent && !(state.tick >= rec.ent.data.detonatorLineRelease?.armAtTick)) continue;
+      }
       this._detonatorBlast(state, rec, rec.trigger, rec.killerId, null);
     }
   },
@@ -571,6 +689,8 @@ export const impulseCharges = {
     if (!dart?.alive || !dart.data?.detonator || this.state.entities.get(dart.id) !== dart
         || this.isDetonatorSpent(dart) || !pending || pending.length >= 8
         || pending.some((record) => record.ent === dart)) return false;
+    const fuse = this._lineDartFuses.get(dart.id);
+    if (fuse?.ent === dart && !(this.state.tick >= dart.data.detonatorLineRelease?.armAtTick)) return false;
     pending.push({
       id: dart.id, ent: dart, spec: dart.data.detonator,
       pos: { x: blastPoint.x, z: blastPoint.z }, killerId: playerId, trigger: 'iron_maw_mouth',
@@ -590,6 +710,7 @@ export const impulseCharges = {
       if (!dart || dart.alive === false || !dart.pos) continue;
       const spec = dart.data && dart.data.detonator;
       if (!spec) continue;
+      if (this._lineDartFuses.get(dart.id)?.ent === dart) continue;
       // Do not spend the staged fuse while damage admission is waiting on the pilot.
       // The dart keeps moving and the same live fuse resumes after the first act.
       if (dart.data.runCohort === 'survival' && !swarmPilotHasActed(state)) continue;
@@ -659,7 +780,7 @@ export const impulseCharges = {
       if (!assistChain && isPlayerOwnedActor(state, killerId)) {
         assistChain = Object.freeze({
           rootActorId: state.playerId,
-          rootVerb: trigger === 'iron_maw_mouth' ? 'tether_throw' : 'weapon_hit',
+          rootVerb: trigger === 'iron_maw_mouth' || trigger === 'line_contact' ? 'tether_throw' : 'weapon_hit',
           startedAt: now,
           startedTick: state.tick | 0,
           hasSimTime: Number.isFinite(state.simTime),
@@ -674,7 +795,7 @@ export const impulseCharges = {
     // combat:damage that completes the cycle into aftermath, so the action cue must already be
     // queued or the four-beat order inverts. Death-triggered blasts already committed when the
     // kill was queued — the cycle is gone by blast time.
-    if (trigger === 'proximity' && ent && ent.data && ent.data.ai
+    if ((trigger === 'proximity' || trigger === 'line_contact') && ent && ent.data && ent.data.ai
       && ent.data.ai.combatDoctrineId === 'detonator_run') {
       this._emitDetonatorCommit(rec.id, pos, trigger);
     }

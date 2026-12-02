@@ -123,6 +123,25 @@ function assertFactoryRoles(root, label) {
 
 test.afterEach(() => invalidateVisualFactoryCaches());
 
+test('only the Dart held by the presented Line changes its fuse lamp to cyan', () => {
+  const factory = createVisualFactory();
+  const dart = { id: 23, occupantGeneration: 17, type: 'ship', radius: 8,
+    data: { silhouette: 'detonator_dart' } };
+  const peer = { ...dart, id: 24, occupantGeneration: 18 };
+  const body = factory.build(dart);
+  const colorOf = root => root.getObjectByName('Detonator Dart fuse').material.emissive.getHex();
+  const otherBody = factory.build(peer);
+  const tether = { active: true, targetId: peer.id, targetGeneration: peer.occupantGeneration };
+  const committed = { active: true, targetId: dart.id, targetGeneration: dart.occupantGeneration };
+  const state = { player: { tether }, render: { combatLine: { managed: true, tether: committed } } };
+  body.userData.updateAuthoredMotion(dart, 0, {}, state);
+  assert.equal(colorOf(body), 0x39d0ff);
+  assert.equal(colorOf(otherBody), 0xff5030);
+  committed.targetGeneration++;
+  body.userData.updateAuthoredMotion(dart, 1, {}, state);
+  assert.equal(colorOf(body), 0xff5030);
+});
+
 test('factory ship and rock materials join an existing shader family', () => {
   const factory = createVisualFactory();
   const ship = factory.build({
