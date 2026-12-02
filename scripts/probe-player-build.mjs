@@ -182,6 +182,15 @@ async function capture(name, canvasOnly = false) {
   return output;
 }
 
+async function captureScreen(name) {
+  try { return await capture(name); }
+  catch (error) {
+    if (!flightCadence) throw error;
+    record('SCREEN_CAPTURE', false, `${name}: ${String(error?.message || error).split('\n')[0]}`);
+    return null;
+  }
+}
+
 function readFlightState() {
   const meter = document.querySelector('#hud [role="meter"][aria-label="Speed"]');
   const reading = meter?.getAttribute('aria-valuenow');
@@ -451,9 +460,12 @@ try {
   }
   await title.waitFor({ timeout: T(90000) });
   record('TITLE', true, 'main menu visible');
-  await capture('01-title.png');
+  const titleImage = await captureScreen('01-title.png');
   if (chromiumHardware) {
-    const gpu = resolutionEvidence.captures['01-title.png']?.gpu;
+    const observed = titleImage ? resolutionEvidence.captures['01-title.png']
+      : await withPlaywrightDeadline(T(2000), () => new Error('Native backend observation did not respond'),
+        () => page.evaluate(readPlayerBuildResolution));
+    const gpu = observed?.gpu;
     if (gpu?.software !== false || !/D3D11|Direct3D11/i.test(gpu.renderer ?? '')) {
       throw new Error(`Native D3D11 was not confirmed: ${gpu?.renderer ?? 'unavailable'}`);
     }
@@ -487,13 +499,13 @@ try {
     });
   } else {
     await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png', beforeSwarmLaunch);
-    await capture('04-swarm-pause.png');
+    await captureScreen('04-swarm-pause.png');
 
     // --- Run over -> Again, the replay door a real player uses after a run ends ---
     stage = 'Swarm retire';
     await retireSwarm();
     record('SWARM_RUN_OVER', true, 'retiring the run reaches the Run over plate with Again');
-    await capture('04b-swarm-run-over.png');
+    await captureScreen('04b-swarm-run-over.png');
     if (!routeOnly) {
       stage = 'Swarm Again';
       const beforeSwarmAgain = await observeBeforeLaunch();
@@ -514,7 +526,7 @@ try {
     await page.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: T(30000) });
     trace('Adventure setup submitted');
     await checkFlight('ADVENTURE', '05-adventure-flight-a.png', '06-adventure-flight-b.png', beforeAdventureLaunch);
-    await capture('07-adventure-pause.png');
+    await captureScreen('07-adventure-pause.png');
   }
 } catch (error) {
   record('PROBE_CRASH', false, `${stage}: ${String(error.message || error)}`);
