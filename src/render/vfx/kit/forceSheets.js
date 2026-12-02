@@ -1,6 +1,6 @@
 // ForceSheetField — pooled instanced 3D force geometry for the five powers (POWERS-LOOK-1).
 //
-// Complements SparkField (particles/debris/dust/embers) with ONE instanced draw call for sculpted,
+// Complements SparkField (particles/debris/dust/embers) with pooled instanced draws for sculpted,
 // non-ring 3D force shapes:
 //   - BOW_WALL      (0): curved open 3D pressure front / Plow bulldozer wall / directional shock crest
 //   - FLANK_CURTAIN (1): silky tapered 3D intake stream / bow emitter horn / aerodynamic plasma wake
@@ -11,10 +11,8 @@
 //   - PLUME_SHEET   (6): wind-ripped deck dust/grit/smoke sheets (speed >= 0) or boiling fireball lobes (speed < 0)
 //
 // Architecture:
-//   - Single instanced buffer split cleanly into a frame-immediate SUSTAINED region (0..sustainedCap-1,
-//     reset every frame via beginSustained/emitSustained for zero-lag, zero-ghost tracking on Plow,
-//     Pin cable, armed Bomb lamp, energised wakes) and a GPU-timed TRANSIENT ring buffer
-//     (transientBase..capacity-1, emitted once on cast/impact). Still ONE draw call total.
+//   - Frame-immediate sheets submit the sustained prefix. A separate compact draw uses only
+//     living entries of the GPU-timed transient ring, in its original slot order.
 //   - Zero Sonic rings: BOW_WALL mathematically clamps half-span <= 1.25 rad (< 143 deg total arc).
 //   - Zero per-frame allocations; partial dirty-range uploads; premultiplied blending carries additive
 //     HDR energy and dark absorption/scorch in the same draw call; precompiled behind the loading veil.
@@ -511,25 +509,25 @@ void main() {
   gl_FragColor = vec4(col, totalAlpha);
 }`;
 
-function sheetGridGeometry() {
+function sheetGridGeometry(uSegments = U_SEGS, vSegments = V_SEGS) {
   const g = new THREE.InstancedBufferGeometry();
-  const cols = U_SEGS + 1;
-  const rows = V_SEGS + 1;
+  const cols = uSegments + 1;
+  const rows = vSegments + 1;
   const pos = new Float32Array(cols * rows * 3);
-  const idx = new Uint16Array(U_SEGS * V_SEGS * 6);
+  const idx = new Uint16Array(uSegments * vSegments * 6);
   let p = 0;
-  for (let iu = 0; iu <= U_SEGS; iu++) {
-    const u = iu / U_SEGS;
-    for (let iv = 0; iv <= V_SEGS; iv++) {
-      const v = (iv / V_SEGS) * 2 - 1;
+  for (let iu = 0; iu <= uSegments; iu++) {
+    const u = iu / uSegments;
+    for (let iv = 0; iv <= vSegments; iv++) {
+      const v = (iv / vSegments) * 2 - 1;
       pos[p++] = u;
       pos[p++] = v;
       pos[p++] = 0;
     }
   }
   let k = 0;
-  for (let iu = 0; iu < U_SEGS; iu++) {
-    for (let iv = 0; iv < V_SEGS; iv++) {
+  for (let iu = 0; iu < uSegments; iu++) {
+    for (let iv = 0; iv < vSegments; iv++) {
       const a = iu * rows + iv;
       const b = a + rows;
       idx[k++] = a; idx[k++] = b; idx[k++] = a + 1;
@@ -539,6 +537,42 @@ function sheetGridGeometry() {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   return g;
+}
+
+function makeSheetBatch(root, material, name, arrays, geometry = sheetGridGeometry()) {
+  const attrs = arrays.map((array, i) => {
+    const attr = new THREE.InstancedBufferAttribute(array, STRIDE).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute(NAMES[i], attr);
+    return attr;
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = name;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 17;
+  mesh.visible = false;
+  geometry.instanceCount = 0;
+  root.add(mesh);
+  return { mesh, geometry, arrays, attrs };
+}
+
+function setSheetCount(batch, count) {
+  batch.geometry.instanceCount = count;
+  batch.mesh.visible = count > 0;
+}
+
+function addSheetUpdate(attr, start, count) {
+  if (count === 0) return;
+  // Keep an earlier update if a frame was prepared and the renderer skipped its draw.
+  const pending = attr.updateRanges[0];
+  const end = pending ? Math.max(start + count, pending.start + pending.count) : start + count;
+  if (pending) start = Math.min(start, pending.start);
+  attr.clearUpdateRanges();
+  attr.addUpdateRange(start, end - start);
+  attr.needsUpdate = true;
+}
+
+function sheetArrays(capacity) {
+  return NAMES.map(() => new Float32Array(capacity * STRIDE));
 }
 
 export function createForceSheetMaterial() {
@@ -585,41 +619,44 @@ export class ForceSheetField {
     this.transientBase = this.sustainedCapacity;
     this.transientCapacity = this.capacity - this.transientBase;
 
-    this.geometry = sheetGridGeometry();
-    this.arrays = [];
-    this.attrs = [];
-    for (const n of NAMES) {
-      const arr = new Float32Array(this.capacity * STRIDE);
-      const attr = new THREE.InstancedBufferAttribute(arr, STRIDE).setUsage(THREE.DynamicDrawUsage);
-      this.geometry.setAttribute(n, attr);
-      this.arrays.push(arr);
-      this.attrs.push(attr);
-    }
+    this.arrays = sheetArrays(this.capacity);
     this.material = createForceSheetMaterial();
-    this.mesh = new THREE.Mesh(this.geometry, this.material);
-    this.mesh.name = name;
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 17;
-    this.mesh.visible = false;
-    this.geometry.instanceCount = 0;
+    this.root = new THREE.Object3D();
+    this.root.name = `${name}_Root`;
+    const sustainedArrays = this.arrays.map(array => array.subarray(0, this.sustainedCapacity * STRIDE));
+    this.sustained = makeSheetBatch(this.root, this.material, name, sustainedArrays);
+    // Sibling draw order preserves the original premultiplied blend order.
+    this.straight = makeSheetBatch(this.root, this.material, `${name}_Straight`, sheetArrays(this.sustainedCapacity),
+      sheetGridGeometry(1, 2));
+    this.trailing = makeSheetBatch(this.root, this.material, `${name}_Trailing`, sheetArrays(this.sustainedCapacity));
+    this.transient = makeSheetBatch(this.root, this.material, `${name}_Transient`, sheetArrays(this.transientCapacity));
+    this.batches = [this.sustained, this.straight, this.trailing, this.transient];
+    this.mesh = this.sustained.mesh;
+    this.geometry = this.sustained.geometry;
+    this.attrs = this.sustained.attrs;
 
     this.sustainedCursor = 0;
     this.prevSustainedCount = 0;
+    this.straightCount = 0;
+    this.trailingCount = 0;
     this.cursor = 0;
     this.highWater = 0;
-    this.liveUntil = -1;
     this.time = 0;
-    this.dirtyLo = -1;
-    this.dirtyHi = -1;
-    this.dirtyWrap = false;
+    this.transientDirty = false;
+    this.nextTransientChange = Infinity;
     this.emitted = 0;
     this.endTimes = new Float32Array(this.transientCapacity);
     this._budgetActive = false;
-    if (scene && typeof scene.add === 'function') scene.add(this.mesh);
+    if (scene && typeof scene.add === 'function') scene.add(this.root);
   }
 
   setBudgetActive(active) {
     this._budgetActive = !!active;
+  }
+
+  get sustainedRemaining() {
+    const cap = this._budgetActive ? Math.min(this.sustainedCapacity, SHEET_SUSTAINED_BUDGET) : this.sustainedCapacity;
+    return Math.max(0, cap - this.sustainedCursor);
   }
 
   setPlayer(x, z, radius) {
@@ -631,11 +668,13 @@ export class ForceSheetField {
   /** Reset frame-immediate sustained slice before running per-frame sustain emitters. */
   beginSustained() {
     this.sustainedCursor = 0;
+    this.straightCount = 0;
+    this.trailingCount = 0;
   }
 
-  _writeSlot(slotIdx, s, lifeOverride) {
+  _writeSlot(arrays, slotIdx, s, lifeOverride) {
     const o = slotIdx * STRIDE;
-    const [A, B, C, D, E, F] = this.arrays;
+    const [A, B, C, D, E, F] = arrays;
     A[o] = s.x0; A[o + 1] = s.y0; A[o + 2] = s.z0; A[o + 3] = s.birth;
     B[o] = s.p1; B[o + 1] = s.p2; B[o + 2] = s.p3; B[o + 3] = lifeOverride;
     C[o] = s.w0; C[o + 1] = s.w1; C[o + 2] = s.height; C[o + 3] = s.bow;
@@ -646,12 +685,22 @@ export class ForceSheetField {
 
   /** Emit a frame-immediate sustained sheet (valid only for this frame — zero lag/ghosting). */
   emitSustained(s) {
-    const cap = this._budgetActive
-      ? Math.min(this.sustainedCapacity, SHEET_SUSTAINED_BUDGET)
-      : this.sustainedCapacity;
-    if (this.sustainedCursor >= cap) return -1;
+    return this._emitSustained(s, false);
+  }
+
+  /** An equal-width cable with zero bow and lift can use the straight ribbon. */
+  emitStraightSustained(s) {
+    const straight = s.kind === SHEET_KIND.TENSION_CABLE && s.w0 === s.w1 && s.height === 0 && s.bow === 0;
+    return this._emitSustained(s, straight);
+  }
+
+  _emitSustained(s, straight) {
+    if (this.sustainedRemaining === 0) return -1;
     const i = this.sustainedCursor++;
-    this._writeSlot(i, s, -1.0);
+    this._writeSlot(this.arrays, i, s, -1.0);
+    // Plow emits one contiguous ribbon run. Preserve ordering if a caller emits another run.
+    if (straight && this.trailingCount === 0) this._writeSlot(this.straight.arrays, this.straightCount++, s, -1.0);
+    else if (this.straightCount > 0) this._writeSlot(this.trailing.arrays, this.trailingCount++, s, -1.0);
     this.emitted++;
     return i;
   }
@@ -666,24 +715,15 @@ export class ForceSheetField {
     this.cursor = (rel + 1) % ringCap;
     if (rel + 1 > this.highWater) this.highWater = rel + 1;
     const slotIdx = this.transientBase + rel;
-    this._writeSlot(slotIdx, s, s.life);
-    if (this.dirtyLo < 0) {
-      this.dirtyLo = rel;
-      this.dirtyHi = rel;
-    } else if (rel < this.dirtyLo) {
-      this.dirtyWrap = true;
-      this.dirtyHi = Math.max(this.dirtyHi, rel);
-    } else {
-      this.dirtyHi = Math.max(this.dirtyHi, rel);
-    }
-    const end = s.birth + s.life;
-    this.endTimes[rel] = end;
-    if (end > this.liveUntil) this.liveUntil = end;
+    this._writeSlot(this.arrays, slotIdx, s, s.life);
+    this.endTimes[rel] = s.birth + s.life;
+    this.transientDirty = true;
     this.emitted++;
     return slotIdx;
   }
 
   update(time, { reducedMotion = false, reducedFlash = false, budgetActive = null } = {}) {
+    const previousTime = this.time;
     this.time = time;
     if (typeof budgetActive === 'boolean') this._budgetActive = budgetActive;
     const u = this.material.uniforms;
@@ -697,54 +737,63 @@ export class ForceSheetField {
         B[i * STRIDE + 3] = 0;
       }
     }
-    const sustDirty = Math.max(this.sustainedCursor, this.prevSustainedCount);
     this.prevSustainedCount = this.sustainedCursor;
+    this._publishSustained(this.sustained, this.sustainedCursor - this.straightCount - this.trailingCount);
+    this._publishSustained(this.straight, this.straightCount);
+    this._publishSustained(this.trailing, this.trailingCount);
+    const sheetTime = Math.fround(time);
+    if (this.transientDirty || sheetTime >= this.nextTransientChange || time < previousTime) {
+      this._publishTransients(sheetTime);
+    }
+    return this.sustainedCursor > 0 || this.transient.geometry.instanceCount > 0;
+  }
 
-    const hasTransDirty = this.dirtyLo >= 0;
-    if (sustDirty > 0 || hasTransDirty) {
-      const transCap = this._budgetActive
-        ? Math.min(this.transientCapacity, Math.max(this.highWater, SHEET_TRANSIENT_BUDGET))
-        : this.transientCapacity;
-      for (const attr of this.attrs) {
-        attr.clearUpdateRanges();
-        if (sustDirty > 0) attr.addUpdateRange(0, sustDirty * STRIDE);
-        if (hasTransDirty) {
-          if (this.dirtyWrap) {
-            attr.addUpdateRange(this.transientBase * STRIDE, transCap * STRIDE);
-          } else {
-            attr.addUpdateRange(
-              (this.transientBase + this.dirtyLo) * STRIDE,
-              (this.dirtyHi - this.dirtyLo + 1) * STRIDE,
-            );
-          }
-        }
-        attr.needsUpdate = true;
+  _publishSustained(batch, count) {
+    for (const attr of batch.attrs) addSheetUpdate(attr, 0, count * STRIDE);
+    setSheetCount(batch, count);
+  }
+
+  _publishTransients(time) {
+    const batch = this.transient;
+    let count = 0;
+    let next = Infinity;
+    let dirtyLo = Infinity;
+    let dirtyHi = 0;
+    for (let slot = 0; slot < this.highWater; slot++) {
+      const input = (this.transientBase + slot) * STRIDE;
+      const birth = this.arrays[0][input + 3];
+      const end = this.endTimes[slot];
+      if (end <= time || this.arrays[1][input + 3] <= 0) continue;
+      if (birth > time) {
+        next = Math.min(next, birth);
+        continue;
       }
-      this.dirtyLo = this.dirtyHi = -1;
-      this.dirtyWrap = false;
+      next = Math.min(next, end);
+      const output = count++ * STRIDE;
+      for (let a = 0; a < batch.arrays.length; a++) {
+        const from = this.arrays[a];
+        const to = batch.arrays[a];
+        for (let c = 0; c < STRIDE; c++) {
+          if (to[output + c] === from[input + c]) continue;
+          to[output + c] = from[input + c];
+          dirtyLo = Math.min(dirtyLo, output);
+          dirtyHi = output + STRIDE;
+        }
+      }
     }
-
-    const liveTrans = time < this.liveUntil;
-    let transDraw = liveTrans ? this.highWater : 0;
-    if (liveTrans) {
-      const cap = this._budgetActive ? Math.min(this.transientCapacity, SHEET_TRANSIENT_BUDGET) : this.transientCapacity;
-      if (transDraw > cap) transDraw = cap;
-      while (transDraw > 0 && this.endTimes[transDraw - 1] <= time) transDraw--;
+    if (dirtyHi > dirtyLo) {
+      for (const attr of batch.attrs) addSheetUpdate(attr, dirtyLo, dirtyHi - dirtyLo);
     }
-
-    const drawCount = transDraw > 0
-      ? (this.transientBase + transDraw)
-      : this.sustainedCursor;
-    this.geometry.instanceCount = drawCount;
-    this.mesh.visible = drawCount > 0;
-    return drawCount > 0;
+    setSheetCount(batch, count);
+    this.transientDirty = false;
+    this.nextTransientChange = next;
   }
 
   /** Floating-origin rebase: shift every active sustained and transient anchor. */
   reproject(dx, dz) {
     if (!dx && !dz) return;
-    const [A, B, , D] = this.arrays;
-    const shiftRange = (start, count) => {
+    const shiftRange = (arrays, start, count) => {
+      const [A, B, , D] = arrays;
       for (let i = start; i < start + count; i++) {
         const o = i * STRIDE;
         A[o] += dx;
@@ -757,40 +806,41 @@ export class ForceSheetField {
       }
     };
     const sCount = Math.max(this.sustainedCursor, this.prevSustainedCount);
-    if (sCount > 0) shiftRange(0, sCount);
-    if (this.highWater > 0) shiftRange(this.transientBase, this.highWater);
-    if (sCount > 0 || this.highWater > 0) {
-      for (const attr of [this.attrs[0], this.attrs[1]]) {
-        attr.clearUpdateRanges();
-        if (sCount > 0) attr.addUpdateRange(0, sCount * STRIDE);
-        if (this.highWater > 0) attr.addUpdateRange(this.transientBase * STRIDE, this.highWater * STRIDE);
-        attr.needsUpdate = true;
-      }
+    shiftRange(this.arrays, 0, sCount);
+    shiftRange(this.arrays, this.transientBase, this.highWater);
+    const rebase = (batch, liveCount) => {
+      const count = Math.max(liveCount, batch.geometry.instanceCount);
+      shiftRange(batch.arrays, 0, count);
+      addSheetUpdate(batch.attrs[0], 0, count * STRIDE);
+      addSheetUpdate(batch.attrs[1], 0, count * STRIDE);
+    };
+    const leadingCount = Math.max(this.sustainedCursor - this.straightCount - this.trailingCount, this.geometry.instanceCount);
+    addSheetUpdate(this.attrs[0], 0, leadingCount * STRIDE);
+    addSheetUpdate(this.attrs[1], 0, leadingCount * STRIDE);
+    rebase(this.straight, this.straightCount);
+    rebase(this.trailing, this.trailingCount);
+    rebase(this.transient, 0);
+    if (this.highWater > 0) {
+      this.transientDirty = true;
     }
   }
 
   clear() {
-    this.sustainedCursor = 0;
+    this.beginSustained();
     this.prevSustainedCount = 0;
     this.cursor = 0;
     this.highWater = 0;
-    this.liveUntil = -1;
-    this.dirtyLo = -1;
-    this.dirtyHi = -1;
-    this.dirtyWrap = false;
+    this.transientDirty = false;
+    this.nextTransientChange = Infinity;
     this.endTimes.fill(0);
     const B = this.arrays[1];
     for (let i = 3; i < B.length; i += STRIDE) B[i] = 0;
-    this.attrs[1].clearUpdateRanges();
-    this.attrs[1].addUpdateRange(0, this.capacity * STRIDE);
-    this.attrs[1].needsUpdate = true;
-    this.geometry.instanceCount = 0;
-    this.mesh.visible = false;
+    for (const batch of this.batches) setSheetCount(batch, 0);
   }
 
   dispose() {
-    this.mesh.removeFromParent();
-    this.geometry.dispose();
+    this.root.removeFromParent();
+    for (const batch of this.batches) batch.geometry.dispose();
     this.material.dispose();
   }
 }

@@ -1,5 +1,5 @@
 // Unit contracts for ForceSheetField & PowerVisuals (POWERS-LOOK-1): pooled non-ring 3D force
-// sheets, sustained zero-lag slice + transient ring buffer in one draw call, premultiplied
+// sheets, independent live sustained and transient instances, premultiplied
 // HDR+absorption blending, origin reprojection, budget capping, three-beat choreography for all
 // five powers, and zero NaN attribute writes.
 import test from 'node:test';
@@ -165,17 +165,72 @@ test('ForceSheetField sustained slice resets cleanly with zero ghosting and resp
   s.birth = 0.12; s.life = 0.25;
   for (let i = 0; i < 150; i++) sheets.emit(s);
   sheets.update(0.20, { budgetActive: true });
-  assert.ok(sheets.geometry.instanceCount <= SHEET_BUDGET_CAPACITY,
-    `submitted instances (${sheets.geometry.instanceCount}) bounded to ${SHEET_BUDGET_CAPACITY}`);
-  assert.equal(sheets.mesh.visible, true);
+  assert.equal(sheets.geometry.instanceCount, 0);
+  assert.equal(sheets.mesh.visible, false);
+  assert.equal(sheets.transient.geometry.instanceCount, SHEET_BUDGET_CAPACITY - SHEET_SUSTAINED_BUDGET);
+  assert.equal(sheets.transient.mesh.visible, true);
 
   sheets.beginSustained();
   sheets.update(0.60, { budgetActive: true });
   assert.equal(sheets.geometry.instanceCount, 0);
   assert.equal(sheets.mesh.visible, false);
+  assert.equal(sheets.transient.mesh.visible, false);
 
   sheets.clear();
   assert.equal(sheets.highWater, 0);
+  sheets.dispose();
+});
+
+test('transients submit only live slots and keep exact ring order after holes, wraps and skipped draws', () => {
+  const sheets = new ForceSheetField(new THREE.Scene(), { capacity: 7, sustainedCapacity: 4 });
+  const s = sheetSpec();
+  const emit = (x, birth, life) => sheets.emit(Object.assign(s, { x0: x, birth, life }));
+  const batch = sheets.transient;
+  const visibleX = () => Array.from({ length: batch.geometry.instanceCount }, (_, i) => batch.arrays[0][i * 4]);
+
+  emit(10, 0.1, 0.9);
+  sheets.update(0.1);
+  assert.equal(sheets.geometry.instanceCount, 0);
+  assert.deepEqual(visibleX(), [10]);
+  assert.equal(batch.geometry.index.count / 3, 384);
+
+  // No draw has cleared the upload range for slot zero yet. The lower row remains pending.
+  emit(20, 0.1, 0.2);
+  emit(30, 0.5, 0.8);
+  sheets.update(0.2);
+  assert.deepEqual(visibleX(), [10, 20]);
+  assert.deepEqual(batch.attrs[0].updateRanges, [{ start: 0, count: 8 }]);
+  const unchangedVersion = batch.attrs[0].version;
+  sheets.update(0.2);
+  assert.equal(batch.attrs[0].version, unchangedVersion, 'pausing the clock does no transient upload work');
+
+  sheets.update(0.5);
+  assert.deepEqual(visibleX(), [10, 30], 'expired interior slot and future births do not submit');
+  emit(40, 0.5, 0.8);
+  sheets.update(0.5);
+  assert.deepEqual(visibleX(), [40, 30], 'wrapping replaces the selected slot and preserves its live neighbor');
+  sheets.reproject(100, 0);
+  assert.deepEqual(visibleX(), [140, 130]);
+  sheets.update(0.5);
+  assert.deepEqual(visibleX(), [140, 130], 'reprojection of resident data and the ring agrees');
+  sheets.update(2);
+  assert.equal(batch.mesh.visible, false);
+  sheets.dispose();
+});
+
+test('switching the sheet budget keeps existing high-slot births until they expire', () => {
+  const sheets = new ForceSheetField(new THREE.Scene());
+  const s = Object.assign(sheetSpec(), { birth: 0.1, life: 0.45 });
+  for (let i = 0; i < 70; i++) sheets.emit(s);
+  sheets.update(0.2, { budgetActive: false });
+  assert.equal(sheets.transient.geometry.instanceCount, 70);
+  sheets.update(0.25, { budgetActive: true });
+  assert.equal(sheets.transient.geometry.instanceCount, 70);
+  assert.ok(sheets.emit(s) - sheets.transientBase < 64, 'new births respect the lower cap');
+  sheets.update(0.6, { budgetActive: true });
+  assert.equal(sheets.transient.geometry.instanceCount, 0);
+  sheets.update(0.7, { budgetActive: false });
+  assert.equal(sheets.transient.mesh.visible, false, 'a budget raise cannot resurrect expired births');
   sheets.dispose();
 });
 
@@ -270,7 +325,7 @@ test('PowerVisuals render Pin receipts, a Bomb lamp and authoritative Plow captu
   // Plow uses the authoritative captured set; free rocks never receive capture arcs.
   sustainPlowPower(fx, workerState, () => 902);
   const afterPlowSust = fx.sheets.sustainedCursor;
-  assert.equal(afterPlowSust, afterChargeSust + 10, 'two prongs plus two four-segment arcs to the held rock');
+  assert.equal(afterPlowSust, afterChargeSust + 11, 'two prongs, two four-segment arcs and the leading wall');
   assert.equal(fx.stats.plowHeldBodies, 1);
 
   fx.sheets.update(fx.time);
@@ -359,11 +414,13 @@ test('power recipes preserve open fronts, authoritative flight timing, and warme
   fxPin.sparks.dispose();
   fxPin.sheets.dispose();
 
-  // Precompile group warms all three kit meshes plus the existing asteroid rim material.
+  // Precompile warms the ordinary kit geometry, including each force-sheet partition.
   const preGroup = createPowerFxPrecompileGroup();
-  const names = preGroup.children.map((m) => m.name);
+  const meshes = [];
+  preGroup.traverse(mesh => { if (mesh.isMesh) meshes.push(mesh); });
+  const names = meshes.map(mesh => mesh.name);
   assert.ok(names.includes('SF_Kit_SparkField') && names.includes('SF_Kit_ShockShell') && names.includes('SF_Kit_ForceSheets'));
-  for (const mesh of preGroup.children) {
+  for (const mesh of meshes) {
     assert.equal(mesh.visible, true, `${mesh.name} visible for precompile`);
     assert.ok((mesh.isInstancedMesh ? mesh.count : mesh.geometry.instanceCount) >= 1, `${mesh.name} has a precompile instance`);
   }

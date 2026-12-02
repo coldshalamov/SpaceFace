@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
 import { SHEET_KIND } from './forceSheets.js';
 import { worldNowFor } from '../../worldFrame.js';
-import { unit, emitSustainedSheet, powerLight } from './powerVisualShared.js';
+import { unit, emitSustainedSheet, emitSustainedStraightCable, powerLight } from './powerVisualShared.js';
 import { markPlowRim, clearPlowRims } from '../../forceLanguage/plowRim.js';
 
 export const PLOW_LOOK = Object.freeze({ color: '#8fd8ff', segments: 4, reseedTicks: 6,
@@ -65,10 +65,9 @@ function arcToBody(fx, body, bx, bz, by, tick, prong) {
   for (let segment = 0; segment < PLOW_LOOK.segments; segment++) {
     const y0 = by + (hitY - by) * segment / PLOW_LOOK.segments;
     const y1 = by + (hitY - by) * (segment + 1) / PLOW_LOOK.segments;
-    emitSustainedSheet(fx, scratchArc[segment * 2], y0, scratchArc[segment * 2 + 1],
+    emitSustainedStraightCable(fx, scratchArc[segment * 2], y0, scratchArc[segment * 2 + 1],
       scratchArc[(segment + 1) * 2], y1, scratchArc[(segment + 1) * 2 + 1],
-      0.68, 0.68, 0, 0, r, g, b, SHEET_KIND.TENSION_CABLE,
-      r, g, b, 0, 0.88, (body.id % 29) / 29, 0, 1);
+      0.68, r, g, b, 0.88, (body.id % 29) / 29);
   }
 }
 
@@ -133,13 +132,26 @@ export function sustainPlowPower(fx, state, hashString) {
     const root = state.render?.meshes?.get(row.body.id);
     if (root) { markPlowRim(root); roots.set(row.body.id, root); }
   }
+  const bowX = x + dx * bow, bowZ = z + dz * bow;
+  const sideX = -dz * sideOffset, sideZ = dx * sideOffset;
+  // The old admission order has the second prong after the first arc run. Keep
+  // that priority at capacity so batching cannot displace an admitted cable.
+  const batchArcs = fx.sheets.sustainedRemaining >= 2 + rows.length * PLOW_LOOK.segments;
   for (let prong = 0; prong < 2; prong++) {
     const side = prong ? 1 : -1;
-    const bx = x + dx * bow - dz * sideOffset * side, bz = z + dz * bow + dx * sideOffset * side;
+    const bx = bowX + sideX * side, bz = bowZ + sideZ * side;
     emitSustainedSheet(fx, bx - dx * 3, y, bz - dz * 3, bx + dx * 3, y, bz + dz * 3,
       1.1, 0.45, 0, 0, arcColor.r * 2, arcColor.g * 2, arcColor.b * 2, SHEET_KIND.TENSION_CABLE,
       arcColor.r * 2, arcColor.g * 2, arcColor.b * 2, 0, 0.9, prong * 0.37, 0, 1);
-    for (const row of rows) arcToBody(fx, row.body, bx, bz, y, tick, prong);
+    if (!batchArcs) for (const row of rows) arcToBody(fx, row.body, bx, bz, y, tick, prong);
+  }
+  // Both prongs and the arcs are additive. Submit one uninterrupted ribbon run before the wall.
+  if (batchArcs) {
+    for (let prong = 0; prong < 2; prong++) {
+      const side = prong ? 1 : -1;
+      const bx = bowX + sideX * side, bz = bowZ + sideZ * side;
+      for (const row of rows) arcToBody(fx, row.body, bx, bz, y, tick, prong);
+    }
   }
   const light = fx._plowLightSpec || (fx._plowLightSpec = { color: PLOW_LOOK.color, intensity: 14 });
   light.x = player.pos.x + dx * bow; light.y = y + 8; light.z = player.pos.z + dz * bow;

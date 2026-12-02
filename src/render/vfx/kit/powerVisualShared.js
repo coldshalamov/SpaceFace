@@ -55,6 +55,14 @@ export function emitSustainedSheet(fx, x0, y0, z0, p1, p2, p3, w0, w1, height, b
   fx.stats.sheets = (fx.stats.sheets || 0) + 1;
 }
 
+export function emitSustainedStraightCable(fx, x0, y0, z0, x1, y1, z1, width,
+  r, g, b, alpha, seed) {
+  const s = fillSheet(fx, x0, y0, z0, fx.time, x1, y1, z1, -1, width, width, 0, 0,
+    r, g, b, SHEET_KIND.TENSION_CABLE, r, g, b, 0, alpha, seed, 0, 1);
+  fx.sheets.emitStraightSustained(s);
+  fx.stats.sheets = (fx.stats.sheets || 0) + 1;
+}
+
 
 /** One named source per power instance. Positions are world coordinates. */
 export function powerLight(fx, key, spec) {

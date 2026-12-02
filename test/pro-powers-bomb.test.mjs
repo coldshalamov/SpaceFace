@@ -35,8 +35,10 @@ test('P7 Bomb builds with existing instanced depth-tested programs and a single 
     assert.equal(node.material.depthTest, true);
     meshes++;
   }); return meshes; } };
-  assert.equal(mockRenderer.compile(f.scene), 3);
-  assert.equal(mockRenderer.compile(createPowerFxPrecompileGroup()), 4);
+  assert.ok(mockRenderer.compile(f.scene) <= 6, 'the ordinary kit has at most six prepared meshes');
+  assert.deepEqual(f.fx.sheets.batches.map(batch => batch.geometry.instanceCount), [1, 0, 0, 0],
+    'the armed charge only submits its sustained sheet');
+  assert.equal(mockRenderer.compile(createPowerFxPrecompileGroup()), 7, 'the kit and asteroid material are prewarmed');
   assert.equal(f.lights.size, 1);
   assert.equal(f.lights.get('bomb:8').color, '#ff5a3c');
   assert.equal(f.lights.get('bomb:8').radius, 40);

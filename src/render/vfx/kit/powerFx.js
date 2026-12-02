@@ -991,12 +991,21 @@ export function createPowerFxPrecompileGroup() {
   group.name = 'SF_Precompile_VfxKit';
   group.add(createPlowRimPrecompileMesh());
   const fx = new PowerFx(group, {});
-  fx.time = 0.05;
+  fx.time = 0.0625;
   fx.warm();
   fx.shove(0, 0, 60, 'precompile', null);
-  fx.sparks.update(0.05);
-  fx.shells.update(0.05);
-  fx.sheets.update(0.05);
+  // Exercise the retained grid on both sides of the linear cable draw, and touch
+  // the real ribbon geometry as well as its shared shader behind the loading veil.
+  const cable = Object.assign(sheetSpec(), {
+    x0: -1, y0: 1, z0: 0, p1: 1, p2: 1, p3: 0, birth: fx.time,
+    w0: 0.2, w1: 0.2, height: 0, bow: 0, kind: SHEET_KIND.TENSION_CABLE,
+  });
+  fx.sheets.emitSustained(cable);
+  fx.sheets.emitStraightSustained(cable);
+  fx.sheets.emitSustained(cable);
+  fx.sparks.update(fx.time);
+  fx.shells.update(fx.time);
+  fx.sheets.update(fx.time);
   fx.sparks.mesh.visible = true;
   fx.shells.mesh.visible = true;
   fx.sheets.mesh.visible = true;

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { PowerFx, createPowerFxPrecompileGroup } from '../src/render/vfx/kit/powerFx.js';
-import { PLOW_LOOK, writePlowArc, writePlowBowMount } from '../src/render/vfx/kit/powerPlow.js';
+import { PLOW_LOOK, sustainPlowPower, writePlowArc, writePlowBowMount } from '../src/render/vfx/kit/powerPlow.js';
+import { sheetSpec } from '../src/render/vfx/kit/forceSheets.js';
 import { applyPowerLight } from '../src/render/vfx/kit/powerVisualShared.js';
 import { installPlowRimMaterial, markPlowRim, PLOW_RIM_STRENGTH } from '../src/render/forceLanguage/plowRim.js';
 import { installIllustratedSurface, ILLUSTRATED_SURFACE_KEY } from '../src/render/illustratedSurface.js';
@@ -25,6 +26,14 @@ function fixture(count) {
   return { scene, lights, distortions, rocks, state, fx, step };
 }
 
+function visibleSheetDraws(root) {
+  const draws = [];
+  root.traverseVisible(mesh => {
+    if (mesh.material?.name === 'SF_Kit_ForceSheets' && mesh.geometry?.instanceCount > 0) draws.push(mesh);
+  });
+  return draws.sort((a, b) => a.renderOrder - b.renderOrder || a.id - b.id);
+}
+
 test('P8: every rock receives two four-segment arcs at both density limits, without GPU or sim writes', () => {
   for (const count of [1, 50]) {
     const f = fixture(count), before = JSON.stringify(f.state.entityList);
@@ -34,6 +43,15 @@ test('P8: every rock receives two four-segment arcs at both density limits, with
     assert.equal(f.fx.stats.plowHeldBodies, count);
     assert.equal(f.fx.stats.plowArcSegments, count * 8);
     assert.equal(f.fx.sheets.sustainedCursor, count * 8 + 3, 'two bow prongs + one open leading edge + 8 arc segments per rock');
+    const draws = visibleSheetDraws(f.scene);
+    assert.deepEqual(draws.map(({ geometry }) => [geometry.instanceCount, geometry.index.count / 3]),
+      [[2, 384], [count * 8, 4], [1, 384]], 'draw the detailed prongs, four-triangle cables, and detailed wall in order');
+    const ribbon = draws[1];
+    assert.equal(ribbon.material, f.fx.sheets.material, 'the ribbon shares the force shader and blend state');
+    assert.deepEqual(Array.from(ribbon.geometry.getAttribute('position').array), [
+      0, -1, 0, 0, 0, 0, 0, 1, 0,
+      1, -1, 0, 1, 0, 0, 1, 1, 0,
+    ], 'keep both UV endpoints and the center interpolation seam');
     assert.equal(f.lights.size, 1);
     assert.equal([...f.lights.values()][0].color.getHex(), 0x8fd8ff);
     assert.equal(JSON.stringify(f.state.entityList), before);
@@ -41,7 +59,29 @@ test('P8: every rock receives two four-segment arcs at both density limits, with
     for (const root of f.state.render.meshes.values()) assert.equal(root.userData.powerPlowRim, .3);
     const distortion = f.distortions.at(-1);
     assert.equal(distortion.mode, 2); assert.ok(distortion.arcSpan < Math.PI); assert.equal(distortion.width, 5.5);
+    f.state.fields.active = [];
+    f.step(2);
+    assert.equal(visibleSheetDraws(f.scene).length, 0, 'releasing Plow clears all frame-immediate sheets');
     f.fx.dispose(); assert.equal(f.lights.size, 0);
+  }
+});
+
+test('P8: saturated sheets preserve the first prong and first cable slot', () => {
+  const f = fixture(1);
+  try {
+    const { sheets } = f.fx;
+    const prefix = sheetSpec();
+    for (let i = 0; i < sheets.sustainedCapacity - 2; i++) sheets.emitSustained(prefix);
+    sustainPlowPower(f.fx, f.state, () => 1);
+    sheets.update(f.fx.time);
+    assert.equal(sheets.sustainedCursor, sheets.sustainedCapacity);
+    const draws = visibleSheetDraws(f.scene);
+    assert.deepEqual(draws.map(({ geometry }) => geometry.instanceCount), [sheets.sustainedCapacity - 1, 1]);
+    const cable = draws[1].geometry.getAttribute('fC');
+    assert.equal(cable.getX(0), Math.fround(0.68));
+    assert.equal(cable.getY(0), cable.getX(0), 'last slot is the first equal-width arc, before the second prong');
+  } finally {
+    f.fx.dispose();
   }
 });
 
@@ -98,7 +138,15 @@ test('P8: actual rock material adds a 30% hot rim without an overlay draw and pr
   assert.equal(shader.uniforms.sfPlowRim.value, .3);
   const group = createPowerFxPrecompileGroup();
   assert.ok(group.children.some(node => node.name === 'SF_Precompile_PlowRim'));
-  for (const child of group.children) { child.geometry?.dispose(); child.material?.dispose(); }
+  assert.deepEqual(visibleSheetDraws(group).map(({ geometry }) => geometry.index.count / 3), [384, 4, 384, 384]);
+  const activeInstancedDraws = [];
+  group.traverseVisible(mesh => {
+    if (mesh.isMesh && mesh.geometry?.isInstancedBufferGeometry && mesh.geometry.instanceCount > 0) activeInstancedDraws.push(mesh);
+  });
+  assert.equal(activeInstancedDraws.length, 6, 'precompile touches sparks, shells, and all four force draws');
+  const materials = new Set();
+  group.traverse(child => { child.geometry?.dispose(); if (child.material) materials.add(child.material); });
+  for (const material of materials) material.dispose();
   root.geometry.dispose(); material.dispose();
 });
 
