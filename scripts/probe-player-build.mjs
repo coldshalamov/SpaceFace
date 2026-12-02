@@ -36,6 +36,7 @@ const { values } = parseArgs({ options: {
   'small-viewport': { type: 'boolean' },
   'swarm-launch-only': { type: 'boolean' },
   'flight-cadence': { type: 'boolean' },
+  'no-live-footage': { type: 'boolean' },
   electron: { type: 'boolean' },
   'chromium-software': { type: 'boolean' },
   help: { type: 'boolean' },
@@ -45,6 +46,7 @@ if (values.help) {
   console.log('  --route-only defaults to 1280x720. Add --small-viewport for a 1024x576 route smoke.');
   console.log('  --route-only --swarm-launch-only records the ordinary Swarm reveal and then exits.');
   console.log('  --route-only --flight-cadence adds source flight intervals to the two-door report.');
+  console.log('  --no-live-footage with --flight-cadence measures the route with the live footage recorder disposed.');
   console.log('  --electron opens the desktop shell with a disposable, inactive profile.');
   console.log('  Windows Electron uses software WebGL unless SPACEFACE_EVIDENCE_HARDWARE_GPU=1.');
   process.exit(0);
@@ -53,6 +55,7 @@ const routeOnly = values['route-only'] === true;
 const smallViewport = values['small-viewport'] === true;
 const swarmLaunchOnly = values['swarm-launch-only'] === true;
 const flightCadence = values['flight-cadence'] === true;
+const noLiveFootage = values['no-live-footage'] === true;
 const viewport = playerBuildViewport({ routeOnly, smallViewport });
 const useElectron = values.electron === true;
 const chromiumSoftware = !useElectron && values['chromium-software'] === true;
@@ -64,6 +67,9 @@ if (swarmLaunchOnly && (!routeOnly || !sourceRoot)) {
 }
 if (flightCadence && (!routeOnly || !sourceRoot || swarmLaunchOnly)) {
   throw new Error('--flight-cadence requires the two-door --route-only smoke on a source checkout');
+}
+if (noLiveFootage && !flightCadence) {
+  throw new Error('--no-live-footage requires --flight-cadence');
 }
 const rootLabel = path.basename(webRoot).replace(/[^\w-]/g, '-') || 'root';
 const label = values.label ?? (swarmLaunchOnly ? `${rootLabel}-swarm-launch`
@@ -142,6 +148,11 @@ const resolutionEvidence = {
 };
 const openingEvidence = sourceRoot ? {} : undefined;
 const flightCadenceEvidence = flightCadence ? {} : undefined;
+const liveFootageAblation = flightCadence ? {
+  requested: noLiveFootage,
+  status: noLiveFootage ? 'pending' : 'not-requested',
+  checks: [],
+} : undefined;
 const consoleErrors = [];
 const pageErrors = [];
 const failedRequests = [];
@@ -214,6 +225,39 @@ async function observeFlightOpening(door, beforeLaunch, captureReveal) {
   }
 }
 
+async function checkLiveFootage(phase, dispose = false) {
+  try {
+    const observation = await withPlaywrightDeadline(T(5000), () => new Error('Live footage recorder did not respond'),
+      () => page.evaluate(async (disposeRecorder) => {
+        const { getFlightFootage } = await import('/src/ui/screens/flightFootageCapture.js');
+        if (typeof getFlightFootage !== 'function' || !window.SF?.state) {
+          throw new Error('Live footage recorder control is unavailable');
+        }
+        const recorder = getFlightFootage();
+        if (disposeRecorder) {
+          if (typeof recorder?.dispose !== 'function') throw new Error('Live footage recorder is unavailable for disposal');
+          // The recorder only offers disposal. This clears its pixel ring and its own mirrored
+          // pose/event metadata, and stops its poller, capture subscriptions, encoder and stream.
+          // The simulation's replay tape and the separate moment and audio recorders stay live.
+          recorder.dispose();
+        }
+        return {
+          recorderInstalled: Boolean(getFlightFootage()),
+          presentedHookInstalled: typeof window.SF.state.render?.flightFootagePresentHook === 'function',
+        };
+      }, dispose));
+    const disabled = !observation.recorderInstalled && !observation.presentedHookInstalled;
+    liveFootageAblation.checks.push({ phase, disabled, ...observation });
+    if (!disabled) throw new Error('Live footage recorder is still active');
+    liveFootageAblation.status = 'disabled';
+    trace(`live footage disabled at ${phase}`);
+  } catch (error) {
+    liveFootageAblation.status = 'unavailable';
+    liveFootageAblation.error = `${phase}: ${String(error.message || error)}`;
+    throw new Error(`--no-live-footage unavailable: ${liveFootageAblation.error}`);
+  }
+}
+
 async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   await observeFlightOpening(door, beforeLaunch);
   const start = await page.evaluate(readFlightState);
@@ -243,6 +287,7 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
     }
   }
   const before = await page.evaluate(readFlightState);
+  if (noLiveFootage) await checkLiveFootage(door);
   const pictureErrors = [];
   const flightPicture = (name) => capture(name, true).catch((error) => {
     pictureErrors.push(`${name}: ${String(error.message || error).split('\n')[0]}`);
@@ -400,6 +445,7 @@ try {
   }));
   if (sourceRoot) record('SOURCE_OBSERVER', hooks.SF === 'object', `window.SF=${hooks.SF}`);
   else record('NO_DEV_HOOKS', Object.values(hooks).every(value => value === 'undefined'), JSON.stringify(hooks));
+  if (noLiveFootage) await checkLiveFootage('title', true);
 
   // --- Swarm door ---
   stage = 'Swarm launch';
@@ -495,7 +541,7 @@ record('NO_CONSOLE_ERRORS', consoleErrors.length === 0 && pageErrors.length === 
 const failed = results.filter((r) => !r.pass);
 writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({
   ok: failed.length === 0, runtime, chromiumSoftware, desktopGraphics, webRoot, sourceRoot,
-  frames, resolutionEvidence, openingEvidence, flightCadenceEvidence, results, failureState,
+  frames, resolutionEvidence, openingEvidence, flightCadenceEvidence, liveFootageAblation, results, failureState,
   scope: swarmLaunchOnly ? 'swarm-launch' : 'player-route',
   consoleErrors, pageErrors, failedRequests, httpErrors, serverLog,
 }, null, 2) + '\n');
