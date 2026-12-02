@@ -199,6 +199,7 @@ test('the ordered authored pool policy counts exact submitted instances in one s
   const at = (x) => new THREE.Matrix4().makeTranslation(x, 0, 0).toArray();
   const zero = new THREE.Matrix4().makeScale(0, 0, 0).toArray();
   assert.deepEqual(census(result.first), [2, 2, 3, 3, 2, 3, 2, 0, 1]);
+  assert.equal(result.first.primaryMaterialReads, 1, 'a newly live retained chunk applies policy once');
   assert.deepEqual(census(result.parked), [2, 2, 3, 3, 2, 2, 1, 1, 1]);
   assert.deepEqual(census(result.stable), census({ stats: result.reference }));
   assert.equal(result.stable.stats.avgPoolOccupancy, 1.5);
@@ -206,13 +207,18 @@ test('the ordered authored pool policy counts exact submitted instances in one s
   assert.equal(result.standaloneCensusSweeps, 2, 'separate topology and final census each traverse the pools');
   assert.equal(result.stable.emptyMaterialReads, 0, 'the settled empty chunk needs no retained policy call');
   assert.equal(result.unretained.emptyMaterialReads, 1, 'the unretained path still applies policy to it');
+  assert.equal(result.unretainedMoving.primaryMaterialReads, 2, 'the unretained path keeps its original policy passes');
   assert.deepEqual(result.stable.bypass, {
     submitted: [], matrices: zero, count: 0, visible: false,
     castShadow: false, receiveShadow: true, frustumCulled: false,
   });
 
   assert.deepEqual(result.moved.primary.matrices, [...at(30), ...at(40)]);
+  assert.equal(result.moved.primaryMaterialReads, 1, 'a finalized moving chunk does not repeat policy');
   assert.equal(result.moved.primary.castShadow, false);
+  assert.equal(result.approached.stats.slotsVisited, 0, 'the player can approach a stationary chunk');
+  assert.equal(result.approached.primaryMaterialReads, 1, 'the ordered pass still applies policy without finalization');
+  assert.equal(result.approached.primary.castShadow, true);
   assert.deepEqual(census(result.released), [2, 2, 2, 2, 2, 1, 1, 1, 0]);
   assert.deepEqual(result.released.primary.submitted, [1]);
   assert.deepEqual(result.released.primary.matrices, [...zero, ...at(40)]);

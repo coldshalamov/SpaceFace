@@ -18591,6 +18591,7 @@ function applyInstanceChunkPolicies(state, context, stats) {
   // can exhaust every chunk's slack at once; deferred chunks re-evaluate next frame.
   options.recomputeBudget = { remaining: 32 };
   const retainedShadow = globalThis.__sfRfx?.retainedChunkShadow !== false;
+  const finalizedChunks = retainedShadow && state.affectedChunks.size > 0 ? state.affectedChunks : null;
   let submittedSlots = 0;
   let visiblePools = 0;
   let shadowChunks = 0;
@@ -18602,9 +18603,9 @@ function applyInstanceChunkPolicies(state, context, stats) {
       const mesh = chunk.mesh;
       if (!mesh) continue;
       options.count = mesh.count;
-      // In this exact state the retained policy's three flag writes are already
-      // satisfied, and it leaves the memo and bounds alone.
-      if (!(retainedShadow && submitted === 0 && options.count === 0
+      // Finalization applied the retained policy with this same player position
+      // and cast radius. Dormant chunks already have the required flags.
+      if (!finalizedChunks?.has(chunk) && !(retainedShadow && submitted === 0 && options.count === 0
         && mesh.visible === false && mesh.castShadow === false && mesh.frustumCulled === false)) {
         applyInstanceChunkSubmitPolicy(chunk, options);
       }
@@ -19487,6 +19488,7 @@ export function runAuthoredInstancePoolCensusProbe() {
   globalThis.__sfRfx = switches;
   const state = sceneState(scene);
   let poolSweeps = 0;
+  let primaryMaterialReads = 0;
   let emptyMaterialReads = 0;
   let frameId = 0;
   const poolValues = state.pools.values.bind(state.pools);
@@ -19494,6 +19496,9 @@ export function runAuthoredInstancePoolCensusProbe() {
     poolSweeps++;
     return poolValues();
   };
+  Object.defineProperty(material, 'transparent', {
+    get() { primaryMaterialReads++; return false; },
+  });
   Object.defineProperty(bypassMaterial, 'transparent', {
     get() { emptyMaterialReads++; return false; },
   });
@@ -19524,16 +19529,17 @@ export function runAuthoredInstancePoolCensusProbe() {
     const a = allocate(2);
     const b = allocate(7);
     const c = allocate(100, true);
-    const sync = (entries, { dirty = true, batches = false, fallback = false } = {}) => {
+    const sync = (entries, { dirty = true, batches = false, fallback = false, playerX = 0 } = {}) => {
       const authored = entries.map(({ owner }) => ({ mesh: owner, visible: true, renderDirty: dirty }));
       const entityFrame = fallback ? null : { frameId: ++frameId, authored };
       poolSweeps = 0;
+      primaryMaterialReads = 0;
       emptyMaterialReads = 0;
       const stats = syncAuthoredInstancePools(scene, {
-        entityFrame, castRadiusSq: 400, castRadius: 20, consolidateOpaqueBatches: batches,
+        entityFrame, playerX, castRadiusSq: 400, castRadius: 20, consolidateOpaqueBatches: batches,
       });
       return {
-        stats: { ...stats }, poolSweeps, emptyMaterialReads,
+        stats: { ...stats }, poolSweeps, primaryMaterialReads, emptyMaterialReads,
         primary: snapshot(a.slot.chunk), bypass: snapshot(c.slot.chunk),
       };
     };
@@ -19548,11 +19554,14 @@ export function runAuthoredInstancePoolCensusProbe() {
     const standaloneCensusSweeps = poolSweeps - beforeCensus;
     switches.retainedChunkShadow = false;
     const unretained = sync([a, b], { dirty: false });
+    b.owner.position.x = 8;
+    const unretainedMoving = sync([a, b]);
     switches.retainedChunkShadow = true;
 
     a.owner.position.x = 30;
     b.owner.position.x = 40;
     const moved = sync([a, b]);
+    const approached = sync([a, b], { dirty: false, playerX: 40 });
     scene.remove(a.owner);
     const released = sync([b]);
     const d = allocate(3);
@@ -19571,8 +19580,8 @@ export function runAuthoredInstancePoolCensusProbe() {
     const retiredDuringSync = sync([b, d, c]);
     const fallback = sync([], { fallback: true });
     return {
-      first, parked, stable, reference, standaloneCensusSweeps, unretained, moved, released, reused,
-      returned, consolidated, restored, retiredDuringSync, fallback,
+      first, parked, stable, reference, standaloneCensusSweeps, unretained, unretainedMoving,
+      moved, approached, released, reused, returned, consolidated, restored, retiredDuringSync, fallback,
     };
   } finally {
     if (previous === undefined) delete globalThis.__sfRfx;
