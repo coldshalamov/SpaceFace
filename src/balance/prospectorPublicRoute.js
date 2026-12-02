@@ -1329,7 +1329,7 @@ export function runProspectorPublicRoute(options = {}) {
     // Slot law: sell when the bag cannot stack the rock ore or is ~85% claimed.
     const held = ctx.state.player.cargo;
     const slotsUsed = Array.isArray(held.slots) ? Math.min(held.slots.length, held.slotCount || 0) : 0;
-    const timeToSell = slotFitFor(ctx.state, oreId) < 1
+    const timeToSell = slotFitFor(ctx.state, rock.oreId) < 1
       || (held.slotCount > 0 && slotsUsed >= Math.ceil(held.slotCount * 0.85))
       || rock.reason === 'hold_full';
     if (!timeToSell) continue;

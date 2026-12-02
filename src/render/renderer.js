@@ -11624,10 +11624,13 @@ export const render = {
     // fatal: on failure those types keep the flat tinted material (rockFamilyLibrary.js resolves null).
     this.rockFamilyLibraryReady = preloadRockFamilyLibrary(renderer);
     // LOOK-05A: triplanar sets for the UV-less authored rock bodies (never fatal; rocks keep their
-    // substance colour). A boot that loses the map race gets one quiet retry after the first picture.
-    this.rockTriplanarLibraryReady = preloadRockTriplanarLibrary(renderer);
-    this.rockTriplanarLibraryReady.then((ok) => {
-      if (ok === false) scheduleRockTriplanarRetry(renderer);
+    // substance colour). Retry a missing family once while the initiating renderer still owns the canvas.
+    const rockMapContext = state.contextRestoreSeq;
+    const rockMapOptions = { isCurrent: () => this.state === state && this.renderer === renderer
+      && state.contextRestoreSeq === rockMapContext && this._contextLost !== true };
+    this.rockTriplanarLibraryReady = preloadRockTriplanarLibrary(renderer, rockMapOptions);
+    this.rockTriplanarLibraryReady.then(() => {
+      if (rockMapOptions.isCurrent()) scheduleRockTriplanarRetry(renderer, 4000, rockMapOptions);
     }).catch(() => {});
     state.render.rockTriplanarLibraryReady = this.rockTriplanarLibraryReady;
     // Alien fauna tissue and Verge-Layer machine nacre decode alongside (never fatal; flat colours on failure).

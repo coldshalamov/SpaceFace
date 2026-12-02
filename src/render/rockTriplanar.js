@@ -37,6 +37,12 @@ export const ROCK_TRIPLANAR_FAMILIES = Object.freeze({
   junk: Object.freeze({ files: null, alias: 'silicate', tile: 28, normal: 1.45, tint: [0.96, 0.82, 0.72], sat: 0.28, contrast: 1.55, rough: 0.86, ao: 1.25, ember: 0, metal: 0.28, frost: 0, floor: 0.055, rim: [0.078, 0.098, 0.170], flat: 0x5a4b40 }),
 });
 
+const baseFamilies = Object.entries(ROCK_TRIPLANAR_FAMILIES).filter(([, family]) => family.files);
+
+function missingFamilies() {
+  return baseFamilies.filter(([name]) => !slots.get(name)?.ready);
+}
+
 /** The maps-off colour for a family: the substance's stone, never the placeholder white. */
 export const ROCK_TRIPLANAR_FLAT = Object.freeze(
   Object.fromEntries(Object.entries(ROCK_TRIPLANAR_FAMILIES).map(([name, spec]) => [name, spec.flat])),
@@ -117,7 +123,7 @@ function configure(texture, color) {
 // One family is two image decodes and two uploads. A transient failure (boot-time GPU pressure,
 // a dropped request) used to reject the whole set and leave every rock on its flat colour for the
 // rest of the session; each family is retried once and published on its own now.
-async function loadFamilySet(name, spec, loadTexture, renderer) {
+async function loadFamilySet(spec, loadTexture, renderer, isCurrent) {
   let lastError = null;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -126,7 +132,7 @@ async function loadFamilySet(name, spec, loadTexture, renderer) {
       // The upload is a warm-up, not a gate: under boot-time GPU pressure it can throw for a
       // texture that is perfectly valid. The first draw uploads it lazily, so a failed warm-up
       // must not darken the family for the session.
-      if (renderer && typeof renderer.initTexture === 'function') {
+      if (renderer && typeof renderer.initTexture === 'function' && (!isCurrent || isCurrent())) {
         try { renderer.initTexture(albedo); } catch { /* uploaded on first draw */ }
         try { renderer.initTexture(normal); } catch { /* uploaded on first draw */ }
       }
@@ -144,11 +150,10 @@ export function preloadRockTriplanarLibrary(renderer, options = {}) {
   if (readyPromise) return readyPromise;
   const loadTexture = typeof options.loadTexture === 'function'
     ? options.loadTexture : (url) => new THREE.TextureLoader().loadAsync(url);
-  const bases = Object.entries(ROCK_TRIPLANAR_FAMILIES).filter(([, f]) => f.files);
-  const pending = bases.filter(([name]) => !slots.get(name)?.ready);
+  const pending = missingFamilies();
   if (pending.length === 0) { ready = true; return Promise.resolve(true); }
   for (const [name] of pending) slotFor(name);
-  readyPromise = Promise.allSettled(pending.map(([name, f]) => loadFamilySet(name, f, loadTexture, renderer)))
+  readyPromise = Promise.allSettled(pending.map(([, family]) => loadFamilySet(family, loadTexture, renderer, options.isCurrent)))
     .then((results) => {
       let anyReady = false;
       results.forEach((result, index) => {
@@ -167,7 +172,7 @@ export function preloadRockTriplanarLibrary(renderer, options = {}) {
         refreshSlotOn(slot);
         anyReady = true;
       });
-      ready = anyReady;
+      ready ||= anyReady;
       readyPromise = null;
       // A later retry can still pick up any family that failed; a total failure leaves the
       // library unready so the next caller re-attempts instead of caching the miss.
@@ -188,10 +193,11 @@ export function setRockTriplanarEnabled(on) {
  * One delayed retry for a boot that lost the map race. Explicit (the renderer calls it) so tests
  * and other hosts never get a surprise timer.
  */
-export function scheduleRockTriplanarRetry(renderer, delayMs = 4000) {
-  if (typeof setTimeout !== 'function') return null;
+export function scheduleRockTriplanarRetry(renderer, delayMs = 4000, options = {}) {
+  if (typeof setTimeout !== 'function' || !missingFamilies().length) return null;
   const timer = setTimeout(() => {
-    preloadRockTriplanarLibrary(renderer).catch(() => {});
+    if (options.isCurrent && !options.isCurrent()) return;
+    preloadRockTriplanarLibrary(renderer, options).catch(() => {});
   }, Math.max(250, Number(delayMs) || 4000));
   if (timer && typeof timer.unref === 'function') timer.unref();
   return timer;

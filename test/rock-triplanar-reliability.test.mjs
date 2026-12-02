@@ -15,6 +15,7 @@ import {
   preloadRockTriplanarLibrary,
   rockTriplanarFamilyState,
   rockTriplanarReady,
+  scheduleRockTriplanarRetry,
   setRockTriplanarEnabled,
 } from '../src/render/rockTriplanar.js';
 
@@ -57,7 +58,7 @@ test('the maps-off branch uses the passed flat colour while the authored colour 
     'an authored stone face keeps its own colour when no flat colour is given');
 });
 
-test('one family that fails does not blank the families that decoded', async () => {
+test('a partial decode failure retries the missing family on the live renderer', async (t) => {
   const warn = console.warn;
   console.warn = () => {};
   try {
@@ -89,5 +90,42 @@ test('one family that fails does not blank the families that decoded', async () 
     setRockTriplanarEnabled(true);
     assert.equal(shaderFor(iron).uniforms.sfTpOn.value, 1);
     assert.equal(shaderFor(ice).uniforms.sfTpOn.value, 0, 'the failed family is not revived by the switch');
+
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const requests = [];
+    const warmed = [];
+    let current = false;
+    let failedRetry = true;
+    const renderer = { initTexture: (texture) => warmed.push(texture) };
+    const options = {
+      isCurrent: () => current,
+      loadTexture: async (url) => {
+        requests.push(url);
+        if (failedRetry) throw new Error('ice map still unavailable');
+        return new THREE.Texture();
+      },
+    };
+    scheduleRockTriplanarRetry(renderer, 4000, options);
+    t.mock.timers.tick(4000);
+    assert.equal(requests.length, 0, 'an obsolete renderer cannot start a retry');
+
+    current = true;
+    scheduleRockTriplanarRetry(renderer, 4000, options);
+    t.mock.timers.tick(4000);
+    await new Promise(setImmediate);
+    assert.equal(rockTriplanarReady(), true, 'a failed retry preserves the loaded library');
+    assert.equal(requests.length, 4);
+    assert.equal(warmed.length, 0);
+
+    failedRetry = false;
+    scheduleRockTriplanarRetry(renderer, 4000, options);
+    t.mock.timers.tick(4000);
+    await new Promise(setImmediate);
+    assert.equal(requests.length, 6);
+    assert.ok(requests.every((url) => url.includes('ice_')));
+    assert.equal(warmed.length, 2);
+    assert.equal(rockTriplanarFamilyState().ice.ready, true);
+    assert.equal(shaderFor(ice).uniforms.sfTpOn.value, 1, 'the existing material receives the recovered ice maps');
+    assert.equal(scheduleRockTriplanarRetry(renderer, 4000, options), null);
   } finally { console.warn = warn; }
 });
