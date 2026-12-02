@@ -571,24 +571,25 @@ export function resolveObjectiveEdgePlacement(width, height, player, target, mar
   return result;
 }
 
-// Selected bearing only: the mobile touch deck is a body sibling and can cover the
-// bottom/right edge. Use the HUD's already-cached touch rectangles; do not measure
-// layout while updating the cue. Moving the cue keeps its camera-derived angle intact.
-export function avoidSelectedTargetTouchControls(marker, text, obstacles, height) {
+// The chevron anchor can clear a panel while its caption still crosses it. Reserve the whole
+// selected bearing against the cached minimap and touch boxes, keeping the camera-derived angle.
+export function avoidSelectedTargetObstacles(marker, text, obstacles, height, radar = null) {
   const labelWidth = Math.min(280, Math.max(80, String(text || '').length * 8));
   const edge = marker.edge, minY = 40, maxY = Math.max(minY, height - 50);
-  let x = marker.x, y = marker.y;
+  const x = marker.x;
+  let y = marker.y;
+  let left = x - 8, right = x + 24;
+  if (edge === 'left') right = Math.max(right, x + 20 + labelWidth);
+  else if (edge === 'right') left = Math.min(left, x - 20 - labelWidth);
+  else { left = Math.min(left, x + 8 - labelWidth / 2); right = Math.max(right, x + 8 + labelWidth / 2); }
+  const above = edge === 'bottom' ? 36 : 10;
+  const below = edge === 'top' ? 52 : 26;
   const touch = Array.isArray(obstacles) ? obstacles : [];
   for (let pass = 0; pass <= touch.length; pass++) {
-    let left = x - 8, right = x + 24;
-    if (edge === 'left') right = Math.max(right, x + 20 + labelWidth);
-    else if (edge === 'right') left = Math.min(left, x - 20 - labelWidth);
-    else { left = Math.min(left, x + 8 - labelWidth / 2); right = Math.max(right, x + 8 + labelWidth / 2); }
-    const above = edge === 'bottom' ? 36 : 10;
-    const below = edge === 'top' ? 52 : 26;
     let blocked = null;
-    for (const rect of touch) {
-      if (rect.owner !== 'touch-control') continue;
+    for (let i = 0; i <= touch.length; i++) {
+      const rect = i === 0 ? radar : touch[i - 1];
+      if (!rect || (i !== 0 && rect.owner !== 'touch-control')) continue;
       if (left < rect.right && right > rect.left && y - above < rect.bottom && y + below > rect.top) {
         blocked = rect; break;
       }
@@ -599,7 +600,7 @@ export function avoidSelectedTargetTouchControls(marker, text, obstacles, height
     if (Math.abs(clamped - y) < .01) break;
     y = clamped;
   }
-  marker.x = x; marker.y = y;
+  marker.y = y;
   return marker;
 }
 
@@ -6217,7 +6218,7 @@ export function createHud(ctx, alerts) {
           const edgeSafeInset = Math.max(0, (window.innerWidth - window.innerHeight * 16 / 9) / 2);
           if (edgeSafeInset > 0) edgeX = Math.min(Math.max(edgeX, edgeSafeInset + 34), window.innerWidth - edgeSafeInset - 34);
           marker.x = edgeX; marker.y = edgeY;
-          avoidSelectedTargetTouchControls(marker, text, getFlightTextObstacles(), window.innerHeight);
+          avoidSelectedTargetObstacles(marker, text, getFlightTextObstacles(), window.innerHeight, rightBox);
           setStyle(targetEdge, 'transform', `translate3d(${marker.x}px,${marker.y}px,0)`);
           setDisplay(targetEdge, true);
         } else setDisplay(targetEdge, false);

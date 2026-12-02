@@ -486,19 +486,40 @@ test('selected offscreen cue survives mesh culling without borrowing an unseen h
   } finally { fixture.restore(); }
 });
 
+test('the bottom selected bearing keeps its whole label and glyph clear of the minimap', () => {
+  const fixture = mountHudFixture({
+    worldToScreen: (_point, out = {}) => Object.assign(out, { x: 875, y: 600, onScreen: false }),
+    targetId: 'threat-1',
+  });
+  try {
+    window.innerWidth = 1024;
+    window.innerHeight = 576;
+    fixture.state.entities.get(fixture.state.playerId).rot = Math.PI;
+    const radar = { left: 736, right: 1011, top: 394, bottom: 557, width: 275, height: 163 };
+    fixture.document.querySelector('.sf-rightdock').getBoundingClientRect = () => radar;
+    fixture.hud.frame(0.2);
+    const cue = hudMarkerSource(fixture).targetEdge;
+    assert.equal(cue.dataset.edge, 'bottom');
+    assert.match(cue.getAttribute('aria-label'), /TARGET AFT · Threat One/);
+    const [, x, y] = /^translate3d\(([-.\d]+)px,([-.\d]+)px,0\)$/.exec(cue.style.transform) ?? [];
+    assert.equal(Number(x), radar.left - 18, 'keep the same horizontal bearing beside the minimap');
+    assert.ok(Number(y) + 26 < radar.top, 'raise the whole cue and its glyph above the minimap');
+  } finally { fixture.restore(); }
+});
+
 test('selected bearing clears cached portrait touch controls without changing its direction', () => {
   const marker = { x: 248, y: 778, edge: 'bottom', angleRad: 1.42 };
   const touch = [
     { owner: 'touch-control', left: 182, right: 378, top: 670, bottom: 826 },
     { owner: 'touch-control', left: 5, right: 175, top: 635, bottom: 805 },
   ];
-  assert.equal(hud.avoidSelectedTargetTouchControls(marker, 'TARGET · Wasp · 707 u', touch, 844), marker);
+  assert.equal(hud.avoidSelectedTargetObstacles(marker, 'TARGET · Wasp · 707 u', touch, 844), marker);
   assert.equal(marker.x, 248);
   assert.ok(marker.y + 26 <= 635, 'glyph clears both overlapping touch regions');
   assert.equal(marker.edge, 'bottom');
   assert.equal(marker.angleRad, 1.42);
   const unblocked = { x: 600, y: 250, edge: 'right', angleRad: .1 };
-  hud.avoidSelectedTargetTouchControls(unblocked, 'TARGET · Wasp · 707 u', touch, 390);
+  hud.avoidSelectedTargetObstacles(unblocked, 'TARGET · Wasp · 707 u', touch, 390);
   assert.equal(unblocked.y, 250, 'a clear cue is not needlessly moved');
 });
 
