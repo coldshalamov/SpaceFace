@@ -61,10 +61,10 @@ every static hull (the audit checks it).
 
 **Start-clearance note (important):** the audit requires the start to be **≥140 WU from every
 static collider** and inside the `insulated` zone. A 340-WU wreck with a full-hull disc leaves only
-a thin warm ring. Seat the liner hull so the start is outside its collider and still inside the warm
-bubble: the baseline uses island centre `(-1120, 760)`, `warmRadius 420`, start `(-820, 520)`. If you
-keep another centre, run the audit and move the collider or the start until both hold. Never shrink
-the hull below what the drawn model needs just to pass the check; move the warm bubble or the hull.
+a thin warm ring. One workable arrangement is island centre `(-1120, 760)`, `warmRadius 420`, start
+`(-820, 520)`; the baseline stub uses a different valid lip at `(-1020, 200)`. Whichever you keep,
+run the audit and move the warm bubble, the hull or the start until both hold. Never shrink the hull
+below what the drawn model needs just to pass the check.
 
 ## 3. The committed helpers (read these signatures from disk, do not re-invent)
 
