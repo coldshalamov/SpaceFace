@@ -112,14 +112,13 @@ export const afterHoursCoachPlant = {
     const player = this._player();
     if (!player || !player.pos) return;
     const now = finite(s.simTime, 0);
-    const gate = this._nearestGate(player.pos);
-    const atMouth = gate != null
-      && this._dist(gate.pos, player.pos) <= AFTER_HOURS_COACH_TUNING.mouthRangeWu;
 
     this._accum += finite(dt, 0);
-    const tick = this._accum >= 1;
-    if (tick) {
+    if (this._accum >= 1) {
       this._accum = 0;
+      const gate = this._nearestGate(player.pos);
+      const atMouth = gate != null
+        && this._dist(gate.pos, player.pos) <= AFTER_HOURS_COACH_TUNING.mouthRangeWu;
       this._watchMouth(atMouth, player, gate, now);
     }
 

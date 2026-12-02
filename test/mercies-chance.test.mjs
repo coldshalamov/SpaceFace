@@ -555,7 +555,7 @@ test('PL-296: the racer offers the slipstream free and taking the ride lends rea
   assert.equal(racer.data.plants.pl296.grudge, false);
   // Take the ride: depart at slip speed with the racer astern.
   player.vel = { x: 0, z: 60 };
-  sweep(borrowedBoostPlant, state, 1);
+  sweep(borrowedBoostPlant, state, 1, 1 / 60);
   assert.ok(eventsOf(rec, BORROWED_BOOST_EVENT, 'ride_started').length === 1, 'the borrowed boost engages');
   sweep(borrowedBoostPlant, state, 3, 1); // slipWindowS 1.5 elapses
   assert.ok(eventsOf(rec, BORROWED_BOOST_EVENT, 'ride_over').length === 1, 'one ride, then they are gone');
@@ -1058,7 +1058,7 @@ test('PL-304: the coach idles at the mouth, coaches one clean takeoff, and paces
   assert.equal(coach.data.plants.pl304.role, 'retired_pilot');
   // Take the coaching: a clean takeoff through the mouth.
   player.vel = { x: 60, z: 0 };
-  sweep(afterHoursCoachPlant, state, 1);
+  sweep(afterHoursCoachPlant, state, 1, 1 / 60);
   assert.ok(eventsOf(rec, AFTER_HOURS_COACH_EVENT, 'clean_takeoff').length === 1, 'the clean takeoff registers');
   sweep(afterHoursCoachPlant, state, 6, 1); // paceOutS 5
   assert.ok(eventsOf(rec, AFTER_HOURS_COACH_EVENT, 'paced_out').length === 1, 'the coach paces you out, then waves');
@@ -1082,6 +1082,33 @@ test('PL-304: mock the coaching and the mouth is empty the next time you launch,
   sweep(afterHoursCoachPlant, state, 5, 1);
   assert.equal(eventsOf(rec, AFTER_HOURS_COACH_EVENT, 'coaching').length, 1, 'no coach ever again at this mouth');
   assert.equal(commsOf(rec, AFTER_HOURS_COACH_AGAIN_LINE).length, 0, 'not even the friendly line');
+});
+
+test('PL-296 and PL-304 read the live gate census only on their one-second checks', () => {
+  for (const [plant, setup, event, kind] of [
+    [borrowedBoostPlant, pl296Setup, BORROWED_BOOST_EVENT, 'offered'],
+    [afterHoursCoachPlant, pl304Setup, AFTER_HOURS_COACH_EVENT, 'coaching'],
+  ]) {
+    const { state, rec } = setup();
+    try {
+      let censusWalks = 0;
+      const stations = state.entityIndex.stations;
+      stations[Symbol.iterator] = function () {
+        censusWalks += 1;
+        return this.values();
+      };
+      sweep(plant, state, 59, 1 / 60);
+      assert.equal(censusWalks, 0, plant.name);
+
+      stations[0].alive = false;
+      fixtureGate(state, 'replacement-gate', { x: 200, z: 0 });
+      sweep(plant, state, 121, 1 / 60);
+      assert.equal(censusWalks, 3, plant.name);
+      assert.equal(eventsOf(rec, event, kind).length, 1, plant.name);
+    } finally {
+      plant.destroy();
+    }
+  }
 });
 
 // ---- session resets (save:loaded / game:new / game:newGame) ----------------------------------

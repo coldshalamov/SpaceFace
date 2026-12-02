@@ -103,13 +103,13 @@ export const borrowedBoostPlant = {
     const player = this._player();
     if (!player || !player.pos) return;
     const now = finite(s.simTime, 0);
-    const gate = this._nearestGate(player.pos);
-    const atQueue = gate != null
-      && this._dist(gate.pos, player.pos) <= BORROWED_BOOST_TUNING.queueRangeWu;
 
     this._accum += finite(dt, 0);
     if (this._accum >= 1) {
       this._accum = 0;
+      const gate = this._nearestGate(player.pos);
+      const atQueue = gate != null
+        && this._dist(gate.pos, player.pos) <= BORROWED_BOOST_TUNING.queueRangeWu;
       this._watchQueue(atQueue, player, gate, now);
     }
 
