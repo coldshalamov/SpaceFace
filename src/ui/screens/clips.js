@@ -5,7 +5,7 @@
 // module owns only the surface: it lists the clips the detector recorded, presents each window, and
 // offers the export action. It never records video and never mutates gameplay state.
 //
-// Export uses pixels captured from presented flight. Missing frames fail closed.
+// Export renders retained poses in the paused theater, with saved flight frames as a fallback.
 // Electron saves through the packaged host; browsers download the encoded file.
 //
 // ORRERY Wave 2: the instrument is the REEL — rated moments riding a curved rail mid-screen.
@@ -239,14 +239,15 @@ export function theaterRefusalFallsThrough(theater) {
   return !!theater && theater.ok === false && THEATER_FALLTHROUGH_REASONS.has(theater.reason);
 }
 
-/** Genuine captured pixels only. Browser video may use WebM when MP4 is unavailable. */
+/** Browser video may use WebM when MP4 is unavailable. */
 export async function exportRecordedClip(clip, options = {}) {
-  if (options.format === 'mp4' || options.format === 'webm') {
-    const theater = await exportTheaterClip(clip, { ...options, state: options.state || getClipState() });
-    if (!theaterRefusalFallsThrough(theater)) return theater;
-  }
+  const video = options.format === 'mp4' || options.format === 'webm';
+  const state = options.state || getClipState();
+  const recording = options.recording || clip.recording || resolveReplayRecording({ state });
+  const theater = await exportTheaterClip(clip, { ...options, state, recording, format: video ? options.format : 'gif' });
+  if (theater && !theaterRefusalFallsThrough(theater)) return theater;
   let encoded;
-  if (options.format === 'mp4' || options.format === 'webm') encoded = await encodeFlightVideo(clip, options);
+  if (video) encoded = await encodeFlightVideo(clip, options);
   else {
     const resolved = await resolveFlightClipFrames(clip, options);
     if (resolved) encoded = { bytes: encodeClipBytes(resolved.frames, resolved, 'gif'), format: 'gif',

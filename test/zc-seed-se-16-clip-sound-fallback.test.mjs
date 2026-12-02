@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { theaterRefusalFallsThrough } from '../src/ui/screens/clips.js';
+import { exportRecordedClip, theaterRefusalFallsThrough } from '../src/ui/screens/clips.js';
 
 const CLIPS_SRC = readFileSync(new URL('../src/ui/screens/clips.js', import.meta.url), 'utf8');
 const THEATER_SRC = readFileSync(new URL('../src/ui/screens/theaterExport.js', import.meta.url), 'utf8');
@@ -22,7 +22,7 @@ test('machinery refusals fall through; user-facing outcomes do not', () => {
   assert.equal(theaterRefusalFallsThrough({ ok: false, reason: 'cancelled' }), false, 'a user cancel is terminal');
   assert.equal(theaterRefusalFallsThrough({ ok: false, reason: 'file-save-failed' }), false);
   assert.equal(theaterRefusalFallsThrough({ ok: true, status: 'exported' }), false, 'success returns as-is');
-  assert.equal(theaterRefusalFallsThrough(null), false, 'no theater at all keeps the legacy fall-through');
+  assert.equal(theaterRefusalFallsThrough(null), false, 'absence is handled separately from theater refusals');
 });
 
 test('the real sound-window miss returns that exact refusal object', () => {
@@ -39,6 +39,18 @@ test('the export order is theater, then video-encode, then exportClip', () => {
   const exportClipAt = fn.indexOf('return exportClip(clip, options)');
   assert.ok(theaterAt > -1 && encodeAt > theaterAt && exportClipAt > encodeAt,
     'theater → encodeFlightVideo → exportClip, in that order');
-  assert.match(fn, /if \(!theaterRefusalFallsThrough\(theater\)\) return theater;/,
-    'only the fall-through refusals continue past the theater result');
+  assert.match(fn, /if \(theater && !theaterRefusalFallsThrough\(theater\)\) return theater;/,
+    'an absent theater and machinery refusals continue to the fallback');
+});
+
+test('saved clip pixels still reach the host when no pose theater can open', async () => {
+  const saved = [];
+  const result = await exportRecordedClip({ id: 'saved', startTick: 120, endTick: 132,
+    frames: [new Uint8Array([12, 34, 56, 255])], width: 1, height: 1 }, {
+    format: 'mp4', state: { mode: 'paused' }, host: { saveFile(job) { saved.push(job); return { ok: true }; } },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.source, 'recorded');
+  assert.equal(result.format, 'mp4');
+  assert.equal(saved.length, 1);
 });

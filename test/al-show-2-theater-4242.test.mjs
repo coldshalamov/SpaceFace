@@ -6,6 +6,7 @@ import { createReplayAudioRing, createReplayAudioPlayback } from '../src/audio/r
 import { captionSidecar, captionVtt } from '../src/presentation/momentMachine/captions.js';
 import { decodeKillcamTape } from '../src/sim/killcamTape.js';
 import { encodeTheaterVideo, exportTheaterClip } from '../src/ui/screens/theaterExport.js';
+import { exportRecordedClip } from '../src/ui/screens/clips.js';
 import * as THREE from 'three';
 import { buildKillcamStage } from '../src/render/killcamStage.js';
 import { canonicalStringify, snapshotSimState } from '../src/core/simSnapshot.js';
@@ -28,6 +29,49 @@ function recording() {
     })),
   };
 }
+
+test('Clips GIF uses the trimmed pose theater without flight pixels or sound', async () => {
+  const previous = { id: 'paused-preview' };
+  const state = { mode: 'paused', replay: { recording: recording() }, ui: { theater: previous } };
+  const saved = [], draws = [];
+  const promise = exportRecordedClip({ id: 'moment', startTick: 132, endTick: 144 }, {
+    format: 'gif', state, wait: async () => {},
+    audioTape: { window() { assert.fail('GIF does not need recorded audio'); } },
+    host: { saveFile(job) { saved.push(job); return { ok: true }; } },
+  });
+  const session = state.ui.theater;
+  assert.notEqual(session, previous);
+  const pixels = new Uint8ClampedArray(480 * 270 * 4);
+  session.renderAt = (width, height) => {
+    assert.equal(session.exporting, true);
+    assert.deepEqual([width, height], [480, 270]);
+    draws.push(session.elapsed);
+    pixels.fill(draws.length * 16);
+    return { data: pixels };
+  };
+  session.onStatus('live');
+  const result = await promise;
+  assert.deepEqual(draws, [0, 0.1]);
+  assert.equal(result.source, 'rendered-tape');
+  assert.deepEqual([result.actualStartTick, result.actualEndTick], [132, 144]);
+  assert.equal(new TextDecoder().decode(result.bytes.subarray(0, 6)), 'GIF89a');
+  assert.deepEqual([...result.bytes.subarray(13, 19)], [16, 16, 16, 32, 32, 32], 'shared readback is retained independently per GIF frame');
+  assert.equal(saved.length, 1);
+  assert.equal(state.ui.theater, previous);
+  assert.equal(state.mode, 'paused');
+});
+
+test('cancelling a Clips GIF while the theater loads restores the previous request', async () => {
+  const previous = { id: 'paused-preview' };
+  const state = { mode: 'paused', replay: { recording: recording() }, ui: { theater: previous } };
+  const controller = new AbortController();
+  const promise = exportRecordedClip({ id: 'moment', startTick: 132, endTick: 144 }, {
+    state, signal: controller.signal, host: { saveFile() { assert.fail('cancelled export delivered a file'); } },
+  });
+  controller.abort();
+  await assert.rejects(promise, { name: 'AbortError' });
+  assert.equal(state.ui.theater, previous);
+});
 
 test('theater seals pose/force values and interpolates at display cadence without a simulation', () => {
   const source = recording(), tape = sealTheaterTape(source), film = decodeKillcamTape(tape);

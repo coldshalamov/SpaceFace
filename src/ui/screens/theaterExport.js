@@ -1,14 +1,42 @@
-// Export a fresh 720p render of tape poses, never upsample the flight pixel ring.
-// A single audio-clock schedule drives both PCM playback and the 30 Hz pictures.
+// Export a fresh render of tape poses on the paused theater. Video uses a single
+// audio-clock schedule for both PCM playback and its 30 Hz, 720p pictures.
 import { THEATER_FRAME_RATE, THEATER_WIDTH, THEATER_HEIGHT } from '../../sim/theaterTape.js';
 import { createTheaterSession } from './theaterSession.js';
 import { getReplayAudioTape, createReplayAudioPlayback } from '../../audio/replayAudioTape.js';
 import { captionSidecar, captionVtt } from '../../presentation/momentMachine/captions.js';
-import { deliverClipFile, detectClipExportHost } from './clipExport.js';
+import { deliverClipFile, detectClipExportHost, encodeClipGif } from './clipExport.js';
 import { encodeTheaterWebCodecs } from './theaterWebm.js';
 
 function abortIfNeeded(signal) {
   if (signal?.aborted) throw new DOMException('Export cancelled', 'AbortError');
+}
+
+async function encodeTheaterGif(session, {
+  signal, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+} = {}) {
+  if (!session.renderAt) return null;
+  const width = 480, height = 270;
+  const frameBytes = width * height * 4;
+  const maxFrames = Math.floor(40 * 1024 * 1024 / frameBytes);
+  const seconds = (session.tape.samples - 1) / session.tape.sampleRate;
+  const count = Math.min(maxFrames, Math.max(2, Math.ceil(seconds * 10)));
+  const fps = count / seconds;
+  const frames = [];
+  session.exporting = true;
+  for (let i = 0; i < count; i++) {
+    if (i > 0) await wait(0);
+    abortIfNeeded(signal);
+    session.seek(i / fps);
+    let pixels;
+    try { pixels = session.renderAt(width, height)?.data; }
+    catch { return null; }
+    if (pixels?.length !== frameBytes) return null;
+    // The stage reuses its readback buffer for every frame.
+    frames.push(pixels.slice());
+  }
+  const bytes = encodeClipGif(frames, { width, height, delayCs: Math.round(100 / fps) });
+  return { bytes, mime: 'image/gif', format: 'gif', source: 'rendered-tape',
+    width, height, fps, frames: count, seconds };
 }
 
 export async function encodeTheaterVideo(session, pcm, audioContext, {
@@ -91,33 +119,44 @@ export async function encodeTheaterVideo(session, pcm, audioContext, {
 }
 
 export async function exportTheaterClip(clip, options = {}) {
+  abortIfNeeded(options.signal);
   const state = options.state, recording = options.recording || clip.recording || state?.replay?.recording;
   if (!recording || !state) return null;
   const session = createTheaterSession(recording, state, { startTick: clip.startTick, endTick: clip.endTick,
     moment: clip.moment, setPiece: clip.kind === 'set-piece' ? clip : null });
   if (!session) return null;
-  let timeout;
+  const gif = options.format === 'gif';
+  let timeout, cancelReady;
   try {
-    const audioTape = options.audioTape || getReplayAudioTape();
     const endTick = session.tape.baseTick + (session.tape.samples - 1) / session.tape.sampleRate * 60;
-    let pcm = clip.pcm || audioTape?.window(session.tape.baseTick, endTick);
-    if (!pcm && !audioTape?.context) {
-      // The mix tape only exists after a gesture started the audio graph. An export ordered
-      // before that still owns a renderable tape: hand the encoder a silent bed of the right
-      // length instead of refusing the clip. A real tape with coverage gaps still fails below.
-      const sampleRate = 48000;
-      const length = Math.max(1, Math.ceil((endTick - session.tape.baseTick) / 60 * sampleRate));
-      pcm = { sampleRate, left: new Float32Array(length), right: new Float32Array(length),
-        seconds: length / sampleRate, coverage: 1, startTick: session.tape.baseTick, endTick,
-        source: 'silent-pre-gesture' };
+    let pcm, audioTape;
+    if (!gif) {
+      audioTape = options.audioTape || getReplayAudioTape();
+      pcm = clip.pcm || audioTape?.window(session.tape.baseTick, endTick);
+      if (!pcm && !audioTape?.context) {
+        // The mix tape only exists after a gesture started the audio graph. An export ordered
+        // before that still owns a renderable tape: hand the encoder a silent bed of the right
+        // length instead of refusing the clip. A real tape with coverage gaps still fails below.
+        const sampleRate = 48000;
+        const length = Math.max(1, Math.ceil((endTick - session.tape.baseTick) / 60 * sampleRate));
+        pcm = { sampleRate, left: new Float32Array(length), right: new Float32Array(length),
+          seconds: length / sampleRate, coverage: 1, startTick: session.tape.baseTick, endTick,
+          source: 'silent-pre-gesture' };
+      }
+      if (!pcm) return { ok: false, reason: 'recorded-sound-unavailable', source: 'rendered-tape' };
     }
-    if (!pcm) return { ok: false, reason: 'recorded-sound-unavailable', source: 'rendered-tape' };
-    const ready = await Promise.race([session.waitReady(), new Promise((resolve) => { timeout = setTimeout(() => resolve(false), 10000); })]);
+    const ready = await Promise.race([session.waitReady(), new Promise((resolve) => {
+      cancelReady = () => resolve(false);
+      timeout = setTimeout(cancelReady, 10000);
+      options.signal?.addEventListener('abort', cancelReady, { once: true });
+    })]);
     clearTimeout(timeout); abortIfNeeded(options.signal);
     if (!ready) return { ok: false, reason: 'tape-renderer-unavailable', source: 'rendered-tape' };
-    const encoded = await encodeTheaterVideo(session, pcm, audioTape?.context, options);
-    if (encoded && pcm.source === 'silent-pre-gesture') encoded.soundtrack = 'silent-pre-gesture';
-    if (!encoded?.bytes.length) return { ok: false, reason: 'video-encoder-unavailable', source: 'rendered-tape' };
+    const encoded = gif ? await encodeTheaterGif(session, options)
+      : await encodeTheaterVideo(session, pcm, audioTape?.context, options);
+    if (encoded && pcm?.source === 'silent-pre-gesture') encoded.soundtrack = 'silent-pre-gesture';
+    if (!encoded?.bytes?.length) return { ok: false, reason: gif ? 'tape-renderer-unavailable' : 'video-encoder-unavailable', source: 'rendered-tape' };
+    abortIfNeeded(options.signal);
     const filename = options.filename || `spaceface-clip-${String(clip.id || 'moment').replace(/[^a-zA-Z0-9_-]/g, '_')}.${encoded.format}`;
     const host = options.host || detectClipExportHost();
     const delivery = deliverClipFile({ ...encoded, filename, host });
@@ -125,12 +164,20 @@ export async function exportTheaterClip(clip, options = {}) {
       const saved = await delivery.hostResult;
       if (saved?.ok === false || saved?.cancelled) return { ok: false, reason: saved.cancelled ? 'cancelled' : 'file-save-failed' };
     }
-    const moment = clip.moment || session.moment || { id: clip.id, label: clip.label || 'Recorded flight',
-      reason: '', inTick: session.tape.baseTick, outTick: endTick };
-    const captionPlan = { ...session.plan, exportSpan: { exportable: true, inTick: session.tape.baseTick, outTick: endTick } };
-    const captions = captionSidecar(moment, captionPlan, { locale: state.settings?.locale || 'en-US', soundtrack: encoded.soundtrack });
-    deliverClipFile({ bytes: new TextEncoder().encode(captionVtt(captions)), filename: filename.replace(/\.[^.]+$/, '.vtt'), mime: 'text/vtt', host });
-    return { ok: true, status: 'exported', ...encoded, filename, captions, bytesLength: encoded.bytes.length, via: delivery.via,
+    const result = { ok: true, status: 'exported', ...encoded, filename, bytesLength: encoded.bytes.length, via: delivery.via,
       actualStartTick: session.tape.baseTick, actualEndTick: endTick };
-  } finally { clearTimeout(timeout); session.dispose(); }
+    if (!gif) {
+      const moment = clip.moment || session.moment || { id: clip.id, label: clip.label || 'Recorded flight',
+        reason: '', inTick: session.tape.baseTick, outTick: endTick };
+      const captionPlan = { ...session.plan, exportSpan: { exportable: true, inTick: session.tape.baseTick, outTick: endTick } };
+      const captions = captionSidecar(moment, captionPlan, { locale: state.settings?.locale || 'en-US', soundtrack: encoded.soundtrack });
+      deliverClipFile({ bytes: new TextEncoder().encode(captionVtt(captions)), filename: filename.replace(/\.[^.]+$/, '.vtt'), mime: 'text/vtt', host });
+      result.captions = captions;
+    }
+    return result;
+  } finally {
+    clearTimeout(timeout);
+    if (cancelReady) options.signal?.removeEventListener('abort', cancelReady);
+    session.dispose();
+  }
 }
