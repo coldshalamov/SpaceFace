@@ -169,6 +169,8 @@ ${PF} .sf-play-ship__kicker { margin:0; font:600 12px/1.3 var(--dp-face-label, "
 ${PF} .sf-play-ship__hint { margin:0; font:400 12px/1.35 var(--dp-face-read, "Instrument Sans", sans-serif);
   letter-spacing:0; text-transform:none; color:#9a9da4; }
 ${PF} .sf-play-ship__yard { grid-area:yard; position:relative; align-self:stretch; min-height:0; height:100%; }
+/* Frame the turntable against the open air above the machinery on wide screens. */
+${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__yard { top:-22vh; }
 ${PF} .sf-play-ship__stage { position:absolute; inset:0; }
 ${PF} .sf-play-ship__hero { position:absolute; left:15%; width:70%; top:29%; height:27%; }
 /* the names are bare words on the picture (the same grammar as New Game's ring) */
