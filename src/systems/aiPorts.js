@@ -809,7 +809,7 @@ export const aiPorts = {
       const capabilitiesRef = runtime ? runtime.capabilities : undefined;
       const physicsResponseRef = runtime ? runtime.physicsResponse : undefined;
       const tumbleRef = runtime ? readTumbleStatus(state, entity) : null;
-      const tethered = !!(attachmentIndex && attachmentIndex.byEntity && attachmentIndex.byEntity.has(entity.id));
+      const tethered = attachmentsFor(attachmentIndex, entity.id).length > 0;
       if (this._contactBasePersistThisTick && entity.id !== state.playerId) {
         const persistMap = this._contactBasePersistent || (this._contactBasePersistent = new WeakMap());
         const rec = persistMap.get(entity);
@@ -852,7 +852,8 @@ export const aiPorts = {
           this._diag.contactBaseHit++;
           return base;
         }
-        base = buildContactBase(state, entity, runtime, attachmentIndex, kind, identity, this);
+        base = buildContactBase(state, entity, runtime, attachmentIndex, kind, identity, this,
+          tethered, tumbleRef !== null);
         persistMap.set(entity, {
           runtime,
           capabilitiesRef,
@@ -888,7 +889,7 @@ export const aiPorts = {
         return base;
       }
       base = buildContactBase(state, entity, runtime,
-        attachmentIndex, kind, identity, this);
+        attachmentIndex, kind, identity, this, tethered, tumbleRef !== null);
       this._contactBaseCache.set(entity, base);
       this._diag.contactBaseMiss++;
     }
@@ -1829,8 +1830,8 @@ function appendDressingObstacles(state, observer, range, contacts, attachmentInd
   }
 }
 
-function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, cacheOwner) {
-  const tethered = attachmentsFor(attachmentIndex, other.id).length > 0;
+function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, cacheOwner,
+  tethered = attachmentsFor(attachmentIndex, other.id).length > 0, tumbling) {
   const disabled = isDisabled(runtime, other);
   const tags = cacheOwner && typeof cacheOwner._tagsFor === 'function'
     ? cacheOwner._tagsFor(other, runtime)
@@ -1850,7 +1851,7 @@ function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, 
     targetId: other.data && other.data.combat ? other.data.combat.targetId : null,
     ownerId: other.ownerId == null ? null : other.ownerId,
     disabled,
-    tumbling: runtime ? isTumbling(state, other) : false,
+    tumbling: tumbling ?? (runtime ? isTumbling(state, other) : false),
     tethered,
     exposed: false,
     ownedBySelf: false,
