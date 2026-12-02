@@ -76,7 +76,7 @@ import { finiteWholePickupAmount } from '../core/pickupAcceptance.js';
 import { clearanceFootprint, swarmPlacementIsClear, sweptDiscsOverlap } from './swarmSafety.js';
 import { markFieldRockAtRest } from './spawnClearance.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
-import { planSpaceDebris } from '../data/swarmSpaceLevels.js';
+import { planSpaceDebris, spaceDebrisCap, spaceDebrisPocketAt } from '../data/swarmSpaceLevels.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { articulatedColliderRadius } from '../core/articulatedColliderBounds.js';
 import { hullEnvelopeWu, proxyOuterRadiusWu, proxyScaleFor, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
@@ -764,6 +764,12 @@ function liveSwarmRun(state) {
 function liveSwarmDebris(entity) {
   return entity?.type === 'asteroid' && entity.alive !== false && entity.data?.[SWARM_DEBRIS_TAG] === true
     ? entity : null;
+}
+
+function spaceDebrisMaterial(material, ballast) {
+  if (ballast) return 'debris';
+  // Arena pocket data names ice; the live environmental family is cryo.
+  return material === 'ice' ? 'cryo' : material || 'rock';
 }
 
 function playerAnchor(state) {
@@ -1703,6 +1709,8 @@ export const swarmArena = {
     this._lastTerrainAnchor = anchor;
     const keepSq = SWARM_DEBRIS_KEEP_RADIUS * SWARM_DEBRIS_KEEP_RADIUS;
     const reef = runHasMutator(run, 'reef');
+    // Wreck Ballast changes the pocket's live family while keeping its quotas.
+    const ballast = runHasMutator(run, 'wreck_ballast');
     // §33 row 485 — the ladder tier (deepest rung the wave band or line rating unlocks) owns the
     // debris room's band and size; authored arena layouts stay the fallback and the reef override.
     const ladderTier = debrisLadderTier(wave, state.rockCore?.ratingT);
@@ -1725,6 +1733,7 @@ export const swarmArena = {
     // that drifts across the sector would stop topping up while flying through empty space.
     const nearbySolids = [];
     const occupiedOpeningSlots = [];
+    const occupiedPockets = spaceLevel ? new Map() : null;
     let mine = 0;
     let openingPocketCount = 0;
     const surviving = [];
@@ -1741,7 +1750,7 @@ export const swarmArena = {
       const dx = entity.pos.x - anchor.x;
       const dz = entity.pos.z - anchor.z;
       const distSq = dx * dx + dz * dz;
-      const inReach = distSq <= keepSq;
+      const inReach = !spaceLevel && distSq <= keepSq;
       const inFight = distSq <= fightSq;
       const ours = !!(entity.data && entity.data[SWARM_DEBRIS_TAG]);
       if (inReach) {
@@ -1755,6 +1764,15 @@ export const swarmArena = {
       }
       if (ours) {
         surviving.push(entity.id);
+        if (spaceLevel) {
+          const { x, z } = entity.pos;
+          const radius = clearanceFootprint(entity);
+          const pocket = spaceDebrisPocketAt(spaceLevel, x, z, radius);
+          if (pocket && spaceLevel.fieldSpot(x, z, radius)
+            && environmentMaterialOf(entity) === spaceDebrisMaterial(pocket.material, ballast)) {
+            occupiedPockets.set(pocket.id, (occupiedPockets.get(pocket.id) ?? 0) + 1);
+          }
+        }
         if (Number.isInteger(entity.data.openingTerrainSlot)) {
           occupiedOpeningSlots.push(entity.data.openingTerrainSlot);
         }
@@ -1778,23 +1796,19 @@ export const swarmArena = {
     }
     this._ids = surviving;
 
-    // Row 481 — Wreck Ballast: the debris field comes in as dead hulls, not rock. Same plan,
-    // same counts, same physics verbs; only the material the room hands you changes.
-    const ballast = runHasMutator(run, 'wreck_ballast');
     // A zero-g level's cover is its authored resting pockets, not a generated opening court.
     const openingStage = spaceLevel ? null : swarmOpeningTerrainStage({
       arenaId: run.arenaId, wave, lineTier: ladderTier.ratingTierMin,
       altered: reef || ballast || (Array.isArray(run.arenaMutators) && run.arenaMutators.length > 0),
     });
-    const spaceTarget = spaceLevel
-      ? Math.min(Number.isFinite(spaceLevel.maxDebris) ? spaceLevel.maxDebris : 14, SWARM_DEBRIS_MAX)
-      : null;
     const target = reef ? REEF_DEBRIS_TARGET
-      : spaceTarget ?? (Math.min(layout.target, openingStage ? openingStage.count : layout.target)
-        + (openingStage ? openingPocketCount : 0));
-    const want = Math.min(target - mine, SWARM_DEBRIS_MAX - mine,
-      SWARM_DEBRIS_MAX * 2 - surviving.length);
-    this._terrainRetry = mine < target && want <= 0;
+      : Math.min(layout.target, openingStage ? openingStage.count : layout.target)
+        + (openingStage ? openingPocketCount : 0);
+    // A thrown body still takes a room slot until it retires. Coverage of a
+    // pocket and the loose-body cap are separate limits.
+    const want = spaceLevel ? spaceDebrisCap(spaceLevel) - surviving.length
+      : Math.min(target - mine, SWARM_DEBRIS_MAX - mine, SWARM_DEBRIS_MAX * 2 - surviving.length);
+    this._terrainRetry = !spaceLevel && mine < target && want <= 0;
     if (want <= 0) return;
 
     const rng = mulberry32(debrisStreamSeed(
@@ -1802,15 +1816,16 @@ export const swarmArena = {
       Number.isInteger(wave) ? wave : 1,
     ));
     const spawnedIds = [];
-    const presentMaterials = new Set((state.entityList || []).filter(e => e.alive !== false && e.data?.[SWARM_DEBRIS_TAG]
+    const placementOptions = { clearance: 24, skipHallPieces: !!hall, useSpaceLevelBoxes: !!spaceLevel };
+    const presentMaterials = !spaceLevel && new Set((state.entityList || []).filter(e => e.alive !== false && e.data?.[SWARM_DEBRIS_TAG]
       && Math.hypot(e.pos.x - anchor.x, e.pos.z - anchor.z) <= fightRadius).map(environmentMaterialOf));
-    const families = environmentFamiliesFor(run && run.arenaId);
-    const missingMaterials = families.filter(m => !presentMaterials.has(m));
+    const families = spaceLevel ? [] : environmentFamiliesFor(run && run.arenaId);
+    const missingMaterials = spaceLevel ? [] : families.filter(m => !presentMaterials.has(m));
     // The reef planner spaces by the footprints the live recheck below will measure —
     // which means each spot's own material collider. Hand it the exact material sequence
     // the spawn loop's rotation will stamp, so a spot the plan accepts is one the field
     // accepts (321e6d287a99 moved the recheck onto collider footprints).
-    const reefMaterials = reef
+    const reefMaterials = reef && !spaceLevel
       ? Array.from({ length: want }, (_, i) => ballast ? 'debris'
           : (missingMaterials[i] || families[i % families.length]))
       : null;
@@ -1818,7 +1833,12 @@ export const swarmArena = {
     // variant arenas retain the existing seeded planner. No random fallback may
     // close the court's flight lane when a native body blocks an authored slot.
     const spots = spaceLevel
-      ? planSpaceDebris(spaceLevel, { existing: nearbySolids, want, rng })
+      ? planSpaceDebris(spaceLevel, {
+        occupied: occupiedPockets, want, rng,
+        radiusFor: (size, pocket) => asteroidColliderRadius(
+          spaceDebrisMaterial(pocket.material, ballast) === 'metal' ? 'ast_metallic' : TYPE_ID, size),
+        accept: (spot, radius) => swarmPlacementIsClear(state, spot, radius, placementOptions),
+      })
       : openingStage
       ? planSwarmOpeningTerrain({ stage: openingStage, anchor, existing: nearbySolids,
         occupiedSlots: occupiedOpeningSlots, want, layout })
@@ -1844,7 +1864,7 @@ export const swarmArena = {
       // An authored slot's material stands only where this arena casts it; otherwise the slot
       // takes the arena's own rotation (the Foundry's court is slag and ore, never ice).
       const slotMaterial = spot.material && families.includes(spot.material) ? spot.material : null;
-      const material = ballast
+      const material = spaceLevel ? spaceDebrisMaterial(spot.material, ballast) : ballast
         ? 'debris'
         : slotMaterial || missingMaterials[materialIndex] || families[materialIndex % families.length];
       const typeId = material === 'metal' ? 'ast_metallic' : material === 'crystal' ? 'ast_crystalline' : TYPE_ID;
@@ -1856,7 +1876,7 @@ export const swarmArena = {
       // The old terrain-only census missed hulls crossing the replenishment site.
       // Recheck against the LIVE map (including this batch's accepted rocks) and their native
       // physics footprints. Display radius can be smaller than the calibrated rock collider.
-      if (!swarmPlacementIsClear(state, spot, colliderRadius, { clearance: 24, skipHallPieces: !!hall })) {
+      if (!swarmPlacementIsClear(state, spot, colliderRadius, placementOptions)) {
         this._terrainRetry = true;
         continue;
       }

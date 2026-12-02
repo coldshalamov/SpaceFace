@@ -61,12 +61,26 @@ export function swarmPlacementIsClear(state, pos, radius, options = {}) {
   const occupants = state?.entities && typeof state.entities.values === 'function'
     ? state.entities.values() : (state?.entityList || []);
   const skipHall = options.skipHallPieces === true;
+  const useSpaceLevelBoxes = options.useSpaceLevelBoxes === true && options.velocity == null;
   for (const entity of occupants) {
     if (!entity || (!SOLIDS.has(entity.type)
       && !(entity.physicsBody?.schemaVersion === 1 && entity.physicsBody.material !== 'massline_sensor'))) continue;
     // The hall's walls, seals and tunnels all stand outside its interior; a caller that has
     // already proven the disc inside the interior skips their (much coarser) bounding discs.
     if (skipHall && entity.data && entity.data.foundryHallPiece && entity.data.foundryHallPiece !== 'obstacle') continue;
+    // Fixed space plates install a native box and its conservative world AABB.
+    // Their circumscribed radius can cover a neighbouring debris pocket.
+    const box = useSpaceLevelBoxes && entity.data?.roomKind === 'plate'
+      && entity.data.roomDynamic === false && entity.physicsBody?.dynamic === false ? entity.data.levelSolidBox : null;
+    if (box && Number.isFinite(box.hx) && box.hx > 0 && Number.isFinite(box.hz) && box.hz > 0
+      && (entity.vel?.x ?? 0) === 0 && (entity.vel?.z ?? 0) === 0
+      && Number.isFinite(entity.pos?.x) && Number.isFinite(entity.pos?.z)) {
+      if (entity.alive === false || entity.collides === false) continue;
+      const dx = Math.max(0, Math.abs(entity.pos.x - pos.x) - box.hx);
+      const dz = Math.max(0, Math.abs(entity.pos.z - pos.z) - box.hz);
+      if (Math.hypot(dx, dz) < radius + Math.max(0, finite(options.clearance, 8))) return false;
+      continue;
+    }
     if (sweptDiscsOverlap(pos, radius, entity, options)) return false;
   }
   for (const entity of options.reserved || []) {

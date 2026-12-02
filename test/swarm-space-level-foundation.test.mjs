@@ -21,6 +21,7 @@ import {
   SPACE_LEVEL_ARENA_IDS,
   isSpaceLevelArena,
   planSpaceDebris,
+  spaceDebrisPocketAt,
   spaceFieldPullAt,
   spaceGateForBearing,
   spaceLevelFor,
@@ -37,9 +38,12 @@ import { LAGRANGE_FLOOR_PLAN, LAGRANGE_START } from '../src/data/lagrangeLevel.j
 import { CRYO_FLOOR_PLAN, CRYO_START } from '../src/data/cryoLevel.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { mulberry32 } from '../src/core/rng.js';
 import { createRunState } from '../src/core/runState.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
+import { SWARM_DEBRIS_TAG, swarmArena } from '../src/systems/swarmArena.js';
+import { clearanceFootprint } from '../src/systems/swarmSafety.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { planLagrangeSpaceInstall } from '../src/systems/lagrangeCrucible.js';
@@ -159,6 +163,31 @@ test('every debris pocket rests with zero ambient pull and the loose cap is resp
   }
 });
 
+test('space debris tracks each pocket quota and places serialized native footprints in authored order', () => {
+  const level = spaceLevelFor('lagrange_crucible', { x: 1200, z: -800 });
+  const [north, south] = level.debrisPockets;
+  north.count = 3;
+  south.count = 1;
+  level.maxDebris = 4;
+  const plan = (occupied = new Map()) => planSpaceDebris(level, {
+    occupied, want: 12, rng: mulberry32(4242), radiusFor: size => size * 1.5,
+  });
+  const initial = plan();
+  assert.deepEqual(initial.map(spot => spot.pocketId), [north.id, south.id, north.id, north.id]);
+  assert.deepEqual(plan(), initial);
+  for (const [index, spot] of initial.entries()) {
+    const radius = spot.radius * 1.5;
+    assert.equal(spaceDebrisPocketAt(level, spot.x, spot.z, radius)?.id, spot.pocketId);
+    assert.equal(level.fieldSpot(spot.x, spot.z, radius), true);
+    for (const prior of initial.slice(0, index)) {
+      assert.ok(Math.hypot(spot.x - prior.x, spot.z - prior.z) >= radius + prior.radius * 1.5 + 26);
+    }
+  }
+  const refill = plan(new Map([[north.id, 3]]));
+  assert.deepEqual(refill.map(spot => [spot.pocketId, spot.material]), [[south.id, south.material]]);
+  assert.deepEqual(plan(new Map([[north.id, 3], [south.id, 1]])), []);
+});
+
 test('the audit passes both rooms and rejects a closed room', () => {
   for (const arenaId of SPACE_LEVEL_ARENA_IDS) {
     const level = spaceLevelFor(arenaId, { x: 0, z: 0 });
@@ -198,8 +227,8 @@ test('the audit passes both rooms and rejects a closed room', () => {
   void CRYO_FLOOR_PLAN;
 });
 
-function bootSpaceArena(arenaId) {
-  const state = createGameState(4242);
+function bootSpaceArena(arenaId, seed = 4242) {
+  const state = createGameState(seed);
   const bus = createBus();
   let nextId = 1;
   const helpers = {
@@ -232,16 +261,72 @@ function bootSpaceArena(arenaId) {
     pos: { x: 0, z: 0 }, data: { defId: 'ship_hornet' },
   });
   state.playerId = pilot.id;
-  const run = createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed: 4242 });
+  const run = createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed });
   run.arenaId = arenaId;
   run.wave = 1;
   run.phase = 'active';
   state.run = run;
   const built = [];
   bus.on('survivalArena:spaceLevelBuilt', (payload) => built.push(payload));
-  bus.emit('run:wavePlanned', { wave: 1, plan: planWave({ seed: 4242, arenaId, wave: 1 }) });
-  return { state, run, pilot, built, bus, survivalArena };
+  bus.emit('run:wavePlanned', { wave: 1, plan: planWave({ seed, arenaId, wave: 1 }) });
+  return { state, run, pilot, built, bus, survivalArena, ctx };
 }
+
+test('the live space census uses native pocket coverage and keeps the room cap', (t) => {
+  const { ctx, state, run, bus } = bootSpaceArena('lagrange_crucible');
+  t.after(() => { swarmArena.destroy(); survivalArena.destroy(); });
+  const level = activeSwarmSpaceLevel(state);
+  const [north, south] = level.debrisPockets;
+  north.count = south.count = 1;
+  level.maxDebris = 4;
+  const add = (x, z, material, radius = 16, nativeRadius = 18) => ctx.helpers.spawnEntity({
+    type: 'asteroid', pos: { x, z }, radius, physicsBody: { radius: nativeRadius },
+    data: { [SWARM_DEBRIS_TAG]: true, material },
+  });
+  const settled = add(north.x, north.z - north.radius + 19, 'rock');
+  add(south.x, south.z, 'metal');
+  const edge = add(south.x, south.z + south.radius - 12, 'rock', 10, 24);
+  assert.ok(Math.hypot(settled.pos.x - level.at.x, settled.pos.z - level.at.z) > 900);
+  assert.equal(spaceDebrisPocketAt(level, settled.pos.x, settled.pos.z, clearanceFootprint(settled)), north);
+  assert.equal(spaceDebrisPocketAt(level, edge.pos.x, edge.pos.z, edge.radius), south);
+  assert.equal(spaceDebrisPocketAt(level, edge.pos.x, edge.pos.z, clearanceFootprint(edge)), null);
+  const touches = [];
+  bus.on('swarmArena:debris', receipt => touches.push(receipt.added));
+  swarmArena.init(ctx);
+  const refill = () => bus.emit('run:wavePlanned', {
+    wave: run.wave, plan: planWave({ seed: run.seed, arenaId: run.arenaId, wave: run.wave }),
+  });
+  const tagged = () => state.entityList.filter(entity => entity.alive && entity.data?.[SWARM_DEBRIS_TAG]);
+
+  refill();
+  const spawned = tagged().at(-1);
+  assert.equal(tagged().length, 4);
+  assert.deepEqual(touches, [1]);
+  assert.equal(spawned.data.material, 'rock');
+  assert.equal(spaceDebrisPocketAt(level, spawned.pos.x, spawned.pos.z, clearanceFootprint(spawned)), south);
+  refill();
+  assert.equal(tagged().length, 4);
+  assert.deepEqual(touches, [1]);
+});
+
+test('Cryo fills each of its authored pockets with ice and no extra room bodies', (t) => {
+  const { ctx, state, run, bus } = bootSpaceArena('cryo_drift', SWARM_ARCADE_SEEDS.cryo_drift);
+  t.after(() => { swarmArena.destroy(); survivalArena.destroy(); });
+  swarmArena.init(ctx);
+  bus.emit('run:wavePlanned', { wave: run.wave, plan: planWave({ seed: run.seed, arenaId: run.arenaId, wave: run.wave }) });
+  const level = activeSwarmSpaceLevel(state);
+  const bodies = state.entityList.filter(entity => entity.alive && entity.data?.[SWARM_DEBRIS_TAG]);
+  const counts = new Map();
+  for (const body of bodies) {
+    assert.equal(body.data.material, 'cryo');
+    assert.equal(body.data.substance, 'ice');
+    const pocket = spaceDebrisPocketAt(level, body.pos.x, body.pos.z, clearanceFootprint(body));
+    assert.ok(pocket);
+    counts.set(pocket.id, (counts.get(pocket.id) ?? 0) + 1);
+  }
+  assert.deepEqual(level.debrisPockets.map(pocket => counts.get(pocket.id)), [4, 4, 4]);
+  assert.equal(bodies.length, 12);
+});
 
 test('a space run materializes its static level once and tears it down with the run', () => {
   for (const arenaId of SPACE_LEVEL_ARENA_IDS) {
@@ -284,4 +369,21 @@ test('gate choice and corridor routing are deterministic', () => {
   const routed = spaceLevelRoute(cryo, -400, -940, 400, -940, out);
   assert.equal(routed, false, 'a lane already through the open corridor flies straight');
   assert.equal(out.x, 0, 'no waypoint is written when the line is clear');
+});
+
+test('corridor obstruction and waypoint follow the same room translation', () => {
+  const anchor = { x: 600, z: 700 };
+  const local = spaceLevelFor('cryo_drift');
+  const shifted = spaceLevelFor('cryo_drift', anchor);
+  const localWaypoint = {};
+  const shiftedWaypoint = {};
+
+  assert.equal(spaceLevelRoute(local, -400, -820, 400, -820, localWaypoint), true);
+  assert.deepEqual(localWaypoint, { x: -300, z: -940 });
+  assert.equal(spaceLevelRoute(shifted, 200, -120, 1000, -120, shiftedWaypoint), true);
+  assert.deepEqual(shiftedWaypoint, { x: 300, z: -240 });
+
+  const localBox = local.corridors[0].box;
+  assert.deepEqual(shifted.corridors[0].box, { ...localBox, x: localBox.x + anchor.x, z: localBox.z + anchor.z });
+  assert.equal(spaceLevelRoute(shifted, 200, -240, 1000, -240, {}), false);
 });

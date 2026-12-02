@@ -81,6 +81,7 @@ export function spaceLevelFor(arenaId, at = { x: 0, z: 0 }) {
       ...corridor,
       a: translate(corridor.a, anchor),
       b: translate(corridor.b, anchor),
+      ...(corridor.box ? { box: { ...corridor.box, ...translate(corridor.box, anchor) } } : {}),
     })),
     lanePairs: (level.lanePairs || []).map((pair) => ({
       ...pair,
@@ -183,7 +184,7 @@ export function spaceFieldPullAt(fields, pos) {
   return { x: ax, z: az, magnitude: Math.hypot(ax, az) };
 }
 
-/** True when the point is inside an authored calm debris pocket with zero ambient pull. */
+/** The first authored debris pocket containing the whole body disc. */
 export function spaceDebrisPocketAt(level, x, z, radius = 0) {
   for (const pocket of level && level.debrisPockets || []) {
     const dx = x - pocket.x;
@@ -193,42 +194,67 @@ export function spaceDebrisPocketAt(level, x, z, radius = 0) {
   return null;
 }
 
+export function spaceDebrisCap(level) {
+  const authored = Number.isFinite(level?.maxDebris) ? Math.trunc(level.maxDebris) : 14;
+  return Math.max(0, Math.min(14, authored));
+}
+
 /**
  * R11-safe debris plan: every spot sits inside an authored pocket, clear of existing solids and
- * of the start pocket. Deterministic for a given stream. Never returns more than `want`.
+ * of the start pocket. Fill only missing pocket slots in authored order with a seeded stream.
  */
-export function planSpaceDebris(level, { existing = [], want = 0, rng = () => 0.5 } = {}) {
+export function planSpaceDebris(level, {
+  existing = [], occupied = new Map(), want = 0, rng = () => 0.5, radiusFor = size => size, accept = null,
+} = {}) {
   const pockets = level && Array.isArray(level.debrisPockets) ? level.debrisPockets : [];
-  if (pockets.length === 0) return [];
-  const placed = (existing || []).map((e) => ({ x: e.x, z: e.z, radius: e.radius || 0 }));
+  const cap = spaceDebrisCap(level);
+  const counts = pockets.map(pocket => Number.isFinite(pocket.count)
+    ? Math.max(0, Math.min(cap, Math.trunc(pocket.count))) : null);
+  let legacyPockets = counts.filter(count => count === null).length;
+  let unassigned = Math.max(0, cap - counts.reduce((sum, count) => sum + (count ?? 0), 0));
+  const remaining = counts.map((count, index) => {
+    if (count === null) {
+      // Legacy levels divide the room's unassigned budget evenly in authored order.
+      count = Math.ceil(unassigned / legacyPockets);
+      unassigned -= count;
+      legacyPockets--;
+    }
+    return Math.max(0, count - (occupied.get(pockets[index].id) ?? 0));
+  });
+  const room = cap - [...occupied.values()].reduce((sum, count) => sum + count, 0);
+  const n = Math.min(room, Math.max(0, Math.trunc(want)));
+  if (n <= 0 || pockets.length === 0) return [];
+  const placed = (existing || []).map(e => ({ x: e.x, z: e.z, radius: Math.max(e.radius || 0, e.footprint || 0) }));
   const start = level.start || { x: 0, z: 0 };
   const out = [];
-  const n = Math.max(0, Math.trunc(want));
-  for (let i = 0; i < n; i++) {
-    const pocket = pockets[i % pockets.length];
-    let chosen = null;
+  let attempts = remaining.reduce((sum, count) => sum + count, 0);
+  for (let i = 0; attempts > 0 && out.length < n; i++) {
+    const index = i % pockets.length;
+    if (!remaining[index]) continue;
+    const pocket = pockets[index];
+    remaining[index]--;
+    attempts--;
     for (let attempt = 0; attempt < 48; attempt++) {
       const size = 11 + rng() * 10;
       const angle = rng() * Math.PI * 2;
-      const dist = Math.sqrt(rng()) * Math.max(0, pocket.radius - size - 6);
+      const radius = radiusFor(size, pocket);
+      const dist = Math.sqrt(rng()) * Math.max(0, pocket.radius - radius - 6);
       const x = pocket.x + Math.cos(angle) * dist;
       const z = pocket.z + Math.sin(angle) * dist;
-      if (Math.hypot(x - start.x, z - start.z) < 180 + size) continue;
-      if (level.fieldSpot && !level.fieldSpot(x, z, size)) continue;
+      if (radius > pocket.radius || Math.hypot(x - start.x, z - start.z) < 180 + radius) continue;
+      if (level.fieldSpot && !level.fieldSpot(x, z, radius)) continue;
       let clear = true;
       for (const other of placed) {
-        if (Math.hypot(x - other.x, z - other.z) < size + other.radius + 26) { clear = false; break; }
+        if (Math.hypot(x - other.x, z - other.z) < radius + other.radius + 26) { clear = false; break; }
       }
-      if (!clear) continue;
-      chosen = {
+      if (!clear || (accept && !accept({ x, z }, radius))) continue;
+      out.push({
         x, z, radius: size, layoutId: 'space-pocket', pocketId: pocket.id,
         material: pocket.material || 'rock',
-      };
+      });
+      placed.push({ x, z, radius });
       break;
     }
-    if (!chosen) continue;
-    placed.push(chosen);
-    out.push(chosen);
   }
   return out;
 }
