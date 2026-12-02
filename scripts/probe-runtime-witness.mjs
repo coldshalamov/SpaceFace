@@ -3476,8 +3476,34 @@ let shadowDiagnostic = null;
 const glDrawErrorObserver = GL_DRAW_ERROR_OBSERVER ? {
   initialized: false, mode: null, timingUse: 'diagnostic-only', warningCount: 0, warnings: [],
 } : null;
-let glDrawErrorPhase = 'before-ceres-entry';
+let glDrawErrorPhase = 'browser-startup';
 let glDrawErrorWarningRead = null;
+
+async function setGlDrawErrorPhase(phase, verify = false) {
+  if (!glDrawErrorObserver) return;
+  glDrawErrorPhase = phase;
+  try {
+    const receipt = await page.evaluate(({ phase, verify }) => {
+      const observer = window.__SF_GL_DRAW_ERRORS__;
+      observer?.setPhase(phase);
+      if (!verify) return null;
+      observer?.attachKnownRenderer();
+      const snapshot = observer?.snapshot();
+      return {
+        initialized: snapshot?.available === true && snapshot.renderers > 0
+          && snapshot.instrumentedMethods.includes('drawArrays'),
+        mode: snapshot?.mode ?? null,
+      };
+    }, { phase, verify });
+    if (receipt) {
+      Object.assign(glDrawErrorObserver, receipt);
+      if (receipt.initialized) delete glDrawErrorObserver.initError;
+      else glDrawErrorObserver.initError = 'live renderer drawArrays hook was unavailable';
+    }
+  } catch (error) {
+    if (verify) glDrawErrorObserver.initError = String(error.message || error).slice(0, 240);
+  }
+}
 let routeInfo = {
   kind: PRODUCTION_CRUCIBLE_ROUTE ? 'crucible' : 'new-game',
   label: PRODUCTION_CRUCIBLE_ROUTE && SAMPLE_LINE_RESPONSE
@@ -3506,6 +3532,25 @@ try {
   childProcess = app.process();
   processMonitor = createElectronProcessMonitor({ electronApp: app, childProcess });
   page = await app.firstWindow({ timeout: 180_000 });
+  if (glDrawErrorObserver) {
+    page.on('console', (msg) => {
+      const text = msg.text();
+      if (!/\bGL_INVALID_[A-Z_]+\b/.test(text)) return;
+      glDrawErrorObserver.warningCount++;
+      if (glDrawErrorObserver.warnings.length < 4) {
+        glDrawErrorObserver.warnings.push({ phase: glDrawErrorPhase, text: text.slice(0, 400) });
+      }
+      glDrawErrorWarningRead ??= readCeresGlDrawErrors(page);
+    });
+    try {
+      const { installGlDrawErrorObserver } = await import('./lib/glDrawErrorObserver.mjs');
+      await page.addInitScript({ content: `(${installGlDrawErrorObserver.toString()})({ mode: 'frame' });` });
+      // The first Electron document may have already started; the init script also covers Continue's reload.
+      await page.evaluate(installGlDrawErrorObserver, { mode: 'frame' });
+    } catch (error) {
+      glDrawErrorObserver.initError = String(error.message || error).slice(0, 240);
+    }
+  }
   if (NORMAL_DESKTOP_LIFECYCLE) {
     await app.evaluate(({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows().find((candidate) => !candidate.isDestroyed());
@@ -3533,15 +3578,6 @@ try {
   );
   page.on('console', (msg) => {
     const text = msg.text();
-    if (glDrawErrorObserver && /\bGL_INVALID_[A-Z_]+\b/.test(text)) {
-      glDrawErrorObserver.warningCount++;
-      if (glDrawErrorObserver.warnings.length < 4) {
-        glDrawErrorObserver.warnings.push({ phase: glDrawErrorPhase, text: text.slice(0, 400) });
-      }
-      if (glDrawErrorObserver.initialized && glDrawErrorWarningRead === null) {
-        glDrawErrorWarningRead = readCeresGlDrawErrors(page);
-      }
-    }
     if (
       msg.type() === 'error'
       || /\[loop\]|world-motion-hold|context lost|frame error|WebGL|GPU/i.test(text)
@@ -3562,6 +3598,7 @@ try {
   });
   await page.waitForLoadState('domcontentloaded', { timeout: 180_000 });
   await page.waitForFunction(() => window.SF?.state && window.SF?.bus, null, { timeout: 90_000 });
+  if (glDrawErrorObserver) await setGlDrawErrorPhase('adventure-title', true);
   await dismissCinematic(page);
   gpu = await page.evaluate(() => window.SF?.state?.render?.gpu
     ? { renderer: window.SF.state.render.gpu.renderer, tier: window.SF.state.render.gpu.tier }
@@ -3584,6 +3621,7 @@ try {
     await page.evaluate((pairs) => {
       for (const [key, value] of Object.entries(pairs)) localStorage.setItem(key, value);
     }, save.pairs);
+    if (glDrawErrorObserver) glDrawErrorPhase = 'continue-title-reload';
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 180_000 });
     await page.waitForFunction(() => window.SF?.state && window.SF?.bus, null, { timeout: 90_000 });
     await dismissCinematic(page);
@@ -3608,6 +3646,7 @@ try {
       routeInfo.label += ' [diagnostic: no scene submit]';
     }
     log(`continue from read-only player save slots=${save.slots.join(',')}`);
+    if (glDrawErrorObserver) await setGlDrawErrorPhase('continue-launch', true);
     await page.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 30_000 });
     entered = await waitUntilFlight(page, 'Continue');
   } else {
@@ -3643,11 +3682,13 @@ try {
       entered = await launchProductionCrucible(page, PRODUCTION_ROUTE);
       if (SAMPLE_LINE_RESPONSE) await page.evaluate(readStartupRouteMarks, { captureFirstPlayableFrame: true });
     } else {
+      if (glDrawErrorObserver) await setGlDrawErrorPhase('adventure-launch', true);
       await page.getByRole('button', { name: 'New Game', exact: true }).click({ timeout: 30_000 });
       await page.fill('#sf-ng-seed', String(FIXED_SEED));
       entered = await launchUntilFlight(page);
     }
   }
+  if (glDrawErrorObserver) await setGlDrawErrorPhase('helios-flight');
   log(`entered flight ${JSON.stringify({ mode: entered.mode, simTime: entered.simTime })}`);
   ({ renderWork: openingRenderWork, admission: openingAdmission } = await page.evaluate((includeCook) => {
     const state = window.SF?.state;
@@ -3692,38 +3733,13 @@ try {
   if (SECTOR_ENTRY_ROUTE) {
     await installSectorTransitionWitness(page);
     await armSectorTransitionWitness(page);
-    if (glDrawErrorObserver) {
-      glDrawErrorPhase = 'ceres-entry';
-      try {
-        const { installGlDrawErrorObserver } = await import('./lib/glDrawErrorObserver.mjs');
-        await page.evaluate(installGlDrawErrorObserver, { mode: 'frame' });
-        const receipt = await page.evaluate(() => {
-          const observer = window.__SF_GL_DRAW_ERRORS__;
-          observer?.setPhase('ceres-entry');
-          const snapshot = observer?.snapshot();
-          return {
-            initialized: snapshot?.available === true && snapshot.renderers > 0
-              && snapshot.instrumentedMethods.includes('drawArrays'),
-            mode: snapshot?.mode ?? null,
-          };
-        });
-        Object.assign(glDrawErrorObserver, receipt);
-        if (!receipt.initialized) glDrawErrorObserver.initError = 'live renderer drawArrays hook was unavailable';
-      } catch (error) {
-        glDrawErrorObserver.initError = String(error.message || error).slice(0, 240);
-      }
-    }
+    if (glDrawErrorObserver) await setGlDrawErrorPhase('ceres-entry');
     log('public sector entry to Ceres Belt with hitch attribution armed');
     await jumpToCeres(page);
     await page.waitForTimeout(1500);
     sectorTransitionTrace = await collectSectorTransitionWitness(page);
     await page.evaluate(() => window.SF?.state?.perfRuntime?.reset?.());
-    if (glDrawErrorObserver) {
-      glDrawErrorPhase = 'ceres-flight';
-      if (glDrawErrorObserver.initialized) {
-        await page.evaluate(() => window.__SF_GL_DRAW_ERRORS__?.setPhase('ceres-flight')).catch(() => {});
-      }
-    }
+    if (glDrawErrorObserver) await setGlDrawErrorPhase('ceres-flight');
     routeInfo.label += ' -> public Ceres Belt sector entry';
     routeInfo.sectorEntry = 'sector_ceres_belt';
   } else {
