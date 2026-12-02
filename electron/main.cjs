@@ -1468,8 +1468,10 @@ async function createWindow() {
     height: evidenceContentSize ? evidenceContentSize.height : rememberedWindow ? rememberedWindow.height : 920,
     x: evidenceContentSize ? 0 : rememberedWindow && rememberedWindow.mode === 'windowed' ? rememberedWindow.x : undefined,
     y: evidenceContentSize ? 0 : rememberedWindow && rememberedWindow.mode === 'windowed' ? rememberedWindow.y : undefined,
-    ...(evidenceContentSize ? { useContentSize: true, frame: false, resizable: false } : {}),
-    minWidth: 1024, minHeight: 640,
+    // A fixed evidence client can be shorter than the resizable player window.
+    ...(evidenceContentSize
+      ? { useContentSize: true, frame: false, resizable: false }
+      : { minWidth: 1024, minHeight: 640 }),
     backgroundColor: '#05070d', title: 'SpaceFace', show: false, icon: APP_ICON,
     fullscreen: rememberedWindow
       ? rememberedWindow.mode === 'fullscreen'
