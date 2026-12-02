@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { createBus } from '../src/core/eventBus.js';
+import { wireSaveFeedback } from '../src/ui/uiRoot.js';
+
 import {
   clearTitleContinueLoadFailure,
   clearTitleContinueLoadFailureState,
@@ -20,6 +23,56 @@ function liveTextTarget() {
     removeAttribute(name) { attributes.delete(name); },
   };
 }
+
+function recoveryFeedback({ covered = true } = {}) {
+  const bus = createBus();
+  const toasts = [];
+  wireSaveFeedback(bus, { isLoadCoverVisible: () => covered });
+  bus.on('toast', (receipt) => toasts.push(receipt));
+  return {
+    bus, toasts,
+    reveal(mode = 'flight') {
+      covered = false;
+      bus.emit('ui:loadingHidden', { mode });
+    },
+  };
+}
+
+test('covered Continue shows the previous-generation warning once at flight reveal', () => {
+  const { bus, reveal, toasts } = recoveryFeedback();
+  bus.emit('game:load', { slot: 'quick' });
+  bus.emit('save:loaded', { slot: 'quick', recovered: true });
+  bus.emit('save:recovered', { slot: 'quick' });
+  bus.emit('mode:changed', { mode: 'flight' });
+  assert.deepEqual(toasts, [], 'a committed restore and flight mode can still be covered');
+  reveal();
+  assert.deepEqual(toasts, [{ text: 'Recovered previous save for Quick', kind: 'warn', ttl: 3600 }]);
+  reveal();
+  assert.equal(toasts.length, 1);
+});
+
+test('a replaced or cancelled covered load leaves no recovery warning for a later flight', () => {
+  for (const event of ['game:load', 'save:restoring', 'game:new', 'game:exitToMenu', 'game:startFailed']) {
+    const { bus, reveal, toasts } = recoveryFeedback();
+    bus.emit('save:recovered', { slot: 'quick' });
+    bus.emit(event, {});
+    reveal();
+    assert.deepEqual(toasts, [], event);
+  }
+  const { bus, reveal, toasts } = recoveryFeedback();
+  bus.emit('save:recovered', { slot: 'quick' });
+  reveal('menu');
+  reveal();
+  assert.deepEqual(toasts, []);
+});
+
+test('a recovery outside the loading veil warns immediately', () => {
+  const { bus, reveal, toasts } = recoveryFeedback({ covered: false });
+  bus.emit('save:recovered', { slot: 'autosave' });
+  assert.deepEqual(toasts, [{ text: 'Recovered previous save for Autosave', kind: 'warn', ttl: 3600 }]);
+  reveal();
+  assert.equal(toasts.length, 1);
+});
 
 test('a failed title Continue uses the shared save copy in its single accessible alert line', () => {
   const target = liveTextTarget();

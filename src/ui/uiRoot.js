@@ -637,9 +637,19 @@ export function createBoardingPhaseFence(state, bus, onChange = () => {}) {
 }
 
 const saveFeedbackWired = new WeakSet();
-function wireSaveFeedback(bus, isTitleMenuActive = null) {
+export function wireSaveFeedback(bus, { isTitleMenuActive, isLoadCoverVisible } = {}) {
   if (!bus || !bus.on || saveFeedbackWired.has(bus)) return;
   saveFeedbackWired.add(bus);
+  let pendingRecovery = null;
+  const clearRecovery = () => { pendingRecovery = null; };
+  for (const event of ['game:load', 'save:restoring', 'game:new', 'game:exitToMenu', 'game:startFailed']) {
+    bus.on(event, clearRecovery);
+  }
+  bus.on('ui:loadingHidden', ({ mode } = {}) => {
+    const receipt = pendingRecovery;
+    clearRecovery();
+    if (mode === 'flight' && receipt) bus.emit('toast', receipt);
+  });
   // No 'Saving …' receipt: the write lands in milliseconds and 'Saved …' follows, so two toasts
   // for one press only crowded the lane.
   bus.on('save:completed', ({ slot } = {}) => {
@@ -662,11 +672,18 @@ function wireSaveFeedback(bus, isTitleMenuActive = null) {
     });
   });
   bus.on('save:recovered', ({ slot } = {}) => {
-    bus.emit('toast', {
+    const receipt = {
       text: 'Recovered previous save for ' + saveSlotLabel(slot),
       kind: 'warn',
       ttl: 3600,
-    });
+    };
+    // A worker can commit the save while the first visible picture is still being prepared.
+    // Start the warning's lifetime only when the covered load unveils flight.
+    if (isLoadCoverVisible?.()) pendingRecovery = receipt;
+    else {
+      clearRecovery();
+      bus.emit('toast', receipt);
+    }
   });
   bus.on('save:error', (payload = {}) => {
     const titleMenuActive = typeof isTitleMenuActive === 'function' && isTitleMenuActive() === true;
@@ -811,9 +828,13 @@ export const ui = {
     this.lineClassMoment = createLineClassMoment({ bus: ctx.bus, plate: this.discoveryPlate });
     replaceMarketNewsOwner(this, ctx); // REVAMP 2.1 — economy headlines/ticker (read-only)
     this.alerts = createAlerts(ctx);
-    wireSaveFeedback(this.bus, () => !!(this.screenManager
-      && typeof this.screenManager.top === 'function'
-      && this.screenManager.top() === 'mainMenu'));
+    wireSaveFeedback(this.bus, {
+      isTitleMenuActive: () => this.screenManager?.top?.() === 'mainMenu',
+      isLoadCoverVisible: () => {
+        const overlay = document.getElementById('boot-overlay');
+        return !!overlay && overlay.style.display !== 'none' && !overlay.classList.contains('hidden');
+      },
+    });
     // INF-092: the mirror status is truthful — pending stays pending, a failed mirror says
     // which store is durable, and a later landed write clears the warning. Toasts only; no
     // duplicate save and no transition rides on this path. Re-init replaces the handler
