@@ -1,5 +1,7 @@
 # CX-016: Towable hazards. Latch an Arc Coil, a gravity totem or a brazier and drag it into the fight
 
+**Director's note · 2026-12-02:** the `LEAD-QUESTION`s in this plan are settled in `LEAD-ANSWERS.md`. Where an answer changes a target or a table here, the answer wins.
+
 Chunk: B · Wave 4 · Owners: HAZARD-TOW-1's work (read `.devshots/director/marathon/HAZARD-TOW-1*.md`, and
 `git log --grep HAZARD-TOW`), the fire brazier flag from PR #1136, and the Line systems
 

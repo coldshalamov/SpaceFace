@@ -1,5 +1,7 @@
 # CX-028: An enemy roster where every kind has a job, a silhouette and a counter
 
+**Director's note · 2026-12-02:** the `LEAD-QUESTION`s in this plan are settled in `LEAD-ANSWERS.md`. Where an answer changes a target or a table here, the answer wins.
+
 Chunk: B/C · Wave 3 · Owners: the AI (`src/ai/**`, `combatDoctrine.js`, `pack/packBrain.js`), the enemy data, and the
 hull assets
 

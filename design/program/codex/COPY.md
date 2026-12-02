@@ -306,3 +306,13 @@ Radio (Mara, after the Plow card): `Push it through. They're right behind it.`
 
 ## CX-089: difficulty
 `Easy keeps the same fight, with fewer at once.` · `Reach round 10 to unlock` (Hard, while locked)
+
+## Director’s cut, 2026-12-02
+| Where | Line |
+|---|---|
+| The Swarm door card on the title (CX-131). Replaces `Survive the horde in Madame Kiln’s Foundry` | `Thirty rounds in Madame Kiln’s Foundry` |
+| The setup screen’s Power stat, tooltip and label for a screen reader (CX-106) | `Power 5 of 10. The same on all three hulls.` |
+| Kiln, the Iron Maw’s first swallow (CX-113) | `Seconds?` |
+| Kiln, a live Dart swallowed, once (CX-113) | `Spicy.` |
+| Kiln, the Iron Maw’s death (CX-113) | `Indigestion.` |
+| Several kills by one thrown body (CX-018) | the shipped `Pile-up N`. No new word |

@@ -1,5 +1,7 @@
 # CX-034: Drones carry the money, pirates hunt the drones, and your yard gets raided by named Swarm rounds
 
+**Director's note · 2026-12-02:** the `LEAD-QUESTION`s in this plan are settled in `LEAD-ANSWERS.md`. Where an answer changes a target or a table here, the answer wins.
+
 Chunk: E/F · Wave 5 (after CX-033) · Owners: CX-033's asteroid works, the encounter system, and the Swarm round
 director (`swarmCourse.js`, the survival waves)
 

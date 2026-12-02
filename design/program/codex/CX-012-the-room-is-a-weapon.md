@@ -1,5 +1,7 @@
 # CX-012: The room is a weapon. Every arena has kill machines, and a room kill pays more than a bullet
 
+**Director's note · 2026-12-02:** `src/systems/stageKillers.js` does not run in a Swarm run. In Swarm, a machine that kills is an arena toy under the crusher’s law (`_crushBody` in `src/systems/survivalArena.js`), as CX-181 §2 sets out. Read that section before building any Swarm row here; the Foundry rows of this plan are decided there.
+
 Chunk: B/C · Wave 3 · Owners: the arena sets (`src/render/arenaSets/**`), hazards (`src/systems/*hazard*`), and the
 kill credit and scrap payout (grep `roomKill`, `killCredit`, `scrap`)
 

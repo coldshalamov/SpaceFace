@@ -1,5 +1,7 @@
 # CX-022: Every destination build is reachable in one Swarm run, and feels like its sentence
 
+**Director's note · 2026-12-02:** the `LEAD-QUESTION`s in this plan are settled in `LEAD-ANSWERS.md`. Where an answer changes a target or a table here, the answer wins.
+
 Chunk: C/F · Wave 4 · Owners: the pilot tree (`06_PROGRESSION_AND_ECONOMY.md` §2), level-up cards (`src/ui/swarmTeaching.js`,
 the pilot cards), the Crate and the Forge (CX-023), and the weapon and power data
 

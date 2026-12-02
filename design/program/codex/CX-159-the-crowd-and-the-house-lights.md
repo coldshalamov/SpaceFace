@@ -1,5 +1,7 @@
 # CX-159: The crowd and the house lights. The Pit feels like a show through light in the room, never through HUD
 
+**Director's note · 2026-12-02:** the house lights are a dial on CX-181’s stored light (layer A). Do not build a second light rig for them.
+
 Chunk: C/H · Wave 5 (after CX-026, CX-068, CX-105) · Owners: the arena sets, Kiln's booth (CX-068), the moment recogniser
 (CX-105), and CX-118's lights
 

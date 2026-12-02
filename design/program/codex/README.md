@@ -1,5 +1,15 @@
 # The Codex library — plans that carry SpaceFace to the finish (written 2026-12-01)
 
+> **2026-12-02: the Director’s cut.** The lead reviewed the first route against photographs of today’s screens
+> and a read of the shipped code. Read, in this order: **`DIRECTOR-BRIEF.md`** (what the game is short of and why),
+> **`PRIORITIES.md`** (rewritten: the first route before everything else) and **`LEAD-ANSWERS.md`** (every
+> `LEAD-QUESTION` settled). A plan marked `Director’s cut`, or ending in a `Director’s review`, wins over any older
+> text in this library, including the waves below. Three things changed in how to work:
+> 1. **Shipped code is canon unless a plan names a real weakness in it.** Many plans describe as "to build" things
+>    that already ship. Step 1 of every plan is an inventory.
+> 2. **A fix is exact:** the file, the selector or constant, the value, and the check that proves it.
+> 3. **Replacing something that works needs a before and an after** (DIRECTOR-BRIEF §5c).
+
 **Who this is for:** Codex (GPT 6.2 Sol), with parallel subagents, working while the lead (Claude) is away until its
 weekly reset on 2026-12-05 23:00 ET. The owner's brief for you, in his words: "insanely dogged… godlike coding
 abilities and 3d capabilities, but no common sense… they write stupid copy and just overall make lame bad taste

@@ -1,5 +1,7 @@
 # CX-135: The effects sheet, decided. Size, life, count and colour for every common effect (implements CX-051/018/013)
 
+**Director's note · 2026-12-02:** the Swarm rows of this sheet are folded into CX-018, whose second-pass review lists what already ships (three sizes of blow, the flash, the dust, the hull flash, the kill words). Build no row here that CX-018 lists as existing.
+
 Chunk: H/B · Wave 4 · Owners: `src/render/vfx/**` and CX-051's six primitives. **Sizes** are in world units at the
 game camera. **Lives** are in ms of the one world clock (CX-004). **Colours** come from the gun, power or faction
 tables (CX-115, CX-052, CX-134).

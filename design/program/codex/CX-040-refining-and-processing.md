@@ -1,5 +1,7 @@
 # CX-040: Refining. Raw ore becomes worth more, if you have the skill, the building and the right neighbour
 
+**Director's note · 2026-12-02:** the `LEAD-QUESTION`s in this plan are settled in `LEAD-ANSWERS.md`. Where an answer changes a target or a table here, the answer wins.
+
 Chunk: F · Wave 5 (after CX-033) · Owners: CX-033's asteroid works (the Refinery building), the market, and the
 Industry branch
 

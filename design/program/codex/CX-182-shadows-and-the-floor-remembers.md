@@ -3,14 +3,40 @@
 Chunk: H/B · Wave 2 · Director's cut · 2026-12-02 · Track B, third (after CX-181) · Conflicts: CX-181 and CX-001
 stage 1 share `src/render/arenaSets/foundrySet.js`; this plan lands after CX-181
 
-Owners: a new `src/render/floorMarks.js` (the one owner of shadows and marks on a deck), the instanced body draws
-from CX-001 stage 2, `src/render/feel.js` (emits the events), `src/render/vfx/**` (stops drawing its own scorch).
-First: search `src/render` for any existing scorch, scrape or shadow-disc drawer and fold it into this owner. One
-system (CX-081).
+Owners: `src/render/vfx/kit/shipMarkers.js` (the shipped pad under every ship; it becomes the shadow), a new
+`src/render/floorMarks.js` (the one owner of lasting marks on a deck), `src/render/feel.js` (emits the events),
+`src/render/contactShadowReceivers.js` and the contact-shadow pool in `renderer.js` (retired on a deck).
 
-## The wrong look
-In every flight frame of 2026-12-02 the ships and rocks have no shadow. They read as stickers on a photograph. And
-the floor at the end of a round is the same floor as at the start: nothing that happened left a trace.
+## What exists today (read from the code, 2026-12-02)
+
+| Thing | Where | State on the owner's laptop, Balanced |
+|---|---|---|
+| A dark pad under every ship | `src/render/vfx/kit/shipMarkers.js`, driven from `vfx.js` (about 11866-11894) | **On.** One instanced quad per live ship, half-size radius × 1.9, alpha 0.45 for the player. It is drawn at `view.position.y - 1.5`: on the play plane, about 22 WU **above** the floor, directly under the hull |
+| A pooled contact shadow | `renderer.js` (`attachContactShadow`, `syncContactShadowPool`), `contactShadowReceivers.js` | **Draws nothing in the Foundry.** It needs the `floorGravity` flag (off) or a declared receiver (the Foundry declares none) |
+| A real shadow map | `_ensureKeyLightShadows` in `renderer.js` | **Off** on Balanced, by a migration. Stays off |
+| Rocks, wrecks, pickups | | **Nothing under them at all** |
+| Marks on the floor | `FOUNDRY_LEVEL_SCORCH` and the floor paint in `foundryLevelArchitecture.js` | Authored and static. Nothing is stamped at run time (the sim says so: `collisionConsequences.js`, about line 868) |
+| Marks on hulls | `HullScorchPool` in `src/render/weapons/contactMarks.js` | Shipped. Not this plan |
+
+## What is weak, and why
+The pad is on the wrong plane. Because it sits directly under the hull, the tilted camera sees it exactly behind
+the ship, as a dark halo. A shadow reads as a shadow only when it lies on the floor, where the tilt shows it
+**offset from the body**: that offset is the whole read of "this thing is in the air above a floor". Rocks and
+wrecks have nothing, so they read as stickers. And the floor at the end of a round is the same floor as at the
+start: nothing that happened left a trace.
+
+## Step 0: lay the shipped pad on the floor (do this first; it is small and it may be most of the win)
+1. Photograph the start pocket and a round-3 fight from the play camera. Keep the frames.
+2. In an arena with a deck, draw the marker pool's quads at the floor's height (`FOUNDRY_FLOOR_TOP_Y` + 0.5) and
+   not at `view.position.y - 1.5`, pushed away from the nearest lamp by `height × 0.6`. In open space, with no
+   deck, the pad stays where it is.
+3. Give rocks, wrecks and pickups larger than 3 WU a pad from the same pool (capacity 900 is enough; alpha 0.3).
+4. Remove the Foundry's calls into the contact-shadow pool, which draw nothing there. One system (CX-081).
+5. Photograph the same two frames. Lay them beside the first pair.
+
+If the after pair is clearly better, it lands by itself. Part 1 then replaces the pad's round blob with the body's
+outline, judged the same way: a third pair of frames, and it lands only if the outline is clearly better than the
+blob on the floor.
 
 ## Part 1: laid shadows
 
@@ -19,9 +45,9 @@ second time, flattened onto the floor and pushed away from the light.
 
 | Decision | Value |
 |---|---|
-| What gets one | every ship, rock, husk, chunk larger than 3 WU, container, pickup. Not particles |
+| What gets one | every ship, rock, wreck, chunk larger than 3 WU, container, pickup. Not particles |
 | Shape | the body's own mesh, flattened to the floor height (`FOUNDRY_FLOOR_TOP_Y`), sheared away from the light |
-| Light direction | read from CX-181's light-direction field at the body's position. In space arenas with a deck, the key light's direction |
+| Light direction | read from CX-181's light-direction field at the body's position (until CX-181 lands: away from the nearest of the set's 11 light spots). In space arenas with a deck, the key light's direction |
 | Length | hover height × (1.2 near a flood, up to 6 near a low fire source), capped at 3× the body's length |
 | Darkness | 55% at the body, fading to 0 at the tip. Multiplied by the lamp's strength there, so a body in a dark aisle has almost none |
 | Edge | soft by 2 WU near the body, 8 WU at the tip (fade in the fragment stage; no extra pass) |
@@ -40,12 +66,12 @@ light like the floor does.
 
 | Mark | Made when | Size | Look | Life |
 |---|---|---|---|---|
-| **Scorch** | any explosion, a body's death, a hearth vent | blast radius × 0.8 | a dark irregular star, brown-black centre, one of 6 shapes, random turn | the run |
+| **Scorch** | any explosion, a body's death | blast radius × 0.8 | a dark irregular star, brown-black centre, one of 6 shapes, random turn | the run |
 | **Scrape** | a body moves faster than 60 WU/s while tumbling or while towed within 20 WU of the floor's obstacles, and whenever a thrown body leaves the Line | 8 WU wide, a segment per 40 WU travelled | a bright bare-metal line (steel shows through), long and straight | the run |
-| **Dent** | a Heavy or Massive blow (CX-018: momentum ≥ 6,000) against the floor, a machine's foot or a wall's foot | 20-50 WU by momentum | a dark dish with one bright edge | the run |
-| **Glow trail** | the towed body during a loaded swing (CX-010 load ≥ 0.6) | 10 WU wide along the arc | orange-white fading to dull red | 1.2 s, then becomes a faint scrape |
+| **Dent** | a `crushing` blow (`masslineImpacts.js`: closing speed ≥ 95 WU/s) against the floor, a machine's foot or a wall's foot | 20-50 WU by momentum | a dark dish with one bright edge | the run |
+| **Glow trail** | the towed body while the Line's load is 0.55 or more (the point where the Line turns amber) | 10 WU wide along the arc | orange-white fading to dull red | 1.2 s, then becomes a faint scrape |
 | **Slag splash** | a room kill by fire | 60 WU | an orange glowing splash cooling to black over 4 s | the run, as a black stain |
-| **Press print** | a press kills something | the throat's rectangle | a flat dark rectangle with a bright rim, 2 s of glow | the run |
+| **Press print** | a live press or the crusher kills something (CX-181 §2) | the throat's rectangle | a flat dark rectangle with a bright rim, 2 s of glow | the run |
 
 Rules:
 - Marks never tell a lie: each comes from a real sim event at the event's position. No decoration marks.
@@ -55,10 +81,10 @@ Rules:
 ## Build
 1. `floorMarks.js`: a fixed instanced buffer (512), a ring index, `add(kind, x, z, size, angle, heat)`. No allocation
    after init. Six shapes per kind in one small atlas baked from code at load (no new art files).
-2. Shadows: add the second draw to each instanced kind from CX-001 stage 2. Until stage 2 lands for a kind, give that
+2. Shadows: step 0 first. Then, for the outline, add the second draw to each instanced kind from CX-001 stage 2. Until stage 2 lands for a kind, give that
    kind's scene objects a shared flattened clone so the look does not wait for the frame work.
 3. Wire the events from the existing owners: deaths and blasts (the combat bus), throws and loads (the Line), tumble
-   (`src/systems/tumbleStates.js`), machine kills (`stageKillers`).
+   (`src/systems/tumbleStates.js`), machine kills (`_crushBody` in `survivalArena.js`, the freight line).
 4. Frames: the start pocket before round 1 and after round 5 from the same camera; a tumbling Wasp over 8 frames; a
    loaded swing over 8 frames.
 
@@ -72,7 +98,7 @@ Rules:
 | 512 marks, reuse works, nothing pops | a unit test on the ring, and a 10-minute bot run filmstrip |
 
 ## Don'ts
-- No round blob shadows. The outline is the point.
+- The blob on the floor is step 0, not the finish. The outline replaces it only on evidence.
 - No marks on walls or bodies in this plan.
 - Never a full-screen pass for either part.
 

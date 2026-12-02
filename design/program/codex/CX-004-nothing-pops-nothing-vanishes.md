@@ -1,5 +1,7 @@
 # CX-004: Nothing pops in, nothing vanishes, and nothing moves at a different speed than the world
 
+**Director's note · 2026-12-02:** the `LEAD-QUESTION`s in this plan are settled in `LEAD-ANSWERS.md`. Where an answer changes a target or a table here, the answer wins.
+
 Chunk: A · Wave 2 · Conflicts: CX-001/002 on `src/render/residencyManager.js` and the warm path. Sequence after
 VANISH-1 lands (check `git log --grep VANISH-1`).
 

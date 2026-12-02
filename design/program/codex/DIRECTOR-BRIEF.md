@@ -105,8 +105,8 @@ The owner will hand this to strangers. These are the bar. Each has an owner plan
 Each is cheap for the frame and large for the feeling. None breaks a ruling: no screen shake, no time stop, no rings,
 calm until touched, one world clock.
 
-1. **The first kill makes the first ammunition.** A dead Wasp leaves a husk you can rope. Round 1 teaches the throw
-   with no words: shoot one, the prompt appears on its husk, throw it at its friends. (CX-106 §Round 1.)
+1. **The first kill makes the first ammunition.** A dead Wasp leaves a wreck you can rope. Round 1 teaches the throw
+   with no words: shoot one, the prompt appears on its wreck, throw it at its friends. (CX-106 §Round 1.)
 2. **The loaded Line.** The rope shows its load: thicker, brighter, higher in pitch. At full load a clean tone sounds:
    the sweet spot. (CX-010.)
 3. **The game agrees with what you meant.** A release within 8° of a good target bends toward it. The arc on the floor

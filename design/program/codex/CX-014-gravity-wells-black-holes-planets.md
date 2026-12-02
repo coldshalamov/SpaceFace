@@ -1,5 +1,7 @@
 # CX-014: Gravity wells, black holes and planets are stage weapons you can see and use
 
+**Director's note · 2026-12-02:** the `LEAD-QUESTION`s in this plan are settled in `LEAD-ANSWERS.md`. Where an answer changes a target or a table here, the answer wins.
+
 Chunk: B/E · Wave 3 · Owners: fields (`src/systems/fields.js`, `src/core/fields/**`), the world sectors, and the look
 (`07_LOOK_AND_LIGHT.md`)
 

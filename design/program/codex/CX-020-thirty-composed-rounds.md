@@ -1,5 +1,7 @@
 # CX-020: Thirty composed rounds. Each round has a name, a cast, a twist and a moment, and a bot proves it
 
+**Director's note · 2026-12-02:** the `LEAD-QUESTION`s in this plan are settled in `LEAD-ANSWERS.md`. Where an answer changes a target or a table here, the answer wins.
+
 Chunk: C · Wave 3 · Owners: `src/data/swarmCourse.js` (`courseRound(n, name, line, twist)` for all 30), the survival
 wave director (`src/systems/survivalWave*.js`), `design/overhaul/04_SWARM.md`, and doc 12 (the course: grep `12_` under
 `design/`). Read SWARM-LATE-ROUNDS-1's receipt first: it may already have built part of this.

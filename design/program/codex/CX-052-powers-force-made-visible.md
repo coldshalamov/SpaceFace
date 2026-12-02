@@ -1,5 +1,7 @@
 # CX-052: The five powers at the A-list bar. Force made visible, on surfaces and bodies
 
+**Director's note · 2026-12-02:** the `LEAD-QUESTION`s in this plan are settled in `LEAD-ANSWERS.md`. Where an answer changes a target or a table here, the answer wins.
+
 Chunk: B/H · Wave 3 · Owners: PR #1138's presentation (merged 2026-12-01 as `52b34cc22f`: `src/render/vfx/**`,
 `src/render/forceLanguage/**`, the effects lab `status-lab.html`), PRO-POWERS-LOOK-1's receipt (Neon), and
 POWERS-PHYSICS-1's receipt (DeepSeek)

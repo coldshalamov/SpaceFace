@@ -1,5 +1,7 @@
 # CX-032: Mining. The laser is quick and random, the rover is exact, and the player naturally graduates
 
+**Director's note · 2026-12-02:** the `LEAD-QUESTION`s in this plan are settled in `LEAD-ANSWERS.md`. Where an answer changes a target or a table here, the answer wins.
+
 Chunk: F · Wave 4 · Owners: the mining systems (grep `mining`, `laser`, `rover`, `drill`), the asteroid materials data,
 and memory `drill-minigame-audit`
 

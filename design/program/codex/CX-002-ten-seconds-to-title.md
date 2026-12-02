@@ -1,5 +1,7 @@
 # CX-002: Ten seconds to the title, five seconds into a run, and a first picture that sells it
 
+**Director's note · 2026-12-02:** the `LEAD-QUESTION`s in this plan are settled in `LEAD-ANSWERS.md`. Where an answer changes a target or a table here, the answer wins.
+
 Chunk: A · Wave 2 · Conflicts: CX-001 (renderer), WEB-FIRST-RUN-1's receipt (read it first)
 
 ## The truth today (measured 2026-12-01, cold profile, owner's laptop, Electron)

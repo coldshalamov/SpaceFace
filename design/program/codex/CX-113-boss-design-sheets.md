@@ -47,7 +47,7 @@ raw number.
 
 | What strikes it | Jaw closed (anywhere on the hull) | Jaw open, into the jaw (swallowed) |
 |---|---:|---:|
-| A husk (a dead Wasp), thrown at ≥ 250 WU/s | 2% of the bar | **10%** |
+| A wreck (a dead Wasp), thrown at ≥ 250 WU/s | 2% of the bar | **10%** |
 | A slug (see below) or a slag rock | 3% | **14%** |
 | An ingot pallet or a torn plate | 4% | **20%** |
 | A live Detonator Dart | 6% | **25%**, and the jaw stays open 2 s longer |
@@ -93,13 +93,14 @@ Then the bow comes through the door, jaw first. The boss bar appears when its hu
 The last bite jams the jaw open. Fire runs along the keel seam from bow to stern over 0.8 s (light on the body and on
 the floor under it, no screen effect). The hull splits along the keel into two halves that tumble apart (CX-013) as
 real bodies of mass 600 each. They stay through round 6. Sixty scrap pieces fountain from the firebox and are drawn
-to the player (the round-end vacuum, CX-106). The house lights go to full for 2 s. Kill feed: COPY.md.
+to the player (the scrap flight, CX-018 gap 4). The house lights go to full for 2 s. Kill feed: COPY.md.
 
 ### Kiln (at most three lines this round)
 | When | Line |
 |---|---|
 | Round start | `Patience, darling. Let it shout first.` (shipped) |
-| The first swallow | `It eats. So feed it.` |
+| The boss intro beat | `Somebody feed it.` (shipped, `KILN_BOSS_LINES` in `src/data/swarmJuice.js`; keep it) |
+| The first swallow | `Seconds?` |
 | A live Dart swallowed (once) | `Spicy.` |
 | Death (replaces the third if all three were used) | `Indigestion.` |
 

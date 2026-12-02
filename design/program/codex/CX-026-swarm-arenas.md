@@ -1,5 +1,7 @@
 # CX-026: Five Swarm arenas, each a lit industrial room with its own machines and a sky you'd recognise
 
+**Director's note · 2026-12-02:** the `LEAD-QUESTION`s in this plan are settled in `LEAD-ANSWERS.md`. Where an answer changes a target or a table here, the answer wins.
+
 Chunk: C/H · Wave 4 · Owners: `src/render/arenaSets/**` (the Foundry is the reference: `foundrySet.js`), the arena
 data, and the Forge kit (`docs/visual-assets/README.md`, skill `forge-graphics`)
 

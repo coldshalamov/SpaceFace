@@ -25,13 +25,18 @@ its build-map chunk.
 | Wave | Plan | Chunk | The player-visible outcome |
 |---|---|---|---|
 |  | [CX-000](design/program/codex/CX-000-START-HERE.md) |  | START HERE: the handoff from the lead (2026-12-01 evening) and Codex's first day |
+|  | [DIRECTOR-BRIEF](design/program/codex/DIRECTOR-BRIEF.md) |  | The Director’s cut (2026-12-02): what the game is short of, the seven promises, what to protect, and the rule for replacing shipped work. **Read before any plan** |
+|  | [PRIORITIES](design/program/codex/PRIORITIES.md) |  | The order of work: the first route before everything else. **This sets the order; the waves below only say what can run in parallel** |
+|  | [LEAD-ANSWERS](design/program/codex/LEAD-ANSWERS.md) |  | Every `LEAD-QUESTION` settled |
+| B | [CX-181](design/program/codex/CX-181-the-foundry-is-a-place.md) | H/B | # CX-181: The Foundry is a place. The same hall, relit with stored light, with machines that kill and a first screen that shows one |
+| B | [CX-182](design/program/codex/CX-182-shadows-and-the-floor-remembers.md) | H/B | # CX-182: Every body touches the floor, and the floor remembers. Laid shadows and lasting marks, in two draws |
 |  | [CX-139](design/program/codex/CX-139-the-refusals-consolidated.md) | M (a guard on every plan) | # CX-139: The refusals, consolidated. What Codex must never build, however reasonable it seems |
 | 1 | [CX-006](design/program/codex/CX-006-show-route-gate.md) | M (machinery) | # CX-006: The show-route gate. One command proves the first hour still works |
 | 1 | [CX-007](design/program/codex/CX-007-player-bots.md) | M | # CX-007: Player bots that play like a person and report whether the game was fun |
 | 1 | [CX-080](design/program/codex/CX-080-the-convergence-loop.md) | M | # CX-080: The convergence loop. How Codex knows the game got better, every hour, without a human |
 | 1 | [CX-083](design/program/codex/CX-083-green-suite-zero-reds.md) | M | # CX-083: An honest green suite. Zero red tests on master, every test meaning something |
 | 1 | [CX-109](design/program/codex/CX-109-review-and-integrate-every-pr.md) | M | # CX-109: Review and integrate every open PR and post-merge branch, measured, the owner's way |
-| 2 | [CX-001](design/program/codex/CX-001-sixty-on-the-laptop.md) | A | # CX-001: 60 fps in Swarm round 20 and crowded Helios on the owner's laptop, preset Low, with nothing dumber |
+| 2 | [CX-001](design/program/codex/CX-001-sixty-on-the-laptop.md) | A | # CX-001: Sixty on the owner's laptop. The Swarm frame rebuilt as a short draw list, with nothing dumber, uglier or emptier |
 | 2 | [CX-002](design/program/codex/CX-002-ten-seconds-to-title.md) | A | # CX-002: Ten seconds to the title, five seconds into a run, and a first picture that sells it |
 | 2 | [CX-003](design/program/codex/CX-003-finish-sim-hotpath.md) | A | # CX-003: Finish PR #1139 (the sim hot path) with exact equivalence, and land it |
 | 2 | [CX-004](design/program/codex/CX-004-nothing-pops-nothing-vanishes.md) | A | # CX-004: Nothing pops in, nothing vanishes, and nothing moves at a different speed than the world |
@@ -44,13 +49,13 @@ its build-map chunk.
 | 2 | [CX-084](design/program/codex/CX-084-docs-agents-can-trust.md) | M | # CX-084: Documentation agents can trust. The front door, the maps and the rules match the code, with stale orders deleted |
 | 2 | [CX-090](design/program/codex/CX-090-the-ten-minute-card.md) | M | # CX-090: The ten-minute card. The owner's own checklist, made into a harness Codex can run every day |
 | 2 | [CX-104](design/program/codex/CX-104-release-discipline.md) | M | # CX-104: Release discipline. Every build is reproducible, versioned and checked, and a bad one can be rolled back in a minute |
-| 3 | [CX-010](design/program/codex/CX-010-the-line-hummingbird-and-wrecking-ball.md) | B | # CX-010: The Line. A light ship is a hummingbird, a heavy ship is a wrecking ball, and the player feels which one they are |
+| 3 | [CX-010](design/program/codex/CX-010-the-line-hummingbird-and-wrecking-ball.md) | B | # CX-010: The Line. It is the most complete system in the game; measure whether throws land, then tune what exists |
 | 3 | [CX-011](design/program/codex/CX-011-every-gun-trades-damage-for-kick.md) | B | # CX-011: Every gun trades damage for kick, measured, and a cannon is also a cue |
 | 3 | [CX-012](design/program/codex/CX-012-the-room-is-a-weapon.md) | B/C | # CX-012: The room is a weapon. Every arena has kill machines, and a room kill pays more than a bullet |
 | 3 | [CX-013](design/program/codex/CX-013-the-tumble-and-the-tumbler-gun.md) | B | # CX-013: The tumble: knocked ships go end over end like TIE fighters, and the Tumbler gun makes it a build |
 | 3 | [CX-014](design/program/codex/CX-014-gravity-wells-black-holes-planets.md) | B/E | # CX-014: Gravity wells, black holes and planets are stage weapons you can see and use |
 | 3 | [CX-015](design/program/codex/CX-015-readable-at-any-density.md) | B/I | # CX-015: Readable at any density. Find your ship in half a second, read every hit in one frame |
-| 3 | [CX-018](design/program/codex/CX-018-impact-without-shake.md) | B | # CX-018: Every hit lands on the thing hit: impact, punch and damage that read with no screen shake |
+| 3 | [CX-018](design/program/codex/CX-018-impact-without-shake.md) | B | # CX-018: Every hit lands on the thing hit. Most of it is built; this plan closes five real gaps, with no shake and no stopped time |
 | 3 | [CX-019](design/program/codex/CX-019-the-camera-never-loses-the-fight.md) | B | # CX-019: The camera never loses the fight, never shakes, and frames what matters |
 | 3 | [CX-020](design/program/codex/CX-020-thirty-composed-rounds.md) | C | # CX-020: Thirty composed rounds. Each round has a name, a cast, a twist and a moment, and a bot proves it |
 | 3 | [CX-021](design/program/codex/CX-021-six-bosses.md) | C | # CX-021: Six bosses that each teach a verb and die like a set piece |
@@ -66,7 +71,7 @@ its build-map chunk.
 | 3 | [CX-070](design/program/codex/CX-070-web-release.md) | M/I | # CX-070: The web release. Strangers open a link and play a smooth, complete game: fast, cached, honest about limits |
 | 3 | [CX-085](design/program/codex/CX-085-the-electron-shell.md) | M/I | # CX-085: The Play SpaceFace shell. It launches like a real game: one click, full screen, the right icon, never a dev window |
 | 3 | [CX-092](design/program/codex/CX-092-gun-families-complete.md) | B | # CX-092: The gun families complete. Every family distinct in damage, kick, rhythm, sound and look |
-| 3 | [CX-106](design/program/codex/CX-106-the-first-five-minutes-scored.md) | C/D/I | # CX-106: The first five minutes, scored beat by beat, in both doors. The hook engineered, not hoped for |
+| 3 | [CX-106](design/program/codex/CX-106-the-first-five-minutes-scored.md) | C/D/I | # CX-106: The first five rounds, scripted second by second. Five lessons, each one the easiest way to win, ending in a boss you feed |
 | 3 | [CX-113](design/program/codex/CX-113-boss-design-sheets.md) | C | # CX-113: Boss design sheets. Exact phases, telegraphs, timings, weak points and deaths for all six (implements CX-021) |
 | 3 | [CX-114](design/program/codex/CX-114-the-thirty-rounds-table.md) | C | # CX-114: The thirty rounds, decided. Name → twist → cast → gates → the moment (the lead's table; Codex implements, never redesigns) |
 | 3 | [CX-115](design/program/codex/CX-115-gun-families-decided.md) | B | # CX-115: The gun families, decided. Damage, kick, rhythm, heat, status, look and sound per family (implements CX-011/CX-092) |

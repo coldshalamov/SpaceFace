@@ -1,5 +1,7 @@
 # CX-093: Pickups and canisters glow from their own material, read at a glance, and can be thrown
 
+**Director's note · 2026-12-02:** the pickup range is 80 WU in the working tree, so most scrap is still on the floor at a round clear. CX-018 gap 4 makes the clear’s sweep visible; land the two together.
+
 Chunk: B/H · Wave 4 · Owners: the pickups (scrap, canisters, cargo), the materials, and COMBAT-READ-1's finding
 ("pickups glow from their own material, not a drawn rim")
 

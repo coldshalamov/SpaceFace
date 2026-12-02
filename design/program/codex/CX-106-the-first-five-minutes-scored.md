@@ -10,6 +10,9 @@ Swarm bot (CX-007). Adventure's sheet at the bottom is unchanged and waits below
 **This replaces the 2026-12-01 "toybox" positions**, which used a hall that no longer exists (a start at `(0, -260)`
 and a gate at `(1100, 0)`). The room is CX-181's. The rounds are the shipped rounds, re-staged.
 
+**Wreck** in this plan means the hulk a kill already leaves (`src/systems/aftermathWrecks.js`). It is not a new
+kind of body. CX-018 gap 2 makes it throwable.
+
 ## Why
 The owner: "the Swarm mode to really be the addictive slam-bang that everyone plays at first." A stranger decides in
 minutes. Today round 1 is ten specks on an empty floor, the room never kills anything (room-kill share: 0%), and the
@@ -21,7 +24,7 @@ A lesson is never a sentence. It is a situation in which the verb is the easiest
 
 | Round | Name (shipped) | The lesson | How the situation teaches it |
 |---:|---|---|---|
-| 1 | Doors Open | **Rope it and throw it.** | The first kill leaves a husk at your feet with the latch prompt on it. Three Wasps stand in a row in the door's light. |
+| 1 | Doors Open | **Rope it and throw it.** | The first kill leaves a wreck at your feet with the latch prompt on it. Three Wasps stand in a row in the door's light. |
 | 2 | Second Helpings | **Scrap buys the room.** | A gun pad lights beside you in the breath. Then packs come from two sides: the gun holds one, you bowl the other. |
 | 3 | Hot Potato | **Their bomb is your bomb.** | One Dart steps out alone, slowly, lamp blinking. Rope it. Throw it home. |
 | 4 | Mind the Gap | **The room kills for you.** | Two rivers of Wasps converge past the start press. One Shove puts four of them under the hammer. |
@@ -63,7 +66,7 @@ A lesson is never a sentence. It is a situation in which the verb is the easiest
 
 | First act | What happens |
 |---|---|
-| Shoots a Wasp | It dies in 2-3 hits and leaves a husk (CX-018). The callout jumps to the husk. The other two wake and begin fly-by passes. |
+| Shoots a Wasp | It dies in 2-3 hits and leaves a wreck (CX-018). The callout jumps to the wreck. The other two wake and begin fly-by passes. |
 | Latches a rock or a pallet | The Line snaps taut; the word `TOW`. The floor arc (CX-010) points at the three Wasps and bends to them inside 8°. A release bowls through them: `×2 · DOUBLE` or `×3 · TRIPLE`. |
 | Presses a power | Shove flings the three back through their own door; Pull heaps them; Plow gathers the slag rocks. Each is funny at once. |
 | Boosts at them | A ram is a Medium blow: the Wasp tumbles (CX-013) into the gatehouse wall. |
@@ -73,7 +76,7 @@ A lesson is never a sentence. It is a situation in which the verb is the easiest
 |---:|---|---|
 | when the three are touched, or 8 s after they appear | **The river under the hammer.** The other seven pour out of the gatehouse in a river that loops up the screen past the start, **through the start press's throat** (the throat runs up and down the screen; CX-181 §1). Release them on the tick that puts the third Wasp of the river inside the throat on a stamp. It is stamped flat: a press print on the floor (CX-182), slag, one roof-board lamp goes dark. | The one authored exception in the run. It is the room's own advertised cycle (R11, CX-012). It is uncredited and pays nothing |
 | after | Six Wasps and whatever is left of the three make fly-by passes. Husks pile up among the rocks and pallets of the start court. | — |
-| last kill | **The vacuum** (see The breath). | — |
+| last kill | **The vacuum (CX-018 gap 4: drawn only; the pay is the shipped sweep)** (see The breath). | — |
 
 Target length: 60-80 s.
 
@@ -82,7 +85,7 @@ Target length: 60-80 s.
 | Time | What |
 |---:|---|
 | 0.0 | The last kill's chunks fly 1.5× as far. The house lights swell 15% for 0.6 s. |
-| 0.0-1.5 | **The vacuum:** every scrap piece in the room streams to the player. Each arrival ticks, and the tick rises one semitone per piece up to an octave, then holds. |
+| 0.0-1.5 | **The vacuum (CX-018 gap 4: drawn only; the pay is the shipped sweep):** every scrap piece in the room streams to the player. Each arrival ticks, and the tick rises one semitone per piece up to an octave, then holds. |
 | 1.5 | If picks are waiting, the LV chip is pulsing and the "Pick one" screen is offered now (CX-144). It never opened by itself during the fight. |
 | 1.5 → | Floor shop pads that the player can afford glow (`swarmFloor.js`). The frame tightens to Rest (CX-019). |
 | any time fewer than 4 throwable bodies lie within 400 WU of the start | **The crane restocks.** A hook's shadow crosses the floor, grows, and sets a pallet or two slag rocks down inside the start court with a clank. Nothing appears from nowhere (CX-004). **Shipped today:** `swarmArena.js` tops loose rocks up to 14 (cap 20) at each wave start and seeds at least 3 pebbles in round 1. Keep that rule and its numbers; the crane is how the top-up is shown, and this row only adds the mid-round trigger. |
@@ -94,7 +97,7 @@ Target length: 60-80 s.
   Flying over it buys it: the gun rises out of the floor on a column, turns once, and settles facing the nearer door.
 - Kiln (shipped): `Second helpings, darling. Mind both doors.`
 - Both doors do the lamp-and-grind reveal. The bought gun opens fire on the pack on its side. Its tracers light the
-  floor. The player has one pack to deal with and a floor full of round 1's husks.
+  floor. The player has one pack to deal with and a floor full of round 1's wrecks.
 - If the player did not buy the gun, the round is harder but the same: nothing is withheld, nothing is explained.
 - Teaching card, once, if no throw has happened by 20 s into the round (COPY.md, CX-057): the Line's card.
 
@@ -110,7 +113,7 @@ Target length: 60-80 s.
   Line's cyan while held. After release it arms in 0.25 s and bursts on its first contact. A held Dart is the safest
   thing in the room and a thrown one is the most dangerous.
 - The six Wasps arrive in two rivers of three. A Dart thrown into a river is the first big blast of the run:
-  `×3 · TRIPLE` or `×4 · STRIKE`, a scorch 140 WU across that stays all run.
+  `Pile-up 3` or better (the shipped word, CX-018 gap 3), a scorch 140 WU across that stays all run.
 - The three later Darts come in an arc. By then the player knows what they are.
 
 Target length: 70-90 s.
@@ -149,7 +152,7 @@ CX-113. It comes out of the gatehouse, jaw first.
 | First kill by thrown mass | ≤ 45 s in ≥ 70% | — |
 | Round 1 cleared | 60-80 s | — |
 | First floor shop bought in a breath | by the end of breath 2, ≥ 60% | — |
-| A `TRIPLE` or `STRIKE` seen | by the end of round 3, ≥ 50% | — |
+| A `Pile-up 3` or better seen | by the end of round 3, ≥ 50% | — |
 | First power cast | by the end of round 4, 100% | — |
 | A credited press kill | in round 4, ≥ 70% | 0% |
 | Room-or-throw share of kills, rounds 1-5 | ≥ 50% | 0% |
@@ -163,7 +166,7 @@ CX-113. It comes out of the gatehouse, jaw first.
    row's median and rate to `.devshots/codex/CX-106/beats.json`. If the script exists, extend it to these rows. CX-080
    adds it to the daily scoreboard. Record **today's** column before changing anything.
 2. Round 1: the three-in-the-light hold (shipped), the callout rules, the river under the hammer.
-3. The breath: the vacuum, the crane restock, pad glow.
+3. The breath: the vacuum (CX-018 gap 4: drawn only; the pay is the shipped sweep), the crane restock, pad glow.
 4. Round 2's pad pricing and gun rise. Round 3's lone slow Dart and the held-Dart rule (sim change: re-record the
    golden). Round 4's brief, answer line, routing and card.
 5. One filmstrip per round, 12 frames, at the play camera, on the owner's laptop. One sentence per frame.

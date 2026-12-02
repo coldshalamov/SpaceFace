@@ -1,5 +1,7 @@
 # CX-114: The thirty rounds, decided. Name → twist → cast → gates → the moment (the lead's table; Codex implements, never redesigns)
 
+**Director's note · 2026-12-02:** rounds 1 to 5 are scored by CX-106 and are protected (`LEAD-ANSWERS.md`, CX-020). The Foundry’s round-to-phase cycle ships in `swarmArenaPhase` (`src/data/swarmMode.js`): round 1 `loose_plate`, 2 `furnace_active`, 3 `shutter_slow`, 4 `shutter_lane_close`, 5 `boss`, 6 `absorbent_screen`, then repeating with every fifth round a boss. Keep it.
+
 Chunk: C · Wave 3 (implements CX-020 exactly; CX-089 scales the counts by difficulty) · Owners: `src/data/swarmCourse.js`
 (the names are fixed), `src/data/swarmCourseCast.js`, `src/data/swarmTwists.js`, the survival wave planner, and CX-028's
 roster

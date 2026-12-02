@@ -1,5 +1,7 @@
 # CX-136: Arena layouts, decided. Floor, gates, machines, cover and rock spawns for the five arenas (implements CX-026)
 
+**Director's note · 2026-12-02:** the Foundry rows of this plan are superseded by CX-181 and CX-182. For every other arena, do step 1 as an inventory first: read the arena’s set and plan files, write what exists into the receipt, and build only the difference.
+
 Chunk: C/H · Wave 4 · Owners: `src/render/arenaSets/**` (keep the Foundry's existing layout where it matches; FOUNDRY-PROPS-1
 cleared its start pocket and the boss lane on 2026-12-01) and the arena data
 

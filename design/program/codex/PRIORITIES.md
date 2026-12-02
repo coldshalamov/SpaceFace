@@ -1,44 +1,73 @@
-# PRIORITIES: if Codex can finish only part of the library, finish these, in this order
+# PRIORITIES: what to finish, in what order (Director, 2026-12-02)
 
-The owner's priority order (2026-11-30 to 2026-12-01):
-1. performance and stability;
-2. nothing invisible or late;
-3. Swarm's first 15 minutes as the hook;
-4. Adventure's opening;
-5. UX;
-6. repo cleanliness.
+The owner's bar: "I just want this game to feel professional throughout." A stranger meets the title, the setup
+screen, rounds 1 to 5 in the Foundry, the first boss, Run over, and Again. **That route is finished before anything
+else is started.** `DIRECTOR-BRIEF.md` says why; this file says the order.
 
-The waves in `build_map.md` say what can run in parallel. **This list says what matters most.** Work top-down. Lower
-items wait if a higher one is unfinished. Wave 1 tools come first because they make everything else measurable.
+## Two kinds of work, judged two ways
 
-| # | Plan | Why it is here |
+- **Track A: work a number judges.** Frame time, load time, tick time, a rule a test can state. Climb the number:
+  record it, change one thing, record it again, keep what moves it. Never loosen the test.
+- **Track B: work an eye judges.** A screen, a camera, a light, a motion. Photograph it before, list what must
+  survive, change it, photograph it after, and land it only if the after is clearly at least as good
+  (DIRECTOR-BRIEF §5c).
+
+The two tracks touch different files and run at the same time.
+
+## Step 0. Reconcile what is already started (do not restart any of it)
+
+| Started in the working tree | What it owes before it lands |
+|---|---|
+| The Iron Maw's jaw takes any moving body (`capitalBossEncounters.js`, `iron-maw.js`, `masslineImpacts.js`) | It matches CX-113. Finish its tests and the strip of a fed boss |
+| The Foundry start court and press throats (`foundryHall.js`, `foundryLevelArchitecture.js`) | The first-screen test of CX-181 §1. Move only a piece the test fails |
+| The stored-light bake (CX-181 §4) | Continue at 1,040 × 800 and the 400 ms budget. Do not raise the size |
+| **The camera rewrite** (`src/render/camera.js`, `cameraFraming.js`) | It replaced about 700 lines of a camera that worked. It owes the four proofs in CX-019's review: every older camera test passing unedited, the shipped behaviours listed and kept, the offset cap, and a before-and-after strip. **If the strip is not at least as steady, it does not land** |
+| Any orphaned edit not listed here | CX-000's triage |
+
+## Track A. The frame and the wait (number-judged)
+
+| # | Plan | Done when |
 |---:|---|---|
-| 0 | CX-000 triage, CX-109 PR integration | a clean base; the owner's PR rule |
-| 1 | CX-007 bots, CX-006 gate, CX-080 scoreboard, CX-083 zero reds | everything else is measured by these |
-| 1.5 | **POLISH-PROGRAM P1-P8** (frame pacing, stability, motion, image quality, game feel, audio, UI, boot), then P9-P12 continuously | the owner: "not nearly as polished as a game on steam would be". Polish of the SAME game outranks every new feature |
-| 2 | CX-104 release discipline | no build may again ship from a dirty tree |
-| 3 | CX-003 sim ≤ 8 ms/tick (busy Adventure is over budget today) | the root of the jarring feel |
-| 4 | CX-004 nothing pops or vanishes | owner priority 2 |
-| 5 | CX-001 60 fps on the laptop, CX-002 ten seconds to the title | owner priority 1 |
-| 6 | CX-005 instant flight response, CX-153 flight feel, CX-177 the collision law, CX-178 shields and hull | the game is the fight, and the fight starts with flying |
-| 7 | CX-106 the first five minutes, CX-054/131 the title | the hook |
-| 8 | CX-114 the thirty rounds (1-10 first), CX-113 bosses (Iron Maw first) | Swarm's first 15 minutes |
-| 9 | CX-010 the Line, CX-154 powers (decide V2), CX-052 the powers' look | the hero verbs |
-| 10 | CX-012 the room is a weapon, CX-136 arenas (the Foundry first), CX-159 the crowd and the house lights | law 3, and the show arena |
-| 11 | CX-018 impact, CX-013 the tumble, CX-135 the effects sheet | hits must land |
-| 12 | CX-015 density and readability, CX-019 the camera | strangers must read the fight |
-| 13 | CX-121/138/147 interface contracts, CX-055 one finish | owner priority 5 |
-| 14 | CX-030 the first hour, CX-145 death and saves, CX-042 Helios | Adventure's opening |
-| 15 | CX-057 teach by play, CX-144 the cards, CX-024 Again, CX-175 the Practice Yard | onboarding and the replay loop |
-| 16 | CX-119 sound, CX-065 music, CX-174 the Pit keeps time | the room speakers at a show |
-| 17 | CX-070 web, CX-071/140 phones, CX-072 controllers | the people who play after a show |
-| 18 | CX-105 signature moments, CX-079 clips, CX-025 the Daily and run card | why it spreads |
-| 19 | CX-020/123 Swarm economy and twists across all rounds, CX-022 builds, CX-045/116 the tree, CX-166 Kiln's wagers, CX-170 the Endless Ledger | replay value |
-| 20 | CX-031/124 the road and towns, CX-099 jobs, CX-122 economy | Adventure's middle |
-| 21 | CX-032/128 mining, CX-033/127 the asteroid works, CX-034 raids, CX-152 yards, CX-176 cargo has mass, CX-164 home | labour → capital |
-| 22 | CX-108 story, CX-125 missions, CX-142 moments, CX-150 world progression | the long game |
-| 23 | CX-107 Line mastery, CX-126 trials, CX-160 the Line in daily life, CX-167 the Ghost hears them, CX-161 space weather, CX-163 Pit champions loose | the mastery ceiling |
-| 24 | everything else in wave order | — |
-| 25 | CX-100 the acceptance, then stage two (CX-075/076/077) | the finish line |
+| A0 | CX-007 bots, CX-006 gate, CX-080 scoreboard, CX-083 zero reds | every number below has a command that prints it |
+| A1 | **CX-001** sixty on the laptop: stage 1 (the static room in a handful of draws), then stage 2 (bodies instanced) | the frame budget in CX-001 holds on the owner's laptop, median of three |
+| A2 | CX-003 the tick under 8 ms | busy Swarm round 10 and a busy Adventure sector |
+| A3 | CX-004 nothing pops or vanishes | `bodiesLate: 0` and `texturesLate: 0` on the Swarm route (LEAD-ANSWERS) |
+| A4 | CX-002 the wait | Launch to first control ≤ 5 s after 10 s on the menus (LEAD-ANSWERS) |
+| A5 | CX-005 flight response, CX-008 the soak, CX-104 release discipline | their own targets |
 
-**Rule:** every plan still passes DEFINITION-OF-DONE. Priority never excuses a half-done plan. Finish fewer, fully.
+## Track B. The first route, in the order a player meets it (eye-judged)
+
+Each row is small and exact unless it says otherwise. Do the small rows first: together they are a day's work and
+they remove the most visible faults in the game.
+
+| # | Plan | The work | Size |
+|---:|---|---|---|
+| B1 | **CX-131** the title | Hold the still: one line in `mainMenu.js`. Stop drawing the hidden live scene. Fix the Swarm card's line | small |
+| B2 | **CX-106** the setup screen | Print the stat's number where it prints the word `level`. Reframe the hull so no rack crosses it | small |
+| B3 | **CX-138** the HUD | Three faults: the event plate lands on the chain chip; the ship vanishes under the instrument panel; the rail under the powers is too loud. Plus the bench guard | small |
+| B4 | **CX-024** Run over | The always-present right panel for a win or an early exit. Again inside 3 s | medium |
+| B5 | **CX-181** the Foundry | The first-screen test; the start press bites and the crusher gets a body (§2); the door reveal gets sound and light (§6); the stored light (§3, §4); the tally board (§7) | large |
+| B6 | **CX-182** shadows and marks | Step 0 first: lay the shipped pad on the floor and give rocks and wrecks one. Then the outline, then the marks | medium |
+| B7 | **CX-018** impact | Five gaps: the struck body bends; a gun-kill's wreck is throwable; `Pile-up N` is certain; scrap flies home at the clear; one `SHIELDS DOWN` | medium |
+| B8 | **CX-010** the Line | Build the four measures. Fix the Settings label. Tune two shipped windows only if the number asks | small |
+| B9 | **CX-113** the Iron Maw | Finish what is started (step 0) | medium |
+| B10 | **CX-019** the camera | The proofs in step 0, then the guard and the two small adds | medium |
+| B11 | **CX-106** the first five minutes | Score rounds 1 to 5 with the bot against the plan's table once B5 to B9 are in | medium |
+| B12 | **CX-144** the cards | Nothing to build on the screen. Only the choosing rules and their seeded tests | small |
+| B13 | CX-015 readability, CX-119 and CX-174 the sound of the route | their own targets, on the route only | medium |
+
+## The line
+
+**Nothing below starts until every row above is done and the owner's seven promises in DIRECTOR-BRIEF §4 hold.**
+
+## Below the line (good plans; they wait)
+
+In this order when the time comes: the rest of the thirty rounds and the bosses (CX-114, CX-113's later sheets,
+CX-020, CX-123); the room and the other arenas (CX-012, CX-136, CX-159, CX-026); powers and builds (CX-154, CX-052,
+CX-022, CX-045, CX-116); CX-016 towable hazards (built and switched off; see LEAD-ANSWERS); Adventure's opening
+(CX-030, CX-145, CX-042); teaching and replay (CX-057, CX-175, CX-025); the web release, phones and controllers
+(CX-070, CX-071, CX-140, CX-072); then the long game (CX-031 onward).
+
+A plan below the line that was written before 2026-12-02 may describe as "to build" something that already ships.
+Before starting any of them, do its step 1 as an inventory: read the owner files, write what exists into the
+receipt, and build only the difference. `LEAD-ANSWERS.md` records fifteen plans where that was the case.

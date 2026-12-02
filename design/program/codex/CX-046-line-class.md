@@ -1,5 +1,7 @@
 # CX-046: Line Class. Tonnes moved in either door raise one shared rank that unlocks Line techniques
 
+**Director's note · 2026-12-02:** the `LEAD-QUESTION`s in this plan are settled in `LEAD-ANSWERS.md`. Where an answer changes a target or a table here, the answer wins.
+
 Chunk: F · Wave 4 · Owners: grep `lineClass`, `tonnesMoved`; the Line systems; and the save
 
 ## The rule (01 §5)

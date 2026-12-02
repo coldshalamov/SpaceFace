@@ -1,5 +1,7 @@
 # CX-008: Two hours of play, no leak, no hitch growth, no crash
 
+**Director's note · 2026-12-02:** the `LEAD-QUESTION`s in this plan are settled in `LEAD-ANSWERS.md`. Where an answer changes a target or a table here, the answer wins.
+
 Chunk: A/M · Wave 2 · Parallel-safe with everything except other lock users at measure time
 
 ## Why
