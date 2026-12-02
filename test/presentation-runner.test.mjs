@@ -53,6 +53,62 @@ function createStubSimulationRunner(order, caps, stepsFor = () => 0) {
   };
 }
 
+test('input timing waits for the first uncovered accepted packet that covers the completed input', () => {
+  const raf = createRaf();
+  const state = { mode: 'flight', accumulator: 0, timeScale: 1, tick: 8, simTime: 8 * LOOP_FIXED_DT,
+    render: { flightVeilHoldsSim: true } };
+  let inputPending = true;
+  let submitted = false;
+  let coverageTick = 7;
+  let completionReads = 0;
+  const simulationRunner = {
+    ...createStubSimulationRunner([], []),
+    clockOwner: 'worker-local',
+    consumeLatestCompletedTick(out) {
+      if (!inputPending) return 0;
+      inputPending = false;
+      completionReads++;
+      Object.assign(out, { sequence: 8, tick: 8, inputCommandSeq: 3, inputWallMs: 1005 });
+      return 1;
+    },
+    readPictureForPresentation() {
+      return { coverageTick, admissionGeneration: 0, lifecycleGeneration: 0 };
+    },
+  };
+  const registry = {
+    get() { return null; },
+    renderUpdate(_alpha, _dt, frame) {
+      frame.worldSubmitted = submitted;
+      if (submitted) frame.recordPictureSubmitted();
+      return true;
+    },
+  };
+  const controller = startLoop(state, registry, {
+    simulationRunner, requestFrame: raf.requestFrame, cancelFrame: raf.cancelFrame, nowMs: () => 1000,
+  });
+  const count = () => state.perfRuntime.getInputToPhotonReport().samples;
+  try {
+    raf.flushOne(1016);
+    assert.equal(completionReads, 1);
+    assert.equal(count(), 0, 'the refused world draw cannot finish the input sample');
+    submitted = true;
+    raf.flushOne(1032);
+    assert.equal(count(), 0, 'a world submit under the loading veil is not visible flight evidence');
+    state.render.flightVeilHoldsSim = false;
+    raf.flushOne(1048);
+    assert.equal(count(), 0, 'the first uncovered packet predates the consumed input');
+    coverageTick = 8;
+    raf.flushOne(1064);
+    assert.equal(completionReads, 1, 'no new completion is needed for the covering picture');
+    assert.equal(count(), 1);
+    assert.equal(state.perfRuntime.readFrameSample().inputStampMs, 1005);
+    raf.flushOne(1080);
+    assert.equal(count(), 1, 'subsequent packets cannot report the same input again');
+  } finally {
+    controller.destroy();
+  }
+});
+
 test('restore stamps the worker pause boundary with the new lifecycle generation', () => {
   const raf = createRaf();
   let visibilityState = 'visible';

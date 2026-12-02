@@ -1456,15 +1456,20 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     if (worldSubmitted && typeof deps.onPresented === 'function') {
       try { deps.onPresented(); } catch { /* the paint-freshness hook is best-effort */ }
     }
-    // P7: the first presented frame whose completed tick consumed a newer input command is that
-    // command's photon. The stamp arrived wall-timed at the input boundary; the subtraction is
-    // measurement only and never enters sim state.
-    if (worldSubmitted && completedTickCount > 0
+    // The consumed edge can outlive a refused draw. Keep it eligible for the first world submit
+    // that actually covers its completed tick, even when no new completion arrives on that rAF.
+    if (worldSubmitted && hasCompletedTick
       && latestCompletedTick.inputCommandSeq > lastPhotonInputSeq
-      && latestCompletedTick.inputWallMs > 0) {
-      perf.recordInputToPhoton?.(Math.max(0, measureNow() - latestCompletedTick.inputWallMs),
-        latestCompletedTick.inputWallMs);
-      lastPhotonInputSeq = latestCompletedTick.inputCommandSeq;
+      && latestCompletedTick.inputWallMs > 0
+      && latestCompletedTick.lifecycleGeneration === lifecycleGeneration
+      && flightPictureEligible() && !worldHoldPlateVisible()) {
+      const packetLane = typeof simulationRunner.readPictureForPresentation === 'function';
+      const receipt = presentationFrame.pictureReceipt;
+      if (!packetLane || (receipt && receipt.coverageTick >= latestCompletedTick.tick)) {
+        perf.recordInputToPhoton?.(Math.max(0, measureNow() - latestCompletedTick.inputWallMs),
+          latestCompletedTick.inputWallMs);
+        lastPhotonInputSeq = latestCompletedTick.inputCommandSeq;
+      }
     }
     diagnostics.renderUpdates++;
     diagnostics.consecutiveFrameErrors = 0;
