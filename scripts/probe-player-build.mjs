@@ -33,6 +33,7 @@ const { values } = parseArgs({ options: {
   label: { type: 'string' },
   'route-only': { type: 'boolean' },
   'small-viewport': { type: 'boolean' },
+  'swarm-launch-only': { type: 'boolean' },
   electron: { type: 'boolean' },
   'chromium-software': { type: 'boolean' },
   help: { type: 'boolean' },
@@ -40,20 +41,26 @@ const { values } = parseArgs({ options: {
 if (values.help) {
   console.log('Usage: node scripts/probe-player-build.mjs [--root=build/web] [--port=8377] [--label=run] [--route-only [--small-viewport]] [--electron | --chromium-software]');
   console.log('  --route-only defaults to 1280x720. Add --small-viewport for a 1024x576 route smoke.');
+  console.log('  --route-only --swarm-launch-only records the ordinary Swarm reveal and then exits.');
   console.log('  --electron opens the desktop shell with a disposable, inactive profile.');
   console.log('  Windows Electron uses software WebGL unless SPACEFACE_EVIDENCE_HARDWARE_GPU=1.');
   process.exit(0);
 }
 const routeOnly = values['route-only'] === true;
 const smallViewport = values['small-viewport'] === true;
+const swarmLaunchOnly = values['swarm-launch-only'] === true;
 const viewport = playerBuildViewport({ routeOnly, smallViewport });
 const useElectron = values.electron === true;
 const chromiumSoftware = !useElectron && values['chromium-software'] === true;
 const runtime = useElectron ? 'electron' : 'chromium';
 const webRoot = path.resolve(ROOT, values.root ?? (routeOnly ? '.' : 'build/web'));
 const sourceRoot = existsSync(path.join(webRoot, 'src', 'main.js'));
+if (swarmLaunchOnly && (!routeOnly || !sourceRoot)) {
+  throw new Error('--swarm-launch-only requires --route-only on a source checkout');
+}
 const rootLabel = path.basename(webRoot).replace(/[^\w-]/g, '-') || 'root';
-const label = values.label ?? (useElectron ? `${rootLabel}-electron` : rootLabel);
+const label = values.label ?? (swarmLaunchOnly ? `${rootLabel}-swarm-launch`
+  : useElectron ? `${rootLabel}-electron` : rootLabel);
 if (!/^[\w-]+$/.test(label)) throw new Error('Use letters, digits, underscores or hyphens for --label');
 const requestedPort = values.port === undefined ? null : Number(values.port);
 if (requestedPort !== null && (!Number.isInteger(requestedPort) || requestedPort < 1024 || requestedPort > 65535)) {
@@ -196,7 +203,7 @@ async function observeBeforeLaunch() {
   }
 }
 
-async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
+async function waitForFlightReady(door, beforeLaunch) {
   const waitingSince = performance.now();
   let domReady;
   let flightVeilWaitMs = null;
@@ -217,6 +224,10 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
       }
     }
   }
+}
+
+async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
+  await waitForFlightReady(door, beforeLaunch);
   const start = await page.evaluate(readFlightState);
   const wait = routeOnly ? 20000 : 3000;
   if (T(wait) < wait) throw new Error('Insufficient time left for the flight observation');
@@ -384,35 +395,45 @@ try {
   const beforeSwarmLaunch = await observeBeforeLaunch();
   await page.getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout: T(30000) });
   trace('Swarm setup submitted');
-  await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png', beforeSwarmLaunch);
-  await capture('04-swarm-pause.png');
-
-  // --- Run over -> Again, the replay door a real player uses after a run ends ---
-  stage = 'Swarm retire';
-  await retireSwarm();
-  record('SWARM_RUN_OVER', true, 'retiring the run reaches the Run over plate with Again');
-  await capture('04b-swarm-run-over.png');
-  if (!routeOnly) {
-    stage = 'Swarm Again';
-    const beforeSwarmAgain = await observeBeforeLaunch();
-    await page.locator('button[data-action="again"]:visible').first().click({ timeout: T(15000) });
-    await checkFlight('SWARM_AGAIN', '04c-again-flight-a.png', '04d-again-flight-b.png', beforeSwarmAgain);
-  }
-
-  // The short gate exercises a return to the menu. The release smoke keeps its cold Adventure boot.
-  stage = 'Adventure launch';
-  if (routeOnly) {
-    await page.locator('.sf-runover button[data-action="menu"]:visible').first().click({ timeout: T(15000) });
+  if (swarmLaunchOnly) {
+    await waitForFlightReady('SWARM', beforeSwarmLaunch);
+    const state = await page.evaluate(readFlightState);
+    const file = '02-swarm-reveal.png';
+    await capture(file);
+    const raster = resolutionEvidence.captures[file]?.worldRaster;
+    record('SWARM_REVEAL', Boolean(state.player && state.bodies > 0 && raster?.width > 0 && raster?.height > 0),
+      `player=${Boolean(state.player)}, bodies=${state.bodies}, raster=${raster?.width ?? 0}x${raster?.height ?? 0}`);
   } else {
-    await page.reload({ waitUntil: 'domcontentloaded', timeout: T(60000) });
+    await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png', beforeSwarmLaunch);
+    await capture('04-swarm-pause.png');
+
+    // --- Run over -> Again, the replay door a real player uses after a run ends ---
+    stage = 'Swarm retire';
+    await retireSwarm();
+    record('SWARM_RUN_OVER', true, 'retiring the run reaches the Run over plate with Again');
+    await capture('04b-swarm-run-over.png');
+    if (!routeOnly) {
+      stage = 'Swarm Again';
+      const beforeSwarmAgain = await observeBeforeLaunch();
+      await page.locator('button[data-action="again"]:visible').first().click({ timeout: T(15000) });
+      await checkFlight('SWARM_AGAIN', '04c-again-flight-a.png', '04d-again-flight-b.png', beforeSwarmAgain);
+    }
+
+    // The short gate exercises a return to the menu. The release smoke keeps its cold Adventure boot.
+    stage = 'Adventure launch';
+    if (routeOnly) {
+      await page.locator('.sf-runover button[data-action="menu"]:visible').first().click({ timeout: T(15000) });
+    } else {
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: T(60000) });
+    }
+    await title.waitFor({ timeout: T(30000) });
+    await pressNewGame(page, { timeout: T(30000) });
+    const beforeAdventureLaunch = await observeBeforeLaunch();
+    await page.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: T(30000) });
+    trace('Adventure setup submitted');
+    await checkFlight('ADVENTURE', '05-adventure-flight-a.png', '06-adventure-flight-b.png', beforeAdventureLaunch);
+    await capture('07-adventure-pause.png');
   }
-  await title.waitFor({ timeout: T(30000) });
-  await pressNewGame(page, { timeout: T(30000) });
-  const beforeAdventureLaunch = await observeBeforeLaunch();
-  await page.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: T(30000) });
-  trace('Adventure setup submitted');
-  await checkFlight('ADVENTURE', '05-adventure-flight-a.png', '06-adventure-flight-b.png', beforeAdventureLaunch);
-  await capture('07-adventure-pause.png');
 } catch (error) {
   record('PROBE_CRASH', false, `${stage}: ${String(error.message || error)}`);
   if (page && !page.isClosed()) {
@@ -461,7 +482,9 @@ record('NO_CONSOLE_ERRORS', consoleErrors.length === 0 && pageErrors.length === 
 const failed = results.filter((r) => !r.pass);
 writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({
   ok: failed.length === 0, runtime, chromiumSoftware, desktopGraphics, webRoot, sourceRoot, frames, resolutionEvidence, openingEvidence, results, failureState,
+  scope: swarmLaunchOnly ? 'swarm-launch' : 'player-route',
   consoleErrors, pageErrors, failedRequests, httpErrors, serverLog,
 }, null, 2) + '\n');
-trace(failed.length ? `${failed.length} failure(s). Server log tail:\n${serverLog.slice(-2000)}` : 'all player-bundle checks passed');
+trace(failed.length ? `${failed.length} failure(s). Server log tail:\n${serverLog.slice(-2000)}`
+  : swarmLaunchOnly ? 'Swarm launch checks passed' : 'all player-bundle checks passed');
 process.exit(failed.length ? 1 : 0);
