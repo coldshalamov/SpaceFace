@@ -157,10 +157,13 @@ test('native capture generations survive batched emission when a callback replac
     const native=captured.find(p=>[p.aId,p.bId].includes(wall.id));assert.ok(native);
     const generation=h.pod.occupantGeneration;
     assert.equal(native.aId===h.pod.id?native.aGeneration:native.bGeneration,generation);
-    // Duplicate the genuine captured receipt solely to exercise a batched emitter's
-    // reentrant boundary; this test is negative and never uses it to award damage.
+    // A duplicate genuine capture exercises the later delivery after the callback recycles
+    // one life. The third receipt was already stale before publication began.
     const drain=h.owner.drainContactImpacts;
-    h.owner.drainContactImpacts=()=>[native,native];
+    const staleAtEntry={...native,[native.aId===h.pod.id?'aGeneration':'bGeneration']:generation+2};
+    h.owner.drainContactImpacts=()=>[native,native,staleAtEntry];
+    const observed=[];
+    h.sim.bus.on('physics:impact',p=>observed.push(structuredClone(p)),{presentation:true});
     let emitted=0,replacement;
     h.sim.bus.on('physics:impact',()=>{
       if(++emitted!==1)return;
@@ -169,8 +172,9 @@ test('native capture generations survive batched emission when a callback replac
     });
     try{h.facade._emitSg02ContactImpacts(h.sim.state);}finally{h.owner.drainContactImpacts=drain;}
     h.sim.bus.flush();
-    assert.equal(emitted,2);
-    for(const receipt of h.impacts)assert.equal(receipt.aId===h.pod.id?receipt.aGeneration:receipt.bGeneration,generation);
+    assert.equal(emitted,1,'ordinary subscribers never receive a contact against a retired life');
+    assert.equal(observed.length,2,'presentation sees the fresh capture but skips the pre-existing stale receipt');
+    assert.deepEqual(observed[1],observed[0],'the historical receipt still names the original contact');
     assert.equal(replacement.hull,100);assert.equal(h.damage.length,0);
   }finally{h.close();COMBAT_FLAGS.weaponImpulseConsequences=prev;}
 });

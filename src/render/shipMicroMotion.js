@@ -727,6 +727,7 @@ export function createShipMicroMotionTracker() {
   const mountIndex = new Map();
   let busSubscribers = [];
   let busRef = null;
+  let resolveImpactEntity = null;
   let lastSimTime = 0;
 
   // Family-agnostic actuator scale for presentation intensities. Nozzle SELECTION is exact
@@ -1077,8 +1078,8 @@ export function createShipMicroMotionTracker() {
     const cz = hasContact ? payload.pos.z : null;
 
     // The contact normal points a→b: a is pushed along −n, b along +n.
-    applyImpactFlinch(aId, -nx, -nz, dp, cx, cz);
-    applyImpactFlinch(bId, nx, nz, dp, cx, cz);
+    applyImpactFlinch(aId, payload.aGeneration, -nx, -nz, dp, cx, cz);
+    applyImpactFlinch(bId, payload.bGeneration, nx, nz, dp, cx, cz);
 
     // Player cosmetic yaw: the authority measured this kick and then deliberately suppressed it
     // (the player is not ammunition). Nothing is replayed — the player hull's yaw channel IS the
@@ -1087,8 +1088,14 @@ export function createShipMicroMotionTracker() {
 
   // Directional bounce for one involved hull. push = the impulse direction on this entity in
   // world XZ; the contact point gives the lever arm that drives pitch/roll weighting and yaw.
-  function applyImpactFlinch(id, pushX, pushZ, dp, cx, cz) {
+  function applyImpactFlinch(id, generation, pushX, pushZ, dp, cx, cz) {
     if (id == null) return;
+    if (resolveImpactEntity && Number.isSafeInteger(generation)) {
+      const entity = resolveImpactEntity(id);
+      const liveGeneration = entity?.occupantGeneration;
+      if (!entity || entity.alive === false
+        || (Number.isSafeInteger(liveGeneration) && liveGeneration !== generation)) return;
+    }
     const rec = getRecord(id);
     const mass = Number.isFinite(rec.mass) && rec.mass > 0 ? rec.mass : 400;
     const dv = dp / mass;
@@ -1763,9 +1770,10 @@ export function createShipMicroMotionTracker() {
     }
   }
 
-  function bindEvents(bus) {
+  function bindEvents(bus, findImpactEntity = null) {
     if (!bus || typeof bus.on !== 'function') return;
     busRef = bus;
+    resolveImpactEntity = findImpactEntity;
     const committedImpact = (fn) => (p) => {
       if (p?.reliableGameplayFact === true) return;
       fn(p);
@@ -1811,6 +1819,7 @@ export function createShipMicroMotionTracker() {
     }
     busSubscribers = [];
     busRef = null;
+    resolveImpactEntity = null;
     craftMotion.clear();
     clearSpiralMemory();
     rememberedPlayerId = null;

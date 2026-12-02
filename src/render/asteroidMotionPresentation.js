@@ -313,6 +313,7 @@ export function createAsteroidMotionTracker() {
   // — the same outcome an unbatched release produced.
   const boundaryIndex = new Map();
   let busSubscribers = [];
+  let resolveImpactEntity = null;
   let currentMinedTargetId = null;
   let lastSimTime = 0;
   const veinScratch = {
@@ -394,10 +395,16 @@ export function createAsteroidMotionTracker() {
     const cx = Number(payload.pos && payload.pos.x);
     const cz = Number(payload.pos && payload.pos.z);
 
-    const strike = (id, pushX, pushZ) => {
+    const strike = (id, generation, pushX, pushZ) => {
       if (id == null) return;
       const rec = asteroidStates.get(id);
       if (!rec) return;
+      if (resolveImpactEntity && Number.isSafeInteger(generation)) {
+        const entity = resolveImpactEntity(id);
+        const liveGeneration = entity?.occupantGeneration;
+        if (!entity || entity.alive === false
+          || (Number.isSafeInteger(liveGeneration) && liveGeneration !== generation)) return;
+      }
       const mass = rec.mass > 0 ? rec.mass : 600;
       const dv = Math.min(40, dp / mass);
       rec.wobbleMag = Math.min(0.28, rec.wobbleMag + 0.03 + dv * 0.05);
@@ -419,8 +426,8 @@ export function createAsteroidMotionTracker() {
         rec.spinZ -= rx * dv * 0.02;
       }
     };
-    strike(aId, -nx, -nz);
-    strike(bId, nx, nz);
+    strike(aId, payload.aGeneration, -nx, -nz);
+    strike(bId, payload.bGeneration, nx, nz);
   }
 
   function onMiningContact(payload) {
@@ -511,8 +518,9 @@ export function createAsteroidMotionTracker() {
     rec.spinZ -= lever * dv * 0.012;
   }
 
-  function bindEvents(bus) {
+  function bindEvents(bus, findImpactEntity = null) {
     if (!bus || typeof bus.on !== 'function') return;
+    resolveImpactEntity = findImpactEntity;
     const committedImpact = (fn) => (p) => {
       if (p?.reliableGameplayFact === true) return;
       fn(p);
@@ -538,6 +546,7 @@ export function createAsteroidMotionTracker() {
       if (typeof unsub === 'function') unsub();
     }
     busSubscribers = [];
+    resolveImpactEntity = null;
     asteroidStates.clear();
     currentMinedTargetId = null;
   }

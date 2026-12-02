@@ -62,6 +62,13 @@ Helios Prime's sky terminator now follows the projected key (the player-visible 
 rule): `src/data/sectorVisualProfiles.js` `lightAngle` moved from the old flat-proxy
 2.638 to 3.05.
 
+## Fixed on 2026-12-02
+
+- `anvil-orchard-motor` — a second claimant for one frame's writable motor storage is
+  rejected without aborting the shared physics step. The existing focused test passed.
+- `anvil-orchard-pod-shock` — a valid contact stays observable after a callback replaces
+  an endpoint. The replacement cannot take damage or inherit the retired body's motion.
+
 ## Still red, verified during this pass
 
 - `bloom-unready-draw-guard` — 11 failures. Draws that the guard should defer are
@@ -76,10 +83,6 @@ rule): `src/data/sectorVisualProfiles.js` `lightAngle` moved from the old flat-p
 - `anvil-orchard-release-assets` — the release-manifest `sourceSha256` and the package
   provenance `sourceManifest.sha256` are stale against the regenerated source GLBs and
   `pilots.json`. Needs a render-package rebuild, not a hand-edited hash.
-- `anvil-orchard-motor` — "one writable motor state cannot belong to two independent
-  source frames" still fails.
-- `anvil-orchard-pod-shock` — the duplicate native receipt is withheld by the impact
-  emitter's stale-generation guard, so `emitted` is 1 instead of 2.
 - The AL numeric pins: `al-fight-3-charge-cells`, `al-hf-01-grudge-fires-4242`,
   `al-hf-04-time-trial-restart-4242`, `al-hud-1-stranger-readable-4242`,
   `al-lg-capability-doors`, `al-long-1-revisit-4242`, `al-long-4-one-works`,

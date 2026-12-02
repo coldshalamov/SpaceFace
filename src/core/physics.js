@@ -193,6 +193,7 @@ export const physics = {
     // with the tick it happened on). See _emitSg02ContactImpacts.
     this._sg02ImpactCarry = [];
     this._sg02ImpactCarryNext = [];
+    this._sg02FreshImpactEndpoints = [];
     // Resting-contact coalescing (see SG02_RESTING_PAIR_TICKS): pair key -> tick of the pair's
     // last reported receipt. Transient: a load or teardown clears it with the carry.
     this._sg02PairLastEmit = new Map();
@@ -1228,30 +1229,52 @@ export const physics = {
     let folded = 0;
     const playerId = state && state.playerId;
     const consequences = playerId == null ? null : this.registry?.get?.('collisionConsequences');
-    for (let pass = 0; pass < 2; pass++) {
-      const list = pass === 0 ? carried : fresh;
-      for (let i = 0; i < list.length; i++) {
-        const receipt = list[i];
-        const touchesPlayer = playerId != null && (receipt.aId === playerId || receipt.bId === playerId);
-        if (pass === 1 && coalesce && !touchesPlayer && this._restingPairRepeat(receipt, state.tick)) {
-          folded++;
-          continue;
-        }
-        if (!touchesPlayer && delivered >= cap && next.length < SG02_IMPACT_CARRY_MAX) {
-          // Consult the same provenance selector as damage only when a fresh contact would
-          // otherwise wait. A later hit must never reprioritize an older carried receipt.
-          if (pass === 1 && this._emitOneSg02Impact(state, receipt, consequences, true, impactProfile)) {
-            emitted++;
+    const endpoints = this._sg02FreshImpactEndpoints;
+    if (endpoints && typeof this.bus?.emitPresentationOnly === 'function') {
+      // Pin the original bodies before callbacks run. A later receipt remains a trusted
+      // observation only if both captured generations matched at the start of publication.
+      for (let i = carried.length ? 0 : 1; i < fresh.length; i++) {
+        const receipt = fresh[i];
+        if (!Number.isSafeInteger(receipt.aGeneration) || !Number.isSafeInteger(receipt.bGeneration)) continue;
+        const a = impactBodyForReceipt(state, receipt.aId);
+        const b = impactBodyForReceipt(state, receipt.bId);
+        if (a?.occupantGeneration !== receipt.aGeneration || a.alive === false
+          || b?.occupantGeneration !== receipt.bGeneration || b.alive === false) continue;
+        endpoints[i * 2] = a;
+        endpoints[i * 2 + 1] = b;
+      }
+    }
+    try {
+      for (let pass = 0; pass < 2; pass++) {
+        const list = pass === 0 ? carried : fresh;
+        for (let i = 0; i < list.length; i++) {
+          const receipt = list[i];
+          const touchesPlayer = playerId != null && (receipt.aId === playerId || receipt.bId === playerId);
+          if (pass === 1 && coalesce && !touchesPlayer && this._restingPairRepeat(receipt, state.tick)) {
+            folded++;
             continue;
           }
-          if (pass === 1) receipt.carriedFromTick = state.tick;
-          next.push(receipt);
-          continue;
+          const capturedA = pass === 1 ? endpoints?.[i * 2] : null;
+          const capturedB = pass === 1 ? endpoints?.[i * 2 + 1] : null;
+          if (!touchesPlayer && delivered >= cap && next.length < SG02_IMPACT_CARRY_MAX) {
+            // Consult the same provenance selector as damage only when a fresh contact would
+            // otherwise wait. A later hit must never reprioritize an older carried receipt.
+            if (pass === 1 && this._emitOneSg02Impact(state, receipt, consequences, true, impactProfile, capturedA, capturedB)) {
+              emitted++;
+              continue;
+            }
+            if (pass === 1) receipt.carriedFromTick = state.tick;
+            next.push(receipt);
+            continue;
+          }
+          if (!touchesPlayer) delivered++;
+          const needsCause = pass === 1 && !touchesPlayer;
+          if (this._emitOneSg02Impact(state, receipt, needsCause ? consequences : null, false, impactProfile, capturedA, capturedB)) emitted++;
         }
-        if (!touchesPlayer) delivered++;
-        const needsCause = pass === 1 && !touchesPlayer;
-        if (this._emitOneSg02Impact(state, receipt, needsCause ? consequences : null, false, impactProfile)) emitted++;
       }
+    } finally {
+      // Release the old body references while keeping the scratch capacity for the next batch.
+      endpoints?.fill(null, 0, fresh.length * 2);
     }
     // Swap the carry buffers: what waited this tick and still waits becomes the new carry.
     this._sg02ImpactCarry = next;
@@ -1288,12 +1311,20 @@ export const physics = {
     return false;
   },
 
-  _emitOneSg02Impact(state, receipt, consequences, playerCauseOnly = false, impactProfile = null) {
+  _emitOneSg02Impact(state, receipt, consequences, playerCauseOnly = false, impactProfile = null,
+    capturedA = null, capturedB = null) {
     {
-      const a = impactBodyForReceipt(state, receipt.aId);
-      const b = impactBodyForReceipt(state, receipt.bId);
-      if (!a || !b || a.alive === false || b.alive === false) return false;
-      if (staleImpactGeneration(a, receipt.aGeneration) || staleImpactGeneration(b, receipt.bGeneration)) return false;
+      let a = impactBodyForReceipt(state, receipt.aId);
+      let b = impactBodyForReceipt(state, receipt.bId);
+      const presentationOnly = !a || !b || a.alive === false || b.alive === false
+        || staleImpactGeneration(a, receipt.aGeneration) || staleImpactGeneration(b, receipt.bGeneration)
+        || (capturedA != null && (a !== capturedA || b !== capturedB));
+      if (presentationOnly) {
+        if (!capturedA || !capturedB || capturedA.occupantGeneration !== receipt.aGeneration
+          || capturedB.occupantGeneration !== receipt.bGeneration) return false;
+        a = capturedA;
+        b = capturedB;
+      }
       const playerCaused = consequences?.hasPlayerContactCause?.(a, b, state.tick) === true;
       if (playerCauseOnly && !playerCaused) return false;
       const options = this._sg02ImpactOptionsScratch;
@@ -1301,6 +1332,7 @@ export const physics = {
       // Every option field is rewritten per receipt; receipt fields absent on non-player
       // receipts come through as undefined, matching the old literal's Number.isFinite checks.
       options.backend = 'rapier-dynamic';
+      options.presentationOnly = presentationOnly;
       options.impactProfile = impactProfile;
       options.aGeneration = receipt.aGeneration;
       options.bGeneration = receipt.bGeneration;
@@ -3212,7 +3244,9 @@ function emitPhysicsImpact(bus, state, a, b, impulseMag, material, pos, options 
   setOptionalImpactChannel(payload, 'appliedPlayerHeadingRad', options.appliedPlayerHeadingRad);
   setOptionalImpactChannel(payload, 'appliedPlayerCourseRad', options.appliedPlayerCourseRad);
   const impactProfile = options.impactProfile;
-  if (impactProfile) {
+  if (options.presentationOnly === true) {
+    bus.emitPresentationOnly('physics:impact', payload);
+  } else if (impactProfile) {
     const emitStarted = nowNs();
     if (typeof bus.emitProfiledImpact === 'function') {
       impactProfile.listeners ||= { now: nowNs, rows: new Map(), current: null, omittedCalls: 0 };

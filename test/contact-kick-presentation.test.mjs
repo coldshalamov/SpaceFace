@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createBus } from '../src/core/eventBus.js';
 import { createShipMicroMotionTracker, resolveContactKick } from '../src/render/shipMicroMotion.js';
+import { createAsteroidMotionTracker } from '../src/render/asteroidMotionPresentation.js';
 
 function createMockMesh() {
   return {
@@ -20,6 +22,42 @@ function makeShip(id, mass = 400) {
     pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, flags: {},
   };
 }
+
+test('contact motion follows only live receipt endpoints', () => {
+  const bus = createBus();
+  const craft = createShipMicroMotionTracker();
+  const asteroid = createAsteroidMotionTracker();
+  const hull = { ...makeShip(7), occupantGeneration: 2 };
+  const rock = { ...makeShip(8), type: 'asteroid', occupantGeneration: 4 };
+  const hullMesh = createMockMesh();
+  const body = { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 } };
+  const rockMesh = { userData: { asteroidBody: body }, children: [body] };
+  const entities = new Map([[hull.id, hull], [rock.id, rock]]);
+  const findEntity = id => entities.get(id);
+  craft.bindEvents(bus, findEntity);
+  asteroid.bindEvents(bus, findEntity);
+  craft.updateCraftMicroMotion(hull, hullMesh, 1, 0.016);
+  asteroid.updateAsteroidMotion(rock, rockMesh, 1, 0.016);
+
+  // The public mirror advances before these effect records are updated again.
+  entities.set(hull.id, { ...hull, occupantGeneration: 3 });
+  entities.set(rock.id, { ...rock, occupantGeneration: 5 });
+  const impact = { aId: hull.id, bId: rock.id, dp: 9000, normal: { x: 1, z: 0 }, pos: { x: 0, z: 0 } };
+  bus.emitPresentationOnly('physics:impact', { ...impact, aGeneration: 2, bGeneration: 4 });
+  asteroid.updateAsteroidMotion(entities.get(rock.id), rockMesh, 1.016, 0.016);
+  assert.equal(craft.peekRecord(hull.id).flinchShudder, 0);
+  assert.equal(body.position.x, 0);
+
+  bus.emitPresentationOnly('physics:impact', { ...impact, aGeneration: 2, bGeneration: 5 });
+  asteroid.updateAsteroidMotion(entities.get(rock.id), rockMesh, 1.032, 0.016);
+  assert.equal(craft.peekRecord(hull.id).flinchShudder, 0);
+  assert.ok(body.position.x > 0, 'the still-current endpoint can take the shove');
+
+  bus.emit('physics:impact', impact);
+  assert.ok(craft.peekRecord(hull.id).flinchShudder > 0, 'an unversioned receipt still flinches the hull');
+  craft.unbindEvents();
+  asteroid.unbindEvents();
+});
 
 test('contact kick: mass-scaled, load-capped, frozen, NaN-safe', () => {
   const fighter = resolveContactKick('jettison', 400);

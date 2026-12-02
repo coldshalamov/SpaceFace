@@ -1847,7 +1847,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
   // One bridge-event record, shared by the per-type install (legacy47a lane)
   // and the capture-all emit wrap (production lane — the sim owns events main
   // has never seen, so whitelisting there would silently drop real traffic).
-  function recordBridgeEvent(type, payload) {
+  function recordBridgeEvent(type, payload, presentationOnly = false) {
     // This fence settles native contact consequences inside the simulation.
     // Presentation still receives the impacts and consequence receipts.
     if (type === 'physics:contactsCompleted') return;
@@ -1938,7 +1938,8 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     // Native impact snapshots contain scalar fields and two numeric vectors.
     // Authored/synthetic impacts still use normal entity-reference projection.
     if (nativeImpact !== undefined) event.nativeImpact = true;
-    if (host.liveStep && event.m === 'flight' && onFlightOutcome?.(host.state, event, receipt)) return;
+    if (presentationOnly) event.presentationOnly = true;
+    if (!presentationOnly && host.liveStep && event.m === 'flight' && onFlightOutcome?.(host.state, event, receipt)) return;
     // The worker-local bus has already delivered every contact to gameplay. The copy crossing to
     // main is presentation-only, and a contact storm otherwise fills the same FIFO as kills/XP:
     // round-6 Swarm emitted hundreds of ambient contacts per tick. Keep player contacts and
@@ -2132,8 +2133,14 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     if (captureAll === true) {
       const origEmit = bus.emit.bind(bus);
       const origQueue = typeof bus.queue === 'function' ? bus.queue.bind(bus) : null;
+      const origPresentation = bus.emitPresentationOnly.bind(bus);
       const capturable = (type) =>
         host.suppressEventCapture <= 0 && (host.suppressedEmitTypes.get(type) | 0) <= 0 && typeof type === 'string';
+      bus.emitPresentationOnly = (type, payload) => {
+        // A fresh historical contact owes an observation but can never run gameplay on replay.
+        if (type === 'physics:impact' && capturable(type)) recordBridgeEvent(type, payload, true);
+        return origPresentation(type, payload);
+      };
       bus.emit = (type, payload) => {
         if (capturable(type)) recordBridgeEvent(type, payload);
         return origEmit(type, payload);

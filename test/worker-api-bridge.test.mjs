@@ -153,6 +153,8 @@ test('impact replay keeps scalar receipts, synthetic references, and emit-time c
     ui: { screenStack: [] }, world: { enterSerial: 7 } };
   const bus = createBus();
   const seen = [];
+  const observed = [];
+  bus.on('physics:impact', payload => observed.push(payload), { presentation: true });
   bus.on('physics:impact', payload => {
     seen.push([payload, state.mode, state.world.enterSerial]);
     state.mode = 'paused';
@@ -169,14 +171,17 @@ test('impact replay keeps scalar receipts, synthetic references, and emit-time c
   receive({ kind: 'ready', seq: posts[0].seq, stateTick: 0, domainUpdates: [] });
   await lane.readyPromise;
   const physical = { tick: 1, aId: 1, bId: 2, dp: 4, pos: { x: 3, z: 8 }, normal: { x: 1, z: 0 } };
+  const historical = { ...physical, aGeneration: 2, bGeneration: 1 };
   const synthetic = { source: { entityRef: 1, occupantGeneration: 1 } };
   receive({ kind: 'clockTick', stateTick: 1, simTime: 1 / 60, lifecycleGeneration: 0, domainUpdates: [],
     spawnInfos: [{ entityId: 1, generation: 1, occupantGeneration: 1, type: 'ship', data: {} }], events: [
       { t: 'physics:impact', nativeImpact: true, p: physical, m: 'flight', es: 7 },
+      { t: 'physics:impact', nativeImpact: true, presentationOnly: true, p: historical, m: 'flight', es: 7 },
       { t: 'save:completed', m: 'flight', es: 7 },
       { t: 'physics:impact', p: synthetic, m: 'loading', es: 6 },
     ] });
   assert.equal(seen[0][0], physical);
+  assert.deepEqual(observed, [physical, historical, seen[2][0]]);
   assert.deepEqual(seen.map(([, mode, serial]) => [mode, serial]), [['flight', 7], ['flight', 7], ['loading', 6]]);
   assert.ok(state.entities.get(1));
   assert.equal(seen[2][0].source, state.entities.get(1));
@@ -451,8 +456,17 @@ test('native result receipts and asteroid commits cross the bridge without expos
     };
     lane.host.bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'scored', seed: 7, arenaId: CRUCIBLE_ARENA_ID });
     lane.host.bus.emit('run:ended', { outcome: 'defeat' });
+    const historical = { aId: 81, bId: 94, aGeneration: 2, bGeneration: 1, playerInvolved: true };
+    let workerGameplayImpacts = 0;
+    const unsubscribe = lane.host.bus.on('physics:impact', () => { workerGameplayImpacts++; });
+    lane.host.bus.emitPresentationOnly('physics:impact', historical);
+    unsubscribe();
     const ended = await send();
     assert.ok(ended.events.some((event) => event.t === 'run:resultsReady'));
+    assert.equal(workerGameplayImpacts, 0);
+    const bridgedImpact = ended.events.find(event => event.t === 'physics:impact');
+    assert.equal(bridgedImpact?.presentationOnly, true);
+    assert.deepEqual(bridgedImpact.p, historical);
     assert.deepEqual(domains.get('survivalResultsPublic').result, native.lastResult());
     assert.equal(domains.get('survivalResultsPublic').revision, native.resultRevision());
     assert.equal(domains.get('survivalResultsPublic').result.outcome, 'defeat');

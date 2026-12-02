@@ -3161,7 +3161,8 @@ export function createSimLaneRuntime({
             const previousSuppression = suppressedForwardTypes.get(ev.t) | 0;
             suppressedForwardTypes.set(ev.t, previousSuppression + 1);
             try {
-              if (ev.t !== 'entity:killed') bus.emit(ev.t, p);
+              if (ev.t === 'physics:impact' && ev.presentationOnly === true) bus.emitPresentationOnly(ev.t, p);
+              else if (ev.t !== 'entity:killed') bus.emit(ev.t, p);
               else if (claimKillFact(p)) {
                 if (ev.pictureCaptured === true && typeof bus.emitGameplayFact === 'function') {
                   bus.emitGameplayFact(ev.t, p);

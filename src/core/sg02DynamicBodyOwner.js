@@ -3419,9 +3419,11 @@ export class Sg02DynamicBodyOwner {
     try {
       orchardPreparation = prepareOrchardFrameConstruction(entity,this);
     } catch (error) {
-      // Source-shape validation happens before any native insertion and indicts only this
-      // authored Orchard body. Custody/continuity errors remain untagged and fail closed.
-      if (!isNativeModuleTrap(error) && error?.message === 'invalid_orchard_frame_source') {
+      // A malformed frame or a second claimant for writable motor storage fails before
+      // any native insertion. Quarantine the rejected frame without touching the first
+      // claimant. Other custody and continuity errors still stop the shared step.
+      if (!isNativeModuleTrap(error) && (error?.message === 'invalid_orchard_frame_source'
+        || error?.message === 'orchard_motor_storage_already_claimed')) {
         markIsolatedNativeAllocationFailure(error);
       }
       throw error;

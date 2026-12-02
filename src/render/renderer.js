@@ -22147,8 +22147,9 @@ export const render = {
       this._posePackEpoch = (this._posePackEpoch | 0) + 1;
     });
     onBus('world:playerRelocated', () => this._resetRelocatedPlayerPose());
-    globalShipMicroMotion.bindEvents(bus);
-    globalAsteroidMotion.bindEvents(bus);
+    const findImpactEntity = (id) => resolveWorldPresentationEntity(state, id);
+    globalShipMicroMotion.bindEvents(bus, findImpactEntity);
+    globalAsteroidMotion.bindEvents(bus, findImpactEntity);
     globalPickupMotion.bindEvents(bus);
     globalOrdnanceMotion.bindEvents(bus);
     globalInfrastructureMotion.bindEvents(bus);
