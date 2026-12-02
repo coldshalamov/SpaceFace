@@ -4300,13 +4300,17 @@ export function createSimLaneRuntime({
   // ---- ui fold sampling ------------------------------------------------------------------------
   let lastModalActive = null;
   let lastScreenStackLen = -1;
+  let lastSectorShellAdmission = false;
   function sampleLaneUiFold() {
     const stack = state.ui && Array.isArray(state.ui.screenStack) ? state.ui.screenStack.length : 0;
     const modal = modalInputActive();
-    if (modal === lastModalActive && stack === lastScreenStackLen) return;
+    const sectorShellAdmission = state.render?.sectorShellAdmission === true;
+    if (modal === lastModalActive && stack === lastScreenStackLen
+      && sectorShellAdmission === lastSectorShellAdmission) return;
     lastModalActive = modal;
     lastScreenStackLen = stack;
-    laneUiFold({ modalActive: modal, screenStackLen: stack });
+    lastSectorShellAdmission = sectorShellAdmission;
+    laneUiFold({ modalActive: modal, screenStackLen: stack, sectorShellAdmission });
   }
 
   // ---- main→worker bus forward -------------------------------------------------------------------

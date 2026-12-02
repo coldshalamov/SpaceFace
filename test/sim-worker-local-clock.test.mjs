@@ -819,7 +819,7 @@ test('retained replies shed stale presentation events instead of marching to the
   }
 });
 
-test('public Bullet Time composes across the real worker clock, loading veil, hit-stop and pause', { timeout: 60000 }, async () => {
+test('the real worker clock preserves loading and sector holds, Bullet Time, hit-stop and pause', { timeout: 60000 }, async () => {
   const replies = [];
   const posts = [];
   let receive;
@@ -878,6 +878,29 @@ test('public Bullet Time composes across the real worker clock, loading veil, hi
       assert.equal(released.timeScale, 1);
     }
     await launch();
+
+    // An ordinary hard sector enter holds the main renderer while its destination cooks.
+    // The worker stays on its healthy clock and publishes keepalive replies under the same hold.
+    const beforeSector = await probe();
+    state.render.sectorShellAdmission = true;
+    lane.runner.prepareWithoutAdvance();
+    const sectorHeld = await probe();
+    assert.equal(sectorHeld.render.sectorShellAdmission, true);
+    assert.equal(sectorHeld.skipFullTick, true);
+    assert.equal(sectorHeld.timeScale, 1);
+    assert.ok(sectorHeld.simTime >= beforeSector.simTime);
+    await waitFor(() => replies.some(reply => reply.kind === 'clockTick' && reply.tick >= sectorHeld.tick + 2));
+    const sectorKeepalive = await probe();
+    assert.ok(sectorKeepalive.tick > sectorHeld.tick, 'the worker continues its keepalive steps');
+    assert.equal(sectorKeepalive.simTime, sectorHeld.simTime, 'physics and gameplay time stay held');
+
+    state.render.sectorShellAdmission = false;
+    lane.runner.prepareWithoutAdvance();
+    const sectorReleased = await probe();
+    assert.equal(sectorReleased.skipFullTick, false);
+    assert.equal(sectorReleased.timeScale, 1);
+    await waitFor(() => replies.some(reply => reply.kind === 'clockTick' && reply.simTime > sectorKeepalive.simTime));
+
     toggleBulletTime();
     await waitFor(() => latestScale() === 0.35 && state.timeScale === 0.35);
     const held = await probe();

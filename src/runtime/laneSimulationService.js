@@ -3242,6 +3242,11 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       emitBusEvent: (type, payload) => {
         if (!host.bus || typeof host.bus.emit !== 'function' || typeof type !== 'string') return;
         if (type === 'game:load' && onRestorePicture && payload?.continueAdmission != null
+        // The live renderer owns the arrival hold and its release. Apply the
+        // ordered edge before stepping so the existing freeze runs keepalives.
+        if (state.render && typeof p.sectorShellAdmission === 'boolean') {
+          state.render.sectorShellAdmission = p.sectorShellAdmission;
+        }
             && payload.continueAdmission !== msg.admissionGeneration) return;
         // Load/save carries the main storage snapshot. Pending worker writes
         // must survive the restage because the snapshot predates them.
