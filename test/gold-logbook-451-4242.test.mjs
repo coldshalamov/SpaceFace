@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { createSimulation } from '../src/core/sim.js';
 import { chronicler } from '../src/systems/chronicler.js';
 import { logbookEntries, logbookRecap } from '../src/chronicler/logbook.js';
 import { createLogbookMedia, selectedLogbookFrame, logbookStill } from '../src/ui/logbookMedia.js';
 import { createLogbookRecap, createRecapClock, LOGBOOK_RECAP_MS } from '../src/ui/logbookRecap.js';
 import { fakeDom, textLines, findButtons } from './helpers/fake-dom.mjs';
+import { presentUiStage, setUiStagePartLoaderForTest, tickUiStagePrewarm } from '../src/render/uiStage.js';
 
 function run() {
   const sim = createSimulation({ seed: 4242, systems: [chronicler] });
@@ -27,6 +29,13 @@ function memoryStore() {
 function urls() {
   let seq = 0;
   return { revoked: [], createObjectURL() { return `blob:logbook-${++seq}`; }, revokeObjectURL(url) { this.revoked.push(url); } };
+}
+
+function payoffRecording(sectorId = 'sector_helios') {
+  return { seed: 4242, tickRate: 60, playerId: 1,
+    poseFrames: [1197, 1203].map(tick => ({ tick, scene: { sectorId },
+      poses: [1, 8].map(id => ({ id: String(id), generation: 0, tick, type: 'ship',
+        visual: 'ship_kestrel', x: id * 15 + tick - 1200, z: 0, heading: 0, player: id === 1 })) })) };
 }
 
 test('451: journal derives chronological house prose from real Chronicler receipts and survives JSON reload', () => {
@@ -80,6 +89,78 @@ test('451: a late decode is discarded across a new loaded run', async () => {
   state.meta.createdAt = 'other-run'; media.reload(); finish(new Blob(['stale'])); await capture;
   assert.equal(store.records.size, 0); assert.equal(logbookStill(state, logbookEntries(state)[0]), null);
   media.dispose();
+});
+
+test('451: frozen Codex renders a covered worker-tape payoff once on the existing renderer', async (t) => {
+  const { state, bus } = run(), store = memoryStore();
+  state.ui.screenStack = ['codex']; // Direct Codex freezes flight without requiring the paused mode.
+  const blob = new Blob(['staged still'], { type: 'image/jpeg' });
+  const media = createLogbookMedia({ state, bus }, { store, urlApi: urls(),
+    footage: () => ({ recording: () => payoffRecording() }),
+    encodeTapeStill(frame) {
+      assert.equal(frame.width, 480);
+      assert.equal(frame.height, 270);
+      assert.equal(frame.data[0], 35);
+      return blob;
+    },
+  });
+  const geometry = new THREE.BoxGeometry(), material = new THREE.MeshBasicMaterial();
+  setUiStagePartLoaderForTest(async () => ({ primitives: [{ geometry, material, matrix: new THREE.Matrix4() }] }));
+  t.after(() => { media.dispose(); setUiStagePartLoaderForTest(null); geometry.dispose(); material.dispose(); });
+  let target = null, draws = 0, readbacks = 0;
+  const renderer = { autoClear: false, shadowMap: { enabled: true },
+    getSize: out => out.set(1920, 1080), getRenderTarget: () => target,
+    setRenderTarget: value => { target = value; },
+    getClearColor: out => out.set(0xff8811), getClearAlpha: () => 1, setClearColor() {},
+    render() { draws++; assert.equal(target?.width, 480, 'the held flight framebuffer is kept'); },
+    readRenderTargetPixels(renderTarget, _x, _y, width, height, pixels) {
+      readbacks++;
+      assert.equal(width, renderTarget.width);
+      pixels[(height - 1) * width * 4] = 35;
+    },
+  };
+  await media.restore();
+  const still = media.frame();
+  assert.equal(state.ui.logbookStillRequest?.tick, 1200);
+  assert.equal(state.ui.logbookStillRequest?.tape.baseTick, 1197);
+  assert.equal(state.ui.logbookStillRequest.cameraLease.frameAt(1200).recorded, true);
+  assert.equal(state.ui.theater, undefined);
+  assert.equal(presentUiStage({ render: { renderer }, state }), false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(presentUiStage({ render: { renderer }, state }), false);
+  await still;
+  assert.equal(draws, 1);
+  assert.equal(readbacks, 1);
+  assert.equal(target, null);
+  assert.equal(renderer.autoClear, false);
+  assert.equal(renderer.shadowMap.enabled, true);
+  assert.equal(state.ui.logbookStillRequest, undefined);
+  assert.equal([...store.records.values()][0]?.tick, 1200);
+  assert.equal([...store.records.values()][0]?.blob, blob);
+});
+
+test('451: resumed flight cancels a Pause still, and a mismatched tape falls back to covered pixels', async (t) => {
+  const { state, bus } = run(), store = memoryStore();
+  state.mode = 'paused'; state.ui.screenStack = ['pause'];
+  let source = { recording: () => payoffRecording() };
+  const media = createLogbookMedia({ state, bus }, { store, urlApi: urls(), footage: () => source });
+  t.after(() => media.dispose());
+  await media.restore();
+  const still = media.frame();
+  assert.equal(state.ui.logbookStillRequest?.tick, 1200);
+  state.mode = 'flight'; state.ui.screenStack.length = 0;
+  tickUiStagePrewarm({ state });
+  await still;
+  assert.equal(state.ui.logbookStillRequest, undefined);
+  assert.equal(store.records.size, 0);
+
+  state.mode = 'paused'; state.ui.screenStack.push('pause');
+  const blob = new Blob(['original pixel still'], { type: 'image/jpeg' });
+  source = { recording: () => payoffRecording('sector_ceres'), ring: { frames: [{ tick: 1201, blob }] } };
+  await media.frame();
+  assert.equal(state.ui.logbookStillRequest, undefined);
+  assert.equal([...store.records.values()][0]?.blob, blob);
+  assert.equal([...store.records.values()][0]?.tick, 1201);
 });
 
 test('451: recap gives twenty readable seconds, excluding loading and pause time', () => {

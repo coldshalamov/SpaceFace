@@ -307,6 +307,7 @@ let prewarm = null;
 let prewarmIdleFrames = 0;
 let pendingTitleFoundrySet = null;
 const contextLostRenderers = new WeakSet();
+let logbookCapture = null;
 
 /**
  * How long a prewarm outlives the approach that started it. Lining up on a berth crosses the
@@ -387,12 +388,72 @@ export function uiStageRequestFor(state) {
   return request;
 }
 
+function canCaptureLogbook(state, request) {
+  return state?.ui?.logbookStillRequest === request && !request.signal.aborted && request.isEligible()
+    && !canvasIsProtectedDuringFreeze(state) && !hasContinueFade() && !uiStageRequestFor(state);
+}
+
+function finishLogbookCapture(capture, status, frame = null) {
+  if (logbookCapture !== capture) return;
+  logbookCapture = null;
+  const { request, stage: built } = capture;
+  request.signal.removeEventListener('abort', capture.onAbort);
+  capture.abort.abort();
+  try {
+    if (built && !built.disposed) disposeBuilt(built, `logbook-${status}`);
+  } finally {
+    request.finish(status, frame);
+  }
+}
+
+/** One offscreen still on the existing context, serviced only while flight submits are frozen. */
+function presentLogbookCapture(renderer, state) {
+  const request = state?.ui?.logbookStillRequest;
+  if (logbookCapture && (logbookCapture.request !== request || logbookCapture.renderer !== renderer)) {
+    finishLogbookCapture(logbookCapture, 'interrupted');
+  }
+  if (!request || state.ui.logbookStillRequest !== request) return;
+  if (!canCaptureLogbook(state, request) || contextLostRenderers.has(renderer)) {
+    if (logbookCapture) finishLogbookCapture(logbookCapture, 'interrupted');
+    else request.finish('interrupted');
+    return;
+  }
+  if (!renderer) { request.finish('unavailable'); return; }
+  let capture = logbookCapture;
+  try {
+    if (!capture) {
+      capture = { request, renderer, stage: null, abort: new AbortController() };
+      capture.onAbort = () => finishLogbookCapture(capture, 'interrupted');
+      request.signal.addEventListener('abort', capture.onAbort, { once: true });
+      logbookCapture = capture;
+      capture.stage = buildStage('replay-theater', renderer, {
+        tape: request.tape,
+        control: { elapsed: (request.tick - request.tape.baseTick) / request.tape.tickRate,
+          cameraLease: request.cameraLease },
+      }, DEFAULT_HULL, {
+        captureOnly: true,
+        signal: capture.abort.signal,
+        isRequested: () => logbookCapture === capture && canCaptureLogbook(state, request),
+      });
+    } else if (capture.stage.hullDrawn) {
+      const frame = captureUiStageFrame(capture.stage, renderer, state, 480, 270);
+      finishLogbookCapture(capture, frame ? 'ready' : 'unavailable', frame);
+    } else if (capture.stage.liveFailed || capture.stage.phase === 'failed') {
+      finishLogbookCapture(capture, 'unavailable');
+    }
+  } catch (error) {
+    dedupWarn('uiStage.logbook-capture', '[uiStage] Logbook still failed', error);
+    finishLogbookCapture(capture, 'unavailable');
+  }
+}
+
 /**
  * Draw the requested stage. Called ONLY from the frozen branch of the presentation frame.
  * Returns true when a stage frame was submitted.
  */
 export function presentUiStage({ render, state, frameDt = 0 } = {}) {
   const request = uiStageRequestFor(state);
+  if (logbookCapture || state?.ui?.logbookStillRequest) presentLogbookCapture(rendererFrom(render, state), state);
   if (!request) {
     if (resident && ++idleFrames > IDLE_RELEASE_FRAMES) releaseUiStage('idle');
     return false;
@@ -556,6 +617,9 @@ export function discardTitleAttractFoundrySet() {
 
 /** Drop the stage's scene graph. Geometry and materials belong to the asset cache, not to us. */
 export function releaseUiStage(reason = 'release') {
+  if (logbookCapture && ['flight-resumed', 'loading-started', 'photo-entered'].includes(reason)) {
+    finishLogbookCapture(logbookCapture, 'interrupted');
+  }
   if (!stage) { resident = false; return false; }
   const dying = stage;
   stage = null;
@@ -583,6 +647,10 @@ export function retireUiStageForContextLoss(renderer) {
   if (!renderer || (typeof renderer !== 'object' && typeof renderer !== 'function')) return 0;
   contextLostRenderers.add(renderer);
   let retired = 0;
+  if (logbookCapture?.renderer === renderer) {
+    finishLogbookCapture(logbookCapture, 'interrupted');
+    retired++;
+  }
   if (stage?.renderer === renderer) {
     const dyingStage = stage;
     stage = null;
@@ -632,6 +700,8 @@ function approachHullDefId(state) {
  * dock is near and nothing is warm; a kept prewarm costs a def-id compare. Never draws.
  */
 export function tickUiStagePrewarm({ render, state } = {}) {
+  if (logbookCapture) finishLogbookCapture(logbookCapture, 'interrupted');
+  else state?.ui?.logbookStillRequest?.finish('interrupted');
   if (!state || state.mode !== 'flight') {
     if (prewarm) releaseUiStagePrewarm('left-flight');
     return false;
@@ -843,7 +913,7 @@ function buildStage(id, renderer, request, hullFile, options = {}) {
   const spec = SCENES[id] || (id === 'replay-theater' ? SCENES['adventure-killcam'] : null);
   if (!spec) throw new Error(`unknown ui stage "${id}"`);
 
-  const { scene, camera } = stageShellFor(id, spec);
+  const { scene, camera } = stageShellFor(options.captureOnly ? 'logbook-still' : id, spec);
   scene.environment = options.environment || null;
 
   const sky = buildSky(spec.sky);
@@ -882,6 +952,8 @@ function buildStage(id, renderer, request, hullFile, options = {}) {
     generation: (buildStage.generation = (buildStage.generation || 0) + 1),
     renderer,
     gpu: options.gpu || null,
+    captureOnly: options.captureOnly === true,
+    signal: options.signal,
     // A berth prewarm uses the existing residency lane before the player docks.
     prewarm: options.prewarm === true,
     videoShadows: options.videoShadows !== false,
@@ -900,6 +972,7 @@ function buildStage(id, renderer, request, hullFile, options = {}) {
 
   applyCamera(built, 0);
   loadSceneContent(built, renderer, request).catch((error) => {
+    if (built.disposed) return;
     built.phase = 'failed';
     lastError = error && error.message ? error.message : String(error);
     console.warn('[uiStage] scene content failed', error);
@@ -964,10 +1037,16 @@ async function loadSceneContent(built, renderer, request) {
       console.warn('[uiStage] kill-cam content failed; the plate stays', error);
       live = null;
     }
-    if (built.disposed) { disposeLateLive(built, live); return; }
+    if (built.disposed || (built.captureOnly && !built.isRequested())) { disposeLateLive(built, live); return; }
     built.phase = 'preparing';
     const admitted = live && Array.isArray(live.roots) ? live.roots.filter(Boolean) : [];
-    await prepareForFirstDraw(admitted, renderer, built);
+    if (built.captureOnly) {
+      // The isolated capture owns one render-target draw. Its first-use work belongs to that
+      // draw, with no preparation pass touching the visible framebuffer or the renderer early.
+      for (const group of admitted) built.scene.add(group);
+    } else {
+      await prepareForFirstDraw(admitted, renderer, built);
+    }
     if (built.disposed) { disposeLateLive(built, live); return; }
     for (const group of admitted) group.visible = true;
     built.live = live;
@@ -1048,25 +1127,25 @@ async function loadPart(file, renderer, slot, built = null, partOptions = null) 
     ? [`${PART_RELEASE_ROOT}${file}`, `${PART_ROOT}${file}`]
     : [`${PART_ROOT}${file}`];
   const residencyOwner = built && built.residencyOwner;
+  const active = () => !built?.disposed && (!built?.captureOnly || built.isRequested());
   for (const url of urls) {
-    if (built && built.disposed) return null;
+    if (!active()) return null;
     try {
       const record = await loadAuthoredPart(url, {
         renderer,
         slot,
         optional: true,
         residencyOwner,
-        isResidencyOwnerActive: residencyOwner
-          ? () => built.disposed !== true
-          : undefined,
+        isResidencyOwnerActive: residencyOwner ? active : undefined,
+        ...(built?.signal ? { signal: built.signal } : {}),
         ...(partOptions || {}),
       });
-      if (built && built.disposed) return null;
+      if (!active()) return null;
       if (record) return record;
     } catch (error) {
+      if (!active()) return null;
       lastError = `${url}: ${error && error.message ? error.message : error}`;
       dedupWarn('uiStage.part-load', '[uiStage] part load failed', url, error);
-      if (built && built.disposed) return null;
     }
   }
   return null;
@@ -1505,6 +1584,7 @@ function drawStage(built, renderer, state, dt = 0, target = null) {
   if (built.live && typeof built.live.update === 'function') {
     try { built.live.update(built, dt, state); }
     catch (error) {
+      if (built.captureOnly) throw error;
       if (!built.liveUpdateWarned) { built.liveUpdateWarned = true; console.warn('[uiStage] live update failed', error); }
     }
   }
@@ -1540,7 +1620,7 @@ function drawStage(built, renderer, state, dt = 0, target = null) {
   }
   if (warmBerth) markStageWarm(built);
   built.frames++;
-  if (state && state.render) state.render.uiStageFrames = (state.render.uiStageFrames || 0) + 1;
+  if (!built.captureOnly && state?.render) state.render.uiStageFrames = (state.render.uiStageFrames || 0) + 1;
 }
 
 /** A fresh tape render on the existing context; no resize or second WebGL canvas. */

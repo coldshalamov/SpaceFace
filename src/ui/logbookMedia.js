@@ -1,5 +1,6 @@
-import { selectMoments } from '../presentation/momentMachine/index.js';
+import { createOfflineCameraLease, planShot, selectMoments } from '../presentation/momentMachine/index.js';
 import { logbookEntries, logbookRunKey } from '../chronicler/logbook.js';
+import { sealTheaterTape } from '../sim/theaterTape.js';
 import { getFlightFootage } from './screens/flightFootage.js';
 import { decodeFootageFrameToBlob } from './screens/footageVideoCodec.js';
 
@@ -8,6 +9,70 @@ const urls = new Map();
 const keyFor = (state, entry) => `${logbookRunKey(state)}|${entry.id}`;
 const evidenceKey = entry => JSON.stringify((entry.facts || []).map(fact =>
   [fact.id, fact.event, fact.tick, fact.actor?.key, fact.subject?.key]));
+
+function stoppedForLogbook(state) {
+  const top = state.ui?.screenStack?.at(-1);
+  return (state.mode === 'flight' || state.mode === 'paused')
+    && state.ui?.docked !== true && state.render?.photoMode?.active !== true
+    && (top === 'pause' || top === 'codex');
+}
+
+function selectedLogbookPose(entry, recording) {
+  const frames = recording?.poseFrames;
+  if (!frames || frames.length < 2) return null;
+  const selection = selectMoments({ chronicle: entry.facts });
+  for (const moment of selection.ranked) {
+    const tick = moment.payoffTick;
+    let index = frames.length - 1;
+    while (index >= 0 && frames[index].tick > tick) index -= 1;
+    if (index < 0) continue;
+    const exact = frames[index].tick === tick;
+    const before = frames[exact && index > 0 ? index - 1 : index];
+    const after = frames[exact && index > 0 ? index : index + 1];
+    const sector = entry.facts.find(fact => fact.tick === tick && moment.eventIds.includes(fact.id))?.sectorId;
+    if (!after || after.tick - before.tick > 12 || before.scene?.sectorId !== after.scene?.sectorId
+      || (sector && before.scene?.sectorId !== sector)) continue;
+
+    // Seal only the recorded samples around the payoff. The existing Theater interpolates
+    // within that span, preserving actor identities, force poses and the recorded sector.
+    const poses = [before, after];
+    const tape = sealTheaterTape({ seed: recording.seed, playerId: recording.playerId,
+      tickRate: recording.tickRate, poseFrames: poses, absoluteBaseTick: before.tick,
+      ticks: after.tick - before.tick + 1 });
+    if (!tape) continue;
+    const plan = planShot({ samples: poses.flatMap(row => row.poses) }, moment);
+    if (!plan.beats.find(beat => beat.name === 'payoff')?.recorded) continue;
+    return { moment, tape, cameraLease: createOfflineCameraLease(plan), tick };
+  }
+  return null;
+}
+
+function requestTapeStill(state, still, signal) {
+  const ui = state.ui;
+  if (!ui || ui.logbookStillRequest || signal.aborted) return Promise.resolve({ status: 'interrupted' });
+  return new Promise(resolve => {
+    const request = { ...still, signal, isEligible: () => stoppedForLogbook(state), finish };
+    const onAbort = () => finish('interrupted');
+    function finish(status, frame = null) {
+      if (ui.logbookStillRequest === request) delete ui.logbookStillRequest;
+      signal.removeEventListener('abort', onAbort);
+      resolve({ status, frame });
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+    ui.logbookStillRequest = request;
+  });
+}
+
+function encodeTapeStill(frame) {
+  const canvas = document.createElement('canvas');
+  canvas.width = frame.width;
+  canvas.height = frame.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.putImageData(new ImageData(frame.data, frame.width, frame.height), 0, 0);
+  return new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+}
+
 export function logbookStill(state, entry) {
   const saved = urls.get(keyFor(state, entry));
   return saved?.evidence === evidenceKey(entry) ? saved.url : null;
@@ -75,10 +140,13 @@ export function selectedLogbookFrame(entry, footage) {
 export function createLogbookMedia({ state, bus }, options = {}) {
   const store = options.store || createLogbookStore(), urlApi = options.urlApi || globalThis.URL;
   const footage = options.footage || getFlightFootage, decode = options.decode || decodeFootageFrameToBlob;
-  let disposed = false, generation = 0, run = logbookRunKey(state), busy = false;
+  const encode = options.encodeTapeStill || encodeTapeStill;
+  let disposed = false, generation = 0, run = logbookRunKey(state), active = null;
+  let restored = null, storeReady = false;
   const attempted = new Set();
   const clear = () => {
     generation += 1; attempted.clear();
+    active?.abort?.abort(); active = null; restored = null; storeReady = false;
     for (const item of urls.values()) urlApi?.revokeObjectURL?.(item.url);
     urls.clear();
   };
@@ -91,13 +159,14 @@ export function createLogbookMedia({ state, bus }, options = {}) {
       urlApi.revokeObjectURL?.(urls.get(key).url); urls.delete(key);
     }
   };
-  const restore = async () => {
-    const epoch = generation, prefix = `${logbookRunKey(state)}|`;
+  const restore = () => restored ??= (async () => {
+    const epoch = generation, prefix = `${run}|`;
     const records = await store.all();
     if (disposed || epoch !== generation) return;
     for (const record of records) if (record.key.startsWith(prefix)) adopt(record);
+    storeReady = true;
     bus?.emit?.('logbook:stillReady', {});
-  };
+  })();
   void restore();
   return {
     restore,
@@ -106,24 +175,61 @@ export function createLogbookMedia({ state, bus }, options = {}) {
       if (disposed) return;
       const nextRun = logbookRunKey(state);
       if (nextRun !== run) { run = nextRun; clear(); void restore(); }
-      if (busy || state.mode !== 'flight' || state.paused) return;
-      const entries = logbookEntries(state, { opening: false });
-      const entry = entries.find(row => !attempted.has(`${row.id}:${row.revision}`)
-        && (!logbookStill(state, row) || urls.get(keyFor(state, row))?.revision !== row.revision)
-        && selectedLogbookFrame(row, footage()));
+      const stopped = stoppedForLogbook(state);
+      const poseAllowed = stopped && state.render?.contextLost !== true;
+      if (!poseAllowed && active?.abort) active.abort.abort();
+      if (active || (!stopped && (state.mode !== 'flight' || state.paused || state.ui?.screenStack?.length))) return;
+      const epoch = generation;
+      if (!storeReady) {
+        await restore();
+        if (disposed || active || epoch !== generation || nextRun !== logbookRunKey(state)
+          || stopped !== stoppedForLogbook(state)
+          || (!stopped && (state.mode !== 'flight' || state.paused || state.ui?.screenStack?.length))) return;
+      }
+      const source = footage();
+      let recording, entry, selected, attempt;
+      for (const row of logbookEntries(state, { opening: false })) {
+        if (logbookStill(state, row) && urls.get(keyFor(state, row))?.revision === row.revision) continue;
+        const id = `${row.id}:${row.revision}`;
+        if (poseAllowed && state.render?.contextLost !== true && !attempted.has(`pose:${id}`)) {
+          if (recording === undefined) {
+            const native = state.replay?.recording;
+            recording = native?.poseFrames?.length >= 2 ? native : source?.recording?.() || null;
+          }
+          selected = selectedLogbookPose(row, recording);
+          if (selected) { entry = row; attempt = `pose:${id}`; break; }
+        }
+        if (attempted.has(`pixel:${id}`)) continue;
+        selected = selectedLogbookFrame(row, source);
+        if (selected) { entry = row; attempt = `pixel:${id}`; break; }
+      }
       if (!entry) return;
-      const selected = selectedLogbookFrame(entry, footage());
-      const epoch = generation, key = keyFor(state, entry);
-      busy = true; attempted.add(`${entry.id}:${entry.revision}`);
+      const key = keyFor(state, entry);
+      const job = { abort: selected.tape ? new AbortController() : null };
+      active = job;
       try {
-        const blob = await decode(selected.frame);
-        if (disposed || epoch !== generation || !blob || blob.size > LOGBOOK_MEDIA_LIMITS.imageBytes) return;
-        const record = { key, revision: entry.revision, evidence: evidenceKey(entry), tick: selected.frame.tick,
+        let blob;
+        if (job.abort) {
+          const result = await requestTapeStill(state, selected, job.abort.signal);
+          if (result?.status === 'interrupted' || job.abort.signal.aborted || !stoppedForLogbook(state)) return;
+          if (result?.status === 'ready') blob = await encode(result.frame);
+          if (job.abort.signal.aborted || !stoppedForLogbook(state)) return;
+        } else {
+          blob = await decode(selected.frame);
+        }
+        if (disposed || epoch !== generation || nextRun !== logbookRunKey(state)) return;
+        attempted.add(attempt);
+        if (!blob || blob.size > LOGBOOK_MEDIA_LIMITS.imageBytes) return;
+        const record = { key, revision: entry.revision, evidence: evidenceKey(entry), tick: selected.tick ?? selected.frame.tick,
           momentId: selected.moment.id, savedAt: Date.now(), blob };
         adopt(record); await store.put(record);
         if (!disposed && epoch === generation) bus?.emit?.('logbook:stillReady', { storyId: entry.id });
-      } catch { /* no invented illustration when capture/decoding is unavailable */ }
-      finally { busy = false; }
+      } catch {
+        if (!disposed && epoch === generation && !job.abort?.signal.aborted) attempted.add(attempt);
+      } finally {
+        selected.cameraLease?.release();
+        if (active === job) active = null;
+      }
     },
     dispose() { disposed = true; clear(); void store.close?.(); },
   };
