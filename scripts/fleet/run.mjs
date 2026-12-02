@@ -35,10 +35,13 @@ import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync, readFileSync, createWriteStream, readdirSync, unlinkSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readClaim, stale } from '../lib/gameLockOwnership.mjs';
+import { fleetMemoryPressure, withFleetHostAdmission } from './host-admission.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PACKETS = join(REPO, 'design', 'program', 'fleet', 'packets');
-const RUNS = join(REPO, '.devshots', 'fleet', 'runs');
+const FLEET = join(REPO, '.devshots', 'fleet');
+const RUNS = join(FLEET, 'runs');
 const REAL_HOME = existsSync('C:\\Users\\93rob\\.config\\opencode') ? 'C:\\Users\\93rob' : (process.env.USERPROFILE || 'C:\\Users\\93rob');
 const HOME = REAL_HOME;
 const BASH = 'C:\\Program Files\\Git\\bin\\bash.exe';
@@ -69,24 +72,55 @@ let MAX_ACTIVE = Number(process.env.FLEET_MAX_ACTIVE || 4);
 // The director can raise the cap for queued chains at runtime: .devshots/fleet/max-active.txt holds a
 // number; the larger of it and the env value wins (owner 2026-11-23: keep every seat busy).
 try {
-  const fileCap = Number(readFileSync(join(REPO, '.devshots', 'fleet', 'max-active.txt'), 'utf8').trim());
+  const fileCap = Number(readFileSync(join(FLEET, 'max-active.txt'), 'utf8').trim());
   if (fileCap > MAX_ACTIVE) MAX_ACTIVE = fileCap;
 } catch { /* no override */ }
-const ACTIVE = join(REPO, '.devshots', 'fleet', 'active');
+const ACTIVE = join(FLEET, 'active');
 mkdirSync(ACTIVE, { recursive: true });
-const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-const live = readdirSync(ACTIVE).filter((f) => {
-  try { const r = JSON.parse(readFileSync(join(ACTIVE, f), 'utf8')); if (isAlive(r.pid)) return true; } catch { /* bad file */ }
-  try { unlinkSync(join(ACTIVE, f)); } catch { /* gone */ }
-  return false;
-});
-if (live.length >= MAX_ACTIVE) {
-  console.error(`[fleet] ${live.length} workers already running (${live.join(', ')}); the cap is ${MAX_ACTIVE}. Try again when one finishes.`);
+const activeName = `${packetId}.${backend}.json`;
+const activeFile = join(ACTIVE, activeName);
+function reserveWorker({ resume = false, timeoutMs } = {}) {
+  return withFleetHostAdmission(FLEET, memory => {
+    const live = [];
+    for (const name of readdirSync(ACTIVE)) {
+      if (!name.endsWith('.json')) continue;
+      const path = join(ACTIVE, name);
+      const owner = readClaim(path)?.owner;
+      if (stale(owner)) {
+        try { unlinkSync(path); } catch { /* already gone */ }
+      } else {
+        live.push({ ...owner, name });
+      }
+    }
+    const current = live.find(worker => worker.name === activeName);
+    if (resume) {
+      if (current?.pid !== process.pid) throw new Error('lost this worker’s active marker during provider backoff');
+    } else {
+      if (current) return `${packetId} is already running on ${backend}.`;
+      if (live.length >= MAX_ACTIVE) return `${live.length} workers already running; the cap is ${MAX_ACTIVE}.`;
+    }
+    const pressure = memory && fleetMemoryPressure(memory, live.filter(worker => worker !== current));
+    if (pressure) return pressure;
+    const now = Date.now();
+    try {
+      writeFileSync(activeFile, JSON.stringify({ pid: process.pid, at: current?.at ?? now, startingAt: now }), {
+        flag: resume ? 'w' : 'wx',
+      });
+    } catch (error) {
+      if (error.code === 'EEXIST') return `${packetId} is already being reserved on ${backend}.`;
+      throw error;
+    }
+    return null;
+  }, timeoutMs);
+}
+const deferred = await reserveWorker();
+if (deferred) {
+  console.error(`[fleet] launch deferred · ${deferred} Try again after headroom or a slot frees up.`);
   process.exit(4);
 }
-const activeFile = join(ACTIVE, `${packetId}.${backend}.json`);
-writeFileSync(activeFile, JSON.stringify({ pid: process.pid, at: Date.now() }));
-process.on('exit', () => { try { unlinkSync(activeFile); } catch { /* gone */ } });
+process.on('exit', () => {
+  try { if (readClaim(activeFile)?.owner?.pid === process.pid) unlinkSync(activeFile); } catch { /* gone */ }
+});
 
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const runDir = join(RUNS, `${packetId}.${backend}.${stamp}`);
@@ -231,6 +265,24 @@ function killWorkerTree(child) {
   } catch { /* best effort */ }
 }
 
+async function resumeWorker() {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) { finish(124); return; }
+  let deferred;
+  try {
+    deferred = await reserveWorker({ resume: true, timeoutMs: remaining });
+  } catch (error) {
+    log.write(`\n[fleet] could not reserve the worker for provider retry: ${error.message}\n`);
+    finish(1);
+    return;
+  }
+  const left = deadline - Date.now();
+  if (left <= 0) { finish(124); return; }
+  if (!deferred) { launch(true); return; }
+  log.write(`\n[fleet] provider retry deferred · ${deferred}\n`);
+  setTimeout(resumeWorker, Math.min(45_000, left));
+}
+
 function launch(resume) {
   attempt += 1;
   let a = cmdArgs;
@@ -291,7 +343,7 @@ function launch(resume) {
       log.write(`
 [fleet] rate limited; resuming in ${waitS}s
 `);
-      setTimeout(() => launch(true), waitS * 1000);
+      setTimeout(resumeWorker, Math.min(waitS * 1000, deadline - Date.now()));
       return;
     }
     finish(code);
