@@ -1,3 +1,48 @@
+// Read one submitted canvas and its preceding scene buffer outside the timed window.
+export function captureSmoothWorldFrame(halfFloatType, page = window) {
+  const { state, registry } = page.SF;
+  const render = state.render;
+  const owner = registry.get('render');
+  const prior = render.flightFootagePresentHook;
+  return new Promise(resolve => {
+    const finish = result => {
+      page.clearTimeout(timer);
+      if (render.flightFootagePresentHook === capture) render.flightFootagePresentHook = prior;
+      resolve(result);
+    };
+    const capture = canvas => {
+      try {
+        if (!canvas || state.render !== render || state.mode !== 'flight') return;
+        let sceneRgbNonzero = null;
+        let sceneRgbPeakHalf = null;
+        try {
+          const target = owner.bloom?.contextLossResources().find(resource => resource.isWebGLRenderTarget && resource.depthTexture);
+          if (target?.isWebGLRenderTarget && target.texture.type === halfFloatType) {
+            const scene = new Uint16Array(4 * 16 * 16);
+            scene.fill(0xffff);
+            owner.renderer.readRenderTargetPixels(target,
+              Math.floor(target.width / 2) - 8, Math.floor(target.height / 2) - 8, 16, 16, scene);
+            if (scene.some(value => value !== 0xffff)) {
+              sceneRgbNonzero = 0;
+              sceneRgbPeakHalf = 0;
+              for (let i = 0; i < scene.length; i += 4) {
+                const peak = Math.max(scene[i], scene[i + 1], scene[i + 2]);
+                if (peak > 0) sceneRgbNonzero++;
+                sceneRgbPeakHalf = Math.max(sceneRgbPeakHalf, peak);
+              }
+            }
+          }
+        } catch { /* the canvas still identifies the next boundary */ }
+        finish({ frame: render.worldSubmittedFrames, tick: state.tick,
+          png: canvas.toDataURL('image/png'), sceneRgbNonzero, sceneRgbPeakHalf });
+      } catch (error) { finish({ reason: String(error) }); }
+      finally { if (typeof prior === 'function') prior(canvas); }
+    };
+    const timer = page.setTimeout(() => finish({ reason: 'no-submitted-canvas' }), 2_000);
+    render.flightFootagePresentHook = capture;
+  });
+}
+
 // Serialized directly into Playwright. The world hook runs before the picture receipt is stamped.
 export function observeSmoothPicture({ mode = 'arm', capacity = 0, wave, bounds } = {}, page = window) {
   const captureKey = '__SF_SMOOTH_PICTURE_WITNESS__';

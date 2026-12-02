@@ -67,9 +67,10 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { HalfFloatType } from 'three';
 import { startBoundedDiagnosticTrace } from './lib/boundedDiagnosticTrace.mjs';
 import { requireGameLock } from './lib/gameLockOwnership.mjs';
-import { observeSmoothPicture } from './lib/smoothPictureWitness.mjs';
+import { captureSmoothWorldFrame, observeSmoothPicture } from './lib/smoothPictureWitness.mjs';
 import { smoothProbeNative720Mismatch, smoothProbeRaster, smoothProbeRasterMatches } from './lib/smoothProbeRaster.mjs';
 
 requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/probe-smooth-electron.mjs');
@@ -1186,27 +1187,8 @@ try {
       if (ACCEPTED_PICTURE_CAMERA) {
         const worldShot = await withPlaywrightDeadline(5_000,
           () => new Error('Submitted canvas capture did not respond'),
-          () => page.evaluate(() => new Promise(resolve => {
-            const state = window.SF.state;
-            const render = state.render;
-            const prior = render.flightFootagePresentHook;
-            const finish = result => {
-              clearTimeout(timer);
-              if (render.flightFootagePresentHook === capture) render.flightFootagePresentHook = prior;
-              resolve(result);
-            };
-            const capture = canvas => {
-              try {
-                if (canvas && state.render === render && state.mode === 'flight') {
-                  finish({ frame: render.worldSubmittedFrames, tick: state.tick,
-                    png: canvas.toDataURL('image/png') });
-                }
-              } catch (error) { finish({ reason: String(error) }); }
-              finally { prior?.(canvas); }
-            };
-            const timer = setTimeout(() => finish({ reason: 'no-submitted-canvas' }), 2_000);
-            render.flightFootagePresentHook = capture;
-          }))).catch(error => ({ reason: String(error?.message || error) }));
+          () => page.evaluate(captureSmoothWorldFrame, HalfFloatType))
+          .catch(error => ({ reason: String(error?.message || error) }));
         const { png, ...receipt } = worldShot;
         const prefix = 'data:image/png;base64,';
         if (png?.startsWith(prefix)) {

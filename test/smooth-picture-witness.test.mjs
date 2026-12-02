@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { observeSmoothPicture } from '../scripts/lib/smoothPictureWitness.mjs';
+import { HalfFloatType } from 'three';
+import { captureSmoothWorldFrame, observeSmoothPicture } from '../scripts/lib/smoothPictureWitness.mjs';
 
 function makeWitness() {
   let now = 0;
@@ -88,4 +89,30 @@ test('finishing without an exact tape window or cancelling releases only the own
   f.page.__SF_WORLD_DRAW_WITNESS__ = replacement;
   assert.deepEqual(f.observe({ mode: 'cancel' }), { status: 'cancelled' });
   assert.equal(f.page.__SF_WORLD_DRAW_WITNESS__, replacement);
+});
+
+test('one submitted canvas is sampled with its actual scene target and chains the footage owner', async () => {
+  const f = makeWitness();
+  const canvas = { toDataURL: () => 'data:image/png;base64,picture' };
+  const target = { isWebGLRenderTarget: true, depthTexture: {}, width: 1280, height: 720,
+    texture: { type: HalfFloatType } };
+  f.owner.bloom = { contextLossResources: () => [target] };
+  f.owner.renderer = { readRenderTargetPixels(actual, x, y, width, height, pixels) {
+    assert.equal(actual, target);
+    assert.deepEqual([x, y, width, height], [632, 352, 16, 16]);
+    pixels.fill(0);
+    pixels[0] = 0x3c00; // 1.0 in the half-float scene color buffer.
+  } };
+  f.page.setTimeout = setTimeout;
+  f.page.clearTimeout = clearTimeout;
+  f.page.SF.state.tick = 702;
+  f.render.worldSubmittedFrames = 240;
+  const previous = value => f.calls.push(value);
+  f.render.flightFootagePresentHook = previous;
+  const result = captureSmoothWorldFrame(HalfFloatType, f.page);
+  f.render.flightFootagePresentHook(canvas);
+  assert.deepEqual(await result, { frame: 240, tick: 702, png: canvas.toDataURL(),
+    sceneRgbNonzero: 1, sceneRgbPeakHalf: 0x3c00 });
+  assert.equal(f.render.flightFootagePresentHook, previous);
+  assert.deepEqual(f.calls, [canvas]);
 });
