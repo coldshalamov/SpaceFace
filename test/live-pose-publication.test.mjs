@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { render } from '../src/render/renderer.js';
 import { createSnapshotFence, packPresentationWorldToFence } from '../src/render/snapshotFence.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
@@ -9,6 +10,8 @@ import { createSimLaneJournal } from '../src/core/simLaneJournal.js';
 import { setActivePoseFeed } from '../src/core/simPoseTable.js';
 import { notePacedFrameSpend } from '../src/render/decodeTaskBudget.js';
 import { applyEntityMeshVisibility, shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
+import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
+import { createPersistentSubmitLanes } from '../src/render/persistentSubmitLanes.js';
 
 const DT = 1 / 60;
 
@@ -331,4 +334,87 @@ test('the player pose has one writer: the fence blend is the final pose authorit
   assert.equal(mesh.rotation.y, blended.yaw, 'no later smoother rewrites the blended yaw pose');
   assert.equal(leadPoseReads, 0, 'no separate player lead pose read remains in the pose writer');
   assert.equal(fence.leadTimeS, fence.presentedTimeS, 'player and world share one presented moment');
+});
+
+test('a live view sweep shares the selected pose pair while paced views read newly published packs', t => {
+  const world = createPresentationWorld();
+  const fence = createSnapshotFence({ capacity: 8 });
+  const origin = { x: 100, z: 0 };
+  const scene = new THREE.Scene();
+  const entities = new Map();
+  const meshes = new Map();
+  function bind(id, x, life = 1) {
+    const entity = { id, type: 'ship', alive: true, occupantGeneration: life, pos: { x, y: 0, z: 0 }, rot: 0 };
+    const handle = world.allocateRecord({ type: 'ship', entityId: id, generation: life, x, y: 0, z: 0, rot: 0 }, entity);
+    const mesh = new THREE.Group();
+    mesh.position.x = x - origin.x;
+    mesh.userData = { authoredAssetState: 'authored', sfAdmittedOnce: true };
+    scene.add(mesh);
+    world.bindMesh(handle, mesh, entity);
+    entities.set(id, entity);
+    meshes.set(id, mesh);
+    return { mesh, handle };
+  }
+  const moving = bind(11, 104);
+  const hiding = bind(12, 105);
+  const steady = bind(13, 115);
+  const old = bind(14, 118);
+  packPresentationWorldToFence(world, fence, DT, 1);
+
+  function move(id, x) {
+    const entity = entities.get(id);
+    entity.pos.x = x;
+    world.refreshVisibleEntity(world.getSlotForEntityId(id), entity);
+  }
+  move(11, 112);
+  move(12, 110);
+  packPresentationWorldToFence(world, fence, 2 * DT, 1);
+  world.retire(14, 1);
+  const recycled = bind(14, 120, 2);
+  assert.notEqual(recycled.handle.generation, old.handle.generation);
+  world.clearDirty(steady.handle.slot);
+  world.clearDirty(recycled.handle.slot);
+
+  const visible = [moving.handle, steady.handle, recycled.handle];
+  const query = {
+    visibleCount: visible.length,
+    visibleSlots: visible.map(handle => handle.slot),
+    visibleGenerations: visible.map(handle => handle.generation),
+    hiddenCount: 1, hiddenSlots: [hiding.handle.slot], hiddenGenerations: [hiding.handle.generation],
+    candidateCount: 4, culledCount: 1,
+  };
+  const owner = Object.assign(Object.create(render), {
+    state: { mode: 'flight', fly: {}, world: {}, render: {}, entities, accumulator: 0.5 * DT },
+    scene, _meshes: meshes,
+    _frameMembrane: { origin, toLocal: pose => pose },
+    _snapshotFence: fence,
+    _snapshotPresentationSequence: fence.sequence,
+    _snapshotPresentationAlpha: 0.25,
+    _presentationWorld: world,
+    _presentationQueryOptions: {},
+    _presentationQueries: { query: () => query },
+    _entityViewCullBounds: () => ({ x: 0, z: 0, halfX: 100, halfZ: 100, glassHalfX: 100, glassHalfZ: 100 }),
+    _entityFrame: createRenderEntityFrame(),
+    _persistentSubmitLanes: createPersistentSubmitLanes(),
+    _entityViewDiagnostics: {},
+    _hlodDiagnostics: {},
+    _syncShadowCasterPolicyChecked: () => null,
+  });
+  const latestRead = t.mock.method(fence, 'latestSnapshot');
+  const previousRead = t.mock.method(fence, 'previousSnapshot');
+  owner.syncEntityViews(0);
+  assert.equal(latestRead.mock.callCount(), 1);
+  assert.equal(previousRead.mock.callCount(), 1);
+  assert.equal(moving.mesh.position.x, 6, 'visible motion follows the selected interpolation alpha');
+  assert.equal(hiding.mesh.position.x, 10, 'the exiting root takes the current pose');
+  assert.equal(steady.mesh.visible, true, 'a clean row accepts its matching completed life');
+  assert.equal(recycled.mesh.visible, false, 'a clean row rejects the prior occupant’s completed pose');
+
+  const steps = owner.syncEntityViewsSteps(0);
+  assert.equal(steps.next().done, false);
+  move(11, 116);
+  packPresentationWorldToFence(world, fence, 3 * DT, 1);
+  while (!steps.next().done) {}
+  assert.equal(moving.mesh.position.x, 14, 'the paced sweep sees the next pair and recomputes its alpha');
+  assert.equal(recycled.mesh.visible, true, 'the paced sweep sees the recycled life once it is packed');
 });

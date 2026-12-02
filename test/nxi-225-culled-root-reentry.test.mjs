@@ -90,7 +90,7 @@ test('the renderer unfreezes a re-entered root and applies the pose before the s
   assert.match(source, /_applyPresentationPose\(slot, mesh, alpha/);
   // The hidden exit writes the final current pose THEN freezes — never the reverse.
   // (The freeze mint rides the bounded queue — it still composes after the pose apply.)
-  const hiddenApply = source.indexOf('this._applyPresentationPose(slot, mesh, alpha, true)');
+  const hiddenApply = source.search(/this\._applyPresentationPose\(slot, mesh, alpha, true\b/);
   const freezeQueue = source.indexOf('this._queueHiddenSubtreeFreeze(mesh);', hiddenApply);
   assert.ok(hiddenApply > 0 && freezeQueue > hiddenApply,
     'the hidden exit applies the current pose before queueing the root freeze');

@@ -32615,7 +32615,15 @@ export const render = {
     });
   },
 
-  _applyPresentationPose(slot, mesh, alpha, currentOnly = false) {
+  _resolvePresentationPoseAlpha(snapshot, previous, alpha) {
+    return Number.isFinite(this._snapshotPresentationAlpha)
+      && this._snapshotPresentationSequence === snapshot.sequence
+      ? this._snapshotPresentationAlpha
+      : poseSpanAlpha(snapshot, previous, this.state?.accumulator, LOOP_FIXED_DT, alpha);
+  },
+
+  _applyPresentationPose(slot, mesh, alpha, currentOnly = false,
+    selectedSnapshot, selectedPrevious, selectedAlpha) {
     if (!mesh || !mesh.position) return false;
     const world = this._presentationWorld;
     const origin = this._frameMembrane && this._frameMembrane.origin;
@@ -32627,9 +32635,12 @@ export const render = {
       return applied;
     }
     const fence = this._snapshotFence;
-    const snapshot = fence && fence.latestSnapshot();
+    const snapshot = selectedSnapshot === undefined ? fence?.latestSnapshot() : selectedSnapshot;
     if (!snapshot) return false;
-    const previous = !currentOnly && fence ? fence.previousSnapshot() : null;
+    const previous = currentOnly ? null
+      : selectedSnapshot === undefined ? fence.previousSnapshot() : selectedPrevious;
+    const poseAlpha = currentOnly ? 1
+      : selectedSnapshot === undefined ? this._resolvePresentationPoseAlpha(snapshot, previous, alpha) : selectedAlpha;
     const poseBeforeX = mesh.position.x;
     const poseBeforeZ = mesh.position.z;
     const applied = applySnapshotPoseToMesh(
@@ -32638,18 +32649,7 @@ export const render = {
       world.entityIds[slot],
       origin,
       previous,
-      currentOnly
-        ? 1
-        : (Number.isFinite(this._snapshotPresentationAlpha)
-          && this._snapshotPresentationSequence === snapshot.sequence
-          ? this._snapshotPresentationAlpha
-          : poseSpanAlpha(
-            snapshot,
-            previous,
-            this.state ? this.state.accumulator : NaN,
-            LOOP_FIXED_DT,
-            alpha,
-          )),
+      poseAlpha,
       slot,
       world.slotGenerations?.[slot],
     );
@@ -32702,11 +32702,11 @@ export const render = {
     return true;
   },
 
-  _hasCompletedPresentationPose(slot, entityId) {
+  _hasCompletedPresentationPose(slot, entityId, selectedSnapshot) {
     const world = this._presentationWorld;
     const actor = representativeActorForId(this.state, entityId);
     if (actor && actor === world?.entityRefs[slot]) return true;
-    const snapshot = this._snapshotFence && this._snapshotFence.latestSnapshot();
+    const snapshot = selectedSnapshot === undefined ? this._snapshotFence?.latestSnapshot() : selectedSnapshot;
     if (!world || !snapshot || world.entityIds[slot] !== entityId) return false;
     const expectedGeneration = world.slotGenerations?.[slot];
     // Slot-table hint: one typed-array read verified against the entityId
@@ -32862,6 +32862,13 @@ export const render = {
     // the paced driver can split the query from the row sweeps. The sync
     // driver just iterates through — identical ordering either way.
     yield;
+    // The live sweep runs to completion before a new worker pack can arrive.
+    // The loading sweep crosses presents, so its rows select from the fence on each read.
+    const selectedSnapshot = !paced && (query.hiddenCount || query.visibleCount)
+      ? (this._snapshotFence?.latestSnapshot() ?? null) : undefined;
+    const selectedPrevious = selectedSnapshot && query.visibleCount ? this._snapshotFence.previousSnapshot() : null;
+    const selectedAlpha = selectedSnapshot && query.visibleCount
+      ? this._resolvePresentationPoseAlpha(selectedSnapshot, selectedPrevious, alpha) : alpha;
     let transformed = 0;
     let fullSynced = 0;
     let slipstreamSeen = false;
@@ -32950,7 +32957,7 @@ export const render = {
         if (entity && entity.alive !== false) {
           refreshEntityViewSlot(this, world, slot, entity, mesh, cullRadius, retainPacketView);
         }
-        const applied = this._applyPresentationPose(slot, mesh, alpha, true);
+        const applied = this._applyPresentationPose(slot, mesh, alpha, true, selectedSnapshot);
         const posed = mesh.userData?.fieldPromotionPose
           ? this._keepFieldPromotionPose(slot, mesh, entity, applied) || applied : applied;
         const isPlayer = !!(packedFlags & PRESENTATION_FLAGS.PLAYER) || entityId === this.state.playerId;
@@ -33147,7 +33154,7 @@ export const render = {
         if (protectedRoot && mesh.__sfResidencyProtected !== true) mesh.__sfResidencyProtected = true;
         if ((dirty & (PRESENTATION_DIRTY.TRANSFORM | PRESENTATION_DIRTY.BINDING
           | PRESENTATION_DIRTY.VISIBILITY)) !== 0 || world.poseHasDelta(slot) || tokenChanged) {
-          posed = this._applyPresentationPose(slot, mesh, alpha);
+          posed = this._applyPresentationPose(slot, mesh, alpha, false, selectedSnapshot, selectedPrevious, selectedAlpha);
           poseApplied = !!posed;
           if (posed && presentedToken !== 0) {
             userData.sfPresentedSampleToken = presentedToken;
@@ -33158,7 +33165,7 @@ export const render = {
         } else {
           // The writer already checks the occupant when it applies a pose. Clean roots still
           // need a current-generation pose in the completed fence before they can submit.
-          posed = this._hasCompletedPresentationPose(slot, entityId);
+          posed = this._hasCompletedPresentationPose(slot, entityId, selectedSnapshot);
         }
         if (userData.fieldPromotionPose) posed = this._keepFieldPromotionPose(slot, mesh, entity, posed) || posed;
         // Table-row motion arrives on the bounded aux channel, not the ordinary
