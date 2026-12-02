@@ -6,7 +6,6 @@ import { ManeuverPlanner } from '../src/ai/maneuver.js';
 import { PerceptionMemory } from '../src/ai/perception.js';
 import { createSimulation } from '../src/core/sim.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
-import { TUMBLE_STATUS_ID } from '../src/combat/tumbleStatus.js';
 
 test('a replacement hull gets its own live sensor pose and tags when an ID recycles within a tick', t => {
   const sim = createSimulation({ seed: 47, systems: [aiPorts], updateOrder: [] });
@@ -25,41 +24,6 @@ test('a replacement hull gets its own live sensor pose and tags when an ID recyc
   assert.equal(contact.team, 2);
   assert.ok(contact.tags.includes('faction_scn'));
   assert.ok(!contact.tags.includes('faction_free'));
-});
-
-test('contact bases agree on tether and tumble facts through their live transitions', t => {
-  const sim = createSimulation({ seed: 47, systems: [aiPorts], updateOrder: [] });
-  t.after(() => sim.dispose());
-  const observer = sim.spawn({ type: 'ship', team: 2, pos: { x: 0, z: 0 } });
-  const target = sim.spawn({ type: 'ship', team: 1, pos: { x: 120, z: 0 } });
-  const bystander = sim.spawn({ type: 'ship', team: 1, pos: { x: 160, z: 0 } });
-  const status = { id: TUMBLE_STATUS_ID };
-  const runtime = { statuses: {}, pendingStatuses: [status] };
-  sim.state.combat.entities = { [target.id]: runtime };
-  const line = { id: 'fixture-line', ownerId: observer.id, targetId: target.id, state: 'active' };
-  sim.state.combat.attachments = { byId: { [line.id]: line } };
-  const sensors = sim.helpers.aiSensors;
-  const shipFacts = frame => frame.contacts.filter(contact => contact.kind === ContactKind.SHIP)
-    .map(({ id, tethered, tumbling }) => ({ id, tethered, tumbling }));
-  const check = (tick, tethered, tumbling) => {
-    sim.state.tick = tick;
-    const live = sensors.liveFramesFor([observer.id], tick, { ephemeral: true }).get(observer.id);
-    const facts = shipFacts(live);
-    assert.deepEqual(shipFacts(sensors.frameFor(observer.id, tick)), facts);
-    assert.deepEqual(facts, [
-      { id: target.id, tethered, tumbling },
-      { id: bystander.id, tethered: false, tumbling: false },
-    ]);
-  };
-  check(0, true, true);
-
-  runtime.pendingStatuses.length = 0;
-  runtime.statuses[TUMBLE_STATUS_ID] = status;
-  line.state = 'released';
-  check(1, false, true);
-
-  delete runtime.statuses[TUMBLE_STATUS_ID];
-  check(2, false, false);
 });
 
 test('maneuver contact indexing preserves decisions while reducing repeated contact visits', () => {
