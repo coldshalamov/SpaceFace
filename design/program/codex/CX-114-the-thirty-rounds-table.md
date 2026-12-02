@@ -55,3 +55,11 @@ boss arrival.
 | 30 of 30 round tests pass | `node --test test/swarm-round-*.test.mjs` |
 | Each round's moment occurs in ≥ 3 of 10 bot runs | the sweep |
 | Round lengths are 60-150 s for the ordinary bot through round 15 (CX-020) | the sweep |
+
+## Rounds 2-5 setups, decided positions (Foundry, CX-136 coordinates; these make each round's moment likely)
+| Round | Setup |
+|---|---|
+| 2 Second Helpings | the north gate opens at 0:20. A pair of 2 t rocks sits at (0, 300) between the north gate and the player, so throwing into the first north pair is the obvious play. The Raider enters at 0:50 from the east. |
+| 3 Hot Potato | the bomb (Bomb-charge body, 1 t) spawns at (0, 0) at 0:05 with a 12 s fuse that resets whenever a body touches it. Wasps enter in pairs from east and west at 0:10, 0:25, 0:40. The Bruisers enter at 0:30 from the west and tend to touch the bomb. |
+| 4 Mind the Gap | the floor gap opens along y = 0 from x = -800 to 800 at 0:03 (a 200 WU wide void that destroys what falls in). Raiders strafe across it from north to south. Rocks of 1-2 t sit at (±300, 120), on the north lip. |
+| 5 Iron Maw | the boss enters from the north mouth (0, 760) at 0:08 on a straight run, a lane kept clear by FOUNDRY-PROPS-1, to a seat at (0, 400) it can reach (BOSS-UNSTICK-1). Escort Wasps ×6 in pairs at 0:15, 0:35, 0:55. Two loose 2 t plates already lie at (±350, 200) for practice throws before its own plates come off. |
