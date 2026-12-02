@@ -2650,6 +2650,7 @@ export function createSimLaneRuntime({
   // The sink's return value is what the caller receives — for rpc descriptors
   // that is a promise resolved/rejected off the wire ack (laneRpc callers
   // like startNewGame await it), for everything else the ring's push result.
+  let domSurface = null;
   const uninstallSink = installSimCommandSink((d) => enqueueDescriptor(d));
   function enqueueDescriptor(d) {
     if (laneClosed || !d) return null;
@@ -2711,6 +2712,12 @@ export function createSimLaneRuntime({
       }
     }
     const queued = pushLaneCommand(envelopeRing, d);
+    if (pointer?.type === 'blur') {
+      // A native focus pause may never dispatch DOM blur to the touch view. Clear the
+      // source, then put its neutral frame directly after blur to re-arm fresh contacts.
+      const frame = domSurface?.releaseHeldControls?.();
+      if (frame) pushLaneCommand(envelopeRing, { kind: 'domEvent', d: { type: 'touchFrame', frame } });
+    }
     if (workerClockMode === 'worker-local') {
       // Input/UI batches are a valid projection boundary. RPC-only batches
       // deliberately stay projection-free and preserve the command FIFO.
@@ -4252,6 +4259,7 @@ export function createSimLaneRuntime({
     const laneTouch = createLaneTouchSurface({ state: st, bus, helpers });
 
     return {
+      releaseHeldControls: () => laneTouch.releaseHeldControls?.(),
       dispose() {
         disposePointerSurface();
         try { laneTouch.dispose(); } catch (_) {}
@@ -4262,7 +4270,7 @@ export function createSimLaneRuntime({
       },
     };
   }
-  const domSurface = installLaneDomSurface(state);
+  domSurface = installLaneDomSurface(state);
 
   // ---- ui fold sampling ------------------------------------------------------------------------
   let lastModalActive = null;

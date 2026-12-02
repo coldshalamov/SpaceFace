@@ -110,6 +110,15 @@ export function createLaneTouchSurface({ state, bus, helpers }) {
   raf = window.requestAnimationFrame(drive);
 
   return {
+    releaseHeldControls() {
+      if (!touch.active) return null;
+      touch._clearTouchState();
+      const frame = serialize();
+      lastJson = JSON.stringify(frame);
+      lastVerbs = '';
+      wasActive = true;
+      return frame;
+    },
     dispose() {
       destroyed = true;
       if (raf) { try { window.cancelAnimationFrame(raf); } catch (_) {} raf = 0; }

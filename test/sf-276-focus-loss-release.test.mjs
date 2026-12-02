@@ -1,6 +1,5 @@
 // SF-276 — focus loss releases held controls and never replays stale edge actions.
-// scope: the REAL DOM adapter paths — window 'blur', 'pointercancel', document
-// 'pointerlockchange', and destroy() — all funnel into releaseHeldControls. Assertions pin the
+// The DOM adapter and native focus pause funnel into releaseHeldControls. Assertions pin the
 // COMMITTED contract consumers read (state.input.moveX/moveZ/turnIntent/fire/boost/brake,
 // state.input.actions edges, pointerScreen/aimIntentActive), not just the private _keys mirror:
 // a release that only cleared internals while committed commands stayed hot would still be the
@@ -13,6 +12,8 @@ import assert from 'node:assert/strict';
 import { input } from '../src/systems/input.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
+import { installSimCommandSink } from '../src/core/simLaneCommands.js';
+import { createLaneTouchSurface } from '../src/systems/mobile/laneTouchSurface.js';
 
 class FakeEventTarget {
   constructor() { this.listeners = new Map(); }
@@ -72,7 +73,7 @@ function installFakeInputDom() {
   };
 }
 
-function makeFixture() {
+function makeFixture(mobileSeams) {
   const dom = installFakeInputDom();
   const state = createGameState(276);
   state.mode = 'flight';
@@ -86,7 +87,7 @@ function makeFixture() {
   const bus = createBus();
   bus.on('input:worldGestureCancelled', (payload) => events.push({ type: 'worldGestureCancelled', payload }));
   const host = Object.create(input);
-  host.init({ state, bus, helpers: { raycastToPlane: () => ({ x: 0, z: 0 }) } });
+  host.init({ state, bus, mobileSeams, helpers: { raycastToPlane: () => ({ x: 0, z: 0 }) } });
   const step = (n = 1) => {
     for (let i = 0; i < n; i += 1) { state.tick += 1; host.update(1 / 60, state); }
   };
@@ -110,14 +111,14 @@ test('SF-276 window blur releases held thrust, boost, and fire before the next t
   const { dom, state, host, step, keydown, assertNeutralCommitted } = makeFixture();
   try {
     keydown('KeyW');            // forward thrust
-    keydown('KeyD');            // yaw
+    keydown('KeyD');            // strafe
     keydown('ShiftLeft');       // boost
     dom.canvasTarget.dispatch('mousedown', { button: 0, target: dom.canvasTarget, clientX: 640, clientY: 400 });
     step();
     assert.notEqual(state.input.moveZ, 0, 'held W commands thrust');
     assert.equal(state.input.boost, true, 'held Shift commands boost');
     assert.equal(state.input.fire, true, 'held LMB commands fire');
-    assert.notEqual(state.input.turnIntent, 0, 'held D commands yaw');
+    assert.notEqual(state.input.moveX, 0, 'held D commands strafe');
 
     // The window blurs; the OS never delivers the keyup/mouseup for these holds.
     dom.windowTarget.dispatch('blur');
@@ -148,6 +149,84 @@ test('SF-276 pointercancel releases the same holds through the same seam', () =>
     step();
     assertNeutralCommitted('after pointercancel');
   } finally {
+    host.destroy();
+    dom.restore();
+  }
+});
+
+function mobileView({ model, reset }) {
+  return {
+    root: {}, render() {}, destroy() {},
+    cancelAll() { model.reset(); reset(); },
+  };
+}
+
+test('a focus pause without DOM blur releases an active touch gesture until a fresh touch', () => {
+  const { dom, state, host, step, assertNeutralCommitted } = makeFixture({ mountView: mobileView });
+  try {
+    host.touch.setEnabled(true);
+    const model = host.touch.mobile.model;
+    assert.equal(model.begin(1, 'fire', 700, 400, 100), true);
+    assert.equal(model.toggleBoost(), true);
+    step();
+    assert.equal(state.input.fire, true);
+    assert.equal(state.input.boost, true);
+
+    host.releaseHeldControls('native-focus-lost');
+    assert.equal(model.move(1, 720, 410, 110), false);
+    step(3);
+    assertNeutralCommitted('after native focus loss');
+
+    assert.equal(model.begin(2, 'fire', 700, 400, 120), true);
+    step();
+    assert.equal(state.input.fire, true, 'fresh contact fires normally');
+  } finally {
+    host.destroy();
+    dom.restore();
+  }
+});
+
+test('native blur and the main touch deck release let the worker consume the next touch edge', () => {
+  const { dom, state, host, step, assertNeutralCommitted } = makeFixture({ lane: 'worker' });
+  let drive;
+  dom.windowTarget.requestAnimationFrame = (fn) => { drive = fn; return 1; };
+  dom.windowTarget.cancelAnimationFrame = () => { drive = null; };
+  const frame = () => { drive(); step(); };
+
+  let model;
+  state.settings.controls.touch = { enabled: true };
+  const removeSink = installSimCommandSink(({ d }) => host.ingestLaneDomEvent(d));
+  const surface = createLaneTouchSurface({ state, helpers: {
+    mobileSeams: { mountView(options) { model = options.model; return mobileView(options); } },
+  } });
+  try {
+    assert.equal(model.begin(1, 'fire', 700, 400, 100), true);
+    assert.equal(model.toggleBoost(), true);
+    model.pulse('scanPulse');
+    frame();
+    assert.equal(state.input.fire, true);
+    assert.equal(state.input.boost, true);
+    assert.equal(state.input.actions.scanPulse, true);
+
+    // A native blur queues the worker release followed immediately by the touch source neutral frame.
+    host.ingestLaneDomEvent({ type: 'blur' });
+    const neutral = surface.releaseHeldControls();
+    assert.equal(neutral.active, true);
+    assert.deepEqual(neutral.actions, {});
+    host.ingestLaneDomEvent({ type: 'touchFrame', frame: neutral });
+    assert.equal(model.move(1, 720, 420, 110), false);
+    step();
+    assertNeutralCommitted('after worker blur plus deck release');
+
+    assert.equal(model.begin(2, 'fire', 700, 400, 120), true);
+    model.pulse('scanPulse');
+    frame();
+    assert.equal(state.input.fire, true, 'fresh contact fires normally');
+    assert.equal(state.input.actions.scanPulse, true, 'a fresh edge is admitted before the next scheduled neutral frame');
+    assert.equal(state.input.boost, false);
+  } finally {
+    surface.dispose();
+    removeSink();
     host.destroy();
     dom.restore();
   }
@@ -206,23 +285,23 @@ test('SF-276 destroy() releases committed controls and detaches every owned list
 test('SF-276 a verb held across blur cannot replay its edge when focus returns', () => {
   const { dom, state, host, step, keydown, keyup } = makeFixture();
   try {
-    // Pilot holds V (cruise) — the press queues an edge and the key stays down.
-    keydown('KeyV');
+    // The scanner press queues an edge and the key stays down.
+    keydown('KeyC');
     // The window blurs before any tick samples the queue: press edge + key state both drop.
     dom.windowTarget.dispatch('blur');
     // Focus returns; the OS delivers the keyup it held during the blur.
-    keyup('KeyV');
+    keyup('KeyC');
     step(3);
-    assert.equal(state.input.actions.cruise, false,
+    assert.equal(state.input.actions.scanPulse, false,
       'a held-across-blur press must not fire on the far side of focus');
 
     // An honest fresh press still works — release only reset memory, not the binding.
-    keydown('KeyV');
+    keydown('KeyC');
     step();
-    assert.equal(state.input.actions.cruise, true, 'a fresh press after focus returns fires once');
-    keyup('KeyV');
+    assert.equal(state.input.actions.scanPulse, true, 'a fresh press after focus returns fires once');
+    keyup('KeyC');
     step();
-    assert.equal(state.input.actions.cruise, false, 'the edge does not repeat on later ticks');
+    assert.equal(state.input.actions.scanPulse, false, 'the edge does not repeat on later ticks');
   } finally {
     host.destroy();
     dom.restore();
@@ -244,10 +323,10 @@ test('SF-276 a completed tap before blur still lands exactly once — and a held
     assert.equal(state.input.actions.scanPulse, false, 'and it fires exactly once');
 
     // Contrast, same tick-gap: a press whose release never arrived is dropped entirely.
-    keydown('KeyV'); // cruise — stays physically held
+    keydown('KeyC');
     dom.windowTarget.dispatch('blur');
     step(3);
-    assert.equal(state.input.actions.cruise, false,
+    assert.equal(state.input.actions.scanPulse, false,
       'the still-held press is the stale edge the release drops');
   } finally {
     host.destroy();
@@ -258,15 +337,15 @@ test('SF-276 a completed tap before blur still lands exactly once — and a held
 test('SF-276 the Massline hold across blur cannot phantom-attach after focus returns', () => {
   const { dom, state, host, step, keydown, keyup } = makeFixture();
   try {
-    keydown('Space'); // tether primary
+    keydown('KeyF');
     step();
-    assert.equal(state.input.actions.tetherFire, true, 'held Space latches the Massline cast');
+    assert.equal(state.input.actions.tetherFire, true, 'held F latches the Massline cast');
 
-    dom.windowTarget.dispatch('blur'); // Space never releases
+    dom.windowTarget.dispatch('blur'); // F never releases
     step();
     assert.equal(state.input.actions.tetherFire, false,
       'a blurred hold cannot keep the latch lit');
-    keyup('Space'); // the OS delivers the release after focus returns
+    keyup('KeyF'); // the OS delivers the release after focus returns
     step(3);
     assert.equal(state.input.actions.tetherFire, false,
       'the late release is not mistaken for a fresh cast');

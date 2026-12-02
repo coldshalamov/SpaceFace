@@ -96,7 +96,17 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     return true;
   }
   touch.mobile.activate = activate;
-  touch._clearTouchState = () => { model.reset(); neutralize(); };
+  touch._clearTouchState = () => {
+    // The mounted view cancels pointer capture and calls neutralize. The device also
+    // needs to clear before a view mounts.
+    const cancelSerial = model.cancelSerial;
+    view?.cancelAll?.();
+    if (model.cancelSerial === cancelSerial) {
+      model.reset();
+      neutralize();
+    }
+    model.activity = false;
+  };
   touch.setEnabled = function(on) {
     stopDiscovery?.(); stopDiscovery = null;
     const enable = on === true && !!doc?.body;
