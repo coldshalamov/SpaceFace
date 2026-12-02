@@ -1085,35 +1085,44 @@ test('the scene scan and pending admission keep an already-drawn mesh on its pro
   }
 });
 
-test('a refused presented draw reports the honest draw-point residency counter', () => {
-  const { renderer } = rendererHarness();
+test('residency draws a shown hull and reports a real refusal for its unready child', () => {
+  const { renderer, compile, draws } = rendererHarness();
   const manager = createResidencyManager({ requestRoots: () => {} });
   renderer.__sfResidencyManager = manager;
   const guard = createUnreadyDrawableGuard(renderer);
   const scene = { traverse() {} };
   const material = canonStampedMaterial();
-  const geometry = {
+  compile(material);
+  const largeGeometry = () => ({
     userData: {},
     attributes: { position: { array: new Float32Array(RESIDENCY_INLINE_UPLOAD_BYTES * 8 / 4) } },
-  };
-  const mesh = {
-    isMesh: true, material, geometry, userData: {}, parent: null, visible: true,
+  });
+  const hull = {
+    isMesh: true, material, geometry: largeGeometry(), userData: {}, parent: null, visible: true,
     __sfPresentedOnce: true,
   };
+  const child = { isMesh: true, material, geometry: largeGeometry(), userData: {}, parent: hull, visible: true };
   guard.hide(scene);
   try {
-    assert.equal(renderer.renderBufferDirect(null, scene, geometry, material, mesh, null), undefined);
+    assert.equal(renderer.renderBufferDirect(null, scene, hull.geometry, material, hull, null), 'drawn');
+    assert.equal(renderer.renderBufferDirect(null, scene, child.geometry, material, child, null), undefined);
+    assert.deepEqual(draws, [hull]);
+    assert.equal(hull.visible, true, 'holding a late child preserves its previously shown hull');
+    assert.equal(child.visible, false);
+    const snap = manager.snapshot();
+    assert.equal(snap.presentedUnreadyAdmits, 1, 'the visible hull uploaded inline once');
+    assert.equal(snap.heldDraws, 1, 'only the child entered a hold');
+    assert.equal(snap.refusedDraws, 1);
+    assert.equal(snap.refusedByReason.geometry, 1, 'the draw point records the geometry refusal');
+    assert.deepEqual(snap.presentedRefusalEpisodes.map(({ held, addedAfterPresentation }) =>
+      [held, addedAfterPresentation]), [[false, false], [true, true]]);
   } finally {
     guard.restore();
+    manager.dispose();
   }
-  const snap = manager.snapshot();
-  assert.equal(snap.heldDraws, 1, 'the hold path still counts its refusal');
-  assert.equal(snap.refusedDraws, 1, 'the draw point counts the refusal');
-  assert.equal(snap.visibleUnreadyDraws, 1,
-    'a previously presented drawable is counted as a blink at the draw point');
 });
 
-test('a real instanced capacity growth is refused by the guard and released by its driver', () => {
+test('a shown pool records one inline capacity growth and still blocks detached geometry', () => {
   const { renderer, draws, compile } = rendererHarness();
   const material = canonStampedMaterial();
   compile(material, { program: {}, isReady: () => true });
@@ -1133,23 +1142,37 @@ test('a real instanced capacity growth is refused by the guard and released by i
   renderer.__sfResidencyManager = manager;
   const guard = createUnreadyDrawableGuard(renderer);
   const scene = { traverse() {} };
+  const contentHash = 'guard-capacity-detach-test';
+  let manifest = null;
   guard.hide(scene);
   try {
     assert.equal(renderer.renderBufferDirect(null, scene, geometry, material, mesh, null), 'drawn');
     // The pool activates by replacing its instance buffer (capacity growth, not count churn).
     mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(16 * 16), 16);
     mesh.count = 3;
-    assert.equal(renderer.renderBufferDirect(null, scene, geometry, material, mesh, null), undefined,
-      'the grown instance buffer never uploads inside the presented draw');
-    const snap = manager.snapshot();
-    assert.equal(snap.instancedGrowthHolds, 1);
-    assert.equal(snap.refusedByReason.instanced, 1, 'the refusal is named as instanced growth');
-    assert.equal(manager.drainUploads(), 1);
-    assert.equal(batches.length, 1);
+    assert.equal(renderer.renderBufferDirect(null, scene, geometry, material, mesh, null), 'drawn',
+      'a visible pool keeps drawing while its replacement buffer uploads');
     assert.equal(renderer.renderBufferDirect(null, scene, geometry, material, mesh, null), 'drawn');
-    assert.equal(draws.length, 2);
+    const snap = manager.snapshot();
+    assert.equal(snap.instancedCapacityDefects, 1, 'only the first draw pays the capacity miss');
+    assert.equal(snap.instancedGrowthHolds, 0);
+    assert.equal(snap.refusedDraws, 0);
+    assert.equal(manager.drainUploads(), 0);
+    assert.deepEqual(batches, []);
+
+    manifest = createPackageDetachManifest({ contentHash, resources: [geometry] },
+      { redecode: async () => ({}), collectResources: () => [geometry] });
+    assert.ok(manifest);
+    assert.equal(detachPackageGeometry(geometry), true);
+    mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(32 * 16), 16);
+    assert.equal(renderer.renderBufferDirect(null, scene, geometry, material, mesh, null), undefined,
+      'an inline capacity admit cannot submit released attributes without a native copy');
+    assert.equal(manager.snapshot().refusedByReason.detach, 1);
+    assert.equal(draws.length, 3, 'only draws with usable payloads reached the inner renderer');
   } finally {
     guard.restore();
+    manager.dispose();
+    if (manifest) dropPackageDetachManifest(contentHash, manifest);
     mesh.dispose();
     geometry.dispose();
   }
