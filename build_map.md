@@ -126,6 +126,7 @@ its build-map chunk.
 | 4 | [CX-136](design/program/codex/CX-136-arena-layouts-decided.md) | C/H | # CX-136: Arena layouts, decided. Floor, gates, machines, cover and rock spawns for the five arenas (implements CX-026) |
 | 4 | [CX-140](design/program/codex/CX-140-phone-and-pad-feel-decided.md) | I | # CX-140: Phone controls and pad rumble, decided. Layout in px and rumble in numbers (implements CX-071 and CX-072) |
 | 4 | [CX-146](design/program/codex/CX-146-station-tabs-decided.md) | I/D | # CX-146: Station tabs, decided. What Jobs, Market, Shipyard and People show, row by row (a content contract; the layout stays as today) |
+| 4 | [CX-149](design/program/codex/CX-149-names-decided.md) | J | # CX-149: Names, decided. Rivals, ships, wrecks, rocks and places Codex may draw from (no other names may be invented) |
 | 5 | [CX-025](design/program/codex/CX-025-daily-seed-and-run-card.md) | C | # CX-025: A daily seed, a local best board, and a run card people can share |
 | 5 | [CX-033](design/program/codex/CX-033-asteroid-build-puzzle.md) | F | # CX-033: The asteroid build puzzle. Build inside a rock, where what is next to what decides everything |
 | 5 | [CX-034](design/program/codex/CX-034-drones-and-yard-raids.md) | E/F | # CX-034: Drones carry the money, pirates hunt the drones, and your yard gets raided by named Swarm rounds |
@@ -154,6 +155,7 @@ its build-map chunk.
 | 5 | [CX-127](design/program/codex/CX-127-asteroid-works-view-decided.md) | F/I | # CX-127: The asteroid works view, decided. How the build puzzle looks and is controlled (implements CX-033's UI) |
 | 5 | [CX-134](design/program/codex/CX-134-faction-palettes-decided.md) | H/J | # CX-134: Faction palettes and markings, decided. Exact colours and one marking each (implements CX-063) |
 | 5 | [CX-142](design/program/codex/CX-142-moments-of-the-adventure-decided.md) | J/I | # CX-142: Adventure's crafted moments, decided. The ticket paid, the raid warning, the wingman's voice, and the endings (implements CX-034/035/108) |
+| 5 | [CX-148](design/program/codex/CX-148-codex-and-records-screens-decided.md) | I | # CX-148: The codex, catalogue, achievements and statistics screens, decided (a content contract; the layout stays as today) |
 | 6 | [CX-062](design/program/codex/CX-062-the-war-front.md) | G | # CX-062: The war is a front line on the map that moves because of what players do |
 | 6 | [CX-075](design/program/codex/CX-075-the-signature-minute.md) | L | # CX-075: The signature minute. One minute of play that is only possible in SpaceFace, captured and shareable |
 | 6 | [CX-079](design/program/codex/CX-079-clips-and-photo-mode.md) | L/I | # CX-079: Clips and a photo mode. The moments players want to share, captured without a hitch |
