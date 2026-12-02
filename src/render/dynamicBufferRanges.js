@@ -27,6 +27,28 @@ function removeFromWorkset(list, value) {
   if (index >= 0) list.splice(index, 1);
 }
 
+function addWorkOwner(owner) {
+  const owners = owner.coordinator.workOwners;
+  owner.workPosition = owners.length;
+  owners.push(owner);
+}
+
+function removeWorkOwner(owner) {
+  const position = owner.workPosition;
+  if (position < 0) return;
+  const owners = owner.coordinator.workOwners;
+  const last = owners.pop();
+  if (last !== owner) {
+    owners[position] = last;
+    last.workPosition = position;
+  }
+  owner.workPosition = -1;
+}
+
+function compareOwnerOrder(left, right) {
+  return left.index - right.index;
+}
+
 function refreshBindingWork(binding) {
   const owner = binding.owner;
   if (owner.invalid || owner.disposed) return;
@@ -35,11 +57,11 @@ function refreshBindingWork(binding) {
   binding.hasWork = pending;
   const bindings = owner.workBindings;
   if (pending) {
-    if (bindings.length === 0) insertInOrder(owner.coordinator.workOwners, owner);
+    if (bindings.length === 0) addWorkOwner(owner);
     insertInOrder(bindings, binding);
   } else {
     removeFromWorkset(bindings, binding);
-    if (bindings.length === 0) removeFromWorkset(owner.coordinator.workOwners, owner);
+    if (bindings.length === 0) removeWorkOwner(owner);
   }
 }
 
@@ -79,7 +101,7 @@ function markOwnerInvalid(owner, message, counter = null) {
   detachOwnerUploadCallbacks(owner);
   const coordinator = owner.coordinator;
   if (coordinator) {
-    removeFromWorkset(coordinator.workOwners, owner);
+    removeWorkOwner(owner);
     owner.workBindings.length = 0;
     coordinator.diagnostics.lastError = message;
     coordinator.diagnostics.retiredOwners++;
@@ -452,9 +474,17 @@ function publishSceneOwners(coordinator, camera, captureSequence, replaySequence
     coordinator.diagnostics.reusedPublicationPasses++;
     return;
   }
-  // Bindings can become clean, or retire, inside publication. Iterate a reusable
-  // pass list to preserve order without skipping the owner that shifts into place.
-  for (let index = 0; index < workOwners.length; index++) passOwners[index] = workOwners[index];
+  // Producers append or remove owners without shifting peers. Order the existing pass snapshot
+  // here, where successful publication can remove work without disturbing this pass.
+  let ordered = true;
+  let previous = -1;
+  for (let index = 0; index < workOwners.length; index++) {
+    const owner = workOwners[index];
+    passOwners[index] = owner;
+    if (owner.index < previous) ordered = false;
+    previous = owner.index;
+  }
+  if (!ordered) passOwners.sort(compareOwnerOrder);
   try {
     for (let index = 0; index < passOwners.length; index++) {
       publishOwner(passOwners[index], scene, camera, coordinator.epoch, captureSequence);
@@ -696,6 +726,7 @@ export function registerDynamicBufferOwner(scene, spec) {
     mesh,
     coordinator,
     index: coordinator.nextOwnerIndex++,
+    workPosition: -1,
     bindings: [],
     workBindings: [],
     capacity: Infinity,
@@ -840,7 +871,7 @@ export function unregisterDynamicBufferOwner(owner) {
       else coordinator.trackedViewCounts.delete(view);
     }
   }
-  removeFromWorkset(coordinator.workOwners, owner);
+  removeWorkOwner(owner);
   owner.workBindings.length = 0;
   owner.coordinator = null;
   coordinator.diagnostics.registeredOwners = coordinator.owners.length;

@@ -362,12 +362,12 @@ test('sparse writes visit only dirty bindings and keep owner order across masked
   }
   coordinator.disarm(initial);
 
-  for (const index of [37, 12]) {
-    markDynamicBufferItems(owners[index], 1, 2);
-    commitDynamicBufferOwner(owners[index], 4);
-  }
+  markDynamicBufferItems(owners[37], 1, 2);
   markDynamicBufferItems(owners[20], 0, 3);
-  commitDynamicBufferOwner(owners[20], 2); // Trim the only pending write out of the live tail.
+  markDynamicBufferItems(owners[12], 1, 2);
+  commitDynamicBufferOwner(owners[37], 4);
+  commitDynamicBufferOwner(owners[12], 4);
+  commitDynamicBufferOwner(owners[20], 2); // Remove the middle owner before ordered publication.
   const epoch = coordinator.arm();
   measure = true;
   scene.onBeforeRender({}, scene, masked, null);
