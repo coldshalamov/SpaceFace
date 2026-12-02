@@ -103,6 +103,11 @@ import {
   foundryPlateShape, foundryPlateProxy, predictFoundryPlateContact,
 } from '../data/foundryPlate.js';
 import { activeFoundryHall, ensureFoundryHall, forgetFoundryHall } from './foundryHallRuntime.js';
+import {
+  activeSwarmSpaceLevel,
+  ensureSwarmSpaceLevel,
+  forgetSwarmSpaceLevel,
+} from './swarmSpaceLevelRuntime.js';
 import { foundryHallEnclosed } from '../data/foundryHall.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { createPlateTheft, preparePlateTheftRoom } from './foundryPlateTheft.js';
@@ -118,7 +123,7 @@ import {
   planCryoInstall,
 } from './cryoDriftArena.js';
 import { readCryoWeatherCue } from './cryoWeatherRead.js';
-import { LAGRANGE_ARENA_ID, planLagrangeInstall } from './lagrangeCrucible.js';
+import { LAGRANGE_ARENA_ID, planLagrangeInstall, planLagrangeSpaceInstall } from './lagrangeCrucible.js';
 import {
   STORM_ARENA_ID,
   STORM_DISCHARGE_DAMAGE,
@@ -428,6 +433,7 @@ export function planArenaInstall(args) {
 function planArenaInstallBody({
   arenaPhase,
   arenaId = null,
+  ruleset = null,
   wave = 1,
   seed = 1,
   anchor = null,
@@ -464,6 +470,14 @@ function planArenaInstallBody({
   if (isLawArena(arenaId) && !SURVIVAL_ARENA_PHASES.includes(phase)) return empty;
 
   const { spin, lean, lane, across } = planArenaFurnitureFrame({ seed, wave, laneGate });
+
+  // Lagrange Rift owns its zero-g law (the core well and the shelf limb pull) in its level
+  // file. Cryo keeps the shipped thermal module until its Cloud packet replaces it.
+  if (arenaId === LAGRANGE_ARENA_ID && ruleset === 'swarm') {
+    return decorateBossRoom(finalizeInstall(planLagrangeSpaceInstall({
+      arenaPhase: phase, at, lane, across, lean, spin, wave, seed,
+    })), bossRoom);
+  }
 
   const out = { phase, note: '', fields: [], mines: [], cover: false };
 
@@ -1163,6 +1177,7 @@ export const survivalArena = {
     this.ctx = ctx;
     this._unsubs = [];
     this._hall = null;
+    this._space = null;
     this._reset();
     // The swarm event director is hosted under this slot — it telegraphs and spends through
     // the same seams this system already owns, ticking inside this update() before fields run.
@@ -1359,6 +1374,7 @@ export const survivalArena = {
     this._tickPlayerSlams(st);
     this._updateFoundryApproach(st);
     this._containHallScrap(st);
+    this._containSpace(st, _dt);
   },
 
   /**
@@ -1377,6 +1393,134 @@ export const survivalArena = {
       if (typeof remove === 'function') remove(e.id, { reason: 'foundry_wall_scrap' });
       else e.alive = false;
     }
+  },
+
+  // ---- zero-g space levels -------------------------------------------------
+
+  /**
+   * Soft open-space containment. A pilot who leaves the buoyed rectangle is pushed back by a
+   * bounded inward impulse through the one physics-authority seam — never teleported, never
+   * heading-overwritten (R23). The alert names the boundary in plain words.
+   */
+  _containSpace(state, dt) {
+    const level = activeSwarmSpaceLevel(state);
+    if (!level) {
+      this._setSpaceBoundaryAlert(false);
+      return;
+    }
+    const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.05) : 1 / 60;
+    const player = state.entities && typeof state.entities.get === 'function'
+      ? state.entities.get(state.playerId) : null;
+    if (player && player.alive !== false && player.pos) {
+      const limitX = Math.max(200, level.halfX - 120);
+      const limitZ = Math.max(200, level.halfZ - 120);
+      const dx = player.pos.x - level.at.x;
+      const dz = player.pos.z - level.at.z;
+      const overX = Math.abs(dx) - limitX;
+      const overZ = Math.abs(dz) - limitZ;
+      const out = overX > 0 || overZ > 0;
+      this._setSpaceBoundaryAlert(out);
+      if (out) {
+        const nx = overX > 0 ? (dx > 0 ? -1 : 1) : 0;
+        const nz = overZ > 0 ? (dz > 0 ? -1 : 1) : 0;
+        const len = Math.hypot(nx, nz) || 1;
+        const over = Math.max(overX, overZ);
+        const spec = resolvePhysicsBodySpec(player);
+        const mass = spec && Number.isFinite(spec.mass) ? spec.mass
+          : (Number.isFinite(player.mass) ? player.mass : 1);
+        // Restore 140 WU/s² plus a small speed-dependent brake; capped so a boost out is a
+        // firm turn-back, not a wall.
+        const accel = Math.min(320, 140 + Math.max(0, over) * 1.5);
+        queuePhysicsImpulse(player, {
+          x: (nx / len) * mass * accel * safeDt,
+          y: 0,
+          z: (nz / len) * mass * accel * safeDt,
+        }, { tick: state.tick | 0, kind: 'space_boundary_restore', actorId: 'space_level' });
+      }
+    }
+    if (((state.tick | 0) % 15) !== 0) return;
+    // Loose dynamic debris is kept inside the same rectangle. This is a gentle turn-back, not
+    // an ownership write: the body keeps its spin, its contacts and its mass.
+    for (const type of ['asteroids', 'wrecks']) {
+      for (const entity of indexedTypeScan(state, type)) {
+        if (!entity || entity.alive === false || !entity.pos || entity.data?.roomOwner === ARENA_ROOM_OWNER) continue;
+        if (!(entity.physicsBody?.dynamic !== false)) continue;
+        const dx = entity.pos.x - level.at.x;
+        const dz = entity.pos.z - level.at.z;
+        const overX = Math.abs(dx) - level.halfX;
+        const overZ = Math.abs(dz) - level.halfZ;
+        if (overX <= 0 && overZ <= 0) continue;
+        const nx = overX > 0 ? (dx > 0 ? -1 : 1) : 0;
+        const nz = overZ > 0 ? (dz > 0 ? -1 : 1) : 0;
+        const len = Math.hypot(nx, nz) || 1;
+        const mass = Number.isFinite(entity.mass) && entity.mass > 0 ? entity.mass : 1;
+        const accel = Math.min(260, 90 + Math.max(overX, overZ));
+        queuePhysicsImpulse(entity, {
+          x: (nx / len) * mass * accel * safeDt,
+          y: 0,
+          z: (nz / len) * mass * accel * safeDt,
+        }, { tick: state.tick | 0, kind: 'space_boundary_debris', actorId: 'space_level' });
+      }
+    }
+  },
+
+  _setSpaceBoundaryAlert(active) {
+    if (active === this._spaceBoundaryAlert) return;
+    this._spaceBoundaryAlert = active;
+    const key = 'space-boundary';
+    this._emit('alert', active
+      ? { key, sev: 'warn', text: 'Deep space — turn back', ttl: null }
+      : { key, action: 'clear' });
+  },
+
+  _materializeSpaceLevel(level) {
+    if (!level) return;
+    if (this._space && this._space.level === level) return;
+    if (this._space) this._releaseSpaceLevel('space_replaced');
+    const record = { level, ids: [], solids: new Map() };
+    this._space = record;
+    for (const toy of level.solids || []) {
+      const entity = this._spawnRoomSolid(toy, `space-level-${toy.id}`, { clearPilot: false });
+      if (!entity || entity.id == null) continue;
+      record.ids.push(entity.id);
+      record.solids.set(String(toy.id), entity);
+    }
+    this._emit('survivalArena:spaceLevelBuilt', {
+      arenaId: level.arenaId,
+      at: { x: level.at.x, z: level.at.z },
+      solids: record.ids.length,
+      gates: (level.gates || []).map((gate) => ({ id: gate.id, gate: gate.gate, pos: { ...gate.pos } })),
+    });
+  },
+
+  _adoptSpaceLevelSolids() {
+    const record = this._space;
+    if (!record) return;
+    for (const [toyId, entity] of record.solids) {
+      if (entity && entity.alive !== false && !this._roomSolids.has(toyId)) this._roomSolids.set(toyId, entity);
+    }
+  },
+
+  _releaseSpaceLevel(reason) {
+    const record = this._space;
+    if (!record) return 0;
+    this._space = null;
+    this._setSpaceBoundaryAlert(false);
+    const state = this.state;
+    let n = 0;
+    for (const id of record.ids) {
+      const solid = state && state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) : null;
+      if (!solid || solid.alive === false) continue;
+      if (!solid.data || solid.data.roomOwner !== ARENA_ROOM_OWNER) continue;
+      solid.alive = false;
+      n++;
+    }
+    for (const [toyId, entity] of record.solids) {
+      if (this._roomSolids && this._roomSolids.get(toyId) === entity) this._roomSolids.delete(toyId);
+    }
+    if (state && activeSwarmSpaceLevel(state) === record.level) forgetSwarmSpaceLevel(state);
+    if (n > 0) this._emit('survivalArena:spaceLevelReleased', { reason, solids: n });
+    return n;
   },
 
   // ---- install --------------------------------------------------------------
@@ -1419,8 +1563,12 @@ export const survivalArena = {
     // FOUNDRY-HALL-1: a Foundry Swarm run is one fixed, closed hall. It is placed the first
     // time a round is planned and every later round is installed in the same room.
     if (this._hall && this._hall.hall !== activeFoundryHall(state)) this._releaseHall('hall_replaced');
-    const hall = ensureFoundryHall(state);
-    const roomAnchor = hall ? hall.at
+    // Zero-g space levels are the open-space sibling of the Foundry hall: fixed once per run,
+    // never re-anchored onto the pilot. The Foundry hall must never be created here.
+    const spaceLevel = ensureSwarmSpaceLevel(state);
+    if (spaceLevel && this._space && this._space.level !== spaceLevel) this._releaseSpaceLevel('space_replaced');
+    const hall = spaceLevel ? null : ensureFoundryHall(state);
+    const roomAnchor = spaceLevel ? spaceLevel.at : hall ? hall.at
       : this._sideRoomKey?.arenaId === run.arenaId ? this._sideRoomKey.at : playerAnchor(state);
 
     const laneGate = dominantGate(plan);
@@ -1441,6 +1589,7 @@ export const survivalArena = {
         : null,
     });
     if (hall) install.at = { x: hall.at.x, z: hall.at.z };
+    if (spaceLevel) install.at = { x: spaceLevel.at.x, z: spaceLevel.at.z };
     const screenGate = plan.packages?.find(pkg => pkg.enemyId === 'pd_screen_escort')?.gateGroup;
     const contestedPlateId = preparePlateTheftRoom(install, {
       run, plan, anchor: hall ? hall.at : playerAnchor(state), bearing: gateBearing(screenGate || laneGate),
@@ -1500,15 +1649,18 @@ export const survivalArena = {
     this._installMines(install.mines);
     // The closed hall's walls and machines ARE the cover: no loose cover rocks are scattered
     // around the pilot (they would land wherever the pilot stood, walls included).
-    this._installCover(!hall && (install.cover || run.ruleset === 'swarm'), wave);
+    this._installCover(!hall && !spaceLevel && (install.cover || run.ruleset === 'swarm'), wave);
     this._installToys(install);
     // The hall is built once per run, before the round's own machines, and never shoved aside
     // for the pilot: a wall piece moved off its seat would open a gap in the room.
     if (hall) this._materializeHall(hall);
+    // The zero-g level's static hulls are built once per run and persist across waves.
+    if (spaceLevel) this._materializeSpaceLevel(spaceLevel);
     const sideRoom = run.arenaId === 'ceres_belt' || run.arenaId === 'tethys_hub';
     if (!sideRoom || this._roomIds.length === 0) this._materializeRoom(this._toys, wave);
     if (sideRoom) this._sideRoomKey = { arenaId: run.arenaId, token: run.retireToken, at: install.at };
     if (hall) this._adoptHallSolids();
+    if (spaceLevel) this._adoptSpaceLevelSolids();
     if (contestedPlateId) {
       this._plateTheftRunToken = run.retireToken;
       this._plateTheftPlan = { token: run.retireToken, seed: run.seed };
@@ -1579,6 +1731,17 @@ export const survivalArena = {
       // quadrant map, prop positions, the insulated island's radius, the storm pylon ring and
       // the relay seed poses. Passing the finished install's own keys keeps the render layer
       // in phase with the law instead of re-deriving (or guessing) the room.
+      // Zero-g space levels need the renderer to anchor its stage on the same fixed room and
+      // to omit every deck plane. Null on every other arena.
+      spaceLevel: spaceLevel ? {
+        at: { x: spaceLevel.at.x, z: spaceLevel.at.z },
+        halfX: spaceLevel.halfX,
+        halfZ: spaceLevel.halfZ,
+        omitDeck: true,
+        floorGravity: false,
+        token: spaceLevel.token,
+        arenaId: spaceLevel.arenaId,
+      } : null,
       roomSpec: {
         at: install.at ? { x: install.at.x, z: install.at.z } : null,
         thermal: install.thermal ? { ...install.thermal } : null,
@@ -1707,6 +1870,10 @@ export const survivalArena = {
     const keepHall = (reason === 'wave_cleared' || reason === 'rearm' || reason === 'run_ended')
       && this._hall && this._hall.hall === activeFoundryHall(this.state);
     if (!keepHall) this._releaseHall(reason);
+    // The zero-g level's static hulls outlive their rounds for the same reason the hall does.
+    const keepSpace = (reason === 'wave_cleared' || reason === 'rearm' || reason === 'run_ended')
+      && this._space && this._space.level === activeSwarmSpaceLevel(this.state);
+    if (!keepSpace) this._releaseSpaceLevel(reason);
     if (this._plateTheft) this._plateTheft.clear(reason);
     // The director calms first: a surge mid-window restores authored strengths onto fields that
     // still exist, and its own pulse field unregisters before the room's ledger clears.
@@ -2418,6 +2585,9 @@ export const survivalArena = {
       // FOUNDRY-HALL-1: the level's walls and machines are drawn by the Foundry set as a few
       // instanced draws; their bodies carry no per-entity mesh.
       ...(hall && toy.hall ? { _noMesh: true } : {}),
+      // A space setpiece is drawn by the arena stage as one merged authored body; its collider
+      // entity must not mint a second generic mesh.
+      ...(toy.setpieceId ? { _noMesh: true } : {}),
       pos,
       ...(plate ? { rot: plate.rot } : Number.isFinite(toy.rot) ? { rot: toy.rot } : {}),
       vel: { x: 0, z: 0 },
@@ -2459,6 +2629,8 @@ export const survivalArena = {
           // The piece's axis-aligned footprint, so steering avoids its real surface instead of a
           // circumscribed disc (a long wall or press as a disc sealed every lane in a bay).
           foundryHallBox: foundryHallBoxOf(toy) } : {}),
+        ...(toy.levelBox ? { levelSolidBox: { ...toy.levelBox } } : {}),
+        ...(toy.setpieceId ? { spaceSetpieceId: toy.setpieceId } : {}),
         propRole: typeof toy.propRole === 'string' ? toy.propRole : null,
         surfaceMaterial: typeof toy.material === 'string' && toy.material
           ? toy.material
@@ -2869,6 +3041,7 @@ export const survivalArena = {
     this._stormAt = null;
     this._relayLive = new Map();
     this._cryoShocked = new Set();
+    this._spaceBoundaryAlert = false;
     this._roomIds = [];
     this._roomSolids = new Map();
     this._pendingRoomImpact = null;

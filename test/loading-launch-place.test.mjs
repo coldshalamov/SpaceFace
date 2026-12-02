@@ -62,7 +62,7 @@ test('a Swarm launch names the room it is entering; a Gauntlet names itself', ()
   // bench's loading-swarm shot emits).
   assert.equal(swarmSceneLine('swarm', 'helios_core'), 'Round 1 · Madame Kiln’s Foundry',
     'the default room keeps its authored fiction name');
-  assert.equal(swarmSceneLine('swarm', 'lagrange_crucible'), 'Round 1 · Lagrange Arena',
+  assert.equal(swarmSceneLine('swarm', 'lagrange_crucible'), 'Round 1 · Lagrange Rift',
     'a picked room says its own display name, not the Foundry');
   assert.equal(swarmSceneLine('swarm', 'cinder_sluice'), 'Round 1 · Cinder Sluice');
   assert.equal(swarmSceneLine('swarm', undefined), 'Round 1 · Madame Kiln’s Foundry',

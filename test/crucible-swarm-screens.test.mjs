@@ -401,7 +401,8 @@ test('SWARM-05: the celebration band reads the settled run, stars and all', () =
     assert.match(lines, /515 cr/);
     assert.match(lines, /Ricochet Runner/, 'the unlock id resolves to its label');
     assert.match(lines, /Round 10/);
-    assert.match(lines, /Lagrange Arena opens at 2 stars/, 'the next arena\'s gate is named (no player sees "Crucible", R18)');
+    // The two open-space rooms are 0-star rooms now; the next paid door is Cinder Sluice.
+    assert.match(lines, /Cinder Sluice opens at 4 stars/, 'the next locked arena\'s gate is named');
     assert.doesNotMatch(lines, /lagrange_crucible/, 'the player reads the arena name, never its id');
   } finally {
     globalThis.document = previousDocument;
@@ -419,7 +420,7 @@ test('SWARM-05: a non-swarm result earns no band at all', () => {
   try {
     const band = resultCelebration({ ruleset: SWARM, arenaId: 'helios_core', wave: 3 });
     assert.ok(band);
-    assert.match(textLines(band).join(' '), /opens at 2 stars/);
+    assert.match(textLines(band).join(' '), /opens at 4 stars/);
   } finally {
     globalThis.document = previousDocument;
   }

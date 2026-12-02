@@ -15,6 +15,7 @@ import { SURVIVAL_ARENAS } from '../src/data/survivalArenas.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { SWARM_FLOOR_PLANS, swarmFloorPlanFor } from '../src/data/swarmFloor.js';
+import { spaceLevelFor } from '../src/data/swarmSpaceLevels.js';
 import {
   FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, FOUNDRY_PARTITION_X, FOUNDRY_WALL_HALF_DEPTH, foundryHallFieldSpot, planFoundryHall,
 } from '../src/data/foundryHall.js';
@@ -36,12 +37,19 @@ test('every playable survival arena has a complete, valid floor plan', () => {
     // FOUNDRY-HALL-1: the Foundry is a closed hall, so its wall guns are mounted on its walls and
     // its shops are laid out inside the hall rather than on an open arena's rings.
     const hall = arena.id === 'helios_core' ? planFoundryHall({ at: { x: 0, z: 0 } }) : null;
+    // A zero-g space level is one fixed authored room, not a pilot-relative ring. Its shops sit
+    // in the fight pocket beside the start, inside the room's own bounds.
+    const space = arena.id === 'lagrange_crucible' || arena.id === 'cryo_drift'
+      ? spaceLevelFor(arena.id, { x: 0, z: 0 }) : null;
+    const inRoom = (p) => Math.abs(p.dx) <= space.halfX && Math.abs(p.dz) <= space.halfZ;
     const wallGap = (p) => Math.min(FOUNDRY_HALL_HALF_X - Math.abs(p.dx), FOUNDRY_HALL_HALF_Z - Math.abs(p.dz),
       Math.abs(Math.abs(Math.abs(p.dx) - FOUNDRY_PARTITION_X) - FOUNDRY_WALL_HALF_DEPTH));
     for (const gun of plan.wallGuns) {
       assert.ok(WEAPON_IDS.has(gun.defId), `${arena.id} wall gun ${gun.defId} is not a real WEAPONS def`);
       const dist = Math.hypot(gun.dx, gun.dz);
       if (hall) assert.ok(wallGap(gun) >= 30 && wallGap(gun) <= 60, `${arena.id} wall gun ${gun.id} is mounted on a hall wall`);
+      else if (space) assert.ok(inRoom(gun) && dist >= 240 && dist <= 900,
+        `${arena.id} wall gun ${gun.id} sits in the room's fight pocket (${dist.toFixed(0)} WU)`);
       else assert.ok(dist >= 240 && dist <= 350, `${arena.id} wall gun ${gun.id} sits on the outer fight ring (${dist.toFixed(0)} WU)`);
     }
     // crate spots: 3 distinct mid-room spots clear of centre hazards
@@ -51,14 +59,19 @@ test('every playable survival arena has a complete, valid floor plan', () => {
     for (const spot of plan.crateSpots) {
       const dist = Math.hypot(spot.dx, spot.dz);
       if (hall) assert.ok(foundryHallFieldSpot(hall, spot.dx, spot.dz, 14), `${arena.id} crate spot stands on the hall floor`);
+      else if (space) assert.ok(inRoom(spot) && dist <= 650, `${arena.id} crate spot stays in the room's centre (${dist.toFixed(0)} WU)`);
       else assert.ok(dist >= 100 && dist <= 270, `${arena.id} crate spot stays mid-room (${dist.toFixed(0)} WU)`);
     }
     // forge: one, north/outer edge
     assert.ok(plan.forge && Number.isFinite(plan.forge.dx), `${arena.id} forge exists`);
-    assert.ok(plan.forge.dz <= -240, `${arena.id} forge on the north/outer edge`);
     const forgeDist = Math.hypot(plan.forge.dx, plan.forge.dz);
-    if (hall) assert.ok(FOUNDRY_HALL_HALF_Z + plan.forge.dz <= 60, `${arena.id} forge stands against the hall's north wall`);
-    else assert.ok(forgeDist >= 240 && forgeDist <= 340, `${arena.id} forge on the outer ring`);
+    if (space) {
+      assert.ok(inRoom(plan.forge), `${arena.id} forge stands inside the authored room`);
+    } else {
+      assert.ok(plan.forge.dz <= -240, `${arena.id} forge on the north/outer edge`);
+      if (hall) assert.ok(FOUNDRY_HALL_HALF_Z + plan.forge.dz <= 60, `${arena.id} forge stands against the hall's north wall`);
+      else assert.ok(forgeDist >= 240 && forgeDist <= 340, `${arena.id} forge on the outer ring`);
+    }
     // taps: two flanking spots
     assert.equal(plan.taps.length, 2, `${arena.id} tap count`);
     const tapIds = new Set(plan.taps.map((t) => t.id));
@@ -66,6 +79,8 @@ test('every playable survival arena has a complete, valid floor plan', () => {
     for (const tap of plan.taps) {
       const dist = Math.hypot(tap.dx, tap.dz);
       if (hall) assert.ok(foundryHallFieldSpot(hall, tap.dx, tap.dz, 12), `${arena.id} tap ${tap.id} stands on the hall floor`);
+      else if (space) assert.ok(inRoom(tap) && dist >= 100 && dist <= 750,
+        `${arena.id} tap ${tap.id} sits in the room's fight pocket (${dist.toFixed(0)} WU)`);
       else assert.ok(dist >= 240 && dist <= 350, `${arena.id} tap ${tap.id} on the outer ring (${dist.toFixed(0)} WU)`);
     }
   }

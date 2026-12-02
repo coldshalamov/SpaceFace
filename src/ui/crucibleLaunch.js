@@ -162,9 +162,9 @@ export function crucibleHullSetupFor({
  *  link alias below. */
 const SWARM_ARENA_DOOR_NAMES = Object.freeze({
   helios_core: 'Madame Kiln’s Foundry',
-  lagrange_crucible: 'Lagrange Arena',
+  lagrange_crucible: 'Lagrange Rift',
   cinder_sluice: 'Cinder Sluice',
-  cryo_drift: 'Cryo Drift',
+  cryo_drift: 'Cryo Graveyard',
   storm_lattice: 'Storm Lattice',
   asteroid_mill: 'Asteroid Mill',
   the_hive: 'The Hive',
@@ -178,6 +178,8 @@ function arenaNameKey(name) {
  *  retired catalog label still resolve, so shared links keep working. */
 const SWARM_ARENA_LEGACY_ALIASES = Object.freeze({
   helios_core: Object.freeze(['Ricochet Foundry', 'Helios Core']),
+  lagrange_crucible: Object.freeze(['Lagrange Arena']),
+  cryo_drift: Object.freeze(['Cryo Drift']),
 });
 
 /**

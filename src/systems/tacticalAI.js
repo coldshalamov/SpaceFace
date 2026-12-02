@@ -13,6 +13,8 @@ import { captureTacticalRuntime, restoreTacticalRuntime } from '../ai/tacticalRu
 import { createSG03ActionPort } from '../ai/sg03ActionPort.js';
 import { TacticalAIStack } from '../ai/stack.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
+import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
+import { spaceLevelRoute } from '../data/swarmSpaceLevels.js';
 import { foundryHallRoute } from '../data/foundryHall.js';
 import { foundryCapitalSeat, foundryGateHold } from './foundryGate.js';
 import { shapeLevelTransitRequest } from '../ai/levelTransit.js';
@@ -434,7 +436,10 @@ export function createTacticalAISystem({
   // into a partition steers for the gap that makes the shortest path (pure geometry, no RNG).
   function levelRoute(fromX, fromZ, toX, toZ, out) {
     const live = ctxRef && ctxRef.state;
-    const hall = live ? activeFoundryHall(live) : null;
+    if (!live) return false;
+    const space = activeSwarmSpaceLevel(live);
+    if (space) return spaceLevelRoute(space, fromX, fromZ, toX, toZ, out);
+    const hall = activeFoundryHall(live);
     return hall ? foundryHallRoute(hall, fromX, fromZ, toX, toZ, out) : false;
   }
   // A closed level's fixed piece by id: its axis-aligned footprint (shared scratch, read at once).
@@ -442,7 +447,9 @@ export function createTacticalAISystem({
   function levelBox(id) {
     const live = ctxRef && ctxRef.state;
     const entity = live && live.entities && id != null ? live.entities.get(id) : null;
-    const box = entity && entity.data && entity.data.foundryHallBox;
+    // A zero-g level's authored hull writes the same axis-aligned footprint contract under
+    // `levelSolidBox`; the steering path does not care which room produced it.
+    const box = entity && entity.data && (entity.data.foundryHallBox || entity.data.levelSolidBox);
     if (!box || !entity.pos) return null;
     levelBoxScratch.x = entity.pos.x;
     levelBoxScratch.z = entity.pos.z;

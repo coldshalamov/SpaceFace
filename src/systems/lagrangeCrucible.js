@@ -100,6 +100,51 @@ function placeLagrangeToys(at, throwAxis, pylons) {
 }
 
 /**
+ * Zero-g Lagrange Rift law: one massive well at the collapsed core, one annular limb pull from
+ * the burning planetoid shelf. Both anchors are the level's, never the pilot's. The saddle
+ * between them is the start pocket, so ambient pull there is zero.
+ */
+export function planLagrangeSpaceInstall({
+  arenaPhase,
+  at = { x: 0, z: 0 },
+  lane = { x: 1, z: 0 },
+  across = { x: 0, z: 1 },
+  spin = 0,
+} = {}) {
+  void lane;
+  void across;
+  void spin;
+  const phase = typeof arenaPhase === 'string' ? arenaPhase : 'idle';
+  const coreStrength = phase === 'shutter_slow' ? Math.round(185 * 0.35) : 185;
+  const fields = [
+    {
+      kind: 'well',
+      center: { x: at.x - 1050, z: at.z },
+      radius: 1050,
+      strength: coreStrength,
+      falloff: 1.15,
+    },
+    {
+      kind: 'well',
+      center: { x: at.x + 2150, z: at.z + 180 },
+      radius: 1950,
+      strength: 135,
+      falloff: 1.2,
+    },
+  ];
+  return {
+    phase,
+    note: phase === 'shutter_slow'
+      ? 'the core is quiet; the shelf still pulls'
+      : 'the core pulls west, the burning shelf pulls east; the ridge between them is calm',
+    fields,
+    mines: [],
+    cover: false,
+    toys: [],
+  };
+}
+
+/**
  * PURE room for one Lagrange wave. Always the two-pylon law; phase retunes polarity and extras.
  * Returns the same { phase, note, fields, mines, cover, toys } shape as the Helios phase table.
  * Field ids are assigned by the caller (two-slot budget). Toys are extra furniture, not a third slot.

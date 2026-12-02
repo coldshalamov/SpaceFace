@@ -22,6 +22,9 @@
 // it but out of the through-lane. Crate spots stay mid-room, ≥80 WU clear of the freight lane's
 // centreline so a passing string never sweeps a label.
 
+import { LAGRANGE_FLOOR_PLAN } from './lagrangeLevel.js';
+import { CRYO_FLOOR_PLAN } from './cryoLevel.js';
+
 export const SWARM_FLOOR_PAD_KIND = 'swarm_floor_pad';
 export const SWARM_FLOOR_INTERACT_REACH = 112;
 export const SWARM_FLOOR_ARM_S = 4;
@@ -151,22 +154,8 @@ export const SWARM_FLOOR_PLANS = Object.freeze({
       Object.freeze({ id: 'tethys-tap-ring', dx: 200, dz: -230 }),
     ]),
   }),
-  lagrange_crucible: Object.freeze({
-    wallGuns: Object.freeze([
-      Object.freeze({ id: 'crucible-gun-south', defId: 'wpn_pulse_laser_m', dx: -60, dz: 300, wave: 2 }),
-      Object.freeze({ id: 'crucible-gun-north', defId: 'wpn_railgun_m', dx: 90, dz: -280, wave: 3 }),
-    ]),
-    crateSpots: Object.freeze([
-      Object.freeze({ dx: 180, dz: 20 }),
-      Object.freeze({ dx: -190, dz: -60 }),
-      Object.freeze({ dx: -20, dz: 150 }),
-    ]),
-    forge: Object.freeze({ id: 'crucible-forge', dx: -10, dz: -305 }),
-    taps: Object.freeze([
-      Object.freeze({ id: 'crucible-tap-west', dx: -310, dz: -40 }),
-      Object.freeze({ id: 'crucible-tap-east', dx: 310, dz: -40 }),
-    ]),
-  }),
+  // The zero-g levels own their shop layout in src/data/{lagrange,cryo}Level.js.
+  lagrange_crucible: LAGRANGE_FLOOR_PLAN,
   cinder_sluice: Object.freeze({
     wallGuns: Object.freeze([
       Object.freeze({ id: 'cinder-gun-flare', defId: 'wpn_incinerator_m', dx: 230, dz: -200, wave: 2 }),
@@ -183,22 +172,7 @@ export const SWARM_FLOOR_PLANS = Object.freeze({
       Object.freeze({ id: 'cinder-tap-east', dx: 290, dz: 130 }),
     ]),
   }),
-  cryo_drift: Object.freeze({
-    wallGuns: Object.freeze([
-      Object.freeze({ id: 'cryo-gun-shard', defId: 'wpn_inertial_shunt_s', dx: -270, dz: -140, wave: 2 }),
-      Object.freeze({ id: 'cryo-gun-beam', defId: 'wpn_beam_laser_m', dx: 250, dz: 170, wave: 3 }),
-    ]),
-    crateSpots: Object.freeze([
-      Object.freeze({ dx: 160, dz: -70 }),
-      Object.freeze({ dx: -120, dz: 150 }),
-      Object.freeze({ dx: 40, dz: -190 }),
-    ]),
-    forge: Object.freeze({ id: 'cryo-forge', dx: -70, dz: -285 }),
-    taps: Object.freeze([
-      Object.freeze({ id: 'cryo-tap-west', dx: -285, dz: 110 }),
-      Object.freeze({ id: 'cryo-tap-east', dx: 285, dz: -110 }),
-    ]),
-  }),
+  cryo_drift: CRYO_FLOOR_PLAN,
   storm_lattice: Object.freeze({
     wallGuns: Object.freeze([
       Object.freeze({ id: 'storm-gun-spire', defId: 'wpn_arc_caster', dx: 0, dz: 305, wave: 2 }),

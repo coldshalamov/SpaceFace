@@ -20,6 +20,9 @@ import {
   sharedSimpleBoxGeometry,
   sharedUnitCylinderGeometry,
 } from './stageDeckUtils.js';
+import { createLagrangeSet, createLagrangePrecompileNodes } from './lagrangeSet.js';
+import { createCryoSet, createCryoPrecompileNodes } from './cryoSet.js';
+import { createSpaceArenaPrecompileGroup } from './spaceArenaKit.js';
 
 export const ARENA_STAGE_DECK_Y = -62;
 
@@ -39,7 +42,7 @@ export const ARENA_STAGE_SPECS = Object.freeze({
     architecture: 'teal-and-brass orbital trade concourse, cross-axial customs transit canals with illuminated chevron lanes, painted brass bay aprons, overhead cargo gantries, sweeping searchlight booms, freight pods and customs pylons',
   }),
   lagrange_crucible: Object.freeze({
-    label: 'Lagrange Arena',
+    label: 'Lagrange Rift',
     deck: 0x232a3a, trim: 0x1a2030, accent: 0x59d8e8,
     grout: 0x0d121d,
     architecture: 'slate-cobalt gravity-calibration drydock split by a deep saddle abyss trench, heavy transverse calibration ribs, twin magnetic guide rails, opposed counterweight calibrator arms, sensor masts and radiator banks',
@@ -51,7 +54,7 @@ export const ARENA_STAGE_SPECS = Object.freeze({
     architecture: 'scorched basalt-iron smelter floor bisected by a recessed molten-slag sluice trough under heavy cross-grate ribs, drifting ember slag bars, angled cast-iron heat-baffle blast walls, refinery tanks and slag haulers',
   }),
   cryo_drift: Object.freeze({
-    label: 'Cryo Drift',
+    label: 'Cryo Graveyard',
     deck: 0x2a3844, trim: 0x4a3a28, accent: 0x9adfff,
     grout: 0x141b24,
     architecture: 'split four-quadrant thermal deck — two frost-slate coolant quadrants and two amber-iron heat-exchanger quadrants — around an octagonal insulated hub with bladed floor cooling impellers and corner condenser towers',
@@ -177,6 +180,11 @@ export function createArenaStagePrecompileGroup() {
     { instanced: true, instanceColor: true, receiveShadow: true });
   addSpec('SF_Precompile_StageDeckLambert', plate, makeFloorMaterial(true, noopOwn),
     { instanced: true, instanceColor: true, receiveShadow: true });
+  // Zero-g space kit: planet/limb shaders, shard instancing, plume, gate/buoy HDR pips.
+  group.add(createSpaceArenaPrecompileGroup());
+  for (const node of [createLagrangePrecompileNodes(), createCryoPrecompileNodes()]) {
+    if (node) group.add(node);
+  }
   // 2. Sub-deck foundation grout plane (single-tap deck shadow filter).
   addSpec('SF_Precompile_StageGrout', plane, makeGroutMaterial(0x161920, noopOwn),
     { instanced: false, receiveShadow: true });
@@ -1180,6 +1188,8 @@ function buildTheHive(ctx) {
 const ARENA_BUILDERS = Object.freeze({
   ceres_belt: buildCeresBelt,
   tethys_hub: buildTethysHub,
+  // Non-Swarm runs (Gauntlet/practice) keep the shipped deck stage; the Swarm run delegates
+  // these two rooms to their open-space sets instead.
   lagrange_crucible: buildLagrangeCrucible,
   cinder_sluice: buildCinderSluice,
   cryo_drift: buildCryoDrift,
@@ -1202,6 +1212,14 @@ const AUX_CORE_HEX = Object.freeze({
 
 export function createArenaStageSet(scene, arenaId, opts = {}) {
   const spec = ARENA_STAGE_SPECS[arenaId] || null;
+  // The two open-space levels own their stages (no deck, no sub-deck, no bay plates) on the
+  // Swarm route. Gauntlet/practice keep the shipped deck stage because their room law is
+  // pilot-anchored and does not build the space level's static hulls.
+  if (opts.spaceRun !== false) {
+    if (arenaId === 'lagrange_crucible') return createLagrangeSet(scene, { ...opts, spec });
+    if (arenaId === 'cryo_drift') return createCryoSet(scene, { ...opts, spec });
+  }
+  const omitDeck = opts.omitDeck === true;
   const root = new THREE.Group();
   root.name = `arena-stage-${arenaId || 'unknown'}`;
   const center = { x: 0, z: 0 };
@@ -1260,8 +1278,8 @@ export function createArenaStageSet(scene, arenaId, opts = {}) {
     const propJobs = [];
 
     // Sub-deck foundation slab (drawn after deck plates via renderOrder: 1 for early-Z rejection).
-    // Omitted under Lagrange's open saddle abyss so space shows cleanly through the central trench.
-    if (arenaId !== 'lagrange_crucible') {
+    // `omitDeck` is the zero-g escape hatch: no floor bays, no foundation plane, no fill-rate.
+    if (!omitDeck) {
       const foundationGeo = own(new THREE.PlaneGeometry(DECK_HALF_SPAN * 2.02, DECK_HALF_SPAN * 2.02));
       const foundation = new THREE.Mesh(foundationGeo, groutMat);
       foundation.name = `arena-stage-foundation-${arenaId}`;
@@ -1274,7 +1292,7 @@ export function createArenaStageSet(scene, arenaId, opts = {}) {
       deck.add(foundation);
     }
 
-    const builder = ARENA_BUILDERS[arenaId];
+    const builder = omitDeck ? null : ARENA_BUILDERS[arenaId];
     if (builder) {
       builder({
         deck, spec, plateRows, hexPlateRows, steelRows, hdrHotRows, hdrAuxRows,
@@ -1282,16 +1300,18 @@ export function createArenaStageSet(scene, arenaId, opts = {}) {
       });
     }
 
-    buildInstancedBlocks(deck, `arena-stage-plates-${arenaId}`, plateGeo, floorMat, plateRows,
-      { receiveShadow: true, castShadow: false, colored: true, own });
-    buildInstancedBlocks(deck, `arena-stage-hex-plates-${arenaId}`, hexPlateGeo, floorMat, hexPlateRows,
-      { receiveShadow: true, castShadow: false, colored: true, own });
-    buildInstancedBlocks(deck, `arena-stage-machinery-${arenaId}`, simpleBox, steelMat, steelRows,
-      { receiveShadow: true, castShadow: false, colored: true, own });
-    buildInstancedBlocks(deck, `arena-stage-hdr-hot-${arenaId}`, simpleBox, hdrHotMat, hdrHotRows,
-      { receiveShadow: false, castShadow: false, colored: false, own });
-    buildInstancedBlocks(deck, `arena-stage-hdr-aux-${arenaId}`, simpleBox, hdrAuxMat, hdrAuxRows,
-      { receiveShadow: false, castShadow: false, colored: false, own });
+    if (!omitDeck) {
+      buildInstancedBlocks(deck, `arena-stage-plates-${arenaId}`, plateGeo, floorMat, plateRows,
+        { receiveShadow: true, castShadow: false, colored: true, own });
+      buildInstancedBlocks(deck, `arena-stage-hex-plates-${arenaId}`, hexPlateGeo, floorMat, hexPlateRows,
+        { receiveShadow: true, castShadow: false, colored: true, own });
+      buildInstancedBlocks(deck, `arena-stage-machinery-${arenaId}`, simpleBox, steelMat, steelRows,
+        { receiveShadow: true, castShadow: false, colored: true, own });
+      buildInstancedBlocks(deck, `arena-stage-hdr-hot-${arenaId}`, simpleBox, hdrHotMat, hdrHotRows,
+        { receiveShadow: false, castShadow: false, colored: false, own });
+      buildInstancedBlocks(deck, `arena-stage-hdr-aux-${arenaId}`, simpleBox, hdrAuxMat, hdrAuxRows,
+        { receiveShadow: false, castShadow: false, colored: false, own });
+    }
 
     // Practical local light pools ride Nocturne's pre-allocated fixed GPU slots — NEVER mint
     // raw THREE.PointLights on the scene, so the scene's light signature stays constant.

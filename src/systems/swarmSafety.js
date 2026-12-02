@@ -8,6 +8,9 @@ import {
   FOUNDRY_GATEHOUSE, foundryGatehouseBay, foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition, rankFoundryDoors,
 } from '../data/foundryHall.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
+import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
+import { spaceGateForBearing, spaceGateSeat } from '../data/swarmSpaceLevels.js';
+import { gateBearing } from '../data/swarmArenaLayout.js';
 
 export const SWARM_ARRIVAL_GRACE_S = 2.5;
 export const SWARM_SPAWN_LOOKAHEAD_S = 0.75;
@@ -80,6 +83,15 @@ export function swarmPlacementIsClear(state, pos, radius, options = {}) {
 export function findSwarmArrival(state, proposed, radius, options = {}) {
   if (!proposed || !Number.isFinite(proposed.x) || !Number.isFinite(proposed.z)
     || !Number.isFinite(radius) || radius < 0) return null;
+  // Zero-g space levels: the wave comes through the Jump-Ring gate on its authored side and is
+  // seated inside that gate's clear inward runway, never on top of a hull.
+  if (options.ingress === true) {
+    const space = activeSwarmSpaceLevel(state);
+    if (space) {
+      const seat = findSpaceGateArrival(state, space, radius, options);
+      if (seat) return seat;
+    }
+  }
   // FOUNDRY-HALL-1: in the closed hall an arriving body comes in through a blast door.
   if (options.ingress === true) {
     const hall = activeFoundryHall(state);
@@ -126,6 +138,45 @@ export function findSwarmArrival(state, proposed, radius, options = {}) {
         z: finite(anchor.z) + Math.sin(angle + turn) * r };
       if (swarmPlacementIsClear(state, pos, radius, options)
         && (!predicate || predicate(pos))) return pos;
+    }
+  }
+  return null;
+}
+
+/** Lateral seats tried inside one gate's runway before the batch defers. */
+const SPACE_GATE_SEATS = Object.freeze([0, 72, -72, 144, -144, 216, -216]);
+
+/**
+ * Seat an arriving body inside the Jump-Ring gate's clear inward runway. The gate is chosen by
+ * the wave's authored gate group, so the flare and the bodies agree; lateral seats walk across
+ * the mouth without changing the runway. Returns null when the whole runway is blocked.
+ */
+export function findSpaceGateArrival(state, level, radius, options = {}) {
+  if (!level) return null;
+  const bearing = gateBearing(options.gate || 'front');
+  const gates = level.gates || [];
+  const byGroup = gates.find((gate) => gate.gate === options.gate);
+  const preferred = byGroup || spaceGateForBearing(level, bearing);
+  if (!preferred) return null;
+  const player = state?.entities?.get?.(state.playerId);
+  const pilot = player && player.alive !== false && player.pos ? player.pos : null;
+  // Try the authored side first, then the other gates in bearing order. A pilot camping one
+  // ring cannot stall the wave: the pack comes in through another clear runway.
+  const ordered = gates.slice().sort((a, b) => {
+    if (a === preferred) return -1;
+    if (b === preferred) return 1;
+    const da = a.dir.x * bearing.x + a.dir.z * bearing.z;
+    const db = b.dir.x * bearing.x + b.dir.z * bearing.z;
+    return da - db;
+  });
+  for (const gate of ordered) {
+    for (const lateral of SPACE_GATE_SEATS) {
+      const seat = spaceGateSeat(gate, radius, lateral);
+      if (!seat) continue;
+      if (pilot && Math.hypot(seat.x - pilot.x, seat.z - pilot.z) < SWARM_MIN_ARRIVAL_WU) continue;
+      if (swarmPlacementIsClear(state, seat, radius, options)) {
+        return { ...seat, gateId: gate.id, gateGroup: gate.gate };
+      }
     }
   }
   return null;

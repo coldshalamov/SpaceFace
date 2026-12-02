@@ -1,0 +1,182 @@
+// Shared stage-set shell for the two zero-g Swarm levels.
+//
+// No deck, no sub-deck foundation, no bay plates: the room IS the level's authored geometry. The
+// shell owns the root/center contract the renderer already expects from `arenaStageSet.js`, then
+// hands the opening positions to `spaceArenaKit.js` and the authored GLB placements to
+// `stageDeckUtils.loadArenaAuthoredProps`.
+//
+// Presentation only: no collisions, no sim writes, no runtime THREE.PointLight mutations.
+
+import * as THREE from 'three';
+import {
+  loadArenaAuthoredProps,
+  releaseArenaPropResidency,
+} from './stageDeckUtils.js';
+import { setpiecePropJob } from '../../data/spaceSetpieceCatalog.js';
+import {
+  mountBelowPlanePlanet,
+  mountPerimeterGatesAndBuoys,
+  mountSingularityVortex,
+  mountThermalPlume,
+} from './spaceArenaKit.js';
+
+export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
+  const root = new THREE.Group();
+  root.name = `arena-stage-${arenaId || 'space'}`;
+  const center = { x: 0, z: 0 };
+  const local = { x: 0, z: 0 };
+  const resources = new Set();
+  const own = (value) => { if (value) resources.add(value); return value; };
+  const frameHandlers = [];
+  const lights = [];
+  const lightDefs = level?.lights || [];
+  const renderer = opts.renderer || null;
+  const nocturne = opts.nocturne || null;
+  const cheapMat = opts.gpu?.tier === 'integrated' || opts.gpu?.tier === 'software';
+  let disposed = false;
+  const isActive = () => !disposed && !opts.signal?.aborted;
+
+  const loadAuthored = (file, placements, name) => {
+    if (!file || !placements || placements.length === 0) return Promise.resolve();
+    return loadArenaAuthoredProps({
+      parent: root,
+      jobs: [[file, placements, name || file]],
+      renderer,
+      arenaId,
+      own,
+      isActive,
+      loadPart: opts.loadPart,
+      cheapMat,
+      signal: opts.signal,
+    });
+  };
+
+  const ctx = {
+    root,
+    own,
+    cheapMat,
+    addFrame(fn) { if (typeof fn === 'function') frameHandlers.push(fn); },
+    loadAuthored,
+  };
+
+  const readyTasks = [];
+  let planet = null;
+  let vortex = null;
+  let plume = null;
+  let perimeter = null;
+  if (level) {
+    if (level.planet) {
+      planet = mountBelowPlanePlanet(ctx, {
+        ...level.planet,
+        seed: level.seed || 1,
+        skirtOpacity: level.planet.skirtOpacity,
+      });
+    }
+    if (level.vortex) {
+      vortex = mountSingularityVortex(ctx, {
+        ...level.vortex,
+        accentHex: level.vortex.accentHex ?? 0x6ad4ff,
+      });
+    }
+    if (level.plume) {
+      plume = mountThermalPlume(ctx, {
+        from: level.plume.from,
+        to: level.plume.to,
+        width: level.plume.width,
+        accentHex: level.plume.accentHex ?? 0xff7b38,
+      });
+    }
+    perimeter = mountPerimeterGatesAndBuoys(ctx, {
+      gates: level.gates || [],
+      halfX: level.halfX,
+      halfZ: level.halfZ,
+      accentHex: level.gates?.[0]?.accentHex ?? (arenaId === 'cryo_drift' ? 0xff9e42 : 0x6ad4ff),
+    });
+    for (const load of perimeter.loads || []) readyTasks.push(load);
+    if (level.setpieces && level.setpieces.length > 0) {
+      const jobs = setpiecePropJob(level.setpieces);
+      for (const job of jobs) readyTasks.push(loadAuthored(job[0], job[1], 'space-arena-setpieces'));
+    }
+  }
+
+  // Practical local pools ride Nocturne's fixed GPU slots, never raw THREE.PointLights.
+  if (nocturne && typeof nocturne.createLight === 'function') {
+    for (let i = 0; i < lightDefs.length; i++) {
+      const def = lightDefs[i];
+      try {
+        const light = nocturne.createLight(`arena-stage:${arenaId}:${i}`, 'point', {
+          color: def.color,
+          intensity: def.intensity,
+          range: def.range,
+          priority: def.priority ?? 2,
+          stationary: true,
+        });
+        lights.push({ light, def });
+      } catch { /* registry full or headless mock: emissives still read */ }
+    }
+  }
+
+  if (scene && typeof scene.add === 'function') scene.add(root);
+
+  let clockS = 0;
+  const stageSet = {
+    root,
+    center,
+    arenaId,
+    spec: opts.spec || null,
+    omitDeck: true,
+    spaceLevel: true,
+    ready: Promise.all(readyTasks).then(() => undefined),
+    frame(dt, frameOpts = {}) {
+      const membrane = frameOpts && typeof frameOpts.toLocal === 'function'
+        ? frameOpts
+        : (frameOpts?.membrane && typeof frameOpts.membrane.toLocal === 'function'
+          ? frameOpts.membrane : null);
+      const motionReduce = frameOpts?.motionReduce === true;
+      const flashReduce = frameOpts?.flashReduce === true;
+      const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
+      clockS += safeDt;
+      for (let i = 0; i < frameHandlers.length; i++) {
+        frameHandlers[i](safeDt, { motionReduce, flashReduce, clock: clockS });
+      }
+      if (membrane) membrane.toLocal(center, local);
+      else { local.x = center.x; local.z = center.z; }
+      root.position.set(local.x, 0, local.z);
+      for (let i = 0; i < lights.length; i++) {
+        const { light, def } = lights[i];
+        light.position.set((def.x || 0) + local.x, def.y || 40, (def.z || 0) + local.z);
+      }
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      if (root.parent && typeof root.parent.remove === 'function') root.parent.remove(root);
+      else if (scene && typeof scene.remove === 'function') scene.remove(root);
+      for (let i = 0; i < lights.length; i++) {
+        try { lights[i].light.dispose?.(); } catch { /* already unregistered */ }
+      }
+      lights.length = 0;
+      for (const resource of resources) {
+        try { resource.dispose?.(); } catch { /* already disposed */ }
+      }
+      resources.clear();
+      frameHandlers.length = 0;
+      releaseArenaPropResidency(renderer, arenaId);
+    },
+    // Test/inspection surface: the mounted authored pieces, without exposing Three internals.
+    diagnostics() {
+      return {
+        arenaId,
+        omitDeck: true,
+        planet: !!planet,
+        vortex: !!vortex,
+        plume: !!plume,
+        gates: perimeter ? perimeter.gates.length : 0,
+        buoys: perimeter ? perimeter.buoyPoints.length : 0,
+        setpieces: level?.setpieces?.length || 0,
+        lights: lights.length,
+      };
+    },
+  };
+  return stageSet;
+}

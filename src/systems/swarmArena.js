@@ -75,6 +75,8 @@ import { mulberry32 } from '../core/rng.js';
 import { finiteWholePickupAmount } from '../core/pickupAcceptance.js';
 import { clearanceFootprint, swarmPlacementIsClear, sweptDiscsOverlap } from './swarmSafety.js';
 import { markFieldRockAtRest } from './spawnClearance.js';
+import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
+import { planSpaceDebris } from '../data/swarmSpaceLevels.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { articulatedColliderRadius } from '../core/articulatedColliderBounds.js';
 import { hullEnvelopeWu, proxyOuterRadiusWu, proxyScaleFor, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
@@ -1118,9 +1120,11 @@ export const swarmArena = {
     this._lawPhaseTick(state);
     if ((state.simTime || 0) < (this._nextTerrainCheck || 0)) return;
     this._nextTerrainCheck = (state.simTime || 0) + 2;
-    const anchor = playerAnchor(state);
-    if (!this._terrainRetry && this._lastTerrainAnchor && Math.hypot(anchor.x - this._lastTerrainAnchor.x,
-      anchor.z - this._lastTerrainAnchor.z) < 260) return;
+    const spaceLevel = activeSwarmSpaceLevel(state);
+    const anchor = spaceLevel ? { x: spaceLevel.at.x, z: spaceLevel.at.z } : playerAnchor(state);
+    if (!spaceLevel && !this._terrainRetry && this._lastTerrainAnchor
+      && Math.hypot(anchor.x - this._lastTerrainAnchor.x,
+        anchor.z - this._lastTerrainAnchor.z) < 260) return;
     this._topUp(run, run.wave);
   },
 
@@ -1267,6 +1271,7 @@ export const swarmArena = {
   // put one ordinary, capped arena pebble in a clear pocket before Brood admission.
   // A blocked or full room gets the unchanged ordinary wave instead.
   _prepareBankStone(run, now) {
+    if (activeSwarmSpaceLevel(this.state)) return null;
     const state = this.state, brood = this._brood;
     if (!state?.entities || !brood?.canPrepareBank(state) || brood.planBank(state)
       || typeof this.helpers?.spawnEntity !== 'function') return null;
@@ -1301,6 +1306,8 @@ export const swarmArena = {
   },
 
   _installOpeningPocket(run) {
+    // Space levels are stocked by their authored calm pockets, not a pilot-relative opener.
+    if (activeSwarmSpaceLevel(this.state)) return;
     const state = this.state;
     const helpers = this.helpers;
     if (!state || !helpers || typeof helpers.spawnEntity !== 'function') return;
@@ -1689,8 +1696,10 @@ export const swarmArena = {
     // anywhere else, but only on floor the level admits — never behind a wall or partition, on the
     // freight strip or in a door's mouth.
     const hall = activeFoundryHall(state);
-    const anchor = playerAnchor(state);
-    const accept = hall ? (x, z, r) => foundryHallFieldSpot(hall, x, z, r) : null;
+    const spaceLevel = activeSwarmSpaceLevel(state);
+    const anchor = spaceLevel ? { x: spaceLevel.at.x, z: spaceLevel.at.z } : playerAnchor(state);
+    const accept = hall ? (x, z, r) => foundryHallFieldSpot(hall, x, z, r)
+      : spaceLevel ? (x, z, r) => spaceLevel.fieldSpot(x, z, r) : null;
     this._lastTerrainAnchor = anchor;
     const keepSq = SWARM_DEBRIS_KEEP_RADIUS * SWARM_DEBRIS_KEEP_RADIUS;
     const reef = runHasMutator(run, 'reef');
@@ -1702,10 +1711,12 @@ export const swarmArena = {
     // The fight band follows the room this tier actually builds. The fixed census radius (400)
     // sat inside the wider ladder rooms (outer 391 / 459 / 544): rocks the top-up placed past it
     // were never counted, so the field kept spawning toward the cap. Same 60 WU margin as before.
-    const fightRadius = Math.max(
-      SWARM_DEBRIS_FIGHT_RADIUS,
-      (Number(layout && layout.outer) || 0) + (SWARM_DEBRIS_FIGHT_RADIUS - SWARM_DEBRIS_OUTER),
-    );
+    const fightRadius = spaceLevel
+      ? Math.hypot(spaceLevel.halfX, spaceLevel.halfZ) + 120
+      : Math.max(
+        SWARM_DEBRIS_FIGHT_RADIUS,
+        (Number(layout && layout.outer) || 0) + (SWARM_DEBRIS_FIGHT_RADIUS - SWARM_DEBRIS_OUTER),
+      );
     const fightSq = fightRadius * fightRadius;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
 
@@ -1770,13 +1781,17 @@ export const swarmArena = {
     // Row 481 — Wreck Ballast: the debris field comes in as dead hulls, not rock. Same plan,
     // same counts, same physics verbs; only the material the room hands you changes.
     const ballast = runHasMutator(run, 'wreck_ballast');
-    const openingStage = swarmOpeningTerrainStage({
+    // A zero-g level's cover is its authored resting pockets, not a generated opening court.
+    const openingStage = spaceLevel ? null : swarmOpeningTerrainStage({
       arenaId: run.arenaId, wave, lineTier: ladderTier.ratingTierMin,
       altered: reef || ballast || (Array.isArray(run.arenaMutators) && run.arenaMutators.length > 0),
     });
+    const spaceTarget = spaceLevel
+      ? Math.min(Number.isFinite(spaceLevel.maxDebris) ? spaceLevel.maxDebris : 14, SWARM_DEBRIS_MAX)
+      : null;
     const target = reef ? REEF_DEBRIS_TARGET
-      : Math.min(layout.target, openingStage ? openingStage.count : layout.target)
-        + (openingStage ? openingPocketCount : 0);
+      : spaceTarget ?? (Math.min(layout.target, openingStage ? openingStage.count : layout.target)
+        + (openingStage ? openingPocketCount : 0));
     const want = Math.min(target - mine, SWARM_DEBRIS_MAX - mine,
       SWARM_DEBRIS_MAX * 2 - surviving.length);
     this._terrainRetry = mine < target && want <= 0;
@@ -1802,7 +1817,9 @@ export const swarmArena = {
     // First rooms are authored courts, not a random ring. Later waves and all
     // variant arenas retain the existing seeded planner. No random fallback may
     // close the court's flight lane when a native body blocks an authored slot.
-    const spots = openingStage
+    const spots = spaceLevel
+      ? planSpaceDebris(spaceLevel, { existing: nearbySolids, want, rng })
+      : openingStage
       ? planSwarmOpeningTerrain({ stage: openingStage, anchor, existing: nearbySolids,
         occupiedSlots: occupiedOpeningSlots, want, layout })
       : reef
@@ -1815,7 +1832,7 @@ export const swarmArena = {
         layout: { ...layout, axis: { x: 1, z: 0 } },
       });
     if (openingStage && spots.length < want) this._terrainRetry = true;
-    if (!openingStage && spots.length < Math.min(want, missingMaterials.length)) {
+    if (!spaceLevel && !openingStage && spots.length < Math.min(want, missingMaterials.length)) {
       // Tight arena lanes can exhaust their placement search. Their missing toys sit on
       // a safe outer shoulder rather than silently disappearing from this arena's grammar.
       spots.push(...planSwarmDebris({ anchor, existing: nearbySolids.concat(spots),
@@ -1834,6 +1851,8 @@ export const swarmArena = {
       const colliderRadius = asteroidColliderRadius(typeId, spot.radius);
       // FOUNDRY-HALL-1: nothing is placed outside the hall's walls, ever.
       if (hall && !foundryHallFieldSpot(hall, spot.x, spot.z, colliderRadius)) continue;
+      // Zero-g levels: loose matter only rests where the authored room says it may.
+      if (spaceLevel && !spaceLevel.fieldSpot(spot.x, spot.z, colliderRadius)) continue;
       // The old terrain-only census missed hulls crossing the replenishment site.
       // Recheck against the LIVE map (including this batch's accepted rocks) and their native
       // physics footprints. Display radius can be smaller than the calibrated rock collider.
@@ -2191,6 +2210,7 @@ export const swarmArena = {
    * exactly like the field the top-up owns. Installs once per planned wave.
    */
   _installMassGapWall(massGap, wave) {
+    if (activeSwarmSpaceLevel(this.state)) return;
     if (!massGap || this._wallWave === wave) return;
     const state = this.state;
     if (!state || !Number.isFinite(massGap.distance) || !Number.isInteger(massGap.rocks)) return;
@@ -2281,6 +2301,7 @@ export const swarmArena = {
   },
 
   _installOpeningLesson(lesson) {
+    if (activeSwarmSpaceLevel(this.state)) return;
     if (!lesson) return;
     const anchor = playerAnchor(this.state);
     const rock = lesson.rock || {};
@@ -2358,6 +2379,7 @@ export const swarmArena = {
   },
 
   _plantOpeningLessonWell(lesson) {
+    if (activeSwarmSpaceLevel(this.state)) return;
     if (!lesson) return;
     const anchor = playerAnchor(this.state);
     const well = lesson.well || {};
@@ -2411,6 +2433,7 @@ export const swarmArena = {
 
   _installSlalomWells(run) {
     this._releaseWells();
+    if (activeSwarmSpaceLevel(this.state)) return;
     if (!runHasMutator(run, 'gravity_slalom')) return;
     const system = this._fieldsSystem();
     if (!system || typeof system.registerEnvironmental !== 'function') return;
@@ -2453,9 +2476,11 @@ export const swarmArena = {
     // from the start pocket (south of the pilot's start, across the furnace hearth) — stamped
     // once and never restamped around a moving fight.
     const hall = activeFoundryHall(state);
-    const anchor = hall ? { x: hall.start.x, z: hall.start.z } : playerAnchor(state);
+    const space = activeSwarmSpaceLevel(state);
+    const anchor = space ? { x: space.at.x, z: space.at.z }
+      : hall ? { x: hall.start.x, z: hall.start.z } : playerAnchor(state);
     const ids = this._opticIds || [];
-    if (hall && ids.length) return;
+    if ((hall || space) && ids.length) return;
     if (ids.length && this._opticAnchor) {
       const drifted = Math.hypot(anchor.x - this._opticAnchor.x, anchor.z - this._opticAnchor.z);
       if (drifted < SWARM_OPTIC_RESTAMP) return;

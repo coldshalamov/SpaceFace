@@ -14,6 +14,7 @@
 import { mulberry32 } from '../core/rng.js';
 import { findSwarmArrival } from './swarmSafety.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
+import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { findClearSpawnPoint } from './spawnClearance.js';
 import { makeEnemySpawnSpec } from './enemySpawnSpec.js';
 import { swarmDoctrineStamp, SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
@@ -511,7 +512,10 @@ export function materializeWaveBatch(ctx, request) {
       if (req.swarm === true && !arrival) {
         // In the Foundry's closed hall the pack was seated at a blast door, not at the clump
         // centre: the flare and the receipt name the door mouth the pack actually came out of.
-        arrival = clumped && !activeFoundryHall(ctx.state)
+        // A zero-g level seats each body inside its Jump-Ring runway, so the receipt is the
+        // body's real gate seat rather than the open-ring clump centre.
+        const spaceLevel = activeSwarmSpaceLevel(ctx.state);
+        arrival = clumped && !activeFoundryHall(ctx.state) && !spaceLevel
           ? { x: clumpX, z: clumpZ } : { x: spec.pos.x, z: spec.pos.z };
       }
       spawnedIds.push(id);

@@ -287,6 +287,44 @@ export function applyCryoDrift(body, room, options = {}) {
 }
 
 /**
+ * Zero-g Cryo Graveyard room law (foundation stub): two strength-0 occupancy markers at the
+ * docked coolant tank and heat manifold, plus the authored channel/warm-island map. The freeze
+ * still never drinks momentum.
+ */
+export function planCryoSpaceInstall({
+  arenaPhase,
+  at = { x: 0, z: 0 },
+  lane = { x: 1, z: 0 },
+  across = { x: 0, z: 1 },
+  spin = 0,
+} = {}) {
+  void lane;
+  void across;
+  void spin;
+  const phase = typeof arenaPhase === 'string' ? arenaPhase : 'idle';
+  const coolant = { x: at.x - 300, z: at.z };
+  const heat = { x: at.x + 300, z: at.z };
+  return {
+    phase,
+    note: phase === 'shutter_slow'
+      ? 'the channels are calm; the hulks keep their heat'
+      : 'cold channels keep momentum and cut the helm; the warm hulks restore full grip',
+    fields: [
+      { kind: 'well', center: coolant, radius: 420, strength: 0, falloff: 1.2 },
+      { kind: 'repulsor', center: heat, radius: 420, strength: 0, falloff: 1.2 },
+    ],
+    mines: [],
+    cover: false,
+    toys: [],
+    at: { x: at.x, z: at.z },
+    thermal: { nw: 'cold', ne: 'cold', sw: 'cold', se: 'hot' },
+    islandRadius: 340,
+    fieldRadius: 420,
+    props: { coolant: [coolant], heat: [heat] },
+  };
+}
+
+/**
  * PURE room for one Cryo wave. Always the thermal law; phase retunes which halves are cold.
  * Field slots are occupancy only (strength 0) so the freeze cannot drink momentum.
  */

@@ -66,10 +66,19 @@ test('createArenaStageSet builds a valid scene graph below the flight plane for 
     assert.equal(scene.has(set.root), true, `${id}: root attached to scene`);
     assert.equal(set.arenaId, id);
     assert.equal(set.spec, ARENA_STAGE_SPECS[id]);
-    // Deck geometry rides in a child group pinned below the flight plane.
-    const deck = set.root.children.find((c) => c.position.y === ARENA_STAGE_DECK_Y);
-    assert.ok(deck, `${id}: a deck group sits at y=${ARENA_STAGE_DECK_Y}`);
-    assert.ok(deck.children.length >= 4, `${id}: the stage is not a bare slab (${deck.children.length} pieces)`);
+    // The two zero-g levels are open space: no deck, no sub-deck, no bay plates (R26).
+    const space = id === 'lagrange_crucible' || id === 'cryo_drift';
+    if (space) {
+      assert.equal(set.omitDeck, true, `${id}: open space omits the deck`);
+      assert.equal(set.root.children.some((c) => c.position.y === ARENA_STAGE_DECK_Y), false,
+        `${id}: no deck group hangs below the flight plane`);
+      assert.ok(set.root.children.length >= 3, `${id}: the room mounts its planet, gates and set dressing`);
+    } else {
+      // Deck geometry rides in a child group pinned below the flight plane.
+      const deck = set.root.children.find((c) => c.position.y === ARENA_STAGE_DECK_Y);
+      assert.ok(deck, `${id}: a deck group sits at y=${ARENA_STAGE_DECK_Y}`);
+      assert.ok(deck.children.length >= 4, `${id}: the stage is not a bare slab (${deck.children.length} pieces)`);
+    }
     set.dispose();
     assert.equal(scene.has(set.root), false, `${id}: dispose detaches the root`);
   }

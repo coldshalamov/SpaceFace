@@ -286,7 +286,7 @@ export const COMBAT_LAB_ARENAS = freezeDeep([
   },
   {
     id: 'lagrange_crucible',
-    label: 'Lagrange Arena',
+    label: 'Lagrange Rift',
     sectorId: 'sector_helios_prime',
     spawnPos: { x: -500, z: 800 },
   },
@@ -298,7 +298,7 @@ export const COMBAT_LAB_ARENAS = freezeDeep([
   },
   {
     id: 'cryo_drift',
-    label: 'Cryo Drift',
+    label: 'Cryo Graveyard',
     sectorId: 'sector_vesta_forge',
     spawnPos: { x: 680, z: 320 },
   },

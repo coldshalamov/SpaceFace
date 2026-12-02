@@ -169,8 +169,8 @@ export const CIRCUIT_DESTINATIONS = Object.freeze({
     Object.freeze({
       arenaId: 'lagrange_crucible',
       nodeId: 'lagrange_crucible',
-      label: 'Lagrange Arena',
-      line: 'Pull wells drag the whole room. Weight your passes.',
+      label: 'Lagrange Rift',
+      line: 'A collapsed core and a burning planet pull the room. Weight your passes.',
     }),
     Object.freeze({
       arenaId: 'cinder_sluice',
@@ -183,8 +183,8 @@ export const CIRCUIT_DESTINATIONS = Object.freeze({
     Object.freeze({
       arenaId: 'cryo_drift',
       nodeId: 'cryo_drift',
-      label: 'Cryo Drift',
-      line: 'Thermal islands in a cold drift. Break the props to hold the field.',
+      label: 'Cryo Graveyard',
+      line: 'Thermal islands in a cold drift. Bowl the loose ice down the channels.',
     }),
     Object.freeze({
       arenaId: 'storm_lattice',

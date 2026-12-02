@@ -83,8 +83,8 @@ export function swarmZoneFor(wave) {
 export const SWARM_ARCADE_SEEDS = Object.freeze({
   helios_core: 73311,
   lagrange_crucible: 73312,
-  cinder_sluice: 73313,
   cryo_drift: 73314,
+  cinder_sluice: 73313,
   storm_lattice: 73315,
   asteroid_mill: 73316,
   the_hive: 73317,
@@ -98,12 +98,12 @@ export const SWARM_LADDER_ARENA_ORDER = Object.freeze(
 /** Cumulative ladder stars required before the arena's Play opens. Foundry is always open. */
 export const SWARM_ARENA_STAR_GATES = Object.freeze({
   helios_core: 0,
-  lagrange_crucible: 2,
+  lagrange_crucible: 0,
+  cryo_drift: 0,
   cinder_sluice: 4,
-  cryo_drift: 6,
-  storm_lattice: 8,
-  asteroid_mill: 10,
-  the_hive: 12,
+  storm_lattice: 6,
+  asteroid_mill: 8,
+  the_hive: 10,
 });
 
 /** The arena's authored ladder seed, or null for a room with no ladder. */

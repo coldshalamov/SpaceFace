@@ -23057,7 +23057,21 @@ export const render = {
     // PQ-133.08: law-arena machinery is render-owned dressing installed/released on the arena's
     // own events (field anchors, shutter bars, crusher presses, current mouths). The tracker
     // self-gates on arenaId, so non-law rooms pass through untouched.
-    onBus('survivalArena:installed', (p) => globalLawArenaDressing.handleInstall(p, this.scene, this._frameMembrane?.origin));
+    onBus('survivalArena:installed', (p) => {
+      globalLawArenaDressing.handleInstall(p, this.scene, this._frameMembrane?.origin);
+      // The zero-g level fixes its world anchor on the first planned round. Move the stage onto
+      // the same anchor; the renderer never re-derives it from a moving pilot.
+      const space = p && p.spaceLevel;
+      this._arenaStageSpace = space || null;
+      if (space && this._arenaStageSet) {
+        const sameArena = this._arenaStageSet.arenaId === space.arenaId;
+        if (sameArena) {
+          this._arenaStageSet.center.x = space.at.x;
+          this._arenaStageSet.center.z = space.at.z;
+          this._arenaStageSet.spaceToken = space.token;
+        }
+      }
+    });
     onBus('survivalArena:released', () => globalLawArenaDressing.handleReleased());
     onBus('survivalArena:stormWarning', (p) => globalLawArenaDressing.handleStormWarning(p, this.scene,
       receipt => this.bus.emit('survivalArena:stormPresented', receipt), this._frameMembrane?.origin));
@@ -33761,21 +33775,31 @@ export const render = {
   _syncArenaStageSet(event, run) {
     const active = isArenaStageEntry(event, run?.arenaId, run?.kind);
     const previous = this._arenaStageSet;
-    if (active && previous && previous.arenaId === run?.arenaId && previous.root?.parent === this.scene) return false;
+    const space = active && this._arenaStageSpace?.arenaId === run?.arenaId ? this._arenaStageSpace : null;
+    if (active && previous && previous.arenaId === run?.arenaId && previous.root?.parent === this.scene
+      && (!space || previous.spaceToken === space.token)) return false;
     if (!active && !previous) return false;
     if (previous) {
       this._arenaStageSet = null;
+      if (previous.arenaId !== run?.arenaId) this._arenaStageSpace = null;
       previous.dispose();
     }
+    if (!active) this._arenaStageSpace = null;
     if (active) {
       const set = createArenaStageSet(this.scene, run.arenaId, {
         renderer: this.renderer,
         nocturne: this._nocturne,
         gpu: this.state?.render?.gpu || null,
         shadows: this.state?.settings?.video?.shadows !== false,
+        // Open-space sets belong to the Swarm run that builds their static hulls and fixed
+        // anchor. Other rulesets keep the shipped deck stage and pilot-anchored law.
+        spaceRun: run?.ruleset === 'swarm',
       });
       this._arenaStageSet = set;
-      const pos = this.state.entities.get(this.state.playerId)?.pos;
+      set.spaceToken = space?.token ?? null;
+      // A zero-g level's anchor is fixed once per run; otherwise the stage follows the pilot's
+      // entry position exactly as the closed arenas always have.
+      const pos = space?.at || this.state.entities.get(this.state.playerId)?.pos;
       if (pos) { set.center.x = pos.x; set.center.z = pos.z; }
       set.frame(0, { membrane: this._frameMembrane });
       set.ready.then(() => {
