@@ -78,7 +78,10 @@ test('source opening evidence keeps the browser phase boundaries and the slow co
     veilLiftReason: 'first-draw', veilPreroll, openingSubmissionPreSubmitValidation: validation,
   } } });
   window.performance.now = () => 64_901;
-  window.__SF_BOOT_TIMELINE__ = { marks: [{ name: 'flight-entered', t: 115 }, { name: 'flight-entered', t: 64_501 }] };
+  window.__SF_BOOT_TIMELINE__ = { marks: [
+    { name: 'flight-entered', t: 115 }, { name: 'first-flight-frame', t: 145 },
+    { name: 'flight-entered', t: 64_501 }, { name: 'first-flight-frame', t: 64_590 },
+  ] };
   const beforeLaunch = { atMs: 160, timeOriginMs: 1_000 };
   const domReadyMark = 'spaceface:player-build:ADVENTURE:dom-ready';
   const withoutDomMark = readPlayerBuildOpening({ beforeLaunch, domReadyMark });
@@ -96,7 +99,7 @@ test('source opening evidence keeps the browser phase boundaries and the slow co
   assert.deepEqual(evidence.openingFirstPicturePhase, openingFirstPicturePhase);
   assert.deepEqual(evidence.browserTiming, {
     timeOriginMs: 1_000, observedAtMs: 64_901, beforeLaunchAtMs: 160,
-    openingCookStartedAtMs: 200, flightEnteredAtMs: 64_501, firstDrawSubmittedAtMs: 64_601,
+    openingCookStartedAtMs: 200, flightEnteredAtMs: 64_501, firstFlightFrameAtMs: 64_590, firstDrawSubmittedAtMs: 64_601,
     firstPlayableFrameAtMs: 64_607, veilShownAtMs: 162, veilLiftAtMs: 64_690,
     veilHideStartedAtMs: 64_890, flightDomReadyAtMs: 64_895,
   });
@@ -115,7 +118,10 @@ test('source Adventure opening drops inherited Swarm timing while keeping the cu
   };
   stubPage(t, null, { state: { render } });
   window.performance.now = () => 500;
-  window.__SF_BOOT_TIMELINE__ = { marks: [{ name: 'flight-entered', t: 135 }, { name: 'flight-entered', t: 225 }] };
+  window.__SF_BOOT_TIMELINE__ = { marks: [
+    { name: 'flight-entered', t: 135 }, { name: 'first-flight-frame', t: 150 },
+    { name: 'first-flight-frame', t: 205 }, { name: 'flight-entered', t: 225 },
+  ] };
   const beforeLaunch = { atMs: 190, timeOriginMs: 1_000 };
   const domReadyMark = 'spaceface:player-build:ADVENTURE:dom-ready';
   const priorDomMark = 'spaceface:player-build:SWARM:dom-ready';
@@ -128,13 +134,20 @@ test('source Adventure opening drops inherited Swarm timing while keeping the cu
   assert.equal(evidence.browserTiming.firstDrawSubmittedAtMs, null);
   assert.equal(evidence.browserTiming.firstPlayableFrameAtMs, null);
   assert.equal(evidence.browserTiming.flightEnteredAtMs, 225);
+  assert.equal(evidence.browserTiming.firstFlightFrameAtMs, null, 'an earlier draw cannot witness this flight entry');
   assert.equal(evidence.browserTiming.veilLiftAtMs, 240);
   assert.equal(evidence.browserTiming.flightDomReadyAtMs, 450);
   assert.equal(readPlayerBuildOpening({ beforeLaunch, domReadyMark: priorDomMark }).browserTiming.flightDomReadyAtMs, null);
 
+  window.__SF_BOOT_TIMELINE__.marks.push({ name: 'first-flight-frame', t: 235 });
+  const withDraw = readPlayerBuildOpening({ beforeLaunch, domReadyMark });
+  assert.equal(withDraw.browserTiming.firstFlightFrameAtMs, 235);
+  assert.equal(withDraw.browserTiming.firstDrawSubmittedAtMs, null, 'accepted world submission is independent of strict validation');
+
   const afterNavigation = readPlayerBuildOpening({ beforeLaunch: { atMs: 10, timeOriginMs: 999 }, domReadyMark });
   assert.equal(afterNavigation.openingCookLedger, null);
   assert.equal(afterNavigation.browserTiming.beforeLaunchAtMs, null);
+  assert.equal(afterNavigation.browserTiming.firstFlightFrameAtMs, null);
   assert.equal(afterNavigation.browserTiming.veilLiftAtMs, null);
   assert.equal(afterNavigation.browserTiming.flightDomReadyAtMs, 450);
 });

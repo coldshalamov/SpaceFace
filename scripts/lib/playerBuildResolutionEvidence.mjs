@@ -88,8 +88,13 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark } = {}) {
   const domReadyAt = domReadyMark ? window.performance.getEntriesByName?.(domReadyMark, 'mark')?.[0]?.startTime : null;
   const flightDomReadyAtMs = Number.isFinite(domReadyAt) && (beforeLaunchAtMs === null || domReadyAt >= beforeLaunchAtMs)
     ? domReadyAt : null;
-  const entry = window.__SF_BOOT_TIMELINE__?.marks?.find(mark => mark?.name === 'flight-entered'
-    && fromThisLaunch(mark.t) !== null);
+  const marks = window.__SF_BOOT_TIMELINE__?.marks;
+  const flightEnteredAtMs = marks?.find(mark => mark?.name === 'flight-entered'
+    && fromThisLaunch(mark.t) !== null)?.t ?? null;
+  // The loop stamps an accepted world draw independently of the strict identity validation.
+  const firstFlightFrameAtMs = flightEnteredAtMs === null ? null : marks.find(mark =>
+    mark?.name === 'first-flight-frame' && Number.isFinite(mark.t)
+    && mark.t >= flightEnteredAtMs && mark.t <= observedAtMs)?.t ?? null;
   const ledger = render?.openingCookLedger;
   const begin = Array.isArray(ledger) ? ledger.find(row => row?.step === 'begin') : null;
   const openingCookStartedAtMs = fromThisLaunch(begin?.startedAt);
@@ -105,7 +110,6 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark } = {}) {
   }
   const phase = render?.openingFirstPicturePhase;
   const openingFirstPicturePhase = fromThisLaunch(phase?.startedAt) === null ? null : phase;
-  const flightEnteredAtMs = entry?.t ?? null;
   const veilLiftAtMs = fromThisLaunch(render?.veilLiftAt);
   const validation = flightEnteredAtMs !== null && (rows || openingFirstPicturePhase)
     ? render?.openingSubmissionPreSubmitValidation : null;
@@ -116,6 +120,7 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark } = {}) {
       beforeLaunchAtMs,
       openingCookStartedAtMs,
       flightEnteredAtMs,
+      firstFlightFrameAtMs,
       firstDrawSubmittedAtMs: fromThisLaunch(render?.openingSubmissionFirstDrawSubmittedAt),
       firstPlayableFrameAtMs: fromThisLaunch(render?.firstPlayableFrameAt),
       veilShownAtMs: fromThisLaunch(render?.veilShownAt),
