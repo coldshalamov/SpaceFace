@@ -2141,9 +2141,15 @@ function buildDetonatorDart(ctx) {
     const { tether } = resolveTetherCableView(player?.tether, player?.remoteMassline, state?.render?.combatLine);
     const connected = tether?.active === true && tether.targetId === entity.id
       && (tether.targetGeneration ?? null) === (entity.occupantGeneration ?? null);
-    if (connected === held) return;
-    held = connected;
-    lens.material.emissive.setHex(held ? 0x39d0ff : 0xff5030);
+  const steady = lens.material.emissiveIntensity;
+    if (connected !== held) {
+      held = connected;
+      lens.material.emissive.setHex(held ? 0x39d0ff : 0xff5030);
+    }
+    const left = entity.data?.dartLessonUntilTick - state?.tick;
+    const pulse = !held && a11y?.reducedFlash !== true && left > 0 && left <= 240;
+    const intensity = pulse ? steady * (0.66 + 0.34 * Math.cos(left * Math.PI / 30)) : steady;
+    if (lens.material.emissiveIntensity !== intensity) lens.material.emissiveIntensity = intensity;
   };
 }
 

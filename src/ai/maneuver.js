@@ -438,7 +438,9 @@ export class ManeuverPlanner {
         intent = { ...intent, breakFormation: true };
       }
     }
-    const mustRejoin = !intent.breakFormation && !choreo && formationDistance > rejoinDistance;
+    const dartLessonPoint = !choreo && !huntClosing && !disruption.active && !selfPose.tethered
+      ? behavior?.dartLessonPoint : null;
+    const mustRejoin = !dartLessonPoint && !intent.breakFormation && !choreo && formationDistance > rejoinDistance;
     // Per-pilot flight character (§21A variety): verve/poise/weave/dash/aim, deterministic
     // per entity + doctrine. Every hull feels like its own pilot instead of the same
     // steering gain cloned N times.
@@ -461,6 +463,9 @@ export class ManeuverPlanner {
       if (disruption.phase === 'regroup') cap = Math.min(cap, this.config.patrolSpeed * (hullScale && hullScale.speed > 0 ? hullScale.speed : 1));
       desired = commitPoint(selfPose, intent.formationSlot, cap, intent.formationVelocity);
       desired = separateDesiredFromFriends(desired, selfPose, contactSource.ships, 72);
+    } else if (dartLessonPoint) {
+      const speed = intent.committedRun === true ? this.config.escapeSpeed : this.config.interceptSpeed;
+      desired = commitPoint(selfPose, dartLessonPoint, speed * hullScale.speed * 0.5, ZERO_VEL, true);
     } else if (mustRejoin) {
       desired = trackPoint(selfPose, predictFormationSlot(intent, this.config.formationPredictionTicks), intent.formationVelocity, 1);
     } else {
@@ -470,13 +475,13 @@ export class ManeuverPlanner {
     // flies through the gap that makes the shortest path. `levelRoute` is only set by a run that
     // has such a level; everywhere else this is one typeof check.
     if (typeof this.config.levelRoute === 'function' && !(choreo && choreo.coast)) {
-      const goal = target && target.pos ? target.pos : (desired.desiredPos || intent.flightPoint || intent.formationSlot || null);
+      const goal = dartLessonPoint || (target && target.pos ? target.pos : (desired.desiredPos || intent.flightPoint || intent.formationSlot || null));
       if (goal && Number.isFinite(goal.x) && Number.isFinite(goal.z)
         && this.config.levelRoute(selfPose.pos.x, selfPose.pos.z, goal.x, goal.z, this.routeScratch)) {
         const scale = hullScale && hullScale.speed > 0 ? hullScale.speed : 1;
         const routeSpeed = huntClosing ? this.config.huntSpeed : this.config.interceptSpeed;
         desired = {
-          ...commitPoint(selfPose, { x: this.routeScratch.x, z: this.routeScratch.z }, routeSpeed * scale, ZERO_VEL, true),
+          ...commitPoint(selfPose, { x: this.routeScratch.x, z: this.routeScratch.z }, routeSpeed * scale * (dartLessonPoint ? 0.5 : 1), ZERO_VEL, true),
           levelRoute: true,
         };
       }
@@ -634,9 +639,9 @@ export class ManeuverPlanner {
     // faceAngle: the nose rides that bearing through the window, so a dodged target cannot pull
     // the line back onto itself. A reflex dodge still drops the override — hull integrity beats
     // commitment.
-    const facingUnit = !(reflex && reflex.dropAim) && Number.isFinite(intent.faceAngle)
+    const facingUnit = !dartLessonPoint && !(reflex && reflex.dropAim) && Number.isFinite(intent.faceAngle)
       ? { x: Math.cos(intent.faceAngle), z: Math.sin(intent.faceAngle) }
-      : intent.faceTarget === true && target && !(reflex && reflex.dropAim)
+      : !dartLessonPoint && intent.faceTarget === true && target && !(reflex && reflex.dropAim)
         ? unit2(target.pos.x - selfPose.pos.x, target.pos.z - selfPose.pos.z, desiredUnit.x, desiredUnit.z)
         : desiredUnit;
     const heading = Math.atan2(facingUnit.z, facingUnit.x);
@@ -701,6 +706,11 @@ export class ManeuverPlanner {
         envelope.maxClosingSpeed = this.config.interceptSpeed * this.config.orbitFarClosingScale *
           (hullScale && hullScale.closing > 0 ? hullScale.closing : 1);
       }
+    }
+    const slowDartApproach = dartLessonPoint && kind === ManeuverKind.INTERCEPT;
+    if (slowDartApproach) {
+      envelope.maxSpeed *= 0.5;
+      envelope.maxClosingSpeed *= 0.5;
     }
     const closing = target ? closingSpeed(selfPose, target) : 0;
     const localClosingLimit = target
@@ -787,7 +797,7 @@ export class ManeuverPlanner {
       speed < envelope.maxSpeed * 0.85 && Math.abs(angleError) < 0.78)
       || (huntClosing && speed < envelope.maxSpeed * 0.95 && Math.abs(angleError) < 0.62)
       || (reflex != null && reflex.boost === true && Math.abs(angleError) < 0.9);
-    const boost = boostWanted && !desired.obstacleAvoidance && !desired.obstacleBrake
+    const boost = boostWanted && !slowDartApproach && !desired.obstacleAvoidance && !desired.obstacleBrake
       && !(reflex && reflex.simmer) && !disruption.active
       && selfPose.energyFraction >= this.config.minBoostEnergyFraction && selfPose.heatFraction <= this.config.maxBoostHeatFraction;
     const slotSpeed = choreo && choreo.slotVel

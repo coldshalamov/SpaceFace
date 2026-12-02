@@ -70,6 +70,7 @@ import {
   MISSION_TAG_BOSS_DOCTRINE,
 } from '../data/combatDefs.js';
 import { ENEMY_TYPES, isEliteCombatant } from '../data/enemies.js';
+import { SWARM_RULESET } from '../data/swarmMode.js';
 import { CombatDoctrineId, normalizeCombatDoctrineId } from '../ai/combatDoctrine.js';
 import { applyNpcFieldDeploy } from '../ai/npcFieldDeploy.js';
 import { stepEgressExits } from '../ai/egressExit.js';
@@ -320,6 +321,26 @@ function entityForManeuver(state, entityId) {
   return entities && typeof entities.get === 'function' ? entities.get(entityId) : null;
 }
 
+function shapeIntroDartApproach(behavior, state, entityId) {
+  const intent = behavior?.maneuver;
+  const run = state?.run;
+  if (intent?.contactRun === true && intent.kind === ManeuverKind.INTERCEPT
+    && intent.targetId != null && intent.targetId === state?.playerId && !intent.flightPoint
+    && run?.kind === 'survival' && run.ruleset === SWARM_RULESET && run.wave === 3 && run.phase === 'active') {
+    const dart = entityForManeuver(state, entityId);
+    const untilTick = dart?.data?.dartLessonUntilTick;
+    if (dart?.alive !== false && dart?.data?.lootTableId === 'detonator_dart'
+      && Number.isInteger(untilTick) && state.tick < untilTick) {
+      const pilot = entityForManeuver(state, intent.targetId);
+      if (pilot?.alive !== false && Number.isFinite(pilot?.pos?.x) && Number.isFinite(pilot.pos.z)) {
+        return { ...behavior, dartLessonPoint: { x: pilot.pos.x, z: pilot.pos.z } };
+      }
+    }
+  }
+  // Returning a changed action also retires the approach on an off-slot steering tick.
+  return behavior?.dartLessonPoint ? { ...behavior, dartLessonPoint: null } : behavior;
+}
+
 function heavyMotionForEntity(entity) {
   if (!entity || typeof entity !== 'object') return null;
   const hull = SHIP_BY_ID.get(hullIdFromEntity(entity));
@@ -525,7 +546,9 @@ export function createTacticalAISystem({
       seed: seed == null ? (state && state.meta && state.meta.seed) || 1 : seed,
       ports,
       config: runtimeConfig,
-      shapeBehavior: (behavior, entityId) => palletJackDecision(behavior, state, entityId),
+      shapeBehavior: (behavior, entityId) => shapeIntroDartApproach(
+        palletJackDecision(behavior, state, entityId), state, entityId,
+      ),
     });
     bindHullResolver(stack);
     inspection = new AIInspectionEndpoint(stack);

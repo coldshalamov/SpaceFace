@@ -1065,6 +1065,14 @@ function acquisitionDisplayTarget(state, selected) {
     && (selected.occupantGeneration ?? null) === (target.occupantGeneration ?? null) ? target : null;
 }
 
+function dartLessonIsCurrent(state, target) {
+  // The accepted actor supplies the visible position. The matching spawn row owns the lesson.
+  const spawn = state.entities?.get?.(target.id);
+  const until = spawn?.data?.dartLessonUntilTick;
+  return spawn?.alive === true && spawn.occupantGeneration === target.occupantGeneration
+    && Number.isSafeInteger(until) && Number.isSafeInteger(state.tick) && state.tick < until;
+}
+
 /**
  * A ready latch callout is a promise: this press will grab that body. In a Swarm fight the
  * acquisition receipt can outlive the gap it was published in, and a Wasp at the edge of the
@@ -1866,10 +1874,13 @@ export const masslineHud = {
     if (ready && isSwarmGlass(state) && !latchTargetWithinReach(state, player, target)) {
       return this._hideAcquisitionPreview(dom);
     }
-    const readyDetonator = ready && target.alive === true && target.data?.lootTableId === 'detonator_dart'
+    const readyDart = ready && target.alive === true && target.data?.lootTableId === 'detonator_dart'
       && selected.occupantGeneration != null && selected.occupantGeneration === target.occupantGeneration
       && Number.isFinite(receipt.validUntil) && state.simTime <= receipt.validUntil
-      && state.run?.wave === 5 && state.run.phase === 'active' && isSwarmGlass(state);
+      && state.run?.phase === 'active' && isSwarmGlass(state);
+    let dartCaption = '';
+    if (readyDart && state.run.wave === 5) dartCaption = 'Latch Detonator';
+    if (readyDart && state.run.wave === 3 && dartLessonIsCurrent(state, target)) dartCaption = 'Latch';
     const read = resolveMasslineBracketRead(selected.status, selected.reason);
     const seedPreview = target.type === 'massSeed' ? massSeedLatchPreview(target) : null;
     const seedText = masslineSeedPreviewText(seedPreview);
@@ -1879,7 +1890,7 @@ export const masslineHud = {
     const relation = seedPreview ? '' : lineRelationWord(target, playerMass);
     const massText = !seedPreview && ready
       ? (quietTelemetry
-        ? verbChip(state, 'tether', readyDetonator ? 'Latch Detonator' : (relation || 'LATCH'))
+        ? verbChip(state, 'tether', dartCaption || relation || 'LATCH')
         : massPreviewWord(target, playerMass, state))
       : '';
     const text = seedText || massText || bracketReadText(read);
@@ -1888,9 +1899,9 @@ export const masslineHud = {
     const visorLatch = ready && !offscreen && !seedText && massText
       && typeof document !== 'undefined' && document.body?.dataset?.hudSkin === 'orrery'
       && document.documentElement?.dataset?.sfMobileFlight !== '1' && viewportWidth >= 840;
-    resetPreviewStyles(dom, readyDetonator, visorLatch);
+    resetPreviewStyles(dom, !!dartCaption, visorLatch);
     let obstacles = liveObstacles;
-    const padRects = readyDetonator ? hud?.getFloorPadLabelRects?.() : null;
+    const padRects = dartCaption ? hud?.getFloorPadLabelRects?.() : null;
     if (padRects?.length) {
       obstacles = this._dartCaptionObstacles;
       obstacles.length = 0;

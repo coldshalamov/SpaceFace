@@ -129,11 +129,11 @@ export const SWARM_COURSE_CAST = Object.freeze([
     ],
   }, 'Turn so both packs come from one side, then bowl one into the other'),
   recipeRound(3, [W('detonator_dart', 7), W('wasp_swarmer', 3)], {
-    // The dart's first sighting steps out alone on the debut beat; the Wasps are its targets.
+    // Give the Dart the opening sightline. Its two passing targets stay separate.
     groups: [
-      { cast: [{ enemyId: 'detonator_dart', count: 1 }], entrance: { debut: true }, formation: 'solo' },
-      { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gate: 'front', atTick: 0 }, formation: 'river' },
-      { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gate: 'rear', atTick: 12 }, formation: 'river' },
+      { cast: [{ enemyId: 'detonator_dart', count: 1 }], entrance: { debut: true, atTick: 0 }, formation: 'solo' },
+      { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gate: 'front', atTick: 90 }, formation: 'river' },
+      { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gate: 'rear', atTick: 170 }, formation: 'river' },
       { cast: [{ enemyId: 'detonator_dart', count: 3 }], entrance: { gate: 'diagonal_a', atTick: 252 }, formation: 'arc' },
     ],
   }, 'Rope a Dart and throw it back into the Wasps'),

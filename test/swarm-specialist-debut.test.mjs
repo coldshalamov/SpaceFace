@@ -50,7 +50,8 @@ test('every first-sighting wave stages exactly one debut package for its newcome
     const debut = debuts[0];
     assert.equal(debut.enemyId, newcomer.enemyId);
     assert.equal(debut.count, 1, 'the rehearsal is one body — survivable, ignorable once');
-    assert.equal(debut.atTick, SWARM_DEBUT_TICKS, 'the tell lands after the opening burst settles');
+    const authored = SWARM_COURSE_CAST.find((cast) => cast.round === w).packages.find((pkg) => pkg.debut);
+    assert.equal(debut.atTick, authored.atTick ?? SWARM_DEBUT_TICKS, 'the tell honors its authored arrival tick');
     assert.equal(debut.distance, SWARM_DEBUT_DISTANCE, 'it approaches from a readable distance');
   }
 });
@@ -100,12 +101,14 @@ test('the debut seat comes out of the opening burst — the pressure math does n
   }
 });
 
-test('the debut flag rides the schedule so materialization can protect it', () => {
-  const plan = swarmPlan(3); // detonator_dart debut
-  const entries = plan.schedule.filter((e) => e.debut === true);
-  assert.equal(entries.length, 1);
-  assert.equal(entries[0].atTick, SWARM_DEBUT_TICKS);
-  assert.equal(entries[0].enemyId, 'detonator_dart');
+test('Hot Potato opens with the solo Dart before either Wasp river or the later Dart arc', () => {
+  const plan = swarmPlan(3);
+  assert.deepEqual(plan.schedule.map(({ atTick, enemyId, count, debut }) => [atTick, enemyId, count, !!debut]), [
+    [0, 'detonator_dart', 1, true],
+    [90, 'wasp_swarmer', 3, false],
+    [170, 'wasp_swarmer', 3, false],
+    [252, 'detonator_dart', 3, false],
+  ]);
 });
 
 test('non-debut waves never carry a debut package', () => {

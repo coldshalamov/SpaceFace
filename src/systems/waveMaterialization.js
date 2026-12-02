@@ -398,6 +398,10 @@ export function materializeWaveBatch(ctx, request) {
             if (open) pressApproach = approach;
           }
         }
+        if (req.dartLesson === true) {
+          const gateDoor = activeFoundryHall(ctx.state)?.gateDoor;
+          if (gateDoor) open = findSwarmArrival(ctx.state, pos, radius, { ...seatOptions, foundryDoorId: gateDoor.id });
+        }
         open ??= findSwarmArrival(ctx.state, pos, radius, seatOptions);
         // E4: the blocked-arrival search may legally settle closer than the materialisation
         // line (its own floor is hull-clearance, not the screen). A slot that cannot offer a
@@ -412,7 +416,10 @@ export function materializeWaveBatch(ctx, request) {
       spec.data = spec.data || {};
       // Initial pose is spawn-owned. The eight-arm rig and the first locked tell share +X
       // forward, without a runtime transform correction fighting the native helm.
-      if (spec.data.ironKraken) spec.rot = Math.atan2(anchor.z - spec.pos.z, anchor.x - spec.pos.x);
+      if (spec.data.ironKraken || req.dartLesson === true) {
+        spec.rot = Math.atan2(anchor.z - spec.pos.z, anchor.x - spec.pos.x);
+      }
+      if (req.dartLesson === true) spec.data.dartLessonUntilTick = (ctx.state.tick >>> 0) + 4 * 60;
       spec.data.ai = spec.data.ai || {};
       // CW-AI item 6 — a Swarm gate group fights as a flight, not twenty soloists. A lightweight
       // wing id lets the existing auto-squad recipes split the group into four-ship frames.

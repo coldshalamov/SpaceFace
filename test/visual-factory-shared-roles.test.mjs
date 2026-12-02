@@ -142,6 +142,26 @@ test('only the Dart held by the presented Line changes its fuse lamp to cyan', (
   assert.equal(colorOf(body), 0xff5030);
 });
 
+test('the lead Dart fuse breathes through the lesson and stays steady when flashing is reduced', () => {
+  const factory = createVisualFactory();
+  const dart = { id: 23, occupantGeneration: 17, type: 'ship', radius: 8,
+    data: { silhouette: 'detonator_dart', dartLessonUntilTick: 440 } };
+  const body = factory.build(dart);
+  const lamp = body.getObjectByName('Detonator Dart fuse').material;
+  const steady = lamp.emissiveIntensity;
+  body.userData.updateAuthoredMotion(dart, 3.83, {}, { tick: 230 });
+  assert.ok(lamp.emissiveIntensity < steady);
+  body.userData.updateAuthoredMotion(dart, 3.83, { reducedFlash: true }, { tick: 230 });
+  assert.equal(lamp.emissiveIntensity, steady);
+  const tether = { active: true, targetId: dart.id, targetGeneration: dart.occupantGeneration };
+  body.userData.updateAuthoredMotion(dart, 3.83, {}, { tick: 230, player: { tether } });
+  assert.equal(lamp.emissive.getHex(), 0x39d0ff);
+  assert.equal(lamp.emissiveIntensity, steady);
+  body.userData.updateAuthoredMotion(dart, 7.33, {}, { tick: 440 });
+  assert.equal(lamp.emissive.getHex(), 0xff5030);
+  assert.equal(lamp.emissiveIntensity, steady);
+});
+
 test('factory ship and rock materials join an existing shader family', () => {
   const factory = createVisualFactory();
   const ship = factory.build({

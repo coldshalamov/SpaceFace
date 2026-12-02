@@ -97,6 +97,92 @@ function longestGap(ticks, end) {
   return Math.max(gap, end - (last ?? 0));
 }
 
+test('the opening Swarm Dart uses the live pilot bearing and half speed until its exact lesson tick', () => {
+  function dartRequests({ ruleset = 'swarm', marked = true, tumbling = false } = {}) {
+    const pilot = ship(100, 0, 0);
+    pilot.vel.z = 92;
+    const dart = ship(30, 1, 420, combatAI());
+    dart.data.lootTableId = 'detonator_dart';
+    dart.data.ai.combatDoctrineId = 'detonator_run';
+    if (marked) dart.data.dartLessonUntilTick = 4;
+    dart.vel.x = -75;
+    dart.rot = Math.PI;
+    const state = {
+      tick: 0, playerId: pilot.id, player: { heat: 0 },
+      run: { kind: 'survival', ruleset, wave: 3, phase: 'active' },
+      world: { currentSectorId: 'sector_ceres_belt' },
+      entities: new Map([[pilot.id, pilot], [dart.id, dart]]),
+      entityList: [pilot, dart], combat: { trace: { events: [] } },
+    };
+    const requests = new Map();
+    const bearings = [];
+    const tactical = createTacticalAISystem({
+      seed: 47,
+      config: {
+        runtime: { decisionIntervalTicks: 3, memberBatchSize: 3, memberBatchSpreadTicks: 3 },
+        maneuver: { formationRejoinFraction: 4 },
+        trace: { enabled: true, layers: ['maneuver'] },
+      },
+      sensors: {
+        frameFor(entityId, tick) {
+          const observation = frame(state.entities.get(entityId), pilot, tick, true);
+          observation.self.combatDoctrineId = 'detonator_run';
+          observation.self.tumbling = tumbling;
+          return observation;
+        },
+      },
+      roster: {
+        listSquads(tick) {
+          return [{ id: 'dart_lesson', doctrine: 'patrol', faction: 'fixture', tick, members: [{
+            id: dart.id, capabilities: ['drive', 'sensor'], combatDoctrineId: 'detonator_run',
+            team: dart.team, alive: true, pos: dart.pos, playerId: pilot.id, playerTeam: pilot.team,
+            authorityOrigin: pilot.pos, authorityRadius: 5000,
+          }] }];
+        },
+      },
+      maneuver: { request(request) { requests.set(state.tick, request); return true; } },
+      actionPortFactory: () => idleActionPort(),
+    });
+    tactical.init({ state, bus: null, helpers: {} });
+    for (let tick = 0; tick <= 5; tick++) {
+      state.tick = tick;
+      pilot.pos = { x: 0, z: 12 + tick * 3 };
+      bearings.push(Math.atan2(pilot.pos.z - dart.pos.z, pilot.pos.x - dart.pos.x));
+      tactical.update(1 / 60, state);
+    }
+    return { requests, bearings, velocity: dart.vel, trace: tactical.inspect({ entityId: dart.id }).trace };
+  }
+
+  setSimCoreFlags({ aiPhasedThink: true, aiRefreshCadence: true });
+  try {
+    const { requests, bearings, trace } = dartRequests();
+    const { requests: ordinary, trace: ordinaryTrace } = dartRequests({ marked: false });
+    const { requests: otherRuleset } = dartRequests({ ruleset: 'endless' });
+    for (let tick = 0; tick < 4; tick++) {
+      assert.equal(requests.get(tick).targetHeading, bearings[tick]);
+      assert.equal(requests.get(tick).brake, true, '75 WU/s is above the opening speed budget');
+      assert.equal(requests.get(tick).boost, false);
+      assert.notEqual(ordinary.get(tick).targetHeading, bearings[tick]);
+      assert.equal(ordinary.get(tick).brake, false);
+      assert.deepEqual(otherRuleset.get(tick), ordinary.get(tick));
+    }
+    assert.equal(requests.get(4).brake, false, 'the off-slot deadline restores the normal speed budget');
+    assert.notEqual(requests.get(4).targetHeading, bearings[4]);
+    const normalSpeed = ordinaryTrace[0].context.speedBudget;
+    assert.deepEqual(trace.map(({ tick }) => tick), [0, 1, 2, 3, 4]);
+    assert.ok(trace.slice(0, 4).every(({ context }) => Math.abs(context.speedBudget * 2 - normalSpeed) < 2e-6));
+    assert.equal(trace[4].context.speedBudget, normalSpeed);
+
+    const tumbled = dartRequests({ tumbling: true });
+    assert.deepEqual(tumbled.requests.get(1).forceLocal, { forward: 0, right: 0 });
+    assert.equal(tumbled.requests.get(1).brake, false);
+    assert.equal(tumbled.requests.get(1).torqueYaw, 0);
+    assert.deepEqual(tumbled.velocity, { x: -75, z: 0 });
+  } finally {
+    setSimCoreFlags({});
+  }
+});
+
 test('phased think puts every doctrine hull on its own deterministic 3-tick slot', () => {
   const { refreshTicks } = run({ flags: { aiPhasedThink: true, aiRefreshCadence: true } });
   const refreshedPerTick = new Map();

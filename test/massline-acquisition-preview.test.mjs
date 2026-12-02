@@ -7,9 +7,10 @@ import { isAttachable, tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { createBus } from '../src/core/eventBus.js';
 import { flightKeyDownDescriptor } from '../src/systems/input.js';
 import { masslineHud, resolveMasslineBracketRead } from '../src/ui/masslineHud.js';
+import { gamepadGlyphForAction, getPromptDevice, setPromptDevice } from '../src/ui/bindings.js';
 import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { publishMassSeedLatchPreview } from '../src/systems/massSeed.js';
-import { createDomainDiffer, applyDomainPathUpdate } from '../scripts/lib/simReadModel.mjs';
+import { createDomainDiffer, applyDomainPathUpdate, createReadModel, applySpawnInfos } from '../scripts/lib/simReadModel.mjs';
 
 const player = () => ({
   id: 1,
@@ -1317,6 +1318,73 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
     assert.doesNotMatch(words.textContent, /Detonator/);
   } finally {
     hud.destroy(); MASSLINE2_FLAGS.enabled = previousEnabled;
+    if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
+    if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
+  }
+});
+
+test('the Round 3 Dart lesson follows its presented life and resolves the current input glyph', t => {
+  allowConsecutiveSubmittedHudDraws(t);
+  const previousEnabled = MASSLINE2_FLAGS.enabled;
+  const previousDocument = globalThis.document, previousWindow = globalThis.window;
+  const previousDevice = getPromptDevice();
+  const document = fakeDocument();
+  globalThis.document = document;
+  globalThis.window = { innerWidth: 1320, innerHeight: 720 };
+  MASSLINE2_FLAGS.enabled = true;
+  const p = player();
+  const dart = { ...target(20, 'ship', 160, 80, { mass: 20, team: 1,
+    data: { lootTableId: 'detonator_dart' } }), occupantGeneration: 8 };
+  const readModel = createReadModel();
+  readModel.entities.set(p.id, p);
+  const spawn = (generation) => applySpawnInfos(readModel, [{ entityId: dart.id, type: 'ship',
+    x: 168, z: 88, occupantGeneration: generation,
+    data: { lootTableId: 'detonator_dart', dartLessonUntilTick: 900 } }]);
+  spawn(7);
+  const state = { mode: 'flight', tick: 735, simTime: 12.25, playerId: p.id,
+    player: { tether: { active: false } }, run: { kind: 'survival', ruleset: 'swarm', wave: 3, phase: 'active' },
+    entities: readModel.entities, massline2: {}, settings: { controls: { bindings: {} } },
+    render: { combatActors: { active: true, epoch: 1, entities: new Map([[dart.id, dart]]),
+      owns: (id, generation) => id === dart.id && generation === dart.occupantGeneration } },
+    masslineAcquisition: { id: 'lesson-dart', validUntil: 16,
+      selected: { targetId: dart.id, occupantGeneration: dart.occupantGeneration, status: 'ready' } } };
+  const hud = Object.assign({}, masslineHud);
+  const submit = submittedHudDraws(hud, state);
+  try {
+    hud.init({ state, helpers: { worldToScreen: ({ x, z }) => ({ x: x + 150, y: z + 200, onScreen: true }) } });
+    setPromptDevice('kbm');
+    submit();
+    const root = document.getElementById('sf-ml2');
+    const words = findByClass(root, 'ml2-preview');
+    const mark = findByClass(root, 'ml2-preview-mark');
+    assert.equal(words.classList.contains('ml2-ready-detonator'), false, 'an older occupant cannot teach');
+
+    spawn(dart.occupantGeneration);
+    submit();
+    assert.equal(words.textContent, 'RMB / F · Latch');
+    assert.equal(words.attributes['data-target-id'], '20');
+    assert.match(mark.style.transform, /310px,\s*280px/, 'the accepted Dart poses the diamond');
+
+    setPromptDevice('gamepad');
+    submit();
+    assert.ok(gamepadGlyphForAction('tether'));
+    assert.equal(words.textContent, `${gamepadGlyphForAction('tether')} · Latch`);
+    setPromptDevice('touch');
+    submit();
+    assert.equal(words.textContent, 'TAP · Latch');
+
+    state.masslineAcquisition.selected.status = 'blocked';
+    submit();
+    assert.equal(words.classList.contains('ml2-ready-detonator'), false, 'a blocked Dart has no lesson chip');
+    state.masslineAcquisition.selected.status = 'ready';
+    state.tick = 900;
+    state.simTime = 15;
+    submit();
+    assert.equal(words.classList.contains('ml2-ready-detonator'), false, 'the world prompt returns to normal at expiry');
+  } finally {
+    hud.destroy();
+    setPromptDevice(previousDevice);
+    MASSLINE2_FLAGS.enabled = previousEnabled;
     if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
   }

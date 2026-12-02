@@ -1183,6 +1183,8 @@ export const survivalWave = {
       const characterScore = this._swarm && typeof entry.characterScoreId === 'string'
         && entry.characterScoreId;
       // The Umbrella, Again owes a paired screen only on its staged course package.
+      const dartLesson = this._swarm && !this._swarm.circuit && this._wave === 3
+        && entry.debut === true && entry.enemyId === 'detonator_dart' && !!activeFoundryHall(this.state);
       // A deferred tail keeps the same package index, unlike the reinforcement stream.
       const wardenPair = this._swarm && !this._swarm.circuit && this._wave === 26
         && entry.staged === true && entry.enemyId === 'warden_escort'
@@ -1197,6 +1199,7 @@ export const survivalWave = {
         count,
         gateGroup: entry.gateGroup,
         positions: Array.isArray(entry.positions) ? entry.positions : undefined,
+        dartLesson,
         seed,
         wave: this._wave,
         packageIndex: Number.isInteger(entry.packageIndex) ? entry.packageIndex : 0,
