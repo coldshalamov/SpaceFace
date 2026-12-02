@@ -71,6 +71,7 @@ its build-map chunk.
 | 3 | [CX-115](design/program/codex/CX-115-gun-families-decided.md) | B | # CX-115: The gun families, decided. Damage, kick, rhythm, heat, status, look and sound per family (implements CX-011/CX-092) |
 | 3 | [CX-120](design/program/codex/CX-120-enemy-sheets-decided.md) | B/C | # CX-120: Enemy sheets, decided. Size, speed, attacks with exact telegraphs, behaviour and the counter for every kind (implements CX-028) |
 | 3 | [CX-121](design/program/codex/CX-121-interface-states-decided.md) | I | # CX-121: Interface states, decided. Every control's look in every state, plus each show-route screen's primary action (implements CX-055) |
+| 3 | [CX-131](design/program/codex/CX-131-title-scene-decided.md) | H/I | # CX-131: The title scene, decided. Camera, staging, light and the tug loop, in numbers (implements CX-054) |
 | 4 | [CX-016](design/program/codex/CX-016-towable-hazards-totems.md) | B | # CX-016: Towable hazards. Latch an Arc Coil, a gravity totem or a brazier and drag it into the fight |
 | 4 | [CX-017](design/program/codex/CX-017-statuses-as-physics.md) | B | # CX-017: Statuses that matter. Fire spreads, cryo slows mass, shock arcs, and each meets the room |
 | 4 | [CX-022](design/program/codex/CX-022-destination-builds-in-one-run.md) | C/F | # CX-022: Every destination build is reachable in one Swarm run, and feels like its sentence |
@@ -113,6 +114,8 @@ its build-map chunk.
 | 4 | [CX-122](design/program/codex/CX-122-economy-numbers-decided.md) | F | # CX-122: Economy numbers, decided. Prices and pays that make CX-037's curve real (credits; tuned only by CX-103 within ±20%) |
 | 4 | [CX-123](design/program/codex/CX-123-swarm-scrap-economy-decided.md) | C | # CX-123: Swarm's scrap economy, decided. What kills pay, what the Crate and the Forge cost, and how a run ramps (implements CX-023) |
 | 4 | [CX-126](design/program/codex/CX-126-line-trial-courses-decided.md) | B/C | # CX-126: The ten Line Trial courses, decided. Name, place, the line through it, and the technique each teaches (implements CX-107) |
+| 4 | [CX-128](design/program/codex/CX-128-rover-minigame-decided.md) | F | # CX-128: The rover minigame, decided. Two minutes, exact blocks, fuel and depth (implements CX-032) |
+| 4 | [CX-133](design/program/codex/CX-133-map-glyphs-decided.md) | I | # CX-133: Map glyphs, decided. One glyph per thing across the minimap, the chart and the HUD (implements CX-043) |
 | 5 | [CX-025](design/program/codex/CX-025-daily-seed-and-run-card.md) | C | # CX-025: A daily seed, a local best board, and a run card people can share |
 | 5 | [CX-033](design/program/codex/CX-033-asteroid-build-puzzle.md) | F | # CX-033: The asteroid build puzzle. Build inside a rock, where what is next to what decides everything |
 | 5 | [CX-034](design/program/codex/CX-034-drones-and-yard-raids.md) | E/F | # CX-034: Drones carry the money, pirates hunt the drones, and your yard gets raided by named Swarm rounds |
@@ -138,6 +141,8 @@ its build-map chunk.
 | 5 | [CX-119](design/program/codex/CX-119-sound-direction-decided.md) | K | # CX-119: Sound direction, decided. Every family's character and every place's music, so no sound is a guess (implements CX-065/066/067) |
 | 5 | [CX-124](design/program/codex/CX-124-towns-and-residents-decided.md) | E/D | # CX-124: Towns and residents, decided. What each of the 18 towns is, its hazard, its landmark, and one resident with a want (implements CX-031/101) |
 | 5 | [CX-125](design/program/codex/CX-125-campaign-missions-decided.md) | J | # CX-125: The campaign's missions, decided. Every mission in Acts I-V: the objective, the verbs, the failure mutation and the radio lines (implements CX-060 with CX-108's canon) |
+| 5 | [CX-127](design/program/codex/CX-127-asteroid-works-view-decided.md) | F/I | # CX-127: The asteroid works view, decided. How the build puzzle looks and is controlled (implements CX-033's UI) |
+| 5 | [CX-134](design/program/codex/CX-134-faction-palettes-decided.md) | H/J | # CX-134: Faction palettes and markings, decided. Exact colours and one marking each (implements CX-063) |
 | 6 | [CX-062](design/program/codex/CX-062-the-war-front.md) | G | # CX-062: The war is a front line on the map that moves because of what players do |
 | 6 | [CX-075](design/program/codex/CX-075-the-signature-minute.md) | L | # CX-075: The signature minute. One minute of play that is only possible in SpaceFace, captured and shareable |
 | 6 | [CX-079](design/program/codex/CX-079-clips-and-photo-mode.md) | L/I | # CX-079: Clips and a photo mode. The moments players want to share, captured without a hitch |
