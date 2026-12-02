@@ -221,3 +221,10 @@ The voice: **deadpan ledger, loud physics.** The world talks like paperwork, and
 
 ## CX-164: your yard's channel (radio)
 `Yard's quiet. Drones running.` · `Storage near full.` · `Welcome home.` (on docking after 1+ in-game day away)
+
+## CX-166: Kiln's wagers (the wager lines themselves are in CX-166's table)
+| Event | Line |
+|---|---|
+| Accept chip | `{key} · Accept` |
+| Wager won (Kiln) | `Wager won. The house is annoyed.` |
+| Wager lost (Kiln) | `Wager lost. The house thanks you.` |
