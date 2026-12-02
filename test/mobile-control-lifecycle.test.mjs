@@ -381,6 +381,46 @@ test('rotating the phone lets go of the stick and the pinned wheel; a small resi
   } finally { w.dispose(); }
 });
 
+test('the portrait card fences flight, and returning to landscape needs fresh touches', () => {
+  const w = mount({ width: 844, height: 390, visibleHeight: 390 });
+  try {
+    w.doc.documentElement.dataset.sfMobile = '1';
+    w.view.render();
+    const portrait = w.q('.mf-portrait');
+    w.finger.down(1, 120, 300);
+    w.finger.down(2, 720, 300);
+    assert.ok(w.model.stick && w.model.held('fire'));
+    w.win.visualViewport.resize(356);
+    assert.ok(w.model.stick && w.model.held('fire'), 'landscape browser chrome keeps both contacts');
+
+    w.win.innerWidth = 390;
+    w.win.innerHeight = 844;
+    w.win.visualViewport.height = 844;
+    w.fire('resize');
+    assert.equal(w.model.pointers.size, 0);
+    assert.ok(w.calls.reset.includes(null));
+    w.flush();
+    assert.equal(w.doc.documentElement.dataset.sfMobileFlight, '0');
+    assert.equal(w.q('.mf-flight').hidden, true);
+    const onCard = w.finger.down(3, 300, 400, portrait);
+    assert.equal(onCard.defaultPrevented, true);
+    assert.equal(w.model.pointers.size, 0);
+    assert.equal(w.model.held('fire'), false);
+    assert.equal(w.canvas.captured.size + w.q('.mf-gun').captured.size, 0);
+
+    w.win.innerWidth = 844;
+    w.win.innerHeight = 390;
+    w.win.visualViewport.height = 390;
+    w.fire('resize');
+    w.flush();
+    assert.equal(w.doc.documentElement.dataset.sfMobileFlight, '1');
+    w.finger.move(2, 720, 280);
+    assert.equal(w.model.held('fire'), false);
+    w.finger.down(4, 720, 280);
+    assert.equal(w.model.held('fire'), true);
+  } finally { w.dispose(); }
+});
+
 test('the iPhone browser bar relays out a pinned wheel without losing the other thumb', () => {
   const w = mount({ visibleHeight: 724 });
   try {

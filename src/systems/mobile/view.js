@@ -134,6 +134,8 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
   const listen = (el, event, fn, opts) => { el.addEventListener(event, fn, opts); cleanup.push(() => el.removeEventListener(event, fn, opts)); };
   const clock = () => win.performance?.now?.() ?? 0;
   const size = () => ({ w: win.innerWidth, h: Math.min(win.innerHeight, win.visualViewport?.scale === 1 ? win.visualViewport.height : win.innerHeight) });
+  const portraitCovered = () => win.innerHeight >= win.innerWidth
+    && doc.documentElement.dataset.sfMobile === '1' && doc.documentElement.dataset.sfPhone === '1';
   const eat = e => { if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); };
   const haptic = () => { if (config().haptics === true) win.navigator?.vibrate?.(12); };
   const schedule = () => { if (!raf && !destroyed) raf = win.requestAnimationFrame(() => { raf = 0; render(); }); };
@@ -158,6 +160,12 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     model.reset(); reset(); releaseCaptures(); pinned = false; selected = -1; pinchZoom = null;
     wheel.close(); markWheel(false); edge.setAttribute('aria-expanded', 'false');
     stickUI.release({ immediate: true }); schedule();
+  }
+  function blockPortraitTouch(event) {
+    if (!portraitCovered()) return false;
+    eat(event);
+    if (model.pointers.size) cancelAll();
+    return true;
   }
   function closeWheel() { pinned = false; selected = -1; model.wheel = null; wheel.close(); markWheel(false); edge.setAttribute('aria-expanded', 'false'); schedule(); }
   let captionTimer = 0;
@@ -339,6 +347,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
   function pointerDown(e) {
     if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
     if (!canFly(state, doc) || guide.open) return;
+    if (blockPortraitTouch(e)) return;
     const target = e.target;
     // "More" is a panel door, never a flight contact.
     if (target.closest?.('.mf-edge')) { eat(e); openWheel(); teach('powers'); return; }
@@ -372,6 +381,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
   }
   function pointerMove(e) {
     const p = model.pointers.get(e.pointerId); if (!p) return;
+    if (blockPortraitTouch(e)) return;
     eat(e);
     for (const sample of (e.getCoalescedEvents?.() || [])) model.move(e.pointerId, sample.clientX, sample.clientY, sample.timeStamp);
     model.move(e.pointerId, e.clientX, e.clientY, e.timeStamp);
@@ -397,6 +407,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
   }
   function pointerEnd(e, cancelled = false) {
     const p = model.pointers.get(e.pointerId); if (!p) return;
+    if (blockPortraitTouch(e)) return;
     eat(e);
     // The final pointerup can carry movement that never received a pointermove.
     model.move(e.pointerId, e.clientX, e.clientY, e.timeStamp);
@@ -427,13 +438,16 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
   listen(win, 'blur', cancelAll); listen(win, 'pagehide', cancelAll);
   listen(doc, 'visibilitychange', () => { if (doc.hidden) cancelAll(); schedule(); });
   let viewportSize = size();
+  let wasPortrait = portraitCovered();
   const resize = () => {
     const next = size();
     const rotated = Math.abs(next.w - viewportSize.w) > 48;
     viewportSize = next;
     applyConfig();
-    if (rotated) cancelAll();
+    const portrait = portraitCovered();
+    if (rotated || (portrait && !wasPortrait)) cancelAll();
     else { if (!wheel.root.hidden && !pinned) closeWheel(); schedule(); }
+    wasPortrait = portrait;
   };
   listen(win, 'resize', resize);
   if (win.visualViewport) listen(win.visualViewport, 'resize', resize);
@@ -521,12 +535,13 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
   function render(frame = null) {
     if (frame) lastFrame = frame;
     const f = lastFrame;
-    const permitted = canFly(state, doc) && !guide.open;
+    const portrait = portraitCovered();
+    const permitted = !portrait && canFly(state, doc) && !guide.open;
     const identity = `${state.mode}:${state.playerId}`;
     const player = state.entities?.get?.(state.playerId);
     if ((visible && !permitted) || (lastMode && identity !== lastMode) || (Number.isFinite(state.tick) && state.tick < lastTick)) cancelAll();
     lastMode = identity; lastTick = state.tick ?? lastTick; visible = permitted;
-    flight.hidden = !visible; guideButton.hidden = visible || guide.open || !guideWanted();
+    flight.hidden = !visible; guideButton.hidden = portrait || visible || guide.open || !guideWanted();
     doc.documentElement.dataset.sfMobileFlight = visible ? '1' : '0';
     if (!visible) return;
     seedPhoneDefault();
