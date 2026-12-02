@@ -211,3 +211,10 @@ The voice: **deadpan ledger, loud physics.** The world talks like paperwork, and
 |---|---|
 | A pod delivered to a lawful station | `{pilot} · rescued` |
 | A pod delivered to a Red Wake port | `{pilot} · sold` |
+
+## CX-161 / CX-163: weather kills and loose champions
+| Event | Line |
+|---|---|
+| A kill by an ion storm | `{target} · lost to the storm` |
+| A kill by a rock stream | `{target} · lost to the stream` |
+| Kiln announces a loose champion (radio) | `One of my lots got loose. Bring it back in pieces.` |

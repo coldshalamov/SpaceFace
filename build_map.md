@@ -171,6 +171,8 @@ its build-map chunk.
 | 6 | [CX-079](design/program/codex/CX-079-clips-and-photo-mode.md) | L/I | # CX-079: Clips and a photo mode. The moments players want to share, captured without a hitch |
 | 6 | [CX-100](design/program/codex/CX-100-the-stage-one-acceptance.md) | M (the capstone) | # CX-100: Stage one's acceptance. "No lapse in quality that anyone would notice", checked all at once |
 | 6 | [CX-102](design/program/codex/CX-102-store-ready-desktop-build.md) | M | # CX-102: A store-ready desktop build. Packaged, signed-ready, controller-native, with nothing a store would reject |
+| 6 | [CX-161](design/program/codex/CX-161-space-weather.md) | E | # CX-161: Space weather. Four roaming physical events that reroute your day, announced, calm until you fly into them |
+| 6 | [CX-163](design/program/codex/CX-163-pit-champions-loose-in-the-reach.md) | C/E | # CX-163: Pit champions loose in the Reach. The bosses you met in Swarm escape into Adventure as bounties (a seam between the doors) |
 | 7 | [CX-076](design/program/codex/CX-076-the-weight-expansion.md) | N | # CX-076: THE WEIGHT. The expansion bible's heaviest ideas, after stage one's gate |
 | 7 | [CX-077](design/program/codex/CX-077-alien-ecology.md) | O | # CX-077: The alien ecology. Living things in the deep that obey the same physics and change how you fight |
 
