@@ -35,6 +35,7 @@
 import { createRewardDeathLedger, runOwnsReward } from '../combat/rewardEligibility.js';
 import { validateRunStateForTick } from '../core/runState.js';
 import { styleCauseFromKill } from './survivalStyle.js';
+import { STRUCTURAL_FX_CUE_KIND } from '../presentation/cueArbitration.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { WAVE_CLEARED_SEAM } from './survivalRun.js';
 import { swarmBossFor, swarmNewcomerFor, SWARM_BOSS_ROTATION } from '../data/swarmMode.js';
@@ -568,6 +569,13 @@ export const swarmJuice = {
     const st = this.state;
     const run = liveSwarmRun(st);
     if (!run || !payload || run.arenaId !== 'cryo_drift') return;
+    if (payload.cue === 'thermal_shock') {
+      // The admitted reaction owns both its body-local burst and positioned sound.
+      this._emit('presentation:vfxCue', { id: 'cryo.thermal_shock', kind: STRUCTURAL_FX_CUE_KIND,
+        family: 'reaction', targetId: payload.entityId, position: payload.position,
+        radius: payload.radius, direction: payload.direction });
+      return;
+    }
     const words = SWARM_CRYO_CUES[payload.role];
     const text = words && words[payload.cue];
     if (text) this._emit('swarm:announce', { kind: 'cryo', text, count: 1 });

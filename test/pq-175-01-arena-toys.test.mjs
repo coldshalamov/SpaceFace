@@ -28,6 +28,7 @@ import {
   listArenaToys,
   validateArenaToys,
 } from '../src/data/arenaModuleLibrary.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { CINDER_ARENA_ID } from '../src/systems/cinderSluiceArena.js';
 import { CRYO_ARENA_ID } from '../src/systems/cryoDriftArena.js';
 import { LAGRANGE_ARENA_ID } from '../src/systems/lagrangeCrucible.js';
@@ -169,11 +170,16 @@ function boot(arenaId, wave = 1, seed = SEED, ruleset = 'scored') {
   return { system, state, bus, emitted, fakeFields, plan, expected, toys, spawn, tick };
 }
 
-test('seed 17501: every live arena installs at least three usable toys, all five verbs present', () => {
+test('seed 17501: each arena installs its valid toys within the two-slot field budget', () => {
   const kinds = new Set();
   for (const arenaId of ARENAS) {
     const h = boot(arenaId);
-    assert.ok(h.toys.length >= ARENA_TOY_MIN, `${arenaId} toys ${h.toys.length}`);
+    if (arenaId === CRYO_ARENA_ID) {
+      assert.deepEqual(h.toys.map(toy => toy.propRole), ['coolant', 'heat']);
+      assert.ok(h.toys.every(toy => toy.kind === 'prop' && toy.dynamic && toy.throwable));
+    } else {
+      assert.ok(h.toys.length >= ARENA_TOY_MIN, `${arenaId} toys ${h.toys.length}`);
+    }
     const check = validateArenaToys(h.toys);
     assert.equal(check.ok, true, `${arenaId} ${JSON.stringify(check.issues)}`);
     assert.ok(h.fakeFields.live.size <= 2, `${arenaId} field slots ${h.fakeFields.live.size}`);
@@ -188,12 +194,12 @@ test('seed 17501: every live arena installs at least three usable toys, all five
   // fixtures the Massline can drag, anchored pockets that ride their bodies.
   assert.deepEqual(
     Array.from(kinds).sort(),
-    ['crusher', 'current', 'plate', 'prop', 'relay', 'shutter'],
+    ['crusher', 'current', 'prop', 'relay', 'shutter'],
   );
 });
 
 test('shutter: the installed bar cuts a crossing shot and lets a parallel shot pass', () => {
-  for (const arenaId of ARENAS) {
+  for (const arenaId of [LAGRANGE_ARENA_ID, CINDER_ARENA_ID, STORM_ARENA_ID]) {
     const h = boot(arenaId);
     const shutter = h.toys.find((toy) => toy.kind === 'shutter');
     assert.ok(shutter, `${arenaId} shutter`);
@@ -232,9 +238,9 @@ test('shutter: the installed bar cuts a crossing shot and lets a parallel shot p
 });
 
 test('plate: bank acceptance is the kernel receipt path — no_spec for plain shots, geometry only for eligible ones', () => {
-  const h = boot(CRYO_ARENA_ID);
+  const h = boot(FOUNDRY_ARENA_ID);
   const plates = h.toys.filter((toy) => toy.kind === 'plate');
-  assert.ok(plates.length >= 1, 'cryo plate');
+  assert.ok(plates.length >= 1, 'Foundry plate');
   const plate = plates[0];
   const n = norm(plate.normal);
   const pos = add(plate.pos, scale(n, 30));

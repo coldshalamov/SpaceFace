@@ -2,11 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { getCombatKernel } from '../src/combat/kernel.js';
+import { CRYO_LOCK_STATUS_ID, helmControlScaleFromCombat } from '../src/combat/cryoLock.js';
+import { BURNING_STATUS_ID } from '../src/combat/thermalShock.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { createRunState } from '../src/core/runState.js';
+import { admitStructuralFxCue } from '../src/presentation/cueArbitration.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
-import { CRYO_ARENA_ID } from '../src/systems/cryoDriftArena.js';
+import { CRYO_ARENA_ID, cryoZoneAt } from '../src/systems/cryoDriftArena.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { swarmJuice } from '../src/systems/swarmJuice.js';
 
@@ -105,6 +109,70 @@ test('heat reports its own pocket and the installed room resets the ledger', () 
     survivalArena._syncCryoProps(h.state);
     assert.equal(cues.length, 2);
   } finally { h.destroy(); }
+});
+
+test('a frozen hull shocks in plain heat once per visit and warm shelter clears the room’s lock', () => {
+  const h = boot();
+  const juice = Object.create(swarmJuice);
+  juice.init({ state: h.state, bus: h.bus });
+  try {
+    const effects = [];
+    h.bus.on('presentation:vfxCue', cue => effects.push(cue));
+    const room = survivalArena._cryoRoom;
+    const point = (x, z) => ({ x: room.at.x + x, z: room.at.z + z });
+    const hot = point(690, 380);
+    const cold = point(-680, 0);
+    const warm = point(-820, 520);
+    assert.deepEqual([hot, cold, warm].map(pos => cryoZoneAt(room, pos)), ['hot', 'cold', 'insulated']);
+    const ship = h.ctx.helpers.spawnEntity({ type: 'ship', team: 2, pos: cold, vel: { x: 0, z: 0 },
+      mass: 2, radius: 12, hull: 100, hullMax: 100, shield: 0,
+      physicsBody: { schemaVersion: 1, radius: 12, mass: 2, inertiaY: 1, dynamic: true, revision: 0 } });
+    const step = () => {
+      h.state.tick++;
+      h.state.simTime += 1 / 60;
+      h.kernel.prePhysics(1 / 60);
+      survivalArena._tickCryo(h.state);
+    };
+    const enter = pos => { ship.pos = { ...pos }; step(); };
+    const takeShock = () => {
+      const impulses = consumePhysicsCommand(ship)?.impulses;
+      assert.equal(impulses?.length, 1);
+      assert.ok(Math.abs(Math.hypot(impulses[0].x, impulses[0].z) - 160) < 1e-8);
+      assert.equal(effects.length, 1);
+      const cue = effects.shift();
+      const admitted = admitStructuralFxCue('presentation:vfxCue', cue, h.state);
+      assert.equal(cue.targetId, ship.id);
+      assert.deepEqual(cue.position, hot);
+      assert.equal(admitted?.family, 'reaction');
+      assert.equal(admitted?.audioCue, 'combat.causal.reaction');
+    };
+
+    step(); step();
+    const runtime = h.state.combat.entities[ship.id];
+    assert.equal(helmControlScaleFromCombat(h.state, ship.id), 0.35);
+    assert.equal(runtime.statuses[BURNING_STATUS_ID], undefined);
+    enter(hot);
+    takeShock();
+    assert.equal(runtime.statuses[CRYO_LOCK_STATUS_ID], undefined);
+    h.kernel.statuses.schedule(ship, runtime, { id: CRYO_LOCK_STATUS_ID, stacks: 1 }, { attackerId: 'external' });
+    step();
+    assert.ok(runtime.statuses[CRYO_LOCK_STATUS_ID]);
+    assert.equal(consumePhysicsCommand(ship), null);
+    assert.deepEqual(effects, []);
+    enter(cold);
+    enter(hot);
+    takeShock();
+
+    enter(cold); step();
+    assert.equal(runtime.statuses[CRYO_LOCK_STATUS_ID]?.attackerId, CRYO_ARENA_ID);
+    enter(warm);
+    assert.equal(runtime.statuses[CRYO_LOCK_STATUS_ID], undefined);
+    step();
+    assert.equal(helmControlScaleFromCombat(h.state, ship.id), 1);
+    h.kernel.statuses.schedule(ship, runtime, { id: CRYO_LOCK_STATUS_ID, stacks: 1 }, { attackerId: 'external' });
+    step();
+    assert.equal(runtime.statuses[CRYO_LOCK_STATUS_ID]?.attackerId, 'external');
+  } finally { juice.destroy(); h.destroy(); }
 });
 
 test('the room\'s weather receipts reach the announcer as COLD FRONT and FRONT PASSED', () => {

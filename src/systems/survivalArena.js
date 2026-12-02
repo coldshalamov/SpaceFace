@@ -2049,8 +2049,20 @@ export const survivalArena = {
     for (let i = 0; i < bodies.length; i++) {
       const entity = bodies[i];
       const zone = cryoZoneAt(room, entity.pos);
+      const wantsHot = zone === 'hot' || zone === 'shock';
+      if (!wantsHot) this._cryoShocked?.delete(entity.id);
       if (zone === 'outside' || zone === 'insulated') {
-        if (this._cryoShocked) this._cryoShocked.delete(entity.id);
+        if (zone === 'insulated') {
+          const runtime = state.combat?.entities?.[entity.id];
+          const active = runtime?.statuses?.[CRYO_LOCK_STATUS_ID];
+          const pending = runtime?.pendingStatuses;
+          const fromRoom = active?.attackerId === CRYO_ARENA_ID || (!active && pending?.some(status =>
+            status?.id === CRYO_LOCK_STATUS_ID && status.attackerId === CRYO_ARENA_ID));
+          // Warm islands restore room-chilled grip. External Cryo Locks keep their owner.
+          if (fromRoom && !pending?.some(status => status?.id === CRYO_LOCK_STATUS_ID && status.attackerId !== CRYO_ARENA_ID)) {
+            kernel.statuses.clear(entity, runtime, CRYO_LOCK_STATUS_ID, 'cryo_insulated');
+          }
+        }
         continue;
       }
       // A resolved shock consumes its source statuses once for this stay in the overlap.
@@ -2065,7 +2077,6 @@ export const survivalArena = {
       const hasPending = (id) => Array.isArray(runtime.pendingStatuses)
         && runtime.pendingStatuses.some((status) => status && status.id === id);
       const wantsCold = zone === 'cold' || zone === 'shock';
-      const wantsHot = zone === 'hot' || zone === 'shock';
       if (wantsCold && !hasPending(CRYO_LOCK_STATUS_ID)
         && (!cryo || cryo.expiresTick <= tick + CRYO_LOCK_REFRESH_LEAD_TICKS)) {
         kernel.statuses.schedule(entity, runtime, {
@@ -2096,14 +2107,11 @@ export const survivalArena = {
       const result = applyCryoDrift({ ...bodySnapshot(entity), statuses: statusIds }, room, { lineage });
       const hasCanonicalCryo = !!(cryo && cryo.expiresTick > tick);
       const hasCanonicalBurning = !!(burning && burning.expiresTick > tick);
-      // D4: cryo extinguishes burning on contact, so a body standing in the hot/cold overlap no
-      // longer carries both statuses at once. The overlap itself is the hot side of the authored
-      // reaction: the room's own two pockets still meet once, and the kill is the shock receipt,
-      // never a burn stack the fire rule has already put out. A thermally immune hull never
-      // counts the heat pocket, exactly as it refuses the burn itself.
+      // D4 extinguishes active Burning under Cryo Lock. The room's plume and portable heat
+      // supply the hot side of the reaction directly while the canonical Cryo Lock is active.
       const heatAcceptsBurn = !(Array.isArray(runtime.immunityTags)
         && runtime.immunityTags.includes('thermal_immune'));
-      const hotSidePresent = hasCanonicalBurning || (zone === 'shock' && heatAcceptsBurn);
+      const hotSidePresent = heatAcceptsBurn && (hasCanonicalBurning || wantsHot);
       if (alreadyShockedThisExposure || !hasCanonicalCryo || !hotSidePresent
         || !result.shock || !result.shock.ok) continue;
 
@@ -2116,13 +2124,11 @@ export const survivalArena = {
       const bodySpec = resolvePhysicsBodySpec(entity);
       const mass = bodySpec && Number.isFinite(bodySpec.mass) ? bodySpec.mass : 1;
       const impulse = result.shock.impulse;
-      if (impulse) {
-        queuePhysicsImpulse(entity, { x: impulse.x * mass, y: 0, z: impulse.z * mass }, {
-          tick,
-          kind: 'cryo_thermal_shock',
-          actorId: CRYO_ARENA_ID,
-        });
-      }
+      const shoved = impulse && queuePhysicsImpulse(entity, { x: impulse.x * mass, y: 0, z: impulse.z * mass }, {
+        tick,
+        kind: 'cryo_thermal_shock',
+        actorId: CRYO_ARENA_ID,
+      });
       const subsystemPulse = result.shock.subsystemPulse;
       if (subsystemPulse) {
         kernel.pulseSubsystem(entity.id, subsystemPulse.id, subsystemPulse.pulse, {
@@ -2130,6 +2136,10 @@ export const survivalArena = {
         });
       }
       if (this._cryoShocked) this._cryoShocked.add(entity.id);
+      if (shoved) {
+        this._emit('swarm:cryoWeather', { cue: 'thermal_shock', wave: this._wave, entityId: entity.id,
+          position: { x: entity.pos.x, z: entity.pos.z }, radius: entity.radius, direction: impulse });
+      }
     }
   },
 
