@@ -56,6 +56,7 @@ const SWARM_FRONT_CSS = `
 ${PV}.sf-crucible-door.sf-crucible-door.sf-crucible-door[data-door-view="play"][data-door-view] > :not(.sf-play):not(.sf-play) { display:none !important; }
 ${PV}:not([data-door-view="play"]) > .sf-play { display:none !important; }
 ${PF} { position:absolute; inset:0; z-index:3; display:block; overflow:hidden; margin:0;
+  --sf-play-panel-width:min(664px, 48vw);
   background:#0c0c0d; color:#f4f5f7;
   font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif); text-transform:none; letter-spacing:0;
   font-synthesis:none; font-variant-numeric:tabular-nums; }
@@ -70,7 +71,7 @@ ${PF} .sf-play__img.is-on { opacity:1; animation:sf-play-drift 30s ease-in-out i
    box stuck to the Play key.) */
 ${PF} .sf-play__shade { display:none; }
 ${PF} .sf-play__panel { position:absolute; left:0; top:0; bottom:0; transform:none; box-sizing:border-box;
-  width:min(664px, 100%); padding:40px 32px 40px clamp(24px, 5vw, 72px);
+  width:var(--sf-play-panel-width); padding:40px 32px 40px clamp(24px, 5vw, 72px);
   display:flex; flex-direction:column; justify-content:center; overflow:auto; overscroll-behavior:contain;
   background:var(--dp-fin-sheen), #0c0c0d; border-right:1px solid rgb(255 255 255 / .1);
   box-shadow:1px 0 0 var(--dp-fin-edge), 12px 0 36px rgb(0 0 0 / .45); scrollbar-width:thin; }
@@ -159,7 +160,7 @@ ${PF} .sf-play__key--quiet { background:rgb(0 0 0 / .35); color:#c9cbcf; box-sha
    ring owns the left of the art (the Foundry stays readable behind it); the sheet is one dark plate
    on the right, at the same 12px floor as the picks. The stage itself is pointer-transparent so the
    picture stays whole; only the names and the sheet take the pointer. */
-${PF} .sf-play-ship { position:absolute; left:calc(min(664px, 100%) + 24px); right:24px; top:26px; bottom:70px;
+${PF} .sf-play-ship { position:absolute; left:calc(var(--sf-play-panel-width) + 24px); right:24px; top:26px; bottom:70px;
   z-index:2; display:grid; grid-template-columns:minmax(0, 1fr) minmax(260px, 306px);
   grid-template-rows:auto minmax(0, 1fr); grid-template-areas:"head head" "yard sheet";
   gap:8px 24px; align-items:center; pointer-events:none; }
@@ -236,9 +237,9 @@ ${PF} .sf-play-ship.is-inline .orr-yard > svg.orr-svg,
 ${PF} .sf-play-ship.is-inline .orr-yard__back { display:none !important; }
 ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; visibility:hidden; }
 @media (max-width:1440px) and (min-width:641px) {
-  ${PF} .sf-play-ship { left:calc(min(664px, 100%) + 14px); right:14px; gap:8px 14px;
-    grid-template-columns:minmax(0, 1fr) minmax(230px, 252px); }
-  ${PF} .sf-play-ship__hero { left:18%; width:64%; }
+  ${PF} .sf-play-ship { left:calc(var(--sf-play-panel-width) + 14px); right:14px; gap:8px 14px;
+    grid-template-columns:minmax(0, 1fr) clamp(170px, 21.5vw, 252px); }
+  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__hero { left:11%; width:78%; }
   ${PF} .sf-play-ship__sheet { padding:12px 12px 10px; }
 }
 @media (max-height:700px) {
@@ -248,6 +249,7 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
   ${PF} .sf-play-ship .k-word { font-size:15px; }
 }
 @media (max-width:640px) {
+  ${PF} { --sf-play-panel-width:100%; }
   ${PF} .sf-play__panel { justify-content:flex-start !important; }
 }
 /* short windows (1366x650): the same stack, a little tighter */
