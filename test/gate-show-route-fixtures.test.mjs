@@ -4,7 +4,6 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  createAdventureObservation,
   createSwarmObservation,
   evaluateAdventureBotResult,
   evaluateSwarmBotResult,
@@ -31,25 +30,17 @@ function emptySpawnSwarmFixture() {
 }
 
 function passingAdventureFixture() {
-  const metrics = { endReason: 'first-hour-payout' };
-  const obs = createAdventureObservation();
-  obs.milestones.initialUndock = 0;
-  obs.milestones.beacon = 42;
-  obs.milestones.heliosDock = 120;
-  obs.milestones.jobAccepted = 180;
-  obs.milestones.jobUndock = 210;
-  obs.milestones.ambushCleared = 330;
-  obs.milestones.payout = 460;
-  return { metrics, obs };
+  return {
+    endReason: 'first-hour-payout',
+    adventureMilestones: {
+      initialUndock: 0, beacon: 42, heliosDock: 120, jobAccepted: 180,
+      jobUndock: 210, ambushCleared: 330, payout: 460,
+    },
+  };
 }
 
 function brokenDockAdventureFixture() {
-  const metrics = { endReason: 'objective-timeout-heliosDock' };
-  const obs = createAdventureObservation();
-  obs.milestones.initialUndock = 0;
-  obs.milestones.beacon = 35;
-  obs.dockEvents = [];
-  return { metrics, obs };
+  return { endReason: 'objective-timeout-heliosDock', adventureMilestones: { initialUndock: 0, beacon: 35 } };
 }
 
 function tmpGateDir(label) {
@@ -66,7 +57,7 @@ function swarmResult(fixture) {
 }
 
 function adventureResult(fixture) {
-  const judged = evaluateAdventureBotResult(fixture.metrics, fixture.obs);
+  const judged = evaluateAdventureBotResult(fixture);
   return { ok: judged.ok, detail: judged.detail, log: JSON.stringify(fixture, null, 2) };
 }
 

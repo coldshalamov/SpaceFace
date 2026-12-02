@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   createSwarmObservation,
-  createAdventureObservation,
+  adventureCompletion,
   evaluateAdventureBotResult,
+  evaluateLeanBootReport,
   evaluateSimReplayOutput,
   evaluateSwarmBotResult,
   evaluateUiBenchReport,
@@ -43,25 +44,17 @@ export function emptySpawnSwarmFixture() {
 }
 
 export function passingAdventureFixture() {
-  const metrics = { endReason: 'first-hour-payout' };
-  const obs = createAdventureObservation();
-  obs.milestones.initialUndock = 0;
-  obs.milestones.beacon = 42;
-  obs.milestones.heliosDock = 120;
-  obs.milestones.jobAccepted = 180;
-  obs.milestones.jobUndock = 210;
-  obs.milestones.ambushCleared = 330;
-  obs.milestones.payout = 460;
-  return { metrics, obs };
+  return {
+    endReason: 'first-hour-payout',
+    adventureMilestones: {
+      initialUndock: 0, beacon: 42, heliosDock: 120, jobAccepted: 180,
+      jobUndock: 210, ambushCleared: 330, payout: 460,
+    },
+  };
 }
 
 export function brokenDockAdventureFixture() {
-  const metrics = { endReason: 'objective-timeout-heliosDock' };
-  const obs = createAdventureObservation();
-  obs.milestones.initialUndock = 0;
-  obs.milestones.beacon = 35;
-  obs.dockEvents = [];
-  return { metrics, obs };
+  return { endReason: 'objective-timeout-heliosDock', adventureMilestones: { initialUndock: 0, beacon: 35 } };
 }
 
 test('package exposes the one-command show gate and the shot list names the required screens', () => {
@@ -79,6 +72,19 @@ test('arguments default to the full gate and honor the no-boot measurement mode'
   assert.throws(() => parseGateArgs(['--bogus']), /unknown gate option/);
 });
 
+test('a lean build must prove its own title, Swarm, Again and Adventure routes', () => {
+  const webRoot = 'build/show-x';
+  const results = ['TITLE', 'NO_DEV_HOOKS', 'SWARM_FLIGHT', 'SWARM_THRUST', 'SWARM_AGAIN_FLIGHT',
+    'SWARM_AGAIN_THRUST', 'ADVENTURE_FLIGHT', 'ADVENTURE_THRUST', 'NO_CONSOLE_ERRORS']
+    .map(name => ({ name, pass: true }));
+  const report = { ok: true, webRoot, sourceRoot: false, results };
+  assert.equal(evaluateLeanBootReport(report, webRoot).ok, true);
+  assert.equal(evaluateLeanBootReport(report, 'build/show-y').ok, false);
+  assert.equal(evaluateLeanBootReport({ ...report, sourceRoot: true }, webRoot).ok, false);
+  assert.match(evaluateLeanBootReport({ ...report, results: results.filter(row => row.name !== 'SWARM_AGAIN_THRUST') }, webRoot).detail,
+    /missing SWARM_AGAIN_THRUST/);
+});
+
 test('sim replay evaluation requires the exact 47-A hash', () => {
   const hash = 'a'.repeat(64);
   assert.equal(evaluateSimReplayOutput(JSON.stringify({ sha256: hash, ok: true }), hash).ok, true);
@@ -90,9 +96,9 @@ test('sim replay evaluation requires the exact 47-A hash', () => {
 
 test('real boot evaluation requires all 23 playable cells', async () => {
   const { evaluateRealBootOutput } = await import('../scripts/gate-show-route.mjs');
-  assert.equal(evaluateRealBootOutput('Game is playable — 23/23 checks passed (web root: live).').ok, true);
-  assert.equal(evaluateRealBootOutput('Game is playable — 22/22 checks passed.').ok, false);
-  assert.equal(evaluateRealBootOutput('GAME IS BROKEN — 1/23 checks failed').ok, false);
+  assert.equal(evaluateRealBootOutput('Game is playable â€” 23/23 checks passed (web root: live).').ok, true);
+  assert.equal(evaluateRealBootOutput('Game is playable â€” 22/22 checks passed.').ok, false);
+  assert.equal(evaluateRealBootOutput('GAME IS BROKEN â€” 1/23 checks failed').ok, false);
 });
 
 test('Swarm fixture evaluation passes a clean five-round run', () => {
@@ -146,25 +152,34 @@ test('Swarm observation treats an authored capital telegraph as boss engagement'
 });
 
 test('Adventure fixture evaluation passes an ordered first-hour route', () => {
-  const { metrics, obs } = passingAdventureFixture();
-  const judged = evaluateAdventureBotResult(metrics, obs);
+  const judged = evaluateAdventureBotResult(passingAdventureFixture());
   assert.equal(judged.ok, true, judged.failures.join('\n'));
 });
 
 test('Adventure fixture evaluation catches a dock that never becomes available', () => {
-  const { metrics, obs } = brokenDockAdventureFixture();
-  const judged = evaluateAdventureBotResult(metrics, obs);
+  const judged = evaluateAdventureBotResult(brokenDockAdventureFixture());
   assert.equal(judged.ok, false);
   assert.match(judged.failures[0], /Helios dock did not occur/);
 });
 
 test('Adventure fixture evaluation enforces the 180 second objective spacing', () => {
-  const { metrics, obs } = passingAdventureFixture();
-  obs.milestones.ambushCleared = obs.milestones.jobUndock + 181;
-  obs.milestones.payout = obs.milestones.ambushCleared + 20;
-  const judged = evaluateAdventureBotResult(metrics, obs);
+  const metrics = passingAdventureFixture();
+  const milestones = metrics.adventureMilestones;
+  milestones.ambushCleared = milestones.jobUndock + 181;
+  milestones.payout = milestones.ambushCleared + 20;
+  const judged = evaluateAdventureBotResult(metrics);
   assert.equal(judged.ok, false);
   assert.ok(judged.failures.some((line) => /first-haul ambush cleared advanced 181s/.test(line)));
+});
+
+test('Adventure gate requires its route payout even when another completion was reported', () => {
+  const metrics = passingAdventureFixture();
+  delete metrics.adventureMilestones.payout;
+  const judged = evaluateAdventureBotResult(metrics);
+  assert.equal(judged.ok, false);
+  assert.match(judged.detail, /payout did not occur/);
+  assert.equal(adventureCompletion({ state: { simTime: 511 }, adventureMilestones: metrics.adventureMilestones }),
+    'objective-timeout-payout');
 });
 
 test('UI bench evaluation passes clean cells and catches layout/type findings', () => {

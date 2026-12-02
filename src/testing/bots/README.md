@@ -39,6 +39,10 @@ flight, tether or combat functions.
 Keyboard seats used: W/S thrust and reverse, A/D yaw, X brake, Shift boost, F Line, and 1–5 powers.
 The mouse seat is a world-plane cursor plus LMB fire.
 
+The Adventure runner uses the player-facing berth prompt, chart actions and Jobs board lead.
+The headless adapter sends the same navigation, docking and job intents as those surfaces and
+uses the shared station transition. It leaves flight and combat to the normal pilot and sim.
+
 ## Personas
 
 `personas.js` holds the six styles from the game design: Gunner, Bruiser, Rigger, Conjurer,
@@ -67,6 +71,9 @@ Top-level fields:
 - `simSeconds`, `wallMs`, `speedup`;
 - `final`: wave/phase/player survival/entity count;
 - `roundsCleared`: Swarm wave numbers whose clear receipt was observed;
+- `adventureMilestones`: simulated times for the observed first-hour stops. Completion requires
+  the beacon, the Helios job and departure, a cleared first-haul encounter, and settlement of
+  that same accepted job;
 - `intentLog`: timestamped public intent lines.
 
 Fun measures:

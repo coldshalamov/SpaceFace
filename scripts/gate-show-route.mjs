@@ -52,7 +52,7 @@ export function parseGateArgs(argv = []) {
 export function usage() {
   return [
     'npm run gate:show -- [--no-boot] [--web-root=<dir>] [--budget-scale=N]',
-    '  ordered proof: 47-A sim, source checks, Swarm rounds 1-5, Adventure first hour, one real boot, UI bench sweep',
+    '  ordered proof: 47-A sim, source checks and clean build, Swarm rounds 1-5, Adventure first hour, one real boot, UI bench sweep',
     '  --no-boot measures steps 1-4 and 6 only',
   ].join('\n');
 }
@@ -206,6 +206,20 @@ export function evaluateRealBootOutput(output) {
   if (passed !== total) return { ok: false, failure: `real boot passed ${passed}/${total} cells` };
   if (total !== 23) return { ok: false, failure: `real boot reported ${total} cells; expected 23` };
   return { ok: true, detail: '23 playable-route cells pass' };
+}
+
+export function evaluateLeanBootReport(report, webRoot) {
+  if (report?.ok !== true || report?.sourceRoot !== false || typeof report.webRoot !== 'string'
+    || resolve(report.webRoot) !== resolve(webRoot)) {
+    return { ok: false, detail: 'lean player smoke did not pass for the selected bundle' };
+  }
+  const passed = new Set(Array.isArray(report.results)
+    ? report.results.filter(row => row?.pass === true).map(row => row.name) : []);
+  const required = ['TITLE', 'NO_DEV_HOOKS', 'SWARM_FLIGHT', 'SWARM_THRUST', 'SWARM_AGAIN_FLIGHT',
+    'SWARM_AGAIN_THRUST', 'ADVENTURE_FLIGHT', 'ADVENTURE_THRUST', 'NO_CONSOLE_ERRORS'];
+  const missing = required.find(name => !passed.has(name));
+  if (missing) return { ok: false, detail: `lean player smoke is missing ${missing}` };
+  return { ok: true, detail: 'lean bundle passed title, Swarm, Again and Adventure with visible control' };
 }
 
 function hostileShip(entity) {
@@ -375,141 +389,25 @@ export const FIRST_HOUR_MILESTONES = Object.freeze([
   ['payout', 'payout'],
 ]);
 
-export function createAdventureObservation() {
-  return {
-    milestones: {
-      initialUndock: null,
-      beacon: null,
-      heliosDock: null,
-      jobAccepted: null,
-      jobUndock: null,
-      ambushCleared: null,
-      payout: null,
-    },
-    details: {},
-    ambushEncounterIds: [],
-    dockEvents: [],
-    missionEvents: [],
-    creditEvents: [],
-  };
-}
-
-function markMilestone(obs, key, state, detail = null) {
-  if (obs.milestones[key] != null) return;
-  const at = round3(state.simTime);
-  obs.milestones[key] = at;
-  if (detail) obs.details[key] = detail;
-}
-
-function findVisibleBeacon(state) {
-  const player = state.entities?.get?.(state.playerId);
-  if (!player?.pos) return null;
-  let best = null;
-  for (const entity of state.entityList || []) {
-    if (!entity || entity.alive === false || entity.type !== 'beacon' || !entity.pos) continue;
-    const distance = Math.hypot(entity.pos.x - player.pos.x, entity.pos.z - player.pos.z);
-    if (!best || distance < best.distance) best = { entity, distance };
-  }
-  return best;
-}
-
-export function updateAdventureProximity(obs, state) {
-  if (obs.milestones.initialUndock == null && state.ui?.docked !== true) {
-    markMilestone(obs, 'initialUndock', state, 'the new game opens in flight');
-  }
-  if (obs.milestones.beacon == null) {
-    const beacon = findVisibleBeacon(state);
-    if (beacon && beacon.distance <= 140) {
-      markMilestone(obs, 'beacon', state, `within ${round3(beacon.distance)} WU of ${beacon.entity.data?.stationId || beacon.entity.data?.name || beacon.entity.data?.actorId || 'the beacon'}`);
+export function adventureCompletion({ state, adventureMilestones }) {
+  if (state.simTime >= ADVENTURE_SIM_LIMIT_S) return 'adventure-sim-time-budget';
+  let lastAt = 0;
+  for (const [key] of FIRST_HOUR_MILESTONES) {
+    const at = adventureMilestones?.[key];
+    if (!Number.isFinite(at)) {
+      return state.simTime - lastAt > OBJECTIVE_LIMIT_S ? `objective-timeout-${key}` : null;
     }
-  }
-}
-
-export function instrumentAdventureObservation(obs) {
-  return ({ state, bus }) => {
-    const offs = [];
-    const on = (event, fn) => offs.push(bus.on(event, fn));
-    updateAdventureProximity(obs, state);
-    on('dock:docked', (p = {}) => {
-      obs.dockEvents.push({ t: round3(state.simTime), type: 'docked', stationId: p.stationId || null });
-      if (p.stationId === 'station_helios') markMilestone(obs, 'heliosDock', state, p.stationId);
-    });
-    on('dock:undocked', (p = {}) => {
-      obs.dockEvents.push({ t: round3(state.simTime), type: 'undocked', stationId: p.stationId || null });
-      if (obs.milestones.initialUndock == null) markMilestone(obs, 'initialUndock', state, p.stationId || 'undock event');
-      if (obs.milestones.jobAccepted != null) markMilestone(obs, 'jobUndock', state, p.stationId || 'undock event');
-    });
-    on('mission:accepted', (p = {}) => {
-      obs.missionEvents.push({ t: round3(state.simTime), type: 'accepted', missionId: p.missionId || null, missionType: p.type || null });
-      if (obs.milestones.heliosDock != null) markMilestone(obs, 'jobAccepted', state, p.missionId || p.type || 'mission accepted');
-    });
-    on('encounter:telegraph', (p = {}) => {
-      if (p.kind !== 'first_haul_ambush') return;
-      if (p.encounterId && !obs.ambushEncounterIds.includes(p.encounterId)) obs.ambushEncounterIds.push(p.encounterId);
-    });
-    on('encounter:resolved', (p = {}) => {
-      const firstHaul = p.shape === 'first_haul_ambush' || p.kind === 'first_haul_ambush'
-        || (p.encounterId && obs.ambushEncounterIds.includes(p.encounterId));
-      if (!firstHaul) return;
-      if (['cleared', 'blown_clear', 'defended', 'fought_through'].includes(p.outcome)) {
-        markMilestone(obs, 'ambushCleared', state, `encounter ${p.encounterId || 'unknown'} outcome ${p.outcome}`);
-      }
-    });
-    const payout = (source, amount = null) => {
-      if (obs.milestones.ambushCleared == null) return;
-      markMilestone(obs, 'payout', state, amount != null ? `${source} ${amount}cr` : source);
-    };
-    on('mission:completed', (p = {}) => {
-      obs.missionEvents.push({ t: round3(state.simTime), type: 'completed', missionId: p.missionId || null, rewardCr: p.rewardCr ?? null });
-      if (Number(p.rewardCr) > 0) payout(`mission completed ${p.missionId || ''}`.trim(), p.rewardCr);
-    });
-    on('economy:grantCredits', (p = {}) => {
-      const reason = String(p.reason || '');
-      if (Number(p.amount) > 0 && reason.startsWith('mission:')) {
-        obs.creditEvents.push({ t: round3(state.simTime), amount: p.amount, reason });
-        payout(reason, p.amount);
-      }
-    });
-    return () => {
-      for (const off of offs) if (typeof off === 'function') off();
-    };
-  };
-}
-
-function nextAdventureMilestone(obs) {
-  for (const [key, label] of FIRST_HOUR_MILESTONES) {
-    if (obs.milestones[key] == null) return { key, label };
+    lastAt = at;
   }
   return null;
 }
 
-function milestoneBefore(obs, key) {
-  const index = FIRST_HOUR_MILESTONES.findIndex(([candidate]) => candidate === key);
-  for (let i = index - 1; i >= 0; i -= 1) {
-    const [candidate, label] = FIRST_HOUR_MILESTONES[i];
-    if (obs.milestones[candidate] != null) return { key: candidate, label, at: obs.milestones[candidate] };
-  }
-  return { key: 'start', label: 'route start', at: 0 };
-}
-
-export function adventureCompletion(obs) {
-  return ({ state }) => {
-    updateAdventureProximity(obs, state);
-    if (obs.milestones.payout != null) return 'first-hour-payout';
-    if ((state.simTime || 0) >= ADVENTURE_SIM_LIMIT_S) return 'adventure-sim-time-budget';
-    const next = nextAdventureMilestone(obs);
-    if (!next) return 'first-hour-payout';
-    const before = milestoneBefore(obs, next.key);
-    if ((state.simTime || 0) - before.at > OBJECTIVE_LIMIT_S) return `objective-timeout-${next.key}`;
-    return null;
-  };
-}
-
-export function evaluateAdventureBotResult(metrics, obs) {
+export function evaluateAdventureBotResult(metrics) {
   const failures = [];
+  const milestones = metrics?.adventureMilestones;
   let previous = { key: 'start', label: 'route start', at: 0 };
   for (const [key, label] of FIRST_HOUR_MILESTONES) {
-    const at = obs?.milestones?.[key];
+    const at = milestones?.[key];
     if (!Number.isFinite(at)) {
       failures.push(`${label} did not occur (bot ended ${metrics?.endReason || 'unknown'})`);
       continue;
@@ -519,10 +417,13 @@ export function evaluateAdventureBotResult(metrics, obs) {
     if (delta > OBJECTIVE_LIMIT_S) failures.push(`${label} advanced ${delta}s after ${previous.label}; limit ${OBJECTIVE_LIMIT_S}s`);
     previous = { key, label, at };
   }
+  if (!failures.length && metrics.endReason !== 'first-hour-payout') {
+    failures.push(`the bot ended ${metrics.endReason || 'unknown'} before completing the route`);
+  }
   return {
     ok: failures.length === 0,
     failures,
-    detail: failures.length ? failures[0] : `first-hour route reached payout in ${round3(obs.milestones.payout)}s`,
+    detail: failures.length ? failures[0] : `first-hour route reached payout in ${round3(milestones.payout)}s`,
   };
 }
 
@@ -603,17 +504,14 @@ export function createDefaultAdapters() {
 
     async srcChecks(ctx) {
       const env = { ...process.env, SF_CHECK_BUDGET_SCALE: String(ctx.args.budgetScale) };
-      const syntax = await runNpmScript('check:src-syntax', [], { timeoutMs: ctx.remainingMs(), env });
-      const syntaxFailure = commandFailure(syntax, 'check:src-syntax');
-      if (syntaxFailure) return { ok: false, detail: syntaxFailure, log: syntax.out };
-      const imports = await runNpmScript('check:src-imports', [], { timeoutMs: ctx.remainingMs(), env });
-      const importFailure = commandFailure(imports, 'check:src-imports');
-      const log = `${syntax.out}
-
---- check:src-imports ---
-${imports.out}`;
-      if (importFailure) return { ok: false, detail: importFailure, log };
-      return { ok: true, detail: 'every src module parses and relative src imports resolve', log };
+      const logs = [];
+      for (const check of ['check:src-syntax', 'check:src-imports', 'check:clean-build']) {
+        const result = await runNpmScript(check, [], { timeoutMs: ctx.remainingMs(), env });
+        logs.push(`--- ${check} ---\n${result.out}`);
+        const failure = commandFailure(result, check);
+        if (failure) return { ok: false, detail: failure, log: logs.join('\n\n') };
+      }
+      return { ok: true, detail: 'source parses, relative imports resolve, and committed HEAD builds', log: logs.join('\n\n') };
     },
 
     async swarm(ctx) {
@@ -651,18 +549,16 @@ ${imports.out}`;
 
     async adventure(ctx) {
       const { runBotSession } = await import('../src/testing/bots/runner.js');
-      const obs = createAdventureObservation();
       const metrics = await runBotSession({
         mode: 'adventure',
         route: 'first-hour',
         persona: 'rigger:ordinary',
         seed: SWARM_SEED,
         maxTicks: ctx.args.adventureMaxTicks,
-        instrumentation: instrumentAdventureObservation(obs),
-        completion: adventureCompletion(obs),
+        completion: adventureCompletion,
       });
-      const judged = evaluateAdventureBotResult(metrics, obs);
-      const artifact = { metrics, observation: obs };
+      const judged = evaluateAdventureBotResult(metrics);
+      const artifact = { metrics };
       writeFileSync(join(ctx.outDir, 'adventure-bot.json'), `${JSON.stringify(artifact, null, 2)}\n`);
       return {
         ok: judged.ok,
@@ -673,12 +569,26 @@ ${imports.out}`;
     },
 
     async realBoot(ctx) {
-      const args = [];
-      if (ctx.args.webRoot) args.push(`--web-root=${ctx.args.webRoot}`);
-      const result = await runLockedNodeScript('scripts/check-game-playable.mjs', args, {
+      const options = {
         timeoutMs: ctx.remainingMs(),
         env: { ...process.env, SF_CHECK_BUDGET_SCALE: String(ctx.args.budgetScale) },
-      });
+      };
+      const webRoot = ctx.args.webRoot ? resolve(ctx.repoRoot, ctx.args.webRoot) : null;
+      if (webRoot && !existsSync(join(webRoot, 'src', 'main.js'))) {
+        const label = `show-gate-${process.pid}-${Date.now()}`;
+        const result = await runLockedNodeScript('scripts/probe-player-build.mjs',
+          [`--root=${webRoot}`, `--label=${label}`], options);
+        const failure = commandFailure(result, 'lean player smoke');
+        if (failure) return { ok: false, detail: failure, log: result.out };
+        const reportPath = join(ctx.repoRoot, '.devshots', 'play-route', label, 'report.json');
+        let report;
+        try { report = JSON.parse(readFileSync(reportPath, 'utf8')); }
+        catch (error) { return { ok: false, detail: `lean player smoke report unreadable: ${error.message}`, log: result.out }; }
+        return { ...evaluateLeanBootReport(report, webRoot), log: result.out, evidence: { reportPath } };
+      }
+      const args = [];
+      if (webRoot) args.push(`--web-root=${webRoot}`);
+      const result = await runLockedNodeScript('scripts/check-game-playable.mjs', args, options);
       const failure = commandFailure(result, 'real boot check');
       if (failure) return { ok: false, detail: failure, log: result.out };
       const judged = evaluateRealBootOutput(result.out);
@@ -711,7 +621,7 @@ ${imports.out}`;
 function stepDefinitions(noBoot) {
   const steps = [
     { number: '1', id: 'sim-47a', title: '47-A deterministic sim replay', adapter: 'sim' },
-    { number: '2', id: 'src-checks', title: 'source syntax and imports', adapter: 'srcChecks' },
+    { number: '2', id: 'src-checks', title: 'source syntax, imports and clean build', adapter: 'srcChecks' },
     { number: '3', id: 'swarm-bot', title: 'headless Swarm rounds 1-5', adapter: 'swarm' },
     { number: '4', id: 'adventure-bot', title: 'headless Adventure first hour', adapter: 'adventure' },
   ];

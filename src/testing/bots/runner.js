@@ -173,9 +173,11 @@ export async function runBotSession({
   completion = null,
 } = {}) {
   const wallStart = performance.now();
+  const adventureRoute = mode === 'adventure' && route === 'first-hour' ? await import('./adventureRoute.js') : null;
   const config = mode === 'swarm' ? swarmLaunchConfig({ seed, hullId, loadout, wave }) : null;
   const rt = await bootHeadlessGame({ seed, swarm: mode === 'swarm', config });
   const state = rt.state;
+  const adventure = adventureRoute?.createAdventureFirstHour(rt);
   const metrics = createMetricState();
   const bot = createPilotBot({ persona, seed });
   const bridge = new BotInputBridge(rt);
@@ -235,7 +237,7 @@ export async function runBotSession({
   try {
     for (let tick = 0; tick < tickLimit; tick += 1) {
       const snapshot = createBotWorldSnapshot(state);
-      const intent = bot.decide(snapshot);
+      const intent = adventure?.controls(snapshot) ?? bot.decide(snapshot);
       if (intent.verbPress) {
         bridge.pressOneShot(intent.verbPress, 2);
         if (intent.verb !== 'latch') {
@@ -312,8 +314,14 @@ export async function runBotSession({
         endReason = 'player-death';
         break;
       }
+      const adventureMilestones = adventure?.milestones;
+      if (adventureMilestones?.payout != null && adventureMilestones.beacon != null
+        && adventureMilestones.beacon <= adventureMilestones.heliosDock) {
+        endReason = 'first-hour-payout';
+        break;
+      }
       if (typeof completion === 'function') {
-        const reason = completion({ state, metrics, tick, mode, route });
+        const reason = completion({ state, metrics, tick, mode, route, adventureMilestones });
         if (reason) {
           endReason = String(reason);
           break;
@@ -329,17 +337,11 @@ export async function runBotSession({
           endReason = `run-${state.run.phase}`;
           break;
         }
-      } else if (route === 'first-hour') {
-        // The first-hour route is complete when the tutorial has finished or the player docks
-        // after the opening job. Some branches finish onboarding without a dock; accept either.
-        if (state.onboarding?.finished === true || state.onboarding?.active === false && state.simTime > 120) {
-          endReason = 'first-hour-route-complete';
-          break;
-        }
       }
     }
   } finally {
     bridge.releaseAll();
+    adventure?.dispose();
     if (typeof instrumentCleanup === 'function') instrumentCleanup();
     for (const off of offs) {
       if (typeof off === 'function') off();
@@ -351,6 +353,7 @@ export async function runBotSession({
   const result = finalizeMetrics(metrics, {
     mode,
     route: mode === 'adventure' ? route : undefined,
+    adventureMilestones: adventure?.milestones,
     persona,
     seed,
     endReason,
