@@ -2151,10 +2151,6 @@ function refreshVolatileEntityIndex(index, stateOrTick = 0) {
 }
 
 function isMovableEntity(e) {
-  // Keep render interpolation aligned with the physics authority. Wrecks and fracture chunks are
-  // dynamic Rapier bodies; without a fresh previous pose, render alpha repeatedly pulls them back
-  // toward their spawn pose and creates the characteristic object-width flicker.
-  if (isDynamicPhysicsBodyEntity(e)) return true;
   switch (e.type) {
     case 'ship':
     case 'drone':
@@ -2179,6 +2175,8 @@ function isMovableEntity(e) {
     case 'bomb':
       return true;
     default:
-      return false;
+      // Wrecks and fracture chunks still follow the live physics authority so their
+      // render interpolation snapshots stay current as the bodies move.
+      return isDynamicPhysicsBodyEntity(e);
   }
 }
