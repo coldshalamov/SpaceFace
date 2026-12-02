@@ -99,6 +99,7 @@ Several agents edit this one folder at the same time.
 
 - Run the smallest check that answers the claim: a focused test for a rule, the ordinary player
   route for anything a player sees, a matched before-and-after measurement for a speed claim.
+- Run `npm run gate:show` for the integrated show route, or `npm run check:play-route` for the two title doors.
 - Only one game instance can be measured at a time on this machine. Wrap anything that boots the
   game in `node scripts/fleet/game-lock.mjs run -- <command>`.
 - Anything visible is judged by opening the frame and looking at it. A passing test is not a look.
