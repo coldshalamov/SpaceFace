@@ -1423,7 +1423,7 @@ export function bloomChainWeights(levels) {
 // Composite: tonemap the scene first, THEN add strength-scaled multi-scale bloom on top. Adding bloom
 // before ACES saturated highlights and made the strength slider appear dead (1% looked like 100%).
 // Pyramid energy runs hot, so uBloomNorm reins it in before uStrength scales the halo perceptually.
-// Coarser pyramid levels are sampled directly (hardware bilinear) — no intermediate upsample target.
+// Coarser pyramid levels are folded into the finest active level before the composite.
 // Optional color grade, vignette, and film grain are independent presentation controls. They default
 // off: selective bloom must never imply a full-screen color or texture treatment. ACES lives here (not
 // on renderer.toneMapping) so the bloom-on/off paths stay in sync — see COLOR-MANAGEMENT INVARIANT.
@@ -1432,13 +1432,9 @@ const COMPOSITE_FRAG = /* glsl */`
   varying vec2 vUv;
   uniform sampler2D tScene;
   uniform sampler2D tBloom0;  // half-res bright extract (always present when bloom is on)
-  uniform sampler2D tBloom1;  // mid halo level (or same as tBloom0 when levels==1)
-  uniform sampler2D tBloom2;  // widest halo level (or same as tBloom0 when levels==1)
   uniform sampler2D tDistortion;
   uniform float uDistortion;
   uniform float uBloomW0;
-  uniform float uBloomW1;
-  uniform float uBloomW2;
   uniform float uStrength;
   uniform float uBloomNorm;   // pyramid energy runs hot; normalize before perceptual strength
   uniform float uExposure;
@@ -1479,12 +1475,9 @@ const COMPOSITE_FRAG = /* glsl */`
     scene = composeNocturneAtmosphere(scene, (sceneUv - uUvOffset) / uUvScale, sceneUv);
     // LOOK-04: the upsample chain has already folded every pyramid level into tBloom0 (half res,
     // tent-filtered at each scale), so the halo is one read here. Pyramid targets share the same
-    // content/allocated ratio, so one UV remap serves all. tBloom1/2 remain bound for the
-    // levels==1 path and cost nothing while their weights are zero.
+    // content/allocated ratio, so one UV remap serves all.
     vec3 bloom = vec3(0.0);
     if (uBloomW0 != 0.0) bloom += texture2D(tBloom0, sceneUv).rgb * uBloomW0;
-    if (uBloomW1 != 0.0) bloom += texture2D(tBloom1, sceneUv).rgb * uBloomW1;
-    if (uBloomW2 != 0.0) bloom += texture2D(tBloom2, sceneUv).rgb * uBloomW2;
     vec3 spill = bloom * uStrength * uBloomNorm;
     vec3 color = composeSpacePostPresentation(
       scene, spill, vUv, gl_FragCoord.xy * uPresentationScale, uExposure, uAces,
@@ -2917,13 +2910,9 @@ export function createBloom(renderer, width, height, instrumentation = null) {
   const compositeMat = mkMat(COMPOSITE_FRAG, {
     tScene:     { value: null },
     tBloom0:    { value: null },
-    tBloom1:    { value: null },
-    tBloom2:    { value: null },
     tDistortion: { value: null },
     uDistortion: { value: 0 },
     uBloomW0:   { value: 1.0 },
-    uBloomW1:   { value: 0.0 },
-    uBloomW2:   { value: 0.0 },
     uStrength:  { value: strength },
     uBloomNorm: { value: BLOOM_PYRAMID_NORM },
     uExposure:  { value: exposure },
@@ -3066,8 +3055,6 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     upsampleMat.uniforms.tDiffuse.value = null;
     compositeMat.uniforms.tScene.value = null;
     compositeMat.uniforms.tBloom0.value = null;
-    compositeMat.uniforms.tBloom1.value = null;
-    compositeMat.uniforms.tBloom2.value = null;
     compositeMat.uniforms.tDistortion.value = null;
     compositeMat.uniforms.tNocturneScatter.value = null;
     compositeMat.uniforms.tNocturneDepth.value = null;
@@ -3547,13 +3534,9 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     // Bind initialized scene color when bloom is inactive. Zero weights would normally be enough,
     // but sampling an uninitialized pyramid and multiplying by zero is not guaranteed to suppress a
     // driver NaN. The canonical presentation pass therefore remains deterministic at off/zero.
-    const fine = bloomActive ? (compactBloom && down[1] ? down[1] : down[0]).texture : rtScene.texture;
-    const mid = bloomActive && levels > 1 ? down[Math.min(2, levels - 1)].texture : fine;
-    const wide = bloomActive && levels > 2 ? down[levels - 1].texture : fine;
+    const bloomTexture = bloomActive ? (compactBloom && down[1] ? down[1] : down[0]).texture : rtScene.texture;
     compositeMat.uniforms.tScene.value = rtScene.texture;
-    compositeMat.uniforms.tBloom0.value = fine;
-    compositeMat.uniforms.tBloom1.value = mid;
-    compositeMat.uniforms.tBloom2.value = wide;
+    compositeMat.uniforms.tBloom0.value = bloomTexture;
     compositeMat.uniforms.tDistortion.value = distortionLiveCount > 0 ? rtDistortion.texture : rtScene.texture;
     compositeMat.uniforms.uDistortion.value = distortionLiveCount > 0 ? 1 : 0;
     if (atmosphere) atmosphere.bindComposite(compositeMat.uniforms, rtScene.depthTexture, atmosphereCamera, rtScene.texture);
@@ -3565,8 +3548,6 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     }
     // The upsample chain folded every level into down[0]; one read, renormalized.
     compositeMat.uniforms.uBloomW0.value = bloomActive ? bloomChainWeights(compactBloom ? 1 : levels).composite : 0.0;
-    compositeMat.uniforms.uBloomW1.value = 0.0;
-    compositeMat.uniforms.uBloomW2.value = 0.0;
     compositeMat.uniforms.uStrength.value = bloomActive ? strength : 0.0;
     compositeMat.uniforms.uExposure.value = exposure;
     compositeMat.uniforms.uAces.value = aces;
@@ -3675,9 +3656,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
       distortionLiveCount = 0;
     }
 
-    // Multi-scale composite — no upsample RT or pass. Fine + coarse pyramid levels are sampled
-    // directly; coarser levels contribute the wide halo via hardware bilinear (weight matches the
-    // retired upsample chain so perceptual strength stays in family).
+    // Present the accumulated halo, tone mapping and grade in one composite.
     timePassGroup('bloomComposite', renderCompositePass, tier1, bloomActive);
 
     renderer.autoClear = prevAutoClear;

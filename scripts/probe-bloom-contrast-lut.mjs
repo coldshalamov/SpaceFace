@@ -301,9 +301,9 @@ async function nativeAb(config) {
       transitionSamples: 'smoothstep between authored contrast extrema at 0.25, 0.5, 0.75', colors,
       fidelityLimit: 'at most one final RGBA8 RGB byte, matching existing LUT fidelity contract' };
     for (const contrast of contrasts) for (const toe of [0, 0.02]) {
-      const values = { ...frozen, tScene: texture, tBloom0: texture, tBloom1: texture,
-        tBloom2: texture, tDistortion: texture, uDistortion: 0, uBloomW0: 0, uBloomW1: 0,
-        uBloomW2: 0, uStrength: 0, uUvScale: new THREE.Vector2(1, 1), uUvOffset: new THREE.Vector2(0, 0),
+      const values = { ...frozen, tScene: texture, tBloom0: texture, tDistortion: texture,
+        uDistortion: 0, uBloomW0: 0, uStrength: 0,
+        uUvScale: new THREE.Vector2(1, 1), uUvOffset: new THREE.Vector2(0, 0),
         uSceneTexel: new THREE.Vector2(1 / gridW, 1 / gridH), uGrade: 1, uToe: toe, uLookContrast: contrast };
       await compare(`calibration-${contrast.toFixed(7)}-toe-${toe}`, values);
     }
