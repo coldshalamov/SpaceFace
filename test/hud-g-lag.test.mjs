@@ -10,6 +10,7 @@ import {
   isSustainedMaxRateTurn,
 } from '../src/ui/hud.js';
 import { createBus } from '../src/core/eventBus.js';
+import { createAlerts } from '../src/ui/alerts.js';
 
 // --- Production HUD DOM shim (mirrors test/hud-contact-roster-keyed-rows.test.mjs) ---
 class HudClassList {
@@ -412,11 +413,16 @@ function mountTestFixture(options = {}) {
     }),
   };
 
-  const hudInstance = createHud({ bus, state, helpers });
+  const alertsRoot = doc.createElement('div');
+  alertsRoot.id = 'alerts';
+  doc.body.appendChild(alertsRoot);
+  const ctx = { bus, state, helpers };
+  const hudInstance = createHud(ctx, options.withAlerts ? createAlerts(ctx) : undefined);
 
   return {
     doc,
     hudRoot,
+    alertsRoot,
     aimReticle,
     player,
     state,
@@ -444,6 +450,23 @@ function mountTestFixture(options = {}) {
     },
   };
 }
+
+test('one shield break submits one danger banner and keeps the HUD blowout cue', () => {
+  const fx = mountTestFixture({ withAlerts: true });
+  try {
+    const voice = [];
+    fx.bus.on('voice:say', entry => voice.push(entry));
+    fx.bus.emit('shieldDown', { combatantId: fx.player.id });
+    fx.bus.emit('combat:damage', { targetId: fx.player.id, isPlayer: true, brokeShield: true, amount: 60 });
+    assert.equal(fx.hudRoot.classList.contains('sf-hud--blowout'), true);
+    assert.equal(fx.alertsRoot.textContent.includes('SHIELDS DOWN'), false, 'no parallel banner before the voice floor');
+    assert.deepEqual(voice.map(entry => [entry.id, entry.kind, entry.text]), [
+      ['alert:shield-down', 'danger', 'SHIELDS DOWN'],
+    ]);
+  } finally {
+    fx.restore();
+  }
+});
 
 // ---------------------------------------------------------------------------
 // Unit Tests: Mathematical Spring & G-LOC Curves
@@ -700,11 +723,9 @@ test('flash-reduced shield break keeps blip and names the hazard without the fla
 test('missile locking executes multi-stage convergence animation (Acquiring -> Tracking -> Locked)', () => {
   const fx = mountTestFixture();
   try {
-    const lockRing = fx.hudRoot.querySelector('.sf-lockring');
-    const lockLabel = lockRing.querySelector('.sf-lockring__label');
-    const lockBrackets = lockRing.querySelector('.sf-lockring__brackets');
-    assert.ok(lockRing, 'lockRing mounted');
-    assert.ok(lockBrackets, 'lockRing convergence brackets mounted');
+    const { lockRing, lockLabel, lockBrackets } = fx.hud.getWorldMarkerState().source;
+    assert.ok(lockRing, 'lock marker feeds the shared canvas');
+    assert.ok(lockBrackets, 'lock marker carries convergence brackets');
 
     // State 0: No weapon lock
     fx.step(1 / 60);
@@ -916,7 +937,7 @@ test('a changed value still paints on the frame it changes (immediacy survives t
     fx.player.data.combat.lockProgress = 0.5;
     const writes = countDomWrites(fx.doc, () => fx.step(1 / 60));
     assert.ok(writes.length > 0, 'a new lock must paint on the frame it arrives');
-    const lockRing = fx.hudRoot.querySelector('.sf-lockring');
+    const { lockRing } = fx.hud.getWorldMarkerState().source;
     assert.equal(lockRing.classList.contains('active'), true);
   } finally {
     fx.restore();

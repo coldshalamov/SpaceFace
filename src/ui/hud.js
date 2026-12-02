@@ -2954,9 +2954,6 @@ export function createHud(ctx, alerts) {
   let shieldBlowoutTimer = null;
   on('shieldDown', (p) => {
     if (!p || p.combatantId !== state.playerId) return;
-    // WS5: muted and low-volume players still get the exact tactical break beat — a crisp
-    // brief danger pill, distinct from the sustained SHIELDS LOW warning below.
-    if (alerts) alerts.raise({ key: 'shields-down', sev: 'danger', text: 'SHIELDS DOWN', ttl: 2.5 });
     root.classList.add('sf-hud--blowout');
     if (shieldBlowoutTimer) clearTimeout(shieldBlowoutTimer);
     shieldBlowoutTimer = setTimeout(() => {
@@ -9838,6 +9835,11 @@ export function createHud(ctx, alerts) {
     getDisrupted: () => root.classList.contains('sf-hud--glitch'),
     destroy() {
       for (const t of arriveTimers) clearTimeout(t);
+      if (shieldBlowoutTimer !== null) {
+        clearTimeout(shieldBlowoutTimer);
+        root.classList.remove('sf-hud--blowout');
+        shieldBlowoutTimer = null;
+      }
       if (disruptionTimeout) {
         clearTimeout(disruptionTimeout);
         disruptionTimeout = null;

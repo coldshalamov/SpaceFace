@@ -118,11 +118,11 @@ test('weapons:vent voices the overheat vent recipe, never ui_deny', () => {
   assert.ok(asVent.includes("phase === 'end'"), 'audio system vent subscription is end-phase only');
 });
 
-test('shieldDown raises a brief SHIELDS DOWN danger pill distinct from SHIELDS LOW', () => {
+test('shieldDown keeps the HUD flicker and the alert floor speaks once', () => {
   const hud = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
   const block = hud.slice(hud.indexOf("on('shieldDown'"), hud.indexOf("on('shieldDown'") + 600);
-  assert.ok(block.includes('SHIELDS DOWN'), 'break pill wired');
-  assert.ok(block.includes("'danger'"), 'danger severity');
+  assert.ok(block.includes('sf-hud--blowout'), 'break flicker remains wired');
+  assert.ok(!block.includes('alerts.raise'), 'the HUD yields notices to the alert floor');
 });
 
 test('live weapon _heat shape reads def heatMax (WS6 fix)', () => {
