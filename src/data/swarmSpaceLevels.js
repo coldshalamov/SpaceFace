@@ -259,8 +259,9 @@ export function planSpaceDebris(level, {
   return out;
 }
 
-function segmentHitsBox(fromX, fromZ, toX, toZ, box, pad = 0) {
-  // Liang-Barsky slab test against the box's world AABB.
+function corridorBlocksSegment(fromX, fromZ, toX, toZ, { box, a, b, halfWidth }, pad) {
+  if (!box) return false;
+  // Clip the planned route against the host's padded world AABB.
   const minX = box.x - box.hx - pad;
   const maxX = box.x + box.hx + pad;
   const minZ = box.z - box.hz - pad;
@@ -285,15 +286,20 @@ function segmentHitsBox(fromX, fromZ, toX, toZ, box, pad = 0) {
   if (!clip(dx, maxX - fromX)) return false;
   if (!clip(-dz, fromZ - minZ)) return false;
   if (!clip(dz, maxZ - fromZ)) return false;
-  return t1 >= t0;
+  if (t1 < t0) return false;
+
+  // The passage is convex, so the whole span fits if its entry and exit both fit.
+  const clearanceSq = (halfWidth || 110) ** 2;
+  return distanceToSegmentSquared(fromX + dx * t0, fromZ + dz * t0, a, b) > clearanceSq
+    || distanceToSegmentSquared(fromX + dx * t1, fromZ + dz * t1, a, b) > clearanceSq;
 }
 
-function distanceToSegment(px, pz, ax, az, bx, bz) {
-  const vx = bx - ax;
-  const vz = bz - az;
+function distanceToSegmentSquared(px, pz, a, b) {
+  const vx = b.x - a.x;
+  const vz = b.z - a.z;
   const len2 = vx * vx + vz * vz;
-  const t = len2 > 1e-9 ? Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / len2)) : 0;
-  return Math.hypot(px - (ax + vx * t), pz - (az + vz * t));
+  const t = len2 > 1e-9 ? Math.max(0, Math.min(1, ((px - a.x) * vx + (pz - a.z) * vz) / len2)) : 0;
+  return (px - (a.x + vx * t)) ** 2 + (pz - (a.z + vz * t)) ** 2;
 }
 
 /**
@@ -306,14 +312,7 @@ export function spaceLevelRoute(level, fromX, fromZ, toX, toZ, out) {
   const corridors = Array.isArray(level.corridors) ? level.corridors : [];
   if (corridors.length === 0) return false;
   for (const corridor of corridors) {
-    const host = corridor.box;
-    if (!host) continue;
-    if (!segmentHitsBox(fromX, fromZ, toX, toZ, host, 12)) continue;
-    const clearAlong = distanceToSegment(
-      (fromX + toX) / 2, (fromZ + toZ) / 2,
-      corridor.a.x, corridor.a.z, corridor.b.x, corridor.b.z,
-    ) <= (corridor.halfWidth || 110);
-    if (clearAlong) continue;
+    if (!corridorBlocksSegment(fromX, fromZ, toX, toZ, corridor, 12)) continue;
     const da = Math.hypot(fromX - corridor.a.x, fromZ - corridor.a.z);
     const db = Math.hypot(fromX - corridor.b.x, fromZ - corridor.b.z);
     const near = da <= db ? corridor.a : corridor.b;
@@ -321,7 +320,7 @@ export function spaceLevelRoute(level, fromX, fromZ, toX, toZ, out) {
     // Line up at the near mouth, then aim across the open corridor to the far mouth.
     const toFar = Math.hypot(toX - far.x, toZ - far.z);
     const stage = Math.min(140, Math.max(48, (corridor.halfWidth || 110) * 0.5));
-    if (da > stage) {
+    if (Math.min(da, db) > stage) {
       out.x = near.x;
       out.z = near.z;
     } else if (toFar > stage) {

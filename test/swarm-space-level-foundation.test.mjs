@@ -387,3 +387,24 @@ test('corridor obstruction and waypoint follow the same room translation', () =>
   assert.deepEqual(shifted.corridors[0].box, { ...localBox, x: localBox.x + anchor.x, z: localBox.z + anchor.z });
   assert.equal(spaceLevelRoute(shifted, 200, -240, 1000, -240, {}), false);
 });
+
+test('Cryo cathedral routes a diagonal that crosses both walls through the near and far mouths', () => {
+  for (const at of [{ x: 0, z: 0 }, { x: 600, z: 700 }]) {
+    const level = spaceLevelFor('cryo_drift', at);
+    const route = (x0, z0, x1, z1) => {
+      const waypoint = {};
+      return spaceLevelRoute(level, x0 + at.x, z0 + at.z, x1 + at.x, z1 + at.z, waypoint)
+        ? waypoint : null;
+    };
+    const west = { x: at.x - 300, z: at.z - 940 };
+    const east = { x: at.x + 300, z: at.z - 940 };
+    // The midpoint is in the passage, but the line hits both walls before and after it.
+    assert.deepEqual(route(-400, -1140, 400, -740), west);
+    assert.deepEqual(route(400, -740, -400, -1140), east);
+    assert.deepEqual(route(west.x - at.x, west.z - at.z, 400, -740), east);
+    assert.deepEqual(route(east.x - at.x, east.z - at.z, -400, -1140), west);
+
+    assert.equal(route(-400, -1040, 400, -840), null, 'the full clipped diagonal fits');
+    assert.equal(route(-1000, -940, 100, -940), null, 'a clear approach need not have a centered route midpoint');
+  }
+});
