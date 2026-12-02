@@ -303,3 +303,6 @@ Radio (Mara, after the Plow card): `Push it through. They're right behind it.`
 | Kiln's greeting at her Pit (first visit) | `So you're the one from the yard. Show me.` |
 | Pit door buttons | `Enter the floor`, `The board` |
 | Run Over additions | `Paid out: {cr} cr`, `Back to the Reach` |
+
+## CX-089: difficulty
+`Easy keeps the same fight, with fewer at once.` · `Reach round 10 to unlock` (Hard, while locked)

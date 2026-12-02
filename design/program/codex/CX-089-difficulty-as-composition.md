@@ -32,3 +32,11 @@ hit points"
 
 ## Don'ts
 - Never scale hit points. Never cheat the AI with perfect information on Hard.
+
+## Defaults, decided
+- **The first run** starts on Normal.
+- **If a player dies before round 3 three runs in a row,** the Swarm door pre-selects Easy once, with the line `Easy
+  keeps the same fight, with fewer at once.` (COPY). Their choice is remembered after that.
+- **Hard unlocks** after reaching round 10 on Normal: the door shows it, and before that it is dim with
+  `Reach round 10 to unlock`.
+- **The Daily** is always Normal (CX-025). **Endless** (CX-170) uses the difficulty of the win that unlocked it.
