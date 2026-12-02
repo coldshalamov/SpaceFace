@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
+import { FOUNDRY_FLOOR_TOP_Y } from '../data/foundryHall.js';
+import { SWARM_FLOOR_WALL_GUN_RISE_S } from '../data/swarmFloor.js';
 
 // Four finite hardware silhouettes. Resources belong to the shared visual cache, so retiring one
 // structure cannot dispose geometry or materials still used by the next wave's structures.
@@ -142,14 +144,26 @@ export function buildSwarmFortifyVisual(entity) {
   root.userData.interactionKind = 'fortify-structure';
   root.userData.visualLanguage = `fortify-${deviceId}`;
   const emitter = root.children[2];
-  root.userData.updateRuntimeState = live => {
+  root.userData.updateRuntimeState = (live, simTime) => {
     const record = live?.data?.swarmFortify;
+    let deploymentTurn = 0;
+    let deploying = record?.operational === false;
+    if (deviceId === 'kinetic_turret' && Number.isFinite(record?.floorRiseAt)) {
+      const elapsed = Number.isFinite(simTime) ? simTime - record.floorRiseAt : 0;
+      const remaining = 1 - Math.max(0, Math.min(1, elapsed / SWARM_FLOOR_WALL_GUN_RISE_S));
+      const riseOffset = remaining ** 2;
+      const floor = (FOUNDRY_FLOOR_TOP_Y - (Number(live.pos?.y) || 0)) / radius;
+      const depth = floor + 0.15 - riseOffset;
+      deploymentTurn = riseOffset * 2 * Math.PI;
+      deploying = remaining > 0;
+      for (const mesh of root.children) mesh.position.y = depth;
+    }
     if (deviceId === 'kinetic_turret' && Number.isFinite(record?.aimHeading)) {
-      const heading = record.aimHeading - (Number.isFinite(live.rot) ? live.rot : 0);
+      const heading = record.aimHeading - (Number.isFinite(live.rot) ? live.rot : 0) + deploymentTurn;
       for (const mesh of root.children) mesh.rotation.y = -heading;
     }
     const fraction = live?.hullMax > 0 ? live.hull / live.hullMax : 1;
-    const unavailable = record?.offline === true || record?.operational === false
+    const unavailable = record?.offline === true || deploying
       || (deviceId === 'kinetic_turret' && record?.ammo === 0);
     emitter.material = live?.alive === false || fraction <= 0 || unavailable
       ? kit.offline : fraction <= 0.35 || record?.heat >= 80 ? kit.damaged : kit.materials[2];

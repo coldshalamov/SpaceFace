@@ -14,7 +14,8 @@ import { ships as shipsProto } from '../src/systems/ships.js';
 import { SURVIVAL_ARENAS } from '../src/data/survivalArenas.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
-import { SWARM_FLOOR_PLANS, swarmFloorPlanFor } from '../src/data/swarmFloor.js';
+import { SWARM_FLOOR_INTERACT_REACH, SWARM_FLOOR_PLANS, swarmFloorPlanFor } from '../src/data/swarmFloor.js';
+import { SWARM_FORTIFY_DEVICES } from '../src/data/swarmFortify.js';
 import { spaceLevelFor } from '../src/data/swarmSpaceLevels.js';
 import {
   FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, FOUNDRY_PARTITION_X, FOUNDRY_WALL_HALF_DEPTH, foundryHallFieldSpot, planFoundryHall,
@@ -47,7 +48,14 @@ test('every playable survival arena has a complete, valid floor plan', () => {
     for (const gun of plan.wallGuns) {
       assert.ok(WEAPON_IDS.has(gun.defId), `${arena.id} wall gun ${gun.defId} is not a real WEAPONS def`);
       const dist = Math.hypot(gun.dx, gun.dz);
-      if (hall) assert.ok(wallGap(gun) >= 30 && wallGap(gun) <= 60, `${arena.id} wall gun ${gun.id} is mounted on a hall wall`);
+      if (hall && gun.pedestal) {
+        const radius = SWARM_FORTIFY_DEVICES.kinetic_turret.colliderRadius;
+        assert.ok(Math.hypot(gun.dx - hall.start.x, gun.dz - hall.start.z) <= SWARM_FLOOR_INTERACT_REACH,
+          `${gun.id} is selectable from the start pocket`);
+        assert.ok(foundryHallFieldSpot(hall, gun.dx, gun.dz, 12));
+        assert.ok(foundryHallFieldSpot(hall, gun.pedestal.dx, gun.pedestal.dz, radius));
+        assert.ok(Math.hypot(gun.pedestal.dx - gun.dx, gun.pedestal.dz - gun.dz) >= radius + 12 + 24);
+      } else if (hall) assert.ok(wallGap(gun) >= 30 && wallGap(gun) <= 60, `${arena.id} wall gun ${gun.id} is mounted on a hall wall`);
       else if (space) assert.ok(inRoom(gun) && dist >= 240 && dist <= 900,
         `${arena.id} wall gun ${gun.id} sits in the room's fight pocket (${dist.toFixed(0)} WU)`);
       else assert.ok(dist >= 240 && dist <= 350, `${arena.id} wall gun ${gun.id} sits on the outer fight ring (${dist.toFixed(0)} WU)`);
@@ -86,10 +94,10 @@ test('every playable survival arena has a complete, valid floor plan', () => {
   }
 });
 
-test('the Foundry plan is byte-identical to the authored original', () => {
+test('the Foundry installs a kinetic turret through the first gun pad and keeps its other shop identities', () => {
   const plan = SWARM_FLOOR_PLANS.helios_core;
   assert.equal(plan.wallGuns[0].id, 'foundry-gun-south');
-  assert.equal(plan.wallGuns[0].defId, 'wpn_pulse_laser_s');
+  assert.equal(plan.wallGuns[0].defId, 'wpn_autocannon_s');
   assert.equal(plan.wallGuns[1].id, 'foundry-gun-ne');
   assert.equal(plan.wallGuns[1].defId, 'wpn_concussion_cannon_s');
   assert.equal(plan.forge.id, 'foundry-forge');

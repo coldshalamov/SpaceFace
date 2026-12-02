@@ -39,6 +39,11 @@ import { validateRunStateForTick } from '../core/runState.js';
 import { makeStream } from '../core/rng.js';
 import { clearPickupAcceptanceRetry } from '../core/pickupAcceptance.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
+import { runLifetime } from './runSession.js';
+import { makeFloorKineticTurretSpec } from './swarmFortify.js';
+import { createSwarmFortifyEffects } from './swarmFortifyEffects.js';
+import { activeFoundryHall } from './foundryHallRuntime.js';
+import { swarmPlacementIsClear } from './swarmSafety.js';
 import { buildSlotList, fits } from './ships.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -47,7 +52,9 @@ import {
   SWARM_FLOOR_PAD_KIND,
   SWARM_FLOOR_INTERACT_REACH,
   SWARM_FLOOR_ARM_S,
+  SWARM_FLOOR_WALL_GUN_RISE_S,
   SWARM_FLOOR_ARM_REQUEST,
+  swarmFloorPadCanBuy,
   swarmFloorPadQuote,
   SWARM_FLOOR_WALL_GUN_PRICE,
   SWARM_FLOOR_CRATE_PRICE,
@@ -92,6 +99,7 @@ const DENY_CUE = 'sfx_ui_error';
 const FORGE_CUE = 'sfx_station_machinery';
 const LIFT_CUE = 'sfx_dock_clunk';
 const SETTLE_CUE = 'sfx_dock_clunk';
+const FLOOR_GUN_NAME = 'Kinetic Turret';
 
 const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
 const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
@@ -138,6 +146,7 @@ export function createSwarmFloorDirector(ctx) {
   let padsById = new Map();     // entityId -> pad
   let consent = null;           // one approved quote for this pilot and pad life
   let pending = null;           // the purchase a spend receipt is expected to resolve
+  let wallGun = null;           // one paid Foundry installation and its exact run lifetime
   let crate = { spotIndex: 0, pulls: 0 };   // run-scoped Crate memory
   let tapRng = null;            // the round's own seeded pour stream (never shares state.rng)
   // C01-05 — Everything Must Go's multiplier. The floor stays the single writer of
@@ -218,7 +227,7 @@ export function createSwarmFloorDirector(ctx) {
     for (const { rec, entity } of pads) {
       if (entity.alive === false) continue;
       let preview;
-      if (rec.kind === 'wall_gun') preview = wallGunFitPreview(WEAPON_BY_ID.get(rec.defId));
+      if (rec.kind === 'wall_gun' && !rec.installation) preview = wallGunFitPreview(WEAPON_BY_ID.get(rec.defId));
       else if (rec.kind === 'crate') preview = crateFitPreview();
       else continue;
       if (rec.fitPreview === preview) continue;
@@ -303,8 +312,8 @@ export function createSwarmFloorDirector(ctx) {
       if (!rec) continue;
       const priorPrice = rec.price;
       if (rec.kind === 'wall_gun') {
-        rec.price = priceOf(SWARM_FLOOR_WALL_GUN_PRICE);
-        rec.label = wallGunLabel(weaponName(rec.defId), rec.price);
+        rec.price = priceOf(pad.basePrice);
+        rec.label = wallGunLabel(pad.pedestal ? FLOOR_GUN_NAME : weaponName(rec.defId), rec.price);
       } else if (rec.kind === 'crate') {
         const price = priceOf(SWARM_FLOOR_CRATE_PRICE);
         if (rec.price === price) continue;
@@ -380,7 +389,7 @@ export function createSwarmFloorDirector(ctx) {
     for (const pad of tapPads()) refreshTapRec(pad);
   }
 
-  function _spawnPad({ rec, spot, radius }) {
+  function _spawnPad({ rec, spot, radius, basePrice, pedestal }) {
     if (state.run?.arenaMutators?.includes('weapons_cold')
         && (rec.kind === 'wall_gun' || rec.kind === 'crate' || rec.kind === 'forge')) return null;
     if (typeof helpers.spawnEntity !== 'function') return null;
@@ -410,7 +419,7 @@ export function createSwarmFloorDirector(ctx) {
       },
     });
     if (!entity || entity.id == null) return null;
-    const pad = { rec, entity, spot: { x: spot.x, z: spot.z }, moving: null };
+    const pad = { rec, entity, spot: { x: spot.x, z: spot.z }, moving: null, basePrice, pedestal };
     pads.push(pad);
     padsById.set(entity.id, pad);
     return pad;
@@ -422,6 +431,9 @@ export function createSwarmFloorDirector(ctx) {
     // arena still mounts nothing because the plan lookup is the only gate.
     const plan = swarmFloorPlanFor(arenaId);
     const anchor = at && Number.isFinite(at.x) && Number.isFinite(at.z) ? at : null;
+    if (wallGun && (arenaId !== FOUNDRY_ARENA_ID || wallGun.lifetime !== runLifetime(state.run))) {
+      retireWallGun('run_replaced');
+    }
     if (!plan || !anchor) return;
     const spots = plan.crateSpots.map((offset) => ({ x: anchor.x + offset.dx, z: anchor.z + offset.dz }));
     armed = { arenaId, at: { x: anchor.x, z: anchor.z }, installedAt, wave, seed, spots };
@@ -430,18 +442,24 @@ export function createSwarmFloorDirector(ctx) {
       // ('Doors Open' sells none, 'Second Helpings' lights the first), and a pad the
       // round has not reached stays dark for this install.
       if (spec.wave != null && wave < spec.wave) continue;
+      if (spec.pedestal && wallGun) continue;
       const def = WEAPON_BY_ID.get(spec.defId);
+      const basePrice = spec.price ?? SWARM_FLOOR_WALL_GUN_PRICE;
+      const price = priceOf(basePrice);
+      const pedestal = spec.pedestal && { x: anchor.x + spec.pedestal.dx, z: anchor.z + spec.pedestal.dz };
       _spawnPad({
         rec: {
           padId: spec.id,
           kind: 'wall_gun',
           defId: spec.defId,
-          price: priceOf(SWARM_FLOOR_WALL_GUN_PRICE),
-          label: wallGunLabel(def && def.name, priceOf(SWARM_FLOOR_WALL_GUN_PRICE)),
-          fitPreview: wallGunFitPreview(def),
+          price,
+          label: wallGunLabel(pedestal ? FLOOR_GUN_NAME : def?.name, price),
+          fitPreview: pedestal ? 'Raises a fixed gun · 32 rounds' : wallGunFitPreview(def),
+          ...(pedestal ? { installation: 'kinetic_turret' } : {}),
         },
         spot: { x: anchor.x + spec.dx, z: anchor.z + spec.dz },
         radius: SWARM_FLOOR_PAD_RADIUS,
+        basePrice, pedestal,
       });
     }
     const spot = spots[Math.max(0, Math.min(crate.spotIndex, spots.length - 1))];
@@ -555,6 +573,18 @@ export function createSwarmFloorDirector(ctx) {
       _refuse(pad, run, 'insufficient_funds', price - run.credits);
       return;
     }
+    if (pad.pedestal) {
+      const lifetime = runLifetime(run);
+      const spec = floorGunSpec(pad, run);
+      if (!lifetime || !spec || !swarmPlacementIsClear(state, spec.pos, spec.radius)) {
+        _refuseText(pad, run, 'pedestal_unavailable', 'The gun pedestal is blocked. No charge.');
+        return;
+      }
+      pending = { padId: rec.padId, kind: rec.kind, defId: rec.defId, price, spec, lifetime };
+      emit('run:spendRequested', { credits: price, reason: SPEND_REASON });
+      pending = null;
+      return;
+    }
     const defId = rec.kind === 'crate' ? rollCrateDefId() : rec.defId;
     const def = defId ? WEAPON_BY_ID.get(defId) : null;
     const slotIndex = def ? dealableSlotIndex(def) : null;
@@ -568,6 +598,68 @@ export function createSwarmFloorDirector(ctx) {
     // The receipt resolves synchronously inside the emit; a still-open pending means no wallet
     // owner answered (headless host without runSession) — drop it so a later crossing retries.
     pending = null;
+  }
+
+  function floorGunSpec(pad, run) {
+    const player = state.entities.get(state.playerId);
+    const weapons = registry?.get?.('weapons');
+    if (wallGun || !player || typeof weapons?._spawnProjectile !== 'function') return null;
+    let aimHeading = 0;
+    let nearestSq = Infinity;
+    for (const door of activeFoundryHall(state)?.doors || []) {
+      const dx = door.pos.x - pad.pedestal.x;
+      const dz = door.pos.z - pad.pedestal.z;
+      const distanceSq = dx * dx + dz * dz;
+      if (distanceSq >= nearestSq) continue;
+      nearestSq = distanceSq;
+      aimHeading = Math.atan2(dz, dx);
+    }
+    return makeFloorKineticTurretSpec({ run, player, position: pad.pedestal, padId: pad.rec.padId,
+      aimHeading, riseAt: simTimeOf(state) });
+  }
+
+  function retireFloorEntity(entity, reason) {
+    if (!entity || entity.alive === false || state.entities.get(entity.id) !== entity) return;
+    if (typeof helpers.removeEntity === 'function') helpers.removeEntity(entity.id, { reason: `floor-${reason}`, owner: FLOOR_OWNER });
+    else entity.alive = false;
+  }
+
+  function retireWallGun(reason) {
+    if (!wallGun) return;
+    const [{ entity }] = wallGun.records;
+    wallGun = null;
+    retireFloorEntity(entity, reason);
+  }
+
+  function commitWallGun(pad, job) {
+    const run = liveSwarmRun(state);
+    if (runLifetime(run) !== job.lifetime) return;
+    const padIsCurrent = () => !!pad && pad.entity.alive !== false && padsById.get(pad.entity.id) === pad
+      && state.entities.get(pad.entity.id) === pad.entity
+      && swarmFloorPadCanBuy(liveSwarmRun(state), pad.rec);
+    let entity = null;
+    if (padIsCurrent() && !wallGun && swarmPlacementIsClear(state, job.spec.pos, job.spec.radius)) {
+      try { entity = helpers.spawnEntity?.(job.spec); } catch { /* A refused purchase refunds below. */ }
+    }
+    if (runLifetime(state.run) !== job.lifetime) {
+      retireFloorEntity(entity, 'run_replaced');
+      return;
+    }
+    if (!entity || entity.alive === false || state.entities.get(entity.id) !== entity || !padIsCurrent()) {
+      retireFloorEntity(entity, 'installation_failed');
+      emit('run:awardRequested', { credits: job.price, reason: REFUND_REASON });
+      if (pad) _refuseText(pad, run, 'installation_failed', 'The gun did not rise. Scrap refunded.');
+      return;
+    }
+    wallGun = { lifetime: job.lifetime, records: [{ entity }],
+      effects: createSwarmFortifyEffects(ctx) };
+    padsById.delete(pad.entity.id);
+    pads.splice(pads.indexOf(pad), 1);
+    retireFloorEntity(pad.entity, 'gun_bought');
+    const pos = { x: entity.pos.x, z: entity.pos.z };
+    emit('audio:cue', { id: LIFT_CUE, gain: 0.8, position: pos });
+    emit('swarm:floorPadBought', { padId: job.padId, kind: job.kind, defId: job.defId,
+      entityId: entity.id, price: job.price, pos });
   }
 
   /**
@@ -701,6 +793,10 @@ export function createSwarmFloorDirector(ctx) {
     const job = pending;
     pending = null;
     const pad = pads.find((row) => row.rec.padId === job.padId);
+    if (job.spec) {
+      commitWallGun(pad, job);
+      return;
+    }
     if (job.kind === 'forge') {
       _commitForge(pad, liveSwarmRun(state), job.defId, false);
       return;
@@ -777,10 +873,10 @@ export function createSwarmFloorDirector(ctx) {
 
   function _onArmRequested(quote) {
     const run = liveSwarmRun(state);
-    if (!armed || run?.phase !== 'active') return;
+    if (!armed) return;
     const pad = padsById.get(quote?.entityId);
     const player = state.entities.get(state.playerId);
-    if (!pad || pad.moving || !inReach(pad, player, SWARM_FLOOR_INTERACT_REACH)
+    if (!pad || !swarmFloorPadCanBuy(run, pad.rec) || pad.moving || !inReach(pad, player, SWARM_FLOOR_INTERACT_REACH)
       || !sameQuote(swarmFloorPadQuote(pad.entity), quote)) return;
     clearConsent();
     const until = simTimeOf(state) + SWARM_FLOOR_ARM_S;
@@ -793,8 +889,11 @@ export function createSwarmFloorDirector(ctx) {
   }
 
   function consentIsCurrent(player) {
+    if (!consent) return false;
     const run = state.run;
-    return consent && consent.run === run && consent.player === player && run.phase === 'active'
+    const fromIntro = consent.pad.pedestal && consent.run.phase === 'wave_intro' && run?.phase === 'active'
+      && run.wave === consent.run.wave && runLifetime(run) && runLifetime(run) === runLifetime(consent.run);
+    return (consent.run === run || fromIntro) && consent.player === player && swarmFloorPadCanBuy(run, consent.pad.rec)
       && !consent.pad.moving && consent.until > simTimeOf(state)
       && inReach(consent.pad, player, SWARM_FLOOR_INTERACT_REACH)
       && sameQuote(swarmFloorPadQuote(consent.pad.entity), consent.quote)
@@ -844,6 +943,14 @@ export function createSwarmFloorDirector(ctx) {
     if (!armed) return;
     if (consent && !consentIsCurrent(s.entities.get(s.playerId))) clearConsent();
     const now = simTimeOf(s);
+    if (wallGun && wallGun.lifetime === runLifetime(s.run)) {
+      const [{ entity }] = wallGun.records;
+      if (s.entities.get(entity.id) === entity && entity.alive !== false) {
+        const mark = entity.data.swarmFortify;
+        if (!mark.operational && now - mark.floorRiseAt >= SWARM_FLOOR_WALL_GUN_RISE_S) mark.operational = true;
+        wallGun.effects.update(_dt, wallGun.records);
+      }
+    }
     for (const pad of pads) {
       const entity = pad.entity;
       if (!entity || entity.alive === false || !entity.pos) continue;
@@ -888,6 +995,7 @@ export function createSwarmFloorDirector(ctx) {
     padsById.clear();
     armed = null;
     pending = null;
+    if (reason !== 'rearm' && reason !== 'wave_cleared') retireWallGun(reason);
     // A plain 'rearm' keeps the sale factor — the same round's pads come back at
     // sale prices; any real boundary restores the room's price book with them.
     if (reason !== 'rearm') priceFactor = 1;
@@ -903,6 +1011,7 @@ export function createSwarmFloorDirector(ctx) {
       unsubs.push(bus.on('pickup:collected', (p) => _onCollected(p)));
       unsubs.push(bus.on('run:spent', (p) => _onSpent(p)));
       unsubs.push(bus.on('run:spendRejected', (p) => _onSpendRejected(p)));
+      unsubs.push(bus.on('save:restoring', () => retireWallGun('save_restoring')));
       unsubs.push(bus.on('ship:appearanceChanged', ({ id }) => {
         if (id === state.playerId) refreshWeaponPadPreviews();
       }));

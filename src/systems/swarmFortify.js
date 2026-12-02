@@ -148,6 +148,19 @@ function physicalStructureSpec({ run, device, position, socket, player, requestI
   return spec;
 }
 
+/** An authored floor purchase uses the same stationary native body as the socket turret. */
+export function makeFloorKineticTurretSpec({ run, player, position, padId, aimHeading, riseAt }) {
+  const spec = physicalStructureSpec({
+    run, player, position, device: swarmFortifyDevice('kinetic_turret'),
+    socket: { id: padId }, runToken: run.retireToken, ordinal: 0,
+  });
+  const mark = spec.data.swarmFortify;
+  mark.floorRiseAt = riseAt;
+  mark.operational = false;
+  mark.aimHeading = aimHeading;
+  return spec;
+}
+
 export const swarmFortify = {
   name: 'swarmFortify',
 

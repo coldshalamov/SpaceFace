@@ -7,6 +7,7 @@ import {
   SWARM_FLOOR_APRON_WU, SWARM_FLOOR_CRATE_RADIUS, SWARM_FLOOR_PLANS,
   swarmPadNocturne, swarmFloorKeepClear,
 } from '../src/data/swarmFloor.js';
+import { SWARM_FORTIFY_DEVICES } from '../src/data/swarmFortify.js';
 import { planSwarmOpeningTerrain, swarmOpeningTerrainStage } from '../src/data/swarmOpeningTerrain.js';
 import { FOUNDRY_HALL_START } from '../src/data/foundryHall.js';
 import { planSwarmDebris, withShopAprons } from '../src/systems/swarmArena.js';
@@ -24,6 +25,9 @@ import { validateNocturneLightMetadata, validateNocturneMediumMetadata } from '.
 const plan = SWARM_FLOOR_PLANS.helios_core;
 const pads = [
   ...plan.wallGuns.map((g) => ({ x: g.dx, z: g.dz, r: 12 })),
+  ...plan.wallGuns.filter((g) => g.pedestal).map((g) => ({
+    x: g.pedestal.dx, z: g.pedestal.dz, r: SWARM_FORTIFY_DEVICES.kinetic_turret.colliderRadius,
+  })),
   ...plan.crateSpots.map((c) => ({ x: c.dx, z: c.dz, r: 14 })),
   { x: plan.forge.dx, z: plan.forge.dz, r: 16 },
   ...plan.taps.map((t) => ({ x: t.dx, z: t.dz, r: 12 })),

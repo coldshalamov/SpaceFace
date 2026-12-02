@@ -114,6 +114,19 @@ import {
 
 const SIM_LANE = Object.freeze({ MAIN: 'main', WORKER: 'worker' });
 
+/** The turret housing faces the projectile's accepted direction without rotating its collider. */
+export function applyKineticTurretShotPresentation(entities, shot) {
+  if (shot?.fortifyDeviceId !== 'kinetic_turret' || !Number.isSafeInteger(shot.ownerGeneration)
+    || shot.ownerGeneration <= 0 || !Number.isFinite(shot.dir)) return;
+  const turret = entities.get(shot.ownerId);
+  const mark = turret?.data?.swarmFortify;
+  if (turret?.alive === false || turret?.occupantGeneration !== shot.ownerGeneration
+    || mark?.deviceId !== 'kinetic_turret') return;
+  mark.aimHeading = shot.dir;
+  mark.operational = true;
+  if (Number.isSafeInteger(shot.ammoRemaining) && shot.ammoRemaining >= 0) mark.ammo = shot.ammoRemaining;
+}
+
 // A tick directive has this much responsive main-thread time to come back. Timers and worker
 // messages use different task sources: yielding one timer turn does not prove that WebKit had
 // a chance to dispatch a queued reply after a cold-start GL/DOM task.
@@ -3181,6 +3194,7 @@ export function createSimLaneRuntime({
             const previousSuppression = suppressedForwardTypes.get(ev.t) | 0;
             suppressedForwardTypes.set(ev.t, previousSuppression + 1);
             try {
+              if (ev.t === 'combat:fire') applyKineticTurretShotPresentation(readModel.entities, p);
               if (ev.t === 'physics:impact' && ev.presentationOnly === true) bus.emitPresentationOnly(ev.t, p);
               else if (ev.t !== 'entity:killed') bus.emit(ev.t, p);
               else if (claimKillFact(p)) {

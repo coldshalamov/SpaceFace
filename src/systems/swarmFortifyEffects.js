@@ -407,7 +407,7 @@ function fireKineticTurret({ state, bus, registry, turret, target, effect }) {
   turret.data.swarmFortify.aimHeading = angle;
   if (bus && typeof bus.emit === 'function') {
     bus.emit('combat:fire', {
-      ownerId: turret.id, weaponId, hardpointIdx: mount.slotIndex,
+      ownerId: turret.id, ownerGeneration: turret.occupantGeneration, weaponId, hardpointIdx: mount.slotIndex,
       origin: { x: projectile.pos.x, z: projectile.pos.z }, dir: angle,
       fortifyDeviceId: 'kinetic_turret', ammoRemaining: Math.max(0, (turret.data?.swarmFortify?.ammo || 0) - 1),
     });

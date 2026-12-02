@@ -24,10 +24,13 @@
 
 import { LAGRANGE_FLOOR_PLAN } from './lagrangeLevel.js';
 import { CRYO_FLOOR_PLAN } from './cryoLevel.js';
+import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
+import { SWARM_FORTIFY_DEVICES } from './swarmFortify.js';
 
 export const SWARM_FLOOR_PAD_KIND = 'swarm_floor_pad';
 export const SWARM_FLOOR_INTERACT_REACH = 112;
 export const SWARM_FLOOR_ARM_S = 4;
+export const SWARM_FLOOR_WALL_GUN_RISE_S = 0.8;
 export const SWARM_FLOOR_ARM_REQUEST = 'swarm:floorPadArmRequested';
 
 export function swarmFloorPadQuote(entity) {
@@ -38,15 +41,25 @@ export function swarmFloorPadQuote(entity) {
     price: offer.price, label: offer.label, fit: offer.fitPreview ?? null };
 }
 
+function foundryGunIntro(run) {
+  return run?.phase === 'wave_intro' && run.wave === 2 && run.arenaId === FOUNDRY_ARENA_ID;
+}
+
+export function swarmFloorPadCanBuy(run, offer) {
+  return run?.phase === 'active' || (foundryGunIntro(run) && offer?.installation === 'kinetic_turret');
+}
+
 export function nearestSwarmFloorPad(state) {
   const run = state?.run;
-  if (run?.kind !== 'survival' || run.ruleset !== 'swarm' || run.phase !== 'active' || !swarmFloorPlanFor(run.arenaId)) return null;
+  if (run?.kind !== 'survival' || run.ruleset !== 'swarm' || !swarmFloorPlanFor(run.arenaId)
+    || (run.phase !== 'active' && !foundryGunIntro(run))) return null;
   const pilot = state.entities?.get(state.playerId);
   if (!pilot?.pos || pilot.alive === false) return null;
   let nearest = null;
   let best = SWARM_FLOOR_INTERACT_REACH ** 2;
   for (const entity of state.entities.values()) {
     if (!entity?.pos || entity.alive === false || entity.data?.kind !== SWARM_FLOOR_PAD_KIND) continue;
+    if (!swarmFloorPadCanBuy(run, entity.data.swarmFloorPad)) continue;
     const distance = (entity.pos.x - pilot.pos.x) ** 2 + (entity.pos.z - pilot.pos.z) ** 2;
     if (distance > best || (distance === best && nearest && entity.id >= nearest.id)) continue;
     if (swarmFloorPadQuote(entity)) { nearest = entity; best = distance; }
@@ -95,14 +108,14 @@ export const SWARM_FLOOR_FORGE_RADIUS = 16;
 export const SWARM_FLOOR_PLANS = Object.freeze({
   helios_core: Object.freeze({
     // FOUNDRY-HALL-1: offsets are from the Foundry level's centre (src/data/foundryHall.js). The
-    // main floor is 2300 WU across between two partitions; the wall guns are mounted on the
-    // partitions' main-floor faces, the Forge stands against the north wall, the taps and the
-    // Crate's spots are on the main floor around the start pocket (0, 260), and nothing stands in
-    // a door's mouth, on a partition gap or on the freight line.
+    // first gun rises on its own pedestal near launch. The northeast gun sits along the east
+    // partition, the Forge against the north wall and the Taps and Crate around the start pocket.
     wallGuns: Object.freeze([
       // PIT-01 — `wave` is the pad's debut round ('Second Helpings' lights the first gun;
       // the second follows a round later): a spec with no wave sells from round 1.
-      Object.freeze({ id: 'foundry-gun-south', defId: 'wpn_pulse_laser_s', dx: -1080, dz: 400, wave: 2 }),
+      Object.freeze({ id: 'foundry-gun-south', defId: SWARM_FORTIFY_DEVICES.kinetic_turret.effect.weaponId,
+        dx: -78, dz: 305, wave: 2, price: 125,
+        pedestal: Object.freeze({ dx: -153, dz: 305 }) }),
       Object.freeze({ id: 'foundry-gun-ne', defId: 'wpn_concussion_cannon_s', dx: 1080, dz: -400, wave: 3 }),
     ]),
     crateSpots: Object.freeze([
@@ -234,13 +247,14 @@ export function swarmFloorPlanFor(arenaId) {
  */
 export const SWARM_FLOOR_APRON_WU = 14;
 
-/** Pad bodies of an arena as [{ x, z, radius }] offsets from the room anchor (empty without a plan). */
+/** Clear floor seats as [{ x, z, radius }] offsets from the room anchor. */
 export function swarmFloorKeepClear(arenaId) {
   const plan = swarmFloorPlanFor(arenaId);
   if (!plan) return [];
   const spot = (s, radius) => ({ x: s.dx, z: s.dz, radius: radius + SWARM_FLOOR_APRON_WU });
   return [
     ...plan.wallGuns.map((g) => spot(g, SWARM_FLOOR_PAD_RADIUS)),
+    ...plan.wallGuns.filter((g) => g.pedestal).map((g) => spot(g.pedestal, SWARM_FORTIFY_DEVICES.kinetic_turret.colliderRadius)),
     ...plan.crateSpots.map((c) => spot(c, SWARM_FLOOR_CRATE_RADIUS)),
     ...(plan.forge ? [spot(plan.forge, SWARM_FLOOR_FORGE_RADIUS)] : []),
     ...(plan.taps || []).map((t) => spot(t, SWARM_FLOOR_PAD_RADIUS)),
