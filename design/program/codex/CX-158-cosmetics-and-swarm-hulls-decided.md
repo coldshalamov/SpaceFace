@@ -35,3 +35,15 @@ later runs from its row's round. The third run's door choice of 3 draws from unl
 ## Targets
 Tests for each cosmetic's earn condition and each row of the availability table (the Crate never offers a locked hull
 or a hull before its round).
+
+## Swarm availability of heads and bends (the Crate and the level-up cards)
+| From round | Offerable |
+|---:|---|
+| 1 | Hook (the default head); the base forms of all five powers (law 6: every verb from minute one) |
+| 4 | Chain head; tier-1 nodes of every branch |
+| 6 | Coupler head; Avalanche and Leash bends |
+| 8 | Magnet head; tier-2 nodes |
+| 11 | Implode and Sinker bends; tier-3 nodes |
+| 15 | capstones (a capstone needs 9+ points in its branch, CX-116) |
+
+The Tumbler's and Mortar's rounds are in CX-115. A Daily (CX-025) uses the same table with the day's seed.
