@@ -528,16 +528,6 @@ export const ORCHARD_PUBLIC_MUTATORS = Object.freeze({
 });
 const observedObjects=new WeakMap(),mutatorInstallations=new WeakMap(),worldGates=new WeakMap();
 let activeObservedCount=0,activeWorldGateCount=0;
-function invokeOriginal(original,self,args){
-  switch(args.length){
-    case 0:return original.call(self);
-    case 1:return original.call(self,args[0]);
-    case 2:return original.call(self,args[0],args[1]);
-    case 3:return original.call(self,args[0],args[1],args[2]);
-    case 4:return original.call(self,args[0],args[1],args[2],args[3]);
-    default:return Reflect.apply(original,self,args);
-  }
-}
 /** Bootstrap-only observation. The default loader calls this before publishing its runtime.
  * Original receiver, arguments, return and exception flow are preserved. Unregistered objects
  * have no observer, and no observer runs user callbacks. Private raw-WASM writes are unsupported. */
@@ -555,27 +545,33 @@ export function installOrchardMutationObservation(R) {
     for(const row of rows) {
       const original=row.descriptor.value;
       const isWorld=row.className==='World';
-      const wrapper=isWorld ? function() {
-        const gate=activeWorldGateCount>0 ? worldGates.get(this) : null;
-        if(gate?.active && gate.enabled) {
-          if(gate.phase==='solve' && gate.permit)gate.permit=false;
-          else if(gate.phase==='idle')gate.serial++;
-          else {gate.serial++;return undefined;}
+      const wrapper=function(a,b,c,d) {
+        if(isWorld && activeWorldGateCount>0) {
+          const gate=worldGates.get(this);
+          if(gate?.active && gate.enabled) {
+            if(gate.phase==='solve' && gate.permit)gate.permit=false;
+            else if(gate.phase==='idle')gate.serial++;
+            else {gate.serial++;return undefined;}
+          }
         }
-        if(activeObservedCount===0)return invokeOriginal(original,this,arguments);
-        const observer=observedObjects.get(this);
-        if(!observer?.active)return invokeOriginal(original,this,arguments);
-        observer.serial++;
-        try{return invokeOriginal(original,this,arguments);}
-        finally{if(observer.active)observer.serial++;}
-      } : function() {
-        // Unobserved receivers (the per-tick bulk of body writes) take the bare call without Map lookup or Reflect.apply.
-        if(activeObservedCount===0)return invokeOriginal(original,this,arguments);
-        const observer=observedObjects.get(this);
-        if(!observer?.active)return invokeOriginal(original,this,arguments);
-        observer.serial++;
-        try{return invokeOriginal(original,this,arguments);}
-        finally{if(observer.active)observer.serial++;}
+        if(activeObservedCount>0) {
+          const observer=observedObjects.get(this);
+          if(observer?.active) {
+            observer.serial++;
+            try{return Reflect.apply(original,this,arguments);}
+            finally{if(observer.active)observer.serial++;}
+          }
+        }
+        // Keep cached wrappers observable after a lease starts. Ordinary short calls go
+        // straight to the original with the exact number of supplied arguments.
+        switch(arguments.length) {
+          case 0:return original.call(this);
+          case 1:return original.call(this,a);
+          case 2:return original.call(this,a,b);
+          case 3:return original.call(this,a,b,c);
+          case 4:return original.call(this,a,b,c,d);
+          default:return Reflect.apply(original,this,arguments);
+        }
       };
       Object.defineProperty(wrapper,'name',{value:original.name,configurable:true});
       Object.defineProperty(wrapper,'length',{value:original.length,configurable:true});
