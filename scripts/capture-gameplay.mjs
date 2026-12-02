@@ -12,6 +12,7 @@ import { existsSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { makeEnemySpawnSpec } from '../src/systems/combat.js';
+import { buildRenderScaleApplyExpression, parseRenderScaleRequest } from './lib/perf-render-scale.mjs';
 
 const argv = parseArgs(process.argv.slice(2));
 const PORT = Number(argv._[0] || process.env.PORT || 8123);
@@ -26,6 +27,9 @@ const OUT = argv.out || `.devshots/perf/${SCENARIO}.json`;
 const SHOT = argv.shot || `${SCENARIO}.jpg`;
 const SHOT_PATH = argv.shotPath || `.devshots/perf/${SHOT}`;
 const VIDEO_OVERRIDES = collectVideoOverrides(argv);
+const RENDER_SCALE_OVERRIDE = parseRenderScaleRequest(argv.renderScale);
+const IGNORED_PIXEL_RATIO_CAP = argv.pixelRatioCap ?? null;
+if (IGNORED_PIXEL_RATIO_CAP !== null) console.warn('[gameplay] --pixelRatioCap is obsolete and ignored');
 const HARD_KILL_MS = Number(argv.hardKillMs || Math.max(90000, WARMUP_MS + DURATION_MS + 60000));
 const DEBUG_PORT = Number(argv.debugPort || 9333);
 // Optional EXACT capture viewport. Existing callers pass neither and keep the historic 1280x800
@@ -132,6 +136,15 @@ async function cdpCapture() {
   if (!flightStarted) throw new Error('game:new did not reach flight mode');
   if (Object.keys(VIDEO_OVERRIDES).length) {
     await send('Runtime.evaluate', { expression: `Object.assign(window.SF.state.settings.video, ${JSON.stringify(VIDEO_OVERRIDES)}); window.SF.bus.emit("settings:changed", { section: "video", key: null });` });
+  }
+  if (RENDER_SCALE_OVERRIDE !== null) {
+    const response = await send('Runtime.evaluate', {
+      expression: buildRenderScaleApplyExpression(RENDER_SCALE_OVERRIDE), returnByValue: true,
+    });
+    if (response?.result?.value?.applied !== RENDER_SCALE_OVERRIDE) {
+      throw new Error(`Could not arm render scale override ${RENDER_SCALE_OVERRIDE}`);
+    }
+    console.log(`[gameplay] render scale override armed: ${RENDER_SCALE_OVERRIDE}`);
   }
   await send('Runtime.evaluate', { expression: scenarioExpression(SCENARIO), awaitPromise: false });
   // A/B experiment hook. Lets the parity loop measure a render change (background tier, intensity,
@@ -243,6 +256,8 @@ result.report.scenario = {
   warmupMs: WARMUP_MS,
   durationMs: DURATION_MS,
   videoOverrides: VIDEO_OVERRIDES,
+  requestedRenderScaleOverride: RENDER_SCALE_OVERRIDE,
+  ignoredVideoOverrides: IGNORED_PIXEL_RATIO_CAP === null ? undefined : { pixelRatioCap: IGNORED_PIXEL_RATIO_CAP },
   screenshot: SHOT_PATH,
   screenshotBytes: shotBuffer.length,
   screenshotSha256: shotHash,
@@ -311,8 +326,6 @@ function collectVideoOverrides(args) {
   const out = {};
   if (args.bloom != null) out.bloom = boolArg(args.bloom);
   if (args.shadows != null) out.shadows = boolArg(args.shadows);
-  if (args.renderScale != null) out.renderScale = Number(args.renderScale);
-  if (args.pixelRatioCap != null) out.pixelRatioCap = Number(args.pixelRatioCap);
   if (args.particleQuality != null) out.particleQuality = String(args.particleQuality);
   return out;
 }
@@ -348,6 +361,8 @@ async function readRuntimeReport(send) {
       entityListLength: state.entityList ? state.entityList.length : 0,
       screenStack: state.ui && state.ui.screenStack ? state.ui.screenStack.slice() : [],
       settings: state.settings || null,
+      renderScaleOverride: state.render?.renderScaleOverride ?? null,
+      worldRaster: state.render?.readWorldRaster?.() ?? null,
       flybyFocus: state.player && state.player.flybyFocus ? { ...state.player.flybyFocus } : null,
       cameraComposition: state.render && state.render.cameraCtrl
         && typeof state.render.cameraCtrl.composition === "function"

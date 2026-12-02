@@ -16,6 +16,7 @@ import {
 } from './lib/electronTestIsolation.mjs';
 import { installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
+import { buildRenderScaleApplyExpression, buildRenderScaleRestoreExpression } from './lib/perf-render-scale.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SAMPLE_MS = Number(process.env.SPACEFACE_AB_SAMPLE_MS || 12_000);
@@ -49,7 +50,9 @@ async function sample(targetPage, label) {
   const t0 = await targetPage.evaluate(() => performance.now());
   await targetPage.waitForTimeout(SAMPLE_MS);
   const end = await targetPage.evaluate(() => {
-    const perf = window.SF?.state?.perfRuntime;
+    const state = window.SF?.state;
+    const perf = state?.perfRuntime;
+    const render = state?.render;
     const w = window.__SF_WITNESS__;
     const hist = perf?.getHitchHistogram?.() || null;
     const costs = {};
@@ -58,13 +61,29 @@ async function sample(targetPage, label) {
       t: performance.now(),
       rendererFrame: w?.last?.rendererFrame ?? null,
       drawCalls: w?.last?.drawCalls ?? null,
-      dynResScale: window.SF?.state?.render?.dynResScale ?? null,
-      frameCap: window.SF?.state?.render?.frameCap ?? null,
+      dynResScale: render?.dynResScale ?? null,
+      frameCap: render?.frameCap ?? null,
+      renderScaleOverride: render?.renderScaleOverride ?? null,
+      worldRaster: render?.readWorldRaster?.() ?? null,
       hist,
       costs,
     };
   });
   return { label, elapsedMs: end.t - t0, ...end };
+}
+
+async function sampleWithRenderScale(targetPage, label, scale) {
+  const application = await targetPage.evaluate(buildRenderScaleApplyExpression(scale));
+  if (application?.applied !== scale) throw new Error(`Could not arm render scale override ${scale}`);
+  console.log('render scale override armed:', application.applied);
+  try {
+    await targetPage.waitForTimeout(2000);
+    await armPerf(targetPage);
+    return await sample(targetPage, label);
+  } finally {
+    const restored = await targetPage.evaluate(buildRenderScaleRestoreExpression(application));
+    if (restored?.restored !== application.previous) throw new Error('Could not restore the previous render scale override');
+  }
 }
 
 async function applyVideo(targetPage, patch) {
@@ -136,19 +155,12 @@ try {
     await applyVideo(page, { frameCap: 0 });
   }
   if (WHICH === 'scale' || WHICH === 'both') {
-    const ok = await applyVideo(page, { renderScale: 0.6 });
-    console.log('renderScale=0.6 applied:', ok);
-    await page.waitForTimeout(2000);
-    await armPerf(page);
-    out.samples.push(await sample(page, 'renderScale0.6'));
-    await applyVideo(page, { renderScale: 1 });
+    out.samples.push(await sampleWithRenderScale(page, 'renderScale0.6', 0.6));
   }
   if (WHICH === 'both') {
-    const ok = await applyVideo(page, { frameCap: 30, renderScale: 0.6 });
-    console.log('cap+scale applied:', ok);
-    await page.waitForTimeout(2000);
-    await armPerf(page);
-    out.samples.push(await sample(page, 'cap30+scale0.6'));
+    const ok = await applyVideo(page, { frameCap: 30 });
+    console.log('frameCap=30 applied:', ok);
+    out.samples.push(await sampleWithRenderScale(page, 'cap30+scale0.6', 0.6));
   }
 } catch (error) {
   out.error = String(error && error.stack || error);
@@ -168,6 +180,6 @@ try {
   for (const s of out.samples) {
     const h = s.hist || {};
     console.log(`${s.label}: ${((s.elapsedMs || 0) / 1000).toFixed(1)}s frames=${h.frames} hitches=${h.hitches} owners=${JSON.stringify(h.counts || {})}`);
-    console.log(`   costs: ${JSON.stringify(s.costs)} dynRes=${s.dynResScale} cap=${s.frameCap}`);
+    console.log(`   costs: ${JSON.stringify(s.costs)} dynRes=${s.dynResScale} cap=${s.frameCap} scaleOverride=${s.renderScaleOverride} raster=${JSON.stringify(s.worldRaster)}`);
   }
 }

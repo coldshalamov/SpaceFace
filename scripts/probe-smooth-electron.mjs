@@ -1,9 +1,8 @@
 // SMOOTHNESS probe (referee, 2026-11-22). Plays the DESKTOP build the way the owner does and
 // measures draw submission intervals and simulation timing.
 //
-//   his configuration: the player's ONE-file sim worker bundle, a 1920x1080 drawing buffer
-//   (1536x864 CSS px @1.25), his saved video settings (copied read-only; never his saves), a window
-//   that never takes focus, dense hand-like input (scripts/lib/playHand.mjs).
+// The ordinary probe uses the player's bundled sim worker and saved Video profile. The
+// 720p default uses a 1280x720 physical client. 1080p and Native use 1920x1080.
 //
 // The run is asserted before any number is printed: wrong window size, loose worker modules, a
 // different GPU tier or a route that is not the fight it claims exits non-zero with no numbers.
@@ -27,6 +26,7 @@
 //     [--sector=sector_helios_prime] [--seed=4242] [--seconds=60] [--cap=60] [--trace] [--profile] --out=<dir>
 // --reference: foreground native-scale High quality at 60, isolated settings, pinned Foundry
 // seed and input schedule. --trace=display captures compositor events for separate inspection.
+// --reference-resolution=720: foreground 1280x720 Balanced audit at 60; omit for the Native audit.
 // --display-witness=<exe>: Windows DXGI frame and pose witness for the foreground reference run.
 // --reference-tape=<json>: schedule the exact same authority inputs on each reference run.
 // --reference-worker=<js>: capture the isolated launch's worker bundle once and reuse exact bytes.
@@ -68,6 +68,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startBoundedDiagnosticTrace } from './lib/boundedDiagnosticTrace.mjs';
 import { requireGameLock } from './lib/gameLockOwnership.mjs';
+import { smoothProbeRaster, smoothProbeRasterMatches } from './lib/smoothProbeRaster.mjs';
 
 requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/probe-smooth-electron.mjs');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -77,6 +78,12 @@ const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
 }));
 const ROUTE = String(argv.route || 'swarm');
 const REFERENCE = argv.reference === true;
+const referenceResolutionArg = argv['reference-resolution'];
+if (referenceResolutionArg !== undefined && (!REFERENCE || !['720', 'native'].includes(referenceResolutionArg))) {
+  throw new Error('--reference-resolution requires --reference and accepts 720 or native');
+}
+const REFERENCE_RESOLUTION = referenceResolutionArg === '720' ? 720 : 'native';
+const REFERENCE_PRESET = REFERENCE_RESOLUTION === 720 ? 'medium' : 'high';
 const ROUND = Number(argv.round || 6);
 const ARENA = argv.arena ? String(argv.arena) : '';
 const HULL = argv.hull ? String(argv.hull) : '';
@@ -163,7 +170,6 @@ if (REFERENCE && (AB || EVAL_FILE || argv.hand || ARENA || HULL)) {
 // needs minutes of the same fight.
 const TURRET = REFERENCE && ROUTE === 'swarm' || argv.hand === 'turret';
 const SETTLE_MS = AB ? Number(argv['ab-settle'] || 1200) : 300;
-const WANT = { w: 1536, h: 864, dpr: 1.25 };
 const TRANSITION_S = 3;
 const OUT = resolve(ROOT, String(argv.out || `.devshots/smooth/adhoc-${ROUTE}`));
 mkdirSync(OUT, { recursive: true });
@@ -192,6 +198,7 @@ function readOwnerSettings() {
   } catch (_) { return null; }
 }
 const ownerSettings = REFERENCE ? null : readOwnerSettings();
+const WANT = smoothProbeRaster(REFERENCE ? REFERENCE_RESOLUTION : ownerSettings?.video?.resolution);
 
 let referenceWorker = null;
 if (REFERENCE_WORKER_PATH) {
@@ -230,6 +237,7 @@ const launch = createIsolatedElectronLaunch({ root: ROOT, taskId: `smooth-${ROUT
 const report = { schema: 'spaceface.smooth.v1', route: ROUTE, round: ROUTE === 'swarm' ? ROUND : null,
   arena: ARENA || null, hull: HULL || null, sector: ROUTE === 'adventure' ? SECTOR : null,
   seconds: SECONDS, liftCap: LIFT_CAP, reference: REFERENCE,
+  rasterTarget: WANT,
   frameEvidence: 'world draw submissions sampled by requestAnimationFrame',
   errors: [], notes: [] };
 if (referenceWorker) report.referenceWorker = referenceWorker;
@@ -268,19 +276,19 @@ try {
   page.on('pageerror', (e) => { if (report.errors.length < 30) report.errors.push(String(e.message || e).slice(0, 300)); });
   await page.waitForLoadState('domcontentloaded', { timeout: 180000 });
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 240000 });
-  await page.evaluate(async ({ settingsText, reference }) => {
+  await page.evaluate(async ({ settingsText, reference, preset, resolution }) => {
     if (reference) {
       const { applyQualityPreset } = await import('/src/render/adaptiveQuality.js');
       const settings = { video: { ...window.SF.state.settings.video }, gameplay: { gameSpeed: 1 } };
-      applyQualityPreset(settings, 'high');
-      Object.assign(settings.video, { frameCap: 60, vsync: true, renderScale: 1, dynamicResolution: false });
+      applyQualityPreset(settings, preset);
+      Object.assign(settings.video, { resolution, frameCap: 60, vsync: true });
       localStorage.setItem('sf.settings.profile.v1', JSON.stringify({ version: 1, settings }));
     }
     try {
       sessionStorage.setItem('sf.cinematicSeen', '1');
       if (settingsText) localStorage.setItem('sf.settings.profile.v1', settingsText);
     } catch { /* storage gated */ }
-  }, { settingsText: ownerSettings?.text ?? null, reference: REFERENCE });
+  }, { settingsText: ownerSettings?.text ?? null, reference: REFERENCE, preset: REFERENCE_PRESET, resolution: WANT.resolution });
   if (referenceTape) {
     // Attach the tape to the one production worker initialization. The shipped scenario
     // document keeps its normal schema, validation and content identity.
@@ -314,7 +322,11 @@ try {
     await page.evaluate(() => { (globalThis.__sfRfx ||= {}).activeAuthoredChunks = true; });
     report.activeAuthoredChunks = true;
   }
-  const readVideo = () => page.evaluate(() => { const v = (window.SF.state.settings && window.SF.state.settings.video) || {}; return { qualityMode: v.qualityMode, qualityPreset: v.qualityPreset, frameCap: v.frameCap, renderScale: v.renderScale, dynamicResolution: v.dynamicResolution, bloom: v.bloom, shadows: v.shadows, pixelRatioCap: v.pixelRatioCap, vsync: v.vsync }; });
+  const readVideo = () => page.evaluate(() => {
+    const v = window.SF.state.settings?.video || {};
+    return { qualityMode: v.qualityMode, qualityPreset: v.qualityPreset, resolution: v.resolution,
+      frameCap: v.frameCap, bloom: v.bloom, shadows: v.shadows, vsync: v.vsync };
+  });
   const bootVideo = await readVideo();
   const cdp = await page.context().newCDPSession(page);
   // The ordinary probe keeps its inactive window. The reference route uses actual focus.
@@ -324,7 +336,7 @@ try {
       window.show();
       if (fullScreen) window.setFullScreen(true);
       window.focus();
-    }, Boolean(DISPLAY_WITNESS));
+    }, Boolean(DISPLAY_WITNESS) && REFERENCE_RESOLUTION === 'native');
     await page.waitForFunction(() => document.hasFocus() && document.visibilityState === 'visible', null, { timeout: 15000 });
   } else await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
   await cdp.send('Performance.enable').catch(() => {});
@@ -338,13 +350,21 @@ try {
     console.log('experiment', JSON.stringify(report.experiment));
   }
 
-  // ---- his screen: 1536x864 CSS px at 1.25 = a 1920x1080 drawing buffer ----
+  // DXGI requires a matching native client. CDP can change CSS metrics for the
+  // screenshot-only probe without resizing that physical client.
   const readRealm = () => page.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: globalThis.devicePixelRatio || 1,
     coi: globalThis.crossOriginIsolated === true }));
   let realm = await readRealm();
   let sizedBy = 'window (frameless, content size)';
   const sizeOk = (r) => r.w === WANT.w && r.h === WANT.h && Math.abs(r.dpr - WANT.dpr) < 0.01;
+  if (DISPLAY_WITNESS && !sizeOk(realm)) {
+    // Electron applies a native fullscreen/client resize asynchronously.
+    await page.waitForFunction(({ w, h, dpr }) => innerWidth === w && innerHeight === h
+      && Math.abs(devicePixelRatio - dpr) < 0.01, WANT, { timeout: 5000 }).catch(() => {});
+    realm = await readRealm();
+  }
   if (!sizeOk(realm)) {
+    if (DISPLAY_WITNESS) fail(`DXGI client is ${realm.w}x${realm.h}@${realm.dpr}, wanted ${WANT.w}x${WANT.h}@${WANT.dpr}`);
     report.notes.push(`window opened at ${realm.w}x${realm.h}@${realm.dpr}; drawing size forced through device-metrics override`);
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: WANT.w, height: WANT.h, deviceScaleFactor: WANT.dpr, mobile: false });
     await sleep(800);
@@ -638,27 +658,37 @@ try {
       focused: document.hasFocus(), visibility: document.visibilityState, renderGraphUnavailable: S.render.renderGraphUnavailable === true,
       canvas: r && r.domElement ? [r.domElement.width, r.domElement.height] : null,
       pixelRatio: r && r.getPixelRatio ? r.getPixelRatio() : null, frameCap: S.render.frameCap, displayHz: S.render.displayHz || null,
-      video: { qualityMode: v.qualityMode, qualityPreset: v.qualityPreset, frameCap: v.frameCap, renderScale: v.renderScale,
-        dynamicResolution: v.dynamicResolution, bloom: v.bloom, shadows: v.shadows, pixelRatioCap: v.pixelRatioCap, vsync: v.vsync,
+      renderScaleOverride: S.render.renderScaleOverride ?? null,
+      video: { qualityMode: v.qualityMode, qualityPreset: v.qualityPreset, resolution: v.resolution,
+        frameCap: v.frameCap, bloom: v.bloom, shadows: v.shadows, vsync: v.vsync,
         renderGraph: v.renderGraph, particleQuality: v.particleQuality, postFx: v.postFx, nocturne: v.nocturne,
         engineTrails: v.engineTrails, energyMaterials: v.energyMaterials },
       gpuTimersOn: !!(S.render.gpuTimers && S.render.gpuTimers.getCapability && S.render.gpuTimers.getCapability().enabled) };
   });
   report.config = await readFlightConfig();
+  const rasterOverride = EVAL_FILE ? report.config.renderScaleOverride : null;
+  const validateRaster = (config) => {
+    if (!smoothProbeRasterMatches(config, WANT, rasterOverride)) {
+      fail(`drawing raster differs from ${JSON.stringify({ ...WANT, renderScaleOverride: rasterOverride })}: ${JSON.stringify({
+        resolution: config.video.resolution, renderScaleOverride: config.renderScaleOverride, canvas: config.canvas, pixelRatio: config.pixelRatio,
+      })}`);
+    }
+  };
+  if (!REFERENCE) validateRaster(report.config);
   console.log('config', JSON.stringify(report.config));
   if (!REFERENCE && report.config.gpu?.tier !== 'integrated') fail(`GPU tier is ${report.config.gpu?.tier}, his is integrated`);
   const validateReferenceConfig = () => {
     if (report.config.gpu?.tier !== 'integrated') fail(`reference GPU tier is ${report.config.gpu?.tier}, expected integrated`);
-    const expected = { qualityMode: 'manual', qualityPreset: 'high', frameCap: 60, renderScale: 1, dynamicResolution: false,
-      bloom: true, shadows: true, vsync: true, renderGraph: true, particleQuality: 'high', postFx: true,
+    const high = REFERENCE_PRESET === 'high';
+    const expected = { qualityMode: 'manual', qualityPreset: REFERENCE_PRESET, frameCap: 60, resolution: WANT.resolution,
+      bloom: true, shadows: high, vsync: true, renderGraph: high, particleQuality: high ? 'high' : 'medium', postFx: true,
       nocturne: true, engineTrails: true, energyMaterials: true };
     const mismatches = Object.entries(expected).filter(([key, value]) => report.config.video[key] !== value);
     if (mismatches.length) fail(`reference video settings differ: ${JSON.stringify(mismatches)}`);
-    if (report.config.canvas?.join('x') !== '1920x1080' || report.config.pixelRatio !== WANT.dpr || report.config.frameCap !== 60) {
-      fail(`reference drawing buffer, pixel ratio or effective cap differs: ${JSON.stringify(report.config)}`);
-    }
+    validateRaster(report.config);
+    if (report.config.frameCap !== 60) fail(`reference effective cap differs: ${report.config.frameCap}`);
     if (!report.config.focused || report.config.visibility !== 'visible') fail('reference window must be focused and visible');
-    if (report.config.renderGraphUnavailable) fail('reference render graph is unavailable');
+    if (high && report.config.renderGraphUnavailable) fail('reference render graph is unavailable');
     report.config.ownerSettings = 'isolated reference profile';
   };
   if (REFERENCE) {
@@ -670,13 +700,10 @@ try {
         scaleFactor: display.scaleFactor, nominalHz: display.displayFrequency ?? null };
     });
   } else if (ownerSettings && ownerSettings.video) {
-    for (const k of ['qualityMode', 'qualityPreset', 'frameCap', 'renderScale', 'dynamicResolution', 'bloom', 'shadows']) {
+    for (const k of ['qualityMode', 'qualityPreset', 'resolution', 'frameCap', 'bloom', 'shadows']) {
       if (ownerSettings.video[k] !== undefined && bootVideo[k] !== ownerSettings.video[k]) {
-        // Not a refusal: on integrated graphics with the Auto policy the renderer itself applies the
-        // High performance preset (and its explicit 30 cap) at every boot, his included.
-        report.notes.push(`${k}: his file says ${ownerSettings.video[k]}, the game booted it as ${bootVideo[k]} (the game's own integrated-graphics policy)`);
+        report.notes.push(`${k}: the saved profile says ${ownerSettings.video[k]}, the game booted it as ${bootVideo[k]}`);
       }
-      // The game moves some of these itself (the slow-frame posture, the Auto cap): that is his game too.
       if (report.config.video[k] !== bootVideo[k]) report.notes.push(`the game itself changed ${k}: ${bootVideo[k]} -> ${report.config.video[k]} before the fight`);
     }
     report.config.ownerSettings = 'copied';
@@ -986,6 +1013,7 @@ try {
       await sleep(SETTLE_MS);
       // Only run the CPU speed loop in an unjudged settle.
       if (await isLive()) { const sp = await cpuSpeed(); if (sp > 0 && await isLive()) speedSamples.push(sp); }
+      validateRaster(await readFlightConfig());
     }
     const pageT0 = REFERENCE ? null : await setSeg(lifted ? 2 : 1, null);
     firstJudgedPageMs ??= pageT0;
@@ -993,6 +1021,7 @@ try {
     const segEnd = REFERENCE ? judgedEnd : Math.min(judgedEnd, Date.now() + SEGMENT_S * 1000);
     await sleep(Math.max(0, segEnd - Date.now()));
     const m1 = await metrics();
+    validateRaster(await readFlightConfig());
     segments.push({ mode: lifted ? 'lift' : 'asis', m0, m1 });
     if (AB) report.ab.windows.push({ group: abGroup, on: lifted, t0: pageT0, t1: await page.evaluate(() => performance.now()).catch(() => pageT0 + SEGMENT_S * 1000) });
     which++;
