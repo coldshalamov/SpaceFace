@@ -35,23 +35,6 @@ function manualHelmKeys(turn, brake, advance) {
   return keys;
 }
 
-function flyGateByHand(player, gate, inRange) {
-  const dx = gate.x - player.pos.x;
-  const dz = gate.z - player.pos.z;
-  const distance = Math.hypot(dx, dz);
-  const angle = Math.atan2(dz, dx) - player.heading;
-  const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
-  const speed = Math.hypot(player.vel.x, player.vel.z);
-  const courseLength = Math.max(1, distance);
-  const closingSpeed = (player.vel.x * dx + player.vel.z * dz) / courseLength;
-  const lateralSpeed = Math.abs(player.vel.x * dz - player.vel.z * dx) / courseLength;
-  const offCourse = Math.max(lateralSpeed, -closingSpeed) > Math.max(GATE_MIN_APPROACH_SPEED, closingSpeed);
-  const approachSpeed = Math.max(GATE_MIN_APPROACH_SPEED, Math.min(170, (distance - 35) * 0.45));
-  const brake = speed > approachSpeed || offCourse || (speed > 65 && Math.abs(turn) > 0.9);
-  const keys = inRange ? new Set(['KeyX']) : manualHelmKeys(turn, brake, true);
-  return { keys, aim: { x: gate.x, z: gate.z }, fire: false };
-}
-
 function nearestFightContact(state, snapshot) {
   let contact = null;
   let nearest = CONTACT_HAIL_RANGE;
@@ -93,6 +76,7 @@ export function createAdventureFirstHour({ state, bus }) {
   let requestedOffer = null;
   let acceptedJobId = null;
   let gateApproach = null;
+  let lastManualGateApproach = null;
   let nextBerthPress = 0;
   let ambushCombat = null;
   const off = [
@@ -186,7 +170,42 @@ export function createAdventureFirstHour({ state, bus }) {
     bus.emit('ui:acceptMission', { missionId: offer.id });
   }
 
-  function travelToJob(player, pilot) {
+  function flyGateByHand(snapshot, gate, inRange) {
+    const pilot = snapshot.player;
+    const dx = gate.x - pilot.pos.x;
+    const dz = gate.z - pilot.pos.z;
+    const distance = Math.hypot(dx, dz);
+    const angle = Math.atan2(dz, dx) - pilot.heading;
+    const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
+    const speed = Math.hypot(pilot.vel.x, pilot.vel.z);
+    const courseLength = Math.max(1, distance);
+    const closingSpeed = (pilot.vel.x * dx + pilot.vel.z * dz) / courseLength;
+    const lateralSpeed = Math.abs(pilot.vel.x * dz - pilot.vel.z * dx) / courseLength;
+    const offCourse = Math.max(lateralSpeed, -closingSpeed) > Math.max(GATE_MIN_APPROACH_SPEED, closingSpeed);
+    const approachSpeed = Math.max(GATE_MIN_APPROACH_SPEED, Math.min(170, (distance - 35) * 0.45));
+    const brake = speed > approachSpeed || offCourse || (speed > 65 && Math.abs(turn) > 0.9);
+    const keys = inRange ? new Set(['KeyX']) : manualHelmKeys(turn, brake, true);
+    const aim = { x: gate.x, z: gate.z };
+
+    // Keep one receipt using this tick's public snapshot and the control already computed.
+    const observation = lastManualGateApproach ??= {};
+    observation.simTime = snapshot.simTime;
+    observation.pos = pilot.pos;
+    observation.vel = pilot.vel;
+    observation.heading = pilot.heading;
+    observation.gateEntityId = gate.entityId;
+    observation.gatePosition = aim;
+    observation.distance = distance;
+    observation.inRange = inRange;
+    observation.course = snapshot.nav;
+    observation.turnErrorRad = turn;
+    observation.closingSpeed = closingSpeed;
+    observation.lateralSpeed = lateralSpeed;
+    observation.requestedKeys = keys;
+    return { keys, aim, fire: false };
+  }
+
+  function travelToJob(player, snapshot) {
     if (!requestedOffer?.destStationId || !requestedOffer.destSectorId) return null;
     const stationId = requestedOffer.destStationId;
     const destination = requestedOffer.destSectorId;
@@ -195,7 +214,7 @@ export function createAdventureFirstHour({ state, bus }) {
     if (jump === 'CHARGING' || jump === 'JUMPING') return NO_FLIGHT_INPUT;
     if (state.simTime < nextBerthPress) {
       if (here !== destination && gateApproach?.manual) {
-        return flyGateByHand(pilot, gateApproach.gate, gateApproach.inRange);
+        return flyGateByHand(snapshot, gateApproach.gate, gateApproach.inRange);
       }
       return NO_FLIGHT_INPUT;
     }
@@ -216,7 +235,7 @@ export function createAdventureFirstHour({ state, bus }) {
     const action = resolveGalaxyMapPrimaryAction(state, gate);
     const autopilot = state.nav?.autopilot;
     const onGateCourse = autopilot?.active === true && autopilot.targetEntityId === gate.entityId;
-    const distance = Math.hypot(gate.x - pilot.pos.x, gate.z - pilot.pos.z);
+    const distance = Math.hypot(gate.x - snapshot.player.pos.x, gate.z - snapshot.player.pos.z);
     if (gateApproach?.gate.entityId !== gate.entityId) {
       gateApproach = { gate, distance, advancedAt: state.simTime, manual: false, inRange: false };
     }
@@ -238,7 +257,7 @@ export function createAdventureFirstHour({ state, bus }) {
       return NO_FLIGHT_INPUT;
     }
     if (gateApproach.manual) {
-      const intent = flyGateByHand(pilot, gate, gateApproach.inRange);
+      const intent = flyGateByHand(snapshot, gate, gateApproach.inRange);
       if (tookHelm) intent.log = `taking the helm to approach ${gate.name}`;
       return intent;
     }
@@ -248,6 +267,12 @@ export function createAdventureFirstHour({ state, bus }) {
 
   return {
     milestones,
+    get lastManualGateApproach() {
+      return lastManualGateApproach && {
+        ...lastManualGateApproach,
+        requestedKeys: [...lastManualGateApproach.requestedKeys],
+      };
+    },
     controls(snapshot) {
       if (!snapshot.player?.alive || snapshot.hud.mode !== 'flight') return null;
       if (snapshot.hud.docked) {
@@ -263,7 +288,7 @@ export function createAdventureFirstHour({ state, bus }) {
       if (milestones.jobUndock != null) {
         const contact = ambushIds.size ? nearestFightContact(state, snapshot) : null;
         if (contact) return fightAmbush(snapshot, contact);
-        return travelToJob(player, snapshot.player);
+        return travelToJob(player, snapshot);
       }
       if (milestones.heliosDock != null || snapshot.hud.tetherActive) return null;
       if (dockPrompt === HELIOS) {

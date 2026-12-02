@@ -354,6 +354,7 @@ export async function runBotSession({
     mode,
     route: mode === 'adventure' ? route : undefined,
     adventureMilestones: adventure?.milestones,
+    adventureLastManualGateApproach: adventure?.lastManualGateApproach,
     persona,
     seed,
     endReason,

@@ -79,20 +79,39 @@ test('Adventure bot takes over a stalled gate course and requires the authored h
 
   // The public avoidance cue and closing distance keep the bot on autopilot until progress stalls.
   state.nav.autopilot = { active: true, targetEntityId: gate.id, status: 'avoiding' };
+  state.nav.waypoint = { pos: gate.pos, targetEntityId: gate.id, label: gate.data.name };
   state.simTime = 6;
   player.pos = { x: 630, z: 0 };
   player.vel = { x: -190, z: 0 };
   assert.equal(controls().keys.size, 0);
   state.simTime = 12;
   assert.equal(controls().keys.size, 0);
+  assert.equal(route.lastManualGateApproach, null, 'autopilot has not produced a manual observation');
   state.simTime = 13;
   const takeover = controls();
   assert.deepEqual([...takeover.keys], ['KeyX']);
   assert.match(takeover.log, /taking the helm.*Ceres Belt/);
+  assert.deepEqual(JSON.parse(JSON.stringify(route.lastManualGateApproach)), {
+    simTime: 13,
+    pos: { x: 630, z: 0 },
+    vel: { x: -190, z: 0 },
+    heading: 0,
+    gateEntityId: gate.id,
+    gatePosition: { x: 1300, z: 0 },
+    distance: 670,
+    inRange: false,
+    course: { x: 1300, z: 0, targetEntityId: gate.id, label: gate.data.name },
+    turnErrorRad: 0,
+    closingSpeed: -190,
+    lateralSpeed: 0,
+    requestedKeys: ['KeyX'],
+  });
   player.vel = { x: 0, z: 0 };
   player.rot = -Math.PI / 2;
   state.simTime = 13.1;
   sampleControls(controls());
+  assert.equal(route.lastManualGateApproach.simTime, 13.1, 'the cached gate path still refreshes the observation');
+  assert.deepEqual(route.lastManualGateApproach.requestedKeys, ['ArrowRight']);
   assert.equal(state.input.turnIntent, 1, 'face the gate with ordinary keyboard yaw');
   assert.equal(state.input.turnIntentFromAim, false, 'the yaw is a deliberate autopilot override');
   assert.equal(state.input.moveX, 0, 'a stationary ship must yaw without drifting sideways');
@@ -125,6 +144,9 @@ test('Adventure bot takes over a stalled gate course and requires the authored h
   state.nav.autopilot.active = false;
   player.pos = { ...gate.pos };
   assert.deepEqual([...controls().keys], ['KeyX'], 'hold at the gate until this lane fight is cleared');
+  const heldAtGate = route.lastManualGateApproach;
+  assert.equal(heldAtGate.distance, 0);
+  assert.equal(heldAtGate.inRange, true);
   assert.deepEqual(jumps, [], 'the bot must fight through the ambush before jumping');
   const laneId = 'lane_helios_ceres';
   const encounterId = 'lane_ambush_lane_helios_ceres_1';
@@ -193,4 +215,5 @@ test('Adventure bot takes over a stalled gate course and requires the authored h
   assert.equal(state.ui.dockedStationId, 'station_ceres');
   bus.emit('mission:completed', { missionId: acceptedJobId, rewardCr: 44 });
   assert.equal(route.milestones.payout, 28);
+  assert.deepEqual(route.lastManualGateApproach, heldAtGate, 'combat, jumping and berthing preserve the last manual observation');
 });
