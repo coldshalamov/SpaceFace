@@ -155,9 +155,13 @@ test('opening pressure equals the ordinary burst — the difficulty curve did no
     const authored = cast.packages.reduce((sum, pkg) => sum + pkg.count, 0);
     const opening = swarmPressureAt(w, 0);
     if (isSwarmBossWave(w)) {
-      const bossBodies = bossPackagesFor(swarmBossFor(w)).reduce((sum, pkg) => sum + pkg.count, 0);
-      assert.equal(authored, Math.max(2, opening - bossBodies),
-        `round ${w} chaff ${authored} — the burst a generated boss wave would field is ${Math.max(2, opening - bossBodies)}`);
+      const boss = swarmBossFor(w);
+      const bossBodies = bossPackagesFor(boss).reduce((sum, pkg) => sum + pkg.count, 0);
+      // CX-021 counts the stationary Anvil as two threats in the pressure budget.
+      const bossThreats = bossBodies + (boss.id === 'the_anvil' ? 1 : 0);
+      const expectedChaff = Math.max(2, opening - bossThreats);
+      assert.equal(authored, expectedChaff,
+        `round ${w} chaff ${authored} — the opening pressure calls for ${expectedChaff}`);
     } else {
       assert.equal(authored, opening,
         `round ${w} opening ${authored} !== the wave's own pressure ${opening}`);
