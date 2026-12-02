@@ -26,10 +26,9 @@ import {
   retainPresentedTextureLeases,
 } from './packageCpuDetach.js';
 import {
-  collectStartupGeometries,
+  collectStartupAdmissionResourcesSteps,
   collectStartupGeometriesSteps,
   collectStartupTextures,
-  collectStartupTexturesSteps,
 } from './startupGpuResidency.js';
 import { beginBootWork } from '../core/bootWork.js';
 import { dedupWarn } from '../core/warnDedup.js';
@@ -39,78 +38,51 @@ import {
 } from './openingSubmissionPlan.js';
 
 /**
- * A package texture whose CPU mirror was released after its proven upload still reaches three's
- * uploader when the next bind re-enters it — a moved version, a different upload-cache key on
- * the shared dedupe Source, or a properties record recreated after dispose — and uploadTexture
- * reads mipmaps[0] on the emptied array (D150). Re-attach just those payloads before the touch
- * loop draws: the forced upload then lands real bytes instead of throwing mid-draw and leaving
- * the residual work to a presented pass. Still-stamped detached textures keep their release;
- * the next residency stamp re-detaches whatever this restored. `renderer` is optional — callers
- * without one skip the census (the texture list needs its properties map).
+ * A touch can require fresh GPU uploads after its package's CPU mirrors were released.
+ * Refill only the pending mirrors. Texture decode may refill the same package's geometry,
+ * so consult geometry residency after the texture phase.
  */
-async function reattachDetachedAdmissionTextures(subjects, renderer, yieldToMain) {
-  const properties = renderer && renderer.properties;
-  if (!properties || typeof properties.get !== 'function') return;
-  // The collect walks every cohort subtree — O(roots x nodes) inside the paced
-  // admit loop — so drive the Steps twin under the caller's yield contract.
-  let collected = null;
-  if (typeof collectStartupTexturesSteps === 'function' && typeof yieldToMain === 'function') {
-    const it = collectStartupTexturesSteps(subjects);
-    for (;;) {
-      const step = it.next();
-      if (step.done) { collected = step.value; break; }
-      await yieldToMain();
-    }
-  } else {
-    collected = collectStartupTextures(subjects);
-  }
-  const pending = collected
-    .filter((texture) => detachedTextureUploadPending(texture, properties));
-  if (pending.length === 0) return;
-  let receipt = null;
-  try {
-    receipt = await rehydrateDetachedTextures(pending, { yieldToMain });
-  } catch (error) {
-    dedupWarn('gpu-admission.reattach', '[render] admission texture reattach failed', error);
-    return;
-  }
-  if (receipt && Array.isArray(receipt.errors) && receipt.errors.length > 0) {
-    dedupWarn('gpu-admission.reattach-errors', '[render] admission texture reattach errors', JSON.stringify(receipt.errors));
-  }
-}
-
-/**
- * Geometry twin of reattachDetachedAdmissionTextures: a cpu-detached package geometry whose
- * released arrays this context's draw would re-upload (records died with a dispose, a version
- * moved, or this renderer never uploaded post-detach state) hits WebGLAttributes.createBuffer
- * on the emptied arrays and throws inside the touch. Refill just those manifests first — one
- * decode per package serves its texture and geometry entries alike.
- */
-async function reattachDetachedAdmissionGeometries(subjects, renderer, yieldToMain) {
+async function reattachDetachedAdmissionResources(subjects, renderer, yieldToMain, isActive) {
   if (!renderer) return;
-  let collected = null;
-  if (typeof collectStartupGeometriesSteps === 'function' && typeof yieldToMain === 'function') {
-    const it = collectStartupGeometriesSteps(subjects);
+  const collect = async (it) => {
     for (;;) {
+      if (isActive && isActive() !== true) return null;
       const step = it.next();
-      if (step.done) { collected = step.value; break; }
-      await yieldToMain();
+      if (step.done) return step.value;
+      if (yieldToMain) await yieldToMain();
     }
-  } else {
-    collected = collectStartupGeometries(subjects);
+  };
+  const resources = await collect(collectStartupAdmissionResourcesSteps(subjects, {
+    includeTextures: typeof renderer.properties?.get === 'function',
+  }));
+  if (!resources || (isActive && isActive() !== true)) return;
+  let geometries = resources.geometries;
+  const properties = renderer.properties;
+  if (typeof properties?.get === 'function') {
+    const pending = resources.textures.filter(texture => detachedTextureUploadPending(texture, properties));
+    if (pending.length > 0) {
+      try {
+        const receipt = await rehydrateDetachedTextures(pending, { yieldToMain });
+        if (receipt?.errors?.length) {
+          dedupWarn('gpu-admission.reattach-errors', '[render] admission texture reattach errors', JSON.stringify(receipt.errors));
+        }
+      } catch (error) {
+        dedupWarn('gpu-admission.reattach', '[render] admission texture reattach failed', error);
+      }
+      // Package decode may yield long enough for the live owner to replace a drawable.
+      geometries = await collect(collectStartupGeometriesSteps(subjects));
+      if (!geometries || (isActive && isActive() !== true)) return;
+    }
   }
-  const pending = collected
-    .filter((geometry) => detachedGeometryUploadPending(geometry, renderer));
+  const pending = geometries.filter(geometry => detachedGeometryUploadPending(geometry, renderer));
   if (pending.length === 0) return;
-  let receipt = null;
   try {
-    receipt = await rehydrateDetachedGeometries(pending, { yieldToMain });
+    const receipt = await rehydrateDetachedGeometries(pending, { yieldToMain });
+    if (receipt?.errors?.length) {
+      dedupWarn('gpu-admission.reattach-geo-errors', '[render] admission geometry reattach errors', JSON.stringify(receipt.errors));
+    }
   } catch (error) {
     dedupWarn('gpu-admission.reattach-geo', '[render] admission geometry reattach failed', error);
-    return;
-  }
-  if (receipt && Array.isArray(receipt.errors) && receipt.errors.length > 0) {
-    dedupWarn('gpu-admission.reattach-geo-errors', '[render] admission geometry reattach errors', JSON.stringify(receipt.errors));
   }
 }
 
@@ -1444,8 +1416,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
     : null;
   if (!beginBatch) {
     // Compile+touch interleave per unit, so the detach census runs before the first draw.
-    await reattachDetachedAdmissionTextures(ordered, options.renderer, yieldToMain);
-    await reattachDetachedAdmissionGeometries(ordered, options.renderer, yieldToMain);
+    await reattachDetachedAdmissionResources(ordered, options.renderer, yieldToMain, isActive);
     const results = await compileSubjectsAcrossPresents(
       ordered,
       async (subject) => {
@@ -1660,8 +1631,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
   // Touches run next: restore any cpu-detached payloads a forced upload would read empty before
   // the first draw binds them. Issue order above stays exactly as it was.
   const reattachStarted = now();
-  await reattachDetachedAdmissionTextures(ordered, options.renderer, yieldToMain);
-  await reattachDetachedAdmissionGeometries(ordered, options.renderer, yieldToMain);
+  await reattachDetachedAdmissionResources(ordered, options.renderer, yieldToMain, isActive);
   const results = [];
   paceDebtMs = 0;
   paceDebtUnits = 0;

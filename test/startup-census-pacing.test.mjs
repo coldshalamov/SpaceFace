@@ -13,6 +13,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import {
+  collectStartupAdmissionResourcesSteps,
   collectStartupGeometries,
   collectStartupGeometriesSteps,
   collectStartupGeometryDrawables,
@@ -96,6 +97,34 @@ for (const [name, steps, sync] of GENERATORS) {
   });
 }
 
+test('opening admission finds the same ordered texture and geometry mirrors in one paced traversal', () => {
+  withFakeClock(clock => {
+    const subjects = cohort();
+    let childReads = 0;
+    for (const subject of subjects) {
+      Object.defineProperty(subject, 'children', { get() { childReads++; return []; } });
+    }
+    const alternate = new THREE.BoxGeometry();
+    subjects[0].userData.spacefaceQualityTierGeometries = [alternate, subjects[0].geometry, alternate];
+    const extraTexture = new THREE.Texture();
+    const uniformTexture = new THREE.Texture();
+    const empty = new THREE.InstancedMesh(new THREE.BoxGeometry(), { uniforms: { map: { value: uniformTexture } } }, 1);
+    empty.count = 0;
+    const roots = [extraTexture, ...subjects, empty];
+    const textures = drive(collectStartupTexturesSteps(roots), clock);
+    const geometries = drive(collectStartupGeometriesSteps(roots), clock);
+    assert.equal(childReads, SUBJECTS * 2);
+    childReads = 0;
+    const fused = drive(collectStartupAdmissionResourcesSteps(roots), clock);
+    assert.equal(childReads, SUBJECTS);
+    assert.deepEqual(fused.value, { textures: textures.value, geometries: geometries.value });
+    assert.deepEqual(fused.value.geometries, [subjects[0].geometry, alternate], 'keep reachable alternate tiers');
+    assert.equal(fused.value.textures.at(-1), uniformTexture, 'empty geometry does not remove texture or shader uniforms');
+    assert.equal(fused.yields, Math.floor(SUBJECTS / STRIDE));
+    assert.equal(textures.yields + geometries.yields, fused.yields * 2);
+  });
+});
+
 // The async texture scan of an already-resident set (recook, F9, context-restore re-verify, a second New Game) had the same
 // defect in its await form: it stamped the stride clock BEFORE `await yieldToMain()`, so after the frame-long wait the next
 // resident row read >= 2 ms over and yielded again, one frame per texture. 600 resident textures cost ~600 frame waits.
@@ -131,18 +160,20 @@ test('re-verifying an already-resident texture set yields on the stride, not onc
 
 // The renderer's stepped census/sweep generators (census, reattach, rebind, spawned, view sweep, upgrade) carry the same
 // stride clock. Each stamp must sit directly after its `yield;` for the reason above; a stamp before it, or none, brings
-// the per-node frame wait back. 9 stamps today; the source shape is uniform, so the pin reads it.
-test('renderer.js stamps every stride clock directly after its yield', async () => {
+// the per-node frame wait back. Check all nine sites across the two current owners.
+test('renderer and opening planning stamp every stride clock directly after its yield', async () => {
   const { readFileSync } = await import('node:fs');
-  const source = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n').split('\n');
   const stamp = /^\s*(\w+StrideAt) = \w+Now\(\);$/;
   const stamped = [];
-  source.forEach((line, index) => {
-    const match = line.match(stamp);
-    if (!match) return;
-    stamped.push(match[1]);
-    assert.match(source[index - 1], /^\s*yield;$/, `${match[1]} (renderer.js:${index + 1}) must follow a bare yield, found: ${source[index - 1].trim()}`);
-  });
+  for (const file of ['renderer.js', 'runtime/openingAdmissionPlanning.js']) {
+    const source = readFileSync(new URL(`../src/render/${file}`, import.meta.url), 'utf8').split(/\r?\n/);
+    source.forEach((line, index) => {
+      const match = line.match(stamp);
+      if (!match) return;
+      stamped.push(match[1]);
+      assert.match(source[index - 1], /^\s*yield;$/, `${match[1]} (${file}:${index + 1}) must follow a bare yield`);
+    });
+  }
   assert.equal(stamped.length, 9, `the nine stepped sites: ${stamped.join(', ')}`);
   assert.deepEqual([...new Set(stamped)].sort(),
     ['censusStrideAt', 'rebindStrideAt', 'reattachStrideAt', 'spawnedStrideAt', 'upgradeStrideAt', 'viewSweepStrideAt'].sort());

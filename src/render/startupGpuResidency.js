@@ -205,8 +205,28 @@ export function collectStartupTextures(subjects) {
  * instead of paying the whole traverse inside one task.
  */
 export function* collectStartupTexturesSteps(subjects, sliceEvery = 256) {
-  const textures = new Set();
-  const seenMaterials = new Set();
+  const resources = yield* collectStartupResourcesSteps(subjects, sliceEvery, true, false);
+  return resources.textures;
+}
+
+/** The exact opening touch needs both CPU mirror sets, but no geometry draw facades. */
+export function* collectStartupAdmissionResourcesSteps(subjects, { includeTextures = true } = {}, sliceEvery = 256) {
+  return yield* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, true);
+}
+
+function* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, includeGeometries) {
+  const textures = includeTextures ? new Set() : null;
+  const seenMaterials = includeTextures ? new Set() : null;
+  const geometries = includeGeometries ? new Set() : null;
+  const seenDrawables = includeGeometries ? new Set() : null;
+  const geometryOptions = {};
+  const collectGeometry = includeGeometries ? (object) => {
+    if (!drawableHasWork(object, geometryOptions) || seenDrawables.has(object)) return;
+    seenDrawables.add(object);
+    geometries.add(object.geometry);
+    const tiers = object.userData?.spacefaceQualityTierGeometries;
+    if (Array.isArray(tiers)) for (const geometry of tiers) if (geometry) geometries.add(geometry);
+  } : null;
   const every = Math.max(1, Math.floor(Number(sliceEvery) || 1));
   let visited = 0;
   // Row-count yields alone under-pace: a fat stride of material-heavy nodes
@@ -214,10 +234,14 @@ export function* collectStartupTexturesSteps(subjects, sliceEvery = 256) {
   let strideAt = clockNow();
   for (const root of subjectRoots(subjects)) {
     if (root && root.isTexture === true) {
-      textures.add(root);
+      textures?.add(root);
       continue;
     }
-    if (!root || typeof root.traverse !== 'function') continue;
+    if (!root) continue;
+    if (typeof root.traverse !== 'function') {
+      collectGeometry?.(root);
+      continue;
+    }
     const stack = [root];
     while (stack.length > 0) {
       const object = stack.pop();
@@ -229,19 +253,25 @@ export function* collectStartupTexturesSteps(subjects, sliceEvery = 256) {
         // first stride yielded too (680 frame-long waits for no work in the 2026-10-13 warm launch).
         strideAt = clockNow();
       }
-      const material = object.material;
-      if (Array.isArray(material)) {
-        for (let i = 0; i < material.length; i++) {
-          materialTextures(material[i], textures, seenMaterials);
+      if (textures) {
+        const material = object.material;
+        if (Array.isArray(material)) {
+          for (let i = 0; i < material.length; i++) {
+            materialTextures(material[i], textures, seenMaterials);
+          }
+        } else {
+          materialTextures(material, textures, seenMaterials);
         }
-      } else {
-        materialTextures(material, textures, seenMaterials);
       }
+      collectGeometry?.(object);
       const children = object.children;
       if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
     }
   }
-  return [...textures];
+  return {
+    textures: textures ? [...textures] : [],
+    geometries: geometries ? [...geometries] : [],
+  };
 }
 
 function drawableHasWork(object, options = {}) {

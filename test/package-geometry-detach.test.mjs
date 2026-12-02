@@ -22,7 +22,7 @@ import {
   fetchVerifiedRenderResources,
 } from '../src/render/renderPackageLoader.js';
 import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
-import { touchSubjectOnExactTarget } from '../src/render/openingGpuAdmission.js';
+import { admitOpeningUnitsAcrossSlices, touchSubjectOnExactTarget } from '../src/render/openingGpuAdmission.js';
 import { hasUnresidentGeometry, prepareStartupGeometryResidency } from '../src/render/startupGpuResidency.js';
 import { preparePreviewDetachedPayloads } from '../src/ui/shipPreviewMount.js';
 import {
@@ -638,7 +638,7 @@ test('dormant instanced residency uploads a refilled attribute before sealing it
   loader.dispose();
 });
 
-test('real Wasp Armor survives a dormant pool refill and activation on the same renderer', async (t) => {
+test('real Wasp LOD0 armor flap survives a dormant pool refill and activation on the same renderer', async (t) => {
   resetPackageDetachManifestsForTests();
   t.after(() => resetPackageDetachManifestsForTests());
   const renderUrl = new URL('../assets/ships/release/render-packages/wasp-scn-patrol/render.glb', import.meta.url);
@@ -669,17 +669,26 @@ test('real Wasp Armor survives a dormant pool refill and activation on the same 
     return geometries;
   };
   const decoded = await decode(), geometries = resources(decoded.scene);
-  const armor = decoded.scene.getObjectByName('LOD0_Armor');
-  assert.equal(armor.geometry, geometries[1]);
-  assert.equal(armor.geometry.getAttribute('uv').count, 5623);
+  const flap = decoded.scene.getObjectByName('LOD0_HOOK_ARMOR_FLAP_Armor');
+  assert.ok(flap, 'the authored LOD0 animator hook exists');
+  const armorMeshes = flap.children.filter(node => node.isMesh);
+  assert.equal(armorMeshes.length, 1, 'the LOD0 hook owns one live armor mesh');
+  const [armor] = armorMeshes;
+  const ordinal = geometries.indexOf(armor.geometry);
+  assert.ok(ordinal > 0, 'the live leaf exercises a non-first geometry donor');
+  const originalUv = armor.geometry.getAttribute('uv');
+  assert.ok(originalUv?.count > 0);
+  const uvBytes = originalUv.array.byteLength;
+  assert.ok(uvBytes > 0);
   createPackageDetachManifest({ assetId: 'sf.render.wasp-scn-patrol', contentHash: 'f'.repeat(64), resources: geometries },
     { redecode: decode, collectResources: resources });
+  assert.equal(armor.geometry.userData.spacefaceCpuDetach.ordinal, ordinal);
   let target = null, gpuVersion = 0, uploaded = 0;
   const renderer = { getRenderTarget: () => target, setRenderTarget: value => { target = value; },
     render(scene) { scene.traverse(object => {
       if (!object.geometry || (object.isInstancedMesh && object.count <= 0)) return;
       const uv = object.geometry.getAttribute('uv');
-      assert.equal(uv.array.byteLength, 44984);
+      assert.equal(uv.array.byteLength, uvBytes);
       gpuVersion = uv.version; uploaded++;
     }); } };
   assert.equal(detachPackageGeometry(armor.geometry, renderer), true);
@@ -836,17 +845,75 @@ test('vendored-three contract: empty same-ctor arrays and shared-buffer version 
   assert.equal(typeof ib.array.BYTES_PER_ELEMENT, 'number', 'itemSize reads stay intact');
 });
 
-test('source pins: every F2 gate/detach/ledger call site exists verbatim', () => {
+for (const retire of [false, true]) test(`opening resource refill honors texture-phase ${retire ? 'retirement' : 'replacement and context renewal'}`, async t => {
+  resetPackageDetachManifestsForTests();
+  t.after(() => resetPackageDetachManifestsForTests());
+  const freshTexture = () => {
+    const texture = new THREE.CompressedTexture(
+      [{ data: new Uint8Array(64), width: 4, height: 4 }], 4, 4, THREE.RGBAFormat,
+    );
+    texture.name = 'opening-refill';
+    texture.needsUpdate = true;
+    return texture;
+  };
+  const texture = freshTexture();
+  const geometry = new THREE.BoxGeometry();
+  const material = new THREE.MeshStandardMaterial({ map: texture });
+  const first = new THREE.Mesh(new THREE.BoxGeometry(), material);
+  const root = new THREE.Group();
+  root.add(first);
+  const renderer = stubRenderer();
+  const receipts = [];
+  let active = true;
+  const manifest = (resource, hash, decode) => createPackageDetachManifest({
+    assetId: `fixture.opening-refill-${hash}`, contentHash: hash.repeat(64),
+    renderUrl: 'https://fixtures.test/render.glb', resources: [resource],
+  }, {
+    redecode: async () => {
+      const donor = new THREE.Group();
+      donor.resource = decode();
+      return { scene: donor };
+    },
+    collectResources: scene => [scene.resource],
+  });
+  manifest(geometry, 'a', () => {
+    receipts.push('geometry');
+    assert.equal(texture.mipmaps.length, 1);
+    return new THREE.BoxGeometry();
+  });
+  manifest(texture, 'b', () => {
+    receipts.push('texture');
+    root.add(new THREE.Mesh(geometry, material));
+    dropGeometryGpuResidencyLedger(renderer);
+    if (retire) active = false;
+    return freshTexture();
+  });
+  assert.equal(detachPackageTexture(texture), true);
+  assert.equal(detachPackageGeometry(geometry, renderer), true);
+  assert.equal(detachedGeometryUploadPending(geometry, renderer), false);
+  const result = await admitOpeningUnitsAcrossSlices({
+    units: { programSubjects: [root] }, renderer,
+    isActive: () => active,
+    beginReadinessBatch: () => ({ drain: () => ({ programs: 0 }), close() {} }),
+    compileOne: async () => ({}),
+    touchOne: () => {
+      receipts.push('touch');
+      assert.equal(detachedGeometryUploadPending(geometry, renderer), false);
+      assert.ok(geometry.getAttribute('normal').array.byteLength > 0);
+      return { skipped: false };
+    },
+  });
+  assert.deepEqual(receipts, retire ? ['texture'] : ['texture', 'geometry', 'touch']);
+  assert.equal(result.incomplete, retire);
+});
+
+test('source pins: every remaining F2 gate/detach/ledger call site exists verbatim', () => {
   const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
   const residency = read('src/render/startupGpuResidency.js');
   assert.equal(residency.match(/detachPackageGeometry\(geometry\);/g).length, 2,
     'stamped-skip detach retries in both work-item mints');
   assert.equal(residency.match(/detachPackageGeometry\(object\.geometry\);/g).length, 2,
     'stamped-skip detach retries in both instanced collectors');
-  const admission = read('src/render/openingGpuAdmission.js');
-  assert.equal(
-    admission.match(/await reattachDetachedAdmissionGeometries\(ordered, options\.renderer, yieldToMain\);/g).length,
-    2, 'geometry reattach invoked beside both texture reattach sites');
   const rendererSrc = read('src/render/renderer.js');
   assert.match(rendererSrc, /await reattachDetachedSubjectGeometries\(subject\);/);
   assert.match(rendererSrc, /await reattachDetachedSubjectGeometries\(this\.scene\);/);
