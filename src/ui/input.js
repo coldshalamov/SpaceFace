@@ -32,6 +32,7 @@ import { laneInputWrite } from '../core/simLaneCommands.js';
 import { activeAuthoredRace } from '../systems/racingSteer.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import { contextUiAllowed, inputContextFor } from '../data/inputContexts.js';
+import { shouldFreezeFlightSubmit } from '../core/presentationFreeze.js';
 import { nearestSwarmFloorPad, swarmFloorPadQuote, SWARM_FLOOR_ARM_REQUEST } from '../data/swarmFloor.js';
 import { berthOfferStation, berthAnchorFor, isDockableStation, stationDisplayName } from './berthOffer.js';
 
@@ -293,6 +294,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   let dockInRange = false;
   let dockStationId = null;
   let flightHudFocus = null;
+  let padDisconnectPending = false;
   const unsubscribers = [];
 
   // Gamepad UI navigation state.
@@ -1356,11 +1358,25 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   // let other modules (uiRoot Undock button) trigger an undock
   unsubscribers.push(bus.on('ui:undock', undock));
   unsubscribers.push(bus.on('touch:uiAction', ({ action } = {}) => { routeTouchUiAction(action); }));
+  if (gp && ctx.simLane !== 'worker') {
+    unsubscribers.push(bus.on('gamepad:disconnected', () => { padDisconnectPending = true; }));
+  }
 
   // ---- gamepad UI layer -----------------------------------------------------
 
   function getGamepadConfig() {
     return (state.settings && state.settings.controls && state.settings.controls.gamepad) || {};
+  }
+
+  function pauseForLostGamepad() {
+    const render = state.render;
+    if (state.mode !== 'flight' || state.paused || state.timeScale <= 0 || getGamepadConfig().enabled === false
+      || screenManager.isOpen() || isConfirmOpen() || isUiInteractionFenced(state) || shouldFreezeFlightSubmit(state)
+      || render?.flightVeilHoldsSim || render?.contextLost || render?.contextRecovery?.pending
+      || render?.contextRecovery?.simPaused || state.entities?.get?.(state.playerId)?.alive !== true) return false;
+    screenManager.pushScreen('pause');
+    bus.emit('audio:cue', { id: 'ui_open' });
+    return true;
   }
 
   function focusableInside(root) {
@@ -1848,6 +1864,10 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (gp && (menusLive || ctx.simLane === 'worker')) {
       gp.tick(dt);
     }
+    // The worker presentation pad samples hardware without emitting connection events. The
+    // main lane instead latches the loss broadcast by its simulation-side input sampler.
+    const padLost = ctx.simLane === 'worker' ? gp?.deviceLostThisFrame === true : padDisconnectPending;
+    padDisconnectPending = false;
     if (ctx.touch && menusLive) {
       ctx.touch.tick(dt);
     }
@@ -1867,6 +1887,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     _seenPadSeq = padSeq;
     _seenTouchSeq = touchSeq;
     syncPromptDevice();
+    if (padLost && pauseForLostGamepad()) return;
     handleTouchUi();
     handleGamepadUi(dt);
   }
