@@ -29,7 +29,7 @@ export function integrityPercent(fraction, available = true) {
 }
 
 export function createIntegrityState() {
-  return { ready:false, owner:null, defId:null, hMax:NaN, sMax:NaN,
+  return { ready:false, owner:null, generation:null, defId:null, hMax:NaN, sMax:NaN,
     hull:0, shield:0, hullAvailable:false, shieldAvailable:false, shieldFitted:false,
     hullTrail:0, shieldTrail:0, hStart:0, sStart:0,
     hAge:INTEGRITY_TRAIL_SECONDS, sAge:INTEGRITY_TRAIL_SECONDS,
@@ -51,11 +51,12 @@ export function stepIntegrity(m, entity, dt = 0, reducedMotion = false, reducedF
   const hf = ha ? clamp(entity.hull / hMax) : 0;
   const sf = sa ? clamp(entity.shield / sMax) : 0;
   const owner = entity?.id ?? null;
+  const generation = entity?.occupantGeneration ?? null;
   const defId = entity?.data?.defId || entity?.data?.shipId || 'ship_kestrel';
   const seconds = Number.isFinite(dt) && dt > 0 ? dt : 0;
   // Long/hidden-frame gaps settle instead of replaying a stale hit. Respawn and capacity changes
   // rebase the instrument, rather than pretending a new ship was repaired or damaged.
-  const reset = !m.ready || m.owner !== owner || m.defId !== defId ||
+  const reset = !m.ready || m.owner !== owner || m.generation !== generation || m.defId !== defId ||
     !Object.is(m.hMax, hMax) || !Object.is(m.sMax, sMax) ||
     m.hullAvailable !== ha || m.shieldAvailable !== sa || (m.hull === 0 && hf > 0);
   const snap = reset || reducedMotion || seconds > 0.25;
@@ -80,19 +81,38 @@ export function stepIntegrity(m, entity, dt = 0, reducedMotion = false, reducedF
   m.shieldFitted = finitePositive(sMax);
   m.hullTrail = trail(m.hStart, hf, m.hAge);
   m.shieldTrail = trail(m.sStart, sf, m.sAge);
-  m.hullState = !ha ? 'unavailable' : hf === 0 ? 'destroyed' : hf < .25 ? 'critical' : hf < .55 ? 'damaged' : 'stable';
+  m.hullState = !ha ? 'unavailable' : hf === 0 ? 'destroyed' : hf < .25 ? 'critical' : hf <= .5 ? 'damaged' : 'stable';
   m.shieldState = sMax === 0 ? 'absent' : !sa ? 'unavailable' : sf === 0 ? 'offline' : m.recharge > 0 && sf < 1 ? 'charging' : sf === 1 ? 'full' : 'online';
-  m.owner = owner; m.defId = defId; m.hMax = hMax; m.sMax = sMax; m.ready = true;
+  m.owner = owner; m.generation = generation; m.defId = defId; m.hMax = hMax; m.sMax = sMax; m.ready = true;
   m.motion = !reducedMotion && seconds <= .25;
   m.flashes = m.motion && !reducedFlash;
   return m;
 }
 
-function hullGeometry(id, prefix) {
+function compactHullProjection(body) {
+  // Canonical silhouettes are authored polygons. Fit the lamina span to the
+  // actual nose and tail so shorter hulls still show their first live slices.
+  let tail = 48;
+  let nose = 0;
+  for (const [, coordinate] of body.matchAll(/[ML](\d+(?:\.\d+)?)\s+/g)) {
+    const x = Number(coordinate);
+    tail = Math.min(tail, x);
+    nose = Math.max(nose, x);
+  }
+  const length = nose - tail;
+  const scale = Math.min(2.95, 100 / length);
+  const left = 70 - 14 * scale;
+  const bottom = 84 + (nose + tail) * scale / 2;
+  return { nose, pitch: length / INTEGRITY_LAMINAE, transform: `matrix(0 ${-scale} ${scale} 0 ${left} ${bottom})` };
+}
+
+function hullGeometry(id, prefix, compact = false) {
   const body = SHIP_SILHOUETTES[integrityHullId(id)];
+  const projection = compact ? compactHullProjection(body) : null;
   let live = '', echo = '';
   for (let i = 0; i < INTEGRITY_LAMINAE; i++) {
-    const x = 45.3 - i * 2.85, end = x + 2.48;
+    const x = projection ? projection.nose - (i + .93) * projection.pitch : 45.3 - i * 2.85;
+    const end = x + (projection ? projection.pitch * .86 : 2.48);
     // Split facets leave a genuine central spar, not a waterline or a deformed clipped image.
     const d = `M${x.toFixed(2)} 0H${end.toFixed(2)}V12.1L${(x + .36).toFixed(2)} 13.15Z` +
       `M${x.toFixed(2)} 14.85L${end.toFixed(2)} 15.9V28H${x.toFixed(2)}Z`;
@@ -102,7 +122,7 @@ function hullGeometry(id, prefix) {
   return `<defs><g id="${prefix}-shape">${body}</g>` +
     `<clipPath id="${prefix}-clip" clipPathUnits="userSpaceOnUse">${body}</clipPath></defs>` +
     // An explicit matrix projects the 48x28 source nose-UP. No CSS transform-origin ambiguity.
-    '<g class="sf-integrity__projection" transform="matrix(0 -2.08 2.08 0 40.88 134)">' +
+    `<g class="sf-integrity__projection" transform="${projection?.transform ?? 'matrix(0 -2.08 2.08 0 40.88 134)'}">` +
       `<use class="sf-integrity__shadow" href="#${prefix}-shape" transform="translate(-.65 .65)"/>` +
       `<use class="sf-integrity__body" href="#${prefix}-shape"/>` +
       `<g clip-path="url(#${prefix}-clip)">` +
@@ -117,11 +137,12 @@ function hullGeometry(id, prefix) {
     '</g>';
 }
 
-export function shipConditionMarkup(defId = 'ship_kestrel', namespace) {
+export function shipConditionMarkup(defId = 'ship_kestrel', namespace, { compact = false } = {}) {
   mountHullIntegrityStyles();
   const key = String(namespace || `sf-integrity-${++serial}`).replace(/[^a-zA-Z0-9_-]/g, '');
   const id = key || `sf-integrity-${++serial}`;
-  return `<svg class="sf-integrity__art" viewBox="0 0 272 174" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" data-integrity-prefix="${id}" data-integrity-hull="${integrityHullId(defId)}">` +
+  const viewBox = compact ? '8 10 124 140' : '0 0 272 174';
+  const art = `<svg class="sf-integrity__art" viewBox="${viewBox}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" data-integrity-prefix="${id}" data-integrity-hull="${integrityHullId(defId)}">` +
     `<defs><linearGradient id="${id}-facet" x1="0" y1="0" x2="0" y2="1"><stop class="sf-integrity__gradient-edge" offset="0"/><stop class="sf-integrity__gradient-core" offset=".49"/><stop class="sf-integrity__gradient-edge" offset="1"/></linearGradient></defs>` +
     // Datum ticks frame the plate. The old M70 27v9 nose tick was removed: the projection puts the
     // hull nose at (70, 34.2), so that tick was drawn through the silhouette it frames.
@@ -129,14 +150,25 @@ export function shipConditionMarkup(defId = 'ship_kestrel', namespace) {
     `<path class="sf-integrity__envelope-track" d="${LEFT_ENVELOPE} ${RIGHT_ENVELOPE}"/>` +
     [LEFT_ENVELOPE, RIGHT_ENVELOPE].map(d=>`<path class="sf-integrity__envelope-echo" d="${d}" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="1"/>`).join('') +
     [LEFT_ENVELOPE, RIGHT_ENVELOPE].map(d=>`<path class="sf-integrity__envelope" d="${d}" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="1"/>`).join('') +
-    `<g class="sf-integrity__geometry" style="--si-facet:url(#${id}-facet)">${hullGeometry(defId, id)}</g>` +
+    `<g class="sf-integrity__geometry" style="--si-facet:url(#${id}-facet)">${hullGeometry(defId, id, compact)}</g>` +
     '<path class="sf-integrity__shield-break" d="M16 83l11 9M27 83l-11 9M112 83l11 9M123 83l-11 9"/>' +
     // Safe-regeneration feed: two bone chevrons dripping into the envelope shoulders (67,25)/(73,25),
     // shown only while data-shield="charging". The three urgent states separate by PLACE as well as
     // hue: offline cuts the envelope at the waist (amber X), critical burns the hull itself (red),
     // regeneration feeds it from above (quiet bone) — never three shades of one mark.
     '<path class="sf-integrity__recharge" d="M65 13l5 5 5-5M65 20l5 5 5-5"/>' +
-    '</svg>' +
+    '</svg>';
+  if (compact) {
+    return art + '<div class="sf-integrity__compact-readouts">' +
+      '<div class="sf-integrity__hull-readout" role="img" aria-label="Hull telemetry unavailable">' +
+        '<span class="sf-integrity__label" aria-hidden="true">HULL</span>' +
+        '<span class="sf-integrity__hull-value" aria-hidden="true">—</span></div>' +
+      '<div class="sf-integrity__shield-readout" role="img" aria-label="Shield telemetry unavailable">' +
+        '<span class="sf-integrity__shield-label" aria-hidden="true">SHIELD</span>' +
+        '<span class="sf-integrity__shield-value" aria-hidden="true">—</span></div>' +
+      '</div>';
+  }
+  return art +
     '<span class="sf-integrity__heading" aria-hidden="true">INTEGRITY</span>' +
     '<span class="sf-integrity__identity" aria-hidden="true">KESTREL</span>' +
     '<div class="sf-integrity__hull-readout" role="img" aria-label="Hull telemetry unavailable">' +
@@ -197,7 +229,7 @@ function mount(host) {
     geometry:q('.sf-integrity__geometry'), identity:q('.sf-integrity__identity'), shape:art.getAttribute('data-integrity-hull'),
     hullMeter:q('.sf-integrity__hull-readout'), shieldMeter:q('.sf-integrity__shield-readout'),
     digits:host.querySelectorAll('.sf-integrity__figures path'), number:null,
-    hullState:q('.sf-integrity__hull-state'), shieldState:q('.sf-integrity__shield-state'),
+    hullState:q('.sf-integrity__hull-state'), shieldState:q('.sf-integrity__shield-state'), hullValue:q('.sf-integrity__hull-value'),
     shieldValue:q('.sf-integrity__shield-value'), shieldRail:q('.sf-integrity__rail-fill'),
     envelope:host.querySelectorAll('.sf-integrity__envelope'), echoes:host.querySelectorAll('.sf-integrity__envelope-echo') };
   wireGeometry(c); CACHE.set(host, c); return c;
@@ -277,7 +309,7 @@ export function updateShipCondition(host, entity, dt = 0, reducedMotion = false,
   const shape = integrityHullId(m.defId);
   if (c.shape !== shape) {
     // Only a hull change reparses geometry. Health, shield and digits retain their node identities.
-    if (c.shape !== null) { c.geometry.innerHTML = hullGeometry(shape, c.prefix); wireGeometry(c); }
+    if (c.shape !== null) { c.geometry.innerHTML = hullGeometry(shape, c.prefix, !!c.hullValue); wireGeometry(c); }
     c.shape = shape;
   }
   const known = Object.hasOwn(SHIP_SILHOUETTES, m.defId);
@@ -285,7 +317,9 @@ export function updateShipCondition(host, entity, dt = 0, reducedMotion = false,
   attr(host, 'data-hull', m.hullState); attr(host, 'data-shield', m.shieldState);
   attr(host, 'data-hull-id', shape); attr(host, 'data-unknown-hull', !known);
   attr(host, 'data-motion', m.motion); attr(host, 'data-flashes', m.flashes);
-  figures(c, integrityPercent(m.hull, m.hullAvailable));
+  const hullPercent = integrityPercent(m.hull, m.hullAvailable);
+  if (c.hullValue) text(c.hullValue, m.hullAvailable ? `${hullPercent}%` : hullPercent);
+  else figures(c, hullPercent);
   text(c.hullState, m.repair > 0 && m.hullState === 'stable' && m.hull < 1 ? 'REPAIRING' : HULL_WORDS[m.hullState]);
   text(c.shieldState, SHIELD_WORDS[m.shieldState]);
   text(c.shieldValue, m.shieldAvailable ? integrityPercent(m.shield) + '%' : '—');

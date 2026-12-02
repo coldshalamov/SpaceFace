@@ -98,7 +98,7 @@ test('motion reduction, flash reduction, and long-frame suspension are distinct'
   assert.equal(m.hullTrail,.8);assert.equal(m.shieldTrail,.8);
 });
 
-function instrument(id='ship_kestrel') {
+function instrument(id='ship_kestrel', compact=false) {
   const stats={writes:0,queries:0,rebuilds:0};
   const node=()=>{const attrs=new Map();let content='',html='';return {
     getAttribute:k=>attrs.get(k)??null,setAttribute(k,v){attrs.set(k,String(v));stats.writes++;},
@@ -108,12 +108,35 @@ function instrument(id='ship_kestrel') {
   };};
   const host=node(),nodes={},groups={};host.classList={add(){}};
   for (const k of ['art','geometry','identity','hull-readout','shield-readout','hull-state','shield-state','shield-value','rail-fill','impact','repair']) nodes['.sf-integrity__'+k]=node();
+  if (compact) nodes['.sf-integrity__hull-value']=node();
   for(const [k,n]of[['lamina',16],['loss',16],['envelope',2],['envelope-echo',2],['figures path',3]]) groups['.sf-integrity__'+k]=Array.from({length:n},node);
   const art=nodes['.sf-integrity__art'];art.setAttribute('data-integrity-prefix','mock');art.setAttribute('data-integrity-hull',id);
   host.querySelector=k=>{stats.queries++;return nodes[k]??null;};host.querySelectorAll=k=>{stats.queries++;return groups[k]||[];};
   const q=k=>nodes['.sf-integrity__'+k];
   return {host,stats,q,groups};
 }
+
+test('compact Hornet fills its actual silhouette and reports immediate percentages on the next occupant', () => {
+  const markup=shipConditionMarkup('ship_hornet','compact-hornet',{compact:true});
+  const nose=Number(markup.match(/sf-integrity__lamina" d="M([\d.]+)/)[1]);
+  assert.ok(nose > 36 && nose < 37.9, 'the first slice intersects the Hornet nose');
+  assert.doesNotMatch(markup,/INTEGRITY|class="sf-integrity__figures"/);
+  const i=instrument('ship_hornet',true),p=sample(51,100,'ship_hornet');
+  p.occupantGeneration=1;
+  assert.equal(updateShipCondition(i.host,p,1/60).hullState,'stable');
+  p.hull=50;
+  assert.equal(updateShipCondition(i.host,p,1/60).hullState,'damaged');
+  assert.equal(i.q('hull-value').textContent,'50%');
+  p.occupantGeneration=2;
+  p.hull=18;
+  p.shield=0;
+  const next=updateShipCondition(i.host,p,1/60);
+  assert.equal(next.hullTrail,.18);
+  assert.equal(next.hImpact,0);
+  assert.equal(i.q('hull-value').textContent,'18%');
+  assert.equal(i.q('shield-value').textContent,'0%');
+  assert.equal(i.q('hull-readout').getAttribute('aria-valuenow'),'18');
+});
 test('10,000 steady-state updates cause zero DOM mutations, selectors or subtree replacements',()=>{
   const i=instrument(),p=sample(86,78);updateShipCondition(i.host,p,1/60);
   Object.assign(i.stats,{writes:0,queries:0,rebuilds:0});

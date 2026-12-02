@@ -114,12 +114,6 @@ const CSS = `
    label takes the row's full width and may wrap rather than ellipsizing the one word that matters. */
 .orr-cluster__read .orr-label.is-naming-gun { color:var(--dp-hand-hot, #ffd98c); text-transform:none;
   letter-spacing:.02em; line-height:1.15; max-width:190px; }
-/* The fight cluster's readout grid after the ship portrait is dropped: dial · hull/shield · heat.
-   Three columns, no portrait seat. Specificity beats the library's own grid, which is injected later. */
-.orr-visor__readouts.is-fight {
-  grid-template-columns:max(26.85%, calc(var(--visor-dial-size) + 6px)) minmax(0, 1fr) minmax(0, 1fr);
-}
-.orr-visor__readouts.is-fight .orr-visor__vitals--systems { gap:0; }
 .orr-visor__line .orr-label.is-naming-gun { color:var(--dp-hand-hot, #ffd98c); white-space:normal;
   min-width:0; overflow-wrap:anywhere; text-transform:none; letter-spacing:.02em; }
 .orr-cluster__key { position:absolute; width:48px; height:48px; margin:-24px 0 0 -24px; border-radius:50%;
@@ -478,9 +472,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   const hullRow = legendRow('hull', 'Hull');
   hullRow.val.classList.add('is-hull');
   const shieldRow = legendRow('shield', 'Shield');
-  // The fight cluster's hull, shield and heat are percentages and count to a new value over a beat
-  // instead of jumping (tabular digits, so nothing shifts). Each number is one text node beside a
-  // fixed `%` mark and optional trailing suffix (e.g. lock countdown); rewritten only on change.
+  // Heat counts to a new value over a beat. One text node beside a fixed percent mark
+  // and an optional lock countdown keeps the reading in place.
   const rollPercent = (node) => {
     const doc = globalThis.document;
     if (!visor || !doc || typeof doc.createTextNode !== 'function') return null;
@@ -505,8 +498,6 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       stop() { spring.stop(); },
     };
   };
-  const hullRoll = rollPercent(hullRow.val);
-  const shieldRoll = rollPercent(shieldRow.val);
   const heatRoll = rollPercent(heatVal);
   const armorRow = legendRow('armor', 'Armor');
 
@@ -782,18 +773,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   // hidden by visibility, not opacity: the arrival animation drives opacity and would flash it
   payload.style.visibility = 'hidden';
 
-  // The fight cluster reads four things: hull, shield, heat and the speed dial. Armour and energy are
-  // gone from the glass (a Swarm run never asks the pilot to spend either). So is the ship wireframe:
-  // the hull plan was a portrait, not an instrument, and this cluster reports what the hull and the
-  // guns are doing right now. Dropping the portrait node reflows the grid to three real columns.
-  const readouts = visor ? createVisorReadouts(dial.el, shipId, variantId, name, [
-    ['hull', hullRow.lab, hullRow.val], ['shield', shieldRow.lab, shieldRow.val],
-    ['heat', heatLabel, heatVal],
-  ]) : null;
-  const shipPortrait = readouts ? readouts.el.querySelector('.orr-visor__portrait') : null;
-  if (shipPortrait) shipPortrait.remove();
+  const readouts = visor ? createVisorReadouts(dial.el, shipId, heatLabel, heatVal) : null;
   if (readouts) {
-    readouts.el.classList.add('is-fight');
     root.append(readouts.el, keyLayer, captionEl, nextEl, payload, perksWrap);
   } else root.append(dial.el, energyRead, heatRead, legend, nextEl, payload, perksWrap);
 
@@ -817,40 +798,34 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   const last = {};
   const changed = (k, v) => { if (last[k] === v) return false; last[k] = v; return true; };
 
-  function update(d = {}) {
+  function update(d = {}, entity, dt, motionReduced, flashReduced) {
+    readouts?.updateCondition(entity, dt, motionReduced, flashReduced);
+    if (!d) return;
     const frac = (v, m) => (Number(m) > 0 ? Math.max(0, Math.min(1, Number(v) / Number(m))) : 0);
-    const hullF = frac(d.hull, d.hullMax);
-    if (changed('hull', Math.round(hullF * 1000))) {
-      hull.set(hullF);
-      hull.setTone(hullF < 0.3 ? 'threat' : 'phos');
-      if (hullRoll) hullRoll.set(Math.round(hullF * 100));
-      else hullRow.val.innerHTML = `${Math.round(hullF * 100)}<i>%</i>`;
-      hullRow.val.classList.toggle('is-critical', hullF < 0.3);
-      hullRow.lab.classList.toggle('is-critical', hullF < 0.3);
-      // The visor reading turns its fill to danger with the value. A class on the reading, set here
-      // where the value changes: a :has() rule re-scanned the cluster on every text write.
-      const hullReading = typeof hullRow.val.closest === 'function' ? hullRow.val.closest('.orr-visor__reading') : null;
-      if (hullReading) hullReading.classList.toggle('has-critical', hullF < 0.3);
-      readouts?.setMeter('hull', hullF);
-    }
-    const shieldF = frac(d.shield, d.shieldMax);
-    if (changed('shield', Math.round(shieldF * 1000))) {
-      shield.set(shieldF);
-      if (shieldRoll) shieldRoll.set(Math.round(shieldF * 100));
-      else shieldRow.val.textContent = String(Math.round(shieldF * 100));
-      readouts?.setMeter('shield', shieldF);
+    if (!readouts) {
+      const hullF = frac(d.hull, d.hullMax);
+      if (changed('hull', Math.round(hullF * 1000))) {
+        hull.set(hullF);
+        hull.setTone(hullF < 0.3 ? 'threat' : 'phos');
+        hullRow.val.innerHTML = `${Math.round(hullF * 100)}<i>%</i>`;
+        hullRow.val.classList.toggle('is-critical', hullF < 0.3);
+        hullRow.lab.classList.toggle('is-critical', hullF < 0.3);
+      }
+      const shieldF = frac(d.shield, d.shieldMax);
+      if (changed('shield', Math.round(shieldF * 1000))) {
+        shield.set(shieldF);
+        shieldRow.val.textContent = String(Math.round(shieldF * 100));
+      }
     }
     const armorF = frac(d.armor, d.armorMax);
     if (changed('armor', Math.round(armorF * 1000))) {
       armor.set(armorF);
       armorRow.val.textContent = String(Math.round(Number(d.armor) || 0));
-      readouts?.setMeter('armor', armorF);
     }
     const energyF = frac(d.energy, d.energyMax);
     if (changed('energy', Math.round(energyF * 1000))) {
       energy.set(energyF);
       energyVal.textContent = String(Math.round(Number(d.energy) || 0));
-      readouts?.setMeter('energy', energyF);
     }
     const heatF = Math.max(0, Math.min(1, Number(d.heat) || 0));
     const heatLocked = d.heatLocked === true || d.heatOverheated === true;
@@ -873,7 +848,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
         ? ` (${Number(d.heatLockRemainingS).toFixed(1)}s)` : '';
       if (heatRoll) heatRoll.set(heatPct, heatLockSuffix);
       else heatVal.textContent = `${heatPct}%${heatLockSuffix}`;
-      readouts?.setMeter('heat', heatF);
+      readouts?.setHeat(heatF);
     }
     // Per-gun strip. Change detection covers pct + tone per slot so settled frames write nothing.
     {
@@ -1148,11 +1123,6 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       nextEl.textContent = decision;
       nextEl.hidden = decision === '';
     }
-    // No portrait in the fight cluster, so the ship-panel overlay (hit arcs, hardpoint pips, Line
-    // tag) has nowhere to paint: skip the read entirely rather than writing to a detached node.
-    if (shipPortrait && readouts && typeof readouts.updateShipPanel === 'function' && d.shipStatus) {
-      readouts.updateShipPanel(d.shipStatus);
-    }
   }
 
   function arrive() {
@@ -1172,7 +1142,6 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     ringLegendShown = text;
     const path = textPathOf(ringLegend);
     if (path) path.textContent = text;
-    readouts?.setName(next.customName || next.defName || name, text);
     return text;
   }
 
@@ -1187,7 +1156,6 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       variantId = nextVariantId;
       const url = hullPosterUrl(shipId, 'holo');
       if (glyphImage && url) glyphImage.setAttribute('href', url);
-      if (shipPortrait) readouts?.setHull(shipId, variantId);
     }
     if (next.name != null) name = next.name;
     if (next.classLine != null) classLine = next.classLine;
@@ -1207,8 +1175,6 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       for (const g of [shield, armor, hull, energy, heat, strain, dial]) g.dispose();
       handSpring.stop();
       for (const sk of sockets) sk.spring.stop();
-      hullRoll?.stop();
-      shieldRoll?.stop();
       heatRoll?.stop();
       if (pressHost) {
         const quiet = { capture: true };

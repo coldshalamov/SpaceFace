@@ -1,4 +1,4 @@
-import { hullPosterUrl } from '../hullPosters.js';
+import { shipConditionMarkup, updateShipCondition } from '../views/hullIntegrity.js';
 import { reducedMotion } from './motion.js';
 
 const STYLE_ID = 'sf-visor-instruments';
@@ -29,7 +29,7 @@ const CSS = `
 }
 .orr-cluster--visor > svg { display:none; }
 .orr-visor__readouts {
-  position:relative; display:grid; grid-template-columns:max(26.85%, calc(var(--visor-dial-size) + 6px)) 23.15% 21.6% minmax(0, 1fr);
+  position:relative; display:grid; grid-template-columns:max(26.85%, calc(var(--visor-dial-size) + 6px)) repeat(2, minmax(0, 1fr));
   align-items:start; min-height:var(--visor-readout-height);
 }
 .orr-visor__readouts .orr-speeddial {
@@ -61,14 +61,43 @@ const CSS = `
 /* the figure floats: one soft pool of shade inside the ring, a radial fade and never an edge */
 .orr-visor__readouts .orr-speeddial::before { inset:12px; opacity:1;
   background:radial-gradient(closest-side, rgb(3 9 14 / .5), rgb(3 9 14 / .36) 52%, rgb(3 9 14 / .12) 74%, rgb(3 9 14 / 0) 86%); }
-/* The stat block sits on the dial's centre line: both columns are as tall as the ring's upper nine
-   tenths and centre their rows in it, so hull, shield and heat stand level with the speed figure. */
-.orr-visor__vitals { display:grid; align-content:center; align-self:start; gap:9px; min-width:0; margin-top:0;
-  height:calc(var(--visor-dial-size) * .9); margin-bottom:calc(var(--visor-readout-height) - var(--visor-dial-size) * .9); }
-.orr-visor__vitals--condition { grid-column:2; padding-inline:clamp(4px,.5vw,8px) clamp(10px,1.4vw,24px); }
-.orr-visor__vitals--systems { grid-column:3; gap:20px; padding-inline:clamp(10px,1.4vw,24px) clamp(8px,1.2vw,20px); }
-.orr-visor__vitals--systems { background:linear-gradient(transparent, rgb(200 226 233 / .42) 22%, rgb(200 226 233 / .42) 78%, transparent) left center / 1px 84px no-repeat; }
-.orr-visor__portrait { border-inline-start:1px solid rgb(200 226 233 / .46); }
+.orr-visor__integrity.sf-schematic.sf-integrity, #hud .orr-visor__integrity.sf-schematic.sf-integrity {
+  --si-blue:#92d9eb; --si-paper:#ecf3f3; --visor-lamina-edge:#93b9c6; --visor-lamina-core:#eff7f6;
+  display:grid; grid-column:2 / 4; grid-template-columns:repeat(2, minmax(0, 1fr)); align-items:center;
+  height:var(--visor-readout-height); max-width:none; aspect-ratio:auto;
+  font-family:var(--visor-font); text-shadow:0 1px 2px rgb(3 8 12 / .72);
+}
+.orr-visor__integrity.sf-integrity .sf-integrity__art, #hud .orr-visor__integrity.sf-integrity .sf-integrity__art {
+  position:relative; inset:auto; align-self:end; max-width:100%;
+  height:min(calc(var(--visor-dial-size) * .86), calc(var(--visor-readout-height) + 14px));
+  min-height:0; margin-top:-14px;
+}
+.orr-visor__integrity.sf-schematic.sf-integrity[data-hull="damaged"],
+#hud .orr-visor__integrity.sf-schematic.sf-integrity[data-hull="damaged"] {
+  --visor-lamina-edge:#ac7534; --visor-lamina-core:var(--dp-lamp-hot, #ffd98c);
+}
+.orr-visor__integrity.sf-schematic.sf-integrity:is([data-hull="critical"], [data-hull="destroyed"]),
+#hud .orr-visor__integrity.sf-schematic.sf-integrity:is([data-hull="critical"], [data-hull="destroyed"]) {
+  --visor-lamina-edge:var(--dp-danger, #ff5038); --visor-lamina-core:var(--dp-danger-hot, #ff8a70);
+}
+.orr-visor__integrity.sf-integrity .sf-integrity__gradient-edge,
+#hud .orr-visor__integrity.sf-schematic.sf-integrity .sf-integrity__gradient-edge { stop-color:var(--visor-lamina-edge); }
+.orr-visor__integrity.sf-integrity .sf-integrity__gradient-core,
+#hud .orr-visor__integrity.sf-schematic.sf-integrity .sf-integrity__gradient-core { stop-color:var(--visor-lamina-core); }
+.orr-visor__integrity .sf-integrity__compact-readouts {
+  display:grid; gap:8px; width:100%; min-width:0; box-sizing:border-box;
+  padding-inline:clamp(10px,1.4vw,24px) clamp(8px,1.2vw,20px);
+  background:linear-gradient(transparent, rgb(200 226 233 / .42) 22%, rgb(200 226 233 / .42) 78%, transparent) left center / 1px 84px no-repeat;
+}
+.orr-visor__integrity.sf-integrity :is(.sf-integrity__hull-readout, .sf-integrity__shield-readout) {
+  position:static; display:flex; align-items:baseline; justify-content:space-between; gap:4px;
+  width:auto; height:auto; min-width:0;
+}
+.orr-visor__integrity.sf-integrity :is(.sf-integrity__label, .sf-integrity__shield-label, .sf-integrity__hull-value, .sf-integrity__shield-value) {
+  position:static; color:inherit; font-size:18px; line-height:1; letter-spacing:0; white-space:nowrap;
+}
+.orr-visor__integrity .sf-integrity__hull-value, .orr-visor__integrity .sf-integrity__shield-value { font-weight:650; }
+.orr-visor__integrity:is([data-hull="critical"], [data-hull="destroyed"]) .sf-integrity__hull-value { color:var(--dp-danger-hot, #ff8a70); }
 .orr-visor__reading { min-width:0; --visor-fill:#92d9eb; }
 .orr-visor__reading[data-meter="energy"] { --visor-fill:#f3d178; }
 .orr-visor__reading[data-meter="heat"] { --visor-fill:#f1b059; }
@@ -87,7 +116,7 @@ const CSS = `
 .orr-visor__meter { position:relative; height:8px; margin:6px 3px 0; overflow:hidden; transform:skewX(-36deg); border-radius:1px;
   background:var(--dp-fin-well-bg, rgb(255 255 255 / .08));
   box-shadow:var(--dp-fin-well, inset 0 1px 2px rgb(0 0 0 / .5), 0 1px 0 rgb(255 255 255 / .07)); }
-.orr-visor__vitals--systems .orr-visor__meter { height:10px; }
+.orr-visor__reading[data-meter="heat"] .orr-visor__meter { height:10px; }
 .orr-visor__meter-fill, .orr-visor__meter-ghost { position:absolute; inset:0; transform:translateX(-100%); }
 .orr-visor__meter-fill { box-sizing:border-box; border-right:2px solid var(--dp-fin-lead, rgb(255 255 255 / .85));
   background:var(--dp-fin-lit, linear-gradient(180deg, rgb(255 255 255 / .3), rgb(255 255 255 / 0) 55%, rgb(0 0 0 / .16))), var(--visor-fill);
@@ -98,39 +127,6 @@ const CSS = `
 .orr-visor__meter::after { content:""; position:absolute; inset:0; pointer-events:none;
   background:repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgb(0 0 0 / .42) calc(10% - 1px) 10%);
   box-shadow:inset 0 1px 1px rgb(0 0 0 / .38); }
-.orr-visor__portrait { position:relative; grid-column:4; min-width:0; margin:12px 0 0; padding-inline:clamp(8px,1.1vw,18px) clamp(11px,2.1vw,35px); height:104px; display:grid; justify-items:center; grid-template-rows:75px auto; gap:6px; }
-.orr-visor__hull-stage { position:relative; width:100%; height:100%; min-height:0; display:grid; place-items:center; }
-.orr-visor__plan { display:block; width:100%; height:100%; min-height:0; object-fit:contain; padding:5px 6px; box-sizing:border-box;
-  filter:drop-shadow(0 1px 1px rgb(3 12 19 / .8)); }
-.orr-visor__plan[hidden] { visibility:hidden; }
-.orr-visor__plan[data-view="holo"] { transform:rotate(-90deg); }
-.orr-visor__ship-hud { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible; }
-.orr-visor__hit-arc { fill:none; stroke:#ff5e47; stroke-width:3.2; stroke-linecap:round; opacity:0; transition:opacity 120ms ease-out; }
-.orr-visor__hit-arc.is-lit { filter:drop-shadow(0 0 4px rgb(255 94 71 / .85)); }
-.orr-visor__hp-core { fill:#a9edf4; stroke:#06121b; stroke-width:1.2; transition:fill 90ms ease, r 90ms ease; }
-.orr-visor__hp-ring { fill:none; stroke:transparent; stroke-width:1.5; opacity:0; transition:opacity 90ms ease; }
-.orr-visor__hp[data-state="firing"] .orr-visor__hp-core { fill:#fff3c8; }
-.orr-visor__hp[data-state="firing"] .orr-visor__hp-ring { stroke:#ffbe4f; opacity:1; }
-.orr-visor__hp[data-state="hot"] .orr-visor__hp-core { fill:#ff6048; }
-.orr-visor__hp[data-state="hot"] .orr-visor__hp-ring { stroke:#ff6048; opacity:1; }
-.orr-visor__tether-vec { stroke:#6ee5f5; stroke-width:1.6; stroke-dasharray:3 2; stroke-linecap:round; opacity:0; }
-.orr-visor__tether-dot { fill:#6ee5f5; stroke:#06121b; stroke-width:1; opacity:0; }
-.orr-visor__portrait[data-tethered="1"] .orr-visor__tether-vec,
-.orr-visor__portrait[data-tethered="1"] .orr-visor__tether-dot { opacity:1; }
-.orr-visor__portrait::before { content:""; position:absolute; inset:1px clamp(11px,2.1vw,35px) 28px clamp(8px,1.1vw,18px); pointer-events:none; opacity:.78;
-  --corner:linear-gradient(#b8d5e3,#b8d5e3);
-  background:var(--corner) left top / 11px 1px no-repeat, var(--corner) left top / 1px 10px no-repeat,
-    var(--corner) right top / 11px 1px no-repeat, var(--corner) right top / 1px 10px no-repeat,
-    var(--corner) left bottom / 11px 1px no-repeat, var(--corner) left bottom / 1px 10px no-repeat,
-    var(--corner) right bottom / 11px 1px no-repeat, var(--corner) right bottom / 1px 10px no-repeat;
-}
-.orr-visor__portrait figcaption { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-  display:inline-flex; align-items:center; justify-content:center; gap:5px;
-  font-size:clamp(12px,1.02vw,16px); line-height:1.2; font-weight:560; }
-.orr-visor__portrait[data-tethered="1"] figcaption { color:#8be9fd; font-weight:650; }
-.orr-visor__line-badge { display:none; width:7px; height:7px; border-radius:50%; background:#6ee5f5;
-  box-shadow:0 0 6px rgb(110 229 245 / .75); flex:0 0 auto; }
-.orr-visor__portrait[data-tethered="1"] .orr-visor__line-badge { display:inline-block; }
 .orr-cluster--visor .orr-cluster__keys { display:flex; flex-wrap:nowrap; align-items:stretch; margin:0 0 0 10px; padding:0 0 12px;
   border-bottom:1px solid rgb(216 236 240 / .26); }
 .orr-cluster.orr-cluster--visor .orr-cluster__key {
@@ -334,9 +330,8 @@ const CSS = `
 @media (max-width:1200px) {
   .orr-cluster.orr-cluster--visor { --visor-dial-scale:.49; --visor-readout-height:102px; width:52vw; }
   .orr-cluster--visor::before { inset:-12px -12px -10px -10px; border-radius:14px; }
-  .orr-visor__vitals { gap:5px; }
-  .orr-visor__vitals--systems { gap:12px; background-size:1px 56px; }
-  .orr-visor__portrait { height:82px; margin-top:6px; grid-template-rows:56px auto; }
+  .orr-visor__integrity .sf-integrity__compact-readouts { gap:6px; background-size:1px 56px; }
+  .orr-visor__integrity.sf-integrity :is(.sf-integrity__label, .sf-integrity__shield-label, .sf-integrity__hull-value, .sf-integrity__shield-value) { font-size:15px; }
   .orr-cluster--visor .orr-cluster__keys { margin-left:3px; padding-bottom:8px; }
   .orr-cluster.orr-cluster--visor .orr-cluster__key { height:58px; min-width:44px; }
   .orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="line"] { min-width:74px; }
@@ -352,7 +347,11 @@ const CSS = `
   .orr-cluster.orr-cluster--visor { --visor-dial-scale:.43; width:calc(100vw - 36px); }
   .orr-cluster--visor::before { inset:-10px -10px -8px -10px; border-radius:14px; }
   .orr-visor__readouts { grid-template-columns:calc(var(--visor-dial-size) + 10px) 1fr .9fr; }
-  .orr-visor__portrait { display:none; }
+  .orr-visor__integrity.sf-schematic.sf-integrity, #hud .orr-visor__integrity.sf-schematic.sf-integrity {
+    grid-template-columns:minmax(0, 1fr) minmax(86px, 1fr);
+  }
+  .orr-visor__integrity .sf-integrity__compact-readouts { padding-inline:4px; }
+  .orr-visor__integrity.sf-integrity :is(.sf-integrity__label, .sf-integrity__shield-label, .sf-integrity__hull-value, .sf-integrity__shield-value) { font-size:12px; }
 }
 @media (prefers-reduced-motion:reduce) {
   .orr-cluster--visor *, .orr-cluster--visor *::before, .orr-cluster--visor *::after { transition:none !important; animation:none !important; }
@@ -368,28 +367,13 @@ html.sf-reduce-flash .orr-cluster--visor .arsenal-fuse-rays { animation:none !im
 }
 `;
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-function svgEl(tag, attrs = {}) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
-  return node;
-}
-
-// Mount positions around the left-facing top-down hull silhouette (viewBox 0 0 160 76).
-const HARDPOINT_LAYOUTS = Object.freeze({
-  1: [[30, 38]],
-  2: [[56, 20], [56, 56]],
-  3: [[28, 38], [62, 18], [62, 58]],
-  4: [[38, 26], [38, 50], [74, 17], [74, 59]],
-});
-
 function el(tag, className) {
   const node = document.createElement(tag);
   node.className = className;
   return node;
 }
 
-export function createVisorReadouts(dial, shipId, variantId, name, rows) {
+export function createVisorReadouts(dial, shipId, heatLabel, heatValue) {
   if (!document.getElementById(STYLE_ID)) {
     const style = document.createElement('style');
     style.id = STYLE_ID;
@@ -397,188 +381,50 @@ export function createVisorReadouts(dial, shipId, variantId, name, rows) {
     document.head.appendChild(style);
   }
 
-  const root = el('div', 'orr-visor__readouts');
-  const condition = el('div', 'orr-visor__vitals orr-visor__vitals--condition');
-  const systems = el('div', 'orr-visor__vitals orr-visor__vitals--systems');
-  const meters = new Map();
-  const meterParts = new Map();
-  for (const [key, label, value] of rows) {
-    const reading = el('div', 'orr-visor__reading');
-    reading.setAttribute('data-meter', key);
-    const line = el('div', 'orr-visor__line');
-    const meter = el('div', 'orr-visor__meter');
-    meter.setAttribute('aria-hidden', 'true');
-    const ghost = el('span', 'orr-visor__meter-ghost');
-    const fill = el('span', 'orr-visor__meter-fill');
-    const glint = el('span', 'orr-visor__meter-glint');
-    fill.appendChild(glint);
-    meter.append(ghost, fill);
-    meterParts.set(key, { ghost, fill, glint, shown: -1 });
-    line.append(label, value);
-    reading.append(line, meter);
-    (key === 'energy' || key === 'heat' ? systems : condition).appendChild(reading);
-    meters.set(key, meter);
-  }
+  const root = el('div', 'orr-visor__readouts is-fight');
+  const condition = el('div', 'orr-visor__integrity sf-schematic sf-integrity');
+  condition.innerHTML = shipConditionMarkup(shipId, undefined, { compact: true });
 
-  const portrait = el('figure', 'orr-visor__portrait');
-  const stage = el('div', 'orr-visor__hull-stage');
-  const drawing = el('img', 'orr-visor__plan');
-  drawing.alt = '';
-  drawing.addEventListener('load', () => { drawing.hidden = !drawing.naturalWidth; });
-  drawing.addEventListener('error', () => {
-    const fallback = hullPosterUrl(portrait.dataset.ship, 'holo');
-    if (!fallback || drawing.dataset.view === 'holo') return;
-    drawing.dataset.view = 'holo';
-    drawing.src = fallback;
-  });
+  const heat = el('div', 'orr-visor__reading');
+  heat.dataset.meter = 'heat';
+  const line = el('div', 'orr-visor__line');
+  line.append(heatLabel, heatValue);
+  const meter = el('div', 'orr-visor__meter');
+  meter.setAttribute('aria-hidden', 'true');
+  const ghost = el('span', 'orr-visor__meter-ghost');
+  const fill = el('span', 'orr-visor__meter-fill');
+  const glint = el('span', 'orr-visor__meter-glint');
+  fill.appendChild(glint);
+  meter.append(ghost, fill);
+  heat.append(line, meter);
+  condition.querySelector('.sf-integrity__compact-readouts').appendChild(heat);
+  root.append(dial, condition);
 
-  // Live ship-panel overlay: directional hull-hit arcs (bow=left, starboard=top, port=bottom,
-  // stern=right), hardpoint firing/overheat pips, and taut Line tether vector.
-  const shipHudSvg = svgEl('svg', { class: 'orr-visor__ship-hud', viewBox: '0 0 160 76', 'aria-hidden': 'true' });
-  const hitArcs = {
-    bow: svgEl('path', { class: 'orr-visor__hit-arc', 'data-side': 'bow', d: 'M 22 14 Q 6 38 22 62' }),
-    starboard: svgEl('path', { class: 'orr-visor__hit-arc', 'data-side': 'starboard', d: 'M 38 8 Q 80 1 122 8' }),
-    port: svgEl('path', { class: 'orr-visor__hit-arc', 'data-side': 'port', d: 'M 38 68 Q 80 75 122 68' }),
-    stern: svgEl('path', { class: 'orr-visor__hit-arc', 'data-side': 'stern', d: 'M 138 14 Q 154 38 138 62' }),
-  };
-  for (const arc of Object.values(hitArcs)) shipHudSvg.appendChild(arc);
-
-  const tetherVec = svgEl('line', { class: 'orr-visor__tether-vec', x1: 24, y1: 38, x2: 5, y2: 38 });
-  const tetherDot = svgEl('circle', { class: 'orr-visor__tether-dot', cx: 5, cy: 38, r: 3.4 });
-  shipHudSvg.append(tetherVec, tetherDot);
-
-  const hpGroup = svgEl('g', { class: 'orr-visor__hardpoints' });
-  const hpNodes = [];
-  for (let i = 0; i < 4; i++) {
-    const g = svgEl('g', { class: 'orr-visor__hp' });
-    g.style.display = 'none';
-    const ring = svgEl('circle', { class: 'orr-visor__hp-ring', cx: 0, cy: 0, r: 6.2 });
-    const core = svgEl('circle', { class: 'orr-visor__hp-core', cx: 0, cy: 0, r: 3.1 });
-    g.append(ring, core);
-    hpGroup.appendChild(g);
-    hpNodes.push({ g, ring, core, x: -1, y: -1, state: '', shown: false });
-  }
-  shipHudSvg.appendChild(hpGroup);
-  stage.append(drawing, shipHudSvg);
-
-  function setHull(id, variant) {
-    const url = hullPosterUrl(id, 'hud', variant);
-    portrait.dataset.ship = id;
-    drawing.dataset.view = 'hud';
-    drawing.hidden = true;
-    if (url) drawing.src = url;
-    else drawing.removeAttribute('src');
-  }
-  setHull(shipId, variantId);
-
-  let baseShipName = name;
-  let baseShipDetail = name;
-  let lastCaptionShown = name;
-  let lastTethered = false;
-  const lastHitAlpha = { bow: -1, starboard: -1, port: -1, stern: -1 };
-
-  const caption = el('figcaption', 'orr-visor__ship-name');
-  const lineBadge = el('span', 'orr-visor__line-badge');
-  lineBadge.setAttribute('aria-hidden', 'true');
-  const captionText = el('span', 'orr-visor__ship-text');
-  captionText.textContent = name;
-  caption.append(lineBadge, captionText);
-  portrait.append(stage, caption);
-  root.append(dial, condition, systems, portrait);
-
-  function updateShipPanel(status = {}) {
-    const hits = status.hits || {};
-    for (const side of ['bow', 'starboard', 'port', 'stern']) {
-      const a = Math.max(0, Math.min(1, Number(hits[side]) || 0));
-      const q = Math.round(a * 20) / 20;
-      if (lastHitAlpha[side] !== q) {
-        lastHitAlpha[side] = q;
-        const arc = hitArcs[side];
-        arc.style.opacity = q > 0 ? String(q) : '0';
-        arc.classList?.toggle?.('is-lit', q > 0.15);
-      }
-    }
-
-    const hps = Array.isArray(status.hardpoints) ? status.hardpoints.slice(0, 4) : [];
-    const coords = HARDPOINT_LAYOUTS[hps.length] || [];
-    for (let i = 0; i < hpNodes.length; i++) {
-      const node = hpNodes[i];
-      const hp = hps[i];
-      if (!hp) {
-        if (node.shown) { node.shown = false; node.g.style.display = 'none'; }
-        continue;
-      }
-      if (!node.shown) { node.shown = true; node.g.style.display = ''; }
-      const [cx, cy] = coords[i] || [30, 38];
-      if (node.x !== cx || node.y !== cy) {
-        node.x = cx; node.y = cy;
-        node.core.setAttribute('cx', String(cx));
-        node.core.setAttribute('cy', String(cy));
-        node.ring.setAttribute('cx', String(cx));
-        node.ring.setAttribute('cy', String(cy));
-      }
-      const st = hp.hot ? 'hot' : (hp.firing ? 'firing' : 'idle');
-      if (node.state !== st) {
-        node.state = st;
-        node.g.setAttribute('data-state', st);
-        node.core.setAttribute('r', st === 'idle' ? '2.8' : '3.7');
-      }
-    }
-
-    const heldTag = typeof status.lineTag === 'string' ? status.lineTag.trim() : '';
-    const tethered = heldTag.length > 0;
-    if (lastTethered !== tethered) {
-      lastTethered = tethered;
-      if (tethered) portrait.setAttribute('data-tethered', '1');
-      else portrait.removeAttribute('data-tethered');
-    }
-    const nextCaption = tethered ? heldTag : baseShipName;
-    if (lastCaptionShown !== nextCaption) {
-      lastCaptionShown = nextCaption;
-      captionText.textContent = nextCaption;
-      portrait.title = tethered ? `Line: ${heldTag}` : baseShipDetail;
-    }
-  }
+  let heatShown = -1;
+  const heatSeat = (p) => `translateX(${(p - 100).toFixed(1)}%)`;
 
   return {
     el: root,
-    setMeter(key, fraction) {
-      const meter = meters.get(key);
-      if (!meter) return;
-      // Tenths of a percent: the fill slides by transform, and a settled value writes nothing.
-      const parts = meterParts.get(key);
+    updateCondition(entity, dt, motionReduced, flashReduced) {
+      updateShipCondition(condition, entity, dt, motionReduced, flashReduced);
+    },
+    setHeat(fraction) {
       const pct = Math.round(Math.max(0, Math.min(1, Number(fraction) || 0)) * 1000) / 10;
-      if (parts && parts.shown !== pct) {
-        const from = parts.shown;
-        parts.shown = pct;
-        const seat = (p) => `translateX(${(p - 100).toFixed(1)}%)`;
-        parts.fill.style.transform = seat(pct);
-        // The first value is a seat, not an event. After that: a change glints the leading edge for
-        // one beat, and a real loss (more than a point) leaves a pale ghost that drains to the new value.
-        if (from >= 0 && !reducedMotion() && typeof parts.fill.animate === 'function') {
-          parts.glint.animate([{ opacity: 0 }, { opacity: 1, offset: .25 }, { opacity: 0 }], { duration: 260, easing: 'ease-out' });
-          if (from - pct > 1) {
-            parts.ghost.animate([
-              { transform: seat(from), opacity: .9 },
-              { transform: seat(from), opacity: .8, offset: .3 },
-              { transform: seat(pct), opacity: 0 },
-            ], { duration: 420, easing: 'cubic-bezier(.3, 0, .2, 1)' });
-          }
+      if (heatShown === pct) return;
+      const from = heatShown;
+      heatShown = pct;
+      fill.style.transform = heatSeat(pct);
+      if (from >= 0 && !reducedMotion() && typeof fill.animate === 'function') {
+        glint.animate([{ opacity: 0 }, { opacity: 1, offset: .25 }, { opacity: 0 }], { duration: 260, easing: 'ease-out' });
+        if (from - pct > 1) {
+          ghost.animate([
+            { transform: heatSeat(from), opacity: .9 },
+            { transform: heatSeat(from), opacity: .8, offset: .3 },
+            { transform: heatSeat(pct), opacity: 0 },
+          ], { duration: 420, easing: 'cubic-bezier(.3, 0, .2, 1)' });
         }
       }
-      const parent = meter.parentElement || meter.parentNode;
-      if (key === 'heat' && parent && parent.classList) parent.classList.toggle('is-hot', fraction > .75);
+      heat.classList.toggle('is-hot', fraction > .75);
     },
-    setName(nextName, detail) {
-      baseShipName = nextName;
-      baseShipDetail = detail || nextName;
-      if (!lastTethered) {
-        lastCaptionShown = nextName;
-        captionText.textContent = nextName;
-        portrait.title = baseShipDetail;
-      }
-    },
-    setHull,
-    updateShipPanel,
   };
 }

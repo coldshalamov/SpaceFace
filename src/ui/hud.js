@@ -7759,7 +7759,11 @@ export function createHud(ctx, alerts) {
 
     // ORRERY Cluster: ordnance on the slow clock, speed/drift every frame; its own change detection
     // means a settled frame writes nothing.
-    if (orreryCluster) orreryCluster.update(state, p, budgeted ? false : slow);
+    if (orreryCluster) {
+      orreryCluster.update(state, p, budgeted ? false : slow,
+        Number.isFinite(dt) && dt > 0 ? dt : frameDt, isMotionReduced,
+        getFlashReduced() || state.settings?.video?.flashReduce === true);
+    }
     // PQ-195.02: the fork instrument rides the slow clock like the rail — its own change detection
     // means a settled reading costs nothing, and a fast approach is heard within a tenth of a second.
     if (slow && !budgeted) forkInstrument.update(state);
