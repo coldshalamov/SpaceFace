@@ -327,6 +327,11 @@ export async function runBotSession({
           break;
         }
       }
+      const adventureFailure = adventure?.failureReason;
+      if (adventureFailure) {
+        endReason = adventureFailure;
+        break;
+      }
       if (mode === 'swarm') {
         const clearedMax = metrics.roundsCleared.reduce((a, b) => Math.max(a, b), 0);
         if (clearedMax >= targetRound) {
@@ -354,6 +359,7 @@ export async function runBotSession({
     mode,
     route: mode === 'adventure' ? route : undefined,
     adventureMilestones: adventure?.milestones,
+    adventureFirstHaulEncounter: adventure?.firstHaulEncounter,
     adventureLastManualGateApproach: adventure?.lastManualGateApproach,
     persona,
     seed,

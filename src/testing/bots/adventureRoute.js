@@ -79,6 +79,7 @@ export function createAdventureFirstHour({ state, bus }) {
   let lastManualGateApproach = null;
   let nextBerthPress = 0;
   let ambushCombat = null;
+  let firstHaulEncounter = null;
   const off = [
     bus.on('dock:range', ({ stationId, shipId, inRange }) => {
       if (shipId !== state.playerId) return;
@@ -95,12 +96,18 @@ export function createAdventureFirstHour({ state, bus }) {
     }),
     bus.on('lane:disrupted', ({ laneId, encounterId }) => {
       // Published after the lane owner successfully requests its authored encounter.
-      if (laneId === LANE_HELIOS_CERES.id && encounterId != null && milestones.jobUndock != null) {
+      if (laneId === LANE_HELIOS_CERES.id && encounterId != null && milestones.jobUndock != null && !ambushIds.has(encounterId)) {
         ambushIds.add(encounterId);
+        firstHaulEncounter = { encounterId, startedAt: state.simTime,
+          lastContactId: null, lastContactAt: null, noContactSince: null, resolvedAt: null, outcome: null };
       }
     }),
     bus.on('encounter:resolved', ({ shape, encounterId, outcome }) => {
-      if (shape !== LANE_HELIOS_CERES.ambushShapeId || !ambushIds.delete(encounterId)) return;
+      if (shape !== LANE_HELIOS_CERES.ambushShapeId || typeof outcome !== 'string' || !outcome || !ambushIds.delete(encounterId)) return;
+      if (firstHaulEncounter?.encounterId === encounterId) {
+        firstHaulEncounter.outcome = outcome;
+        firstHaulEncounter.resolvedAt = state.simTime;
+      }
       if (!ambushIds.size) ambushCombat = null;
       if (outcome === 'cleared') note('ambushCleared');
     }),
@@ -267,6 +274,16 @@ export function createAdventureFirstHour({ state, bus }) {
 
   return {
     milestones,
+    get firstHaulEncounter() {
+      return firstHaulEncounter && { ...firstHaulEncounter };
+    },
+    get failureReason() {
+      // The lane has already fired this authored encounter. A terminal escape/abort cannot
+      // acquire a new target or satisfy the clear gate by waiting longer in this run.
+      const outcome = firstHaulEncounter?.outcome;
+      if (outcome == null || milestones.ambushCleared != null || ambushIds.size) return null;
+      return `first-haul-${outcome.replace(/[:_]/g, '-')}`;
+    },
     get lastManualGateApproach() {
       return lastManualGateApproach && {
         ...lastManualGateApproach,
@@ -287,6 +304,15 @@ export function createAdventureFirstHour({ state, bus }) {
       const player = state.entities.get(state.playerId);
       if (milestones.jobUndock != null) {
         const contact = ambushIds.size ? nearestFightContact(state, snapshot) : null;
+        if (firstHaulEncounter && ambushIds.has(firstHaulEncounter.encounterId)) {
+          if (contact) {
+            firstHaulEncounter.lastContactId = contact.id;
+            firstHaulEncounter.lastContactAt = snapshot.simTime;
+            firstHaulEncounter.noContactSince = null;
+          } else {
+            firstHaulEncounter.noContactSince ??= snapshot.simTime;
+          }
+        }
         if (contact) return fightAmbush(snapshot, contact);
         return travelToJob(player, snapshot);
       }

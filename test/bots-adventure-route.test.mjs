@@ -7,7 +7,7 @@ import { createAdventureFirstHour } from '../src/testing/bots/adventureRoute.js'
 import { BotInputBridge } from '../src/testing/bots/harness.js';
 import { createBotWorldSnapshot } from '../src/testing/bots/pilotBot.js';
 
-test('Adventure bot takes over a stalled gate course and requires the authored haul fight and job payout', (t) => {
+function createScenario(t) {
   const helios = 'sector_helios_prime';
   const ceres = 'sector_ceres_belt';
   const player = { id: 1, type: 'ship', alive: true, hull: 20, team: 1, pos: { x: 0, z: 0 } };
@@ -48,7 +48,12 @@ test('Adventure bot takes over a stalled gate course and requires the authored h
   bus.on('world:requestJump', (jump) => { jumps.push(jump); bus.emit('jump:chargeStart'); });
   bus.on('ui:acceptMission', ({ missionId }) => bus.emit('mission:accepted', { missionId: acceptedJobId, sourceOfferId: missionId }));
   const controls = () => route.controls(createBotWorldSnapshot(state));
+  return { bus, route, controls, sampleControls, state, player, station, gate, refinery, job, ceres, acceptedJobId, courses, jumps };
+}
 
+test('Adventure bot takes over a stalled gate course and requires the authored haul fight and job payout', (t) => {
+  const { bus, route, controls, sampleControls, state, player, station, gate, refinery,
+    job, ceres, acceptedJobId, courses, jumps } = createScenario(t);
   controls();
   assert.equal(courses[0].targetEntityId, station.id);
   assert.equal(courses[0].autopilot, true);
@@ -199,6 +204,8 @@ test('Adventure bot takes over a stalled gate course and requires the authored h
   bus.emit('encounter:resolved', { shape, kind: 'ambush', encounterId, outcome: 'cleared' });
   bus.emit('mission:completed', { missionId: job.id, rewardCr: 11 });
   assert.equal(route.milestones.ambushCleared, 26);
+  assert.equal(route.firstHaulEncounter.outcome, 'cleared');
+  assert.equal(route.failureReason, null);
   assert.equal(route.milestones.payout, undefined);
   controls();
   assert.deepEqual(jumps, [{ targetSectorId: ceres, via: 'gate' }]);
@@ -216,4 +223,62 @@ test('Adventure bot takes over a stalled gate course and requires the authored h
   bus.emit('mission:completed', { missionId: acceptedJobId, rewardCr: 44 });
   assert.equal(route.milestones.payout, 28);
   assert.deepEqual(route.lastManualGateApproach, heldAtGate, 'combat, jumping and berthing preserve the last manual observation');
+});
+
+test('a live first haul can lose and regain contact, while only its terminal receipt reports failure', (t) => {
+  const { bus, route, controls, state, player, gate, acceptedJobId, jumps } = createScenario(t);
+  const laneId = 'lane_helios_ceres';
+  const encounterId = 'lane_ambush_lane_helios_ceres_1';
+  const shape = 'first_haul_ambush';
+  controls();
+  bus.emit('lane:disrupted', { laneId, encounterId });
+  assert.equal(route.firstHaulEncounter, null, 'the lane cannot start the first-haul record before taking the job');
+  bus.emit('dock:range', { stationId: 'station_helios', shipId: player.id, inRange: true });
+  for (const second of [2, 3, 4]) {
+    state.simTime = second;
+    controls();
+  }
+  state.simTime = 5;
+  player.pos = { ...gate.pos };
+  bus.emit('lane:disrupted', { laneId: 'lane_ceres_vesta', encounterId });
+  bus.emit('encounter:resolved', { shape, encounterId, outcome: 'escaped' });
+  assert.equal(route.firstHaulEncounter, null);
+  bus.emit('lane:disrupted', { laneId, encounterId });
+  controls();
+  assert.deepEqual(route.firstHaulEncounter, {
+    encounterId, startedAt: 5, lastContactId: null, lastContactAt: null, noContactSince: 5, resolvedAt: null, outcome: null,
+  });
+  assert.equal(route.failureReason, null, 'waiting without a visible contact is not terminal');
+
+  state.simTime = 6;
+  const raider = { id: 6, type: 'ship', team: 3, alive: true, hull: 20,
+    pos: { x: player.pos.x + 180, z: player.pos.z }, data: { ai: { hostileTeams: [player.team] } } };
+  state.entities.set(raider.id, raider);
+  controls();
+  assert.equal(route.firstHaulEncounter.lastContactId, raider.id);
+  assert.equal(route.firstHaulEncounter.lastContactAt, 6);
+  assert.equal(route.firstHaulEncounter.noContactSince, null);
+
+  state.simTime = 7;
+  state.entities.delete(raider.id);
+  controls();
+  bus.emit('encounter:resolved', { shape, encounterId: 'unrelated', outcome: 'escaped' });
+  bus.emit('encounter:resolved', { shape: 'ambush_snare', encounterId, outcome: 'escaped' });
+  assert.deepEqual(route.firstHaulEncounter, {
+    encounterId, startedAt: 5, lastContactId: 6, lastContactAt: 6, noContactSince: 7, resolvedAt: null, outcome: null,
+  });
+  assert.equal(route.failureReason, null);
+
+  state.simTime = 8;
+  bus.emit('encounter:resolved', { shape, encounterId, outcome: 'escaped' });
+  bus.emit('encounter:resolved', { shape, encounterId, outcome: 'cleared' });
+  bus.emit('mission:completed', { missionId: acceptedJobId, rewardCr: 44 });
+  controls();
+  assert.deepEqual(route.firstHaulEncounter, {
+    encounterId, startedAt: 5, lastContactId: 6, lastContactAt: 6, noContactSince: 7, resolvedAt: 8, outcome: 'escaped',
+  });
+  assert.equal(route.failureReason, 'first-haul-escaped');
+  assert.equal(route.milestones.ambushCleared, undefined);
+  assert.equal(route.milestones.payout, undefined);
+  assert.deepEqual(jumps, []);
 });
