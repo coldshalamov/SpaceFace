@@ -3455,20 +3455,26 @@ export class SpaceBackground {
     return (range[0] + this.rng() * (range[1] - range[0])) * scale;
   }
 
-  // --------------------------------------------------------------------------
-  // Per-frame update — uniform writes and closed-form offsets only; zero allocation.
-  // --------------------------------------------------------------------------
-  update(frameDt, bgTime, camPos) {
-    // FOUNDRY-HALL-1: a closed level has no sky. Hide every drawable (never the planet light: the
-    // light census is part of every program key, so it is dimmed to zero instead) and skip the
-    // whole backdrop update while the stage owns the view.
+  syncBackdropVisibility() {
     if (!this._backdropMemo) this._backdropMemo = { hidden: null };
     if (backdropSuppressed()) {
       applyBackdropSuppression(this.group, true, this._backdropMemo);
       if (this.planetLight) this.planetLight.intensity = 0;
-      return;
+      return true;
     }
-    if (this._backdropMemo.hidden) applyBackdropSuppression(this.group, false, this._backdropMemo);
+    if (this._backdropMemo.hidden) {
+      applyBackdropSuppression(this.group, false, this._backdropMemo);
+      if (this.planetLight) this.planetLight.intensity = PLANET_LIGHT_INTENSITY * this._planetLightLevel;
+    }
+    return false;
+  }
+
+  // --------------------------------------------------------------------------
+  // Per-frame update — uniform writes and closed-form offsets only; zero allocation.
+  // --------------------------------------------------------------------------
+  update(frameDt, bgTime, camPos) {
+    // A closed hall has no sky. Keep the planet light in the program's light census.
+    if (this.syncBackdropVisibility()) return;
     const dt = Number.isFinite(frameDt) ? Math.min(frameDt, 0.1) : 0;
     this.bgTime = Number.isFinite(bgTime) ? bgTime : this.bgTime;
     const cx = Number.isFinite(camPos.x) ? camPos.x : 0;

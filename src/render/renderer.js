@@ -14446,13 +14446,19 @@ export const render = {
         reason: 'player-control-and-first-picture-identity',
         includeOffscreen: true,
       });
-      addCandidate(this.spaceBg && this.spaceBg.group, {
-        role: 'firstFrameBackground',
-        startupRole: 'background-composite',
-        blocking: true,
-        reason: 'first-picture-background-layer',
-        includeOffscreen: true,
-      });
+      // The loading shell freezes the backdrop clocks. Reconcile the new room's visibility
+      // before capturing leaves so Adventure can restore the sky after a Foundry run.
+      const skySuppressed = this.spaceBg?.syncBackdropVisibility() === true;
+      if (!skySuppressed) {
+        addCandidate(this.spaceBg?.group, {
+          role: 'firstFrameBackground',
+          startupRole: 'background-composite',
+          blocking: true,
+          reason: 'first-picture-background-layer',
+          includeOffscreen: true,
+        });
+      }
+      parallaxLayers.syncBackdropVisibility();
 
       // Parallax layers are production scene roots, not speculative VFX. Near speed motes normally
       // remain dormant, but Continue can restore nonzero motion; admit them when their real draw
