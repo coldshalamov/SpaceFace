@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { installStartupJournal, STARTUP_JOURNAL_KEY } from '../src/core/startupJournal.js';
 import { buildDiagnosticsReport } from '../src/ui/diagnosticsReport.js';
+
+const restoreProgress = {
+  id: 'restoring-save', progress: 0.12, label: 'Restoring flight state',
+  detail: 'Restoring pilot, cargo and economy', transition: 'continue',
+};
 
 function fixture({ storage = new Map(), support = true, timeOrigin = 1000 } = {}) {
   const listeners = new Map(), hostEvents = new Map(), documentEvents = new Map();
@@ -112,14 +118,22 @@ test('context loss checkpoints the main canvas immediately and distinguishes pre
 });
 
 test('a normal exit and BFCache return keep document identity and a retry clears old staging', () => {
-  const f = fixture(); f.launch(); f.sample();
+  const f = fixture();
+  f.bus.emit('game:load', { slot: 'latest' });
+  f.state.mode = 'loading';
+  f.bus.emit('game:loadingProgress', { ...restoreProgress, progress: 0.08 });
+  assert.equal(f.journal.snapshot().current.status, 'loading');
+  f.sample();
   f.bus.emit('game:exitToMenu', { source: 'pause' });
   f.state.mode = 'menu'; f.bus.emit('mode:changed', { mode: 'menu', previousMode: 'loading' });
+  f.bus.emit('game:loadingProgress', restoreProgress);
   f.hostEvent('pagehide', { persisted: true }); f.hostEvent('pageshow', { persisted: true });
   const snapshot = f.journal.snapshot();
   assert.equal(snapshot.previous, null);
   assert.equal(snapshot.current.timeOrigin, 1000);
+  assert.equal(snapshot.current.status, 'exit-requested');
   assert.ok(snapshot.current.events.some(row => row.event === 'game:exitToMenu'));
+  assert.equal(snapshot.current.events.findLast(row => row.id === 'restoring-save').progress, 0.12);
   assert.equal(snapshot.current.events.at(-1).event, 'pageshow');
   assert.equal(snapshot.current.events.at(-1).id, 'cached');
   f.bus.emit('game:new');
@@ -129,6 +143,12 @@ test('a normal exit and BFCache return keep document identity and a retry clears
 
 test('phone lock and unlock cannot replay a first picture or overwrite a failed launch', () => {
   const f = fixture();
+  let retries = 0;
+  const stopRecovery = installGameStartRecovery(f.bus, { retryPreparedRun() {
+    retries++;
+    f.state.mode = 'loading';
+    return true;
+  } });
   const current = () => f.journal.snapshot().current;
   const firstPictures = () => current().events.filter(row => row.event === 'first-playable-picture');
   const lockAndUnlock = () => {
@@ -151,6 +171,7 @@ test('phone lock and unlock cannot replay a first picture or overwrite a failed 
   // The worker has not yet mirrored the failed transition back to the title.
   f.bus.emit('game:startFailed', { code: 'RESTORED_FRAME_UNAVAILABLE' });
   f.state.render.firstPlayableFrameAt = 121;
+  f.bus.emit('game:loadingProgress', restoreProgress);
   lockAndUnlock();
   assert.equal(current().status, 'failed');
   assert.equal(firstPictures().length, 1);
@@ -159,13 +180,17 @@ test('phone lock and unlock cannot replay a first picture or overwrite a failed 
   assert.ok(reloaded.journal.snapshot().previous.events.some(row => row.event === 'first-playable-picture'));
   reloaded.journal.dispose();
 
-  f.launch();
+  f.bus.emit('game:retryStart', { source: 'startup-failure-overlay' });
+  assert.equal(retries, 1, 'the prepared run resumes without a second game:new');
+  f.bus.emit('game:loadingProgress', { id: 'authored-library', progress: 0.25, transition: 'new-game' });
   reveal(121);
-  assert.equal(current().status, 'launch-requested');
+  assert.equal(current().status, 'loading');
+  assert.equal(firstPictures().length, 1);
   reveal(240);
   lockAndUnlock();
   assert.equal(current().status, 'playing');
   assert.equal(firstPictures().length, 2);
+  stopRecovery();
   f.journal.dispose();
 });
 

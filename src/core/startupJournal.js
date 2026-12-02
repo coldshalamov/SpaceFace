@@ -89,6 +89,7 @@ export function installStartupJournal({ bus, state, host = globalThis, document 
   function startSampling() {
     if (timer === null) timer = host.setInterval?.(() => sample(true), 1000) ?? null;
   }
+  const launchInProgress = () => current.status === 'launch-requested' || current.status === 'loading';
   function sample(checkpoint = false) {
     if (disposed) return;
     try {
@@ -112,8 +113,7 @@ export function installStartupJournal({ bus, state, host = globalThis, document 
       }
       const encoded = JSON.stringify(value);
       if (lastSample !== encoded || dirty) { lastSample = encoded; current.sample = value; persist(); }
-      const launching = current.status === 'launch-requested' || current.status === 'loading';
-      if (launching && state?.mode === 'flight' && Number.isFinite(render?.firstPlayableFrameAt)
+      if (launchInProgress() && state?.mode === 'flight' && Number.isFinite(render?.firstPlayableFrameAt)
           && render.firstPlayableFrameAt !== priorPicture
           && render?.flightVeilHoldsSim !== true) {
         // Visibility callbacks can sample the same picture long after the launch settled.
@@ -127,16 +127,17 @@ export function installStartupJournal({ bus, state, host = globalThis, document 
     target.addEventListener(event, fn, capture);
     removers.push(() => target.removeEventListener(event, fn, capture));
   };
-  for (const event of ['game:new', 'game:load', 'game:loadingProgress', 'mode:changed',
+  for (const event of ['game:new', 'game:load', 'game:retryStart', 'game:loadingProgress', 'mode:changed',
     'game:startFailed', 'game:exitToMenu', 'ui:loadingHidden']) {
     removers.push(bus.on(event, (payload = {}) => {
-      if (event === 'game:new' || event === 'game:load') {
+      // A prepared-room retry can start without publishing another game:new.
+      if (event === 'game:new' || event === 'game:load' || (event === 'game:retryStart' && current.status === 'failed')) {
         priorPicture = state?.render?.firstPlayableFrameAt;
         delete current.loading;
         current.status = 'launch-requested'; current.phase = null; startSampling();
-      } else if (event === 'game:loadingProgress' && !String(payload.id || '').startsWith('boot-')) {
+      } else if (event === 'game:loadingProgress' && launchInProgress() && !String(payload.id || '').startsWith('boot-')) {
         current.status = 'loading'; current.phase = text(payload.id); startSampling();
-      } else if (event === 'mode:changed' && payload.mode === 'menu' && payload.previousMode === 'loading') {
+      } else if (event === 'mode:changed' && launchInProgress() && payload.mode === 'menu' && payload.previousMode === 'loading') {
         current.status = 'returned-to-menu'; stopSampling();
       } else if (event === 'game:startFailed') {
         current.status = 'failed'; stopSampling();
