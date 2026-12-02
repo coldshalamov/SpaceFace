@@ -39,8 +39,8 @@ or a hull before its round).
 ## Swarm availability of heads and bends (the Crate and the level-up cards)
 | From round | Offerable |
 |---:|---|
-| 1 | Hook (the default head); the base forms of all five powers (law 6: every verb from minute one) |
-| 4 | Chain head; tier-1 nodes of every branch |
+| 1 | Hook (the default head); the base forms of all five powers (law 6: every verb from minute one); tier-1 nodes of every branch (the first level-up cards, CX-106) |
+| 4 | Chain head |
 | 6 | Coupler head; Avalanche and Leash bends |
 | 8 | Magnet head; tier-2 nodes |
 | 11 | Implode and Sinker bends; tier-3 nodes |
