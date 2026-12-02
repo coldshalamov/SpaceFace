@@ -13,6 +13,8 @@ question into the plan's `## Open questions` section for the lead. Never fill th
 ## Read first (in this order, fully)
 0. **`design/program/codex/CX-000-START-HERE.md`**: the handoff (state on 2026-12-01 evening, the frozen show build you
    must not touch, the orphaned-edit triage that is your first job, and what each started plan has already done).
+0b. **`TASTE-RULES.md`** (how to resolve ANY ambiguity without inventing) and **`COPY.md`** (every player-facing line,
+   written by the lead; a plan naming `CX-xxx-*.md` copy means that section of COPY.md).
 1. `AGENTS.md`: the one rule ("make a good game") and the shared-checkout rules.
 2. `design/overhaul/01_THE_GAME.md`: what the game is. §9 holds the owner's own words. Read them twice.
 3. `design/overhaul/00_RULINGS.md`: the owner's rulings. They override every other document.

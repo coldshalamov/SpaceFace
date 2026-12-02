@@ -1,0 +1,181 @@
+# COPY.md — every player-facing line the plans left open, written by the lead (use verbatim; never paraphrase)
+
+The voice: **deadpan ledger, loud physics.** The world talks like paperwork, and the explosions do the shouting.
+- Sentence case. No exclamation marks. No jokes outside this file. Numbers in tabular figures.
+- `{braces}` are filled from data.
+- A plan that names a file such as `CX-021-boss-lines.md` means the matching section of THIS file.
+- A line that is not here is NOT written. Follow TASTE-RULES §8.
+
+## CX-020: round plate one-liners, by twist (the plate shows `ROUND {n} · {name}` and then this line)
+| Twist | Line |
+|---|---|
+| (none, rounds 1-2) | `Clear the floor.` |
+| `lights-out` | `Lights out. Hulls and muzzles only.` |
+| `crusher-wake` | `The presses are live. Use them.` |
+| `low-gravity-floor` | `The floor pulls. Throws drop short.` |
+| `only-room-pays` | `Bullets pay half. The room pays triple.` |
+| `hot-potato` | `The bomb belongs to whoever touched it last.` |
+| `mind-the-gap` | `The floor opens. Nothing comes back up.` |
+| `convoy` | `A freighter crosses. Its escorts carry scrap.` |
+| `magnet-storm` | `The Line pulls twice as hard.` |
+| `mirror-pack` | `They copy your last power.` |
+| `rock-rain` | `Rock stream inbound. Free ammunition.` |
+| `well-tide` | `A well drifts through. Keep your distance.` |
+| `totem-drop` | `A coil drops in. Tow it.` |
+| `swarmlight-tide` (CX-077) | `Swarmlight. It follows heat.` |
+| boss rounds | the boss arrival line below |
+
+## CX-021: boss arrivals (on the round plate) and deaths (in the kill feed)
+| Boss | Arrival | Death (feed) |
+|---|---|---|
+| Iron Maw (5) | `Iron Maw. Armour on the outside, plates come off.` | `Iron Maw · opened for inspection` |
+| Corsair Wing (10) | `Corsair Wing. Hold one and the other comes back for it.` | `Corsair Wing · both accounts closed` |
+| Mirrorjaw Foreman (15) | `Mirrorjaw Foreman. It does what you just did.` | `Mirrorjaw Foreman · followed instructions` |
+| Yardmaster (20) | `The Yardmaster runs the machines today.` | `Yardmaster · retired by his own equipment` |
+| Anvil (25) | `Anvil. Bullets bounce. Rocks don't.` | `Anvil · buried under the quota` |
+| Forge Regent (30) | `The Forge Regent. Everything you learned, all at once.` | `Forge Regent · production halted` |
+
+## CX-057: teaching cards (one line each, with the key glyph from the active scheme)
+| Verb | Card |
+|---|---|
+| Shoot | `{key} Fire` |
+| Latch | `{key} Latch the rock` |
+| Throw | `{key} again to throw it` |
+| Reel | `Hold {key} to reel in` |
+| Pull | `{key} Pull draws them together` |
+| Shove | `{key} Shove pushes everything away` |
+| Pin | `{key} Pin holds one in place` |
+| Bomb | `{key} Bomb sticks, then goes off` |
+| Plow | `{key} Plow gathers rocks ahead of you` |
+| Boost | `Hold {key} to boost` |
+| Dock | `{key} Dock` |
+| Cold drift (Ghost) | `Hold {key} to cut the engines and go cold` |
+
+## CX-068: Madame Kiln (at most 3 lines a round; dry, never loud)
+**Round starts (rotate; never repeat within a run):**
+- `Welcome back to the floor.`
+- `The Reach is watching. Some of it is betting.`
+- `Try not to die before the interesting part.`
+- `Your debts are listening.`
+- `Another round. Another chance to be worth something.`
+- `The machines are warm. So is the crowd.`
+
+**Deeds (one per moment type, the first time in a run):**
+- first room kill: `The room thanks you for the work.`
+- multi-kill of 3+: `Efficient. I approve of efficient.`
+- boss plate torn: `Pieces. The crowd loves pieces.`
+- a thrown enemy kills its own: `Returned with interest.`
+- untouched round: `Not a scratch. Disappointing for the repair crews.`
+
+**Clear verdicts, by the run's dominant style (CX-024):**
+- Gunner: `You hosed them. Crude. Effective.`
+- Bruiser: `Every shot a delivery. I like a reliable courier.`
+- Rigger: `A Rigger. How quaint. The rocks thank you.`
+- Conjurer: `You moved the whole room. The room did not consent.`
+- Juggernaut: `You were the obstacle. Obstacles get paid here.`
+- Ghost: `Nobody saw you. Including me. Annoying.`
+
+## CX-031: the road cast (one line when hailed or met; the encounter carries the rest physically)
+| Cast | Line |
+|---|---|
+| Toll-runner | `Toll, Reach style. The toll is whatever you were hoping to sell.` |
+| Stranded tug | `Drive's dead. If you've got a Line, we've got a reason.` |
+| Salvage crew | `Working this wreck. Stay off our cut lines.` |
+| Concord patrol | `Routine inspection. Hold your heading.` |
+| Pirate scout | (flees. On escape:) `Scout away. Expect company.` |
+| Hermit miner | `Rock's mine. View's free.` |
+| Racing courier | `Out of my lane, hauler.` |
+| Funeral barge | `Slow traffic. Show respect or pass wide.` |
+| Broken beacon | (no voice; its light flickers) |
+| Smuggler's drop | `Didn't see you. You didn't see this.` |
+| Rival hauler | `Same contract, same lane. Faster wins.` |
+| Derelict recorder | `Log entry 41. We stopped the drive to save fuel. It did not save us.` |
+
+## CX-063: faction voices (greeting, threat, flee)
+| Faction | Greeting | Threat | Flee |
+|---|---|---|---|
+| Solar Concord Navy | `Concord control. State cargo and heading.` | `Cease and be inspected.` | `Withdrawing. This will be filed.` |
+| The Kiln | `The Pit sends its regards.` | `You'd make a fine round.` | `Not tonight. The crowd prefers you alive.` |
+| Free Haulers' Guild | `Guild channel. Fair rates, safe lanes.` | `Back off our convoy.` | `Cargo first. Running.` |
+| Red Wake | `Nice hull. Shame about the pilot.` | `Drop the cargo and keep the engine.` | `This isn't over. Write it down.` |
+| The Quiet | `…` (no greeting; they dim their lights) | `Leave the dead alone.` | (they go dark and drift away) |
+
+## CX-078: achievements (title · condition sentence)
+1. **Light touch:** `Swing around something ten times your mass.`
+2. **Return to sender:** `Kill two Wasps with one thrown Wasp.`
+3. **Avalanche:** `Bury a carrier under twenty rocks.`
+4. **Bolas:** `Tie two pirates together and let them finish it.`
+5. **Clean pocket:** `Sink a rock shot into a pack.`
+6. **Room service:** `Win a Swarm round with room kills only.`
+7. **Special delivery:** `Dock at Helios with a Wasp still on your Line.`
+8. **Punt:** `Send an enemy into a well from across the screen.`
+9. **Strike:** `Kill three with one tumbling hull.`
+10. **Furnace fed:** `Feed the furnace three pilots in one round.`
+11. **Untouched:** `Clear a round without a scratch.`
+12. **Hummingbird:** `Kill three while orbiting a heavier ship.`
+13. **Wrecking ball:** `Kill three with one tow.`
+14. **Cold storage:** `Shatter a frozen ship with a throw.`
+15. **Short circuit:** `Set off a shock on a burning pack.`
+16. **Held for inspection:** `Kill a pinned ship with something you threw.`
+17. **Everyone in the middle:** `Collapse four into each other with Pull.`
+18. **Undertaker:** `Make a kill no one saw coming.`
+19. **Paid off:** `Clear your shift ticket.`
+20. **Claim holder:** `Buy your first claim.`
+21. **Yard boss:** `Run three yards at once.`
+22. **Defended:** `Hold a raid on your own rock.`
+23. **Settled:** `Meet your old rival again, and win.`
+24. **Off the books:** `Finish the Reach's story.`
+25. **No fuel needed:** `Earn gold on a Line Trial with the engines off.`
+26. **Full catalogue:** `Own ten guns you first saw in the Pit.`
+27. **Line Class 10:** `Move a mountain, one tow at a time.`
+28. **Round thirty:** `Beat the Forge Regent.`
+29. **The long shift:** `Play a Daily three days running.`
+30. **Paperwork:** `Save five incident reports.`
+
+## CX-099: job brief templates (one line on the job card; `{…}` from data)
+| Kind | Brief |
+|---|---|
+| Haul | `Haul {qty} t of {cargo} to {dest}. {pay} cr.` |
+| Tow | `Tow the {hull} to {dest}. Mind the mass. {pay} cr.` |
+| Escort | `Keep the {hauler} above half hull to {dest}. {pay} cr.` |
+| Clear | `Clear {site}. {kinds} reported. {pay} cr.` |
+| Salvage | `Recover {n} black boxes from {site}. {pay} cr.` |
+| Sabotage | `Plant a charge on {target}. Quiet pays more. {pay} cr.` |
+| Survey | `Rover-scan {n} rocks in {belt} for {material}. {pay} cr.` |
+| Race | `Courier run to {dest} in {time} s. {pay} cr.` |
+
+## CX-101: regions, towns, landmarks
+| Region | Towns | Landmark |
+|---|---|---|
+| The Reach | Helios Station, Tollgate, Kestrel Yard | the Helios sun-ring |
+| The Belt | Ceres Belt Works, Ironhold, Last Seam | the stencilled Tally Rock |
+| Ceres Deep | Coldwater, Rime Dock, Glassworks | the Frozen Fleet |
+| The Storm | Spire Relay, Ion Market, Lantern Ward | the storm giant's eye |
+| Red Wake Waste | Bone Yard, Cinder Port, Wake's End | the Graveyard of Carriers |
+| The Quiet | (no towns) Vigil, the Drift | the Dark Ring of the Quiet |
+
+## CX-058: settings descriptions
+- **Low:** `Smooth on laptops. Fewer shadows and particles. The same fight.`
+- **Medium:** `Balanced. Full lighting, fewer effects at a distance.`
+- **High:** `Everything on. For a dedicated graphics card.`
+- Frame cap: `30 is steadier on laptops. 60 needs headroom.`
+- Damage numbers: `Show damage numbers on hits.`
+- Reduce motion: `Calmer interface motion. The game itself is unchanged.`
+- Captions: `Show radio lines as text.`
+
+## CX-025: the run card (layout, top to bottom)
+- the best-moment still, full width;
+- `SpaceFace`, small, top left;
+- `Round {n}` (large) · `{daily date}` (Daily only);
+- the build sentence (CX-056 `build-sentence`);
+- the best incident report line (CX-105), if any.
+
+## CX-024 / CX-027 / CX-046: other UI lines
+- Run summary nudge: `You never used {verb}.`
+- New unlocks: `New for next time: {items}.`
+- Line Class up: `Line Class {n}: {technique}.`
+- Daily door: `Daily · {date} · same run for everyone today`
+- Trials door: `Trials · fly the course, beat your ghost`
+- Recovering (CX-009): `Recovering…`; `Graphics restarted.`; `SpaceFace restarted after a problem.`
+- Saves (CX-073): `Export save`, `Import save`, `Imported: {pilot}, {hours} h`, and
+  `Your browser may clear this save. Export a copy from Settings.`

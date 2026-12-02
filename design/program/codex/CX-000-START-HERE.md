@@ -1,6 +1,6 @@
 # CX-000 — START HERE: the handoff from the lead (2026-12-01 evening) and Codex's first day
 
-Read this before anything else in the library, then `README.md`, then the plans in the order below.
+Read this before anything else in the library, then `TASTE-RULES.md` and `COPY.md`, then `README.md`, then the plans in the order below. Where any plan is ambiguous, TASTE-RULES decides; never invent.
 
 ## 1. The state you inherit
 - **The owner's live show build is frozen.** `build/show-873a4e4` is launched by `Play SpaceFace - Show.bat` (repo
