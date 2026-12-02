@@ -66,6 +66,7 @@ const MARK_PREDICTION_S = 1 / 120;
 // M3: denied latches get a 1.2 s floor pill — long enough to read the reason, short enough not
 // to outlive the next attempt.
 const MASSLINE_DENIAL_PILL_S = 1.2;
+const LINE_PRESS_ACK_MS = 150;
 
 // FB-007 — the drawn stroke fades over 2 s after it completes (the packet's fade law).
 export const DRAW_INK_FADE_S = 2;
@@ -718,6 +719,17 @@ export const MASSLINE_HUD_CSS = `
   color:var(--ml2-p,var(--dp-lamp-hot, #ffd98c)); }
 #sf-ml2 .ml2-preview-mark i { position:absolute; inset:0; border:2px solid currentColor;
   transform:rotate(45deg); box-shadow:0 0 9px currentColor; }
+#sf-ml2 .ml2-preview-mark.ml2-press-ack i {
+  outline:2px solid var(--dp-lamp, #f2b950); outline-offset:2px; scale:.8;
+}
+#sf-ml2:is(.ml2-reduced-motion,.ml2-reduced-flash) .ml2-preview-mark.ml2-press-ack i {
+  outline:1px solid var(--dp-ink-mute, #b0aea6); scale:none;
+}
+@media (prefers-reduced-motion: reduce) {
+  #sf-ml2 .ml2-preview-mark.ml2-press-ack i {
+    outline:1px solid var(--dp-ink-mute, #b0aea6); scale:none;
+  }
+}
 #sf-ml2 .ml2-preview-mark.ml2-mark-protected i { border-radius:0; transform:none; border-style:double; }
 #sf-ml2 .ml2-preview-mark.ml2-mark-unavailable { color:var(--dp-ink-dim, #a9a696); }
 #sf-ml2 .ml2-preview-mark.ml2-mark-unavailable i { border-style:dashed; box-shadow:none; }
@@ -1443,6 +1455,7 @@ export const masslineHud = {
     this._receiptLifecycleUnsubs = [];
     this._receiptPaused = false;
     this._receiptResetting = false;
+    this._linePressAck = null;
     // M3: every denied latch gets words — the bus event is the one seam all six emit sites share.
     // The denial lands on a state field so it joins the HUD signature and redraws on arrival/expiry.
     // INF-015: a held latch input must not re-announce the same denial every tick, and a
@@ -1450,6 +1463,7 @@ export const masslineHud = {
     if (ctx.bus && typeof ctx.bus.on === 'function') {
       ctx.bus.on('tether:latchDenied', (p) => {
         if (!this.state) return;
+        this._clearLinePress();
         const reason = p && p.reason;
         const targetId = p && p.targetId;
         const now = finite(this.state.simTime);
@@ -1467,6 +1481,13 @@ export const masslineHud = {
         this.state.masslineDenial = null;
         this.state.masslineReleaseVerdict = null;
       });
+      this._receiptLifecycleUnsubs.push(ctx.bus.on('tether:attached', (p) => {
+        const mark = this._linePressAck?.mark;
+        if (mark && p?.actorId === mark.sourceId && p.ownerGeneration === mark.sourceGeneration
+          && p.targetId === mark.selected.targetId && p.targetGeneration === mark.selected.occupantGeneration) {
+          this._clearLinePress();
+        }
+      }));
       // CV-THROW-1: the deliberate-release verdict joins the same signature/pill grammar the
       // denial uses — a grade is a fact/result, anchored at the body it graded. Only
       // `deliberate` ratings speak; a snapped line is a consequence, not a lesson.
@@ -1561,6 +1582,38 @@ export const masslineHud = {
     };
   },
 
+  acknowledgeLinePress(edge) {
+    const state = this.state;
+    const render = state?.render;
+    const mark = edge?.tetherPreview;
+    const glyph = this._dom?.previewMark;
+    if (state?.mode !== 'flight' || state.ui?.docked || this._receiptPaused || this._receiptResetting
+      || !Number.isFinite(edge?.pressWallMs)
+      || edge.repeat || edge.blocked || edge.neutralize || edge.uiCommand || edge.offCanvas
+      || mark?.selected?.status !== 'ready' || mark.displayed !== true || mark.submittedPicture !== true
+      || glyph?.style.display !== 'block' || glyph.classList.contains('ml2-offscreen')
+      || render?.getSubmittedLineMark?.() !== mark || displayedPlayerLine(state)) return false;
+    const source = representativePlayer(state) || state.entities?.get?.(state.playerId);
+    if (!source?.alive || source.id !== mark.sourceId || (source.occupantGeneration ?? null) !== mark.sourceGeneration
+      || !acquisitionDisplayTarget(state, mark.selected)) return false;
+    const now = globalThis.performance?.now() ?? Date.now();
+    if (this._linePressAck?.until > now) return false;
+    this._clearLinePress();
+    this._linePressAck = { mark, render, world: state.world, enter: state.world?.enterSerial,
+      admission: render.admissionRunGeneration, until: now + LINE_PRESS_ACK_MS,
+      timer: setTimeout(() => this._clearLinePress(), LINE_PRESS_ACK_MS) };
+    setClass(glyph, 'ml2-press-ack', true);
+    return true;
+  },
+
+  _clearLinePress() {
+    const press = this._linePressAck;
+    if (!press) return;
+    this._linePressAck = null;
+    clearTimeout(press.timer);
+    setClass(this._dom?.previewMark, 'ml2-press-ack', false);
+  },
+
   clearSubmittedLineMark() {
     this._submittedPreviewDirty = true;
     this._submittedPreviewAt = -Infinity;
@@ -1574,6 +1627,7 @@ export const masslineHud = {
   },
 
   destroy() {
+    this._clearLinePress();
     this._submittedPreviewAt = -Infinity;
     for (const off of this._receiptLifecycleUnsubs || []) if (typeof off === 'function') off();
     this._receiptLifecycleUnsubs = [];
@@ -1663,7 +1717,10 @@ export const masslineHud = {
     const source = representativePlayer(state) || state.entities?.get?.(state.playerId);
     const w2s = this.helpers?.worldToScreen;
     if (!dom || !massline2Flag('enabled') || state.mode !== 'flight' || state.ui?.docked
-      || !source?.alive || typeof w2s !== 'function') return null;
+      || !source?.alive || typeof w2s !== 'function') {
+      this._clearLinePress();
+      return null;
+    }
     if (previousMark && (previousMark.sourceId !== source.id
       || previousMark.sourceGeneration !== (source.occupantGeneration ?? null)
       || !acquisitionDisplayTarget(state, previousMark.selected) || higherWorldPromptActive())) {
@@ -1678,6 +1735,10 @@ export const masslineHud = {
     const tethered = visibleLine && visibleLine.remote !== true
       && (line?.managed || state.player?.remoteMassline?.active !== true);
     const now = globalThis.performance?.now() ?? Date.now();
+    const press = this._linePressAck;
+    if (press && (now >= press.until || visibleLine || !previousMark
+      || press.render !== state.render || press.admission !== state.render?.admissionRunGeneration
+      || press.world !== state.world || press.enter !== state.world?.enterSerial)) this._clearLinePress();
     if (!followsActor && !tethered && this._submittedPreviewDirty === false) return previousMark;
     if (!followsActor && !tethered && now - this._submittedPreviewAt < 1000 / 15) {
       return previousMark;
@@ -1685,7 +1746,11 @@ export const masslineHud = {
     this._submittedPreviewDirty = false;
     this._submittedPreviewAt = now;
     const hud = this.registry?.get?.('ui')?.hud;
-    return this._updateAcquisitionPreview(dom, state, source, w2s, hud, acquisition) ?? null;
+    const mark = this._updateAcquisitionPreview(dom, state, source, w2s, hud, acquisition) ?? null;
+    if (this._linePressAck && (mark?.selected?.status !== 'ready'
+      || mark.selected.targetId !== press.mark.selected.targetId
+      || mark.selected.occupantGeneration !== press.mark.selected.occupantGeneration)) this._clearLinePress();
+    return mark;
   },
 
   _hideSwarmJargon(dom) {
@@ -2098,6 +2163,7 @@ export const masslineHud = {
   },
 
   _hideAcquisitionPreview(dom) {
+    this._clearLinePress();
     setStyle(dom.previewEl, 'display', 'none');
     if (dom.previewEl.textContent) dom.previewEl.textContent = '';
     setAttr(dom.previewEl, 'data-throw-cue', '0');

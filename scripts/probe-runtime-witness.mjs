@@ -3967,11 +3967,6 @@ try {
           'tether:snapCatch', 'massline:snareEnded', 'tether:latchDenied']) {
           try { window.SF.bus.on(name, record(name)); } catch (_) {}
         }
-        document.addEventListener('animationstart', (event) => {
-          if (event.animationName === 'ml2-press-ack' || event.animationName === 'ml2-press-ack-still') {
-            window.__SF_TETHER_EVENTS__.push({ at: event.timeStamp, type: 'line:pressAnimation' });
-          }
-        }, true);
         const hud = window.SF?.registry?.get?.('masslineHud');
         if (typeof hud?.acknowledgeLinePress === 'function') {
           const acknowledge = hud.acknowledgeLinePress;
@@ -3989,9 +3984,12 @@ try {
             };
             const admitted = acknowledge.call(this, edge);
             window.__SF_TETHER_EVENTS__.push({ ...before, admitted });
-            requestAnimationFrame(at => {
-              window.__SF_TETHER_EVENTS__.push({ at, type: 'line:pressPaintCandidate',
-                pressedGlyph: glyph?.classList.contains('ml2-press-ack') ?? null });
+            if (admitted) requestAnimationFrame(() => {
+              const pressedGlyph = glyph?.classList.contains('ml2-press-ack') === true;
+              const inner = pressedGlyph && glyph.firstElementChild;
+              const style = inner ? getComputedStyle(inner) : null;
+              window.__SF_TETHER_EVENTS__.push({ at: performance.now(), type: 'line:pressPaintCandidate',
+                pressedGlyph, outlineStyle: style?.outlineStyle ?? null, outlineColor: style?.outlineColor ?? null });
             });
             return admitted;
           };

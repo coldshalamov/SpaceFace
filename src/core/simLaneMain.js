@@ -2740,6 +2740,9 @@ export function createSimLaneRuntime({
     // the clock. A single disposable zero-delay wake preserves FIFO order and coalesces pointer
     // motion without creating one timer per DOM event.
     if (workerPumpRequested) armWorkerPumpAckWake();
+    if (queued != null && pointer?.tetherPreview?.submittedPicture === true) {
+      registry?.get?.('masslineHud')?.acknowledgeLinePress?.(pointer);
+    }
     return queued;
   }
 

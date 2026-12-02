@@ -372,6 +372,101 @@ function submittedHudDraws(hud, state) {
   };
 }
 
+test('an admitted Line press briefly marks the exact ready glyph without painting a cable', t => {
+  let now = 300;
+  t.mock.method(performance, 'now', () => now);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const previousDocument = globalThis.document;
+  const previousWindow = globalThis.window;
+  const previousEnabled = MASSLINE2_FLAGS.enabled;
+  const doc = fakeDocument();
+  globalThis.document = doc;
+  globalThis.window = { innerWidth: 1440, innerHeight: 900 };
+  MASSLINE2_FLAGS.enabled = true;
+  const pilot = { ...player(), occupantGeneration: 12 };
+  const anchor = { ...target(20, 'asteroid', 100, 25), occupantGeneration: 13 };
+  const bus = createBus();
+  let mark = null;
+  const acquisition = { id: 'ready', validUntil: 2, selected: { targetId: anchor.id,
+    occupantGeneration: anchor.occupantGeneration, status: 'ready', reason: null } };
+  const state = { mode: 'flight', timeScale: 1, simTime: 1, playerId: pilot.id,
+    entities: new Map([[pilot.id, pilot], [anchor.id, anchor]]), player: {},
+    world: { enterSerial: 2 }, masslineAcquisition: acquisition,
+    render: { admissionRunGeneration: 3, getSubmittedLineMark: () => mark } };
+  const hud = { ...masslineHud };
+  hud.init({ state, bus, helpers: { worldToScreen: ({ x, z }) => ({ x: x + 300, y: z + 200, onScreen: true }) } });
+  t.after(() => {
+    hud.destroy();
+    MASSLINE2_FLAGS.enabled = previousEnabled;
+    if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
+    if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
+  });
+  function draw() {
+    hud.update(1 / 60, state);
+    mark = hud.paintSubmittedLineMark(state, mark);
+  }
+  draw();
+  const glyph = findByClass(doc.getElementById('sf-ml2'), 'ml2-preview-mark');
+  const pressed = () => glyph.classList.contains('ml2-press-ack');
+  const edge = () => flightKeyDownDescriptor(state, { code: 'KeyF', isTrusted: true, timeStamp: now });
+  const announcePress = () => {
+    const descriptor = edge();
+    assert.equal(descriptor.tetherPreview, mark);
+    assert.equal(hud.acknowledgeLinePress(descriptor), true);
+    assert.equal(pressed(), true);
+  };
+
+  assert.equal(hud.acknowledgeLinePress({ ...edge(), tetherPreview: { ...mark } }), false);
+  assert.equal(hud.acknowledgeLinePress({ ...edge(), blocked: true }), false);
+  const label = glyph.attributes['aria-label'];
+  announcePress();
+  const styles = doc.getElementById('sf-ml2-css').textContent;
+  assert.match(styles, /\.ml2-preview-mark\.ml2-press-ack i \{\s*outline:2px solid/,
+    'the pressed class has a visible outline when animations are disabled');
+  assert.match(styles, /\.ml2-reduced-flash\) \.ml2-preview-mark\.ml2-press-ack i \{\s*outline:1px solid[^}]+scale:none/,
+    'reduced settings use a steady outline without compression');
+  assert.equal(state.player.tether, undefined, 'input feedback creates no attachment');
+  assert.equal(glyph.attributes['aria-label'], label, 'the ready glyph keeps its existing meaning');
+  assert.equal(findByClass(doc.getElementById('sf-ml2'), 'ml2-preview-link').style.display, 'none');
+  now += 151;
+  t.mock.timers.tick(151);
+  assert.equal(pressed(), false, 'the press expires while the world picture is being held');
+  draw();
+
+  announcePress();
+  bus.emit('tether:attached', { actorId: pilot.id, ownerGeneration: pilot.occupantGeneration,
+    targetId: anchor.id, targetGeneration: anchor.occupantGeneration + 1 });
+  assert.equal(pressed(), true, 'another life cannot settle the press');
+  bus.emit('tether:attached', { actorId: pilot.id, ownerGeneration: pilot.occupantGeneration,
+    targetId: anchor.id, targetGeneration: anchor.occupantGeneration });
+  assert.equal(pressed(), false, 'matching authority settles it');
+
+  announcePress();
+  state.render.admissionRunGeneration += 1;
+  draw();
+  assert.equal(pressed(), false, 'new presentation admission retires it');
+
+  announcePress();
+  state.masslineAcquisition = { ...acquisition, selected: { ...acquisition.selected, status: 'out-of-range' } };
+  now += 75;
+  draw();
+  assert.equal(pressed(), false, 'a non-ready glyph cannot retain the local press');
+  state.masslineAcquisition = acquisition;
+  now += 75;
+  draw();
+
+  announcePress();
+  bus.emit('sim:pause');
+  assert.equal(pressed(), false);
+  assert.equal(hud.acknowledgeLinePress(edge()), false, 'paused flight cannot arm a pulse');
+  bus.emit('sim:resume');
+  draw();
+  announcePress();
+  state.entities.set(anchor.id, { ...anchor, occupantGeneration: 14 });
+  draw();
+  assert.equal(pressed(), false, 'a replacement target cannot inherit the pulse');
+});
+
 test('the first Adventure lesson hides passive denials on passing bodies while keeping the press result', t => {
   allowConsecutiveSubmittedHudDraws(t);
   const previousDocument = globalThis.document;
