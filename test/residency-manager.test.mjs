@@ -576,6 +576,64 @@ test('cancelRoot releases a pooled mesh hold and queue entry before reuse', () =
   assert.equal(mesh.userData[RESIDENCY_HELD], false);
 });
 
+test('unbinding a pooled group revokes its held children and their old draw proof', async () => {
+  let now = 0;
+  const uploads = [];
+  const manager = createResidencyManager({
+    now: () => now,
+    requestRoots: (roots, urgent) => new Promise(resolve => uploads.push({ roots, urgent, resolve })),
+  });
+  const scene = new THREE.Scene();
+  const binding = new THREE.Group();
+  const geometry = new THREE.BoxGeometry();
+  const material = new THREE.MeshBasicMaterial();
+  const hull = new THREE.Mesh(geometry, material);
+  const child = new THREE.InstancedMesh(geometry, material, 4);
+  const hidden = new THREE.Group();
+  hidden.visible = false;
+  scene.add(binding);
+  binding.add(hull, child, hidden);
+  try {
+    assert.equal(manager.holdRoot(child, 'bind', geometry), true);
+    assert.equal(manager.drainUploads(), 1);
+    assert.equal(uploads[0].urgent, false);
+    assert.equal(child.visible, false);
+    manager.noteDrawn(hull, geometry, material);
+    hull.__sfPresentedMaterial = material;
+    hull.__sfPresentedMaterialGeometry = geometry;
+    hull.__sfPresentedGroupMaterials = new WeakMap();
+
+    manager.cancelRoot(binding);
+    assert.equal(manager.isHeld(child), false, 'a detached child cannot carry its old visibility hold');
+    assert.equal(child.visible, true);
+    assert.equal(hidden.visible, false, 'authored hidden children stay hidden');
+    assert.equal(hull.__sfPresentedOnce, false);
+    assert.equal(hull.__sfPresentedMaterial, null);
+    assert.equal(hull.__sfPresentedMaterialGeometry, null);
+    assert.equal(hull.__sfPresentedGroupMaterials, null);
+    assert.equal(geometryGpuResident(geometry), true, 'shared GPU residency outlives an entity binding');
+
+    child.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(8 * 16), 16);
+    assert.equal(manager.holdRoot(child, 'instanced-capacity', geometry, true), true);
+    now = 201;
+    assert.equal(manager.drainUploads(), 1);
+    uploads[0].resolve();
+    await Promise.resolve();
+    assert.equal(manager.isHeld(child), true, 'an old subtree upload cannot reveal its replacement');
+    assert.equal(instanceResidencyReason(child), 'instanced-capacity');
+    uploads[1].resolve();
+    await Promise.resolve();
+    assert.equal(child.visible, true);
+    assert.equal(child.__sfInstanceResidentCapacity, 8);
+  } finally {
+    manager.dispose();
+    scene.remove(binding);
+    geometry.dispose();
+    material.dispose();
+    child.dispose();
+  }
+});
+
 test('a canceled upload cannot settle or stamp a reused pool in another in-flight batch', async () => {
   let now = 0;
   const uploads = [];
@@ -754,6 +812,47 @@ test('a redrawn-while-held root cannot renew its hold deadline', () => {
   assert.equal(mesh.visible, true, 'the fixed deadline releases the body on schedule');
   assert.equal(manager.snapshot().failOpenReleases, 1);
   assert.equal(manager.snapshot().admittedFailOpen, 0, 'the release itself is not a draw');
+});
+
+test('unrelated scene siblings do not inherit an earlier body’s presentation history', () => {
+  const manager = createResidencyManager({ requestRoots: () => {}, presentedHoldReport: true });
+  const scene = new THREE.Scene();
+  const hull = new THREE.Group();
+  const incomingHull = new THREE.Group();
+  hull.userData.presentationEntityId = 9;
+  hull.userData.presentationEntityType = 'ship';
+  incomingHull.userData.presentationEntityId = 10;
+  incomingHull.userData.presentationEntityType = 'ship';
+  scene.add(hull, incomingHull);
+
+  const drawnLeaf = drawable({ parent: hull });
+  const drawnGeometry = geometryWith(1024);
+  manager.beginFrame(0);
+  assert.equal(manager.admitGeometry(drawnLeaf, drawnGeometry), true);
+  manager.noteDrawn(drawnLeaf, drawnGeometry);
+  assert.equal(hull.__sfPresentedOnce, true);
+
+  const incomingLeaf = drawable({ parent: incomingHull });
+  assert.equal(manager.holdRoot(incomingLeaf, 'bind', geometryWith(2048)), true);
+  assert.equal(incomingLeaf.userData.sfResidencyUrgent, false,
+    'the first hold for an unrelated body keeps its normal upload priority');
+  assert.equal(scene.__sfPresentedOnce, undefined, 'a body draw does not stamp the shared scene');
+  manager.noteRefusedDraw(incomingLeaf, 'geometry-not-resident');
+  let snapshot = manager.snapshot();
+  assert.equal(snapshot.preAdmittedHolds, 1);
+  assert.equal(snapshot.visibleUnready, 0);
+  assert.equal(snapshot.refusedDraws, 1);
+  assert.equal(snapshot.presentedRefusedDraws, 0);
+  assert.equal(snapshot.visibleUnreadyDraws, 0);
+
+  const lateLeaf = drawable({ parent: hull });
+  assert.equal(manager.holdRoot(lateLeaf, 'bind', geometryWith(2048)), true);
+  assert.equal(lateLeaf.userData.sfResidencyUrgent, true, 'a late part of the drawn hull is urgent');
+  manager.noteRefusedDraw(lateLeaf, 'geometry-not-resident');
+  snapshot = manager.snapshot();
+  assert.equal(snapshot.presentedRefusedDraws, 1);
+  assert.deepEqual(snapshot.presentedRefusalEpisodes.map((episode) => episode.entityId), [9]);
+  assert.equal(drawnLeaf.visible, true);
 });
 
 test('a first-time child under a presented hull is a deduped presentation refusal', () => {

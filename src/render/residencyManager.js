@@ -642,10 +642,10 @@ export function createResidencyManager(options = {}) {
     return false;
   }
 
-  /** Mark this drawable and every ancestor as presented (bounded walk; stops at a marked node). */
+  /** Mark this drawable and its ancestors below the scene shared by unrelated bodies. */
   function markPresented(object) {
     for (let node = object; node; node = node.parent) {
-      if (node.__sfPresentedOnce === true) break;
+      if (node.__sfPresentedOnce === true || node.isScene === true) break;
       node.__sfPresentedOnce = true;
     }
   }
@@ -946,9 +946,9 @@ export function createResidencyManager(options = {}) {
     return object || null;
   }
 
-  /** Whether this drawable (or an ancestor) has already been presented at least once. */
+  /** Whether this drawable or an ancestor below the shared scene has been presented. */
   function wasEverPresented(object) {
-    for (let node = object; node; node = node.parent) {
+    for (let node = object; node && node.isScene !== true; node = node.parent) {
       if (node.__sfPresentedOnce === true) return true;
     }
     return false;
@@ -1109,44 +1109,44 @@ export function createResidencyManager(options = {}) {
     return true;
   }
 
-  /**
-   * The mesh is leaving its binding (evict, rebind, pool recycle). Drop every queue trace
-   * and release the hold so the next owner of a pooled mesh never inherits a stale HELD
-   * flag (which would keep it invisible until some old upload settled).
-   */
+  /** The entire bound mesh is leaving, including independently held child drawables. */
   function cancelRoot(root) {
     if (!root || disposed) return false;
-    const index = pendingRoots.indexOf(root);
-    if (index >= 0) pendingRoots.splice(index, 1);
-    pendingSet.delete(root);
-    heldUnqueued.delete(root);
-    // Retire this binding's membership. A later settlement also checks its exact batch token,
-    // because a replacement binding may already have re-added the same pooled root.
-    inFlight.delete(root);
     const held = isHeld(root);
-    releaseRoot(root);
-    if (root.userData) {
-      root.userData.sfResidencyRequestedAt = 0;
-      root.userData.sfResidencyRetryAt = 0;
-      root.userData.sfResidencyUnqueuedAt = 0;
-    }
-    // Pooled-mesh residue: the next owner must not inherit this binding's presentation
-    // proof, last material or fail-open bypass. The instance-buffer proof stays: the GL
-    // buffer outlives the binding (it is dropped on dispose, attribute swap or context
-    // loss), and wiping it hid every recycled pool until a fresh off-screen proof.
-    root.__sfPresentedOnce = false;
-    root.__sfPresentedMaterial = null;
-    root.__sfResidencyFailOpen = false;
-    root.__sfResidencyPendingGeometry = null;
-    root.__sfResidencyRefusalReason = null;
-    root.__sfPresentedRefusalCounted = false;
-    root.__sfResidencyProtected = false;
-    closePresentedEpisode(root, 'cancel');
-    if (root.userData) {
-      root.userData.sfResidencyVisibleUnreadyCounted = false;
-      root.userData.sfResidencyProtected = false;
-    }
+    if (typeof root.traverse === 'function') root.traverse(cancelBindingNode);
+    else cancelBindingNode(root);
     return held;
+  }
+
+  function cancelBindingNode(node) {
+    // A previous upload may still complete, but its old token no longer owns this drawable.
+    inFlight.delete(node);
+    if (pendingSet.has(node) || heldUnqueued.has(node) || heldRoots.has(node) || isHeld(node)) {
+      releaseRoot(node);
+    }
+    const data = node.userData;
+    if (data) {
+      data.sfResidencyRequestedAt = 0;
+      data.sfResidencyRetryAt = 0;
+      data.sfResidencyUnqueuedAt = 0;
+      data.sfResidencyUrgent = false;
+      data.sfResidencyGeometry = null;
+      data.sfResidencyFailOpen = false;
+      data.sfResidencyVisibleUnreadyCounted = false;
+      data.sfResidencyProtected = false;
+    }
+    // The next binding cannot borrow old draw approval or material fallback. The geometry
+    // and instance-buffer proofs stay: those GPU resources can outlive this logical owner.
+    node.__sfPresentedOnce = false;
+    node.__sfPresentedMaterial = null;
+    node.__sfPresentedMaterialGeometry = null;
+    node.__sfPresentedGroupMaterials = null;
+    node.__sfResidencyFailOpen = false;
+    node.__sfResidencyPendingGeometry = null;
+    node.__sfResidencyRefusalReason = null;
+    node.__sfPresentedRefusalCounted = false;
+    node.__sfResidencyProtected = false;
+    closePresentedEpisode(node, 'cancel');
   }
 
   /** A resident drawable that was held on its own is released on its first admitted draw. */
