@@ -113,6 +113,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
   let leadTimeS = NaN;
   let leadOwnerId = null;
   let easedCoast = false;
+  let projectionDirty = false;
 
   function clear() {
     for (const track of tracks.values()) spare.push(track);
@@ -124,6 +125,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     receivedTick = 0;
     presented = false;
     othersTimeS = leadTimeS = NaN;
+    projectionDirty = false;
   }
 
   const clockAt = (index) => (clockStart + index) % CLOCK_SAMPLES;
@@ -272,8 +274,13 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
   function noteImpact(id, tick) {
     const track = tracks.get(id);
     if (!track || !Number.isSafeInteger(tick)) return;
-    if (track.endTick < 0) track.impactTick = Math.max(track.impactTick, tick);
-    else if (tick > track.lastTick && tick < track.endTick) track.endTick = tick;
+    if (track.endTick < 0 && tick > track.impactTick) {
+      track.impactTick = tick;
+      projectionDirty = true;
+    } else if (track.endTick >= 0 && tick > track.lastTick && tick < track.endTick) {
+      track.endTick = tick;
+      projectionDirty = true;
+    }
   }
 
   function place(track, timeS) {
@@ -354,6 +361,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       entities[count++] = track.entity;
     }
     entities.length = count;
+    projectionDirty = false;
   }
 
   /**
@@ -363,10 +371,16 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
    */
   function presentAt(timeS, leadS = timeS, leadOwner = null, fenceCoast = false) {
     if (!Number.isFinite(timeS)) return;
+    const lead = Number.isFinite(leadS) ? leadS : timeS;
+    const ease = fenceCoast === true;
+    // apply() already projects new history at the held draw clocks. A presentation
+    // on that same clock can reuse the result until a late impact changes the track.
+    if (presented && !projectionDirty && timeS === othersTimeS && lead === leadTimeS
+        && leadOwner === leadOwnerId && ease === easedCoast) return;
     presented = true;
-    easedCoast = fenceCoast === true;
+    easedCoast = ease;
     othersTimeS = timeS;
-    leadTimeS = Number.isFinite(leadS) ? leadS : timeS;
+    leadTimeS = lead;
     leadOwnerId = leadOwner;
     project();
   }
