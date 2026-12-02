@@ -47,6 +47,15 @@ After the fix, keyboard casts of all five powers held at 183 programs in round 1
 `programsOnGlass = 0`. Frame sequences and per-cast counters are in
 `.devshots/cx052/final-live` and `.devshots/cx052/boss-final`.
 
+A further round-1 run with the missed-frame fix observed one unnamed standard material
+linking in an 18.6 ms scene pass during the first Shove. The per-cast snapshot could
+not identify its mesh. A draw-instrumented repeat of that first Shove held at 174
+programs with zero on glass. An unconditional zero across demo starts remains open.
+In the same round-1 run, Pull, Pin and Plow held three physical lights on 13 sampled
+frames. Their median frame interval was 33.3 ms and p95 was 50.0 ms. These are whole
+frame intervals during capture. See `.devshots/cx052/door-timing/report.json`
+and `.devshots/cx052/shove-link/report.json`.
+
 ## The truth
 #1138 gave each power force, light and matter, but left gaps:
 - "Pull's lens distortion is hard to distinguish";
