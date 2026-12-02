@@ -806,11 +806,14 @@ test('common-rock matrices publish only the changed compacted slot after residen
   syncAsteroidInstancePool(pool);
   const bucket = pool.variants[0];
   const attribute = bucket.mesh.instanceMatrix;
+  const rimColor = bucket.mesh.instanceColor;
   let epoch = coordinator.arm();
   scene.onBeforeRender({}, scene, camera, null);
-  assert.deepEqual(attribute.updateRanges, [{ start: 0, count: attribute.array.length }],
-    'the first renderer-owned admission retains the complete bounded upload');
-  acknowledgeUpdate(attribute);
+  for (const instanceAttribute of [attribute, rimColor]) {
+    assert.deepEqual(instanceAttribute.updateRanges, [{ start: 0, count: instanceAttribute.array.length }],
+      'the first draw uploads both complete instance buffers');
+    acknowledgeInitial(instanceAttribute);
+  }
   coordinator.disarm(epoch);
 
   const requestedBefore = coordinator.getDiagnostics().owners
@@ -824,6 +827,7 @@ test('common-rock matrices publish only the changed compacted slot after residen
   epoch = coordinator.arm();
   scene.onBeforeRender({}, scene, camera, null);
   assert.deepEqual(attribute.updateRanges, [{ start: 9 * 16, count: 16 }]);
+  assert.deepEqual(rimColor.updateRanges, [], 'moving a rock does not change its Plow rim color');
   const requestedAfter = coordinator.getDiagnostics().owners
     .reduce((sum, owner) => sum + owner.requestedUploadBytes, 0);
   assert.equal(requestedAfter - requestedBefore, 16 * Float32Array.BYTES_PER_ELEMENT);
@@ -1327,19 +1331,28 @@ test('active field-device geometry publishes each visible instance prefix', () =
   const requestedBefore = batch.owner.diagnostics.requestedUploadBytes;
   assert.equal(requestedBefore, fullBytes);
 
-  // Moving every field marks only the two position-bearing attributes at the next 30 Hz
-  // surface update. No early upload occurs on the intervening 60 Hz callback.
+  // Swept surfaces follow the presented clock. The first frame with changed positions
+  // publishes the two position attributes before drawing, even one 60 Hz frame later.
+  const origin = batch.geometry.getAttribute('iOrigin');
+  const pivot = batch.geometry.getAttribute('iPivot');
+  const previousOrigin = [origin.getX(0), origin.getZ(0)];
+  const previousPivot = [pivot.getX(0), pivot.getY(0)];
   for (const field of fixture.state.fields.active) { field.center.x += 10; field.center.z += 5; }
-  fixture._updateFieldGeometry(1 / 60);
-  epoch = coordinator.arm();
-  scene.onBeforeRender({}, scene, camera, null);
-  assert.ok(batch.attributes.every(attribute => attribute.updateRanges.length === 0));
-  coordinator.disarm(epoch);
+  fixture.state.simTime += 1 / 60;
   fixture._updateFieldGeometry(1 / 60);
   epoch = coordinator.arm();
   scene.onBeforeRender({}, scene, camera, null);
   const republished = batch.attributes.filter((attribute) => attribute.updateRanges.length > 0);
   assert.equal(republished.length, 2, 'only the moved position attributes republish');
+  assert.equal(republished[0], origin);
+  assert.equal(republished[1], pivot);
+  for (const [x, z, [priorX, priorZ]] of [
+    [origin.getX(0), origin.getZ(0), previousOrigin],
+    [pivot.getX(0), pivot.getY(0), previousPivot],
+  ]) {
+    assert.ok(Math.abs(x - priorX - 10) < 1e-5 && Math.abs(z - priorZ - 5) < 1e-5,
+      'the moved surface position and pivot both travel with the field');
+  }
   for (const attribute of republished) {
     assert.deepEqual(attribute.updateRanges, [{ start: 0, count: batch.count * attribute.itemSize }]);
     acknowledgeUpdate(attribute);
@@ -1350,8 +1363,10 @@ test('active field-device geometry publishes each visible instance prefix', () =
   assert.ok(movedBytes / fullBytes < 0.06,
     'one moved field set requests more than 94% fewer geometry bytes than the allocated buffers');
 
-  // An unchanged frame republishes nothing and requests no further bytes.
+  // Animating a stationary surface advances the shader clock without re-uploading descriptors.
+  fixture.state.simTime += 1 / 60;
   fixture._updateFieldGeometry(1 / 60);
+  assert.equal(batch.material.uniforms.uTime.value, fixture.state.simTime);
   epoch = coordinator.arm();
   scene.onBeforeRender({}, scene, camera, null);
   for (const attribute of batch.attributes) assert.deepEqual(attribute.updateRanges, []);

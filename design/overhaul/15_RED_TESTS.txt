@@ -68,16 +68,15 @@ rule): `src/data/sectorVisualProfiles.js` `lightAngle` moved from the old flat-p
   rejected without aborting the shared physics step. The existing focused test passed.
 - `anvil-orchard-pod-shock` — a valid contact stays observable after a callback replaces
   an endpoint. The replacement cannot take damage or inherit the retired body's motion.
+- `dynamic-buffer-ranges` — the rock fixture acknowledges both initial buffers before measuring
+  a one-slot change. The field fixture follows the presented-frame clock and checks that a
+  stationary frame uploads no descriptors.
 
 ## Still red, verified during this pass
 
 - `bloom-unready-draw-guard` — 11 failures. Draws that the guard should defer are
   reported `drawn`; the file pins the renderer's compile/stamp contract and the review
   pass changed that path. Render owner call, not a test edit.
-- `dynamic-buffer-ranges` — 2 failures. `common-rock matrices…` requests 832 bytes for a
-  one-slot move (the new Plow rim colour attribute's initial full range is still pending
-  when the matrix is acknowledged) and `active field-device geometry…` publishes ranges
-  on the intervening 60 Hz callback instead of the 30 Hz surface cadence.
 - `anvil-orchard-geometry` — the authored source/candidate GLB hash no longer matches
   `tools/blender/forge/forge.py`; that file is another agent's in-progress forge change.
 - `anvil-orchard-release-assets` — the release-manifest `sourceSha256` and the package
