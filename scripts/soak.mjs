@@ -22,7 +22,7 @@
 //
 // Fail (exit 1) on: page crash / browser disconnect, any pageerror or console error, no rAF
 // frame for 10 s (hang), a page call that stays unanswered >20 s (main thread unresponsive),
-// or unbounded growth. Growth verdicts are described below next to GROWTH.
+// or unbounded growth. Runs of 120 minutes or longer also enforce the CX-008 main heap target.
 //
 // Reused internals (imported, not copied): startBenchServer (scripts/lib/benchServer.mjs —
 // serves the repo exactly like server.js with a disposable player store, so saves exercise
@@ -296,6 +296,7 @@ function rowToSample(row) {
     docked: row.docked, playerAlive: row.playerAlive,
     heapMB: heap != null ? Math.round(heap / 1048576 * 100) / 100 : null,
     heapTotalMB: row.heapTotalBytes != null ? Math.round(row.heapTotalBytes / 1048576) : null,
+    cdpHeapBytes: row.cdp?.heapBytes ?? null,
     cdpHeapMB: row.cdp?.heapBytes != null ? Math.round(row.cdp.heapBytes / 1048576 * 100) / 100 : null,
     domNodes: row.domNodes ?? row.cdp?.nodes ?? null,
     jsEventListeners: row.cdp?.jsEventListeners ?? null,
@@ -443,6 +444,27 @@ function allVerdicts() {
     growthVerdict('entities', { ceilingAbs: GROWTH.entitiesPerMin, ceilingRel: GROWTH.entitiesRelPerMin }),
     growthVerdict('jsEventListeners', { ceilingRel: GROWTH.relPerMin }),
   ];
+}
+
+export function sustainedMainHeapVerdict(rows, requestedMinutes) {
+  if (requestedMinutes < 120) return null;
+  const key = 'mainHeapSustained';
+  const ceiling = 0.5;
+  // performance.memory can sit at a fixed bucket. Use the page CDP session's exact heap size.
+  const points = rows.filter(row => Number.isFinite(row.wallMs) && row.wallMs >= 10 * 60_000
+      && Number.isFinite(row.cdpHeapBytes) && row.cdpHeapBytes > 0)
+    .map(row => [row.wallMs / 60_000, row.cdpHeapBytes / 1048576]);
+  const first = points[0]?.[0];
+  const last = points.at(-1)?.[0];
+  if (points.length < GROWTH.minRows || last - first < GROWTH.minElapsedMin
+      || last < requestedMinutes - SAMPLE_MS / 60_000) {
+    return { key, verdict: 'FAIL', detail: 'CDP main heap samples must cover the post-warm-up run through its final sampling interval' };
+  }
+  const { slope } = slopeFit(points);
+  return {
+    key, verdict: slope > ceiling ? 'FAIL' : 'ok', slopeMBPerMin: slope,
+    detail: `main heap slope ${slope.toFixed(3)} MB/min after minute 10 over ${points.length} samples (limit ${ceiling} MB/min)`,
+  };
 }
 
 // ---------- shared observers (copied small pieces from capture-opening.mjs — it does not export) ----------
@@ -1152,6 +1174,8 @@ export function summarizeSoakStatus({ verdicts, fatal, consoleErrors }) {
 function printSummary() {
   const verdicts = allVerdicts();
   const rows = samples;
+  const sustainedHeap = sustainedMainHeapVerdict(rows, MINUTES);
+  if (sustainedHeap) verdicts.push(sustainedHeap);
   const pick = (key) => ({
     first: rows.length ? baselineFor(key) : null,
     mid: rows.length ? rows[Math.floor(rows.length / 2)][key] : null,
