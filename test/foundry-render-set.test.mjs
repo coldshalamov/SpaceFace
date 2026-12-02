@@ -2,7 +2,9 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { FOUNDRY_DECK_Y, createFoundrySet, isFoundrySetEntry } from '../src/render/arenaSets/foundrySet.js';
-import { render } from '../src/render/renderer.js';
+import { render, withFoundryStowawayReserve } from '../src/render/renderer.js';
+import { planFoundryVisualReserve } from '../src/runtime/foundryVisualReservePlan.js';
+import { planOrdinarySwarmRound } from '../src/runtime/survivalRoundPlan.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
 import { foundryPlateShape } from '../src/data/foundryPlate.js';
@@ -29,6 +31,55 @@ test('the Foundry intro uses its remaining preparation slot for the first schedu
   assert.deepEqual(attempted, ['ship']);
   assert.equal(result.finishedPhase, 'active');
   assert.equal(owner.scene.children.length, 0);
+});
+
+test('round four prepares the opening Wasps and the first Choir before deepening the Wasp reserve', async () => {
+  const run = { ruleset: 'swarm', seed: 73311, arenaId: FOUNDRY_ARENA_ID, modifiers: [], telemetry: {} };
+  const wave = planOrdinarySwarmRound(run, 4);
+  assert.deepEqual(wave.schedule.map(row => [row.enemyId, row.count, row.atTick]), [
+    ['wasp_swarmer', 4, 0], ['choir_zealot', 1, 12], ['wasp_swarmer', 5, 12],
+  ]);
+  const plan = planFoundryVisualReserve(wave, { arenaId: run.arenaId, seed: run.seed });
+  const rows = withFoundryStowawayReserve(plan.rows);
+  const wasp = rows.find(row => row.enemyId === 'wasp_swarmer');
+  assert.equal(wasp.openingCount, 4);
+  assert.equal(wasp.scheduled, 9);
+  assert.equal(rows.find(row => row.enemyId === 'choir_zealot').openingCount, 0);
+
+  for (const openingWaspsAlreadyStaged of [0, wasp.openingCount]) {
+    const attempted = [];
+    const hold = {};
+    const releaseAt = [];
+    const state = { mode: 'flight', run: { phase: 'wave_intro' }, render: {} };
+    const owner = {
+      state, renderer: {}, scene: new THREE.Scene(),
+      vf: { build(spec) { attempted.push(spec.data.lootTableId); return new THREE.Group(); } },
+      _beginFoundryWaveStockHold() { return hold; },
+      _endFoundryWaveStockHold() {
+        if (hold.released) return;
+        hold.released = true;
+        releaseAt.push(state.render.foundryFlightReserve.shipMissing);
+      },
+    };
+    const bindings = {
+      THREE,
+      reconcileFoundryFlightBoundaries: () => new Map([[wasp.key, wasp.stowawayCount + openingWaspsAlreadyStaged]]),
+      createFoundryFlightPreparationEntity: spec => spec,
+      requestAuthoredUpgrade: async () => ({ status: 'prepared' }),
+      stageFoundryFlightBoundary: async (_spec, boundary) => { boundary.removeFromParent(); return true; },
+      disposeRejectedFoundryFlightBoundary: async boundary => boundary.removeFromParent(),
+      yieldToBrowser: async () => {},
+    };
+    const prepare = new Function(...Object.keys(bindings),
+      `return ({ ${render._prepareFlightStockReserve.toString()} })._prepareFlightStockReserve;`)(...Object.values(bindings));
+    const result = await prepare.call(owner, rows, () => true, 4);
+    const earlyWasps = Array(wasp.openingCount - openingWaspsAlreadyStaged).fill(wasp.enemyId);
+    const openingAndNext = [...earlyWasps, 'choir_zealot', wasp.enemyId];
+    assert.deepEqual(attempted.slice(0, openingAndNext.length), openingAndNext);
+    assert.equal(result.shipMissing, 0);
+    assert.deepEqual(releaseAt, [0], 'the full ship reserve still owns the round hold');
+    assert.equal(owner.scene.children.length, 0);
+  }
 });
 
 test('Foundry scenery mounts exclusively on Swarm Foundry entry and retires with the renderer', () => {

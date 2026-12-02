@@ -27701,8 +27701,15 @@ export const render = {
     // never settle); a naturally completed ship pass keeps building the round's geology.
     const windowOpen = () => isActive() && hold?.expired !== true;
     try {
-      const work = rows.map((row, index) => ({ row, counts: countsByRow[index] }))
-        .filter(({ counts }) => counts.staged < counts.target);
+      const work = rows.map((row, index) => {
+        const counts = countsByRow[index];
+        const plannedShip = foundry && isShipRow(row) && Number.isSafeInteger(row.openingCount);
+        const openingDepth = plannedShip && row.openingCount > 0
+          ? Math.min(counts.target, row.openingCount + (row.stowawayCount ?? 0)) : 0;
+        const firstScheduledDepth = plannedShip && row.openingCount === 0 && row.scheduled > 0
+          ? Math.min(counts.target, 1) : 0;
+        return { row, counts, openingDepth, firstScheduledDepth };
+      }).filter(({ counts }) => counts.staged < counts.target);
       const retainedGeology = (row, counts) => row.exemplar.type === 'asteroid' && counts.retained > 0;
       if (foundry) {
         // Ships always build ahead of geology in every mode: opening-wave scheduled ships first,
@@ -27717,19 +27724,22 @@ export const render = {
         };
         work.sort((a, b) => priority(a) - priority(b));
       }
-      // Scheduled depth is the opening contract: every ship family reaches its scheduled depth
-      // before any family deepens toward its warm target; then every ship reaches its full warm
-      // target ahead of geology rows, so a busy machine never leaves ships behind extra rocks.
-      const fillPasses = foundry ? ['scheduled', 'warm'] : ['warm'];
+      // Finish the tick-zero cohort and give other scheduled families a body before deepening
+      // any later batch. The scheduled and warm passes still fill the original targets.
+      const fillPasses = foundry ? ['opening', 'first-scheduled', 'scheduled', 'warm'] : ['warm'];
       for (const pass of fillPasses) {
-        for (const { row, counts } of work) {
+        for (const { row, counts, openingDepth, firstScheduledDepth } of work) {
           if (!windowOpen()) break;
+          // A refusal in a priority pass gets the same remaining warm retry as before.
+          if (pass === 'scheduled' && counts.staged < Math.max(openingDepth, firstScheduledDepth)) continue;
           // A pending copy of resident geology can finish through activation of its
           // own wave. The loop still requires the prep window to start another copy.
           const mayFinish = foundry && canFinishRetained && retainedGeology(row, counts)
             ? () => windowOpen() || canFinishRetained() : windowOpen;
-          const rowTarget = targetDepthForRow?.(row) ?? row.warmCount;
-          const depth = Math.min(rowTarget, pass === 'scheduled' ? (row.scheduled ?? 0) : rowTarget);
+          const depth = pass === 'opening' ? openingDepth
+            : pass === 'first-scheduled' ? firstScheduledDepth
+            : pass === 'scheduled' ? Math.min(counts.target, row.scheduled ?? 0)
+            : counts.target;
           for (let index = counts.staged; index < depth && windowOpen(); index++) {
             const spec = createFoundryFlightPreparationEntity({
               ...row.exemplar, id: `${role}:${group.id}:${row.key}:${index}`,
