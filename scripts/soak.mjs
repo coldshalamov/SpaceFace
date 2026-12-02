@@ -22,7 +22,7 @@
 //
 // Fail (exit 1) on: page crash / browser disconnect, any pageerror or console error, no rAF
 // frame for 10 s (hang), a page call that stays unanswered >20 s (main thread unresponsive),
-// or unbounded growth. Runs of 120 minutes or longer also enforce the CX-008 main heap target.
+// or unbounded growth. Runs of 120 minutes or longer enforce the CX-008 main heap and flight p99 targets.
 //
 // Reused internals (imported, not copied): startBenchServer (scripts/lib/benchServer.mjs —
 // serves the repo exactly like server.js with a disposable player store, so saves exercise
@@ -50,6 +50,7 @@ import { mkdirSync, createWriteStream } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadPlaywright } from './lib/load-playwright.mjs';
+import { installSoakFrameRecorder } from './lib/soakFrameRecorder.mjs';
 import { launchChromium, keepHeadedWindowNormal, installSessionSignalGuard } from './player-truth/browser.mjs';
 import { startBenchServer } from './lib/benchServer.mjs';
 import { bootToMenu, adventureToFlight, crucibleToArmory, waitForPreparationLaunch,
@@ -109,6 +110,7 @@ let stopWindowTimer = null;
 let fatal = null;              // { reason, at } — first fatal observation wins
 let navT0 = null;              // wall clock at navigation (report timeline)
 let playT0 = null;             // wall clock at first flight entry (the --minutes budget)
+let flightFrameWindows = null;
 let jsonl = null;
 let restarts = 0;              // run/session restarts (swarm re-runs, adventure recoveries)
 const samples = [];            // per-minute rows (in-memory copy of the JSONL sample rows)
@@ -1136,6 +1138,10 @@ async function main() {
   const runSeed = await readLaunchedRunSeed(page).catch(() => null);
   if (runSeed != null) event('run-seed', String(runSeed));
 
+  if (MINUTES >= 120) {
+    // Keep both the play origin and frame timestamps on the page's monotonic clock.
+    await evalPage(`(${installSoakFrameRecorder})(globalThis, { compareFlight: true, missingAfterMs: ${RAF_HANG_MS} })`);
+  }
   playT0 = Date.now();
   const deadline = playT0 + MINUTES * 60000;
   let nextSampleAt = playT0;   // baseline sample immediately, then every SAMPLE_MS
@@ -1171,11 +1177,27 @@ export function summarizeSoakStatus({ verdicts, fatal, consoleErrors }) {
   return failed ? { verdict: 'FAIL', exitCode: 1 } : { verdict: 'PASS', exitCode: 0 };
 }
 
+export function sustainedFlightP99Verdict(windows, requestedMinutes) {
+  if (requestedMinutes < 120) return null;
+  const key = 'flightFrameP99';
+  const [early, late] = windows ?? [];
+  // At least 100 intervals resolve a nearest-rank p99 separately from the maximum.
+  const usable = (row, startMinute) => row?.startMinute === startMinute && row.endMinute === startMinute + 10
+    && row.complete === true && row.missing === false && row.count >= 100 && Number.isFinite(row.p99Ms) && row.p99Ms > 0;
+  if (!usable(early, 10) || !usable(late, 110)) {
+    return { key, verdict: 'FAIL', windows, detail: 'need completed world-frame evidence in minutes 10–20 and 110–120' };
+  }
+  const verdict = late.p99Ms > early.p99Ms * 1.10 ? 'FAIL' : 'ok';
+  return { key, verdict, windows, detail: `flight p99 ${early.p99Ms.toFixed(2)} → ${late.p99Ms.toFixed(2)} ms (maximum 10% growth)` };
+}
+
 function printSummary() {
   const verdicts = allVerdicts();
   const rows = samples;
   const sustainedHeap = sustainedMainHeapVerdict(rows, MINUTES);
   if (sustainedHeap) verdicts.push(sustainedHeap);
+  const flightP99 = sustainedFlightP99Verdict(flightFrameWindows, MINUTES);
+  if (flightP99) verdicts.push(flightP99);
   const pick = (key) => ({
     first: rows.length ? baselineFor(key) : null,
     mid: rows.length ? rows[Math.floor(rows.length / 2)][key] : null,
@@ -1228,6 +1250,12 @@ function printSummary() {
 if (invokedDirectly) main().then(async () => {
   // Final sample + verdict even on an early fatal, so the report always closes with data.
   try { await takeSample(); } catch { /* page may be gone */ }
+  if (MINUTES >= 120 && !fatal) {
+    // Let the recorder observe the closing rAF before judging the final ten-minute window.
+    flightFrameWindows = await evalPage(() => new Promise(resolve => {
+      requestAnimationFrame(() => resolve(window.__soakFrames?.flightComparison() ?? null));
+    })).catch(() => null);
+  }
   process.exitCode = printSummary();
 }).catch(async (err) => {
   console.error('[soak] harness failure:', err);
