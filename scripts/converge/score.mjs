@@ -19,6 +19,7 @@
 //   --repeat=N                   run the panel N times and measure each number's spread (default 1)
 //   --skip-bots                  gate and artifacts only (a fast check while the machine is busy)
 //   --no-gate                    skip the gate steps
+//   --with-boot                  include the real player boot in the gate
 //   --baseline=auto|<path>|none  what to compare against (default auto: newest same-profile score)
 //   --allow=id:reason            record a known drop so it does not block (write it in the receipt)
 //   --label=<text>               a short note for this run, copied into the daily report
@@ -30,8 +31,8 @@
 //                                (the durable baseline a clean CI checkout can compare against)
 //   --review=<review.json>       attach a frame review made in its own directory
 //
-// Exit 0 when every gate step passed, every planned bot session finished, no number dropped
-// beyond its band, and the frame review raised no blocker. Exit 1 otherwise.
+// Diagnostic runs may omit evidence and report INCOMPLETE. Only a complete, unblocked run
+// can write the baseline. Any failed requested check or refused baseline write exits 1.
 
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
@@ -56,6 +57,7 @@ function parseArgs(argv) {
     repeat: 1,
     skipBots: false,
     noGate: false,
+    withBoot: false,
     baseline: 'auto',
     allow: [],
     label: '',
@@ -71,6 +73,7 @@ function parseArgs(argv) {
     const [key, value = 'true'] = arg.slice(2).split('=');
     if (key === 'skip-bots') out.skipBots = true;
     else if (key === 'no-gate') out.noGate = true;
+    else if (key === 'with-boot') out.withBoot = true;
     else if (key === 'allow') out.allow.push(value);
     else if (key === 'profile') out.profile = value;
     else if (key === 'jobs') out.jobs = Math.max(1, Number.parseInt(value, 10) || 1);
@@ -134,7 +137,8 @@ function spread(values) {
 const sessions = panelSessions(profile);
 const planned = args.skipBots ? 0 : sessions.length;
 const repeatRows = [];
-const gatePromise = args.noGate ? Promise.resolve(null) : collectGate({ outDir: runDir, budgetScale: args.gateBudgetScale, log });
+const gatePromise = args.noGate ? Promise.resolve(null)
+  : collectGate({ outDir: runDir, withBoot: args.withBoot, budgetScale: args.gateBudgetScale, log });
 
 if (args.skipBots) log('bots skipped (--skip-bots)');
 else {
@@ -215,7 +219,7 @@ if (gate) {
   metrics.gateStepsPassed = metric('gateStepsPassed', gate.passed, {
     noiseBand: 0,
     noiseBasis: 'count of gate steps, not a sample',
-    detail: { total: gate.total, route: gate.route, failure: gate.failure, steps: gate.steps },
+    detail: { total: gate.total, route: gate.route, scope: gate.scope, failure: gate.failure, steps: gate.steps },
   });
 }
 
@@ -252,6 +256,13 @@ if (!perf.available || perf.stale) {
   });
 }
 
+const evidenceGaps = [];
+if (!gate) evidenceGaps.push('gate skipped');
+else if (!gate.withBoot) evidenceGaps.push('real player boot omitted from the gate');
+else if (!gate.complete) evidenceGaps.push('full gate did not finish successfully');
+if (!headline) evidenceGaps.push('bot panel skipped');
+if (!perf.available || perf.stale || perf.values.loadSeconds == null) evidenceGaps.push('current hardware frame and load evidence missing');
+const qualification = { complete: evidenceGaps.length === 0, gaps: evidenceGaps };
 const wallMs = Date.now() - startedMs;
 const score = {
   schema: 'spaceface.convergeScore.v1',
@@ -291,6 +302,7 @@ const score = {
   },
   gate,
   perf,
+  qualification,
   diagnostics,
   unavailable,
   bots: headline,
@@ -312,7 +324,8 @@ function findBaseline() {
     const path = join(CONVERGE_DIR, name, 'score.json');
     if (!existsSync(path) || path === join(runDir, 'score.json')) continue;
     const other = readJson(path, null);
-    if (!other) continue;
+    if (!other || other.blocked) continue;
+    if (qualification.complete && other.qualification?.complete !== true) continue;
     if ((other.panel?.profile || other.profile) !== profile.id) continue;
     candidates.push({ path, at: other.startedAt || name, score: other });
   }
@@ -347,9 +360,10 @@ score.review = review ? { path: args.review || join(runDir, 'review.json'), summ
 
 writeJson(join(runDir, 'score.json'), score);
 
+const canWriteBaseline = qualification.complete && !score.blocked;
 if (args.writeBaseline) {
-  if (score.blocked) {
-    console.log('[converge] baseline not written: this run is blocked, so it cannot be the reference');
+  if (!canWriteBaseline) {
+    console.log('[converge] baseline not written: a reference needs a complete, unblocked run');
   } else {
     const committedPath = join(ROOT, 'scripts', 'converge', 'baseline.json');
     writeJson(committedPath, { ...score, baselineOf: score.id });
@@ -384,6 +398,9 @@ function metricLine(id) {
 const tableRows = scoredMetrics().map((m) => metricLine(m.id)).join('\n');
 const minutes = (wallMs / 60000).toFixed(1);
 const targetMet = wallMs <= 25 * 60 * 1000;
+const ruleStatus = score.blocked ? 'BLOCKED' : !qualification.complete ? 'INCOMPLETE' : comparison.comparable ? 'PASS' : 'SKIPPED';
+const ruleDetail = ruleStatus === 'INCOMPLETE' ? qualification.gaps.join(', ')
+  : ruleStatus === 'PASS' ? 'no number dropped beyond its band' : comparison.reason;
 const summaryLines = [
   `# Convergence scoreboard — ${score.id}`,
   '',
@@ -398,19 +415,17 @@ const summaryLines = [
   tableRows,
   '',
   gate
-    ? `Gate (${gate.route}): ${gate.passed}/${gate.total} steps passed, ${(gate.wallMs / 1000).toFixed(1)} s.${gate.failure ? ` First failure: ${gate.failure}` : ''}`
+    ? `Gate (${gate.scope}): ${gate.passed}/${gate.total} steps passed, ${(gate.wallMs / 1000).toFixed(1)} s.${gate.failure ? ` First failure: ${gate.failure}` : ''}`
     : 'Gate: skipped.',
   perf.available
-    ? `Frame evidence: ${perf.source.route} recorded ${perf.source.at}, commit ${perf.source.commit}, ${perf.source.ageCommits ?? '?'} commits ago.${perf.note ? ` ${perf.note}` : ''}`
+    ? `Frame evidence: ${perf.source.route} on ${perf.source.renderer}, recorded ${perf.source.at}, commit ${perf.source.commit}, ${perf.source.ageCommits ?? '?'} commits ago.${perf.note ? ` ${perf.note}` : ''}`
     : `Frame evidence: unavailable — ${perf.reason}`,
   perf.available && perf.stale
-    ? `Frame and load numbers are **excluded from the score** this pass: the newest recorded run is older than ${args.maxPerfAgeDays} days, so it is context, not a current measurement.`
+    ? `Frame and load numbers are **excluded from the score** this pass. ${perf.note}.`
     : null,
   review ? `Frame review: ${review.summary?.captured ?? '?'} of ${review.summary?.moments ?? '?'} moments captured, ${review.summary?.blockers ?? 0} blocker(s).` : 'Frame review: not run this pass (node scripts/converge/review.mjs).',
   '',
-  comparison.comparable
-    ? (score.blocked ? '**RULE: BLOCKED**' : '**RULE: PASS** — no number dropped beyond its band.')
-    : `**RULE: SKIPPED** — ${comparison.reason}`,
+  `**RULE: ${ruleStatus}**${ruleDetail ? ` ${ruleDetail}.` : ''}`,
 ].filter((line) => line !== null);
 for (const failure of hardFailures) summaryLines.push(`- Hard failure (${failure.kind}): ${failure.detail}`);
 if (comparison.regressions.length) {
@@ -442,9 +457,10 @@ const historyRow = {
   label: score.label,
   wallMin: Number(minutes),
   blocked: score.blocked,
+  verdict: ruleStatus,
   metrics: Object.fromEntries(Object.entries(metrics).map(([id, m]) => [id, m.value])),
   verbCeiling: metrics.verbCoverage?.detail?.ceiling ?? null,
-  gate: gate ? `${gate.passed}/${gate.total}` : null,
+  gate: gate ? `${gate.passed}/${gate.total} (${gate.scope})` : null,
   sessions: headline ? `${headline.completed}/${headline.sessions}` : null,
   review: review ? { captured: review.summary?.captured ?? null, blockers: review.summary?.blockers ?? null } : null,
 };
@@ -468,9 +484,9 @@ daily.push('| Metric | Now | Previous | Band | Status |');
 daily.push('|---|---:|---:|---:|---|');
 daily.push(tableRows);
 daily.push('');
-daily.push(`Rule: ${comparison.comparable ? (score.blocked ? '**BLOCKED**' : 'pass') : `skipped (${comparison.reason})`}`
+daily.push(`Rule: **${ruleStatus}**${ruleDetail ? ` (${ruleDetail})` : ''}`
   + ` · Bot sessions: ${headline ? `${headline.completed}/${headline.sessions}` : 'skipped'}`
-  + ` · Gate: ${gate ? `${gate.passed}/${gate.total}` : 'skipped'}`);
+  + ` · Gate: ${gate ? `${gate.passed}/${gate.total} (${gate.scope})` : 'skipped'}`);
 daily.push('');
 daily.push('## Top failing rubric items');
 daily.push('');
@@ -483,11 +499,11 @@ for (const row of unavailable) daily.push(`- **${row.label}** — owner ${row.ow
 daily.push('');
 daily.push('## Recent runs');
 daily.push('');
-daily.push('| When | Profile | Wall | Blocked | Ten-second | Room share | Verbs | Gate |');
+daily.push('| When | Profile | Wall | Verdict | Ten-second | Room share | Verbs | Gate |');
 daily.push('|---|---|---:|---|---:|---:|---:|---|');
 for (const row of history.slice().reverse()) {
   const m = row.metrics || {};
-  daily.push(`| ${String(row.at).slice(0, 16).replace('T', ' ')} | ${row.profile} | ${row.wallMin} min | ${row.blocked ? 'yes' : 'no'} | `
+  daily.push(`| ${String(row.at).slice(0, 16).replace('T', ' ')} | ${row.profile} | ${row.wallMin} min | ${row.verdict ?? (row.blocked ? 'BLOCKED' : 'unclassified')} | `
     + `${m.tenSecondTestPercent ?? 'n/a'}${m.tenSecondTestPercent != null ? '%' : ''} | ${m.roomKillShare ?? 'n/a'} | `
     + `${m.verbCoverage ?? 'n/a'}/${row.verbCeiling ?? 7} | ${row.gate ?? 'n/a'} |`);
 }
@@ -495,7 +511,7 @@ daily.push('');
 daily.push('## What this pass is allowed to say');
 daily.push('');
 daily.push('- The bot numbers are a conservative proxy for bar §8.2 (a ten-second window needs both an action and a receipt).');
-daily.push('- Frame and load numbers are read from the last recorded smooth run; they are not re-measured by this command, and a source older than three days is excluded rather than passed off as current.');
+daily.push('- Frame and load numbers come from the retained hardware capture for the selected route. Software, unqualified, instrumented and stale results stay out of the score.');
 daily.push('- A green scoreboard is not a visual verdict: the frame review grades the moments, and a passing test is not a look.');
 writeFileSync(join(CONVERGE_DIR, 'DAILY.md'), `${daily.join('\n')}\n`);
 
@@ -521,4 +537,4 @@ if (comparison.rows.length) console.log(formatComparison(comparison));
 console.log('');
 console.log(`wrote ${join(runDir, 'score.json').replaceAll('\\', '/').replace(`${ROOT.replaceAll('\\', '/')}/`, '')}`);
 console.log(`wrote .devshots/converge/DAILY.md`);
-process.exit(score.blocked ? 1 : 0);
+process.exit(score.blocked || (args.writeBaseline && !canWriteBaseline) ? 1 : 0);

@@ -16,7 +16,10 @@ function score(profile, values, { noiseBand = 0 } = {}) {
       noiseBand,
     };
   }
-  return { schema: 'spaceface.convergeScore.v1', id: `run-${profile}`, startedAt: '2026-12-01T00:00:00Z', panel: { profile }, metrics };
+  return {
+    schema: 'spaceface.convergeScore.v1', id: `run-${profile}`, startedAt: '2026-12-01T00:00:00Z', panel: { profile }, metrics,
+    perf: { source: { comparisonKey: 'swarm-r6-on-Intel' } },
+  };
 }
 
 test('an unchanged score passes', () => {
@@ -77,6 +80,27 @@ test('a disappeared measurement blocks, and an explained drop does not', () => {
   assert.equal(explained.blocked, false);
   assert.equal(explained.explained.length, 1);
   assert.match(explained.explained[0].note, /census tool is being rewritten/);
+});
+
+test('an absent measured value is lost rather than a free performance improvement', () => {
+  const before = score('daily', { frameP99Ms: 80 });
+  const after = score('daily', { frameP99Ms: null });
+  after.metrics.frameP99Ms.status = 'no-data';
+  const comparison = compareScores(after, before);
+  assert.equal(comparison.blocked, true);
+  assert.equal(comparison.rows[0].status, 'lost');
+});
+
+test('different renderer receipts or gate scope must not yield a comparable pass', () => {
+  const before = score('daily', { frameP99Ms: 80, gateStepsPassed: 6 });
+  before.metrics.gateStepsPassed.detail = { scope: 'full', total: 6 };
+  const after = score('daily', { frameP99Ms: 30, gateStepsPassed: 5 });
+  after.metrics.gateStepsPassed.detail = { scope: 'no-boot', total: 5 };
+  after.perf.source.comparisonKey = 'swarm-r6-on-different-GPU';
+  const comparison = compareScores(after, before);
+  assert.equal(comparison.comparable, false);
+  assert.equal(comparison.improved.length, 0);
+  assert.deepEqual(comparison.rows.map(row => row.status), ['unmatched', 'unmatched']);
 });
 
 test('an improvement is reported, not blocked', () => {

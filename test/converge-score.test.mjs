@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 
 import { aggregateSessions, outcomeOf, powerKindsFromLog } from '../scripts/converge/collect/bots.mjs';
 import { summarizePerfHistory } from '../scripts/converge/collect/perf.mjs';
+import { summarizeGateReceipt } from '../scripts/converge/collect/gate.mjs';
 
 function session(overrides = {}) {
   return outcomeOf({
@@ -87,13 +88,32 @@ test('a failed child row keeps its error text for the receipt', () => {
   assert.equal(row.ten.windows, 0);
 });
 
-test('the perf band is the spread of the last three runs on the route', () => {
+const hardwareSample = ({ p95 = 63, p99 = 84, ...overrides } = {}) => ({
+  at: '2026-11-30T12:00:00Z', commit: 'ccc', dirty: 0, route: 'swarm-r6', seconds: 30, ok: true,
+  asis: { p95, p99 }, loadS: 22, ...overrides,
+});
+
+const readFixtureCapture = entry => entry.missing ? null : ({
+  ok: true,
+  modes: { asis: { all: entry.asis } },
+  config: {
+    frameCap: entry.frameCap ?? 60,
+    video: { qualityPreset: 'low' },
+    gpu: { renderer: entry.software ? 'SwiftShader' : 'ANGLE (Intel D3D11)', software: entry.software ?? false },
+  },
+});
+
+test('the perf band uses three same-revision hardware repeats with matching settings', () => {
   const entries = [
-    { at: '2026-11-30T10:00:00Z', commit: 'aaa', route: 'swarm-r6', ok: true, asis: { p95: 60, p99: 80 }, loadS: 20 },
-    { at: '2026-11-30T11:00:00Z', commit: 'bbb', route: 'swarm-r6', ok: true, asis: { p95: 66, p99: 90 }, loadS: 24 },
-    { at: '2026-11-30T12:00:00Z', commit: 'ccc', route: 'swarm-r6', ok: true, asis: { p95: 63, p99: 84 }, loadS: 22 },
+    hardwareSample({ p95: 88, p99: 110, frameCap: 30 }),
+    hardwareSample({ p95: 60, p99: 80, loadS: 20 }),
+    hardwareSample({ p95: 66, p99: 90, loadS: 24 }),
+    hardwareSample({ p95: 70, p99: 99, commit: 'bbb' }),
+    hardwareSample(),
+    hardwareSample({ p95: 25, p99: 40, software: true }),
+    hardwareSample({ p95: 31, p99: 42, profiled: true }),
   ];
-  const perf = summarizePerfHistory(entries, { route: 'swarm-r6' });
+  const perf = summarizePerfHistory(entries, { route: 'swarm-r6', readCapture: readFixtureCapture });
   assert.equal(perf.available, true);
   assert.equal(perf.values.frameP95Ms, 63);
   assert.equal(perf.values.frameP99Ms, 84);
@@ -101,29 +121,58 @@ test('the perf band is the spread of the last three runs on the route', () => {
   assert.equal(perf.noise.frameP95Ms, 6);
   assert.equal(perf.noise.frameP99Ms, 10);
   assert.equal(perf.noise.loadSeconds, 4);
+  assert.equal(perf.source.renderer, 'ANGLE (Intel D3D11)');
   assert.match(perf.noise.basis, /last 3/);
 });
 
-test('fewer than three runs leaves the band unmeasured, not zero', () => {
-  const entries = [{ at: '2026-11-30T12:00:00Z', commit: 'ccc', route: 'swarm-r6', ok: true, asis: { p95: 63, p99: 84 }, loadS: 22 }];
-  const perf = summarizePerfHistory(entries, { route: 'swarm-r6' });
+test('a dirty hardware capture can be observed but cannot prove repeat variance', () => {
+  const entries = [hardwareSample(), hardwareSample(), hardwareSample({ dirty: 4 })];
+  const perf = summarizePerfHistory(entries, { route: 'swarm-r6', readCapture: readFixtureCapture });
   assert.equal(perf.available, true);
   assert.equal(perf.noise.frameP95Ms, null);
+  assert.equal(perf.noise.runs, 1);
   assert.match(perf.noise.basis, /unmeasured/);
 });
 
-test('the perf reader falls back to any swarm route and says so', () => {
-  const entries = [{ at: '2026-11-30T12:00:00Z', commit: 'ccc', route: 'swarm-r3', ok: true, asis: { p95: 40, p99: 50 }, loadS: 12 }];
-  const perf = summarizePerfHistory(entries, { route: 'swarm-r6' });
-  assert.equal(perf.available, true);
-  assert.equal(perf.source.fellBackFrom, 'swarm-r6');
-  assert.equal(perf.source.route, 'swarm-r3');
+test('software, missing provenance and another route cannot stand in for hardware', () => {
+  const entries = [
+    hardwareSample({ route: 'swarm-r3' }), hardwareSample({ software: true }), hardwareSample({ missing: true }),
+  ];
+  const perf = summarizePerfHistory(entries, { route: 'swarm-r6', readCapture: readFixtureCapture });
+  assert.equal(perf.available, false);
+  assert.match(perf.reason, /no uninstrumented hardware capture.*swarm-r6/);
 });
 
 test('no recorded run is unavailable, not a pass', () => {
   const perf = summarizePerfHistory([], { route: 'swarm-r6' });
   assert.equal(perf.available, false);
   assert.match(perf.reason, /no recorded/);
+});
+
+const gateReceipt = (mode, ids) => ({
+  schema: 'spaceface.showRouteGate.v1', ok: true, mode,
+  steps: ids.map(id => ({ id, ok: true, durationMs: 15 })),
+});
+const noBootSteps = ['sim-47a', 'src-checks', 'swarm-bot', 'adventure-bot', 'ui-bench'];
+
+test('a successful no-boot gate records all five requested steps without qualifying real boot', () => {
+  const gate = summarizeGateReceipt(gateReceipt('no-boot', noBootSteps), { childOk: true });
+  assert.equal(gate.pass, true);
+  assert.equal(gate.complete, false);
+  assert.equal(gate.passed, 5);
+  assert.equal(gate.total, 5);
+});
+
+test('a green process cannot substitute for the requested gate receipt or a missing step', () => {
+  assert.equal(summarizeGateReceipt(null, { childOk: true }).pass, false);
+  const missing = summarizeGateReceipt(gateReceipt('full', noBootSteps), { withBoot: true, childOk: true });
+  assert.equal(missing.pass, false);
+  assert.equal(missing.total, 6);
+  assert.match(missing.failure, /omitted/);
+  const fullSteps = [...noBootSteps.slice(0, -1), 'real-boot', 'ui-bench'];
+  const full = summarizeGateReceipt(gateReceipt('full', fullSteps), { withBoot: true, childOk: true });
+  assert.equal(full.pass, true);
+  assert.equal(full.complete, true);
 });
 
 // ---- the fixed panel ---------------------------------------------------------------------------

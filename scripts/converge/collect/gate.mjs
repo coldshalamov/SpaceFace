@@ -1,17 +1,15 @@
 // CX-080 — the gate half of the scoreboard.
 //
-// CX-006's show-route gate (`scripts/gate-show-route.mjs`) is the plan's first input. It does not
-// exist yet. Until it lands, this collector runs the three checks the gate's own steps 1-3 name,
-// directly, in parallel, and reports them as three steps with a note that the show-route gate is
-// still unbuilt. When the gate lands, the collector runs it with `--no-boot` (its own target is
-// six minutes without a boot) and parses its per-step summary, so nothing here needs rewriting.
+// Collect the machine-readable receipt of this exact CX-006 invocation. The optional
+// no-boot run is useful for development without qualifying the real player route.
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-import { ROOT, lastMeaningfulLine, nodeScriptArgv, runChild, slug } from '../util.mjs';
+import { existsSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { ROOT, lastMeaningfulLine, nodeScriptArgv, readJson, runChild, slug } from '../util.mjs';
 
 const GATE_SCRIPT = join(ROOT, 'scripts', 'gate-show-route.mjs');
-const GATE_SUMMARY_DIR = join(ROOT, '.devshots', 'gate');
+const GATE_SCHEMA = 'spaceface.showRouteGate.v1';
+const BASE_STEPS = ['sim-47a', 'src-checks', 'swarm-bot', 'adventure-bot'];
 
 const DIRECT_STEPS = Object.freeze([
   { id: 'sim-golden', script: 'check:sim', timeoutMs: 9 * 60 * 1000 },
@@ -41,101 +39,50 @@ async function runDirectStep(step, outDir) {
   };
 }
 
-// The gate writes one machine-readable result per run. That is the interface: it names every
-// step, its pass/fail, its wall time and the first failure verbatim. The markdown summary is the
-// fallback for an older gate that does not write it yet.
-function gateResultSince(startedMs) {
-  try {
-    const rows = readdirSync(GATE_SUMMARY_DIR)
-      .map((name) => ({ name, path: join(GATE_SUMMARY_DIR, name, 'result.json') }))
-      .filter((row) => existsSync(row.path))
-      .map((row) => ({ ...row, mtime: statSync(row.path).mtimeMs }))
-      .filter((row) => row.mtime >= startedMs)
-      .sort((a, b) => b.mtime - a.mtime);
-    if (!rows.length) return null;
-    // Another agent may run the gate at the same time; ours is the result whose startedAt is closest
-    // to the moment this collector launched it (within two minutes), not merely the newest file.
-    let best = null;
-    for (const row of rows) {
-      try {
-        const doc = JSON.parse(readFileSync(row.path, 'utf8'));
-        const delta = Math.abs(Date.parse(doc.startedAt) - startedMs);
-        if (Number.isFinite(delta) && (best == null || delta < best.delta)) {
-          best = { doc, outDir: join(GATE_SUMMARY_DIR, row.name), delta };
-        }
-      } catch { /* skip an unreadable or half-written result */ }
-    }
-    return best && best.delta <= 120_000 ? best : null;
-  } catch {
-    return null;
-  }
-}
-
-function parseGateSummary(text) {
-  const steps = [];
-  for (const raw of String(text || '').split(/\r?\n/)) {
-    const line = raw.trim();
-    const m = line.match(/^(PASS|FAIL)\s+([^\s:]+)(?::\s*(.*))?$/);
-    if (m) steps.push({ id: m[2], pass: m[1] === 'PASS', failure: m[1] === 'PASS' ? null : (m[3] || 'failed') });
-  }
-  return steps;
-}
-
-// Only this invocation's summary counts. A summary left by an earlier agent must never be read
-// as this run's steps, even when the gate itself did not write one.
-function gateSummarySince(startedMs) {
-  try {
-    const dates = readdirSync(GATE_SUMMARY_DIR)
-      .map((name) => ({ name, path: join(GATE_SUMMARY_DIR, name, 'summary.md') }))
-      .filter((row) => existsSync(row.path))
-      .map((row) => ({ ...row, mtime: statSync(row.path).mtimeMs }))
-      .filter((row) => row.mtime >= startedMs)
-      .sort((a, b) => b.mtime - a.mtime);
-    return dates.length ? readFileSync(dates[0].path, 'utf8') : null;
-  } catch {
-    return null;
-  }
+export function summarizeGateReceipt(doc, { withBoot = false, childOk = false, childFailure = '' } = {}) {
+  const scope = withBoot ? 'full' : 'no-boot';
+  const expected = [...BASE_STEPS, ...(withBoot ? ['real-boot'] : []), 'ui-bench'];
+  const usable = doc?.schema === GATE_SCHEMA && doc.mode === scope && Array.isArray(doc.steps);
+  const steps = usable ? doc.steps.map(step => ({
+    id: step?.id,
+    pass: step?.ok === true,
+    wallMs: step?.durationMs ?? null,
+    failure: step?.ok === true ? null : (step?.detail || 'failed'),
+  })) : [];
+  const covered = steps.length === expected.length && steps.every((step, i) => step.id === expected[i]);
+  const pass = childOk && usable && covered && doc.ok === true && steps.every(step => step.pass);
+  const firstRed = steps.find(step => !step.pass);
+  return {
+    scope, withBoot, pass, complete: pass && withBoot, steps,
+    passed: steps.filter(step => step.pass).length,
+    total: expected.length,
+    failure: pass ? null : firstRed?.failure || (!usable ? 'no valid receipt for this gate invocation'
+      : !covered ? 'gate receipt omitted a requested step' : childFailure || 'gate did not pass'),
+  };
 }
 
 export async function collectGate({ outDir, withBoot = false, budgetScale = 1, log = console.log }) {
   if (existsSync(GATE_SCRIPT)) {
-    const started = Date.now();
-    const args = [GATE_SCRIPT, '--no-boot'];
+    const gateDir = resolve(outDir, 'gate');
+    mkdirSync(gateDir, { recursive: true });
+    // Even a reused --out directory needs an invocation-specific receipt.
+    const receiptDir = mkdtempSync(join(gateDir, 'show-route-'));
+    const receiptPath = join(receiptDir, 'result.json');
+    const args = [GATE_SCRIPT, `--out=${receiptDir}`, ...(withBoot ? [] : ['--no-boot'])];
     if (budgetScale > 1) args.push(`--budget-scale=${budgetScale}`);
-    log(`[gate] scripts/gate-show-route.mjs is present; running it with --no-boot${budgetScale > 1 ? ` at budget x${budgetScale}` : ''}`);
+    log(`[gate] running CX-006 ${withBoot ? 'including real boot' : 'without real boot'} at budget x${budgetScale}`);
     const child = await runChild({
       command: process.execPath,
       args,
-      timeoutMs: 15 * 60 * 1000 * Math.max(1, budgetScale),
-      logPath: join(outDir, 'gate', 'gate-show-route.log'),
+      timeoutMs: (withBoot ? 16 : 7) * 60_000 * Math.max(1, budgetScale),
+      logPath: join(receiptDir, 'gate-show-route.log'),
     });
-    const parsed = gateResultSince(started);
-    const doc = parsed?.doc || null;
-    const firstRed = doc && Array.isArray(doc.steps) ? doc.steps.find((step) => step.ok !== true) : null;
-    const firstRedLine = firstRed
-      ? String(firstRed.detail || '').split(/\r?\n/)[0].slice(0, 240)
-      : null;
-    const steps = doc && Array.isArray(doc.steps)
-      ? doc.steps.map((step) => ({
-        id: step.id,
-        pass: step.ok === true,
-        wallMs: step.durationMs ?? null,
-        failure: step.ok === true ? null : (step.detail || 'failed'),
-      }))
-      : parseGateSummary(gateSummarySince(started));
+    const doc = readJson(receiptPath, null);
     return {
-      route: 'gate-show-route',
-      present: true,
-      withBoot: withBoot === true,
-      budgetScale,
-      pass: child.ok,
-      wallMs: child.wallMs || Date.now() - started,
-      steps,
-      passed: steps.filter((s) => s.pass).length,
-      total: steps.length,
-      failure: child.ok ? null : (firstRedLine || doc?.finalLine || lastMeaningfulLine(child.err || child.out)),
-      evidence: parsed ? parsed.outDir.replaceAll('\\', '/').split('/').slice(-1)[0] : null,
-      note: 'CX-006 show-route gate, --no-boot (its boot step runs separately through the game lock).',
+      route: 'gate-show-route', present: true, budgetScale, wallMs: child.wallMs,
+      ...summarizeGateReceipt(doc, { withBoot, childOk: child.ok, childFailure: lastMeaningfulLine(child.err || child.out) }),
+      evidence: doc ? relative(outDir, receiptPath).replaceAll('\\', '/') : null,
+      note: withBoot ? 'CX-006 full show-route gate.' : 'Real player boot is not covered by this gate invocation.',
     };
   }
 
@@ -145,6 +92,8 @@ export async function collectGate({ outDir, withBoot = false, budgetScale = 1, l
   return {
     route: 'direct-subset',
     present: false,
+    scope: 'direct-subset',
+    complete: false,
     withBoot: false,
     pass: steps.every((s) => s.pass),
     wallMs: Date.now() - started,

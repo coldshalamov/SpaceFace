@@ -5,13 +5,22 @@
 // without an explanation. An explanation is recorded by id with a reason and printed as EXPLAINED;
 // the agent then writes the same reason into its receipt.
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { METRIC_BY_ID, METRICS } from './metrics.mjs';
 import { CONVERGE_DIR, readJson } from './util.mjs';
 
 function isMeasured(metric) {
-  return metric && metric.status !== 'unavailable' && Number.isFinite(Number(metric.value));
+  return metric?.status === 'measured' && Number.isFinite(metric.value);
+}
+
+function metricSource(score, row, source) {
+  if (source === 'perf') return score?.perf?.source?.comparisonKey ?? null;
+  if (source === 'gate') {
+    const scope = row?.detail?.scope;
+    return scope ? `${scope}:${row.detail.total}` : null;
+  }
+  return source;
 }
 
 function noiseFor(id, before, metric) {
@@ -94,6 +103,10 @@ export function compareScores(current, baseline, { allows = {} } = {}) {
       row.status = allowMap.has(id) ? 'explained' : 'lost';
       row.note = 'measurement disappeared';
       if (allowMap.has(id)) row.note = `${row.note}; explained: ${allowMap.get(id)}`;
+    } else if (metricSource(current, afterRow, def.source) == null
+      || metricSource(current, afterRow, def.source) !== metricSource(baseline, beforeRow, def.source)) {
+      row.status = 'unmatched';
+      row.note = 'measurements have different or undocumented capture conditions';
     } else if (worse(def.direction, after, before, band)) {
       if (allowMap.has(id)) {
         row.status = 'explained';
@@ -109,12 +122,13 @@ export function compareScores(current, baseline, { allows = {} } = {}) {
   const regressions = rows.filter((r) => r.status === 'regressed' || r.status === 'lost');
   const explained = rows.filter((r) => r.status === 'explained');
   const improved = rows.filter((r) => r.status === 'improved');
+  const unmatched = rows.some(row => row.status === 'unmatched');
   const blocked = !profileMismatch && regressions.length > 0;
   return {
-    comparable: !profileMismatch,
+    comparable: !profileMismatch && !unmatched,
     reason: profileMismatch
       ? `profile changed (${baselineProfile} -> ${currentProfile}); compare like with like before reading a trend`
-      : null,
+      : unmatched ? 'gate or hardware evidence is not comparable to the baseline' : null,
     profile: currentProfile,
     baselineProfile,
     rows,
@@ -141,7 +155,7 @@ function roundForTable(value) {
 export function formatComparison(comparison) {
   const lines = [];
   const mark = {
-    ok: 'OK', improved: 'UP', regressed: 'DOWN', explained: 'EXPLAINED', new: 'NEW', lost: 'LOST', unmeasured: '-',
+    ok: 'OK', improved: 'UP', regressed: 'DOWN', explained: 'EXPLAINED', new: 'NEW', lost: 'LOST', unmeasured: '-', unmatched: 'UNMATCHED',
   };
   for (const row of comparison.rows) {
     const before = row.before == null ? 'n/a' : `${row.before}${row.unit === '%' ? '%' : ''}`;
@@ -154,15 +168,15 @@ export function formatComparison(comparison) {
 
 // ---- CLI ---------------------------------------------------------------------------------------
 
-function newestScore(excludePath, { profile = null } = {}) {
+function newestScore(excludePath, { profile = null, complete = false } = {}) {
   if (!existsSync(CONVERGE_DIR)) return null;
   const candidates = [];
   for (const name of readdirSync(CONVERGE_DIR)) {
     const path = join(CONVERGE_DIR, name, 'score.json');
     if (!existsSync(path)) continue;
-    if (excludePath && path === excludePath) continue;
+    if (excludePath && path === resolve(excludePath)) continue;
     const score = readJson(path, null);
-    if (!score) continue;
+    if (!score || score.blocked || (complete && score.qualification?.complete !== true)) continue;
     if (profile && (score.panel?.profile || score.profile) !== profile) continue;
     candidates.push({ path, at: score.startedAt || name, score });
   }
@@ -196,7 +210,10 @@ async function main() {
   let baselinePath = null;
   if (args.baseline !== 'none') {
     if (args.baseline === 'auto') {
-      const found = newestScore(args.score, { profile: current.panel?.profile || current.profile || null });
+      const found = newestScore(args.score, {
+        profile: current.panel?.profile || current.profile || null,
+        complete: current.qualification?.complete === true,
+      });
       baseline = found?.score || null;
       baselinePath = found?.path || null;
     } else {
@@ -206,14 +223,14 @@ async function main() {
   }
   const comparison = compareScores(current, baseline, { allows: args.allow });
   comparison.baselinePath = baselinePath;
-  if (args.json) console.log(JSON.stringify(comparison, null, 2));
+  const verdict = current.blocked || comparison.blocked ? 'BLOCKED'
+    : current.qualification?.complete !== true ? 'INCOMPLETE' : comparison.comparable ? 'PASS' : 'SKIPPED';
+  if (args.json) console.log(JSON.stringify({ ...comparison, verdict, qualification: current.qualification ?? null }, null, 2));
   else {
     console.log(formatComparison(comparison));
-    console.log(comparison.blocked
-      ? `RULE BLOCKED: ${comparison.regressions.length} number(s) dropped beyond their band.`
-      : comparison.comparable ? 'RULE PASS: no number dropped beyond its band.' : 'RULE SKIPPED: profiles differ.');
+    console.log(`RULE ${verdict}${verdict === 'INCOMPLETE' ? ': current evidence is incomplete' : ''}`);
   }
-  process.exit(comparison.blocked ? 1 : 0);
+  process.exit(verdict === 'BLOCKED' || verdict === 'INCOMPLETE' ? 1 : 0);
 }
 
 const invoked = process.argv[1] && /rule\.mjs$/.test(process.argv[1].replaceAll('\\', '/'));

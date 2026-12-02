@@ -17,16 +17,17 @@ node scripts/converge/review.mjs --frames=<dir> --out=<dir> --judgments=<filled.
 node scripts/converge/noise.mjs --runs=3            # measure the deterministic metrics' band
 node scripts/converge/rule.mjs --score=<new> --baseline=auto
                                                     # the merge rule on its own
-node scripts/converge/score.mjs --profile=daily --write-baseline
+node scripts/converge/score.mjs --profile=daily --with-boot --write-baseline
                                                     # save a green run as the durable baseline
 ```
 
-`--write-baseline` writes `scripts/converge/baseline.json` only when the run is green. That file is
-tracked, so a clean CI checkout has something to compare against; a local machine prefers its newest
-same-profile run in `.devshots/converge/` and falls back to the committed baseline.
+`--with-boot` adds the real player boot to CX-006. The default gate omits it and labels the report
+incomplete. Skipping the panel or gate is useful for diagnostics. The standalone merge rule and
+`--write-baseline` require complete evidence, including current hardware frame and load numbers.
+A diagnostic run can finish successfully while its report still says `INCOMPLETE`.
 
-`score.mjs` exits 0 only when every gate step passed, every planned bot session finished, no number
-dropped beyond its band, and (when a review is attached) no blocker was raised.
+`--write-baseline` writes `scripts/converge/baseline.json` after a complete and unblocked run.
+A complete run compares against the newest complete run of its profile, or the committed baseline.
 
 ## Where each number comes from
 
@@ -37,8 +38,8 @@ dropped beyond its band, and (when a review is attached) no blocker was raised.
 | Verbs used | CX-007 `verbUse` + the pilot's intent lines | counts Pull, Shove, Pin, Bomb, Plow, Line, guns |
 | Danger-read median | CX-007 `dangerReads` | pools every telegraph→evade reading |
 | Dead ends | CX-007 `stuckAndDeadEnds` | sums the panel |
-| Frame p95 / p99, load | `npm run check:smooth` → `.devshots/smooth/history.jsonl` | reads the last three runs on the route |
-| Gate steps | `check:sim`, `check:src-syntax`, `check:src-imports` (then CX-006's gate) | runs them in parallel, records pass/fail and the first failure |
+| Frame p95 / p99, load | `npm run check:smooth` and its retained capture `report.json` | uses the selected route and verified hardware capture |
+| Gate steps | CX-006 show-route gate | reads the exact invocation receipt and reports its coverage and first failure |
 | Density test | CX-015 `scripts/density-test.mjs` | **unbuilt**: recorded as unavailable, never 0 |
 | Placeholders | CX-053 live scene census | **unbuilt**: `collect/static.mjs` keeps a diagnostic only |
 | Presented-hidden | CX-004 residency counters (`player-truth --presented-hold=report`) | **unbuilt here**: recorded as unavailable |
@@ -46,17 +47,17 @@ dropped beyond its band, and (when a review is attached) no blocker was raised.
 
 A metric whose tool does not exist is written into `unavailable` with its owner and the exact tool,
 and is never turned into a zero: a zero would pass a merge that broke it. Frame and load numbers are
-read from the last recorded smooth run; a source older than three days is excluded from the score
-rather than passed off as current.
+read for the selected route. Software renderers, instrumented runs, loaded hosts and captures
+without an identifiable renderer are excluded. The default age limit is three days.
 
 ## The merge rule
 
 A merge must not lower a scoreboard number by more than its noise band. Deterministic numbers (all
 the bot metrics and the gate count) carry a band of 0: the panel uses fixed seeds and a fixed session
 list, and `noise.mjs` verifies that identical sessions produce identical numbers. Frame and load
-numbers carry the measured spread (max − min) of the last three recorded smooth runs on the route;
-when fewer than three exist the band is unmeasured and the rule falls back to a 5% floor rather than
-accepting every drop.
+numbers carry the spread of three hardware captures on the same clean revision, route and settings.
+With fewer repeats, the band stays unmeasured and the rule keeps its 5% fallback. Measurements with
+different gate coverage or capture conditions are reported as unmatched.
 
 `--allow=id:reason` records an explained drop: it prints as `EXPLAINED` and does not block, and the
 same reason must go into the receipt. A measurement that disappears between runs is treated as a
