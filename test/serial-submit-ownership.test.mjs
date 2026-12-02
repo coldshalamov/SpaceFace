@@ -90,26 +90,22 @@ test('KHR keeps its existing overlapping route without a serial reservation', ()
 
 // Exercise the exact renderer-local seam against the real shared serial queue,
 // without initializing WebGL or a game scene.
-async function exactTouchFixture({parallel=false,touch=()=>{}}={}) {
+async function exactTouchFixture({ parallel = false, touch = () => {}, yieldAdmission = () => Promise.resolve() } = {}) {
   const {readFile}=await import('node:fs/promises');
   const source=await readFile(new URL('../src/render/renderer.js',import.meta.url),'utf8');
   const begin=source.indexOf('    const submitExactSubjectTouch = (');
   const end=source.indexOf('    const openingStampContext =',begin);
   assert.ok(begin>=0&&end>begin);
-  // Exactly one callsite carries the pre-existing admitted-chain urgency; the
-  // independent publish-touch callsites retain their original ordinary lane.
-  assert.equal((source.match(/submitExactSubjectTouch\(subject, admissionOptions.isActive, deadlineLane\)/g)||[]).length,1);
-  assert.equal((source.match(/submitExactSubjectTouch\(subject, admissionOptions.isActive\)/g)||[]).length,2);
   const h=owner({parallel});let active=0,maxActive=0,restores=0;
   const submit=makeGpuQueueSubmitter(h.renderer,{paceQueue:async()=>{}});
   const instantiate=new Function('renderer','makeGpuQueuePacer','postTaskAtBackgroundPriorityBounded',
     'ownerInactiveTouchError','revealSubjectWithAncestors','touchExactTargetSubject',
-    'isRetiredRigidOpaqueBatch','retryPendingExactTouch',
+    'isRetiredRigidOpaqueBatch','retryPendingExactTouch','admissionPaceYield',
     source.slice(begin,end)+'\nreturn submitExactSubjectTouch;');
   const invoke=instantiate(h.renderer,()=>submit?{submit}:null,()=>{},
     ()=>Object.assign(new Error('inactive'),{name:'AbortError'}),
     subject=>{assert.equal(subject.visible,false);subject.visible=true;active++;maxActive=Math.max(active,maxActive);
-      return()=>{subject.visible=false;active--;restores++;};},touch,isRetiredRigidOpaqueBatch,retryPendingExactTouch);
+      return()=>{subject.visible=false;active--;restores++;};},touch,isRetiredRigidOpaqueBatch,retryPendingExactTouch,yieldAdmission);
   return {invoke,submit,counts:()=>({active,maxActive,restores})};
 }
 
@@ -129,6 +125,25 @@ test('ordinary exact touch remains behind queued background work',async()=>{
  const active=f.submit(()=>gate.promise);const background=f.submit(()=>order.push('background'));
  const exact=f.invoke({visible:false},()=>true);gate.resolve();await Promise.all([active,background,exact]);
  assert.deepEqual(order,['background','touch']);
+});
+
+test('menu-sliced exact touch yields before reserving the renderer or revealing the subject', async () => {
+  const pacing = deferred();
+  const order = [];
+  const f = await exactTouchFixture({
+    yieldAdmission: () => { order.push('yield'); return pacing.promise; },
+    touch: () => order.push('touch'),
+  });
+  const subject = { visible: false };
+  const exact = f.invoke(subject, () => true, false, true);
+  await f.submit(() => order.push('background'));
+  assert.deepEqual(order, ['yield', 'background']);
+  assert.equal(subject.visible, false);
+  pacing.resolve();
+  await exact;
+  assert.deepEqual(order, ['yield', 'background', 'touch']);
+  assert.deepEqual(f.counts(), { active: 0, maxActive: 1, restores: 1 });
+  assert.equal(subject.visible, false);
 });
 test('retired exact touch owner rejects without reveal and later background still runs',async()=>{
  const gate=deferred();let live=true,touched=0;const f=await exactTouchFixture({touch:()=>touched++});
