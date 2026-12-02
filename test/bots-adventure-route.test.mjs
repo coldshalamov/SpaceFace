@@ -1,13 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { input } from '../src/systems/input.js';
 import { createAdventureFirstHour } from '../src/testing/bots/adventureRoute.js';
+import { BotInputBridge } from '../src/testing/bots/harness.js';
 import { createBotWorldSnapshot } from '../src/testing/bots/pilotBot.js';
 
-test('Adventure bot takes over a stalled gate course and requires the authored haul fight and job payout', () => {
+test('Adventure bot takes over a stalled gate course and requires the authored haul fight and job payout', (t) => {
   const helios = 'sector_helios_prime';
   const ceres = 'sector_ceres_belt';
-  const player = { id: 1, type: 'ship', alive: true, hull: 20, pos: { x: 0, z: 0 } };
+  const player = { id: 1, type: 'ship', alive: true, hull: 20, team: 1, pos: { x: 0, z: 0 } };
   const station = { id: 2, type: 'station', alive: true, pos: { x: 400, z: 0 }, homeSectorId: helios, data: { stationId: 'station_helios' } };
   const beacon = { id: 3, type: 'beacon', alive: true, pos: { x: 30, z: 0 } };
   const gate = { id: 4, type: 'station', alive: true, pos: { x: 1300, z: 0 }, homeSectorId: helios,
@@ -18,6 +21,7 @@ test('Adventure bot takes over a stalled gate course and requires the authored h
     destSectorId: ceres, destStationId: 'station_ceres' };
   const entities = [player, station, beacon, gate, refinery];
   const state = {
+    ...createGameState(73311),
     simTime: 1, mode: 'flight', playerId: 1, entities: new Map(entities.map(body => [body.id, body])),
     entityList: entities, player: {}, ui: {}, onboarding: { active: true },
     nav: { waypoint: { pos: station.pos, targetEntityId: station.id } },
@@ -28,6 +32,15 @@ test('Adventure bot takes over a stalled gate course and requires the authored h
   };
   const bus = createBus();
   const route = createAdventureFirstHour({ state, bus });
+  const inputHost = Object.create(input);
+  inputHost.init({ state, bus, helpers: {} });
+  const bridge = new BotInputBridge({ getSystem: () => inputHost });
+  t.after(() => { bridge.releaseAll(); inputHost.destroy(); route.dispose(); });
+  const sampleControls = (intent) => {
+    bridge.apply(intent);
+    state.tick += 1;
+    inputHost.update(1 / 60, state);
+  };
   const acceptedJobId = 'active-volatiles';
   const courses = [];
   const jumps = [];
@@ -77,8 +90,18 @@ test('Adventure bot takes over a stalled gate course and requires the authored h
   assert.deepEqual([...takeover.keys], ['KeyX']);
   assert.match(takeover.log, /taking the helm.*Ceres Belt/);
   player.vel = { x: 0, z: 0 };
+  player.rot = -Math.PI / 2;
   state.simTime = 13.1;
-  assert.deepEqual([...controls().keys], ['KeyW']);
+  sampleControls(controls());
+  assert.equal(state.input.turnIntent, 1, 'face the gate with ordinary keyboard yaw');
+  assert.equal(state.input.turnIntentFromAim, false, 'the yaw is a deliberate autopilot override');
+  assert.equal(state.input.moveX, 0, 'a stationary ship must yaw without drifting sideways');
+  assert.equal(state.input.moveZ, 0, 'turn before thrusting across the old direction of flight');
+  player.rot = 0;
+  state.simTime = 13.2;
+  sampleControls(controls());
+  assert.equal(state.input.moveZ, 1);
+  assert.equal(state.input.moveX, 0, 'release arrow yaw before holding forward');
   assert.equal(courses.filter(course => course.targetEntityId === gate.id).length, 1);
 
   state.simTime = 15;
@@ -101,24 +124,56 @@ test('Adventure bot takes over a stalled gate course and requires the authored h
   bus.emit('encounter:resolved', { shape, encounterId: 'unrelated', outcome: 'cleared' });
   bus.emit('encounter:resolved', { shape: 'ambush_snare', encounterId, outcome: 'cleared' });
   assert.equal(route.milestones.ambushCleared, undefined);
+
+  const raider = { id: 6, type: 'ship', team: 3, alive: true, hull: 20,
+    pos: { x: player.pos.x + 180, z: player.pos.z }, vel: { x: 0, z: 60 },
+    data: { ai: { hostileTeams: [player.team] } } };
+  state.entities.set(raider.id, raider);
+  assert.equal(controls(), null, 'the opening gives the normal pilot time to use the Massline');
+  state.simTime = 25;
+  state.player.tether = { active: true, targetId: 7 };
+  const release = controls();
+  assert.equal(release.verbPress, 'KeyF', 'a real tap releases the line before switching to guns');
+  assert.equal(release.fire, false);
+  assert.equal(controls().verbPress, undefined, 'waiting for release does not keep tapping');
+  state.player.tether.active = false;
+  state.runtime = { features: { massline2: { enabled: true, cloak: true } } };
+  const concealed = { ...raider, id: 8, pos: { x: player.pos.x + 90, z: player.pos.z },
+    data: { ...raider.data, cloak: { active: true, radius: 20 } } };
+  state.entities.set(concealed.id, concealed);
+  player.rot = Math.PI / 2;
+  const gunPass = controls();
+  assert.equal(gunPass.targetId, raider.id, 'the nearer cloaked hull is unavailable to the pilot');
+  sampleControls(gunPass);
+  assert.equal(state.input.fire, true, 'the cursor can fire before Helm Assist aligns the hull');
+  assert.equal(state.input.turnIntent, -1, 'the gun pass uses real yaw for the approach as well');
+  assert.equal(state.input.moveX, 0);
+  assert.ok(gunPass.aim.z > raider.pos.z, 'cursor aim leads the target instead of aiming at its current bearing');
+  player.rot = 0;
+  raider.pos.x += 160;
+  const closing = controls();
+  assert.equal(closing.fire, false, 'close first when outside the starter gun envelope');
+  assert.ok(closing.keys.has('KeyW'));
+  assert.deepEqual(jumps, []);
+
+  state.simTime = 26;
   bus.emit('encounter:resolved', { shape, kind: 'ambush', encounterId, outcome: 'cleared' });
   bus.emit('mission:completed', { missionId: job.id, rewardCr: 11 });
-  assert.equal(route.milestones.ambushCleared, 16);
+  assert.equal(route.milestones.ambushCleared, 26);
   assert.equal(route.milestones.payout, undefined);
   controls();
   assert.deepEqual(jumps, [{ targetSectorId: ceres, via: 'gate' }]);
 
-  state.simTime = 17;
+  state.simTime = 27;
   state.world.currentSectorId = ceres;
   controls();
   assert.equal(courses.at(-1).targetEntityId, refinery.id);
   assert.equal(courses.at(-1).berthStationId, 'station_ceres');
 
-  state.simTime = 18;
+  state.simTime = 28;
   bus.emit('dock:range', { stationId: 'station_ceres', shipId: player.id, inRange: true });
   controls();
   assert.equal(state.ui.dockedStationId, 'station_ceres');
   bus.emit('mission:completed', { missionId: acceptedJobId, rewardCr: 44 });
-  assert.equal(route.milestones.payout, 18);
-  route.dispose();
+  assert.equal(route.milestones.payout, 28);
 });

@@ -1,9 +1,14 @@
 // Headless adapter for the flight HUD and station controls used by the first job.
 // The sim still owns approach, admission, job acceptance and settlement.
+import { solveLeadAngle } from '../../combat/leadAngle.js';
+import { concealedFromPlayer } from '../../combat/targetIdentity.js';
 import { resolveDockDeny } from '../../core/dockAccess.js';
 import { createDockIntent } from '../../core/dockIntent.js';
+import { presentationAllowsTargetLock } from '../../core/presentationAdmission.js';
 import { laneInputWrite } from '../../core/simLaneCommands.js';
+import { CONTACT_HAIL_RANGE } from '../../data/contactHailConstants.js';
 import { LANE_HELIOS_CERES } from '../../data/travelLaneRoutes.js';
+import { SHIPPED_WEAPONS } from '../../data/weapons.js';
 import { berthAnchorFor, berthOfferStation, stationDisplayName } from '../../ui/berthOffer.js';
 import { commitDockedUiState } from '../../ui/dockStateCommit.js';
 import { buildSystemModel, emitGalaxyMapPrimaryAction, resolveGalaxyMapPrimaryAction } from '../../ui/galaxyMap.js';
@@ -14,6 +19,20 @@ const HELIOS = 'station_helios';
 const NO_FLIGHT_INPUT = { keys: new Set(), fire: false };
 const GATE_STALL_SECONDS = 7;
 const GATE_PROGRESS_WU = 60;
+const AMBUSH_LINE_SECONDS = 8;
+const LINE_RELEASE_RETRY_SECONDS = 0.75;
+const STARTER_PULSE = SHIPPED_WEAPONS.find(weapon => weapon.id === 'wpn_pulse_laser_s');
+const MANUAL_ALIGNMENT_RAD = 0.32;
+
+function manualHelmKeys(turn, brake, advance) {
+  const keys = new Set();
+  if (brake) keys.add('KeyX');
+  // The default Helm Assist scheme uses A/D to strafe. Its steering arrows yaw when
+  // coasting and strafe under forward thrust, so turn first, then release the arrow.
+  if (Math.abs(turn) > MANUAL_ALIGNMENT_RAD) keys.add(turn > 0 ? 'ArrowRight' : 'ArrowLeft');
+  else if (!brake && advance) keys.add('KeyW');
+  return keys;
+}
 
 function flyGateByHand(player, gate, inRange) {
   const dx = gate.x - player.pos.x;
@@ -23,14 +42,42 @@ function flyGateByHand(player, gate, inRange) {
   const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
   const speed = Math.hypot(player.vel.x, player.vel.z);
   const approachSpeed = Math.max(22, Math.min(170, (distance - 35) * 0.45));
-  const keys = new Set();
-  if (inRange || speed > approachSpeed || (speed > 65 && Math.abs(turn) > 0.9)) keys.add('KeyX');
-  if (!inRange) {
-    if (turn > 0.12) keys.add('KeyD');
-    else if (turn < -0.12) keys.add('KeyA');
-    if (!keys.has('KeyX') && Math.abs(turn) < 0.55) keys.add('KeyW');
-  }
+  const brake = speed > approachSpeed || (speed > 65 && Math.abs(turn) > 0.9);
+  const keys = inRange ? new Set(['KeyX']) : manualHelmKeys(turn, brake, true);
   return { keys, aim: { x: gate.x, z: gate.z }, fire: false };
+}
+
+function nearestFightContact(state, snapshot) {
+  let contact = null;
+  let nearest = CONTACT_HAIL_RANGE;
+  for (const hostile of snapshot.hostiles) {
+    const distance = Math.hypot(hostile.pos.x - snapshot.player.pos.x, hostile.pos.z - snapshot.player.pos.z);
+    if (distance > nearest) continue;
+    const body = state.entities.get(hostile.id);
+    if (!presentationAllowsTargetLock(body, state) || concealedFromPlayer(state, body)) continue;
+    nearest = distance;
+    contact = hostile;
+  }
+  return contact;
+}
+
+function flyGunPass(player, target, classicAim) {
+  const dx = target.pos.x - player.pos.x;
+  const dz = target.pos.z - player.pos.z;
+  const distance = Math.hypot(dx, dz);
+  const range = STARTER_PULSE.range;
+  const lead = solveLeadAngle(player, target, STARTER_PULSE.projSpeed);
+  const turn = Math.atan2(Math.sin(lead - player.heading), Math.cos(lead - player.heading));
+  const closingSpeed = ((player.vel.x - target.vel.x) * dx + (player.vel.z - target.vel.z) * dz)
+    / Math.max(1, distance);
+  const preferredRange = range * 0.55;
+  const approachSpeed = Math.max(0, Math.min(130, distance - preferredRange));
+  return {
+    keys: manualHelmKeys(turn, closingSpeed > approachSpeed + 20, distance > preferredRange),
+    aim: { x: player.pos.x + Math.cos(lead) * distance, z: player.pos.z + Math.sin(lead) * distance },
+    fire: distance <= range && (!classicAim || Math.abs(turn) <= MANUAL_ALIGNMENT_RAD),
+    targetId: target.id,
+  };
 }
 
 export function createAdventureFirstHour({ state, bus }) {
@@ -42,6 +89,7 @@ export function createAdventureFirstHour({ state, bus }) {
   let acceptedJobId = null;
   let gateApproach = null;
   let nextBerthPress = 0;
+  let ambushCombat = null;
   const off = [
     bus.on('dock:range', ({ stationId, shipId, inRange }) => {
       if (shipId !== state.playerId) return;
@@ -64,12 +112,35 @@ export function createAdventureFirstHour({ state, bus }) {
     }),
     bus.on('encounter:resolved', ({ shape, encounterId, outcome }) => {
       if (shape !== LANE_HELIOS_CERES.ambushShapeId || !ambushIds.delete(encounterId)) return;
+      if (!ambushIds.size) ambushCombat = null;
       if (outcome === 'cleared') note('ambushCleared');
     }),
     bus.on('mission:completed', ({ missionId, rewardCr }) => {
       if (milestones.ambushCleared != null && missionId === acceptedJobId && rewardCr > 0) note('payout');
     }),
   ];
+
+  function fightAmbush(snapshot, target) {
+    const now = snapshot.simTime;
+    ambushCombat ??= { lineUntil: now + AMBUSH_LINE_SECONDS, nextRelease: now, switched: false };
+    if (now < ambushCombat.lineUntil) return null;
+
+    const classicAim = state.settings?.gameplay?.controlScheme === 'classic';
+    const intent = flyGunPass(snapshot.player, target, classicAim);
+    if (!ambushCombat.switched) {
+      ambushCombat.switched = true;
+      intent.log = 'switching to the starter Pulse Laser for the first-haul ambush';
+    }
+    if (snapshot.hud.tetherActive) {
+      intent.fire = false;
+      if (now >= ambushCombat.nextRelease) {
+        ambushCombat.nextRelease = now + LINE_RELEASE_RETRY_SECONDS;
+        intent.verbPress = 'KeyF';
+        intent.verb = 'throw';
+      }
+    }
+    return intent;
+  }
 
   function pressBerth(player, stationId) {
     const berth = berthOfferStation(state)?.station;
@@ -185,7 +256,8 @@ export function createAdventureFirstHour({ state, bus }) {
       }
       const player = state.entities.get(state.playerId);
       if (milestones.jobUndock != null) {
-        if (ambushIds.size && snapshot.hostiles.length) return null;
+        const contact = ambushIds.size ? nearestFightContact(state, snapshot) : null;
+        if (contact) return fightAmbush(snapshot, contact);
         return travelToJob(player, snapshot.player);
       }
       if (milestones.heliosDock != null || snapshot.hud.tetherActive) return null;
