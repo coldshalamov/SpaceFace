@@ -160,6 +160,56 @@ test('GPU context lost wins over moving counters', () => {
   assert.equal(verdict.kind, 'gpu-lost');
 });
 
+test('a recovered final sample cannot hide a GPU loss earlier in the same witness window', () => {
+  const rows = series();
+  rows[4].contextLost = true;
+  const verdict = classifyRuntimeWitness(rows);
+  assert.equal(verdict.ok, false);
+  assert.equal(verdict.kind, 'gpu-interrupted');
+  assert.equal(verdict.facts.contextLost, false);
+});
+
+function witnessFlight() {
+  const witness = createRuntimeWitness();
+  const state = { mode: 'flight', timeScale: 1, render: {
+    renderer: { domElement: { isConnected: true } }, contextRecovery: { losses: 0 },
+  } };
+  let index = 0;
+  const sample = () => {
+    state.simTime = index;
+    state.render.worldSubmittedFrames = index * 60;
+    witness.observe(state, { wallMs: index * 1000, diagnostics: { executedFrames: index * 60 } });
+    index++;
+  };
+  return { witness, state, sample };
+}
+
+test('a short GPU loss between samples interrupts the window and steady recovery can pass', () => {
+  const { witness, state, sample } = witnessFlight();
+  for (let i = 0; i < 4; i++) sample();
+  state.render.contextRecovery.losses++;
+  for (let i = 0; i < 4; i++) sample();
+  assert.equal(witness.verdict({ canvasHashes: ['before', 'after'] }).kind, 'gpu-interrupted');
+  for (let i = 0; i < 4; i++) sample();
+  assert.equal(witness.verdict().kind, 'presenting');
+});
+
+test('a detached or replaced canvas cannot borrow prior witness frames', () => {
+  const { witness, state, sample } = witnessFlight();
+  for (let i = 0; i < 6; i++) sample();
+  state.render.renderer.domElement.isConnected = false;
+  sample();
+  assert.equal(witness.verdict().kind, 'canvas-detached');
+
+  state.render.renderer.domElement = { isConnected: true };
+  sample();
+  const replacement = witness.verdict({ canvasHashes: ['before', 'after'] });
+  assert.equal(replacement.ok, null);
+  assert.equal(replacement.kind, 'picture-source-changed');
+  for (let i = 0; i < 7; i++) sample();
+  assert.equal(witness.verdict().kind, 'presenting');
+});
+
 test('hitching names the top phase instead of declaring the game healthy', () => {
   const verdict = classifyRuntimeWitness(series({ hitch: true, topPhase: 'admission', topPhaseP95: 40 }));
   assert.equal(verdict.ok, false);

@@ -141,6 +141,19 @@ export function formatHitchAttributionDetailLines(histogram) {
   return lines;
 }
 
+const CANVAS_IDS = new WeakMap();
+let nextCanvasId = 1;
+
+function canvasWitnessId(canvas) {
+  if (!canvas || typeof canvas !== 'object') return null;
+  let id = CANVAS_IDS.get(canvas);
+  if (id == null) {
+    id = nextCanvasId++;
+    CANVAS_IDS.set(canvas, id);
+  }
+  return id;
+}
+
 function readContextLost(state) {
   const recovery = state?.render?.contextRecovery;
   if (recovery?.pending === true || !!recovery?.lastError || state?.render?.contextLost === true) {
@@ -195,6 +208,9 @@ function copySample(dst, src) {
   dst.drawCalls = src.drawCalls;
   dst.costs = Array.isArray(src.costs) ? src.costs.slice() : [];
   dst.contextLost = src.contextLost;
+  dst.contextLossCount = src.contextLossCount ?? null;
+  dst.canvasId = src.canvasId ?? null;
+  dst.canvasDetached = src.canvasDetached === true;
   dst.lastFrameError = src.lastFrameError;
   dst.frameErrorCount = src.frameErrorCount;
   dst.callbackMs = src.callbackMs;
@@ -241,6 +257,9 @@ function emptySample() {
     drawCalls: 0,
     costs: [],
     contextLost: false,
+    contextLossCount: null,
+    canvasId: null,
+    canvasDetached: false,
     lastFrameError: null,
     frameErrorCount: 0,
     callbackMs: 0,
@@ -355,6 +374,11 @@ export function collectRuntimeWitnessSample(state, extras = {}, wallMs = Date.no
   sample.worldSubmittedFrames = finite(state?.render?.worldSubmittedFrames);
   sample.drawCalls = finite(completedRenderInfo?.calls, finite(rendererInfo?.calls));
   sample.contextLost = readContextLost(state);
+  const lossCount = state?.render?.contextRecovery?.losses;
+  sample.contextLossCount = Number.isSafeInteger(lossCount) && lossCount >= 0 ? lossCount : null;
+  const canvas = renderer?.domElement;
+  sample.canvasId = canvasWitnessId(canvas);
+  sample.canvasDetached = canvas?.isConnected === false;
   sample.lastFrameError = errorText(diagnostics.lastFrameError);
   sample.frameErrorCount = finite(diagnostics.frameErrorCount);
   sample.callbackMs = callbackMs;
@@ -419,6 +443,23 @@ export function classifyRuntimeWitness(samples, { canvasHashes = [] } = {}) {
   const tail = samples.slice(-8);
   const first = tail[0];
   const last = tail[tail.length - 1];
+  let contextLossCount = null;
+  let canvasId = null;
+  let contextLossDuringWindow = false;
+  let canvasReplacedDuringWindow = false;
+  let canvasDetachedDuringWindow = false;
+  for (const row of tail) {
+    if (row.contextLost === true) contextLossDuringWindow = true;
+    if (Number.isSafeInteger(row.contextLossCount)) {
+      if (contextLossCount != null && row.contextLossCount > contextLossCount) contextLossDuringWindow = true;
+      contextLossCount = row.contextLossCount;
+    }
+    if (row.canvasId != null) {
+      if (canvasId != null && row.canvasId !== canvasId) canvasReplacedDuringWindow = true;
+      canvasId = row.canvasId;
+    }
+    if (row.mode === 'flight' && row.canvasDetached === true) canvasDetachedDuringWindow = true;
+  }
   const simDelta = delta(last, first, 'simTime');
   const frameDelta = delta(last, first, 'executedFrames');
   const renderDelta = delta(last, first, 'renderUpdates');
@@ -467,6 +508,9 @@ export function classifyRuntimeWitness(samples, { canvasHashes = [] } = {}) {
     suspended: last.suspended,
     documentHidden: last.documentHidden,
     contextLost: last.contextLost === true,
+    contextLossDuringWindow,
+    canvasReplacedDuringWindow,
+    canvasDetachedDuringWindow,
     lastFrameError: last.lastFrameError,
     frameErrorCount: last.frameErrorCount,
     topPhase,
@@ -486,6 +530,36 @@ export function classifyRuntimeWitness(samples, { canvasHashes = [] } = {}) {
       kind: 'gpu-lost',
       headline: 'The GPU context is lost. The 3D world cannot present until it restores.',
       next: 'Look at context recovery and the last WebGL error. Do not tune gameplay code.',
+      facts,
+    };
+  }
+
+  if (contextLossDuringWindow) {
+    return {
+      ok: false,
+      kind: 'gpu-interrupted',
+      headline: 'A GPU context loss interrupted this presentation window.',
+      next: 'Check recovery, then sample a fresh window of completed world frames.',
+      facts,
+    };
+  }
+
+  if (last.mode === 'flight' && last.canvasDetached === true) {
+    return {
+      ok: false,
+      kind: 'canvas-detached',
+      headline: 'The flight renderer points to a canvas detached from the page.',
+      next: 'Check the canvas handoff and sample new completed frames on the attached canvas.',
+      facts,
+    };
+  }
+
+  if (canvasReplacedDuringWindow || canvasDetachedDuringWindow) {
+    return {
+      ok: null,
+      kind: 'picture-source-changed',
+      headline: 'The flight canvas was replaced or detached during this presentation window.',
+      next: 'Sample a fresh window on the current canvas before judging presentation.',
       facts,
     };
   }
