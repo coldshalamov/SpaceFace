@@ -27,6 +27,8 @@ save.init({ state, bus, helpers: {}, registry: { get: () => null } });
 state.settings.video.renderScale = 0.85;
 bus.emit('settings:changed', { section: 'video', key: 'renderScale', value: 0.85 });
 const profileBeforeProbe = localStorage.getItem('sf.settings.profile.v1');
+const videoBeforeProbe = structuredClone(state.settings.video);
+const writesBeforeProbe = localStorage.writes();
 const resizeEvents = [];
 const runtime = {
   SF: {
@@ -41,26 +43,39 @@ const applied = Function('window', `return ${expression};`)(runtime);
 assert.deepEqual(applied, {
   requested: 1,
   applied: 1,
-  previous: 0.85,
+  previous: null,
   changed: true,
   profileSettingsRaw: profileBeforeProbe,
 },
   'runtime application reports requested and applied scale');
-assert.equal(runtime.SF.state.settings.video.renderScale, 1,
-  'runtime application mutates video.renderScale before capture');
+assert.equal(state.render.renderScaleOverride, 1, 'runtime application writes the diagnostic override');
+assert.deepEqual(state.settings.video, videoBeforeProbe, 'application leaves Video preferences intact');
 assert.deepEqual(resizeEvents, ['resize'], 'runtime application explicitly refreshes renderer sizing');
 assert.equal(localStorage.getItem('sf.settings.profile.v1'), profileBeforeProbe,
   'real save listener does not persist the runtime probe override');
 
 const restoreExpression = buildRenderScaleRestoreExpression(applied);
 const restored = Function('window', `return ${restoreExpression};`)(runtime);
-assert.deepEqual(restored, { restored: 0.85, profileRestored: true },
+assert.deepEqual(restored, { restored: null, profileRestored: true },
   'probe restoration reports the original runtime and profile state');
-assert.equal(runtime.SF.state.settings.video.renderScale, 0.85,
-  'probe restores the prior runtime render scale');
+assert.equal(Object.hasOwn(state.render, 'renderScaleOverride'), false, 'probe clears a temporary override');
+assert.deepEqual(state.settings.video, videoBeforeProbe, 'restoration leaves Video preferences intact');
 assert.equal(localStorage.getItem('sf.settings.profile.v1'), profileBeforeProbe,
   'real save-listener profile remains byte-identical after the probe');
+assert.equal(localStorage.writes(), writesBeforeProbe, 'the probe makes no profile writes');
 assert.deepEqual(resizeEvents, ['resize', 'resize'], 'restoration explicitly refreshes renderer sizing');
+
+state.render.renderScaleOverride = 0.75;
+const applyOnTop = Function('window', `return ${buildRenderScaleApplyExpression(2)};`)(runtime);
+assert.equal(applyOnTop.previous, 0.75);
+state.settings.video.resolution = 1080;
+bus.emit('settings:changed', { section: 'video', key: 'resolution', value: 1080 });
+const newProfile = localStorage.getItem('sf.settings.profile.v1');
+const restoreOnTop = Function('window', `return ${buildRenderScaleRestoreExpression(applyOnTop)};`)(runtime);
+assert.deepEqual(restoreOnTop, { restored: 0.75, profileRestored: false });
+assert.equal(state.render.renderScaleOverride, 0.75, 'restoration preserves an existing diagnostic override');
+assert.equal(localStorage.getItem('sf.settings.profile.v1'), newProfile, 'an intervening user profile write survives restoration');
+assert.equal(localStorage.writes(), writesBeforeProbe + 1);
 
 const probeSource = readFileSync(new URL('./probe-performance-profile.mjs', import.meta.url), 'utf8');
 assert.match(probeSource, /buildRenderScaleRestoreExpression/,
@@ -77,9 +92,11 @@ console.log('Performance profile render-scale checks OK');
 
 function makeStorage() {
   const map = new Map();
+  let writes = 0;
   return {
     getItem(key) { return map.has(String(key)) ? map.get(String(key)) : null; },
-    setItem(key, value) { map.set(String(key), String(value)); },
-    removeItem(key) { map.delete(String(key)); },
+    setItem(key, value) { writes++; map.set(String(key), String(value)); },
+    removeItem(key) { writes++; map.delete(String(key)); },
+    writes() { return writes; },
   };
 }

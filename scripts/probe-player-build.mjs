@@ -24,6 +24,7 @@ import { installCspSafePlaywrightPolling, withPlaywrightDeadline } from './lib/p
 import { isolatedEvidencePlayerWebRootEnv } from './lib/playerWebRoot.mjs';
 import { pressNewGame, pressTitleAction } from './lib/titleRoute.mjs';
 import { inspectPlayRouteFrames } from './lib/playRouteFrame.mjs';
+import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution, readPngDimensions } from './lib/playerBuildResolutionEvidence.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const { values } = parseArgs({ options: {
@@ -31,17 +32,23 @@ const { values } = parseArgs({ options: {
   port: { type: 'string' },
   label: { type: 'string' },
   'route-only': { type: 'boolean' },
+  'small-viewport': { type: 'boolean' },
   electron: { type: 'boolean' },
+  'chromium-software': { type: 'boolean' },
   help: { type: 'boolean' },
 } });
 if (values.help) {
-  console.log('Usage: node scripts/probe-player-build.mjs [--root=build/web] [--port=8377] [--label=run] [--route-only] [--electron]');
+  console.log('Usage: node scripts/probe-player-build.mjs [--root=build/web] [--port=8377] [--label=run] [--route-only [--small-viewport]] [--electron | --chromium-software]');
+  console.log('  --route-only defaults to 1280x720. Add --small-viewport for a 1024x576 route smoke.');
   console.log('  --electron opens the desktop shell with a disposable, inactive profile.');
   console.log('  Windows Electron uses software WebGL unless SPACEFACE_EVIDENCE_HARDWARE_GPU=1.');
   process.exit(0);
 }
 const routeOnly = values['route-only'] === true;
+const smallViewport = values['small-viewport'] === true;
+const viewport = playerBuildViewport({ routeOnly, smallViewport });
 const useElectron = values.electron === true;
+const chromiumSoftware = !useElectron && values['chromium-software'] === true;
 const runtime = useElectron ? 'electron' : 'chromium';
 const webRoot = path.resolve(ROOT, values.root ?? (routeOnly ? '.' : 'build/web'));
 const sourceRoot = existsSync(path.join(webRoot, 'src', 'main.js'));
@@ -132,18 +139,32 @@ let stage = 'launch';
 let serverLog = '';
 let failureState = null;
 const frames = [];
+const resolutionEvidence = {
+  requestedViewportCss: viewport,
+  viewportOverride: smallViewport ? 'small-viewport' : null,
+  captures: {},
+};
+const openingEvidence = sourceRoot ? {} : undefined;
 const consoleErrors = [];
 const pageErrors = [];
 const failedRequests = [];
 const httpErrors = [];
 
 async function capture(name, canvasOnly = false) {
-  const options = { path: path.join(OUT, name), timeout: T(12000) };
+  const options = { path: path.join(OUT, name), type: 'png', timeout: T(12000) };
   // The game canvas fills the viewport. Page capture avoids Playwright's element-stability
   // wait, which can time out while the live canvas is already visibly drawing.
   if (canvasOnly) options.style = '#hud { opacity: 0 !important; }';
   const output = await page.screenshot(options);
   frames.push(name);
+  let observed;
+  try {
+    observed = await withPlaywrightDeadline(T(2000), () => new Error('Resolution observation did not respond'),
+      () => page.evaluate(readPlayerBuildResolution));
+  } catch (error) {
+    observed = { error: String(error?.message || error).slice(0, 160) };
+  }
+  resolutionEvidence.captures[name] = { png: readPngDimensions(output), ...observed };
   return output;
 }
 
@@ -166,14 +187,24 @@ function readFlightState() {
 async function checkFlight(door, beforeFrame, afterFrame) {
   const waitingSince = performance.now();
   await page.waitForFunction(waitForFlightDom, null, { timeout: T(180000) });
-  trace(`${door} flight veil lifted after ${Math.round(performance.now() - waitingSince)} ms`);
+  const flightVeilWaitMs = Math.round(performance.now() - waitingSince);
+  trace(`${door} flight veil lifted after ${flightVeilWaitMs} ms`);
+  if (openingEvidence) {
+    try {
+      const receipt = await withPlaywrightDeadline(T(2000), () => new Error('Opening evidence did not respond'),
+        () => page.evaluate(readPlayerBuildOpening));
+      openingEvidence[door] = { flightVeilWaitMs, ...receipt };
+    } catch (error) {
+      openingEvidence[door] = { flightVeilWaitMs, error: String(error?.message || error).slice(0, 160) };
+    }
+  }
   const start = await page.evaluate(readFlightState);
   const wait = routeOnly ? 20000 : 3000;
   if (T(wait) < wait) throw new Error('Insufficient time left for the flight observation');
   await page.waitForTimeout(wait);
   const before = await page.evaluate(readFlightState);
   const first = await capture(beforeFrame, true);
-  await page.mouse.move(520, 290);
+  await page.mouse.move(routeOnly ? (viewport.width / 2 + 8) : 520, routeOnly ? (viewport.height / 2 + 2) : 290);
   await page.keyboard.down('KeyW');
   let after;
   let second;
@@ -240,7 +271,6 @@ async function startBrowserServer() {
 try {
   if (!existsSync(path.join(webRoot, 'index.html'))) throw new Error(`Missing index.html under ${webRoot}`);
   const pw = await loadPlaywright({ disposableScratch: true });
-  const viewport = routeOnly ? { width: 1024, height: 576 } : { width: 1536, height: 864 };
   let url;
   if (useElectron) {
     if (!pw._electron) throw new Error('This Playwright installation cannot drive Electron');
@@ -271,7 +301,10 @@ try {
   } else {
     stage = 'server';
     url = await startBrowserServer();
-    browser = await pw.chromium.launch({ headless: true, timeout: T(30000) });
+    const args = chromiumSoftware
+      ? ['--disable-gpu', '--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader'] : [];
+    if (chromiumSoftware) trace('Chromium software WebGL requested');
+    browser = await pw.chromium.launch({ headless: true, timeout: T(30000), args });
     page = await browser.newPage({ viewport });
   }
 
@@ -399,7 +432,7 @@ record('NO_CONSOLE_ERRORS', consoleErrors.length === 0 && pageErrors.length === 
 
 const failed = results.filter((r) => !r.pass);
 writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({
-  ok: failed.length === 0, runtime, desktopGraphics, webRoot, sourceRoot, frames, results, failureState,
+  ok: failed.length === 0, runtime, chromiumSoftware, desktopGraphics, webRoot, sourceRoot, frames, resolutionEvidence, openingEvidence, results, failureState,
   consoleErrors, pageErrors, failedRequests, httpErrors, serverLog,
 }, null, 2) + '\n');
 trace(failed.length ? `${failed.length} failure(s). Server log tail:\n${serverLog.slice(-2000)}` : 'all player-bundle checks passed');

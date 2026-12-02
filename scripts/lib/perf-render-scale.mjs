@@ -19,25 +19,27 @@ export function buildRenderScaleApplyExpression(value) {
   return `(() => {
     const sf = window.SF || null;
     const state = sf && sf.state;
-    const video = state && state.settings && state.settings.video;
-    if (!video) return { requested: ${requested}, applied: null, changed: false };
-    const previous = Number(video.renderScale);
+    const render = state && state.render;
+    if (!render) return { requested: ${requested}, applied: null, changed: false };
+    const scale = render.renderScaleOverride;
+    const previous = Number.isFinite(scale) && scale >= ${MIN_RENDER_SCALE} && scale <= ${MAX_RENDER_SCALE}
+      ? scale : null;
     let profileSettingsRaw = null;
     try {
       profileSettingsRaw = localStorage.getItem('sf.settings.profile.v1');
     } catch (_) {}
-    const changed = Number(video.renderScale) !== ${requested};
-    video.renderScale = ${requested};
+    const changed = previous !== ${requested};
+    render.renderScaleOverride = ${requested};
     if (typeof window.dispatchEvent === 'function' && typeof window.Event === 'function') {
       window.dispatchEvent(new window.Event('resize'));
     }
-    return { requested: ${requested}, applied: Number(video.renderScale), previous, changed, profileSettingsRaw };
+    return { requested: ${requested}, applied: render.renderScaleOverride, previous, changed, profileSettingsRaw };
   })()`;
 }
 
 export function buildRenderScaleRestoreExpression(application) {
-  const previous = Number(application && application.previous);
-  if (!Number.isFinite(previous) || previous < MIN_RENDER_SCALE || previous > MAX_RENDER_SCALE) {
+  const previous = application?.previous;
+  if (previous !== null && (!Number.isFinite(previous) || previous < MIN_RENDER_SCALE || previous > MAX_RENDER_SCALE)) {
     throw new Error('render-scale restoration requires the previous runtime value');
   }
   const profileSettingsRaw = application && typeof application.profileSettingsRaw === 'string'
@@ -46,18 +48,19 @@ export function buildRenderScaleRestoreExpression(application) {
   return `(() => {
     const sf = window.SF || null;
     const state = sf && sf.state;
-    const video = state && state.settings && state.settings.video;
-    if (video) video.renderScale = ${previous};
-    if (typeof window.dispatchEvent === 'function' && typeof window.Event === 'function') {
+    const render = state && state.render;
+    if (render) {
+      if (${previous} === null) delete render.renderScaleOverride;
+      else render.renderScaleOverride = ${previous};
+    }
+    if (render && typeof window.dispatchEvent === 'function' && typeof window.Event === 'function') {
       window.dispatchEvent(new window.Event('resize'));
     }
     const profileSettingsRaw = ${JSON.stringify(profileSettingsRaw)};
     let profileRestored = false;
     try {
-      if (profileSettingsRaw == null) localStorage.removeItem('sf.settings.profile.v1');
-      else localStorage.setItem('sf.settings.profile.v1', profileSettingsRaw);
       profileRestored = localStorage.getItem('sf.settings.profile.v1') === profileSettingsRaw;
     } catch (_) {}
-    return { restored: video ? Number(video.renderScale) : null, profileRestored };
+    return { restored: render?.renderScaleOverride ?? null, profileRestored };
   })()`;
 }
