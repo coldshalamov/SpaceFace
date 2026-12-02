@@ -4,8 +4,19 @@ import { readAcceptedFrameLedger, setFrameCostAblation } from '../scripts/lib/fr
 import { summarizeDrawCpuStages } from '../scripts/lib/cpuProfileSummary.mjs';
 
 test('the post-window ledger counts accepted world draws and restores native owners', async t => {
+  const timer = { TIME_ELAPSED_EXT: 1, GPU_DISJOINT_EXT: 2 };
+  let currentQuery = null;
+  let nextQuery = 0;
+  const deleted = [];
   const gl = { TRIANGLES: 4, drawingBufferWidth: 1280, drawingBufferHeight: 720,
-    useProgram() {}, bindTexture() {}, bindFramebuffer() {} };
+    QUERY_RESULT_AVAILABLE: 3, QUERY_RESULT: 5,
+    useProgram() {}, bindTexture() {}, bindFramebuffer() {},
+    getExtension: () => timer, getParameter: () => false,
+    getQuery: () => currentQuery, createQuery: () => ++nextQuery,
+    beginQuery(_, query) { currentQuery = query; }, endQuery() { currentQuery = null; },
+    getQueryParameter(query, param) { return param === this.QUERY_RESULT_AVAILABLE ? true : query * 1e6; },
+    deleteQuery(query) { deleted.push(query); },
+  };
   const world = { traverseVisible(visit) { visit({ isLight: true, type: 'PointLight' }); } };
   const target = { width: 640, height: 360, texture: { name: 'bright', format: 1023, type: 1016 } };
   const body = {};
@@ -44,8 +55,9 @@ test('the post-window ledger counts accepted world draws and restores native own
 
   const result = readAcceptedFrameLedger({ frames: 1 });
   assert.equal(owner.drawPreparedFrame(false), false);
+  assert.deepEqual(new Set(deleted), new Set([1, 2]), 'refused queries release their budget immediately');
   assert.equal(owner.drawPreparedFrame(true), true);
-  const { status, rows } = await result;
+  const { status, rows, gpuTiming } = await result;
   assert.equal(status, 'captured');
   assert.equal(rows.length, 1);
   const [row] = rows;
@@ -61,6 +73,9 @@ test('the post-window ledger counts accepted world draws and restores native own
   assert.deepEqual(row.passes.map(pass => [pass.purpose, pass.width, pass.height, pass.draws]), [
     ['world', 1280, 720, 2], ['screen-space', 640, 360, 1],
   ]);
+  assert.equal(gpuTiming.captured, 2);
+  assert.deepEqual(row.passes.map(pass => pass.gpuMs), [3, 4]);
+  assert.deepEqual(deleted.slice(2), [3, 4], 'the accepted queries are disposed after reading');
   assert.equal(owner.drawPreparedFrame, originalDraw);
   assert.equal(gl.bindTexture, originalBindings);
   assert.equal(render.info.update, originalInfo);

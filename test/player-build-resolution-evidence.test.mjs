@@ -170,6 +170,22 @@ test('source Adventure opening drops inherited Swarm timing while keeping the cu
   assert.equal(afterNavigation.browserTiming.flightDomReadyAtMs, 450);
 });
 
+test('a capture error reports the renderer admission blocker before flight entry', t => {
+  const openingPlanCaptureFailure = {
+    reason: 'incomplete-plan',
+    uncoveredProgramLeaf: { leafName: 'SF_FloorShadow_ship', reason: 'missing-opening-program-key' },
+  };
+  stubPage(t, null, { state: { render: {
+    openingFirstPicturePhase: { stage: 'capture', startedAt: 300, outcome: 'error' },
+    openingPlanCaptureFailure,
+  } } });
+  const beforeLaunch = { atMs: 240, timeOriginMs: 1_000 };
+  const evidence = readPlayerBuildOpening({ beforeLaunch });
+  assert.equal(evidence.browserTiming.flightEnteredAtMs, null);
+  assert.deepEqual(evidence.openingPlanCaptureFailure, openingPlanCaptureFailure);
+  assert.equal(readPlayerBuildOpening({ beforeLaunch: { ...beforeLaunch, atMs: 350 } }).openingPlanCaptureFailure, null);
+});
+
 test('the DOM predicate records only the first source reveal and leaves lean flight readiness passive', (t) => {
   stubPage(t, null);
   let loadingHidden = false;

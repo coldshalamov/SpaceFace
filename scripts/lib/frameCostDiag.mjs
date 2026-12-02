@@ -113,6 +113,8 @@ export function readAcceptedFrameLedger({ frames = 12, timeoutMs = 2500 } = {}) 
   }
   const restores = [];
   const rows = [];
+  const timerQuery = gl.getExtension?.('EXT_disjoint_timer_query_webgl2');
+  const gpuQueries = [];
   let frame = null;
   let shadow = false;
   let shadowBody = null;
@@ -136,7 +138,25 @@ export function readAcceptedFrameLedger({ frames = 12, timeoutMs = 2500 } = {}) 
     const finish = status => {
       clearTimeout(deadline);
       for (const restore of restores.reverse()) restore();
-      resolve({ status, frames, rows });
+      if (!timerQuery || gpuQueries.length === 0) {
+        resolve({ status, frames, rows, gpuTiming: { status: timerQuery ? 'unavailable' : 'unsupported' } });
+        return;
+      }
+      // Let queued GPU work finish normally. An unavailable result costs no synchronous flush.
+      setTimeout(() => {
+        const lost = gl.isContextLost?.() === true;
+        const disjoint = !lost && Boolean(gl.getParameter(timerQuery.GPU_DISJOINT_EXT));
+        let captured = 0;
+        for (const { query, pass } of gpuQueries) {
+          if (!lost && !disjoint && gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) {
+            pass.gpuMs = gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6;
+            captured++;
+          }
+          gl.deleteQuery(query);
+        }
+        resolve({ status, frames, rows, gpuTiming: { status: lost || disjoint ? 'invalid' : captured ? 'captured' : 'unavailable',
+          captured, basis: 'WebGL render pass timer; the world pass includes its nested shadow work' } });
+      }, 150);
     };
     const deadline = setTimeout(() => finish(rows.length ? 'partial' : 'unavailable'), timeoutMs);
     const nativeBindings = [
@@ -180,25 +200,41 @@ export function readAcceptedFrameLedger({ frames = 12, timeoutMs = 2500 } = {}) 
       const [scene, camera] = args;
       const target = renderer.getRenderTarget();
       const drawStart = frame.drawCalls;
-      const result = original.apply(self, args);
-      frame.passes.push({
+      const pass = {
         target: target?.texture?.name || target?.name || (target ? 'unnamed target' : 'canvas'),
         width: target?.width ?? gl.drawingBufferWidth, height: target?.height ?? gl.drawingBufferHeight,
         format: target?.texture?.format ?? null, type: target?.texture?.type ?? null,
         internalFormat: target?.texture?.internalFormat ?? null,
         purpose: scene === owner.scene ? 'world' : camera?.isOrthographicCamera ? 'screen-space' : 'auxiliary',
-        draws: frame.drawCalls - drawStart,
-      });
-      return result;
+        draws: 0, gpuMs: null,
+      };
+      frame.passes.push(pass);
+      const query = timerQuery && gpuQueries.length < 96 && !gl.getQuery(timerQuery.TIME_ELAPSED_EXT, gl.CURRENT_QUERY)
+        ? gl.createQuery() : null;
+      if (query) gl.beginQuery(timerQuery.TIME_ELAPSED_EXT, query);
+      try { return original.apply(self, args); }
+      finally {
+        pass.draws = frame.drawCalls - drawStart;
+        if (query) {
+          gl.endQuery(timerQuery.TIME_ELAPSED_EXT);
+          gpuQueries.push({ query, pass });
+        }
+      }
     });
     const countFrames = wrap(owner, 'drawPreparedFrame', (original, self, args) => {
+      const queryStart = gpuQueries.length;
       const row = { drawCalls: 0, triangles: 0, renderTargetSwitches: countTargets ? 0 : null,
         passes: [], shadowBodies: new Set(),
         ...Object.fromEntries(trackedBindings.map(field => [field, 0])) };
       frame = row;
       let accepted;
       try { accepted = original.apply(self, args); }
-      finally { frame = null; }
+      finally {
+        frame = null;
+        if (accepted !== true) {
+          while (gpuQueries.length > queryStart) gl.deleteQuery(gpuQueries.pop().query);
+        }
+      }
       if (accepted === true) {
         const lights = {};
         const worldCamera = owner.cam?.obj;

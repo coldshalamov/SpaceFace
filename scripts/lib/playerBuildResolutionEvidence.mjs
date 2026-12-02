@@ -151,6 +151,8 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark, includeLong
     openingCookLedger: rows,
     openingPaintMarks,
     openingFirstPicturePhase,
+    openingPlanCaptureFailure: openingFirstPicturePhase?.outcome === 'error'
+      ? render?.openingPlanCaptureFailure ?? null : null,
     ...(includeLongWork ? { openingLongWork } : {}),
     veilLiftReason: veilLiftAtMs === null ? null : render?.veilLiftReason ?? null,
     veilPreroll: veilLiftAtMs === null ? null : render?.veilPreroll ?? null,
