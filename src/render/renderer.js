@@ -760,9 +760,6 @@ import {
 import {
   admitOpeningUnitsAcrossSlices,
   beginOpeningFirstDrawObservation,
-  captureOpeningAdmissionIdentity,
-  captureOpeningAdmissionIdentitySteps,
-  describeOpeningAdmissionIdentityDelta,
   describeOpeningAdmissionIdentityDeltaSteps,
   drawableHideSession,
   drawableHideSessionSteps,
@@ -1379,9 +1376,6 @@ const CACHE_LEASE_MAX_BYTES = 128 * 1024 * 1024;
 // The opening first-picture hold is a startup latch measured in frames, not seconds. If the paint
 // latch has not ended it after this long, the paint callback is never coming; resume streaming.
 const OPENING_PICTURE_HOLD_FAILSAFE_MS = 15000;
-// Per-slice bound for draining the opening identity census — both the residual
-// in-frame drain at submit and each timer-gap tick of the deferred continuation.
-const OPENING_FIRST_DRAW_CENSUS_DRAIN_MS = 4;
 // An armed first-playable paint release is expected to land within two frames (~33 ms). If the
 // stamp is still missing after this much longer, treat the armed afterBrowserPaint chain as lost
 // and let shouldScheduleFirstPlayablePaintRelease re-arm it (the release is idempotent).
@@ -23799,8 +23793,6 @@ export const render = {
             state.render.openingFirstDrawObservation = null;
             state.render.openingSubmissionPreSubmitValidation = null;
             state.render.openingSubmissionValidation = null;
-            this._openingFirstDrawIdentityIter = null;
-            this._openingFirstDrawIdentityResult = undefined;
             this._openingFirstDrawDiagnosticsDeferred = false;
             state.render.openingSubmissionReady = null;
             state.render.firstPlayableContentHashes = null;
@@ -36117,11 +36109,7 @@ export const render = {
     let dynamicBufferEpoch = null;
     let disposeRegistrationProbe = null;
     let openingFirstDraw = false;
-    let openingFirstDrawCountsBefore = null;
-    let openingFirstDrawIdentityBefore = null;
-    let openingFirstDrawObservation = null;
     let openingFirstDrawObserver = null;
-    let openingFirstDrawSubmissionFailed = false;
     try {
       dynamicBufferEpoch = this._dynamicBuffers.arm();
       disposeRegistrationProbe = beginAuthoredInstanceMeshDisposeRegistrationProbe(
@@ -36143,31 +36131,6 @@ export const render = {
           this.state.render && this.state.render.openingSubmissionFirstDrawSubmittedAt,
         );
       if (openingFirstDraw) {
-        // The pre-submit identity baseline is a whole-scene pass that used to land
-        // inside the presented first draw. Slice it across the arm's evaluations:
-        // each refused frame advances one batch, and the draw path below drains
-        // whatever remains (usually zero after any hold).
-        if (!this._openingFirstDrawIdentityIter) {
-          this._openingFirstDrawIdentityIter = captureOpeningAdmissionIdentitySteps(
-            this.renderer,
-            this.scene,
-            this.state.render.openingSubmissionPlan,
-          );
-          this._openingFirstDrawIdentityResult = undefined;
-        }
-        // A traverse/material read inside the census must not abort the
-        // presented frame — drop the iterator and let the declared sync
-        // fallback or the timer-gap drain pick the baseline up.
-        let censusStep;
-        try {
-          censusStep = this._openingFirstDrawIdentityIter.next();
-        } catch (_) {
-          censusStep = { done: true, value: undefined };
-        }
-        if (censusStep.done) {
-          this._openingFirstDrawIdentityResult = censusStep.value;
-          this._openingFirstDrawIdentityIter = null;
-        }
         // Non-KHR/software runners fire-and-forget the pipeline-readiness stages, so the first
         // presented frame can race ahead of the recorded admission handles and link or upload
         // inside the visible pass — every such row lands as an unexplained late admission (and a
@@ -36511,124 +36474,11 @@ export const render = {
       const gpuTimingPolicy = useGpu ? selectGpuDrawTimingPolicy(this, postRoute) : null;
       const graphTimers = gpuTimingPolicy === 'graph-passes' ? gpu : null;
       const gpuQueryBegan = gpuTimingPolicy === 'frame-total' && gpu.begin('drawPreparedFrame', gpuOrigin);
-      if (openingFirstDraw) {
-        const info = this.renderer && this.renderer.info || {};
-        const memory = info.memory || {};
-        openingFirstDrawCountsBefore = {
-          programs: Array.isArray(info.programs) ? info.programs.length : Number(info.programs) || 0,
-          geometries: Number(memory.geometries) || 0,
-        };
-        // The stepped baseline minted at arm time: refused frames already walked
-        // most of it — drain what remains under a bounded slice, not the whole
-        // census inside this presented frame. A zero-refusal runner's tail
-        // continues in timer gaps via the deferred continuation below.
-        openingFirstDrawIdentityBefore = this._openingFirstDrawIdentityResult;
-        const gapNow = () => (
-          typeof performance !== 'undefined' && typeof performance.now === 'function'
-            ? performance.now() : Date.now()
-        );
-        if (openingFirstDrawIdentityBefore === undefined && this._openingFirstDrawIdentityIter) {
-          const drainDeadline = gapNow() + OPENING_FIRST_DRAW_CENSUS_DRAIN_MS;
-          let censusStep;
-          try {
-            censusStep = this._openingFirstDrawIdentityIter.next();
-            while (!censusStep.done && gapNow() < drainDeadline) {
-              censusStep = this._openingFirstDrawIdentityIter.next();
-            }
-          } catch (_) {
-            censusStep = { done: true, value: undefined };
-          }
-          if (censusStep.done) openingFirstDrawIdentityBefore = censusStep.value;
-        }
-        if (openingFirstDrawIdentityBefore === undefined && !this._openingFirstDrawIdentityIter) {
-          openingFirstDrawIdentityBefore = captureOpeningAdmissionIdentity(
-            this.renderer,
-            this.scene,
-            this.state.render.openingSubmissionPlan,
-          );
-        }
-        const countsBefore = openingFirstDrawCountsBefore;
-        const armedPlan = this.state.render.openingSubmissionPlan;
-        const lifecycle = this._rendererLifecycle;
-        const schedule = lifecycle
-          ? (callback) => lifecycle.setTimeout(callback, 0)
-          : null;
-        // D25: the post-submit receipt check consumes this census to tell queued admissions
-        // from genuinely unrecorded first-draw resources — persist it on state so a deferred
-        // validation frame still sees the baseline.
-        const persistAndFinish = (identityBefore) => {
-          // A recook that superseded this census's plan while the closure sat in
-          // timer gaps must not stamp the pre-recook identity map — mirrors the
-          // generator's own armed-plan bail and leaves the deferred flag clear so
-          // the new plan can arm its own diagnostics.
-          if (openingFirstDrawSubmissionFailed || this.state.render.openingSubmissionPlan !== armedPlan) {
-            this._openingFirstDrawDiagnosticsDeferred = false;
-            return;
-          }
-          this.state.render.openingFirstDrawIdentityCensus = identityBefore;
-          // Defer attribution/validation formatting, but not its observation window. The
-          // synchronous draw below freezes its submitted IDs/counts; later timer gaps must
-          // never sample a newer scene and relabel it as first-draw work.
-          this._openingFirstDrawDiagnosticsDeferred = true;
-          let diagIter = null;
-          const scheduleGap = schedule || ((next) => setTimeout(next, 0));
-          const driveDiagnostics = () => {
-            if (!openingFirstDrawObservation || openingFirstDrawSubmissionFailed) {
-              this._openingFirstDrawDiagnosticsDeferred = false;
-              return;
-            }
-            diagIter = diagIter || this._finishOpeningFirstDrawDiagnosticsSteps(
-              countsBefore, identityBefore, armedPlan, openingFirstDrawObservation,
-            );
-            let step = null;
-            try { step = diagIter.next(); }
-            catch (_) { step = { done: true, value: undefined }; }
-            if (!step.done) scheduleGap(guardedDrive);
-          };
-          const guardedDrive = lifecycle ? lifecycle.guard(driveDiagnostics) : driveDiagnostics;
-          afterBrowserPaint(() => scheduleGap(guardedDrive), schedule);
-        };
-        if (openingFirstDrawIdentityBefore !== undefined) {
-          this._openingFirstDrawIdentityIter = null;
-          this._openingFirstDrawIdentityResult = undefined;
-          persistAndFinish(openingFirstDrawIdentityBefore);
-        } else {
-          // A zero-refusal runner submits mid-census: keep the rest of the walk
-          // off presented frames — the iterator drains ≤ the same slice per
-          // timer gap, then runs the same deferred diagnostics. The baseline
-          // closes a few ticks post-submit; that only shifts delta attribution
-          // (first-draw links may count as baseline) — diagnostics-only.
-          this._openingFirstDrawDiagnosticsDeferred = true;
-          const censusIter = this._openingFirstDrawIdentityIter;
-          const scheduleGap = schedule || ((next) => setTimeout(next, 0));
-          const drainCensus = () => {
-            const gapDeadline = gapNow() + OPENING_FIRST_DRAW_CENSUS_DRAIN_MS;
-            let step = null;
-            try {
-              step = censusIter.next();
-              while (!step.done && gapNow() < gapDeadline) step = censusIter.next();
-            } catch (_) {
-              step = { done: true, value: undefined };
-            }
-            if (!step.done) { scheduleGap(guardedDrain); return; }
-            this._openingFirstDrawIdentityIter = null;
-            this._openingFirstDrawIdentityResult = undefined;
-            const identityBefore = step.value !== undefined && step.value !== null
-              ? step.value
-              : captureOpeningAdmissionIdentity(
-                this.renderer,
-                this.scene,
-                this.state.render.openingSubmissionPlan,
-              );
-            persistAndFinish(identityBefore);
-          };
-          const guardedDrain = lifecycle ? lifecycle.guard(drainCensus) : drainCensus;
-          scheduleGap(guardedDrain);
-        }
-      }
+      const armedOpeningPlan = openingFirstDraw ? this.state.render.openingSubmissionPlan : null;
       if (openingFirstDraw) {
         openingFirstDrawObserver = beginOpeningFirstDrawObservation(this.renderer, {
-          plan: this.state.render.openingSubmissionPlan,
+          plan: armedOpeningPlan,
+          submissionScene: this.scene,
           receipt: this.state.render.openingSubmissionReceipt,
           preSubmitValidation: this.state.render.openingSubmissionPreSubmitValidation,
         });
@@ -36637,25 +36487,37 @@ export const render = {
         const drawRenderer = this.renderer;
         const drew = this._renderPostRoute(postRoute, this.scene, this.cam.obj, this._bgTime || 0, graphTimers, gpuOrigin);
         if (drew === false || this.renderer !== drawRenderer || isWebGlContextUnavailable(this._contextLost, drawRenderer)) {
-          openingFirstDrawSubmissionFailed = true;
           return false;
         }
         if (gpuTimingPolicy) {
           this._lastTimedPostRoute = postRoute;
           this._lastGpuTimingPolicy = gpuTimingPolicy;
         }
-        if (openingFirstDrawObserver) {
-          openingFirstDrawObservation = openingFirstDrawObserver.finish();
-          this.state.render.openingFirstDrawObservation = openingFirstDrawObservation;
+        if (openingFirstDrawObserver && this.state.render.openingSubmissionPlan === armedOpeningPlan) {
+          const observation = openingFirstDrawObserver.finish();
+          const identityBefore = openingFirstDrawObserver.geometryCensus;
+          this.state.render.openingFirstDrawObservation = observation;
+          this.state.render.openingFirstDrawIdentityCensus = identityBefore;
+          this._openingFirstDrawDiagnosticsDeferred = true;
+          // The submission already froze the before/after evidence. Only attribution runs
+          // after paint so unrelated draws cannot change the verdict for this one.
+          const diagnostics = this._finishOpeningFirstDrawDiagnosticsSteps(identityBefore, armedOpeningPlan, observation);
+          const lifecycle = this._rendererLifecycle;
+          const schedule = lifecycle ? (callback) => lifecycle.setTimeout(callback, 0) : null;
+          const scheduleGap = schedule || ((next) => setTimeout(next, 0));
+          const driveDiagnostics = () => {
+            let step;
+            try { step = diagnostics.next(); } catch (_) { return; }
+            if (!step.done) scheduleGap(guardedDrive);
+          };
+          const guardedDrive = lifecycle ? lifecycle.guard(driveDiagnostics) : driveDiagnostics;
+          afterBrowserPaint(() => scheduleGap(guardedDrive), schedule);
         }
         if (this._shadowRefreshScheduled === true) {
           this._shadowMapDirty = false;
           this._shadowInstanceUploadPending = false;
           this._shadowRefreshScheduled = false;
         }
-      } catch (error) {
-        openingFirstDrawSubmissionFailed = true;
-        throw error;
       } finally {
         if (openingFirstDrawObserver) openingFirstDrawObserver.cancel();
         if (gpuQueryBegan) gpu.end();
@@ -36826,13 +36688,13 @@ export const render = {
   // Post-paint attribution/validation consumes the immutable submit observation. Sorting and
   // row formatting remain sliced across timer gaps; none of those gaps expands the measured
   // frame to include a later scene, material mutation or unrelated resource retirement.
-  *_finishOpeningFirstDrawDiagnosticsSteps(countsBefore, identityBefore, armedPlan, observation) {
+  *_finishOpeningFirstDrawDiagnosticsSteps(identityBefore, armedPlan, observation) {
     try {
       // A recook since the arm reset the slate and cleared the plan — writing the
       // stale census/validation into it would occupy the fresh sector's slot and
       // suppress its real receipt validation.
       if (!observation || this.state.render.openingSubmissionPlan !== armedPlan) return;
-      countsBefore = observation.before.currentCounts;
+      const countsBefore = observation.before.currentCounts;
       const after = observation.currentCounts;
       const delta = {
         programs: after.programs - countsBefore.programs,

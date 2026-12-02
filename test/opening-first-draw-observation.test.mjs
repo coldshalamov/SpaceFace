@@ -41,22 +41,26 @@ function fixture() {
     resourceIdentitySets: captureOpeningResourceIdentitySets([leaf]),
   };
   const receipt = createOpeningSubmissionReceipt(renderer, plan);
-  const census = captureOpeningAdmissionIdentity(renderer, scene, plan);
   const preSubmitValidation = validateOpeningSubmissionReceipt(receipt, renderer);
   assert.equal(preSubmitValidation.ok, true);
-  const begin = () => beginOpeningFirstDrawObservation(renderer, { plan, receipt, preSubmitValidation });
   const draw = (object = leaf) => renderer.renderBufferDirect(null, scene, object.geometry, object.material, object, null);
   const owner = Object.assign(Object.create(render), {
     renderer, scene, _openingFirstDrawDiagnosticsDeferred: true,
     state: { mode: 'flight', render: { openingSubmissionPlan: plan,
-      openingSubmissionReceipt: receipt, openingFirstDrawIdentityCensus: census } },
+      openingSubmissionReceipt: receipt } },
   });
-  return { renderer, scene, leaf, bindings, plan, receipt, census, begin, draw, owner };
+  return { renderer, scene, leaf, bindings, plan, receipt, preSubmitValidation, draw, owner };
+}
+
+function beginObservation(f, receipt = f.receipt, preSubmitValidation = f.preSubmitValidation) {
+  const observer = beginOpeningFirstDrawObservation(f.renderer, { plan: f.plan, receipt, preSubmitValidation });
+  f.owner.state.render.openingFirstDrawIdentityCensus = observer.geometryCensus;
+  return observer;
 }
 
 function finishDiagnostics(f, observation, betweenSlices = () => {}) {
   const iterator = f.owner._finishOpeningFirstDrawDiagnosticsSteps(
-    observation.before.currentCounts, f.census, f.plan, observation,
+    f.owner.state.render.openingFirstDrawIdentityCensus, f.plan, observation,
   );
   let step = iterator.next();
   betweenSlices();
@@ -64,10 +68,58 @@ function finishDiagnostics(f, observation, betweenSlices = () => {}) {
   return f.owner.state.render.openingSubmissionValidation;
 }
 
+test('refused opening submissions leave the first-draw scene census untouched', () => {
+  const f = fixture();
+  let censusVisits = 0;
+  Object.assign(f.owner, {
+    scene: {
+      get children() { censusVisits++; return []; },
+      traverse() { censusVisits++; },
+    },
+    _dynamicBuffers: { arm: () => null },
+    _selectPostRoute: () => null,
+    _openingFirstDrawDiagnosticsDeferred: false,
+    _openingAdmissionPendingCount: () => 1,
+    _renderPostRoute: () => assert.fail('pending admission must hold the draw'),
+  });
+
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    assert.equal(f.owner.drawPreparedFrame(), false);
+    assert.equal(f.owner.state.render.openingSubmissionPreSubmitValidation.refusedFrames, attempt);
+  }
+  assert.equal(censusVisits, 0);
+  assert.equal(f.owner.state.render.openingFirstDrawIdentityCensus, undefined);
+});
+
+test('geometry admitted behind the hold and geometry admitted on submission are distinct', () => {
+  const f = fixture();
+  const laterGeometry = new THREE.Mesh(new THREE.BoxGeometry(), f.leaf.material);
+  laterGeometry.name = 'uploads-on-submit';
+  f.scene.add(laterGeometry);
+  const preSubmitValidation = validateOpeningSubmissionReceipt(f.receipt, f.renderer);
+  f.leaf.geometry.addEventListener('dispose', () => {});
+  f.renderer.info.memory.geometries++;
+  const observer = beginObservation(f, f.receipt, preSubmitValidation);
+  f.draw();
+  laterGeometry.userData.duringDraw = () => {
+    laterGeometry.geometry.addEventListener('dispose', () => {});
+    f.renderer.info.memory.geometries++;
+  };
+  f.draw(laterGeometry);
+  const validation = finishDiagnostics(f, observer.finish());
+
+  assert.equal(observer.geometryCensus.objects.get(f.leaf).geometryDisposeListeners, 1);
+  assert.equal(observer.geometryCensus.objects.get(laterGeometry).geometryDisposeListeners, 0);
+  assert.equal(validation.reason, 'first-visible-geometry-delta');
+  const firstDraw = f.owner.state.render.openingFirstVisibleGpuCounts;
+  assert.deepEqual(firstDraw.delta, { programs: 0, geometries: 1 });
+  assert.deepEqual(firstDraw.lateAdmissions.lateAdmissions.map(row => row.object), ['uploads-on-submit']);
+});
+
 test('later contact VFX, cache retirement and geometry mutation cannot rewrite first-submit evidence', () => {
   const f = fixture();
   const original = f.renderer.renderBufferDirect;
-  const observer = f.begin();
+  const observer = beginObservation(f);
   f.draw();
   const observation = observer.finish();
   assert.strictEqual(f.renderer.renderBufferDirect, original);
@@ -89,7 +141,7 @@ test('later contact VFX, cache retirement and geometry mutation cannot rewrite f
 
 test('resource retirement inside first submit is not classified as an admission', () => {
   const f = fixture();
-  const observer = f.begin();
+  const observer = beginObservation(f);
   f.leaf.userData.duringDraw = () => {
     f.renderer.info.programs.pop();
     f.renderer.info.memory.geometries--;
@@ -105,7 +157,7 @@ test('resource retirement inside first submit is not classified as an admission'
 for (const sameObject of [false, true]) {
   test(`${sameObject ? 'same-object replacement' : 'unknown geometry'} submitted during first draw fails with zero net allocation growth`, () => {
     const f = fixture();
-    const observer = f.begin();
+    const observer = beginObservation(f);
     const subject = sameObject ? f.leaf
       : new THREE.Mesh(new THREE.BoxGeometry(), f.leaf.material);
     if (sameObject) subject.geometry = new THREE.SphereGeometry();
@@ -124,7 +176,7 @@ for (const sameObject of [false, true]) {
 
 test('a new program linked inside the observed draw remains an actual first-draw failure', () => {
   const f = fixture();
-  const observer = f.begin();
+  const observer = beginObservation(f);
   f.leaf.userData.duringDraw = () => {
     f.renderer.info.programs.push({ cacheKey: 'unprepared-first-draw' });
     f.bindings.get(f.leaf.material).programs.set('unprepared-first-draw', {});
@@ -139,19 +191,19 @@ test('a new program linked inside the observed draw remains an actual first-draw
 test('guard-skipped attempts are excluded and the prior wrapper is restored after an exception', () => {
   const f = fixture();
   const original = f.renderer.renderBufferDirect;
-  const observer = f.begin();
+  const observer = beginObservation(f);
   const skipped = new THREE.Mesh(new THREE.BoxGeometry(), f.leaf.material);
   skipped.userData.guardSkipped = true;
   f.scene.add(skipped);
   f.draw(skipped);
   const observation = observer.finish();
   assert.equal(observation.draws.length, 0, 'undefined return alone must never count as a submitted draw');
-  assert.equal(validateOpeningSubmissionReceipt(f.receipt, f.renderer, f.census, observation).ok, true);
+  assert.equal(validateOpeningSubmissionReceipt(f.receipt, f.renderer, observer.geometryCensus, observation).ok, true);
   assert.strictEqual(f.renderer.renderBufferDirect, original);
 
   const throwing = function () { throw new Error('existing draw wrapper failed'); };
   f.renderer.renderBufferDirect = throwing;
-  const failed = f.begin();
+  const failed = beginObservation(f);
   assert.throws(() => f.draw(), /existing draw wrapper failed/);
   assert.strictEqual(f.renderer.renderBufferDirect, throwing);
   failed.cancel();
@@ -159,7 +211,7 @@ test('guard-skipped attempts are excluded and the prior wrapper is restored afte
 
 test('a recook between deferred slices still prevents the old plan from publishing a verdict', () => {
   const f = fixture();
-  const observer = f.begin(); f.draw();
+  const observer = beginObservation(f); f.draw();
   const observation = observer.finish();
   const validation = finishDiagnostics(f, observation, () => {
     f.owner.state.render.openingSubmissionPlan = { ...f.plan };
@@ -216,7 +268,7 @@ test('a resident leaf the live camera turned toward during the opening hold is c
     { camera: liveCamera });
   assert.ok(preSubmitValidation.currentResources.geometryBufferIds.includes(beaconId),
     'the pre-submit census walks the leaves the submitting camera can see');
-  const observer = beginOpeningFirstDrawObservation(f.renderer, { plan: f.plan, receipt, preSubmitValidation });
+  const observer = beginObservation(f, receipt, preSubmitValidation);
   f.draw(beacon);
   const validation = finishDiagnostics(f, observer.finish());
   assert.deepEqual(validation.uncapturedGeometryBufferIds, []);

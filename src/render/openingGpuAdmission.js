@@ -188,7 +188,9 @@ function combineResourceIdentities(values) {
 // One synchronous submission only. Preserve any guard/instrumentation already installed and
 // restore it even when the render throws. Three returns undefined for both a successful draw
 // and a guard refusal, so only an increased renderer.info.render.calls proves submission.
-export function beginOpeningFirstDrawObservation(renderer, { plan = null, receipt = null, preSubmitValidation = null } = {}) {
+export function beginOpeningFirstDrawObservation(renderer, {
+  plan = null, receipt = null, preSubmitValidation = null, submissionScene = plan?.scene,
+} = {}) {
   const scene = plan && plan.scene;
   const before = captureOpeningSubmissionValidationState(null, renderer,
     preSubmitValidation && preSubmitValidation.currentResources);
@@ -198,6 +200,17 @@ export function beginOpeningFirstDrawObservation(renderer, { plan = null, receip
   let finished = null;
   let complete = typeof previous === 'function'
     && Number.isFinite(renderer && renderer.info && renderer.info.render && renderer.info.render.calls);
+  // Three may install this listener in projectObject(), before renderBufferDirect runs.
+  // Sample the settled scene once before submission. Program and resource IDs come from
+  // the pre-submit validation snapshot and submitted draws.
+  const geometryCensus = { objects: new Map() };
+  try {
+    submissionScene?.traverse?.((object) => {
+      if (!isDrawable(object)) return;
+      const geometry = object.geometry || null;
+      geometryCensus.objects.set(object, { geometry, geometryDisposeListeners: geometryDisposeListenerCount(geometry) });
+    });
+  } catch (_) { complete = false; }
   const wrapper = function openingFirstDrawObserver(camera, drawScene, geometry, material, object, group) {
     const callsBefore = renderer.info && renderer.info.render && renderer.info.render.calls;
     let result;
@@ -243,6 +256,7 @@ export function beginOpeningFirstDrawObservation(renderer, { plan = null, receip
   };
   return {
     before,
+    geometryCensus,
     cancel: close,
     finish() {
       if (finished) return finished;
