@@ -76,8 +76,8 @@ function named(emitted, event) {
   return emitted.filter((entry) => entry.event === event);
 }
 
-function beginSwarm(harness, seed = 7) {
-  harness.bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed });
+function beginSwarm(harness, seed = 7, ruleset = 'swarm') {
+  harness.bus.emit('run:beginRequested', { kind: 'survival', ruleset, seed });
   const walk = [['loadout', 'arena_intro'], ['arena_intro', 'wave_intro'], ['wave_intro', 'active']];
   for (const [from, to] of walk) {
     harness.bus.emit('run:transitionRequested', { expectedPhase: from, nextPhase: to, reason: 'test', tick: 0 });
@@ -204,6 +204,29 @@ test('draw rule: three distinct door-eligible cards for a fresh pilot, over many
     }
   }
 }));
+
+test('Swarm reserves the first post-round card only when a branch holds at least three points', () => {
+  const gunnerNodes = ['gunner_steady_hands', 'gunner_hollow_point', 'gunner_drum'];
+  for (const [ruleset, held, committed] of [
+    ['swarm', 1, false], ['swarm', 2, false], ['swarm', 3, true], ['scored', 1, true],
+  ]) {
+    let otherBranchSeen = false;
+    for (let seed = 1; seed <= 12; seed++) {
+      const harness = boot(seed);
+      const run = beginSwarm(harness, seed, ruleset);
+      run.pilot = { points: { gunner: held }, nodes: gunnerNodes.slice(0, held), banked: 1, offer: null };
+      harness.bus.emit('run:transitionRequested', {
+        expectedPhase: 'active', nextPhase: 'draft', reason: 'test', tick: 0,
+      });
+      const cards = harness.state.run.pilot.offer.cards;
+      assert.equal(new Set(cards).size, 3);
+      const branch = getPilotCard(cards[0]).branch;
+      if (committed) assert.equal(branch, 'gunner', `${ruleset}, seed ${seed}, ${held} points`);
+      otherBranchSeen ||= branch !== 'gunner';
+    }
+    if (!committed) assert.ok(otherBranchSeen, `Swarm explores before commitment at ${held} points`);
+  }
+});
 
 test('draw rule: the deepest branch and an untouched branch are both always on the table', () => withAllCardsLive(() => {
   const pilot = {

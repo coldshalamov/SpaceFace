@@ -915,8 +915,8 @@ export const runSession = {
   },
 
   /**
-   * The 04 §3 draw: one card from the deepest branch (commitment always pays), one from an
-   * untouched branch (a pivot is always possible), then weighted fills toward what combines.
+   * Swarm reserves the first card for the deepest branch once it holds at least three points.
+   * The remaining draw keeps the untouched-branch pivot and weighted fills from 04 §3.
    * Fewer than three come back when eligibility runs short; [] when nothing is eligible; null
    * only when the state carries no seeded rng stream (deterministic runs draw deterministically
    * or not at all).
@@ -934,7 +934,12 @@ export const runSession = {
       pickedIds.push(pool[Math.floor(rng() * pool.length)].id);
     };
     const deepest = deepestPilotBranch(pilot, door);
-    if (deepest) drawFrom(eligible.filter((card) => card.branch === deepest));
+    const swarm = isSwarmRuleset(run.ruleset);
+    if (deepest && (!swarm || pilot.points[deepest] > 2)) {
+      drawFrom(eligible.filter((card) => card.branch === deepest));
+    } else if (swarm) {
+      drawFrom(eligible);
+    }
     const untouched = new Set(untouchedPilotBranches(pilot, door));
     drawFrom(eligible.filter((card) => card.branch && untouched.has(card.branch)
       && !pickedIds.includes(card.id)));
