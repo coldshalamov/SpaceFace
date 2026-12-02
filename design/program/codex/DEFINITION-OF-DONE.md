@@ -34,6 +34,7 @@ A plan is done when **all** of these hold on the ordinary player route, not only
 - [ ] `npm run check:sim`: unchanged, or re-recorded with the reason in the same commit.
 - [ ] `check:src-syntax`, `check:src-imports`, and the clean-build check (CX-104) pass.
 - [ ] The CX-006 gate passes.
+- [ ] For changes to `src/`, `styles/`, `index.html` or `electron/`, `npm run check:play-route` passes through both title doors.
 - [ ] The feature's focused tests pass, and they test the rule, not the implementation's wording.
 - [ ] No new per-frame allocation in render or HUD paths. No second system for an existing idea (CX-081).
 - [ ] Saves still load: there is a migration test if the saved shape changed.

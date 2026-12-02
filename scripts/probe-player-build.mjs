@@ -1,9 +1,8 @@
 // scripts/probe-player-build.mjs — smoke for the LEAN PLAYER BUNDLE (build/web).
 //
-// Boots the bundled game headless in Chromium against server.js with
-// SPACEFACE_WEB_ROOT=build/web (the exact player server route) and walks the two
-// player doors with DOM only — the player bundle ships no window.SF and no probe
-// hooks, so nothing here may touch them (that's part of the assertion):
+// Boots the selected root in headless Chromium or in the desktop Electron shell
+// with a disposable profile. The default lean release smoke also checks Again.
+// Source roots additionally verify the player, world and simulation clock.
 //
 //   title → SWARM round 1 flight (screenshot, thrust motion, Esc pause)
 //   title → Adventure New Game flight (screenshot, thrust motion, Esc pause)
@@ -11,32 +10,60 @@
 //   __SF_POSE_AGE__ all absent
 //
 //   node scripts/probe-player-build.mjs
-//   Screenshots land in .devshots/player-build/.
+//   npm run check:play-route -- --root=build/show-873a4e4 --port=41810 --label=show
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { mkdirSync, appendFileSync } from 'node:fs';
+import { mkdirSync, appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { assertIsolatedElectronRootUrl, createIsolatedElectronLaunch } from './lib/electronTestIsolation.mjs';
+import { loadPlaywright } from './lib/load-playwright.mjs';
+import { inheritedOwnerHoldsLock } from './lib/gameLockOwnership.mjs';
+import { installCspSafePlaywrightPolling, withPlaywrightDeadline } from './lib/playwrightCspPolling.mjs';
+import { isolatedEvidencePlayerWebRootEnv } from './lib/playerWebRoot.mjs';
+import { pressNewGame, pressTitleAction } from './lib/titleRoute.mjs';
+import { inspectPlayRouteFrames } from './lib/playRouteFrame.mjs';
+
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const { values } = parseArgs({ options: {
+  root: { type: 'string' },
+  port: { type: 'string' },
+  label: { type: 'string' },
+  'route-only': { type: 'boolean' },
+  electron: { type: 'boolean' },
+  help: { type: 'boolean' },
+} });
+if (values.help) {
+  console.log('Usage: node scripts/probe-player-build.mjs [--root=build/web] [--port=8377] [--label=run] [--route-only] [--electron]');
+  console.log('  --electron opens the desktop shell with a disposable, inactive profile.');
+  console.log('  Windows Electron uses software WebGL unless SPACEFACE_EVIDENCE_HARDWARE_GPU=1.');
+  process.exit(0);
+}
+const routeOnly = values['route-only'] === true;
+const useElectron = values.electron === true;
+const runtime = useElectron ? 'electron' : 'chromium';
+const webRoot = path.resolve(ROOT, values.root ?? (routeOnly ? '.' : 'build/web'));
+const sourceRoot = existsSync(path.join(webRoot, 'src', 'main.js'));
+const rootLabel = path.basename(webRoot).replace(/[^\w-]/g, '-') || 'root';
+const label = values.label ?? (useElectron ? `${rootLabel}-electron` : rootLabel);
+if (!/^[\w-]+$/.test(label)) throw new Error('Use letters, digits, underscores or hyphens for --label');
+const requestedPort = values.port === undefined ? null : Number(values.port);
+if (requestedPort !== null && (!Number.isInteger(requestedPort) || requestedPort < 1024 || requestedPort > 65535)) {
+  throw new Error('--port must be an integer from 1024 to 65535');
+}
+const OUT = routeOnly || useElectron || values.root || values.label
+  ? path.join(ROOT, '.devshots', 'play-route', label)
+  : path.join(ROOT, '.devshots', 'player-build');
+mkdirSync(OUT, { recursive: true });
 
 // Trace goes to a file as well as stdout: a saturated machine + lock queue can swallow
 // stdout capture, and an empty log is worse than no log.
-const TRACE_PATH = path.join(fileURLToPath(new URL('../', import.meta.url)), '.devshots', 'player-build', 'smoke-trace.log');
-try { appendFileSync(TRACE_PATH, `\n=== probe-player-build ${new Date().toISOString()} ===\n`); } catch {}
+const TRACE_PATH = path.join(OUT, 'smoke-trace.log');
 function trace(message) {
   console.log(message);
-  try { appendFileSync(TRACE_PATH, `${message}\n`); } catch {}
+  try { appendFileSync(TRACE_PATH, `${new Date().toISOString()} ${message}\n`, { flush: true }); } catch {}
 }
-process.on('unhandledRejection', (err) => {
-  trace(`UNHANDLED REJECTION: ${String(err && err.stack || err)}`);
-  process.exit(1);
-});
-process.on('uncaughtException', (err) => {
-  trace(`UNCAUGHT EXCEPTION: ${String(err && err.stack || err)}`);
-  process.exit(1);
-});
-import { loadPlaywright } from './lib/load-playwright.mjs';
-import { inheritedOwnerHoldsLock } from './lib/gameLockOwnership.mjs';
-import { pressNewGame } from './lib/titleRoute.mjs';
 
 if (!inheritedOwnerHoldsLock()) {
   const lockScript = fileURLToPath(new URL('./fleet/game-lock.mjs', import.meta.url));
@@ -52,10 +79,13 @@ if (!inheritedOwnerHoldsLock()) {
   process.exit(code ?? 1);
 }
 
-const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const OUT = path.join(ROOT, '.devshots', 'player-build');
-mkdirSync(OUT, { recursive: true });
-const T = (ms) => ms;
+trace(`\n=== probe-player-build ${new Date().toISOString()} ===`);
+const startedAt = performance.now();
+const T = (ms) => {
+  const left = Math.floor((routeOnly ? 295000 : 600000) - (performance.now() - startedAt));
+  if (left <= 0) throw new Error('Play route exceeded its time budget');
+  return Math.min(ms, left);
+};
 const results = [];
 function record(name, pass, detail) {
   results.push({ name, pass, detail });
@@ -92,49 +122,194 @@ async function findFreePort(start) {
   throw new Error('no free port');
 }
 
-const port = await findFreePort(8377);
-const url = `http://127.0.0.1:${port}/`;
-trace(`player bundle server -> ${url} (root build/web)`);
-const server = spawn(process.execPath, ['server.js', String(port)], {
-  cwd: ROOT,
-  env: {
-    ...process.env,
-    SPACEFACE_WEB_ROOT: 'build/web',
-    NODE_ENV: 'production',
-    SPACEFACE_PLAYER_STORE_DIR: '',
-  },
-  stdio: ['ignore', 'ignore', 'pipe'],
-  windowsHide: true,
-});
+let server;
+let browser;
+let electronApp;
+let electronLaunch;
+let page;
+let desktopGraphics = null;
+let stage = 'launch';
 let serverLog = '';
-server.stderr.on('data', (chunk) => { serverLog += String(chunk); if (serverLog.length > 4000) serverLog = serverLog.slice(-4000); });
-for (let i = 0; i < 40; i++) {
-  if (server.exitCode != null) throw new Error(`player server exited early\n${serverLog}`);
-  try { if ((await fetch(url)).ok) break; } catch (_) {}
-  await new Promise((r) => setTimeout(r, 250));
-}
-if (server.exitCode != null) throw new Error(`player server never came up\n${serverLog}`);
-
-const pw = await loadPlaywright();
-const browser = await pw.chromium.launch({ headless: true });
-const page = await browser.newPage({ viewport: { width: 1536, height: 864 } });
+let failureState = null;
+const frames = [];
 const consoleErrors = [];
 const pageErrors = [];
 const failedRequests = [];
-page.on('console', (msg) => {
-  if (msg.type() === 'error') {
-    const loc = msg.location();
-    consoleErrors.push(`${msg.text()} @${loc.url}:${loc.lineNumber}:${loc.columnNumber}`);
+const httpErrors = [];
+
+async function capture(name, canvasOnly = false) {
+  const options = { path: path.join(OUT, name), timeout: T(12000) };
+  // The game canvas fills the viewport. Page capture avoids Playwright's element-stability
+  // wait, which can time out while the live canvas is already visibly drawing.
+  if (canvasOnly) options.style = '#hud { opacity: 0 !important; }';
+  const output = await page.screenshot(options);
+  frames.push(name);
+  return output;
+}
+
+function readFlightState() {
+  const meter = document.querySelector('#hud [role="meter"][aria-label="Speed"]');
+  const reading = meter?.getAttribute('aria-valuenow');
+  const speed = reading == null ? null : Number(reading);
+  const state = window.SF?.state;
+  const player = state?.entities?.get(state.playerId);
+  let bodies = 0;
+  for (const entity of state?.entities?.values() ?? []) {
+    if (entity !== player && entity.alive
+      && (entity.type === 'ship' || entity.type === 'asteroid' || entity.type === 'station')) bodies++;
   }
-});
-page.on('pageerror', (err) => pageErrors.push(String(err && err.message || err)));
-page.on('requestfailed', (req) => failedRequests.push(`${req.url()} ${(req.failure() || {}).errorText || ''}`));
+  return { speed, time: state?.simTime ?? null, bodies,
+    player: player?.alive && player.hullMax > 0 && Number.isFinite(player.pos?.x) && Number.isFinite(player.pos?.z)
+      ? { x: player.pos.x, z: player.pos.z, speed: Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0) } : null };
+}
+
+async function checkFlight(door, beforeFrame, afterFrame) {
+  const waitingSince = performance.now();
+  await page.waitForFunction(waitForFlightDom, null, { timeout: T(180000) });
+  trace(`${door} flight veil lifted after ${Math.round(performance.now() - waitingSince)} ms`);
+  const start = await page.evaluate(readFlightState);
+  const wait = routeOnly ? 20000 : 3000;
+  if (T(wait) < wait) throw new Error('Insufficient time left for the flight observation');
+  await page.waitForTimeout(wait);
+  const before = await page.evaluate(readFlightState);
+  const first = await capture(beforeFrame, true);
+  await page.mouse.move(520, 290);
+  await page.keyboard.down('KeyW');
+  let after;
+  let second;
+  try {
+    await page.waitForTimeout(T(1600));
+    after = await page.evaluate(readFlightState);
+    second = await capture(afterFrame, true);
+  } finally {
+    await page.keyboard.up('KeyW').catch(() => {});
+  }
+  const image = inspectPlayRouteFrames(first, second);
+  record(`${door}_FLIGHT`, image.nonblank && image.moving,
+    `${image.texturedBefore}/${image.texturedAfter} textured tiles, ${(image.changedFraction * 100).toFixed(1)}% canvas change`);
+  if (sourceRoot) {
+    const move = before.player && after.player
+      ? Math.hypot(after.player.x - before.player.x, after.player.z - before.player.z) : null;
+    const simSeconds = start.time !== null && before.time !== null ? before.time - start.time : null;
+    record(`${door}_WORLD`, Boolean(before.player) && before.bodies > 0,
+      `player=${Boolean(before.player)}, bodies=${before.bodies}`);
+    record(`${door}_SIM`, simSeconds !== null && simSeconds >= (routeOnly ? 15 : 1),
+      `advanced ${simSeconds?.toFixed(2) ?? 'unknown'} sim seconds in ${wait / 1000} wall seconds`);
+    record(`${door}_THRUST`, move !== null && move > 1 && after.player.speed > before.player.speed + 0.5,
+      `moved ${move?.toFixed(2) ?? 'unknown'}, speed ${before.player?.speed.toFixed(1)} → ${after.player?.speed.toFixed(1)}`);
+  } else {
+    record(`${door}_THRUST`, Number.isFinite(before.speed) && Number.isFinite(after.speed) && after.speed > before.speed,
+      `visible Speed gauge ${before.speed} → ${after.speed}`);
+  }
+  await page.keyboard.press('Escape');
+  await page.locator('[data-screen="pause"]').first().waitFor({ state: 'visible', timeout: T(15000) });
+  record(`${door}_CONTROL`, true, 'Esc pause opened in flight');
+}
+
+async function retireSwarm() {
+  await page.getByRole('button', { name: 'End run', exact: true }).click({ timeout: T(15000) });
+  await page.getByRole('button', { name: 'Retire run', exact: true }).click({ timeout: T(15000) });
+  await page.locator('button[data-action="again"]:visible').first().waitFor({ timeout: T(90000) });
+}
+
+async function startBrowserServer() {
+  const port = requestedPort ?? await findFreePort(8377);
+  const url = `http://127.0.0.1:${port}/`;
+  trace(`player server -> ${url} (root ${path.relative(ROOT, webRoot) || '.'})`);
+  server = spawn(process.execPath, ['server.js', String(port)], {
+    cwd: ROOT,
+    env: { ...process.env, NODE_ENV: 'production', SPACEFACE_WEB_ROOT: webRoot,
+      SPACEFACE_PLAYER_STORE_DIR: '', SPACEFACE_USER_CONTENT_DIR: '' },
+    stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+  });
+  server.stderr.on('data', chunk => { serverLog = (serverLog + chunk).slice(-4000); });
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Player server did not report ready')), T(10000));
+    const stop = (error) => { clearTimeout(timer); error ? reject(error) : resolve(); };
+    server.once('error', stop);
+    server.once('exit', code => stop(new Error(`Player server exited with code ${code}`)));
+    let output = '';
+    server.stdout.on('data', chunk => {
+      output = (output + chunk).slice(-2000);
+      if (output.includes(url)) stop();
+    });
+  });
+  return url;
+}
 
 try {
-  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: T(60000) });
-  await page.locator('[data-screen="mainMenu"]').first().waitFor({ state: 'visible', timeout: T(90000) });
-  record('TITLE', true, 'main menu visible from the player bundle');
-  await page.screenshot({ path: path.join(OUT, '01-title.png') });
+  if (!existsSync(path.join(webRoot, 'index.html'))) throw new Error(`Missing index.html under ${webRoot}`);
+  const pw = await loadPlaywright({ disposableScratch: true });
+  const viewport = routeOnly ? { width: 1024, height: 576 } : { width: 1536, height: 864 };
+  let url;
+  if (useElectron) {
+    if (!pw._electron) throw new Error('This Playwright installation cannot drive Electron');
+    electronLaunch = createIsolatedElectronLaunch({
+      root: ROOT,
+      taskId: `play-route-${label}`,
+      port: requestedPort ?? 0,
+      timeout: T(60000),
+      baseEnv: {
+        ...process.env,
+        ...isolatedEvidencePlayerWebRootEnv(webRoot),
+        NODE_ENV: 'production',
+        SPACEFACE_BASELINE_SOURCE_MANIFEST: '',
+        SPACEFACE_EVIDENCE_PLAYER_STORE: '',
+        SPACEFACE_EVIDENCE_HIDE_WINDOW: '',
+        SPACEFACE_EVIDENCE_SHOW_INACTIVE: '1',
+        SPACEFACE_EVIDENCE_ALLOW_BACKGROUND_EXECUTION: '1',
+        SPACEFACE_EVIDENCE_CONTENT_SIZE: `${viewport.width}x${viewport.height}`,
+        SPACEFACE_LAUNCH_RECEIPT: '',
+        SPACEFACE_USER_CONTENT_DIR: '',
+      },
+    });
+    trace(`desktop shell -> ${path.relative(ROOT, webRoot) || '.'} (disposable profile)`);
+    electronApp = await pw._electron.launch(electronLaunch.options);
+    electronApp.process().stderr?.on('data', chunk => { serverLog = (serverLog + chunk).slice(-4000); });
+    page = await electronApp.firstWindow({ timeout: T(60000) });
+    installCspSafePlaywrightPolling(page);
+  } else {
+    stage = 'server';
+    url = await startBrowserServer();
+    browser = await pw.chromium.launch({ headless: true, timeout: T(30000) });
+    page = await browser.newPage({ viewport });
+  }
+
+  stage = 'title';
+  page.on('console', msg => {
+    if (msg.type() === 'error') consoleErrors.push(`${msg.text()} @${msg.location().url}`);
+  });
+  page.on('pageerror', error => pageErrors.push(String(error.message || error)));
+  page.on('requestfailed', req => failedRequests.push(`${req.url()} ${req.failure()?.errorText ?? ''}`));
+  page.on('response', response => {
+    if (response.status() >= 400) httpErrors.push(`${response.status()} ${response.url()}`);
+  });
+  const title = page.locator('[data-screen="mainMenu"]:visible').first();
+  if (useElectron) {
+    // Use Electron's own initial navigation, including its CSP and app bootstrap.
+    await page.waitForURL(candidate => candidate.hostname === '127.0.0.1',
+      { waitUntil: 'domcontentloaded', timeout: T(60000) });
+    url = assertIsolatedElectronRootUrl(page.url());
+    if (requestedPort !== null && Number(new URL(url).port) !== requestedPort) {
+      throw new Error(`Desktop shell opened an unexpected port at ${url}`);
+    }
+    desktopGraphics = await withPlaywrightDeadline(T(10000), () => new Error('Desktop graphics mode was not reported'),
+      () => electronApp.evaluate(({ app }) => ({
+        angle: app.commandLine.getSwitchValue('use-angle') || null,
+        hardwareAcceleration: app.isHardwareAccelerationEnabled(),
+      })));
+    if (process.platform === 'win32' && process.env.SPACEFACE_EVIDENCE_HARDWARE_GPU !== '1'
+      && (desktopGraphics.angle !== 'swiftshader-webgl' || desktopGraphics.hardwareAcceleration !== false)) {
+      throw new Error(`Desktop shell did not select software graphics: ${JSON.stringify(desktopGraphics)}`);
+    }
+    trace(`desktop graphics ${JSON.stringify(desktopGraphics)}`);
+    trace(`desktop shell ready at ${url}`);
+  } else {
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: T(60000) });
+  }
+  await title.waitFor({ timeout: T(90000) });
+  record('TITLE', true, 'main menu visible');
+  await capture('01-title.png');
 
   const hooks = await page.evaluate(() => ({
     SF: typeof window.SF,
@@ -142,62 +317,72 @@ try {
     FRAME_TRUTH: typeof window.__SF_FRAME_TRUTH__,
     POSE_AGE: typeof window.__SF_POSE_AGE__,
   }));
-  record('NO_DEV_HOOKS', hooks.SF === 'undefined' && hooks.WITNESS === 'undefined'
-    && hooks.FRAME_TRUTH === 'undefined' && hooks.POSE_AGE === 'undefined',
-    `window.SF=${hooks.SF} witness=${hooks.WITNESS} frameTruth=${hooks.FRAME_TRUTH} poseAge=${hooks.POSE_AGE}`);
+  if (sourceRoot) record('SOURCE_OBSERVER', hooks.SF === 'object', `window.SF=${hooks.SF}`);
+  else record('NO_DEV_HOOKS', Object.values(hooks).every(value => value === 'undefined'), JSON.stringify(hooks));
 
   // --- Swarm door ---
-  await page.locator('#screens button[data-action="swarm"]:visible').click({ timeout: T(30000) });
+  stage = 'Swarm launch';
+  await pressTitleAction(page, 'swarm', { timeout: T(30000) });
   await page.getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout: T(30000) });
-  await page.waitForFunction(waitForFlightDom, null, { timeout: T(180000) });
-  await page.waitForTimeout(3000);
-  const swarmShotA = await page.screenshot({ path: path.join(OUT, '02-swarm-flight-a.png') });
-  await page.keyboard.down('w');
-  await page.waitForTimeout(1500);
-  const swarmShotB = await page.screenshot({ path: path.join(OUT, '03-swarm-flight-b.png') });
-  await page.keyboard.up('w');
-  const swarmMotion = !swarmShotA.equals(swarmShotB);
-  record('SWARM_FLIGHT', true, `flight canvas live, thrust motion pixel-diff=${swarmMotion}`);
-  if (!swarmMotion) record('SWARM_MOTION', false, 'ship did not move under thrust');
-  await page.keyboard.press('Escape');
-  await page.locator('[data-screen="pause"]').first().waitFor({ state: 'visible', timeout: T(15000) });
-  record('SWARM_CONTROL', true, 'Esc pause opened in flight');
-  await page.screenshot({ path: path.join(OUT, '04-swarm-pause.png') });
+  trace('Swarm setup submitted');
+  await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png');
+  await capture('04-swarm-pause.png');
 
   // --- Run over -> Again, the replay door a real player uses after a run ends ---
-  await page.getByRole('button', { name: 'End run', exact: true }).click({ timeout: T(15000) });
-  await page.getByRole('button', { name: 'Retire run', exact: true }).click({ timeout: T(15000) });
-  await page.locator('button[data-action="again"]').first().waitFor({ state: 'visible', timeout: T(120000) });
+  stage = 'Swarm retire';
+  await retireSwarm();
   record('SWARM_RUN_OVER', true, 'retiring the run reaches the Run over plate with Again');
-  await page.screenshot({ path: path.join(OUT, '04b-swarm-run-over.png') });
-  await page.locator('button[data-action="again"]').first().click({ timeout: T(15000) });
-  await page.waitForFunction(waitForFlightDom, null, { timeout: T(180000) });
-  record('SWARM_AGAIN_FLIGHT', true, 'Again launched the next round into live flight');
+  await capture('04b-swarm-run-over.png');
+  if (!routeOnly) {
+    stage = 'Swarm Again';
+    await page.locator('button[data-action="again"]:visible').first().click({ timeout: T(15000) });
+    await checkFlight('SWARM_AGAIN', '04c-again-flight-a.png', '04d-again-flight-b.png');
+  }
 
-  // --- Adventure door (fresh boot) ---
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.locator('[data-screen="mainMenu"]').first().waitFor({ state: 'visible', timeout: T(90000) });
-  await pressNewGame(page);
+  // The short gate exercises a return to the menu. The release smoke keeps its cold Adventure boot.
+  stage = 'Adventure launch';
+  if (routeOnly) {
+    await page.locator('.sf-runover button[data-action="menu"]:visible').first().click({ timeout: T(15000) });
+  } else {
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: T(60000) });
+  }
+  await title.waitFor({ timeout: T(30000) });
+  await pressNewGame(page, { timeout: T(30000) });
   await page.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: T(30000) });
-  await page.waitForFunction(waitForFlightDom, null, { timeout: T(180000) });
-  await page.waitForTimeout(3000);
-  const advShotA = await page.screenshot({ path: path.join(OUT, '05-adventure-flight-a.png') });
-  await page.keyboard.down('w');
-  await page.waitForTimeout(1500);
-  const advShotB = await page.screenshot({ path: path.join(OUT, '06-adventure-flight-b.png') });
-  await page.keyboard.up('w');
-  const advMotion = !advShotA.equals(advShotB);
-  record('ADVENTURE_FLIGHT', true, `flight canvas live, thrust motion pixel-diff=${advMotion}`);
-  if (!advMotion) record('ADVENTURE_MOTION', false, 'ship did not move under thrust');
-  await page.keyboard.press('Escape');
-  await page.locator('[data-screen="pause"]').first().waitFor({ state: 'visible', timeout: T(15000) });
-  record('ADVENTURE_CONTROL', true, 'Esc pause opened in flight');
-  await page.screenshot({ path: path.join(OUT, '07-adventure-pause.png') });
+  trace('Adventure setup submitted');
+  await checkFlight('ADVENTURE', '05-adventure-flight-a.png', '06-adventure-flight-b.png');
+  await capture('07-adventure-pause.png');
 } catch (error) {
-  record('PROBE_CRASH', false, String(error && error.message || error));
+  record('PROBE_CRASH', false, `${stage}: ${String(error.message || error)}`);
+  if (page && !page.isClosed()) {
+    // Locator evaluation has a timeout even if the renderer has stopped processing input.
+    failureState = await page.locator('body').evaluate(body => {
+      const overlay = body.querySelector('#boot-overlay');
+      const render = window.SF?.state?.render;
+      return {
+        overlayHidden: overlay?.classList.contains('hidden'),
+        loadingStage: overlay?.dataset.loadingStage,
+        loading: overlay?.innerText?.replace(/\s+/g, ' ').trim().slice(0, 300),
+        screen: [...body.querySelectorAll('#screens [data-screen]')].find(el => el.getClientRects().length)?.dataset.screen,
+        firstPlayableFrameAt: render?.firstPlayableFrameAt,
+        veilLiftReason: render?.veilLiftReason,
+        openingAdmission: render?.openingSubmissionPreSubmitValidation?.reason,
+      };
+    }, undefined, { timeout: 2500 }).catch(() => null);
+    await capture('failure.png').catch(() => {});
+  }
 } finally {
-  await browser.close().catch(() => {});
-  server.kill();
+  server?.kill();
+  await browser?.close().catch(() => {});
+  if (electronApp) {
+    try {
+      await withPlaywrightDeadline(12000, () => new Error('Desktop shell did not close in time'),
+        () => electronApp.close());
+      electronLaunch.cleanup({ runtimeClosed: true });
+    } catch (error) {
+      record('ELECTRON_CLEANUP', false, String(error.message || error));
+    }
+  }
 }
 
 // A request cancelled by the smoke's own reload/navigation (the parse-time boot movie) is not a
@@ -213,6 +398,9 @@ record('NO_CONSOLE_ERRORS', consoleErrors.length === 0 && pageErrors.length === 
   + (realRequestFailures.length ? ` req-first: ${realRequestFailures[0]}` : ''));
 
 const failed = results.filter((r) => !r.pass);
-for (const r of results) trace(`${r.pass ? 'ok  ' : 'FAIL'} ${r.name}`);
+writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({
+  ok: failed.length === 0, runtime, desktopGraphics, webRoot, sourceRoot, frames, results, failureState,
+  consoleErrors, pageErrors, failedRequests, httpErrors, serverLog,
+}, null, 2) + '\n');
 trace(failed.length ? `${failed.length} failure(s). Server log tail:\n${serverLog.slice(-2000)}` : 'all player-bundle checks passed');
 process.exit(failed.length ? 1 : 0);

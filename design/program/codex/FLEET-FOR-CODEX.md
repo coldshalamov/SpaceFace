@@ -23,7 +23,8 @@ seat; sign-ins are the owner's.
 - **One run:** `node scripts/fleet/run.mjs <PACKET-ID> <seat> --timeout-min=<n>` reads
   `design/program/fleet/packets/<PACKET-ID>.md`, builds the prompt, runs the seat, and writes
   `.devshots/fleet/runs/<PACKET-ID>.<seat>.<time>/` (`run.log`, `EXIT.json`, `RECEIPT.md`, `CHANGED.txt`).
-  - Exit 4 means the fleet's cap is full (`.devshots/fleet/max-active.txt`): retry after 2 min.
+  - Exit 4 means the fleet is at capacity or Windows has too little free RAM or commit headroom for another start.
+    The log gives the reason. Retry after 2 min.
   - Active runs are `.devshots/fleet/active/<PACKET>.<seat>.json`, holding the runner's pid.
 - **Seat queues:** `node scripts/fleet/seat-queue.mjs <seat>` runs `.devshots/fleet/queues/<seat>.txt` lines
   (`PACKET-ID timeout`) one at a time, rewriting them `done:` or `failed:`. Create `<seat>.stop` to stop it.
@@ -33,6 +34,8 @@ seat; sign-ins are the owner's.
 - **The game lock:** `node scripts/fleet/game-lock.mjs run -- <command>` lets ONE game boot at a time (a FIFO queue
   with heartbeats). `SF_LOCK_URGENT=1` jumps the queue; use it only for your own verification. The UI bench
   (`scripts/ui-bench.mjs`) never needs the lock.
+- **Windows Electron checks** use software WebGL in an isolated profile. On a suitable host, opt into hardware
+  with `SPACEFACE_EVIDENCE_HARDWARE_GPU=1` for desktop frame-time and latency acceptance.
 - **Memory:**
   - the pagefile is system-managed and grows on demand;
   - the lock's guard aborts a capture under 512 MiB of commit headroom or 1 GiB of available RAM;
@@ -60,7 +63,8 @@ Seat: <seat>. <why it matters; the owner's words if any>
 
 ## Reviewing their work (what the lead did; do the same)
 1. **Read the receipt, then the diff,** not the summary. Check claims against the code.
-2. **Run the gate yourself:** `npm run check:sim` (the sha256), the focused tests the receipt names,
+2. **Run the gate yourself:** `npm run check:play-route` for changes to `src/`, `styles/`, `index.html` or `electron/`,
+   `npm run check:sim` (the sha256), the focused tests the receipt names,
    `check:src-syntax` and `check:src-imports`, and the clean-build check (CX-104). A lane once committed a file that
    imported a function from its own uncommitted edits. The tree built, but a clean checkout did not.
 3. **Look at the frames yourself** for anything visible (you have vision). Lanes without vision report "frames
