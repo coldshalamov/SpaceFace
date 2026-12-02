@@ -78,6 +78,7 @@ its build-map chunk.
 | 3 | [CX-144](design/program/codex/CX-144-level-up-cards-decided.md) | C/I | # CX-144: Level-up cards, decided. What a card shows, how three are chosen, and how the six seconds feel (implements CX-022/023) |
 | 3 | [CX-145](design/program/codex/CX-145-death-time-and-saves-decided.md) | E/F | # CX-145: Death, time and saves in Adventure, decided. The rules Codex must not invent (affects CX-034, CX-037, CX-041, CX-073, CX-099) |
 | 3 | [CX-147](design/program/codex/CX-147-door-pause-settings-decided.md) | I | # CX-147: The Swarm door, the pause menu and Settings, decided. Content and order (a content contract; the layout stays as today) |
+| 3 | [CX-153](design/program/codex/CX-153-flight-feel-decided.md) | B | # CX-153: Flight feel, decided. Time to speed, turn, stop and boost per hull class, and what the assist does (guards CX-005/047) |
 | 4 | [CX-016](design/program/codex/CX-016-towable-hazards-totems.md) | B | # CX-016: Towable hazards. Latch an Arc Coil, a gravity totem or a brazier and drag it into the fight |
 | 4 | [CX-017](design/program/codex/CX-017-statuses-as-physics.md) | B | # CX-017: Statuses that matter. Fire spreads, cryo slows mass, shock arcs, and each meets the room |
 | 4 | [CX-022](design/program/codex/CX-022-destination-builds-in-one-run.md) | C/F | # CX-022: Every destination build is reachable in one Swarm run, and feels like its sentence |
