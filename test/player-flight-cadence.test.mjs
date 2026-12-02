@@ -93,3 +93,40 @@ test('the page deadline removes the recorder even when the closing evaluation ne
   assert.equal(window.__SF_WORLD_DRAW_WITNESS__, undefined);
   assert.equal(observePlayerFlightCadence().status, 'captured');
 });
+
+test('the native Swarm window retains all 7,200 accepted pictures over 120 seconds', (t) => {
+  const f = stubPage(t);
+  f.state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 1, retireToken: 4 };
+  const durationMs = 120_000;
+  assert.equal(observePlayerFlightCadence({ durationMs }).status, 'armed');
+  const witness = window.__SF_WORLD_DRAW_WITNESS__;
+  for (let frame = 1; frame <= 7200; frame++) {
+    f.at(1000 + frame * 1000 / 60);
+    if (frame === 6001) f.state.run = { ...f.state.run, wave: 2 };
+    witness(f.render);
+  }
+  const receipt = observePlayerFlightCadence();
+  assert.equal(receipt.status, 'captured');
+  assert.equal(receipt.requestedMs, durationMs);
+  assert.equal(receipt.measuredMs, durationMs);
+  assert.equal(receipt.overflow, false);
+  assert.equal(receipt.submits, 7200);
+  assert.equal(receipt.intervalMs.count, 7199);
+  assert.deepEqual([receipt.startRound, receipt.endRound], [1, 2]);
+});
+
+test('the native Swarm window records a pause even if the same run resumes', (t) => {
+  const f = stubPage(t);
+  f.state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 1, retireToken: 4 };
+  f.state.timeScale = 1;
+  assert.equal(observePlayerFlightCadence({ durationMs: 120_000 }).status, 'armed');
+  const witness = window.__SF_WORLD_DRAW_WITNESS__;
+  f.at(1020); witness(f.render);
+  f.at(1040); f.state.timeScale = 0; witness(f.render);
+  f.at(1060); f.state.timeScale = 1; witness(f.render);
+  f.at(121000);
+  const receipt = observePlayerFlightCadence();
+  assert.equal(receipt.sameFlight, true);
+  assert.equal(receipt.status, 'incomplete');
+  assert.equal(receipt.interruption, 'simulation-paused');
+});

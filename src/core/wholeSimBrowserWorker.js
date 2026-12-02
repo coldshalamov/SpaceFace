@@ -903,6 +903,7 @@ const LOCAL_MERGED_PACK_MAX_RECORDS = 32768;
 const LOCAL_MERGED_PACK_MAX_SEGMENTS = 64;
 const localClock = {
   enabled: false,
+  extendedFlightTiming: false,
   active: false,
   generation: 0,
   lifecycleGeneration: 0,
@@ -2671,6 +2672,7 @@ async function dispatchDirective(msg) {
       if (combatDrawTransport) result.combatDrawPackets = COMBAT_DRAW_PACKET_SCHEMA;
       if (bootRehearsal) result.bootRehearsal = bootRehearsal;
       localClock.enabled = msg.clockMode === 'worker-local';
+      localClock.extendedFlightTiming = msg.extendedFlightTiming === true;
       localClock.legacy = msg.legacyStopAndWait === true;
       localClock.directiveMarks = msg.directiveMarks === true;
       poseWriter = localClock.enabled && !localClock.legacy
@@ -2870,8 +2872,9 @@ self.onmessage = (event) => {
   if (msg.kind === 'laneFlightTiming') {
     const fromMs = msg.fromEpochMs - performance.timeOrigin;
     const toMs = msg.toEpochMs - performance.timeOrigin;
+    const budgetMs = localClock.extendedFlightTiming ? 120_000 : 60_000;
     const valid = Number.isFinite(fromMs) && Number.isFinite(toMs) && fromMs >= 0
-      && fromMs < toMs && toMs - fromMs <= 60_000 && toMs <= localNowMs() + 1_000;
+      && fromMs < toMs && toMs - fromMs <= budgetMs && toMs <= localNowMs() + 1_000;
     self.postMessage({ kind: 'laneFlightTiming', seq: msg.seq, timing: valid ? flightStepDiagnostics({ fromMs, toMs }) : null });
     return;
   }

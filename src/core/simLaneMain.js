@@ -426,9 +426,12 @@ export function resolveSimLaneFlags(search) {
     try { legacyRequested = sessionStorage.getItem('sf.laneLegacy'); } catch (_) { /* storage gated */ }
   }
   const legacy = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && (legacyRequested === '1' || legacyRequested === 'true');
+  const extendedFlightTiming = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)
+    && params?.get('flightCadence') === '120';
   return {
     lane, sab, domainProfile, domainProfileRequested: requestedDomainProfile || null,
     simStall, legacy, warnings,
+    ...(extendedFlightTiming ? { extendedFlightTiming: true } : {}),
   };
 }
 
@@ -4914,6 +4917,7 @@ export function createSimLaneRuntime({
     combatDrawTransport: !laneLegacy && workerClockMode === 'worker-local'
       ? (poseShared && resolved.sab !== false ? 'shared' : 'transfer') : null,
     ...(poseChannel ? { posePort: poseChannel.port2 } : {}),
+    ...(resolved.extendedFlightTiming === true ? { extendedFlightTiming: true } : {}),
     legacyStopAndWait: laneLegacy,
     directiveMarks: (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && (() => { try { return typeof sessionStorage !== 'undefined' && sessionStorage.getItem('sf.directiveMarks') === '1'; } catch (_) { return false; } })(),
     // E2 profiler: `?simProfile=1` asks the worker realm to measure per-system step time and

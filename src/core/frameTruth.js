@@ -350,6 +350,11 @@ export function ensureFrameTruth(state) {
   if (state && state.frameTruth && state.frameTruth.__frameTruthV1) return state.frameTruth;
   if (!(typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) return createInertFrameTruth();
   if (!state || typeof state !== 'object') throw new TypeError('ensureFrameTruth requires state');
+  // The native two-minute capture needs the whole window at 60 Hz, plus headroom
+  // for boot samples and the delay between the last submission and collection.
+  const longFlightCadence = new URLSearchParams(globalThis.location?.search).get('flightCadence') === '120';
+  const frameLimit = longFlightCadence ? 8192 : RING_FRAMES;
+  const replyLimit = longFlightCadence ? 8192 : RING_REPLIES;
 
   const recorder = {
     __frameTruthV1: true,
@@ -358,9 +363,9 @@ export function ensureFrameTruth(state) {
     // The old trace only carried a performance.now() stamp (which reads as 1970 when
     // interpreted as an epoch).
     startedAtEpochMs: Date.now(),
-    frames: makeRing(RING_FRAMES, FRAME_FIELDS),
-    replies: makeRing(RING_REPLIES, REPLY_FIELDS),
-    replyIntervals: makeRing(RING_REPLIES, ['ms']),
+    frames: makeRing(frameLimit, FRAME_FIELDS),
+    replies: makeRing(replyLimit, REPLY_FIELDS),
+    replyIntervals: makeRing(replyLimit, ['ms']),
     lastFrame: {},
     // One reusable value object: one small allocation at mint, none per presented frame.
     frameValues: {},

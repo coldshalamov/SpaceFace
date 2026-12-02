@@ -22,21 +22,42 @@ export function observePlayerFlightCadence({ durationMs = null } = {}) {
     return { status: 'unavailable', reason: 'flight-not-revealed' };
   }
 
+  const matureSwarm = durationMs === 120_000;
+  const world = state.world;
+  const generation = render.admissionRunGeneration;
+  const startRound = state.run?.wave ?? null;
+  const runToken = state.run?.retireToken;
+  const arenaId = state.run?.arenaId ?? null;
+  function continuityFault() {
+    const run = state.run;
+    if (window.SF?.state !== state || state.mode !== 'flight' || state.render !== render
+      || state.world !== world || render.admissionRunGeneration !== generation
+      || run?.kind !== 'survival' || run.ruleset !== 'swarm' || run.phase !== 'active'
+      || run.retireToken !== runToken || !Number.isInteger(run.wave)) return 'swarm-fight-changed';
+    if (window.document?.visibilityState === 'hidden') return 'page-hidden';
+    if (state.timeScale === 0 || render.flightVeilHoldsSim === true) return 'simulation-paused';
+    return null;
+  }
+  if (matureSwarm) {
+    const reason = continuityFault();
+    if (reason) return { status: 'unavailable', reason };
+  }
+
   const stamp = () => window.performance.now();
   const settings = () => {
     const video = state.settings?.video;
     const raster = render.readWorldRaster?.();
+    const gl = matureSwarm ? render.renderer?.getContext?.() : null;
     return { resolution: video?.resolution ?? null, qualityPreset: video?.qualityPreset ?? null,
       qualityMode: video?.qualityMode ?? null, frameCap: render.frameCap ?? null,
+      ...(matureSwarm ? { drawingBuffer: gl
+        ? { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight } : null } : {}),
       worldRaster: raster ? { width: raster.width, height: raster.height, path: raster.path } : null };
   };
   const startSettings = settings();
-  const world = state.world;
-  const generation = render.admissionRunGeneration;
   const startedAtMs = stamp();
   const deadline = startedAtMs + durationMs;
-  // Twenty seconds at the highest supported native display cadence still fits in
-  // this buffer. Explicit overflow is reported rather than silently biasing p99.
+  // 7,200 samples at the CX-001 60 Hz reference fit with room for boundary samples.
   const submissions = new Float64Array(8192);
   const pictureAges = new Float64Array(submissions.length);
   let count = 0;
@@ -44,10 +65,22 @@ export function observePlayerFlightCadence({ durationMs = null } = {}) {
   let overflow = false;
   let detached = false;
   let witnessReplaced = false;
+  let interruption = null;
+
+  function onBlur() {
+    if (stamp() <= deadline) interruption ??= 'page-blurred';
+  }
+  function onVisibilityChange() {
+    if (stamp() <= deadline && window.document.visibilityState === 'hidden') interruption ??= 'page-hidden';
+  }
 
   function detach() {
     if (detached) return;
     detached = true;
+    if (matureSwarm) {
+      window.removeEventListener?.('blur', onBlur);
+      window.document?.removeEventListener?.('visibilitychange', onVisibilityChange);
+    }
     if (window[witnessKey] === observe) delete window[witnessKey];
     else witnessReplaced = true;
   }
@@ -55,6 +88,7 @@ export function observePlayerFlightCadence({ durationMs = null } = {}) {
   function observe(drawRender) {
     const at = stamp();
     if (at > deadline) { detach(); return; }
+    if (matureSwarm) interruption ??= continuityFault();
     if (drawRender !== render || state.mode !== 'flight') return;
     if (count >= submissions.length) { overflow = true; return; }
     submissions[count++] = at;
@@ -93,6 +127,9 @@ export function observePlayerFlightCadence({ durationMs = null } = {}) {
         const index = (start + i) % ring.size;
         const at = truth.startedAtMs + ring.columns.wallMs[index];
         if (at < startedAtMs || at > endedAtMs) continue;
+        if (matureSwarm && ring === truth.frames && ring.columns.timeScale?.[index] === 0) {
+          interruption ??= 'simulation-paused';
+        }
         for (const field of fields) {
           const value = ring.columns[field]?.[index];
           if (Number.isFinite(value)) values[field].push(value);
@@ -121,10 +158,12 @@ export function observePlayerFlightCadence({ durationMs = null } = {}) {
       && state.world === world && render.admissionRunGeneration === generation && state.mode === 'flight';
     const truncated = (ring) => !!ring?.columns?.wallMs && ring.count === ring.size
       && truth.startedAtMs + ring.columns.wallMs[ring.write] > startedAtMs;
-    const measuredMs = endedAtMs - startedAtMs;
-    return { status: sameFlight && endedAtMs === deadline && !overflow && !witnessReplaced && count >= 2
+    const measuredMs = endedAtMs === deadline ? durationMs : endedAtMs - startedAtMs;
+    if (matureSwarm) interruption ??= continuityFault();
+    return { status: sameFlight && !interruption && endedAtMs === deadline && !overflow && !witnessReplaced && count >= 2
       ? 'captured' : 'incomplete',
-      evidence: 'accepted world submissions, display scanout unmeasured', startedAtMs, endedAtMs, measuredMs,
+      evidence: 'accepted world submissions, display scanout unmeasured', requestedMs: durationMs, startedAtMs, endedAtMs, measuredMs,
+      ...(matureSwarm ? { startRound, endRound: state.run?.wave ?? null, arenaId, interruption } : {}),
       timeOriginMs: window.performance.timeOrigin, startSettings, endSettings, sameFlight, fixed720Balanced,
       overflow, witnessReplaced,
       submits: count, intervalMs: quantiles(intervalMs),
@@ -141,5 +180,9 @@ export function observePlayerFlightCadence({ durationMs = null } = {}) {
   const timer = window.setTimeout(detach, durationMs);
   window[captureKey] = capture;
   window[witnessKey] = observe;
+  if (matureSwarm) {
+    window.addEventListener?.('blur', onBlur);
+    window.document?.addEventListener?.('visibilitychange', onVisibilityChange);
+  }
   return { status: 'armed' };
 }

@@ -2876,6 +2876,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
         host.bus.on('entity:spawned', (payload) => onFlightSpawn(state, payload?.entity ?? state.entities.get(payload?.id)));
       }
       host.liveStep = createLiveFlightStep({
+        extendedTiming: msg.extendedFlightTiming === true,
         step: (dt, boundary) => runtime.step(dt, boundary),
         currentTick: () => state.tick,
         canStep: () => shouldSkipFullTickSystems(state) || physicsSystem.canStepAuthoritativeWorld(state),

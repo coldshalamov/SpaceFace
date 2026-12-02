@@ -1,6 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+test('the opt-in two-minute source recorder retains 60 Hz frame and reply timing', async (t) => {
+  const { ensureFrameTruth } = await import('../src/core/frameTruth.js');
+  const priorLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  t.after(() => {
+    if (priorLocation) Object.defineProperty(globalThis, 'location', priorLocation);
+    else delete globalThis.location;
+  });
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: { search: '?flightCadence=120' } });
+  const mature = ensureFrameTruth({});
+  assert.equal(mature.frames.size, 8192);
+  assert.equal(mature.replies.size, 8192);
+  assert.equal(mature.replyIntervals.size, 8192);
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: { search: '?flightCadence=20' } });
+  const smoke = ensureFrameTruth({});
+  assert.equal(smoke.frames.size, 1800);
+  assert.equal(smoke.replies.size, 2048);
+});
+
 // E10 — the frame-truth recorder: preallocated rings wrap without allocation growth,
 // ingest survives missing probes, per-reply arrival intervals are derived, and the
 // exported trace carries the columns E1's before/after verification reads.

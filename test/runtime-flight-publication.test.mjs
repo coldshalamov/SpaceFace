@@ -138,6 +138,7 @@ test('the complete-step window signals lost timing samples at the ring limit', (
     publish: () => true,
   });
   const { timingSampleLimit } = flight.diagnostics({ fromMs: 0, toMs: 0 });
+  assert.equal(timingSampleLimit, 4096);
   for (let count = 0; count <= timingSampleLimit; count++) flight.advance(1 / 60);
   const all = flight.diagnostics({ fromMs: 0, toMs: clock });
   assert.equal(all.completeStepSamples, timingSampleLimit);
@@ -145,6 +146,27 @@ test('the complete-step window signals lost timing samples at the ring limit', (
   const retained = flight.diagnostics({ fromMs: 1, toMs: clock });
   assert.equal(retained.completeStepSamples, timingSampleLimit);
   assert.equal(retained.timingWindowTruncated, 0);
+});
+
+test('the extended worker window retains every 60 Hz step during the two-minute capture', () => {
+  let clock = 0;
+  const flight = createLiveFlightStep({
+    extendedTiming: true,
+    now: () => clock,
+    step: () => { clock++; return 'gameplay'; },
+    currentTick: () => 1,
+    nativeCompleted: () => true,
+    publish: () => true,
+  });
+  // Seed the ring with earlier work so reading the target window crosses a wrap.
+  for (let count = 0; count < 3000; count++) flight.advance(1 / 60);
+  const fromMs = clock;
+  for (let count = 0; count < 7200; count++) flight.advance(1 / 60);
+  const window = flight.diagnostics({ fromMs, toMs: clock });
+  assert.equal(window.timingSampleLimit, 8192);
+  assert.equal(window.completeStepSamples, 7200);
+  assert.equal(window.completeStepMsP95, 1);
+  assert.equal(window.timingWindowTruncated, 0);
 });
 
 test('the transferable draw sample brings a projectile and its authored recipe into an empty view', () => {

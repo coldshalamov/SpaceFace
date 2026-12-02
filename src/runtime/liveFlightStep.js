@@ -1,5 +1,5 @@
 /** Commit the authored step and publish its view as separate operations. */
-const TIMING_SAMPLE_LIMIT = 4096;
+const DEFAULT_TIMING_SAMPLE_LIMIT = 4096;
 const COMPLETE_STEP_BUDGET_MS = 8;
 const COMPLETE = 1;
 const KEEPALIVE = 2;
@@ -7,8 +7,10 @@ const UNPUBLISHED = 3;
 
 export function createLiveFlightStep({
   step, currentTick, canStep, nativeCompleted, onCommit, publish,
+  extendedTiming = false,
   now = () => globalThis.performance?.now() ?? Date.now(),
 }) {
+  const timingSampleLimit = extendedTiming === true ? 8192 : DEFAULT_TIMING_SAMPLE_LIMIT;
   const watermarks = {
     service: 0,
     gameplay: 0,
@@ -23,16 +25,16 @@ export function createLiveFlightStep({
   let fault = null;
   let publishedCommit = 0;
   let coherent = false;
-  const timingEnds = new Float64Array(TIMING_SAMPLE_LIMIT);
-  const timingDurations = new Float64Array(TIMING_SAMPLE_LIMIT);
-  const timingPhases = new Uint8Array(TIMING_SAMPLE_LIMIT);
+  const timingEnds = new Float64Array(timingSampleLimit);
+  const timingDurations = new Float64Array(timingSampleLimit);
+  const timingPhases = new Uint8Array(timingSampleLimit);
   let timingCount = 0;
   let lastDiscardedEnd = -Infinity;
 
   function recordTiming(startMs, kind) {
     const endMs = now();
-    const slot = timingCount % TIMING_SAMPLE_LIMIT;
-    if (timingCount >= TIMING_SAMPLE_LIMIT) lastDiscardedEnd = timingEnds[slot];
+    const slot = timingCount % timingSampleLimit;
+    if (timingCount >= timingSampleLimit) lastDiscardedEnd = timingEnds[slot];
     timingCount++;
     timingEnds[slot] = endMs;
     timingDurations[slot] = endMs - startMs;
@@ -40,13 +42,13 @@ export function createLiveFlightStep({
   }
 
   function timingWindow(fromMs, toMs) {
-    const first = Math.max(0, timingCount - TIMING_SAMPLE_LIMIT);
+    const first = Math.max(0, timingCount - timingSampleLimit);
     const complete = [];
     const keepalive = [];
     let overBudget = 0;
     let unpublished = 0;
     for (let i = first; i < timingCount; i++) {
-      const slot = i % TIMING_SAMPLE_LIMIT;
+      const slot = i % timingSampleLimit;
       const end = timingEnds[slot];
       if (end <= fromMs || end > toMs) continue;
       const elapsed = timingDurations[slot];
@@ -73,7 +75,7 @@ export function createLiveFlightStep({
       unpublishedSteps: unpublished,
       keepaliveSamples: keepalive.length,
       keepaliveMsP95: percentile(keepalive, 0.95),
-      timingSampleLimit: TIMING_SAMPLE_LIMIT,
+      timingSampleLimit,
       timingWindowTruncated: lastDiscardedEnd > fromMs ? 1 : 0,
     };
   }

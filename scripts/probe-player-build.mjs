@@ -26,16 +26,20 @@ import { pressNewGame, pressTitleAction } from './lib/titleRoute.mjs';
 import { inspectPlayRouteFrames } from './lib/playRouteFrame.mjs';
 import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution, readPngDimensions, waitForPlayerBuildFlightDom } from './lib/playerBuildResolutionEvidence.mjs';
 import { observePlayerFlightCadence } from './lib/playerFlightCadence.mjs';
+import { readAcceptedFrameLedger, setFrameCostAblation } from './lib/frameCostDiag.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const { values } = parseArgs({ options: {
+const args = process.argv.slice(2).map(arg => arg === '--flight-cadence' ? '--flight-cadence=20' : arg);
+const { values } = parseArgs({ args, options: {
   root: { type: 'string' },
   port: { type: 'string' },
   label: { type: 'string' },
   'route-only': { type: 'boolean' },
   'small-viewport': { type: 'boolean' },
   'swarm-launch-only': { type: 'boolean' },
-  'flight-cadence': { type: 'boolean' },
+  'flight-cadence': { type: 'string' },
+  'frame-ledger': { type: 'boolean' },
+  sfx: { type: 'string', multiple: true },
   'no-live-footage': { type: 'boolean' },
   electron: { type: 'boolean' },
   'chromium-software': { type: 'boolean' },
@@ -47,6 +51,9 @@ if (values.help) {
   console.log('  --route-only defaults to 1280x720. Add --small-viewport for a 1024x576 route smoke.');
   console.log('  --route-only --swarm-launch-only records the ordinary Swarm reveal and then exits.');
   console.log('  --route-only --flight-cadence adds source flight intervals to the two-door report.');
+  console.log('  --route-only --chromium-hardware --flight-cadence=120 records one 120-second native Swarm window.');
+  console.log('  --frame-ledger takes a separate short structural census after each requested cadence window.');
+  console.log('  --sfx=hud0|post0|shadow0|world0|lights1|footage0 runs one source cadence ablation.');
   console.log('  --no-live-footage with --flight-cadence disables canvas capture and retains pose history.');
   console.log('  --electron opens the desktop shell with a disposable, inactive profile.');
   console.log('  Windows Electron uses software WebGL unless SPACEFACE_EVIDENCE_HARDWARE_GPU=1.');
@@ -56,8 +63,19 @@ if (values.help) {
 const routeOnly = values['route-only'] === true;
 const smallViewport = values['small-viewport'] === true;
 const swarmLaunchOnly = values['swarm-launch-only'] === true;
-const flightCadence = values['flight-cadence'] === true;
-const noLiveFootage = values['no-live-footage'] === true;
+const cadenceSeconds = values['flight-cadence'];
+if (cadenceSeconds !== undefined && cadenceSeconds !== '20' && cadenceSeconds !== '120') {
+  throw new Error('Use --flight-cadence for the two-door smoke or --flight-cadence=120 for Swarm');
+}
+const flightCadence = cadenceSeconds !== undefined;
+const cadenceBudgetMs = flightCadence ? Number(cadenceSeconds) * 1000 : null;
+const matureSwarmCadence = cadenceSeconds === '120';
+const frameLedger = values['frame-ledger'] === true;
+const sfx = values.sfx?.[0] ?? null;
+if (values.sfx && (values.sfx.length !== 1 || !['hud0', 'post0', 'shadow0', 'world0', 'lights1', 'footage0'].includes(sfx))) {
+  throw new Error('Use exactly one supported --sfx variant');
+}
+const noLiveFootage = values['no-live-footage'] === true || sfx === 'footage0';
 const viewport = playerBuildViewport({ routeOnly, smallViewport });
 const useElectron = values.electron === true;
 const chromiumSoftware = !useElectron && values['chromium-software'] === true;
@@ -72,13 +90,26 @@ if (swarmLaunchOnly && (!routeOnly || !sourceRoot)) {
   throw new Error('--swarm-launch-only requires --route-only on a source checkout');
 }
 if (flightCadence && (!routeOnly || !sourceRoot || swarmLaunchOnly)) {
-  throw new Error('--flight-cadence requires the two-door --route-only smoke on a source checkout');
+  throw new Error('--flight-cadence requires --route-only on a source checkout');
+}
+if (matureSwarmCadence && (!chromiumHardware || smallViewport)) {
+  throw new Error('--flight-cadence=120 requires --chromium-hardware at the default 1280x720');
+}
+if (matureSwarmCadence && values['no-live-footage'] === true) {
+  throw new Error('Use --sfx=footage0 for the two-minute footage ablation');
+}
+if (frameLedger && !flightCadence) {
+  throw new Error('--frame-ledger requires --flight-cadence');
 }
 if (noLiveFootage && !flightCadence) {
   throw new Error('--no-live-footage requires --flight-cadence');
 }
+if (sfx && (!flightCadence || values['no-live-footage'])) {
+  throw new Error('--sfx requires source flight cadence and a single variant');
+}
 const rootLabel = path.basename(webRoot).replace(/[^\w-]/g, '-') || 'root';
 const label = values.label ?? (swarmLaunchOnly ? `${rootLabel}-swarm-launch`
+  : matureSwarmCadence ? `${rootLabel}-swarm-cadence-120`
   : useElectron ? `${rootLabel}-electron` : rootLabel);
 if (!/^[\w-]+$/.test(label)) throw new Error('Use letters, digits, underscores or hyphens for --label');
 const requestedPort = values.port === undefined ? null : Number(values.port);
@@ -114,8 +145,9 @@ if (!inheritedOwnerHoldsLock()) {
 
 trace(`\n=== probe-player-build ${new Date().toISOString()} ===`);
 const startedAt = performance.now();
+const probeBudgetMs = routeOnly ? 295000 : 600000;
 const T = (ms) => {
-  const left = Math.floor((routeOnly ? 295000 : 600000) - (performance.now() - startedAt));
+  const left = Math.floor(probeBudgetMs - (performance.now() - startedAt));
   if (left <= 0) throw new Error('Play route exceeded its time budget');
   return Math.min(ms, left);
 };
@@ -154,6 +186,9 @@ const resolutionEvidence = {
 };
 const openingEvidence = sourceRoot ? {} : undefined;
 const flightCadenceEvidence = flightCadence ? {} : undefined;
+const ablation = sfx ? { variant: sfx,
+  ...(sfx === 'hud0' ? { scope: 'HUD composition only; ordinary UI updates retained' } : {}),
+  doors: {} } : undefined;
 const liveFootageAblation = flightCadence ? {
   requested: noLiveFootage,
   status: noLiveFootage ? 'pending' : 'not-requested',
@@ -278,10 +313,23 @@ async function checkLiveFootage(phase, disable = false) {
   }
 }
 
-async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
-  await observeFlightOpening(door, beforeLaunch);
-  const start = await page.evaluate(readFlightState);
-  const wait = routeOnly ? 20000 : 3000;
+async function engageSwarm() {
+  const opening = await page.evaluate(readFlightState);
+  if (!opening.player) throw new Error('Swarm player absent at combat activation');
+  await page.mouse.move(viewport.width / 2 + 8, viewport.height / 2 + 2);
+  await page.keyboard.down('KeyW');
+  try {
+    await page.waitForFunction(speed => {
+      const state = window.SF?.state;
+      const player = state?.entities?.get(state.playerId);
+      return player?.alive && Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0) > speed;
+    }, opening.player.speed + 0.5, { timeout: T(5000) });
+  } finally {
+    await page.keyboard.up('KeyW').catch(() => {});
+  }
+}
+
+async function captureCadence(door, wait) {
   if (T(wait) < wait) throw new Error('Insufficient time left for the flight observation');
   let cadenceArmed = false;
   if (flightCadence) {
@@ -294,6 +342,7 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
       flightCadenceEvidence[door] = { status: 'unavailable', reason: String(error?.message || error).slice(0, 160) };
     }
   }
+  if (matureSwarmCadence && !cadenceArmed) return;
   try {
     await page.waitForTimeout(wait);
   } finally {
@@ -310,8 +359,62 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
           () => new Error('Worker timing did not respond'),
           () => page.evaluate(([start, end]) => window.__SF_LANE_FLIGHT_TIMING__?.(start, end) ?? null,
             [cadence.startedAtMs, cadence.endedAtMs])).catch(() => null);
+        if (frameLedger) {
+          cadence.frameLedger = await withPlaywrightDeadline(T(5000), () => new Error('Frame ledger did not respond'),
+            () => page.evaluate(readAcceptedFrameLedger, {})).catch(error => ({
+            status: 'unavailable', reason: String(error?.message || error).slice(0, 160),
+          }));
+          cadence.frameScaleAt100Wu = await withPlaywrightDeadline(T(3000),
+            () => new Error('Frame scale did not respond'), () => page.evaluate(async () => {
+              const { frameScaleAt } = await import('/src/render/tabletopPolicy.js');
+              return frameScaleAt(window.SF?.state, { width: window.innerWidth, height: window.innerHeight });
+            })).catch(() => null);
+        }
       }
     }
+  }
+}
+
+async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
+  await observeFlightOpening(door, beforeLaunch);
+  if (matureSwarmCadence) await engageSwarm();
+  const start = await page.evaluate(readFlightState);
+  const wait = cadenceBudgetMs ?? (routeOnly ? 20000 : 3000);
+  const frameVariant = sfx && sfx !== 'footage0';
+  try {
+    if (frameVariant) {
+      const receipt = ablation.doors[door] = {};
+      receipt.activation = await withPlaywrightDeadline(T(5000), () => new Error('Frame ablation did not respond'),
+        () => page.evaluate(setFrameCostAblation, sfx));
+      if (receipt.activation.status !== 'active') throw new Error(receipt.activation.reason ?? 'Frame ablation unavailable');
+    }
+    if (sfx === 'footage0') await checkLiveFootage(`${door}-cadence`);
+    await captureCadence(door, wait);
+  } finally {
+    if (frameVariant) {
+      const restore = await withPlaywrightDeadline(5000, () => new Error('Frame ablation restoration did not respond'),
+        () => page.evaluate(setFrameCostAblation, null)).catch(error => ({
+        status: 'unavailable', reason: String(error?.message || error).slice(0, 160),
+      }));
+      ablation.doors[door].restore = restore;
+      record(`${door}_ABLATION_RESTORED`, restore.status === 'restored', restore.reason ?? sfx);
+    }
+  }
+  if (matureSwarmCadence) {
+    const cadence = flightCadenceEvidence[door];
+    const fixed720 = size => size?.width === 1280 && size.height === 720;
+    const fixedProfile = [cadence?.startSettings, cadence?.endSettings].every(settings =>
+      settings?.frameCap === 60 && fixed720(settings.worldRaster) && fixed720(settings.drawingBuffer));
+    const ordinaryFoundry = cadence?.arenaId === 'helios_core' && cadence.startRound === 1;
+    record(`${door}_CADENCE_WINDOW`, cadence?.status === 'captured' && cadence.fixed720Balanced && fixedProfile && ordinaryFoundry,
+      `requested ${wait} ms, measured ${cadence?.measuredMs ?? 'unknown'} ms, ${cadence?.status ?? 'unavailable'}`
+      + `, ${cadence?.arenaId ?? 'unknown arena'}, rounds ${cadence?.startRound ?? '?'}–${cadence?.endRound ?? '?'}`
+      + (cadence?.interruption || cadence?.reason ? `, ${cadence.interruption ?? cadence.reason}` : ''));
+    const worker = cadence?.authoritativeWorker;
+    record(`${door}_CADENCE_ATTRIBUTION`, cadence?.callbackWork?.count > 0
+      && cadence.attributionTruncated?.frames === false && cadence.attributionTruncated?.replies === false
+      && worker?.completeStepSamples > 0 && worker.timingWindowTruncated === 0,
+      `callback samples=${cadence?.callbackWork?.count ?? 0}, worker samples=${worker?.completeStepSamples ?? 0}`);
   }
   const before = await page.evaluate(readFlightState);
   if (noLiveFootage) await checkLiveFootage(door);
@@ -461,6 +564,11 @@ try {
     trace(`desktop graphics ${JSON.stringify(desktopGraphics)}`);
     trace(`desktop shell ready at ${url}`);
   } else {
+    if (matureSwarmCadence) {
+      const captureUrl = new URL(url);
+      captureUrl.searchParams.set('flightCadence', cadenceSeconds);
+      url = captureUrl.href;
+    }
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: T(60000) });
   }
   await title.waitFor({ timeout: T(90000) });
@@ -473,6 +581,9 @@ try {
     const gpu = observed?.gpu;
     if (gpu?.software !== false || !/D3D11|Direct3D11/i.test(gpu.renderer ?? '')) {
       throw new Error(`Native D3D11 was not confirmed: ${gpu?.renderer ?? 'unavailable'}`);
+    }
+    if (matureSwarmCadence && !/Intel.*0x0*7d45\b/i.test(gpu.renderer)) {
+      throw new Error(`The CX-001 Intel reference GPU was not confirmed: ${gpu.renderer}`);
     }
     record('CHROMIUM_HARDWARE', true, gpu.renderer);
   }
@@ -502,6 +613,8 @@ try {
       record('SWARM_REVEAL', Boolean(state.player && state.bodies > 0 && raster?.width > 0 && raster?.height > 0),
         `player=${Boolean(state.player)}, bodies=${state.bodies}, raster=${raster?.width ?? 0}x${raster?.height ?? 0}`);
     });
+  } else if (matureSwarmCadence) {
+    await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png', beforeSwarmLaunch);
   } else {
     await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png', beforeSwarmLaunch);
     await captureScreen('04-swarm-pause.png');
@@ -582,9 +695,14 @@ const failed = results.filter((r) => !r.pass);
 writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({
   ok: failed.length === 0, runtime, chromiumSoftware, chromiumHardware, desktopGraphics, webRoot, sourceRoot,
   frames, resolutionEvidence, openingEvidence, flightCadenceEvidence, liveFootageAblation, results, failureState,
-  scope: swarmLaunchOnly ? 'swarm-launch' : 'player-route',
+  flightCadencePlan: flightCadence ? { requestedMs: cadenceBudgetMs, probeBudgetMs, frameLedger,
+    baselineEligible: matureSwarmCadence && !ablation && failed.length === 0 } : undefined,
+  ablation: sfx === 'footage0' ? { variant: sfx, activation: liveFootageAblation, restore: { status: 'disposable-page' } } : ablation,
+  scope: swarmLaunchOnly ? 'swarm-launch' : ablation ? 'flight-cadence-ablation'
+    : matureSwarmCadence ? 'swarm-cadence' : 'player-route',
   consoleErrors, pageErrors, failedRequests, httpErrors, serverLog,
 }, null, 2) + '\n');
 trace(failed.length ? `${failed.length} failure(s). Server log tail:\n${serverLog.slice(-2000)}`
-  : swarmLaunchOnly ? 'Swarm launch checks passed' : 'all player-bundle checks passed');
+  : swarmLaunchOnly ? 'Swarm launch checks passed'
+    : matureSwarmCadence ? 'Swarm cadence capture completed' : 'all player-bundle checks passed');
 process.exit(failed.length ? 1 : 0);
