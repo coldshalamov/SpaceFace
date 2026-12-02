@@ -97,17 +97,24 @@ const incomingMassPool = [];
  * pooled contact; the pool is the caller's, sized once.
  */
 function admitIncomingMassContact(state, player, body) {
-  if (body === player || !body || !body.alive || body.collides === false || !body.pos || !body.vel
-    || !(body.vel.x * body.vel.x + body.vel.z * body.vel.z >= 120 * 120)) return;
-  const ship = body.type === 'ship' || body.type === 'drone';
-  if (body.type === 'projectile' || body.type === 'pickup' || body.type === 'fieldEmitter') return;
+  if (body === player || !body || !body.alive || body.collides === false) return;
+  const type = body.type;
+  if (type === 'station' && body._noMesh === true && body.physicsBody?.dynamic === false) {
+    const data = body.data;
+    // The Foundry hall author seats these collision-only bodies. Reject them before pose reads.
+    if (data?.roomOwner === 'survival-arena' && data.roomDynamic === false && data.foundryHallPiece) return;
+  }
+  const { pos, vel } = body;
+  if (!pos || !vel || !(vel.x * vel.x + vel.z * vel.z >= 120 * 120)) return;
+  const ship = type === 'ship' || type === 'drone';
+  if (type === 'projectile' || type === 'pickup' || type === 'fieldEmitter') return;
   const tumbling = ship && isTumbling(state, body);
   if (!tumbling && !isDynamicPhysicsBodyEntity(body)) return;
   const index = incomingMassContacts.length;
   const contact = incomingMassPool[index] || (incomingMassPool[index] = {});
   contact.id = body.id;
-  contact.pos = body.pos;
-  contact.vel = body.vel;
+  contact.pos = pos;
+  contact.vel = vel;
   contact.radius = body.radius;
   contact.planarRadius = body.planarRadius;
   contact.kind = ship ? 'ship' : 'hazard';
@@ -121,13 +128,16 @@ export function emitIncomingMassCue(state, bus) {
   const player = state.entities?.get(state.playerId);
   if (state.mode !== 'flight' || !player || player.alive === false || !bus?.emit) return;
   incomingMassContacts.length = 0;
-  // The ordered cue projection omits the permanently fixed Foundry hall pieces. Its live
-  // predicate still checks speed, pose, and combat state, including same-tick wakes and throws.
-  // Older indexes use their physics lane. An unready index keeps the universe fallback.
+  // F1(a) — the per-tick candidate walk rides the entity index's physics-owned body lane
+  // instead of the whole universe: physicsBodies holds exactly the entities whose pose the
+  // physics owns (shouldSyncPhysicsBodyEntity), and the per-body predicate below keeps the
+  // speed/type/dynamic law identical on both paths. The one class a body lane cannot carry
+  // is the schema's own opt-out (physicsBody === false / unauthored fx) — scripted
+  // presentation movers whose pose the physics never owned, so they were never a thrown
+  // body the warning owed the pilot. Unready index falls back to the same universe walk.
   const index = state.entityIndex;
   const rows = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
-    && Array.isArray(index.physicsBodies)
-    ? (Array.isArray(index.incomingMassBodies) ? index.incomingMassBodies : index.physicsBodies) : null;
+    && Array.isArray(index.physicsBodies) ? index.physicsBodies : null;
   if (rows) {
     for (const body of rows) admitIncomingMassContact(state, player, body);
   } else {
