@@ -6221,11 +6221,10 @@ export const vfx = {
     // entity:destroyed fires for ALL entities (incl. projectiles/pickups). Only blow up things with
     // meaningful size; projectiles/pickups despawn cleanly. entity:killed already handled ships, so
     // here we cover asteroids/wrecks/drones that never emit entity:killed.
-    // saveSystem._clearEntities() emits reason:'save_restore' for every live entity before
-    // rehydrate — silent despawn only (no explosion/particles/lights). Prevents F9 restore
-    // from filling the particle cap and hitching 100–250ms. Real combat/mining/sector destroys
-    // still explode. Intact Counterweight course bodies retire silently after scoring.
-    if (p?.reason === 'save_restore' || p?.reason === 'counterweight_retire') return;
+    // Save restore and new-game boot retire the outgoing roster after clearing transient pools.
+    // The intact Counterweight bodies also retire silently after scoring.
+    const reason = p?.reason;
+    if (reason === 'save_restore' || reason === 'run_reset' || reason === 'counterweight_retire') return;
     if (!this._scene) return;
     const t = p.type;
     if (t === 'projectile' || t === 'pickup' || t === 'fx') return;

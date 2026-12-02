@@ -10,6 +10,7 @@
 // drives the rupture update the render loop drives, so this fails again if explosions stop.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
 import { createDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
 
 const { vfx } = await import('../src/render/vfx.js');
@@ -134,6 +135,19 @@ assert.deepEqual(snapshot(restoreSys), afterRestore,
 restoreSys._onDestroyed({ ...asteroidPayload, id: 2001, type: 'payload', reason: 'counterweight_retire' });
 advanceExplosion(restoreSys);
 assert.equal(destructionCensus(restoreSys), 0, 'the intact training load and receiver retire silently');
+
+// Again clears the old roster after the new-game reset. The worker bridge preserves the reason,
+// so these later lifecycle receipts must leave the already-cleared effect pools empty.
+restoreSys.__emitForTest('game:new');
+for (const [index, type] of ['asteroid', 'wreck', 'structure', 'payload'].entries()) {
+  const event = projectBridgeEvent('entity:destroyed', {
+    ...asteroidPayload, id: 3000 + index, type, reason: 'run_reset',
+  });
+  assert.equal(event.flat?.reason, 'run_reset');
+  restoreSys.__emitForTest('entity:destroyed', event.flat);
+}
+advanceExplosion(restoreSys);
+assert.deepEqual(snapshot(restoreSys), afterRestore, 'Again teardown stays silent through the destruction subscriber');
 
 // Production propulsion pools are transient world-space presentation too. They must not survive
 // a save restore or sector boundary at their old coordinates.
