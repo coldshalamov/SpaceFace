@@ -25,6 +25,7 @@ its build-map chunk.
 | Wave | Plan | Chunk | The player-visible outcome |
 |---|---|---|---|
 |  | [CX-000](design/program/codex/CX-000-START-HERE.md) |  | START HERE: the handoff from the lead (2026-12-01 evening) and Codex's first day |
+|  | [CX-139](design/program/codex/CX-139-the-refusals-consolidated.md) | M (a guard on every plan) | # CX-139: The refusals, consolidated. What Codex must never build, however reasonable it seems |
 | 1 | [CX-006](design/program/codex/CX-006-show-route-gate.md) | M (machinery) | # CX-006: The show-route gate. One command proves the first hour still works |
 | 1 | [CX-007](design/program/codex/CX-007-player-bots.md) | M | # CX-007: Player bots that play like a person and report whether the game was fun |
 | 1 | [CX-080](design/program/codex/CX-080-the-convergence-loop.md) | M | # CX-080: The convergence loop. How Codex knows the game got better, every hour, without a human |
@@ -73,6 +74,7 @@ its build-map chunk.
 | 3 | [CX-121](design/program/codex/CX-121-interface-states-decided.md) | I | # CX-121: Interface states, decided. Every control's look in every state, plus each show-route screen's primary action (implements CX-055) |
 | 3 | [CX-131](design/program/codex/CX-131-title-scene-decided.md) | H/I | # CX-131: The title scene, decided. Camera, staging, light and the tug loop, in numbers (implements CX-054) |
 | 3 | [CX-137](design/program/codex/CX-137-the-numbers-sheet.md) | B/F | # CX-137: The numbers sheet. Starting values for every tunable the plans named without a number (CX-103 tunes within ±20%) |
+| 3 | [CX-138](design/program/codex/CX-138-hud-content-contract.md) | I | # CX-138: The HUD content contract. Exactly what the HUD shows in each mode, and nothing else (guards CX-055 and every plan that adds UI) |
 | 4 | [CX-016](design/program/codex/CX-016-towable-hazards-totems.md) | B | # CX-016: Towable hazards. Latch an Arc Coil, a gravity totem or a brazier and drag it into the fight |
 | 4 | [CX-017](design/program/codex/CX-017-statuses-as-physics.md) | B | # CX-017: Statuses that matter. Fire spreads, cryo slows mass, shock arcs, and each meets the room |
 | 4 | [CX-022](design/program/codex/CX-022-destination-builds-in-one-run.md) | C/F | # CX-022: Every destination build is reachable in one Swarm run, and feels like its sentence |
@@ -119,6 +121,7 @@ its build-map chunk.
 | 4 | [CX-133](design/program/codex/CX-133-map-glyphs-decided.md) | I | # CX-133: Map glyphs, decided. One glyph per thing across the minimap, the chart and the HUD (implements CX-043) |
 | 4 | [CX-135](design/program/codex/CX-135-effects-sheet-decided.md) | H/B | # CX-135: The effects sheet, decided. Size, life, count and colour for every common effect (implements CX-051/018/013) |
 | 4 | [CX-136](design/program/codex/CX-136-arena-layouts-decided.md) | C/H | # CX-136: Arena layouts, decided. Floor, gates, machines, cover and rock spawns for the five arenas (implements CX-026) |
+| 4 | [CX-140](design/program/codex/CX-140-phone-and-pad-feel-decided.md) | I | # CX-140: Phone controls and pad rumble, decided. Layout in px and rumble in numbers (implements CX-071 and CX-072) |
 | 5 | [CX-025](design/program/codex/CX-025-daily-seed-and-run-card.md) | C | # CX-025: A daily seed, a local best board, and a run card people can share |
 | 5 | [CX-033](design/program/codex/CX-033-asteroid-build-puzzle.md) | F | # CX-033: The asteroid build puzzle. Build inside a rock, where what is next to what decides everything |
 | 5 | [CX-034](design/program/codex/CX-034-drones-and-yard-raids.md) | E/F | # CX-034: Drones carry the money, pirates hunt the drones, and your yard gets raided by named Swarm rounds |
