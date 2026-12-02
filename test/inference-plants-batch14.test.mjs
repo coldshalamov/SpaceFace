@@ -1,6 +1,7 @@
 // Batch 14 plants: PL-84..92 world-reacts-2 + PL-93/95..100 secrets-2 — every outcome branch.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { core } from '../src/core/coreSystem.js';
 
 import { pl84GoodTurn, PL84_PUSHED_EVENT, PL84_TUNING as T84 } from '../src/systems/plants/pl84GoodTurn.js';
 import { pl85Known, PL85_VANE_EVENT, PL85_VENN_EVENT } from '../src/systems/plants/pl85Known.js';
@@ -390,6 +391,54 @@ test('PL-95: the box comes off Benny’s roof at speed — and it is a hat', () 
   assert.equal(h.state.player.wearingHat, true);
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === "Box pops open: it's a hat. Your ship wears it now."));
   h.inst.destroy();
+});
+
+test('PL-95: an absent bus search sleeps until a ship joins the indexed world', (t) => {
+  const h = boot(pl95LostProperty, 'sector_triton_wake');
+  t.after(() => h.inst.destroy());
+  let shipReads = 0;
+  let rockReads = 0;
+  const traffic = h.helpers.spawnEntity({ type: 'ship' });
+  const rock = h.helpers.spawnEntity({ type: 'asteroid' });
+  Object.defineProperty(traffic, 'data', { get() { shipReads++; return {}; } });
+  Object.defineProperty(rock, 'data', { get() { rockReads++; return {}; } });
+  const coreOwner = Object.create(core);
+  const helpers = {};
+  coreOwner.init({ state: h.state, bus: h.bus, helpers });
+  t.after(() => coreOwner.destroy?.());
+  helpers.spawnEntity({ id: 120, type: 'projectile', collides: false });
+  shipReads = 0;
+  rockReads = 0;
+
+  tick(h.inst, h.state, 0.2);
+  assert.equal(shipReads, 1, 'a stable ship lane proves absence once');
+  assert.equal(rockReads, 0, 'the bus search never visits indexed non-ships');
+
+  const bus = helpers.spawnEntity({ id: 121, type: 'ship', collides: false, pos: { x: 500, z: 610 }, vel: { x: 50, z: 0 },
+    data: { pl18BennyBus: true } });
+  h.inst.update(1 / 60, h.state);
+
+  const box = h.state.entities.get(h.inst._boxId);
+  assert.equal(h.inst._busId, bus.id);
+  assert.deepEqual(box?.pos, { x: 500, z: 602 }, 'the box appears on the authored roof on that tick');
+  assert.deepEqual(box?.vel, { x: 50, z: 0 });
+
+  const unrelated = { ...bus, pos: { x: 800, z: 900 }, data: {} };
+  h.state.entities.set(bus.id, unrelated);
+  h.inst.update(1 / 60, h.state);
+  assert.equal(h.inst._busId, null, 'a recycled ID does not make another ship the bus');
+  assert.deepEqual(box?.pos, { x: 500, z: 602 });
+});
+
+test('PL-95: an unusable ship index still discovers a bus on the same tick', (t) => {
+  const h = boot(pl95LostProperty, 'sector_triton_wake');
+  t.after(() => h.inst.destroy());
+  h.state.entityIndex = { __spacefaceEntityIndexV1: true, ready: false, ships: [], laneVersions: { shipLike: 1 } };
+  h.inst.update(1 / 60, h.state);
+  const bus = h.helpers.spawnEntity({ type: 'ship', vel: { x: 50, z: 0 }, data: { transitBus: true } });
+  h.inst.update(1 / 60, h.state);
+  assert.equal(h.inst._busId, bus.id);
+  assert.equal(h.state.entities.get(h.inst._boxId)?.data.pl95RoofBox, true);
 });
 
 test('PL-96: quiet drift in the window and something enormous passes beneath', () => {

@@ -69,6 +69,27 @@ function cloakFactor(state, entity, target) {
   return 1;
 }
 
+function heardEngagedWingman(state, entity, recs, x, z) {
+  const list = state.entityList;
+  const index = state.entityIndex;
+  // Core stamps the source when it reconciles; older ready indexes can lack the stamp.
+  const indexed = index?.__spacefaceEntityIndexV1 === true && index.ready === true && Array.isArray(index.shipLike)
+    && (index._sourceList == null || (index._sourceList === list && index._sourceLength === list?.length));
+  const candidates = indexed ? index.shipLike : list;
+  if (!candidates) return false;
+
+  const team = entity.team;
+  for (const other of candidates) {
+    if (!other || other === entity || other.id == null) continue;
+    if (team != null && other.team !== team) continue;
+    if (other.type !== 'ship' && other.type !== 'drone') continue;
+    if (!other.pos || recs.get(String(other.id))?.sense !== SENSE_STATE.ENGAGED) continue;
+    if (Math.hypot(other.pos.x - x, other.pos.z - z) > EARSHOT_CALL_WU) continue;
+    return true;
+  }
+  return false;
+}
+
 /**
  * Evaluate and advance one entity's sense state against a target. Returns a frozen readout;
  * the mutable record lives in the module WeakMap, never on the state.
@@ -107,22 +128,9 @@ export function evaluateAdventureSense(state, entity, target, opts = {}) {
   const stealth = Number.isFinite(opts.stealthFactor) ? opts.stealthFactor : cloakFactor(state, entity, target);
   if (stealth < 1) perception *= Math.max(0.5, stealth);
 
-  // Earshot: a wingman already fighting within call range is the alarm.
-  let allyAlerted = opts.allyAlerted === true;
-  if (!allyAlerted && state && state.entityList) {
-    const team = entity.team;
-    for (const other of state.entityList) {
-      if (!other || other === entity || other.id == null) continue;
-      if (team != null && other.team !== team) continue;
-      if (other.type !== 'ship' && other.type !== 'drone') continue;
-      if (!other.pos) continue;
-      if (Math.hypot(other.pos.x - ex, other.pos.z - ez) > EARSHOT_CALL_WU) continue;
-      const allyRec = recs.get(String(other.id));
-      if (allyRec && allyRec.sense === SENSE_STATE.ENGAGED) { allyAlerted = true; break; }
-    }
-  }
-
-  if (opts.recentlyDamaged || allyAlerted || dist <= perception) {
+  // A wingman's call matters only when sight, damage, or an existing alert has not made contact.
+  if (opts.recentlyDamaged || opts.allyAlerted === true || dist <= perception
+    || heardEngagedWingman(state, entity, recs, ex, ez)) {
     rec.sense = SENSE_STATE.ENGAGED;
     rec.lastSeenS = nowS;
     rec.suspiciousSinceS = null;

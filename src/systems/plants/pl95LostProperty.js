@@ -1,7 +1,10 @@
 // PL-95 Lost property — a box strapped to the roof of Benny's bus. Line it off at
 // speed and it pops open: it is a hat. Your ship can wear it. (Pairs with PL-126.)
 
+import { entityIndexLaneVersion, indexedTypeScan } from '../../world/livingWorldViews.js';
+
 export const PL95_HAT_EVENT = 'plants:pl95:hatClaimed';
+const BUS_LANES = ['shipLike'];
 
 export const PL95_TUNING = Object.freeze({
   plId: 'pl95',
@@ -13,7 +16,8 @@ export const PL95_TUNING = Object.freeze({
 });
 
 function isBus(e) {
-  return !!(e && e.data && (e.data.benny === true || e.data.transitBus === true || e.data.pl18BennyBus === true));
+  const data = e?.data;
+  return !!(data && (data.benny === true || data.transitBus === true || data.pl18BennyBus === true));
 }
 
 export const pl95LostProperty = {
@@ -65,6 +69,36 @@ export const pl95LostProperty = {
     }
   },
 
+  _findBus(state) {
+    const found = this._busId != null ? state.entities.get(this._busId) : null;
+    if (found && found === this._busEntity && found.alive !== false) return found;
+    this._busId = null;
+    this._busEntity = null;
+
+    // Both authored buses are tagged in their ship spawn specs. The typed lane keeps
+    // that order and bumps on same-tick appends. An unready index still reads the list.
+    const ships = indexedTypeScan(state, 'ships');
+    const version = entityIndexLaneVersion(state, BUS_LANES);
+    const canRememberMiss = version !== -1 && ships === state.entityIndex?.ships;
+    if (canRememberMiss && ships === this._busMissShips && version === this._busMissVersion) return null;
+    this._busMissShips = null;
+    let hasTaggedBus = false;
+    for (const ship of ships) {
+      if (!isBus(ship)) continue;
+      hasTaggedBus = true;
+      if (ship.alive === false || state.entities.get(ship.id) !== ship) continue;
+      this._busId = ship.id;
+      this._busEntity = ship;
+      return ship;
+    }
+    // A stale/dead tagged row is not proof of absence until the lane retires it.
+    if (canRememberMiss && !hasTaggedBus) {
+      this._busMissShips = ships;
+      this._busMissVersion = version;
+    }
+    return null;
+  },
+
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
@@ -72,19 +106,9 @@ export const pl95LostProperty = {
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos) return;
     const T = PL95_TUNING;
-    const list = state.entityList || [];
 
     // Find Benny's bus — or lazy-spawn it on the Tethys route.
-    let bus = null;
-    if (this._busId != null) {
-      const found = state.entities.get(this._busId);
-      if (found && found.alive !== false) bus = found;
-    }
-    if (!bus) {
-      for (const e of list) {
-        if (e && e.alive !== false && isBus(e)) { bus = e; this._busId = e.id; break; }
-      }
-    }
+    let bus = this._findBus(state);
     if (!bus) {
       if ((state.world && state.world.currentSectorId) !== T.busSector) return;
       if (Math.hypot(player.pos.x - T.busRoutePos.x, player.pos.z - T.busRoutePos.z) > T.activationRadiusWu) return;
@@ -97,6 +121,7 @@ export const pl95LostProperty = {
       });
       if (!bus) return;
       this._busId = bus.id;
+      this._busEntity = bus;
     }
 
     // The strapped box rides the roof while the bus is moving at speed.
@@ -143,6 +168,9 @@ export const pl95LostProperty = {
     this.state = null;
     this.bus = null;
     this._busId = null;
+    this._busEntity = null;
+    this._busMissShips = null;
+    this._busMissVersion = -1;
     this._boxId = null;
     this._claimed = false;
   },

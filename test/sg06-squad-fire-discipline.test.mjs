@@ -4,6 +4,7 @@ import test from 'node:test';
 import { SquadCommander } from '../src/ai/squad.js';
 import { ObjectiveKind } from '../src/ai/contracts.js';
 import { normalizeActivity } from '../src/ai/doctrine.js';
+import { evaluateAdventureSense, SENSE_STATE } from '../src/ai/adventureSenses.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { tableSimAuthorityWuFromState } from '../src/render/tabletopPolicy.js';
@@ -285,6 +286,39 @@ test('production firing scans the ready ship-like index instead of the full dens
   assert.equal(shooter.data.intent.fire, false);
   assert.equal(shooter.data.intent.fireBlockerId, ally.id,
     'the indexed view must preserve the exact allied blocker result');
+});
+
+test('an Adventure wingman relays contact through the ready ship index or the legacy fallback', () => {
+  for (const source of ['indexed', 'stale', 'unready']) {
+    const h = squadHarness();
+    const player = h.targetA;
+    player.pos = { x: 0, z: 0 };
+    const observer = h.attackers[0];
+    observer.pos = { x: 1_250, z: 0 };
+    observer.data.ai.perceptionRange = 900;
+    const drone = { ...ship(900, observer.team, 850, 0, null), type: 'drone' };
+    installEntities(h.state, [player, observer, drone]);
+
+    if (source === 'indexed') {
+      h.state.entityList = new Proxy(h.state.entityList, {
+        get(list, key, receiver) {
+          if (key === Symbol.iterator) throw new Error('ready wingman lookup must not scan the dense list');
+          return Reflect.get(list, key, receiver);
+        },
+      });
+    }
+    h.state.entityIndex = {
+      __spacefaceEntityIndexV1: true,
+      ready: source !== 'unready',
+      shipLike: source === 'indexed' ? [player, observer, drone] : [],
+      _sourceList: h.state.entityList,
+      _sourceLength: source === 'stale' ? 2 : 3,
+    };
+
+    assert.equal(evaluateAdventureSense(h.state, observer, player, { nowS: 0 }).state, SENSE_STATE.UNAWARE, source);
+    assert.equal(evaluateAdventureSense(h.state, drone, player, { nowS: 1 }).state, SENSE_STATE.ENGAGED, source);
+    assert.equal(evaluateAdventureSense(h.state, observer, player, { nowS: 1 }).state, SENSE_STATE.ENGAGED, source);
+  }
 });
 
 function squadHarness() {
