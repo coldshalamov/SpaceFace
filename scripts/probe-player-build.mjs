@@ -46,7 +46,7 @@ if (values.help) {
   console.log('  --route-only defaults to 1280x720. Add --small-viewport for a 1024x576 route smoke.');
   console.log('  --route-only --swarm-launch-only records the ordinary Swarm reveal and then exits.');
   console.log('  --route-only --flight-cadence adds source flight intervals to the two-door report.');
-  console.log('  --no-live-footage with --flight-cadence measures the route with the live footage recorder disposed.');
+  console.log('  --no-live-footage with --flight-cadence disables canvas capture and retains pose history.');
   console.log('  --electron opens the desktop shell with a disposable, inactive profile.');
   console.log('  Windows Electron uses software WebGL unless SPACEFACE_EVIDENCE_HARDWARE_GPU=1.');
   process.exit(0);
@@ -225,32 +225,32 @@ async function observeFlightOpening(door, beforeLaunch, captureReveal) {
   }
 }
 
-async function checkLiveFootage(phase, dispose = false) {
+async function checkLiveFootage(phase, disable = false) {
   try {
     const observation = await withPlaywrightDeadline(T(5000), () => new Error('Live footage recorder did not respond'),
-      () => page.evaluate(async (disposeRecorder) => {
+      () => page.evaluate(async (disablePixels) => {
         const { getFlightFootage } = await import('/src/ui/screens/flightFootageCapture.js');
         if (typeof getFlightFootage !== 'function' || !window.SF?.state) {
           throw new Error('Live footage recorder control is unavailable');
         }
         const recorder = getFlightFootage();
-        if (disposeRecorder) {
-          if (typeof recorder?.dispose !== 'function') throw new Error('Live footage recorder is unavailable for disposal');
-          // The recorder only offers disposal. This clears its pixel ring and its own mirrored
-          // pose/event metadata, and stops its poller, capture subscriptions, encoder and stream.
-          // The simulation's replay tape and the separate moment and audio recorders stay live.
-          recorder.dispose();
+        if (typeof recorder?.disablePixelCapture !== 'function') throw new Error('Live footage recorder is unavailable');
+        if (disablePixels) {
+          recorder.disablePixelCapture();
         }
+        const status = recorder.status();
         return {
-          recorderInstalled: Boolean(getFlightFootage()),
+          pixelCaptureEnabled: status.pixelCaptureEnabled,
+          capturing: status.capturing,
+          poseFrames: status.poseFrames,
           presentedHookInstalled: typeof window.SF.state.render?.flightFootagePresentHook === 'function',
         };
-      }, dispose));
-    const disabled = !observation.recorderInstalled && !observation.presentedHookInstalled;
+      }, disable));
+    const disabled = observation.pixelCaptureEnabled === false && !observation.capturing && !observation.presentedHookInstalled;
     liveFootageAblation.checks.push({ phase, disabled, ...observation });
-    if (!disabled) throw new Error('Live footage recorder is still active');
+    if (!disabled) throw new Error('The live canvas capture is still active');
     liveFootageAblation.status = 'disabled';
-    trace(`live footage disabled at ${phase}`);
+    trace(`live canvas capture disabled at ${phase}, ${observation.poseFrames} retained pose frames`);
   } catch (error) {
     liveFootageAblation.status = 'unavailable';
     liveFootageAblation.error = `${phase}: ${String(error.message || error)}`;

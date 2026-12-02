@@ -230,6 +230,7 @@ export function installFlightFootage(bus, {
   let videoCodec = null, webCodecState = 'unknown', activeCaptureBackend = 'jpeg';
   let webCodecFailure = null;
   let presentedHook = null, presentedHookState = null;
+  let pixelCaptureEnabled = true;
   const makeCaptureSession = () => ({
     token: epoch,
     active: true,
@@ -819,6 +820,10 @@ export function installFlightFootage(bus, {
   const poll = () => {
     const state = stateOf();
     if (state?.mode === 'menu' && ring.frames.length) clear();
+    if (!pixelCaptureEnabled) {
+      if (eligible(state)) recordMetadata(state);
+      return;
+    }
     const liveCanvas = state?.render?.renderer?.domElement || state?.render?.canvas;
     const presentedCandidate = requestedCaptureSource === 'presented' && !!liveCanvas
       && state?.render?.renderer?.domElement === liveCanvas && liveCanvas.width > 0 && liveCanvas.height > 0;
@@ -887,6 +892,8 @@ export function installFlightFootage(bus, {
     ring,
     status() {
       return {
+        pixelCaptureEnabled,
+        poseFrames: poses.length,
         capturing: activeCaptureSource === 'presented' || !!stream,
         frames: ring.frames.length,
         bytes: ring.bytes,
@@ -903,6 +910,11 @@ export function installFlightFootage(bus, {
         droppedReadbackFrames: captureSession.droppedBusy,
         committedReadbackFrames: captureSession.committed,
       };
+    },
+    disablePixelCapture() {
+      if (!pixelCaptureEnabled) return;
+      pixelCaptureEnabled = false;
+      stopStream();
     },
     recording() {
       // The worker's pose tape is useful even before a pixel capture is committed.

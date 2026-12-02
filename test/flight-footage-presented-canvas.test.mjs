@@ -127,6 +127,27 @@ function installBrowser({ bitmapFailure = false } = {}) {
   };
 }
 
+test('disabling live canvas capture keeps collecting poses without reattaching the recorder', () => {
+  const browser = installBrowser();
+  try {
+    const { footage, state, poll } = browser;
+    assert.equal(typeof state.render.flightFootagePresentHook, 'function');
+    const worker = browser.worker();
+    footage.disablePixelCapture();
+    assert.equal(state.render.flightFootagePresentHook, null);
+    assert.equal(worker.terminated, true);
+    state.replay.latestPoseSample = { tick: 12, poses: [], events: [] };
+    poll();
+    browser.visibility();
+    assert.deepEqual(footage.recording().poseFrames.map(frame => frame.tick), [6, 12]);
+    assert.equal(footage.status().pixelCaptureEnabled, false);
+    assert.equal(footage.status().capturing, false);
+    assert.equal(state.render.flightFootagePresentHook, null);
+    assert.equal(browser.calls.streams, 0);
+    assert.equal(browser.calls.bitmaps.length, 0);
+  } finally { browser.cleanup(); }
+});
+
 test('presented canvas capture snapshots the submitted renderer canvas once per six ticks', async () => {
   const browser = installBrowser();
   try {
