@@ -1,15 +1,19 @@
-// Lagrange Crucible — arena law. The room PULLS.
+// Lagrange Rift — the fixed zero-g room's two fields: a collapsed core and a burning shelf.
+// The existing field kernel owns their force. Throat and slingshot helpers are pure readings;
+// they never write a body's velocity, award money, or occupy another field slot.
 //
-// Two equal wells sit on opposite pylons of a line through the fight. The midpoint is a genuine
-// saddle: net kernel acceleration is ~0, a step along the pylon axis runs away into a well (throw),
-// and a step off-axis is restored toward the ridge (hold). Position is the resource. A sit-still
-// firing post that is not on the ridge is fighting the room; a body that rides a well is faster
-// than its thrust should allow.
-//
-// This is not Helios ricochet (no bounce, no walls) and not a single central well. It consumes the
-// existing well/repulsor kernel only — no second gravity path. Boss role is data; no hull.
+// The old two-pylon installer below remains for its non-Swarm callers and recorded scenarios.
+// Swarm calls planLagrangeSpaceInstall; arrival bearings never move its landmarks.
+
+import { LAGRANGE_CORE, LAGRANGE_PLANET } from '../data/lagrangeLevel.js';
 
 export const LAGRANGE_ARENA_ID = 'lagrange_crucible';
+
+export const LAGRANGE_THROAT_RADIUS = 95;
+export const LAGRANGE_THROAT_STRENGTH = 780;
+export const LAGRANGE_SLINGSHOT_INNER_RADIUS = 350;
+export const LAGRANGE_SLINGSHOT_OUTER_RADIUS = 750;
+export const LAGRANGE_SLINGSHOT_MULTIPLIER = 2.5;
 
 /** Wave-10 boss is a role over the existing dreadnought hull, not a new model. */
 export const LAGRANGE_BOSS_ROLE = Object.freeze({
@@ -99,6 +103,95 @@ function placeLagrangeToys(at, throwAxis, pylons) {
   ];
 }
 
+function roomPoint(at, x, z) {
+  return { x: at.x + x, z: at.z + z };
+}
+
+/**
+ * PURE throat descriptor. Its radial intake is distinct from the two ambient field slots.
+ * The shared crusher adapter currently supports only a cone or a sheet. Keep this descriptor
+ * outside install.toys until that adapter accepts fieldKind 'well': treating it as a cone
+ * would make a singularity shove everything east instead of drawing bodies into its throat.
+ */
+export function lagrangeInnerThroat(at = { x: 0, z: 0 }) {
+  const center = roomPoint(at, LAGRANGE_CORE.x, LAGRANGE_CORE.z);
+  return {
+    id: 'crucible-inner-throat',
+    kind: 'crusher',
+    fieldKind: 'well',
+    verb: 'kill',
+    hazardType: 'debris',
+    usable: true,
+    throwable: false,
+    solid: false,
+    center,
+    pos: { ...center },
+    anvil: { ...center },
+    radius: LAGRANGE_THROAT_RADIUS,
+    strength: LAGRANGE_THROAT_STRENGTH,
+    falloff: 1.15,
+    anvilRadius: LAGRANGE_THROAT_RADIUS,
+    cycle: { warningS: 0, surgeS: 1, calmS: 0 },
+  };
+}
+
+/** PURE membership reading; the throat boundary is included and the core has no singular divide. */
+export function lagrangeInnerThroatRead(pos, at = { x: 0, z: 0 }) {
+  const valid = Number.isFinite(pos?.x) && Number.isFinite(pos?.z);
+  const distance = valid
+    ? Math.hypot(pos.x - at.x - LAGRANGE_CORE.x, pos.z - at.z - LAGRANGE_CORE.z)
+    : Infinity;
+  const inside = distance <= LAGRANGE_THROAT_RADIUS;
+  return { distance, inside, strength: inside ? LAGRANGE_THROAT_STRENGTH : 0 };
+}
+
+/**
+ * PURE slingshot reading. A pass is tangential when its sideways speed exceeds its radial
+ * speed; falling straight in or sitting still is not a slingshot. Either orbit direction
+ * qualifies in the inclusive 350..750 WU band. The 2.5 multiplier is a reading for a consumer,
+ * not an instantaneous velocity grant or a reward written by this room planner.
+ */
+export function lagrangeSlingshotRead({ pos, vel, at = { x: 0, z: 0 } } = {}) {
+  const valid = Number.isFinite(pos?.x) && Number.isFinite(pos?.z)
+    && Number.isFinite(vel?.x) && Number.isFinite(vel?.z);
+  if (!valid) {
+    return { distance: Infinity, inBand: false, radialSpeed: 0, tangentSpeed: 0, multiplier: 1 };
+  }
+  const dx = pos.x - at.x - LAGRANGE_CORE.x;
+  const dz = pos.z - at.z - LAGRANGE_CORE.z;
+  const distance = Math.hypot(dx, dz);
+  const radialSpeed = distance > 0 ? (dx * vel.x + dz * vel.z) / distance : 0;
+  const tangentSpeed = distance > 0 ? Math.abs(dx * vel.z - dz * vel.x) / distance : 0;
+  const inBand = distance >= LAGRANGE_SLINGSHOT_INNER_RADIUS
+    && distance <= LAGRANGE_SLINGSHOT_OUTER_RADIUS;
+  return {
+    distance,
+    inBand,
+    radialSpeed,
+    tangentSpeed,
+    multiplier: inBand && tangentSpeed > Math.abs(radialSpeed)
+      ? LAGRANGE_SLINGSHOT_MULTIPLIER : 1,
+  };
+}
+
+function reentryBurn(at) {
+  return {
+    id: 'crucible-reentry-burn',
+    kind: 'furnace',
+    verb: 'consume',
+    hazardType: 'debris',
+    usable: true,
+    throwable: false,
+    solid: false,
+    pos: roomPoint(at, LAGRANGE_PLANET.x - LAGRANGE_PLANET.radius, LAGRANGE_PLANET.z),
+    radius: LAGRANGE_PLANET.innerSoft,
+    sourceCenter: roomPoint(at, LAGRANGE_PLANET.x, LAGRANGE_PLANET.z),
+    innerRadius: LAGRANGE_PLANET.innerRadius,
+    outerRadius: LAGRANGE_PLANET.innerRadius + LAGRANGE_PLANET.innerSoft,
+    effect: 'reentry_burn',
+  };
+}
+
 /**
  * Zero-g Lagrange Rift law: one massive well at the collapsed core, one annular limb pull from
  * the burning planetoid shelf. Both anchors are the level's, never the pilot's. The saddle
@@ -115,18 +208,20 @@ export function planLagrangeSpaceInstall({
   void across;
   void spin;
   const phase = typeof arenaPhase === 'string' ? arenaPhase : 'idle';
-  const coreStrength = phase === 'shutter_slow' ? Math.round(185 * 0.35) : 185;
+  const coreStrength = phase === 'shutter_slow' ? 65 : 185;
   const fields = [
     {
       kind: 'well',
-      center: { x: at.x - 1050, z: at.z },
+      center: roomPoint(at, LAGRANGE_CORE.x, LAGRANGE_CORE.z),
       radius: 1050,
       strength: coreStrength,
       falloff: 1.15,
     },
     {
       kind: 'well',
-      center: { x: at.x + 2150, z: at.z + 180 },
+      center: roomPoint(at, LAGRANGE_PLANET.x, LAGRANGE_PLANET.z),
+      innerRadius: 960,
+      innerSoft: 220,
       radius: 1950,
       strength: 135,
       falloff: 1.2,
@@ -140,7 +235,10 @@ export function planLagrangeSpaceInstall({
     fields,
     mines: [],
     cover: false,
-    toys: [],
+    // Furnace declarations are accepted safely by the shared toy contract, but that owner
+    // still needs a heat consumer. Do not invent burn damage or a third field here.
+    toys: [reentryBurn(at)],
+    innerThroat: lagrangeInnerThroat(at),
   };
 }
 

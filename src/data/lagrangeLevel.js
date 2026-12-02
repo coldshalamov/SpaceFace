@@ -1,8 +1,8 @@
-// Lagrange Rift — authored zero-g level description (foundation stub).
+// Lagrange Rift — a calm launch between a collapsed core and a burning planet shelf.
 //
-// The Cloud implementation owns the final geometry; this baseline is complete enough to launch,
-// pass `auditSpaceLevel`, and give the renderer its landmarks. Coordinates are room-local; the
-// runtime anchor is added once per run by `spaceLevelFor` (src/data/swarmSpaceLevels.js).
+// Coordinates are room-local; the runtime anchor is added once per run by `spaceLevelFor`
+// (src/data/swarmSpaceLevels.js). The split ship-breaker hull gives the pilot two crossings,
+// calm ore to throw, and a far-side forge reached by riding around the core.
 //
 // Frame: +x east, +z south (screen up under the chase camera). The room is open space:
 // floorGravity false, omitDeck true. The singularity sits west, the burning planetoid shelf
@@ -17,7 +17,7 @@ export const LAGRANGE_START = Object.freeze({ x: 80, z: 220 });
 export const LAGRANGE_CORE = Object.freeze({ x: -1050, z: 0 });
 export const LAGRANGE_FORGE = Object.freeze({ x: -1720, z: 0 });
 export const LAGRANGE_PLANET = Object.freeze({
-  x: 2150, z: 180, radius: 980, centerY: -640, planetType: 'scorched',
+  x: 2150, z: 180, radius: 980, centerY: -640, planetType: 'scorched', seed: 1,
   innerRadius: 960, innerSoft: 220, fieldRadius: 1950, strength: 135,
 });
 
@@ -40,40 +40,47 @@ export const LAGRANGE_FLOOR_PLAN = Object.freeze({
 });
 
 const SPINE_YAW = Math.PI / 2;
+// A fit of 420 alone leaves only 420 WU between the specified keel centres. The shared
+// renderer's uniform height cap keeps fit/yaw/centres as authored, while shortening BOTH
+// model and collider to 350.47 WU: the two crossings are then 489.53 WU wide.
+const KEEL_MAX_HEIGHT = 60;
 
-function spinePieces() {
+function roomSetpieces() {
   return [
     solidsForSetpiece({
       id: 'place_ceres_second_measure_keel', instance: 'keel-north', x: -320, z: -840, yaw: SPINE_YAW, fit: 420,
+      maxHeight: KEEL_MAX_HEIGHT,
       solidMode: 'solid', extra: { spaceStructure: 'keel-spine' },
     }),
     solidsForSetpiece({
       id: 'place_ceres_second_measure_keel', instance: 'keel-centre', x: -320, z: 0, yaw: SPINE_YAW, fit: 420,
+      maxHeight: KEEL_MAX_HEIGHT,
       solidMode: 'solid', extra: { spaceStructure: 'keel-spine' },
     }),
     solidsForSetpiece({
       id: 'place_ceres_second_measure_keel', instance: 'keel-south', x: -320, z: 840, yaw: SPINE_YAW, fit: 420,
+      maxHeight: KEEL_MAX_HEIGHT,
       solidMode: 'solid', extra: { spaceStructure: 'keel-spine' },
     }),
     solidsForSetpiece({
-      id: 'place_ceres_second_measure_long_plate', instance: 'plate-north', x: -520, z: -300, yaw: 0, fit: 520,
+      id: 'place_ceres_second_measure_long_plate', instance: 'plate-north', x: -560, z: -840, yaw: 0, fit: 360,
       solidMode: 'solid', extra: { spaceStructure: 'drydock-plate' },
     }),
     solidsForSetpiece({
-      id: 'place_ceres_second_measure_long_plate', instance: 'plate-south', x: -520, z: 300, yaw: 0, fit: 520,
+      id: 'place_ceres_second_measure_long_plate', instance: 'plate-south', x: -560, z: 840, yaw: 0, fit: 360,
       solidMode: 'solid', extra: { spaceStructure: 'drydock-plate' },
     }),
     solidsForSetpiece({
-      id: 'place_ceres_second_measure_crossbeam', x: 360, z: -420, yaw: SPINE_YAW, fit: 360,
+      id: 'place_ceres_second_measure_crossbeam', instance: 'spine-crossbeam', x: 360, z: -420, yaw: SPINE_YAW, fit: 360,
       solidMode: 'solid', extra: { spaceStructure: 'crossbeam' },
     }),
     solidsForSetpiece({
-      id: 'place_sensor_mast', x: 420, z: -600, yaw: 0, fit: 96,
-      solidMode: 'disc', extra: { spaceStructure: 'mast' },
+      id: 'place_sensor_mast', instance: 'spine-sensor', x: 420, z: -600, yaw: 0, fit: 96,
+      solidMode: 'solid', extra: { spaceStructure: 'mast' },
     }),
     solidsForSetpiece({
-      id: 'place_radiator_bank', x: 420, z: 600, yaw: Math.PI / 2, fit: 150,
-      solidMode: 'disc', extra: { spaceStructure: 'radiator' },
+      id: 'place_radiator_bank', instance: 'spine-radiator', x: 420, z: 600, yaw: Math.PI / 2, fit: 150,
+      solidMode: 'solid', extra: { spaceStructure: 'radiator' },
     }),
     solidsForSetpiece({
       id: 'place_sedna_ringworld_arc', instance: 'jaw-north', x: -1050, z: -760, yaw: 0.35, fit: 540,
@@ -83,13 +90,18 @@ function spinePieces() {
       id: 'place_sedna_ringworld_arc', instance: 'jaw-south', x: -1050, z: 760, yaw: Math.PI - 0.35, fit: 540,
       solidMode: 'solid', extra: { spaceStructure: 'containment-jaw' },
     }),
+    // The moored pier sits beside the forge's approach, leaving its shop 75 WU clear.
+    solidsForSetpiece({
+      id: 'place_drill_platform_cold', instance: 'vault-pier', x: -1720, z: -160, yaw: 0, fit: 170,
+      solidMode: 'solid', extra: { spaceStructure: 'vault-pier' },
+    }),
   ];
 }
 
 function debrisPockets() {
   return [
-    { id: 'crucible-cove-north', x: 140, z: -760, radius: 160, material: 'rock' },
-    { id: 'crucible-cove-south', x: 140, z: 760, radius: 160, material: 'rock' },
+    { id: 'crucible-cove-north', x: 140, z: -760, radius: 160, count: 6, material: 'rock' },
+    { id: 'crucible-cove-south', x: 140, z: 760, radius: 160, count: 6, material: 'rock' },
   ];
 }
 
@@ -107,8 +119,26 @@ function landmarks() {
     { id: 'lagrange-core', kind: 'singularity', x: LAGRANGE_CORE.x, z: LAGRANGE_CORE.z, radius: 380 },
     { id: 'lagrange-spine', kind: 'spine', x: -320, z: 0, radius: 480 },
     { id: 'lagrange-vault', kind: 'forge', x: LAGRANGE_FORGE.x, z: LAGRANGE_FORGE.z, radius: 240 },
-    { id: 'lagrange-shelf', kind: 'planet', x: 1500, z: 380, radius: 500 },
+    { id: 'lagrange-shelf', kind: 'planet', x: 1170, z: 180, radius: 220 },
   ];
+}
+
+/** Cross the actual gaps beside the hull that obstructs the direct line, never through it. */
+function spineCrossings(setpieces) {
+  return setpieces
+    .filter((piece) => piece.toys[0].spaceStructure === 'keel-spine'
+      || piece.toys[0].spaceStructure === 'drydock-plate')
+    .map((piece) => {
+      const toy = piece.toys[0];
+      const z = toy.pos.z <= 0 ? -420 : 420;
+      return {
+        id: `${toy.id}-crossing`,
+        a: { x: -740, z },
+        b: { x: -140, z },
+        halfWidth: 240,
+        box: { x: toy.pos.x, z: toy.pos.z, ...toy.levelBox },
+      };
+    });
 }
 
 /**
@@ -117,29 +147,31 @@ function landmarks() {
  */
 export function LAGRANGE_SPACE_LEVEL({ at = { x: 0, z: 0 } } = {}) {
   void at;
-  const spine = spinePieces();
+  const setpieces = roomSetpieces();
   const pockets = debrisPockets();
-  const solids = spine.flatMap((piece) => piece.toys);
-  const corridors = [];
+  const solids = setpieces.flatMap((piece) => piece.toys);
   return {
     id: LAGRANGE_LEVEL_ID,
     label: 'Lagrange Rift',
+    seed: 1,
     halfX: LAGRANGE_HALF_X,
     halfZ: LAGRANGE_HALF_Z,
+    floorGravity: false,
+    omitDeck: true,
     start: LAGRANGE_START,
     startZone: 'vacuum',
     startFieldFree: true,
-    setpieces: spine,
+    setpieces,
     solids,
     gates: gates(),
     debrisPockets: pockets,
-    maxDebris: 14,
+    maxDebris: 12,
     landmarks: landmarks(),
     lanePairs: [
       { id: 'crucible-lane-north', a: { x: -1800, z: -1520 }, b: { x: 1600, z: -1520 } },
       { id: 'crucible-lane-south', a: { x: -1800, z: 1520 }, b: { x: 1600, z: 1520 } },
     ],
-    corridors,
+    corridors: spineCrossings(setpieces),
     floorPlan: LAGRANGE_FLOOR_PLAN,
     law: 'pull',
     bossRole: { id: 'tidal_engine', hullId: 'dreadnought_boss', role: 'elite', law: LAGRANGE_LEVEL_ID },
@@ -153,10 +185,10 @@ export function LAGRANGE_SPACE_LEVEL({ at = { x: 0, z: 0 } } = {}) {
         innerSoft: LAGRANGE_PLANET.innerSoft, radius: LAGRANGE_PLANET.fieldRadius,
         strength: LAGRANGE_PLANET.strength, falloff: 1.2,
       },
-      reentryLipX: 1220,
+      reentryLipX: 1170,
     },
     planet: LAGRANGE_PLANET,
-    vortex: { x: LAGRANGE_CORE.x, z: LAGRANGE_CORE.z, radius: 380, shardTiers: 3 },
+    vortex: { x: LAGRANGE_CORE.x, z: LAGRANGE_CORE.z, radius: 380, shardTiers: 3, accentHex: 0x6ad4ff },
     plume: null,
     forge: LAGRANGE_FORGE,
     lights: [
@@ -168,11 +200,13 @@ export function LAGRANGE_SPACE_LEVEL({ at = { x: 0, z: 0 } } = {}) {
     stage: { omitDeck: true, kind: 'lagrange' },
     /** Loose matter may only rest where both authored fields contribute nothing. */
     fieldSpot(x, z, radius = 0) {
-      void radius;
+      const margin = Number.isFinite(radius) ? Math.max(0, radius) : 0;
       const coreD = Math.hypot(x - LAGRANGE_CORE.x, z - LAGRANGE_CORE.z);
-      if (coreD <= 1050) return false;
+      if (coreD <= 1050 + margin) return false;
       const planetD = Math.hypot(x - LAGRANGE_PLANET.x, z - LAGRANGE_PLANET.z);
-      if (planetD <= LAGRANGE_PLANET.innerRadius) return false;
+      // Exclude the planet body AND its outer field, including the south cove's eastern
+      // fringe. Every admitted boulder, not just each cove centre, starts at zero pull.
+      if (planetD <= LAGRANGE_PLANET.fieldRadius + margin) return false;
       return true;
     },
   };
