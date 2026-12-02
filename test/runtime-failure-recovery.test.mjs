@@ -4,6 +4,8 @@ import test from 'node:test';
 import { LOOP_FIXED_DT, startLoop, createSimulationRunner } from '../src/core/loop.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { laneRpc } from '../src/core/simLaneCommands.js';
+import { bindSabEnvelopeChannel, SAB_ENV_KIND, sabEnvelopePostReply } from '../scripts/lib/simSabEnvelope.mjs';
 import { createRuntimeFailurePresenter, describeBootFailure } from '../src/ui/runtimeFailurePresenter.js';
 import { fakeDom, findAll } from './helpers/fake-dom.mjs';
 
@@ -101,9 +103,10 @@ test('a quarantined simulation step notifies once, stops scheduling, and keeps t
   assert.equal(diagnostics.simulation.closeCauseMessage, 'fault-injection: broken component');
 });
 
-test('a real worker-lane error recovers through simulation failure on the first frame', async (t) => {
+test('a real worker-lane error revokes authority before reporting failure on the first frame', async (t) => {
   const posts = [];
   let receive = null;
+  let terminations = 0;
   const bus = createBus();
   const state = createFlightState();
   state.entities = new Map();
@@ -119,7 +122,7 @@ test('a real worker-lane error recovers through simulation failure on the first 
     channelFactory: () => ({
       post(message) { posts.push(message); },
       onMessage(handler) { receive = handler; },
-      terminate() {},
+      terminate() { terminations++; },
     }),
   });
   assert.ok(lane);
@@ -149,12 +152,18 @@ test('a real worker-lane error recovers through simulation failure on the first 
   lane.runner.stepOnce();
   const flight = posts.at(-1);
   assert.equal(flight.kind, 'tick');
+  const rejection = assert.rejects(laneRpc('saveLoad', {}), /real worker failure/);
+  void laneRpc('saveCancelPreparedQuit', {});
   receive({
     kind: 'error',
     seq: flight.seq,
     message: 'fault-injection: real worker failure',
     stack: 'Error: fault-injection: real worker failure\n    at worker.tick (worker.js:1:1)',
   });
+  assert.equal(terminations, 1, 'a failed authority is terminated without waiting for a bye');
+  assert.equal(posts.some(message => message.kind === 'shutdown'), false);
+  assert.equal(lane.getDiagnostics().closeComplete, true);
+  await rejection;
 
   silenceConsoleError(() => raf.flushOne(1040));
   assert.equal(simulationFailures.length, 1, 'worker failure is recovered once on the next frame');
@@ -167,6 +176,105 @@ test('a real worker-lane error recovers through simulation failure on the first 
   assert.equal(controller.getDiagnostics().presentationFailureNotified, false);
   assert.equal(controller.getDiagnostics().simulation.closeCauseMessage,
     simulationFailures[0].message);
+});
+
+test('a shared-ring fault preserves already received storage and rejects later writes and jobs', async (t) => {
+  const previousStorage = globalThis.localStorage;
+  const values = new Map();
+  globalThis.localStorage = {
+    get length() { return values.size; },
+    key: index => Array.from(values.keys())[index] ?? null,
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  };
+  t.after(() => {
+    if (previousStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = previousStorage;
+  });
+  const posts = [];
+  let receive;
+  let terminations = 0;
+  const state = Object.assign(createFlightState(), {
+    mode: 'flight', entities: new Map(), entityList: [], ui: { screenStack: [] },
+    meta: { seed: 1 }, render: {}, world: {},
+  });
+  const bus = createBus();
+  const lane = createSimLaneRuntime({
+    state, bus, registry: {}, clockMode: 'worker-local', flags: { lane: 'worker', warnings: [], sab: true },
+    channelFactory: () => ({
+      post(message) { posts.push(message); },
+      onMessage(handler) { receive = handler; },
+      terminate() { terminations++; },
+    }),
+  });
+  t.after(() => lane.close());
+  receive({ kind: 'ready', seq: posts[0].seq });
+  await lane.readyPromise;
+  const envelope = bindSabEnvelopeChannel(posts[0].sabArena);
+  assert.ok(envelope);
+  const events = [];
+  bus.on('probe:revoked', () => events.push('old world ran'));
+  const storageWrite = value => [{ op: 'set', key: 'sf.save.auto', value }];
+  const reply = (sequence, value) => ({
+    kind: 'clockTick', clockSequence: sequence, lifecycleGeneration: 0,
+    stateTick: sequence, simTime: sequence / 60, journalStart: 0, journalEnd: 0,
+    pack: { count: 0, start: 0, end: 0 }, storageOps: storageWrite(value),
+    events: [{ t: 'probe:revoked', p: {}, m: 'flight' }],
+  });
+
+  lane.runner.noteAnimationFrame();
+  sabEnvelopePostReply(envelope, reply(1, 'committed'), SAB_ENV_KIND.TICK_DONE);
+  sabEnvelopePostReply(envelope, { kind: 'error', message: 'ordered worker fault' }, SAB_ENV_KIND.ERROR);
+  sabEnvelopePostReply(envelope, reply(2, 'untrusted ring write'), SAB_ENV_KIND.TICK_DONE);
+  lane.runner.prepareWithoutAdvance();
+  await Promise.resolve(); // Termination requested inside a ring drain completes immediately after the drain.
+  receive({ kind: 'clockTick', storageOps: storageWrite('untrusted window write') });
+
+  assert.equal(values.get('sf.save.auto'), 'committed');
+  assert.deepEqual(events, []);
+  assert.equal(state.tick, 0);
+  assert.equal(terminations, 1);
+  assert.equal(lane.getDiagnostics().closeComplete, true);
+  assert.match(lane.getDiagnostics().closeCauseMessage, /ordered worker fault/);
+});
+
+test('a deliberate worker shutdown still accepts its final durable write after a late error', async (t) => {
+  const previousStorage = globalThis.localStorage;
+  const values = new Map();
+  globalThis.localStorage = {
+    get length() { return values.size; },
+    key: index => Array.from(values.keys())[index] ?? null,
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  };
+  t.after(() => {
+    if (previousStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = previousStorage;
+  });
+  const posts = [];
+  let receive;
+  const state = Object.assign(createFlightState(), {
+    entities: new Map(), entityList: [], ui: { screenStack: [] }, meta: { seed: 1 },
+  });
+  const lane = createSimLaneRuntime({
+    state, bus: createBus(), registry: {}, flags: { lane: 'worker', warnings: [], sab: false },
+    channelFactory: () => ({
+      post(message) { posts.push(message); },
+      onMessage(handler) { receive = handler; },
+      terminate() {},
+    }),
+  });
+  t.after(() => lane.close());
+  receive({ kind: 'ready', seq: posts[0].seq });
+  await lane.readyPromise;
+  lane.close();
+  const shutdown = posts.at(-1);
+  assert.equal(shutdown.kind, 'shutdown');
+  receive({ kind: 'error', message: 'reported after close' });
+  receive({ kind: 'bye', seq: shutdown.seq, storageOps: [{ op: 'set', key: 'sf.save.auto', value: 'final' }] });
+  assert.equal(values.get('sf.save.auto'), 'final');
+  assert.equal(lane.getDiagnostics().closeComplete, true);
+  assert.equal(lane.getDiagnostics().closeCauseMessage, null);
 });
 
 test('a throwing failure hook cannot resurrect the loop or replace the recorded cause', () => {

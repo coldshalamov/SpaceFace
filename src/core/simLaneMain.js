@@ -2021,7 +2021,7 @@ export function createSimLaneRuntime({
   }
 
   function failLane(message, site) {
-    if (laneError) return;
+    if (laneClosed) return;
     laneError = String(message).slice(0, 240);
     laneErrorSite = site || null;
     close();
@@ -2044,7 +2044,8 @@ export function createSimLaneRuntime({
     if (!msg || typeof msg !== 'object') return;
     if (msg.kind === 'boot') return;
     if (channelTerminated) return;
-    if (laneClosed && msg.kind !== 'error') {
+    if (laneClosed) {
+      if (laneError || msg.kind === 'error') return;
       if (msg.kind === 'bye') {
         if (pending.get(msg.seq)?.kind !== 'shutdown') return;
         pending.delete(msg.seq);
@@ -2549,8 +2550,11 @@ export function createSimLaneRuntime({
         if (bytes > sabReplyMaxBytes) sabReplyMaxBytes = bytes;
         if (cell.head[5] === 3) sabTaggedReplies++;
         if (kind !== SAB_ENV_KIND.TICK_DONE) sabSideRecords++;
-        if (laneClosed) applyClosingStorage(msg);
-        else onChannelMessage(decodeReplyFromSab(msg, bin, (slot, count) => journal.sabPackViewsFor(slot, count)));
+        if (laneClosed) {
+          // An error is ordered with replies in this ring. Later cells no longer
+          // carry authoritative storage or world changes after that error.
+          if (!laneError) applyClosingStorage(msg);
+        } else onChannelMessage(decodeReplyFromSab(msg, bin, (slot, count) => journal.sabPackViewsFor(slot, count)));
       });
       sabRepliesDrained += drained;
     } catch (error) {
@@ -2677,10 +2681,8 @@ export function createSimLaneRuntime({
         resolveRpc = resolve;
         rejectRpc = reject;
       });
-      // Keep the promise itself so ordinary runtime teardown can observe the
-      // cancellation rejection before it reaches the host's unhandled-
-      // rejection hook.  A worker failure takes a different close path and
-      // deliberately remains observable as a rejected RPC.
+      // Keep the promise itself so teardown can observe cancellation without
+      // changing the rejection delivered to callers awaiting its result.
       pendingRpcs.set(d.id, {
         resolve: resolveRpc,
         reject: rejectRpc,
@@ -4945,18 +4947,21 @@ export function createSimLaneRuntime({
       clearTimeout(shutdownByeTimer);
       shutdownByeTimer = null;
     }
-    try { drainSabRepliesNow(); } catch (_) { /* ring may be half-armed */ }
-    if (bye) applyClosingStorage(bye);
+    if (!laneError) {
+      try { drainSabRepliesNow(); } catch (_) { /* ring may be half-armed */ }
+      if (bye) applyClosingStorage(bye);
+    }
     try { if (typeof channel.terminate === 'function') channel.terminate(); } catch (_) {}
     laneClosedComplete = true;
   }
 
   function close() {
     if (laneClosed) return false;
+    const closingForLaneFailure = laneError !== null;
     if (workerClockMode === 'worker-local') {
       workerClockRequested = false;
       workerClockGeneration++;
-      if (ready) {
+      if (ready && !closingForLaneFailure) {
         try { postWorkerClockControl(); } catch (_) { /* dead channel */ }
       }
     }
@@ -5008,7 +5013,6 @@ export function createSimLaneRuntime({
     try { domSurface.dispose(); } catch (_) {}
     try { journal.close(); } catch (_) {}
 
-    const closingForLaneFailure = laneError !== null;
     // Directive entries (init, tick) carry optional resolvers — the boot
     // readyPromise hangs forever when a module-eval failure kills the worker
     // before its first reply, because onerror carries no seq. Reject them the
@@ -5018,17 +5022,19 @@ export function createSimLaneRuntime({
     }
     pending.clear();
     for (const [, tracked] of pendingRpcs) {
-      // close() is also the normal presentation teardown path.  Fire-and-
-      // forget RPCs can still be in flight there; observe only that expected
-      // cancellation so their rejection cannot become a page-level error.
-      // failLane() sets laneError first, so real worker failures retain their
-      // original unhandled-rejection behavior for callers that ignore them.
-      if (!closingForLaneFailure && tracked.promise && typeof tracked.promise.catch === 'function') {
-        tracked.promise.catch(() => {});
-      }
+      // The lane reports a fault once through its existing failure callback.
+      // Awaiting callers still reject with the cause. Ignored work must not
+      // produce additional page-level errors during authority teardown.
+      tracked.promise.catch(() => {});
       try { tracked.reject(new Error(laneError || 'sim lane closed')); } catch (_) {}
     }
     pendingRpcs.clear();
+    if (closingForLaneFailure) {
+      // Already delivered queues above may contain committed storage. A fault
+      // invalidates any later reply, so a broken authority gets no bye grace.
+      terminateChannel();
+      return true;
+    }
     // Track the shutdown receipt, which carries the worker's last retained
     // storage writes, then wait a bounded window before terminating anyway:
     // terminate() on a real Worker channel would discard that queued reply.
@@ -5100,6 +5106,7 @@ function createBrowserChannel() {
   };
   worker.onerror = (event) => {
     const error = (event && (event.error || event.message)) || 'worker error';
+    if (errorHandlers.length) event?.preventDefault?.();
     for (const h of errorHandlers) {
       try { h(error); } catch (_) {}
     }
