@@ -18681,8 +18681,16 @@ class WebGLRenderer {
 			_localClippingEnabled = this.localClippingEnabled;
 			_clippingEnabled = clipping.init( this.clippingPlanes, _localClippingEnabled );
 
-			currentRenderList = renderLists.get( scene, renderListStack.length );
-			currentRenderList.init();
+			// A complete adjacent color pass already owns the sorted rows. Check only
+			// its instanced entries, after the replay hook has published current counts.
+			let borrowCapture = replayPublication && capturedList === _sfCapturedShell && _sfRenderSerial === renderSerial;
+			if ( borrowCapture ) {
+				for ( const object of _sfCapturedInstances ) {
+					if ( object.count <= 0 ) { borrowCapture = false; break; }
+				}
+			}
+			currentRenderList = borrowCapture ? capturedList : renderLists.get( scene, renderListStack.length );
+			if ( ! borrowCapture ) currentRenderList.init();
 
 			renderListStack.push( currentRenderList );
 
@@ -18700,7 +18708,7 @@ class WebGLRenderer {
 
 			_renderBackground = xr.enabled === false || xr.isPresenting === false || xr.hasDepthSensing() === false;
 
-			if ( capturedList ) {
+			if ( capturedList && ! borrowCapture ) {
 
 				// SpaceFace (PERF-138 F1): replay the first pass's finished, sorted arrays
 				// instead of re-walking the scene — the AO/normal pass re-derives exactly
@@ -18724,7 +18732,7 @@ class WebGLRenderer {
 
 				}
 
-			} else {
+			} else if ( ! capturedList ) {
 
 				const drawScope = _sfCompiledDrawScope;
 				const projectionCommands = exactTargetDrawables === null && drawScope?.scene === scene &&
@@ -18754,16 +18762,11 @@ class WebGLRenderer {
 					// Persistent shell: the captured arrays are consumed before the next
 					// capture on this renderer, so reusing them drops ~6 allocs/frame (W140-F2).
 					const shell = _sfCapturedShell;
-					const dstO = shell.opaque;
-					const dstT = shell.transmissive;
-					const dstTr = shell.transparent;
-					dstO.length = 0; dstT.length = 0; dstTr.length = 0;
-					const srcO = currentRenderList.opaque;
-					const srcT = currentRenderList.transmissive;
-					const srcTr = currentRenderList.transparent;
-					for ( let i = 0; i < srcO.length; i ++ ) dstO.push( srcO[ i ] );
-					for ( let i = 0; i < srcT.length; i ++ ) dstT.push( srcT[ i ] );
-					for ( let i = 0; i < srcTr.length; i ++ ) dstTr.push( srcTr[ i ] );
+					_sfCapturedInstances.length = 0;
+					const instances = capturePublication ? _sfCapturedInstances : null;
+					copyCaptureRows( currentRenderList.opaque, shell.opaque, instances );
+					copyCaptureRows( currentRenderList.transmissive, shell.transmissive, instances );
+					copyCaptureRows( currentRenderList.transparent, shell.transparent, instances );
 					capture.list = shell;
 
 				}
@@ -19164,6 +19167,16 @@ class WebGLRenderer {
 		// Persistent capture shell (W140-F2): the list's arrays are refilled per capture
 		// instead of re-allocated — consumed before the next capture on this renderer.
 		const _sfCapturedShell = { opaque: [], transmissive: [], transparent: [] };
+		const _sfCapturedInstances = [];
+
+		function copyCaptureRows( source, target, instances ) {
+			target.length = 0;
+			for ( let i = 0; i < source.length; i ++ ) {
+				const item = source[ i ];
+				target.push( item );
+				if ( instances !== null && item.object.isInstancedMesh === true ) instances.push( item.object );
+			}
+		}
 
 		this.renderAndCaptureList = function ( scene, camera, commands ) {
 
