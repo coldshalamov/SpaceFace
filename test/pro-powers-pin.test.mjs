@@ -71,7 +71,8 @@ test('P6 engine flare reads the actual stake and expires without touching flight
   f.state.massSeedStakes.list = [{ targetId: 7, pos: { ...f.body.pos }, started: true, endAt: 4 }];
   const before = JSON.stringify(f.body);
   const first = pinEngineDrive(f.state, f.body, 0.1);
-  assert.ok(first >= 0.65 && first <= 1.35);
+  assert.ok(first >= 0.28 && first <= 1.35);
+  assert.equal(pinEngineDrive(f.state, f.body, 1.35), first, 'a full-throttle engine still strains under the stake');
   assert.equal(first, pinEngineDrive(f.state, f.body, 0.1));
   f.state.simTime = 0.1;
   assert.notEqual(first, pinEngineDrive(f.state, f.body, 0.1));

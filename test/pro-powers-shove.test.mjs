@@ -40,15 +40,21 @@ test('P5: Shove builds without a GPU, preserves radial geometry, and has one sou
   f.dispose();
 });
 
-test('P5: front travels at 170/.35 WU/s; the .12 s pulse keeps one source for the fading berm',()=>{
+test('P5: one warm lamp travels with the leading crest after its .12 s ignition',()=>{
   const f=fixture();
   assert.equal(shoveFrontRadius(170,0),0);assert.equal(shoveFrontRadius(170,.175),85);
   assert.equal(shoveFrontRadius(170,.35),170);assert.equal(SHOVE_LOOK.pulseS,.12);
   f.step(1);const peak=[...f.lights.values()][0].intensity;assert.ok(peak>0);
   for(let tick=2;tick<=8;tick++)f.step(tick);
-  assert.equal([...f.lights.values()][0].intensity,0);assert.equal(f.lights.size,1);
+  const lamp = [...f.lights.values()][0];
+  assert.ok(lamp.intensity > 0 && lamp.intensity < peak);
+  assert.ok(Math.abs(lamp.position.x - shoveFrontRadius(170, 8/60)) < 1e-5);
+  assert.equal(lamp.position.z, 0);
+  assert.equal(f.lights.size,1);
   assert.ok(Math.abs(f.distortion.slots[0].speed-170/.35)<1e-9);
-  f.state.fields.active=[];f.step(9);assert.equal(f.lights.size,0);f.dispose();
+  for(let tick=9;tick<=22;tick++)f.step(tick);
+  assert.equal(lamp.intensity,0);
+  f.state.fields.active=[];f.step(23);assert.equal(f.lights.size,0);f.dispose();
 });
 
 test('P5: all fifty struck bodies streak without a per-body draw and deck matter starts on the plating',()=>{
@@ -71,4 +77,15 @@ test('P5: empty space sheds no deck dust, and pause does not advance the effect'
   const f=fixture(1,false),before=f.fx.sparks.emitted;
   assert.equal(before,0);f.step(1);const time=f.fx.time;
   f.fx.update(1,f.state);assert.equal(f.fx.time,time);f.dispose();
+});
+
+test('a missed render frame retires the spent Shove lamp before the next cast', () => {
+  const f = fixture();
+  f.step(1);
+  assert.equal(f.lights.size, 1);
+  f.state.fields.active.length = 0;
+  f.step(61);
+  assert.equal(f.lights.size, 0);
+  assert.equal(f.fx.echoes.size, 0);
+  f.dispose();
 });

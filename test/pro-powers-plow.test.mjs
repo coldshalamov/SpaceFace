@@ -6,6 +6,7 @@ import { PLOW_LOOK, writePlowArc, writePlowBowMount } from '../src/render/vfx/ki
 import { applyPowerLight } from '../src/render/vfx/kit/powerVisualShared.js';
 import { installPlowRimMaterial, markPlowRim, PLOW_RIM_STRENGTH } from '../src/render/forceLanguage/plowRim.js';
 import { installIllustratedSurface, ILLUSTRATED_SURFACE_KEY } from '../src/render/illustratedSurface.js';
+import { cloneMaterialPreservingShaderHooks } from '../src/render/materialClone.js';
 
 function fixture(count) {
   const scene = new THREE.Scene(), lights = new Map(), distortions = [];
@@ -79,8 +80,14 @@ test('P8: launch reuses its one bow source for .15 s and all launched rocks trai
 
 test('P8: actual rock material adds a 30% hot rim without an overlay draw and prewarms it', () => {
   const material = new THREE.MeshStandardMaterial(), root = new THREE.Mesh(new THREE.IcosahedronGeometry(1), material);
+  installPlowRimMaterial(material);
+  const lamp = new THREE.Mesh(root.geometry, new THREE.MeshStandardMaterial());
+  root.add(lamp);
+  const lampKey = lamp.material.customProgramCacheKey(), lampVersion = lamp.material.version;
   const children = root.children.length;
   markPlowRim(root); assert.equal(root.children.length, children); assert.equal(root.userData.powerPlowRim, PLOW_RIM_STRENGTH);
+  assert.equal(lamp.material.customProgramCacheKey(), lampKey, 'capture leaves the shared beacon shader warm');
+  assert.equal(lamp.material.version, lampVersion);
   const version = material.version; installPlowRimMaterial(material); assert.equal(material.version, version);
   const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <color_vertex>', fragmentShader: '#include <common>\n#include <emissivemap_fragment>' };
   material.onBeforeCompile(shader, {});
@@ -116,5 +123,9 @@ test('P8: illustrated surfaces already carry Plow rim with zero mid-fight progra
   assert.match(shader.fragmentShader, /totalEmissiveRadiance \+= sfPlowRimColor/);
   material.onBeforeRender(null, null, null, root.geometry, root, null);
   assert.equal(shader.uniforms.sfPlowRim.value, PLOW_RIM_STRENGTH);
+  const clone = cloneMaterialPreservingShaderHooks(material);
+  clone.onBeforeRender(null, null, null, root.geometry, { userData: { powerPlowRim: 0 } }, null);
+  assert.equal(shader.uniforms.sfPlowRim.value, 0, 'a cloned hull still updates the rim for each body');
+  clone.dispose();
   root.geometry.dispose(); material.dispose();
 });

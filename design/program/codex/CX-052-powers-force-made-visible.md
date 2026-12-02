@@ -4,6 +4,49 @@ Chunk: B/H · Wave 3 · Owners: PR #1138's presentation (merged 2026-12-01 as `5
 `src/render/forceLanguage/**`, the effects lab `status-lab.html`), PRO-POWERS-LOOK-1's receipt (Neon), and
 POWERS-PHYSICS-1's receipt (DeepSeek)
 
+## Live demo decision, 2026-12-02
+
+Keep `powersPhysicsV2` **off by default**. In the CX-007 Conjurer comparison, each arm
+started each Swarm round independently with seed 73311, the ordinary Hornet loadout and a
+150 s session limit. Times below run from the wave-start event to the clear event.
+
+| Round | V2 off | V2 on |
+|---|---:|---:|
+| 1 | 22.2 s | 30.0 s |
+| 2 | 51.4 s | 47.5 s |
+| 3 | 44.6 s | 42.9 s |
+| 4 | 75.8 s | 89.1 s |
+| 5 | still fighting at 146.5 s | still fighting at 146.5 s |
+
+The Conjurer logged 0 room kills and 72 bullet kills per arm. Action and reaction occurred
+in 37/37 ten-second windows with V2 off and 40/40 with V2 on. V2 gathered Wasps and
+held a Line anchor more reliably in the focused tests, but failed the demo promotion gate.
+The raw per-round casts and outcomes are in `.devshots/cx052/rounds.json`.
+
+Nocturne owns physical light selection. Each power leases one logical VFX source with
+critical priority on admission. The thruster `EventLightPool` produces CPU-side plume
+and attitude-jet samples. Deleting it would remove exhaust lighting. The fetched
+`origin/pro/powers-force` ends at `fb942e60da` with no later pool implementation to merge.
+
+At the Swarm camera, Shove now points one of three separated gold crests toward the
+nearest struck body and carries its lamp along that crest. Pin modulates the held ship's
+existing exhaust even at full throttle. Plow capture writes a per-body rim strength.
+Rock materials already have the shader when they enter play, and shared wreck fittings
+keep their original shader when captured.
+Power effects age by elapsed world time. A missed render frame used to discard the
+whole interval once it reached 250 ms, leaving spent lamps and particles in the room.
+
+With 50 affected bodies, the lab measured 4 added draws for Pull, 4 for Shove, 3 for
+Pin, 2–4 for Bomb, and 3–4 for Plow. Each used one source. The six-frame strips are in
+`.devshots/cx052/lab`, with updated Shove, Pin, and Plow strips in their respective
+`*-final` folders. The round-5 boss capture exercised all five powers and reached
+three concurrent physical power lights on the Foundry floor. Before the Plow material
+fix, its global counter saw two new Foundry prop programs during visible play.
+After the fix, keyboard casts of all five powers held at 183 programs in round 1 and
+185 in round 5. The boss run on the Intel integrated GPU reported
+`programsOnGlass = 0`. Frame sequences and per-cast counters are in
+`.devshots/cx052/final-live` and `.devshots/cx052/boss-final`.
+
 ## The truth
 #1138 gave each power force, light and matter, but left gaps:
 - "Pull's lens distortion is hard to distinguish";

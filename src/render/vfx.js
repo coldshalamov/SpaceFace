@@ -148,6 +148,7 @@ import { applyFlashAccessibility, resolveVfxAccessibilityProfile, clampFlashToSc
 import { EVENT_LIGHT_DECAY, EVENT_LIGHT_GAIN, presetFor, scalePreset } from './vfxColorLightDirector.js';
 import { AMBIENT_FIXTURE_KEYS, makeAmbientFixtureReads, selectAmbientFixtures } from './ambientFixtures.js';
 import { nocturneForScene, eventPriorityClass } from './nocturne/bridge.js';
+import { NOCTURNE_PRIORITY } from './nocturne/registry.js';
 import {
   collectStatusAttachedVictims,
   planStatusAttachedEmit,
@@ -11790,7 +11791,7 @@ export const vfx = {
   _setPowerLight(key, source) {
     const poolKey = `power:${key}`;
     let slot = this._findSustainedEventLight(poolKey);
-    slot = slot || this._claimEventLightSlot(1, poolKey);
+    slot = slot || this._claimEventLightSlot(1, poolKey, NOCTURNE_PRIORITY.critical);
     if (!slot) return false;
     const accessibility = resolveVfxAccessibilityProfile(this.state && this.state.settings);
     const scratch = this._powerLightLocal || (this._powerLightLocal = { x: 0, z: 0 });
@@ -15480,7 +15481,7 @@ export const vfx = {
    *    resident degrades for the frame and re-upserts on the next one.
    * Transients may still evict weaker transients, exactly as before.
    */
-  _claimEventLightSlot(priority, sustainedKey = null) {
+  _claimEventLightSlot(priority, sustainedKey = null, sourcePriority = eventPriorityClass(priority)) {
     const pool = this._lights;
     if (!pool) return null;
     const sustained = sustainedKey != null;
@@ -15521,8 +15522,9 @@ export const vfx = {
     slot.admissionPriority = priority;
     slot.admissionSerial = this._admissionSerial++;
     if (slot.obj._nocturneSource) {
-      slot.obj._nocturneSource.priority = eventPriorityClass(priority);
-      slot.obj._nocturneSource.importance = 1 + Math.max(0, priority || 0);
+      slot.obj._nocturneSource.priority = sourcePriority;
+      slot.obj._nocturneSource.importance = sourcePriority === NOCTURNE_PRIORITY.critical
+        ? 4 : 1 + Math.max(0, priority || 0);
     }
     return slot;
   },

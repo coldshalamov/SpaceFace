@@ -11,17 +11,30 @@ export function emitShovePower(fx, gx, gz, R, fieldId, state, { seed }) {
   const id = String(fieldId), echo = { id, gx, gz, x, z, R, born: t, seed, alive: true, n: 0, next: t + 0.7, bodies: new Map(),
     light: { x: gx, y: 10, z: gz, color: SHOVE_LOOK.color, intensity: 0, radius: R * 2.5, until: t + 1 / 30 } };
   fx.echoes.set(id, echo);
+  // Aim the leading crest through the nearest affected surface. Choose once at deployment
+  // so the light travels with its sheet even when the struck body tumbles away.
+  let heading = unit(seed, 0) * TAU, nearestSq = R * R;
+  for (const body of state?.entityList || []) if (body?.pos && BODY_TYPES.has(body.type)) {
+    echo.bodies.set(body.id, { vx: body.vel?.x || 0, vz: body.vel?.z || 0, tick: state.tick, next: t });
+    const dx = body.pos.x - gx, dz = body.pos.z - gz, distanceSq = dx * dx + dz * dz;
+    if (body.id !== state.playerId && body.alive !== false && distanceSq > 1 && distanceSq <= nearestSq) {
+      nearestSq = distanceSq;
+      heading = Math.atan2(dz, dx);
+    }
+  }
+  echo.frontX = Math.cos(heading);
+  echo.frontZ = Math.sin(heading);
   // The simulation is radial. Three disconnected fronts show outward pressure in every
   // quadrant without outlining a body or closing a circle. Their travel matches the punch beat.
   for (let i = 0; i < SHOVE_LOOK.frontPieces; i++) {
-    const angle = i * TAU / SHOVE_LOOK.frontPieces + unit(seed, i) * 0.12;
+    const angle = heading + i * TAU / SHOVE_LOOK.frontPieces;
     if (fx.host.distortion && !fx.reduced.motion) fx.host.distortion({ x, y: 0.6, z, radius: R,
       strength: 1, life: SHOVE_LOOK.frontS, mode: 2, from: 0, speed: R / SHOVE_LOOK.frontS,
-      maxPixels: 4, width: 2.5, arcStart: angle, arcSpan: SHOVE_LOOK.arcSpan });
+      maxPixels: 5, width: 4, arcStart: (angle - SHOVE_LOOK.arcSpan / 2 + TAU) % TAU, arcSpan: SHOVE_LOOK.arcSpan });
     // A thin material ridge gives the pressure front a silhouette when the floor is featureless.
-    emitSheet(fx, x, 0.8, z, t, angle + SHOVE_LOOK.arcSpan / 2, 2, R, SHOVE_LOOK.frontS,
-      3.6, 5.4, 1.2, 0.55, 1.3, 0.9, 0.46, SHEET_KIND.BOW_WALL,
-      0.5, 0.28, 0.1, 0.1, 0.46, unit(seed, 20 + i), 1, 1);
+    emitSheet(fx, x, 0.8, z, t, angle, 0, R, SHOVE_LOOK.frontS,
+      9, 14, 5, SHOVE_LOOK.arcSpan / 2, 3.1, 2.15, 1.1, SHEET_KIND.BOW_WALL,
+      1.2, 0.65, 0.24, 0.42, 0.9, unit(seed, 20 + i), 1, 1);
   }
   // Deck admissions are sequenced by physical radius/front speed. No remote dust appears before
   // the front reaches it. Chips and sparks retain radial velocity on the existing instanced pool.
@@ -34,9 +47,6 @@ export function emitShovePower(fx, gx, gz, R, fieldId, state, { seed }) {
       birth, spark ? 0.28 : 0.62, spark ? 1.2 : 2.6, spark ? 0.35 : 3.4, spark ? 0.5 : 1.6,
       spark ? 0.09 : 0.018, spark ? 3.0 : 0.38, spark ? 1.8 : 0.31, spark ? 0.65 : 0.23,
       0.28, 0.2, 0.13, spark ? SPARK_SHAPE.STREAK : SPARK_SHAPE.CHIP, spark ? SPARK_ADD : SPARK_MATTER);
-  }
-  for (const body of state?.entityList || []) if (body?.pos && BODY_TYPES.has(body.type)) {
-    echo.bodies.set(body.id, { vx: body.vel?.x || 0, vz: body.vel?.z || 0, tick: state.tick, next: t });
   }
   sustainShovePower(fx, state);
 }
@@ -52,9 +62,14 @@ export function sustainShovePower(fx, state) {
     if (!field && age >= 1 / 30) { fx.releasePowerLight?.(`shove:${id}`); fx.echoes.delete(id); continue; }
     if (field?.center) { echo.gx = field.center.x; echo.gz = field.center.z; echo.R = field.radius; }
     const u = Math.max(0, 1 - age / SHOVE_LOOK.pulseS);
-    // Retain the same assigned source for the whole active instance; only the first 0.12 s emits.
-    const light = echo.light; light.x = echo.gx; light.z = echo.gz;
-    light.intensity = 17 * u * u; light.radius = echo.R * 2.5; light.until = t + 1 / 30;
+    const front = shoveFrontRadius(echo.R, age);
+    const fade = Math.max(0, 1 - (age / SHOVE_LOOK.frontS) ** 2);
+    const light = echo.light;
+    light.x = echo.gx + front * echo.frontX;
+    light.z = echo.gz + front * echo.frontZ;
+    light.intensity = 11 * u * u + 6 * fade;
+    light.radius = echo.R * 0.9;
+    light.until = t + 1 / 30;
     powerLight(fx, `shove:${id}`, light);
     for (const body of state?.entityList || []) {
       if (!body?.pos || body.id === state.playerId || body.alive === false || !BODY_TYPES.has(body.type)) continue;

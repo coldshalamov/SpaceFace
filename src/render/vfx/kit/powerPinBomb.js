@@ -36,9 +36,13 @@ export function pinEngineDrive(state, entity, baseDrive = 0, activeStakes = null
   const retained = activeStakes?.get(entity.id);
   if (!pinned && retained && now < retained.endAt) pinned = true;
   if (!pinned) return baseDrive;
-  const reduced = state?.settings?.accessibility?.reducedMotion || state?.settings?.video?.motionReduce;
-  const tick = Math.floor(now * 60 + 1e-7);
-  return Math.max(baseDrive, reduced ? 0.92 : 0.65 + 0.7 * unit(entity.id, Math.floor(tick / 6)));
+  const accessibility = state?.settings?.accessibility;
+  if (accessibility?.reducedMotion || accessibility?.flashReduce || state?.settings?.video?.motionReduce) return 0.92;
+  // Let even a ship at full throttle briefly lose its exhaust, then strain against the cable.
+  // The ordinary drive resumes as soon as the stake releases.
+  const phase = now * 2.2 + unit(entity.id, 0);
+  const surge = 0.5 - 0.5 * Math.cos(phase * TAU);
+  return 0.28 + 1.07 * surge;
 }
 
 function bolt(fx, from, to, duration, key, seed) {

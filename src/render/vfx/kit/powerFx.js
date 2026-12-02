@@ -897,8 +897,8 @@ export class PowerFx {
         this.clear();
         this.time = Math.max(0, sim);
       } else {
-        // Follows pause and slow motion; large forward jumps stay bounded.
-        this.time += step > 0 && step < 0.25 ? step : 0;
+        // Age leases and particles by elapsed world time, even across missed render frames.
+        this.time += Math.max(0, step);
       }
     } else if (sim == null) this.time += Math.max(0, Math.min(0.1, dt || 0));
     this.lastSim = sim;

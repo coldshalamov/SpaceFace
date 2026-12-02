@@ -64,9 +64,8 @@ export function markPlowRim(root, strength = PLOW_RIM_STRENGTH) {
   plowRimRevision += 1;
   root.traverse(node => {
     if (!node.isMesh) return;
+    // Body materials read this per draw. Wreck lamps can share a material with the scenery.
     node.userData.powerPlowRim = strength;
-    const materials = Array.isArray(node.material) ? node.material : [node.material];
-    for (const material of materials) installPlowRimMaterial(material);
   });
 }
 

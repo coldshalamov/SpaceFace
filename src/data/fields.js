@@ -69,12 +69,9 @@ export const FIELD_FLAGS = { enabled: false };
 /** Read a field flag by name; unknown names read false. Pure. */
 export function fieldsFlag(name) { return !!FIELD_FLAGS[name]; }
 
-// POWERS-PHYSICS-1 — the Pull / Shove feel pass, behind one switch, default OFF (lead ruling
-// 2026-12-01: ship the cooldown bug on, keep the feel change reviewable). The same idiom the
-// Fire Brazier ships with: a process default, a settings override written through the relevance
-// lane (so it reaches the sim worker), and a Node env override for headless harnesses. Read at
-// CALL TIME so a capture can flip it and a profile can leave it alone; the process default is
-// OFF, so the 47-A golden and every ordinary boot run today's force exactly.
+// CX-052 demo default. V2 improved individual Pull, Shove and Pin outcomes, but the
+// matched Conjurer rounds 1–5 showed no gain in room kills or ten-second action/reaction.
+// Read the lane-propagated gameplay setting first so the worker and preview agree.
 export const POWERS_PHYSICS_V2_DEFAULT_ON = false;
 export function powersPhysicsV2Enabled(state) {
   const override = state && state.settings && state.settings.gameplay

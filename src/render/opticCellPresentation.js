@@ -42,6 +42,7 @@ import { familySilhouette } from './objectSpaceGeology.js';
 import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec } from './rockSurfaceLibrary.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { installIllustratedSurface } from './illustratedSurface.js';
+import { installPlowRimMaterial } from './forceLanguage/plowRim.js';
 
 export const OPTIC_SKIN_USERDATA_KEY = 'sfOpticSkin';
 export const OPTIC_DETAILS_USERDATA_KEY = 'sfOpticDetails';
@@ -72,7 +73,12 @@ function getOpticGeometry(key, build) {
 }
 function getOpticMaterial(key, build) {
   let m = _opticMat.get(key);
-  if (!m) { m = noDispose(build()); installIllustratedSurface(m); _opticMat.set(key, m); }
+  if (!m) {
+    m = noDispose(build());
+    // Transmissive cell bodies keep their authored surface and still rim when Plow holds them.
+    if (!installIllustratedSurface(m) && key.startsWith('optic:body:')) installPlowRimMaterial(m);
+    _opticMat.set(key, m);
+  }
   return m;
 }
 

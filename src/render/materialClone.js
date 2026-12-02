@@ -78,6 +78,10 @@ export function cloneMaterialPreservingShaderHooks(base) {
   const clone = base.clone.call(cloneSource);
   if (textureRefs.length > 0) clone.userData = restoreTextureUserData(clone.userData, textureRefs);
   if (Object.hasOwn(base, 'onBeforeCompile')) clone.onBeforeCompile = base.onBeforeCompile;
+  // The rim uniform is installed by the compile hook and filled per object at draw time.
+  if (base.userData?.powerPlowRimInstalled && Object.hasOwn(base, 'onBeforeRender')) {
+    clone.onBeforeRender = base.onBeforeRender;
+  }
   if (Object.hasOwn(base, 'customProgramCacheKey')) clone.customProgramCacheKey = base.customProgramCacheKey;
   // A cloned shader material is already a finished live material even if the owner canonicalizes
   // its whole subtree later. Settle the stable family key here so late weapon/place batches do not
