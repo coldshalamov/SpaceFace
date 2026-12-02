@@ -68,7 +68,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startBoundedDiagnosticTrace } from './lib/boundedDiagnosticTrace.mjs';
 import { requireGameLock } from './lib/gameLockOwnership.mjs';
-import { smoothProbeRaster, smoothProbeRasterMatches } from './lib/smoothProbeRaster.mjs';
+import { smoothProbeNative720Mismatch, smoothProbeRaster, smoothProbeRasterMatches } from './lib/smoothProbeRaster.mjs';
 
 requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/probe-smooth-electron.mjs');
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -83,6 +83,7 @@ if (referenceResolutionArg !== undefined && (!REFERENCE || !['720', 'native'].in
   throw new Error('--reference-resolution requires --reference and accepts 720 or native');
 }
 const REFERENCE_RESOLUTION = referenceResolutionArg === '720' ? 720 : 'native';
+const NATIVE_720_REFERENCE = REFERENCE && REFERENCE_RESOLUTION === 720;
 const REFERENCE_PRESET = REFERENCE_RESOLUTION === 720 ? 'medium' : 'high';
 const ROUND = Number(argv.round || 6);
 const ARENA = argv.arena ? String(argv.arena) : '';
@@ -357,14 +358,18 @@ try {
   let realm = await readRealm();
   let sizedBy = 'window (frameless, content size)';
   const sizeOk = (r) => r.w === WANT.w && r.h === WANT.h && Math.abs(r.dpr - WANT.dpr) < 0.01;
-  if (DISPLAY_WITNESS && !sizeOk(realm)) {
+  const requiresNativeClient = Boolean(DISPLAY_WITNESS) || NATIVE_720_REFERENCE;
+  if (requiresNativeClient && !sizeOk(realm)) {
     // Electron applies a native fullscreen/client resize asynchronously.
     await page.waitForFunction(({ w, h, dpr }) => innerWidth === w && innerHeight === h
       && Math.abs(devicePixelRatio - dpr) < 0.01, WANT, { timeout: 5000 }).catch(() => {});
     realm = await readRealm();
   }
   if (!sizeOk(realm)) {
-    if (DISPLAY_WITNESS) fail(`DXGI client is ${realm.w}x${realm.h}@${realm.dpr}, wanted ${WANT.w}x${WANT.h}@${WANT.dpr}`);
+    if (requiresNativeClient) {
+      const client = DISPLAY_WITNESS ? 'DXGI' : 'Native reference';
+      fail(`${client} client is ${realm.w}x${realm.h}@${realm.dpr}, wanted ${WANT.w}x${WANT.h}@${WANT.dpr}`);
+    }
     report.notes.push(`window opened at ${realm.w}x${realm.h}@${realm.dpr}; drawing size forced through device-metrics override`);
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: WANT.w, height: WANT.h, deviceScaleFactor: WANT.dpr, mobile: false });
     await sleep(800);
@@ -651,20 +656,23 @@ try {
   if (!REFERENCE) await beginRoute();
 
   // ---- assert the configuration before a single number is judged ----
-  const readFlightConfig = () => page.evaluate(() => {
+  const readFlightConfig = () => page.evaluate((native720) => {
     const S = window.SF.state; const v = (S.settings && S.settings.video) || {};
     const r = S.render && S.render.renderer;
+    const gl = native720 ? r?.getContext?.() : null;
     return { gpu: S.render.gpu || null, backend: r?.backend?.constructor?.name ?? r?.constructor?.name ?? null,
       focused: document.hasFocus(), visibility: document.visibilityState, renderGraphUnavailable: S.render.renderGraphUnavailable === true,
       canvas: r && r.domElement ? [r.domElement.width, r.domElement.height] : null,
       pixelRatio: r && r.getPixelRatio ? r.getPixelRatio() : null, frameCap: S.render.frameCap, displayHz: S.render.displayHz || null,
+      ...(native720 ? { drawingBuffer: gl ? [gl.drawingBufferWidth, gl.drawingBufferHeight] : null,
+        worldRaster: S.render.readWorldRaster?.() ?? null } : {}),
       renderScaleOverride: S.render.renderScaleOverride ?? null,
       video: { qualityMode: v.qualityMode, qualityPreset: v.qualityPreset, resolution: v.resolution,
         frameCap: v.frameCap, bloom: v.bloom, shadows: v.shadows, vsync: v.vsync,
         renderGraph: v.renderGraph, particleQuality: v.particleQuality, postFx: v.postFx, nocturne: v.nocturne,
         engineTrails: v.engineTrails, energyMaterials: v.energyMaterials },
       gpuTimersOn: !!(S.render.gpuTimers && S.render.gpuTimers.getCapability && S.render.gpuTimers.getCapability().enabled) };
-  });
+  }, NATIVE_720_REFERENCE);
   report.config = await readFlightConfig();
   const rasterOverride = EVAL_FILE ? report.config.renderScaleOverride : null;
   const validateRaster = (config) => {
@@ -672,6 +680,11 @@ try {
       fail(`drawing raster differs from ${JSON.stringify({ ...WANT, renderScaleOverride: rasterOverride })}: ${JSON.stringify({
         resolution: config.video.resolution, renderScaleOverride: config.renderScaleOverride, canvas: config.canvas, pixelRatio: config.pixelRatio,
       })}`);
+    }
+    if (NATIVE_720_REFERENCE) {
+      const mismatch = smoothProbeNative720Mismatch(config);
+      if (mismatch) fail(`${mismatch}. Observed ${JSON.stringify({ gpu: config.gpu,
+        drawingBuffer: config.drawingBuffer, worldRaster: config.worldRaster })}`);
     }
   };
   if (!REFERENCE) validateRaster(report.config);

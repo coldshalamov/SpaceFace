@@ -16,3 +16,21 @@ export function smoothProbeRasterMatches(config, target, override = null) {
     && config.canvas?.[0] === Math.floor(target.w * ratio)
     && config.canvas?.[1] === Math.floor(target.h * ratio);
 }
+
+export function smoothProbeNative720Mismatch(config) {
+  const gpu = config?.gpu;
+  if (gpu?.software !== false || typeof gpu.renderer !== 'string'
+      || !/\bANGLE\b.*\bIntel\b.*\b0x0*7d45\b.*\b(?:Direct3D11|D3D11)\b/i.test(gpu.renderer)) {
+    return '720p reference requires native Intel 0x7D45 D3D11';
+  }
+  const { w, h, dpr } = smoothProbeRaster(720);
+  const width = Math.floor(w * dpr);
+  const height = Math.floor(h * dpr);
+  if (config.drawingBuffer?.[0] !== width || config.drawingBuffer?.[1] !== height) {
+    return `720p reference drawing buffer must be ${width}×${height}`;
+  }
+  if (config.worldRaster?.path !== 'bloom' || config.worldRaster.width !== width || config.worldRaster.height !== height) {
+    return `720p reference active Bloom world raster must be ${width}×${height}`;
+  }
+  return null;
+}
