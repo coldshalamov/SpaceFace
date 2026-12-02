@@ -39,3 +39,40 @@ Swarm's replay value.
 
 ## Don'ts
 - No ads-style pop-ups and no "rate this game". No stat tables longer than three rows.
+
+## Director's review · 2026-12-02 (this wins where the text above differs)
+
+**Verdict: the Run over screen is strong when the player died and thin when the run ended any other way.**
+
+Looked at: the bench shot `crucible-results` of today's tree at 1280×720 (a death), and `04b-swarm-run-over.png` in
+`.devshots/play-route/source-720-d3d11-after-cook-receipt/` (2026-12-02, a run ended early).
+
+**Strong, keep exactly:** after a death the left column has `Run over`, Kiln's line in amber, `Killed by` with the
+weapon and direction, `Best moment`, three figures (Round, Kills, Best chain), `Your build`, a large
+`Again · Enter`, then `Same seed`, `Hangar`, `Menu`, `Share`. The right half is a **Fatal blow** panel: the hull
+with the direction of the killing hit, shield, armour and hull at the end, and the last five hits as bars. This is
+the best screen in the game for telling a player why they lost. Do not rebuild it from the "Chosen" list above;
+most of that list already exists here.
+
+**Weak 1: no death, no right half.** When the run was ended early or won, the Fatal blow panel has nothing to
+show, and the right half of the screen is empty floor (the 2026-12-02 frame). The screen looks unfinished in exactly
+the case a returning player sees most, a quit.
+**Fix:** the right panel is always present, in the same frame and size as the Fatal blow panel
+(`src/ui/screens/crucible.js`, the results layout in `src/ui/orrery/crucibleResultsLayouts.js`):
+- death: Fatal blow, as shipped;
+- ended early or won: a **Your run** panel. Top: the hull's plan picture (the image the Fatal blow panel already
+  draws) with its mounts labelled. Below: `Rounds` as thirty small pips, filled to the round reached, each fifth pip
+  larger (the boss rounds). Below: the picks taken this run as up to six of the same branch chips the "Pick one"
+  cards use. No new art.
+**Check:** bench shots `crucible-results`, `crucible-results-win`, and a new `crucible-results-early` at both sizes
+show a filled right half; nothing in the left column moves.
+
+**Weak 2: Again is not yet fast.** Target: Again → first control in ≤ 3 s on the owner's laptop, median ≤ 2 s. The
+room is already built and lit; only the simulation resets. Measure it in the play-route check and print it in the
+receipt. This is the target that matters most on this screen.
+
+**Add, small:** `▲` or `▼` against the player's best, 12 px, beside each of the three figures, if the figures do
+not already show it.
+
+**Optional, after CX-181 lands:** on Again the house lights drop and come up over 1.2 s, and the floor's marks fade
+with them. The lights are the cut.

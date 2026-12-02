@@ -30,3 +30,33 @@ No duplicates. No rerolls in v1.
 ## Targets
 The bench shots pass at desktop and phone sizes. The choosing rules are tested with seeds. The card-open-to-close median
 is ≤ 3 s for the bot.
+
+## Director's review · 2026-12-02 (this wins over everything above it)
+
+**Verdict: the shipped "Pick one" screen is finished work and better than the face specified above. Keep it.**
+
+Looked at: the bench shot `pilot-cards` of today's tree at 1280×720. A level chip, `Pick one`, `2 picks waiting`;
+three cards of 350×290 px, each with a branch tag and pips, a tier badge (`Tier 1`, `Capstone`, `Evolution`), a
+diagram of what the card does, the name, one plain line, and a `1 · Take →` footer; then `R · Re-roll 150 Scrap`,
+`640 Scrap in the purse`, `Esc · Later`. The room shows dimmed behind it. It reads in a glance.
+
+**These parts of the 2026-12-01 text are void. Do not build them:**
+- the smaller face (a 32 px icon, a price corner, "no rarity colours"): the shipped tags, badges and diagrams stay;
+- "No rerolls in v1": the shipped re-roll stays;
+- the six-second countdown that takes card 1: `Later` stays, and nothing is ever taken for the player;
+- the world at 25% speed: the owner's rule is one world clock, and DEFINITION-OF-DONE forbids slow motion.
+
+**What still applies from above:** the choosing rules (which three are offered), tested with seeds.
+
+### When the screen opens (read from the code, 2026-12-02). It is already right
+- A level banks one pick (`src/systems/runSession.js`, about 443-482). The cards are dealt when the run enters its
+  `draft` phase **after the round**, never during a fight (about 170-172).
+- While the cards are up the simulation is fully paused (`PAUSING_SCREENS` in `src/ui/screenManager.js`). No timer.
+  `Later` keeps the pick banked. Taking a card deals the next hand at once if more are banked.
+- During the fight a level shows as a `LEVEL N` ride and a `+1 pick` chip that pulses for 1.2 s and then reads
+  `N picks` (`src/ui/swarmHudLayer.js`).
+- A Settings row, "Pick level-ups at once" (off by default), opens the cards the moment you level and slows the
+  fight to 15% while they are up. It is the player's own choice; leave it.
+
+**So there is nothing to build on this screen.** The only work left in this plan is the choosing rules above, with
+their seeded tests.

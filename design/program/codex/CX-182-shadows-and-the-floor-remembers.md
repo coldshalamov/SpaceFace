@@ -1,0 +1,84 @@
+# CX-182: Every body touches the floor, and the floor remembers. Laid shadows and lasting marks, in two draws
+
+Chunk: H/B · Wave 2 · Director's cut · 2026-12-02 · Track B, third (after CX-181) · Conflicts: CX-181 and CX-001
+stage 1 share `src/render/arenaSets/foundrySet.js`; this plan lands after CX-181
+
+Owners: a new `src/render/floorMarks.js` (the one owner of shadows and marks on a deck), the instanced body draws
+from CX-001 stage 2, `src/render/feel.js` (emits the events), `src/render/vfx/**` (stops drawing its own scorch).
+First: search `src/render` for any existing scorch, scrape or shadow-disc drawer and fold it into this owner. One
+system (CX-081).
+
+## The wrong look
+In every flight frame of 2026-12-02 the ships and rocks have no shadow. They read as stickers on a photograph. And
+the floor at the end of a round is the same floor as at the start: nothing that happened left a trace.
+
+## Part 1: laid shadows
+
+The floor is a plane and the camera never yaws, so a true outline shadow is cheap: draw the body's own geometry a
+second time, flattened onto the floor and pushed away from the light.
+
+| Decision | Value |
+|---|---|
+| What gets one | every ship, rock, husk, chunk larger than 3 WU, container, pickup. Not particles |
+| Shape | the body's own mesh, flattened to the floor height (`FOUNDRY_FLOOR_TOP_Y`), sheared away from the light |
+| Light direction | read from CX-181's light-direction field at the body's position. In space arenas with a deck, the key light's direction |
+| Length | hover height × (1.2 near a flood, up to 6 near a low fire source), capped at 3× the body's length |
+| Darkness | 55% at the body, fading to 0 at the tip. Multiplied by the lamp's strength there, so a body in a dark aisle has almost none |
+| Edge | soft by 2 WU near the body, 8 WU at the tip (fade in the fragment stage; no extra pass) |
+| Colour | multiply toward `#05070a`. Never pure black, never grey fog |
+| Draws | one extra instanced draw per body kind, sharing that kind's transforms. Drawn after the floor, before bodies, depth test on, depth write off |
+| Tumble | the shadow follows the real rotation, so a tumbling Wasp's shadow flickers long and short. That is the read of "end over end" from above |
+| A thrown body | its shadow stretches with speed by up to +40% along the velocity. Fast things look fast on the ground |
+
+No shadow map on the Balanced setting. High may add one for shadows on walls; the laid shadow stays.
+
+## Part 2: the floor remembers
+
+One instanced batch of **512 marks**, one draw, alive for the whole run. When full, the oldest mark fades over 2 s
+and is reused. Marks are flat quads on the floor that darken or tint what is under them; they receive the stored
+light like the floor does.
+
+| Mark | Made when | Size | Look | Life |
+|---|---|---|---|---|
+| **Scorch** | any explosion, a body's death, a hearth vent | blast radius × 0.8 | a dark irregular star, brown-black centre, one of 6 shapes, random turn | the run |
+| **Scrape** | a body moves faster than 60 WU/s while tumbling or while towed within 20 WU of the floor's obstacles, and whenever a thrown body leaves the Line | 8 WU wide, a segment per 40 WU travelled | a bright bare-metal line (steel shows through), long and straight | the run |
+| **Dent** | a Heavy or Massive blow (CX-018: momentum ≥ 6,000) against the floor, a machine's foot or a wall's foot | 20-50 WU by momentum | a dark dish with one bright edge | the run |
+| **Glow trail** | the towed body during a loaded swing (CX-010 load ≥ 0.6) | 10 WU wide along the arc | orange-white fading to dull red | 1.2 s, then becomes a faint scrape |
+| **Slag splash** | a room kill by fire | 60 WU | an orange glowing splash cooling to black over 4 s | the run, as a black stain |
+| **Press print** | a press kills something | the throat's rectangle | a flat dark rectangle with a bright rim, 2 s of glow | the run |
+
+Rules:
+- Marks never tell a lie: each comes from a real sim event at the event's position. No decoration marks.
+- A mark never makes the floor brighter than a lamp pool, except the first 4 s of slag and glow.
+- Marks are saved in no file and do not enter the sim.
+
+## Build
+1. `floorMarks.js`: a fixed instanced buffer (512), a ring index, `add(kind, x, z, size, angle, heat)`. No allocation
+   after init. Six shapes per kind in one small atlas baked from code at load (no new art files).
+2. Shadows: add the second draw to each instanced kind from CX-001 stage 2. Until stage 2 lands for a kind, give that
+   kind's scene objects a shared flattened clone so the look does not wait for the frame work.
+3. Wire the events from the existing owners: deaths and blasts (the combat bus), throws and loads (the Line), tumble
+   (`src/systems/tumbleStates.js`), machine kills (`stageKillers`).
+4. Frames: the start pocket before round 1 and after round 5 from the same camera; a tumbling Wasp over 8 frames; a
+   loaded swing over 8 frames.
+
+## Targets
+| Target | Measure |
+|---|---|
+| Every body in a round-3 frame has a visible shadow that points away from the nearest lamp | the frame, opened |
+| Before round 1 and after round 5 are different floors at a glance | the two frames, side by side |
+| Shadows and marks together cost ≤ 0.3 ms main thread and ≤ 1.0 ms on the chip | CX-001's ledger |
+| No allocation per frame | the existing allocation check on the render path |
+| 512 marks, reuse works, nothing pops | a unit test on the ring, and a 10-minute bot run filmstrip |
+
+## Don'ts
+- No round blob shadows. The outline is the point.
+- No marks on walls or bodies in this plan.
+- Never a full-screen pass for either part.
+
+## How this was chosen
+- **Diverge:** (A) a shadow map; (B) blob discs; (C) the body's outline laid on the floor; (D) no shadows, a rim light
+  instead; (E) baked ambient darkening only.
+- **Chosen:** C, because the floor is a plane and the camera never yaws, so it is exact and costs one draw per kind.
+- **Anchor:** *Hades.* By the end of a chamber the floor is covered in what happened there, and you read the fight
+  you just had off the ground. We do it with steel instead of blood.

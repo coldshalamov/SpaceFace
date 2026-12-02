@@ -1,23 +1,145 @@
 # CX-113: Boss design sheets. Exact phases, telegraphs, timings, weak points and deaths for all six (implements CX-021)
 
-Chunk: C · Wave 3 · Owners: the capital boss code (`src/combat/capitalBoss*`, `src/ai/combatDoctrine.js`), the Pit
+Chunk: C · Wave 3 · Director's cut for the rules and Iron Maw · 2026-12-02 · Owners: the capital boss code (`src/combat/capitalBoss*`, `src/ai/combatDoctrine.js`), the Pit
 champions from SWARM-BOSSES-1 (landed 2026-12-01: read its receipt), and CX-018's impact kit. The rule: **each boss
 is beaten by its verb**. Guns alone deal ≤ 15% of its health per minute. Its verb opens a 6-10 s window of 5× damage.
 **Telegraphs** are on the body (CX-015): lights charging, its pose, a short streak. All times are sim seconds.
 
-## Iron Maw (round 5): teaches the Line
-- **Body:** a heavy dreadnought with 4 armour plates (2 t each) bolted over a glowing core.
-- **Phase 1 (100-50%):**
-  - it drives a slow arc and fires a 3-shot cannon burst every 6 s;
-  - the burst is telegraphed by the muzzle lights brightening for 1.2 s;
-  - a plate's bolts glow when it is latchable (after its first 10% of damage).
-- **The verb:** latch a plate and reel at above 70% tension for 1.5 s. The plate tears off and becomes a throwable
-  2 t body. The exposed core takes 5× damage for 8 s.
-- **Phase 2 (50-0%):**
-  - with 2+ plates gone, it rams in straight lines (a 1.5 s wind-up: its engines flare, it crouches);
-  - a ram that hits a wall stuns it for 3 s, also a 5× window.
-- **Death:** the jaw plate tears off along the seam, the hull splits in two along the seam line, both halves tumble
-  (CX-013), and the core flashes on the body only. Feed line: COPY.md.
+## Director's rules for every boss (2026-12-02; these win over any sheet below that says otherwise)
+
+1. **The verb is the best answer, never the only one.** Any thrown or towed mass that strikes a boss hurts it, by
+   momentum (CX-177), anywhere on its hull. The boss's verb opens a window that multiplies that. Guns alone still
+   deal ≤ 15% of its health per minute.
+2. **Nothing is ever refused.** No boss spits a throw back, shrugs one off with a toast, or is immune without a part
+   you can see being the reason. A throw that arrives outside the window still counts at ×1.
+3. **The game agrees with what you meant.** A release aimed within 14° of an open weak point bends to it, and the
+   arc on the floor turns gold before you let go (CX-010).
+4. **A stuck fight un-sticks itself.** At 120 s of fight time the boss's weak point stays open until it dies. No
+   round ever times out into a loss.
+5. **Every boss arrives through a door reveal** (CX-181 §6), shadow first. Round 5 and round 10 use the gatehouse.
+6. **The wreck stays.** A dead boss's halves are heavy real bodies that remain as terrain through the next round.
+7. **No rings.** A weak point is a part of the body that glows. A pattern on the deck is paint or light on the deck.
+8. **Proof.** A CX-007 pilot with ordinary aim (release error ±10°, reaction 250 ms) wins in ≥ 6 of 10 seeds. A
+   perfect pilot wins in 10 of 10.
+
+## Iron Maw (round 5): a furnace door with engines. Feed it.
+
+**Director's cut · 2026-12-02.** This replaces both the plate-tearing sheet written on 2026-12-01 and the shipped
+Swarm rule (`swarmMouth` in `src/data/encounters/capital-boss/iron-maw.js`; `trySwarmMawIntake` in
+`src/systems/capitalBossEncounters.js`).
+
+**What is wrong today.** The Maw takes damage only from a live Detonator Dart, thrown within a short time of its
+release, into a circle 14.4 WU in radius (`radiusScale 0.24` × radius 60), during one recovery window. Any other body
+is thrown back at the player with the toast "Iron Maw spat your throw back." Codex's pilot, with real input: 8
+latches, 2 valid throws, 0 feeds, boss hull 5,917 of 6,000 after 75 s. The first boss of the game is a lock with one
+tiny key. It must be a mouth that is fun to feed.
+
+**The one-line fight.** It shouts, then its jaw drops open. Throw anything in.
+
+### Body
+`dreadnought_boss` on `ship_leviathan`, collision radius 60, mass 2,000. Its bow is a furnace door: two jaw plates
+that hinge apart. Behind them is the firebox, white-orange, the brightest thing in the room when open. Two side
+batteries with visible barrels. Do not change its mass or radius.
+
+### Health is counted in bites
+One bar, four segments (CX-138). Set the hull, armour and shield numbers so these hold, then never show the player a
+raw number.
+
+| What strikes it | Jaw closed (anywhere on the hull) | Jaw open, into the jaw (swallowed) |
+|---|---:|---:|
+| A husk (a dead Wasp), thrown at ≥ 250 WU/s | 2% of the bar | **10%** |
+| A slug (see below) or a slag rock | 3% | **14%** |
+| An ingot pallet or a torn plate | 4% | **20%** |
+| A live Detonator Dart | 6% | **25%**, and the jaw stays open 2 s longer |
+| Guns | at most 15% per minute, total | the same |
+
+- **The jaw target** is a disc of radius **40 WU** (was 14.4) centred 70 WU ahead of the hull's centre. A body counts
+  as swallowed if any part of it crosses that disc while the jaw is open, at any speed above 80 WU/s, however it got
+  there: thrown, towed, shoved, pulled, or knocked in by another body.
+- **A swallowed body is gone.** The firebox flares, the hull swells 6% and settles (the squash of CX-018), fire spits
+  from the side seams for 0.4 s, and the bar drops. Never a spit-back. Delete that branch and its toast.
+
+### The loop (sim seconds)
+| Time | The Maw | The read |
+|---:|---|---|
+| 0.0 | A side battery begins to glow, barrel by barrel, 2.5 s (`tellTicks 150`, shipped) | Its side is a wedge of danger; the deck under the wedge takes a red wash from one of the live lights |
+| 2.5 | Broadside: 20 kinetic in the wedge (shipped packet) | You are not in the wedge because you crossed its bow |
+| 2.5 | **Three slugs** (spent shell cases: mass 20, radius 8, life 20 s) clatter to the floor inside the wedge it just fired into | The boss hands you ammunition by attacking |
+| 3.0 | **The jaw drops open for 5.0 s** (set `recoverTicks` 300 for the two batteries in Swarm) | The firebox lights the floor in front of it. The alert line: `Jaw open — throw anything in` |
+| 8.0 | Jaw shuts over 0.4 s | — |
+| 8.0-10.5 | It turns at 0.3 rad/s toward you | — |
+| 10.5 | The other battery begins its tell | — |
+
+Port and starboard alternate. One broadside every 10.5 s. The first one is the weak sounding shot (6 kinetic,
+shipped), so the first lesson costs little.
+
+**Below half the bar** it adds the shipped Keelbreaker between broadsides: engines flare for 2.6 s, then it lunges
+560 WU in a straight line. If the lunge ends against a press column, a pillar, a wall or its own earlier wreckage, it
+is stunned for 4 s **with the jaw open**. If it crosses the hearth during a vent it takes a 10% bite. The start
+press and the hearth are both within 300 WU of where this fight begins (CX-181 §1). That is why they are there.
+
+### Its company (shipped cast, kept)
+Four Darts at once, one staged Dart at 335 WU with time to latch, four Wasps (`swarmCourseCast.js`, round 5). Every
+one of them is food once dead, and a live Dart is the best food. While fewer than two throwable bodies lie within
+500 WU of the player, one more Wasp comes through the gatehouse every 6 s. The player is never without something to
+throw.
+
+### Arrival
+The round plate reads `ROUND 5 · Iron Maw`. Kiln: `Patience, darling. Let it shout first.` The gatehouse lamps spin
+for 1.0 s, the door grinds for 0.9 s, and the wedge of light on the floor is almost entirely filled by one shadow.
+Then the bow comes through the door, jaw first. The boss bar appears when its hull clears the door.
+
+### Death
+The last bite jams the jaw open. Fire runs along the keel seam from bow to stern over 0.8 s (light on the body and on
+the floor under it, no screen effect). The hull splits along the keel into two halves that tumble apart (CX-013) as
+real bodies of mass 600 each. They stay through round 6. Sixty scrap pieces fountain from the firebox and are drawn
+to the player (the round-end vacuum, CX-106). The house lights go to full for 2 s. Kill feed: COPY.md.
+
+### Kiln (at most three lines this round)
+| When | Line |
+|---|---|
+| Round start | `Patience, darling. Let it shout first.` (shipped) |
+| The first swallow | `It eats. So feed it.` |
+| A live Dart swallowed (once) | `Spicy.` |
+| Death (replaces the third if all three were used) | `Indigestion.` |
+
+### Words to change (add to COPY.md; remove the old ones from the encounter data)
+| Old | New |
+|---|---|
+| `Mouth open` | `Jaw open` |
+| `Throw the Detonator into the ring.` | `Throw anything in.` |
+| `Latch the Detonator, then throw it into the ring.` | `Latch something. Throw it in.` |
+| `Use the opening to hit the hull.` | `Ram it while it is open.` |
+| `Iron Maw spat your throw back.` | (deleted) |
+
+### Build
+1. Read `iron-maw.js`, `capitalBossEncounters.js` (`trySwarmMawIntake`, `canStartMawCast`, the supply admission) and
+   `capitalBossGeometry.js` (`readIronMawMouth`). Write what each does today in the receipt.
+2. Jaw disc radius 40, any body, any route in, no release-time rule, no spit-back.
+3. The bite table as data. Tune hull, armour and shield so the table holds; test each row.
+4. Slugs on each broadside. The food guarantee. The 120 s rule.
+5. Keelbreaker stun against solids; the hearth bite.
+6. Arrival through the gatehouse; the death split; the halves persist into round 6.
+7. Re-record the sim golden (this changes the sim) and say so.
+8. Ten seeded runs each with the ordinary pilot and the perfect pilot. A 12-frame strip of one whole loop and an
+   8-frame strip of the death. One sentence per frame.
+
+### Targets
+| Target | Measure |
+|---|---|
+| The ordinary pilot wins ≥ 6 of 10; the perfect pilot 10 of 10 | `.devshots/codex/CX-113/iron-maw-runs.json` from the CX-007 Swarm bot started at round 5 |
+| Median win time 60-90 s for the ordinary pilot; never over 150 s | the same file |
+| ≥ 3 swallows per win; 0 spit-backs exist in code | the same file; a grep |
+| Each bite row within ±1% of the bar | sim tests |
+| The jaw-open frame: the firebox is the brightest region on screen and lights the floor before it | the strip, opened |
+
+### How this was chosen
+- **Diverge:** (A) a precision feed with one right ammunition (shipped); (B) tear plates with the Line, then shoot
+  the core (the 2026-12-01 sheet); (C) a mouth that eats any mass; (D) a pure ram fight; (E) kill it with the room.
+- **Chosen:** C as the spine, with E as the second half and B left in as a bonus for a player who finds it (a torn
+  plate is simply a 20% meal).
+- **Anchor:** *Katamari Damacy.* Everything in the room is the same kind of thing, something to be taken up, and the
+  joy is that nothing is refused. The Maw is the hole you roll it all into.
 
 ## Corsair Wing (round 10): teaches Pin
 - **Body:** two fast raiders, Port and Starboard, at 40% of a capital's health each.

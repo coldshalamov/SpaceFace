@@ -1448,6 +1448,9 @@ async function goto(rawId) {
       state.ui.dockedStationId = null;
       document.body.classList.add('k-screen-top');
       document.body.dataset.kScreen = id;
+      // The game marks <body> with its mode (screenManager) and the shell hides #hud outside
+      // flight. A flight shot must carry the same mark or it photographs an empty frame.
+      document.body.dataset.gameMode = 'flight';
       if (id === 'crucibleHud') await mountCrucibleHud();
       else await mountFlightHud({ lineTarget: rawId === 'flight-line-target' || rawId === 'flight-line-blocked', blockedLine: rawId === 'flight-line-blocked', contactMarks: rawId === 'flight-contacts' });
       if (id === 'mobileFlight') await mountMobileDeck(shot);
@@ -1464,6 +1467,7 @@ async function goto(rawId) {
       screensEl.innerHTML = '';
       document.body.classList.add('k-screen-top');
       document.body.dataset.kScreen = id;
+      delete document.body.dataset.gameMode;
       const root = document.createElement('div');
       // The game's shell contract (screenManager.build): `.screen` + `data-screen` is what the
       // drill screen's `height:100vh` selector and the range's scrim rule key on. Mounting bare

@@ -1,7 +1,7 @@
-# CX-010: The Line. A light ship is a hummingbird, a heavy ship is a wrecking ball, and the player feels which one they are
+# CX-010: The Line. It is the most complete system in the game; measure whether throws land, then tune what exists
 
-Chunk: B · Wave 3 · Conflicts: CX-047 (hulls) on mass tables, so run CX-047 after this. Owner: the tether systems
-(`src/systems/tetherGameplay.js`, and grep `tether`, `line`, `latch`, `reel` in `src/systems` and `src/core`).
+Chunk: B · Wave 3 · Director's cut · 2026-12-02 · Track B, fifth · Conflicts: CX-047 (hull mass tables) runs after
+this; CX-016, CX-046 and CX-103 also touch `tetherGameplay.js`, so land the drawn and heard parts first
 
 ## The owner's words (01 §9)
 "when you're small the tether makes you swing around THEM like a little misquito or hummingbird they can't hit, while
@@ -11,85 +11,82 @@ the rocks around you dragging them."
 
 Law 1: mass decides who moves. The rope never refuses (R12).
 
-## Creative call (made)
-- **Contextualize:** physically the Line already conserves momentum. What is missing is the player *feeling* the mass
-  ratio before and during the swing.
-- **Approaches considered:**
-  - (A) numbers on the HUD;
-  - (B) the rope's look (thickness, sag, tension glow) encodes the ratio;
-  - (C) sound: creak pitch;
-  - (D) the camera leans toward the heavier body;
-  - (E) the reticle shows the swing arc you are about to get.
-- **Chosen:** B+C+E. The Line's tension is visible and audible, and before you latch the cursor previews who will
-  orbit whom.
-- **Amplified:** at a 4:1 mass ratio or beyond, the lighter body leaves a **speed ribbon** along its orbit. The
-  hummingbird literally draws circles of light around the heavy, and the wrecking-ball tow throws sparks where the
-  towed body scrapes rock.
-- **Anchor:** Just Cause 3/4's grapple tether. The player reads at a glance whether they will be pulled or will pull,
-  and that is why reeling feels good.
+## Read this first (Director's review, second pass, 2026-12-02)
+An earlier Director's-cut draft of this plan ordered a load meter, a sweet-spot tone, an arc laid on the floor, aim
+help that bends a throw toward a target, and a clamp to replace a latch ring. The code was then read end to end.
+Every one of those either exists already or contradicts a decision the shipped code states in its own words: the
+prediction "names the meeting and never steers the body" (`src/systems/masslineThrow.js`, lines 1-11 and 100).
+**Those orders are withdrawn. If any of them was built, remove it.** A thrown body goes where physics sends it. The
+game helps the player choose the moment, never the direction.
 
-## Build
-1. **A mass-ratio preview.** While aiming the Line (RMB/F held or hovering), the target shows a short arc glyph:
-   - "you orbit it" (an arc around the target) when the target is at least 1.5× your mass;
-   - "it swings behind you" (an arc behind your ship) when the target is at most 0.67×;
-   - "tug-of-war" (a straight double chevron) between those.
+## What exists today (keep all of it; extend these owners, build no second system)
 
-   The glyph is drawn on the ground/deck plane, thin, with no ring (an arc of ≤ 120°, never a closed circle).
-2. **Visible tension:**
-   - the Line's core brightness and width scale with tension (0 → slack sag, max → taut, bright);
-   - at 90% of its break or limit tension it vibrates (a 2-3 px lateral wobble at 30 Hz, presentation only).
-3. **Audible tension:** a rope creak whose pitch rises with tension. A distinct **twang** on release, louder the faster
-   the release.
-4. **Release timing:** releasing at the tangent of the swing flings the lighter body along the tangent with its full
-   velocity. Show a 150 ms tangent streak on release. The bot metric "throws that hit something within 2 s" must
-   rise.
-5. **The orbit ribbon** (amplified): a ribbon on the lighter body when the mass ratio is ≥ 4 and its angular velocity
-   is ≥ 2 rad/s, fading over 0.6 s. One draw per ribbon, pooled.
+| Thing | Where | What it does |
+|---|---|---|
+| Finding a body to latch | `src/systems/tetherGameplay.js`, `src/combat/masslineTargetScoring.js` | Cursor grace 64-128 WU, aim-ray grace 22-64, a 38° cone; Swarm prefers hostiles of mass 32 or less |
+| The promise before the latch | `src/ui/masslineHud.js` (about 716-733, 247-262) | A 24 px diamond on the candidate (open: can; dashed half: out of range; crossed: denied) and `MASS n · WON'T BUDGE / HEAVY HAUL / EVEN PULL / SWINGS LOOSE` |
+| Who orbits whom | `src/ui/lineRelation.js` | `TOW`, `TUG`, `ANCHOR` (anchor at 3× your mass) |
+| The latch moment | `src/render/vfx/tetherCableEventMethods.js`, `src/render/vfx/latchHeftRead.js` | Flashes at both ends, a white pulse down the Line in 0.22 s, sparks coloured by material and sized by the target's share of the mass |
+| No ring | `src/render/masslineLatchRim.js` | Hard off ("No rings around things", the owner). Nothing to replace |
+| The load, seen | `src/render/vfx.js`, `src/render/masslineSwingTrace.js` | The Line runs cyan → amber at load 0.55 → red, and pale gold while the release window is open; a swing ribbon above 12 WU/s |
+| The load, heard | `src/audio/masslineInstrument.js` | A tone at `90 + load × 220` Hz that swells with load; the release plays faster for a better grade |
+| The grade of a release | `src/systems/masslineControlLaw.js` (141-152) | Score = tangency × speed readiness (15 to 95 WU/s) × grip: `razor` ≥ 0.85, `clean` ≥ 0.65, `good` ≥ 0.35, `messy`. A pill on the body says so for 1.8 s |
+| Help with the moment | `gameplay.masslineReleaseAssist` in `masslineThrow.js` | `snap` (the code's default): a press within 90 ms of the solution, or buffered up to 350 ms early, releases on it. `arm`: hold and it releases itself. `off` |
+| Help with the target | `masslineThrow.js` | The aim target soft-snaps to the nearest valid body within 48 WU of the cursor |
+| Where it will go | `src/ui/masslineHud.js`, `src/presentation/releaseGhost.js`, `vfx.js` | A dashed path to the predicted meeting while a throw is armed (blue, gold when the window opens); a short segment showing where the payload goes if cut now; dashes ahead of your own ship on a self-sling |
+
+## What is weak, why, and the fix
+
+### Gap 1. Nobody knows whether throws land
+The convergence bot's last full run: 8 latches, 2 throws that counted, 0 fed to the boss, in 75 s
+(`.devshots/converge/DAILY.md`). There is no number for how often a release hits anything. Every other question
+about the Line waits on that number.
+**Build these measures first** (in `scripts/converge/metrics.mjs` and the bot log; each from events the code already
+emits):
+
+| Measure | Definition |
+|---|---|
+| `throwHitWithin2s` | Of releases with payload speed ≥ 25 WU/s, the share where the payload strikes a hostile within 2 s (`tether:whipImpact` with tier solid or crushing) |
+| `firstThrowS` | Seconds from first control to the first such hit |
+| `releaseGradeMix` | Share of releases graded razor, clean, good, messy |
+| `hummingbird` | Share of latched time in which the player, not the target, is the body that orbits (`lineRelation` is `ANCHOR`) |
+
+Record today's values for the bot on Easy and Standard, three runs each, the median.
+
+### Gap 2. If throws do not land, widen the shipped windows; never steer
+**Only if** `throwHitWithin2s` on Easy is under 55%: make two existing numbers depend on difficulty, in one table
+beside their constants in `masslineThrow.js`.
+
+| Difficulty | Snap window (today 90 ms) | Aim-target snap (today 48 WU) |
+|---|---|---|
+| Easy | 140 ms | 72 WU |
+| Standard | 90 ms | 48 WU |
+| Hard and above | 90 ms | 48 WU |
+
+Re-measure. Stop when Easy reaches 55%. These are sim numbers: re-record the golden in the same change and say so.
+
+### Gap 3. The Settings row names the wrong default
+`src/ui/screens/settings.js` (about lines 1118-1122) labels `arm` as "(default)". The code's default is `snap`
+(`src/core/gameState.js`, line 86). **Decided: `snap` is the default** (the player's own press releases). Move the
+"(default)" label to `snap`.
+
+### Gap 4. Three path drawings: make sure the player sees one
+The armed-throw path, the "if cut now" segment and the self-sling dashes each answer a different question, and each
+is right alone. **Step 1:** photograph a held swing with a throw armed. **Fix only if two are on screen together:**
+while the armed-throw path is drawn, the "if cut now" segment is hidden. One prediction at a time.
 
 ## Targets
 | Target | Measure |
 |---|---|
-| The CX-007 Rigger on a light hull (Hitch) latched to a ≥ 4× body reaches ≥ 2.5 rad/s orbital speed within 1.5 s | `metrics.json` hummingbird |
-| A Rigger on a heavy hull (Atlas) towing ≥ 3 lighter bodies: ≥ 1 room kill per minute by dashing them into rock | the bot |
-| The ten-second test is ≥ 85% for the Rigger in rounds 1-5 (up from the baseline you record) | the bot |
-| Frames: a 12-frame filmstrip of a hummingbird orbit and of a wrecking tow. Each reads at a glance who is heavier. | the frames |
+| The four measures exist and today's values are recorded | the bot log; the receipt |
+| `throwHitWithin2s` on Easy ≥ 55% | three bot runs, the median |
+| `firstThrowS` ≤ 25 s for the bot | the same runs |
+| The Settings row marks `snap` as the default | the bench shot `settings` |
+| At most one predicted path on screen at a time | the photograph in gap 4 |
+
+## Build order
+1. The measures (gap 1). 2. Gap 3. 3. The photograph of gap 4. 4. Gap 2, only if the number asks for it.
 
 ## Don'ts
-- No rings (the preview arc is open). Never refuse a latch (R12). Never clamp the given momentum.
-- Effects off must leave the bodies moving exactly the same (effects are presentation).
-
-## Grounding (DeepSeek, 2026-12-01 night)
-
-**Owners, exact**
-- The Line's sim owner is `src/systems/tetherGameplay.js` (4,897 lines): latch/throw arbitration at :562-760, helper wiring :738-760; the physical solver and its visual tension read are `src/core/constraints/masslineController.js` (`tensionRatio` :110, slip/overload :149-156, `tensionFraction` and cable visual :241-276). Throw release, tangent and its receipt live in `src/systems/masslineThrow.js` (latch/:SNAP dials :24-50, tangent release :833). Control law/cadence: `src/systems/masslineControlLaw.js` (`tetherPairKinematics` :47-60, orbit intent :70-104, release classification :139-143).
-- HUD preview/words: `src/ui/masslineHud.js` (`MASS_ANCHOR_RATIO = 3` :586, `resolveMassInterpretation` :587, `latchCouplingRead` :612, F4 bridle read :667-680) and `src/ui/lineRelation.js` (`LINE_RELATION_ANCHOR_RATIO = 3` :14, `lineRelationWord` :52-60, `lineHandlingAdvice` :41-49). The mass-share band thresholds and the latch's heft read are `src/render/vfx/latchHeftRead.js` (`LATCH_HEFT_BANDS` :31-35, `latchHeftShare` :80, `latchHeftPlan` :106-137).
-- The ribbon already exists: `src/render/masslineSwingTrace.js` (`MASSLINE_SWING_TRACE_CAPACITY = 96`, `..._LIFE_S = 1.35`, `..._MIN_TANGENTIAL = 12`, :13-17; `paintSwingTraceRelease` :45+). Release ring/shape: `src/render/masslineReleaseArc.js`; cable surface: `src/render/masslineCableSurface.js`; latch rim: `src/render/masslineLatchRim.js`.
-- Audio already has the creak and twang: recipes `sfx_tether_strain_creak` (`src/data/audioRecipes.js:1995`) and `sfx_tether_twang` (:2012), wired through `src/audio/masslineInstrument.js:26` (`strain`), `src/audio/combatVerbCues.js:58` (`throwRelease`) and `src/audio/audioSystem.js:464` (0.65 s cooldown, priority 0.88).
-- The Rigger persona is real: `src/testing/bots/personas.js:37-48` (`ropeUse: 0.95`), resolved through `src/testing/bots/runner.js`; the bot reads live tether/throw state at `src/testing/bots/pilotBot.js:185-193, 503-570`.
-
-**What already exists**
-- Physics mass law is already correct (R12): `src/systems/lineProgression.js:184-196` says over-class strain/snap is deleted; `masslineController` couples reduced mass and lets the lighter body move.
-- The player already gets the mass ratio in words: TOW/TUG/ANCHOR on the HUD (`lineRelation.js`) and MASS n · HEAVY HAUL / the F4 bridle fraction (`masslineHud.js`), plus a mass-share latch read with four bands and a sized ring (`latchHeftRead.js`).
-- Cable width/brightness already scale with tension (`masslineController.js:273-276`), and the swing ribbon already traces the lighter body's arc (`masslineSwingTrace.js`), including a release-grade colour.
-- Tangent release already exists and is graded (`masslineThrow.js` + `masslineReleaseArc.js`); there is no free release energy (`SLING_RELEASE_SPEED_FRACTION = 0`, :48).
-- Audio twin exists for both creak and twang; the creak's pitch is not proven to be tension-driven (the recipe is a fixed strain cue).
-
-**Current numbers**
-- Hull masses (`src/data/ships.js`): Hitch 18 (:49), Atlas 200 (:275). Hitch:Atlas = 11.1:1, already past the plan's 4:1 "amplified" bar. Enemy masses (`src/data/enemies.js`): Wasp 16 (:34), Lancer 24 (:55), Dart 20 (:81), Bruiser 70 (:108), Raider 32 (:185), Jackal 58 (:282). Hitch:Bruiser = 3.9:1; Hitch:Raider = 1.8:1.
-- Live relation thresholds are 3.0x, not the plan's 1.5x / 0.67x: `lineRelation.js:14` and `masslineHud.js:586` both use 3. The live words are TOW (target ≤ self), TUG (<3x), ANCHOR (≥3x).
-- Ribbon life is 1.35 s and it starts below 12 WU/s tangential; the plan asks 0.6 s fading at ≥2 rad/s and a ≥4:1 gate. The ribbon is not mass-gated today.
-- Bot metrics that exist: `tenSecondTestPercent` and `roomKillShare` (`scripts/converge/metrics.mjs:10-27`). There is no `hummingbird` metric id; `metrics.mjs` has no orbital-speed or throw-hit field.
-- Audio cooldown for the strain creak is 0.65 s (`audioSystem.js:464`), so a pitch-per-tension creak cannot retrigger faster than that without a new continuous voice.
-
-**Contradictions**
-- LEAD-QUESTION: the plan's preview thresholds (1.5x / 0.67x) contradict the shipped 3.0x relation used by both HUD files and by `latchHeftRead`'s bands. Which wins? If 1.5x wins, TOW/TUG/ANCHOR copy and the bridle fraction change meaning for every existing player.
-- LEAD-QUESTION: the plan calls the ribbon "the orbit ribbon" and asks for one draw per ribbon, pooled, at ≥4:1. The live `masslineSwingTrace` is a general swing trail with a 96-point ring, 1.35 s life, and a release-grade paint. Is this the same ribbon extended, or a second ribbon? AGENTS.md says prefer one system; a second ribbon would duplicate draws and life-cycle.
-- The plan says "no rings" but the shipped latch read deliberately draws a ring sized by mass share (`latchHeftRead.js:126-135`). The plan's ban is aimed at the preview; the latch ring is a different moment. State which is meant.
-- CX-047 also edits hull mass tables (`src/data/ships.js`); this plan's target numbers depend on those masses. Running CX-047 after, as the plan says, will move this plan's ratios.
-- The plan's "throws that hit something within 2 s" metric does not exist in the bot/metrics code; only `roomKillShare` approximates it.
-
-**Risks and order**
-- `src/systems/tetherGameplay.js` is a 4,897-line shared owner and the highest collision risk (CX-016, CX-046, CX-103 all touch Line behaviour). Land presentation-only work (HUD glyph, ribbon gate, audio) before sim changes; they cannot move bodies.
-- The preview glyph belongs with the existing HUD/bracket code, not a new render layer. Reuse `masslineHud`'s bracket placement (`placeBracketWords` :296) and `subjectHullScreenRect` :455 rather than adding a second screen-space system.
-- The ≥2.5 rad/s target needs a measurement first: add the hummingbird field to `scripts/converge/metrics.mjs` and the bot log before tuning. Without it the target cannot be scored.
-- Order: (1) decide 1.5x vs 3.0x; (2) extend `masslineSwingTrace` with the mass gate and colour; (3) tension-driven creak voice; (4) preview arc; (5) metric and bot tuning.
+No steering of a thrown body. No ring. No second load meter, tone, path or grade beside the shipped ones. The rope
+never refuses (R12).

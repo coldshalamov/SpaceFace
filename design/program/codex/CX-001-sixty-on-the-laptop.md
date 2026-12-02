@@ -1,70 +1,163 @@
-# CX-001: 60 fps in Swarm round 20 and crowded Helios on the owner's laptop, preset Low, with nothing dumber
+# CX-001: Sixty on the owner's laptop. The Swarm frame rebuilt as a short draw list, with nothing dumber, uglier or emptier
 
-Chunk: A · Wave 2 (after CX-006/007) · Conflicts: CX-002 (both touch the renderer: run sequentially or split by file)
+Chunk: A · Wave 2 · Director's cut · 2026-12-02 · Track A, first · Conflicts: CX-181 and CX-182 share
+`src/render/arenaSets/foundrySet.js` (one seat owns that file at a time; CX-181 goes first)
 
-## The truth today (measured 2026-12-01)
-The owner's laptop: Intel Core Ultra 7 155U, Intel integrated graphics (ANGLE D3D11), 14 cores, 31.5 GB RAM, a 60 Hz
-display. The Auto quality policy picks preset **Low** with a **fixed 30 fps cadence** on integrated GPUs
-(`autoPresentationCapFor` in `src/render/adaptiveQuality.js`; `src/core/presentationRunner.js` around lines 1688-1698).
-The game holds 30. The bar in `01_THE_GAME.md` §8.5 is **60** in Swarm round 20 and in crowded Helios.
+Owners: `src/render/bloom.js` (the present path named `bloom`), `src/render/renderer.js`, `src/render/presentPath.js`,
+`src/render/nocturne/**`, `src/render/arenaSets/**`, `src/ui/hud.js`, and the worker (CX-003).
 
-## Method (the A-list way, never by removing things)
-Read `design/overhaul/10_ENGINE.md`, `19_PERFORMANCE_EXECUTION_GUIDE.md`, `23_BACKEND_PROGRAM.md` and
-`28_PERFORMANCE_TARGETS.md` first.
-1. **Profile both loads at an uncapped frame rate.** Add a dev flag `?uncap=1` that removes the 30 cap for
-   measurement only. Use Swarm round 20 (CX-007 bot, seed 73311) and Helios at peak traffic. Produce:
-   - a CPU flame profile (main thread and sim worker);
-   - GPU frame timings (`EXT_disjoint_timer_query_webgl2`, or WebGPU timestamp queries if the renderer has a WebGPU
-     path);
-   - draw calls, programs, triangles, texture bytes, and per-pass time.
-2. **Rank the costs.** Fix the top three, one commit each, re-measuring after each. Expected wins, in the order to
-   test them:
-   - instancing every repeated prop and debris body (one draw per material);
-   - shadow cascades sized for a top-down camera (one cascade, a tight frustum);
-   - the post chain at half resolution, with the bloom mip chain built by downsample/upsample (never a blur blob);
-   - culling: a frustum plus distance cull for particles and decals;
-   - CPU: no per-frame allocation in the render loop, and shared spatial queries.
-   - Then merge or finish PR #1139 (CX-003) for the sim worker.
-3. **When the uncapped p95 frame time is at or below 15.5 ms** in both scenes, change `autoPresentationCapFor` so
-   integrated GPUs get 60 when the boot probe (a 3 s warm-up render of the title scene) measures p95 ≤ 13 ms. Pick
-   this ONCE at boot. Never switch during play (the owner's rule).
+**This replaces the 2026-12-01 text of this plan.** The old text assumed a 30 cap at preset Low and listed "expected
+wins" to try. The default is now fixed 1280×720, Balanced, 60 cap (`cadd9d9d30`), the game does not reach it, and a
+day of small trials has shown the present frame cannot be tuned there. This plan changes how the frame is built.
 
-## Targets
-| Target | Measure |
-|---|---|
-| Swarm round 20, 50+ bodies: p95 ≤ 16.7 ms, p99 ≤ 20 ms over 120 s | `probe-owner-baseline --capture=swarm --start-round=20` frame-pacing lines |
-| Crowded Helios: p95 ≤ 16.7 ms over 120 s | the Adventure capture at the Helios approach |
-| No look loss: frames of both scenes at the same camera before and after, side by side in the receipt. The lead must not be able to say which is cheaper. | the filmstrip |
-| `npm run check:sim` unchanged | sha256 |
+## The frame target of record (one target; it settles `28_PERFORMANCE_TARGETS.md` vs `10_ENGINE.md` vs the old CX-001)
+
+| What | Number | Where it is read |
+|---|---|---|
+| Machine | the owner's laptop: Intel Core Ultra 7 155U, Intel integrated graphics, ANGLE D3D11, 60 Hz panel | — |
+| Setting | the default Video profile: 1280×720, Balanced effects, 60 cap. Never a lower setting, never a smaller picture | `startSettings` in the report |
+| Scene | Swarm in the Foundry, rounds 1-10, the ordinary route from the title's Swarm door | the play-route check |
+| **Picture interval** | p50 ≤ 16.7 ms, p95 ≤ 18 ms, p99 ≤ 33.4 ms, over 120 s | `flightCadenceEvidence.SWARM.intervalMs` |
+| Main-thread work per picture | p50 ≤ 9 ms, p95 ≤ 12 ms | `callbackWork` |
+| Worker step | p95 ≤ 8 ms (CX-003) | `authoritativeWorker.completeStepMsP95` |
+| Floor that may never be crossed again | 30 pictures a second, evenly spaced (doc 28's number) | same |
+
+Adventure's opening gets the same treatment **after** Swarm holds (stage 9).
+
+## The truth today (measured 2026-12-02; `.devshots/play-route/source-720-d3d11-after-cook-receipt/report.json`)
+
+| | Swarm, first fight (10 Wasps) | Adventure, opening |
+|---|---:|---:|
+| Pictures per second | 20.1 | 15.6 |
+| Interval p50 / p95 / p99 | 44.3 / 72.9 / 91.7 ms | — |
+| Main-thread work per picture, p50 | 37.2 ms | 46.9 ms |
+| …of which draw (`renderDrawMs`) | **22.4** | **22.5** |
+| …prepare (`renderPrepareMs`) | 6.9 | 11.0 |
+| …interface (`uiMs`) | 3.1 | 4.6 |
+| …effects (`vfxMs`) | 2.0 | 4.6 |
+| Worker step p50 / p95 | 6.4 / 9.4 ms | p95 23.4 ms |
+
+**What this proves.** Draw costs the same in a closed hall with ten small ships as in open space beside a station.
+The cost does not follow the scene. It follows the way a frame is built. Finding one slow function will not fix it;
+earlier profiles were flat for the same reason.
+
+## Stage 0: the ledger (one session; nothing else in this plan is accepted without it)
+
+Record on the ordinary route, default setting, three runs, report the median. Write
+`.devshots/codex/CX-001/ledger.json` and put the table in the receipt.
+
+1. **Counts per presented picture:** draw calls, triangles, shader programs bound, texture binds, render-target
+   switches, full-screen passes (each with its size and format), lights in the per-pixel loop, bodies drawn into the
+   shadow map. Read them from `renderer.info` and the pass owners; add the counters to `flightCadenceEvidence`.
+2. **Where the 22.4 ms of draw goes on the main thread,** split into: scene walk and sort; the per-draw guard
+   (`unreadyDrawGuard`, `src/render/bloom.js:1789`); program select and uniform upload; the draw submit itself; the
+   post passes.
+3. **Chip time per pass** with `EXT_disjoint_timer_query_webgl2` when the context offers it. When it does not, use
+   subtraction (next item).
+4. **Six subtraction runs,** each a development-only query flag that is never a player setting. Each run reports how
+   many milliseconds the picture interval changes:
+   `?sfx=hud0` (interface hidden), `?sfx=post0` (scene straight to the canvas), `?sfx=shadow0` (no shadow pass),
+   `?sfx=world0` (the static Foundry hidden), `?sfx=lights1` (one light in the per-pixel loop),
+   `?sfx=footage0` (the flight footage recorder in `src/ui/screens/flightFootageCapture.js` off).
+5. **State the three largest lines in one sentence each.** The stages below are in the order the director expects.
+   If the ledger says otherwise, **the ledger wins**: reorder the stages and say so in the receipt.
+
+## The stages (each is one commit series; re-run the ledger after each; keep the look)
+
+The technique at each stage is what current top-down games use to run crowds on handheld-class chips: the room is
+decided before the game runs, each kind of body is one draw, and the frame has two or three full-screen steps.
+
+### Stage 1: the static room is at most 12 draws, with stored light
+Plan CX-181 owns what the Foundry looks like. This plan owns its cost.
+- All Foundry geometry that never moves (floor, walls, partitions, 166 machines, racks, gantries, pillars) is joined
+  at load into **8 sector meshes** (a 4×2 grid over the 5,200×4,000 WU hall) per material, at most 3 materials. Only
+  sectors that touch the camera's floor footprint are drawn. At play zoom that is 1-4 sectors.
+- Light from lamps and furnaces that never move is **stored** (CX-181 §4). The room's material reads that stored
+  light and does no per-pixel light loop for static lamps.
+- Exit: `?sfx=world0` changes the interval by ≤ 1.5 ms.
+
+### Stage 2: one draw per kind for everything that moves
+- Each enemy kind's hull is joined into **one geometry with one material** when it is first loaded. All live bodies of
+  that kind are drawn by one instanced draw with per-instance transform, team tint, and one `flash` scalar (CX-018
+  reads it). Ten Wasps are one draw. Forty Wasps are one draw.
+- Rocks: one instanced draw per rock mesh. Chunks and debris: one instanced draw. Scrap: one instanced draw.
+- The player's hull and a boss keep their own full-detail draws.
+- Tumble, squash and recoil are written into the instance transform. No scene object per Swarm enemy.
+- Exit: a round-6 picture (26 bodies) is ≤ 90 draws. Round 1 is ≤ 60. Round 20 is ≤ 150.
+
+### Stage 3: the pass diet
+- **One** scene colour target. Use the packed high-range format already in the file (`UnsignedInt101111Type`,
+  `src/render/bloom.js:175`) on integrated chips.
+- Edges: 4× multisample on that target if the chip budget holds, else 2×. Decide once from the ledger; never per
+  frame. (The P3 packet found zero geometric multisample on ordinary Intel today. Fix that here.)
+- Bloom from a half-size bright pass (640×360) down five steps and back up.
+- Tone, grade and bloom-add in **one** pass to the canvas.
+- Exit: full-screen work totals ≤ 2.5 screens of pixels per picture; `?sfx=post0` is worth ≤ 2 ms.
+
+### Stage 4: a fixed light pool, and shadows without a shadow pass
+- At most **4** lights in the per-pixel loop on Balanced, always exactly 4 so no shader is rebuilt during play: the
+  player's work light, plus three handed out by priority (explosion, muzzle, furnace flare, the Line).
+- Grounding shadows come from CX-182 (the body's own outline laid on the floor, one extra draw per kind). The
+  Balanced setting draws **no** shadow-map pass. High may add one.
+- Exit: `?sfx=shadow0` and `?sfx=lights1` are each worth ≤ 0.5 ms.
+
+### Stage 5: no checks on the frame path
+- A body is admitted to the draw list **once**, when its geometry, textures and program are proven, off the presented
+  frame, before the round that needs it (CX-004 owns the prewarm).
+- The presented frame runs no readiness logic for list draws. `unreadyDrawGuard` stays only for objects still on the
+  old scene path.
+- Exit: the guard's share in the ledger is ≤ 0.3 ms.
+
+### Stage 6: poses arrive packed
+- The renderer writes instance transforms straight from the worker's packed pose array, blended between the two
+  newest steps. No per-enemy scene object, no world-matrix walk.
+- `syncEntityViews` handles only the player, bosses and special bodies.
+- Exit: `renderPrepareMs` p50 ≤ 2 ms.
+
+### Stage 7: the interface costs under a millisecond
+- Write to the page only when a value changes. Numbers update at most ten times a second. The three fast gauges move
+  by `transform` only. No layout read inside a frame.
+- CX-138's smaller HUD also means fewer pixels for the browser to blend over the game.
+- Exit: `uiMs` p50 ≤ 1 ms, p95 ≤ 2 ms.
+
+### Stage 8: the worker (CX-003)
+Step p95 ≤ 8 ms in Swarm through round 10, then round 20.
+
+### Stage 9: the other rooms and Adventure
+Move Lagrange and Cryo onto the same list path, then Adventure's opening. Same ledger, same exits.
+
+## Expected staircase (targets, not promises; if a stage misses, stop and write why before the next)
+| After stages | Pictures per second, Swarm rounds 1-5 |
+|---|---:|
+| today | 20 |
+| 1-2 | ≥ 30, evenly spaced |
+| 3-4 | ≥ 45 |
+| 5-8 | 60 |
+
+## The budget at sixty (every other plan's feature must fit its line; CX-082's overlay shows these live)
+| Line | Main thread | Worker | Chip |
+|---|---:|---:|---:|
+| Sim step | — | ≤ 8 ms | — |
+| Pose write, culling | ≤ 2.0 ms | — | — |
+| Draw submit (≤ 150 draws) | ≤ 4.0 ms | — | — |
+| Opaque world and bodies | — | — | ≤ 5.5 ms |
+| Effects (CX-135: ≤ 1,500 particles, ≤ 40 draws) | ≤ 1.5 ms | — | ≤ 2.0 ms |
+| Marks and shadows (CX-182) | ≤ 0.3 ms | — | ≤ 1.0 ms |
+| Full-screen passes | — | — | ≤ 3.0 ms |
+| Interface | ≤ 1.0 ms | — | ≤ 0.5 ms |
+| Sound | ≤ 0.5 ms | — | — |
+| Headroom | ≥ 7 ms | ≥ 8 ms | ≥ 4.5 ms |
 
 ## Don'ts
-- Never lower the particle count, shadow quality, render scale or entity count to hit the number (R14).
-- Never add runtime dynamic resolution or a quality governor that changes mid-play (owner rule).
-- Never trade smoothness for load time (R27). Prewarm everything you introduce.
+- Never lower a count, a resolution, an effect or a setting to reach a number (R14). Never add a governor that
+  changes quality during play (owner rule). Never trade smooth play for load time (R27).
+- Do not change the default Video profile or the 60 cap in this plan.
+- Do not run more micro-trials on the present scene-walk path. They have been measured adverse and reverted.
+- Do not build a second renderer. This is the first concrete slice of the retained-draw decision in
+  `design/overhaul/10_ENGINE.md` (2026-11-25). Where that work already built a piece (the draw packet, the picture
+  worker), use it.
+- Never touch `build/show-873a4e4`, `build/web` or `Play SpaceFace - Show.bat`.
 
-## Lead note (2026-12-01 evening): the sim worker is part of the 60 fps problem
-Pro's measurements (CX-003): the sim costs 12.3 ms per tick (Swarm r20) and 16.8 ms per tick (busy Adventure) of CPU
-on the owner's laptop, a 15 W Core Ultra 7 155U. Busy Adventure exceeds the 16.67 ms budget of a 60 Hz step, so the
-worker falls behind. Two consequences for this plan:
-1. Profile **both** threads, and record the worker's per-tick time in the same capture as the frame times.
-2. CX-003's targets (≤ 8 and ≤ 7 ms per tick) are prerequisites for an honest 60. Run CX-003 first, or in parallel on
-   separate files.
-
-## The frame budget, decided (60 fps on the owner's laptop at preset Low; every plan's feature must fit its line)
-| Owner | CPU (main) | CPU (sim worker) | GPU |
-|---|---:|---:|---:|
-| Sim step (CX-003) | — | ≤ 7 ms (Swarm r20), ≤ 8 ms (busy Adventure) | — |
-| Snapshot apply + interpolation | ≤ 1.5 ms | — | — |
-| Scene update (transforms, instancing, culling) | ≤ 2.5 ms | — | — |
-| Opaque world (ships, rocks, arena, stations) | — | — | ≤ 6.5 ms |
-| Lights and shadows (one shadowed key + the pool) | — | — | ≤ 2.0 ms |
-| Effects (CX-135; ≤ 1,500 particles, ≤ 40 draws) | ≤ 0.8 ms | — | ≤ 2.0 ms |
-| Post (tonemap, mip bloom at half-res, the lens when active) | — | — | ≤ 1.5 ms |
-| Sky and backdrop (CX-088) | — | — | ≤ 0.5 ms |
-| HUD and UI (DOM; no per-frame layout) | ≤ 1.0 ms | — | ≤ 0.3 ms |
-| Audio mixing | ≤ 0.5 ms | — | — |
-| Headroom (GC, spikes) | ≥ 2.5 ms | ≥ 8 ms | ≥ 3.5 ms |
-| **Total** | ≤ 8.8 ms of 16.7 | ≤ 8 ms of 16.7 | ≤ 13.2 ms of 16.7 |
-
-A feature that does not fit its owner's line ships only after another line is reduced by the same amount (measured).
-The owner performance overlay (CX-082) shows these lines live.
+## Done when
+The target-of-record table is green on three runs, the before and after frames of rounds 1 and 5 sit side by side in
+the receipt and the after frames look **better** (CX-181 landed), and `npm run check:sim` is unchanged.
