@@ -49,3 +49,33 @@ improves every hour, plus a frame review that Codex itself performs with vision 
 ## Don'ts
 - Never optimise a scoreboard proxy at the expense of the feeling it stands for (AGENTS.md: "Use taste, not
   proxies"). If a change raises a number but its frames look worse, the frames win: revert.
+
+## The 24 fixed moments, decided (`scripts/converge/moments.json`; capture each every run; rubric = the cited plans)
+| # | Moment | Rubric from |
+|---:|---|---|
+| 1 | the title, 2 s after it appears | CX-054, CX-131 |
+| 2 | the title, during a tug swing | CX-131 |
+| 3 | the Swarm door | CX-147 |
+| 4 | round 1, 3 s in (the opener rock) | CX-106 |
+| 5 | the first throw kill | CX-010, CX-018 |
+| 6 | the first level-up cards | CX-144 |
+| 7 | the round 3 bomb pass | CX-114 |
+| 8 | round 4, a Raider falling into the gap | CX-114 |
+| 9 | Iron Maw's arrival | CX-113, CX-159 |
+| 10 | an Iron Maw plate torn off | CX-113 |
+| 11 | Pull in a crowd | CX-052, CX-154 |
+| 12 | a Plow avalanche | CX-052 |
+| 13 | a tumble strike | CX-013, CX-105 |
+| 14 | the incident offer chip | CX-105, CX-138 |
+| 15 | Run Over | CX-024 |
+| 16 | Adventure undock into the Reach | CX-106, CX-091 |
+| 17 | the Helios approach | CX-042 |
+| 18 | docked: the station screen | CX-146 |
+| 19 | the first-haul road at the warning | CX-030 |
+| 20 | the ambush, a thrown rock kill | CX-030 |
+| 21 | a hummingbird orbit | CX-010 |
+| 22 | a 50-body density frame | CX-015 |
+| 23 | the phone HUD (844×390) | CX-140 |
+| 24 | the Settings screen at 150% text | CX-147, CX-059 |
+
+Each moment's rubric is the "Look targets" and "Don'ts" of the plans cited, plus PILLARS.md and GOLDEN-FRAMES.md.
