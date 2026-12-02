@@ -654,7 +654,7 @@ export function resolveContactCaption(rows, { hoverRow = null, targetId = null }
 
 /**
  * Unified tactical flight minimap for both Adventure and Swarm.
- * Single DOM canvas + cached offscreen layers (resize-only well/sweep sprites, range-keyed rings,
+ * Separate resize-only well and live map canvases + cached offscreen layers (range-keyed rings,
  * and an oversized world-anchored scrolling room cache); contacts draw at 20 Hz with zero
  * layout reads and zero per-frame DOM writes.
  */
@@ -666,6 +666,8 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
   if (!ctx) return null;
 
   const wellCanvas = doc.createElement('canvas');
+  wellCanvas.className = 'sf-flight-chart__plate';
+  wellCanvas.setAttribute('aria-hidden', 'true');
   const wellCtx = wellCanvas.getContext('2d');
   const staticCanvas = doc.createElement('canvas');
   const staticCtx = staticCanvas.getContext('2d');
@@ -1040,12 +1042,6 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
     const g = staticCtx;
     if (!g) return;
     g.clearRect(0, 0, width, height);
-    if (wellCtx) {
-      g.save();
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.drawImage(wellCanvas, 0, 0);
-      g.restore();
-    }
     g.save();
     defineChamferPath(g, width, height, 0.5, cut);
     g.clip();
@@ -2332,6 +2328,7 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
 
   return {
     canvas,
+    plate: wellCanvas,
     paint,
     recordHit,
     resetSector,

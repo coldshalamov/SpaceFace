@@ -40,19 +40,24 @@ ${S} #hud .sf-rightdock:has(.sf-radar-wrap--chart) {
 }
 ${S} #hud .sf-radar-wrap--chart { --sf-kit-radar-rim:0px; width:var(--visor-chart-width); min-height:0; gap:0; padding:0; }
 ${S} #hud .sf-radar-wrap--chart .sf-radar {
-  display:block; width:100% !important; height:clamp(164px, 14.6vw, 232px) !important; max-width:none; max-height:none;
+  display:block; position:relative; width:100% !important; height:clamp(164px, 14.6vw, 232px) !important; max-width:none; max-height:none;
   border:0; border-radius:0; background:none; box-shadow:none; cursor:pointer;
-  overflow:visible;
+  overflow:visible; filter:drop-shadow(0 8px 20px rgb(0 0 0 / .42)); animation:sf-visor-chart-in 170ms ease-out both;
 }
 ${S} #hud .sf-radar-wrap--chart .sf-radar::before,
-${S} #hud .sf-radar-wrap--chart .sf-radar > :not(.sf-flight-chart) { display:none !important; }
+${S} #hud .sf-radar-wrap--chart .sf-radar > :not(.sf-flight-chart,.sf-flight-chart__plate) { display:none !important; }
+${S} #hud .sf-radar-wrap--chart .sf-flight-chart__plate {
+  display:block; position:absolute; inset:0; width:100% !important; height:100% !important;
+  transform:none; clip-path:none !important; pointer-events:none;
+}
 ${S} #hud .sf-radar-wrap--chart .sf-radar .sf-flight-chart {
   display:block; position:relative; inset:auto; width:100% !important; height:100% !important; border:0; border-radius:0; clip-path:none !important; transform:none;
-  filter:drop-shadow(0 8px 20px rgb(0 0 0 / .42));
-  animation:sf-visor-chart-in 170ms ease-out both;
 }
 @keyframes sf-visor-chart-in { from { opacity:.62; } to { opacity:1; } }
-${S} #hud .sf-radar-wrap--chart .sf-radar:hover { opacity:.98; }
+${S} #hud .sf-rightdock :is(.sf-flight-chart__plate,.sf-flight-chart,.sf-flight-chart__footer) { transition:opacity 220ms ease; }
+${S} #hud .sf-rightdock.is-ship-under .sf-flight-chart__plate { opacity:.34; transition-duration:140ms; }
+${S} #hud .sf-rightdock.is-ship-under :is(.sf-flight-chart,.sf-flight-chart__footer) { opacity:.6; transition-duration:140ms; }
+${S} #hud .sf-rightdock.is-ship-under:is(:hover,:focus-within) :is(.sf-flight-chart__plate,.sf-flight-chart,.sf-flight-chart__footer) { opacity:1; }
 ${S} #hud .sf-radar-wrap--chart .sf-radar:focus-visible { outline:2px solid var(--visor-ice); outline-offset:3px; }
 ${S} #hud .sf-radar-wrap--chart .sf-radar-objective-key {
   clip-path:inset(50%); height:1px; width:1px; position:absolute; overflow:hidden; margin:0;
@@ -61,7 +66,7 @@ ${S} #hud .sf-radar-wrap--chart .sf-radar-objective-key[data-mode="legend"] { di
 /* The instrument's foot: one hairline from the frame's left edge into two keys seated at its right
    edge, a clear 9px below the bezel, so nothing touches the frame. */
 .sf-flight-chart__footer { display:flex; width:100%; justify-content:flex-end; align-items:center; gap:6px; margin-top:9px; }
-.sf-flight-chart__footer[hidden], .sf-flight-chart[hidden] { display:none !important; }
+.sf-flight-chart__footer[hidden], .sf-flight-chart[hidden], .sf-flight-chart__plate[hidden] { display:none !important; }
 .sf-flight-chart__footer::before { content:""; height:1px; flex:1 1 12px; margin-right:4px; background:var(--dp-fin-border, rgb(214 232 240 / .18)); }
 .sf-flight-chart__open, .sf-flight-chart__range {
   display:inline-flex; align-items:center; gap:6px; min-height:28px; padding:3px 10px 4px;
@@ -675,13 +680,14 @@ ${S}[data-sf-rig-active="1"][data-sf-rig-active][data-sf-rig-active] .sf-field-p
   display:none !important;
 }
 @media (prefers-reduced-motion:reduce) {
-  ${S} #hud .sf-radar-wrap--chart :is(.sf-radar,.sf-flight-chart), ${S} #sf-prompt-deck .sf-prompt__choice::after { animation:none !important; transition:none !important; }
+  ${S} #hud .sf-radar-wrap--chart :is(.sf-radar,.sf-flight-chart__plate,.sf-flight-chart,.sf-flight-chart__footer),
+  ${S} #sf-prompt-deck .sf-prompt__choice::after { animation:none !important; transition:none !important; }
   ${S} #hud .sf-news-ticker__item.is-scroll-once { animation:none !important; white-space:normal; transform:none; }
   ${S} :is(#alerts,#sf-stage-banner) .sf-alert,
   ${S} :is(#alerts,#sf-stage-banner) .sf-alert::before,
   ${S} #hud > .sf-leftcontext > .sf-mission-tracker [data-swap] { animation:none !important; }
 }
-html.sf-reduce-motion ${S} #hud .sf-radar-wrap--chart :is(.sf-radar,.sf-flight-chart),
+html.sf-reduce-motion ${S} #hud .sf-radar-wrap--chart :is(.sf-radar,.sf-flight-chart__plate,.sf-flight-chart,.sf-flight-chart__footer),
 html.sf-reduce-motion ${S} #sf-prompt-deck .sf-prompt__choice::after { animation:none !important; transition:none !important; }
 html.sf-reduce-motion ${S} #hud .sf-news-ticker__item.is-scroll-once { animation:none !important; white-space:normal; transform:none; }
 html.sf-reduce-motion ${S} :is(#alerts,#sf-stage-banner) .sf-alert,

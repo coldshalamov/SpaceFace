@@ -1837,7 +1837,8 @@ export function createRadar(ctx) {
   chartFooter.append(chartButton, footerSep, rangeButton);
   if (minimap) {
     minimap.canvas.hidden = true;
-    dial.appendChild(minimap.canvas);
+    minimap.plate.hidden = true;
+    dial.append(minimap.plate, minimap.canvas);
     wrap.appendChild(chartFooter);
     wrap.__minimapStats = () => ({ ...minimap.getStats(), censusReuses: chartCensusReuses });
     if (typeof window !== 'undefined') window.__SF_MINIMAP_STATS__ = () => ({ ...minimap.getStats(), censusReuses: chartCensusReuses });
@@ -1864,6 +1865,7 @@ export function createRadar(ctx) {
       chartShown = shows;
       wrap.classList.toggle('sf-radar-wrap--chart', shows);
       minimap.canvas.hidden = !shows;
+      minimap.plate.hidden = !shows;
       if (shows) {
         dial.setAttribute('aria-label', expanded
           ? 'Flight minimap, wide survey range. Activate to switch to tactical range.'

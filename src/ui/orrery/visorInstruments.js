@@ -320,8 +320,16 @@ const CSS = `
 .orr-cluster--visor .orr-cluster__weight { font:600 12px/1.2 var(--visor-font); letter-spacing:.08em; text-transform:uppercase; color:#eaf6fa; }
 .orr-cluster--visor .orr-cluster__payload.is-quiet { display:none; }
 .orr-cluster--visor .orr-cluster__next { top:auto; left:0; bottom:calc(100% + 9px); width:100%; }
-.orr-cluster--visor.is-ship-under .orr-cluster__keytag { opacity:.8; }
+.orr-cluster--visor::before, .orr-cluster--visor :is(.orr-visor__readouts,.orr-cluster__keys) {
+  transition:opacity 220ms ease;
+}
+.orr-cluster--visor.is-ship-under::before { opacity:.34; transition-duration:140ms; }
+.orr-cluster--visor.is-ship-under :is(.orr-visor__readouts,.orr-cluster__keys) { opacity:.6; transition-duration:140ms; }
+.orr-cluster--visor.is-ship-under .orr-cluster__keytag { opacity:1; }
+.orr-cluster--visor.is-ship-under:is(:hover,:focus-within)::before,
+.orr-cluster--visor.is-ship-under:is(:hover,:focus-within) :is(.orr-visor__readouts,.orr-cluster__keys) { opacity:1; }
 .orr-cluster--visor.is-arriving .orr-visor__readouts { animation:orr-visor-enter 230ms cubic-bezier(.2,.7,.2,1) both; }
+.orr-cluster--visor.is-arriving.is-ship-under .orr-visor__readouts { animation:none; }
 @keyframes orr-visor-enter { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
 @media (max-width:1520px) {
   .orr-cluster.orr-cluster--visor { --visor-dial-scale:.66; --visor-readout-height:132px; }
@@ -354,8 +362,9 @@ const CSS = `
   .orr-visor__integrity.sf-integrity :is(.sf-integrity__label, .sf-integrity__shield-label, .sf-integrity__hull-value, .sf-integrity__shield-value) { font-size:12px; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .orr-cluster--visor *, .orr-cluster--visor *::before, .orr-cluster--visor *::after { transition:none !important; animation:none !important; }
+  .orr-cluster--visor::before, .orr-cluster--visor *, .orr-cluster--visor *::before, .orr-cluster--visor *::after { transition:none !important; animation:none !important; }
 }
+html.sf-reduce-motion .orr-cluster--visor::before,
 html.sf-reduce-motion .orr-cluster--visor *, html.sf-reduce-motion .orr-cluster--visor *::before,
 html.sf-reduce-motion .orr-cluster--visor *::after { transition:none !important; animation:none !important; }
 html.sf-reduce-flash .orr-cluster--visor .orr-cluster__key.is-detonate .orr-cluster__ring,

@@ -33,7 +33,8 @@ import { resolveTravelCeiling } from '../../core/flight/propulsionKernel.js';
 import { swarmRailSlotAllowed } from '../../data/swarmControls.js';
 import { runPerkIds, SWARM_PERK_BY_ID } from '../../data/swarmPerks.js';
 import { travelFlag } from '../../data/featureFlags.js';
-import { formatBindingCode, MOUSE_ACTION_LABELS, resolveActionCodes, resolveActionLabel } from '../../systems/input.js';
+import { captureDisplayedLineIdentity, displayedPlayerLine, formatBindingCode, MOUSE_ACTION_LABELS, resolveActionCodes, resolveActionLabel } from '../../systems/input.js';
+import { representativeActorForId } from '../../render/representativeCombatActors.js';
 import { heldPower, powerUsesReleasePreview } from '../../systems/powerVerbs.js';
 import { injectOrrery } from './tokens.js';
 import { createFlightCluster, FLIGHT_CLUSTER_SIZE } from './flightCluster.js';
@@ -571,7 +572,7 @@ export function shipUnderInstrumentBox(screenPt, box, pad = 0) {
  * `slow` gates the ordnance read (it scans charges) to the HUD's slow clock; everything else is
  * guarded by the Cluster's own change detection, so a settled frame writes nothing.
  */
-export function mountOrreryCluster(root, state, { bus = null, helpers = null } = {}) {
+export function mountOrreryCluster(root, state, { bus = null, helpers = null, rightDock = null, presentedAnchor = null } = {}) {
   if (!root || typeof document === 'undefined') return null;
   injectOrrery();
   if (!document.getElementById('sf-orrery-hud-host')) {
@@ -752,51 +753,58 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null } =
       syncLegend();
     });
   }
-  // D240 — the crescent's keytags/payload/next line are floating text over open field: when the
-  // player's hull projects beneath the instrument they ghost back instead of striking the ship.
-  // The zone is the cluster's own scaled box, re-measured only when the layout step can have moved
-  // it (resize); the per-frame cost is the one worldToScreen reuse below plus a class toggle that
-  // only writes on change.
-  const _shipWorld = { x: 0, y: 0, z: 0 };
-  const _shipScreen = { x: 0, y: 0, onScreen: false };
+  // The HUD's pre-write layout batch owns both boxes. Use the drawn hulls, including the held
+  // body's exact generation, so neither a newer sim pose nor a recycled body dims a panel.
+  const world = { x: 0, y: 0, z: 0 };
+  const shipScreen = { x: 0, y: 0, onScreen: false };
+  const cargoScreen = { x: 0, y: 0, onScreen: false };
   const SHIP_UNDER_PAD = 26; // ~half the player sprite plus a small berth
-  let clusterBox = null;
-  let clusterBoxStale = true;
-  let shipUnder = null;
-  const markClusterBoxStale = () => { clusterBoxStale = true; };
-  if (typeof window !== 'undefined' && window.addEventListener) {
-    window.addEventListener('resize', markClusterBoxStale);
-  }
-  const syncShipUnder = (p) => {
-    const w2s = helpers && helpers.worldToScreen;
-    let under = false;
-    if (w2s && p && p.pos && cluster.el && typeof cluster.el.getBoundingClientRect === 'function') {
-      if (clusterBoxStale) {
-        clusterBoxStale = false;
-        const b = cluster.el.getBoundingClientRect();
-        clusterBox = b && b.width > 0 && b.height > 0 ? b : null;
-      }
-      if (clusterBox) {
-        _shipWorld.x = p.pos.x; _shipWorld.z = p.pos.z;
-        under = shipUnderInstrumentBox(w2s(_shipWorld, _shipScreen), clusterBox, SHIP_UNDER_PAD);
+  let leftUnder = false;
+  let rightUnder = false;
+  const project = (liveState, entity, out) => {
+    if (entity?.alive !== true) return null;
+    const anchor = presentedAnchor?.(liveState, entity, world);
+    return anchor ? helpers.worldToScreen(anchor, out) : null;
+  };
+  const covers = (ship, cargo, box) => shipUnderInstrumentBox(ship, box, SHIP_UNDER_PAD)
+    || shipUnderInstrumentBox(cargo, box, SHIP_UNDER_PAD);
+  const syncShipUnder = (liveState, p, boxes) => {
+    let ship = null, cargo = null;
+    if ((boxes?.orrery || boxes?.right) && helpers?.worldToScreen && p?.alive === true
+        && liveState.mode === 'flight' && !liveState.ui?.docked) {
+      ship = project(liveState, p, shipScreen);
+      const line = displayedPlayerLine(liveState);
+      if (line && line.remote !== true && line !== liveState.player?.remoteMassline) {
+        const identity = liveState.render?.combatLine?.managed === true ? line : captureDisplayedLineIdentity(liveState);
+        if (identity?.sourceId === p.id && Number.isSafeInteger(identity.sourceGeneration)
+          && identity.sourceGeneration === p.occupantGeneration
+          && Number.isSafeInteger(identity.targetGeneration)) {
+          const target = representativeActorForId(liveState, identity.targetId) || liveState.entities.get(identity.targetId);
+          if (target?.occupantGeneration === identity.targetGeneration) cargo = project(liveState, target, cargoScreen);
+        }
       }
     }
-    if (under !== shipUnder) {
-      shipUnder = under;
-      if (cluster.el && cluster.el.classList) cluster.el.classList.toggle('is-ship-under', under);
+    const left = covers(ship, cargo, boxes?.orrery), right = covers(ship, cargo, boxes?.right);
+    if (left !== leftUnder) {
+      leftUnder = left;
+      cluster.el.classList.toggle('is-ship-under', left);
+    }
+    if (right !== rightUnder) {
+      rightUnder = right;
+      rightDock?.classList.toggle('is-ship-under', right);
     }
   };
   return {
     host,
-    update(liveState, p, slow, dt, motionReduced, flashReduced) {
+    update(liveState, p, slow, dt, motionReduced, flashReduced, boxes) {
       if (slow && typeof cluster.setRingLegend === 'function') syncLegend(liveState, p);
       if (slow && typeof cluster.setHull === 'function') syncHull(liveState, p);
       if (!p) {
-        syncShipUnder(null);
+        syncShipUnder(liveState, null, boxes);
         cluster.update(null, null, dt, motionReduced, flashReduced);
         return;
       }
-      syncShipUnder(p);
+      syncShipUnder(liveState, p, boxes);
       const acts = liveState && liveState.input && liveState.input.actions;
       const held = heldPower(liveState);
       const nowWall = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
@@ -877,9 +885,7 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null } =
       if (typeof offName === 'function') { try { offName(); } catch (_) {} }
       if (typeof offPerkTrigger === 'function') { try { offPerkTrigger(); } catch (_) {} }
       try { offDenials(); } catch (_) {}
-      if (typeof window !== 'undefined' && window.removeEventListener) {
-        window.removeEventListener('resize', markClusterBoxStale);
-      }
+      if (rightUnder) rightDock?.classList.remove('is-ship-under');
       cluster.dispose();
       host.remove();
       removeSkin();

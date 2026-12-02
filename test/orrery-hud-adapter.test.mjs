@@ -7,12 +7,14 @@ import {
   shipUnderInstrumentBox,
 } from '../src/ui/orrery/hudAdapter.js';
 import { speedPhase } from '../src/ui/orrery/flightCluster.js';
+import { presentedEntityAnchorPos } from '../src/ui/hud.js';
 import { staticVerbSentence } from '../src/data/arsenalWords.js';
 import { RAIL_SLOTS, SUPPORT_SLOTS } from '../src/ui/powerRail.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
 import { resolveImpulseChargeCapacity } from '../src/systems/impulseCharges.js';
 import { DEFAULTS } from '../src/systems/input.js';
-import { fakeDom, findAll } from './helpers/fake-dom.mjs';
+import { findAll } from './helpers/fake-dom.mjs';
+import { installDom } from './helpers/mini-dom.mjs';
 
 function fakeState(extra = {}) {
   const entities = new Map();
@@ -127,21 +129,7 @@ test('every ordnance key explains itself: one plain name, one-line caption, live
 });
 
 test('the mounted Cluster follows live rebinds, prompt key ownership, and an intentionally unbound Line', () => {
-  const previous = globalThis.document;
-  const doc = fakeDom();
-  const create = doc.createElement;
-  doc.createElement = tag => {
-    const node = create(tag);
-    node.remove = () => {
-      if (node.parentNode) node.parentNode.children = node.parentNode.children.filter(child => child !== node);
-      node.parentNode = null;
-    };
-    return node;
-  };
-  doc.createElementNS = (_, tag) => doc.createElement(tag);
-  doc.documentElement = doc.createElement('html');
-  doc.body = doc.createElement('body');
-  globalThis.document = doc;
+  const { document: doc, restore } = installDom();
   const { state, player } = fakeState({ settings: { gameplay: { controlScheme: 'pilot' }, controls: { bindings: {
     tether: ['KeyP'], forward: ['KeyI'], reverse: ['KeyK'], yawLeft: ['KeyJ'], yawRight: ['KeyL'], boost: ['KeyB'],
     pull: ['Digit3'], shove: ['Digit2', 'KeyR'],
@@ -151,7 +139,7 @@ test('the mounted Cluster follows live rebinds, prompt key ownership, and an int
   const root = doc.createElement('div');
   let mounted;
   const socket = (id = '6') => findAll(root, node => node.getAttribute('data-slot') === id)[0];
-  const key = (id) => findAll(socket(id), node => node.tagName === 'b')[0]?.textContent;
+  const key = (id) => socket(id)?.querySelector('b')?.textContent;
   try {
     // hud.js still passes the legacy default table; the live state is authoritative.
     mounted = mountOrreryCluster(root, state, { bindings: DEFAULTS.BINDINGS });
@@ -192,7 +180,7 @@ test('the mounted Cluster follows live rebinds, prompt key ownership, and an int
     mounted.update(state, player, true);
     assert.doesNotMatch(socket().getAttribute('data-why'), /REEL|PAY OUT|ORBIT|PUMP/,
       'the active-line context disappears when the line is cut');
-  } finally { setPromptDeck(null); mounted?.dispose(); globalThis.document = previous; }
+  } finally { setPromptDeck(null); mounted?.dispose(); restore(); }
 });
 
 test('the Cluster writes each tip to a hoverable, focusable socket (the tier-2 seat)', () => {
@@ -224,16 +212,55 @@ test('D240: the under-ship dim zone is the measured cluster box plus the sprite 
   assert.equal(shipUnderInstrumentBox({ x: 300, y: 500, onScreen: true }, null, pad), false, 'unmeasured box dims nothing');
 });
 
-test('D240: ship-under wiring — helpers feed the probe, the class lands on the Cluster, the CSS ghosts text', () => {
-  const adapterSrc = readFileSync(new URL('../src/ui/orrery/hudAdapter.js', import.meta.url), 'utf8');
-  const clusterSrc = readFileSync(new URL('../src/ui/orrery/flightCluster.js', import.meta.url), 'utf8');
-  const hudSrc = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
-  assert.match(adapterSrc, /shipUnderInstrumentBox\(w2s\(_shipWorld, _shipScreen\), clusterBox, SHIP_UNDER_PAD\)/,
-    'the probe reuses the authoritative worldToScreen, never a parallel projection');
-  assert.match(adapterSrc, /classList\.toggle\('is-ship-under', under\)/, 'the marker lands on the Cluster');
-  assert.match(adapterSrc, /resize', markClusterBoxStale\)/, 'the box re-measures only when the layout step can move it');
-  assert.match(clusterSrc, /\.orr-cluster\.is-ship-under .orr-cluster__keytag/, 'the floating key labels ghost back');
-  assert.match(hudSrc, /mountOrreryCluster\(root, state, \{ [^}]*helpers \}\)/, 'hud.js hands the adapter its helpers');
+test('each instrument fades for the drawn pilot or exact held body using supplied geometry', () => {
+  const { document: doc, restore } = installDom();
+  const { state, player } = fakeState({ mode: 'flight' });
+  player.pos = { x: 550, z: 180 };
+  player.occupantGeneration = 2;
+  const cargo = { id: 8, alive: true, mass: 40, occupantGeneration: 3, pos: { x: 50, z: 180 } };
+  state.entities.set(cargo.id, cargo);
+  const source = { visible: true, position: { x: 50, y: 7, z: 180 }, userData: { presentationOccupantGeneration: 2 } };
+  const payload = { visible: true, position: { x: 550, y: 3, z: 180 }, userData: { presentationOccupantGeneration: 3 } };
+  const tether = { sourceId: player.id, sourceGeneration: 2, targetId: cargo.id, targetGeneration: 3 };
+  state.render = { meshes: new Map([[player.id, source], [cargo.id, payload]]), combatLine: { managed: true, tether } };
+  const boxes = { orrery: { left: 5, top: 150, right: 100, bottom: 220 },
+    right: { left: 500, top: 150, right: 600, bottom: 220 } };
+  const rightDock = doc.createElement('div');
+  const root = doc.createElement('div');
+  const projected = [];
+  let mounted;
+  const refuseLayoutRead = () => assert.fail('instrument fade reads only the HUD’s cached boxes');
+  try {
+    mounted = mountOrreryCluster(root, state, { rightDock,
+      presentedAnchor: (live, entity, out) => presentedEntityAnchorPos(live, entity, out, true),
+      helpers: { worldToScreen: ({ x, y, z }, out) => {
+        projected.push([x, y, z]);
+        return Object.assign(out, { x, y: z, onScreen: true });
+      } },
+    });
+    const cluster = mounted.host.querySelector('.orr-cluster');
+    cluster.getBoundingClientRect = rightDock.getBoundingClientRect = refuseLayoutRead;
+    const update = () => mounted.update(state, player, false, 1 / 60, false, false, boxes);
+    update();
+    assert.deepEqual(projected, [[50, 7, 180], [550, 3, 180]], 'each displayed body is projected once');
+    assert.equal(cluster.classList.contains('is-ship-under'), true);
+    assert.equal(rightDock.classList.contains('is-ship-under'), true);
+
+    payload.userData.presentationOccupantGeneration = 4;
+    update();
+    assert.equal(rightDock.classList.contains('is-ship-under'), false, 'a stale root cannot fade the map');
+    assert.equal(cluster.classList.contains('is-ship-under'), true);
+
+    payload.userData.presentationOccupantGeneration = 3;
+    source.position.x = 250;
+    payload.position.x = 50;
+    update();
+    assert.equal(cluster.classList.contains('is-ship-under'), true, 'held cargo also fades the visor');
+    state.render.combatLine.tether = null;
+    state.player.tether = { active: true, targetId: cargo.id };
+    update();
+    assert.equal(cluster.classList.contains('is-ship-under'), false, 'a newer authority tether cannot preempt the displayed Line');
+  } finally { mounted?.dispose(); restore(); }
 });
 
 test('D240: the live context strip is a measured obstacle again, for arrows and tells', () => {
@@ -250,7 +277,7 @@ test('D240: the live context strip is a measured obstacle again, for arrows and 
   // obstacle array with a reused blocker pool, so the call takes `reserved`, not a spread literal).
   // dbe362bec1 / HUD-2 item 9: on desktop only the most urgent threat gets a chip, anchored at
   // the edge it comes from (slot 0, edgeAnchor) and still solved against the reserved pool.
-  assert.match(src, /resolveDoctrineTellPlacement\(\s*w, h, proj, 0, reserved, null, slot\.geometry,\s*\{ edgeAnchor: true/,
+  assert.match(src, /resolveDoctrineTellPlacement\(\s*w, h, proj, 0, reserved, null, dims,\s*\{ edgeAnchor: true, origin: playerOrigin, subjectRect \}/,
     'the desktop threat chip is edge-anchored and solved against the reserved strip and touch controls');
   assert.match(src, /resolveDoctrineTellPlacement\(w, h, proj, slotIndex, blockers,/,
     'the phone seat solves against the reserved strip plus the deck avoid rects');

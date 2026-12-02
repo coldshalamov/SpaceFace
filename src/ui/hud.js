@@ -111,7 +111,6 @@ import { confirm } from './confirm.js';
 import { bestKnownSellFor, applyTradeNavigation, calculateHoldWorth, resolveCargoSellPrice } from './market/tradeLogic.js';
 import { createFlickerGrid, createHexPattern, createRouteBeam, createCircularGauge, createSupplyTree } from './effects/index.js';
 import { planGaugeSettle } from './effects/gaugeSettle.js';
-import { DEFAULTS as INPUT_DEFAULTS } from '../systems/input.js';
 import { createHudDragController } from './hudLayout.js';
 import {
   MAX_GRAVITY_MARK_OVERLAYS,
@@ -2399,21 +2398,22 @@ function injectTravelTapeStyle() {
 // When the meshes map is absent entirely (headless/tests) keep the sim anchor; entities flagged
 // _noMesh never own a hull and keep theirs too. The returned point is the presented pose converted
 // back to world space so the marker tracks what is actually drawn, not the latest tick.
-export function presentedEntityAnchorPos(state, entity, out) {
+export function presentedEntityAnchorPos(state, entity, out, requireCurrentLife = false) {
   if (!entity) return null;
   const meshes = state.render && state.render.meshes;
   if (!meshes || typeof meshes.get !== 'function') return entity.pos || null;
   const mesh = entity.id != null ? meshes.get(entity.id) : null;
   if (mesh) {
+    if (requireCurrentLife && mesh.userData?.presentationOccupantGeneration !== entity.occupantGeneration) return null;
     const pos = mesh.position;
     if (mesh.visible !== true || !pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return null;
     const origin = state.world && state.world.frameOrigin;
     out.x = pos.x + (origin && Number.isFinite(origin.x) ? origin.x : 0);
-    out.y = 0;
+    out.y = requireCurrentLife && Number.isFinite(pos.y) ? pos.y + (Number.isFinite(origin?.y) ? origin.y : 0) : 0;
     out.z = pos.z + (origin && Number.isFinite(origin.z) ? origin.z : 0);
     return out;
   }
-  return entity._noMesh === true && entity.pos ? entity.pos : null;
+  return !requireCurrentLife && entity._noMesh === true && entity.pos ? entity.pos : null;
 }
 
 export function createHud(ctx, alerts) {
@@ -2894,7 +2894,10 @@ export function createHud(ctx, alerts) {
   root.appendChild(rightDock);
 
   // ORRERY is the sole owner of the bottom-left vitals, speed and ordnance instruments.
-  const orreryCluster = mountOrreryCluster(root, state, { bindings: (INPUT_DEFAULTS && INPUT_DEFAULTS.BINDINGS) || null, bus: ctx.bus, helpers });
+  const orreryCluster = mountOrreryCluster(root, state, {
+    bus: ctx.bus, helpers, rightDock,
+    presentedAnchor: (liveState, body, out) => presentedEntityAnchorPos(liveState, body, out, true),
+  });
   if (orreryCluster && radar && typeof radar.setOrreryFrame === 'function') radar.setOrreryFrame(true);
   if (orreryCluster) {
     const clusterEl = orreryCluster.host.querySelector('.orr-cluster');
@@ -7790,7 +7793,7 @@ export function createHud(ctx, alerts) {
     if (orreryCluster) {
       orreryCluster.update(state, p, budgeted ? false : slow,
         Number.isFinite(dt) && dt > 0 ? dt : frameDt, isMotionReduced,
-        getFlashReduced() || state.settings?.video?.flashReduce === true);
+        getFlashReduced() || state.settings?.video?.flashReduce === true, objectiveEdgeBoxes);
     }
     // PQ-195.02: the fork instrument rides the slow clock like the rail — its own change detection
     // means a settled reading costs nothing, and a fast approach is heard within a tenth of a second.
