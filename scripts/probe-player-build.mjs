@@ -37,6 +37,7 @@ const { values } = parseArgs({ args, options: {
   'route-only': { type: 'boolean' },
   'small-viewport': { type: 'boolean' },
   'swarm-launch-only': { type: 'boolean' },
+  'swarm-arena': { type: 'string' },
   'flight-cadence': { type: 'string' },
   'frame-ledger': { type: 'boolean' },
   sfx: { type: 'string', multiple: true },
@@ -50,6 +51,8 @@ if (values.help) {
   console.log('Usage: node scripts/probe-player-build.mjs [--root=build/web] [--port=8377] [--label=run] [--route-only [--small-viewport]] [--electron | --chromium-software | --chromium-hardware]');
   console.log('  --route-only defaults to 1280x720. Add --small-viewport for a 1024x576 route smoke.');
   console.log('  --route-only --swarm-launch-only records the ordinary Swarm reveal and then exits.');
+  console.log('  --route-only --swarm-arena=lagrange_crucible|cryo_drift selects that arena through Play, then records flight and Run Over.');
+  console.log('  Add --swarm-launch-only to capture just the selected arena reveal.');
   console.log('  --route-only --flight-cadence adds source flight intervals to the two-door report.');
   console.log('  --route-only --chromium-hardware --flight-cadence=120 records one 120-second native Swarm window.');
   console.log('  --frame-ledger takes a separate short structural census after each requested cadence window.');
@@ -63,6 +66,10 @@ if (values.help) {
 const routeOnly = values['route-only'] === true;
 const smallViewport = values['small-viewport'] === true;
 const swarmLaunchOnly = values['swarm-launch-only'] === true;
+const swarmArena = values['swarm-arena'];
+if (swarmArena !== undefined && !['lagrange_crucible', 'cryo_drift'].includes(swarmArena)) {
+  throw new Error('Use --swarm-arena=lagrange_crucible or --swarm-arena=cryo_drift');
+}
 const cadenceSeconds = values['flight-cadence'];
 if (cadenceSeconds !== undefined && cadenceSeconds !== '20' && cadenceSeconds !== '120') {
   throw new Error('Use --flight-cadence for the two-door smoke or --flight-cadence=120 for Swarm');
@@ -86,6 +93,9 @@ if (chromiumHardware && (process.platform !== 'win32' || useElectron || chromium
 const runtime = useElectron ? 'electron' : 'chromium';
 const webRoot = path.resolve(ROOT, values.root ?? (routeOnly ? '.' : 'build/web'));
 const sourceRoot = existsSync(path.join(webRoot, 'src', 'main.js'));
+if (swarmArena && (!routeOnly || !sourceRoot || flightCadence)) {
+  throw new Error('--swarm-arena requires --route-only on a source checkout and uses the arena route check');
+}
 if (swarmLaunchOnly && (!routeOnly || !sourceRoot)) {
   throw new Error('--swarm-launch-only requires --route-only on a source checkout');
 }
@@ -108,7 +118,8 @@ if (sfx && (!flightCadence || values['no-live-footage'])) {
   throw new Error('--sfx requires source flight cadence and a single variant');
 }
 const rootLabel = path.basename(webRoot).replace(/[^\w-]/g, '-') || 'root';
-const label = values.label ?? (swarmLaunchOnly ? `${rootLabel}-swarm-launch`
+const label = values.label ?? (swarmArena ? `${rootLabel}-${swarmArena}${swarmLaunchOnly ? '-launch' : ''}`
+  : swarmLaunchOnly ? `${rootLabel}-swarm-launch`
   : matureSwarmCadence ? `${rootLabel}-swarm-cadence-120`
   : useElectron ? `${rootLabel}-electron` : rootLabel);
 if (!/^[\w-]+$/.test(label)) throw new Error('Use letters, digits, underscores or hyphens for --label');
@@ -178,6 +189,7 @@ let desktopGraphics = null;
 let stage = 'launch';
 let serverLog = '';
 let failureState = null;
+let swarmSpaceStageEvidence = null;
 const frames = [];
 const resolutionEvidence = {
   requestedViewportCss: viewport,
@@ -238,8 +250,49 @@ function readFlightState() {
       && (entity.type === 'ship' || entity.type === 'asteroid' || entity.type === 'station')) bodies++;
   }
   return { speed, time: state?.simTime ?? null, wallAtMs: performance.now(), bodies,
+    arenaId: state?.run?.arenaId ?? null, round: state?.run?.wave ?? null,
     player: player?.alive && player.hullMax > 0 && Number.isFinite(player.pos?.x) && Number.isFinite(player.pos?.z)
       ? { x: player.pos.x, z: player.pos.z, speed: Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0) } : null };
+}
+
+async function selectSwarmArena() {
+  const timeout = T(15000);
+  const arenaPicker = page.getByRole('radiogroup', { name: 'Arena', exact: true });
+  const selected = arenaPicker.locator('[role="radio"][aria-checked="true"]:visible');
+  await selected.waitFor({ timeout });
+  const options = arenaPicker.locator('[role="radio"][data-value]');
+  if (await arenaPicker.locator(`[role="radio"][data-value="${swarmArena}"]`).count() !== 1) {
+    throw new Error(`The public Arena selector does not offer ${swarmArena}`);
+  }
+  const available = await options.count();
+  const next = arenaPicker.getByRole('button', { name: 'Next arena', exact: true });
+  for (let visited = 0; visited < available; visited++) {
+    if (await selected.getAttribute('data-value', { timeout }) === swarmArena) {
+      record('SWARM_ARENA_SELECTED', true, `${(await selected.innerText({ timeout })).trim()} (${swarmArena})`);
+      return;
+    }
+    if (visited < available - 1) await next.click({ timeout });
+  }
+  throw new Error(`The visible Arena selector did not select ${swarmArena}`);
+}
+
+async function recordSwarmArenaFlight({ arenaId, round }) {
+  record('SWARM_ARENA_LIVE', arenaId === swarmArena && round === 1,
+    `selected ${swarmArena}, observed ${arenaId ?? 'unknown'} round ${round ?? 'unknown'}`);
+  swarmSpaceStageEvidence = await withPlaywrightDeadline(T(3500), () => new Error('Arena stage did not respond'),
+    () => page.evaluate(() => {
+      const owner = window.SF?.registry?.get('render');
+      const sceneStage = owner?._arenaStageSet;
+      return { arenaId: sceneStage?.arenaId ?? null, root: sceneStage?.root?.name ?? null,
+        mounted: Boolean(sceneStage?.root?.parent && sceneStage.root.parent === owner.scene),
+        omitDeck: sceneStage?.omitDeck === true, spaceLevel: sceneStage?.spaceLevel === true,
+        authored: sceneStage?.diagnostics?.() ?? null };
+    }));
+  const { mounted, omitDeck, spaceLevel, authored } = swarmSpaceStageEvidence;
+  const landmark = swarmArena === 'cryo_drift' ? authored?.plume : authored?.vortex;
+  record('SWARM_SPACE_STAGE', swarmSpaceStageEvidence.arenaId === swarmArena && mounted && omitDeck && spaceLevel
+    && authored?.planet === true && landmark === true,
+  JSON.stringify(swarmSpaceStageEvidence));
 }
 
 async function observeBeforeLaunch() {
@@ -379,6 +432,7 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   await observeFlightOpening(door, beforeLaunch);
   if (matureSwarmCadence) await engageSwarm();
   const start = await page.evaluate(readFlightState);
+  if (swarmArena && door === 'SWARM') await recordSwarmArenaFlight(start);
   const wait = cadenceBudgetMs ?? (routeOnly ? 20000 : 3000);
   const frameVariant = sfx && sfx !== 'footage0';
   try {
@@ -575,9 +629,13 @@ try {
   record('TITLE', true, 'main menu visible');
   const titleImage = await captureScreen('01-title.png');
   if (chromiumHardware) {
-    const observed = titleImage ? resolutionEvidence.captures['01-title.png']
-      : await withPlaywrightDeadline(T(2000), () => new Error('Native backend observation did not respond'),
+    let observed = titleImage ? resolutionEvidence.captures['01-title.png'] : null;
+    if (!observed?.gpu?.renderer) {
+      await page.waitForFunction(() => Boolean(window.SF?.state?.render?.gpu?.renderer), null,
+        { timeout: T(8000) }).catch(() => {});
+      observed = await withPlaywrightDeadline(T(2500), () => new Error('Native backend observation did not respond'),
         () => page.evaluate(readPlayerBuildResolution));
+    }
     const gpu = observed?.gpu;
     if (gpu?.software !== false || !/D3D11|Direct3D11/i.test(gpu.renderer ?? '')) {
       throw new Error(`Native D3D11 was not confirmed: ${gpu?.renderer ?? 'unavailable'}`);
@@ -601,12 +659,14 @@ try {
   // --- Swarm door ---
   stage = 'Swarm launch';
   await pressTitleAction(page, 'swarm', { timeout: T(30000) });
+  if (swarmArena) await selectSwarmArena();
   const beforeSwarmLaunch = await observeBeforeLaunch();
   await page.getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout: T(30000) });
   trace('Swarm setup submitted');
   if (swarmLaunchOnly) {
     await observeFlightOpening('SWARM', beforeSwarmLaunch, async () => {
       const state = await page.evaluate(readFlightState);
+      if (swarmArena) await recordSwarmArenaFlight(state);
       const file = '02-swarm-reveal.png';
       await capture(file);
       const raster = resolutionEvidence.captures[file]?.worldRaster;
@@ -631,20 +691,22 @@ try {
       await checkFlight('SWARM_AGAIN', '04c-again-flight-a.png', '04d-again-flight-b.png', beforeSwarmAgain);
     }
 
-    // The short gate exercises a return to the menu. The release smoke keeps its cold Adventure boot.
-    stage = 'Adventure launch';
-    if (routeOnly) {
-      await page.locator('.sf-runover button[data-action="menu"]:visible').first().click({ timeout: T(15000) });
-    } else {
-      await page.reload({ waitUntil: 'domcontentloaded', timeout: T(60000) });
+    if (!swarmArena) {
+      // The short gate exercises a return to the menu. The release smoke keeps its cold Adventure boot.
+      stage = 'Adventure launch';
+      if (routeOnly) {
+        await page.locator('.sf-runover button[data-action="menu"]:visible').first().click({ timeout: T(15000) });
+      } else {
+        await page.reload({ waitUntil: 'domcontentloaded', timeout: T(60000) });
+      }
+      await title.waitFor({ timeout: T(30000) });
+      await pressNewGame(page, { timeout: T(30000) });
+      const beforeAdventureLaunch = await observeBeforeLaunch();
+      await page.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: T(30000) });
+      trace('Adventure setup submitted');
+      await checkFlight('ADVENTURE', '05-adventure-flight-a.png', '06-adventure-flight-b.png', beforeAdventureLaunch);
+      await captureScreen('07-adventure-pause.png');
     }
-    await title.waitFor({ timeout: T(30000) });
-    await pressNewGame(page, { timeout: T(30000) });
-    const beforeAdventureLaunch = await observeBeforeLaunch();
-    await page.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: T(30000) });
-    trace('Adventure setup submitted');
-    await checkFlight('ADVENTURE', '05-adventure-flight-a.png', '06-adventure-flight-b.png', beforeAdventureLaunch);
-    await captureScreen('07-adventure-pause.png');
   }
 } catch (error) {
   record('PROBE_CRASH', false, `${stage}: ${String(error.message || error)}`);
@@ -698,7 +760,8 @@ writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({
   flightCadencePlan: flightCadence ? { requestedMs: cadenceBudgetMs, probeBudgetMs, frameLedger,
     baselineEligible: matureSwarmCadence && !ablation && failed.length === 0 } : undefined,
   ablation: sfx === 'footage0' ? { variant: sfx, activation: liveFootageAblation, restore: { status: 'disposable-page' } } : ablation,
-  scope: swarmLaunchOnly ? 'swarm-launch' : ablation ? 'flight-cadence-ablation'
+  swarmArena, swarmSpaceStageEvidence,
+  scope: swarmLaunchOnly ? 'swarm-launch' : swarmArena ? 'swarm-arena' : ablation ? 'flight-cadence-ablation'
     : matureSwarmCadence ? 'swarm-cadence' : 'player-route',
   consoleErrors, pageErrors, failedRequests, httpErrors, serverLog,
 }, null, 2) + '\n');
