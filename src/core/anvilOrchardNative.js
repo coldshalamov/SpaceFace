@@ -1072,7 +1072,11 @@ function retainPosePublication(ctx,rec,p,body,origin,sequence,originRef) {
 /** Simulation publication is distinct from snapshot validation and completed-step authority. */
 export function publishOrchardPoseReceipts(owner,capability) {
   const ctx=ownerContexts.get(owner);
-  if(!ctx || ctx.capability!==capability || !contextCurrent(ctx) || !ctx.lane || ctx.phase!=='idle' || ctx.quarantine)return false;
+  if(!ctx || ctx.capability!==capability || ctx.retired || !ctx.lane || ctx.phase!=='idle' || ctx.quarantine)return false;
+  // The private source set is populated at native admission. Empty publication has no owner
+  // data to read, which is the common case for simulation ticks outside the Orchard.
+  if(!ctx.sources.size)return true;
+  if(!contextCurrent(ctx))return false;
   for(const rec of ctx.sources) {
     const p=leases.get(rec);
     try {

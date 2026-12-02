@@ -2,11 +2,31 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSimulation} from '../src/core/sim.js';
 import {createSg02DynamicBodyOwner} from '../src/core/sg02DynamicBodyOwner.js';
-import {createOrchardCollarState} from '../src/core/anvilOrchardNative.js';
+import {createOrchardCollarState,publishOrchardPoseReceipts,registerOrchardOwner,retireOrchardOwner} from '../src/core/anvilOrchardNative.js';
 import {ORCHARD_GEOMETRY as G,orchardFrameBodySpec} from '../src/data/anvilOrchardBody.js';
 async function fixture(){const sim=createSimulation(),frame=sim.spawn({type:'wreck',pos:{x:13200,z:8300},rot:.713,radius:G.radius,hull:300,physicsBody:orchardFrameBodySpec(),
  data:{orchardId:'anvil_storm_orchard',orchardKind:'frame',worldRecordId:G.worldRecordId,masslineTetherable:false,orchardCollars:createOrchardCollarState([0,14,30])}});
  const owner=await createSg02DynamicBodyOwner();owner.syncFromEntities([frame]);return {sim,frame,owner,rec:owner.records.get(frame.id),close(){owner.dispose();sim.dispose();}};}
+test('an owner with no admitted frames completes empty pose publication without reading owner descriptors',()=>{
+  let descriptorReads=0;
+  const owner=new Proxy({
+    world: {}, records: new Map(), _eventQueue: null, _colliderOwners: new Map(),
+    _frameOrigin: { x: 0, z: 0 }, _frameOriginSeq: 0,
+    attachments: new Map(), _suspendedAttachments: new Map(),
+  }, {
+    getOwnPropertyDescriptor(target,key) {
+      descriptorReads++;
+      return Reflect.getOwnPropertyDescriptor(target,key);
+    },
+  });
+  const capability={};
+  assert.equal(registerOrchardOwner(owner,capability,{}),true);
+  assert.equal(publishOrchardPoseReceipts(owner,{}),false);
+  assert.equal(publishOrchardPoseReceipts(owner,capability),true);
+  assert.equal(retireOrchardOwner(owner,capability),true);
+  assert.equal(publishOrchardPoseReceipts(owner,capability),false);
+  assert.equal(descriptorReads,0);
+});
 test('normal source publication provides one immutable current receipt across draws',async()=>{
  const f=await fixture();try{const first=f.owner.readOrchardFramePose(f.frame);assert.ok(first);assert.equal(Object.isFrozen(first),true);for(let i=0;i<20;i++)assert.equal(f.owner.readOrchardFramePose(f.frame),first);assert.deepEqual(first.progress,[0,14,30]);assert.equal(first.completedNativeTick,null);}finally{f.close();}
 });
