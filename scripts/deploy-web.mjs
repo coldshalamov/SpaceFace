@@ -1,31 +1,45 @@
 #!/usr/bin/env node
 // deploy-web.mjs — one command for the web show build.
 //
-//   node scripts/deploy-web.mjs --preview    build, verify, deploy a Vercel PREVIEW
-//   node scripts/deploy-web.mjs --prod       promote the last verified preview to production
-//   node scripts/deploy-web.mjs --snapshot   copy the verified build/web to build/show-<shortsha>
+//   node scripts/deploy-web.mjs --preview --candidate=build/rc-<sha>
+//   node scripts/deploy-web.mjs --prod       promote the last candidate preview to production
+//   node scripts/deploy-web.mjs --snapshot --candidate=build/rc-<sha>
 //
 // Options: --skip-build, --skip-smoke, --yes.
 //
-// `--preview` builds `build/web` with the same bundler Vercel runs, verifies it with the real
-// player smoke and the production-header proof, then uploads it as a PREBUILT deployment. It
-// never promotes to production: the lead opens the preview, plays it, and runs `--prod`.
+// A candidate has passed the player smoke and production-header proof. `--preview` stages
+// and uploads those exact bytes. The legacy `--preview --skip-build` route verifies the
+// current build/web for diagnostics; without source provenance it cannot be promoted.
 //
 // The prebuilt output is written directly to `.vercel/output` (Build Output API v3) instead of
 // letting `vercel build` reinstall node_modules in this shared, dirty checkout. Vercel only
 // receives the already-verified bytes. `.vercel/` stays gitignored; no token is printed or stored.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, cpSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, cpSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 import { buildOutputConfig, loadVercelConfig } from './lib/vercelHeaders.mjs';
+import {
+  acquireReleaseBuildLock,
+  assertReleasePathSafe,
+  digestTree,
+  RELEASE_BUILD_RECEIPT,
+  RELEASE_RECEIPT_FILE,
+  renameReleasePathWithRetry,
+} from './lib/releasePackaging.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WEB = join(ROOT, 'build', 'web');
 const VERCEL_OUTPUT = join(ROOT, '.vercel', 'output');
 const PREVIEW_RECEIPT = join(ROOT, 'build', 'web-preview.json');
 const PRODUCTION_RECEIPT = join(ROOT, 'build', 'web-production.json');
+const PREVIEW_SCHEMA = 'spaceface.webPreview.v2';
+export const RELEASE_CANDIDATE_SCHEMA = 'spaceface.releaseCandidate.v1';
+const SHA256 = /^[a-f0-9]{64}$/;
+const COMMIT_ID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 
 const argv = new Set(process.argv.slice(2));
 const mode = argv.has('--preview') ? 'preview'
@@ -34,11 +48,8 @@ const mode = argv.has('--preview') ? 'preview'
       : null;
 const skipBuild = argv.has('--skip-build');
 const skipSmoke = argv.has('--skip-smoke');
-
-if (!mode) {
-  console.error('usage: node scripts/deploy-web.mjs --preview | --prod | --snapshot  [--skip-build] [--skip-smoke] [--yes]');
-  process.exit(1);
-}
+const candidateOption = [...argv].find(arg => arg.startsWith('--candidate='));
+const candidatePath = candidateOption?.slice('--candidate='.length);
 
 function run(command, args, { cwd = ROOT, env = {}, capture = false, shell = false } = {}) {
   const result = spawnSync(command, args, {
@@ -57,95 +68,163 @@ function run(command, args, { cwd = ROOT, env = {}, capture = false, shell = fal
   return capture ? `${result.stdout || ''}${result.stderr || ''}` : '';
 }
 
-function node(script, args = [], options = {}) {
-  return run(process.execPath, [join(ROOT, ...script.split('/')), ...args], options);
-}
-
-function git(...args) {
-  return run('git', args, { capture: true }).trim();
-}
-
-function buildDigest() {
-  try {
-    const receipt = JSON.parse(readFileSync(join(WEB, 'spaceface-release-build.json'), 'utf8'));
-    return receipt?.output?.digest || null;
-  } catch { return null; }
-}
-
-function commit() {
-  try { return git('rev-parse', '--short=7', 'HEAD'); } catch { return 'unknown'; }
-}
-
-function dirty() {
-  try { return git('status', '--porcelain', '--', 'src', 'styles', 'assets', 'index.html').length > 0; } catch { return true; }
-}
-
-function assertVerifiedBundle() {
-  if (!existsSync(join(WEB, 'index.html'))) throw new Error('build/web is missing — run --preview or npm run build:bundle first');
-  const digest = buildDigest();
-  if (!digest) throw new Error('build/web has no release receipt — rebuild before deploying');
+export function requireBundleDigest(webRoot) {
+  if (!existsSync(join(webRoot, 'index.html'))) throw new Error(`Missing index.html under ${webRoot}`);
+  const receipt = JSON.parse(readFileSync(join(webRoot, RELEASE_RECEIPT_FILE), 'utf8'));
+  const digest = receipt?.output?.digest;
+  if (receipt?.schema !== RELEASE_BUILD_RECEIPT || typeof digest !== 'string' || !SHA256.test(digest)) {
+    throw new Error(`Missing or invalid release digest under ${webRoot}`);
+  }
   return digest;
 }
 
+export async function assertBundleBytes(webRoot, digest) {
+  const recorded = requireBundleDigest(webRoot);
+  if (recorded !== digest) throw new Error(`Release receipt changed during verification at ${webRoot}`);
+  const tree = await digestTree(webRoot, { exclude: new Set([RELEASE_RECEIPT_FILE]) });
+  if (tree.digest !== digest) throw new Error(`Release bytes do not match the verified digest at ${webRoot}`);
+  return tree;
+}
+
+// A preview can only attest to the byte identity it actually staged. The retail receipt
+// contains no Git provenance, so current HEAD cannot identify an externally built bundle.
+export function verifiedPreviewForBundle(preview, digest = preview?.buildDigest) {
+  if (preview?.schema !== PREVIEW_SCHEMA || preview.smokeVerified !== true
+    || typeof digest !== 'string' || !SHA256.test(digest) || preview.buildDigest !== digest) return null;
+  return typeof preview.url === 'string' && URL.canParse(preview.url) && new URL(preview.url).protocol === 'https:'
+    ? preview : null;
+}
+
+export function promotablePreview(preview) {
+  const verified = verifiedPreviewForBundle(preview);
+  return verified && typeof verified.sourceCommit === 'string' && COMMIT_ID.test(verified.sourceCommit)
+    && typeof verified.vercelConfigDigest === 'string' && SHA256.test(verified.vercelConfigDigest)
+    ? verified : null;
+}
+
+export function candidatePreviewReceiptPath(projectRoot, sourceCommit) {
+  if (typeof sourceCommit !== 'string' || !COMMIT_ID.test(sourceCommit)) throw new Error('Invalid preview source commit');
+  return join(projectRoot, 'build', 'web-previews', `${sourceCommit}.json`);
+}
+
+async function recordCandidatePreview(preview) {
+  const target = candidatePreviewReceiptPath(ROOT, preview.sourceCommit);
+  await assertReleasePathSafe({ root: ROOT, path: target, label: 'candidate preview receipt', allowMissing: true });
+  mkdirSync(dirname(target), { recursive: true });
+  const staged = `${target}.staging-${randomUUID()}`;
+  try {
+    writeFileSync(staged, `${JSON.stringify(preview, null, 2)}\n`, { encoding: 'utf8', flag: 'wx', flush: true });
+    await renameReleasePathWithRetry(staged, target);
+  } finally {
+    rmSync(staged, { force: true });
+  }
+}
+
+export async function readVerifiedCandidate(projectRoot, folder) {
+  const buildRoot = join(projectRoot, 'build');
+  const root = resolve(projectRoot, folder);
+  const name = basename(root);
+  if (dirname(root) !== buildRoot || !/^rc-[a-f0-9]{12}$/.test(name)) {
+    throw new Error('Select a candidate under build/rc-<sha>');
+  }
+  const webRoot = join(root, 'web');
+  const receiptFile = join(root, 'release.json');
+  const policyFile = join(root, 'vercel.json');
+  for (const path of [webRoot, receiptFile, policyFile]) {
+    await assertReleasePathSafe({ root: projectRoot, path, label: 'release candidate' });
+  }
+  const receipt = JSON.parse(readFileSync(receiptFile, 'utf8'));
+  const { sourceCommit, buildDigest, vercelConfigDigest } = receipt ?? {};
+  const required = ['clean bundle', ...webReleaseVerificationSteps().map(check => check.name), 'bundle digest'];
+  if (receipt?.schema !== RELEASE_CANDIDATE_SCHEMA || receipt.webRoot !== 'web'
+    || typeof sourceCommit !== 'string' || !COMMIT_ID.test(sourceCommit) || name !== `rc-${sourceCommit.slice(0, 12)}`
+    || !Array.isArray(receipt.checks) || !required.every(name => receipt.checks.some(check => check?.name === name && check.outcome === 'passed'))
+    || buildDigest !== requireBundleDigest(webRoot)) {
+    throw new Error(`Candidate has no matching committed revision, digest, and full verification: ${root}`);
+  }
+  const policy = readFileSync(policyFile);
+  const { config, rules } = loadVercelConfig(root);
+  if (createHash('sha256').update(policy).digest('hex') !== vercelConfigDigest
+    || !isDeepStrictEqual(config, JSON.parse(policy))) throw new Error(`Candidate Vercel policy changed: ${root}`);
+  return { webRoot, sourceCommit, buildDigest, vercelConfigDigest, rules };
+}
+
+export function webReleaseVerificationSteps({
+  projectRoot = ROOT,
+  sourceRoot = projectRoot,
+  webRoot = join(sourceRoot, 'build', 'web'),
+  includeSmoke = true,
+  label = null,
+} = {}) {
+  const step = (name, cwd, file, args = []) => ({ name, cwd, argv: [join(cwd, 'scripts', file), ...args] });
+  const checks = [
+    step('asset reachability', sourceRoot, 'check-asset-reachability.mjs'),
+    step('bundle reachability', sourceRoot, 'report-web-bundle-reachability.mjs'),
+  ];
+  if (!includeSmoke) return checks;
+  // Both browser checks use the main checkout's game lock. The source export must not
+  // start a browser with its independent, empty lock directory.
+  const selectedBundle = sourceRoot !== projectRoot || webRoot !== join(projectRoot, 'build', 'web');
+  checks.push(step('production headers', projectRoot, 'check-web-release-headers.mjs',
+    selectedBundle ? [`--root=${webRoot}`, `--config-root=${sourceRoot}`] : []));
+  const playerArgs = selectedBundle ? [`--root=${webRoot}`] : [];
+  if (label) playerArgs.push(`--label=${label}`);
+  checks.push(step('player smoke', projectRoot, 'probe-player-build.mjs', playerArgs));
+  return checks;
+}
+
 function verify() {
-  console.log('\n[deploy] verifying the player bundle…');
-  node('scripts/check-asset-reachability.mjs');
-  node('scripts/report-web-bundle-reachability.mjs');
-  // Both checks self-lock the machine before starting a browser or the game.
-  if (!skipSmoke) {
-    console.log('[deploy] production headers + crossOriginIsolated…');
-    node('scripts/check-web-release-headers.mjs');
-    console.log('[deploy] player smoke (Swarm -> Again, Adventure New Game)…');
-    node('scripts/probe-player-build.mjs');
+  for (const { name, argv, cwd } of webReleaseVerificationSteps({ includeSmoke: !skipSmoke })) {
+    console.log(`[deploy] ${name}…`);
+    run(process.execPath, argv, { cwd });
   }
   console.log('[deploy] verification complete.');
 }
 
-function writePrebuiltOutput() {
+async function writePrebuiltOutput(webRoot, digest, rules) {
   console.log('\n[deploy] writing prebuilt Build Output API tree…');
-  const { rules } = loadVercelConfig(ROOT);
   const staticDir = join(VERCEL_OUTPUT, 'static');
+  await assertReleasePathSafe({ root: ROOT, path: VERCEL_OUTPUT, label: 'Vercel prebuilt output', allowMissing: true });
   rmSync(VERCEL_OUTPUT, { recursive: true, force: true });
   mkdirSync(staticDir, { recursive: true });
-  cpSync(WEB, staticDir, { recursive: true, force: true, dereference: true });
+  cpSync(webRoot, staticDir, { recursive: true });
+  const tree = await assertBundleBytes(staticDir, digest);
   writeFileSync(join(VERCEL_OUTPUT, 'config.json'), `${JSON.stringify(buildOutputConfig(rules), null, 2)}\n`, 'utf8');
-  const files = (() => {
-    let count = 0;
-    const walk = (dir) => { for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const p = join(dir, entry.name);
-      if (entry.isDirectory()) walk(p); else count += 1;
-    } };
-    walk(staticDir);
-    return count;
-  })();
-  console.log(`[deploy] prebuilt output: ${files} files -> .vercel/output/static`);
+  console.log(`[deploy] prebuilt output: ${tree.files.length + 1} files -> .vercel/output/static`);
 }
 
-function deployPreview() {
-  const digest = assertVerifiedBundle();
-  if (!skipBuild) {
-    console.log('\n[deploy] building build/web…');
-    node('scripts/build-bundle.mjs');
-  }
-  verify();
-  writePrebuiltOutput();
+async function deployPreview(candidate) {
+  const webRoot = candidate?.webRoot ?? WEB;
+  const digest = candidate?.buildDigest ?? requireBundleDigest(webRoot);
+  if (!candidate) verify();
+  await writePrebuiltOutput(webRoot, digest, candidate?.rules ?? loadVercelConfig(ROOT).rules);
   console.log('\n[deploy] uploading a prebuilt PREVIEW (not production)…');
   const output = run('vercel', ['deploy', '--prebuilt', '--yes'], { capture: true });
   if (output) process.stdout.write(output);
   const urls = [...output.matchAll(/https:\/\/[^\s"'<>]+/g)].map((match) => match[0].replace(/[.,;]+$/, ''));
   const preview = urls.find((url) => /\.vercel\.app\//.test(`${url}/`) || /\.vercel\.app$/.test(url)) || urls[urls.length - 1];
   if (!preview) throw new Error('could not read the preview URL from the Vercel CLI output');
-  const receipt = { schema: 'spaceface.webPreview.v1', url: preview, buildDigest: digest, commit: commit(), dirty: dirty(), at: new Date().toISOString() };
+  const receipt = {
+    schema: PREVIEW_SCHEMA,
+    url: preview,
+    buildDigest: digest,
+    sourceCommit: candidate?.sourceCommit ?? null,
+    vercelConfigDigest: candidate?.vercelConfigDigest ?? null,
+    smokeVerified: !!candidate || !skipSmoke,
+    at: new Date().toISOString(),
+  };
+  if (candidate) await recordCandidatePreview(receipt);
   mkdirSync(dirname(PREVIEW_RECEIPT), { recursive: true });
   writeFileSync(PREVIEW_RECEIPT, `${JSON.stringify(receipt, null, 2)}\n`, 'utf8');
   console.log(`\n[deploy] PREVIEW ${preview}`);
-  console.log('[deploy] open it, play it, then run: node scripts/deploy-web.mjs --prod');
+  if (candidate) console.log('[deploy] open it, play it, then run: node scripts/deploy-web.mjs --prod');
+  else console.log('[deploy] legacy diagnostic preview has unknown source provenance and cannot be promoted');
 }
 
 function promoteProduction() {
   if (!existsSync(PREVIEW_RECEIPT)) throw new Error('no verified preview recorded — run --preview first');
-  const preview = JSON.parse(readFileSync(PREVIEW_RECEIPT, 'utf8'));
-  if (!preview?.url) throw new Error('preview receipt has no URL');
+  const preview = promotablePreview(JSON.parse(readFileSync(PREVIEW_RECEIPT, 'utf8')));
+  if (!preview) throw new Error('the recorded preview lacks verified candidate provenance; preview a release candidate first');
   console.log(`\n[deploy] promoting the verified preview to production: ${preview.url}`);
   run('vercel', ['promote', preview.url, '--yes'], { capture: false });
   const receipt = { ...preview, promotedAt: new Date().toISOString() };
@@ -153,44 +232,72 @@ function promoteProduction() {
   console.log(`[deploy] PRODUCTION now points at the verified preview bytes (${preview.url}).`);
 }
 
-function snapshot() {
-  const digest = assertVerifiedBundle();
-  const short = commit();
-  const target = join(ROOT, 'build', `show-${short}`);
-  console.log(`\n[deploy] snapshot build/web -> ${relative(ROOT, target).split('\\').join('/')}`);
-  rmSync(target, { recursive: true, force: true });
-  cpSync(WEB, target, { recursive: true, force: true, dereference: true });
+async function snapshot(candidate) {
+  const webRoot = candidate?.webRoot ?? WEB;
+  const digest = candidate?.buildDigest ?? requireBundleDigest(webRoot);
+  const name = candidate ? `show-${candidate.sourceCommit.slice(0, 12)}` : `show-bundle-${digest.slice(0, 12)}`;
+  const target = join(ROOT, 'build', name);
+  await assertReleasePathSafe({ root: ROOT, path: target, label: 'show snapshot', allowMissing: true });
+  if (existsSync(target)) throw new Error(`Frozen snapshot already exists: ${target}`);
+  const targetPath = relative(ROOT, target).split('\\').join('/');
+  console.log(`\n[deploy] snapshot ${relative(ROOT, webRoot)} -> ${targetPath}`);
   const preview = (() => {
-    try { return JSON.parse(readFileSync(PREVIEW_RECEIPT, 'utf8')); } catch { return null; }
+    try {
+      const match = verifiedPreviewForBundle(JSON.parse(readFileSync(PREVIEW_RECEIPT, 'utf8')), digest);
+      if (candidate && (match?.sourceCommit !== candidate.sourceCommit
+        || match?.vercelConfigDigest !== candidate.vercelConfigDigest)) return null;
+      return match;
+    } catch { return null; }
   })();
+  const launch = `node scripts/launch-player.mjs --web-root=${targetPath}`;
   const manifest = {
-    schema: 'spaceface.webShowSnapshot.v1',
-    commit: short,
-    dirty: dirty(),
+    schema: 'spaceface.webShowSnapshot.v2',
+    sourceCommit: candidate?.sourceCommit ?? null,
+    vercelConfigDigest: candidate?.vercelConfigDigest ?? null,
     buildDigest: digest,
     previewUrl: preview?.url || null,
+    smokeVerified: !!candidate || preview !== null,
     at: new Date().toISOString(),
-    launch: `node scripts/launch-player.mjs --web-root=build/show-${short}`,
+    launch,
   };
-  writeFileSync(join(target, 'show.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
-  const bytes = (() => {
-    let total = 0;
-    const walk = (dir) => { for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const p = join(dir, entry.name);
-      if (entry.isDirectory()) walk(p); else total += statSync(p).size;
-    } };
-    walk(target);
-    return total;
-  })();
-  console.log(`[deploy] frozen show build ready (${(bytes / 1048576).toFixed(1)} MB).`);
-  console.log(`[deploy] launch: node scripts/launch-player.mjs --web-root=build/show-${short}`);
+  const staging = mkdtempSync(`${target}.staging-`);
+  try {
+    cpSync(webRoot, staging, { recursive: true });
+    const tree = await assertBundleBytes(staging, digest);
+    writeFileSync(join(staging, 'show.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+    await renameReleasePathWithRetry(staging, target);
+    console.log(`[deploy] frozen show build ready (${(tree.bytes / 1048576).toFixed(1)} MB).`);
+    console.log(`[deploy] launch: ${launch}`);
+  } finally {
+    await assertReleasePathSafe({ root: ROOT, path: staging, label: 'snapshot staging', allowMissing: true });
+    rmSync(staging, { recursive: true, force: true });
+  }
 }
 
-try {
-  if (mode === 'preview') deployPreview();
-  else if (mode === 'prod') promoteProduction();
-  else snapshot();
-} catch (error) {
-  console.error(`[deploy] FAILED: ${error && error.stack || error}`);
-  process.exit(1);
+async function main() {
+  if (!mode) throw new Error('usage: node scripts/deploy-web.mjs --preview | --prod | --snapshot [--candidate=build/rc-<sha>] [--skip-build] [--skip-smoke] [--yes]');
+  if (candidateOption && (!candidatePath || mode === 'prod' || skipSmoke)) {
+    throw new Error('--candidate requires a directory and applies only to preview or snapshot with full verification');
+  }
+  if (mode === 'preview' && !candidatePath && !skipBuild) {
+    throw new Error('Select --candidate=build/rc-<sha> or explicitly use --skip-build for a legacy diagnostic preview');
+  }
+  const lock = await acquireReleaseBuildLock({ projectRoot: ROOT, buildRoot: join(ROOT, 'build') });
+  try {
+    const candidate = candidatePath ? await readVerifiedCandidate(ROOT, candidatePath) : null;
+    if (!candidate && mode !== 'prod') await assertReleasePathSafe({ root: ROOT, path: WEB, label: 'web bundle' });
+    if (mode === 'preview') await deployPreview(candidate);
+    else if (mode === 'prod') promoteProduction();
+    else await snapshot(candidate);
+  } finally {
+    await lock.release();
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try { await main(); }
+  catch (error) {
+    console.error(`[deploy] FAILED: ${error && error.stack || error}`);
+    process.exitCode = 1;
+  }
 }

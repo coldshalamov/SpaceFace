@@ -21,9 +21,10 @@
 // runtimes only) overrides the server port. --web-root=<dir> serves a frozen build
 // (build/show-<shortsha>) exactly as written: no freshness check, no rebuild. Dev builds stay on
 // launch-electron.mjs / launch-browser.mjs (SpaceFace Dev.bat) — untouched by this script.
+// With no explicit --web-root, a release:rollback selection takes precedence over build/web.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -65,23 +66,11 @@ const PLAYER_STORE_DIR = resolvePlayerSaveDir(process.env);
 const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const EDGE_PATH = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 
-try {
-  if (!['electron', 'chrome', 'edge', 'browser'].includes(RUNTIME)) {
-    throw new Error(`unknown --runtime=${RUNTIME} (electron | chrome | edge | browser)`);
-  }
-  WEB_ROOT_DIR = resolvePlayerWebRoot({ root: ROOT });
-  if (WEB_ROOT_DIR) {
-    console.log(`Serving the frozen show build at ${describePlayerWebRoot(WEB_ROOT_DIR, ROOT)}`);
-  } else if (!DRY_BUILD) await ensurePlayerBundle();
-  else if (!existsSync(path.join(BUNDLE_DIR, 'index.html'))) {
-    throw new Error('no player bundle at build/web — run without --no-build to build it');
-  }
-
-  if (RUNTIME === 'electron') await launchElectron();
-  else await launchBrowserFamily();
-} catch (error) {
-  console.error(error && error.message ? error.message : error);
-  process.exit(1);
+export async function resolvePlayerLaunchRoot({ root = ROOT, argv = process.argv } = {}) {
+  const explicit = resolvePlayerWebRoot({ root, argv });
+  if (explicit || !lstatSync(path.join(root, 'build', 'player-release.json'), { throwIfNoEntry: false })) return explicit;
+  const { readSelectedDesktopRelease } = await import('./release-rollback.mjs');
+  return readSelectedDesktopRelease(root);
 }
 
 function sourceInputs() {
@@ -303,4 +292,25 @@ function openUrl(url) {
     }
   } catch { child = null; }
   if (child) { child.on('error', () => {}); child.unref(); }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    if (!['electron', 'chrome', 'edge', 'browser'].includes(RUNTIME)) {
+      throw new Error(`unknown --runtime=${RUNTIME} (electron | chrome | edge | browser)`);
+    }
+    WEB_ROOT_DIR = await resolvePlayerLaunchRoot();
+    if (WEB_ROOT_DIR) {
+      console.log(`Serving the frozen build at ${describePlayerWebRoot(WEB_ROOT_DIR, ROOT)}`);
+    } else if (!DRY_BUILD) await ensurePlayerBundle();
+    else if (!existsSync(path.join(BUNDLE_DIR, 'index.html'))) {
+      throw new Error('no player bundle at build/web — run without --no-build to build it');
+    }
+
+    if (RUNTIME === 'electron') await launchElectron();
+    else await launchBrowserFamily();
+  } catch (error) {
+    console.error(error && error.message ? error.message : error);
+    process.exit(1);
+  }
 }

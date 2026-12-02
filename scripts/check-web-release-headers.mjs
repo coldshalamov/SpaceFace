@@ -9,6 +9,7 @@
 //   - brotli (or gzip) on the entry JS and JSON.
 //
 //   node scripts/check-web-release-headers.mjs
+//   node scripts/check-web-release-headers.mjs --root=<bundle> --config-root=<source>
 //
 // Anything that starts a browser runs through the machine game lock. This script self-locks when
 // invoked directly.
@@ -22,14 +23,15 @@ import { loadPlaywright } from './lib/load-playwright.mjs';
 import { inheritedOwnerHoldsLock } from './lib/gameLockOwnership.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const WEB = path.join(ROOT, 'build', 'web');
-const DEPLOYED_URL = (() => {
-  const arg = process.argv.find((item) => item === '--url' || item.startsWith('--url='));
-  if (!arg) return null;
+function flagValue(flag, fallback = null) {
+  const arg = process.argv.find((item) => item === flag || item.startsWith(`${flag}=`));
+  if (!arg) return fallback;
   if (arg.includes('=')) return arg.slice(arg.indexOf('=') + 1);
-  const index = process.argv.indexOf(arg);
-  return process.argv[index + 1] || null;
-})();
+  return process.argv[process.argv.indexOf(arg) + 1] || fallback;
+}
+const WEB = path.resolve(ROOT, flagValue('--root', 'build/web'));
+const CONFIG_ROOT = path.resolve(ROOT, flagValue('--config-root', '.'));
+const DEPLOYED_URL = flagValue('--url');
 
 if (!inheritedOwnerHoldsLock()) {
   const lockScript = fileURLToPath(new URL('./fleet/game-lock.mjs', import.meta.url));
@@ -43,7 +45,7 @@ if (!inheritedOwnerHoldsLock()) {
 }
 
 if (!existsSync(path.join(WEB, 'index.html'))) {
-  console.error('build/web is missing — build the bundle first');
+  console.error(`index.html is missing from ${WEB} — build the bundle first`);
   process.exit(1);
 }
 
@@ -66,9 +68,9 @@ async function freePort(start) {
 }
 
 const port = DEPLOYED_URL ? null : await freePort(8390);
-const server = DEPLOYED_URL ? null : spawn(process.execPath, [path.join(ROOT, 'scripts', 'serve-web-release.mjs'), `--root=${WEB}`, `--port=${port}`, '--quiet'], {
-  cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
-});
+const server = DEPLOYED_URL ? null : spawn(process.execPath,
+  [path.join(CONFIG_ROOT, 'scripts', 'serve-web-release.mjs'), `--root=${WEB}`, `--port=${port}`, '--quiet'],
+  { cwd: CONFIG_ROOT, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 let serverLog = '';
 if (server) {
   server.stdout.on('data', (chunk) => { serverLog += String(chunk); });
