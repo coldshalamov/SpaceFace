@@ -2247,7 +2247,7 @@ function autopilotObstacles(state, player, target, baseX, baseZ, maxProjection) 
     const targetStationBlocksMouthApproach = e === target.entity
       && !!target.dockingProxyId && target.dockingStage === 'corridor-mouth';
     if (e === player || (e === target.entity && !targetStationBlocksMouthApproach)) continue;
-    const obstacle = physicalObstacleBody(e, AUTOPILOT_DRESSING_BOUNDS, out.length);
+    const obstacle = physicalObstacleBody(e, AUTOPILOT_DRESSING_BOUNDS, out.length, player);
     if (obstacle) out.push(obstacle);
   }
   return out;
@@ -2288,7 +2288,7 @@ function sweptHullContacts(state, entity) {
   out.length = 0;
   for (const e of list) {
     if (e === entity) continue;
-    const obstacle = physicalObstacleBody(e, SWEPT_HULL_DRESSING_BOUNDS, out.length);
+    const obstacle = physicalObstacleBody(e, SWEPT_HULL_DRESSING_BOUNDS, out.length, entity);
     if (obstacle) out.push(obstacle);
   }
   return out;

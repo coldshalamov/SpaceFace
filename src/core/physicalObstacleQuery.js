@@ -13,6 +13,21 @@ function nativeDressingSpec(e) {
 
 // Cold dressing is static: the manifest hull walk is pure in these inputs, so memoize per row.
 const FX_RADIUS_CACHE = new WeakMap();
+const OBSTACLE_CARRIERS = new WeakMap();
+
+// Authored carried props stay physical. The carry owner publishes this runtime-only relationship
+// so navigation can separate the carrier's own body envelope from independent obstacles.
+export function setPhysicalObstacleCarrier(body, carrier) {
+  if (!carrier) {
+    OBSTACLE_CARRIERS.delete(body);
+    return;
+  }
+  const previous = OBSTACLE_CARRIERS.get(body);
+  if (previous?.carrier !== carrier || previous.carrierLife !== carrier.occupantGeneration
+    || previous.bodyLife !== body.occupantGeneration) {
+    OBSTACLE_CARRIERS.set(body, { carrier, carrierLife: carrier.occupantGeneration, bodyLife: body.occupantGeneration });
+  }
+}
 
 export function physicalObstacleRadius(e) {
   if (!e || e.alive === false || e.collides === false || !e.pos
@@ -50,7 +65,10 @@ function fxObstacleRadius(e, spec) {
 }
 
 // Bound views describe contacts without replacing the original row or its life token.
-export function physicalObstacleBody(e, bounds, index) {
+export function physicalObstacleBody(e, bounds, index, relativeTo = null) {
+  const binding = relativeTo && OBSTACLE_CARRIERS.get(e);
+  if (binding?.carrier === relativeTo && binding.carrierLife === relativeTo.occupantGeneration
+    && binding.bodyLife === e.occupantGeneration) return null;
   const radius = physicalObstacleRadius(e);
   if (radius == null) return null;
   if (e.type !== 'fx') return e;

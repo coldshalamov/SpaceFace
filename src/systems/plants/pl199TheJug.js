@@ -20,6 +20,7 @@
 // - Session state on `this`; destroy() unsubscribes all + despawns owned entities.
 
 import { hash32 } from '../../core/rng.js';
+import { setPhysicalObstacleCarrier } from '../../core/physicalObstacleQuery.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 
 export const PL_199_JUG_EVENT = 'plants:pl199:jug';
@@ -96,11 +97,16 @@ export function createPl199TheJug() {
       this._resetJug();
     },
 
-    _resetJug() {
-      if (this._jugId != null && this.helpers && typeof this.helpers.removeEntity === 'function') {
-        this.helpers.removeEntity(this._jugId);
-      }
+    _removeJug() {
+      if (this._jugId == null) return;
+      const jug = this._get(this._jugId);
+      if (jug) setPhysicalObstacleCarrier(jug, null);
+      this.helpers?.removeEntity?.(this._jugId);
       this._jugId = null;
+    },
+
+    _resetJug() {
+      this._removeJug();
       this._carried = false;
       this._carriedSince = null;
       this._steerTarget = null;
@@ -218,7 +224,12 @@ export function createPl199TheJug() {
         }
       }
       const jug = this._jugId != null ? this._get(this._jugId) : null;
-      if (!jug || jug.alive === false || !jug.pos) { this._jugId = null; return; }
+      if (!jug || jug.alive === false || !jug.pos) {
+        if (jug) setPhysicalObstacleCarrier(jug, null);
+        this._jugId = null;
+        this._carried = false;
+        return;
+      }
 
       // Carrying: the jug rides the player's quarter.
       const dJug = Math.hypot(jug.pos.x - player.pos.x, jug.pos.z - player.pos.z);
@@ -227,13 +238,13 @@ export function createPl199TheJug() {
         this._carriedSince = now;
       }
       if (this._carried) {
+        setPhysicalObstacleCarrier(jug, player);
         jug.pos.x = player.pos.x + 12;
         jug.pos.z = player.pos.z + 6;
 
         // Drink it: carried long enough.
         if (now - (this._carriedSince || now) >= t.drinkS) {
-          if (this.helpers.removeEntity) this.helpers.removeEntity(this._jugId);
-          this._jugId = null;
+          this._removeJug();
           this._carried = false;
           this._popup(`plants:pl199:drunk:${Math.round(now)}`, t.sender,
             'You drink it. Ansel says nothing, and the shutter goes up.');
@@ -265,8 +276,7 @@ export function createPl199TheJug() {
               this._steerTarget = worst.id;
               this._steerSince = now;
             } else if (now - this._steerSince >= t.offerS) {
-              if (this.helpers.removeEntity) this.helpers.removeEntity(this._jugId);
-              this._jugId = null;
+              this._removeJug();
               this._carried = false;
               this._steerTarget = null;
               const flags = this._flags();

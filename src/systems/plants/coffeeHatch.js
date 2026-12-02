@@ -23,6 +23,7 @@
 //   every durable receipt in this family (pl199 pattern).
 
 import { hash32 } from '../../core/rng.js';
+import { setPhysicalObstacleCarrier } from '../../core/physicalObstacleQuery.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { plantStationById as stationOf } from '../plantEntityViews.js';
 
@@ -83,7 +84,7 @@ export function createCoffeeHatch() {
       this.helpers = ctx.helpers || {};
       this._unsubs = [];
       this._hatchId = null;
-      this._mugId = null;
+      this._mug = null;
       this._mugFor = null;         // hull id the mug rides
       this._servedDay = -1;        // day the morning cup was claimed
       this._servedHull = null;
@@ -117,18 +118,23 @@ export function createCoffeeHatch() {
     },
 
     _drop() {
-      const rm = this.helpers?.removeEntity;
-      if (typeof rm === 'function') {
-        for (const id of [this._hatchId, this._mugId]) if (id != null) rm(id);
-      }
+      this._dropMug();
+      if (this._hatchId != null) this.helpers?.removeEntity?.(this._hatchId);
       this._hatchId = null;
-      this._mugId = null;
-      this._mugFor = null;
       this._servedDay = -1;
       this._servedHull = null;
       this._refillDay = -1;
       this._refillAt = null;
       this._lastMorning = null;
+    },
+
+    _dropMug() {
+      const mug = this._mug;
+      this._mug = null;
+      this._mugFor = null;
+      if (!mug) return;
+      setPhysicalObstacleCarrier(mug, null);
+      if (mug.alive !== false && this._get(mug.id) === mug) this.helpers?.removeEntity?.(mug.id);
     },
 
     _now() {
@@ -185,7 +191,7 @@ export function createCoffeeHatch() {
 
     _spawnMug(stationId, hullId, now) {
       const spawn = this.helpers?.spawnEntity;
-      if (typeof spawn !== 'function' || this._mugId != null) return;
+      if (typeof spawn !== 'function' || this._mug) return;
       const hull = this._get(hullId);
       const mug = spawn({
         type: 'payload',
@@ -206,8 +212,9 @@ export function createCoffeeHatch() {
         },
       });
       if (mug && mug.id != null) {
-        this._mugId = mug.id;
+        this._mug = mug;
         this._mugFor = hullId;
+        if (hull?.pos && hull.alive !== false) setPhysicalObstacleCarrier(mug, hull);
         this._servedDay = hatchDayOf(now);
         this._servedHull = hullId;
         this._emit(PL_274_MUG_EVENT, { stationId, hullId, day: this._servedDay, t: now });
@@ -246,17 +253,12 @@ export function createCoffeeHatch() {
 
     _onImpact(p) {
       const s = this.state;
-      if (!s || !p || this._mugId == null) return;
-      const mug = [p.aId, p.bId]
-        .map((id) => (id != null ? this._get(id) : null))
-        .find((e) => e && e.data && e.data.plantsPl274Mug === true);
-      if (!mug) return;
+      const mug = this._mug;
+      if (!s || !p || !mug || this._get(mug.id) !== mug || (p.aId !== mug.id && p.bId !== mug.id)) return;
       if ((Number(p.impulse) || 0) < COFFEE_HATCH_TUNING.tossImpulseGate) return;
       const now = this._now();
       // Tossed: the mug leaves the hull for good, and the hatch remembers.
-      this.helpers?.removeEntity?.(this._mugId);
-      this._mugId = null;
-      this._mugFor = null;
+      this._dropMug();
       const key = String(s.playerId);
       const count = (this._tosses.get(key) || 0) + 1;
       if (this._tosses.size >= COFFEE_HATCH_TUNING.memoryCap) this._tosses.clear();
@@ -288,10 +290,15 @@ export function createCoffeeHatch() {
       }
       this._lastMorning = morning;
 
-      const mug = this._mugId != null ? this._get(this._mugId) : null;
-      if (!mug || mug.alive === false) { this._mugId = null; return; }
+      const mug = this._mug;
+      if (!mug) return;
+      if (mug.alive === false || this._get(mug.id) !== mug) { this._dropMug(); return; }
       const bearer = this._mugFor != null ? this._get(this._mugFor) : null;
-      if (!bearer?.pos) return;
+      if (!bearer?.pos || bearer.alive === false) {
+        setPhysicalObstacleCarrier(mug, null);
+        return;
+      }
+      setPhysicalObstacleCarrier(mug, bearer);
       mug.pos.x = bearer.pos.x + t.mugFollowX;
       mug.pos.z = bearer.pos.z + t.mugFollowZ;
 
