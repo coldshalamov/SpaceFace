@@ -14,7 +14,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { SWARM_QUICK_START } from '../src/data/swarmQuickStart.js';
-import { CRUCIBLE_ARENA_ID } from '../src/ui/crucibleLaunch.js';
+import { CRUCIBLE_ARENA_ID, defaultSwarmStakeId } from '../src/ui/crucibleLaunch.js';
 import {
   doorSwarmPreviewRun, doorSwarmRoundForecast, SWARM_DOOR_PICK_KEY, SWARM_LAST_STAKE_KEY,
 } from '../src/data/swarmDoorRound.js';
@@ -63,7 +63,7 @@ function planForRun(run) {
   return withFoundryStowawayReserve(reserve.rows);
 }
 
-test('a blank profile forecasts the shipped Foundry round: helios_core, authored seed, default stake', () => {
+test('a blank profile forecasts the Foundry round and the public door’s Exhibition stake', () => {
   withStorage({}, () => {
     assert.equal(CRUCIBLE_ARENA_ID, SWARM_QUICK_START.arenaId,
       'the door and the quick-start name one default room');
@@ -71,14 +71,15 @@ test('a blank profile forecasts the shipped Foundry round: helios_core, authored
     assert.equal(forecast.arenaId, 'helios_core');
     assert.equal(forecast.seed, 73311);
     assert.equal(forecast.sectorId, 'sector_helios_prime');
-    assert.equal(forecast.stakeId, 'contender');
+    assert.equal(forecast.stakeId, 'exhibition');
+    assert.equal(forecast.stakeId, defaultSwarmStakeId());
     assert.equal(forecast.deterministic, true);
     const preview = doorSwarmPreviewRun(null, forecast);
     assert.equal(preview.kind, 'survival');
     assert.equal(preview.ruleset, SWARM_RULESET);
     assert.equal(preview.seed, 73311);
     assert.equal(preview.arenaId, 'helios_core');
-    assert.equal(preview.telemetry.swarmStake, 'contender');
+    assert.equal(preview.telemetry.swarmStake, 'exhibition');
     assert.deepEqual(preview.modifiers, []);
     assert.deepEqual(preview.arenaMutators, []);
   });
@@ -93,6 +94,7 @@ test('the remembered door room and stake lead the forecast, and a side room decl
     assert.equal(forecast.arenaId, 'asteroid_mill');
     assert.equal(forecast.seed, 73316);
     assert.equal(forecast.stakeId, 'veteran');
+    assert.equal(forecast.stakeId, defaultSwarmStakeId());
     assert.equal(forecast.deterministic, true);
   });
   withStorage({

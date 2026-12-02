@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import * as THREE from 'three';
 
+import { createAsteroidInstancePool, warmAsteroidInstanceKeys, warmAsteroidInstanceVariants } from '../src/render/asteroidInstancePool.js';
 import {
   beginOpeningCookLedger,
   createPipelineAdmissionTracker,
@@ -19,6 +21,50 @@ const { parse: parseJs } = require(require.resolve('@babel/parser', {
 }));
 
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+test('field-stock specimens omit only the bare twins of exact mounted colored chunks', async () => {
+  const source = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+  const ast = parseJs(source, { sourceType: 'module' });
+  const renderObject = ast.program.body.flatMap(node => node.declaration?.declarations ?? [])
+    .find(node => node.id.name === 'render').init;
+  const method = renderObject.properties.find(node => node.key?.name === '_runKeyedAsteroidSpecimenWarm');
+  const warm = new Function('THREE', `return ({${source.slice(method.start, method.end)}})._runKeyedAsteroidSpecimenWarm`)(THREE);
+  const scene = new THREE.Scene();
+  const pool = createAsteroidInstancePool(scene);
+  const geometry = new THREE.BoxGeometry();
+  const materials = Array.from({ length: 5 }, () => new THREE.MeshStandardMaterial());
+  const [common, keyed, missing, detached, uncolored] = materials.map(material => ({ geometry, material }));
+  common.variant = 0;
+  const bucketMesh = res => pool.keyed.get(`${res.geometry.uuid}|${res.material.uuid}`).mesh;
+  warmAsteroidInstanceVariants(pool, [common]);
+  warmAsteroidInstanceKeys(pool, [keyed, detached, uncolored]);
+  scene.remove(bucketMesh(detached));
+  bucketMesh(uncolored).instanceColor = null;
+  const differentlyLit = { ...keyed, receiveShadow: false };
+  const resources = [common, keyed, missing, detached, uncolored, differentlyLit];
+  const calls = [];
+  const owner = { scene, _meshes: new Map(), _asteroidInstancePool: pool, state: { mode: 'loading', render: {
+    compileObjectPipelines(root) {
+      calls.push(root.children.map(mesh => ({ material: materials.indexOf(mesh.material), instanced: mesh.isInstancedMesh === true,
+        cast: mesh.castShadow, receive: mesh.receiveShadow, color: mesh.instanceColor ?? null })));
+    },
+  } } };
+  try {
+    await warm.call(owner, resources, { reuseFieldStockPool: true });
+    await warm.call(owner, resources);
+    const expected = resources.map(res => ({ material: materials.indexOf(res.material), instanced: false,
+      cast: res.castShadow !== false, receive: res.receiveShadow !== false, color: null }));
+    assert.deepEqual(calls[0].filter(mesh => !mesh.instanced), expected, 'every direct variant is still warmed');
+    assert.deepEqual(calls[0].filter(mesh => mesh.instanced), expected.slice(2).map(mesh => ({ ...mesh, instanced: true })),
+      'missing, detached, uncolored and differently lit variants keep the original bare twin');
+    assert.deepEqual(calls[1].filter(mesh => mesh.instanced), expected.map(mesh => ({ ...mesh, instanced: true })),
+      'other callers still warm every instanced twin');
+  } finally {
+    pool.dispose();
+    geometry.dispose();
+    materials.forEach(material => material.dispose());
+  }
+});
 
 test('a loading-deferred admission lane never flushes itself; only an explicit drain moves it', async () => {
   // The mechanism behind the 12 s + 6 s opening-cook timeouts: while loading defers auto-flush,
@@ -315,6 +361,7 @@ test('cookLiveSceneGpu records cook.rockPools across populated, empty, and faili
 
   async function runRockPoolsCase({ withLeafRoot = true, failAdmit = false } = {}) {
     const recorded = [];
+    let fieldStockWarmOptions = null;
     const coldMat = { name: 'ColdRockMat' };
     const readyMat = { name: 'ReadyRockMat' };
     const leafRoot = { name: 'SF_AsteroidLeafWarm', visible: false, parent: null };
@@ -447,7 +494,7 @@ test('cookLiveSceneGpu records cook.rockPools across populated, empty, and faili
       _startDeferredWarmDecodes() {},
       _beginCrucibleBoundedRosterWarm: () => null,
       _finishCrucibleBoundedRosterWarm: async () => {},
-      _runKeyedAsteroidSpecimenWarm: async () => {},
+      _runKeyedAsteroidSpecimenWarm: async (_resources, options) => { fieldStockWarmOptions = options; },
       _runBroodRemainSpecimenWarm: async () => {},
       _noteShadowMeshAdded() {}, _noteShadowMeshRemoved() {},
       _openingTouchCompile: async () => ({}),
@@ -460,11 +507,12 @@ test('cookLiveSceneGpu records cook.rockPools across populated, empty, and faili
       warmFirstFlightFx: true,
       deadlineMs: 120000,
     });
-    return { result, rockPoolsStep: recorded.find((entry) => entry.step === 'cook.rockPools') };
+    return { result, fieldStockWarmOptions, rockPoolsStep: recorded.find((entry) => entry.step === 'cook.rockPools') };
   }
 
   const populated = await runRockPoolsCase({ withLeafRoot: true, failAdmit: false });
   assert.equal(populated.result.skipped, false);
+  assert.equal(populated.fieldStockWarmOptions?.reuseFieldStockPool, true, 'the field-stock cook opts into its own mounted chunks');
   assert.equal(populated.rockPoolsStep?.outcome, 'resolved');
   assert.equal(populated.rockPoolsStep?.extra.readySkips, 1);
   assert.equal(populated.rockPoolsStep?.extra.issuedCold, 1);

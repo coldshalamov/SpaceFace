@@ -19907,22 +19907,20 @@ export const render = {
         // program, fresh instanceMatrix bufferData. Empty chunks draw nothing and cost one
         // compile batch line each.
         try {
+          const commonResources = [0, 1, 2, 3, 4].map((variant) => asteroidLeafResources('ast_common_rock', variant));
+          const keyedResources = asteroidPoolWarmResources();
           warmAsteroidInstanceVariants(this._asteroidInstancePool,
-            [0, 1, 2, 3, 4].map((variant) => asteroidLeafResources('ast_common_rock', variant)),
-            requiredByVariant);
+            commonResources, requiredByVariant);
           // Same warm for the keyed buckets — non-common bodies, optic skins, and the
           // stamped detail children — sized by the same field census.
-          warmAsteroidInstanceKeys(this._asteroidInstancePool,
-            asteroidPoolWarmResources(), requiredByKey);
-          // The chunks above prove USE_INSTANCING, but an admission-latched bucket first draws
-          // the same pair as a plain Mesh. Compile both spellings here, in the cook itself:
-          // the post-opening pass never runs before the veil on the KHR path, so doing this
-          // there only reproduced the link after first-playable on the hardware that matters.
+          warmAsteroidInstanceKeys(this._asteroidInstancePool, keyedResources, requiredByKey);
+          // Real colored chunks enter the pool census below. Keep the plain Mesh fallback
+          // warm while they clear admission, and keep a detached instanced fallback for
+          // any resource that failed to acquire its exact mounted chunk.
           if (!cookOverBudget() && typeof this._runKeyedAsteroidSpecimenWarm === 'function') {
             await this._runKeyedAsteroidSpecimenWarm(
-              [0, 1, 2, 3, 4].map((variant) => asteroidLeafResources('ast_common_rock', variant))
-                .concat(asteroidPoolWarmResources()),
-              { isActive: () => !cookStale(), compileActive: () => !cookStale() },
+              commonResources.concat(keyedResources),
+              { isActive: () => !cookStale(), compileActive: () => !cookStale(), reuseFieldStockPool: true },
             );
           }
           // Brood remains spawn only after kills, but their exemplar table is closed and small.
@@ -34495,6 +34493,8 @@ export const render = {
     warmRoot.name = 'SF_KeyedInstancingSpecimenWarm';
     warmRoot.visible = false;
     const specimens = [];
+    const fieldPool = options?.reuseFieldStockPool === true ? this._asteroidInstancePool : null;
+    const pool = fieldPool?.scene === this.scene && !fieldPool.disposed ? fieldPool : null;
     for (const res of Array.isArray(resources) ? resources : []) {
       if (!stillLive()) break;
       if (!res || !res.geometry || !res.material || Array.isArray(res.material)) continue;
@@ -34502,12 +34502,24 @@ export const render = {
       // a === true twin minted a cold false-flag variant the live bucket never uses.
       const castShadow = res.castShadow !== false;
       const receiveShadow = res.receiveShadow !== false;
-      const mesh = new THREE.InstancedMesh(res.geometry, res.material, 1);
-      mesh.count = 0;
-      mesh.castShadow = castShadow;
-      mesh.receiveShadow = receiveShadow;
-      warmRoot.add(mesh);
-      specimens.push(mesh);
+      const bucket = Number.isInteger(res.variant)
+        ? pool?.variants?.[res.variant]
+        : pool?.keyed?.get(`${res.geometry.uuid}|${res.material.uuid}`);
+      const chunk = bucket?.mesh;
+      // instanceColor changes the program key. The mounted chunk already owns
+      // that instanced route; a bare twin would link a different, unused variant.
+      const covered = chunk?.parent === this.scene && chunk.isInstancedMesh === true
+        && chunk.instanceColor?.isInstancedBufferAttribute === true
+        && chunk.geometry === res.geometry && chunk.material === res.material
+        && chunk.castShadow === castShadow && chunk.receiveShadow === receiveShadow;
+      if (!covered) {
+        const mesh = new THREE.InstancedMesh(res.geometry, res.material, 1);
+        mesh.count = 0;
+        mesh.castShadow = castShadow;
+        mesh.receiveShadow = receiveShadow;
+        warmRoot.add(mesh);
+        specimens.push(mesh);
+      }
       // A bucket still behind the admission latch draws its leaves directly — the
       // non-instanced twin covers the plain-mesh variant (the Asteroid_5 late link).
       const direct = new THREE.Mesh(res.geometry, res.material);

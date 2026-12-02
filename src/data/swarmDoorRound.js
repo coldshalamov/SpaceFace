@@ -14,7 +14,7 @@
 import { COMBAT_LAB_ARENAS } from './combatLabSetups.js';
 import { swarmArcadeSeedFor } from './swarmLadder.js';
 import { SWARM_QUICK_START } from './swarmQuickStart.js';
-import { normalizeSwarmStake, SWARM_DEFAULT_STAKE_ID } from './swarmStakes.js';
+import { normalizeSwarmStake } from './swarmStakes.js';
 
 /** The door's remembered picks; the title warm and the door must read the same keys. */
 export const SWARM_DOOR_PICK_KEY = 'sf.swarm.doorPick.v1';
@@ -49,9 +49,9 @@ export function storedSwarmStakeId() {
   return typeof stored === 'string' && stored ? normalizeSwarmStake(stored) : null;
 }
 
-/** The stake the door last flew, defaulting to the shipped stake like `swarmPlaySetup`. */
+/** The stake the ordinary Swarm door last flew, or Exhibition on a first visit. */
 export function rememberedSwarmStakeId() {
-  return storedSwarmStakeId() || SWARM_DEFAULT_STAKE_ID;
+  return storedSwarmStakeId() || 'exhibition';
 }
 
 /**

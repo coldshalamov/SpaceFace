@@ -27,7 +27,9 @@ import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
 import { clearQueuedChallenge } from '../systems/survivalMutators.js';
 import { swarmQuickStartExtras } from '../data/swarmQuickStart.js';
 import { swarmArcadeSeedFor } from '../data/swarmLadder.js';
-import { SWARM_DOOR_PICK_KEY, SWARM_LAST_STAKE_KEY, storedSwarmStakeId } from '../data/swarmDoorRound.js';
+import {
+  rememberedSwarmStakeId, storedSwarmStakeId, SWARM_DOOR_PICK_KEY, SWARM_LAST_STAKE_KEY,
+} from '../data/swarmDoorRound.js';
 
 /**
  * The door's default room — where a run lands when nothing else was picked. Every Combat Lab
@@ -534,7 +536,7 @@ export function rememberSwarmStake(stakeId) {
   try { if (globalThis.localStorage && stakeId) globalThis.localStorage.setItem(LAST_STAKE_KEY, normalizeSwarmStake(stakeId)); } catch { /* optional */ }
 }
 /** First-timers start on Exhibition (the roomy purse); after that, the stake last used. */
-export function defaultSwarmStakeId() { return lastSwarmStakeUsed() || 'exhibition'; }
+export function defaultSwarmStakeId() { return rememberedSwarmStakeId(); }
 
 function copyOpeningEquipment({ hullId, gun }) {
   return { hullId, gun: gun === null ? null : { ...gun } };
