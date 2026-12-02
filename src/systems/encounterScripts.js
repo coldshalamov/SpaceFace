@@ -636,7 +636,7 @@ const ambush = {
       return;
     }
     if (live.phase === 'conflict') {
-      if (claimHostilesLeft(d, live) === 0) {
+      if (live.data.masslineSquadRouted || claimHostilesLeft(d, live) === 0) {
         d.dangerImpulse(live, 'ambush_cleared', -0.02);
         releaseClaimVictims(live);
         return d.resolve(live, 'cleared');
@@ -694,7 +694,16 @@ const ambush = {
     springAmbush(d, live, state, d.player(), trigger);
   },
 
-  event(d, live, state, name) {
+  event(d, live, state, name, payload) {
+    if (name === 'squadDisengaged' && live.shapeId === 'first_haul_ambush' && live.phase === 'conflict'
+      && payload.reason === 'massline-tumbled' && payload.outcome === 'fled' && Array.isArray(payload.memberIds)) {
+      const survivors = d.entsOf(live);
+      // The lane teaches driving the Wasps off with a throw. Let the ordinary clear publish
+      // on the next encounter tick after everyone has had the stand-down receipt.
+      if (survivors.length && survivors.every((entity) => payload.memberIds.includes(entity.id))) {
+        live.data.masslineSquadRouted = true;
+      }
+    }
     if (name === 'playerHitSquad' && live.phase === 'offer') {
       if (ambushHasDemand(live)) return ambush.choose(d, live, state, 'attack');
       d.setPassive(live, false);

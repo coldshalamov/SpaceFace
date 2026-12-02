@@ -374,6 +374,10 @@ export const encounterDirector = {
       // Budget bookkeeping + script event routing.
       this.bus.on('entity:destroyed', (p) => this._onEntityGone(p));
       this.bus.on('entity:killed', (p) => { this._onEntityKilled(p); noteImpoundGrudgeKill(this.state, p); });
+      this.bus.on('pirateDisengage:triggered', (p) => {
+        const live = this.state.encounterDirector.live[p?.squadId];
+        if (live?.script === 'ambush' && live.squadId === p.squadId) this._scriptEvent(live, 'squadDisengaged', p);
+      });
       this.bus.on('combat:subsystemDisabled', (p) => this._routeToScript('convoy', 'subsystemDisabled', p));
       this.bus.on('pickup:collected', (p) => {
         this._routeToScript('convoy', 'pickupCollected', p);

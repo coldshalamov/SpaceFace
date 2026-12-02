@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { travelLanes } from '../src/systems/travelLanes.js';
 import { onboarding } from '../src/systems/onboarding.js';
 import { terrainAnchors } from '../src/systems/terrainAnchors.js';
+import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { ENCOUNTER_SCRIPTS } from '../src/systems/encounterScripts.js';
+import { pirateDisengage } from '../src/systems/pirateDisengage.js';
 import { TRAVEL_FLAGS, MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { LANE_HELIOS_CERES, buildLaneGeometry } from '../src/data/travelLaneRoutes.js';
 import { SECTORS } from '../src/data/sectors.js';
@@ -220,6 +222,72 @@ function fakeDom() {
   }
   return new FakeDocument();
 }
+
+test('driving the last first-haul Wasp off with Massline clears the lane', () => {
+  const state = laneState(DEAD.midpoint);
+  state.meta = { seed: 73311 };
+  state.entityList = [...state.entities.values()];
+  const bus = makeBus();
+  const director = Object.create(encounterDirector);
+  const morale = Object.create(pirateDisengage);
+  director.init({ state, bus, helpers: {
+    spawnEntity(spec) {
+      const entity = { ...spec, id: state.entities.size + 1, alive: true };
+      state.entities.set(entity.id, entity);
+      state.entityList.push(entity);
+      return entity;
+    },
+  } });
+  morale.init({ state, bus });
+  const encounterId = 'lane_ambush_lane_helios_ceres_1';
+  assert.equal(director.requestAuthoredEncounter({
+    encounterId, shapeId: 'first_haul_ambush', sectorId: state.world.currentSectorId,
+    anchor: DEAD.midpoint, zoneType: 'ambush_lane', threat: 0, force: true,
+  }).ok, true);
+  const dir = state.encounterDirector;
+  const live = dir.live[encounterId];
+  const tickEncounter = () => director._tickLive(dir, state, state.simTime);
+  const resolutions = () => bus.events.filter(({ name }) => name === 'encounter:resolved');
+  state.simTime = live.data.springAt;
+  tickEncounter();
+  assert.equal(live.phase, 'conflict');
+
+  const [survivor, ...defeated] = director.entsOf(live);
+  for (const entity of defeated) entity.alive = false;
+  const standDown = { squadId: encounterId, memberIds: [survivor.id], reason: 'massline-tumbled', outcome: 'fled' };
+  bus.emit('pirateDisengage:triggered', { ...standDown, reason: 'lawful-patrol-nearby' });
+  bus.emit('pirateDisengage:triggered', { ...standDown, squadId: 'another-squad' });
+  bus.emit('pirateDisengage:triggered', { ...standDown, memberIds: [defeated[0].id] });
+  tickEncounter();
+  assert.equal(resolutions().length, 0);
+
+  const priorMassline = MASSLINE2_FLAGS.enabled;
+  const priorTumble = MASSLINE2_FLAGS.tumble;
+  MASSLINE2_FLAGS.enabled = true;
+  MASSLINE2_FLAGS.tumble = true;
+  const beforeMorale = bus.events.length;
+  try {
+    survivor.hull = survivor.hullMax * 0.7;
+    survivor.data.tumbledAt = state.simTime;
+    morale.update(1 / 60, state);
+    state.simTime += 1;
+    morale.update(1 / 60, state);
+  } finally {
+    MASSLINE2_FLAGS.enabled = priorMassline;
+    MASSLINE2_FLAGS.tumble = priorTumble;
+  }
+  const retreat = bus.events.slice(beforeMorale).find(({ name }) => name === 'pirateDisengage:triggered');
+  assert.ok(retreat, 'the real morale owner publishes the stand-down');
+  assert.deepEqual(retreat.payload, { ...standDown, patrolId: null, t: state.simTime });
+  assert.equal(survivor.data.ai.pirateDisengaged, true);
+  assert.equal(resolutions().length, 0, 'the stand-down publishes before the encounter closes');
+
+  tickEncounter();
+  tickEncounter();
+  assert.deepEqual(resolutions().map(({ payload }) => [payload.encounterId, payload.outcome]), [[encounterId, 'cleared']]);
+  assert.equal(state.story.depthProgramEncounters.completed.first_haul_ambush.outcome, 'cleared');
+  assert.equal(survivor.alive, true, 'the surviving Wasp gets to flee');
+});
 
 test('the first haul speaks its own teaching line, not the generic ambush bark', () => {
   const said = [];
