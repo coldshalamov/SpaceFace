@@ -47,7 +47,9 @@ try {
       ...(headlessHardware ? ['--enable-gpu', '--use-angle=d3d11', '--disable-software-rasterizer']
         : headless ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [])],
   });
-  const page = await browser.newPage({ viewport: { width: 1284, height: 724 }, deviceScaleFactor: 1.25 });
+  const page = await browser.newPage(fireLatency
+    ? { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 }
+    : { viewport: { width: 1284, height: 724 }, deviceScaleFactor: 1.25 });
   installCspSafePlaywrightPolling(page);
   page.on('pageerror', (error) => { if (report.errors.length < 20) report.errors.push(error.message); });
   page.on('console', (message) => {
@@ -105,8 +107,17 @@ try {
     }
     step('ordinary boot recovers from simulation worker construction failure', true);
   }
-  await page.locator('[data-screen="mainMenu"] [data-action="swarm"]').click();
-  await waitUntilFlight(page, { timeout: 240000, active: true });
+  report.stage = 'ordinary Swarm title click';
+  await page.locator('[data-screen="mainMenu"] [data-action="swarm"]').click({ timeout: 30_000 });
+  step(report.stage, true);
+  report.stage = 'ordinary Swarm Round 1 launch';
+  const swarmSetup = page.locator('[data-screen="crucible"][data-door-view="play"] .sf-play');
+  await swarmSetup.getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout: 30_000 });
+  step(report.stage, true);
+  report.stage = 'ordinary Swarm flight admission';
+  await waitUntilFlight(page, { timeout: fireLatency ? 120_000 : 240_000, active: true });
+  step(report.stage, true);
+  report.stage = 'first playable combat picture';
   await page.waitForFunction(() => {
     const sf = window.SF;
     const { state } = sf;
@@ -114,7 +125,9 @@ try {
     return Number.isFinite(state.render?.firstPlayableFrameAt)
       && state.timeScale > 0 && state.simTime >= 1 && state.ui?.screenStack?.length === 0
       && (packets?.accepted ?? packets?.sequence) > 0;
-  }, null, { timeout: 120000 });
+  }, null, { timeout: fireLatency ? 30_000 : 120_000 });
+  step(report.stage, true);
+  report.stage = null;
   const observe = () => protocol('combat picture query', () => page.evaluate(() => {
     const sf = window.SF;
     const { state } = sf;
