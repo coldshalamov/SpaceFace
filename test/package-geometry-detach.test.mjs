@@ -210,8 +210,19 @@ test('the pending gate covers version bumps, dead records, and un-uploaded rende
   const foreign = stubRenderer();
 
   detachPackageGeometry(geometry, resident);
-  assert.equal(detachedGeometryUploadPending(geometry, resident), false,
-    'the renderer whose upload proved residency stays clear');
+  const buffer = decoded.sharedBuffer;
+  const version = Object.getOwnPropertyDescriptor(buffer, 'version');
+  let versionReads = 0;
+  Object.defineProperty(buffer, 'version', {
+    get() { versionReads++; return version.value; },
+  });
+  try {
+    assert.equal(detachedGeometryUploadPending(geometry, resident), false,
+      'the renderer whose upload proved residency stays clear');
+    assert.equal(versionReads, 1, 'normal and UV share one native buffer version check');
+  } finally {
+    Object.defineProperty(buffer, 'version', version);
+  }
   assert.equal(detachedGeometryUploadPending(geometry, foreign), true,
     'a context that never uploaded post-detach state pends');
   noteGeometryGpuResident(geometry, foreign);
@@ -346,8 +357,8 @@ test('rehydrate refills released arrays from an ordinal-paired donor and bumps v
     restoredGeometries: 1,
     unrelatedEvidence: { geometryMismatches: [], errors: [] },
   }, 'an exact shape donor clears the admission gate normally');
-  assert.ok(decoded.sharedBuffer.version > bufferVersionAfterDetach,
-    'refilled buffers version-bump so live records re-upload real bytes');
+  assert.equal(decoded.sharedBuffer.version, bufferVersionAfterDetach + 1,
+    'the refilled shared buffer version bumps once so live records re-upload real bytes');
   loader.dispose();
 });
 

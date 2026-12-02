@@ -406,7 +406,7 @@ export function createPackageDetachManifest(loaded, options = {}) {
         // {name, record} — record is the version-bearing object three's WebGLAttributes keys on:
         // the shared InterleavedBuffer for interleaved attrs, the BufferAttribute otherwise.
         released: [],
-        detachedVersions: new Map(),
+        releasedRecords: [], // {record, version} once per buffer, for draw-time checks
         uploadedOn: new WeakMap(), // renderer -> true: this context holds live post-detach buffers
         recordsDied: false,
         fingerprint: null,
@@ -1016,14 +1016,17 @@ export function detachPackageGeometry(geometry, renderer) {
     const attribute = attrs[name];
     return attribute?.isInterleavedBufferAttribute === true ? attribute.data : attribute;
   })]);
+  const seenRecords = new Set();
   for (const name of Object.keys(attrs)) {
     if (GEOMETRY_CPU_KEEP_ATTRIBUTES.has(name)) continue;
     const attribute = attrs[name];
     if (!attribute || attribute.isGLBufferAttribute === true) continue;
     const record = attribute.isInterleavedBufferAttribute === true ? attribute.data : attribute;
     if (!record || keptRecords.has(record)) continue;
-    entry.detachedVersions.set(record, record.version);
     entry.released.push({ name, record });
+    if (seenRecords.has(record)) continue;
+    seenRecords.add(record);
+    entry.releasedRecords.push({ record, version: record.version });
     const array = record.array;
     if (array && array.byteLength > 0 && !manifest.freedBuffers.has(record)) {
       // Sibling interleaved attrs share one InterleavedBuffer — release its array once.
@@ -1061,11 +1064,10 @@ export function detachedGeometryUploadPending(geometry, renderer) {
 function detachedGeometryEntryUploadPending(entry, renderer) {
   if (!entry || !entry.detached) return false;
   if (entry.recordsDied) return true;
-  // Walk the existing release records by index: Map iteration creates an entry pair
-  // for every released attribute on every presented draw.
-  for (let i = 0; i < entry.released.length; i++) {
-    const record = entry.released[i].record;
-    if (record.version !== entry.detachedVersions.get(record)) return true;
+  const records = entry.releasedRecords;
+  for (let i = 0; i < records.length; i++) {
+    const row = records[i];
+    if (row.record.version !== row.version) return true;
   }
   return entry.uploadedOn.get(renderer) !== true;
 }
@@ -1738,10 +1740,7 @@ async function rehydrateManifest(manifest) {
     }
     // Version bumps force WebGLAttributes.update on the next bind so live records re-upload the
     // refilled bytes; records that died re-create on the same real arrays either way.
-    for (const record of entry.detachedVersions.keys()) {
-      record.version += 1;
-      entry.detachedVersions.set(record, record.version);
-    }
+    for (const { record } of entry.releasedRecords) record.version += 1;
     // The old stamp describes pre-refill attribute versions. A stamped-skip admission must
     // not retire these new bytes before their first upload, nor certify an older GL context.
     entry.geometry.userData.spacefaceGpuResident = false;
@@ -1750,6 +1749,7 @@ async function rehydrateManifest(manifest) {
     // The refill consumed the released-name/record pairs: a later re-detach re-collects them
     // fresh — clearing here keeps the list from accreting duplicates across cycles (W140-D3).
     entry.released.length = 0;
+    entry.releasedRecords.length = 0;
     entry.detached = false;
     restoredGeometries += 1;
     restoredBytes += entry.freedBytes;
