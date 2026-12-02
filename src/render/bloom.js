@@ -3083,6 +3083,10 @@ export function createBloom(renderer, width, height, instrumentation = null) {
       // Hard cap — do not gl.getParameter() every frame; that sync flush TDR'd Intel.
       // 16 covers the usual D3D11/ANGLE unit set. The old 8-unit walk left
       // composite leftovers on 8–15 and still TDR'd after ~10s of bloom.
+      if (typeof glState.unbindTextureUnits === 'function') {
+        glState.unbindTextureUnits(16);
+        return;
+      }
       for (let unit = 0; unit < 16; unit++) {
         glState.activeTexture(gl.TEXTURE0 + unit);
         glState.unbindTexture();

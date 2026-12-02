@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Color, Vector4, WebGLRenderer, WebGLRenderTarget } from '../vendor/three.module.js';
+import { createBloom } from '../src/render/bloom.js';
 
 function createCanvas() {
   const listeners = new Map();
   const framebuffers = [];
   const viewports = [];
+  const textureCalls = [];
+  let textureUnit = 0;
   let lost = false;
   const canvas = {
     width: 8, height: 8, style: {},
@@ -23,6 +26,12 @@ function createCanvas() {
   const constants = new Map();
   const context = new Proxy({
     canvas,
+    TEXTURE0: 0x84c0,
+    activeTexture(slot) {
+      textureUnit = slot - context.TEXTURE0;
+      textureCalls.push(['select', textureUnit]);
+    },
+    bindTexture(type, value) { textureCalls.push(['bind', textureUnit, type, value]); },
     isContextLost: () => lost,
     getContextAttributes: () => ({ alpha: true, depth: true }),
     getExtension: () => null,
@@ -52,7 +61,7 @@ function createCanvas() {
       return () => {};
     },
   });
-  return { canvas, context, listeners, framebuffers, viewports, setLost(value) { lost = value; } };
+  return { canvas, context, listeners, framebuffers, viewports, textureCalls, setLost(value) { lost = value; } };
 }
 
 test('real loss can rebind the renderer, move listeners, and rebuild context-local state', () => {
@@ -132,4 +141,66 @@ test('real loss can rebind the renderer, move listeners, and rebuild context-loc
   assert.equal(fresh.framebuffers.length, 7);
   renderer.dispose();
   assert.equal(fresh.listeners.size, 0);
+});
+
+test('both Bloom sampler seals clear mixed texture bindings and leave unit zero selected', () => {
+  for (const sparse of [true, false]) {
+    const { canvas, context, textureCalls } = createCanvas();
+    const native = new WebGLRenderer({ canvas, context });
+    const { state } = native;
+    const world = {};
+    const beforeScene = [];
+    let target = null;
+    let compositeBinds = true;
+    const bindMixed = () => {
+      state.bindTexture(context.TEXTURE_2D, {}, context.TEXTURE0);
+      state.bindTexture(context.TEXTURE_2D, {}, context.TEXTURE0 + 2);
+      state.bindTexture(context.TEXTURE_2D, {}, context.TEXTURE0 + 5);
+      state.unbindTexture();
+      state.bindTexture(context.TEXTURE_CUBE_MAP, {}, context.TEXTURE0 + 15);
+      state.activeTexture(context.TEXTURE0);
+      textureCalls.length = 0;
+    };
+    const renderer = {
+      autoClear: true,
+      capabilities: { isWebGL2: false, maxSamples: 0 },
+      state: sparse ? state : { activeTexture: state.activeTexture, unbindTexture: state.unbindTexture },
+      getContext: () => context,
+      getRenderTarget: () => target,
+      setRenderTarget(next) { target = next; },
+      clear() {},
+      render(scene) {
+        if (scene === world) beforeScene.push(textureCalls.splice(0));
+        else if (compositeBinds) bindMixed();
+      },
+    };
+    const bloom = createBloom(renderer, 8, 8);
+    bloom.enabled = false;
+    const fullSweep = [...Array.from({ length: 15 }, (_, i) => i + 1), 0];
+    function assertSeal(calls, mixed) {
+      assert.deepEqual(calls.filter(([kind]) => kind === 'select').map(([, unit]) => unit),
+        sparse ? (mixed ? [2, 15, 0] : []) : fullSweep);
+      assert.deepEqual(calls.filter(([kind]) => kind === 'bind'), mixed ? [
+        ['bind', 0, context.TEXTURE_2D, null],
+        ['bind', 2, context.TEXTURE_2D, null],
+        ['bind', 15, context.TEXTURE_CUBE_MAP, null],
+      ] : []);
+    }
+    try {
+      state.activeTexture(context.TEXTURE0);
+      textureCalls.length = 0;
+      bloom.render(world, {});
+      assertSeal(beforeScene[0], false);
+      assertSeal(textureCalls, true);
+
+      compositeBinds = false;
+      bindMixed();
+      bloom.render(world, {});
+      assertSeal(beforeScene[1], true);
+      assertSeal(textureCalls, false);
+    } finally {
+      bloom.dispose();
+      native.dispose();
+    }
+  }
 });

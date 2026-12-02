@@ -11309,6 +11309,22 @@ function WebGLState( gl, extensions ) {
 
 	}
 
+	function unbindTextureUnits( count ) {
+
+		for ( let unit = 0; unit < count; unit ++ ) {
+
+			const slot = gl.TEXTURE0 + unit;
+			// unbindTexture is a no-op for an empty cache entry. Leave that unit unselected.
+			if ( currentBoundTextures[ slot ]?.type === undefined ) continue;
+			activeTexture( slot );
+			unbindTexture();
+
+		}
+
+		activeTexture( gl.TEXTURE0 );
+
+	}
+
 	function compressedTexImage2D() {
 
 		try {
@@ -11678,6 +11694,7 @@ function WebGLState( gl, extensions ) {
 		activeTexture: activeTexture,
 		bindTexture: bindTexture,
 		unbindTexture: unbindTexture,
+		unbindTextureUnits: unbindTextureUnits,
 		compressedTexImage2D: compressedTexImage2D,
 		compressedTexImage3D: compressedTexImage3D,
 		texImage2D: texImage2D,
