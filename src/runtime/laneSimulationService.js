@@ -591,7 +591,8 @@ function krakenMotionFrame(state, e) {
       .map(p => ({ id: p.id, attached: p.attached !== false })) : [] });
 }
 
-function syncVitalShadow(e, shadow, hasPrev, krakenFrame, state, metaMap, retired) {
+function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
+  const shadow = record.tuple;
   let changed = !hasPrev;
   retired.kraken = false;
   retired.specialist = false;
@@ -605,95 +606,93 @@ function syncVitalShadow(e, shadow, hasPrev, krakenFrame, state, metaMap, retire
   const isMissile = type === 'projectile' && data && data.kind === 'missile';
   const ninthLife = type === 'payload' && data && data.ninthMouthRole ? ninthMouthLightLife(e) : null;
 
-  if (metaMap) {
-    let meta = metaMap.get(e.id) || null;
-    if (faunaLife != null || machineLife != null || isMissile || ninthLife != null) {
-      if (!meta) {
-        changed = true;
-        meta = {};
-        metaMap.set(e.id, meta);
-      }
-      if (isMissile) {
-        const sGen = e.occupantGeneration ?? null;
-        const sTgt = data.targetId ?? null;
-        const sTgtGen = data.targetGeneration ?? null;
-        const sTurn = Number.isFinite(data.turnRate) ? data.turnRate : 0;
-        const sDiv = data.diverted === true;
-        const sBrk = data.guidanceBroken === true;
-        if (meta.seekerSourceGeneration !== sGen || meta.seekerTargetId !== sTgt
-          || meta.seekerTargetGeneration !== sTgtGen || meta.seekerTurnRate !== sTurn
-          || meta.seekerDiverted !== sDiv || meta.seekerGuidanceBroken !== sBrk) {
-          changed = true;
-          meta.seekerSourceGeneration = sGen;
-          meta.seekerTargetId = sTgt;
-          meta.seekerTargetGeneration = sTgtGen;
-          meta.seekerTurnRate = sTurn;
-          meta.seekerDiverted = sDiv;
-          meta.seekerGuidanceBroken = sBrk;
-        }
-      } else if (meta.seekerSourceGeneration !== undefined) {
-        changed = true;
-        meta.seekerSourceGeneration = undefined;
-      }
-      if (faunaLife != null) {
-        const ecology = data.ecology;
-        const fSp = typeof ecology.speciesId === 'string' ? ecology.speciesId : null;
-        const fDr = typeof ecology.driveState === 'string' ? ecology.driveState : null;
-        const fNu = typeof ecology.nurseryMode === 'string' ? ecology.nurseryMode : null;
-        const fMb = Number.isFinite(ecology.visibleMembers) ? ecology.visibleMembers : null;
-        if (meta.ecologyVisualLife !== faunaLife || meta.ecologyVisualSpeciesId !== fSp
-          || meta.ecologyVisualDriveState !== fDr || meta.ecologyVisualNurseryMode !== fNu
-          || meta.ecologyVisualMembers !== fMb) {
-          changed = true;
-          meta.ecologyVisualLife = faunaLife;
-          meta.ecologyVisualSpeciesId = fSp;
-          meta.ecologyVisualDriveState = fDr;
-          meta.ecologyVisualNurseryMode = fNu;
-          meta.ecologyVisualMembers = fMb;
-        }
-      } else if (meta.ecologyVisualLife !== undefined) {
-        changed = true;
-        meta.ecologyVisualLife = undefined;
-      }
-      if (machineLife != null) {
-        const machine = data.machine;
-        const mInt = machine.interrogating === true;
-        const mAwkD = machine.awakened === true;
-        const mAwk = machine.awake === true;
-        const mScn = machineVisualScanning(machine);
-        const mCol = machine.collectId != null;
-        if (meta.machineVisualLife !== machineLife || meta.machineVisualInterrogating !== mInt
-          || meta.machineVisualAwakened !== mAwkD || meta.machineVisualAwake !== mAwk
-          || meta.machineVisualScanning !== mScn || meta.machineVisualCollecting !== mCol) {
-          changed = true;
-          meta.machineVisualLife = machineLife;
-          meta.machineVisualInterrogating = mInt;
-          meta.machineVisualAwakened = mAwkD;
-          meta.machineVisualAwake = mAwk;
-          meta.machineVisualScanning = mScn;
-          meta.machineVisualCollecting = mCol;
-        }
-      } else if (meta.machineVisualLife !== undefined) {
-        changed = true;
-        meta.machineVisualLife = undefined;
-      }
-      const nId = ninthLife == null ? null : data.ninthMouthIdentity;
-      const nOn = ninthLife == null ? null : data.ninthMouthLight;
-      if ((ninthLife != null || meta.ninthMouthLightLife != null)
-        && (meta.ninthMouthLightLife !== ninthLife || meta.ninthMouthLightIdentity !== nId
-          || meta.ninthMouthLightOn !== nOn)) {
-        changed = true;
-      }
-      meta.ninthMouthLightLife = ninthLife;
-      meta.ninthMouthLightIdentity = nId;
-      meta.ninthMouthLightOn = nOn;
-    } else if (meta) {
-      if (meta.seekerSourceGeneration !== undefined || meta.ecologyVisualLife !== undefined
-        || meta.machineVisualLife !== undefined || meta.ninthMouthLightLife != null) {
-        changed = true;
-      }
-      metaMap.delete(e.id);
+  let meta = record.meta;
+  if (faunaLife != null || machineLife != null || isMissile || ninthLife != null) {
+    if (!meta) {
+      changed = true;
+      meta = {};
+      record.meta = meta;
     }
+    if (isMissile) {
+      const sGen = e.occupantGeneration ?? null;
+      const sTgt = data.targetId ?? null;
+      const sTgtGen = data.targetGeneration ?? null;
+      const sTurn = Number.isFinite(data.turnRate) ? data.turnRate : 0;
+      const sDiv = data.diverted === true;
+      const sBrk = data.guidanceBroken === true;
+      if (meta.seekerSourceGeneration !== sGen || meta.seekerTargetId !== sTgt
+        || meta.seekerTargetGeneration !== sTgtGen || meta.seekerTurnRate !== sTurn
+        || meta.seekerDiverted !== sDiv || meta.seekerGuidanceBroken !== sBrk) {
+        changed = true;
+        meta.seekerSourceGeneration = sGen;
+        meta.seekerTargetId = sTgt;
+        meta.seekerTargetGeneration = sTgtGen;
+        meta.seekerTurnRate = sTurn;
+        meta.seekerDiverted = sDiv;
+        meta.seekerGuidanceBroken = sBrk;
+      }
+    } else if (meta.seekerSourceGeneration !== undefined) {
+      changed = true;
+      meta.seekerSourceGeneration = undefined;
+    }
+    if (faunaLife != null) {
+      const ecology = data.ecology;
+      const fSp = typeof ecology.speciesId === 'string' ? ecology.speciesId : null;
+      const fDr = typeof ecology.driveState === 'string' ? ecology.driveState : null;
+      const fNu = typeof ecology.nurseryMode === 'string' ? ecology.nurseryMode : null;
+      const fMb = Number.isFinite(ecology.visibleMembers) ? ecology.visibleMembers : null;
+      if (meta.ecologyVisualLife !== faunaLife || meta.ecologyVisualSpeciesId !== fSp
+        || meta.ecologyVisualDriveState !== fDr || meta.ecologyVisualNurseryMode !== fNu
+        || meta.ecologyVisualMembers !== fMb) {
+        changed = true;
+        meta.ecologyVisualLife = faunaLife;
+        meta.ecologyVisualSpeciesId = fSp;
+        meta.ecologyVisualDriveState = fDr;
+        meta.ecologyVisualNurseryMode = fNu;
+        meta.ecologyVisualMembers = fMb;
+      }
+    } else if (meta.ecologyVisualLife !== undefined) {
+      changed = true;
+      meta.ecologyVisualLife = undefined;
+    }
+    if (machineLife != null) {
+      const machine = data.machine;
+      const mInt = machine.interrogating === true;
+      const mAwkD = machine.awakened === true;
+      const mAwk = machine.awake === true;
+      const mScn = machineVisualScanning(machine);
+      const mCol = machine.collectId != null;
+      if (meta.machineVisualLife !== machineLife || meta.machineVisualInterrogating !== mInt
+        || meta.machineVisualAwakened !== mAwkD || meta.machineVisualAwake !== mAwk
+        || meta.machineVisualScanning !== mScn || meta.machineVisualCollecting !== mCol) {
+        changed = true;
+        meta.machineVisualLife = machineLife;
+        meta.machineVisualInterrogating = mInt;
+        meta.machineVisualAwakened = mAwkD;
+        meta.machineVisualAwake = mAwk;
+        meta.machineVisualScanning = mScn;
+        meta.machineVisualCollecting = mCol;
+      }
+    } else if (meta.machineVisualLife !== undefined) {
+      changed = true;
+      meta.machineVisualLife = undefined;
+    }
+    const nId = ninthLife == null ? null : data.ninthMouthIdentity;
+    const nOn = ninthLife == null ? null : data.ninthMouthLight;
+    if ((ninthLife != null || meta.ninthMouthLightLife != null)
+      && (meta.ninthMouthLightLife !== ninthLife || meta.ninthMouthLightIdentity !== nId
+        || meta.ninthMouthLightOn !== nOn)) {
+      changed = true;
+    }
+    meta.ninthMouthLightLife = ninthLife;
+    meta.ninthMouthLightIdentity = nId;
+    meta.ninthMouthLightOn = nOn;
+  } else if (meta) {
+    if (meta.seekerSourceGeneration !== undefined || meta.ecologyVisualLife !== undefined
+      || meta.machineVisualLife !== undefined || meta.ninthMouthLightLife != null) {
+      changed = true;
+    }
+    record.meta = null;
   }
 
   let i = 0;
@@ -979,20 +978,14 @@ export function collectEntityVitals(state, vitalShadow, seenScratch = null, sepa
   const out = [];
   const seen = seenScratch || new Set();
   seen.clear();
-  const metaMap = vitalShadow._meta || (vitalShadow._meta = new Map());
-  const lives = vitalShadow._lives || (vitalShadow._lives = new Map());
   for (const e of state.entityList || []) {
     if (!hasVitalReceiver(e, separateWeaponVfx)) continue;
     seen.add(e.id);
-    appendChangedVitals(out, state, e, vitalShadow, metaMap, lives);
+    appendChangedVitals(out, state, e, vitalShadow);
   }
   if (vitalShadow.size > seen.size) {
     for (const id of vitalShadow.keys()) {
-      if (!seen.has(id)) {
-        vitalShadow.delete(id);
-        metaMap.delete(id);
-        lives.delete(id);
-      }
+      if (!seen.has(id)) vitalShadow.delete(id);
     }
   }
   return out;
@@ -1009,19 +1002,15 @@ function hasVitalReceiver(entity, separateWeaponVfx) {
       && entity.physicsBody && entity.physicsBody.dynamic === false);
 }
 
-function appendChangedVitals(out, state, entity, vitalShadow, metaMap, lives) {
+function appendChangedVitals(out, state, entity, vitalShadow) {
   const id = entity.id;
   const generation = entity.occupantGeneration;
   const previous = vitalShadow.get(id);
-  const hasPrev = Array.isArray(previous) && lives.get(id) === generation;
-  const shadow = hasPrev ? previous : [];
-  if (!hasPrev) metaMap.delete(id);
+  const hasPrev = previous !== undefined && previous.generation === generation;
+  const record = hasPrev ? previous : { generation, tuple: [], meta: null };
   const krakenFrame = krakenMotionFrame(state, entity);
-  if (!syncVitalShadow(entity, shadow, hasPrev, krakenFrame, state, metaMap, VITAL_RETIRED_SCRATCH)) return;
-  if (!hasPrev) {
-    vitalShadow.set(id, shadow);
-    lives.set(id, generation);
-  }
+  if (!syncVitalShadow(entity, record, hasPrev, krakenFrame, state, VITAL_RETIRED_SCRATCH)) return;
+  if (!hasPrev) vitalShadow.set(id, record);
   const fields = entityVitalsOf(entity, VITAL_RETIRED_SCRATCH.kraken ? null : krakenFrame, state);
   if (VITAL_RETIRED_SCRATCH.specialist) fields.swarmSpecialistFrame = null;
   if (VITAL_RETIRED_SCRATCH.rider && Number.isSafeInteger(generation) && generation > 0) fields.swarmRideTell = -generation;
@@ -1052,8 +1041,6 @@ export function createScheduledVitalProjection(state, bus, vitalShadow, enabled 
   const priority = new Map();
   const dirty = new Map();
   const seen = new Set();
-  const meta = vitalShadow._meta || (vitalShadow._meta = new Map());
-  const lives = vitalShadow._lives || (vitalShadow._lives = new Map());
   let walk = work.values();
   let urgentWalk = priority.values();
 
@@ -1064,10 +1051,7 @@ export function createScheduledVitalProjection(state, bus, vitalShadow, enabled 
     work.delete(id);
     priority.delete(id);
     dirty.delete(id);
-    if (lives.get(id) !== generation) return;
-    lives.delete(id);
-    vitalShadow.delete(id);
-    meta.delete(id);
+    if (vitalShadow.get(id)?.generation === generation) vitalShadow.delete(id);
   }
 
   function observe(entity) {
@@ -1086,8 +1070,6 @@ export function createScheduledVitalProjection(state, bus, vitalShadow, enabled 
     priority.clear();
     dirty.clear();
     vitalShadow.clear();
-    meta.clear();
-    lives.clear();
     if (enabled()) {
       for (const entity of state.entityList || []) observe(entity);
     }
@@ -1138,7 +1120,7 @@ export function createScheduledVitalProjection(state, bus, vitalShadow, enabled 
       if (seen.has(id)) return;
       seen.add(id);
       dirty.delete(id);
-      appendChangedVitals(out, state, entity, vitalShadow, meta, lives);
+      appendChangedVitals(out, state, entity, vitalShadow);
     }
     function sampleId(id) {
       if (Number.isSafeInteger(id)) sample(observe(state.entities.get(id)));
@@ -1560,7 +1542,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     liveStep: null,
     tickBoundary: null,       // wire-side input boundary (production)
     inputPublishes: [],       // per-step publish records drained onto the reply
-    vitalShadow: new Map(),   // entityId -> scalar tuple (production diff channel)
+    vitalShadow: new Map(),   // entityId -> current-life comparison record
     vitalSeen: new Set(),     // reused membership scratch for vitalShadow cleanup
     scheduledVitals: null,
     ceresReceiptProjection: null,

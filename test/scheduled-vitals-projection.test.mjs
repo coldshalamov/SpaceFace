@@ -65,6 +65,32 @@ test('scheduled stale dirty entries and retire receipts cannot alter a recycled 
     'explicit full detail also resets the scalar baseline on reuse');
 });
 
+test('scheduled retirement preserves the replacement baseline published by a full turn', () => {
+  const { state, shadow, projection, entityList } = fixture(1);
+  const missileData = (targetId) => ({ kind: 'missile', weaponId: 'wpn_missile_rack_m', targetId });
+  const older = entityList[0];
+  older.type = 'projectile';
+  older.data = missileData(42);
+  assert.equal(projection.collect()[0][1].seekerTargetId, 42);
+
+  const replacement = actor(1, 2, { type: 'projectile', data: missileData(43) });
+  entityList[0] = replacement;
+  state.entities.set(replacement.id, replacement);
+  const [[id, fields]] = collectEntityVitals(state, shadow);
+  assert.equal(id, replacement.id);
+  assert.equal(fields.seekerSourceGeneration, 2);
+  assert.equal(fields.seekerTargetId, 43);
+
+  assert.deepEqual(projection.collect(), [], 'the retained old life is retired without a row');
+  assert.deepEqual(collectEntityVitals(state, shadow), [], 'the full-turn baseline survives retirement');
+
+  state.player.targetId = replacement.id;
+  assert.deepEqual(projection.collect(), [], 'admission into the scheduled workset shares the baseline');
+  replacement.data.targetId = 44;
+  assert.equal(projection.collect()[0][1].seekerTargetId, 44);
+  assert.deepEqual(collectEntityVitals(state, shadow), [], 'the full turn shares the updated metadata');
+});
+
 test('save admission reseeds the scheduled workset, while explicit full detail keeps its normal shape', () => {
   const { state, bus, shadow, projection } = fixture(200);
   projection.collect();
