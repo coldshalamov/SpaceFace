@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PNG } from 'pngjs';
-import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution, readPngDimensions } from '../scripts/lib/playerBuildResolutionEvidence.mjs';
+import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution, readPngDimensions, waitForPlayerBuildFlightDom } from '../scripts/lib/playerBuildResolutionEvidence.mjs';
 
 function stubPage(t, canvas, source) {
   const previous = { window: globalThis.window, document: globalThis.document };
+  const marks = [];
   globalThis.window = { innerWidth: 1_280, innerHeight: 720, devicePixelRatio: 1.25,
-    performance: { now: () => 42, timeOrigin: 1_000 }, SF: source };
+    performance: {
+      now: () => 42, timeOrigin: 1_000,
+      mark(name, { startTime = this.now() } = {}) { marks.push({ name, startTime, entryType: 'mark' }); },
+      getEntriesByName(name, type) { return marks.filter(mark => mark.name === name && mark.entryType === type); },
+    }, SF: source };
   globalThis.document = { getElementById: (id) => id === 'gl-canvas' ? canvas : null };
   t.after(() => {
     for (const [key, value] of Object.entries(previous)) {
@@ -74,8 +79,15 @@ test('source opening evidence keeps the browser phase boundaries and the slow co
   } } });
   window.performance.now = () => 64_901;
   window.__SF_BOOT_TIMELINE__ = { marks: [{ name: 'flight-entered', t: 115 }, { name: 'flight-entered', t: 64_501 }] };
-  const evidence = readPlayerBuildOpening({ beforeLaunch: { atMs: 160, timeOriginMs: 1_000 },
-    domReady: { atMs: 64_895, timeOriginMs: 1_000 } });
+  const beforeLaunch = { atMs: 160, timeOriginMs: 1_000 };
+  const domReadyMark = 'spaceface:player-build:ADVENTURE:dom-ready';
+  const withoutDomMark = readPlayerBuildOpening({ beforeLaunch, domReadyMark });
+  assert.equal(withoutDomMark.browserTiming.flightDomReadyAtMs, null);
+  assert.equal(withoutDomMark.browserTiming.firstDrawSubmittedAtMs, 64_601);
+  assert.deepEqual(withoutDomMark.openingFirstPicturePhase, openingFirstPicturePhase);
+
+  window.performance.mark(domReadyMark, { startTime: 64_895 });
+  const evidence = readPlayerBuildOpening({ beforeLaunch, domReadyMark });
   assert.equal(evidence.openingCookLedger.length, 20);
   assert.equal(evidence.openingCookLedger[0].step, 'begin');
   assert.deepEqual(evidence.openingCookLedger[1], slow);
@@ -105,8 +117,11 @@ test('source Adventure opening drops inherited Swarm timing while keeping the cu
   window.performance.now = () => 500;
   window.__SF_BOOT_TIMELINE__ = { marks: [{ name: 'flight-entered', t: 135 }, { name: 'flight-entered', t: 225 }] };
   const beforeLaunch = { atMs: 190, timeOriginMs: 1_000 };
-  const domReady = { atMs: 450, timeOriginMs: 1_000 };
-  const evidence = readPlayerBuildOpening({ beforeLaunch, domReady });
+  const domReadyMark = 'spaceface:player-build:ADVENTURE:dom-ready';
+  const priorDomMark = 'spaceface:player-build:SWARM:dom-ready';
+  window.performance.mark(domReadyMark, { startTime: 450 });
+  window.performance.mark(priorDomMark, { startTime: 170 });
+  const evidence = readPlayerBuildOpening({ beforeLaunch, domReadyMark });
   assert.equal(evidence.openingCookLedger, null);
   assert.equal(evidence.openingFirstPicturePhase, null);
   assert.equal(evidence.openingSubmissionPreSubmitValidation, null);
@@ -115,12 +130,38 @@ test('source Adventure opening drops inherited Swarm timing while keeping the cu
   assert.equal(evidence.browserTiming.flightEnteredAtMs, 225);
   assert.equal(evidence.browserTiming.veilLiftAtMs, 240);
   assert.equal(evidence.browserTiming.flightDomReadyAtMs, 450);
+  assert.equal(readPlayerBuildOpening({ beforeLaunch, domReadyMark: priorDomMark }).browserTiming.flightDomReadyAtMs, null);
 
-  const afterNavigation = readPlayerBuildOpening({ beforeLaunch: { atMs: 10, timeOriginMs: 999 }, domReady });
+  const afterNavigation = readPlayerBuildOpening({ beforeLaunch: { atMs: 10, timeOriginMs: 999 }, domReadyMark });
   assert.equal(afterNavigation.openingCookLedger, null);
   assert.equal(afterNavigation.browserTiming.beforeLaunchAtMs, null);
   assert.equal(afterNavigation.browserTiming.veilLiftAtMs, null);
   assert.equal(afterNavigation.browserTiming.flightDomReadyAtMs, 450);
+});
+
+test('the DOM predicate records only the first source reveal and leaves lean flight readiness passive', (t) => {
+  stubPage(t, null);
+  let loadingHidden = false;
+  const hud = { getAttribute: () => 'false' };
+  const screens = { getAttribute: () => 'true', style: { display: 'none' } };
+  const canvas = { getBoundingClientRect: () => ({ width: 1280, height: 720 }), style: { visibility: 'visible' } };
+  const loading = { classList: { contains: name => name === 'hidden' && loadingHidden }, style: { display: 'block' } };
+  const byId = { hud, screens, 'gl-canvas': canvas, 'boot-overlay': loading };
+  document.getElementById = id => byId[id];
+  window.getComputedStyle = element => element.style;
+
+  const name = 'spaceface:player-build:SWARM:dom-ready';
+  const attempts = () => window.performance.getEntriesByName(name, 'mark');
+  assert.equal(waitForPlayerBuildFlightDom(name), false);
+  assert.equal(attempts().length, 0);
+  loadingHidden = true;
+  assert.equal(waitForPlayerBuildFlightDom(null), true);
+  assert.equal(attempts().length, 0);
+  assert.equal(waitForPlayerBuildFlightDom(name), true);
+  window.performance.now = () => 54;
+  assert.equal(waitForPlayerBuildFlightDom(name), true);
+  assert.deepEqual(attempts().map(mark => mark.startTime), [42]);
+  assert.equal(readPlayerBuildOpening({ domReadyMark: name }).browserTiming.flightDomReadyAtMs, 42);
 });
 
 test('lean evidence reports the existing canvas and PNG dimensions without opening a context', (t) => {

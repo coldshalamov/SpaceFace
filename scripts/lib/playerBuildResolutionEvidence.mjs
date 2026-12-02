@@ -53,8 +53,31 @@ export function readPlayerBuildResolution() {
   };
 }
 
+// Serialized into the page. The lean build uses this same DOM signal without a source mark.
+export function waitForPlayerBuildFlightDom(domReadyMark) {
+  const hud = document.getElementById('hud');
+  const screens = document.getElementById('screens');
+  const canvas = document.getElementById('gl-canvas');
+  const loading = document.getElementById('boot-overlay');
+  const hudReady = !!hud && hud.getAttribute('aria-hidden') !== 'true' && hud.inert !== true;
+  const screensClosed = !!screens && screens.getAttribute('aria-hidden') === 'true'
+    && window.getComputedStyle(screens).display === 'none';
+  const rect = canvas && canvas.getBoundingClientRect();
+  const canvasReady = !!rect && rect.width > 100 && rect.height > 100
+    && window.getComputedStyle(canvas).visibility !== 'hidden';
+  const loadingHidden = !loading || loading.classList.contains('hidden')
+    || window.getComputedStyle(loading).display === 'none';
+  if (!(hudReady && screensClosed && canvasReady && loadingHidden)) return false;
+  if (domReadyMark) {
+    try {
+      if (!window.performance.getEntriesByName(domReadyMark, 'mark').length) window.performance.mark(domReadyMark);
+    } catch (_) { /* An optional mark cannot block the DOM wait. */ }
+  }
+  return true;
+}
+
 // Serialized into the page. A new launch can inherit the prior door's cook and stamps.
-export function readPlayerBuildOpening({ beforeLaunch, domReady } = {}) {
+export function readPlayerBuildOpening({ beforeLaunch, domReadyMark } = {}) {
   const render = window.SF?.state?.render;
   const observedAtMs = window.performance.now();
   const timeOriginMs = window.performance.timeOrigin;
@@ -62,6 +85,9 @@ export function readPlayerBuildOpening({ beforeLaunch, domReady } = {}) {
     && Number.isFinite(sample.atMs) ? sample.atMs : null;
   const beforeLaunchAtMs = onThisClock(beforeLaunch);
   const fromThisLaunch = (at) => beforeLaunchAtMs !== null && Number.isFinite(at) && at >= beforeLaunchAtMs ? at : null;
+  const domReadyAt = domReadyMark ? window.performance.getEntriesByName?.(domReadyMark, 'mark')?.[0]?.startTime : null;
+  const flightDomReadyAtMs = Number.isFinite(domReadyAt) && (beforeLaunchAtMs === null || domReadyAt >= beforeLaunchAtMs)
+    ? domReadyAt : null;
   const entry = window.__SF_BOOT_TIMELINE__?.marks?.find(mark => mark?.name === 'flight-entered'
     && fromThisLaunch(mark.t) !== null);
   const ledger = render?.openingCookLedger;
@@ -95,7 +121,7 @@ export function readPlayerBuildOpening({ beforeLaunch, domReady } = {}) {
       veilShownAtMs: fromThisLaunch(render?.veilShownAt),
       veilLiftAtMs,
       veilHideStartedAtMs: fromThisLaunch(render?.veilLiftCost?.at),
-      flightDomReadyAtMs: onThisClock(domReady),
+      flightDomReadyAtMs,
     },
     openingCookLedger: rows,
     openingFirstPicturePhase,

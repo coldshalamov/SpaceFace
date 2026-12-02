@@ -20,11 +20,11 @@ import { parseArgs } from 'node:util';
 import { assertIsolatedElectronRootUrl, createIsolatedElectronLaunch } from './lib/electronTestIsolation.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { inheritedOwnerHoldsLock } from './lib/gameLockOwnership.mjs';
-import { consumePageConditionValue, installCspSafePlaywrightPolling, withPlaywrightDeadline } from './lib/playwrightCspPolling.mjs';
+import { installCspSafePlaywrightPolling, withPlaywrightDeadline } from './lib/playwrightCspPolling.mjs';
 import { isolatedEvidencePlayerWebRootEnv } from './lib/playerWebRoot.mjs';
 import { pressNewGame, pressTitleAction } from './lib/titleRoute.mjs';
 import { inspectPlayRouteFrames } from './lib/playRouteFrame.mjs';
-import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution, readPngDimensions } from './lib/playerBuildResolutionEvidence.mjs';
+import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution, readPngDimensions, waitForPlayerBuildFlightDom } from './lib/playerBuildResolutionEvidence.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const { values } = parseArgs({ options: {
@@ -106,25 +106,6 @@ function record(name, pass, detail) {
   trace(`${pass ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
 }
 
-// DOM-only flight signal (the player build ships no window.SF): live HUD, screens
-// closed, canvas up, loading overlay gone — same shape check-electron-packaged uses.
-function waitForFlightDom(recordBrowserTime) {
-  const hud = document.getElementById('hud');
-  const screens = document.getElementById('screens');
-  const canvas = document.getElementById('gl-canvas');
-  const loading = document.getElementById('boot-overlay');
-  const hudReady = !!hud && hud.getAttribute('aria-hidden') !== 'true' && hud.inert !== true;
-  const screensClosed = !!screens && screens.getAttribute('aria-hidden') === 'true'
-    && getComputedStyle(screens).display === 'none';
-  const rect = canvas && canvas.getBoundingClientRect();
-  const canvasReady = !!rect && rect.width > 100 && rect.height > 100
-    && getComputedStyle(canvas).visibility !== 'hidden';
-  const loadingHidden = !loading || loading.classList.contains('hidden')
-    || getComputedStyle(loading).display === 'none';
-  if (!(hudReady && screensClosed && canvasReady && loadingHidden)) return false;
-  return recordBrowserTime ? { atMs: window.performance.now(), timeOriginMs: window.performance.timeOrigin } : true;
-}
-
 async function findFreePort(start) {
   for (let port = start; port < start + 100; port++) {
     const free = await new Promise((resolve) => {
@@ -203,21 +184,20 @@ async function observeBeforeLaunch() {
   }
 }
 
-async function waitForFlightReady(door, beforeLaunch) {
+async function observeFlightOpening(door, beforeLaunch, captureReveal) {
   const waitingSince = performance.now();
-  let domReady;
+  const domReadyMark = openingEvidence ? `spaceface:player-build:${door}:dom-ready` : null;
   let flightVeilWaitMs = null;
   try {
-    domReady = await page.waitForFunction(waitForFlightDom, sourceRoot, { timeout: T(180000) });
+    await page.waitForFunction(waitForPlayerBuildFlightDom, domReadyMark, { timeout: T(180000) });
     flightVeilWaitMs = Math.round(performance.now() - waitingSince);
     trace(`${door} flight veil lifted after ${flightVeilWaitMs} ms`);
+    if (captureReveal) await captureReveal();
   } finally {
     if (openingEvidence) {
       try {
-        const receipt = await withPlaywrightDeadline(T(2000), () => new Error('Opening evidence did not respond'), async () => {
-          const observed = await consumePageConditionValue(domReady);
-          return page.evaluate(readPlayerBuildOpening, { beforeLaunch, domReady: observed });
-        });
+        const receipt = await withPlaywrightDeadline(T(10000), () => new Error('Opening evidence did not respond'),
+          () => page.evaluate(readPlayerBuildOpening, { beforeLaunch, domReadyMark }));
         openingEvidence[door] = { flightVeilWaitMs, ...receipt };
       } catch (error) {
         openingEvidence[door] = { flightVeilWaitMs, error: String(error?.message || error).slice(0, 160) };
@@ -227,7 +207,7 @@ async function waitForFlightReady(door, beforeLaunch) {
 }
 
 async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
-  await waitForFlightReady(door, beforeLaunch);
+  await observeFlightOpening(door, beforeLaunch);
   const start = await page.evaluate(readFlightState);
   const wait = routeOnly ? 20000 : 3000;
   if (T(wait) < wait) throw new Error('Insufficient time left for the flight observation');
@@ -396,13 +376,14 @@ try {
   await page.getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout: T(30000) });
   trace('Swarm setup submitted');
   if (swarmLaunchOnly) {
-    await waitForFlightReady('SWARM', beforeSwarmLaunch);
-    const state = await page.evaluate(readFlightState);
-    const file = '02-swarm-reveal.png';
-    await capture(file);
-    const raster = resolutionEvidence.captures[file]?.worldRaster;
-    record('SWARM_REVEAL', Boolean(state.player && state.bodies > 0 && raster?.width > 0 && raster?.height > 0),
-      `player=${Boolean(state.player)}, bodies=${state.bodies}, raster=${raster?.width ?? 0}x${raster?.height ?? 0}`);
+    await observeFlightOpening('SWARM', beforeSwarmLaunch, async () => {
+      const state = await page.evaluate(readFlightState);
+      const file = '02-swarm-reveal.png';
+      await capture(file);
+      const raster = resolutionEvidence.captures[file]?.worldRaster;
+      record('SWARM_REVEAL', Boolean(state.player && state.bodies > 0 && raster?.width > 0 && raster?.height > 0),
+        `player=${Boolean(state.player)}, bodies=${state.bodies}, raster=${raster?.width ?? 0}x${raster?.height ?? 0}`);
+    });
   } else {
     await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png', beforeSwarmLaunch);
     await capture('04-swarm-pause.png');
