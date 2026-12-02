@@ -16,6 +16,7 @@
 //                               with identical flags. All other files come from the working tree.
 //        [--off=<flag>,..]      single arm with these flags off
 //        [--hash]               print a state hash (run twice: the same seed must give the same hash)
+//        [--ordinary-replies]   request scheduled vitals and periodic domain detail during the fight
 //        [--mortal]             let the player die (default: the hull is refilled so the fight lasts)
 //        [--reference-tape=<json>] reuse one recorded Swarm input tape through the live input owner
 //        [--on=<flag>,..]       single arm with these flags on (complement of --off)
@@ -54,6 +55,7 @@ if (argv.help === true) {
   --status-stats                  Burning stack/spread bounds and kills by cause
   --pay --floor-stats             Existing reward and floor reports
   --profile --tail --hash         Existing diagnostic reports
+  --ordinary-replies             Scheduled fight replies with ordinary domain detail cadence
   --arena=<id> --mortal           Arena selection and player mortality
   --reference-tape=<json>         Recorded public input tape
   --on=<flags> --off=<flags>      Simulation flag overrides
@@ -78,6 +80,7 @@ const TAIL = argv.tail === true;
 const PROFILE = argv.profile === true || TAIL;
 const SOURCE_ARM = argv['source-arm'] === true;
 const HASH = argv.hash === true || SOURCE_ARM;
+const ORDINARY_REPLIES = argv['ordinary-replies'] === true;
 const MORTAL = argv.mortal === true;
 const ROUNDS = Number(argv.rounds || 2);
 const AB = typeof argv.ab === 'string' ? argv.ab.split(',').filter(Boolean) : null;
@@ -93,7 +96,7 @@ const PAY = argv.pay === true;
 const WEAPON_ID = typeof argv.weapon === 'string' ? argv.weapon : null;
 const STATUS_STATS = argv['status-stats'] === true;
 const OUTPUT = typeof argv.out === 'string' ? resolve(ROOT, argv.out)
-  : join(ROOT, '.devshots/sim-bench', `${SCENE}${SOURCE_AB ? '-source-ab' : AB ? '-ab' : ''}.json`);
+  : join(ROOT, '.devshots/sim-bench', `${SCENE}${SOURCE_AB ? '-source-ab' : AB ? '-ab' : ''}${ORDINARY_REPLIES ? '-ordinary-replies' : ''}.json`);
 const TOP = Number(argv.top || 34);
 const RESULT_SENTINEL = 'BENCH_RESULT_JSON ';
 
@@ -572,6 +575,23 @@ async function fitBenchWeapon(host, weaponId) {
   return { weaponId, slotIndex: slot.index, hullId: hull.id };
 }
 
+// Approximate the browser's 100 ms wall-timed detail with six fixed 60 Hz steps.
+// Both arms then request detail on the same turns even when their CPU costs differ.
+const ORDINARY_DETAIL_STEPS = 6;
+
+function createOrdinaryReplyPolicy() {
+  let stepsSinceDetail = 0;
+  return (directive, commands, scale) => {
+    // The fight generates button edges and cursor samples. An edge needs detail immediately.
+    const forceDetail = !(scale > 0) || commands.some((command) =>
+      command.kind !== 'domEvent' || command.d?.type !== 'cursorProjection');
+    stepsSinceDetail += directive.steps;
+    directive.replyDetail = forceDetail || stepsSinceDetail >= ORDINARY_DETAIL_STEPS;
+    directive.vitalsMode = forceDetail ? 'full' : 'scheduled';
+    if (directive.replyDetail) stepsSinceDetail = 0;
+  };
+}
+
 async function runArm(label, flags) {
   const { adaptiveCombatPace, ...simFlags } = flags;
   setSimCoreFlags(simFlags);
@@ -585,9 +605,12 @@ async function runArm(label, flags) {
     const ring = createSimCommandRing();
     let ackEnd = ready && ready.initRebuild ? ready.initRebuild.end : 0;
     let tick = 0;
+    let ordinaryReplyPolicy = null;
     const send = async (n, ...commands) => {
       for (const command of commands) pushLaneCommand(ring, command);
-      const reply = await lane.tick({ tick: ++tick, steps: n, ackEnd, commands: ring.drain() });
+      const directive = { tick: ++tick, steps: n, ackEnd, commands: ring.drain() };
+      if (ordinaryReplyPolicy) ordinaryReplyPolicy(directive, commands, lane.host.state.timeScale);
+      const reply = await lane.tick(directive);
       ackEnd = (reply && reply.journal && reply.journal.end) ?? (reply && reply.rebuild && reply.rebuild.end) ?? ackEnd;
       return reply;
     };
@@ -674,6 +697,10 @@ async function runArm(label, flags) {
     }
     let measuredFrom = null;
     const total = WARM + STEPS;
+    if (ORDINARY_REPLIES) {
+      ordinaryReplyPolicy = createOrdinaryReplyPolicy();
+      out.ordinaryReplies = { detailIntervalSteps: ORDINARY_DETAIL_STEPS };
+    }
     for (let i = 0; i < total; i++) {
       if (i === WARM) { if (PROFILE) profiler.reset(); measuredFrom = now(); deaths = 0; spawned = 0; if (tail) tail.measuring = true; }
       const beat = Math.floor(i / 12);
@@ -980,6 +1007,7 @@ if (COMPARE) {
     if (TAPE_PATH) args.push(`--reference-tape=${TAPE_PATH}`);
     if (ARENA) args.push(`--arena=${ARENA}`);
     if (HASH || SOURCE_AB) args.push('--hash');
+    if (ORDINARY_REPLIES) args.push('--ordinary-replies');
     if (MORTAL) args.push('--mortal');
     if (PROFILE) args.push('--profile');
     if (TAIL) args.push('--tail');
