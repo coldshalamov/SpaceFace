@@ -29,6 +29,7 @@
 // --reference-resolution=720: foreground 1280x720 Balanced audit at 60; omit for the Native audit.
 // --display-witness=<exe>: Windows DXGI frame and pose witness for the foreground reference run.
 // --reference-tape=<json>: schedule the exact same authority inputs on each reference run.
+// --accepted-picture-camera: sample selected-picture age and drawn camera on that tape's accepted world submits.
 // --reference-worker=<js>: capture the isolated launch's worker bundle once and reuse exact bytes.
 // --gpu-frame-limit=1|2: compare bounded unfinished WebGL world submissions with a pinned tape and worker.
 // --depth-normals-replay: after measurement, compare normal sources on one paused Foundry frame.
@@ -68,6 +69,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startBoundedDiagnosticTrace } from './lib/boundedDiagnosticTrace.mjs';
 import { requireGameLock } from './lib/gameLockOwnership.mjs';
+import { observeSmoothPicture } from './lib/smoothPictureWitness.mjs';
 import { smoothProbeNative720Mismatch, smoothProbeRaster, smoothProbeRasterMatches } from './lib/smoothProbeRaster.mjs';
 
 requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/probe-smooth-electron.mjs');
@@ -117,6 +119,10 @@ if (REFERENCE_TAPE_PATH) {
     throw new Error('Reference tape must match the requested Foundry seed and round');
   }
   referenceTapeSha256 = createHash('sha256').update(JSON.stringify(referenceTape)).digest('hex');
+}
+const ACCEPTED_PICTURE_CAMERA = argv['accepted-picture-camera'] === true;
+if (argv['accepted-picture-camera'] !== undefined && (!ACCEPTED_PICTURE_CAMERA || !referenceTape)) {
+  throw new Error('--accepted-picture-camera requires --reference-tape');
 }
 const LIFT_CAP = REFERENCE ? 0 : Number(argv.cap ?? 60);
 const SEGMENT_S = Number(argv.segment || (typeof argv.ab === 'string' ? 4 : 10));
@@ -180,7 +186,7 @@ const { assertIsolatedElectronRootUrl, createIsolatedElectronLaunch } = await im
 const { closeOwnedElectronRuntime, createElectronCanonicalUrlTracker,
   createElectronProcessMonitor } = await import('./lib/alphaLiveBaselineElectronContracts.mjs');
 const { loadPlaywright } = await import('./lib/load-playwright.mjs');
-const { installCspSafePlaywrightPolling } = await import('./lib/playwrightCspPolling.mjs');
+const { installCspSafePlaywrightPolling, withPlaywrightDeadline } = await import('./lib/playwrightCspPolling.mjs');
 const { installFirstLightPromptHandler } = await import('./player-truth/routes.mjs');
 const { createHand, PRESS_THROUGH_SCREENS } = await import('./lib/playHand.mjs');
 const { summarizeSmoothProfile, formatSmoothProfile, summarizeSmoothTrace, formatSmoothTrace, summarizeSmoothInvalidations, formatSmoothInvalidations, SMOOTH_PROFILE_SYNC_FN } = await import('./lib/smoothProfile.mjs');
@@ -250,6 +256,7 @@ if (GPU_PASS_DIAGNOSTIC || ACTIVE_CENSUS || DECK_REPLAY || DEPTH_NORMAL_REPLAY) 
 }
 let app = null;
 let displayWitness = null;
+let pictureWitnessPending = false;
 let ownedRuntime = null;
 const fail = (why) => { const e = new Error(why); e.smoothAssert = true; throw e; };
 const pct = (values, p) => {
@@ -917,6 +924,13 @@ try {
         throw error;
       }
     }
+    if (ACCEPTED_PICTURE_CAMERA) {
+      pictureWitnessPending = true;
+      report.acceptedPictureCamera = await withPlaywrightDeadline(8_000,
+        () => new Error('Accepted picture witness did not arm'),
+        () => page.evaluate(observeSmoothPicture, { wave: ROUND, capacity: 180 + Math.ceil(SECONDS * 65) }));
+      pictureWitnessPending = report.acceptedPictureCamera.status === 'armed';
+    }
     if (GPU_FRAME_LIMIT) {
       const { installGpuFrameAdmissionProbe } = await import('./lib/gpuFrameAdmissionProbe.mjs');
       const installed = await page.evaluate(installGpuFrameAdmissionProbe, { maxOutstanding: GPU_FRAME_LIMIT });
@@ -1077,6 +1091,18 @@ try {
       }
     }
     console.log('reference tape', JSON.stringify(report.referenceTape));
+  }
+  if (pictureWitnessPending) {
+    const { columns, rows, ...summary } = await withPlaywrightDeadline(8_000,
+      () => new Error('Accepted picture witness did not respond'),
+      () => page.evaluate(observeSmoothPicture, { mode: 'finish', bounds: report.referenceTape.measuredWindow }));
+    pictureWitnessPending = false;
+    report.acceptedPictureCamera = summary;
+    if (rows) {
+      const file = 'accepted-picture-camera.json';
+      writeFileSync(join(OUT, file), JSON.stringify({ timeOrigin: summary.timeOrigin, bounds: summary.bounds, columns, rows }));
+      report.acceptedPictureCamera.file = file;
+    }
   }
   if (displayWitness) {
     report.display = await displayWitness.finish(referenceBounds);
@@ -1605,6 +1631,10 @@ try {
 } finally {
   try {
     if (GPU_FRAME_LIMIT) await ownedRuntime?.page?.evaluate(() => globalThis.__SF_GPU_FRAME_ADMISSION__?.stop()).catch(() => {});
+    if (pictureWitnessPending && ownedRuntime?.page) {
+      await withPlaywrightDeadline(2_000, () => new Error('Accepted picture witness cleanup did not respond'),
+        () => ownedRuntime.page.evaluate(observeSmoothPicture, { mode: 'cancel' })).catch(() => {});
+    }
     await displayWitness?.finish().catch(() => {});
   } finally {
     if (ownedRuntime) {
