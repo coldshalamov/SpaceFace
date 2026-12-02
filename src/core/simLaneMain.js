@@ -603,14 +603,15 @@ export function createSimLaneRuntime({
       && state.mode === 'flight' && state.render.flightVeilHoldsSim !== true
       ? restore.picture : undefined;
   }
+  function matchesContinuePicture(packet, staged) {
+    return packet != null && staged != null && packet.epoch === staged.epoch && packet.sequence === staged.packetSequence
+      && packet.coverageTick === staged.tick && packet.playerId === staged.playerId
+      && packet.gameplayCommit === 0 && packet.physicsCommit === 0;
+  }
   function matchContinuePicture() {
     const restore = currentContinue();
     const staged = restore?.receipt;
-    const packet = combatDrawObservation;
-    if (!staged || !packet || packet.epoch !== staged.epoch || packet.sequence !== staged.packetSequence
-        || packet.coverageTick !== staged.tick || packet.playerId !== staged.playerId
-        || packet.gameplayCommit !== 0 || packet.physicsCommit !== 0) return;
-    restore.picture = staged;
+    if (matchesContinuePicture(combatDrawObservation, staged)) restore.picture = staged;
   }
   function receiveContinuePicture(msg) {
     const restore = currentContinue();
@@ -1899,7 +1900,11 @@ export function createSimLaneRuntime({
     poseFeed.active = snapshot.valid === true && snapshot.lifecycleGeneration === lifecycleGeneration;
     syncCombatDrawAdmission();
     const combatDraw = combatFrameReceiver?.read();
+    // A packet can outlive its lifecycle between transport receipt and projection. Continue's
+    // sealed restore sample is held by the worker until this window paints it and sends readiness.
     const acceptedCombatDraw = combatDraw && combatDraw.epoch > combatDrawRetiredEpoch
+      && (combatDraw.lifecycleGeneration === lifecycleGeneration
+        || matchesContinuePicture(combatDraw, currentContinue()?.receipt))
       && combatFrameView.applyAccepted(combatDraw, combatDrawAdmissionGeneration);
     if (acceptedCombatDraw) {
       combatActorProjectionPending = true;

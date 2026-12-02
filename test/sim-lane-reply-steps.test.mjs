@@ -295,21 +295,25 @@ function acceptedActorFixture(t, shared) {
       receive({ kind: 'combatDrawPacket', ...message, admissionGeneration: admission });
       assert.equal(writer.returnCredit(posts.at(-1)), true);
     }
-    function publish(tick, x, { delivery = true, admission = admissionGeneration } = {}) {
+    function publish(tick, x, {
+      delivery = true, admission = admissionGeneration,
+      lifecycleGeneration = lane.runner.getLifecycleGeneration(), commit = tick,
+    } = {}) {
       source.tick = tick;
       source.simTime = tick / 60;
       actor.pos.x = x;
       actor.vel.x = 3;
       const sequence = writer.write({
         epoch, schema: COMBAT_DRAW_PACKET_SCHEMA, scope: REPRESENTATIVE_COMBAT_SCOPE,
-        contentVersion: 1, admissionGeneration: admission, coverageTick: tick,
-        gameplayCommit: tick, physicsCommit: tick, simTime: source.simTime,
+        contentVersion: 1, admissionGeneration: admission, lifecycleGeneration, coverageTick: tick,
+        gameplayCommit: commit, physicsCommit: commit, simTime: source.simTime,
         timeOrigin: performance.timeOrigin, monotonicMs: performance.now(),
         resolvedInputSequence: 0, outcomeSequence: 0, playerId: 1,
       }, columns => ({ rowCount: append(source, columns) }));
       assert.ok(sequence);
       append.confirmPublication();
       if (!shared && delivery) deliver(admission);
+      return sequence;
     }
     publish.deliver = deliver;
     return publish;
@@ -354,6 +358,52 @@ test('covered compatibility playback waits for the task and never takes a later 
 });
 
 for (const shared of [true, false]) {
+  test(`only the sealed Continue frame can cross a picture lifecycle change (${shared ? 'shared' : 'transfer'})`, (t) => {
+    const h = acceptedActorFixture(t, shared);
+    const admission = 7;
+    h.state.render.admissionRunGeneration = admission;
+    const restore = { admission, receipt: null, picture: null, submittedFrame: 0, uncoveredFrame: 0 };
+    h.state.render.continueAdmission = restore;
+    h.reply(1, { spawnInfos: [spawn(1, {
+      occupantGeneration: h.actor.occupantGeneration, isPlayer: true, flags: h.actor.flags,
+    })] });
+    const row = h.state.entities.get(1);
+    const actors = h.state.render.combatActors;
+    const publish = h.combatPublisher(1, admission);
+    const announceRestore = (tick, packetSequence) => {
+      h.receive({ kind: 'continuePictureStaged', admission, epoch: 1, tick, packetSequence,
+        playerId: 1, playerGeneration: h.actor.occupantGeneration });
+    };
+
+    announceRestore(10, publish(9, 900, { commit: 0 }));
+    h.lane.runner.setLifecycleGeneration(1, { discardFlightInput: true });
+    h.pump();
+    assert.equal(restore.picture, null);
+    assert.equal(actors.active, false, 'a stale zero-commit frame with mismatched coverage cannot take ownership');
+    assert.equal(row.pos.x, 1);
+
+    const staged = publish(10, 100, { lifecycleGeneration: 0, commit: 0 });
+    h.pump();
+    assert.equal(actors.active, false, 'a stale zero-commit frame waits for its exact receipt');
+    announceRestore(10, staged);
+    h.pump();
+    assert.equal(restore.picture, restore.receipt, 'the held staged picture still unlocks Continue');
+    assert.equal(actors.coverageTick, 10);
+    assert.equal(row.pos.x, 100);
+
+    publish(11, 999, { lifecycleGeneration: 0 });
+    h.pump();
+    assert.equal(restore.started, undefined, 'a stale advancing frame cannot mark Continue as started');
+    assert.equal(actors.coverageTick, 10);
+    assert.equal(row.pos.x, 100, 'the last displayed life stays in place while waiting for the current lifecycle');
+
+    publish(12, 120);
+    h.pump();
+    assert.equal(restore.started, true);
+    assert.equal(actors.coverageTick, 12);
+    assert.equal(row.pos.x, 120);
+  });
+
   test(`actor façade refreshes only changed coverage or writers (${shared ? 'shared' : 'transfer'})`, async (t) => {
     const h = acceptedActorFixture(t, shared);
     const spawnActor = (generation = h.actor.occupantGeneration) => spawn(1, {
