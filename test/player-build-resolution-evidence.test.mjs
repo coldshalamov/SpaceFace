@@ -6,7 +6,7 @@ import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution,
 function stubPage(t, canvas, source) {
   const previous = { window: globalThis.window, document: globalThis.document };
   globalThis.window = { innerWidth: 1_280, innerHeight: 720, devicePixelRatio: 1.25,
-    performance: { now: () => 42 }, SF: source };
+    performance: { now: () => 42, timeOrigin: 1_000 }, SF: source };
   globalThis.document = { getElementById: (id) => id === 'gl-canvas' ? canvas : null };
   t.after(() => {
     for (const [key, value] of Object.entries(previous)) {
@@ -58,19 +58,69 @@ test('source evidence separates displayed resolution, drawing buffer, and the ac
   assert.equal(fallbackCalls, 1);
 });
 
-test('source opening evidence retains slow cook steps and the completed first-picture phase', (t) => {
-  const openingFirstPicturePhase = { stage: 'admission', startedAt: 612, budgetMs: 20_000, ms: 517, outcome: 'resolved' };
+test('source opening evidence keeps the browser phase boundaries and the slow cook steps', (t) => {
+  const openingFirstPicturePhase = { stage: 'residency', startedAt: 64_300, budgetMs: 20_000, ms: 1, outcome: 'resolved' };
+  const exactResidency = { step: 'exact.residency', ms: 1, t: 64_101, outcome: 'resolved' };
   const slow = { step: 'wait.prepareOpeningGpuResources', ms: 64_000, t: 64_002, outcome: 'resolved' };
   const steps = Array.from({ length: 24 }, (_, n) => ({ step: `exact.phase-${n}`, ms: 10 + n, t: 64_020 + n }));
-  const openingCookLedger = [{ step: 'begin', ms: 0, t: 0, kind: 'adventure' }, slow,
-    { step: 'lane', ms: 90_000, t: 64_012 }, ...steps];
-  stubPage(t, null, { state: { render: { openingCookLedger, openingFirstPicturePhase } } });
-  const evidence = readPlayerBuildOpening();
+  const openingCookLedger = [{ step: 'begin', ms: 0, t: 0, kind: 'adventure', startedAt: 200 }, slow,
+    { step: 'lane', ms: 90_000, t: 64_012 }, ...steps, exactResidency];
+  const validation = { ok: false, reason: 'opening-admission-pending', pendingAdmissionHandles: 1, refusedFrames: 12 };
+  const veilPreroll = { smoothRun: 4, waitedMs: 52 };
+  stubPage(t, null, { state: { render: {
+    openingCookLedger, openingFirstPicturePhase, openingSubmissionFirstDrawSubmittedAt: 64_601,
+    firstPlayableFrameAt: 64_607, veilShownAt: 162, veilLiftAt: 64_690, veilLiftCost: { at: 64_890 },
+    veilLiftReason: 'first-draw', veilPreroll, openingSubmissionPreSubmitValidation: validation,
+  } } });
+  window.performance.now = () => 64_901;
+  window.__SF_BOOT_TIMELINE__ = { marks: [{ name: 'flight-entered', t: 115 }, { name: 'flight-entered', t: 64_501 }] };
+  const evidence = readPlayerBuildOpening({ beforeLaunch: { atMs: 160, timeOriginMs: 1_000 },
+    domReady: { atMs: 64_895, timeOriginMs: 1_000 } });
   assert.equal(evidence.openingCookLedger.length, 20);
   assert.equal(evidence.openingCookLedger[0].step, 'begin');
   assert.deepEqual(evidence.openingCookLedger[1], slow);
+  assert.deepEqual(evidence.openingCookLedger.at(-1), exactResidency);
   assert.equal(evidence.openingCookLedger.some(row => row.step === 'lane'), false);
   assert.deepEqual(evidence.openingFirstPicturePhase, openingFirstPicturePhase);
+  assert.deepEqual(evidence.browserTiming, {
+    timeOriginMs: 1_000, observedAtMs: 64_901, beforeLaunchAtMs: 160,
+    openingCookStartedAtMs: 200, flightEnteredAtMs: 64_501, firstDrawSubmittedAtMs: 64_601,
+    firstPlayableFrameAtMs: 64_607, veilShownAtMs: 162, veilLiftAtMs: 64_690,
+    veilHideStartedAtMs: 64_890, flightDomReadyAtMs: 64_895,
+  });
+  assert.equal(evidence.veilLiftReason, 'first-draw');
+  assert.deepEqual(evidence.veilPreroll, veilPreroll);
+  assert.deepEqual(evidence.openingSubmissionPreSubmitValidation, validation);
+});
+
+test('source Adventure opening drops inherited Swarm timing while keeping the current reveal', (t) => {
+  const render = {
+    openingCookLedger: [{ step: 'begin', startedAt: 100 }, { step: 'exact.residency', t: 15 }],
+    openingFirstPicturePhase: { stage: 'residency', startedAt: 110, ms: 5 },
+    openingSubmissionFirstDrawSubmittedAt: 140, firstPlayableFrameAt: 155,
+    veilShownAt: 200, veilLiftAt: 240, veilLiftReason: 'first-draw',
+    openingSubmissionPreSubmitValidation: { ok: false, reason: 'opening-admission-pending' },
+  };
+  stubPage(t, null, { state: { render } });
+  window.performance.now = () => 500;
+  window.__SF_BOOT_TIMELINE__ = { marks: [{ name: 'flight-entered', t: 135 }, { name: 'flight-entered', t: 225 }] };
+  const beforeLaunch = { atMs: 190, timeOriginMs: 1_000 };
+  const domReady = { atMs: 450, timeOriginMs: 1_000 };
+  const evidence = readPlayerBuildOpening({ beforeLaunch, domReady });
+  assert.equal(evidence.openingCookLedger, null);
+  assert.equal(evidence.openingFirstPicturePhase, null);
+  assert.equal(evidence.openingSubmissionPreSubmitValidation, null);
+  assert.equal(evidence.browserTiming.firstDrawSubmittedAtMs, null);
+  assert.equal(evidence.browserTiming.firstPlayableFrameAtMs, null);
+  assert.equal(evidence.browserTiming.flightEnteredAtMs, 225);
+  assert.equal(evidence.browserTiming.veilLiftAtMs, 240);
+  assert.equal(evidence.browserTiming.flightDomReadyAtMs, 450);
+
+  const afterNavigation = readPlayerBuildOpening({ beforeLaunch: { atMs: 10, timeOriginMs: 999 }, domReady });
+  assert.equal(afterNavigation.openingCookLedger, null);
+  assert.equal(afterNavigation.browserTiming.beforeLaunchAtMs, null);
+  assert.equal(afterNavigation.browserTiming.veilLiftAtMs, null);
+  assert.equal(afterNavigation.browserTiming.flightDomReadyAtMs, 450);
 });
 
 test('lean evidence reports the existing canvas and PNG dimensions without opening a context', (t) => {

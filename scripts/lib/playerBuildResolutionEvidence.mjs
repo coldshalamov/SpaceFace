@@ -53,17 +53,59 @@ export function readPlayerBuildResolution() {
   };
 }
 
-// The cook ledger also contains 1 Hz lane probes. Retain actual cook steps and cap the
-// result without dropping the slowest stages that explain the player's wait.
-export function readPlayerBuildOpening() {
+// Serialized into the page. A new launch can inherit the prior door's cook and stamps.
+export function readPlayerBuildOpening({ beforeLaunch, domReady } = {}) {
   const render = window.SF?.state?.render;
+  const observedAtMs = window.performance.now();
+  const timeOriginMs = window.performance.timeOrigin;
+  const onThisClock = (sample) => Number.isFinite(timeOriginMs) && sample?.timeOriginMs === timeOriginMs
+    && Number.isFinite(sample.atMs) ? sample.atMs : null;
+  const beforeLaunchAtMs = onThisClock(beforeLaunch);
+  const fromThisLaunch = (at) => beforeLaunchAtMs !== null && Number.isFinite(at) && at >= beforeLaunchAtMs ? at : null;
+  const entry = window.__SF_BOOT_TIMELINE__?.marks?.find(mark => mark?.name === 'flight-entered'
+    && fromThisLaunch(mark.t) !== null);
   const ledger = render?.openingCookLedger;
-  let rows = Array.isArray(ledger) ? ledger.filter(row => row?.step && row.step !== 'lane') : null;
+  const begin = Array.isArray(ledger) ? ledger.find(row => row?.step === 'begin') : null;
+  const openingCookStartedAtMs = fromThisLaunch(begin?.startedAt);
+  let rows = openingCookStartedAtMs === null ? null : ledger.filter(row => row?.step && row.step !== 'lane');
   if (rows && rows.length > 20) {
-    const begin = rows.find(row => row.step === 'begin');
-    rows = rows.filter(row => row !== begin).sort((a, b) => b.ms - a.ms)
-      .slice(0, begin ? 19 : 20).sort((a, b) => a.t - b.t);
-    if (begin) rows.unshift(begin);
+    // Keep the residency boundary alongside the clock origin and the slowest cook steps.
+    const residency = rows.findLast(row => row.step === 'exact.residency');
+    const slow = rows.filter(row => row !== begin && row !== residency).sort((a, b) => b.ms - a.ms)
+      .slice(0, residency ? 18 : 19);
+    rows = [begin, ...slow];
+    if (residency) rows.push(residency);
+    rows.sort((a, b) => a.t - b.t);
   }
-  return { openingCookLedger: rows, openingFirstPicturePhase: render?.openingFirstPicturePhase ?? null };
+  const phase = render?.openingFirstPicturePhase;
+  const openingFirstPicturePhase = fromThisLaunch(phase?.startedAt) === null ? null : phase;
+  const flightEnteredAtMs = entry?.t ?? null;
+  const veilLiftAtMs = fromThisLaunch(render?.veilLiftAt);
+  const validation = flightEnteredAtMs !== null && (rows || openingFirstPicturePhase)
+    ? render?.openingSubmissionPreSubmitValidation : null;
+  return {
+    browserTiming: {
+      timeOriginMs: Number.isFinite(timeOriginMs) ? timeOriginMs : null,
+      observedAtMs,
+      beforeLaunchAtMs,
+      openingCookStartedAtMs,
+      flightEnteredAtMs,
+      firstDrawSubmittedAtMs: fromThisLaunch(render?.openingSubmissionFirstDrawSubmittedAt),
+      firstPlayableFrameAtMs: fromThisLaunch(render?.firstPlayableFrameAt),
+      veilShownAtMs: fromThisLaunch(render?.veilShownAt),
+      veilLiftAtMs,
+      veilHideStartedAtMs: fromThisLaunch(render?.veilLiftCost?.at),
+      flightDomReadyAtMs: onThisClock(domReady),
+    },
+    openingCookLedger: rows,
+    openingFirstPicturePhase,
+    veilLiftReason: veilLiftAtMs === null ? null : render?.veilLiftReason ?? null,
+    veilPreroll: veilLiftAtMs === null ? null : render?.veilPreroll ?? null,
+    openingSubmissionPreSubmitValidation: validation ? {
+      ok: validation.ok ?? null,
+      reason: validation.reason ?? null,
+      pendingAdmissionHandles: validation.pendingAdmissionHandles ?? null,
+      refusedFrames: validation.refusedFrames ?? null,
+    } : null,
+  };
 }

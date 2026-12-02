@@ -20,7 +20,7 @@ import { parseArgs } from 'node:util';
 import { assertIsolatedElectronRootUrl, createIsolatedElectronLaunch } from './lib/electronTestIsolation.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { inheritedOwnerHoldsLock } from './lib/gameLockOwnership.mjs';
-import { installCspSafePlaywrightPolling, withPlaywrightDeadline } from './lib/playwrightCspPolling.mjs';
+import { consumePageConditionValue, installCspSafePlaywrightPolling, withPlaywrightDeadline } from './lib/playwrightCspPolling.mjs';
 import { isolatedEvidencePlayerWebRootEnv } from './lib/playerWebRoot.mjs';
 import { pressNewGame, pressTitleAction } from './lib/titleRoute.mjs';
 import { inspectPlayRouteFrames } from './lib/playRouteFrame.mjs';
@@ -101,7 +101,7 @@ function record(name, pass, detail) {
 
 // DOM-only flight signal (the player build ships no window.SF): live HUD, screens
 // closed, canvas up, loading overlay gone — same shape check-electron-packaged uses.
-function waitForFlightDom() {
+function waitForFlightDom(recordBrowserTime) {
   const hud = document.getElementById('hud');
   const screens = document.getElementById('screens');
   const canvas = document.getElementById('gl-canvas');
@@ -114,7 +114,8 @@ function waitForFlightDom() {
     && getComputedStyle(canvas).visibility !== 'hidden';
   const loadingHidden = !loading || loading.classList.contains('hidden')
     || getComputedStyle(loading).display === 'none';
-  return hudReady && screensClosed && canvasReady && loadingHidden;
+  if (!(hudReady && screensClosed && canvasReady && loadingHidden)) return false;
+  return recordBrowserTime ? { atMs: window.performance.now(), timeOriginMs: window.performance.timeOrigin } : true;
 }
 
 async function findFreePort(start) {
@@ -184,18 +185,36 @@ function readFlightState() {
       ? { x: player.pos.x, z: player.pos.z, speed: Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0) } : null };
 }
 
-async function checkFlight(door, beforeFrame, afterFrame) {
+async function observeBeforeLaunch() {
+  if (!openingEvidence) return null;
+  try {
+    return await withPlaywrightDeadline(T(2000), () => new Error('Launch clock did not respond'),
+      () => page.evaluate(() => ({ atMs: window.performance.now(), timeOriginMs: window.performance.timeOrigin })));
+  } catch (_) {
+    // The public launch proceeds even when its optional clock observation is unavailable.
+    return null;
+  }
+}
+
+async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   const waitingSince = performance.now();
-  await page.waitForFunction(waitForFlightDom, null, { timeout: T(180000) });
-  const flightVeilWaitMs = Math.round(performance.now() - waitingSince);
-  trace(`${door} flight veil lifted after ${flightVeilWaitMs} ms`);
-  if (openingEvidence) {
-    try {
-      const receipt = await withPlaywrightDeadline(T(2000), () => new Error('Opening evidence did not respond'),
-        () => page.evaluate(readPlayerBuildOpening));
-      openingEvidence[door] = { flightVeilWaitMs, ...receipt };
-    } catch (error) {
-      openingEvidence[door] = { flightVeilWaitMs, error: String(error?.message || error).slice(0, 160) };
+  let domReady;
+  let flightVeilWaitMs = null;
+  try {
+    domReady = await page.waitForFunction(waitForFlightDom, sourceRoot, { timeout: T(180000) });
+    flightVeilWaitMs = Math.round(performance.now() - waitingSince);
+    trace(`${door} flight veil lifted after ${flightVeilWaitMs} ms`);
+  } finally {
+    if (openingEvidence) {
+      try {
+        const receipt = await withPlaywrightDeadline(T(2000), () => new Error('Opening evidence did not respond'), async () => {
+          const observed = await consumePageConditionValue(domReady);
+          return page.evaluate(readPlayerBuildOpening, { beforeLaunch, domReady: observed });
+        });
+        openingEvidence[door] = { flightVeilWaitMs, ...receipt };
+      } catch (error) {
+        openingEvidence[door] = { flightVeilWaitMs, error: String(error?.message || error).slice(0, 160) };
+      }
     }
   }
   const start = await page.evaluate(readFlightState);
@@ -362,9 +381,10 @@ try {
   // --- Swarm door ---
   stage = 'Swarm launch';
   await pressTitleAction(page, 'swarm', { timeout: T(30000) });
+  const beforeSwarmLaunch = await observeBeforeLaunch();
   await page.getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout: T(30000) });
   trace('Swarm setup submitted');
-  await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png');
+  await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png', beforeSwarmLaunch);
   await capture('04-swarm-pause.png');
 
   // --- Run over -> Again, the replay door a real player uses after a run ends ---
@@ -374,8 +394,9 @@ try {
   await capture('04b-swarm-run-over.png');
   if (!routeOnly) {
     stage = 'Swarm Again';
+    const beforeSwarmAgain = await observeBeforeLaunch();
     await page.locator('button[data-action="again"]:visible').first().click({ timeout: T(15000) });
-    await checkFlight('SWARM_AGAIN', '04c-again-flight-a.png', '04d-again-flight-b.png');
+    await checkFlight('SWARM_AGAIN', '04c-again-flight-a.png', '04d-again-flight-b.png', beforeSwarmAgain);
   }
 
   // The short gate exercises a return to the menu. The release smoke keeps its cold Adventure boot.
@@ -387,9 +408,10 @@ try {
   }
   await title.waitFor({ timeout: T(30000) });
   await pressNewGame(page, { timeout: T(30000) });
+  const beforeAdventureLaunch = await observeBeforeLaunch();
   await page.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: T(30000) });
   trace('Adventure setup submitted');
-  await checkFlight('ADVENTURE', '05-adventure-flight-a.png', '06-adventure-flight-b.png');
+  await checkFlight('ADVENTURE', '05-adventure-flight-a.png', '06-adventure-flight-b.png', beforeAdventureLaunch);
   await capture('07-adventure-pause.png');
 } catch (error) {
   record('PROBE_CRASH', false, `${stage}: ${String(error.message || error)}`);
