@@ -39,3 +39,39 @@ adds about 136k lines, mostly JSON profiles and gz fixtures.
 ## Don'ts
 - Never re-record the golden in this plan. A moved hash means the equivalence is broken: fix it.
 - Never change AI cadence, populations or physics accuracy to save time.
+
+## Lead ruling after Pro's final report (2026-12-01 evening): do not merge #1139 as is; find where the 12-17 ms goes
+PR #1139 is now "ready" at `e0658c0b`, with 15 commits.
+- **It is exactly equivalent:** check:sim sha256 unchanged, 19 of 19 Swarm result groups and the state fingerprints
+  identical.
+- **It is not faster.** Process CPU per sim tick, median of 10 interleaved A/B runs:
+
+| Scenario | Master | Branch | Change |
+|---|---:|---:|---:|
+| Swarm round 20 | 12.27 ms | 12.26 ms | -0.10% |
+| Busy Adventure | 16.83 ms | 16.96 ms | +0.77% |
+| 47a replay | 0.632 ms | 0.652 ms | +3.19% |
+
+- **Its local reductions were real but off the critical path.** Hazard-gap square roots fell from 1.63M to 0.35M,
+  geometry multiplies from 3.77M to 0.065M, and field insertions from 489k to 1.9k, yet total CPU did not move.
+- **The allocation target is unverified,** and H4 (a shared spatial query) is partial.
+
+**The real finding:** the sim costs **12.3 ms per tick in Swarm round 20 and 16.8 ms in busy Adventure.** At a 60 Hz
+fixed step the budget is 16.67 ms, so busy Adventure cannot keep up on the owner's laptop. That causes catch-up steps
+and an uneven pace, a likely root of the owner's "jarring feel" complaint.
+
+**So:**
+1. **Do not merge #1139 wholesale.** Leave it open. Cherry-pick only commits that, in your own interleaved A/B,
+   lower Swarm r20 or busy-Adventure CPU by more than the run IQR.
+2. **Profile the real time per tick, per owner** with a sampling CPU profile (`--cpu-prof` on the sim worker in the
+   headless bench: `scripts/bench-sim-fight.mjs` and `scripts/profile-sim-hotpath.mjs` exist on the branch). Rank by
+   self time, not by operation counts. Pro optimised counted operations, which were not where the time is.
+3. **The target that matters:** busy Adventure ≤ 8 ms per tick, and Swarm r20 ≤ 7 ms per tick, on the owner's laptop.
+   That headroom lets the worker never fall behind 60 Hz, and leaves CPU for 60 fps rendering (CX-001).
+   - Get there with architecture (R14): time-slicing low-priority owners across ticks, with deterministic and tested
+     schedules; spatial queries shared per tick; dormancy for far, idle bodies (PR #1137's dormancy branch has
+     counters); and data layout (typed arrays for hot loops).
+   - Never by fewer bodies, less AI or lower accuracy.
+4. Any schedule change that alters results is a sim change. Re-record the golden in the same commit, and prove that
+   Swarm's counters and fingerprints stay within the plan's tolerance, or explain why the change is the intended
+   behaviour.

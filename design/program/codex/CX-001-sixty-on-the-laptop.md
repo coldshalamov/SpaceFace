@@ -41,3 +41,11 @@ Read `design/overhaul/10_ENGINE.md`, `19_PERFORMANCE_EXECUTION_GUIDE.md`, `23_BA
 - Never lower the particle count, shadow quality, render scale or entity count to hit the number (R14).
 - Never add runtime dynamic resolution or a quality governor that changes mid-play (owner rule).
 - Never trade smoothness for load time (R27). Prewarm everything you introduce.
+
+## Lead note (2026-12-01 evening): the sim worker is part of the 60 fps problem
+Pro's measurements (CX-003): the sim costs 12.3 ms per tick (Swarm r20) and 16.8 ms per tick (busy Adventure) of CPU
+on the owner's laptop, a 15 W Core Ultra 7 155U. Busy Adventure exceeds the 16.67 ms budget of a 60 Hz step, so the
+worker falls behind. Two consequences for this plan:
+1. Profile **both** threads, and record the worker's per-tick time in the same capture as the frame times.
+2. CX-003's targets (≤ 8 and ≤ 7 ms per tick) are prerequisites for an honest 60. Run CX-003 first, or in parallel on
+   separate files.
