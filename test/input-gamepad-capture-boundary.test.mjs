@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGamepad } from '../src/systems/gamepad.js';
 import { createUiInput } from '../src/ui/input.js';
-import { setGamepadCaptureHandler } from '../src/ui/bindings.js';
+import { getPromptDevice, promptLabel, setGamepadCaptureHandler } from '../src/ui/bindings.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
 
 function fixture({ cargoOpen = false, flight = false, simLane, connected = true } = {}) {
@@ -17,10 +17,14 @@ function fixture({ cargoOpen = false, flight = false, simLane, connected = true 
     addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [],
     querySelector: () => null, closest: () => null, contains: () => false,
   };
+  let onKeyDown;
   const doc = {
     body: element, documentElement: element, activeElement: null,
     getElementById: () => element, querySelector: () => null,
-    addEventListener() {}, removeEventListener() {},
+    addEventListener(type, listener, capture) {
+      if (type === 'keydown' && !capture) onKeyDown = listener;
+    },
+    removeEventListener() {},
   };
   const pad = {
     id: 'capture-boundary', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
@@ -69,6 +73,8 @@ function fixture({ cargoOpen = false, flight = false, simLane, connected = true 
     gamepad, tick, doc, state, bus, opened, confirms: () => confirms,
     axis(index, value) { pad.axes[index] = value; },
     button(index, held) { pad.buttons[index] = { pressed: held, value: held ? 1 : 0 }; },
+    keyboard() { onKeyDown({ key: 'Shift', code: 'ShiftLeft', target: element }); },
+    plug() { pads[0] = pad; },
     unplug() { pads[0] = null; },
     cleanup() {
       setGamepadCaptureHandler(null);
@@ -82,6 +88,28 @@ function fixture({ cargoOpen = false, flight = false, simLane, connected = true 
 }
 
 for (const simLane of ['main', 'worker']) {
+  test(`${simLane} flight relabels prompts on neutral controller hot-plug`, () => {
+    const f = fixture({ flight: true, simLane, connected: false });
+    try {
+      assert.equal(getPromptDevice(), 'kbm');
+      assert.equal(promptLabel('dock'), '[ E ]');
+      const lastActivity = f.gamepad.lastActiveSeq;
+      f.plug();
+      f.tick();
+      assert.equal(f.gamepad.isConnected(), true);
+      assert.equal(getPromptDevice(), 'gamepad');
+      assert.equal(promptLabel('dock'), '[ ↑ ]');
+      assert.equal(f.gamepad.lastActiveSeq, lastActivity);
+      assert.equal(f.gamepad.helmGestureEdge, false);
+
+      f.keyboard();
+      f.tick();
+      f.tick();
+      assert.equal(getPromptDevice(), 'kbm');
+      assert.equal(promptLabel('dock'), '[ E ]');
+    } finally { f.cleanup(); }
+  });
+
   test(`${simLane} flight pauses once when a controller is unplugged under thrust and fire`, () => {
     const f = fixture({ flight: true, simLane });
     let broadcasts = 0;
