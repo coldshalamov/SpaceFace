@@ -82,6 +82,52 @@ test('a native buffer with a 0.9 content scale is soft-picture, not presenting',
   assert.equal(verdict.facts.contentNative, false);
 });
 
+function worldRaster({ resolution, buffer = [1280, 720], scene = buffer, path = 'bloom' } = {}) {
+  const ownerDocument = { defaultView: { innerWidth: 1920, innerHeight: 1080, devicePixelRatio: 2 } };
+  const domElement = { ownerDocument, width: buffer[0], height: buffer[1] };
+  return collectRuntimeWitnessSample({
+    settings: { video: { resolution } },
+    render: { renderer: { domElement }, readWorldRaster: () => scene && { path, width: scene[0], height: scene[1] } },
+  }).worldRaster;
+}
+
+test('a measured 720p selection can present on a higher resolution display', () => {
+  const raster = worldRaster();
+  assert.deepEqual(raster, {
+    resolution: 720, expectedWidth: 1280, expectedHeight: 720, bufferWidth: 1280, bufferHeight: 720,
+    sceneWidth: 1280, sceneHeight: 720, path: 'bloom', matches: true,
+  });
+  const samples = series({ worldRaster: raster, picture: { native: false, contentNative: false } });
+  const verdict = classifyRuntimeWitness(samples);
+  assert.equal(verdict.kind, 'presenting');
+  assert.match(formatRuntimeWitnessReport({ verdict, samples }), /selected 720p .*scene 1280×720 \| matched/);
+});
+
+test('the witness detects a smaller canvas or post target even when later counters advance', () => {
+  const matched = worldRaster();
+  const smallBuffer = worldRaster({ buffer: [1024, 576] });
+  const smallScene = worldRaster({ path: 'renderGraph', scene: [960, 540] });
+  for (const raster of [smallBuffer, smallScene]) {
+    const samples = series({ worldRaster: matched });
+    samples[3].worldRaster = raster;
+    const verdict = classifyRuntimeWitness(samples);
+    assert.equal(verdict.kind, 'resolution-mismatch');
+    assert.equal(verdict.ok, false);
+    assert.equal(verdict.facts.worldRasterMismatch, raster);
+  }
+  assert.equal(classifyRuntimeWitness(series({ worldRaster: worldRaster({ scene: null }) })).kind, 'resolution-unobserved');
+});
+
+test('explicit native evidence keeps the full DPR expectation', () => {
+  const native = worldRaster({ resolution: 'native', buffer: [3840, 2160], path: 'straight' });
+  assert.equal(native.resolution, 'native');
+  assert.equal(native.expectedWidth, 3840);
+  assert.equal(native.expectedHeight, 2160);
+  assert.equal(classifyRuntimeWitness(series({ worldRaster: native })).kind, 'presenting');
+  const reduced = worldRaster({ resolution: 'native' });
+  assert.equal(classifyRuntimeWitness(series({ worldRaster: reduced })).kind, 'resolution-mismatch');
+});
+
 test('a presented world that repeats a moment is world-hold, not presenting', () => {
   const samples = series();
   for (let i = 0; i < samples.length; i++) {

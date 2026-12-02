@@ -704,41 +704,21 @@ test('post-route color touches use the selected graph, bloom, or screen target',
   }
 });
 
-test('dynamic-resolution tiers stay on the bloom path even when the render graph is requested', () => {
-  // The graph owns its internal renderScale and ignores state.render.dynResScale, so a live
-  // dyn-res controller (integrated opt-in or the software emergency floor) would silently pin
-  // full resolution on the exact hardware that needs the escape hatch. The route gate keeps
-  // those tiers on bloom, whose content sub-rect honours every scale step.
-  const dynResUser = createPostRouteHarness({ renderGraph: true });
-  dynResUser.owner.state.render.dynResAllowed = true;
-  dynResUser.owner.state.settings.video.dynamicResolution = true;
-  assert.equal(dynResUser.owner._selectPostRoute(), POST_PROCESS_ROUTE.BLOOM,
-    'integrated opt-in dynamicResolution keeps the bloom route');
+test('fixed resolution keeps the requested graph, with a simpler software route', () => {
+  const legacy = createPostRouteHarness({ renderGraph: true });
+  Object.assign(legacy.owner.state.settings.video, { qualityMode: 'auto', dynamicResolution: true, renderScale: 0.75 });
+  assert.equal(legacy.owner._selectPostRoute(), POST_PROCESS_ROUTE.GRAPH);
+  assert.equal(legacy.owner._worldGraphOptions().renderScale, 1, 'world graph uses the selected raster once');
+
+  const diagnosticSubRect = createPostRouteHarness({ renderGraph: true });
+  diagnosticSubRect.owner.state.render.dynResScale = 0.75;
+  assert.equal(diagnosticSubRect.owner._selectPostRoute(), POST_PROCESS_ROUTE.BLOOM,
+    'explicit source sub-rect probing uses bloom');
 
   const softwareUser = createPostRouteHarness({ renderGraph: true });
-  softwareUser.owner.state.render.dynResAllowed = true;
   softwareUser.owner.state.render.gpu = { tier: 'software', software: true };
   assert.equal(softwareUser.owner._selectPostRoute(), POST_PROCESS_ROUTE.BLOOM,
-    'software emergency floor keeps the bloom route even with dynamicResolution untouched');
-
-  const dynResDefaultOff = createPostRouteHarness({ renderGraph: true });
-  dynResDefaultOff.owner.state.render.dynResAllowed = true;
-  dynResDefaultOff.owner.state.settings.video.dynamicResolution = false;
-  assert.equal(dynResDefaultOff.owner._selectPostRoute(), POST_PROCESS_ROUTE.GRAPH,
-    'a dyn-res tier with the controller disabled still honours the graph request');
-
-  const automatic = createPostRouteHarness({ renderGraph: true });
-  automatic.owner.state.render.dynResAllowed = true;
-  automatic.owner.state.settings.video.qualityMode = 'auto';
-  automatic.owner.state.settings.video.dynamicResolution = false;
-  assert.equal(automatic.owner._selectPostRoute(), POST_PROCESS_ROUTE.BLOOM,
-    'Auto adapts render resolution even though the manual dynamicResolution toggle is off');
-
-  const discreteGraph = createPostRouteHarness({ renderGraph: true });
-  discreteGraph.owner.state.render.dynResAllowed = false;
-  discreteGraph.owner.state.render.gpu = { tier: 'discrete', software: false };
-  assert.equal(discreteGraph.owner._selectPostRoute(), POST_PROCESS_ROUTE.GRAPH,
-    'discrete tier — dyn-res never allowed — honours the graph request');
+    'software rendering avoids the graph without shrinking the raster');
 });
 
 test('post-route compilation targets the graph scene target or the bloom HDR admission seam', async () => {

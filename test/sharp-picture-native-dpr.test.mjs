@@ -1,49 +1,72 @@
-// Owner 2026-11-19: "the game looks kind of blurry". On the owner's Intel laptop (125 % Windows
-// scaling), an Auto-only 1x pixel-ratio ceiling drew the world at 1536 px and let the browser stretch
-// it to 1920 — a soft picture. Measured headed on that machine (Swarm round 1, the 30 Hz Auto cap,
-// interleaved runs): the native 1920 px buffer held the same present rate as 1x, because the frame
-// is submission-bound, not fill-bound. Integrated graphics render native up to 1.5x in EVERY quality
-// mode; a busy machine's relief ladder trims post-FX first and never softens the raster.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
-const src = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+import { render } from '../src/render/renderer.js';
+import { worldPixelRatio } from '../src/render/worldResolution.js';
 
-function functionBody(name) {
-  const at = src.indexOf(`function ${name}(`);
-  assert.ok(at >= 0, `${name} exists in renderer.js`);
-  const open = src.indexOf('{', at);
-  let depth = 0;
-  for (let i = open; i < src.length; i += 1) {
-    if (src[i] === '{') depth += 1;
-    else if (src[i] === '}') { depth -= 1; if (depth === 0) return src.slice(open, i + 1); }
+test('the selected short edge preserves viewport aspect and never upscales a smaller display', () => {
+  for (const [width, height, dpr, resolution, expectedWidth, expectedHeight] of [
+    [1920, 1080, 1, undefined, 1280, 720],
+    [1536, 864, 1.25, 720, 1280, 720],
+    [1280, 720, 1, 720, 1280, 720],
+    [720, 1280, 2, 720, 720, 1280],
+    [1024, 576, 1, 720, 1024, 576],
+    [2560, 1440, 2, 1080, 1920, 1080],
+    [1536, 864, 1.25, 'native', 1920, 1080],
+  ]) {
+    const ratio = worldPixelRatio(width, height, dpr, resolution);
+    assert.deepEqual([Math.floor(width * ratio), Math.floor(height * ratio)], [expectedWidth, expectedHeight]);
   }
-  throw new Error(`${name}: unbalanced braces`);
-}
-
-function constValue(name) {
-  const m = src.match(new RegExp(`const ${name}\\s*=\\s*([0-9.]+)\\s*;`));
-  assert.ok(m, `${name} is a numeric constant`);
-  return Number(m[1]);
-}
-
-test('integrated graphics render native up to 1.5x in every quality mode (no Auto-only 1x ceiling)', () => {
-  const body = functionBody('rendererPixelRatio');
-  const capLine = body.split(/\r?\n/).find((line) => /const tierCap\s*=/.test(line));
-  assert.ok(capLine, 'the renderer computes a per-tier pixel-ratio cap');
-  assert.match(capLine, /tier === 'integrated' \? 1\.5/, 'the integrated tier caps the pixel ratio at 1.5');
-  assert.doesNotMatch(capLine, /auto/i,
-    'the cap must not depend on the Auto quality mode: an Auto-only 1x ceiling is what made the owner\'s picture blurry');
-  assert.doesNotMatch(body, /autoIntegrated/, 'no Auto-only integrated pixel-ratio ceiling');
 });
 
-test('the live backing uses the native pixel-ratio policy', () => {
-  assert.match(functionBody('applyRendererSize'), /renderer\.setPixelRatio\(rendererPixelRatio\(state\)\)/);
-});
+test('ordinary software and hardware draws use the same raster and skip repeated buffer writes', () => {
+  const previousWindow = globalThis.window;
+  globalThis.window = { innerWidth: 1536, innerHeight: 864, devicePixelRatio: 1.25 };
+  const writes = [];
+  const sceneSizes = [];
+  const canvas = { width: 300, height: 150, style: {} };
+  let logicalWidth = 300, logicalHeight = 150, ratio = 1, scale = 1;
+  const owner = Object.assign(Object.create(render), {
+    state: {
+      settings: { video: { qualityMode: 'auto', renderScale: 0.5, pixelRatioCap: 0.5, dynamicResolution: true } },
+      render: { gpu: { tier: 'software', software: true } },
+    },
+    renderer: {
+      domElement: canvas,
+      getSize: (out) => out.set(logicalWidth, logicalHeight),
+      getPixelRatio: () => ratio,
+      getDrawingBufferSize: (out) => out.set(canvas.width, canvas.height),
+      setDrawingBufferSize: (width, height, pixelRatio) => {
+        logicalWidth = width;
+        logicalHeight = height;
+        ratio = pixelRatio;
+        canvas.width = Math.floor(width * ratio);
+        canvas.height = Math.floor(height * ratio);
+        writes.push([canvas.width, canvas.height]);
+      },
+    },
+    bloom: {
+      setContentScale: (value) => { scale = value; },
+      setSize: (width, height) => sceneSizes.push([width * scale, height * scale]),
+    },
+  });
+  try {
+    owner._applySize();
+    assert.deepEqual(canvas.style, { width: '1536px', height: '864px' });
+    assert.deepEqual(writes, [[1280, 720]]);
+    assert.deepEqual(sceneSizes.at(-1), [1280, 720]);
 
-test('nothing softens the raster below the drawing buffer at runtime', () => {
-  // Owner rule 2026-11-29: the integrated relief and the hitch ladder were deleted; the preset's
-  // scale holds for the whole session.
-  assert.doesNotMatch(src, /INTEGRATED_RELIEF_RASTER_CAP|HITCH_RELIEF_|hitchReliefScale/);
+    owner.state.render.lastPresentDtMs = 100;
+    owner.state.render.gpu = { tier: 'integrated', software: false };
+    owner._applySize();
+    assert.deepEqual(writes, [[1280, 720]]);
+    assert.deepEqual(sceneSizes.at(-1), [1280, 720]);
+
+    owner.state.settings.video.resolution = 'native';
+    owner._applySize();
+    assert.deepEqual(writes, [[1280, 720], [1920, 1080]]);
+    assert.deepEqual(sceneSizes.at(-1), [1920, 1080]);
+  } finally {
+    globalThis.window = previousWindow;
+  }
 });

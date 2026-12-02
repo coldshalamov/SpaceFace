@@ -47,7 +47,7 @@ test('the four pages have a reset and Controls keeps its own', () => {
     assert.doesNotMatch(SETTINGS_RESET_COPY[page], /[a-z][A-Z]|_/, `${page} confirm text shows no internal ids`);
   }
   assert.match(SETTINGS_RESET_COPY.Access, /motion choice/, 'the Access confirm says the motion choice stays');
-  assert.match(SETTINGS_RESET_COPY.Video, /Motion effects are set under Access/);
+  assert.match(SETTINGS_RESET_COPY.Video, /720p, Balanced effects and a 60 fps cap/);
 });
 
 test('every page reset lists its shipped values and never a key it must keep', () => {
@@ -109,6 +109,7 @@ test('Video: the picture returns to the shipped preset through the preset contra
   const { ctx, settings, events } = rig();
   assert.equal(matchingQualityPreset(DEFAULTS.video), 'medium', 'the shipped default is the Balanced preset');
   applyQualityPreset(settings, 'high');
+  settings.video.resolution = 'native';
   settings.video.fov = 80;
   settings.video.hudScale = 1.4;
   settings.video.screenShake = 20;
@@ -130,7 +131,7 @@ test('Video: the picture returns to the shipped preset through the preset contra
   assert.ok(events.length > 0 && events.every((e) => e.section === 'video'));
   assert.ok(Object.values(count(events.map((e) => e.key))).every((n) => n === 1),
     'the preset and the residual pass never publish the same key twice');
-  assert.ok(keysOf(events, 'video').includes('fov') && keysOf(events, 'video').includes('qualityPreset'));
+  for (const key of ['resolution', 'fov', 'qualityPreset']) assert.ok(keysOf(events, 'video').includes(key));
   assert.deepEqual(settings.controls.bindings, { boost: ['KeyB'] });
 });
 

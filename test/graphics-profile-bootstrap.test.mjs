@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
-import { qualityModeForVideo } from '../src/render/adaptiveQuality.js';
+import { applyQualityPreset, qualityModeForVideo } from '../src/render/adaptiveQuality.js';
 import {
   AUDIO_DEFAULT_MUTE_VERSION,
   PROFILE_SETTINGS_KEY,
@@ -29,42 +29,39 @@ const phoneEnvironment = {
   matchMedia: (query) => ({ matches: query === '(pointer: coarse)' }),
 };
 
-test('fresh phone profiles use the fixed Phone picture before the renderer starts', () => {
+test('fresh phone profiles start at fixed 720p with Balanced effects', () => {
   const storage = storageWith(null);
   const state = createGameState(1);
   bootstrapProfileSettingsBeforeRegistry(state, storage, phoneEnvironment);
-  assert.equal(state.settings.video.qualityPreset, 'phone');
-  assert.equal(state.settings.video.qualityMode, 'manual',
-    'the phone picture is chosen once; Auto frame-time policy cannot drift it at runtime');
-  assert.equal(state.settings.video.renderScale, 0.7);
-  assert.equal(state.settings.video.frameCap, 30, 'a fixed 30 fps cadence');
+  assert.equal(state.settings.video.resolution, 720);
+  assert.equal(state.settings.video.qualityPreset, 'medium');
+  assert.equal(state.settings.video.qualityMode, 'manual');
+  assert.equal(state.settings.video.frameCap, 60);
   assert.equal(state.settings.video.bloom, true);
-  assert.equal(state.settings.video.bloomLevels, 1, 'the cheap bloom chain');
-  assert.equal(state.settings.video.particleQuality, 'low');
+  assert.equal(state.settings.video.bloomLevels, 2);
+  assert.equal(state.settings.video.particleQuality, 'medium');
   assert.equal(state.settings.video.shadows, false);
-  assert.equal(state.settings.video.pixelRatioCap, 1);
   assert.equal(storage.writes(), 0);
 });
 
-test('a mobile context that is not phone-sized keeps the Automatic high-performance posture', () => {
+test('a fresh tablet or UA-only mobile profile keeps the same Balanced default', () => {
   const tablet = { navigator: { userAgent: 'Android', maxTouchPoints: 5 }, innerWidth: 1024, innerHeight: 768,
     matchMedia: (query) => ({ matches: query === '(pointer: coarse)' }) };
   const state = createGameState(2);
   bootstrapProfileSettingsBeforeRegistry(state, storageWith(null), tablet);
-  assert.equal(state.settings.video.qualityPreset, 'low');
-  assert.equal(state.settings.video.qualityMode, 'auto');
-  assert.equal(state.settings.video.frameCap, 0,
-    'an Auto posture writes no explicit frame cap: the presentation governor picks 30 or 60');
+  assert.equal(state.settings.video.resolution, 720);
+  assert.equal(state.settings.video.qualityPreset, 'medium');
+  assert.equal(state.settings.video.qualityMode, 'manual');
+  assert.equal(state.settings.video.frameCap, 60);
 
   const uaOnly = createGameState(3);
   bootstrapProfileSettingsBeforeRegistry(uaOnly, storageWith(null), { navigator: { userAgent: 'iPhone' } });
-  assert.equal(uaOnly.settings.video.qualityPreset, 'low',
-    'a UA-only mobile hint without a coarse pointer/size keeps the old mobile posture');
+  assert.equal(uaOnly.settings.video.qualityPreset, 'medium');
 });
 
-test('a fresh phone choice is published once to the save owner', () => {
+test('an explicitly prepared Phone choice can still be published once to the save owner', () => {
   const state = createGameState(1);
-  bootstrapProfileSettingsBeforeRegistry(state, storageWith(null), phoneEnvironment);
+  applyQualityPreset(state.settings, 'phone');
   const events = [];
   const bus = { emit: (...args) => events.push(args) };
   assert.equal(publishChosenPhoneProfile(state, bus, storageWith(null)), true);
@@ -95,7 +92,7 @@ test('phone bootstrap keeps a saved video profile and desktop keeps Balanced', (
   const desktop = createGameState(1);
   bootstrapProfileSettingsBeforeRegistry(desktop, storageWith(null), {});
   assert.equal(desktop.settings.video.qualityPreset, 'medium');
-  assert.equal(desktop.settings.video.frameCap, 0);
+  assert.equal(desktop.settings.video.frameCap, 60);
 });
 
 test('pre-registry bootstrap applies current graphics profile without rewriting raw bytes', () => {
@@ -117,21 +114,44 @@ test('pre-registry bootstrap applies current graphics profile without rewriting 
   assert.equal(storage.writes(), 0);
 });
 
-test('legacy Balanced settings adopt Auto while explicit quality modes retain authority', () => {
+test('legacy Balanced and Auto effects pin their saved picture and compatible frame cap', () => {
   const balanced = createGameState(22);
   assert.equal(bootstrapProfileSettingsBeforeRegistry(balanced, storageWith(JSON.stringify({
-    settings: { video: { renderScale: 1, pixelRatioCap: 2, qualityPreset: 'medium' } },
+    settings: { video: { renderScale: 1, pixelRatioCap: 2, qualityPreset: 'medium', frameCap: 0 } },
   }))), true);
-  assert.equal(qualityModeForVideo(balanced.settings.video), 'auto');
+  assert.equal(qualityModeForVideo(balanced.settings.video), 'manual');
+  assert.equal(balanced.settings.video.frameCap, 60);
 
   for (const qualityMode of ['auto', 'manual']) {
     const state = createGameState(23);
     bootstrapProfileSettingsBeforeRegistry(state, storageWith(JSON.stringify({
-      settings: { video: { renderScale: 0.75, qualityPreset: 'low', qualityMode } },
+      settings: { video: { renderScale: 0.75, qualityPreset: 'low', qualityMode, bloom: false,
+        particleQuality: 'low', frameCap: 30, autoFrameCapVersion: 1 } },
     })));
-    assert.equal(qualityModeForVideo(state.settings.video), qualityMode,
-      `explicit ${qualityMode} survives the profile merge`);
+    const video = state.settings.video;
+    assert.equal(qualityModeForVideo(video), 'manual');
+    assert.equal(video.qualityPreset, 'low');
+    assert.equal(video.bloom, false);
+    assert.equal(video.particleQuality, 'low');
+    assert.equal(video.frameCap, 30);
+    assert.equal(video.resolution, 720);
   }
+});
+
+test('explicit fixed resolution survives profile and save overlays independently of effects', () => {
+  const defaults = createGameState(42).settings;
+  for (const resolution of [720, 1080, 'native']) {
+    const profile = mergeProfileSettings(defaults,
+      { video: { resolution, qualityMode: 'manual', frameCap: 0, bloom: false } });
+    const restored = mergeProfileSettings(profile, { video: { renderScale: 2, pixelRatioCap: 4, dynamicResolution: true } });
+    assert.equal(restored.video.resolution, resolution);
+    assert.equal(restored.video.frameCap, 0);
+    assert.equal(restored.video.bloom, false);
+    applyQualityPreset(restored, 'high');
+    assert.equal(restored.video.resolution, resolution);
+  }
+  const malformed = mergeProfileSettings(defaults, { video: { resolution: '1080' } });
+  assert.equal(malformed.video.resolution, 720);
 });
 
 test('max profile reaches full runtime values with no quality cap, then current restores', () => {

@@ -28,6 +28,7 @@ import { listUserMods, userContentDirLabel } from '../../data/userContent.js';
 import { MASSLINE_BINDING_PROFILE_SPACE } from '../../core/graphicsProfileBootstrap.js';
 import { POWER_LEGACY_ACTIONS } from '../../systems/powerVerbs.js';
 import { DEFAULT_BLOOM_STRENGTH } from '../../render/bloom.js';
+import { normalizeWorldResolution } from '../../render/worldResolution.js';
 import { ADAPTIVE_PACE_ACCESSIBILITY_KEY, ADAPTIVE_PACE_DEFAULT, createGameState } from '../../core/gameState.js';
 import {
   CANONICAL_QUALITY_PRESET_IDS,
@@ -38,7 +39,6 @@ import {
   frameCapLabel,
   matchingQualityPreset,
   normalizeFrameCap,
-  qualityModeForVideo,
 } from '../../render/adaptiveQuality.js';
 import { BINDINGS } from '../bindings.js';
 import { setGamepadCaptureHandler } from '../bindings.js';
@@ -581,7 +581,7 @@ export const SETTINGS_RESET_PAGES = Object.freeze(Object.keys(RESET_PAGES));
 
 export const SETTINGS_RESET_COPY = Object.freeze({
   Audio: 'Every volume and mute switch on this page returns to how the game shipped.',
-  Video: 'The picture returns to Automatic with Balanced effects and every video row to how the game shipped. Motion effects are set under Access and stay as they are.',
+  Video: 'Returns to 720p, Balanced effects and a 60 fps cap. Manage motion effects under Access.',
   Gameplay: 'Assists, cameras, autosave and hints return to how the game shipped. Difficulty returns to Standard unless you are on Ironman. Key bindings are not touched.',
   Access: 'Contrast, text size, captions and the rest return to how the game shipped. Your motion choice and your language stay as you set them.',
 });
@@ -842,9 +842,7 @@ export const settingsScreen = {
       this._set(ctx, section, key, cloneSettingValue(value));
       moved++;
     };
-    // The picture first: the live default is the Balanced preset (a detected integrated GPU only
-    // ever gets a suggestion toast), applied through the same contract the Quality mode row uses
-    // so every pinned key moves together; the rest of the page follows key by key.
+    // Apply the Balanced picture through the preset owner before restoring independent settings.
     if (spec.preset) {
       const previousQualityMode = s.video && s.video.qualityMode;
       const applied = applyQualityPreset(s, DEFAULT_QUALITY_PRESET);
@@ -857,8 +855,7 @@ export const settingsScreen = {
           }
         }
         for (const key of applied.changed) {
-          // Reset selects the shipped Auto policy below; do not transiently publish the preset's
-          // ordinary Manual mode while the same reset is still applying page defaults.
+          // The policy was restored with the default above.
           if (key === 'qualityMode') continue;
           this._set(ctx, 'video', key, s.video[key]);
           moved++;
@@ -950,117 +947,104 @@ export const settingsScreen = {
           }).catch(() => {});
         }
       }
-      // Auto is the shipped policy. Named picture choices are explicit manual overrides; the
-      // adaptive controller only changes internal render resolution and never simulation content.
+      rowSelect('Resolution', () => String(normalizeWorldResolution(vd.resolution)),
+        [['720', '720p'], ['1080', '1080p'], ['native', 'Native']],
+        value => this._set(ctx, 'video', 'resolution', normalizeWorldResolution(value === 'native' ? value : Number(value))));
       const matched = matchingQualityPreset(vd);
       const isModePreset = CANONICAL_QUALITY_PRESET_IDS.includes(matched);
-      const qualityMode = qualityModeForVideo(vd);
       build.choice('Quality mode',
-        [['auto', 'Automatic'], ['low', 'High performance'], ['medium', 'Balanced'], ['high', 'High quality']],
-        () => (qualityMode === 'auto' ? 'auto' : (isModePreset ? matched : '')),
-        (value) => {
-          if (value === 'auto') {
-            this._set(ctx, 'video', 'qualityMode', 'auto');
-            this._render(ctx);
-          } else this._applyPreset(ctx, value);
-        });
-      if (qualityMode === 'auto') {
-        // WEB-FIRST-RUN-1: Automatic is not a hidden runtime governor. The picture was chosen
-        // once at launch from the detected graphics card and never flips during play; this row
-        // names the choice so a player knows what they are looking at and can override it.
-        const chosen = QUALITY_PRESETS.find((preset) => preset.id === matched);
-        build.note(chosen
-          ? `Chosen at launch for this graphics card: ${chosen.label}. It never changes during play.`
-          : 'Modified — the video rows differ from every preset. Pick a quality mode to re-pin them.');
-        if (vd.renderGraph === true) {
-          build.note('Automatic uses adaptive bloom. Choose a manual quality mode to use render-graph ambient occlusion.');
-        }
-      } else if (isModePreset) {
-        const chosen = QUALITY_PRESETS.find((preset) => preset.id === matched);
-        if (chosen && Array.isArray(chosen.stays) && Array.isArray(chosen.substitutes)) {
-          build.note(settingsQualityKeepsNote(chosen.stays.join(', '), chosen.substitutes.join(', ')));
-        }
-      } else if (matched) {
-        build.note('Hardware preset in effect — pick a quality mode to return to the three pictures.');
-      } else {
-        build.note('Modified — the video rows differ from every preset. Pick a quality mode to re-pin them.');
-      }
-      // DEMO-SWARM-UX-2: the integrated-GPU fact lives here, once, in Settings — never as a toast
-      // over the first fight beat. It names the picture policy and the row that changes it.
-      if (ctx.state && ctx.state.render && ctx.state.render.gpu && ctx.state.render.gpu.tier === 'integrated') {
-        build.note('Integrated graphics: this machine runs best on the High performance picture. Change it with Quality mode.');
-      }
-      // The hardware bundles keep their own row: named pictures for a known machine class,
-      // applied by the same applyQualityPreset contract. To leave one, pick a quality mode.
-      rowSelect('Hardware preset',
-        () => (['phone', 'igpu60', 'integrated'].includes(vd.qualityPreset) ? vd.qualityPreset : 'none'),
-        [['none', 'None'], ['phone', 'Phone'], ['igpu60', 'iGPU 60'], ['integrated', 'Integrated GPU']],
-        (value) => { if (value !== 'none') this._applyPreset(ctx, value); });
-      rowToggle('Bloom', () => vd.bloom, (v) => this._set(ctx, 'video', 'bloom', v));
-      // Shadows are a sun-depth pass of nearby ships/rocks/stations so they darken each other.
-      // Empty space does not receive them. Off skips that extra pass — now the shipped default
-      // (the pooled contact shadow carries grounding); on is an opt-in at a denser map.
-      // Live-applied.
-      rowToggle('Sun shadows (ships/rocks/stations)', () => vd.shadows !== false, (v) => this._set(ctx, 'video', 'shadows', v));
-      rowToggle('Cinematic lighting', () => vd.nocturne !== false, (v) => this._set(ctx, 'video', 'nocturne', v));
-      rowToggle('Local light shadows', () => vd.nocturneShadows !== false, (v) => this._set(ctx, 'video', 'nocturneShadows', v));
-      rowToggle('Volumetric atmosphere', () => vd.nocturneAtmosphere !== false, (v) => this._set(ctx, 'video', 'nocturneAtmosphere', v));
-      rowSelect('Lighting quality', () => vd.nocturneQuality || 'auto',
-        [['auto', 'Automatic'], ['integrated', 'Performance'], ['balanced', 'Balanced'], ['high', 'High quality']],
-        (v) => this._set(ctx, 'video', 'nocturneQuality', v));
-      rowSlider('Bloom strength', () => {
-        let v = vd.bloomStrength != null ? vd.bloomStrength : DEFAULT_BLOOM_STRENGTH;
-        if (v > 1) v *= 0.5;
-        return Math.max(0, Math.min(1, v));
-      }, 0, 1, 0.02, pct, (v, persist) => this._set(ctx, 'video', 'bloomStrength', v, persist));
-      // HDR energy materials (spec §14.5): shader-driven thruster plume + Massline ribbon that write
-      // HDR radiance into the bloom target. On by default for the beautiful flight look.
-      if (vd.energyMaterials == null) vd.energyMaterials = true;
-      rowToggle('HDR energy materials', () => !!vd.energyMaterials, (v) => this._set(ctx, 'video', 'energyMaterials', v));
-      // Modern render graph (spec §14.6 / INTEGRATION_MAP §8.1): GTAO-lite contact depth + multiscale
-      // bloom + ACES/grade composite. Replaces the bloom path when on; falls back on low-end GPUs.
-      if (vd.renderGraph == null) vd.renderGraph = false;
-      rowToggle('Render graph (GTAO + bloom)', () => !!vd.renderGraph, (v) => this._set(ctx, 'video', 'renderGraph', v));
-      rowSlider('Render scale', () => vd.renderScale, 0.5, 2, 0.05, (x) => x.toFixed(2) + 'x', (v, persist) => this._set(ctx, 'video', 'renderScale', v, persist));
-      // No "Adaptive resolution" row: nothing changes resolution during play (owner rule 2026-11-29).
-      rowSlider('FOV', () => vd.fov, 35, 90, 1, (x) => Math.round(x) + '°', (v, persist) => this._set(ctx, 'video', 'fov', v, persist));
-      rowSelect('Particle quality', () => vd.particleQuality, [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], (v) => this._set(ctx, 'video', 'particleQuality', v));
-      rowToggle('Engine trails', () => vd.engineTrails !== false, (v) => this._set(ctx, 'video', 'engineTrails', v));
+        [['low', 'High performance'], ['medium', 'Balanced'], ['high', 'High quality']],
+        () => isModePreset ? matched : '',
+        value => this._applyPreset(ctx, value));
       rowToggle('VSync', () => vd.vsync, (v) => { this._set(ctx, 'video', 'vsync', v); publishFrameCap(ctx); });
-      // Frame cap 30 / 60 / 120 / off. The effective cap is the request clamped to the display
-      // refresh when VSync is on; off means the display refresh (VSync) or uncapped (VSync off).
       rowSelect('Frame cap', () => String(normalizeFrameCap(vd.frameCap)), [0, 30, 60, 120].map((cap) => [String(cap), frameCapLabel(cap)]),
         (value) => {
           vd.frameCap = normalizeFrameCap(value);
           this._set(ctx, 'video', 'frameCap', vd.frameCap);
           publishFrameCap(ctx);
         });
-      // Accessibility (V2 §9/§12): vestibular-sensitive players get hit feedback (numbers, audio,
-      // smoke) with the camera shake / FOV punch / hit-stop freeze suppressed. Live-applied: the
-      // feel module reads settings.video.motionReduce every trigger, so the preference takes effect now.
-      // PRO-15: this used to be a SECOND editor for accessibility.motionPreference, duplicating the
-      // Access row below. It is now a read-only mirror pointing at the home.
-      motionEffectsRow(build, s, false);
-      rowSlider('Screen Shake', () => vd.screenShake != null ? vd.screenShake : 100, 0, 100, 1, (x) => Math.round(x) + '%', (v, persist) => this._set(ctx, 'video', 'screenShake', v, persist));
-      // SWARM-02: the Swarm arcade layer's own volume. Reduced keeps the words (kills, chains,
-      // boss calls) and drops the motion and hit-stop; Off drops the layer. Reduced motion and
-      // reduced flash already read it down to Reduced for whoever set those.
-      rowSelect('Arcade effects (Swarm)', () => vd.arcadeEffects || 'full',
-        [['full', 'Full'], ['reduced', 'Reduced'], ['off', 'Off']],
-        (v) => this._set(ctx, 'video', 'arcadeEffects', v));
-      // FB-100 parity rows — keys that already drive the picture/mix but had no control, plus
-      // the HUD's own scale/opacity (consumed by #hud as --sf-hud-scale/--sf-hud-opacity,
-      // applied on the root so they compose with UI scale and survive Continue).
-      rowSlider('HUD scale', () => vd.hudScale == null ? 1 : vd.hudScale, 0.75, 1.5, 0.05, pct, (v, persist) => this._set(ctx, 'video', 'hudScale', v, persist));
-      rowSlider('HUD opacity', () => vd.hudOpacity == null ? 1 : vd.hudOpacity, 0.3, 1, 0.05, pct, (v, persist) => this._set(ctx, 'video', 'hudOpacity', v, persist));
-      build.note('Advanced video');
-      rowToggle('Tighter chase camera', () => vd.chaseClose === true, (v) => this._set(ctx, 'video', 'chaseClose', v));
-      rowToggle('Post-processing', () => vd.postFx !== false, (v) => this._set(ctx, 'video', 'postFx', v));
-      rowToggle('Sharpen', () => vd.sharpen === true, (v) => this._set(ctx, 'video', 'sharpen', v));
-      rowSelect('Bloom depth', () => String(vd.bloomLevels == null ? 2 : vd.bloomLevels), [['1', 'Tight'], ['2', 'Full']], (v) => this._set(ctx, 'video', 'bloomLevels', Number(v)));
-      rowSlider('Bloom threshold', () => vd.bloomThreshold == null ? 1 : vd.bloomThreshold, 0.2, 2, 0.05, (x) => x.toFixed(2), (v, persist) => this._set(ctx, 'video', 'bloomThreshold', v, persist));
-      rowSlider('Pixel ratio cap', () => vd.pixelRatioCap == null ? 2 : vd.pixelRatioCap, 0.5, 4, 0.25, (x) => x.toFixed(2) + 'x', (v, persist) => this._set(ctx, 'video', 'pixelRatioCap', v, persist));
-      uiScaleRow(build, s, false);
+      const advancedVideo = build.word(refs.videoAdvanced ? 'Hide advanced video' : 'Advanced video', () => {
+        refs.videoAdvanced = !refs.videoAdvanced;
+        this._render(ctx);
+        refs.pane.querySelector('[data-sf-video-advanced]')?.focus();
+      });
+      advancedVideo.dataset.sfVideoAdvanced = '1';
+      advancedVideo.setAttribute('aria-expanded', String(refs.videoAdvanced === true));
+      if (refs.videoAdvanced) {
+        if (isModePreset) {
+          const chosen = QUALITY_PRESETS.find((preset) => preset.id === matched);
+          if (chosen && Array.isArray(chosen.stays) && Array.isArray(chosen.substitutes)) {
+            build.note(settingsQualityKeepsNote(chosen.stays.join(', '), chosen.substitutes.join(', ')));
+          }
+        } else if (matched) {
+          build.note('Hardware preset in effect — pick a quality mode to return to the three pictures.');
+        } else {
+          build.note('Modified — the video rows differ from every preset. Pick a quality mode to re-pin them.');
+        }
+        // DEMO-SWARM-UX-2: the integrated-GPU fact lives here, once, in Settings — never as a toast
+        // over the first fight beat. It names the picture policy and the row that changes it.
+        if (ctx.state && ctx.state.render && ctx.state.render.gpu && ctx.state.render.gpu.tier === 'integrated') {
+          build.note('Integrated graphics: this machine runs best on the High performance picture. Change it with Quality mode.');
+        }
+        // The hardware bundles keep their own row: named pictures for a known machine class,
+        // applied by the same applyQualityPreset contract. To leave one, pick a quality mode.
+        rowSelect('Hardware preset',
+          () => (['phone', 'igpu60', 'integrated'].includes(vd.qualityPreset) ? vd.qualityPreset : 'none'),
+          [['none', 'None'], ['phone', 'Phone'], ['igpu60', 'iGPU 60'], ['integrated', 'Integrated GPU']],
+          (value) => { if (value !== 'none') this._applyPreset(ctx, value); });
+        rowToggle('Bloom', () => vd.bloom, (v) => this._set(ctx, 'video', 'bloom', v));
+        // Shadows are a sun-depth pass of nearby ships/rocks/stations so they darken each other.
+        // Empty space does not receive them. Off skips that extra pass — now the shipped default
+        // (the pooled contact shadow carries grounding); on is an opt-in at a denser map.
+        // Live-applied.
+        rowToggle('Sun shadows (ships/rocks/stations)', () => vd.shadows !== false, (v) => this._set(ctx, 'video', 'shadows', v));
+        rowToggle('Cinematic lighting', () => vd.nocturne !== false, (v) => this._set(ctx, 'video', 'nocturne', v));
+        rowToggle('Local light shadows', () => vd.nocturneShadows !== false, (v) => this._set(ctx, 'video', 'nocturneShadows', v));
+        rowToggle('Volumetric atmosphere', () => vd.nocturneAtmosphere !== false, (v) => this._set(ctx, 'video', 'nocturneAtmosphere', v));
+        rowSelect('Lighting quality', () => vd.nocturneQuality || 'auto',
+          [['auto', 'Automatic'], ['integrated', 'Performance'], ['balanced', 'Balanced'], ['high', 'High quality']],
+          (v) => this._set(ctx, 'video', 'nocturneQuality', v));
+        rowSlider('Bloom strength', () => {
+          let v = vd.bloomStrength != null ? vd.bloomStrength : DEFAULT_BLOOM_STRENGTH;
+          if (v > 1) v *= 0.5;
+          return Math.max(0, Math.min(1, v));
+        }, 0, 1, 0.02, pct, (v, persist) => this._set(ctx, 'video', 'bloomStrength', v, persist));
+        // HDR energy materials (spec §14.5): shader-driven thruster plume + Massline ribbon that write
+        // HDR radiance into the bloom target. On by default for the beautiful flight look.
+        if (vd.energyMaterials == null) vd.energyMaterials = true;
+        rowToggle('HDR energy materials', () => !!vd.energyMaterials, (v) => this._set(ctx, 'video', 'energyMaterials', v));
+        // Modern render graph (spec §14.6 / INTEGRATION_MAP §8.1): GTAO-lite contact depth + multiscale
+        // bloom + ACES/grade composite. Replaces the bloom path when on; falls back on low-end GPUs.
+        if (vd.renderGraph == null) vd.renderGraph = false;
+        rowToggle('Render graph (GTAO + bloom)', () => !!vd.renderGraph, (v) => this._set(ctx, 'video', 'renderGraph', v));
+        rowSlider('FOV', () => vd.fov, 35, 90, 1, (x) => Math.round(x) + '°', (v, persist) => this._set(ctx, 'video', 'fov', v, persist));
+        rowSelect('Particle quality', () => vd.particleQuality, [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], (v) => this._set(ctx, 'video', 'particleQuality', v));
+        rowToggle('Engine trails', () => vd.engineTrails !== false, (v) => this._set(ctx, 'video', 'engineTrails', v));
+        // Accessibility (V2 §9/§12): vestibular-sensitive players get hit feedback (numbers, audio,
+        // smoke) with the camera shake / FOV punch / hit-stop freeze suppressed. Live-applied: the
+        // feel module reads settings.video.motionReduce every trigger, so the preference takes effect now.
+        // PRO-15: this used to be a SECOND editor for accessibility.motionPreference, duplicating the
+        // Access row below. It is now a read-only mirror pointing at the home.
+        motionEffectsRow(build, s, false);
+        rowSlider('Screen Shake', () => vd.screenShake != null ? vd.screenShake : 100, 0, 100, 1, (x) => Math.round(x) + '%', (v, persist) => this._set(ctx, 'video', 'screenShake', v, persist));
+        // SWARM-02: the Swarm arcade layer's own volume. Reduced keeps the words (kills, chains,
+        // boss calls) and drops the motion and hit-stop; Off drops the layer. Reduced motion and
+        // reduced flash already read it down to Reduced for whoever set those.
+        rowSelect('Arcade effects (Swarm)', () => vd.arcadeEffects || 'full',
+          [['full', 'Full'], ['reduced', 'Reduced'], ['off', 'Off']],
+          (v) => this._set(ctx, 'video', 'arcadeEffects', v));
+        // FB-100 parity rows — keys that already drive the picture/mix but had no control, plus
+        // the HUD's own scale/opacity (consumed by #hud as --sf-hud-scale/--sf-hud-opacity,
+        // applied on the root so they compose with UI scale and survive Continue).
+        rowSlider('HUD scale', () => vd.hudScale == null ? 1 : vd.hudScale, 0.75, 1.5, 0.05, pct, (v, persist) => this._set(ctx, 'video', 'hudScale', v, persist));
+        rowSlider('HUD opacity', () => vd.hudOpacity == null ? 1 : vd.hudOpacity, 0.3, 1, 0.05, pct, (v, persist) => this._set(ctx, 'video', 'hudOpacity', v, persist));
+        rowToggle('Tighter chase camera', () => vd.chaseClose === true, (v) => this._set(ctx, 'video', 'chaseClose', v));
+        rowToggle('Post-processing', () => vd.postFx !== false, (v) => this._set(ctx, 'video', 'postFx', v));
+        rowToggle('Sharpen', () => vd.sharpen === true, (v) => this._set(ctx, 'video', 'sharpen', v));
+        rowSelect('Bloom depth', () => String(vd.bloomLevels == null ? 2 : vd.bloomLevels), [['1', 'Tight'], ['2', 'Full']], (v) => this._set(ctx, 'video', 'bloomLevels', Number(v)));
+        rowSlider('Bloom threshold', () => vd.bloomThreshold == null ? 1 : vd.bloomThreshold, 0.2, 2, 0.05, (x) => x.toFixed(2), (v, persist) => this._set(ctx, 'video', 'bloomThreshold', v, persist));
+        uiScaleRow(build, s, false);
+      }
     } else if (refs.active === 'Gameplay') {
       const g = s.gameplay;
       if (!s.controls) s.controls = { bindings: null, flightMode: 'assisted' };

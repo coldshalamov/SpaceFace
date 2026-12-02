@@ -54,16 +54,20 @@ test('Auto never sheds post or resolution however slow the presents are', () => 
   assert.equal(state.render.hitchReliefScale ?? 1, 1, 'no raster rung was taken');
 });
 
-test('named quality presets become explicit Manual overrides; legacy saves resolve their mode once', () => {
+test('fresh settings have a fixed Balanced preset and named pictures preserve resolution', () => {
   const state = createGameState(41);
   const video = state.settings.video;
   const before = { bloom: video.bloom, trails: video.engineTrails };
-  assert.equal(video.qualityMode, 'auto');
-  assert.equal(qualityModeForVideo(video), 'auto');
+  assert.equal(video.qualityMode, 'manual');
+  assert.equal(qualityModeForVideo(video), 'manual');
+  assert.equal(video.qualityPreset, 'medium');
+  assert.equal(video.resolution, 720);
+  assert.equal(video.frameCap, 60);
 
   const applied = applyQualityPreset(state.settings, 'high');
   assert.equal(video.qualityMode, 'manual');
-  assert.ok(applied.changed.includes('qualityMode'));
+  assert.ok(applied.changed.includes('qualityPreset'));
+  assert.equal(video.resolution, 720);
   assert.deepEqual({ bloom: video.bloom, trails: video.engineTrails }, before,
     'named preset keeps authored bloom and engine trails enabled');
   assert.equal(video.particleQuality, 'high', 'manual preset selects its authored particle-quality tier');
@@ -71,16 +75,18 @@ test('named quality presets become explicit Manual overrides; legacy saves resol
   assert.equal(qualityModeForVideo({ ...video, qualityMode: undefined, qualityPreset: 'high' }), 'manual',
     'legacy saves with a named non-default profile retain their manual choice');
   assert.equal(qualityModeForVideo({ ...createGameState(42).settings.video, qualityMode: undefined }), 'auto',
-    'an untouched legacy Balanced profile opts into Auto without rewriting its saved values');
+    'the legacy classifier still identifies a Balanced profile from before the policy key');
   assert.equal(qualityModeForVideo({ qualityPreset: 'medium', renderScale: 0.85, bloom: true }), 'manual',
     'a customized older profile remains Manual');
 });
 
-test('a 30 fps cap stored by the old automatic posture is cleared once; an explicit one is kept', async () => {
+test('a legacy automatic cap moves to 60 fps and an explicit 30 fps is kept', async () => {
   const { mergeProfileSettings } = await import('../src/core/graphicsProfileBootstrap.js');
   const base = { video: { frameCap: 0, qualityMode: 'auto', qualityPreset: 'medium' } };
   const old = mergeProfileSettings(base, { video: { frameCap: 30, qualityMode: 'auto', qualityPreset: 'low' } });
-  assert.equal(old.video.frameCap, 0, 'the old automatic 30 comes out as no explicit cap (Auto applies its own 30)');
+  assert.equal(old.video.frameCap, 60);
+  assert.equal(old.video.qualityMode, 'manual');
+  assert.equal(old.video.resolution, 720);
   assert.equal(old.video.autoFrameCapVersion, 1);
   old.video.frameCap = 30; // the player picks 30 afterwards and saves
   const again = mergeProfileSettings(base, JSON.parse(JSON.stringify({ video: old.video })));
@@ -89,6 +95,8 @@ test('a 30 fps cap stored by the old automatic posture is cleared once; an expli
   assert.equal(manual.video.frameCap, 30, 'a Manual High performance preset keeps its documented 30');
 });
 
-test('Settings offers no Adaptive resolution switch', () => {
-  assert.doesNotMatch(read('../src/ui/screens/settings.js'), /rowToggle\('Adaptive resolution'/);
+test('Settings exposes only the three fixed resolution choices', () => {
+  const source = read('../src/ui/screens/settings.js');
+  assert.match(source, /\[\['720', '720p'\], \['1080', '1080p'\], \['native', 'Native'\]\]/);
+  assert.doesNotMatch(source, /row(?:Toggle|Slider)\('(?:Adaptive resolution|Render scale|Pixel ratio cap)'/);
 });

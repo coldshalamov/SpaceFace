@@ -2,8 +2,8 @@
 // renderer/VFX systems. This boundary is deliberately read-only: boot must never rewrite the raw
 // localStorage profile merely because it consumed it.
 
-import { applyAutoQualityPreset, applyQualityPreset, qualityModeForVideo } from '../render/adaptiveQuality.js';
-import { isMobileRenderContext, isPhoneRenderContext } from '../render/renderCapabilityProfile.js';
+import { DEFAULT_VIDEO_FRAME_CAP, qualityModeForVideo } from '../render/adaptiveQuality.js';
+import { normalizeWorldResolution } from '../render/worldResolution.js';
 
 export const PROFILE_SETTINGS_KEY = 'sf.settings.profile.v1';
 export const MASSLINE_BINDING_PROFILE_SPACE = 'space-v1';
@@ -163,16 +163,17 @@ export function mergeProfileSettings(baseSettings, profileSettings) {
     merged.controls.bindings = clonePlain(incomingControls.bindings);
   }
 
-  migrateAutoFrameCap(profileSettings && profileSettings.video, merged.video);
-
-  // Older profiles predate qualityMode. Do not let the current default ('auto') mask the old
-  // video values before qualityModeForVideo can distinguish an untouched Balanced profile from a
-  // player's saved custom/preset choice. Explicit Auto/Manual always wins.
-  const incomingVideo = profileSettings && profileSettings.video;
-  if (isPlainObject(incomingVideo)
-    && !Object.prototype.hasOwnProperty.call(incomingVideo, 'qualityMode')
-    && isPlainObject(merged.video)) {
-    delete merged.video.qualityMode;
+  const incomingVideo = profileSettings?.video;
+  if (isPlainObject(merged.video)) {
+    migrateAutoFrameCap(incomingVideo, merged.video);
+    // A legacy Auto profile carries the effects it last used. Pin those effects. Its old
+    // default cap of 0 left cadence to the GPU policy; named caps and manual 0 are player choices.
+    if (isPlainObject(incomingVideo) && !Object.hasOwn(incomingVideo, 'resolution') && merged.video.frameCap === 0
+      && qualityModeForVideo({ ...incomingVideo, frameCap: undefined }) === 'auto') {
+      merged.video.frameCap = DEFAULT_VIDEO_FRAME_CAP;
+    }
+    merged.video.qualityMode = 'manual';
+    merged.video.resolution = normalizeWorldResolution(merged.video.resolution);
   }
 
   // Runtime backend selection is a build contract, not a player-profile choice. Preserve the
@@ -185,19 +186,9 @@ export function mergeProfileSettings(baseSettings, profileSettings) {
   return merged;
 }
 
-export function bootstrapProfileSettingsBeforeRegistry(state, storage = globalThis.localStorage, environment = globalThis) {
+export function bootstrapProfileSettingsBeforeRegistry(state, storage = globalThis.localStorage) {
   if (!state || !isPlainObject(state.settings)) return false;
   const stored = readProfileSettings(storage);
-  const storedVideo = isPlainObject(stored?.video);
-  if (!storedVideo) {
-    // A phone gets its own fixed picture once, before the renderer picks any boot resource
-    // (owner rule 2026-11-30: quality is chosen once, never switched at runtime). It is a
-    // manual choice so Auto's frame-time policy cannot drift it later; Settings → Video
-    // offers the other pictures. Other mobile contexts keep the Automatic high-performance
-    // posture they have always had.
-    if (isPhoneRenderContext(environment)) applyQualityPreset(state.settings, 'phone');
-    else if (isMobileRenderContext(environment)) applyAutoQualityPreset(state.settings, 'low');
-  }
   const profile = migrateOneSetOfKeysProfile(
     migrateDefaultShadowsProfile(migrateGameMotionDefault(migrateDefaultMutedAudioProfile(stored))),
   );
@@ -207,10 +198,8 @@ export function bootstrapProfileSettingsBeforeRegistry(state, storage = globalTh
 }
 
 /**
- * Persist the boot-chosen Phone picture once, through the ordinary settings event the save owner
- * listens to (it writes the profile). Only a fresh profile can reach this: if a stored video
- * section exists, the player (or an earlier boot) already made the choice. Returns true when the
- * event was emitted. Call after the registry has initialized its settings/save listeners.
+ * Persist a preconfigured Phone picture through the ordinary settings event. A stored
+ * video section already owns the player’s choice. Call after settings listeners exist.
  */
 export function publishChosenPhoneProfile(state, bus, storage = globalThis.localStorage) {
   if (state?.settings?.video?.qualityPreset !== 'phone') return false;

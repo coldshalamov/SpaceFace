@@ -1,6 +1,7 @@
 // 1 Hz flight recorder for agents. Source inspection cannot see a frozen canvas or a hitch.
 // window.__SF_WITNESS__ is the live surface; probes write a plain-language report from it.
 import { FRAME_DT_CLAMP_MS, hitchThresholdForBudget } from '../render/hitchClassifier.js';
+import { normalizeWorldResolution, worldPixelRatio } from '../render/worldResolution.js';
 
 export const RUNTIME_WITNESS_SCHEMA = 'spaceface.runtimeWitness.v1';
 export const RUNTIME_WITNESS_RING = 32;
@@ -168,6 +169,30 @@ function readContextLost(state) {
   return false;
 }
 
+function collectWorldRaster(state, canvas) {
+  const view = canvas?.ownerDocument?.defaultView;
+  if (!(view?.innerWidth > 0 && view.innerHeight > 0)) return null;
+  const resolution = normalizeWorldResolution(state?.settings?.video?.resolution);
+  const ratio = worldPixelRatio(view.innerWidth, view.innerHeight, view.devicePixelRatio, resolution);
+  const expectedWidth = Math.floor(view.innerWidth * ratio);
+  const expectedHeight = Math.floor(view.innerHeight * ratio);
+  let scene = null;
+  try { scene = state.render?.readWorldRaster?.() ?? null; } catch (_) { /* diagnostics unavailable */ }
+  const dimension = value => Number.isSafeInteger(value) && value > 0 ? value : null;
+  const bufferWidth = dimension(canvas.width);
+  const bufferHeight = dimension(canvas.height);
+  const sceneWidth = dimension(scene?.width);
+  const sceneHeight = dimension(scene?.height);
+  const bufferMatches = bufferWidth == null || bufferHeight == null ? null
+    : bufferWidth === expectedWidth && bufferHeight === expectedHeight;
+  const sceneMatches = sceneWidth == null || sceneHeight == null ? null
+    : sceneWidth === expectedWidth && sceneHeight === expectedHeight;
+  const matches = bufferMatches === false || sceneMatches === false ? false
+    : bufferMatches === true && sceneMatches === true ? true : null;
+  return { resolution, expectedWidth, expectedHeight, bufferWidth, bufferHeight, sceneWidth, sceneHeight,
+    path: scene?.path ?? null, matches };
+}
+
 function rankPhases(state) {
   const phases = state?.perfRuntime?.getReport?.()?.phases;
   if (!phases) return [];
@@ -211,6 +236,7 @@ function copySample(dst, src) {
   dst.contextLossCount = src.contextLossCount ?? null;
   dst.canvasId = src.canvasId ?? null;
   dst.canvasDetached = src.canvasDetached === true;
+  dst.worldRaster = src.worldRaster ? { ...src.worldRaster } : null;
   dst.lastFrameError = src.lastFrameError;
   dst.frameErrorCount = src.frameErrorCount;
   dst.callbackMs = src.callbackMs;
@@ -260,6 +286,7 @@ function emptySample() {
     contextLossCount: null,
     canvasId: null,
     canvasDetached: false,
+    worldRaster: null,
     lastFrameError: null,
     frameErrorCount: 0,
     callbackMs: 0,
@@ -379,6 +406,7 @@ export function collectRuntimeWitnessSample(state, extras = {}, wallMs = Date.no
   const canvas = renderer?.domElement;
   sample.canvasId = canvasWitnessId(canvas);
   sample.canvasDetached = canvas?.isConnected === false;
+  sample.worldRaster = collectWorldRaster(state, canvas);
   sample.lastFrameError = errorText(diagnostics.lastFrameError);
   sample.frameErrorCount = finite(diagnostics.frameErrorCount);
   sample.callbackMs = callbackMs;
@@ -476,6 +504,8 @@ export function classifyRuntimeWitness(samples, { canvasHashes = [] } = {}) {
   const canvasStuck = hashes.length >= 2 && new Set(hashes).size === 1;
   const hitchCount = tail.filter((row) => row.hitch === true).length;
   const picture = last.picture && typeof last.picture === 'object' ? last.picture : null;
+  const worldRaster = last.worldRaster ?? null;
+  const worldRasterMismatch = tail.findLast(row => row.worldRaster?.matches === false)?.worldRaster ?? null;
   const firstPresented = first.presented && typeof first.presented === 'object'
     ? first.presented : null;
   const lastPresented = last.presented && typeof last.presented === 'object'
@@ -516,6 +546,8 @@ export function classifyRuntimeWitness(samples, { canvasHashes = [] } = {}) {
     topPhase,
     topPhaseP95: last.topPhaseP95,
     speed: last.speed,
+    worldRaster,
+    worldRasterMismatch,
     contentNative: picture ? picture.contentNative !== false : null,
     contentScale: picture ? picture.contentScale ?? null : null,
     effectiveSceneScale: picture ? picture.effectiveSceneScale ?? null : null,
@@ -650,7 +682,26 @@ export function classifyRuntimeWitness(samples, { canvasHashes = [] } = {}) {
         facts,
       };
     }
-    if (picture && picture.contentNative === false) {
+    if (worldRasterMismatch) {
+      const { expectedWidth, expectedHeight, bufferWidth, bufferHeight, sceneWidth, sceneHeight } = worldRasterMismatch;
+      return {
+        ok: false,
+        kind: 'resolution-mismatch',
+        headline: `The selected world resolution is ${expectedWidth}×${expectedHeight}. The canvas measured ${rasterSize(bufferWidth, bufferHeight)} and the scene ${rasterSize(sceneWidth, sceneHeight)}.`,
+        next: 'Check the active post route and the drawing-buffer size.',
+        facts,
+      };
+    }
+    if (worldRaster && worldRaster.matches !== true) {
+      return {
+        ok: null,
+        kind: 'resolution-unobserved',
+        headline: 'The canvas or active scene size was unavailable in this presentation window.',
+        next: 'Sample after the selected presentation route completes a world frame.',
+        facts,
+      };
+    }
+    if (!worldRaster && picture?.contentNative === false) {
       return {
         ok: false,
         kind: 'soft-picture',
@@ -782,8 +833,20 @@ function formatPresentedHoldLine(presented) {
 }
 
 /** Picture contract: native buffer, post route, relief and the authored tiers, in one block. */
-function formatPictureLines(picture) {
-  if (!picture || typeof picture !== 'object') return [];
+function rasterSize(width, height) {
+  return width != null && height != null ? `${width}×${height}` : 'unobserved';
+}
+
+function formatPictureLines(picture, worldRaster) {
+  if (!worldRaster && (!picture || typeof picture !== 'object')) return [];
+  const lines = ['', '## Picture contract'];
+  if (worldRaster) {
+    const { resolution, expectedWidth, expectedHeight, bufferWidth, bufferHeight, sceneWidth, sceneHeight, matches } = worldRaster;
+    const label = resolution === 'native' ? 'Native' : `${resolution}p`;
+    const status = matches === true ? 'matched' : matches === false ? 'mismatch' : 'unobserved';
+    lines.push(`- selected ${label} (${rasterSize(expectedWidth, expectedHeight)}) | canvas ${rasterSize(bufferWidth, bufferHeight)} | scene ${rasterSize(sceneWidth, sceneHeight)} | ${status}`);
+  }
+  if (!picture || typeof picture !== 'object') return lines;
   const num = (value, digits = 2) => (Number.isFinite(Number(value))
     ? Number(value).toFixed(digits) : 'n/a');
   const buffer = picture.bufferWidth != null && picture.bufferHeight != null
@@ -799,9 +862,8 @@ function formatPictureLines(picture) {
     : `NOT 1:1 (scene ${num(picture.effectiveSceneScale)}, content ${num(picture.contentScale)}`
       + `, CAS ${picture.casSharpenActive === true ? 'sharpen' : 'off'})`;
   return [
-    '',
-    '## Picture contract',
-    `- native: ${picture.native === true ? 'yes' : picture.native === false ? 'NO' : 'n/a'}`
+    ...lines,
+    `- ${worldRaster ? 'native to display' : 'native'}: ${picture.native === true ? 'yes' : picture.native === false ? 'NO' : 'n/a'}`
       + ` (buffer ${buffer}, css ${css}, ratio ${num(picture.pixelRatio)})`,
     `- content: ${contentDetail}`,
     `- raster: renderScale ${num(picture.renderScale)} | dynRes ${num(picture.dynResScale)}`
@@ -892,7 +954,7 @@ export function formatRuntimeWitnessReport({
     formatGeometryPendingLine(samples),
     formatLiveCountsLine(samples),
     ...(formatPresentedHoldLine(last?.presented) ? [formatPresentedHoldLine(last?.presented)] : []),
-    ...formatPictureLines(last?.picture),
+    ...formatPictureLines(last?.picture, last?.worldRaster),
     ...formatLaneLines(last?.lane),
     '',
     '## Where the last frames went (ms)',

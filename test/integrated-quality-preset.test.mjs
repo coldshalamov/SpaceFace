@@ -33,9 +33,10 @@ test('default picture stays Medium — integrated is opt-in only', () => {
   assert.equal(state.settings.video.bloomStrength, 0.40);
   assert.equal(state.settings.video.postFx, true);
   assert.equal(state.settings.video.sharpen, false);
-  assert.equal(state.settings.video.frameCap, 0);
+  assert.equal(state.settings.video.frameCap, 60);
   assert.equal(state.settings.video.dynamicResolution, false);
-  assert.equal(state.settings.video.qualityMode, 'auto');
+  assert.equal(state.settings.video.qualityMode, 'manual');
+  assert.equal(state.settings.video.resolution, 720);
   assert.equal(state.settings.video.particleQuality, 'medium');
   assert.ok(QUALITY_PRESETS.some((p) => p.id === 'integrated'), 'Integrated GPU preset is listed');
   assert.notEqual(DEFAULT_QUALITY_PRESET, 'integrated');
@@ -87,7 +88,7 @@ test('leaving integrated restores a stock preset picture', () => {
   assert.equal(v.bloomLevels, 2);
   assert.equal(v.sharpen, false);
   assert.equal(v.postFx, true);
-  assert.equal(v.frameCap, 0);
+  assert.equal(v.frameCap, 60);
   assert.equal(v.dynamicResolution, false);
   assert.equal(v.qualityMode, 'manual');
   assert.equal(v.particleQuality, 'medium');
@@ -139,6 +140,8 @@ test('detectGpu integrated may suggest the preset without applying it', () => {
 test('Auto caps an integrated GPU at 30 Hz without touching the authored picture', () => {
   const gpu = { tier: 'integrated' };
   const auto = createGameState(SEED).settings.video;
+  auto.qualityMode = 'auto';
+  auto.frameCap = 0;
   assert.equal(auto.qualityPreset, 'medium');
   assert.equal(autoPresentationCapFor(gpu, auto), 30, 'Auto integrated presents at 30 Hz');
   assert.equal(auto.renderScale, 1, 'the cap never writes a visual setting');
@@ -153,6 +156,7 @@ test('Auto caps an integrated GPU at 30 Hz without touching the authored picture
 
 test('the automatic demo posture keeps Auto so the adaptive controller stays live', () => {
   const state = createGameState(SEED);
+  state.settings.video.frameCap = 0;
   const applied = applyAutoQualityPreset(state.settings, 'low');
   const video = state.settings.video;
   assert.equal(applied.qualityMode, 'auto');

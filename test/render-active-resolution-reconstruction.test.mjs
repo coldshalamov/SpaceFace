@@ -6,14 +6,20 @@ import { render as renderSystem } from '../src/render/renderer.js';
 import { getPostRenderTargetTelemetry } from '../src/render/postTelemetry.js';
 
 function harness() {
-  let target = null, ratio = 1, width = 640, height = 360;
+  let target = null, ratio = 1, width = 640, height = 360, logicalWidth = width, logicalHeight = height;
   const draws = [], compiled = new Map();
   const renderer = {
     capabilities: { isWebGL2: true, maxSamples: 0 },
     autoClear: true,
     getPixelRatio: () => ratio,
-    setPixelRatio(value) { ratio = value; },
-    setSize(w, h) { width = Math.floor(w * ratio); height = Math.floor(h * ratio); },
+    getSize(out) { return out.set(logicalWidth, logicalHeight); },
+    setDrawingBufferSize(w, h, value) {
+      logicalWidth = w;
+      logicalHeight = h;
+      ratio = value;
+      width = Math.floor(w * ratio);
+      height = Math.floor(h * ratio);
+    },
     getDrawingBufferSize(out) { return out.set(width, height); },
     getRenderTarget: () => target,
     setRenderTarget(value) { target = value; },

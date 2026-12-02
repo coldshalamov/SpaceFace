@@ -4148,6 +4148,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     contextLossResources,
     setSize,
     setContentScale,
+    readContentSize: () => ({ width: contentW, height: contentH }),
     setOptions,
     setPackedHdrMode,
     setContrastLutEnabled,

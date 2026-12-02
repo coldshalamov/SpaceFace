@@ -77,7 +77,9 @@ export function detectGpu(renderer) {
 // Automatic policy with Balanced effect choices; selecting a named preset switches to Manual.
 //
 // Presets deliberately do not disable authored world content (ships, trails, stations): they lower
-// resolution and particle density, not the number of things in the world.
+// optional effects and particle density. The player chooses world resolution separately.
+export const DEFAULT_VIDEO_FRAME_CAP = 60;
+
 export const ADAPTIVE_QUALITY_TIERS = Object.freeze({
   // High performance is now a cadence profile, not a picture cut: native raster, the authored
   // two-level bloom, medium particles, Nocturne/trails/energy materials/postFx, and no sun-shadow
@@ -109,9 +111,7 @@ export const ADAPTIVE_QUALITY_TIERS = Object.freeze({
     postFx: true,
     sharpen: false,
   }),
-  // The shipped picture, unchanged: full-resolution render, medium particles, no shadow map, no
-  // render graph. Every key matches the gameState video defaults so the chooser presses Balanced
-  // on a fresh install.
+  // Medium particles, no shadow map or render graph, and a 60 fps cap.
   medium: Object.freeze({
     id: 'medium',
     label: 'Balanced',
@@ -130,7 +130,7 @@ export const ADAPTIVE_QUALITY_TIERS = Object.freeze({
     renderGraph: false,
     engineTrails: true,
     particleQuality: 'medium',
-    frameCap: 0,
+    frameCap: DEFAULT_VIDEO_FRAME_CAP,
     dynamicResolution: false,
     postFx: true,
     sharpen: false,
@@ -250,7 +250,7 @@ export const QUALITY_PRESETS = Object.freeze([
     id: 'low',
     label: 'High performance',
     tier: 'low',
-    stays: Object.freeze(['native raster', 'bloom', 'engine trails', 'energy materials',
+    stays: Object.freeze(['bloom', 'engine trails', 'energy materials',
       'medium particles', 'Nocturne']),
     substitutes: Object.freeze([
       '30 fps cap',
@@ -264,7 +264,7 @@ export const QUALITY_PRESETS = Object.freeze([
     tier: 'medium',
     stays: Object.freeze(['bloom', 'engine trails', 'energy materials']),
     substitutes: Object.freeze([
-      'pixel ratio 2x',
+      '60 fps cap',
       'medium particles',
       'no sun-shadow map',
       'no render graph',
@@ -276,7 +276,6 @@ export const QUALITY_PRESETS = Object.freeze([
     tier: 'high',
     stays: Object.freeze(['sun shadows', 'render graph + contact AO', 'engine trails', 'energy materials']),
     substitutes: Object.freeze([
-      'pixel ratio 2x',
       'high particles',
     ]),
   }),
@@ -287,8 +286,6 @@ export const QUALITY_PRESETS = Object.freeze([
     frameCap: 60,
     stays: Object.freeze(['bloom', 'engine trails', 'energy materials']),
     substitutes: Object.freeze([
-      'render scale 0.75',
-      'pixel ratio 1x',
       'medium particles',
       'no sun-shadow map',
       'no render graph',
@@ -301,8 +298,6 @@ export const QUALITY_PRESETS = Object.freeze([
     tier: 'phone',
     stays: Object.freeze(['bloom', 'engine trails', 'energy materials']),
     substitutes: Object.freeze([
-      'render scale 0.7',
-      'pixel ratio 1x',
       'single bloom level',
       'reduced particles',
       'no sun-shadow map',
@@ -315,11 +310,9 @@ export const QUALITY_PRESETS = Object.freeze([
     tier: 'integrated',
     stays: Object.freeze(['bloom', 'engine trails', 'energy materials']),
     substitutes: Object.freeze([
-      'render scale 0.85 + sharpen',
-      'pixel ratio 1x',
+      'sharpen',
       'single bloom level',
       'post effects off',
-      'dynamic resolution on',
       'frame cap 30',
     ]),
   }),

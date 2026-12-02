@@ -464,10 +464,10 @@ import {
   isWebRuntimeHost,
   matchingQualityPreset,
   DEFAULT_QUALITY_PRESET,
-  dynResFloorForTier,
   qualityModeForVideo,
   softwareRendererEmergencyProfile,
 } from './adaptiveQuality.js';
+import { normalizeWorldResolution, worldPixelRatio } from './worldResolution.js';
 import { createGpuTimers } from './gpuTimers.js';
 import { ensurePerfRuntime } from '../core/perfRuntime.js';
 import { perfCountersRequested } from '../core/perfCounters.js';
@@ -9027,6 +9027,7 @@ export function prepareActiveShadowCamera(renderer, keyLight, receiverCount) {
 const projectFlightPlane = createFlightPlaneProjection();
 const _pt = new THREE.Vector3();
 const _drawSize = new THREE.Vector2();
+const _logicalDrawSize = new THREE.Vector2();
 const _openingRootWorldPosition = new THREE.Vector3();
 const _openingRootWorldScale = new THREE.Vector3();
 const _openingRootSphere = new THREE.Sphere();
@@ -10843,9 +10844,6 @@ export const render = {
     // measured on-screen gain at the chase camera was too small to override that ruling by default.
     const video = state.settings && state.settings.video;
     const shadowsOn = !(video && video.shadows === false);
-    // The tier now bounds the pixel ratio (applyRendererSize); re-apply before the bloom chain
-    // and LOD viewport below are sized from drawSize (the shared _drawSize vector).
-    if (gpu.tier === 'integrated' || gpu.tier === 'software') applyRendererSize(renderer, state);
     // Record the class now. The first resize used to look like the initial size and
     // skipped the hold, so the phone's first rotation redrew released ship buffers.
     this._drawBufferAspectClass = aspectClassFromSize(_drawSize);
@@ -12618,19 +12616,16 @@ export const render = {
           const sys = ctx.registry && ctx.registry.get('vfx');
           return sys && typeof sys.inspect === 'function' ? sys.inspect() : {};
         },
-        // Extra overlay lines: GPU tier + live dynamic-resolution scale + effective draw-buffer size,
-        // so the on-screen probe (?perf) shows WHY the frame rate is what it is (software vs hardware,
-        // how far dynamic resolution has had to back off).
+        // Report the selected resolution and actual drawing buffer on the ?perf overlay.
         extraLines: () => {
           const g = state.render.gpu;
-          const dyn = Number(state.render.dynResScale);
           const pr = this.renderer ? (this.renderer.getPixelRatio() || 1) : 1;
           const bw = this.renderer ? (this.renderer.domElement.width | 0) : 0;
           const bh = this.renderer ? (this.renderer.domElement.height | 0) : 0;
           const tier = g ? g.tier : '?';
-          const scaleTxt = Number.isFinite(dyn) ? dyn.toFixed(2) : '1.00';
+          const resolution = normalizeWorldResolution(state.settings?.video?.resolution);
           return 'gpu ' + tier + (g && g.software ? ' (SOFTWARE!)' : '') +
-            '  dynScale ' + scaleTxt + '  buf ' + bw + 'x' + bh + ' @' + pr.toFixed(2);
+            '  resolution ' + resolution + '  buf ' + bw + 'x' + bh + ' @' + pr.toFixed(2);
         },
         onSample: (info, dt, r) => state.render?.onDiagnosticsSample?.(info, dt, r),
       });
@@ -12639,14 +12634,7 @@ export const render = {
     }
     catch (err) { console.warn('[render] diagnostics unavailable:', err); this.diag = null; }
 
-    // --- Dynamic resolution (adaptiveQuality.js) -----------------------------------------------
-    // Profiling proved SpaceFace is GPU present-bound: the JS/sim side fits the frame budget, but a
-    // weak/integrated GPU can't shade the full-res HDR scene + bloom composite in time, and a browser
-    // that has fallen back to SOFTWARE rendering (hardware acceleration off/blocklisted) drops to a
-    // few fps regardless of content. The tier detected above (before the background was built) both
-    // warns the player and picks the floor for the dynamic-resolution controller below
-    // (renderFrame -> prepareFrame each frame), which trades internal resolution for a smooth
-    // framerate. It never mutates settings.video, so it fully recovers.
+    // Source diagnostics can explicitly request a sub-rect for fill-cost comparisons.
     state.render.dynResScale = 1;
     // Detection now runs before createSpaceBackground, so the background was already built at its
     // true tier and this call is a no-op safety net (applyGpuTier returns immediately when the tier
@@ -12657,9 +12645,7 @@ export const render = {
       const pr = renderer.getPixelRatio() || 1;
       console.log('[render] GPU: %s | tier: %s | pixelRatio: %s | buffer: %dx%d',
         gpu.renderer, gpu.tier, pr.toFixed(2), drawSize.x | 0, drawSize.y | 0);
-      // The two extensions the smooth-frame work leans on, stated once per boot on every backend:
-      // without parallel compile a first-use link blocks; without timer queries the GPU budget
-      // governor has no signal and the frame-time controller runs instead.
+      // Record parallel shader compile support and the availability of GPU timing.
       const parallelCompile = !!(renderer.extensions && renderer.extensions.has
         && renderer.extensions.has('KHR_parallel_shader_compile'));
       const timerCap = this._gpuTimers && this._gpuTimers.getCapability ? this._gpuTimers.getCapability() : null;
@@ -12667,18 +12653,6 @@ export const render = {
       console.log('[render] parallel shader compile: %s | GPU timer queries: %s',
         parallelCompile ? 'yes' : 'NO', timerCap && timerCap.available ? 'yes' : 'NO');
     } catch (_) { /* logging is best-effort */ }
-
-    // Owner rule 2026-11-29: nothing changes resolution, quality or the frame cap from frame time
-    // during play. The scene renders at the preset's scale for the whole session; the only
-    // automatic choice is the software-renderer emergency below, made once at boot. (The four
-    // runtime governors — frame-time resolution, GPU-budget resolution, smooth DRS and the 30/60
-    // presentation governor — were deleted; measured on the owner's iGPU at the 30 cap, 0.6 scale
-    // bought nothing because the frame is main-thread bound, and it blurred fights.)
-    const dynFloor = dynResFloorForTier(gpu.tier);
-    this._dynFloor = dynFloor;
-    // Route selection is unchanged by the governor removal: Auto and the software emergency stay on
-    // the bloom route (renderGraphDynResBlocked). Choosing one post route is doc 23 R19's job.
-    state.render.dynResAllowed = true;
 
     // Hardware acceleration OFF (CPU WebGL: SwiftShader/llvmpipe): no in-game setting makes that
     // fast — apply the software-only emergency profile and tell the player exactly how to fix it.
@@ -12689,11 +12663,6 @@ export const render = {
     if (softwareEmergency) {
       state.render.softwareRenderer = true;
       try { if (this.bloom) this.bloom.setOptions({ bloom: false }); } catch (_) {}
-      // Do not submit the very first flight frame at full hardware resolution and only react after
-      // it freezes. The software-only emergency profile begins at its established adaptive floor;
-      // hardware contexts remain full-resolution and never enter this branch.
-      state.render.dynResScale = softwareEmergency.dynFloor;
-      this._applySize();
       scheduleTimeout(() => {
         try {
           bus.emit('toast', { ...softwareEmergency.toast });
@@ -12770,6 +12739,14 @@ export const render = {
 
     state.render.scene = scene;
     state.render.renderer = renderer;
+    state.render.readWorldRaster = () => {
+      const path = this._lastWorldRasterPath;
+      if (!path || this.renderer !== renderer) return null;
+      const size = path === 'bloom' ? this.bloom?.readContentSize()
+        : path === 'renderGraph' ? this._renderGraph?.sceneTarget : renderer.domElement;
+      return size ? { path, width: size.width, height: size.height } : null;
+    };
+    this._lastWorldRasterPath = null;
     this._unbindAuthoredPartsRuntime = bindAuthoredPartsRuntime(renderer, scene, () => this.state);
     state.render.worldSubmittedFrames = 0;
     state.render.camera = cam.obj;
@@ -22254,10 +22231,7 @@ export const render = {
           }
         }
       }
-      // Auto can flip the graph-route gate just like dynamicResolution; re-derive buffer scale
-      // whenever either policy changes, not just the adaptive controller's enabled flag.
-      if (p.key === 'renderScale' || p.key === 'pixelRatioCap' || p.key === 'dynamicResolution'
-        || p.key === 'qualityMode' || p.key === 'renderGraph' || p.key == null) this.onResize();
+      if (p.key === 'resolution' || p.key === 'renderGraph' || p.key == null) this.onResize();
       // FOV: the feel system (feel.js) adds a transient punch on top of this base. We update the
       // camera's base fov here; feel.frame() re-derives its cached base from settings when no punch
       // is active, so the slider and the punch never fight.
@@ -28703,7 +28677,6 @@ export const render = {
       // the resolved sample count must participate or the cache would serve the stale routing.
       Number.isFinite(sceneSamples) ? (sceneSamples | 0) : 0,
       video.ao === false ? 0 : 1,
-      Math.min(1, finiteInRange(video.renderScale, 0.5, 2, 1)).toFixed(4),
     ].join('|');
   },
 
@@ -28798,7 +28771,7 @@ export const render = {
       const video = (this.state && this.state.settings && this.state.settings.video) || {};
       if (video.renderGraph === true) {
         graphOptions.ao = video.ao !== false;
-        graphOptions.renderScale = Math.min(1, finiteInRange(video.renderScale, 0.5, 2, 1));
+        graphOptions.renderScale = 1;
       }
       this._renderGraph.setOptions(graphOptions);
     }
@@ -28899,7 +28872,7 @@ export const render = {
       // so a slider/window change cannot churn an unused target set (the enable path calls onResize).
       if (vd.renderGraph === true) {
         graphOpts.ao = vd.ao !== false;
-        graphOpts.renderScale = Math.min(1, finiteInRange(vd.renderScale, 0.5, 2, 1));
+        graphOpts.renderScale = 1;
       }
       this._renderGraph.setOptions(graphOpts);
     }
@@ -36822,6 +36795,7 @@ export const render = {
       if (!commitContextRecoverySubmission(this, contextSubmission)) return false;
       this.bus.emit('toast', { text: 'Graphics recovered.', kind: 'good', ttl: 3 });
     } else {
+      this._lastWorldRasterPath = this._lastRenderPath;
       this.state.render.worldSubmittedFrames = (this.state.render.worldSubmittedFrames || 0) + 1;
       this.state.render.presentedContextGeneration = this._contextRecovery?.generation ?? 0;
     }
@@ -38541,7 +38515,8 @@ export const render = {
       sceneTargetHeight: pathDetails && Number.isFinite(pathDetails.sceneTargetHeight)
         ? pathDetails.sceneTargetHeight
         : (drawSize.y | 0),
-      configuredRenderScale: finiteInRange(this.state?.settings?.video?.renderScale, 0.5, 2, 1),
+      resolution: normalizeWorldResolution(this.state?.settings?.video?.resolution),
+      configuredRenderScale: this.state?.render?.renderScaleOverride ?? 1,
       effectiveSceneScale: pathDetails && Number.isFinite(pathDetails.effectiveSceneScale)
         ? pathDetails.effectiveSceneScale
         : 1,
@@ -38583,7 +38558,7 @@ export const render = {
       return POST_PROCESS_ROUTE.NATIVE;
     }
     const video = this.state?.settings?.video || {};
-    if (video.renderGraph === true && !renderGraphDynResBlocked(this.state)
+    if (video.renderGraph === true && !fixedRasterRequiresBloom(this.state)
         && this._ensureRenderGraph() && this._renderGraph) {
       return POST_PROCESS_ROUTE.GRAPH;
     }
@@ -38897,7 +38872,7 @@ export const render = {
   },
 
   // Re-apply the drawing-buffer size (renderer + bloom + render-graph + LOD viewport) from the current
-  // window size, the base video settings, AND the live dynamic-resolution scale (state.render.dynResScale).
+  // window size, the selected resolution and the explicit source diagnostic overrides.
   // Shared by onResize (window/setting change) and the dynamic-resolution controller (per-frame load).
   _applySize() {
     const cssAspect = (typeof window !== 'undefined' && (window.innerWidth || 0) >= (window.innerHeight || 0))
@@ -38969,20 +38944,19 @@ export const render = {
       if (needsRefill(resources)) noteOrientationDetachedHold(this.renderer, resources);
     }
     this._drawBufferAspectClass = nextAspect;
-    // Drawing buffer / RT pool sized at max (no dynResScale). Dyn scale is a content sub-rect.
+    // The scene uses the full selected raster in play. Diagnostic sub-rects reuse these targets.
     const dyn = finiteInRange(this.state?.render?.dynResScale, 0.2, 1, 1);
     if (this.bloom) {
       const disp = displayPixelFootprint();
       if (typeof this.bloom.setContentScale === 'function') this.bloom.setContentScale(dyn);
       // Size/scale transitions publish active content before the display gate is reconciled.
-      // setSize reserves the post pool before opening admission; later Auto bands reuse it.
       this.bloom.setSize(drawSize.x, drawSize.y, disp.x, disp.y);
     }
     if (this._renderGraph && this.state?.settings?.video?.renderGraph === true) {
       const video = this.state?.settings?.video || {};
       this._renderGraph.setOptions({
         ao: video.ao !== false,
-        renderScale: Math.min(1, finiteInRange(video.renderScale, 0.5, 2, 1)),
+        renderScale: 1,
       });
       this._renderGraph.setSize(drawSize.x, drawSize.y);
       this._nocturne?.attachGraph(this._renderGraph);
@@ -39035,8 +39009,7 @@ export const render = {
       enabled: true,
       ao: video.ao !== false,
       bloom: post.bloom !== false,
-      // Internal supersampling is capped independently of the direct canvas.
-      renderScale: Math.min(1, finiteInRange(video.renderScale, 0.5, 2, 1)),
+      renderScale: 1,
       bloomStrength: post.bloomStrength,
       bloomThreshold: post.bloomThreshold,
       exposure: post.exposure,
@@ -39071,9 +39044,6 @@ export const render = {
       this._renderGraphUnavailable = true;
       this.state.render.renderGraphUnavailable = true;
       this._renderGraphFallbackReason = 'render-graph-unavailable';
-      // The graph would have owned internal scale. Its bloom-wrapper fallback owns scale at the
-      // drawing buffer instead, so reconcile immediately rather than silently applying it zero times.
-      this._applySize();
       return false;
     }
   },
@@ -39339,17 +39309,11 @@ function afterBrowserPaint(callback, schedule = null) {
   });
 }
 
-// The render graph owns its internal renderScale and ignores state.render.dynResScale — so
-// any configuration where the adaptive-resolution controller can move the scale (the software
-// emergency floor, Auto quality, or an opt-in dynamicResolution on a dyn-res tier) stays on bloom,
-// whose content sub-rect honours every scale step. The predicate is shared by _selectPostRoute
-// and applyRendererSize so route selection and buffer sizing can never disagree.
-function renderGraphDynResBlocked(state) {
-  const render = state && state.render;
-  const video = (state && state.settings && state.settings.video) || {};
-  if (render && render.dynResAllowed !== true) return false;
-  if (render && render.gpu && render.gpu.software === true) return true;
-  return qualityModeForVideo(video) === 'auto' || video.dynamicResolution === true;
+function fixedRasterRequiresBloom(state) {
+  // Keep the CPU renderer on the simpler post route. The source fill-cost probe can also request
+  // bloom's diagnostic content sub-rect. Both routes use the same drawing buffer.
+  return state?.render?.gpu?.software === true
+    || (Number.isFinite(state?.render?.dynResScale) && state.render.dynResScale < 1);
 }
 
 function collectOrientationResizeResources(scene, camera, renderer, keyLight) {
@@ -39406,50 +39370,30 @@ function aspectClassFromSize(size) {
   return size.x >= size.y ? 'land' : 'port';
 }
 
-function rendererPixelRatio(state) {
-  const vd = (state.settings && state.settings.video) || {};
-  // Per-tier ceiling on the device pixel ratio. The renderScale 1.0 A/B that set the default
-  // quality ran at DPR 1; an integrated GPU on a 200 % display would otherwise shade ~4.7x the
-  // validated pixel count. Dyn-res used to also multiply here (and reallocate bloom targets);
-  // it now only shrinks the bloom content sub-rect via setContentScale — see _applySize.
-  const tier = state.render && state.render.gpu && state.render.gpu.tier;
-  // Director 2026-11-19 (owner: "the game looks blurry"): integrated Auto renders native up to
-  // 1.5. A 1x Auto ceiling on a 125 % panel draws 1536 px and lets the browser stretch it to
-  // 1920 — the soft picture the owner saw. Measured headed on the owner's Intel laptop (Swarm
-  // round 1, 30 Hz Auto cap, interleaved): native 1920x912 held 31.6 presents/s against 23-31
-  // at 1x — no measurable cost on this submission-bound frame. Keep HEAD's cap; do not re-add
-  // an Auto-only 1x ceiling (test/sharp-picture-native-dpr.test.mjs).
-  const tierCap = tier === 'software' ? 1 : tier === 'integrated' ? 1.5 : 4;
-  const cap = Math.min(finiteInRange(vd.pixelRatioCap, 0.25, 4, 2), tierCap);
-  // The default bloom route applies renderScale at the drawing buffer. The optional graph needs a
-  // native presentation buffer and owns its clamped internal scene scale, so applying the same
-  // setting here too would square every downscale (0.7 -> 0.49) and silently overcharge quality.
-  const graphOwnsScale = vd.renderGraph === true
-    && state.render?.renderGraphUnavailable !== true
-    && !renderGraphDynResBlocked(state);
-  const configuredScale = finiteInRange(vd.renderScale, 0.5, 2, 1);
-  // The preset's scale holds for the whole session (owner rule 2026-11-29: no runtime raster relief).
-  const scale = graphOwnsScale ? 1 : configuredScale;
-  // dynResScale is intentionally NOT applied to the drawing buffer. Reading it here keeps the
-  // single size entry-point aware of the live multiplier (tests/probes still see the field), but
-  // the pixel ratio stays at the max pool size so bloom/post targets are not reallocated on scale
-  // change. _applySize forwards the multiplier to bloom.setContentScale.
-  void finiteInRange(state.render && state.render.dynResScale, 0.2, 1, 1);
-  const base = Math.min(window.devicePixelRatio || 1, cap);
-  return Math.max(0.2, base * scale);
-}
-
 function applyRendererSize(renderer, state) {
-  renderer.setPixelRatio(rendererPixelRatio(state));
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  const width = Math.max(1, window.innerWidth);
+  const height = Math.max(1, window.innerHeight);
+  const override = state.render?.renderScaleOverride;
+  const pixelRatio = worldPixelRatio(width, height, window.devicePixelRatio, state.settings?.video?.resolution)
+    * (Number.isFinite(override) ? finiteInRange(override, 0.5, 2, 1) : 1);
+  const previous = renderer.getSize(_logicalDrawSize);
+  if (previous.x !== width || previous.y !== height || renderer.getPixelRatio() !== pixelRatio) {
+    // A single Three.js operation updates both dimensions and DPR. Reapplying unchanged canvas
+    // attributes clears the drawing buffer, so settings unrelated to size leave it alone.
+    renderer.setDrawingBufferSize(width, height, pixelRatio);
+  }
+  const style = renderer.domElement?.style;
+  if (style) {
+    const cssWidth = `${width}px`;
+    const cssHeight = `${height}px`;
+    if (style.width !== cssWidth) style.width = cssWidth;
+    if (style.height !== cssHeight) style.height = cssHeight;
+  }
   return renderer.getDrawingBufferSize(_drawSize);
 }
 
-// The display's native pixel footprint: CSS viewport × devicePixelRatio. This is the size the
-// browser upscales the drawing buffer to — the CAS gate (src/render/cas.js) compares the actual
-// active content against it, so a renderScale/dynRes/cap-reduced frame sharpens and a full-res
-// or supersampled one does not. Reuses _drawSize-style module state; _applySize can run per
-// frame under the dynamic-resolution controller, so this must not allocate.
+// The browser scales the world buffer to this native display footprint. Bloom uses it to decide
+// whether the compositor needs its sharpening pass.
 const _displayFootprint = { x: 0, y: 0 };
 function displayPixelFootprint() {
   _displayFootprint.x = 0;
