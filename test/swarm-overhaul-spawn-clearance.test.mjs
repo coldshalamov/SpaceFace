@@ -2,6 +2,33 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { materializeWaveBatch } from '../src/systems/waveMaterialization.js';
 import { swarmFortifyCorridorForGate } from '../src/data/swarmFortify.js';
+import { clearanceFootprint, findSwarmArrival } from '../src/systems/swarmSafety.js';
+
+test('a blocked seat search reuses its footprints and refreshes after a caller rejects a seat', () => {
+  let reads = 0;
+  let rockRadius = 1500;
+  const rock = { id: 9, type: 'asteroid', alive: true, pos: { x: 0, z: 0 },
+    get radius() { reads++; return rockRadius; } };
+  const state = { entities: new Map([[rock.id, rock]]) };
+  const proposed = { x: 300, z: 0 };
+  clearanceFootprint(rock); // Warm the same native body spec before counting reads.
+  reads = 0;
+  clearanceFootprint(rock);
+  const readsPerFootprint = reads;
+  reads = 0;
+  assert.equal(findSwarmArrival(state, proposed, 12), null);
+  assert.equal(reads, 2 * readsPerFootprint, 'one direct probe and one resolved footprint for all retries');
+
+  const entering = { id: 10, type: 'asteroid', alive: true, pos: { x: 0, z: 0 }, radius: 14 };
+  state.entities = new Map([[entering.id, entering]]);
+  let seatsTried = 0;
+  assert.equal(findSwarmArrival(state, proposed, 12, { require() {
+    seatsTried++;
+    entering.radius = 1500;
+    return false;
+  } }), null);
+  assert.equal(seatsTried, 1, 'the caller made every subsequent seat unsafe');
+});
 
 test('an entirely obstructed swarm gate defers rather than teleporting far beyond the fight', () => {
   const rock = { id: 9, type: 'asteroid', alive: true, radius: 1500, pos: { x: 0, z: 0 } };

@@ -21,7 +21,7 @@ const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 /** Closest approach of two discs over the next horizon seconds (XZ world units). */
 export function sweptDiscsOverlap(pos, radius, other, {
   horizon = SWARM_SPAWN_LOOKAHEAD_S, clearance = 8, velocity = null,
-} = {}) {
+} = {}, footprints = null) {
   if (!other || other.alive === false || other.collides === false || !other.pos) return false;
   const rx = finite(other.pos.x) - pos.x;
   const rz = finite(other.pos.z) - pos.z;
@@ -32,7 +32,11 @@ export function sweptDiscsOverlap(pos, radius, other, {
     ? Math.max(0, Math.min(Math.max(0, finite(horizon)), -(rx * vx + rz * vz) / speed2)) : 0;
   const dx = rx + vx * t;
   const dz = rz + vz * t;
-  const otherRadius = clearanceFootprint(other);
+  let otherRadius = footprints?.get(other);
+  if (otherRadius === undefined) {
+    otherRadius = clearanceFootprint(other);
+    footprints?.set(other, otherRadius);
+  }
   const reach = Math.max(0, finite(radius)) + otherRadius
     + Math.max(0, finite(clearance));
   return dx * dx + dz * dz < reach * reach;
@@ -49,13 +53,16 @@ export function sweptDiscsOverlap(pos, radius, other, {
 export function clearanceFootprint(other) {
   const nativeRadius = resolvePhysicsBodySpec(other)?.radius;
   const authoredRadius = finite(other && other.radius, 10);
-  const measured = [nativeRadius, authoredRadius]
-    .filter((r) => Number.isFinite(r) && r >= 0);
-  return measured.length ? Math.max(...measured) : 10;
+  if (Number.isFinite(nativeRadius) && nativeRadius >= 0) return Math.max(nativeRadius, authoredRadius);
+  return authoredRadius >= 0 ? authoredRadius : 10;
 }
 
 /** All live solid occupants, including the pilot and same-tick arrivals, are obstacles. */
 export function swarmPlacementIsClear(state, pos, radius, options = {}) {
+  return placementIsClear(state, pos, radius, options, null);
+}
+
+function placementIsClear(state, pos, radius, options, footprints) {
   if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)
     || !Number.isFinite(radius) || radius < 0) return false;
   const occupants = state?.entities && typeof state.entities.values === 'function'
@@ -81,12 +88,28 @@ export function swarmPlacementIsClear(state, pos, radius, options = {}) {
       if (Math.hypot(dx, dz) < radius + Math.max(0, finite(options.clearance, 8))) return false;
       continue;
     }
-    if (sweptDiscsOverlap(pos, radius, entity, options)) return false;
+    if (sweptDiscsOverlap(pos, radius, entity, options, footprints)) return false;
   }
   for (const entity of options.reserved || []) {
-    if (sweptDiscsOverlap(pos, radius, entity, options)) return false;
+    if (sweptDiscsOverlap(pos, radius, entity, options, footprints)) return false;
   }
   return true;
+}
+
+function makeSeatTest(state, radius, options, requireSeat = null) {
+  let checked = false;
+  let footprints = null;
+  return pos => {
+    // The usual clear first seat needs no cache. Blocked gates reuse footprints
+    // while probing alternatives against the same occupants.
+    if (checked) footprints ??= new Map();
+    checked = true;
+    if (!placementIsClear(state, pos, radius, options, footprints)) return false;
+    if (!requireSeat || requireSeat(pos)) return true;
+    // A caller's geometric predicate is the only outside work between probes.
+    footprints?.clear();
+    return false;
+  };
 }
 
 /**
@@ -124,9 +147,8 @@ export function findSwarmArrival(state, proposed, radius, options = {}) {
   // `require` — the caller's ONE extra geometric condition (the Brood debut's recipe check).
   // A candidate that clears occupancy but fails the recipe is skipped, exactly like a blocked
   // one: the search keeps walking bearings instead of widening the recipe's meaning.
-  const predicate = typeof options.require === 'function' ? options.require : null;
-  if (initial >= floor && swarmPlacementIsClear(state, proposed, radius, options)
-    && (!predicate || predicate(proposed))) {
+  const canSeat = makeSeatTest(state, radius, options, typeof options.require === 'function' ? options.require : null);
+  if (initial >= floor && canSeat(proposed)) {
     return { x: proposed.x, z: proposed.z };
   }
   // Preserve throw-shaped packs when only a neighbour blocks the proposed point.
@@ -139,8 +161,7 @@ export function findSwarmArrival(state, proposed, radius, options = {}) {
       const r = clusterRadius * Math.sqrt(sample / 63);
       const pos = { x: center.x + Math.cos(localAngle) * r, z: center.z + Math.sin(localAngle) * r };
       if (Math.hypot(pos.x - finite(anchor.x), pos.z - finite(anchor.z)) < floor) continue;
-      if (swarmPlacementIsClear(state, pos, radius, options)
-        && (!predicate || predicate(pos))) return pos;
+      if (canSeat(pos)) return pos;
     }
   }
   // Nine radii, nine bearings. Keep the arrival within +/-22.5 degrees of its tell.
@@ -150,8 +171,7 @@ export function findSwarmArrival(state, proposed, radius, options = {}) {
       const r = ring + radial * 24;
       const pos = { x: finite(anchor.x) + Math.cos(angle + turn) * r,
         z: finite(anchor.z) + Math.sin(angle + turn) * r };
-      if (swarmPlacementIsClear(state, pos, radius, options)
-        && (!predicate || predicate(pos))) return pos;
+      if (canSeat(pos)) return pos;
     }
   }
   return null;
@@ -183,12 +203,13 @@ export function findSpaceGateArrival(state, level, radius, options = {}) {
     const db = b.dir.x * bearing.x + b.dir.z * bearing.z;
     return da - db;
   });
+  const canSeat = makeSeatTest(state, radius, options);
   for (const gate of ordered) {
     for (const lateral of SPACE_GATE_SEATS) {
       const seat = spaceGateSeat(gate, radius, lateral);
       if (!seat) continue;
       if (pilot && Math.hypot(seat.x - pilot.x, seat.z - pilot.z) < SWARM_MIN_ARRIVAL_WU) continue;
-      if (swarmPlacementIsClear(state, seat, radius, options)) {
+      if (canSeat(seat)) {
         return { ...seat, gateId: gate.id, gateGroup: gate.gate };
       }
     }
@@ -220,10 +241,11 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   const pilotFloor = SWARM_MIN_ARRIVAL_WU + 1e-6;
   const r = Math.max(0, finite(radius));
   const clearOptions = { ...options, skipHallPieces: true };
+  const canSeat = makeSeatTest(state, r, clearOptions, predicate);
   // Round one comes in through the gatehouse beside the start pocket: seat it inside the bay,
   // behind the closed door, so the door opens on camera and the pack pours out.
   if (hall.gateDoor && state?.run?.wave === 1) {
-    const seat = findGatehouseBaySeat(state, hall, r, pilot, pilotFloor, clearOptions, predicate);
+    const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat);
     if (seat) return seat;
   }
   // A capital-class hull (a round-five boss) holds its broadside where it arrives, so it comes in
@@ -233,7 +255,7 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   // big door opens again for something much bigger.
   if (r >= FOUNDRY_CAPITAL_ARRIVAL_RADIUS && pilot && hall.gateDoor
     && Math.hypot(hall.gateDoor.pos.x - pilot.x, hall.gateDoor.pos.z - pilot.z) <= FOUNDRY_CAPITAL_GATE_REACH_WU) {
-    const seat = findGatehouseBaySeat(state, hall, r, pilot, pilotFloor, clearOptions, predicate);
+    const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat);
     if (seat) return seat;
   }
   const doors = r >= FOUNDRY_CAPITAL_ARRIVAL_RADIUS && pilot
@@ -257,15 +279,13 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
       if (!foundryHallContains(hall, pos.x, pos.z, r, 4) || foundryHallOnFreightStrip(hall, pos.z, r)
         || foundryHallOnPartition(hall, pos.x, pos.z, r + 4)) continue;
       if (pilot && Math.hypot(pos.x - pilot.x, pos.z - pilot.z) < pilotFloor + r) continue;
-      if (!swarmPlacementIsClear(state, pos, r, clearOptions)) continue;
-      if (predicate && !predicate(pos)) continue;
-      return pos;
+      if (canSeat(pos)) return pos;
     }
   }
   return null;
 }
 
-function findGatehouseBaySeat(state, hall, r, pilot, pilotFloor, clearOptions, predicate) {
+function findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat) {
   const door = hall.gateDoor;
   const g = FOUNDRY_GATEHOUSE;
   const inward = { x: -door.normal.x, z: -door.normal.z };
@@ -281,9 +301,7 @@ function findGatehouseBaySeat(state, hall, r, pilot, pilotFloor, clearOptions, p
     };
     if (!foundryGatehouseBay(hall, pos.x, pos.z, r)) continue;
     if (pilot && Math.hypot(pos.x - pilot.x, pos.z - pilot.z) < pilotFloor + r) continue;
-    if (!swarmPlacementIsClear(state, pos, r, clearOptions)) continue;
-    if (predicate && !predicate(pos)) continue;
-    return pos;
+    if (canSeat(pos)) return pos;
   }
   return null;
 }
@@ -301,7 +319,8 @@ export function findSwarmLocalSeat(state, proposed, radius, options = {}) {
   if (!proposed || !Number.isFinite(proposed.x) || !Number.isFinite(proposed.z)
     || !Number.isFinite(radius) || radius < 0) return null;
   const { reach = 160, ...clearance } = options;
-  if (swarmPlacementIsClear(state, proposed, radius, clearance)) {
+  const canSeat = makeSeatTest(state, radius, clearance);
+  if (canSeat(proposed)) {
     return { x: proposed.x, z: proposed.z };
   }
   const bound = Math.max(0, finite(reach));
@@ -309,7 +328,7 @@ export function findSwarmLocalSeat(state, proposed, radius, options = {}) {
     const a = sample * 2.399963229728653;
     const r = bound * Math.sqrt(sample / 63);
     const pos = { x: proposed.x + Math.cos(a) * r, z: proposed.z + Math.sin(a) * r };
-    if (swarmPlacementIsClear(state, pos, radius, clearance)) return pos;
+    if (canSeat(pos)) return pos;
   }
   return null;
 }
