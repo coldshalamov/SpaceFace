@@ -3,6 +3,7 @@
 
 import { createAuthoritativeRuntime } from '../../runtime/createAuthoritativeRuntime.js';
 import { runNewGameSimBoot } from '../../core/newGameBoot.js';
+import { flightKeyDownDescriptor } from '../../systems/input.js';
 import { applySandboxSetup } from '../../ui/sandbox/sandboxSetup.js';
 import { createBotWorldSnapshot, createPilotBot } from './pilotBot.js';
 
@@ -80,16 +81,22 @@ export class BotInputBridge {
     this.keysDown = new Set();
     this.mouseDown = false;
     this.oneShots = new Map();
-    this.timeStamp = 0;
+    this.frame = 0;
   }
 
   _send(d) {
-    this.timeStamp += 16.6667;
-    this.inputSystem.ingestLaneDomEvent({
-      timeStamp: this.timeStamp,
+    // Several device events can arrive before one simulated input sample. They
+    // share that frame's clock, so pointer/movement traffic cannot age a Line tap.
+    const event = {
+      timeStamp: this.frame * BOT_FRAME_DT * 1000,
       capturedAt: null,
       ...d,
-    });
+    };
+    const state = this.rt.state || this.inputSystem.state;
+    // Use the browser's Line descriptor so a press keeps the last visible mark
+    // or attachment identity, rather than taking whatever the next tick picks.
+    this.inputSystem.ingestLaneDomEvent(event.type === 'keydown' && event.code === 'KeyF' && state
+      ? flightKeyDownDescriptor(state, event) : event);
   }
 
   _edgeQueueNearlyFull() {
@@ -137,8 +144,7 @@ export class BotInputBridge {
       this._send({ type: 'pointermove', clientX: 640, clientY: 360, movementX: 0, movementY: 0 });
     }
     const fire = intent?.fire === true;
-    if (fire !== this.mouseDown) {
-      if (fire && this._edgeQueueNearlyFull()) return;
+    if (fire !== this.mouseDown && (!fire || !this._edgeQueueNearlyFull())) {
       this.mouseDown = fire;
       this._send({
         type: fire ? 'mousedown' : 'mouseup',
@@ -148,6 +154,7 @@ export class BotInputBridge {
         offCanvas: false,
       });
     }
+    this.frame++;
   }
 
   drainActionReceipts() {

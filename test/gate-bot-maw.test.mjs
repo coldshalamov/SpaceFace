@@ -1,8 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
+import { input } from '../src/systems/input.js';
+import { BOT_FRAME_DT, BotInputBridge } from '../src/testing/bots/harness.js';
 import { createPilotBot } from '../src/testing/bots/pilotBot.js';
 
-function snapshotFor({ attached = false, mouth = null, throwWindowOpen = false } = {}) {
+function snapshotFor({ attached = false, mouth = null, throwWindowOpen = false, lineMark = null } = {}) {
   const dart = { id: 44, type: 'ship', pos: { x: 120, z: 0 }, vel: { x: 0, z: 0 }, heading: 0, radius: 10, hull: 34, hullMax: 34, team: 1, alive: true, detonator: true, label: 'Detonator Dart' };
   const boss = { id: 77, type: 'ship', pos: { x: 330, z: 0 }, vel: { x: 0, z: 0 }, heading: 0, radius: 28, hull: 680, hullMax: 680, team: 1, alive: true, label: "Dreadnought 'Iron Maw'" };
   return {
@@ -19,6 +24,7 @@ function snapshotFor({ attached = false, mouth = null, throwWindowOpen = false }
       targetId: null,
       tetherActive: attached,
       tetherTargetId: attached ? 44 : null,
+      lineMark,
       throwWindowOpen,
       throwAimTargetId: null,
       mawMouth: mouth,
@@ -30,10 +36,15 @@ function snapshotFor({ attached = false, mouth = null, throwWindowOpen = false }
 
 test('the pilot pre-latches a Detonator and throws it into the open Maw mouth', () => {
   const bot = createPilotBot({ persona: 'gunner:ordinary', seed: 73311 });
-  const first = bot.decide(snapshotFor());
-  assert.equal(first.verbPress, 'KeyF');
-  assert.equal(first.verb, 'latch');
+  const first = bot.decide(snapshotFor({ lineMark: { targetId: 22, status: 'ready' } }));
+  assert.equal(first.verbPress, undefined, 'an asteroid mark cannot authorize a Detonator latch');
+  assert.equal(first.verb, 'aim-latch');
   assert.deepEqual(first.aim, { x: 120, z: 0 });
+  const unavailable = bot.decide(snapshotFor({ lineMark: { targetId: 44, status: 'protected' } }));
+  assert.equal(unavailable.verbPress, undefined, 'the Detonator itself must be ready');
+  const ready = bot.decide(snapshotFor({ lineMark: { targetId: 44, status: 'ready' } }));
+  assert.equal(ready.verbPress, 'KeyF');
+  assert.equal(ready.verb, 'latch');
 
   const held = bot.decide(snapshotFor({ attached: true }));
   assert.equal(held.verbPress, undefined);
@@ -50,10 +61,68 @@ test('the pilot pre-latches a Detonator and throws it into the open Maw mouth', 
   assert.equal(throwing.verb, 'throw');
   assert.deepEqual(throwing.aim, { x: 369, z: 0 });
 
-  const releasing = bot.decide(snapshotFor({ attached: true, mouth, throwWindowOpen: true }));
+  const movedMouth = { ...mouth, z: 4 };
+  const releasing = bot.decide(snapshotFor({ attached: true, mouth: movedMouth, throwWindowOpen: true }));
   assert.equal(releasing.verbPress, undefined);
   assert.equal(releasing.keys.has('KeyF'), false);
   assert.equal(releasing.verb, 'throw-release-wait');
+  assert.deepEqual(releasing.aim, { x: 369, z: 4 }, 'keep following the mouth through F release');
+  const blink = bot.decide(snapshotFor({ attached: true }));
+  assert.deepEqual(blink.aim, { x: 369, z: 0 }, 'a closing cue still must not snap aim back to the payload');
+});
+
+function makeLineBridge(t) {
+  const saved = { ...MASSLINE2_FLAGS };
+  Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
+  const state = createGameState(73311);
+  state.mode = 'flight';
+  state.playerId = 1;
+  state.entities.set(1, { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0 });
+  state.entities.set(44, { id: 44, type: 'asteroid', alive: true, pos: { x: 120, z: 0 },
+    vel: { x: 0, z: 0 }, data: { isChunk: true } });
+  state.entities.set(22, { id: 22, type: 'asteroid', alive: true, pos: { x: 100, z: 40 }, vel: { x: 0, z: 0 } });
+  const host = Object.create(input);
+  host.init({ state, bus: createBus(), helpers: {} });
+  const bridge = new BotInputBridge({ state, getSystem: () => host });
+  t.after(() => { bridge.releaseAll(); host.destroy(); Object.assign(MASSLINE2_FLAGS, saved); });
+  const frame = (keys, aim = { x: 369, z: 0 }, fire = false) => {
+    bridge.apply({ keys: new Set(keys), aim, fire });
+    state.tick++;
+    state.simTime += BOT_FRAME_DT;
+    host.update(BOT_FRAME_DT, state);
+    bridge.drainActionReceipts();
+    return state.input.actions;
+  };
+  return { state, host, bridge, frame };
+}
+
+test('the bridge sends the browser Line descriptor with the displayed target at press', (t) => {
+  const { state, host, bridge } = makeLineBridge(t);
+  state.masslineAcquisition = {
+    id: 'displayed', selected: { targetId: 44, occupantGeneration: 3, status: 'ready' },
+  };
+  bridge.pressOneShot('KeyF');
+  state.masslineAcquisition = { id: 'later', selected: { targetId: 22, status: 'ready' } };
+  const edge = host._keyEdgeQueue[0];
+  assert.equal(edge.tetherPreview.id, 'displayed');
+  assert.equal(edge.tetherPreview.selected.targetId, 44);
+  assert.equal(edge.tetherPreview.selected.occupantGeneration, 3);
+});
+
+test('a same-frame hold-to-tap transition throws on a two-frame release despite busy pointer input', (t) => {
+  const { state, bridge, frame } = makeLineBridge(t);
+  state.player.tether = { active: true, targetId: 44, attachmentId: 8 };
+  for (let i = 0; i < 20; i++) frame(['KeyF', 'KeyW']);
+  assert.equal(state.input.actions.massline.reelIn, 1, 'the prior legitimate hold reels in');
+  bridge.pressOneShot('KeyF');
+  assert.notEqual(frame(['KeyD', 'KeyS', 'ShiftLeft'], { x: 369, z: 1 }, true).throwTap, true,
+    'the long hold release is not itself a throw');
+  assert.notEqual(frame(['KeyA', 'KeyX', 'KeyW'], { x: 369, z: 2 }).throwTap, true,
+    'the new F press does not throw yet');
+  assert.equal(frame(['KeyS', 'ShiftLeft'], { x: 369, z: 3 }, true).throwTap, true,
+    'the short release throws even after many device descriptors');
+  assert.deepEqual(state.input.aimWorld, { x: 369, z: 3 });
+  assert.equal(state.input.actions.tetherCut, false, 'a physical throw is distinct from a cut');
 });
 
 test('the pilot keeps a Maw dart for the mouth instead of spending it closed', () => {

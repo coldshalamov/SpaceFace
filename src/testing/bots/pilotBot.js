@@ -94,6 +94,7 @@ export function createBotWorldSnapshot(state) {
     if (ROCK_TYPES.has(body.type) || body.type === 'asteroid') rocks.push(body);
   }
   const mawMouth = readIronMawMouth(state, {});
+  const lineMark = state?.masslineAcquisition?.selected;
   let mawMouthView = null;
   if (mawMouth) {
     const exposure = IRON_MAW.score.beats.find((beat) => beat.id === mawMouth.fight?.recovery?.beatId)?.expose;
@@ -128,6 +129,7 @@ export function createBotWorldSnapshot(state) {
       targetId: state?.player?.targetId ?? null,
       tetherActive: !!(state?.player?.tether?.active || state?.player?.remoteMassline?.active),
       tetherTargetId: (state?.player?.tether?.active ? state.player.tether : state?.player?.remoteMassline?.active ? state.player.remoteMassline : null)?.targetId ?? null,
+      lineMark: lineMark ? { targetId: lineMark.targetId, status: lineMark.status } : null,
       throwWindowOpen: state?.massline2?.throw?.solution?.windowOpen === true,
       throwAimTargetId: state?.massline2?.throw?.aimTargetId ?? null,
       mawMouth: mawMouthView,
@@ -261,6 +263,7 @@ export class PilotBot {
     this.ropePhaseTick = -1;
     this.ropeWindUntilTick = -1;
     this.ropeManualThrowTick = -1;
+    this.ropeThrowAim = null;
     this.trainingRopePhase = 'idle';
     this.trainingRopeTick = -1;
     this.trainingRopeReadyTick = 0;
@@ -463,9 +466,13 @@ export class PilotBot {
 
     if (attached) {
       const payload = visibleBody(snapshot, snapshot.hud.tetherTargetId);
+      const mouth = snapshot.hud.mawMouth;
+      const feedingMaw = capitalTarget && payload?.detonator === true;
       if (this.ropePhase === 'throwing') {
         if (snapshot.tick - this.ropePhaseTick < 24) {
-          const aim = payload?.pos ? { x: payload.pos.x, z: payload.pos.z } : null;
+          // A short Line throw commits on F-up. Keep the chosen aim through the
+          // tap; following the payload here would replace the mouth on release.
+          const aim = feedingMaw && mouth ? { x: mouth.x, z: mouth.z } : this.ropeThrowAim;
           return {
             hold: false,
             aim,
@@ -475,6 +482,7 @@ export class PilotBot {
         }
         this.ropePhase = 'idle';
         this.ropePayloadId = null;
+        this.ropeThrowAim = null;
         this.nextRopeTick = snapshot.tick + 45;
       }
       if (this.ropePhase !== 'winding' && this.ropePhase !== 'ready') {
@@ -485,8 +493,6 @@ export class PilotBot {
         this.ropeManualThrowTick = snapshot.tick + (capitalTarget ? 270 : 170);
       }
       const payloadName = payload ? entityName(payload) : 'the line payload';
-      const mouth = snapshot.hud.mawMouth;
-      const feedingMaw = capitalTarget && payload?.detonator === true;
       const payloadDistance = payload?.pos ? dist(payload.pos, player.pos) : Infinity;
       const holdForSwing = !feedingMaw || payloadDistance > 100;
       const aim = feedingMaw && mouth
@@ -516,6 +522,7 @@ export class PilotBot {
       if (windowOpen || manualFallback) {
         this.ropePhase = 'throwing';
         this.ropePhaseTick = snapshot.tick;
+        this.ropeThrowAim = aim;
         return {
           code: 'KeyF',
           verb: 'throw',
@@ -540,6 +547,7 @@ export class PilotBot {
     if (this.ropePhase === 'throwing') {
       this.ropePhase = 'idle';
       this.ropePayloadId = null;
+      this.ropeThrowAim = null;
       this.nextRopeTick = snapshot.tick + 45;
       return null;
     }
@@ -554,8 +562,15 @@ export class PilotBot {
     if (snapshot.tick < this.nextRopeTick) return null;
     if (!capitalTarget && p.ropeUse < this.rng()) return null;
 
-    const ammo = capitalTarget ? liveDetonator(snapshot, player) : throwableRock(snapshot, player);
+    const mark = snapshot.hud.lineMark;
+    const marked = capitalTarget && mark?.status === 'ready' ? visibleBody(snapshot, mark.targetId) : null;
+    const ammo = capitalTarget ? (marked?.detonator ? marked : liveDetonator(snapshot, player))
+      : throwableRock(snapshot, player);
     if (!ammo) return null;
+    const aim = { x: ammo.pos.x, z: ammo.pos.z };
+    if (capitalTarget && marked?.id !== ammo.id) {
+      return { aim, verb: 'aim-latch', line: `aiming the Line at ${entityName(ammo)}` };
+    }
     this.ropePhase = 'latching';
     this.ropePayloadId = ammo.id;
     this.ropePhaseTick = snapshot.tick;
@@ -563,7 +578,7 @@ export class PilotBot {
     return {
       code: 'KeyF',
       verb: 'latch',
-      aim: { x: ammo.pos.x, z: ammo.pos.z },
+      aim,
       line: `latching ${entityName(ammo)} to throw at ${entityName(target)}`,
     };
   }
