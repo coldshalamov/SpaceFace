@@ -249,3 +249,23 @@ Place name: `the Practice Yard`. Records board: `Longest throw · {m} m`, `Longe
 
 ## CX-176: cargo mass
 Class-flip card (once): `Loaded. You're the heavy one now.`
+
+## Formatting rules (every number a player reads)
+| Quantity | Format | Examples |
+|---|---|---|
+| Distance (HUD, minimap, objective) | `m` below 1,000, then `km` with one decimal | `457 m`, `4.0 km` |
+| Speed | the speed dial shows the number only; the unit below it is `M/S` | `49` / `M/S` |
+| Money | thousands separators, then ` cr` | `5,000 cr`, `120 cr` |
+| Scrap | the number with its icon, no unit word | `⊙ 240` |
+| Mass | ` t` | `220 t`, `6 t` |
+| Percentages | no space | `86%` |
+| Time (ETA, timers) | `s` below 60, then `m:ss` | `28s`, `1:30` |
+| In-game days | `Day {n}` | `Day 3` |
+| Counts in lists | `×{n}` | `×4` |
+| Multipliers | `×1.5`, `×2` | `×2 · Scrap · 18` (the existing chain readout) |
+| Separators | ` · ` (a middle dot with spaces) between facts | `ACT I · FIRST SHIFT`, `Wasp · 262 m` |
+| Ranges | an en dash, no spaces | `300–600` |
+| Figures | tabular digits everywhere numbers change (CX-055) | — |
+
+Never: exclamation marks, all-caps sentences (one- or two-word labels like `HULL` may stay caps), mixed units in one
+place, or raw world units (WU) on screen. Convert WU to metres with the existing conversion; do not invent a scale.

@@ -34,3 +34,9 @@ the minimap, the local chart and the galaxy chart
 ## Targets
 A glyph audit test: each map element type maps to exactly one entry in this table. The bench chart shots pass. No
 ring or circle outline drawn around any glyph.
+
+## Ranges and zoom (decided)
+- **Minimap range:** 350 m in combat (hostiles within 600 m), 700 m in flight, 3.0 km on lanes. Changes ease over
+  0.8 s; never more than one change in 3 s.
+- **Local chart:** zoom levels 2 km, 8 km and 30 km.
+- **Galaxy chart:** the six regions (CX-101) with lanes.
