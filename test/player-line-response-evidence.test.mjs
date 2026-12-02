@@ -7,11 +7,17 @@ function makeFlight() {
   let keydown;
   let timeout;
   let line = null;
+  let readyMark = true;
   let originalCalls = 0;
   const elements = new Map();
   const player = { id: 1, alive: true, occupantGeneration: 7 };
   const world = { currentSectorId: 'arena', enterSerial: 3, frameOrigin: { x: 200, z: -300 } };
-  const render = { firstPlayableFrameAt: 10, admissionRunGeneration: 4, worldSubmittedFrames: 20, camera: {} };
+  const render = { firstPlayableFrameAt: 10, admissionRunGeneration: 4, worldSubmittedFrames: 20, camera: {},
+    getSubmittedLineMark() {
+      return readyMark ? { submittedPicture: true, displayed: true, sourceId: 1, sourceGeneration: 7,
+        selected: { status: 'ready', targetId: 22, occupantGeneration: 3 } } : null;
+    },
+  };
   const state = { mode: 'flight', timeScale: 1, playerId: 1, player: {}, world, render,
     run: { retireToken: 10 }, entities: new Map([[player.id, player]]) };
   const frame = { sequence: 1 };
@@ -54,7 +60,8 @@ function makeFlight() {
       now = at;
       keydown?.({ isTrusted: true, code: 'Space', ctrlKey: true, timeStamp: at, ...event });
     },
-    attach() { line = { id: 41, source: player.id, sourceLife: 7, target: 22, targetLife: 3 }; mesh.visible = true; },
+    mark(ready) { readyMark = ready; },
+    attach(life = 3) { line = { id: 41, source: player.id, sourceLife: 7, target: 22, targetLife: life }; mesh.visible = true; },
     draw(camera = render.camera) { mesh.onAfterRender(renderOwner.renderer, renderOwner.scene, camera, geometry, material); },
     submit(at) {
       now = at;
@@ -130,6 +137,36 @@ test('only the on-screen, accepted player Line mesh follows the trusted latch ed
   assert.deepEqual(result.screenPoint, { x: 204, y: 190 });
   assert.equal(f.originalCalls(), 6);
   f.assertCleaned();
+});
+
+test('public F samples only the ready mark on that keydown and the matching rendered target life', async () => {
+  const f = makeFlight();
+  f.mark(false);
+  assert.equal(f.capture({ mode: 'ready' }), false);
+  assert.deepEqual(f.capture(), { status: 'unavailable', reason: 'no-displayed-latch-target' });
+  f.mark(true);
+  assert.equal(f.capture({ mode: 'ready' }), true);
+  f.capture();
+  f.press({ code: 'KeyF', ctrlKey: false });
+  f.mark(false); // The draw can retire the preview once the cable exists.
+  f.attach(4);
+  f.draw();
+  f.submit(107);
+  f.assertActive();
+  f.frame.sequence++;
+  f.attach(3);
+  f.draw();
+  f.submit(108);
+  assert.equal((await f.capture({ mode: 'read' })).inputToWorldSubmitMs, 2);
+  f.assertCleaned();
+
+  const lost = makeFlight();
+  lost.capture();
+  lost.mark(false);
+  lost.press({ code: 'KeyF', ctrlKey: false });
+  assert.deepEqual(await lost.capture({ mode: 'read' }),
+    { status: 'unavailable', reason: 'no-displayed-latch-target-at-input' });
+  lost.assertCleaned();
 });
 
 test('does not attribute a Line created before the sampled edge to that edge', async () => {

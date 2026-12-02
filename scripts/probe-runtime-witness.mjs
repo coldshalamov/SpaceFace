@@ -22,6 +22,7 @@ import { classifyRuntimeWitness, formatHitchAttributionDetailLines, formatRuntim
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { observePlayerLineResponse } from './lib/playerLineResponseEvidence.mjs';
 import { consumePageConditionValue, installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
+import { pressTitleAction } from './lib/titleRoute.mjs';
 import { digestSourcePaths, listSrcJsSourcePaths } from './lib/validationFingerprint.mjs';
 import { armoryLaunchWord, clickText, crucibleToArmory, installFirstLightPromptHandler, waitForPreparationLaunch } from './player-truth/routes.mjs';
 import {
@@ -115,6 +116,7 @@ const productionSourcePaths = PRODUCTION_ROUTE ? await listSrcJsSourcePaths(ROOT
 const productionSourceDigest = PRODUCTION_ROUTE ? await digestSourcePaths(ROOT, productionSourcePaths) : null;
 const productionHarnessDigest = PRODUCTION_ROUTE ? await digestSourcePaths(ROOT, [
   'scripts/probe-runtime-witness.mjs', 'scripts/lib/runtimeWitnessProductionMatrix.mjs',
+  ...(SAMPLE_LINE_RESPONSE ? ['scripts/lib/playerLineResponseEvidence.mjs', 'scripts/lib/titleRoute.mjs'] : []),
 ]) : null;
 
 if (OPENING_FIRST_TOUCH_OWNER_DIAGNOSTIC && OPENING_EXACT_OWNER_TOUCH_DIAGNOSTIC) {
@@ -2758,10 +2760,27 @@ async function stopProductionMatrixRecorder(targetPage) {
 }
 
 async function launchProductionCrucible(targetPage, route) {
-  await targetPage.waitForFunction(() => {
-    const button = [...document.querySelectorAll('#screens button')].find((node) => node.textContent.replace(/\s+/g, ' ').trim() === 'Crucible');
-    return !!button && !button.disabled;
-  }, null, { timeout: 30_000 });
+  if (SAMPLE_LINE_RESPONSE) {
+    await pressTitleAction(targetPage, 'swarm', { timeout: 30_000 });
+    await targetPage.getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout: 30_000 });
+  } else {
+    await launchSeededProductionCrucible(targetPage);
+  }
+  // Wait for actual flight and the cohort. The action sample also requires uncovered pixels.
+  await targetPage.waitForFunction((requirePicture) => {
+    const state = window.SF?.state;
+    const veil = document.getElementById('boot-overlay');
+    return state?.mode === 'flight' && state?.run?.kind === 'survival' && state?.run?.ruleset === 'swarm'
+      && state?.run?.phase === 'active' && (state.entityList || []).some((entity) => entity?.alive !== false && entity?.data?.runCohort === 'survival')
+      && (!requirePicture || (Number.isFinite(state.render?.firstPlayableFrameAt) && state.render?.flightVeilHoldsSim !== true
+        && (!veil || veil.classList.contains('hidden') || veil.style.display === 'none')));
+  }, SAMPLE_LINE_RESPONSE, { timeout: 300_000 });
+  if (route?.id === 'warm-dense-combat') await targetPage.waitForTimeout(2_500);
+  return targetPage.evaluate(readWitnessInPage);
+}
+
+async function launchSeededProductionCrucible(targetPage) {
+  await targetPage.getByRole('button', { name: 'Swarm', exact: true }).waitFor({ state: 'visible', timeout: 30_000 });
   // SPACEFACE_CRUCIBLE_DWELL_MS models a human reading the door before launch: the menu-dwell
   // roster warm is supposed to spend that time decoding/linking, so a fast click vs a 10 s
   // dwell bracket how much launch time the dwell actually buys.
@@ -2774,16 +2793,23 @@ async function launchProductionCrucible(targetPage, route) {
   const launch = await armoryLaunchWord(targetPage);
   if (!launch) throw new Error('Crucible witness has no public armory launch control');
   await clickText(targetPage, launch);
-  // The launch gate must outlive the roster cook: since the PQ-033.00-family prewarm moved the
-  // roster's GLB/GPU cost into the launch shell, launch-to-flight reads ~156–176 s on the owner's
-  // host — a 120 s cap timed out every warm-dense-combat attempt before the scene existed.
-  await targetPage.waitForFunction(() => {
-    const state = window.SF?.state;
-    return state?.mode === 'flight' && state?.run?.kind === 'survival' && state?.run?.ruleset === 'swarm'
-      && state?.run?.phase === 'active' && (state.entityList || []).some((entity) => entity?.alive !== false && entity?.data?.runCohort === 'survival');
-  }, null, { timeout: 300_000 });
-  if (route?.id === 'warm-dense-combat') await targetPage.waitForTimeout(2_500);
-  return targetPage.evaluate(readWitnessInPage);
+}
+
+async function armRuntimeLineResponse(targetPage) {
+  const canvas = await targetPage.evaluate(() => {
+    const rect = document.getElementById('gl-canvas')?.getBoundingClientRect();
+    return rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null;
+  });
+  if (!canvas?.width || !canvas.height) return { status: 'unavailable', reason: 'flight-canvas-missing' };
+  // Sweep the public cursor over the flight view and stop as soon as the HUD shows a ready Line mark.
+  for (const [x, y] of [[0.5, 0.5], [0.5, 0.32], [0.37, 0.42], [0.63, 0.42], [0.37, 0.62], [0.63, 0.62]]) {
+    await targetPage.mouse.move(canvas.x + x * canvas.width, canvas.y + y * canvas.height);
+    const mark = await targetPage.waitForFunction(observePlayerLineResponse, { mode: 'ready' },
+      { timeout: 500 }).catch(() => null);
+    if (!(await consumePageConditionValue(mark))) continue;
+    return targetPage.evaluate(observePlayerLineResponse, { code: 'KeyF' });
+  }
+  return { status: 'unavailable', reason: 'no-displayed-latch-target' };
 }
 
 async function selectNearestAsteroidOnLocalMap(targetPage) {
@@ -3070,7 +3096,7 @@ async function prepareProductionRoute(targetPage, route) {
   if (route.id === 'cold-opening') return { status: 'ready', driver: 'New Game button through first playable' };
   if (route.id === 'warm-dense-combat') {
     await targetPage.waitForFunction(() => (window.SF?.state?.entityList || []).filter((entity) => entity?.alive !== false && entity?.data?.runCohort === 'survival').length >= 3, null, { timeout: 30_000 });
-    return { status: 'ready', driver: 'Crucible Swarm UI; active dense survival cohort' };
+    return { status: 'ready', driver: 'Swarm UI; active dense survival cohort' };
   }
   if (route.id === 'sustained-swarm') { await targetPage.waitForTimeout(4_000); return { status: 'ready', driver: 'Crucible Swarm UI; sustained active survival cohort' }; }
   if (route.id === 'earned-speed-traversal') { const earned = await driveEarnedSpeedTraversal(targetPage); return { status: 'ready', driver: 'public Ceres Belt jump then held W + L-Shift, with observed boost drain and velocity gain', earned }; }
@@ -3395,7 +3421,9 @@ let gpu = null;
 let shadowDiagnostic = null;
 let routeInfo = {
   kind: PRODUCTION_CRUCIBLE_ROUTE ? 'crucible' : 'new-game',
-  label: `${PRODUCTION_CRUCIBLE_ROUTE ? 'Crucible Swarm' : 'New Game'} seed ${FIXED_SEED}`,
+  label: PRODUCTION_CRUCIBLE_ROUTE && SAMPLE_LINE_RESPONSE
+    ? 'Swarm → Launch round 1'
+    : `${PRODUCTION_CRUCIBLE_ROUTE ? 'Crucible Swarm' : 'New Game'} seed ${FIXED_SEED}`,
   saveDir: null,
   saveSlots: [],
 };
@@ -3638,6 +3666,7 @@ try {
       } : null;
       return {
         ...base,
+        ...(base.publicSwarmLaunch ? { seed: state?.run?.seed ?? null } : {}),
         hull: player?.data?.defId || player?.defId || player?.data?.shipId || player?.data?.hullId || null,
         host: { ...base.host, gpu },
         resolution: canvas ? { width: canvas.width, height: canvas.height, devicePixelRatio: window.devicePixelRatio || null } : null,
@@ -3647,7 +3676,10 @@ try {
           displayRateUnknownReason: 'Display refresh rate is not exposed by this browser API; rAF cadence is measured separately.',
         },
       };
-    }, productionManifest(PRODUCTION_ROUTE));
+    }, PRODUCTION_CRUCIBLE_ROUTE && SAMPLE_LINE_RESPONSE
+      ? { ...productionManifest(PRODUCTION_ROUTE), publicSwarmLaunch: true,
+        tape: 'Swarm → Launch round 1 → active cohort → ready Line mark and physical F' }
+      : productionManifest(PRODUCTION_ROUTE));
     if (!productionRecorder) {
       productionRecorder = await installProductionMatrixRecorder(page);
       if (productionRecorder?.installed !== true) throw new Error('production route recorder did not install');
@@ -3922,12 +3954,15 @@ try {
         }
       }).catch(() => {});
       if (SAMPLE_LINE_RESPONSE) {
-        lineResponse = await page.evaluate(observePlayerLineResponse, { code: 'Space', control: true })
-          .catch(() => ({ status: 'unavailable', reason: 'capture-arm-failed' }));
+        lineResponse = await armRuntimeLineResponse(page)
+          .catch(error => ({ status: 'unavailable', reason: 'capture-arm-failed',
+            detail: String(error?.message || error).split('\n', 1)[0] }));
+        if (lineResponse.status === 'armed') await page.keyboard.press('KeyF');
+      } else {
+        await page.keyboard.press('ControlLeft+Space');
       }
-      await page.keyboard.press('ControlLeft+Space');
       tetherStage = 1;
-      log('tether-stress: nearest latch + thrust');
+      log(SAMPLE_LINE_RESPONSE ? `tether-stress: public Line sample ${lineResponse.status}` : 'tether-stress: nearest latch + thrust');
     } else if (TETHER_STRESS && tetherStage === 1 && elapsedMs >= 5_000) {
       await page.keyboard.down('KeyA');
       await page.keyboard.down('BracketLeft');
@@ -3964,9 +3999,12 @@ try {
     } else if (TETHER_STRESS && !TETHER_HOLD_STRESS && tetherStage === 2 && elapsedMs >= 12_000) {
       await page.keyboard.up('BracketLeft');
       await page.keyboard.up('KeyA');
-      await page.keyboard.press('Space');
+      if (!SAMPLE_LINE_RESPONSE) await page.keyboard.press('Space');
+      else if (await page.evaluate(() => window.SF?.state?.player?.tether?.active === true)) {
+        await page.keyboard.press('KeyF');
+      }
       tetherStage = 3;
-      log('tether-stress: cut + continue thrust');
+      log(SAMPLE_LINE_RESPONSE ? 'tether-stress: release held Line if present + continue thrust' : 'tether-stress: cut + continue thrust');
     }
     const row = await page.evaluate(readWitnessInPage).catch((error) => ({
       wallMs: Date.now(),
@@ -4416,7 +4454,7 @@ const route = {
   opaqueBatchDiagnostic,
   noSubmitDiagnostic,
   shadowDiagnostic,
-  seed: FIXED_SEED,
+  seed: PRODUCTION_CRUCIBLE_ROUTE && SAMPLE_LINE_RESPONSE ? productionRouteManifest?.seed ?? null : FIXED_SEED,
   sampleMs: SAMPLE_MS,
   sampleEveryMs: SAMPLE_EVERY_MS,
   noSampleShots: NO_SAMPLE_SHOTS,

@@ -12,8 +12,9 @@ export function observePlayerLineResponse({ mode = 'arm', code = 'KeyF', control
       return value;
     });
   }
-  if (mode !== 'arm' || !Number.isFinite(timeoutMs) || timeoutMs <= 0) return unavailable('invalid-window');
-  if (prior || page[witnessKey] != null) return unavailable('draw-witness-in-use');
+  if (mode !== 'ready' && (mode !== 'arm' || !Number.isFinite(timeoutMs) || timeoutMs <= 0)) {
+    return unavailable('invalid-window');
+  }
 
   const game = page.SF;
   const state = game?.state;
@@ -35,7 +36,7 @@ export function observePlayerLineResponse({ mode = 'arm', code = 'KeyF', control
 
   function visibleFlight() {
     const veil = doc.getElementById('boot-overlay');
-    return state?.mode === 'flight' && state?.timeScale > 0 && page.SF?.state === state
+    return render != null && state?.mode === 'flight' && state?.timeScale > 0 && page.SF?.state === state
       && state.render === render && state.world === world && state.playerId === playerId
       && world?.currentSectorId === sector && world?.enterSerial === enter
       && state.entities.get(playerId) === player && player?.alive === true
@@ -47,12 +48,23 @@ export function observePlayerLineResponse({ mode = 'arm', code = 'KeyF', control
       && (!veil || veil.classList.contains('hidden') || veil.style.display === 'none');
   }
 
+  function readyTarget() {
+    const mark = render?.getSubmittedLineMark?.();
+    const selected = mark?.selected;
+    return mark?.submittedPicture === true && mark.displayed === true && mark.sourceId === playerId
+      && mark.sourceGeneration === (player?.occupantGeneration ?? null) && selected?.status === 'ready'
+      && selected.targetId != null ? selected : null;
+  }
+
+  if (mode === 'ready') return visibleFlight() && readyTarget() !== null;
+  if (prior || page[witnessKey] != null) return unavailable('draw-witness-in-use');
   if (!render || !visibleFlight()) return unavailable('flight-not-visible');
   if (!mesh || !Number.isSafeInteger(render.worldSubmittedFrames)
     || typeof renderOwner?.worldToScreen !== 'function' || typeof vfx.readWindowRecoveryLine !== 'function'
     || typeof game.loop?.getPresentationFrame !== 'function') return unavailable('line-draw-owner-missing');
   const linePresent = () => mesh.visible || state.player?.tether?.active || vfx.readWindowRecoveryLine() != null;
   if (linePresent()) return unavailable('line-already-present');
+  if (!readyTarget()) return unavailable('no-displayed-latch-target');
 
   const armedAtMs = windowClock();
   const deadlineMs = armedAtMs + timeoutMs;
@@ -60,6 +72,7 @@ export function observePlayerLineResponse({ mode = 'arm', code = 'KeyF', control
   const ownedMeshDraw = Object.hasOwn(mesh, 'onAfterRender');
   const startWorldFrame = render.worldSubmittedFrames;
   let edge = null;
+  let target = null;
   let drawn = null;
   let done = false;
   let timer;
@@ -87,6 +100,8 @@ export function observePlayerLineResponse({ mode = 'arm', code = 'KeyF', control
     if (!Number.isFinite(inputAtMs) || inputAtMs < armedAtMs || inputAtMs > at) return;
     if (!visibleFlight()) { close(unavailable('flight-covered-at-input')); return; }
     if (linePresent()) { close(unavailable('line-already-present')); return; }
+    target = readyTarget();
+    if (!target) { close(unavailable('no-displayed-latch-target-at-input')); return; }
     edge = { code, inputAtMs, control };
   }
 
@@ -97,7 +112,8 @@ export function observePlayerLineResponse({ mode = 'arm', code = 'KeyF', control
         || geometry !== mesh.geometry || material !== mesh.material || !mesh.visible || !(geometry.drawRange?.count > 0)) return;
       const line = vfx.readWindowRecoveryLine();
       const sequence = readFrame()?.sequence;
-      if (line?.id == null || line.source !== playerId || line.sourceLife !== player.occupantGeneration
+      if (line?.id == null || line.source !== playerId || line.sourceLife !== (player.occupantGeneration ?? null)
+        || line.target !== target.targetId || line.targetLife !== (target.occupantGeneration ?? null)
         || cable.lastRemote === true || !Number.isSafeInteger(sequence)) return;
       drawn = { sequence, attachmentId: line.id, targetId: line.target, targetLife: line.targetLife,
         previousWorldFrame: render.worldSubmittedFrames };
