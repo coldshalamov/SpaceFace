@@ -8,6 +8,7 @@ import {
   createPipelineAdmissionTracker,
   createSlicedYield,
   formatOpeningCookLedger,
+  observePipelineAdmission,
   recordOpeningCookStep,
   waitForOpeningGpuResources,
 } from '../src/render/pipelineReadiness.js';
@@ -230,6 +231,65 @@ test('settled Swarm composition advances the cook while the general upgrade queu
   const settledAdventure = await run({ survival: false, settled: true });
   assert.deepEqual({ settledSwarm, pendingSwarm, settledAdventure },
     { settledSwarm: true, pendingSwarm: false, settledAdventure: false });
+});
+
+test('settled Swarm overlaps the ambient pipeline drain and records its real outcome', async () => {
+  const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+  const start = renderer.indexOf('const pendingPipelinesStarted = prepareNow();');
+  const end = renderer.indexOf('liveStepStarted = prepareNow();', start);
+  assert.ok(start >= 0 && end > start);
+  const driveDrain = new Function('fixture', `
+    const { state, recook, deferUpgradeIdle, cookStale, observePipelineAdmission,
+      recordOpeningCookStep } = fixture;
+    const cookSuperseded = Symbol();
+    const prepareNow = () => 10, remainingMs = () => 7000;
+    return (async () => { ${renderer.slice(start, end)} })();
+  `);
+
+  async function run({ overlap, failure = false, superseded = false }) {
+    const { promise, resolve, reject } = Promise.withResolvers();
+    const receipts = [];
+    const observed = [];
+    let stale = false;
+    let timeoutMs;
+    let advanced = false;
+    const state = { render: { drainPendingPipelineAdmissions(options) {
+      assert.equal(options.stale(), false);
+      timeoutMs = options.timeoutMs;
+      return promise;
+    } } };
+    const work = driveDrain({
+      state,
+      recook: false,
+      deferUpgradeIdle: overlap,
+      cookStale: () => stale,
+      observePipelineAdmission(work) { observed.push(observePipelineAdmission(work)); },
+      recordOpeningCookStep: (_render, step, started, outcome, detail) => receipts.push({ step, started, outcome, ...detail }),
+    }).then(() => { advanced = true; });
+    await new Promise(setImmediate);
+    assert.equal(timeoutMs, 4000);
+    assert.equal(advanced, overlap);
+    assert.equal(observed.length, Number(overlap));
+    assert.deepEqual(receipts, []);
+    stale = superseded;
+    if (failure) reject(new Error('ambient compile failed'));
+    else resolve({ timedOut: true, capturedCount: 33, remainingCount: 32 });
+    await work;
+    await Promise.all(observed);
+    return receipts;
+  }
+
+  for (const overlap of [true, false]) {
+    assert.deepEqual(await run({ overlap }), [{
+      step: 'live.pendingPipelines', started: 10, outcome: 'timeout',
+      captured: 33, remaining: 32, overlapped: overlap || undefined, error: undefined,
+    }]);
+  }
+  assert.deepEqual(await run({ overlap: true, failure: true }), [{
+    step: 'live.pendingPipelines', started: 10, outcome: 'error',
+    captured: undefined, remaining: undefined, overlapped: true, error: 'ambient compile failed',
+  }]);
+  assert.deepEqual(await run({ overlap: true, superseded: true }), []);
 });
 
 test('cookLiveSceneGpu records cook.rockPools across populated, empty, and failing pool passes', async () => {

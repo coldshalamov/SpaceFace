@@ -16439,26 +16439,40 @@ export const render = {
           mode: 'background-pinned',
         });
       }
-      liveStepStarted = prepareNow();
-      let pending = { skipped: true, pendingCount: 0 };
-      if (!recook) {
-        try {
-          if (cookStale()) return cookSuperseded;
-
-          pending = await state.render.drainPendingPipelineAdmissions({
-            timeoutMs: Math.min(4000, remainingMs()),
-            stale: cookStale,
-          });
-        } catch (error) {
-            if (cookStale()) return cookSuperseded;
-          pending = { skipped: false, error: String(error && error.message || error) };
-        }
-      }
-      recordOpeningCookStep(state.render, 'live.pendingPipelines', liveStepStarted,
-        pending && pending.skipped === true ? 'skipped' : (pending && pending.error ? 'error' : 'resolved'), {
-          captured: pending ? (pending.capturedCount ?? pending.pendingCount) : undefined,
-          remaining: pending ? pending.remainingCount : undefined,
+      const pendingPipelinesStarted = prepareNow();
+      let pending = null;
+      const recordPendingPipelines = (outcome, receipt) => {
+        recordOpeningCookStep(state.render, 'live.pendingPipelines', pendingPipelinesStarted, outcome, {
+          captured: receipt?.capturedCount ?? receipt?.pendingCount,
+          remaining: receipt?.remainingCount,
+          overlapped: deferUpgradeIdle || undefined,
+          error: receipt?.error,
         });
+      };
+      if (recook) {
+        pending = { skipped: true, pendingCount: 0 };
+        recordPendingPipelines('skipped', pending);
+      } else {
+        if (cookStale()) return cookSuperseded;
+        const drain = (async () => {
+          try {
+            pending = await state.render.drainPendingPipelineAdmissions({
+              timeoutMs: Math.min(4000, remainingMs()),
+              stale: cookStale,
+            });
+          } catch (error) {
+            if (!cookStale()) recordPendingPipelines('error', { error: String(error?.message || error) });
+            return;
+          }
+          if (cookStale()) return;
+          const outcome = pending?.skipped === true ? 'skipped' : pending?.timedOut === true ? 'timeout' : 'resolved';
+          recordPendingPipelines(outcome, pending);
+        })();
+        // A settled Swarm picture can cook alongside the ambient lane. The final
+        // pipeline and authored boundary seals still cover its actual resources.
+        if (deferUpgradeIdle) observePipelineAdmission(drain);
+        else await drain;
+      }
       liveStepStarted = prepareNow();
       // The pendingPipelines drain early-outs on supersession, but a stale resume
       // still ran the unguarded window below (player re-derive, rockHit query,
