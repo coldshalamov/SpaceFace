@@ -39,16 +39,18 @@ const { values } = parseArgs({ options: {
   'no-live-footage': { type: 'boolean' },
   electron: { type: 'boolean' },
   'chromium-software': { type: 'boolean' },
+  'chromium-hardware': { type: 'boolean' },
   help: { type: 'boolean' },
 } });
 if (values.help) {
-  console.log('Usage: node scripts/probe-player-build.mjs [--root=build/web] [--port=8377] [--label=run] [--route-only [--small-viewport]] [--electron | --chromium-software]');
+  console.log('Usage: node scripts/probe-player-build.mjs [--root=build/web] [--port=8377] [--label=run] [--route-only [--small-viewport]] [--electron | --chromium-software | --chromium-hardware]');
   console.log('  --route-only defaults to 1280x720. Add --small-viewport for a 1024x576 route smoke.');
   console.log('  --route-only --swarm-launch-only records the ordinary Swarm reveal and then exits.');
   console.log('  --route-only --flight-cadence adds source flight intervals to the two-door report.');
   console.log('  --no-live-footage with --flight-cadence disables canvas capture and retains pose history.');
   console.log('  --electron opens the desktop shell with a disposable, inactive profile.');
   console.log('  Windows Electron uses software WebGL unless SPACEFACE_EVIDENCE_HARDWARE_GPU=1.');
+  console.log('  --chromium-hardware uses headless Chromium with native D3D11 WebGL on Windows.');
   process.exit(0);
 }
 const routeOnly = values['route-only'] === true;
@@ -59,6 +61,10 @@ const noLiveFootage = values['no-live-footage'] === true;
 const viewport = playerBuildViewport({ routeOnly, smallViewport });
 const useElectron = values.electron === true;
 const chromiumSoftware = !useElectron && values['chromium-software'] === true;
+const chromiumHardware = values['chromium-hardware'] === true;
+if (chromiumHardware && (process.platform !== 'win32' || useElectron || chromiumSoftware)) {
+  throw new Error('--chromium-hardware requires Windows Chromium without --chromium-software');
+}
 const runtime = useElectron ? 'electron' : 'chromium';
 const webRoot = path.resolve(ROOT, values.root ?? (routeOnly ? '.' : 'build/web'));
 const sourceRoot = existsSync(path.join(webRoot, 'src', 'main.js'));
@@ -402,9 +408,12 @@ try {
     stage = 'server';
     url = await startBrowserServer();
     const args = chromiumSoftware
-      ? ['--disable-gpu', '--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader'] : [];
+      ? ['--disable-gpu', '--use-gl=angle', '--use-angle=swiftshader-webgl', '--enable-unsafe-swiftshader']
+      : chromiumHardware ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--disable-software-rasterizer'] : [];
     if (chromiumSoftware) trace('Chromium software WebGL requested');
-    browser = await pw.chromium.launch({ headless: true, timeout: T(30000), args });
+    if (chromiumHardware) trace('Chromium native D3D11 WebGL requested');
+    browser = await pw.chromium.launch({ headless: true, timeout: T(30000), args,
+      ...(chromiumHardware ? { channel: 'chromium' } : {}) });
     page = await browser.newPage({ viewport });
   }
 
@@ -443,6 +452,13 @@ try {
   await title.waitFor({ timeout: T(90000) });
   record('TITLE', true, 'main menu visible');
   await capture('01-title.png');
+  if (chromiumHardware) {
+    const gpu = resolutionEvidence.captures['01-title.png']?.gpu;
+    if (gpu?.software !== false || !/D3D11|Direct3D11/i.test(gpu.renderer ?? '')) {
+      throw new Error(`Native D3D11 was not confirmed: ${gpu?.renderer ?? 'unavailable'}`);
+    }
+    record('CHROMIUM_HARDWARE', true, gpu.renderer);
+  }
 
   const hooks = await page.evaluate(() => ({
     SF: typeof window.SF,
@@ -547,7 +563,7 @@ record('NO_CONSOLE_ERRORS', consoleErrors.length === 0 && pageErrors.length === 
 
 const failed = results.filter((r) => !r.pass);
 writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({
-  ok: failed.length === 0, runtime, chromiumSoftware, desktopGraphics, webRoot, sourceRoot,
+  ok: failed.length === 0, runtime, chromiumSoftware, chromiumHardware, desktopGraphics, webRoot, sourceRoot,
   frames, resolutionEvidence, openingEvidence, flightCadenceEvidence, liveFootageAblation, results, failureState,
   scope: swarmLaunchOnly ? 'swarm-launch' : 'player-route',
   consoleErrors, pageErrors, failedRequests, httpErrors, serverLog,
