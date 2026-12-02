@@ -95,6 +95,8 @@ test('both space levels are open space, fixed once per run, and never grow a Fou
     };
     const locked = ensureSwarmSpaceLevel(state);
     assert.equal(locked.arenaId, arenaId);
+    assert.equal(locked.start.x, 50, 'the pilot launches on the authored start pocket');
+    assert.equal(locked.start.z, 60, 'the pilot launches on the authored start pocket');
     assert.equal(activeSwarmSpaceLevel(state), locked);
     assert.equal(activeFoundryHall(state), null, 'space levels never create the closed hall');
     // A re-plan in the same run reads the same room; a new run's token rejects the stale one.
@@ -103,7 +105,9 @@ test('both space levels are open space, fixed once per run, and never grow a Fou
     state.run.retireToken = 8;
     assert.equal(activeSwarmSpaceLevel(state), null);
     state.entities.get('p1').pos = { x: 900, z: 900 };
-    assert.equal(ensureSwarmSpaceLevel(state).at.x, 900);
+    const reseated = ensureSwarmSpaceLevel(state);
+    assert.equal(reseated.start.x, 900, 'a new run re-seats the room on the new pilot position');
+    assert.equal(reseated.start.z, 900, 'a new run re-seats the room on the new pilot position');
     forgetSwarmSpaceLevel(state);
     assert.equal(activeSwarmSpaceLevel(state), null);
   }

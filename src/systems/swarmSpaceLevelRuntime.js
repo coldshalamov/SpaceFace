@@ -39,7 +39,12 @@ export function ensureSwarmSpaceLevel(state) {
     ? state.entities.get(state.playerId) : null;
   const pos = player && player.pos && Number.isFinite(player.pos.x) && Number.isFinite(player.pos.z)
     ? player.pos : { x: 0, z: 0 };
-  const level = spaceLevelFor(run.arenaId, pos);
+  // Place the room so the pilot's actual launch position IS the authored start pocket. The
+  // Foundry hall uses the same rule (`foundryHallAnchorForStart`); anchoring `at` on the pilot
+  // would put a Cryo spawn in the cold channel instead of the warm lip.
+  const local = spaceLevelFor(run.arenaId, { x: 0, z: 0 });
+  const start = local && local.start ? local.start : { x: 0, z: 0 };
+  const level = spaceLevelFor(run.arenaId, { x: pos.x - start.x, z: pos.z - start.z });
   if (!level) return null;
   level.token = run.retireToken;
   level.seed = run.seed;
