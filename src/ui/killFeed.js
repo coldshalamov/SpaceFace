@@ -4,8 +4,10 @@
 
 import { ENEMY_TYPES } from '../data/enemies.js';
 import { SHIPS } from '../data/ships.js';
+import { isThrownMassTag } from '../combat/killCausality.js';
 import { getMotionReduced } from './accessibility.js';
 import { requestUiFrame } from './uiFrameClock.js';
+import { isSwarmHudActive } from './swarmGlass.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
 
 const ENEMY_NAME_BY_ID = new Map();
@@ -112,25 +114,44 @@ export function resolveKillCauseLabel(payload) {
   return 'Guns';
 }
 
+function playerCausedKill(payload, state) {
+  const presentation = payload.presentation;
+  if (presentation?.playerCaused === true) return true;
+  if (state.playerId == null) return false;
+  if (payload.killerId != null) return payload.killerId === state.playerId;
+  // The lethal contact can retain the player's throw even without a nominal killer ID.
+  const link = presentation?.impactLink;
+  return link?.actorId === state.playerId && isThrownMassTag(link.tag) && isSwarmHudActive(state);
+}
+
+function isOrdinaryWallCrash(payload, state) {
+  if (resolveKillCauseLabel(payload) !== 'Wall crush') return false;
+  const victim = state.entities?.get?.(payload.id);
+  const type = victim?.type || payload.type || payload.victimType;
+  const data = victim?.data;
+  return type === 'ship' && payload.victimClass !== 'boss'
+    && !data?.swarmChampion && !data?.isBoss && data?.bossId == null
+    && !data?.missionTag && !data?.bossDressing;
+}
+
 /**
- * Whether a kill earns a row: player-caused kills always; in Swarm every kill; otherwise only
- * kills within 900 WU of the player ship. Never the player's own death, never non-ship bodies,
- * never when the pilot switched the feed off in settings.
+ * Player-caused kills earn a row. Ordinary accidental wall crashes stay in the Swarm world.
+ * Outside a run, bystander kills earn a row within 900 WU. The feed excludes the player's own
+ * death and non-combat bodies and respects the pilot's settings.
  */
 export function shouldShowKillFeedEntry(payload, state) {
   if (!payload || typeof payload !== 'object' || !state) return false;
   if (state.settings && state.settings.gameplay && state.settings.gameplay.showKillFeed === false) return false;
   if (payload.id != null && payload.id === state.playerId) return false;
   if (!resolveKillVictimName(payload, state)) return false;
-  const presentation = payload.presentation || null;
-  const playerCaused = (payload.killerId != null && payload.killerId === state.playerId)
-    || !!(presentation && presentation.playerCaused === true);
-  if (playerCaused) return true;
+  if (playerCausedKill(payload, state)) return true;
   // The opening minute is a calm lesson: a bystander fight elsewhere in the harbour must not
   // introduce itself through the combat feed before the player has even undocked.
   if (openingQuiet(state)) return false;
   const run = state.run;
-  if (run && (run.kind === 'survival' || run.kind === 'swarm') && run.phase !== 'inactive') return true;
+  if (run && (run.kind === 'survival' || run.kind === 'swarm') && run.phase !== 'inactive') {
+    return !(isSwarmHudActive(state) && isOrdinaryWallCrash(payload, state));
+  }
   const pos = payload.pos || (payload.x != null ? { x: payload.x, z: payload.z } : null);
   const player = state.entities && typeof state.entities.get === 'function'
     ? state.entities.get(state.playerId) : null;
@@ -146,9 +167,7 @@ export function formatKillFeedEntry(payload, state) {
   if (!shouldShowKillFeedEntry(payload, state)) return null;
   const victim = resolveKillVictimName(payload, state);
   if (!victim) return null;
-  const presentation = payload.presentation || null;
-  const playerCaused = (payload.killerId != null && payload.killerId === state.playerId)
-    || !!(presentation && presentation.playerCaused === true);
+  const playerCaused = playerCausedKill(payload, state);
   return {
     victim,
     cause: resolveKillCauseLabel(payload),

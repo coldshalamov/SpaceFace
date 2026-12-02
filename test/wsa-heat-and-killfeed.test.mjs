@@ -2,12 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { createBus } from '../src/core/eventBus.js';
 import { weaponHeatSlots, weaponHeatSummary, HEAT_AMBER_BAND } from '../src/ui/weaponHeat.js';
 import {
   resolveKillVictimName,
   resolveKillCauseLabel,
   shouldShowKillFeedEntry,
   formatKillFeedEntry,
+  killFeedSentence,
   createKillFeed,
 } from '../src/ui/killFeed.js';
 
@@ -193,4 +195,40 @@ test('createKillFeed caps at four rows, expires on TTL, destroy cleans up', () =
   assert.equal(feed.el.children.length, 0);
   assert.equal(emissions.length, 0, 'unsubscribes cleanly');
   assert.equal(feed.el.parentNode, null, 'detaches from the root');
+});
+
+test('Swarm keeps accidental wall crashes out of the combat toast lane', () => {
+  const state = killState({ run: { kind: 'survival', phase: 'active', ruleset: 'swarm' } });
+  state.entities.set(10, { id: 10, type: 'ship', data: { name: 'Wasp' } });
+  state.entities.set(11, { id: 11, type: 'ship', data: { name: 'Iron Maw', swarmChampion: true } });
+  const crash = {
+    id: 10, type: 'ship', killerId: null, pos: { x: 1400, z: 0 },
+    presentation: { cause: 'terrain_collision', surface: 'structure', playerCaused: false },
+  };
+  const bus = createBus();
+  const lines = [];
+  const feed = createKillFeed({ bus, state, root: stubDocument().body, sink(entry) {
+    lines.push(killFeedSentence(entry));
+    return true;
+  } });
+  try {
+    bus.emit('entity:killed', crash);
+    bus.emit('entity:killed', { ...crash, killerId: 9 });
+    assert.deepEqual(lines, [], 'unrelated room impacts cannot take a toast seat');
+
+    bus.emit('entity:killed', { ...crash, presentation: { ...crash.presentation,
+      impactLink: { actorId: state.playerId, tag: 'massline_throw' },
+    } });
+    bus.emit('entity:killed', { ...crash, killerId: state.playerId });
+    bus.emit('entity:killed', { ...crash, id: 11 });
+    assert.deepEqual(lines, [
+      'You smashed the Wasp into the wall',
+      'You smashed the Wasp into the wall',
+      'The Iron Maw smashed into the wall',
+    ]);
+
+    state.run = null;
+    bus.emit('entity:killed', { ...crash, pos: { x: 100, z: 0 } });
+    assert.equal(lines[3], 'The Wasp smashed into the wall');
+  } finally { feed.destroy(); }
 });
