@@ -41,3 +41,16 @@ POWERS-PHYSICS-1 ships a cooldown fix and puts Pull, Shove and Pin tuning behind
 
 ## Don'ts
 - No rings (Pull's well is a lens, not a circle). Effects off leaves bodies moving identically.
+
+## Lead note (2026-12-01 evening): reconcile two light-pool fixes, and keep ONE
+- After master merged #1138 at `52b34cc22f`, Pro kept working on `pro/powers-force`. Its log ends with a bounded
+  light pool ("a 35-light pool", "implemented 16-slot cap"), so it guarantees a lamp to every simultaneous power.
+  Fetch the branch and list the commits after `fb942e60da`.
+- Master already fixed the same gap a different way: PRO-POWERS-LOOK-1's critical tier with same-frame preemption
+  (`7eb6ccbf12`; its receipt in `.devshots/director/marathon/`).
+- **Rule (one system per idea, CX-081):** measure both in a real Swarm r5 capture with 3 powers firing at once.
+  - Count the powers whose light lands on a body, and the frame time.
+  - Keep the better one and delete the other.
+  - If Pro's later commits also carry other fixes (lab warm-up omissions, the Pull lens width), cherry-pick those
+    separately, each one measured.
+- PR #1138 itself shows merged, so the later commits need their own small PR or a local merge.
