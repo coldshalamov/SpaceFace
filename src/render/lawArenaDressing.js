@@ -1975,6 +1975,9 @@ export function createLawArenaDressing() {
     const arenaId = payload.arenaId;
     const conveyor = payload.lawId === POWERED_CONVEYOR_RULESET;
     if (!LAW_ARENA_IDS.has(arenaId) && !conveyor) return;
+    // The authored Rift already draws its two wells and radial throat. Keep the
+    // old pylons and directional press on the legacy, pilot-anchored route.
+    if (arenaId === LAGRANGE_ARENA_ID && payload.spaceLevel) return;
     const root = new THREE.Group();
     root.name = 'law_arena_room';
     const parts = [];
@@ -2024,9 +2027,12 @@ export function createLawArenaDressing() {
     // Storm's pylon ring, graph wires and orbiting relays.
     const spec = payload && payload.roomSpec;
     if (arenaId === CRYO_ARENA_ID && spec && spec.at) {
-      const frame = buildCryoRoomFrame(spec, clones);
-      parts.push(frame);
-      root.add(frame.root);
+      // The space stage owns the Graveyard's full silhouette and channel framing.
+      if (!payload.spaceLevel) {
+        const frame = buildCryoRoomFrame(spec, clones);
+        parts.push(frame);
+        root.add(frame.root);
+      }
       const props = spec.props || { coolant: [], heat: [] };
       for (const pos of props.coolant || []) {
         const part = buildCryoProp(pos, false, clones);

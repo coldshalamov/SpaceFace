@@ -108,8 +108,8 @@ function named(emitted, event) {
   return emitted.filter((entry) => entry.event === event);
 }
 
-function installRun(harness, { wave = 1, arenaId, kind = 'survival' } = {}) {
-  const run = createRunState({ kind, ruleset: 'scored', seed: SEED });
+function installRun(harness, { wave = 1, arenaId, kind = 'survival', ruleset = 'scored' } = {}) {
+  const run = createRunState({ kind, ruleset, seed: SEED });
   run.arenaId = arenaId;
   run.phase = 'wave_intro';
   run.wave = wave;
@@ -142,10 +142,11 @@ function meshesUnder(root) {
 
 test('cryo install exposes authored channels, warm hulks, exhaust plume and two docked props', () => {
   const h = boot();
-  installRun(h, { arenaId: CRYO_ARENA_ID, wave: 3 });
+  installRun(h, { arenaId: CRYO_ARENA_ID, ruleset: 'swarm', wave: 3 });
   emitPlanned(h, { arenaId: CRYO_ARENA_ID, wave: 3 });
   const p = named(h.emitted, 'survivalArena:installed')[0].payload;
   assert.equal(p.arenaId, CRYO_ARENA_ID);
+  assert.equal(p.spaceLevel?.omitDeck, true);
   assert.ok(p.roomSpec && p.roomSpec.at, 'roomSpec carries the room centre');
   const thermal = p.roomSpec.thermal;
   const at = p.roomSpec.at;
@@ -192,6 +193,7 @@ test('cryo dressing places both props on the authored hulk docks without occupan
     installedAtSim: 5,
     fieldSpecs: install.fields,
     toySpecs: install.toys,
+    spaceLevel: { omitDeck: true },
     roomSpec: {
       at: install.at,
       thermal: install.thermal,
@@ -212,7 +214,7 @@ test('cryo dressing places both props on the authored hulk docks without occupan
   assert.equal(names.filter((name) => name === 'law_pylon').length, 0,
     'zero-strength occupancy markers never grow pylons');
 
-  // The legacy quadrant frame remains a shared dressing seam; this check covers prop placement.
+  assert.equal(names.includes('cryo_frame'), false, 'the space stage owns channel framing');
   for (const m of meshesUnder(room.root)) {
     assert.notEqual(m.type, 'Sprite');
     assert.ok(m.geometry && m.geometry.type !== 'PlaneGeometry', 'no flat cards');
@@ -363,6 +365,17 @@ test('grid_tyrant dressing orbits four relay drones around the hull', () => {
   assert.ok(ring.rotation.x !== 0, 'drone ring orbits');
   dressing.prune(new Set());
   assert.equal(mesh.userData.hull.children.find((c) => c.name === 'grid_tyrant_dressing'), undefined);
+});
+
+test('the authored Rift stage owns its wells and throat without legacy room furniture', () => {
+  const dressing = createLawArenaDressing();
+  const scene = new THREE.Scene();
+  dressing.handleInstall({ arenaId: LAGRANGE_ARENA_ID, spaceLevel: { omitDeck: true },
+    fieldSpecs: [{ kind: 'well', center: { x: 0, z: 0 }, strength: 420 }],
+    toySpecs: [{ kind: 'crusher', fieldKind: 'well', pos: { x: 0, z: 0 } }],
+  }, scene);
+  assert.equal(dressing.peekRoom(), null);
+  assert.equal(scene.children.length, 0);
 });
 
 test('the .08 lagrange/cinder path is undisturbed by the .09 gates', () => {
