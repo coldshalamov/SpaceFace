@@ -18,7 +18,9 @@ function stubPage(t) {
       wallMs: [612, 490, 510, 590], rawFrameDtMs: [900, 901, 17, 33], callbackMs: [902, 903, 5, 25],
       renderPrepareMs: [904, 905, 3, 5], renderDrawMs: [906, 907, 4, 18],
     },
-  }, replies: { size: 2, count: 1, write: 1, columns: { wallMs: [550, 0], stepsMs: [8, 0] } },
+  }, replies: { size: 2, count: 1, write: 1, columns: {
+    wallMs: [550, 0], stepsMs: [8, 0], steps: [5, 0], stallMs: [19, 0],
+  } },
   timeline: [
     { kind: 'longtask', startMs: 990, durationMs: 40 },
     { kind: 'long-animation-frame', startMs: 1075, durationMs: 100, scripts: [{ sourceURL: 'renderer.js' }] },
@@ -27,9 +29,11 @@ function stubPage(t) {
   ] };
   const state = { mode: 'flight', world: {}, render, frameTruth,
     settings: { video: { resolution: 720, qualityPreset: 'medium', qualityMode: 'manual' } } };
-  globalThis.window = { SF: { state }, performance: { now: () => now, timeOrigin: 100 },
+  const frame = { committedPicture: { admissionGeneration: 1, timeOrigin: 130, monotonicMs: 900 } };
+  globalThis.window = { SF: { state, loop: { getPresentationFrame: () => frame } },
+    performance: { now: () => now, timeOrigin: 100 },
     setTimeout(callback) { timer = callback; return 1; }, clearTimeout() { cleared = true; } };
-  return { state, render, at: (value) => { now = value; }, runTimer: () => timer(), wasCleared: () => cleared };
+  return { state, render, frame, at: (value) => { now = value; }, runTimer: () => timer(), wasCleared: () => cleared };
 }
 
 test('cadence uses accepted world submissions and retained work from one bounded browser window', (t) => {
@@ -38,7 +42,8 @@ test('cadence uses accepted world submissions and retained work from one bounded
   const witness = window.__SF_WORLD_DRAW_WITNESS__;
   f.at(1005); witness(f.render);
   f.at(1009); witness({});
-  f.at(1020); witness(f.render);
+  f.at(1020); f.frame.committedPicture.admissionGeneration = 2; witness(f.render);
+  f.frame.committedPicture.admissionGeneration = 1;
   f.at(1080); witness(f.render);
   f.at(1110); witness(f.render);
   assert.equal(window.__SF_WORLD_DRAW_WITNESS__, undefined);
@@ -48,11 +53,14 @@ test('cadence uses accepted world submissions and retained work from one bounded
   assert.equal(result.fixed720Balanced, true);
   assert.equal(result.submits, 3);
   assert.deepEqual(result.intervalMs, { count: 2, p50: 15, p95: 60, p99: 60, max: 60 });
+  assert.deepEqual(result.pictureAgeAtSubmitMs, { count: 2, p50: 75, p95: 150, p99: 150, max: 150 });
   assert.equal(result.leadingWaitMs, 5);
   assert.equal(result.trailingWaitMs, 20);
   assert.equal(result.browserCallback.max, 33);
   assert.deepEqual(result.frameGroups.map(row => [row.group, row.p99]), [['renderDrawMs', 18], ['renderPrepareMs', 5]]);
   assert.equal(result.workerReplyGroups.stepsMs.p99, 8);
+  assert.equal(result.workerReplyGroups.steps.p99, 5);
+  assert.equal(result.workerReplyGroups.stallMs.p99, 19);
   assert.deepEqual(result.longWork.map(row => [row.kind, row.overlapMs]), [['longtask', 30], ['long-animation-frame', 25]]);
   assert.equal(result.longWork[1].scripts[0].sourceURL, 'renderer.js');
   assert.equal(f.wasCleared(), true);

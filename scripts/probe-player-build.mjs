@@ -284,6 +284,13 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
       } catch (error) {
         flightCadenceEvidence[door] = { status: 'unavailable', reason: String(error?.message || error).slice(0, 160) };
       }
+      const cadence = flightCadenceEvidence[door];
+      if (cadence.status === 'captured') {
+        cadence.authoritativeWorker = await withPlaywrightDeadline(T(6000),
+          () => new Error('Worker timing did not respond'),
+          () => page.evaluate(([start, end]) => window.__SF_LANE_FLIGHT_TIMING__?.(start, end) ?? null,
+            [cadence.startedAtMs, cadence.endedAtMs])).catch(() => null);
+      }
     }
   }
   const before = await page.evaluate(readFlightState);

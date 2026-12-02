@@ -1,5 +1,6 @@
 // Serialized directly into the source smoke's existing page. A start call adds one
-// timestamp to a fixed buffer per accepted draw. A stop call reads the existing rings.
+// timestamp and selected-picture age to fixed buffers per accepted draw. A stop
+// call reads the existing rings.
 export function observePlayerFlightCadence({ durationMs = null } = {}) {
   const captureKey = '__SF_PLAYER_FLIGHT_CADENCE__';
   const witnessKey = '__SF_WORLD_DRAW_WITNESS__';
@@ -37,7 +38,9 @@ export function observePlayerFlightCadence({ durationMs = null } = {}) {
   // Twenty seconds at the highest supported native display cadence still fits in
   // this buffer. Explicit overflow is reported rather than silently biasing p99.
   const submissions = new Float64Array(8192);
+  const pictureAges = new Float64Array(submissions.length);
   let count = 0;
+  let pictureCount = 0;
   let overflow = false;
   let detached = false;
   let witnessReplaced = false;
@@ -53,8 +56,15 @@ export function observePlayerFlightCadence({ durationMs = null } = {}) {
     const at = stamp();
     if (at > deadline) { detach(); return; }
     if (drawRender !== render || state.mode !== 'flight') return;
-    if (count < submissions.length) submissions[count++] = at;
-    else overflow = true;
+    if (count >= submissions.length) { overflow = true; return; }
+    submissions[count++] = at;
+    // The renderer calls this before the picture receipt is stamped. Read the
+    // packet this frame selected, since a later arrival can already be newer.
+    const picture = window.SF?.loop?.getPresentationFrame?.()?.committedPicture;
+    if (picture?.admissionGeneration !== generation
+        || !Number.isFinite(picture?.timeOrigin) || !Number.isFinite(picture?.monotonicMs)) return;
+    pictureAges[pictureCount++] = Math.max(0, (window.performance.timeOrigin - picture.timeOrigin)
+      + at - picture.monotonicMs);
   }
 
   const quantiles = (values) => {
@@ -118,12 +128,13 @@ export function observePlayerFlightCadence({ durationMs = null } = {}) {
       timeOriginMs: window.performance.timeOrigin, startSettings, endSettings, sameFlight, fixed720Balanced,
       overflow, witnessReplaced,
       submits: count, intervalMs: quantiles(intervalMs),
+      pictureAgeAtSubmitMs: quantiles(Array.from(pictureAges.subarray(0, pictureCount))),
       leadingWaitMs: count > 0 ? submissions[0] - startedAtMs : measuredMs,
       trailingWaitMs: count > 0 ? endedAtMs - submissions[count - 1] : measuredMs,
       frameTruthAvailable: !!truth?.frames,
       attributionTruncated: { frames: truncated(truth?.frames), replies: truncated(truth?.replies) },
       browserCallback: rawFrameDtMs ?? null, callbackWork: callbackMs ?? null, frameGroups,
-      workerReplyGroups: costs(truth?.replies, ['stepsMs', 'packMs', 'applyMs']), longWork };
+      workerReplyGroups: costs(truth?.replies, ['stepsMs', 'packMs', 'applyMs', 'steps', 'stallMs']), longWork };
   }
 
   const capture = { deadline, finish, close };
