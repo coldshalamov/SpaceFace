@@ -1673,16 +1673,11 @@ function linkedDrawProgramVariant(renderer, rec, material, object, target = rend
 // early once every known program reports ready, so a stamped authored/shared material
 // that has NEVER compiled (a shader-hook-dropping clone, a late variant) reaches the
 // draw with no currentProgram and would link synchronously inside the presented frame.
-// While a guarded pass is active, a stamped material with no currentProgram or any compiled
-// material missing its draw's instancing variant queues admission instead of linking on glass.
+// A missing or pending variant is an admission miss. Offscreen admission still retries it, and
+// a usable body keeps the intended material visible on the bound draw target.
 // The wrapper is per-renderer — this guard exists twice per renderer (bloom's own and
 // the renderer's route-level instance) — and composes with the perf-counter drawObject
 // wrapper whichever installs first. Warm variants allocate nothing on the draw path.
-// Consecutive presented frames a drawable may be refused for an unlinked program before the
-// guard fails open. A wall deadline, not a count: 90 frames was ~6 s at 15 fps, so a slow
-// host hid a body far longer than the documented ~1.5 s. A stuck admission lane must not
-// hide a body forever.
-const COMPILE_REFUSAL_FAIL_OPEN_MS = 1500;
 const drawGuardContextBindings = new WeakMap();
 
 /** Rebind the installed color guard before a replacement context admits any programs. */
@@ -1925,8 +1920,7 @@ function installUnreadyDrawGuard(renderer) {
     }
     if (presented && !renderer.__sfExactTargetTouch && material) {
       const props = renderer.properties;
-      // No properties state (a bare test renderer) draws as today; a real renderer always
-      // answers, so a cold material is queued rather than linked in-frame.
+      // A native renderer can identify which program missed offscreen admission.
       let compiled = !uploadBlocked && (!exactSelection || result !== false);
       try {
         if (!uploadBlocked && !exactSelection && props && typeof props.get === 'function') {
@@ -1991,8 +1985,7 @@ function installUnreadyDrawGuard(renderer) {
           } else {
             // No program at all: this draw would link it inside the presented frame.
             // Stamped or not — VFX, tether and prop materials are the unstamped class
-            // that produced the measured in-frame links. Queue the root through pipeline
-            // admission and let the next presented frame draw the compiled result.
+            // that produced the measured in-frame links. Record the miss for pipeline admission.
             compiled = false;
           }
         }
@@ -2039,16 +2032,7 @@ function installUnreadyDrawGuard(renderer) {
         renderer.__sfCompileRefusalCount = (renderer.__sfCompileRefusalCount | 0) + 1;
         if (gated) residency.noteRefusedDraw?.(object, 'program-not-linked');
         queueDrawProgramAdmission(object, material);
-        object.__sfCompileRefusedAt = -1;
-        object.__sfCompileRefusedLastAt = -1;
-        object.__sfCompileRefusedMaterial = null;
-        object.__sfCompileRefusals = 0;
         if (exactSelection) result = inner.call(this, camera, scene, geometry, material, object, group);
-      } else {
-        object.__sfCompileRefusedAt = -1;
-        object.__sfCompileRefusedLastAt = -1;
-        object.__sfCompileRefusedMaterial = null;
-        object.__sfCompileRefusals = 0;
       }
     }
     if (!exactSelection) result = inner.call(this, camera, scene, geometry, material, object, group);

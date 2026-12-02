@@ -244,7 +244,7 @@ test('readiness scan skips hidden subtrees that the scene pass cannot draw', asy
   await Promise.resolve();
 });
 
-test('guard skips a stamped never-compiled material during the pass and queues its mesh once', async () => {
+test('a cold authored draw stays visible and queues its exact mesh once', async () => {
   const { renderer, draws, admissions } = rendererHarness();
   const guard = createUnreadyDrawableGuard(renderer);
   const material = canonStampedMaterial();
@@ -253,18 +253,19 @@ test('guard skips a stamped never-compiled material during the pass and queues i
 
   guard.hide(scene);
   try {
-    assert.equal(renderer.renderBufferDirect(null, scene, null, material, mesh, null), undefined);
-    assert.equal(renderer.renderBufferDirect(null, scene, null, material, mesh, null), undefined);
+    assert.equal(renderer.renderBufferDirect(null, scene, null, material, mesh, null), 'drawn');
+    assert.equal(renderer.renderBufferDirect(null, scene, null, material, mesh, null), 'drawn');
   } finally {
     guard.restore();
   }
-  assert.equal(draws.length, 0, 'the cold authored draw is skipped inside the presented pass');
+  assert.deepEqual(draws, [mesh, mesh]);
+  assert.equal(renderer.__sfCompileRefusalCount, 2, 'both misses stay visible to diagnostics');
   assert.equal(admissions.length, 1, 'the admission stamp dedupes repeated draws of the same material');
   assert.equal(admissions[0], mesh, 'admission is queued for the mesh object, not its scene root');
   await Promise.resolve();
 });
 
-test('guard admits each authored stamp flavour and queues cold unstamped draws too', async () => {
+test('manifest misses are counted and queued for stamped and unstamped materials', async () => {
   const { renderer, draws, admissions, compile } = rendererHarness();
   const guard = createUnreadyDrawableGuard(renderer);
   const scene = { traverse() {} };
@@ -272,25 +273,23 @@ test('guard admits each authored stamp flavour and queues cold unstamped draws t
 
   const sharedStamped = { userData: { spacefaceSharedMaterialRole: 'ship-hull' } };
   const canonStamped = canonStampedMaterial();
-  // E6: an unstamped material with no linked program used to draw and link inside the
-  // presented frame (measured: plume, RCS and ribbon materials were the surviving
-  // in-frame links). VFX/tether/prop roots are exactly this class, so a cold unstamped
-  // draw now joins the admission lane like an authored one.
+  // Plume, RCS and ribbon materials still join admission even without authored stamps.
   const unstamped = { userData: {} };
   const compiledStamped = canonStampedMaterial();
   compile(compiledStamped);
 
   guard.hide(scene);
   try {
-    assert.equal(renderer.renderBufferDirect(null, scene, null, sharedStamped, mesh, null), undefined);
-    assert.equal(renderer.renderBufferDirect(null, scene, null, canonStamped, mesh, null), undefined);
-    assert.equal(renderer.renderBufferDirect(null, scene, null, unstamped, mesh, null), undefined);
+    assert.equal(renderer.renderBufferDirect(null, scene, null, sharedStamped, mesh, null), 'drawn');
+    assert.equal(renderer.renderBufferDirect(null, scene, null, canonStamped, mesh, null), 'drawn');
+    assert.equal(renderer.renderBufferDirect(null, scene, null, unstamped, mesh, null), 'drawn');
     assert.equal(renderer.renderBufferDirect(null, scene, null, compiledStamped, mesh, null), 'drawn');
   } finally {
     guard.restore();
   }
 
-  assert.equal(draws.length, 1);
+  assert.equal(draws.length, 4);
+  assert.equal(renderer.__sfCompileRefusalCount, 3);
   assert.equal(admissions.length, 3);
   assert.ok(admissions.every((subject) => subject === mesh));
   await Promise.resolve();
@@ -314,7 +313,7 @@ test('guard draws a cold stamped material once the presented pass ends', () => {
   assert.equal(admissions.length, 0);
 });
 
-test('current pending wrapper missed by the scoped prescan queues once and recovers when ready', async () => {
+test('current pending wrapper missed by the scoped prescan stays visible and queues once', async () => {
   const { renderer, draws, admissions, compile } = rendererHarness();
   let finishAdmission;
   const admission = new Promise((resolve) => { finishAdmission = resolve; });
@@ -346,15 +345,17 @@ test('current pending wrapper missed by the scoped prescan queues once and recov
   guard.hide(scene);
   try {
     assert.equal(mesh.visible, true, 'this existing mesh was not hidden by the scoped prescan');
-    assert.equal(renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, null), undefined);
-    assert.equal(renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, null), undefined);
-    assert.deepEqual(admissions, [mesh], 'draw-time refusal deduplicates the pending admission');
-    assert.deepEqual(draws, [mesh], 'the pending current wrapper never reaches first-use discovery');
+    assert.equal(renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, null), 'drawn');
+    assert.equal(renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, null), 'drawn');
+    assert.deepEqual(admissions, [mesh], 'both misses share one pending admission');
+    assert.deepEqual(draws, [mesh, mesh, mesh]);
+    assert.equal(renderer.__sfCompileRefusalCount, 2);
     pendingReady = true;
     finishAdmission({ queued: true });
     await admission;
     assert.equal(renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, null), 'drawn');
-    assert.deepEqual(draws, [mesh, mesh], 'the same selected wrapper draws as soon as it becomes ready');
+    assert.deepEqual(draws, [mesh, mesh, mesh, mesh]);
+    assert.equal(renderer.__sfCompileRefusalCount, 2, 'a linked wrapper no longer counts as a miss');
   } finally {
     guard.restore();
     finishAdmission({ queued: true });
@@ -485,14 +486,15 @@ test('color handback retains the correct geometry group and never feeds shadow o
     assert.equal(renderer.renderBufferDirect(null, scene, geometry, cold, mesh, left), 'drawn');
     assert.deepEqual(submitted, [first, second, first]);
 
-    assert.equal(renderer.renderBufferDirect(null, scene, {}, cold, mesh, left), undefined);
-    assert.equal(renderer.renderBufferDirect(null, null, geometry, cold, mesh, left), undefined);
+    assert.equal(renderer.renderBufferDirect(null, null, geometry, cold, mesh, left), 'drawn');
     renderer.__sfGraphNormalPass = true;
-    assert.equal(renderer.renderBufferDirect(null, scene, geometry, cold, mesh, left), undefined);
+    assert.equal(renderer.renderBufferDirect(null, scene, geometry, cold, mesh, left), 'drawn');
     renderer.__sfGraphNormalPass = false;
     scene.overrideMaterial = cold;
-    assert.equal(renderer.renderBufferDirect(null, scene, geometry, cold, mesh, left), undefined);
-    assert.equal(submitted.length, 3);
+    assert.equal(renderer.renderBufferDirect(null, scene, geometry, cold, mesh, left), 'drawn');
+    scene.overrideMaterial = null;
+    assert.equal(renderer.renderBufferDirect(null, scene, {}, cold, mesh, left), 'drawn');
+    assert.deepEqual(submitted, [first, second, first, cold, cold, cold, cold]);
   } finally { guard.restore(); }
 });
 
@@ -645,9 +647,15 @@ test('transmission draw checks its pass-specific sibling without waiting unrelat
 
   const readyScreen = makeProgram(THREE.ACESFilmicToneMapping, screenColorSpace, () => true);
   let transmissionReady = false;
-  const pendingTransmission = makeProgram(THREE.NoToneMapping, transmissionColorSpace, () => transmissionReady);
-  let unrelatedReady = false;
-  const pendingUnrelated = makeProgram(THREE.ACESFilmicToneMapping, transmissionColorSpace, () => unrelatedReady);
+  let transmissionChecks = 0, unrelatedChecks = 0;
+  const pendingTransmission = makeProgram(THREE.NoToneMapping, transmissionColorSpace, () => {
+    transmissionChecks++;
+    return transmissionReady;
+  });
+  const pendingUnrelated = makeProgram(THREE.ACESFilmicToneMapping, transmissionColorSpace, () => {
+    unrelatedChecks++;
+    return false;
+  });
   const programs = new Map([
     [readyScreen.cacheKey, readyScreen],
     [pendingTransmission.cacheKey, pendingTransmission],
@@ -673,16 +681,19 @@ test('transmission draw checks its pass-specific sibling without waiting unrelat
   try {
     assert.equal(mesh.visible, true, 'the ready screen variant does not hide the shared material');
     renderer.currentRenderTarget = { isXRRenderTarget: false, texture: { colorSpace: screenColorSpace } };
-    assert.equal(renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, null), undefined,
-      'the pending no-tone-map transmission sibling is refused');
+    assert.equal(renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, null), 'drawn');
+    assert.equal(transmissionChecks, 1, 'the admission miss comes from the exact no-tone-map sibling');
+    assert.equal(renderer.__sfCompileRefusalCount, 1);
     assert.deepEqual(admissions, [mesh]);
-    assert.deepEqual(draws, []);
+    assert.deepEqual(draws, [mesh]);
 
     transmissionReady = true;
     assert.equal(renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, null), 'drawn',
       'the exact pass variant can draw while an unrelated sibling remains pending');
-    assert.deepEqual(draws, [mesh]);
-    assert.equal(unrelatedReady, false);
+    assert.deepEqual(draws, [mesh, mesh]);
+    assert.equal(transmissionChecks, 2);
+    assert.equal(unrelatedChecks, 0);
+    assert.equal(renderer.__sfCompileRefusalCount, 1);
   } finally {
     guard.restore();
     mesh.geometry.dispose();
@@ -776,11 +787,11 @@ test('explicit zero-instance pools bypass residency, readiness and inner draw se
   ];
   for (const { geometry, object } of cases) {
     const { renderer, draws, admissions } = rendererHarness();
-    let residencyReads = 0;
+    let geometryReads = 0, textureChecks = 0;
     let programReads = 0;
-    Object.defineProperty(geometry, 'userData', { get() { residencyReads++; return {}; } });
+    Object.defineProperty(geometry, 'userData', { get() { geometryReads++; return {}; } });
     const material = canonStampedMaterial();
-    Object.defineProperty(material, 'map', { get() { residencyReads++; return null; } });
+    Object.defineProperty(material, 'map', { get() { textureChecks++; return null; } });
     renderer.properties.get = () => { programReads++; return {}; };
     const guard = createUnreadyDrawableGuard(renderer);
     const scene = { traverse() {} };
@@ -789,7 +800,8 @@ test('explicit zero-instance pools bypass residency, readiness and inner draw se
       assert.equal(renderer.renderBufferDirect(null, scene, geometry, material, object, null), undefined);
     } finally { guard.restore(); }
     assert.equal(renderer.renderBufferDirect(null, scene, geometry, material, object, null), undefined);
-    assert.equal(residencyReads, 0, 'empty pools do not inspect detached geometry or material texture slots');
+    assert.equal(geometryReads, 0, 'empty pools do not inspect detached geometry');
+    assert.equal(textureChecks, 2, 'only the material image-release sweep runs on each empty draw');
     assert.equal(programReads, 0, 'empty pools do not look up readiness variants');
     assert.equal(draws.length, 0, 'Three setup is never reached for an explicit zero count');
     assert.equal(admissions.length, 0, 'an empty pool does not request presented-draw admission');
@@ -808,13 +820,15 @@ test('a zero-instance pool immediately returns to ordinary readiness when activa
     assert.equal(renderer.renderBufferDirect(null, scene, geometry, material, mesh, null), undefined);
     assert.equal(admissions.length, 0);
     geometry.instanceCount = 1;
-    assert.equal(renderer.renderBufferDirect(null, scene, geometry, material, mesh, null), undefined);
-    assert.deepEqual(admissions, [mesh], 'activation still refuses and admits a cold material');
+    assert.equal(renderer.renderBufferDirect(null, scene, geometry, material, mesh, null), 'drawn');
+    assert.deepEqual(admissions, [mesh], 'the newly active pool records the cold program for admission');
+    assert.equal(renderer.__sfCompileRefusalCount, 1);
     compile(material);
     assert.equal(renderer.renderBufferDirect(null, scene, geometry, material, mesh, null), 'drawn');
     geometry.instanceCount = 0;
     assert.equal(renderer.renderBufferDirect(null, scene, geometry, material, mesh, null), undefined);
-    assert.deepEqual(draws, [mesh], 'the positive draw survives and the dormant draw is skipped again');
+    assert.deepEqual(draws, [mesh, mesh], 'both positive draws survive and the dormant draw is skipped again');
+    assert.equal(renderer.__sfCompileRefusalCount, 1);
   } finally { guard.restore(); }
   await Promise.resolve();
 });
@@ -959,57 +973,52 @@ test('without disarmOnSettle the guard keeps the wrapped draw path when settled'
   await Promise.resolve();
 });
 
-test('a drawable whose program never links fails open at a wall deadline and counts every refusal', () => {
-  const { renderer, draws } = rendererHarness();
-  let now = 0;
-  renderer.__sfDrawGuardNow = () => now;
+test('the inline program recovery path stays silent while its GL context is lost', () => {
+  const { renderer, draws, admissions } = rendererHarness();
+  let lost = true;
+  const gl = { isContextLost: () => lost };
+  renderer.getContext = () => gl;
   const guard = createUnreadyDrawableGuard(renderer);
   const scene = { traverse() {} };
   const material = { userData: {} };
   const mesh = { isMesh: true };
   guard.hide(scene);
   try {
-    for (let i = 0; i < 10; i++) {
-      now = i * 100;
-      assert.equal(renderer.renderBufferDirect(null, scene, null, material, mesh, null), undefined);
-    }
-    assert.equal(renderer.__sfCompileRefusalCount, 10, 'every refusal is published, not only the fail-open');
-    now = 1501;
-    assert.equal(renderer.renderBufferDirect(null, scene, null, material, mesh, null), 'drawn',
-      'a stuck admission lane must not hide the body past 1.5 s');
-    assert.equal(renderer.__sfCompileFailOpen, 1, 'the fail-open is counted for the probes');
-    assert.equal(renderer.__sfCompileRefusalCount, 10, 'the fail-open draw is not itself a refusal');
-    assert.equal(draws.length, 1);
+    assert.equal(renderer.renderBufferDirect(null, scene, null, material, mesh, null), undefined);
+    assert.deepEqual(draws, []);
+    assert.deepEqual(admissions, []);
+    lost = false;
+    rebindUnreadyDrawableGuardContext(renderer);
+    assert.equal(renderer.renderBufferDirect(null, scene, null, material, mesh, null), 'drawn');
+    assert.deepEqual(draws, [mesh]);
+    assert.deepEqual(admissions, [mesh]);
+    assert.equal(renderer.__sfCompileRefusalCount, 1);
   } finally {
     guard.restore();
   }
 });
 
-test('a later material swap starts a fresh compile-refusal episode instead of failing open at once', () => {
-  const { renderer, draws } = rendererHarness();
-  let now = 0;
-  renderer.__sfDrawGuardNow = () => now;
-  const guard = createUnreadyDrawableGuard(renderer);
+test('an authored material swap draws the new material and records the exact admission miss', () => {
+  const { renderer, admissions, compile } = rendererHarness();
   const scene = { traverse() {} };
   const first = { userData: {} };
   const later = { userData: {} };
-  const mesh = { isMesh: true };
+  const geometry = {};
+  const mesh = { isMesh: true, parent: { userData: { authoredAssetState: 'authored' } } };
+  const submitted = [];
+  renderer.renderBufferDirect = (_camera, _scene, _geometry, material) => {
+    submitted.push(material);
+    return 'drawn';
+  };
+  compile(first);
+  const guard = createUnreadyDrawableGuard(renderer);
   guard.hide(scene);
   try {
-    now = 0;
-    assert.equal(renderer.renderBufferDirect(null, scene, null, first, mesh, null), undefined);
-    now = 1400;
-    assert.equal(renderer.renderBufferDirect(null, scene, null, first, mesh, null), undefined);
-    // A long quiet gap (the body drew on its proven material) then a new swap.
-    now = 20000;
-    assert.equal(renderer.renderBufferDirect(null, scene, null, later, mesh, null), undefined,
-      'the first refusal of the later material is not an immediate fail-open');
-    assert.equal(renderer.__sfCompileFailOpen | 0, 0);
-    now = 21510;
-    assert.equal(renderer.renderBufferDirect(null, scene, null, later, mesh, null), 'drawn',
-      'continuous refusals of the new material still hit the 1.5 s deadline');
-    assert.equal(renderer.__sfCompileFailOpen, 1);
-    assert.equal(draws.length, 1);
+    assert.equal(renderer.renderBufferDirect(null, scene, geometry, first, mesh, null), 'drawn');
+    assert.equal(renderer.renderBufferDirect(null, scene, geometry, later, mesh, null), 'drawn');
+    assert.deepEqual(submitted, [first, later]);
+    assert.deepEqual(admissions, [mesh]);
+    assert.equal(renderer.__sfCompileRefusalCount, 1);
   } finally {
     guard.restore();
   }
