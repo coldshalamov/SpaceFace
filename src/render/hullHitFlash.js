@@ -109,16 +109,20 @@ function swapOut(rec) {
 }
 
 function paint(rec, level) {
+  const flash = level * HULL_FLASH_INTENSITY;
   for (let i = 0; i < rec.clones.length; i += 1) {
     const clone = rec.clones[i];
     if (!clone || rec.meshes[i].material !== clone) continue;
     const base = rec.orig[i];
+    const authoredIntensity = base.emissiveIntensity;
+    // Three uploads color times intensity. Add in that linear space so the authored
+    // intensity scales its own glow and cannot amplify the flash.
     clone.emissive.setRGB(
-      base.emissive.r + (FLASH_R - base.emissive.r) * level,
-      base.emissive.g + (FLASH_G - base.emissive.g) * level,
-      base.emissive.b + (FLASH_B - base.emissive.b) * level,
+      base.emissive.r * authoredIntensity + FLASH_R * flash,
+      base.emissive.g * authoredIntensity + FLASH_G * flash,
+      base.emissive.b * authoredIntensity + FLASH_B * flash,
     );
-    clone.emissiveIntensity = base.emissiveIntensity + level * HULL_FLASH_INTENSITY;
+    clone.emissiveIntensity = 1;
   }
 }
 

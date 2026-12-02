@@ -9,7 +9,7 @@ import {
   bodyDamageTier, bodyHitEnabled, corkscrewOffset, createHitFlashBook, hitFlashLevel,
   lampFlicker, plumeStutter, reflectAxis, seed01, seedSigned, tierEmitRates,
 } from '../src/render/vfx/bodyHitRead.js';
-import { syncHullHitFlash, hullFlashMeshCount, warmHullHitFlash } from '../src/render/hullHitFlash.js';
+import { HULL_FLASH_INTENSITY, syncHullHitFlash, hullFlashMeshCount, warmHullHitFlash } from '../src/render/hullHitFlash.js';
 
 test('the damage ladder enters at 60 / 30 / 10 percent hull', () => {
   assert.equal(bodyDamageTier(100, 100), BODY_TIER_CLEAN);
@@ -132,6 +132,10 @@ function makeHull() {
   return { group, shared, lamp, shell, a, b, l, s };
 }
 
+function emissiveRadiance(material) {
+  return material.emissive.clone().multiplyScalar(material.emissiveIntensity);
+}
+
 test('the struck hull flashes on a private clone and the shared material is never edited', () => {
   const h = makeHull();
   const book = createHitFlashBook(8);
@@ -142,7 +146,8 @@ test('the struck hull flashes on a private clone and the shared material is neve
   assert.notEqual(h.a.material, h.shared, 'the struck mesh draws a clone');
   assert.equal(h.shared.emissiveIntensity, 1, 'the shared material is untouched');
   assert.equal(h.shared.emissive.getHex(), 0x000000);
-  assert.ok(h.a.material.emissiveIntensity > 1, 'brighter while the flash is live');
+  assert.equal(emissiveRadiance(h.a.material).r, HULL_FLASH_INTENSITY,
+    'the shader receives only the bounded flash radiance on a non-emissive plate');
   assert.equal(h.l.material, h.lamp, 'the lamp keeps its own driver');
   assert.equal(h.s.material, h.shell, 'a transparent shell is never flashed');
   const clone = h.a.material;
@@ -187,8 +192,31 @@ test('a warm survives the authored body replacing its materials', () => {
   book.noteHit(9, 1.0, 1);
   assert.equal(syncHullHitFlash(9, h.group, 1.0, false, book), 1);
   assert.notEqual(h.a.material, committed, 'the flash lands on the committed material');
-  assert.ok(h.a.material.emissiveIntensity > 1, 'and it actually brightens');
+  assert.ok(emissiveRadiance(h.a.material).r > 0, 'and it actually brightens');
   assert.equal(committed.emissiveIntensity, 1, 'the committed material is never edited');
+});
+
+test('flashing adds the same warm radiance over authored emissive and scales with the hit', () => {
+  const h = makeHull();
+  const glowing = h.shared.clone();
+  glowing.emissive.setRGB(0.05, 0.18, 0.4);
+  glowing.emissiveIntensity = 2;
+  h.b.material = glowing;
+  // A black plate emits nothing regardless of its authored intensity.
+  h.shared.emissiveIntensity = 3;
+  const book = createHitFlashBook(8);
+  for (const strength of [1, 0.5]) {
+    book.noteHit(9, 1, strength);
+    assert.equal(syncHullHitFlash(9, h.group, 1, false, book), strength);
+    const added = emissiveRadiance(h.a.material);
+    assert.ok(Math.abs(added.r - strength * HULL_FLASH_INTENSITY) < 1e-9);
+    const lit = emissiveRadiance(h.b.material);
+    const authored = emissiveRadiance(glowing);
+    for (const channel of ['r', 'g', 'b']) {
+      assert.ok(Math.abs(lit[channel] - authored[channel] - added[channel]) < 1e-9,
+        `the flash preserves the authored glow and adds the same warm ${channel} radiance`);
+    }
+  }
 });
 
 test('a warm sees parts attached after it and leaves the rest of the tree alone', () => {
@@ -222,5 +250,5 @@ test('reduced flashing dims the hull flash', () => {
   const lf = syncHullHitFlash(1, full.group, 1.0, false, book);
   const ld = syncHullHitFlash(2, dim.group, 1.0, true, book);
   assert.ok(ld < lf * 0.5, `${ld} vs ${lf}`);
-  assert.ok(dim.a.material.emissiveIntensity < full.a.material.emissiveIntensity);
+  assert.ok(emissiveRadiance(dim.a.material).r < emissiveRadiance(full.a.material).r * 0.5);
 });
