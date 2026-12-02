@@ -1,9 +1,9 @@
 // Cryo Drift — arena law. The room FREEZES CONTROL, not velocity.
 //
-// Four thermal quadrants around an insulated island. Cold applies Cryo Lock (momentum copied,
-// helm scaled to 0.35). Heat applies Burning. Where the two pockets overlap, Thermal Shock spends
-// the freeze and adds a bounded impulse — it never zeroes the body first. Cryo puts the burn out
-// on contact, so the overlap reacts from the room's own two pockets, not from a surviving stack.
+// Three warm hulks shelter the pilot between straight deep-freeze channels. The level owns
+// their geometry and the ruptured exhaust plume; this system reads that same map at the run's
+// fixed anchor. Cold copies momentum and scales the helm to 0.35. Thermal Shock spends the
+// freeze through the shared resolver, never by zeroing velocity first.
 //
 // This is not Helios ricochet, not Lagrange pull, and not Cinder current. The two kernel slots
 // are occupancy markers for the coolant tank and heat manifold (strength 0), so the freeze cannot
@@ -19,7 +19,16 @@ import {
   thermalShockEligible,
 } from '../combat/thermalShock.js';
 import { createLineage, DEFAULT_CONSTRAINTS } from '../combat/attackLineage.js';
-import { cryoThermalSentence } from '../core/playerCompass.js';
+import {
+  CRYO_CHANNELS,
+  CRYO_HALF_X,
+  CRYO_HALF_Z,
+  CRYO_ISLANDS,
+  CRYO_PLUME,
+  CRYO_PROP_DOCKS,
+  cryoLevelZoneAt,
+} from '../data/cryoLevel.js';
+import { SURVIVAL_ARENA_PHASES } from '../data/survivalWaves.js';
 
 export const CRYO_ARENA_ID = 'cryo_drift';
 
@@ -34,25 +43,24 @@ export const CRYO_BOSS_ROLE = Object.freeze({
   invulnerable: false,
 });
 
-export const CRYO_FIELD_RADIUS = 420;
-export const CRYO_ISLAND_RADIUS = 48;
-export const CRYO_ISLAND_BOSS_RADIUS = 96;
+// Compatibility bound for callers that display the room's reach. Zone admission uses the
+// authored rectangle below, not a circular 420-WU field or an origin-centered warm island.
+export const CRYO_FIELD_RADIUS = Math.hypot(CRYO_HALF_X, CRYO_HALF_Z);
 export const CRYO_PROP_RADIUS = 70;
-export const CRYO_PROP_RANGE = 300;
 
 // FB-022: the coolant tank and heat manifold are real dynamic bodies — throwable, shootable.
-// The pocket follows the body: a tank thrown into a hot quadrant keeps cooling a window of it
+// The pocket follows the body: a tank thrown into the exhaust keeps cooling a window of it
 // (a vented charge, bounded while away from its dock); a dead prop's pocket is gone.
 export const CRYO_PROP_MASS = 140;
 export const CRYO_PROP_BODY_RADIUS = 12;
 export const CRYO_PROP_VENT_TICKS = 480;
 export const CRYO_PROP_HOME_EPS = 8;
 
-function along(at, bearing, distance) {
-  return { x: at.x + bearing.x * distance, z: at.z + bearing.z * distance };
+function translate(spot, at) {
+  return { ...spot, x: spot.x + at.x, z: spot.z + at.z };
 }
 
-function placeCryoToys(at, lane, across, props = {}) {
+function placeCryoToys(props) {
   const coolant = props.coolant && props.coolant[0];
   const heat = props.heat && props.heat[0];
   // A prop is verb-less like a gate: the pocket it anchors does the work, not the tank.
@@ -71,38 +79,6 @@ function placeCryoToys(at, lane, across, props = {}) {
     mass: CRYO_PROP_MASS,
   });
   return [
-    {
-      id: 'frost_shutter',
-      kind: 'shutter',
-      verb: 'cut',
-      hazardType: 'debris',
-      usable: true,
-      throwable: false,
-      a: along(at, across, -32),
-      b: along(at, across, 32),
-    },
-    {
-      id: 'ice_plate',
-      kind: 'plate',
-      verb: 'bank',
-      hazardType: 'debris',
-      usable: true,
-      throwable: true,
-      pos: along(at, { x: -across.x, z: -across.z }, 90),
-      normal: { x: across.x, z: across.z },
-      halfWidth: 28,
-    },
-    {
-      id: 'heat_plate',
-      kind: 'plate',
-      verb: 'bank',
-      hazardType: 'debris',
-      usable: true,
-      throwable: true,
-      pos: along(at, across, 90),
-      normal: { x: -across.x, z: -across.z },
-      halfWidth: 28,
-    },
     ...(coolant ? [propToy('coolant_tank', 'coolant', coolant)] : []),
     ...(heat ? [propToy('heat_manifold', 'heat', heat)] : []),
   ];
@@ -132,9 +108,8 @@ function occupancyField(kind, center, extra = {}) {
 }
 
 /**
- * PURE quadrant map. At rest the −x keys (player east) are the cold half; heat
- * occupies the +x keys (player west). Phases retune which quadrants are cold/hot.
- * The island is always insulated.
+ * Legacy compass adapter for existing external callers. It is not the room's thermal map:
+ * neither installation nor cryoZoneAt reads these retired quadrant keys.
  */
 export function cryoThermalMap(phase, spin = 0) {
   const map = { nw: 'cold', ne: 'hot', sw: 'cold', se: 'hot' };
@@ -186,25 +161,25 @@ function nearProp(pos, spots, radius) {
 }
 
 /**
- * Zone at a point: 'cold' | 'hot' | 'insulated' | 'outside'.
- * Props overlay the quadrant: a coolant tank is a portable cold pocket.
+ * The authored thermal map at a world point. Warm hulls shelter every portable pocket;
+ * away from them the live props overlay the channels/plume. 'shock' is the existing internal
+ * signal for overlapping portable sources, consumed once per exposure by survivalArena.
  */
 export function cryoZoneAt(room, pos) {
   const at = room && room.at ? room.at : { x: 0, z: 0 };
   const dx = finite(pos && pos.x) - at.x;
   const dz = finite(pos && pos.z) - at.z;
-  const fieldR = finite(room && room.fieldRadius, CRYO_FIELD_RADIUS);
-  if (dx * dx + dz * dz > fieldR * fieldR) return 'outside';
-  const islandR = finite(room && room.islandRadius, CRYO_ISLAND_RADIUS);
-  if (dx * dx + dz * dz <= islandR * islandR) return 'insulated';
+  if (room && room.active === false) return 'outside';
+  if (Math.abs(dx) > CRYO_HALF_X || Math.abs(dz) > CRYO_HALF_Z) return 'outside';
+  const zone = cryoLevelZoneAt(dx, dz);
+  if (zone === 'insulated') return zone;
   const props = room && room.props ? room.props : { coolant: [], heat: [] };
   const onCoolant = nearProp(pos, props.coolant || [], CRYO_PROP_RADIUS);
   const onHeat = nearProp(pos, props.heat || [], CRYO_PROP_RADIUS);
   if (onCoolant && onHeat) return 'shock';
   if (onCoolant) return 'cold';
   if (onHeat) return 'hot';
-  const map = room && room.thermal ? room.thermal : cryoThermalMap('idle');
-  return map[cryoQuadrantKey(at, pos)] || 'outside';
+  return zone;
 }
 
 export function createCryoRoomLineage(tick = 0) {
@@ -287,9 +262,9 @@ export function applyCryoDrift(body, room, options = {}) {
 }
 
 /**
- * Zero-g Cryo Graveyard room law (foundation stub): two strength-0 occupancy markers at the
- * docked coolant tank and heat manifold, plus the authored channel/warm-island map. The freeze
- * still never drinks momentum.
+ * One fixed thermal map for every authored wave. The two kernel fields only mark the live
+ * prop pockets; zero strength cannot pull the boulders or damp a drifting hull. The shared
+ * level runtime places the static wrecks once, so the wave install owns only the two props.
  */
 export function planCryoSpaceInstall({
   arenaPhase,
@@ -298,120 +273,60 @@ export function planCryoSpaceInstall({
   across = { x: 0, z: 1 },
   spin = 0,
 } = {}) {
+  // Arrival bearing and boss spin cannot rotate a room whose wrecks stay fixed for the run.
   void lane;
   void across;
   void spin;
   const phase = typeof arenaPhase === 'string' ? arenaPhase : 'idle';
-  const coolant = { x: at.x - 300, z: at.z };
-  const heat = { x: at.x + 300, z: at.z };
+  const active = SURVIVAL_ARENA_PHASES.includes(phase);
+  const anchor = { x: finite(at && at.x), z: finite(at && at.z) };
+  const islands = Object.fromEntries(Object.entries(CRYO_ISLANDS)
+    .map(([id, island]) => [id, translate(island, anchor)]));
+  const channels = CRYO_CHANNELS.map((channel) => ({
+    ...translate(channel, anchor), dir: { ...channel.dir },
+  }));
+  const plume = {
+    ...CRYO_PLUME,
+    from: translate(CRYO_PLUME.from, anchor),
+    to: translate(CRYO_PLUME.to, anchor),
+  };
+  const propDocks = {
+    coolant: translate(CRYO_PROP_DOCKS.coolant, anchor),
+    heat: translate(CRYO_PROP_DOCKS.heat, anchor),
+  };
+  // Separate dock records from the mutable pocket positions that follow live prop bodies.
+  const props = {
+    coolant: active ? [{ ...propDocks.coolant }] : [],
+    heat: active ? [{ ...propDocks.heat }] : [],
+  };
   return {
     phase,
-    note: phase === 'shutter_slow'
-      ? 'the channels are calm; the hulks keep their heat'
-      : 'cold channels keep momentum and cut the helm; the warm hulks restore full grip',
-    fields: [
-      { kind: 'well', center: coolant, radius: 420, strength: 0, falloff: 1.2 },
-      { kind: 'repulsor', center: heat, radius: 420, strength: 0, falloff: 1.2 },
-    ],
+    active,
+    note: active
+      ? 'cold channels keep momentum and weaken steering; warm wrecks shelter you from the cold'
+      : 'inert room',
+    fields: active ? [
+      occupancyField('well', props.coolant[0]),
+      occupancyField('repulsor', props.heat[0]),
+    ] : [],
     mines: [],
     cover: false,
-    toys: [],
-    at: { x: at.x, z: at.z },
-    thermal: { nw: 'cold', ne: 'cold', sw: 'cold', se: 'hot' },
-    islandRadius: 340,
-    fieldRadius: 420,
-    props: { coolant: [coolant], heat: [heat] },
+    toys: active ? placeCryoToys(props) : [],
+    at: anchor,
+    halfX: CRYO_HALF_X,
+    halfZ: CRYO_HALF_Z,
+    omitDeck: true,
+    floorGravity: false,
+    thermal: { defaultZone: 'cold', islands, channels, plume },
+    islands,
+    channels,
+    plume,
+    propDocks,
+    props,
   };
 }
 
-/**
- * PURE room for one Cryo wave. Always the thermal law; phase retunes which halves are cold.
- * Field slots are occupancy only (strength 0) so the freeze cannot drink momentum.
- */
-export function planCryoInstall({
-  arenaPhase,
-  at = { x: 0, z: 0 },
-  lane = { x: 1, z: 0 },
-  across = { x: 0, z: 1 },
-  spin = 0,
-} = {}) {
-  const phase = typeof arenaPhase === 'string' ? arenaPhase : 'idle';
-  const thermal = cryoThermalMap(phase, spin);
-  const islandRadius = phase === 'absorbent_screen' || phase === 'boss'
-    ? CRYO_ISLAND_BOSS_RADIUS
-    : CRYO_ISLAND_RADIUS;
-  const coolant = [along(at, { x: -lane.x, z: -lane.z }, CRYO_PROP_RANGE)];
-  const heat = [along(at, lane, CRYO_PROP_RANGE)];
-  const out = {
-    phase,
-    note: '',
-    fields: [],
-    mines: [],
-    cover: false,
-    toys: [],
-    at: { x: at.x, z: at.z },
-    thermal,
-    islandRadius,
-    fieldRadius: CRYO_FIELD_RADIUS,
-    props: { coolant, heat },
-  };
-
-  switch (phase) {
-    case 'idle':
-    case 'shutter_slow':
-      out.note = `${cryoThermalSentence(thermal) || 'east is cold, west is hot'}; momentum keeps, the helm does not`;
-      break;
-    case 'furnace_active':
-      out.note = 'three quadrants vent heat; one cold pocket remains';
-      break;
-    case 'loose_plate':
-      out.note = 'coolant tanks adrift; a tank is a portable cold pocket';
-      out.cover = true;
-      break;
-    case 'shutter_alternating': {
-      // nw/ne (the cold pair) sit on +z, which is player north — the top of the flight view.
-      const halves = cryoThermalSentence(thermal);
-      out.note = halves ? `the halves have rotated; ${halves}` : 'the halves have rotated';
-      break;
-    }
-    case 'shutter_lane_close': {
-      out.note = 'the transition lanes are mined; crossing still costs';
-      const flank = along(at, lane, 185);
-      for (const offset of [-185, -125, 125, 185]) {
-        out.mines.push({
-          x: flank.x + across.x * offset,
-          z: flank.z + across.z * offset,
-        });
-      }
-      break;
-    }
-    case 'absorbent_screen':
-      out.note = 'the insulated island grew; the halves still freeze and vent';
-      break;
-    case 'boss': {
-      out.note = 'manifold warden: two quadrants locked cold, hot exhaust rotates';
-      out.cover = true;
-      heat[0] = along(at, { x: Math.cos(spin), z: Math.sin(spin) }, CRYO_PROP_RANGE);
-      for (let i = 0; i < 4; i++) {
-        const angle = spin + (i / 4) * Math.PI * 2;
-        out.mines.push({
-          x: at.x + Math.cos(angle) * 205,
-          z: at.z + Math.sin(angle) * 205,
-        });
-      }
-      break;
-    }
-    default:
-      out.note = 'inert room';
-      out.fields = [];
-      out.thermal = { nw: 'insulated', ne: 'insulated', sw: 'insulated', se: 'insulated' };
-      return out;
-  }
-
-  out.toys = placeCryoToys(at, lane, across, out.props);
-  out.fields.push(
-    occupancyField('well', coolant[0]),
-    occupancyField('repulsor', heat[0]),
-  );
-  return out;
+/** The ordinary runtime and the pure space-level audit install the same room law. */
+export function planCryoInstall({ arenaPhase, at, lane, across, spin } = {}) {
+  return planCryoSpaceInstall({ arenaPhase, at, lane, across, spin });
 }

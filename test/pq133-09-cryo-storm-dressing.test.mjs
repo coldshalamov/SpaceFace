@@ -1,4 +1,4 @@
-// PQ-133.09 — Cryo Drift + Storm Lattice authored dressing: the quadrant rails + coolant/heat
+// Cryo Graveyard + Storm Lattice authored dressing: the warm hulk docks + coolant/heat
 // props, the conductor pylon ring + graph wires + orbiting relays, and the wave-10 boss roles
 // (manifold_warden / grid_tyrant) dressed on the shared dreadnought hull.
 //
@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
-import { CRYO_ARENA_ID, CRYO_BOSS_ROLE } from '../src/systems/cryoDriftArena.js';
+import { CRYO_ARENA_ID, CRYO_BOSS_ROLE, planCryoInstall } from '../src/systems/cryoDriftArena.js';
 import {
   STORM_ARENA_ID,
   STORM_BOSS_ROLE,
@@ -140,20 +140,32 @@ function meshesUnder(root) {
 
 // ---- install payload: roomSpec carries the law's extra shape ----
 
-test('cryo install exposes the thermal map, props, island and field radius', () => {
+test('cryo install exposes authored channels, warm hulks, exhaust plume and two docked props', () => {
   const h = boot();
   installRun(h, { arenaId: CRYO_ARENA_ID, wave: 3 });
   emitPlanned(h, { arenaId: CRYO_ARENA_ID, wave: 3 });
   const p = named(h.emitted, 'survivalArena:installed')[0].payload;
   assert.equal(p.arenaId, CRYO_ARENA_ID);
   assert.ok(p.roomSpec && p.roomSpec.at, 'roomSpec carries the room centre');
-  assert.ok(p.roomSpec.thermal && typeof p.roomSpec.thermal.nw === 'string', 'thermal map');
-  assert.ok(Number.isFinite(p.roomSpec.islandRadius), 'island radius');
-  assert.ok(Number.isFinite(p.roomSpec.fieldRadius), 'field radius');
+  const thermal = p.roomSpec.thermal;
+  const at = p.roomSpec.at;
+  assert.equal(thermal.defaultZone, 'cold', 'space outside the authored warm hulks and plume stays cold');
+  assert.deepEqual(thermal.channels.map((channel) => [channel.x - at.x, channel.z - at.z,
+    channel.halfX, channel.halfZ]), [[-680, 0, 325, 900], [0, 0, 325, 900], [680, 0, 325, 900]],
+  'three straight 650 m channels replace the 420 m quadrant field');
+  assert.deepEqual(Object.values(thermal.islands).map((island) => island.warmRadius), [340, 420, 330],
+    'the three warm hulk circles replace the central insulated hub');
+  assert.deepEqual(thermal.plume.from, { x: at.x + 860, z: at.z + 520 });
+  assert.deepEqual(thermal.plume.to, { x: at.x + 520, z: at.z + 240 });
+  assert.equal(thermal.plume.width, 150);
+  assert.equal(p.roomSpec.islandRadius, null, 'Cryo has three authored warm hulks, not one central hub');
+  assert.equal(p.roomSpec.fieldRadius, null, 'Cryo uses the 4200 by 3200 m room instead of a circular field');
   assert.equal(p.roomSpec.props.coolant.length, 1);
   assert.equal(p.roomSpec.props.heat.length, 1);
-  assert.ok(p.toySpecs.some((t) => t.kind === 'plate' && t.normal), 'bank plate specs');
-  assert.ok(p.toySpecs.some((t) => t.kind === 'shutter' && t.a && t.b), 'frost shutter spec');
+  assert.deepEqual(p.toySpecs.map((toy) => toy.id), ['coolant_tank', 'heat_manifold'],
+    'two docked props replace the retired central shutter and plates');
+  assert.ok(p.toySpecs.every((toy) => toy.kind === 'prop' && toy.dynamic && toy.mass === 140),
+    'both portable pockets ride their 140 t dynamic bodies');
   // Occupancy markers arrive as zero-strength fields — the dressing must not anchor on them.
   assert.ok(p.fieldSpecs.every((f) => f.strength === 0), 'cryo fields are occupancy only');
 });
@@ -171,57 +183,36 @@ test('storm install exposes the pylon ring and relay seed poses', () => {
 
 // ---- room dressing tracker ----
 
-test('cryo install builds the quadrant frame, both props, plates and the shutter — no occupancy pylons', () => {
+test('cryo dressing places both props on the authored hulk docks without occupancy pylons', () => {
   const dressing = createLawArenaDressing();
   const scene = new THREE.Scene();
+  const install = planCryoInstall({ arenaPhase: 'idle', at: ANCHOR });
   dressing.handleInstall({
     arenaId: CRYO_ARENA_ID,
     installedAtSim: 5,
-    fieldSpecs: [
-      { kind: 'well', center: { x: -300, z: 0 }, radius: 70, strength: 0 },
-      { kind: 'repulsor', center: { x: 300, z: 0 }, radius: 70, strength: 0 },
-    ],
-    toySpecs: [
-      { id: 'frost_shutter', kind: 'shutter', a: { x: 0, z: -32 }, b: { x: 0, z: 32 } },
-      { id: 'ice_plate', kind: 'plate', pos: { x: 0, z: -90 }, normal: { x: 0, z: 1 }, halfWidth: 28 },
-      { id: 'heat_plate', kind: 'plate', pos: { x: 0, z: 90 }, normal: { x: 0, z: -1 }, halfWidth: 28 },
-    ],
+    fieldSpecs: install.fields,
+    toySpecs: install.toys,
     roomSpec: {
-      at: { x: 0, z: 0 },
-      thermal: { nw: 'cold', ne: 'hot', sw: 'cold', se: 'hot' },
-      islandRadius: 48,
-      fieldRadius: 420,
-      props: { coolant: [{ x: -300, z: 0 }], heat: [{ x: 300, z: 0 }] },
+      at: install.at,
+      thermal: install.thermal,
+      props: install.props,
     },
   }, scene);
   const room = dressing.peekRoom();
   assert.ok(room);
   const names = room.parts.map((p) => p.root.name);
-  assert.ok(names.includes('cryo_frame'), 'quadrant frame installed');
-  assert.ok(names.includes('cryo_tank'), 'coolant tank at the well marker');
-  assert.ok(names.includes('cryo_manifold'), 'heat manifold at the repulsor marker');
-  assert.ok(names.includes('law_plate_ice_plate') && names.includes('law_plate_heat_plate'));
-  assert.ok(names.includes('law_shutter'), 'frost shutter bar');
-  assert.equal(names.filter((n) => n === 'law_pylon').length, 0,
+  for (const [name, role] of [['cryo_tank', 'coolant'], ['cryo_manifold', 'heat']]) {
+    const prop = room.parts.find((part) => part.root.name === name);
+    assert.ok(prop, `${role} has a physical prop`);
+    assert.deepEqual({ x: prop.root.position.x, z: prop.root.position.z }, install.props[role][0],
+      `${role} dressing uses the authored dock, not a quadrant marker`);
+  }
+  assert.equal(names.some((name) => name.startsWith('law_plate_') || name === 'law_shutter'), false,
+    'the open space room has no retired central plates or shutter');
+  assert.equal(names.filter((name) => name === 'law_pylon').length, 0,
     'zero-strength occupancy markers never grow pylons');
 
-  // Corner posts sit on the cryo keys. nw/ne are +z, player north, the top of the flight view.
-  const frame = room.parts.find((p) => p.root.name === 'cryo_frame').root;
-  const postAt = (k) => frame.children.find((c) => c.name === `cryo_post_${k}`);
-  const R = 420 * 0.5;
-  for (const [k, ex, ez] of [['nw', -R, R], ['ne', R, R], ['sw', -R, -R], ['se', R, -R]]) {
-    const post = postAt(k);
-    assert.ok(post, `post ${k} exists`);
-    assert.ok(Math.abs(post.position.x - ex) < 1e-6 && Math.abs(post.position.z - ez) < 1e-6,
-      `post ${k} at ${post.position.x.toFixed(0)},${post.position.z.toFixed(0)} — expected ${ex},${ez}`);
-  }
-  // Lamp tint follows the thermal map, not the post's name order.
-  const lampHex = (k) => postAt(k).children.find((c) => c.name === 'cryo_post_lamp')
-    .material.emissive.getHex();
-  assert.equal(lampHex('nw'), lampHex('sw'), 'both cold quadrants share the tide tint');
-  assert.equal(lampHex('ne'), lampHex('se'), 'both hot quadrants share the ember tint');
-  assert.notEqual(lampHex('nw'), lampHex('ne'), 'cold and hot posts differ');
-
+  // The legacy quadrant frame remains a shared dressing seam; this check covers prop placement.
   for (const m of meshesUnder(room.root)) {
     assert.notEqual(m.type, 'Sprite');
     assert.ok(m.geometry && m.geometry.type !== 'PlaneGeometry', 'no flat cards');
