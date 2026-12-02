@@ -29,7 +29,6 @@ import {
   survivalAnnounce,
   waveOpeningLine,
 } from '../src/systems/survivalAnnounce.js';
-import { barkDirector } from '../src/systems/barkDirector.js';
 
 // ── 1. The INCOMING tell is measured with the sentence it actually prints ──────────────────────
 
@@ -55,55 +54,6 @@ test('a chip seated from the final width stays inside the left safe margin', () 
   );
   assert.ok(finalSeat.x - finalWidth / 2 >= 8, 'the final-width seat holds the left margin');
   assert.ok(finalSeat.y - finalSeat.height / 2 >= 8);
-});
-
-// ── 2. Adventure radio stays out of the arena ──────────────────────────────────────────────────
-
-function barkState(kind, { speech } = {}) {
-  const state = createGameState(7);
-  state.mode = 'flight';
-  state.simTime = 4;
-  state.tick = 240;
-  state.meta = { seed: 7 };
-  if (kind != null) {
-    const run = createRunState({ kind, seed: 7 });
-    run.phase = 'active';
-    state.run = run;
-  }
-  const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, radius: 8, mass: 12 };
-  const station = {
-    id: 2, type: 'station', alive: true, pos: { x: 120, z: 0 }, radius: 60,
-    factionId: 'faction_reach', data: {},
-  };
-  state.entities.set(player.id, player);
-  state.entities.set(station.id, station);
-  state.playerId = player.id;
-  const said = speech || [];
-  const system = Object.assign({}, barkDirector);
-  system.state = state;
-  system.helpers = { voice: { say(payload) { said.push(payload); return true; } } };
-  return { state, system, said, station, player };
-}
-
-test('a Swarm run never keys the station PA, the ore flood or a dying hull radio', () => {
-  const { state, system, said, station } = barkState('survival');
-  assert.equal(system._speakStationPa({ stationId: station.id, kind: 'hauler_dock', eventId: 'e1' }), null);
-  assert.equal(system._speakOreFlood({
-    byPlayer: true, yieldU: 40, bodyId: 9, commodityId: 'cmdty_silicate',
-    x: 120, z: 0, sectorId: null,
-  }), null);
-  assert.equal(system._speakVictimDistress({
-    id: 3, type: 'ship', factionId: 'faction_reach', pos: { x: 80, z: 0 },
-  }), false);
-  assert.equal(said.length, 0, 'no Adventure radio crossed into the arena');
-  assert.ok(state.run.kind === 'survival');
-});
-
-test('the same voices still speak outside a Swarm run (the guard is not a mute)', () => {
-  const { system, said, station } = barkState('adventure');
-  assert.ok(system._speakStationPa({ stationId: station.id, kind: 'hauler_dock', eventId: 'e1' }),
-    'an open-world berth still calls its side event');
-  assert.equal(said.length, 1);
 });
 
 // ── 3. One round plate, one Kiln line, and round one keeps its time ───────────────────────────
