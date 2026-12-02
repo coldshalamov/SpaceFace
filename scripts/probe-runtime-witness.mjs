@@ -20,6 +20,7 @@ import {
 } from './lib/electronTestIsolation.mjs';
 import { classifyRuntimeWitness, formatHitchAttributionDetailLines, formatRuntimeWitnessReport } from '../src/core/runtimeWitness.js';
 import { loadPlaywright } from './lib/load-playwright.mjs';
+import { observePlayerLineResponse } from './lib/playerLineResponseEvidence.mjs';
 import { consumePageConditionValue, installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
 import { digestSourcePaths, listSrcJsSourcePaths } from './lib/validationFingerprint.mjs';
 import { armoryLaunchWord, clickText, crucibleToArmory, installFirstLightPromptHandler, waitForPreparationLaunch } from './player-truth/routes.mjs';
@@ -84,6 +85,7 @@ const CPU_PROFILE = process.argv.includes('--cpu-profile') || CPU_PROFILE_FROM_L
 const TETHER_BOOST_STRESS = process.argv.includes('--tether-boost-stress');
 const TETHER_HOLD_STRESS = process.argv.includes('--tether-hold-stress');
 const TETHER_STRESS = process.argv.includes('--tether-stress') || TETHER_BOOST_STRESS || TETHER_HOLD_STRESS;
+const SAMPLE_LINE_RESPONSE = process.argv.includes('--line-response');
 const TURN_STRESS = process.argv.includes('--turn-stress');
 const FOCUS_RECOVERY_STRESS = process.argv.includes('--focus-recovery-stress');
 const BACKGROUND_FLIGHT_STRESS = process.argv.includes('--background-flight-stress');
@@ -102,6 +104,9 @@ if (PRODUCTION_ROUTE_ID && !PRODUCTION_ROUTE) {
 }
 if (CONTINUE_ROUTE && PRODUCTION_CRUCIBLE_ROUTE) {
   throw new Error('--continue cannot be combined with Crucible production routes');
+}
+if (SAMPLE_LINE_RESPONSE && !TETHER_STRESS) {
+  throw new Error('--line-response requires a tether-stress route');
 }
 if (CPU_PROFILE_FROM_LAUNCH && (CONTINUE_ROUTE || PRODUCTION_CRUCIBLE_ROUTE)) {
   throw new Error('--cpu-profile-from-launch requires the public New Game Adventure route');
@@ -3385,6 +3390,7 @@ let rootUrl = null;
 let primaryError = null;
 let cleanupReport = null;
 let cleanupError = null;
+let lineResponse = SAMPLE_LINE_RESPONSE ? { status: 'unavailable', reason: 'latch-not-reached' } : null;
 let gpu = null;
 let shadowDiagnostic = null;
 let routeInfo = {
@@ -3915,6 +3921,10 @@ try {
           try { window.SF.bus.on(name, record(name)); } catch (_) {}
         }
       }).catch(() => {});
+      if (SAMPLE_LINE_RESPONSE) {
+        lineResponse = await page.evaluate(observePlayerLineResponse, { code: 'Space', control: true })
+          .catch(() => ({ status: 'unavailable', reason: 'capture-arm-failed' }));
+      }
       await page.keyboard.press('ControlLeft+Space');
       tetherStage = 1;
       log('tether-stress: nearest latch + thrust');
@@ -4200,6 +4210,15 @@ try {
   primaryError = error;
   log(`probe failed: ${error && error.stack ? error.stack : error}`);
 } finally {
+  if (lineResponse?.status === 'armed') {
+    lineResponse = page && !page.isClosed()
+      ? await page.evaluate(observePlayerLineResponse, { mode: primaryError ? 'cancel' : 'read' })
+        .catch(async () => {
+          await page.evaluate(observePlayerLineResponse, { mode: 'cancel' }).catch(() => {});
+          return { status: 'unavailable', reason: 'capture-read-failed' };
+        })
+      : { status: 'unavailable', reason: 'page-closed' };
+  }
   if (page && !page.isClosed()) startupRouteMarks = await page.evaluate(() => window.__SF_STARTUP_ROUTE_MARKS__ || null).catch(() => null);
   await stopCpuProfile();
   if (productionRecorder?.installed === true && page && !page.isClosed()) {
@@ -4468,6 +4487,7 @@ const report = {
   logs,
   gpu,
   route,
+  ...(SAMPLE_LINE_RESPONSE ? { lineResponse } : {}),
   loadingReadiness: {
     events: loadingProgressEvents,
     samples: loadingReadinessSamples,

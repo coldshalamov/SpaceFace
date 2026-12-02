@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { observePlayerLineResponse } from '../scripts/lib/playerLineResponseEvidence.mjs';
+
+function makeFlight() {
+  let now = 100;
+  let keydown;
+  let timeout;
+  let line = null;
+  let originalCalls = 0;
+  const elements = new Map();
+  const player = { id: 1, alive: true, occupantGeneration: 7 };
+  const world = { currentSectorId: 'arena', enterSerial: 3, frameOrigin: { x: 200, z: -300 } };
+  const render = { firstPlayableFrameAt: 10, admissionRunGeneration: 4, worldSubmittedFrames: 20, camera: {} };
+  const state = { mode: 'flight', timeScale: 1, playerId: 1, player: {}, world, render,
+    run: { retireToken: 10 }, entities: new Map([[player.id, player]]) };
+  const frame = { sequence: 1 };
+  const geometry = { drawRange: { count: 18 } };
+  const material = {};
+  const original = function () { assert.equal(this, mesh); originalCalls++; };
+  const mesh = { geometry, material, visible: false, onAfterRender: original };
+  const cable = { mesh, centerline: { count: 4, x: [0, 2, 4, 8], z: [0, -5, -10, -20] } };
+  const renderOwner = {
+    renderer: {}, scene: {},
+    worldToScreen(point) {
+      assert.equal(point.y, 1.5);
+      return { x: point.x, y: point.z + 500, onScreen: true };
+    },
+  };
+  const vfx = { _tetherCable: cable, readWindowRecoveryLine: () => line };
+  const page = {
+    SF: { state, registry: new Map([['render', renderOwner], ['vfx', vfx]]),
+      loop: { getPresentationFrame: () => frame } },
+    document: { visibilityState: 'visible', getElementById: id => elements.get(id) ?? null },
+    performance: { now: () => now },
+    addEventListener(type, fn, capture) {
+      assert.equal(type, 'keydown');
+      assert.equal(capture, true);
+      keydown = fn;
+    },
+    removeEventListener(type, fn, capture) {
+      assert.equal(type, 'keydown');
+      assert.equal(fn, keydown);
+      assert.equal(capture, true);
+      keydown = undefined;
+    },
+    setTimeout(fn) { timeout = fn; return 1; },
+    clearTimeout(id) { assert.equal(id, 1); timeout = undefined; },
+  };
+  return {
+    page, frame, state, elements, mesh, cable, renderOwner,
+    capture(options) { return observePlayerLineResponse(options, page); },
+    press({ at = 106, ...event } = {}) {
+      now = at;
+      keydown?.({ isTrusted: true, code: 'Space', ctrlKey: true, timeStamp: at, ...event });
+    },
+    attach() { line = { id: 41, source: player.id, sourceLife: 7, target: 22, targetLife: 3 }; mesh.visible = true; },
+    draw(camera = render.camera) { mesh.onAfterRender(renderOwner.renderer, renderOwner.scene, camera, geometry, material); },
+    submit(at) {
+      now = at;
+      render.worldSubmittedFrames++;
+      page.__SF_WORLD_DRAW_WITNESS__?.(render);
+    },
+    expire() { timeout?.(); },
+    assertActive() { assert.ok(keydown && timeout && page.__SF_WORLD_DRAW_WITNESS__); },
+    assertCleaned() {
+      assert.equal(keydown, undefined);
+      assert.equal(timeout, undefined);
+      assert.equal(mesh.onAfterRender, original);
+      assert.equal(page.__SF_WORLD_DRAW_WITNESS__, undefined);
+    },
+    originalCalls: () => originalCalls,
+  };
+}
+
+test('only the on-screen, accepted player Line mesh follows the trusted latch edge', async () => {
+  const f = makeFlight();
+  assert.deepEqual(f.capture({ code: 'Space', control: true }), { status: 'armed', code: 'Space', control: true });
+  const response = f.capture({ mode: 'read' });
+  f.press({ isTrusted: false });
+  f.press({ ctrlKey: false });
+  f.press({ timeStamp: 99 });
+  f.draw();
+  f.submit(108);
+  f.assertActive();
+
+  f.press({ at: 110, timeStamp: 109 });
+  f.state.player.tether = { active: true };
+  f.frame.sequence++;
+  f.submit(111);
+  f.assertActive();
+
+  f.attach();
+  f.frame.sequence++;
+  f.draw({});
+  f.submit(112);
+  f.assertActive();
+  f.draw();
+  f.frame.sequence++;
+  f.submit(114); // This accepted picture did not draw the core.
+  f.assertActive();
+
+  f.cable.lastRemote = true;
+  f.frame.sequence++;
+  f.draw();
+  f.submit(117);
+  f.assertActive();
+  f.cable.lastRemote = false;
+
+  const project = f.renderOwner.worldToScreen;
+  f.renderOwner.worldToScreen = () => ({ x: -200, y: -50, onScreen: false });
+  f.frame.sequence++;
+  f.draw();
+  f.submit(119);
+  f.assertActive();
+
+  f.renderOwner.worldToScreen = project;
+  f.frame.sequence++;
+  f.draw();
+  f.submit(121);
+  const result = await response;
+  assert.equal(result.status, 'submitted');
+  assert.equal(result.inputAtMs, 109);
+  assert.equal(result.inputToWorldSubmitMs, 12);
+  assert.equal(result.worldFrame, 27);
+  assert.equal(result.sequence, f.frame.sequence);
+  assert.equal(result.attachmentId, 41);
+  assert.equal(result.targetId, 22);
+  assert.equal(result.targetLife, 3);
+  assert.deepEqual(result.screenPoint, { x: 204, y: 190 });
+  assert.equal(f.originalCalls(), 6);
+  f.assertCleaned();
+});
+
+test('does not attribute a Line created before the sampled edge to that edge', async () => {
+  const f = makeFlight();
+  f.capture({ code: 'Space', control: true });
+  f.attach();
+  f.press();
+  assert.deepEqual(await f.capture({ mode: 'read' }), { status: 'unavailable', reason: 'line-already-present' });
+  f.assertCleaned();
+});
+
+test('declines an already covered flight and refuses a hold that covers the response', async () => {
+  const f = makeFlight();
+  f.elements.set('sf-world-hold', {});
+  assert.deepEqual(f.capture(), { status: 'unavailable', reason: 'flight-not-visible' });
+  f.elements.delete('sf-world-hold');
+  f.capture({ code: 'Space', control: true });
+  f.press();
+  f.attach();
+  f.draw();
+  f.elements.set('sf-world-hold', {});
+  f.submit(110);
+  assert.deepEqual(await f.capture({ mode: 'read' }), { status: 'unavailable', reason: 'flight-covered-at-response' });
+  f.assertCleaned();
+});
+
+test('late submission times out and a pending read can be cancelled', async () => {
+  const f = makeFlight();
+  const cadence = () => {};
+  f.page.__SF_WORLD_DRAW_WITNESS__ = cadence;
+  assert.deepEqual(f.capture(), { status: 'unavailable', reason: 'draw-witness-in-use' });
+  assert.equal(f.page.__SF_WORLD_DRAW_WITNESS__, cadence);
+  delete f.page.__SF_WORLD_DRAW_WITNESS__;
+
+  f.capture({ code: 'Space', control: true, timeoutMs: 10 });
+  f.press();
+  f.attach();
+  f.draw();
+  f.submit(111); // The main task reaches submit before a queued timeout can run.
+  assert.deepEqual(await f.capture({ mode: 'read' }), { status: 'timeout', reason: 'no-submitted-line' });
+  f.assertCleaned();
+
+  const next = makeFlight();
+  next.capture();
+  const pending = next.capture({ mode: 'read' });
+  assert.deepEqual(await next.capture({ mode: 'cancel' }), { status: 'cancelled' });
+  assert.deepEqual(await pending, { status: 'cancelled' });
+  next.assertCleaned();
+});
