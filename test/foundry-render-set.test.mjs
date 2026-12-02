@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { FOUNDRY_DECK_Y, createFoundrySet, isFoundrySetEntry } from '../src/render/arenaSets/foundrySet.js';
+import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
 import { render, withFoundryStowawayReserve } from '../src/render/renderer.js';
 import { planFoundryVisualReserve } from '../src/runtime/foundryVisualReservePlan.js';
 import { planOrdinarySwarmRound } from '../src/runtime/survivalRoundPlan.js';
@@ -119,6 +120,52 @@ test('Foundry scenery mounts exclusively on Swarm Foundry entry and retires with
   assert.equal(owner._syncFoundrySet('sector:enter', { kind: 'adventure' }), true);
   assert.equal(owner.scene.children.length, 0);
   assert.equal(owner._shadowSettingOn, false);
+});
+
+test('ordinary space arenas choose the open stage before the run mirror and replace a same-arena deck', async () => {
+  for (const arenaId of ['cryo_drift', 'lagrange_crucible']) {
+    const legacyRun = { kind: 'survival', ruleset: 'scored', arenaId, retireToken: 1 };
+    const owner = {
+      state: { mode: 'flight', run: legacyRun, entities: new Map([[1, { pos: { x: 40, z: 60 } }]]), playerId: 1 },
+      scene: new THREE.Scene(),
+      _markShadowReceiversDirty() {},
+      _syncFoundrySet: render._syncFoundrySet,
+      _syncArenaStageSet: render._syncArenaStageSet,
+      _reconcileFoundrySetWithRun: render._reconcileFoundrySetWithRun,
+    };
+    const entryRun = arenaStageRunForEntry('swarm:arenaEntered', arenaId, legacyRun);
+    assert.equal(owner._syncFoundrySet('swarm:arenaEntered', entryRun), true);
+    const initialSpace = owner._arenaStageSet;
+    assert.equal(initialSpace.spaceLevel, true);
+    assert.equal(initialSpace.diagnostics().planet, true);
+    assert.equal(initialSpace.root.getObjectByName(`arena-stage-plates-${arenaId}`), undefined);
+
+    owner.state.run = { kind: 'survival', arenaId };
+    assert.equal(owner._reconcileFoundrySetWithRun(), false);
+    assert.equal(owner._arenaStageSet, initialSpace);
+
+    assert.equal(owner._syncFoundrySet('sector:enter', arenaStageRunForEntry('sector:enter', arenaId, legacyRun)), true);
+    const legacy = owner._arenaStageSet;
+    assert.equal(legacy.spaceLevel, undefined);
+    assert.ok(legacy.root.getObjectByName(`arena-stage-plates-${arenaId}`));
+    assert.equal(initialSpace.root.parent, null);
+
+    owner.state.run = { ...legacyRun, ...entryRun, retireToken: 2 };
+    assert.equal(owner._reconcileFoundrySetWithRun(), true);
+    const corrected = owner._arenaStageSet;
+    assert.equal(corrected.spaceLevel, true);
+    assert.notEqual(corrected.ready, legacy.ready);
+    assert.equal(legacy.root.parent, null);
+
+    owner._arenaStageSpace = { arenaId, token: 2, at: { x: -80, z: -220 } };
+    assert.equal(owner._reconcileFoundrySetWithRun(), false);
+    assert.equal(owner._arenaStageSet, corrected, 'the first anchor receipt reuses the prepared space stage');
+    assert.deepEqual(corrected.center, { x: -80, z: -220 });
+    assert.equal(corrected.spaceToken, 2);
+    assert.equal(owner.scene.children.length, 1);
+    await corrected.ready;
+    corrected.dispose();
+  }
 });
 
 test('the Foundry keeps shadows when the player turns them on', () => {

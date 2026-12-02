@@ -23,6 +23,7 @@ import {
 import { createLagrangeSet, createLagrangePrecompileNodes } from './lagrangeSet.js';
 import { createCryoSet, createCryoPrecompileNodes } from './cryoSet.js';
 import { createSpaceArenaPrecompileGroup } from './spaceArenaKit.js';
+import { SWARM_RULESET } from '../../data/swarmMode.js';
 
 export const ARENA_STAGE_DECK_Y = -62;
 
@@ -89,6 +90,11 @@ const STAGE_ID_SET = new Set(STAGE_ARENA_IDS);
 export function isArenaStageEntry(event, arenaId, runKind = null) {
   if (!STAGE_ID_SET.has(arenaId)) return false;
   return event === 'swarm:arenaEntered' || (event === 'sector:enter' && runKind === 'survival');
+}
+
+export function arenaStageRunForEntry(event, arenaId, run) {
+  // world.enterSector emits the arena-only entry only for an authoritative Swarm run.
+  return event === 'swarm:arenaEntered' && arenaId ? { arenaId, ruleset: SWARM_RULESET } : run;
 }
 
 const BAY = 84;

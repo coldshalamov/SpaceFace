@@ -532,11 +532,12 @@ import { resolveLookLighting, resolveLookMoodId, resolveLookPost } from '../data
 import { beginLookMood, foundryLookProfile, updateLook } from './look.js';
 import { FOUNDRY_LIGHT } from '../data/lookMoods.js';
 import { createFoundrySet, isFoundrySetEntry } from './arenaSets/foundrySet.js';
-import { createArenaStageSet, isArenaStageEntry } from './arenaSets/arenaStageSet.js';
+import { arenaStageRunForEntry, createArenaStageSet, isArenaStageEntry } from './arenaSets/arenaStageSet.js';
 import { tickLampBus } from './lampBus.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { SWARM_RULESET, swarmEligibleEnemyIds } from '../data/swarmMode.js';
+import { isSpaceLevelArena } from '../data/swarmSpaceLevels.js';
 import { doorSwarmPreviewRun, doorSwarmRoundForecast } from '../data/swarmDoorRound.js';
 import { bootMark } from '../core/bootTimeline.js';
 import { applySectorExitResidency, getAssetResidency } from './assetResidency.js';
@@ -23071,13 +23072,10 @@ export const render = {
       // the same anchor; the renderer never re-derives it from a moving pilot.
       const space = p && p.spaceLevel;
       this._arenaStageSpace = space || null;
-      if (space && this._arenaStageSet) {
-        const sameArena = this._arenaStageSet.arenaId === space.arenaId;
-        if (sameArena) {
-          this._arenaStageSet.center.x = space.at.x;
-          this._arenaStageSet.center.z = space.at.z;
-          this._arenaStageSet.spaceToken = space.token;
-        }
+      if (space && this._arenaStageSet?.arenaId === space.arenaId) {
+        this._syncArenaStageSet('swarm:arenaEntered', {
+          arenaId: space.arenaId, ruleset: SWARM_RULESET, retireToken: space.token,
+        });
       }
     });
     onBus('survivalArena:released', () => globalLawArenaDressing.handleReleased());
@@ -23238,10 +23236,8 @@ export const render = {
         }
       };
       try {
-      // The arena id rides the enter event: on the one-press Swarm route the run mirror has not
-      // carried run.arenaId to this thread yet when the room is entered, and the Foundry deck was
-      // never built (round 1 flew over black space). The event's own id is the producer's truth.
-      const entryRun = event === 'swarm:arenaEntered' && arenaId ? { arenaId } : state.run;
+      // The authored arena id and Swarm ruleset are known on the entry event before the run mirror.
+      const entryRun = arenaStageRunForEntry(event, arenaId, state.run);
       const foundryChanged = this._syncFoundrySet(event, entryRun);
       // A sector is a new admission context: renderer-latched build failures retry here even
       // when the GPU set is kept, so a transient outage cannot strand a live entity invisible.
@@ -33744,11 +33740,11 @@ export const render = {
     // Reconciled first and unconditionally: the non-Foundry stage arenas exist exactly where
     // the Foundry early-out below would otherwise return before ever reaching them. Optional
     // call: foundry-render-set tests drive this method on a partial receiver.
-    this._syncArenaStageSet?.(event, run);
+    const arenaStageChanged = this._syncArenaStageSet?.(event, run) === true;
     const active = isFoundrySetEntry(event, run?.arenaId, run?.kind);
     if (!active && run?.kind === 'survival') discardTitleAttractFoundrySet();
     const previous = this._foundrySet;
-    if (active ? previous?.root?.parent === this.scene : !previous) return false;
+    if (active ? previous?.root?.parent === this.scene : !previous) return arenaStageChanged;
     if (previous) {
       this._foundrySet = null;
       previous.dispose();
@@ -33788,21 +33784,35 @@ export const render = {
     return true;
   },
 
-  // The eight non-Foundry swarm arenas grow their own lit deck stages (arenaStageSet.js).
-  // Presentation only: no collisions, no sim writes, and the Foundry is never a stage arena.
+  // The non-Foundry arenas own a presentation stage, either open space or a legacy deck.
   _syncArenaStageSet(event, run) {
     const active = isArenaStageEntry(event, run?.arenaId, run?.kind);
     const previous = this._arenaStageSet;
-    const space = active && this._arenaStageSpace?.arenaId === run?.arenaId ? this._arenaStageSpace : null;
-    if (active && previous && previous.arenaId === run?.arenaId && previous.root?.parent === this.scene
-      && (!space || previous.spaceToken === space.token)) return false;
+    const sameArena = previous?.arenaId === run?.arenaId;
+    const spaceRun = active && isSpaceLevelArena(run.arenaId) && (run.ruleset === SWARM_RULESET
+      || (run.ruleset == null && sameArena && previous?.spaceLevel === true));
+    const installedSpace = this._arenaStageSpace;
+    const space = spaceRun && installedSpace?.arenaId === run.arenaId
+      && (run.retireToken == null || run.retireToken === installedSpace.token) ? installedSpace : null;
+    const spaceToken = spaceRun ? (space?.token ?? run.retireToken ?? null) : null;
+    if (active && sameArena && previous?.root?.parent === this.scene
+      && (previous.spaceLevel === true) === spaceRun
+      && (spaceToken == null || previous.spaceToken == null || previous.spaceToken === spaceToken)) {
+      if (space && (previous.spaceToken !== space.token
+        || previous.center.x !== space.at.x || previous.center.z !== space.at.z)) {
+        previous.center.x = space.at.x;
+        previous.center.z = space.at.z;
+        previous.spaceToken = space.token;
+        previous.frame(0, { membrane: this._frameMembrane });
+      }
+      return false;
+    }
+    if (!active || (installedSpace && installedSpace.arenaId !== run?.arenaId)) this._arenaStageSpace = null;
     if (!active && !previous) return false;
     if (previous) {
       this._arenaStageSet = null;
-      if (previous.arenaId !== run?.arenaId) this._arenaStageSpace = null;
       previous.dispose();
     }
-    if (!active) this._arenaStageSpace = null;
     if (active) {
       const set = createArenaStageSet(this.scene, run.arenaId, {
         renderer: this.renderer,
@@ -33811,7 +33821,7 @@ export const render = {
         shadows: this.state?.settings?.video?.shadows !== false,
         // Open-space sets belong to the Swarm run that builds their static hulls and fixed
         // anchor. Other rulesets keep the shipped deck stage and pilot-anchored law.
-        spaceRun: run?.ruleset === 'swarm',
+        spaceRun,
       });
       this._arenaStageSet = set;
       set.spaceToken = space?.token ?? null;
