@@ -261,6 +261,33 @@ test('FB-019: shield-layer damage paints the ring pip at the target', () => {
   assert.ok(pip.className.includes('sf-ft--pip-shield'));
 });
 
+test('FB-019: a textless pip follows the hit without measuring, while its damage word still sizes', () => {
+  const world = makeWorld({ helpers: {
+    worldToScreen: pos => ({ x: pos.x + 200, y: pos.z + 240, onScreen: true }),
+  } });
+  world.bus.emit('combat:damage', hit('npc_1', { shieldDamage: 12 }));
+  const pip = liveNodes(world).find(el => el.className.includes('sf-ft--pip-shield'));
+  const word = liveNodes(world).find(el => el.textContent === '12');
+  const reads = [];
+  for (const [kind, node] of [['pip', pip], ['word', word]]) {
+    Object.defineProperty(node, 'offsetWidth', { get() { reads.push(`${kind}:width`); return 32; } });
+    Object.defineProperty(node, 'offsetHeight', { get() { reads.push(`${kind}:height`); return 16; } });
+  }
+
+  const pipX = () => Number(/^translate3d\(([-.\d]+)px,/.exec(pip.style.transform)?.[1]);
+  world.ft.update(0.016);
+  assert.deepEqual(reads, ['word:width', 'word:height']);
+  const firstX = pipX();
+  assert.ok(Math.abs(firstX - 300) < 1);
+  assert.ok(Number(pip.style.opacity) > 0, 'the pip is visible on its first positioned frame');
+  assert.notEqual(word.style.transform, 'translate3d(0,0,0) translate(-50%,-50%)');
+
+  world.target.pos.x += 60;
+  world.ft.update(0.016);
+  assert.ok(Math.abs(pipX() - firstX - 60) < 1, 'the pip tracks its live target');
+  assert.deepEqual(reads, ['word:width', 'word:height'], 'settled geometry needs no second read');
+});
+
 test('FB-019: armor and hull hits paint their own marks', () => {
   const world = makeWorld();
   world.bus.emit('combat:damage', hit('npc_1', { armorDamage: 9 }));

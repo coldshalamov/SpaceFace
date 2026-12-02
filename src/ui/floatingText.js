@@ -992,8 +992,10 @@ export function createFloatingText(ctx) {
       // laid the whole page out on the spot (up to 43 ms a word in a round-6 Swarm fight). The word
       // stays invisible until sized - one frame - so it never shows unseated over the centre
       // column.
+      // Hit pips have fixed CSS shapes and do not use word seating or receipt leaders.
+      const isPip = /sf-ft--pip/.test(n.el.className);
       let sizing = false;
-      if (!n.w && n.el.style.display !== 'none') {
+      if (!isPip && !n.w && n.el.style.display !== 'none') {
         const nowMs = typeof performance !== 'undefined' ? performance.now() : 0;
         if (typeof document !== 'undefined'
           && !(nowMs - n.sizeAskedAt > FT_SIZE_PATIENCE_MS && n.sizeAskedAt > -Infinity)) {
@@ -1016,7 +1018,7 @@ export function createFloatingText(ctx) {
       const across = n.worldReceipt ? side * (n.w / 2 + 22) : drift;
       let px = s.x + across, py = s.y + rise, seatFade = 1;
       if (n.entry) { n.entry.x = px; n.entry.y = py; }
-      if (n.w > 0 && n.h > 0 && !/sf-ft--pip/.test(n.el.className)) {
+      if (!isPip && n.w > 0 && n.h > 0) {
         const seat = seatOutOfRects({ x: px - n.w / 2, y: py - n.h / 2, w: n.w, h: n.h }, avoid.get(), { w: vw, h: vh });
         px = seat.x + n.w / 2; py = seat.y + n.h / 2; seatFade = seat.fade;
       }
