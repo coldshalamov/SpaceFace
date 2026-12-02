@@ -329,6 +329,10 @@ const PRESET_VIDEO_KEYS = Object.freeze([
   'postFx', 'sharpen',
   'nocturne', 'nocturneShadows', 'nocturneAtmosphere', 'nocturneQuality',
 ]);
+// Stored raster knobs remain writable for compatibility. The fixed world-resolution
+// control owns the raster, so only the effective effects and cap describe a preset.
+const PRESET_EFFECT_KEYS = PRESET_VIDEO_KEYS.filter((key) =>
+  !['renderScale', 'pixelRatioCap', 'dynamicResolution', 'frameCap'].includes(key));
 
 /** The adaptive-quality tier a preset selects. An unknown id falls back to the default preset. */
 export function qualityTierForPreset(presetId) {
@@ -362,20 +366,23 @@ export function autoWebQualityPresetForGpu(gpu) {
   return DEFAULT_QUALITY_PRESET;
 }
 
-/** True when every preset-owned video key equals the tier `presetId` resolves to — the chooser's
- * pressed state, so one hand-tweaked row truthfully un-presses the mode that set it. */
+/** True when the current effects and cadence match the values applied by the preset. */
 export function videoMatchesQualityTier(video, presetId) {
   if (!video || typeof video !== 'object') return false;
   const tier = qualityTierForPreset(presetId);
-  return PRESET_VIDEO_KEYS.every((key) => video[key] === tier[key]);
+  const preset = QUALITY_PRESETS.find((row) => row.id === tier.id);
+  const frameCap = preset?.frameCap ?? tier.frameCap;
+  return video.frameCap === frameCap && PRESET_EFFECT_KEYS.every((key) => video[key] === tier[key]);
 }
 
 /** The preset whose tier `video` currently matches exactly, or null when the granular settings
  * have drifted into a modified picture no preset represents. */
 export function matchingQualityPreset(video) {
   if (!video || typeof video !== 'object') return null;
+  const saved = video.qualityPreset;
+  if (QUALITY_PRESET_IDS.has(saved) && videoMatchesQualityTier(video, saved)) return saved;
   for (const row of QUALITY_PRESETS) {
-    if (videoMatchesQualityTier(video, row.id)) return row.id;
+    if (row.id !== saved && videoMatchesQualityTier(video, row.id)) return row.id;
   }
   return null;
 }

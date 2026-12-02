@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { mergeProfileSettings } from '../src/core/graphicsProfileBootstrap.js';
 import { matchingQualityPreset, applyQualityPreset } from '../src/render/adaptiveQuality.js';
 import {
   settingsScreen, SETTINGS_RESET_PAGES, SETTINGS_RESET_COPY, settingsPageResetPlan,
@@ -103,6 +104,24 @@ test('a page that is already at its shipped values emits nothing', () => {
   const { ctx, events } = rig();
   for (const page of SETTINGS_RESET_PAGES) settingsScreen._resetPage(ctx, page);
   assert.deepEqual(events, [], 'a fresh profile has nothing to give back');
+});
+
+test('Video still selects Balanced for a legacy raster profile with the same fixed picture', () => {
+  const { video } = mergeProfileSettings(DEFAULTS, {
+    video: { dynamicResolution: true, renderScale: 0.85, pixelRatioCap: 1 },
+  });
+  assert.equal(video.resolution, 720);
+  assert.equal(video.frameCap, 60);
+  assert.equal(matchingQualityPreset(video), 'medium');
+  assert.equal(matchingQualityPreset({ ...video, bloom: false }), null);
+  assert.equal(matchingQualityPreset({ ...video, frameCap: 0 }), null);
+});
+
+test('Video recognizes the explicit iGPU 60 choice at its applied 60 fps cap', () => {
+  const { settings } = rig();
+  applyQualityPreset(settings, 'igpu60');
+  assert.equal(settings.video.frameCap, 60);
+  assert.equal(matchingQualityPreset(settings.video), 'igpu60');
 });
 
 test('Video: the picture returns to the shipped preset through the preset contract', () => {
