@@ -13,6 +13,7 @@ question into the plan's `## Open questions` section for the lead. Never fill th
 ## Read first (in this order, fully)
 0. **`design/program/codex/CX-000-START-HERE.md`**: the handoff (state on 2026-12-01 evening, the frozen show build you
    must not touch, the orphaned-edit triage that is your first job, and what each started plan has already done).
+0f. **`OWNER-IMAGES.md`**: the owner's twelve pictures; each must be reachable early. A miss is a top-priority defect.
 0e. **`PILLARS.md`**: the five pillars. When every rule is silent, serve these.
 0d. **`PRIORITIES.md`**: if time runs short, the order that matters most (the owner's priorities).
 0c. **`DEFINITION-OF-DONE.md`**: the checklist every plan must pass before it is complete.
