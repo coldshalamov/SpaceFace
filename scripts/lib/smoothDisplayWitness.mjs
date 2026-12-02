@@ -130,9 +130,16 @@ export async function armSmoothDisplayWitness(page, { exe, hwnd, out, seconds })
         }
         const threat = nearest == null ? null : sampleActor(nearest, 'threat');
         if (threat) actors.push(threat);
+        // The simulation can continue while the boot veil fades or a hold plate covers the canvas.
+        const veil = document.getElementById('boot-overlay');
+        const cover = veil && veil.style.display !== 'none' ? 'boot'
+          : document.getElementById('sf-world-hold') ? 'world-hold'
+          : document.getElementById('sf-focus-pause') ? 'focus-pause'
+          : null;
         drawMarker(frameId);
         rows.push({ frameId, t, simTime: state.simTime, tick: state.tick, worldEpoch: render.combatActors?.epoch,
           coverageTick: render.combatActors?.coverageTick, graphicsGeneration: render.presentedContextGeneration,
+          revealed: Number.isFinite(render.firstPlayableFrameAt) && render.firstPlayableFrameAt <= t, cover,
           live: state.mode === 'flight' && state.timeScale > 0 && state.entities.get(state.playerId)?.alive !== false
             && render.flightVeilHoldsSim !== true && !state.ui?.screenStack?.length,
           actors, line: line ? { targetId: line.targetId, generation: line.targetGeneration,
@@ -203,6 +210,7 @@ export function summarizeDisplayWitness(native, browser, window) {
   const lateSource = [];
   const seen = new Map();
   let unobserved = 0;
+  let unqualifiedFrames = 0;
   let foregroundLostUpdates = 0;
   let previous = null;
   let displayed = 0;
@@ -220,7 +228,9 @@ export function summarizeDisplayWitness(native, browser, window) {
       continue;
     }
     const source = byId.get(row.frameId);
-    if (!source.live) {
+    const qualifies = source.revealed === true && source.cover === null;
+    if (!qualifies) unqualifiedFrames++;
+    if (!source.live || !qualifies) {
       previous = null;
       seen.clear();
       continue;
@@ -262,9 +272,10 @@ export function summarizeDisplayWitness(native, browser, window) {
     const p = fraction => values.length ? +values[Math.ceil(values.length * fraction) - 1].toFixed(3) : null;
     return { count: values.length, p95: p(0.95), p99: p(0.99), max: p(1) };
   };
-  return { ok: displayed > 1 && unobserved === 0 && Math.abs(clockDriftMs) <= 2,
+  return { ok: displayed > 1 && unobserved === 0 && unqualifiedFrames === 0 && Math.abs(clockDriftMs) <= 2,
     basis: 'DXGI LastPresentTime with validated in-canvas frame ID', ...config, output, nativeSummary,
-    displayed, unobserved, foregroundLostUpdates, firstAt, lastAt, liveWindowMs: firstAt === null ? 0 : lastAt - firstAt,
+    displayed, unobserved, unqualifiedFrames, foregroundLostUpdates, firstAt, lastAt,
+    liveWindowMs: firstAt === null ? 0 : lastAt - firstAt,
     displayedFps: lastAt > firstAt ? 1000 * (displayed - 1) / (lastAt - firstAt) : null,
     intervals: summarize(intervals), gaps50: gaps.length, worstGaps: gaps.sort((a, b) => b.ms - a.ms).slice(0, 8),
     motionHolds50: holds.length, firstHolds: holds.slice(0, 8), outputAfterDrawMs: summarize(lateSource),
