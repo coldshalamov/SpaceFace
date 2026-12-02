@@ -5,18 +5,24 @@
 // uniform owned by src/render/look.js (authored in src/data/lookMoods.js), and smooth paint
 // gains a clear coat — a sharp second specular lobe (sun glint + mirrored environment) and a
 // coloured grazing rim. The pastel albedo lift is gone: paint shows its authored value.
-import { Color, ShaderChunk, Vector3 } from 'three';
+import { Color, Material, ShaderChunk, Vector3 } from 'three';
 import { HULL_LAYOUT_GLSL } from './illustratedHullLayout.js';
 import { STENCIL_GLSL, stencilFallbackTexture } from './illustratedStencils.js';
 import { LOOK_SURFACE_UNIFORMS } from './look.js';
 import { installNocturneProbeShader } from './nocturne/probes.js';
 import { SHADE_REGION_GAIN_GLSL, installShadeRegionShader } from './nocturne/shadeRegions.js';
-import { registerGeometryPreservingShaderHook } from './shaderPoseProvenance.js';
+import { isKnownGeometryPreservingShaderHook, registerGeometryPreservingShaderHook } from './shaderPoseProvenance.js';
 import { PLOW_RIM_COLOR_UNIFORM, PLOW_RIM_GAIN, PLOW_RIM_POWER } from './forceLanguage/plowRim.js';
 export const ILLUSTRATED_SURFACE_KEY = 'spaceface-illustrated-surface-v20-nocturne';
 const TAG = 'spacefaceIllustratedSurfaceHook';
 const LIGHT_NEEDLE = '#include <lights_fragment_end>';
 const OUTPUT_NEEDLE = 'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;';
+const rimOnlyRenderHooks = new WeakSet();
+
+export function hasAttestedIllustratedPlowRimHook(material) {
+  return rimOnlyRenderHooks.has(material.onBeforeRender)
+    && isKnownGeometryPreservingShaderHook(material.onBeforeCompile);
+}
 
 // Capture local RGB after Three has evaluated point/spot attenuation, material response and
 // real shadow visibility. Reuse the existing directional loop for the smooth geometric term;
@@ -396,6 +402,8 @@ export function installIllustratedSurface(material) {
   const previousHook = material.onBeforeCompile;
   const previousKey = material.customProgramCacheKey?.() || '';
   const previousBeforeRender = material.onBeforeRender;
+  const rimOnly = !Object.hasOwn(material, 'onBeforeRender')
+    && previousBeforeRender === Material.prototype.onBeforeRender;
   const plowRimUniform = { value: 0 };
   function illustratedSurfaceShader(shader, renderer) {
     previousHook?.call(this, shader, renderer);
@@ -633,6 +641,7 @@ export function installIllustratedSurface(material) {
     previousBeforeRender?.call(this, renderer, scene, camera, geometry, object, group);
     plowRimUniform.value = Number(object?.userData?.powerPlowRim) || 0;
   };
+  if (rimOnly) rimOnlyRenderHooks.add(material.onBeforeRender);
   const familyKey = canonicalizeSurfaceProgramFamilyKey(previousKey, ILLUSTRATED_SURFACE_KEY);
   material.customProgramCacheKey = () => familyKey;
   material.userData.spacefaceIllustratedSurface = ILLUSTRATED_SURFACE_KEY;

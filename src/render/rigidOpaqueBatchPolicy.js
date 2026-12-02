@@ -5,7 +5,8 @@
 // on their own draws so appearance, sort, and animation stay identical.
 
 import { materialBatchProgramKey } from './materialBatchKey.js';
-import { ILLUSTRATED_SURFACE_KEY } from './illustratedSurface.js';
+import { hasAttestedIllustratedPlowRimHook, ILLUSTRATED_SURFACE_KEY } from './illustratedSurface.js';
+import { isPlowRimMarked } from './forceLanguage/plowRim.js';
 
 // Material program families intentionally ignore per-ship pigment because ordinary material
 // admission compiles one shader family for many livery colours. A BatchedMesh cannot carry the
@@ -165,7 +166,7 @@ function illustratedMaterialPayloadKey(material) {
   ].join('|');
 }
 
-function materialRenderHooksSafe(material) {
+function materialRenderHooksSafe(material, plowRimHandback = false) {
   if (!material) return false;
   // BatchedMesh supplies transforms through Three's batching shader chunks. An arbitrary
   // custom shader (including the station's position-only depth prepass) need not consume
@@ -173,16 +174,17 @@ function materialRenderHooksSafe(material) {
   if (material.isShaderMaterial === true || material.isRawShaderMaterial === true) return false;
   // Three's default Material hook is inherited. Any own hook can write camera-dependent uniforms
   // or otherwise require the original material draw, so keep that source on the direct path.
-  return !Object.prototype.hasOwnProperty.call(material, 'onBeforeRender')
-    && !Object.prototype.hasOwnProperty.call(material, 'onAfterRender');
+  return !Object.hasOwn(material, 'onAfterRender')
+    && (!Object.hasOwn(material, 'onBeforeRender')
+      || (plowRimHandback && hasAttestedIllustratedPlowRimHook(material)));
 }
 
 /**
  * Return a stable admission key that preserves the material contract in a retained batch.
  * `null` means the material has an unknown/throwing cache identity and must remain direct.
  */
-export function rigidOpaqueMaterialProgramKey(material) {
-  if (!material || !materialRenderHooksSafe(material)) return null;
+export function rigidOpaqueMaterialProgramKey(material, plowRimHandback = false) {
+  if (!material || !materialRenderHooksSafe(material, plowRimHandback)) return null;
   let customKey = '';
   try {
     if (typeof material.customProgramCacheKey === 'function') {
@@ -298,7 +300,9 @@ export function isRigidOpaqueBatchableSurface(source, tags = {}, options = {}) {
   if (!isRigidOpaqueBatchMotionSafe(source, tags, options)) return false;
   const material = source.material;
   if (!material || material.visible === false) return false;
-  if (!materialRenderHooksSafe(material)) return false;
+  const plowRimHandback = options.plowRimHandback === true;
+  if (!materialRenderHooksSafe(material, plowRimHandback)
+      || (plowRimHandback && isPlowRimMarked(source))) return false;
   if (material.transparent === true || material.transmission > 0) return false;
   if (material.opacity < 1) return false;
   if (material.clippingPlanes && material.clippingPlanes.length > 0) return false;
@@ -386,7 +390,7 @@ export function planRigidOpaqueBatchGroups(roots, options = {}) {
 
       const materialKey = typeof options.materialProgramKey === 'function'
         ? options.materialProgramKey(object.material, object)
-        : rigidOpaqueMaterialProgramKey(object.material);
+        : rigidOpaqueMaterialProgramKey(object.material, options.plowRimHandback === true);
       const geometryKey = typeof options.geometryAttributeKey === 'function'
         ? options.geometryAttributeKey(object.geometry, object)
         : rigidOpaqueGeometryAttributeKey(object.geometry);

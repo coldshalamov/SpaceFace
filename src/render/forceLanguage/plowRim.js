@@ -10,6 +10,19 @@ const rimColor = new THREE.Color(PLOW_RIM_COLOR);
 export const PLOW_RIM_COLOR_UNIFORM = { value: rimColor };
 let plowRimRevision = 0;
 export function getPlowRimRevision() { return plowRimRevision; }
+const retainedDrawHandbacks = new WeakMap();
+
+export function bindPlowRimDrawHandback(mesh, handback) {
+  retainedDrawHandbacks.set(mesh, handback);
+}
+
+export function unbindPlowRimDrawHandback(mesh, handback) {
+  if (retainedDrawHandbacks.get(mesh) === handback) retainedDrawHandbacks.delete(mesh);
+}
+
+export function isPlowRimMarked(mesh) {
+  return Number(mesh?.userData?.powerPlowRim) > 0;
+}
 
 /** Extends the existing rock material; captured bodies retain their original geometry/draw. */
 export function installPlowRimMaterial(material) {
@@ -57,16 +70,35 @@ export function installPlowRimMaterial(material) {
   return true;
 }
 
-/** Presentation metadata only; the asteroid pool carries it in its existing instance-color lane. */
-export function markPlowRim(root, strength = PLOW_RIM_STRENGTH) {
+export function flushPlowRimDrawHandbacks(handbacks) {
+  try {
+    for (const [handback, sources] of handbacks) handback(sources);
+  } finally {
+    handbacks.clear();
+  }
+}
+
+/** The rock pool reads the mark through instance color. Opaque hulls leave their retained draw. */
+export function markPlowRim(root, strength = PLOW_RIM_STRENGTH, pendingHandbacks = null) {
   if (!root || root.userData.powerPlowRim === strength) return;
   root.userData.powerPlowRim = strength;
   plowRimRevision += 1;
-  root.traverse(node => {
-    if (!node.isMesh) return;
-    // Body materials read this per draw. Wreck lamps can share a material with the scenery.
-    node.userData.powerPlowRim = strength;
-  });
+  let handbacks = pendingHandbacks;
+  try {
+    root.traverse(node => {
+      if (!node.isMesh) return;
+      // Body materials read this per draw. Wreck lamps can share a material with the scenery.
+      node.userData.powerPlowRim = strength;
+      const handback = strength > 0 && retainedDrawHandbacks.get(node);
+      if (!handback) return;
+      handbacks ??= new Map();
+      let sources = handbacks.get(handback);
+      if (!sources) handbacks.set(handback, sources = new Set());
+      sources.add(node);
+    });
+  } finally {
+    if (pendingHandbacks === null && handbacks) flushPlowRimDrawHandbacks(handbacks);
+  }
 }
 
 export function clearPlowRims(fx) {

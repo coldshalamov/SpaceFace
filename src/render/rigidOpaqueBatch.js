@@ -24,6 +24,7 @@ import {
   rigidOpaqueMaterialProgramKey,
 } from './rigidOpaqueBatchPolicy.js';
 import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
+import { bindPlowRimDrawHandback, isPlowRimMarked, unbindPlowRimDrawHandback } from './forceLanguage/plowRim.js';
 
 const EMPTY_ARRAY = Object.freeze([]);
 // A staging snapshot can outlive its owner's synchronous retirement. Weak identity prevents
@@ -775,6 +776,10 @@ function sourceStaticStateStable(entry, hidden = true, hookSafe = defaultHookSaf
 
 function restoreSourceLayer(entry) {
   if (!entry || !entry.source || entry.layerSuppressed !== true) return;
+  if (entry.plowRimDrawHandback) {
+    unbindPlowRimDrawHandback(entry.source, entry.plowRimDrawHandback);
+    entry.plowRimDrawHandback = null;
+  }
   // Only undo this batch's own suppression. A pending candidate never changed the source, and a
   // nonzero mask written while active belongs to the live source owner, not this snapshot.
   if (entry.source.layers && entry.source.layers.mask === 0 && Number.isFinite(entry.layersMask)) {
@@ -1062,6 +1067,8 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
         break;
       }
     }
+    // Each entry was bound to an admitted root at activation. Additions cannot remove entries.
+    if (!rootsRemoved && !active.hasUnownedEntries) return true;
 
     let entriesRemoved = false;
     for (const entry of active.entries) {
@@ -1091,6 +1098,7 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
         active.entries[entryWrite++] = entry;
       }
       active.entries.length = entryWrite;
+      active.hasUnownedEntries = false;
 
       const retainedBatches = [];
       for (const batch of active.batches) {
@@ -1182,6 +1190,16 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
   // primitives and retire only its instances. Other owners keep their valid retained copies.
   const detachShadowChangedOwner = (batchOwner, root, restoreDirectSources) =>
     detachEntries(batchOwner, (entry) => entry.root === root, 'shadow-owner-direct-fallback', restoreDirectSources);
+
+  const handbackPlowRim = (sources) => {
+    if (!active) return;
+    // The presenter flushes after marking all bodies and before the picture passes.
+    if (!detachEntries(active, (entry) => sources.has(entry.source), 'plow-rim-direct-fallback', true)) {
+      disposeActive('plow-rim-handback-failed');
+    } else if (active.entries.length === 0) {
+      disposeActive('plow-rim-direct-fallback');
+    }
+  };
 
   const validateAndRefresh = () => {
     if (!active) return false;
@@ -1289,9 +1307,10 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
     isTransformOnlySource,
     isAttestedRigidMotionOwner,
     isRenderHookSafe,
+    plowRimHandback: true,
     materialProgramKey: (material, source) => options.isAshlineFactorSource?.(source) === true
-      ? (ashlineFactorMaterialKey(material, source) || rigidOpaqueMaterialProgramKey(material))
-      : rigidOpaqueMaterialProgramKey(material),
+      ? (ashlineFactorMaterialKey(material, source) || rigidOpaqueMaterialProgramKey(material, true))
+      : rigidOpaqueMaterialProgramKey(material, true),
     shadowLane: (source) => shadowDepthDisabled ? 'nocast|noreceive'
       : `${source.castShadow === true ? 'cast' : 'nocast'}|${source.receiveShadow === true ? 'receive' : 'noreceive'}`,
   });
@@ -1309,11 +1328,12 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
     stats.roots = normalized.length;
 
     if (active) {
-      if (!retainMembershipForRoots(normalized)) {
+      const sameRoots = rootsEqual(active.roots, normalized);
+      if ((!sameRoots || active.hasUnownedEntries) && !retainMembershipForRoots(normalized)) {
         stats.lastDetail = 'membership-remove-failed';
         disposeActive('source-state-changed');
       } else {
-        const hasNewRoots = normalized.some((root) => !rootInList(active.roots, root));
+        const hasNewRoots = !sameRoots && normalized.some((root) => !rootInList(active.roots, root));
         if (hasNewRoots) {
           // Additions stay direct for the active cohort's lifetime. Folding them in after an
           // 8-frame quiet window rebuilt and relinked the whole batch every few seconds in live
@@ -1665,24 +1685,30 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
         const stability = { materials: new Map(), geometries: new Map() };
         const cacheKeySwaps = new Set();
         const cacheKeySwapsByBatch = new Map();
+        const plowRims = new Set();
         const sourcesStable = topologyStable && candidate.entries.every((entry) => {
           let failedCheck = null;
           const stable = sourceStaticStateStable(entry, false, isRenderHookSafe, noteMutableMaterial,
             stability, (name) => { failedCheck = name; }, shadowDepthDisabled);
-          if (stable) return true;
+          if (stable) {
+            if (isPlowRimMarked(entry.source)) plowRims.add(entry);
+            return true;
+          }
           noteUnstableCheck(entry)(failedCheck);
           if (failedCheck !== 'cache-key-swap') return false;
           cacheKeySwaps.add(entry);
           cacheKeySwapsByBatch.set(entry.batch, (cacheKeySwapsByBatch.get(entry.batch) || 0) + 1);
           return true;
         });
-        const keptPreparedSources = sourcesStable && (cacheKeySwaps.size === 0
+        const selectiveHandback = cacheKeySwaps.size > 0 || plowRims.size > 0;
+        const handbackReason = cacheKeySwaps.size > 0 ? 'source-cache-key-direct-fallback' : 'plow-rim-direct-fallback';
+        const keptPreparedSources = sourcesStable && (!selectiveHandback
           || (detachEntries(candidate, (entry) => {
-            if (cacheKeySwaps.has(entry)) return true;
+            if (plowRims.has(entry) || cacheKeySwaps.has(entry)) return true;
             const swapped = cacheKeySwapsByBatch.get(entry.batch);
             // A group with one survivor saves no draw. Its authored leaf can stay direct too.
             return swapped != null && entry.batch.entries.length - swapped < 2;
-          }, 'source-cache-key-direct-fallback', false) && candidate.entries.length > 0));
+          }, handbackReason, false) && candidate.entries.length > 0));
         if (!keptPreparedSources) {
           releaseCandidate(candidate, scene, true);
           if (pending === record) pending = null;
@@ -1696,7 +1722,7 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
             : 'source-topology-changed-before-commit';
           return preparationResult();
         }
-        if (cacheKeySwaps.size > 0) record.entryTopology = captureEntryTopology(candidate.entries);
+        if (selectiveHandback) record.entryTopology = captureEntryTopology(candidate.entries);
         // Preparation is asynchronous while authored rigid pivots may keep moving. Publish the
         // current pose at the same atomic handover that suppresses the direct source draws.
         _sceneInverse.copy(scene.matrixWorld || _sceneInverse.identity()).invert();
@@ -1713,6 +1739,8 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
           if (entry.source.layers) {
             entry.source.layers.mask = 0;
             entry.layerSuppressed = true;
+            entry.plowRimDrawHandback = handbackPlowRim;
+            bindPlowRimDrawHandback(entry.source, handbackPlowRim);
           }
           const visible = ancestorVisibleAndAttached(entry.source.parent, scene);
           entry.visible = visible;
@@ -1726,6 +1754,7 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
         }
         active = candidate;
         active.roots = record.roots;
+        active.hasUnownedEntries = active.entries.some(entry => entry.root == null);
         active.topology = lastTopology;
         active.entryTopology = record.entryTopology;
         pending = null;
@@ -1737,7 +1766,7 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
         stats.activations += 1;
         stats.lastReason = record.shadowOwnerFallback
           ? 'shadow-owner-direct-fallback'
-          : cacheKeySwaps.size > 0 ? 'source-cache-key-direct-fallback' : 'activated-after-residency';
+          : selectiveHandback ? handbackReason : 'activated-after-residency';
         if (record.shadowFallbackDetail) stats.lastDetail = record.shadowFallbackDetail;
         return preparationResult();
       })
@@ -1912,7 +1941,7 @@ export function planRigidOpaqueBatchSpecimenGroups(roots, options = {}) {
     isTransformOnlySource,
     isAttestedRigidMotionOwner,
     isRenderHookSafe,
-    materialProgramKey: rigidOpaqueMaterialProgramKey,
+    plowRimHandback: true,
     shadowLane: (source) => `${source.castShadow === true ? 'cast' : 'nocast'}|${source.receiveShadow === true ? 'receive' : 'noreceive'}`,
     // A specimen group exists to warm its program, not to prove a live batch is worth
     // forming — a singleton key still pays a mid-flight USE_BATCHING link if unwarmed.

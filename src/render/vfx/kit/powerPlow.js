@@ -3,7 +3,7 @@ import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
 import { SHEET_KIND } from './forceSheets.js';
 import { worldNowFor } from '../../worldFrame.js';
 import { unit, emitSustainedSheet, emitSustainedStraightCable, powerLight } from './powerVisualShared.js';
-import { markPlowRim, clearPlowRims } from '../../forceLanguage/plowRim.js';
+import { clearPlowRims, flushPlowRimDrawHandbacks, markPlowRim, PLOW_RIM_STRENGTH } from '../../forceLanguage/plowRim.js';
 
 export const PLOW_LOOK = Object.freeze({ color: '#8fd8ff', segments: 4, reseedTicks: 6,
   rimColor: '#ffb35c', rimStrength: 0.3, launchPulseS: 0.15, trailS: 3 });
@@ -128,9 +128,15 @@ export function sustainPlowPower(fx, state, hashString) {
     for (const row of rows) if (row.body.id === id) { held = true; break; }
     if (!held) { markPlowRim(root, 0); roots.delete(id); }
   }
-  for (const row of rows) {
-    const root = state.render?.meshes?.get(row.body.id);
-    if (root) { markPlowRim(root); roots.set(row.body.id, root); }
+  // Landslide may mark several whole hulls in one update. Change each retained cohort once.
+  const handbacks = fx._plowRimHandbacks || (fx._plowRimHandbacks = new Map());
+  try {
+    for (const row of rows) {
+      const root = state.render?.meshes?.get(row.body.id);
+      if (root) { markPlowRim(root, PLOW_RIM_STRENGTH, handbacks); roots.set(row.body.id, root); }
+    }
+  } finally {
+    if (handbacks.size > 0) flushPlowRimDrawHandbacks(handbacks);
   }
   const bowX = x + dx * bow, bowZ = z + dz * bow;
   const sideX = -dz * sideOffset, sideZ = dx * sideOffset;

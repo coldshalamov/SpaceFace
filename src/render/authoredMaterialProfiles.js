@@ -8,6 +8,7 @@ import { resolveLampChannel } from '../data/lampChannels.js';
 import { installLampBus } from './lampBus.js';
 import { applyMaterialRoleBand, MATERIAL_ROLE_ALIASES, substanceRoleOverride } from '../data/materialRoleBands.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
+import { registerGeometryPreservingShaderHook } from './shaderPoseProvenance.js';
 
 function stampGeologySharedRole(material, role) {
   if (role === 'geology') stampSharedMaterialRole(material, SHARED_MATERIAL_ROLE.ROCK);
@@ -101,6 +102,7 @@ export function installRoughnessBreakup(material, { amount = 0.16, scale = 3.5 }
     ].join('\n'));
   }
   roughnessBreakupShader[ROUGHNESS_BREAKUP_HOOK_TAG] = ROUGHNESS_BREAKUP_KEY;
+  registerGeometryPreservingShaderHook(roughnessBreakupShader, originalOnBeforeCompile);
   material.onBeforeCompile = roughnessBreakupShader;
   const familyKey = canonicalizeSurfaceProgramFamilyKey(originalProgramCacheKey, ROUGHNESS_BREAKUP_KEY);
   material.customProgramCacheKey = () => familyKey;

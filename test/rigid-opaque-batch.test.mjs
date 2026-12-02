@@ -17,6 +17,9 @@ import { createShadowDepthStagingSession } from '../src/render/shadowDepthAdmiss
 import { createPackageDetachManifest, detachPackageGeometry, rehydrateDetachedGeometries,
   resetPackageDetachManifestsForTests } from '../src/render/packageCpuDetach.js';
 import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
+import { cloneMaterialPreservingShaderHooks } from '../src/render/materialClone.js';
+import { markPlowRim, PLOW_RIM_STRENGTH } from '../src/render/forceLanguage/plowRim.js';
+import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
 import { attachRetroMounts } from '../src/render/thruster/retroMounts.js';
 import { render as renderSystem, applyFirstPlayablePaintRelease, freezeOpeningGraphPublication,
   releaseOpeningGraphPublication } from '../src/render/renderer.js';
@@ -41,9 +44,7 @@ function makeRoot() {
   const root = new THREE.Group();
   const materialA = new THREE.MeshStandardMaterial({ color: 0x345678, roughness: 0.42, metalness: 0.18 });
   installIllustratedSurface(materialA);
-  const materialB = materialA.clone();
-  materialB.onBeforeCompile = materialA.onBeforeCompile;
-  materialB.customProgramCacheKey = materialA.customProgramCacheKey;
+  const materialB = cloneMaterialPreservingShaderHooks(materialA);
   const a = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), materialA);
   const b = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), materialB);
   a.position.x = -2;
@@ -1478,9 +1479,7 @@ test('illustrated retained batches keep local hull data while Three applies the 
   const root = new THREE.Group();
   const materialA = new THREE.MeshStandardMaterial({ color: 0x345678, roughness: 0.42 });
   installIllustratedSurface(materialA);
-  const materialB = materialA.clone();
-  materialB.onBeforeCompile = materialA.onBeforeCompile;
-  materialB.customProgramCacheKey = materialA.customProgramCacheKey;
+  const materialB = cloneMaterialPreservingShaderHooks(materialA);
   const meshes = [];
   for (const [material, x] of [[materialA, -2], [materialB, 2]]) {
     const geometry = new THREE.BoxGeometry(1, 1, 1);
@@ -1582,6 +1581,177 @@ test('root removal restores only departed sources and retains the surviving batc
     b.geometry.dispose();
     a.material.dispose();
     b.material.dispose();
+  }
+});
+
+test('stable retained root membership continues to refresh visibility and retire departures', async () => {
+  const scene = new THREE.Scene();
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const material = new THREE.MeshStandardMaterial();
+  const first = new THREE.Group();
+  const second = new THREE.Group();
+  const firstLeaf = new THREE.Mesh(geometry, material);
+  const secondLeaf = new THREE.Mesh(geometry, material);
+  first.add(firstLeaf);
+  second.add(secondLeaf);
+  scene.add(first, second);
+  scene.updateMatrixWorld(true);
+  const controller = createRetainedRigidOpaqueBatchController({
+    scene, assumeUniqueRoots: true, prepare: () => true,
+  });
+  try {
+    const activated = await controller.sync([first, second]);
+    assert.equal(activated.instances, 2);
+    first.visible = false;
+    const steady = await controller.sync([first, second]);
+    assert.equal(steady.instances, 2);
+    assert.equal(steady.visibleInstances, 1);
+
+    const arrival = new THREE.Group();
+    const arrivalLeaf = new THREE.Mesh(geometry, material);
+    arrival.add(arrivalLeaf);
+    scene.add(arrival);
+    const expanded = await controller.sync([first, second, arrival]);
+    assert.equal(expanded.instances, 2);
+    assert.equal(expanded.lastReason, 'new-roots-direct');
+    assert.equal(arrivalLeaf.layers.mask, 1);
+
+    first.visible = true;
+    scene.remove(second);
+    const departed = await controller.sync([first, arrival]);
+    assert.equal(departed.instances, 1);
+    assert.equal(departed.visibleInstances, 1);
+    assert.equal(departed.activations, 1);
+    assert.equal(firstLeaf.layers.mask, 0);
+    assert.equal(secondLeaf.layers.mask, 1);
+  } finally {
+    controller.dispose();
+    geometry.dispose();
+    material.dispose();
+  }
+});
+
+for (const pendingMark of [false, true]) test(`the first Plow rim mark hands back only its sources${pendingMark ? ' during preparation' : ''}`, async () => {
+  const scene = new THREE.Scene();
+  const marked = makeRoot();
+  const peer = makeRoot();
+  for (const source of [marked.a, marked.b, peer.a, peer.b]) source.castShadow = true;
+  scene.add(marked.root, peer.root);
+  scene.updateMatrixWorld(true);
+  const began = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const controller = createRetainedRigidOpaqueBatchController({
+    scene,
+    prepare(meshes) {
+      began.resolve(meshes[0]);
+      return finish.promise;
+    },
+  });
+  try {
+    const preparing = controller.sync([marked.root, peer.root]);
+    const batch = await Promise.race([began.promise, Promise.resolve(preparing).then(() => null)]);
+    assert.ok(batch, 'illustrated sources reach batch preparation');
+    if (pendingMark) markPlowRim(marked.root);
+    finish.resolve(true);
+    const initial = await preparing;
+    assert.equal(initial.status, 'active');
+    assert.equal(initial.instances, pendingMark ? 2 : 4);
+    const retainedPeers = () => {
+      const rows = [];
+      controller.visitActiveSources((source, mesh, slot) => {
+        if (source.parent === peer.root) rows.push({ source, mesh, slot });
+      });
+      return rows;
+    };
+    const before = retainedPeers();
+    if (!pendingMark) markPlowRim(marked.root);
+
+    // The VFX writer has completed in this task, before the next sync or any draw pass.
+    assert.deepEqual(retainedPeers(), before);
+    assert.ok(before.every(row => row.mesh === batch));
+    assert.equal(controller.getDiagnostics().instances, 2);
+    assert.equal(controller.getDiagnostics().activations, 1);
+    assert.equal(marked.a.userData.powerPlowRim, PLOW_RIM_STRENGTH);
+    assert.equal(marked.a.layers.mask, 1);
+    assert.equal(marked.b.layers.mask, 1);
+    assert.equal(peer.a.layers.mask, 0);
+    controller.withOriginalCasterLayers(() => {
+      assert.equal(marked.a.layers.mask, 1);
+      assert.equal(peer.a.layers.mask, 1);
+    });
+    controller.withOriginalNormalSources(() => {
+      assert.equal(marked.a.layers.mask, 1);
+      assert.equal(peer.a.layers.mask, 1);
+      assert.equal(batch.visible, false);
+    });
+    assert.equal(batch.visible, true);
+    assert.equal(peer.a.layers.mask, 0);
+
+    markPlowRim(marked.root, 0);
+    await controller.sync([marked.root, peer.root]);
+    assert.equal(marked.a.layers.mask, 1, 'clearing a mark leaves the original source owned by the direct path');
+    assert.deepEqual(retainedPeers(), before);
+  } finally {
+    controller.dispose();
+    for (const source of [marked.a, marked.b, peer.a, peer.b]) {
+      source.geometry.dispose();
+      source.material.dispose();
+    }
+  }
+});
+
+test('one Plow update hands back multiple held hulls in one retained publication', async () => {
+  const scene = new THREE.Scene();
+  const [first, second, peer] = [makeRoot(), makeRoot(), makeRoot()];
+  scene.add(first.root, second.root, peer.root);
+  scene.updateMatrixWorld(true);
+  const controller = createRetainedRigidOpaqueBatchController({ scene, prepare: () => true });
+  const fx = new PowerFx(scene, {});
+  try {
+    await controller.sync([first.root, second.root, peer.root]);
+    const activeRows = () => {
+      const rows = [];
+      controller.visitActiveSources((source, mesh, slot) => rows.push([source, mesh, slot]));
+      return rows;
+    };
+    const before = activeRows();
+    assert.equal(before.length, 6);
+    const batch = before[0][1];
+    assert.ok(before.every(([, mesh]) => mesh === batch));
+    let visible = batch.visible;
+    let publications = 0;
+    Object.defineProperty(batch, 'visible', {
+      configurable: true, get: () => visible,
+      set(value) { visible = value; publications++; },
+    });
+
+    const pilot = { id: 1, pos: { x: 0, z: 0 } };
+    const bodies = [pilot, { id: 2, pos: { x: 50, z: 0 } }, { id: 3, pos: { x: 80, z: 0 } }];
+    const state = {
+      tick: 1, simTime: 1 / 60, playerId: 1,
+      entities: new Map(bodies.map(body => [body.id, body])),
+      fields: {
+        active: [{ id: 'plow', ownerId: 1, kind: 'cone', center: pilot.pos, radius: 260 }],
+        plow: { held: [{ id: 2 }, { id: 3 }] },
+      },
+      settings: {}, render: { meshes: new Map([[2, first.root], [3, second.root]]) },
+    };
+    fx.update(1 / 60, state);
+
+    assert.equal(publications, 1, 'all four marked leaves share the same cohort publication');
+    assert.deepEqual(activeRows(), before.filter(([source]) => source.parent === peer.root));
+    for (const leaf of [first.a, first.b, second.a, second.b]) {
+      assert.equal(leaf.userData.powerPlowRim, PLOW_RIM_STRENGTH);
+      assert.equal(leaf.layers.mask, 1, 'the marked leaf draws directly when the VFX update returns');
+    }
+    assert.equal(peer.a.layers.mask, 0);
+  } finally {
+    fx.dispose();
+    controller.dispose();
+    for (const source of [first.a, first.b, second.a, second.b, peer.a, peer.b]) {
+      source.geometry.dispose();
+      source.material.dispose();
+    }
   }
 });
 
@@ -2084,9 +2254,7 @@ test('a shadow-lane flip restores only its owner while a shared batch retains ot
   const scene = new THREE.Scene();
   const { root, a, b } = makeRoot();
   // Three leaves make the affected owner large enough to share one group with the second root.
-  const cMaterial = b.material.clone();
-  cMaterial.onBeforeCompile = b.material.onBeforeCompile;
-  cMaterial.customProgramCacheKey = b.material.customProgramCacheKey;
+  const cMaterial = cloneMaterialPreservingShaderHooks(b.material);
   const c = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), cMaterial);
   c.position.x = 4;
   root.add(c);

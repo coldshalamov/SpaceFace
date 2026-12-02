@@ -239,7 +239,7 @@ test('illustrated surface payloads stay exact while sanctioned shared hooks rema
   const different = makeIllustrated({ color: '#c18a36', strength: 0.86 });
   root.add(sameA, sameB, different);
 
-  const plan = planRigidOpaqueBatchGroups(root);
+  const plan = planRigidOpaqueBatchGroups(root, { plowRimHandback: true });
   assert.equal(sameA.material.userData.spacefaceIllustratedSurface, ILLUSTRATED_SURFACE_KEY);
   assert.equal(plan.eligibleMeshes, 3);
   assert.equal(plan.groups.length, 1, 'same illustrated payloads can share one retained batch');
@@ -268,7 +268,7 @@ test('illustrated batches separate incompatible chained shader families', () => 
   const breakupB = make(true);
   root.add(plainA, plainB, breakupA, breakupB);
 
-  const plan = planRigidOpaqueBatchGroups(root);
+  const plan = planRigidOpaqueBatchGroups(root, { plowRimHandback: true });
   assert.equal(plan.eligibleMeshes, 4);
   assert.equal(plan.groups.length, 2,
     'the retained material must preserve the full canonical shader hook chain');
@@ -293,7 +293,7 @@ test('illustrated rock and hull roles do not share one retained shader material'
   const rock = makeRole('rock');
   root.add(hull, rock);
 
-  const plan = planRigidOpaqueBatchGroups(root);
+  const plan = planRigidOpaqueBatchGroups(root, { plowRimHandback: true });
   assert.equal(plan.eligibleMeshes, 2);
   assert.equal(plan.groups.length, 0,
     'the rock floor shader branch is material-wide and must not cross a retained batch');
@@ -320,6 +320,28 @@ test('material camera hooks stay on the direct path', () => {
   hooked.material.dispose();
   ordinary.geometry.dispose();
   ordinary.material.dispose();
+});
+
+test('only a handback-aware planner admits an exact isolated illustrated rim hook', () => {
+  const material = new THREE.MeshStandardMaterial();
+  installIllustratedSurface(material);
+  const source = mesh({ material });
+  const options = { plowRimHandback: true };
+  assert.equal(isRigidOpaqueBatchableSurface(source), false, 'ordinary static merges have no handback owner');
+  assert.equal(isRigidOpaqueBatchableSurface(source, {}, options), true);
+  source.userData.powerPlowRim = 0.3;
+  assert.equal(isRigidOpaqueBatchableSurface(source, {}, options), false, 'a marked mesh draws directly');
+
+  const custom = new THREE.MeshStandardMaterial();
+  custom.onBeforeRender = () => {};
+  installIllustratedSurface(custom);
+  assert.equal(rigidOpaqueMaterialProgramKey(custom, true), null, 'a real illustrated hook still wraps custom work');
+  const copied = material.clone();
+  copied.onBeforeCompile = material.onBeforeCompile;
+  copied.onBeforeRender = () => {};
+  assert.equal(rigidOpaqueMaterialProgramKey(copied, true), null, 'copied material stamps cannot attest a different callback');
+  source.geometry.dispose();
+  for (const value of [material, custom, copied]) value.dispose();
 });
 
 test('unknown material shader hooks stay direct until they publish a retained ABI', () => {
