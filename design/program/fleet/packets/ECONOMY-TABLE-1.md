@@ -27,3 +27,16 @@ cannot be set against it.
 
 ## Rules
 Shared checkout; never stash, reset, amend or rebase. Never write the word "demo".
+
+## Continue (2026-12-01 22:30, lead)
+The 15:40 run was cut off and never wrote an exit. It left three things, which are yours:
+- the untracked `scripts/economy-hour-table.mjs`;
+- edits in `src/balance/prospectorPublicRoute.js`;
+- a deleted `.devshots/economy/README.md`.
+
+1. Save them first: `git diff -- src/balance/prospectorPublicRoute.js > .devshots/codex/orphans/ECONOMY-TABLE-1.patch`, and copy the untracked script into `.devshots/codex/orphans/ECONOMY-TABLE-1/`.
+2. Finish the packet: the table script runs and writes its table, and the balance change has a test.
+3. `npm run check:sim` must pass. If the balance change is meant to move the simulation, re-record the golden in the same commit and say so; if not, a moved hash is your bug.
+4. Restore `.devshots/economy/README.md` (`git checkout -- .devshots/economy/README.md`) unless the packet replaces it.
+5. Commit each tested slice by exact paths, then `git push origin HEAD:master` (if it is rejected, `git pull --no-rebase --no-edit origin master` and push again).
+6. Write the receipt the packet names, or `.devshots/codex/ECONOMY-TABLE-1.RECEIPT.md`, starting in plain words with done or not done.

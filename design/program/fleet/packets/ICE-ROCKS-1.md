@@ -57,3 +57,17 @@ The first run (11:29-11:43) died on an opencode error ("Failed to execute statem
 `ice_monolith.glb`, `ice_boulder.glb`, `ice_pebble.glb`, and the code in `ice.js`, `iceBody.js`, `iceModel.js` and
 `iceVisuals.js`. Run `git status` and `git diff` for any edits it left in those files. Then continue from step 2 of
 "Find the cause". Commit each tested fix as soon as it passes, and do not wait for the capture to commit.
+
+## Continue (2026-12-01 22:30, lead)
+The 16:48 run timed out at 180 min with no receipt. It was waiting on the game lock for its `probe-first-haul` after-capture.
+
+It left uncommitted edits in `src/render/rockTriplanar.js`, `test/rock-triplanar-reliability.test.mjs` and `scripts/probe-first-haul.mjs`. These are yours; no other lane touches them.
+
+1. Save them first: `git diff -- <those three> > .devshots/codex/orphans/ICE-ROCKS-1.continue.patch`.
+2. Read what you already committed (`git log --oneline --grep ICE-ROCKS-1`), then finish the packet's remaining steps.
+3. After each step:
+   - run the rock tests and `npm run check:sim`;
+   - commit by exact paths;
+   - `git push origin HEAD:master` (if it is rejected, `git pull --no-rebase --no-edit origin master` and push again).
+4. Take the after-capture through the game lock (`--max-min=8`). If the lock is busy, wait in its queue; never hold it while idle.
+5. Write the receipt the packet names, or `.devshots/codex/ICE-ROCKS-1.RECEIPT.md`. Start it in plain words with done or not done, and list the frame paths, which still need a vision review.
