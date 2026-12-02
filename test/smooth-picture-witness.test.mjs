@@ -112,7 +112,7 @@ test('one submitted canvas is sampled with its actual scene target and chains th
   const result = captureSmoothWorldFrame(HalfFloatType, f.page);
   f.render.flightFootagePresentHook(canvas);
   assert.deepEqual(await result, { frame: 240, tick: 702, png: canvas.toDataURL(),
-    sceneRgbNonzero: 1, sceneRgbPeakHalf: 0x3c00 });
+    sceneTextureType: HalfFloatType, sceneRgbNonzero: 1, sceneRgbPeakHalf: 0x3c00 });
   assert.equal(f.render.flightFootagePresentHook, previous);
   assert.deepEqual(f.calls, [canvas]);
 });
