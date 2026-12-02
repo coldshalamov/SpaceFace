@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../vendor/three.module.js';
+import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
 import {
   admitCompiledProjectionGroup, admitCompiledRigidLayout, createCompiledWorldDrawCommands,
   invalidateCompiledProjectionGroup, invalidateCompiledRigidLayout,
@@ -104,6 +105,86 @@ function createContext() {
     },
   });
   return { canvas, context, draws };
+}
+
+for (const exactSelection of [false, true]) {
+  test(`dead shared wrapper converges on one offscreen program (exact selection ${exactSelection})`, () => {
+    const { canvas, context, draws } = createContext();
+    const renderer = new THREE.WebGLRenderer({ canvas, context, idleProgramLimit: 8 });
+    const scene = new THREE.Scene();
+    const idleScene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 30);
+    camera.position.z = 5;
+    const geometry = new THREE.PlaneGeometry();
+    const first = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+    const second = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+    second.material.customProgramCacheKey = () => 'second key for identical source';
+    scene.add(first, second);
+    const parked = new THREE.Mesh(geometry, new THREE.MeshNormalMaterial());
+    const parkedAlias = new THREE.Mesh(geometry, new THREE.MeshNormalMaterial());
+    parkedAlias.material.customProgramCacheKey = () => 'idle key alias';
+    idleScene.add(parked, parkedAlias);
+    const current = (mesh) => renderer.properties.get(mesh.material).currentProgram;
+    const requests = [];
+    renderer.userData = { spacefaceQueuePipelineAdmission(mesh) { requests.push(mesh); } };
+    const guard = createUnreadyDrawableGuard(renderer);
+    const previousToggles = globalThis.__sfRfx;
+    globalThis.__sfRfx = { ...previousToggles, exactPresentedProgramSelection: exactSelection };
+    const nativeCreateProgram = context.createProgram;
+    let links = 0;
+    context.createProgram = () => { links++; return nativeCreateProgram(); };
+    let deadHandle;
+    for (const key of ['getProgramParameter', 'getProgramInfoLog', 'getActiveUniform', 'getActiveAttrib',
+      'getUniformLocation', 'getAttribLocation', 'useProgram', 'deleteProgram']) {
+      const call = context[key];
+      context[key] = (program, ...args) => {
+        if (deadHandle) assert.notEqual(program, deadHandle, `must avoid ${key} on the dead handle`);
+        return call(program, ...args);
+      };
+    }
+    try {
+      renderer.render(idleScene, camera);
+      const idle = current(parked);
+      assert.equal(current(parkedAlias), idle);
+      parked.material.dispose();
+      parkedAlias.material.dispose();
+      renderer.compile(scene, camera);
+      const stale = current(first);
+      assert.equal(current(second), stale);
+      assert.notEqual(stale, idle);
+      assert.equal(links, 2);
+      deadHandle = stale.program;
+      stale.program = undefined;
+      draws.length = 0;
+
+      guard.hide(scene);
+      try { renderer.render(scene, camera); } finally { guard.restore(); }
+      assert.deepEqual(draws, [], 'the presented pass never submits a stale program');
+      assert.equal(links, 2, 'the presented pass does not recompile');
+      assert.deepEqual(requests, [first, second]);
+      assert.deepEqual(renderer.info.programs, [], 'the dead wrapper left the active cache');
+
+      renderer.compile(scene, camera);
+      const fresh = current(first);
+      assert.notEqual(fresh, stale);
+      assert.equal(current(second), fresh, 'both exact keys share one replacement by shader source');
+      assert.equal(links, 3);
+      guard.hide(scene);
+      try { renderer.render(scene, camera); } finally { guard.restore(); }
+      assert.equal(draws.length, 2, 'both meshes draw the replacement program');
+
+      renderer.compile(idleScene, camera);
+      assert.equal(current(parked), idle);
+      assert.equal(current(parkedAlias), idle, 'an unrelated idle alias survives retirement');
+      assert.equal(links, 3);
+    } finally {
+      if (previousToggles === undefined) delete globalThis.__sfRfx;
+      else globalThis.__sfRfx = previousToggles;
+      first.material.dispose(); second.material.dispose();
+      parked.material.dispose(); parkedAlias.material.dispose();
+      geometry.dispose();
+    }
+  });
 }
 
 test('retained group projection preserves draw sequence with live visibility, layers and stale rows', async () => {

@@ -8521,7 +8521,9 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 	function removeProgramCacheKeys( program ) {
 
 		const keys = program.cacheKeys || [ program.cacheKey ];
-		for ( const key of keys ) programsMap.delete( key );
+		for ( const key of keys ) {
+			if ( programsMap.get( key ) === program ) programsMap.delete( key );
+		}
 
 	}
 
@@ -8545,6 +8547,33 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 		}
 		forgetProgramAliases( program );
 		program.destroy();
+
+	}
+
+	// This wrapper is already known to be invalid in this context. Drop its cache
+	// entries without querying or deleting the native program, which may belong elsewhere.
+	function abandonDeadProgram( program ) {
+
+		const abandoned = cache.abandonedPrograms ??= new WeakSet();
+		if ( abandoned.has( program ) ) return false;
+		abandoned.add( program );
+		const index = programs.indexOf( program );
+		const idle = idlePrograms.get( program.cacheKey ) === program;
+		const source = shaderSourcePrograms.get( program.shaderSourceKey ) === program;
+		if ( index !== -1 || idle || source ) {
+			if ( index !== -1 ) {
+				programs[ index ] = programs[ programs.length - 1 ];
+				programs.pop();
+				bindingStates.releaseStatesOfProgram( program );
+			}
+			if ( idle ) idlePrograms.delete( program.cacheKey );
+			if ( source ) shaderSourcePrograms.delete( program.shaderSourceKey );
+			removeProgramCacheKeys( program );
+			if ( ! programsMap.has( program.cacheKey ) && ! idlePrograms.has( program.cacheKey ) ) {
+				forgetProgramAliases( program );
+			}
+		}
+		return true;
 
 	}
 
@@ -8612,6 +8641,7 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 
 	function releaseProgram( program ) {
 
+		if ( cache.abandonedPrograms?.has( program ) ) return;
 		if ( -- program.usedTimes === 0 ) {
 
 			// Remove from unordered set
@@ -8664,17 +8694,20 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 
 	}
 
-	return {
+	const cache = {
 		getParameters: getParameters,
 		getProgramCacheKey: getProgramCacheKey,
 		getUniforms: getUniforms,
 		acquireProgram: acquireProgram,
 		releaseProgram: releaseProgram,
+		abandonDeadProgram: abandonDeadProgram,
+		abandonedPrograms: null,
 		releaseShaderCache: releaseShaderCache,
 		// Exposed for resource monitoring & error feedback via renderer.info:
 		programs: programs,
 		dispose: dispose
 	};
+	return cache;
 
 }
 
@@ -18212,6 +18245,14 @@ class WebGLRenderer {
 
 		this.renderBufferDirect.spacefaceSelectsPresentedProgram = true;
 
+		this.sfAbandonDeadProgram = function ( program ) {
+
+			if ( ! program || _isContextLost || _gl.isContextLost() ) return false;
+			if ( programCache.abandonDeadProgram( program ) ) _sfUnreadyDrawSerial ++;
+			return true;
+
+		};
+
 		// Compile
 
 		function collectVisibleLights( object, visit ) {
@@ -19607,6 +19648,10 @@ class WebGLRenderer {
 			if ( admitProgram ) {
 
 				program = programs?.get( programCacheKey );
+				if ( programCache.abandonedPrograms?.has( program ) ) {
+					admitProgram( program, materialProperties, true );
+					return null;
+				}
 				if ( ! admitProgram( program, materialProperties ) ) return null;
 				materialProperties.__version = material.version;
 
@@ -19633,7 +19678,13 @@ class WebGLRenderer {
 			}
 
 
-			if ( ! admitProgram ) program = programs.get( programCacheKey );
+			if ( ! admitProgram ) {
+				program = programs.get( programCacheKey );
+				if ( programCache.abandonedPrograms?.has( program ) ) {
+					programs.delete( programCacheKey );
+					program = undefined;
+				}
+			}
 
 			if ( program !== undefined ) {
 
@@ -19926,7 +19977,8 @@ class WebGLRenderer {
 
 			let needsProgramChange = false;
 
-			if ( material.version === materialProperties.__version ) {
+			if ( material.version === materialProperties.__version &&
+				! programCache.abandonedPrograms?.has( materialProperties.currentProgram ) ) {
 
 				if ( materialProperties.needsLights && ( materialProperties.lightsStateVersion !== lights.state.version ) ) {
 

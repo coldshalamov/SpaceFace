@@ -1717,13 +1717,21 @@ function installUnreadyDrawGuard(renderer) {
   const guardNow = typeof renderer.__sfDrawGuardNow === 'function'
     ? renderer.__sfDrawGuardNow : unreadyGuardNowMs;
   const canSelectPresentedProgram = inner.spacefaceSelectsPresentedProgram === true;
-  function admitSelectedProgram(program, properties) {
-    if (!program?.program || retiredProgramWrappers.has(program)) return false;
+  let rejectedExactProgram = null;
+  function admitSelectedProgram(program, properties, abandoned, recordRejection = true) {
+    if (!program) return false;
+    if (abandoned || !program.program || retiredProgramWrappers.has(program)) {
+      if (recordRejection) rejectedExactProgram = program;
+      return false;
+    }
     const generation = drawGuardCtxRecord?.generation ?? 0;
     if (properties.__sfSelectedReadyProgram === program
         && properties.__sfSelectedReadyHandle === program.program
         && properties.__sfSelectedReadyGeneration === generation) return true;
-    if (programWrapperDead(drawGuardGl, program)) return false;
+    if (programWrapperDead(drawGuardGl, program)) {
+      if (recordRejection) rejectedExactProgram = program;
+      return false;
+    }
     if (typeof program.isReady === 'function') {
       try { if (program.isReady() !== true) return false; } catch (_) { return false; }
     }
@@ -1732,6 +1740,19 @@ function installUnreadyDrawGuard(renderer) {
     properties.__sfSelectedReadyGeneration = generation;
     return true;
   }
+  const admitFallbackProgram = (program, properties, abandoned) =>
+    admitSelectedProgram(program, properties, abandoned, false);
+
+  function queueDrawProgramAdmission(object, material) {
+    const data = material.userData || (material.userData = {});
+    const queue = renderer.userData && renderer.userData.spacefaceQueuePipelineAdmission;
+    if (data.__sfPipelineAdmission !== true && typeof queue === 'function') {
+      data.__sfPipelineAdmission = true;
+      Promise.resolve(queue(object)).catch(() => null)
+        .finally(() => { data.__sfPipelineAdmission = false; });
+    }
+  }
+
   // Exact-target admission uses the same context-generation ownership as presented draws.
   renderer.__sfExactProgramInvalid = (program) => programWrapperDead(drawGuardGl, program);
   renderer.__sfDeferSelectedProgram = (program, object, material) => {
@@ -1740,13 +1761,7 @@ function installUnreadyDrawGuard(renderer) {
       try { ready = program.isReady() === true; } catch (_) { ready = false; }
     }
     if (ready) return false;
-    const data = material.userData || (material.userData = {});
-    const queue = renderer.userData && renderer.userData.spacefaceQueuePipelineAdmission;
-    if (data.__sfPipelineAdmission !== true && typeof queue === 'function') {
-      data.__sfPipelineAdmission = true;
-      Promise.resolve(queue(object)).catch(() => null)
-        .finally(() => { data.__sfPipelineAdmission = false; });
-    }
+    queueDrawProgramAdmission(object, material);
     return true;
   };
   // An object already on screen may keep drawing with the last material that proved a
@@ -1885,7 +1900,7 @@ function installUnreadyDrawGuard(renderer) {
           && !preparePresentedDraw(renderer, geometry, fallback);
         if (fallbackDrawable) {
           const fallbackResult = inner.call(this, camera, scene, geometry, fallback, object, group,
-            exactSelection ? admitSelectedProgram : undefined);
+            exactSelection ? admitFallbackProgram : undefined);
           if (fallbackResult !== false) {
             renderer.__sfCompileFallbacks = (renderer.__sfCompileFallbacks | 0) + 1;
             if (gated) residency.noteDrawn(object, geometry, fallback);
@@ -1897,16 +1912,22 @@ function installUnreadyDrawGuard(renderer) {
       }
     }
     let result;
+    let deadProgram = null;
     if (exactSelection && !uploadBlocked) {
-      result = inner.call(this, camera, scene, geometry, material, object, group, admitSelectedProgram);
+      const previousRejection = rejectedExactProgram;
+      rejectedExactProgram = null;
+      try {
+        result = inner.call(this, camera, scene, geometry, material, object, group, admitSelectedProgram);
+        deadProgram = rejectedExactProgram;
+      } finally {
+        rejectedExactProgram = previousRejection;
+      }
     }
     if (presented && !renderer.__sfExactTargetTouch && material) {
-      const data = material.userData;
       const props = renderer.properties;
       // No properties state (a bare test renderer) draws as today; a real renderer always
       // answers, so a cold material is queued rather than linked in-frame.
       let compiled = !uploadBlocked && (!exactSelection || result !== false);
-      let compiledContextDead = false;
       try {
         if (!uploadBlocked && !exactSelection && props && typeof props.get === 'function') {
           const rec = props.get(material);
@@ -1943,7 +1964,7 @@ function installUnreadyDrawGuard(renderer) {
               // selected wrapper before first-use discovery can block this draw.
               // Three caches ready=true; warm draws issue no new GL readiness query.
               compiled = !!variant && !programWrapperDead(drawGuardGl, variant);
-              if (variant && programWrapperDead(drawGuardGl, variant)) compiledContextDead = true;
+              if (variant && !compiled) deadProgram = variant;
               if (compiled && typeof variant.isReady === 'function') {
                 try { compiled = variant.isReady() === true; } catch (_) { compiled = false; }
               }
@@ -1978,8 +1999,13 @@ function installUnreadyDrawGuard(renderer) {
       } catch (_) { /* draw as today */ }
       if (!compiled) {
         renderer.__sfMarkCaptureDrawUnready?.();
-        if (compiledContextDead
-            || (drawGuardGl && typeof drawGuardGl.isContextLost === 'function' && drawGuardGl.isContextLost())) {
+        if (drawGuardGl && typeof drawGuardGl.isContextLost === 'function' && drawGuardGl.isContextLost()) {
+          return undefined;
+        }
+        if (deadProgram) {
+          // The admission lane must select a fresh wrapper; turning this into a normal
+          // fallback draw would either touch the stale handle or compile on the glass.
+          if (renderer.sfAbandonDeadProgram?.(deadProgram) === true) queueDrawProgramAdmission(object, material);
           return undefined;
         }
         // Prefer keeping the already-drawn body on its last proven material over refusing
@@ -1992,16 +2018,9 @@ function installUnreadyDrawGuard(renderer) {
         if (fallback && !fallbackDetached) {
           // The new material still needs its program: queue admission while the old
           // material keeps the body on screen, or the swap would never converge.
-          const admissionData = data || (material.userData = {});
-          const queueAdmission = renderer.userData && renderer.userData.spacefaceQueuePipelineAdmission;
-          if (!uploadBlocked && admissionData.__sfPipelineAdmission !== true && typeof queueAdmission === 'function') {
-            admissionData.__sfPipelineAdmission = true;
-            Promise.resolve(queueAdmission(object))
-              .catch(() => null)
-              .finally(() => { admissionData.__sfPipelineAdmission = false; });
-          }
+          if (!uploadBlocked) queueDrawProgramAdmission(object, material);
           const fallbackResult = inner.call(this, camera, scene, geometry, fallback, object, group,
-            exactSelection ? admitSelectedProgram : undefined);
+            exactSelection ? admitFallbackProgram : undefined);
           if (fallbackResult !== false) {
             renderer.__sfCompileFallbacks = (renderer.__sfCompileFallbacks | 0) + 1;
             if (gated) residency.noteDrawn(object, geometry, fallback);
@@ -2019,14 +2038,7 @@ function installUnreadyDrawGuard(renderer) {
         // with last-frame's wrong material.
         renderer.__sfCompileRefusalCount = (renderer.__sfCompileRefusalCount | 0) + 1;
         if (gated) residency.noteRefusedDraw?.(object, 'program-not-linked');
-        const admissionData = data || (material.userData = {});
-        const queueAdmission = renderer.userData && renderer.userData.spacefaceQueuePipelineAdmission;
-        if (admissionData.__sfPipelineAdmission !== true && typeof queueAdmission === 'function') {
-          admissionData.__sfPipelineAdmission = true;
-          Promise.resolve(queueAdmission(object))
-            .catch(() => null)
-            .finally(() => { admissionData.__sfPipelineAdmission = false; });
-        }
+        queueDrawProgramAdmission(object, material);
         object.__sfCompileRefusedAt = -1;
         object.__sfCompileRefusedLastAt = -1;
         object.__sfCompileRefusedMaterial = null;

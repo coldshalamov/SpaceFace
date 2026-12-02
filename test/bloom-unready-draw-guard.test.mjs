@@ -365,11 +365,14 @@ test('current pending wrapper missed by the scoped prescan queues once and recov
 test('dead and foreign-context current wrappers queue recovery without querying stale handles', () => {
   for (const staleKind of ['destroyed', 'foreign-context']) {
     const { renderer, draws, admissions, compile } = rendererHarness();
+    let lost = false;
     const gl = {
-      isContextLost: () => false,
+      isContextLost: () => lost,
       isProgram() { assert.fail('liveness must not issue a native isProgram query'); },
     };
     renderer.getContext = () => gl;
+    const abandoned = new Set();
+    renderer.sfAbandonDeadProgram = (program) => { abandoned.add(program); return true; };
     let readinessReads = 0;
     const stale = {
       program: staleKind === 'destroyed' ? undefined : {},
@@ -386,8 +389,15 @@ test('dead and foreign-context current wrappers queue recovery without querying 
     const guard = createUnreadyDrawableGuard(renderer);
     guard.hide(scene);
     try {
+      lost = true;
+      assert.equal(renderer.renderBufferDirect(null, scene, null, material, mesh, null), undefined);
+      assert.equal(abandoned.size, 0, 'a lost context owns its own teardown and recovery');
+      assert.deepEqual(admissions, []);
+      lost = false;
+      assert.equal(renderer.renderBufferDirect(null, scene, null, material, mesh, null), undefined);
       assert.equal(renderer.renderBufferDirect(null, scene, null, material, mesh, null), undefined);
       assert.equal(readinessReads, 0);
+      assert.deepEqual([...abandoned], [stale]);
       assert.deepEqual(admissions, [mesh]);
       assert.equal(draws.length, 0);
       compile(material);
