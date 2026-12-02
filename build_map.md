@@ -173,6 +173,7 @@ its build-map chunk.
 | 6 | [CX-102](design/program/codex/CX-102-store-ready-desktop-build.md) | M | # CX-102: A store-ready desktop build. Packaged, signed-ready, controller-native, with nothing a store would reject |
 | 6 | [CX-161](design/program/codex/CX-161-space-weather.md) | E | # CX-161: Space weather. Four roaming physical events that reroute your day, announced, calm until you fly into them |
 | 6 | [CX-163](design/program/codex/CX-163-pit-champions-loose-in-the-reach.md) | C/E | # CX-163: Pit champions loose in the Reach. The bosses you met in Swarm escape into Adventure as bounties (a seam between the doors) |
+| 6 | [CX-164](design/program/codex/CX-164-home-the-hangar-and-the-trophy-wall.md) | F/E | # CX-164: Home. Your first yard grows a hangar where your hulls wait and a trophy wall that remembers every fight |
 | 7 | [CX-076](design/program/codex/CX-076-the-weight-expansion.md) | N | # CX-076: THE WEIGHT. The expansion bible's heaviest ideas, after stage one's gate |
 | 7 | [CX-077](design/program/codex/CX-077-alien-ecology.md) | O | # CX-077: The alien ecology. Living things in the deep that obey the same physics and change how you fight |
 
