@@ -49,3 +49,22 @@ worker falls behind. Two consequences for this plan:
 1. Profile **both** threads, and record the worker's per-tick time in the same capture as the frame times.
 2. CX-003's targets (≤ 8 and ≤ 7 ms per tick) are prerequisites for an honest 60. Run CX-003 first, or in parallel on
    separate files.
+
+## The frame budget, decided (60 fps on the owner's laptop at preset Low; every plan's feature must fit its line)
+| Owner | CPU (main) | CPU (sim worker) | GPU |
+|---|---:|---:|---:|
+| Sim step (CX-003) | — | ≤ 7 ms (Swarm r20), ≤ 8 ms (busy Adventure) | — |
+| Snapshot apply + interpolation | ≤ 1.5 ms | — | — |
+| Scene update (transforms, instancing, culling) | ≤ 2.5 ms | — | — |
+| Opaque world (ships, rocks, arena, stations) | — | — | ≤ 6.5 ms |
+| Lights and shadows (one shadowed key + the pool) | — | — | ≤ 2.0 ms |
+| Effects (CX-135; ≤ 1,500 particles, ≤ 40 draws) | ≤ 0.8 ms | — | ≤ 2.0 ms |
+| Post (tonemap, mip bloom at half-res, the lens when active) | — | — | ≤ 1.5 ms |
+| Sky and backdrop (CX-088) | — | — | ≤ 0.5 ms |
+| HUD and UI (DOM; no per-frame layout) | ≤ 1.0 ms | — | ≤ 0.3 ms |
+| Audio mixing | ≤ 0.5 ms | — | — |
+| Headroom (GC, spikes) | ≥ 2.5 ms | ≥ 8 ms | ≥ 3.5 ms |
+| **Total** | ≤ 8.8 ms of 16.7 | ≤ 8 ms of 16.7 | ≤ 13.2 ms of 16.7 |
+
+A feature that does not fit its owner's line ships only after another line is reduced by the same amount (measured).
+The owner performance overlay (CX-082) shows these lines live.
