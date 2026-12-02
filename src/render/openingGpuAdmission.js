@@ -1536,9 +1536,8 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
   const seenIssueKeys = issueKeyFor ? new Set() : null;
   let issueDedupeSkips = 0;
   try {
-    // Issue without awaiting. Each call runs `renderer.compile()` synchronously inside its promise
-    // executor and then suspends on the batch, so the whole cohort reaches the driver before the
-    // first wait begins. Awaiting here instead would deadlock: nothing settles until drain().
+    // Start every compile without awaiting link completion. Compiles that join this batch
+    // settle only after drain(), so waiting for their promises here would deadlock.
     const issueStarted = now();
     for (let index = 0; index < ordered.length; index++) {
       if (overBudget()) break;
@@ -1581,6 +1580,9 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
       }
       if (yieldToMain && index < ordered.length - 1) await yieldToMain();
     }
+    // The last leaf has no inter-unit yield. Let an already-complete environment stamp's
+    // continuation issue its link before the batch closes to joiners.
+    if (!submitSerial) await Promise.resolve();
     issueMs = now() - issueStarted;
     const drainStarted = now();
     drained = await batch.drain(

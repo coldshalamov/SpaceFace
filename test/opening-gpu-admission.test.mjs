@@ -23,7 +23,54 @@ import {
 } from '../src/render/packageCpuDetach.js';
 import { openingCompileIssueKey } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { revealSubjectWithAncestors } from '../src/render/compilePresentSlice.js';
-import { beginScenePipelineReadinessBatch } from '../src/render/bloom.js';
+import { beginScenePipelineReadinessBatch, compileScenePipelinesForRenderTarget } from '../src/render/bloom.js';
+
+test('the last opening leaf joins the shared drain after its already-complete environment stamp', async () => {
+  const subject = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  const events = [];
+  const properties = {};
+  const gl = { isContextLost: () => false, isProgram: () => true };
+  const program = { program: {}, isReady: () => { events.push('ready'); return true; } };
+  const renderer = {
+    domElement: new EventTarget(), getContext: () => gl,
+    extensions: { get: () => ({}) }, properties: { get: () => properties },
+    getRenderTarget: () => null, setRenderTarget() {},
+    compileAsync() { assert.fail('the ordinary parallel link uses synchronous issue'); },
+    compile() {
+      events.push('issue');
+      properties.currentProgram = program;
+      return new Set([subject.material]);
+    },
+  };
+  const stampEnvironment = async () => { events.push('stamp'); };
+  try {
+    const admission = await admitOpeningUnitsAcrossSlices({
+      units: { programSubjects: [subject] }, renderer,
+      beginReadinessBatch() {
+        const batch = beginScenePipelineReadinessBatch(renderer);
+        return {
+          ...batch,
+          async drain(options) {
+            events.push('drain');
+            const result = await batch.drain(options);
+            events.push('drained');
+            return result;
+          },
+        };
+      },
+      async compileOne(leaf, options) {
+        await stampEnvironment();
+        return compileScenePipelinesForRenderTarget(renderer, {}, leaf, {}, leaf, options);
+      },
+      touchOne() { events.push('touch'); return { skipped: false }; },
+    });
+    assert.equal(admission.touched, 1);
+    assert.deepEqual(events, ['stamp', 'issue', 'drain', 'ready', 'drained', 'touch']);
+  } finally {
+    subject.geometry.dispose();
+    subject.material.dispose();
+  }
+});
 
 test('a timed-out readiness batch does not touch pending programs and permits a later retry', async () => {
   const subject = { material: { uuid: 'pending-material' }, geometry: { uuid: 'pending-geometry' } };
