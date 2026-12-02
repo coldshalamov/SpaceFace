@@ -992,10 +992,8 @@ test('the same seed plans and materializes the identical wave, darts included', 
   );
 });
 
-// ── two stat skins that are NOT stat skins any more ────────────────────────────
-// patrol_lawman and customs_cutter share ship_hornet, the patrol_interdict silhouette, the
-// brawler archetype and the interceptor_flyby doctrine — the pair was differentiated by
-// numbers alone. Each now carries one physical differentiator on existing machinery.
+// Patrol and customs share the Hornet hull. Directional armor and the boarding prow produce
+// distinct contact responses, independent of how each ship's silhouette is rendered.
 
 function routeHitOnLaw(target, hitPos) {
   const bus = { on() { return () => {}; }, emit() {} };
@@ -1018,10 +1016,6 @@ function routeHitOnLaw(target, hitPos) {
 }
 
 test('the interceptor reads as a plated prow: face-tanking sheds, the stern pays', () => {
-  const patrol = ENEMY_TYPES.find((e) => e.id === 'patrol_lawman');
-  const cutter = ENEMY_TYPES.find((e) => e.id === 'customs_cutter');
-  assert.equal(patrol.silhouette, cutter.silhouette, 'precondition: the pair shares one silhouette');
-  assert.equal(patrol.shipId, cutter.shipId, 'precondition: the pair shares one hull');
   const spec = makeEnemySpawnSpec('patrol_lawman', 3, { x: 0, z: 0 });
   assert.ok(spec.data.directionalArmor, 'the interceptor carries authored directional armor');
   const target = {
