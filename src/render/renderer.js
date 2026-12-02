@@ -17334,7 +17334,7 @@ export const render = {
           holdLeftoverFx: true,
           warmFirstFlightFx: true,
           yieldToMain: yieldLiveSectorGpu,
-          yieldRockPoolsToMain: null,
+          yieldRockPoolsToMain: () => yieldLiveSectorGpuSlice(true),
           isActive: () => !cookStale(),
           // Survival: the pool-warm/stamp/depth steps at the tail of the cook are what keep
           // mid-round registrations from creating cold chunks inside the fight — a 20 s
