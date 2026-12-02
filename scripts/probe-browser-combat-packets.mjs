@@ -543,7 +543,15 @@ async function exerciseFireLatency(page) {
     const generation = actor()?.occupantGeneration;
     if (!Number.isSafeInteger(generation)) throw new Error('No committed shooter life');
     const playerShots = () => (state.weaponVfxProjectiles || []).filter(shot => shot.ownerId === playerId);
+    const now = () => performance.timeOrigin + performance.now();
+    const shotIdentity = shot => ({ id: shot.id, occupantGeneration: shot.occupantGeneration, epoch: shot.worldEpoch });
+    const fenceClocks = () => {
+      const fence = world._snapshotFence;
+      return { presentedTimeS: fence?.presentedTimeS ?? null, leadTimeS: fence?.leadTimeS ?? null,
+        newestPoseTimeS: fence?.newestSnapshot()?.simTime ?? null };
+    };
     const fires = [];
+    let firstProjected = null;
     let press = null, sample = null, failure = null, activeColor = null, pending = null, calls = null;
     const onPress = event => {
       if (!event.isTrusted || event.button !== 0 || event.target !== canvas) return;
@@ -556,7 +564,8 @@ async function exerciseFireLatency(page) {
     const offFire = bus.on('combat:fire', event => {
       if (press && event.presentationCommitted === true && event.ownerId === playerId && fires.length < 2) {
         fires.push({ tick: event.tick, ownerId: event.ownerId, generation: event.ownerGeneration,
-          weapon: event.weaponId, epoch: event.presentationEpoch });
+          weapon: event.weaponId, epoch: event.presentationEpoch,
+          coverageTick: event.presentationCoverageTick ?? null, observedAt: now() });
       }
     }, { committedPresentation: true });
 
@@ -571,7 +580,16 @@ async function exerciseFireLatency(page) {
         failure = 'No exact world color target';
         return nativePost.call(this, route, scene, camera, ...args);
       }
-      const color = { route, scene, camera, target, shot: null };
+      const color = { route, scene, camera, target, shot: null, routeStartedAt: now(), boltStartedAt: null };
+      if (!firstProjected) {
+        const shots = playerShots();
+        if (shots.length === 1) {
+          const shot = shots[0];
+          firstProjected = { ...shotIdentity(shot), coverageTick: render.combatActors.coverageTick,
+            observedAt: color.routeStartedAt, pooled: bolts._presentedBodyIndex(shot) >= 0,
+            ...fenceClocks() };
+        }
+      }
       activeColor = color;
       try {
         const drew = nativePost.call(this, route, scene, camera, ...args);
@@ -588,6 +606,7 @@ async function exerciseFireLatency(page) {
       calls = color && renderer === render.renderer && scene === color.scene && camera === color.camera
         && material === mesh.material && renderer.getRenderTarget() === color.target
         ? renderer.info.render.calls : null;
+      if (calls != null) color.boltStartedAt = now();
     };
     const after = function (...args) {
       const beforeCalls = calls;
@@ -598,7 +617,8 @@ async function exerciseFireLatency(page) {
       if (shots.length > 1) { failure = 'More than one player projectile reached the isolated color draw'; return; }
       const shot = shots[0];
       if (shot && bolts._presentedBodyIndex(shot) >= 0) {
-        activeColor.shot = { id: shot.id, occupantGeneration: shot.occupantGeneration, epoch: shot.worldEpoch };
+        activeColor.shot = { ...shotIdentity(shot), routeStartedAt: activeColor.routeStartedAt,
+          boltStartedAt: activeColor.boltStartedAt, boltReturnedAt: now() };
       }
     };
     const submitted = sourceRender => {
@@ -624,7 +644,7 @@ async function exerciseFireLatency(page) {
         return;
       }
       sample = { ...shot, frame: render.worldSubmittedFrames, coverageTick: render.combatActors.coverageTick,
-        shooterId: playerId, shooterGeneration: generation, submittedAt: performance.timeOrigin + performance.now() };
+        shooterId: playerId, shooterGeneration: generation, submittedAt: now(), ...fenceClocks() };
     };
 
     world._renderPostRoute = post;
@@ -642,7 +662,7 @@ async function exerciseFireLatency(page) {
         const shot = fires.length === 1 ? fires[0] : null;
         const reason = failure || (fires.length > 1 ? 'More than one committed ignition for one pulse' : null)
           || (receipt?.status === 'rejected' ? receipt.reason || 'Fire edge rejected' : null);
-        return { press, receipt, watermark, fires: fires.slice(), sample, reason,
+        return { press, receipt, watermark, fires: fires.slice(), firstProjected, sample, reason,
           ready: !!reason || !!(receipt && shot && sample && watermark >= receipt.sequence) };
       },
       stop() {
