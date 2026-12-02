@@ -41,6 +41,7 @@ its build-map chunk.
 | 2 | [CX-082](design/program/codex/CX-082-owner-performance-overlay.md) | M/A | # CX-082: An owner performance overlay. One key shows what the frame is spending, in plain words |
 | 2 | [CX-084](design/program/codex/CX-084-docs-agents-can-trust.md) | M | # CX-084: Documentation agents can trust. The front door, the maps and the rules match the code, with stale orders deleted |
 | 2 | [CX-090](design/program/codex/CX-090-the-ten-minute-card.md) | M | # CX-090: The ten-minute card. The owner's own checklist, made into a harness Codex can run every day |
+| 2 | [CX-104](design/program/codex/CX-104-release-discipline.md) | M | # CX-104: Release discipline. Every build is reproducible, versioned and checked, and a bad one can be rolled back in a minute |
 | 3 | [CX-010](design/program/codex/CX-010-the-line-hummingbird-and-wrecking-ball.md) | B | # CX-010: The Line. A light ship is a hummingbird, a heavy ship is a wrecking ball, and the player feels which one they are |
 | 3 | [CX-011](design/program/codex/CX-011-every-gun-trades-damage-for-kick.md) | B | # CX-011: Every gun trades damage for kick, measured, and a cannon is also a cue |
 | 3 | [CX-012](design/program/codex/CX-012-the-room-is-a-weapon.md) | B/C | # CX-012: The room is a weapon. Every arena has kill machines, and a room kill pays more than a bullet |
@@ -96,6 +97,7 @@ its build-map chunk.
 | 4 | [CX-094](design/program/codex/CX-094-the-shipyard.md) | F/I | # CX-094: The shipyard. Your hull on a lit stand, parts fitted in place, choices you can feel before you buy |
 | 4 | [CX-097](design/program/codex/CX-097-lanes-are-fun.md) | D | # CX-097: Lanes are fun to fly. Drafting, lane boost, and choosing your line through the field |
 | 4 | [CX-099](design/program/codex/CX-099-jobs-are-physical.md) | D/F | # CX-099: The job board. Every job is a physical verb, eight kinds, so the work itself is fun |
+| 4 | [CX-103](design/program/codex/CX-103-balance-by-bots.md) | F/C | # CX-103: Balance by bots. A weekly sweep of every build, gun, power, hull and round, tuned in data within the rulings |
 | 5 | [CX-025](design/program/codex/CX-025-daily-seed-and-run-card.md) | C | # CX-025: A daily seed, a local best board, and a run card people can share |
 | 5 | [CX-033](design/program/codex/CX-033-asteroid-build-puzzle.md) | F | # CX-033: The asteroid build puzzle. Build inside a rock, where what is next to what decides everything |
 | 5 | [CX-034](design/program/codex/CX-034-drones-and-yard-raids.md) | E/F | # CX-034: Drones carry the money, pirates hunt the drones, and your yard gets raided by named Swarm rounds |
@@ -116,10 +118,12 @@ its build-map chunk.
 | 5 | [CX-074](design/program/codex/CX-074-high-preset-earns-its-name.md) | H/A | # CX-074: The High preset earns its name on a discrete GPU: the same game, richer, never different |
 | 5 | [CX-078](design/program/codex/CX-078-achievements-that-teach.md) | I/F | # CX-078: Achievements and statistics that teach the game's depth instead of counting chores |
 | 5 | [CX-098](design/program/codex/CX-098-yard-defence-layout.md) | F/E | # CX-098: Yard defence. Turrets, traps and choke points you lay out, tested by raids you fight in |
+| 5 | [CX-101](design/program/codex/CX-101-the-world-at-scale.md) | E/D | # CX-101: The world at scale. Six regions of places that pass the Town Recipe, generated from data and validated by bots |
 | 6 | [CX-062](design/program/codex/CX-062-the-war-front.md) | G | # CX-062: The war is a front line on the map that moves because of what players do |
 | 6 | [CX-075](design/program/codex/CX-075-the-signature-minute.md) | L | # CX-075: The signature minute. One minute of play that is only possible in SpaceFace, captured and shareable |
 | 6 | [CX-079](design/program/codex/CX-079-clips-and-photo-mode.md) | L/I | # CX-079: Clips and a photo mode. The moments players want to share, captured without a hitch |
 | 6 | [CX-100](design/program/codex/CX-100-the-stage-one-acceptance.md) | M (the capstone) | # CX-100: Stage one's acceptance. "No lapse in quality that anyone would notice", checked all at once |
+| 6 | [CX-102](design/program/codex/CX-102-store-ready-desktop-build.md) | M | # CX-102: A store-ready desktop build. Packaged, signed-ready, controller-native, with nothing a store would reject |
 | 7 | [CX-076](design/program/codex/CX-076-the-weight-expansion.md) | N | # CX-076: THE WEIGHT. The expansion bible's heaviest ideas, after stage one's gate |
 | 7 | [CX-077](design/program/codex/CX-077-alien-ecology.md) | O | # CX-077: The alien ecology. Living things in the deep that obey the same physics and change how you fight |
 
