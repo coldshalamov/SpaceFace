@@ -177,6 +177,7 @@ its build-map chunk.
 | 6 | [CX-164](design/program/codex/CX-164-home-the-hangar-and-the-trophy-wall.md) | F/E | # CX-164: Home. Your first yard grows a hangar where your hulls wait and a trophy wall that remembers every fight |
 | 6 | [CX-167](design/program/codex/CX-167-the-ghost-hears-them.md) | B/D | # CX-167: The Ghost hears them. Running cold near enemies picks up their comms, which reveal ambushes, convoys and stashes |
 | 6 | [CX-170](design/program/codex/CX-170-after-thirty-the-endless-ledger.md) | C | # CX-170: After thirty, the Endless Ledger. A post-game Pit where twists stack and the house keeps raising the stakes |
+| 6 | [CX-174](design/program/codex/CX-174-the-pit-keeps-time.md) | C/K | # CX-174: The Pit keeps time. Wave releases, gate lights and Kiln's lines land on the music's bar, so a round feels conducted |
 | 7 | [CX-076](design/program/codex/CX-076-the-weight-expansion.md) | N | # CX-076: THE WEIGHT. The expansion bible's heaviest ideas, after stage one's gate |
 | 7 | [CX-077](design/program/codex/CX-077-alien-ecology.md) | O | # CX-077: The alien ecology. Living things in the deep that obey the same physics and change how you fight |
 
