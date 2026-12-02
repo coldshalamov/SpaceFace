@@ -24,6 +24,7 @@ import {
   isInitialAuthoredCompositionEntity,
   isOpeningFlightGateEntity,
   parkFoundryFlightBoundary,
+  registerOwnerRelease,
   resolvePlaceFileForEntity,
   stageFoundryFlightBoundary,
   takeFoundryFlightBoundary,
@@ -33,7 +34,7 @@ import {
 import { getAssetResidency } from '../src/render/assetResidency.js';
 import { releaseStaticBatchGeometryTree } from '../src/render/staticBatchGeometryCache.js';
 import { registerEmbeddedKtx2Textures } from '../src/render/embeddedKtx2Textures.js';
-import { assembleRenderPackageRecord, prepareRenderPackageBlueprint } from '../src/render/assetLoader.js';
+import { assembleRenderPackageRecord, loadAuthoredPart, prepareRenderPackageBlueprint } from '../src/render/assetLoader.js';
 import { ILLUSTRATED_SURFACE_KEY } from '../src/render/illustratedSurface.js';
 import { disposeObjectNode, render } from '../src/render/renderer.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
@@ -761,15 +762,16 @@ test('authored geology settles on its same-semantic procedural body when loading
   const boundary = buildAuthoredPlaceProp(entity, { releaseMode: true, fallbackRoot: semanticFallback });
   const scene = new THREE.Scene();
   scene.add(boundary);
+  const renderer = {};
 
   const swapped = await upgradeAuthoredPlaceBoundaryForProbe(
     boundary,
     semanticFallback,
     entity,
     'places/place_asteroid_rock_a.glb',
-    {},
+    renderer,
     scene,
-    { releaseMode: true, loadAuthoredPart: async () => null },
+    { releaseMode: true, isResidencyOwnerActive: () => true, loadAuthoredPart: async () => null },
   );
 
   assert.equal(swapped, false);
@@ -781,6 +783,8 @@ test('authored geology settles on its same-semantic procedural body when loading
   assert.equal(boundary.userData.authoredReadableFallbackRetained, true);
   assert.equal(boundary.userData.renderContract.gracefulFallback, true);
   assert.equal(entity.presentationAdmission, 'ready', 'the visible matching rock remains targetable');
+  assert.equal(getAssetResidency(renderer).isOwnerReleased(boundary), true,
+    'the unavailable authored asset releases its own residency after a terminal load failure');
 });
 
 test('authored geology returns to the matching procedural body when pipeline admission fails', async () => {
@@ -869,6 +873,48 @@ test('owner-inactive authored place failure keeps its mounted residency owner av
   assert.equal(getAssetResidency(renderer).isOwnerReleased(boundary), false,
     'the retained boundary must not be released before its later re-admission');
 });
+
+for (const superseded of [false, true]) {
+  test(`authored place null cancellation preserves the ${superseded ? 'superseding' : 'mounted'} owner`, async () => {
+    const entity = {
+      id: 252, type: 'fx', alive: true,
+      data: { placeId: 'place_nav_buoy', placeTargetRadius: 8 },
+    };
+    const fallbackRoot = fallback('ClaimRelay');
+    const boundary = buildAuthoredPlaceProp(entity, { releaseMode: true, fallbackRoot });
+    const scene = new THREE.Scene();
+    scene.add(boundary);
+    const renderer = {};
+    const admissionEpoch = 1;
+    boundary.userData.admissionEpoch = admissionEpoch;
+    let ownerActive = true;
+    let released = false;
+    const cancel = upgradeAuthoredPlaceBoundaryForProbe(
+      boundary, fallbackRoot, entity, 'places/place_nav_buoy.glb', renderer, scene,
+      {
+        releaseMode: true, admissionEpoch,
+        isResidencyOwnerActive: () => ownerActive,
+        loadAuthoredPart: async (url, options) => {
+          await Promise.resolve();
+          return loadAuthoredPart(url, options);
+        },
+      },
+    );
+    ownerActive = false;
+    if (superseded) {
+      boundary.userData.admissionEpoch++;
+      boundary.userData.authoredAssetState = 'compiling-pipelines';
+    }
+    registerOwnerRelease(boundary, () => { released = true; });
+
+    assert.equal(await cancel, false);
+    assert.equal(boundary.userData.authoredAssetState, superseded ? 'compiling-pipelines' : 'awaiting-authored-admission');
+    assert.equal(fallbackRoot.parent, boundary);
+    assert.equal(fallbackRoot.visible, true);
+    assert.equal(released, false, 'a canceled load keeps the mounted owner’s instance slots');
+    assert.equal(getAssetResidency(renderer).isOwnerReleased(boundary), false);
+  });
+}
 
 test('authored place LODs remain under the stable boundary and switch by authored level', async () => {
   const entity = {

@@ -4552,7 +4552,15 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
     );
   }
   handoffBootstrapIfCovered(renderer);
-  if (record && boundary.userData && record.bounds) {
+  // The loader also resolves null when a residency owner leaves. Let the failure handler
+  // identify cancellation before releasing the mounted owner or writing a terminal verdict.
+  if (!record) {
+    return failAuthoredPlaceAdmission(
+      boundary, fallbackRoot, entity, renderer, options, setActive,
+      'place-load-unavailable', null,
+    );
+  }
+  if (boundary.userData && record.bounds) {
     // The pending substrate still classifies by presence radius until the authored body
     // lands â€” stamp the envelope the compose is about to draw at, so glass/runway tests
     // measure the incoming body (often 2-4x the collider) during the compile window. This
@@ -4574,15 +4582,9 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
       }
     }
   }
-  if (!record || !boundary.parent) {
-    releaseBoundaryResidency(renderer, boundary, record ? 'place-orphaned-before-swap' : 'place-unavailable', options.admissionEpoch);
-    boundary.userData.authoredAssetState = record ? 'orphaned-before-swap' : 'unavailable';
-    if (!record) {
-      return failAuthoredPlaceAdmission(
-        boundary, fallbackRoot, entity, renderer, options, setActive,
-        'place-load-unavailable', null, { residencyReleased: true },
-      );
-    }
+  if (!boundary.parent) {
+    releaseBoundaryResidency(renderer, boundary, 'place-orphaned-before-swap', options.admissionEpoch);
+    boundary.userData.authoredAssetState = 'orphaned-before-swap';
     return false;
   }
 
@@ -4808,7 +4810,7 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
 }
 
 function failAuthoredPlaceAdmission(
-  boundary, fallbackRoot, entity, renderer, options, setActive, reason, error, flags = {},
+  boundary, fallbackRoot, entity, renderer, options, setActive, reason, error,
 ) {
   assertQueuedAuthoredAdmissionActive(options, 'before-place-failure');
   const admissionEntity = options.admissionEntity || entity;
@@ -4816,7 +4818,7 @@ function failAuthoredPlaceAdmission(
   // but every verdict write â€” readmission mark, same-semantic-fallback settle, 'unavailable' â€”
   // would stomp the live admission's committed state or burn its retry budget.
   if (staleAuthoredRunVerdict(boundary, options || {})) {
-    if (!flags.residencyReleased) releaseBoundaryResidency(renderer, boundary, reason, options && options.admissionEpoch);
+    releaseBoundaryResidency(renderer, boundary, reason, options.admissionEpoch);
     return false;
   }
   // Owner died mid-admission but the boundary stayed mounted (kept-GPU save recook). The abort
@@ -4827,9 +4829,7 @@ function failAuthoredPlaceAdmission(
     markAuthoredBoundaryForReadmission(boundary, reason);
     return false;
   }
-  if (!flags.residencyReleased) {
-    releaseBoundaryResidency(renderer, boundary, reason, options && options.admissionEpoch);
-  }
+  releaseBoundaryResidency(renderer, boundary, reason, options.admissionEpoch);
   if (boundary.parent && hasExplicitAuthoredGeologyPresentation(admissionEntity)) {
     fallbackRoot.visible = true;
     markReadableFallbackLayer(fallbackRoot, renderer);
