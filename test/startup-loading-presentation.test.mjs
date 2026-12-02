@@ -402,19 +402,15 @@ test('Swarm reviews Equipment under the loading clock and re-covers on accepted 
   }
 });
 
-test('flight reveal also waits for the opening first draw, bounded by a cap', (t) => {
-  // HUD over a black world: a presented frame is not the world when the opening submission's
-  // first draw is still pending. The veil waits for that stamp; the cap lifts it anyway and says so.
+test('flight reveal requires the first world draw even after its pre-roll cap', (t) => {
+  // HUD over a black world: a renderer frame is not evidence that the world drew.
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const rafQueue = new Map();
   let nextRaf = 0;
   const prevRaf = globalThis.requestAnimationFrame;
   const prevCancel = globalThis.cancelAnimationFrame;
-  const prevInfo = console.info;
-  const infos = [];
   globalThis.requestAnimationFrame = (fn) => { rafQueue.set(++nextRaf, fn); return nextRaf; };
   globalThis.cancelAnimationFrame = (id) => { rafQueue.delete(id); };
-  console.info = (...a) => infos.push(a);
   try {
     const pump = (frames) => {
       for (let i = 0; i < frames; i++) {
@@ -465,18 +461,20 @@ test('flight reveal also waits for the opening first draw, bounded by a cap', (t
     a.presenter.destroy();
 
     const b = run();
+    b.state.render.releaseOpeningPresentationHold = () => {};
     t.mock.timers.tick(2900); pump(1);
     assert.equal(b.state.render.veilStage, undefined, 'no stage label inside the short grace');
     t.mock.timers.tick(200); pump(1);
     assert.equal(b.state.render.veilStage, 'rendering-sector', 'a long first-draw wait names its stage');
     t.mock.timers.tick(16800); pump(1);
     assert.equal(b.overlay.classList.contains('hidden'), false, 'still waiting before the cap');
-    t.mock.timers.tick(200); pump(1);
-    assert.equal(b.overlay.classList.contains('hidden'), true, 'the cap lifts the veil so it cannot stick');
-    assert.equal(b.state.render.veilLiftReason, 'cap');
-    t.mock.timers.tick(600 + 1000); pump(1);
-    assert.equal(b.state.render.flightVeilHoldsSim, false, 'a capped lift releases the sim too (bounded fallback)');
-    assert.ok(infos.some((x) => /first-draw cap/.test(String(x[0]))), 'a capped lift is logged');
+    t.mock.timers.tick(800); pump(1);
+    assert.equal(b.overlay.classList.contains('hidden'), false, 'the opening owner still owns the missing first frame');
+    assert.equal(b.state.render.flightVeilHoldsSim, true);
+    b.state.render.firstPlayableFrameAt = 21_000;
+    pump(1);
+    assert.equal(b.overlay.classList.contains('hidden'), true, 'the late world frame releases the veil without more pre-roll');
+    assert.equal(b.state.render.veilLiftReason, 'first-draw');
     b.presenter.destroy();
 
     const c = run();
@@ -527,7 +525,6 @@ test('flight reveal also waits for the opening first draw, bounded by a cap', (t
   } finally {
     globalThis.requestAnimationFrame = prevRaf;
     globalThis.cancelAnimationFrame = prevCancel;
-    console.info = prevInfo;
   }
 });
 
@@ -758,6 +755,29 @@ async function makePresenter(f) {
   const { createLoadingPresenter } = await import('../src/ui/loadingPresenter.js');
   return createLoadingPresenter({ document: f.doc, bus: f.bus, state: f.state, hideDelayMs: 5 });
 }
+
+test('a missing first world frame without a live opening owner offers startup recovery', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture();
+  f.doc.defaultView.requestAnimationFrame = () => 1;
+  f.doc.defaultView.cancelAnimationFrame = () => {};
+  f.state.render.renderer = { info: { render: { frame: 10 } } };
+  f.state.render.firstPlayableFrameAt = null;
+  const presenter = await makePresenter(f);
+  try {
+    f.bus.emit('game:loadingProgress', { id: 'entering-flight', progress: .96 });
+    f.state.mode = 'flight';
+    f.bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
+    f.state.render.renderer.info.render.frame += 1;
+    t.mock.timers.tick(21_000);
+    assert.equal(f.overlay.classList.contains('hidden'), false);
+    assert.equal(f.overlay.dataset.startupFailure, 'FIRST_VISIBLE_FRAME_TIMEOUT');
+    assert.equal(f.bus.events.filter(event => event.name === 'game:startFailed').length, 1);
+  } finally {
+    presenter.destroy();
+    globalThis.document = f.priorDocument;
+  }
+});
 
 test('a startup failure cancels an uncovered reveal before its world submit', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });

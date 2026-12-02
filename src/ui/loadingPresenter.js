@@ -882,16 +882,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     }
     // Reserve the final arc until the active presentation path submits its opening picture.
     ring?.report({ id: 'entering-flight', progress: .96, ceiling: .997, label: 'Presenting the first frame' });
-    // rAF alone can starve the whole escape window on a throttled host (background tab,
-    // occluded window) while the game presents frames on its own cadence — pair it with a
-    // self-clearing timer channel like the continue-fade veil so the shell still lifts.
-    // A renderer frame alone is not the world: the opening first draw can hold for seconds
-    // after flight starts (15 s on headless SwiftShader), and lifting then revealed the HUD over a
-    // black playfield. Wait for the renderer's first playable paint too — firstPlayableFrameAt is
-    // stamped after the first draw reached the screen (renderers without that field keep the
-    // frame gate) — bounded by a cap below the 20.5 s escape so the veil can never stick.
-    // The fade itself is unchanged.
+    // Pair rAF with a timer for a throttled tab. A renderer tick can be an empty canvas;
+    // firstPlayableFrameAt is the renderer's evidence that the world actually drew.
+    // The veil can forgo pre-roll at its cap. The opening owner still owns first-picture failure.
     const render = state?.render;
+    const revealGeneration = render?.admissionRunGeneration;
     const tracksFirstDraw = !!render && Object.prototype.hasOwnProperty.call(render, 'firstPlayableFrameAt');
     const firstDrawSubmitted = () => (!continueAdmission || continueAdmission.submittedFrame > 0)
       && (!tracksFirstDraw || Number.isFinite(render.firstPlayableFrameAt));
@@ -942,15 +937,23 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         if (currentContinueAdmission() === continueAdmission) continueAdmission.fail?.();
         return;
       }
-      if (!firstDrawSubmitted()) console.info('[loading] veil lifted by the first-draw cap', { capMs: FIRST_DRAW_REVEAL_CAP_MS });
       poll('cap');
     }
     function armRevealDeadlines() {
       revealCapTimer = setTimeout(onRevealCap, FIRST_DRAW_REVEAL_CAP_MS);
-      // A timeout is not evidence of readiness or 100%.
       revealDeadlineTimer = setTimeout(() => {
-        if (continueAdmission && currentContinueAdmission() === continueAdmission) continueAdmission.fail?.();
-        else hide({ completed: false });
+        revealDeadlineTimer = null;
+        if (disposed || state?.render !== render || render?.admissionRunGeneration !== revealGeneration) return;
+        if (firstDrawSubmitted()) {
+          poll('deadline');
+        } else if (continueAdmission && currentContinueAdmission() === continueAdmission) {
+          continueAdmission.fail?.();
+        } else if (typeof render?.releaseOpeningPresentationHold !== 'function') {
+          bus.emit('game:startFailed', {
+            code: 'FIRST_VISIBLE_FRAME_TIMEOUT', stage: 'first-picture',
+            error: 'The first world picture could not be presented.',
+          });
+        }
       }, 20500);
     }
     // HITCH-HUNT-2: pre-roll behind the veil. The real scene is presented under the veil until a
@@ -964,13 +967,13 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       if (disposed) return;
       const armoryPresented = (state?.mode === 'flight' || state?.mode === 'paused') && openingArmoryPresented();
       const paintAdvanced = windowFrameNow() > windowBaseline;
-      const sceneReady = paintAdvanced && firstDrawSubmitted() && admissionsSettled();
+      const firstDrawReady = paintAdvanced && firstDrawSubmitted();
+      const sceneReady = firstDrawReady && admissionsSettled();
       const tScene = clockNow();
       const now = clockNow();
       if (source === 'raf') preroll.frame(now, sceneReady);
-      if (armoryPresented || (paintAdvanced && (capped || (sceneReady && preroll.settled(now))))) {
-        // Debug flag: tells a capped lift apart from a first-draw lift.
-        if (render) render.veilLiftReason = armoryPresented ? 'opening-armory' : firstDrawSubmitted() ? 'first-draw' : 'cap';
+      if (armoryPresented || (firstDrawReady && (capped || (sceneReady && preroll.settled(now))))) {
+        if (render) render.veilLiftReason = armoryPresented ? 'opening-armory' : 'first-draw';
         if (render) render.veilPreroll = { ...preroll.snapshot(now), capped: preroll.capped(now) };
         // HITCH-HUNT-3: the exact instant the picture is uncovered. The soak reads its frames from
         // here — the first-playable-paint window it used before is the veiled pre-roll.
