@@ -70,3 +70,13 @@ headless sim.
 ## Don'ts
 - No text tutorials, no pausing, no unskippable anything. No difficulty spike in the first 5 minutes (the novice never
   dies before 3:00 in ≥ 90% of runs).
+
+## Round 1 toybox, decided positions (Foundry, CX-136 coordinates; the player starts at (0, -260) facing north)
+| Element | Position | Detail |
+|---|---|---|
+| The rolling rock (the opener) | spawns at (-500, 150) rolling east at 140 WU/s | 6 t, so it reaches the Wasp pair at (250, 150) about 5 s after round start, in view |
+| First Wasp pair (the victims) | (250, 150), idle, facing west | calm: they do not attack until shot or 8 s pass |
+| Spawn-side rock cluster | 5 rocks of 1-3 t at (-150 to 150, -100) | within Line reach (520 WU) of the start |
+| The shot-reactive canister | (180, -150) | 0.5 t; a hit launches it, and it can kill a Wasp |
+| A crusher on its cycle | (-700, 300), stamping every 4 s on junk | visible from the start (the room advertises itself, CX-012) |
+| First real wave | the east gate (1100, 0) at 0:25, Wasp ×3 | then ×3 at 0:40 and ×2 at 0:55 (8 total, CX-114 row 1) |
