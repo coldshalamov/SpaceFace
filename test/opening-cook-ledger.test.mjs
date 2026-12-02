@@ -198,7 +198,7 @@ test('settled Swarm composition advances the cook while the general upgrade queu
     const cookStale = () => false, remainingMs = () => 12000;
     const yieldAndFlushLiveSectorGpu = async () => {};
     const loadPolicy = { compositionSettleMs: 12000 };
-    return (async () => { ${renderer.slice(start, end)} })();
+    return (async () => { ${renderer.slice(start, end)} return upgrades; })();
   `);
 
   async function run({ survival, settled }) {
@@ -214,12 +214,14 @@ test('settled Swarm composition advances the cook while the general upgrade queu
       startRunFlightReserveBehindShell() {},
       recordOpeningCookStep() {},
       survivalRunHoldsArena: () => survival,
-    }).then(() => { advanced = true; });
+    }).then((receipt) => { advanced = true; return receipt; });
     await new Promise(setImmediate);
     const advancedWhileQueuePending = advanced;
     finishQueue({ idle: true, pending: 0, inFlight: 0, compiling: false });
-    await work;
+    const receipt = await work;
     assert.ok(observed.includes(queue), 'the owner still observes the queue pump');
+    if (survival && settled) assert.deepEqual(receipt, { skipped: true, reason: 'survival-boundary-settle' });
+    else assert.equal(receipt.idle, true);
     return advancedWhileQueuePending;
   }
 
@@ -294,6 +296,7 @@ test('cookLiveSceneGpu records cook.rockPools across populated, empty, and faili
       syncVisiblePointLightBudget: () => {},
       armAdmissionShadows: () => () => {},
       restartCookStretchAfterFrame: () => {},
+      paceEpochNow: () => -1,
       pacedFrameSpend: () => 0,
       PACED_FRAME_BUDGET_MS: 8,
       notePacedFrameSpend: () => {},

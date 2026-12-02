@@ -16406,22 +16406,20 @@ export const render = {
             ? opening.statuses.slice(0, 6).join('/') : undefined,
         });
       if (cookStale()) return cookSuperseded;
-      if (!recook && opening?.settled === true && survivalRunHoldsArena(state)) {
-        // The first composition is ready. The final survival settle owns general
-        // queue idle and the late-root census before the opening picture is captured.
-        recordOpeningCookStep(state.render, 'live.upgradeQueueIdle', liveStepStarted, 'deferred', {
-          reason: 'survival-boundary-settle',
+      // The final survival settle owns general queue idle and the late-root census
+      // before recapturing the opening picture. Keep the early receipt for callers.
+      const deferUpgradeIdle = !recook && opening?.settled === true && survivalRunHoldsArena(state);
+      const upgrades = deferUpgradeIdle
+        ? { skipped: true, reason: 'survival-boundary-settle' }
+        : await upgradesPromise;
+      if (cookStale()) return cookSuperseded;
+      recordOpeningCookStep(state.render, 'live.upgradeQueueIdle', liveStepStarted,
+        deferUpgradeIdle ? 'deferred' : recook ? 'skipped' : (upgrades?.idle === true ? 'resolved' : 'timeout'), {
+          reason: deferUpgradeIdle ? upgrades.reason : undefined,
+          pending: upgrades?.pending,
+          inFlight: upgrades?.inFlight,
+          compiling: upgrades?.compiling,
         });
-      } else {
-        const upgrades = await upgradesPromise;
-        if (cookStale()) return cookSuperseded;
-        recordOpeningCookStep(state.render, 'live.upgradeQueueIdle', liveStepStarted,
-          recook ? 'skipped' : (upgrades && upgrades.idle === true ? 'resolved' : 'timeout'), {
-            pending: upgrades ? upgrades.pending : undefined,
-            inFlight: upgrades ? upgrades.inFlight : undefined,
-            compiling: upgrades ? upgrades.compiling : undefined,
-          });
-      }
       if (!recook && this._sectorArchetypeBank && sectorId) {
         // Kick off background closed-cast residency warm for remaining sector dressing/rocks/ships
         // after opening composition settles, bounded at low concurrency so it never delays reveal.
