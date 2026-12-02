@@ -130,6 +130,7 @@ its build-map chunk.
 | 4 | [CX-140](design/program/codex/CX-140-phone-and-pad-feel-decided.md) | I | # CX-140: Phone controls and pad rumble, decided. Layout in px and rumble in numbers (implements CX-071 and CX-072) |
 | 4 | [CX-146](design/program/codex/CX-146-station-tabs-decided.md) | I/D | # CX-146: Station tabs, decided. What Jobs, Market, Shipyard and People show, row by row (a content contract; the layout stays as today) |
 | 4 | [CX-149](design/program/codex/CX-149-names-decided.md) | J | # CX-149: Names, decided. Rivals, ships, wrecks, rocks and places Codex may draw from (no other names may be invented) |
+| 4 | [CX-157](design/program/codex/CX-157-forged-guns-decided.md) | B/F | # CX-157: Forged guns, decided. One Forged variant per family: a stat step and one named trait (implements CX-023/036/092) |
 | 5 | [CX-025](design/program/codex/CX-025-daily-seed-and-run-card.md) | C | # CX-025: A daily seed, a local best board, and a run card people can share |
 | 5 | [CX-033](design/program/codex/CX-033-asteroid-build-puzzle.md) | F | # CX-033: The asteroid build puzzle. Build inside a rock, where what is next to what decides everything |
 | 5 | [CX-034](design/program/codex/CX-034-drones-and-yard-raids.md) | E/F | # CX-034: Drones carry the money, pirates hunt the drones, and your yard gets raided by named Swarm rounds |
