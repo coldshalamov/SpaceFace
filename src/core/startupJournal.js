@@ -112,9 +112,12 @@ export function installStartupJournal({ bus, state, host = globalThis, document 
       }
       const encoded = JSON.stringify(value);
       if (lastSample !== encoded || dirty) { lastSample = encoded; current.sample = value; persist(); }
-      if (state?.mode === 'flight' && Number.isFinite(render?.firstPlayableFrameAt)
+      const launching = current.status === 'launch-requested' || current.status === 'loading';
+      if (launching && state?.mode === 'flight' && Number.isFinite(render?.firstPlayableFrameAt)
           && render.firstPlayableFrameAt !== priorPicture
           && render?.flightVeilHoldsSim !== true) {
+        // Visibility callbacks can sample the same picture long after the launch settled.
+        priorPicture = render.firstPlayableFrameAt;
         current.status = 'playing'; record('first-playable-picture'); stopSampling();
       }
     } catch { /* a partial renderer is valid diagnostic input */ }

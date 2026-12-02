@@ -127,6 +127,48 @@ test('a normal exit and BFCache return keep document identity and a retry clears
   f.journal.dispose();
 });
 
+test('phone lock and unlock cannot replay a first picture or overwrite a failed launch', () => {
+  const f = fixture();
+  const current = () => f.journal.snapshot().current;
+  const firstPictures = () => current().events.filter(row => row.event === 'first-playable-picture');
+  const lockAndUnlock = () => {
+    for (const visibility of ['hidden', 'visible']) {
+      f.host.document.visibilityState = visibility;
+      f.documentEvent('visibilitychange');
+    }
+  };
+  const reveal = (at) => {
+    f.state.mode = 'flight';
+    f.state.render.firstPlayableFrameAt = at;
+    f.bus.emit('ui:loadingHidden', { mode: 'flight' });
+  };
+  f.launch();
+  reveal(120);
+  lockAndUnlock();
+  assert.equal(current().status, 'playing');
+  assert.equal(firstPictures().length, 1);
+
+  // The worker has not yet mirrored the failed transition back to the title.
+  f.bus.emit('game:startFailed', { code: 'RESTORED_FRAME_UNAVAILABLE' });
+  f.state.render.firstPlayableFrameAt = 121;
+  lockAndUnlock();
+  assert.equal(current().status, 'failed');
+  assert.equal(firstPictures().length, 1);
+  const reloaded = fixture({ storage: new Map(f.storage), timeOrigin: 2000 });
+  assert.equal(reloaded.journal.snapshot().previous.status, 'failed');
+  assert.ok(reloaded.journal.snapshot().previous.events.some(row => row.event === 'first-playable-picture'));
+  reloaded.journal.dispose();
+
+  f.launch();
+  reveal(121);
+  assert.equal(current().status, 'launch-requested');
+  reveal(240);
+  lockAndUnlock();
+  assert.equal(current().status, 'playing');
+  assert.equal(firstPictures().length, 2);
+  f.journal.dispose();
+});
+
 test('persisted staging is bounded, sanitized and detached from mutable owner rows', () => {
   const f = fixture(); f.launch();
   for (const row of f.pending) { row.defId = 'd'.repeat(10000); row.type = 't'.repeat(10000); row.status = 's'.repeat(10000); }
