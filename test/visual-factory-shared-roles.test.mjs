@@ -145,19 +145,25 @@ test('only the Dart held by the presented Line changes its fuse lamp to cyan', (
 test('the lead Dart fuse breathes through the lesson and stays steady when flashing is reduced', () => {
   const factory = createVisualFactory();
   const dart = { id: 23, occupantGeneration: 17, type: 'ship', radius: 8,
-    data: { silhouette: 'detonator_dart', dartLessonUntilTick: 440 } };
+    data: { silhouette: 'detonator_dart' } };
+  const spawned = { ...dart, data: { ...dart.data, dartLessonUntilTick: 440 } };
+  const state = { tick: 230, run: { wave: 3 }, entities: new Map([[dart.id, spawned]]) };
   const body = factory.build(dart);
   const lamp = body.getObjectByName('Detonator Dart fuse').material;
   const steady = lamp.emissiveIntensity;
-  body.userData.updateAuthoredMotion(dart, 3.83, {}, { tick: 230 });
-  assert.ok(lamp.emissiveIntensity < steady);
-  body.userData.updateAuthoredMotion(dart, 3.83, { reducedFlash: true }, { tick: 230 });
+  body.userData.updateAuthoredMotion(dart, 3.83, {}, state);
+  assert.ok(lamp.emissiveIntensity < steady, 'the packet actor reads the date from its exact spawn life');
+  spawned.occupantGeneration++;
+  body.userData.updateAuthoredMotion(dart, 3.83, {}, state);
+  assert.equal(lamp.emissiveIntensity, steady, 'a recycled id cannot lend its pulse to an older actor');
+  spawned.occupantGeneration--;
+  body.userData.updateAuthoredMotion(dart, 3.83, { reducedFlash: true }, state);
   assert.equal(lamp.emissiveIntensity, steady);
   const tether = { active: true, targetId: dart.id, targetGeneration: dart.occupantGeneration };
-  body.userData.updateAuthoredMotion(dart, 3.83, {}, { tick: 230, player: { tether } });
+  body.userData.updateAuthoredMotion(dart, 3.83, {}, { ...state, player: { tether } });
   assert.equal(lamp.emissive.getHex(), 0x39d0ff);
   assert.equal(lamp.emissiveIntensity, steady);
-  body.userData.updateAuthoredMotion(dart, 7.33, {}, { tick: 440 });
+  body.userData.updateAuthoredMotion(dart, 7.33, {}, { ...state, tick: 440 });
   assert.equal(lamp.emissive.getHex(), 0xff5030);
   assert.equal(lamp.emissiveIntensity, steady);
 });

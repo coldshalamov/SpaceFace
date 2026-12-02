@@ -2135,18 +2135,24 @@ function buildDetonatorDart(ctx) {
   const lens = fuse.children[1];
   lens.name = 'Detonator Dart fuse';
   lens.material = lens.material.clone();
+  const steady = lens.material.emissiveIntensity;
   let held = false;
-  ctx.updateFuseLamp = (entity, _time, _a11y, state) => {
+  ctx.updateFuseLamp = (entity, _time, a11y, state) => {
     const player = state?.player;
     const { tether } = resolveTetherCableView(player?.tether, player?.remoteMassline, state?.render?.combatLine);
     const connected = tether?.active === true && tether.targetId === entity.id
       && (tether.targetGeneration ?? null) === (entity.occupantGeneration ?? null);
-  const steady = lens.material.emissiveIntensity;
     if (connected !== held) {
       held = connected;
       lens.material.emissive.setHex(held ? 0x39d0ff : 0xff5030);
     }
-    const left = entity.data?.dartLessonUntilTick - state?.tick;
+    let until = entity.data?.dartLessonUntilTick;
+    if (until == null && state?.run?.wave === 3 && Number.isSafeInteger(entity.occupantGeneration)) {
+      // Packet actors keep their recipe data. The dated introduction belongs to this spawned life.
+      const spawned = state.entities?.get?.(entity.id);
+      if (spawned?.occupantGeneration === entity.occupantGeneration) until = spawned.data?.dartLessonUntilTick;
+    }
+    const left = until - state?.tick;
     const pulse = !held && a11y?.reducedFlash !== true && left > 0 && left <= 240;
     const intensity = pulse ? steady * (0.66 + 0.34 * Math.cos(left * Math.PI / 30)) : steady;
     if (lens.material.emissiveIntensity !== intensity) lens.material.emissiveIntensity = intensity;
