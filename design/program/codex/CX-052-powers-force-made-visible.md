@@ -54,3 +54,38 @@ POWERS-PHYSICS-1 ships a cooldown fix and puts Pull, Shove and Pin tuning behind
   - If Pro's later commits also carry other fixes (lab warm-up omissions, the Pull lens width), cherry-pick those
     separately, each one measured.
 - PR #1138 itself shows merged, so the later commits need their own small PR or a local merge.
+
+## Grounding (DeepSeek, 2026-12-01 night)
+
+**Owners, exact**
+- Per-power picture: `src/render/vfx/kit/powerPull.js`, `powerShove.js`, `powerPinBomb.js`, `powerPlow.js`, `powerVisuals.js`, `powerVisualShared.js` (`applyPowerLight` sets `priority = 4`, `importance = 4`). Shared sheets: `src/render/vfx/kit/forceSheets.js`, `shockShell.js`, `sparkField.js`, `src/render/forceLanguage/plowRim.js`.
+- Pull's lens: `src/render/weapons/distortionField.js` (`POWER_LENS_MAX_PIXELS`, the throat-peaked profile), plus `src/render/bloom.js` distortion targets.
+- The light pool: `src/render/nocturne/director.js` (critical tier `priority >= 4`, frame-0 preemption; the fix from `7eb6ccbf12`), and the bounded `EventLightPool` in `src/render/thruster/systems/eventLight.js` / `src/render/vfx.js` `_eventLight`.
+- Physics: `src/data/fields.js:70-111` (`POWERS_PHYSICS_V2_DEFAULT_ON = false`, `powersPhysicsV2Enabled`, the Pull/Shove numbers), `src/systems/fields.js:1540`, `src/systems/massSeed.js:424`, `src/data/powerPreview.js:285`, `src/core/fields/fieldKernel.js`.
+- Lab and capture: `status-lab.html`, `src/render/statusLab.js` (`POWER_LAB_PRESETS`, `POWER_FILMSTRIP_OFFSETS` :34-35, :232-238), `scripts/capture-status-lab.mjs:10,56`.
+- Tests already exist: `test/pro-powers-{pull,shove,pin,bomb,plow,light,lab,cooldown,physics,anchor}.test.mjs` (ten files).
+
+**What already exists**
+- Every visual gap the plan lists was closed by PRO-POWERS-LOOK-1, receipts with frame paths and per-power numbers: Pull's lens now peaks at 34 px inside a throat and tapers to 0 at both edges; Plow has the thin open `#8fd8ff` edge, `#ffb35c` rock rims folded into `installIllustratedSurface`, and grinding sparks; the light pool now gives powers Nocturne's critical tier with same-frame preemption; first-use power compiles are 0 in the lab and in a real Swarm run.
+- The plan's exact colours are already the shipped constants (`powerVisualShared.js`, `forceLanguage`), and all five passes are recorded with draw-call (`+2` to `+4`, budget 6), light (1, budget 1) and near-white (0 to 0.000145) numbers.
+- The physics V2 work exists and is measured: Pull 10/10 Wasps inside 40 WU (was 0/10), Shove rim 102-131 WU/s (was 16/3.8), Pin 0.03 WU drift (was 155 WU); 196/197 focused tests, with the one failure pre-existing.
+- The cooldown fix is shipped live (Pull 6 s, Shove 5 s); the rail reads correctly.
+
+**Current numbers**
+- `powersPhysicsV2` is still default **OFF** (`src/data/fields.js:78`); there is no Settings row for it (only the capture hook `scripts/powers-physics-page-capture` / env `SF_POWERS_PHYSICS_V2`). The plan's "decide V2" has not been decided in code.
+- Draw/light budget: Pull +4, Shove +4, Pin +3, Bomb +2/+4, Plow +3/+4 draws at 1 and 50 bodies; 1 light each; `programsOnGlass` budget 0, measured 0.
+- Round lengths OFF/ON from the receipt: 9.0/23.1 s (r1), 54.2/48.2 (r2), 27.3/33.6 (r3), 64.8/44.0 (r4), boss not cleared either arm (r5). That is inside the plan's 60-150 s band for rounds 2-4 but outside it at rounds 1 and 5.
+- The Conjurer's ten-second-test and room-kill share are not reported in either receipt; those are the metrics the plan says decide V2.
+
+**Contradictions**
+- LEAD-QUESTION: the plan's "The truth / #1138 left gaps" section is stale. All four gaps (Pull lens, Plow edge/rim/sparks, light-pool gap, first-use compiles) are closed and measured in `.devshots/director/marathon/PRO-POWERS-LOOK-1.RECEIPT.md`. Is the remaining work only the V2 decision and a fresh acceptance pass, or does the lead see a new gap not in that receipt?
+- LEAD-QUESTION: the plan's "Lead note (2026-12-01 evening)" asks to reconcile Pro's later branch (`pro/powers-force`, a 16-slot bounded pool) against master's critical tier (`7eb6ccbf12`). Master's critical tier is in the tree and tested (`test/pro-powers-light.test.mjs`); the Pro branch's commits cannot be listed from the working tree without a fetch, which this packet forbids (no pull/push). The reconciliation is therefore unverified here and needs someone with the branch.
+- The plan's light budget says "at most 1 light and 6 draw calls per power". The shipped light is `EventLightPool`'s shared slot, not a per-power private light; counting "one light per power" is true only while the slot is held. With 3 powers at once the critical tier proves 3/3 in a real run, but the pool's total slot count is the real ceiling.
+- The plan says "≤ 60-150 s round lengths" as a V2 gate; the receipt's round 1 is 9 s OFF / 23.1 s ON and round 5 is not cleared in either arm. The gate as written would fail V2 on round 1 even though V2 improved it. Restate the gate (probably rounds 2-4, or exclude the boss).
+- The plan's "re-record the golden" applies only if V2 becomes default. The golden currently pins flag-OFF force; flipping the flag without re-recording moves `check:sim`.
+
+**Risks and order**
+- Do not rebuild the power pictures; the four files and the shared light tier are the owners. Any new effect must join the existing prewarm path or `programsOnGlass` turns red.
+- The V2 decision is a sim change: it moves `check:sim` and the bot's ten-second/room-kill metrics. Decide with a matched OFF/ON bot series on rounds 1-10, not a feel claim.
+- `src/render/nocturne/director.js` is shared with arena lights, plumes, weapons and fixtures; a change to the critical tier can starve them. The existing `test/pro-powers-light.test.mjs` pins the 3-power case; extend it, don't replace it.
+- Order: (1) get the branch list from someone with `pro/powers-force` if the lead still wants the comparison; (2) otherwise keep master's critical tier and delete the duplicate pool from the plan; (3) run the V2 bot series and decide; (4) if ON, re-record the golden and add a Settings row; (5) fresh 6-frame filmstrips for the acceptance record.
