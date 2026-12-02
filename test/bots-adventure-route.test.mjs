@@ -246,7 +246,7 @@ test('a live first haul can lose and regain contact, while only its terminal rec
   bus.emit('lane:disrupted', { laneId, encounterId });
   controls();
   assert.deepEqual(route.firstHaulEncounter, {
-    encounterId, startedAt: 5, lastContactId: null, lastContactAt: null, noContactSince: 5, resolvedAt: null, outcome: null,
+    encounterId, startedAt: 5, lastContactId: null, lastContactAt: null, noContactSince: 5, standDown: null, resolvedAt: null, outcome: null,
   });
   assert.equal(route.failureReason, null, 'waiting without a visible contact is not terminal');
 
@@ -259,23 +259,36 @@ test('a live first haul can lose and regain contact, while only its terminal rec
   assert.equal(route.firstHaulEncounter.lastContactAt, 6);
   assert.equal(route.firstHaulEncounter.noContactSince, null);
 
+  const originalFix = { ...raider.pos };
   state.simTime = 7;
-  state.entities.delete(raider.id);
-  controls();
+  raider.data.ai.passive = true;
+  raider.pos.x += 600;
+  bus.emit('pirateDisengage:triggered', { squadId: 'unrelated', reason: 'lawful-patrol-nearby', outcome: 'fled' });
+  const sweep = controls();
+  assert.deepEqual(sweep.aim, originalFix, 'ordinary helm returns to the last observed fix');
+  assert.ok(sweep.keys.has('KeyW'));
+  assert.equal(sweep.fire, false);
   bus.emit('encounter:resolved', { shape, encounterId: 'unrelated', outcome: 'escaped' });
   bus.emit('encounter:resolved', { shape: 'ambush_snare', encounterId, outcome: 'escaped' });
   assert.deepEqual(route.firstHaulEncounter, {
-    encounterId, startedAt: 5, lastContactId: 6, lastContactAt: 6, noContactSince: 7, resolvedAt: null, outcome: null,
+    encounterId, startedAt: 5, lastContactId: 6, lastContactAt: 6, noContactSince: 7, standDown: null, resolvedAt: null, outcome: null,
   });
   assert.equal(route.failureReason, null);
 
   state.simTime = 8;
+  bus.emit('pirateDisengage:triggered', { squadId: encounterId, reason: 'lawful-patrol-nearby', outcome: 'fled' });
+  assert.equal(controls().aim, undefined, 'an announced stand-down ends the contact search');
+  const standDown = { at: 8, reason: 'lawful-patrol-nearby', outcome: 'fled' };
+  assert.deepEqual(route.firstHaulEncounter.standDown, standDown);
+  assert.equal(route.failureReason, null, 'a stand-down is not yet an encounter resolution');
+
+  state.simTime = 9;
   bus.emit('encounter:resolved', { shape, encounterId, outcome: 'escaped' });
   bus.emit('encounter:resolved', { shape, encounterId, outcome: 'cleared' });
   bus.emit('mission:completed', { missionId: acceptedJobId, rewardCr: 44 });
   controls();
   assert.deepEqual(route.firstHaulEncounter, {
-    encounterId, startedAt: 5, lastContactId: 6, lastContactAt: 6, noContactSince: 7, resolvedAt: 8, outcome: 'escaped',
+    encounterId, startedAt: 5, lastContactId: 6, lastContactAt: 6, noContactSince: 7, standDown, resolvedAt: 9, outcome: 'escaped',
   });
   assert.equal(route.failureReason, 'first-haul-escaped');
   assert.equal(route.milestones.ambushCleared, undefined);

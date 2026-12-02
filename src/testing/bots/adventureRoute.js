@@ -1,7 +1,7 @@
 // Headless adapter for the flight HUD and station controls used by the first job.
 // The sim still owns approach, admission, job acceptance and settlement.
 import { solveLeadAngle } from '../../combat/leadAngle.js';
-import { concealedFromPlayer } from '../../combat/targetIdentity.js';
+import { concealedFromPlayer, LAST_KNOWN_TTL_S } from '../../combat/targetIdentity.js';
 import { resolveDockDeny } from '../../core/dockAccess.js';
 import { createDockIntent } from '../../core/dockIntent.js';
 import { presentationAllowsTargetLock } from '../../core/presentationAdmission.js';
@@ -24,6 +24,7 @@ const AMBUSH_LINE_SECONDS = 8;
 const LINE_RELEASE_RETRY_SECONDS = 0.75;
 const STARTER_PULSE = SHIPPED_WEAPONS.find(weapon => weapon.id === 'wpn_pulse_laser_s');
 const MANUAL_ALIGNMENT_RAD = 0.32;
+const AMBUSH_SEARCH_ARRIVAL_WU = 80;
 
 function manualHelmKeys(turn, brake, advance) {
   const keys = new Set();
@@ -80,6 +81,7 @@ export function createAdventureFirstHour({ state, bus }) {
   let nextBerthPress = 0;
   let ambushCombat = null;
   let firstHaulEncounter = null;
+  let lastContactFix = null;
   const off = [
     bus.on('dock:range', ({ stationId, shipId, inRange }) => {
       if (shipId !== state.playerId) return;
@@ -98,9 +100,17 @@ export function createAdventureFirstHour({ state, bus }) {
       // Published after the lane owner successfully requests its authored encounter.
       if (laneId === LANE_HELIOS_CERES.id && encounterId != null && milestones.jobUndock != null && !ambushIds.has(encounterId)) {
         ambushIds.add(encounterId);
+        lastContactFix = null;
         firstHaulEncounter = { encounterId, startedAt: state.simTime,
-          lastContactId: null, lastContactAt: null, noContactSince: null, resolvedAt: null, outcome: null };
+          lastContactId: null, lastContactAt: null, noContactSince: null, standDown: null, resolvedAt: null, outcome: null };
       }
+    }),
+    bus.on('pirateDisengage:triggered', ({ squadId, reason, outcome }) => {
+      // This is the producer of the audible break-off or surrender. It describes the squad's
+      // stance, while the encounter director still owns the clear receipt.
+      if (!ambushIds.has(squadId) || firstHaulEncounter?.encounterId !== squadId
+        || (outcome !== 'fled' && outcome !== 'surrendered')) return;
+      firstHaulEncounter.standDown ??= { at: state.simTime, reason, outcome };
     }),
     bus.on('encounter:resolved', ({ shape, encounterId, outcome }) => {
       if (shape !== LANE_HELIOS_CERES.ambushShapeId || typeof outcome !== 'string' || !outcome || !ambushIds.delete(encounterId)) return;
@@ -135,6 +145,26 @@ export function createAdventureFirstHour({ state, bus }) {
         intent.verb = 'throw';
       }
     }
+    return intent;
+  }
+
+  function searchLastContact(snapshot) {
+    const fix = lastContactFix;
+    if (!fix || firstHaulEncounter.standDown || snapshot.simTime - firstHaulEncounter.lastContactAt > LAST_KNOWN_TTL_S) return null;
+    const pilot = snapshot.player;
+    const dx = fix.x - pilot.pos.x;
+    const dz = fix.z - pilot.pos.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance <= AMBUSH_SEARCH_ARRIVAL_WU) {
+      lastContactFix = null;
+      return null;
+    }
+    const angle = Math.atan2(dz, dx) - pilot.heading;
+    const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
+    const speed = Math.hypot(pilot.vel.x, pilot.vel.z);
+    const brake = (speed > 65 && Math.abs(turn) > 0.9) || speed > Math.max(65, distance * 0.6);
+    const intent = { keys: manualHelmKeys(turn, brake, true), aim: fix, fire: false };
+    if (snapshot.simTime === firstHaulEncounter.noContactSince) intent.log = 'searching the last seen first-haul contact';
     return intent;
   }
 
@@ -275,7 +305,9 @@ export function createAdventureFirstHour({ state, bus }) {
   return {
     milestones,
     get firstHaulEncounter() {
-      return firstHaulEncounter && { ...firstHaulEncounter };
+      if (!firstHaulEncounter) return null;
+      const { standDown } = firstHaulEncounter;
+      return { ...firstHaulEncounter, standDown: standDown && { ...standDown } };
     },
     get failureReason() {
       // The lane has already fired this authored encounter. A terminal escape/abort cannot
@@ -309,8 +341,11 @@ export function createAdventureFirstHour({ state, bus }) {
             firstHaulEncounter.lastContactId = contact.id;
             firstHaulEncounter.lastContactAt = snapshot.simTime;
             firstHaulEncounter.noContactSince = null;
+            lastContactFix = contact.pos;
           } else {
             firstHaulEncounter.noContactSince ??= snapshot.simTime;
+            const search = searchLastContact(snapshot);
+            if (search) return search;
           }
         }
         if (contact) return fightAmbush(snapshot, contact);
