@@ -269,3 +269,25 @@ Class-flip card (once): `Loaded. You're the heavy one now.`
 
 Never: exclamation marks, all-caps sentences (one- or two-word labels like `HULL` may stay caps), mixed units in one
 place, or raw world units (WU) on screen. Convert WU to metres with the existing conversion; do not invent a scale.
+
+## CX-070 / CX-002: web loading and refusal screens
+**Loading card,** shown while loading with real progress. The heading is `Flight controls`. Rows are `action — key`,
+using the real bindings:
+- `Fly — W A S D`
+- `Aim — Mouse`
+- `Fire — Left mouse`
+- `The Line — Right mouse or F · tap to latch, tap to throw, hold to reel`
+- `Powers — 1 Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow`
+- `Boost — {key}`
+- `Pause — Esc`
+
+Footer: `Best with mouse and keyboard, full screen.` Pad connected: replace the rows with the pad glyphs (CX-072's
+table) and the footer with `Controller ready.`
+
+**Title button:** `Full screen` (F11 hint).
+
+**Refusal pages:**
+- No graphics acceleration or isolation: `SpaceFace needs a computer browser with graphics acceleration: Chrome, Edge or
+  Firefox.`, with the link `Try anyway`.
+- A phone, until the phone path ships: `SpaceFace needs a keyboard and mouse for now. Open this link on a computer.`
+- A phone held upright, once phones are supported: `Turn your phone sideways to fly` (MOBILE-1's card).
