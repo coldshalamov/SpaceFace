@@ -291,3 +291,7 @@ table) and the footer with `Controller ready.`
   Firefox.`, with the link `Try anyway`.
 - A phone, until the phone path ships: `SpaceFace needs a keyboard and mouse for now. Open this link on a computer.`
 - A phone held upright, once phones are supported: `Turn your phone sideways to fly` (MOBILE-1's card).
+
+## CX-179: Rock Jam
+Brief: `Rock jam on the ore lane. Plough it out. A Red Wake picket is sitting behind it.`
+Radio (Mara, after the Plow card): `Push it through. They're right behind it.`
