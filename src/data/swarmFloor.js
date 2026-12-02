@@ -113,8 +113,9 @@ export const SWARM_FLOOR_PLANS = Object.freeze({
     wallGuns: Object.freeze([
       // PIT-01 — `wave` is the pad's debut round ('Second Helpings' lights the first gun;
       // the second follows a round later): a spec with no wave sells from round 1.
+      // One credited Round 1 Wasp covers the starter turret even at Exhibition's payout rate.
       Object.freeze({ id: 'foundry-gun-south', defId: SWARM_FORTIFY_DEVICES.kinetic_turret.effect.weaponId,
-        dx: -78, dz: 305, wave: 2, price: 125,
+        dx: -78, dz: 305, wave: 2, price: 12,
         pedestal: Object.freeze({ dx: -153, dz: 305 }) }),
       Object.freeze({ id: 'foundry-gun-ne', defId: 'wpn_concussion_cannon_s', dx: 1080, dz: -400, wave: 3 }),
     ]),

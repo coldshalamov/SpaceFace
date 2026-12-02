@@ -219,10 +219,10 @@ test('a helios_core install arms six lit pads at the authored Foundry spots', ()
     assert.ok(Math.abs(crate.pos.x - (anchor.x + plan.crateSpots[0].dx)) < 1e-6
       && Math.abs(crate.pos.z - (anchor.z + plan.crateSpots[0].dz)) < 1e-6,
       'the Crate opens on authored spot 0');
-    assert.equal(south.data.swarmFloorPad.price, 125);
+    assert.equal(south.data.swarmFloorPad.price, 12);
     assert.equal(ne.data.swarmFloorPad.price, SWARM_FLOOR_WALL_GUN_PRICE);
     assert.equal(crate.data.swarmFloorPad.price, SWARM_FLOOR_CRATE_PRICE);
-    assert.equal(south.data.swarmFloorPad.label, 'KINETIC TURRET · 125');
+    assert.equal(south.data.swarmFloorPad.label, 'KINETIC TURRET · 12');
     assert.equal(ne.data.swarmFloorPad.label, 'CONCUSSION CANNON S · 500');
     assert.equal(south.data.swarmFloorPad.fitPreview, 'Raises a fixed gun · 32 rounds');
     assert.equal(ne.data.swarmFloorPad.fitPreview, 'Replaces Pulse Laser S');
@@ -290,22 +290,23 @@ test('the Round 2 Foundry till buys a fixed turret with the ordinary Round 1 pur
     state.run = Object.assign(createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed }),
       { arenaId, wave: 1, phase: 'active' });
     state.run.telemetry.zeroScrapOpening = true;
+    state.run.telemetry.swarmStake = 'exhibition';
     bus.emit('run:wavePlanned', receipt(1));
     for (let i = 0; i < 10; i++) {
       const enemy = addHostile(1, { x: 800 + i * 50, z: -600 });
       enemy.alive = false;
-      bus.emit('entity:killed', { id: enemy.id, killerId: i < 9 ? player.id : 'press',
-        cause: i < 9 ? 'gunfire' : 'crush' });
+      bus.emit('entity:killed', { id: enemy.id, killerId: i === 0 ? player.id : 'press',
+        cause: i === 0 ? 'gunfire' : 'crush' });
     }
     bus.emit('run:waveCleared', { wave: 1, runWave: 1, completionKind: 'cohort',
       admitted: 10, killed: 10, starved: false });
-    assert.equal(state.run.credits, 135, 'nine credited gun kills and the proportional Round 1 clear');
+    assert.equal(state.run.credits, 12, 'one Exhibition Wasp pays 8 Scrap and its share of the Round 1 clear pays 4');
 
     Object.assign(state.run, { wave: 2, phase: 'wave_intro' });
     bus.emit('run:wavePlanned', receipt(2));
     const pad = state.entityList.find(e => e.alive !== false && e.data?.swarmFloorPad?.padId === 'foundry-gun-south');
     assert.ok(pad);
-    assert.equal(pad.data.swarmFloorPad.price, 125);
+    assert.equal(pad.data.swarmFloorPad.price, 12);
     assert.equal(nearestSwarmFloorPad(state), pad, 'the till is selectable from launch during the breath');
     const fittings = owned.fittings.slice();
     bus.on('swarm:floorPadBought', (row) => sales.push(row));
@@ -323,13 +324,13 @@ test('the Round 2 Foundry till buys a fixed turret with the ordinary Round 1 pur
     bus.emit(SWARM_FLOOR_ARM_REQUEST, quote);
     bus.emit('pickup:collected', { pickupId: pad.id, collectorId: player.id });
     assert.equal(debits.length, 0, 'a blocked pedestal refuses without touching the wallet');
-    assert.equal(state.run.credits, 135);
+    assert.equal(state.run.credits, 12);
     helpers.removeEntity(blocker.id);
 
     helpers.spawnEntity = spec => spec.data?.swarmFortify ? null : realSpawn(spec);
     bus.emit(SWARM_FLOOR_ARM_REQUEST, quote);
     bus.emit('pickup:collected', { pickupId: pad.id, collectorId: player.id });
-    assert.equal(state.run.credits, 135, 'a refused world spawn refunds its exact same-tick debit');
+    assert.equal(state.run.credits, 12, 'a refused world spawn refunds its exact same-tick debit');
     assert.equal(debits.length, 1);
     assert.equal(sales.length, 0);
     helpers.spawnEntity = realSpawn;
@@ -344,7 +345,7 @@ test('the Round 2 Foundry till buys a fixed turret with the ordinary Round 1 pur
     assert.equal(turret.data.swarmFortify.operational, false);
     assert.ok(Math.hypot(turret.pos.x - player.pos.x, turret.pos.z - player.pos.z) > turret.radius + player.radius);
     assert.deepEqual(owned.fittings, fittings);
-    assert.equal(state.run.credits, 10);
+    assert.equal(state.run.credits, 0);
     assert.equal(sales.length, 1);
     bus.emit(SWARM_FLOOR_ARM_REQUEST, quote);
     bus.emit('pickup:collected', { pickupId: pad.id, collectorId: player.id });
