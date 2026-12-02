@@ -532,6 +532,7 @@ import { resolveLookLighting, resolveLookMoodId, resolveLookPost } from '../data
 import { beginLookMood, foundryLookProfile, updateLook } from './look.js';
 import { FOUNDRY_LIGHT } from '../data/lookMoods.js';
 import { createFoundrySet, isFoundrySetEntry } from './arenaSets/foundrySet.js';
+import { foundryHallAnchorForStart } from '../data/foundryHall.js';
 import { arenaStageRunForEntry, createArenaStageSet, isArenaStageEntry } from './arenaSets/arenaStageSet.js';
 import { tickLampBus } from './lampBus.js';
 import { SHIPS } from '../data/ships.js';
@@ -33763,7 +33764,7 @@ export const render = {
       }
       this._foundrySet = set;
       const pos = this.state.entities.get(this.state.playerId)?.pos;
-      if (pos) { set.center.x = pos.x; set.center.z = pos.z; }
+      if (pos) Object.assign(set.center, foundryHallAnchorForStart(pos));
       set.frame(0, this._frameMembrane);
       set.ready.then(() => {
         if (this._foundrySet === set) {

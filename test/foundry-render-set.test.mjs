@@ -108,6 +108,7 @@ test('Foundry scenery mounts exclusively on Swarm Foundry entry and retires with
   assert.equal(owner._syncFoundrySet('swarm:arenaEntered', run), false);
   assert.equal(owner.scene.children.length, 1);
   const deck = owner._foundrySet.root;
+  assert.deepEqual(owner._foundrySet.center, { x: 600, z: 140 }, 'the launch ship sits at the authored hall start');
   assert.equal(owner._syncFoundrySet('sector:enter', run), false, 'an ordinary sector update preserves the active Foundry');
   assert(owner._foundrySet.root === deck, 'the same scene root stays attached');
   deck.removeFromParent();
