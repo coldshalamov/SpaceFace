@@ -7,7 +7,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 
-import { assertReleasePathSafe, renameReleasePathWithRetry } from './lib/releasePackaging.mjs';
+import { acquireReleaseBuildLock, assertReleasePathSafe, renameReleasePathWithRetry } from './lib/releasePackaging.mjs';
 import { assertBundleBytes, RELEASE_CANDIDATE_SCHEMA, requireBundleDigest, webReleaseVerificationSteps } from './deploy-web.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -79,13 +79,15 @@ export async function buildCommittedHead({
   if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) throw new Error('Resolve committed HEAD: invalid Git object ID');
   const short = commit.slice(0, 12);
   const buildRoot = join(root, 'build');
-  await assertReleasePathSafe({ root, path: buildRoot, label: 'release build root', allowMissing: true });
-  await mkdir(buildRoot, { recursive: true });
-  const target = join(buildRoot, `rc-${short}`);
-  if (publish && existsSync(target)) throw new Error(`Publish candidate: ${target} already exists`);
-  const staging = await mkdtemp(join(buildRoot, `.rc-${short}-`));
-  const cleanRoot = join(staging, 'source');
+  // The bundler runs inside a unique export with its own lock. Reserve the checkout's
+  // release lane as well so competing callers fail before staging or launching a build.
+  const lock = await acquireReleaseBuildLock({ projectRoot: root, buildRoot });
+  let staging;
   try {
+    const target = join(buildRoot, `rc-${short}`);
+    if (publish && existsSync(target)) throw new Error(`Publish candidate: ${target} already exists`);
+    staging = await mkdtemp(join(buildRoot, `.rc-${short}-`));
+    const cleanRoot = join(staging, 'source');
     await mkdir(cleanRoot);
     await runStep(`Export ${short}`, [
       { command: 'git', args: ['archive', '--format=tar', commit], cwd: root },
@@ -131,8 +133,14 @@ export async function buildCommittedHead({
     await renameReleasePathWithRetry(candidate, target);
     return { ...receipt, target };
   } finally {
-    await assertReleasePathSafe({ root: buildRoot, path: staging, label: 'release staging' });
-    await rm(staging, { recursive: true, force: true });
+    try {
+      if (staging) {
+        await assertReleasePathSafe({ root: buildRoot, path: staging, label: 'release staging' });
+        await rm(staging, { recursive: true, force: true });
+      }
+    } finally {
+      await lock.release();
+    }
   }
 }
 

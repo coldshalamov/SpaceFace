@@ -7,6 +7,7 @@ import test from 'node:test';
 
 import { readVerifiedCandidate } from '../scripts/deploy-web.mjs';
 import { buildCommittedHead } from '../scripts/release-candidate.mjs';
+import { acquireReleaseBuildLock } from '../scripts/lib/releasePackaging.mjs';
 
 const packagingUrl = new URL('../scripts/lib/releasePackaging.mjs', import.meta.url).href;
 
@@ -62,6 +63,18 @@ async function tinyRepo(t) {
   return { root, write, git, commit: git('rev-parse', 'HEAD') };
 }
 
+test('the primary checkout build lock rejects both clean routes before staging', async t => {
+  const { root } = await tinyRepo(t);
+  const buildRoot = join(root, 'build');
+  const lock = await acquireReleaseBuildLock({ projectRoot: root, buildRoot });
+  try {
+    for (const publish of [false, true]) {
+      await assert.rejects(buildCommittedHead({ projectRoot: root, publish }), /release build already active/);
+      assert.deepEqual(await readdir(buildRoot), [basename(lock.lockDir)]);
+    }
+  } finally { await lock.release(); }
+});
+
 test('clean build and candidate export the same HEAD, and only the candidate verifies and publishes', async t => {
   const { root, write, commit } = await tinyRepo(t);
   await write('revision.mjs', 'export const revision = "dirty working tree";');
@@ -109,7 +122,10 @@ test('the clean build rejects a committed import supplied only by the working tr
   git('commit', '--quiet', '-m', 'Committed broken import');
 
   await assert.rejects(buildCommittedHead({ projectRoot: root, publish: true }), /Build clean bundle/);
-  assert.deepEqual(await readdir(join(root, 'build')), []);
+  const buildRoot = join(root, 'build');
+  assert.deepEqual(await readdir(buildRoot), []);
+  const lock = await acquireReleaseBuildLock({ projectRoot: root, buildRoot });
+  await lock.release();
   assert.equal(await readFile(join(root, 'uncommitted.mjs'), 'utf8'), 'export const revision = "not checked in";');
 });
 
