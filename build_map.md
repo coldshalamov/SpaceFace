@@ -100,6 +100,7 @@ its build-map chunk.
 | 4 | [CX-099](design/program/codex/CX-099-jobs-are-physical.md) | D/F | # CX-099: The job board. Every job is a physical verb, eight kinds, so the work itself is fun |
 | 4 | [CX-103](design/program/codex/CX-103-balance-by-bots.md) | F/C | # CX-103: Balance by bots. A weekly sweep of every build, gun, power, hull and round, tuned in data within the rulings |
 | 4 | [CX-105](design/program/codex/CX-105-signature-moments-and-the-incident-report.md) | B/L | # CX-105: Signature moments. The game reliably produces twenty moments people want to share, recognises them, and files an incident report |
+| 4 | [CX-107](design/program/codex/CX-107-the-line-has-a-mastery-ceiling.md) | B/C | # CX-107: The Line has a mastery ceiling. Swing-traversal, five named techniques, and Line Trials with ghosts and medals |
 | 5 | [CX-025](design/program/codex/CX-025-daily-seed-and-run-card.md) | C | # CX-025: A daily seed, a local best board, and a run card people can share |
 | 5 | [CX-033](design/program/codex/CX-033-asteroid-build-puzzle.md) | F | # CX-033: The asteroid build puzzle. Build inside a rock, where what is next to what decides everything |
 | 5 | [CX-034](design/program/codex/CX-034-drones-and-yard-raids.md) | E/F | # CX-034: Drones carry the money, pirates hunt the drones, and your yard gets raided by named Swarm rounds |
@@ -121,6 +122,7 @@ its build-map chunk.
 | 5 | [CX-078](design/program/codex/CX-078-achievements-that-teach.md) | I/F | # CX-078: Achievements and statistics that teach the game's depth instead of counting chores |
 | 5 | [CX-098](design/program/codex/CX-098-yard-defence-layout.md) | F/E | # CX-098: Yard defence. Turrets, traps and choke points you lay out, tested by raids you fight in |
 | 5 | [CX-101](design/program/codex/CX-101-the-world-at-scale.md) | E/D | # CX-101: The world at scale. Six regions of places that pass the Town Recipe, generated from data and validated by bots |
+| 5 | [CX-108](design/program/codex/CX-108-the-story-spine.md) | J | # CX-108: The story spine. The Reach runs on debt, and the Pit is where debts are paid in spectacle (lead-written; use, don't extend) |
 | 6 | [CX-062](design/program/codex/CX-062-the-war-front.md) | G | # CX-062: The war is a front line on the map that moves because of what players do |
 | 6 | [CX-075](design/program/codex/CX-075-the-signature-minute.md) | L | # CX-075: The signature minute. One minute of play that is only possible in SpaceFace, captured and shareable |
 | 6 | [CX-079](design/program/codex/CX-079-clips-and-photo-mode.md) | L/I | # CX-079: Clips and a photo mode. The moments players want to share, captured without a hitch |
