@@ -67,6 +67,14 @@ export function waitForPlayerBuildFlightDom(domReadyMark) {
     && window.getComputedStyle(canvas).visibility !== 'hidden';
   const loadingHidden = !loading || loading.classList.contains('hidden')
     || window.getComputedStyle(loading).display === 'none';
+  const failure = !loadingHidden && loading.querySelector?.('[data-startup-failure="true"]');
+  if (failure) {
+    return { startupFailure: {
+      code: failure.getAttribute('data-startup-code'),
+      stage: failure.getAttribute('data-startup-stage'),
+      message: failure.getAttribute('data-startup-diagnostic')?.replace(/\s+/g, ' ').trim().slice(0, 240),
+    } };
+  }
   if (!(hudReady && screensClosed && canvasReady && loadingHidden)) return false;
   if (domReadyMark) {
     try {

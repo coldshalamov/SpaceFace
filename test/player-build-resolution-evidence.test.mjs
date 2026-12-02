@@ -173,10 +173,12 @@ test('source Adventure opening drops inherited Swarm timing while keeping the cu
 test('the DOM predicate records only the first source reveal and leaves lean flight readiness passive', (t) => {
   stubPage(t, null);
   let loadingHidden = false;
+  let failurePane = null;
   const hud = { getAttribute: () => 'false' };
   const screens = { getAttribute: () => 'true', style: { display: 'none' } };
   const canvas = { getBoundingClientRect: () => ({ width: 1280, height: 720 }), style: { visibility: 'visible' } };
-  const loading = { classList: { contains: name => name === 'hidden' && loadingHidden }, style: { display: 'block' } };
+  const loading = { classList: { contains: name => name === 'hidden' && loadingHidden },
+    style: { display: 'block' }, querySelector: () => failurePane };
   const byId = { hud, screens, 'gl-canvas': canvas, 'boot-overlay': loading };
   document.getElementById = id => byId[id];
   window.getComputedStyle = element => element.style;
@@ -185,6 +187,15 @@ test('the DOM predicate records only the first source reveal and leaves lean fli
   const attempts = () => window.performance.getEntriesByName(name, 'mark');
   assert.equal(waitForPlayerBuildFlightDom(name), false);
   assert.equal(attempts().length, 0);
+  const attributes = { 'data-startup-code': 'RENDER_PIPELINES', 'data-startup-stage': 'render-pipelines',
+    'data-startup-diagnostic': 'upgrades\n is not defined' };
+  failurePane = { getAttribute: key => attributes[key] ?? null };
+  assert.deepEqual(waitForPlayerBuildFlightDom(name), { startupFailure: {
+    code: 'RENDER_PIPELINES', stage: 'render-pipelines', message: 'upgrades is not defined',
+  } });
+  assert.equal(attempts().length, 0, 'a terminal load never records a playable frame');
+  failurePane = null;
+  assert.equal(waitForPlayerBuildFlightDom(name), false, 'an active retry keeps waiting');
   loadingHidden = true;
   assert.equal(waitForPlayerBuildFlightDom(null), true);
   assert.equal(attempts().length, 0);

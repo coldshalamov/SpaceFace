@@ -20,7 +20,7 @@ import { parseArgs } from 'node:util';
 import { assertIsolatedElectronRootUrl, createIsolatedElectronLaunch } from './lib/electronTestIsolation.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { inheritedOwnerHoldsLock } from './lib/gameLockOwnership.mjs';
-import { installCspSafePlaywrightPolling, withPlaywrightDeadline } from './lib/playwrightCspPolling.mjs';
+import { consumePageConditionValue, installCspSafePlaywrightPolling, withPlaywrightDeadline } from './lib/playwrightCspPolling.mjs';
 import { isolatedEvidencePlayerWebRootEnv } from './lib/playerWebRoot.mjs';
 import { pressNewGame, pressTitleAction } from './lib/titleRoute.mjs';
 import { inspectPlayRouteFrames } from './lib/playRouteFrame.mjs';
@@ -223,7 +223,12 @@ async function observeFlightOpening(door, beforeLaunch, captureReveal) {
   const domReadyMark = openingEvidence ? `spaceface:player-build:${door}:dom-ready` : null;
   let flightVeilWaitMs = null;
   try {
-    await page.waitForFunction(waitForPlayerBuildFlightDom, domReadyMark, { timeout: T(180000) });
+    const observation = await page.waitForFunction(waitForPlayerBuildFlightDom, domReadyMark, { timeout: T(180000) })
+      .then(consumePageConditionValue);
+    if (observation?.startupFailure) {
+      const { code, stage, message } = observation.startupFailure;
+      throw new Error(`Loading interrupted (${[stage, code].filter(Boolean).join(' / ') || 'startup'}): ${message || 'no technical detail'}`);
+    }
     flightVeilWaitMs = Math.round(performance.now() - waitingSince);
     trace(`${door} flight veil lifted after ${flightVeilWaitMs} ms`);
     if (captureReveal) await captureReveal();
