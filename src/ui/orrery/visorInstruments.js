@@ -11,7 +11,7 @@ const CSS = `
   --visor-type:clamp(12px, .97vw, 16px);
   --visor-value-type:clamp(14px, 1.2vw, 20px);
   --visor-readout-height:141px;
-  width:min(49vw, calc((100vw - 2 * var(--sf-safe-inset-x, 0px)) * .54), 792px); height:auto; transform:none; isolation:isolate;
+  width:min(47vw, calc((100vw - 2 * var(--sf-safe-inset-x, 0px)) * .52), 760px); height:auto; transform:none; isolation:isolate;
   color:#f2f3ee; font-family:var(--visor-font);
   text-shadow:0 1px 2px rgb(3 8 12 / .72);
 }
@@ -132,7 +132,7 @@ const CSS = `
   box-shadow:0 0 6px rgb(110 229 245 / .75); flex:0 0 auto; }
 .orr-visor__portrait[data-tethered="1"] .orr-visor__line-badge { display:inline-block; }
 .orr-cluster--visor .orr-cluster__keys { display:flex; flex-wrap:nowrap; align-items:stretch; margin:0 0 0 10px; padding:0 0 12px;
-  border-bottom:1px solid rgb(216 236 240 / .7); }
+  border-bottom:1px solid rgb(216 236 240 / .26); }
 .orr-cluster.orr-cluster--visor .orr-cluster__key {
   position:relative; width:auto; height:76px; flex:1 1 0; min-width:56px; margin:0;
   box-sizing:border-box; border-radius:0; cursor:pointer; will-change:auto; isolation:isolate;
@@ -235,7 +235,7 @@ const CSS = `
 }
 .orr-cluster--visor .orr-cluster__key.is-cooldown .orr-cluster__cdnum:not(:empty) { display:grid; }
 .orr-cluster--visor .orr-cluster__key .orr-cluster__keytag {
-  display:flex; justify-content:center; align-items:center; gap:6px; position:absolute;
+  display:flex; justify-content:center; align-items:center; gap:5px; position:absolute;
   inset:auto 3px 0; max-width:none; transform:none; font:540 clamp(12px,.95vw,15px)/1.2 var(--visor-font);
   text-transform:none; letter-spacing:0; text-shadow:0 1px 2px #060c13;
 }
@@ -332,7 +332,7 @@ const CSS = `
   .orr-cluster--visor .orr-cluster__key .orr-cluster__keytag { gap:4px; }
 }
 @media (max-width:1200px) {
-  .orr-cluster.orr-cluster--visor { --visor-dial-scale:.49; --visor-readout-height:102px; width:54vw; }
+  .orr-cluster.orr-cluster--visor { --visor-dial-scale:.49; --visor-readout-height:102px; width:52vw; }
   .orr-cluster--visor::before { inset:-12px -12px -10px -10px; border-radius:14px; }
   .orr-visor__vitals { gap:5px; }
   .orr-visor__vitals--systems { gap:12px; background-size:1px 56px; }

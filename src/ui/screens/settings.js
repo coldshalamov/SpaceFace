@@ -1116,8 +1116,8 @@ export const settingsScreen = {
       build.note('Turn your drift toward the nose while thrusting. Off leaves momentum unassisted.');
       const masslineFamilyOn = massline2Flag('enabled');
       const releaseRow = rowSelect('Line release assist', () => g.masslineReleaseAssist || 'snap', [
-        ['arm', 'Auto-release on solution (default)'],
-        ['snap', 'Snap window on manual release'],
+        ['arm', 'Auto-release on solution'],
+        ['snap', 'Snap window on manual release (default)'],
         ['off', 'Off — raw physics'],
       ], (v) => { if (masslineFamilyOn) this._set(ctx, 'gameplay', 'masslineReleaseAssist', v); });
       if (!masslineFamilyOn) {

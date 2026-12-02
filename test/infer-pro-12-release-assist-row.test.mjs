@@ -16,19 +16,17 @@ describe('PRO-12 — Massline release-assist row in Gameplay Settings', () => {
 
     assert.ok(source.includes("const masslineFamilyOn = massline2Flag('enabled');"), 'reads massline2Flag enabled');
     assert.ok(source.includes("rowSelect('Line release assist'"), 'always renders Line release assist row');
-    assert.ok(source.includes("['arm', 'Auto-release on solution (default)']"), 'includes arm option');
-    assert.ok(source.includes("['snap', 'Snap window on manual release']"), 'includes snap option');
+    assert.ok(source.includes("['arm', 'Auto-release on solution']"), 'offers auto-release as a choice');
+    assert.ok(source.includes("['snap', 'Snap window on manual release (default)']"), 'marks manual snap as default');
     assert.ok(source.includes("['off', 'Off — raw physics']"), 'includes off option');
     assert.ok(source.includes('Line release assist is unavailable because the Line family is off.'), 'renders disabled explanation note');
     assert.ok(source.includes("releaseSelect.setAttribute('aria-disabled', 'true');"), 'sets aria-disabled when family is off');
     assert.ok(source.includes("if (masslineFamilyOn) this._set(ctx, 'gameplay', 'masslineReleaseAssist', v);"), 'blocks mutation when family is off');
   });
 
-  it('state defaults and persists masslineReleaseAssist under gameplay settings', () => {
+  it('fresh Gameplay settings use manual snap as the Line release assist', () => {
     const state = createGameState(4242);
-    assert.ok('masslineReleaseAssist' in state.settings.gameplay, 'masslineReleaseAssist exists in gameplay settings');
-    const val = state.settings.gameplay.masslineReleaseAssist;
-    assert.ok(['snap', 'arm', 'off'].includes(val), `valid default setting value: ${val}`);
+    assert.equal(state.settings.gameplay.masslineReleaseAssist, 'snap');
   });
 
   it('feature flag gating correctly determines interactive vs disabled state', () => {
