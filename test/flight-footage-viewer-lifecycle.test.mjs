@@ -47,7 +47,39 @@ function setupRecorder() {
   };
 }
 
-test('viewer retries the same tick after bitmap materialization fails', async () => {
+test('viewer shares one in-flight materialization for requests landing on the same frame', async () => {
+  const recorder = setupRecorder();
+  let resolveBitmap;
+  let bitmapCalls = 0;
+  let draws = 0;
+  let closes = 0;
+  const bitmap = { close() { closes += 1; } };
+  Object.defineProperty(globalThis, 'createImageBitmap', {
+    configurable: true,
+    value: () => {
+      bitmapCalls += 1;
+      return new Promise(resolve => { resolveBitmap = resolve; });
+    },
+  });
+  const canvas = { width: 0, height: 0, getContext: () => ({ drawImage() { draws += 1; } }) };
+  recorder.footage.ring.push({ tick: 12, blob: new Blob([new Uint8Array([1])]), width: 640, height: 360 });
+  const viewer = createFootageViewer(canvas);
+  try {
+    const results = Promise.all([viewer.show(12), viewer.show(13), viewer.show(15)]);
+    await Promise.resolve();
+    assert.equal(bitmapCalls, 1);
+    assert.equal(draws, 0);
+    resolveBitmap(bitmap);
+    assert.deepEqual(await results, [true, true, true]);
+    assert.equal(draws, 1);
+    assert.equal(closes, 1);
+  } finally {
+    viewer.dispose();
+    recorder.restore();
+  }
+});
+
+test('viewer retries the same tick after a shared materialization fails', async () => {
   const recorder = setupRecorder();
   let bitmapCalls = 0;
   let draws = 0;
@@ -65,7 +97,7 @@ test('viewer retries the same tick after bitmap materialization fails', async ()
   recorder.footage.ring.push({ tick: 12, blob: new Blob([new Uint8Array([1])]), width: 640, height: 360 });
   const viewer = createFootageViewer(canvas);
   try {
-    await assert.rejects(viewer.show(12), /decode failed/);
+    await Promise.all([assert.rejects(viewer.show(12), /decode failed/), assert.rejects(viewer.show(12), /decode failed/)]);
     assert.equal(await viewer.show(12), true);
     assert.equal(bitmapCalls, 2);
     assert.equal(draws, 1);
@@ -75,16 +107,16 @@ test('viewer retries the same tick after bitmap materialization fails', async ()
   }
 });
 
-test('viewer drops a delayed decode when the recorder ring is cleared', async () => {
+test('viewer drops a delayed decode when a cleared ring receives a new frame at the same tick', async () => {
   const recorder = setupRecorder();
-  let resolveBitmap;
+  const resolveBitmaps = [];
   let draws = 0;
   let closes = 0;
-  const bitmap = { close() { closes += 1; } };
+  const bitmap = () => ({ close() { closes += 1; } });
   Object.defineProperty(globalThis, 'createImageBitmap', {
     configurable: true,
     writable: true,
-    value: () => new Promise((resolve) => { resolveBitmap = resolve; }),
+    value: () => new Promise((resolve) => { resolveBitmaps.push(resolve); }),
   });
   const canvas = { width: 0, height: 0, getContext: () => ({ drawImage() { draws += 1; } }) };
   recorder.footage.ring.push({ tick: 12, blob: new Blob([new Uint8Array([1])]), width: 640, height: 360 });
@@ -93,12 +125,20 @@ test('viewer drops a delayed decode when the recorder ring is cleared', async ()
     const pending = viewer.show(12);
     await Promise.resolve();
     await Promise.resolve();
-    assert.equal(typeof resolveBitmap, 'function', 'the viewer reached bitmap decoding');
+    assert.equal(resolveBitmaps.length, 1, 'the viewer reached bitmap decoding');
     recorder.footage.clear();
-    resolveBitmap(bitmap);
+    recorder.footage.ring.push({ tick: 12, blob: new Blob([new Uint8Array([2])]), width: 640, height: 360 });
+    const replacement = viewer.show(12);
+    await Promise.resolve();
+    assert.equal(resolveBitmaps.length, 2, 'the replacement is a distinct frame');
+    resolveBitmaps[0](bitmap());
     assert.equal(await pending, false);
     assert.equal(draws, 0);
     assert.equal(closes, 1);
+    resolveBitmaps[1](bitmap());
+    assert.equal(await replacement, true);
+    assert.equal(draws, 1);
+    assert.equal(closes, 2);
   } finally {
     viewer.dispose();
     recorder.restore();
