@@ -80,6 +80,7 @@ its build-map chunk.
 | 3 | [CX-147](design/program/codex/CX-147-door-pause-settings-decided.md) | I | # CX-147: The Swarm door, the pause menu and Settings, decided. Content and order (a content contract; the layout stays as today) |
 | 3 | [CX-153](design/program/codex/CX-153-flight-feel-decided.md) | B | # CX-153: Flight feel, decided. Time to speed, turn, stop and boost per hull class, and what the assist does (guards CX-005/047) |
 | 3 | [CX-154](design/program/codex/CX-154-powers-and-statuses-numbers-decided.md) | B | # CX-154: The five powers and the statuses, in numbers (implements CX-052, CX-017 and POWERS-PHYSICS-1's targets) |
+| 3 | [CX-155](design/program/codex/CX-155-enemy-bodies-decided.md) | H/B | # CX-155: Enemy bodies, decided. Which existing hull each enemy kind wears, and its role marker, so no new art is invented (implements CX-028/120) |
 | 4 | [CX-016](design/program/codex/CX-016-towable-hazards-totems.md) | B | # CX-016: Towable hazards. Latch an Arc Coil, a gravity totem or a brazier and drag it into the fight |
 | 4 | [CX-017](design/program/codex/CX-017-statuses-as-physics.md) | B | # CX-017: Statuses that matter. Fire spreads, cryo slows mass, shock arcs, and each meets the room |
 | 4 | [CX-022](design/program/codex/CX-022-destination-builds-in-one-run.md) | C/F | # CX-022: Every destination build is reachable in one Swarm run, and feels like its sentence |
