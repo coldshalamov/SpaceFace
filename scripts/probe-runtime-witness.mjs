@@ -231,6 +231,7 @@ let finalHitchAttribution = null;
 let finalRenderWork = null;
 let finalSystemTiming = null;
 let openingRenderWork = null;
+let openingAdmission = null;
 let openingFirstTouchOwner = null;
 let openingExactOwnerTouch = null;
 let opaqueBatchDiagnostic = null;
@@ -3594,9 +3595,20 @@ try {
     }
   }
   log(`entered flight ${JSON.stringify({ mode: entered.mode, simTime: entered.simTime })}`);
-  openingRenderWork = await page.evaluate(() => (
-    window.SF?.state?.perfRuntime?.getReport?.().renderWork || null
-  ));
+  ({ renderWork: openingRenderWork, admission: openingAdmission } = await page.evaluate((includeCook) => {
+    const state = window.SF?.state;
+    const render = state?.render;
+    return {
+      renderWork: state?.perfRuntime?.getReport?.().renderWork || null,
+      admission: includeCook && render ? {
+        cookLedger: render.openingCookLedger ?? null,
+        titleFlightReserve: render.titleFlightReserve ?? null,
+        titleSwarmWarm: render.titleSwarmWarm ?? null,
+        titleFoundryWarm: render.titleFoundryWarm ?? null,
+        menuSceneWarm: render.menuSceneWarm ?? null,
+      } : null,
+    };
+  }, SAMPLE_LINE_RESPONSE));
   await page.evaluate(() => window.SF?.state?.perfRuntime?.reset?.());
 
   if (OPAQUE_BATCH_OFF_DIAGNOSTIC) {
@@ -4572,6 +4584,7 @@ const report = {
   },
   startupRoute: alignStartupRouteMarks(startupRouteMarks, loadingProgressEvents, loadingReadinessSamples),
   openingRenderWork,
+  ...(openingAdmission ? { openingAdmission } : {}),
   openingFirstTouchOwner,
   openingExactOwnerTouch,
   noSubmitDiagnostic,
