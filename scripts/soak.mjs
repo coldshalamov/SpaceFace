@@ -20,9 +20,9 @@
 //                            the ordinary route proved reliable so no dev query-param route
 //                            is used.
 //
-// Fail (exit 1) on: page crash / browser disconnect, any pageerror, no rAF frame for 10 s
-// (hang), a page call that stays unanswered >20 s (main thread unresponsive), or unbounded
-// growth. Growth verdicts are described below next to GROWTH.
+// Fail (exit 1) on: page crash / browser disconnect, any pageerror or console error, no rAF
+// frame for 10 s (hang), a page call that stays unanswered >20 s (main thread unresponsive),
+// or unbounded growth. Growth verdicts are described below next to GROWTH.
 //
 // Reused internals (imported, not copied): startBenchServer (scripts/lib/benchServer.mjs —
 // serves the repo exactly like server.js with a disposable player store, so saves exercise
@@ -48,7 +48,7 @@
 
 import { mkdirSync, createWriteStream } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { launchChromium, keepHeadedWindowNormal, installSessionSignalGuard } from './player-truth/browser.mjs';
 import { startBenchServer } from './lib/benchServer.mjs';
@@ -59,9 +59,10 @@ import { awaitRoundHandoff } from './player-truth/run.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const invokedDirectly = import.meta.main ?? (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url);
 
 // ---------- args ----------
-const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
+const argv = Object.fromEntries((invokedDirectly ? process.argv.slice(2) : []).map((a) => {
   const m = a.match(/^--([^=]+)(?:=(.*))?$/); return m ? [m[1], m[2] ?? true] : [a, true];
 }));
 const MODE = String(argv.mode || 'adventure');
@@ -74,8 +75,6 @@ const SWARM_ROUTE = String(argv['swarm-route'] || 'quick');
 if (!['quick', 'door'].includes(SWARM_ROUTE)) throw new Error('--swarm-route must be quick or door');
 const STAMP = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const OUT = path.resolve(String(argv.out || path.join('.devshots', 'soak', `${MODE}-${STAMP}.jsonl`)));
-mkdirSync(path.dirname(OUT), { recursive: true });
-const JSONL = createWriteStream(OUT, { flags: 'a' });
 
 const SAMPLE_MS = 60_000;          // one JSONL sample row per minute
 const RAF_HANG_MS = 10_000;        // no rAF frame for this long = hang (requirement 6)
@@ -110,8 +109,7 @@ let stopWindowTimer = null;
 let fatal = null;              // { reason, at } — first fatal observation wins
 let navT0 = null;              // wall clock at navigation (report timeline)
 let playT0 = null;             // wall clock at first flight entry (the --minutes budget)
-let jsonl = JSONL;
-JSONL.write(`${JSON.stringify({ t: 'meta', at: new Date().toISOString(), mode: MODE, minutes: MINUTES, seed: SEED, swarmRoute: SWARM_ROUTE, headed: HEADED, node: process.version })}\n`);
+let jsonl = null;
 let restarts = 0;              // run/session restarts (swarm re-runs, adventure recoveries)
 const samples = [];            // per-minute rows (in-memory copy of the JSONL sample rows)
 const consoleErrors = new Map();   // normalized text -> { text, count, at }
@@ -131,11 +129,13 @@ const event = (name, detail = '') => {
 };
 
 function collectConsole(map, text) {
-  const key = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 220);
-  if (!key) return;
+  const isError = map === consoleErrors;
+  const message = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+  if (!message && !isError) return;
+  const key = message || '(empty console error)';
   const hit = map.get(key);
   if (hit) { hit.count += 1; return; }
-  const row = { t: 'console', at: new Date().toISOString(), wallMs: wallMs(), level: map === consoleErrors ? 'error' : 'warning', text: key.slice(0, 400), count: 1 };
+  const row = { t: 'console', at: new Date().toISOString(), wallMs: wallMs(), level: isError ? 'error' : 'warning', text: key, count: 1 };
   writeRow(row);
   map.set(key, { text: key, count: 1, at: wallMs() });
 }
@@ -1006,6 +1006,9 @@ async function swarmBeat(deadline, beat) {
 
 // ---------- main ----------
 async function main() {
+  mkdirSync(path.dirname(OUT), { recursive: true });
+  jsonl = createWriteStream(OUT, { flags: 'a' });
+  writeRow({ t: 'meta', at: new Date().toISOString(), mode: MODE, minutes: MINUTES, seed: SEED, swarmRoute: SWARM_ROUTE, headed: HEADED, node: process.version });
   installSessionSignalGuard(process);
   server = await startBenchServer({});
   const { chromium } = await loadPlaywright();
@@ -1141,6 +1144,11 @@ async function main() {
 
 const deadlineHit = (deadline) => deadline != null && Date.now() > deadline;
 
+export function summarizeSoakStatus({ verdicts, fatal, consoleErrors }) {
+  const failed = fatal || consoleErrors.length > 0 || verdicts.some((v) => v.verdict === 'FAIL');
+  return failed ? { verdict: 'FAIL', exitCode: 1 } : { verdict: 'PASS', exitCode: 0 };
+}
+
 function printSummary() {
   const verdicts = allVerdicts();
   const rows = samples;
@@ -1177,8 +1185,8 @@ function printSummary() {
   lines.push(`console warnings: ${warnList.reduce((a, e) => a + e.count, 0)} (${warnList.length} distinct)`);
   for (const e of warnList.slice(0, 12)) lines.push(`  x${e.count} ${e.text.slice(0, 140)}`);
   if (fatal) lines.push('', `FATAL: ${fatal.reason} @${(fatal.at / 60000).toFixed(1)}min`);
-  const failed = verdicts.some((v) => v.verdict === 'FAIL') || fatal;
-  lines.push('', `VERDICT: ${failed ? 'FAIL' : 'PASS'}`);
+  const { verdict, exitCode } = summarizeSoakStatus({ verdicts, fatal, consoleErrors: errList });
+  lines.push('', `VERDICT: ${verdict}`);
   const text = lines.join('\n');
   console.log(text);
   writeRow({
@@ -1188,12 +1196,12 @@ function printSummary() {
     metrics: Object.fromEntries(metricLines.map(([key]) => [key, pick(key)])),
     verdicts,
     consoleErrors: errList, consoleWarnings: warnList,
-    verdict: failed ? 'FAIL' : 'PASS',
+    verdict,
   });
-  return failed ? 1 : 0;
+  return exitCode;
 }
 
-main().then(async () => {
+if (invokedDirectly) main().then(async () => {
   // Final sample + verdict even on an early fatal, so the report always closes with data.
   try { await takeSample(); } catch { /* page may be gone */ }
   process.exitCode = printSummary();
