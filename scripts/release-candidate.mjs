@@ -138,8 +138,14 @@ export async function buildCommittedHead({
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const result = await buildCommittedHead({ publish: true });
-    console.log(`[release] ${result.sourceCommit} ${result.buildDigest} -> ${result.target}`);
+    const args = process.argv.slice(2);
+    if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
+      console.log('Usage: npm run release:candidate\nBuild and verify committed HEAD, then write build/rc-<sha>.');
+    } else {
+      if (args.length) throw new Error(`unexpected argument: ${args[0]}`);
+      const result = await buildCommittedHead({ publish: true });
+      console.log(`[release] ${result.sourceCommit} ${result.buildDigest} -> ${result.target}`);
+    }
   } catch (error) {
     console.error(`[release] FAILED: ${error.message}`);
     process.exitCode = 1;
