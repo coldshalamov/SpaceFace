@@ -167,7 +167,6 @@ const DENIAL_NEXT_ACTION = Object.freeze({
   'CANNOT LATCH': 'PICK ANOTHER TARGET',
   'UNAVAILABLE': 'REPOSITION AND RETRY',
   'SPOOL OUT': 'REPAIR THE SPOOL',
-  'Already on your Line': 'PICK ANOTHER TARGET',
 });
 export function denialNextAction(status, reason) {
   return DENIAL_NEXT_ACTION[previewStatusCopy(status, reason)] ?? 'REPOSITION AND RETRY';
@@ -193,7 +192,6 @@ const BRACKET_DENIAL_REASON = Object.freeze({
   'CANNOT LATCH': 'CANNOT LATCH',
   'UNAVAILABLE': 'LATCH NOT READY',
   'SPOOL OUT': 'SPOOL IS OUT',
-  'Already on your Line': 'Already on your Line',
 });
 
 export function resolveMasslineBracketRead(status, reason) {
@@ -2942,8 +2940,8 @@ export function previewStatusCopy(status, reason) {
   // Attachments create-fail reasons that used to read as a generic UNAVAILABLE.
   if (r === 'target_missing' || r === 'endpoint_stale') return 'ENDPOINT LOST';
   if (r === 'owner_missing' || r === 'controller_missing') return 'CANNOT LATCH';
-  // THROW-01: the target's line socket is taken (another line already holds it). Plain words.
-  if (r === 'target_socket_unavailable') return 'Already on your Line';
+  // An unavailable socket can be absent or occupied by any line.
+  if (r === 'target_socket_unavailable') return 'CANNOT LATCH';
   if (r === 'physics_port_unavailable' || r === 'source_socket_unavailable'
     || r === 'physics_create_rejected'
     || r === 'physics_create_failed' || r === 'spawn_authority_unavailable'

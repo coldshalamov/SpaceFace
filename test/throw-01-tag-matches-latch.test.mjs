@@ -3,9 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAttachmentService } from '../src/combat/attachments.js';
-import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
+import { createCombatCatalog, ensureCombatant, ensureCombatState } from '../src/combat/runtime.js';
 import { createBus } from '../src/core/eventBus.js';
-import { previewStatusCopy } from '../src/ui/masslineHud.js';
+import { bracketPaintText, resolveMasslineBracketRead } from '../src/ui/masslineHud.js';
 import { CURSOR_LATCH_GRACE, CURSOR_LATCH_GRACE_MAX } from '../src/systems/tetherGameplay.js';
 
 function world() {
@@ -36,8 +36,14 @@ test('a body whose line socket is already taken reports target_socket_unavailabl
   else assert.equal(attachments.targetSocketBlocker('tether_standard', 2), null, 'other refusals are not socket refusals: ' + refusal);
 });
 
-test('the denial reads in plain words, not LINE FAILED', () => {
-  assert.equal(previewStatusCopy('denied', 'target_socket_unavailable'), 'Already on your Line');
+test('the aim tag says CANNOT LATCH for a socketless target while the Line is empty', () => {
+  const { attachments, catalog, state } = world();
+  const target = state.entities.get(2);
+  ensureCombatant(state, target, catalog).sockets = {};
+  assert.deepEqual(state.combat.attachments.byId, {});
+  const blocker = attachments.targetSocketBlocker('tether_standard', target.id);
+  assert.equal(blocker, 'target_socket_unavailable');
+  assert.equal(bracketPaintText(resolveMasslineBracketRead('invalid', blocker)), 'CANNOT LATCH');
 });
 
 
