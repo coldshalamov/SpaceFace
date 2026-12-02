@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { applyDomainPathUpdate, createDomainDiffer } from '../scripts/lib/simReadModel.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
@@ -194,7 +195,7 @@ test('warning projection stays in CSS pixels on high-DPI screens and after menu 
 });
 
 // ── 1 · all seven authored beats read out before they fire ────────────────────────────
-test('the Iron Maw opening puts its live instruction on the boss bar, never a card over the fight', () => {
+test('the Iron Maw boss bar follows the full worker-projected jaw opening and live Dart extension', () => {
   const env = installDom(960, 540);
   env.doc.body = env.root;
   env.root.removeChild = node => node.remove();
@@ -208,17 +209,29 @@ test('the Iron Maw opening puts its live instruction on the boss bar, never a ca
   state.playerId = 1;
   state.run = { kind: 'survival', ruleset: 'swarm', wave: 5, phase: 'active' };
   const fightId = 'swarm:w5';
-  const hullInstruction = 'Use the opening to hit the hull.';
-  const latchInstruction = 'Latch the Detonator, then throw it into the ring.';
-  const throwInstruction = 'Throw the Detonator into the ring.';
+  const hullInstruction = 'Ram it while it is open.';
+  const latchInstruction = 'Latch something. Throw it in.';
+  const throwInstruction = 'Throw anything in.';
   const boss = { id: 2, alive: true, pos: { x: 0, z: 0 }, radius: 60, rot: 0,
     hull: 6000, hullMax: 6000, data: { lootTableId: 'dreadnought_boss' } };
   const beat = IRON_MAW.score.beats.find(b => b.id === 'port_battery');
+  const openingTicks = IRON_MAW.swarmMouth.openTicks;
   const fight = { fightId, encounterId: IRON_MAW.id, bossId: boss.id, targetId: state.playerId,
     started: true, phase: 'recovery', actIndex: 0, clock: 400,
-    recovery: { beatId: beat.id, startedAt: 400, cancelled: false } };
+    recovery: { beatId: beat.id, startedAt: 400, durationTicks: openingTicks, cancelled: false } };
   state.entities.set(boss.id, boss);
-  state.capitalBossEncounters = { fights: { [fightId]: fight } };
+  const authority = { ...state, capitalBossEncounters: { fights: { [fightId]: fight } } };
+  const differ = createDomainDiffer();
+  const mirror = new Map();
+  const carriers = new WeakSet();
+  let projectionTick = 0;
+  const syncFight = () => {
+    for (const update of differ.diff(authority, ++projectionTick).updates) {
+      applyDomainPathUpdate(mirror, update, carriers);
+    }
+    state.capitalBossEncounters = mirror.get('capitalBossEncounters');
+  };
+  syncFight();
   const bus = createBus();
   const toasts = [];
   bindCapitalBossReceipts(bus, () => state);
@@ -236,10 +249,10 @@ test('the Iron Maw opening puts its live instruction on the boss bar, never a ca
     bus.emit('capitalBoss:telegraph', { fightId, castId: 'old', title: 'SOUNDING SHOT', counter: 'Cross the bow.', shapes: [] });
     bus.emit('capitalBoss:telegraphEnd', { fightId, castId: 'old', reason: 'spent' });
     bus.emit('capitalBoss:recovery', { fightId, title: beat.title, exposure: beat.expose,
-      mouthLine: `Mouth open. ${hullInstruction}` });
+      mouthLine: `Jaw open. ${hullInstruction}` });
     // Owner 2026-11-23: Swarm seats no boss card on any screen. The open mouth's one short
     // line rides the boss bar in the HUD's own type and follows what the player holds.
-    const barLine = () => { mount.draw(state); swarmJuiceHud.update(DT, state);
+    const barLine = () => { syncFight(); mount.draw(state); swarmJuiceHud.update(DT, state);
       return findAll(env.root, n => n.className === 'sf-sj__bossinstruction')[0]; };
     const instruction = barLine();
     assert.equal(shown(), undefined, 'no boss card over the fight');
@@ -290,24 +303,34 @@ test('the Iron Maw opening puts its live instruction on the boss bar, never a ca
     dart.alive = false;
     mount.draw(state);
     swarmJuiceHud.update(DT, state);
-    assert.equal(instruction.textContent, hullInstruction, 'a spent Dart no longer earns a throw instruction');
+    assert.equal(instruction.textContent, hullInstruction, 'the removed payload leaves no live target');
 
-    fight.clock += beat.expose.durationTicks;
-    mount.draw(state);
-    swarmJuiceHud.update(DT, state);
+    fight.clock = fight.recovery.startedAt + beat.expose.durationTicks;
+    assert.equal(barLine().textContent, hullInstruction, 'the generic exposure cannot close the Swarm instruction');
+    assert.equal(capitalBossReadouts(state)[0].move.endAt, fight.recovery.startedAt + openingTicks);
+    fight.clock = fight.recovery.startedAt + openingTicks - 1;
+    assert.equal(barLine().hidden, false, 'the full 300-tick opening remains actionable');
+
+    fight.recovery.durationTicks += IRON_MAW.swarmMouth.liveDartExtensionTicks;
+    fight.clock += 1;
+    assert.equal(barLine().hidden, false, 'the live Dart extends the instruction past the base closing tick');
+    assert.equal(capitalBossReadouts(state)[0].move.endAt, fight.recovery.startedAt + fight.recovery.durationTicks);
+
+    fight.clock = fight.recovery.startedAt + fight.recovery.durationTicks;
+    barLine();
     assert.equal(instruction.hidden, true, 'the phone instruction clears with the world ring');
     assert.equal(canvas.hidden, true);
 
     state.settings.video.arcadeEffects = 'off';
     fight.clock = 421;
-    mount.draw(state);
-    assert.deepEqual(groupText(shown()).slice(2), ['Mouth open', hullInstruction],
+    barLine();
+    assert.deepEqual(groupText(shown()).slice(2), ['Jaw open', hullInstruction],
       'disabling arcade effects on phone still shows the actionable readout');
 
     fight.phase = 'tell';
     fight.recovery = null;
     fight.cast = { id: 'next', beatId: 'sounding_shot', startedAt: fight.clock, locked: false };
-    mount.draw(state);
+    barLine();
     assert.equal(groupText(shown())[2], 'SOUNDING SHOT');
   } finally {
     mount.destroy(); swarmJuiceHud.destroy(); env.restore();

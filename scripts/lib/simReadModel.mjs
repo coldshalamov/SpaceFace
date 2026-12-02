@@ -1616,7 +1616,7 @@ function projectDomainLeaf(rule, v, state) {
         cast: cast ? { id: cast.id, beatId: cast.beatId, startedAt: cast.startedAt,
           locked: cast.locked, shapes: cast.shapes } : null };
       if (fight.fightId === 'swarm:w5' && fight.encounterId === IRON_MAW.id && fight.recovery) {
-        fights[id].recovery = selectPresentationFields(fight.recovery, ['beatId', 'startedAt', 'cancelled', 'mawFed', 'mawCounter']);
+        fights[id].recovery = selectPresentationFields(fight.recovery, ['beatId', 'startedAt', 'durationTicks', 'cancelled', 'mawFed', 'mawCounter']);
       }
     }
     return { fights };

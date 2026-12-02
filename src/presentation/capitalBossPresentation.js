@@ -163,7 +163,7 @@ export function capitalBossReadouts(state,out,mouth=readIronMawMouth(state)) {
     if(beat){
      const startedAt=activeBeat.startedAt;
      const fireAt=recovery?startedAt:startedAt+beat.tellTicks;
-     const endAt=recovery?startedAt+beat.expose.durationTicks:fireAt+beat.activeTicks;
+     const endAt=recovery?startedAt+recovery.durationTicks:fireAt+beat.activeTicks;
      if(startedAt<=r.clock&&r.clock<endAt){
       const move=readout._move||(readout._move={castId:null,beatId:null,title:'',counter:'',
        startedAt:0,fireAt:0,endAt:0,locked:false,mouth:false});
