@@ -33,8 +33,48 @@ import { fileURLToPath } from 'node:url';
 
 import { describePlayerWebRoot, isolatedEvidencePlayerWebRootEnv, resolvePlayerWebRoot } from './lib/playerWebRoot.mjs';
 
+const args = process.argv.slice(2);
+if (args.includes('--help') || args.includes('-h')) {
+  console.log([
+    'Usage: node scripts/probe-owner-baseline.mjs --help | -h',
+    '       node scripts/probe-owner-baseline.mjs --print-web-root [--web-root=<dir>]',
+    '       node scripts/probe-owner-baseline.mjs --analyze-only --out=<dir> [--until-s=<seconds>]',
+    '       node scripts/fleet/game-lock.mjs run -- node scripts/probe-owner-baseline.mjs [capture options]',
+    '',
+    'Help and --print-web-root exit without launching the game or writing capture files.',
+    '--analyze-only reads raw.ndjson and updates report.json in an existing capture directory.',
+    '',
+    'Capture options',
+    '  --capture=swarm|adventure|arena    Choose the route (default swarm).',
+    '  --out=<dir>                       Write evidence here (default .devshots/director/polish/baseline/<capture>).',
+    '  --web-root=<dir>                  Serve an existing player build (default live tree).',
+    '  --profile=<name>                  Reuse a named isolated Electron profile.',
+    '  --minutes=<n>, --max-min=<n>       Set the Swarm or Adventure flight window in minutes (default 30).',
+    '  --rounds=<n>                      Set the Swarm round limit (default 10, or 99 with --minutes).',
+    '  --skip-planned-death              Omit the additional Swarm Run Over and Again check.',
+    '  --no-invuln                       Disable probe invulnerability.',
+    '  --arenas=<name,name,...>          Choose the rooms for an arena capture.',
+    '  --start-round=<n>, --hull=<id>     Start Swarm through its direct launch seam.',
+    '  --boss-cap-s=<seconds>             Set the Swarm boss wait (default 480).',
+    '  --title-dwell=<seconds>            Wait on the title before Launch (default 0).',
+    '  --no-title-warm                   Disable the title preparation pass for comparison.',
+    '  --shot-period=<seconds>            Set the screenshot interval (default 10).',
+    '  --line-hold-s=<seconds>             Set how long the pilot keeps a latched body (default 1.8).',
+    '  --texture-admission=off           Use the earlier texture admission behavior (alias --no-texture-admission).',
+    '  --presented-hold=report            Record draw holds without enforcing them.',
+    '  --page-hook=<file>                 Install a capture script in the game page.',
+    '  --pin-reference                   Replay the reference input tape in Swarm starting at round 2 or later.',
+    '  --refresh-reference-tape          Regenerate the pinned reference tape.',
+    '  --reference-tape-steps=<n>         Set reference tape length (default 7200 ticks).',
+    '  --reference-window-start=<s>      Set reference scoring start (default 10 sim seconds).',
+    '  --reference-window-end=<s>        Set reference scoring end (default 120 sim seconds).',
+    '  --until-s=<seconds>                Limit the analysis window.',
+  ].join('\n'));
+  process.exit(0);
+}
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
+const argv = Object.fromEntries(args.map((a) => {
   const m = a.match(/^--([^=]+)(?:=(.*))?$/);
   return m ? [m[1], m[2] ?? true] : [a, true];
 }));

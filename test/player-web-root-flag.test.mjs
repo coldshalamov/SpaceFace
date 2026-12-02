@@ -5,7 +5,7 @@
 // scripts' own argument handling without booting a game.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -93,6 +93,21 @@ test('both checks default to the live tree and name it without booting', () => {
     assert.equal(result.status, 0, `${name}: ${result.stderr || result.stdout}`);
     assert.match(result.stdout, /^webRoot: live tree$/m, `${name} must report the live tree`);
     assert.doesNotMatch(result.stdout, /^webRootDir:/m, `${name} must not report a directory it is not serving`);
+  }
+});
+
+test('owner baseline help exits before resolving the root or creating evidence', (t) => {
+  const root = fixture(t);
+  const out = join(root, 'unused-evidence');
+  for (const help of ['--help', '-h']) {
+    const result = run(CHECKS['probe-owner-baseline'], [
+      `--web-root=${join(root, 'missing')}`, `--out=${out}`, help,
+    ]);
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^Usage: node scripts\/probe-owner-baseline\.mjs/);
+    assert.match(result.stdout, /--print-web-root/);
+    assert.equal(existsSync(out), false);
   }
 });
 
