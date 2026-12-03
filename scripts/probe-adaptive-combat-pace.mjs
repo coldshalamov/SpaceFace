@@ -829,6 +829,10 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
   try {
     server = await startBenchServer({ sourceOverlay });
     const launchUrl = new URL(server.baseUrl);
+    // The transfer measurement deliberately strips the isolation headers. The first-run gate
+    // would refuse that unsupported ordinary-browser shape before the probe can measure the
+    // explicit transfer fallback, so the probe uses the gate's deliberate override.
+    if (transfer) launchUrl.searchParams.set('tryAnyway', '1');
     browserServer = await chromium.launchServer({
       headless: true, host: '127.0.0.1',
       ...(chromiumExecutable ? { executablePath: chromiumExecutable } : { channel: 'chromium' }),
