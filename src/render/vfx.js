@@ -7877,7 +7877,16 @@ export const vfx = {
   _updatePayloadReleaseGhost() {
     const ghost = this.state && this.state.player && this.state.player.masslineTelemetry
       && this.state.player.masslineTelemetry.payloadReleaseGhost;
-    if (!ghost || ghost.active !== true) {
+    // CX-010 gap 4 — one prediction at a time. While a throw is armed and the HUD is drawing the
+    // dashed armed path to the predicted meeting, the "if cut now" segment stands down. The two
+    // answer different questions, but side by side they read as two destinations for one mass.
+    const throwState = this.state && this.state.massline2 && this.state.massline2.throw;
+    const armedPathDrawn = !!(throwState && throwState.armed
+      && throwState.solution && throwState.solution.valid === true
+      && throwState.solution.degraded !== true
+      && throwState.solution.decisionStale !== true
+      && throwState.solution.predicted);
+    if (!ghost || ghost.active !== true || armedPathDrawn) {
       if (this._payloadGhost) this._payloadGhost.mesh.visible = false;
       return;
     }
