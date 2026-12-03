@@ -586,6 +586,9 @@ export const masslineThrow = {
       runtime.releaseTarget = null;
       return null;
     }
+    // A free point under the payload is already overlapped. That is no prospective
+    // contact for a throw, even if the swept-disk solver could report a hit at t=0.
+    if (Math.hypot(pos.x - payload.pos.x, pos.z - payload.pos.z) <= positive(payload.radius, 0)) return null;
     return {
       entity: null,
       target: { pos, vel: ZERO_VELOCITY, radius: positive(releaseTarget.radius, 2) },

@@ -125,6 +125,34 @@ test('an Easy tap at a new empty-space aim waits for that point’s own release 
   assert.equal(f.bus.count('massline:throw'), 1);
   assert.equal(runtime.lastThrow.prediction.onSolution, true);
 });
+test('an Easy point inside the held hull does not claim a hit but still accepts a manual release', () => {
+  const f = setup();
+  f.state.settings.gameplay.difficulty = 'casual';
+  f.state.input.aimIntentActive = true;
+  f.state.input.aimWorld = { x: f.payload.pos.x, z: f.payload.pos.z - 2 };
+  f.step();
+  const runtime = f.state.massline2.throw;
+  assert.notEqual(runtime.solution?.windowOpen, true);
+  assert.equal(f.bus.count('massline:releaseWindow'), 0, 'a point already inside the hull cannot open a gold cue');
+
+  tick(f);
+  f.press();
+  f.step();
+  assert.equal(f.bus.count('massline:throw'), 1);
+  assert.equal(runtime.lastThrow.mode, 'snap-manual');
+  assert.equal(runtime.lastThrow.prediction.onSolution, false);
+  assert.equal(runtime.lastThrow.exitSpeed, 50);
+});
+test('overlap with a real hostile still counts as current contact', () => {
+  const f = setup();
+  f.victim.pos = { x: f.payload.pos.x, z: f.payload.pos.z + 2 };
+  f.state.input.aimIntentActive = true;
+  f.state.input.aimWorld = { ...f.victim.pos };
+  f.step();
+  const runtime = f.state.massline2.throw;
+  assert.equal(runtime.aimTargetId, f.victim.id);
+  assert.equal(runtime.solution.onSolution, true);
+});
 test('arm requires a fresh explicit edge and current contact', () => {
   const f = setup('arm'); f.victim.pos.x = -100; f.press(); f.step();
   assert.equal(f.attachments.calls.length, 0);
