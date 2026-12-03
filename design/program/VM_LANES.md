@@ -3,7 +3,9 @@
 
 ## Active commissions · December 3
 
-The new VM runs Windows Server 2022 with eight Xeon cores, 32 GiB RAM, persistent disk, and an NVIDIA T4 device. It currently has Microsoft Basic Display active. Run software route smoke checks until the NVIDIA Windows driver is installed and Chrome's renderer witness confirms native D3D11. Software timing stays out of GPU comparisons. Keep one lane active on this VM during measurements, even if both queues have work. Design and implementation stay with the local release work unless a commission names a narrow patch to test.
+The measurement VM runs Windows Server 2022 with eight Xeon cores, 32 GiB RAM, persistent disk, and an NVIDIA T4. Lane 1 measured on NVIDIA GRID 596.86 with Chrome reporting native D3D11. Use software route smoke checks on any VM whose current renderer still reports Basic Display. Software timing stays out of GPU comparisons. A commission can name a narrow candidate patch to measure.
+
+Keep both lane sessions working through their ordered queues. Publishing a report finishes that job. Take the next unfinished job immediately, including while its predecessor awaits review. If a blocker requires someone else's work, record the exact failure and switch to an independent job. When both lanes use the same VM, let the game lock serialize graphics work while the other lane prepares its next capture or analyzes its completed runs.
 
 Use the VM provider's supported NVIDIA Windows graphics driver for its GPU configuration. If it exposes NVIDIA vGPU, the guest driver must be compatible with the provider's host manager. Internet access can get the installer, and the provider determines which package exposes D3D11. [NVIDIA data-center driver notes](https://docs.nvidia.com/datacenter/tesla/tesla-release-notes-582-70/index.html) · [NVIDIA guest-driver compatibility](https://docs.nvidia.com/vgpu/latest/grid-vgpu-release-notes-microsoft-windows-server/release-notes.html)
 
