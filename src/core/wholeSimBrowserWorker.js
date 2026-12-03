@@ -542,9 +542,10 @@ function publishCombatDraw(state, commits, stagedAdmission = null, captureWorker
   combatPoseState = null;
   ensureCombatDrawWorld(state, stagedAdmission);
   const coverage = { epoch: combatDrawEpoch, coverageTick: state.tick, gameplayCommit: commits.gameplay };
-  const wavePlan = foundryWaveFor(state, coverage.coverageTick);
   const opening = pendingCombatPictureOpening;
-  const foundryStreamHint = (stagedCombatPicture?.active || opening?.priming)
+  const needsStagedScene = stagedCombatPicture?.active === true || opening?.priming === true;
+  const wavePlan = needsStagedScene ? foundryWaveFor(state, coverage.coverageTick) : null;
+  const foundryStreamHint = needsStagedScene
     ? foundryStreamHintFor(state, wavePlan, coverage.coverageTick) : null;
   let restoredScene = null;
   const captureRestore = captureWorkerRestore && stagedAdmission !== null && state.run?.kind === 'adventure';
@@ -553,7 +554,7 @@ function publishCombatDraw(state, commits, stagedAdmission = null, captureWorker
       restoredScene = adventureSceneFor(state, coverage.coverageTick, true);
     } catch (_) { /* Native Continue still owns the original restored picture. */ }
   }
-  const adventureScene = restoredScene ?? (!wavePlan && (stagedCombatPicture?.active || opening?.priming)
+  const adventureScene = restoredScene ?? (needsStagedScene && !wavePlan
     ? adventureSceneFor(state, coverage.coverageTick) : null);
   // Send the plan before publishing its first bank or transferring the first packet.
   // Shared readers also match the plan to the installed room wave.
