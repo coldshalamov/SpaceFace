@@ -11,14 +11,32 @@ export async function isolate(relativePath, overrides = {}) {
   let source = readFileSync(file, 'utf8');
   const key = `__cadence_contract_${isolate.serial++}`;
   globalThis[key] = overrides;
+  const realOverrideImports = new Map();
   source = source.replace(/import\s*\{([\s\S]*?)\}\s*from\s*['"]([^'"]+)['"];?/g, (whole, names, spec) => {
     const absolute = resolve(dirname(file), spec);
     if (existsSync(absolute) && !overrides[spec]) return `import {${names}} from ${JSON.stringify(pathToFileURL(absolute).href)};`;
     const list = names.replace(/\/\/[^\n]*/g, '').split(',').map(x => x.trim()).filter(Boolean);
-    return list.map(name => {
+    const partialOverride = !!overrides[spec] && existsSync(absolute);
+    let realImport = '';
+    let realNamespace = realOverrideImports.get(spec);
+    if (partialOverride && !realNamespace) {
+      realNamespace = `__cadence_real_${key}_${realOverrideImports.size}`;
+      realOverrideImports.set(spec, realNamespace);
+      realImport = `import * as ${realNamespace} from ${JSON.stringify(pathToFileURL(absolute).href)};\n`;
+    }
+    return realImport + list.map(name => {
       const [exported, local = exported] = name.split(/\s+as\s+/);
-      return `const ${local} = globalThis[${JSON.stringify(key)}][${JSON.stringify(spec)}]?.[${JSON.stringify(exported)}] ?? function(){ throw Error(${JSON.stringify('Unwired test dependency: ' + spec + ':' + exported)}); };`;
+      const fallback = partialOverride
+        ? `${realNamespace}.${exported}`
+        : `function(){ throw Error(${JSON.stringify('Unwired test dependency: ' + spec + ':' + exported)}); }`;
+      return `const ${local} = globalThis[${JSON.stringify(key)}][${JSON.stringify(spec)}]?.[${JSON.stringify(exported)}] ?? ${fallback};`;
     }).join('\n');
+  });
+  // Relative re-exports inside the data-URL isolate cannot resolve against a file.
+  // Point real local re-exports at their source file just like the imports above.
+  source = source.replace(/(export\s*\{[\s\S]*?\}\s*from\s*)['"]([^'"]+)['"];?/g, (whole, prefix, spec) => {
+    const absolute = resolve(dirname(file), spec);
+    return existsSync(absolute) ? `${prefix}${JSON.stringify(pathToFileURL(absolute).href)};` : whole;
   });
   try { return await import(`data:text/javascript;base64,${Buffer.from(source + '\n// ' + key).toString('base64')}`); }
   finally { delete globalThis[key]; }

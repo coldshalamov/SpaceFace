@@ -84,6 +84,47 @@ test('reusing the aimed ID withdraws its previous occupant’s lit throw cue', (
   assert.equal(runtime.solution.onSolution, false);
   assert.equal(runtime.solution.windowOpen, false);
 });
+test('an Easy tap at a new empty-space aim waits for that point’s own release window', () => {
+  const f = setup();
+  f.state.settings.gameplay.difficulty = 'casual';
+  f.state.entities.delete(f.victim.id);
+  f.state.entityList.pop();
+  f.state.input.aimIntentActive = true;
+  f.state.input.aimWorld = { x: 50, z: 200 };
+  f.step();
+  const runtime = f.state.massline2.throw;
+  assert.equal(runtime.aimSynthetic, true);
+  assert.equal(runtime.solution.windowOpen, true);
+
+  // The pair coasts around its common centre at 1 rad/s. Aim at the tangent
+  // the rock will have at 0.25 s and press while the previous point's cue is lit.
+  const angle = 0.25;
+  f.state.input.aimWorld = {
+    x: 50 * Math.cos(angle) - 200 * Math.sin(angle),
+    z: 50 * Math.sin(angle) + 200 * Math.cos(angle),
+  };
+  const coastOneTick = () => {
+    tick(f);
+    const phase = (f.state.tick - 100) / 60;
+    f.payload.pos = { x: 50 * Math.cos(phase), z: 50 * Math.sin(phase) };
+    f.payload.vel = { x: -50 * Math.sin(phase), z: 50 * Math.cos(phase) };
+    f.player.pos = { x: -f.payload.pos.x, z: -f.payload.pos.z };
+    f.player.vel = { x: -f.payload.vel.x, z: -f.payload.vel.z };
+    f.step();
+  };
+  f.state.input.actions.throwTap = true;
+  coastOneTick();
+  assert.equal(f.attachments.calls.length, 0, 'the old cue must not cut early');
+  assert.equal(runtime.solution.windowOpen, false);
+  assert.equal(runtime.solution.onSolution, false);
+  const enterTicks = Math.round(runtime.solution.window.enterS * 60);
+  assert.ok(enterTicks > 0 && enterTicks < 15);
+
+  f.state.input.actions.throwTap = false;
+  for (let i = 0; i < enterTicks; i++) coastOneTick();
+  assert.equal(f.bus.count('massline:throw'), 1);
+  assert.equal(runtime.lastThrow.prediction.onSolution, true);
+});
 test('arm requires a fresh explicit edge and current contact', () => {
   const f = setup('arm'); f.victim.pos.x = -100; f.press(); f.step();
   assert.equal(f.attachments.calls.length, 0);

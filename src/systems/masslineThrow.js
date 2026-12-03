@@ -317,8 +317,10 @@ export const masslineThrow = {
       return;
     }
     const aimTargetId = aim.entity ? aim.entity.id : null;
-    // The readable tail belongs to the body that opened the window.
-    if (runtime.aimTargetId !== aimTargetId || this._windowAimGeneration !== aimGeneration) {
+    // The readable tail belongs to the aim that opened it. Point aims have no body
+    // identity, so use the same coordinates and source as the forecast and queued press.
+    const pointAimChanged = aimTargetId == null && this._windowForecast?.identity !== identity;
+    if (runtime.aimTargetId !== aimTargetId || this._windowAimGeneration !== aimGeneration || pointAimChanged) {
       this._windowOpenedAtS = null;
     }
     runtime.aimTargetId = aimTargetId;
