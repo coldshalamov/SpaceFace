@@ -1,5 +1,8 @@
 # CX-025: A daily seed, a local best board, and a run card people can share
 
+> **The run card's picture waits for `design/program/WISH-THE-REPLAY.md` (2026-12-02):** the best-moment still
+> comes from that recording. The seed and the local board do not wait.
+
 Chunk: C · Wave 5 · Owners: Swarm start (the seed), saves (`src/systems/save*`), and the Run Over screen (CX-024)
 
 ## Why

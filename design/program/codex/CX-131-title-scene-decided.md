@@ -82,6 +82,11 @@ for Swarm on the owner's laptop is no longer than before this change (it was 46 
 it short).
 
 ### Step 3. Earn the live scene back (after CX-181 and CX-182 land)
+**Reserved, 2026-12-02. Codex: do not start this step.** It is part of `design/program/WISH-THE-REPLAY.md`, which a
+separate agent builds. Steps 1 and 2 above are yours and are not affected. After step 2, leave
+`src/render/uiStage.js`, `src/render/titleAttractStage.js`, `src/render/killcamStage.js` and
+`src/sim/killcamTape.js` to that agent. The conditions below are its acceptance:
+
 The live fight replaces the still again only when one photograph of it, set beside the still, is the better
 picture. It must have all of these:
 1. The play camera: the same tilt and scale as flight, not the top view.

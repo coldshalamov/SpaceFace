@@ -267,6 +267,16 @@ Order matters where it is stated. The current stage is
 core game is confidently built. Performance (chunk A) is excluded from that ordering only because
 the frame is the medium everything else plays in.
 
+## Reserved: the wish (one agent, one brief)
+
+[`design/program/WISH-THE-REPLAY.md`](design/program/WISH-THE-REPLAY.md): **the game can show itself.** One
+recorder and one playback stage, drawn in the real room's own picture. A death replays behind `Run over`; a win
+shows the best moment; the title can play real Foundry fights, the player's own among them (built switched off:
+the owner decides whether the title's still gives way). Written 2026-12-02 for a single powerful agent that the
+owner dispatches. **Not started. Codex does not build it.** It owns the replay files (`src/sim/killcamTape.js`,
+`src/render/killcamStage.js`, `src/render/titleAttractStage.js`, `src/render/uiStage.js`) and step 3 of CX-131.
+CX-079, CX-105 and the picture on CX-025's card wait for its recorder.
+
 ## Chunk A — The engine holds 60 and nothing pops  *(perf owner's territory)*
 
 The playable-flight spec, current priorities and acceptance live in

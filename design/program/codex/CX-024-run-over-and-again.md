@@ -1,5 +1,10 @@
 # CX-024: Run Over → Again in five seconds, with a summary that makes you want one more
 
+> **The moving picture behind the plate is reserved (2026-12-02):** `design/program/WISH-THE-REPLAY.md`. Build the
+> plate and the best-moment **still** exactly as written here. The still stays: it is the picture under reduced
+> motion and the fallback when there is no recording. Do not change `crucibleResultsScreen.stage()`, the kill-cam
+> tape or the replay stage.
+
 Chunk: C · Wave 3 · Owners: the Run Over screen (`src/ui/orrery/crucibleResultsLayouts.js`, `game-over` bench shot),
 the restart path, and the run stats
 

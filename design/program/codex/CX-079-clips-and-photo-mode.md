@@ -1,5 +1,9 @@
 # CX-079: Clips and a photo mode. The moments players want to share, captured without a hitch
 
+> **Waits for `design/program/WISH-THE-REPLAY.md` (2026-12-02).** That work delivers the one recorder and the one
+> playback stage. Do not build the rolling buffer in step 1 as a second recorder: when this plan starts, it records
+> through that one.
+
 Chunk: L/I · Wave 6 · Owners: CX-024's best-moment capture, CX-075's clip export, and the pause menu
 
 ## Build

@@ -1,5 +1,8 @@
 # CX-105: Signature moments. The game reliably produces twenty moments people want to share, recognises them, and files an incident report
 
+> **Waits for `design/program/WISH-THE-REPLAY.md` (2026-12-02).** That work stamps the run's best moment with its
+> tick and keeps its recording. The recogniser here feeds that recorder; it does not get a clip buffer of its own.
+
 Chunk: B/L · Wave 4 (after CX-007, CX-010, CX-012, CX-013, CX-014, CX-018) · Owners: the sim event stream (kills,
 collisions, Line, powers), a new `src/systems/momentRecognizer.js` (sim-side, deterministic), CX-079's clip buffer,
 and CX-056's voice
