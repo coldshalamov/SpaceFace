@@ -73,6 +73,10 @@ jobs:
         id: install_dependencies
         run: npm ci
 
+      - name: Verify committed browser boot imports
+        if: matrix.shard == 1
+        run: node scripts/check-committed-boot-dependencies.mjs
+
       # Keep the VFX contract independently observable even when an unrelated program-control
       # document blocks the wider matrix. This is the executable oracle for PRs touching the player
       # plume/contrail path, not a substitute for the full suite below.

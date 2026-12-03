@@ -13,6 +13,8 @@ Use a shallow, blob-filtered checkout on the VM's persistent disk. Fetch the pin
 
 The measurement lanes need the repository checkout with its tracked game assets. The `agent-code-packet` artifact is a source snapshot for code review and omits those assets. For a new VM checkout, use `git clone --depth=1 --filter=blob:none --single-branch --branch master https://github.com/coldshalamov/SpaceFace.git`. On an existing clean `master`, use `git pull --ff-only origin master`. The Round 12 input tape is tracked under `design/program/vm-fixtures/`. Paths beginning with `.devshots/` are local run output or local archives. If a request returns 404 after updating, include its full URL or file path and the checkout SHA in the report.
 
+Before either lane launches Chrome, the runner checks the browser boot imports against the checkout's actual Git commit. Commit `b650a78401` supplies the shared audio, pickup, and arena-art modules for both measurement arms. Use a new run label for the updated checkout.
+
 ```powershell
 node scripts/run-vm-lane.mjs --lane=1 --backend=software --label=launch-smoke --dry-run
 node scripts/run-vm-lane.mjs --lane=1 --backend=d3d11 --label=t4-launch-a

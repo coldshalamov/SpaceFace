@@ -122,6 +122,9 @@ function git(args) {
 
 if (git(['status', '--porcelain', '--untracked-files=no'])) throw new Error('Run measurements from a clean VM checkout');
 const checkout = git(['rev-parse', 'HEAD']);
+execFileSync(process.execPath, ['scripts/check-committed-boot-dependencies.mjs', checkout], {
+  cwd: root, stdio: 'inherit', windowsHide: true,
+});
 for (const sha of [baseline, candidate]) {
   if (!sha) continue;
   try { git(['cat-file', '-e', `${sha}^{commit}`]); }
