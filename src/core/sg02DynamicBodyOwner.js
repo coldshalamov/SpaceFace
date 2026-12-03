@@ -4775,12 +4775,13 @@ export class Sg02DynamicBodyOwner {
       torque.y = clamp(torque.y, minTorque, maxTorque);
       const nativeTorqueY = -torque.y;
       // Rapier user_force/user_torque persist across world.step(). When this tick's clamped
-      // solver input is bit-identical to the input already resident on an awake body, the
-      // reset+add pair would reproduce the same native state; skip it instead. Sleeping bodies
-      // keep the old write because its wake edge is authoritative gameplay.
+      // solver input is bit-identical to the input already resident on a body that cannot
+      // sleep, the reset+add pair would reproduce the same native state; skip it instead.
+      // Sleep-eligible bodies keep the old write even when their mirror is awake: the write's
+      // native wake edge is what prevents a low persistent force from letting Rapier sleep.
       const reuseResidentControl = rec._forceStateValid === true
         && rec._forcesDirty === true
-        && rec.entity?.physicsSleeping !== true
+        && rec._sleepAllowed === false
         && rec._nativeForceX === force.x && rec._nativeForceZ === force.z
         && rec._nativeTorqueY === nativeTorqueY;
       if (!reuseResidentControl) {
