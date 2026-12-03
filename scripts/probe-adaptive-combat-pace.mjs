@@ -977,7 +977,10 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
 
     arm.stage = 'entering-round';
     await writeReport();
-    const launchDeadline = Date.now() + 150_000;
+    // Round entry is outside the measured window. The T4 VM reached only 78% of the
+    // authored-visual load at the old 150 s bound; 300 s is a harness ceiling, not a
+    // performance budget or part of the reported flight timing.
+    const launchDeadline = Date.now() + 300_000;
     let active = false;
     while (Date.now() < launchDeadline) {
       const budget = Math.min(15_000, Math.max(1, launchDeadline - Date.now()));
