@@ -92,65 +92,76 @@ gone as today. Each arrival plays the shipped pickup tick, pitched up one step p
 announces `SHIELDS DOWN` for 3 s. **Step 1:** photograph a shield break and confirm both are on screen together.
 **Fix if so:** keep the alert-lane line; the HUD keeps its flicker but not its words. One message, one place.
 
-### Gap 6. Slow motion and the flyby focus (the owner, 2026-12-02; corrected the same evening)
+### Gap 6. Slow motion and the flyby focus (the owner, 2026-12-02; third and final text)
 His words: "the flyby stunt camera thing can be kind of gotten rid of or relaxed, it was an idea, but now we kind
 of do slow motion a little bit when there's a lot of things on the screen like combat and that helps performance
 also, so that's kind of the same thing and a better idea, so it's not really doing much for us having flyby
 focus."
 
-An earlier text of this gap, written an hour before this one, ordered two default flips and a vague removal of
-"camera framing". **Both flips are already in the working tree** (`stuntMoments: 'flow'` and
-`ADAPTIVE_PACE_DEFAULT = true` in `src/core/gameState.js`). This text replaces that one. Read all of it before
-touching anything else.
+**Two earlier texts of this gap were wrong in parts. This one replaces both.** The first ordered a vague removal of
+"camera framing". The second ordered the camera readers of Flyby Focus removed and the file deleted on a test.
+**Both orders are withdrawn. Remove nothing from Flyby Focus.** As of this text none of those files had been
+changed; if any of it has been built since, restore it.
 
 **Four different things exist. Do not confuse them.**
 
 | Thing | Where | State |
 |---|---|---|
-| **Flyby Focus**: what he calls "the flyby stunt camera thing" | `src/systems/flybyFocus.js` | A 3 s lease on one fast incoming hostile within 280 WU. It is already half retired: it no longer slows time and no longer makes the camera frame the pair (its own header says so). What is left: the Line's acquisition leans toward the leased target; a prompt that still says time slows; and readers of `state.player.flybyFocus` in `src/render/cameraDirector.js` (about line 842, and the hand-off listener about 1549-1572), `src/render/tabletopPolicy.js` (about 834), `src/render/cameraFraming.js` (about 557) and `src/systems/bulletTime.js` (about 130) |
-| **The stunt moment** | `src/systems/bulletTime.js`: a pulse to 0.80× for 0.2 s | Was on by default. Now off by default in the working tree |
-| **The heavy-fight pace** | `src/systems/combatPace.js`: with 3 or more hostiles inside 720 × 640 WU and 2 s of the pilot's own fighting, the world eases to 0.88× over 0.5 s and back over 0.8 s; the music follows | Was off (F2.11). Now on in the working tree |
-| **Load shedding** | `src/core/simulationRunner.js` (`MAX_CATCHUP_STEPS = 4`, `HITCH_FRAME_TICKS = 6.5`) and the worker's `capPendingSteps` in `src/core/simLaneMain.js` | Always on. When the machine cannot finish its ticks in real time, whole ticks are dropped and the world runs slow. **This is probably the slow motion he has been seeing in heavy fights**, because the designed pace was off. It is an accident of load: uneven, different on every machine, and it will fade as CX-001 and CX-003 land |
+| **Flyby Focus**: what he calls "the flyby stunt camera thing" | `src/systems/flybyFocus.js` | **Already relaxed, before today.** Its slow motion and its camera takeover were both removed by earlier work (the file's own header says so). What is left is small and useful, and stays: see A |
+| **The stunt moment** | `src/systems/bulletTime.js`: a pulse to 0.80× for 0.2 s | Was on by default. Off by default in the working tree since this evening |
+| **The heavy-fight pace** | `src/systems/combatPace.js`: with 3 or more hostiles inside 720 × 640 WU and 2 s of the pilot's own fighting, the world eases to 0.88× over 0.5 s and back over 0.8 s; the music follows | Was off (F2.11). On in the working tree since this evening |
+| **Load shedding** | `src/core/simulationRunner.js` (`MAX_CATCHUP_STEPS = 4`, `HITCH_FRAME_TICKS = 6.5`) and the worker's `capPendingSteps` in `src/core/simLaneMain.js` | Always on. When the machine cannot finish its ticks in real time, whole ticks are dropped and the world runs slow. **This is probably the slow motion he has been seeing in heavy fights**, because the designed pace was off until tonight. It is an accident of load: uneven, different on every machine, and it fades as CX-001 and CX-003 land |
 
-**A. Flyby Focus leaves the camera and the HUD (his ruling).**
-1. Remove every camera reader of `state.player.flybyFocus` listed above, the hand-off listener
-   (`adoptFlybyHandoffDirector`, the `flybyFocus:end` and `flybyFocus:cancel` listener) and the
-   `handoffFlybyFocusToFollow` call in `flybyFocus.js`. The camera never again changes for a flyby.
-2. Remove its prompt (the one bounded by `FLYBY_PROMPT_MAX_SHOWINGS`). It says time slows, and time does not.
-3. **The Line's lean toward the leased target stays only on evidence.** Three seeded bot runs of rounds 1 to 5
-   with it and three without: the share of latch attempts on a hostile moving faster than 96 WU/s that succeed.
-   If the lean does not raise that share by at least 5 points, delete `src/systems/flybyFocus.js`, its
-   registration and its tests in the same change. If it does, keep the file as the Line's helper and rename
-   nothing.
-4. **Unrelated, and it stays:** the `FLYBY · Break the beam` tell on the HUD (`src/ui/hud.js`, about line 1516) is
-   an enemy's attack warning. It has nothing to do with Flyby Focus.
+**A. Flyby Focus: nothing to build. His ruling is already true in the code.**
+What remains of it, and why each part stays:
+- **The Line's help on a fast pass.** `buildAcquisitionSnapshot` in `src/systems/tetherGameplay.js` reads the leased
+  target, so a hostile crossing at speed can be latched. In Swarm the lease gives "the generous latch window"
+  (`flybyFocus.js`, the `arcade` branch). This is part of the Line's feel (CX-010). Keep.
+- **The tutorial's First Flyby beat.** `src/systems/onboarding.js` and `src/onboarding/flightDrill.js` complete that
+  beat on `flybyFocus:start`. Deleting the system breaks the tutorial. Keep.
+- **A framing lean, never a camera move.** `readFlybyLeaseTargetId` in `src/render/tabletopPolicy.js` and the
+  `leasedId` in `src/render/cameraFraming.js` only stop the leased attacker from sliding off the edge of the
+  screen, inside the composition the camera already runs. `cameraDirector.js` keeps its hand-off for the training
+  pass. Keep, and CX-019 owns any change to them.
+- **Its prompt** reads `Fast flyby — latch the flyby before it clears`, at most twice per pass. It is true. Keep.
+- **One tidy, comments only:** three comments still say Focus slows time (`flybyFocus.js` near lines 31 and 441,
+  `tabletopPolicy.js` near line 821). Correct the comments. Change no code.
+- **Unrelated:** the `FLYBY · Break the beam` tell on the HUD (`src/ui/hud.js`) is an enemy's attack warning.
 
 **B. The stunt moment is off by default (his ruling; already in the tree).** Finish it: `stuntAssistProfile` in
 `src/combat/stuntRunRules.js` returns `'cinematic'` only when the setting is exactly `'cinematic'`, and the same in
 `src/save/profileSettings.js`. A profile that stored `'cinematic'` before this change moves to `'flow'` once, by a
 migration: it was the default, not a choice. The Settings row lists `Flow · continuous play` first.
 
-**C. The heavy-fight pace stays on only if the numbers say it is the better slow motion.** He likes the game
-easing when the screen is busy. The designed pace is the deliberate, smooth version of what load shedding does by
-accident, and it also cuts the simulation's work by up to 12% exactly when the machine is struggling. But on a
-slow machine the two can stack. So measure, on three seeded bot runs of rounds 8 to 10, with the pace off and
-with it on:
+**C. The heavy-fight pace is on, and it stays on unless a measurement in the real game says it hurts.**
+He likes the game easing when the screen is busy, and he is right that it can help the machine: the pace scales
+the clock that feeds the fixed 60 Hz step (`result.accumulator += frameSeconds * scale` in
+`advanceFixedTimestep`), so at 0.88× the simulation runs about 12% fewer ticks per real second. It does nothing for
+the cost of drawing. The one risk is on a slow machine, where the designed ease and load shedding stack.
 
-| Number | How |
-|---|---|
-| World speed | simulated seconds per real second: the median and the 5th centile, per round |
-| Ticks dropped | `shedSteps` from `advanceFixedTimestep` and the overflow from `capPendingSteps`, per minute |
-| Frame time | median and 95th centile |
+Measure it where frames can fall behind: **the real game, under the game lock**, never the headless bot runner
+(that has no frame clock, so it drops no ticks and would prove nothing). Two scripts already do this; use them and
+write no third: `scripts/probe-adaptive-combat-pace.mjs` (a recorded fight with the pace on and off) and
+`scripts/probe-catchup-cost.mjs` (what a behind frame pays).
 
-**It stays on if** ticks dropped per minute do not rise **and** the 5th centile of world speed is not under 0.80.
-**Otherwise** set `ADAPTIVE_PACE_DEFAULT` back to `false`. Either way put the six numbers in the receipt in plain
-words: the owner believes this helps performance, and he should be told whether it does.
+- **Runs:** one recorded fight from rounds 8 to 10, six times, alternating off, on, off, on, off, on, so the
+  machine's noise falls on both sides.
+- **Numbers, per run:** ticks dropped per minute (`shedSteps` plus the overflow from `capPendingSteps`); world speed
+  against a real clock, median and 5th centile; frame time, median and 95th centile.
+- **The burden is on turning it off.** It goes off only if the on-runs' median of ticks dropped per minute is more
+  than 25% **and** more than 30 ticks above the off-runs', **or** the on-runs' 5th-centile world speed is under
+  0.75. A tie, or a result inside the noise, **stays on**.
+- Either way, put the numbers in the receipt in plain words. The owner believes this helps performance; tell him
+  what it did.
+- **Track A reads this correctly:** the build map's "world speed 0.97+" means ticks completed against ticks the
+  clock asked for, after designed slow motion. A designed ease to 0.88× is not a shortfall. Report both figures
+  apart: the designed pace, and the shortfall.
 
 **D. One clock.** In one strip of a busy round with the pace eased, list anything that keeps real-time speed
 while the world slows (a HUD timer, a particle, a sound).
 
-**E.** A, B and C move the recorded flight. Re-record the golden in the same commit as each and say so. Rewrite
-any test that pins an old default, with the new rule in its message.
+**E.** B and C move the recorded flight. Re-record the golden in the same commit as each and say so. Rewrite any
+test that pins an old default, with the new rule in its message.
 
 ## Build order
 1. The three tests of gaps 2 and 3 (they decide whether there is anything to change).

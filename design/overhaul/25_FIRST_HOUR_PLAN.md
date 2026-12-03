@@ -140,7 +140,7 @@ cold/warm paths and uses title/Run Over idle time.
   *_GOAL.txt, FINISH_THE_GAME.md retired to git history with a pointer; stale "landed/open" claims corrected.
 - I2 ☐ Doc 23 status column made true (R5, R6, R10, R11, R20, R8-UI landed; BIND-3 landed).
 - I3 ☐ One performance-target table of record (today: fixed 30 fps preset, pinned gate budgets; later: 60 fps).
-- I4 ☐ Adaptive pace: REVERSED BY THE OWNER 2026-12-02 (ledger row 52; CX-018 gap 6 turns it on). Earlier: one story — the flag is off and the owner rule forbids runtime adaptation; CLEANUP-1 verified the code is wired (bulletTime) but dormant, kept it, cancelled F2.11 (see [24](24_FINISH_PROGRAM.md)); delete the dormant
+- I4 ☐ Adaptive pace: REOPENED BY THE OWNER 2026-12-02 (ledger row 52): on in the tree, and it stays on unless a measurement in the real game shows it hurts (CX-018 gap 6). Earlier: one story — the flag is off and the owner rule forbids runtime adaptation; CLEANUP-1 verified the code is wired (bulletTime) but dormant, kept it, cancelled F2.11 (see [24](24_FINISH_PROGRAM.md)); delete the dormant
   code (combatPace.js pace path, audio pace mix) and the docs that say otherwise.
 - I5 ☐ Dead code: worker-picture leftovers (wholeSimBrowserWorker.js:2627, partsLibrary.js:9607/9612/9704,
   assetLoader.js:550), npuLiveLab.js; Grok removed from packets.

@@ -281,7 +281,8 @@ Use the [performance execution guide](design/overhaul/19_PERFORMANCE_EXECUTION_G
 and measure changes across the simulation, rendering, assets, UI, startup, and platform paths.
 
 **The chunk:** the frame never lies. Locked 30 minimum in representative fights, 60 as the target,
-no frame over 100 ms, no multi-second loading wall, world speed 0.97+, sim step under 8 ms at the
+no frame over 100 ms, no multi-second loading wall, world speed 0.97+ (ticks completed against ticks the
+clock asked for, after designed slow motion such as the heavy-fight pace), sim step under 8 ms at the
 95th percentile. Fix causes with architecture (data layout, batching, time-slicing, streaming,
 prediction), never by thinning the game. One engineer at a time owns a measurement; two builders
 may run beside it on disjoint files.
