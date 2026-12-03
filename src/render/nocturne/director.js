@@ -132,6 +132,10 @@ export class NocturneDirector {
   }
 
   _select(camera) {
+    if (camera) {
+      this._cameraMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      this._frustum.setFromProjectionMatrix(this._cameraMatrix);
+    }
     const start = this.profile && typeof performance !== 'undefined' ? performance.now() : 0;
     this._selected.fill(null);
     this._scores.fill(0);
@@ -193,11 +197,7 @@ export class NocturneDirector {
     const shadowEnabled = options.shadowEnabled !== false;
     this.registry.tick(step);
     this._clock += step;
-    if (camera) {
-      this._cameraPosition.setFromMatrixPosition(camera.matrixWorld);
-      this._cameraMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      this._frustum.setFromProjectionMatrix(this._cameraMatrix);
-    }
+    if (camera) this._cameraPosition.setFromMatrixPosition(camera.matrixWorld);
     if (enabled !== this._enabled || shadowEnabled !== this._shadowEnabled) this._clock = Infinity;
     this._enabled = enabled;
     this._shadowEnabled = shadowEnabled;

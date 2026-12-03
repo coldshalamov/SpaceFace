@@ -120,6 +120,40 @@ test('frustum influence rejects offscreen decoration while a light volume can en
   assert.ok(h.director.slots[0].light.intensity > 0);
 });
 
+test('the frustum follows selection while distance scoring retains the last camera pose', (t) => {
+  const h = rig({ pointCount: 1, spotCount: 0, shadowCount: 0, selectionHz: 2 });
+  const near = source(h.registry, 'near');
+  const far = source(h.registry, 'far', { position: { x: 1200, y: 8, z: 0 } });
+  const projectionReads = t.mock.method(h.director._frustum, 'setFromProjectionMatrix');
+  const slot = h.director.slots[0];
+  try {
+    h.director.update(0, h.camera);
+    assert.equal(slot.source, near);
+    assert.equal(projectionReads.mock.callCount(), 1);
+
+    h.camera.position.x = 1200;
+    h.camera.updateMatrixWorld(true);
+    h.director.update(0.25, h.camera);
+    assert.equal(slot.source, near);
+    assert.equal(projectionReads.mock.callCount(), 1);
+
+    h.director.update(0.25, h.camera);
+    assert.equal(slot.source, far);
+    assert.equal(projectionReads.mock.callCount(), 2);
+
+    h.camera.position.x = 0;
+    h.camera.updateMatrixWorld(true);
+    h.director.update(0.25, h.camera);
+    h.registry.invalidate();
+    h.director.update(0, null);
+    assert.equal(slot.pending, near);
+    assert.equal(h.director.getDiagnostics().selections, 3);
+    assert.equal(projectionReads.mock.callCount(), 2);
+  } finally {
+    h.director.dispose();
+  }
+});
+
 test('hysteresis holds near-equal residents but yields to a consequential critical event', () => {
   const h = rig({ pointCount: 1, spotCount: 0, shadowCount: 0 });
   const original = source(h.registry, 'original');
