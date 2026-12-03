@@ -1,0 +1,153 @@
+// CX-019: Single source of truth for chase-camera framing parameters and Settings-ready options.
+//
+// Chosen framing model: B + C + E, all slow and critically damped, plus "the Line frames the swing".
+//   - B: velocity lead-ahead up to 18% of the screen in the travel direction.
+//   - C: threat bias toward the centroid of active threats within 1.2 screens, up to 10%.
+//   - E: fight-extent zoom — smoothly zoom out over ~0.8 s when (player + active threats + Line
+//        target) exceed 80% of the view, clamped within ±15% (configurable zoom band).
+//   - Line: while latched, smoothly include both ends of the Line so hummingbird orbits and
+//           wrecking-ball throws stay in frame.
+//   - Hard laws: zero camera shake, zero impact offsets, zero punch zoom on hits, zero rotation.
+//
+// Pure data + option normalization only: no Three.js, no DOM, no simulation writes.
+
+export const CAMERA_FRAMING_OPTION_BOUNDS = Object.freeze({
+  zoomBandMin: 0.0,
+  zoomBandMax: 0.25,
+  zoomBandStep: 0.05,
+});
+
+export const CAMERA_FRAMING_CONFIG = Object.freeze({
+  // Critically damped springs (analytic closed-form; zero overshoot, frame-rate independent).
+  // settleS is the 90% step-response time: (1 + w * settleS) * exp(-w * settleS) = 0.10.
+  springs: Object.freeze({
+    handoffSettleS: 0.35,     // smooth handoff decay when returning from a director mode
+    leadSettleS: 0.40,        // velocity lead-ahead smoothing
+    threatSettleS: 0.34,      // threat-centroid bias smoothing (single-stage, no double-lag)
+    lineSettleS: 0.22,        // Line-frames-the-swing smoothing (keeps pace with hummingbird orbits)
+    zoomOutSettleS: 0.80,     // fight-extent zoom-out over ~0.8 s
+    zoomInSettleS: 1.05,      // gentle return when the fight clears
+    maxFocusSpeedWu: 1800,    // sanity slew ceiling (WU/s)
+    maxZoomRateWuPerS: 330,   // bounded zoom slew (WU/s)
+  }),
+
+  // Approach B: velocity lead-ahead up to 18% of the screen in the travel direction.
+  velocityLead: Object.freeze({
+    maxScreenFraction: 0.18,  // up to 18% of the screen span in the travel direction
+    minSpeedWu: 6,            // deadzone when parked / hovering
+    fullSpeedMult: 1.0,       // reaches full 18% at 1.0x governed combat speed
+    opposingThreatScale: 0.22,// attenuate lead when moving away from active threats so pursuers stay on screen
+    alignedThreatScale: 0.65, // temper lead slightly in active combat so threat centroid keeps authority
+    reducedMotionScale: 0.35, // gentler travel lead under reduced motion
+  }),
+
+  // Approach C: bias toward the centroid of active threats within 1.2 screens, up to 10%.
+  threatBias: Object.freeze({
+    rangeScreens: 1.2,        // consider active threats within 1.2 screens of the player
+    maxScreenFraction: 0.10,  // bias up to 10% of the screen toward the threat centroid
+    centroidGain: 0.34,       // fraction of player->centroid screen vector applied before 10% cap
+    imminentTimeS: 1.0,       // attackers within 1 s of attacking carry top framing priority
+    imminentWeight: 3.5,      // weight for imminent attackers (closing/locked within ~1 s)
+    activeWeight: 2.0,        // weight for active attackers
+    ambientWeight: 0.60,      // weight for passive nearby hostiles inside 1.2 screens
+    edgeUrgencyBoost: 1.8,    // extra weight for threats nearing the tilted viewport edge (especially -Z)
+    maxThreatsConsidered: 24, // bounded work per frame in dense swarms
+    reducedMotionScale: 0.60, // functional framing stays readable under reduced motion
+  }),
+
+  // Approach E: fight-extent zoom — smoothly zoom out (over ~0.8 s) when you + active threats
+  // + your Line target exceed 80% of the view, clamped within ±15% (default zoomBand).
+  extentZoom: Object.freeze({
+    triggerViewFraction: 0.80,// zoom out once fight extent exceeds 80% of the view
+    targetViewFraction: 0.80, // bring fight extent back inside 80% of the view
+    defaultBandFraction: 0.15,// default ±15% zoom band
+    idleTightenFraction: 0,   // CX-019 review: never tighten the resting frame
+    idleSpeedCeilingWu: 18,   // below this speed with no threats/Line counts as calm/idle
+  }),
+
+  // Amplified: "the Line frames the swing."
+  // While latched, smoothly include both ends of the Line in the framing target so hummingbird
+  // orbits and wrecking-ball throws stay in frame.
+  lineFraming: Object.freeze({
+    enabled: true,
+    midpointWeight: 0.50,     // X midpoint between player and Line target
+    southZWeight: 0.58,       // perspective-true Z weight when Line target is south (-Z, foreshortened)
+    northZWeight: 0.44,       // perspective-true Z weight when Line target is north (+Z, deeper)
+    releaseTailS: 0.45,       // smooth hold-and-fade after release so throws stay readable
+    threatBiasScaleWhileLatched: 0.55, // keep nearby threats legible without pulling off the swing
+    leadScaleWhileLatched: 0.12,       // Line owns the swing frame; orbital velocity does not whip it off-edge
+  }),
+
+  // Player containment law: player ship stays inside the central 70% of the view in 100% of frames.
+  // Central 70% = NDC [-0.70, +0.70]; clamp inside 0.65 NDC so hull radius + tilt stay well inside.
+  playerSafeZone: Object.freeze({
+    centralViewFraction: 0.70,
+    clampNdcX: 0.64,
+    clampNdcY: 0.64,
+  }),
+
+  // Hard laws (CX-019 / R10): zero camera shake, zero impact offsets, zero hit punch zoom, zero rotation.
+  hardLaws: Object.freeze({
+    zeroShake: true,
+    zeroImpactOffset: true,
+    zeroHitPunchZoom: true,
+    zeroRotation: true,
+  }),
+
+  // Settings-ready defaults (CX-058): wired through camera config/state without editing UI screens yet.
+  defaultOptions: Object.freeze({
+    leadAhead: true,
+    zoomBand: 0.15,
+  }),
+});
+
+/** Clamp a zoom-band option into [0, 0.25], falling back to the authored 0.15 (±15%). */
+export function normalizeCameraZoomBand(value, fallback = CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand) {
+  if (value == null || value === '') return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(
+    CAMERA_FRAMING_OPTION_BOUNDS.zoomBandMin,
+    Math.min(CAMERA_FRAMING_OPTION_BOUNDS.zoomBandMax, n),
+  );
+}
+
+/** Normalize a partial camera framing options bag into a clean immutable-ready shape. */
+export function normalizeCameraFramingOptions(raw = null, base = CAMERA_FRAMING_CONFIG.defaultOptions) {
+  const defaults = base || CAMERA_FRAMING_CONFIG.defaultOptions;
+  const src = raw && typeof raw === 'object' ? raw : null;
+  const leadAhead = src && typeof src.leadAhead === 'boolean'
+    ? src.leadAhead
+    : defaults.leadAhead !== false;
+  const zoomBand = src && src.zoomBand !== undefined
+    ? normalizeCameraZoomBand(src.zoomBand, defaults.zoomBand)
+    : normalizeCameraZoomBand(defaults.zoomBand, CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand);
+  return { leadAhead, zoomBand };
+}
+
+/**
+ * Resolve live camera framing options from state.settings.video (Settings CX-058 hook) and/or
+ * state.camera.options (controller/runtime state). Settings overrides take precedence when explicitly set.
+ */
+export function resolveCameraFramingOptions(state, out = null) {
+  const dst = out || { leadAhead: true, zoomBand: CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand };
+  const video = state && state.settings && state.settings.video;
+  const camOpts = state && state.camera && (state.camera.options || state.camera.framingOptions);
+  const defaults = CAMERA_FRAMING_CONFIG.defaultOptions;
+
+  let leadAhead = defaults.leadAhead;
+  if (camOpts && typeof camOpts.leadAhead === 'boolean') leadAhead = camOpts.leadAhead;
+  if (video && typeof video.cameraLeadAhead === 'boolean') leadAhead = video.cameraLeadAhead;
+
+  let zoomBand = defaults.zoomBand;
+  if (camOpts && camOpts.zoomBand !== undefined) {
+    zoomBand = normalizeCameraZoomBand(camOpts.zoomBand, zoomBand);
+  }
+  if (video && video.cameraZoomBand !== undefined) {
+    zoomBand = normalizeCameraZoomBand(video.cameraZoomBand, zoomBand);
+  }
+
+  dst.leadAhead = leadAhead;
+  dst.zoomBand = zoomBand;
+  return dst;
+}

@@ -1703,10 +1703,11 @@ test('camera focus tracks interpolated player position during high-speed flight 
     relHistory.push(relZ);
   }
 
-  // Relative distance must monotonically decrease toward steady state without direction reversals
+  // Relative distance must settle without reversals or jitter. A critically damped lead reaches
+  // a constant offset at steady state, so a zero delta is correct; only a backward step is a fault.
   for (let i = 1; i < relHistory.length; i++) {
     const delta = relHistory[i] - relHistory[i - 1];
-    assert.ok(delta > 0, `frame ${i} relative motion must be forward without reversing: delta was ${delta.toFixed(5)}`);
+    assert.ok(delta >= -1e-6, `frame ${i} relative motion must not reverse: delta was ${delta.toFixed(5)}`);
   }
 });
 

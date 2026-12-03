@@ -11,17 +11,21 @@
 // field from the record would never surface in gameplay.
 //
 // This probe asserts three things, in order of how likely they are to rot:
-//   1. CONSUMPTION IS WIRED — camera.js imports readVelocityLanguage and reads both fields off the
-//      published record (source pattern, like check-camera-trauma.mjs). A reader that re-derives the
-//      band from speed becomes a second producer and drifts; the source pattern pins that it does not.
-//   2. THE RECORD CARRIES THE CONTRACT — velocityBandDrive publishes cameraLeadWU > 0 and shakeScale
-//      < 1 at extreme speed with motionReduce OFF, and cameraLeadWU === 0 with motionReduce ON. The
-//      shakeScale is deliberately NOT further scaled by motionReduce (the field leaves it alone so the
-//      camera lane's own MOTION_REDUCE_SHAKE_SCALE carries the accessibility reduction); pinning that
-//      catches a future "fix" that double-reduces and makes extreme-speed shake imperceptible.
+//   1. CONSUMPTION IS WIRED — camera.js imports readVelocityLanguage and reads the published
+//      camera lead off the record (source pattern, like check-camera-trauma.mjs). A reader that
+//      re-derives the band from speed becomes a second producer and drifts; the source pattern pins
+//      that it does not.
+//   2. THE RECORD CARRIES THE CONTRACT — velocityBandDrive publishes cameraLeadWU > 0 at extreme
+//      speed with motionReduce OFF, and cameraLeadWU === 0 with motionReduce ON.
 //   3. THE CAMERA ACTUALLY MOVES — the published lead shifts the chase focus along the velocity
 //      vector by ~cameraLeadWU at extreme speed, and shifts it by ZERO under motionReduce (the
 //      prompt's explicit requirement). Behavioral, deterministic, end-to-end.
+//
+// CX-019 (Director's review, 2026-12-02) made zero camera shake a hard law: trauma is recorded but
+// never moves the picture. The previous consumer pin for `drive.shakeScale` therefore pinned an
+// old rule (that speed-dependent shake reduction was visible) and would require the camera to
+// re-enable shake to pass. It is replaced by a pin on the new rule below; the producer still
+// carries shakeScale for any future non-zero-shake consumer, and the producer contract stays.
 //
 // The shake reduction is pinned by source pattern + producer value rather than by sampling
 // shakeOffset magnitudes: camera.js sources its shake from Math.random() (cosmetic render jitter,
@@ -87,15 +91,16 @@ check('camera.js reads drive.cameraLeadWU off the published record', () => {
     'camera.js must screen vl.drive.cameraLeadWU for finiteness before applying it');
 });
 
-check('camera.js reads drive.shakeScale and MULTIPLIES it into the shake amplitude', () => {
-  assert.match(cameraSrc, /vl\.drive\.shakeScale/,
-    'camera.js must read vl.drive.shakeScale — the published shake-reduction field');
-  assert.match(cameraSrc, /Number\.isFinite\(vl\.drive\.shakeScale\)/,
-    'camera.js must screen vl.drive.shakeScale for finiteness before applying it');
-  // The reduction must MULTIPLY the shake, not merely be read. A read that does not flow into the
-  // amplitude is a no-op consumption — the defect this probe exists for.
-  assert.match(cameraSrc, /shakeScale\s*=\s*motionScale\s*\*\s*bandShake|shakeScale\s*=\s*bandShake\s*\*\s*motionScale/,
-    'camera.js must compose drive.shakeScale into the shake amplitude (motionReduce × bandShake)');
+check('camera.js applies the CX-019 zero-shake law (shakeScale is not consumed)', () => {
+  // CX-019 hard law: no impact or speed band may move the camera. The published shakeScale is a
+  // reduction of a shake that no longer exists; consuming it here would imply the camera still
+  // shakes. Pin the zero-shake chokepoint instead.
+  assert.doesNotMatch(cameraSrc, /vl\.drive\.shakeScale/,
+    'CX-019 forbids camera shake; camera.js must not consume the shake-reduction field');
+  assert.match(cameraSrc, /c\.shakeOffset\.set\(0,\s*0,\s*0\)/,
+    'camera.js must zero the shake offset at the follow chokepoint (zero-shake law)');
+  assert.match(cameraSrc, /c\.trauma\s*=\s*0/,
+    'camera.js must zero trauma; no hit, impact or speed band may move the camera');
 });
 
 // ================================================================================================
@@ -131,13 +136,14 @@ check('motionReduce forces cameraLeadWU to ZERO (the prompt requirement)', () =>
     'motionReduce must force cameraLeadWU to exactly 0 — the camera reads this verbatim');
 });
 
-check('shakeScale is NOT further reduced by motionReduce (the camera lane owns that)', () => {
+check('shakeScale is NOT further reduced by motionReduce (reserved for a future shake consumer)', () => {
   // velocityLanguage.js deliberately leaves shakeScale UNSCALED by motionReduce: the field applies MR
   // to every channel that moves the vestibular system EXCEPT this one, because shakeScale is already
-  // a reduction and the camera's own MOTION_REDUCE_SHAKE_SCALE is what carries the accessibility pass.
-  // A future edit that folds MR into shakeScale would double-reduce and make extreme-speed shake
-  // imperceptible — and because the two reductions live in different files, the bug would be invisible
-  // to any test that reads only one of them.
+  // a reduction. CX-019 currently forbids camera shake, so no consumer reads it; the producer contract
+  // stays honest for any future non-zero-shake consumer and stops a future edit double-reducing it.
+  // A future edit that folds MR into shakeScale would make extreme-speed shake imperceptible — and
+  // because the two reductions would live in different files, the bug would be invisible to any test
+  // that reads only one of them.
   const full = velocityBandDrive(VL_TAPER_END * MAX_SPEED, MAX_SPEED, false, false);
   const reduced = velocityBandDrive(VL_TAPER_END * MAX_SPEED, MAX_SPEED, false, true);
   assert.equal(full.shakeScale, reduced.shakeScale,
@@ -373,10 +379,10 @@ check('camera lead is ZERO under motionReduce (the prompt requirement, end-to-en
     `by ${delta.toFixed(3)} — camera lead must contribute ZERO under motionReduce`);
 });
 
-check('absent record (nothing published) leaves the focus and shake untouched', () => {
-  // Fail-safe: if feel.js has not yet published (first frame, docked, or a future code path that skips
-  // the publisher), readVelocityLanguage returns null and the camera must fall back to lead 0 and
-  // shakeScale 1 — ordinary chase behaviour, not a crash and not a stuck lead.
+check('absent record (nothing published) leaves the focus dead-centre and the shake at zero', () => {
+  // Fail-safe: if feel.js has not yet published (first frame, docked, or a future code path that
+  // skips the publisher), the camera must fall back to lead 0 — ordinary chase behaviour, not a
+  // crash and not a stuck lead. CX-019 also makes the zero-shake law unconditional.
   const { state, player } = makeState(false, null);
   assert.equal(state.render, undefined, 'precondition: nothing published');
   const cam = createChaseCamera(state);
@@ -386,11 +392,13 @@ check('absent record (nothing published) leaves the focus and shake untouched', 
   const offset = Math.abs(state.camera.focus.x - player.pos.x);
   assert.ok(offset < 1.0,
     `with no published record the focus offset ${offset.toFixed(3)} must be ~0 (no stuck lead)`);
-  // And trauma shake must still work: set trauma, tick, observe a non-zero shakeOffset.
+  // CX-019 hard law: trauma is recorded but never moves the camera.
   state.camera.trauma = 1;
   cam.follow(DT);
-  const mag = Math.hypot(state.camera.shakeOffset.x, state.camera.shakeOffset.z);
-  assert.ok(mag > 0, 'with no published record the shake must still apply (shakeScale falls back to 1)');
+  assert.equal(state.camera.shakeOffset.x, 0,
+    'CX-019: trauma must not shift the camera horizontally');
+  assert.equal(state.camera.shakeOffset.z, 0,
+    'CX-019: trauma must not shift the camera in depth');
 });
 
 // ================================================================================================

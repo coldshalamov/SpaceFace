@@ -1,7 +1,8 @@
 // Tilted top-down chase camera (ARCHITECTURE §0.14): follows player POSITION only (never yaw,
-// anti-nausea), with damped follow, velocity look-ahead, aim bias, and trauma-based shake.
-// Phase 1: adds a subtle camera roll that counter-leans into the ship's bank so high-G turns feel
-// dynamic without violating the no-yaw-follow rule (we never rotate the camera's heading).
+// anti-nausea). CX-019: the camera never loses the fight, never shakes, and frames what matters.
+// Framing is critically damped (velocity lead-ahead, threat-centroid bias, fight-extent zoom, and
+// "the Line frames the swing") with all parameters in src/data/cameraFraming.js. Hard laws: zero
+// camera shake, zero impact offsets, zero punch zoom on hits, zero camera rotation.
 import * as THREE from 'three';
 import { createTrailerStaging } from './trailerStaging.js';
 import { representativePlayer } from './representativeCombatActors.js';
@@ -11,6 +12,7 @@ import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { interpolateGlobalToFrame, readFrameOrigin } from './frameCoordinates.js';
 import { adoptFlybyHandoffDirector, CAMERA_DIRECTOR_COMBAT_MAX_ZOOM, CameraDirectorMode, createCameraDirector } from './cameraDirector.js';
 import { createCameraGlide, resetCameraGlide, stepCameraGlide } from './cameraGlide.js';
+import { createFoundryOpeningCamera, FOUNDRY_OPENING_VIEW } from './foundryOpeningCamera.js';
 import {
   readOwnedExceptionalSpeed,
   readVelocityLanguage,
@@ -19,6 +21,11 @@ import {
 } from './velocityLanguage.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { COLLISION_CUE } from '../data/collisionCue.js';
+import {
+  CAMERA_FRAMING_CONFIG,
+  normalizeCameraFramingOptions,
+  resolveCameraFramingOptions,
+} from '../data/cameraFraming.js';
 import { screenShakeScale, traumaFromContact } from './feel.js';
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
@@ -29,6 +36,13 @@ import {
 } from '../presentation/flightOverheadMath.js';
 import { resolveSteeringView, racingRigOf } from '../systems/racingSteer.js';
 import { createRacingCameraBlend, stepRacingCameraBlend } from './racingCameraBlend.js';
+import {
+  clampFocusToCentralView,
+  createCameraFramingState,
+  resetCameraFramingState,
+  reprojectCameraFramingState,
+  stepCameraFraming,
+} from './cameraFraming.js';
 // The settled chase-framing derivation (speed-zoom, threat/tether/gyre composition,
 // safe-rect, zoom ceilings) lives in src/render/tabletopPolicy.js — a Three-free module
 // the sim-lane projector (tableWorldToScreen) also consumes, so the worker's analytic
@@ -625,29 +639,19 @@ export function resolveMasslineReleaseCameraCue(payload, motionReduced = false) 
 }
 
 export function applyMasslineReleaseCameraCue(cameraController, state, payload = {}) {
-  // G18-03 — the release beat answers in every mode the Line works: Swarm keeps it now,
-  // the S6 survival gate is gone. The cue itself is a directed pull along the throw plus
-  // the standing zoom punch and recenter; reduced motion zeroes the moving parts in resolve.
+  // CX-019 hard laws: zero impact offsets and zero punch zoom on release/hits. The Line's smooth
+  // release tail in cameraFraming.js carries the throw visually without jostling the frame.
   const cue = resolveMasslineReleaseCameraCue(payload, isMotionReduced(state));
   const receipt = {
     schema: 'spaceface.masslineReleaseCameraCue.v1',
     releaseId: payload.releaseId || null,
     source: cue.source,
     physicsEarned: cue.physicsEarned,
-    zoomFactor: cue.zoomFactor,
-    durationS: cue.durationS,
-    pullWu: cue.pullWu,
+    zoomFactor: 0,
+    durationS: 0,
+    pullWu: 0,
     tick: Math.max(0, Math.trunc(finiteOr(state && state.tick, 0))),
   };
-  if (cue.physicsEarned && cameraController && typeof cameraController.easeRecenter === 'function') {
-    cameraController.easeRecenter(0.4);
-  }
-  if (cue.zoomFactor > 0 && cameraController && typeof cameraController.pushZoom === 'function') {
-    cameraController.pushZoom(cue.zoomFactor, cue.durationS);
-  }
-  if (cue.pullWu > 0 && cameraController && typeof cameraController.impactKick === 'function') {
-    cameraController.impactKick(cue.pullDirX, cue.pullDirZ, cue.pullWu, 'tether');
-  }
   if (state) {
     if (!state.render) state.render = {};
     state.render.lastMasslineReleaseCue = receipt;
@@ -687,6 +691,8 @@ export function resolveStuntHushCameraCue(beat, motionReduced = false) {
 
 export function createChaseCamera(state, viewport = globalThis.window, projectionCamera = null, eventBus = null) {
   const trailerStaging = createTrailerStaging(state, eventBus);
+  const foundryOpening = createFoundryOpeningCamera();
+  const presentationNow = () => performance.now();
   // Far plane is deep (14k) so distant planets + far star layers render; fog still fades mid-distance.
   const cam = projectionCamera || new THREE.PerspectiveCamera(state.settings.video.fov || 50, viewport.innerWidth / viewport.innerHeight, 1, 14000);
   if (projectionCamera) {
@@ -703,6 +709,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   c.shakeOffset = new THREE.Vector3();
   c.kickOffset = new THREE.Vector3();
   c.focus = new THREE.Vector3();
+  // CX-019 Settings-ready options bag (leadAhead on/off, zoomBand ±%). Kept on camera state so
+  // Settings UI (CX-058) can bind straight to it without modifying UI files yet.
+  c.options = normalizeCameraFramingOptions(c.options || c.framingOptions);
   const tiltRad = (c.tilt || 60) * Math.PI / 180;
   const offset = new THREE.Vector3();
   const computeOffset = (D) => {
@@ -713,21 +722,14 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   cam.position.copy(offset);
   cam.lookAt(0, 0, 0);
 
-  // smoothed camera roll (visual counter-lean into the player's bank)
+  // CX-019 hard law: zero camera rotation. The old bank counter-lean roll and the rotational shake
+  // (GR-6) are gone; the horizon and the heading never move.
   let camRoll = 0;
-  const ROLL_MAX = 0.052;  // rad (~3.0 deg): bank-readable, horizon still stable
-  const ROLL_LERP = 3.6;   // slightly snappier lean
-  // scratch: roll is applied about the camera's local forward axis (the view direction), so the
-  // image spins in-plane without changing where the camera points.
+  const ROLL_MAX = 0;
+  const ROLL_LERP = 3.6;
+  // scratch: retained so applyChaseLookAt's post-lookAt path keeps its shape; never rotated now.
   const _rollQ = new THREE.Quaternion();
   const _FORWARD = new THREE.Vector3(0, 0, -1);
-  // GR-6: rotational shake. Translational shake alone reads as a float; adding a small angular jitter
-  // (roll + pitch about the camera's local axes) gives trauma real impact. Scaled by trauma² so it's
-  // imperceptible at low trauma and punchy near death. Pitch (about local X) is the most visceral.
-  const SHAKE_ROT_ROLL = 0.024;  // rad (~1.4 deg) max roll from shake
-  const SHAKE_ROT_PITCH = 0.012; // rad (~0.7 deg) max pitch from shake
-  const _shakeRollQ = new THREE.Quaternion();
-  const _shakePitchQ = new THREE.Quaternion();
   const _camRight = new THREE.Vector3(1, 0, 0);
 
   // dynamic zoom — smoothly adapts camera distance to gameplay context
@@ -745,6 +747,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   let _lastBaseZoom = _dynamicZoom;
   let _speedZoomFactor = SPEED_ZOOM_MIN;
   let _speedZoomSpeedEma = 0;
+  let _speedZoomDisplayed = 1;
   let _boostZoomFactor = 1;
   let _velocityLeadX = 0;
   let _velocityLeadZ = 0;
@@ -757,16 +760,19 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   // with the dynamic-zoom system (it biases the SAME _dynamicZoom the rest of the game uses) instead
   // of clobbering c.zoom the way the old uiRoot hard-set did.
   let _pushZoom = 0;          // current multiplicative offset added to the zoom factor (0 = none)
-  let _pushZoomDecay = 0;     // per-second decay rate (derived from duration at push time)
+  let _pushZoomDecay = 0;     // per-second decay rate (derived from duration at push)
   let _pushZoomPeak = 0;      // rise target while easing in; 0 once the peak has been reached
-  let _pushZoomRise = 0;      // per-second rise rate (derived from duration at push time)
+  let _pushZoomRise = 0;      // per-second rise rate (derived from duration at push)
   let _pushZoomHoldS = 0;     // seconds an establishing push holds wide before it eases back
-  // Shake noise is resampled at a fixed rate so shake FREQUENCY does not track display refresh.
+  // CX-019 hard law: zero camera shake. Trauma is still accepted at the API chokepoint so the
+  // OVH-06a gate ledger keeps counting causes, but it never moves the camera again.
   let _shakeNoiseT = 0;
-  const _shakeNoise = [0, 0, 0, 0];   // posX, posZ, roll, pitch — held between resample steps
-  // PQ-159.00 directed impact kick. env = summed authored impulse (wu) per axis; x/z = applied
-  // offset the camera actually carries this frame. Allocation-free record stepped in follow().
+  const _shakeNoise = [0, 0, 0, 0];   // posX, posZ, roll, pitch — permanently zero (CX-019)
+  // CX-019 hard law: zero impact offsets. The kick envelope still records the authored impulse (for
+  // diagnostics), but the applied offset is never written to the camera pose.
   const _kick = { envX: 0, envZ: 0, x: 0, z: 0 };
+  // CX-019: critically damped framing state (lead-ahead, threat bias, fight-extent zoom, Line framing).
+  const _framing = createCameraFramingState(0, 0, _dynamicZoom);
   // FR-5: transient recenter after boost-release / tether-slingshot. While active, the lookahead +
   // aim + composition bias is scaled down so the frame glides to player-centered instead of the
   // sudden velocity change snapping the lookahead. Decays over its window with an ease-out.
@@ -797,6 +803,12 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   };
   let _compositionBiasX = 0;
   let _compositionBiasZ = 0;
+  // CX-019: the legacy composition still owns Flyby Focus and group fit. Its bias is carried
+  // separately from the new framing's threat/Line bias so the two cannot clobber each other.
+  let _legacyBiasX = 0;
+  let _legacyBiasZ = 0;
+  let _gyreBiasX = 0;
+  let _gyreBiasZ = 0;
   let _contextZoomBias = 0;
   let _contextMinZoom = 0;
   let _contextZoomCap = COMPOSITION_ZOOM_MAX;
@@ -845,6 +857,16 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   const _safeFocusInputScratch = { x: 0, z: 0 };
   const _safeFocusOptionsScratch = { zoom: DEFAULT_ZOOM, fov: cam.fov, aspect: cam.aspect };
   const _safeFocusScratch = { x: 0, z: 0, clamped: false, safeX: 0, safeZ: 0 };
+  const _framingView = {
+    frameOriginX: 0,
+    frameOriginZ: 0,
+    baseZoom: DEFAULT_ZOOM,
+    fov: cam.fov,
+    aspect: cam.aspect,
+    tiltDeg: c.tilt || 60,
+    motionReduced: false,
+  };
+  const _centralClampScratch = { x: 0, z: 0, clampedX: false, clampedZ: false, clamped: false };
 
   function snapToEntity(p) {
     if (!p || !p.pos || !Number.isFinite(p.pos.x) || !Number.isFinite(p.pos.z)) return false;
@@ -860,13 +882,19 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       cam.near = 1;
       cam.updateProjectionMatrix();
     }
-    _speedZoomFactor = SPEED_ZOOM_MIN;
+    _speedZoomFactor = 1;
     _speedZoomSpeedEma = 0;
+    _speedZoomDisplayed = 1;
     _velocityLeadX = 0;
     _velocityLeadZ = 0;
+    _legacyBiasX = 0;
+    _legacyBiasZ = 0;
+    resetCameraFramingState(_framing, px, pz, _dynamicZoom);
     // A snap is a teleport; any in-flight kick would read as the world sliding after a cut.
     _kick.envX = 0; _kick.envZ = 0; _kick.x = 0; _kick.z = 0;
     if (c.kickOffset) c.kickOffset.set(0, 0, 0);
+    if (c.shakeOffset) c.shakeOffset.set(0, 0, 0);
+    c.trauma = 0;
     resetCameraGlide(_glide);
     _exceptionalHold = 0;
     _anchorHoldValid = false;
@@ -913,6 +941,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     }
   }
 
+  let lastOpeningZoomRequest = c.zoom;
+
   return {
     obj: cam,
     addTrauma(amount, cause) {
@@ -922,30 +952,40 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       // room's causes (and any untagged caller) are refused here, at the one chokepoint.
       const gate = cameraGateOf(state);
       if (gate) { a = gate.motion('trauma', cause, a, state.simTime); if (a <= 0) return; }
-      const scale = isMotionReduced(state) ? MOTION_REDUCE_SHAKE_SCALE : 1;
-      c.trauma = Math.min(1, Math.max(0, c.trauma || 0) + a * scale);
+      // CX-019 hard law: zero camera shake. The gate still records the admission, but trauma never
+      // reaches the camera pose again.
+      c.trauma = 0;
     },
-    // PQ-159.00: directed impact kick. `dirX/dirZ` is the direction the hull was knocked (any
-    // magnitude is normalized), `magnitudeWu` the peak view displacement in world units. Impulses
-    // add into the shared envelope (opposing kicks cancel, as exchanged momentum does) and clamp
-    // to the ceiling. Unlike trauma shake — which scales to 25% under reduced motion — the kick is
-    // fully vestibular, so reduce-motion shows none.
+    // CX-019 hard law: zero impact offsets. The directed impact kick keeps its API and its gate
+    // ledger entry (so refusal counters stay truthful), but never displaces the camera pose.
     impactKick(dirX, dirZ, magnitudeWu, cause) {
-      if (isMotionReduced(state)) return;
-      let mag = Math.min(IMPACT_KICK_WU_MAX, Math.max(0, finiteOr(magnitudeWu, 0)));
       const gate = cameraGateOf(state);
-      if (gate) { mag = gate.motion('kick', cause, mag, state.simTime); if (mag <= 0) return; }
-      const dx = finiteOr(dirX, 0);
-      const dz = finiteOr(dirZ, 0);
-      const len = Math.hypot(dx, dz);
-      if (mag <= 0 || !(len > 1e-6)) return;
-      _kick.envX = Math.max(-IMPACT_KICK_WU_MAX, Math.min(IMPACT_KICK_WU_MAX, _kick.envX + (dx / len) * mag));
-      _kick.envZ = Math.max(-IMPACT_KICK_WU_MAX, Math.min(IMPACT_KICK_WU_MAX, _kick.envZ + (dz / len) * mag));
+      if (gate) gate.refuse(cause || 'kick', state.simTime, 'kick');
+      _kick.envX = 0;
+      _kick.envZ = 0;
+      _kick.x = 0;
+      _kick.z = 0;
+      if (c.kickOffset) c.kickOffset.set(0, 0, 0);
     },
-    setZoom(z) {
+    setFramingOptions(opts) {
+      c.options = normalizeCameraFramingOptions(opts, c.options || CAMERA_FRAMING_CONFIG.defaultOptions);
+      return { ...c.options };
+    },
+    getFramingOptions() {
+      return resolveCameraFramingOptions(state);
+    },
+    setZoom(z, pilotControlled = true) {
       const next = Math.max(CAMERA_ZOOM_MIN, Math.min(CAMERA_ZOOM_MAX, finiteOr(z, c.zoom || DEFAULT_ZOOM)));
       if (next !== c.zoom) _industrialZoomRevision++;
+      if (pilotControlled) foundryOpening.dismiss(state.run);
       c.zoom = next;
+      lastOpeningZoomRequest = next;
+    },
+    applyZoomCommand({ level, delta } = {}) {
+      // Swarm's focus owner installs/restores a baseline level. The public zoom controls
+      // send deltas. Only a pilot command takes the shot away.
+      if (level != null) this.setZoom(level, false);
+      else if (delta) this.setZoom(c.zoom + delta);
     },
     snapToPlayer() {
       return snapToEntity(readPlayerEntity(state));
@@ -989,6 +1029,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         c.focus.x += ox;
         c.focus.z += oz;
       }
+      reprojectCameraFramingState(_framing, ox, oz);
       cam.position.x += ox;
       cam.position.z += oz;
       if (_anchorHoldValid) {
@@ -1024,6 +1065,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         velocityLeadZ: _velocityLeadZ,
         compositionBiasX: _compositionBiasX,
         compositionBiasZ: _compositionBiasZ,
+        legacyBiasX: _legacyBiasX,
+        legacyBiasZ: _legacyBiasZ,
         boostLag: _boostLag,
         latchSpringX: _latchSpring.x,
         latchSpringZ: _latchSpring.z,
@@ -1031,6 +1074,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         kickZ: c.kickOffset ? c.kickOffset.z : 0,
         focusX: c.focus ? c.focus.x : 0,
         focusZ: c.focus ? c.focus.z : 0,
+        framing: { ..._framing.output },
+        options: resolveCameraFramingOptions(state),
         director: _directorFrame ? {
           mode: _directorFrame.mode,
           focusX: _directorFrame.focusX,
@@ -1071,70 +1116,38 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       _pushZoomDecay = 4.0 / d;
     },
     killCam(victimMass, opts = {}) {
-      // FB-084 weight-keyed kill beat: resolveKillBeat maps the victim's acoustic mass (the same
-      // number the kill audio ladder keys) onto the tier table beside CAMERA_TRAUMA_TUNING.
-      // Reduced motion keeps the hold and drops the zoom. No payload resolves through the
-      // unknown-mass law (the conservative medium kiss).
+      // CX-019 hard laws: zero impact offsets and zero punch zoom on hits/kills.
+      // Keep the bounded kill-beat trail for diagnostics, but never kick or zoom-punch the view.
       const beat = resolveKillBeat(victimMass, {
         capital: opts.capital === true,
         reducedMotion: isMotionReduced(state),
       });
-      // OVH-06a / R10: a kill moves the camera only as a hero beat (a throw kill on a heavy).
-      // Every other kill is felt on the body that died, not at the camera.
       const killGate = cameraGateOf(state);
       const killCause = opts.cause === 'throwKillHeavy' ? 'throwKillHeavy' : 'kill';
-      if (killGate && killCause !== 'throwKillHeavy') {
-        killGate.refuse('kill', state.simTime, 'killcam');
-        return null;
-      }
-      const holdS = opts.hold === false ? 0 : beat.holdS;
-      if (beat.tier === 'light') {
-        // G18-03 — the light tier's beat is the directed nudge, not the zoom kiss. It needs the
-        // kill direction the presentation receipt carries (opts.direction); a direction-less or
-        // reduced-motion kill stays silent rather than nudging a random way.
-        if (!beat.kick) return null;
-        const dir = opts.direction;
-        const dx = dir && Number.isFinite(dir.x) ? dir.x : 0;
-        const dz = dir && Number.isFinite(dir.z) ? dir.z : 0;
-        if (dx * dx + dz * dz <= 1e-12) return null;
-        this.impactKick(dx, dz, beat.kickWu, killCause);
-      } else {
-        if (!beat.zoom && holdS <= 0) return null;
-        // A hold is a frozen frame, not vestibular motion — deliberately NOT hold()'s reduce gate.
-        // OVH-06a: a kill's frozen frame is hitstop, and hitstop belongs to hero beats only.
-        const heldS = holdS > 0 && killGate ? killGate.hitstop(killCause, holdS, state.simTime) : holdS;
-        if (heldS > 0 && heldS > _holdT) _holdT = heldS;
-        if (beat.zoom) this.pushZoom(beat.factor, beat.durationS);
+      if (killGate) {
+        killGate.refuse(killCause, state.simTime, 'killcam');
       }
       _killBeatLog.push({
         tier: beat.tier,
-        zoom: beat.zoom === true,
-        holdS,
-        kick: beat.kick === true,
+        zoom: false,
+        holdS: 0,
+        kick: false,
         tick: Number.isFinite(state && state.tick) ? state.tick | 0 : 0,
       });
       if (_killBeatLog.length > KILL_BEAT_LOG_CAP) _killBeatLog.shift();
-      return holdS === beat.holdS ? beat : { ...beat, holdS };
+      return { ...beat, zoom: false, kick: false, holdS: 0 };
     },
     // The bounded kill-beat trail the probe and tests read ("the camera log shows three distinct
     // kill beats"). Oldest first, at most KILL_BEAT_LOG_CAP entries.
     killBeatLog() { return _killBeatLog.slice(); },
-    // FB-082 — one admitted stunt hush, one camera beat, the same tick. The audio admission
-    // stamps state.camera.stuntHushBeat; this consumes the stamp once — push-zoom plus a hold
-    // for the hush's own envelope. Same resolve-then-apply seam as killCam: reduced motion
-    // keeps the freeze (not vestibular motion) and drops the zoom. No trauma, no particles.
+    // CX-019: consume stunt-hush stamps without zoom punch or camera offset.
     stuntHushBeat(beat) {
       const cue = resolveStuntHushCameraCue(beat, isMotionReduced(state));
       if (cue.tick == null || cue.tick === _stuntHushTick) return null;
       _stuntHushTick = cue.tick;
-      // OVH-06a: the razor-release / slingshot-apex hush is the "perfect release" hero beat.
-      const hushGate = cameraGateOf(state);
-      const hushHoldS = hushGate ? hushGate.hitstop('perfectRelease', cue.holdS, state.simTime) : cue.holdS;
-      if (hushHoldS > _holdT) _holdT = hushHoldS;
-      if (cue.zoom) this.pushZoom(cue.zoomFactor, cue.durationS);
-      _stuntHushLog.push({ tick: cue.tick, zoom: cue.zoom, holdS: cue.holdS });
+      _stuntHushLog.push({ tick: cue.tick, zoom: false, holdS: 0 });
       if (_stuntHushLog.length > KILL_BEAT_LOG_CAP) _stuntHushLog.shift();
-      return cue;
+      return { ...cue, zoom: false, zoomFactor: 0, durationS: 0, holdS: 0 };
     },
     stuntHushLog() { return _stuntHushLog.slice(); },
     // PQ-159.02: freeze chase composition for `durationS` so a rated moment reads. Reduce-motion
@@ -1185,8 +1198,13 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     // view answers the stick at full speed in bullet time and during the level-up pick, and still
     // stops when the world holds. Photo's free camera runs on wall time while the world is paused.
     // Callers that pass no wall step get the world step for both (the old single-clock contract).
-    follow(dt, alphaParam, presentedLocal, clearanceAt, wallDt) {
+    follow(dt, alphaParam, presentedLocal, clearanceAt, wallDt, foundryCenter) {
       trailerStaging.step(this);
+      // Phone pinch writes the request directly so it can use the phone's wider zoom range.
+      if (c.zoom !== lastOpeningZoomRequest && state.mode === 'flight' && state.render?.veilLiftCost?.release === true) {
+        foundryOpening.dismiss(state.run);
+      }
+      lastOpeningZoomRequest = c.zoom;
       const worldDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 1 / 15) : 0;
       const wallStepDt = Number.isFinite(wallDt) && wallDt > 0 ? Math.min(wallDt, 1 / 15) : worldDt;
       const frameDt = worldDt > 0 ? wallStepDt : 0;
@@ -1215,6 +1233,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         }
       }
       if (photo && photo.active && photo.freeCamera !== false) {
+        foundryOpening.dismiss(state.run);
         _racingBlend.mix = 0;
         stepPhotoFreeCamera(photo, state.input, wallStepDt);
         c.focus.x = finiteOr(photo.focusX, finiteOr(c.focus.x, 0));
@@ -1311,58 +1330,186 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           fx = _playerLocalScratch.x;
           fz = _playerLocalScratch.z;
         }
-        // Authored base FOV (settings) drives composition geometry. The feel-layer punch rides on
-        // cam.fov for spectacle only — it must not reframe minZoom / safe-rect every recoil tick.
+        // Authored base FOV (settings) drives composition geometry.
         const baseFov = Math.max(
           10,
           Math.min(140, finiteOr(state.settings && state.settings.video && state.settings.video.fov, 50)),
         );
-        // Cheap combat-framing gate for look-ahead attenuation: sticky active hold, live lease, or
-        // any hostile currently targeting the player. Avoids a full composition pass before lead.
-        const activeAttacker = playerHasActiveAttackerFraming(state, p, _compositionSticky);
-        const combatLookaheadScale = activeAttacker ? ACTIVE_ATTACKER_LOOKAHEAD_SCALE : 1;
-
-        let velocityLeadTargetX = 0;
-        let velocityLeadTargetZ = 0;
-        if (playerSpeed > 1) {
-          const laCap = Number.isFinite(c.lookAhead) ? Math.max(0, c.lookAhead) : LOOKAHEAD_LEAD_MAX_WU;
-          const la = Math.min(laCap, playerSpeed * LOOKAHEAD_LEAD_S) * combatLookaheadScale;
-          velocityLeadTargetX = (vx / playerSpeed) * la;
-          velocityLeadTargetZ = (vz / playerSpeed) * la;
-          // Band-3 velocity lead (ADR D7): at >5x combat speed a few WU of camera lead along the
-          // velocity vector read as terrifying speed. READ, never re-derived — `readVelocityLanguage`
-          // is the one consumer of the record `feel.js` publishes; a reader that derived its own band
-          // would become a second producer and drift from what the streaks and the sky are saying.
-          // The record forces cameraLeadWU to 0 under motionReduce, so this single read respects it
-          // without the camera lane second-guessing the field's reduction.
-          // Under active-attacker framing the lead is scaled with ordinary look-ahead so extreme-speed
-          // combat still keeps the pair readable instead of leading into empty space.
-          const vl = readVelocityLanguage(state);
-          const leadWU = vl && vl.drive && Number.isFinite(vl.drive.cameraLeadWU) ? vl.drive.cameraLeadWU : 0;
-          if (leadWU > 0) {
-            const combatLead = leadWU * combatLookaheadScale;
-            velocityLeadTargetX += (vx / playerSpeed) * combatLead;
-            velocityLeadTargetZ += (vz / playerSpeed) * combatLead;
+        const currentBaseZoom = resolveBaseZoom();
+        // Manual-zoom fast path: carry explicit wheel/pinch/level ratio straight onto both
+        // _dynamicZoom and the framing zoom spring so manual zoom never lags the player's hand.
+        if (Number.isFinite(currentBaseZoom) && currentBaseZoom > 0
+          && Number.isFinite(_lastBaseZoom) && _lastBaseZoom > 0
+          && currentBaseZoom !== _lastBaseZoom) {
+          const manualRatio = currentBaseZoom / _lastBaseZoom;
+          if (Number.isFinite(manualRatio) && manualRatio > 0) {
+            const zoomCeil = Math.max(COMPOSITION_ZOOM_MAX, currentBaseZoom * 1.25);
+            _dynamicZoom = Math.max(CAMERA_ZOOM_MIN, Math.min(zoomCeil, _dynamicZoom * manualRatio));
+            _framing.zoomSpring.value = Math.max(
+              CAMERA_ZOOM_MIN,
+              Math.min(zoomCeil, _framing.zoomSpring.value * manualRatio),
+            );
           }
         }
-        // The mesh anchor is interpolated across the presentation fence, but entity velocity is
-        // the latest fixed-tick sample. Smooth their velocity-derived offset so that sampling
-        // boundary cannot make the chase target step against the already-interpolated hull.
-        const leadRate = 1 / LOOKAHEAD_LEAD_SMOOTHING_S;
-        _velocityLeadX = damp(_velocityLeadX, velocityLeadTargetX, leadRate, frameDt);
-        _velocityLeadZ = damp(_velocityLeadZ, velocityLeadTargetZ, leadRate, frameDt);
-        fx += _velocityLeadX;
-        fz += _velocityLeadZ;
-        const aimLead = resolveAimLead(state.input, p, _aimLeadScratch);
-        fx += aimLead.x;
-        fz += aimLead.z;
-        const baseFx = fx;
-        const baseFz = fz;
-        _directorView.followX = baseFx;
-        _directorView.followZ = baseFz;
+        _lastBaseZoom = currentBaseZoom;
+
+        // CX-019: critically damped B + C + E framing + "the Line frames the swing".
+        _framingView.frameOriginX = frameOrigin.x;
+        _framingView.frameOriginZ = frameOrigin.z;
+        _framingView.baseZoom = currentBaseZoom;
+        _framingView.fov = baseFov;
+        _framingView.aspect = cam.aspect;
+        _framingView.tiltDeg = c.tilt || 60;
+        _framingView.motionReduced = isMotionReduced(state);
+        _framingView.options = resolveCameraFramingOptions(state, _framingView.options);
+        // Legacy compatibility: an explicit lookAhead of 0 disabled the old lead and is still
+        // honoured by tests and any mode that wants a dead-centre frame. Production leaves it null.
+        if (c.lookAhead === 0) _framingView.options.leadAhead = false;
+        const framingOut = stepCameraFraming(
+          _framing,
+          state,
+          p,
+          _playerLocalScratch.x,
+          _playerLocalScratch.z,
+          _framingView,
+          frameDt,
+        );
+
+        const activeAttacker = framingOut.imminentThreatCount > 0
+          || playerHasActiveAttackerFraming(state, p, _compositionSticky);
+        // Band-3 velocity lead (ADR D7): a few WU of camera lead along velocity at >5x combat
+        // speed. READ from the one published record, never re-derived; motionReduce is already
+        // applied by the producer. Under active-attacker framing it scales with ordinary
+        // look-ahead so an extreme-speed fight stays readable.
+        const combatLookaheadScale = activeAttacker ? ACTIVE_ATTACKER_LOOKAHEAD_SCALE : 1;
+        const vl = readVelocityLanguage(state);
+        const publishedLeadWU = vl && vl.drive && Number.isFinite(vl.drive.cameraLeadWU)
+          ? vl.drive.cameraLeadWU
+          : 0;
+        if (publishedLeadWU > 0 && playerSpeed > 1) {
+          const lead = publishedLeadWU * combatLookaheadScale;
+          const leadX = (vx / playerSpeed) * lead;
+          const leadZ = (vz / playerSpeed) * lead;
+          framingOut.focusX += leadX;
+          framingOut.focusZ += leadZ;
+          framingOut.leadX += leadX;
+          framingOut.leadZ += leadZ;
+        }
+        _velocityLeadX = framingOut.leadX;
+        _velocityLeadZ = framingOut.leadZ;
+        _compositionBiasX = framingOut.threatBiasX + framingOut.lineBiasX;
+        _compositionBiasZ = framingOut.threatBiasZ + framingOut.lineBiasZ;
+
+        // Flyby Focus and group fit remain the legacy composition's job; the new framing owns the
+        // ordinary threat lean and the Line. Consume only its containment outputs, and only when it
+        // asks for more than the new framing: a live Focus lease or a threat group that will not fit.
+        // Give the composition a complete view first — its group-fit zoom depends on the real cap.
+        _directorView.fov = baseFov;
+        _directorView.baseFov = baseFov;
+        _directorView.aspect = cam.aspect;
+        _directorView.tiltDeg = c.tilt || 60;
+        _directorView.dt = frameDt;
+        _directorView.maxZoom = resolveCombatCompositionZoomCap(p, _directorView);
+        // Seed at the player, not at the current (already biased) focus: the composition's bias is
+        // relative to the player-centred base, and seeding it with its own output would chase a
+        // moving target. The returned difference is the absolute offset the legacy frame wants.
+        _compositionFocusScratch.x = p.pos.x;
+        _compositionFocusScratch.z = p.pos.z;
+        const composition = resolveChaseComposition(
+          state,
+          p,
+          _compositionFocusScratch,
+          _directorView,
+          _compositionScratch,
+          null,
+          _compositionSticky,
+        );
+        const leaseActive = !!(state.player && state.player.flybyFocus && state.player.flybyFocus.active);
+        const groupFitZoom = Math.max(0, finiteOr(composition.minZoom, 0));
+        // Only a group that genuinely needs more than double the player's base distance overrides
+        // the preferred ±zoomBand. A normal 1-2 attacker fight stays inside the new framing's band;
+        // the legacy group fit is the containment backstop for a crowd that cannot fit there.
+        const groupOverBand = groupFitZoom > currentBaseZoom * 2
+          && framingOut.fightExtent > 1
+          && composition.nearbyEnemies >= 3;
+        // An active attacker outside the new framing's imminent set is exactly the old containment
+        // contract: keep the thing shooting at you visible even while you work a utility tether.
+        const legacyActiveThreat = composition.hasActiveAttacker
+          && groupFitZoom > currentBaseZoom * 2
+          && framingOut.imminentThreatCount === 0;
+        const needsLegacyContainment = leaseActive || groupOverBand || legacyActiveThreat;
+        if (needsLegacyContainment) {
+          const compositionScale = chaseCompositionMotionScale(composition, isMotionReduced(state));
+          // The old composition returns an absolute galactic focus that balances player and the
+          // leased/grouped bodies. Carry it as an offset from the player, not as a delta on the new
+          // framing's already-biased focus (that would double-bias and push the player to the edge).
+          const desiredBiasX = (composition.x - p.pos.x) * compositionScale;
+          const desiredBiasZ = (composition.z - p.pos.z) * compositionScale;
+          _legacyBiasX = dampSlewed(
+            _legacyBiasX,
+            desiredBiasX,
+            COMPOSITION_BIAS_LERP,
+            COMPOSITION_BIAS_SLEW,
+            frameDt,
+          );
+          _legacyBiasZ = dampSlewed(
+            _legacyBiasZ,
+            desiredBiasZ,
+            COMPOSITION_BIAS_LERP,
+            COMPOSITION_BIAS_SLEW,
+            frameDt,
+          );
+          framingOut.focusX = _playerLocalScratch.x + _legacyBiasX;
+          framingOut.focusZ = _playerLocalScratch.z + _legacyBiasZ;
+          _contextMinZoom = damp(_contextMinZoom, groupFitZoom, CONTEXT_ZOOM_LERP, frameDt);
+          _contextZoomCap = Math.max(COMPOSITION_ZOOM_MAX, groupFitZoom, _contextMinZoom);
+        } else {
+          _legacyBiasX = damp(_legacyBiasX, 0, COMPOSITION_BIAS_LERP, frameDt);
+          _legacyBiasZ = damp(_legacyBiasZ, 0, COMPOSITION_BIAS_LERP, frameDt);
+          if (Math.abs(_legacyBiasX) < 0.01) _legacyBiasX = 0;
+          if (Math.abs(_legacyBiasZ) < 0.01) _legacyBiasZ = 0;
+          _contextMinZoom = damp(_contextMinZoom, 0, CONTEXT_ZOOM_LERP, frameDt);
+          if (_contextMinZoom < 0.01) _contextMinZoom = 0;
+        }
+
+        // Speed and boost survive the CX-019 rewrite inside the same ±zoomBand envelope as the
+        // fight-extent zoom. The resting frame is the calibrated CHASE_ZOOM_DEFAULT (the old
+        // speed-zoom's at-cap distance is baked into it), so speed never tightens the picture;
+        // physics-earned overspeed and boost only open it, capped at the band.
+        _speedZoomSpeedEma = damp(
+          _speedZoomSpeedEma,
+          playerSpeed,
+          1 / SPEED_ZOOM_SPEED_SMOOTHING_S,
+          frameDt,
+        );
+        const rawExceptional = isMotionReduced(state) ? 0 : readOwnedExceptionalSpeed(state);
+        if (rawExceptional > 0) {
+          _exceptionalHold = Math.min(0.40, _exceptionalHold + frameDt);
+        } else {
+          _exceptionalHold = 0;
+        }
+        const exceptionalSpeed = _exceptionalHold >= 0.40 ? rawExceptional : 0;
+        const zoomBand = Number.isFinite(_framingView.options.zoomBand)
+          ? _framingView.options.zoomBand
+          : CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand;
+        const zoomBandCeiling = 1 + zoomBand;
+        _speedZoomFactor = Math.min(
+          zoomBandCeiling,
+          Math.max(1, resolveExceptionalSpeedZoomFactor(exceptionalSpeed, 1)),
+        );
+        _boostZoomFactor = stepBoostZoomFactor(
+          _boostZoomFactor,
+          !!(p.flags && p.flags.boosting),
+          frameDt,
+          isMotionReduced(state),
+        );
+        _contextZoomBias = 0;
+
+        _directorView.followX = framingOut.focusX;
+        _directorView.followZ = framingOut.focusZ;
         _directorView.playerLocalX = _playerLocalScratch.x;
         _directorView.playerLocalZ = _playerLocalScratch.z;
-        _directorView.followZoom = resolveBaseZoom() * _speedZoomFactor;
+        _directorView.followZoom = framingOut.zoom * _speedZoomFactor;
         _directorView.fov = baseFov;
         _directorView.baseFov = baseFov;
         _directorView.aspect = cam.aspect;
@@ -1380,148 +1527,79 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _directorFrame = cameraDirector.step(frameDt, state, p, _directorView);
         recoverEase = _directorFrame.mode === CameraDirectorMode.RECOVER;
         directorOwnsComposition = _directorFrame.mode !== CameraDirectorMode.FOLLOW;
-        if (directorOwnsComposition && !recoverEase) {
+        if (directorOwnsComposition) {
           fx = _directorFrame.focusX;
           fz = _directorFrame.focusZ;
-          _compositionBiasX = 0;
-          _compositionBiasZ = 0;
-          _contextZoomBias = 0;
           _contextMinZoom = 0;
-        } else if (recoverEase) {
-          // The director's eased focus stays the base of the frame; the ordinary composition runs
-          // on top of it, seeded AT that focus, so the handover to FOLLOW (whose seed is the same
-          // follow pose the ease lands on) is continuous in both bias and zoom. The bias is slewed
-          // and damped from its carried value — never a cut — and with no threat nearby every term
-          // relaxes to zero, which is bit-identical to the old dead-window behavior.
-          fx = _directorFrame.focusX;
-          fz = _directorFrame.focusZ;
-          _contextZoomCap = _directorView.maxZoom;
-          _compositionFocusScratch.x = fx + frameOrigin.x;
-          _compositionFocusScratch.z = fz + frameOrigin.z;
-          const composition = resolveChaseComposition(
-            state,
-            p,
-            _compositionFocusScratch,
-            _directorView,
-            _compositionScratch,
-            _tetherAnchorScratch,
-            _compositionSticky,
-          );
-          // Keeping an active attacker, a gyre, or a release meeting visible is functional
-          // framing. Reduced motion may soften ambient/tether bias but must not move the
-          // thing about to be hit out of the zoom geometry that was computed to contain it.
-          const compositionScale = chaseCompositionMotionScale(composition, isMotionReduced(state));
-          _contextZoomCap = Math.max(_contextZoomCap, composition.maxZoom || 0, _contextMinZoom);
-          const desiredBiasX = (composition.x - _compositionFocusScratch.x) * compositionScale;
-          const desiredBiasZ = (composition.z - _compositionFocusScratch.z) * compositionScale;
-          const biasRate = composition.hasGyreBowlFocus ? 4 : COMPOSITION_BIAS_LERP;
-          const biasSlew = composition.hasGyreBowlFocus ? 180 : COMPOSITION_BIAS_SLEW;
-          _compositionBiasX = dampSlewed(_compositionBiasX, desiredBiasX, biasRate, biasSlew, frameDt);
-          _compositionBiasZ = dampSlewed(_compositionBiasZ, desiredBiasZ, biasRate, biasSlew, frameDt);
-          _contextZoomBias = damp(_contextZoomBias, (composition.zoomBias || 0) * compositionScale, CONTEXT_ZOOM_LERP, frameDt);
-          // Fight distance eases in and eases out. A one-frame change of who is nearest
-          // must not retarget the zoom; the sticky hold above already keeps the anchor.
-          _contextMinZoom = damp(_contextMinZoom, Math.max(0, finiteOr(composition.minZoom, 0)), composition.hasGyreBowlFocus ? 8 : CONTEXT_ZOOM_LERP, frameDt);
-          fx += _compositionBiasX;
-          fz += _compositionBiasZ;
+          if (recoverEase || _directorFrame.mode === CameraDirectorMode.TETHER_PAIR) {
+            const clampedDir = clampFocusToCentralView(
+              fx,
+              fz,
+              _playerLocalScratch.x,
+              _playerLocalScratch.z,
+              finiteOr(_directorFrame.zoom, _dynamicZoom),
+              baseFov,
+              cam.aspect,
+              c.tilt || 60,
+              CAMERA_FRAMING_CONFIG,
+              _centralClampScratch,
+            );
+            fx = clampedDir.x;
+            fz = clampedDir.z;
+          }
         } else {
-          _contextZoomCap = _directorView.maxZoom;
-          // Seed focus is frame-local; threat/tether biases are pure relative offsets (origin-invariant).
-          _compositionFocusScratch.x = baseFx + frameOrigin.x;
-          _compositionFocusScratch.z = baseFz + frameOrigin.z;
-          const composition = resolveChaseComposition(
-            state,
-            p,
-            _compositionFocusScratch,
-            _directorView,
-            _compositionScratch,
-            _tetherAnchorScratch,
-            _compositionSticky,
-          );
-          // Keeping an active attacker, a gyre, or a release meeting visible is functional
-          // framing. Reduced motion may soften ambient/tether bias but must not move the
-          // thing about to be hit out of the zoom geometry that was computed to contain it.
-          const compositionScale = chaseCompositionMotionScale(composition, isMotionReduced(state));
-          _contextZoomCap = Math.max(_contextZoomCap, composition.maxZoom || 0, _contextMinZoom);
-          const desiredBiasX = (composition.x - _compositionFocusScratch.x) * compositionScale;
-          const desiredBiasZ = (composition.z - _compositionFocusScratch.z) * compositionScale;
-          const biasRate = composition.hasGyreBowlFocus ? 4 : COMPOSITION_BIAS_LERP;
-          const biasSlew = composition.hasGyreBowlFocus ? 180 : COMPOSITION_BIAS_SLEW;
-          _compositionBiasX = dampSlewed(_compositionBiasX, desiredBiasX, biasRate, biasSlew, frameDt);
-          _compositionBiasZ = dampSlewed(_compositionBiasZ, desiredBiasZ, biasRate, biasSlew, frameDt);
-          _contextZoomBias = damp(_contextZoomBias, (composition.zoomBias || 0) * compositionScale, CONTEXT_ZOOM_LERP, frameDt);
-          // Fight distance eases in and eases out. A one-frame change of who is nearest
-          // must not retarget the zoom; the sticky hold above already keeps the anchor.
-          const requestedMin = Math.max(0, finiteOr(composition.minZoom, 0));
-          _contextMinZoom = damp(_contextMinZoom, requestedMin, composition.hasGyreBowlFocus ? 8 : CONTEXT_ZOOM_LERP, frameDt);
-          fx = baseFx + _compositionBiasX;
-          fz = baseFz + _compositionBiasZ;
-          _safeFocusInputScratch.x = fx;
-          _safeFocusInputScratch.z = fz;
-          _safeFocusOptionsScratch.zoom = _dynamicZoom;
-          _safeFocusOptionsScratch.fov = baseFov;
-          _safeFocusOptionsScratch.aspect = cam.aspect;
-          const desiredSafe = clampFocusToPlayerSafeRect(
-            _safeFocusInputScratch,
-            _playerLocalProxy,
-            _safeFocusOptionsScratch,
-            _safeFocusScratch,
-          );
-          fx = desiredSafe.x;
-          fz = desiredSafe.z;
-          // FR-5: during the recenter window, ease the accumulated lookahead/aim/composition bias
-          // toward the ship so a boost-release or slingshot glides to center rather than snapping.
-          if (_recenterT > 0) {
-            _recenterT = Math.max(0, _recenterT - frameDt);
-            const biasScale = recenterBiasScale(_recenterT, _recenterDur);
-            fx = _playerLocalScratch.x + (fx - _playerLocalScratch.x) * biasScale;
-            fz = _playerLocalScratch.z + (fz - _playerLocalScratch.z) * biasScale;
-          }
-          // Boost draws the chase frame back ~2% of camera distance along velocity.
-          // A heavy massline latch springs toward the anchor, then back to the ship.
-          const motionReduced = isMotionReduced(state);
-          _boostLag = stepBoostLag(
-            _boostLag,
-            !!(p.flags && p.flags.boosting),
-            _dynamicZoom,
-            frameDt,
-            motionReduced,
-          );
-          if (playerSpeed > 1 && _boostLag > 0.01) {
-            const invSpeed = 1 / playerSpeed;
-            fx -= vx * invSpeed * _boostLag;
-            fz -= vz * invSpeed * _boostLag;
-          }
-          const tetherNow = state.player && state.player.tether;
-          let latchHeavy = false;
-          let latchX = 0;
-          let latchZ = 0;
-          const tetherLatched = !!(tetherNow && tetherNow.active);
-          if (tetherLatched && tetherNow.targetId != null
-            && state.entities && typeof state.entities.get === 'function') {
-            const anchored = state.entities.get(tetherNow.targetId);
-            if (anchored && anchored.pos
-              && Number.isFinite(anchored.pos.x) && Number.isFinite(anchored.pos.z)) {
-              latchHeavy = anchored.type === 'asteroid'
-                || (anchored.type !== 'ship' && Number(anchored.mass) >= 80);
-              latchX = anchored.pos.x;
-              latchZ = anchored.pos.z;
+          fx = framingOut.focusX;
+          fz = framingOut.focusZ;
+          // Preserve Gyre Snare power composition when the player is actively beaming/holding or
+          // bowling a Gyre clump (mouth sits 200+ WU ahead of the ship). Inactive in ordinary flight.
+          const hasGyreState = !!(state.gyreSnare || (_compositionSticky.gyreComposition && _compositionSticky.gyreComposition.remaining > 0));
+          if (hasGyreState) {
+            _compositionFocusScratch.x = fx + frameOrigin.x;
+            _compositionFocusScratch.z = fz + frameOrigin.z;
+            const gyreComp = resolveChaseComposition(
+              state,
+              p,
+              _compositionFocusScratch,
+              _directorView,
+              _compositionScratch,
+              _tetherAnchorScratch,
+              _compositionSticky,
+            );
+            if (gyreComp.hasGyreFocus) {
+              const desiredGyreX = gyreComp.x - _compositionFocusScratch.x;
+              const desiredGyreZ = gyreComp.z - _compositionFocusScratch.z;
+              const gyreRate = gyreComp.hasGyreBowlFocus ? 4 : COMPOSITION_BIAS_LERP;
+              const gyreSlew = gyreComp.hasGyreBowlFocus ? 180 : COMPOSITION_BIAS_SLEW;
+              _gyreBiasX = dampSlewed(_gyreBiasX, desiredGyreX, gyreRate, gyreSlew, frameDt);
+              _gyreBiasZ = dampSlewed(_gyreBiasZ, desiredGyreZ, gyreRate, gyreSlew, frameDt);
+              _contextMinZoom = damp(
+                _contextMinZoom,
+                Math.max(0, finiteOr(gyreComp.minZoom, 0)),
+                gyreComp.hasGyreBowlFocus ? 8 : CONTEXT_ZOOM_LERP,
+                frameDt,
+              );
+              _contextZoomCap = Math.max(_directorView.maxZoom, gyreComp.maxZoom || 0, _contextMinZoom);
+              fx += _gyreBiasX;
+              fz += _gyreBiasZ;
+            } else {
+              _gyreBiasX = damp(_gyreBiasX, 0, CONTEXT_ZOOM_LERP, frameDt);
+              _gyreBiasZ = damp(_gyreBiasZ, 0, CONTEXT_ZOOM_LERP, frameDt);
+              _contextMinZoom = damp(_contextMinZoom, 0, CONTEXT_ZOOM_LERP, frameDt);
+              if (_contextMinZoom < 0.01) _contextMinZoom = 0;
+              if (Math.abs(_gyreBiasX) < 0.01) _gyreBiasX = 0;
+              if (Math.abs(_gyreBiasZ) < 0.01) _gyreBiasZ = 0;
+              fx += _gyreBiasX;
+              fz += _gyreBiasZ;
             }
+          } else {
+            _gyreBiasX = 0;
+            _gyreBiasZ = 0;
+            // Legacy Focus/group-fit containment owns _contextMinZoom when it is active; its
+            // own branch decays it to zero when it is not. Do not zero it here.
           }
-          stepLatchSpring(_latchSpring, {
-            latched: tetherLatched,
-            heavy: latchHeavy,
-            anchorX: latchX,
-            anchorZ: latchZ,
-            playerX: p.pos.x,
-            playerZ: p.pos.z,
-            motionReduced,
-          }, worldDt);
-          fx += _latchSpring.x;
-          fz += _latchSpring.z;
         }
-        // counter-lean uses the ship's bank (already smoothed); fraction tuned for chase readability
-        bankForLean = (Number.isFinite(p.bank) ? p.bank : 0) * 0.068;
+        // CX-019 hard law: zero camera rotation (bankForLean is permanently 0).
+        bankForLean = 0;
       }
       const holding = _holdT > 0;
       if (holding) {
@@ -1529,119 +1607,65 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         fx = finiteOr(c.focus.x, fx);
         fz = finiteOr(c.focus.z, fz);
       }
-      const followLerp = finiteOr(c.lerp, 6);
       fx = finiteOr(fx, finiteOr(c.focus.x, 0));
       fz = finiteOr(fz, finiteOr(c.focus.z, 0));
-      if (holding || directorOwnsComposition) {
-        c.focus.x = fx;
-        c.focus.z = fz;
-      } else {
-        // damp() propagates NaN. A poisoned focus (death/corrupt pos) must recover, not stick.
-        c.focus.x = damp(finiteOr(c.focus.x, fx), fx, followLerp, frameDt);
-        c.focus.z = damp(finiteOr(c.focus.z, fz), fz, followLerp, frameDt);
-      }
+      // Focus is already critically damped by _framing.focusSpring (FOLLOW) or eased by
+      // cameraDirector; write directly without double-damping.
+      c.focus.x = fx;
+      c.focus.z = fz;
       if (!Number.isFinite(c.focus.x)) c.focus.x = fx;
       if (!Number.isFinite(c.focus.z)) c.focus.z = fz;
 
       // --- dynamic zoom ---
-      // chaseClose forces a tighter accessibility/profile choice; otherwise honor the exact c.zoom
-      // selection, whose fresh-run schema default is the R1 144-WU recovery frame.
       const baseZoom = resolveBaseZoom();
-      // Manual-zoom fast path (StarCraft contract): the base only moves on explicit player
-      // input, so carry its ratio straight onto the displayed distance. The ease below
-      // then only settles AUTOMATIC drift (speed/context/boost) instead of lagging the hand.
-      if (Number.isFinite(baseZoom) && baseZoom > 0
-        && Number.isFinite(_lastBaseZoom) && _lastBaseZoom > 0
-        && baseZoom !== _lastBaseZoom) {
-        const manualRatio = baseZoom / _lastBaseZoom;
-        if (Number.isFinite(manualRatio) && manualRatio > 0) {
-          _dynamicZoom = Math.max(
-            CAMERA_ZOOM_MIN,
-            Math.min(COMPOSITION_ZOOM_MAX, _dynamicZoom * manualRatio),
-          );
-        }
-      }
-      _lastBaseZoom = baseZoom;
-      let targetZoom = baseZoom;
-      if (p && p.pos) {
-        // The speed-zoom target follows a smoothed speed (SPEED_ZOOM_SPEED_SMOOTHING_S) so the
-        // camera never retargets from raw velocity noise, yet moves continuously instead of in
-        // 8 Hz steps. The actual distance still eases every frame through _dynamicZoom.
-        _speedZoomSpeedEma = damp(_speedZoomSpeedEma, playerSpeed, 1 / SPEED_ZOOM_SPEED_SMOOTHING_S, frameDt);
-        {
-          // Reduced motion keeps the ordinary 0.88..1.18 speed framing but suppresses the larger
-          // physics-earned pullback, matching the existing Massline release-camera contract.
-          // PQ-137.03: the ordinary frame is keyed to the hull's GOVERNED combat speed, not to the
-          // legacy derived `maxSpeed`. `p.maxSpeed` is ships.js's derived stat (engine topSpeed x
-          // SPEED_SCALE x handling x speedMass) and does not move with the drive catalog; for the
-          // starter it reads 172 against a governed cruise of 95, so a frame keyed to it would be
-          // saturated everywhere the fight actually happens.
-          const governedCap = resolveGovernedCombatSpeed(p, state, p.maxSpeed || 120);
-          const ordinarySpeedZoom = resolveSpeedZoomFactor(_speedZoomSpeedEma, governedCap, false);
-          // The above-cap opening is not computed here. `velocityLanguage`'s owner-bound record is
-          // the single writer; the owned exceptional-speed scalar and this ordinary camera curve
-          // share the governed combat-speed cap.
-          // A one-tick speed spike is not earned speed. The wide frame opens only after
-          // the owned exceptional scalar has held for a beat, then eases with everything else.
-          const rawExceptional = isMotionReduced(state) ? 0 : readOwnedExceptionalSpeed(state);
-          if (rawExceptional > 0) {
-            _exceptionalHold = Math.min(0.40, _exceptionalHold + frameDt);
-          } else {
-            _exceptionalHold = 0;
+      if (!(p && p.pos)) {
+        if (Number.isFinite(baseZoom) && baseZoom > 0
+          && Number.isFinite(_lastBaseZoom) && _lastBaseZoom > 0
+          && baseZoom !== _lastBaseZoom) {
+          const manualRatio = baseZoom / _lastBaseZoom;
+          if (Number.isFinite(manualRatio) && manualRatio > 0) {
+            _dynamicZoom = Math.max(
+              CAMERA_ZOOM_MIN,
+              Math.min(COMPOSITION_ZOOM_MAX, _dynamicZoom * manualRatio),
+            );
           }
-          const exceptionalSpeed = _exceptionalHold >= 0.40 ? rawExceptional : 0;
-          _speedZoomFactor = resolveExceptionalSpeedZoomFactor(
-            exceptionalSpeed,
-            ordinarySpeedZoom,
-          );
         }
-        targetZoom = baseZoom * _speedZoomFactor;
-        targetZoom *= (1 + _contextZoomBias);
-        targetZoom = Math.max(targetZoom, _contextMinZoom);
-        const tether = state.player && state.player.tether;
-        if (!directorOwnsComposition && tether && tether.active) {
-          // Mining/neutral massline keeps the ordinary chase camera. Slowing to work a tether must
-          // never make speed-zoom collapse the battlefield around player + rock; preserve the
-          // player's selected tactical distance and let context bias widen from there.
-          targetZoom = Math.max(targetZoom, baseZoom * (1 + _contextZoomBias));
-        }
+        _lastBaseZoom = baseZoom;
       }
-      _boostZoomFactor = stepBoostZoomFactor(
-        _boostZoomFactor,
-        !!(p && p.flags && p.flags.boosting),
-        frameDt,
-        isMotionReduced(state),
+      // Compose the displayed speed/boost factor separately so a provenance clear eases through
+      // the same chase damping as a speed change, not as a one-frame snap. Fight-extent zoom is
+      // already critically damped inside the framing solver.
+      const zoomBandValue = Number.isFinite(_framingView.options && _framingView.options.zoomBand)
+        ? _framingView.options.zoomBand
+        : CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand;
+      const bandCeiling = 1 + zoomBandValue;
+      const bandFloor = 1 - zoomBandValue;
+      const targetSpeedBoost = Math.min(
+        bandCeiling,
+        _speedZoomFactor * (directorOwnsComposition ? 1 : _boostZoomFactor),
       );
-      if (!directorOwnsComposition) targetZoom *= _boostZoomFactor;
-      // scripted push-zoom (dock fly-in / jump / kill-cam): multiplies the view while active, then
-      // decays. Negative factors push IN (tighter). Applied to targetZoom so it eases through the
-      // same _dynamicZoom damping as everything else.
-      // damp() rather than Euler (`x += -x * rate * dt`) in both phases: killCam() pushes with a
-      // 0.25 s duration, so _pushZoomDecay is 16/s, and against follow()'s 1/15 s frameDt clamp the
-      // Euler step factor reached 1.067 — past 1, which flips the sign. Because the factor is applied
-      // as `targetZoom *= (1 + _pushZoom)`, a sign flip pulls the camera through the ship. damp() is
-      // exp(-rate*dt) and cannot overshoot at any dt.
+      _speedZoomDisplayed = damp(_speedZoomDisplayed, targetSpeedBoost, ZOOM_LERP, frameDt);
+      let targetZoom = (p && p.pos) ? _framing.output.targetZoom * targetSpeedBoost : baseZoom;
+      let nextFollowZoom = (p && p.pos) ? _framing.output.zoom * _speedZoomDisplayed : baseZoom;
+      // One total envelope: fight extent and speed/boost share the same ±zoomBand around the
+      // player's base distance, so the two openings cannot stack past the authored band.
+      targetZoom = Math.min(baseZoom * bandCeiling, Math.max(baseZoom * bandFloor, targetZoom));
+      nextFollowZoom = Math.min(baseZoom * bandCeiling, Math.max(baseZoom * bandFloor, nextFollowZoom));
+      // Scripted non-hit push-zoom (dock fly-in / establishing transitions / death cam).
       if (Math.abs(_pushZoom) > 0.0001 || Math.abs(_pushZoomPeak) > 0.0001) {
-        if (!directorOwnsComposition) targetZoom *= (1 + _pushZoom);
+        if (!directorOwnsComposition) {
+          targetZoom *= (1 + _pushZoom);
+          nextFollowZoom *= (1 + _pushZoom);
+        }
         if (Math.abs(_pushZoomPeak) > 0.0001) {
           _pushZoom = damp(_pushZoom, _pushZoomPeak, _pushZoomRise, frameDt);
-          // Hand off to the decay phase once the rise has essentially arrived, so a push always
-          // returns to 0 even if the peak is never reached exactly.
           if (Math.abs(_pushZoomPeak - _pushZoom) <= Math.abs(_pushZoomPeak) * 0.06) _pushZoomPeak = 0;
         } else if (_pushZoomHoldS > 0) {
-          _pushZoomHoldS = Math.max(0, _pushZoomHoldS - frameDt); // an establishing shot holds wide first
+          _pushZoomHoldS = Math.max(0, _pushZoomHoldS - frameDt);
         } else {
           _pushZoom = damp(_pushZoom, 0, _pushZoomDecay, frameDt);
           if (Math.abs(_pushZoom) < 0.0001) _pushZoom = 0;
         }
-      }
-      if (!directorOwnsComposition && _contextMinZoom > 0) {
-        // SF-225: a scripted tighten (dock fly-in, kill kiss) multiplies past the containment
-        // floor applied above and cuts the attacker it was holding — at the cap edge the fly-in
-        // pushed a 245 wu attacker from NDC 0.64 settled to 1.0 off-frame. The floor binds every
-        // tightening channel; with no attacker the floor is 0 and the tighten is untouched.
-        targetZoom = Math.max(targetZoom, Math.min(_contextMinZoom, _contextZoomCap));
-        targetZoom = Math.min(targetZoom, _contextZoomCap);
       }
       _fieldBuildBlend = damp(_fieldBuildBlend, _fieldBuildActive ? 1 : 0, 7.5, frameDt);
       if (!_fieldBuildActive && _fieldBuildBlend < 0.005) {
@@ -1650,42 +1674,43 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _fieldBuildPanZ = 0;
       }
       if (_fieldBuildBlend > 0) {
-        targetZoom *= 1 + (_fieldBuildZoomMult - 1) * _fieldBuildBlend;
+        const fbMult = 1 + (_fieldBuildZoomMult - 1) * _fieldBuildBlend;
+        targetZoom *= fbMult;
+        nextFollowZoom *= fbMult;
       }
       if (holding && !_deathCam) {
         // PQ-159.02 camera hold: freeze distance as well as look-at.
       } else if (directorOwnsComposition) {
-        // A gate, a hostile rope, or a two-ship line asks for a distance.
-        //
-        // The director frame IS the eased composition. It already runs the authored
-        // CAMERA_DIRECTOR_EASE_S (0.35s) from whatever zoom it held on the previous frame, so it
-        // is continuous across a mode switch and cannot snap. Damping toward it here was damping a
-        // motion that was already authored, and the second filter cost real containment: the
-        // picture spent the first ~0.4s of every rope, gate or pair below a fit the director had
-        // already solved. Measured on the 150-unit tether-pair fixture, a 60 WU composed zoom
-        // opened 0.37 WU on frame 0 and was still 32 WU short at t=0.25s, so the attached
-        // hostile sat off-frame (NDC x 2.97 -> 1.09) for 24 consecutive frames before it fit,
-        // and the pair finally settled at t=2.0s instead of the authored 0.35s.
-        //
-        // Focus and look-at have always been adopted straight from the director frame above.
-        // Distance consumes it the same way, so every channel the director writes is the channel
-        // the picture uses. The rate clamp stays on the FOLLOW path, which is where targetZoom
-        // can genuinely jump (player scroll, speed zoom).
         _dynamicZoom = finiteOr(_directorFrame.zoom, _dynamicZoom);
-        // RECOVER eases home over the containment floor it is already warming (SF-218), so the
-        // released-into fight's frame starts opening during the ease instead of after it. The
-        // FOLLOW adoption continues from this zoom under the ordinary rate caps — no second
-        // cadence, no governor retune.
-        if (recoverEase) _dynamicZoom = Math.max(_dynamicZoom, _contextMinZoom);
         if (_deathCam && Math.abs(_pushZoom) > 0.0001) _dynamicZoom *= (1 + _pushZoom);
+        // Keep the critically damped framing state continuous across director handoffs by storing
+        // only the residual offset from the active framing springs into the handoff decay spring.
+        const desiredFollowX = _playerLocalScratch.x + _framing.leadSpring.x
+          + _framing.threatSpring.x + _framing.lineSpring.x;
+        const desiredFollowZ = _playerLocalScratch.z + _framing.leadSpring.z
+          + _framing.threatSpring.z + _framing.lineSpring.z;
+        _framing.focusSpring.x = c.focus.x - desiredFollowX;
+        _framing.focusSpring.z = c.focus.z - desiredFollowZ;
+        _framing.focusSpring.vx = 0;
+        _framing.focusSpring.vz = 0;
+        _framing.zoomSpring.value = _dynamicZoom;
+        _framing.zoomSpring.velocity = 0;
       } else {
-        let nextZoom = damp(_dynamicZoom, targetZoom, ZOOM_LERP, frameDt);
-        const zoomStep = ZOOM_OUT_RATE_MAX_WU_PER_S
-          * Math.min(Math.max(finiteOr(frameDt, 0), 0), ZOOM_OUT_STEP_MAX_FRAME_DT);
-        // Same rate in and out. A fight that opens and a fight that ends are one motion.
-        if (nextZoom > _dynamicZoom) nextZoom = Math.min(nextZoom, _dynamicZoom + zoomStep);
-        else if (nextZoom < _dynamicZoom) nextZoom = Math.max(nextZoom, _dynamicZoom - zoomStep);
-        _dynamicZoom = nextZoom;
+        let desiredZoom = Math.max(CAMERA_ZOOM_MIN, nextFollowZoom);
+        if (_contextMinZoom > 0) {
+          const baseGoal = Math.max(CAMERA_ZOOM_MIN, targetZoom);
+          const gyreTarget = Math.min(Math.max(baseGoal, _contextMinZoom), Math.max(baseGoal, _contextZoomCap));
+          const stepCap = ZOOM_OUT_RATE_MAX_WU_PER_S
+            * Math.min(Math.max(finiteOr(frameDt, 0), 0), ZOOM_OUT_STEP_MAX_FRAME_DT);
+          let nextZoom = damp(_dynamicZoom, gyreTarget, ZOOM_LERP, frameDt);
+          if (nextZoom > _dynamicZoom) nextZoom = Math.min(nextZoom, _dynamicZoom + stepCap);
+          else if (nextZoom < _dynamicZoom) nextZoom = Math.max(nextZoom, _dynamicZoom - stepCap);
+          _dynamicZoom = nextZoom;
+          _framing.zoomSpring.value = _dynamicZoom;
+          _framing.zoomSpring.velocity = 0;
+        } else {
+          _dynamicZoom = desiredZoom;
+        }
       }
       // Sim-lane visibility transport: the worker's projector (tableChaseFraming)
       // consumes the DISPLAYED envelope — the eased distance actually placed this
@@ -1715,85 +1740,58 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         cam.near = _dynamicNear;
         cam.updateProjectionMatrix();
       }
-      if (p && p.pos && !directorOwnsComposition) {
-        // Safe-rect is frame-local (player proxy holds projected XZ for this frame).
-        // Use authored base FOV so feel-layer punches cannot expand/contract the safe rect mid-dodge.
+      if (p && p.pos && !directorOwnsComposition && !(_contextMinZoom > 0)) {
+        // CX-019: final central-70% player containment clamp at the actual applied zoom.
         const safeBaseFov = Math.max(
           10,
           Math.min(140, finiteOr(state.settings && state.settings.video && state.settings.video.fov, 50)),
         );
-        _safeFocusOptionsScratch.zoom = _dynamicZoom;
-        _safeFocusOptionsScratch.fov = safeBaseFov;
-        _safeFocusOptionsScratch.aspect = cam.aspect;
-        const safeFocus = clampFocusToPlayerSafeRect(
-          c.focus,
-          _playerLocalProxy,
-          _safeFocusOptionsScratch,
-          _safeFocusScratch,
+        const finalSafe = clampFocusToCentralView(
+          c.focus.x,
+          c.focus.z,
+          _playerLocalScratch.x,
+          _playerLocalScratch.z,
+          _dynamicZoom,
+          safeBaseFov,
+          cam.aspect,
+          c.tilt || 60,
+          CAMERA_FRAMING_CONFIG,
+          _centralClampScratch,
         );
-        if (safeFocus.clamped) {
-          c.focus.x = safeFocus.x;
-          c.focus.z = safeFocus.z;
+        if (finalSafe.clamped) {
+          c.focus.x = finalSafe.x;
+          c.focus.z = finalSafe.z;
         }
       }
       if (!directorOwnsComposition) {
         _directorFrame = cameraDirector.syncFollow(c.focus.x, c.focus.z, _dynamicZoom);
       }
-      computeOffset(_dynamicZoom);
-      let shakeRoll = 0;
-      let shakePitch = 0;
-      if (c.trauma > 0) {
-        c.trauma = decayCameraTrauma(c.trauma, worldDt);
-        const t2 = c.trauma * c.trauma;
-        // Shake amplitude = motionReduce factor × band-3 shakeScale × trauma². The two reductions are
-        // composed deliberately rather than folded: motionReduce is the player's accessibility choice
-        // and is owned HERE; shakeScale is the ADR D7 band-3 design choice (1 → 0.55 across ratio
-        // 5 → 10) and is owned by velocityLanguage.js, which the field leaves UNSCALED by motionReduce
-        // so the camera lane's own motionReduce handling is what carries the accessibility reduction.
-        const motionScale = isMotionReduced(state) ? MOTION_REDUCE_SHAKE_SCALE : 1;
-        const vl = readVelocityLanguage(state);
-        const bandShake = vl && vl.drive && Number.isFinite(vl.drive.shakeScale) ? vl.drive.shakeScale : 1;
-        const shakeScale = motionScale * bandShake * screenShakeScale(state && state.settings);
-        // Resample the shake noise on a FIXED-RATE accumulator, not once per rendered frame. The
-        // amplitude was already frame-rate independent (trauma decays against frameDt above), but the
-        // *frequency* was the display refresh rate: the same trauma read as a fast buzz at 144 Hz and
-        // a slow wobble at 30 Hz, so shake felt like a different effect on different monitors. Held
-        // between steps, so the four channels stay mutually coherent the way the note below requires.
-        _shakeNoiseT += worldDt;
-        while (_shakeNoiseT >= SHAKE_NOISE_STEP_S) {
-          _shakeNoiseT -= SHAKE_NOISE_STEP_S;
-          _shakeNoise[0] = Math.random() * 2 - 1;
-          _shakeNoise[1] = Math.random() * 2 - 1;
-          _shakeNoise[2] = Math.random() * 2 - 1;
-          _shakeNoise[3] = Math.random() * 2 - 1;
-        }
-        c.shakeOffset.set(
-          _shakeNoise[0] * SHAKE_POS_MAX * shakeScale * t2,
-          0,
-          _shakeNoise[1] * SHAKE_POS_MAX * shakeScale * t2,
-        );
-        // GR-6: angular shake — roll + pitch jitter, trauma²-scaled. Sampled together with the
-        // translational channels so it stays coherent rather than vibrating independently.
-        shakeRoll = _shakeNoise[2] * SHAKE_ROT_ROLL * shakeScale * t2;
-        shakePitch = _shakeNoise[3] * SHAKE_ROT_PITCH * shakeScale * t2;
-      } else {
-        c.shakeOffset.set(0, 0, 0);
-        // Arm the resampler so the FIRST shaking frame displaces immediately. Without this the
-        // fixed-rate accumulator can swallow up to one step (31 ms) before the first sample lands,
-        // which both softens the impact the shake is reacting to and leaves shakeOffset at zero on
-        // the frame trauma arrives.
-        _shakeNoiseT = SHAKE_NOISE_STEP_S;
-      }
-      // PQ-159.00 kick integration: the offset translates BOTH the camera and its look-at target,
-      // so the whole frame slides in the direction the hull was knocked (the ship visibly displaces
-      // off-centre for a beat) instead of orbiting the focus the way a position-only offset would.
-      // c.focus itself is never written — the kick cannot feed back into the damped follow.
-      if (_kick.envX !== 0 || _kick.envZ !== 0 || _kick.x !== 0 || _kick.z !== 0) {
-        stepCameraKick(_kick, worldDt);
-      }
-      c.kickOffset.set(_kick.x, 0, _kick.z);
+      // CX-019 hard laws: zero camera shake, zero impact offsets, zero camera rotation.
+      c.trauma = 0;
+      c.shakeOffset.set(0, 0, 0);
+      _kick.envX = 0;
+      _kick.envZ = 0;
+      _kick.x = 0;
+      _kick.z = 0;
+      c.kickOffset.set(0, 0, 0);
       const reduced = isMotionReduced(state);
       const stern = !!p && !_deathCam && resolveSteeringView(state, { death: _deathCam }) === 'racing';
+      const openingWeight = p && p.alive !== false ? foundryOpening.weight(state, foundryCenter,
+        !reduced && !state.settings?.accessibility?.motionReduce && !stern && !_deathCam
+          && !photo?.active && !_fieldBuildActive && !directorOwnsComposition && cam.aspect >= 1.6,
+        presentationNow) : 0;
+      let displayedDistance = _dynamicZoom;
+      if (openingWeight > 0) {
+        const origin = readFrameOrigin(state, _frameOriginScratch);
+        const x = foundryCenter.x - origin.x + FOUNDRY_OPENING_VIEW.x;
+        const z = foundryCenter.z - origin.z + FOUNDRY_OPENING_VIEW.z;
+        c.focus.x += (x - c.focus.x) * openingWeight;
+        c.focus.z += (z - c.focus.z) * openingWeight;
+        displayedDistance += (FOUNDRY_OPENING_VIEW.distance - displayedDistance) * openingWeight;
+        c.displayedZoom = displayedDistance;
+        c.composedZoom = displayedDistance;
+      }
+      computeOffset(displayedDistance);
       const panX = _fieldBuildPanX * _fieldBuildBlend;
       const panZ = _fieldBuildPanZ * _fieldBuildBlend;
       _overheadPose.eyeX = c.focus.x + panX + offset.x;
@@ -1823,27 +1821,15 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         c.clearanceScale = scale;
         c.clearanceDiag = _glide.diag;
       }
-      camX += c.shakeOffset.x + c.kickOffset.x;
-      camZ += c.shakeOffset.z + c.kickOffset.z;
       cam.position.set(camX, camY, camZ);
-      // Kick slides the whole frame. Shake stays on the eye. Neither may orbit the look point.
       applyChaseLookAt(
         cam, camX, camY, camZ,
-        pose.lookX + c.kickOffset.x,
-        pose.lookZ + c.kickOffset.z,
+        pose.lookX,
+        pose.lookZ,
         _lookAtCache,
       );
-      // apply a gentle, damped roll in the camera's local frame — counter to the ship's bank so the
-      // view tips into the turn. lookAt() set the quaternion; we post-multiply a local-Z rotation so
-      // we never clobber the heading (safe with the no-yaw-follow rule).
-      const targetRoll = reduced ? 0 : Math.max(-ROLL_MAX, Math.min(ROLL_MAX, bankForLean));
-      camRoll = damp(camRoll, targetRoll, ROLL_LERP, frameDt);
-      _rollQ.setFromAxisAngle(_FORWARD, camRoll);
-      cam.quaternion.multiply(_rollQ);
-      // GR-6: apply rotational shake after the bank roll. Post-multiplying local-axis quats keeps the
-      // shake in the camera's frame (spins the image, never drags the heading).
-      if (shakeRoll) { _shakeRollQ.setFromAxisAngle(_FORWARD, shakeRoll); cam.quaternion.multiply(_shakeRollQ); }
-      if (shakePitch) { _shakePitchQ.setFromAxisAngle(_camRight, shakePitch); cam.quaternion.multiply(_shakePitchQ); }
+      // CX-019 hard law: zero camera rotation — no bank counter-lean roll, no rotational shake.
+      camRoll = 0;
       // The pose is final — publish it for the sim-lane visibility transport.
       // viewKind follows the steering view the player selected; viewMix is the
       // eased blend so a mid-transition frame still reads as the pose it is.

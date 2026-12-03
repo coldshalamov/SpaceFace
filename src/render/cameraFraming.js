@@ -1,0 +1,827 @@
+// CX-019: Critically damped chase-camera framing solver (B + C + E + Line frames the swing).
+//
+// Pure math + state steppers: no Three.js, no DOM, no simulation writes, allocation-free per frame.
+// Reads all tuning from src/data/cameraFraming.js.
+
+import {
+  CAMERA_FRAMING_CONFIG,
+  resolveCameraFramingOptions,
+} from '../data/cameraFraming.js';
+import { entityWeaponBlocked } from '../combat/runtime.js';
+import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
+import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+
+// Analytic critically damped spring: x'' + 2*w*x' + w^2*(x - target) = 0.
+// For a unit step from rest, (1 + w*t) * exp(-w*t) = 0.10 at w*t = 3.88972017 (90% settled).
+export const CRITICAL_SETTLE_90 = 3.88972016986743;
+
+const DEFAULT_FOV = 50;
+const DEFAULT_ASPECT = 16 / 9;
+const DEFAULT_TILT_DEG = 60;
+const DEFAULT_ZOOM = 144;
+const CAMERA_ZOOM_FLOOR = 45;
+const CAMERA_ZOOM_CEILING = 330;
+
+function finiteOr(value, fallback) {
+  return Number.isFinite(value) ? value : fallback;
+}
+
+function clamp(value, min, max) {
+  return value < min ? min : (value > max ? max : value);
+}
+
+function clamp01(value) {
+  return value <= 0 ? 0 : (value >= 1 ? 1 : value);
+}
+
+/** 1D critically damped spring state. */
+export function createCriticalSpring(initial = 0) {
+  const v = finiteOr(initial, 0);
+  return { value: v, velocity: 0 };
+}
+
+export function resetCriticalSpring(spring, value = 0) {
+  spring.value = finiteOr(value, 0);
+  spring.velocity = 0;
+  return spring;
+}
+
+/**
+ * Advance a 1D critically damped spring toward `target` using the exact closed-form solution.
+ * Guaranteed zero overshoot from rest and unconditionally stable at any finite dt >= 0.
+ */
+export function stepCriticalSpring(spring, target, settleS, dt, maxSpeed = Infinity) {
+  const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
+  const cur = finiteOr(spring.value, 0);
+  const tgt = finiteOr(target, cur);
+  if (step <= 0) {
+    spring.value = cur;
+    return cur;
+  }
+  const tau = Math.max(1e-3, finiteOr(settleS, 0.4));
+  const w = CRITICAL_SETTLE_90 / tau;
+  const dx = cur - tgt;
+  const vel = finiteOr(spring.velocity, 0);
+  const temp = (vel + w * dx) * step;
+  const exp = Math.exp(-w * step);
+  let nextVel = (vel - w * temp) * exp;
+  let nextVal = tgt + (dx + temp) * exp;
+
+  if (Number.isFinite(maxSpeed) && maxSpeed > 0) {
+    const maxDelta = maxSpeed * step;
+    const delta = nextVal - cur;
+    if (delta > maxDelta) {
+      nextVal = cur + maxDelta;
+      nextVel = Math.min(nextVel, maxSpeed);
+    } else if (delta < -maxDelta) {
+      nextVal = cur - maxDelta;
+      nextVel = Math.max(nextVel, -maxSpeed);
+    }
+  }
+  if (Math.abs(nextVal - tgt) < 1e-6 && Math.abs(nextVel) < 1e-6) {
+    nextVal = tgt;
+    nextVel = 0;
+  }
+  spring.value = nextVal;
+  spring.velocity = nextVel;
+  return nextVal;
+}
+
+/** 2D critically damped spring state (XZ ground plane). */
+export function createCriticalSpring2D(x = 0, z = 0) {
+  return {
+    x: finiteOr(x, 0),
+    z: finiteOr(z, 0),
+    vx: 0,
+    vz: 0,
+  };
+}
+
+export function resetCriticalSpring2D(spring, x = 0, z = 0) {
+  spring.x = finiteOr(x, 0);
+  spring.z = finiteOr(z, 0);
+  spring.vx = 0;
+  spring.vz = 0;
+  return spring;
+}
+
+export function stepCriticalSpring2D(spring, targetX, targetZ, settleS, dt, maxSpeed = Infinity) {
+  const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
+  const cx = finiteOr(spring.x, 0);
+  const cz = finiteOr(spring.z, 0);
+  const tx = finiteOr(targetX, cx);
+  const tz = finiteOr(targetZ, cz);
+  if (step <= 0) {
+    spring.x = cx;
+    spring.z = cz;
+    return spring;
+  }
+  const tau = Math.max(1e-3, finiteOr(settleS, 0.4));
+  const w = CRITICAL_SETTLE_90 / tau;
+  const exp = Math.exp(-w * step);
+
+  const dx = cx - tx;
+  const dz = cz - tz;
+  const vx = finiteOr(spring.vx, 0);
+  const vz = finiteOr(spring.vz, 0);
+  const tempX = (vx + w * dx) * step;
+  const tempZ = (vz + w * dz) * step;
+
+  let nextVx = (vx - w * tempX) * exp;
+  let nextVz = (vz - w * tempZ) * exp;
+  let nextX = tx + (dx + tempX) * exp;
+  let nextZ = tz + (dz + tempZ) * exp;
+
+  if (Number.isFinite(maxSpeed) && maxSpeed > 0) {
+    const moveX = nextX - cx;
+    const moveZ = nextZ - cz;
+    const moveDist = Math.hypot(moveX, moveZ);
+    const maxDelta = maxSpeed * step;
+    if (moveDist > maxDelta && moveDist > 1e-9) {
+      const s = maxDelta / moveDist;
+      nextX = cx + moveX * s;
+      nextZ = cz + moveZ * s;
+      const vLen = Math.hypot(nextVx, nextVz);
+      if (vLen > maxSpeed) {
+        const vs = maxSpeed / vLen;
+        nextVx *= vs;
+        nextVz *= vs;
+      }
+    }
+  }
+  if (Math.abs(nextX - tx) < 1e-6 && Math.abs(nextVx) < 1e-6) { nextX = tx; nextVx = 0; }
+  if (Math.abs(nextZ - tz) < 1e-6 && Math.abs(nextVz) < 1e-6) { nextZ = tz; nextVz = 0; }
+  spring.x = nextX;
+  spring.z = nextZ;
+  spring.vx = nextVx;
+  spring.vz = nextVz;
+  return spring;
+}
+
+/**
+ * Ground-plane screen span at the focus plane for the tilted top-down chase camera.
+ * Camera sits at (focusX, D*sin(tilt), focusZ - D*cos(tilt)) looking at (focusX, 0, focusZ).
+ */
+export function groundScreenSpanAtFocus(zoom, fovDeg = DEFAULT_FOV, aspect = DEFAULT_ASPECT, tiltDeg = DEFAULT_TILT_DEG, out = null) {
+  const dst = out || { halfW: 0, halfH: 0, screenW: 0, screenH: 0 };
+  const D = Math.max(1, finiteOr(zoom, DEFAULT_ZOOM));
+  const fov = clamp(finiteOr(fovDeg, DEFAULT_FOV), 10, 140);
+  const asp = Math.max(0.25, finiteOr(aspect, DEFAULT_ASPECT));
+  const tilt = clamp(finiteOr(tiltDeg, DEFAULT_TILT_DEG), 5, 89) * Math.PI / 180;
+  const tanHalf = Math.tan((fov * Math.PI / 180) * 0.5);
+  const sinTilt = Math.sin(tilt);
+  const halfW = D * tanHalf * asp;
+  const halfH = (D * tanHalf) / Math.max(0.15, sinTilt);
+  dst.halfW = halfW;
+  dst.halfH = halfH;
+  dst.screenW = halfW * 2;
+  dst.screenH = halfH * 2;
+  return dst;
+}
+
+/**
+ * Exact analytic NDC projection of a ground-plane point (x, 0, z) under the tilted chase camera
+ * with zero roll/rotation. Matches Three.js PerspectiveCamera.project() for lookAt(focusX, 0, focusZ).
+ */
+export function projectGroundPointNdc(
+  x, z, focusX, focusZ, zoom, fovDeg = DEFAULT_FOV, aspect = DEFAULT_ASPECT, tiltDeg = DEFAULT_TILT_DEG, out = null,
+) {
+  const dst = out || { ndcX: 0, ndcY: 0, depth: 0, onScreen: false };
+  const D = Math.max(1, finiteOr(zoom, DEFAULT_ZOOM));
+  const fov = clamp(finiteOr(fovDeg, DEFAULT_FOV), 10, 140);
+  const asp = Math.max(0.25, finiteOr(aspect, DEFAULT_ASPECT));
+  const tilt = clamp(finiteOr(tiltDeg, DEFAULT_TILT_DEG), 5, 89) * Math.PI / 180;
+  const tanHalf = Math.tan((fov * Math.PI / 180) * 0.5);
+  const dx = finiteOr(x, 0) - finiteOr(focusX, 0);
+  const dz = finiteOr(z, 0) - finiteOr(focusZ, 0);
+  const depth = D + Math.cos(tilt) * dz;
+  if (!(depth > 1e-4) || !(tanHalf > 1e-6)) {
+    dst.ndcX = Infinity;
+    dst.ndcY = Infinity;
+    dst.depth = depth;
+    dst.onScreen = false;
+    return dst;
+  }
+  const ndcX = (-dx / depth) / (tanHalf * asp);
+  const ndcY = (Math.sin(tilt) * dz / depth) / tanHalf;
+  dst.ndcX = ndcX;
+  dst.ndcY = ndcY;
+  dst.depth = depth;
+  dst.onScreen = Math.abs(ndcX) <= 1 && Math.abs(ndcY) <= 1;
+  return dst;
+}
+
+/**
+ * Exact tilted-projection clamp guaranteeing the player ship stays inside the central 70% of the view
+ * (|ndcX| <= clampNdcX, |ndcY| <= clampNdcY, where central 70% = [-0.70, +0.70]).
+ * Handles perspective foreshortening asymmetry along Z so neither north nor south motion can escape.
+ */
+export function clampFocusToCentralView(
+  focusX, focusZ, playerX, playerZ, zoom, fovDeg = DEFAULT_FOV, aspect = DEFAULT_ASPECT,
+  tiltDeg = DEFAULT_TILT_DEG, config = CAMERA_FRAMING_CONFIG, out = null,
+) {
+  const dst = out || { x: 0, z: 0, clampedX: false, clampedZ: false, clamped: false };
+  const px = finiteOr(playerX, 0);
+  const pz = finiteOr(playerZ, 0);
+  let fx = finiteOr(focusX, px);
+  let fz = finiteOr(focusZ, pz);
+
+  const D = Math.max(1, finiteOr(zoom, DEFAULT_ZOOM));
+  const fov = clamp(finiteOr(fovDeg, DEFAULT_FOV), 10, 140);
+  const asp = Math.max(0.25, finiteOr(aspect, DEFAULT_ASPECT));
+  const tilt = clamp(finiteOr(tiltDeg, DEFAULT_TILT_DEG), 5, 89) * Math.PI / 180;
+  const tanHalf = Math.tan((fov * Math.PI / 180) * 0.5);
+  const sinTilt = Math.sin(tilt);
+  const cosTilt = Math.cos(tilt);
+
+  const safeCfg = (config && config.playerSafeZone) || CAMERA_FRAMING_CONFIG.playerSafeZone;
+  const capX = clamp(finiteOr(safeCfg.clampNdcX, 0.64), 0.1, 0.69);
+  const capY = clamp(finiteOr(safeCfg.clampNdcY, 0.64), 0.1, 0.69);
+  const ky = capY * tanHalf;
+
+  // Player relative Z: dz = pz - fz.
+  // North bound (dz > 0 => player near top): sinTilt*dz <= ky*(D + cosTilt*dz)
+  //   => dz <= (ky*D) / (sinTilt - ky*cosTilt)  => fz >= pz - maxNorthDz
+  // South bound (dz < 0 => player near bottom): -sinTilt*dz <= ky*(D + cosTilt*dz)
+  //   => -dz <= (ky*D) / (sinTilt + ky*cosTilt) => fz <= pz + maxSouthDz
+  const northDenom = Math.max(0.05, sinTilt - ky * cosTilt);
+  const southDenom = Math.max(0.05, sinTilt + ky * cosTilt);
+  const maxNorthDz = (ky * D) / northDenom;
+  const maxSouthDz = (ky * D) / southDenom;
+
+  let clampedZ = false;
+  const minFz = pz - maxNorthDz;
+  const maxFz = pz + maxSouthDz;
+  if (fz < minFz) { fz = minFz; clampedZ = true; }
+  else if (fz > maxFz) { fz = maxFz; clampedZ = true; }
+
+  // Horizontal bound at the player's actual camera depth after Z clamp.
+  const playerDepth = Math.max(1, D + cosTilt * (pz - fz));
+  const maxDx = capX * tanHalf * asp * playerDepth;
+  let clampedX = false;
+  const minFx = px - maxDx;
+  const maxFx = px + maxDx;
+  if (fx < minFx) { fx = minFx; clampedX = true; }
+  else if (fx > maxFx) { fx = maxFx; clampedX = true; }
+
+  dst.x = fx;
+  dst.z = fz;
+  dst.clampedX = clampedX;
+  dst.clampedZ = clampedZ;
+  dst.clamped = clampedX || clampedZ;
+  return dst;
+}
+
+/** Allocation-free solver state owned by the chase camera controller. */
+export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, initialZoom = DEFAULT_ZOOM) {
+  const threatPoolSize = CAMERA_FRAMING_CONFIG.threatBias.maxThreatsConsidered;
+  const threats = new Array(threatPoolSize);
+  for (let i = 0; i < threatPoolSize; i++) {
+    threats[i] = { x: 0, z: 0, radius: 0, imminent: false };
+  }
+  return {
+    // Critically damped residual handoff decay spring (zero steady-state ramp lag in FOLLOW).
+    focusSpring: createCriticalSpring2D(0, 0),
+    leadSpring: createCriticalSpring2D(0, 0),
+    threatSpring: createCriticalSpring2D(0, 0),
+    lineSpring: createCriticalSpring2D(0, 0),
+    zoomSpring: createCriticalSpring(initialZoom),
+    // Smooth release tail for "the Line frames the swing" on wrecking-ball throws.
+    lineTailRemainS: 0,
+    lineLastRelX: 0,
+    lineLastRelZ: 0,
+    lineLastRadius: 0,
+    lineLastTargetId: null,
+    // Reusable scratch records (zero per-frame heap allocations).
+    _options: { leadAhead: true, zoomBand: CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand },
+    _span: { halfW: 0, halfH: 0, screenW: 0, screenH: 0 },
+    _line: { active: false, latched: false, x: 0, z: 0, radius: 0, blend: 0, targetId: null },
+    _clamp: { x: 0, z: 0, clampedX: false, clampedZ: false, clamped: false },
+    _proj: { ndcX: 0, ndcY: 0, depth: 0, onScreen: false },
+    _threats: threats,
+    // Diagnostics snapshot (read by camera.zoomDiagnostics and tests).
+    output: {
+      focusX: finiteOr(initialFocusX, 0),
+      focusZ: finiteOr(initialFocusZ, 0),
+      zoom: finiteOr(initialZoom, DEFAULT_ZOOM),
+      targetZoom: finiteOr(initialZoom, DEFAULT_ZOOM),
+      leadX: 0,
+      leadZ: 0,
+      threatBiasX: 0,
+      threatBiasZ: 0,
+      lineBiasX: 0,
+      lineBiasZ: 0,
+      activeThreatCount: 0,
+      imminentThreatCount: 0,
+      lineLatched: false,
+      lineActive: false,
+      fightExtent: 0,
+      zoomMultiplier: 1,
+      clampedToSafeZone: false,
+    },
+  };
+}
+
+export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zoom = DEFAULT_ZOOM) {
+  if (!framingState) return framingState;
+  const fx = finiteOr(focusX, 0);
+  const fz = finiteOr(focusZ, 0);
+  const z = finiteOr(zoom, DEFAULT_ZOOM);
+  resetCriticalSpring2D(framingState.focusSpring, 0, 0);
+  resetCriticalSpring2D(framingState.leadSpring, 0, 0);
+  resetCriticalSpring2D(framingState.threatSpring, 0, 0);
+  resetCriticalSpring2D(framingState.lineSpring, 0, 0);
+  resetCriticalSpring(framingState.zoomSpring, z);
+  framingState.lineTailRemainS = 0;
+  framingState.lineLastRelX = 0;
+  framingState.lineLastRelZ = 0;
+  framingState.lineLastRadius = 0;
+  framingState.lineLastTargetId = null;
+  framingState.output.focusX = fx;
+  framingState.output.focusZ = fz;
+  framingState.output.zoom = z;
+  framingState.output.targetZoom = z;
+  framingState.output.leadX = 0;
+  framingState.output.leadZ = 0;
+  framingState.output.threatBiasX = 0;
+  framingState.output.threatBiasZ = 0;
+  framingState.output.lineBiasX = 0;
+  framingState.output.lineBiasZ = 0;
+  framingState.output.activeThreatCount = 0;
+  framingState.output.imminentThreatCount = 0;
+  framingState.output.lineLatched = false;
+  framingState.output.lineActive = false;
+  framingState.output.fightExtent = 0;
+  framingState.output.zoomMultiplier = 1;
+  framingState.output.clampedToSafeZone = false;
+  return framingState;
+}
+
+/** Shift frame-local coordinates on floating-origin rebase without disturbing relative springs. */
+export function reprojectCameraFramingState(framingState, dx, dz) {
+  if (!framingState) return;
+  const ox = finiteOr(dx, 0);
+  const oz = finiteOr(dz, 0);
+  if (ox === 0 && oz === 0) return;
+  framingState.output.focusX += ox;
+  framingState.output.focusZ += oz;
+}
+
+function threatCandidates(state) {
+  const index = state && state.entityIndex;
+  if (index && index.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.shipLike)) {
+    return index.shipLike;
+  }
+  return state && state.entities && typeof state.entities.values === 'function'
+    ? state.entities.values()
+    : [];
+}
+
+function resolveEntityById(state, id) {
+  if (id == null || !state || !state.entities || typeof state.entities.get !== 'function') return null;
+  const ent = state.entities.get(id);
+  if (!ent || ent.alive === false || !ent.pos) return null;
+  if (!Number.isFinite(ent.pos.x) || !Number.isFinite(ent.pos.z)) return null;
+  return ent;
+}
+
+/**
+ * Resolve the active Line endpoint in frame-local coordinates so both ends of the Line
+ * (player ship + latched rock/wreck/enemy/totem) stay cleanly in frame during hummingbird
+ * orbits and wrecking-ball throws.
+ */
+function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frameOriginX, frameOriginZ, framingState, dt, config, out) {
+  const lineCfg = config.lineFraming;
+  out.active = false;
+  out.latched = false;
+  out.x = playerLocalX;
+  out.z = playerLocalZ;
+  out.radius = 0;
+  out.blend = 0;
+  out.targetId = null;
+  if (!lineCfg || lineCfg.enabled === false || !state || !player) return out;
+
+  // 1. Check active player tether or combat attachment.
+  let targetEntity = null;
+  const tether = state.player && state.player.tether;
+  if (tether && tether.active && tether.targetId != null) {
+    targetEntity = resolveEntityById(state, tether.targetId);
+  }
+  if (!targetEntity) {
+    const attachments = state.combat && state.combat.attachments && state.combat.attachments.byId;
+    if (attachments) {
+      for (const id in attachments) {
+        if (!Object.prototype.hasOwnProperty.call(attachments, id)) continue;
+        const att = attachments[id];
+        if (!att || att.state !== 'active') continue;
+        let otherId = null;
+        if (att.ownerId === player.id) otherId = att.targetId;
+        else if (att.targetId === player.id) otherId = att.ownerId;
+        if (otherId == null) continue;
+        const candidate = resolveEntityById(state, otherId);
+        if (candidate) {
+          targetEntity = candidate;
+          break;
+        }
+      }
+    }
+  }
+
+  if (targetEntity) {
+    // "The Line frames the swing" is for a body the player is swinging or towing as a weapon or
+    // cargo. A utility line onto a live asteroid (mining) keeps the ordinary chase composition; it
+    // must not midpoint-lock the camera between the ship and the rock. The discriminator is the
+    // sim's own tetherPayload flag (set on throwable rocks, wrecks, pods and chunks), not a new
+    // camera-side heuristic; hostile bodies and non-asteroid hulls are swingable by nature.
+    const swingable = (targetEntity.data && targetEntity.data.tetherPayload === true)
+      || targetEntity.type !== 'asteroid'
+      || isHostileToPlayer(targetEntity, player.team, state);
+    if (swingable) {
+      const tx = targetEntity.pos.x - frameOriginX;
+      const tz = targetEntity.pos.z - frameOriginZ;
+      const radius = Math.max(0, finiteOr(targetEntity.radius, 6));
+      framingState.lineTailRemainS = lineCfg.releaseTailS;
+      framingState.lineLastRelX = tx - playerLocalX;
+      framingState.lineLastRelZ = tz - playerLocalZ;
+      framingState.lineLastRadius = radius;
+      framingState.lineLastTargetId = targetEntity.id;
+      out.active = true;
+      out.latched = true;
+      out.x = tx;
+      out.z = tz;
+      out.radius = radius;
+      out.blend = 1;
+      out.targetId = targetEntity.id;
+      return out;
+    }
+  }
+
+  // 2. Brief smooth release tail so wrecking-ball throws glide off the swing instead of snapping.
+  if (framingState.lineTailRemainS > 0 && lineCfg.releaseTailS > 0) {
+    framingState.lineTailRemainS = Math.max(0, framingState.lineTailRemainS - dt);
+    const blend = clamp01(framingState.lineTailRemainS / lineCfg.releaseTailS);
+    if (blend > 0.001) {
+      const thrown = resolveEntityById(state, framingState.lineLastTargetId);
+      if (thrown) {
+        framingState.lineLastRelX = (thrown.pos.x - frameOriginX) - playerLocalX;
+        framingState.lineLastRelZ = (thrown.pos.z - frameOriginZ) - playerLocalZ;
+        framingState.lineLastRadius = Math.max(0, finiteOr(thrown.radius, framingState.lineLastRadius));
+      }
+      out.active = true;
+      out.latched = false;
+      out.x = playerLocalX + framingState.lineLastRelX;
+      out.z = playerLocalZ + framingState.lineLastRelZ;
+      out.radius = framingState.lineLastRadius;
+      out.blend = blend;
+      out.targetId = framingState.lineLastTargetId;
+    } else {
+      framingState.lineLastTargetId = null;
+    }
+  }
+  return out;
+}
+
+/**
+ * Compute one frame of CX-019 critically damped framing (B + C + E + Line frames the swing).
+ * Mutates `framingState` in place and returns `framingState.output`.
+ */
+export function stepCameraFraming(
+  framingState,
+  state,
+  player,
+  playerLocalX,
+  playerLocalZ,
+  view = {},
+  dt = 0,
+  config = CAMERA_FRAMING_CONFIG,
+) {
+  const cfg = config || CAMERA_FRAMING_CONFIG;
+  const out = framingState.output;
+  const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
+  const px = finiteOr(playerLocalX, 0);
+  const pz = finiteOr(playerLocalZ, 0);
+  const frameOriginX = finiteOr(view.frameOriginX, 0);
+  const frameOriginZ = finiteOr(view.frameOriginZ, 0);
+  const baseZoom = Math.max(CAMERA_ZOOM_FLOOR, finiteOr(view.baseZoom, DEFAULT_ZOOM));
+  const fov = clamp(finiteOr(view.fov, DEFAULT_FOV), 10, 140);
+  const aspect = Math.max(0.25, finiteOr(view.aspect, DEFAULT_ASPECT));
+  const tiltDeg = clamp(finiteOr(view.tiltDeg, DEFAULT_TILT_DEG), 5, 89);
+  const motionReduced = view.motionReduced === true;
+
+  // Settings-ready options (leadAhead on/off, zoomBand ±%).
+  const opts = resolveCameraFramingOptions(state, framingState._options);
+  if (view.options && typeof view.options === 'object') {
+    if (typeof view.options.leadAhead === 'boolean') opts.leadAhead = view.options.leadAhead;
+    if (Number.isFinite(view.options.zoomBand)) opts.zoomBand = clamp(view.options.zoomBand, 0, 0.25);
+  }
+  const zoomBand = opts.zoomBand;
+
+  // Reference screen span at baseZoom so range/fraction thresholds cannot self-oscillate.
+  const baseSpan = groundScreenSpanAtFocus(baseZoom, fov, aspect, tiltDeg, framingState._span);
+  const screenW = Math.max(1, baseSpan.screenW);
+  const screenH = Math.max(1, baseSpan.screenH);
+
+  const pvx = player && player.vel && Number.isFinite(player.vel.x) ? player.vel.x : 0;
+  const pvz = player && player.vel && Number.isFinite(player.vel.z) ? player.vel.z : 0;
+  const playerSpeed = Math.hypot(pvx, pvz);
+  const playerRadius = Math.max(0, finiteOr(player && player.radius, 6));
+
+  // 1. "The Line frames the swing" — smoothly include both ends of the Line while latched.
+  //    Account for 60° tilt foreshortening along Z so both ends sit symmetrically in view.
+  const line = resolveLineTargetLocal(
+    state, player, px, pz, frameOriginX, frameOriginZ, framingState, step, cfg, framingState._line,
+  );
+  let targetLineBiasX = 0;
+  let targetLineBiasZ = 0;
+  if (line.active) {
+    const ldx = line.x - px;
+    const ldz = line.z - pz;
+    const wx = cfg.lineFraming.midpointWeight * line.blend;
+    const wzBase = ldz < 0 ? cfg.lineFraming.southZWeight : cfg.lineFraming.northZWeight;
+    const wz = wzBase * line.blend;
+    targetLineBiasX = ldx * wx;
+    targetLineBiasZ = ldz * wz;
+  }
+  stepCriticalSpring2D(
+    framingState.lineSpring,
+    targetLineBiasX,
+    targetLineBiasZ,
+    cfg.springs.lineSettleS,
+    step,
+    cfg.springs.maxFocusSpeedWu,
+  );
+
+  // 2. Approach C: Active threats within 1.2 screens -> weighted centroid bias up to 10% of screen.
+  //    Accumulate the centroid in perspective screen-fraction units (from exact tilted NDC) so a
+  //    foreshortened southern (-Z) threat near the bottom edge carries honest visual weight against
+  //    a deeper northern (+Z) threat.
+  const threats = framingState._threats;
+  let threatCount = 0;
+  let threatWeightSum = 0;
+  let threatSumScreenX = 0;
+  let threatSumScreenZ = 0;
+  let threatSumDx = 0;
+  let threatSumDz = 0;
+  let imminentCount = 0;
+
+  const flyby = state && state.player && state.player.flybyFocus;
+  const leasedId = flyby && flyby.active === true && flyby.targetId != null ? flyby.targetId : null;
+  const rangeScreens = cfg.threatBias.rangeScreens;
+  const maxConsidered = Math.min(cfg.threatBias.maxThreatsConsidered, threats.length);
+  const threatProj = framingState._proj;
+
+  if (state && player && player.pos) {
+    for (const ent of threatCandidates(state)) {
+      if (ent === player || !ent || ent.alive === false || !ent.pos) continue;
+      if (ent.type !== 'ship' && ent.type !== 'drone') continue;
+      if (ent.hull != null && ent.hull <= 0) continue;
+      if (!Number.isFinite(ent.pos.x) || !Number.isFinite(ent.pos.z)) continue;
+
+      const tx = ent.pos.x - frameOriginX;
+      const tz = ent.pos.z - frameOriginZ;
+      const dx = tx - px;
+      const dz = tz - pz;
+      const sx = dx / screenW;
+      const sz = dz / screenH;
+      const screenDist = Math.hypot(sx, sz);
+      if (screenDist > rangeScreens) continue;
+      if (!isHostileToPlayer(ent, player.team, state)) continue;
+
+      const combat = ent.data && ent.data.combat;
+      const locked = !!(combat && (combat.targetId === player.id || combat.lockTarget === player.id))
+        && !entityWeaponBlocked(state, ent);
+      const leased = leasedId != null && ent.id === leasedId;
+      const evx = ent.vel && Number.isFinite(ent.vel.x) ? ent.vel.x : 0;
+      const evz = ent.vel && Number.isFinite(ent.vel.z) ? ent.vel.z : 0;
+      const dist = Math.hypot(dx, dz);
+      const closing = dist > 1e-3 ? -((dx * (evx - pvx) + dz * (evz - pvz)) / dist) : 0;
+      const radius = Math.max(0, finiteOr(ent.radius, 6));
+      const etaS = closing > 12 ? Math.max(0, dist - radius - playerRadius) / closing : Infinity;
+      const intentFire = !!(ent.data && ent.data.intent && ent.data.intent.fire && locked);
+      const imminent = intentFire || leased || locked || etaS <= cfg.threatBias.imminentTimeS;
+
+      if (imminent) imminentCount++;
+
+      // Perspective-aware screen-fraction offset and edge urgency: world +X maps to -ndcX,
+      // world +Z maps to +ndcY, and NDC ±1 is ±0.5 screens from center.
+      projectGroundPointNdc(tx, tz, px, pz, baseZoom, fov, aspect, tiltDeg, threatProj);
+      const validProj = threatProj.depth > 1 && Number.isFinite(threatProj.ndcX) && Number.isFinite(threatProj.ndcY);
+      const perspScreenX = validProj ? clamp(-threatProj.ndcX * 0.5, -1.5, 1.5) : sx;
+      const perspScreenZ = validProj ? clamp(threatProj.ndcY * 0.5, -1.5, 1.5) : sz;
+      const ndcStress = validProj ? Math.max(Math.abs(threatProj.ndcX), Math.abs(threatProj.ndcY)) : 0;
+      const edgeUrgency = ndcStress > 0.65
+        ? 1 + Math.min(1, (ndcStress - 0.65) / 0.55) * cfg.threatBias.edgeUrgencyBoost
+        : 1;
+
+      const baseWeight = imminent
+        ? cfg.threatBias.imminentWeight
+        : (locked ? cfg.threatBias.activeWeight : cfg.threatBias.ambientWeight);
+      const proximityBoost = 1 / (0.35 + screenDist);
+      const w = baseWeight * proximityBoost * edgeUrgency;
+      threatWeightSum += w;
+      threatSumScreenX += perspScreenX * w;
+      threatSumScreenZ += perspScreenZ * w;
+      threatSumDx += dx * w;
+      threatSumDz += dz * w;
+
+      if (threatCount < maxConsidered) {
+        const slot = threats[threatCount++];
+        slot.x = tx;
+        slot.z = tz;
+        slot.radius = radius;
+        slot.imminent = imminent;
+      }
+    }
+  }
+
+  let targetThreatBiasX = 0;
+  let targetThreatBiasZ = 0;
+  let centroidDirX = 0;
+  let centroidDirZ = 0;
+  let hasCentroidDir = false;
+  if (threatWeightSum > 0) {
+    const cx = threatSumDx / threatWeightSum;
+    const cz = threatSumDz / threatWeightSum;
+    const cLen = Math.hypot(cx, cz);
+    if (cLen > 1e-3) {
+      centroidDirX = cx / cLen;
+      centroidDirZ = cz / cLen;
+      hasCentroidDir = true;
+    }
+    let bsx = (threatSumScreenX / threatWeightSum) * cfg.threatBias.centroidGain;
+    let bsz = (threatSumScreenZ / threatWeightSum) * cfg.threatBias.centroidGain;
+    const mag = Math.hypot(bsx, bsz);
+    const cap = cfg.threatBias.maxScreenFraction;
+    if (mag > cap && mag > 1e-9) {
+      const s = cap / mag;
+      bsx *= s;
+      bsz *= s;
+    }
+    const lineThreatScale = line.latched ? cfg.lineFraming.threatBiasScaleWhileLatched : 1;
+    const mrThreatScale = (motionReduced && imminentCount === 0) ? cfg.threatBias.reducedMotionScale : 1;
+    targetThreatBiasX = bsx * screenW * lineThreatScale * mrThreatScale;
+    targetThreatBiasZ = bsz * screenH * lineThreatScale * mrThreatScale;
+  }
+  stepCriticalSpring2D(
+    framingState.threatSpring,
+    targetThreatBiasX,
+    targetThreatBiasZ,
+    cfg.springs.threatSettleS,
+    step,
+    cfg.springs.maxFocusSpeedWu,
+  );
+
+  // 3. Approach B: Velocity lead-ahead up to 18% of the screen in the travel direction.
+  let targetLeadX = 0;
+  let targetLeadZ = 0;
+  if (opts.leadAhead && playerSpeed > cfg.velocityLead.minSpeedWu) {
+    const governed = player
+      ? resolveGovernedCombatSpeed(player, state, player.maxSpeed || 120)
+      : 120;
+    const fullSpeed = Math.max(cfg.velocityLead.minSpeedWu + 1, governed * cfg.velocityLead.fullSpeedMult);
+    const speedFrac = clamp01((playerSpeed - cfg.velocityLead.minSpeedWu) / (fullSpeed - cfg.velocityLead.minSpeedWu));
+    const dirX = pvx / playerSpeed;
+    const dirZ = pvz / playerSpeed;
+
+    // Temper lead when retreating away from active threats so pursuers stay on screen.
+    let threatLeadScale = 1;
+    if (threatCount > 0 && hasCentroidDir) {
+      const alignment = dirX * centroidDirX + dirZ * centroidDirZ; // -1 retreating .. +1 charging
+      const t = clamp01((alignment + 1) * 0.5);
+      threatLeadScale = cfg.velocityLead.opposingThreatScale
+        + (cfg.velocityLead.alignedThreatScale - cfg.velocityLead.opposingThreatScale) * t;
+    }
+    const lineLeadScale = line.latched ? cfg.lineFraming.leadScaleWhileLatched : 1;
+    const mrLeadScale = motionReduced ? cfg.velocityLead.reducedMotionScale : 1;
+    const leadFrac = cfg.velocityLead.maxScreenFraction * speedFrac * threatLeadScale * lineLeadScale * mrLeadScale;
+
+    targetLeadX = dirX * leadFrac * screenW;
+    targetLeadZ = dirZ * leadFrac * screenH;
+  }
+  stepCriticalSpring2D(
+    framingState.leadSpring,
+    targetLeadX,
+    targetLeadZ,
+    cfg.springs.leadSettleS,
+    step,
+    cfg.springs.maxFocusSpeedWu,
+  );
+
+  // 4. Assemble desired focus and clamp to the central-70% player safe zone.
+  const rawFocusX = px + framingState.leadSpring.x + framingState.threatSpring.x + framingState.lineSpring.x;
+  const rawFocusZ = pz + framingState.leadSpring.z + framingState.threatSpring.z + framingState.lineSpring.z;
+  const clampedTarget = clampFocusToCentralView(
+    rawFocusX, rawFocusZ, px, pz, framingState.zoomSpring.value, fov, aspect, tiltDeg, cfg, framingState._clamp,
+  );
+  const targetFocusX = clampedTarget.x;
+  const targetFocusZ = clampedTarget.z;
+
+  // 5. Approach E: Fight-extent zoom — measure player + active threats + Line target at baseZoom.
+  //    Smoothly zoom out over ~0.8 s when fight extent exceeds 80% of the view, clamped within ±zoomBand.
+  let minNdcX = Infinity;
+  let maxNdcX = -Infinity;
+  let minNdcY = Infinity;
+  let maxNdcY = -Infinity;
+  let maxAbsNdc = 0;
+
+  const tanHalf = Math.tan((fov * Math.PI / 180) * 0.5);
+  const proj = framingState._proj;
+
+  const includeActorInExtent = (ax, az, ar) => {
+    projectGroundPointNdc(ax, az, targetFocusX, targetFocusZ, baseZoom, fov, aspect, tiltDeg, proj);
+    if (!(proj.depth > 1)) return;
+    const rNdcX = ar / (proj.depth * tanHalf * aspect);
+    const rNdcY = ar / (proj.depth * tanHalf);
+    const loX = proj.ndcX - rNdcX;
+    const hiX = proj.ndcX + rNdcX;
+    const loY = proj.ndcY - rNdcY;
+    const hiY = proj.ndcY + rNdcY;
+    if (loX < minNdcX) minNdcX = loX;
+    if (hiX > maxNdcX) maxNdcX = hiX;
+    if (loY < minNdcY) minNdcY = loY;
+    if (hiY > maxNdcY) maxNdcY = hiY;
+    const absEdge = Math.max(Math.abs(loX), Math.abs(hiX), Math.abs(loY), Math.abs(hiY));
+    if (absEdge > maxAbsNdc) maxAbsNdc = absEdge;
+  };
+
+  includeActorInExtent(px, pz, playerRadius);
+  for (let i = 0; i < threatCount; i++) {
+    const t = threats[i];
+    includeActorInExtent(t.x, t.z, t.radius);
+  }
+  if (line.active) {
+    includeActorInExtent(line.x, line.z, line.radius);
+  }
+
+  const spanX = Number.isFinite(maxNdcX - minNdcX) ? (maxNdcX - minNdcX) * 0.5 : 0;
+  const spanY = Number.isFinite(maxNdcY - minNdcY) ? (maxNdcY - minNdcY) * 0.5 : 0;
+  const fightExtent = Math.max(maxAbsNdc, spanX, spanY);
+
+  let zoomMultiplier = 1.0;
+  if (zoomBand > 0) {
+    if (fightExtent > cfg.extentZoom.triggerViewFraction) {
+      const desired = fightExtent / Math.max(0.1, cfg.extentZoom.targetViewFraction);
+      zoomMultiplier = clamp(desired, 1 - zoomBand, 1 + zoomBand);
+    } else if (threatCount === 0 && !line.active && playerSpeed < cfg.extentZoom.idleSpeedCeilingWu) {
+      zoomMultiplier = Math.max(1 - zoomBand, 1 - cfg.extentZoom.idleTightenFraction);
+    }
+  }
+  const zoomMaxBound = Math.max(CAMERA_ZOOM_CEILING, baseZoom * (1 + zoomBand));
+  const targetZoom = clamp(baseZoom * zoomMultiplier, CAMERA_ZOOM_FLOOR, zoomMaxBound);
+
+  const zoomSettleS = targetZoom > framingState.zoomSpring.value
+    ? cfg.springs.zoomOutSettleS
+    : cfg.springs.zoomInSettleS;
+  const liveZoom = stepCriticalSpring(
+    framingState.zoomSpring,
+    targetZoom,
+    zoomSettleS,
+    step,
+    cfg.springs.maxZoomRateWuPerS,
+  );
+
+  // 6. Single-stage critically damped assembly (leadSpring + threatSpring + lineSpring are each
+  //    critically damped; focusSpring decays any residual director-handoff offset smoothly to 0
+  //    without adding a second cascaded lag stage), then enforce the central-70% hard clamp.
+  stepCriticalSpring2D(
+    framingState.focusSpring,
+    0,
+    0,
+    cfg.springs.handoffSettleS,
+    step,
+    cfg.springs.maxFocusSpeedWu,
+  );
+  const rawFinalX = targetFocusX + framingState.focusSpring.x;
+  const rawFinalZ = targetFocusZ + framingState.focusSpring.z;
+  const finalClamp = clampFocusToCentralView(
+    rawFinalX,
+    rawFinalZ,
+    px,
+    pz,
+    liveZoom,
+    fov,
+    aspect,
+    tiltDeg,
+    cfg,
+    framingState._clamp,
+  );
+  out.focusX = finalClamp.x;
+  out.focusZ = finalClamp.z;
+  out.zoom = liveZoom;
+  out.targetZoom = targetZoom;
+  out.leadX = framingState.leadSpring.x;
+  out.leadZ = framingState.leadSpring.z;
+  out.threatBiasX = framingState.threatSpring.x;
+  out.threatBiasZ = framingState.threatSpring.z;
+  out.lineBiasX = framingState.lineSpring.x;
+  out.lineBiasZ = framingState.lineSpring.z;
+  out.activeThreatCount = threatCount;
+  out.imminentThreatCount = imminentCount;
+  out.lineLatched = line.latched;
+  out.lineActive = line.active;
+  out.fightExtent = fightExtent;
+  out.zoomMultiplier = zoomMultiplier;
+  out.clampedToSafeZone = finalClamp.clamped;
+
+  return out;
+}

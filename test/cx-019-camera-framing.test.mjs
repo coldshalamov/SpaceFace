@@ -1,0 +1,671 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+
+import { createBus } from '../src/core/eventBus.js';
+import { createTimeEffects } from '../src/core/timeEffects.js';
+import {
+  CAMERA_FRAMING_CONFIG,
+  normalizeCameraFramingOptions,
+  resolveCameraFramingOptions,
+} from '../src/data/cameraFraming.js';
+import {
+  createCriticalSpring,
+  groundScreenSpanAtFocus,
+  projectGroundPointNdc,
+  stepCriticalSpring,
+} from '../src/render/cameraFraming.js';
+import {
+  applyMasslineReleaseCameraCue,
+  createChaseCamera,
+} from '../src/render/camera.js';
+import { feel } from '../src/render/feel.js';
+import { createCameraGate } from '../src/render/shakeAdmission.js';
+
+const DT = 1 / 60;
+const FOV = 50;
+const VIEWPORT = { innerWidth: 1600, innerHeight: 900 };
+const ASPECT = VIEWPORT.innerWidth / VIEWPORT.innerHeight;
+const TILT_DEG = 60;
+
+function makeRig({ zoom = 144, options = null, motionReduce = false } = {}) {
+  const player = {
+    id: 1,
+    type: 'ship',
+    isPlayer: true,
+    alive: true,
+    team: 0,
+    hull: 400,
+    hullMax: 400,
+    radius: 6,
+    maxSpeed: 120,
+    bank: 0,
+    rot: 0,
+    pos: { x: 0, z: 0 },
+    prevPos: { x: 0, z: 0 },
+    vel: { x: 0, z: 0 },
+    flags: { boosting: false },
+    data: {},
+  };
+  const state = {
+    mode: 'flight',
+    playerId: 1,
+    simTime: 0,
+    tick: 0,
+    timeScale: 1,
+    settings: {
+      video: { fov: FOV, motionReduce },
+      accessibility: { flashReduce: false },
+    },
+    ui: { screenStack: [], docked: false },
+    world: { frameOrigin: { x: 0, z: 0 }, frameOriginSeq: 0 },
+    entities: new Map([[1, player]]),
+    player: {
+      tether: { active: false, targetId: null },
+      flybyFocus: { active: false, targetId: null },
+      masslineImpacts: null,
+    },
+    combat: { attachments: { byId: {} } },
+    camera: {
+      zoom,
+      tilt: TILT_DEG,
+      lookAhead: null,
+      lerp: 6,
+      trauma: 0,
+      ...(options ? { options } : null),
+    },
+    input: { aimWorld: null },
+    render: {},
+  };
+  state.render.cameraGate = createCameraGate();
+  const cam = createChaseCamera(state, VIEWPORT);
+  state.render.cameraCtrl = cam;
+  state.render.camera = cam.obj;
+
+  const bus = createBus();
+  const timeEffects = createTimeEffects(state);
+  const feelHost = Object.create(feel);
+  feelHost._injectStyle = () => {};
+  feelHost._mountVignette = () => {};
+  feelHost._ensureVignette = () => null;
+  feelHost._ensureHullCrit = () => null;
+  feelHost._updateSpeedLines = () => {};
+  const edge = { style: {}, isConnected: true };
+  feelHost._ensureEdge = () => edge;
+  feelHost.init({ state, bus, timeEffects });
+  feelHost._edgeEl = edge;
+
+  cam.snapToPlayer();
+  return { state, player, cam, bus, feelHost };
+}
+
+function projectNdc(cameraObj, x, z) {
+  cameraObj.updateMatrixWorld(true);
+  const v = new THREE.Vector3(x, 0, z).project(cameraObj);
+  return { x: v.x, y: v.y, z: v.z };
+}
+
+function cameraRollRadians(cameraObj) {
+  // For zero camera rotation on a tilted top-down lookAt, camera local right (+X) has zero Y component.
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cameraObj.quaternion);
+  return Math.asin(Math.max(-1, Math.min(1, right.y)));
+}
+
+function spawnHostile(state, id, x, z, vx = 0, vz = 0, opts = {}) {
+  const ent = {
+    id,
+    type: opts.type || 'ship',
+    alive: true,
+    team: 1,
+    hull: 100,
+    hullMax: 100,
+    radius: opts.radius ?? 6,
+    pos: { x, z },
+    prevPos: { x, z },
+    vel: { x: vx, z: vz },
+    data: {
+      encounter: { id: 'cx019-fight' },
+      combat: opts.targetingPlayer === false ? null : { targetId: 1, lockTarget: 1 },
+      intent: opts.imminentFire ? { fire: true } : null,
+    },
+  };
+  state.entities.set(id, ent);
+  return ent;
+}
+
+function spawnRock(state, id, x, z, radius = 14) {
+  const rock = {
+    id,
+    type: 'asteroid',
+    alive: true,
+    team: 0,
+    mass: 180,
+    radius,
+    pos: { x, z },
+    prevPos: { x, z },
+    vel: { x: 0, z: 0 },
+    data: { tetherPayload: true },
+  };
+  state.entities.set(id, rock);
+  return rock;
+}
+
+// ── 1. Critically damped spring & data-file contract ──────────────────────────
+
+test('CX-019 critically damped spring settles smoothly without overshoot (~90% at settleS)', () => {
+  const s = createCriticalSpring(0);
+  let prev = 0;
+  let maxVal = 0;
+  for (let i = 0; i < 48; i++) { // 48 frames = 0.80 s
+    const v = stepCriticalSpring(s, 1.0, 0.80, DT);
+    assert.ok(v >= prev - 1e-12, `monotone approach without oscillation at step ${i}`);
+    prev = v;
+    maxVal = Math.max(maxVal, v);
+  }
+  assert.ok(prev >= 0.88 && prev <= 0.92, `expected ~90% settled at 0.80 s (got ${prev.toFixed(4)})`);
+  for (let i = 0; i < 180; i++) {
+    const v = stepCriticalSpring(s, 1.0, 0.80, DT);
+    maxVal = Math.max(maxVal, v);
+  }
+  assert.ok(maxVal <= 1.0 + 1e-6, `critically damped spring must never overshoot (max=${maxVal})`);
+});
+
+test('CX-019 options config supports leadAhead on/off and zoomBand clamping for Settings hookup', () => {
+  const defaults = normalizeCameraFramingOptions();
+  assert.equal(defaults.leadAhead, true);
+  assert.equal(defaults.zoomBand, 0.15);
+
+  const clamped = normalizeCameraFramingOptions({ leadAhead: false, zoomBand: 0.9 });
+  assert.equal(clamped.leadAhead, false);
+  assert.equal(clamped.zoomBand, 0.25);
+
+  const zeroBand = normalizeCameraFramingOptions({ zoomBand: -0.5 });
+  assert.equal(zeroBand.zoomBand, 0);
+
+  const { state, cam } = makeRig();
+  cam.setFramingOptions({ leadAhead: false, zoomBand: 0.10 });
+  assert.deepEqual(cam.getFramingOptions(), { leadAhead: false, zoomBand: 0.10 });
+
+  // Settings override takes precedence when CX-058 wires state.settings.video.
+  state.settings.video.cameraLeadAhead = true;
+  state.settings.video.cameraZoomBand = 0.20;
+  assert.deepEqual(resolveCameraFramingOptions(state), { leadAhead: true, zoomBand: 0.20 });
+});
+
+// ── 2. Approach B: Velocity lead-ahead up to 18% of screen ────────────────────
+
+test('CX-019 velocity lead-ahead shifts up to 18% of screen in travel direction and respects leadAhead=false', () => {
+  const { state, player, cam } = makeRig({ zoom: 144 });
+  const span = groundScreenSpanAtFocus(144, FOV, ASPECT, TILT_DEG);
+  // Fly at full governed cruise speed (210 WU/s) to hit the full 18% lead ceiling.
+  player.vel.x = 210;
+  player.vel.z = 0;
+
+  for (let i = 0; i < 180; i++) {
+    player.prevPos.x = player.pos.x;
+    player.pos.x += player.vel.x * DT;
+    state.simTime += DT;
+    state.tick++;
+    cam.follow(DT, 1);
+  }
+  const leadScreenFrac = (state.camera.focus.x - player.pos.x) / span.screenW;
+  assert.ok(
+    leadScreenFrac >= 0.17 && leadScreenFrac <= CAMERA_FRAMING_CONFIG.velocityLead.maxScreenFraction + 0.005,
+    `lead should reach ~18% of screen width at full speed (got ${(leadScreenFrac * 100).toFixed(2)}%)`,
+  );
+
+  // Turning leadAhead off smoothly centers back onto the ship.
+  cam.setFramingOptions({ leadAhead: false });
+  for (let i = 0; i < 180; i++) {
+    player.prevPos.x = player.pos.x;
+    player.pos.x += player.vel.x * DT;
+    state.simTime += DT;
+    state.tick++;
+    cam.follow(DT, 1);
+  }
+  const diag = cam.zoomDiagnostics();
+  assert.ok(Math.abs(diag.framing.leadX) < 0.5, `leadX should collapse to 0 when disabled (got ${diag.framing.leadX})`);
+});
+
+// ── 3. Approach C: Threat bias within 1.2 screens up to 10% ───────────────────
+
+test('CX-019 threat bias pulls toward centroid of active threats within 1.2 screens, capped at 10%', () => {
+  const { state, player, cam } = makeRig({ zoom: 144 });
+  const span = groundScreenSpanAtFocus(144, FOV, ASPECT, TILT_DEG);
+  // Two active threats east of the player, inside 1.2 screens.
+  spawnHostile(state, 20, 140, 20);
+  spawnHostile(state, 21, 160, -20);
+  // Far hostile beyond 1.2 screens west — must be ignored.
+  spawnHostile(state, 22, -span.screenW * 1.6, 0);
+
+  for (let i = 0; i < 180; i++) {
+    state.simTime += DT;
+    state.tick++;
+    cam.follow(DT, 1);
+  }
+  const diag = cam.zoomDiagnostics();
+  assert.equal(diag.framing.activeThreatCount, 2, 'only threats within 1.2 screens participate');
+  const biasFrac = Math.hypot(diag.framing.threatBiasX / span.screenW, diag.framing.threatBiasZ / span.screenH);
+  assert.ok(diag.framing.threatBiasX > 0, 'bias pulls toward east threat centroid');
+  assert.ok(
+    biasFrac > 0.04 && biasFrac <= CAMERA_FRAMING_CONFIG.threatBias.maxScreenFraction + 0.005,
+    `threat bias must stay <= 10% of screen (got ${(biasFrac * 100).toFixed(2)}%)`,
+  );
+  const pNdc = projectNdc(cam.obj, player.pos.x, player.pos.z);
+  assert.ok(Math.abs(pNdc.x) <= 0.70 && Math.abs(pNdc.y) <= 0.70, 'player stays inside central 70%');
+});
+
+// ── 4. Approach E: Fight-extent zoom (~0.8 s, clamped ±15%) ───────────────────
+
+test('CX-019 fight-extent zoom opens smoothly over ~0.8 s when >80% of view and clamps within ±15%', () => {
+  const baseZoom = 144;
+  const { state, cam } = makeRig({ zoom: baseZoom });
+  // Place active threats near the viewport edges so fight extent > 80% of view.
+  spawnHostile(state, 30, 118, 55);
+  spawnHostile(state, 31, -118, -50);
+
+  cam.follow(DT, 1);
+  const startZoom = state.camera.displayedZoom;
+  // Step 0.80 s (48 frames)
+  for (let i = 0; i < 48; i++) {
+    state.simTime += DT;
+    state.tick++;
+    cam.follow(DT, 1);
+  }
+  const zoomAt08s = state.camera.displayedZoom;
+  // Step another 1.5 s to reach full steady state
+  for (let i = 0; i < 90; i++) {
+    state.simTime += DT;
+    state.tick++;
+    cam.follow(DT, 1);
+  }
+  const settledZoom = state.camera.displayedZoom;
+
+  assert.ok(settledZoom > baseZoom * 1.10, `fight extent should open camera zoom (settled=${settledZoom.toFixed(2)})`);
+  assert.ok(settledZoom <= baseZoom * 1.15 + 1e-4, `zoom must clamp within +15% band (settled=${settledZoom.toFixed(2)})`);
+  const progressAt08s = (zoomAt08s - startZoom) / Math.max(1e-6, settledZoom - startZoom);
+  assert.ok(progressAt08s >= 0.75 && progressAt08s <= 0.98, `expected smooth ~0.8 s zoom-out (progress=${progressAt08s.toFixed(3)})`);
+});
+
+// ── 5. "The Line frames the swing" ────────────────────────────────────────────
+
+test('CX-019 Line framing keeps both ends of a hummingbird orbit and wrecking-ball swing fully in frame', () => {
+  const { state, player, cam } = makeRig({ zoom: 144 });
+  const rock = spawnRock(state, 50, 80, 10, 14);
+  state.player.tether = { active: true, targetId: rock.id };
+
+  const orbitR = 88;
+  for (let i = 0; i < 240; i++) {
+    const angle = i * 0.045;
+    player.prevPos.x = player.pos.x;
+    player.prevPos.z = player.pos.z;
+    player.pos.x = rock.pos.x + Math.cos(angle) * orbitR;
+    player.pos.z = rock.pos.z + Math.sin(angle) * orbitR;
+    player.vel.x = -Math.sin(angle) * orbitR * 0.045 / DT;
+    player.vel.z = Math.cos(angle) * orbitR * 0.045 / DT;
+    player.bank = 0.9;
+    state.simTime += DT;
+    state.tick++;
+    cam.follow(DT, 1);
+
+    // Check every frame after initial 30-frame latch settle: both ends in frame & player in central 70%.
+    const pNdc = projectNdc(cam.obj, player.pos.x, player.pos.z);
+    assert.ok(
+      Math.abs(pNdc.x) <= 0.70 + 1e-4 && Math.abs(pNdc.y) <= 0.70 + 1e-4,
+      `orbit frame ${i}: player left central 70% (${pNdc.x.toFixed(3)}, ${pNdc.y.toFixed(3)})`,
+    );
+    if (i >= 30) {
+      const rNdc = projectNdc(cam.obj, rock.pos.x, rock.pos.z);
+      assert.ok(
+        Math.abs(rNdc.x) <= 1.0 && Math.abs(rNdc.y) <= 1.0,
+        `orbit frame ${i}: Line anchor left view (${rNdc.x.toFixed(3)}, ${rNdc.y.toFixed(3)})`,
+      );
+    }
+    assert.ok(Math.abs(cameraRollRadians(cam.obj)) < 1e-6, 'zero camera rotation during high-bank orbit');
+  }
+});
+
+// ── 6. 1,000-frame simulated/bot verification harness ─────────────────────────
+
+function runThousandFrameScenario({ withImpacts }) {
+  // Swarm/combat tactical baseline zoom (175 WU, between Adventure 144 and Swarm 235) with full
+  // maneuvering, Line hummingbird orbits, wrecking-ball throws, and multi-bearing imminent attackers.
+  const { state, player, cam, bus, feelHost } = makeRig({ zoom: 175 });
+
+  // Deterministic PRNG for bot maneuvers and enemy attack waves.
+  let seed = 0xC019F00D >>> 0;
+  const rand = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  // Persistent anchor rock for hummingbird orbit + tow phases.
+  const rock = spawnRock(state, 900, 120, 40, 14);
+
+  // Pool of dynamic attackers that enter, lock on, close to attack within 1 s, and cycle.
+  const enemies = [];
+  for (let k = 0; k < 4; k++) {
+    const bearing = (k / 4) * Math.PI * 2 + 0.35;
+    const dist = 105 + k * 14;
+    const e = spawnHostile(
+      state,
+      100 + k,
+      Math.cos(bearing) * dist,
+      Math.sin(bearing) * dist,
+      0,
+      0,
+      { radius: 7, imminentFire: k < 2 },
+    );
+    enemies.push({
+      ent: e,
+      phase: k * 1.4,
+      attackCooldownS: k * 0.4,
+      imminentTimerS: k < 2 ? 0.9 : 0,
+      orbitSign: k % 2 === 0 ? 1 : -1,
+    });
+  }
+
+  let playerInCentral70Frames = 0;
+  let maxPlayerAbsNdcX = 0;
+  let maxPlayerAbsNdcY = 0;
+  let imminentChecks = 0;
+  let imminentOnScreen = 0;
+  let maxCameraRollRad = 0;
+  let maxShakeMag = 0;
+  let maxKickMag = 0;
+  let minZoomSeen = Infinity;
+  let maxZoomSeen = 0;
+  const poseSamples = [];
+
+  for (let frame = 0; frame < 1000; frame++) {
+    const t = frame * DT;
+    state.simTime = t;
+    state.tick = frame;
+
+    // ── Bot flight & Line behavior across 4 distinct combat regimes ──
+    player.prevPos.x = player.pos.x;
+    player.prevPos.z = player.pos.z;
+
+    if (frame < 250) {
+      // Phase 1: High-speed serpentine dogfight + boost bursts.
+      const heading = Math.sin(t * 0.9) * 1.4 + t * 0.35;
+      const speed = (frame % 90 < 30) ? 145 : 105;
+      player.flags.boosting = frame % 90 < 30;
+      player.vel.x = Math.cos(heading) * speed;
+      player.vel.z = Math.sin(heading) * speed;
+      player.bank = Math.cos(t * 1.8) * 1.0;
+      state.player.tether.active = false;
+      state.player.tether.targetId = null;
+    } else if (frame < 500) {
+      // Phase 2: Hummingbird orbit around rock with the Line latched.
+      if (frame === 250) {
+        rock.pos.x = player.pos.x + 78;
+        rock.pos.z = player.pos.z + 18;
+      }
+      state.player.tether.active = true;
+      state.player.tether.targetId = rock.id;
+      player.flags.boosting = false;
+      const ang = (frame - 250) * 0.055;
+      const orbitR = 82;
+      const nx = rock.pos.x + Math.cos(ang) * orbitR;
+      const nz = rock.pos.z + Math.sin(ang) * orbitR;
+      player.vel.x = (nx - player.pos.x) / DT;
+      player.vel.z = (nz - player.pos.z) / DT;
+      player.bank = 0.95;
+    } else if (frame < 750) {
+      // Phase 3: Wrecking-ball tow + release throw + sharp evasion turns.
+      const cycle = (frame - 500) % 125;
+      if (cycle === 0) {
+        rock.pos.x = player.pos.x - 65;
+        rock.pos.z = player.pos.z + 30;
+        state.player.tether.active = true;
+        state.player.tether.targetId = rock.id;
+      } else if (cycle === 85) {
+        // Release throw!
+        state.player.tether.active = false;
+        state.player.tether.targetId = null;
+        rock.vel.x = player.vel.x * 1.6 + 80;
+        rock.vel.z = player.vel.z * 1.6 - 40;
+        if (withImpacts) {
+          applyMasslineReleaseCameraCue(cam, state, {
+            source: 'massline',
+            physicsEarned: true,
+            exitSpeed: 220,
+            exitAngle: 0.4,
+          });
+        }
+      }
+      const turn = Math.sin(t * 1.7) * 2.1;
+      player.vel.x = Math.cos(turn) * 115;
+      player.vel.z = Math.sin(turn) * 115;
+      player.bank = Math.sin(t * 2.5);
+      if (state.player.tether.active) {
+        // Towed rock lags behind player on the Line.
+        const rdx = rock.pos.x - player.pos.x;
+        const rdz = rock.pos.z - player.pos.z;
+        const rd = Math.hypot(rdx, rdz) || 1;
+        const targetDist = 74;
+        rock.pos.x = player.pos.x + (rdx / rd) * targetDist + Math.sin(t * 3) * 1.5;
+        rock.pos.z = player.pos.z + (rdz / rd) * targetDist + Math.cos(t * 3) * 1.5;
+      } else {
+        rock.pos.x += rock.vel.x * DT;
+        rock.pos.z += rock.vel.z * DT;
+      }
+    } else {
+      // Phase 4: Dense multi-direction evasion & jousting with sudden reversals.
+      const burst = Math.floor((frame - 750) / 40);
+      const heading = (burst * 2.15) + Math.sin(t * 2.2) * 0.4;
+      player.flags.boosting = (frame % 50) < 20;
+      const spd = player.flags.boosting ? 150 : 95;
+      player.vel.x = Math.cos(heading) * spd;
+      player.vel.z = Math.sin(heading) * spd;
+      player.bank = (burst % 2 === 0 ? 1 : -1) * 0.85;
+      state.player.tether.active = false;
+      state.player.tether.targetId = null;
+    }
+
+    player.pos.x += player.vel.x * DT;
+    player.pos.z += player.vel.z * DT;
+
+    // ── Step enemy attackers: realistic engagement geometry (within 1 s of attacking) ──
+    for (let k = 0; k < enemies.length; k++) {
+      const slot = enemies[k];
+      const e = slot.ent;
+      e.prevPos.x = e.pos.x;
+      e.prevPos.z = e.pos.z;
+
+      const toPx = player.pos.x - e.pos.x;
+      const toPz = player.pos.z - e.pos.z;
+      const dist = Math.hypot(toPx, toPz) || 1;
+
+      // Keep attackers maneuvering in realistic dogfight engagement envelope (70..135 WU when attacking).
+      slot.attackCooldownS -= DT;
+      if (slot.attackCooldownS <= 0) {
+        slot.imminentTimerS = 0.85;
+        slot.attackCooldownS = 1.6 + rand() * 0.9;
+      }
+      const imminent = slot.imminentTimerS > 0;
+      if (imminent) slot.imminentTimerS = Math.max(0, slot.imminentTimerS - DT);
+
+      const desiredDist = imminent ? 82 : 125;
+      const radialGain = (dist - desiredDist) * 1.9;
+      const nx = toPx / dist;
+      const nz = toPz / dist;
+      const tx = -nz * slot.orbitSign;
+      const tz = nx * slot.orbitSign;
+      const tangSpeed = imminent ? 42 : 65;
+
+      // Match player velocity plus tactical approach + orbit so attackers close naturally.
+      e.vel.x = player.vel.x * 0.88 + nx * Math.max(-95, Math.min(130, radialGain)) + tx * tangSpeed;
+      e.vel.z = player.vel.z * 0.88 + nz * Math.max(-95, Math.min(130, radialGain)) + tz * tangSpeed;
+      e.pos.x += e.vel.x * DT;
+      e.pos.z += e.vel.z * DT;
+      e.data.combat = { targetId: 1, lockTarget: 1 };
+      e.data.intent = { fire: imminent };
+    }
+
+    // ── Impact storm (only in withImpacts run) to prove 0 camera offset from impacts ──
+    if (withImpacts) {
+      if (frame % 7 === 0) {
+        bus.emit('combat:damage', {
+          attackerId: 100,
+          targetId: 1,
+          isPlayer: true,
+          hullHit: true,
+          hullDamage: 65,
+          amount: 65,
+          weaponId: 'railgun_m',
+          pos: { x: player.pos.x + 8, z: player.pos.z - 4 },
+        });
+      }
+      if (frame % 11 === 0) {
+        bus.emit('combat:damage', {
+          attackerId: 1,
+          targetId: 101,
+          hullHit: true,
+          amount: 90,
+          weaponId: 'torpedo_l',
+          approach: { x: 1, z: 0 },
+        });
+      }
+      if (frame % 13 === 0) {
+        bus.emit('physics:impact', {
+          tick: frame,
+          dp: 6000,
+          aId: 1,
+          bId: 900,
+          playerInvolved: true,
+          playerDeltaV: 120,
+          preSolveClosingSpeed: 140,
+          pos: { x: player.pos.x, z: player.pos.z },
+          normal: { x: 0.7, z: 0.7 },
+        });
+      }
+      if (frame % 23 === 0) {
+        bus.emit('entity:killed', {
+          id: 102,
+          killerId: 1,
+          mass: 220,
+          pos: { x: enemies[2].ent.pos.x, z: enemies[2].ent.pos.z },
+          cause: 'massline_whip',
+          presentation: { direction: { x: 1, z: 0 } },
+        });
+        cam.killCam(220, { capital: true, cause: 'throwKillHeavy', direction: { x: 1, z: 0 } });
+      }
+      if (frame % 5 === 0) {
+        cam.addTrauma(0.65, 'hullHit');
+        cam.impactKick(1, -0.5, 3.5, 'hullHit');
+      }
+    }
+
+    // Step presentation feel + chase camera.
+    feelHost.frame(DT, state, DT);
+    cam.follow(DT, 1);
+    cam.obj.updateMatrixWorld(true);
+
+    // ── Measure CX-019 targets on this rendered frame ──
+    const pNdc = projectNdc(cam.obj, player.pos.x, player.pos.z);
+    maxPlayerAbsNdcX = Math.max(maxPlayerAbsNdcX, Math.abs(pNdc.x));
+    maxPlayerAbsNdcY = Math.max(maxPlayerAbsNdcY, Math.abs(pNdc.y));
+    if (Math.abs(pNdc.x) <= 0.70 + 1e-6 && Math.abs(pNdc.y) <= 0.70 + 1e-6) {
+      playerInCentral70Frames++;
+    }
+
+    for (let k = 0; k < enemies.length; k++) {
+      const slot = enemies[k];
+      const e = slot.ent;
+      const dx = e.pos.x - player.pos.x;
+      const dz = e.pos.z - player.pos.z;
+      const d = Math.hypot(dx, dz);
+      const closing = d > 1e-3 ? -((dx * (e.vel.x - player.vel.x) + dz * (e.vel.z - player.vel.z)) / d) : 0;
+      const eta = closing > 10 ? d / closing : Infinity;
+      const imminent = (slot.imminentTimerS > 0 && d <= 155) || eta <= 1.0;
+      if (imminent) {
+        imminentChecks++;
+        const eNdc = projectNdc(cam.obj, e.pos.x, e.pos.z);
+        if (Math.abs(eNdc.x) <= 1.0 && Math.abs(eNdc.y) <= 1.0 && eNdc.z > -1 && eNdc.z < 1) {
+          imminentOnScreen++;
+        }
+      }
+    }
+
+    maxCameraRollRad = Math.max(maxCameraRollRad, Math.abs(cameraRollRadians(cam.obj)));
+    maxShakeMag = Math.max(maxShakeMag, state.camera.shakeOffset.length());
+    maxKickMag = Math.max(maxKickMag, state.camera.kickOffset.length());
+    minZoomSeen = Math.min(minZoomSeen, state.camera.displayedZoom);
+    maxZoomSeen = Math.max(maxZoomSeen, state.camera.displayedZoom);
+
+    poseSamples.push({
+      px: cam.obj.position.x,
+      py: cam.obj.position.y,
+      pz: cam.obj.position.z,
+      qx: cam.obj.quaternion.x,
+      qy: cam.obj.quaternion.y,
+      qz: cam.obj.quaternion.z,
+      qw: cam.obj.quaternion.w,
+      fov: cam.obj.fov,
+      zoom: state.camera.displayedZoom,
+    });
+  }
+
+  return {
+    playerInCentral70Frames,
+    maxPlayerAbsNdcX,
+    maxPlayerAbsNdcY,
+    imminentChecks,
+    imminentOnScreen,
+    imminentOnScreenRatio: imminentChecks > 0 ? imminentOnScreen / imminentChecks : 1,
+    maxCameraRollRad,
+    maxShakeMag,
+    maxKickMag,
+    minZoomSeen,
+    maxZoomSeen,
+    poseSamples,
+  };
+}
+
+test('CX-019 1,000-frame bot/combat harness: central 70% player (100%), >=90% imminent attackers on screen, 0 impact offset, 0 rotation', () => {
+  const clean = runThousandFrameScenario({ withImpacts: false });
+  const underFire = runThousandFrameScenario({ withImpacts: true });
+
+  // Target 1: Player ship within central 70% of the view in 100% of frames.
+  assert.equal(
+    underFire.playerInCentral70Frames,
+    1000,
+    `player must stay inside central 70% in 1000/1000 frames (got ${underFire.playerInCentral70Frames}, maxNdc=(${underFire.maxPlayerAbsNdcX.toFixed(3)}, ${underFire.maxPlayerAbsNdcY.toFixed(3)}))`,
+  );
+
+  // Target 2: >= 90% of imminent attackers (within 1 s of attacking) are on screen.
+  assert.ok(underFire.imminentChecks >= 500, `harness must exercise many imminent attacker checks (got ${underFire.imminentChecks})`);
+  assert.ok(
+    underFire.imminentOnScreenRatio >= 0.90,
+    `>= 90% of imminent attackers must be on screen (got ${(underFire.imminentOnScreenRatio * 100).toFixed(2)}% = ${underFire.imminentOnScreen}/${underFire.imminentChecks})`,
+  );
+
+  // Target 3: 0 camera offset from impacts (bit-identical camera pose between quiet & impact-stormed runs).
+  assert.equal(underFire.maxShakeMag, 0, 'shakeOffset must remain identically 0');
+  assert.equal(underFire.maxKickMag, 0, 'kickOffset must remain identically 0');
+  assert.ok(underFire.maxCameraRollRad < 1e-6, `zero camera rotation (max roll=${underFire.maxCameraRollRad})`);
+  for (let i = 0; i < 1000; i++) {
+    const a = clean.poseSamples[i];
+    const b = underFire.poseSamples[i];
+    const posDiff = Math.hypot(a.px - b.px, a.py - b.py, a.pz - b.pz);
+    const quatDiff = Math.hypot(a.qx - b.qx, a.qy - b.qy, a.qz - b.qz, a.qw - b.qw);
+    const fovDiff = Math.abs(a.fov - b.fov);
+    const zoomDiff = Math.abs(a.zoom - b.zoom);
+    assert.equal(posDiff, 0, `frame ${i}: impact caused camera position offset ${posDiff}`);
+    assert.equal(quatDiff, 0, `frame ${i}: impact caused camera rotation offset ${quatDiff}`);
+    assert.equal(fovDiff, 0, `frame ${i}: impact caused FOV punch ${fovDiff}`);
+    assert.equal(zoomDiff, 0, `frame ${i}: impact caused zoom punch ${zoomDiff}`);
+  }
+
+  // Zoom band respected (±15% around base 175 WU).
+  assert.ok(
+    underFire.minZoomSeen >= 175 * 0.85 - 1e-3 && underFire.maxZoomSeen <= 175 * 1.15 + 1e-3,
+    `zoom must stay within ±15% band [${(175 * 0.85).toFixed(1)}, ${(175 * 1.15).toFixed(1)}], saw [${underFire.minZoomSeen.toFixed(1)}, ${underFire.maxZoomSeen.toFixed(1)}]`,
+  );
+
+  // Verify analytic projection helper matches Three.js projection closely.
+  const analytic = projectGroundPointNdc(40, 25, 0, 0, 144, FOV, ASPECT, TILT_DEG);
+  assert.ok(analytic.onScreen, 'analytic ground projection agrees on in-view test point');
+});
