@@ -334,6 +334,25 @@ test('a yielded mesh hoist keeps verdicts with their IDs through a queue reorder
   assert.deepEqual(owner._meshBuildQueue, ['glass-a', 'glass-b', 'ambient-a', 'ambient-b']);
 });
 
+test('a yielded mesh hoist restores priority when an ordered head moves behind ambient work', () => {
+  const ids = [17, 18, 19];
+  const rows = ids.map((id, index) => [id, { id, type: 'asteroid', alive: true,
+    activity: { presentationTier: index === 0 ? R0 : R1 } }]);
+  const owner = {
+    state: { entities: new Map(rows) },
+    _meshBuildQueue: ids.slice(),
+    _meshBuildQueueHead: 0,
+    _meshBuildQueuedIds: new Set(ids),
+  };
+  const hoist = hoistDeadlineGlassMeshBuildsSteps(owner, new Map(), 2, true);
+  assert.equal(hoist.next().done, false);
+  owner._meshBuildQueue.splice(0, 2, 18, 17);
+
+  assert.deepEqual(hoist.next(), { value: 1, done: true }, 'count only current pending visible IDs');
+  assert.deepEqual(owner._meshBuildQueue, ids, 'restore the visible head and preserve ambient order');
+  assert.deepEqual(owner._meshBuildQueuedIds, new Set(ids));
+});
+
 test('mesh-build drain admits a hoisted on-glass body inside a refused late-present start', () => {
   // The D38 tail case on a contended host: every present is late, so the
   // heavy-admission throttle refuses a start for ~8 beats. Ambient backlog is

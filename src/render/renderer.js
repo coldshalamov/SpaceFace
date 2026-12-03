@@ -5140,10 +5140,12 @@ export function* hoistDeadlineGlassMeshBuildsSteps(owner, verdictMemo, rowsPerSl
   let reordered = false;
   let seenNonGlass = false;
   let sinceYield = 0;
+  let yielded = false;
   for (let i = head; i < queue.length; i++) {
     sinceYield += 1;
     if (sinceYield >= every) {
       sinceYield = 0;
+      yielded = true;
       yield;
     }
     if (classify(queue[i])) {
@@ -5154,25 +5156,31 @@ export function* hoistDeadlineGlassMeshBuildsSteps(owner, verdictMemo, rowsPerSl
   if (owner._meshBuildQueue !== queue || owner.state !== state || state.render !== render || state.world !== world
       || render?.admissionRunGeneration !== admission || world?.enterSerial !== enter
       || state.contextRestoreSeq !== context) return false;
-  if (reordered) {
+  if (reordered || yielded) {
     // A second drain can consume or reorder the shared queue during a yield.
-    // Partition its current pending IDs, using the verdict recorded for each ID.
+    // An apparently ordered scan can have counted one ID twice and missed another.
+    // Count and partition the current pending IDs using the verdict for each ID.
     const liveHead = owner._meshBuildQueueHead | 0;
     const queued = owner._meshBuildQueuedIds;
     const hoisted = [];
     const remainder = [];
+    let liveReorder = false;
     for (let i = liveHead; i < queue.length; i++) {
       const id = queue[i];
       if (queued && !queued.has(id)) continue;
       if (classify(id)) {
+        if (remainder.length > 0) liveReorder = true;
         hoisted.push(id);
       } else {
         remainder.push(id);
       }
     }
-    queue.length = liveHead;
-    for (let i = 0; i < hoisted.length; i++) queue.push(hoisted[i]);
-    for (let i = 0; i < remainder.length; i++) queue.push(remainder[i]);
+    glassCount = hoisted.length;
+    if (liveReorder) {
+      queue.length = liveHead;
+      for (let i = 0; i < hoisted.length; i++) queue.push(hoisted[i]);
+      for (let i = 0; i < remainder.length; i++) queue.push(remainder[i]);
+    }
   }
   // Return the deadline-glass count, not the permutation flag: callers gate on whether
   // on-glass work exists, not on whether the tail needed reordering.
