@@ -236,6 +236,30 @@ test('context loss detaches only exact opaque renderer-generation callbacks by r
   assert.deepEqual(texture._listeners.dispose, [appDisposeListener]);
 });
 
+test('context loss detaches a texture held only in a ShaderMaterial uniforms map', () => {
+  const provenance = completeProvenance();
+  const exactTexture = [...provenance.textures][0];
+  const exactMaterial = [...provenance.materials][0];
+  const foreignListener = opaqueListener('app-owned');
+  // No .map / skeleton alias: the uniforms map is the only path to this texture.
+  const texture = resource({ isTexture: true }, [exactTexture, foreignListener]);
+  const material = resource({
+    isMaterial: true,
+    uniforms: { uDensityFilm: { value: texture }, uRadiance: { value: 1 } },
+  }, [exactMaterial]);
+  const geometry = resource({ isBufferGeometry: true }, []);
+  const mesh = resource({ geometry, material }, []);
+  const root = { traverse(visitor) { visitor(mesh); } };
+
+  const receipt = detachStaleWebGlDisposeListeners([root], provenance);
+  assert.equal(receipt.textures, 1,
+    'a uniforms-only texture must not keep the retired generation listener');
+  assert.equal(receipt.materials, 1);
+  assert.equal(receipt.listenersDetached, 2);
+  assert.deepEqual(texture._listeners.dispose, [foreignListener],
+    'only the proven stale callback is detached');
+});
+
 test('environment conversion provenance captures only newly attached source callbacks', () => {
   const foreignListener = opaqueListener('application-owned');
   const cubemapListener = opaqueListener('three-onCubemapDispose');

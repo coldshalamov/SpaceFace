@@ -282,7 +282,11 @@ export function detachStaleWebGlDisposeListeners(roots, provenance) {
     if (resource.isMaterial) {
       for (const [key, value] of Object.entries(resource)) {
         if (key === '_listeners') continue;
-        visitMaterialValue(value, visitResource, 0);
+        if (key === 'uniforms' && value && typeof value === 'object') {
+          for (const uniform of Object.values(value)) visitMaterialValue(uniform, visitResource, 0);
+        } else {
+          visitMaterialValue(value, visitResource, 0);
+        }
       }
     } else if (resource.isWebGLRenderTarget) {
       visitResource(resource.texture);
