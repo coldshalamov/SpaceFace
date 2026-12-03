@@ -815,8 +815,8 @@ export const SWARM_HUD_LAYER_CSS = `
   left: 0;
   right: 0;
   height: 6px;
-  background: rgb(7 9 13 / .88);
-  border-bottom: 1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
+  background: var(--visor-glass, rgb(7 9 13 / .88));
+  border-bottom: 1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
   box-shadow: var(--dp-fin-well, inset 0 1px 2px rgb(0 0 0 / .5), 0 1px 0 rgb(255 255 255 / .07));
   overflow: hidden;
 }
@@ -826,7 +826,7 @@ export const SWARM_HUD_LAYER_CSS = `
   transform-origin: left center;
   transform: scaleX(0);
   transition: transform 200ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1));
-  background: linear-gradient(90deg, #9c2f0c 0%, var(--fh-hazard, #ff6a2b) 56%, var(--dp-lamp, #f2b950) 92%, #ffe6b3 100%);
+  background: linear-gradient(90deg, #287d9a, #60b4ce 64%, var(--visor-ice, #a9edf4));
   will-change: transform;
 }
 .sf-swhud__xp-tip-rail {
@@ -843,7 +843,7 @@ export const SWARM_HUD_LAYER_CSS = `
   bottom: 0;
   left: -26px;
   width: 28px;
-  background: linear-gradient(90deg, transparent 0%, #ff9b42 42%, #fff2d4 86%, #ffffff 100%);
+  background: linear-gradient(90deg, transparent, var(--visor-ice, #a9edf4) 55%, #f3faff 100%);
 }
 .sf-swhud__xp-flash {
   position: absolute;
@@ -873,7 +873,6 @@ export const SWARM_HUD_LAYER_CSS = `
   gap: 5px;
   padding: 3px 10px 3px 8px;
   border: 1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
-  border-left: 2px solid var(--fh-hazard, #ff6a2b);
   border-radius: 5px;
   background: var(--visor-flight-glass, var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))));
   box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
@@ -884,7 +883,7 @@ export const SWARM_HUD_LAYER_CSS = `
   font-weight: 600;
   font-size: 12px;
   letter-spacing: .08em;
-  color: var(--dp-ink-dim, #b7b4a6);
+  color: var(--visor-flight-muted, var(--dp-ink-dim, #b7b4a6));
 }
 .sf-swhud__lv-n {
   font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
@@ -892,7 +891,7 @@ export const SWARM_HUD_LAYER_CSS = `
   font-size: 20px;
   line-height: 1;
   letter-spacing: -.01em;
-  color: var(--dp-ink, #e8e2d4);
+  color: var(--visor-copy, var(--dp-ink, #e8e2d4));
 }
 .sf-swhud__lv-ride {
   position: absolute;
@@ -906,8 +905,8 @@ export const SWARM_HUD_LAYER_CSS = `
   line-height: 1.25;
   letter-spacing: .16em;
   color: #fff4dc;
-  background: linear-gradient(90deg, transparent 0%, rgb(16 11 8 / .92) 16%, rgb(16 11 8 / .92) 84%, transparent 100%);
-  border-bottom: 1px solid var(--fh-hazard, #ff6a2b);
+  background: var(--visor-glass, rgb(8 19 27 / .91));
+  border-bottom: 1px solid var(--dp-lamp, #f2b950);
   text-shadow: 0 1px 4px rgb(4 6 9 / .95);
   white-space: nowrap;
 }
@@ -921,19 +920,20 @@ export const SWARM_HUD_LAYER_CSS = `
   font-size: 12px;
   line-height: 1.25;
   letter-spacing: .03em;
-  color: var(--dp-ink-dim, #b7b4a6);
-  border: 1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
-  border-right: 2px solid var(--dp-lamp, #f2b950);
+  color: var(--visor-flight-muted, var(--dp-ink-dim, #b7b4a6));
+  --pick-accent: var(--dp-lamp, #f2b950);
+  border: 1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
+  border-right: 2px solid var(--pick-accent);
   border-radius: 5px;
-  background: var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92)));
+  background: var(--visor-flight-glass, var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))));
   box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
   text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
   white-space: nowrap;
 }
 .sf-swhud__picks[hidden] { display: none; }
 .sf-swhud__picks[data-fresh="1"] {
+  --pick-accent: var(--dp-lamp-hot, #ffd98c);
   color: var(--dp-lamp-hot, #ffd98c);
-  border-right-color: var(--fh-hazard, #ff6a2b);
 }
 .sf-swhud__picks[data-pulse="a"] { animation: sf-swhud-pick-a .48s cubic-bezier(.2, .9, .3, 1) 1 both; }
 .sf-swhud__picks[data-pulse="b"] { animation: sf-swhud-pick-b .48s cubic-bezier(.2, .9, .3, 1) 1 both; }
@@ -1039,7 +1039,7 @@ export const SWARM_HUD_LAYER_CSS = `
   letter-spacing: .10em;
   text-transform: uppercase;
   font-variant-caps: small-caps;
-  color: var(--dp-ink-dim, #b7b4a6);
+  color: var(--visor-flight-muted, var(--dp-ink-dim, #b7b4a6));
   white-space: nowrap;
 }
 .sf-swhud__round-name {
@@ -1048,14 +1048,14 @@ export const SWARM_HUD_LAYER_CSS = `
   font-size: 19px;
   line-height: 1.08;
   letter-spacing: -.01em;
-  color: var(--dp-ink, #e8e2d4);
+  color: var(--visor-copy, var(--dp-ink, #e8e2d4));
   white-space: nowrap;
 }
 .sf-swhud__round-sep {
   width: 1px;
   height: 28px;
   flex: none;
-  background: rgb(232 226 212 / .20);
+  background: var(--visor-flight-glass-rim, rgb(232 226 212 / .20));
 }
 .sf-swhud__round-sep[hidden] { display: none; }
 .sf-swhud__round-stat {
@@ -1072,7 +1072,7 @@ export const SWARM_HUD_LAYER_CSS = `
   font-size: 28px;
   line-height: .96;
   letter-spacing: -.02em;
-  color: #f4efe6;
+  color: var(--visor-copy, #f4efe6);
 }
 .sf-swhud__round[data-mode="between"] .sf-swhud__round-num {
   color: var(--dp-lamp-hot, #ffd98c);
@@ -1082,7 +1082,7 @@ export const SWARM_HUD_LAYER_CSS = `
   font-weight: 500;
   font-size: 12px;
   line-height: 1.1;
-  color: var(--dp-ink-dim, #b7b4a6);
+  color: var(--visor-flight-muted, var(--dp-ink-dim, #b7b4a6));
 }
 .sf-swhud__round-unit[hidden] { display: none; }
 
@@ -1282,7 +1282,6 @@ export const SWARM_HUD_LAYER_CSS = `
   gap: 2px;
   padding: 5px 10px 6px 14px;
   border: 1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
-  border-right: 2px solid var(--fh-hazard, #ff6a2b);
   border-radius: 6px;
   background: var(--visor-flight-glass, var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))));
   box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
@@ -1329,13 +1328,13 @@ export const SWARM_HUD_LAYER_CSS = `
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 500;
   font-size: 12px;
-  color: var(--dp-ink-dim, #b7b4a6);
+  color: var(--visor-flight-muted, var(--dp-ink-dim, #b7b4a6));
 }
 .sf-swhud__score-num {
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 600;
   font-size: 13px;
-  color: var(--dp-ink, #e8e2d4);
+  color: var(--visor-copy, var(--dp-ink, #e8e2d4));
 }
 
 /* ── 9. Short laptop (1366x650): slightly tighter top band ── */
@@ -1371,10 +1370,10 @@ export const SWARM_HUD_LAYER_CSS = `
   .sf-swhud__picks {
     margin-left: 8px;
     margin-right: auto;
-    border-right: 0;
-    border-left: 2px solid var(--dp-lamp, #f2b950);
+    border-right-width: 1px;
+    border-right-color: var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
+    border-left: 2px solid var(--pick-accent);
     padding: 2px 8px;
-    background: linear-gradient(90deg, rgb(8 10 14 / .76) 0%, transparent 100%);
   }
   /* Round / Boss Plate takes full centered width beneath the LV + Scrap row */
   .sf-swhud__centre {

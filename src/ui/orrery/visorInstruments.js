@@ -12,7 +12,7 @@ const CSS = `
   --visor-value-type:clamp(14px, 1.2vw, 20px);
   --visor-readout-height:141px;
   width:min(47vw, calc((100vw - 2 * var(--sf-safe-inset-x, 0px)) * .52), 760px); height:auto; transform:none; isolation:isolate;
-  color:#f2f3ee; font-family:var(--visor-font);
+  color:var(--visor-copy, #f2f3ee); font-family:var(--visor-font);
   text-shadow:0 1px 2px rgb(3 8 12 / .72);
 }
 .orr-cluster--visor::before {
@@ -99,7 +99,7 @@ const CSS = `
 .orr-visor__reading[data-meter="heat"] { --visor-fill:#f1b059; }
 .orr-visor__reading.has-critical, .orr-visor__reading.is-hot { --visor-fill:var(--dp-danger, #ff7159); }
 .orr-visor__line { display:flex; gap:6px; justify-content:space-between; align-items:baseline; line-height:1; }
-.orr-visor__line .orr-label { font:500 var(--visor-type)/1.1 var(--visor-font); font-variation-settings:normal; letter-spacing:.04em; color:#ecf3f3; }
+.orr-visor__line .orr-label { font:500 var(--visor-type)/1.1 var(--visor-font); font-variation-settings:normal; letter-spacing:.04em; color:var(--visor-copy, #ecf3f3); }
 .orr-visor__line b { font:650 var(--visor-value-type)/1 var(--visor-font); font-variation-settings:normal; font-variant-numeric:tabular-nums lining-nums; text-align:right; }
 .orr-visor__line i { font:inherit; font-style:normal; margin-left:1px; }
 .orr-visor__line .is-critical, .orr-visor__line .is-critical i { color:var(--dp-danger, #ff7159); }
@@ -262,8 +262,8 @@ const CSS = `
 .orr-visor__more {
   flex:0 0 auto; align-self:flex-end; display:inline-flex; align-items:center; gap:6px;
   margin:0 0 1px 14px; padding:4px 10px 5px; min-height:30px; box-sizing:border-box; position:relative;
-  border:1px solid rgb(206 230 236 / .3); border-radius:5px;
-  background:var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), rgb(8 20 30 / .66);
+  border:1px solid var(--visor-flight-glass-rim, rgb(206 230 236 / .3)); border-radius:5px;
+  background:var(--visor-flight-glass, var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), rgb(8 20 30 / .66));
   box-shadow:0 0 0 1px rgb(0 0 0 / .4), inset 0 1px 0 rgb(255 255 255 / .09), 0 3px 8px rgb(0 0 0 / .3);
   color:#e4eff2; cursor:pointer; pointer-events:auto;
   font:540 clamp(12px,.95vw,14px)/1.15 var(--visor-font); text-transform:none; letter-spacing:0;
@@ -287,8 +287,8 @@ const CSS = `
 .orr-visor__caption {
   position:absolute; left:10px; bottom:calc(100% + 10px); max-width:min(520px, calc(100% - 20px));
   display:flex; align-items:baseline; gap:8px; padding:7px 14px; box-sizing:border-box;
-  background:linear-gradient(95deg, rgb(10 25 36 / .94), rgb(8 18 26 / .86));
-  border:1px solid rgb(169 237 244 / .42); border-left:3px solid var(--visor-ice, #a9edf4);
+  background:var(--visor-flight-glass, linear-gradient(95deg, rgb(10 25 36 / .94), rgb(8 18 26 / .86)));
+  border:1px solid var(--visor-flight-glass-rim, rgb(169 237 244 / .42)); border-left:3px solid var(--visor-ice, #a9edf4);
   color:#eef5f7; font:500 13px/1.3 var(--visor-font); pointer-events:none;
   text-shadow:0 1px 2px #04090e;
 }

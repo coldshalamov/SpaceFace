@@ -6,12 +6,13 @@ export const VISOR_HUD_CSS = `
 ${S} {
   --visor-rule:rgb(211 232 235 / .72);
   --visor-ice:#a9edf4;
-  --visor-copy:#f0f2ef;
+  --visor-copy:#f0f5f8;
+  --visor-flight-muted:#c5d8e1;
   --visor-font:var(--dp-face-read, "Instrument Sans", Arial, sans-serif);
   --visor-glass:linear-gradient(153deg, rgb(13 30 41 / .94), rgb(8 19 27 / .91));
   --visor-flight-glass:
     linear-gradient(180deg, rgb(177 228 248 / .045), transparent 40%, rgb(0 6 12 / .08)),
-    linear-gradient(145deg, rgb(28 56 74 / .79), rgb(17 38 54 / .73) 48%, rgb(10 26 40 / .76));
+    linear-gradient(145deg, rgb(29 61 82 / .76), rgb(16 40 57 / .70) 48%, rgb(11 27 43 / .73));
   --visor-flight-glass-rim:rgb(163 218 237 / .29);
   --visor-cut:polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
   --visor-panel-cut:polygon(14px 0,calc(100% - 14px) 0,100% 14px,100% calc(100% - 14px),calc(100% - 14px) 100%,14px 100%,0 calc(100% - 14px),0 14px);
@@ -80,8 +81,8 @@ ${S} #hud .sf-radar-wrap--chart .sf-radar-objective-key[data-mode="legend"] { di
 .sf-flight-chart__footer::before { content:""; height:1px; flex:1 1 12px; margin-right:4px; background:var(--dp-fin-border, rgb(214 232 240 / .18)); }
 .sf-flight-chart__open, .sf-flight-chart__range {
   display:inline-flex; align-items:center; gap:6px; min-height:28px; padding:3px 10px 4px;
-  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15)); border-radius:5px;
-  background:var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92)));
+  border:1px solid var(--visor-flight-glass-rim); border-radius:5px;
+  background:var(--visor-flight-glass);
   box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
   color:var(--visor-copy); cursor:pointer; pointer-events:auto;
   font:560 12px/1.15 var(--visor-font); white-space:nowrap; text-transform:none; letter-spacing:.01em;
@@ -191,9 +192,9 @@ ${S} #hud .sf-commtape__news { padding-top:3px; min-width:0; max-width:min(360px
    station or sun behind the glass cannot swallow the grey type (contrast floor, STATION_STANDARD). */
 ${S} #hud .sf-commtape__news:not([hidden]) {
   padding:6px 10px;
-  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
+  border:1px solid var(--visor-flight-glass-rim);
   border-left:2px solid var(--visor-ice); border-radius:5px;
-  background:var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .92), rgb(7 13 20 / .95))) !important;
+  background:var(--visor-glass) !important;
   box-shadow:var(--dp-fin-plate); box-sizing:border-box;
 }
 ${S} #hud .sf-news-ticker { display:block; overflow:hidden; color:#eaf6fa; background:none; padding:0; }
@@ -245,8 +246,8 @@ ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-
   :root:not([data-sf-mobile-flight="1"]) ${S} .sf-mt-details-button:is(:hover,:focus-visible) { border-color:var(--visor-rule); }
   :root:not([data-sf-mobile-flight="1"]) ${S} .sf-mt-details:not([hidden]) {
     display:flex; flex-direction:column; position:absolute; z-index:2; inset:calc(100% + 8px) 0 auto;
-    padding:12px; max-height:40dvh; border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15)); border-top:2px solid var(--visor-ice); border-radius:6px;
-    background:var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .92), rgb(7 13 20 / .95)));
+    padding:12px; max-height:40dvh; border:1px solid var(--visor-flight-glass-rim); border-top:2px solid var(--visor-ice); border-radius:6px;
+    background:var(--visor-glass);
     box-shadow:var(--dp-fin-plate); color:var(--visor-copy); font:400 15px/1.42 var(--visor-font);
   }
   :root:not([data-sf-mobile-flight="1"]) ${S} .sf-mt-details-close {
@@ -300,8 +301,8 @@ ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-band-hud__button {
     display:inline-flex !important; align-items:center; justify-content:center; gap:6px;
     height:30px; min-height:30px; max-height:30px; padding:0 10px !important; box-sizing:border-box;
-    border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15)) !important; border-radius:5px !important;
-    background:var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))) !important;
+    border:1px solid var(--visor-flight-glass-rim) !important; border-radius:5px !important;
+    background:var(--visor-flight-glass) !important;
     color:var(--visor-copy) !important;
     font:560 12px/1 var(--visor-font) !important; font-variation-settings:normal !important;
     letter-spacing:.03em !important; text-transform:none !important; white-space:nowrap;
@@ -499,17 +500,6 @@ ${S} #sf-prompt-deck .sf-prompt__choice:focus-visible { outline:1px solid #fff1c
   ${S} #sf-prompt-deck .sf-prompt__choice b { min-width:24px; min-height:21px; }
 }
 
-/* Receipts sit on a shallow sloped strip, with a severity edge and the real expiry rail. */
-${S} #hud .sf-toast, ${S} #sf-stage-feed .sf-toast {
-  background:var(--visor-flight-glass) !important;
-  padding:8px 17px 9px 12px; min-height:33px; gap:8px;
-  border:0 !important; border-block-start:1px solid color-mix(in srgb,var(--receipt-mark, var(--visor-ice)) 65%,transparent) !important;
-  border-radius:0 !important; clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,9px 100%,0 calc(100% - 9px));
-  color:var(--visor-copy); box-shadow:none !important;
-}
-${S} #hud .sf-toast__icon { color:var(--receipt-mark, var(--visor-ice)); }
-${S} #hud .sf-toast__decay { opacity:.72; }
-${S} #hud .sf-toast:focus-visible, ${S} #sf-stage-feed .sf-toast:focus-visible { outline:1px solid var(--visor-ice); outline-offset:-2px; }
 ${S} #hud .sf-field-pill {
   background:var(--visor-flight-glass); border-radius:0;
   clip-path:polygon(0 0,calc(100% - 7px) 0,100% 7px,100% 100%,0 100%);
@@ -738,18 +728,16 @@ ${S} .sf-alert__dock-chip kbd {
   box-shadow:var(--dp-fin-key, inset 0 1px 0 rgb(255 255 255 / .3), inset 0 -1px 0 rgb(0 0 0 / .4), 0 2px 0 rgb(0 0 0 / .55));
   font:670 clamp(12px,1vw,15px)/1.26 var(--visor-font); text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
-/* Shared arcade-industrial popup family over the flight visor: receipts, speaker card, confirm,
-   why-tip, prompt card and comm backlog all wear the same top-lit dark-iron plate, 6px precision
-   corners, crisp accent crown/rail and grounded elevation shadow (no glow blobs, no cut corners). */
+/* Flight receipts use the instrument glass with a state-colored edge and expiry rail. */
 ${S} #hud .sf-toast, ${S} #sf-stage-feed .sf-toast {
-  --sf-toast-accent:#7ec8e3;
-  background:linear-gradient(180deg, #1d2026 0%, #14161b 100%) !important;
-  border:1px solid rgb(242 240 234 / .16) !important;
+  --sf-toast-accent:var(--visor-ice);
+  background:var(--visor-flight-glass) !important;
+  border:1px solid var(--visor-flight-glass-rim) !important;
   border-left:3px solid var(--sf-toast-accent) !important;
   border-radius:6px !important; clip-path:none !important;
-  padding:9px 14px 10px 11px !important; gap:10px !important;
+  padding:9px 14px 10px 11px !important; gap:10px !important; min-height:33px;
   box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 12px 28px rgb(0 0 0 / .56), 0 2px 8px rgb(0 0 0 / .4) !important;
-  color:#f4f2ec !important; text-shadow:none !important;
+  color:var(--visor-copy) !important; text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)) !important;
 }
 ${S} #hud .sf-toast--warn, ${S} #sf-stage-feed .sf-toast--warn,
 ${S} #hud .sf-toast--credits, ${S} #sf-stage-feed .sf-toast--credits,
@@ -768,7 +756,7 @@ ${S} #hud .sf-toast__decay, ${S} #sf-stage-feed .sf-toast__decay {
   bottom:0; height:2px; opacity:1;
   background:color-mix(in srgb, var(--sf-toast-accent) 72%, transparent);
 }
-${S} #hud .sf-toast:focus-visible, ${S} #sf-stage-feed .sf-toast:focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
+${S} #hud .sf-toast:focus-visible, ${S} #sf-stage-feed .sf-toast:focus-visible { outline:2px solid var(--visor-ice); outline-offset:2px; }
 ${S} .sf-speaker {
   border-radius:6px !important;
   border:1px solid rgb(242 240 234 / .16) !important;

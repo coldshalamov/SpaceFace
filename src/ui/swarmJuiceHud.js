@@ -379,6 +379,8 @@ export const swarmJuiceHud = {
     const slam = this._slam;
     setHidden(dom.slam, beat !== 'slam');
     if (beat === 'slam') {
+      const tone = slam?.threat ? 'threat' : 'normal';
+      if (dom.slam.dataset.tone !== tone) dom.slam.dataset.tone = tone;
       if (slam) {
         if (slam.shownAt == null) {
           slam.shownAt = simNow;
@@ -729,6 +731,7 @@ export const swarmJuiceHud = {
     this._slam = {
       wave: p.wave,
       ...swarmSlamBanner({ ...p, wave, arenaId }),
+      threat: !!(p.boss?.name || p.newcomer?.name),
       shownAt: null,
       until: now + SLAM_MAX_S,
     };
@@ -1020,7 +1023,7 @@ body.sf-swarm-hud .sf-sj__boss,
 .sf-sj__calls[hidden] { display:none; }
 .sf-sj__call { padding:4px 16px; font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight:800; font-size:18px; line-height:1.15; letter-spacing:.12em; text-transform:uppercase;
-  color:var(--dp-ink, var(--sf-paper));
+  color:var(--visor-copy, var(--dp-ink, var(--sf-paper)));
   border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15))); border-radius:5px;
   background:var(--visor-flight-glass, var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))));
   box-shadow:var(--dp-fin-plate);
@@ -1043,7 +1046,7 @@ body.sf-swarm-hud .sf-sj__boss,
 /* — the round banner (name + one line, clears <= ~2 s) — */
 .sf-sj__slam { order:2; max-width:94vw; padding:7px 22px 8px; display:flex; flex-direction:column;
   align-items:center; gap:2px;
-  border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15))); border-top:2px solid var(--fh-hazard, #ff6a2b); border-radius:6px;
+  border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15))); border-radius:6px;
   background:var(--visor-flight-glass, var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(14 19 26 / .92), rgb(8 12 18 / .94))));
   box-shadow:var(--dp-fin-plate);
   animation:sf-sj-slam .22s var(--dp-ease-out, cubic-bezier(.16,1,.3,1)) both; }
@@ -1058,7 +1061,9 @@ body.sf-swarm-hud .sf-sj__boss,
   text-shadow:0 1px 6px rgb(3 8 12 / .92); }
 .sf-sj__slamsub { font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight:550; font-size:13px; letter-spacing:.01em;
-  color:var(--dp-lamp-hot, #ffd98c); text-align:center; }
+  color:var(--visor-copy, var(--dp-ink, var(--sf-paper))); text-align:center; }
+.sf-sj__slam[data-tone="threat"] { border-top:2px solid var(--dp-lamp, #f2b950); }
+.sf-sj__slam[data-tone="threat"] .sf-sj__slamsub { color:var(--dp-lamp-hot, #ffd98c); }
 .sf-sj__slamsub[hidden] { display:none; }
 /* — Madame Kiln's host plate: her name, her one line, one beat. Typographic, in the Pit's
    display face; no portrait, no chrome. Rides whichever card carries the moment. — */
