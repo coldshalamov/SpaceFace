@@ -1477,7 +1477,7 @@ const LAID_SHADOW_VERTEX_SHADER = /* glsl */`
     vThrow = vec2(c2.y, c0.y);
     vStretch = c1.z;
     vStrength = c2.w;
-    vBlurCap = c3.w > 0.0 ? ${SHADOW_BLUR_SPAN_SHARE}.0 * c3.w : 1.0e3;
+    vBlurCap = c3.w > 0.0 ? float(${SHADOW_BLUR_SPAN_SHARE}) * c3.w : 1.0e3;
     // Blur is chosen in world units: the tile's texels per WU (it spans ext tile units over the
     // basis vectors), and the distance between taps in WU.
     vec2 sweepWorld = b0 * (sweep.x / ext.x) + b2 * (sweep.y / ext.y);
