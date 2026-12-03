@@ -3,6 +3,7 @@
 // Used unchanged by visualFactory and the review bench. No textures, loads or sim writes.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { isHeldOpeningCastMaterial } from '../openingCastProgramHold.js';
 import { MORROW } from '../../data/morrow.js';
 
 const TAU = Math.PI * 2;
@@ -282,6 +283,6 @@ export function disposeMorrowVisual(root) {
   const geometries=new Set(),materials=new Set();
   root.traverse((o)=>{ if(o.geometry)geometries.add(o.geometry); if(o.material) {
     for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m); } });
-  for(const g of geometries)g.dispose(); for(const m of materials)m.dispose();
+  for(const g of geometries)g.dispose(); for(const m of materials) if(!isHeldOpeningCastMaterial(m)) m.dispose();
   root.removeFromParent();
 }
