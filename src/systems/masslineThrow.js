@@ -22,6 +22,7 @@ import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { captureEntitySelection, resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import { sampleThrowSolution, tetherPairKinematics } from '../combat/tetherFireControl.js';
 import { fieldsRelevantAlongCorridor, sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
+import { occupantGenerationOf } from '../core/entity.js';
 import { fieldBodyProfile, fieldEntityIsPrimed, fieldVelocityTermApplies } from './fields.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { forecastCadenceWindow } from '../combat/masslineReleaseGeometry.js';
@@ -169,6 +170,7 @@ export const masslineThrow = {
     this._flickPointReleaseTarget = pointReleaseTarget('point', 'touch-flick', 0, 0, 2);
     this._windowWasOpen = false;
     this._windowOpenedAtS = null;
+    this._windowAimGeneration = null;
     this._throwArmWasHeld = false;
     this._pendingSnap = null;
     this._throwPrediction = {};
@@ -217,6 +219,7 @@ export const masslineThrow = {
     this._pendingReleaseValidation = null; this._armAuthorized = false;
     this._releaseAttemptTick = -1; this._windowWasOpen = false;
     this._windowOpenedAtS = null;
+    this._windowAimGeneration = null;
     // A held input across a menu/load/latch boundary is NOT a new throw press.
     this._throwArmWasHeld = !!(state && state.input && state.input.actions && state.input.actions.throwArm);
   },
@@ -266,7 +269,8 @@ export const masslineThrow = {
     // A completed flick is a discrete press. It can use the short snap window,
     // even if the pilot's held-button assist normally waits for a release arc.
     const mode = touchRelease && assist === 'arm' ? 'snap' : assist;
-    const identity = releasePredictionIdentity(payload.id, runtime.releaseTarget);
+    const aimGeneration = occupantGenerationOf(aim?.entity);
+    const identity = releasePredictionIdentity(payload.id, runtime.releaseTarget, aimGeneration);
     const pendingAction = this._pendingSnap?.lineActionReceipt;
     if (pendingAction && pendingAction.context !== this.registry?.get?.('input')?.getFlightActionContext?.()) {
       this.bus.emit('massline:releaseCancelled', { sourceId: player.id, payloadId: payload.id,
@@ -276,10 +280,9 @@ export const masslineThrow = {
       runtime.armed = armed;
       return;
     }
-    // THROW-01: a queued click is a promise to throw. When only the pointer's target changed (a
-    // swarm reshuffles the body under the cursor every few frames) the click releases NOW along the
-    // current swing instead of being dropped; nothing is re-aimed. A replaced attachment or a lost
-    // aim still cancels: that click no longer belongs to this line.
+    // THROW-01: a queued click is a promise to throw. When the aim changes, including a
+    // replacement in the same ID slot, release along the current swing rather than inherit
+    // the old window. A replaced attachment or a lost aim still cancels.
     if (this._pendingSnap && this._pendingSnap.attachmentId === tether.attachmentId && aim
         && this._pendingSnap.identity !== identity) {
       this._executeThrow(state, player, payload, aim, {
@@ -315,8 +318,11 @@ export const masslineThrow = {
     }
     const aimTargetId = aim.entity ? aim.entity.id : null;
     // The readable tail belongs to the body that opened the window.
-    if (runtime.aimTargetId !== aimTargetId) this._windowOpenedAtS = null;
+    if (runtime.aimTargetId !== aimTargetId || this._windowAimGeneration !== aimGeneration) {
+      this._windowOpenedAtS = null;
+    }
     runtime.aimTargetId = aimTargetId;
+    this._windowAimGeneration = aimGeneration;
     runtime.aimSynthetic = !aim.entity;
     // INF-016: a turning aim target invalidates the cached pre-turn sample and degrades the
     // read. The geometry below still solves straight-line from current endpoints.
@@ -1127,12 +1133,12 @@ function pointReleaseTarget(kind, source, x, z, radius) {
   };
 }
 
-function releasePredictionIdentity(payloadId, releaseTarget) {
+function releasePredictionIdentity(payloadId, releaseTarget, aimGeneration) {
   if (!releaseTarget) return `${String(payloadId)}:none`;
   const kind = String(releaseTarget.kind || 'point');
   const source = String(releaseTarget.source || 'unknown');
   if (releaseTarget.targetId != null) {
-    return `${String(payloadId)}:${kind}:${source}:entity:${String(releaseTarget.targetId)}`;
+    return `${String(payloadId)}:${kind}:${source}:entity:${String(releaseTarget.targetId)}:${aimGeneration ?? ''}`;
   }
   const pos = releaseTarget.pos;
   if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) {

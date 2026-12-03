@@ -65,6 +65,25 @@ test('moving aim to a different body immediately withdraws the previous body’s
   assert.equal(runtime.solution.onSolution, false);
   assert.equal(runtime.solution.windowOpen, false);
 });
+test('reusing the aimed ID withdraws its previous occupant’s lit throw cue', () => {
+  const f = setup();
+  f.victim.occupantGeneration = 1;
+  f.state.input.aimIntentActive = true;
+  f.state.input.aimWorld = { ...f.victim.pos };
+  f.step();
+  const runtime = f.state.massline2.throw;
+  assert.equal(runtime.solution.windowOpen, true);
+
+  const replacement = body(f.victim.id, -100, 140, 0, 0, 100, 12);
+  replacement.occupantGeneration = 2;
+  f.state.entities.set(replacement.id, replacement);
+  f.state.entityList[2] = replacement;
+  f.state.input.aimWorld = { ...replacement.pos };
+  tick(f); f.step();
+  assert.equal(runtime.aimTargetId, replacement.id);
+  assert.equal(runtime.solution.onSolution, false);
+  assert.equal(runtime.solution.windowOpen, false);
+});
 test('arm requires a fresh explicit edge and current contact', () => {
   const f = setup('arm'); f.victim.pos.x = -100; f.press(); f.step();
   assert.equal(f.attachments.calls.length, 0);
@@ -143,6 +162,31 @@ test('a queued click whose pointer target changes throws now, un-redirected', ()
   assert.equal(f.state.massline2.throw.lastThrow.mode, 'snap-manual');
   for (let i = 0; i < 8; i++) { tick(f); f.step(); }
   assert.equal(f.bus.count('massline:throw'), 1, 'exactly one throw');
+});
+test('a queued click cannot snap onto a replacement that reuses the aimed ID', () => {
+  const f = setup();
+  nextWindow(f);
+  f.victim.occupantGeneration = 1;
+  f.state.input.aimIntentActive = true;
+  f.state.input.aimWorld = { ...f.victim.pos };
+  f.press(); f.step();
+  assert.ok(f.host._pendingSnap);
+
+  const replacement = body(f.victim.id, 50, 140, 0, 0, 100, 12);
+  replacement.occupantGeneration = 2;
+  f.state.entities.set(replacement.id, replacement);
+  f.state.entityList[2] = replacement;
+  f.state.input.aimWorld = { ...replacement.pos };
+  assert.equal(solveCadenceRelease(f.payload, replacement).onSolution, true);
+
+  const oldVelocity = { ...f.payload.vel };
+  tick(f); f.step();
+  assert.equal(f.state.massline2.throw.lastThrow.mode, 'snap-manual');
+  assert.equal(f.state.massline2.throw.lastThrow.prediction.onSolution, false);
+  assert.deepEqual(f.payload.vel, oldVelocity);
+  assert.equal(f.bus.count('massline:releaseCancelled'), 0);
+  tick(f); f.step();
+  assert.equal(f.bus.count('massline:throw'), 1);
 });
 test('held input through a menu/latch boundary is not fresh authorization', () => {
   const f = setup('arm'); f.state.mode = 'station'; f.press(); f.step();
