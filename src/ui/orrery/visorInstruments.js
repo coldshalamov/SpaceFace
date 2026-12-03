@@ -17,13 +17,9 @@ const CSS = `
 }
 .orr-cluster--visor::before {
   content:""; position:absolute; inset:-16px -18px -14px -16px; z-index:-1;
-  /* Raised glass cluster plate: one hairline border, 1 px inner top highlight, 1 px dark outer
-     bevel and static lift shadow from --dp-fin-plate (no backdrop-filter, >=4.5:1 over bright
-     Helios stations). Keeps the rounded cluster silhouette with even weight around dial and rail. */
-  background:
-    var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))),
-    var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92)));
-  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
+  /* Cool tinted glass lets the fight show through the existing instrument plate. */
+  background:var(--visor-flight-glass, var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))));
+  border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
   border-radius:18px;
   box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
 }

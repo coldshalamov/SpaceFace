@@ -872,10 +872,10 @@ export const SWARM_HUD_LAYER_CSS = `
   align-items: baseline;
   gap: 5px;
   padding: 3px 10px 3px 8px;
-  border: 1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
+  border: 1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
   border-left: 2px solid var(--fh-hazard, #ff6a2b);
   border-radius: 5px;
-  background: var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92)));
+  background: var(--visor-flight-glass, var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))));
   box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
   text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
@@ -1014,8 +1014,8 @@ export const SWARM_HUD_LAYER_CSS = `
   align-items: center;
   gap: 16px;
   padding: 6px 20px 7px;
-  background: var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92)));
-  border: 1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
+  background: var(--visor-flight-glass, var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))));
+  border: 1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
   border-radius: 6px;
   box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
   text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
@@ -1195,9 +1195,9 @@ export const SWARM_HUD_LAYER_CSS = `
   align-items: center;
   gap: 3px;
   padding: 3px 14px 4px;
-  border: 1px solid var(--dp-fin-border, rgb(214 232 240 / .14));
+  border: 1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .14)));
   border-radius: 5px;
-  background: var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .84), rgb(7 13 20 / .88)));
+  background: var(--visor-flight-glass, var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .84), rgb(7 13 20 / .88))));
   box-shadow: var(--dp-fin-bevel, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07)), 0 4px 14px rgb(0 0 0 / .30);
   text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
@@ -1281,10 +1281,10 @@ export const SWARM_HUD_LAYER_CSS = `
   align-items: flex-end;
   gap: 2px;
   padding: 5px 10px 6px 14px;
-  border: 1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
+  border: 1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
   border-right: 2px solid var(--fh-hazard, #ff6a2b);
   border-radius: 6px;
-  background: var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92)));
+  background: var(--visor-flight-glass, var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))));
   box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
   text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
@@ -1427,12 +1427,12 @@ export const SWARM_HUD_LAYER_CSS = `
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__round {
   padding: 4px 10px;
   gap: 8px;
-  background: linear-gradient(90deg, rgb(8 10 14 / .82) 0%, rgb(8 10 14 / .52) 82%, transparent 100%);
+  background: var(--visor-flight-glass, linear-gradient(90deg, rgb(8 10 14 / .82) 0%, rgb(8 10 14 / .52) 82%, transparent 100%));
 }
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__chain {
   align-items: flex-start;
   padding: 2px 10px;
-  background: linear-gradient(90deg, rgb(8 10 14 / .78) 0%, transparent 100%);
+  background: var(--visor-flight-glass, linear-gradient(90deg, rgb(8 10 14 / .78) 0%, transparent 100%));
 }
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__notes {
   top: calc(176px + var(--sf-safe-top, 0px));

@@ -9,6 +9,10 @@ ${S} {
   --visor-copy:#f0f2ef;
   --visor-font:var(--dp-face-read, "Instrument Sans", Arial, sans-serif);
   --visor-glass:linear-gradient(153deg, rgb(13 30 41 / .94), rgb(8 19 27 / .91));
+  --visor-flight-glass:
+    linear-gradient(180deg, rgb(177 228 248 / .045), transparent 40%, rgb(0 6 12 / .08)),
+    linear-gradient(145deg, rgb(28 56 74 / .79), rgb(17 38 54 / .73) 48%, rgb(10 26 40 / .76));
+  --visor-flight-glass-rim:rgb(163 218 237 / .29);
   --visor-cut:polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
   --visor-panel-cut:polygon(14px 0,calc(100% - 14px) 0,100% 14px,100% calc(100% - 14px),calc(100% - 14px) 100%,14px 100%,0 calc(100% - 14px),0 14px);
   --visor-panel-rim:polygon(evenodd,14px 0,calc(100% - 14px) 0,100% 14px,100% calc(100% - 14px),
@@ -23,6 +27,12 @@ ${S} {
     calc(100% - 1px) calc(100% - 7.5px),calc(100% - 1px) 7.5px,calc(100% - 7.5px) 1px,7.5px 1px);
   --sf-pop-glass:var(--visor-glass);
   --sf-pop-seam:var(--visor-rule);
+}
+
+@media (prefers-contrast: more) {
+  ${S} {
+    --visor-flight-glass:var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92)));
+  }
 }
 
 @media (min-width:761px) {
@@ -164,12 +174,11 @@ ${S} #hud > .sf-leftcontext {
   background:none !important; z-index:14; overflow:visible;
 }
 ${S} #hud > .sf-leftcontext > .sf-mission-tracker {
-  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15)) !important;
+  border:1px solid var(--visor-flight-glass-rim) !important;
   border-radius:6px !important;
   background:
     linear-gradient(90deg, var(--visor-ice) 34px, transparent 34px) top left / 100% 2px no-repeat,
-    var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))),
-    var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))) !important;
+    var(--visor-flight-glass) !important;
   box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35)) !important;
   padding-block:12px !important; padding-right:12px !important;
 }
@@ -492,7 +501,7 @@ ${S} #sf-prompt-deck .sf-prompt__choice:focus-visible { outline:1px solid #fff1c
 
 /* Receipts sit on a shallow sloped strip, with a severity edge and the real expiry rail. */
 ${S} #hud .sf-toast, ${S} #sf-stage-feed .sf-toast {
-  background:linear-gradient(100deg,rgb(8 25 35 / .96) 32%,rgb(10 23 34 / .87)) !important;
+  background:var(--visor-flight-glass) !important;
   padding:8px 17px 9px 12px; min-height:33px; gap:8px;
   border:0 !important; border-block-start:1px solid color-mix(in srgb,var(--receipt-mark, var(--visor-ice)) 65%,transparent) !important;
   border-radius:0 !important; clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,9px 100%,0 calc(100% - 9px));
@@ -502,16 +511,16 @@ ${S} #hud .sf-toast__icon { color:var(--receipt-mark, var(--visor-ice)); }
 ${S} #hud .sf-toast__decay { opacity:.72; }
 ${S} #hud .sf-toast:focus-visible, ${S} #sf-stage-feed .sf-toast:focus-visible { outline:1px solid var(--visor-ice); outline-offset:-2px; }
 ${S} #hud .sf-field-pill {
-  background:linear-gradient(90deg,rgb(9 26 38 / .94),rgb(9 26 38 / .76)); border-radius:0;
+  background:var(--visor-flight-glass); border-radius:0;
   clip-path:polygon(0 0,calc(100% - 7px) 0,100% 7px,100% 100%,0 100%);
   font-family:var(--dp-face-read,sans-serif); font-variation-settings:normal; letter-spacing:.055em;
 }
 ${S} :is(#alerts,#sf-stage-banner) .sf-alert:not(.sf-alert--dock) {
   --alert-accent:var(--visor-ice);
   position:relative; overflow:hidden;
-  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15)) !important; border-radius:5px !important;
+  border:1px solid var(--visor-flight-glass-rim) !important; border-radius:5px !important;
   padding:6px 14px 6px 13px;
-  background:var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .90), rgb(7 13 20 / .94))) !important;
+  background:var(--visor-flight-glass) !important;
   box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35)) !important;
   color:var(--visor-copy); text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
   animation:sf-visor-alert-in 200ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) 1 both;

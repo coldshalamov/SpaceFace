@@ -1021,8 +1021,8 @@ body.sf-swarm-hud .sf-sj__boss,
 .sf-sj__call { padding:4px 16px; font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight:800; font-size:18px; line-height:1.15; letter-spacing:.12em; text-transform:uppercase;
   color:var(--dp-ink, var(--sf-paper));
-  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15)); border-radius:5px;
-  background:var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92)));
+  border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15))); border-radius:5px;
+  background:var(--visor-flight-glass, var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))));
   box-shadow:var(--dp-fin-plate);
   text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)), 0 1px 4px rgb(3 8 12 / .92);
   animation:sf-sj-pop .22s var(--dp-ease-out, cubic-bezier(.16,1,.3,1)) both; }
@@ -1034,8 +1034,8 @@ body.sf-swarm-hud .sf-sj__boss,
   font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight:750; font-size:15px; letter-spacing:.14em; text-transform:uppercase;
   color:var(--dp-danger-hot, #ff6c54);
-  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15)); border-radius:5px;
-  background:var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92)));
+  border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15))); border-radius:5px;
+  background:var(--visor-flight-glass, var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))));
   box-shadow:var(--dp-fin-plate);
   text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
   animation:sf-sj-drop .42s ease-out both; }
@@ -1043,8 +1043,8 @@ body.sf-swarm-hud .sf-sj__boss,
 /* — the round banner (name + one line, clears <= ~2 s) — */
 .sf-sj__slam { order:2; max-width:94vw; padding:7px 22px 8px; display:flex; flex-direction:column;
   align-items:center; gap:2px;
-  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15)); border-top:2px solid var(--fh-hazard, #ff6a2b); border-radius:6px;
-  background:var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(14 19 26 / .92), rgb(8 12 18 / .94)));
+  border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15))); border-top:2px solid var(--fh-hazard, #ff6a2b); border-radius:6px;
+  background:var(--visor-flight-glass, var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(14 19 26 / .92), rgb(8 12 18 / .94))));
   box-shadow:var(--dp-fin-plate);
   animation:sf-sj-slam .22s var(--dp-ease-out, cubic-bezier(.16,1,.3,1)) both; }
 .sf-sj__slam[hidden] { display:none; }
@@ -1064,7 +1064,7 @@ body.sf-swarm-hud .sf-sj__boss,
    display face; no portrait, no chrome. Rides whichever card carries the moment. — */
 .sf-sj__kiln { display:flex; align-items:baseline; justify-content:center; gap:8px; flex-wrap:wrap;
   text-align:center; max-width:94vw; padding:4px 12px; margin-top:2px; border-radius:4px;
-  background:rgb(0 0 0 / .30); box-shadow:var(--dp-fin-well);
+  background:rgb(7 22 34 / .32); box-shadow:var(--dp-fin-well);
   border-left:2px solid var(--dp-lamp, #f2b950); border-right:2px solid var(--dp-lamp, #f2b950); }
 .sf-sj__kiln[hidden] { display:none; }
 .sf-sj__kilnname { font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
@@ -1076,9 +1076,9 @@ body.sf-swarm-hud .sf-sj__boss,
 /* — the clear tally — */
 .sf-sj__tally { order:2; padding:7px 18px; display:flex; flex-direction:column;
   align-items:center; gap:3px;
-  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
+  border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
   border-top:2px solid color-mix(in srgb, var(--dp-lamp, #f2b950) 75%, transparent); border-radius:6px;
-  background:var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(14 19 26 / .92), rgb(8 12 18 / .94)));
+  background:var(--visor-flight-glass, var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(14 19 26 / .92), rgb(8 12 18 / .94))));
   box-shadow:var(--dp-fin-plate); }
 .sf-sj__tally[hidden] { display:none; }
 .sf-sj__tallytitle { font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
