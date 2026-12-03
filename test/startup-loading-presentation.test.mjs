@@ -382,6 +382,7 @@ test('Swarm reviews Equipment under the loading clock and re-covers on accepted 
     assert.equal(overlay.classList.contains('hidden'), true);
     assert.equal(state.mode, 'loading');
     assert.equal(state.render.firstPlayableFrameAt, null);
+    assert.equal(overlay.dataset.firstPlayableFrameAt, undefined, 'the Equipment reveal has no flight receipt');
     bus.emit('game:loadingProgress', { id: 'preparing-run', progress: .08 });
     bus.emit('run:draftPickRejected', { wave: 0, reason: 'circuit_choice_owed' });
     bus.emit('run:draftResolved', { wave: 1, reason: 'skipped' });
@@ -442,12 +443,14 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
     const a = run();
     assert.equal(a.overlay.classList.contains('hidden'), false,
       'a presented frame before the first playable paint must keep the veil up');
+    assert.equal(a.overlay.dataset.firstPlayableFrameAt, undefined);
     assert.equal(a.state.render.flightVeilHoldsSim, true, 'the veil holds the sim while it waits');
     a.state.render.firstPlayableFrameAt = 1234;
     a.bus.emit('game:loadingProgress', { id: 'late-gpu-progress', progress: .9 });
     pump(PREROLL_SMOOTH_FRAMES + 1); // HITCH-HUNT-2: the pre-roll's run of smooth frames
     assert.equal(a.overlay.classList.contains('hidden'), true,
       'stale progress after flight cannot cancel the reveal after the first playable paint lands');
+    assert.equal(a.overlay.dataset.firstPlayableFrameAt, '1234');
     assert.equal(a.state.render.veilLiftReason, 'first-draw');
     assert.equal(a.state.render.veilStage, undefined, 'a quick first draw never shows the stage label');
     assert.equal(a.state.render.flightVeilHoldsSim, true,
@@ -491,6 +494,7 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
     c.state.mode = 'loading';
     c.bus.emit('mode:changed', { mode: 'loading', previousMode: 'flight' });
     assert.equal(c.overlay.classList.contains('hidden'), false);
+    assert.equal(c.overlay.dataset.firstPlayableFrameAt, undefined, 'the next load retires the old receipt');
     assert.equal(c.state.render.flightVeilHoldsSim, false);
     c.state.render.firstPlayableFrameAt = null;
     c.state.mode = 'flight';
@@ -498,6 +502,7 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
     c.state.render.renderer.info.render.frame += 1;
     c.state.render.firstPlayableFrameAt = 2;
     pump(PREROLL_SMOOTH_FRAMES + 1);
+    assert.equal(c.overlay.dataset.firstPlayableFrameAt, '2');
     assert.equal(c.state.render.flightVeilHoldsSim, true);
     c.state.render.worldSubmittedFrames += 1;
     oldRelease(0); // An already dispatched callback can outlive its cancellation.
@@ -517,6 +522,7 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
     d.state.render.firstPlayableFrameAt = 1;
     pump(PREROLL_SMOOTH_FRAMES + 1);
     assert.equal(d.overlay.classList.contains('hidden'), true);
+    assert.equal(d.overlay.dataset.firstPlayableFrameAt, undefined, 'a previous admission cannot claim the new picture');
     assert.equal(d.state.render.flightVeilHoldsSim, true);
     d.state.render.worldSubmittedFrames = 1;
     d.state.render.continueAdmission.submittedFrame = 1;
@@ -807,9 +813,11 @@ test('a startup failure cancels an uncovered reveal before its world submit', (t
     t.mock.timers.tick(200);
     assert.equal(f.overlay.classList.contains('hidden'), true);
     assert.equal(f.state.render.flightVeilHoldsSim, true);
+    assert.equal(f.overlay.dataset.firstPlayableFrameAt, '1');
 
     f.bus.emit('game:startFailed', { generation: 3, code: 'OPENING_PAINT_DEADLINE' });
     assert.ok(f.overlay.querySelector('[data-startup-failure]'));
+    assert.equal(f.overlay.dataset.firstPlayableFrameAt, undefined);
     assert.equal(f.state.render.flightVeilHoldsSim, false);
     assert.equal(f.overlay.classList.contains('hidden'), false);
     f.state.render.worldSubmittedFrames += 1;

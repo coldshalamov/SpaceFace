@@ -60,7 +60,7 @@ test('--mode=swarm plans the ordinary Hornet and Equipment route', () => {
 });
 
 test('Swarm retail readiness uses the current round-one fight plate and the unveiled picture', () => {
-  function observe({ wave = 1, phase = 'fight', covered = false, timeOrigin = 10 } = {}) {
+  function observe({ wave = 1, phase = 'fight', covered = false, firstPicture = '100' } = {}) {
     const box = (options = {}) => ({
       getClientRects: () => [{}], getAttribute: () => null, ...options,
     });
@@ -69,28 +69,26 @@ test('Swarm retail readiness uses the current round-one fight plate and the unve
       ['#hud', box({ querySelector: () => meter })],
       ['#screens', box({ hidden: true, getAttribute: () => 'true', querySelector: () => null })],
       ['#gl-canvas', box({ clientWidth: 1280, clientHeight: 720 })],
-      ['#boot-overlay', box({ hidden: !covered })],
+      ['#boot-overlay', box({ hidden: !covered, dataset: { firstPlayableFrameAt: firstPicture } })],
     ]);
     if (phase === 'fight') {
       elements.set('.sf-swhud__round[data-mode="fight"] .sf-swhud__round-kicker',
         box({ textContent: formatSwarmRoundKicker({ wave }) }));
     }
-    const current = { status: 'playing', timeOrigin, sample: { firstPlayableFrameAt: 100 } };
     return runInNewContext(`(${inspectFlight.toString()})()`, {
       document: {
         querySelector: (selector) => elements.get(selector), querySelectorAll: () => [],
         body: { classList: { contains: (name) => name === 'sf-swarm-flight' } },
       },
       getComputedStyle: () => ({ visibility: 'visible', opacity: '1' }),
-      sessionStorage: { getItem: () => JSON.stringify({ current }) },
-      performance: { timeOrigin: 10 },
     });
   }
 
   const firstRound = observe();
   assert.equal(firstRound.swarmRound, 'ROUND 1');
   assert.equal(isRetailFlightReady(firstRound, 'swarm'), true);
-  for (const state of [{ wave: 2 }, { phase: 'between' }, { covered: true }, { timeOrigin: 9 }]) {
+  assert.equal(firstRound.firstPictureAt, 100);
+  for (const state of [{ wave: 2 }, { phase: 'between' }, { covered: true }, { firstPicture: '' }, { firstPicture: 'NaN' }]) {
     assert.equal(isRetailFlightReady(observe(state), 'swarm'), false, JSON.stringify(state));
   }
 });
