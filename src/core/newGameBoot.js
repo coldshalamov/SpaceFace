@@ -373,7 +373,9 @@ export async function runNewGameSimBoot({
     }
   }
   const saveSystem = registry.get('save');
-  if (saveSystem && typeof saveSystem.primeAutosaveCapture === 'function') {
+  // Swarm writes its own run records. The campaign warm would snapshot and re-adopt
+  // the native world before the worker has even installed the scored arena.
+  if (!swarmBoot && saveSystem && typeof saveSystem.primeAutosaveCapture === 'function') {
     saveSystem.primeAutosaveCapture();
   }
   if (opts.name) state.player.name = opts.name;

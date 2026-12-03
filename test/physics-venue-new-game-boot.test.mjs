@@ -4,6 +4,7 @@ import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
 import { runNewGameSimBoot } from '../src/core/newGameBoot.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { onboarding } from '../src/systems/onboarding.js';
 import { orbitalGallery } from '../src/gallery/orbital/system.js';
 import { createKineticLeague } from '../src/sports/kineticLeague/system.js';
@@ -32,14 +33,15 @@ function adventureActors(state) {
     && (entity.data?.rescue === true || entity.data?.scenarioActorId));
 }
 
-test('worker New Game refuses a physics preparation that settles false', async () => {
+function workerBoot(opts, physicsReady) {
   const state = createGameState(47);
+  state.mode = 'loading';
   const bus = createBus();
-  let primed = false;
+  const calls = [];
   const systems = new Map([
     ['world', { enterSector() {} }],
-    ['physics', { async prepareBackend() { return false; } }],
-    ['save', { primeAutosaveCapture() { primed = true; } }],
+    ['physics', { async prepareBackend() { calls.push('physics prepared'); return physicsReady; } }],
+    ['save', { primeAutosaveCapture() { calls.push('campaign save primed'); } }],
   ]);
   const helpers = { spawnEntity(spec) {
     const entity = { id: state.nextEntityId++, ...spec };
@@ -47,11 +49,29 @@ test('worker New Game refuses a physics preparation that settles false', async (
     state.entityList.push(entity);
     return entity;
   } };
-  await assert.rejects(runNewGameSimBoot({ state, bus, helpers, registry: systems,
-    opts: { seed: 47, physicsVenueSession: true }, awaitPhysicsPrep: true }), {
+  const boot = runNewGameSimBoot({ state, bus, helpers, registry: systems,
+    opts: { seed: 47, ...opts }, awaitPhysicsPrep: true });
+  return { boot, calls };
+}
+
+test('worker New Game refuses a physics preparation that settles false', async () => {
+  const { boot, calls } = workerBoot({ physicsVenueSession: true }, false);
+  await assert.rejects(boot, {
     code: 'PHYSICS_BACKEND_UNAVAILABLE', stage: 'physics-authority',
   });
-  assert.equal(primed, false, 'a refused world must not prime an autosave');
+  assert.deepEqual(calls, ['physics prepared'], 'a refused world must not prime an autosave');
+});
+
+test('worker Swarm boot skips campaign save capture while Adventure still primes it', async () => {
+  const swarm = workerBoot({ crucibleLaunch: true, crucibleSetup: {
+    survivalRuleset: SWARM_RULESET, survivalSetup: { hullId: 'ship_kestrel' },
+  } }, true);
+  assert.deepEqual(await swarm.boot, { ok: true });
+  assert.deepEqual(swarm.calls, ['physics prepared']);
+
+  const adventure = workerBoot({}, true);
+  assert.deepEqual(await adventure.boot, { ok: true });
+  assert.deepEqual(adventure.calls, ['physics prepared', 'campaign save primed']);
 });
 
 for (const [kind, id, systemName] of [
