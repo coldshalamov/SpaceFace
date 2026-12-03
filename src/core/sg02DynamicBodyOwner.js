@@ -1621,8 +1621,19 @@ export class Sg02DynamicBodyOwner {
     const dx = localX - finite(kinematics.x);
     const dz = localZ - finite(kinematics.z);
     if (dx * dx + dz * dz > POSE_RESYNC_EPS2) return false;
+    if (entity.dressingResident === true && entity.collides === true) {
+      const yaw = finite(entity.rot);
+      // Spinning solid dressing publishes a live yaw for projectile sweeps.
+      // Keep its retained collider aligned without translating or reminting it.
+      if (yaw !== kinematics.yaw && !claimsOrchardFrame(entity) && !claimsOrchardPod(entity)) {
+        rec.body.setRotation(quatFromYawInto(yaw, _quatWriteScratch), true);
+        invalidatePreStepYaw(rec);
+        kinematics.yaw = yaw;
+        rec.snapshot[SNAPSHOT_SCALARS].yaw = yaw;
+      }
+    }
     // Keep event/ownership identity current even when a save/rebuild supplied an equivalent
-    // replacement object. This mirrors `_syncRecord` without touching Rapier.
+    // replacement object. This mirrors `_syncRecord` without replacing the body.
     this._noteStaticRecoilBinding(rec, entity);
     rec.entity = entity;
     this._syncCeresWorkfleetRecord(rec);

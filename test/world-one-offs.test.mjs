@@ -9,6 +9,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import { sweepCollisionProxyInto } from '../src/core/collisionProxySweep.js';
+import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { resolveCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
 import { WORLD_ONE_OFFS } from '../src/data/worldOneOffs.js';
 import { AUTHORED_DOCK_RUMORS } from '../src/data/frontierRumors.js';
 import { NAMED_LANE_CONTACTS } from '../src/data/laneContacts.js';
@@ -16,6 +19,7 @@ import { SECTORS } from '../src/data/sectors.js';
 import { sectorLocalToGlobalForSector, sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
 import { world } from '../src/systems/world.js';
 import { stableRecordId, RECORD_KIND } from '../src/world/worldRecords.js';
+import { dressingStaticLayerFor } from '../src/world/solidDressing.js';
 import { TRAFFIC_ROLES } from '../src/systems/traffic.js';
 
 const SECTOR_BY_ID = new Map(SECTORS.map((s) => [s.id, s]));
@@ -206,6 +210,63 @@ function bootOneOffHarness() {
     ? system.state.world.dressing.rows : []);
   return { system, spawned, dressingRows, entities };
 }
+
+test('the Answering Buoy keeps native and projectile collision aligned through a yaw-only spin', async () => {
+  const { system, dressingRows } = bootOneOffHarness();
+  const state = system.state;
+  const sector = SECTOR_BY_ID.get('sector_helios_prime');
+  const active = { pois: [], stations: [], gates: [], dressing: [] };
+  system._spawnWorldOneOffs(sector, active);
+  state.world.activeSector = active;
+  const source = WORLD_ONE_OFFS.find(row => row.id === 'oneoff_answering_buoy');
+  const buoy = dressingRows().find(row => row.data.name === source.name);
+  assert.ok(buoy?.collides);
+  assert.deepEqual(buoy.pos, { x: 1890, z: 690 });
+
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+  const statics = [];
+  const dt = 1 / 60;
+  const sync = () => {
+    const layer = dressingStaticLayerFor(state, statics);
+    owner.syncFromEntityLayers(layer.statics, [], layer.staticVersion, null, { budgetMints: false });
+    owner.step(dt);
+    return owner.records.get(buoy.id);
+  };
+  try {
+    const original = sync();
+    const body = original.body;
+    const handle = body.handle;
+    const originalTranslation = body.translation();
+    const originalRotation = body.rotation();
+    const segmentHits = (record, z) => {
+      const start = { x: 1855, z };
+      const end = { x: 1925, z };
+      const ray = new owner.RAPIER.Ray({ ...start, y: 0 }, { x: 1, y: 0, z: 0 });
+      const nativeHit = record.colliders.some(collider => collider.castRay(ray, 70, true) >= 0);
+      const projectileHit = sweepCollisionProxyInto({}, buoy, resolveCollisionProxyManifest(buoy), start, end);
+      return [nativeHit, projectileHit];
+    };
+    assert.deepEqual(segmentHits(original, 690), [false, false]);
+    assert.deepEqual(segmentHits(original, 684), [true, true]);
+
+    for (let tick = 0; tick < 600; tick++) system._tickWorldOneOffSpin(dt, state);
+    const spun = sync();
+    assert.equal(spun, original);
+    assert.equal(spun.body, body);
+    assert.equal(spun.body.handle, handle);
+    assert.deepEqual(body.translation(), originalTranslation);
+    assert.deepEqual(buoy.pos, { x: 1890, z: 690 });
+    const rotation = body.rotation();
+    assert.notDeepEqual(rotation, originalRotation);
+    const nativeYaw = -Math.atan2(2 * rotation.w * rotation.y, 1 - 2 * rotation.y * rotation.y);
+    assert.ok(Math.abs(nativeYaw - buoy.rot) < 1e-6, 'native rotation follows authored yaw');
+    assert.equal(spun.snapshot.yaw, Math.round(buoy.rot / owner.quantum) * owner.quantum);
+    assert.deepEqual(segmentHits(spun, 690), [true, true]);
+    assert.deepEqual(segmentHits(spun, 684), [false, false]);
+  } finally {
+    owner.dispose();
+  }
+});
 
 test('the world spawns the one-offs verbatim on sector activation, and spins the tug', () => {
   const { system, dressingRows, entities } = bootOneOffHarness();
