@@ -86,12 +86,13 @@ test('a failed paused save drain reports once without retrying still-pending dur
     // a permanent failure. The assertion rejects any second attempt.
     hasPendingDurable: () => ++pendingChecks < 5,
     runLocalClockTick: async () => { attempts++; throw new Error('fixture durable publication failed'); },
-    self: { postMessage: message => errors.push(message) },
+    postErrorToMain: message => errors.push(message),
   };
   runInNewContext(`${source.slice(start, end)}\nrequestAsyncSaveReply();`, scope);
   for (let i = 0; i < 8; i++) await scope.chain;
   assert.equal(attempts, 1);
   assert.equal(errors.length, 1);
+  assert.equal(errors[0].kind, 'error');
   assert.match(errors[0].message, /durable publication failed/);
   assert.equal(scope.localClock.saveReplyQueued, false);
   assert.equal(pendingChecks, 1, 'failure does not poll pending data to manufacture another wake');
