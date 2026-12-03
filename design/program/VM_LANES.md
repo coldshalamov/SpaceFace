@@ -1,9 +1,31 @@
 <!-- LIFETIME: VOLATILE -->
-> **HISTORY — not a source of work.** Superseded (2026-11-27): work is planned on `build_map.md` (chunks) and dispatched
-> through the INFERENCE board (`design/program/INFERENCE_LANES.md`) or a fleet packet;
-> `design/overhaul/12_PIPELINE.md` owns status. Read for background only.
+# VM lanes
 
-# VM_LANES — the other machine's outbox
+## Active commissions · December 3
+
+The owner is bringing a dedicated-GPU VM back into use. Take the commissions below in order. The build plans still own features and release targets. Use this lane for controlled comparisons, hardware captures, and follow-through on experiments whose next step is empirical. Keep one timed game instance running at a time on the VM and use `scripts/fleet/game-lock.mjs` for game boots.
+
+Use a separate `vm/<job-id>` branch and open a result PR against `master`. Record the baseline and candidate SHAs, GPU, driver, renderer backend, resolution, settings, input, and scene beside the results. Attach raw captures outside Git and link them in the PR. Keep a patch in its own commit if the results justify a change. If a run fails, report the last stage reached and the concrete failure. One repeat after repairing a setup failure is enough. Otherwise, stop at the listed sample count and move to the next commission. VM comparisons apply to the VM's hardware, and the Intel demo machine keeps its own release check.
+
+### `cx-002-foundry-launch-pair`
+
+Measure what the dormant-leaf shader grouping changes on cold Foundry entry. Compare baseline `372b72acf1` with candidate `f135badfa3` through the ordinary Swarm title and setup route at fixed 1280 × 720. Start each arm from a disposable profile, match cache settings and title/setup dwell, and alternate the order across three matched pairs. Use the CX-002 planned dwell of six seconds on title and four on setup. Record one separate immediate-click pair. Use the existing launch witness and opening cook ledger. Measure from Launch to first controlled, submitted thrust where the harness exposes it. Preserve first-picture time separately for a harness that ends at reveal.
+
+Report the time from Launch through authored visuals, shader readiness, GPU resources, and first control. Include `cook.touchCompile` subjects, compile calls, programs minted, and the first-use program count for each arm. Inspect the first playable frame for a missing actor or surface. Use the results to say whether grouping changed the critical path and name the longest remaining stage. The launch receipt before grouping was 65.16 seconds for Foundry, with an older complete receipt attributing 47.58 seconds to render preparation. Keep those earlier runs as context. [CX-002 plan](codex/CX-002-ten-seconds-to-title.md)
+
+### `cx-001-round12-flight-pair`
+
+Measure the combined steady-flight effect of the settled Foundry transforms and AI contact-base reuse. Use `1d6c53cfa2` as baseline and bring over only `src/render/arenaSets/foundrySet.js` and `src/systems/aiPorts.js` from `372b72acf1` in the other arm. Run the same 600-tick Round 12 seed 73311 tape in both arms at fixed 1280 × 720. Reuse the current reference-tape loader and frame ledger. The included tape is the unchanged archive shared by the earlier comparisons, with SHA-256 `9ea600db108fc3c3a24612d9d8f2d6751a98fe594a0cebeae1cf27a73c6d455b`. [Round 12 input tape](vm-fixtures/reference-round12-seed73311-600.json)
+
+Run three alternating pairs with matched content, backend, settings, and input. Report frame-gap p95 and p99, displayed world age, worst active ten-second world pace, and first visible response. Keep worker step and renderer costs separate. Inspect one ordinary Foundry opening after the timed interval and run the populated Adventure authority comparison for the shared AI change. If timing is mixed, report it and identify the expensive stage supported by the captures. The player-facing targets stay at 60 displayed FPS, visible action within 50 ms p95, and at least 0.99× world pace in the worst ten seconds. [Engine specification](../overhaul/10_ENGINE.md)
+
+GitHub Actions remains available for source-only tests and fixture checks while the VM runs the real graphics routes. The existing `agent-fast-loop` workflow covers the headless runtime lab and a small rendered UI fixture batch.
+
+---
+
+## Historical outbox · September 2026
+
+The following is the old `vm-drop` program. Its jobs and branch fence are retained as project history. The active commissions above use result PRs.
 
 ```yaml
 refreshed: 2026-09-21

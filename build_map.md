@@ -820,12 +820,10 @@ Agent-facing, player-invisible, but load-bearing for every other chunk:
    from the same file: the black-floor toe decision (an owner call — it would reverse the
    documented "true black stays black" rule in `bloom.js`), the missing deep-flight scenario in
    `gfx-parity-loop.mjs`, and the camera-distance/celestial-scale composition gap.
-8. **The vm-drop inbox is retired** (2026-11-27): the remote-VM perf fleet is not running; the
-   repo's own audits recorded the patch stack as imported (`build_map_done.md` era) and the later
-   quiet-latch wave landed as PERF-01…09. Only two categories were left pending, both tied to the remote machine that no longer runs:
-   the nine `*-chase` per-hull chase-pass REVISEs (fresh remote candidates, judged against the live
-   chase camera) and the digest entries marked do-not-take. If remote VM work resumes, revive the
-   inbox from git history rather than the working tree.
+8. **GPU VM commissions** (2026-12-03). Use [`design/program/VM_LANES.md`](design/program/VM_LANES.md)
+   for controlled measurements and empirical follow-through on the owner's dedicated-GPU VM.
+   Results come back as review PRs. The earlier `vm-drop` branch and its imported performance
+   patches are historical. This map still owns feature work and release priorities.
 
 ---
 
