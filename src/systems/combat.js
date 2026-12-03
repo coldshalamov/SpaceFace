@@ -27,6 +27,7 @@ import { isEnvironmentalBody } from '../core/physicalResponse.js';
 import { forEachDressingRow } from '../world/dressingTable.js';
 import { WPN } from './enemySpawnSpec.js';
 import { clearanceFootprint, findSwarmLocalSeat, sweptDiscsOverlap } from './swarmSafety.js';
+import { isRepairCanisterEntity, repairCanisterHealAmount } from '../core/pickupKind.js';
 export { makeEnemySpawnSpec, scaleCombatant, readEnemySpawnRepeatWork, resetEnemySpawnRepeatWork } from './enemySpawnSpec.js';
 
 // Massline whip damage (rung 14, flag combat.whipDamage): a solid/crushing whip-impact routes
@@ -101,6 +102,9 @@ const CHARGE_CELL_MASS = 20;
 const CHARGE_CELL_LIFETIME_S = 30;
 const CHARGE_CELL_COLLECTION_GRACE_S = 0.25;
 const CHARGE_CELL_THROW_GRACE_S = 0.5;
+const REPAIR_CANISTER_THROW_WINDOW_S = 6;
+const REPAIR_CANISTER_THROW_GRACE_S = 0.5;
+const REPAIR_CANISTER_HEAL_TYPES = new Set(['ship', 'drone']);
 const CHARGE_CELL_DROP_CLEARANCE_WU = 0.25;
 const MAX_CHARGE_CELLS = 24;
 const BROOD_REMAINS_LIFETIME_S = 45;
@@ -326,6 +330,8 @@ const ROOM_END_CAUSES = Object.freeze({
   bomb: KillCause.EXPLOSIVE,
   light_cookoff: KillCause.EXPLOSIVE,
   crusher_jaws: KillCause.TERRAIN_COLLISION,
+  foundry_machine: KillCause.TERRAIN_COLLISION,
+  massline_whip: KillCause.SHIP_COLLISION,
 });
 
 function roomEndCause(lethal, packet) {
@@ -408,6 +414,7 @@ export const combat = {
     for (const off of this._chargeCellUnsubs || []) if (typeof off === 'function') off();
     this._chargeCellUnsubs = [];
     this._chargeCellVictims = new WeakSet();
+    this._thrownRepairCanisters = new Map();
     this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers;
     this.registry = ctx.registry || null;
     this.kernel = getCombatKernel(ctx, { onKill: (target, killerId, lethal) => this.kill(target, killerId, lethal) });
@@ -479,9 +486,19 @@ export const combat = {
     const onCell = (event, listener) => this._chargeCellUnsubs.push(ctx.bus.on(event, listener));
     onCell('entity:killed', (payload) => this._onChargeCellKill(payload));
     onCell('massline:throw', (payload) => {
-      const cell = chargeCellData(this.state.entities.get(payload?.payloadId));
+      const entity = this.state.entities.get(payload?.payloadId);
+      const cell = chargeCellData(entity);
       if (cell) cell.collectAfter = Math.max(cell.collectAfter, this.state.simTime + CHARGE_CELL_THROW_GRACE_S);
+      if (isRepairCanisterEntity(entity)) this._armThrownRepairCanister(entity, payload?.ownerId ?? this.state.playerId);
     });
+    onCell('tether:released', (payload) => {
+      const entity = this.state.entities.get(payload?.targetId ?? payload?.payloadId);
+      if (!isRepairCanisterEntity(entity) || !entity.vel) return;
+      const speed = Math.hypot(Number(entity.vel.x) || 0, Number(entity.vel.z) || 0);
+      if (speed >= 20) this._armThrownRepairCanister(entity, payload?.ownerId ?? this.state.playerId);
+    });
+    onCell('physics:impact', (payload) => this._onRepairCanisterPhysicsImpact(payload));
+    onCell('pickup:collected', (payload) => this._onRepairCanisterCollected(payload));
     onCell('run:wavePlanned', (payload) => this._clearChargeCells((entity) =>
       entity.data.runCohort === 'survival' && entity.data.runWave !== (payload?.wave ?? this.state.run?.wave)));
     onCell('run:ended', () => this._clearChargeCells((entity) => entity.data.runCohort === 'survival'));
@@ -512,8 +529,131 @@ export const combat = {
 
   newGame() {
     this._chargeCellVictims = new WeakSet();
+    if (this._thrownRepairCanisters) this._thrownRepairCanisters.clear();
     this._clearChargeCells(() => true);
     this._clearBroodRemains(() => true);
+  },
+
+  _armThrownRepairCanister(entity, throwerId = null) {
+    if (!entity || entity.alive === false || !isRepairCanisterEntity(entity)) return;
+    const now = Number.isFinite(this.state?.simTime) ? this.state.simTime : 0;
+    const until = now + REPAIR_CANISTER_THROW_WINDOW_S;
+    const graceUntil = now + REPAIR_CANISTER_THROW_GRACE_S;
+    if (!this._thrownRepairCanisters) this._thrownRepairCanisters = new Map();
+    this._thrownRepairCanisters.set(entity.id, {
+      until,
+      graceUntil,
+      throwerId: throwerId ?? this.state?.playerId ?? null,
+    });
+    if (entity.data && !Object.isFrozen(entity.data)) {
+      entity.data.thrownRepairUntil = until;
+    }
+  },
+
+  _applyThrownRepairCanister(canister, target, hitPos = null) {
+    if (!canister || canister.alive === false || !isRepairCanisterEntity(canister)) return null;
+    if (!target || target.alive === false || !REPAIR_CANISTER_HEAL_TYPES.has(target.type)) return null;
+    const hullMax = Number(target.hullMax);
+    if (!Number.isFinite(hullMax) || hullMax <= 0) return null;
+    const before = Number.isFinite(target.hull) ? target.hull : hullMax;
+    const amount = repairCanisterHealAmount(canister, target);
+    if (!(amount > 0)) return null;
+    const after = Math.min(hullMax, before + amount);
+    const healed = after - before;
+    if (!(healed > 0)) return { ok: false, reason: 'hull_full', targetId: target.id, canisterId: canister.id, healed: 0 };
+    target.hull = after;
+    markDirty(this.state, target.id, DIRTY.COMBAT);
+    if (this._thrownRepairCanisters) this._thrownRepairCanisters.delete(canister.id);
+    if (canister.data && !Object.isFrozen(canister.data)) delete canister.data.thrownRepairUntil;
+    this._retireChargeCell(canister);
+    const pos = hitPos && Number.isFinite(hitPos.x) && Number.isFinite(hitPos.z)
+      ? { x: hitPos.x, z: hitPos.z }
+      : (target.pos ? { x: target.pos.x, z: target.pos.z } : { x: 0, z: 0 });
+    const rounded = Math.max(1, Math.round(healed));
+    this.bus.emit('beam:repaired', {
+      targetId: target.id,
+      healAmount: healed,
+      source: 'repair_canister',
+      canisterId: canister.id,
+      pos,
+    });
+    this.bus.emit('repair:canisterApplied', {
+      canisterId: canister.id,
+      targetId: target.id,
+      healAmount: healed,
+      restored: rounded,
+      hull: after,
+      hullMax,
+      pos,
+    });
+    this.bus.emit('audio:cue', {
+      id: 'sfx_vent_chime', position: pos, gain: 0.45, rate: 1.25,
+    });
+    return { ok: true, targetId: target.id, canisterId: canister.id, healed, hull: after, hullMax };
+  },
+
+  _onRepairCanisterPhysicsImpact(payload) {
+    if (!payload || !this._thrownRepairCanisters || this._thrownRepairCanisters.size === 0) return;
+    const state = this.state;
+    if (!state || state.mode !== 'flight') return;
+    const a = state.entities?.get(payload.aId);
+    const b = state.entities?.get(payload.bId);
+    if (!a || !b || a.alive === false || b.alive === false) return;
+    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+    for (const [canister, target] of [[a, b], [b, a]]) {
+      const rec = this._thrownRepairCanisters.get(canister.id);
+      if (!rec || now > rec.until) continue;
+      if (target.id === rec.throwerId && now < rec.graceUntil) continue;
+      if (!REPAIR_CANISTER_HEAL_TYPES.has(target.type)) continue;
+      this._applyThrownRepairCanister(canister, target, payload.pos);
+      return;
+    }
+  },
+
+  _onRepairCanisterCollected(payload) {
+    if (!payload || payload.pickupId == null) return;
+    const entity = this.state?.entities?.get(payload.pickupId);
+    if (!entity || !isRepairCanisterEntity(entity)) return;
+    // swarmSupply owns swarm_repair cells; combat owns generic repair_canister pickups.
+    if (entity.data?.kind === 'swarm_repair' || entity.data?.swarmRepair === true) return;
+    payload.acceptedAmount = 0;
+    payload.rejectedAmount = 1;
+    if (payload.collectorId != null && payload.collectorId !== this.state.playerId) return;
+    const player = this.state.entities.get(this.state.playerId);
+    if (!player || player.alive === false) return;
+    const result = this._applyThrownRepairCanister(entity, player, entity.pos);
+    if (result && result.ok) {
+      payload.acceptedAmount = 1;
+      payload.rejectedAmount = 0;
+    }
+  },
+
+  _updateThrownRepairCanisters(state) {
+    if (!this._thrownRepairCanisters || this._thrownRepairCanisters.size === 0) return;
+    if (!state || state.mode !== 'flight') return;
+    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+    const candidates = (state.entityIndex && state.entityIndex.shipLike) || state.entityList || [];
+    for (const [id, rec] of this._thrownRepairCanisters) {
+      const canister = state.entities?.get(id);
+      if (!canister || canister.alive === false || !canister.pos || now > rec.until) {
+        if (canister?.data && !Object.isFrozen(canister.data)) delete canister.data.thrownRepairUntil;
+        this._thrownRepairCanisters.delete(id);
+        continue;
+      }
+      const cr = Math.max(0, Number(canister.radius) || 0);
+      for (const target of candidates) {
+        if (!target || target.alive === false || target.id === id || !target.pos) continue;
+        if (!REPAIR_CANISTER_HEAL_TYPES.has(target.type)) continue;
+        if (target.id === rec.throwerId && now < rec.graceUntil) continue;
+        const tr = Math.max(0, Number(target.radius) || 0);
+        const reach = cr + tr + 0.5;
+        const dx = target.pos.x - canister.pos.x;
+        const dz = target.pos.z - canister.pos.z;
+        if (dx * dx + dz * dz > reach * reach) continue;
+        const applied = this._applyThrownRepairCanister(canister, target, canister.pos);
+        if (applied && applied.ok) break;
+      }
+    }
   },
 
   _retireChargeCell(entity) {
@@ -719,6 +859,17 @@ export const combat = {
   // Only energetic hits (rating solid/crushing, relSpeed >= 55) hurt; glances are feedback-only.
   // Friendly fire is on, matching impulse-charge blasts — physics doesn't check IFF.
   onWhipImpact(payload) {
+    // CX-093: a thrown repair canister heals whatever ship/drone it hits and never deals whip damage.
+    const mass = payload && payload.targetId != null ? this.state.entities.get(payload.targetId) : null;
+    if (isRepairCanisterEntity(mass)) {
+      const victim = this.state.entities.get(payload.victimId);
+      if (victim && victim.alive !== false && REPAIR_CANISTER_HEAL_TYPES.has(victim.type)) {
+        if (payload.victimGeneration == null || victim.occupantGeneration === payload.victimGeneration) {
+          return this._applyThrownRepairCanister(mass, victim, payload.pos);
+        }
+      }
+      return null;
+    }
     if (!combatFlag('whipDamage')) return null;
     if (payload.rating !== 'solid' && payload.rating !== 'crushing') return null;
     const victim = this.state.entities.get(payload.victimId);
@@ -1285,6 +1436,7 @@ export const combat = {
       this.kernel.stepPlayerFieldRepair();
     }
     this._updateChargeCells(state);
+    this._updateThrownRepairCanisters(state);
     resetCombatDiagnostics(this._diag);
     state.combatRuntime = state.combatRuntime || {};
     const membership = combatEntityIndexVersion(state);

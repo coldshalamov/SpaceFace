@@ -1950,6 +1950,8 @@ export const aftermathWrecks = {
       // The same cohort tag the wave's own hulls carry: the wreck reads as a body of this run
       // (Massline eligibility, arena census) rather than adventure scenery that wandered in.
       entity.data.runCohort = SURVIVAL_COHORT_TAG;
+      // CX-018 Gap 2: the first kill is full ammunition — survival hulks arm the aimed throw.
+      entity.data.throwable = true;
       if (runWave != null) entity.data.runWave = runWave;
     }
     if (!this._bindLiveMarker(marker, entity)) return null;

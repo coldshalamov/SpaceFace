@@ -3,6 +3,8 @@
 // the shape its emitter sends, and held still. tools/ui-bench.js openOverlay() hands over every
 // kind named here; a shot picks one with `overlay:` in scripts/lib/uiBenchCatalog.mjs.
 
+import { swarmMultiKillWord } from '../src/data/swarmJuice.js';
+
 const KINDS = new Map();
 export const isOverlayKind = (kind) => KINDS.has(kind);
 
@@ -75,7 +77,7 @@ KINDS.set('teach', async (B) => {
 KINDS.set('swarm-chain', async (B) => {
   const hud = await juice(B);
   B.bus.emit('swarm:chain', { chain: 12, best: 24, cause: 'rock', step: 3, at: 1, wave: 4 });
-  B.bus.emit('swarm:announce', { kind: 'multikill', text: 'DOUBLE KILL', count: 2 });
+  B.bus.emit('swarm:announce', { kind: 'multikill', text: swarmMultiKillWord(2), count: 2 });
   advance(B, 0.35);
   hud.update(0.35, B.state);
   const col = document.querySelector('#hud .sf-sj');

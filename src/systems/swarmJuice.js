@@ -397,7 +397,6 @@ export const swarmJuice = {
     const run = liveSwarmRun(this.state);
     if (!run || !payload || !Number.isInteger(payload.wave)) return;
     const wave = payload.wave;
-    const boss = swarmBossFor(wave);
     // C01-04 — the plan's own newcomer is the honest card: the cast's first appearance on a
     // course round, the roster clock's on the open ladder, the heavies rewrite under the
     // mutator. Falling back to the clock only covers a plan-less emit.
@@ -409,7 +408,10 @@ export const swarmJuice = {
     // B6 — a brood STRAIN debut rides that same card when no silhouette arrives at all:
     // the mark is the wave's new thing to learn, and the counter is its one lesson.
     const strainDebut = broodNewcomer ? null : swarmBroodStrainDebutFor(wave);
-    const bossCard = boss ? { name: boss.label, line: boss.line } : null;
+    const boss = typeof planned?.boss === 'boolean'
+      ? planned.boss && { label: planned.bossLabel, line: planned.bossLine }
+      : swarmBossFor(wave, run.arenaId);
+    const bossCard = boss?.label ? { name: boss.label, line: boss.line } : null;
     const newcomerCard = newcomer ? {
       enemyId: newcomer.enemyId,
       name: newcomer.name,

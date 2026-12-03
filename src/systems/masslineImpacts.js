@@ -127,6 +127,13 @@ export const masslineImpacts = {
           || mass.occupantGeneration !== this._sling.massGeneration) this._sling = null;
     }
 
+    // The jaw takes any moving body. Check this tick's solved sweep before Line recoil.
+    if (state.run?.wave === 5) {
+      const sling = this._sling && getEntity(state, this._sling.massId);
+      const swallowed = this.registry?.get?.('capitalBossEncounters')?.scanSwarmMawIntake?.(dt, sling);
+      if (swallowed && swallowed === sling) this._sling = null;
+    }
+
     // Detection passes — the latched mass and a still-flying earlier sling are independent whips.
     if (this._latch) {
       const mass = latchedMass;
@@ -138,11 +145,6 @@ export const masslineImpacts = {
     if (this._sling) {
       const mass = getEntity(state, this._sling.massId);
       if (mass && mass.pos && mass.vel) {
-        // The visible mouth can take the released body before the hull envelope's whip recoil.
-        if (state.run?.wave === 5) {
-          const bossId = this.registry?.get?.('capitalBossEncounters')?.trySwarmMawIntake?.(mass);
-          if (bossId != null) this._sling.warned.add(bossId);
-        }
         this._scanForImpacts(runtime, state, dt, now, mass, this._sling.warned, true);
       }
     }

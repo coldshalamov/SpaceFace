@@ -33,6 +33,7 @@
 // which needs a clock.
 
 import { isPlayerCreditedKill } from '../combat/impulseKernel.js';
+import { isThrownMassTag } from '../combat/killCausality.js';
 import { runOwnsReward } from '../combat/rewardEligibility.js';
 import { validateRunStateForTick } from '../core/runState.js';
 import { styleCauseFromKill } from './survivalStyle.js';
@@ -248,7 +249,7 @@ export const swarmChain = {
     if (this._pinned) {
       this._pinned = false;
       this._emit('swarm:chain', {
-        chain: this._chain, best: this._best, cause: this._lastCause, step: this._lastStep,
+        chain: this._chain, best: this._best, cause: this._lastDisplayCause || this._lastCause, step: this._lastStep,
         at: simTimeOf(st), wave: run.wave,
       });
     }
@@ -292,6 +293,7 @@ export const swarmChain = {
     this._chain = 0;
     this._best = 0;
     this._lastCause = null;
+    this._lastDisplayCause = null;
     this._lastStep = 0;
     this._lastKillAt = 0;
     this._milestone = 0;
@@ -322,12 +324,16 @@ export const swarmChain = {
 
     const now = simTimeOf(this.state);
     const cause = styleCauseFromKill(payload);
+    const thrownKill = isThrownMassTag(payload.cause)
+      || isThrownMassTag(payload.presentation && payload.presentation.impactLink && payload.presentation.impactLink.tag);
+    const displayCause = thrownKill && cause === 'collision' ? 'thrown' : cause;
     const continues = this._chain > 0 && (now - this._lastKillAt) <= SWARM_CHAIN_WINDOW_S;
     // A late kill is a new chain of one. Overdrive belonged to the chain that just died.
     if (!continues && this._chain > 0) this._break('lapsed');
     const step = continues ? swarmChainStep(cause, this._lastCause) : SWARM_CHAIN_STEP;
     this._chain = continues ? this._chain + step : step;
     this._lastCause = cause;
+    this._lastDisplayCause = displayCause;
     this._lastStep = step;
     this._lastKillAt = now;
     // A fresh kill opens a fresh window, so the last-second warning arms again. INF-032.
@@ -352,8 +358,8 @@ export const swarmChain = {
     // depletion mark to the same sim clock the lapse check runs on — slow time and pause
     // slow and freeze the mark with the window itself. INF-032.
     this._openOverdrive();
-    this._emit('swarm:chain', { chain: this._chain, best: this._best, cause, step, at: now, wave: run.wave });
-    this._maybeTeachVariety({ cause, step, wave: run.wave });
+    this._emit('swarm:chain', { chain: this._chain, best: this._best, cause: displayCause, step, at: now, wave: run.wave });
+    this._maybeTeachVariety({ cause: displayCause, step, wave: run.wave });
   },
 
   // The variety rule (+2 for a kill that arrives differently) is the chain's
