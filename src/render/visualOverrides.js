@@ -1272,6 +1272,9 @@ export function packagedPropSpec(entity) {
     return { file: 'places/place_lane_beacon.glb', slot: 'place', radius: 14, hideImmediately: true };
   }
   if (entity.type === 'payload' && !data.distressBeacon && !data.rescuePriority) {
+    // Ruckus closes its articulated jaws around this authored pressure core.
+    // The generic travel pod would hide the core and its fuse cues.
+    if (data.ruckusPart === 'core') return null;
     // The finite Ward machinery already has its production body from visualFactory.
     // Replacing that graph with the ambient cargo pod hides its sockets, live brace
     // and lamp, and gives the rendered object a different collision silhouette.

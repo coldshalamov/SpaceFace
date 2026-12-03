@@ -4,6 +4,8 @@ import {readFile} from 'node:fs/promises';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {buildRuckusVisual,disposeRuckusVisual,clearRuckusModelCache} from '../src/render/characters/ruckusModel.js';
+import { createVisualFactory } from '../src/render/visualFactory.js';
+import { installVisualOverrides, packagedPropSpec } from '../src/render/visualOverrides.js';
 import {ruckusEntitySpec} from '../src/systems/ruckus.js';
 const spec=()=>ruckusEntitySpec();
 test('synchronous production visual contains all rigid joints, three LODs, no fetch or placeholder',()=>{
@@ -38,6 +40,28 @@ test('core warning and pulse are bounded volume meshes, with non-flashing access
   root.traverse(o=>{assert.equal(!!o.isSprite,false);assert.equal(!!o.isPoints,false);});
   assert.ok(new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()).length()<450);disposeRuckusVisual(root);
  }
+});
+
+test('the pressure core keeps its own authored body through generic cargo admission', () => {
+  const core = ruckusEntitySpec('core');
+  const visual = installVisualOverrides(createVisualFactory()).build(core);
+  try {
+    assert.equal(visual.userData.authoredAssetState, 'authored');
+    assert.equal(visual.userData.requestAuthoredUpgrade, undefined);
+    const [, warning, dial] = visual.children;
+    assert.equal(warning.visible, false);
+
+    Object.assign(core.data.ruckusPose, { charge: 1, countdown: 0.65 });
+    visual.userData.updateAuthoredMotion(core, 0, { reducedFlash: true });
+    assert.equal(warning.visible, true);
+    assert.equal(dial.children.filter(child => child.visible).length, 2);
+  } finally {
+    disposeRuckusVisual(visual);
+  }
+
+  const cargoFile = 'pods/pod_cargo_container.glb';
+  assert.equal(packagedPropSpec({ ...core, data: {} }).file, cargoFile);
+  assert.equal(packagedPropSpec({ ...core, data: { ...core.data, packagedPropFile: cargoFile } }).hideImmediately, true);
 });
 
 test('generated manifest routes the four deferred keys to their exact authored GLBs', async () => {
