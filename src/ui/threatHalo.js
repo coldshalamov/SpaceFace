@@ -139,6 +139,7 @@ const TETHER_CUT_WINDOW_TICKS = tetherPlan && Number.isFinite(tetherPlan.commitT
 const HALO_ENEMY_KIND = new Map(ENEMY_TYPES.map((row) => [row.id, enemyKindWord(row)]));
 export function haloKindWord(entity, role = '') {
   const data = (entity && entity.data) || {};
+  if (data.arenaBossName) return data.arenaBossName;
   const kind = HALO_ENEMY_KIND.get(data.enemyTypeId) || HALO_ENEMY_KIND.get(data.lootTableId);
   if (kind) return kind;
   const raw = String(role || '').trim().toLowerCase().replace(/[_-]+/g, ' ');

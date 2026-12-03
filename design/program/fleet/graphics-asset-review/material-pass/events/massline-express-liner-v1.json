@@ -2,11 +2,14 @@
   "packageKey": "massline-express-liner-v1",
   "packageSha256": "5660deeafb963212dd8bb5a9e31fed4161777742a3fff224d7bf008e4ae18fc9",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Pale liner has readable windows, dark bands and fine panel lines; inspect the underside and close view in play.",
+  "reviewed": "Opened the isolated flyby and the current exact package at 55 metres on the Cinder Run Courier express actor in Helios flight. The pale panel course, dark banding, amber windows and blue drive stay legible at gameplay scale. The runtime body carries the Forge panel and machinery triplets documented for this rebuild.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-b/massline_express_liner_v1_inspect.png"
+    ".devshots/wholeships-material-review-b/massline_express_liner_v1_inspect.png",
+    ".devshots/graphics-review-dec02/liner-traffic/traffic-appearance-clear.json",
+    ".devshots/graphics-review-dec02/liner-traffic/traffic-clear.png",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/liner-runtime-material-trace.json"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The Helios pass used a prepared viewing position. The underside, civic berth and ordinary traffic approach remain open.",
+  "performance": "The exact LOD0 package was delivered in one 834,788-byte response. The mounted root had 23 constructed draw groups including runtime details. This is a scene structure count."
 }

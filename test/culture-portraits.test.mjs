@@ -140,4 +140,6 @@ test('every new face sits at its canon station, even where several share one bar
     const patrons = contacts.filter((c) => c.id && c.id.startsWith(`contact_${stationId}_`));
     assert.ok(patrons.length <= 5, `${stationId} bar lineup grew past its five-seat cap`);
   }
+  const depotHosts = generateContacts('station_depot3', {}).filter((contact) => contact.role === 'barkeep');
+  assert.deepEqual(depotHosts.map((contact) => contact.canonicalKey), ['sommelier', 'cantor_lise']);
 });

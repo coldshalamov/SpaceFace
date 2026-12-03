@@ -24,5 +24,5 @@
   ],
   "remaining": "Inspect the fully loaded signal during ordinary player travel, including its small rear solar panel, and measure GPU residency and gameplay performance.",
   "previousVerifiedSha256": "33fd2ec9b7103a4d1fdaf19cdea57a6bbca8ddc6131452986c6f4b048b82cf47",
-  "performance": "Eight draws in both isolated previews. One 52,019-byte KTX2 image is identical to existing authority-kit textures; release grows from 17,928 to 73,768 bytes. Runtime sharing and gameplay frame time remain unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Eight draws in both isolated previews. One 52,019-byte KTX2 image is identical to existing authority-kit textures; release grows from 17,928 to 73,768 bytes. Runtime sharing and gameplay frame time remain unmeasured."
 }

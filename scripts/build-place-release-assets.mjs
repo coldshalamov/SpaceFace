@@ -27,7 +27,7 @@ import {
 import { publishFileSetTransaction } from '../tools/art/lib/multiFileTransaction.mjs';
 import { parseStrictEmbeddedGlb } from '../tools/art/lib/strictGlbValidation.mjs';
 import { releasePlaceGeometryCompression } from './lib/releaseStrictClearancePrecision.mjs';
-import { EXACT_ANATOMY_PART_IDS, shadingRepair } from './lib/glbShadingRepair.mjs';
+import { EXACT_ANATOMY_PART_IDS, repairDocumentShading, shadingRepair } from './lib/glbShadingRepair.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -342,7 +342,15 @@ export async function buildSelectedPlaceReleaseAssets(selectedIds, options = {})
 
       await document.transform(...transforms);
       stampReleaseContractMetadata(document, textureCount);
-      const releasePayload = Buffer.from(await io.writeBinary(document));
+      let releasePayload = Buffer.from(await io.writeBinary(document));
+      if (asset.id === 'place_works_conduit_power_straight') {
+        // Quantization collapses fine LOD1 atlas UVs that are valid in the source.
+        const encoded = await io.readBinary(releasePayload);
+        if (repairDocumentShading(encoded).length) {
+          await encoded.transform(releasePlaceGeometryCompression({ assetId: asset.id, encoder: MeshoptEncoder }));
+          releasePayload = Buffer.from(await io.writeBinary(encoded));
+        }
+      }
       await writeFile(temporaryReleaseAbs, releasePayload);
 
       const parsedSource = parseStrictEmbeddedGlb(sourceBytes, `${asset.id} source`);

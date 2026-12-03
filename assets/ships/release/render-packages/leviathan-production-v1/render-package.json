@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "b213b8a0a38eb6726d1aceb34fa36a39601c7d40fc128ba8eb8b367b075df271",
+  "contentHash": "d185a84cef77c8742a7b60f7421cba563128132da5528f530d82c0da7de81b7d",
   "dynamicGroups": [
     {
       "id": "sf.render.leviathan-production-v1.node.lod0-motion-hull-core-hook-armor-port-hull.dynamic",
@@ -668,16 +668,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ca34b52c36f6f632d7bcfba06f9000c1372b876de5bda9eed8caba763648b452",
+      "geometryHash": "e312522acb425b1ecd96ede7a1afee76f4fe727f0179df237946223a25c86da6",
       "id": "sf.render.leviathan-production-v1.node.lod0-motion-hull-core-armor.primitive.0",
-      "indexCount": 35763,
+      "indexCount": 30918,
       "indexed": true,
       "materialHash": "0497f79af67fa0a20b961816538e6f0c3430d97c347482d163005344e7e6bd2b",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Armor",
       "nodeId": "sf.render.leviathan-production-v1.node.lod0-motion-hull-core-armor",
       "primitiveIndex": 0,
-      "vertexCount": 11161
+      "vertexCount": 9865
     },
     {
       "bounds": {
@@ -893,16 +893,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b3ac63c213bd12bc6d30b9e09a6c27a33912f383c4a3244b3358736575c59da0",
+      "geometryHash": "e51448319926708aaea6c837f5c1f73ab1a2a734f170cc82a299dd40226d36d8",
       "id": "sf.render.leviathan-production-v1.node.lod0-motion-hull-core-hook-secondary-turret-livery.primitive.0",
-      "indexCount": 498,
+      "indexCount": 486,
       "indexed": true,
       "materialHash": "3ab9a63570b47afbd7758d2a11c8ef05695a3e5110f33e16a81759dca58a5bcd",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Livery",
       "nodeId": "sf.render.leviathan-production-v1.node.lod0-motion-hull-core-hook-secondary-turret-livery",
       "primitiveIndex": 0,
-      "vertexCount": 186
+      "vertexCount": 178
     },
     {
       "bounds": {
@@ -1043,16 +1043,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c8644fe39f529e24323b55a11ac9e0b3c47f803e4e9136cd627bdb5283509c82",
+      "geometryHash": "32de3059f36273db0b6e99607d109ab533fd72f7986ef856472e14284eec0a71",
       "id": "sf.render.leviathan-production-v1.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 33132,
+      "indexCount": 25230,
       "indexed": true,
       "materialHash": "7825397204ff4c25c2ed63412b3f12508d990a54cf616f75701c281c7a44c778",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.leviathan-production-v1.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 10116
+      "vertexCount": 7941
     },
     {
       "bounds": {
@@ -1068,16 +1068,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d35c761ff97e6ae08ecdf4a350cb71c268a6fe9a1b230c719a7d19025d96c375",
+      "geometryHash": "e6134d89ab3aa7d02d8ef35c705e2017620c38a1e41d8facf723aeec5c91c2a8",
       "id": "sf.render.leviathan-production-v1.node.lod0-motion-hull-core-lights-cyan-gold.primitive.0",
-      "indexCount": 2766,
+      "indexCount": 2409,
       "indexed": true,
       "materialHash": "e36c7dcee62747e36381626e767d8e2283ead87134dc9ef2f26395d9bdce17a5",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Lights_Cyan_gold",
       "nodeId": "sf.render.leviathan-production-v1.node.lod0-motion-hull-core-lights-cyan-gold",
       "primitiveIndex": 0,
-      "vertexCount": 841
+      "vertexCount": 812
     },
     {
       "bounds": {
@@ -1143,16 +1143,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a2f43db64d1995ace1bda627602cd34f032361f72d905fd1427397b3d69216b9",
+      "geometryHash": "ed5faabcbe85db35d6e441d1e8f97103bbc502cff9b34ba1c156a56fa42d6ff8",
       "id": "sf.render.leviathan-production-v1.node.lod0-motion-hull-core-livery.primitive.0",
-      "indexCount": 14052,
+      "indexCount": 9936,
       "indexed": true,
       "materialHash": "3ab9a63570b47afbd7758d2a11c8ef05695a3e5110f33e16a81759dca58a5bcd",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Livery",
       "nodeId": "sf.render.leviathan-production-v1.node.lod0-motion-hull-core-livery",
       "primitiveIndex": 0,
-      "vertexCount": 4878
+      "vertexCount": 3733
     },
     {
       "bounds": {
@@ -1168,16 +1168,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a6d1effa01f7cefcd8afc4ee9d8b582a00787fd247f90b517852d690d49e38e7",
+      "geometryHash": "571750efb633bcb4f66eb955a8f53689048b253b552576fa804540779cf731f7",
       "id": "sf.render.leviathan-production-v1.node.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 20952,
+      "indexCount": 20817,
       "indexed": true,
       "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.leviathan-production-v1.node.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 8402
+      "vertexCount": 8388
     },
     {
       "bounds": {
@@ -1193,16 +1193,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bb9bbe410f3a00564bd268e70b2fc597631d050b91c2d21f5177d5df2d8d071a",
+      "geometryHash": "c6eb5b681f6d13fc38af51676a8250dedf590457094bea9569a54a237063a426",
       "id": "sf.render.leviathan-production-v1.node.lod0-motion-hull-core-mechanicaldark.primitive.0",
-      "indexCount": 26907,
+      "indexCount": 17865,
       "indexed": true,
       "materialHash": "50d0f08d06a3bd24077e72346eb04456efbaeb8961edc323f6cbf180465d9390",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_MechanicalDark",
       "nodeId": "sf.render.leviathan-production-v1.node.lod0-motion-hull-core-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 8843
+      "vertexCount": 6524
     }
   ],
   "hlods": [],
@@ -3272,14 +3272,14 @@
       "uri": "leviathan_production_v1.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 28906,
+      "sha256": "37b66b1811e4e1cdd22f6f11adf27c2f1e40bab3a9b1b82c0b0fa5aee50b785d",
+      "uri": "assets/ships/render-packages/inputs/leviathan-production-v1.json"
     }
   },
   "render": {
-    "bytes": 1125784,
-    "sha256": "27ea80cdb331ce814a49d95cb5f4920a23f6a832e591a2b636c028324c68c1b7",
+    "bytes": 1041896,
+    "sha256": "f23ddaf6164133b3ae1aa026ea66bd8c233aa35d7a12e3320e21a010d5585c87",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5226,7 +5226,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/leviathan_production_v1.glb"
   },
-  "runtimeHash": "1a553099489de4389b7da3d4226d222e72aae649b843c6cd552c853cc1392a98",
+  "runtimeHash": "3c55632b2df8f67e48d49f4d9914dfc4ff04f45c826eb20df7e7a9abfd46cfb2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,0 +1,267 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_borrowed_voice_b",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.borrowed-voice-b",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "borrowed-voice-b",
+    "kind": "prop",
+    "metadataUrl": "assets/ships/release/render-packages/borrowed-voice-b/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/borrowed-voice-b",
+    "releaseAssetId": "wholeship_borrowed_voice_b",
+    "releaseBytes": 477756,
+    "releaseSha256": "cff08c7327a085168712d7ddfeeb73c0cbaa1cda9731cc48894066a867ae9683",
+    "runtimeAssetId": "SF_PROP_BORROWED_VOICE_B",
+    "sceneRoot": true,
+    "slot": "pod",
+    "sourceUrl": "assets/ships/release/parts/wholeships/borrowed_voice_b.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 10,
+    "id": "wholeship_borrowed_voice_b",
+    "kind": "part:wholeships",
+    "ktx2Textures": 9,
+    "meshoptBufferViews": 31,
+    "release": "assets/ships/release/parts/wholeships/borrowed_voice_b.glb",
+    "releaseBytes": 477756,
+    "releaseSha256": "cff08c7327a085168712d7ddfeeb73c0cbaa1cda9731cc48894066a867ae9683",
+    "source": "assets/ships/parts/wholeships/borrowed_voice_b.glb",
+    "sourceBytes": 645912,
+    "sourceSha256": "a486b8c8edbf3bdef820baf8a5b5bf2dc173b3ce6608b5a00c293435aad70551",
+    "textures": 9
+  },
+  "runtime": {
+    "assetId": "SF_PROP_BORROWED_VOICE_B",
+    "motionBank": {
+      "bytes": 1250,
+      "rigId": "borrowed_voice_b_controls",
+      "sha256": "9302075275d6a679ed2feb785a8ce1d62f0392d2db0fd55874a59bd762ffd500",
+      "uri": "assets/ships/motions/borrowed-voice-b.motion.json"
+    },
+    "slot": "pod",
+    "sourceUrl": "assets/ships/release/parts/wholeships/borrowed_voice_b.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.borrowed-voice-b.anchor.socket-borrowed-receiver",
+        "kind": "socket",
+        "node": "SOCKET_Borrowed_Receiver",
+        "parentNodeId": "sf.render.borrowed-voice-b.node.sf-prop-borrowed-voice-b-root"
+      },
+      {
+        "id": "sf.render.borrowed-voice-b.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.borrowed-voice-b.node.sf-prop-borrowed-voice-b-root"
+      },
+      {
+        "id": "sf.render.borrowed-voice-b.anchor.socket-massline",
+        "kind": "socket",
+        "node": "SOCKET_Massline",
+        "parentNodeId": "sf.render.borrowed-voice-b.node.sf-prop-borrowed-voice-b-root"
+      }
+    ],
+    "assetId": "sf.render.borrowed-voice-b",
+    "collisions": [
+      {
+        "id": "sf.render.borrowed-voice-b.node.collision-borrowed-voice-b-housing.collision",
+        "nodeId": "sf.render.borrowed-voice-b.node.collision-borrowed-voice-b-housing",
+        "reference": "COLLISION_BORROWED_VOICE_B_HOUSING"
+      }
+    ],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "prop",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.borrowed-voice-b.node.collision-borrowed-voice-b-housing",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_BORROWED_VOICE_B_HOUSING",
+        "node": "COLLISION_BORROWED_VOICE_B_HOUSING",
+        "parentId": "sf.render.borrowed-voice-b.node.sf-prop-borrowed-voice-b-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.borrowed-voice-b.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.borrowed-voice-b.node.lod0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Armor",
+        "node": "LOD0_Armor",
+        "parentId": "sf.render.borrowed-voice-b.node.sf-prop-borrowed-voice-b-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.borrowed-voice-b.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.borrowed-voice-b.node.lod0-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_BrushedMetal",
+        "node": "LOD0_BrushedMetal",
+        "parentId": "sf.render.borrowed-voice-b.node.sf-prop-borrowed-voice-b-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.borrowed-voice-b.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.borrowed-voice-b.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.borrowed-voice-b.node.sf-prop-borrowed-voice-b-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.borrowed-voice-b.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.borrowed-voice-b.node.lod0-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Cyan",
+        "node": "LOD0_Lights_Cyan",
+        "parentId": "sf.render.borrowed-voice-b.node.sf-prop-borrowed-voice-b-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.borrowed-voice-b.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.borrowed-voice-b.node.lod0-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MechanicalDark",
+        "node": "LOD0_MechanicalDark",
+        "parentId": "sf.render.borrowed-voice-b.node.sf-prop-borrowed-voice-b-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.borrowed-voice-b.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.borrowed-voice-b.node.lod0-motion-borrowed-voice-receiver-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_BORROWED_VOICE_RECEIVER_BrushedMetal",
+        "node": "LOD0_MOTION_BORROWED_VOICE_RECEIVER_BrushedMetal",
+        "parentId": "sf.render.borrowed-voice-b.node.motion-borrowed-voice-receiver",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.borrowed-voice-b.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.borrowed-voice-b.node.lod0-motion-borrowed-voice-receiver-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_BORROWED_VOICE_RECEIVER_Stone",
+        "node": "LOD0_MOTION_BORROWED_VOICE_RECEIVER_Stone",
+        "parentId": "sf.render.borrowed-voice-b.node.motion-borrowed-voice-receiver",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.borrowed-voice-b.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.borrowed-voice-b.node.motion-borrowed-voice-receiver",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_BORROWED_VOICE_RECEIVER",
+        "node": "MOTION_BORROWED_VOICE_RECEIVER",
+        "parentId": "sf.render.borrowed-voice-b.node.sf-prop-borrowed-voice-b-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.borrowed-voice-b.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.borrowed-voice-b.node.sf-prop-borrowed-voice-b-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_PROP_BORROWED_VOICE_B_ROOT",
+        "node": "SF_PROP_BORROWED_VOICE_B_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.borrowed-voice-b.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.borrowed-voice-b.node.socket-borrowed-receiver",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Borrowed_Receiver",
+        "node": "SOCKET_Borrowed_Receiver",
+        "parentId": "sf.render.borrowed-voice-b.node.sf-prop-borrowed-voice-b-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.borrowed-voice-b.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.borrowed-voice-b.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.borrowed-voice-b.node.sf-prop-borrowed-voice-b-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.borrowed-voice-b.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.borrowed-voice-b.node.socket-massline",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Massline",
+        "node": "SOCKET_Massline",
+        "parentId": "sf.render.borrowed-voice-b.node.sf-prop-borrowed-voice-b-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.borrowed-voice-b.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 477756,
+    "sha256": "cff08c7327a085168712d7ddfeeb73c0cbaa1cda9731cc48894066a867ae9683",
+    "uri": "assets/ships/release/parts/wholeships/borrowed_voice_b.glb"
+  }
+}

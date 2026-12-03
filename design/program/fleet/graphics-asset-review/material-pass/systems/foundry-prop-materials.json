@@ -1,7 +1,8 @@
 {
   "key": "foundry-prop-materials",
   "source": "src/render/arenaSets/foundrySet.js",
-  "sourceSha256": "a664252c419e4a30506308e4bd63fca32fe3fcb569626ac1e905ee516fa8b910",
+  "sourceSha256": "1c95a73e9bc0b55cefbb864e928da71c28cfa2b426479f6e51396570de7b3f7f",
+  "previousSourceSha256": "a664252c419e4a30506308e4bd63fca32fe3fcb569626ac1e905ee516fa8b910",
   "status": "needs follow-up",
   "reviewed": "The normal Swarm opening frame shows the repeated cargo and structures at gameplay scale. The corresponding four packaged LOD1 props have UVs for their mapped materials. A development runtime inspection on the integrated-GPU path found mapped UV-bearing cargo and merged static props; it also found Lambert materials without normal maps and procedural machinery using untextured box geometry. A temporary trial added box UVs and reused the floor image on the shared machinery material; its gameplay-scale view did not show a clear improvement and the trial was rejected. Scene effects and entities moved between screenshots. Rechecked the current source and viewed the opening of Round 1 through the direct Swarm menu route after the source changed. The deck retains visible dark wear and seams; the nearby furnace, conveyors and cargo remain readable at gameplay scale. This single opening view does not cover the full arena.",
   "changes": "No production change in this review.",
@@ -14,8 +15,21 @@
     ".devshots/foundry-machinery-wear-trial/candidate.png",
     ".devshots/foundry-machinery-wear-trial.mjs",
     ".devshots/foundry-current-followup-quick/frames/01-22-results.png",
-    ".devshots/foundry-current-followup-quick/summary.md"
+    ".devshots/foundry-current-followup-quick/summary.md",
+    ".devshots/play-route/cx024-native-resident-again-receipts/04c-again-controlled.png",
+    ".devshots/play-route/cx181-native-steel-deck-response/04c-again-controlled.png"
   ],
-  "remaining": "Assess other views and whether material detail can be improved without harming actual frame time on integrated GPUs; the runtime inspection does not attribute every merged primitive to one source asset. Recheck later-round views and actual gameplay performance. The optional setup-route capture could not reach flight because its automation tried a hidden ruleset selector; this is a harness limitation, not evidence of a game failure.",
-  "performance": "No shipping change. The rejected trial would have added UV data and a texture sample to the procedural material, with actual GPU cost unmeasured. Existing authored color maps remain on the inspected path; the integrated path intentionally drops normal maps."
+  "currentStoredLightReview": {
+    "openedFrame": "In the current Round 1 Again view, the cargo silhouette and gate structure still read, but their lighter faces converge into pale tan. The earlier direct-lit view separates orange cargo, grey steel and hazard trim. The same tan effect occurs in the prior bright stored-light baseline, so the deck response adjustment did not introduce it.",
+    "drawOwnership": "The stored-light path merges eligible static authored props into one vertex-colored mesh when the geometry merge succeeds. It submits visible sector ranges and treats moving conveyor cargo separately with instancing. The merged material lights the vertex tint with the baked hall field and common worn steel, leaving the original authored part maps for other paths.",
+    "candidate": "Retain the color separation between cargo paint, bare steel and hazard trim within the existing stored-light merge. Compare the same frozen opening view with only the prop response varied. Keep the same texture reads and static sector submissions, and reject the change if cargo and gate trim still converge or compete with the pilot.",
+    "reviewedPackageSha256": {
+      "cargo-pod-standard": "7018991769708f8d9d254d85ff7dd915091cb7756e57cfb4cf59aed7e2b88e98",
+      "container-rack": "27d39267d574229905a5f9da0fd315783625284a6902ce46cf88a8284b8be4a2",
+      "conveyor-truss": "dcb6e4c62a21db8e9f059b71ab2181af4db51b60d2a6bb763cee5deeb69c491e",
+      "maintenance-gantry": "bd9f9f4809b7124d5c18621d797b51e73110f5a7db663dbb59f02bd62ffa9d2e"
+    }
+  },
+  "remaining": "Verify the candidate at the same camera and exercise a later press or conveyor view when current ordinary-route footage is available.",
+  "performance": "No production change in this review. Static geometry and lighting ownership were checked in source. The historical UV trial is unsuitable for a current draw or timing verdict."
 }

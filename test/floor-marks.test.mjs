@@ -20,6 +20,7 @@ import {
   FLOOR_MARK_PRESS_FILL,
   FLOOR_MARK_PRESS_GLOW_S,
   FLOOR_MARK_RETIRE_FADE_S,
+  FLOOR_MARK_SCORCH_FILL,
   FLOOR_MARK_SLAG_FILL,
   FLOOR_MARK_SLAG_SIZE_WU,
   FLOOR_MARK_SLAG_COOL_S,
@@ -185,24 +186,26 @@ test('the 6x6 mark atlas bakes deterministically, and each kind reads as what it
     assert.ok(new Set(sums).size >= 5, `kind ${kind} produces distinct shape variants`);
   }
 
-  // Scorch: a filled burn, never an asterisk. Solid in its heart, lobed and ragged at the edge.
+  // Scorch: a filled burn, never an asterisk and never a stamped star. Dense and dark in its
+  // heart, ragged and asymmetric at the edge, as wide on the deck as the table says, and its
+  // embers are flecks in the soot, never a fill.
   for (let variant = 0; variant < FLOOR_MARK_SHAPES_PER_KIND; variant++) {
     let heartAlpha = 0;
     let heartR = 0;
     let n = 0;
     for (let i = 0; i < 400; i++) {
       const ang = i * 2.39996;
-      const dist = 0.36 * Math.sqrt((i % 20) / 20);
+      const dist = 0.14 * Math.sqrt((i % 20) / 20);
       const [r, , , al] = tilePixel(d, FLOOR_MARK_KIND.scorch, variant, Math.cos(ang) * dist, Math.sin(ang) * dist);
       heartAlpha += al;
       heartR += r;
       n += 1;
     }
-    assert.ok(heartAlpha / n > 0.96, `scorch ${variant} heart is filled (${(heartAlpha / n).toFixed(3)})`);
-    assert.ok(heartR / n > 0.5, `scorch ${variant} heart is dark (${(heartR / n).toFixed(3)})`);
+    assert.ok(heartAlpha / n > 0.98, `scorch ${variant} heart is filled (${(heartAlpha / n).toFixed(3)})`);
+    assert.ok(heartR / n > 0.85, `scorch ${variant} heart is dense and dark (${(heartR / n).toFixed(3)})`);
     const radii = [];
-    for (let k = 0; k < 12; k++) {
-      const ang = (k / 12) * Math.PI * 2;
+    for (let k = 0; k < 24; k++) {
+      const ang = (k / 24) * Math.PI * 2;
       let edge = 0;
       for (let s = 1; s <= 100; s++) {
         const dist = s / 100;
@@ -210,8 +213,21 @@ test('the 6x6 mark atlas bakes deterministically, and each kind reads as what it
       }
       radii.push(edge);
     }
-    assert.ok(Math.max(...radii) - Math.min(...radii) > 0.12, `scorch ${variant} edge is irregular`);
-    assert.ok(Math.max(...radii) > 0.55 && Math.min(...radii) < 0.85, `scorch ${variant} sits inside its nominal size`);
+    const mean = radii.reduce((a, b) => a + b, 0) / radii.length;
+    assert.ok(Math.max(...radii) - Math.min(...radii) > 0.18, `scorch ${variant} edge is ragged (${(Math.max(...radii) - Math.min(...radii)).toFixed(3)})`);
+    assert.ok(mean / FLOOR_MARK_SCORCH_FILL > 0.9 && mean / FLOOR_MARK_SCORCH_FILL < 1.1,
+      `scorch ${variant} burns as wide as blast radius x 0.8 (${(mean / FLOOR_MARK_SCORCH_FILL).toFixed(2)})`);
+    let ember = 0;
+    let covered = 0;
+    for (let py = 0; py < TILE; py++) {
+      for (let px = 0; px < TILE; px++) {
+        const [r, , b, al] = tilePixel(d, FLOOR_MARK_KIND.scorch, variant, (px + 0.5) / TILE * 2 - 1, (py + 0.5) / TILE * 2 - 1);
+        if (al <= 0.5 || r <= 0.5) continue;
+        covered += 1;
+        if (b > 0.3) ember += 1;
+      }
+    }
+    assert.ok(ember / covered > 0.01 && ember / covered < 0.22, `scorch ${variant} embers are flecks in the soot (${(ember / covered).toFixed(3)})`);
   }
 
   // Scrape: thin bare-steel lines in a faint haze, never a solid bar.
@@ -237,6 +253,29 @@ test('the 6x6 mark atlas bakes deterministically, and each kind reads as what it
     assert.ok(runWidth / runs / (TILE / 2) <= 0.24, `scrape ${variant} scratches are thin`);
   }
   assert.ok(tilePixel(d, FLOOR_MARK_KIND.scrape, 0, 0, 0)[3] > 0, 'scrape has coverage where a scratch runs');
+  // ...and straight: each mark is one segment of a body's path along the deck.
+  for (let variant = 0; variant < FLOOR_MARK_SHAPES_PER_KIND; variant++) {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let px = 13; px < TILE - 13; px++) {
+      const dx = ((px + 0.5) / TILE) * 2 - 1;
+      // Where the middle scratch's steel sits in this column (its centre of weight).
+      let weight = 0;
+      let moment = 0;
+      for (let py = 22; py < 42; py++) {
+        const dy = ((py + 0.5) / TILE) * 2 - 1;
+        const s = tilePixel(d, FLOOR_MARK_KIND.scrape, variant, dx, dy)[1];
+        weight += s;
+        moment += s * dy;
+      }
+      // A scratch is interrupted: where it is worn through, there is no line to follow.
+      if (weight < 0.45 * 255) continue;
+      const centre = moment / weight;
+      lo = Math.min(lo, centre);
+      hi = Math.max(hi, centre);
+    }
+    assert.ok(hi - lo < 0.09, `scrape ${variant} runs straight (${(hi - lo).toFixed(3)})`);
+  }
 
   // Dent: dark on the side toward the light (local -45 degrees), one bright lip away from it.
   const dentToward = tilePixel(d, FLOOR_MARK_KIND.dent, 0, -0.4, -0.4);
@@ -786,6 +825,11 @@ test('laid shadows in the system: ships of one kind share one footprint and one 
   assert.equal(opening.complete, true, 'live floor leaves have verified owners in the opening plan');
 
   fm.add(FLOOR_MARK_KIND.scrape, 100, 220, 40, 0, 0, 8);
+  // The game paints the atlas in idle slices long before any deck appears; a test finishes it now.
+  // Until it is painted a mark waits (nothing bakes inside a presented frame).
+  fm.update(1 / 60, ctx);
+  assert.equal(fm.marksMesh.visible, false, 'no mark draws before its atlas is painted');
+  fm.ensureAtlas();
   fm.update(1 / 60, ctx);
   assert.equal(fm.marksMesh.visible, true, 'a new scrape appears after opening');
   assert.equal(fm.stats.marksDraws, 1);
@@ -893,6 +937,59 @@ test('pooled rocks cast from their own submitted matrices', (t) => {
   assert.equal(decodeInstance(instances, 1).t[0], 700);
 });
 
+test('a kind is measured between frames, never on the frame it first appears', async () => {
+  const scene = new THREE.Scene();
+  const baker = makeStubBaker(4);
+  const fm = createFloorMarksSystem(scene, { footprintBaker: baker });
+  const makeCaster = (id, shipId, variant) => {
+    const mesh = cloneShipMesh(makeShipMesh(shipId, variant));
+    scene.add(mesh);
+    return { visible: true, viewCulled: false, entity: { id, alive: true, type: 'ship', shipId, radius: 10, pos: mesh.position }, mesh };
+  };
+  const records = [makeCaster(1, 'wasp', 0), makeCaster(2, 'bruiser', 1)];
+  const ctx = { active: true, floorY: FOUNDRY_FLOOR_TOP_Y, entityFrame: { records }, keyLightOffset: KEY_LIGHT };
+
+  // Measuring a model is the first read of its leaves' bounds. Count those reads.
+  let measured = 0;
+  const countReads = (record) => record.mesh.userData.hull.traverse((node) => {
+    const geometry = node.geometry;
+    if (!geometry) return;
+    geometry.boundingBox = null;
+    const compute = geometry.computeBoundingBox;
+    geometry.computeBoundingBox = function counted(...args) { measured += 1; return compute.apply(this, args); };
+  });
+  records.forEach(countReads);
+
+  fm.update(1 / 60, ctx);
+  assert.equal(measured, 0, 'nothing is measured on the frame a kind first appears');
+  assert.equal(fm.stats.shadowPending, 2, 'both kinds wait for the slice between frames');
+  assert.equal(baker.baked.length, 0);
+
+  // The slice the game runs between frames: it measures, then bakes what it measured.
+  await new Promise(resolve => setTimeout(resolve, 15));
+  assert.ok(measured >= 1, 'the slice between frames read the bounds');
+  assert.equal(baker.baked.length, 2, 'and baked both footprints');
+  assert.equal(fm.stats.shadowPending, 0);
+  fm.update(1 / 60, ctx);
+  assert.equal(fm.stats.shadowBodies, 2, 'from then on every body of the kind casts');
+
+  // A third kind, then a flush (tools, tests, the opening): measured and baked in one call.
+  const third = makeCaster(3, 'bruiser', 2);
+  countReads(third);
+  records.push(third);
+  const readsBefore = measured;
+  fm.update(1 / 60, ctx);
+  assert.equal(measured, readsBefore, 'the new kind is still not measured on its first frame');
+  assert.equal(fm.stats.shadowPending, 1);
+  fm.flushPendingFootprints();
+  assert.equal(measured, readsBefore + 1, 'the flush read the new kind bounds once');
+  assert.equal(fm.stats.shadowPending, 0, 'a flush leaves nothing waiting');
+  assert.equal(baker.baked.length, 3);
+  fm.update(1 / 60, ctx);
+  assert.equal(fm.stats.shadowBodies, 3);
+  fm.dispose();
+});
+
 test('event wiring lays real marks at real positions and clears on run start', () => {
   const scene = new THREE.Scene();
   const bus = createMiniBus();
@@ -916,9 +1013,10 @@ test('event wiring lays real marks at real positions and clears on run start', (
   // 4) A room kill by fire -> a 60 WU slag splash.
   bus.emit('stageKiller:kill', { killerId: 'smelter', damageType: 'fire', pos: { x: -80, z: 40 } });
   // 5) A press kill -> the press throat's own rectangle (CX-181 §1: the start press is at
-  // hall-local (0, 430), so the body is crushed at that throat).
+  // hall-local (0, 430), so the body is crushed at that throat). This one crushed a body that
+  // did not die in the same instant as the ship above.
   const throat = FOUNDRY_FLOOR_THROATS.find(t => t.id === 'foundry_start_press');
-  bus.emit('combat:crushed', { victimId: 10, pos: { x: throat.x, z: throat.z } });
+  bus.emit('combat:crushed', { victimId: 11, pos: { x: throat.x, z: throat.z } });
   // 6) A throw leaving the Line -> a scrape.
   bus.emit('massline:throw', { payloadId: 10, payloadSpeed: 220, exitAngle: 0 });
   // 7) A blast -> a scorch of its radius x 0.8.
@@ -939,7 +1037,7 @@ test('event wiring lays real marks at real positions and clears on run start', (
     && Math.abs(fm.ring.sizeZ[3] * FLOOR_MARK_PRESS_FILL - throat.hz * 2) < 1e-3, 'and is exactly the throat rectangle');
   assert.equal(fm.ring.kind[4], FLOOR_MARK_KIND.scrape);
   assert.equal(fm.ring.kind[5], FLOOR_MARK_KIND.scorch);
-  assert.ok(Math.abs(fm.ring.sizeX[5] * 0.76 - 50 * 0.8 * 2) < 1e-3, 'a scorch is the blast radius x 0.8');
+  assert.ok(Math.abs(fm.ring.sizeX[5] * FLOOR_MARK_SCORCH_FILL - 50 * 0.8 * 2) < 1e-3, 'a scorch is the blast radius x 0.8');
   assert.ok(FOUNDRY_FLOOR_OBSTACLES.length > 200, 'the deck solid feet are known for the towed-body scrape');
 
   // 8) A tumbling body over 60 WU/s lays a scrape every 40 WU; a loaded swing lays a glow trail.
@@ -955,6 +1053,36 @@ test('event wiring lays real marks at real positions and clears on run start', (
   }
   assert.equal(sawGlow, true, 'a loaded swing (load >= 0.6) lays a glow trail');
   assert.ok(scrapeCount >= 2, 'a tumbling fast body lays a scrape segment every 40 WU');
+
+  // 10) A body the jaws close on is crushed, not burned: it leaves the press print and no scorch.
+  state.run = { arenaId: 'helios_core' };
+  const countKind = (kind) => {
+    let n = 0;
+    for (let i = 0; i < fm.ring.capacity; i++) if (fm.ring.active[i] === 1 && fm.ring.kind[i] === kind) n += 1;
+    return n;
+  };
+  const throat2 = FOUNDRY_FLOOR_THROATS[1] || throat;
+  // a) The room takes the credit itself (no pilot's shove): the death lays nothing.
+  const scorchBefore = countKind(FLOOR_MARK_KIND.scorch);
+  const pressBefore = countKind(FLOOR_MARK_KIND.pressPrint);
+  bus.emit('entity:killed', { id: 21, type: 'ship', killerId: 'helios_core', pos: { x: throat2.x, z: throat2.z } });
+  assert.equal(countKind(FLOOR_MARK_KIND.scorch), scorchBefore, 'a kill the room credits to itself lays no scorch');
+  bus.emit('combat:crushed', { victimId: 21, pos: { x: throat2.x, z: throat2.z } });
+  // b) The pilot's shove gets the credit: the death lays its scorch, and the crush event that
+  //    follows at once takes it back.
+  bus.emit('entity:killed', { id: 22, type: 'ship', killerId: 1, pos: { x: throat2.x, z: throat2.z } });
+  assert.equal(countKind(FLOOR_MARK_KIND.scorch), scorchBefore + 1, 'a pilot-credited death lays its scorch first');
+  const activeAtDeath = fm.ring.activeCount;
+  bus.emit('combat:crushed', { victimId: 22, pos: { x: throat2.x, z: throat2.z } });
+  assert.equal(countKind(FLOOR_MARK_KIND.scorch), scorchBefore, 'the crush takes it back: nothing burned');
+  assert.equal(fm.ring.activeCount, activeAtDeath - 1 + 1, 'one scorch out, one print in');
+  assert.equal(countKind(FLOOR_MARK_KIND.pressPrint), pressBefore + 2, 'each crush leaves its press print');
+  // c) A death from an earlier instant keeps its scorch: a later crush is not what killed it.
+  bus.emit('entity:killed', { id: 23, type: 'ship', killerId: 1, pos: { x: 130, z: 70 } });
+  fm.update(1 / 60, { active: true, state, lamps: [] });
+  bus.emit('combat:crushed', { victimId: 23, pos: { x: 140, z: 70 } });
+  assert.equal(countKind(FLOOR_MARK_KIND.scorch), scorchBefore + 1, 'an older death keeps its scorch');
+  assert.equal(fm.ring.release(0), false, 'a mark that has been shown is never taken back');
 
   // 9) Marks persist until a run boundary, then clear cleanly.
   bus.emit('run:started', {});

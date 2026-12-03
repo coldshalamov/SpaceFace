@@ -1,0 +1,16 @@
+{
+  "path": "assets/ui/backdrops/backdrop-shell.jpg",
+  "sha256": "15f73346372da6fa32b29fbf51a1a924603939b8452c4df27db7a0905180efaa",
+  "bytes": 20872,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/ui-1.jpg",
+    "src/ui/deckplate/screens.js",
+    "styles/deckplate.generated.css"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 1600,
+  "height": 900
+}

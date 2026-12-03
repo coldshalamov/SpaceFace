@@ -29,5 +29,5 @@
   ],
   "remaining": "Inspect the loaded shaft on ordinary Adventure travel, review its simple silhouette and plain mast, and measure representative GPU residency and gameplay performance. Investigate the hull-rack stand-in separately.",
   "previousVerifiedSha256": "e1273ceeb0adb714e59cbca83c12e86a5669851b7f6b16a5dd63f8369d6d930f",
-  "performance": "Both isolated previews reported two draws. Release grows from 20,440 to 117,420 bytes with one 512px KTX2 texture; actual GPU residency and gameplay frame time are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Both isolated previews reported two draws. Release grows from 20,440 to 117,420 bytes with one 512px KTX2 texture; actual GPU residency and gameplay frame time are unmeasured."
 }

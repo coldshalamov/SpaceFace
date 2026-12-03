@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/generated/codex/entries/wreck-gravhand-tideline.webp",
+  "sha256": "9ad0f38e53037a1e2e3a10e6b47816cecac6f29bdaf4ef814855beb7a95e2258",
+  "bytes": 171878,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/codex-2.jpg",
+    "src/ui/screens/codex.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current circular plate at the reader scale. The art has an intact crop and the selected entry owns its binding.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 640,
+  "height": 640
+}

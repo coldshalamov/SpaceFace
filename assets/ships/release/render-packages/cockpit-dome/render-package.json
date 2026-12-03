@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "cbc467cdc09b65910770f3f654e8cd858b16a0e6501ea6123751935c84322aaa",
+  "contentHash": "fd102c99929774cd7ba2f5b2257e2587a3bed159292dffa58dcbf7b7ce934256",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1466,9 +1466,9 @@
       "uri": "cockpit_dome.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 13624,
+      "sha256": "78037fa1ad2c6bf6d7419f08be4a420d8248c00f1c83d516e8f1bf777482a3d1",
+      "uri": "assets/ships/render-packages/inputs/cockpit-dome.json"
     }
   },
   "render": {
@@ -1800,7 +1800,7 @@
     "slot": "cockpit",
     "url": "assets/ships/release/parts/cockpits/cockpit_dome.glb"
   },
-  "runtimeHash": "a574af8279354583a241b0d51cbbf07ce55849d1aacde6ec4e276acf5302285a",
+  "runtimeHash": "292550cf197876e725d3141c7d8a05d85068c2c82421d02381b5ff4a5a248405",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

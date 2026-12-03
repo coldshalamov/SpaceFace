@@ -1,0 +1,11 @@
+{
+  "path": "assets/portraits/portrait_sula_dree.jpg",
+  "sha256": "a64da2d04ef41ad8d3882f965c776808c60032aca4eaff34de2f303b3a978a18",
+  "status": "reviewed",
+  "reviewed": "Opened the accepted portrait crop for sula_dree at the People screen sizes. The current registry binds it to the named character.",
+  "changes": "Promoted the selected crop from the original ImageGen PNG into a progressive JPEG.",
+  "evidence": [
+    "assets/portraits/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/cast-portrait-review.json"
+  ]
+}

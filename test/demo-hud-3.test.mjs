@@ -66,6 +66,13 @@ test('the edge arrow prints the kind; the radar keeps an authored name that fits
   }
   assert.equal(haloKindWord({ data: {} }, 'the unknown'), 'Hostile');
   assert.equal(haloKindWord({ data: {} }, 'sniper'), 'Sniper');
+  assert.equal(haloKindWord({ data: { enemyTypeId: 'dreadnought_boss' } }), 'Maw');
+  assert.equal(haloKindWord({
+    data: { enemyTypeId: 'dreadnought_boss', arenaBossName: 'Tidal Engine' },
+  }), 'Tidal Engine');
+  assert.equal(contactDisplayName({
+    data: { enemyTypeId: 'dreadnought_boss', name: 'Iron Maw', arenaBossName: 'Manifold Warden' },
+  }, 'wall', { isSwarm: true }), 'Manifold Warden');
   assert.equal(
     contactDisplayName({ data: { enemyTypeId: 'reaver_pirate', callsign: 'Gray Havoc' } }, 'reach'),
     'Gray Havoc',

@@ -3,7 +3,9 @@
   "packageSha256": "6c142559e7ab086973c0931f14722d21983158a39690c44115b6fe606a697366",
   "status": "needs follow-up",
   "reviewed": "Baseline, staged and final packed isolated inspect views; package material and geometry structure checked. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (16 draws) through the packaged-file look harness, package sha256 6c142559e7ab.",
-  "changes": "Added shared panel detail to the civic surface. Added shared solar cells and smoothed the curved hull normals.",
+  "changes": "Added shared panel detail to the civic surface. Added shared solar cells and smoothed the curved hull normals. The exact derelict ID now uses a pressure-shell layout that preserves the broad seam grid.",
+  "stripeDiagnosis": "The generic pod_ match applied a ship deck layout to the derelict pressure vessel. Its synthetic louvres and stern safety band produced the two striped rectangles and the diagonal stripes. The civic panel map, solar cells, dark glazing, scorch and broken wing remain authored features.",
+  "stripeVerification": "Opened matched before-and-after close and chase renders in the game renderer. Both striped rectangles and the diagonal band disappear. Broad seams and the solar silhouette remain visible. All four frames loaded the same package hash, used the existing 512 px civic and photovoltaic textures, and recorded eight model draws.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
     "R3 no 4x4 or neutral placeholder bound in a live slot",
@@ -22,9 +24,15 @@
     ".devshots/habitat-smooth-preview/place_habitat_pod_derelict_inspect.png",
     ".devshots/habitat-stripe-isolation-retry/place_habitat_pod_derelict_glass.png",
     ".devshots/habitat-stripe-isolation-retry/place_habitat_pod_derelict_damage.png",
-    ".devshots/material-pass-capture/frames/habitat-pod-derelict-inspect.png"
+    ".devshots/material-pass-capture/frames/habitat-pod-derelict-inspect.png",
+    "test/illustrated-hull-layout.test.mjs",
+    ".devshots/graphics-review-dec02/derelict-habitat-layout/pressure-shell-comparison.json",
+    ".devshots/graphics-review-dec02/derelict-habitat-layout/habitat-before-close.png",
+    ".devshots/graphics-review-dec02/derelict-habitat-layout/habitat-after-close.png",
+    ".devshots/graphics-review-dec02/derelict-habitat-layout/habitat-before-chase.png",
+    ".devshots/graphics-review-dec02/derelict-habitat-layout/habitat-after-chase.png"
   ],
-  "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay cost. Pre-existing striped area near the broken wing remains; hiding the window material or damage materials during the preview draw did not remove it.",
+  "remaining": "Stripe correction verified at close and chase distances. The previous Ceres field capture predates this layout change. Gameplay frame timing for the updated layout remains unmeasured.",
   "previousVerifiedSha256": "a895d1d2c778df5fec4f6e196d0e7f67f319ca30028b03c74cf9ab0a5ef9a847",
-  "performance": "Packed primitives unchanged; panel and solar images are shared with existing assets. Gameplay frame-time and GPU-memory impact unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Packed primitives unchanged; panel and solar images are shared with existing assets. Gameplay frame-time and GPU-memory impact unmeasured."
 }

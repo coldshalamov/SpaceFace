@@ -1,13 +1,17 @@
 {
   "packageKey": "wasp-production-v1-lod2",
-  "packageSha256": "307643fe988972c3308683e080f47c5ce127d678a8519cfe99f7f35d8f73242f",
+  "packageSha256": "643ed0939eba525f0d81c393ed6cdc5359a42b905721b117b5c7cacd9561eac0",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Cyan or faction-colored illuminated strips and hull treatment read consistently in this view.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-fighters/wasp_production_v1_lod2_inspect.png",
-    ".devshots/ship-material-review-fighters/_sheet_inspect.png"
+    ".devshots/ship-material-review-fighters/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/wasp_production_v1_lod2_chase.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/wasp_production_v1_lod2_close.png"
   ],
   "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 9 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The bright line pattern and three central slats remain visible. The preview drops to nine draws.",
+  "previousVerifiedSha256": "307643fe988972c3308683e080f47c5ce127d678a8519cfe99f7f35d8f73242f"
 }

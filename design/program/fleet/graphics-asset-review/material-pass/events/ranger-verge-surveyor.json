@@ -1,12 +1,16 @@
 {
   "packageKey": "ranger-verge-surveyor",
-  "packageSha256": "0fa005bf6fe8a3e1d7ac7cdd8acf128513ada0280e67c6adbfddd2985e084d01",
+  "packageSha256": "34f3c238d015cc5c8e022e35c907e245aa2f56296a5f85500f225d34a10787d9",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: White-violet lighting distinguishes the dark swept hull; fine finish is hard to judge at this scale.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-c/ranger_verge_surveyor_inspect.png"
+    ".devshots/wholeships-material-review-c/ranger_verge_surveyor_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/ranger_verge_surveyor_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/ranger_verge_surveyor_close.png"
   ],
   "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 13 draws, close 13 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The pale violet strip and distinct dish shading identify the Surveyor. Its markings remain visible under the neutral light rig.",
+  "previousVerifiedSha256": "0fa005bf6fe8a3e1d7ac7cdd8acf128513ada0280e67c6adbfddd2985e084d01"
 }

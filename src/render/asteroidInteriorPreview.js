@@ -178,7 +178,7 @@ export function makeRockMaterials(envMap, surface = null) {
   // basalt pair) and inverting it onto the law's hex.
   return {
     // Silicate matrix — the anonymous warm stone. Target #7a6955 (L* 45.5).
-    matrix: build([1.29, 1.62, 1.95], 1.35, 1.0, 1.0, 0.30),
+    matrix: build([1.29, 1.62, 1.95], 0.95, 1.0, 1.0, 0.30),
     // Dense basalt — darker, cooler, less rough, so it takes a sheen the matrix never does.
     // Target #453f3a.
     basalt: build([0.38, 0.61, 1.03], 1.15, 0.86, 1.35, 0.42),

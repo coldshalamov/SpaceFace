@@ -415,7 +415,7 @@ function biasSwarmRosterForBuild(roster, dominant) {
   return bent ? next : null;
 }
 
-function planSwarmWave({ seed, wave, rng, mutators, buildSummary, swarmStake, swarmThreats, circuitRound }) {
+function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarmStake, swarmThreats, circuitRound }) {
   const w = swarmWaveOf(wave);
   const list = mutatorList(mutators);
   const stake = swarmStakeFor(swarmStake);
@@ -622,7 +622,7 @@ function planSwarmWave({ seed, wave, rng, mutators, buildSummary, swarmStake, sw
   }
   const schedule = expandSchedule(packages);
   const opening = swarmOpeningCount(packages);
-  const swarm = swarmPlanBlock(w, bossOverride, cast);
+  const swarm = swarmPlanBlock(w, bossOverride, cast, arenaId);
   if (twist && twist.id === 'everything_must_go' && Number.isInteger(swarm.killTarget) && swarm.killTarget > 0) {
     // The quota doubles — the round owes twice the bodies it sells.
     swarm.killTarget *= 2;
@@ -1012,6 +1012,7 @@ function planWaveInner(input) {
   if (mode === SWARM_RULESET) {
     const planned = planSwarmWave({
       seed,
+      arenaId,
       wave,
       mutators,
       buildSummary,

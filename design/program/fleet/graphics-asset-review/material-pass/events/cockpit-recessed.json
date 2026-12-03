@@ -1,9 +1,9 @@
 {
   "packageKey": "cockpit-recessed",
-  "packageSha256": "903f36d7a1424b982138ec088dc2df19ea97d94a2beffd6e0cbc9425f1be7a03",
+  "packageSha256": "ece349054885173f735f9579751314ac42992e7e55320e8eb087f6b6ca0d8457",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view of modular component. Tinted panel and dark frame read separately; check apparent offset features when mounted. | Material-pass re-capture 2026-11-29: inspect (14 draws) through the packaged-file look harness, package sha256 903f36d7a142.",
-  "changes": "None.",
+  "reviewed": "Isolated inspect view of modular component. Tinted panel and dark frame read separately; check apparent offset features when mounted. | Material-pass re-capture 2026-11-29: inspect (14 draws) through the packaged-file look harness, package sha256 903f36d7a142. | December 2 material pass. Smoke-blue sealed sensor glazing replaces the wide cyan glint. The obsolete illuminated wear strip sat beyond the deck and was removed. The fitted frigate preview keeps the sensor panel readable alongside the surrounding armor.",
+  "changes": "None. Rebuilt current authored GLB and exact render package for the material correction.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
     "R3 no 4x4 or neutral placeholder bound in a live slot",
@@ -17,8 +17,11 @@
   "evidence": [
     ".devshots/part-material-review-a/cockpit_recessed_inspect.png",
     ".devshots/part-material-review-a/_sheet_inspect.png",
-    ".devshots/material-pass-capture/frames/cockpit-recessed-inspect.png"
+    ".devshots/material-pass-capture/frames/cockpit-recessed-inspect.png",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/crew-hull-and-cockpit-materials.json",
+    ".devshots/graphics-review-dec02/crew-fit/comparison-cockpit-recessed/report.json",
+    ".devshots/graphics-review-dec02/crew-fit/mounted-cockpits/report.json"
   ],
   "remaining": "Inspect normal mounted appearance, additional sides and practical rendering cost; investigate smooth surfaces where noted.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Encoded package 121212 to 116508 bytes. Draw observation 14 / 6. Gameplay frame time is unmeasured."
 }

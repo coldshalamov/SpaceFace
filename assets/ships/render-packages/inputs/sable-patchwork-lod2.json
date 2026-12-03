@@ -1,0 +1,510 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_sable_patchwork_lod2",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.sable-patchwork-lod2",
+    "dynamicNameIncludes": [
+      "MOTION_SABLE_ARM_BASE",
+      "MOTION_SABLE_ARM_ELBOW",
+      "MOTION_SABLE_JAW_PORT",
+      "MOTION_SABLE_JAW_STARBOARD"
+    ],
+    "key": "sable-patchwork-lod2",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/sable-patchwork-lod2/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/sable-patchwork-lod2",
+    "releaseAssetId": "wholeship_sable_patchwork_lod2",
+    "releaseBytes": 438788,
+    "releaseSha256": "c879477ce15f2c8234c4fa7663f0a45a700fc3d3faeee723d818154364d4b6cf",
+    "runtimeAssetId": "SF_SHIP_SABLE_PATCHWORK",
+    "sceneRoot": true,
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/sable_patchwork_lod2.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 18,
+    "id": "wholeship_sable_patchwork_lod2",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 61,
+    "release": "assets/ships/release/parts/wholeships/sable_patchwork_lod2.glb",
+    "releaseBytes": 438788,
+    "releaseSha256": "c879477ce15f2c8234c4fa7663f0a45a700fc3d3faeee723d818154364d4b6cf",
+    "source": "assets/ships/parts/wholeships/sable_patchwork_lod2.glb",
+    "sourceBytes": 628092,
+    "sourceSha256": "0cff61cad4b0817393c2370e847db9488407ff3eb5707d715130857ba33a0884",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_SHIP_SABLE_PATCHWORK",
+    "motionBank": {
+      "bytes": 3666,
+      "rigId": "sable_patchwork_service_arm",
+      "sha256": "184a8947fd3e6a3ecaa104cffa2e82176b41590ecfa8945db20bac05c17c491b",
+      "uri": "assets/ships/motions/sable-patchwork.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/sable_patchwork_lod2.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.sable-patchwork-lod2.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root"
+      },
+      {
+        "id": "sf.render.sable-patchwork-lod2.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root"
+      },
+      {
+        "id": "sf.render.sable-patchwork-lod2.anchor.socket-engine-port",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Port",
+        "parentNodeId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root"
+      },
+      {
+        "id": "sf.render.sable-patchwork-lod2.anchor.socket-engine-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Starboard",
+        "parentNodeId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root"
+      },
+      {
+        "id": "sf.render.sable-patchwork-lod2.anchor.socket-service-item",
+        "kind": "socket",
+        "node": "SOCKET_Service_Item",
+        "parentNodeId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root"
+      },
+      {
+        "id": "sf.render.sable-patchwork-lod2.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root"
+      }
+    ],
+    "assetId": "sf.render.sable-patchwork-lod2",
+    "collisions": [
+      {
+        "id": "sf.render.sable-patchwork-lod2.node.collision-sable-patchwork-aft-bridge.collision",
+        "nodeId": "sf.render.sable-patchwork-lod2.node.collision-sable-patchwork-aft-bridge",
+        "reference": "COLLISION_SABLE_PATCHWORK_AFT_BRIDGE"
+      },
+      {
+        "id": "sf.render.sable-patchwork-lod2.node.collision-sable-patchwork-central-office.collision",
+        "nodeId": "sf.render.sable-patchwork-lod2.node.collision-sable-patchwork-central-office",
+        "reference": "COLLISION_SABLE_PATCHWORK_CENTRAL_OFFICE"
+      },
+      {
+        "id": "sf.render.sable-patchwork-lod2.node.collision-sable-patchwork-forward-bridge.collision",
+        "nodeId": "sf.render.sable-patchwork-lod2.node.collision-sable-patchwork-forward-bridge",
+        "reference": "COLLISION_SABLE_PATCHWORK_FORWARD_BRIDGE"
+      },
+      {
+        "id": "sf.render.sable-patchwork-lod2.node.collision-sable-patchwork-port-store.collision",
+        "nodeId": "sf.render.sable-patchwork-lod2.node.collision-sable-patchwork-port-store",
+        "reference": "COLLISION_SABLE_PATCHWORK_PORT_STORE"
+      },
+      {
+        "id": "sf.render.sable-patchwork-lod2.node.collision-sable-patchwork-starboard-service.collision",
+        "nodeId": "sf.render.sable-patchwork-lod2.node.collision-sable-patchwork-starboard-service",
+        "reference": "COLLISION_SABLE_PATCHWORK_STARBOARD_SERVICE"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-arm-base-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-arm-base-hull"
+      },
+      {
+        "id": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-arm-base-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-arm-base-mechanicaldark"
+      },
+      {
+        "id": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-arm-elbow-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-arm-elbow-hull"
+      },
+      {
+        "id": "sf.render.sable-patchwork-lod2.node.motion-sable-arm-base.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.sable-patchwork-lod2.node.motion-sable-arm-base"
+      },
+      {
+        "id": "sf.render.sable-patchwork-lod2.node.motion-sable-arm-elbow.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.sable-patchwork-lod2.node.motion-sable-arm-elbow"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.collision-sable-patchwork-aft-bridge",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_SABLE_PATCHWORK_AFT_BRIDGE",
+        "node": "COLLISION_SABLE_PATCHWORK_AFT_BRIDGE",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.collision-sable-patchwork-central-office",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_SABLE_PATCHWORK_CENTRAL_OFFICE",
+        "node": "COLLISION_SABLE_PATCHWORK_CENTRAL_OFFICE",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.collision-sable-patchwork-forward-bridge",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_SABLE_PATCHWORK_FORWARD_BRIDGE",
+        "node": "COLLISION_SABLE_PATCHWORK_FORWARD_BRIDGE",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.collision-sable-patchwork-port-store",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_SABLE_PATCHWORK_PORT_STORE",
+        "node": "COLLISION_SABLE_PATCHWORK_PORT_STORE",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.collision-sable-patchwork-starboard-service",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_SABLE_PATCHWORK_STARBOARD_SERVICE",
+        "node": "COLLISION_SABLE_PATCHWORK_STARBOARD_SERVICE",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.lod2-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_CANOPY",
+        "node": "LOD2_CANOPY",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.lod2-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_DRIVE_CORE",
+        "node": "LOD2_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.lod2-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_PORT",
+        "node": "LOD2_HOOK_NAV_PORT",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.lod2-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_STARBOARD",
+        "node": "LOD2_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.lod2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Hull",
+        "node": "LOD2_Hull",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.lod2-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Lights_Warm",
+        "node": "LOD2_Lights_Warm",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.lod2-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MechanicalDark",
+        "node": "LOD2_MechanicalDark",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-arm-base-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_SABLE_ARM_BASE_Hull",
+        "node": "LOD2_MOTION_SABLE_ARM_BASE_Hull",
+        "parentId": "sf.render.sable-patchwork-lod2.node.motion-sable-arm-base",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-arm-base-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_SABLE_ARM_BASE_MechanicalDark",
+        "node": "LOD2_MOTION_SABLE_ARM_BASE_MechanicalDark",
+        "parentId": "sf.render.sable-patchwork-lod2.node.motion-sable-arm-base",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-arm-elbow-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_SABLE_ARM_ELBOW_Hull",
+        "node": "LOD2_MOTION_SABLE_ARM_ELBOW_Hull",
+        "parentId": "sf.render.sable-patchwork-lod2.node.motion-sable-arm-elbow",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-clamp-port-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_SABLE_CLAMP_PORT_Hull",
+        "node": "LOD2_MOTION_SABLE_CLAMP_PORT_Hull",
+        "parentId": "sf.render.sable-patchwork-lod2.node.motion-sable-clamp-port",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-clamp-starboard-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_SABLE_CLAMP_STARBOARD_Hull",
+        "node": "LOD2_MOTION_SABLE_CLAMP_STARBOARD_Hull",
+        "parentId": "sf.render.sable-patchwork-lod2.node.motion-sable-clamp-starboard",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.motion-sable-arm-base",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_SABLE_ARM_BASE",
+        "node": "MOTION_SABLE_ARM_BASE",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.motion-sable-arm-elbow",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_SABLE_ARM_ELBOW",
+        "node": "MOTION_SABLE_ARM_ELBOW",
+        "parentId": "sf.render.sable-patchwork-lod2.node.motion-sable-arm-base",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.motion-sable-clamp-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_SABLE_CLAMP_PORT",
+        "node": "MOTION_SABLE_CLAMP_PORT",
+        "parentId": "sf.render.sable-patchwork-lod2.node.motion-sable-arm-elbow",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.motion-sable-clamp-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_SABLE_CLAMP_STARBOARD",
+        "node": "MOTION_SABLE_CLAMP_STARBOARD",
+        "parentId": "sf.render.sable-patchwork-lod2.node.motion-sable-arm-elbow",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_SHIP_SABLE_PATCHWORK_ROOT",
+        "node": "SF_SHIP_SABLE_PATCHWORK_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.socket-engine-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Main",
+        "node": "SOCKET_Engine_Main",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.socket-engine-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Port",
+        "node": "SOCKET_Engine_Port",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.socket-engine-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Starboard",
+        "node": "SOCKET_Engine_Starboard",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.socket-service-item",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Service_Item",
+        "node": "SOCKET_Service_Item",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.sable-patchwork-lod2.node.socket-trail-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Main",
+        "node": "SOCKET_Trail_Main",
+        "parentId": "sf.render.sable-patchwork-lod2.node.sf-ship-sable-patchwork-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.sable-patchwork-lod2.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 438788,
+    "sha256": "c879477ce15f2c8234c4fa7663f0a45a700fc3d3faeee723d818154364d4b6cf",
+    "uri": "assets/ships/release/parts/wholeships/sable_patchwork_lod2.glb"
+  }
+}

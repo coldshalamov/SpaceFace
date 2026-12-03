@@ -225,7 +225,8 @@ const CORE_SECTOR_ANCHORS = {
     ],
     pois: [
       { id: 'poi_merc', pos: { x: 1520, z: 780 }, landmarkGlb: 'place_nav_buoy' },
-      { id: 'poi_cruiser', pos: { x: -1420, z: -780 }, landmarkGlb: 'place_io_reach_wreck', landmark: true, placeTargetRadius: 48, visualRadius: 48 },
+      // Leave the bolthole's two stone horns clear of the wreck's transepts.
+      { id: 'poi_cruiser', pos: { x: -1420, z: -920 }, landmarkGlb: 'place_io_reach_wreck', landmark: true, placeTargetRadius: 48, visualRadius: 48 },
       { id: 'poi_claim_pallas', pos: { x: 320, z: 1280 }, landmarkGlb: 'place_asteroid_seamed' },
     ],
   },

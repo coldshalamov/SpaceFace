@@ -1,13 +1,17 @@
 {
-  "scope": "assets/portraits/locals/*.jpg",
-  "status": "inventory only; visual review outstanding",
-  "findings": "64 distinct 768x768 JPEG portraits, 8,648,295 bytes in total, selected by role in src/data/localPortraits.js. The current station bar caller requests an eager large portrait with size 1024; the 64-pixel size in mountContactPortrait is its default, not the size used by that caller. These files would require about 144 MiB if all were decoded to RGBA simultaneously, but actual residency and concurrent decoding have not been measured. No resize is justified without inspecting the bar display and its CSS dimensions. The station layout defines a large portrait width up to 760 CSS pixels before later contextual overrides (src/ui/orrery/stationTabsLayouts.js); the exact rendered size varies by layout and viewport.",
+  "scope": "23 authored and 64 role portraits already selected by the game at the start of this graphics review",
+  "status": "All source sheets reviewed. Opened the procedural barkeep in the updated People panel.",
+  "findings": "Reviewed all 87 source images. Face, age, pose and framing vary across each group. Several role pools repeat rust-gray workwear and dim cabin backdrops. The optional culture portrait pools are disabled in the current build. The 64 local JPEGs are 768x768, totaling 8,648,295 bytes. The selected contact in the station bar uses the large portrait view. Assess the image in that layout before changing source resolution.",
   "evidence": [
-    ".devshots/local-portraits-index.png",
+    ".devshots/graphics-review-dec02/portraits-1.jpg",
+    ".devshots/graphics-review-dec02/portraits-2.jpg",
+    ".devshots/graphics-review-dec02/portraits-3.jpg",
+    ".devshots/graphics-review-dec02/portraits-4.jpg",
+    ".devshots/graphics-review-dec02/cast-station-settled/helios-local-1280x720.png",
     "src/data/localPortraits.js",
     "src/ui/portraitArt.js",
     "src/ui/station/screens/bar.js",
     "src/ui/orrery/stationTabsLayouts.js"
   ],
-  "remaining": "Inspect the contact sheet and ordinary station bar display before assessing consistency or changing portrait resolution. Individual image files are not marked visually reviewed by this inventory note."
+  "currentCastReview": "design/program/fleet/graphics-asset-review/material-pass/systems/cast-portrait-review.json"
 }

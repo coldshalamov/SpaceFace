@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/achievements/medal-paperwork-filed.webp",
+  "sha256": "d9f71b04dbd5c0a017dc916f5a05df9c0385a765ad38f1d7cd8210e18b3ea1b4",
+  "bytes": 43038,
+  "status": "source-only",
+  "reviewed": "Locked and earned Paperwork Filed both select the shared medallion. The earned view reveals the title and glyph.",
+  "changes": "Excluded this unused alternate from the retail UI projection and retained the authoring file.",
+  "evidence": [
+    "src/ui/screens/achievements.js",
+    "scripts/lib/releasePackaging.mjs",
+    "test/m6-packaging-parity.test.mjs"
+  ]
+}

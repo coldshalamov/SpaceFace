@@ -497,8 +497,11 @@ def export_place(ship, spec, preview=False):
     meshes_all = []
     # Some consumers instantiate every primitive in the GLB (the shipworks preview mounts
     # the dock interior whole — no LOD selection), so spec['lod_levels'] can pin LOD0-only.
+    finish_lod_meshes = spec.get('finish_lod_meshes')
     for level in spec.get('lod_levels', (0, 1, 2)):
         meshes = _lod_meshes(ship, level, f'LOD{level}')
+        if finish_lod_meshes is not None:
+            finish_lod_meshes(meshes, level)
         for m in meshes:
             if m.parent is None:
                 m.parent = root

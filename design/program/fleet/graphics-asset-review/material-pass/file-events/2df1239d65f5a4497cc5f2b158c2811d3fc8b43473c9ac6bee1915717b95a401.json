@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/achievements/medal-six-figures.webp",
+  "sha256": "c835a53137589fe324a81f4bb6bca8129b7c813fda08d59c775c8eab96bd2e7a",
+  "bytes": 47216,
+  "status": "source-only",
+  "reviewed": "The live medal draws its emblem over the shared raster medallion.",
+  "changes": "Excluded this unused alternate from the retail UI projection and retained the authoring file.",
+  "evidence": [
+    "src/ui/screens/achievements.js",
+    "scripts/lib/releasePackaging.mjs",
+    "test/m6-packaging-parity.test.mjs"
+  ]
+}

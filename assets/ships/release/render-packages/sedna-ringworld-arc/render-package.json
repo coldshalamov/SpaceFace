@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "740b0cc0af806d938b478b087a94b9ea50ccd630a20e8b9840ce59525b79480f",
+  "contentHash": "b0406e4946316b82451696de4681d23eb7025d4aaf7255032e8df1f3c11a4d25",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -258,19 +258,19 @@
       "sha256": "1c6e727880619e4640f14d798b61f7549ab45864c3e25d5fc1201bfdfc2da986"
     },
     "sourceGlb": {
-      "bytes": 689496,
-      "sha256": "430f1624f2160802a1b20a2f274416a9174417abe03b3fbf7c130c377aa7615c",
+      "bytes": 404608,
+      "sha256": "1d62c44ea11c97e9d05aed9cb18b0c3e97c42a94dc297ca20d44445ec54bb40b",
       "uri": "place_sedna_ringworld_arc.glb"
     },
     "sourceManifest": {
       "bytes": 3804,
-      "sha256": "ca8aaf6d632f85664a85d992b040e62ebe15d9a0436b28f1893b289f7ec665f5",
+      "sha256": "5e9b0718de3f3909493d2473fb0b99d3c2d0e1f2c3776d7e01d5816e16a94bd6",
       "uri": "assets/ships/render-packages/inputs/sedna-ringworld-arc.json"
     }
   },
   "render": {
-    "bytes": 673344,
-    "sha256": "2fc90b98adb7ac09b044695a77c8dd7d72fe67d5827a429094e06c48706f8cdf",
+    "bytes": 388456,
+    "sha256": "e3b11fb21ff4800732280628a306b2180c4b519043544daccf5ebbffa682d67d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -375,7 +375,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_sedna_ringworld_arc.glb"
   },
-  "runtimeHash": "7612f62e483611c746a54f8a520d87044be11f6eb4687f96968f8980b929fa26",
+  "runtimeHash": "960ff8e63ac7b372d67108496291915b0f51cb98800f59f4d0d52920a62cad0c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

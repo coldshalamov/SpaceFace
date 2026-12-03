@@ -49,8 +49,8 @@ export function plumeAchievedPicture(driveInfo, actuators) {
     out.picture = 'retro-dark';
     return out;
   }
-  if (out.boost > 0.5) {
-    out.picture = 'boost';
+  if (out.boost > 0.5 || src.fightingPull) {
+    out.picture = out.boost > 0.5 ? 'boost' : 'work';
     return out;
   }
   if (main <= 0.02) {

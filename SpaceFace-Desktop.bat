@@ -53,7 +53,9 @@ echo Launching SpaceFace player (desktop)...
 echo This launcher will not close an existing game or test process.
 echo.
 
-node scripts\launch-player.mjs --runtime=electron
+rem 2026-12-01: serve the proven working source through the player shell.
+rem The stale bundle can stall on the opening-scene handover.
+node scripts\launch-player.mjs --runtime=electron --web-root=.
 set LAUNCH_EXIT=%errorlevel%
 if %LAUNCH_EXIT% neq 0 (
     echo.

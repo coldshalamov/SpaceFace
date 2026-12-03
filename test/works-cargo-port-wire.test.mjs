@@ -128,6 +128,13 @@ test('Cargo port hierarchy binds, stages five crates, and isolates only the thru
   const authored = bindAuthoredCargoPort(group);
   assert.equal(authored.group, group);
   assert.equal(group.scale.x, 1);
+  // Authored +Y is the crown axis and must face the overhead board camera.
+  const seatUp = new THREE.Vector3(0, 1, 0).applyQuaternion(group.quaternion);
+  assert.ok(seatUp.distanceTo(new THREE.Vector3(0, 0, 1)) < 1e-9);
+  // Hooks inherit the seat, but keep their authored orientation for launch and redock.
+  const pod = authored.dyn.pod;
+  const authoredPodPose = pod.quaternion.clone();
+  assert.ok(authoredPodPose.angleTo(new THREE.Quaternion()) < 1e-9);
   // Five-stage stack: stage 2 shows crate_0..1 and hides the rest.
   authored.dyn.setCrateStage(2);
   const visibility = authored.dyn.crates.map((c) => c.visible);

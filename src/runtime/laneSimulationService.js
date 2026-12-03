@@ -425,6 +425,8 @@ export function entityVitalsOf(e, krakenFrame = VITAL_SHADOW_MISSING, state = nu
     const riderTell = (data.swarmAffix === 'rider' || data.swarmAffix2 === 'rider')
       ? riderTellValue(e, state) : VITAL_SHADOW_MISSING;
     if (riderTell !== VITAL_SHADOW_MISSING) fields.swarmRideTell = riderTell;
+    const ruckusPose = data.ruckusPart ? ruckusVisualPoseValue(e) : null;
+    if (ruckusPose) fields.ruckusVisualPose = ruckusPose;
     if (typeof data.scanLabel === 'string') fields.dataScanLabel = data.scanLabel;
     // Wreck concealment reads data.scanned — it flips after spawn, so it rides vitals like scanLabel.
     if (data.scanned !== undefined) fields.dataScanned = data.scanned === true;
@@ -591,6 +593,23 @@ function krakenMotionFrame(state, e) {
       .map(p => ({ id: p.id, attached: p.attached !== false })) : [] });
 }
 
+// Ship discrete rig controls. The render clock supplies the in-between phase and pulse age.
+function ruckusVisualPoseValue(entity, previous) {
+  const pose = entity.data?.ruckusPose;
+  const life = entity.occupantGeneration;
+  if (!pose || !Number.isSafeInteger(life) || life < 1) return null;
+  const { phase, bond, charge, speed, pulseAt } = pose;
+  const part = entity.data.ruckusPart;
+  const held = pose.held === true;
+  const waiting = pose.waiting === true;
+  const fuseSegments = Math.ceil(pose.countdown * 3);
+  if (previous?.life === life && previous.part === part && previous.phase === phase
+      && previous.bond === bond && previous.charge === charge && previous.speed === speed
+      && previous.pulseAt === pulseAt && previous.held === held && previous.waiting === waiting
+      && previous.fuseSegments === fuseSegments) return previous;
+  return { life, part, phase, bond, charge, speed, pulseAt, held, waiting, fuseSegments };
+}
+
 function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
   const shadow = record.tuple;
   let changed = !hasPrev;
@@ -601,6 +620,13 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
 
   const type = e.type;
   const data = e.data && typeof e.data === 'object' ? e.data : null;
+  if (data?.ruckusPart) {
+    const pose = ruckusVisualPoseValue(e, record.ruckusPose);
+    if (pose !== record.ruckusPose) {
+      record.ruckusPose = pose;
+      changed = true;
+    }
+  }
   const faunaLife = type === 'fauna' && data && data.ecology ? faunaVisualLife(e) : null;
   const machineLife = type === 'machine' && data && data.machine ? machineVisualLife(e) : null;
   const isMissile = type === 'projectile' && data && data.kind === 'missile';
@@ -3216,6 +3242,11 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
         host.modalActive = p.modalActive === true;
         host.screenStackLen = Number.isSafeInteger(p.screenStackLen) ? Math.max(0, p.screenStackLen) : 0;
         setLaneModalActive(host.modalActive);
+        // The live renderer owns the arrival hold and its release. Apply the
+        // ordered edge before stepping so the existing freeze runs keepalives.
+        if (state.render && typeof p.sectorShellAdmission === 'boolean') {
+          state.render.sectorShellAdmission = p.sectorShellAdmission;
+        }
         // The sim reads ui.screenStack's DEPTH for neutralization; contents are
         // presentation-owned and never cross the lane.
         if (state.ui && Array.isArray(state.ui.screenStack)) {
@@ -3242,11 +3273,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       emitBusEvent: (type, payload) => {
         if (!host.bus || typeof host.bus.emit !== 'function' || typeof type !== 'string') return;
         if (type === 'game:load' && onRestorePicture && payload?.continueAdmission != null
-        // The live renderer owns the arrival hold and its release. Apply the
-        // ordered edge before stepping so the existing freeze runs keepalives.
-        if (state.render && typeof p.sectorShellAdmission === 'boolean') {
-          state.render.sectorShellAdmission = p.sectorShellAdmission;
-        }
             && payload.continueAdmission !== msg.admissionGeneration) return;
         // Load/save carries the main storage snapshot. Pending worker writes
         // must survive the restage because the snapshot predates them.

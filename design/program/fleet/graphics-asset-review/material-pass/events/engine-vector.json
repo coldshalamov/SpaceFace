@@ -25,5 +25,5 @@
   ],
   "remaining": "Inspect the engine mounted on an ordinary player route and measure representative gameplay performance and actual texture residency.",
   "previousVerifiedSha256": "b388cfc75de06b4070a6c1b7b11e0f9d08cfbee3f5f1e5abee08915536daaec3",
-  "performance": "Both isolated previews showed five draws; release now embeds one additional 293414-byte KTX2 image identical to the existing weapon panel image. Runtime sharing is conditional; package size, GPU memory and frame time can increase. No matched gameplay performance measurement. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Both isolated previews showed five draws; release now embeds one additional 293414-byte KTX2 image identical to the existing weapon panel image. Runtime sharing is conditional; package size, GPU memory and frame time can increase. No matched gameplay performance measurement."
 }

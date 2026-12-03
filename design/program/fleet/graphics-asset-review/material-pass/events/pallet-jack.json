@@ -1,12 +1,16 @@
 {
   "packageKey": "pallet-jack",
-  "packageSha256": "7537f54106a901363914ae1dfc73663baf47c0b6c655b0ee17e036d26a94e59d",
+  "packageSha256": "ff735a52e67a0aded21c19f5ff51fa25a81f6de82557b5554fc07ff045e2f821",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Forks and compact body read clearly, but large body and fork faces appear smooth at this scale.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-c/pallet_jack_inspect.png"
+    ".devshots/wholeships-material-review-c/pallet_jack_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/pallet_jack_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/pallet_jack_close.png"
   ],
   "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 11 draws, close 11 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Fork arms, a safety bar, and a low compact cab distinguish the yard mover. The bar remains visible at chase size.",
+  "previousVerifiedSha256": "7537f54106a901363914ae1dfc73663baf47c0b6c655b0ee17e036d26a94e59d"
 }

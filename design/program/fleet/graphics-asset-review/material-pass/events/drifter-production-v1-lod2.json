@@ -1,13 +1,17 @@
 {
   "packageKey": "drifter-production-v1-lod2",
-  "packageSha256": "f5177b6775da5c2a299fc2d77057b7940bdd945eb11378dd75eecd1c67c3fe89",
+  "packageSha256": "179b55592315d0bf75f1693f66018a78538b196c712cddee5594389f02600456",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Dark hull, orange trim and illuminated details read similarly across the LOD views.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-fighters/drifter_production_v1_lod2_inspect.png",
-    ".devshots/ship-material-review-fighters/_sheet_inspect.png"
+    ".devshots/ship-material-review-fighters/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/drifter_production_v1_lod2_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/drifter_production_v1_lod2_close.png"
   ],
   "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 11 draws, close 11 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Tail engines and the off-center wing remain readable with 11 draws. Small deck breaks simplify.",
+  "previousVerifiedSha256": "f5177b6775da5c2a299fc2d77057b7940bdd945eb11378dd75eecd1c67c3fe89"
 }

@@ -29,8 +29,8 @@
     "metadataUrl": "assets/ships/release/render-packages/aftermath-deb-liner-hull-panel-authored-down/render-package.json",
     "outputDir": "assets/ships/release/render-packages/aftermath-deb-liner-hull-panel-authored-down",
     "releaseAssetId": "place_aftermath_deb_liner_hull_panel_authored_down",
-    "releaseBytes": 1195264,
-    "releaseSha256": "1ab99adecd6265e270534b312cae2f8f46e61c328c21dc00462f3430864d976d",
+    "releaseBytes": 1208440,
+    "releaseSha256": "065929650a91289424777b4c754ec6283d8a0ca36bfd1775dcd210e2ef520e8f",
     "runtimeAssetId": "place_aftermath_deb_liner_hull_panel_authored_down",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -47,8 +47,8 @@
     "ktx2Textures": 12,
     "meshoptBufferViews": 37,
     "release": "assets/ships/release/parts/places/place_aftermath_deb_liner_hull_panel_authored_down.glb",
-    "releaseBytes": 1195264,
-    "releaseSha256": "1ab99adecd6265e270534b312cae2f8f46e61c328c21dc00462f3430864d976d",
+    "releaseBytes": 1208440,
+    "releaseSha256": "065929650a91289424777b4c754ec6283d8a0ca36bfd1775dcd210e2ef520e8f",
     "source": "assets/incubator/wreck_aftermath_pack/authored_down/deb_liner_hull_panel.glb",
     "sourceBytes": 3109284,
     "sourceSha256": "fe186bf50c2c884c03ce94994da3b4e93d67d0fff6b8cedab414b4ab6f361453",
@@ -284,8 +284,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1195264,
-    "sha256": "1ab99adecd6265e270534b312cae2f8f46e61c328c21dc00462f3430864d976d",
+    "bytes": 1208440,
+    "sha256": "065929650a91289424777b4c754ec6283d8a0ca36bfd1775dcd210e2ef520e8f",
     "uri": "assets/ships/release/parts/places/place_aftermath_deb_liner_hull_panel_authored_down.glb"
   }
 }

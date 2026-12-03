@@ -31,5 +31,5 @@
   ],
   "remaining": "Inspect the loaded rack and adjusted stand-in on ordinary player travel, including close readability; measure representative GPU residency and frame time.",
   "previousVerifiedSha256": "fd655bdda4b919a43e431bea526b037baef895805495040511ebc1d46cf5e0b8",
-  "performance": "Six isolated draws before and after; release grows from 36,412 to 90,528 bytes with one 52,019-byte KTX2 image identical to other kit assets. Runtime sharing and gameplay performance are unmeasured. Stand-in colors use the existing map-free shader with no added draw calls or texture sampling. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Six isolated draws before and after; release grows from 36,412 to 90,528 bytes with one 52,019-byte KTX2 image identical to other kit assets. Runtime sharing and gameplay performance are unmeasured. Stand-in colors use the existing map-free shader with no added draw calls or texture sampling."
 }

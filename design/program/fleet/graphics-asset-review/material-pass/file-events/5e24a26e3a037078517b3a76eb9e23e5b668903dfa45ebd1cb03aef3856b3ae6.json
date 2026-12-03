@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/kit/assets/tiles/tile.mode.ghost.png",
+  "sha256": "5ed6989376279da3795dbf37e6ac49c53d746c4aa9fbca9559b2f253e3600c19",
+  "bytes": 143430,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/tiles-1.jpg",
+    "src/ui/screens/crucible.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 320,
+  "height": 320
+}

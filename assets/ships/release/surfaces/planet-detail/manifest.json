@@ -13,5 +13,23 @@
     "terrain.jpg": { "type": "terran", "chosen": "detail_terrain v2 of 3", "contrast": 0.5, "subject": "temperate world: mountain ranges, river valleys, forest texture, coastlines and lakes; contrast lowered because water against land fought the baked continents" },
     "cloud.jpg": { "type": "oceanic, gas_giant", "chosen": "detail_cloud v3 of 3", "contrast": 0.8, "subject": "gas-giant cloud tops: turbulent swirling bands, eddies, fine filaments" }
   },
-  "prompt": "A flat-lit, shadowless, perfectly top-down orthographic square swatch, 1024 by 1024, seamlessly tileable, seen from directly above like an aerial survey photograph lit from straight overhead with no cast shadows, no horizon, no text, no objects. A surface of <per-tile subject above>."
+  "prompt": "A flat-lit, shadowless, perfectly top-down orthographic square swatch, 1024 by 1024, seamlessly tileable, seen from directly above like an aerial survey photograph lit from straight overhead with no cast shadows, no horizon, no text, no objects. A surface of <per-tile subject above>.",
+  "swarmArenaSurfaces": {
+    "recipe": "tools/art/bake-space-arena-planets.py",
+    "projection": "512 × 256 equirectangular sRGB with wrap in longitude and a lossless WebP encode",
+    "files": {
+      "arena-ice.webp": {
+        "use": "Cryo Graveyard background planet",
+        "sourceTiles": ["ice.jpg"],
+        "sha256": "ecd82405b529629df558ad6c19571f3f92b0783dcceadf8b8234e7b716740835",
+        "bytes": 180110
+      },
+      "arena-scorched.webp": {
+        "use": "Lagrange Rift reentry shelf",
+        "sourceTiles": ["rock.jpg", "lava.jpg"],
+        "sha256": "998b7db2956300e4ee8bdfc4e811020e430d779f22b10e7ef119e30eadec4c3c",
+        "bytes": 161940
+      }
+    }
+  }
 }

@@ -429,6 +429,12 @@ const TRAIL_FRAG = /* glsl */`
   uniform float uSeamFoldCount;
   uniform float uSeamPhase;
 
+  // CX-086 trail length discipline: when > 0, fades recorded wake smoothly to zero beyond
+  // uMaxSpanWU from the newest recorded sample (sample 0, immutable on cutoff), capping the
+  // visible boost trail to <= 1.5x hull length so the ship stays the clearest thing on screen.
+  uniform float uMaxSpanWU;
+  uniform vec3  uHeadPos;
+
   varying float vAge;
   varying float vLife;
   varying float vSide;
@@ -465,7 +471,11 @@ const TRAIL_FRAG = /* glsl */`
     float filament = 0.72 + vStaticTexture * 0.48;
     float birthEnergy = 0.55 + vDrive * 0.45 + vBoost * 0.18 + vDash * 0.34;
     // Coverage reaches zero with the finite sheet cap; the history's age fade still owns its life.
-    float density = across * life * filament * birthEnergy * (1.0 + vCore * 0.6) * vRunout;
+    float spanFade = uMaxSpanWU > 0.0
+      ? (1.0 - smoothstep(uMaxSpanWU * 0.55, uMaxSpanWU, length(vWorldPos - uHeadPos)))
+      : 1.0;
+    if (spanFade <= 0.001) discard;
+    float density = across * life * filament * birthEnergy * (1.0 + vCore * 0.6) * vRunout * spanFade;
 
     float alpha = clamp(uOpacity * 2.0 * density * (0.6 + spec * 1.1), 0.0, 1.0);
     if (alpha < 0.0015) discard;
@@ -605,6 +615,8 @@ export function createContrailMaterial(T, opts = {}) {
       uSeamFoldCount: { value: HANDOFF_TERMS.foldCount },
       uSeamPhase: { value: 0 },
       uSeamColor: { value: new T.Color(midCol[0], midCol[1], midCol[2]) },
+      uMaxSpanWU: { value: opts.maxVisibleSpanWU > 0 ? opts.maxVisibleSpanWU : 0 },
+      uHeadPos: { value: new T.Vector3() },
     },
     vertexShader: TRAIL_VERT,
     fragmentShader: TRAIL_FRAG,
@@ -636,6 +648,7 @@ export class ContrailTrail {
     this.samples = opts.samples || SAMPLE_COUNT;
     this.across = opts.across || STRAND_ACROSS;
     this.trailSeconds = opts.trailSeconds || TRAIL_SECONDS;
+    this._maxSpanWU = opts.maxVisibleSpanWU > 0 ? opts.maxVisibleSpanWU : 0;
 
     this.geometry = buildTrailGeometry(T, this.strands, this.samples, this.across);
     this.material = createContrailMaterial(T, opts);
@@ -778,7 +791,11 @@ export class ContrailTrail {
     }
     this._gateX += ox;
     this._gateZ += oz;
-    if (this._live > 0) this._dirty = true;
+    if (this._live > 0) {
+      const h0 = this._slot(0) * 4;
+      this.material.uniforms.uHeadPos.value.set(this._path[h0], this._path[h0 + 1], this._path[h0 + 2]);
+      this._dirty = true;
+    }
   }
 
   /**
@@ -885,6 +902,18 @@ export class ContrailTrail {
     if (env && env.trailOpacity != null) u.uOpacity.value = env.trailOpacity;
 
     this._resolveSeam(env);
+
+    // CX-086 trail length cap: anchor the fade envelope to sample 0 (the newest recorded
+    // position — immutable on cutoff, never the moving cold ship).
+    const maxSpan = env && Number.isFinite(env.maxVisibleSpanWU) && env.maxVisibleSpanWU > 0
+      ? env.maxVisibleSpanWU
+      : (this._maxSpanWU > 0 ? this._maxSpanWU : 0);
+    this._maxSpanWU = maxSpan;
+    u.uMaxSpanWU.value = maxSpan;
+    if (this._live > 0) {
+      const h0 = this._slot(0) * 4;
+      u.uHeadPos.value.set(this._path[h0], this._path[h0 + 1], this._path[h0 + 2]);
+    }
 
     this.mesh.visible = this._live >= 2;
   }
@@ -1084,7 +1113,8 @@ export class ContrailTrail {
       liveSamples: this._live,
       trailSeconds: this.trailSeconds,
       spanWU: chord,
-      visibleSpanWU: pathLength,
+      visibleSpanWU: this._maxSpanWU > 0 ? Math.min(pathLength, this._maxSpanWU) : pathLength,
+      maxVisibleSpanWU: this._maxSpanWU || 0,
       retention: 'time-only',
       sampleCenters: 'immutable-world-space',
       temporalModulation: false,

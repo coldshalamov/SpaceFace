@@ -1,0 +1,15 @@
+{
+  "path": "assets/portraits/locals/merchant_05.jpg",
+  "sha256": "40ebaaed4a95c648571eaa33953e6954ca1247e90b40bda8d04a1c2b30b8e60d",
+  "bytes": 159001,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/local-portraits-2.jpg",
+    "src/data/localPortraits.js#pools"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current role-pool portrait at selection scale. Its framing keeps the subject readable alongside the other members of this roster.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 768,
+  "height": 768
+}

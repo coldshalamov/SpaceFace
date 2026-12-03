@@ -1,13 +1,30 @@
 {
   "packageKey": "drifter-production-v1",
-  "packageSha256": "c5104aa4f14200fb2094e4c8e8823809adac0d42ef283067c9cd57a3a9311da3",
-  "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Dark hull, orange trim and illuminated details read similarly across the LOD views.",
-  "changes": "None.",
+  "packageSha256": "c468533a42f61f74f5affd9a9607e5496f29298798064d0e49a95fde6406e4ef",
+  "status": "passed",
+  "reviewed": "The current package passes isolated chase/close views and ordinary Adventure Continue from a prepared owned-hull save. The owned Drifter mounted the current LOD0 bytes through the overhead view, the normal stern-camera switch and forward thrust. The offset claw, outrigger, twin engine pods and teal body read in flight. The opened isolated frames also retain the bronze seams, panel divisions and compact cue lights.",
+  "changes": "The published cook combines the crane and turret hull surfaces into one mesh and their mechanical surfaces into another. Each pair already used the same material and hull motion parent. The separate red crane light, motion-bank pin and secondary damage tags were preserved.",
   "evidence": [
     ".devshots/ship-material-review-fighters/drifter_production_v1_inspect.png",
-    ".devshots/ship-material-review-fighters/_sheet_inspect.png"
+    ".devshots/ship-material-review-fighters/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/drifter_production_v1_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/drifter_production_v1_close.png",
+    ".devshots/codex/CX-001/drifter-secondary-staged/registry-deltas.json",
+    ".devshots/codex/CX-001/drifter-published-package-check/drifter-production-v1/render-package.json",
+    ".devshots/graphics-review-dec03/drifter-current/capture-report.json",
+    ".devshots/graphics-review-dec03/drifter-current/frames/drifter-production-v1-chase-c468533a42f61f74.png",
+    ".devshots/graphics-review-dec03/drifter-current/frames/drifter-production-v1-close-c468533a42f61f74.png",
+    ".devshots/graphics-review-dec03/drifter-adventure/report.json",
+    ".devshots/graphics-review-dec03/drifter-adventure/overhead.png",
+    ".devshots/graphics-review-dec03/drifter-adventure/in-flight.png",
+    ".devshots/graphics-review-dec03/drifter-adventure/contact-report.json",
+    ".devshots/graphics-review-dec03/drifter-adventure/contact-stern.png",
+    ".devshots/graphics-review-dec03/works-route/flight-pointer-checkpoint.png",
+    "tools/blender/forge/ships/cook_drifter_secondary.mjs"
   ],
-  "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Owned flight coverage is complete. Two detached-looking cyan streaks appear near the player in live Drifter and Hitch flight. Their shared flight presentation source is unresolved.",
+  "performance": "The current isolated chase and close views record 16 draws each, down from 18. The render plan goes from 17 to 15 primitives excluding collision. GLB size drops by 5552 bytes. Triangle count, bounds, material count and all seven encoded image payloads match the preceding package. Gameplay frame time remains unmeasured.",
+  "december02PackageSha256": "755a201bbc9eecad68a761321554c436512782f534d9232d85d0f5ae1c990edf",
+  "december02Preview": "Teal panels, orange edges and the offset outrigger give the default runner its own silhouette.",
+  "previousVerifiedSha256": "c5104aa4f14200fb2094e4c8e8823809adac0d42ef283067c9cd57a3a9311da3"
 }

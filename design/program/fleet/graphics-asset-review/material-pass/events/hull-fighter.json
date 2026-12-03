@@ -1,18 +1,14 @@
 {
   "packageKey": "hull-fighter",
-  "packageSha256": "528a7103a3b24e2052c8f4300a4aa6ebb537ea98feeb7c4195572dfeb519513b",
+  "packageSha256": "af585c00748349c9552206e6f5f205c17e9c8b0a12ae1d9409e0c1d1ed7e9969",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Pointed nose and angular wings are visible; dark armor faces look smooth at this view scale. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis. Extracted the 1024px source base-color atlas and inspected its panel lines and fasteners. A matched isolated comparison doubled the hull base-color factor while retaining the existing map, but the visible improvement was negligible. Runtime material inspection confirms a 1024px color map on the hull. The largest triangles individually occupy small areas of the atlas. A threefold UV trial on the main mesh did not make panel details legible in the matched isolated view. Disabling the illustrated rim lighting in a temporary renderer diagnostic darkened the ship substantially without revealing a clear fix. Off-tool numeric inspection of the package and its PNG-texture source (assets/ships/parts/hulls/hull_fighter.glb) established three compounding causes without a browser or game launch: (1) the normal map is a flat placeholder in source and release alike - hull_fighter_normal_1k (684-byte PNG) and hull_fighter_neutral_normal (619-byte KTX2) are constant RGB(128,128,255), so panel lines and rivets exist only as paint and never respond to light; all three roles bind it. (2) All three role ORM textures have an unwritten occlusion bake: occlusion (R) mean 0.850 left half vs 0.032 right half on hull_orm, 0.998/0.001 mechanical, 0.990/0.001 accent. Rasterizing the main hull mesh UV coverage over hull_orm samples mean occlusion 0.312, with 64.1% of hull surface sampling occlusion < 0.1 - roughly two-thirds of the hull loses ambient/environment light, matching the dark smooth armor faces. (3) The right half is also rougher (hull G mean 0.539 left vs 0.868 right) while metalness is constant per role, compounding the flat dark slab. The atlas itself is not the limiter: base-color detail spans -99..+60 luminance vs an 8px-blur mean, and 3x KHR_texture_transform tiling gives roughly 300 texels/meter over the 10.45m hull, consistent with the rejected UV3 trial. Runtime note: because a (flat) normal map is present, authored-PBR coverage reports complete and the authoredMaterialProfiles restyle/rescue layers are skipped, so nothing compensates. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 528a7103a3b2.",
-  "changes": "None. The staged color adjustment was rejected. No asset, production file or shared manifest was edited in this pass; scratch work lives only under .devshots/zcode-fighter2/.",
+  "reviewed": "Matched package inspect and chase views. Rail and inset hardware have slightly clearer separation around the dark angular hull. The chase-size silhouette reads the same. At seed 710 a real Charon nursery salvage cutter selects this modular hull through the ordinary seeded structural pool. The named Wasp selects its separate complete production body.",
+  "changes": "Published an ambient occlusion repair for the three packed 1024px ORM maps. It fills unwritten right-half red texels with a softened transition to neutral occlusion. Authored roughness and metalness channels, transforms, UVs and geometry match the original. All three materials share the existing Forge panel normal installed by scripts/texture-hull-relief.mjs in d3da4017e9. The current source, release and rebuilt package bind that relief.",
   "ruleAnswers": [
-    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
-    "R3 no 4x4 or neutral placeholder bound in a live slot",
-    "R4 tinted albedo on Material_Mechanical 0.35/0.38/0.41, Material_Hull 0.42/0.40/0.38, Material_Accent 0.55/0.28/0.18",
-    "R9 colour maps sRGB, normal and ORM linear",
-    "R13 emissive materials bind no albedo or normal",
-    "R14/15 3 materials, 18 draws at the inspect framing",
-    "R22 5 uncompressed buffer views",
-    "R5/R6 map sizes in use: 1024x1024"
+    "Three materials share one Forge panel normal. Its released bytes match the prior package.",
+    "Five textures keep their dimensions, mip profiles and slot bindings.",
+    "The ORM re-encode has worst mean absolute green and blue errors of 2.993 and 1.773 on an eight-bit channel. PNG roughness and metalness are byte-exact.",
+    "All compiled geometry hashes match the prior package."
   ],
   "evidence": [
     ".devshots/hulls-material-review-a/hull_fighter_inspect.png",
@@ -32,8 +28,16 @@
     ".devshots/zcode-fighter2/_extract_pngs.mjs",
     ".devshots/zcode-fighter2/_analyze.mjs",
     ".devshots/zcode-fighter2/_ao_map_use.mjs",
-    ".devshots/material-pass-capture/frames/hull-fighter-inspect.png"
+    ".devshots/material-pass-capture/frames/hull-fighter-inspect.png",
+    ".devshots/graphics-review-dec02/fighter-ao/receipt.json",
+    ".devshots/graphics-review-dec02/fighter-ao/orm-fidelity.json",
+    ".devshots/graphics-review-dec02/fighter-ao/comparison-hull-fighter/report.json",
+    ".devshots/graphics-review-dec02/fighter-ao/comparison-hull-fighter/hull-fighter-after-inspect.png",
+    ".devshots/graphics-review-dec02/fighter-ao/comparison-hull-fighter/hull-fighter-after-chase.png",
+    ".devshots/graphics-review-dec02/crew-fit/fighter-route.json",
+    "test/sfq-b078-nursery-claim-crew.test.mjs"
   ],
-  "remaining": "Build the candidate under .devshots/zcode-fighter2/ (unverified, not started): (a) repair the occlusion channel by filling the zeroed right half of each role ORM with trim-derived tileable AO matching the left half's character, keeping the 1024x1024 dimension and the authored 1x occlusion transform; (b) author a real 256x256 tangent-space normal map derived from the base-color atlas luminance (seams as grooves, fasteners as bumps), replacing the flat placeholder at the same dimension so it tiles 3x with color via the existing transform; (c) rebuild the candidate GLB from the PNG-texture source using the same release ktx2+meshopt profiles as scripts/build-hull-release-assets.mjs, writing only into .devshots/zcode-fighter2/, preserving geometry, material slots and texture dimensions; (d) validate offline with a software rasterizer before/after under the inspect lighting rig plus structural parity checks (meshes, slots, dims), since a browser/game launch was blocked by memory pressure. Then inspect the assembled hull on the ordinary player route in the live renderer.",
-  "performance": "All tested isolated views used nine draws; both UV and lighting diagnostics were rejected, with no shipping changes or gameplay frame-time claim. This pass added only offline Node analysis (no renderer, no browser); the candidate changes texture bytes only, so no frame-time claim is made. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Ordinary Charon selection is verified in the prepared nursery fixture. A rendered nursery encounter and quiet-host frame timing remain open. Earlier tint and UV trials were rejected.",
+  "performance": "Matched inspect and chase views both report 9 draws before and after. The package shrinks from 2,896,048 to 1,486,612 bytes across the same five sampled texture extents.",
+  "previousVerifiedSha256": "528a7103a3b24e2052c8f4300a4aa6ebb537ea98feeb7c4195572dfeb519513b"
 }

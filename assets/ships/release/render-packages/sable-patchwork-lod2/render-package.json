@@ -309,7 +309,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "c3c5b2985cd542fc691ca1f32c7cef97111d7981d0b94e7f06987338dd9b981c",
+  "contentHash": "42975d332096a5174ffc80ec30867b2e236442801ef5e05824c09b65daa247cb",
   "dynamicGroups": [
     {
       "id": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-arm-base-hull.dynamic",
@@ -492,26 +492,26 @@
       "bounds": {
         "max": [
           -12.317260263778687,
-          1.141798367343358,
+          1.1417984269480028,
           10.369397163391113
         ],
         "min": [
           -17.071124555252077,
-          -1.2174143694261828,
+          -1.217414309821538,
           -10.366741180419922
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9da55a169cbbc765facae5ea2121d40957379c622f97771280ab6cbffc82156d",
+      "geometryHash": "6ab1f64ab89e3e0b64f64a49e83258cb9ff2eebf6520d61c340db78323b4ed74",
       "id": "sf.render.sable-patchwork-lod2.node.lod2-hook-drive-core.primitive.0",
-      "indexCount": 615,
+      "indexCount": 621,
       "indexed": true,
       "materialHash": "04beecd1db46011a029a9e46ffe39fcb155d3dcaeb4592821f514c4b90b34e4f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_HOOK_DRIVE_CORE",
       "nodeId": "sf.render.sable-patchwork-lod2.node.lod2-hook-drive-core",
       "primitiveIndex": 0,
-      "vertexCount": 235
+      "vertexCount": 237
     },
     {
       "bounds": {
@@ -567,26 +567,26 @@
       "bounds": {
         "max": [
           16.697996139526367,
-          5.627711674166391,
+          5.626869192246598,
           12.049210444118671
         ],
         "min": [
           -16.797929763793945,
-          -1.0945762600428557,
+          -1.144486537102861,
           -12.049210444118671
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0e5bc6ef38e42aecea5cb0dfa98503f3eb5e80b0b94bf793a0770253539ffcb9",
+      "geometryHash": "d9139c100c622596af459ef1e814b87a3da86b0fe2a200af11004e064c5abe1b",
       "id": "sf.render.sable-patchwork-lod2.node.lod2-hull.primitive.0",
-      "indexCount": 5076,
+      "indexCount": 5124,
       "indexed": true,
-      "materialHash": "5bf4926943148dd7c02ff9e80dd96a42bd8b46d1d03bbd2953baada9a2e91f90",
+      "materialHash": "82fcdaebc336697e4c96601914729841f04128da27b8ccd3b0e32bbd79e34a7c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.sable-patchwork-lod2.node.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1664
+      "vertexCount": 1707
     },
     {
       "bounds": {
@@ -627,16 +627,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "efab8c139163da219f73a1463fb6e68c10209f6b518d4a3384642ece946b7f9e",
+      "geometryHash": "0da56f82a4a66950b226ade2f12f985cd558ff27d9298e2d4c9a67330a720545",
       "id": "sf.render.sable-patchwork-lod2.node.lod2-mechanicaldark.primitive.0",
-      "indexCount": 4413,
+      "indexCount": 4359,
       "indexed": true,
       "materialHash": "b5d6fd5712a92139d6142264ea58ff574790f2cfaf6adf650ccc621b045f516a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.sable-patchwork-lod2.node.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 1764
+      "vertexCount": 1752
     },
     {
       "bounds": {
@@ -652,11 +652,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a0a47a2bbfa36054820ec9d9404c7569ccb628f42a8e393226041dd9903622e6",
+      "geometryHash": "110427d409422aa06c22b8d37561536c9b2258e977841e83f07815e1d1c8b617",
       "id": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-arm-base-hull.primitive.0",
       "indexCount": 462,
       "indexed": true,
-      "materialHash": "5bf4926943148dd7c02ff9e80dd96a42bd8b46d1d03bbd2953baada9a2e91f90",
+      "materialHash": "82fcdaebc336697e4c96601914729841f04128da27b8ccd3b0e32bbd79e34a7c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_SABLE_ARM_BASE_Hull",
       "nodeId": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-arm-base-hull",
@@ -702,11 +702,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "40a84c065bf640537516d74e8a6f8b131f6a41a75891a31f0e46157d0146762b",
+      "geometryHash": "52d92c1e1785bd5479d4aee6bd41c587d0460bcc8155131fb5fa47750cf2979b",
       "id": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-arm-elbow-hull.primitive.0",
       "indexCount": 624,
       "indexed": true,
-      "materialHash": "5bf4926943148dd7c02ff9e80dd96a42bd8b46d1d03bbd2953baada9a2e91f90",
+      "materialHash": "82fcdaebc336697e4c96601914729841f04128da27b8ccd3b0e32bbd79e34a7c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_SABLE_ARM_ELBOW_Hull",
       "nodeId": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-arm-elbow-hull",
@@ -727,11 +727,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fd57c79b3c51ae2c69bee7b3cbe3d5d31265976e375aa904c5c85c3271e99e6a",
+      "geometryHash": "e42ff2e5d6c6617541658235e1a93859709eba87d3fe383bb2ee9b952858225d",
       "id": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-clamp-port-hull.primitive.0",
       "indexCount": 198,
       "indexed": true,
-      "materialHash": "5bf4926943148dd7c02ff9e80dd96a42bd8b46d1d03bbd2953baada9a2e91f90",
+      "materialHash": "82fcdaebc336697e4c96601914729841f04128da27b8ccd3b0e32bbd79e34a7c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_SABLE_CLAMP_PORT_Hull",
       "nodeId": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-clamp-port-hull",
@@ -752,11 +752,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c6008b87177f9961f8cc88b7657a10fa6f61327594f55222642be40d0e573e4f",
+      "geometryHash": "f6bcfc8417b258ba8bd3b2a3ec1400b989530f425b3fd5d61c40c492bd9db2ff",
       "id": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-clamp-starboard-hull.primitive.0",
       "indexCount": 198,
       "indexed": true,
-      "materialHash": "5bf4926943148dd7c02ff9e80dd96a42bd8b46d1d03bbd2953baada9a2e91f90",
+      "materialHash": "82fcdaebc336697e4c96601914729841f04128da27b8ccd3b0e32bbd79e34a7c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_SABLE_CLAMP_STARBOARD_Hull",
       "nodeId": "sf.render.sable-patchwork-lod2.node.lod2-motion-sable-clamp-starboard-hull",
@@ -790,8 +790,15 @@
       "textures": []
     },
     {
-      "hash": "5bf4926943148dd7c02ff9e80dd96a42bd8b46d1d03bbd2953baada9a2e91f90",
-      "id": "material:5bf4926943148dd7c02ff9e8",
+      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+      "id": "material:6a5417b004bdbc8e05e1f1ee",
+      "name": "Material_Emissive_NavRed",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "82fcdaebc336697e4c96601914729841f04128da27b8ccd3b0e32bbd79e34a7c",
+      "id": "material:82fcdaebc336697e4c966019",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -820,13 +827,6 @@
           "uri": null
         }
       ]
-    },
-    {
-      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
-      "id": "material:6a5417b004bdbc8e05e1f1ee",
-      "name": "Material_Emissive_NavRed",
-      "pipelineKey": "opaque:front",
-      "textures": []
     },
     {
       "hash": "b5d6fd5712a92139d6142264ea58ff574790f2cfaf6adf650ccc621b045f516a",
@@ -1179,7 +1179,7 @@
         10.368069171905518,
         0,
         -14.69419240951538,
-        -0.037808001041412354,
+        -0.03780794143676758,
         0.0013279914855957031,
         1
       ],
@@ -1207,7 +1207,7 @@
         10.368069171905518,
         0,
         -14.69419240951538,
-        -0.037808001041412354,
+        -0.03780794143676758,
         0.0013279914855957031,
         1
       ]
@@ -1326,7 +1326,7 @@
         16.747962951660156,
         0,
         -0.04996681213378906,
-        2.2665677070617676,
+        2.241191327571869,
         0,
         1
       ],
@@ -1354,7 +1354,7 @@
         16.747962951660156,
         0,
         -0.04996681213378906,
-        2.2665677070617676,
+        2.241191327571869,
         0,
         1
       ]
@@ -2261,19 +2261,19 @@
       "sha256": "c031797533dbaa87c38c8549417635f42cf2af8cd2980690a949215be35c84f2"
     },
     "sourceGlb": {
-      "bytes": 438172,
-      "sha256": "5d6144c985e19364056fae57d7139374da0a11d77060d474bc8ff1f92218b8a1",
+      "bytes": 438788,
+      "sha256": "c879477ce15f2c8234c4fa7663f0a45a700fc3d3faeee723d818154364d4b6cf",
       "uri": "sable_patchwork_lod2.glb"
     },
     "sourceManifest": {
-      "bytes": 353862,
-      "sha256": "b9761d3753098ad52698232d6ca6b712823558ba6d886967ace3355244fe977f",
-      "uri": "pilots.json"
+      "bytes": 21362,
+      "sha256": "505a1328cfa4078c4a055b9501ec2def1a9fac3088afc42805488e3cea871de0",
+      "uri": "assets/ships/render-packages/inputs/sable-patchwork-lod2.json"
     }
   },
   "render": {
-    "bytes": 443148,
-    "sha256": "8c4e4ebfc1ef1f849f61d643368f7e5e2ecc0a997ff74781c1ffd9ed2724606b",
+    "bytes": 443776,
+    "sha256": "25ce993ffdc13e9aad6ba1e3995d4d4ffbf9dd09c8b8e15f94609008f7091d6b",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3109,7 +3109,7 @@
     "motionBank": {
       "bytes": 3666,
       "rigId": "sable_patchwork_service_arm",
-      "sha256": "ab2c5f28e7f9508f5e4dc2425e3508c90636cbef42742b7a490e7e48fc56afde",
+      "sha256": "184a8947fd3e6a3ecaa104cffa2e82176b41590ecfa8945db20bac05c17c491b",
       "uri": "assets/ships/motions/sable-patchwork.motion.json"
     },
     "nodeCount": 32,
@@ -3275,7 +3275,7 @@
           16.747962951660156,
           0,
           -0.04996681213378906,
-          2.2665677070617676,
+          2.241191327571869,
           0,
           1
         ],
@@ -3329,7 +3329,7 @@
           10.368069171905518,
           0,
           -14.69419240951538,
-          -0.037808001041412354,
+          -0.03780794143676758,
           0.0013279914855957031,
           1
         ],
@@ -3352,7 +3352,7 @@
             10.368069171905518,
             0,
             -14.69419240951538,
-            -0.037808001041412354,
+            -0.03780794143676758,
             0.0013279914855957031,
             1
           ],
@@ -3474,7 +3474,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/sable_patchwork_lod2.glb"
   },
-  "runtimeHash": "25cb5a9b1bcc74b19fb22b7299c2f4899553c6a8aecf8043fbbd093c0e61e553",
+  "runtimeHash": "1441bb96f34f30f1b99b44e12c998a5d47391fe26140624b6d48095fbf9ae1f3",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

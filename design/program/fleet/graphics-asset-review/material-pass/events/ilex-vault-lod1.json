@@ -1,12 +1,15 @@
 {
   "packageKey": "ilex-vault-lod1",
-  "packageSha256": "96d672b1629a4d9ea58e7b7ce40eabf03b55e0b8359ae6672fdbea9aa6bbafea",
+  "packageSha256": "a8fa44b14df538a6462cbda82a87109ccf23f4e5f2487f3c07e3526b85e858a2",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Green segmented pod and lit top frame remain recognizable; inspect dark end facets during transition. Packaged geometry has 3192 vertex references and 2614 indexed triangles; preview observed 6 draws.",
-  "changes": "None.",
+  "reviewed": "Isolated packaged LOD1 inspect view: Green segmented pod and lit top frame remain recognizable; inspect dark end facets during transition. Packaged geometry has 3192 vertex references and 2614 indexed triangles; preview observed 6 draws. Opened matched current package views with unrelated scene effects hidden. The canopy and gold seams remain legible. An isolated black wedge is visible on the near collar in both frames.",
+  "changes": "References the six existing content-addressed panel and machinery textures. Each resource is byte-identical to its original embedded image, with the material, texture, and sampler assignments preserved.",
   "evidence": [
-    ".devshots/lod-material-review-b/ilex_vault_lod1_inspect.png"
+    ".devshots/lod-material-review-b/ilex_vault_lod1_inspect.png",
+    ".devshots/graphics-review-dec03/pod-family/ilex-vault-paired.png",
+    ".devshots/graphics-review-dec03/pod-family/shared-capture.json"
   ],
-  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The loose vault requests its base package on the ordinary route. Repair the fragmented collar before using this tier in a player-facing route.",
+  "performance": "The exact native bake reduces the GLB from 356248 to 63100 bytes and keeps 6 preview draws, the same geometry and the same six compressed maps. The browser resolved all six exact shared resources. Cold-load and flight timing remain unmeasured.",
+  "previousVerifiedSha256": "96d672b1629a4d9ea58e7b7ce40eabf03b55e0b8359ae6672fdbea9aa6bbafea"
 }

@@ -1,13 +1,16 @@
 {
   "path": "assets/ui/renders/hulls/ship_drifter.holo.webp",
-  "sha256": "3834b25f2f1675361ed0e3130723446b673ae6b57b3baf05d4e5ce907da8cd93",
-  "status": "needs follow-up",
-  "reviewed": "Inspected the monochrome top-down ship render on the labeled hull poster contact sheet. The image has a recognizable ship silhouette and surface or line detail appropriate to its variant. The sheet does not establish appearance at its actual UI size or correspondence with the current live ship model.",
-  "changes": "None.",
-  "remaining": "Inspect the relevant in-game UI presentation and compare the poster against the current model; confirm legibility at the actual display size.",
+  "sha256": "41f7b9b7bc7b0c403b28e48791586870ea59fdf845bbb77d6a233219d5942bc3",
+  "bytes": 27562,
   "evidence": [
-    ".devshots/hull-poster-review/sheet.png",
-    "src/ui/hullPosters.js",
-    "src/ui/ship/hullPoster.js"
-  ]
+    ".devshots/graphics-review-dec02/ui-art-remainder/current-poster-revisions.png",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/ui-art-remainder.json",
+    "src/ui/hullPosters.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "The current holo render has an intact transparent edge and a readable hull silhouette. The shared poster registry binds the image by hull and view.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 512,
+  "height": 512
 }

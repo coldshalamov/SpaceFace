@@ -1,9 +1,9 @@
 {
   "packageKey": "welding-drone",
-  "packageSha256": "ebf4cebfd5865f200bcecdd95ddfeb5f82d7120e65a955b617ca2664fa6c045a",
-  "status": "needs follow-up",
-  "reviewed": "Baseline, staged and final packed isolated views; current package structure checked. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (7 draws) through the packaged-file look harness, package sha256 ebf4cebfd586.",
-  "changes": "Added shared painted-panel detail to the body; retained glass, lights and arms.",
+  "packageSha256": "d1a8d2058bd03ea92290979c4c5d8ad20fea4e6ca7453e5afaea482233a1442c",
+  "status": "passed",
+  "reviewed": "Baseline, staged and final packed isolated views; current package structure checked. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (7 draws) through the packaged-file look harness, package sha256 ebf4cebfd586. Opened matched current and chamfered package views at close inspection and chase scale. The bevels catch the work light on the blue painted casing and the eye sits in a steel surround. The arms, torch and amber beacon still identify the welder. The unscaled drone is only a few pixels wide in the chase fixture.",
+  "changes": "Added shared painted-panel detail to the body; retained glass, lights and arms. The everyday-kit builder gives the body single-segment casing chamfers, adds an eye surround and reuses the tail beacon material on simpler geometry.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
     "R3 no 4x4 or neutral placeholder bound in a live slot",
@@ -19,9 +19,18 @@
     ".devshots/cargo-service-review-retry/place_welding_drone_inspect.png",
     ".devshots/tanker-drone-packed-preview/place_welding_drone_inspect.png",
     "test/tanker-drone-surface.test.mjs",
-    ".devshots/material-pass-capture/frames/welding-drone-inspect.png"
+    ".devshots/material-pass-capture/frames/welding-drone-inspect.png",
+    ".devshots/graphics-review-dec03/rig-kit-review/welding-drone-close-stock.png",
+    ".devshots/graphics-review-dec03/rig-kit-review/welding-drone-close-candidate.png",
+    ".devshots/graphics-review-dec03/rig-kit-review/welding-drone-chase-stock.png",
+    ".devshots/graphics-review-dec03/rig-kit-review/welding-drone-chase-candidate.png",
+    ".devshots/graphics-review-dec03/rig-kit-review/welding-drone-pair.json",
+    ".devshots/graphics-review-dec03/rig-workshop-route/authored-report.json",
+    ".devshots/graphics-review-dec03/rig-workshop-route/assembled-rigs.png",
+    ".devshots/graphics-review-dec03/rig-workshop-route/whole-yard.png"
   ],
-  "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
-  "previousVerifiedSha256": "03d5714c37dc4c4d5dc6e4c3df0594ae0e49f6b7d9aa157378afa975a6b11655",
-  "performance": "6 packed primitives before and after; reuses an existing shared compressed image. Gameplay frame-time effect is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "ordinaryRoute": "Both installed Yard Mule movers use the current welding-drone package in normal Adventure flight. Continue restored the approach, the player marked Ratchet and flew there under normal controls, and the bench's Yard Mule choice exposed the assembled kit. Both blue outboard housings read at standard overhead distance. The exact network payload and matching on-screen package content hashes are in the authored report.",
+  "remaining": "The Rig Workshop fit has direct flight coverage. Service-yard placement and mover thrust under load were outside this capture.",
+  "previousVerifiedSha256": "ebf4cebfd5865f200bcecdd95ddfeb5f82d7120e65a955b617ca2664fa6c045a",
+  "performance": "6 packed primitives before and after; reuses an existing shared compressed image. Gameplay frame-time effect is unmeasured. The current matched comparison held at seven draws and two byte-identical texture payloads. Packaged model triangles fell from 352 to 332. The runtime GLB grew by 40 bytes."
 }

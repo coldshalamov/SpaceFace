@@ -1,12 +1,16 @@
 {
   "packageKey": "ranger-archive-censor",
-  "packageSha256": "7f332a1d21371b72af9f4276ce07ac1291da6e855b8b0324f700330fb5625fde",
+  "packageSha256": "c68df7b59a5d49534a260552cd2c851a921c0b9f72b142181d77f13ea8173211",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Dark pointed hull and violet lights provide a clear silhouette; fine panel detail is hard to judge.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-c/ranger_archive_censor_inspect.png"
+    ".devshots/wholeships-material-review-c/ranger_archive_censor_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/ranger_archive_censor_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/ranger_archive_censor_close.png"
   ],
   "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Violet antenna lights and darker armor give the Censor a clear faction cue. The dish and outriggers keep the research silhouette.",
+  "previousVerifiedSha256": "7f332a1d21371b72af9f4276ce07ac1291da6e855b8b0324f700330fb5625fde"
 }

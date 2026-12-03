@@ -23,7 +23,7 @@ import {
   dropPackageDetachManifest,
   packageDetachDiagnostics,
 } from './packageCpuDetach.js';
-import { dedupeGltfTextureSources } from './imageSourceDedupe.js';
+import { dedupeGltfTextureSources, rememberVerifiedImageSourceKey } from './imageSourceDedupe.js';
 import { dedupWarn } from '../core/warnDedup.js';
 
 const ABSOLUTE_URL_RE = /^[a-z][a-z\d+.-]*:/i;
@@ -409,11 +409,12 @@ export function createRenderPackageLoader(options = {}) {
             error: outcome === 'ok' ? null : String(decodedOrError && decodedOrError.message || decodedOrError).slice(0, 160),
           });
         };
-        return decodeGlb(renderUrl, metadata, () => {
+        const decoding = decodeGlb(renderUrl, metadata, () => {
           decodeAdmission?.touch();
           const reportProgress = reportDecodeProgress;
           if (reportProgress) reportProgress();
-        }).then((decoded) => {
+        });
+        return Promise.resolve(decoding).then((decoded) => {
           finishDecodeNote('ok', decoded);
           return decoded;
         }, (error) => {
@@ -1497,6 +1498,7 @@ export async function fetchVerifiedRenderResources(fetchImpl, renderUrl, metadat
     if (digest !== resource.sha256) {
       throw new Error(`Render package resource SHA-256 mismatch for ${metadata.assetId} ${resource.uri}.`);
     }
+    rememberVerifiedImageSourceKey(bytes, digest, resource.mimeType);
     verified.set(resource.uri, bytes);
   }
   return verified;

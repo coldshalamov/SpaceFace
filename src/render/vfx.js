@@ -278,6 +278,16 @@ import {
   collectThrusterTextureIds,
   listThrusterRecipePacks,
 } from './thruster/recipes/registry.js';
+import {
+  allocateThrusters,
+  buildCommandedWrench,
+  createAllocationOutput,
+  detectExternalPull,
+  resolveHullThrusterLayout,
+  THRUSTER_DEADBAND,
+  THRUSTER_ROLES,
+} from './thruster/thrusterAllocator.js';
+import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
 import { PersistentCombatBeamPool, beamViewDistance, createPersistentBeamPrecompileMeshes } from './combat/persistentBeams.js';
 import { isComposedMiningCue, isComposedTravelCue } from './vfx/worldCueRecipes.js';
 import { FLIPBOOK_SHEETS, flipbookSheetPath, isCachedFlipbookTexture } from './combat/flipbookSprites.js';
@@ -1561,6 +1571,13 @@ export const vfx = {
     this._factionRgbScratch = { r: 0.533, g: 0.667, b: 1.0 };
     this._rcsPoseScratch = { x: 0, z: 0, rot: 0, radius: 6 };
     this._actuatorScratch = { reverse: 0, lateral: 0, yaw: 0, main: 0 };
+    this._thrusterPullScratch = { active: false, pullX: 0, pullZ: 0, strength: 0, source: 'none' };
+    this._thrusterWrenchScratch = {
+      fx: 0, fz: 0, tau: 0, boosting: false, boostFraction: 0,
+      fightingPull: false, pullSource: 'none', pullEffort: 0, hasForce: false,
+    };
+    this._thrusterAllocScratch = createAllocationOutput(8);
+    this._enemyRcsCooldowns = new Map();
     this._rcsDefaultScale = resolveActuatorScale(null);
     this._rcsScaleCache = new Map();
     for (const driveId of Object.keys(PROPULSION_PROFILES)) {
@@ -4206,6 +4223,10 @@ export const vfx = {
         childCount,
         port: root.getObjectByName('SOCKET_RCS_Port') || null,
         starboard: root.getObjectByName('SOCKET_RCS_Starboard') || null,
+        bowPort: root.getObjectByName('SOCKET_RCS_Bow_Port') || null,
+        bowStarboard: root.getObjectByName('SOCKET_RCS_Bow_Starboard') || null,
+        sternPort: root.getObjectByName('SOCKET_RCS_Stern_Port') || null,
+        sternStarboard: root.getObjectByName('SOCKET_RCS_Stern_Starboard') || null,
         retroPort: root.getObjectByName('SOCKET_Retro_Port') || root.getObjectByName('SOCKET_Retro_Left') || null,
         retroStarboard: root.getObjectByName('SOCKET_Retro_Starboard') || root.getObjectByName('SOCKET_Retro_Right') || null,
       };
@@ -11594,7 +11615,7 @@ export const vfx = {
 
   _ensureOverflowJets() {
     if (this._overflowJets || !this._scene) return this._overflowJets || null;
-    const pool = new OverflowRibbonJets(THREE);
+    const pool = new OverflowRibbonJets(THREE, { driveCapacity: 24 });
     pool.attach(this._scene);
     this._overflowJets = pool;
     return pool;
@@ -11680,25 +11701,49 @@ export const vfx = {
     return slot;
   },
 
-  _admitOverflowReverseJet(e, role, strength) {
+  _admitOverflowReverseJet(e, role, strength, firing = null) {
     const pool = this._overflowJets;
     if (!pool || !e) return null;
     if (!npcPropulsionVisible(this.state, e, this._scene)) return null;
     const roleId = role === 'reverse-left' ? OVERFLOW_ROLE_REVERSE_LEFT : OVERFLOW_ROLE_REVERSE_RIGHT;
     const slot = pool.claim(e.id, roleId, this._overflowDist2(e));
     if (!slot) return null;
-    const anchorAlpha = this._renderInterpolationAlpha();
-    const rot = presentedAnchorRot(e, anchorAlpha);
-    const cf = Math.cos(rot);
-    const sf = Math.sin(rot);
-    const rx = -sf;
-    const rz = cf;
-    const side = role === 'reverse-left' ? -1 : 1;
-    const radius = e.radius || 6;
-    const anchor = presentedAnchorXZ(e, anchorAlpha, this._presentedAnchorXZScratch());
-    const ox = anchor.x + cf * radius * 0.72 + rx * side * radius * 0.34;
-    const oz = anchor.z + sf * radius * 0.72 + rz * side * radius * 0.34;
-    this._placeOverflowJet(slot, ox, oz, cf + rx * side, sf + rz * side);
+    const authoredSockets = this._rcsSocketObjects(e);
+    const authoredSocket = role === 'reverse-left'
+      ? (authoredSockets && authoredSockets.retroPort)
+      : (authoredSockets && authoredSockets.retroStarboard);
+    let placed = false;
+    if (authoredSocket && this._retroSockets && this._retroSockets[0]) {
+      const sock = this._retroSockets[0];
+      if (this._writeRetroSocketPose(authoredSocket, sock, e && e.view)) {
+        slot.nozzle.x = sock.x;
+        slot.nozzle.y = sock.y;
+        slot.nozzle.z = sock.z;
+        const elen = Math.hypot(sock.ax, sock.ay, sock.az) || 1;
+        slot.nozzle.aftX = -sock.ax / elen;
+        slot.nozzle.aftY = -sock.ay / elen;
+        slot.nozzle.aftZ = -sock.az / elen;
+        placed = true;
+      }
+    }
+    if (!placed && firing && Number.isFinite(firing.x) && Number.isFinite(firing.z)) {
+      this._placeOverflowJet(slot, firing.x, firing.z, firing.dirX, firing.dirZ);
+      placed = true;
+    }
+    if (!placed) {
+      const anchorAlpha = this._renderInterpolationAlpha();
+      const rot = presentedAnchorRot(e, anchorAlpha);
+      const cf = Math.cos(rot);
+      const sf = Math.sin(rot);
+      const rx = -sf;
+      const rz = cf;
+      const side = role === 'reverse-left' ? -1 : 1;
+      const radius = e.radius || 6;
+      const anchor = presentedAnchorXZ(e, anchorAlpha, this._presentedAnchorXZScratch());
+      const ox = anchor.x + cf * radius * 0.62 + rx * side * radius * 0.26;
+      const oz = anchor.z + sf * radius * 0.62 + rz * side * radius * 0.26;
+      this._placeOverflowJet(slot, ox, oz, cf * 0.94 + rx * side * 0.34, sf * 0.94 + rz * side * 0.34);
+    }
     const lit = Math.max(0.35, Math.min(1.1, strength));
     slot.shape.drive = lit;
     slot.shape.boost = Math.min(1, strength);
@@ -14359,6 +14404,8 @@ export const vfx = {
     const drive = Math.max(0, Math.min(1.4, src.drive || 0));
     const norm = Math.max(0, Math.min(1, (drive - 0.06) / 0.94));
     const boost = Math.max(0, Math.min(1, src.boost || 0));
+    // CX-086: no thruster light without force.
+    if (drive <= 0.02 && boost <= 0.02) return release();
     // Reduced-flash convention shared with the family presentation path (eventLightScale 0.25).
     const flashGate = (this._productionThrusterA11y && this._productionThrusterA11y.reducedFlash)
       ? 0.25 : 1;
@@ -14371,6 +14418,25 @@ export const vfx = {
     const rgb = this._plumeCoreRgbScratch
       || (this._plumeCoreRgbScratch = { r: 0.38, g: 0.78, b: 1 });
     enginePlumeCoreRgbInto(getEngineProfileBase(this._engineProfileIdFor(player)), rgb);
+    // CX-050 / CX-086: when flying low over a deck (e.g. Swarm Foundry floor at y = -24), extend
+    // the heat-coloured plume light range so it visibly lands on and lights the deck below.
+    let range = 10.5 * (0.5 + 0.5 * norm);
+    const floorLaw = arenaFloorLawFor(this.state && this.state.run && this.state.run.arenaId);
+    const floorY = floorLaw && Number.isFinite(floorLaw.floorTopY) ? floorLaw.floorTopY : null;
+    if (floorY !== null) {
+      const clearance = (src.y + 1.0) - floorY;
+      if (clearance > 0 && clearance <= 48) {
+        const deckReach = clearance + 18 * (0.55 + 0.45 * norm + 0.2 * boost);
+        if (deckReach > range) range = deckReach;
+        // Shift slightly toward white-hot core when boosting over deck
+        if (boost > 0.05) {
+          const hot = boost * 0.32;
+          rgb.r = rgb.r + (1 - rgb.r) * hot;
+          rgb.g = rgb.g + (0.98 - rgb.g) * hot;
+          rgb.b = rgb.b + (0.95 - rgb.b) * hot;
+        }
+      }
+    }
     return this._upsertPlayerPlumeEventLight({
       // `_upsertPlayerPlumeEventLight` rejects any source without `alive`; this object never carried it,
       // so the plasma stream's hull light was released every frame (the three event-light tests were
@@ -14383,7 +14449,7 @@ export const vfx = {
       g: rgb.g,
       b: rgb.b,
       intensity,
-      range: 10.5 * (0.5 + 0.5 * norm),
+      range,
     });
   },
 
@@ -14474,90 +14540,202 @@ export const vfx = {
     return count;
   },
 
+  /**
+   * CX-086: Least-squares commanded-force thruster allocation for any ship (player or enemy).
+   * Presentation-only, allocation-free (writes into `out`).
+   */
+  _allocateShipThrusters(e, actuatorsOverride = null, out = this._thrusterAllocScratch) {
+    if (!e || !e.pos) return null;
+    const pose = this._rcsPoseScratch;
+    pose.x = Number.isFinite(e.pos.x) ? e.pos.x : 0;
+    pose.z = Number.isFinite(e.pos.z) ? e.pos.z : 0;
+    pose.rot = Number.isFinite(e.rot) ? e.rot : 0;
+    pose.radius = Number.isFinite(e.radius) && e.radius > 0 ? e.radius : 6;
+    const actuators = actuatorsOverride !== null ? actuatorsOverride : this._actuatorsFor(e);
+    const scale = this._rcsScaleFor(e._flightFrame);
+    const pull = detectExternalPull(
+      this.state,
+      e,
+      this._powerFx && this._powerFx.activeStakes,
+      this._thrusterPullScratch,
+    );
+    const wrench = buildCommandedWrench(
+      actuators,
+      scale,
+      {
+        boosting: !!(e.flags && e.flags.boosting),
+        rot: pose.rot,
+        externalPull: pull,
+      },
+      this._thrusterWrenchScratch,
+    );
+    const layout = resolveHullThrusterLayout(e);
+    return allocateThrusters(layout, wrench, pose, out);
+  },
+
+  _cornerRcsSocket(authoredSockets, role) {
+    if (!authoredSockets) return null;
+    if (role === THRUSTER_ROLES.RCS_BOW_PORT) return authoredSockets.bowPort || null;
+    if (role === THRUSTER_ROLES.RCS_BOW_STARBOARD) return authoredSockets.bowStarboard || null;
+    if (role === THRUSTER_ROLES.RCS_STERN_PORT) return authoredSockets.sternPort || null;
+    if (role === THRUSTER_ROLES.RCS_STERN_STARBOARD) return authoredSockets.sternStarboard || null;
+    return null;
+  },
+
   _updateProductionRcs(player, dt, a11y) {
+    const energy = this._energy;
+    if (!energy) return;
+    let playerRcsSystem = null;
     if (isCeresWorkfleetPropulsion(player)) {
       this._energy?.retroVolume?.reset();
       this._energy?.rcsSystem?.reset();
-      return;
-    }
-    const energy = this._energy;
-    if (!energy) return;
-    const actuators = this._actuatorsFor(player);
-    // Retro is a sustained bow jet and does not need the impulse RCS system. Lighting it only
-    // after playerRcsSystem() resolved is how reverse demand could sit at 55 while the jets stayed dark.
-    this._updateRetroVolume(player, actuators, dt, a11y);
-    // Player RCS rides the active family system (signed telemetry is player-only).
-    const rcsSystem = (energy.fleet && energy.fleet.playerRcsSystem()) || energy.rcsSystem;
-    if (!rcsSystem) return;
-    energy.rcsSystem = rcsSystem;
-    energy.rcsCooldown = Math.max(0, energy.rcsCooldown - dt);
-    // player can be absent between death and respawn while the family system still reports
-    // actuators for it (_actuatorsFor treats a null entity as the player) — no pose, no firing.
-    if (actuators && player && energy.rcsCooldown <= 0) {
-      const pose = this._rcsPoseScratch;
-      pose.x = player.pos && Number.isFinite(player.pos.x) ? player.pos.x : 0;
-      pose.z = player.pos && Number.isFinite(player.pos.z) ? player.pos.z : 0;
-      pose.rot = player.rot || 0;
-      pose.radius = player.radius || 6;
-      const firings = resolveRcsFirings(
-        actuators,
-        pose,
-        this._rcsScaleFor(player._flightFrame),
-        this._productionRcsFirings,
-      );
-      let fired = 0;
-      const authoredSockets = this._rcsSocketObjects(player);
-      for (let i = 0; i < firings.length && fired < this._rcsOrigins.length; i++) {
-        const jet = firings[i];
-        if (!(jet.intensity > 0.001)) continue;
-        // Retro is a sustained jet and is drawn by the volume above. Leaving it on the impulse
-        // path as well is what produced the dotted line: a continuous input rendered as ~9
-        // discrete pops a second. Genuinely impulsive lateral/yaw pops stay here, correctly.
-        if (jet.role === 'reverse-left' || jet.role === 'reverse-right') continue;
-        const origin = this._rcsOrigins[fired];
-        const axis = this._rcsAxes[fired];
-        const authoredSocket = jet.role === 'rcs-port'
-          ? authoredSockets && authoredSockets.port
-          : (jet.role === 'rcs-starboard' ? authoredSockets && authoredSockets.starboard : null);
-        if (authoredSocket) {
-          // A composition exposes one lateral RCS nozzle per side. Pure translation resolves bow
-          // and stern forces on the same side; draw the strongest one once at the authored nozzle
-          // instead of stacking two identical impulses at one position.
-          let strongest = i;
-          for (let j = 0; j < firings.length; j++) {
-            if (firings[j].role !== jet.role) continue;
-            if (firings[j].intensity > firings[strongest].intensity) strongest = j;
-          }
-          if (strongest !== i) continue;
-          let earlierTie = false;
-          for (let j = 0; j < i; j++) {
-            if (firings[j].role === jet.role && firings[j].intensity === jet.intensity) {
-              earlierTie = true;
-              break;
+    } else {
+      const actuators = this._actuatorsFor(player);
+      const alloc = player ? this._allocateShipThrusters(player, actuators) : null;
+      // Retro is a sustained bow jet and does not need the impulse RCS system. Lighting it only
+      // after playerRcsSystem() resolved is how reverse demand could sit at 55 while the jets stayed dark.
+      this._updateRetroVolume(player, actuators, dt, a11y, alloc);
+      // Player RCS rides the active family system (corner quads from least-squares allocation).
+      const rcsSystem = (energy.fleet && energy.fleet.playerRcsSystem()) || energy.rcsSystem;
+      if (rcsSystem) {
+        playerRcsSystem = rcsSystem;
+        energy.rcsSystem = rcsSystem;
+        energy.rcsCooldown = Math.max(0, energy.rcsCooldown - dt);
+        // player can be absent between death and respawn while the family system still reports
+        // actuators for it (_actuatorsFor treats a null entity as the player) — no pose, no firing.
+        if (alloc && player && energy.rcsCooldown <= 0 && alloc.rcsPeak > THRUSTER_DEADBAND) {
+          let fired = 0;
+          const authoredSockets = this._rcsSocketObjects(player);
+          for (let i = 0; i < alloc.litCount && fired < this._rcsOrigins.length; i++) {
+            const jet = alloc.firings[i];
+            if (!(jet.intensity > THRUSTER_DEADBAND)) continue;
+            // Main and bow retro are sustained jets drawn by PlasmaStream / PlayerRetroJets.
+            if (jet.role === THRUSTER_ROLES.MAIN
+              || jet.role === THRUSTER_ROLES.RETRO_PORT
+              || jet.role === THRUSTER_ROLES.RETRO_STARBOARD) continue;
+            const origin = this._rcsOrigins[fired];
+            const axis = this._rcsAxes[fired];
+            const authoredSocket = this._cornerRcsSocket(authoredSockets, jet.role);
+            if (!this._writeRcsSocketPose(authoredSocket, origin, axis, player && player.view)) {
+              const local = this._toLocalXZ(jet.x, jet.z, this._spawnLocalXZ);
+              origin[0] = local.x; origin[1] = 0; origin[2] = local.z;
+              axis[0] = jet.dirX; axis[1] = 0; axis[2] = jet.dirZ;
             }
+            rcsSystem.fire(origin, axis, jet.intensity);
+            fired++;
           }
-          if (earlierTie) continue;
+          if (fired > 0) energy.rcsCooldown = a11y.reducedMotion ? 0.18 : 0.11;
         }
-        if (!this._writeRcsSocketPose(authoredSocket, origin, axis, player && player.view)) {
-          const local = this._toLocalXZ(jet.x, jet.z, this._spawnLocalXZ);
-          origin[0] = local.x; origin[1] = 0; origin[2] = local.z;
-          axis[0] = jet.dirX; axis[1] = 0; axis[2] = jet.dirZ;
-        }
-        energy.rcsSystem.fire(origin, axis, jet.intensity);
-        fired++;
       }
-      if (fired > 0) energy.rcsCooldown = a11y.reducedMotion ? 0.18 : 0.11;
     }
-    energy.rcsSystem.update(dt, a11y);
+    this._updateEnemyAllocatedThrusters(player, dt, a11y, playerRcsSystem);
+    // Update every active family RCS pool ONCE per frame after both player and enemy firings
+    // have been queued, so newly fired impulses appear on the same frame with zero double-step.
+    if (playerRcsSystem) playerRcsSystem.update(dt, a11y);
+    const families = energy.fleet && energy.fleet.families;
+    if (families) {
+      for (let i = 0; i < families.length; i++) {
+        const famRcs = families[i].rcs;
+        if (!famRcs || famRcs === playerRcsSystem) continue;
+        const pool = famRcs.pool;
+        let hasLive = !!(pool && pool.activeImpulseCount > 0) || !!(famRcs.group && famRcs.group.visible);
+        if (!hasLive && pool && pool.impulses) {
+          for (let k = 0; k < pool.impulses.length; k++) {
+            if (pool.impulses[k].alive) { hasLive = true; break; }
+          }
+        }
+        if (hasLive) famRcs.update(dt, a11y);
+      }
+    }
   },
 
   /**
-   * Continuous bow retro exhaust, driven straight off signed reverse demand.
+   * CX-086: Apply the exact same commanded-force thruster allocator to visible enemy hulls so
+   * enemy intent reads visually (e.g. a Lancer's bow thrusters firing as it brakes to line up,
+   * corner RCS quads firing into turns, and engines straining against wells/tow/Pin).
+   */
+  _updateEnemyAllocatedThrusters(player, dt, a11y, alreadyUpdatedRcs) {
+    const energy = this._energy;
+    const fleet = energy && energy.fleet;
+    const list = this._trailCandidates;
+    if (!fleet || !list || !list.length) return;
+    const cds = this._enemyRcsCooldowns || (this._enemyRcsCooldowns = new Map());
+    const rcsInterval = a11y && a11y.reducedMotion ? 0.22 : 0.13;
+    const ctx = this._trailContext();
+    const screenChecks = this._trailScreenChecks();
+    const frameDt = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 0));
+
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      if (!e || !e.alive || e.type !== 'ship' || isCeresWorkfleetPropulsion(e)) continue;
+      if (player && e.id === player.id) continue;
+      if (e.flags && e.flags.docked) continue;
+      if (!npcPropulsionVisible(this.state, e, this._scene)) continue;
+      const tier = this._resolveTrailTier(e, ctx, screenChecks);
+      if (tier === TRAIL_TIER.SKIP) continue;
+
+      const alloc = this._allocateShipThrusters(e);
+      if (!alloc || alloc.litCount === 0) continue;
+
+      // Enemy bow retro jets: visible for EVERY braking or pull-fighting enemy hull (including
+      // ships admitted to FamilyProductionFleet, which previously skipped bow retros).
+      if (alloc.retroPortActivation > THRUSTER_DEADBAND || alloc.retroStarboardActivation > THRUSTER_DEADBAND) {
+        if (!this._overflowJets) this._ensureOverflowJets();
+        for (let j = 0; j < alloc.litCount; j++) {
+          const f = alloc.firings[j];
+          if (f.role === THRUSTER_ROLES.RETRO_PORT) {
+            this._admitOverflowReverseJet(e, 'reverse-left', f.activation, f);
+          } else if (f.role === THRUSTER_ROLES.RETRO_STARBOARD) {
+            this._admitOverflowReverseJet(e, 'reverse-right', f.activation, f);
+          }
+        }
+      }
+
+      // Enemy corner RCS quads: fired into the ship's family RcsImpulseSystem (same CX-051 cone language).
+      if (alloc.rcsPeak > THRUSTER_DEADBAND) {
+        const prevCd = cds.get(e.id) || 0;
+        const nextCd = prevCd - frameDt;
+        if (nextCd <= 0) {
+          const profileId = this._engineProfileIdFor(e);
+          const famRcs = typeof fleet.familyRcs === 'function' ? fleet.familyRcs(profileId) : null;
+          if (famRcs) {
+            let fired = 0;
+            const authoredSockets = this._rcsSocketObjects(e);
+            for (let j = 0; j < alloc.litCount && fired < this._rcsOrigins.length; j++) {
+              const f = alloc.firings[j];
+              if (f.role === THRUSTER_ROLES.MAIN
+                || f.role === THRUSTER_ROLES.RETRO_PORT
+                || f.role === THRUSTER_ROLES.RETRO_STARBOARD) continue;
+              const origin = this._rcsOrigins[fired];
+              const axis = this._rcsAxes[fired];
+              const authoredSocket = this._cornerRcsSocket(authoredSockets, f.role);
+              if (!this._writeRcsSocketPose(authoredSocket, origin, axis, e && e.view)) {
+                const local = this._toLocalXZ(f.x, f.z, this._spawnLocalXZ);
+                origin[0] = local.x; origin[1] = 0; origin[2] = local.z;
+                axis[0] = f.dirX; axis[1] = 0; axis[2] = f.dirZ;
+              }
+              famRcs.fire(origin, axis, f.intensity);
+              fired++;
+            }
+            if (fired > 0) cds.set(e.id, rcsInterval);
+          }
+        } else {
+          cds.set(e.id, nextCd);
+        }
+      }
+    }
+
+    if (cds.size > 128) cds.clear();
+  },
+
+  /**
+   * Continuous bow retro exhaust, driven straight off least-squares allocated bow demand
+   * (braking AND fighting a forward external pull).
    *
    * Runs every frame rather than on the impulse cooldown, so holding the brake holds a lit jet and
    * releasing it lets the jet die, which is what the input actually is.
    */
-  _updateRetroVolume(player, actuators, dt, a11y) {
+  _updateRetroVolume(player, actuators, dt, a11y, allocation = null) {
     const energy = this._energy;
     const volume = energy && energy.retroVolume;
     if (!volume) return;
@@ -14576,29 +14754,47 @@ export const vfx = {
     pose.rot = player.rot || 0;
     pose.radius = player.radius || 6;
 
-    const firings = actuators
-      ? resolveRcsFirings(
-        actuators, pose, this._rcsScaleFor(player._flightFrame), this._productionRcsFirings,
-      )
-      : null;
+    let alloc = allocation;
+    if (!alloc && actuators) {
+      if (typeof this._allocateShipThrusters === 'function') {
+        alloc = this._allocateShipThrusters(player, actuators);
+      } else {
+        const wrench = buildCommandedWrench(
+          actuators,
+          typeof this._rcsScaleFor === 'function' ? this._rcsScaleFor(player._flightFrame) : null,
+          { boosting: !!(player.flags && player.flags.boosting), rot: pose.rot },
+          this._thrusterWrenchScratch,
+        );
+        alloc = allocateThrusters(
+          resolveHullThrusterLayout(player),
+          wrench,
+          pose,
+          this._thrusterAllocScratch,
+        );
+      }
+    }
 
     // Same rule as the main bell in _engineDriveFor: a thrusting carve projects backwards onto the
-    // hull axis, but with forward held that is the turn, not a brake, so the bow pair stays cold.
+    // hull axis, but with forward held that is the turn, not a brake, so the bow pair stays cold
+    // unless the ship is actively fighting a forward external pull.
     const input = this.state.input;
-    const pilotHoldsDrive = !!(input && Number.isFinite(input.moveZ) && input.moveZ > 0.05
+    const fightingPull = !!(alloc && alloc.fightingPull);
+    const pilotHoldsDrive = !fightingPull
+      && !!(input && Number.isFinite(input.moveZ) && input.moveZ > 0.05
       && !(actuators && actuators.pilotBrake));
 
     const view = this._retroSocketView;
     view.length = 0;
     let peak = 0;
     const authoredSockets = this._rcsSocketObjects(player);
-    if (firings && !pilotHoldsDrive) {
-      for (let i = 0; i < firings.length && view.length < this._retroSockets.length; i++) {
-        const jet = firings[i];
-        if (jet.role !== 'reverse-left' && jet.role !== 'reverse-right') continue;
-        if (!(jet.intensity > 0.001)) continue;
+    if (alloc && !pilotHoldsDrive && alloc.retroPeak > THRUSTER_DEADBAND) {
+      for (let i = 0; i < alloc.litCount && view.length < this._retroSockets.length; i++) {
+        const jet = alloc.firings[i];
+        if (jet.role !== THRUSTER_ROLES.RETRO_PORT && jet.role !== THRUSTER_ROLES.RETRO_STARBOARD) continue;
+        if (!(jet.activation > THRUSTER_DEADBAND)) continue;
+        const retroRole = jet.role === THRUSTER_ROLES.RETRO_PORT ? 'reverse-left' : 'reverse-right';
         const sock = this._retroSockets[view.length];
-        const authoredSocket = jet.role === 'reverse-left'
+        const authoredSocket = retroRole === 'reverse-left'
           ? (authoredSockets && authoredSockets.retroPort)
           : (authoredSockets && authoredSockets.retroStarboard);
         let usedAuthored = false;
@@ -14615,9 +14811,9 @@ export const vfx = {
           sock.ay = 0;
           sock.az = -jet.dirZ;
         }
-        sock.role = jet.role;
+        sock.role = retroRole;
         view.push(sock);
-        if (jet.intensity > peak) peak = jet.intensity;
+        if (jet.activation > peak) peak = jet.activation;
       }
     }
 
@@ -14972,6 +15168,24 @@ export const vfx = {
       boost *= (1 - kill);
     }
     drive = pinEngineDrive(this.state, e, drive, this._powerFx?.activeStakes);
+    let fightingPull = false;
+    const extPull = detectExternalPull(
+      this.state,
+      e,
+      this._powerFx && this._powerFx.activeStakes,
+      this._thrusterPullScratch,
+    );
+    if (extPull.active && extPull.strength > 0.08) {
+      const fightFwd = -extPull.pullX * cf - extPull.pullZ * sf;
+      if (fightFwd > 0.15 || extPull.source === 'pin') {
+        const strain = Math.min(1.35, 0.85 + extPull.strength * 0.42);
+        drive = Math.max(drive, strain);
+        throttle = Math.max(throttle, Math.min(1.15, strain));
+        if (extPull.strength > 0.55) boost = Math.max(boost, 0.55);
+        fightingPull = true;
+      }
+    }
+    out.fightingPull = fightingPull;
     out.drive = drive;
     out.throttle = throttle;
     out.speed = speed;

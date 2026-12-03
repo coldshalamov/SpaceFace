@@ -2,12 +2,13 @@
   "packageKey": "swarm-warden",
   "packageSha256": "aa8532b2d76da75239e57944d1206369f53e9c0788e463f074a43d5398d48949",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Light armor and dark central surfaces show panel details in this view.",
+  "reviewed": "At the archived chase scale, the broad swept shield panels and cyan bars frame a pointed pale bow. That outline stays distinct from Jackal's parallel orange pods and Anchor's circular emitter. The close view shows pale and dark panel finish continuing onto both deployable shields. In the current GLB, armor, hull, and accent bind the panel family, the recessed mechanics bind the machinery family, and the opaque signal surfaces use emissive factors.",
   "changes": "None.",
   "evidence": [
-    ".devshots/ship-material-review-core/swarm_warden_inspect.png",
-    ".devshots/ship-material-review-core/_sheet_inspect.png"
+    ".devshots/fleet/graphics-overhaul-asset-review-current/rt-ships-named-npc-20261116/named-2/swarm_warden_chase.png",
+    ".devshots/fleet/graphics-overhaul-asset-review-current/rt-ships-named-npc-20261116/named-2/report.json",
+    ".devshots/asset-cook-2/before/batch4b/swarm_warden_close.png"
   ],
-  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The archived views are isolated renderer captures without served-byte digests. The current package is byte-verified separately. Ordinary-route shield motion and visibility remain unverified.",
+  "performance": "Current visible package levels contain 16 primitives and 5,736 triangles at LOD0, 16 and 2,232 at LOD1, and 15 and 946 at LOD2, excluding the collider. Eight LOD0 primitives belong to the moving shield panels. The archived chase preview reports 16 hull draw submissions. Six KTX2 images supply 1024-square panel and 512-square machinery albedo, normal, and ORM. The combined ORM is reused for occlusion. No visual or cost finding warrants an asset change from this pass."
 }

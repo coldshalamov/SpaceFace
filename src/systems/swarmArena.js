@@ -355,7 +355,9 @@ function separateOpticLatticeBodies(bodies) {
 
 function opticLatticeOrigin(state, layout, anchor, native, initial) {
   const footprints = opticPlacementFootprints(state, native);
-  const offsets = [{ x: 0, z: 0 }];
+  const offsets = [];
+  if (initial && layout.openingPreferredOffset) offsets.push(layout.openingPreferredOffset);
+  offsets.push({ x: 0, z: 0 });
   // Whole-lattice translations retain every emitter, mirror and fuse relationship on the same
   // 64-unit grid. Search stays in the existing fight bubble, without moving earned debris.
   for (let ring = 1; ring <= 4; ring++) {
@@ -1317,20 +1319,24 @@ export const swarmArena = {
     const state = this.state;
     const helpers = this.helpers;
     if (!state || !helpers || typeof helpers.spawnEntity !== 'function') return;
-    const anchor = playerAnchor(state);
-    const player = state && state.entities && state.playerId != null
-      && typeof state.entities.get === 'function'
-      ? state.entities.get(state.playerId)
-      : null;
-    const headingRad = player && Number.isFinite(player.rot) ? player.rot : 0;
-    const tier = swarmArenaTierForRun({
-      wave: 1,
-      ratingT: Number(state.rockCore && state.rockCore.ratingT) || 0,
-    });
-    const existing = (state.entityList || [])
-      .filter((e) => e && e.alive !== false && e.pos && SOLID_TYPES.has(e.type))
-      .map((e) => ({ x: e.pos.x, z: e.pos.z, radius: e.radius || 0 }));
-    const spots = planOpeningThrowables({ anchor, headingRad, tier, existing });
+    const hall = activeFoundryHall(state);
+    let spots = hall?.openingRocks;
+    if (!spots) {
+      const anchor = playerAnchor(state);
+      const player = state && state.entities && state.playerId != null
+        && typeof state.entities.get === 'function'
+        ? state.entities.get(state.playerId)
+        : null;
+      const headingRad = player && Number.isFinite(player.rot) ? player.rot : 0;
+      const tier = swarmArenaTierForRun({
+        wave: 1,
+        ratingT: Number(state.rockCore && state.rockCore.ratingT) || 0,
+      });
+      const existing = (state.entityList || [])
+        .filter((e) => e && e.alive !== false && e.pos && SOLID_TYPES.has(e.type))
+        .map((e) => ({ x: e.pos.x, z: e.pos.z, radius: e.radius || 0 }));
+      spots = planOpeningThrowables({ anchor, headingRad, tier, existing });
+    }
     if (!spots.length) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
     const rng = mulberry32(debrisStreamSeed(
@@ -1339,7 +1345,6 @@ export const swarmArena = {
     ));
     const footprints = opticPlacementFootprints(state, this.registry?.get?.('physics')?._sg02);
     const reserved = [];
-    const hall = activeFoundryHall(state);
     for (const spot of spots) {
       const radius = asteroidColliderRadius(TYPE_ID, spot.radiusWu);
       if (hall && !foundryHallFieldSpot(hall, spot.x, spot.z, radius)) continue;

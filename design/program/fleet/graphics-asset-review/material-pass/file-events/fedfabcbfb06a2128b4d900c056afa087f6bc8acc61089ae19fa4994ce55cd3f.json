@@ -1,0 +1,14 @@
+{
+  "path": "assets/cinematics/C-INTRO-02_6s.mp4",
+  "sha256": "19ee340426064690eebf9dfe21dbe158ae6a2e3fb7567bf9ba09e2388a6f3735",
+  "status": "visual-sampled",
+  "views": "The large rear drive and spread tow field give the hauler a working silhouette.",
+  "changes": "",
+  "remaining": "Whole-route frame pacing remains unmeasured.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/cinematics/codex-clips.png",
+    ".devshots/graphics-review-dec02/cinematics/clip_03.png",
+    ".devshots/graphics-review-dec02/cinematics/clip_04.png",
+    ".devshots/graphics-review-dec02/cinematics/clip_05.png"
+  ]
+}

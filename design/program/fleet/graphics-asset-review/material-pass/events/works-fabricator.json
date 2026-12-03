@@ -17,5 +17,5 @@
     ".devshots/fabricator-paint-v3-candidate/generated-paint.png"
   ],
   "remaining": "The frame mask is confirmed. Investigate how its dark base color and material response suppress surface variation, then inspect a worthwhile treatment at both detail levels and on the ordinary player route.",
-  "performance": "Both LOD0 trial comparisons reported three draws before and after; no shipping changes or gameplay frame-time measurements. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Both LOD0 trial comparisons reported three draws before and after; no shipping changes or gameplay frame-time measurements."
 }

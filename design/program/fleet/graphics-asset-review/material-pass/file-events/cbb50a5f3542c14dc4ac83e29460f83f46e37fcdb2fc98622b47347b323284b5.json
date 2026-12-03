@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/generated/footprint/bounty_seal.webp",
+  "sha256": "9ca6204407a7145970ad81e2251d1013e74cb54cb918d074283092de52ed41df",
+  "bytes": 19926,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/ui-2.jpg",
+    "src/ui/screens/footprint.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 256,
+  "height": 256
+}

@@ -19,9 +19,12 @@
     ".devshots/cargo-service-review-retry/place_construction_frame_inspect.png",
     ".devshots/habitat-construction-preview/_sheet_inspect.png",
     "test/habitat-construction-surface.test.mjs",
-    ".devshots/material-pass-capture/frames/construction-frame-inspect.png"
+    ".devshots/material-pass-capture/frames/construction-frame-inspect.png",
+    ".devshots/graphics-review-dec03/rig-workshop-route/authored-report.json",
+    ".devshots/graphics-review-dec03/rig-workshop-route/whole-yard.png"
   ],
-  "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay cost.",
+  "remaining": "Check the offshore face and strain cues when a loaded rig is turned under thrust.",
   "previousVerifiedSha256": "f8d526112529314ae375476bf7d009c265431bfce24060c2cbed20996e45ee24",
-  "performance": "Packed primitives unchanged; panel and solar images are shared with existing assets. Gameplay frame-time and GPU-memory impact unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Packed primitives unchanged; panel and solar images are shared with existing assets. Gameplay frame-time and GPU-memory impact unmeasured.",
+  "ordinaryRigWorkshop": "Both assembled starter rigs use the exact current pale keel frame. Its load-bearing lattice reads separately from the side braces."
 }

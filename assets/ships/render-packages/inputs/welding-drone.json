@@ -26,8 +26,8 @@
     "metadataUrl": "assets/ships/release/render-packages/welding-drone/render-package.json",
     "outputDir": "assets/ships/release/render-packages/welding-drone",
     "releaseAssetId": "place_welding_drone",
-    "releaseBytes": 411192,
-    "releaseSha256": "c87929c23a07675e83c6fdaed38ae7f8a27e8cebc6fc2361b9944fc042ea23ee",
+    "releaseBytes": 411440,
+    "releaseSha256": "711dd0d861eb8ca72e66c62ea0272d658eefef68b53d8bd827d799ecc10e1108",
     "rootNode": "welding_drone",
     "runtimeAssetId": "place_welding_drone",
     "slot": "place",
@@ -38,13 +38,13 @@
     "id": "place_welding_drone",
     "kind": "part:places",
     "ktx2Textures": 2,
-    "meshoptBufferViews": 23,
+    "meshoptBufferViews": 26,
     "release": "assets/ships/release/parts/places/place_welding_drone.glb",
-    "releaseBytes": 411192,
-    "releaseSha256": "c87929c23a07675e83c6fdaed38ae7f8a27e8cebc6fc2361b9944fc042ea23ee",
+    "releaseBytes": 411440,
+    "releaseSha256": "711dd0d861eb8ca72e66c62ea0272d658eefef68b53d8bd827d799ecc10e1108",
     "source": "assets/incubator/everyday_space_kit/source/welding_drone.glb",
-    "sourceBytes": 1407400,
-    "sourceSha256": "edf3bc30925899578f7a606c7ae7c6fe50a4bbd7c02d15a9fbec6035598b6b07",
+    "sourceBytes": 1406860,
+    "sourceSha256": "dde8cb77dbf24669d4ebd8b28b3376032f23c2cf2d81f462f23507c03da20c24",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -86,6 +86,7 @@
           "sf.render.welding-drone.mesh.eye",
           "sf.render.welding-drone.mesh.gripper",
           "sf.render.welding-drone.mesh.hook",
+          "sf.render.welding-drone.mesh.lens-guard",
           "sf.render.welding-drone.mesh.tail",
           "sf.render.welding-drone.mesh.thrusters",
           "sf.render.welding-drone.mesh.torch"
@@ -192,6 +193,18 @@
       },
       {
         "cullingGroup": "asset",
+        "id": "sf.render.welding-drone.mesh.lens-guard",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "lens_guard",
+        "parentId": "sf.render.welding-drone.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.welding-drone.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
         "id": "sf.render.welding-drone.mesh.tail",
         "independentlyCulled": false,
         "mergeBoundary": "static:opaque",
@@ -241,8 +254,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 411192,
-    "sha256": "c87929c23a07675e83c6fdaed38ae7f8a27e8cebc6fc2361b9944fc042ea23ee",
+    "bytes": 411440,
+    "sha256": "711dd0d861eb8ca72e66c62ea0272d658eefef68b53d8bd827d799ecc10e1108",
     "uri": "assets/ships/release/parts/places/place_welding_drone.glb"
   }
 }

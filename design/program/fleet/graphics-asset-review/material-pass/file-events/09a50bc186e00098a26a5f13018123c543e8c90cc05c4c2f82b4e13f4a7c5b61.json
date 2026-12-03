@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/achievements/medal-paper-trail.webp",
+  "sha256": "0f66e6f99c1b91f77c8e2b92dd23a85872f062b7b942b4a998615a38e36e625c",
+  "bytes": 46250,
+  "status": "source-only",
+  "reviewed": "The live medal draws its emblem over the shared raster medallion.",
+  "changes": "Excluded this unused alternate from the retail UI projection and retained the authoring file.",
+  "evidence": [
+    "src/ui/screens/achievements.js",
+    "scripts/lib/releasePackaging.mjs",
+    "test/m6-packaging-parity.test.mjs"
+  ]
+}

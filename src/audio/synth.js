@@ -172,6 +172,7 @@ function mergeLayerRecipe(parent, layer) {
     distortionAmount: parent.distortionAmount != null ? parent.distortionAmount : layer.distortionAmount,
     distortionCurve: parent.distortionCurve || layer.distortionCurve,
     pitchRange: layer.pitchRange || parent.pitchRange,
+    delayS: layer.delayS,
   };
 }
 
@@ -357,7 +358,8 @@ export function playRecipe(ctx, recipe, dest, opts, caches) {
         const next = caches.recipeById[layerId];
         if (!next) continue;
         const merged = mergeLayerRecipe(layerRecipe, next);
-        buildLayers(merged, gainMult * (layerRecipe.gainMult || 1), freqMult * (layerRecipe.filterFreqMult || 1), startTime);
+        const layerDelay = Math.max(0, Number(next.delayS) || 0);
+        buildLayers(merged, gainMult * (layerRecipe.gainMult || 1), freqMult * (layerRecipe.filterFreqMult || 1), startTime + layerDelay);
       }
     } else {
       addSubVoice(layerRecipe, startTime, gainMult, freqMult);
@@ -462,7 +464,9 @@ export function recipeBakeInfo(recipe, recipeById, _seen) {
       const merged = { ...leaf, gainEnvelope: recipe.gainEnvelope || leaf.gainEnvelope };
       const info = recipeBakeInfo(merged, recipeById, seen);
       if (!info) return null;
-      if (info.seconds > seconds) seconds = info.seconds;
+      const leafDelay = Math.max(0, Number(leaf.delayS) || 0);
+      const total = info.seconds + leafDelay;
+      if (total > seconds) seconds = total;
       if (info.releaseS > releaseS) releaseS = info.releaseS;
     }
     if (seconds === 0) seconds = 0.145; // unresolved layers: the silent master still ends

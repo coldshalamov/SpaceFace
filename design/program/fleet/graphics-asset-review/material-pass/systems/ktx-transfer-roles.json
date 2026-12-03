@@ -1,0 +1,37 @@
+{
+  "schema": "spaceface.ktxTransferRoleReview.v1",
+  "date": "2026-12-03",
+  "status": "pass",
+  "scope": "KTX2 transfer flags on material-bound images in every current render package, including URI-backed shared images",
+  "catalog": {
+    "path": "src/render/renderPackageManifest.js",
+    "sha256": "bc6065b24ca1eea0a18ef3b49876e92c4bc5f7ce3f493c88f3a09c5c3de79eb1",
+    "declaredPackages": 422,
+    "scannedPackages": 422
+  },
+  "imageRecords": {
+    "embedded": 2104,
+    "shared": 339,
+    "distinctSharedFiles": 41,
+    "nonKtx2": 0,
+    "unbound": 0
+  },
+  "materialBindings": {
+    "total": 7389,
+    "baseColorTexture": { "transfer": "sRGB", "count": 1965 },
+    "emissiveTexture": { "transfer": "sRGB", "count": 64 },
+    "normalTexture": { "transfer": "linear", "count": 1953 },
+    "metallicRoughnessTexture": { "transfer": "linear", "count": 1740 },
+    "occlusionTexture": { "transfer": "linear", "count": 1667 }
+  },
+  "transferMismatches": 0,
+  "profileExemptions": 0,
+  "parseOrIdentityErrors": 0,
+  "method": "Matched catalog metadata identity and render GLB SHA-256, resolved each bound image through KHR_texture_basisu or the texture source, and checked declared SHA-256 and byte length for each shared file. Read the actual KTX2 data format descriptors with the pinned ktx-parse dependency and compared each binding with its corresponding release role. No sampled or name-based lookups.",
+  "roleDefinitions": "tools/art/lib/ktx2MaterialRoleValidation.mjs",
+  "localEvidence": {
+    "command": "node .devshots/graphics-review-dec03/ktx-transfer-scan.mjs",
+    "report": ".devshots/graphics-review-dec03/ktx-transfer-scan.json"
+  },
+  "limitations": "This check establishes transfer compatibility and the identity of the inspected bytes. Different textures with the same role can still be misassigned. Use the material and visual review entries to judge that fit."
+}

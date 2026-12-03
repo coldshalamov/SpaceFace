@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "132f59fe4e9eea8f53d44653849a8403de5dd872a23f4825e4782bb8ccf5a361",
+  "contentHash": "10ecbea8346eeeef95b6ef3080a376322e68a14ee3595e83d315ab95af17f3b9",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -650,14 +650,52 @@
       "uri": "mothlight_lamp.glb"
     },
     "sourceManifest": {
-      "bytes": 6283,
-      "sha256": "976a99e678e0db57cc57b2c9e4d2d0bad06a422e97f6bc4fd56a939ad690edc2",
+      "bytes": 7204,
+      "sha256": "19637d1e35c1bf6cd7a8456ec3f8b2809a23ba2dbe589f0e07214ee5b706d334",
       "uri": "assets/ships/render-packages/inputs/mothlight-lamp.json"
     }
   },
   "render": {
-    "bytes": 341364,
-    "sha256": "8263efdbe7e5002386f75c2abe7d81d0db4c5d3097a20524802785c5d282897a",
+    "bytes": 48220,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "3d498519984dfdea56b385041757d9ffe31585de5d5da89e9caedae1eb129a50",
     "uri": "render.glb"
   },
   "runtime": {
@@ -884,7 +922,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/mothlight_lamp.glb"
   },
-  "runtimeHash": "1ca8baf7f8502f32be92178354985a2ebfbb2ae1d7bafebe6b83cc7f4995e70f",
+  "runtimeHash": "78eacd8a207a9868b050e6b2869b4ef51c8db2f81d78debc0bebc6241f2cc176",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

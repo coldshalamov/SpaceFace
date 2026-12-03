@@ -1,13 +1,28 @@
 {
   "packageKey": "ceres-second-measure-crossbeam",
   "packageSha256": "ef419eaf52c20cfea14dafc2ae3e39330597c1982010a98e984098155dd3b840",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Crossbeam has visible plates and mechanical bracing; check shaded sides.",
+  "status": "passed",
+  "reviewed": "A public Continue prepared on the south side reached a stock wide lateral view of the stowed crossbeam. Its blue-grey frame, exposed diagonal truss and amber edges visibly bridge the central and far islands. The original chart approach mounted this package at the frame edge. The later chart approach left the framed slot empty after an authored-queue cancellation. On December 3 the prepared Cathedral Continue followed the Ceres Chart target and used normal flight controls to reach the settled lateral view. All three installed sections were visible with their authored surfaces.",
   "changes": "None.",
+  "sourceProvenance": "The current authored file from d3da4017e9 has the same decoded nodes and materials as the previous pinned source. The rebuilt release is byte-identical. The release manifest now binds the current source SHA and byte length.",
   "evidence": [
     ".devshots/landmark-material-review-a/place_ceres_second_measure_crossbeam_inspect.png",
-    ".devshots/landmark-material-review-a/_sheet_inspect.png"
+    ".devshots/landmark-material-review-a/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks/report.json",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-pruned/second-measure-lateral.png",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-pruned/report.json",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-section-admission/stowed-sections.png",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-section-admission/report.json",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-section-approach/report.json",
+    "test/authored-upgrade-queue-lifecycle.test.mjs",
+    ".devshots/graphics-review-dec02/ceres-source-reconcile/publication.json",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-late-verified/report.json",
+    ".devshots/graphics-review-dec03/ceres-after-opening-batch/report.json",
+    ".devshots/graphics-review-dec03/ceres-after-opening-batch/second-measure-settled.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The installed structure now has direct late-approach coverage. The detached stage was outside this capture.",
+  "lifecycleFix": "A deterministic real crossbeam wrapper and queue reproduced the loss of the retry when its same-life boundary detached while queued. The fixed wrapper makes the remounted boundary eligible for the runway or rearms its existing drawable trigger. A newer queued admission keeps its request and epoch through the older result.",
+  "lateApproachRetry": "The instrumented Cathedral-start Continue fetched this exact package and enqueued the crossbeam at saved tick 600. Startup could not finish before flight, leaving the earlier intermittent loss unresolved.",
+  "performance": "The 341,328-byte package encodes 15 primitives, 11,692 triangles and 6 images across its tiers. The exact SHA was served in the completed capture runs and the interrupted startup. The centered installed crossbeam submitted 5 package draws and 7,400 LOD0 triangles. The cancelled approach submitted zero. The settled chart approach submitted 5 draws and 7,400 triangles for this visible row, including any runtime status lamps.",
+  "postFixApproach": "Settled at tick 1867, 3.95 WU/s and stock overhead zoom 330. All three sections were stowed and their live roots ready. The exact package body matched its recorded SHA."
 }

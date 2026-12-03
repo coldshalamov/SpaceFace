@@ -16,8 +16,9 @@ export const LAGRANGE_HALF_Z = 1600;
 export const LAGRANGE_START = Object.freeze({ x: 80, z: 220 });
 export const LAGRANGE_CORE = Object.freeze({ x: -1050, z: 0 });
 export const LAGRANGE_FORGE = Object.freeze({ x: -1720, z: 0 });
+// Keep the visible shelf 60 WU below flight, including where the planet meets the east lane.
 export const LAGRANGE_PLANET = Object.freeze({
-  x: 2150, z: 180, radius: 980, centerY: -640, planetType: 'scorched', seed: 1,
+  x: 2150, z: 180, radius: 980, centerY: -1040, planetType: 'scorched', seed: 1,
   innerRadius: 960, innerSoft: 220, fieldRadius: 1950, strength: 135,
 });
 

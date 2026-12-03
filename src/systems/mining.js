@@ -95,11 +95,17 @@ import {
   weldableHullForBeam,
 } from './miningBeamTargetingRead.js';
 export { BULK_HAUL_MIN_U, beamRangeFor, isBeamTargetEligible } from './miningBeamTargetingRead.js';
+import {
+  SMALL_PICKUP_MAGNET_RANGE_WU,
+  isSmallMagnetPickup,
+} from '../core/pickupKind.js';
+export { isSmallMagnetPickup } from '../core/pickupKind.js';
 
 export const PILOT_DEEP_BITE_MULT = 1.5;
 export const PILOT_STEADY_BEAM_WEIGHT = 2;
 export const PILOT_ORE_MAGNET_FLOOR = 240;
-export const MAGNET_RANGE = 800; // wu pull radius for Super-Wide Vacuum Cargo Attractor
+export const SMALL_PICKUP_MAGNET_RANGE = SMALL_PICKUP_MAGNET_RANGE_WU;
+export const MAGNET_RANGE = SMALL_PICKUP_MAGNET_RANGE_WU; // CX-093: small pickups within 80 WU magnet-drift; bigger ones need the Line
 export const MAGNET_ACCEL = 2400; // wu/s² snappy authority toward the seek velocity
 // Relative approach speed while magnetized (added on top of the player's velocity so flybys collect).
 export const MAGNET_APPROACH_MIN = 260;
@@ -1766,7 +1772,8 @@ export const mining = {
       const claimed = pickupData.claimedCargo === true
         || (pickupData.npcMiningSource && typeof pickupData.npcMiningSource === 'object');
       const reach = dropMagnet > magnet && !pickupData.swarmDrop && !pickupData.swarmRepair ? dropMagnet : magnet;
-      if (e.type === 'pickup' && !claimed && (combatLoot ? !beatPending : dist <= reach)) {
+      const magnetEligible = isSmallMagnetPickup(e);
+      if (magnetEligible && !claimed && (combatLoot ? !beatPending : dist <= reach)) {
         // Homing vacuum: inherit player velocity, then accelerate relative approach.
         // An absolute speed cap used to make combat flybys miss (player ~combatSpeed, pickups
         // clamped below the ship's speed so they couldn't catch up). Cap relative approach only.

@@ -9,7 +9,7 @@
 // unchanged. A shove used as a gun pays a capped force-table bonus so the
 // cannon stays a shove, not a silent DPS buff.
 
-import { killCauseFamily, killCauseFromPayload } from '../combat/killCausality.js';
+import { isThrownMassTag, killCauseFamily, killCauseFromPayload } from '../combat/killCausality.js';
 import { WEAPONS } from '../data/weapons.js';
 
 export const STYLE_WINDOW = 8;
@@ -68,6 +68,7 @@ export function styleCauseFromKill(payload) {
   if (payload && typeof payload.cause === 'string' && STYLE_CAUSES.has(payload.cause)) {
     return payload.cause;
   }
+  if (payload && isThrownMassTag(payload.cause)) return 'collision';
   return killCauseFamily(killCauseFromPayload(payload));
 }
 

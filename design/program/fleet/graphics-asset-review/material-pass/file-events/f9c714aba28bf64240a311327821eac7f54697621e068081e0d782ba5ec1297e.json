@@ -1,0 +1,16 @@
+{
+  "path": "assets/ui/generated/chart/sector_nereid_shoal.webp",
+  "sha256": "af5e0280dae098bf9542657ad88280ff25caf018be47bd39848effc7d1e044fc",
+  "bytes": 14752,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/sector-tokens-1.jpg",
+    "src/ui/orrery/chartInstruments.js",
+    "src/ui/galaxyMap.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current cutout alongside the chart token family. Its silhouette and palette read at map scale against the dark ground.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 256,
+  "height": 256
+}

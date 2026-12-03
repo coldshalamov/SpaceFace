@@ -1,25 +1,30 @@
 {
   "packageKey": "rock-cooked-rock-pebble",
-  "packageSha256": "8df0e13863804bb207471ce933369005b167f88955dcfaaf8a0305ee98c4646c",
+  "packageSha256": "36994dc08632715b383bfd0e3edf568cdbc34f5dcf52ee3b3e7f3736ec6a4d83",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and comparison across the three size variants. Rough dark rock has bright orange seams and green points in this view. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (4 draws) through the packaged-file look harness, package sha256 8df0e1386380.",
-  "changes": "None.",
+  "reviewed": "Isolated inspect view and comparison across the three size variants. Rough dark rock has bright orange seams and green points in this view. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (4 draws) through the packaged-file look harness, package sha256 8df0e1386380. Opened exact matched place and inspect views without stray world effects. The warmed charcoal stone reads across the facets. Green mineral deposits retain a sharp cue with less spill onto the host rock. In the December 3 Cinder Sluice gameplay check, a restored ladder profile selected the stock Round 11 checkpoint (seed 73313). The served package matched the current SHA-256. Body 40 (13.81 wu radius) had a visible authored root in the opening roster outside the sampled canvas. Body 48 (9.43 wu radius) had an authored root at a native non-player collision, tick 664, with 50.93 wu/s closing speed.",
+  "changes": "Lifted the host-stone multiplier and reduced green fissure emission. The Forge finish carries the same values on rebuild.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
     "R3 no 4x4 or neutral placeholder bound in a live slot",
-    "R4 tinted albedo on Material_Stone 0.01/0.01/0.01",
+    "R4 tinted albedo on Material_Stone 0.021/0.023/0.018",
     "R9 colour maps sRGB, normal and ORM linear",
     "R13 emissive materials bind no albedo or normal",
-    "R14/15 2 materials, 4 draws at the inspect framing",
+    "R14/15 2 materials and 2 matched package draws in both the place and inspect views",
     "R22 2 uncompressed buffer views",
     "R5/R6 map sizes in use: 512x512"
   ],
   "evidence": [
     ".devshots/rock-material-review-a/place_rock_cooked_rock_pebble_inspect.png",
     ".devshots/rock-material-review-a/_sheet_inspect.png",
-    ".devshots/material-pass-capture/frames/rock-cooked-rock-pebble-inspect.png"
+    ".devshots/material-pass-capture/frames/rock-cooked-rock-pebble-inspect.png",
+    ".devshots/graphics-review-dec03/cooked-rock-palette/rock-cooked-rock-pebble-place-stock.png",
+    ".devshots/graphics-review-dec03/cooked-rock-palette/rock-cooked-rock-pebble-inspect-stock.png",
+    ".devshots/graphics-review-dec03/cooked-rock-palette/rock-cooked-rock-pebble-place-candidate.png",
+    ".devshots/graphics-review-dec03/cooked-rock-palette/rock-cooked-rock-pebble-inspect-candidate.png",
+    ".devshots/graphics-review-dec03/cooked-rock-impact/trusted-flight-live-report.json"
   ],
-  "remaining": "Inspect other sides and normal player-route scale; assess attached flat surfaces where noted and practical rendering cost.",
-  "previousVerifiedSha256": "270efe1dc298b4085c3368742407dfbad48662a70b45d82c01df2d0619316eac",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "A paired isolated view shows the finish. The Cinder Sluice receipt proves an authored pebble collision. A live close approach and a picture of the pebble at impact are still missing. The monolith frames show the shared Cooked rock effect under this room's lighting.",
+  "previousVerifiedSha256": "8df0e13863804bb207471ce933369005b167f88955dcfaaf8a0305ee98c4646c",
+  "performance": "The palette update saved 128 bytes. Both matched views keep 2 draws and the entire binary payload is identical."
 }

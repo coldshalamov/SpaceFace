@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/generated/codex/entries/ending-a.webp",
+  "sha256": "29ed6a0c1de354537268dcbeaa6f9de4580ad078b010704fe19cac02227f1620",
+  "bytes": 106962,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/codex-1.jpg",
+    "src/ui/screens/codex.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current circular plate at the reader scale. The art has an intact crop and the selected entry owns its binding.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 640,
+  "height": 640
+}

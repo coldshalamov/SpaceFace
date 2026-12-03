@@ -136,6 +136,21 @@ function foldScanLabel(row, fields) {
   if (fields.dataBeaconExpireAt !== undefined) row.data.expireAt = fields.dataBeaconExpireAt;
 }
 
+function foldRuckusVisualPose(row, fields, life = row.occupantGeneration) {
+  const frame = fields.ruckusVisualPose;
+  if (!Number.isSafeInteger(frame?.life) || frame.life !== life || frame.part !== row.data?.ruckusPart) return;
+  const pose = row.data.ruckusPose ?? (row.data.ruckusPose = {});
+  pose.phase = frame.phase;
+  pose.bond = frame.bond;
+  pose.charge = frame.charge;
+  pose.speed = frame.speed;
+  pose.pulseAt = frame.pulseAt;
+  pose.held = frame.held;
+  pose.waiting = frame.waiting;
+  pose.countdown = frame.fuseSegments / 3;
+  pose.workerClock = true;
+}
+
 // Revelation changes labels and the sail's silhouette after its spawn.
 function foldEcologyVitals(row, fields) {
   if (fields.ecologyDisguised === undefined) return;
@@ -372,6 +387,7 @@ export function applySpawnInfos(readModel, spawnInfos, state = null, worldGenera
         && creatureVisualVitalsMatch(row, info.vitals, info.occupantGeneration)) {
       foldNemesisHullVitals(row, info.vitals);
       const copiedVitals = canonicalClone(info.vitals);
+      delete copiedVitals.ruckusVisualPose;
       if (Object.hasOwn(info.vitals, 'ecologyVisualLife') || Object.hasOwn(info.vitals, 'machineVisualLife')) {
         for (const key of CREATURE_VISUAL_VITAL_KEYS) delete copiedVitals[key];
       }
@@ -383,6 +399,7 @@ export function applySpawnInfos(readModel, spawnInfos, state = null, worldGenera
       foldSwarmSpecialistPresentation(row, info.vitals);
       foldRiderTell(row, info.vitals, info.occupantGeneration);
       foldScanLabel(row, info.vitals);
+      foldRuckusVisualPose(row, info.vitals, info.occupantGeneration);
       foldEcologyVitals(row, info.vitals);
       foldFaunaVisualVitals(row, info.vitals);
       foldCountermeasureVitals(row, info.vitals);
@@ -490,7 +507,7 @@ export function applyFacadePose(readModel, entityId, pose, knownRow = null) {
 // names under these prefixes plus vx/vz, so any other key can skip them.
 const VITAL_KEY_KIND = new Map();
 const VITAL_POSE = 4;
-const VITAL_FOLD_ONLY = new Set(['ceresCradlePublic', 'ceresWorkfleetPublic', 'orchardPodPublic',
+const VITAL_FOLD_ONLY = new Set(['ceresCradlePublic', 'ceresWorkfleetPublic', 'orchardPodPublic', 'ruckusVisualPose',
   'heliosCuttingActive', 'heliosCuttingLife', 'heliosCuttingJobId', 'heliosCuttingRecordId',
   'heliosCuttingSlotId', ...NINTH_MOUTH_LIGHT_VITAL_KEYS, ...CREATURE_VISUAL_VITAL_KEYS]);
 const LANTERN_WARD_VITAL_SET = new Set(LANTERN_WARD_VITAL_KEYS);
@@ -555,6 +572,7 @@ export function applyEntityVitals(readModel, vitals, state = null, worldGenerati
     foldSwarmSpecialistPresentation(row, fields);
     foldRiderTell(row, fields);
     foldScanLabel(row, fields);
+    foldRuckusVisualPose(row, fields);
     foldEcologyVitals(row, fields);
     foldFaunaVisualVitals(row, fields);
     foldCountermeasureVitals(row, fields);

@@ -8,12 +8,15 @@ import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, readPhysicsTelemetry } 
 import { economy } from '../src/systems/economy.js';
 import * as THREE from 'three';
 import { routeDigit, planSlotClaim } from '../src/ui/promptDeck.js';
-import { resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
+import { authoredPrewarmRequestsForEntities, resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
+import { createVisualFactory } from '../src/render/visualFactory.js';
+import { installVisualOverrides, packagedPropSpec } from '../src/render/visualOverrides.js';
+import { GENERIC_TOW_PACKAGED_PROP, SCENARIO_47A_PACKAGED_PROPS } from '../src/data/scenarios/47aLiveScene.js';
 import { PART_LIST, partBodySpec } from '../src/features/rigWorkshop/parts.js';
 import { createRigPhysicsAdapter } from '../src/features/rigWorkshop/physics.js';
 import { createRigWorkshopSystem, freshRigWorkshop } from '../src/features/rigWorkshop/runtime.js';
 import { createWorkshopJobs } from '../src/features/rigWorkshop/jobs.js';
-import { createRigWorkshopRender, buildRigWorkshopBody } from '../src/features/rigWorkshop/render.js';
+import { createRigWorkshopRender } from '../src/features/rigWorkshop/render.js';
 import { captureRigWorkshop, restoreRigWorkshop } from '../src/features/rigWorkshop/persistence.js';
 import { rigWorkshopSavePlanEntry, captureRigWorkshopSaveSlot, restoreRigWorkshopSaveSlot } from '../src/features/rigWorkshop/integration.js';
 import { createRigWorkshopView } from '../src/features/rigWorkshop/view.js';
@@ -228,15 +231,24 @@ test('six source-authored part routes enter the actual native owner and open cra
 });
 
 test('physical payloads reach the existing authored place renderer through a presentation-only facade', () => {
-  for (const definition of PART_LIST) {
-    const entity = { ...partBodySpec(definition.id, { x: 17, z: -23 }, {
-      rigId: 'rig:render', ownerId: 'pilot:render', partToken: `part:render:${definition.id}`,
-    }), id: 31, occupantGeneration: 4 };
+  const factory = installVisualOverrides(createVisualFactory());
+  const parts = PART_LIST.map(definition => partBodySpec(definition.id, { x: 17, z: -23 }, {
+    rigId: 'rig:render', ownerId: 'pilot:render', partToken: `part:render:${definition.id}`,
+  }));
+  const ownedPlaces = ['place_maintenance_gantry', 'place_cargo_pod_standard', 'place_cargo_pod_hazmat']
+    .map(placeId => ({ type: 'payload', alive: true, pos: { x: 17, z: -23 }, radius: 7,
+      data: { placeId, poi: true, rigWorkshopOwner: 'pilot:render' } }));
+  for (const body of [...parts, ...ownedPlaces]) {
+    const entity = { ...body, id: 31, occupantGeneration: 4 };
+    const { placeId } = entity.data;
     const before = clone(entity);
-    const boundary = buildRigWorkshopBody(entity);
-    assert.ok(boundary?.isObject3D, definition.id);
-    assert.equal(boundary.userData.authoredAssetState, 'awaiting-authored-admission', definition.id);
-    assert.equal(typeof boundary.userData.requestAuthoredUpgrade, 'function', definition.id);
+    const boundary = factory.build(entity);
+    assert.ok(boundary?.userData.rigWorkshopBody, placeId);
+    assert.equal(boundary.userData.authoredAssetState, 'awaiting-authored-admission', placeId);
+    assert.equal(typeof boundary.userData.requestAuthoredUpgrade, 'function', placeId);
+    assert.equal(boundary.userData.authoredPackageUrl, undefined, 'the generic tow owner may not replace the place request');
+    assert.deepEqual(authoredPrewarmRequestsForEntities([entity], { includeSpawnableArchetypes: false }).map(row => row.url),
+      [`assets/ships/release/parts/places/${placeId}.glb`]);
     assert.equal(boundary.userData.presentationEntityId, entity.id);
     assert.equal(boundary.userData.presentationEntityType, 'payload');
     assert.equal(entity.type, 'payload');
@@ -245,6 +257,10 @@ test('physical payloads reach the existing authored place renderer through a pre
     assert.deepEqual(gameplay, before, 'render admission may not alter a native payload');
     boundary.userData?.dispose?.();
   }
+  assert.equal(packagedPropSpec({ type: 'payload', data: {} }).file, GENERIC_TOW_PACKAGED_PROP.file);
+  const assetRef = 'asset.slice.47a_spindle';
+  assert.equal(packagedPropSpec({ type: 'payload', data: { ...ownedPlaces[0].data, assetRef } }).file,
+    SCENARIO_47A_PACKAGED_PROPS[assetRef].file, 'the explicit scenario mapping has precedence');
 });
 
 test('the main view consumes the current floating-origin facade and releases deck and scene ownership on teardown', () => {

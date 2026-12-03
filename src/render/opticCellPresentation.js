@@ -17,8 +17,8 @@
 //   diamond — a clear prism: an authored beveled hexagonal crystal (custom
 //             BufferGeometry, never an OctahedronGeometry primitive) in
 //             MeshPhysicalMaterial transmission glass that samples the opaque
-//             scene colour behind it with a normal-offset refraction, fresnel
-//             edge and iridescent dispersion sparkle. A pulse of inner light
+//             scene colour behind it with normal-offset refraction and softly
+//             layered crystal growth. A pulse of inner light
 //             is the readable "shoot me" cue — no ring or halo.
 //   spent   — the same crystal burned: opaque sooty cracked stone-glass
 //             (MeshStandardMaterial with procedural soot/crack), no
@@ -355,34 +355,24 @@ function buildOpticMetalMaterial() {
 }
 
 function buildOpticDiamondMaterial() {
-  // The live prism: real transmission glass. Three's transmission pass samples
-  // the opaque scene colour behind the crystal with an offset by the surface
-  // normal (ior/thickness refraction), a fresnel edge from specimen specular,
-  // and iridescent dispersion sparkle — the shipped-games fake, not flat alpha.
-  // Internal facets ride in the transmission buffer (opaque children render
-  // first), so they show through the refracted backdrop. One variant, warmed
-  // before the veil (see precompile addOpticCellPipelineWarmup). Inner light
-  // pulses via updateOpticDiamondPulse — the shoot-me cue, never a ring.
+  // The refracted backdrop and interior facets carry the live optical cue.
+  // Object-space growth bands give the crystal depth without another texture or surface.
   const material = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0xe6f6ff),
-    roughness: 0.06,
+    color: new THREE.Color(0x95bed3),
+    roughness: 0.18,
     metalness: 0.0,
-    transmission: 0.92,
+    transmission: 0.77,
     ior: 1.45,
     thickness: 1.35,
-    attenuationColor: new THREE.Color(0xbfecff),
-    attenuationDistance: 2.4,
+    attenuationColor: new THREE.Color(0x5295bb),
+    attenuationDistance: 1.65,
     specularIntensity: 1.0,
-    clearcoat: 0.65,
-    clearcoatRoughness: 0.12,
-    iridescence: 0.45,
-    iridescenceIOR: 1.35,
-    emissive: new THREE.Color(0x7fd4ff),
+    emissive: new THREE.Color(0x49a1c8),
     emissiveIntensity: 0.42,
-    envMapIntensity: 1.35,
+    envMapIntensity: 1.0,
     flatShading: true,
   });
-  material.name = 'SF_OpticDiamond_Refract_v1';
+  material.name = 'SF_OpticDiamond_Prism';
   material.userData.spacefaceTransmissionBudget = {
     family: 'optic-diamond', strategy: 'transmission-refraction',
     original: { transmission: material.transmission, opacity: material.opacity,
@@ -393,24 +383,24 @@ function buildOpticDiamondMaterial() {
   material.transparent = false;
   material.opacity = 1;
   material.depthWrite = true;
-  material.customProgramCacheKey = () => 'spaceface-optic-diamond-refract-v1';
-  // Dispersion sparkle: a whisper of chromatic luma shift on the refracted
-  // outgoing light, keyed on view-facing so edges shimmer without a new pass.
+  material.customProgramCacheKey = () => 'spaceface-optic-prism-veils';
   material.onBeforeCompile = (shader) => {
+    const position = 'varying vec3 vSfPrismLocal;';
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + position)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSfPrismLocal = position;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', [
-        '#include <common>',
-        'float sfOpticDispersion(vec3 nrm, vec3 viewDir) {',
-        '  float fres = pow(1.0 - clamp(dot(normalize(nrm), normalize(viewDir)), 0.0, 1.0), 3.0);',
-        '  return fres;',
-        '}',
+      .replace('#include <common>', '#include <common>\n' + position)
+      .replace('#include <map_fragment>', [
+        '#include <map_fragment>',
+        'vec3 sfP = vSfPrismLocal;',
+        'float sfGrowth = fract(dot(sfP, vec3(3.8, 2.1, -3.1)) + dot(sfP, sfP) * 0.32);',
+        'float sfVeil = smoothstep(0.08, 0.22, sfGrowth) * (1.0 - smoothstep(0.27, 0.65, sfGrowth));',
+        'diffuseColor.rgb *= mix(vec3(0.60, 0.77, 0.91), vec3(1.18, 1.24, 1.21), sfVeil);',
       ].join('\n'))
-      .replace('#include <opaque_fragment>', [
-        '#include <opaque_fragment>',
-        'float sfOpticFres = sfOpticDispersion(normal, vViewPosition);',
-        'outgoingLight.r += sfOpticFres * 0.10;',
-        'outgoingLight.g += sfOpticFres * 0.02;',
-        'outgoingLight.b -= sfOpticFres * 0.06;',
+      .replace('#include <emissivemap_fragment>', [
+        '#include <emissivemap_fragment>',
+        'totalEmissiveRadiance *= mix(0.64, 1.32, sfVeil);',
       ].join('\n'));
   };
   return stampSharedMaterialRole(material, SHARED_MATERIAL_ROLE.GLASS);

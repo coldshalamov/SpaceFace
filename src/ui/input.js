@@ -370,6 +370,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // so a live prompt does not take the Massline press.
     if (!state.ui) state.ui = {};
     state.ui.dockInRange = dockInRange;
+    state.ui.dockInRangeStationId = dockStationId ?? null;
   }));
   unsubscribers.push(bus.on('dock:undocked', () => { /* HUD restoration handled in uiRoot */ }));
 

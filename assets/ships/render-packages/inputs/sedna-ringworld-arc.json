@@ -26,8 +26,8 @@
     "metadataUrl": "assets/ships/release/render-packages/sedna-ringworld-arc/render-package.json",
     "outputDir": "assets/ships/release/render-packages/sedna-ringworld-arc",
     "releaseAssetId": "place_sedna_ringworld_arc",
-    "releaseBytes": 689496,
-    "releaseSha256": "430f1624f2160802a1b20a2f274416a9174417abe03b3fbf7c130c377aa7615c",
+    "releaseBytes": 404608,
+    "releaseSha256": "1d62c44ea11c97e9d05aed9cb18b0c3e97c42a94dc297ca20d44445ec54bb40b",
     "rootNode": "place_sedna_ringworld_arc",
     "runtimeAssetId": "place_sedna_ringworld_arc",
     "slot": "place",
@@ -37,20 +37,20 @@
     "contractNodeCount": 0,
     "id": "place_sedna_ringworld_arc",
     "kind": "part:places",
-    "ktx2Textures": 3,
+    "ktx2Textures": 2,
     "meshoptBufferViews": 7,
     "release": "assets/ships/release/parts/places/place_sedna_ringworld_arc.glb",
-    "releaseBytes": 689496,
-    "releaseSha256": "430f1624f2160802a1b20a2f274416a9174417abe03b3fbf7c130c377aa7615c",
+    "releaseBytes": 404608,
+    "releaseSha256": "1d62c44ea11c97e9d05aed9cb18b0c3e97c42a94dc297ca20d44445ec54bb40b",
     "source": "assets/ships/parts/places/place_sedna_ringworld_arc.glb",
-    "sourceBytes": 1328608,
-    "sourceSha256": "beb6f6ae75abda237885b7300115575b95f19ae3c961499a88541ad774d592ed",
+    "sourceBytes": 1036084,
+    "sourceSha256": "76d4627ab776990d44b36c71ec8b9304b5a12ceedadc136c67597b79df758f71",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
       "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
     },
-    "textures": 3
+    "textures": 2
   },
   "runtime": {
     "assetId": "place_sedna_ringworld_arc",
@@ -97,8 +97,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 689496,
-    "sha256": "430f1624f2160802a1b20a2f274416a9174417abe03b3fbf7c130c377aa7615c",
+    "bytes": 404608,
+    "sha256": "1d62c44ea11c97e9d05aed9cb18b0c3e97c42a94dc297ca20d44445ec54bb40b",
     "uri": "assets/ships/release/parts/places/place_sedna_ringworld_arc.glb"
   }
 }

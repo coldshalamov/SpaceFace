@@ -26,5 +26,5 @@
     ".devshots/material-pass-capture/frames/ceres-grave-shard-inspect.png"
   ],
   "remaining": "Inspect ordinary player-route appearance and LOD transitions; measure gameplay frame time and texture residency.",
-  "performance": "Matched isolated previews both used 13 draws. One 256px KTX2 texture was added; the release GLB grew from 297388 to 333888 bytes. Geometry and node transforms are unchanged. Gameplay frame time and actual texture residency are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Matched isolated previews both used 13 draws. One 256px KTX2 texture was added; the release GLB grew from 297388 to 333888 bytes. Geometry and node transforms are unchanged. Gameplay frame time and actual texture residency are unmeasured."
 }

@@ -1,12 +1,16 @@
 {
   "packageKey": "towline-odo",
-  "packageSha256": "8a59893e48dc15bd16f021bed42eead9357a060c8f343f40f601dde733570b1e",
+  "packageSha256": "2dfafaf74e42f92f4bb80bda3fcb23f177769e564aa9a29d6de3c7bc6ab78ec2",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Long teal hull and rear drum are recognizable; broad body finish and open nose need closer inspection.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-d/towline_odo_inspect.png"
+    ".devshots/wholeships-material-review-d/towline_odo_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_odo_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_odo_close.png"
   ],
   "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 6 draws, close 6 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "A teal spine and large copper scoop set Odo apart from the other crew ships.",
+  "previousVerifiedSha256": "8a59893e48dc15bd16f021bed42eead9357a060c8f343f40f601dde733570b1e"
 }

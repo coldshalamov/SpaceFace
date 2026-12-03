@@ -1,12 +1,16 @@
 {
   "packageKey": "towline-mara-lod1",
-  "packageSha256": "7464ea5a84ec0c2c9278ada36ba8774ad83435835f8df989746fbf86f75a4892",
+  "packageSha256": "1072fc7accb125ae5364bbf50a2899960a127e32286699cc48c093d05970751b",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged LOD1 inspect view: Red fork arms and center cylinder remain recognizable; inspect LOD2 highlight changes during transition. Packaged geometry has 4259 vertex references and 2674 indexed triangles; preview observed 8 draws.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-c/towline_mara_lod1_inspect.png"
+    ".devshots/lod-material-review-c/towline_mara_lod1_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_mara_lod1_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_mara_lod1_close.png"
   ],
   "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 6 draws, close 6 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The two outer structures and center stripe remain readable. The body has a slightly brighter lobe of light.",
+  "previousVerifiedSha256": "7464ea5a84ec0c2c9278ada36ba8774ad83435835f8df989746fbf86f75a4892"
 }

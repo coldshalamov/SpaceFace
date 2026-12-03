@@ -59,6 +59,7 @@ export const STORY_REWARD_BUYERS = Object.freeze({
       file_concord: D({
         berth: 'concord',
         buyerName: 'Concord Docket Officer', role: 'merchant', roleLabel: 'Concord Evidence Desk',
+        portraitKey: 'contact_concord_docket_officer',
         line: 'If that is the Silver-Draft ledger, it is evidence. Evidence gets a docket number.',
         label: 'File the Lost Ledger with Concord',
         credits: 3500,

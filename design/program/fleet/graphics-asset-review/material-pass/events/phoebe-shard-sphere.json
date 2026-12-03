@@ -34,5 +34,5 @@
   ],
   "remaining": "Verify ordinary Adventure travel to the integrated landmark and measure gameplay performance when feasible.",
   "previousVerifiedSha256": "bf026d7585300f25c5cce8d07e09fd80f8742ee36c8e8ec37e5d8a113644c7e4",
-  "performance": "Compiled package remains one primitive and one material, with 480 triangles versus 720; both isolated preview versions reported one draw. Gameplay frame time is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Compiled package remains one primitive and one material, with 480 triangles versus 720; both isolated preview versions reported one draw. Gameplay frame time is unmeasured."
 }

@@ -31,7 +31,7 @@ function isFlashable(mat) {
   return !!(mat && mat.emissive && mat.emissive.isColor
     && !mat.transparent && mat.blending === 1 /* THREE.NormalBlending */
     && Number.isFinite(mat.emissiveIntensity)
-    && !(mat.userData && (mat.userData.sfNoHitFlash || mat.userData.shieldShell)));
+    && !(mat.userData && (mat.userData.sfNoHitFlash || mat.userData.shieldShell || mat.userData.sfHitFlashClone)));
 }
 
 // Scratch for buildRecord. It runs on every flash start (swapIn), so it must not allocate: the
@@ -103,7 +103,9 @@ function swapIn(group, rec) {
 function swapOut(rec) {
   for (let i = 0; i < rec.meshes.length; i += 1) {
     const mesh = rec.meshes[i];
-    if (rec.clones[i] && mesh.material === rec.clones[i]) mesh.material = rec.orig[i];
+    if (rec.clones[i] && (mesh.material === rec.clones[i] || mesh.material?.userData?.sfHitFlashClone === true)) {
+      mesh.material = rec.orig[i];
+    }
   }
   rec.active = false;
 }

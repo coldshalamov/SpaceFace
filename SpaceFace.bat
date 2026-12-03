@@ -26,7 +26,9 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
-node scripts\launch-player.mjs
+rem 2026-12-01: serve the proven working source through the player shell.
+rem The stale bundle can stall on the opening-scene handover.
+node scripts\launch-player.mjs --web-root=.
 set EXIT_CODE=%errorlevel%
 
 echo.

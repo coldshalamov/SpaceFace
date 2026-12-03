@@ -13,11 +13,12 @@ import { fileURLToPath } from 'node:url';
 
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { meshopt } from '@gltf-transform/functions';
+import { compactPrimitive, joinPrimitives, meshopt } from '@gltf-transform/functions';
 import { cachedKtx2 as ktx2 } from './lib/cachedKtx2.mjs';
 import JPEG from 'jpeg-js';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import { PNG } from 'pngjs';
+import sharp from 'sharp';
 
 import {
   inspectGlbReleaseCompression,
@@ -260,6 +261,73 @@ export async function buildPackReleaseAssets(options = {}) {
   }
 }
 
+async function finishLinerPanelBulkhead(document, root) {
+  const nodes = document.getRoot().listNodes();
+  const structural = document.getRoot().listMaterials().find(material => material.getName() === 'Material_Structural');
+  const bulkheadPath = resolve(root, 'assets/incubator/wreck_aftermath_pack/maps/liner_damaged_bulkhead_v1.png');
+  const image = await sharp(bulkheadPath).resize(256, 256).removeAlpha().png().toBuffer();
+  structural.getBaseColorTexture().setImage(image);
+
+  for (const node of nodes) {
+    if (!/^LOD[012]_deb_liner_hull_panel_Material_Hull$/.test(node.getName())) continue;
+    const [hull] = node.getMesh().listPrimitives();
+    const structure = nodes.find(part => part.getName() === node.getName().replace(/_Hull$/, '_Structural'));
+    const structureMesh = structure.getMesh();
+    const [trim] = structureMesh.listPrimitives();
+    const positions = hull.getAttribute('POSITION');
+    const indices = hull.getIndices();
+    const vertices = positions.getArray();
+    const faces = indices.getArray();
+    const kept = new faces.constructor(faces.length);
+    const cut = new faces.constructor(faces.length);
+    const [minX] = positions.getMin([]);
+    const [maxX] = positions.getMax([]);
+    const endBand = (maxX - minX) * 0.22;
+    let count = 0;
+    let cutCount = 0;
+    for (let i = 0; i < faces.length; i += 3) {
+      const a = faces[i] * 3;
+      const b = faces[i + 1] * 3;
+      const c = faces[i + 2] * 3;
+      const abX = vertices[b] - vertices[a];
+      const abY = vertices[b + 1] - vertices[a + 1];
+      const abZ = vertices[b + 2] - vertices[a + 2];
+      const acX = vertices[c] - vertices[a];
+      const acY = vertices[c + 1] - vertices[a + 1];
+      const acZ = vertices[c + 2] - vertices[a + 2];
+      const nx = abY * acZ - abZ * acY;
+      const ny = abZ * acX - abX * acZ;
+      const nz = abX * acY - abY * acX;
+      const center = (vertices[a] + vertices[b] + vertices[c]) / 3;
+      const longitudinal = nx * nx > 0.64 * (nx * nx + ny * ny + nz * nz);
+      if (longitudinal && (center < minX + endBand || center > maxX - endBand)) {
+        cut.set(faces.subarray(i, i + 3), cutCount);
+        cutCount += 3;
+      } else {
+        kept.set(faces.subarray(i, i + 3), count);
+        count += 3;
+      }
+    }
+
+    const surface = hull.clone().setMaterial(structural).setIndices(indices.clone().setArray(cut.slice(0, cutCount)));
+    compactPrimitive(surface);
+    const points = surface.getAttribute('POSITION').getArray();
+    const uv = surface.getAttribute('TEXCOORD_0');
+    const projected = new Float32Array(uv.getCount() * 2);
+    for (let i = 0; i < uv.getCount(); i++) {
+      projected[i * 2] = (points[i * 3 + 2] + 26) / 18;
+      projected[i * 2 + 1] = (points[i * 3 + 1] - 1) / 18;
+    }
+    surface.setAttribute('TEXCOORD_0', uv.clone().setArray(projected));
+    structureMesh.removePrimitive(trim).addPrimitive(joinPrimitives([trim, surface]));
+    trim.dispose();
+    surface.dispose();
+    hull.setIndices(indices.clone().setArray(kept.slice(0, count)));
+    if (indices.listParents().length <= 1) indices.dispose();
+    compactPrimitive(hull);
+  }
+}
+
 async function stageReleaseAsset(asset, { root, buildRoot, io }) {
   const sourceAbs = resolve(root, asset.source);
   const releaseAbs = resolve(root, asset.release);
@@ -277,6 +345,10 @@ async function stageReleaseAsset(asset, { root, buildRoot, io }) {
   assertCatalogSourceIdentity(asset, sourcePayload, sourceSha256);
 
   const document = await io.read(sourceAbs);
+  if (asset.id === 'place_aftermath_deb_liner_hull_panel_authored_down') {
+    // Treat the cut faces as exposed bulkheads within the existing structural draw.
+    await finishLinerPanelBulkhead(document, root);
+  }
   splitIncompatibleTextureSlots(document);
   const textureCount = Number(sourceInspection.metrics.textureCount) || 0;
   // Right-size this asset's maps before they are encoded. 0 leaves the authored resolution.

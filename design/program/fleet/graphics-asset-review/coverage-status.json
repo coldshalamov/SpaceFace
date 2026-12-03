@@ -5,8 +5,8 @@
   "statusCounts": {
     "pending": 0,
     "in progress": 0,
-    "passed": 287,
-    "needs follow-up": 241,
+    "passed": 285,
+    "needs follow-up": 243,
     "unused/unresolved": 3042
   },
   "models": {
@@ -8527,36 +8527,35 @@
         {
           "role": "authoring",
           "path": "assets/incubator/wreck_aftermath_pack/authored_down/wreck_liner_bow.glb",
-          "sha256": "dd14273fde48139942553a948ff9b38dc573fd176f163bf621d24fbab4c872d9",
+          "sha256": "d015e9de7b3410b47afc0277e0192e280745f5fa1ff355cae82d4c978399de45",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/aftermath-wreck-liner-bow-authored-down/render.glb",
-          "sha256": "13ecc2850d9d02bb556d9cee1acfb52e91ddfd7a5b6eeb9ccb53d3c79034c864",
+          "sha256": "8af5284a25675e5792f18f9558f91710e14b6822567b3cdea446118ce1319db3",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "release",
           "path": "assets/ships/release/parts/places/place_aftermath_wreck_liner_bow_authored_down.glb",
-          "sha256": "9eaad3698f99fca504cd55a472ef412bd219ddc58baad0a793fb017d8a3748fe",
+          "sha256": "2f8a90468506c1e03a7b59ddb4df68cb3d35b4cf187ef8ca7a151c4967625864",
           "sha256Source": "current-file-bytes"
         }
       ],
       "views": [
-        "chase",
-        "close",
-        "inspect"
+        "flight",
+        "inspect",
+        "close"
       ],
-      "changes": "No asset change; capture-based review.",
-      "issues": "Isolated evidence only; in-scene composition view pending.",
+      "changes": "The author and release GLBs now embed the graded painted-hull color map. The fine mottling is calmer and the broad bronze surface is lighter. The original shared paint source remains available to other wrecks.",
+      "issues": "The optional closer Adventure flight did not reach its capture point after the ship yawed away. The full published package was visible at 282 WU in the Adventure composition. The close surface review uses the exact accepted KTX2 on the mounted Cryo bow under a private camera.",
       "evidence": [
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-aftermath-wreck-20261116/wreck-1/place_aftermath_wreck_liner_bow_authored_down_chase.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-aftermath-wreck-20261116/wreck-1/place_aftermath_wreck_liner_bow_authored_down_close.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-aftermath-wreck-20261116/wreck-1/place_aftermath_wreck_liner_bow_authored_down_inspect.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-aftermath-wreck-20261116/wreck-1/_sheet_close.png"
+        ".devshots/graphics-review-dec03/scar-bazaar-bow/corrected-composition.png",
+        ".devshots/graphics-review-dec03/scar-bazaar-bow/corrected-report.json",
+        ".devshots/graphics-review-dec03/cryo-liner-bow/native-match-corrected/match.json"
       ],
-      "updatedAt": "2026-11-26T21:24:26.681Z",
+      "updatedAt": "2026-12-03T12:51:43.141Z",
       "family": "place_aftermath_wreck_liner_bow",
       "relatedModels": [
         "runtime:place_aftermath_wreck_liner_bow:place_aftermath_wreck_liner_bow"
@@ -16010,72 +16009,75 @@
         {
           "role": "authoring",
           "path": "assets/ships/parts/wholeships/borrowed_voice_ring_lod1.glb",
-          "sha256": "3abe6cb9df675c1cf6711cb9ba26cd912bdbb617b5b51da0c1f9db978b1b5189",
+          "sha256": "19358dd90531f0678fe589f95676fc8b3069a3881f2d78f748a4fb5ae1710f7a",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "authoring",
           "path": "assets/ships/parts/wholeships/borrowed_voice_ring_lod2.glb",
-          "sha256": "1f18f6cd3c98f981330e0313d32282ed6b6b92a92404822332649c3a4141b718",
+          "sha256": "ddf9b56e3dccdebe1d703f4a2d89f000f019cba2e1b369423a78686ecc7bba6c",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "authoring",
           "path": "assets/ships/parts/wholeships/borrowed_voice_ring.glb",
-          "sha256": "2bb35cb8e1fd917841551dd2c276cb4c326231cf53c50a5cdb9ecc58b8ca49cf",
+          "sha256": "eef1d2b0540779b309319505fd4e1b5683712a2ed87f7f5b93cad7e20a29d45f",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/borrowed-voice-ring-lod1/render.glb",
-          "sha256": "5ac120086b933147ff627640007efd1daba28dddc530bd1a02d896e0f3c6258d",
+          "sha256": "6b1537c555609db229f78aa1f723216952801fde2e0cd80649176c605702fb60",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/borrowed-voice-ring-lod2/render.glb",
-          "sha256": "026c5b9f7c71f5190a72c726caabf428d9a939a0502f5af442085c2bfc52a6d9",
+          "sha256": "b35126f5b877d564f2deb9e18d1b6aea6126083e05e5366aa48b07ccb0e94072",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/borrowed-voice-ring/render.glb",
-          "sha256": "bfbcb3fc5f48778b96ecd3ba314e285f5c63fb952bef760dd42f9e105e3d36ec",
+          "sha256": "8824f1f24b431923481946bccda45a47d70b888c378ea778cfb4c2fbe5a6fbef",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "release",
           "path": "assets/ships/release/parts/wholeships/borrowed_voice_ring_lod1.glb",
-          "sha256": "f5fcaad22808128ad4eb9ae0fd2fa3c4d7375e520458958ea008c5f069ea70a9",
+          "sha256": "6b950859874a1a8097e9fb3878c672147031fc4c37a07c889fc61e51dab1aa5d",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "release",
           "path": "assets/ships/release/parts/wholeships/borrowed_voice_ring_lod2.glb",
-          "sha256": "7f5d0cfd579f43302901ee251a62aaa5de9b02baa87277477c2c3811851a1f8a",
+          "sha256": "1880b70558b70192fb0afec746eaae33b035b85575b8661b7e5f4826603b6696",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "release",
           "path": "assets/ships/release/parts/wholeships/borrowed_voice_ring.glb",
-          "sha256": "5e3f9e0e135d461a5c84588fefb8ba0a8a654450393968a4444b14ef8740aef9",
+          "sha256": "dbec980e0138b03f33b0f60dc9dd4fab348bcc7dd27c204970943f24cbdda5a4",
           "sha256Source": "current-file-bytes"
         }
       ],
       "views": [
-        "chase",
-        "close",
-        "inspect"
+        "flight",
+        "close"
       ],
-      "changes": "No asset change; capture-based review.",
-      "issues": "Isolated evidence only; in-scene composition view pending.",
+      "changes": "Installed the exact reviewed 256px mipped dry membrane maps on the pale tissue. The six ring fan UVs now use about two repeats each. The same mesh, pivots, material slots, and texture channels carry the finish.",
+      "issues": "The alternate authored tiers have separate ledger entries. The ordinary Borrowed Voice encounter uses these base packages.",
       "evidence": [
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-places-sites-20261116/sites-1/borrowed_voice_ring_chase.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-places-sites-20261116/sites-1/borrowed_voice_ring_close.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-places-sites-20261116/sites-1/borrowed_voice_ring_inspect.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-places-sites-20261116/sites-1/_sheet_close.png"
+        ".devshots/graphics-review-dec03/borrowed-voice-material/candidate-report.json",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/live-comparison.json",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/stock-failure.png",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-live-comparison.json",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-stock-approach.png",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-candidate-approach.png",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-stock-near.png",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-candidate-near.png"
       ],
-      "updatedAt": "2026-11-26T21:24:27.647Z"
+      "updatedAt": "2026-12-03T12:51:43.169Z"
     },
     "runtime:SF_PLACE_BREAKAWAY_FORK:place_breakaway_fork": {
       "status": "passed",
@@ -20060,72 +20062,75 @@
         {
           "role": "authoring",
           "path": "assets/ships/parts/wholeships/borrowed_voice_a_lod1.glb",
-          "sha256": "81eff0a40f83c38b66faa29ed1d2b1d48eea2107f247e9c4b2dcf316c1485892",
+          "sha256": "57987ae4d8c3c8fef3ab6e43d2870c8d881658453878a78e113066377573f63d",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "authoring",
           "path": "assets/ships/parts/wholeships/borrowed_voice_a_lod2.glb",
-          "sha256": "03f9f90a221c9717c5c7d55baf3e32788bcacc3b0453df999b9bfea37ea6f249",
+          "sha256": "35a049b8a3bcd46a370eade6aff726e29b34cb5de56724d31e9087b8162ae817",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "authoring",
           "path": "assets/ships/parts/wholeships/borrowed_voice_a.glb",
-          "sha256": "eeb82edf94ad35cb90d10b6c3c25ca7d74cb78fc5381819b509e531a48df0dc8",
+          "sha256": "8c5f28125c68fa2e58a826aa399221176e3387741bbab4779230a03acea806dd",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/borrowed-voice-a-lod1/render.glb",
-          "sha256": "cae2fee863799ace094964c7decc70412ad28c0f5b5b534cacdbcd4605f7cc94",
+          "sha256": "a55c2f118bd511bebb055ffc33677cc1053aa58b5043a851b24c1724f36d8633",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/borrowed-voice-a-lod2/render.glb",
-          "sha256": "71ef81a5166af697950c643c75580623faddaa8f11475fa22288078fb5d55020",
+          "sha256": "10f54e6820e823d261a456fa0d73810040ddbbb4255c23a30df925cf60f3842f",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/borrowed-voice-a/render.glb",
-          "sha256": "3830704abb82d60cab937170a72c3b29c65be697912e45dc4a087d3a4b2d563e",
+          "sha256": "e0ed702a23b0d2bc820c70596cdf383d6dcb23bffdceff2e3fcf116f87b61e82",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "release",
           "path": "assets/ships/release/parts/wholeships/borrowed_voice_a_lod1.glb",
-          "sha256": "eb90c9abe308b520b9f7c619c46e6be73474f1c5966ed774ac3ac3ea431c3c07",
+          "sha256": "37c3beb6cb5c67dbea5aabc8dcb95f38a20d4b06f357df78a747e688f989507b",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "release",
           "path": "assets/ships/release/parts/wholeships/borrowed_voice_a_lod2.glb",
-          "sha256": "ab1d37c096050cec43ae95da00802b88a339b78a2ff3ede448808687b4547280",
+          "sha256": "6bd817e978b3703711f7a838de9f57aa652248884a76d2b95e68348057ecd2b0",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "release",
           "path": "assets/ships/release/parts/wholeships/borrowed_voice_a.glb",
-          "sha256": "9b131ce66ddba870937e80d410975a587b06ba43010b054584c48e3e247cbddb",
+          "sha256": "735e4413c084d513fb8acce7125ed58c6fedd63b0d66ce113d457174cb467cdd",
           "sha256Source": "current-file-bytes"
         }
       ],
       "views": [
-        "chase",
-        "close",
-        "inspect"
+        "flight",
+        "close"
       ],
-      "changes": "No asset change; capture-based review.",
-      "issues": "Isolated evidence only; in-scene composition view pending.",
+      "changes": "Installed the exact reviewed 256px mipped dry membrane maps on the pale tissue. The same mesh, pivots, material slots, and texture channels carry the finish.",
+      "issues": "The alternate authored tiers have separate ledger entries. The ordinary Borrowed Voice encounter uses these base packages.",
       "evidence": [
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/borrowed_voice_a_chase.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/borrowed_voice_a_close.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/borrowed_voice_a_inspect.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/_sheet_close.png"
+        ".devshots/graphics-review-dec03/borrowed-voice-material/candidate-report.json",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/live-comparison.json",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/stock-failure.png",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-live-comparison.json",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-stock-approach.png",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-candidate-approach.png",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-stock-near.png",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-candidate-near.png"
       ],
-      "updatedAt": "2026-11-26T21:24:28.504Z"
+      "updatedAt": "2026-12-03T12:51:43.190Z"
     },
     "runtime:SF_PROP_BORROWED_VOICE_B:borrowed_voice_b": {
       "status": "passed",
@@ -20134,72 +20139,75 @@
         {
           "role": "authoring",
           "path": "assets/ships/parts/wholeships/borrowed_voice_b_lod1.glb",
-          "sha256": "4ed354e9189bb84ac542f7751fc5818d551785515dd70606d72a446566528f94",
+          "sha256": "52af19b4a69c69edb3c6f49b1677142fc208aefecb9a065fb495fe4247e0fc83",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "authoring",
           "path": "assets/ships/parts/wholeships/borrowed_voice_b_lod2.glb",
-          "sha256": "e04149254b2fadd01d8e674083aff2b5a6aeb43e41bbd82223bcf44c213f8f83",
+          "sha256": "6cfd0c38abf8885a75b8128c757579845b7a5a14a6b4ac621628b96a4daa5639",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "authoring",
           "path": "assets/ships/parts/wholeships/borrowed_voice_b.glb",
-          "sha256": "220b46e1dbf42515d41431f83f63aa6295de57463b3306420f32ea53f148fa64",
+          "sha256": "a486b8c8edbf3bdef820baf8a5b5bf2dc173b3ce6608b5a00c293435aad70551",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/borrowed-voice-b-lod1/render.glb",
-          "sha256": "91755fcec9a0f813e06faffdfa0517514f37315e0718bfd16ea5241c5e2e6b1d",
+          "sha256": "724d847a0b82628f17589c893e564e9f1fb691ee196ddf3bd63015072aa68b73",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/borrowed-voice-b-lod2/render.glb",
-          "sha256": "a8f28b09d50748688ea7693509885fe5d295fb41351ab27fc4e51bf9ea2993bc",
+          "sha256": "9875306efcd1d4c0269b62ebce9c2659ac25b8f789f378eaf3edc0266e24d6bb",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/borrowed-voice-b/render.glb",
-          "sha256": "4e3c27398193c11f1c921af24afa4da4ba1f797ce72fd16b9547de35af7f6b8c",
+          "sha256": "623630cb16fb03847925a7b85e9426fcc172705fc69a8216704d4cb787ffc50b",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "release",
           "path": "assets/ships/release/parts/wholeships/borrowed_voice_b_lod1.glb",
-          "sha256": "25eacc2e79068f1dc023d4d51a476b105ecd5696ff2bdab4695a2644cc5e971e",
+          "sha256": "b172fc7ac3a0f67a8bb29c4c2691adee3421d066a7e13b68fca40fb72d70a2c2",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "release",
           "path": "assets/ships/release/parts/wholeships/borrowed_voice_b_lod2.glb",
-          "sha256": "29d09926aeae3d02a473cb07712d8b3b4411d0805c3febba224cdead0bc7d3a1",
+          "sha256": "693b9c074e48991115ecd48a706a70287c59e997d236eb28138c33daff0e9699",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "release",
           "path": "assets/ships/release/parts/wholeships/borrowed_voice_b.glb",
-          "sha256": "1f57ec52beefcccc55d931edd725d630c0ca76112750019b56936318a2066078",
+          "sha256": "cff08c7327a085168712d7ddfeeb73c0cbaa1cda9731cc48894066a867ae9683",
           "sha256Source": "current-file-bytes"
         }
       ],
       "views": [
-        "chase",
-        "close",
-        "inspect"
+        "flight",
+        "close"
       ],
-      "changes": "No asset change; capture-based review.",
-      "issues": "Isolated evidence only; in-scene composition view pending.",
+      "changes": "Installed the exact reviewed 256px mipped dry membrane maps on the pale tissue. The same mesh, pivots, material slots, and texture channels carry the finish.",
+      "issues": "The alternate authored tiers have separate ledger entries. The ordinary Borrowed Voice encounter uses these base packages.",
       "evidence": [
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/borrowed_voice_a_lod1_chase.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/borrowed_voice_a_lod1_close.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/borrowed_voice_a_lod1_inspect.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/_sheet_close.png"
+        ".devshots/graphics-review-dec03/borrowed-voice-material/candidate-report.json",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/live-comparison.json",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/stock-failure.png",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-live-comparison.json",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-stock-approach.png",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-candidate-approach.png",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-stock-near.png",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-candidate-near.png"
       ],
-      "updatedAt": "2026-11-26T21:24:28.512Z",
+      "updatedAt": "2026-12-03T12:51:43.211Z",
       "family": "Borrowed Voice props"
     },
     "runtime:SF_PROP_BORROWED_VOICE_C:borrowed_voice_c": {
@@ -20209,76 +20217,79 @@
         {
           "role": "authoring",
           "path": "assets/ships/parts/wholeships/borrowed_voice_c_lod1.glb",
-          "sha256": "4c05f89949f81e2faa5007b17a52eb17013b8d401a78a35a63fb62d87496ad50",
+          "sha256": "64b375a4f71537787bf32da518323deaa8a2efdbea09c60c075c4f91c5aec9e4",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "authoring",
           "path": "assets/ships/parts/wholeships/borrowed_voice_c_lod2.glb",
-          "sha256": "f35f7015ff7c60a23d25b2783ed40efc5c1f9cd3578dda670cb08dbdffa8b2b0",
+          "sha256": "a861f879cf8160d4dad2687b135f48d774ad7185bf6bc5d7f3128e339c598758",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "authoring",
           "path": "assets/ships/parts/wholeships/borrowed_voice_c.glb",
-          "sha256": "3dbc3ab95135d0ed9d8ae2af051e007a89f6e9161e3d3834fdbb86f08f4ba598",
+          "sha256": "d2ebe4c478cc29e59c9af6aaaf6b7525cfbfbe154bded6c41e3c79e569e52603",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/borrowed-voice-c-lod1/render.glb",
-          "sha256": "e6f97751b89f31e74fccb578c4ecc4ef4013d57720f4a6906445c838ffdc18cd",
+          "sha256": "a1c3a86a6f3995fbc9fdb93b1c74dafec873e573e3c27034590b5c3e435a8a54",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/borrowed-voice-c-lod2/render.glb",
-          "sha256": "e604c199241f71205d09355e00cf7c3ae74a566e736fd950b9a533f43e091822",
+          "sha256": "d9be74a0ef9e9ff235f1fa84cb90025278701b74afcae68b28e50e96cd721469",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/borrowed-voice-c/render.glb",
-          "sha256": "0d49f8da5cf04571641d8c6f8b6f2f1e186409bb5d708fd3dd9d26980e0229a3",
+          "sha256": "3a247c9081f14a94f8b669dde3ef81bee102984a9c860052e57e7f45bcbe13db",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "release",
           "path": "assets/ships/release/parts/wholeships/borrowed_voice_c_lod1.glb",
-          "sha256": "794bef3435de94bdf337b979023bfb7760d341be72bb12de787053d943824a1d",
+          "sha256": "226bb9a9516eda3ee620956ef7badbfc53f410fe7af38d30a556390538f1cba1",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "release",
           "path": "assets/ships/release/parts/wholeships/borrowed_voice_c_lod2.glb",
-          "sha256": "f7d74f1c5d86ec3828df379db7fa6875b08bf4352230ecd3df0b64eb44612a33",
+          "sha256": "4c7ec24cb160600db7863f771b7b4c6649a9836354cfdd82d431281a510ed3a0",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "release",
           "path": "assets/ships/release/parts/wholeships/borrowed_voice_c.glb",
-          "sha256": "b78c51fccda8c90f169c554a6d61605c6ff0fe623b223d9715696e4a7efc9338",
+          "sha256": "fbfd81187539eca98e01dc46956bb49195911065f41837781267ba94dc188d69",
           "sha256Source": "current-file-bytes"
         }
       ],
       "views": [
-        "chase",
-        "close",
-        "inspect"
+        "flight",
+        "close"
       ],
-      "changes": "No asset change; capture-based review.",
-      "issues": "Isolated evidence only; in-scene composition view pending.",
+      "changes": "Installed the exact reviewed 256px mipped dry membrane maps on the pale tissue. The same mesh, pivots, material slots, and texture channels carry the finish.",
+      "issues": "The alternate authored tiers have separate ledger entries. The ordinary Borrowed Voice encounter uses these base packages.",
       "evidence": [
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/borrowed_voice_a_lod2_chase.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/borrowed_voice_a_lod2_close.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/borrowed_voice_a_lod2_inspect.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/_sheet_close.png"
+        ".devshots/graphics-review-dec03/borrowed-voice-material/candidate-report.json",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/live-comparison.json",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/stock-failure.png",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-live-comparison.json",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-stock-approach.png",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-candidate-approach.png",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-stock-near.png",
+        ".devshots/graphics-review-dec03/borrowed-voice-material/far-candidate-near.png"
       ],
-      "updatedAt": "2026-11-26T21:24:28.520Z",
+      "updatedAt": "2026-12-03T12:51:43.250Z",
       "family": "Borrowed Voice props"
     },
     "runtime:SF_PROP_ILEX_VAULT:ilex_vault": {
-      "status": "passed",
+      "status": "needs follow-up",
       "current": true,
       "version": [
         {
@@ -20302,19 +20313,19 @@
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/ilex-vault-lod1/render.glb",
-          "sha256": "96d672b1629a4d9ea58e7b7ce40eabf03b55e0b8359ae6672fdbea9aa6bbafea",
+          "sha256": "a8fa44b14df538a6462cbda82a87109ccf23f4e5f2487f3c07e3526b85e858a2",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/ilex-vault-lod2/render.glb",
-          "sha256": "f9d00c9921ccc6d3deedc33a351bc400eedef188802219cdcea5ebc32c72206b",
+          "sha256": "f2c6bc7f2b9fcc74a526e917cdb0def31599b53b534a7a32dabe30ea015bea67",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/ilex-vault/render.glb",
-          "sha256": "6eb4292555057d3cc21919f545b5bd681570e7d7a2866c81744f8d9f4029caea",
+          "sha256": "141cb60596bd3d0cda02a68784757e06e55efc27c8a6769e44bb8844f0e15985",
           "sha256Source": "current-file-bytes"
         },
         {
@@ -20337,19 +20348,17 @@
         }
       ],
       "views": [
-        "chase",
-        "close",
         "inspect"
       ],
-      "changes": "No asset change; capture-based review.",
-      "issues": "Isolated evidence only; in-scene composition view pending.",
+      "changes": "References the six existing content-addressed panel and machinery textures. Each resource is byte-identical to its original embedded image, with the material, texture, and sampler assignments preserved.",
+      "issues": "Capture an identifiable detached vault in ordinary Tethys flight. Keep the vault's physical separation and tow visible. The alternate tiers were checked in isolation. The lower tiers lose part or all of the dark collar.",
       "evidence": [
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/borrowed_voice_b_chase.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/borrowed_voice_b_close.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/borrowed_voice_b_inspect.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/_sheet_close.png"
+        ".devshots/graphics-review-dec03/pod-family/ilex-vault-paired.png",
+        ".devshots/graphics-review-dec03/pod-family/shared-capture.json",
+        ".devshots/graphics-review-dec03/pod-family/loose-payload-live-ilex-vault-reprise.json",
+        ".devshots/graphics-review-dec03/pod-family/loose-payload-live-ilex-vault-tow.json"
       ],
-      "updatedAt": "2026-11-26T21:24:28.527Z"
+      "updatedAt": "2026-12-03T12:51:43.103Z"
     },
     "runtime:SF_PROP_KILNBACK_CASK:kilnback_cask": {
       "status": "passed",
@@ -20376,19 +20385,19 @@
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/kilnback-cask-lod1/render.glb",
-          "sha256": "0911b4fb7aec153e5267150961917129a2f2b3e804a68877332fc25f3490e6fc",
+          "sha256": "24190ff05012baecf87b67dd06edd7cd0662c12f791dc7e716c66b9fe57b010b",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/kilnback-cask-lod2/render.glb",
-          "sha256": "f27360dfcff027028b3373cffff3fb2421ba3fa2fbebfdddcb982008ffc31734",
+          "sha256": "e5aa85b0348b5446f7cb719ccbae94c20011227fa98b73467f2cfa18204f397e",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/kilnback-cask/render.glb",
-          "sha256": "ceac3955b9d156f1e5e246c804f9d9cb467b325968c55be21a051b3a94f52c34",
+          "sha256": "116590d724bb273670d5cf12ecb8c29498462b10009cd62dd7a84c9768f7af52",
           "sha256Source": "current-file-bytes"
         },
         {
@@ -20411,93 +20420,93 @@
         }
       ],
       "views": [
-        "chase",
-        "close",
-        "inspect"
+        "flight",
+        "inspect",
+        "close"
       ],
-      "changes": "No asset change; capture-based review.",
-      "issues": "Isolated evidence only; in-scene composition view pending.",
+      "changes": "References the six existing content-addressed panel and machinery textures. Each resource is byte-identical to its original embedded image, with the material, texture, and sampler assignments preserved.",
+      "issues": "The reviewed route covers the detached tank and its tether affordance. Latch motion and coolant rupture are separate effects. Gameplay timing remains unmeasured.",
       "evidence": [
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/borrowed_voice_b_lod1_chase.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/borrowed_voice_b_lod1_close.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/borrowed_voice_b_lod1_inspect.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/_sheet_close.png"
+        ".devshots/graphics-review-dec03/pod-family/kilnback-cask-paired.png",
+        ".devshots/graphics-review-dec03/pod-family/shared-capture.json",
+        ".devshots/graphics-review-dec03/pod-family/kilnback-cask-live-approach.png",
+        ".devshots/graphics-review-dec03/pod-family/kilnback-cask-live-near.png",
+        ".devshots/graphics-review-dec03/pod-family/loose-payload-live-kilnback-cask.json"
       ],
-      "updatedAt": "2026-11-26T21:24:28.535Z"
+      "updatedAt": "2026-12-03T12:51:43.116Z"
     },
     "runtime:SF_PROP_MOTHLIGHT_LAMP:mothlight_lamp": {
-      "status": "passed",
+      "status": "needs follow-up",
       "current": true,
       "version": [
         {
           "role": "authoring",
           "path": "assets/ships/parts/wholeships/mothlight_lamp_lod1.glb",
-          "sha256": "0be88ff14550c695fe39fbab55492adae28f941f02a4990e6788fc901166020a",
+          "sha256": "22435aafb813e9fff9c60214b35928e9b2bf9c69fe8e57a7e88e99a4651ee687",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "authoring",
           "path": "assets/ships/parts/wholeships/mothlight_lamp_lod2.glb",
-          "sha256": "07483a13330e041b3d8710a0e7bdd41118aea80bec85ce78d81039fbb9b92e9e",
+          "sha256": "62b371f7d75673a6567034bc22955a8df7a5aa37f6d8150fa492c6936e7e3041",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "authoring",
           "path": "assets/ships/parts/wholeships/mothlight_lamp.glb",
-          "sha256": "e1cc503fc3bb614175b7587ce4b6a21263c306766746ac1faf7af289979504e7",
+          "sha256": "c264cc9bcd987cf4894bcb18a467baa8770fd7d9e27de51d374dfba5e7efec99",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/mothlight-lamp-lod1/render.glb",
-          "sha256": "a2d73ea4b8641878b763ffdf7feaba06bc1ad0dd31fb8912c593b4171af59099",
+          "sha256": "7e5afde74cbb6a774e1542e3961c4322abe0c4183bae1518966c1f92172a04d3",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/mothlight-lamp-lod2/render.glb",
-          "sha256": "a1631a9c72d47f65680b9e8d80abc56d3794228bd301be0d9a8b02037a1f269b",
+          "sha256": "b82e482302a9b4450f295ffb2bc4148f21223e51206ecc46c1fcfb70edd1d731",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "package",
           "path": "assets/ships/release/render-packages/mothlight-lamp/render.glb",
-          "sha256": "f5ba242bb669ea557b88498422b448e773eca47ea0c43dc9a9607a8458383980",
+          "sha256": "3d498519984dfdea56b385041757d9ffe31585de5d5da89e9caedae1eb129a50",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "release",
           "path": "assets/ships/release/parts/wholeships/mothlight_lamp_lod1.glb",
-          "sha256": "3c1d6cce519a1b1e2f34f8b32d952f41cf394df5e9edc35feb67b874e0086968",
+          "sha256": "adfd2e4bcf3c5b1e9786800f57963320a4b1b083fecbcb90bd885766a8ad65e9",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "release",
           "path": "assets/ships/release/parts/wholeships/mothlight_lamp_lod2.glb",
-          "sha256": "c767fd84f0bc7419cb30489f6348534d4f1f5b854ff1b3f3d7edd95f76a9fd71",
+          "sha256": "2b4932883e309aee81b9d20ea41baec630645b48cc68ef96a5d9138f5e965f9f",
           "sha256Source": "current-file-bytes"
         },
         {
           "role": "release",
           "path": "assets/ships/release/parts/wholeships/mothlight_lamp.glb",
-          "sha256": "f855feea7c39d688c2dd65cb8b6508e9f74ff07fde15786344b31457e33f1dae",
+          "sha256": "36b62ab7d5919d9eaa9f106ad2242064c1cf5fb065f5c745adf56abf4b7b4502",
           "sha256Source": "current-file-bytes"
         }
       ],
       "views": [
-        "chase",
-        "close",
+        "flight",
         "inspect"
       ],
-      "changes": "No asset change; capture-based review.",
-      "issues": "Isolated evidence only; in-scene composition view pending.",
+      "changes": "References the six existing content-addressed panel and machinery textures. Each resource is byte-identical to its original embedded image, with the material, texture, and sampler assignments preserved.",
+      "issues": "The decoy drifted out of the near frame. Judge the charged warning while it is visible in moving combat and compare its readability with the real gun cue.",
       "evidence": [
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/borrowed_voice_b_lod2_chase.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/borrowed_voice_b_lod2_close.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/borrowed_voice_b_lod2_inspect.png",
-        "C:/Users/93rob/Documents/GitHub/SpaceFace/.devshots/fleet/graphics-overhaul-asset-review-current/rt-props-20261116/_sheet_close.png"
+        ".devshots/graphics-review-dec03/pod-family/mothlight-lamp-paired.png",
+        ".devshots/graphics-review-dec03/pod-family/shared-capture.json",
+        ".devshots/graphics-review-dec03/pod-family/mothlight-lamp-live-approach.png",
+        ".devshots/graphics-review-dec03/pod-family/loose-payload-live-mothlight-lamp.json"
       ],
-      "updatedAt": "2026-11-26T21:24:28.543Z"
+      "updatedAt": "2026-12-03T12:51:43.127Z"
     },
     "runtime:SF_PROP_THIMBLE_RECORDER:thimble_recorder": {
       "status": "passed",

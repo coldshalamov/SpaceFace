@@ -1,0 +1,11 @@
+{
+  "path": "assets/characters/ruckus/ruckus-lod1.glb",
+  "sha256": "46fcdcbee15d8b3896fd25b280c900b096fb80153efca2c48e18885333d98a52",
+  "bytes": 577752,
+  "status": "reviewed",
+  "basis": "Exact standalone GLB digest received by the Ceres Adventure checkpoint.",
+  "reviewed": "Opened the live Ceres root with its existing middle tier selected at 360 WU. It carries the same jaw, amber body and cyan face cues at that screen size.",
+  "changes": "Recorded its live distance selection and reduced geometry.",
+  "evidence": [".devshots/graphics-review-dec02/procedural/ruckus-context/body-360wu.png", ".devshots/graphics-review-dec02/procedural/ruckus-context-fixed/report.json"],
+  "performance": "41 submissions, 11,280 triangles and zero texture maps at the checked tier."
+}

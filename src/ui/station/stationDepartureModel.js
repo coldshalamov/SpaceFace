@@ -11,6 +11,7 @@ import { stationTabLabel } from './stationHubModel.js';
 import { activeMissionCount } from './stationMissionModel.js';
 import { playerYardSummary } from './serviceQuotes.js';
 import { sellableCargoQuantity } from '../../systems/cargoReservations.js';
+import { firstDockHandoffVisible as showFirstDockHandoff } from '../../presentation/stationBerthStage.js';
 
 const COMMODITY_BY_ID = new Map(COMMODITIES.map((c) => [c.id, c]));
 
@@ -308,26 +309,9 @@ function sellableCargoUnits(state) {
   return total;
 }
 
-function firstDockStoryIndex(state) {
-  const story = state && state.story || {};
-  const raw = story.beatIndex != null ? story.beatIndex :
-    (story.currentBeatIndex != null ? story.currentBeatIndex : story.beat);
-  const n = Number(raw);
-  return Number.isFinite(n) ? n : null;
-}
-
 /** Whether the opening docked route still owes the player the 3-step Getting Started strip. */
 export function firstDockHandoffVisible(state, stationId) {
-  if (!state || !stationId) return false;
-  const ob = state.onboarding || null;
-  const beatDoneAt = ob && ob.beatDoneAt || {};
-  const storyIndex = firstDockStoryIndex(state);
-  const firstLoopOpen = !!ob && ob.active === true && ob.finished !== true;
-  const earlyStory = storyIndex != null && storyIndex <= 1;
-  if (ob && (ob.finished === true || beatDoneAt.choice != null)) return false;
-  if (!firstLoopOpen && !earlyStory) return false;
-  if (activeMissionCount(state) > 0 && beatDoneAt.dock != null) return false;
-  return true;
+  return showFirstDockHandoff(state, stationId);
 }
 
 // Launch readiness is about the SHIP, not about the job list: a "no tracked job" warning belongs to

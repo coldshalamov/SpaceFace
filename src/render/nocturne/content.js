@@ -8,6 +8,7 @@ import {
   NOCTURNE_COMPOSITIONS, NOCTURNE_CONTENT_LIMITS, NOCTURNE_LAYOUTS,
   NOCTURNE_LIGHT_PROFILES, NOCTURNE_PROFILE_ALIASES, NOCTURNE_LUMINOUS_ASTEROID_TYPES,
 } from '../../data/nocturneLighting.js';
+import { PICKUP_KIND, classifyPickupKind, isLargeLightPoolPickup } from '../../core/pickupKind.js';
 import { NocturneProbes } from './probes.js';
 import { worldNowFor } from '../worldFrame.js';
 
@@ -66,6 +67,12 @@ export function resolveNocturneArchetype(entity) {
   if (type === 'asteroid') return data.oreGlow === true || data.luminous === true
     || NOCTURNE_LUMINOUS_ASTEROID_TYPES.includes(entity.defId || data.defId) ? 'ore' : null;
   if (type === 'pickup' && data.ventedCore === true) return 'core';
+  if ((type === 'pickup' || type === 'payload') && isLargeLightPoolPickup(entity)) {
+    const pickupKind = classifyPickupKind(entity);
+    if (pickupKind === PICKUP_KIND.REPAIR_CANISTER) return 'pickup_repair';
+    if (pickupKind === PICKUP_KIND.POWER_CHARGE) return 'pickup_charge';
+    if (pickupKind === PICKUP_KIND.CARGO) return 'pickup_cargo';
+  }
   if (type === 'anomaly' || type === 'fauna' || type === 'organism') {
     if (data.ecology?.disguised === true || data.luminous === false) return null;
     return data.luminous === true || data.bioluminescent === true || /hive|infest|biolumin/.test(name)

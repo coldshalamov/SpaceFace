@@ -359,21 +359,11 @@ export const survivalWave = {
         commanderDown: false,
       };
     }
-    // Arena boss identity: outside the Foundry the champion belongs to the room's physical
-    // law — the Quarry Overseer in the belt, the Tidal Engine at the saddle. The base rotation
-    // stays arena-blind; here the plan block's label, entrance line and trick are overlaid with
-    // the arena's own identity for this act. helios_core resolves null and is never touched.
-    if (swarm && swarm.boss) {
-      const arenaIdentity = arenaBossIdentityFor(run && run.arenaId, wave);
-      if (arenaIdentity) {
-        swarm.bossLabel = arenaIdentity.label;
-        swarm.bossLine = arenaIdentity.line;
-        // FB-024/FB-027: a capital row carries a score, a compositional row a trick — never
-        // both. The arena trick only overlays a row that was compositional to begin with.
-        if (arenaIdentity.trickId && swarm.bossTrickId && !swarm.bossScoreId) {
-          swarm.bossTrickId = arenaIdentity.trickId;
-        }
-      }
+    // The planned champion supplies the visible name. The existing arena-law trick
+    // remains a gameplay override for compositional bosses that already carry one.
+    if (swarm?.boss && swarm.bossTrickId && !swarm.bossScoreId) {
+      const arenaTrick = arenaBossIdentityFor(run.arenaId, wave)?.trickId;
+      if (arenaTrick) swarm.bossTrickId = arenaTrick;
     }
     this._swarm = swarm;
     this._circuitCores = [];
@@ -1178,13 +1168,14 @@ export const survivalWave = {
         && typeof this._swarm.bossScoreId === 'string'
         && this._swarm.bossScoreId
         && entry.enemyId === this._swarm.bossEnemyId ? this._swarm.bossScoreId : null;
+      const arenaBossName = swarmCapitalScore && entry.enemyId === SWARM_BOSS_ENEMY_ID
+        && !this._swarm.circuit && arenaBossIdentityFor(run?.arenaId, this._wave)
+        ? this._swarm.bossLabel : null;
       const gauntletRegent = gauntletFinale && entry.role === 'elite' && entry.enemyId === WAVE_30_FINALE_ENEMY_ID;
       const capitalScore = gauntletRegent ? CAPITAL_BOSS_REGENT_ENCOUNTER_ID : swarmCapitalScore;
       const characterScore = this._swarm && typeof entry.characterScoreId === 'string'
         && entry.characterScoreId;
       // The Umbrella, Again owes a paired screen only on its staged course package.
-      const dartLesson = this._swarm && !this._swarm.circuit && this._wave === 3
-        && entry.debut === true && entry.enemyId === 'detonator_dart' && !!activeFoundryHall(this.state);
       // A deferred tail keeps the same package index, unlike the reinforcement stream.
       const wardenPair = this._swarm && !this._swarm.circuit && this._wave === 26
         && entry.staged === true && entry.enemyId === 'warden_escort'
@@ -1192,6 +1183,8 @@ export const survivalWave = {
       const authored = pressCast?.packages[entry.packageIndex];
       const foundryPressRoute = authored && authored.enemyId === entry.enemyId
         ? pressCast.pressApproaches?.[entry.gateGroup] : null;
+      const dartLesson = this._swarm && !this._swarm.circuit && this._wave === 3
+        && entry.debut === true && entry.enemyId === 'detonator_dart' && !!activeFoundryHall(this.state);
       const receipt = materializeWaveBatch(this.ctx, {
         ownerId,
         enemyId: entry.enemyId,
@@ -1199,7 +1192,6 @@ export const survivalWave = {
         count,
         gateGroup: entry.gateGroup,
         positions: Array.isArray(entry.positions) ? entry.positions : undefined,
-        dartLesson,
         seed,
         wave: this._wave,
         packageIndex: Number.isInteger(entry.packageIndex) ? entry.packageIndex : 0,
@@ -1207,6 +1199,7 @@ export const survivalWave = {
         role: entry.role,
         swarm: !!this._swarm,
         wardenPair,
+        dartLesson,
         foundryPressRoute,
         requireClearMassline: !!maw && !maw.mawSupplyTell && !maw.bossKilled && !maw.terminal,
         champion: entry.champion === true,
@@ -1215,6 +1208,7 @@ export const survivalWave = {
         roomAnchor: entry.wall === true ? this._massGapAnchor : null,
         // PQ-133.08: law arenas stamp their wave-10 boss's dressing kind off this id.
         arenaId: run && run.arenaId,
+        arenaBossName,
         // FB-024: the capital champion's single hull runs the authored score. FB-027: a
         // compositional champion's bodies carry the row's hunter trick.
         capitalBoss: !!(capitalScore || characterScore),

@@ -23,5 +23,5 @@
   ],
   "remaining": "Inspect the final release on the player route and verify gameplay cost.",
   "previousVerifiedSha256": "a66734675824fc5769b3ad9c59e72d2ea69ff3c579b8a2a2e1e14182476a776b",
-  "performance": "Nine packed primitives before and after; reuses the same 54 KB compressed image as rack and sorter. Actual frame-time effect remains unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Nine packed primitives before and after; reuses the same 54 KB compressed image as rack and sorter. Actual frame-time effect remains unmeasured."
 }

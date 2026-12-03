@@ -23,5 +23,5 @@
   ],
   "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
   "previousVerifiedSha256": "72cc5f68b35353a9ff463f7d357cfff01629de91ac5fd083188b82af5fd18d13",
-  "performance": "Seven packed primitives before and after; one new 512 x 256 compressed atlas. Gameplay frame-time and GPU memory impact are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Seven packed primitives before and after; one new 512 x 256 compressed atlas. Gameplay frame-time and GPU memory impact are unmeasured."
 }

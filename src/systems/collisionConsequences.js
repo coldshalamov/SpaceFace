@@ -38,6 +38,7 @@ import { combatFlag, massline2Flag } from '../data/featureFlags.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { WEAPONS } from '../data/weapons.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
+import { isRepairCanisterEntity } from '../core/pickupKind.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isPloughing, trackPloughReleases, ploughKill } from '../combat/ploughFlight.js';
@@ -186,6 +187,8 @@ export const collisionConsequences = {
     const a = entityById(state, payload.aId);
     const b = entityById(state, payload.bId);
     if (!a || !b || a === b || a.alive === false || b.alive === false) return;
+    // CX-093: repair canisters heal on impact rather than dealing kinetic collision damage.
+    if (isRepairCanisterEntity(a) || isRepairCanisterEntity(b)) return;
     const currentTick = nonNegativeTick(state.tick);
     const tick = Number.isFinite(payload.tick) ? nonNegativeTick(payload.tick) : currentTick;
     // physics interns the identical sorted pair key on the pooled payload — reuse it instead

@@ -13,6 +13,7 @@
 // the adapter exists and still failed).
 
 import { CRYO_LEVEL_ID } from '../../src/data/cryoLevel.js';
+import { FOUNDRY_ARENA_ID } from '../../src/data/swarmArenaLayout.js';
 import { SHIPBREAKING_YARD_EVENT_BRIDGE_ADAPTERS } from '../../src/features/shipbreakingYard/bridge.js';
 import { SWARM_FORTIFY_EVENT_BRIDGE_ADAPTERS } from '../../src/data/swarmFortifyView.js';
 
@@ -244,6 +245,14 @@ export const EVENT_BRIDGE_ADAPTERS = {
   'survivalArena:installed': (p) => {
     if (!isPlainObject(p) || !isPlainObject(p.roomSpec)) return undefined;
     const { roomSpec, ...receipt } = p;
+    if (p.arenaId === FOUNDRY_ARENA_ID && Array.isArray(receipt.toySpecs)) {
+      // Solid entities publish their own Nocturne lights. The install event carries toy geometry and clocks.
+      receipt.toySpecs = receipt.toySpecs.map((toy) => {
+        if (!isPlainObject(toy) || !('nocturne' in toy)) return toy;
+        const { nocturne, ...spec } = toy;
+        return spec;
+      });
+    }
     const flat = flattenEventPayload(receipt);
     const { at, thermal, islandRadius, fieldRadius, props, pylons, relays } = roomSpec;
     const cryo = p.arenaId === CRYO_LEVEL_ID;

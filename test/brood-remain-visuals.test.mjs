@@ -182,7 +182,7 @@ test('non-remain payloads and unknown remain kinds keep the sealed canister', ()
   const cell = factory.build({ id: 'p2', type: 'payload', radius: 3, data: {
     kind: 'payload', payloadType: 'charge_cell', chargeCell: { version: 1, charge: 5 },
   } });
-  assert.equal(cell.userData.visualLanguage, 'sealed-cargo-canister', 'charge cells are unchanged');
+  assert.equal(cell.userData.visualLanguage, 'power-charge-core', 'CX-093: charge cells wear the violet power-charge core');
   const stamped = factory.build({ id: 'p3', type: 'payload', radius: 4, data: {
     kind: 'payload', payloadType: 'brood_remains', broodRemain: { familyId: 'mite', kind: 'future_kind' },
   } });

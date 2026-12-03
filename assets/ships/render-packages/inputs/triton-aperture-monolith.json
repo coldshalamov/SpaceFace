@@ -28,8 +28,8 @@
     "metadataUrl": "assets/ships/release/render-packages/triton-aperture-monolith/render-package.json",
     "outputDir": "assets/ships/release/render-packages/triton-aperture-monolith",
     "releaseAssetId": "place_triton_aperture_monolith",
-    "releaseBytes": 425612,
-    "releaseSha256": "9fca3490604848109d4437d48554f4eaed77448d85be2b8ffc9e1bb4104c0d9f",
+    "releaseBytes": 425628,
+    "releaseSha256": "1c7f369cdc506420413b00e59950ac5dba02da9b5c1792b42e4ad3ce8a14cb6a",
     "rootNode": "place_triton_aperture_monolith",
     "runtimeAssetId": "place_triton_aperture_monolith",
     "sharedKtx2Hashes": [
@@ -45,11 +45,11 @@
     "ktx2Textures": 3,
     "meshoptBufferViews": 5,
     "release": "assets/ships/release/parts/places/place_triton_aperture_monolith.glb",
-    "releaseBytes": 425612,
-    "releaseSha256": "9fca3490604848109d4437d48554f4eaed77448d85be2b8ffc9e1bb4104c0d9f",
+    "releaseBytes": 425628,
+    "releaseSha256": "1c7f369cdc506420413b00e59950ac5dba02da9b5c1792b42e4ad3ce8a14cb6a",
     "source": "assets/ships/parts/places/place_triton_aperture_monolith.glb",
-    "sourceBytes": 4161240,
-    "sourceSha256": "d684c9ddf9f31344e988879d8b09654e68a9a7d4f84aa26e4a66a73e5228f0c8",
+    "sourceBytes": 4160956,
+    "sourceSha256": "6ce053d16a67f827a4d1a80de8f22263bf01acb8d423438dc782b3429c928792",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -122,8 +122,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 425612,
-    "sha256": "9fca3490604848109d4437d48554f4eaed77448d85be2b8ffc9e1bb4104c0d9f",
+    "bytes": 425628,
+    "sha256": "1c7f369cdc506420413b00e59950ac5dba02da9b5c1792b42e4ad3ce8a14cb6a",
     "uri": "assets/ships/release/parts/places/place_triton_aperture_monolith.glb"
   }
 }

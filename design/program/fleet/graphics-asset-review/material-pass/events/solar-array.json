@@ -18,9 +18,12 @@
     ".devshots/everyday-material-batch2/place_solar_array_inspect.png",
     ".devshots/solar-array-coarse-preview/place_solar_array_inspect.png",
     "test/solar-array-surface.test.mjs",
-    ".devshots/material-pass-capture/frames/solar-array-inspect.png"
+    ".devshots/material-pass-capture/frames/solar-array-inspect.png",
+    ".devshots/graphics-review-dec02/assets/place_solar_array_chase.png",
+    ".devshots/graphics-review-dec02/assets/place_solar_array_close.png"
   ],
   "remaining": "Inspect ordinary player-route appearance and gameplay frame-time impact.",
   "previousVerifiedSha256": "cff0a2b17ed4b3a877d792e08f3a603cf153b1217aed3ae129f638ddbfa58895",
-  "performance": "Eight packed primitives before and after; compressed solar image shared across packages. Gameplay impact unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Regular cell rows belong to the panel structure. Its stronger blue and paired wings distinguish it from the small pod arrays."
 }

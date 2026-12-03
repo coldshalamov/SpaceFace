@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/kit/assets/tiles/tile.arena.storm-lattice.png",
+  "sha256": "96ecb7aadefe778f3f65fadc8c27d68803b0da7c41e16be21f2f68fba0b93b8c",
+  "bytes": 419440,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/tiles-1.jpg",
+    "src/ui/screens/crucible.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 640,
+  "height": 360
+}

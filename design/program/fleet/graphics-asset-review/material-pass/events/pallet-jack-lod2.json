@@ -1,12 +1,16 @@
 {
   "packageKey": "pallet-jack-lod2",
-  "packageSha256": "01742998a152bb80a9e41c2a474945801ae23fb8222e1ed26f38b2623bfe0cf2",
+  "packageSha256": "dec557fd2bcc7b7dd20a5efb601ac5428671a70a8187be92a686e44370812170",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged LOD2 inspect view: Fork arms and compact body remain recognizable; large surfaces look relatively smooth. Packaged geometry has 4347 vertex references and 2600 indexed triangles; preview observed 25 draws.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-b/pallet_jack_lod2_inspect.png"
+    ".devshots/lod-material-review-b/pallet_jack_lod2_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/pallet_jack_lod2_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/pallet_jack_lod2_close.png"
   ],
   "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 11 draws, close 11 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The silhouette and large safety markings survive. The preview stays at 11 draws.",
+  "previousVerifiedSha256": "01742998a152bb80a9e41c2a474945801ae23fb8222e1ed26f38b2623bfe0cf2"
 }

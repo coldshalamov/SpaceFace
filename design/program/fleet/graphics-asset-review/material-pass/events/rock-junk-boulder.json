@@ -32,5 +32,5 @@
   ],
   "remaining": "Inspect the boulder in ordinary player context at gameplay scale and investigate whether the warning-band surface is worth changing; independently review the other size variants.",
   "previousVerifiedSha256": "1980bc65cfff5030c9107f1090a81cccbe6f2f15b1357c2036f3496baf50dba0",
-  "performance": "No production change. Each matched isolated comparison reported six draws. The generated trial replaces a 512px color map with a 256px compressed map, but runtime sharing, image residency and gameplay frame time were not measured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No production change. Each matched isolated comparison reported six draws. The generated trial replaces a 512px color map with a 256px compressed map, but runtime sharing, image residency and gameplay frame time were not measured."
 }

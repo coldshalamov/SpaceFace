@@ -1,0 +1,203 @@
+{
+  "updated": "2026-12-03",
+  "scope": "Render-generated environment, warnings, asteroid fallbacks and effects.",
+  "reviewConditions": {
+    "performance": "Use fixed-tick submission, geometry and precompile counts. Hardware frame timing was outside this pass.",
+    "appearance": "Read silhouette, surface detail, function, and contrast against the real nearby scene at flight scale. Retain close views to explain specific material defects.",
+    "lod": "No additional runtime swapping or quality tiers were introduced."
+  },
+  "worksSilicateRelief": {
+    "source": "src/render/asteroidInteriorPreview.js",
+    "change": "Lowered the shared silicate matrix normal strength from 1.35 to 0.95. Ore hosts, cell geometry, UV projection, texture files, shader operations and mount counts keep their existing values.",
+    "reviewed": "Continued into the producing Sour Ferry save and entered through the ordinary B rover approach. The matched Work and Site views used the same settled camera in each pair. The foreground rock has softer ridge contrast, while the cut grid, amber ore and blue cargo markers remain legible. Site reads nearly the same. The larger albedo veins still repeat across the rock face.",
+    "evidence": [
+      ".devshots/graphics-review-dec03/works-producing-claim/diagnostic-report.json",
+      ".devshots/graphics-review-dec03/works-producing-claim/diagnostic-work-before.png",
+      ".devshots/graphics-review-dec03/works-producing-claim/diagnostic-work-after.png",
+      ".devshots/graphics-review-dec03/works-producing-claim/diagnostic-site-before.png",
+      ".devshots/graphics-review-dec03/works-producing-claim/diagnostic-site-after.png"
+    ],
+    "checks": "The camera displacement was zero. Both views showed active flow through 31 authored mounts covering all 12 packages. The exact current rover render digest matched and the warm trace reported no context loss. The geology, rover and conduit suites passed all 13 tests."
+  },
+  "fireBrazier": {
+    "asset": "Fire Brazier chamber flames and towed fire wake",
+    "owner": "src/render/vfx/hazardFireVfx.js",
+    "disposition": "Improved in the existing factory and event route",
+    "appearance": "The barrel has curved flame tongues with a brighter base and soft edges. The wake reads as a connected trail on the textured deck and fades at its far end.",
+    "checks": [
+      "Three chamber flames share one instanced draw with 108 triangles. Fifteen wake volumes share one draw with 180 triangles and no new texture.",
+      "Wake positions follow the simulation's existing samples and origin. Fade and retirement keep the 90-tick lifetime. Stable positions keep their matrix upload version while brightness changes.",
+      "Fixed Status Lab presets at 1280×720, 60 degrees and 144 WU on Intel D3D11. Rest went from 15 to 13 scene submissions and 108920 to 108776 triangles. Tow went from 45 to 14 submissions and 108980 to 108956 triangles.",
+      "Arc Coil control held at 37 submissions and 111508 triangles. Both runs had zero late shader programs. The 12 focused status and lab tests passed."
+    ],
+    "evidence": [
+      ".devshots/graphics-review-dec02/procedural/before/report.json",
+      ".devshots/graphics-review-dec02/procedural/final/report.json",
+      ".devshots/graphics-review-dec02/procedural/final/brazier-rest.png",
+      ".devshots/graphics-review-dec02/procedural/final/brazier-towed.png",
+      "test/pro-status-d8.test.mjs",
+      "test/pro-status-lab.test.mjs"
+    ],
+    "remaining": "The tow was seen in the Status Lab on the production renderer and deck. Hazard totems currently require their gameplay setting. A tow during a live Foundry wave was outside the capture."
+  },
+  "stageEffects": {
+    "lagrangeRift": {
+      "assets": ["Scorched planet and atmosphere", "Singularity core and three shard tiers", "Gate markers, buoy lights and paired approach chevrons"],
+      "owners": ["src/render/arenaSets/lagrangeSet.js", "src/render/arenaSets/spaceArenaKit.js"],
+      "routeEvidence": [
+        ".devshots/play-route/lagrange-pr1140-space/02-swarm-flight-a.png",
+        ".devshots/graphics-review-dec02/procedural/singularity-shards/rift-and-jaws-after.png",
+        ".devshots/graphics-review-dec02/procedural/singularity-shards/south-approach-after.png"
+      ],
+      "observation": "The older jaws and approach views showed a second field of bright cyan arrow-like triangles around the core. The current orbit reads as debris with compact wedges nearer the core, broken blue-steel plates and narrower grey splinters outside. Cyan navigation chevrons are the brightest cue along the two approaches.",
+      "workload": "The three existing batches still submit 14, 23 and 32 four-triangle instances for 276 shard triangles in total. The profiles reuse one opaque vertex-colour program and zero textures. Two extra static geometry profiles add 1,056 bytes of vertex attributes. Per-frame motion still rotates the three parents without rewriting the instance buffers.",
+      "shardCheck": {
+        "report": ".devshots/graphics-review-dec02/procedural/singularity-shards/report.json",
+        "before": [
+          ".devshots/graphics-review-dec02/procedural/singularity-shards/rift-and-jaws-before.png",
+          ".devshots/graphics-review-dec02/procedural/singularity-shards/south-approach-before.png"
+        ],
+        "verification": "Opened two fixed before-and-after camera pairs in one native Intel D3D11 1280×720 Lagrange checkpoint. Every pair used the same mounted backdrop, guides and orbit angles. Each view observed three shard submissions and zero page or shader errors. The promoted shard code matches the captured candidate. The 21 Lagrange and Cryo layout checks passed, including unchanged instance uploads under reduced-motion rotation. Frame time was outside this check."
+      }
+    },
+    "cryoGraveyard": {
+      "assets": ["Ice planet and atmosphere", "Reactor thermal plume", "Four gate pips, buoy lights and four Cathedral corridor guides"],
+      "owners": ["src/render/arenaSets/cryoSet.js", "src/render/arenaSets/spaceArenaKit.js"],
+      "routeEvidence": ".devshots/play-route/cryo-pr1141-space/02-swarm-flight-a.png",
+      "observation": "The dark star field gives blue hulls and orange afterburners room to read. The reactor plume needs the landmark capture for judging its width and core.",
+      "workload": "The gate lighting and Cathedral guides share an instance batch. The stage owns four stationary Nocturne lights."
+    },
+    "reactorThermalPlume": {
+      "asset": "Amber Cryo reactor exhaust",
+      "owner": "src/render/arenaSets/spaceArenaKit.js",
+      "before": ".devshots/play-route/graphics-dec02-cryo-detail/arena-reactor-and-plume.png",
+      "after": ".devshots/play-route/graphics-dec02-cryo-plume-matched/arena-reactor-and-plume.png",
+      "change": "A contoured amber capsule displays the turbulence inside a readable, world-space heat boundary. Its 150 WU width and semicircular ends come from the gameplay plume geometry. Reduced flash disables the brightness modulation and reduced motion slows the flow.",
+      "cost": "One front-sided mesh with 224 submitted triangles replaces three double-sided tubes with 288 submitted triangles. The existing stage warm group uses the same shader factory.",
+      "checks": "Thirty-one Cryo, Lagrange and shared-level focused tests passed. The installed Cryo law and the exhaust body's side and downstream end agree one world unit on either side. The matched 1280×720 Intel D3D11 Swarm launch and reactor camera passed with zero console, page or request errors. The same landmark view observed one plume mesh where the baseline observed three."
+    }
+  },
+  "asteroidFallbacks": {
+    "owner": "src/render/visualFactory.js",
+    "variantsReviewed": [0, 1, 2, 3, 4],
+    "evidence": ".devshots/fleet/graphics-overhaul-asset-review-current/asteroids-20261116b/",
+    "source": "coverage-status.json retains the per-variant files and the original review notes.",
+    "families": [
+      {
+        "id": "ast_common_rock",
+        "observations": ["Ridged face", "Layered slab", "Smooth-sided basalt", "Deep broken face", "Narrow tilted block"],
+        "status": "Archived close and reduced geometry sheets opened. The current Foundry route also bound the Geological PBR material."
+      },
+      {
+        "id": "ast_metallic",
+        "observations": ["Deep inset with blue pin", "Long fractured shelf", "Pointed multi-break", "Broad dense ore face", "Stubbier faceted mass"],
+        "status": "Archived close sheet opened. Warm ore specks distinguish the family, with hard facet contrast on the near view."
+      },
+      {
+        "id": "ast_gas_cloud",
+        "observations": ["Jagged cap", "Broad flat top", "Angular wedge", "Irregular banded mass", "Pointed lower face"],
+        "status": "All five variants retain the exposed green mineral cue at chase and close with the new gas tint. The tint uses the existing triplanar maps and material program. The flat translucent shroud is removed.",
+        "cost": "Each of ten same-camera pairs submitted one target draw in the green mineral candidate and two in the original.",
+        "checks": "Opened the same-camera pairs. A shroud-only removal trial was too close to plain stone under Helios light. The promoted mineral tint distinguishes the fallback body and the factory test confirms a single opaque gas-family mesh.",
+        "currentEvidence": [
+          ".devshots/graphics-review-dec02/procedural/volatile-mineral/comparison.png",
+          ".devshots/graphics-review-dec02/procedural/volatile-mineral/report.json",
+          "test/world-transmission-material-budget.test.mjs"
+        ]
+      },
+      {
+        "id": "ast_rare_exotic",
+        "observations": ["Cracked tall host", "Coloured inset cell", "Oxidized diagonal face", "Wide fractured plate", "Crossed deep-purple seams"],
+        "status": "Archived close sheet opened. Magenta fissures are subtler than the crystalline family and still leave areas of very high facet contrast."
+      },
+      {
+        "id": "ast_crystalline",
+        "observations": ["Tall inset prism", "Triangular top peak", "Broader round mass", "Shards at lower edge", "Faceted star outline"],
+        "status": "Archived natural host-rock sheet opened. Bright violet deposits distinguish the natural crystal surface. Current Foundry artificial optics have their own record."
+      },
+      {
+        "id": "ast_icy",
+        "observations": ["Read the adjacent December material review for the five procedural ice shapes and their shared fracture texture."],
+        "status": "Current ice review is recorded by the material owner in DECEMBER_02_REVIEW.md."
+      }
+    ]
+  },
+  "skyAndNebula": {
+    "owners": ["src/render/spaceBackground.js", "src/render/deepSkyPlates.js", "src/render/deepFieldStars.js"],
+    "checked": [
+      "Lagrange launch with a dark playing field and a concentrated ochre and teal band.",
+      "Cryo launch with quieter star points and local amber light at the edge of frame.",
+      "An archived Helios departure with tiny stars and sufficient dark behind the player and station."
+    ],
+    "workload": "Sky layers share one composite pass. Regional base and accent plates each retain one active and one incoming map at most. Stars refill through their existing sliced admission path.",
+    "focusedChecks": ["deep-sky-plate-pipeline", "deep-field-stars", "deep-field-stars-idle-refill", "space-background-nebula-conditional-bake"],
+    "remaining": "Cross-fades between all regional plates, their moving silhouettes, and each deep-field recipe need current flight captures before claiming all sky placements."
+  },
+  "materialAndCombatEffects": {
+    "sourceInventory": "src/render/vfx/livingVfxCatalog.js",
+    "focusedChecks": "A 61-test run covered sky, fragment surface construction and instancing, integrated GPU budgets, and closed event carrier geometry. These checks establish limits and production bindings.",
+    "families": [
+      {
+        "id": "metric",
+        "checks": "Source role reviewed for constrained flow, pressure boundaries and deployed state. Full power-kit motion across busy play is still open.",
+        "plowOwnership": {
+          "source": "src/render/vfx/kit/powerPlow.js",
+          "cause": "The unowned Helios Claim Cracker intake was selected as the player's Plow cone and drew two cables near the idle ship. Four exact native frame samples isolated the same two cyan streaks to the live force-sheet draw. The instance coordinates and cone receipt identified the authored intake.",
+          "result": "Adventure Continue loaded the intake with zero active power sheets. Pressing 5 deployed the player-owned cone and submitted its two prongs and leading edge. Opened both frames. The idle view regained clear negative space beside the hull, and the active effect follows the selected power. Seventeen focused Plow and force-sheet tests passed.",
+          "evidence": [".devshots/graphics-review-dec03/flight-streaks/frame-attribution.json", ".devshots/graphics-review-dec03/rig-workshop-route/authored-report.json", ".devshots/graphics-review-dec03/flight-streaks/verification-report.json", ".devshots/graphics-review-dec03/flight-streaks/fixed-idle.png", ".devshots/graphics-review-dec03/flight-streaks/owned-plow.png"]
+        }
+      },
+      {
+        "id": "kinetic",
+        "checks": "Metal, stone, ice and cargo fragment atlas roles inspected in source. The archived rupture frame shows contrast against the hull. Current debris scattering at play scale is still open."
+      },
+      {
+        "id": "thermal",
+        "checks": "Archived fuel rupture has a compact hot core while the vent has distinct curling streams. Fire Brazier visuals have current matched evidence."
+      },
+      {
+        "id": "coherent",
+        "checks": "The Lagrange opening shows thin ship-sized streaks. The archived combat beam is blue and substantial while the cutter is a finer cream thread. Both reach the target. Each live occlusion state still needs a current motion pass."
+      },
+      {
+        "id": "propulsion",
+        "checks": "Lagrange and Cryo reveal show blue player thrust and warm enemy thrust separated from the sky. Per-hull coasting and reversing still need a normal-flight check."
+      },
+      {
+        "id": "induction",
+        "checks": "Current Status Lab Arc Coil shows a branching blue discharge, a readable copper winding, and nearby deck contrast. Ionized arcs were also checked on four current ship hulls. Storm radiation, nebula and debris crossing use separate seeded cues and still need current crossing frames.",
+        "ionized": {
+          "status": "Matched production renderer fixture passed. Joined the three four-segment ribbons into one dynamic mesh per receiver. The six-tick update cadence and seeded shape are preserved.",
+          "views": [".devshots/graphics-review-dec03/ionized-status-batch/batch-ionized-a.png", ".devshots/graphics-review-dec03/ionized-status-batch/batch-ionized-b.png"],
+          "checks": "Opened fixed ticks 12 and 18 at 144 WU and 60 degrees. Stock and batch position arrays and screenshots matched exactly at both ticks. WebGL submissions fell from 270 to 254 and submitted triangles held at 443674 for four simultaneously ionized receivers. Both versions retired all arcs on expiry. Twenty-four focused tests passed.",
+          "report": ".devshots/graphics-review-dec03/ionized-status-batch/report.json"
+        }
+      },
+      {
+        "id": "reactive",
+        "checks": "Focused tests covered burning, Goo and Cryo attachment, independent ionized cadence and the wake. Opened a fixed live-renderer fixture for three Goo stacks: the asymmetric glossy green deposits read against the four hulls, with the softer edges visible against the darker deck. The existing material stays. Single-stack visibility and compound status readability in play remain open.",
+        "gooView": ".devshots/graphics-review-dec03/ionized-status-batch/batch-reactive-goo.png"
+      },
+      {
+        "id": "shield",
+        "checks": "The archived shield contact is a compact blue-white cap beside the struck surface. Shield stress, break and recovery still need current frames beside other hit cues."
+      },
+      {
+        "id": "service",
+        "checks": "The archived transfer action shows matter between the two endpoints. Current station activity and pickup motion pairing remains open."
+      },
+      {
+        "id": "massline",
+        "checks": "A focused Foundry runtime test latched and carried an Arc Coil. The archived release bow keeps both endpoints legible. The current lab shows the coil's attached effects. A full release sequence in the ordinary camera remains open."
+      }
+    ],
+    "evidence": [
+      ".devshots/graphics-review-dec02/procedural/before/arc-coil-towed.png",
+      ".devshots/vfx-review-after/pair-fuel-rupture/fuel-rupture-00.38s.png",
+      ".devshots/vfx-review-after/pair-vent/vent-00.50s.png",
+      ".devshots/graphics-review-dec02/procedural/material-roles-archive.png",
+      "src/render/vfx/vfxBudget.js",
+      "src/render/vfx/fragmentFamilies.js"
+    ]
+  }
+}

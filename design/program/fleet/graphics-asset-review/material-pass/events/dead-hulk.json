@@ -31,5 +31,5 @@
     ".devshots/material-pass-capture/frames/dead-hulk-inspect.png"
   ],
   "remaining": "Inspect this wreck on the ordinary player route and verify transitions between detail levels. The Forge export hook reproduced the current UVs and factors on a disposable GLB; a complete Blender rebuild was not run.",
-  "performance": "All three matched isolated detail views report 11 draws before and after; texture count is unchanged. Release GLB grew from 501908 to 569932 bytes, and meshopt buffer views increased from 126 to 127. Gameplay frame time and GPU residency were not measured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "All three matched isolated detail views report 11 draws before and after; texture count is unchanged. Release GLB grew from 501908 to 569932 bytes, and meshopt buffer views increased from 126 to 127. Gameplay frame time and GPU residency were not measured."
 }

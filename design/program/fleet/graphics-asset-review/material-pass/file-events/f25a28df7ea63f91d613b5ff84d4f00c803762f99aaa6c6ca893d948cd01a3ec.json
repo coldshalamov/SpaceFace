@@ -1,0 +1,15 @@
+{
+  "path": "assets/portraits/locals/barkeep_11.jpg",
+  "sha256": "64d8f5ae62ed4b7e209c7a63397ed6f5a13573f06401fe5c2a73ebcb6e70e9ce",
+  "bytes": 124914,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/local-portraits-1.jpg",
+    "src/data/localPortraits.js#pools"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current role-pool portrait at selection scale. Its framing keeps the subject readable alongside the other members of this roster.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 768,
+  "height": 768
+}

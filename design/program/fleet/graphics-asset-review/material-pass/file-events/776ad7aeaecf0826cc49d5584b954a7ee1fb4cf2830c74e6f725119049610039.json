@@ -1,0 +1,12 @@
+{
+  "path": "assets/characters/ruckus/ruckus-lod2.glb",
+  "sha256": "e5e79301fd981ad737bb8a8e29c2f54592b474aa15a9c1f34396659ef88b869d",
+  "bytes": 284764,
+  "status": "reviewed",
+  "basis": "Exact standalone GLB digest received by the Ceres Adventure checkpoint.",
+  "reviewed": "Opened the far body at 715 WU and the mounted Ceres memorial at 156 and 82 WU. The amber body language carries to both roles. At the memorial the dorsal drum stays dark, the jaw and tail pose change and the strong hazard paint remains. The earlier isolated close enlargement also showed dark seams on the paw finish.",
+  "changes": "Cold worker Continue mounts the exact shared body tier for the memorial. The Ceres ladder now respects the existing yard reservation after a boulder obscured part of the memorial silhouette.",
+  "evidence": [".devshots/graphics-review-dec02/procedural/ruckus-context/body-715wu.png", ".devshots/fleet/graphics-overhaul-asset-review-current/ruckus-capture-20261117/_sheet_close.png", ".devshots/graphics-review-dec02/procedural/ruckus-encounter-final/memorial-at-play-scale.png", ".devshots/graphics-review-dec02/procedural/ruckus-encounter-final/memorial-detail.png", ".devshots/graphics-review-dec02/procedural/ruckus-encounter-final/yard-rock-clearance-fixed.json"],
+  "remaining": "The wrecked-memory Continue was prepared and then scanned with stock input. The mounted private-camera frames predate the verified deterministic yard clearance.",
+  "performance": "41 submissions, 5,067 triangles and zero texture maps at every checked distance."
+}

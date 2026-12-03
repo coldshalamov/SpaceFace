@@ -20,9 +20,12 @@
     ".devshots/standard-skid-structure-tiling-isolated/package-visual/power-skid-current-inspect.png",
     ".devshots/standard-skid-structure-tiling-isolated/package-visual/power-skid-candidate-inspect.png",
     "test/veil-research-edge.test.mjs",
-    ".devshots/material-pass-capture/frames/power-skid-inspect.png"
+    ".devshots/material-pass-capture/frames/power-skid-inspect.png",
+    ".devshots/graphics-review-dec02/assets/place_power_skid_chase.png",
+    ".devshots/graphics-review-dec02/assets/place_power_skid_close.png"
   ],
   "remaining": "Inspect the fully loaded skid at ordinary player scale and measure representative gameplay and GPU cost.",
   "previousVerifiedSha256": "bd28e1fc4adab562dec1addf18a38a65065922238bdf67f3523777532b097a81",
-  "performance": "Both isolated previews used ten draws. Reuses the skid’s existing compressed panel image; no new texture payload. The structural material now samples that image, so actual frame-time impact remains unmeasured. Release grew from 63,492 to 66,144 bytes. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "The 262,016-byte package carries a single static mesh with 10 differently finished primitives and 1,188 triangles. It binds three shared images. Chase and close submitted eight draws each in the isolated preview. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The deep fins and yellow base set it apart from the enclosure and tank silhouettes. The near-top pose obscures much of the cabinet finish. Inspect it in a three-quarter view."
 }

@@ -1,12 +1,16 @@
 {
   "packageKey": "hornet-scn-interdictor",
-  "packageSha256": "44f8de2f15acd322d469515dc2f2333e8539e569f057d0a4ec3353b4f5bb044a",
+  "packageSha256": "addf35c766042a57537c04df643ee4d69943ac6f62116bd183542411169d2020",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: White plated wings and blue strips read clearly; compare distinguishing markings in play.",
   "changes": "None.",
   "evidence": [
-    ".devshots/hulls-material-review-a/hornet_scn_interdictor_inspect.png"
+    ".devshots/hulls-material-review-a/hornet_scn_interdictor_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/hornet_scn_interdictor_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/hornet_scn_interdictor_close.png"
   ],
   "remaining": "Inspect the ordinary player route and closer views before deciding on surface changes and assessing rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The wing panels and blue stripe hold at chase size. Compare this and the Customs Cutter in the same encounter if their job distinction needs a stronger cue.",
+  "previousVerifiedSha256": "44f8de2f15acd322d469515dc2f2333e8539e569f057d0a4ec3353b4f5bb044a"
 }

@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/kit/assets/tiles/tile.arena.cinder-sluice.png",
+  "sha256": "efa38b16ba7c108395c0f5b3e7b501fd4a6f6e65d33f8cbf5a6af9498d21fbf6",
+  "bytes": 451269,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/tiles-1.jpg",
+    "src/ui/screens/crucible.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 640,
+  "height": 360
+}

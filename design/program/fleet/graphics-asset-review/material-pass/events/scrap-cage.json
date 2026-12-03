@@ -7,8 +7,11 @@
   "evidence": [
     ".devshots/world-material-review-c/place_scrap_cage_inspect.png",
     ".devshots/world-material-review-c/_sheet_inspect.png",
-    ".devshots/world-material-review-c-isolated/place_scrap_cage_inspect.png"
+    ".devshots/world-material-review-c-isolated/place_scrap_cage_inspect.png",
+    ".devshots/graphics-review-dec03/rig-workshop-route/authored-report.json",
+    ".devshots/graphics-review-dec03/rig-workshop-route/whole-yard.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Check the catcher with the two real cargo bodies aboard.",
+  "performance": "No shipping changes in this inspection.",
+  "ordinaryRigWorkshop": "Yard Mule mounts the exact current low catcher with an amber rail boundary. The shorter tray shape reads distinctly beside the larger upright cargo cradle."
 }

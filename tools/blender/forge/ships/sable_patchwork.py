@@ -20,7 +20,8 @@ SHIP_ID='sable_patchwork'
 ASSET_ID='SF_SHIP_SABLE_PATCHWORK'
 SOURCE_DIR=ROOT/'assets/ships/parts/wholeships'
 PROVENANCE_DIR=ROOT/'assets/ships/forge/sources/sable_patchwork'
-COLORS={'paint':'#908a7a','paint2':'#45515a','dark':'#222a32','stripe':'#2751a4',
+COLORS={'paint':'#908a7a','paint.port_store':'#758b8c','paint.refit_bow':'#a49a82',
+        'paint2':'#45515a','dark':'#222a32','stripe':'#2751a4',
         'hazard':'#b5722a','glow_drive':'#6ea6bd','glow_warm':'#bc904f'}
 PREFLIGHT={
     'idea':'Human workshop bridges three hulls','tier':'B','componentReferenceDecision':'not_needed',
@@ -31,9 +32,9 @@ PREFLIGHT={
         {'id':'central-pressure-office','dominates':True,'assembly':'Long faceted pressure hull, low office cabin with sealed warm windows, proud access roof and connected sensor mast.',
          'bill':'Welded alloy pressure hull in warm ivory lacquer, graphite replaceable roof courses, cobalt livery band. Window apertures have dark coamings and narrow warm glass; no office box floating on a tube.'},
         {'id':'port-store-pontoon','dominates':True,'assembly':'Shorter wide pressure pontoon with recessed work deck, enclosed hatch rims and six large captive tool assemblies.',
-         'bill':'Ivory alloy case, dark well floor, gray tools and cobalt stripe. Each tool sits in a cradle or mount; no pile of unrelated primitives or micro-greeble carpet.'},
+         'bill':'Retired blue-gray alloy case, dark well floor, gray tools and cobalt stripe. Each tool sits in a cradle or mount; no pile of unrelated primitives or micro-greeble carpet.'},
         {'id':'starboard-service-pontoon','dominates':True,'assembly':'Unequal short pressure pontoon, arm foundation, ribbed power/service covers and supported aft bell.',
-         'bill':'Warm ivory shell with dark service bays and cobalt identity course. Raised covers imply removable hardware; orange belongs only to the service arm/hazard points.'},
+         'bill':'Warm ivory shell with a replacement nose course, dark service bays, and cobalt identity course. Raised covers imply removable hardware; orange belongs only to the service arm/hazard points.'},
         {'id':'bridges-and-ducts','dominates':True,'assembly':'Exactly two narrow load-bearing crossbeams span the three hulls; folded outer caps, dark underside and continuous service ducts.',
          'bill':'Gray welded box-section bridges with bevelled plate edges and seated cobalt upper cap. Long gaps remain empty between crossbeams. No invisible full-width slab.'},
         {'id':'service-arm-and-jaws','dominates':False,'assembly':'Seated base bearing, twin upper clevis rails, raised elbow pin, folded forearm and two independently supported grip jaws.',
@@ -96,13 +97,15 @@ def build():
     # Pontoons deliberately have unequal noses and departments, with open inter-hull gaps.
     for side,label in ((1,'port_store'),(-1,'starboard_service')):
         y=side*9.5;fore=12.8 if side==1 else 10.8
+        shell_finish = 'paint.port_store' if side == 1 else 'paint'
+        replacement_course = {} if side == 1 else {3: 'paint.refit_bow'}
         pontoon=F.loft(ship,'Pontoon_'+label,[
             dict(x=-12.3,y=y,w=1.8,ht=1.45,hb=1.3,zc=.05,n=3.0),
             dict(x=-10.7,y=y,w=2.55,ht=1.95,hb=1.6,zc=.1,n=3.1),
             dict(x=5.4,y=y,w=2.5,ht=1.95,hb=1.55,zc=.1,n=3.1),
             dict(x=fore-1.4,y=y,w=1.9,ht=1.5,hb=1.2,zc=.05,n=2.9),
             dict(x=fore,y=y,w=.85,ht=.75,hb=.65,zc=.0,n=2.6),
-        ],material='paint',belly='dark',back_material='dark',count=36,bevel=.045)
+        ],material=shell_finish,bands=replacement_course,belly='dark',back_material='dark',count=36,bevel=.045)
         bell=F.nozzle(ship,'PontoonDrive_'+label,(-12.7,y,-.05),.74,.85,material='dark',segments=28)
         component(label,pontoon,bell)
         F.band(ship,'Pontoon_'+label,(6.2,y,0),(1,0,0),.65,'stripe')

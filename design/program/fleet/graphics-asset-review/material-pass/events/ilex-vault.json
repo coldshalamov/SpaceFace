@@ -1,12 +1,18 @@
 {
   "packageKey": "ilex-vault",
-  "packageSha256": "6eb4292555057d3cc21919f545b5bd681570e7d7a2866c81744f8d9f4029caea",
+  "packageSha256": "141cb60596bd3d0cda02a68784757e06e55efc27c8a6769e44bb8844f0e15985",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Green segmented vault shows panel seams and illuminated top frame; large curved side panels are relatively smooth.",
-  "changes": "None.",
+  "reviewed": "Packaged isolated inspect view: Green segmented vault shows panel seams and illuminated top frame; large curved side panels are relatively smooth. Opened matched current package views with unrelated scene effects hidden. The green and ochre barrel, dark collar and framed green canopy stay distinct. The cap reads as a sealed enclosure.",
+  "changes": "References the six existing content-addressed panel and machinery textures. Each resource is byte-identical to its original embedded image, with the material, texture, and sampler assignments preserved.",
   "evidence": [
-    ".devshots/wholeships-material-review-b/ilex_vault_inspect.png"
+    ".devshots/wholeships-material-review-b/ilex_vault_inspect.png",
+    ".devshots/graphics-review-dec03/pod-family/ilex-vault-paired.png",
+    ".devshots/graphics-review-dec03/pod-family/shared-capture.json",
+    ".devshots/graphics-review-dec03/pod-family/loose-payload-live-ilex-vault-reprise.json",
+    ".devshots/graphics-review-dec03/pod-family/loose-payload-live-ilex-vault-tow.json"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "liveReview": "Adventure Continue entered Tethys flight with the loose vault Ready and served its exact package. The stock camera did not capture an identifiable mounted vault. A second prepared slot retained an active native tow. It served the same vault bytes, but startup stopped at the authored-upgrade deadline with one Hawser ship boundary still loading.",
+  "remaining": "Capture an identifiable detached vault in ordinary Tethys flight. Keep the vault's physical separation and tow visible. The alternate tiers were checked in isolation.",
+  "performance": "The exact native bake reduces the GLB from 396092 to 102952 bytes and keeps 6 preview draws, the same geometry and the same six compressed maps. The browser resolved all six exact shared resources. Cold-load and flight timing remain unmeasured.",
+  "previousVerifiedSha256": "6eb4292555057d3cc21919f545b5bd681570e7d7a2866c81744f8d9f4029caea"
 }

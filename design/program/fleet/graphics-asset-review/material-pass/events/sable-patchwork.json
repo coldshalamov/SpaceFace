@@ -1,12 +1,17 @@
 {
   "packageKey": "sable-patchwork",
-  "packageSha256": "957befa3b4a59e8be3e1c170915e942744f6eb8c4ee9a0484dad15b320be38fa",
+  "packageSha256": "d55e0cae6fb04de3aa1b92aab56353b910a5e0bcb2fb3ea6b5754a1f77cb949d",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Three rounded hull sections and blue bands are distinguishable; their large surfaces appear smooth in this view.",
-  "changes": "None.",
+  "reviewed": "Packaged isolated inspect view: Three rounded hull sections and blue bands are distinguishable; their large surfaces appear smooth in this view. | December 2 material pass. The port tool store reads as a blue-gray salvaged hull beside the warm office and starboard service case. The cobalt rail and stripe tie the assembly together. The replacement nose course remains subtle.",
+  "changes": "None. Rebuilt current authored GLB and exact render package for the material correction. The existing motion bank hashes now pin the rebuilt model.",
   "evidence": [
-    ".devshots/wholeships-material-review-c/sable_patchwork_inspect.png"
+    ".devshots/wholeships-material-review-c/sable_patchwork_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/sable_patchwork_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/sable_patchwork_close.png",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/crew-hull-and-cockpit-materials.json"
   ],
   "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Encoded package 669868 to 670744 bytes. Draw observation 13 / 13. Gameplay frame time is unmeasured.",
+  "december02Preview": "The pale parallel modules and blue frame are distinct. The individual panel wear is shallow for a named salvage hull. Inspect its markings at berth scale.",
+  "previousVerifiedSha256": "957befa3b4a59e8be3e1c170915e942744f6eb8c4ee9a0484dad15b320be38fa"
 }

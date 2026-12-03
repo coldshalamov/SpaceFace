@@ -1,0 +1,18 @@
+{
+  "path": "assets/ui/orrery/clearance-marks.svg",
+  "sha256": "2611693f1c695b46598bf08ce1fed459fa908c6cb8034a668f2a6c7033f92114",
+  "views": [
+    "Clearance seal",
+    "Clearance interlock",
+    "Clearance record",
+    "Clearance sweep"
+  ],
+  "status": "reviewed",
+  "reviewed": "Opened the exact current clearance sheet one active fragment at a time. All four silhouettes are distinct.",
+  "changes": "Current artwork retained.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/interface-marks/marks.png",
+    "styles/kit.css"
+  ],
+  "performance": "Unchanged vector payload and display path."
+}

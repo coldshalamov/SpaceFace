@@ -1,12 +1,15 @@
 {
   "packageKey": "ilex-vault-lod2",
-  "packageSha256": "f9d00c9921ccc6d3deedc33a351bc400eedef188802219cdcea5ebc32c72206b",
+  "packageSha256": "f2c6bc7f2b9fcc74a526e917cdb0def31599b53b534a7a32dabe30ea015bea67",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD2 inspect view: Green segmented pod and lit top frame remain recognizable; inspect dark end facets during transition. Packaged geometry has 1989 vertex references and 1340 indexed triangles; preview observed 6 draws.",
-  "changes": "None.",
+  "reviewed": "Isolated packaged LOD2 inspect view: Green segmented pod and lit top frame remain recognizable; inspect dark end facets during transition. Packaged geometry has 1989 vertex references and 1340 indexed triangles; preview observed 6 draws. Opened matched current package views with unrelated scene effects hidden. The ochre barrel and green canopy remain recognizable. The near black collar simplifies away in both frames.",
+  "changes": "References the six existing content-addressed panel and machinery textures. Each resource is byte-identical to its original embedded image, with the material, texture, and sampler assignments preserved.",
   "evidence": [
-    ".devshots/lod-material-review-b/ilex_vault_lod2_inspect.png"
+    ".devshots/lod-material-review-b/ilex_vault_lod2_inspect.png",
+    ".devshots/graphics-review-dec03/pod-family/ilex-vault-paired.png",
+    ".devshots/graphics-review-dec03/pod-family/shared-capture.json"
   ],
-  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Check fit and legibility when the payload appears on its ordinary route. Lower tier appearance was checked in isolation.",
+  "performance": "The exact native bake reduces the GLB from 337968 to 44812 bytes and keeps 6 preview draws, the same geometry and the same six compressed maps. The browser resolved all six exact shared resources. Cold-load and flight timing remain unmeasured.",
+  "previousVerifiedSha256": "f9d00c9921ccc6d3deedc33a351bc400eedef188802219cdcea5ebc32c72206b"
 }

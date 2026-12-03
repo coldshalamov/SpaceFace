@@ -1,0 +1,15 @@
+{
+  "path": "assets/portraits/portrait_rook.jpg",
+  "sha256": "b4812be8110860e394f8e31c8d5ccbabf306d3a9022749646a89297e4d9e7ec8",
+  "bytes": 241227,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/named-portraits-1.jpg",
+    "src/data/portraits.js#registry"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current named portrait at selection scale. The subject and composition read in the existing portrait treatment.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 1024,
+  "height": 1024
+}

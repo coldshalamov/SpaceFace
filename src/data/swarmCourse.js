@@ -26,6 +26,7 @@
 // theatrical, loves damage). Names pass the doc-12 name test: a stranger shown the clip
 // matches it to its name.
 
+import { ARENA_BOSS_IDS, arenaBossIdentityFor } from './arenaBossIdentities.js';
 import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
 
 function courseRound(round, name, twist, twistId, question = null) {
@@ -107,20 +108,26 @@ const FOUNDRY_PRESS_ROUND = Object.freeze({
   ...SWARM_COURSE[3], twist: 'The press kills for you. Mind the gap.',
 });
 
+const ROUND_FIVE = 5;
+const LOCAL_BOSS_ROUND = new Map(ARENA_BOSS_IDS.map((arenaId) => [arenaId, Object.freeze({
+  ...SWARM_COURSE[ROUND_FIVE - 1], name: arenaBossIdentityFor(arenaId, ROUND_FIVE).label,
+})]));
+const NO_LANE_ROUNDS = Object.freeze(Object.fromEntries(Object.entries(SWARM_COURSE_NO_LANE_FIXES)
+  .map(([wave, fix]) => [wave, Object.freeze({ ...SWARM_COURSE[Number(wave) - 1], ...fix })])));
+
 /**
  * The authored row for a course wave — literal rounds 1..30 only. The open ladder past
  * the win recombines names rather than replaying them, so it answers null here.
  *
  * With an arenaId, rounds the room cannot honestly brief are answered with the room-true
- * fix (see SWARM_COURSE_NO_LANE_FIXES); a lane arena and an unknown arena get the authored
- * row, unchanged.
+ * fix (see SWARM_COURSE_NO_LANE_FIXES). Round five names the local champion.
  */
 export function swarmCourseFor(wave, arenaId = null) {
   const w = Number.isInteger(wave) ? wave : 0;
   if (!(w >= 1 && w <= SWARM_COURSE.length)) return null;
   if (w === 4 && arenaId === FOUNDRY_ARENA_ID) return FOUNDRY_PRESS_ROUND;
   const base = SWARM_COURSE[w - 1];
+  if (w === ROUND_FIVE) return LOCAL_BOSS_ROUND.get(arenaId) || base;
   if (typeof arenaId !== 'string' || SWARM_COURSE_LANE_ARENAS.includes(arenaId)) return base;
-  const fix = SWARM_COURSE_NO_LANE_FIXES[w];
-  return fix ? Object.freeze({ ...base, twist: fix.twist, question: fix.question }) : base;
+  return NO_LANE_ROUNDS[w] || base;
 }

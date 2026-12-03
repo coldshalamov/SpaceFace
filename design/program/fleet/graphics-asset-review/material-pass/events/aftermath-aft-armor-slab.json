@@ -21,8 +21,11 @@
     ".devshots/aft-slab-damage-isolated/package-visual/aftermath-aft-armor-slab-candidate-inspect.png",
     ".devshots/verify-aft-slab-geometry.mjs",
     "scripts/texture-aft-slab-damage.mjs",
-    ".devshots/material-pass-capture/frames/aftermath-aft-armor-slab-inspect.png"
+    ".devshots/material-pass-capture/frames/aftermath-aft-armor-slab-inspect.png",
+    ".devshots/graphics-review-dec02/assets/place_aftermath_aft_armor_slab_chase.png",
+    ".devshots/graphics-review-dec02/assets/place_aftermath_aft_armor_slab_close.png"
   ],
-  "remaining": "Inspect additional angles and the ordinary player route; measure GPU residency and gameplay frame time.",
-  "performance": "Both isolated views used three draws. One 256px KTX2 texture was added; release GLB grows from 104432 to 129832 bytes. Positions, normals and transforms match the originals. Actual GPU residency and frame time remain unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The exact-package inspect angle shows scorched metal across the damaged side. The top-down close frame shows the blue-gray outer plate from the other side. See how both sides read on rotating debris in the ordinary encounter.",
+  "performance": "chase 1 draws, close 1 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The dark close view shows the clean plate layout from above. The alternate angle shows visible scorching on the broad side with the red stripe intact. The current release and render bind the 256px damaged bulkhead albedo and its derived relief only to Forge_bastion_paint__dead. The stripe and torn trim still use the original panel set."
 }

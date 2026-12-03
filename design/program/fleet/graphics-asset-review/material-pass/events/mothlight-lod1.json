@@ -1,12 +1,17 @@
 {
   "packageKey": "mothlight-lod1",
-  "packageSha256": "9466faae315796e2a9e5af30d1bb2c9948242fa451a52e50d24f94a137bc1298",
+  "packageSha256": "853d0225e1448b69bcb60882a36fec395cf05daf8bcf46ba840a47cde504b7ce",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Triangular hull and twin dishes remain distinct; LOD2 shows more faceted dish shading in the isolated view. Packaged geometry has 8680 vertex references and 9278 indexed triangles; preview observed 34 draws.",
-  "changes": "None.",
+  "reviewed": "Isolated packaged LOD1 inspect view: Triangular hull and twin dishes remain distinct; LOD2 shows more faceted dish shading in the isolated view. Packaged geometry has 8680 vertex references and 9278 indexed triangles; preview observed 34 draws. | December 2 material pass. Continuous warm copper reflection and a restrained turning band identify the paired dish shells and their rolled lips. The underlying lacquer retains the panel drawing. The brighter first copper trial was replaced by the quieter final tint.",
+  "changes": "None. Rebuilt current authored GLB and exact render package for the material correction. The existing motion bank hashes now pin the rebuilt model.",
   "evidence": [
-    ".devshots/lod-material-review-b/mothlight_lod1_inspect.png"
+    ".devshots/lod-material-review-b/mothlight_lod1_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/mothlight_lod1_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/mothlight_lod1_close.png",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/crew-hull-and-cockpit-materials.json"
   ],
   "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Encoded package 510312 to 505716 bytes. Draw observation 27 / 27. Gameplay frame time is unmeasured.",
+  "december02Preview": "The fin and matching discs maintain the outline. Draw count stays at 27.",
+  "previousVerifiedSha256": "9466faae315796e2a9e5af30d1bb2c9948242fa451a52e50d24f94a137bc1298"
 }

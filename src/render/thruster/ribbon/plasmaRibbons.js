@@ -433,10 +433,11 @@ const RIBBON_FRAG = /* glsl */`
 
     // Temperature ramp. The steps are far apart on purpose: with this many thin additive sheets a
     // narrow ramp averages to pale grey, and the character being aimed at is the distance between a
-    // white throat and a deep saturated blue fringe.
+    // white throat and a deep saturated blue fringe. Boost and dash push the heat-coloured core
+    // further down the jet so effort reads immediately from top-down camera height (CX-086).
     vec3 col = mix(uEdgeColor, uMidColor, smoothstep(0.05, 0.55, burn * alight));
-    col = mix(col, uCoreColor, smoothstep(0.45, 0.94, sear * (0.6 + uDrive * 0.55)));
-    col = mix(col, uCoreColor, clamp(uDash * 0.8, 0.0, 1.0));
+    col = mix(col, uCoreColor, smoothstep(0.45, 0.94, sear * (0.6 + uDrive * 0.55 + uBoost * 0.45)));
+    col = mix(col, uCoreColor, clamp(uBoost * 0.28 * burn + uDash * 0.8, 0.0, 1.0));
 
     // HDR headroom on purpose: cores must exceed 1.0 for bloom to have anything to catch (ban B8).
     float fold = smoothstep(0.32, 0.78, facing);

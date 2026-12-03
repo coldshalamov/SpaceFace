@@ -206,6 +206,9 @@ function sharedAssets() {
     emissiveIntensity: WORKS_FURNACE_HEAT.darkIntensity,
     metalness: 0.4, roughness: 0.5,
   });
+  const vaneMat = new THREE.MeshStandardMaterial({
+    color: 0x485766, metalness: 0.62, roughness: 0.64,
+  });
   const tideMat = new THREE.MeshStandardMaterial({
     color: 0x0a1418,
     emissive: new THREE.Color(TIDE_HEX),
@@ -224,16 +227,16 @@ function sharedAssets() {
     emissiveIntensity: 0.08,
     metalness: 0.25, roughness: 0.62,
   });
-  for (const m of [chitinMat, emberMat, tideMat, amberMat, broodMat]) {
+  for (const m of [chitinMat, emberMat, vaneMat, tideMat, amberMat, broodMat]) {
     m.customProgramCacheKey = () => '';
   }
-  for (const res of [cylGeo, radialFinGeo, veinRootGeo, curbPadGeo, chitinMat, emberMat, tideMat, amberMat, broodMat]) {
+  for (const res of [cylGeo, radialFinGeo, veinRootGeo, curbPadGeo, chitinMat, emberMat, vaneMat, tideMat, amberMat, broodMat]) {
     res.userData.spacefaceSharedAsset = true;
   }
   _shared = {
     boxGeo, cylGeo, radialFinGeo, veinRootGeo, curbPadGeo,
     darkMat, metalMat, plateMat, paintMat, hazardMat, lampMat, chitinMat,
-    emberMat, tideMat, amberMat, broodMat,
+    emberMat, vaneMat, tideMat, amberMat, broodMat,
   };
   return _shared;
 }
@@ -990,10 +993,15 @@ function bossDressingKindFor(entity, arenaId = null) {
 function buildTidalVanes(radiusWu, sink) {
   const shared = sharedAssets();
   const seamMat = cloneEmissive(shared.tideMat, sink);
+  seamMat.emissive.multiplyScalar(0.44);
   const group = new THREE.Group();
   group.name = 'tidal_engine_dressing';
   const drums = [];
   const drumGeo = shared.cylGeo;
+  const paddlePose = new THREE.Object3D();
+  paddlePose.scale.set(radiusWu * 0.075, radiusWu * 0.14, radiusWu * 0.042);
+  const tipOffset = new THREE.Matrix4().makeScale(0.76, 0.09, 0.58).setPosition(0, 0.517, 0);
+  const tipMatrix = new THREE.Matrix4();
   // Low-profile dark armored dorsal saddle rail hugging the dreadnought spine.
   const spine = mesh(shared.boxGeo, shared.darkMat, 'tidal_engine_spine');
   spine.scale.set(radiusWu * 0.72, radiusWu * 0.11, radiusWu * 0.22);
@@ -1005,8 +1013,8 @@ function buildTidalVanes(radiusWu, sink) {
     cowl.position.set(radiusWu * 0.04, radiusWu * 0.22, side * radiusWu * 0.48);
     group.add(cowl);
     const vent = mesh(shared.boxGeo, seamMat, 'tidal_engine_vent');
-    vent.scale.set(radiusWu * 0.42, radiusWu * 0.035, radiusWu * 0.045);
-    vent.position.set(radiusWu * 0.04, radiusWu * 0.28, side * radiusWu * 0.48);
+    vent.scale.set(radiusWu * 0.36, radiusWu * 0.022, radiusWu * 0.026);
+    vent.position.set(radiusWu * 0.04, radiusWu * 0.272, side * radiusWu * 0.48);
     group.add(vent);
   }
   for (const xOff of [0.26, -0.18]) {
@@ -1018,24 +1026,32 @@ function buildTidalVanes(radiusWu, sink) {
     const r = radiusWu * 0.22;
     core.scale.set(0.11 * radiusWu, r, r);
     drum.add(core);
-    for (let i = 0; i < 6; i++) {
-      const paddle = mesh(shared.boxGeo, shared.metalMat, 'tidal_vane_paddle');
+    const paddles = new THREE.InstancedMesh(shared.boxGeo, shared.vaneMat, 6);
+    const tips = new THREE.InstancedMesh(shared.boxGeo, seamMat, 6);
+    paddles.name = 'tidal_vane_paddle';
+    tips.name = 'tidal_vane_tip';
+    for (let i = 0; i < paddles.count; i++) {
       const a = (i / 6) * Math.PI * 2;
-      paddle.position.set(0, Math.cos(a) * r * 1.04, Math.sin(a) * r * 1.04);
-      paddle.rotation.x = a;
-      paddle.scale.set(radiusWu * 0.075, radiusWu * 0.14, radiusWu * 0.042);
-      drum.add(paddle);
-      const tip = mesh(shared.boxGeo, seamMat, 'tidal_vane_tip');
-      tip.scale.set(1.08, 0.18, 0.9);
-      tip.position.y = 0.54;
-      paddle.add(tip);
+      paddlePose.position.set(0, Math.cos(a) * r * 1.04, Math.sin(a) * r * 1.04);
+      paddlePose.rotation.x = a;
+      paddlePose.updateMatrix();
+      paddles.setMatrixAt(i, paddlePose.matrix);
+      tips.setMatrixAt(i, tipMatrix.multiplyMatrices(paddlePose.matrix, tipOffset));
+    }
+    for (const batch of [paddles, tips]) {
+      batch.userData.spacefaceSharedAsset = true;
+      batch.instanceMatrix.needsUpdate = true;
+      batch.computeBoundingSphere();
+      drum.add(batch);
+      // The boss owns the instance buffers as well as its cloned seam material.
+      sink.push(batch);
     }
     group.add(drum);
     drums.push({ drum, dir: drums.length === 0 ? 1 : -1 });
   }
   const seam = mesh(shared.boxGeo, seamMat, 'tidal_engine_seam');
   seam.position.set(radiusWu * 0.04, radiusWu * 0.34, 0);
-  seam.scale.set(radiusWu * 0.64, radiusWu * 0.032, radiusWu * 0.06);
+  seam.scale.set(radiusWu * 0.56, radiusWu * 0.022, radiusWu * 0.038);
   group.add(seam);
   markAnimated(...drums.map((d) => d.drum)); // driveBossDrums turns both vane drums
   return { group, drums, seamMat };
@@ -1093,12 +1109,47 @@ function buildChainTug(radiusWu, sink) {
   return { group, drums, seamMesh: seam, seamMat, hook };
 }
 
+let manifoldHousing = null;
+
+function manifoldHousingGeometry(source) {
+  if (manifoldHousing) return manifoldHousing;
+  const geometry = source.clone();
+  geometry.name = 'sf-manifold-housing';
+  const positions = geometry.attributes.position;
+  const normals = geometry.attributes.normal;
+  const colors = new Float32Array(positions.count * 3);
+  const shell = new THREE.Color(0x283440);
+  const flutes = new THREE.Color(0x687780);
+  const recess = new THREE.Color(0x141c24);
+  const edge = new THREE.Color(0x536473);
+  const color = new THREE.Color();
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i);
+    const z = positions.getZ(i);
+    if (Math.abs(normals.getY(i)) > 0.9) {
+      color.copy(x * x + z * z > 0.5 ? edge : recess);
+    } else {
+      // The flutes follow the drum axis. Preserve the indexed shell and its silhouette.
+      const stripe = 0.5 + 0.5 * Math.cos(5 * Math.atan2(z, x));
+      const accent = positions.getY(i) < 0 ? 0.20 : 0.45;
+      color.copy(shell).lerp(flutes, stripe * accent);
+    }
+    color.toArray(colors, i * 3);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.userData.spacefaceSharedAsset = true;
+  manifoldHousing = geometry;
+  return geometry;
+}
+
 /**
  * Manifold Warden (Cryo): four sleek articulated frost/heat radiator booms on a compact dark
  * dorsal rotor hub — `arms: 4`, `method: 'tumbling_subsystems'`.
  */
 function buildManifoldWarden(radiusWu, sink) {
   const shared = sharedAssets();
+  const housingGeometry = manifoldHousingGeometry(shared.cylGeo);
+  const housingFinish = arenaMaterials().threeValue;
   const coldSeam = cloneEmissive(shared.tideMat, sink);
   const hotSeam = cloneEmissive(shared.emberMat, sink);
   const group = new THREE.Group();
@@ -1108,7 +1159,7 @@ function buildManifoldWarden(radiusWu, sink) {
   collar.position.set(radiusWu * 0.04, radiusWu * 0.34, 0);
   group.add(collar);
   // Compact dark gunmetal spine rotor hub (low profile, zero toy-hat silhouette).
-  const hub = mesh(shared.cylGeo, shared.darkMat, 'manifold_collar_ring');
+  const hub = mesh(housingGeometry, housingFinish, 'manifold_collar_ring');
   hub.rotation.z = Math.PI / 2;
   hub.scale.set(radiusWu * 0.16, radiusWu * 0.20, radiusWu * 0.16);
   collar.add(hub);
@@ -1123,7 +1174,7 @@ function buildManifoldWarden(radiusWu, sink) {
     boom.scale.set(radiusWu * 0.065, radiusWu * 0.38, radiusWu * 0.065);
     boom.position.y = radiusWu * 0.34;
     arm.add(boom);
-    const pod = mesh(shared.cylGeo, shared.darkMat, 'manifold_pod');
+    const pod = mesh(housingGeometry, housingFinish, 'manifold_pod');
     pod.scale.set(radiusWu * 0.085, radiusWu * 0.18, radiusWu * 0.085);
     pod.position.y = radiusWu * 0.54;
     arm.add(pod);
@@ -1135,7 +1186,7 @@ function buildManifoldWarden(radiusWu, sink) {
   }
   const seam = mesh(shared.boxGeo, coldSeam, 'manifold_seam');
   seam.position.set(radiusWu * -0.26, radiusWu * 0.30, 0);
-  seam.scale.set(radiusWu * 0.34, radiusWu * 0.045, radiusWu * 0.12);
+  seam.scale.set(radiusWu * 0.29, radiusWu * 0.029, radiusWu * 0.065);
   group.add(seam);
   const drums = [{ drum: collar, dir: 1 }];
   markAnimated(collar, ...arms.map((a) => a.arm)); // drums roll the collar; tick gimbals the arms

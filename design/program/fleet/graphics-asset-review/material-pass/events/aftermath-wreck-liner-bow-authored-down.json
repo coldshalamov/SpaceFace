@@ -1,13 +1,53 @@
 {
   "packageKey": "aftermath-wreck-liner-bow-authored-down",
-  "packageSha256": "13ecc2850d9d02bb556d9cee1acfb52e91ddfd7a5b6eeb9ccb53d3c79034c864",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Dark bow retains fine panel lines; inspect readability in gameplay.",
-  "changes": "None.",
+  "packageSha256": "8af5284a25675e5792f18f9558f91710e14b6822567b3cdea446118ce1319db3",
+  "status": "passed",
+  "reviewed": "The western liner bow separates from Cryo’s ice planet at room scale and remains a dark worn bronze wreck. The close Cryo views show the curved panels, painted break, and small hull opening more clearly. In Adventure, the cut landing face and its gold braces remain legible under Kepler Scar’s cold light, and the wreck’s smaller silhouette reads distinctly beside the active Bazaar.",
+  "changes": "The author and release GLBs now embed the graded painted-hull color map. The fine mottling is calmer and the broad bronze surface is lighter. The original shared paint source remains available to other wrecks.",
   "evidence": [
     ".devshots/aftermath-material-review-c/place_aftermath_wreck_liner_bow_authored_down_inspect.png",
-    ".devshots/aftermath-material-review-c/_sheet_inspect.png"
+    ".devshots/aftermath-material-review-c/_sheet_inspect.png",
+    ".devshots/play-route/graphics-dec02-cryo-plume-matched/arena-liner-and-coolant.png",
+    ".devshots/play-route/graphics-dec02-cryo-plume-matched/arena-room.png",
+    ".devshots/play-route/graphics-dec02-cryo-plume-matched/arena-asset-views.json",
+    ".devshots/play-route/graphics-dec02-cryo-plume-matched/report.json",
+    "assets/incubator/wreck_aftermath_pack/maps/cryo_liner_bow_paint_v1.png",
+    ".devshots/graphics-review-dec03/cryo-liner-bow/native-match-corrected/report.json",
+    ".devshots/graphics-review-dec03/cryo-liner-bow/native-match-corrected/match.json",
+    ".devshots/graphics-review-dec03/cryo-liner-bow/native-match-corrected/current-room.png",
+    ".devshots/graphics-review-dec03/cryo-liner-bow/native-match-corrected/candidate-room.png",
+    ".devshots/graphics-review-dec03/cryo-liner-bow/native-match-corrected/current-liner-and-coolant.png",
+    ".devshots/graphics-review-dec03/cryo-liner-bow/native-match-corrected/candidate-liner-and-coolant.png",
+    ".devshots/graphics-review-dec03/cryo-liner-bow/native-match-corrected/current-isolated.png",
+    ".devshots/graphics-review-dec03/cryo-liner-bow/native-match-corrected/candidate-isolated.png",
+    ".devshots/graphics-review-dec03/scar-bazaar-bow/corrected-composition.png",
+    ".devshots/graphics-review-dec03/scar-bazaar-bow/corrected-report.json"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "candidate": {
+    "scope": "Scratch package with one brighter, quieter bronze paint map bound to Material_Hull. Authored seams, panels and their UV coordinates are retained.",
+    "packageSha256": "8af5284a25675e5792f18f9558f91710e14b6822567b3cdea446118ce1319db3",
+    "paintKtx2Sha256": "a3381e2652c44b094e5cda45b44dea59501f9edae4f0cc252afc3e804d965de4",
+    "evidence": ".devshots/graphics-review-dec03/cryo-liner-bow/comparison.json",
+    "nativePreparation": {
+      "status": "The ordinary Cryo launch reached the audited LOD1 on Intel D3D11. The scratch probe stopped before comparison because the resident map had released its CPU mip payload after upload. Both package headers retain ten mips. The corrected scratch probe verifies the authored mip chain and native texture format independently.",
+      "evidence": ".devshots/graphics-review-dec03/cryo-liner-bow/native-match/report.json"
+    },
+    "nativeCompletion": {
+      "decision": "Keep at room and approach scales.",
+      "evidence": ".devshots/graphics-review-dec03/cryo-liner-bow/native-match-corrected/match.json"
+    }
+  },
+  "adventureReview": {
+    "route": "Ordinary Adventure Continue from a prepared Kepler Scar slot, using the stock overhead flight camera and wheel zoom.",
+    "poiId": "poi_kepler_hulk",
+    "stationId": "station_kepler_scar",
+    "packageContentHash": "824b39cd7c08f5beb3b0aea188a3f3ecedcc0184a7af9300c0a65840c17bc15e",
+    "distanceWu": 282.47,
+    "projectedPaintedHullPx": [172, 130],
+    "openedFrame": ".devshots/graphics-review-dec03/scar-bazaar-bow/corrected-composition.png",
+    "receipt": ".devshots/graphics-review-dec03/scar-bazaar-bow/corrected-report.json"
+  },
+  "remaining": "The optional closer Adventure flight did not reach its capture point after the ship yawed away. The full published package was visible at 282 WU in the Adventure composition. The close surface review uses the exact accepted KTX2 on the mounted Cryo bow under a private camera.",
+  "performance": "The native room, approach and isolated stage views held at 60, 32 and 5 stage draws respectively. The bow uses the same 4,822 LOD1 triangles, UVs, Lambert sampler state, 512 by 512 ten-mip color profile and 14 other image payloads. The canonical package is 3,952 bytes smaller.",
+  "previousVerifiedSha256": "13ecc2850d9d02bb556d9cee1acfb52e91ddfd7a5b6eeb9ccb53d3c79034c864"
 }

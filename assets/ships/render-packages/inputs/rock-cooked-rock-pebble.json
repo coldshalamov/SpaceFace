@@ -1,0 +1,277 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_rock_cooked_rock_pebble",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.rock-cooked-rock-pebble",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "rock-cooked-rock-pebble",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/rock-cooked-rock-pebble/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/rock-cooked-rock-pebble",
+    "releaseAssetId": "place_rock_cooked_rock_pebble",
+    "releaseBytes": 435348,
+    "releaseSha256": "89706967c4c7e8b5faf59c99a0e876a06c47590a11016ca3f350b664e0a0a983",
+    "rootNode": "SF_PLACE_ROCK_COOKED_ROCK_PEBBLE_ROOT",
+    "runtimeAssetId": "SF_PLACE_ROCK_COOKED_ROCK_PEBBLE",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_rock_cooked_rock_pebble.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 18,
+    "id": "place_rock_cooked_rock_pebble",
+    "kind": "part:places",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 27,
+    "release": "assets/ships/release/parts/places/place_rock_cooked_rock_pebble.glb",
+    "releaseBytes": 435348,
+    "releaseSha256": "89706967c4c7e8b5faf59c99a0e876a06c47590a11016ca3f350b664e0a0a983",
+    "source": "assets/ships/parts/places/place_rock_cooked_rock_pebble.glb",
+    "sourceBytes": 861680,
+    "sourceSha256": "b3a1f571c50757eb717ba9db5b40d2f29db7a957a720e87c2fecad4939f85215",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "SF_PLACE_ROCK_COOKED_ROCK_PEBBLE",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_rock_cooked_rock_pebble.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.rock-cooked-rock-pebble.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.rock-cooked-rock-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-pebble.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.rock-cooked-rock-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-pebble.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.rock-cooked-rock-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-pebble.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.rock-cooked-rock-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-pebble.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.rock-cooked-rock-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-pebble.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.rock-cooked-rock-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-pebble.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.rock-cooked-rock-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-pebble.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.rock-cooked-rock-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-pebble.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.rock-cooked-rock-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-pebble.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.rock-cooked-rock-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-pebble.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.rock-cooked-rock-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-pebble.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.rock-cooked-rock-pebble.root"
+      }
+    ],
+    "assetId": "sf.render.rock-cooked-rock-pebble",
+    "collisions": [
+      {
+        "id": "sf.render.rock-cooked-rock-pebble.collision",
+        "nodeId": "sf.render.rock-cooked-rock-pebble.mesh.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.rock-cooked-rock-pebble.mesh.lod0-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.rock-cooked-rock-pebble.mesh.lod0-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-pebble.mesh.lod1-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.rock-cooked-rock-pebble.mesh.lod1-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-pebble.mesh.lod2-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.rock-cooked-rock-pebble.mesh.lod2-hook-nav-starboard"
+      }
+    ],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-pebble.mesh.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.rock-cooked-rock-pebble.root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-cooked-rock-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-pebble.mesh.lod0-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_STARBOARD",
+        "node": "LOD0_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.rock-cooked-rock-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.rock-cooked-rock-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-pebble.mesh.lod0-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone",
+        "node": "LOD0_Stone",
+        "parentId": "sf.render.rock-cooked-rock-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-cooked-rock-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-pebble.mesh.lod1-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_STARBOARD",
+        "node": "LOD1_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.rock-cooked-rock-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.rock-cooked-rock-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-pebble.mesh.lod1-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone",
+        "node": "LOD1_Stone",
+        "parentId": "sf.render.rock-cooked-rock-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-cooked-rock-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-pebble.mesh.lod2-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_STARBOARD",
+        "node": "LOD2_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.rock-cooked-rock-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.rock-cooked-rock-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-pebble.mesh.lod2-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone",
+        "node": "LOD2_Stone",
+        "parentId": "sf.render.rock-cooked-rock-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-cooked-rock-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-pebble.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "SF_PLACE_ROCK_COOKED_ROCK_PEBBLE_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-cooked-rock-pebble.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 435348,
+    "sha256": "89706967c4c7e8b5faf59c99a0e876a06c47590a11016ca3f350b664e0a0a983",
+    "uri": "assets/ships/release/parts/places/place_rock_cooked_rock_pebble.glb"
+  }
+}

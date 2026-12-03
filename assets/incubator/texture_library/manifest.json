@@ -2,7 +2,7 @@
   "about": "Recovered generated texture library. Source images are full resolution; derive sized/compressed release textures from these rather than loading them directly. Every entry records its exact generation prompt so the look can be reproduced or extended.",
   "recoveredFrom": "Codex thread 01a2160e-0da1-7d72-af92-f8c3fc102241, 2026-11-25/28",
   "recoveredOn": "2026-11-28",
-  "count": 53,
+  "count": 54,
   "families": [
     "armor",
     "atlas",
@@ -11,6 +11,7 @@
     "detail",
     "engine",
     "hull",
+    "insulation",
     "landmark",
     "metal",
     "organic",
@@ -31,7 +32,7 @@
       "bytes": 2208447,
       "sha256": "7e11e460d7814c2fb0b8f6618e607f5026fe65580a91324ea88f7d2abadda007",
       "sourceGenerationId": "exec-525f47b0-83c0-4fe0-8c0e-d971963c6bdd",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "foundry_deck_light_worn",
@@ -42,7 +43,7 @@
       "bytes": 2631720,
       "sha256": "7d1f4832f9ba044c1a47b15ba6f63c0ecce4804d29a22e1bee8a350eff0b9735",
       "sourceGenerationId": "exec-62673043-8a41-4a7a-89ac-ef933297a7ff",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "painted_ochre_industrial_worn",
@@ -53,7 +54,7 @@
       "bytes": 2669794,
       "sha256": "a1089c0c2846abbad0a4972571767d9c555a1278d1b5544e3884b5b62ae96aeb",
       "sourceGenerationId": "exec-9a05c2ac-0273-496f-92e3-25da8c981f9c",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "painted_navy_alloy_worn",
@@ -64,7 +65,7 @@
       "bytes": 2372392,
       "sha256": "1c12008c4df462f32844bb42cd215eb1d3de016badc3685f7ff670a5a58279fd",
       "sourceGenerationId": "exec-d3488dbe-13af-49dc-b02f-132b18bb4105",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "hull_sheet_edit_panel_preserved_a",
@@ -75,7 +76,7 @@
       "bytes": 2172236,
       "sha256": "bde6818a1c3b761f3667b424f029c9d908bcd7d2a44496be7bcf1824963c3fdf",
       "sourceGenerationId": "exec-d7840cb7-84f2-4040-9d15-90db526db547",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "hull_sheet_edit_panel_preserved_b",
@@ -86,7 +87,7 @@
       "bytes": 2146486,
       "sha256": "b7f60bc5f318295a0080cf8d5887407cf6eec2a046b8c3dfb8f935e320285f3b",
       "sourceGenerationId": "exec-56259644-a1b3-437a-bbf3-511564efc2b4",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "hull_sheet_edit_panel_interiors",
@@ -97,7 +98,7 @@
       "bytes": 1940339,
       "sha256": "ddf0b677e34868a2ac2a24e0bcb91237b3743fc3a64ec4eb88d2c72e2d00b605",
       "sourceGenerationId": "exec-4d85aedf-a8c4-4a72-98c0-1360f5d0f35b",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "paint_multiplier_near_white_chips",
@@ -108,7 +109,7 @@
       "bytes": 2790962,
       "sha256": "376cdc056fcb3c0ab46deedc6282c76ba7350dec3d365420a71eb0b7a749ac20",
       "sourceGenerationId": "exec-10481452-2790-432c-8d59-0595982bde6e",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "rock_igneous_granular",
@@ -119,7 +120,7 @@
       "bytes": 3586215,
       "sha256": "1ee39a520a94e9d80ed67cd0e4bfd8c9b4ea9d9ca398f5f6f116a0f2a7c338c6",
       "sourceGenerationId": "exec-8bd51255-fd3e-404e-833f-8f5272799140",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "rock_silicate_low_contrast",
@@ -130,7 +131,7 @@
       "bytes": 2891210,
       "sha256": "17b30ddcffedc672b49a397b8fcf66bc4a1b33d7f47971ce179e10d2982e2a41",
       "sourceGenerationId": "exec-7d789a8a-e61d-4afb-b4c3-64c57d50c4d0",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "foundry_deck_charcoal_oxidised",
@@ -141,7 +142,7 @@
       "bytes": 2717002,
       "sha256": "390cefe63878538806d6535c9a5e79abc82507abcbca52a9721d29ad5734297c",
       "sourceGenerationId": "exec-a31ff5bb-8958-43d1-97ac-44e8f9c2e404",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "hull_panel_multiplier_neutral",
@@ -152,7 +153,7 @@
       "bytes": 2171674,
       "sha256": "a1fc18d6658b1bb7ea2d3fdbdf2fefc321e655439ee2e43a5f53b5ac6bfe769e",
       "sourceGenerationId": "exec-643c24fb-7fad-4f17-9030-b04431e97148",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "hull_multiplier_near_white_235",
@@ -163,7 +164,7 @@
       "bytes": 2334451,
       "sha256": "26689a0fb6868fa3569a96464ac6f530f5b2a096ded58bb7ca52b5729178235c",
       "sourceGenerationId": "exec-629592a1-a45c-4421-87f0-c6764e097850",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "solar_cells_fine_grid",
@@ -174,7 +175,7 @@
       "bytes": 2338842,
       "sha256": "e48585847f17c98aac1f0d7d999b004357b6fca4a1eed75c5ea55ab18645fcd0",
       "sourceGenerationId": "exec-8a1b9baf-d7ca-4f6c-8364-1cbc665ef45d",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "solar_cells_4x4_cobalt",
@@ -185,7 +186,7 @@
       "bytes": 1167174,
       "sha256": "321f1302de05571f800617fb90569d57e779882209e186d3a96abf0cf38c6712",
       "sourceGenerationId": "exec-a27ea913-d6a4-4778-b8bf-984489d2e0dd",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "maintenance_walkway_grating",
@@ -196,7 +197,7 @@
       "bytes": 2257664,
       "sha256": "cbdd8363b4b0e66b81c280a835be8c3ee7e12bc7c7ec0b540d7b11b5155b8889",
       "sourceGenerationId": "exec-8ce25be9-f680-4fe2-9864-c269123e85c6",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "authority_panels_multiplier",
@@ -207,7 +208,7 @@
       "bytes": 2328651,
       "sha256": "d58b384aed5cdd763d5c111fc28c2e94f5c58fab6c504d800aa2893e8fa1a900",
       "sourceGenerationId": "exec-593c459f-ed9f-4a7b-ba2c-24fe81b96374",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "foundry_deck_scuffed_grey",
@@ -218,7 +219,7 @@
       "bytes": 3485836,
       "sha256": "8a3d271d488551fba2281ed5309d1653aca118af26d0c2a2bc067892bafaac64",
       "sourceGenerationId": "exec-f017a295-e0ae-420b-a9a5-0377d41ec7bb",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "cargo_container_corrugated",
@@ -229,7 +230,7 @@
       "bytes": 1957119,
       "sha256": "cf41bab8435f35d0492f7979400327ca8056e8ba1bed4938f3444f6c5593b8f2",
       "sourceGenerationId": "exec-5a70056f-635f-4bfb-bfcd-36360eaf9264",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "comms_dish_parabolic",
@@ -240,7 +241,7 @@
       "bytes": 2387437,
       "sha256": "54f94a4c247b30b1b5038c63f655a80ffb1d31671ada54a158a92ee10ca9450a",
       "sourceGenerationId": "exec-1b549458-8636-4e0c-a292-15e6abddd8b0",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "weapon_housing_ceramic_grey",
@@ -251,7 +252,7 @@
       "bytes": 2445741,
       "sha256": "989e1b99b18328eaf891412e1eb03e2cf9015356bf49cb2d5ba6d8cb56308382",
       "sourceGenerationId": "exec-a1861966-799a-467b-b738-05ebc00165cd",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "salvage_steel_rusted",
@@ -262,7 +263,7 @@
       "bytes": 3105330,
       "sha256": "94ab35fbacb2c4d8bd511cb9716d275b248c5af750eff0f60fe0cfa040234ecf",
       "sourceGenerationId": "exec-236f464e-3b10-4b85-a3e4-f8a5571bcfbf",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "monolith_carved_stone",
@@ -273,7 +274,7 @@
       "bytes": 3467226,
       "sha256": "afaa0ae1567afcf14cd2731e4bbcc3c154a15338a8bfa731245b7be441f9b03a",
       "sourceGenerationId": "exec-87d3a1a0-e45f-4d1f-835b-49b4b0fd0061",
-      "liveAt": [
+      "exactSourceCopies": [
         "assets/ships/parts/textures/monolith_carved_stone.png"
       ]
     },
@@ -286,7 +287,7 @@
       "bytes": 3806316,
       "sha256": "3403e152a8ab608288808709a5427ff7f01861112a5fa1d854c3a3e6b20a75b8",
       "sourceGenerationId": "exec-eeea1c77-bc82-4754-bb87-fea8e09ec4e7",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "atlas_edit_bluish_islands",
@@ -297,7 +298,7 @@
       "bytes": 1569399,
       "sha256": "2eac286c8e7cc78265d8ddb053c3f12df543d9e146acc7aeb6351be38321629e",
       "sourceGenerationId": "exec-690f3f81-4bb2-4b58-80d0-3bd6f5a07fc3",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "atlas_edit_station_1024",
@@ -308,7 +309,7 @@
       "bytes": 1600120,
       "sha256": "18429ca99cdca70e053c954f3b2dcdae9ae37a669658158db3108cddf7370f65",
       "sourceGenerationId": "exec-abd097e5-a93a-4e8b-a7f9-ede008d19388",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "hull_torn_cross_section",
@@ -319,7 +320,7 @@
       "bytes": 3338747,
       "sha256": "a4bbca3833956099081a3ea08d923c132a20c791a2ce69d69b99fed024e6ce75",
       "sourceGenerationId": "exec-0d93b1f1-7f4b-43b5-85c8-96a69251634a",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "ringworld_inhabited_surface",
@@ -330,7 +331,7 @@
       "bytes": 3564556,
       "sha256": "dcaf463b0787dbc47234312cb947abe5ff4de5d089b8348df620f2142b723e30",
       "sourceGenerationId": "exec-af26caa0-e59e-49df-82a7-16519a2e223e",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "hangar_floor_plate_grey",
@@ -341,7 +342,7 @@
       "bytes": 2403166,
       "sha256": "82705309ed7b2d9e313793585ab5d2466fd31f53d5866419f696dde1947f5895",
       "sourceGenerationId": "exec-5145490d-c503-4ff2-83d0-8d463347dc5a",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "brushed_steel_pale_silver",
@@ -352,7 +353,7 @@
       "bytes": 2422327,
       "sha256": "4af62348af869813382219cc9521681411fcc59524bd41ec9c24ca5c869f4971",
       "sourceGenerationId": "exec-730d566e-b9c0-4e06-a662-b57056146449",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "rescue_capsule_hatch",
@@ -363,7 +364,7 @@
       "bytes": 2137669,
       "sha256": "ec63b3da3f57f1cf69c523241599bc31ac1e38324f74fcbcef7f1173257f3cd5",
       "sourceGenerationId": "exec-8251f51a-da71-4bbd-94a2-26f97c72d98d",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "engine_trim_cyan_stripes",
@@ -374,7 +375,7 @@
       "bytes": 2189953,
       "sha256": "fd293154cde332cccf2fc5d91f3ecbef28b6291133f7fd9c9053a2c72e080b0a",
       "sourceGenerationId": "exec-088fc5da-12d7-4849-8d2e-8446328e138c",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "engine_trim_graphite_grid",
@@ -385,7 +386,7 @@
       "bytes": 2391684,
       "sha256": "9798335c7613d81b27bf5d05c6ef7822ccd7dbb55e83a5b9044ac0806753bd2a",
       "sourceGenerationId": "exec-9722e6a2-ae12-4c9f-bd26-01106429c302",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "foundry_deck_brushed_weld",
@@ -396,7 +397,7 @@
       "bytes": 3354716,
       "sha256": "0b4170113b0ef101d2cf70a04a0ee2fb2b15b099ebc135c933a0a031015f4566",
       "sourceGenerationId": "exec-e3f81fab-e18c-40b0-a21b-fed48de7737f",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "foundry_deck_pale_230",
@@ -407,7 +408,7 @@
       "bytes": 3138447,
       "sha256": "bccadd8677131ba01424a11afbe77702519a90ecc77115cc55a06e716e0c0a36",
       "sourceGenerationId": "exec-0a697af8-de6b-4156-9d7e-c30a0f2bcd15",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "foundry_deck_plate_pale_worn",
@@ -418,7 +419,7 @@
       "bytes": 3201342,
       "sha256": "0c530af497b9d8e944b90e6483310c6aabfb01e999a38599aaa9ebfa604c704f",
       "sourceGenerationId": "exec-167cf6c2-ec7e-4f92-a314-50b7c9d4e7a5",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "scrap_metal_multiplier_orange",
@@ -429,7 +430,7 @@
       "bytes": 2715454,
       "sha256": "1040f5487fd604e351b19ee2644be780f647a18266f4ebf53cda7adb65327fcb",
       "sourceGenerationId": "exec-5afc513b-b0f0-4ca9-ab69-21718113ae8e",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "painted_charcoal_mining_machine",
@@ -440,7 +441,7 @@
       "bytes": 2048294,
       "sha256": "b7b19d04fd83c01faeb1c9015fd49d1163b7c4b5e8f585c99b061426b3fe312a",
       "sourceGenerationId": "exec-f9348124-69d2-427a-b3c9-b14ede119856",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "painted_charcoal_chips_silver",
@@ -451,7 +452,7 @@
       "bytes": 2347430,
       "sha256": "47b936abdeee7edfa252c1a620c2e017f68b5b61dcb964f1b151933472e89e5f",
       "sourceGenerationId": "exec-766e679e-a29a-4d64-88d1-558fc60ac119",
-      "liveAt": [
+      "exactSourceCopies": [
         "assets/works/gas_tap/source/textures/gas_tap_paint_worn_v2.png"
       ]
     },
@@ -464,7 +465,7 @@
       "bytes": 2869706,
       "sha256": "b341bd2377dc6ce4a3e248c132f77e2b6defcbf4782bebbc9c7d2e58540a5ea4",
       "sourceGenerationId": "exec-70c7c7e2-d1af-453a-a429-d5700f93811e",
-      "liveAt": [
+      "exactSourceCopies": [
         "assets/works/extractor/source/textures/extractor_paint_worn_v2.png"
       ]
     },
@@ -477,7 +478,7 @@
       "bytes": 2629750,
       "sha256": "5431b069f90237cd9017f02863f84a0f9fc3f81cc02ba596c159b78e063f3412",
       "sourceGenerationId": "exec-94866c36-954a-4e40-babd-30fe0ac973c7",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "bulkhead_fractured_burnt",
@@ -488,7 +489,7 @@
       "bytes": 3041608,
       "sha256": "5d73e5e31a4dc7e089de7392ce819ea460112536f2de4f469edf757f94431208",
       "sourceGenerationId": "exec-a5beeb20-55f9-40f2-954d-8e13f2316614",
-      "liveAt": [
+      "exactSourceCopies": [
         "assets/incubator/wreck_aftermath_pack/maps/liner_damaged_bulkhead_v1.png"
       ]
     },
@@ -501,7 +502,7 @@
       "bytes": 1940563,
       "sha256": "cfc654f778e1c6a88819987a1ef476c71556ff250983b9e66ce94877b187cec6",
       "sourceGenerationId": "exec-355daf02-6d0f-4ff3-a8fb-a8d06b0f1127",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "paint_overlay_patches_chipped",
@@ -512,7 +513,7 @@
       "bytes": 3273147,
       "sha256": "cb762553afc14e29dae1c209a66877170dcdb55d702736015175995cb3507b86",
       "sourceGenerationId": "exec-db094dd7-e6c9-475e-89d0-560c52b3ed08",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "hull_plating_scorched_bronze",
@@ -523,7 +524,7 @@
       "bytes": 2257619,
       "sha256": "d4d092ccfc674f92158a645bbe07587691ac4a785ccf61845fc46cbf9fbfa466",
       "sourceGenerationId": "exec-1aa461ea-03f9-497e-990b-de5d4c7ffd42",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "fungal_mycelium_ivory",
@@ -534,7 +535,7 @@
       "bytes": 3752636,
       "sha256": "1d5d443957c00555eb7512ab89b66345a8da5905f79fdebaf85c72e57ad10092",
       "sourceGenerationId": "exec-1cd69c1a-7d67-44dd-9a07-785029dc051d",
-      "liveAt": [
+      "exactSourceCopies": [
         "assets/incubator/graphics_material_candidates/dry_fungal_fibers_v1.png"
       ]
     },
@@ -547,7 +548,7 @@
       "bytes": 1897178,
       "sha256": "e39ee999faec6ebf93df5a66fd81950811590434cc12bc3cabc97ad84b77fe95",
       "sourceGenerationId": "exec-4a825850-df74-4e39-9b43-164e9d9e0f2f",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "paint_wear_neutral_pale",
@@ -558,7 +559,7 @@
       "bytes": 2290955,
       "sha256": "28aa762e2bafc5bbacb5ca599b709715d2cd3a4bcc73b6d44324b3c471803cf3",
       "sourceGenerationId": "exec-8e46a914-d655-4acf-946c-2dbb0ab52fdf",
-      "liveAt": [
+      "exactSourceCopies": [
         "assets/incubator/anvil_condensate_pod/wear_scratches_source.png",
         "assets/incubator/graphics_material_candidates/pale_paint_wear_v1.png"
       ]
@@ -572,7 +573,7 @@
       "bytes": 2541350,
       "sha256": "035c2aa5683cbe750fbe755d4d77a381cacf6a09375c909c0c67b1f6e72f902f",
       "sourceGenerationId": "exec-b51b2118-0ae2-4065-864c-1d98a1ff4a40",
-      "liveAt": [
+      "exactSourceCopies": [
         "assets/incubator/graphics_material_candidates/hull_panels_cool_v1.png"
       ]
     },
@@ -585,7 +586,7 @@
       "bytes": 3507016,
       "sha256": "33eb4bde79b39a9e4ef2f2702724e92e249915646b8f5867368794971ddaccaf",
       "sourceGenerationId": "exec-1b1c13f3-7817-4218-89eb-af3462653f0b",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "cargo_container_teal_ribbed",
@@ -596,7 +597,7 @@
       "bytes": 2401244,
       "sha256": "72d7aa1a9147a0ada3c3934f9a009366f213ba3577a4d035d6ee739d52eb59ff",
       "sourceGenerationId": "exec-b85a059b-ee28-4d24-b335-bc3d1c0f98c7",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "armor_ceramic_offwhite",
@@ -607,7 +608,7 @@
       "bytes": 2635676,
       "sha256": "d0134e454f61977b905e378499722f25e188e91c4e839e637cc33ecccd58a2f6",
       "sourceGenerationId": "exec-71dc805c-1c31-45db-b5e0-2c20578410a6",
-      "liveAt": []
+      "exactSourceCopies": []
     },
     {
       "name": "engine_housing_graphite_soot",
@@ -618,13 +619,26 @@
       "bytes": 2703025,
       "sha256": "f49d66b4436cb0c6b86e6aa7fb3e6eda99dc25c04b1e03868fb2aba3a18596a7",
       "sourceGenerationId": "exec-d14e1184-0eef-4bde-b755-451c59ffffcf",
-      "liveAt": []
+      "exactSourceCopies": []
+    },
+    {
+      "name": "fibreglass_insulation_wrap",
+      "family": "insulation",
+      "file": "assets/incubator/texture_library/source/fibreglass_insulation_wrap.png",
+      "purpose": "Light neutral fiberglass weave for amber insulation. The 128 px candidate fit the authoring role on the Tanker Coupling and Utility Module, but the extra maps did not earn their cost at their playable size. Consider larger insulation blankets.",
+      "prompt": "Use case: stylized-concept\nAsset type: tileable base-color swatch for SpaceFace’s amber fiberglass thermal sleeves and flexible insulated fuel hoses. The game supplies the amber tint.\nPrimary request: a seamless square, edge-to-edge, orthographic scan of the light neutral-grey woven fiberglass cloth and its matte ceramic sizing. A few restrained soft crinkles and flattened bands suggest a flexible industrial blanket fitted around a tube. Preserve the broad, readable cloth grain when viewed at 256px.\nLighting and palette: flat diffuse albedo with very even illumination, high-key warm-neutral gray near #e2e2e2 and low contrast. Keep the broad tone uniform so the in-game amber color remains legible.\nConstraints: seamless repeat on all four edges, straight-on, full bleed, opaque, material sample only.\nAvoid: any object or tube silhouette, seams forming a grid, quilt squares, frame, texel-sized checkerboard or moiré, metal flecks, paint chips, hard shadows, directional highlights, writing, labels.",
+      "bytes": 2725194,
+      "sha256": "5e14821fcdc27ca6adca8835f52a56e0e9f7fd25f13acbc2b304557cdc729505",
+      "sourceGenerationId": "exec-95ec0895-a956-4c03-ba45-6c628ff471c8",
+      "generator": "Codex built-in ImageGen",
+      "generatedOn": "2026-12-02",
+      "exactSourceCopies": []
     }
   ],
   "usageSummary": {
-    "total": 53,
-    "referencedSomewhere": 7,
-    "unreferenced": 46,
-    "note": "liveAt lists repository files whose bytes are identical to this texture. An empty list means the texture is recovered but not yet used by any asset; it is available as a source candidate."
+    "total": 54,
+    "withExactSourceCopies": 7,
+    "withoutExactSourceCopies": 47,
+    "note": "Exact source copies establish byte identity. A texture can also reach the game through a transformed atlas, crop or encode. See package material bindings and asset review events for runtime use and fit."
   }
 }

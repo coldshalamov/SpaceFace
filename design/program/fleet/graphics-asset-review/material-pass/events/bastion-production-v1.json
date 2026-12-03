@@ -1,13 +1,17 @@
 {
   "packageKey": "bastion-production-v1",
-  "packageSha256": "25724aad570a34ccbba7b5a0cf2e53f6828893ede5cef03cd8271022d899e98d",
+  "packageSha256": "c66acc0d1914bf5f9d1b9efb2bcf5fe86f54cb24defda1eb34095c5c0b61902b",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Dark hull and red stripe appear coherent across this angle and LOD comparison.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-core/bastion_production_v1_inspect.png",
-    ".devshots/ship-material-review-core/_sheet_inspect.png"
+    ".devshots/ship-material-review-core/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/bastion_production_v1_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/bastion_production_v1_close.png"
   ],
   "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 10 draws, close 10 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "A dark armored deck and red perimeter stripe read as heavy patrol. Check the bow against a dark combat backdrop.",
+  "previousVerifiedSha256": "25724aad570a34ccbba7b5a0cf2e53f6828893ede5cef03cd8271022d899e98d"
 }

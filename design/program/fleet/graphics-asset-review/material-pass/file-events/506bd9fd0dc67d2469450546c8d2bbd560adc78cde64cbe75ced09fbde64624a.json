@@ -1,0 +1,11 @@
+{
+  "path": "assets/portraits/portrait_addendum_seroy.jpg",
+  "sha256": "612a75cac3662e7c0de5d29a46a1f718b2ab86d15b4a3fbf1f3d7d29ce26ddaa",
+  "status": "reviewed",
+  "reviewed": "Opened the accepted portrait crop for addendum_seroy at the People screen sizes. The current registry binds it to the named character.",
+  "changes": "Promoted the selected crop from the original ImageGen PNG into a progressive JPEG.",
+  "evidence": [
+    "assets/portraits/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/cast-portrait-review.json"
+  ]
+}

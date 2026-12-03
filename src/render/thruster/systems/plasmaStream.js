@@ -32,6 +32,7 @@ import { createPlumeSlug, resetPlumeSlug, stepPlumeSlug } from '../ribbon/plumeS
 import { PLAYER_PLASMA_STREAM_RECIPE } from '../recipes/plasmaStreamRecipe.js';
 import { resolveDyingDrive } from './dyingDrive.js';
 import { entityPhaseOffset } from './continuousPlume.js';
+import { maxBoostTrailLengthWU } from '../thrusterAllocator.js';
 
 // Nozzle-interior glow: the hot throat INSIDE the bell (reference: engine cores are lit from
 // within). One camera-facing disc per socket, depth-tested so the hull occludes it from the bow;
@@ -526,9 +527,19 @@ export class PlasmaStreamSystem {
     const paceStretch = Number.isFinite(driveInfo && driveInfo.paceStretch)
       ? Math.max(1, Math.min(1.3, driveInfo.paceStretch))
       : 1;
-    const reachTarget = baseLen * driveLen * boostLenMul * plumeBornRamp(activeDrive)
+    // CX-086: cap boost plume & visible boost trail at <= 1.5x hull length so the player ship
+    // stays the clearest thing on screen. Only enforce when the owner carries a hull radius
+    // (live ships) or is actively boosting.
+    const hasHullRadius = !!(owner && Number.isFinite(owner.radius) && owner.radius > 0);
+    const maxTrailCapWU = (hasHullRadius || boostSm > 0.01)
+      ? maxBoostTrailLengthWU(owner)
+      : 0;
+    let reachTarget = baseLen * driveLen * boostLenMul * plumeBornRamp(activeDrive)
       * paceStretch
       * (1 + ignition * (ignCfg.lengthOvershoot != null ? ignCfg.lengthOvershoot : 0.24));
+    if (maxTrailCapWU > 0 && reachTarget > maxTrailCapWU) {
+      reachTarget = maxTrailCapWU;
+    }
     const exitR = (jetCfg.exitRadiusWU != null ? jetCfg.exitRadiusWU : 1.32) * rootMul * boostW;
     const collimate = jetCfg.boostCollimate != null ? jetCfg.boostCollimate : 0.28;
 
@@ -606,6 +617,7 @@ export class PlasmaStreamSystem {
     // flow phase is a constant and the history has nothing to line its structure up with.
     this._ribbonShape.time = this._time;
     this._ribbonShape.recipe = this.recipe;
+    this._ribbonShape.maxVisibleSpanWU = maxTrailCapWU;
 
     // EXHAUST LAG. Every drawn frame rebuilds the spine from the current bell pose plus the
     // recorded heading history, so the root stays exactly on the bell even while the demand

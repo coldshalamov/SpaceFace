@@ -20,6 +20,7 @@ import {
   uiStageResident,
 } from '../src/render/uiStage.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
+import { stationScreen } from '../src/ui/station/stationScreen.js';
 
 function stubRenderer(log) {
   let target = null;
@@ -289,6 +290,82 @@ test('a docked request the prewarm cannot satisfy releases it and builds as befo
   assert.deepEqual(statuses, ['loading'], 'the fresh build is honest about not being ready');
   await settle(() => uiStageReport().phase === 'live', 'the fresh berth to build');
   assert.equal(ops(log, 'load').filter((entry) => entry.url.endsWith('other_hull.glb')).length, 1);
+});
+
+test('a painted Helios berth skips approach work and a Ceres berth prepares after range clears', async (t) => {
+  t.after(reset);
+  const log = [];
+  setUiStagePartLoaderForTest(stubPartLoader(log));
+  const render = { renderer: stubRenderer(log) };
+  const state = flightState(log);
+
+  state.ui.dockInRangeStationId = 'station_helios';
+  state.ui.dockedStationId = 'station_helios';
+  assert.equal(stationScreen.stage({ state }), null);
+  assert.equal(tickUiStagePrewarm({ render, state }), false);
+  assert.equal(uiStageReport().prewarm, null);
+  assert.deepEqual(log, []);
+
+  state.ui.dockInRange = false;
+  state.ui.dockInRangeStationId = null;
+  assert.equal(tickUiStagePrewarm({ render, state }), false);
+
+  state.ui.dockInRange = true;
+  state.ui.dockInRangeStationId = 'station_ceres';
+  state.ui.dockedStationId = 'station_ceres';
+  state.onboarding = { active: true };
+  state.missions = { active: [{ status: 'active' }] };
+  assert.deepEqual(stationScreen.stage({ state }), { scene: 'berth' });
+  assert.equal(tickUiStagePrewarm({ render, state }), true);
+  await settle(() => uiStageReport().prewarm?.warmupPending === true, 'the Ceres berth to finish preparing');
+  assert.equal(ops(log, 'load').length, 4);
+  assert.equal(ops(log, 'compile').length, 1);
+  assert.equal(ops(log, 'residency').length, 1);
+  assert.equal(ops(log, 'render').length, 0);
+});
+
+test('the opening Ceres Jobs door skips bay admission, and a covered berth stops drawing', async (t) => {
+  t.after(reset);
+  const log = [];
+  const statuses = [];
+  setUiStagePartLoaderForTest(stubPartLoader(log));
+  const render = { renderer: stubRenderer(log) };
+  const state = flightState(log);
+  state.ui.dockInRangeStationId = 'station_ceres';
+  state.onboarding = { active: true };
+  state.missions = { active: [{ storyTag: 'campaign47a:sample' }] };
+  assert.equal(tickUiStagePrewarm({ render, state }), false);
+
+  state.ui.docked = true;
+  state.ui.dockedStationId = 'station_ceres';
+  state.ui.stageRequest = {
+    scene: 'berth', berthCovered: true, onStatus: status => statuses.push(status),
+  };
+  assert.equal(presentUiStage({ render, state }), false);
+  assert.deepEqual(log, []);
+  assert.equal(statuses.at(-1), 'plate');
+
+  state.ui.stageRequest.berthCovered = false;
+  presentUiStage({ render, state });
+  await settle(() => uiStageReport().phase === 'live', 'the Concourse bay to finish preparing');
+  assert.equal(presentUiStage({ render, state }), true);
+  assert.equal(uiStageReport().hullDrawn, true);
+  const draws = ops(log, 'render').length;
+
+  state.ui.stageRequest.berthCovered = true;
+  for (let i = 0; i < 120; i++) assert.equal(presentUiStage({ render, state }), false);
+  assert.equal(ops(log, 'render').length, draws);
+  assert.equal(uiStageResident(), false, 'a covered stage can retire after its usual idle grace');
+  assert.equal(statuses.at(-1), 'plate');
+
+  state.ui.stageRequest.berthCovered = false;
+  presentUiStage({ render, state });
+  assert.equal(statuses.at(-1), 'loading', 'the plate stays visible while the Concourse rebuilds');
+  assert.equal(uiStageReport().hullDrawn, false);
+  await settle(() => uiStageReport().phase === 'live', 'the reopened Concourse bay');
+  assert.equal(presentUiStage({ render, state }), true);
+  assert.equal(uiStageReport().hullDrawn, true);
+  assert.equal(statuses.at(-1), 'live');
 });
 
 test('the prewarm follows the approach: it starts in range, survives a brief drift out, and never outlives flight', async (t) => {

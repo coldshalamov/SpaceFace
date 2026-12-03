@@ -2,12 +2,15 @@
   "packageKey": "fab",
   "packageSha256": "e0c00058850f5a1687122f78d7aa2664ef56eb0139d9cfd5b84332a296ae9452",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view. Truss frames and dense lighting read well; inspect large hull faces closer.",
+  "reviewed": "The isolated Foundry body has a long open fabrication gantry, a rectangular gantry deck and dense amber rows. Its open top and long profile read separately from the Ceres refinery's towers and circular deck. Forge Foundry and Forge Outlying Yard use this body with the Drift overlay at their respective scales. The existing Vesta sector view shows the surrounding flight area outside the station close-up.",
   "changes": "None.",
   "evidence": [
     ".devshots/station-base-material-review/place_station_fab_inspect.png",
-    ".devshots/station-base-material-review/_sheet_inspect.png"
+    ".devshots/station-base-material-review/_sheet_inspect.png",
+    ".devshots/fleet/looks/sectors/sector_vesta_forge.png",
+    "src/data/sectors.js",
+    "src/render/partsLibrary.js"
   ],
-  "remaining": "Inspect additional sides, ordinary player-route appearance and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Open Forge Foundry's mounted Drift assembly at approach scale to judge the large side faces, clear truss openings and the berth lighting.",
+  "performance": "1691608 bytes and six images in the base GLB. Base render primitives by LOD are 24/24/23 and triangles are 51732/20674/7141. The Drift kit adds seven primitives per level. Lower LOD geometry cuts triangles substantially and removes one base primitive at LOD2."
 }

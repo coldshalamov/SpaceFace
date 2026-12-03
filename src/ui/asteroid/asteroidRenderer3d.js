@@ -57,6 +57,7 @@ import {
   makeCrateStackGeo, makeFlowDotGeo, makeJunctionNodeGeo, makeWhyGlyphPlateGeo, makeSeatBracketGeo,
 } from '../../render/asteroidInteriorPreview.js';
 import {
+  centeredWorksConduitPorts,
   createWorksPartLoader,
   resolveWorksConduitPiece,
   WORKS_CONDUIT_TEMPLATE_IDS,
@@ -451,7 +452,7 @@ export function createConduitMountLifecycle({
     };
     try {
       const ids = [...new Set(desired.map((part) => part.assetId))];
-      templates = await acquireTemplates(ids);
+      templates = await acquireTemplates(ids, desired);
       if (!templates) throw new Error('authored conduit templates are unavailable');
       // Templates flowed again: the watchdog budget is whole for any future stall.
       watchdogRetriesLeft = watchdogMaxRetries;
@@ -462,7 +463,7 @@ export function createConduitMountLifecycle({
       }
       for (let i = 0; i < desired.length; i++) {
         const rec = desired[i];
-        const source = templates.instantiate(rec.assetId);
+        const source = templates.instantiate(rec.assetId, rec.portFit);
         if (!source) throw new Error(`authored conduit clone is unavailable for ${rec.assetId}`);
         if (cancelled(attempt)) {
           release({ source, desired: rec });
@@ -792,6 +793,7 @@ export function bindAuthoredCargoPort(group) {
   });
   if (!thrusterMaterials.length) throw new Error('Cargo port hooks own no thruster materials');
   const crates = [hooks.crate_0, hooks.crate_1, hooks.crate_2, hooks.crate_3, hooks.crate_4];
+  group.rotation.x = Math.PI / 2;
   group.position.set(0, 0, 0);
   group.scale.set(1, 1, 1);
   return {
@@ -6011,7 +6013,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     return meshes;
   }
 
-  function resolveAuthoredOverlayPieces(desired) {
+  function resolveAuthoredOverlayPieces(desired, shared, widths) {
     // One actual four-port cell per family/network earns the quiet service lid. It never alters
     // connectivity or substitutes for a three-port T.
     const serviceCellByNetwork = new Map();
@@ -6027,7 +6029,17 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       const piece = resolveWorksConduitPiece(rec.family, rec.mask, { service });
       // A painted isolated tile does not invent an end direction; it stays absent until it has a
       // real machine or neighbouring run to connect to.
-      if (piece) resolved.push({ ...rec, ...piece });
+      if (!piece) continue;
+      const centered = rec.off ? centeredWorksConduitPorts(rec.mask, rec.c, rec.r, COLS, ROWS, shared) : 0;
+      const portFit = centered ? {
+        assetId: piece.assetId,
+        rotation: piece.rotation,
+        centered,
+        offset: rec.off,
+        halfCell: S / 2,
+        halfWidth: widths[rec.family] / 2,
+      } : null;
+      resolved.push({ ...rec, ...piece, portFit });
     }
     return resolved;
   }
@@ -6045,10 +6057,10 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       { name: 'power', cells: new Set(site.overlays.power) },
     ];
     const shared = new Set([...families[0].cells].filter((idx) => families[1].cells.has(idx)));
-    // This is placement only, never an authored scale change. The full source envelopes are
-    // 1.10WU lane and 0.48WU power. A fixed 0.20*S split keeps both authored bodies distinct
-    // within a shared 2.2WU cell at both registers.
-    const { laneOffset: laneOff } = refreshAuthoredOverlayRegisterMetrics();
+    // The full source envelopes are 1.10WU lane and 0.48WU power. The fixed 0.20*S split
+    // on both board axes keeps parallel runs distinct horizontally and vertically. Fitted
+    // mouths ease back to the original grid seam where the adjacent port is centered.
+    const { laneOffset: laneOff, laneWidthWu, powerWidthWu } = refreshAuthoredOverlayRegisterMetrics();
     const desired = [];
     for (const family of families) {
       const has = (c, r) => {
@@ -6070,7 +6082,11 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
         });
       }
     }
-    return { desired: resolveAuthoredOverlayPieces(desired), shared, laneOff };
+    return {
+      desired: resolveAuthoredOverlayPieces(desired, shared, { lane: laneWidthWu, power: powerWidthWu }),
+      shared,
+      laneOff,
+    };
   }
 
   function prepareAuthoredOverlay(source, rec, _index, scope) {
@@ -6086,7 +6102,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     source.scale.set(1, 1, 1);
     const seat = new THREE.Group();
     seat.name = `authored_${rec.assetId}_${rec.idx}`;
-    seat.position.set(worldX(rec.c), worldY(rec.r) + rec.off, Z.overlay);
+    seat.position.set(worldX(rec.c) + rec.off, worldY(rec.r) + rec.off, Z.overlay);
     seat.rotation.z = rec.rotation;
     seat.add(source);
     const prepared = {
@@ -6107,9 +6123,10 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   function ensureConduitMountLifecycle() {
     if (conduitMountLifecycle) return conduitMountLifecycle;
     conduitMountLifecycle = createConduitMountLifecycle({
-      async acquireTemplates(ids) {
+      async acquireTemplates(ids, desired) {
         const loader = ensureWorksLoader();
-        return loader ? loader.acquireWorksConduitTemplates(ids) : null;
+        const portFits = desired.map((part) => part.portFit).filter(Boolean);
+        return loader ? loader.acquireWorksConduitTemplates(ids, { portFits }) : null;
       },
       createScope: () => createWorksConduitMaterialScope(),
       releaseScope: (scope) => scope?.dispose?.(),
@@ -6147,7 +6164,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     const plan = overlayBuildPlan(site, projection);
     laneFlows.length = 0;
     flowDots.count = 0;
-    rebuildLaneFlows(site, projection, plan.shared, plan.laneOff);
+    rebuildLaneFlows(site, projection, plan.shared, plan.laneOff, true);
     void ensureConduitMountLifecycle().rebuild(plan.desired).then((result) => {
       // An authored mount or a cleared board means templates flowed: the fault strip goes away.
       // A stale-attempt 'cancelled' must NOT clear it — the live attempt may still be failed.
@@ -6162,14 +6179,13 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // length. The sink is the cargo port; with no port on that network the goods are heading for the
   // entry shaft, which is the only other way off this rock. Dots then ride arc length, so the
   // direction on the glass is the direction the economy actually moves stock.
-  function rebuildLaneFlows(site, projection, shared, laneOff) {
+  function rebuildLaneFlows(site, projection, shared, laneOff, fitAuthoredMouths = false) {
     laneFlows.length = 0;
     if (!site || !projection) return;
     const portCells = new Set();
     for (const m of site.machines) {
       if (m.defId === 'sm_cargo_port') portCells.add(tileIndex(m.col, m.row));
     }
-    const py = (idx) => worldY(Math.floor(idx / COLS)) - (shared.has(idx) ? laneOff : 0);
     for (const comp of projection.lanes) {
       const cells = new Set(comp.cells);
       let sink = -1;
@@ -6205,8 +6221,17 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
         const pts = [];
         let cur = idx;
         for (let guard = 0; cur >= 0 && guard < 4096; guard++) {
-          pts.push([worldX(cur % COLS), py(cur)]);
-          cur = parent.has(cur) ? parent.get(cur) : -1;
+          const x = worldX(cur % COLS);
+          const y = worldY(Math.floor(cur / COLS));
+          const offset = shared.has(cur) ? laneOff : 0;
+          pts.push([x - (fitAuthoredMouths ? offset : 0), y - offset]);
+          const next = parent.has(cur) ? parent.get(cur) : -1;
+          if (fitAuthoredMouths && next >= 0 && shared.has(cur) !== shared.has(next)) {
+            const nextX = worldX(next % COLS);
+            const nextY = worldY(Math.floor(next / COLS));
+            pts.push([(x + nextX) / 2, (y + nextY) / 2]);
+          }
+          cur = next;
         }
         if (pts.length < 2) continue;
         const cum = [0];
@@ -7652,6 +7677,8 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
         scale: pod.scale.clone(),
       };
       scene.attach(pod);
+      // The detached courier climbs along board +Y in its authored flight pose.
+      pod.quaternion.copy(climbPod.quaternion);
       pod.visible = true;
     } else {
       if (!podMesh) {

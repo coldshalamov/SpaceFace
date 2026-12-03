@@ -1,12 +1,16 @@
 {
   "packageKey": "survey-pin",
-  "packageSha256": "013009d78184373cb4407fbdfdafa2961f605dab09d41d7887556a6949e0383a",
+  "packageSha256": "9806835e4a69acf63773984b01e679c494d27a8dc9c7f4d5fec646efa92e0e04",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Long probe, colored rings and rear cluster are clear; surface details are small in this view.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-d/survey_pin_inspect.png"
+    ".devshots/wholeships-material-review-d/survey_pin_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/survey_pin_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/survey_pin_close.png"
   ],
   "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 9 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The cyan dish, thin orange boom, and offset cabin read as survey equipment. The strong outline comes from the geometry and large accents.",
+  "previousVerifiedSha256": "013009d78184373cb4407fbdfdafa2961f605dab09d41d7887556a6949e0383a"
 }

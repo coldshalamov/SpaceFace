@@ -23,5 +23,5 @@
   ],
   "remaining": "Inspect ordinary player-route appearance and gameplay cost. Inspect the damaged face in context.",
   "previousVerifiedSha256": "32e3dc98358dc28af2e3ddacc2d0d4f64bd98aaf808a8735b8b9d89804dc9e81",
-  "performance": "Six packed primitives before and after; both variants share a 23 KB compressed image. Gameplay frame-time effect is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Six packed primitives before and after; both variants share a 23 KB compressed image. Gameplay frame-time effect is unmeasured."
 }

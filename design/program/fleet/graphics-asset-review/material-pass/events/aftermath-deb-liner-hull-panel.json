@@ -33,5 +33,5 @@
     ".devshots/material-pass-capture/frames/aftermath-deb-liner-hull-panel-inspect.png"
   ],
   "remaining": "Inspect in ordinary gameplay and improve legibility of the exposed structure if appropriate. Matched frame-time and GPU memory costs remain unmeasured.",
-  "performance": "Nine draws in both isolated views; source and release positions, normals, and node transforms match the originals. Adds one 256px KTX2 image (24,433 compressed bytes); runtime sharing and frame-time cost are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Nine draws in both isolated views; source and release positions, normals, and node transforms match the originals. Adds one 256px KTX2 image (24,433 compressed bytes); runtime sharing and frame-time cost are unmeasured."
 }

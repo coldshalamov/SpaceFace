@@ -35,5 +35,5 @@
   ],
   "remaining": "Inspect ordinary player travel and closer gameplay framing for support readability, and measure gameplay performance and texture residency.",
   "previousVerifiedSha256": "64522d40779133c2a9b6c1c4ef542ea1ca0a8944a0f4c13a0094f43cfc69107e",
-  "performance": "Isolated current and candidate previews each reported six draws. One 52,019-byte KTX2 image is byte-identical to the texture already used by passenger platform and shuttle dock; actual texture residency and gameplay frame time are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Isolated current and candidate previews each reported six draws. One 52,019-byte KTX2 image is byte-identical to the texture already used by passenger platform and shuttle dock; actual texture residency and gameplay frame time are unmeasured."
 }

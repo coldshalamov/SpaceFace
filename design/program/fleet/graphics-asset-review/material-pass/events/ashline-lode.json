@@ -1,12 +1,16 @@
 {
   "packageKey": "ashline-lode",
-  "packageSha256": "349324184e621f6a59cf4be69c5691fbc2151dd66183c8bfdc67d4b25f380f94",
+  "packageSha256": "b6c578e0121c80af2d2db23e6cb4be9c7116ed2249dffac5aa38835abc4cfa6f",
   "status": "needs follow-up",
   "reviewed": "Current asset in isolated inspect view. Armored hull and warning bands read cohesively in this view.",
   "changes": "None; no obvious inconsistent material found in this view.",
   "evidence": [
-    ".devshots/ship-material-review-ashline/ashline_lode_inspect.png"
+    ".devshots/ship-material-review-ashline/ashline_lode_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/ashline_lode_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/ashline_lode_close.png"
   ],
   "remaining": "Inspect other sides, LODs and normal player-route presentation before closing the review; assess practical rendering cost.",
-  "performance": "No shipping changes yet. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 6 draws, close 6 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Broad arrow and stepped cockpit chevrons separate the Lode from the Dart. The copper finish reads across the dark panels.",
+  "previousVerifiedSha256": "349324184e621f6a59cf4be69c5691fbc2151dd66183c8bfdc67d4b25f380f94"
 }

@@ -88,6 +88,12 @@ import { commodityPresentationFor } from '../data/commodities.js';
 import { buildPickupGeometry, pickupShapeForCommodity } from './pickupShapes.js';
 import { isSurvivorPodEntity, MAYDAY_LAMP_COLOR, MAYDAY_LAMP_CORE_COLOR } from './survivorPodVisual.js';
 import { worthTierFor, worthReadFor } from './pickupWorthRead.js';
+import {
+  PICKUP_KIND,
+  isRepairCanisterEntity,
+  isPowerChargeEntity,
+  isScrapPickupEntity,
+} from '../core/pickupKind.js';
 import { PICKUP_ROLE, buildPickupRoleGeometry, pickupRoleForEntity } from './vfx/fragmentFamilies.js';
 import { FACTION_META } from '../data/factions.js';
 import { configureMaterialLibrary } from './materialLibrary.js';
@@ -923,12 +929,6 @@ function lampFixture(color, scale, intensity = 1.15) {
   return root;
 }
 
-// --- Energy-shader bolt material (the modern replacement for basic-material + sprite-halo bolts) ---
-// Reuses the HDR energy-volume shader (energyMaterials.js) as a sibling of the thruster plume and
-// massline tether: hot core + fbm turbulence scroll along local +X + fresnel rim, writing radiance
-// >1.0 with toneMapped:false so the bloom pipeline picks it up SELECTIVELY (per the taste constitution
-// §3: "Bloom is selective — raise per-material emissiveIntensity, never the global bloom"). This is the
-// professional 2026 energy-weapon primitive, not a flat additive sprite.
 const DART_FUSE_ARMED = new THREE.Color(0xff5030);
 const DART_FUSE_HELD = new THREE.Color(0x39d0ff);
 
@@ -962,6 +962,12 @@ export function createDetonatorDartFuse(scale) {
   return { root, material, update };
 }
 
+// --- Energy-shader bolt material (the modern replacement for basic-material + sprite-halo bolts) ---
+// Reuses the HDR energy-volume shader (energyMaterials.js) as a sibling of the thruster plume and
+// massline tether: hot core + fbm turbulence scroll along local +X + fresnel rim, writing radiance
+// >1.0 with toneMapped:false so the bloom pipeline picks it up SELECTIVELY (per the taste constitution
+// §3: "Bloom is selective — raise per-material emissiveIntensity, never the global bloom"). This is the
+// professional 2026 energy-weapon primitive, not a flat additive sprite.
 //
 // Caching: keyed by `bolt:<color>:<variant>` so each team×variant pair gets its own tuned material
 // instance (variants differ in geometry AND in shader params like flowSpeed/intensity). Three.js caches
@@ -3172,54 +3178,6 @@ function buildAsteroid(e, ownedRockSurface) {
         g.add(shard);
       }
     }
-  } else if (!opticKind && def.variant === 'gas') {
-    // Subtle craggy volatile vapor clinging tightly to the porous core (never a geometric bubble).
-    const shroudGeo = getGeometry('ast:gas_shroud', () => {
-      const s = new THREE.IcosahedronGeometry(1, 2);
-      const p = s.attributes.position;
-      const v = new THREE.Vector3();
-      for (let i = 0; i < p.count; i++) {
-        v.fromBufferAttribute(p, i).normalize();
-        const r = geologyFamilySilhouette(v.x, v.y, v.z, 'gas', 0) * 0.55 + 0.45;
-        v.multiplyScalar(r);
-        p.setXYZ(i, v.x, v.y, v.z);
-      }
-      s.computeVertexNormals();
-      s.computeBoundingSphere();
-      return s;
-    });
-    const hull = new THREE.Mesh(
-      shroudGeo,
-      getMaterial('ast:gashull', () => {
-        const material = new THREE.MeshPhysicalMaterial({
-          color: new THREE.Color('#275f4c'),
-          roughness: 0.85,
-          metalness: 0,
-          transmission: 0.88,
-          ior: 1.04,
-          thickness: 2.0,
-          attenuationColor: new THREE.Color('#3dff9a'),
-          attenuationDistance: 2.1,
-          emissive: new THREE.Color('#127a52'),
-          emissiveIntensity: 0.14,
-          transparent: true,
-          depthWrite: false,
-          side: THREE.FrontSide,
-          fog: true,
-        });
-        material.userData.spacefaceTransmissionBudget = {
-          family: 'ordinary-gas', strategy: 'environment-alpha',
-          original: { transmission: material.transmission, opacity: material.opacity,
-            transparent: material.transparent, depthWrite: material.depthWrite },
-        };
-        material.transmission = 0;
-        material.opacity = 0.16;
-        return stampSharedMaterialRole(material, SHARED_MATERIAL_ROLE.ROCK);
-      }),
-    );
-    hull.scale.setScalar(R * 1.07);
-    hull.userData.spacefaceTags = { greeble: true };
-    g.add(hull);
   }
 
   // GLOWING ORE VEINS — emissive streaks seated flush along displaced surface facets so a rock
@@ -3988,11 +3946,11 @@ function buildCreditChip(e) {
   const R = Math.max(1.4, Number(e && e.radius) || 2.2);
   const g = new THREE.Group();
   const bodyMat = getMaterial('creditchip:body', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0xc9a24a,
-    emissive: 0x3a2508,
-    emissiveIntensity: 0.28,
-    metalness: 0.86,
-    roughness: 0.28,
+    color: 0xd4aa54,
+    emissive: 0x5c3a0e,
+    emissiveIntensity: 0.42,
+    metalness: 0.88,
+    roughness: 0.24,
   }), SHARED_MATERIAL_ROLE.HULL));
   const rimMat = getMaterial('creditchip:rim', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: 0x5a4220,
@@ -4002,11 +3960,11 @@ function buildCreditChip(e) {
     roughness: 0.42,
   }), SHARED_MATERIAL_ROLE.HULL));
   const stampMat = getMaterial('creditchip:stamp', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0xf2d27a,
-    emissive: 0x8a5a14,
-    emissiveIntensity: 0.55,
-    metalness: 0.7,
-    roughness: 0.22,
+    color: 0xf6d884,
+    emissive: 0xb87a1c,
+    emissiveIntensity: 0.85,
+    metalness: 0.74,
+    roughness: 0.2,
   }), SHARED_MATERIAL_ROLE.HULL));
   const insetMat = getMaterial('creditchip:inset', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: 0x2a2112,
@@ -4069,6 +4027,8 @@ function buildCreditChip(e) {
   g.add(stack);
   g.userData.kind = 'pickup';
   g.userData.interactionKind = 'pickup';
+  g.userData.pickupKind = PICKUP_KIND.SCRAP;
+  g.userData.pickupHalo = null;
   g.userData.pickupVisual = 'credit_chip';
   g.userData.visualLanguage = 'minted-credit-chip';
   // Tumble/bob/vortex/intake transforms are owned by pickupMotionPresentation (sim-time,
@@ -4077,24 +4037,19 @@ function buildCreditChip(e) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// SWARM REPAIR CELL (PQ-135 glance identity) — the one drop on the table that buys hull back.
-// Chips spend, commodities sell, remains latch and throw; a repair cell is medicine, so the
-// silhouette says medicine: a squat canister standing UPRIGHT on its foot flange — the
-// vent-dropped patch kit — wearing clamp bands, the white-hot weld seam where the lid seats,
-// and the luminous cross on the crown the top-down camera reads as the heal mark. Nothing
-// else stands on Y or carries a cross: the cargo canister and the eel lie along X, the chip
-// is flat, the bottle is a sphere, the remains are carapace. The pickup contract is intact —
-// userData.gem is still the body the tumble / transponder strobe / tractor intake poses and
-// the halo is still the takeable ring — only the recipe and paint are the cell's own: pale
-// ceramic shell, gunmetal clamps, and the repair verb's mint (actionVfx 'beam:repaired'
-// 0x84ffd2) so the eye learns "mint = hull back" from the welding beam to the drop.
-// Deterministic poses, shared-cache primitives, noDispose recipes — same law as the remains.
+// REPAIR CANISTER / SWARM REPAIR CELL (PQ-135 + CX-093) — green-white lit band on an upright
+// patch-kit canister. Glows from its own lit belly band, white-hot lid weld seam, and crown
+// cross — zero rims, rings, or floating icons.
 // ---------------------------------------------------------------------------------------------
 const SWARM_REPAIR_GLOW = '#84ffd2';
+const REPAIR_BAND_GLOW = '#b8ffe6';
+const POWER_CHARGE_VIOLET = '#b45cff';
+const CARGO_AMBER_PLACARD = '#ffaa2b';
+const SCRAP_WARM_METAL_ALBEDO = 0xd9a86c;
+const SCRAP_WARM_METAL_GLINT = '#a86c28';
 
 function isSwarmRepairEntity(e) {
-  const d = (e && e.data) || {};
-  return d.kind === 'swarm_repair' || d.swarmRepair === true;
+  return isRepairCanisterEntity(e);
 }
 
 function buildSwarmRepairCell(e) {
@@ -4102,17 +4057,22 @@ function buildSwarmRepairCell(e) {
   const g = new THREE.Group();
   g.name = 'SF_SwarmRepairCell';
   const shell = getMaterial('swarmrepair:shell', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0xc2d2c6, emissive: 0x16281e, emissiveIntensity: 0.3,
-    metalness: 0.42, roughness: 0.48, flatShading: true,
+    color: 0xc2d2c6, emissive: 0x16281e, emissiveIntensity: 0.28,
+    metalness: 0.44, roughness: 0.46,
   }), SHARED_MATERIAL_ROLE.HULL));
   const band = getMaterial('swarmrepair:band', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x38423c, emissive: 0x0a140f, emissiveIntensity: 0.3,
-    metalness: 0.72, roughness: 0.42,
+    color: 0x38423c, emissive: 0x0a140f, emissiveIntensity: 0.25,
+    metalness: 0.74, roughness: 0.40,
   }), SHARED_MATERIAL_ROLE.HULL));
   const weld = getMaterial('swarmrepair:weld', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: 0x202b25, emissive: new THREE.Color('#f2fff8'), emissiveIntensity: 2.4,
     metalness: 0.1, roughness: 0.3,
   }), SHARED_MATERIAL_ROLE.HULL));
+  // CX-093: green-white lit band wrapping the canister waist so repair canisters read from any angle.
+  const litBand = getMaterial('swarmrepair:litband', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    color: 0xdcfff2, emissive: new THREE.Color(REPAIR_BAND_GLOW), emissiveIntensity: 2.6,
+    metalness: 0.12, roughness: 0.22,
+  }), SHARED_MATERIAL_ROLE.HULL)).clone();
   // The crown cross is the heal mark; the material is cloned per drop so the breathe below
   // never paints a sibling cell (same per-entity clone convention as the gem glint).
   const cross = getMaterial('swarmrepair:cross', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
@@ -4147,6 +4107,9 @@ function buildSwarmRepairCell(e) {
     new THREE.TorusGeometry(0.52, 0.05, 6, 18).rotateX(Math.PI / 2).translate(0, -0.16, 0),
     new THREE.TorusGeometry(0.52, 0.05, 6, 18).rotateX(Math.PI / 2).translate(0, 0.14, 0),
   ]), band, 'SwarmRepairClampBandLo');
+  // Green-white lit band recessed between the two gunmetal clamp bands (CX-093).
+  const litBandMesh = add('swarmrepair:litband', () => new THREE.CylinderGeometry(0.535, 0.565, 0.22, 12),
+    litBand, 'SwarmRepairLitBand', [0, -0.01, 0]);
   // The weld seam where the lid seats — white-hot, the mark of a fresh patch kit.
   add('swarmrepair:weldseam', () => new THREE.TorusGeometry(0.475, 0.032, 6, 18).rotateX(Math.PI / 2),
     weld, 'SwarmRepairWeldSeam', [0, 0.27, 0]);
@@ -4158,23 +4121,118 @@ function buildSwarmRepairCell(e) {
   body.scale.setScalar(R);
   g.add(body);
 
-  // No orbiting halo torus around repair cells (owner 2026-11-23): the upright banded canister,
-  // white-hot weld seam, and pulsing bright mint crown cross carry the read on the body itself.
-  g.userData.kind = 'pickup';
-  g.userData.interactionKind = 'pickup';
+  // No orbiting halo torus around repair cells (owner 2026-11-23 / CX-093): the upright banded
+  // canister, green-white lit band, white-hot weld seam, and mint crown cross carry the read.
+  const entityKind = e && e.type === 'payload' ? 'payload' : 'pickup';
+  g.userData.kind = entityKind;
+  g.userData.interactionKind = entityKind;
   g.userData.gem = body;
   g.userData.pickupHalo = null;
+  g.userData.pickupKind = PICKUP_KIND.REPAIR_CANISTER;
   g.userData.pickupShape = 'repair_cell';
   g.userData.pickupVisual = 'swarm_repair';
   g.userData.visualLanguage = 'swarm-repair-cell';
   g.userData.pickupRole = null;
-  // Heal pulse: the cross breathes bright on the glint beat, phased per drop.
+  g.userData.animated = true;
+  // Heal pulse: lit band and crown cross breathe on the same phase, steady under reducedFlash.
   const ph = (hashId(e && e.id) % 100) / 100 * Math.PI * 2;
+  litBandMesh.onBeforeRender = () => {
+    litBand.emissiveIntensity = g.userData.pickupFlashReduced === true
+      ? 2.6 : 2.6 * (1 + 0.35 * Math.sin(nowSec() * 2.6 + ph));
+  };
   for (const bar of [barA, barB]) {
     bar.onBeforeRender = () => {
-      cross.emissiveIntensity = 2.4 * (1 + 0.55 * Math.sin(nowSec() * 2.6 + ph));
+      cross.emissiveIntensity = g.userData.pickupFlashReduced === true
+        ? 2.4 : 2.4 * (1 + 0.55 * Math.sin(nowSec() * 2.6 + ph));
     };
   }
+  return g;
+}
+
+// ---------------------------------------------------------------------------------------------
+// POWER CHARGE / CHARGE CELL (CX-093) — dark machined containment cage framing an exposed
+// glowing violet core. Zero rings, zero floating icons; reads as power by its own violet core.
+// ---------------------------------------------------------------------------------------------
+function buildPowerChargeCell(e) {
+  const R = Math.max(1.4, Number(e && e.radius) || 2.6);
+  const g = new THREE.Group();
+  g.name = 'SF_PowerChargeCell';
+
+  const housingMat = getMaterial('powercharge:housing', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    color: 0x2c3040, emissive: 0x0e081c, emissiveIntensity: 0.24,
+    metalness: 0.84, roughness: 0.30,
+  }), SHARED_MATERIAL_ROLE.HULL));
+  const coreMat = getMaterial('powercharge:core', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    color: 0x3c146c, emissive: new THREE.Color(POWER_CHARGE_VIOLET), emissiveIntensity: 2.8,
+    metalness: 0.12, roughness: 0.18,
+  }), SHARED_MATERIAL_ROLE.HULL)).clone();
+
+  const body = new THREE.Group();
+  body.name = 'PowerChargeCellBody';
+
+  const housingGeo = getGeometry('powercharge:housing', () => {
+    const parts = [
+      new THREE.CylinderGeometry(0.56, 0.62, 0.16, 8).translate(0, -0.42, 0),
+      new THREE.CylinderGeometry(0.46, 0.56, 0.14, 8).translate(0, 0.40, 0),
+    ];
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const strut = new THREE.BoxGeometry(0.11, 0.78, 0.13);
+      strut.rotateY(-a);
+      strut.translate(Math.cos(a) * 0.48, -0.01, Math.sin(a) * 0.48);
+      parts.push(strut);
+    }
+    const merged = mergeGeometries(parts, false);
+    for (const part of parts) part.dispose();
+    if (!merged) throw new Error('power charge housing geometry could not be merged');
+    return merged;
+  });
+  const housing = new THREE.Mesh(housingGeo, housingMat);
+  housing.name = 'PowerChargeHousing';
+  body.add(housing);
+
+  const coreGeo = getGeometry('powercharge:core', () => {
+    const raw = [
+      new THREE.CylinderGeometry(0.36, 0.36, 0.72, 8).translate(0, -0.01, 0),
+      new THREE.OctahedronGeometry(0.36, 0).scale(1.0, 0.65, 1.0).translate(0, 0.48, 0),
+    ];
+    const parts = raw.map((geo) => {
+      const flat = geo.index ? geo.toNonIndexed() : geo.clone();
+      flat.deleteAttribute('uv');
+      flat.computeVertexNormals();
+      geo.dispose();
+      return flat;
+    });
+    const merged = mergeGeometries(parts, false);
+    for (const part of parts) part.dispose();
+    if (!merged) throw new Error('power charge core geometry could not be merged');
+    merged.computeBoundingSphere();
+    return merged;
+  });
+  const core = new THREE.Mesh(coreGeo, coreMat);
+  core.name = 'PowerChargeCore';
+  body.add(core);
+
+  body.scale.setScalar(R);
+  g.add(body);
+
+  const entityKind = e && e.type === 'payload' ? 'payload' : 'pickup';
+  g.userData.kind = entityKind;
+  g.userData.interactionKind = entityKind;
+  g.userData.gem = body;
+  g.userData.pickupHalo = null;
+  g.userData.pickupKind = PICKUP_KIND.POWER_CHARGE;
+  g.userData.pickupShape = 'power_charge';
+  g.userData.pickupVisual = 'power_charge';
+  g.userData.visualLanguage = 'power-charge-core';
+  g.userData.pickupRole = PICKUP_ROLE.POD;
+  g.userData.animated = true;
+
+  const ph = (hashId(e && e.id) % 100) / 100 * Math.PI * 2;
+  core.onBeforeRender = () => {
+    coreMat.emissiveIntensity = g.userData.pickupFlashReduced === true
+      ? 2.8 : 2.8 * (1 + 0.32 * Math.sin(nowSec() * 2.8 + ph));
+  };
   return g;
 }
 
@@ -4225,37 +4283,39 @@ function buildSwarmDrop(e) {
   return g;
 }
 
-// Pod green: the loot-magnet family colour the custody canister's beacon used to wear as a ring.
-const CUSTODY_POD_BEACON = '#4fbf8f';
+// Cargo amber: CX-093 cargo canisters and custody pods read by their amber placard light.
+const CUSTODY_POD_BEACON = CARGO_AMBER_PLACARD;
 
 function buildPickup(e) {
   // FB-075: a volatile lot in a pickup body is still the hazard bottle — the silhouette carries
   // the warning regardless of which spawn path dropped it.
   if (e.data && (e.data.volatileClass || e.data.volatileLamp)) return buildVolatilePod(e);
-  if (e.data && e.data.freightCustodyPod) {
+  if (isPowerChargeEntity(e)) return buildPowerChargeCell(e);
+  if (isSwarmRepairEntity(e)) return buildSwarmRepairCell(e);
+  if (e.data && (e.data.freightCustodyPod || e.data.kind === 'cargo')) {
     const canister = buildPayload(e);
     canister.userData.kind = 'pickup';
     canister.userData.interactionKind = 'pickup';
+    canister.userData.pickupKind = PICKUP_KIND.CARGO;
     canister.userData.pickupRole = PICKUP_ROLE.POD;
     canister.userData.pickupHalo = null;
-    // The custody canister reads as solid cargo, so it needs its own "takeable" light now the
-    // beacon ring is gone (no rings around things, owner 2026-11-23): its transponder burns pod
-    // green and breathes, a light no tow crate carries. A per-pod clone; the shared transponder
-    // material every ordinary payload uses is never touched.
-    const lamp = canister.getObjectByName('PayloadTransponder');
-    if (lamp && lamp.material && typeof lamp.material.clone === 'function') {
-      const beacon = lamp.material.clone();
-      if (beacon.color) beacon.color.set(CUSTODY_POD_BEACON);
-      if (beacon.emissive) beacon.emissive.set(CUSTODY_POD_BEACON);
-      beacon.emissiveIntensity = 2.2;
-      lamp.material = beacon;
-      lamp.scale.setScalar(1.6);
-      const ph = (hashId(e.id) % 100) / 100 * Math.PI * 2;
-      lamp.onBeforeRender = () => {
-        beacon.emissiveIntensity = canister.userData.pickupFlashReduced === true
-          ? 2.2 : 2.2 * (1 + 0.5 * Math.sin(nowSec() * 3 + ph));
-      };
-      canister.userData.custodyBeacon = 'transponder';
+    // Custody cargo canisters carry the amber placard light and breathe on their transponder.
+    if (e.data.freightCustodyPod) {
+      const lamp = canister.getObjectByName('PayloadTransponder');
+      if (lamp && lamp.material && typeof lamp.material.clone === 'function') {
+        const beacon = lamp.material.clone();
+        if (beacon.color) beacon.color.set(CUSTODY_POD_BEACON);
+        if (beacon.emissive) beacon.emissive.set(CUSTODY_POD_BEACON);
+        beacon.emissiveIntensity = 2.2;
+        lamp.material = beacon;
+        lamp.scale.setScalar(1.4);
+        const ph = (hashId(e.id) % 100) / 100 * Math.PI * 2;
+        lamp.onBeforeRender = () => {
+          beacon.emissiveIntensity = canister.userData.pickupFlashReduced === true
+            ? 2.2 : 2.2 * (1 + 0.45 * Math.sin(nowSec() * 3 + ph));
+        };
+        canister.userData.custodyBeacon = 'transponder';
+      }
     }
     return canister;
   }
@@ -4264,34 +4324,50 @@ function buildPickup(e) {
     chip.userData.pickupRole = PICKUP_ROLE.CHIP;
     return chip;
   }
-  // A vent-dropped repair cell is the swarm run's only way back to hull — it wears the
-  // patch-kit silhouette, never the fallback octahedron next to a credit chip.
-  if (isSwarmRepairEntity(e)) return buildSwarmRepairCell(e);
   if (isSwarmDropEntity(e)) return buildSwarmDrop(e);
   const R = e.radius || 2.2;
-  const color = commodityColor(e);
+  const scrapPickup = isScrapPickupEntity(e);
+  const color = scrapPickup ? SCRAP_WARM_METAL_GLINT : commodityColor(e);
   const g = new THREE.Group();
-  // GFX-16: one authored silhouette per commodity category (pickupShapes.js); modules and anything
-  // that is not a known commodity keep the original octahedron.
-  const shapeName = pickupShapeForCommodity(payloadCommodityId(e.data));
-  // inf-pod-worth: the drop's light answers what the lot is worth (pickupWorthRead.js reads
-  // commodityId + amount off the sim's own data). Junk rests dimmer, rich burns hotter (no
-  // orbiting torus halos — owner 2026-11-23).
+  // GFX-16: one authored silhouette per commodity category (pickupShapes.js); scrap uses the
+  // salvage chunk silhouette; modules and unknown kinds keep the octahedron.
+  const shapeName = pickupShapeForCommodity(payloadCommodityId(e.data) || (scrapPickup ? 'cmdty_scrap_metal' : null));
+  // inf-pod-worth + CX-093: real 3D metallic/mineral body catching key light with material glint,
+  // never a near-black flat sticker flooded by uniform emissive, and zero orbiting rings.
   const worthTier = worthTierFor(e && e.data);
   const worth = worthReadFor(worthTier);
+  const baseEmissive = scrapPickup
+    ? 0.72
+    : (worth.doubleBand ? 1.55 : 1.15);
+  const matKey = scrapPickup ? 'pickup:scrap:warm-metal' : `gemmat:${color}`;
   const gem = new THREE.Mesh(
     shapeName
       ? getGeometry(`pickup:shape:${shapeName}`, () => buildPickupGeometry(shapeName))
       : getGeometry('pickup:gem', () => new THREE.OctahedronGeometry(1, 0)),
-    getMaterial(`gemmat:${color}`, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-      color: 0x101014, emissive: new THREE.Color(color), emissiveIntensity: 1.9, metalness: 0.9, roughness: 0.15,
-    }), SHARED_MATERIAL_ROLE.HULL)),
+    getMaterial(matKey, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial(
+      scrapPickup
+        ? {
+          color: SCRAP_WARM_METAL_ALBEDO,
+          emissive: new THREE.Color(SCRAP_WARM_METAL_GLINT),
+          emissiveIntensity: baseEmissive,
+          metalness: 0.92,
+          roughness: 0.22,
+        }
+        : {
+          color: new THREE.Color(color).multiplyScalar(0.55).lerp(new THREE.Color(0x6e6254), 0.3),
+          emissive: new THREE.Color(color),
+          emissiveIntensity: baseEmissive,
+          metalness: 0.82,
+          roughness: 0.24,
+        },
+    ), SHARED_MATERIAL_ROLE.HULL)),
   );
   gem.scale.setScalar(R);
   gem.material = gem.material.clone();
   g.add(gem);
   g.userData.pickupHalo = null;
   g.userData.kind = 'pickup'; g.userData.gem = gem;
+  g.userData.pickupKind = PICKUP_KIND.SCRAP;
   g.userData.pickupShape = shapeName || 'octahedron';
   g.userData.worthTier = worthTier;
   // FB-075: the ore role resolves to the kit's faceted block; other categories keep their own
@@ -4301,8 +4377,8 @@ function buildPickup(e) {
   const ph = (hashId(e.id) % 100) / 100 * Math.PI * 2;
   gem.onBeforeRender = () => {
     const t = nowSec();
-    const glint = g.userData.pickupFlashReduced === true ? 1 : 1 + 0.5 * Math.sin(t * 3 + ph);
-    gem.material.emissiveIntensity = (worth.doubleBand ? 2.4 : 1.9) * worth.glintHeat * glint;
+    const glint = g.userData.pickupFlashReduced === true ? 1 : 1 + 0.42 * Math.sin(t * 3 + ph);
+    gem.material.emissiveIntensity = baseEmissive * worth.glintHeat * glint;
   };
   return g;
 }
@@ -4851,8 +4927,11 @@ export function combatSpawnableExemplarSpecs(idPrefix = 'survival-roster-prewarm
     { ...base(), id: `${prefix}mine`, type: 'mine', radius: 6, data: { kind: 'mine' } },
     { ...base(), id: `${prefix}vectormine`, type: 'vectormine', radius: 1.6, data: { kind: 'vector_mine' } },
     { ...base(), id: `${prefix}pickup:gem`, type: 'pickup', radius: 2.2, data: { kind: 'commodity' } },
+    { ...base(), id: `${prefix}pickup:scrap`, type: 'pickup', radius: 2.2, data: { kind: 'scrap', commodityId: 'cmdty_scrap_metal' } },
     { ...base(), id: `${prefix}pickup:credit`, type: 'pickup', radius: 2.2, data: { kind: 'credit_chip' } },
-    { ...base(), id: `${prefix}pickup:pod`, type: 'pickup', radius: 2.2, data: { freightCustodyPod: true } },
+    { ...base(), id: `${prefix}pickup:repair`, type: 'pickup', radius: 5, data: { kind: 'repair_canister', repairCanister: true } },
+    { ...base(), id: `${prefix}pickup:power`, type: 'pickup', radius: 2.6, data: { kind: 'power_charge', powerCharge: true } },
+    { ...base(), id: `${prefix}pickup:pod`, type: 'pickup', radius: 3, data: { freightCustodyPod: true } },
     // POI/lane beacons clone their lens material per entity — without an exemplar the clone's
     // program family is novel the first time a beacon mounts inside a live round.
     { ...base(), id: `${prefix}beacon`, type: 'beacon', radius: 10, data: {} },
@@ -4871,6 +4950,8 @@ export function combatSpawnableExemplarSpecs(idPrefix = 'survival-roster-prewarm
     { ...base(), id: `${prefix}drone`, type: 'drone', radius: 8, team: 1,
       factionId: 'faction_scn', data: {} },
     { ...base(), id: `${prefix}payload`, type: 'payload', radius: 8, data: {} },
+    { ...base(), id: `${prefix}payload:charge_cell`, type: 'payload', radius: 3,
+      data: { payloadType: 'charge_cell', chargeCell: { version: 1, charge: 50, collectAfter: 0, createdTick: 0 } } },
     { ...base(), id: `${prefix}payload:rescue`, type: 'payload', radius: 8,
       data: { tetherPayload: true, distressBeacon: true, rescuePriority: true } },
     // Lane traffic haulers bypass the authored path entirely (`case 'freighter'` builds the
@@ -7936,6 +8017,10 @@ function buildPayload(e) {
   // FB-075: a pod carrying a volatile lot is a pressure bottle with a collar, not a canister —
   // the silhouette is the hazard warning at chase distance.
   if (e && e.data && (e.data.volatileClass || e.data.volatileLamp)) return buildVolatilePod(e);
+  // CX-093: power charges / charge cells read by their exposed violet core; repair canisters
+  // read by their green-white lit band.
+  if (isPowerChargeEntity(e)) return buildPowerChargeCell(e);
+  if (isRepairCanisterEntity(e)) return buildSwarmRepairCell(e);
   // W-BLOOM-LOW: a brood remain is ammunition the kill left behind, not cargo — the family's
   // authored kind IS the silhouette the throw-selection reads. Unknown kinds keep the canister.
   if (e && e.data && e.data.payloadType === 'brood_remains') {
@@ -7969,14 +8054,25 @@ function buildPayload(e) {
     collar.position.x = x;
     g.add(collar);
   }
+  // CX-093: amber manifest placard light seated flush on the dorsal hull so cargo reads at a glance.
+  const placard = new THREE.Mesh(
+    getGeometry('payload:amber-placard', () => new THREE.BoxGeometry(0.62, 0.08, 0.34)),
+    getMaterial('payload:amber-placard', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+      color: 0x522e08, emissive: new THREE.Color(CARGO_AMBER_PLACARD), emissiveIntensity: 2.3,
+      roughness: 0.28, metalness: 0.16,
+    }), SHARED_MATERIAL_ROLE.HULL)),
+  );
+  placard.name = 'CargoAmberPlacard';
+  placard.position.set(0, 0.43, 0);
+  g.add(placard);
   const transponder = new THREE.Mesh(
-    getGeometry('payload:transponder', () => new THREE.OctahedronGeometry(0.16, 0)),
+    getGeometry('payload:transponder', () => new THREE.OctahedronGeometry(0.14, 0)),
     getMaterial('payload:transponder', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-      color: 0x8eeaff, emissive: 0x2abbd8, emissiveIntensity: 0.8, roughness: 0.38, metalness: 0.16,
+      color: 0xffd27a, emissive: 0xff9b1f, emissiveIntensity: 1.6, roughness: 0.34, metalness: 0.16,
     }), SHARED_MATERIAL_ROLE.HULL)),
   );
   transponder.name = 'PayloadTransponder';
-  transponder.position.y = 0.47;
+  transponder.position.set(0.32, 0.49, 0);
   g.add(transponder);
   // inf-jettison-claim: a pod YOU jettisoned holds a brief claim window on its transponder —
   // the sim stamps playerJettisonOrigin (only when the owner is this player) and embargoes
@@ -7997,6 +8093,8 @@ function buildPayload(e) {
   g.scale.setScalar(R);
   g.userData.kind = 'payload';
   g.userData.interactionKind = 'payload';
+  g.userData.pickupKind = PICKUP_KIND.CARGO;
+  g.userData.pickupHalo = null;
   g.userData.visualLanguage = 'sealed-cargo-canister';
   g.userData.pickupRole = PICKUP_ROLE.POD;
   g.userData.animated = true;

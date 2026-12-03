@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/command-deck-refit/research-lattice.svg",
+  "sha256": "79c1a13eb77ae0ac9a44d28a351a0b4a77dec0daa6e8835655093bbc3eb3d0b9",
+  "status": "source-only",
+  "reviewed": "Retained art for the Command Deck Refit fixture. It is referenced by the optional fixture stylesheet or its test/lab module. The live station imports only the independent semantic hooks.",
+  "evidence": [
+    "src/ui/commandDeckRefit.js",
+    "styles/command-deck-refit.css",
+    "src/ui/station/stationApp.js",
+    "test/command-deck-refit.test.mjs"
+  ],
+  "performance": "No ordinary route fetch established. The current retail copy still retains the fixture art."
+}

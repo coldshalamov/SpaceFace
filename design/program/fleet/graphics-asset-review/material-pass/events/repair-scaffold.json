@@ -26,5 +26,5 @@
   ],
   "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
   "previousVerifiedSha256": "74f740724bd1f17f78ea4e15591c0325cc6249394b01297aa211047a7dd2eefc",
-  "performance": "Four packed primitives before and after; reuses the existing grate and panel images. Actual gameplay frame-time effect remains unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Four packed primitives before and after; reuses the existing grate and panel images. Actual gameplay frame-time effect remains unmeasured."
 }

@@ -279,6 +279,7 @@ export function createBootMediaPlayback({ video, host = globalThis, timeoutMs = 
     } else if (!failed) {
       // Between sessions the paused element moves off the wire onto its minted
       // memory copy; within a session nothing re-sources the movie.
+      if (status === 'skipped') notify('probing', 'session-restart');
       if (!video.paused || !upgradeTransport()) play();
     }
   }

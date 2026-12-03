@@ -1,0 +1,188 @@
+{
+  "updated": "2026-12-03",
+  "scope": "Tidal Engine and Manifold Warden appearance in Lagrange Rift and Cryo Graveyard.",
+  "sharedHull": {
+    "ship": "ship_leviathan",
+    "enemy": "dreadnought_boss",
+    "asset": "SF_LEVIATHAN_PRODUCTION_V1",
+    "mountedFile": "assets/ships/release/parts/wholeships/leviathan_production_v1.glb",
+    "entityRadiusWu": 60,
+    "materials": {
+      "Material_Armor, Material_Hull, Material_Accent": ["forge_panel_albedo", "forge_panel_normal", "forge_panel_orm"],
+      "Material_Mechanical, Material_MechanicalDark": ["forge_machinery_albedo", "forge_machinery_normal", "forge_machinery_orm"]
+    },
+    "observations": "Both prepared specimens mounted the authored slot with these six embedded KTX2 images. Both role assemblies attached beneath the authored hull at their designed world scale."
+  },
+  "bosses": [
+    {
+      "name": "Tidal Engine",
+      "arena": "lagrange_crucible",
+      "appearance": "Two counter-rotating vane drums, a dorsal rail and two intake cowls. The narrower, inset cyan trims leave the moving steel paddles and the Leviathan’s hull lights visible at chase and close range.",
+      "materials": ["sf-arena-dark #1c2128", "sf-arena-mid #6d7680", "Dark tide finish #0a1418 with the #59d8e8 cyan emission scaled to 44% of the source radiance"],
+      "dressingMeshes": 32,
+      "dressingTriangles": 1960,
+      "observedTargetDraws": 64,
+      "frames": [
+        ".devshots/graphics-review-dec02/procedural/late-bosses-final/tidal_engine-chase.png",
+        ".devshots/graphics-review-dec02/procedural/late-bosses-final/tidal_engine-close.png",
+        ".devshots/graphics-review-dec02/procedural/late-bosses/tidal_engine-chase.png",
+        ".devshots/graphics-review-dec02/procedural/late-bosses/tidal_engine-close.png"
+      ]
+    },
+    {
+      "name": "Manifold Warden",
+      "arena": "cryo_drift",
+      "appearance": "A collar with four tilting radiator arms and alternating cold and hot tips. The fluted gunmetal drums have shaded rims and a dark cap centre. A narrower cyan centre strip reveals more of the deck. The arm tips keep their original shapes, colours and pulse.",
+      "materials": ["Shared sf-arena-three-value with static gunmetal geometry colours", "sf-arena-mid #6d7680", "Dark tide finish #0a1418 with cyan emission #59d8e8", "Furnace finish #1d1008 with orange emission #ff5a12"],
+      "dressingMeshes": 14,
+      "dressingTriangles": 940,
+      "observedTargetDraws": 46,
+      "frames": [
+        ".devshots/graphics-review-dec02/procedural/late-bosses-warden-housing/manifold_warden-chase.png",
+        ".devshots/graphics-review-dec02/procedural/late-bosses-warden-housing/manifold_warden-close.png",
+        ".devshots/graphics-review-dec02/procedural/late-bosses/manifold_warden-chase.png",
+        ".devshots/graphics-review-dec02/procedural/late-bosses/manifold_warden-close.png"
+      ]
+    }
+  ],
+  "currentSwarmRecipes": {
+    "round5": "Both arenas schedule one dreadnought_boss elite under capital_boss_hulk. The exact hull and role match gives it the named arena assembly.",
+    "laterRounds": {
+      "10": "Five corsair_raider elites",
+      "15": "mirrorjaw_foreman",
+      "20": "yardmaster",
+      "25": "the_anvil with pd_screen_escort and bruiser_brawler",
+      "30": "forge_regent"
+    },
+    "identityTrace": "The former arena overlay rewrote a private copy of the champion plan. The shared wave forecast and live Swarm entry now apply the arena name on the matching round-five dreadnought. Later champions keep their roster identities and receive their own authored hulls."
+  },
+  "verification": {
+    "visual": "One game-locked Intel D3D11 Fleet Look session used 1280×720, the engine’s chase and close cameras, and production specimens emitted by a prepared round-5 survivalWave. Each pose settled the active authored hull and advanced the dressing at fixed 60 Hz. All four frames were opened. The report contains no page errors.",
+    "focusedTests": "Five existing tests passed for the live role stamps, both mechanical animations, dressing attachment, and authored reseating.",
+    "report": ".devshots/graphics-review-dec02/procedural/late-bosses/report.json",
+    "finishTrial": "The first trial made the Tidal Engine caps look like broad pale facets and the Warden pods less distinct. The promoted Tidal Engine trim over the original hardware kept 64 observed draws and 1960 triangles. A Warden trim trial weakened the cold pod tip cues, so the promoted correction colours the indexed housing and narrows only the centre strip. It kept 46 observed draws and 940 triangles.",
+    "trimReport": ".devshots/graphics-review-dec02/procedural/late-bosses-final/report.json",
+    "housingReport": ".devshots/graphics-review-dec02/procedural/late-bosses-warden-housing/report.json",
+    "remaining": "The prepared viewport tests the mounted models and their fit. A completed course and the full attack sequences remain outside this evidence."
+  },
+  "mountedCheckpointBaseline": {
+    "frame": ".devshots/graphics-review-dec02/procedural/swarm-mounted/lagrange-r5-failure.png",
+    "report": ".devshots/graphics-review-dec02/procedural/swarm-mounted/report.json",
+    "arena": "lagrange_crucible",
+    "wave": 5,
+    "seed": 73312,
+    "tick": 3053,
+    "observed": "The initial developer checkpoint automatically reached active flight on Intel D3D11. Its live boss bar and intro called the encounter Tidal Engine. The old off-screen chevron still said Maw 1.2 km in the opened stock frame. The wave emitted capital_boss_hulk for the ship_leviathan dreadnought with the tidal_engine stamp. At that range the hull root was resident and its visible role fitting still awaited a closer view. The FLYBY chip belongs to a chaff doctrine tell.",
+    "followUp": "The threat halo now reads the spawned arena name when present."
+  },
+  "mountedCheckpoints": {
+    "report": ".devshots/graphics-review-dec02/procedural/swarm-mounted-current/report.json",
+    "beforePacketFix": {
+      "lagrange": {
+        "frame": ".devshots/graphics-review-dec02/procedural/swarm-mounted-current/lagrange-r5-fired.png",
+        "approachWu": 196,
+        "soundingShotWarningTick": 1036,
+        "soundingShotFireTick": 1186
+      },
+      "cryo": {
+        "frame": ".devshots/graphics-review-dec02/procedural/swarm-mounted-current/cryo-r5-fired.png",
+        "approachWu": 234,
+        "soundingShotWarningTick": 988,
+        "soundingShotFireTick": 1138
+      },
+      "observation": "The live score fired both Sounding Shot sectors after 150 simulated warning ticks. The fired sector was visible in each opened chase image. The live hulls had the correct arena role on their structural entity. Their route-specific hardware was absent on the settled presented roots. The boss bars and score readouts used their arena names. The sampled radar and introduction still used Maw before the HUD changes."
+    },
+    "packetHandoff": {
+      "source": "src/runtime/representativeCombatActors.js",
+      "change": "The compact actor packet's existing flags word now retains the spawn's immutable boss dressing. The render facade binds the stamp when it adopts its visual recipe. The base hull recipe, existing champion bit and geology source-life representation keep their established ABI.",
+      "focusedVerification": "The Tidal, Warden and Regent stamps round-trip with the exact stock hull recipe. A reused numeric ID takes its next generation's fitting and clears it when the following generation is plain. The three targeted stock, fitting and ice checks passed.",
+      "widerSuite": "The packet file passed 29 of 30 checks. Its independent Helios Prime field-catalog assertion currently expects 70 rocks and reads 88 before packet creation."
+    },
+    "afterPacketFix": {
+      "report": ".devshots/graphics-review-dec02/procedural/swarm-mounted-fixed/report.json",
+      "lagrange": {
+        "modelFrame": ".devshots/graphics-review-dec02/procedural/swarm-mounted-fixed/lagrange-r5-champions-mounted.png",
+        "stockFrame": ".devshots/graphics-review-dec02/procedural/swarm-mounted-fixed/lagrange-r5-fired.png",
+        "soundingShotTicks": [994, 1144],
+        "observation": "The Tidal Engine's split steel drums and cyan trim are visible on the live hull. The stock fight and radar label say Tidal Engine. The approach panel says Throw a Detonator into the intake. The fired sector remains visible at the side of the overlapping Detonator explosion."
+      },
+      "cryo": {
+        "modelFrame": ".devshots/graphics-review-dec02/procedural/swarm-mounted-fixed/cryo-r5-champions-mounted.png",
+        "stockFrame": ".devshots/graphics-review-dec02/procedural/swarm-mounted-fixed/cryo-r5-fired.png",
+        "soundingShotTicks": [939, 1089],
+        "observation": "The Manifold Warden's radiator arms carry distinct cyan and orange tips over the authored hull. The whole Sounding Shot caption stays below the boss name and the fired red sector is visible in the live chase. The radar says Manifold Warden."
+      },
+      "regentFrame": ".devshots/graphics-review-dec02/procedural/swarm-mounted-fixed/cryo-r30-champions-mounted.png",
+      "binding": "Each assembly attached to the same generation as its stock actor and submitted its own meshes. Both named hulls used authored release stock on recipe 1000000035 and LOD0. The Regent used authored release stock on recipe 1000000037 and submitted its crown plate, hub and ember. The Leviathan and Ashline Lode release packages returned HTTP 200. The SF_Shared materials in the earlier frames came from the authored stock compositions."
+    }
+  },
+  "currentRecheck": {
+    "packageSha256": {
+      "leviathan-production-v1": "f23ddaf6164133b3ae1aa026ea66bd8c233aa35d7a12e3320e21a010d5585c87",
+      "ashline-lode": "b6c578e0121c80af2d2db23e6cb4be9c7116ed2249dffac5aa38835abc4cfa6f",
+      "ashline-rig-corsair-blade": "ffd98ecd8ee5a0d1123387bb247448b417b46b6f4946a90dba155f5a74b8eb44"
+    },
+    "ironMaw": {
+      "openedFrame": ".devshots/cx052/boss-final/shove-release.png",
+      "historicalRingReceipt": ".devshots/fleet/coordination/whole-game/iron-maw-round5-native-keyboard/receipt.json",
+      "currentSimulationReceipt": ".devshots/codex/CX-113/iron-maw-ordinary-seed73311-body-speed.json",
+      "matchedWarningAndRestart": {
+        "commit": "32b79d86bc",
+        "openedRestartFrame": ".devshots/play-route/cx024-native-settled-opening-roots/04c-again-controlled.png",
+        "scope": "The matched warning replays exercise Round 12 and Adventure without a renderer. The opened native restart frame is Foundry Round 1, where the blue HUD and ship are visible. Neither contains the Maw's intake."
+      },
+      "apertureWitness": {
+        "capture": ".devshots/graphics-review-dec03/iron-maw-native/capture.mjs",
+        "method": "The current intake marker draws two open brackets and a center cross in one 12-point canvas path. The checkpoint observer records that actual stroke, the current readout, and the real swallow event. It uses the gameplay launch and ordinary input controls.",
+        "firstLaunch": {
+          "frame": ".devshots/graphics-review-dec03/iron-maw-native/first-error.png",
+          "receipt": ".devshots/graphics-review-dec03/iron-maw-native/first-receipt.json",
+          "observed": "The first checkpoint attempt stopped at the active Swarm loading veil, shown at 90 percent while lighting the scene. The scratch observer had counted the obscured title as an obstruction. The retry allows the preparation helper to wait while a healthy veil is visible."
+        },
+        "nativeRound5Opening": {
+          "frame": ".devshots/graphics-review-dec03/iron-maw-native/round5-opening-auto-entered.png",
+          "frameSha256": "d6aaa1130ac5776fa91ef49864d655d7acf503e9c8e53a0dcd5838e8d1763b86",
+          "receipt": ".devshots/graphics-review-dec03/iron-maw-native/auto-entered-opening-receipt.json",
+          "observed": "The corrected veil wait reached a current Round 5 fight in native Electron. The boss bar displays the Iron Maw at full health and its off-screen locator places it 280 m away. This checkpoint entered flight without stopping at the armory, so the old observer missed the aperture and swallow events while waiting for a launch button. The next scratch probe installs the observer before the checkpoint starts and accepts either direct flight or the actual Round 5 launch button."
+        },
+        "latestNativeAttempt": {
+          "receipt": ".devshots/graphics-review-dec03/iron-maw-native/latest-aperture-attempt-receipt.json",
+          "observed": "With the observer installed before launch, the pinned run exhausted its 125 second wait for the Round 5 button or observable direct flight. The terminal screenshot request also timed out. The earlier opening frame remains the latest readable native Maw picture in this pass. Current aperture, swallow and recovery visuals remain unverified. The process, listener, profile and game lock released."
+        }
+      },
+      "reading": "The historical gameplay frame shows the Leviathan hull clearly off the pilot's starboard side. The separate earlier native checkpoint receipt records six ring windows. Its named mouth-open screenshot was unavailable for this review. The current body-speed seed recorded seven swallows and defeat at sim time 66.2 s, 62.7 s after spawn. The same-life provenance run in f7d865f688 was an earlier simulation and credited no confirmed throw. These observations leave the current jaw aperture, incoming mass and recovery readability open for a live frame strip."
+    },
+    "historicalArenaRoles": {
+      "report": ".devshots/arena-look/after-final/report.json",
+      "observed": "Opened the native checkpoint frames for Chain Tug, Quarry Overseer, Exchange Enforcer, Grid Tyrant, Seam Crusher and Queen Warden. Their winches, rails, electrical hardware, crusher arms and clutch give visible role silhouettes over the shared hull. These archived frames used the old generic Iron Maw header, so they carry historical shape evidence only. The newer mounted checkpoints above show Tidal Engine and Manifold Warden with their current names and role hardware.",
+      "corsairWingFrame": ".devshots/graphics-review-dec02/procedural/swarm-mounted-current/lagrange-r10-champions-mounted.png",
+      "laterChampions": "The opened wing frame shows several small independent Corsair silhouettes. The current footage set gives no current ordinary-route appearance verdict for Mirrorjaw Foreman, Yardmaster or The Anvil."
+    },
+    "tidalBatch": {
+      "source": "src/render/lawArenaDressing.js",
+      "historicalFrame": ".devshots/graphics-review-dec02/procedural/swarm-mounted-fixed/lagrange-r5-champions-mounted.png",
+      "verification": ".devshots/graphics-review-dec03/swarm-boss-review/tidal-drum-instance-check.json",
+      "test": "test/pq133-08-law-dressing.test.mjs",
+      "geometry": "Each rotating drum owns one six-instance paddle submission and one six-instance tip submission. The 32 dressing meshes become 12 at a settled visible pose, with the same 1,960 triangles. The original drum pivots, cores, opaque materials and seam pulse retain their behavior. Tests compare old and new transforms, inspect depth and shadow flags, exercise reduced flash, confirm static instance buffers and check ownership disposal.",
+      "currentRenderer": {
+        "report": ".devshots/graphics-review-dec03/swarm-boss-review/tidal-native-look/report.json",
+        "frames": [
+          ".devshots/graphics-review-dec03/swarm-boss-review/tidal-native-look/tidal_engine-chase.png",
+          ".devshots/graphics-review-dec03/swarm-boss-review/tidal-native-look/tidal_engine-close.png"
+        ],
+        "reading": "The prepared native Round 5 actor drew at both distances with 44 total draws and 12 dressing meshes. Both drums, tips and narrow cyan lights are visible against the detailed hull. A fixed-pose follow-up replaced the pale paddle faces with gunmetal while keeping the cyan tips and the same draw count."
+      },
+      "gunmetal": {
+        "change": "Use one cached blue-grey finish on the paddle batches. The cyan tips still use the existing per-boss pulse material.",
+        "report": ".devshots/graphics-review-dec03/swarm-boss-review/tidal-paddle-finish-pair/report.json",
+        "frames": [
+          ".devshots/graphics-review-dec03/swarm-boss-review/tidal-paddle-finish-pair/tidal_engine-close-baseline.png",
+          ".devshots/graphics-review-dec03/swarm-boss-review/tidal-paddle-finish-pair/tidal_engine-close-gunmetal.png"
+        ],
+        "checks": "Both camera pairs held at 44 draws, 12 dressing meshes and 1960 dressing triangles with the same camera and drum pose. The current source uses the tested values. All 19 focused dressing tests passed."
+      },
+      "remaining": "The rendered comparison uses the native round recipe in a prepared view. The ordinary post-change encounter and sustained timing remain open.",
+      "capture": ".devshots/graphics-review-dec03/swarm-boss-review/tidal-native-look.mjs"
+    }
+  }
+}

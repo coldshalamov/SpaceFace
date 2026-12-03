@@ -24,5 +24,5 @@
   ],
   "remaining": "Inspect other sides and mounted ordinary player-route appearance; measure gameplay cost.",
   "previousVerifiedSha256": "1f11e4068a6402ad067d414ceb5456c3f9f7d9bf2d4abf6f216ad3fd1fad2699",
-  "performance": "Packed primitive count unchanged; all six reuse one 293414-byte compressed image. Gameplay frame-time and GPU-memory impact unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Packed primitive count unchanged; all six reuse one 293414-byte compressed image. Gameplay frame-time and GPU-memory impact unmeasured."
 }

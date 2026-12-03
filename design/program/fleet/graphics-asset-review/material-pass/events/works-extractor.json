@@ -2,7 +2,7 @@
   "packageKey": "works-extractor",
   "packageSha256": "dbb209b5602276aad171238f41fbe6aadf4f2a8b2dc430650cd9389c7fb41ffe",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect views showed pale machinery faces much smoother than the rails and orange head. The original two atlases each contain many near-solid pale-metal islands. A generated pale painted-metal texture was applied selectively to those color values on both atlases. The first high-contrast trial looked too much like stone and was rejected; a lower-contrast version gives the broad beam a subtler worn finish in matched isolated close and simplified detail views. A developer-mounted Works fixture loaded the extractor in a carved gallery: the head and frame read clearly, but at that camera distance the pale beam wear is hard to distinguish.",
+  "reviewed": "Packaged isolated inspect views showed pale machinery faces much smoother than the rails and orange head. The original two atlases each contain many near-solid pale-metal islands. A generated pale painted-metal texture was applied selectively to those color values on both atlases. The first high-contrast trial looked too much like stone and was rejected; a lower-contrast version gives the broad beam a subtler worn finish in matched isolated close and simplified detail views. A developer-mounted Works fixture loaded the extractor in a carved gallery: the head and frame read clearly, but at that camera distance the pale beam wear is hard to distinguish. Exact current package close views in both authored detail levels show the same pale beam, orange extraction head, and muted wear. In the producing Sour Ferry mine the extractor holds a separate silhouette beside the active lower cargo run. The Work HUD partly covers the installed machine at the edge of the view, and the Site view is too small to judge the paint.",
   "changes": "Updated pale-metal RGB in the existing LOD0 and LOD1 atlases with a generated paint surface, preserving atlas size, texture count, alpha, geometry and UVs. Kept the generated source image. The Blender export path reapplies the surface using the baked atlas as an idempotent mask for each LOD and the combined exports.",
   "evidence": [
     ".devshots/works-material-review-d/place_works_extractor_inspect.png",
@@ -19,8 +19,17 @@
     "tools/art/apply-extractor-paint.mjs",
     "tools/blender/build_works_extractor.py",
     ".devshots/check-extractor-rebuild.mjs",
-    ".devshots/check-works-prechange-dimensions.mjs"
+    ".devshots/check-works-prechange-dimensions.mjs",
+    ".devshots/graphics-review-dec02/assets/place_works_extractor_chase.png",
+    ".devshots/graphics-review-dec02/assets/place_works_extractor_close.png",
+    ".devshots/extractor-paint-v2-lod0-isolated/package-visual/report.json",
+    ".devshots/extractor-paint-v2-lod1-isolated/package-visual/report.json",
+    ".devshots/graphics-review-dec03/works-producing-claim/diagnostic-work-after.png",
+    ".devshots/graphics-review-dec03/works-producing-claim/diagnostic-site-after.png",
+    ".devshots/graphics-review-dec03/works-producing-claim/offline-restore.json"
   ],
-  "remaining": "Inspect the ordinary player installation and visible LOD transition. The Works screenshot is a developer-mounted fixture and the surface wear is difficult to judge at its shown scale. The Blender hook ran on a disposable LOD and reproduced current LOD0/LOD1 authoring atlas pixels, but a full asset rebuild was not run.",
-  "performance": "Both matched isolated LOD0 and LOD1 views report five draws before and after; atlas dimensions and texture count are unchanged. Release GLB increased from 2014412 to 2100160 bytes. Gameplay frame time and GPU residency were not measured. Direct KTX inspection against the pre-change release confirmed the modified base-color maps retain their original 1024px dimensions. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The prepared claim establishes production and places the extractor beside active cargo flow. The live capture did not record this machine’s response hash. Live installation and unobstructed detail-level appearance still need coverage. The disposable Blender reapply check reproduced the atlases, with a full rebuild still unverified.",
+  "performance": "chase 5 draws, close 5 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Charcoal equipment and exposed pale metal still separate. Generated cool-gray wear is bound to the pale atlas islands. Check its strength at the actual Works camera.",
+  "packageBinding": "Both isolated views carry the current exact render hash. The adjacent live mine evidence establishes placement and readability at the producing claim."
 }

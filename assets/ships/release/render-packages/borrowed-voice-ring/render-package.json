@@ -125,7 +125,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "13380f549e017c46351e4fa887097f14d1a5dd905424e8ab2935f1f82f6ac03a",
+  "contentHash": "2af8657a51f307162f1fc8f11e54e88be1ea9a07ae5f5b971c2b27a326ac088d",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -492,11 +492,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c408c6701af11fc040699b97f9c4da337e832e1dcb49a4cad840568cb46aa5da",
+      "geometryHash": "9395bc649aa7d469d7d67990dcf70655394f264655920ca907f34e78c43f71a8",
       "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-1-stone.primitive.0",
       "indexCount": 6894,
       "indexed": true,
-      "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
+      "materialHash": "0695a283c71241efd39648edaa028939cfbab22f9a43e6f194743d7a8ab8a258",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_FAN_1_Stone",
       "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-1-stone",
@@ -517,11 +517,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d951f33c9545522b08109055bdafb424bef3d39325c5cfd35cf253cab5cbe59b",
+      "geometryHash": "664980190c2593bb63ffa977461e357fc7b1a5dc06750fe542a3a78a2878ffe9",
       "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-2-stone.primitive.0",
       "indexCount": 6558,
       "indexed": true,
-      "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
+      "materialHash": "0695a283c71241efd39648edaa028939cfbab22f9a43e6f194743d7a8ab8a258",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_FAN_2_Stone",
       "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-2-stone",
@@ -542,11 +542,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "df408973471b9203a7bc194c790bd916a81b5c956b7b5535498b3055be7aacca",
+      "geometryHash": "eb09385ccacf6e1eb325dd22ce18294cdac880b7e7674bf9d2b9c9ced8cdc2a0",
       "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-3-stone.primitive.0",
       "indexCount": 8670,
       "indexed": true,
-      "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
+      "materialHash": "0695a283c71241efd39648edaa028939cfbab22f9a43e6f194743d7a8ab8a258",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_FAN_3_Stone",
       "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-3-stone",
@@ -567,11 +567,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2ad69b4e51145ca6402e3f31c4b67b2ee5b732d604039aea5a1eb8aedc8f11c8",
+      "geometryHash": "b2a08c0cf2abfdecebddbf1ef8f9b2e4fef3a4e59b3d440f2ec5f7d19866bd09",
       "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-4-stone.primitive.0",
       "indexCount": 6555,
       "indexed": true,
-      "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
+      "materialHash": "0695a283c71241efd39648edaa028939cfbab22f9a43e6f194743d7a8ab8a258",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_FAN_4_Stone",
       "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-4-stone",
@@ -592,11 +592,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "320b7a7184bcf5403d2d205ef4500708efce9b2d8a5ae0dc5bcd23230e40b7fb",
+      "geometryHash": "c50ab5826ff2bc7262da40a1081528a30124190140ae95dd54e8155db93a9f04",
       "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-5-stone.primitive.0",
       "indexCount": 6552,
       "indexed": true,
-      "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
+      "materialHash": "0695a283c71241efd39648edaa028939cfbab22f9a43e6f194743d7a8ab8a258",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_FAN_5_Stone",
       "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-5-stone",
@@ -617,11 +617,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ee7e48c8a4ea644e22293ceadc0a431854ca376fd6bcf548ae94de61f501328e",
+      "geometryHash": "05c410e390c8601c936dcce959605c7d54b0c7517042caa016d7fa8390def637",
       "id": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-6-stone.primitive.0",
       "indexCount": 8202,
       "indexed": true,
-      "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
+      "materialHash": "0695a283c71241efd39648edaa028939cfbab22f9a43e6f194743d7a8ab8a258",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_FAN_6_Stone",
       "nodeId": "sf.render.borrowed-voice-ring.node.lod0-motion-borrowed-voice-fan-6-stone",
@@ -633,6 +633,38 @@
   "kind": "prop",
   "lods": [],
   "materials": [
+    {
+      "hash": "0695a283c71241efd39648edaa028939cfbab22f9a43e6f194743d7a8ab8a258",
+      "id": "material:0695a283c71241efd39648ed",
+      "name": "Material_Stone",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "borrowed_membrane_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "borrowed_membrane_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "borrowed_membrane_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "borrowed_membrane_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
     {
       "hash": "7a429208dbfb1a57e18f91a4cd01be0491b566cfb769ac049b1007337aee8e10",
       "id": "material:7a429208dbfb1a57e18f91a4",
@@ -763,38 +795,6 @@
         {
           "colorSpace": "linear",
           "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
-      "id": "material:f56c3dcc4585f79e06f53e55",
-      "name": "Material_Stone",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_stone_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_stone_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_stone_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_stone_orm",
           "slot": "occlusion",
           "uri": null
         }
@@ -2234,19 +2234,19 @@
       "sha256": "6ba2d049c7153a21d0327058889452e04edd225653c6ed81e8ecb4c16b4b3efa"
     },
     "sourceGlb": {
-      "bytes": 1291604,
-      "sha256": "83fb799cf3d8362a715fef7546dfb4367a34f14b5353fd2d2435ef60e3b96db7",
+      "bytes": 799792,
+      "sha256": "dbec980e0138b03f33b0f60dc9dd4fab348bcc7dd27c204970943f24cbdda5a4",
       "uri": "borrowed_voice_ring.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 20305,
+      "sha256": "69010fd951d1c4c85102797949a561ac526c6a2584da810fb6f91f992853e4b1",
+      "uri": "assets/ships/render-packages/inputs/borrowed-voice-ring.json"
     }
   },
   "render": {
-    "bytes": 1298352,
-    "sha256": "fc36a758be100300e6e67762a835c4b5e16c24cc97189a33e40785a9cc8a6ff7",
+    "bytes": 772280,
+    "sha256": "8824f1f24b431923481946bccda45a47d70b888c378ea778cfb4c2fbe5a6fbef",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3338,7 +3338,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/borrowed_voice_ring.glb"
   },
-  "runtimeHash": "e0575b1b86db225392fe9a715f7dc0c9db94e8cee613e1c64064fd21e4c6d0ef",
+  "runtimeHash": "d6f90c4520216835f89dbd4919082977e7c8419b9c89d2ff8b711cdc4afdedc0",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

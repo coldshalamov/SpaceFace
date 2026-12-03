@@ -1,0 +1,14 @@
+{
+  "path": "assets/cinematics/C-INTRO-03_6s.mp4",
+  "sha256": "5a3225ec3c2e124bb2eb488d05ebde1484961d6b3f33af0d8e59383c60501128",
+  "status": "visual-sampled",
+  "views": "A bright violet optical event develops around the small craft with independent rock movement.",
+  "changes": "",
+  "remaining": "Whole-route frame pacing remains unmeasured.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/cinematics/codex-clips.png",
+    ".devshots/graphics-review-dec02/cinematics/clip_06.png",
+    ".devshots/graphics-review-dec02/cinematics/clip_07.png",
+    ".devshots/graphics-review-dec02/cinematics/clip_08.png"
+  ]
+}

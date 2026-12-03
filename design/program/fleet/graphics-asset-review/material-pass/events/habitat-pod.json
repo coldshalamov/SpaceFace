@@ -20,9 +20,12 @@
     ".devshots/habitat-construction-preview/_sheet_inspect.png",
     "test/habitat-construction-surface.test.mjs",
     ".devshots/habitat-smooth-preview/place_habitat_pod_inspect.png",
-    ".devshots/material-pass-capture/frames/habitat-pod-inspect.png"
+    ".devshots/material-pass-capture/frames/habitat-pod-inspect.png",
+    ".devshots/graphics-review-dec02/assets/place_habitat_pod_chase.png",
+    ".devshots/graphics-review-dec02/assets/place_habitat_pod_close.png"
   ],
   "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay cost.",
   "previousVerifiedSha256": "c5d7e665998fa733be38457e3cb9444928ddde42529f17ab5e5e792995fbc899",
-  "performance": "Packed primitives unchanged; panel and solar images are shared with existing assets. Gameplay frame-time and GPU-memory impact unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 9 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The scuffed cream pressure shell and dark-blue photovoltaic cells make a clean pair. The cells use their own panel image."
 }

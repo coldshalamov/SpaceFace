@@ -10,8 +10,11 @@
     ".devshots/inspect-foundry-uv.mjs",
     ".devshots/foundry-prop-map-runtime/report.json",
     ".devshots/foundry-prop-map-runtime/frame.png",
-    ".devshots/foundry-macro-integrated-route/frames/01-17-results.png"
+    ".devshots/foundry-macro-integrated-route/frames/01-17-results.png",
+    ".devshots/graphics-review-dec03/rig-workshop-route/authored-report.json",
+    ".devshots/graphics-review-dec03/rig-workshop-route/whole-yard.png"
   ],
-  "remaining": "Check the individual asset at other player-route angles and distances; determine whether apparent smoothness warrants a targeted change and measure practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Open a second normal framing that keeps both ends of the gantry inside the picture.",
+  "performance": "No shipping changes in this inspection.",
+  "ordinaryRigWorkshop": "The native Ratchet bench fetched and mounted the exact current gantry. Its warm service rails are recognizable from the approach."
 }

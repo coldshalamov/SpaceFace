@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/help/hulls/ship_ranger.hero.webp",
+  "sha256": "7782b4f033ea84e6946721b38e68f76ec7b2c00a4fdf160bf6a50d76a012d8f5",
+  "bytes": 26998,
+  "status": "source-only",
+  "reviewed": "The shared hero poster resolves before the legacy Help fallback.",
+  "changes": "Excluded this unused alternate from the retail UI projection and retained the authoring file.",
+  "evidence": [
+    "src/ui/orrery/helpInstruments.js",
+    "scripts/lib/releasePackaging.mjs",
+    "test/m6-packaging-parity.test.mjs"
+  ]
+}

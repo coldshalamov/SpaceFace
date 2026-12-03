@@ -1,13 +1,17 @@
 {
   "packageKey": "wasp-free-militia",
-  "packageSha256": "1d0cc8872611ce8f5bc630264fe29f6ce7fc975b0dc6901c45bd44581ce02f8d",
+  "packageSha256": "44dd69c62563aaacf7449bf02d64d009e46f29917b10660e8c63bbe0fa83f60f",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Cyan or faction-colored illuminated strips and hull treatment read consistently in this view.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-fighters/wasp_free_militia_inspect.png",
-    ".devshots/ship-material-review-fighters/_sheet_inspect.png"
+    ".devshots/ship-material-review-fighters/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/wasp_free_militia_chase.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/wasp_free_militia_close.png"
   ],
   "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Sea-green emitters and dark green panels identify the Militia. The close view keeps the material border around the lit strips.",
+  "previousVerifiedSha256": "1d0cc8872611ce8f5bc630264fe29f6ce7fc975b0dc6901c45bd44581ce02f8d"
 }

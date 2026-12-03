@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/generated/codex/entries/chronicler-story.webp",
+  "sha256": "c474f67733c31acc1ddb74a1ab758e8164707c626b53cee77ed42fd2bc6cc514",
+  "bytes": 147174,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/codex-1.jpg",
+    "src/ui/screens/codex.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current circular plate at the reader scale. The art has an intact crop and the selected entry owns its binding.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 640,
+  "height": 640
+}

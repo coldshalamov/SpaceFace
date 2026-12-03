@@ -10,6 +10,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { access } from 'node:fs/promises';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -23,11 +24,23 @@ import {
   mapOpenIntentFromButton,
   objectiveText,
   recommendedActions,
+  stationArtUrl,
 } from '../src/ui/screens/missionLog.js';
+import { STATION_INFO } from '../src/ui/sim/missionRecap.js';
 import { applyMapOpenIntentToView, resolveMapOpenTarget } from '../src/ui/galaxyMap.js';
 import { mapHandoffAction, normalizeMapOpenIntent, setMapOpenIntent, takeMapOpenIntent } from '../src/ui/mapAuthority.js';
 
 const TAG = 'campaign47a:b0:recovery';
+
+test('the Mission Log has art for every station using its destination plate', async () => {
+  assert.equal(stationArtUrl('station_io_merc'), null, 'Mercenary Outpost uses the sector or relay art');
+  const picturedStations = [...STATION_INFO.keys()].filter(id => id !== 'station_io_merc');
+  await Promise.all(picturedStations.map(async id => {
+    const url = stationArtUrl(id);
+    assert.equal(url, `assets/ui/generated/stations/${id}.webp`, id);
+    await access(new URL(`../${url}`, import.meta.url));
+  }));
+});
 
 /** The fixture the bench mounts: fresh 4242 state plus the game's own installer. */
 function fixture() {

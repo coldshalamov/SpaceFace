@@ -1,0 +1,28 @@
+{
+  "scope": "Six authored Rig Workshop parts, the maintenance bench gantry, and supported visible cargo pods.",
+  "partCatalog": "src/features/rigWorkshop/parts.js",
+  "renderRoute": "src/features/rigWorkshop/render.js",
+  "isolatedFamilyView": ".devshots/graphics-review-dec03/rig-kit-review/isolated-family.png",
+  "assets": [
+    { "role": "Keel frame", "package": "construction-frame", "appearance": "Both native rigs mount the same four-primitive pale lattice and plate, which give each build a clear spine." },
+    { "role": "Tow coupling", "package": "tanker-coupling", "appearance": "Both native rigs mount the open gantry with pipe arms and orange safety accents. The small cage reads differently from the long keel frame." },
+    { "role": "Cargo cradle", "package": "container-rack", "appearance": "Tin Hand mounts the open lattice cage. Its green and amber lights read in the wider overhead frame. The objective card overlaps part of its upper silhouette." },
+    { "role": "Scrap catcher", "package": "scrap-cage", "appearance": "Yard Mule mounts the low tray with amber rail lights. The tray remains distinct from Tin Hand’s upright cage." },
+    { "role": "Powered mover", "package": "welding-drone", "appearance": "Both Yard Mule outboard positions mount the current blue welder. The paired modules read as propulsion hardware in the assembled view. The isolated close view shows the casing bevels and steel eye surround." },
+    { "role": "Sacrificial guard", "package": "power-skid-patched", "appearance": "Tin Hand mounts the offset cabinet with a warm radiator. Its dense shape stands apart from the open frame and cradle." },
+    { "role": "Bench", "package": "maintenance-gantry", "appearance": "The native gantry mounts with warm service rails at the workshop entry. Its tall silhouette crosses the frame edge at the witnessed approach angle." },
+    { "role": "Ordinary load", "package": "cargo-pod-standard", "appearance": "Dark paint and a lifting eye mark generic freight." },
+    { "role": "Protected load", "package": "cargo-pod-hazmat", "appearance": "Wide orange safety bands distinguish the hazmat load from the darker standard pod." }
+  ],
+  "weldingDronePair": ".devshots/graphics-review-dec03/rig-kit-review/welding-drone-pair.json",
+  "weldingDronePublication": ".devshots/graphics-review-dec03/rig-kit-review/drone-publication-receipt.json",
+  "ordinaryRoute": {
+    "review": "Adventure Continue restored the approach without built rigs. Mark the nearby bench, fly and brake normally, then select Yard Mule. Tin Hand and Yard Mule assembled through seven active native connections. All nine parts and the gantry mounted their exact current LOD0 packages. The generic tow owner previously replaced the authored place request with a cargo pod on the same boundary.",
+    "report": ".devshots/graphics-review-dec03/rig-workshop-route/authored-report.json",
+    "near": ".devshots/graphics-review-dec03/rig-workshop-route/assembled-rigs.png",
+    "wholeYard": ".devshots/graphics-review-dec03/rig-workshop-route/whole-yard.png",
+    "previousPodFallback": ".devshots/graphics-review-dec03/rig-workshop-route/keyboard-failure.png"
+  },
+  "performance": "The current yard packages total 37048 LOD0 triangles in 78 raster primitives across the ten mounted bodies, before runtime batching. The cradle accounts for 16984 triangles in 12 primitives and already ships LOD1 and LOD2. Each mover has 332 triangles in seven primitives. Gameplay frame time remains unmeasured.",
+  "remaining": "The first approach and both starter assemblies have live coverage. The occupied cargo bays, service-yard welder use, and complete gantry outline were outside this capture."
+}

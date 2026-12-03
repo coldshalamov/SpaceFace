@@ -12,5 +12,5 @@
     ".devshots/foundry-macro-integrated-route/frames/01-17-results.png"
   ],
   "remaining": "Check the individual asset at other player-route angles and distances; determine whether apparent smoothness warrants a targeted change and measure practical rendering cost.",
-  "performance": "No shipping changes yet. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes yet."
 }

@@ -50,8 +50,8 @@
     "releaseBytes": 803676,
     "releaseSha256": "89e24a3c1239d442c38cd51fd2cd9d29a7fe994195168691f5d21c24afddbe20",
     "source": "assets/ships/parts/works/place_works_rover.glb",
-    "sourceBytes": 17216204,
-    "sourceSha256": "444da580c97a5a993d713af6656a1049d8b9fbbd6e86697f8b21b58d6354d5cb",
+    "sourceBytes": 17209880,
+    "sourceSha256": "e0346ddffb99dce839ccd2c3779ba74a7b8620e8ab23b8c1350fe323ee17a603",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -74,7 +74,41 @@
     "hlods": [],
     "kind": "place",
     "lods": [],
-    "mergeGroups": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.works-rover.works-rover-lod0-body-1",
+        "nodeIds": [
+          "sf.render.works-rover.node.lod0-merged-material-chevron",
+          "sf.render.works-rover.node.lod0-merged-material-livery",
+          "sf.render.works-rover.node.lod0-merged-material-rubble",
+          "sf.render.works-rover.node.lod0-merged-material-scar",
+          "sf.render.works-rover.node.lod0-merged-material-steel"
+        ]
+      },
+      {
+        "id": "sf.render.works-rover.works-rover-lod0-boom-1",
+        "nodeIds": [
+          "sf.render.works-rover.node.lod0-merged-material-chevron-boom",
+          "sf.render.works-rover.node.lod0-merged-material-steel-boom"
+        ]
+      },
+      {
+        "id": "sf.render.works-rover.works-rover-lod1-body-1",
+        "nodeIds": [
+          "sf.render.works-rover.node.lod1-merged-material-livery",
+          "sf.render.works-rover.node.lod1-merged-material-rubble",
+          "sf.render.works-rover.node.lod1-merged-material-scar",
+          "sf.render.works-rover.node.lod1-merged-material-steel"
+        ]
+      },
+      {
+        "id": "sf.render.works-rover.works-rover-lod1-boom-1",
+        "nodeIds": [
+          "sf.render.works-rover.node.lod1-merged-material-chevron-boom",
+          "sf.render.works-rover.node.lod1-merged-material-steel-boom"
+        ]
+      }
+    ],
     "schema": "spaceface.renderPackageSource.v1",
     "semanticNodes": [
       {
@@ -201,7 +235,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.works-rover.node.lod0-merged-material-chevron",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_Merged_Material_Chevron",
+        "mergeBoundary": "works-rover-lod0-body-1",
         "node": "LOD0_Merged_Material_Chevron",
         "parentId": "sf.render.works-rover.node.rover",
         "pipelineKey": "opaque",
@@ -213,7 +247,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.works-rover.node.lod0-merged-material-chevron-boom",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_Merged_Material_Chevron_Boom",
+        "mergeBoundary": "works-rover-lod0-boom-1",
         "node": "LOD0_Merged_Material_Chevron_Boom",
         "parentId": "sf.render.works-rover.node.boom-pivot",
         "pipelineKey": "opaque",
@@ -249,7 +283,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.works-rover.node.lod0-merged-material-livery",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_Merged_Material_Livery",
+        "mergeBoundary": "works-rover-lod0-body-1",
         "node": "LOD0_Merged_Material_Livery",
         "parentId": "sf.render.works-rover.node.rover",
         "pipelineKey": "opaque",
@@ -261,7 +295,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.works-rover.node.lod0-merged-material-rubble",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_Merged_Material_Rubble",
+        "mergeBoundary": "works-rover-lod0-body-1",
         "node": "LOD0_Merged_Material_Rubble",
         "parentId": "sf.render.works-rover.node.rover",
         "pipelineKey": "opaque",
@@ -273,7 +307,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.works-rover.node.lod0-merged-material-scar",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_Merged_Material_Scar",
+        "mergeBoundary": "works-rover-lod0-body-1",
         "node": "LOD0_Merged_Material_Scar",
         "parentId": "sf.render.works-rover.node.rover",
         "pipelineKey": "opaque",
@@ -285,7 +319,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.works-rover.node.lod0-merged-material-steel",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_Merged_Material_Steel",
+        "mergeBoundary": "works-rover-lod0-body-1",
         "node": "LOD0_Merged_Material_Steel",
         "parentId": "sf.render.works-rover.node.rover",
         "pipelineKey": "opaque",
@@ -297,7 +331,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.works-rover.node.lod0-merged-material-steel-boom",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_Merged_Material_Steel_Boom",
+        "mergeBoundary": "works-rover-lod0-boom-1",
         "node": "LOD0_Merged_Material_Steel_Boom",
         "parentId": "sf.render.works-rover.node.boom-pivot",
         "pipelineKey": "opaque",
@@ -453,7 +487,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.works-rover.node.lod1-merged-material-chevron-boom",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD1_Merged_Material_Chevron_Boom",
+        "mergeBoundary": "works-rover-lod1-boom-1",
         "node": "LOD1_Merged_Material_Chevron_Boom",
         "parentId": "sf.render.works-rover.node.lod1-boom-pivot",
         "pipelineKey": "opaque",
@@ -489,7 +523,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.works-rover.node.lod1-merged-material-livery",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD1_Merged_Material_Livery",
+        "mergeBoundary": "works-rover-lod1-body-1",
         "node": "LOD1_Merged_Material_Livery",
         "parentId": "sf.render.works-rover.node.lod1-rover",
         "pipelineKey": "opaque",
@@ -501,7 +535,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.works-rover.node.lod1-merged-material-rubble",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD1_Merged_Material_Rubble",
+        "mergeBoundary": "works-rover-lod1-body-1",
         "node": "LOD1_Merged_Material_Rubble",
         "parentId": "sf.render.works-rover.node.lod1-rover",
         "pipelineKey": "opaque",
@@ -513,7 +547,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.works-rover.node.lod1-merged-material-scar",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD1_Merged_Material_Scar",
+        "mergeBoundary": "works-rover-lod1-body-1",
         "node": "LOD1_Merged_Material_Scar",
         "parentId": "sf.render.works-rover.node.lod1-rover",
         "pipelineKey": "opaque",
@@ -525,7 +559,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.works-rover.node.lod1-merged-material-steel",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD1_Merged_Material_Steel",
+        "mergeBoundary": "works-rover-lod1-body-1",
         "node": "LOD1_Merged_Material_Steel",
         "parentId": "sf.render.works-rover.node.lod1-rover",
         "pipelineKey": "opaque",
@@ -537,7 +571,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.works-rover.node.lod1-merged-material-steel-boom",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD1_Merged_Material_Steel_Boom",
+        "mergeBoundary": "works-rover-lod1-boom-1",
         "node": "LOD1_Merged_Material_Steel_Boom",
         "parentId": "sf.render.works-rover.node.lod1-boom-pivot",
         "pipelineKey": "opaque",

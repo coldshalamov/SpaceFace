@@ -326,6 +326,58 @@
    "width": 1536,
    "height": 1024,
    "sourceSha256": "543afb1010cd4789f8ec3c8bf5c8c4d481c354259a20380c998225ffb0b017f7"
+  },
+  "station_vesta_outlying_yard": {
+   "file": "station_vesta_outlying_yard.webp",
+   "thumb": "station_vesta_outlying_yard.thumb.webp",
+   "name": "Forge Outlying Yard",
+   "sector": "Vesta Forge",
+   "type": "fab",
+   "width": 1536,
+   "height": 1024,
+   "generatedOn": "2026-12-02",
+   "imageGenerator": "OpenAI ImageGen (built-in tool)",
+   "sourcePath": "assets/concept/station-establishing-sources-2026-12-02/station_vesta_outlying_yard.png",
+   "sourceSha256": "3eb53b58ebdd5361bf94bd6b40d89d3c17e60f97ae3ed13ae0d0d8c92114cce0",
+   "sourceBytes": 2247789,
+   "styleReference": "assets/ui/generated/stations/station_forge.webp",
+   "prompt": "Create one new 3:2 landscape 1536x1024 orbital establishing photograph for the original SpaceFace game. This is Forge Outlying Yard in the Vesta Forge sector, a SMALL satellite fabricator and ship repair stop that stages hull plates coming off the Forge Foundry line. The provided large Forge Foundry is a reference for available light, materials, and industrial culture only. Invent a very different compact silhouette. A long square open extrusion jig and two short squat rail cranes sit around a flat service deck; amber gantry lamps dot the sled tracks, and a stack of thick matte gray hull plates is strapped into one recognizable sideways rack. A single shuttle-sized faded safety-yellow repair cradle at the end is smaller than the cranes. The silhouette reads as one small hard-working block against space. Show a bit of occupied dark gray pressure shell at one end, a few small warm windows, soot near heat vents, restrained rust-orange hardware, and worn bands of ceramic on the steel rails. Oblique three-quarter approach camera, on the station's centerline and a little above, with the whole yard safely inside the central 65 percent of the image, enough clear background above and below for cropping to a route card. A broad shadow of a dark basalt body sits at one far edge and a thin diagonal dust stream silhouettes a little blue starlight behind. Tiny contained orange sparks only where a plate touches the jig. Realistic practical metals and natural starlight, crisp useful silhouettes in a dark but readable tonal range. Use a single rendered photograph, no letters, no numbers, no signage, no UI, no border, no people, no planetary city, no giant ring station, no lens flare, no glossy neon sci-fi jewelry.",
+   "hero": {
+    "bytes": 157504,
+    "sha256": "96a64138bb40d78b32ceea5934a1ec03fde7c77bdc641a9908464272f651c4be"
+   },
+   "thumbnail": {
+    "width": 768,
+    "height": 512,
+    "bytes": 37706,
+    "sha256": "9fc9495a66bff8186ed6c016744fe0ce0151805c5ad2eddcc95f422b01966c85"
+   }
+  },
+  "station_bolus_rib": {
+   "file": "station_bolus_rib.webp",
+   "thumb": "station_bolus_rib.thumb.webp",
+   "name": "The Swallowed Rib",
+   "sector": "The Bolus",
+   "type": "research",
+   "width": 1536,
+   "height": 1024,
+   "generatedOn": "2026-12-02",
+   "imageGenerator": "OpenAI ImageGen (built-in tool)",
+   "sourcePath": "assets/concept/station-establishing-sources-2026-12-02/station_bolus_rib.png",
+   "sourceSha256": "2eb2b9eebc341dc688b62f382dbb6051029fdbf0387fba9b88004dc7a31d6521",
+   "sourceBytes": 2676248,
+   "styleReference": "assets/ui/generated/stations/station_veil.webp",
+   "prompt": "Create one original 3:2 landscape 1536x1024 establishing photograph for the fictional SpaceFace station named The Swallowed Rib, a small Free Frontier research and repair shelter deep inside The Bolus, a hollow digestive trench in a fungus-colonized carrier. The supplied Research Station Veil photograph is a style reference only for grounded engineered materials and warm working lamps. Show a NEW compact pressure habitat with two knuckled off-white laboratory cylinders, an old modest offset dish, short angular antenna and a tiny practical repair/fuel landing clamp held to one side of a massive pale curved rib. Keep the distinct little station's complete silhouette in the center 65 percent for use on small route cards. It is a remnant shelter with quietly working electric lamps. The huge calcified rib curves across one third of the frame toward the back, with striated mineral scar tissue, indistinct layered rose-gray chamber walls and patches of fine dark purple fungal fibers across the distant recesses. This is the interior of a massive organism occupying space: deep hollow volume, receding layers, bluish black ambient darkness, soft mauve bounce and particulate motes. Use matte patinated laminate and brushed steel around the clear pale station forms, with small warm practical lights and one muted cyan instrument. The decay feels old and petrified, almost geological, with no blood, wet gore, monster face, threatening teeth, human body, action scene, broad neon, bloom, flares, letters, numbers or graphical overlays. Cinematic grounded scale, precise lighting, environmental detail that can survive small thumbnails. Compose as one completed photograph seen from a distant approach camera.",
+   "hero": {
+    "bytes": 224150,
+    "sha256": "80e6d95a100611503580fedd565ada4045e7591dfe378dbefbbadd685b271924"
+   },
+   "thumbnail": {
+    "width": 768,
+    "height": 512,
+    "bytes": 59030,
+    "sha256": "ee7d17694287fd4b6f8ffa43fcc8bb5ffea575ba47937a645537b6cc637f5b41"
+   }
   }
  }
 }

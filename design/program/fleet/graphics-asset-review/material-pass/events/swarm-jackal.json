@@ -2,12 +2,14 @@
   "packageKey": "swarm-jackal",
   "packageSha256": "e7395d02d2f8df137ab9c52e2fad8d733d8b31531c654570ef8db2ced8e10273",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Orange armor and dark deck show panel details in this view.",
+  "reviewed": "In the archived chase frame, two parallel orange pods around the darker, squared mine deck read as a distinct split hull. The clean inspect view shows orange armor seams, ribbed dark decking, and small amber tell lights. Current panel maps serve orange armor, hull, warning, and accent surfaces, while separate machinery maps serve the mechanical materials. Signals, drive and navigation use opaque factor-only emission. The Nov 30 preview shows a white-blue streak over the deck and a separate blue cone outside the hull. The clean chase and inspect views lack those effects, and the current package contains no blue emissive material. The Nov 30 frame is unsuitable for judging Jackal's finish.",
   "changes": "None.",
   "evidence": [
+    ".devshots/fleet/graphics-overhaul-asset-review-current/rt-ships-named-npc-20261116/named-2/swarm_jackal_chase.png",
+    ".devshots/fleet/graphics-overhaul-asset-review-current/rt-ships-named-npc-20261116/named-2/report.json",
     ".devshots/ship-material-review-core/swarm_jackal_inspect.png",
-    ".devshots/ship-material-review-core/_sheet_inspect.png"
+    ".devshots/asset-cook-2/before/batch4a/swarm_jackal_inspect.png"
   ],
-  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The archived views are isolated renderer captures without served-byte digests. The current package is byte-verified separately. Ordinary-route presentation of the deck and mine wake remains unverified.",
+  "performance": "Current visible package levels contain 13 primitives and 7,190 triangles at LOD0, 13 and 2,874 at LOD1, and 13 and 1,292 at LOD2, excluding the collider. Four LOD0 primitives belong to the moving mine gates. The clean chase preview reports 13 hull draw submissions. Six KTX2 images supply 1024-square panel and 512-square machinery albedo, normal, and ORM. The combined ORM is reused for occlusion. Lower levels cut triangles while retaining the primitive count."
 }

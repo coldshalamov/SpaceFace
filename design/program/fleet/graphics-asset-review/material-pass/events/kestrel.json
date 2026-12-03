@@ -12,8 +12,11 @@
     "src/render/wholeShipLodPolicy.js",
     "test/inference-pic-01-npc-kestrel-body.test.mjs",
     ".devshots/kestrel-live-graphics/frames/01-05-look.png",
-    ".devshots/kestrel-live-graphics/summary.md"
+    ".devshots/kestrel-live-graphics/summary.md",
+    ".devshots/graphics-review-dec02/assets/kestrel_chase.png",
+    ".devshots/graphics-review-dec02/assets/kestrel_close.png"
   ],
   "remaining": "Inspect the loaded player ship at an ordinary closer camera setting and its real gameplay LOD behavior; assess frame time.",
-  "performance": "No shipping changes in this inspection. The short opening capture had low frame samples and is not a matched before/after measurement; later scripted mining and docking steps did not complete in the short session. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 77 draws, close 77 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Readable teal strip, cream grille, and hand-painted hull lettering. The full body reads as a personalized working ship. Keep the paint."
 }

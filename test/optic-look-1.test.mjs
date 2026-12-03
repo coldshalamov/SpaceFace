@@ -125,7 +125,7 @@ test('OPTIC-LOOK-1: prism and stone materials compile in the warm set', () => {
   assert.ok(walked.has(opticCellDetailMaterial('spent')), 'dead facet in warm set');
   // One variant per prism finish: single cache keys pin the programs
   // (illustrated surface prefixes its own key via Three's append).
-  assert.match(diamond.customProgramCacheKey(), /spaceface-optic-diamond-refract-v1/);
+  assert.match(diamond.customProgramCacheKey(), /spaceface-optic-prism-veils/);
   assert.match(spent.customProgramCacheKey(), /spaceface-optic-spent-soot-v1/);
   assert.match(stoneVariants[0].customProgramCacheKey(), /spaceface-optic-stone-scorched/, 'stone scorch program');
 });
@@ -153,6 +153,9 @@ test('OPTIC-LOOK-1: live prism refracts and pulses; spent is sooty, cracked, dim
   const spent = opticCellBodyMaterial('spent');
   assert.ok(live.transmission >= 0.5, 'real refraction');
   assert.equal(live.transparent, false);
+  assert.equal(live.depthWrite, true);
+  assert.equal(live.clearcoat, 0, 'the prism uses one specular lobe');
+  assert.equal(live.iridescence, 0, 'growth bands supply the internal colour variation');
   assert.ok(live.ior > 1.3 && live.thickness > 0.5, 'normal-offset refraction authored');
   assert.equal(spent.transmission || 0, 0, 'spent refracts nothing');
   assert.ok(!spent.isMeshPhysicalMaterial, 'spent is its own material class');

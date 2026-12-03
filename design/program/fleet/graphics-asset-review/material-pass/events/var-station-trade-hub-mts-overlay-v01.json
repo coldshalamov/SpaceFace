@@ -1,13 +1,27 @@
 {
   "packageKey": "var-station-trade-hub-mts-overlay-v01",
-  "packageSha256": "a3cb2b6ebdeede7235ccf5f06fad7df10e8cc929cf9ba758c58968105ec04585",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Overlay ring has lit modules; inspect mounted on its station.",
-  "changes": "None.",
+  "packageSha256": "6d8e5900121e07de26aee87796dffd9bf356eaa401e3200999f412a16c39aca9",
+  "status": "passed",
+  "reviewed": "The ordinary Tethys Adventure approach showed the verified trade hub base and Meridian overlay. The installed candidate keeps the Meridian asset identity and the exact same base GLB. Compared from the same camera framing, the blank gold blocks become freight signs. The Meridian Freight gate wordmark and pylon roundels read in flight. The ring obscures some small pylon lettering. Both runs used the normal helm controls and reached physical dock range.",
+  "changes": "Added the Meridian freight atlas to the existing amber material on the gate board and eight pylon faces. Forge applies it after the join and decimation at each LOD. The white swatch preserves the other amber lights. Installed the exact reviewed native source, release GLB and scoped render package locally.",
   "evidence": [
     ".devshots/world-material-review-d/var_station_trade_hub_mts_overlay_v01_inspect.png",
-    ".devshots/world-material-review-d/_sheet_inspect.png"
+    ".devshots/world-material-review-d/_sheet_inspect.png",
+    ".devshots/arena-look/after-final/tethys_hub-entry.png",
+    ".devshots/fleet/looks/sectors/tethys.png",
+    "tools/blender/forge/ships/var_station_trade_hub_mts_overlay_v01.py",
+    "src/render/partsLibrary.js",
+    ".devshots/graphics-review-dec03/tethys-signs/meridian-freight-proof.png",
+    ".devshots/graphics-review-dec03/tethys-signs/candidate-render.glb",
+    ".devshots/graphics-review-dec03/tethys-signs/report.json",
+    ".devshots/graphics-review-dec03/tethys-signs/repro/forge-integration.patch",
+    ".devshots/graphics-review-dec03/tethys-signs/repro/reproduction-report.json",
+    ".devshots/graphics-review-dec03/tethys-signs/repro/comparison.json",
+    ".devshots/graphics-review-dec03/tethys-approach/stock-gate.png",
+    ".devshots/graphics-review-dec03/tethys-approach/candidate-gate.png",
+    ".devshots/graphics-review-dec03/tethys-approach/stock-report.json",
+    ".devshots/graphics-review-dec03/tethys-approach/candidate-report.json"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Frame time and residency remain unmeasured.",
+  "performance": "The render GLB fell from 788740 to 592776 bytes. The compressor also re-encoded four existing panel and machinery color/ORM maps. All eight render primitives at each LOD and all authored triangle corners, winding and normals remain the same. The amber primitive gains one emissive texture sample."
 }

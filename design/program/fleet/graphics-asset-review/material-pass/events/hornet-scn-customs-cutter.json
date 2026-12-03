@@ -1,12 +1,16 @@
 {
   "packageKey": "hornet-scn-customs-cutter",
-  "packageSha256": "a6a9d41fa5e91cd9d7a45a0b00e0e67e89412699062b86827387d804dc6e8fd4",
+  "packageSha256": "728520920bc4ffe9a5fd447139913c89ac671d974ec81d667383bf623a640cfd",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Light plated wings, dark canopy and blue illuminated strips read clearly and coherently.",
   "changes": "None.",
   "evidence": [
-    ".devshots/hulls-material-review-a/hornet_scn_customs_cutter_inspect.png"
+    ".devshots/hulls-material-review-a/hornet_scn_customs_cutter_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/hornet_scn_customs_cutter_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/hornet_scn_customs_cutter_close.png"
   ],
   "remaining": "Inspect the ordinary player route and closer views before deciding on surface changes and assessing rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The blue and white paint reads as patrol immediately. The hood details barely separate this variant from the Interdictor at chase size.",
+  "previousVerifiedSha256": "a6a9d41fa5e91cd9d7a45a0b00e0e67e89412699062b86827387d804dc6e8fd4"
 }

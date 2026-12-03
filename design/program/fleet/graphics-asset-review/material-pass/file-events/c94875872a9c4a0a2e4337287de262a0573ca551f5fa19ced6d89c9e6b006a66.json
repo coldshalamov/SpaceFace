@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/help/hulls/ship_mule.hero.webp",
+  "sha256": "798dac5c1da241897ae8ef3f401b45cd635a13a2bef1c55045512cebe14342b3",
+  "bytes": 38430,
+  "status": "source-only",
+  "reviewed": "The shared hero poster resolves before the legacy Help fallback.",
+  "changes": "Excluded this unused alternate from the retail UI projection and retained the authoring file.",
+  "evidence": [
+    "src/ui/orrery/helpInstruments.js",
+    "scripts/lib/releasePackaging.mjs",
+    "test/m6-packaging-parity.test.mjs"
+  ]
+}

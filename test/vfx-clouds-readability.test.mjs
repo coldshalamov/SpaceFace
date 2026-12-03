@@ -21,22 +21,31 @@ import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkField.js';
 import { GAS_FAMILY_BY_ID } from '../src/render/combat/gas/gasFamilies.js';
 import { createExplosionPresentationMethods } from '../src/render/vfx/explosionPresentationVfx.js';
 
-test('ExplosionRupture bounds armor/mineral/fuel parcels and keeps clouds below ship roofs', () => {
+test('ExplosionRupture keeps each material family within its translucent envelope', () => {
   const cases = [
-    { sourceType: 'asteroid', radius: 60 },
-    { sourceType: 'ship', cause: 'kinetic', radius: 60 },
-    { sourceType: 'ship', cause: 'generic', radius: 60 },
-    { sourceType: 'volatile_asteroid', radius: 60 },
+    { family: 'mineral', sourceType: 'asteroid', maxAlpha: 0.56, maxLife: 1 },
+    { family: 'armor', sourceType: 'ship', cause: 'kinetic', maxAlpha: 0.42, maxLife: 0.8 },
+    { family: 'reactor', sourceType: 'ship', cause: 'generic', maxAlpha: 0.42, maxLife: 0.8 },
+    { family: 'fuel', sourceType: 'volatile_asteroid', maxAlpha: 0.42, maxLife: 0.8 },
   ];
-  for (const receipt of cases) {
+  for (const { family, maxAlpha, maxLife, ...receipt } of cases) {
     const owner = new ExplosionRupture(new THREE.Scene());
-    owner.emitPhase('rupture', { serial: 9, classId: 'ordinary', x: 0, z: 0, dirX: 1, dirZ: 0, ...receipt });
+    owner.emitPhase('rupture', { serial: 9, classId: 'ordinary', radius: 60, x: 0, z: 0, dirX: 1, dirZ: 0, ...receipt });
     const parcels = owner.records.filter((r) => r.alive);
-    assert.ok(parcels.length > 0 && parcels.length <= 4, `${receipt.sourceType}/${receipt.cause}: bounded parcel count`);
+    assert.ok(parcels.length > 0 && parcels.length <= 4, `${family} parcel count stays bounded`);
+    assert.ok(parcels.every((r) => r.family === family), 'the ruptured material owns the parcel family');
     assert.ok(parcels.every((r) => r.length < 18), 'no oversized cream-white curved shell on large hits');
     assert.ok(parcels.every((r) => r.height <= 2.0 && r.y < 0), 'rupture sits below ship hulls via depth test');
-    assert.ok(parcels.every((r) => r.alpha <= 0.42), 'rupture stays translucent, never opaque');
-    assert.ok(parcels.every((r) => r.life < 0.8), 'rupture clears promptly');
+    assert.ok(parcels.every((r) => r.alpha <= maxAlpha && r.life < maxLife), `${family} coverage and lifetime stay bounded`);
+    const { material, geometry } = owner.mesh;
+    assert.equal(material.blending, THREE.NormalBlending);
+    assert.ok(material.transparent && material.depthTest && !material.depthWrite);
+    assert.match(material.fragmentShader, /min\(0\.56,\s*clamp\(alpha\*end\*opacityWeight/, 'shader applies the dissolve and caps parcel coverage');
+
+    owner.update(0.16, { video: { flashReduce: true } });
+    assert.equal(geometry.instanceCount, parcels.length);
+    const appearance = geometry.getAttribute('aAppearance');
+    parcels.forEach((record, i) => assert.equal(appearance.getX(i), Math.fround(record.alpha * 0.3)));
     owner.dispose();
   }
 });
@@ -92,6 +101,15 @@ test('PowerFx Bomb seats scorch below raised fire, tracks player clearance, and 
   fx.dispose();
 });
 
+test('flipbook frame selection stays constant across each instance', (t) => {
+  const texture = new THREE.Texture();
+  const ring = createFlipbookMaterial('ring', texture);
+  t.after(() => { ring.dispose(); texture.dispose(); });
+  assert.match(ring.vertexShader, /\bflat varying vec2 vPhase;/);
+  assert.match(ring.vertexShader, /vPhase = aSpritePhase;/);
+  assert.match(ring.fragmentShader, /\bflat varying vec2 vPhase;/);
+});
+
 test('transient glow, flipbook, and gas settings cap HDR/opacity and stay readable', () => {
   const glow = createTransientVfxMaterial('glow', 1.7);
   assert.match(glow.vertexShader, /yDrop/, 'medium/large glow volumes drop below ship roof height');
@@ -110,19 +128,38 @@ test('transient glow, flipbook, and gas settings cap HDR/opacity and stay readab
   assert.ok(GAS_FAMILY_BY_ID.dust.opacity <= 0.65);
   assert.ok(GAS_FAMILY_BY_ID.vent.opacity <= 0.55);
 
-  const methods = createExplosionPresentationMethods({ SPR_COMBUSTION: 4, SPR_FLASH: 0, SPR_PUFF: 2, SPR_RING: 1 });
-  const spawned = [];
-  const host = {
-    state: { settings: {} },
-    _spawnSprite: (...args) => spawned.push(args),
-    _spawnParticle: () => {},
-    _toLocalXZ: (x, z, out) => { out.x = x; out.z = z; return out; },
-    _spawnLocalXZ: { x: 0, z: 0 },
-  };
-  methods._emitPaintedExplosionBody.call(host, 'ignition', { x: 0, z: 0, radius: 14, classId: 'ordinary', serial: 1 });
-  const flash = spawned.find((a) => a[0] === 0);
+  const kinds = { SPR_COMBUSTION: 4, SPR_FLASH: 0, SPR_PUFF: 2, SPR_RING: 1 };
+  const methods = createExplosionPresentationMethods(kinds);
+  const entry = { x: 16, z: -5, radius: 14, classId: 'ordinary', sourceType: 'ship', serial: 1, dirX: 1, dirZ: 0 };
+  function capture(phase, settings = {}) {
+    const spawned = [];
+    let particles = 0;
+    const host = {
+      ...methods,
+      state: { settings },
+      _spawnSprite: (...args) => spawned.push(args),
+      _spawnParticle: () => { particles++; },
+    };
+    host._emitPaintedExplosionBody(phase, entry);
+    return { spawned, particles };
+  }
+  const ignition = capture('ignition');
+  const flash = ignition.spawned.find((a) => a[0] === kinds.SPR_FLASH);
   assert.ok(flash, 'ignition still delivers a punch flash');
-  assert.ok(flash[2] < 0, 'explosion flash sits behind ship hulls');
-  assert.ok(flash[6] < 24, `ignition flash stays sized to victim (${flash[6]})`);
-  assert.ok(flash[7] <= 0.65, `ignition flash opacity avoids white-out (${flash[7]})`);
+  const [, x, y, z, life, startSize, endSize, opacity, endOpacity] = flash;
+  assert.deepEqual([x, z], [entry.x, entry.z], 'the punch flash stays on the victim');
+  assert.ok(Math.abs(y) <= 2 && life <= 0.12, 'ignition is seated at the hull and clears immediately');
+  assert.ok(startSize < endSize && endSize < 24, 'ignition grows only within the local hull scale');
+  assert.ok(opacity > 0 && opacity <= 1 && endOpacity === 0, 'the local punch fades out');
+  assert.ok(ignition.particles > 0, 'the shared light death method emits its cinders');
+
+  const reduced = capture('ignition', { video: { flashReduce: true } });
+  const reducedFlash = reduced.spawned.find((a) => a[0] === kinds.SPR_FLASH);
+  assert.ok(reducedFlash[7] > 0 && reducedFlash[7] < opacity && reducedFlash[7] <= 0.65);
+  assert.ok(reduced.particles > 0 && reduced.particles < ignition.particles, 'reduced flash keeps a smaller readable beat');
+
+  const smoke = capture('residue').spawned.filter((a) => a[0] === kinds.SPR_PUFF);
+  assert.equal(smoke.length, 2);
+  assert.ok(smoke.every((a) => a[2] < 0 && a[7] <= 0.3 && a[8] < a[7]),
+    'broad residue billows stay below hulls and begin translucent');
 });

@@ -17,6 +17,7 @@ import {
   applyCryoDrift, cryoZoneAt, planCryoInstall, planCryoSpaceInstall,
 } from '../src/systems/cryoDriftArena.js';
 import { createCryoSet, stageGeometryKinds } from '../src/render/arenaSets/cryoSet.js';
+import { createSpaceArenaPrecompileGroup } from '../src/render/arenaSets/spaceArenaKit.js';
 
 const ARENA = 'cryo_drift';
 const ANCHORS = [{ x: 0, z: 0 }, { x: 1600, z: -900 }, { x: 820, z: -520 }];
@@ -236,14 +237,23 @@ test('the live stage graph mounts the ice planet, amber plume and cathedral guid
     });
     const planet = stage.root.getObjectByName('space-arena-planet-body');
     assert.equal(planet.scale.x, 1150);
-    assert.equal(planet.position.y, -720);
+    assert.equal(planet.position.y + planet.scale.y, -60, 'the ice limb stays below the western flight lane');
     const plume = stage.root.getObjectByName('space-arena-thermal-plume');
-    const outer = plume.children[0];
-    outer.geometry.computeBoundingBox();
-    const width = outer.geometry.boundingBox.max.x - outer.geometry.boundingBox.min.x;
-    assert.ok(Math.abs(width * plume.scale.x - 150) < 1e-4,
-      'the rendered plume uses authored width rather than its length as its cone radius');
-    assert.equal(plume.scale.z, 1, 'width fitting leaves the exhaust endpoints in place');
+    assert.equal(plume.children.length, 1, 'the thermal envelope and streak share one mesh');
+    const exhaust = plume.children[0];
+    const width = CRYO_PLUME.width;
+    const radius = width / 2;
+    const length = Math.hypot(CRYO_PLUME.to.x - CRYO_PLUME.from.x, CRYO_PLUME.to.z - CRYO_PLUME.from.z);
+    exhaust.geometry.computeBoundingBox();
+    const bounds = exhaust.geometry.boundingBox;
+    assert.equal(bounds.max.x - bounds.min.x, width);
+    assert.ok(Math.abs(bounds.max.z - bounds.min.z - (length + width)) < 1e-4,
+      'rounded ends extend one hot-zone radius beyond each thermal endpoint');
+    assert.equal(exhaust.material.side, THREE.FrontSide);
+    assert.ok(exhaust.geometry.index.count / 3 < 288, 'the thermal body costs fewer triangles than the three double-sided tubes');
+    const warmPlume = createSpaceArenaPrecompileGroup().getObjectByName('SF_Precompile_SpaceArenaPlume');
+    assert.equal(warmPlume.material.vertexShader, exhaust.material.vertexShader);
+    assert.equal(warmPlume.material.fragmentShader, exhaust.material.fragmentShader);
     assert.deepEqual(lights.map((light) => light.opts.color), [0xff9e42, 0xff9e42, 0xff6a24, 0x7ae2ff]);
     assert.ok(lights.every((light) => light.opts.stationary));
     stage.center.x = 1200;
@@ -251,6 +261,15 @@ test('the live stage graph mounts the ice planet, amber plume and cathedral guid
     stage.frame(1 / 60, { motionReduce: true, flashReduce: true });
     assert.deepEqual(stage.root.position.toArray(), [1200, 0, -800]);
     assert.deepEqual(lights[1].position.toArray(), [80, 80, -40]);
+    assert.equal(exhaust.material.uniforms.uFlicker.value, 0);
+    assert.equal(exhaust.material.uniforms.uClock.value, 0.3 / 60);
+    const room = planCryoSpaceInstall({ arenaPhase: 'idle', at: stage.center });
+    for (const [x, z] of [[radius - 1, 0], [0, length / 2 + radius - 1]]) {
+      const inside = exhaust.localToWorld(new THREE.Vector3(x, 0, z));
+      const outside = exhaust.localToWorld(new THREE.Vector3(x ? x + 2 : 0, 0, z ? z + 2 : 0));
+      assert.equal(cryoZoneAt(room, inside), 'hot');
+      assert.equal(cryoZoneAt(room, outside), 'cold');
+    }
     const pips = stage.root.getObjectByName('space-arena-gate-pips');
     assert.equal(pips.isInstancedMesh, true);
     assert.equal(pips.count, 8, 'the four corridor guides share the four gate lights’ instance batch');

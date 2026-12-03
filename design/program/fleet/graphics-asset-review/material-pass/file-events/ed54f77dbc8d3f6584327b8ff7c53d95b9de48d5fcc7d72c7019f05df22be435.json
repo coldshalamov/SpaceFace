@@ -1,0 +1,15 @@
+{
+  "path": "assets/portraits/portrait_voss.jpg",
+  "sha256": "66d415c904a28e190d4607b2ffd0b459a653072a32a82b9bbc885a21a3c4c532",
+  "bytes": 223625,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/named-portraits-1.jpg",
+    "src/data/portraits.js#registry"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current named portrait at selection scale. The subject and composition read in the existing portrait treatment.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 1024,
+  "height": 1024
+}

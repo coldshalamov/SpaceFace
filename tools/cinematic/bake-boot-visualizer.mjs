@@ -12,12 +12,14 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const out = resolve(root, 'assets/cinematics');
+const outputArgument = process.argv.find(argument => argument.startsWith('--output-root='));
+const out = resolve(root, outputArgument?.slice('--output-root='.length) || 'assets/cinematics');
 const temp = await mkdtemp(resolve(tmpdir(), 'sf-boot-bake-'));
 const { chromium } = await import(process.env.BOOT_PLAYWRIGHT
   ? pathToFileURL(process.env.BOOT_PLAYWRIGHT).href : 'playwright-core');
 const port = Number(process.env.BOOT_BAKE_PORT || 8127);
-const server = spawn('python3', ['tools/cinematic/signal-remix-server.py', '--port', String(port)],
+const python = process.platform === 'win32' ? 'python' : 'python3';
+const server = spawn(python, ['tools/cinematic/signal-remix-server.py', '--port', String(port)],
   { cwd: root, stdio: 'inherit' });
 let browser;
 const fps = 24, seconds = 18, width = 1280, height = 720;
@@ -35,8 +37,11 @@ try {
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   await mkdir(out, { recursive: true });
+  const rendererArgs = process.platform === 'win32'
+    ? ['--use-angle=d3d11']
+    : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
   browser = await chromium.launch({ channel: 'chrome', headless: true, args: [
-    '--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+    '--no-sandbox', '--use-gl=angle', ...rendererArgs,
     '--autoplay-policy=no-user-gesture-required',
   ] });
   for (const quiet of [false, true]) {
@@ -47,8 +52,10 @@ try {
     await page.goto(`http://127.0.0.1:${port}/tools/cinematic/signal-remix.html?capture&art`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__remixProof?.ready);
     await page.evaluate(quiet => {
-      __remixProof.video.pause(); __remixProof.controller.pause();
-      __remixProof.controller.preferences({ motion: false, flash: quiet });
+      const { video, controller, errors } = window.__remixProof;
+      if (!controller) throw new Error(`Bake compositor unavailable: ${errors.join('; ')}`);
+      video.pause(); controller.pause();
+      controller.preferences({ motion: false, flash: quiet });
     }, quiet);
     for (let i = 0; i < seconds * fps; i++) {
       const data = await page.evaluate(async ({ time, fps }) => {
@@ -63,7 +70,15 @@ try {
           });
         }
         if (Math.abs(video.currentTime - source) > .1) throw new Error('Bake source timestamp mismatch');
-        if (!ctl.renderAt(time, source, 1 / fps)) throw new Error('Bake compositor failed');
+        if (time === 0) {
+          const deadline = performance.now() + 5000;
+          while (!ctl.renderAt(time, source, 1 / fps)) {
+            if (ctl.inspect().failed || performance.now() >= deadline) throw new Error('Bake compositor did not initialize');
+            await new Promise(requestAnimationFrame);
+          }
+        } else if (!ctl.renderAt(time, source, 1 / fps)) {
+          throw new Error('Bake compositor failed');
+        }
         // Read in the same task: no preserveDrawingBuffer or wall-clock capture assumptions.
         return ctl.canvas.toDataURL('image/png').split(',')[1];
       }, { time: i / fps, fps });
@@ -80,7 +95,7 @@ try {
     // 8 Mbit/s stays within Main@3.1 and avoids a 20-30 Mbit/s loading movie.
     encode(['-framerate', String(fps), '-i', resolve(frames, '%04d.png'),
       '-filter_complex', "[0:v]split=2[a][b];[a]trim=start=0.5,setpts=PTS-STARTPTS[a];[b]trim=end=0.5,setpts=PTS-STARTPTS[b];[a][b]xfade=transition=fade:duration=0.5:offset=17,curves=master='0/0 0.2/0.15 0.55/0.56 1/0.96',eq=contrast=1.04:saturation=0.93,vignette=angle=PI/4,noise=alls=6:allf=t+u,format=yuv420p[v]",
-      '-map', '[v]', '-an', '-c:v', 'libx264', '-preset', 'slow', '-crf', '22',
+      '-map', '[v]', '-an', '-c:v', 'libx264', '-preset', 'slow', '-crf', '24',
       '-maxrate', '8M', '-bufsize', '8M', '-profile:v', 'main', '-level:v', '3.1',
       '-g', '48', '-movflags', '+faststart', resolve(out, file)]);
     const bytes = await readFile(resolve(out, file));

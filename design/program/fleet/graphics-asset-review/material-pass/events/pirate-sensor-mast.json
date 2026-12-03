@@ -25,5 +25,5 @@
   ],
   "remaining": "The Kepler Scar fixture found the placed entity, but the captured frame did not show it clearly; inspect the loaded model on the ordinary Adventure route and measure gameplay cost.",
   "previousVerifiedSha256": "b792b8a7337f00d85f561f28957735841d47dc68f6731d2cb17f66007d0a5b7c",
-  "performance": "Isolated renders use 8 draw calls before and after. Reuses the 29,893-byte communications KTX2 atlas; release GLB grew from 31,988 to 75,704 bytes. GPU residency, sampling and gameplay frame-time impact are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Isolated renders use 8 draw calls before and after. Reuses the 29,893-byte communications KTX2 atlas; release GLB grew from 31,988 to 75,704 bytes. GPU residency, sampling and gameplay frame-time impact are unmeasured."
 }

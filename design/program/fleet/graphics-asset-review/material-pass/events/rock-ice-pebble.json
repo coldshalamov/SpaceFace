@@ -1,25 +1,20 @@
 {
   "packageKey": "rock-ice-pebble",
-  "packageSha256": "0cf8e7b69cbdbfa02269086e41db58405572390ec760f9bd7aa2c295e43b5498",
+  "packageSha256": "ec15f0f208045aa50a1de3c5035f21aa3f230940989182019e2acea1b80e0578",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and comparison across the three size variants. Blue-white fractured ice has visible surface detail; beige attached plates look comparatively flat and need another view. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 0cf8e7b69cbd.",
-  "changes": "None.",
+  "reviewed": "Blue and chalky cool faces read separately on the small, angular piece.",
+  "changes": "Removed rime panels and changed the remaining materials to opaque ice with a shared base-color image and normal map. Kept the retained vertex and collision data.",
   "ruleAnswers": [
-    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
-    "R3 no 4x4 or neutral placeholder bound in a live slot",
-    "R4 tinted albedo on Material_Ceramic_ice 0.25/0.31/0.35, Material_Stone 0.11/0.13/0.14, Material_Stone_strata 0.07/0.08/0.09",
-    "R9 colour maps sRGB, normal and ORM linear",
-    "R13 emissive materials bind no albedo or normal",
-    "R14/15 4 materials, 8 draws at the inspect framing",
-    "R22 5 uncompressed buffer views",
-    "R5/R6 map sizes in use: 256x256"
+    "Material roles were checked against the matched game-renderer views.",
+    "Cost comparison used the pinned package and identical camera framing."
   ],
   "evidence": [
-    ".devshots/rock-material-review-a/place_rock_ice_pebble_inspect.png",
-    ".devshots/rock-material-review-a/_sheet_inspect.png",
-    ".devshots/material-pass-capture/frames/rock-ice-pebble-inspect.png"
+    ".devshots/graphics-review-dec02/finish-comparison/rock-ice-pebble-before-place.png",
+    ".devshots/graphics-review-dec02/finish-comparison/rock-ice-pebble-before-inspect.png",
+    ".devshots/graphics-review-dec02/finish-comparison/rock-ice-pebble-after-place.png",
+    ".devshots/graphics-review-dec02/finish-comparison/rock-ice-pebble-after-inspect.png"
   ],
-  "remaining": "Inspect other sides and normal player-route scale; assess attached flat surfaces where noted and practical rendering cost.",
-  "previousVerifiedSha256": "c963db60dfb7e3f80f6e1e9f1c6778bfdcbc7c332d1783454fca828f9fe3bfc4",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Confirm the pebble remains readable and throwable at the typical in-game camera distance.",
+  "previousVerifiedSha256": "0cf8e7b69cbdbfa02269086e41db58405572390ec760f9bd7aa2c295e43b5498",
+  "performance": "269,568 to 263,400 bytes overall. before place 5 draws, before inspect 5 draws, after place 3 draws, after inspect 3 draws. Gameplay frame time remains unmeasured."
 }

@@ -1,0 +1,14 @@
+{
+  "path": "assets/cinematics/boot-visualizer-quiet.mp4",
+  "sha256": "a26f2a031c0517df5239aab01d05aed3a18bbfa3106c2f080a51bc1091cb721d",
+  "status": "visual-sampled",
+  "views": "A separate quiet bake keeps the same design and timing with restrained transitions.",
+  "changes": "Rebaked with the current compositor and a smaller encode.",
+  "remaining": "Whole-route frame pacing remains unmeasured.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/cinematics/boot-visualizer-quiet-comparison.png",
+    ".devshots/graphics-review-dec02/cinematics/boot-visualizer-quiet_compare_06.png",
+    ".devshots/graphics-review-dec02/cinematics/boot-visualizer-quiet_compare_07.png",
+    ".devshots/graphics-review-dec02/cinematics/boot-visualizer-quiet_compare_08.png"
+  ]
+}

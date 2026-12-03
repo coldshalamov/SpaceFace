@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/generated/codex/entries/wreck-lanebreaker-pale-coil.webp",
+  "sha256": "672554562416176337d3977857ee7e92b4cf9f7db42051c00f9f1b0551b6f53a",
+  "bytes": 133206,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/codex-2.jpg",
+    "src/ui/screens/codex.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current circular plate at the reader scale. The art has an intact crop and the selected entry owns its binding.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 640,
+  "height": 640
+}

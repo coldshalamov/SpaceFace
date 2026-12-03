@@ -61,7 +61,9 @@ async function sharedOrDecodedTexture(key, bytes, loader) {
       // Each waiter makes at most one fallback decode, matching the former failure isolation.
     }
   }
-  const decode = new Promise((resolve, reject) => loader.parse(bytes, resolve, reject))
+  // The transcoder detaches its input. Only copy verified shared bytes if a decode is needed.
+  const buffer = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).buffer;
+  const decode = new Promise((resolve, reject) => loader.parse(buffer, resolve, reject))
     .then((texture) => claimSharedImageTexture(key, texture));
   pending.set(key, decode);
   try { return await decode; }
@@ -258,7 +260,7 @@ function decodeEmbeddedSource(parser, sourceDef, loader, bankMeta = null) {
     ? parser.verifiedExternalKtx2Resources?.get(sourceDef.uri)
     : null;
   const sourceBytes = verifiedExternalBytes
-    ? Promise.resolve(verifiedExternalBytes.slice().buffer)
+    ? Promise.resolve(verifiedExternalBytes)
     : transferableSourceBytes(parser, sourceDef.bufferView);
   return sourceBytes
     .then(async (bytes) => {

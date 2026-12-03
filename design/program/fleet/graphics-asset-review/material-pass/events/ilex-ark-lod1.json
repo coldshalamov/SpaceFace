@@ -1,12 +1,16 @@
 {
   "packageKey": "ilex-ark-lod1",
-  "packageSha256": "db1ca4fbfb7755da795c9b46142c2560a6372c9977bacee575481cfa086f0b51",
+  "packageSha256": "f6a01ff59dcf82573320f14e6059958732a2dfa0e8f21f04518d8b3233d9c001",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Long center hull and six green pods remain legible. Packaged geometry has 24027 vertex references and 19972 indexed triangles; preview observed 37 draws.",
+  "reviewed": "In the current isolated close and chase views the long pressure spine, six pale green vault shells, dark glazed panels and warm rooftop cues remain distinct. The packaged tier retains all six panel and machinery maps.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-a/ilex_ark_lod1_inspect.png"
+    ".devshots/lod-material-review-a/ilex_ark_lod1_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/ilex_ark_lod1_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/ilex_ark_lod1_close.png"
   ],
-  "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The ordinary convoy camera transition into this tier has no direct visual sample.",
+  "performance": "The 711,500-byte package has 29 visible mesh leaves and 17,872 render triangles. The seven collision helpers are hidden. The isolated chase and close each submitted 36 draws.",
+  "december02Preview": "The pod array holds with simplified edges. The preview stays at 36 draws, so this tier's saving is geometry work.",
+  "previousVerifiedSha256": "db1ca4fbfb7755da795c9b46142c2560a6372c9977bacee575481cfa086f0b51"
 }

@@ -1,0 +1,430 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "var_station_trade_hub_mts_overlay_v01",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.var-station-trade-hub-mts-overlay-v01",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "var-station-trade-hub-mts-overlay-v01",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/var-station-trade-hub-mts-overlay-v01/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/var-station-trade-hub-mts-overlay-v01",
+    "releaseAssetId": "var_station_trade_hub_mts_overlay_v01",
+    "releaseBytes": 592964,
+    "releaseSha256": "c639bf1348b02aee5a3feb9bb9bdd710fd58a5b3803b60b7bd71a85bcc5f65f0",
+    "rootNode": "SF_TRADE_HUB_MTS_OVERLAY_ROOT",
+    "runtimeAssetId": "SF_PLACE_STATION_TRADE_HUB_MTS_OVERLAY",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/var_station_trade_hub_mts_overlay_v01.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 24,
+    "id": "var_station_trade_hub_mts_overlay_v01",
+    "kind": "part:places",
+    "ktx2Textures": 7,
+    "meshoptBufferViews": 88,
+    "release": "assets/ships/release/parts/places/var_station_trade_hub_mts_overlay_v01.glb",
+    "releaseBytes": 592964,
+    "releaseSha256": "c639bf1348b02aee5a3feb9bb9bdd710fd58a5b3803b60b7bd71a85bcc5f65f0",
+    "source": "assets/ships/parts/places/var_station_trade_hub_mts_overlay_v01.glb",
+    "sourceBytes": 1900700,
+    "sourceSha256": "b91189c7c5131cf1852fd30cee82d25a64aed47aee24a4812342b692d36918d4",
+    "textures": 7
+  },
+  "runtime": {
+    "assetId": "SF_PLACE_STATION_TRADE_HUB_MTS_OVERLAY",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/var_station_trade_hub_mts_overlay_v01.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.var-station-trade-hub-mts-overlay-v01",
+    "collisions": [
+      {
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.collision",
+        "nodeId": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod0-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod0-hook-nav-port"
+      },
+      {
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod0-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod0-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod1-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod1-hook-nav-port"
+      },
+      {
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod1-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod1-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod2-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod2-hook-nav-port"
+      },
+      {
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod2-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod2-hook-nav-starboard"
+      }
+    ],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Armor",
+        "node": "LOD0_Armor",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod0-beacon-amber-mts",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Beacon_Amber_mts",
+        "node": "LOD0_Beacon_Amber_mts",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod0-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_PORT",
+        "node": "LOD0_HOOK_NAV_PORT",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod0-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_STARBOARD",
+        "node": "LOD0_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod0-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Warm",
+        "node": "LOD0_Lights_Warm",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod0-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Livery",
+        "node": "LOD0_Livery",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod1-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Armor",
+        "node": "LOD1_Armor",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod1-beacon-amber-mts",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Beacon_Amber_mts",
+        "node": "LOD1_Beacon_Amber_mts",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod1-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_PORT",
+        "node": "LOD1_HOOK_NAV_PORT",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod1-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_STARBOARD",
+        "node": "LOD1_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Hull",
+        "node": "LOD1_Hull",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod1-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Lights_Warm",
+        "node": "LOD1_Lights_Warm",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod1-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Livery",
+        "node": "LOD1_Livery",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Mechanical",
+        "node": "LOD1_Mechanical",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod2-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Armor",
+        "node": "LOD2_Armor",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod2-beacon-amber-mts",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Beacon_Amber_mts",
+        "node": "LOD2_Beacon_Amber_mts",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod2-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_PORT",
+        "node": "LOD2_HOOK_NAV_PORT",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod2-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_STARBOARD",
+        "node": "LOD2_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Hull",
+        "node": "LOD2_Hull",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod2-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Lights_Warm",
+        "node": "LOD2_Lights_Warm",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod2-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Livery",
+        "node": "LOD2_Livery",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.mesh.lod2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Mechanical",
+        "node": "LOD2_Mechanical",
+        "parentId": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.var-station-trade-hub-mts-overlay-v01.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "SF_TRADE_HUB_MTS_OVERLAY_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.var-station-trade-hub-mts-overlay-v01.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 592964,
+    "sha256": "c639bf1348b02aee5a3feb9bb9bdd710fd58a5b3803b60b7bd71a85bcc5f65f0",
+    "uri": "assets/ships/release/parts/places/var_station_trade_hub_mts_overlay_v01.glb"
+  }
+}

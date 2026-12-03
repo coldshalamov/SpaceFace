@@ -1,12 +1,16 @@
 {
   "packageKey": "ashline-rig-quiet",
-  "packageSha256": "98a2b4c25213a577cc547fe5e75675f20b1aac904ba33c38b932d3cd53cacb64",
+  "packageSha256": "96087a11e4dabd10903014deca7ba76495dedcc387363ad315780cda3ee88b18",
   "status": "needs follow-up",
   "reviewed": "Current asset in isolated inspect view. Rig variant retains the family materials with violet lights.",
   "changes": "None; no obvious inconsistent material found in this view.",
   "evidence": [
-    ".devshots/ship-material-review-ashline/ashline_rig_quiet_inspect.png"
+    ".devshots/ship-material-review-ashline/ashline_rig_quiet_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_quiet_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_quiet_close.png"
   ],
   "remaining": "Inspect other sides, LODs and normal player-route presentation before closing the review; assess practical rendering cost.",
-  "performance": "No shipping changes yet. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Violet edge lighting remains legible on the deep purple build. A close view still shows the tow cavity and coil as separate surfaces.",
+  "previousVerifiedSha256": "98a2b4c25213a577cc547fe5e75675f20b1aac904ba33c38b932d3cd53cacb64"
 }

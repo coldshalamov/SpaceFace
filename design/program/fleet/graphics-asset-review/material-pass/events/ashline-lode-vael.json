@@ -1,12 +1,16 @@
 {
   "packageKey": "ashline-lode-vael",
-  "packageSha256": "79dd1ecba0ad81fa8417cecc4ec1361614766280bbecea25a5684e6cb81d4355",
+  "packageSha256": "116ed7cb41bbacde8e8148895f5d6f0e9d2d9effcebb6520051529f04bb49d0d",
   "status": "needs follow-up",
   "reviewed": "Current asset in isolated inspect view. Variant keeps the lode surface language with teal lighting accents.",
   "changes": "None; no obvious inconsistent material found in this view.",
   "evidence": [
-    ".devshots/ship-material-review-ashline/ashline_lode_vael_inspect.png"
+    ".devshots/ship-material-review-ashline/ashline_lode_vael_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/ashline_lode_vael_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/ashline_lode_vael_close.png"
   ],
   "remaining": "Inspect other sides, LODs and normal player-route presentation before closing the review; assess practical rendering cost.",
-  "performance": "No shipping changes yet. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 6 draws, close 6 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The green stripe and colder drive cues give the Vael hull its own faction read at both sizes.",
+  "previousVerifiedSha256": "79dd1ecba0ad81fa8417cecc4ec1361614766280bbecea25a5684e6cb81d4355"
 }

@@ -1,13 +1,17 @@
 {
   "packageKey": "wasp",
-  "packageSha256": "3afaa10877253ef4530d1548ab46e562106d160927a328b9b4593d81276da087",
+  "packageSha256": "774d9e8e901bf1073bb85ec8f4788f000f47936a5c3f7d7da068c1dcc6aedfe6",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Cyan or faction-colored illuminated strips and hull treatment read consistently in this view.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-fighters/wasp_production_v1_inspect.png",
-    ".devshots/ship-material-review-fighters/_sheet_inspect.png"
+    ".devshots/ship-material-review-fighters/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/wasp_production_v1_chase.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/wasp_production_v1_close.png"
   ],
   "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "A swept nose and twin nacelles carry the silhouette. The cyan seams read as inset strips on a gray body.",
+  "previousVerifiedSha256": "3afaa10877253ef4530d1548ab46e562106d160927a328b9b4593d81276da087"
 }

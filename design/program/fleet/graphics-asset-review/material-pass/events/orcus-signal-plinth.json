@@ -24,5 +24,5 @@
   ],
   "remaining": "Inspect in its Adventure sector, review simple geometry, and assess gameplay frame time and GPU texture residency.",
   "previousVerifiedSha256": "e16b8e831ac04b560038e0dbddd0bd5775cdb88583cb25214f269a5734c2c8b9",
-  "performance": "Packed primitive and triangle counts unchanged; one 77,598-byte compressed image is shared across the two packages. Gameplay performance and GPU memory are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Packed primitive and triangle counts unchanged; one 77,598-byte compressed image is shared across the two packages. Gameplay performance and GPU memory are unmeasured."
 }

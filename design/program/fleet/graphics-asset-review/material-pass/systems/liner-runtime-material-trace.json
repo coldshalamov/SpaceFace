@@ -3,7 +3,7 @@
   "source": "assets/ships/parts/wholeships/massline_express_liner_v1.glb",
   "sourceSha256": "01fcbbf32311f908abf508eed4c558096856deb374be1ccc0a2dc1a64255ab12",
   "status": "needs follow-up",
-  "reviewed": "Read the authoring GLB and the three packaged render GLBs. The authoring GLB embeds six images named forge_panel_albedo/normal/orm and forge_machinery_albedo/normal/orm; none has the same byte hash as the corrupt liner_keel_orm.png. The three packages list those same image names. In the main render package armor, hull and warning materials use forge_panel maps; mechanical materials use forge_machinery maps. This establishes the named embedded material bindings for these package files, not the visual quality or every possible pipeline source.",
+  "reviewed": "The corrected source audit identifies the shipped body as the Forge rebuild and the liner_keel archive as the earlier PQ-049.01 candidate. All three current packages embed byte-identical Forge panel and machinery triplets for color, normal relief, and ORM. The main package assigns the panel set to armor and hull and the machinery set to mechanical hardware, with separate canopy, signal and thruster materials. Two exact-package Helios captures confirm those bindings on the live Cinder Run Courier express actor. A prepared viewing point with clearance gave a readable, unobstructed flight frame at 55 metres. The pale pressure hull, dark banding, amber window line and blue drive keep separate shapes at that scale.",
   "packages": [
     {
       "key": "massline-express-liner-v1",
@@ -27,8 +27,14 @@
     "assets/ships/release/render-packages/massline-express-liner-v1/render.glb",
     "assets/ships/release/render-packages/massline-express-liner-v1-lod1/render.glb",
     "assets/ships/release/render-packages/massline-express-liner-v1-lod2/render.glb",
-    "design/program/fleet/graphics-asset-review/material-pass/file-events/d4345ea64ffee8c98d72ebeaa332bf44f6368406165775882af0fc2250b01f4a.json"
+    "design/program/fleet/graphics-asset-review/material-pass/file-events/d4345ea64ffee8c98d72ebeaa332bf44f6368406165775882af0fc2250b01f4a.json",
+    "assets/ships/massline_express_liner_v1/MATERIAL_AND_SHAPE_AUDIT.md",
+    ".devshots/graphics-review-dec02/liner-traffic/traffic-appearance.json",
+    ".devshots/graphics-review-dec02/liner-traffic/traffic-topside.png",
+    ".devshots/graphics-review-dec02/liner-traffic/traffic-appearance-clear.json",
+    ".devshots/graphics-review-dec02/liner-traffic/traffic-clear.png",
+    "test/massline-express-liner-runtime.test.mjs"
   ],
-  "remaining": "Check actual in-game appearance and whether alternate liner assets or rebuild paths use the damaged source image. Do not replace the damaged source without an authoritative original.",
-  "performance": "No production changes; gameplay cost unmeasured."
+  "remaining": "The archived candidate's keel PNG still fails decoding. The available 512-pixel variant differs in 95,739 of 129,024 recovered channel values and cannot recover the original. The observed in-game actor was the express courier. The civic departure or berth, underside and live distance transitions remain open.",
+  "performance": "Each of the three packages embeds the same 293,279 bytes of KTX2 maps. Moving all six maps to sidecars would change the first-load resource count from one GLB to seven files. The installed copies remain embedded. The exact live root showed 23 constructed draw groups including runtime additions. No matched frame-time result was taken."
 }

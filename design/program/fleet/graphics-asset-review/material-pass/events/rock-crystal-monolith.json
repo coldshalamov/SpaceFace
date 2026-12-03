@@ -1,25 +1,20 @@
 {
   "packageKey": "rock-crystal-monolith",
-  "packageSha256": "f2d7e847c22b31d14af77529624329f8c12d92f1f513ac93a4ac78dbeffe20a1",
+  "packageSha256": "47996628bcd3bd5f29dc27b0410812505a2f82167f00a10d80619796539a9012",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and comparison across the three size variants. Purple crag surface and crystal spikes read consistently across the family in this view. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 f2d7e847c22b.",
-  "changes": "None.",
+  "reviewed": "Dark fractured host rock and opaque polished amethyst remain visually distinct in the matched place and inspect frames.",
+  "changes": "Gave the rock and prisms distinct graded albedos at 256 pixels and one shared relief tile. All authored vertex data, transforms and collision geometry match.",
   "ruleAnswers": [
-    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
-    "R3 no 4x4 or neutral placeholder bound in a live slot",
-    "R4 tinted albedo on Material_Stone 0.06/0.05/0.08, Material_Stone_deep 0.04/0.03/0.06",
-    "R9 colour maps sRGB, normal and ORM linear",
-    "R13 emissive materials bind no albedo or normal",
-    "R14/15 4 materials, 8 draws at the inspect framing",
-    "R22 2 uncompressed buffer views",
-    "R5/R6 map sizes in use: 512x512"
+    "Material roles were checked against the matched game-renderer views.",
+    "Cost comparison used the pinned package and identical camera framing."
   ],
   "evidence": [
-    ".devshots/rock-material-review-a/place_rock_crystal_monolith_inspect.png",
-    ".devshots/rock-material-review-a/_sheet_inspect.png",
-    ".devshots/material-pass-capture/frames/rock-crystal-monolith-inspect.png"
+    ".devshots/graphics-review-dec02/crystal-comparison/rock-crystal-monolith-before-place.png",
+    ".devshots/graphics-review-dec02/crystal-comparison/rock-crystal-monolith-before-inspect.png",
+    ".devshots/graphics-review-dec02/crystal-final/rock-crystal-monolith-after-place.png",
+    ".devshots/graphics-review-dec02/crystal-final/rock-crystal-monolith-after-inspect.png"
   ],
-  "remaining": "Inspect other sides and normal player-route scale; assess attached flat surfaces where noted and practical rendering cost.",
-  "previousVerifiedSha256": "7a51df5162f2118bac949ef72689a80e08328e9b9aeb44204ea5ffe3846c3f5f",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Check this material on the ordinary player route at nominal ore-body distance.",
+  "previousVerifiedSha256": "f2d7e847c22b31d14af77529624329f8c12d92f1f513ac93a4ac78dbeffe20a1",
+  "performance": "685,656 to 510,368 bytes overall. before place 5 draws, before inspect 5 draws, after place 4 draws, after inspect 4 draws. Gameplay frame time remains unmeasured."
 }

@@ -733,13 +733,13 @@
     {
       "id": "welding_drone",
       "status": "design_candidate",
-      "triangles": 352,
+      "triangles": 332,
       "sizeM": [
         2.062,
         1.086,
         0.83
       ],
-      "parts": 11,
+      "parts": 12,
       "sockets": [
         "SOCKET_Torch"
       ],
@@ -756,8 +756,8 @@
           0.415
         ]
       },
-      "bytes": 1407400,
-      "sha256": "edf3bc30925899578f7a606c7ae7c6fe50a4bbd7c02d15a9fbec6035598b6b07",
+      "bytes": 1406860,
+      "sha256": "dde8cb77dbf24669d4ebd8b28b3376032f23c2cf2d81f462f23507c03da20c24",
       "family": "service",
       "role": "1.9 m free-flying welder: twin manipulators, torch, quad thrusters",
       "states": "active=torch lens lit (VFX arc at SOCKET_Torch); stowed=racked on parts_rack",

@@ -71,6 +71,11 @@
 //      the solver IS turning over reads as a body rolling, never a static mannequin.
 
 import { resolveRcsFirings, resolveActuatorScale } from './rcsJets.js';
+import {
+  hullBankAuthorityFor,
+  integrateHullBank,
+  targetHullBankRad,
+} from './thruster/hullBanking.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import { clampSlideAgainstHulls, deathSlideOffset, DEATH_SLIDE_S } from './deathSlide.js';
@@ -122,6 +127,7 @@ function craftCosmeticSettled(rec, entity, options, speed, isBoosting) {
   if ((rec.yieldAmt || 0) > SETTLED_SPRING_EPS || Math.abs(rec.yieldVel || 0) > SETTLED_SPRING_EPS) return false;
   if ((rec.lineLean || 0) > SETTLED_SPRING_EPS || (rec.lineStrain || 0) > SETTLED_SPRING_EPS) return false;
   if (Math.abs(rec.accelSurge || 0) > SETTLED_SPRING_EPS) return false;
+  if (Math.abs(rec.turnBank || 0) > SETTLED_SPRING_EPS) return false;
   if (Math.abs(rec.gimbalYaw || 0) > SETTLED_SPRING_EPS || Math.abs(rec.gimbalPitch || 0) > SETTLED_SPRING_EPS) return false;
   if (options && options.tetherActive
       && (entity.id === options.playerId || entity.id === options.tetherTargetId)) {
@@ -849,6 +855,7 @@ export function createShipMicroMotionTracker() {
         accelVel: 0,
         bankOvershoot: 0,
         prevBank: 0,
+        turnBank: 0,
 
         // Idle breathing phase
         idlePhase: (Number(entityId) * 1.6180339887) % (Math.PI * 2),
@@ -2120,8 +2127,12 @@ export function createShipMicroMotionTracker() {
     const vz = entity.vel && Number.isFinite(entity.vel.z) ? entity.vel.z : 0;
     const fwdV = vx * cf + vz * sf;
     const latV = vx * -sf + vz * cf;
-    const yawRate = Number.isFinite(entity.angVel) ? entity.angVel
-      : (rec.prevRot == null ? 0 : wrapAngle(rot - rec.prevRot) / dt);
+    const observedYawRate = rec.prevRot == null ? 0 : wrapAngle(rot - rec.prevRot) / dt;
+    // In twin-stick / mouse-aim / worker-interpolated poses, entity.angVel can sit at finite 0
+    // while entity.rot rotates smoothly; fall back to observed rot delta whenever angVel is ~0.
+    const yawRate = (Number.isFinite(entity.angVel) && Math.abs(entity.angVel) > 1e-3)
+      ? entity.angVel
+      : observedYawRate;
 
     // Signed flight-computer demand when published; otherwise synthesize pseudo-demand from
     // observed motion deltas so drones and assist trims still justify their attitude puffs.
@@ -2177,6 +2188,20 @@ export function createShipMicroMotionTracker() {
     const bankNow = Number.isFinite(entity.bank) ? entity.bank : 0;
     const pitchRate = rec.prevRot == null ? 0 : (bankNow - rec.prevBank) / dt;
     const rcsPitchKick = clamp(pitchRate * 0.03, -0.02, 0.02);
+    // CX-086 presentation-only hull banking: roll hulls into turns up to 25° for both player
+    // and enemy ships without mutating sim entity.bank.
+    const tumbleState = entity.presentation && entity.presentation.tumble;
+    const isTumblingPose = !!(tumbleState && (tumbleState.mode === 'tumbling' || tumbleState.mode === 'drifting' || tumbleState.recovering));
+    const turnBankTarget = isTumblingPose
+      ? 0
+      : targetHullBankRad({
+        yawRate,
+        yawCommand: yawN,
+        lateralCommand: latN,
+        bankAuthority: hullBankAuthorityFor(entity),
+        reducedMotion,
+      });
+    rec.turnBank = integrateHullBank(rec.turnBank, turnBankTarget, dt);
     rec.prevBank = bankNow;
     rec.prevRot = rot;
     rec.prevFwdV = fwdV;
@@ -2451,6 +2476,11 @@ export function createShipMicroMotionTracker() {
 
     // Additive secondary angular micro-motion. The sub-tumble pose carries its own motion-reduce
     // scale (state stays readable), so it is added after the shared channel scale.
+    // CX-086: presentation-only turn banking replaces sim bank on normal flight (bounded <= 25°),
+    // leaving tumble/recovery roll untouched.
+    if (!isTumblingPose && Math.abs(bankNow) < Math.PI * 0.5) {
+      hull.rotation.x += (rec.turnBank - bankNow);
+    }
     hull.rotation.x += (rec.flinchRoll + idleBreathRoll + rcsRoll + swingBank + rebootRock
       + critList + critCough + rec.haulPose.bank) * (reducedMotion ? 0.3 : 1.0);
     hull.rotation.z += (rec.recoilPitch + rec.flinchPitch + rec.accelSurge + idleBreathPitch + rcsPitchKick) * (reducedMotion ? 0.3 : 1.0);

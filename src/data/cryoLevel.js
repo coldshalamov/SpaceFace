@@ -226,7 +226,9 @@ export function CRYO_SPACE_LEVEL({ at = { x: 0, z: 0 } } = {}) {
       thermal: true,
     },
     planet: {
-      x: -2450, z: 180, radius: 1150, centerY: -720, planetType: 'ice',
+      // The stock chase camera can cross the western approach during the Regent fight.
+      // Keep the ice limb 60 WU below that flight lane.
+      x: -2450, z: 180, radius: 1150, centerY: -1210, planetType: 'ice',
     },
     vortex: null,
     plume: CRYO_PLUME,

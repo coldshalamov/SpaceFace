@@ -18,9 +18,12 @@
     ".devshots/everyday-wear-final/place_parts_rack_inspect.png",
     ".devshots/parts-rack-full-surface-review/__codex_parts_rack_full_surface_inspect.png",
     "test/parts-rack-surface.test.mjs",
-    ".devshots/material-pass-capture/frames/parts-rack-inspect.png"
+    ".devshots/material-pass-capture/frames/parts-rack-inspect.png",
+    ".devshots/graphics-review-dec02/assets/place_parts_rack_chase.png",
+    ".devshots/graphics-review-dec02/assets/place_parts_rack_close.png"
   ],
   "remaining": "Inspect final package on the ordinary player route and measure gameplay frame time.",
   "previousVerifiedSha256": "2931a38e0652709842774f585f260c5b9222760537ec3e9b81be2e5172fab8af",
-  "performance": "Shared 54 KB compressed texture across both assets; unchanged primitive counts. Gameplay impact is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 9 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Subtle paint abrasion suits the salvage plate faces. Rails and the dangling plate still read as steel. Compare an unpainted rail finish if the shared paint wear becomes conspicuous at berth zoom."
 }

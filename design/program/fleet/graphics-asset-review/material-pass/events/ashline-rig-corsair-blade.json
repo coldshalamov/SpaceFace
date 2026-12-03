@@ -1,12 +1,16 @@
 {
   "packageKey": "ashline-rig-corsair-blade",
-  "packageSha256": "9f016ea6a4921a1fcf5904448f4cd46f915a5d97ce618434a7502578777ec1ef",
+  "packageSha256": "ffd98ecd8ee5a0d1123387bb247448b417b46b6f4946a90dba155f5a74b8eb44",
   "status": "needs follow-up",
   "reviewed": "Current asset in isolated inspect view. Blade-like variant retains the rig family material language.",
   "changes": "None; no obvious inconsistent material found in this view.",
   "evidence": [
-    ".devshots/ship-material-review-ashline/ashline_rig_corsair_blade_inspect.png"
+    ".devshots/ship-material-review-ashline/ashline_rig_corsair_blade_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_corsair_blade_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_corsair_blade_close.png"
   ],
   "remaining": "Inspect other sides, LODs and normal player-route presentation before closing the review; assess practical rendering cost.",
-  "performance": "No shipping changes yet. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The narrow fighter nose and chevron wings differ clearly from the tow rig. The lights trace the wing edges.",
+  "previousVerifiedSha256": "9f016ea6a4921a1fcf5904448f4cd46f915a5d97ce618434a7502578777ec1ef"
 }

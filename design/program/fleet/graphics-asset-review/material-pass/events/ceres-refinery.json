@@ -2,12 +2,15 @@
   "packageKey": "ceres-refinery",
   "packageSha256": "1be8e67203775c4dbe26e584c8565789fcf5c60b503c06da0010c6be961f64e2",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view. Industrial towers and lights read distinctly at this view.",
+  "reviewed": "The isolated view reads as an industrial refinery with a compact platform and tall processing stacks. The retained Ceres Continue flight frames show the Drift-clad refinery at 131 m from overhead and stern. The larger stern view retains ochre panel seams, cyan projecting berths and a clearly readable tower crown. The frame receipt records the authored refinery and Drift kit resident on the station.",
   "changes": "None.",
   "evidence": [
     ".devshots/station-base-material-review/place_station_refinery_inspect.png",
-    ".devshots/station-base-material-review/_sheet_inspect.png"
+    ".devshots/station-base-material-review/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/adventure-crew/kit-stock-stern/towline-kit-berth.png",
+    ".devshots/graphics-review-dec02/adventure-crew/kit-stock-stern/towline-kit-stern.png",
+    ".devshots/graphics-review-dec02/adventure-crew/kit-stock-stern/report.json"
   ],
-  "remaining": "Inspect additional sides, ordinary player-route appearance and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The Continue evidence starts at a prepared pose and records loaded asset identities. The current package hash was checked on disk. An ordinary exterior approach with the current served package remains open.",
+  "performance": "1953008 bytes and six images in the base GLB. Base render primitives by LOD are 22/22/21 and triangles are 60420/24164/9054. The Drift kit adds seven primitives per level. Lower LOD geometry cuts triangles substantially and removes one base primitive at LOD2."
 }

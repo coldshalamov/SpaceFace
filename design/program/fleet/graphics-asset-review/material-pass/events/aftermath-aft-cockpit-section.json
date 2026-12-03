@@ -11,5 +11,5 @@
     ".devshots/aft-cockpit-damage-isolated/package-visual/aftermath-aft-cockpit-section-candidate-inspect.png"
   ],
   "remaining": "Inspect the underside from other angles and on the ordinary player route before selecting a treatment.",
-  "performance": "No shipping change. Both isolated views used nine draws; the rejected candidate would add a 256px compressed image and grow the release GLB from 211860 to 239232 bytes. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping change. Both isolated views used nine draws; the rejected candidate would add a 256px compressed image and grow the release GLB from 211860 to 239232 bytes."
 }

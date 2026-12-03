@@ -3616,6 +3616,10 @@ export const world = {
     // Keep fresh ladder bedrock out of the same authored lanes as arranged scatter.
     blockers.push(...vxFreeDriveReservationsFor(sector.id,
       (localPos) => this._toGlobal(localPos, sector.id)));
+    const ruckusYard = sector.pois?.find(poi => poi.runtimeOwner === 'ruckus');
+    if (ruckusYard?.pos && ruckusYard.dressingExclusionRadius > 0) {
+      blockers.push({ pos: this._toGlobal(ruckusYard.pos, sector.id), radius: ruckusYard.dressingExclusionRadius });
+    }
     const center = this._toGlobal(centerLocal || { x: 0, z: 0 }, sector.id);
     for (let tier = 0; tier <= 4; tier++) {
       for (let k = counts[tier]; k < ROCK_LADDER_MIN_PER_TIER; k++) {

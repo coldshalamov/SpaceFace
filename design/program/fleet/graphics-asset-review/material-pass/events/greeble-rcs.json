@@ -21,5 +21,5 @@
   ],
   "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
   "previousVerifiedSha256": "e8a5becd0dfa75c11716f76f84773b2f57ccece33e67b8a273fca5e7517bae50",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection."
 }

@@ -20,5 +20,5 @@
   ],
   "remaining": "Inspect other views and player context, improve visible inconsistencies as appropriate, and assess practical cost.",
   "previousVerifiedSha256": "d67a471e9a5e4e8bd9e776200614199807bd0aac668444115ae720d747ce570f",
-  "performance": "No shipping changes yet. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes yet."
 }

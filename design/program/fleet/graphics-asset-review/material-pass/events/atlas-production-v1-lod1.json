@@ -1,13 +1,17 @@
 {
   "packageKey": "atlas-production-v1-lod1",
-  "packageSha256": "011fe9d99f6f3a51a0a5042a723348d45a2a8f652ea13dd67c026ea6f1e168fd",
+  "packageSha256": "8e3152eddc796859133a164a56f2c7e7e1ab8608d40b95b01c146b31bd829e24",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Cargo-box geometry changes significantly compared with the full model.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-core/atlas_production_v1_lod1_inspect.png",
-    ".devshots/ship-material-review-core/_sheet_inspect.png"
+    ".devshots/ship-material-review-core/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/atlas_production_v1_lod1_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/atlas_production_v1_lod1_close.png"
   ],
   "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 14 draws, close 14 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The cargo tiers and rust-red spine keep the identity. The preview stays at 14 draws.",
+  "previousVerifiedSha256": "011fe9d99f6f3a51a0a5042a723348d45a2a8f652ea13dd67c026ea6f1e168fd"
 }

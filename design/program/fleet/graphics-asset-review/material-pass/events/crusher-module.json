@@ -20,9 +20,12 @@
     ".devshots/civic-candidate-crusher_module/__codex_crusher_module_inspect.png",
     "test/industrial-surfaces.test.mjs",
     ".devshots/industrial-civic-packaged-final/place_crusher_module_inspect.png",
-    ".devshots/material-pass-capture/frames/crusher-module-inspect.png"
+    ".devshots/material-pass-capture/frames/crusher-module-inspect.png",
+    ".devshots/graphics-review-dec02/assets/place_crusher_module_chase.png",
+    ".devshots/graphics-review-dec02/assets/place_crusher_module_close.png"
   ],
   "remaining": "Inspect ordinary player-route appearance and assess frame-time and GPU-memory impact.",
   "previousVerifiedSha256": "f4a96e11e2edd41e67ab878ba9726661af66944c822b948da4e8d62e1e555680",
-  "performance": "Packed primitive count remains 9; the panel image is shared with existing packages. Gameplay performance and GPU residency are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 7 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Painted safety rim and angular raw stone read as separate substances. The stone slot uses dedicated stone maps. The funnel silhouette reads square from the chase pose."
 }

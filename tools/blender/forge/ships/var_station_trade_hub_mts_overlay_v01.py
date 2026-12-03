@@ -5,8 +5,8 @@ Idea: "a corporate halo over the market". Meridian dresses the wheel it owns: a 
 elevated ring deck (the halo) carried above the rooftops on crown pylons and struts, six
 stepped corporate crowns on the roofline — four on the diagonals with cantilevered outer
 canopies, a gold gate arch across the harbour mouth standing on the breakwater heads, a keep
-over the freight terminal — and four lit ad pylons at the courtyard rim. Lit panels carry NO
-text (patternless glow faces).
+over the freight terminal — and four lit ad pylons at the courtyard rim. The gate board and
+pylon faces carry the Meridian Freight mark. Crown and terminal lights remain solid amber.
 Three values: pale Meridian gold coat, deep bronze secondary, gunmetal structure. Identity
 colour: Meridian gold #F2B233, authored dark in bands and carried by the lit ad faces. Lights:
 gold ad panels, warm halo markers, clearance lamps on the gate.
@@ -42,7 +42,7 @@ COLORS = {
     'stripe': '#41351c',           # Meridian identity, authored down to a dark bronze band
     'hazard': '#4a4022',
     'dark': '#15181c',
-    'glow_amber.mts': '#6b5224',   # lit ad-panel gold, muted to a mid-value block (no text, ever)
+    'glow_amber.mts': '#6b5224',   # Muted gold multiplied by the sign image.
     'glow_warm': '#ffd9a0',
     'glow_red': '#ff3a2a',
     'glow_green': '#3dff7a',
@@ -120,7 +120,7 @@ def build_mouth_crown(s):
     F.box(s, 'GateLintel', K.polar(50.5, 0.0, 39.0), (5.4, 34.0, 2.8), material='paint2',
           bevel=0.15)
     F.band(s, 'GateLintel', K.polar(50.5, 0.0, 39.0), (1, 0, 0), 1.2, 'stripe')
-    # the big lit board facing the approach (+X): the syndicate's nameless golden billboard
+    # the big lit board facing the approach (+X): the Meridian Freight header
     F.box(s, 'GateBoard', K.polar(53.4, 0.0, 39.0), (0.8, 26.0, 2.0), material='glow_amber.mts',
           bevel=0.05)
     # a cantilevered canopy forward of the lintel over the dock approach
@@ -146,7 +146,7 @@ def build_terminal_crown(s):
 
 
 def build_ad_pylon(s, k, a):
-    """Lit billboard pylon on the courtyard rim — a gold glow face, no text, no bitmap."""
+    """Lit billboard pylon on the courtyard rim — two Meridian Freight sign faces."""
     base = K.polar(40.0, a)
     ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
     tx, ty = -sa, ca  # tangential unit direction at this azimuth
@@ -218,5 +218,11 @@ def build():
 
 if __name__ == '__main__':
     import forge_export as E
+    from meridian_freight_signs import finish_lod_signs, load_sign_material
+
     ship = build().finish()
-    E.export_ship(ship, E.fleet_spec(SHIP_ID), preview='--live' not in sys.argv)
+    atlas = os.path.join(os.path.dirname(__file__), '..', 'textures', 'meridian-freight-emissive.png')
+    load_sign_material(ship, atlas)
+    spec = E.fleet_spec(SHIP_ID).copy()
+    spec['finish_lod_meshes'] = finish_lod_signs
+    E.export_ship(ship, spec, preview='--live' not in sys.argv)

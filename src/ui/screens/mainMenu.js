@@ -147,14 +147,55 @@ function setScreenButtonReady(button, ctx, id, label) {
   const ready = screenReady(ctx, id);
   setDisabled(button, !ready, ready ? '' : label + ' is still loading');
 }
+let pendingScreenWait = null;
+function cancelPendingScreenWait(ctx) {
+  if (!pendingScreenWait) return;
+  const active = pendingScreenWait;
+  pendingScreenWait = null;
+  if (active.timer !== null) clearInterval(active.timer);
+  if (active.overlayShown && ctx && ctx.bus && typeof ctx.bus.emit === 'function') {
+    ctx.bus.emit('ui:screenLoadingDone', {});
+  }
+}
 function pushWhenReady(ctx, id, label) {
-  if (!screenReady(ctx, id)) {
-    if (ctx && ctx.bus && ctx.bus.emit) {
-      ctx.bus.emit('toast', { text: label + ' is still loading — try again in a moment', kind: 'info', ttl: 2200 });
-    }
+  cancelPendingScreenWait(ctx);
+  if (screenReady(ctx, id)) {
+    nav(ctx, 'pushScreen', id);
     return;
   }
-  nav(ctx, 'pushScreen', id);
+  // Never drop the player into a dead menu or blank HUD while a deferred screen registers:
+  // raise the real loading screen (with its in-memory loading video) and open the screen the
+  // moment registration lands.
+  const bus = ctx && ctx.bus && typeof ctx.bus.emit === 'function' ? ctx.bus : null;
+  if (bus) {
+    bus.emit('game:loadingProgress', {
+      id: 'opening-screen',
+      progress: 0.35,
+      label: 'Opening ' + label,
+      detail: 'Loading ' + label,
+      destination: label,
+      reset: true,
+    });
+  }
+  const startedAt = Date.now();
+  const wait = { timer: null, overlayShown: !!bus };
+  pendingScreenWait = wait;
+  const finish = (openNow) => {
+    if (pendingScreenWait !== wait) return;
+    pendingScreenWait = null;
+    if (wait.timer !== null) clearInterval(wait.timer);
+    if (openNow) nav(ctx, 'pushScreen', id);
+    if (bus) bus.emit('ui:screenLoadingDone', {});
+    if (!openNow && refs && refs.status) {
+      refs.status.textContent = label + ' is still loading — try again in a moment.';
+    }
+  };
+  wait.timer = setInterval(() => {
+    if (pendingScreenWait !== wait) return;
+    if (ctx && ctx.state && ctx.state.mode !== 'menu') { finish(false); return; }
+    if (screenReady(ctx, id)) { finish(true); return; }
+    if (Date.now() - startedAt >= 10000) finish(false);
+  }, 50);
 }
 function nav(ctx, method, arg) {
   const mgr = getManager(ctx);
@@ -357,7 +398,7 @@ export function titlePrimaryAction(hasSave) {
  * probe and screen reader that looks for those words still finds them.
  */
 export const TITLE_DOORS = Object.freeze({
-  swarm: Object.freeze({ kicker: 'Arcade runs', name: 'Swarm', line: 'Thirty rounds in Madame Kiln’s Foundry', go: 'Set up run' }),
+  swarm: Object.freeze({ kicker: 'Arcade runs', name: 'Swarm', line: 'Thirty rounds in Madame Kiln\u2019s Foundry', go: 'Set up run' }),
   adventure: Object.freeze({ kicker: 'Open world', name: 'Adventure', line: 'Start as hired labour in the Helios harbour', go: 'New game', goSaved: 'Continue' }),
 });
 
@@ -1044,6 +1085,7 @@ export const mainMenuScreen = {
     this._maybeOfferFirstLight(ctx);
   },
   onHide() {
+    cancelPendingScreenWait(this._ctx);
     this._shown = false;
     this._showToken = (this._showToken || 0) + 1;
     // Only a dialog this screen opened is ours to dismiss. The pending flag doubles as "the promise
@@ -1146,6 +1188,7 @@ export const mainMenuScreen = {
   },
 
   dispose() {
+    cancelPendingScreenWait(this._ctx);
     this._shown = false;
     this._showToken = (this._showToken || 0) + 1;
     this._firstLightPending = null;

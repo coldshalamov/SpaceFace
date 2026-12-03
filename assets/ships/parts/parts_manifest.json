@@ -116,8 +116,8 @@
       "category": "cockpits",
       "priority": "P0",
       "file": "cockpits/cockpit_recessed.glb",
-      "tris": 1884,
-      "bytes": 2223428,
+      "tris": 1776,
+      "bytes": 2254352,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -151,7 +151,7 @@
         "min": [
           -0.8999999761581421,
           -0.1560124196112156,
-          -2.2200000286102295
+          -1.75
         ],
         "max": [
           4.8098578453063965,
@@ -161,7 +161,7 @@
         "dimensionsM": [
           5.709857821464539,
           1.3360123671591282,
-          3.9700000286102295
+          3.5
         ]
       }
     },
@@ -225,7 +225,7 @@
       "priority": "P0",
       "file": "engines/engine_industrial.glb",
       "tris": 10128,
-      "bytes": 1093208,
+      "bytes": 1091220,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -397,7 +397,7 @@
       "priority": "P1",
       "file": "engines/engine_plasma_ring.glb",
       "tris": 3300,
-      "bytes": 3364088,
+      "bytes": 3363972,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -452,8 +452,8 @@
       "category": "engines",
       "priority": "P0",
       "file": "engines/engine_resonator.glb",
-      "tris": 3904,
-      "bytes": 3671100,
+      "tris": 3796,
+      "bytes": 3670724,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -509,7 +509,7 @@
       "priority": "P1",
       "file": "engines/engine_vector.glb",
       "tris": 5628,
-      "bytes": 1027736,
+      "bytes": 1027112,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -835,7 +835,7 @@
       "priority": "P1",
       "file": "fins/fin_wedge.glb",
       "tris": 606,
-      "bytes": 2968432,
+      "bytes": 2977900,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -1259,7 +1259,7 @@
       "priority": "P0",
       "file": "hulls/hull_capital.glb",
       "tris": 4882,
-      "bytes": 3017008,
+      "bytes": 3047884,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1319,7 +1319,7 @@
       "priority": "P0",
       "file": "hulls/hull_corvette.glb",
       "tris": 4596,
-      "bytes": 3258840,
+      "bytes": 3289720,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1379,7 +1379,7 @@
       "priority": "P0",
       "file": "hulls/hull_fighter.glb",
       "tris": 4690,
-      "bytes": 2809780,
+      "bytes": 3210028,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1413,7 +1413,7 @@
           5.884524822235107
         ]
       },
-      "note": "PRO revamp 2026-07-06 — Full Finish: 8 DET + trim sheet + combat wear mask (image-gen), SF_EdgeWear/SF_CavityDirt, AO bake, roughness variation, clearcoat, 3-role EEVEE lit PBR. Core lawful patrol bounty hunter cyan-steel. 31 MCP renders. tris=3308. Texture-role correction 2026-07-27 — authored trim retained as base color; a declared neutral OpenGL normal is used where no authored surface-height bake exists; packed ORM uses the Blender AO bake on untransformed UV0 when valid plus explicit material roughness/metalness classes; all roles are bound.",
+      "note": "PRO revamp 2026-07-06 — Full Finish: 8 DET + trim sheet + combat wear mask (image-gen), SF_EdgeWear/SF_CavityDirt, AO bake, roughness variation, clearcoat, 3-role EEVEE lit PBR. Core lawful patrol bounty hunter cyan-steel. 31 MCP renders. tris=3308. Texture-role correction 2026-07-27 — authored trim retained as base color; shared Forge panel relief supplies the normal map; packed ORM uses the Blender AO bake on untransformed UV0 when valid plus explicit material roughness/metalness classes; all roles are bound. December ambient occlusion repair fills the unwritten right-half bake texels in the three packed ORM maps.",
       "factionAccentVariants": {
         "core": {
           "accent": "#39d0ff",
@@ -1439,7 +1439,7 @@
       "priority": "P0",
       "file": "hulls/hull_freighter.glb",
       "tris": 4621,
-      "bytes": 3212016,
+      "bytes": 3242892,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1499,7 +1499,7 @@
       "priority": "P0",
       "file": "hulls/hull_frigate.glb",
       "tris": 4685,
-      "bytes": 3227088,
+      "bytes": 3257968,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1559,7 +1559,7 @@
       "priority": "P0",
       "file": "hulls/hull_gunship.glb",
       "tris": 4671,
-      "bytes": 3731436,
+      "bytes": 3762316,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1619,7 +1619,7 @@
       "priority": "P0",
       "file": "hulls/hull_interceptor.glb",
       "tris": 4539,
-      "bytes": 3261580,
+      "bytes": 3292456,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1679,7 +1679,7 @@
       "priority": "P0",
       "file": "hulls/hull_miner.glb",
       "tris": 10863,
-      "bytes": 3945620,
+      "bytes": 4407284,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1713,7 +1713,7 @@
           5.494078636169434
         ]
       },
-      "note": "PRO revamp 2026-07-06 — Full Finish: 8 DET + ore trim sheet + dust wear mask (image-gen), SF_EdgeWear/SF_CavityDirt, AO bake, roughness variation, clearcoat, 3-role EEVEE lit PBR. Belt ore hauler dust-caked rust-amber. 30 MCP renders. tris=21048. Texture-role correction 2026-07-27 — authored trim retained as base color; a declared neutral OpenGL normal is used where no authored surface-height bake exists; packed ORM uses the Blender AO bake on untransformed UV0 when valid plus explicit material roughness/metalness classes; all roles are bound.",
+      "note": "PRO revamp 2026-07-06 — Full Finish: 8 DET + ore trim sheet + dust wear mask (image-gen), SF_EdgeWear/SF_CavityDirt, AO bake, roughness variation, clearcoat, 3-role EEVEE lit PBR. Belt ore hauler dust-caked rust-amber. 30 MCP renders. tris=21048. Texture-role correction 2026-07-27 — authored trim retained as base color; shared Forge panel relief supplies the normal map; packed ORM uses the Blender AO bake on untransformed UV0 when valid plus explicit material roughness/metalness classes; all roles are bound. December ambient occlusion repair fills the unwritten right-half bake texels in the three packed ORM maps.",
       "factionAccentVariants": {
         "core": {
           "accent": "#39d0ff",
@@ -1739,7 +1739,7 @@
       "priority": "P0",
       "file": "hulls/hull_multirole.glb",
       "tris": 3534,
-      "bytes": 3141116,
+      "bytes": 3171992,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -1799,7 +1799,7 @@
       "priority": "P0",
       "file": "hulls/hull_starter.glb",
       "tris": 14550,
-      "bytes": 3675496,
+      "bytes": 3706376,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull"
@@ -3951,7 +3951,7 @@
       "priority": "P1",
       "file": "places/place_rock_cooked_rock_boulder.glb",
       "note": "Row 495 rock family (cooked_rock/boulder): black body with green fissures.",
-      "bytes": 1322468,
+      "bytes": 1322296,
       "tris": 7864,
       "mount": "origin",
       "bounds": {
@@ -3994,7 +3994,7 @@
       "priority": "P1",
       "file": "places/place_rock_cooked_rock_monolith.glb",
       "note": "Row 495 rock family (cooked_rock/monolith): black body with green fissures.",
-      "bytes": 1594212,
+      "bytes": 1594040,
       "tris": 10504,
       "mount": "origin",
       "bounds": {
@@ -4037,7 +4037,7 @@
       "priority": "P1",
       "file": "places/place_rock_cooked_rock_pebble.glb",
       "note": "Row 495 rock family (cooked_rock/pebble): black body with green fissures.",
-      "bytes": 861808,
+      "bytes": 861680,
       "tris": 3532,
       "mount": "origin",
       "bounds": {
@@ -4080,7 +4080,7 @@
       "priority": "P1",
       "file": "places/place_rock_crystal_boulder.glb",
       "note": "Row 495 rock family (crystal/boulder): violet stone with glass spike cluster.",
-      "bytes": 1326040,
+      "bytes": 1331168,
       "tris": 7760,
       "mount": "origin",
       "bounds": {
@@ -4114,9 +4114,7 @@
         "SOCKET_Utility_Dorsal",
         "SOCKET_Weapon_Front"
       ],
-      "tintable": {
-        "canopy": "Material_Canopy"
-      },
+      "tintable": {},
       "hooks": []
     },
     {
@@ -4125,7 +4123,7 @@
       "priority": "P1",
       "file": "places/place_rock_crystal_monolith.glb",
       "note": "Row 495 rock family (crystal/monolith): violet stone with glass spike cluster.",
-      "bytes": 1598672,
+      "bytes": 1603804,
       "tris": 10472,
       "mount": "origin",
       "bounds": {
@@ -4159,9 +4157,7 @@
         "SOCKET_Utility_Dorsal",
         "SOCKET_Weapon_Front"
       ],
-      "tintable": {
-        "canopy": "Material_Canopy"
-      },
+      "tintable": {},
       "hooks": []
     },
     {
@@ -4170,7 +4166,7 @@
       "priority": "P1",
       "file": "places/place_rock_crystal_pebble.glb",
       "note": "Row 495 rock family (crystal/pebble): violet stone with glass spike cluster.",
-      "bytes": 856948,
+      "bytes": 862188,
       "tris": 3327,
       "mount": "origin",
       "bounds": {
@@ -4204,9 +4200,7 @@
         "SOCKET_Utility_Dorsal",
         "SOCKET_Weapon_Front"
       ],
-      "tintable": {
-        "canopy": "Material_Canopy"
-      },
+      "tintable": {},
       "hooks": []
     },
     {
@@ -4215,8 +4209,8 @@
       "priority": "P1",
       "file": "places/place_rock_ice_boulder.glb",
       "note": "Row 495 rock family (ice/boulder): cold grey rock with rime caps and glass ice veins.",
-      "bytes": 1506340,
-      "tris": 9310,
+      "bytes": 1262456,
+      "tris": 8542,
       "mount": "origin",
       "bounds": {
         "min": [
@@ -4249,9 +4243,7 @@
         "SOCKET_Utility_Dorsal",
         "SOCKET_Weapon_Front"
       ],
-      "tintable": {
-        "canopy": "Material_Canopy"
-      },
+      "tintable": {},
       "hooks": []
     },
     {
@@ -4260,8 +4252,8 @@
       "priority": "P1",
       "file": "places/place_rock_ice_monolith.glb",
       "note": "Row 495 rock family (ice/monolith): cold grey rock with rime caps and glass ice veins.",
-      "bytes": 1762744,
-      "tris": 11928,
+      "bytes": 1518860,
+      "tris": 11158,
       "mount": "origin",
       "bounds": {
         "min": [
@@ -4294,9 +4286,7 @@
         "SOCKET_Utility_Dorsal",
         "SOCKET_Weapon_Front"
       ],
-      "tintable": {
-        "canopy": "Material_Canopy"
-      },
+      "tintable": {},
       "hooks": []
     },
     {
@@ -4305,8 +4295,8 @@
       "priority": "P1",
       "file": "places/place_rock_ice_pebble.glb",
       "note": "Row 495 rock family (ice/pebble): cold grey rock with rime caps and glass ice veins.",
-      "bytes": 1033304,
-      "tris": 4866,
+      "bytes": 789536,
+      "tris": 4098,
       "mount": "origin",
       "bounds": {
         "min": [
@@ -4339,9 +4329,7 @@
         "SOCKET_Utility_Dorsal",
         "SOCKET_Weapon_Front"
       ],
-      "tintable": {
-        "canopy": "Material_Canopy"
-      },
+      "tintable": {},
       "hooks": []
     },
     {
@@ -5608,7 +5596,7 @@
       "priority": "P1",
       "file": "places/var_station_trade_hub_mts_overlay_v01.glb",
       "tris": 24532,
-      "bytes": 1940328,
+      "bytes": 1900700,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5636,7 +5624,7 @@
           145
         ]
       },
-      "note": "Forge rebuild of the Meridian claim on the Helios hub: elevated halo ring on crowns and pylons, gold bands, lit text-free ad faces, gate arch over the harbour mouth."
+      "note": "Meridian market overlay with a raised halo, freight signage on the gate and four pylons, and amber lighting."
     },
     {
       "id": "var_station_trade_hub_scn_overlay_v01",
@@ -6570,7 +6558,7 @@
       "tris": 13058,
       "triangleMetric": "lod0",
       "budgetClass": "landmark",
-      "bytes": 3827164,
+      "bytes": 3677272,
       "textureSize": 1024,
       "tintable": {},
       "note": "PQ-131.09 authored cargo port. Selected runtime carries LOD0/work and LOD1/site only; LOD2 source-only. Hooks: cradle, crate_0..4 (five-stage stack), pod_root+pod_thruster (berthed courier).",
@@ -8046,9 +8034,7 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -8101,9 +8087,7 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "thruster": "Material_Thruster"
       },
       "hooks": [
@@ -8160,9 +8144,7 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -8216,9 +8198,7 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -8275,13 +8255,11 @@
       "status": "integration_candidate",
       "wiringStatus": "live_player_atlas",
       "tris": 39968,
-      "bytes": 2400936,
+      "bytes": 2837264,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -8340,9 +8318,7 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "thruster": "Material_Thruster"
       },
       "hooks": [
@@ -8502,13 +8478,11 @@
       "priority": "P1",
       "file": "wholeships/helios_cradle.glb",
       "tris": 68886,
-      "bytes": 3971392,
+      "bytes": 4725572,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -8559,9 +8533,7 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -8835,9 +8807,7 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -9560,11 +9530,10 @@
       "status": "integration_candidate",
       "wiringStatus": "live_player_ranger",
       "tris": 33120,
-      "bytes": 2101692,
+      "bytes": 2495132,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
@@ -9612,13 +9581,11 @@
       "priority": "P2",
       "file": "wholeships/repair_tender.glb",
       "tris": 52822,
-      "bytes": 3106684,
+      "bytes": 3687796,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -9717,11 +9684,10 @@
       "priority": "P2",
       "file": "wholeships/salvage_cutter.glb",
       "tris": 37306,
-      "bytes": 2263044,
+      "bytes": 2608056,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
@@ -9822,13 +9788,11 @@
       "priority": "P2",
       "file": "wholeships/survey_pin.glb",
       "tris": 49866,
-      "bytes": 2900432,
+      "bytes": 3448852,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -9940,9 +9904,7 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -10069,7 +10031,6 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
@@ -10122,7 +10083,6 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
@@ -10177,7 +10137,6 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
@@ -10232,7 +10191,6 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
@@ -10287,9 +10245,7 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -10344,9 +10300,7 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -10401,7 +10355,6 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
@@ -10456,9 +10409,7 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -10512,9 +10463,7 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "thruster": "Material_Thruster"
       },
       "hooks": [
@@ -10567,9 +10516,7 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -10619,13 +10566,11 @@
       "priority": "P1",
       "file": "wholeships/helios_cradle_dmc.glb",
       "tris": 68886,
-      "bytes": 3971508,
+      "bytes": 4725636,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -10673,15 +10618,13 @@
       "priority": "P1",
       "file": "wholeships/drifter_helix_courier.glb",
       "tris": 60548,
-      "bytes": 3379968,
+      "bytes": 3983188,
       "textureSize": 1024,
       "mount": "origin",
       "note": "Row 514 Helix white-glass seal kit (directorate courier). Variant of drifter.",
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -10727,15 +10670,13 @@
       "priority": "P1",
       "file": "wholeships/drifter_archive_censor.glb",
       "tris": 60548,
-      "bytes": 3380024,
+      "bytes": 3983212,
       "textureSize": 1024,
       "mount": "origin",
       "note": "Row 514 Archive indigo scriptorium kit (reading courier — the hull presence actually fields at Pallas). Variant of drifter.",
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -10942,13 +10883,12 @@
       "priority": "P1",
       "file": "wholeships/ranger_archive_censor.glb",
       "tris": 48728,
-      "bytes": 2984036,
+      "bytes": 3542024,
       "textureSize": 1024,
       "mount": "origin",
       "note": "Row 514 Archive indigo scriptorium kit (censor frigate). Variant of ranger.",
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
@@ -10995,13 +10935,12 @@
       "priority": "P1",
       "file": "wholeships/ranger_verge_surveyor.glb",
       "tris": 50522,
-      "bytes": 3081276,
+      "bytes": 3638700,
       "textureSize": 1024,
       "mount": "origin",
       "note": "Row 514 Verge-Layers nacre-lattice kit (surveyor prism). Variant of ranger + skin-seated strut lattice.",
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
@@ -11102,7 +11041,6 @@
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
@@ -11901,9 +11839,7 @@
       ],
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -12425,7 +12361,7 @@
       "priority": "P1",
       "file": "places/place_io_reach_wreck.glb",
       "mount": "origin",
-      "bytes": 517348,
+      "bytes": 246548,
       "tris": 72,
       "bounds": {
         "min": [
@@ -12562,7 +12498,7 @@
       "priority": "P1",
       "file": "places/place_sedna_ringworld_arc.glb",
       "mount": "origin",
-      "bytes": 1328608,
+      "bytes": 1036084,
       "tris": 824,
       "bounds": {
         "min": [
@@ -12589,8 +12525,8 @@
       "priority": "P1",
       "file": "places/place_triton_aperture_monolith.glb",
       "mount": "origin",
-      "bytes": 4161240,
-      "tris": 60,
+      "bytes": 4160956,
+      "tris": 56,
       "bounds": {
         "min": [
           -0.14000000059604645,
@@ -12598,12 +12534,12 @@
           -0.5099999904632568
         ],
         "max": [
-          0.23999999463558197,
+          0.16599999368190765,
           1.9299999475479126,
           0.5099999904632568
         ],
         "dimensionsM": [
-          0.3799999952316284,
+          0.3059999942779541,
           1.9299999475479126,
           1.0199999809265137
         ]

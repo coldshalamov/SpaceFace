@@ -1,18 +1,18 @@
 {
   "packageKey": "borrowed-voice-a",
-  "packageSha256": "879417c766faf91a807b279b59ed4f512da68e510f6c7d781a8511750013d774",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Dish, handles and illuminated panel read clearly; large box side panels are smooth and subdued beside the detailed top. A matched packaged trial tripled UVs on the existing armor, hull and brushed-metal maps. The top gained more closely spaced panel lines, but existing side seams became less legible, so the candidate was rejected. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (16 draws) through the packaged-file look harness, package sha256 879417c766fa.",
-  "changes": "None.",
+  "packageSha256": "e0ed702a23b0d2bc820c70596cdf383d6dcb23bffdceff2e3fcf116f87b61e82",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Dish, handles and illuminated panel read clearly; large box side panels are smooth and subdued beside the detailed top. A matched packaged trial tripled UVs on the existing armor, hull and brushed-metal maps. The top gained more closely spaced panel lines, but existing side seams became less legible, so the candidate was rejected. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (16 draws) through the packaged-file look harness, package sha256 879417c766fa. | Opened the four mounted stock and candidate packages on the normal Charon Continue and manual flight approach at the same two zooms. The recorder’s attached relay fold stays legible next to the damaged dish and the little cyan notch in both overhead camera distances.",
+  "changes": "Installed the exact reviewed 256px mipped dry membrane maps on the pale tissue. The same mesh, pivots, material slots, and texture channels carry the finish.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
     "R3 no 4x4 or neutral placeholder bound in a live slot",
-    "R4 tinted albedo on Material_Armor 0.20/0.22/0.18, Material_BrushedMetal 0.15/0.19/0.19, Material_Hull 0.09/0.12/0.13, Material_MechanicalDark 0.02/0.02/0.03, Material_Stone 0.28/0.33/0.33",
+    "R4 tinted albedo on Material_Armor 0.20/0.22/0.18, Material_BrushedMetal 0.15/0.19/0.19, Material_Hull 0.09/0.12/0.13, Material_MechanicalDark 0.02/0.02/0.03, dry membrane 0.29/0.29/0.29 in linear RGB",
     "R9 colour maps sRGB, normal and ORM linear",
     "R13 emissive materials bind no albedo or normal",
-    "R14/15 6 materials, 16 draws at the inspect framing",
+    "R14/15 6 materials and 8 raster primitives in the current native package",
     "R22 9 uncompressed buffer views",
-    "R5/R6 map sizes in use: 1024x1024, 512x512"
+    "R5/R6 map sizes in use: 1024x1024 panel, 512x512 machinery, 256x256 dry membrane"
   ],
   "evidence": [
     ".devshots/wholeships-material-review-a/borrowed_voice_a_inspect.png",
@@ -22,9 +22,19 @@
     ".devshots/borrowed-voice-uv-isolated/package-visual/borrowed-voice-a-current-inspect.png",
     ".devshots/borrowed-voice-uv-isolated/package-visual/borrowed-voice-a-candidate-inspect.png",
     ".devshots/borrowed-voice-uv-isolated/package-visual/report.json",
-    ".devshots/material-pass-capture/frames/borrowed-voice-a-inspect.png"
+    ".devshots/material-pass-capture/frames/borrowed-voice-a-inspect.png",
+    ".devshots/graphics-review-dec03/borrowed-voice-material/candidate-report.json",
+    ".devshots/graphics-review-dec03/borrowed-voice-material/live-comparison.json",
+    ".devshots/graphics-review-dec03/borrowed-voice-material/stock-failure.png",
+    ".devshots/graphics-review-dec03/borrowed-voice-material/far-live-comparison.json",
+    ".devshots/graphics-review-dec03/borrowed-voice-material/far-stock-approach.png",
+    ".devshots/graphics-review-dec03/borrowed-voice-material/far-candidate-approach.png",
+    ".devshots/graphics-review-dec03/borrowed-voice-material/far-stock-near.png",
+    ".devshots/graphics-review-dec03/borrowed-voice-material/far-candidate-near.png"
   ],
-  "remaining": "Inspect the ordinary player route and its side panels at gameplay scale; if improvement is warranted, target side faces without degrading their existing seams, and assess practical rendering cost.",
-  "previousVerifiedSha256": "3830704abb82d60cab937170a72c3b29c65be697912e45dc4a087d3a4b2d563e",
-  "performance": "Rejected trial used eight draws in both matched isolated previews and changed no shipping asset. Runtime frame time remains unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The alternate authored tiers have separate ledger entries. The ordinary Borrowed Voice encounter uses these base packages.",
+  "previousVerifiedSha256": "879417c766faf91a807b279b59ed4f512da68e510f6c7d781a8511750013d774",
+  "performance": "The native render payload fell from 1016332 to 490156 bytes with the same 8 raster primitives and nine images. Runtime frame time was unmeasured.",
+  "routeAttempt": "A save inside the Charon encounter hit the opening authored-upgrade deadline. The far Continue opened flight, then W and X closed to the package and parked. Both stock and candidate served exact metadata and render GLB bytes and mounted all four assets with zero page errors.",
+  "bakeRecipe": "tools/art/bake-borrowed-voice-membrane.mjs"
 }

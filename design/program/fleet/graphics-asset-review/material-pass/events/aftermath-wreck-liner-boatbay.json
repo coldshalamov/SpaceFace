@@ -37,5 +37,5 @@
     ".devshots/material-pass-capture/frames/aftermath-wreck-liner-boatbay-inspect.png"
   ],
   "remaining": "Inspect the ordinary Adventure route and compare nearby authored-down variants. The export hook reproduced the current map and UVs on a disposable file, but a full Blender rebuild was not run. Gameplay frame time and GPU residency are unmeasured.",
-  "performance": "Matched isolated views report 15 draws before and after. Adds one 256px KTX2 image (24433 bytes); release GLB grows from 421312 to 459340 bytes and meshopt buffer views increase from 258 to 259. Actual GPU residency and frame-time impact are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Matched isolated views report 15 draws before and after. Adds one 256px KTX2 image (24433 bytes); release GLB grows from 421312 to 459340 bytes and meshopt buffer views increase from 258 to 259. Actual GPU residency and frame-time impact are unmeasured."
 }

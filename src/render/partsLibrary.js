@@ -4484,15 +4484,23 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
       renderer,
       options: upgradeOptions,
     })).then((result) => {
-      // A pre-job refusal left 'loading' + a settled promise â€” restore + re-arm the on-glass
-      // trigger so the boundary can be re-requested instead of pinning its stand-in.
-      if (result && PRE_JOB_REFUSAL_STATUSES.has(result.status)) {
-        restoreBoundaryAfterPreJobRefusal(boundary, result.status);
-        armed = true;
-        if (trigger) scheduleRefusalTriggerRearm(result.status, () => {
-          if (trigger) trigger.onBeforeRender = authoredPlaceTrigger;
-        });
+      const status = result?.status;
+      if (status === 'cancelled-before-load') {
+        // The runway selects awaiting boundaries without a promise. Recover even when this
+        // place has no fallback draw to trigger a new request after it remounts.
+        if (boundary.userData.authoredAssetState !== status
+            || boundary.userData.authoredUpgradePromise !== completion
+            || staleAuthoredRunVerdict(boundary, upgradeOptions)) return result;
+        markAuthoredBoundaryForReadmission(boundary, status);
+      } else if (PRE_JOB_REFUSAL_STATUSES.has(status)) {
+        restoreBoundaryAfterPreJobRefusal(boundary, status);
+      } else {
+        return result;
       }
+      armed = true;
+      if (trigger) scheduleRefusalTriggerRearm(status, () => {
+        trigger.onBeforeRender = authoredPlaceTrigger;
+      });
       return result;
     });
     boundary.userData.authoredUpgradePromise = completion;
@@ -5007,6 +5015,27 @@ export async function commitAuthoredPlaceBoundary(
       }
     }
     setPresentationAdmission(admissionEntity, PRESENTATION_ADMISSION.ready);
+    const stationId = admissionEntity?.type === 'station' ? admissionEntity.data?.stationId : null;
+    if (stationId && authored.root.parent === boundary) {
+      // The packet can own the station mesh while interaction reads the structural station row.
+      const boundStation = boundaryLiveEntity(boundary, admissionEntity);
+      const life = admissionEntity.occupantGeneration;
+      if (boundStation?.type === 'station' && boundStation.mesh === boundary
+          && boundStation.id === admissionEntity.id && boundStation.data?.stationId === stationId
+          && Number.isSafeInteger(life) && boundStation.occupantGeneration === life) {
+        const structuralStation = authoredRuntimeState(boundary)?.entities?.get(admissionEntity.id);
+        for (const station of [boundStation, structuralStation]) {
+          if (station === admissionEntity || station?.type !== 'station' || station.alive === false
+              || station.presentationAdmission === PRESENTATION_ADMISSION.ready
+              || station.id !== admissionEntity.id || station.data?.stationId !== stationId
+              || station.occupantGeneration !== life) continue;
+          const file = placeFileForEntity(station);
+          if (file && authored.authoredSlots?.place?.some(url => url === file || url.endsWith(`/${file}`))) {
+            setPresentationAdmission(station, PRESENTATION_ADMISSION.ready);
+          }
+        }
+      }
+    }
     return true;
   };
   if (authored.root.userData.ceresCradleLayoutGuard) {
@@ -13955,6 +13984,27 @@ export function unpoolStaticPropLeaves(scene, boundary) {
   return true;
 }
 
+function finishComposedShip(authored, entity) {
+  if (!authored?.wholeShip || entity.data?.silhouette !== 'detonator_dart') return authored;
+  const root = authored.root;
+  const hull = root.userData.hull;
+  const dorsal = hullLocalPositionForSocket(hull, 'SOCKET_Utility_Dorsal');
+  if (!dorsal) return authored;
+
+  // The fuse belongs to this hull life. Stock/template clones keep the shared
+  // hull art and each admitted LOD receives its own finished lamp.
+  const fuse = createDetonatorDartFuse(0.14);
+  fuse.root.position.set(dorsal[0], dorsal[1] + 0.035, dorsal[2]);
+  hull.add(fuse.root);
+  authored.ownerLocalMaterials.push(fuse.material);
+  const updateMotion = root.userData.updateAuthoredMotion;
+  root.userData.updateAuthoredMotion = (live, now, a11y, state) => {
+    updateMotion?.(live, now, a11y, state);
+    fuse.update(live, now, a11y, state);
+  };
+  return authored;
+}
+
 export function buildComposedShip(entity, library, scene, ownerBoundary, options = {}) {
   const steps = composedShipSteps(entity, library, scene, ownerBoundary, options);
   let step = steps.next();
@@ -13984,27 +14034,6 @@ function composeYield() {
       // the slice cadence on the timer instead of parking the compose mid-build.
       // Both arms dispatch the resume at background priority â€” a timer-priority
       // continuation races the compositor beat and lands the next leg inside the
-function finishComposedShip(authored, entity) {
-  if (!authored?.wholeShip || entity.data?.silhouette !== 'detonator_dart') return authored;
-  const root = authored.root;
-  const hull = root.userData.hull;
-  const dorsal = hullLocalPositionForSocket(hull, 'SOCKET_Utility_Dorsal');
-  if (!dorsal) return authored;
-
-  // The fuse belongs to this hull life. Stock/template clones keep the shared
-  // hull art and each admitted LOD receives its own finished lamp.
-  const fuse = createDetonatorDartFuse(0.14);
-  fuse.root.position.set(dorsal[0], dorsal[1] + 0.035, dorsal[2]);
-  hull.add(fuse.root);
-  authored.ownerLocalMaterials.push(fuse.material);
-  const updateMotion = root.userData.updateAuthoredMotion;
-  root.userData.updateAuthoredMotion = (live, now, a11y, state) => {
-    updateMotion?.(live, now, a11y, state);
-    fuse.update(live, now, a11y, state);
-  };
-  return authored;
-}
-
       // present it was meant to escape (the yieldToNextPresent contract).
       let fired = false;
       let timer = null;
@@ -15876,14 +15905,19 @@ function applyFittedDriveGlow(bindings, mutableMaterials, glowHex) {
     const source = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     const tinted = source.map((material, index) => {
       if (!material || !material.isMaterial) return material;
+      const finish = material.userData?.spacefaceDriveFinish;
+      if (finish === 'hardware') return material;
       let owned = material;
       if (!material.userData || material.userData.spacefaceDriveGlowTint !== true) {
         owned = cloneMaterialPreservingShaderHooks(material);
         owned.userData = { ...(material.userData || {}), spacefaceDriveGlowTint: true };
+        if (finish === 'solid-emitter' && material.emissive) {
+          owned.userData.spacefaceDriveEmission = Math.max(material.emissive.r, material.emissive.g, material.emissive.b);
+        }
         mutableMaterials.set(`driveGlow|${mesh.name || 'mesh'}|${index}|${mutableMaterials.size}`, owned);
       }
-      if (owned.color) owned.color.copy(tint);
-      if (owned.emissive) owned.emissive.copy(tint);
+      if (owned.color && finish !== 'solid-emitter') owned.color.copy(tint);
+      if (owned.emissive) owned.emissive.copy(tint).multiplyScalar(owned.userData.spacefaceDriveEmission ?? 1);
       owned.needsUpdate = true;
       return owned;
     });
@@ -17931,17 +17965,23 @@ function requiresPerShipMesh(primitive) {
 function completeDriveBinding(bindings) {
   const fan = bindings.driveFans[0] || null;
   const driveCore = bindings.driveCores[0] || null;
-  const plume = bindings.drivePlumes[0] || null;
   if (!fan || !driveCore) return null;
+  // Some drives use the plume hook for a lens. The hook retains its position and
+  // role in the export, but only the exhaust volume takes opacity and scale pulses.
+  const exhaustVolumes = bindings.drivePlumes.filter(
+    mesh => mesh.material?.userData?.spacefaceDriveFinish !== 'solid-emitter',
+  );
+  const plume = exhaustVolumes[0] || null;
   for (const driveFan of bindings.driveFans) kit.captureDrivePose(driveFan);
   for (const core of bindings.driveCores) kit.captureDrivePose(core);
-  for (const drivePlume of bindings.drivePlumes) {
+  for (const drivePlume of exhaustVolumes) {
+    const material = drivePlume.material;
     normalizeAuthoredDrivePlume(drivePlume);
     kit.captureDrivePose(drivePlume);
-    if (drivePlume.material) {
-      drivePlume.material.transparent = true;
-      drivePlume.material.depthWrite = false;
-      if (!Number.isFinite(drivePlume.material.opacity)) drivePlume.material.opacity = 0.55;
+    if (material) {
+      material.transparent = true;
+      material.depthWrite = false;
+      if (!Number.isFinite(material.opacity)) material.opacity = 0.55;
     }
     drivePlume.castShadow = false;
     drivePlume.receiveShadow = false;
@@ -17951,6 +17991,7 @@ function completeDriveBinding(bindings) {
     fan,
     driveCore,
     plume,
+    exhaustVolumes,
     plumeMat: plume && plume.material || null,
     basePlumeOpacity: plume && plume.material && Number.isFinite(plume.material.opacity) ? plume.material.opacity : 0.55,
     flicker: false,
@@ -17968,7 +18009,7 @@ function synchronizeSecondaryDrives(primary, bindings) {
     mesh,
     pose: kit.captureDrivePose(mesh),
   }));
-  const secondaryPlumes = bindings.drivePlumes.slice(1).map((mesh) => ({
+  const secondaryPlumes = primary.exhaustVolumes.slice(1).map((mesh) => ({
     mesh,
     pose: kit.captureDrivePose(mesh),
   }));
@@ -20033,6 +20074,8 @@ const AUTHORED_SEMANTIC_TINT_ROLES = Object.freeze({
 
 export function authoredSurfaceTintRole(tags = {}, material = null) {
   if (tags.canopy) return 'none';
+  const driveFinish = material?.userData?.spacefaceDriveFinish;
+  if (driveFinish === 'solid-emitter' || driveFinish === 'hardware') return 'none';
   // Engine exports historically inherited `tint: hull` from their structural parent. A plume is
   // never hull paint: honoring that inherited tag turns its emissive disk neutral-white after tone
   // mapping. Give the live exhaust the faction thruster role before considering inherited tags.

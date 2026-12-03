@@ -1,0 +1,16 @@
+{
+  "path": "assets/ships/release/media/wreck-cathedral/neutral_flythrough_cavity.png",
+  "sha256": "9d283bd85583ae336e7e3a77d958736481e4028ca21771609e32835f6b0387ec",
+  "bytes": 1420270,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/world-1.jpg",
+    ".devshots/graphics-review-dec02/ledger-image-compression/receipt.json",
+    "src/data/wreckCathedralEvidenceCatalog.js#registry"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "pixel-identical PNG repack",
+  "width": 1920,
+  "height": 1080
+}

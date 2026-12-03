@@ -87,7 +87,7 @@ function richDom() {
 /** Produced establishing art for a station (every station in the belt has one but Io Merc). */
 const STATION_ART_ROOT = 'assets/ui/generated/stations/';
 const NO_STATION_ART = new Set(['station_io_merc']);
-function stationArtUrl(stationId) {
+export function stationArtUrl(stationId) {
   return stationId && STATION_INFO.has(stationId) && !NO_STATION_ART.has(stationId) ? STATION_ART_ROOT + stationId + '.webp' : null;
 }
 /** The first station of a sector that has art (a sector's face on the band). */

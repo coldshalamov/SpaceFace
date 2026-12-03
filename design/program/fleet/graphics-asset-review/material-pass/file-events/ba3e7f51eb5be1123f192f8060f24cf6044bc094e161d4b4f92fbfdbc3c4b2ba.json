@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/release/surfaces/planet-detail/arena-ice.webp",
+  "sha256": "ecd82405b529629df558ad6c19571f3f92b0783dcceadf8b8234e7b716740835",
+  "status": "reviewed",
+  "reviewed": "The baked detail, silhouette and lighting were inspected in the mounted Swarm room.",
+  "changes": "Baked a lossless 512 × 256 surface from the existing terrain library. The planet draws its atmospheric rim on the main sphere and culls when outside the view.",
+  "evidence": [
+    ".devshots/play-route/graphics-dec02-cryo-detail/arena-room.png",
+    ".devshots/play-route/graphics-dec02-cryo-plume-matched/arena-room.png",
+    "assets/ships/release/surfaces/planet-detail/manifest.json"
+  ]
+}

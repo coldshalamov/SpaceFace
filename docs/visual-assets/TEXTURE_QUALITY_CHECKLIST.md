@@ -12,10 +12,9 @@ texture set).
 
 Understand this before touching a model, because it decides where a fix belongs.
 
-- **Every package embeds its own materials and images.** Only 45 KTX2 blobs (3.3 MB total) are
-  shared across releases, and most packages reference none or one. Fixing a texture in one package
-  does not fix it anywhere else. That is why per-asset work has been necessary, and why the reusable
-  library below matters.
+- **Materials are assigned per package.** Most images are embedded. Some packages share KTX2
+  files by content hash. When changing an authored map, trace which packages bind its output and
+  rebuild the ones that need the correction.
 - **Forged ships** (`tools/blender/forge/`) share five surface sets via `FINISHES` in `forge.py`:
   `panel` (hull, paint2, stripe, hazard, bare), `machinery` (gunmetal, dark, ceramic), plus
   factor-only glass, stone and glow. A change to `forge_textures.py` reaches **every forged ship** at
@@ -40,6 +39,10 @@ not just inspected as a file.
 - A large, player-facing, painted or metallic surface with no map at all is a defect unless it is
   deliberate (glass, lens, decal face, tiny trim).
 - Emissive materials legitimately carry no albedo or normal. Do not texture them to "fix" a count.
+- Confirm the material role on the current model before accepting a borrowed texture. Check which
+  visible faces use it, how its wear and relief match the substrate, and how those faces compare to
+  adjacent assets. For a reused atlas, inspect the sampled island. A source copy or texture name
+  alone cannot establish the binding.
 
 ### 2. Texture resolution matches what the camera can resolve
 - Texel density must be defensible against the closest normal gameplay framing, not the authoring
@@ -96,8 +99,8 @@ not just inspected as a file.
 
 ## Reusing the texture library instead of generating again
 
-`assets/incubator/texture_library/manifest.json` holds 53 purpose-written textures in 16 families,
-each with its original generation prompt, hash and what it is for.
+`assets/incubator/texture_library/manifest.json` holds 54 purpose-written textures, each with
+its original generation prompt, hash and intended material role.
 
 The Forge fleet's live surface sets are separate and deliberately small, because they are shared by
 every forged body: `forge_panel_*` (hull plating), `forge_machinery_*` (louvres and grating), and
@@ -120,50 +123,51 @@ Coverage has two failure modes and they need different checks. Run both after an
 
 **Gate 1 — is a map bound?** `node scripts/measure-texture-coverage.mjs` classifies every material
 slot in every shipped package as textured, bare-by-design (with the reason named in the code), or a
-defect. Current state: 422 packages, 3,469 slots, 2,199 textured, 1,270 bare by design, **0 defects**.
+defect. The December 2 scan found 422 packages, 3,170 slots, 1,965 textured and 1,205 bare by
+design. It found no missing-map defects under its role rules.
 
-**Gate 2 — does the map carry information?** `node scripts/audit-degenerate-textures.mjs` decodes
-every shipped KTX2 image, reads its true dimensions from the KTX2 header, and reports
+**Gate 2 — does the map carry information?** `node scripts/audit-degenerate-textures.mjs` reads
+the dimensions of each shipped KTX2 image from its header and reports
 bytes-per-1000-texels as an information-density proxy, plus which materials bind each image in which
-slot. This is the gate that catches a 4×4 or flat 1024 "neutral" image: it satisfies Gate 1 perfectly
-while being visually identical to having no texture at all. Current state: **1 placeholder bind**
-(fin-wedge, handled by a pinned compiler contract — correct), **1 low-density texture**
-(`massline_core_atlas_lod0_emissive`, a legitimately sparse emissive atlas).
+slot. This catches known placeholder names and surfaces with unusually small payloads for their
+dimensions. The December 2 scan found no known neutral placeholder binds. It flagged one
+low-density texture, the Massline Core's deliberate sparse light mask.
 
-**Gate 3 — independent second opinion.** `node scripts/graphics-coverage.mjs` is a separately written
-classifier that judges each material by role (emissive, glass, hazard, rock, surface) instead of by
-slot count. Two tools written independently agreeing is the useful signal. On 2026-11-28 it reported
-418/422 fully covered with 5 gap slots; every one of those is a slot Gate 1 also classifies as
-bare-by-design (slit and lamp light emitters, the two narrative voids, and the deck grate). When the
-two disagree, one of them has a wrong rule — investigate rather than pick the answer you prefer.
+For uncertain roles, `node scripts/graphics-coverage.mjs` classifies material slots by intended use.
+On November 28 it flagged slit and lamp emitters, both narrative voids and the deck grate. Those
+are deliberate finishes. Check the named surface and what it looks like at its actual size when
+classification differs.
 
-A texture below roughly 2 bytes per 1000 texels is a constant, not a surface. Either point the
-material at a real tile or drop the map and let the scalar factors carry the look — a constant map
-costs a full decode and its VRAM for nothing.
+Below roughly 2 bytes per 1000 texels, inspect the sampled area and its channels. A genuinely flat
+map can often become a scalar factor. A sparse light or markings mask can still carry the
+information it needs.
 
-## Where the coverage stands
+## November 28 binding screen
 
-Measured from shipped package bytes with `node scripts/measure-texture-coverage.mjs` on 2026-11-28:
-**422 packages, 3,469 material slots, 2,199 textured, 1,270 bare by design, 0 defects.**
+`node scripts/measure-texture-coverage.mjs` screened 422 packages and 3,469 material slots on
+2026-11-28. It classified 2,199 slots as textured and 1,270 as bare by design. It found zero
+missing-map defects under its role rules.
 
-Re-run that script after any asset change; it is the authority, not this table. Do not trust
-`packages.jsonl` alone for coverage questions: it is a screening aid whose counts lag the built
-packages, and it once reported 290 flat slots when the true figure was 29.
+The [model review](../../design/program/fleet/graphics-asset-review/material-pass/DECEMBER_02_REVIEW.md)
+records what those surfaces look like and where the bindings need adjustment. Refresh the binding
+screen against the current packages when a material changes.
 
 | Area | State |
 |---|---|
-| Forged ships (shared `panel`/`machinery` sets) | Complete. |
-| Everyday space kit (`esk_*`) | Complete: world-locked UVs and a shared paint-wear tile on structural roles, with hazard markings, glass, solar, raw ore (which takes stone) and lights held clean on purpose. |
-| Rock and stone (`Material_Stone*`) | Complete: a generated stone set (granular speckle, lumps, shallow fissures) on the `stone` finish, which covers all 24 throwable rock bodies and 12 other forged stone users. |
-| Wreck / Aftermath pieces | Complete for coverage; the family's own build identity still has drift to reconcile (see below). |
-| Hand-built landmarks (`hyperion`, `haumea`, `hush`) | Complete: UVs and a suitable tile added to the one genuinely untextured surface (`FallenMast`); the void surfaces stay bare because they are meant to read as absences. |
-| Emissive, glass, canopy, lamps, hazards, solar, grate, `__dead` roles | Bare by design, each with a stated reason in the measuring script. |
+| Forged ships (shared `panel`/`machinery` sets) | Panel and machinery maps are bound. Palette, markings and profile still need review at play scale. |
+| Everyday space kit (`esk_*`) | Structural materials use world-locked UVs and shared paint wear. Check the wraps and coated metal independently. |
+| Rock and stone (`Material_Stone*`) | The shared stone set was applied to 24 throwables and 12 other forged stone users. Review the geology by substance. Ice now uses its fracture maps. |
+| Wreck / Aftermath pieces | The binding screen passed. The family's build identity still has drift to reconcile. |
+| Hand-built landmarks (`hyperion`, `haumea`, `hush`) | `FallenMast` gained UVs and a tile. The void surfaces keep their featureless appearance. |
+| Emission, real glass, lamps, hazard markings, solar and grate | See the material role before judging map coverage. |
 
 ### Deliberately bare, and why
 
-These are decisions, not gaps. A future agent should not "fix" them:
+These surface roles can deliberately use a smooth finish.
 
-- **Canopy and glass:** transmission and specular carry the read; surface grain fights the reflection.
+- Real canopies use reflections and show the structure behind the glass. Check whether an ice shard,
+  crystal or engine lens needs a view through it. Opaque surfaces can carry their own relief and
+  highlight detail.
 - **Emissive, glow and `__dead` roles:** emission is the whole surface. On derelicts, `__dead` glow and glass are extinguished panels — dark on purpose.
 - **Lamp and signal lenses:** authored as flat colour so signal meaning stays unmistakable.
 - **`esk_hazard_stripe`, `esk_hazard_volatile`:** warning markings must stay clean. Wear on a caution stripe reads as a defect, not detail.

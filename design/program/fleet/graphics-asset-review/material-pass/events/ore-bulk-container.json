@@ -20,9 +20,12 @@
     ".devshots/ore-container-checker-diagnostic/place_ore_bulk_container_inspect.png",
     ".devshots/ore-container-tint-diagnostic/place_ore_bulk_container_inspect.png",
     "test/ore-container-surface.test.mjs",
-    ".devshots/material-pass-capture/frames/ore-bulk-container-inspect.png"
+    ".devshots/material-pass-capture/frames/ore-bulk-container-inspect.png",
+    ".devshots/graphics-review-dec02/assets/place_ore_bulk_container_chase.png",
+    ".devshots/graphics-review-dec02/assets/place_ore_bulk_container_close.png"
   ],
   "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
   "previousVerifiedSha256": "a87143179c2b8ce59f9b04c74968248bcb809b20c98ab999c9f4ecb62f8bea5b",
-  "performance": "Five packed primitives before and after. New wall color texture and UV data change package memory; gameplay frame-time and GPU-memory impacts are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 5 draws, close 5 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The faceted ore pile and patterned container wall read as separate substances. Check the inner rim in a lit working scene because the close view crushes some faces."
 }

@@ -1,12 +1,16 @@
 {
   "packageKey": "drifter-helix-courier",
-  "packageSha256": "60fd1fd989cad64f700ce6d4240256cc9cdcbbda0a2c37376e508a733612d6f6",
+  "packageSha256": "3a632bbd9752f8cdf224297dde80eea9e4077a33cb9560ddb41f6d82e6da7a76",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Swept dark hull and bright white bands read consistently; compare its plating detail at player distance.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-a/drifter_helix_courier_inspect.png"
+    ".devshots/wholeships-material-review-a/drifter_helix_courier_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/drifter_helix_courier_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/drifter_helix_courier_close.png"
   ],
   "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 18 draws, close 18 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "White illumination and blue-gray plating make the Courier easy to separate from the Censor.",
+  "previousVerifiedSha256": "60fd1fd989cad64f700ce6d4240256cc9cdcbbda0a2c37376e508a733612d6f6"
 }

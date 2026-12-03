@@ -55,7 +55,7 @@ const VERBOSE = process.argv.includes('--verbose');
 const HEADED = process.argv.includes('--headed');
 const SEED = 4242;
 const STARTER_OVERRIDE = process.argv.find((arg) => arg.startsWith('--starter='))?.slice('--starter='.length) || null;
-const STARTER_ID = STARTER_OVERRIDE || 'ricochet_runner';
+const STARTER_ID = STARTER_OVERRIDE || 'ship_kestrel';
 const VEIL_STEP_ROUTE = STARTER_ID === 'veil_step';
 // --full walks to round 10 extraction in Swarm, or the complete 30-wave Gauntlet victory.
 const FULL = process.argv.includes('--full');
@@ -457,17 +457,17 @@ async function main() {
   const menuButtons = await page.evaluate(
     () => [...document.querySelectorAll('#screens button')].map((b) => b.textContent.replace(/\s+/g, ' ').trim()),
   );
-  record('MENU', menuButtons.includes('Crucible'), `main menu offers: ${menuButtons.join(' / ')}`);
+  record('MENU', menuButtons.some((t) => t.includes('Swarm')), `main menu offers: ${menuButtons.join(' / ')}`);
 
   // ── DOOR ────────────────────────────────────────────────────────────────────────────────────
   // Menu buttons stay disabled until their screen module finishes its dynamic import (the same
   // pattern New Game uses). Wait for it rather than racing it.
   await page.waitForFunction(() => {
     const b = [...document.querySelectorAll('#screens button')]
-      .find((x) => x.textContent.replace(/\s+/g, ' ').trim() === 'Crucible');
+      .find((x) => x.textContent.replace(/\s+/g, ' ').trim() === 'Swarm');
     return !!b && !b.disabled;
   }, null, { timeout: 30000 });
-  if (!(await clickButton(page, 'Crucible'))) throw new Error('Crucible button did not click');
+  if (!(await clickButton(page, 'Swarm'))) throw new Error('Swarm button did not click');
   await page.waitForTimeout(400);
   const door = await page.evaluate(() => ({
     top: window.SF.ctx.screenManager.top(),
@@ -476,7 +476,7 @@ async function main() {
       ruleset: b.dataset.ruleset,
       pressed: b.getAttribute('aria-pressed') === 'true',
     })),
-    seed: (document.querySelector('#screens .sf-crd-seed input') || {}).value,
+    seed: !!document.querySelector('#screens .sf-crd-seed input'),
   }));
   // Swarm must be the DEFAULT selection: the owner judges the Crucible from the main menu, and a
   // swarm game hidden behind a second click is a swarm game nobody plays.
@@ -502,16 +502,19 @@ async function main() {
   if (!(await clickButton(page, 'Choose ship'))) {
     throw new Error('door continue control ("Choose ship →") did not click');
   }
+  await page.waitForFunction(() => {
+    const hull = document.querySelector('#screens .sf-crd-hull');
+    return !!hull && !hull.disabled && hull.getBoundingClientRect().width > 0;
+  }, null, { timeout: 15_000 });
   await page.evaluate(({ seed, starterId }) => {
     const wanted = starterId;
+    const visibleHulls = [...document.querySelectorAll('#screens .sf-crd-hull')]
+      .filter((b) => !b.disabled && b.getBoundingClientRect().width > 0);
     const hull = wanted
-      ? [...document.querySelectorAll('#screens .sf-crd-hull')]
-        .find((b) => b.dataset.starterId === wanted && !b.disabled)
-      : [...document.querySelectorAll('#screens .sf-crd-hull')]
-        .find((b) => b.textContent.includes('Ricochet Runner'))
-        || document.querySelector('#screens .sf-crd-hull');
-    if (!hull || hull.disabled || hull.getBoundingClientRect().width <= 0) {
-      throw new Error(`public starter card not selectable: ${wanted || 'ricochet_runner'}`);
+      ? visibleHulls.find((b) => b.dataset.starterId === wanted)
+      : visibleHulls[0];
+    if (!hull) {
+      throw new Error(`public starter card not selectable: ${wanted || 'default'}`);
     }
     hull.click();
     document.querySelector('#screens .sf-crd-seed input').value = String(seed);

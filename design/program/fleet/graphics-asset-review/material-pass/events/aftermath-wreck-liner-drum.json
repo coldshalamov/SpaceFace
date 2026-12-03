@@ -31,5 +31,5 @@
     ".devshots/material-pass-capture/frames/aftermath-wreck-liner-drum-inspect.png"
   ],
   "remaining": "Inspect the ordinary player route and nearby fragment variants. The export hook reproduced the current UVs and color on a disposable GLB, but a full Blender rebuild was not run. The broad material-sidedness test fails on 120 assets; comparing this fragment to its previous release showed its material sidedness and alpha modes are unchanged.",
-  "performance": "Matched isolated views report nine draws before and after. Six existing textures are retained; release GLB changed from 349892 to 366152 bytes and meshopt buffer views increased from 200 to 201. Gameplay frame time and GPU residency remain unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Matched isolated views report nine draws before and after. Six existing textures are retained; release GLB changed from 349892 to 366152 bytes and meshopt buffer views increased from 200 to 201. Gameplay frame time and GPU residency remain unmeasured."
 }

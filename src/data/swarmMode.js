@@ -38,6 +38,7 @@ import { SPAWN_BUDGET_DEFAULT_MAX, SPAWN_BUDGET_HARD_MAX } from './survivalActs.
 import { ENEMY_TYPES } from './enemies.js';
 import { CAPITAL_BOSS_ENCOUNTERS } from './encounters/capital-boss.js';
 import { hunterTrickById } from './hunterTricks.js';
+import { arenaBossIdentityFor } from './arenaBossIdentities.js';
 import { swarmCastFor, swarmCastIdsFor, swarmRoundBudget } from './swarmCourseCast.js';
 
 export const SWARM_RULESET = 'swarm';
@@ -761,11 +762,19 @@ function swarmCourseBossFor(w) {
   return best || SWARM_BOSS_ROTATION[0] || null;
 }
 
-/** Which champion a boss wave fields. Non-boss waves have none. */
-export function swarmBossFor(wave) {
+function swarmBossWithArenaIdentity(boss, arenaId, wave) {
+  // Only the shared dreadnought can stand in for one of these arena champions.
+  const identity = boss?.enemyId === SWARM_BOSS_ENEMY_ID ? arenaBossIdentityFor(arenaId, wave) : null;
+  if (!identity) return boss;
+  const label = boss.cycle > 0 ? `${identity.label} ${swarmCycleNumeral(boss.cycle)}` : identity.label;
+  return { ...boss, label, line: identity.line };
+}
+
+/** Which champion a boss wave fields, with the matching local identity when given an arena. */
+export function swarmBossFor(wave, arenaId = null) {
   const w = swarmWaveOf(wave);
   if (!isSwarmBossWave(w)) return null;
-  if (SWARM_COURSE_BOSSES.has(w)) return swarmCourseBossFor(w);
+  if (SWARM_COURSE_BOSSES.has(w)) return swarmBossWithArenaIdentity(swarmCourseBossFor(w), arenaId, w);
   // C01-03 — past the win the old course's own clock answers: the rotation step is the
   // round's decade minus one, so the deep champions sit at their authored waves —
   // 60 quiet_choir, 70 brood_queen, 80 brood_tendril, 90 nest_carrier, 100 casket_worm,
@@ -774,7 +783,8 @@ export function swarmBossFor(wave) {
   const step = Math.max(0, Math.floor(w / 10) - 1);
   const row = SWARM_BOSS_ROTATION[step % SWARM_BOSS_ROTATION.length];
   const cycle = Math.floor(step / SWARM_BOSS_ROTATION.length);
-  return cycle > 0 ? swarmEscalatedBoss(row, cycle) : row;
+  const boss = cycle > 0 ? swarmEscalatedBoss(row, cycle) : row;
+  return swarmBossWithArenaIdentity(boss, arenaId, w);
 }
 
 /**
@@ -791,7 +801,7 @@ export const SWARM_CHAMPION_LEAD_WAVES = 3;
  * and the `distance` out, so a preview speaks without redoing the wrap math. Null past the
  * last legal boss wave.
  */
-export function swarmNextBossFor(wave) {
+export function swarmNextBossFor(wave, arenaId = null) {
   const w = swarmWaveOf(wave);
   // C01-03 — the course cadence and the deep cadence are different clocks: through the win
   // the next champion is the next fifth round; past it the next tenth.
@@ -799,7 +809,7 @@ export function swarmNextBossFor(wave) {
     ? Math.ceil((w - SWARM_BOSS_FIRST) / SWARM_BOSS_EVERY) * SWARM_BOSS_EVERY + SWARM_BOSS_FIRST
     : Math.ceil(w / 10) * 10;
   if (at > SWARM_DEEP_WAVE_MAX) return null;
-  const boss = swarmBossFor(at);
+  const boss = swarmBossFor(at, arenaId);
   if (!boss) return null;
   return { ...boss, wave: at, distance: at - w };
 }
@@ -1737,14 +1747,14 @@ export function swarmOpeningCount(packages) {
  * The swarm block carried on the plan. survivalWave.js reads this and nothing else to run the
  * reinforcement stream, so the whole streaming ruleset is described by one serializable object.
  */
-export function swarmPlanBlock(wave, bossOverride, castRow = undefined) {
+export function swarmPlanBlock(wave, bossOverride, castRow = undefined, arenaId = null) {
   const w = swarmWaveOf(wave);
   // C01-04 — `castRow === undefined` auto-resolves the course cast (the armory preview calls this
   // with the wave alone and should still see the round's real mix); an explicit `null` turns the
   // cast off for callers that suppress it themselves (the planner's heavies-only/Circuit paths).
   const cast = castRow === undefined ? swarmCastFor(w) : castRow;
   const roster = cast ? swarmCastStreamFor(w) : swarmRosterFor(w);
-  const boss = bossOverride === undefined ? swarmBossFor(w) : bossOverride;
+  const boss = bossOverride === undefined ? swarmBossFor(w, arenaId) : bossOverride;
   const newcomer = cast ? swarmCastNewcomerFor(w, boss) : swarmNewcomerFor(w);
   // SWARM-08 B5 — boss presence follows the override when one is given, not the cadence, so a
   // Circuit survive round suppresses the cadence champion and a Circuit boss round forces its own.

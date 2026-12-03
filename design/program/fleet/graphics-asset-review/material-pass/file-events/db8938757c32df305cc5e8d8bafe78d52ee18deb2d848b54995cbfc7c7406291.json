@@ -1,0 +1,17 @@
+{
+  "path": "assets/cinematics/intro-visualizer.jpg",
+  "sha256": "bc4d28042935fc0912f1840ddf9411e328d033b7b4a8a16ea85a84c1c6d91ca2",
+  "bytes": 1075955,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/ui-1.jpg",
+    "src/ui/loadingTerminalArt.js",
+    "src/ui/screens/codex.js",
+    "styles/intro.css"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 1920,
+  "height": 1080
+}

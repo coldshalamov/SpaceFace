@@ -25,5 +25,5 @@
   ],
   "remaining": "A Pallas Drift developer fixture found one placed clamp, but the captured frame does not identify it clearly. Inspect the loaded model on the ordinary Adventure route and measure GPU and gameplay cost.",
   "previousVerifiedSha256": "36f10b4c9627babb51b0f7778bc86966cba44eccd74aa360cab0823cf1a09908",
-  "performance": "Matched isolated views use 5 draw calls before and after. Reuses the 5,550-byte compressed forge albedo; release GLB grows from 22,308 to 35,552 bytes. GPU residency and gameplay frame-time impact are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Matched isolated views use 5 draw calls before and after. Reuses the 5,550-byte compressed forge albedo; release GLB grows from 22,308 to 35,552 bytes. GPU residency and gameplay frame-time impact are unmeasured."
 }

@@ -1,5 +1,5 @@
-// Annotate the recovered texture library with where each texture is already used in the repository,
-// so the manifest is a true record of reuse rather than a pile of files.
+// Find exact source copies of generated textures. Cropped, channel-packed or compressed
+// derivatives are traced separately through their asset builders and material review events.
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 
@@ -8,6 +8,7 @@ const manifestPath = `${ROOT}/assets/incubator/texture_library/manifest.json`;
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
 const byHash = new Map(manifest.textures.map((t) => [t.sha256, t]));
+const sourceSizes = new Set(manifest.textures.map((t) => t.bytes));
 const seen = new Map(); // sha -> [paths]
 
 function walk(d) {
@@ -19,6 +20,7 @@ function walk(d) {
     if (!/\.png$/i.test(e.name)) continue;
     if (p.includes('texture_library/source')) continue;
     try {
+      if (!sourceSizes.has(fs.statSync(p).size)) continue;
       const h = createHash('sha256').update(fs.readFileSync(p)).digest('hex');
       if (byHash.has(h)) {
         if (!seen.has(h)) seen.set(h, []);
@@ -28,22 +30,21 @@ function walk(d) {
   }
 }
 
-const previousLive = new Map(manifest.textures.map((t) => [t.sha256, t.liveAt || null]));
 for (const dir of ['assets', 'tools/blender/forge/textures']) walk(dir);
 
-let used = 0;
+let copied = 0;
 for (const t of manifest.textures) {
-  const hits = (seen.get(t.sha256) || []).filter((p) => p !== t.file);
-  t.liveAt = hits;
-  if (hits.length || previousLive.get(t.sha256)) used++;
+  delete t.liveAt;
+  t.exactSourceCopies = (seen.get(t.sha256) || []).filter((p) => p !== t.file).sort();
+  if (t.exactSourceCopies.length) copied++;
 }
 manifest.usageSummary = {
   total: manifest.textures.length,
-  referencedSomewhere: used,
-  unreferenced: manifest.textures.length - used,
-  note: 'liveAt lists repository files whose bytes are identical to this texture. An empty list means the '
-    + 'texture is recovered but not yet used by any asset; it is available as a source candidate.',
+  withExactSourceCopies: copied,
+  withoutExactSourceCopies: manifest.textures.length - copied,
+  note: 'Exact source copies establish byte identity. A texture can also reach the game through a transformed atlas, crop or encode. '
+    + 'See package material bindings and asset review events for runtime use and fit.',
 };
 fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-console.log(`annotated ${manifest.textures.length} textures; ${used} referenced, ${manifest.textures.length - used} available candidates`);
-for (const t of manifest.textures) if (t.liveAt.length) console.log(' ', t.name, '->', t.liveAt.join(', '));
+console.log(`annotated ${manifest.textures.length} textures; ${copied} have exact source copies`);
+for (const t of manifest.textures) if (t.exactSourceCopies.length) console.log(' ', t.name, '->', t.exactSourceCopies.join(', '));

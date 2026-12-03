@@ -1,12 +1,16 @@
 {
   "packageKey": "ranger-production-v1",
-  "packageSha256": "13328d33b96d4d0ba2726149e6c8ef2764f2f4064bce2476eff6f46f239f8bbf",
+  "packageSha256": "47deedb4d59d1371c9a5bdee5c194b812f7381fbb5bb0c977d4468e86446bc05",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Teal light strips and swept dark hull remain readable; inspect surface finish closer.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-c/ranger_production_v1_inspect.png"
+    ".devshots/wholeships-material-review-c/ranger_production_v1_inspect.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/ranger_production_v1_chase.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/ranger_production_v1_close.png"
   ],
   "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Forked outriggers, asymmetric dish and cyan probes give the science hull a different silhouette from the combat craft.",
+  "previousVerifiedSha256": "13328d33b96d4d0ba2726149e6c8ef2764f2f4064bce2476eff6f46f239f8bbf"
 }

@@ -1,0 +1,376 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "cockpit_dome",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.cockpit-dome",
+    "dynamicNameIncludes": [],
+    "key": "cockpit-dome",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/cockpit-dome/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/cockpit-dome",
+    "releaseAssetId": "cockpit_dome",
+    "releaseBytes": 98036,
+    "releaseSha256": "66d16c210052f28ca439af32350da64bdc88ae8a3cd4862ed9c2fe5e7211c748",
+    "runtimeAssetId": "SF_COCKPIT_DOME",
+    "sceneRoot": true,
+    "slot": "cockpit",
+    "sourceUrl": "assets/ships/release/parts/cockpits/cockpit_dome.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "cockpit_dome",
+    "kind": "part:cockpits",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 32,
+    "release": "assets/ships/release/parts/cockpits/cockpit_dome.glb",
+    "releaseBytes": 98036,
+    "releaseSha256": "66d16c210052f28ca439af32350da64bdc88ae8a3cd4862ed9c2fe5e7211c748",
+    "source": "assets/ships/parts/cockpits/cockpit_dome.glb",
+    "sourceBytes": 351140,
+    "sourceSha256": "95233a19187065cf0fc69b6a0686dddfa60aee946a7bba5f07dbc1d5a8b52651",
+    "textureProfiles": {
+      "baseColorTexture": "Reviewed cockpit trim albedo resized to 256px, ETC1S KTX2, mipmapped, quality255, sRGB transfer; full-resolution source retained"
+    },
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "SF_COCKPIT_DOME",
+    "motionBank": null,
+    "slot": "cockpit",
+    "sourceUrl": "assets/ships/release/parts/cockpits/cockpit_dome.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.cockpit-dome",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.cockpit-dome.static-mechanical-details",
+        "nodeIds": [
+          "sf.render.cockpit-dome.node.det-frame-rib-l",
+          "sf.render.cockpit-dome.node.det-frame-rib-r",
+          "sf.render.cockpit-dome.node.det-mount-bolt",
+          "sf.render.cockpit-dome.node.det-mount-bolt-001"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.cockpit-dome",
+        "independentlyCulled": false,
+        "mergeBoundary": "cockpit_dome",
+        "node": "cockpit_dome",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.cockpit-dome-bolt-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "cockpit_dome_Bolt_1",
+        "node": "cockpit_dome_Bolt_1",
+        "parentId": "sf.render.cockpit-dome.node.cockpit-dome",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.cockpit-dome-bolt-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "cockpit_dome_Bolt_2",
+        "node": "cockpit_dome_Bolt_2",
+        "parentId": "sf.render.cockpit-dome.node.cockpit-dome",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.cockpit-dome-bolt-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "cockpit_dome_Bolt_3",
+        "node": "cockpit_dome_Bolt_3",
+        "parentId": "sf.render.cockpit-dome.node.cockpit-dome",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.cockpit-dome-bolt-4",
+        "independentlyCulled": false,
+        "mergeBoundary": "cockpit_dome_Bolt_4",
+        "node": "cockpit_dome_Bolt_4",
+        "parentId": "sf.render.cockpit-dome.node.cockpit-dome",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.cockpit-dome-material-accent-merged",
+        "independentlyCulled": false,
+        "mergeBoundary": "cockpit_dome_Material_Accent_Merged",
+        "node": "cockpit_dome_Material_Accent_Merged",
+        "parentId": "sf.render.cockpit-dome.node.cockpit-dome",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.cockpit-dome-material-mechanical-merged",
+        "independentlyCulled": false,
+        "mergeBoundary": "cockpit_dome_Material_Mechanical_Merged",
+        "node": "cockpit_dome_Material_Mechanical_Merged",
+        "parentId": "sf.render.cockpit-dome.node.cockpit-dome",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.det-collar-seam",
+        "independentlyCulled": false,
+        "mergeBoundary": "DET_collar_seam",
+        "node": "DET_collar_seam",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.det-core-stencil",
+        "independentlyCulled": false,
+        "mergeBoundary": "DET_core_stencil",
+        "node": "DET_core_stencil",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.det-frame-rib-l",
+        "independentlyCulled": false,
+        "mergeBoundary": "cockpit-dome-static-mechanical-details",
+        "node": "DET_frame_rib_L",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.det-frame-rib-r",
+        "independentlyCulled": false,
+        "mergeBoundary": "cockpit-dome-static-mechanical-details",
+        "node": "DET_frame_rib_R",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.det-glass-scratch",
+        "independentlyCulled": false,
+        "mergeBoundary": "DET_glass_scratch",
+        "node": "DET_glass_scratch",
+        "parentId": null,
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.det-mount-bolt",
+        "independentlyCulled": false,
+        "mergeBoundary": "cockpit-dome-static-mechanical-details",
+        "node": "DET_mount_bolt",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.det-mount-bolt-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "cockpit-dome-static-mechanical-details",
+        "node": "DET_mount_bolt.001",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.dome-base-frame",
+        "independentlyCulled": false,
+        "mergeBoundary": "Dome_Base_Frame",
+        "node": "Dome_Base_Frame",
+        "parentId": "sf.render.cockpit-dome.node.hook-emissive",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.dome-console-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "Dome_Console_0",
+        "node": "Dome_Console_0",
+        "parentId": "sf.render.cockpit-dome.node.hook-emissive",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.dome-console-0-72",
+        "independentlyCulled": false,
+        "mergeBoundary": "Dome_Console_-0.72",
+        "node": "Dome_Console_-0.72",
+        "parentId": "sf.render.cockpit-dome.node.hook-emissive",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.dome-console-0-72-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "Dome_Console_0.72",
+        "node": "Dome_Console_0.72",
+        "parentId": "sf.render.cockpit-dome.node.hook-emissive",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.dome-frame-1-18",
+        "independentlyCulled": false,
+        "mergeBoundary": "Dome_Frame_-1.18",
+        "node": "Dome_Frame_-1.18",
+        "parentId": "sf.render.cockpit-dome.node.cockpit-dome",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.dome-frame-1-18-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "Dome_Frame_1.18",
+        "node": "Dome_Frame_1.18",
+        "parentId": "sf.render.cockpit-dome.node.cockpit-dome",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.dome-glass",
+        "independentlyCulled": false,
+        "mergeBoundary": "Dome_Glass",
+        "node": "Dome_Glass",
+        "parentId": "sf.render.cockpit-dome.node.cockpit-dome",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.dome-interior-deck",
+        "independentlyCulled": false,
+        "mergeBoundary": "Dome_Interior_Deck",
+        "node": "Dome_Interior_Deck",
+        "parentId": "sf.render.cockpit-dome.node.cockpit-dome",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.dome-mount-collar",
+        "independentlyCulled": false,
+        "mergeBoundary": "Dome_Mount_Collar",
+        "node": "Dome_Mount_Collar",
+        "parentId": "sf.render.cockpit-dome.node.cockpit-dome",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.cockpit-dome.node.hook-emissive",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_Emissive",
+        "node": "HOOK_Emissive",
+        "parentId": "sf.render.cockpit-dome.node.cockpit-dome",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.cockpit-dome.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 98036,
+    "sha256": "66d16c210052f28ca439af32350da64bdc88ae8a3cd4862ed9c2fe5e7211c748",
+    "uri": "assets/ships/release/parts/cockpits/cockpit_dome.glb"
+  }
+}

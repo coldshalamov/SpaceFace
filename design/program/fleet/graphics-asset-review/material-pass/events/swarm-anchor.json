@@ -2,12 +2,13 @@
   "packageKey": "swarm-anchor",
   "packageSha256": "b5f30fa1f843e1124270738c57ed53a7cab3f28bb41ff59d6b3e03467f868dde",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Light hull has panel detail around the central emissive ring in this view.",
+  "reviewed": "The archived chase view preserves the dominant circular field emitter, mint ring, and short offset vanes. The pale panel finish around that circle stays distinct from the wider swept Warden and rectangular Jackal pods. The close frame shows a warm opaque center bordered by a darker, mechanically framed ring. The current GLB uses panel maps on hull and armor, machinery maps on mechanical surfaces, and factor-only emission on opaque signal surfaces.",
   "changes": "None.",
   "evidence": [
-    ".devshots/ship-material-review-core/swarm_anchor_inspect.png",
-    ".devshots/ship-material-review-core/_sheet_inspect.png"
+    ".devshots/fleet/graphics-overhaul-asset-review-current/rt-ships-named-npc-20261116/named-2/swarm_anchor_chase.png",
+    ".devshots/fleet/graphics-overhaul-asset-review-current/rt-ships-named-npc-20261116/named-2/report.json",
+    ".devshots/asset-cook-2/before/batch4a/swarm_anchor_close.png"
   ],
-  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The archived views are isolated renderer captures without served-byte digests. The current package is byte-verified separately. Ordinary-route emitter and vane readability during a live field remains unverified.",
+  "performance": "Current visible package levels contain 17 primitives and 8,108 triangles at LOD0, 16 and 3,240 at LOD1, and 16 and 1,456 at LOD2, excluding the collider. Eleven LOD0 primitives belong to moving vanes. The clean chase preview reports 17 hull draw submissions. Six KTX2 images supply 1024-square panel and 512-square machinery albedo, normal, and ORM. The combined ORM is reused for occlusion. Lower levels save one primitive as well as triangles."
 }

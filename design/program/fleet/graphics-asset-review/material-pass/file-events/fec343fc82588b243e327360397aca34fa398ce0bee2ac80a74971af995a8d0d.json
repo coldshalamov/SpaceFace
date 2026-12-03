@@ -1,0 +1,17 @@
+{
+  "path": "assets/ui/generated/crests/faction_dmc.webp",
+  "sha256": "b65255c46b0af809f2a7928f933f0d38d83759e9eaf50262990a19a9e3edb9df",
+  "bytes": 35868,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/reference-marks-1.jpg",
+    "src/ui/orrery/crestOrbit.js",
+    "src/ui/orrery/chartInstruments.js",
+    "src/ui/screens/codex.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current alpha-cut mark against the dark UI ground. Its silhouette and weight match its display family.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 512,
+  "height": 512
+}

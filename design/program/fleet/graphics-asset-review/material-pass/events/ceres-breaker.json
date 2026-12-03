@@ -8,8 +8,11 @@
     ".devshots/material-review-ceres-weapons/ceres_breaker_inspect.png",
     ".devshots/material-review-ceres-weapons/_sheet_inspect.png",
     "scripts/build-render-package-pilots.mjs",
-    "src/render/assetLoader.js"
+    "src/render/assetLoader.js",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/ceres_breaker_chase.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/ceres_breaker_close.png"
   ],
   "remaining": "Inspect other sides and ordinary player-route or mounted appearance; assess practical rendering cost and surface concerns noted.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 36 draws, close 36 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Open-sided yellow gantry and fine rail detail give it an appropriate yard scale. The chase crop cuts off the arms. Use the larger-ship framing for that view."
 }

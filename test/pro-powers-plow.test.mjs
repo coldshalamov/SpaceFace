@@ -34,6 +34,29 @@ function visibleSheetDraws(root) {
   return draws.sort((a, b) => a.renderOrder - b.renderOrder || a.id - b.id);
 }
 
+test('an environmental cone leaves the bow dark until the player casts Plow', () => {
+  const f = fixture(0);
+  const [playerCone] = f.state.fields.active;
+  const intake = { ...playerCone, id: 'environment_helios_helios_claim_cracker_intake', ownerId: null,
+    center: { x: 720, z: -402 }, dir: { x: 0, z: -1 }, radius: 100 };
+  try {
+    f.state.fields.active = [intake];
+    f.step(0);
+    assert.equal(f.fx.sheets.sustainedCursor, 0);
+    assert.equal(f.lights.size, 0);
+    assert.equal(f.distortions.length, 0);
+
+    f.state.fields.active.push(playerCone);
+    f.step(1);
+    assert.equal(f.fx.sheets.sustainedCursor, 3);
+    assert.equal(f.lights.size, 1);
+    assert.equal(f.distortions[0].x, playerCone.center.x);
+    assert.equal(f.distortions[0].z, playerCone.center.z);
+  } finally {
+    f.fx.dispose();
+  }
+});
+
 test('P8: every rock receives two four-segment arcs at both density limits, without GPU or sim writes', () => {
   for (const count of [1, 50]) {
     const f = fixture(count), before = JSON.stringify(f.state.entityList);

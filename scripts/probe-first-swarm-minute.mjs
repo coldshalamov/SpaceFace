@@ -2,7 +2,7 @@
 // probe-first-swarm-minute.mjs — the first minute of a Swarm run, played the way a stranger plays it.
 //
 //   node scripts/fleet/game-lock.mjs run -- node scripts/probe-first-swarm-minute.mjs
-//     [--out=dir] [--stamp=<id>] [--opening-only] [--line-only]
+//     [--out=dir] [--stamp=<id>] [--opening-only | --line-only | --dart-lesson-only]
 //
 // The real desktop build (isolated Electron profile) opens at the title in an inactive window that
 // never takes focus. The probe opens the Swarm door and uses the preparation screen to launch round 1. It
@@ -30,7 +30,7 @@ import { loadPlaywright } from './lib/load-playwright.mjs';
 import { createIsolatedElectronLaunch, buildIsolatedElectronEnv } from './lib/electronTestIsolation.mjs';
 import launchProtocol from './lib/electronLaunchProtocol.cjs';
 import { provisionElectronRuntime } from './lib/electronRuntimeProvisioning.mjs';
-import { installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
+import { installCspSafePlaywrightPolling, withPlaywrightDeadline } from './lib/playwrightCspPolling.mjs';
 import {
   answerFirstRunPrompt,
   dismissCinematicIntro,
@@ -46,6 +46,14 @@ const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
   return m ? [m[1], m[2] ?? true] : [a, true];
 }));
 const lineOnly = argv['line-only'] === true;
+const dartLessonOnly = argv['dart-lesson-only'] === true;
+if (argv['dart-lesson-only'] !== undefined && (!dartLessonOnly || lineOnly || argv['opening-only'])) {
+  throw new Error('Use --dart-lesson-only without --opening-only or --line-only');
+}
+const DART_SIM_LIMIT_S = 130;
+const DART_FLIGHT_WALL_MS = 220_000;
+const DART_START = { arena: 'helios_core', stake: 'contender', hull: 'ship_hornet', gun: 'wpn_autocannon_s',
+  seed: 73311, wave: 1, credits: 0, zeroScrapOpening: true };
 const STAMP = String(argv.stamp || new Date().toISOString().replace(/\.\d+Z$/, '').replace(/:/g, '-'));
 const OUT = path.resolve(ROOT, String(argv.out || `.devshots/demo/swarm-minute/${STAMP}`));
 mkdirSync(OUT, { recursive: true });
@@ -101,7 +109,7 @@ async function shot(name) {
   const file = path.join(OUT, `${String(frameNo).padStart(2, '0')}-${slug(name)}.png`);
   const at = Date.now();
   try {
-    await page.screenshot({ path: file, timeout: 20_000 });
+    await page.screenshot({ path: file, timeout: dartLessonOnly ? 8_000 : 20_000 });
     facts.frames.push({ file, name: slug(name), beat: name, t: rel(at), at });
     log(`frame ${path.relative(ROOT, file)} @ ${rel(at).toFixed(1)}s`);
     return file;
@@ -272,7 +280,7 @@ const readScene = () => page.evaluate(() => {
 
 // ---------- observers ----------
 async function installObservers() {
-  await page.evaluate((watchLine) => {
+  await page.evaluate(({ watchLine, watchDart }) => {
     const host = window.__swarmMinute = window.__swarmMinute || { seen: new Map(), events: [], frames: 0, raf: false };
     if (watchLine) {
       host.linePresses = [];
@@ -296,6 +304,7 @@ async function installObservers() {
         'survival:waveCleared', 'run:ended', 'toast', 'hud:firstUse',
         'tutorial:say', 'onboarding:say', 'ui:pushScreen', 'game:loadingProgress', 'game:new',
       ];
+      if (watchDart) names.push('run:started');
       for (const name of names) {
         try {
           bus.on(name, (payload) => {
@@ -318,6 +327,8 @@ async function installObservers() {
               ceiling: p.ceiling ?? null,
               label: p.label || null,
               detail: p.detail || null,
+              ...(watchDart ? { tick: p.tick ?? window.SF?.state?.tick ?? null,
+                simTime: window.SF?.state?.simTime ?? null, outcome: p.outcome ?? null } : {}),
             });
           });
         } catch (_) { /* the bus is optional during boot */ }
@@ -328,7 +339,7 @@ async function installObservers() {
       const loop = () => { host.frames += 1; requestAnimationFrame(loop); };
       requestAnimationFrame(loop);
     }
-  }, lineOnly);
+  }, { watchLine: lineOnly, watchDart: dartLessonOnly });
 }
 
 const sampleWords = () => page.evaluate(() => {
@@ -515,7 +526,7 @@ async function pump() {
   const snap = await readScene();
   const now = Date.now();
   await sampleLoading(now);
-  if (!lineOnly && now >= nextWordsAt) {
+  if (!lineOnly && !dartLessonOnly && now >= nextWordsAt) {
     nextWordsAt = now + 500;
     const rows = await sampleWords();
     for (const r of rows) {
@@ -524,7 +535,7 @@ async function pump() {
       wordCount += 1;
     }
   }
-  if (!lineOnly && now >= nextPeriodicAt) {
+  if (!lineOnly && !dartLessonOnly && now >= nextPeriodicAt) {
     nextPeriodicAt = now + 2000;
     const secs = Math.max(0, Math.round((now - (pressAt || now)) / 1000));
     await shot(`s${String(secs).padStart(3, '0')}`);
@@ -613,8 +624,10 @@ async function takeCard(label) {
   facts.cards.push({ t: rel(), label, faces, offer: snap.offer, banked: snap.banked, level: snap.level });
   beat('level-card', `level ${snap.level} · banked ${snap.banked} · ${(faces || '').replace(/\n+/g, ' / ').slice(0, 160)}`);
   step('level-card', true, `level ${snap.level} · banked ${snap.banked} · ${(faces || '').replace(/\n+/g, ' / ').slice(0, 200)}`);
-  await sleep(1500); // keep the hand on screen so the still is the card, then take it
-  await shot(`${label}-card`);
+  if (!dartLessonOnly) {
+    await sleep(1500); // keep the hand on screen so the still is the card, then take it
+    await shot(`${label}-card`);
+  }
   for (let i = 0; i < 4; i += 1) {
     const still = await page.evaluate(() => {
       const el = document.querySelector('[data-pilot-cards]');
@@ -635,7 +648,7 @@ async function takeCard(label) {
   } else {
     step('level-card-taken', true, 'card closed with 1');
   }
-  await shot(`${label}-card-taken`);
+  if (!dartLessonOnly) await shot(`${label}-card-taken`);
 }
 
 async function handleDraft(label) {
@@ -654,7 +667,7 @@ async function handleDraft(label) {
   const buttons = await readVisibleButtons();
   facts.drafts.push({ t: rel(), label, text, buttons, wave: snap.wave, phase: snap.phase });
   step('draft', true, `round ${snap.wave} cleared? phase ${snap.phase} · buttons ${buttons.map((b) => b.text).slice(0, 6).join(' | ')}`);
-  await shot(`${label}-draft`);
+  if (!dartLessonOnly) await shot(`${label}-draft`);
   const clicked = await clickButtonByText('^(Launch|Continue|Next|Take the win|Keep going)\\b')
     || await clickButtonByText('\\b(Launch|Continue)\\b');
   if (!clicked) {
@@ -662,7 +675,7 @@ async function handleDraft(label) {
     await sleep(500);
   }
   await sleep(700);
-  await shot(`${label}-draft-launch`);
+  if (!dartLessonOnly) await shot(`${label}-draft-launch`);
   step('draft-launch', true, clicked ? `clicked "${clicked}"` : 'pressed Enter');
   return 'launched';
 }
@@ -1268,6 +1281,287 @@ async function deathInput(snap, elapsedMs, now) {
   if (target.screen && now % 400 < 120) await aimAt(clampPoint(target.screen));
 }
 
+async function prepareDartOpening() {
+  // The Play front offers only the three Adventure starters. More exposes the
+  // ordinary Swarm hull picker and the same free starter gun in its armory.
+  const door = page.locator('[data-screen="crucible"]');
+  const click = (control, timeout = 10_000) => control.click({ timeout, noWaitAfter: true });
+  const choose = async control => {
+    if (await control.getAttribute('aria-pressed', { timeout: 5_000 }) !== 'true') await click(control);
+  };
+  await click(door.getByRole('button', { name: /^More: Gauntlet/ }), 15_000);
+  await choose(door.locator('button[data-ruleset="swarm"]'));
+  await choose(door.locator(`button[data-arena-id="${DART_START.arena}"]`));
+  await choose(door.locator(`button[data-stake-id="${DART_START.stake}"]`));
+  const roundOne = door.getByRole('button', { name: /^Zone 1, .* from round 1\./ });
+  if (await roundOne.isVisible()) await choose(roundOne);
+  const seed = door.getByRole('textbox', { name: 'Run seed' });
+  const seedField = door.locator('input[aria-label="Run seed"]');
+  if (await seedField.inputValue({ timeout: 5_000 }) !== String(DART_START.seed)) {
+    if (!await seed.isVisible()) await click(door.getByText('Seed, perks, hangar & records', { exact: true }));
+    await seed.fill(String(DART_START.seed), { timeout: 5_000 });
+  }
+  await click(door.locator('button.orr-prep-continue'));
+  const shipPage = page.locator('[data-screen="crucible"][data-prep-step="1"]');
+  await choose(shipPage.locator(`button.sf-crd-hull[data-starter-id="hull:${DART_START.hull}"]`));
+
+  // Resolve the existing policy once while setup owns the page. This closure only
+  // reads the game mirror and owns the observer's local bot state.
+  await withPlaywrightDeadline(8_000, () => new Error('Round 3 Dart: Gunner module unavailable'), () => page.evaluate(async seed => {
+    const { createPilotBot, createBotWorldSnapshot } = await import('/src/testing/bots/pilotBot.js');
+    const pilot = createPilotBot({ persona: 'gunner:ordinary', seed });
+    let lastTick = -1;
+    window.__swarmMinute.dartGunner = state => {
+      if (state.tick === lastTick) return null;
+      lastTick = state.tick;
+      return pilot.decide(createBotWorldSnapshot(state));
+    };
+  }, DART_START.seed));
+
+  await click(shipPage.locator('button.sf-swarm-enter-key'));
+  const armory = page.locator('[data-screen="crucibleDraft"]');
+  await click(armory.getByRole('button', { name: /\. Autocannon S\./ }), 35_000);
+  await click(armory.getByRole('button', { name: 'Fit free: Autocannon S', exact: true }));
+  const fitted = await page.waitForFunction(gun => window.SF?.state?.run?.modifiers?.some(
+    row => row.startingEquipment === true && row.defId === gun), DART_START.gun, { timeout: 10_000 });
+  await fitted.dispose();
+  const opening = await page.evaluate(() => {
+    const state = window.SF.state;
+    const run = state.run;
+    const ship = state.player.ownedShips[state.player.activeShipIndex];
+    return { arena: run.arenaId, stake: run.telemetry?.swarmStake, hull: ship?.defId,
+      gun: run.modifiers.find(row => row.startingEquipment)?.defId, seed: run.seed, wave: run.wave + 1,
+      credits: run.credits, zeroScrapOpening: run.telemetry?.zeroScrapOpening };
+  });
+  facts.dartLesson.opening = opening;
+  for (const [key, value] of Object.entries(DART_START)) {
+    if (opening[key] !== value) throw new Error(`Round 3 Dart: ${key} expected ${value}, saw ${opening[key]}`);
+  }
+  await click(armory.getByRole('button', { name: 'Launch round 1', exact: true }), 15_000);
+}
+
+const readDartGunnerFrame = () => page.evaluate(() => {
+  const game = window.SF;
+  const state = game?.state;
+  const run = state?.run;
+  const me = state?.entities?.get(state.playerId);
+  const top = game?.ctx?.screenManager?.top?.();
+  const visible = selector => document.querySelector(selector)?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) === true;
+  const card = visible('[data-pilot-cards]');
+  const draft = top === 'crucibleDraft' || visible('[data-screen="crucibleDraft"]');
+  const runOver = visible('.sf-runover');
+  const frame = { wave: run?.wave ?? null, phase: run?.phase ?? null, outcome: run?.outcome ?? null,
+    simTime: state?.simTime ?? null, tick: state?.tick ?? null, alive: me?.alive ?? null, card, draft, runOver };
+  if (!me?.alive || run?.phase !== 'active' || run.wave >= 3 || state.mode !== 'flight' || top || card || draft || runOver
+      || document.visibilityState !== 'visible' || state.timeScale <= 0 || state.render?.flightVeilHoldsSim
+      || visible('#boot-overlay') || visible('#sf-focus-pause') || visible('#sf-world-hold')) return frame;
+  const intent = window.__swarmMinute.dartGunner(state);
+  if (!intent) return { ...frame, repeated: true };
+  const rect = document.getElementById('gl-canvas')?.getBoundingClientRect();
+  const aim = intent.aim && game.ctx.helpers.worldToScreen(intent.aim);
+  const point = rect && aim?.onScreen && !aim.behind && aim.x >= 0 && aim.y >= 0 && aim.x < rect.width && aim.y < rect.height
+    ? { x: Math.round(rect.left + aim.x), y: Math.round(rect.top + aim.y) } : null;
+  return { ...frame, intent: { keys: [...intent.keys], point, fire: !!(point && intent.fire),
+    verbPress: !intent.aim || point ? intent.verbPress ?? null : null } };
+});
+
+function createDartGunnerInput(counts) {
+  let lastPoint = null;
+  let pulse = null;
+  return async function applyGunner(frame, signal) {
+    if (signal.aborted || frame.repeated) return;
+    const intent = frame.intent;
+    if (!intent) {
+      await releaseAll();
+      pulse = null;
+      lastPoint = null;
+      return;
+    }
+    counts.samples += 1;
+    const { point, verbPress } = intent;
+    if (point && (!lastPoint || point.x !== lastPoint.x || point.y !== lastPoint.y)) {
+      await page.mouse.move(point.x, point.y);
+      lastPoint = point;
+      counts.aimMoves += 1;
+    }
+    if (signal.aborted) return;
+    const wanted = new Set(intent.keys);
+    if (verbPress) {
+      // An already-held F must get a new edge when the policy asks for a tap.
+      await keyUp(verbPress);
+      pulse = { key: verbPress, untilTick: frame.tick + 2 };
+      counts.verbPresses += 1;
+    }
+    if (pulse && frame.tick >= pulse.untilTick) pulse = null;
+    if (pulse) wanted.add(pulse.key);
+    for (const code of [...held]) if (!wanted.has(code)) await keyUp(code);
+    if (signal.aborted) return;
+    for (const code of wanted) await keyDown(code);
+    if (signal.aborted) return;
+    if (intent.fire && !mouseLeftDown) counts.firePresses += 1;
+    await leftButton(intent.fire);
+  };
+}
+
+// Observe the admitted Dart's one life. Read the spawn marker from the worker mirror
+// and aim at its accepted actor pose, which can lead the compatibility entity pose.
+const readDartLessonFrame = (life) => page.evaluate((expected) => {
+  const game = window.SF;
+  const state = game?.state;
+  const render = state?.render;
+  const tick = state?.tick;
+  const cameraFrame = render?.worldSubmittedFrames;
+  const vehicle = state?.entities?.get(state.playerId);
+  const ready = { tick, simTime: state?.simTime, phase: state?.run?.phase, worldFrame: cameraFrame };
+  if (!render || state?.run?.wave !== 3 || state.mode !== 'flight') return ready;
+  const veil = document.getElementById('boot-overlay');
+  const screen = game.ctx?.screenManager?.top?.();
+  const covered = !Number.isFinite(render?.firstPlayableFrameAt) || render.flightVeilHoldsSim === true
+    || Boolean(veil?.getClientRects().length && !veil.classList.contains('hidden') && veil.style.display !== 'none')
+    || Boolean(render.contextRecovery?.pending || document.getElementById('sf-focus-pause')
+      || document.getElementById('sf-world-hold') || screen) || state.timeScale <= 0 || document.visibilityState !== 'visible';
+  ready.covered = covered;
+  const dart = expected ? state.entities.get(expected.id) : state.entityList.find(e => e?.alive === true
+    && e.data?.lootTableId === 'detonator_dart' && Number.isSafeInteger(e.data?.dartLessonUntilTick));
+  if (!dart || dart.alive !== true || !Number.isSafeInteger(dart.occupantGeneration)
+      || (expected && dart.occupantGeneration !== expected.generation)) return ready;
+  const generation = dart.occupantGeneration;
+  const actors = render.combatActors;
+  const actor = actors?.active === true ? actors.entities.get(dart.id) : dart;
+  const accepted = actor?.alive === true && actor.occupantGeneration === generation
+    && (actors?.active !== true || actors.owns(dart.id, generation));
+  const owner = game.registry?.get('render');
+  const root = accepted ? actor.mesh || owner?._meshes?.get(dart.id) : null;
+  const lens = root?.getObjectByName('Detonator Dart fuse');
+  let lampVisible = lens != null;
+  for (let node = lens; node && lampVisible; node = node.parent) {
+    lampVisible = node.visible === true;
+    if (node === root) break;
+  }
+  const rect = document.getElementById('gl-canvas')?.getBoundingClientRect();
+  const point = accepted && actor.pos && owner?.worldToScreen?.(actor.pos);
+  const onCanvas = root?.visible === true && point?.onScreen === true && point.behind !== true && rect
+    && point.x >= 0 && point.y >= 0 && point.x < rect.width && point.y < rect.height;
+  const mark = render.getSubmittedLineMark?.();
+  const selected = mark?.selected;
+  const line = game.registry?.get('vfx')?.readWindowRecoveryLine?.();
+  const chip = document.querySelector('#sf-ml2 .ml2-preview.ml2-ready-detonator');
+  const style = chip && getComputedStyle(chip);
+  const chipVisible = chip?.dataset.targetId === String(dart.id) && chip.getClientRects().length > 0
+    && style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) > 0.5;
+  return { ...ready, dart: { id: dart.id, generation, untilTick: dart.data.dartLessonUntilTick,
+    actorUntilTick: actor?.data?.dartLessonUntilTick ?? null, x: dart.pos?.x, z: dart.pos?.z,
+    pilotDistance: vehicle?.pos && Math.hypot(dart.pos.x - vehicle.pos.x, dart.pos.z - vehicle.pos.z) },
+    point: onCanvas ? { x: rect.left + point.x, y: rect.top + point.y } : null,
+    raster: { dpr: window.devicePixelRatio, width: render.renderer?.domElement?.width,
+      height: render.renderer?.domElement?.height, gpu: render.gpu?.renderer ?? null },
+    lamp: lampVisible && lens.material?.emissive ? { rgb: lens.material.emissive.getHexString(),
+      intensity: lens.material.emissiveIntensity } : null,
+    selected: selected ? { targetId: selected.targetId, generation: selected.occupantGeneration,
+      status: selected.status, reason: selected.reason } : null,
+    readyDart: Boolean(mark?.submittedPicture && mark.displayed && mark.sourceId === state.playerId
+      && selected?.status === 'ready' && selected.targetId === dart.id && selected.occupantGeneration === generation),
+    chip: chipVisible ? chip.textContent.trim() : null,
+    heldDart: Boolean(line?.id != null && line.source === state.playerId && line.target === dart.id
+      && line.targetLife === generation && line.roots?.some(mesh => mesh.visible === true)),
+  };
+}, life);
+
+async function captureDartLesson(startSim, signal) {
+  const evidence = facts.dartLesson;
+  const failLesson = reason => { evidence.status = reason; throw new Error(`Round 3 Dart: ${reason}`); };
+  const withinSimLimit = stamp => Number.isFinite(stamp) && stamp - startSim < DART_SIM_LIMIT_S;
+  const applyGunner = createDartGunnerInput(evidence.gunner);
+  let snap;
+  while (!signal.aborted) {
+    snap = await readDartGunnerFrame();
+    if (signal.aborted) return;
+    const { intent, repeated, ...status } = snap;
+    evidence.lastApproach = status;
+    if (snap.runOver || snap.phase === 'ended' || snap.alive === false) return failLesson('run-ended-before-round-3');
+    if (!withinSimLimit(snap.simTime)) return failLesson('sim-time-limit-before-round-3');
+    if (snap.wave >= 3 && snap.phase === 'active') break;
+    await applyGunner(snap, signal);
+    if (signal.aborted) return;
+    if (snap.card && Date.now() - lastCardHandledAt > 1200) await takeCard('dart-route-card');
+    else if (snap.draft && Date.now() - lastDraftHandledAt > 4000) await handleDraft(`dart-route-wave-${snap.wave}`);
+    await sleep(25);
+  }
+  if (signal.aborted) return;
+  if (snap.wave !== 3) return failLesson('round-3-not-observed');
+  await releaseAll();
+
+  let life = null;
+  while (!signal.aborted) {
+    const frame = await readDartLessonFrame(life);
+    evidence.last = frame;
+    if (!withinSimLimit(frame.simTime)) return failLesson('sim-time-limit-during-round-3');
+    if (!frame.dart && life) return failLesson('lead-dart-retired-before-free-capture');
+    if (frame.dart && !life) {
+      life = frame.dart;
+      evidence.lead = frame;
+    }
+    if (life && frame.tick >= life.untilTick) return failLesson('lesson-expired-before-free-capture');
+    if (!frame.covered && frame.point) {
+      if (frame.lamp && evidence.fuseSamples.length < 12) {
+        evidence.fuseSamples.push({ tick: frame.tick, ...frame.lamp });
+      }
+      if (frame.readyDart && frame.chip) {
+        const file = await shot('round-3-dart-free');
+        const after = await readDartLessonFrame(life);
+        evidence.free = { file, before: frame, after };
+        if (!file) return failLesson('free-png-failed');
+        if (frame.lamp?.rgb !== 'ff5030' || after.lamp?.rgb !== 'ff5030') return failLesson('free-red-fuse-unconfirmed');
+        if (after.covered || !after.point || !after.readyDart || !after.chip) return failLesson('free-chip-changed-during-capture');
+        evidence.status = 'free-captured';
+        break;
+      }
+      await aimAt(frame.point);
+    }
+    if (frame.phase === 'ended') return failLesson('run-ended-during-round-3');
+    await sleep(65);
+  }
+  if (signal.aborted) return;
+  await page.keyboard.press('KeyF');
+  const heldDeadline = Date.now() + 1_500;
+  while (!signal.aborted && Date.now() < heldDeadline) {
+    const frame = await readDartLessonFrame(life);
+    evidence.last = frame;
+    if (frame.covered || !frame.point || !frame.heldDart || frame.lamp?.rgb !== '39d0ff') {
+      if (!frame.dart || !withinSimLimit(frame.simTime)) break;
+      await sleep(65);
+      continue;
+    }
+    const file = await shot('round-3-dart-held');
+    const after = await readDartLessonFrame(life);
+    evidence.held = { file, before: frame, after, confirmed: Boolean(file && !after.covered && after.point
+      && after.heldDart && after.lamp?.rgb === '39d0ff') };
+    if (evidence.held.confirmed) evidence.status = 'free-and-held-captured';
+    return;
+  }
+  evidence.held = { confirmed: false, reason: 'no accepted cyan held picture after F' };
+}
+
+async function recordDartTerminal() {
+  const evidence = facts.dartLesson;
+  evidence.terminal = evidence.last ?? evidence.lastApproach ?? null;
+  if (!page || page.isClosed()) return;
+  try {
+    const result = await withPlaywrightDeadline(2_500, () => new Error('terminal read timed out'), () => page.evaluate(() => {
+      const state = window.SF?.state;
+      const run = state?.run;
+      const events = (window.__swarmMinute?.events || []).filter(row => row.name.startsWith('run:')
+        || row.name === 'player:death' || row.name === 'game:new' || row.name.startsWith('tether:')).slice(-200);
+      return { events, terminal: run ? { wave: run.wave, phase: run.phase, outcome: run.outcome ?? null,
+        tick: state.tick, simTime: state.simTime, alive: state.entities?.get(state.playerId)?.alive ?? null } : null };
+    }));
+    facts.events = result.events;
+    evidence.terminal = result.terminal ?? evidence.terminal;
+  } catch (error) {
+    evidence.terminalReadError = error.message;
+  }
+}
+
 // ---------- run ----------
 async function runProbe() {
   provisionElectronRuntime({ root: ROOT });
@@ -1336,7 +1630,7 @@ async function runProbe() {
   if (facts.build?.viewport?.width) viewW = facts.build.viewport.width;
   if (facts.build?.viewport?.height) viewH = facts.build.viewport.height;
   await installObservers();
-  await shot('title');
+  if (!dartLessonOnly) await shot('title');
 
   // The ordinary door opens the setup screen with the authored defaults.
   const focus = await focusSwarmDoor();
@@ -1358,9 +1652,9 @@ async function runProbe() {
   beat('swarm-press', focus.method === 'enter' ? 'Enter on the focused Swarm door' : 'mouse click on the Swarm door');
   step('swarm-press', true, `one press (${focus.method}) from the title`);
   await sleep(250);
-  await shot('swarm-press');
-  const launch = page.getByRole('button', { name: 'Launch round 1', exact: true });
-  await launch.click({ timeout: 15_000 });
+  if (!dartLessonOnly) await shot('swarm-press');
+  if (dartLessonOnly) await prepareDartOpening();
+  else await page.getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout: 15_000 });
   facts.times.launchRoundAt = new Date().toISOString();
   step('launch-round-1', true, 'launched from the Swarm setup screen');
 
@@ -1447,8 +1741,8 @@ async function runProbe() {
       facts.times.pressToLiveControlS = Math.round((controlAt - pressAt) / 100) / 10;
       beat('round-start', `wave ${snap.wave} live in the arena`);
       step('round-live', true, `${facts.times.pressToLiveControlS.toFixed(1)} s after the press (loading gone, no screen up) · scheme ${snap.scheme || '?'} · shield ${Math.round(snap.player.shield ?? -1)}/${Math.round(snap.player.shieldMax ?? -1)} hull ${Math.round(snap.player.hull ?? -1)}/${Math.round(snap.player.hullMax ?? -1)}`);
-      await shot('round-start');
-      await captureLoadingFinal('firstLaunch');
+      if (!dartLessonOnly) await shot('round-start');
+      if (!dartLessonOnly) await captureLoadingFinal('firstLaunch');
       break;
     }
     if (snap.ui?.runOver || snap.phase === 'ended') break;
@@ -1457,6 +1751,15 @@ async function runProbe() {
   }
   if (!controlAt) throw new Error('the live arena never took control within 180 s');
   if (!Number.isFinite(roundStartedAt)) roundStartedAt = snap.simTime;
+  if (dartLessonOnly) {
+    facts.dartLesson.status = 'armed';
+    const remaining = Math.max(1, DART_FLIGHT_WALL_MS - (Date.now() - controlAt));
+    await withPlaywrightDeadline(remaining, () => {
+      facts.dartLesson.status = 'flight-wall-limit';
+      return new Error('Round 3 Dart: flight-wall-limit');
+    }, (signal) => captureDartLesson(roundStartedAt, signal));
+    return;
+  }
 
   // About 60 s of world time, then allow the ship to die. If the round is about to clear, give it a
   // short extension so the first level-up card (the packet's beat) is seen rather than missed.
@@ -1770,15 +2073,23 @@ async function closeRuntime() {
 
 async function main() {
   let failure = null;
+  if (dartLessonOnly) facts.dartLesson = {
+    status: 'setup', expectedOpening: DART_START, authorityReference: '.devshots/bots/cx106-round3-dart-play.json',
+    simLimitS: DART_SIM_LIMIT_S, flightWallLimitMs: DART_FLIGHT_WALL_MS, fuseSamples: [],
+    gunner: { persona: 'gunner:ordinary', input: 'Playwright keyboard and mouse', samples: 0, aimMoves: 0, firePresses: 0, verbPresses: 0 },
+  };
   try {
     await runProbe();
   } catch (e) {
     failure = e;
     log(`FAILED ${e.stack || e.message}`);
     facts.error = String(e.message || e);
-    if (page && !page.isClosed()) await shot('failure').catch(() => {});
+    if (facts.dartLesson?.status === 'setup') facts.dartLesson.status = 'setup-failed';
+    if (facts.dartLesson?.status === 'armed') facts.dartLesson.status = 'probe-error';
+    if (!dartLessonOnly && page && !page.isClosed()) await shot('failure').catch(() => {});
   } finally {
     await releaseAll().catch(() => {});
+    if (dartLessonOnly) await recordDartTerminal();
     await captureLoadingFinal('exit').catch(error => { facts.loading.exitError = error.message; });
     try { await closeRuntime(); }
     catch (error) { failure ??= error; facts.runtimeCloseError = error.message; }
@@ -1794,7 +2105,7 @@ async function main() {
     facts.finishedAt = new Date().toISOString();
     let contact = null;
     try {
-      if (!lineOnly && runtimeClosed) contact = await buildContactSheet();
+      if (!lineOnly && !dartLessonOnly && runtimeClosed) contact = await buildContactSheet();
     } catch (e) {
       log(`contact sheet failed: ${e.message}`);
       facts.sheetError = String(e.message || e);

@@ -26,8 +26,8 @@
     "metadataUrl": "assets/ships/release/render-packages/hull-miner/render-package.json",
     "outputDir": "assets/ships/release/render-packages/hull-miner",
     "releaseAssetId": "hull_miner",
-    "releaseBytes": 3083224,
-    "releaseSha256": "c231068187abe5ae87f0c7180b9a397dc55c9b093101607e4af8504b9d42c118",
+    "releaseBytes": 1821036,
+    "releaseSha256": "f0e4d145cbe3a2c1278adf1c7b2b77bd50565687ab1ac6836dc4d5c7319876c8",
     "rootNode": "HULL_MINER_ROOT",
     "runtimeAssetId": "SF_HULL_MINER",
     "slot": "hull",
@@ -40,11 +40,11 @@
     "ktx2Textures": 5,
     "meshoptBufferViews": 16,
     "release": "assets/ships/release/parts/hulls/hull_miner.glb",
-    "releaseBytes": 3083224,
-    "releaseSha256": "c231068187abe5ae87f0c7180b9a397dc55c9b093101607e4af8504b9d42c118",
+    "releaseBytes": 1821036,
+    "releaseSha256": "f0e4d145cbe3a2c1278adf1c7b2b77bd50565687ab1ac6836dc4d5c7319876c8",
     "source": "assets/ships/parts/hulls/hull_miner.glb",
-    "sourceBytes": 3976500,
-    "sourceSha256": "0de79af2fc53a514214bc49074b82062317a77dac652cca163697471a1694e3a",
+    "sourceBytes": 4407284,
+    "sourceSha256": "e7a58151c99fc58340960bce27cc397eb692bc8a355d90417f53ee2fdcb308c1",
     "textures": 5
   },
   "runtime": {
@@ -225,8 +225,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 3083224,
-    "sha256": "c231068187abe5ae87f0c7180b9a397dc55c9b093101607e4af8504b9d42c118",
+    "bytes": 1821036,
+    "sha256": "f0e4d145cbe3a2c1278adf1c7b2b77bd50565687ab1ac6836dc4d5c7319876c8",
     "uri": "assets/ships/release/parts/hulls/hull_miner.glb"
   }
 }

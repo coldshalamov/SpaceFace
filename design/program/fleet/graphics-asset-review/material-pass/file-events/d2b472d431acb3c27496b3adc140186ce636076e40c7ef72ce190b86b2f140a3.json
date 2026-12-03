@@ -1,0 +1,11 @@
+{
+  "path": "assets/portraits/portrait_nine_finger_abe.jpg",
+  "sha256": "48e6a6f1a8e25038900575f048289b1a4ab02563334d905b905b74367e56e50b",
+  "status": "reviewed",
+  "reviewed": "Opened the accepted portrait crop for nine_finger_abe at the People screen sizes. The current registry binds it to the named character.",
+  "changes": "Promoted the selected crop from the original ImageGen PNG into a progressive JPEG.",
+  "evidence": [
+    "assets/portraits/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/cast-portrait-review.json"
+  ]
+}

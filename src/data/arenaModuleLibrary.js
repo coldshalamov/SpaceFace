@@ -419,7 +419,10 @@ function bankShotEligible(projectile) {
 export function crusherPhase(crusher, elapsedS) {
   const cycle = cycleOf(crusher);
   const period = cycle.warningS + cycle.surgeS + cycle.calmS;
-  const t = ((finite(elapsedS) % period) + period) % period;
+  const elapsed = finite(elapsedS);
+  const delay = crusher?.ram === true ? Math.max(0, finite(crusher.firstWarningDelayS)) : 0;
+  if (delay > 0 && elapsed < delay) return { phase: 'calm', strength: 0, remainingS: delay - elapsed };
+  const t = (((elapsed - delay) % period) + period) % period;
   if (t < cycle.warningS) return { phase: 'warning', strength: 0, remainingS: cycle.warningS - t };
   if (t < cycle.warningS + cycle.surgeS) {
     return {
@@ -463,13 +466,16 @@ export function stepCrusher(crusher, body, elapsedS, dt = ARENA_TOY_DT) {
   const vz = vel.z + az * step;
   const next = { x: pos.x + vx * step, z: pos.z + vz * step };
   const anvil = vec(crusher && crusher.anvil);
-  const dist = Math.hypot(next.x - anvil.x, next.z - anvil.z);
+  const ram = crusher?.ram === true;
+  const stampPos = ram ? pos : next;
+  const dist = Math.hypot(stampPos.x - anvil.x, stampPos.z - anvil.z);
   // The radial throat consumes a hull already moving at crumple speed inside
   // its radius. Its queued pull cannot stand in for a native velocity sample.
-  const speed = radial ? hypotOf(vel) : Math.hypot(vx, vz);
-  const reach = Math.max(4, finite(crusher && crusher.anvilRadius, 22)) + Math.max(1, finite(body && body.radius, ARENA_TOY_LIGHT_RADIUS));
-  const crushed = clock.phase === 'surge' && admitted && (radial || dist <= reach)
-    && speed >= TERRAIN_CRUMPLE_LAW.threshold;
+  const speed = ram ? finite(crusher.ramSpeedWuS) : radial ? hypotOf(vel) : Math.hypot(vx, vz);
+  const reach = Math.max(4, finite(crusher && crusher.anvilRadius, 22))
+    + (ram ? 0 : Math.max(1, finite(body && body.radius, ARENA_TOY_LIGHT_RADIUS)));
+  const inJaw = (!ram && radial) || dist <= reach;
+  const crushed = clock.phase === 'surge' && admitted && inJaw && speed >= TERRAIN_CRUMPLE_LAW.threshold;
   return { pos: next, vel: { x: vx, z: vz }, phase: clock.phase, speed, crushed, dist };
 }
 

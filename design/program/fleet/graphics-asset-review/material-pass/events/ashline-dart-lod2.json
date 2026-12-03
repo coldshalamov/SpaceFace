@@ -1,12 +1,16 @@
 {
   "packageKey": "ashline-dart-lod2",
-  "packageSha256": "7c342568c7eca882d37d1c68ee5648c65b632243194fb133c40cbf626ebe0b97",
+  "packageSha256": "6f8e07fbe956b2ce4ade87379c4cc2a6d0d927bb5d759cfe243a1af25a399eef",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged LOD2 inspect view: Pointed hull and orange illuminated lines remain recognizable. Packaged geometry has 5029 vertex references and 4233 indexed triangles; preview observed 15 draws.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-a/ashline_dart_lod2_inspect.png"
+    ".devshots/lod-material-review-a/ashline_dart_lod2_inspect.png",
+    ".devshots/graphics-review-dec02/assets/ashline_dart_lod2_chase.png",
+    ".devshots/graphics-review-dec02/assets/ashline_dart_lod2_close.png"
   ],
   "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The silhouette and bright accents survive. The aft form simplifies visibly at close inspection, which makes the distance transition worth checking in motion.",
+  "previousVerifiedSha256": "7c342568c7eca882d37d1c68ee5648c65b632243194fb133c40cbf626ebe0b97"
 }

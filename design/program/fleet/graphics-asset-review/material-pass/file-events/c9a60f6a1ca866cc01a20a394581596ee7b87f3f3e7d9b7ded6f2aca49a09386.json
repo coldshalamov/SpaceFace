@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/generated/codex/entries/cargo-47a-assay-sample.webp",
+  "sha256": "bf0793c41a505a2b42ec2d9143dd23b32b00563034076ab5c7b489e7398b27e0",
+  "bytes": 133010,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/codex-1.jpg",
+    "src/ui/screens/codex.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current circular plate at the reader scale. The art has an intact crop and the selected entry owns its binding.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 640,
+  "height": 640
+}

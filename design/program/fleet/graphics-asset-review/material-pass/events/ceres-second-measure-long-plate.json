@@ -1,13 +1,29 @@
 {
   "packageKey": "ceres-second-measure-long-plate",
   "packageSha256": "c16a043a8672713fa1ad6890b94905d74a5feaff22de4336efdd99a7711132b4",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Long section has panels and bracing; inspect shaded sides in context.",
+  "status": "passed",
+  "reviewed": "The original chart approach and a separate public Continue prepared at the south side both mounted the exact scale-2 stowed long plate. The opened centered yard frame shows its blue-grey deck plates, darker diagonal bracing and amber edge marks beside the adjacent shell. The intervening late approach left its slot empty after an authored-queue cancellation. On December 3 the prepared Cathedral Continue followed the Ceres Chart target and used normal flight controls to reach the settled lateral view. All three installed sections were visible with their authored surfaces.",
   "changes": "None.",
+  "sourceProvenance": "The current authored file from d3da4017e9 has the same decoded nodes and materials as the previous pinned source. The rebuilt release is byte-identical. The release manifest now binds the current source SHA and byte length.",
   "evidence": [
     ".devshots/landmark-material-review-a/place_ceres_second_measure_long_plate_inspect.png",
-    ".devshots/landmark-material-review-a/_sheet_inspect.png"
+    ".devshots/landmark-material-review-a/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks/second-measure-approach.png",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks/report.json",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-pruned/second-measure-lateral.png",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-pruned/report.json",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-section-admission/stowed-sections.png",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-section-admission/report.json",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-section-approach/report.json",
+    "test/authored-upgrade-queue-lifecycle.test.mjs",
+    ".devshots/graphics-review-dec02/ceres-source-reconcile/publication.json",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-late-verified/report.json",
+    ".devshots/graphics-review-dec03/ceres-after-opening-batch/report.json",
+    ".devshots/graphics-review-dec03/ceres-after-opening-batch/second-measure-settled.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The installed structure now has direct late-approach coverage. The detached stage was outside this capture.",
+  "lifecycleFix": "The authored place wrapper now returns a current queued cancellation to Awaiting, clears its completed request and rearms an existing fallback trigger. Deterministic crossbeam fixtures prove both retry paths and preserve a newer queued request. Long plate uses the same wrapper.",
+  "lateApproachRetry": "The instrumented Cathedral-start Continue fetched this exact package and enqueued the long plate at saved tick 600. Startup could not finish before flight, so the late-flight cancellation and retry path stayed unobserved in this run.",
+  "performance": "The 370,940-byte package encodes 15 primitives, 13,770 triangles and 6 images across its tiers. The exact SHA was served in the completed capture runs and the interrupted startup. The centered installed long plate submitted 5 package draws and 8,716 LOD0 triangles. The cancelled approach submitted zero. The settled chart approach submitted 5 draws and 8,716 triangles for this visible row, including any runtime status lamps.",
+  "postFixApproach": "Settled at tick 1867, 3.95 WU/s and stock overhead zoom 330. All three sections were stowed and their live roots ready. The exact package body matched its recorded SHA."
 }

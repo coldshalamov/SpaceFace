@@ -1,12 +1,16 @@
 {
   "packageKey": "towline-odo-lod1",
-  "packageSha256": "543f7e52cf807dbeb9fd0af9831b97277e654d7f3d2ffcfadc734b939ecc3463",
+  "packageSha256": "9e0a3c901ac047626d4b87a72252dadf070385f472ec65ee8ef84d0b303f52a3",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged LOD1 inspect view: Teal hull and orange drum remain recognizable. Packaged geometry has 3263 vertex references and 2418 indexed triangles; preview observed 9 draws.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-c/towline_odo_lod1_inspect.png"
+    ".devshots/lod-material-review-c/towline_odo_lod1_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_odo_lod1_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_odo_lod1_close.png"
   ],
   "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 6 draws, close 6 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The ring and body markings survive with six draws. The close view shows a simpler ring shape.",
+  "previousVerifiedSha256": "543f7e52cf807dbeb9fd0af9831b97277e654d7f3d2ffcfadc734b939ecc3463"
 }

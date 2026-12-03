@@ -1,0 +1,11 @@
+{
+  "path": "assets/portraits/portrait_ferrow.jpg",
+  "sha256": "556dadf7d66cc3500e2aa095a6b44e197b3c82d1372804a21c4529a74d9135ac",
+  "status": "reviewed",
+  "reviewed": "Opened the accepted portrait crop for ferrow at the People screen sizes. The current registry binds it to the named character.",
+  "changes": "Promoted the selected crop from the original ImageGen PNG into a progressive JPEG.",
+  "evidence": [
+    "assets/portraits/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/cast-portrait-review.json"
+  ]
+}

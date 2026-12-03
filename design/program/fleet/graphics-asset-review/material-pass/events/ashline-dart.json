@@ -1,12 +1,16 @@
 {
   "packageKey": "ashline-dart",
-  "packageSha256": "79b7688b166609089afdc817fc11a9646ae6131e8893f6862b7625f442a7c158",
+  "packageSha256": "092e45e16091e94375f6ccad6b5b1fd6fe63eeb01c725d96a8396ce318a8b811",
   "status": "needs follow-up",
   "reviewed": "Current asset in isolated inspect view. Dark hull, warning bands and emissive strips read cohesively in this view.",
   "changes": "None; no obvious inconsistent material found in this view.",
   "evidence": [
-    ".devshots/ship-material-review-ashline/ashline_dart_inspect.png"
+    ".devshots/ship-material-review-ashline/ashline_dart_inspect.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/ashline_dart_chase.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/ashline_dart_close.png"
   ],
   "remaining": "Inspect other sides, LODs and normal player-route presentation before closing the review; assess practical rendering cost.",
-  "performance": "No shipping changes yet. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Complete recapture shows the needle profile, striped wings and warm ring at chase size. The close view confirms those cues are anchored to the hull.",
+  "previousVerifiedSha256": "79b7688b166609089afdc817fc11a9646ae6131e8893f6862b7625f442a7c158"
 }

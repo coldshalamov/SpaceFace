@@ -39,6 +39,13 @@ const PART_COUNT = CREDIT_CHIP_PART_NAMES.length;
 const INITIAL_CAPACITY = 64;
 const GROWTH_FACTOR = 2;
 
+const _ghostPos = new THREE.Vector3();
+const _ghostEuler = new THREE.Euler(0, 0, 0, 'XYZ');
+const _ghostQuat = new THREE.Quaternion();
+const _ghostScale = new THREE.Vector3();
+const _ghostMatrix = new THREE.Matrix4();
+const _ghostPartMatrix = new THREE.Matrix4();
+
 function nextCapacity(value) {
   let result = Math.max(INITIAL_CAPACITY, 1);
   while (result < value) result *= GROWTH_FACTOR;
@@ -145,15 +152,23 @@ export function createCreditChipBatch(scene, options = {}) {
   function ensureBucket(index, leaf, capacity) {
     let bucket = buckets[index];
     if (bucket && bucket.mesh && bucket.capacity >= capacity
-        && bucket.geometry === leaf.geometry && bucket.material === leaf.material) return bucket;
+        && bucket.geometry === leaf.geometry && bucket.material === leaf.material) {
+      if (!bucket.localMatrix) {
+        if (typeof leaf.updateMatrix === 'function') leaf.updateMatrix();
+        bucket.localMatrix = leaf.matrix ? leaf.matrix.clone() : new THREE.Matrix4();
+      }
+      return bucket;
+    }
     if (!bucket) {
-      bucket = { index, geometry: null, material: null, mesh: null, capacity: 0 };
+      bucket = { index, geometry: null, material: null, mesh: null, capacity: 0, localMatrix: null };
       buckets[index] = bucket;
     }
     disposeBucket(bucket);
     bucket.geometry = leaf.geometry;
     bucket.material = leaf.material;
     bucket.capacity = capacity;
+    if (typeof leaf.updateMatrix === 'function') leaf.updateMatrix();
+    bucket.localMatrix = leaf.matrix ? leaf.matrix.clone() : new THREE.Matrix4();
     const mesh = new THREE.InstancedMesh(leaf.geometry, leaf.material, capacity);
     mesh.name = `SF_CreditChipInstances_${CREDIT_CHIP_PART_NAMES[index]}`;
     mesh.count = 0;
@@ -216,14 +231,37 @@ export function createCreditChipBatch(scene, options = {}) {
     return true;
   };
 
+  function bucketsReadyForGhosts() {
+    for (let p = 0; p < PART_COUNT; p++) {
+      const b = buckets[p];
+      if (!b || !b.mesh || !b.geometry || !b.material || !b.localMatrix) return false;
+    }
+    return true;
+  }
+
+  function growExistingBuckets(capacity) {
+    for (let p = 0; p < PART_COUNT; p++) {
+      const b = buckets[p];
+      if (!b || !b.geometry || !b.material) return false;
+      if (b.mesh && b.capacity >= capacity) continue;
+      const savedLocal = b.localMatrix;
+      const proxyLeaf = { geometry: b.geometry, material: b.material, matrix: savedLocal };
+      ensureBucket(p, proxyLeaf, capacity);
+      if (savedLocal) buckets[p].localMatrix = savedLocal;
+    }
+    pool.capacity = capacity;
+    return true;
+  }
+
   /**
-   * Submit this frame's live chips.
+   * Submit this frame's live chips (plus optional end-of-round vacuum ghost poses).
    *
    * `chipRoots` is a dense array of chip entity roots the renderer classified as submitting this
    * frame. It is scanned, never retained. Chips that stop arriving are un-hidden at the head of
    * the pass, so they draw directly again the same frame.
+   * `ghostPoses` (optional, CX-018 Gap 4) appends flying scrap ghosts into the same 4-draw batch.
    */
-  pool.sync = (chipRoots) => {
+  pool.sync = (chipRoots, ghostPoses = null, frameOrigin = null) => {
     const stats = pool.stats;
     if (pool.disposed) return stats;
     stats.chips = 0;
@@ -238,7 +276,8 @@ export function createCreditChipBatch(scene, options = {}) {
     accepted.length = 0;
 
     const count = Array.isArray(chipRoots) ? chipRoots.length : 0;
-    if (count === 0) {
+    const rawGhostCount = Array.isArray(ghostPoses) ? ghostPoses.length : 0;
+    if (count === 0 && rawGhostCount === 0) {
       clearBuckets();
       return stats;
     }
@@ -257,25 +296,31 @@ export function createCreditChipBatch(scene, options = {}) {
       for (let p = 0; p < PART_COUNT; p++) accepted.push(leaves[p]);
     }
     const submitted = accepted.length / PART_COUNT;
-    if (submitted === 0) {
+    const ghostCount = rawGhostCount > 0 && (submitted > 0 || bucketsReadyForGhosts()) ? rawGhostCount : 0;
+    const totalWanted = submitted + ghostCount;
+    if (totalWanted === 0) {
       clearBuckets();
       return stats;
     }
-    const capacity = pool.capacity >= submitted ? pool.capacity : nextCapacity(submitted);
-    for (let p = 0; p < PART_COUNT; p++) {
-      const bucket = ensureBucket(p, accepted[p], capacity);
-      if (!bucket || !bucket.mesh) {
-        // No batch for this part family — leave every chip on its own direct draw rather than
-        // drawing three parts of a four-part token.
-        clearBuckets();
-        stats.skipped += submitted;
-        return stats;
+    const capacity = pool.capacity >= totalWanted ? pool.capacity : nextCapacity(totalWanted);
+    if (submitted > 0) {
+      for (let p = 0; p < PART_COUNT; p++) {
+        const bucket = ensureBucket(p, accepted[p], capacity);
+        if (!bucket || !bucket.mesh) {
+          // No batch for this part family — leave every chip on its own direct draw rather than
+          // drawing three parts of a four-part token.
+          clearBuckets();
+          stats.skipped += submitted;
+          return stats;
+        }
       }
+      pool.capacity = capacity;
+    } else if (!growExistingBuckets(capacity)) {
+      clearBuckets();
+      return stats;
     }
-    pool.capacity = capacity;
 
-    // Pass 2 — write. A chip whose leaves no longer match the batch's bound resources (a
-    // geometry/material swap under a live chip) is dropped back to a direct draw.
+    // Pass 2 — write live chips, then append any flying vacuum ghosts.
     let written = 0;
     for (let c = 0; c < submitted; c++) {
       const base = c * PART_COUNT;
@@ -298,6 +343,25 @@ export function createCreditChipBatch(scene, options = {}) {
         buckets[p].mesh.setMatrixAt(written, accepted[base + p].matrixWorld);
       }
       written += 1;
+    }
+    if (ghostCount > 0 && bucketsReadyForGhosts()) {
+      const ox = frameOrigin && Number.isFinite(frameOrigin.x) ? frameOrigin.x : 0;
+      const oz = frameOrigin && Number.isFinite(frameOrigin.z) ? frameOrigin.z : 0;
+      for (let g = 0; g < ghostCount; g++) {
+        const pose = ghostPoses[g];
+        if (!pose) continue;
+        const s = Number.isFinite(pose.scale) && pose.scale > 0 ? pose.scale : 2.2;
+        _ghostPos.set((pose.x || 0) - ox, pose.y || 0, (pose.z || 0) - oz);
+        _ghostEuler.set(pose.rx || 0, pose.ry || 0, pose.rz || 0);
+        _ghostQuat.setFromEuler(_ghostEuler);
+        _ghostScale.set(s, s, s);
+        _ghostMatrix.compose(_ghostPos, _ghostQuat, _ghostScale);
+        for (let p = 0; p < PART_COUNT; p++) {
+          _ghostPartMatrix.multiplyMatrices(_ghostMatrix, buckets[p].localMatrix);
+          buckets[p].mesh.setMatrixAt(written, _ghostPartMatrix);
+        }
+        written += 1;
+      }
     }
     for (let p = 0; p < PART_COUNT; p++) {
       const mesh = buckets[p].mesh;

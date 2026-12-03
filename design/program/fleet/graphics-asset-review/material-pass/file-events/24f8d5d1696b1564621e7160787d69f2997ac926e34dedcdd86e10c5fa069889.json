@@ -1,11 +1,12 @@
 {
   "path": "assets/fx/sprites/smoke_billow_sheet.png",
-  "sha256": "93fd567709d10c1d284c02bb09963897c6275c97f4121486d7e85187d1deaf60",
+  "sha256": "9976cceefaa0323b85c76315afe8f69504455a7045ec8aa19e59a9485939d024",
   "status": "needs follow-up",
-  "reviewed": "Inspected individual image in the labeled contact sheet (1024x1024). The 4x4 atlas expands billowing gray smoke and thins it in later frames. Referenced by the instanced combat flipbook renderer.",
-  "changes": "None.",
+  "reviewed": "Opened the authored effect atlas sheet. Compared complete 1024 x 1024 RGBA pixels and non-image metadata before and after the repack.",
+  "changes": "Repacked the PNG losslessly at its original URL. It saves 149,558 encoded bytes.",
   "evidence": [
-    ".devshots/fx-surface-index.png"
+    ".devshots/graphics-review-dec02/raster-review/effects-1.jpg",
+    ".devshots/graphics-review-dec02/flipbook-compression/receipt.json"
   ],
-  "remaining": "Inspect the animated layered effect on the ordinary player route and assess visibility, visual consistency and practical performance."
+  "remaining": "Inspect the effect in a populated battle alongside other effects."
 }

@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/kit/assets/svg/velocity-rail-shell.svg",
+  "sha256": "12c2fad88814fc25f4ac72263883b196397031bfa29aac6747b4a8bb3e529be1",
+  "views": [
+    "Flight velocity rail shell"
+  ],
+  "status": "reviewed",
+  "reviewed": "Opened the exact current vector against the instrument palette. Viewed as Flight velocity rail shell.",
+  "changes": "Current artwork retained.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/interface-marks/marks.png",
+    "src/ui/views/velocityRailStyles.js"
+  ],
+  "performance": "Unchanged vector payload and display path."
+}

@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f27a6905c927dd7c50f3cebd56c7f9a9a16dfebb9941e5d2a5fec98f352cefaf",
+  "contentHash": "676b5e9f04c65109ff9d63885f8b6a0970a4465ce125ef3487e0724f74cb4683",
   "dynamicGroups": [
     {
       "id": "sf.render.rock-cooked-rock-monolith.mesh.lod0-hook-nav-starboard.dynamic",
@@ -627,7 +627,7 @@
       "id": "sf.render.rock-cooked-rock-monolith.mesh.lod0-hook-nav-starboard.primitive.0",
       "indexCount": 4020,
       "indexed": true,
-      "materialHash": "0082a9c708791ea3f257e4ac5188f765a418d1f11ade761a635eefc97a1f35e4",
+      "materialHash": "12f96da4d8e519b11aa4b6646c8a2262d34215ae59e3b3dd485e1ba39f9fe6b1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HOOK_NAV_STARBOARD",
       "nodeId": "sf.render.rock-cooked-rock-monolith.mesh.lod0-hook-nav-starboard",
@@ -652,7 +652,7 @@
       "id": "sf.render.rock-cooked-rock-monolith.mesh.lod0-stone-deep.primitive.0",
       "indexCount": 11520,
       "indexed": true,
-      "materialHash": "4dc3529938bf07995f365b065b7ad6c2e00c35a84c6e013d0c0c86402cd1dacf",
+      "materialHash": "f72954f30b92d6262a911e913c9198dec85cc26f3447b91e0b5eb6454e561dcb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone_deep",
       "nodeId": "sf.render.rock-cooked-rock-monolith.mesh.lod0-stone-deep",
@@ -677,7 +677,7 @@
       "id": "sf.render.rock-cooked-rock-monolith.mesh.lod0-stone.primitive.0",
       "indexCount": 3840,
       "indexed": true,
-      "materialHash": "d4b87e6192fcf56fad00de827641b711b090a7e43828880e25de94210f33b93a",
+      "materialHash": "91bc23cdf0a1e90b5a0b8f2aaef43cb69626314bf6ee931667bbb29fee0bfed5",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone",
       "nodeId": "sf.render.rock-cooked-rock-monolith.mesh.lod0-stone",
@@ -702,7 +702,7 @@
       "id": "sf.render.rock-cooked-rock-monolith.mesh.lod1-hook-nav-starboard.primitive.0",
       "indexCount": 276,
       "indexed": true,
-      "materialHash": "0082a9c708791ea3f257e4ac5188f765a418d1f11ade761a635eefc97a1f35e4",
+      "materialHash": "12f96da4d8e519b11aa4b6646c8a2262d34215ae59e3b3dd485e1ba39f9fe6b1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_HOOK_NAV_STARBOARD",
       "nodeId": "sf.render.rock-cooked-rock-monolith.mesh.lod1-hook-nav-starboard",
@@ -727,7 +727,7 @@
       "id": "sf.render.rock-cooked-rock-monolith.mesh.lod1-stone-deep.primitive.0",
       "indexCount": 4548,
       "indexed": true,
-      "materialHash": "4dc3529938bf07995f365b065b7ad6c2e00c35a84c6e013d0c0c86402cd1dacf",
+      "materialHash": "f72954f30b92d6262a911e913c9198dec85cc26f3447b91e0b5eb6454e561dcb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone_deep",
       "nodeId": "sf.render.rock-cooked-rock-monolith.mesh.lod1-stone-deep",
@@ -752,7 +752,7 @@
       "id": "sf.render.rock-cooked-rock-monolith.mesh.lod1-stone.primitive.0",
       "indexCount": 2928,
       "indexed": true,
-      "materialHash": "d4b87e6192fcf56fad00de827641b711b090a7e43828880e25de94210f33b93a",
+      "materialHash": "91bc23cdf0a1e90b5a0b8f2aaef43cb69626314bf6ee931667bbb29fee0bfed5",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone",
       "nodeId": "sf.render.rock-cooked-rock-monolith.mesh.lod1-stone",
@@ -777,7 +777,7 @@
       "id": "sf.render.rock-cooked-rock-monolith.mesh.lod2-hook-nav-starboard.primitive.0",
       "indexCount": 108,
       "indexed": true,
-      "materialHash": "0082a9c708791ea3f257e4ac5188f765a418d1f11ade761a635eefc97a1f35e4",
+      "materialHash": "12f96da4d8e519b11aa4b6646c8a2262d34215ae59e3b3dd485e1ba39f9fe6b1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_HOOK_NAV_STARBOARD",
       "nodeId": "sf.render.rock-cooked-rock-monolith.mesh.lod2-hook-nav-starboard",
@@ -802,7 +802,7 @@
       "id": "sf.render.rock-cooked-rock-monolith.mesh.lod2-stone-deep.primitive.0",
       "indexCount": 1962,
       "indexed": true,
-      "materialHash": "4dc3529938bf07995f365b065b7ad6c2e00c35a84c6e013d0c0c86402cd1dacf",
+      "materialHash": "f72954f30b92d6262a911e913c9198dec85cc26f3447b91e0b5eb6454e561dcb",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone_deep",
       "nodeId": "sf.render.rock-cooked-rock-monolith.mesh.lod2-stone-deep",
@@ -827,7 +827,7 @@
       "id": "sf.render.rock-cooked-rock-monolith.mesh.lod2-stone.primitive.0",
       "indexCount": 1410,
       "indexed": true,
-      "materialHash": "d4b87e6192fcf56fad00de827641b711b090a7e43828880e25de94210f33b93a",
+      "materialHash": "91bc23cdf0a1e90b5a0b8f2aaef43cb69626314bf6ee931667bbb29fee0bfed5",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone",
       "nodeId": "sf.render.rock-cooked-rock-monolith.mesh.lod2-stone",
@@ -840,16 +840,16 @@
   "lods": [],
   "materials": [
     {
-      "hash": "0082a9c708791ea3f257e4ac5188f765a418d1f11ade761a635eefc97a1f35e4",
-      "id": "material:0082a9c708791ea3f257e4ac",
+      "hash": "12f96da4d8e519b11aa4b6646c8a2262d34215ae59e3b3dd485e1ba39f9fe6b1",
+      "id": "material:12f96da4d8e519b11aa4b664",
       "name": "Material_Emissive_NavGreen",
       "pipelineKey": "opaque:front",
       "textures": []
     },
     {
-      "hash": "4dc3529938bf07995f365b065b7ad6c2e00c35a84c6e013d0c0c86402cd1dacf",
-      "id": "material:4dc3529938bf07995f365b06",
-      "name": "Material_Stone_deep",
+      "hash": "91bc23cdf0a1e90b5a0b8f2aaef43cb69626314bf6ee931667bbb29fee0bfed5",
+      "id": "material:91bc23cdf0a1e90b5a0b8f2a",
+      "name": "Material_Stone",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -867,9 +867,9 @@
       ]
     },
     {
-      "hash": "d4b87e6192fcf56fad00de827641b711b090a7e43828880e25de94210f33b93a",
-      "id": "material:d4b87e6192fcf56fad00de82",
-      "name": "Material_Stone",
+      "hash": "f72954f30b92d6262a911e913c9198dec85cc26f3447b91e0b5eb6454e561dcb",
+      "id": "material:f72954f30b92d6262a911e91",
+      "name": "Material_Stone_deep",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -1432,19 +1432,19 @@
       "sha256": "085423a4752cba5b2923aa906f36ca9d88d850c1027bf33fa3604a21104d8779"
     },
     "sourceGlb": {
-      "bytes": 674088,
-      "sha256": "4109cab187e38a921be22462acb5eb56dcae590895d8a2e07e0a4f046016eb7e",
+      "bytes": 673916,
+      "sha256": "59239788e8e3390ac4fc397deb47695b15c3251cc1629a637e465282ee428b63",
       "uri": "place_rock_cooked_rock_monolith.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 11945,
+      "sha256": "bc68f785bf2fa80f9d01877983110cc7b0a7f155ec765fe5895d4811230cbfbf",
+      "uri": "assets/ships/render-packages/inputs/rock-cooked-rock-monolith.json"
     }
   },
   "render": {
-    "bytes": 678156,
-    "sha256": "c43dd6e6f0e3fe3d91c1c1ec47a086a4332ed423670591dc341fe388a9c246e8",
+    "bytes": 677984,
+    "sha256": "ea2c497df4e9c66e8c991c339f3c0e4369858da562e2b43d37b1f80df3dd7bf2",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2505,7 +2505,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_rock_cooked_rock_monolith.glb"
   },
-  "runtimeHash": "2f9ff889d7d8bbe20b753d21c5ada1d005c4829a5c7008ef842e202c8c0e89d2",
+  "runtimeHash": "e908b38b55e18b76b8458e2b0cd015039933ccaa35b970c311c6597302fc6d21",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

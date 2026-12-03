@@ -1,0 +1,108 @@
+{
+  "schema": "spaceface.generatedArenaArt.v1",
+  "generator": "OpenAI ImageGen",
+  "date": "2026-12-02",
+  "license": "Generated for SpaceFace from the project's own art and game captures.",
+  "crop": "Centered at 16:9 with Lanczos resizing. The 1280×720 retail WebP preserves the exact resized RGB pixels.",
+  "use": "Swarm room picker, run review, and launch veil. Original PNGs remain in the authoring bank.",
+  "records": [
+    {
+      "arena": "cryo-graveyard",
+      "source": "assets/concept/swarm-arena-art/cryo-graveyard.png",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sha256": "73a0f4cc83dd2ed6fc34af2aedfc40cafc17bccb084892f2c072b87bb45b7a7a",
+      "prompt": "Create one premium 16:9 landscape loading and selection illustration for the original top-down space action game SpaceFace, for its NEW zero-gravity Swarm room Cryo Graveyard. Use the old tile solely for detailed frosted mineral texture, dark value control, and the small amber industrial light accents. Use the live 3D model reference for the distinctive main landmark: a massive angular dark derelict, broken exposed structural ribs on two sides with an actual straight open architectural gap, floating above the planet. Change the setting completely: there is no ground, floor, street, railing, building interior or surrounding deck. The whole scene is in dark open vacuum. A near shadowed broken liner bow and blue-grey spires of genuinely solid striated cold basalt and blue-white ice frame the view. Beyond them floats the wreck-cathedral and separate smaller engine wreck. In medium distance there is one localized warm incandescent orange reactor exhaust jet crossing empty space; warm pin lights on the far hulks make their structural shapes visible. Dark space can be seen through all the silhouettes; the limb of a cold blue-grey ice world lies BELOW the 3D objects, subdued in the lower-left background. High-end believable industrial materials, individually readable silhouettes, deep navy and cyan overall, amber only at the exhaust and tiny machinery lights. Space should remain dark enough for UI overlays but show professionally lit surface detail. Viewer looks obliquely down like elevated cinematic game key art, with a strong center grouping usable when the middle 50 percent of the width is cropped. No UI, no typography, no labels, no letterbox, no promotional text, no ships in the extreme foreground, no glossy plastic and no translucent colored blobs. Output full-bleed 16:9 visual, safe center crop.",
+      "references": [
+        "prior Cryo picker art",
+        ".devshots/graphics-review-dec02/cathedral-comparison/wreck-cathedral-after-inspect.png"
+      ],
+      "outputs": [
+        {
+          "path": "assets/ui/kit/assets/tiles/tile.arena.cryo-drift.png",
+          "size": [
+            640,
+            360
+          ],
+          "beforeBytes": 435920,
+          "bytes": 391078,
+          "sha256": "544bf56678c60b6d523e443182429b22699181503612df8efdddc78bfa00c6f6",
+          "retail": true
+        },
+        {
+          "path": "assets/ui/kit/assets/tiles/tile.arena.cryo-drift@2x.png",
+          "size": [
+            1280,
+            720
+          ],
+          "beforeBytes": 1640928,
+          "bytes": 1495066,
+          "sha256": "79489f8bb394c70daeaaf1cd9bdf948934668a8e9a2088ba9ff9e1dedf222fb5",
+          "retail": false
+        },
+        {
+          "path": "assets/ui/kit/assets/tiles/tile.arena.cryo-drift@2x.webp",
+          "size": [
+            1280,
+            720
+          ],
+          "beforeBytes": 1122140,
+          "bytes": 1106008,
+          "sha256": "9071295681e7c98339973211c7230edc11c7f9ce266166ae1c3ee670929e7c50",
+          "retail": true
+        }
+      ]
+    },
+    {
+      "arena": "lagrange-rift",
+      "source": "assets/concept/swarm-arena-art/lagrange-rift.png",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "sha256": "2f4ebe30323b19aba2094fb9bacfc4e4632016d8357622583f64b2046542c6b4",
+      "prompt": "Create one polished, full-bleed 16:9 arena loading illustration for the original SpaceFace game, Lagrange Rift. Use the live top-down capture ONLY for scene geometry and the previous tile ONLY for industrial texture fidelity and sparse practical lights. The current room takes place in open vacuum. From an elevated cinematic angle looking down through space, show a black localized gravitational throat slightly left of center, with many dark metallic debris splinters whipping around it in uneven broken blue-cyan arcs; those streaks are small glints and textures on rocky fragments, not a portal ring, not flat glowing geometric UI markers. Two huge broken rusted containment jaws, heavily armored curved segments with amber work lights and exposed cross-bracing, partly flank the throat leaving unmistakable open routes above and below. Several clearly disconnected bare industrial ship-breaker beams and crosspieces on the safe saddle to its right and a small orange-lit forge platform farther left. On the RIGHT and below the scene, an enormous scorched planet shelf and warm thin rim, textured dark sienna and charcoal basalt with a few rust-orange channels and no planetary rings. Strong and distinctive color split: crisp cold cyan at center-left, muted hot terracotta and gold to the right, near-black between lanes. Professionally detailed materials in the midground with clear depth separation and readable silhouettes. Center the story elements so the middle fifty percent still shows the interesting Rift for a vertical UI crop. No ground plane, outer room walls, text, borders, HUD, graphics, characters, large foreground ships or planet encircling the scene. Keep the view scenic and usable at thumbnail scale. Output one widescreen landscape image.",
+      "references": [
+        "prior Lagrange picker art",
+        ".devshots/play-route/graphics-dec02-lagrange-detail/arena-room.png"
+      ],
+      "outputs": [
+        {
+          "path": "assets/ui/kit/assets/tiles/tile.arena.lagrange-crucible.png",
+          "size": [
+            640,
+            360
+          ],
+          "beforeBytes": 396920,
+          "bytes": 335431,
+          "sha256": "fa6a5cf079720d1276e54db3ca73971f14794e31634faad4715b8ba344ea7aba",
+          "retail": true
+        },
+        {
+          "path": "assets/ui/kit/assets/tiles/tile.arena.lagrange-crucible@2x.png",
+          "size": [
+            1280,
+            720
+          ],
+          "beforeBytes": 1492317,
+          "bytes": 1283459,
+          "sha256": "139c3e967e9f4a3a940e9aac640a9b0e0a2295cbb85c952a668a2ce6db4a0b06",
+          "retail": false
+        },
+        {
+          "path": "assets/ui/kit/assets/tiles/tile.arena.lagrange-crucible@2x.webp",
+          "size": [
+            1280,
+            720
+          ],
+          "beforeBytes": 1064618,
+          "bytes": 1010368,
+          "sha256": "8dd0386169b7878ef1662371e77125e49fed1e39134f9f2dc94f9dc10716e9c4",
+          "retail": true
+        }
+      ]
+    }
+  ]
+}

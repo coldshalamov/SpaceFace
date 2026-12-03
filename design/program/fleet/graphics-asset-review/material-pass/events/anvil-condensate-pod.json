@@ -26,8 +26,11 @@
     ".devshots/zcode-anvil-pod/package-visual/report.json",
     "scripts/texture-anvil-condensate-pod.mjs",
     "assets/incubator/anvil_condensate_pod/forge_panel_albedo_wear.png",
-    ".devshots/material-pass-capture/frames/anvil-condensate-pod-inspect.png"
+    ".devshots/material-pass-capture/frames/anvil-condensate-pod-inspect.png",
+    ".devshots/graphics-review-dec02/assets/place_anvil_condensate_pod_chase.png",
+    ".devshots/graphics-review-dec02/assets/place_anvil_condensate_pod_close.png"
   ],
   "remaining": "Ordinary player-route appearance is still unverified: the approved frames come from the canonical package preview harness under pinned lighting, not from flying to a pod in Swarm or Adventure. A live-path capture was attempted (.devshots/zcode-anvil-pod/verify-live.mjs, which serves the real live package with no override) but host commit headroom collapsed to 491-1647 MiB on three attempts as concurrent agents spiked memory; it must be run when the machine is quiet. Live wiring was verified statically instead: src/render/renderPackageManifest.js carries sourceSha256 436a1eff..., expectedContentHash 88a8796d530d612bdaaf6386965b7f2d7fdd240f64c12638ba6b12dce68eb63a, and render-package.json provenance and contentHash agree with the rebuilt bytes. Note for whoever rebuilds: node scripts/build-render-package-pilots.mjs --check currently fails at an unrelated package, 47a-rescue-capsule, whose render-package.json does not match its committed copy; that is pre-existing and not caused by this change, but it blocks a global freshness check.",
-  "performance": "Cost is essentially unchanged and was not measured in gameplay: the pod still ships 6 textures and the same 256px ETC1S albedo in the same slot at the same dimensions and format, so draw count, material count and texture dimensions are identical. The only growth is the albedo's compressed payload: render-package.json records the rebuilt release at 120,916 bytes versus 107,036 before (+13,880), which is the wear detail being encoded. No frame-rate or frame-time claim is made; a matched gameplay measurement is still owed. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 4 draws, close 4 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "A light wear pass reads on the yellow casing. The black bands and orange lamps stay distinct. Its generated image is used as a wear mask in the casing atlas."
 }

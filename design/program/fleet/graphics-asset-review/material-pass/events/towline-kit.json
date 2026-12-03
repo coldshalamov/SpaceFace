@@ -1,12 +1,17 @@
 {
   "packageKey": "towline-kit",
-  "packageSha256": "daf79e638f7344037c71325da87134c75ae530946ae6ad32e65d1113f00f7de9",
+  "packageSha256": "68f7879deb5db715c848502eca76f8afbcc935de6dc9505a16403fd4e023765e",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Broad platform has visible small tile divisions and fittings; close-up finish needs an in-world check.",
-  "changes": "None.",
+  "reviewed": "Packaged isolated inspect view: Broad platform has visible small tile divisions and fittings; close-up finish needs an in-world check. | December 2 material pass. Amber enamel picks out both empty rescue cradles. Larger teal deck plates give the hull a calmer surface behind the berth edges and the cabin.",
+  "changes": "None. Rebuilt current authored GLB and exact render package for the material correction. The existing motion bank hashes now pin the rebuilt model.",
   "evidence": [
-    ".devshots/wholeships-material-review-d/towline_kit_inspect.png"
+    ".devshots/wholeships-material-review-d/towline_kit_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_kit_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_kit_close.png",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/crew-hull-and-cockpit-materials.json"
   ],
   "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Encoded package 418420 to 418428 bytes. Draw observation 7 / 7. Gameplay frame time is unmeasured.",
+  "december02Preview": "A broad wedge, green tiled upper deck and tan center distinguish Kit from Mara and Odo. The flat upper areas need a shallower view under berth light.",
+  "previousVerifiedSha256": "daf79e638f7344037c71325da87134c75ae530946ae6ad32e65d1113f00f7de9"
 }

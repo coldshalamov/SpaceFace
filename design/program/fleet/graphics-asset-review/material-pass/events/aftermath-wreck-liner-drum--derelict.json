@@ -24,5 +24,5 @@
     ".devshots/material-pass-capture/frames/aftermath-wreck-liner-drum--derelict-inspect.png"
   ],
   "remaining": "Inspect ordinary player-route appearance and the cut faces from other angles; measure gameplay performance.",
-  "performance": "Both isolated previews used 9 draws. Six texture slots remain; release GLB grows from 350132 to 366392 bytes. Positions, normals and transforms match the originals. GPU residency and frame time remain unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Both isolated previews used 9 draws. Six texture slots remain; release GLB grows from 350132 to 366392 bytes. Positions, normals and transforms match the originals. GPU residency and frame time remain unmeasured."
 }

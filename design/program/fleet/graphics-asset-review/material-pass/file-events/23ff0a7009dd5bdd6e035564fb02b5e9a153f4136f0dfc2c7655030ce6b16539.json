@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/backdrops/backdrop-newgame.jpg",
+  "sha256": "ab854555cce5403e16476d9a2139adf5753ead94c300ff2beac7f2580a020a37",
+  "bytes": 218768,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/ui-1.jpg",
+    "src/ui/orrery/screenLayouts.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 2560,
+  "height": 1440
+}

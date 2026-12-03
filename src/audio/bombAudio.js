@@ -6,6 +6,7 @@
 import { bombDef } from '../data/bombs.js';
 import { bombFieldEnvelope } from '../combat/bombDynamics.js';
 import { TABLE_HEARING_FAR_WU } from '../render/tabletopPolicy.js';
+import { BOMB_BLINK_CADENCE, resolveBombBlinkStep } from './massAwareSound.js';
 
 export const BOMB_FIELD_LOOP_PREFIX = 'bombField_';
 export const BOMB_STATUS_LOOP_PREFIX = 'bombStatus_';
@@ -225,12 +226,103 @@ export function burnResidueGain(stacks, baseGain = BOMB_STATUS_AUDIO.status_burn
   return clamp(baseGain * (0.55 + 0.45 * clamp(Number(stacks) || 1, 1, 3) / 3), 0.08, 0.7);
 }
 
+function simNow(state) {
+  return Number.isFinite(state && state.simTime)
+    ? state.simTime
+    : (Number(state && state.tick) || 0) / BOMB_AUDIO_TICK_HZ;
+}
+
 function liveBombList(state) {
   const index = state && state.entityIndex;
   if (index && index.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.bombs)) {
     return index.bombs;
   }
-  return (state && state.entityList) || [];
+  if (state && Array.isArray(state.entityList)) return state.entityList;
+  if (state && state.entities && typeof state.entities.values === 'function') {
+    return state.entities.values();
+  }
+  return [];
+}
+
+function liveChargeList(state) {
+  const index = state && state.entityIndex;
+  if (index && index.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.charges)) {
+    return index.charges;
+  }
+  if (state && Array.isArray(state.entityList)) return state.entityList;
+  if (state && state.entities && typeof state.entities.values === 'function') {
+    return state.entities.values();
+  }
+  return [];
+}
+
+/**
+ * Pure selector for live bombs and armed impulse charges that should emit accelerating
+ * countdown blink ticks within tabletop hearing range.
+ */
+export function collectBombBlinkTargets(state, out = []) {
+  out.length = 0;
+  if (!state) return out;
+  const now = simNow(state);
+  const player = playerPos(state);
+  const px = player ? player.x : 0;
+  const pz = player ? player.z : 0;
+
+  for (const bomb of liveBombList(state)) {
+    if (!bomb || bomb.alive === false || bomb.type !== 'bomb') continue;
+    const d = bomb.data;
+    if (!d) continue;
+    const isWarning = d.phase === 'warning';
+    const isArmedDrift = d.phase === 'drift' && !!d.armed;
+    if (!isWarning && !isArmedDrift) continue;
+    const targetTime = isWarning
+      ? (Number.isFinite(d.resolveAt) ? d.resolveAt : d.detonateAt)
+      : d.detonateAt;
+    if (!Number.isFinite(targetTime)) continue;
+    const remainingS = Math.max(0, targetTime - now);
+    if (!isWarning && remainingS > BOMB_BLINK_CADENCE.WINDOW_S) continue;
+    const pos = bomb.pos;
+    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.z)) {
+      const dx = pos.x - px, dz = pos.z - pz;
+      if (dx * dx + dz * dz > HEARING_FAR2) continue;
+    }
+    const warningSpan = Number.isFinite(d.resolveAt) && Number.isFinite(d.warningAt)
+      ? d.resolveAt - d.warningAt
+      : NaN;
+    const windowS = isWarning
+      ? Math.max(0.25, (Number.isFinite(warningSpan) && warningSpan > 0 ? warningSpan : BOMB_BLINK_CADENCE.WINDOW_S))
+      : BOMB_BLINK_CADENCE.WINDOW_S;
+    out.push({
+      id: bomb.id,
+      pos: pos || null,
+      remainingS,
+      windowS,
+    });
+  }
+
+  for (const charge of liveChargeList(state)) {
+    if (!charge || charge.alive === false || charge.type !== 'charge') continue;
+    const d = charge.data;
+    if (!d || !d.armed) continue;
+    const pos = charge.pos;
+    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.z)) {
+      const dx = pos.x - px, dz = pos.z - pz;
+      if (dx * dx + dz * dz > HEARING_FAR2) continue;
+    }
+    const fuseEnd = Number.isFinite(d.detonateAt)
+      ? d.detonateAt
+      : (Number.isFinite(d.fuseEndsAt) ? d.fuseEndsAt : null);
+    const windowS = BOMB_BLINK_CADENCE.WINDOW_S;
+    const remainingS = fuseEnd != null ? Math.max(0, fuseEnd - now) : windowS * 0.65;
+    out.push({
+      id: charge.id,
+      pos: pos || null,
+      remainingS,
+      windowS,
+    });
+  }
+
+  return out;
 }
 
 export function collectBombFieldLoopSpecs(state, out = []) {
@@ -372,7 +464,11 @@ export function stopBombFieldLoop(host, bombId) {
 
 export function stopAllBombAudioLoops(host) {
   const rt = host && host.rt;
-  if (!rt || !rt.loops) return 0;
+  if (!rt) return 0;
+  if (rt._bombBlinkNext && typeof rt._bombBlinkNext.clear === 'function') {
+    rt._bombBlinkNext.clear();
+  }
+  if (!rt.loops) return 0;
   let n = 0;
   for (const key of Object.keys(rt.loops)) {
     if (key.startsWith(BOMB_FIELD_LOOP_PREFIX) || key.startsWith(BOMB_STATUS_LOOP_PREFIX)) {
@@ -405,11 +501,51 @@ function reconcileLoops(host, wanted, kind) {
 
 const _fieldWanted = [];
 const _statusWanted = [];
+const _blinkTargets = [];
+const _activeBlinkIds = new Set();
+
+/**
+ * Schedule accelerating countdown blink ticks for active warning/armed bombs and charges.
+ */
+export function syncBombBlinkTicks(host) {
+  if (!host || !host.state || !host.rt || host.rt._paused || typeof host.play !== 'function') return 0;
+  const targets = collectBombBlinkTargets(host.state, _blinkTargets);
+  const existingBook = host.rt._bombBlinkNext instanceof Map ? host.rt._bombBlinkNext : null;
+  if (targets.length === 0) {
+    if (existingBook && existingBook.size > 0) existingBook.clear();
+    return 0;
+  }
+  const book = existingBook || (host.rt._bombBlinkNext = new Map());
+  _activeBlinkIds.clear();
+  for (let i = 0; i < targets.length; i++) _activeBlinkIds.add(targets[i].id);
+  for (const id of book.keys()) {
+    if (!_activeBlinkIds.has(id)) book.delete(id);
+  }
+  const now = simNow(host.state);
+  let fired = 0;
+  for (let i = 0; i < targets.length; i++) {
+    const target = targets[i];
+    const step = resolveBombBlinkStep(target.remainingS, target.windowS);
+    const nextTickAt = book.get(target.id);
+    if (nextTickAt == null || now >= nextTickAt || nextTickAt - now > BOMB_BLINK_CADENCE.MAX_INTERVAL_S * 2) {
+      host.play(BOMB_BLINK_CADENCE.TICK_RECIPE_ID, {
+        gain: step.gain,
+        rate: step.rate,
+        position: target.pos,
+        lockRate: true,
+      });
+      book.set(target.id, now + step.intervalS);
+      fired++;
+    }
+  }
+  return fired;
+}
 
 export function syncBombAudioLoops(host) {
   if (!host || !host.state || !host.rt) return;
   reconcileLoops(host, collectBombFieldLoopSpecs(host.state, _fieldWanted), 'field');
   reconcileLoops(host, collectBombStatusLoopSpecs(host.state, _statusWanted), 'status');
+  syncBombBlinkTicks(host);
 }
 
 function playBombPhase(host, phase, payload) {
@@ -439,10 +575,16 @@ export function bindBombAudio(host, bus) {
   bus.on('bombs:primed', (payload) => playBombPhase(host, 'arm', payload));
   bus.on('bombs:armed', (payload) => playBombPhase(host, 'arm', payload));
   bus.on('bombs:destroyed', (payload) => {
-    if (payload && payload.bombId != null) stopBombFieldLoop(host, payload.bombId);
+    if (payload && payload.bombId != null) {
+      if (host.rt && host.rt._bombBlinkNext instanceof Map) host.rt._bombBlinkNext.delete(payload.bombId);
+      stopBombFieldLoop(host, payload.bombId);
+    }
   });
   bus.on('bombs:detonated', (payload) => {
     if (!payload) return;
+    if (payload.bombId != null && host.rt && host.rt._bombBlinkNext instanceof Map) {
+      host.rt._bombBlinkNext.delete(payload.bombId);
+    }
     if (payload.trigger === 'collapse') {
       stopBombFieldLoop(host, payload.bombId);
       return;

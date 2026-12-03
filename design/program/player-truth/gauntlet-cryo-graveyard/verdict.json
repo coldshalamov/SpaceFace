@@ -1,0 +1,562 @@
+{
+ "meta": {
+  "mode": "gauntlet",
+  "rounds": true,
+  "hasLoadout": true,
+  "gate": null,
+  "fortify": false,
+  "requireRounds": null,
+  "vfxAttribution": false,
+  "performanceContext": {
+   "quietHost": false,
+   "contended": true,
+   "authority": "diagnostic-only",
+   "observer": {
+    "pixelSplitPasses": 3,
+    "pixelSplitEveryFrames": 24,
+    "screenshotEveryMs": 2000
+   }
+  },
+  "sourceOverlay": {
+   "kind": "candidate",
+   "manifest": ".devshots/graphics-review-dec02/cryo-candidate.json.gz",
+   "requested": {
+    "schema": "spaceface.sourceBaseline.v1",
+    "sourceCommit": "521329e0881cf3385dc84213c5dc0dd1eae53b91",
+    "sourceOverlayDigest": "76c95534aafabb6733f965e753eeb2cefdf231be45a5283c528bb04b77363308",
+    "fileCount": 37,
+    "totalBytes": 24103738,
+    "assetPinCount": 34
+   },
+   "served": {
+    "schema": "spaceface.sourceBaseline.v1",
+    "sourceCommit": "521329e0881cf3385dc84213c5dc0dd1eae53b91",
+    "sourceOverlayDigest": "76c95534aafabb6733f965e753eeb2cefdf231be45a5283c528bb04b77363308",
+    "fileCount": 37,
+    "totalBytes": 24103738,
+    "assetPinCount": 34
+   }
+  },
+  "loadavg": {
+   "start": [
+    0,
+    0,
+    0
+   ],
+   "end": [
+    0,
+    0,
+    0
+   ]
+  },
+  "environmentRetry": null,
+  "firstStopReason": null,
+  "gradedRun": null,
+  "openingEffectWarm": {
+   "present": false,
+   "reason": null,
+   "khr": false,
+   "software": true,
+   "tier": "software",
+   "touched": [],
+   "timedOut": [],
+   "skipped": [],
+   "failed": 0,
+   "sweeps": null
+  },
+  "commit": "521329e088",
+  "dirty": true,
+  "startCommit": "521329e088",
+  "startDirtySourcePaths": [
+   "scripts/annotate-texture-library.mjs",
+   "scripts/audit-degenerate-textures.mjs",
+   "scripts/build-sg04-release-assets.mjs",
+   "scripts/check-asset-reachability.mjs",
+   "scripts/fleet-look.mjs",
+   "scripts/lib/releasePackaging.mjs",
+   "scripts/lib/smoothProbeRaster.mjs",
+   "scripts/probe-browser-combat-packets.mjs",
+   "scripts/probe-smooth-electron.mjs",
+   "scripts/recover-texture-library.mjs",
+   "src/audio/audioSystem.js",
+   "src/audio/bombAudio.js",
+   "src/audio/masslineInstrument.js",
+   "src/audio/synth.js",
+   "src/audio/voiceBudget.js",
+   "src/combat/stuntProjectileEvidence.js",
+   "src/core/physics.js",
+   "src/data/audioRecipes.js",
+   "src/data/nocturneLighting.js",
+   "src/main.js",
+   "src/render/fleetLook.js",
+   "src/render/nocturne/content.js",
+   "src/render/partsLibrary.js",
+   "src/render/pickupMotionPresentation.js",
+   "src/render/renderPackageManifest.js",
+   "src/render/renderer.js",
+   "src/render/shipMicroMotion.js",
+   "src/render/thruster/ribbon/contrailTrail.js",
+   "src/render/thruster/ribbon/plasmaRibbons.js",
+   "src/render/thruster/systems/eventLight.js",
+   "src/render/thruster/systems/familyFleet.js",
+   "src/render/thruster/systems/plasmaStream.js",
+   "src/render/vfx.js",
+   "src/render/vfx/effectsCause.js",
+   "src/render/visualFactory.js",
+   "src/render/visualOverrides.js",
+   "src/systems/collisionConsequences.js",
+   "src/systems/combat.js",
+   "src/systems/mining.js",
+   "src/systems/swarmSupply.js",
+   "src/ui/bootMediaPlayback.js",
+   "src/ui/loadingPresenter.js",
+   "src/ui/screenManager.js",
+   "src/ui/screens/mainMenu.js",
+   "src/ui/uiRoot.js",
+   "styles/deckplate.generated.css",
+   "styles/intro.css",
+   "styles/station.css",
+   "styles/ui.css",
+   "scripts/capture-cx086-filmstrip.mjs",
+   "src/audio/massAwareSound.js",
+   "src/core/pickupKind.js",
+   "src/render/thruster/hullBanking.js",
+   "src/render/thruster/thrusterAllocator.js"
+  ],
+  "endCommit": "521329e088",
+  "endDirty": true,
+  "endDirtySourcePaths": [
+   "scripts/annotate-texture-library.mjs",
+   "scripts/audit-degenerate-textures.mjs",
+   "scripts/build-sg04-release-assets.mjs",
+   "scripts/check-asset-reachability.mjs",
+   "scripts/check-retail-boot.mjs",
+   "scripts/fleet-look.mjs",
+   "scripts/fleet/refresh-material-inventory.mjs",
+   "scripts/lib/releasePackaging.mjs",
+   "scripts/lib/smoothProbeRaster.mjs",
+   "scripts/probe-browser-combat-packets.mjs",
+   "scripts/probe-smooth-electron.mjs",
+   "scripts/recover-texture-library.mjs",
+   "src/audio/audioSystem.js",
+   "src/audio/bombAudio.js",
+   "src/audio/masslineInstrument.js",
+   "src/audio/synth.js",
+   "src/audio/voiceBudget.js",
+   "src/combat/stuntProjectileEvidence.js",
+   "src/core/physics.js",
+   "src/data/audioRecipes.js",
+   "src/data/nocturneLighting.js",
+   "src/main.js",
+   "src/render/fleetLook.js",
+   "src/render/nocturne/content.js",
+   "src/render/partsLibrary.js",
+   "src/render/pickupMotionPresentation.js",
+   "src/render/renderPackageManifest.js",
+   "src/render/renderer.js",
+   "src/render/shipMicroMotion.js",
+   "src/render/thruster/ribbon/contrailTrail.js",
+   "src/render/thruster/ribbon/plasmaRibbons.js",
+   "src/render/thruster/systems/eventLight.js",
+   "src/render/thruster/systems/familyFleet.js",
+   "src/render/thruster/systems/plasmaStream.js",
+   "src/render/vfx.js",
+   "src/render/vfx/effectsCause.js",
+   "src/render/visualFactory.js",
+   "src/render/visualOverrides.js",
+   "src/systems/collisionConsequences.js",
+   "src/systems/combat.js",
+   "src/systems/mining.js",
+   "src/systems/swarmSupply.js",
+   "src/ui/bootMediaPlayback.js",
+   "src/ui/loadingPresenter.js",
+   "src/ui/screenManager.js",
+   "src/ui/screens/mainMenu.js",
+   "src/ui/uiRoot.js",
+   "styles/deckplate.generated.css",
+   "styles/intro.css",
+   "styles/station.css",
+   "styles/ui.css",
+   "scripts/capture-cx086-filmstrip.mjs",
+   "src/audio/massAwareSound.js",
+   "src/core/pickupKind.js",
+   "src/render/thruster/hullBanking.js",
+   "src/render/thruster/thrusterAllocator.js"
+  ],
+  "label": "gauntlet-cryo-graveyard",
+  "startRound": null,
+  "browserExecutable": "playwright-bundled",
+  "hullPicked": null,
+  "hullsOffered": null,
+  "idleSeconds": 6,
+  "seedSet": false,
+  "arena": "Cryo Graveyard",
+  "seed": 4242,
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "softwareGl": true,
+  "headed": false,
+  "browserVersion": "149.0.7827.55",
+  "resolution": "1120x720",
+  "when": "2026-12-02T16:14:51.628Z",
+  "wallSeconds": 163,
+  "simSeconds": 0,
+  "frames": 98,
+  "shots": 1,
+  "rowStorage": {
+   "rows": 0,
+   "packedRows": 0,
+   "nullableFrames": 0,
+   "unrecognizedFrames": 0,
+   "maxBatchSamples": 20,
+   "pendingPeak": 0
+  },
+  "script": "idle 6 s → thrust/yaw probes → kiting fighter: RMB select a reachable hostile, track its visible lead pip or hull while firing, hold 230–400 u range, burn away from packs, chase a fresh public radar bearing with sustained forward thrust and aligned boost, reposition after selection misses, latch every 7th beat; probes + shots at every round start · public gameplay admission; no probe-owned invulnerability toggle",
+  "stopReason": "harness/route error: locator.click: Timeout 30000ms exceeded. [chrome exit null signal none | free memory 11886 MiB / 32277 MiB | dmesg unavailable: spawnSync dmesg ENOENT]",
+  "bootAttempts": null,
+  "pageErrors": [],
+  "consoleErrors": [],
+  "arenasOffered": null,
+  "sessionSignals": [],
+  "chromePid": 20260,
+  "chromePgid": null,
+  "chromeSid": null,
+  "chromeOwnSession": null,
+  "harnessFreezes": [],
+  "hostPressure": [],
+  "hostPressureError": "spawnSync dmesg ENOENT",
+  "overall": "FAIL"
+ },
+ "overall": "FAIL",
+ "results": [
+  {
+   "id": "route",
+   "title": "Public route plays end to end",
+   "status": "FAIL",
+   "value": "intro-not-shown → main menu",
+   "threshold": "every step through public controls",
+   "detail": "stalled at route: harness/route error: locator.click: Timeout 30000ms exceeded. [chrome exit null signal none | free memory 11886 MiB / 32277 MiB | dmesg unavailable: spawnSync dmesg ENOENT]",
+   "offenders": [
+    {
+     "line": "route: harness/route error: locator.click: Timeout 30000ms exceeded. [chrome exit null signal none | free memory 11886 MiB / 32277 MiB | dmesg unavailable: spawnSync dmesg ENOENT]",
+     "box": null
+    }
+   ],
+   "moments": []
+  },
+  {
+   "id": "round_resolution",
+   "title": "Round resolves by play",
+   "status": "UNKNOWN",
+   "value": null,
+   "threshold": "finite quota materialized and resolved, and ≥1 input (src/systems/survivalWave.js _checkCleared and survivalWavePlanner.js: scheduled Gauntlet cohort resolves before native cleanup; no duration floor)",
+   "detail": "no round started",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "kills_before_input",
+   "title": "Kills before the player acts",
+   "status": "N/A",
+   "value": null,
+   "threshold": 0,
+   "detail": "mode has no rounds",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "reward_before_input",
+   "title": "Score before the player acts",
+   "status": "N/A",
+   "value": null,
+   "threshold": 0,
+   "detail": "mode has no rounds",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "spawn_motion",
+   "title": "Unexplained motion at spawn",
+   "status": "UNKNOWN",
+   "value": null,
+   "threshold": "0 bodies >8 u/s",
+   "detail": "no spawn moment recorded",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "player_control",
+   "title": "Ship answers input",
+   "status": "UNKNOWN",
+   "value": null,
+   "threshold": "thrust Δv≥3 u/s · yaw Δ≥0.2 rad",
+   "detail": "no control probe ran",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "tumble",
+   "title": "Ship stays in the play plane",
+   "status": "UNKNOWN",
+   "value": null,
+   "threshold": null,
+   "detail": "too few play frames",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "player_ship",
+   "title": "Player ship visible as hero model",
+   "status": "UNKNOWN",
+   "value": null,
+   "threshold": "≤0.5% frames",
+   "detail": "too few play frames",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "lod_churn",
+   "title": "LOD / model swap churn",
+   "status": "UNKNOWN",
+   "value": null,
+   "threshold": 3,
+   "detail": "too few play frames sampled",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "popping",
+   "title": "Pop-in / pop-out on screen",
+   "status": "UNKNOWN",
+   "value": null,
+   "threshold": "≤6/min",
+   "detail": "too few play frames",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "readability",
+   "title": "Enemy / asteroid / projectile readable",
+   "status": "UNKNOWN",
+   "value": null,
+   "threshold": "separation ≥1",
+   "detail": "not enough on-screen samples per class (enemy 0, asteroid 0, projectile 0, pickup 0; need 5); capture coherence: 0 body samples rejected for capture-motion, identity/visibility changes, or HUD occlusion; 0 screenshots lack a recorded capture interval; body/player coverage uses native opaque ID/depth pixels, radius-box overlap remains diagnostic",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "vfx_coverage",
+   "title": "VFX coverage / occlusion",
+   "status": "UNKNOWN",
+   "value": null,
+   "threshold": "p95 ≤0.25",
+   "detail": "too few VFX scans · skipped 0",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "backdrop_coverage",
+   "title": "Backdrop stays behind the play",
+   "status": "UNKNOWN",
+   "value": null,
+   "threshold": "threats over bright backdrop p95 ≤30%",
+   "detail": "no per-pixel splits sampled · skipped 0",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "loadout",
+   "title": "Loadout readable and relevant",
+   "status": "UNKNOWN",
+   "value": null,
+   "threshold": "0 irrelevant · 0 undescribed · 0 silent swaps",
+   "detail": "loadout screen not audited",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "frame_time",
+   "title": "Frame time / long tasks",
+   "status": "UNKNOWN",
+   "value": null,
+   "threshold": null,
+   "detail": "too few frames",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "round_transitions",
+   "title": "Every round starts playable",
+   "status": "UNKNOWN",
+   "value": null,
+   "threshold": "ship whole · probes answer · in plane, first 8 s of each round",
+   "detail": "no round after round 1 was reached",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "rounds_reached",
+   "title": "Run reaches the gate round",
+   "status": "N/A",
+   "value": null,
+   "threshold": null,
+   "detail": "not a gate active pass",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "crucible_realm",
+   "title": "Crucible plays in the Crucible",
+   "status": "UNKNOWN",
+   "value": "0/0 Adventure frames · armory n/a",
+   "threshold": "0 Adventure frames · armory > 0 offers",
+   "detail": "sectors seen: n/a",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "sim_stalled",
+   "title": "Sim kept moving",
+   "status": "N/A",
+   "value": null,
+   "threshold": "≥0.5 s sim per 60 s wall while phase is active and not loading",
+   "detail": "play did not start",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "play_interrupted",
+   "title": "Play stays on the flight HUD",
+   "status": "N/A",
+   "value": null,
+   "threshold": "flight HUD only during active play; a screen the script did not open fails",
+   "detail": "play did not start",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "offscreen_marker",
+   "title": "Off-screen shooter has an edge marker",
+   "status": "N/A",
+   "value": null,
+   "threshold": "one screen-edge marker while a hostile is off-screen; none while every hostile is in frame; the side matches that hostile",
+   "detail": "play did not start",
+   "offenders": [],
+   "moments": []
+  },
+  {
+   "id": "first_hour_budget",
+   "title": "First flight latch and raid budget",
+   "status": "N/A",
+   "value": null,
+   "threshold": "latch ≤60s · raid ≤180s",
+   "detail": "not Adventure",
+   "offenders": [],
+   "moments": []
+  }
+ ],
+ "rounds": [],
+ "probes": [],
+ "route": {
+  "steps": [
+   {
+    "name": "intro-not-shown",
+    "ok": true,
+    "detail": "fresh route reached the menu without a visible cinematic",
+    "t": null
+   },
+   {
+    "name": "main menu",
+    "ok": true,
+    "detail": "menu visible",
+    "t": null
+   },
+   {
+    "name": "route",
+    "ok": false,
+    "detail": "harness/route error: locator.click: Timeout 30000ms exceeded. [chrome exit null signal none | free memory 11886 MiB / 32277 MiB | dmesg unavailable: spawnSync dmesg ENOENT]"
+   }
+  ]
+ },
+ "pacing": null,
+ "readability": {
+  "classes": {
+   "enemy": {
+    "n": 0,
+    "lowContrastFrac": 0,
+    "markerRate": 0,
+    "threatRate": 0,
+    "worst": [],
+    "meanLab": null
+   },
+   "asteroid": {
+    "n": 0,
+    "lowContrastFrac": 0,
+    "markerRate": 0,
+    "threatRate": 0,
+    "worst": [],
+    "meanLab": null
+   },
+   "projectile": {
+    "n": 0,
+    "lowContrastFrac": 0,
+    "markerRate": 0,
+    "threatRate": 0,
+    "worst": [],
+    "meanLab": null
+   },
+   "pickup": {
+    "n": 0,
+    "lowContrastFrac": 0,
+    "markerRate": 0,
+    "threatRate": 0,
+    "worst": [],
+    "meanLab": null
+   }
+  },
+  "pairs": [
+   {
+    "a": "enemy",
+    "b": "asteroid",
+    "nA": 0,
+    "nB": 0,
+    "sep": null
+   },
+   {
+    "a": "enemy",
+    "b": "projectile",
+    "nA": 0,
+    "nB": 0,
+    "sep": null
+   },
+   {
+    "a": "asteroid",
+    "b": "projectile",
+    "nA": 0,
+    "nB": 0,
+    "sep": null
+   },
+   {
+    "a": "enemy",
+    "b": "pickup",
+    "nA": 0,
+    "nB": 0,
+    "sep": null
+   }
+  ],
+  "census": [],
+  "captureCoherence": {
+   "rejected": {
+    "enemy": {},
+    "asteroid": {},
+    "projectile": {},
+    "pickup": {},
+    "station": {},
+    "neutral": {},
+    "other": {}
+   },
+   "unboundedShots": 0
+  },
+  "measurementNote": "capture coherence: 0 body samples rejected for capture-motion, identity/visibility changes, or HUD occlusion; 0 screenshots lack a recorded capture interval; body/player coverage uses native opaque ID/depth pixels, radius-box overlap remains diagnostic"
+ },
+ "loadout": null
+}

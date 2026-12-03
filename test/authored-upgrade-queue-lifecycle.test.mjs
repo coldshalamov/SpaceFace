@@ -3,6 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import {
   bindAuthoredPartsRuntime,
+  buildAuthoredPlaceProp,
   buildAuthoredStationArchetype,
   cancelAuthoredUpgradeQueue,
   describeAuthoredUpgradeQueue,
@@ -60,6 +61,96 @@ function framePump() {
     },
   };
 }
+
+function shipbreakFixture(withDrawableFallback = false) {
+  const placeId = 'place_ceres_second_measure_crossbeam';
+  const entity = {
+    id: 17, type: 'wreck', alive: true, occupantGeneration: 4, radius: 65, pos: { x: 0, z: 0 },
+    data: { placeId, placeScale: 2, worldSiteStructural: true, role: 'world_site_payload' },
+  };
+  const record = {
+    url: `assets/ships/release/parts/places/${placeId}.glb`, assetId: placeId, slot: 'place',
+    bounds: { size: [34, 6, 55], center: [0, 0, 0] }, markers: [],
+    primitives: [{ key: 'lod0:section', name: 'LOD0_Section',
+      geometry: new THREE.BoxGeometry(34, 6, 55), material: new THREE.MeshStandardMaterial(),
+      matrix: new THREE.Matrix4(), tags: { lod: 'lod0' } }],
+  };
+  const trigger = withDrawableFallback ? new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()) : null;
+  const boundary = buildAuthoredPlaceProp(entity, {
+    releaseMode: true, ...(trigger ? { fallbackRoot: new THREE.Group().add(trigger) } : {}),
+    loadAuthoredPart: async () => record,
+  });
+  Object.assign(boundary.userData, { presentationEntityId: entity.id, presentationOccupantGeneration: 4,
+    presentationEntityType: entity.type });
+  entity.mesh = boundary;
+  const scene = new THREE.Scene();
+  scene.add(boundary);
+  const renderer = {};
+  const state = { mode: 'flight', render: { scene, renderer }, player: { targetId: entity.id },
+    entities: new Map([[entity.id, entity]]), world: {}, camera: {} };
+  const unbind = bindAuthoredPartsRuntime(renderer, scene, () => state);
+  return { scene, boundary, entity, renderer, trigger, unbind };
+}
+
+for (const withDrawableFallback of [false, true]) {
+  test(`a cancelled same-life place can request its body again via ${withDrawableFallback ? 'its on-glass trigger' : 'the runway gate'}`, async () => {
+    const pump = framePump();
+    const { scene, boundary, entity, renderer, trigger, unbind } = shipbreakFixture(withDrawableFallback);
+    try {
+      const data = boundary.userData;
+      const request = () => data.requestAuthoredUpgrade(renderer, scene, { admissionVisible: true });
+      if (trigger) trigger.onBeforeRender(renderer, scene);
+      const first = trigger ? data.authoredUpgradePromise : request();
+      assert.ok(first, 'the production place wrapper owns a queued request');
+      scene.remove(boundary);
+      pump.frame();
+      assert.equal((await first).status, 'cancelled-before-load');
+      scene.add(boundary);
+      assert.equal(entity.occupantGeneration, data.presentationOccupantGeneration);
+      if (trigger) trigger.onBeforeRender(renderer, scene);
+      else {
+        assert.equal(data.authoredAssetState, 'awaiting-authored-admission', 'the runway gate can see the remounted empty place');
+        assert.equal(data.authoredUpgradePromise, undefined, 'the runway can select a boundary whose previous job settled');
+        request();
+      }
+      const fresh = data.authoredUpgradePromise;
+      assert.ok(fresh && fresh !== first, 'the next eligible kick owns a new admission');
+      pump.frame();
+      assert.equal((await fresh).result, true);
+      assert.equal(data.authoredAssetState, 'authored');
+      assert.equal(entity.presentationAdmission, 'ready');
+    } finally {
+      cancelAuthoredUpgradeQueue(scene);
+      pump.restore();
+      unbind();
+    }
+  });
+}
+
+test('a settled place cancellation preserves a newer queued admission', async () => {
+  const pump = framePump();
+  const { scene, boundary, entity, renderer, unbind } = shipbreakFixture();
+  try {
+    const data = boundary.userData;
+    const first = data.requestAuthoredUpgrade(renderer, scene, { admissionVisible: true });
+    const initialEpoch = data.admissionEpoch;
+    scene.remove(boundary);
+    pump.frame();
+    scene.add(boundary);
+    const next = data.requestAuthoredUpgrade(renderer, scene, { admissionVisible: true });
+    assert.ok(data.admissionEpoch > initialEpoch);
+    assert.equal((await first).status, 'cancelled-before-load');
+    assert.equal(data.authoredUpgradePromise, next);
+    assert.equal(data.authoredAssetState, 'loading');
+    pump.frame();
+    assert.equal((await next).result, true);
+    assert.equal(entity.presentationAdmission, 'ready');
+  } finally {
+    cancelAuthoredUpgradeQueue(scene);
+    pump.restore();
+    unbind();
+  }
+});
 
 test('the live station request cancels its decode continuation before a fresh body publishes', async () => {
   const pump = framePump();

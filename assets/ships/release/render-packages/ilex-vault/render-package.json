@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "588dcacd2da6eed0696aaa0c8fbad9385a33811446864fbb92a9eee6e471b0cb",
+  "contentHash": "fb4ed5a0e71a2a98114dcaa95bb850b98ae27610fd133934103cbe1223e650dd",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -826,14 +826,52 @@
       "uri": "ilex_vault.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 8079,
+      "sha256": "d7b68dbf1fffdc390e6fca3c29411637e1d7771a59e3d60c8b88e01c2665e592",
+      "uri": "assets/ships/render-packages/inputs/ilex-vault.json"
     }
   },
   "render": {
-    "bytes": 396092,
-    "sha256": "6eb4292555057d3cc21919f545b5bd681570e7d7a2866c81744f8d9f4029caea",
+    "bytes": 102952,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "141cb60596bd3d0cda02a68784757e06e55efc27c8a6769e44bb8844f0e15985",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1144,7 +1182,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/ilex_vault.glb"
   },
-  "runtimeHash": "02cdda7030590efb071569c65f5f9ce89ee97485f4a9a213f8ac618495fcd488",
+  "runtimeHash": "c569d3c6f178758b3903f146de2f0956e1562ce7029f1aa74c6bb7561b9afcaf",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

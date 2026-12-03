@@ -4,6 +4,7 @@
 // exit-gate hook (uiRoot calls mod.installStationExitGate for id==='station').
 import { createStationApp } from './stationApp.js';
 import { serviceQuote } from './serviceQuotes.js';
+import { stationBerthStage } from '../../presentation/stationBerthStage.js';
 export { installStationExitGate, commitStationUndock, setStationExitOwner } from './stationHubModel.js';
 
 let app = null;
@@ -11,12 +12,7 @@ let app = null;
 export const stationScreen = {
   id: 'station',
 
-  // Helios stands on its authored harbour painting: the live berth scene reads as a dark interior
-  // behind the Jobs dashboard, while the painting is the lit working station the opening names.
-  // Other stations keep the berth stage until they have painted plates of their own.
-  stage: (ctx) => (ctx && ctx.state && ctx.state.ui && ctx.state.ui.dockedStationId === 'station_helios'
-    ? null
-    : { scene: 'berth' }),
+  stage: (ctx) => stationBerthStage(ctx?.state?.ui?.dockedStationId),
   mount(rootEl, ctx) {
     if (rootEl && rootEl.classList) rootEl.classList.add('sx-fullbleed');
     app = createStationApp(rootEl, ctx, { serviceQuote });

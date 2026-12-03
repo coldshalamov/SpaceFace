@@ -1,0 +1,11 @@
+{
+  "path": "assets/portraits/portrait_painter.jpg",
+  "sha256": "7fa82c08934c033bbc6cbf66262c874334c4746c48c9e7c4f23fd28e0545ca62",
+  "status": "reviewed",
+  "reviewed": "Opened the accepted portrait crop for painter at the People screen sizes. The current registry binds it to the named character.",
+  "changes": "Promoted the selected crop from the original ImageGen PNG into a progressive JPEG.",
+  "evidence": [
+    "assets/portraits/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/cast-portrait-review.json"
+  ]
+}

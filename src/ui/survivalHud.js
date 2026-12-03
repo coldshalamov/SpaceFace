@@ -204,7 +204,7 @@ export function swarmRoundWord(run) {
 export function swarmRoundTitle(run) {
   const wave = Math.max(1, (run && run.wave) || 1);
   if (isSwarmDeepRun(run)) return `Round ${wave} · Deep`;
-  const course = swarmCourseFor(wave);
+  const course = swarmCourseFor(wave, run?.arenaId);
   if (course && typeof course.name === 'string' && course.name) {
     return `Round ${wave} · ${course.name}`;
   }
@@ -1165,7 +1165,7 @@ export const survivalHud = {
         || (entityBoss && entityBoss.name)
         || formatSwarmRoundName(run, fallbackArena);
       v.bossKicker = `${kicker} · BOSS`;
-      v.bossName = move ? `${baseName} · ${move}` : baseName;
+      v.bossName = baseName;
       v.bossFracQ = Math.round(frac * 1000) / 1000;
       const pctStr = `${Math.round(frac * 100)}%`;
       v.bossPctText = bridgeBoss && bridgeBoss.total > 1
@@ -1174,7 +1174,8 @@ export const survivalHud = {
       v.bossAria = entityBoss?.parts
         ? `${baseName} parts remaining ${entityBoss.parts.attached} of ${entityBoss.parts.total}`
         : `${baseName} hull ${Math.round(frac * 100)} percent`;
-      v.bossInst = move ? (swarmChainBridge.bossInstruction || '') : '';
+      const instruction = swarmChainBridge.bossInstruction;
+      v.bossInst = move && instruction ? `${move} · ${instruction}` : move;
       v.roundKicker = kicker;
       v.roundName = baseName;
       v.roundNum = '';

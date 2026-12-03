@@ -1,0 +1,228 @@
+{
+  "date": "2026-12-02",
+  "scope": "Raster files with current screen bindings in the stale or unreviewed ledger, superseded raster source observations and the missing Bolus chart token.",
+  "status": "Reviewed files recorded",
+  "currentRuntimeImages": {
+    "total": 250,
+    "byFamily": {
+      "hull-posters": 15,
+      "standalone": 34,
+      "local-portraits": 64,
+      "named-portraits": 23,
+      "medals": 18,
+      "sector-tokens": 25,
+      "codex": 43,
+      "reference-marks": 18,
+      "help": 10
+    },
+    "openedOnCurrentContactSheets": 200,
+    "carriedByExactDigestOrDisplayedDirectly": 50,
+    "duplicateEncodedFileGroups": 0,
+    "evidenceIndex": ".devshots/graphics-review-dec02/raster-coverage/reviewed.json"
+  },
+  "originalStaleRasterRows": {
+    "total": 17,
+    "holoRenderBytesReviewed": 15,
+    "currentRetailSelector": "src/ui/hullPosters.js",
+    "supersededPngRows": 2,
+    "supersededPngs": [
+      {
+        "path": "assets/ui/kit/assets/tiles/tile.arena.cryo-drift@2x.png",
+        "sha256": "79489f8bb394c70daeaaf1cd9bdf948934668a8e9a2088ba9ff9e1dedf222fb5",
+        "bytes": 1495066,
+        "width": 1280,
+        "height": 720,
+        "live": "assets/ui/kit/assets/tiles/tile.arena.cryo-drift@2x.webp",
+        "liveSha256": "9071295681e7c98339973211c7230edc11c7f9ce266166ae1c3ee670929e7c50",
+        "sameBytesAsFormerEvent": false,
+        "evidence": [
+          "design/program/fleet/graphics-asset-review/material-pass/systems/swarm-arena-art.json",
+          "src/ui/swarmArenaArt.js",
+          "scripts/lib/releasePackaging.mjs"
+        ],
+        "basis": "historical PNG excluded from retail, current runtime illustration is a newer WebP"
+      },
+      {
+        "path": "assets/ui/kit/assets/tiles/tile.arena.lagrange-crucible@2x.png",
+        "sha256": "139c3e967e9f4a3a940e9aac640a9b0e0a2295cbb85c952a668a2ce6db4a0b06",
+        "bytes": 1283459,
+        "width": 1280,
+        "height": 720,
+        "live": "assets/ui/kit/assets/tiles/tile.arena.lagrange-crucible@2x.webp",
+        "liveSha256": "8dd0386169b7878ef1662371e77125e49fed1e39134f9f2dc94f9dc10716e9c4",
+        "sameBytesAsFormerEvent": false,
+        "evidence": [
+          "design/program/fleet/graphics-asset-review/material-pass/systems/swarm-arena-art.json",
+          "src/ui/swarmArenaArt.js",
+          "scripts/lib/releasePackaging.mjs"
+        ],
+        "basis": "historical PNG excluded from retail, current runtime illustration is a newer WebP"
+      }
+    ]
+  },
+  "findings": {
+    "chart": {
+      "sectors": 25,
+      "sectorsWithImage": 25,
+      "renderedFixture": {
+        "route": "Chart Places search",
+        "target": "sector_the_bolus",
+        "asset": {
+          "path": "/assets/ui/generated/chart/sector_the_bolus.webp",
+          "width": 256,
+          "height": 256,
+          "displayWidth": 70,
+          "displayHeight": 70
+        },
+        "bytes": 16610,
+        "sha256": "358a67b2a2b8bb0115cc4e2f9b03fd016fbdb579e044054666844e066c076be3",
+        "file": ".devshots/graphics-review-dec02/raster-coverage/bolus-chart-inspector.png"
+      },
+      "source": {
+        "id": "sector_the_bolus",
+        "name": "The Bolus",
+        "date": "2026-12-02",
+        "generator": "OpenAI ImageGen (built-in tool)",
+        "prompt": "Generate one original transparent square 1:1 map token for the fictional SpaceFace sector called The Bolus. This asset is the pictorial center of a galaxy map node, displayed around 36 to 60 pixels on a very dark UI. The provided Forge token is a reference for a single object and its scale inside the square. The Swallowed Rib station photograph is a reference for the pale rib material, dark violet interior and small warm vessels of the same place. Create a distinct isolated three-quarter cutaway of a huge mineralized crescent rib curling around one deep hollow chamber. The asymmetrical thick ivory-gray crescent has a convincing petrified, striated surface, slightly open to the upper right. Three broad values, readable even at thumbnail scale: one clearly lit pale rim, an indigo shadow deep in the hollow, and small muted mauve fungal tracery in the recesses. A single pin of warm light just inside the hollow hints at the shelter at the Swallowed Rib. Tiny secondary detail is fine, keep the thick rim and dark cavity strong. Photographic miniature hard-surface sci-fi, matte worn materials, restrained natural light. The crescent occupies about seventy-five percent of the square, centered, with complete visible edges and healthy clear transparent margins. Use fully transparent alpha outside the object. No background, stars, textures or glow outside the contour. No coin, ring frame, HUD, captions, lettering, icon outline, characters, teeth, face, blood, wet gore, gelatin, neon fill, giant lens flare, checkerboards or speckled isolation fringe.",
+        "styleReferences": [
+          "assets/ui/generated/stations/station_bolus_rib.webp",
+          "assets/ui/generated/chart/sector_vesta_forge.webp"
+        ],
+        "source": {
+          "path": "assets/concept/map/sector_the_bolus.source.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 2101873,
+          "sha256": "2261cdcecef760816d5418be37462cda6ade760551e41067c556ae84723edaf2"
+        },
+        "token": {
+          "path": "assets/ui/generated/chart/sector_the_bolus.webp",
+          "width": 256,
+          "height": 256,
+          "bytes": 16610,
+          "sha256": "358a67b2a2b8bb0115cc4e2f9b03fd016fbdb579e044054666844e066c076be3",
+          "encoding": "WebP RGB with alpha"
+        },
+        "use": "src/ui/orrery/chartInstruments.js and src/ui/galaxyMap.js"
+      },
+      "route": "The Galaxy chart Places search selected and inspected The Bolus. Both the map and the inspector show the rib profile."
+    },
+    "codex": {
+      "evidence": [
+        ".devshots/graphics-review-dec02/raster-coverage/codex-1.jpg",
+        ".devshots/graphics-review-dec02/raster-coverage/codex-2.jpg",
+        ".devshots/graphics-review-dec02/raster-coverage/codex-kurtz.png"
+      ],
+      "note": "Wrecks, archival objects and alternate endings use materially different silhouettes and lights. Some military plates share machinery motifs across different hand-authored scenes. Kurtz appears only as an anonymous figure seen from behind."
+    },
+    "portraits": {
+      "evidence": [
+        ".devshots/graphics-review-dec02/raster-coverage/local-portraits-1.jpg",
+        ".devshots/graphics-review-dec02/raster-coverage/local-portraits-2.jpg",
+        ".devshots/graphics-review-dec02/raster-coverage/named-portraits-1.jpg",
+        ".devshots/graphics-review-dec02/cast-station-settled/helios-local-1280x720.png"
+      ],
+      "note": "Pool faces and poses vary. Active role pools intentionally share working-station colors and backdrops. The reviewed named cast has wider settings, lighting and costume range."
+    },
+    "alternateSelectorAssets": {
+      "count": 9,
+      "bytes": 358420,
+      "status": "The nine exact paths are excluded from retail and retained for authoring.",
+      "files": [
+        {
+          "path": "assets/ui/generated/achievements/medal-better-than-last-time.webp",
+          "owner": "src/ui/screens/achievements.js",
+          "reason": "The live medal draws its emblem over the shared raster medallion.",
+          "sha256": "68bb3c2cff3bd786ce217d8df1cb646b46fcd004d71079890e53051395b36a54",
+          "bytes": 45938
+        },
+        {
+          "path": "assets/ui/generated/achievements/medal-paper-trail.webp",
+          "owner": "src/ui/screens/achievements.js",
+          "reason": "The live medal draws its emblem over the shared raster medallion.",
+          "sha256": "0f66e6f99c1b91f77c8e2b92dd23a85872f062b7b942b4a998615a38e36e625c",
+          "bytes": 46250
+        },
+        {
+          "path": "assets/ui/generated/achievements/medal-paperwork-filed.webp",
+          "owner": "src/ui/screens/achievements.js",
+          "reason": "The live medal draws its emblem over the shared raster medallion.",
+          "sha256": "d9f71b04dbd5c0a017dc916f5a05df9c0385a765ad38f1d7cd8210e18b3ea1b4",
+          "bytes": 43038
+        },
+        {
+          "path": "assets/ui/generated/achievements/medal-signed-and-delivered.webp",
+          "owner": "src/ui/screens/achievements.js",
+          "reason": "The live medal draws its emblem over the shared raster medallion.",
+          "sha256": "d8c18c94bb0f911e90675aef11443da78cf44145f36eae1ebbab496b43051b4a",
+          "bytes": 41636
+        },
+        {
+          "path": "assets/ui/generated/achievements/medal-six-figures.webp",
+          "owner": "src/ui/screens/achievements.js",
+          "reason": "The live medal draws its emblem over the shared raster medallion.",
+          "sha256": "c835a53137589fe324a81f4bb6bca8129b7c813fda08d59c775c8eab96bd2e7a",
+          "bytes": 47216
+        },
+        {
+          "path": "assets/ui/generated/help/hulls/ship_drifter.hero.webp",
+          "owner": "src/ui/orrery/helpInstruments.js",
+          "reason": "The shared hero poster resolves before the legacy Help fallback.",
+          "sha256": "51eca50e1693307132185b7f755946fd8040b44101ea752cbf10cd863e52c699",
+          "bytes": 33086
+        },
+        {
+          "path": "assets/ui/generated/help/hulls/ship_hawser.hero.webp",
+          "owner": "src/ui/orrery/helpInstruments.js",
+          "reason": "The shared hero poster resolves before the legacy Help fallback.",
+          "sha256": "e57691e91bc256dd531a2ba795411ca34fac6780c089dfa5714eddc60543b42a",
+          "bytes": 35828
+        },
+        {
+          "path": "assets/ui/generated/help/hulls/ship_mule.hero.webp",
+          "owner": "src/ui/orrery/helpInstruments.js",
+          "reason": "The shared hero poster resolves before the legacy Help fallback.",
+          "sha256": "798dac5c1da241897ae8ef3f401b45cd635a13a2bef1c55045512cebe14342b3",
+          "bytes": 38430
+        },
+        {
+          "path": "assets/ui/generated/help/hulls/ship_ranger.hero.webp",
+          "owner": "src/ui/orrery/helpInstruments.js",
+          "reason": "The shared hero poster resolves before the legacy Help fallback.",
+          "sha256": "7782b4f033ea84e6946721b38e68f76ec7b2c00a4fdf160bf6a50d76a012d8f5",
+          "bytes": 26998
+        }
+      ],
+      "hiddenMedal": "achievementRows preserves the hidden flag for earned and locked Paperwork Filed. Both select the shared medallion in medalArt.",
+      "helpPosters": "Each of the four IDs resolves its packaged shared hero first. Help image completion only updates the ready class. The existing loader has no secondary image request on error."
+    }
+  },
+  "retailDelivery": {
+    "files": [
+      "scripts/lib/releasePackaging.mjs",
+      "test/m6-packaging-parity.test.mjs"
+    ],
+    "radarSourceOmitted": {
+      "path": "assets/ui/kit/assets/radar/_contact-sheet.png",
+      "sha256": "1d78f4e7b481ed22d786d2a18f2c8b22c1596c298e6ece62c3021bd5bfb1313b",
+      "bytes": 144548,
+      "evidence": [
+        "scripts/lib/releasePackaging.mjs",
+        "test/m6-packaging-parity.test.mjs"
+      ],
+      "basis": "radar art authoring sheet excluded from the retail UI copy plan"
+    },
+    "newChartTokenBytes": 16610,
+    "netBytesReduced": 486358,
+    "check": "The focused release copy-plan test retained the Bolus token, active medal art and all four currently selected Help hero posters. It matched the ten exact omissions. The runtime reachability check also passed.",
+    "alternateSourceFilesOmitted": 9,
+    "alternateSourceBytesOmitted": 358420,
+    "totalBytesOmitted": 502968
+  },
+  "ledger": {
+    "currentFileEventsWritten": 262,
+    "existingCurrentObservations": [],
+    "changedDuringReview": []
+  },
+  "evidenceBoundary": "Chart verification used the actual chart and inspector components in a prepared fixture. The other listed families were inspected as images, using prior player-screen evidence when available. Grounded conclusions cover art, bindings and package bytes. Timing remains unmeasured."
+}
