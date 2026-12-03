@@ -888,6 +888,14 @@ export class PowerFx {
     this.plow = null;
   }
 
+  resetLifecycle() {
+    this.clear();
+    // The next frame establishes the new world clock. Receipts arriving before
+    // that frame already belong to the new world and must survive its first update.
+    this.time = 0;
+    this.lastSim = null;
+  }
+
   update(dt, state) {
     const sim = state && Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : null;
     if (sim != null && this.lastSim != null) {

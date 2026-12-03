@@ -14,7 +14,7 @@ import {
   sheetSpec,
 } from '../src/render/vfx/kit/forceSheets.js';
 import { SparkField, sparkSpec } from '../src/render/vfx/kit/sparkField.js';
-import { createPowerFxPrecompileGroup } from '../src/render/vfx/kit/powerFx.js';
+import { PowerFx, createPowerFxPrecompileGroup } from '../src/render/vfx/kit/powerFx.js';
 import {
   emitBombPower,
   emitPinAnchorFired,
@@ -32,6 +32,49 @@ import {
   sustainPinStakes,
   sustainPlowPower,
 } from '../src/render/vfx/kit/powerVisuals.js';
+
+test('a power lifecycle reset retires old sheets and keeps a cast received before the first new frame', t => {
+  const scene = new THREE.Scene();
+  const fx = new PowerFx(scene);
+  t.after(() => fx.dispose());
+  const state = {
+    mode: 'flight', simTime: 10, entities: new Map(), entityList: [],
+    fields: { active: [] }, settings: { video: {} },
+  };
+  const cast = (fieldId, x) => fx.onFieldDeployed({
+    fieldId, kind: 'repulsor', center: { x, z: 0 }, radius: 100,
+  }, state);
+  const { root, material, transient } = fx.sheets;
+  const { geometry } = transient;
+  const anchors = () => Array.from({ length: geometry.instanceCount }, (_, i) => transient.attrs[0].getX(i));
+
+  cast('old', 200);
+  fx.update(0, state);
+  assert.deepEqual(anchors(), [200, 200, 200]);
+  fx.update(1 / 60, state);
+  assert.deepEqual(anchors(), [200, 200, 200], 'a pinned world clock leaves active sheets alone');
+
+  fx.resetLifecycle();
+  assert.deepEqual(anchors(), []);
+  assert.equal(root.parent, scene);
+  assert.equal(fx.sheets.material, material);
+  assert.equal(fx.sheets.transient.geometry, geometry);
+  state.simTime = 10.05;
+  fx.update(0, state);
+  assert.deepEqual(anchors(), [], 'a newer save cannot inherit prior-world sheets');
+
+  fx.resetLifecycle();
+  state.simTime = 0;
+  cast('new', 400);
+  fx.update(0, state);
+  assert.deepEqual(anchors(), [400, 400, 400], 'the first new-world frame publishes the early receipt');
+
+  state.simTime = 0.05;
+  fx.update(0, state);
+  state.simTime = 0;
+  fx.update(0, state);
+  assert.deepEqual(anchors(), [], 'unannounced clock rewinds still clear existing sheets');
+});
 
 function makeMockFx(scene) {
   const lights = [];

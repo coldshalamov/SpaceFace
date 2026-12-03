@@ -2999,6 +2999,8 @@ export const vfx = {
     // outbound over the same 0.28 s fade). The ACTION_VFX_EVENTS row above owns the vent
     // primitive; this subscription is the cradle hologram's half of the same departure.
     add('dock:undocked', () => this._releaseDockingCradle());
+    add('game:newGame', () => this._powerFx?.resetLifecycle());
+    add('save:restoring', () => this._powerFx?.resetLifecycle());
     for (const name of ['sector:exit', 'sector:enter', 'game:new', 'game:newGame', 'game:exitToMenu', 'save:restoring', 'save:loaded']) {
       add(name, () => {
         this._ironKrakenDeathEpoch = (this._ironKrakenDeathEpoch || 0) + 1;
