@@ -150,8 +150,19 @@ function hostileInRange(state, body, range) {
 
 // One tracker per release. Resolved when the two-second window closes; the cause is one of the
 // plan's four, decided only after the window (never guessed at release time).
+function endThrowFlight(metrics, payloadId, payloadGeneration) {
+  if (payloadId == null || payloadGeneration == null) return;
+  for (const tr of metrics.throwTrackers) {
+    if (tr.payloadId === payloadId && tr.payloadGeneration === payloadGeneration) tr.flightEnded = true;
+  }
+}
+
 function trackThrow(metrics, state, payload) {
-  const body = state.entities.get(payload.payloadId ?? payload.entityId ?? payload.id ?? null);
+  const payloadId = payload.payloadId ?? payload.entityId ?? payload.id ?? null;
+  const currentBody = state.entities.get(payloadId);
+  const payloadGeneration = payload.payloadGeneration ?? currentBody?.occupantGeneration ?? null;
+  const body = currentBody?.occupantGeneration === payloadGeneration ? currentBody : null;
+  endThrowFlight(metrics, payloadId, payloadGeneration);
   const speed = body?.vel
     ? Math.hypot(Number(body.vel.x) || 0, Number(body.vel.z) || 0)
     : Math.max(0, Number(payload.payloadSpeed) || 0);
@@ -167,7 +178,10 @@ function trackThrow(metrics, state, payload) {
   const predicted = payload.prediction?.predicted || null;
   metrics.throwTrackers.push({
     t: Number(state.simTime) || 0,
-    payloadId: body?.id ?? payload.payloadId ?? null,
+    tick: payload.tick ?? state.tick,
+    payloadId,
+    payloadGeneration,
+    flightEnded: false,
     speed,
     aimTargetId,
     aimAtRelease: aimTarget?.pos ? { x: aimTarget.pos.x, z: aimTarget.pos.z } : null,
@@ -189,10 +203,14 @@ function noteWhipContact(metrics, state, payload) {
   const massId = payload.targetId ?? null;
   const victim = payload.victimId != null ? state.entities.get(payload.victimId) : null;
   const player = state.entities.get(state.playerId);
-  if (massId == null || !victim) return;
+  if (massId == null || payload.slung === false || victim?.occupantGeneration == null
+    || (payload.victimGeneration != null && payload.victimGeneration !== victim.occupantGeneration)) return;
+  const massGeneration = payload.targetGeneration ?? state.entities.get(massId)?.occupantGeneration;
+  if (massGeneration == null) return;
   const hostile = isHostileToPlayer(victim, player?.team, state);
   for (const tr of metrics.throwTrackers) {
-    if (tr.resolved || tr.payloadId !== massId) continue;
+    if (tr.resolved || tr.flightEnded || tr.payloadId !== massId || tr.payloadGeneration !== massGeneration) continue;
+    if (Number.isInteger(payload.tick) && payload.tick < tr.tick) continue;
     if (now - tr.t > THROW_HIT_WINDOW_S + 1e-6) continue;
     if (hostile) {
       if (THROW_SOLID_RATINGS.has(payload.rating) && !tr.hit) {
@@ -393,9 +411,13 @@ export async function runBotSession({
     const wave = Number.isInteger(p.wave) ? p.wave : state.run?.wave;
     if (Number.isInteger(wave) && !metrics.roundsCleared.includes(wave)) metrics.roundsCleared.push(wave);
   });
-  on('tether:latched', () => {
+  on('tether:latched', (p = {}) => {
     metrics.verbUse.lineLatches += 1;
     markAction(metrics, state.simTime);
+    if (p.sourceId == null || p.sourceId === state.playerId) {
+      const target = state.entities.get(p.targetId);
+      endThrowFlight(metrics, p.targetId, p.targetGeneration ?? target?.occupantGeneration);
+    }
   });
   on('massline:throw', (p = {}) => {
     metrics.verbUse.throws += 1;
