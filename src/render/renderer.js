@@ -699,6 +699,7 @@ import {
 import { isMobileRenderContext, shouldAwaitOpeningGpuCook } from './renderCapabilityProfile.js';
 import { openingLoadPolicy } from './openingLoadPolicy.js';
 import {
+  collectStartupAdmissionResourcesSteps,
   collectStartupGeometries,
   collectStartupGeometriesSteps,
   collectStartupGeometryDrawables,
@@ -15257,7 +15258,8 @@ export const render = {
           recookLaneFlush = Promise.resolve(drained).catch(() => null).finally(() => { recookLaneFlush = null; });
         }));
         if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
-        const buildDeadline = recookNow() + 4000;
+        const meshDrainStarted = recookNow();
+        const buildDeadline = meshDrainStarted + 4000;
         while (this._meshBuildQueueHead < this._meshBuildQueue.length && recookNow() < buildDeadline) {
           if (recookStale()) break;
           this._drainPendingMeshBuilds();
@@ -15265,19 +15267,49 @@ export const render = {
           if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         }
         if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
+        const pendingBuilds = this._meshBuildQueue.length - this._meshBuildQueueHead;
+        recordOpeningCookStep(state.render, 'live.sessionRecookMeshDrain', meshDrainStarted,
+          pendingBuilds > 0 ? 'timeout' : 'resolved', { pending: pendingBuilds });
         const recookCamera = (state.camera && state.camera.obj) || (this.cam && this.cam.obj);
         const recookRoute = typeof this._selectPostRoute === 'function' ? this._selectPostRoute() : null;
-        const rehearsalStarted = recookNow();
-        let rehearsalOutcome = 'resolved';
         // The whole-scene rehearsal render can bind a cpu-detached package texture whose next
         // upload re-enters three's uploader on the emptied mirror (D150) — re-attach just those
         // payloads first so the warm draws real bytes instead of throwing mid-render.
+        const payloadsStarted = recookNow();
+        let payloadsOutcome = 'resolved';
         try {
-          await reattachDetachedSubjectTextures(this.scene);
-          await reattachDetachedSubjectGeometries(this.scene);
+          const payloads = collectStartupAdmissionResourcesSteps(this.scene);
+          let resources;
+          try {
+            for (;;) {
+              const step = payloads.next();
+              if (step.done) { resources = step.value; break; }
+              await admissionPaceYield();
+              if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
+            }
+          } finally { payloads.return(); }
+          const textures = resources.textures.filter(texture => detachedTextureUploadPending(texture, renderer.properties));
+          if (textures.length > 0) {
+            await rehydrateDetachedTextures(textures, { yieldToMain: admissionPaceYield });
+            if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
+            // Texture decoding can replace drawables while it yields. Recheck geometry only on
+            // this refill path. A resident repeat uses both resource sets from the same traversal.
+            await reattachDetachedSubjectGeometries(this.scene);
+          } else {
+            const geometries = resources.geometries.filter(geometry => detachedGeometryUploadPending(geometry, renderer));
+            if (geometries.length > 0) {
+              const receipt = await rehydrateDetachedGeometries(geometries, { yieldToMain: admissionPaceYield });
+              assertPackageGeometryRefillReady(geometries, receipt);
+            }
+          }
         } catch (error) {
+          payloadsOutcome = 'error';
           console.warn('[render] rehearsal detach reattach failed', error);
         }
+        if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
+        recordOpeningCookStep(state.render, 'live.sessionRecookPayloads', payloadsStarted, payloadsOutcome);
+        const rehearsalStarted = recookNow();
+        let rehearsalOutcome = 'resolved';
         try {
           if (recookStale()) {
             rehearsalOutcome = 'skipped';

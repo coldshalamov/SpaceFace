@@ -17,7 +17,7 @@ import { adventureTrafficVisualReserveRows, FIRST_ADVENTURE_TRAFFIC_KEY } from '
 import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../src/runtime/representativeCombatActors.js';
 import * as lifecycleHelpers from '../src/core/sectorEnterDefer.js';
 import { openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
-import { collectStartupGeometries, collectUnresidentInstancedDrawablesSteps } from '../src/render/startupGpuResidency.js';
+import { collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectUnresidentInstancedDrawablesSteps } from '../src/render/startupGpuResidency.js';
 import { stampGeometryGpuResident } from '../src/render/residencyManager.js';
 import { retainPackageGeometryCpu } from '../src/render/packageCpuDetach.js';
 import { createOpeningLoadingAdmission, createProgressDeadline, createSlicedYield, observePipelineAdmission, prepareMobileOpeningFirstPicture, renderWorkProgressMark, waitForOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
@@ -832,7 +832,8 @@ function fixture(providers = [], overrides = {}) {
     world: { currentSectorId: 'ceres', enterSerial: 7 }, entities: new Map(),
     render: { sectorShellAdmission: true, sectorShellAdmissionSerial: 7, cookLiveSceneGpu: async () => ({ ok: true }) } };
   const owner = { state, _rendererGeneration: 2, _liveSectorCookGeneration: 0, _simHelpers: { sectorCookProviders: providers },
-    _meshes: new Map(), _meshBuildQueue: [], _meshBuildQueueHead: 0, _meshBuildQueuedIds: new Set() };
+    _meshes: new Map(), _meshBuildQueue: [], _meshBuildQueueHead: 0, _meshBuildQueuedIds: new Set(),
+    _buildRunFlightReserve: async () => null };
   const noop = () => {};
   const values = { ...lifecycleHelpers, openingLoadPolicy, state, clearStaleFlightStockReserve, isAdventureEntryGate,
     adventureTrafficVisualReserveRows, FIRST_ADVENTURE_TRAFFIC_KEY, representativeCombatActorRecipe,
@@ -852,6 +853,9 @@ function fixture(providers = [], overrides = {}) {
     collectNeverLinkedSceneRootsSteps: function* () {},
     createSlicedYield: (fn) => fn,
     collectMeshPresentationEntitiesChunked: function* () {},
+    collectStartupAdmissionResourcesSteps, detachedTextureUploadPending: () => false, detachedGeometryUploadPending: () => false,
+    releaseOpeningGraphPublication: noop, resumeAuthoredUpgradeQueueAfterOpening: noop,
+    pipelineAdmissions: { resumeAutoFlush: noop },
     recordOpeningCookStep: noop, stampProducerReceipt: noop, resumeAuthoredUpgradeQueueForLoadingHulls: noop,
     collectUnresidentInstancedDrawables: () => [],
     holdAuthoredUpgradeQueueForFirstFlight: () => marks.push('hold'),
@@ -1766,6 +1770,59 @@ test('keep-GPU drain cancellation skips replacement ledger and route work', asyn
   boundary.resolve();
   assert.equal((await run).reason, 'sector-superseded');
   assert.deepEqual(steps, ['live.sessionRecook']);
+});
+
+test('keep-GPU rehearsal uses one resource census and rescans only after texture refill', async () => {
+  for (const refillTexture of [false, true]) {
+    const calls = [];
+    const f = fixture();
+    const scene = new THREE.Scene();
+    const texture = new THREE.Texture();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ map: texture }));
+    scene.add(mesh);
+    f.state.mode = 'loading';
+    f.owner._sessionLiveSectorCookedId = 'ceres';
+    f.owner.scene = scene;
+    f.owner.cam = { obj: {} };
+    f.values.reattachResidentGpuMeshes = () => {};
+    f.values.POST_PROCESS_ROUTE = { BLOOM: 'bloom', GRAPH: 'graph' };
+    f.values.admissionPaceYield = async () => {};
+    f.values.console.warn = (_message, error) => assert.fail(error);
+    f.values.collectStartupAdmissionResourcesSteps = root => {
+      calls.push('census');
+      return collectStartupAdmissionResourcesSteps(root);
+    };
+    f.values.detachedTextureUploadPending = candidate => refillTexture && candidate === texture;
+    f.values.detachedGeometryUploadPending = geometry => geometry === mesh.geometry;
+    f.values.rehydrateDetachedTextures = async textures => {
+      assert.deepEqual(textures, [texture]);
+      const previous = mesh.geometry;
+      mesh.geometry = new THREE.SphereGeometry();
+      previous.dispose();
+      calls.push('texture-refill');
+    };
+    f.values.reattachDetachedSubjectGeometries = async root => {
+      assert.deepEqual(collectStartupGeometries(root), [mesh.geometry]);
+      calls.push('geometry-rescan');
+    };
+    f.values.rehydrateDetachedGeometries = async geometries => {
+      assert.deepEqual(geometries, [mesh.geometry]);
+      calls.push('geometry-refill');
+    };
+    f.values.assertPackageGeometryRefillReady = () => {};
+    f.values.renderer.render = () => calls.push('rehearsal');
+    f.values.renderer.getContext = () => ({ finish: () => calls.push('finish') });
+    try {
+      const receipt = await evaluate(preflightCode, f.owner, f.values)();
+      assert.equal(receipt.reason, 'session-recook-keep-gpu');
+      assert.deepEqual(calls, ['census', ...(refillTexture ? ['texture-refill', 'geometry-rescan']
+        : ['geometry-refill']), 'rehearsal', 'finish']);
+    } finally {
+      texture.dispose();
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+  }
 });
 
 test('preflight pending-admission completion cannot invoke replacement providers or stamp its composition', async () => {

@@ -413,6 +413,12 @@ export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BU
   let phaseBudgetMs = timeoutMs;
   let rejectedSectorCook = null;
   let sectorContextLost = false;
+  let residentLedger = null;
+  const recordPhase = (step, startedAt, outcome, detail) => {
+    if (!residentLedger || render.openingCookLedger === residentLedger) {
+      recordOpeningCookStep(render, step, startedAt, outcome, detail);
+    }
+  };
   const ownsRecoveryFromThisAttempt = () => ownsLoadingWorld() && recovery && render.contextRecovery === recovery
     && Number.isSafeInteger(recoveryLosses) && recovery.losses === recoveryLosses + 1
     && Number.isSafeInteger(recoveryGeneration)
@@ -421,7 +427,7 @@ export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BU
     if (!phase || phase.outcome !== 'pending' || !isActive() || render.openingFirstPicturePhase !== phase) return;
     phase.outcome = outcome;
     phase.ms = Math.round(ledgerNow() - phase.startedAt);
-    recordOpeningCookStep(render, `exact.${phase.stage}`, phase.startedAt, outcome, { budgetMs: phase.budgetMs });
+    recordPhase(`exact.${phase.stage}`, phase.startedAt, outcome, { budgetMs: phase.budgetMs });
   };
   const startPhase = (stage) => {
     assertActive();
@@ -446,6 +452,13 @@ export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BU
     throw error;
   };
   const work = (async () => {
+    // The direct keep-GPU route never opens the older GPU-resource wait's ledger. Pin this
+    // attempt before either mesh staging or the resident sector work can record its phases.
+    if (!render.openingLiveSectorReady && typeof render.prepareLiveSectorBeforeFlight === 'function'
+        && sector != null && render.sessionLiveSectorCookedId === sector) {
+      assertActive();
+      residentLedger = beginOpeningCookLedger(render, 'opening-recook', generation);
+    }
     startPhase('mesh-staging');
     await bounded(Promise.resolve().then(() => {
       // The launch may be replaced before this queued callback runs. Mesh staging releases the
@@ -605,10 +618,10 @@ export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BU
         } catch (drainError) {
           warmDrainOutcome = 'error';
         }
-        recordOpeningCookStep(render, 'opening.warmPipelineDrain', warmDrainStarted, warmDrainOutcome, {
+        assertActive();
+        recordPhase('opening.warmPipelineDrain', warmDrainStarted, warmDrainOutcome, {
           pending: warmDrainPending || undefined,
         });
-        assertActive();
       }
       if (currentReceipt && render.openingSubmissionPlan !== sectorReceipt.plan) {
         throw new Error('opening submission plan changed after strict sector admission');
@@ -938,11 +951,12 @@ function settleOutcome(result) {
  * The gpu-resources stage is bounded by waits, not work, so the only honest way to shorten it is to
  * know which wait owns the time and why it ended. Diagnostic only; nothing reads the rows back.
  */
-export function beginOpeningCookLedger(render, kind) {
+export function beginOpeningCookLedger(render, kind, admissionRunGeneration) {
   if (!render || typeof render !== 'object') return null;
   const ledger = [{
     step: 'begin', ms: 0, outcome: 'resolved', t: 0, kind: String(kind || 'cook'),
     wallMs: Date.now(), startedAt: ledgerNow(),
+    ...(Number.isSafeInteger(admissionRunGeneration) ? { admissionRunGeneration } : {}),
   }];
   render.openingCookLedger = ledger;
   return ledger;

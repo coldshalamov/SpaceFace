@@ -17,7 +17,7 @@ import {
   createOpeningLoadingAdmission, prepareMobileOpeningFirstPicture, waitForOpeningFirstPicture,
   waitForOpeningFirstPictureWithSingleOwnerRetry,
   holdOpeningPresentationUntilPaint, openingLoadingModeResetAction,
-  openingFirstPictureIsReady,
+  openingFirstPictureIsReady, beginOpeningCookLedger, recordOpeningCookStep,
 } from '../src/render/pipelineReadiness.js';
 import { __setStartupBudgetScaleForTests } from '../src/render/startupPacing.js';
 
@@ -769,6 +769,28 @@ test('launch joins the current-sector cook before sealing the exact picture', as
   cook.resolve({ skipped: false, opening: { settled: true } });
   assert.equal(await first, true);
   assert.deepEqual(calls, ['begin', 'seal', 'capture', 'submission', 'resources']);
+});
+
+test('a resident restart records the sector and exact picture in its own cook ledger', async () => {
+  const { state } = fixture({ sessionLiveSectorCookedId: 'helios' });
+  const render = state.render;
+  const prior = beginOpeningCookLedger(render, 'opening', 1);
+  render.admissionRunGeneration = 2;
+  render.prepareLiveSectorBeforeFlight = async () => {
+    recordOpeningCookStep(render, 'live.sessionRecookPayloads', performance.now(), 'resolved');
+    return { skipped: true, reason: 'session-recook-keep-gpu' };
+  };
+
+  const first = waitForOpeningFirstPicture(state, 1000);
+  assert.equal(waitForOpeningFirstPicture(state, 1000), first);
+  assert.equal(await first, true);
+  assert.equal(prior.length, 1);
+  assert.equal(render.openingCookLedger[0].kind, 'opening-recook');
+  assert.equal(render.openingCookLedger[0].admissionRunGeneration, 2);
+  assert.deepEqual(render.openingCookLedger.map(row => row.step), [
+    'begin', 'exact.mesh-staging', 'live.sessionRecookPayloads', 'exact.current-sector',
+    'exact.seal', 'exact.capture', 'exact.submission', 'exact.residency',
+  ]);
 });
 
 test('a failed or cancelled current-sector cook never authorizes the exact picture', async () => {
