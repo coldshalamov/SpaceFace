@@ -27,7 +27,9 @@ import { inspectPlayRouteFrames } from './lib/playRouteFrame.mjs';
 import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution, readPngDimensions, waitForPlayerBuildFlightDom } from './lib/playerBuildResolutionEvidence.mjs';
 import { observePlayerFlightCadence } from './lib/playerFlightCadence.mjs';
 import { runFrameLedger, setFrameCostAblation } from './lib/frameCostDiag.mjs';
-import { evaluateFoundryFirstScreen, foundryFirstScreenLandmarks, readFoundryFirstScreenProjection } from './lib/foundryFirstScreenEvidence.mjs';
+import {
+  evaluateFoundryFirstScreen, foundryFirstScreenLandmarks, readFoundryFirstScreenProjection, readFoundryLightingReceipt,
+} from './lib/foundryFirstScreenEvidence.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const args = process.argv.slice(2).map(arg => arg === '--flight-cadence' ? '--flight-cadence=20' : arg);
@@ -239,12 +241,20 @@ async function capture(name, canvasOnly = false) {
 }
 
 async function captureScreen(name) {
-  try { return await capture(name); }
+  let output;
+  try { output = await capture(name); }
   catch (error) {
     if (!flightCadence) throw error;
     record('SCREEN_CAPTURE', false, `${name}: ${String(error?.message || error).split('\n')[0]}`);
     return null;
   }
+  if (name === '04c-again-controlled.png') {
+    resolutionEvidence.captures[name].foundryLighting = await withPlaywrightDeadline(T(2000),
+      () => new Error('Foundry lighting observation did not respond'),
+      () => page.evaluate(readFoundryLightingReceipt))
+      .catch(error => ({ status: 'unavailable', reason: String(error?.message || error).slice(0, 160) }));
+  }
+  return output;
 }
 
 function readFlightState() {
