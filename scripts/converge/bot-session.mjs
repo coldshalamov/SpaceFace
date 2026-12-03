@@ -19,6 +19,7 @@ function parse(argv) {
   }
   out.seed = Number.parseInt(out.seed, 10) || 73311;
   out.persona = String(out.persona);
+  out.difficulty = String(out.difficulty || 'standard');
   if (out.rounds && typeof out.rounds === 'string') {
     const [a, b] = out.rounds.split('-').map((v) => Number.parseInt(v, 10));
     out.rounds = [Number.isFinite(a) ? a : 1, Number.isFinite(b) ? b : (Number.isFinite(a) ? a : 10)];
@@ -41,6 +42,10 @@ function summary(result) {
     tenSecondTest: result.tenSecondTest,
     kills: result.kills,
     verbUse: result.verbUse,
+    throwHitWithin2s: result.throwHitWithin2s,
+    firstThrowS: result.firstThrowS,
+    releaseGradeMix: result.releaseGradeMix,
+    hummingbird: result.hummingbird,
     dangerReads: result.dangerReads,
     stuckAndDeadEnds: result.stuckAndDeadEnds,
     intentLog: result.intentLog,
@@ -57,6 +62,7 @@ try {
     persona: args.persona,
     seed: args.seed,
     rounds: args.rounds || [1, 5],
+    difficulty: args.difficulty,
     maxTicks: args.maxTicks || null,
   });
   const row = summary(result);

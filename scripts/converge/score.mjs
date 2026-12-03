@@ -157,7 +157,8 @@ else {
 const headline = repeatRows[0] || null;
 const botNoise = {};
 if (repeatRows.length > 1) {
-  for (const id of ['tenSecondTestPercent', 'roomKillShare', 'verbCoverage', 'deadEnds', 'sessionsCompleted']) {
+  for (const id of ['tenSecondTestPercent', 'roomKillShare', 'verbCoverage', 'deadEnds', 'sessionsCompleted',
+    'throwHitWithin2s', 'firstThrowMedianS', 'hummingbirdShare']) {
     const key = id === 'sessionsCompleted' ? 'completed' : id;
     botNoise[id] = spread(repeatRows.map((r) => (r[key] == null ? null : Number(r[key]))));
   }
@@ -210,6 +211,42 @@ if (headline) {
     noiseBasis: botNoiseBasis,
     detail: { kinds: headline.verbKinds, powers: headline.powers, verbs: headline.verbs, ceiling: verbCeiling(profile) },
   });
+  metrics.throwHitWithin2s = metric('throwHitWithin2s', headline.throwHitWithin2s, {
+    noiseBand: botNoise.throwHitWithin2s || 0,
+    noiseBasis: botNoiseBasis,
+    detail: {
+      releases: headline.throwReleases,
+      hits: headline.throwHits,
+      unresolved: headline.throwUnresolved,
+      causes: headline.throwMissCauses,
+      misses: headline.throwMisses,
+    },
+  });
+  metrics.firstThrowS = metric('firstThrowS', headline.firstThrowMedianS, {
+    noiseBand: botNoise.firstThrowMedianS || 0,
+    noiseBasis: botNoiseBasis,
+    detail: { samples: headline.firstThrowSamples },
+  });
+  metrics.releaseGradeMix = metric('releaseGradeMix',
+    headline.releaseGradeMix?.cleanOrBetterShare == null
+      ? null : headline.releaseGradeMix.cleanOrBetterShare * 100, {
+      noiseBand: 0,
+      noiseBasis: botNoiseBasis,
+      detail: {
+        mix: headline.releaseGradeMix?.shares || null,
+        counts: headline.releaseGradeMix?.deliberate || null,
+        allReleases: headline.releaseGradeMix?.all || null,
+      },
+    });
+  metrics.hummingbird = metric('hummingbird',
+    headline.hummingbirdShare == null ? null : headline.hummingbirdShare * 100, {
+      noiseBand: botNoise.hummingbirdShare || 0,
+      noiseBasis: botNoiseBasis,
+      detail: {
+        latchedSeconds: headline.hummingbirdLatchedSeconds,
+        orbitSeconds: headline.hummingbirdOrbitSeconds,
+      },
+    });
   metrics.deadEnds = metric('deadEnds', headline.deadEnds, {
     noiseBand: botNoise.deadEnds || 0,
     noiseBasis: botNoiseBasis,

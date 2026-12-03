@@ -24,7 +24,7 @@ import {
   solutionToleranceRad, tetherPairKinematics,
 } from '../src/combat/tetherFireControl.js';
 import { solveLeadAngle, weapons } from '../src/systems/weapons.js';
-import { masslineThrow, releaseAssistMode } from '../src/systems/masslineThrow.js';
+import { masslineThrow, releaseAssistMode, throwAssistFor, THROW_ASSIST_BY_DIFFICULTY } from '../src/systems/masslineThrow.js';
 import { bulletTime } from '../src/systems/bulletTime.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { masslineImpactDamage } from '../src/systems/masslineImpactDamage.js';
@@ -196,6 +196,18 @@ section('release-assist setting and slow-time indicator presentation are reachab
   assert.equal(releaseAssistMode({ settings: { gameplay: { masslineReleaseAssist: 'snap' } } }), 'snap');
   assert.equal(releaseAssistMode({ settings: { gameplay: { masslineReleaseAssist: 'arm' } } }), 'arm');
   assert.equal(releaseAssistMode({ settings: { gameplay: { masslineReleaseAssist: 'off' } } }), 'off');
+  // CX-010 gap 2 — the difficulty table owns both release-help windows in one place.
+  assert.deepEqual(THROW_ASSIST_BY_DIFFICULTY.casual, { snapWindowMs: 140, aimTargetGraceWu: 72 });
+  assert.equal(throwAssistFor({ settings: { gameplay: { difficulty: 'casual' } } }).aimTargetGraceWu, 72);
+  assert.equal(throwAssistFor({ settings: { gameplay: { difficulty: 'easy' } } }).snapWindowMs, 140);
+  assert.equal(throwAssistFor({ settings: { gameplay: { difficulty: 'standard' } } }).aimTargetGraceWu, 48);
+  assert.deepEqual(
+    { ...throwAssistFor({ settings: { gameplay: { difficulty: 'veteran' } } }) },
+    { snapWindowMs: 90, aimTargetGraceWu: 48 },
+    'Hard and above keep the shipped windows',
+  );
+  assert.deepEqual({ ...throwAssistFor({ settings: { gameplay: {} } }) },
+    { snapWindowMs: 90, aimTargetGraceWu: 48 }, 'absent difficulty fails closed to Standard');
   const settingsSrc = readFileSync(new URL('../src/ui/screens/settings.js', import.meta.url), 'utf8');
   assert.match(settingsSrc, /Line release assist/);
   assert.match(settingsSrc, /'bulletTime', 'cloak'/,

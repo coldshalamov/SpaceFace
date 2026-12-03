@@ -89,6 +89,63 @@ test('a failed child row keeps its error text for the receipt', () => {
   assert.equal(row.ten.windows, 0);
 });
 
+test('the Line measures pool releases, grades and latched time without inventing a zero', () => {
+  const a = session({
+    throwHitWithin2s: {
+      releases: 4, qualifiedReleases: 3, hits: 2, percent: 66.667, unresolved: 0,
+      causes: { blocked: 1, noTarget: 0, outsideWindow: 0, targetMoved: 0 },
+      misses: [{ t: 9, cause: 'blocked' }],
+    },
+    firstThrowS: 12.5,
+    releaseGradeMix: {
+      deliberate: { counts: { razor: 1, clean: 1, good: 0, messy: 1, total: 3 } },
+      all: { counts: { razor: 2, clean: 1, good: 0, messy: 2, total: 5 } },
+    },
+    hummingbird: { latchedSeconds: 10, orbitSeconds: 4, share: 0.4 },
+  });
+  const b = session({
+    throwHitWithin2s: {
+      releases: 2, qualifiedReleases: 2, hits: 0, percent: 0, unresolved: 1,
+      causes: { blocked: 0, noTarget: 0, outsideWindow: 1, targetMoved: 0 },
+      misses: [{ t: 20, cause: 'outsideWindow' }],
+    },
+    firstThrowS: null,
+    releaseGradeMix: {
+      deliberate: { counts: { razor: 0, clean: 0, good: 0, messy: 1, total: 1 } },
+      all: { counts: { razor: 0, clean: 0, good: 1, messy: 1, total: 2 } },
+    },
+    hummingbird: { latchedSeconds: 6, orbitSeconds: 3, share: 0.5 },
+  });
+  const agg = aggregateSessions([a, b]);
+  assert.equal(agg.throwReleases, 5, 'the denominator is the qualified releases, not every throw');
+  assert.equal(agg.throwHits, 2);
+  assert.equal(agg.throwHitWithin2s, 40);
+  assert.equal(agg.throwUnresolved, 1);
+  assert.deepEqual(agg.throwMissCauses, { blocked: 1, noTarget: 0, outsideWindow: 1, targetMoved: 0 });
+  assert.equal(agg.firstThrowMedianS, 12.5, 'a session with no hit does not contribute a fake time');
+  assert.deepEqual(agg.releaseGradeMix.deliberate, { razor: 1, clean: 1, good: 0, messy: 2, total: 4 });
+  assert.equal(agg.releaseGradeMix.cleanOrBetterShare, 0.5);
+  assert.equal(agg.hummingbirdShare, 0.438);
+  assert.equal(agg.hummingbirdLatchedSeconds, 16);
+});
+
+test('no qualified release is no share, never a fabricated zero', () => {
+  const agg = aggregateSessions([session({
+    throwHitWithin2s: {
+      releases: 2, qualifiedReleases: 0, hits: 0, percent: null,
+      causes: { blocked: 0, noTarget: 0, outsideWindow: 0, targetMoved: 0 },
+      misses: [],
+    },
+    firstThrowS: null,
+    releaseGradeMix: { deliberate: { counts: { total: 0 } }, all: { counts: { total: 0 } } },
+    hummingbird: { latchedSeconds: 0, orbitSeconds: 0, share: null },
+  })]);
+  assert.equal(agg.throwHitWithin2s, null);
+  assert.equal(agg.firstThrowMedianS, null);
+  assert.equal(agg.releaseGradeMix.cleanOrBetterShare, null);
+  assert.equal(agg.hummingbirdShare, null);
+});
+
 const hardwareSample = ({ p95 = 63, p99 = 84, ...overrides } = {}) => ({
   at: '2026-11-30T12:00:00Z', commit: 'ccc', dirty: 0, route: 'swarm-r6', seconds: 30, ok: true,
   asis: { p95, p99 }, loadS: 22, ...overrides,

@@ -20,7 +20,7 @@ import { createRunState } from '../src/core/runState.js';
 import { createAdventurePilot } from '../src/data/pilotAdventure.js';
 import { getPilotCard, isPilotCardEligible } from '../src/data/pilotTree.js';
 import { runSession } from '../src/systems/runSession.js';
-import { TRAVEL_FLAGS, applyFeatureConfigToMaps, PRODUCTION_FEATURES } from '../src/data/featureFlags.js';
+import { TRAVEL_FLAGS, applyFeatureConfigToMaps, PRODUCTION_FEATURES, LEGACY47A_FEATURES } from '../src/data/featureFlags.js';
 import { TECH_NODES } from '../src/data/tech.js';
 import { COMBAT_LAB_STARTER_PACKAGES } from '../src/data/combatLabSetups.js';
 import { survivalDraft } from '../src/systems/survivalDraft.js';
@@ -1430,6 +1430,9 @@ async function goto(rawId) {
   if (window.__benchMobile) { try { window.__benchMobile.destroy(); } catch { /* already gone */ } window.__benchMobile = null; }
   const shot = resolveShot(rawId) || { id: rawId, screen: rawId, backdrop: 'title' };
   const id = shot.screen;
+  // A shot can ask for the production feature profile, so a screen that changes shape with a flag
+  // is photographed in the state a player meets. Every other shot runs the bench's legacy default.
+  applyFeatureConfigToMaps(shot.features === 'production' ? PRODUCTION_FEATURES : LEGACY47A_FEATURES);
   applyBackdrop(shot);
   benchSaves = shot.saves === 'filed' ? createBenchSaveSystem() : null;
   currentShot = shot;

@@ -88,8 +88,22 @@ Fun measures:
 - `verbUse`: input-level counts of Line latches, throws, swings, power casts, gun shots and evasive
   inputs. These are attempted player verbs; a latch count means the player pressed the Line at a
   visible body, not that the attachment completed.
-- `hummingbird`: while the player Line is active, angular velocity of the player around the visible
-  anchor, sampled every tick. `maxAngularVelocity` and `meanAngularVelocity` summarize it.
+- `hummingbird`: the share of latched time in which the PLAYER is the body that orbits the anchor
+  (`lineRelation` is `ANCHOR`: the anchor is bolted down or at least three times the player's
+  mass). `latchedSeconds`, `orbitSeconds` and `share` are reported; this replaced the old
+  angular-velocity trace, which measured spinning rather than who orbits whom.
+- `throwHitWithin2s`: of releases whose payload left at 25 WU/s or more, the share whose payload
+  struck a hostile within two seconds at solid or crushing tier (`tether:whipImpact`). The
+  `causes` block attributes every miss to exactly one of `blocked` (a solid was struck first),
+  `noTarget` (no hostile within 600 WU of the payload at release), `outsideWindow` (the release
+  was not inside the lit release window) or `targetMoved` (the aimed geometry no longer met the
+  payload). A release whose two-second window was still open when the run ended is counted as
+  `unresolved`, never as a miss.
+- `firstThrowS`: simulated seconds from first control to the first solid-or-crushing hostile hit
+  by a thrown payload.
+- `releaseGradeMix`: counts and shares of `tether:releaseRated` classification, split into
+  `deliberate` player releases and `all` ratings (breaks and target loss are evidence, not
+  coaching).
 - `dangerReads`: every `ai:telegraph` cue is paired with the bot's first evasive input within four
   seconds. `medianMs` is the readability proxy. Unanswered cues remain in `telegraphs` but do not
   count as answered reads.

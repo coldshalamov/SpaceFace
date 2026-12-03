@@ -44,6 +44,24 @@ const SNAP_BUFFER_MS = 350;
 // accepted press one tick early — off solution, a near miss the player had been promised.
 const SNAP_DEADLINE_SLACK_TICKS = 1;
 const CURSOR_AIM_GRACE = 48;        // wu of surface miss that still soft-snaps the throw aim
+// CX-010 gap 2 — the two release-help windows by difficulty. Standard keeps the shipped numbers;
+// Easy (the game's Casual profile) widens them; Hard and above stay Standard. One table so the
+// pair cannot drift apart in a later tuning pass. The 2026-12-03 bot panel measured 7.7 % on
+// Swarm at both Easy and Standard (1 hit in 13 qualified releases), so Easy pays the wider pair.
+export const THROW_ASSIST_BY_DIFFICULTY = Object.freeze({
+  casual: Object.freeze({ snapWindowMs: 140, aimTargetGraceWu: 72 }),
+  standard: Object.freeze({ snapWindowMs: SNAP_WINDOW_MS, aimTargetGraceWu: CURSOR_AIM_GRACE }),
+  veteran: Object.freeze({ snapWindowMs: SNAP_WINDOW_MS, aimTargetGraceWu: CURSOR_AIM_GRACE }),
+  ironman: Object.freeze({ snapWindowMs: SNAP_WINDOW_MS, aimTargetGraceWu: CURSOR_AIM_GRACE }),
+});
+const DEFAULT_THROW_ASSIST = THROW_ASSIST_BY_DIFFICULTY.standard;
+// A plan reading calls the entry tier "Easy"; the save and Settings call it "Casual".
+export function throwAssistFor(state) {
+  const raw = state && state.settings && state.settings.gameplay
+    && state.settings.gameplay.difficulty;
+  const id = raw === 'easy' ? 'casual' : raw;
+  return (id && THROW_ASSIST_BY_DIFFICULTY[id]) || DEFAULT_THROW_ASSIST;
+}
 const SLING_RELEASE_SPEED_FRACTION = 0; // compatibility export: no free release energy
 const SLING_MIN_EXIT_SPEED = 25;    // "genuinely moving" bar (mirrors SNAP_CATCH_MIN_SPEED)
 const THROW_MIN_PAYLOAD_SPEED = 25; // don't auto-cut a parked payload — no throw below this
@@ -206,6 +224,7 @@ export const masslineThrow = {
   update(dt, state) {
     const runtime = ensureThrowSubtree(state);
     this._settleReleaseValidation(state, runtime);
+    const throwWindows = throwAssistFor(state);
     const player = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
     const tether = state.player && state.player.tether;
     if (!massline2Flag('throw') || state.mode !== 'flight' || !player || !player.alive
@@ -385,7 +404,10 @@ export const masslineThrow = {
     // solver itself has already left (THROW-02); the prediction receipt still reports that tick's
     // honest geometry. Outside the window the throw fires as snap-manual exactly as before.
     if (windowOpen) { this._executeThrow(state, player, payload, aim, solution, 'snap'); return; }
-    const bufferS = trainingWheelsOn(state, payload) ? Infinity : Math.max(SNAP_WINDOW_MS, SNAP_BUFFER_MS) / 1000;
+    // THROW-01's 350 ms input buffer already outruns the 90 ms base window, so the difficulty pair
+    // rides as a delta on top of the shipped buffer: Standard stays at 350 ms, Easy gets 400 ms.
+    const bufferMs = SNAP_BUFFER_MS + Math.max(0, throwWindows.snapWindowMs - SNAP_WINDOW_MS);
+    const bufferS = trainingWheelsOn(state, payload) ? Infinity : bufferMs / 1000;
     if (window.reliable && window.enterS > 0 && window.enterS <= bufferS) {
       this._pendingSnap = { identity, attachmentId: tether.attachmentId, touch: flickPressed,
         lineActionReceipt: !flickPressed ? this._readTapReceipt(state) : null,
@@ -468,6 +490,7 @@ export const masslineThrow = {
     const preciseAim = !!(state.input && state.input.aimIntentActive === true
       && aimWorld && Number.isFinite(aimWorld.x) && Number.isFinite(aimWorld.z));
     if (allowPointer && preciseAim) {
+      const aimGraceWu = throwAssistFor(state).aimTargetGraceWu;
       const mouth = readIronMawMouth(state, this._mawAimScratch);
       if (mouth && Math.hypot(aimWorld.x - mouth.x, aimWorld.z - mouth.z) <= mouth.radius) {
         const target = this._pointerPointReleaseTarget;
@@ -487,7 +510,7 @@ export const masslineThrow = {
         if (!validReleaseEntity(e, player.id, payload.id)) continue;
         const centerDistance = Math.hypot(e.pos.x - aimWorld.x, e.pos.z - aimWorld.z);
         const miss = Math.max(0, centerDistance - Math.max(0, finite(e.radius, 0)));
-        if (miss > CURSOR_AIM_GRACE || miss > bestMiss) continue;
+        if (miss > aimGraceWu || miss > bestMiss) continue;
         // Overlapping footprints can both have zero miss. Prefer the nearer centre before
         // using a stable order for exact geometric ties.
         if (miss === bestMiss) {
@@ -743,6 +766,8 @@ export const masslineThrow = {
       mode,
       tick: state.tick,
       time: finite(state.simTime, state.tick / 60),
+      // CX-010 miss attribution reads the release's own window read, not a reconstructed one.
+      windowOpen: solution.windowOpen === true,
       prediction,
       correction: null,
       impulses,

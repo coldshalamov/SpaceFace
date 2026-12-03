@@ -38,11 +38,22 @@ export function outcomeOf(result) {
   const verbs = result.verbUse || {};
   const powers = powerKindsFromLog(result.intentLog || []);
   const readings = (result.dangerReads && result.dangerReads.readings) || [];
+  const throwHit = result.throwHitWithin2s || {};
+  const releaseMix = result.releaseGradeMix || {};
+  const humming = result.hummingbird || {};
+  const grades = (block) => ({
+    razor: Number(block?.counts?.razor) || 0,
+    clean: Number(block?.counts?.clean) || 0,
+    good: Number(block?.counts?.good) || 0,
+    messy: Number(block?.counts?.messy) || 0,
+    total: Number(block?.counts?.total) || 0,
+  });
   return {
     ok: result.ok !== false,
     mode: result.mode,
     persona: result.persona,
     seed: result.seed,
+    difficulty: result.difficulty || null,
     endReason: result.endReason || null,
     simSeconds: result.simSeconds ?? null,
     wallMs: result.wallMs ?? result.wallMsTotal ?? null,
@@ -72,6 +83,27 @@ export function outcomeOf(result) {
       ms: readings.map((r) => Number(r.ms)).filter(Number.isFinite),
     },
     deadEnds: Array.isArray(result.stuckAndDeadEnds) ? result.stuckAndDeadEnds.length : 0,
+    throwHit: {
+      releases: Number(throwHit.releases) || 0,
+      qualified: Number(throwHit.qualifiedReleases) || 0,
+      hits: Number(throwHit.hits) || 0,
+      percent: Number.isFinite(throwHit.percent) ? throwHit.percent : null,
+      unresolved: Number(throwHit.unresolved) || 0,
+      causes: {
+        blocked: Number(throwHit.causes?.blocked) || 0,
+        noTarget: Number(throwHit.causes?.noTarget) || 0,
+        outsideWindow: Number(throwHit.causes?.outsideWindow) || 0,
+        targetMoved: Number(throwHit.causes?.targetMoved) || 0,
+      },
+      misses: Array.isArray(throwHit.misses) ? throwHit.misses : [],
+    },
+    firstThrowS: Number.isFinite(result.firstThrowS) ? result.firstThrowS : null,
+    releaseGradeMix: { deliberate: grades(releaseMix.deliberate), all: grades(releaseMix.all) },
+    hummingbird: {
+      latchedSeconds: Number(humming.latchedSeconds) || 0,
+      orbitSeconds: Number(humming.orbitSeconds) || 0,
+      share: Number.isFinite(humming.share) ? humming.share : null,
+    },
     roundsCleared: Array.isArray(result.roundsCleared) ? result.roundsCleared : [],
     final: result.final || null,
     error: result.error || null,
@@ -97,6 +129,28 @@ export function aggregateSessions(rows = []) {
   };
   const covered = ['pull', 'shove', 'pin', 'bomb', 'plow', 'line', 'guns'].filter((k) => coverage[k] > 0);
   const dangerMs = completed.flatMap((r) => r.dangerReads.ms);
+  const throwReleases = completed.reduce((n, r) => n + (r.throwHit?.qualified || 0), 0);
+  const throwHits = completed.reduce((n, r) => n + (r.throwHit?.hits || 0), 0);
+  const throwCauses = { blocked: 0, noTarget: 0, outsideWindow: 0, targetMoved: 0 };
+  for (const r of completed) {
+    for (const k of Object.keys(throwCauses)) throwCauses[k] += r.throwHit?.causes?.[k] || 0;
+  }
+  const grades = { deliberate: emptyGradeCounts(), all: emptyGradeCounts() };
+  let latchedS = 0;
+  let orbitS = 0;
+  for (const r of completed) {
+    for (const kind of ['deliberate', 'all']) {
+      for (const grade of ['razor', 'clean', 'good', 'messy', 'total']) {
+        grades[kind][grade] += r.releaseGradeMix?.[kind]?.[grade] || 0;
+      }
+    }
+    latchedS += r.hummingbird?.latchedSeconds || 0;
+    orbitS += r.hummingbird?.orbitSeconds || 0;
+  }
+  const firstThrowSamples = completed.map((r) => r.firstThrowS).filter(Number.isFinite);
+  const deliberate = grades.deliberate;
+  const cleanOrBetter = deliberate.total > 0
+    ? round((deliberate.razor + deliberate.clean) / deliberate.total, 3) : null;
   return {
     sessions: rows.length,
     completed: completed.length,
@@ -112,8 +166,34 @@ export function aggregateSessions(rows = []) {
     dangerReadMedianMs: dangerMs.length ? Math.round(median(dangerMs)) : null,
     dangerSamples: dangerMs.length,
     deadEnds: completed.reduce((n, r) => n + r.deadEnds, 0),
+    throwHitWithin2s: throwReleases > 0 ? round((throwHits / throwReleases) * 100, 1) : null,
+    throwHits,
+    throwReleases,
+    throwMissCauses: throwCauses,
+    throwUnresolved: completed.reduce((n, r) => n + (r.throwHit?.unresolved || 0), 0),
+    throwMisses: completed.flatMap((r) => r.throwHit?.misses || []).slice(0, 200),
+    firstThrowMedianS: firstThrowSamples.length ? round(median(firstThrowSamples), 3) : null,
+    firstThrowSamples,
+    releaseGradeMix: {
+      deliberate,
+      all: grades.all,
+      shares: {
+        razor: deliberate.total > 0 ? round(deliberate.razor / deliberate.total, 3) : null,
+        clean: deliberate.total > 0 ? round(deliberate.clean / deliberate.total, 3) : null,
+        good: deliberate.total > 0 ? round(deliberate.good / deliberate.total, 3) : null,
+        messy: deliberate.total > 0 ? round(deliberate.messy / deliberate.total, 3) : null,
+      },
+      cleanOrBetterShare: cleanOrBetter,
+    },
+    hummingbirdLatchedSeconds: round(latchedS, 3),
+    hummingbirdOrbitSeconds: round(orbitS, 3),
+    hummingbirdShare: latchedS > 0 ? round(orbitS / latchedS, 3) : null,
     roundsCleared: [...new Set(completed.flatMap((r) => r.roundsCleared))].sort((a, b) => a - b),
   };
+}
+
+function emptyGradeCounts() {
+  return { razor: 0, clean: 0, good: 0, messy: 0, total: 0 };
 }
 
 function sessionTimeoutMs(session) {

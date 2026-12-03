@@ -34,6 +34,45 @@ export const METRICS = Object.freeze([
     why: 'Pull, Shove, Pin, Bomb, Plow, the Line and guns each happened at least once across the panel.',
   },
   {
+    id: 'throwHitWithin2s',
+    label: 'Throws that land',
+    unit: '%',
+    direction: 'higher',
+    source: 'bots',
+    available: true,
+    why: 'Of releases with a payload speed of 25 WU/s or more, the share whose payload strikes a '
+      + 'hostile within 2 s at solid or crushing tier (CX-010).',
+  },
+  {
+    id: 'firstThrowS',
+    label: 'First throw hit',
+    unit: 's',
+    direction: 'lower',
+    source: 'bots',
+    available: true,
+    why: 'Seconds from first control to the first solid-or-crushing hostile hit by a thrown payload (CX-010).',
+  },
+  {
+    id: 'releaseGradeMix',
+    label: 'Release grade',
+    unit: '%',
+    direction: 'higher',
+    source: 'bots',
+    available: true,
+    why: 'The value is the share of deliberate releases graded clean or razor; detail carries the '
+      + 'full razor/clean/good/messy mix (CX-010).',
+  },
+  {
+    id: 'hummingbird',
+    label: 'Hummingbird share',
+    unit: '%',
+    direction: 'higher',
+    source: 'bots',
+    available: true,
+    why: 'Share of latched time in which the player, not the payload, is the body that orbits '
+      + '(lineRelation ANCHOR). CX-010.',
+  },
+  {
     id: 'deadEnds',
     label: 'Dead ends',
     unit: 'count',

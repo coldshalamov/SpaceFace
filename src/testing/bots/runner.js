@@ -3,11 +3,51 @@
 import { performance } from 'node:perf_hooks';
 import { bootHeadlessGame, BotInputBridge, BOT_FRAME_DT, swarmLaunchConfig } from './harness.js';
 import { createBotWorldSnapshot, createPilotBot } from './pilotBot.js';
+import { lineBodyMassT, lineRelationWord } from '../../ui/lineRelation.js';
+import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
 
 const SHIPLIKE = new Set(['ship', 'drone']);
 
+// CX-010 gap 1 — the Line's throw measures. A release counts when its payload leaves at the
+// shipped "genuinely moving" bar; a hit is the shipped whip receipt at solid or crushing tier.
+export const THROW_HIT_WINDOW_S = 2;
+export const THROW_MIN_PAYLOAD_SPEED = 25;
+export const THROW_TARGET_RANGE_WU = 600;
+const THROW_SOLID_RATINGS = new Set(['solid', 'crushing']);
+const RELEASE_GRADES = Object.freeze(['razor', 'clean', 'good', 'messy']);
+const THROW_MISS_LOG_CAP = 200;
+
 function round3(v) {
   return Math.round((Number(v) || 0) * 1000) / 1000;
+}
+
+function emptyGrades() {
+  return { razor: 0, clean: 0, good: 0, messy: 0, total: 0 };
+}
+
+function emptyReleaseGrades() {
+  return { deliberate: emptyGrades(), all: emptyGrades() };
+}
+
+function emptyThrowHit() {
+  return {
+    releases: 0,          // every massline:throw receipt
+    qualifiedReleases: 0, // releases whose payload left at >= THROW_MIN_PAYLOAD_SPEED
+    hits: 0,
+    percent: null,
+    slowReleases: 0,
+    unresolved: 0,
+    causes: { blocked: 0, noTarget: 0, outsideWindow: 0, targetMoved: 0 },
+    misses: [],
+  };
+}
+
+function gradeBlock(counts) {
+  const shares = {};
+  for (const grade of RELEASE_GRADES) {
+    shares[grade] = counts.total > 0 ? round3(counts[grade] / counts.total) : null;
+  }
+  return { counts: { ...counts }, shares };
 }
 
 function emptyVerbCounts() {
@@ -32,7 +72,12 @@ function createMetricState() {
     dangerReads: [],
     reactions: [],
     tenSecondWindows: [],
-    hummingbird: [],
+    hummingbird: { latchedSeconds: 0, orbitSeconds: 0 },
+    throwHit: emptyThrowHit(),
+    releaseGradeMix: emptyReleaseGrades(),
+    firstControlT: null,
+    firstThrowHitT: null,
+    throwTrackers: [],
     stuckEvents: [],
     roundsCleared: [],
     deaths: [],
@@ -76,43 +121,155 @@ function markReaction(metrics, simTime, kind, payload = {}) {
   metrics.reactions.push({ t: round3(simTime), kind, ...payload });
 }
 
-function updateHummingbird(metrics, state) {
+// CX-010 — the hummingbird measure is a TIME SHARE, not the old angular-velocity trace:
+// the share of latched time in which the player, not the payload, is the body that orbits.
+// `lineRelationWord` is the same owner that names the relation on the HUD.
+function updateHummingbird(metrics, state, dt) {
   const player = state.entities.get(state.playerId);
-  const line = state.player?.tether?.active ? state.player.tether : state.player?.remoteMassline;
-  if (!player?.pos || !line?.active || line.targetId == null) {
-    metrics._humming = null;
-    return;
+  const tether = state.player?.tether?.active ? state.player.tether
+    : (state.player?.remoteMassline?.active ? state.player.remoteMassline : null);
+  if (!player?.pos || !tether || tether.targetId == null) return;
+  const anchor = state.entities.get(tether.targetId);
+  if (!anchor?.pos) return;
+  const step = Number.isFinite(dt) && dt > 0 ? dt : BOT_FRAME_DT;
+  metrics.hummingbird.latchedSeconds += step;
+  if (lineRelationWord(anchor, lineBodyMassT(player)) === 'ANCHOR') {
+    metrics.hummingbird.orbitSeconds += step;
   }
-  const anchor = state.entities.get(line.targetId);
-  if (!anchor?.pos) {
-    metrics._humming = null;
-    return;
-  }
-  const dx = player.pos.x - anchor.pos.x;
-  const dz = player.pos.z - anchor.pos.z;
-  const angle = Math.atan2(dz, dx);
-  const radius = Math.hypot(dx, dz);
-  const prev = metrics._humming;
-  if (prev && prev.anchorId === anchor.id) {
-    let da = angle - prev.angle;
-    while (da > Math.PI) da -= Math.PI * 2;
-    while (da < -Math.PI) da += Math.PI * 2;
-    const omega = da / BOT_FRAME_DT;
-    metrics.hummingbird.push({
-      t: round3(state.simTime),
-      anchorId: anchor.id,
-      radius: round3(radius),
-      angularVelocity: round3(omega),
-    });
-  }
-  metrics._humming = { anchorId: anchor.id, angle };
 }
 
-function finalizeMetrics(metrics, extra) {
+function hostileInRange(state, body, range) {
+  const player = state.entities.get(state.playerId);
+  if (!player || !body?.pos) return false;
+  const team = player.team;
+  const list = Array.isArray(state.entityList) ? state.entityList : [...state.entities.values()];
+  return list.some((e) => e && e !== body && e.alive !== false && e.pos
+    && isHostileToPlayer(e, team, state)
+    && Math.hypot(e.pos.x - body.pos.x, e.pos.z - body.pos.z) <= range);
+}
+
+// One tracker per release. Resolved when the two-second window closes; the cause is one of the
+// plan's four, decided only after the window (never guessed at release time).
+function trackThrow(metrics, state, payload) {
+  const body = state.entities.get(payload.payloadId ?? payload.entityId ?? payload.id ?? null);
+  const speed = body?.vel
+    ? Math.hypot(Number(body.vel.x) || 0, Number(body.vel.z) || 0)
+    : Math.max(0, Number(payload.payloadSpeed) || 0);
+  const qualified = speed >= THROW_MIN_PAYLOAD_SPEED;
+  metrics.throwHit.releases += 1;
+  if (!qualified) {
+    metrics.throwHit.slowReleases += 1;
+    return;
+  }
+  metrics.throwHit.qualifiedReleases += 1;
+  const aimTargetId = payload.aimTargetId ?? null;
+  const aimTarget = aimTargetId != null ? state.entities.get(aimTargetId) : null;
+  const predicted = payload.prediction?.predicted || null;
+  metrics.throwTrackers.push({
+    t: Number(state.simTime) || 0,
+    payloadId: body?.id ?? payload.payloadId ?? null,
+    speed,
+    aimTargetId,
+    aimAtRelease: aimTarget?.pos ? { x: aimTarget.pos.x, z: aimTarget.pos.z } : null,
+    aimRadius: Number.isFinite(aimTarget?.radius) ? aimTarget.radius : 0,
+    predicted: predicted && Number.isFinite(predicted.x) && Number.isFinite(predicted.z)
+      ? { x: predicted.x, z: predicted.z } : null,
+    windowOpen: payload.windowOpen === true || payload.prediction?.onSolution === true,
+    hadHostileInRange: hostileInRange(state, body, THROW_TARGET_RANGE_WU),
+    hit: false,
+    hitT: null,
+    blocked: false,
+    blockedT: null,
+    resolved: false,
+  });
+}
+
+function noteWhipContact(metrics, state, payload) {
+  const now = Number(state.simTime) || 0;
+  const massId = payload.targetId ?? null;
+  const victim = payload.victimId != null ? state.entities.get(payload.victimId) : null;
+  const player = state.entities.get(state.playerId);
+  if (massId == null || !victim) return;
+  const hostile = isHostileToPlayer(victim, player?.team, state);
+  for (const tr of metrics.throwTrackers) {
+    if (tr.resolved || tr.payloadId !== massId) continue;
+    if (now - tr.t > THROW_HIT_WINDOW_S + 1e-6) continue;
+    if (hostile) {
+      if (THROW_SOLID_RATINGS.has(payload.rating) && !tr.hit) {
+        tr.hit = true;
+        tr.hitT = now;
+      }
+    } else if (!tr.hit && !tr.blocked
+        && (victim.type === 'asteroid' || victim.type === 'wreck' || victim.type === 'station'
+          || victim.type === 'ship' || victim.type === 'drone')) {
+      tr.blocked = true;
+      tr.blockedT = now;
+    }
+  }
+}
+
+function noteReleaseGrade(metrics, payload) {
+  const classification = payload.classification;
+  if (!RELEASE_GRADES.includes(classification)) return;
+  metrics.releaseGradeMix.all[classification] += 1;
+  metrics.releaseGradeMix.all.total += 1;
+  if (payload.deliberate === true) {
+    metrics.releaseGradeMix.deliberate[classification] += 1;
+    metrics.releaseGradeMix.deliberate.total += 1;
+  }
+}
+
+function resolveThrowTrackers(metrics, now, { final = false } = {}) {
+  const time = Number(now) || 0;
+  for (const tr of metrics.throwTrackers) {
+    if (tr.resolved) continue;
+    const elapsed = time - tr.t;
+    if (!final && elapsed < THROW_HIT_WINDOW_S) continue;
+    tr.resolved = true;
+    if (tr.hit) {
+      metrics.throwHit.hits += 1;
+      if (metrics.firstThrowHitT == null) metrics.firstThrowHitT = tr.hitT;
+      continue;
+    }
+    if (final && elapsed < THROW_HIT_WINDOW_S) {
+      // The run ended inside the window; "no hit" was not observed. Never score it as a miss.
+      metrics.throwHit.unresolved += 1;
+      continue;
+    }
+    let cause;
+    if (tr.blocked) cause = 'blocked';
+    else if (!tr.hadHostileInRange) cause = 'noTarget';
+    else if (tr.windowOpen !== true) cause = 'outsideWindow';
+    else cause = 'targetMoved';
+    metrics.throwHit.causes[cause] += 1;
+    if (metrics.throwHit.misses.length < THROW_MISS_LOG_CAP) {
+      metrics.throwHit.misses.push({
+        t: round3(tr.t),
+        payloadId: tr.payloadId,
+        speed: round3(tr.speed),
+        cause,
+        aimTargetId: tr.aimTargetId,
+        windowOpen: tr.windowOpen,
+        blockedT: tr.blockedT == null ? null : round3(tr.blockedT),
+        hadHostileInRange: tr.hadHostileInRange,
+      });
+    }
+  }
+  metrics.throwTrackers = metrics.throwTrackers.filter((tr) => !tr.resolved);
+}
+
+function finalizeMetrics(metrics, extra, finalSimTime = 0) {
+  resolveThrowTrackers(metrics, finalSimTime, { final: true });
   const windows = metrics.tenSecondWindows.filter((w) => w.index >= 0);
   const passing = windows.filter((w) => w.acted && w.reacted).length;
-  const hummingRates = metrics.hummingbird.map((h) => Math.abs(h.angularVelocity));
   const killTotal = metrics.roomKills + metrics.bulletKills + metrics.otherKills;
+  const qualified = metrics.throwHit.qualifiedReleases;
+  metrics.throwHit.percent = qualified > 0 ? round3((metrics.throwHit.hits / qualified) * 100) : null;
+  const latchedS = metrics.hummingbird.latchedSeconds;
+  const orbitS = metrics.hummingbird.orbitSeconds;
+  const firstThrowS = metrics.firstControlT != null && metrics.firstThrowHitT != null
+    ? round3(metrics.firstThrowHitT - metrics.firstControlT)
+    : null;
   // Keep the opening trace for the convergence collector and the final decisions for failure diagnosis.
   const intentLog = metrics.log.slice(0, 1200);
   const finalIntentLog = metrics.log.slice(Math.max(intentLog.length, metrics.log.length - 160));
@@ -137,13 +294,22 @@ function finalizeMetrics(metrics, extra) {
       percent: windows.length ? round3((passing / windows.length) * 100) : 0,
       detail: windows.slice(0, 120),
     },
+    // CX-010: share of latched time in which the player is the orbiting body (lineRelation ANCHOR).
     hummingbird: {
-      samples: metrics.hummingbird.length,
-      maxAngularVelocity: hummingRates.length ? round3(Math.max(...hummingRates)) : null,
-      meanAngularVelocity: hummingRates.length
-        ? round3(hummingRates.reduce((a, b) => a + b, 0) / hummingRates.length)
-        : null,
-      trace: metrics.hummingbird.slice(0, 240),
+      latchedSeconds: round3(latchedS),
+      orbitSeconds: round3(orbitS),
+      share: latchedS > 0 ? round3(orbitS / latchedS) : null,
+    },
+    // CX-010 gap 1: did the throw land, how soon, and — when it did not — why.
+    throwHitWithin2s: {
+      ...metrics.throwHit,
+      causes: { ...metrics.throwHit.causes },
+      misses: metrics.throwHit.misses.slice(),
+    },
+    firstThrowS,
+    releaseGradeMix: {
+      deliberate: gradeBlock(metrics.releaseGradeMix.deliberate),
+      all: gradeBlock(metrics.releaseGradeMix.all),
     },
     dangerReads: {
       telegraphs: metrics.telegraphs.length,
@@ -173,6 +339,7 @@ export async function runBotSession({
   hullId = 'ship_hornet',
   loadout = null,
   wave = 1,
+  difficulty = 'standard',
   instrumentation = null,
   completion = null,
 } = {}) {
@@ -181,6 +348,10 @@ export async function runBotSession({
   const config = mode === 'swarm' ? swarmLaunchConfig({ seed, hullId, loadout, wave }) : null;
   const rt = await bootHeadlessGame({ seed, swarm: mode === 'swarm', config });
   const state = rt.state;
+  // CX-010: the plan's Easy tier is the game's Casual profile; Hard and above map to Veteran/Ironman.
+  const difficultyId = difficulty === 'easy' ? 'casual'
+    : difficulty === 'hard' ? 'veteran' : difficulty;
+  if (state.settings && state.settings.gameplay) state.settings.gameplay.difficulty = difficultyId;
   const adventure = adventureRoute?.createAdventureFirstHour(rt);
   const metrics = createMetricState();
   const bot = createPilotBot({ persona, seed });
@@ -226,11 +397,14 @@ export async function runBotSession({
     metrics.verbUse.lineLatches += 1;
     markAction(metrics, state.simTime);
   });
-  on('massline:throw', () => {
+  on('massline:throw', (p = {}) => {
     metrics.verbUse.throws += 1;
     markAction(metrics, state.simTime);
     markReaction(metrics, state.simTime, 'massline-throw');
+    trackThrow(metrics, state, p);
   });
+  on('tether:whipImpact', (p = {}) => noteWhipContact(metrics, state, p));
+  on('tether:releaseRated', (p = {}) => noteReleaseGrade(metrics, p));
   on('player:death', (p = {}) => {
     metrics.deaths.push({ t: round3(state.simTime), wave: state.run?.wave ?? null, cause: p.cause || null });
   });
@@ -308,10 +482,12 @@ export async function runBotSession({
         lowMotionSince = null;
       }
 
-      updateHummingbird(metrics, state);
+      if (metrics.firstControlT == null) metrics.firstControlT = Number(state.simTime) || 0;
+      updateHummingbird(metrics, state, BOT_FRAME_DT);
       bridge.apply(intent);
       rt.step(BOT_FRAME_DT);
       bridge.drainActionReceipts();
+      resolveThrowTrackers(metrics, state.simTime);
 
       const player = state.entities.get(state.playerId);
       if (!player || player.alive === false) {
@@ -367,6 +543,7 @@ export async function runBotSession({
     adventureLastManualGateApproach: adventure?.lastManualGateApproach,
     persona,
     seed,
+    difficulty: difficultyId,
     endReason,
     simSeconds: round3(state.simTime),
     wallMs: Math.round(wallMs),
@@ -379,7 +556,7 @@ export async function runBotSession({
       hullMax: player?.hullMax ?? null,
       entities: state.entityList.length,
     },
-  });
+  }, state.simTime);
   rt.dispose();
   return result;
 }

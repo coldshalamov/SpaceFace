@@ -36,6 +36,10 @@ A complete run compares against the newest complete run of its profile, or the c
 | Ten-second test % | CX-007 `runBotSession` (`tenSecondTest`) | runs the fixed panel, pools windows |
 | Room-kill share | CX-007 `runBotSession` (`kills.roomShareVsBullets`) | adds room and bullet kills over the panel |
 | Verbs used | CX-007 `verbUse` + the pilot's intent lines | counts Pull, Shove, Pin, Bomb, Plow, Line, guns |
+| Throws that land | CX-007 `runBotSession` (`throwHitWithin2s`) | pools releases and solid/crushing hostile hits; keeps the one-cause miss log |
+| First throw hit | CX-007 `runBotSession` (`firstThrowS`) | median of the session values |
+| Release grade | CX-007 `runBotSession` (`releaseGradeMix`) | share of deliberate releases clean or razor; full mix in detail |
+| Hummingbird share | CX-007 `runBotSession` (`hummingbird`) | share of latched time with `lineRelation` ANCHOR |
 | Danger-read median | CX-007 `dangerReads` | pools every telegraph→evade reading |
 | Dead ends | CX-007 `stuckAndDeadEnds` | sums the panel |
 | Frame p95 / p99, load | `npm run check:smooth` and its retained capture `report.json` | uses the selected route and verified hardware capture |

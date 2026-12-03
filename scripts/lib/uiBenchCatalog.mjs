@@ -13,7 +13,7 @@ export const BACKDROPS = Object.freeze({
  *  `drill` / `base` pick the populated seeds (seedDrillShot / seedBaseShot). `defeat` picks the
  *  Game Over fixture (seedGameOverShot): 'populated' mounts a real buildDefeatReceipt plate,
  *  'empty' the clean state. `seed` overrides the run seed a shot writes into state.meta.seed.
- *  @type {readonly {id: string, screen: string, backdrop: keyof typeof BACKDROPS, tab?: string, overlay?: string, focus?: string, row?: string, ruleset?: string, chart?: string, route?: string, drill?: string, base?: string, manifestStake?: number, mobile?: string, defeat?: string, lawFine?: string, seed?: number}[]} */
+ *  @type {readonly {id: string, screen: string, backdrop: keyof typeof BACKDROPS, tab?: string, overlay?: string, focus?: string, row?: string, features?: string, ruleset?: string, chart?: string, route?: string, drill?: string, base?: string, manifestStake?: number, mobile?: string, defeat?: string, lawFine?: string, seed?: number}[]} */
 export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'title', screen: 'mainMenu', backdrop: 'title' },
   // TITLE-01: the title with a life on file (the Adventure door reads Continue; New Game stands on it).
@@ -25,8 +25,9 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'physicsVenues', screen: 'physicsVenues', backdrop: 'space' },
   { id: 'raceBoard', screen: 'raceBoard', backdrop: 'space' },
   { id: 'settings', screen: 'settings', backdrop: 'title' },
-  // The GAMEPLAY tab, scrolled to the Line release-assist row and its marked default.
-  { id: 'settings-release-assist', screen: 'settings', backdrop: 'title', focus: 'Gameplay', row: 'Line release assist' },
+  // The GAMEPLAY tab, scrolled to the Line release-assist row and its marked default. Production
+  // flags so the row is the enabled control a player meets, not the bench's legacy-profile disable.
+  { id: 'settings-release-assist', screen: 'settings', backdrop: 'title', focus: 'Gameplay', row: 'Line release assist', features: 'production' },
   // CONTROLLER-1: the ACCESS tab at the handheld Large-text preset (130%) — the
   // Steam-Deck-class readability claim has to be a photograph, not an assertion.
   { id: 'settings-access', screen: 'settings', backdrop: 'title', focus: 'Access' },
