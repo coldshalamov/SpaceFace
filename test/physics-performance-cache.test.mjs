@@ -5,6 +5,7 @@ import { physics } from '../src/core/physics.js';
 import {
   capturePhysicsTelemetry,
   clearPhysicsAuthority,
+  queuePhysicsImpulse,
   queueProjectileContinuation,
   queuePhysicsTorqueImpulse,
   queueSaucerVelocity,
@@ -14,6 +15,7 @@ import {
 } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { createSimulation } from '../src/core/sim.js';
+import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
 
 const DT = 1 / 60;
 
@@ -210,6 +212,47 @@ test('pre-step angular sampling removes duplicate Rapier getter work', async () 
     // One native read remains for the command torque clamp and one for the post-solve readback.
     // The queued impulse and expected kinematics capture consume the retained pre-step sample.
     assert.equal(reads, 16);
+  } finally {
+    owner.dispose();
+  }
+});
+
+test('a no-input floor body reuses only an awake verdict before the native solve', async () => {
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT });
+  try {
+    owner.setFloorLaw({ ...FOUNDRY_FLOOR_LAW, at: { x: 0, z: 0 }, halfX: 2600, halfZ: 2000 });
+    const bodies = Array.from({ length: 3 }, (_, i) => {
+      const body = ship(i + 1);
+      body.type = 'asteroid';
+      body.data = {};
+      return body;
+    });
+    owner.syncFromEntityLayers([], bodies, 1);
+    const native = bodies.map(body => owner.records.get(body.id).body);
+    native[1].sleep();
+    native[2].sleep();
+    const reads = [0, 0, 0];
+    native.forEach((body, i) => {
+      const isSleeping = body.isSleeping.bind(body);
+      body.isSleeping = () => {
+        reads[i]++;
+        return isSleeping();
+      };
+    });
+    const step = (tick) => {
+      owner.syncFromEntityLayers([], bodies, 1);
+      owner.step(DT, tick, { detailedDiagnostics: false });
+    };
+
+    step(0);
+    assert.deepEqual(reads, [2, 4, 4], 'awake skips its second pre-solve read; sleepers stay live');
+    assert.deepEqual(bodies.map(body => body.physicsSleeping), [false, true, true]);
+
+    queuePhysicsImpulse(bodies[1], { x: 77, z: 0 });
+    step(1);
+    assert.deepEqual(reads, [4, 6, 8], 'a commanded body still samples its native wake');
+    assert.deepEqual(bodies.map(body => body.physicsSleeping), [false, false, true]);
+    assert.ok(bodies[1].vel.x > 0);
   } finally {
     owner.dispose();
   }

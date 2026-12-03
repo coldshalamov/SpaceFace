@@ -2151,6 +2151,7 @@ export class Sg02DynamicBodyOwner {
       stepCeresWorkfleetSlides(this, rec, this.fixedDt, collisionPairsForm, coincidentSpineForCollider);
     }
     for (const rec of this.dynamicRecords) {
+      rec._preStepAwakeBody = null;
       // This cache covers only the command-to-prediction interval. Any direct external torque
       // write before this owner turn remains safe: the first command/impulse path rereads the
       // body when the cache is invalid, then subsequent owner writes update that sample.
@@ -2184,7 +2185,7 @@ export class Sg02DynamicBodyOwner {
       // body — so the bounce rewrite is authoritative motion, never "pure contact response".
       const continuation = consumeProjectileContinuation(rec.entity);
       rec._hadCommand = !!command;
-      if (!command && !continuation && this._sleepingRecordSkipsCpu(rec, false)) {
+      if (!command && !continuation && this._sleepingRecordSkipsCpu(rec, false, true)) {
         closePreStepAngular(rec);
         invalidatePreStepYaw(rec);
         closePreStepYaw(rec);
@@ -2235,7 +2236,9 @@ export class Sg02DynamicBodyOwner {
           cachePreStepAngular(rec, 0, 0, 0);
         }
       }
-      if (this._sleepingRecordSkipsCpu(rec, false)) {
+      // The work between the two passes can wake a body. Only reuse the first
+      // native awake result, and only for the same body before the solve.
+      if (rec._preStepAwakeBody !== rec.body && this._sleepingRecordSkipsCpu(rec, false)) {
         if (sleepers && rec._postStepSleepSkip === true && rec._skippedSleepKinematics === true
           && rec.entity.physicsSleeping === true && rec.entity.physicsIslandId === rec.body.handle) {
           sleepers.add(rec.body);
@@ -2531,7 +2534,7 @@ export class Sg02DynamicBodyOwner {
     }
   }
 
-  _sleepingRecordSkipsCpu(rec, afterStep) {
+  _sleepingRecordSkipsCpu(rec, afterStep, retainPreStepAwake = false) {
     if (!rec || !rec.body || typeof rec.body.isSleeping !== 'function') return false;
     // Ineligible bodies are provably awake at this point: either created canSleep=false
     // (cannot sleep) or woken by the keep-awake hammer in _refreshSleepPolicy this tick.
@@ -2539,8 +2542,10 @@ export class Sg02DynamicBodyOwner {
       if (afterStep) rec._postStepAwakeConfirmed = true;
       return false;
     }
-    if (rec.body.isSleeping() !== true) {
+    const sleeping = rec.body.isSleeping();
+    if (sleeping !== true) {
       if (afterStep) rec._postStepAwakeConfirmed = true;
+      else if (retainPreStepAwake && sleeping === false) rec._preStepAwakeBody = rec.body;
       return false;
     }
     return shouldSkipSleepingKinematics(rec.entity, rec.spec, {
