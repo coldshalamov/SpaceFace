@@ -51,6 +51,14 @@ untouched.
 - `check:crucible:run` is 14/14; `check:sim` is unchanged; the course golden is re-recorded for the
   intended round-3 Dart debut.
 
+## Follow-through on December 3
+
+- **CX-001 and CX-002.** Foundry ran at native 1280 × 720 with a 1:1 scene raster on Intel D3D11. The opening shader cohort covered 385 subjects in 314 compile calls and all first-draw checks found ready programs. The ordinary renderer also shares paired Wasp nozzle geometry and refreshes shared native instance transforms once per owner. The latest complete cadence sample in this slice had a 66.7 ms p95 submission gap and about 0.91× requested world pace. These changes have no matched live speed verdict yet.
+- **CX-010.** Buffered throws and their gold cue now follow the aimed entity's generation or the current aimed point. The replacement and empty-space aim fixtures reproduce the stale releases. The earlier 1/20 Easy hit result still needs a fresh representative run.
+- **CX-024.** Again skips unused hidden roster preparation and the campaign autosave capture. Recent native runs reached accepted thrust in 4.22–5.98 seconds. One 4.87-second run spent 2.50 seconds inside the render-pipelines gate and 3.85 seconds before entering flight. The 3-second target remains open.
+- **CX-113.** The seeded headless pilot can enter the real Round 5. The first full pilot run crashed on a live Dart swallowed while the Maw was stunned with no recovery record. After the fix, the ordinary Rigger cleared seed 73311. The Maw died after 14.67 seconds with six swallows. This is shorter than the 60–90 second median target and gives one data point for the pilot and balance checks.
+- **CX-181 and CX-138.** The fully lit steel deck is less bright under the pilot. The instrument island, compact status plates and threat banner share cool translucent glass in the [native Again frame](../../../.devshots/play-route/cx138-native-glass-with-events/04c-again-controlled.png). The darker minimap preserves map contrast. The bake still produces the same native-resolution bytes. HUD receipt placement reuses fresh alert bounds through the first solver read. The full value-order, first-control landmark and HUD states are still open.
+
 ## What would make the failures pass
 - **CX-010:** find why releases are `blocked` (7/20) and make Easy throws land ≥55% within 2 s,
   first throw ≤25 s; do not widen again.
