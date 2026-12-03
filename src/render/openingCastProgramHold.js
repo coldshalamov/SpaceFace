@@ -49,6 +49,17 @@ export function holdOpeningCastPrograms(kind, root) {
     userData.spacefaceSharedAsset = true;
     userData.openingCastProgramHold = kind;
   }
+  // renderer.compile() walks visible objects only. The cast keeps parts hidden until a story beat
+  // reveals them (Morrow's opt-in field curtains and return front, Vesper's unfolded overtone), so a
+  // hidden exemplar part never compiled and its first reveal after the lift paid compile + link
+  // (6da7 linktap: inner_clearance_curtain 1.2 s, SV3 harmonic surface 0.25-5.4 s). The exemplar
+  // never draws (its warm root is hidden), so every part under it is shown to the compile.
+  root.traverse((object) => {
+    if (object !== root && object.visible === false) {
+      object.visible = true;
+      (object.userData || (object.userData = {})).openingCastHoldShownForCompile = true;
+    }
+  });
   held.set(kind, materials);
   return materials.size;
 }

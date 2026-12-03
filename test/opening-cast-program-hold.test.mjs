@@ -121,3 +121,20 @@ test('character disposers and the shared teardown flag leave held materials aliv
   assert.equal(freed, materials(plain).length);
   resetOpeningCastProgramHoldsForTest();
 });
+
+test('the holding exemplar shows its hidden story parts to the compile; live builds keep them hidden', async () => {
+  resetOpeningCastProgramHoldsForTest();
+  const specs = combatSpawnableExemplarSpecs('opening-warm:spawnable:');
+  const morrowSpec = specs.find((s) => /cast:morrow$/.test(s.id));
+  assert.ok(morrowSpec, 'the opening warm carries the Morrow hold spec');
+  const vf = factory();
+  const exemplar = vf.build(morrowSpec);
+  const hiddenInExemplar = [];
+  exemplar.traverse((o) => { if (o !== exemplar && o.visible === false) hiddenInExemplar.push(o.name); });
+  assert.deepEqual(hiddenInExemplar, [], 'curtains / return front compile with the exemplar');
+  const field = exemplar.getObjectByName('Morrow_opt_in_field');
+  assert.ok(field && field.userData.openingCastHoldShownForCompile);
+  const live = vf.build(morrowEntitySpec());
+  assert.equal(live.getObjectByName('Morrow_opt_in_field').visible, false, 'a live Morrow is untouched');
+  resetOpeningCastProgramHoldsForTest();
+});
