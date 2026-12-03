@@ -6,6 +6,8 @@
 //   hold      the game's rAF is parked, then the real post route is drawn repeatedly on one held
 //             frame: dynamic-resolution scale A/B (gl.finish-bounded + GPU timer query when the
 //             browser exposes it), and one owner class hidden at a time (draw calls + ms each)
+//   ledger    (--frame-ledger) the accepted-picture ledger: one CPU profile split into the draw
+//             buckets of cpuProfileSummary, then a short census of renderer.info and the passes
 //   counters  (a separate run, --perf-counters) per-frame Tier-1 counter deltas beside frame time
 //
 // The census and hold wrappers distort timings, so they run after the profile has stopped.
@@ -221,10 +223,25 @@ export function readAcceptedFrameLedger({ frames = 12, timeoutMs = 2500 } = {}) 
         }
       }
     });
+    // The ordinary present path draws its full-screen steps through the vendored fast quad
+    // funnel, not through renderer.render, so the pass list and its pixel area need this wrapper.
+    const countQuadPasses = wrap(renderer, 'renderQuadPass', (original, self, args) => {
+      if (!frame) return original.apply(self, args);
+      const target = renderer.getRenderTarget();
+      const quad = args[0]?.children?.find?.(object => object.material) ?? args[0];
+      const material = quad?.material;
+      frame.fullscreenPasses.push({
+        target: target?.texture?.name || target?.name || (target ? 'unnamed target' : 'canvas'),
+        width: target?.width ?? gl.drawingBufferWidth, height: target?.height ?? gl.drawingBufferHeight,
+        format: target?.texture?.format ?? null, type: target?.texture?.type ?? null,
+        material: material?.name || material?.type || 'unnamed',
+      });
+      return original.apply(self, args);
+    });
     const countFrames = wrap(owner, 'drawPreparedFrame', (original, self, args) => {
       const queryStart = gpuQueries.length;
       const row = { drawCalls: 0, triangles: 0, renderTargetSwitches: countTargets ? 0 : null,
-        passes: [], shadowBodies: new Set(),
+        passes: [], fullscreenPasses: [], shadowBodies: new Set(),
         ...Object.fromEntries(trackedBindings.map(field => [field, 0])) };
       frame = row;
       let accepted;
@@ -251,6 +268,183 @@ export function readAcceptedFrameLedger({ frames = 12, timeoutMs = 2500 } = {}) 
     });
     if (!countFrames || !countDraws || !countPasses) finish('unavailable');
   });
+}
+
+// The accepted-picture ledger CX-001 stage 0 asks for: a live CDP CPU profile of the ordinary
+// fight gives the split of draw time on the main thread (the buckets in cpuProfileSummary), then
+// the short structural census reads renderer.info and the pass owners. The profile stops before
+// the census installs its wrappers, so no measured frame is shared between the two windows.
+export async function runFrameLedger({ page, out = null, profileSeconds = 12, intervalUs = 250,
+  frames = 12, log = () => {} } = {}) {
+  const round = (value, digits = 2) => Number.isFinite(value) ? Math.round(value * 10 ** digits) / 10 ** digits : null;
+  let cdp = null;
+  let profile = null;
+  let profileError = null;
+  let framesBefore = null;
+  let framesAfter = null;
+  try {
+    cdp = await page.context().newCDPSession(page);
+    const readFrames = () => page.evaluate(() => window.SF?.state?.render?.worldSubmittedFrames ?? null);
+    framesBefore = await readFrames();
+    await cdp.send('Profiler.enable');
+    await cdp.send('Profiler.setSamplingInterval', { interval: intervalUs });
+    await cdp.send('Profiler.start');
+    log(`frame ledger profile started (${profileSeconds} s at ${intervalUs} us)`);
+    await sleep(profileSeconds * 1000);
+    ({ profile } = await cdp.send('Profiler.stop'));
+    framesAfter = await readFrames();
+    await cdp.send('Profiler.disable').catch(() => {});
+    log(`frame ledger profile stopped: ${profile.samples.length} samples over ${framesAfter - framesBefore} pictures`);
+  } catch (error) {
+    profileError = String(error?.message || error).slice(0, 200);
+    log(`frame ledger profile unavailable: ${profileError}`);
+  } finally {
+    try { await cdp?.detach?.(); } catch (_) { /* the census runs without it */ }
+  }
+
+  const pictures = Number.isFinite(framesBefore) && Number.isFinite(framesAfter)
+    ? Math.max(0, framesAfter - framesBefore) : null;
+  let drawCpu = { status: profile ? 'captured' : 'unavailable', reason: profileError, pictures };
+  if (profile) {
+    const buckets = summarizeDrawCpuStages(profile);
+    const totalMs = Object.values(buckets).reduce((sum, bucket) => sum + bucket.ms, 0);
+    const perPicture = (ms) => pictures > 0 ? round(ms / pictures) : null;
+    drawCpu = {
+      status: 'captured',
+      basis: 'CDP CPU profile of the page main thread while the ordinary fight keeps presenting',
+      seconds: profileSeconds,
+      samples: profile.samples.length,
+      pictures,
+      picturesPerSecond: pictures > 0 ? round(pictures / profileSeconds) : null,
+      buckets: Object.fromEntries(Object.entries(buckets).map(([name, bucket]) =>
+        [name, { samples: bucket.samples, ms: round(bucket.ms), msPerPicture: perPicture(bucket.ms) }])),
+      drawNestedMs: round(totalMs),
+      drawNestedMsPerPicture: perPicture(totalMs),
+    };
+    if (out) writeFileSync(path.join(out, 'frame-ledger.cpuprofile'), JSON.stringify(profile));
+  }
+
+  let census;
+  try {
+    census = await page.evaluate(readAcceptedFrameLedger, { frames });
+  } catch (error) {
+    census = { status: 'unavailable', reason: String(error?.message || error).slice(0, 160) };
+  }
+  let runtime = null;
+  try {
+    runtime = await page.evaluate(() => {
+      const S = window.SF?.state;
+      const provider = window.SF?.registry?.get?.('render');
+      const renderer = provider?.renderer;
+      const gl = renderer?.getContext?.();
+      let ships = 0;
+      let entities = null;
+      try {
+        entities = S?.entities?.size ?? null;
+        for (const entity of S?.entities?.values() ?? []) if (entity && entity.type === 'ship') ships++;
+      } catch (_) { /* ledger only */ }
+      const raster = S?.render?.readWorldRaster?.() ?? null;
+      return { wave: S?.run?.wave ?? null, phase: S?.run?.phase ?? null, arenaId: S?.run?.arenaId ?? null,
+        entities, ships, programs: renderer?.info?.programs?.length ?? null,
+        geometries: renderer?.info?.memory?.geometries ?? null, textures: renderer?.info?.memory?.textures ?? null,
+        drawingBuffer: gl ? { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight } : null,
+        worldRaster: raster ? { width: raster.width, height: raster.height, path: raster.path } : null };
+    });
+  } catch (_) { /* the ledger keeps the census rows */ }
+  const rows = Array.isArray(census?.rows) ? census.rows : [];
+  const median = (values) => {
+    const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+    return sorted.length ? sorted[Math.floor(sorted.length / 2)] : null;
+  };
+  const present = (field) => rows.map(row => row[field]).filter(Number.isFinite);
+  const counts = rows.length ? {
+    frames: rows.length,
+    drawCalls: { median: median(present('drawCalls')), min: Math.min(...present('drawCalls')), max: Math.max(...present('drawCalls')) },
+    triangles: { median: median(present('triangles')) },
+    programSwitches: { median: median(present('programSwitches')) },
+    textureBinds: { median: median(present('textureBinds')) },
+    framebufferBinds: { median: median(present('framebufferBinds')) },
+    renderTargetSwitches: present('renderTargetSwitches').length
+      ? { median: median(present('renderTargetSwitches')) } : null,
+    shadowBodies: present('shadowBodies').length ? { median: median(present('shadowBodies')) } : null,
+    programs: runtime?.programs ?? null,
+    geometries: runtime?.geometries ?? null,
+    textures: runtime?.textures ?? null,
+  } : null;
+
+  // One row per full-screen pass signature (material + target + size + format), with its share of
+  // a picture's pixels so the stage-3 "screens of pixels" exit can be read from the same ledger.
+  const fullscreenRows = new Map();
+  const drawingBuffer = runtime?.drawingBuffer ?? null;
+  const screenPixels = drawingBuffer?.width > 0 && drawingBuffer?.height > 0
+    ? drawingBuffer.width * drawingBuffer.height : null;
+  let pixelsPerPictureSum = 0;
+  for (const row of rows) {
+    let pixels = 0;
+    for (const pass of row.fullscreenPasses || []) {
+      const key = `${pass.material}|${pass.target}|${pass.width}x${pass.height}|${pass.format}/${pass.type}`;
+      let entry = fullscreenRows.get(key);
+      if (!entry) fullscreenRows.set(key, entry = { ...pass, count: 0 });
+      entry.count++;
+      pixels += (pass.width || 0) * (pass.height || 0);
+    }
+    pixelsPerPictureSum += pixels;
+  }
+  const fullscreenPasses = [...fullscreenRows.values()]
+    .map(entry => ({ ...entry, passesPerPicture: rows.length ? round(entry.count / rows.length) : null }))
+    .sort((a, b) => (b.width * b.height) - (a.width * a.height));
+  const screensOfPixelsPerPicture = screenPixels && rows.length
+    ? round(pixelsPerPictureSum / rows.length / screenPixels) : null;
+
+  // One row per pass signature; the median draw count and GPU time over the census frames.
+  const passRows = new Map();
+  for (const row of rows) for (const pass of row.passes || []) {
+    const key = `${pass.purpose}|${pass.target}|${pass.width}x${pass.height}|${pass.format}/${pass.type}/${pass.internalFormat}`;
+    let entry = passRows.get(key);
+    if (!entry) passRows.set(key, entry = { ...pass, draws: [], gpuMs: [] });
+    entry.draws.push(pass.draws);
+    if (Number.isFinite(pass.gpuMs)) entry.gpuMs.push(pass.gpuMs);
+  }
+  const passes = [...passRows.entries()].map(([key, entry]) => ({
+    key, purpose: entry.purpose, target: entry.target, width: entry.width, height: entry.height,
+    format: entry.format, type: entry.type, internalFormat: entry.internalFormat,
+    draws: median(entry.draws),
+    gpuMs: entry.gpuMs.length ? round(median(entry.gpuMs)) : null,
+  }));
+  const worldPass = passes.find(pass => pass.purpose === 'world') ?? null;
+
+  const lightKinds = new Map();
+  for (const row of rows) for (const [kind, value] of Object.entries(row.visibleLightsByKind || {})) {
+    if (!lightKinds.has(kind)) lightKinds.set(kind, []);
+    lightKinds.get(kind).push(value);
+  }
+  const visibleLightsByKind = Object.fromEntries([...lightKinds.entries()].map(([kind, values]) => [kind, median(values)]));
+  // Ambient light does not enter the per-pixel loop; every other visible kind does.
+  const perPixelKinds = Object.keys(visibleLightsByKind).filter(kind => kind !== 'AmbientLight' && kind !== 'HemisphereLight');
+  const lightsInPerPixelLoop = {
+    perPixelKinds,
+    estimate: perPixelKinds.reduce((sum, kind) => sum + (visibleLightsByKind[kind] || 0), 0),
+    basis: 'visible scene lights that are not ambient/hemisphere',
+  };
+
+  return {
+    status: census?.status === 'captured' ? 'captured' : rows.length ? 'partial' : 'unavailable',
+    ...(census?.reason ? { reason: census.reason } : {}),
+    drawCpu,
+    counts,
+    lightsInPerPixelLoop,
+    visibleLightsByKind,
+    passes,
+    fullscreenPasses,
+    screensOfPixelsPerPicture,
+    worldPassGpuMs: worldPass?.gpuMs ?? null,
+    gpuTiming: census?.gpuTiming ?? null,
+    runtime,
+    wave: runtime?.wave ?? rows[rows.length - 1]?.wave ?? null,
+    entities: runtime?.entities ?? null,
+    ships: runtime?.ships ?? null,
+    dyn: runtime ? undefined : census?.dyn ?? null,
+  };
 }
 
 // These reversible switches run only inside the source probe. Keep the configured video

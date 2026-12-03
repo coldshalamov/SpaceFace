@@ -26,7 +26,8 @@ import { pressNewGame, pressTitleAction } from './lib/titleRoute.mjs';
 import { inspectPlayRouteFrames } from './lib/playRouteFrame.mjs';
 import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution, readPngDimensions, waitForPlayerBuildFlightDom } from './lib/playerBuildResolutionEvidence.mjs';
 import { observePlayerFlightCadence } from './lib/playerFlightCadence.mjs';
-import { readAcceptedFrameLedger, setFrameCostAblation } from './lib/frameCostDiag.mjs';
+import { runFrameLedger, setFrameCostAblation } from './lib/frameCostDiag.mjs';
+import { evaluateFoundryFirstScreen, foundryFirstScreenLandmarks, readFoundryFirstScreenProjection } from './lib/foundryFirstScreenEvidence.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const args = process.argv.slice(2).map(arg => arg === '--flight-cadence' ? '--flight-cadence=20' : arg);
@@ -37,6 +38,7 @@ const { values } = parseArgs({ args, options: {
   'route-only': { type: 'boolean' },
   'small-viewport': { type: 'boolean' },
   'swarm-launch-only': { type: 'boolean' },
+  'swarm-again-only': { type: 'boolean' },
   'swarm-arena': { type: 'string' },
   'flight-cadence': { type: 'string' },
   'frame-ledger': { type: 'boolean' },
@@ -51,11 +53,12 @@ if (values.help) {
   console.log('Usage: node scripts/probe-player-build.mjs [--root=build/web] [--port=8377] [--label=run] [--route-only [--small-viewport]] [--electron | --chromium-software | --chromium-hardware]');
   console.log('  --route-only defaults to 1280x720. Add --small-viewport for a 1024x576 route smoke.');
   console.log('  --route-only --swarm-launch-only records the ordinary Swarm reveal and then exits.');
+  console.log('  --route-only --swarm-again-only measures public retirement and Again to first control.');
   console.log('  --route-only --swarm-arena=lagrange_crucible|cryo_drift selects that arena through Play, then records flight and Run Over.');
   console.log('  Add --swarm-launch-only to capture just the selected arena reveal.');
   console.log('  --route-only --flight-cadence adds source flight intervals to the two-door report.');
   console.log('  --route-only --chromium-hardware --flight-cadence=120 records one 120-second native Swarm window.');
-  console.log('  --frame-ledger takes a separate short structural census after each requested cadence window.');
+  console.log('  --frame-ledger takes a short CPU-profile and structural census on the live fight before each requested cadence window.');
   console.log('  --sfx=hud0|post0|shadow0|world0|lights1|footage0 runs one source cadence ablation.');
   console.log('  --no-live-footage with --flight-cadence disables canvas capture and retains pose history.');
   console.log('  --electron opens the desktop shell with a disposable, inactive profile.');
@@ -66,6 +69,7 @@ if (values.help) {
 const routeOnly = values['route-only'] === true;
 const smallViewport = values['small-viewport'] === true;
 const swarmLaunchOnly = values['swarm-launch-only'] === true;
+const swarmAgainOnly = values['swarm-again-only'] === true;
 const swarmArena = values['swarm-arena'];
 if (swarmArena !== undefined && !['lagrange_crucible', 'cryo_drift'].includes(swarmArena)) {
   throw new Error('Use --swarm-arena=lagrange_crucible or --swarm-arena=cryo_drift');
@@ -99,6 +103,9 @@ if (swarmArena && (!routeOnly || !sourceRoot || flightCadence)) {
 if (swarmLaunchOnly && (!routeOnly || !sourceRoot)) {
   throw new Error('--swarm-launch-only requires --route-only on a source checkout');
 }
+if (swarmAgainOnly && (!routeOnly || !sourceRoot || swarmLaunchOnly || swarmArena || flightCadence)) {
+  throw new Error('--swarm-again-only requires --route-only on a source checkout with no other Swarm capture route');
+}
 if (flightCadence && (!routeOnly || !sourceRoot || swarmLaunchOnly)) {
   throw new Error('--flight-cadence requires --route-only on a source checkout');
 }
@@ -120,6 +127,7 @@ if (sfx && (!flightCadence || values['no-live-footage'])) {
 const rootLabel = path.basename(webRoot).replace(/[^\w-]/g, '-') || 'root';
 const label = values.label ?? (swarmArena ? `${rootLabel}-${swarmArena}${swarmLaunchOnly ? '-launch' : ''}`
   : swarmLaunchOnly ? `${rootLabel}-swarm-launch`
+  : swarmAgainOnly ? `${rootLabel}-swarm-again`
   : matureSwarmCadence ? `${rootLabel}-swarm-cadence-120`
   : useElectron ? `${rootLabel}-electron` : rootLabel);
 if (!/^[\w-]+$/.test(label)) throw new Error('Use letters, digits, underscores or hyphens for --label');
@@ -190,6 +198,7 @@ let stage = 'launch';
 let serverLog = '';
 let failureState = null;
 let swarmSpaceStageEvidence = null;
+let foundryFirstScreenEvidence;
 const frames = [];
 const resolutionEvidence = {
   requestedViewportCss: viewport,
@@ -295,6 +304,21 @@ async function recordSwarmArenaFlight({ arenaId, round }) {
   JSON.stringify(swarmSpaceStageEvidence));
 }
 
+async function recordFoundryFirstScreen() {
+  let projection;
+  try {
+    projection = await withPlaywrightDeadline(T(10000), () => new Error('Foundry first-screen projection did not respond'),
+      () => page.evaluate(readFoundryFirstScreenProjection, foundryFirstScreenLandmarks()));
+  } catch (error) {
+    projection = { error: String(error?.message || error).slice(0, 160) };
+  }
+  const evidence = evaluateFoundryFirstScreen(projection);
+  foundryFirstScreenEvidence = evidence;
+  const checks = Object.entries(evidence.checks).map(([name, pass]) => `${name}=${pass ? 'PASS' : 'FAIL'}`);
+  record('FOUNDRY_FIRST_SCREEN', evidence.pass, evidence.error ??
+    [evidence.exact720p ? '1280x720' : 'expected 1280x720 viewport and raster', ...checks].join(', '));
+}
+
 async function observeBeforeLaunch() {
   if (!openingEvidence) return null;
   try {
@@ -382,7 +406,7 @@ async function engageSwarm() {
   }
 }
 
-async function captureCadence(door, wait) {
+async function captureCadence(door, wait, frameLedgerEvidence = null) {
   if (T(wait) < wait) throw new Error('Insufficient time left for the flight observation');
   let cadenceArmed = false;
   if (flightCadence) {
@@ -407,23 +431,16 @@ async function captureCadence(door, wait) {
         flightCadenceEvidence[door] = { status: 'unavailable', reason: String(error?.message || error).slice(0, 160) };
       }
       const cadence = flightCadenceEvidence[door];
-      if (cadence.status === 'captured') {
+      if (Number.isFinite(cadence.startedAtMs) && Number.isFinite(cadence.endedAtMs)) {
         cadence.authoritativeWorker = await withPlaywrightDeadline(T(6000),
           () => new Error('Worker timing did not respond'),
           () => page.evaluate(([start, end]) => window.__SF_LANE_FLIGHT_TIMING__?.(start, end) ?? null,
             [cadence.startedAtMs, cadence.endedAtMs])).catch(() => null);
-        if (frameLedger) {
-          cadence.frameLedger = await withPlaywrightDeadline(T(5000), () => new Error('Frame ledger did not respond'),
-            () => page.evaluate(readAcceptedFrameLedger, {})).catch(error => ({
-            status: 'unavailable', reason: String(error?.message || error).slice(0, 160),
-          }));
-          cadence.frameScaleAt100Wu = await withPlaywrightDeadline(T(3000),
-            () => new Error('Frame scale did not respond'), () => page.evaluate(async () => {
-              const { frameScaleAt } = await import('/src/render/tabletopPolicy.js');
-              return frameScaleAt(window.SF?.state, { width: window.innerWidth, height: window.innerHeight });
-            })).catch(() => null);
-        }
       }
+      // The ledger is read on the live fight before the cadence window is armed, so a run that
+      // ends inside the window (the Foundry's start press bites a parked pilot) still records
+      // the frame truth, and the profile/census wrappers never sit in the measured frames.
+      if (frameLedgerEvidence) cadence.frameLedger = frameLedgerEvidence;
     }
   }
 }
@@ -443,7 +460,20 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
       if (receipt.activation.status !== 'active') throw new Error(receipt.activation.reason ?? 'Frame ablation unavailable');
     }
     if (sfx === 'footage0') await checkLiveFootage(`${door}-cadence`);
-    await captureCadence(door, wait);
+    let frameLedgerEvidence = null;
+    if (frameLedger) {
+      frameLedgerEvidence = await withPlaywrightDeadline(T(45000), () => new Error('Frame ledger did not respond'),
+        () => runFrameLedger({ page, out: OUT, frames: 12, log: trace })).catch(error => ({
+        status: 'unavailable', reason: String(error?.message || error).slice(0, 160),
+      }));
+      await page.waitForTimeout(T(2000));
+      frameLedgerEvidence.frameScaleAt100Wu = await withPlaywrightDeadline(T(3000),
+        () => new Error('Frame scale did not respond'), () => page.evaluate(async () => {
+          const { frameScaleAt } = await import('/src/render/tabletopPolicy.js');
+          return frameScaleAt(window.SF?.state, { width: window.innerWidth, height: window.innerHeight });
+        })).catch(() => null);
+    }
+    await captureCadence(door, wait, frameLedgerEvidence);
   } finally {
     if (frameVariant) {
       const restore = await withPlaywrightDeadline(5000, () => new Error('Frame ablation restoration did not respond'),
@@ -518,6 +548,128 @@ async function retireSwarm() {
   await page.getByRole('button', { name: 'End run', exact: true }).click({ timeout: T(15000) });
   await page.getByRole('button', { name: 'Retire run', exact: true }).click({ timeout: T(15000) });
   await page.locator('button[data-action="again"]:visible').first().waitFor({ timeout: T(90000) });
+}
+
+function armSwarmAgainControl() {
+  if (window.__SF_WORLD_DRAW_WITNESS__ || window.__SF_SWARM_AGAIN_WITNESS__) return 'draw-witness-in-use';
+  const previousRun = window.SF?.state?.run?.retireToken;
+  if (!Number.isSafeInteger(previousRun)) return 'retired-run-token-unavailable';
+  const evidence = { status: 'armed', previousRun, clickAtMs: null, reveal: null, input: null, control: null };
+  let baseline;
+  const noteAgain = event => {
+    if (event.isTrusted && evidence.clickAtMs === null && event.target?.closest?.('.sf-runover [data-action="again"]')) {
+      evidence.clickAtMs = event.timeStamp;
+    }
+  };
+  const noteThrust = event => {
+    if (!event.isTrusted || event.repeat || event.code !== 'KeyW' || !evidence.reveal || evidence.input) return;
+    evidence.input = { atMs: event.timeStamp, worldFrame: baseline.worldFrame };
+  };
+  const close = () => {
+    document.removeEventListener('click', noteAgain, true);
+    document.removeEventListener('keydown', noteThrust, true);
+    if (window.__SF_WORLD_DRAW_WITNESS__ === observeDraw) delete window.__SF_WORLD_DRAW_WITNESS__;
+  };
+  function observeDraw(render) {
+    try {
+      if (evidence.clickAtMs === null || evidence.control) return;
+      const game = window.SF;
+      const state = game?.state;
+      const run = state?.run;
+      if (state?.render !== render || state.mode !== 'flight' || !(state.timeScale > 0)
+        || run?.ruleset !== 'swarm' || run.phase !== 'active' || run.wave !== 1
+        || !Number.isSafeInteger(run.retireToken) || run.retireToken === previousRun
+        || !Number.isFinite(render.firstPlayableFrameAt) || render.firstPlayableFrameAt < evidence.clickAtMs
+        || !Number.isSafeInteger(render.worldSubmittedFrames) || render.flightVeilHoldsSim === true
+        || render.contextRecovery?.pending || render.contextRecovery?.simPaused || state.ui?.screenStack?.length
+        || document.visibilityState !== 'visible' || document.getElementById('sf-world-hold')
+        || document.getElementById('sf-focus-pause')) return;
+      const veil = document.getElementById('boot-overlay');
+      if (veil && !veil.classList.contains('hidden') && window.getComputedStyle(veil).display !== 'none') return;
+      if (document.getElementById('screens')?.getAttribute('aria-hidden') !== 'true') return;
+      const player = state.entities.get(state.playerId);
+      const owner = game.registry?.get?.('render');
+      const mesh = owner?._meshes?.get(state.playerId) ?? player?.mesh;
+      const matrix = mesh?.matrixWorld?.elements;
+      if (!player?.alive || !mesh?.visible || !mesh.parent || !Number.isFinite(matrix?.[12]) || !Number.isFinite(matrix[14])) return;
+      const generation = player.occupantGeneration;
+      const meshGeneration = mesh.userData?.presentationOccupantGeneration;
+      if (!Number.isSafeInteger(generation) || (meshGeneration != null && meshGeneration !== generation)) return;
+      const admission = render.admissionRunGeneration;
+      const atMs = performance.now();
+      const worldFrame = render.worldSubmittedFrames;
+      const origin = owner?._frameMembrane?.origin ?? state.world?.frameOrigin;
+      const x = matrix[12] + (origin?.x ?? 0);
+      const z = matrix[14] + (origin?.z ?? 0);
+      const speed = Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0);
+      if (!evidence.reveal) {
+        evidence.reveal = { atMs, worldFrame, token: run.retireToken, id: player.id, generation, admission,
+          firstPlayableFrameAtMs: render.firstPlayableFrameAt };
+      }
+      if (evidence.reveal.token !== run.retireToken || evidence.reveal.id !== player.id
+        || evidence.reveal.generation !== generation || evidence.reveal.admission !== admission) return;
+      if (!evidence.input) {
+        baseline = { worldFrame, x, z, speed };
+        return;
+      }
+      if (atMs < evidence.input.atMs || worldFrame <= evidence.input.worldFrame
+        || Math.max(state.input?.moveZ || 0, state.input?.throttle || 0) <= 0.05) return;
+      const movedWu = Math.hypot(x - baseline.x, z - baseline.z);
+      if (movedWu < 0.1 || speed <= baseline.speed + 0.1) return;
+      evidence.control = { atMs, worldFrame, movedWu, speed };
+      evidence.status = 'submitted';
+      close();
+    } catch (error) {
+      evidence.status = 'observer-error';
+      evidence.error = String(error.message || error).slice(0, 160);
+      close();
+    }
+  }
+  window.__SF_SWARM_AGAIN_WITNESS__ = { evidence, close };
+  window.__SF_WORLD_DRAW_WITNESS__ = observeDraw;
+  document.addEventListener('click', noteAgain, true);
+  document.addEventListener('keydown', noteThrust, true);
+  return 'armed';
+}
+
+let swarmAgainEvidence;
+async function checkSwarmAgain() {
+  const armed = await page.evaluate(armSwarmAgainControl);
+  if (armed !== 'armed') {
+    swarmAgainEvidence = { status: 'unavailable', reason: armed };
+    throw new Error(`Again witness could not arm (${armed})`);
+  }
+  try {
+    await page.locator('button[data-action="again"]:visible').first().click({ timeout: T(15000) });
+    const revealed = await page.waitForFunction(() => {
+      const evidence = window.__SF_SWARM_AGAIN_WITNESS__?.evidence;
+      return evidence?.status === 'observer-error' ? 'observer-error' : Boolean(evidence?.reveal);
+    }, null, { timeout: T(30000) }).then(consumePageConditionValue);
+    if (revealed !== true) throw new Error('Again reveal observer failed');
+    await page.keyboard.down('KeyW');
+    await page.waitForFunction(() => {
+      const status = window.__SF_SWARM_AGAIN_WITNESS__?.evidence.status;
+      return status === 'submitted' || status === 'observer-error';
+    }, null, { timeout: T(5000) });
+  } finally {
+    await page.keyboard.up('KeyW').catch(() => {});
+    swarmAgainEvidence = await withPlaywrightDeadline(2000, () => new Error('Again evidence did not respond'),
+      () => page.evaluate(() => {
+        const witness = window.__SF_SWARM_AGAIN_WITNESS__;
+        witness?.close();
+        delete window.__SF_SWARM_AGAIN_WITNESS__;
+        return witness?.evidence ?? null;
+      })).catch(error => ({ status: 'unavailable', reason: String(error.message || error).slice(0, 160) }));
+  }
+  const evidence = swarmAgainEvidence;
+  if (evidence?.status !== 'submitted') throw new Error(evidence?.error || 'Again did not reach submitted thrust');
+  evidence.targetMs = 3000;
+  evidence.againToRevealMs = evidence.reveal.atMs - evidence.clickAtMs;
+  evidence.revealToInputDispatchMs = evidence.input.atMs - evidence.reveal.atMs;
+  evidence.inputToMotionSubmitMs = evidence.control.atMs - evidence.input.atMs;
+  evidence.againToFirstControlMs = evidence.control.atMs - evidence.clickAtMs;
+  record('SWARM_AGAIN_TO_CONTROL', evidence.againToFirstControlMs <= evidence.targetMs,
+    `${Math.round(evidence.againToFirstControlMs)} ms to submitted thrust (target ${evidence.targetMs} ms)`);
 }
 
 async function startBrowserServer() {
@@ -665,6 +817,7 @@ try {
   trace('Swarm setup submitted');
   if (swarmLaunchOnly) {
     await observeFlightOpening('SWARM', beforeSwarmLaunch, async () => {
+      if (!swarmArena && !smallViewport) await recordFoundryFirstScreen();
       const state = await page.evaluate(readFlightState);
       if (swarmArena) await recordSwarmArenaFlight(state);
       const file = '02-swarm-reveal.png';
@@ -673,6 +826,15 @@ try {
       record('SWARM_REVEAL', Boolean(state.player && state.bodies > 0 && raster?.width > 0 && raster?.height > 0),
         `player=${Boolean(state.player)}, bodies=${state.bodies}, raster=${raster?.width ?? 0}x${raster?.height ?? 0}`);
     });
+  } else if (swarmAgainOnly) {
+    await observeFlightOpening('SWARM', beforeSwarmLaunch);
+    stage = 'Swarm retire';
+    await page.keyboard.press('Escape');
+    await retireSwarm();
+    record('SWARM_RUN_OVER', true, 'retiring the run reaches the Run over plate with Again');
+    stage = 'Swarm Again to control';
+    await checkSwarmAgain();
+    await captureScreen('04c-again-controlled.png');
   } else if (matureSwarmCadence) {
     await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png', beforeSwarmLaunch);
   } else {
@@ -760,12 +922,13 @@ writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({
   flightCadencePlan: flightCadence ? { requestedMs: cadenceBudgetMs, probeBudgetMs, frameLedger,
     baselineEligible: matureSwarmCadence && !ablation && failed.length === 0 } : undefined,
   ablation: sfx === 'footage0' ? { variant: sfx, activation: liveFootageAblation, restore: { status: 'disposable-page' } } : ablation,
-  swarmArena, swarmSpaceStageEvidence,
-  scope: swarmLaunchOnly ? 'swarm-launch' : swarmArena ? 'swarm-arena' : ablation ? 'flight-cadence-ablation'
+  ...(swarmAgainOnly ? { swarmAgainEvidence: swarmAgainEvidence ?? null } : {}),
+  swarmArena, swarmSpaceStageEvidence, foundryFirstScreenEvidence,
+  scope: swarmAgainOnly ? 'swarm-again' : swarmLaunchOnly ? 'swarm-launch' : swarmArena ? 'swarm-arena' : ablation ? 'flight-cadence-ablation'
     : matureSwarmCadence ? 'swarm-cadence' : 'player-route',
   consoleErrors, pageErrors, failedRequests, httpErrors, serverLog,
 }, null, 2) + '\n');
 trace(failed.length ? `${failed.length} failure(s). Server log tail:\n${serverLog.slice(-2000)}`
-  : swarmLaunchOnly ? 'Swarm launch checks passed'
+  : swarmAgainOnly ? 'Swarm Again control check passed' : swarmLaunchOnly ? 'Swarm launch checks passed'
     : matureSwarmCadence ? 'Swarm cadence capture completed' : 'all player-bundle checks passed');
 process.exit(failed.length ? 1 : 0);

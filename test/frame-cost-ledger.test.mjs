@@ -33,6 +33,7 @@ test('the post-window ledger counts accepted world draws and restores native own
       if (scene === world) this.shadowMap.render();
       this.info.update(6, gl.TRIANGLES, 1);
     },
+    renderQuadPass(scene) { this.lastQuadMaterial = scene?.children?.[0]?.material?.name ?? null; },
   };
   const owner = {
     renderer: render, scene: world,
@@ -43,13 +44,16 @@ test('the post-window ledger counts accepted world draws and restores native own
       render.setRenderTarget(target);
       render.setRenderTarget(target);
       render.render({}, { isOrthographicCamera: true });
+      render.renderQuadPass({ children: [{ material: { name: 'Downsample' } }] }, {});
       render.setRenderTarget(null);
+      render.renderQuadPass({ children: [{ material: { name: 'Composite' } }] }, {});
       return accepted;
     },
   };
   const originalDraw = owner.drawPreparedFrame;
   const originalBindings = gl.bindTexture;
   const originalInfo = render.info.update;
+  const originalQuad = render.renderQuadPass;
   globalThis.window = { SF: { state: { run: { wave: 4 } }, registry: new Map([['render', owner]]) } };
   t.after(() => { delete globalThis.window; });
 
@@ -73,12 +77,16 @@ test('the post-window ledger counts accepted world draws and restores native own
   assert.deepEqual(row.passes.map(pass => [pass.purpose, pass.width, pass.height, pass.draws]), [
     ['world', 1280, 720, 2], ['screen-space', 640, 360, 1],
   ]);
+  assert.deepEqual(row.fullscreenPasses.map(pass => [pass.material, pass.target, pass.width, pass.height]), [
+    ['Downsample', 'bright', 640, 360], ['Composite', 'canvas', 1280, 720],
+  ], 'the fast quad funnel is the full-screen pass owner, including the canvas composite');
   assert.equal(gpuTiming.captured, 2);
   assert.deepEqual(row.passes.map(pass => pass.gpuMs), [3, 4]);
   assert.deepEqual(deleted.slice(2), [3, 4], 'the accepted queries are disposed after reading');
   assert.equal(owner.drawPreparedFrame, originalDraw);
   assert.equal(gl.bindTexture, originalBindings);
   assert.equal(render.info.update, originalInfo);
+  assert.equal(render.renderQuadPass, originalQuad);
 });
 
 test('a frame ablation leaves live owners intact and restores the original state', t => {
