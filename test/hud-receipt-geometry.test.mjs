@@ -21,7 +21,7 @@ const extraNames = new Set(['placeExternalFlightCaptions', 'restoreYieldedFlight
   'yieldFlightVisual', 'registerExternalFlightCaption', 'refreshExternalFlightCaption',
   'releaseExternalFlightCaption', 'clearExternalFlightCaptionPlacement',
   'refreshFlightTextObstacleSnapshot', 'plateBox', 'objectiveEdgeObstacles', 'membersUnchanged',
-  'staleKeptQueries',
+  'staleKeptQueries', 'placeAlertLaneInSafeBands',
   'invalidateObjectiveEdgeBoxes', 'invalidateTransientOverlayGeometry', 'invalidateAndPlaceHudOverlays']);
 const extraOwners = new Map();
 let overlayResizeOwner;
@@ -48,7 +48,7 @@ function visit(node) {
 visit(parse(source, { sourceType: 'module' }));
 
 function fixture({ mode = 'shared', cards = 1, captionHeight = 56, captionSlot = true,
-  externalOwner = false } = {}) {
+  externalOwner = false, alertOwner = false } = {}) {
   const events = [], reads = new Map();
   let dirty = false, flushes = 0;
   const read = (name, kind = 'rect') => {
@@ -132,7 +132,8 @@ function fixture({ mode = 'shared', cards = 1, captionHeight = 56, captionSlot =
   };
   const extraCode = externalOwner ? [...extraOwners].filter(([name]) =>
     !['objectiveEdgeObstacles', 'invalidateObjectiveEdgeBoxes', 'invalidateTransientOverlayGeometry',
-      'invalidateAndPlaceHudOverlays'].includes(name)).map(([, code]) => code).join('\n') : '';
+      'invalidateAndPlaceHudOverlays', 'placeAlertLaneInSafeBands'].includes(name)).map(([, code]) => code).join('\n') : '';
+  const alertCode = alertOwner ? extraOwners.get('placeAlertLaneInSafeBands') : '';
   const api = runInNewContext(`${HUD_ELEMENT_QUERY_STAND_INS}
     let receiptPlacementMode = ${JSON.stringify(mode)};
     let receiptGeometryRects = new Map();
@@ -146,7 +147,10 @@ function fixture({ mode = 'shared', cards = 1, captionHeight = 56, captionSlot =
     // placeReceiptLane reads the Swarm column observer that ac5fde80c2 added beside it.
     let observedSwarmColumn = null;
     let swarmColumnObserver = null;
-    ${owners.join('\n')}; ${extraCode}; ({ freeOverlayBands, flushReceiptLane, placeReceiptLane, readReceiptRect,
+    let alertLanePlacementActive = false;
+    let alertLaneOriginalStyle = null;
+    const ALERT_LANE_STYLE_KEYS = ['position', 'left', 'top', 'width', 'maxHeight', 'overflowY'];
+    ${owners.join('\n')}; ${extraCode}; ${alertCode}; ({ freeOverlayBands, flushReceiptLane, placeReceiptLane, readReceiptRect,
       contentInvalidate: () => { receiptGeometryKeep = true; receiptGeometryReusable = receiptGeometryRects !== null; receiptLanePlacementDirty = true; },
       placeCaptionInSafeSlot, ${owners.some(s => s.startsWith('function setReceiptPlacementMode')) ? 'setReceiptPlacementMode,' : ''}
       ${owners.some(s => s.startsWith('function setReceiptStyle')) ? 'setReceiptStyle,' : ''}
@@ -159,6 +163,44 @@ function fixture({ mode = 'shared', cards = 1, captionHeight = 56, captionSlot =
     get published() { return published; },
     get flushes() { return flushes; }, get externalPlacements() { return externalPlacements; } };
 }
+
+test('Swarm receipt placement reuses fresh alert reads until the alert lane moves', () => {
+  function place(mode) {
+    const fx = fixture({ mode, cards: 0, captionHeight: 0, alertOwner: true });
+    const lane = fx.element('alerts', { left: 800, top: 102, width: 170, height: 64 });
+    const measuredTops = [];
+    const alerts = [0, 1].map(i => {
+      const el = fx.element(`alert${i}`, { left: 800, top: 102 + i * 32, width: 170, height: 32 });
+      el.getBoundingClientRect = () => {
+        fx.read(el.name);
+        const top = (lane.style.top ? Number.parseFloat(lane.style.top) : 102) + i * 32;
+        measuredTops.push(top);
+        return { ...el.box, top, right: 970, bottom: top + 32 };
+      };
+      return el;
+    });
+    lane.childElementCount = alerts.length;
+    lane.querySelectorAll = () => alerts;
+    lane.contains = el => el === lane || alerts.includes(el);
+    Object.defineProperty(lane, 'scrollHeight', { get: () => 0 });
+    fx.context.alertsEl = lane;
+    fx.context.document.body = { classList: { contains: name => ['sf-swarm-flight', 'sf-run-flight'].includes(name) } };
+    const receiptTop = {};
+    fx.context.document.documentElement = { dataset: {}, style: {
+      setProperty(name, value) { receiptTop[name] = value; },
+    } };
+    fx.flushReceiptLane();
+    return { measuredTops, receiptTop, laneStyle: { ...lane.style } };
+  }
+  const original = place('original');
+  const shared = place('shared');
+  assert.deepEqual(shared.receiptTop, { '--sf-swarm-receipt-top': '174px' });
+  assert.deepEqual(shared.receiptTop, original.receiptTop);
+  assert.deepEqual(shared.laneStyle, original.laneStyle);
+  assert.deepEqual(original.measuredTops, [102, 134, 102, 134, 0, 32]);
+  assert.deepEqual(shared.measuredTops, [102, 134, 0, 32],
+    'each shared alert skips one pre-write read and is remeasured after the lane moves');
+});
 
 test('settled obstacles are read once across alternate bands and duplicate responsive candidates', () => {
   const fx = fixture();

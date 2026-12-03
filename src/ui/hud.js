@@ -8774,11 +8774,11 @@ export function createHud(ctx, alerts) {
     invalidateReceiptLane();
     return mode;
   }
-  function readReceiptRect(el) {
+  function readReceiptRect(el, freshRect = null) {
     if (!el) return null;
     if (receiptPlacementMode === 'original' || !receiptGeometryRects) return el.getBoundingClientRect?.();
     if (!receiptGeometryRects.has(el)) {
-      receiptGeometryRects.set(el, el.getBoundingClientRect?.());
+      receiptGeometryRects.set(el, freshRect ?? el.getBoundingClientRect?.());
       receiptGeometryRects.measured = true;
     }
     return receiptGeometryRects.get(el);
@@ -8991,7 +8991,7 @@ export function createHud(ctx, alerts) {
       placeAlertLaneInSafeBands._quickAt = -Infinity;
     }
   }
-  function placeAlertLaneInSafeBands(layout, w, h) {
+  function placeAlertLaneInSafeBands(layout, w, h, freshAlertRects = null) {
     if (!alertLanePlacementStale) return;
     alertLanePlacementStale = false;
     if (alertsEl === null) alertsEl = document.getElementById('alerts');
@@ -9013,11 +9013,12 @@ export function createHud(ctx, alerts) {
       && nowMs - (placeAlertLaneInSafeBands._quickAt ?? -Infinity) < 250) {
       return;
     }
-    const readRect = (el) => (typeof readReceiptRect === 'function' ? readReceiptRect(el) : el?.getBoundingClientRect?.());
+    const readRect = (el, freshRect = null) => (typeof readReceiptRect === 'function'
+      ? readReceiptRect(el, freshRect) : el?.getBoundingClientRect?.());
     const getStyle = document.defaultView?.getComputedStyle || globalThis.getComputedStyle;
     const visibleCards = alertCards.filter((el) => {
       if (!el || el.hidden || el.style?.display === 'none' || el.style?.visibility === 'hidden') return false;
-      const rect = readRect(el);
+      const rect = readRect(el, freshAlertRects?.get(el));
       if (rect) return rect.width > 0 && rect.height > 0;
       if (typeof getStyle === 'function') {
         try {
@@ -9417,6 +9418,8 @@ export function createHud(ctx, alerts) {
     if (!body || !rootEl?.style) return;
     if (!body.classList.contains('sf-swarm-flight') && !body.classList.contains('sf-swarm-hud')) return;
     const lane = (typeof alertsEl !== 'undefined' && alertsEl) || document.getElementById?.('alerts') || null;
+    const mayShare = receiptGeometryRects && alertLanePlacementStale;
+    let measuredAlerts = null;
     let top = 164;
     if (lane) {
       const cards = liveAlertEls(lane);
@@ -9425,6 +9428,7 @@ export function createHud(ctx, alerts) {
         const el = cards[i];
         if (!el || el.hidden) continue;
         const r = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+        if (r && mayShare && !receiptGeometryRects.has(el)) (measuredAlerts ||= new Map()).set(el, r);
         if (r && r.height > 1) bottom = Math.max(bottom, r.bottom);
       }
       if (bottom > 0) top = Math.round(bottom + 8);
@@ -9434,10 +9438,11 @@ export function createHud(ctx, alerts) {
       rootEl.dataset.sfSwarmReceiptTop = key;
       rootEl.style.setProperty('--sf-swarm-receipt-top', `${top}px`);
     }
+    return measuredAlerts;
   }
   function placeReceiptLane(resolvedLayout = null) {
     if (toastsLaneEl === null) toastsLaneEl = document.getElementById('toasts');
-    publishSwarmReceiptTop();
+    const freshAlertRects = publishSwarmReceiptTop();
     const laneRoot = toastsLaneEl;
     const w = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const h = typeof window !== 'undefined' ? window.innerHeight : 720;
@@ -9449,7 +9454,9 @@ export function createHud(ctx, alerts) {
       swarmColumnObserver.disconnect();
       if (observedSwarmColumn) swarmColumnObserver.observe(observedSwarmColumn);
     }
-    placeAlertLaneInSafeBands(layout, w, h);
+    // The publisher only moved the receipt lane. Use its fresh alert reads before this solver
+    // writes alert geometry. Reads after those writes still go through the usual invalidation.
+    placeAlertLaneInSafeBands(layout, w, h, freshAlertRects);
     // Fix the dock prompt in its flight seat before the receipt solver measures its bounds.
     placeFlightReadouts(w, h);
     if (!laneRoot || !layout.receipt) {
