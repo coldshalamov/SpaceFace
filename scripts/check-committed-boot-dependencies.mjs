@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import { init, parse } from 'es-module-lexer';
 
 const cwd = fileURLToPath(new URL('../', import.meta.url));
@@ -10,6 +11,25 @@ const ref = process.argv[2] ?? 'HEAD';
 if (process.argv.length > 3 || ref === '--help' || ref === '-h') {
   console.log('Usage: node scripts/check-committed-boot-dependencies.mjs [commit]');
   process.exit(process.argv.length > 3 ? 1 : 0);
+}
+
+// The lexer discovers literal imports. V8 verifies the syntax without executing source.
+if (!vm.SourceTextModule) {
+  const result = spawnSync(process.execPath, [
+    ...process.execArgv, '--experimental-vm-modules', '--disable-warning=ExperimentalWarning',
+    fileURLToPath(import.meta.url), ref,
+  ], { cwd, stdio: 'inherit', windowsHide: true });
+  if (result.error) console.error(result.error.message);
+  process.exit(result.status ?? 1);
+}
+
+const workerCatalog = 'src/render/runtimeWorkers.js';
+
+function registeredWorkers(source) {
+  // Runtime workers use calculated URLs, so their declared sources are separate graph roots.
+  const workers = [...source.matchAll(/\bsource:\s*['"]([^'"]+\.m?js)['"]\s*,\s*output:\s*['"][^'"]+['"]\s*,\s*type:\s*['"](module|classic)['"]/g)];
+  if (workers.length === 0) throw new Error(`No worker entries found in ${workerCatalog}`);
+  return workers.map(([, file, type]) => [file, type]);
 }
 
 function localModule(url) {
@@ -90,24 +110,38 @@ async function checkBootGraph(commit) {
     if (html === null) throw new Error('Committed index.html is missing');
     const { entries, mappings } = bootDocument(html);
     if (!entries.length) throw new Error('Committed index.html has no local JavaScript module entry');
-    const queue = new Map(entries.map(file => [file, 'index.html']));
+    const queue = new Map(entries.map(file => [file, { importer: 'index.html', type: 'module' }]));
+    queue.set(workerCatalog, { importer: 'browser worker catalog', type: 'module' });
     const missing = new Map();
-    for (const [file, importer] of queue) {
+    const invalid = new Map();
+    for (const [file, { importer, type }] of queue) {
       const source = await readBlob(file);
       if (source === null) {
         missing.set(file, importer);
         continue;
       }
+      try {
+        if (type === 'classic') new vm.Script(source, { filename: file });
+        else new vm.SourceTextModule(source, { identifier: file });
+      } catch (error) {
+        invalid.set(file, error.message);
+        continue;
+      }
+      if (file === workerCatalog) {
+        for (const [dependency, type] of registeredWorkers(source)) {
+          queue.set(dependency, { importer: file, type });
+        }
+      }
       const [imports] = parse(source, file);
       for (const { specifier } of imports) {
         const dependency = resolveImport(specifier, file, mappings);
-        if (dependency && !queue.has(dependency)) queue.set(dependency, file);
+        if (dependency && !queue.has(dependency)) queue.set(dependency, { importer: file, type: 'module' });
       }
     }
     git.stdin.end();
     const [code, failure] = await closed;
     if (code !== 0) throw new Error(`git cat-file failed: ${failure ?? code}`);
-    return { checked: queue.size, missing };
+    return { checked: queue.size, missing, invalid };
   } finally {
     if (git.exitCode === null) git.kill();
     await closed;
@@ -119,10 +153,11 @@ try {
     cwd, encoding: 'utf8', windowsHide: true,
   }).trim();
   await init();
-  const { checked, missing } = await checkBootGraph(commit);
+  const { checked, missing, invalid } = await checkBootGraph(commit);
   for (const [file, importer] of missing) console.error(`Missing ${file} (imported by ${importer})`);
-  console.log(`${commit.slice(0, 10)}: checked ${checked} reachable JavaScript modules, ${missing.size} missing`);
-  process.exitCode = missing.size ? 1 : 0;
+  for (const [file, reason] of invalid) console.error(`Invalid JavaScript in ${file}: ${reason}`);
+  console.log(`${commit.slice(0, 10)}: checked ${checked} browser and worker files, ${missing.size} missing, ${invalid.size} invalid`);
+  process.exitCode = missing.size || invalid.size ? 1 : 0;
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

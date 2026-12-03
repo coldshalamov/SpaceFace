@@ -28,6 +28,29 @@ test('preview is readable before commitment; no preview-driven cut', () => {
   assert.equal(f.bus.count('massline:releaseWindow'), 1);
   tick(f); f.step(); assert.equal(f.bus.count('massline:releaseWindow'), 1);
 });
+
+test('a selected-target snap reports the physical exit heading separately from its intercept bearing', () => {
+  const f = setup();
+  // Tick 3213's Easy Wasp-to-Wasp throw, translated to the fixture's origin.
+  f.state.settings.gameplay.difficulty = 'casual';
+  f.player.pos = { x: 0, z: -100 };
+  f.payload.type = 'ship';
+  f.payload.pos = { x: 0, z: 0 };
+  f.payload.vel = { x: 117.39572143554688, z: -5.855076789855957 };
+  f.payload.radius = 12;
+  f.victim.pos = { x: 45.398193359375, z: 41.612060546875 };
+  f.victim.vel = { x: 84.00202178955078, z: -35.237918853759766 };
+  const releaseVelocity = { ...f.payload.vel };
+  f.press(); f.step();
+
+  const receipt = f.bus.events.find(({ name }) => name === 'massline:throw')?.payload;
+  assert.equal(receipt?.mode, 'snap');
+  assert.equal(receipt.prediction.onSolution, true);
+  assert.ok(receipt.prediction.interceptAngle > 0.1, 'aim bearing stays on the far side of the physical tangent');
+  assert.equal(receipt.exitAngle, Math.atan2(releaseVelocity.z, releaseVelocity.x));
+  assert.deepEqual(f.payload.vel, releaseVelocity);
+});
+
 test('pointing at a small wreck keeps the preview and throw on it inside another body’s footprint', () => {
   const f = setup();
   f.victim.type = 'wreck';
