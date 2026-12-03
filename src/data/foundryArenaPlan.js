@@ -1,8 +1,10 @@
 import { mulberry32 } from '../core/rng.js';
 import { CRUSHER_CYCLE } from './arenaModuleLibrary.js';
 import { foundryPlateShape } from './foundryPlate.js';
-import { FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_START } from './foundryHall.js';
+import { FOUNDRY_CRUSHER_PRESS, FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_START,
+  FOUNDRY_OBSTACLE_KINDS } from './foundryHall.js';
 import { gateBearing } from './swarmArenaLayout.js';
+import { FOUNDRY_PRESS_TIMING } from './foundryMachineCycle.js';
 
 const TAU = Math.PI * 2;
 
@@ -63,7 +65,11 @@ const FOUNDRY_FURNACE_NOCTURNE = Object.freeze({
 // west mouth (the lane runs east→west through `at`), inside the rim ring, facing the flow.
 export const FOUNDRY_CRUSHER_WAVE_PERIOD = 10;
 const FOUNDRY_CRUSHER_MOUTH_WU = 330;
-const FOUNDRY_CRUSHER_ANVIL_WU = 366;
+export const FOUNDRY_CRUSHER_ANVIL_WU = 366;
+const { warmup: START_PRESS_WARMUP, tell: pressTell, active: pressActive, period: pressPeriod } = FOUNDRY_PRESS_TIMING;
+const START_PRESS_CYCLE = Object.freeze({ warningS: pressTell, surgeS: pressActive, calmS: pressPeriod - pressTell - pressActive });
+// The level-one Wasp survives 44 WU/s; 45 is the first whole speed that kills it in one stamp.
+const START_PRESS_RAM_SPEED_WU_S = 45;
 
 /** True when hall-local (x, z) is on the gatehouse or in its door's apron (plate radius padded). */
 function onGatehouseApron(x, z) {
@@ -90,6 +96,14 @@ function onStartPocket(x, z) {
   return dx * dx + dz * dz < FOUNDRY_SPAWN_PLATE_CLEAR_WU * FOUNDRY_SPAWN_PLATE_CLEAR_WU;
 }
 
+function onCrusherPress(x, z) {
+  const press = FOUNDRY_CRUSHER_PRESS;
+  const { hx, hz } = FOUNDRY_OBSTACLE_KINDS.press;
+  const dx = Math.max(0, Math.abs(x - press.x) - hz);
+  const dz = Math.max(0, Math.abs(z - press.z) - hx);
+  return dx * dx + dz * dz < PLATE_RADIUS_WU ** 2;
+}
+
 /** The capital the gatehouse bay is authored for (src/data/foundryHall.js, the bay's own note). */
 const BOSS_RADIUS_WU = 60;
 /** A plate clears the capital's hull as it comes in: no slab in the straight run from the gate. */
@@ -99,6 +113,10 @@ export const FOUNDRY_BOSS_LANE_PLATE_CLEAR_WU = BOSS_RADIUS_WU + PLATE_RADIUS_WU
 function onGateLane(hall, x, z) {
   const door = hall && hall.gateDoor;
   if (!door || !door.local) return false;
+  // A capital may carry straight out to the start before turning down toward the hearth.
+  if (Math.hypot(x, z - Math.max(0, Math.min(FOUNDRY_HALL_START.z, z))) < FOUNDRY_BOSS_LANE_PLATE_CLEAR_WU) {
+    return true;
+  }
   const ax = door.local.x;
   const az = door.local.z;
   const dx = -ax;
@@ -124,6 +142,7 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
     for (let k = 0; hall && k < 5
       && (onGatehouseApron(pos.x - at.x, pos.z - at.z)
         || onStartPocket(pos.x - at.x, pos.z - at.z)
+        || onCrusherPress(pos.x - at.x, pos.z - at.z)
         || onGateLane(hall, pos.x - at.x, pos.z - at.z)); k++) {
       bearing += TAU / 6;
       pos = alongBearing(at, { x: Math.cos(bearing), z: Math.sin(bearing) }, distance);
@@ -175,12 +194,29 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
       nocturne: FOUNDRY_FURNACE_NOCTURNE,
     });
   }
+  const startPress = hall?.presses?.find(press => press.id === 'foundry_start_press');
+  if (startPress) {
+    const anvil = { ...startPress.pos };
+    const alongZ = startPress.yaw % 2 === 0;
+    const dir = alongZ ? { x: 0, z: anvil.z >= hall.start.z ? 1 : -1 }
+      : { x: anvil.x >= hall.start.x ? 1 : -1, z: 0 };
+    toys.push({
+      id: 'foundry_start_press_ram', kind: 'crusher', ram: true, pressId: startPress.id,
+      verb: 'kill', hazardType: 'debris', usable: true, throwable: false,
+      pos: alongBearing(anvil, dir, -46), anvil, dir,
+      radius: 60, strength: 240, anvilRadius: 22, falloff: 1.08,
+      halfAngleRad: Math.PI / 9, edgeSoftRad: 0.1,
+      cycle: { ...START_PRESS_CYCLE }, firstWarningDelayS: START_PRESS_WARMUP,
+      ramSpeedWuS: START_PRESS_RAM_SPEED_WU_S,
+    });
+  }
   // The room-changing round's own machine. Non-solid like every law toy — the jaws are a
   // field verdict (stepCrusher), not a wall, and whatever the pilot throws down the lane is
   // what gets crumpled.
   if (Number.isInteger(wave) && wave > 0 && wave % FOUNDRY_CRUSHER_WAVE_PERIOD === 0) {
     toys.push({
       id: 'foundry_crusher',
+      pressId: FOUNDRY_CRUSHER_PRESS.id,
       kind: 'crusher',
       verb: 'kill',
       hazardType: 'debris',

@@ -312,23 +312,11 @@ test('Foundry round 4 seats both rivers at their partition doors and routes past
         assert.ok(Math.hypot(ship.pos.x - pilot.pos.x, ship.pos.z - pilot.pos.z) >= SWARM_MIN_ARRIVAL_WU);
         assert.ok(Math.abs(ship.pos.x - door.pos.x) <= 220 && Math.abs(ship.pos.z - door.pos.z) < 80);
         const next = {};
-        if (gate === 'diagonal_a' && ship === pack[0]) {
-          // Avoidance may steer around a wingmate and miss the centre of a turn.
-          ship.pos = { x: hall.at.x - 795, z: hall.at.z + 520 };
-          assert.equal(foundryPressApproachPoint(state, ship, next), true);
-          const secondTurn = { x: hall.at.x - 350, z: hall.at.z + 425 };
-          assert.deepEqual(next, secondTurn, 'a nearby hull with a clear next leg can take the turn');
-          ship.pos = { x: hall.at.x - 390, z: hall.at.z + 383 };
-          assert.equal(foundryPressApproachPoint(state, ship, next), true);
-          assert.deepEqual(next, secondTurn, 'a line through the gatehouse wall cannot cut the turn');
-          ship.pos = secondTurn;
-          assert.equal(foundryPressApproachPoint(state, ship, next), true);
+        // Every leg of the authored route: the pack turns below the press's throat and arrives
+        // at the ram's mouth, not through a column. The final leg is the same for both doors.
+        for (let i = 0; i <= routes[gate].via.length; i++) {
+          assert.equal(foundryPressApproachPoint(state, ship, next), true, `${gate} leg ${i + 1}`);
           ship.pos = { ...next };
-        } else {
-          for (let i = 0; i <= routes[gate].via.length; i++) {
-            assert.equal(foundryPressApproachPoint(state, ship, next), true, `${gate} leg ${i + 1}`);
-            ship.pos = { ...next };
-          }
         }
         assert.ok(Math.sign(next.x - press.pos.x) === side);
         assert.ok(Math.hypot(next.x - press.pos.x, next.z - press.pos.z) + 16 <= 120);

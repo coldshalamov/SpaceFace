@@ -1,0 +1,257 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshBasicMaterial, Ray, Scene, Vector3 } from 'three';
+import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { createRunState } from '../src/core/runState.js';
+import { planFoundryHall } from '../src/data/foundryHall.js';
+import { planArenaFurnitureFrame, planFoundryToys } from '../src/data/foundryArenaPlan.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { createFoundrySet, FOUNDRY_DECK_Y } from '../src/render/arenaSets/foundrySet.js';
+import { createFoundryStartPressMotion, sampleFoundryStartPressMotion } from '../src/render/arenaSets/foundryStartPressMotion.js';
+import { survivalArena } from '../src/systems/survivalArena.js';
+import { planWave } from '../src/systems/survivalWavePlanner.js';
+
+const hall = planFoundryHall({ at: { x: 540, z: -300 } });
+const toy = planFoundryToys({ phase: 'idle', at: hall.at, lane: { x: 1, z: 0 },
+  across: { x: 0, z: 1 }, spin: 0, wave: 1, seed: 4242, hall }).find(row => row.ram);
+
+test('the ram shares the opening delay and surge with the installed crusher and supports steady warnings', () => {
+  const scratch = {};
+  const at = (time, options) => sampleFoundryStartPressMotion(toy, time, options, scratch);
+  const dropAt = (time, expected) => assert.ok(Math.abs(at(time).dropWu - expected) < 1e-8);
+
+  assert.equal(at(11.99).phase, 'calm');
+  assert.equal(at(11.99).lamp, 'amber');
+  assert.equal(at(12).phase, 'warning');
+  assert.equal(at(12).lamp, 'red');
+  assert.equal(at(12.2).lamp, 'off');
+  assert.equal(at(12.2, { flashReduce: true }).lamp, 'red');
+  assert.equal(at(12.2, { motionReduce: true }).lamp, 'red');
+  assert.equal(at(12.2, { motionReduce: true }).dropWu, 0);
+
+  dropAt(13.5, 0);
+  dropAt(13.56, 15);
+  dropAt(13.62, 30);
+  dropAt(13.9, 30);
+  dropAt(14.2, 15);
+  dropAt(14.5, 0);
+  assert.equal(at(14.5).lamp, 'amber');
+  assert.equal(at(13.5, { motionReduce: true }).dropWu, 30, 'seeking back uses the current simulation phase');
+  assert.equal(sampleFoundryStartPressMotion(null, 14.2, null, scratch).lamp, 'off');
+});
+
+test('the slot binding lowers only the authored anvil instance and drives its two lamps', () => {
+  const geometry = new BoxGeometry();
+  const material = new MeshBasicMaterial();
+  const ramMesh = new InstancedMesh(geometry, material, 2);
+  const lampMesh = new InstancedMesh(geometry, material, 3);
+  try {
+    const raised = new Matrix4().makeRotationY(Math.PI / 2).scale(new Vector3(92, 6, 24));
+    raised.setPosition(toy.anvil.x - hall.at.x, 36, toy.anvil.z - hall.at.z);
+    ramMesh.setMatrixAt(1, raised);
+    const motion = createFoundryStartPressMotion({ ramMesh, ramIndex: 1, lampMesh, firstLampIndex: 1 });
+    const matrix = new Matrix4();
+    const color = new Color();
+    motion.update(toy, 13.7, { motionReduce: true });
+    ramMesh.getMatrixAt(1, matrix);
+    assert.deepEqual(new Vector3().setFromMatrixPosition(matrix).toArray(),
+      [toy.anvil.x - hall.at.x, 6, toy.anvil.z - hall.at.z]);
+    assert.deepEqual(new Vector3().setFromMatrixScale(matrix).toArray(), [92, 6, 24]);
+    for (const i of [1, 2]) {
+      lampMesh.getColorAt(i, color);
+      assert.equal(color.getHex(), 0xff3025);
+    }
+    motion.update(null, 14.5);
+    ramMesh.getMatrixAt(1, matrix);
+    assert.equal(matrix.elements[13], 36);
+    lampMesh.getColorAt(1, color);
+    assert.equal(color.getHex(), 0);
+  } finally {
+    ramMesh.dispose();
+    lampMesh.dispose();
+    geometry.dispose();
+    material.dispose();
+  }
+});
+
+function captureFoundryInstall(wave) {
+  const seed = 4242;
+  const ruleset = 'swarm';
+  const arenaId = FOUNDRY_ARENA_ID;
+  const state = createGameState(seed);
+  state.mode = 'flight';
+  state.simTime = 40;
+  state.run = Object.assign(createRunState({ kind: 'survival', ruleset, seed }), { arenaId, wave, phase: 'wave_intro' });
+  const helpers = {
+    spawnEntity(spec) {
+      const entity = { ...spec, id: state.nextEntityId++, alive: true, pos: { ...spec.pos } };
+      state.entities.set(entity.id, entity);
+      state.entityList.push(entity);
+      return entity;
+    },
+  };
+  state.playerId = helpers.spawnEntity({ type: 'ship', team: 0, pos: hall.start, radius: 6 }).id;
+  const bus = createBus();
+  const arena = Object.create(survivalArena);
+  let payload;
+  let hallBuilt;
+  let hallReleased;
+  bus.on('survivalArena:installed', receipt => { payload = receipt; });
+  bus.on('survivalArena:hallBuilt', receipt => { hallBuilt = receipt; });
+  bus.on('survivalArena:hallReleased', receipt => { hallReleased = receipt; });
+  arena.init({ state, bus, helpers, registry: { get: () => null } });
+  const plan = planWave({ seed, ruleset, arenaId, wave });
+  assert.notEqual(plan.ok, false);
+  bus.emit('run:wavePlanned', { wave, plan, tick: 2400 });
+  arena.destroy();
+
+  assert.ok(payload);
+  const projected = projectBridgeEvent('survivalArena:installed', payload);
+  assert.equal(projected.dropped, false, projected.hits?.path);
+  const install = structuredClone(projected.flat);
+  assert.equal(install.installedAtSim, state.simTime);
+  assert.deepEqual(install.roomSpec.at, hall.at);
+  assert.deepEqual(structuredClone(projectBridgeEvent('survivalArena:hallBuilt', hallBuilt).flat)?.at, hall.at);
+  assert.ok(structuredClone(projectBridgeEvent('survivalArena:hallReleased', hallReleased).flat)?.solids > 0);
+  return { state, payload, install };
+}
+
+test('the ordinary Foundry round-one install drives the ram and warning lamps across the event bridge', async () => {
+  const { state, payload, install } = captureFoundryInstall(1);
+  const ramToy = install.toySpecs.find(row => row.id === 'foundry_start_press_ram');
+  assert.deepEqual(ramToy, toy);
+  const litToy = payload.toySpecs.find(row => row.nocturne?.lights?.length);
+  const litBody = state.entityList.find(entity => entity.data?.roomToyId === litToy.id);
+  assert.deepEqual(litBody.data.nocturne, litToy.nocturne);
+
+  const set = createFoundrySet(new Scene());
+  try {
+    await set.ready;
+    const ram = set.root.getObjectByName('Foundry press rams');
+    const lamps = set.root.getObjectByName('Foundry press lamps');
+    const fixedLamps = set.root.getObjectByName('Foundry work-lamp lenses');
+    assert.equal(ram.count, 5, 'the open frame and adjacent crusher share the existing instanced draw');
+    assert.equal(lamps.count, 4);
+    const matrix = new Matrix4();
+    const color = new Color();
+    const seat = (mesh, index) => {
+      mesh.getMatrixAt(index, matrix);
+      return new Vector3().setFromMatrixPosition(matrix);
+    };
+    const lampSeats = [0, 1, 2, 3].map(i => seat(lamps, i));
+    for (let i = 0; i < fixedLamps.count; i++) {
+      assert.ok(lampSeats.every(lamp => !lamp.equals(seat(fixedLamps, i))), 'existing fixed lenses do not double the warning lamps');
+    }
+    lamps.getColorAt(0, color);
+    assert.equal(color.getHex(), 0, 'an uninstalled press starts dark');
+    set.center.x = hall.at.x;
+    set.center.z = hall.at.z;
+    set.installArenaToys(install.toySpecs, install.installedAtSim);
+    // A pilot-height sightline through the press throat. The press moved from hall-local
+    // (250, 260) quarter-turned to (0, 430) throat-up (CX-181 §1), so the captured line is
+    // rebuilt against the new seat: it passes through the open frame's centre hole and is
+    // filled by the raised full strike face.
+    const eye = new Vector3(hall.at.x - 10, 20, hall.at.z + 386);
+    const ship = new Vector3(hall.at.x, 0, hall.at.z + 466);
+    const sightline = new Ray(eye, ship.sub(eye).normalize());
+    const rayHitsRam = () => {
+      ram.updateWorldMatrix(true, false);
+      for (let i = 0; i < ram.count; i++) {
+        ram.getMatrixAt(i, matrix);
+        const bounds = ram.geometry.boundingBox.clone().applyMatrix4(matrix.premultiply(ram.matrixWorld));
+        if (sightline.intersectsBox(bounds)) return true;
+      }
+      return false;
+    };
+    set.frame(30, null, { simTime: 51.99, motionReduce: true, flashReduce: true });
+    assert.equal(seat(ram, 0).y - FOUNDRY_DECK_Y, 33, 'wall elapsed time cannot advance a paused ram');
+    assert.equal(rayHitsRam(), false, 'the raised frame leaves the captured pilot sightline open');
+    set.frame(0, null, { simTime: 53.2, motionReduce: true, flashReduce: true });
+    assert.equal(rayHitsRam(), false, 'the same fly-through stays readable through the main warning');
+    set.frame(0, null, { simTime: 53.4, motionReduce: true, flashReduce: true });
+    assert.equal(ram.count, 2, 'the full slab restores before the stroke, in the same draw');
+    assert.equal(rayHitsRam(), true, 'the unchanged full strike face fills the formerly obstructed ray');
+    set.frame(0, null, { simTime: 53.5, motionReduce: true, flashReduce: true });
+    assert.deepEqual(ram.localToWorld(seat(ram, 0)).toArray(), [ramToy.anvil.x, FOUNDRY_DECK_Y + 3, ramToy.anvil.z]);
+    ram.getMatrixAt(0, matrix);
+    assert.deepEqual(new Vector3().setFromMatrixScale(matrix).toArray(), [92, 6, 38], 'the strike keeps the original full footprint');
+    lamps.getColorAt(1, color);
+    assert.equal(color.getHex(), 0xff3025);
+    set.frame(0, null, { simTime: 54.5, motionReduce: true, flashReduce: true });
+    assert.equal(ram.count, 5);
+    assert.equal(rayHitsRam(), false, 'the calm reopens the captured sightline');
+    set.installArenaToys([], null);
+    assert.equal(seat(ram, 0).y - FOUNDRY_DECK_Y, 33);
+    lamps.getColorAt(1, color);
+    assert.equal(color.getHex(), 0);
+  } finally { set.dispose(); }
+});
+
+test('the permanent central press reserves its two columns and throat from all three bank plates', () => {
+  const press = hall.presses.find(row => row.id === 'foundry_crusher_press');
+  assert.deepEqual(press.local, { x: 348, z: 0 });
+  assert.equal(press.yaw, 1);
+  const columns = hall.solids.filter(row => row.pressId === press.id);
+  assert.equal(columns.length, 2);
+  const minX = Math.min(...columns.map(row => row.pos.x - row.halfX));
+  const maxX = Math.max(...columns.map(row => row.pos.x + row.halfX));
+  const minZ = Math.min(...columns.map(row => row.pos.z - row.halfZ));
+  const maxZ = Math.max(...columns.map(row => row.pos.z + row.halfZ));
+  for (const wave of [1, 10]) {
+    for (let seed = 1; seed <= 200; seed++) {
+      const { lane, across, spin } = planArenaFurnitureFrame({ seed, wave, laneGate: 'front' });
+      const plates = planFoundryToys({ phase: 'idle', at: hall.at, lane, across, spin, seed, wave, hall })
+        .filter(row => row.kind === 'plate');
+      assert.equal(plates.length, 3);
+      for (const plate of plates) {
+        const dx = Math.max(0, minX - plate.pos.x, plate.pos.x - maxX);
+        const dz = Math.max(0, minZ - plate.pos.z, plate.pos.z - maxZ);
+        assert.ok(Math.hypot(dx, dz) >= plate.radius, `round ${wave}, seed ${seed}, ${plate.id} clears the press`);
+      }
+    }
+  }
+});
+
+test('round ten binds the central press to its own crusher cycle in the shared batches', async () => {
+  const { install } = captureFoundryInstall(10);
+  const crusher = install.toySpecs.find(row => row.id === 'foundry_crusher');
+  assert.equal(crusher.pressId, 'foundry_crusher_press');
+  assert.deepEqual(crusher.pos, { x: hall.at.x + 330, z: hall.at.z });
+  assert.deepEqual(crusher.anvil, { x: hall.at.x + 366, z: hall.at.z });
+  assert.deepEqual(crusher.cycle, { warningS: 2, surgeS: 3.5, calmS: 6.5 });
+  assert.equal(crusher.strength, 720);
+  const previous = captureFoundryInstall(9).install;
+  assert.equal(previous.toySpecs.some(row => row.pressId === crusher.pressId), false);
+
+  const set = createFoundrySet(new Scene());
+  try {
+    await set.ready;
+    set.center.x = hall.at.x;
+    set.center.z = hall.at.z;
+    const rams = set.root.getObjectByName('Foundry press rams');
+    const lamps = set.root.getObjectByName('Foundry press lamps');
+    const matrix = new Matrix4();
+    const color = new Color();
+    const elapsed = relative => set.frame(0, null, { simTime: install.installedAtSim + relative, motionReduce: true });
+    const yOf = index => { rams.getMatrixAt(index, matrix); return matrix.elements[13]; };
+
+    set.installArenaToys(install.toySpecs, install.installedAtSim, install.installedAtSim - 12);
+    elapsed(1.75);
+    assert.equal(yOf(0), FOUNDRY_DECK_Y + 3, 'the start press is already down');
+    assert.equal(yOf(1), FOUNDRY_DECK_Y + 33, 'the central press is still warning');
+    elapsed(2.75);
+    assert.equal(yOf(0), FOUNDRY_DECK_Y + 33, 'the start press is already calm');
+    rams.getMatrixAt(1, matrix);
+    assert.deepEqual(rams.localToWorld(new Vector3().setFromMatrixPosition(matrix)).toArray(),
+      [crusher.anvil.x, FOUNDRY_DECK_Y + 3, crusher.anvil.z]);
+    lamps.getColorAt(3, color);
+    assert.equal(color.getHex(), 0xff3025);
+
+    set.installArenaToys(previous.toySpecs, previous.installedAtSim);
+    assert.equal(yOf(1), FOUNDRY_DECK_Y + 33);
+    lamps.getColorAt(3, color);
+    assert.equal(color.getHex(), 0, 'the central press immediately goes dark on a round without its toy');
+  } finally { set.dispose(); }
+});

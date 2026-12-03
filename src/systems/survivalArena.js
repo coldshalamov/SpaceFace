@@ -86,6 +86,7 @@ import {
   ARENA_TOY_MAX,
   SHUTTER_MASS,
   SHUTTER_SERVO,
+  crusherPhase,
   currentCarry,
   listArenaToys,
   shutterCutsLine,
@@ -1729,6 +1730,7 @@ export const survivalArena = {
       fieldSpecs: this._installedFields.map((spec) => ({ ...spec })),
       toySpecs: this._toys.map((toy) => ({ ...toy })),
       installedAtSim: this._installedAt,
+      ...(hall ? { foundryMachineStartedAt: this._hall.machineStartedAt ?? null } : {}),
       // PQ-133.09: the cryo/storm rooms carry authored shape BEYOND fields+toys — the thermal
       // quadrant map, prop positions, the insulated island's radius, the storm pylon ring and
       // the relay seed poses. Passing the finished install's own keys keeps the render layer
@@ -2163,25 +2165,44 @@ export const survivalArena = {
     const fields = this._installedFields || [];
     const bodies = liveArenaBodies(state);
     const projectiles = liveProjectiles(state);
+    const foundry = this._hall;
+    if (foundry && state.run?.phase === 'active' && foundry.machineStartedAt == null) {
+      // The start press is a machine, not a wave law: its clock starts when the round is live so
+      // the first warning lands 12 s after first control (CX-181 §2 A).
+      foundry.machineStartedAt = simTimeOf(state);
+      this._emit('foundry:machineClock', { startedAt: foundry.machineStartedAt });
+    }
 
     for (let i = 0; i < toys.length; i++) {
       const toy = toys[i];
       if (!toy) continue;
       const reentryFurnace = toy.kind === 'furnace' && toy.effect === 'reentry_burn';
-      if (roomStill && (toy.kind === 'crusher' || toy.kind === 'current' || reentryFurnace)) continue;
+      if (roomStill && ((toy.kind === 'crusher' && !toy.ram) || toy.kind === 'current' || reentryFurnace)) continue;
       if (toy.kind === 'crusher') {
+        const ram = toy.ram === true;
         const radial = toy.fieldKind === 'well';
-        for (let b = 0; b < bodies.length; b++) {
-          const entity = bodies[b];
+        const nativePull = radial || ram;
+        const index = state.entityIndex;
+        const foundryPress = toy.id === 'foundry_start_press_ram' && foundry;
+        if (foundryPress && foundry.machineStartedAt == null) continue;
+        const crusherElapsed = foundryPress ? simTimeOf(state) - foundry.machineStartedAt : elapsed;
+        if (ram && crusherPhase(toy, crusherElapsed).phase !== 'surge') continue;
+        const candidates = ram ? ((index?.__spacefaceEntityIndexV1 && index.ready && index.physicsDynamics)
+          || state.entities.values()) : bodies;
+        const ramReachSq = ram ? (toy.radius + toy.anvilRadius) ** 2 : 0;
+        for (const entity of candidates) {
+          if (ram && (!entity?.pos || entity.alive === false || entity.type === 'projectile'
+              || entity.type === 'fx' || entity.type === 'pickup'
+              || (entity.pos.x - toy.pos.x) ** 2 + (entity.pos.z - toy.pos.z) ** 2 > ramReachSq)) continue;
           const body = toyBodyOf(entity);
-          if (radial) {
+          if (nativePull) {
             const spec = resolvePhysicsBodySpec(entity);
             if (!spec?.dynamic || entity.flags?.docked || (entity.id === state.playerId && state.ui?.docked)) continue;
             body.mass = spec.mass;
             if (Number.isFinite(entity.vel?.x) && Number.isFinite(entity.vel.z)) body.vel = entity.vel;
           }
-          const next = stepCrusher(toy, body, elapsed, step);
-          if (radial) {
+          const next = stepCrusher(toy, body, crusherElapsed, step);
+          if (nativePull) {
             const dvx = next.vel.x - body.vel.x;
             const dvz = next.vel.z - body.vel.z;
             if (dvx !== 0 || dvz !== 0) {
@@ -2196,7 +2217,8 @@ export const survivalArena = {
           }
           // The verdict the room used to throw away: surge-phase jaws meeting a body at
           // crumple speed. The bite is the terrain-crumple law's own reading, credited to
-          // whoever set the body moving — the hazard is a weapon the physics aims.
+          // whoever set the body moving — the hazard is a weapon the physics aims. The ram
+          // is the same law with a body: surge + a centre inside `anvilRadius` (CX-181 §2 A).
           if (next.crushed) this._crushBody(entity, toy, next, state);
         }
       } else if (reentryFurnace && this.ctx) {
@@ -2275,7 +2297,9 @@ export const survivalArena = {
     const tick = state.tick | 0;
     const data = entity.data || (entity.data = {});
     const last = Number(data.crusherCrushAt);
-    if (Number.isFinite(last) && tick - last < CRUSH_RECEIPT_COOLDOWN_TICKS) return;
+    const cooldown = toy?.ram ? Math.max(CRUSH_RECEIPT_COOLDOWN_TICKS,
+      Math.ceil(finiteOf(toy.cycle?.surgeS, 0) / ARENA_TOY_DT)) : CRUSH_RECEIPT_COOLDOWN_TICKS;
+    if (Number.isFinite(last) && tick - last < cooldown) return;
     const bodySpec = resolvePhysicsBodySpec(entity);
     const mass = bodySpec && Number.isFinite(bodySpec.mass) ? bodySpec.mass
       : (Number.isFinite(entity.mass) ? entity.mass : 1);

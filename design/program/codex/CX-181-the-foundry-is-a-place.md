@@ -47,7 +47,7 @@ ids; do not rebuild them:**
 | Id | What | Hall-local | Where it should read on the first screen |
 |---|---|---|---|
 | `FOUNDRY_GATEHOUSE` (existed) | Round 1's pack comes out of its blast door | centre `(-360, 260)`, door face `x = -280` | right edge |
-| `foundry_start_press` | The start press ("the Left Hand"); its throat is 92 WU wide and runs up and down the screen | `(0, 520)`, yaw 0 | above the pilot |
+| `foundry_start_press` | The start press ("the Left Hand"); its throat is 92 WU wide and runs up and down the screen | `(0, 430)`, yaw 0 | above the pilot |
 | `foundry_start_ingots_1…3` | Pallets of ingots | `(250, 200)`, `(300, 290)`, `(240, 360)` | left |
 | four opening rocks | Loose throwables | `(194, 184)`, `(279, 151)`, `(354, 267)`, `(248, 416)` | left |
 | the hearth (existed) | The grate, half-size 70 | `(0, 0)` | below the pilot |
@@ -67,6 +67,12 @@ number in this table. By the director's ruler (§ "What is right, and what is wr
 start is at or past the top edge and will probably need to come down to about z = 420-440. The test decides.
 An earlier draft of this section moved the press to `(250, 260)`, quarter-turned. **That draft is withdrawn**; the
 press stays above the start, where it is built.
+
+**Decided (2026-12-03): z = 430.** At first control (1280 × 720, the opening camera) the throat centre projects to
+about `(589, 140)`, inside the clear rectangle; `z = 450` projects to about `y = 128` and fails the top bound. The
+press is `FOUNDRY_START_PRESS_ID` at hall-local `(0, 430)`, yaw 0. The independent proof is
+`test/foundry-opening-camera.test.mjs` (the real hall through the game's own chase camera); the browser receipt
+is `FOUNDRY_FIRST_SCREEN` in `npm run check:play-route`.
 
 Then open the frame at first control and check this sentence is true: *"I can see where they come from, something
 to throw, and a machine that kills."*
@@ -115,12 +121,14 @@ and `foundryArenaPlan.js` already pushes `foundry_start_press_ram` with `START_P
 names. For a `ram` toy the verdict is: surge phase and the body's centre inside `anvilRadius`. The damage is
 `terrainCrumpleDamage(ramSpeedWuS, mass)` through the same kernel call, with the last shover as the attacker.
 Set `START_PRESS_RAM_SPEED_WU_S` by test to the lowest value at which **a Wasp dies in one stamp and the pilot at
-full hull keeps at least 55%**. Write the number here. The shipped Swarm rule stands: the jaws catch the pilot too.
+full hull keeps at least 55%**. Write the number here. **Decided (2026-12-03): 45 WU/s** — a level-one Wasp
+survives 44 and dies at 45, where a full-hull Hitch keeps 55%+ (`test/foundry-machine-kills.test.mjs`). The shipped
+Swarm rule stands: the jaws catch the pilot too.
 
 **The ram's neighbours (sim tests; each must pass before this lands):**
-- The ram's pull reaches down the screen to about z = 414. The furnace's push field (radius 430 from the hearth)
-  runs up the same line through the start in rounds 2 and 5. A pilot at rest at the start, hands off, for 30 s of
-  round 2 and of round 5, is never carried inside the ram's `anvilRadius`.
+- The ram's pull reaches down the screen to about z = 324 with the press at z = 430. The furnace's push field
+  (radius 430 from the hearth) runs up the same line through the start in rounds 2 and 5. A pilot at rest at the
+  start, hands off, for 30 s of round 2 and of round 5, is never carried inside the ram's `anvilRadius`.
 - The optic fuse's default origin is hall-local `(0, 402)` (`src/data/swarmOpticArenas.js`). No fuse cell lies
   inside the ram's pull cone. If one does, shorten the cone (`radius`) until it does not; do not move the fuse.
 - The opening rocks are not swept into the throat by themselves: 60 s of round 1 with no input ends with every

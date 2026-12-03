@@ -7,7 +7,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
+import { createRunState } from '../src/core/runState.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
+import { crusherPhase, stepCrusher } from '../src/data/arenaModuleLibrary.js';
+import { planFoundryHall } from '../src/data/foundryHall.js';
+import { planFoundryToys } from '../src/data/foundryArenaPlan.js';
 import { terrainCrumpleDamage, TERRAIN_CRUMPLE_LAW, recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 
 const TOY = { id: 'crusher_a1', kind: 'crusher', pos: { x: 0, z: 0 }, anvil: { x: 0, z: -40 },
@@ -96,4 +103,66 @@ test('the room never crumples the pilot', () => {
   room._crushBody(player, TOY, crushAt(60), state);
   assert.equal(receipts.length, 0, 'no crush receipt for the player');
   assert.equal(player.hull, 200, 'the jaws shove the pilot, they never bite them');
+});
+
+test('the Foundry ram uses its translated throat and waits twelve sim seconds to warn in round one', () => {
+  const hall = planFoundryHall({ at: { x: 850, z: -340 } });
+  const toys = wave => planFoundryToys({ phase: 'idle', at: hall.at,
+    lane: { x: 1, z: 0 }, across: { x: 0, z: 1 }, spin: 0, wave, seed: 4242, hall });
+  const press = hall.presses.find(row => row.id === 'foundry_start_press');
+  const toy = toys(1).find(row => row.id === 'foundry_start_press_ram');
+  assert.equal(toy.pressId, press.id);
+  assert.deepEqual(toy.anvil, press.pos);
+  assert.deepEqual(toy.pos, { x: press.pos.x, z: press.pos.z - 46 });
+  assert.equal(toy.radius, 60);
+  assert.equal(toy.strength, 240);
+  assert.equal(toys(1).some(row => row.id === 'foundry_crusher'), false);
+  assert.equal(toys(10).filter(row => row.kind === 'crusher').length, 2);
+  assert.equal(crusherPhase(toys(2).find(row => row.ram), 19).phase, 'warning');
+  assert.deepEqual([11.99, 12, 13.49, 13.5, 14.49, 14.5, 19]
+    .map(time => crusherPhase(toy, time).phase),
+  ['calm', 'warning', 'warning', 'surge', 'surge', 'calm', 'warning']);
+  const body = { pos: press.pos, vel: { x: 0, z: 0 }, mass: 16, radius: 12 };
+  assert.equal(stepCrusher(toy, body, 13.49).crushed, false);
+  assert.equal(stepCrusher(toy, body, 13.5).crushed, true, 'the ram stamps the anvil even when the body is still');
+  const outside = { ...body, pos: { x: press.pos.x + 22.01, z: press.pos.z } };
+  assert.equal(stepCrusher(toy, outside, 13.5).crushed, false, 'the actual body center must be inside the anvil');
+});
+
+test('the start press kills a level-one Wasp at the first whole ram speed and bites the pilot once per stamp', () => {
+  const hall = planFoundryHall();
+  const toy = planFoundryToys({ phase: 'idle', at: hall.at,
+    lane: { x: 1, z: 0 }, across: { x: 0, z: 1 }, spin: 0, wave: 1, seed: 4242, hall })
+    .find(row => row.ram);
+  function strike(ramSpeedWuS) {
+    const { state, bus, room } = boot();
+    state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 });
+    Object.assign(state.run, { arenaId: 'helios_core', wave: 1, phase: 'active' });
+    const pilot = { ...makeShipEntitySpec('ship_kestrel', { team: 0, pos: toy.anvil }), id: 'pilot', alive: true };
+    const wasp = { ...makeEnemySpawnSpec('wasp_swarmer', 1, toy.anvil), id: 52, alive: true };
+    state.entities.set(pilot.id, pilot);
+    state.entities.set(wasp.id, wasp);
+    noteSwarmPilotAction(state);
+    room._toys = [{ ...toy, ramSpeedWuS }];
+    room._installedAt = state.simTime;
+    room._hall = { hall, machineStartedAt: state.simTime };
+    room._deferredFields = [];
+    state.tick += 818;
+    state.simTime += 818 / 60;
+    recordImpulseProvenance(wasp, { actorId: pilot.id, tag: 'massline_throw', appliedTick: state.tick, magnitude: 900 });
+    const bites = [], kills = [];
+    bus.on('combat:crushed', receipt => bites.push(receipt));
+    bus.on('entity:killed', receipt => kills.push(receipt));
+    room._tickToys(1 / 60, state);
+    state.tick += 40;
+    state.simTime += 40 / 60;
+    room._tickToys(1 / 60, state);
+    return { pilot, wasp, bites, kills };
+  }
+  assert.equal(strike(toy.ramSpeedWuS - 1).wasp.alive, true);
+  const result = strike(toy.ramSpeedWuS);
+  assert.equal(result.wasp.alive, false);
+  assert.equal(result.kills.find(row => row.id === result.wasp.id)?.killerId, result.pilot.id);
+  assert.ok(result.pilot.hull >= result.pilot.hullMax * 0.55);
+  assert.equal(result.bites.filter(row => row.entityId === result.pilot.id).length, 1);
 });

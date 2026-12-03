@@ -16,6 +16,7 @@
 // is the near, camera-side wall; the south wall, with the freight line, is the far wall. The interior is the rectangle |x| <= HALF_X, |z| <= HALF_Z.
 
 import { foundryPlateShape } from './foundryPlate.js';
+import { FOUNDRY_PRESS_TIMING } from './foundryMachineCycle.js';
 import { SWARM_FLOOR_PLANS } from './swarmFloor.js';
 
 /** Top of the factory floor (world y). The play plane is y = 0; ships hover this far above it. */
@@ -320,7 +321,7 @@ function onGatehouse(x, z, pad = 0) {
 
 /** Fixed obstacle kinds: half extents (WU) and visible top (world y). One table for sim and render. */
 export const FOUNDRY_OBSTACLE_KINDS = Object.freeze({
-  // A squat stamping press: the big bankable block of the floor.
+  // The full machine footprint. Only its two ends are solid.
   press: Object.freeze({ hx: 62, hz: 38, top: 12 }),
   // A structural column carrying the roof trusses; it rises past the camera's reach.
   pillar: Object.freeze({ hx: 22, hz: 22, top: 140 }),
@@ -342,6 +343,23 @@ export const FOUNDRY_OBSTACLE_KINDS = Object.freeze({
 
 /** Racks stood along a rack row's long axis (one authored rack every this many WU). */
 export const FOUNDRY_RACK_PITCH = 91;
+
+const PRESS_THROAT_HALF_WU = 46;
+export const FOUNDRY_START_PRESS_ID = 'foundry_start_press';
+export const FOUNDRY_CRUSHER_PRESS = Object.freeze({ id: 'foundry_crusher_press', x: 348, z: 0, yaw: 1 });
+const START_COURT_OBSTACLES = [
+  // Above the start, throat up-screen: the first screen's killing machine (CX-181 §1). The
+  // withdrawn draft parked it beside the pilot at a quarter turn; this is where it is built.
+  [FOUNDRY_START_PRESS_ID, 'press', 0, 430, 0],
+  ['foundry_start_ingots_1', 'ingots', 250, 200],
+  ['foundry_start_ingots_2', 'ingots', 300, 290],
+  ['foundry_start_ingots_3', 'ingots', 240, 360],
+  ['foundry_start_ingots_4', 'ingots', 130, 370],
+  ['foundry_start_ingots_5', 'ingots', -110, 150],
+];
+const START_COURT_ROCKS = [
+  [194, 184, 9], [279, 151, 8], [354, 267, 9], [248, 416, 8],
+];
 
 // Bay stamps: [kind, dx, dz, yawQuarterTurns] about the bay centre. Each fits a 650 x 460 cell.
 const BAY_STAMPS = Object.freeze({
@@ -463,9 +481,66 @@ function rotateQuarter(dx, dz, q) {
   }
 }
 
+function planObstacleSolid(at, { id, kind, bay, x, z, yaw, hx, hz, pressId }) {
+  const radius = Math.hypot(hx, hz);
+  return {
+    id,
+    kind: 'block',
+    obstacle: kind,
+    bay,
+    material: 'station',
+    hazardType: 'debris',
+    solid: true,
+    hall: true,
+    hallPiece: 'obstacle',
+    pos: { x: at.x + x, z: at.z + z },
+    local: { x, z },
+    yaw,
+    halfX: hx,
+    halfZ: hz,
+    top: FOUNDRY_OBSTACLE_KINDS[kind].top,
+    radius,
+    ...(pressId ? { pressId } : {}),
+    collisionProxyManifest: {
+      schemaVersion: 1,
+      id: `foundry:obstacle:${kind}:${yaw % 2}`,
+      referenceRadius: 'radius',
+      flags: { collides: true, renderable: false, targetable: false, radarVisible: false },
+      primitives: [{ kind: 'obb', id: 'body', x: 0, z: 0, angleDeg: 0, hx: hx / radius, hz: hz / radius }],
+    },
+  };
+}
+
 function planObstacles(at, doors) {
   const spots = keepClearSpots(doors);
-  const out = [];
+  const solids = [];
+  const presses = [];
+  const place = (id, kind, bay, x, z, yaw) => {
+    const { ex: hx, ez: hz } = obstacleExtents(kind, yaw);
+    if (kind !== 'press') {
+      solids.push(planObstacleSolid(at, { id, kind, bay, x, z, yaw, hx, hz }));
+      return;
+    }
+    const k = FOUNDRY_OBSTACLE_KINDS.press;
+    const columnHalf = (k.hx - PRESS_THROAT_HALF_WU) / 2;
+    const alongX = yaw % 2 === 0;
+    presses.push({
+      id, yaw,
+      local: { x, z }, pos: { x: at.x + x, z: at.z + z },
+      halfX: alongX ? PRESS_THROAT_HALF_WU : k.hz,
+      halfZ: alongX ? k.hz : PRESS_THROAT_HALF_WU,
+    });
+    for (const side of [-1, 1]) {
+      const offset = side * (PRESS_THROAT_HALF_WU + columnHalf);
+      solids.push(planObstacleSolid(at, {
+        id: side < 0 ? id : `${id}_other_column`, kind, bay, yaw, pressId: id,
+        x: alongX ? x + offset : x,
+        z: alongX ? z : z + offset,
+        hx: alongX ? columnHalf : k.hz,
+        hz: alongX ? k.hz : columnHalf,
+      }));
+    }
+  };
   let n = 0;
   for (const { stamp: stampId, x: bx, z: bz, yaw: bayYaw } of FOUNDRY_BAYS) {
     for (const [kind, dx, dz, yaw0] of BAY_STAMPS[stampId]) {
@@ -474,35 +549,15 @@ function planObstacles(at, doors) {
       const z = bz + off.z;
       const yaw = (yaw0 + bayYaw) & 3;
       if (!obstacleFootprintClear(kind, x, z, yaw, spots)) continue;
-      const k = FOUNDRY_OBSTACLE_KINDS[kind];
-      const { ex: hx, ez: hz } = obstacleExtents(kind, yaw);
-      const radius = Math.hypot(hx, hz);
-      out.push({
-        id: `foundry_obstacle_${++n}`,
-        kind: 'block',
-        obstacle: kind,
-        bay: stampId,
-        material: 'station',
-        hazardType: 'debris',
-        solid: true,
-        hall: true,
-        hallPiece: 'obstacle',
-        pos: { x: at.x + x, z: at.z + z },
-        local: { x, z },
-        yaw,
-        halfX: hx,
-        halfZ: hz,
-        top: k.top,
-        radius,
-        collisionProxyManifest: {
-          schemaVersion: 1, id: `foundry:obstacle:${kind}:${yaw % 2}`, referenceRadius: 'radius',
-          flags: { collides: true, renderable: false, targetable: false, radarVisible: false },
-          primitives: [{ kind: 'obb', id: 'body', x: 0, z: 0, angleDeg: 0, hx: hx / radius, hz: hz / radius }],
-        },
-      });
+      place(`foundry_obstacle_${++n}`, kind, stampId, x, z, yaw);
     }
   }
-  return out;
+  // The clear court excludes generic bay stamps. These authored fixtures
+  // frame its flight corridors and leave both the pilot and the gate apron free.
+  for (const [id, kind, x, z, yaw = 0] of START_COURT_OBSTACLES) place(id, kind, 'start', x, z, yaw);
+  const crusher = FOUNDRY_CRUSHER_PRESS;
+  place(crusher.id, 'press', 'crusher', crusher.x, crusher.z, crusher.yaw);
+  return { solids, presses };
 }
 
 /**
@@ -520,6 +575,20 @@ export function planFoundryHall({ at } = {}) {
   const gatehouse = planGatehouse(anchor);
   const doors = [...planDoors(anchor), gatehouse.door];
   const obstacles = planObstacles(anchor, doors);
+  const hands = obstacles.presses.find(press => press.id === FOUNDRY_START_PRESS_ID);
+  const machines = [
+    { id: hands.id, kind: 'press', ...hands.local, halfX: hands.halfX, halfZ: hands.halfZ, ...FOUNDRY_PRESS_TIMING },
+    { id: 'foundry_hearth', kind: 'hearth', x: 0, z: 0, halfX: 70, halfZ: 70,
+      warmup: 19.5, tell: 0.5, active: 1.5, period: 9 },
+  ];
+  for (const solid of obstacles.solids) {
+    if (solid.obstacle !== 'smelter') continue;
+    machines.push({
+      id: solid.id, kind: 'smelter', x: solid.local.x, z: solid.local.z + solid.halfZ + 15,
+      halfX: 22, halfZ: 15, warmup: 0.5 + (machines.length - 2) % 6,
+      tell: 0.5, active: 1.5, period: 9,
+    });
+  }
   return {
     at: anchor,
     halfX: HX,
@@ -527,7 +596,12 @@ export function planFoundryHall({ at } = {}) {
     floorTopY: FOUNDRY_FLOOR_TOP_Y,
     start: { x: anchor.x + FOUNDRY_HALL_START.x, z: anchor.z + FOUNDRY_HALL_START.z },
     freightLane: { at: { x: anchor.x, z: anchor.z + FOUNDRY_FREIGHT_LANE_Z }, halfLength: FOUNDRY_FREIGHT_HALF_LENGTH },
-    solids: [...walls, ...tunnels, ...gatehouse.solids, ...obstacles],
+    solids: [...walls, ...tunnels, ...gatehouse.solids, ...obstacles.solids],
+    presses: obstacles.presses,
+    machines,
+    openingRocks: START_COURT_ROCKS.map(([x, z, radiusWu]) => ({
+      x: anchor.x + x, z: anchor.z + z, radiusWu,
+    })),
     doors,
     gateDoor: gatehouse.door,
   };

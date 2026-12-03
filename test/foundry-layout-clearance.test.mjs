@@ -15,13 +15,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
-  FOUNDRY_GATEHOUSE, FOUNDRY_HALL_START, FOUNDRY_OBSTACLE_KINDS, planFoundryHall,
+  FOUNDRY_GATEHOUSE, FOUNDRY_HALL_START, FOUNDRY_OBSTACLE_KINDS,
+  foundryHallFieldSpot, planFoundryHall,
 } from '../src/data/foundryHall.js';
+import { asteroidColliderRadius } from '../src/data/asteroidColliders.js';
 import { FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { FOUNDRY_BOSS_LANE_PLATE_CLEAR_WU, FOUNDRY_SPAWN_PLATE_CLEAR_WU, planFoundryFurniture } from '../src/data/foundryArenaPlan.js';
 import { foundryPlateShape } from '../src/data/foundryPlate.js';
 import { createFoundrySet, demoteStaticMaterialForIntegrated } from '../src/render/arenaSets/foundrySet.js';
 import { SHIPS } from '../src/data/ships.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { swarmArenaDebrisLayout, swarmArenaTierForRun } from '../src/data/swarmArenaLadder.js';
+import { planSwarmOpeningTerrain, swarmOpeningTerrainStage } from '../src/data/swarmOpeningTerrain.js';
+import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { survivalArena } from '../src/systems/survivalArena.js';
+import { SWARM_OPTIC_TAG, swarmArena } from '../src/systems/swarmArena.js';
+import { swarmPlacementIsClear } from '../src/systems/swarmSafety.js';
 
 /** The widest hull a Swarm pilot can bring — the clearance has to hold for that one too. */
 const PILOT_RADIUS = Math.max(...SHIPS.map((ship) => Number(ship.collisionRadius) || 0));
@@ -63,21 +72,105 @@ test('round-one spawn: no machine footprint within the pilot hull plus 40 WU', (
   assert.ok(bay >= PILOT_RADIUS + SPAWN_MARGIN_WU, `spawn is ${bay.toFixed(1)} WU from the gatehouse`);
 });
 
-test('boss lane: the straight run from the gatehouse door to the arena centre clears the boss', () => {
+test('the first screen puts loose ammunition beside five pallets around the gate and press', () => {
+  const hall = planFoundryHall({ at: { x: 720, z: -980 } });
+  const pallets = hall.solids.filter(piece => piece.bay === 'start' && piece.obstacle === 'ingots');
+  assert.deepEqual(pallets.map(piece => piece.local), [
+    { x: 250, z: 200 }, { x: 300, z: 290 }, { x: 240, z: 360 }, { x: 130, z: 370 }, { x: -110, z: 150 },
+  ]);
+  assert.equal(hall.openingRocks.length, 4);
+  for (const spot of hall.openingRocks) {
+    const radius = asteroidColliderRadius('ast_common_rock', spot.radiusWu);
+    assert.ok(spot.x > hall.start.x && Math.hypot(spot.x - hall.start.x, spot.z - hall.start.z) <= 360);
+    assert.ok(pallets.some(pallet => Math.hypot(pallet.pos.x - spot.x, pallet.pos.z - spot.z) <= 60));
+    assert.ok(foundryHallFieldSpot(hall, spot.x, spot.z, radius));
+    assert.ok(hall.solids.every(solid => Math.hypot(solid.pos.x - spot.x, solid.pos.z - spot.z)
+      >= solid.radius + radius + 8), 'the physical rock and clearance fit beside the machinery');
+  }
+});
+
+test('each press draws two 16 by 76 WU solids around a 92 WU unobstructed throat', () => {
+  const hall = FOUNDRY_LEVEL_PLAN;
+  const { blocks, paint } = buildFoundryLevelRows(hall);
+  const startPress = hall.presses.find(press => press.id === 'foundry_start_press');
+  assert.deepEqual(startPress.local, { x: 0, z: 430 });
+  assert.equal(startPress.yaw, 0);
+  assert.ok(hall.presses.some(press => press.yaw % 2), 'quarter-turn presses exercise both axes');
+
+  for (const press of hall.presses) {
+    const columns = hall.solids.filter(piece => piece.pressId === press.id);
+    assert.equal(columns.length, 2);
+    for (const column of columns) {
+      const { x, z } = column.local;
+      const { halfX: hx, halfZ: hz, radius } = column;
+      assert.equal(Math.min(hx, hz) * 2, 16);
+      assert.equal(Math.max(hx, hz) * 2, 76);
+      assert.equal(footprintDistance(column, press.local.x, press.local.z), 46);
+      const [obb] = column.collisionProxyManifest.primitives;
+      assert.ok(Math.abs(obb.hx * radius - hx) < 1e-9 && Math.abs(obb.hz * radius - hz) < 1e-9);
+      assert.ok(blocks.some(row => row[0] === x && row[2] === z && row[3] === hx * 2
+        && row[5] === hz * 2 && row[6] === LEVEL_COLORS.pressBase));
+    }
+    assert.ok(paint.some(row => row[0] === press.local.x && row[2] === press.local.z
+      && row[3] === press.halfX * 2 && row[5] === press.halfZ * 2 && row[6] === LEVEL_COLORS.grate));
+  }
+});
+
+test('the live admission paths can seat the Foundry fuse, banks and opening rocks around the press shot', () => {
+  const run = { kind: 'survival', phase: 'active', ruleset: 'swarm', arenaId: FOUNDRY_ARENA_ID, seed: 4242 };
+  const hornet = SHIPS.find(ship => ship.id === 'ship_hornet');
+  const pilot = { id: 1, type: 'ship', pos: { ...FOUNDRY_HALL_START }, radius: hornet.collisionRadius };
+  const state = { run, playerId: pilot.id, entities: new Map([[pilot.id, pilot]]), entityList: [pilot] };
+  const helpers = {
+    spawnEntity(spec) {
+      const entity = { ...spec, id: state.entities.size + 1 };
+      state.entities.set(entity.id, entity);
+      state.entityList.push(entity);
+      return entity;
+    },
+  };
+  const hall = ensureFoundryHall(state);
+  Object.assign(Object.create(survivalArena), { state, ctx: { helpers } })._materializeHall(hall);
+  const debris = Object.assign(Object.create(swarmArena), { state, helpers, _ids: [] });
+  debris._syncOpticLattice(run);
+  const cells = state.entityList.filter(entity => entity.data?.[SWARM_OPTIC_TAG]);
+  assert.equal(cells.length, 12);
+  assert.ok(cells.every(cell => cell.pos.x + cell.radius < -12), 'the thrown body has a straight lane past the fuse');
+
+  const stage = swarmOpeningTerrainStage({ arenaId: run.arenaId, wave: 1, lineTier: 0 });
+  const layout = swarmArenaDebrisLayout(swarmArenaTierForRun({ wave: 1, ratingT: 0 }));
+  const banks = planSwarmOpeningTerrain({ stage, anchor: hall.start, layout, want: stage.count });
+  assert.equal(banks.length, 8);
+  for (const bank of banks) {
+    const bankRadius = asteroidColliderRadius('ast_metallic', bank.radius);
+    assert.ok(swarmPlacementIsClear(state, bank, bankRadius, { clearance: 24, skipHallPieces: true }),
+      `the cross and fuse leave bank seat ${bank.openingTerrainSlot} open`);
+    helpers.spawnEntity({ type: 'asteroid', pos: { x: bank.x, z: bank.z }, radius: bankRadius });
+  }
+
+  debris._installOpeningPocket(run);
+  const rocks = state.entityList.filter(entity => entity.data?.openingPocket);
+  assert.equal(rocks.length, 4);
+  assert.ok(rocks.every(rock => rock.data.throwable && rock.data.terrainAnchor));
+  assert.deepEqual(rocks.map(rock => rock.pos), hall.openingRocks.map(({ x, z }) => ({ x, z })));
+});
+
+test('boss lane: the route from the gate through the start pocket clears the boss', () => {
   const hall = planFoundryHall({ at: { x: 0, z: 0 } });
   const door = hall.gateDoor;
   assert.ok(door, 'the level has its gatehouse door');
   // From the door plane outward (the bay behind it is a 144-WU tunnel the hull is lifted into),
   // to the hearth at the hall's centre.
   const from = { x: door.local.x + door.normal.x, z: door.local.z + door.normal.z };
-  const to = { x: 0, z: 0 };
-  const length = Math.hypot(to.x - from.x, to.z - from.z);
   let worst = null;
-  for (let t = 0; t <= length; t += 4) {
-    const x = from.x + (to.x - from.x) * (t / length);
-    const z = from.z + (to.z - from.z) * (t / length);
-    const near = nearestMachine(x, z);
-    if (near && (!worst || near.distance < worst.distance)) worst = { ...near, at: t };
+  for (const [start, end] of [[from, FOUNDRY_HALL_START], [FOUNDRY_HALL_START, { x: 0, z: 0 }]]) {
+    const length = Math.hypot(end.x - start.x, end.z - start.z);
+    for (let t = 0; t <= length; t += 4) {
+      const x = start.x + (end.x - start.x) * (t / length);
+      const z = start.z + (end.z - start.z) * (t / length);
+      const near = nearestMachine(x, z);
+      if (near && (!worst || near.distance < worst.distance)) worst = { ...near, at: t };
+    }
   }
   assert.ok(worst, 'the lane has machinery beside it');
   assert.ok(worst.distance >= BOSS_RADIUS,
