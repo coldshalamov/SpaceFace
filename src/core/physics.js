@@ -1696,12 +1696,14 @@ export const physics = {
     // false, and the per-projectile filters below test exactly that.
     let unionMinX = Infinity, unionMinZ = Infinity, unionMaxX = -Infinity, unionMaxZ = -Infinity;
     let sweepCandidate = false;
+    let sweepSegmentCount = 0;
     for (const proj of projectiles) {
       if (!proj.alive || proj.type !== 'projectile' || !proj.collides) continue;
       const start = previousPosInto(this._prevPosScratch, proj, dt);
       const limit = this._projectileSweepLimitScratch;
       if (!projectileSweepLimitInto(limit, proj, start, proj.pos)) continue;
       sweepCandidate = true;
+      sweepSegmentCount++;
       const reach = Math.hypot(proj.pos.x - start.x, proj.pos.z - start.z) * 0.5 + (proj.radius || 0) + 120;
       if (!(reach > 0)) continue;
       const cx = (start.x + proj.pos.x) * 0.5;
@@ -1716,13 +1718,22 @@ export const physics = {
     const unionActors = this._sweepUnionActors || (this._sweepUnionActors = []);
     unionRocks.length = 0;
     unionActors.length = 0;
-    if (unionMinX <= unionMaxX) {
+    // One live segment gains nothing from the union pre-pass: its bbox centre is the same
+    // segment centre, while the bbox diagonal inflates the shared query radius by sqrt(2)
+    // and the rows are binned for only one consumer. Let that shot use its exact per-segment
+    // query below; two or more shots still share the union row scan.
+    if (sweepSegmentCount > 1 && unionMinX <= unionMaxX) {
       unionCenter.x = (unionMinX + unionMaxX) * 0.5;
       unionCenter.z = (unionMinZ + unionMaxZ) * 0.5;
       const unionReach = Math.hypot(unionMaxX - unionMinX, unionMaxZ - unionMinZ) * 0.5;
       queryAsteroidField(state, unionCenter, unionReach, unionRocks);
       queryFarActors(state, unionCenter, unionReach, unionActors);
       this._binSweepUnionRows(unionRocks, unionActors);
+    } else if (sweepSegmentCount <= 1) {
+      unionMinX = Infinity;
+      unionMinZ = Infinity;
+      unionMaxX = -Infinity;
+      unionMaxZ = -Infinity;
     }
     // Promotion budget for this sweep call: mints beyond the cap stay dormant and retry
     // next covering sweep. Reset here, not per projectile.
