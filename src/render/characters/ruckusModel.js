@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { RUCKUS_MESH_KEYS, RUCKUS_MESH_ASSETS } from './ruckusMeshData.js';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 import { RUCKUS as C } from '../../data/ruckus.js';
+import { getWorldFrame } from '../worldFrame.js';
 const templates = new Map();
 // Keep parsed documents deferred from module evaluation and populate them only inside the warm.
 const parsedDocs = new Map();
@@ -199,8 +200,14 @@ export function buildRuckusVisual(entity) {
   } else {
     sparks = [0, 1, 2].map(i => { const h = hoop(1, .012 + i * .004, energy(i === 1 ? 0x86f9e3 : 0xffbc67, .5)); root.add(h); return h; });
   }
-  root.userData.updateAuthoredMotion = (e, _renderTime, a11y = {}) => {
-    const p = e.data?.ruckusPose || {}, t = Number.isFinite(p.simTime) ? p.simTime : 0;
+  root.userData.updateAuthoredMotion = (e, _renderTime, a11y = {}, state) => {
+    const p = e.data?.ruckusPose || {};
+    let t = Number.isFinite(p.simTime) ? p.simTime : 0;
+    if (p.workerClock) {
+      const frame = getWorldFrame();
+      if (frame.frame > 0) t = frame.t;
+      else if (Number.isFinite(state?.simTime)) t = state.simTime;
+    }
     const reduced = !!a11y.reducedMotion, flash = !!a11y.reducedFlash;
     const dead = part === 'memorial', sleep = p.phase === 'sleep' || dead, excited = ['chase','carry','present'].includes(p.phase);
     const pace = sat((p.speed || 0) / C.maxSpeed), carry = p.phase === 'carry';
@@ -227,12 +234,15 @@ export function buildRuckusVisual(entity) {
       // The safety envelope is horizontal even when the loose core tumbles in yaw.
       dial.rotation.y = reduced ? 0 : -t * .15;
     }
-    if (sparks) for (let i = 0; i < sparks.length; i++) {
-      const age = (p.pulseAge || 0) - i * .09, n = sat(age / .85), h = sparks[i];
-      h.visible = age >= 0 && age < .85;
-      h.scale.setScalar(reduced ? C.pulseRadius : 3 + n * (C.pulseRadius - 3));
-      h.position.y = i * .5;
-      h.material.opacity = (1 - n) * (flash ? .18 : .55);
+    if (sparks) {
+      const pulseAge = p.workerClock ? t - p.pulseAt : (p.pulseAge || 0);
+      for (let i = 0; i < sparks.length; i++) {
+        const age = pulseAge - i * .09, n = sat(age / .85), h = sparks[i];
+        h.visible = age >= 0 && age < .85;
+        h.scale.setScalar(reduced ? C.pulseRadius : 3 + n * (C.pulseRadius - 3));
+        h.position.y = i * .5;
+        h.material.opacity = (1 - n) * (flash ? .18 : .55);
+      }
     }
   };
   root.userData.updateAuthoredMotion(entity, 0);

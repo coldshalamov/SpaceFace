@@ -6,6 +6,9 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {buildRuckusVisual,disposeRuckusVisual,clearRuckusModelCache} from '../src/render/characters/ruckusModel.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { installVisualOverrides, packagedPropSpec } from '../src/render/visualOverrides.js';
+import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
+import { collectEntityVitals, entityVitalsOf } from '../src/runtime/laneSimulationService.js';
+import { applyEntityVitals, applySpawnInfos, createReadModel } from '../scripts/lib/simReadModel.mjs';
 import {ruckusEntitySpec} from '../src/systems/ruckus.js';
 const spec=()=>ruckusEntitySpec();
 test('synchronous production visual contains all rigid joints, three LODs, no fetch or placeholder',()=>{
@@ -62,6 +65,62 @@ test('the pressure core keeps its own authored body through generic cargo admiss
   const cargoFile = 'pods/pod_cargo_container.glb';
   assert.equal(packagedPropSpec({ ...core, data: {} }).file, cargoFile);
   assert.equal(packagedPropSpec({ ...core, data: { ...core.data, packagedPropFile: cargoFile } }).hideImmediately, true);
+});
+
+test('worker Ruckus pose updates the live fuse and pulse on the matching occupant only', () => {
+  const model = createReadModel();
+  const core = { ...ruckusEntitySpec('core'), id: 28, occupantGeneration: 9, alive: true };
+  const spawn = entity => applySpawnInfos(model, [{ entityId: entity.id, type: entity.type,
+    occupantGeneration: entity.occupantGeneration, data: entity.data, vitals: entityVitalsOf(entity) }]);
+  spawn(core);
+  const coreRow = model.entities.get(core.id);
+  const visual = buildRuckusVisual(coreRow);
+  const shadow = new Map();
+  const collect = () => collectEntityVitals({ entityList: [core] }, shadow);
+  collect();
+
+  Object.assign(core.data.ruckusPose, { phase: 'present', charge: 1, waiting: true, countdown: 1 });
+  applyEntityVitals(model, collect());
+  const [, warning, dial] = visual.children;
+  visual.userData.updateAuthoredMotion(coreRow, 0, { reducedFlash: true }, { simTime: 12 });
+  assert.equal(coreRow.data.ruckusPose.phase, 'present');
+  assert.equal(warning.visible, false);
+  assert.equal(dial.children.filter(child => child.visible).length, 3);
+
+  Object.assign(core.data.ruckusPose, { simTime: 15, waiting: false, held: true, countdown: .65 });
+  const charged = collect();
+  assert.equal(charged[0]?.[1]?.ruckusVisualPose?.life, core.occupantGeneration);
+  applyEntityVitals(model, charged);
+  visual.userData.updateAuthoredMotion(coreRow, 0, { reducedFlash: true }, { simTime: 15 });
+  assert.equal(warning.visible, true);
+  assert.equal(warning.material.opacity, .22);
+  assert.equal(coreRow.data.ruckusPose.held, true);
+  assert.equal(dial.children.filter(child => child.visible).length, 2);
+  Object.assign(core.data.ruckusPose, { simTime: 15.4, countdown: .62 });
+  assert.deepEqual(collect(), [], 'clock movement within the same visible fuse segment needs no new row');
+
+  spawn({ ...ruckusEntitySpec('core'), id: core.id, occupantGeneration: 10, alive: true });
+  applyEntityVitals(model, charged);
+  assert.equal(model.entities.get(core.id).data.ruckusPose.charge, 0);
+  assert.equal(Object.hasOwn(entityVitalsOf({ ...core, data: {} }), 'ruckusVisualPose'), false);
+  disposeRuckusVisual(visual);
+
+  const pulse = { ...ruckusEntitySpec('pulse'), id: 29, occupantGeneration: 11, alive: true };
+  pulse.data.ruckusPose.pulseAt = 20;
+  spawn(pulse);
+  const pulseRow = model.entities.get(pulse.id);
+  const pulseVisual = buildRuckusVisual(pulseRow);
+  try {
+    beginWorldFrame({ presentedS: 20.4 });
+    pulseVisual.userData.updateAuthoredMotion(pulseRow, 0, {}, { simTime: 21.2 });
+    assert.equal(pulseVisual.children[1].visible, true);
+    beginWorldFrame({ presentedS: 21.2 });
+    pulseVisual.userData.updateAuthoredMotion(pulseRow, 0, {}, { simTime: 21.2 });
+    assert.equal(pulseVisual.children[1].visible, false);
+  } finally {
+    resetWorldFrame();
+    disposeRuckusVisual(pulseVisual);
+  }
 });
 
 test('generated manifest routes the four deferred keys to their exact authored GLBs', async () => {
