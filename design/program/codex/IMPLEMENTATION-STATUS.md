@@ -1,0 +1,96 @@
+# Current build plans — implementation status (2026-12-03)
+
+> **NOT DONE. REQUIRES FURTHER REVIEW BY ANOTHER AGENT.** Three independent adversarial reviewers
+> each returned **9 FAIL / 1 PASS** across the ten landed plans. The one pass is **CX-144**. Every
+> other plan still misses the Director's bar on a measured target or on the evidence the plan
+> itself requires. This page is the handoff, not a completion claim.
+
+Scope: the twelve plans marked `Director's cut · 2026-12-02` in this library. `WISH-THE-REPLAY.md`
+is the separate reserved brief and is not part of this set. Nothing below is a reason to reinterpret
+a target; **FAIL** means the plan is not done.
+
+## Review round 1 (three independent reviewers)
+
+| Reviewer | CX-010 | CX-018 | CX-019 | CX-024 | CX-106 | CX-113 | CX-131 | CX-138 | CX-144 | CX-181 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| A | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | **PASS** | FAIL |
+| B | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | **PASS** | FAIL |
+| C | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | FAIL | **PASS** | FAIL |
+
+All three agree on the deciding facts: **Easy throws land ~5% (median 0%)**, **Again is 14.2 s**,
+**room kills are 0%**, **Iron Maw has never been flown by a pilot**, the **camera before/after strip
+does not exist**, the **Foundry value order is unproven**, and the **HUD inventory is partial**.
+They also agree CX-144's choosing rules are implemented and seeded-tested with the card face
+untouched.
+
+## State at a glance
+
+| Plan | Review verdict | Landed | What is proven | What is still open |
+|---|---|---|---|---|
+| CX-001 sixty on the laptop | **FAIL** | `41016d3cfc` | three 120 s captures, CPU split, six ablations, 148 draws, 11 lights | 22.2 fps p50 45.08 ms; worker p95 14.47; stage 2 instancing; the 60 fps target |
+| CX-010 the Line | **FAIL** | `f5898b4543`, `1c84cbfbae` | four measures, Easy 140 ms/72 WU, ghost fix, photos | **Easy hit 1/20 (5%, median 0%)**, first throw 25.3 s in one run, 69% messy, widening gate violated |
+| CX-018 impact | **FAIL** | `fcb4ecc547`, `0b2076ee88` | 8%/16% squash, throwable wrecks, Pile-up, scrap vacuum, one SHIELDS DOWN in code | six-round pace protocol, a frame with the shield break, per-frame descriptions |
+| CX-019 camera | **FAIL** | `484bae6495`, `ff1038dd8a`, `28f96d9a83` | 130 legacy tests, CX-019 harness, aim lead, safe rect, speed/boost, Gyre, Adventure release zoom | before/after 12-frame strip, 20% total-offset cap/panel boxes, 7.5% hull harness, Settings Standard/Close, door framing, throw follow |
+| CX-024 Run over | **FAIL** | `dbe02b97cb` | three figures + deltas, early/win shots, filled panel at 1280 | **Again median 14.2 s vs 3 s**, 1920 right half still sparse, no compile/request counters, no ten-Again soak, best-moment still |
+| CX-106 first five minutes | **FAIL** | `181146ea5b` + earlier | setup number, Dart, wall-gun price, press routing, rope answer | setup hull reframe, beat harness/`beats.json`, river-under-hammer, room-kill share 0%, filmstrips, round-1 “Kiln says nothing” rule |
+| CX-113 Iron Maw | **FAIL** | `74f7aa309a` | bite table, 5 s window, 120 s rule, slugs, food, stun, death, Kiln lines | **zero pilot runs, zero frames**, no win rate/time/swallows, guns-only cap |
+| CX-131 title | **FAIL** | `e9a6fcd778` | still at opacity 1 for 12 s, flat draw count 63→63, probe green | hall-claim assertion after Swarm launch, re-shot `title`/`title-save`/`mainMenu`, button walk, veil before/after |
+| CX-138 HUD | **FAIL** | `dbe02b97cb` | plate seat, hidden-HUD guard, Lamina mount, rail, panel width | full inventory test, `integrity` state shots, live ship-under strip, 1024 fit, coverage |
+| CX-144 cards | **PASS** | `38963ebfe6` | synergy card, unused-verb wild slot, 78 tests, face untouched | none in this pass |
+| CX-181 Foundry | **FAIL** | `ff1d5c207e`, `ac30ab0a9b`, `74f7aa309a`, `f1bded6a67` | press at (0,430), one killing law, 2.5× payout, 1040×800 bake, sodium/fire ramps, door cues | value order, current first-control frame after the light/body commits, press/crusher/door strips, tally legibility, room-kill share, draw budget |
+| CX-182 floor | **FAIL** | `f1bded6a67` | 371 marks/one draw, round-3 shadows, real filmstrip, three runs | p95 0.32 ms (target 0.3), chip p95 1.37 ms (target 1.0), Step 0 deliberately skipped, 512 reuse only unit-tested |
+
+## What changed after the review
+- CX-018 now uses the plan's 8% solid / 16% crushing and 3%/5% overshoot; stale Focus comments fixed.
+- CX-019 restores Adventure's earned-release zoom (0.06–0.14) and keeps Swarm zero-offset; 130
+  camera tests and the release/feel tests are green.
+- CX-181 press moved above the start, withdrawn hazards removed, 2.5× payout proven; 1040×800 bake
+  measured at 124.7 ms; door sound added.
+- CX-182 receipts are real: 371 marks, round-3 shadows, eight-moment filmstrip.
+- CX-024 and CX-138 landed; CX-144 passed all three reviewers.
+- `check:crucible:run` is 14/14; `check:sim` is unchanged; the course golden is re-recorded for the
+  intended round-3 Dart debut.
+
+## What would make the failures pass
+- **CX-010:** find why releases are `blocked` (7/20) and make Easy throws land ≥55% within 2 s,
+  first throw ≤25 s; do not widen again.
+- **CX-018:** six alternating real-game rounds with ticks dropped/min and 5th-centile world speed;
+  capture a real shield break with one `SHIELDS DOWN`; describe the bend strips.
+- **CX-019:** same-route 12-frame HEAD-vs-working strip; 20% total-offset cap and panel/minimap
+  boxes; 7.5% hull harness; the four small adds.
+- **CX-024:** cached Again to ≤3 s (median ≤2 s), compile/request counters, ten-Again soak, 1920
+  right-half fill, best-moment still.
+- **CX-106:** reframe the setup hull; build the beat harness and 20-run table; author the river
+  under the hammer; get room-or-throw ≥50%; filmstrips.
+- **CX-113:** run the ordinary 10 and perfect 10, record win rate/time/swallows, and capture the jaw
+  and death strips.
+- **CX-131:** assert the hall claim on a real Swarm launch; re-shoot the three title benches; walk
+  the controls.
+- **CX-138:** finish the inventory test and the `integrity`/ship-under/1024 shots.
+- **CX-181:** sample the five value-order points on a current frame; capture the press/crusher/door
+  strips and tally at the play camera; measure room share and draws.
+- **CX-182:** meet the p95 bars or write the miss; prove 512 reuse live.
+- **CX-001:** stage 2 instancing and the four-light pool; the measured order says lights before the
+  static room; 60 fps remains far away.
+
+## Checks run
+- `npm run check:camera` — 45/45 plus probes.
+- 130 named camera tests; 7 CX-019 tests; 31 feel/release/shake tests.
+- `npm run check:crucible:run` — 14/14 suites.
+- `npm run check:foundry-ibl` — 16/16.
+- `npm run check:sim` — deterministic, `1abc1d30…` unchanged.
+- `npm run check:play-route` — Swarm green; Adventure sim 0.505× under the shared host load.
+- `test/swarm-feedback-priority.test.mjs` remains red (the `comms:log` receipt is not on the toast
+  lane); it is a cross-cutting UI receipt issue, not one of the ten plans.
+
+## Deliberate deviations
+- **CX-182 Step 0:** skipped because Part 1's laid outline shadows supersede the blob; adding both
+  would double-darken.
+- **CX-113 later bosses:** only the Iron Maw; the five later sheets are below the line.
+- **CX-131 step 3:** reserved to `WISH-THE-REPLAY.md`.
+- **CX-019 Add 2-4:** not built.
+
+## Label
+**This is the current handoff. The next agent should treat the FAIL rows above as the work queue,
+not as stale claims. The three reviewers agree the game boots, titles, sets up Swarm, flies,
+fights, dies and returns; they also agree nine plans are not at the Director's bar.**

@@ -1,5 +1,9 @@
 # PRIORITIES: what to finish, in what order (Director, 2026-12-02)
 
+> **Implementation status (2026-12-03):** [`IMPLEMENTATION-STATUS.md`](IMPLEMENTATION-STATUS.md) records
+> what is landed, what is measured, and what is still open. Read it before taking work; it is not a
+> completion claim.
+
 The owner's bar: "I just want this game to feel professional throughout." A stranger meets the title, the setup
 screen, rounds 1 to 5 in the Foundry, the first boss, Run over, and Again. **That route is finished before anything
 else is started.** `DIRECTOR-BRIEF.md` says why; this file says the order.

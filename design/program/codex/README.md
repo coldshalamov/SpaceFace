@@ -10,6 +10,10 @@
 > 2. **A fix is exact:** the file, the selector or constant, the value, and the check that proves it.
 > 3. **Replacing something that works needs a before and an after** (DIRECTOR-BRIEF §5c).
 
+**Implementation status:** [`IMPLEMENTATION-STATUS.md`](IMPLEMENTATION-STATUS.md) records the landed
+commits, measured results and open items per plan. It is the first page to read before taking work,
+and it is explicitly not a completion claim.
+
 **Where this sits:** this library is the detailed extension of [`build_map.md`](../../../build_map.md);
 the map's front page points here first. The separate one-agent brief
 [`design/program/WISH-THE-REPLAY.md`](../WISH-THE-REPLAY.md) is not part of this library — Codex does
