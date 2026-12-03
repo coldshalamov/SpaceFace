@@ -33,6 +33,7 @@ import {
   writePickupRemainder,
 } from './pickupAcceptance.js';
 import { pickupCustodyAllowsCollector } from './pickupCustody.js';
+import { isRepairCanisterEntity } from './pickupKind.js';
 import { combatFlag } from '../data/featureFlags.js';
 import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
 import { activeFoundryHall } from '../systems/foundryHallRuntime.js';
@@ -1012,6 +1013,11 @@ export const physics = {
     // drones can full-consume an ordinary pickup) leaves one in place instead of eating it.
     if (pk && pk.data && pk.data.playerCollectOnly === true
       && col && col.id !== (state && state.playerId)) return false;
+    // CX-093: a thrown repair canister mid-flight heals whatever it hits via combat's repair
+    // impact path instead of being silently swallowed by generic cargo collection.
+    if (isRepairCanisterEntity(pk)
+      && Number.isFinite(pk.data?.thrownRepairUntil)
+      && pk.data.thrownRepairUntil >= (state?.simTime ?? 0)) return false;
     // D92: a pod somebody has title to (freight custody annotation, salvor claim, named owner)
     // is not free loot. Physics decides contact; the custody owners decide consumption on the
     // receipt — but the legacy full-consume default let a passing lawful liner vacuum owned and
