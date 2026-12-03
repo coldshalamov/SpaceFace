@@ -129,7 +129,7 @@ import { isReleaseAssetMode } from './releaseMode.js';
 import { entityVisualCullRadius, primeDrawnCullStamps } from './visualCullRadius.js';
 import { RENDER_PACKAGE_PILOTS } from './renderPackageManifest.js';
 import * as kit from './ships/shipKit.js';
-import { attachRetroMounts, sharedRetroHardwareMaterial, sharedRetroIdleHotMaterial } from './thruster/retroMounts.js';
+import { attachRetroMounts, isPairedRetroNozzle, sharedRetroHardwareMaterial, sharedRetroIdleHotMaterial } from './thruster/retroMounts.js';
 import { attachPlaceHlod, attachStationHlod } from './hlod.js';
 import { freezeStaticChildMatrices, freezeStaticChildMatricesSteps, freezeStaticTransformRootMarked, installStaticLodLeafMatrixUpdate } from './staticChildMatrices.js';
 import { createDetonatorDartFuse, optimizeStaticBatchesForRoot } from './visualFactory.js';
@@ -17456,9 +17456,9 @@ function admitRenderPackageShipPoolCandidate(
     return object;
   }
 
-  // Repetition inside one authored root is not the cross-root batching contract. Keep those meshes
-  // direct until another stable ship boundary proves that this resource identity really repeats.
-  if (!hasPackageSlots && first?.owner === owner) return object;
+  // An explicitly matched port/starboard nozzle already has two independently posed draws in
+  // its first owner. Other same-owner repetitions still wait for a distinct ship boundary.
+  if (!hasPackageSlots && first?.owner === owner && !isPairedRetroNozzle(first.object, object)) return object;
 
   const live = authoredRuntimeState();
   // New chunks wait for exact GPU admission in every mode: publishing one mid-flight used to skip
@@ -18310,6 +18310,7 @@ function packagePoolSlots(pool) {
 function collapsePackagePoolIfUnique(state, pool, options = {}) {
   const slots = packagePoolSlots(pool);
   if (!slots.length || new Set(slots.map((slot) => slot.owner)).size >= 2) return false;
+  if (slots.length === 2 && isPairedRetroNozzle(slots[0].proxy, slots[1].proxy)) return false;
   const candidate = slots[0].packageCandidate;
   for (const slot of slots) restoreDirectPackageMesh(slot.proxy, false);
   for (const slot of slots) {

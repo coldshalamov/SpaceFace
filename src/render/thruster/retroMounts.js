@@ -43,6 +43,17 @@ function createOpaqueMaterials(shared = false) {
 }
 
 const RETRO_OPAQUE_MATERIALS = createOpaqueMaterials(true);
+const pairedNozzleGeometries = new WeakSet();
+
+export function isPairedRetroNozzle(first, second) {
+  if (!first || !second || first.geometry !== second.geometry
+      || !pairedNozzleGeometries.has(first.geometry)) return false;
+  const port = first.name.endsWith('_Port') ? first : second;
+  const starboard = port === first ? second : first;
+  return port.name.endsWith('_Port') && starboard.name === `${port.name.slice(0, -4)}Starboard`
+    && port.parent?.name === 'Retro_Thruster_Port' && starboard.parent?.name === 'Retro_Thruster_Starboard'
+    && port.parent.parent === starboard.parent.parent;
+}
 
 export function sharedRetroHardwareMaterial(mesh) {
   const index = mesh.userData.retroOpaqueMaterialIndex;
@@ -266,6 +277,10 @@ export function attachRetroMounts(
   );
   const measuredScanRoot = skinRoot && skinRoot.isObject3D ? skinRoot : null;
   const packCacheable = !!(hullRecord && (recordPrimitives || measuredScanRoot));
+  const recordIdentity = packCacheable && (hullRecord.url || hullRecord.assetId)
+    ? `${hullRecord.url || ''}|${hullRecord.assetId || ''}`
+    : null;
+  let portGeometry = null;
   if (packCacheable) {
     if (skinMeshCache.has(hullRecord)) {
       skin = skinMeshCache.get(hullRecord);
@@ -284,9 +299,7 @@ export function attachRetroMounts(
     const mouthX = x + 0.05 * axisX;
     const sideName = side < 0 ? 'Port' : 'Starboard';
     const packKey = `${engineProfileId}|${side < 0 ? 'P' : 'S'}`;
-    const recordIdentity = packCacheable && (hullRecord.url || hullRecord.assetId)
-      ? `${hullRecord.url || ''}|${hullRecord.assetId || ''}`
-      : null;
+    const shareNozzle = side > 0 && portGeometry !== null;
     let packs = recordIdentity ? retroPackCache.get(recordIdentity) : null;
     let baked = packs ? packs.get(packKey) : null;
     // The gimbal pivot stands on the jet axis at the fairing's root — steering the pack swings
@@ -338,35 +351,39 @@ export function attachRetroMounts(
       parts[bucket.Shell].push(placed(
         new THREE.CylinderGeometry(r * 1.55, r * 1.95, r * 0.22, 8, 1),
         aftX(r * 2.55), packY, aftZ(r * 2.55), -Math.PI / 2, -side * splay));
-      // The gland: a short collar the bell bolts to — the visible valve body between plate and bell.
-      parts[bucket.Body].push(placed(
-        new THREE.CylinderGeometry(r * 0.70, r * 0.82, r * 1.0, profile.segments, 1),
-        aftX(r * 2.05), packY, aftZ(r * 2.05), -Math.PI / 2, -side * splay));
-      // The nozzle itself: a real diverging bell — narrow at the chamber joint, flaring to the lip.
-      // Total protrusion past the plate is about one bell diameter, like a Draco at the skin.
-      parts[bucket.Body].push(placed(
-        new THREE.CylinderGeometry(r * 1.0, r * 0.56, r * 1.7, profile.segments, 1, true),
-        aftX(r * 0.85), packY, aftZ(r * 0.85), -Math.PI / 2, -side * splay));
-      // Machined edges: the exit lip ring and the collar where the bell meets the gland.
-      parts[bucket.Trim].push(placed(
-        new THREE.TorusGeometry(r * 1.0, r * 0.08, 5, profile.segments),
-        mouthX + axisX * 0.004, packY, mouthZ + axisZ * 0.004, 0, Math.PI / 2 - side * splay));
-      parts[bucket.Trim].push(placed(
-        new THREE.TorusGeometry(r * 0.60, r * 0.07, 5, profile.segments),
-        aftX(r * 1.66), packY, aftZ(r * 1.66), 0, Math.PI / 2 - side * splay));
-      // Inside is a dark funnel that narrows to the iris — a designed aperture, not a glowing disc.
-      parts[bucket.Throat].push(placed(
-        new THREE.CylinderGeometry(r * 0.96, r * 0.26, r * 1.7, profile.segments, 1, true),
-        aftX(r * 0.86), packY, aftZ(r * 0.86), -Math.PI / 2, -side * splay));
-      parts[bucket.Iris].push(placed(
-        new THREE.CircleGeometry(r * 0.26, profile.segments),
-        aftX(r * 1.7), packY, aftZ(r * 1.7), 0, Math.PI / 2 - side * splay));
+      if (!shareNozzle) {
+        // The gland: a short collar the bell bolts to — the visible valve body between plate and bell.
+        parts[bucket.Body].push(placed(
+          new THREE.CylinderGeometry(r * 0.70, r * 0.82, r * 1.0, profile.segments, 1),
+          aftX(r * 2.05), packY, aftZ(r * 2.05), -Math.PI / 2, -side * splay));
+        // The nozzle itself: a real diverging bell — narrow at the chamber joint, flaring to the lip.
+        // Total protrusion past the plate is about one bell diameter, like a Draco at the skin.
+        parts[bucket.Body].push(placed(
+          new THREE.CylinderGeometry(r * 1.0, r * 0.56, r * 1.7, profile.segments, 1, true),
+          aftX(r * 0.85), packY, aftZ(r * 0.85), -Math.PI / 2, -side * splay));
+        // Machined edges: the exit lip ring and the collar where the bell meets the gland.
+        parts[bucket.Trim].push(placed(
+          new THREE.TorusGeometry(r * 1.0, r * 0.08, 5, profile.segments),
+          mouthX + axisX * 0.004, packY, mouthZ + axisZ * 0.004, 0, Math.PI / 2 - side * splay));
+        parts[bucket.Trim].push(placed(
+          new THREE.TorusGeometry(r * 0.60, r * 0.07, 5, profile.segments),
+          aftX(r * 1.66), packY, aftZ(r * 1.66), 0, Math.PI / 2 - side * splay));
+        // Inside is a dark funnel that narrows to the iris — a designed aperture, not a glowing disc.
+        parts[bucket.Throat].push(placed(
+          new THREE.CylinderGeometry(r * 0.96, r * 0.26, r * 1.7, profile.segments, 1, true),
+          aftX(r * 0.86), packY, aftZ(r * 0.86), -Math.PI / 2, -side * splay));
+        parts[bucket.Iris].push(placed(
+          new THREE.CircleGeometry(r * 0.26, profile.segments),
+          aftX(r * 1.7), packY, aftZ(r * 1.7), 0, Math.PI / 2 - side * splay));
+      }
 
       // Pivot-local bake: the translate makes the geometry owned by the pivot origin.
-      const geometries = parts.map((part) => {
+      const geometries = parts.map((part, index) => {
+        if (shareNozzle && index !== bucket.Shell) return portGeometry[index];
         const geometry = merged(part);
         geometry.translate(-px, -py, -pz);
-        return geometry;
+        if (recordIdentity && side < 0 && index !== bucket.Shell) pairedNozzleGeometries.add(geometry);
+        return recordIdentity ? shareRetroPackGeometry(geometry) : geometry;
       });
       baked = {
         geometries,
@@ -374,7 +391,6 @@ export function attachRetroMounts(
         socket: [mouthX + axisX * 0.01 - px, 0, mouthZ + axisZ * 0.01 - pz],
       };
       if (recordIdentity) {
-        baked.geometries = baked.geometries.map(shareRetroPackGeometry);
         if (!packs) {
           packs = new Map();
           retroPackCache.set(recordIdentity, packs);
@@ -382,10 +398,14 @@ export function attachRetroMounts(
         packs.set(packKey, baked);
       }
     }
+    if (recordIdentity && side < 0) portGeometry = baked.geometries;
     pivot.position.set(baked.pivot[0], baked.pivot[1], baked.pivot[2]);
     for (let i = 0; i < MESH_PARTS.length; i++) {
       const mesh = new THREE.Mesh(baked.geometries[i], MESH_PARTS[i][1]);
       mesh.name = `Retro_${MESH_PARTS[i][0]}_${sideName}`;
+      // The Shell follows hull-aligned fairing geometry. The rest lies on the nozzle axis and
+      // can share one pool geometry while each side still takes its own pivot's pose.
+      if (shareNozzle && i > 0) mesh.rotation.y = -2 * splay;
       if (i < RETRO_OPAQUE_MATERIALS.length) mesh.userData.retroOpaqueMaterialIndex = i;
       mesh.castShadow = true;
       mesh.receiveShadow = true;

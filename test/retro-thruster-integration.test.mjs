@@ -2,7 +2,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
-import { attachRetroMounts, sharedRetroHardwareMaterial } from '../src/render/thruster/retroMounts.js';
+import {
+  attachRetroMounts,
+  sharedRetroHardwareMaterial,
+  sharedRetroIdleHotMaterial,
+} from '../src/render/thruster/retroMounts.js';
+import { instancePoolIdentity } from '../src/render/materialBatchKey.js';
+import {
+  collectAuthoredInstancePoolRoots,
+  releaseOwnerInstances,
+  syncAuthoredInstancePools,
+  syncHostileRetroIdleHotPool,
+  visitAuthoredInstancePoolOwnerSlots,
+} from '../src/render/partsLibrary.js';
 import { retroProfileFor, retroWorldScale } from '../src/render/thruster/retroProfiles.js';
 import { PlayerRetroJets, retroEnvelopeForDemand } from '../src/render/thruster/systems/playerRetroVolume.js';
 import { vfx } from '../src/render/vfx.js';
@@ -47,6 +59,138 @@ test('poolable retro metal is shared without sharing a ship’s heated hardware'
     const two = second.getObjectByName(name);
     assert.equal(sharedRetroHardwareMaterial(one), null);
     assert.notEqual(one.material, two.material);
+  }
+});
+
+test('cached Wasp nozzles share four cross-ship pool keys with independent gimbals', () => {
+  const geometry = new THREE.BoxGeometry(1.72, 0.2, 0.75).translate(0, 0, 0.055);
+  const skin = {
+    bounds: { size: [1.72, 0.2, 0.75] },
+    primitives: [{ geometry, matrix: new THREE.Matrix4() }],
+  };
+  const cacheable = { ...skin, url: 'parts/hulls/paired-wasp-retro-test.glb' };
+  function mount(record) {
+    const hull = new THREE.Group();
+    hull.position.set(300, 4, -125);
+    hull.rotation.y = 0.72;
+    hull.scale.setScalar(12);
+    attachRetroMounts(hull, { data: { defId: 'ship_wasp' } }, {}, null, record);
+    hull.getObjectByName('Retro_Thruster_Port').rotation.set(0, 0.19, -0.08);
+    hull.getObjectByName('Retro_Thruster_Starboard').rotation.set(0, -0.26, 0.12);
+    hull.updateMatrixWorld(true);
+    return hull;
+  }
+  const cached = mount(cacheable);
+  const warm = mount(cacheable);
+  const separate = mount(skin);
+  const keys = new Set();
+  const oldKeys = new Set();
+  const actual = new THREE.Vector3();
+  const expected = new THREE.Vector3();
+  for (const side of ['Port', 'Starboard']) {
+    for (const part of ['Shell', 'Body', 'Trim', 'Throat', 'Iris']) {
+      const name = `Retro_${part}_${side}`;
+      const mesh = cached.getObjectByName(name);
+      const reference = separate.getObjectByName(name);
+      const material = sharedRetroHardwareMaterial(mesh) || sharedRetroIdleHotMaterial(mesh);
+      assert.ok(material, name);
+      assert.equal(mesh.geometry, warm.getObjectByName(name).geometry, `${name} retains the warm payload`);
+      assert.deepEqual(mesh.geometry.index.array, reference.geometry.index.array, name);
+      keys.add(instancePoolIdentity(mesh.geometry, material));
+      oldKeys.add(instancePoolIdentity(reference.geometry, material));
+      for (const attribute of ['position', 'normal']) {
+        const selected = mesh.geometry.getAttribute(attribute);
+        const original = reference.geometry.getAttribute(attribute);
+        assert.equal(selected.count, original.count, name);
+        for (let i = 0; i < selected.count; i++) {
+          actual.fromBufferAttribute(selected, i);
+          expected.fromBufferAttribute(original, i);
+          if (attribute === 'position') {
+            actual.applyMatrix4(mesh.matrixWorld);
+            expected.applyMatrix4(reference.matrixWorld);
+          } else {
+            actual.transformDirection(mesh.matrixWorld);
+            expected.transformDirection(reference.matrixWorld);
+          }
+          assert.ok(actual.distanceTo(expected) < 1e-6, `${name} ${attribute} ${i}`);
+        }
+      }
+    }
+  }
+  assert.equal(oldKeys.size, 10);
+  assert.equal(keys.size, 6);
+  assert.notEqual(cached.getObjectByName('Retro_Shell_Port').geometry,
+    cached.getObjectByName('Retro_Shell_Starboard').geometry);
+  geometry.dispose();
+});
+
+test('a canonical Wasp retro pair survives peer retirement and releases exact nozzle lives', async () => {
+  const scene = new THREE.Scene();
+  const geometry = new THREE.BoxGeometry(1.72, 0.2, 0.7);
+  const record = {
+    url: 'parts/hulls/paired-wasp-pool-test.glb',
+    bounds: { size: [1.72, 0.2, 0.7] },
+    primitives: [{ geometry, matrix: new THREE.Matrix4() }],
+  };
+  function addWasp() {
+    const owner = new THREE.Group();
+    scene.add(owner);
+    attachRetroMounts(owner, { data: { defId: 'ship_wasp' } }, {}, null, record);
+    const nozzles = ['Port', 'Starboard'].map(side => owner.getObjectByName(`Retro_Throat_${side}`));
+    owner.userData.retroIdleHotItems = nozzles.map(object => ({
+      object, idleMat: sharedRetroIdleHotMaterial(object), privateMat: object.material,
+    }));
+    assert.equal(syncHostileRetroIdleHotPool(scene, owner, true), true);
+    return { owner, nozzles };
+  }
+  function submitted(owner) {
+    scene.updateMatrixWorld(true);
+    syncAuthoredInstancePools(scene);
+    const draws = new Map();
+    visitAuthoredInstancePoolOwnerSlots(scene, owner, (mesh, source, index, visible, _eligible, chunk) => {
+      if (visible) draws.set(source, { mesh, slot: chunk.slots.get(index) });
+    });
+    return draws;
+  }
+  const previousWindow = globalThis.window;
+  globalThis.window = { SF: { state: { render: { liveSectorGpuAdmission: true } } } };
+  try {
+    for (const departingIndex of [0, 1]) {
+      const first = addWasp();
+      const before = submitted(first.owner);
+      assert.deepEqual([...before.keys()], first.nozzles);
+      assert.equal(before.get(first.nozzles[0]).mesh, before.get(first.nozzles[1]).mesh);
+      assert.equal(collectAuthoredInstancePoolRoots(scene).length, 1);
+
+      const peer = addWasp();
+      assert.deepEqual([...submitted(peer.owner).keys()], peer.nozzles);
+      peer.owner.removeFromParent();
+      await releaseOwnerInstances(peer.owner);
+      assert.deepEqual(submitted(first.owner), before, 'retiring the peer preserves both original draw slots');
+
+      const departing = first.nozzles[departingIndex];
+      const remaining = first.nozzles[1 - departingIndex];
+      departing.removeFromParent();
+      before.get(departing).slot.releaseRegistration.release();
+      assert.equal(remaining.isMesh, true, 'one remaining leaf returns to its direct draw');
+      assert.equal(submitted(first.owner).size, 0);
+      assert.equal(collectAuthoredInstancePoolRoots(scene).length, 0);
+
+      first.owner.removeFromParent();
+      await releaseOwnerInstances(first.owner);
+      assert.equal(submitted(first.owner).size, 0);
+      assert.equal(collectAuthoredInstancePoolRoots(scene).length, 0);
+    }
+    const last = addWasp();
+    assert.equal(submitted(last.owner).size, 2);
+    last.owner.removeFromParent();
+    await releaseOwnerInstances(last.owner);
+    assert.equal(submitted(last.owner).size, 0);
+    assert.equal(collectAuthoredInstancePoolRoots(scene).length, 0);
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+    geometry.dispose();
   }
 });
 
