@@ -37,8 +37,10 @@ jobs:
             /src/ui/loading*.js
             /src/ui/boot*.js
             /src/ui/introSignalRemix*.js
+            /src/ui/previewContextRetire.js
             /src/ui/orrery/boot*.js
             /src/core/boot*.js
+            /src/core/backgroundPost.js
             /src/core/eventBus.js
             /tools/cinematic/boot-media-proof*
             /tools/cinematic/bake-boot-visualizer.mjs
@@ -93,13 +95,9 @@ jobs:
         with:
           filter: blob:none
           sparse-checkout-cone-mode: false
+          # The real loading presenter imports gameplay input and data modules.
           sparse-checkout: |
-            /src/ui/loading*.js
-            /src/ui/boot*.js
-            /src/ui/introSignalRemix*.js
-            /src/ui/orrery/boot*.js
-            /src/core/boot*.js
-            /src/core/eventBus.js
+            /src/
             /tools/cinematic/boot-media-proof*
             /tools/cinematic/bake-boot-visualizer.mjs
             /tools/cinematic/check-boot-media-assets.mjs
