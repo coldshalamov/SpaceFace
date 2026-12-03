@@ -69,6 +69,13 @@ export function isHeldOpeningCastMaterial(material) {
   return !!(material && material.userData && material.userData.openingCastProgramHold != null);
 }
 
+/** Every held material (all kinds), for the veil's priority drain. */
+export function heldOpeningCastMaterials() {
+  const out = [];
+  for (const materials of held.values()) for (const material of materials) out.push(material);
+  return out;
+}
+
 export function openingCastProgramHoldStats() {
   const out = {};
   for (const [kind, materials] of held) out[kind] = materials.size;

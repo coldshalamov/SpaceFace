@@ -354,3 +354,55 @@ test('serial-link compile: captured programs are first-used at compile time only
   assert.equal(program.uses, 1);
   assert.equal(linkCapturedProgramsWhileHidden(renderer, new Set([material])), 0, 'already used programs are not touched again');
 });
+
+test('veil drain first-uses the held opening cast before any scene tier, in and past the cap (6da7 lt-r4c1 curtain)', async () => {
+  const { installShaderLinkReporter } = await import('../src/render/shaderLinkReporter.js');
+  const { createVeilSettle } = await import('../src/render/veilSettle.js');
+  const { renderer, make } = fakeLinkRenderer();
+  assert.equal(installShaderLinkReporter(renderer), true);
+  const scene = new THREE.Scene();
+  const visible = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()); scene.add(visible);
+  const visibleProgram = make('visible');
+  renderer.properties.get(visible.material).currentProgram = visibleProgram;
+  const curtainMat = new THREE.ShaderMaterial();
+  const curtain = make('inner_clearance_curtain');
+  const variant = make('curtain-variant');
+  const rec = renderer.properties.get(curtainMat);
+  rec.currentProgram = curtain; rec.programs = new Map([['a', curtain], ['b', variant]]);
+  const pool = renderer.userData.spacefaceUnusedPrograms;
+  assert.equal(pool.drainMaterials([curtainMat], 1e9), 2, 'current + cached variants');
+  assert.equal(pool.drainMaterials([curtainMat], 1e9), 0, 'idempotent');
+  const lateMat = new THREE.ShaderMaterial();
+  const late = make('overtone');
+  renderer.properties.get(lateMat).currentProgram = late;
+  const held = [lateMat];
+  const render = { flightVeilHoldsSim: true, firstPlayableFrameAt: 1, scene };
+  let now = 0;
+  const veil = createVeilSettle(render, { host: {}, now: () => (now += 20), unusedPrograms: () => pool, priorityMaterials: () => held, drainCapMs: 10_000 });
+  veil();
+  assert.equal(late.uses, 1, 'held cast program first');
+  assert.equal(visibleProgram.uses, 0, 'scene tiers wait for the held cast');
+  veil();
+  assert.equal(visibleProgram.uses, 1, 'then the visible scene');
+  // past the cap
+  const lateMat2 = new THREE.ShaderMaterial();
+  const late2 = make('curtain-late');
+  renderer.properties.get(lateMat2).currentProgram = late2;
+  held.push(lateMat2);
+  let t2 = 0;
+  const veil2 = createVeilSettle(render, { host: {}, now: () => (t2 += 50), unusedPrograms: () => pool, priorityMaterials: () => held, drainCapMs: 100, minMs: 0, capMs: 100 });
+  veil2(); veil2(); veil2();
+  assert.equal(late2.uses, 1, 'held cast linked past the cap while veiled');
+  assert.equal(veil2(), 0, 'never holds the veil past the cap');
+});
+
+test('heldOpeningCastMaterials lists every held kind', async () => {
+  const { holdOpeningCastPrograms, heldOpeningCastMaterials, resetOpeningCastProgramHoldsForTest } = await import('../src/render/openingCastProgramHold.js');
+  resetOpeningCastProgramHoldsForTest();
+  const a = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+  const b = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+  holdOpeningCastPrograms('morrow', a); holdOpeningCastPrograms('vesper', b);
+  assert.deepEqual(heldOpeningCastMaterials(), [a.material, b.material]);
+  resetOpeningCastProgramHoldsForTest();
+  assert.deepEqual(heldOpeningCastMaterials(), []);
+});

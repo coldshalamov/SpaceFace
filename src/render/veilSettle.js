@@ -14,6 +14,8 @@
 // ADMISSION_DRAIN_CAP_MS, so the lift can never stick. The frame gates that also read
 // pendingPipelineAdmissions only do so before the first picture, where this term is always 0.
 
+import { heldOpeningCastMaterials } from './openingCastProgramHold.js';
+
 export const VEIL_SETTLE_MIN_MS = 1200;
 export const VEIL_SETTLE_CAP_MS = 2600;
 export const VEIL_SETTLE_IDLE_MS = 16;
@@ -40,6 +42,18 @@ export function createVeilSettle(render, options = {}) {
   const clock = typeof options.now === 'function' ? options.now : nowMs;
   const drainCapMs = Number.isFinite(options.drainCapMs) ? options.drainCapMs : VEIL_DRAIN_CAP_MS;
   const unusedPrograms = typeof options.unusedPrograms === 'function' ? options.unusedPrograms : () => null;
+  const priorityMaterials = typeof options.priorityMaterials === 'function' ? options.priorityMaterials : heldOpeningCastMaterials;
+  // The opening cast's held programs go before any scene tier. They are compiled at boot (before the
+  // hidden-link window opens) and the story parts sit hidden in the live scene, so the scene drain's
+  // hidden tier (which runs only once the visible and deferred tiers find nothing) could reach them
+  // after the lift (6da7 lt-r4c1: Morrow inner_clearance_curtain 3465 ms at +5.5 s, created at boot).
+  const drainPriority = (pool) => {
+    if (!pool || typeof pool.drainMaterials !== 'function') return 0;
+    let materials = null;
+    try { materials = priorityMaterials(); } catch (_) { materials = null; }
+    if (!materials || materials.length === 0) return 0;
+    try { return pool.drainMaterials(materials, VEIL_VISIBLE_DRAIN_BUDGET_MS) | 0; } catch (_) { return 0; }
+  };
   let lastDrain = -Infinity;
   let drained = 0;
   let lateDrained = 0;
@@ -63,8 +77,8 @@ export function createVeilSettle(render, options = {}) {
       if (!pool || typeof pool.drainScene !== 'function' || pool.size === 0 || !render || !render.scene) return 0;
       if (t - lastDrain < VEIL_DRAIN_GAP_MS) return 0;
       lastDrain = t;
-      let late = 0;
-      try { late = pool.drainScene(render.scene, VEIL_VISIBLE_DRAIN_BUDGET_MS) | 0; } catch (_) { late = 0; }
+      let late = drainPriority(pool);
+      if (late === 0) try { late = pool.drainScene(render.scene, VEIL_VISIBLE_DRAIN_BUDGET_MS) | 0; } catch (_) { late = 0; }
       if (late > 0) {
         lateDrained += late;
         render.veilDrain = { drained, left: pool.size, ms: Math.round(elapsed), lateDrained };
@@ -77,11 +91,11 @@ export function createVeilSettle(render, options = {}) {
     lastDrain = t;
     if (pool.size === 0) return 0;
     const before = pool.size;
-    // Programs the visible scene holds go first: they are what the first presented frames draw.
-    let visible = 0;
+    // The held opening cast first (boot-compiled, hidden in the scene), then what the visible scene holds.
+    let visible = drainPriority(pool);
     const sceneDrain = typeof pool.drainScene === 'function' ? pool.drainScene
       : (typeof pool.drainVisible === 'function' ? pool.drainVisible : null);
-    if (sceneDrain && render && render.scene) {
+    if (visible === 0 && sceneDrain && render && render.scene) {
       try { visible = sceneDrain.call(pool, render.scene, VEIL_VISIBLE_DRAIN_BUDGET_MS) | 0; } catch (_) { visible = 0; }
     }
     const left = visible > 0 ? pool.size : pool.drain(1);

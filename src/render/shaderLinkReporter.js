@@ -75,6 +75,8 @@ export function installShaderLinkReporter(renderer, options = {}) {
     drain: (max = 1) => drainUnused(context, max),
     // First-use the listed programs now (still-unused, settled ones only); returns how many linked.
     linkNow: (programs) => linkUnusedNow(context, programs),
+    // First-use the programs of the listed materials (still-unused, settled), within a wall-clock budget.
+    drainMaterials: (materials, budgetMs) => drainMaterialsUnused(context, materials, budgetMs),
     prepareExact(program) {
       if (context.programGenerations.get(program) !== context.generation
           || !program.program || !context.programs?.includes(program)
@@ -275,6 +277,34 @@ function drainVisibleUnused(context, root, budgetMs, includeHidden = false) {
   // first presented draw after the lift (0.1-5.4 s each on a serial-link driver). Scene-held programs
   // are what the first playable seconds draw, ahead of the global creation-order backlog.
   if (includeHidden && linked === 0 && !spent && typeof root.traverse === 'function') root.traverse(scan);
+  return linked;
+}
+
+function drainMaterialsUnused(context, materials, budgetMs) {
+  if (!materials || pruneUnused(context) === 0) return 0;
+  const props = context.renderer && context.renderer.properties;
+  if (!props || typeof props.get !== 'function') return 0;
+  try {
+    if (typeof context.gl.isContextLost === 'function' && context.gl.isContextLost()) return 0;
+  } catch (_) { return 0; }
+  const budget = Number.isFinite(budgetMs) ? Math.max(0, budgetMs) : 0;
+  const started = nowMs();
+  let linked = 0;
+  const take = (program) => {
+    if (!program || !context.unused.has(program) || !programSettled(program, context)) return false;
+    context.unused.delete(program);
+    try { program.getUniforms(); linked += 1; } catch (_) { /* reported through the draw path */ }
+    return nowMs() - started >= budget;
+  };
+  for (const material of materials) {
+    let rec = null;
+    try { rec = props.get(material); } catch (_) { rec = null; }
+    if (!rec) continue;
+    if (take(rec.currentProgram)) return linked;
+    if (rec.programs && typeof rec.programs.values === 'function') {
+      for (const program of rec.programs.values()) if (take(program)) return linked;
+    }
+  }
   return linked;
 }
 
