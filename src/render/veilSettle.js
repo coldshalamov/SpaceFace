@@ -42,17 +42,35 @@ export function createVeilSettle(render, options = {}) {
   const unusedPrograms = typeof options.unusedPrograms === 'function' ? options.unusedPrograms : () => null;
   let lastDrain = -Infinity;
   let drained = 0;
+  let lateDrained = 0;
   const ric = typeof host.requestIdleCallback === 'function' ? host.requestIdleCallback.bind(host) : null;
   let since = null;
   let streak = 0;
   let settled = false;
   let armed = false;
   let generation = 0;
-  const reset = () => { generation += 1; since = null; streak = 0; settled = false; armed = false; lastDrain = -Infinity; drained = 0; };
+  const reset = () => { generation += 1; since = null; streak = 0; settled = false; armed = false; lastDrain = -Infinity; drained = 0; lateDrained = 0; };
   // One forced first use per frame-ish gap; returns 1 while unused programs remain (within the cap).
   const drainStep = (t, elapsed) => {
-    if (elapsed >= drainCapMs) return 0;
     let pool = null;
+    if (elapsed >= drainCapMs) {
+      // Past the cap the drain no longer holds the veil (returns 0), but while the veil is still up
+      // (the presenter's own admission drain decides the lift) programs the live scene holds keep
+      // being first-used here, veiled. 6da7 linktap: the late sector-enter cast (Morrow R07, Vesper
+      // SV3) and the beacon bead compile 0.1-2.7 s before the lift, after this cap, and linked in the
+      // first playable seconds (0.4-5.4 s stalls on a serial-link driver).
+      try { pool = unusedPrograms(); } catch (_) { pool = null; }
+      if (!pool || typeof pool.drainScene !== 'function' || pool.size === 0 || !render || !render.scene) return 0;
+      if (t - lastDrain < VEIL_DRAIN_GAP_MS) return 0;
+      lastDrain = t;
+      let late = 0;
+      try { late = pool.drainScene(render.scene, VEIL_VISIBLE_DRAIN_BUDGET_MS) | 0; } catch (_) { late = 0; }
+      if (late > 0) {
+        lateDrained += late;
+        render.veilDrain = { drained, left: pool.size, ms: Math.round(elapsed), lateDrained };
+      }
+      return 0;
+    }
     try { pool = unusedPrograms(); } catch (_) { pool = null; }
     if (!pool || typeof pool.drain !== 'function') return 0;
     if (t - lastDrain < VEIL_DRAIN_GAP_MS) return pool.size > 0 ? 1 : 0;
@@ -61,8 +79,10 @@ export function createVeilSettle(render, options = {}) {
     const before = pool.size;
     // Programs the visible scene holds go first: they are what the first presented frames draw.
     let visible = 0;
-    if (typeof pool.drainVisible === 'function' && render && render.scene) {
-      try { visible = pool.drainVisible(render.scene, VEIL_VISIBLE_DRAIN_BUDGET_MS) | 0; } catch (_) { visible = 0; }
+    const sceneDrain = typeof pool.drainScene === 'function' ? pool.drainScene
+      : (typeof pool.drainVisible === 'function' ? pool.drainVisible : null);
+    if (sceneDrain && render && render.scene) {
+      try { visible = sceneDrain.call(pool, render.scene, VEIL_VISIBLE_DRAIN_BUDGET_MS) | 0; } catch (_) { visible = 0; }
     }
     const left = visible > 0 ? pool.size : pool.drain(1);
     drained += Math.max(0, before - left);

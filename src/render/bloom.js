@@ -1024,6 +1024,29 @@ function compileWithProgramCapture(renderer, subject, camera, lightingScene, pro
   }
 }
 
+// First-use the programs a compile just produced, but only inside the hidden-link window
+// (renderer.userData.spacefaceHiddenLinkWindow: loading, or the veil holding the sim). Outside it the
+// draw path links as before. Returns how many programs were linked.
+export function linkCapturedProgramsWhileHidden(renderer, materials, captured = null) {
+  const data = renderer && renderer.userData;
+  const pool = data && data.spacefaceUnusedPrograms;
+  const hidden = data && data.spacefaceHiddenLinkWindow;
+  if (!pool || typeof pool.linkNow !== 'function' || typeof hidden !== 'function') return 0;
+  let open = false;
+  try { open = hidden() === true; } catch (_) { open = false; }
+  if (!open) return 0;
+  const programs = new Set(captured || []);
+  if (materials && renderer.properties && typeof renderer.properties.get === 'function') {
+    for (const material of materials) {
+      let rec = null;
+      try { rec = renderer.properties.get(material); } catch (_) { rec = null; }
+      if (rec && rec.currentProgram) programs.add(rec.currentProgram);
+    }
+  }
+  if (programs.size === 0) return 0;
+  try { return pool.linkNow(programs) | 0; } catch (_) { return 0; }
+}
+
 export function compilePipelinesContextSafe(renderer, subject, camera, lightingScene, options = {}) {
   // Callers forward a nullable compileOptions slot: an explicit null slips past the `= {}`
   // default and would throw on the skipSharedBatch read below, rejecting every admission.
@@ -1085,6 +1108,14 @@ export function compilePipelinesContextSafe(renderer, subject, camera, lightingS
     // seconds live in the readiness wait below, which is why pooling that wait across a cohort
     // (beginScenePipelineReadinessBatch) is worth 15 s of loading.
     const parallelCompile = renderer.extensions.get('KHR_parallel_shader_compile');
+    if (!parallelCompile && materials && materials.size > 0) {
+      // Serial-link driver (no KHR_parallel_shader_compile; software GL): compile() only queued the
+      // link, and the blocking link-status query lands on the program's first draw. 6da7 linktap:
+      // programs compiled behind the shell (Morrow R07 -2.7 s, the Vesper SV3 surface and the beacon
+      // bead -0.09 s, asteroids -52 s) then linked 0.2-5.4 s inside presented frames after the lift.
+      // While the hidden-link window is open (loading, or the veil holding the sim) pay it here.
+      linkCapturedProgramsWhileHidden(renderer, materials, programs);
+    }
     if (!parallelCompile || !materials || materials.size === 0) {
       finish({ contextLost: false });
       return;

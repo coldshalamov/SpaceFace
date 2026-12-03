@@ -242,12 +242,63 @@ test('veil drain links the visible scene programs first, then falls back to crea
   assert.equal(pool.drainVisible(scene, 1e9), 2, 'static merge + place-prop specimen programs (second tier)');
   assert.equal(merge.uses, 1); assert.equal(specimen.uses, 1);
   assert.equal(hiddenOne.uses, 0);
-  // veil step: visible first; when none is left the generic drain takes the oldest.
+  // veil step: visible first, then the deferred roots, then whatever else the live scene holds
+  // (hidden included); only when the scene holds nothing unused does the generic drain take the oldest.
   const render = { flightVeilHoldsSim: true, firstPlayableFrameAt: 1, scene };
   let now = 0;
   const veil = createVeilSettle(render, { host: {}, now: () => (now += 20), unusedPrograms: () => pool, drainCapMs: 10_000 });
   veil();
+  assert.equal(hiddenOne.uses, 1, 'hidden scene-held program (third tier) before the global backlog');
+  assert.equal(early.uses, 0);
+  veil();
   assert.equal(early.uses, 1, 'generic drain continues in creation order');
+});
+
+test('scene tier: a hidden live object compiled late links behind the veil, not at its first draw (6da7 Vesper/Morrow)', async () => {
+  const { installShaderLinkReporter } = await import('../src/render/shaderLinkReporter.js');
+  const { renderer, make } = fakeLinkRenderer();
+  assert.equal(installShaderLinkReporter(renderer), true);
+  const scene = new THREE.Scene();
+  const cast = new THREE.Group(); cast.name = 'VESPER_SV3'; cast.visible = false; scene.add(cast);
+  const overtone = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial());
+  overtone.name = 'ANIM_unfolded_overtone'; cast.add(overtone);
+  const program = make('SV3_harmonic_surface');
+  renderer.properties.get(overtone.material).currentProgram = program;
+  const backlog = make('not-in-scene');
+  const pool = renderer.userData.spacefaceUnusedPrograms;
+  assert.equal(pool.drainVisible(scene, 0), 0, 'drainVisible alone still skips hidden objects');
+  assert.equal(pool.drainScene(scene, 0), 1);
+  assert.equal(program.uses, 1, 'the hidden cast member is first-used');
+  assert.equal(backlog.uses, 0, 'programs nothing in the scene holds are not touched by drainScene');
+  assert.equal(pool.drainScene(scene, 0), 0);
+});
+
+test('past its cap the veil drain keeps first-using scene-held programs while the veil is up, without holding the veil', async () => {
+  const { installShaderLinkReporter } = await import('../src/render/shaderLinkReporter.js');
+  const { createVeilSettle } = await import('../src/render/veilSettle.js');
+  const { renderer, make } = fakeLinkRenderer();
+  assert.equal(installShaderLinkReporter(renderer), true);
+  const scene = new THREE.Scene();
+  const pool = renderer.userData.spacefaceUnusedPrograms;
+  const render = { flightVeilHoldsSim: true, firstPlayableFrameAt: 1, scene };
+  let now = 0;
+  const veil = createVeilSettle(render, { host: {}, now: () => (now += 50), unusedPrograms: () => pool, drainCapMs: 100, minMs: 0, capMs: 100 });
+  veil(); veil(); veil(); // past the cap
+  const backlog = make('not-in-scene');
+  const bead = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+  bead.name = 'sf-beacon-lamp-536'; scene.add(bead);
+  const program = make('beacon');
+  renderer.properties.get(bead.material).currentProgram = program;
+  assert.equal(veil(), 0, 'never holds the veil past the cap');
+  assert.equal(program.uses, 1, 'late scene program linked while still veiled');
+  assert.equal(backlog.uses, 0, 'no generic backlog drain past the cap');
+  assert.equal(render.veilDrain.lateDrained, 1);
+  render.flightVeilHoldsSim = false;
+  const after = make('after-lift');
+  const m2 = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()); scene.add(m2);
+  renderer.properties.get(m2.material).currentProgram = after;
+  assert.equal(veil(), 0);
+  assert.equal(after.uses, 0, 'nothing is forced once the veil has lifted');
 });
 
 test('wanted search ring is minted hidden on demand, named for the first-flight cohort', async () => {
@@ -283,4 +334,23 @@ test('hull hit-flash clone keeps the original program identity (key + compile ho
   assert.equal(mesh.material.customProgramCacheKey(), '', 'canonical key survives the clone');
   assert.equal(mesh.material.onBeforeCompile, hook, 'surface hook survives the clone');
   assert.equal(mesh2.material.customProgramCacheKey(), plain.customProgramCacheKey(), 'default materials unchanged in identity');
+});
+
+test('serial-link compile: captured programs are first-used at compile time only inside the hidden-link window', async () => {
+  const { installShaderLinkReporter } = await import('../src/render/shaderLinkReporter.js');
+  const { linkCapturedProgramsWhileHidden } = await import('../src/render/bloom.js');
+  const { renderer, make } = fakeLinkRenderer();
+  assert.equal(installShaderLinkReporter(renderer), true);
+  const material = new THREE.MeshBasicMaterial();
+  const program = make('late-cast');
+  renderer.properties.get(material).currentProgram = program;
+  assert.equal(linkCapturedProgramsWhileHidden(renderer, new Set([material])), 0, 'no window installed: draw path links');
+  let open = false;
+  renderer.userData.spacefaceHiddenLinkWindow = () => open;
+  assert.equal(linkCapturedProgramsWhileHidden(renderer, new Set([material])), 0, 'window closed (after the lift): untouched');
+  assert.equal(program.uses, 0);
+  open = true;
+  assert.equal(linkCapturedProgramsWhileHidden(renderer, new Set([material])), 1, 'behind the shell: linked now');
+  assert.equal(program.uses, 1);
+  assert.equal(linkCapturedProgramsWhileHidden(renderer, new Set([material])), 0, 'already used programs are not touched again');
 });

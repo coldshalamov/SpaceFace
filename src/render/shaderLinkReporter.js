@@ -96,6 +96,8 @@ export function installShaderLinkReporter(renderer, options = {}) {
     // First-use the still-unused programs of the VISIBLE part of `root` first (what the first presented
     // frames will draw), within a wall-clock budget; returns how many linked.
     drainVisible: (root, budgetMs) => drainVisibleUnused(context, root, budgetMs),
+    // drainVisible, then anything else the live scene holds (hidden included) before the global backlog.
+    drainScene: (root, budgetMs) => drainVisibleUnused(context, root, budgetMs, true),
   };
   guardProgramList(renderer, context);
   let canvas;
@@ -225,7 +227,7 @@ function drainUnused(context, max) {
 // to the generic order. Programs still pending on a parallel link are skipped (settled ones only).
 const DEFERRED_FIRST_USE_ROOT_RE = /^(SF_KeyedAsteroidInstances|sf-static-merge|SF_PlacePropSpecimenWarm)/;
 
-function drainVisibleUnused(context, root, budgetMs) {
+function drainVisibleUnused(context, root, budgetMs, includeHidden = false) {
   if (!root || typeof root.traverseVisible !== 'function' || pruneUnused(context) === 0) return 0;
   const props = context.renderer && context.renderer.properties;
   if (!props || typeof props.get !== 'function') return 0;
@@ -267,6 +269,12 @@ function drainVisibleUnused(context, root, budgetMs) {
       if (typeof node.traverse === 'function') node.traverse(scan);
     });
   }
+  // Third tier (drainScene only): anything else the live scene holds, hidden or not. Programs compiled for objects that
+  // are in the scene but not drawn yet (6da7 linktap: the story cast's Vesper SV3 harmonic surface and
+  // Morrow's R07 ivory, the beacon bead, asteroids created ~50 s early) were first-used only at their
+  // first presented draw after the lift (0.1-5.4 s each on a serial-link driver). Scene-held programs
+  // are what the first playable seconds draw, ahead of the global creation-order backlog.
+  if (includeHidden && linked === 0 && !spent && typeof root.traverse === 'function') root.traverse(scan);
   return linked;
 }
 
