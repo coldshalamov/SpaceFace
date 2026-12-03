@@ -4,7 +4,7 @@ Lane 2 encounter-receipt result on current `master` (`6da7e81af4e572b177bc3f2975
 
 ## What a player now gets
 
-No code changes. The current Easy deterministic seed-73311 Swarm run clears rounds 1-5 and beats the ordinary round-5 Iron Maw, but its Easy throw hit rate is low: **3 hits in 16 qualified releases (18.75%)**. Ten of 26 total releases were too slow to qualify. The run produced **zero classified room kills** despite those throws; 81 kills were bullets and 6 were other/unspecified. Iron Maw spawned at 237.333 s, engaged at 242.85 s (5.517 s after spawn) and died at 304.867 s.
+The deterministic encounter receipt now preserves the simulation frame around every scored throw miss, kill and death: input seed, exact tick, player/payload/aim-target or victim pose, velocity, hull, shield, life generation and alive state. The current Easy deterministic seed-73311 Swarm run clears rounds 1-5 and beats the ordinary round-5 Iron Maw, but its Easy throw hit rate is low: **3 hits in 16 qualified releases (18.75%)**. Ten of 26 total releases were too slow to qualify. The run produced **zero classified room kills** despite those throws; 81 kills were bullets and 6 were other/unspecified. Iron Maw spawned at 237.333 s, engaged at 242.85 s (5.517 s after spawn) and died at 304.867 s.
 
 ## What was checked and what it showed
 
@@ -77,9 +77,22 @@ A follow-up seed-4242 run with the same persona and difficulty also cleared roun
 
 Raw second-seed evidence is preserved beside the first run as `.devshots/vm-lanes/t4-encounter-receipts/easy-swarm-round5-seed4242.json` and `seed4242.log`.
 
+## Frame-preservation receipt
+
+The updated `src/testing/bots/runner.js` schema still reports `spaceface.botMetrics.v1`; it now adds `releaseFrame` to every scored throw miss, `frame` to every exported kill, and a top-level `deaths` array with per-death frames. This is a measurement-harness change only: bot input, difficulty, enemy counts, fixed-step simulation and outcomes are unchanged.
+
+| Seed | Miss frames preserved | Kill frames preserved | Death frames | Raw evidence |
+|---|---:|---:|---:|---|
+| 73311 | 13/13 | 87/87 | 0 deaths | `.devshots/vm-lanes/t4-encounter-receipts/easy-swarm-round5-seed73311-frames.json` |
+| 4242 | 7/7 | 90/90 | 0 deaths | `.devshots/vm-lanes/t4-encounter-receipts/easy-swarm-round5-seed4242-frames.json` |
+
+Example seed-73311 blocked miss: tick **394**, player at (-2065.532, -1916.452) with velocity (-107.74, 129.328), thrown ship `317`/generation 317 at (-2251.582, -2133.182) with velocity (-76.338, 20.564), aimed at ship `319`/generation 319 at (-2290.278, -2138.129). Example first kill: tick **690**, victim ship `319`/generation 319 at (-2294.61, -2130.294), hull 0, with the player at (-1977.672, -2276.741); no impactor id was present.
+
+Focused regression coverage is `node --test test/bot-throw-attribution.test.mjs test/bots-headless.test.mjs test/gate-bot-maw.test.mjs`: **8/8 pass**. The attribution test now pins the exported miss and kill frame rows.
+
 ## What is still wrong or unverified
 
 - Two deterministic seed/persona runs are a small sample, not a broad confidence interval.
-- No rendered screenshots were captured; the repeatable evidence is exact deterministic input seed plus sim-time/fixed-step-frame receipts. The visual-frame part of the lane row remains open.
+- These are simulation-frame receipts, not rendered screenshots; the exact visual camera composition around each event remains unverified.
 - Hit timestamps are not individually exported by the current metrics schema; only first-hit latency and miss receipts are itemized.
 - A low bot hit rate is not automatically a player-facing defect: `gunner:ordinary` aim and release choices are part of the measurement. It is still a repeatable Easy baseline for comparison.
