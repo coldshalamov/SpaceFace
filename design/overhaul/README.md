@@ -25,10 +25,10 @@ quality that anyone would notice".
 | [09 Sound](09_SOUND.md) | The last lane; the game reads muted |
 | [10 Engine](10_ENGINE.md) | The active playable-flight spec. Control and motion, backend replacement, agent assignments and player-route acceptance. |
 | [11 Work inventory](11_ORDER_OF_WORK.md) | The original tweaks and productions, retained for context |
-| Retired (CLEANUP-1 I1) | Docs 12/13/15/16, HANDOFF_PERF_SESSION.md and the root GOAL_PROMPT.txt retired to git history — the open work is [24](24_FINISH_PROGRAM.md) + [build_map.md](../../build_map.md) + [25](25_FIRST_HOUR_PLAN.md) + [26](26_OWNER_DIRECTIONS_LEDGER.md) |
+| Retired (CLEANUP-1 I1) | Docs 12/13/15/16, HANDOFF_PERF_SESSION.md and the root GOAL_PROMPT.txt retired to git history — the open work is [24](24_FINISH_PROGRAM.md) + [build_map.md](../../build_map.md) + [25](25_FIRST_HOUR_PLAN.md) + [26](26_OWNER_DIRECTIONS_LEDGER.md), and the current order is the Director's cut: [DIRECTOR-BRIEF](../program/codex/DIRECTOR-BRIEF.md) → [PRIORITIES](../program/codex/PRIORITIES.md) |
 | [14 Performance evidence](14_PERF_PLAN.md) | Dated measurements and experiments |
 | [17 Stage-one campaign](17_AGENTIC_CAMPAIGN.md) | Product completion bar and campaign history |
 | [18 Zero-pop-in residency](18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md) | The asset-residency and shader-warmup architecture (cooking, closed-cast banks) |
 
 Follow the owner's direction and [root AGENTS.md](../../AGENTS.md). Start flight stability and performance work at
-[10 Engine](10_ENGINE.md). Status lives in [26](26_OWNER_DIRECTIONS_LEDGER.md) (owner directions) and [25](25_FIRST_HOUR_PLAN.md) (first hour). Historical receipts, handoffs, and queues supply evidence.
+[10 Engine](10_ENGINE.md). Status lives in [26](26_OWNER_DIRECTIONS_LEDGER.md) (owner directions) and [25](25_FIRST_HOUR_PLAN.md) (first hour); the current order of work is [PRIORITIES](../program/codex/PRIORITIES.md). Historical receipts, handoffs, and queues supply evidence.

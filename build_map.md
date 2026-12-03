@@ -7,6 +7,32 @@ on the INFERENCE board ([`design/program/INFERENCE_IDEAS.md`](design/program/INF
 [`INFERENCE_LANES.md`](design/program/INFERENCE_LANES.md) with the workflows in
 [`design/inference-workflows/README.md`](design/inference-workflows/README.md).
 
+> **Current build plans — the Director's cut (2026-12-02).** This map is the index and the long-term
+> plan. The plans below are its detailed extension and **the current order of work**; read them beside
+> this page, before the rest of the map:
+>
+> | Start here | What it settles |
+> |---|---|
+> | [`DIRECTOR-BRIEF.md`](design/program/codex/DIRECTOR-BRIEF.md) | What the game is short of, the seven promises, what to protect, how to judge work |
+> | [`PRIORITIES.md`](design/program/codex/PRIORITIES.md) | The order: the first route before everything else; Track A and Track B run together |
+> | [`LEAD-ANSWERS.md`](design/program/codex/LEAD-ANSWERS.md) | Every open question the plan library raised, settled |
+>
+> The Director's-cut plans (each marked `Director's cut · 2026-12-02` or ending in a `Director's
+> review`) **are the current build plans**: [CX-001](design/program/codex/CX-001-sixty-on-the-laptop.md)
+> the frame, [CX-010](design/program/codex/CX-010-the-line-hummingbird-and-wrecking-ball.md) the Line,
+> [CX-018](design/program/codex/CX-018-impact-without-shake.md) impact,
+> [CX-019](design/program/codex/CX-019-the-camera-never-loses-the-fight.md) the camera,
+> [CX-024](design/program/codex/CX-024-run-over-and-again.md) Run over,
+> [CX-106](design/program/codex/CX-106-the-first-five-minutes-scored.md) the first five minutes,
+> [CX-113](design/program/codex/CX-113-boss-design-sheets.md) the Iron Maw,
+> [CX-131](design/program/codex/CX-131-title-scene-decided.md) the title,
+> [CX-138](design/program/codex/CX-138-hud-content-contract.md) the HUD,
+> [CX-144](design/program/codex/CX-144-level-up-cards-decided.md) the cards,
+> [CX-181](design/program/codex/CX-181-the-foundry-is-a-place.md) the Foundry,
+> [CX-182](design/program/codex/CX-182-shadows-and-the-floor-remembers.md) shadows and marks.
+> They win over older text in the library or this map. [`WISH-THE-REPLAY.md`](design/program/WISH-THE-REPLAY.md)
+> is the separate one-agent brief the owner dispatches; Codex does not build it.
+
 The design it serves: [`design/overhaul/01_THE_GAME.md`](design/overhaul/01_THE_GAME.md) (what the
 game is) and [`design/game/`](design/game/README.md) (docs 09–20, what the work must produce). The
 [rulings](design/overhaul/00_RULINGS.md) override older wording wherever they conflict. Completed
@@ -15,12 +41,17 @@ work is struck from here and recorded in [`build_map_done.md`](build_map_done.md
 Landed since this map was consolidated (2026-11-27) also appears in `build_map_done.md`; an open
 row below whose work already landed gets struck in the same commit that lands it.
 
-# The Codex library (written 2026-12-01, for Codex while the lead is away until 2026-12-05 23:00)
+# The current plans: the Director's cut and the Codex library (extension of this map)
 
-Exact plans, with every taste call already made, for a dogged coder with no taste. Start with
-[`design/program/codex/README.md`](design/program/codex/README.md): how to run them, the bar, the hard laws, and the
-copy rule. **Waves run in order;** plans inside a wave run in parallel unless they list a conflict. Each plan names
-its build-map chunk.
+Written 2026-12-01 for Codex while the lead is away until 2026-12-05 23:00, and cut over on 2026-12-02
+against photographs of today's screens and a read of the shipped code. Start with
+[`design/program/codex/README.md`](design/program/codex/README.md), then
+[`DIRECTOR-BRIEF.md`](design/program/codex/DIRECTOR-BRIEF.md),
+[`PRIORITIES.md`](design/program/codex/PRIORITIES.md) and
+[`LEAD-ANSWERS.md`](design/program/codex/LEAD-ANSWERS.md). **The waves below say what can run in
+parallel; `PRIORITIES.md` sets the order.** Each plan names its build-map chunk.
+[`design/program/WISH-THE-REPLAY.md`](design/program/WISH-THE-REPLAY.md) is the separate one-agent
+brief and sits outside this library on purpose: Codex does not build it.
 
 | Wave | Plan | Chunk | The player-visible outcome |
 |---|---|---|---|

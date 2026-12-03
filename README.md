@@ -93,7 +93,9 @@ the full contract and [`docs/README.md`](docs/README.md) for task-oriented docum
 
 Current design authority lives in [`design/overhaul/`](design/overhaul/README.md) (started by the
 rulings in [`design/overhaul/00_RULINGS.md`](design/overhaul/00_RULINGS.md)). Big chunks of work for
-powerful agents live on [`build_map.md`](build_map.md); small polish and chores go through the
+powerful agents live on [`build_map.md`](build_map.md), extended and ordered by the current Director's
+cut ([`DIRECTOR-BRIEF.md`](design/program/codex/DIRECTOR-BRIEF.md) →
+[`PRIORITIES.md`](design/program/codex/PRIORITIES.md) → the marked plans); small polish and chores go through the
 INFERENCE workflows in [`design/inference-workflows/README.md`](design/inference-workflows/README.md).
 Status and observed results are in the [owner directions ledger](design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md) and the [first-hour plan](design/overhaul/25_FIRST_HOUR_PLAN.md).
 

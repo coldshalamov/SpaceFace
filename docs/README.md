@@ -2,14 +2,15 @@
 # SpaceFace documentation
 
 This is the navigation front door for engineering and world-content documentation. It does not own
-product status — that is [`design/overhaul/12_PIPELINE.md`](../design/overhaul/12_PIPELINE.md).
+product status — that is the [owner directions ledger](../design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md)
+and the [first-hour plan](../design/overhaul/25_FIRST_HOUR_PLAN.md).
 
 ## Start by task
 
 | Need | Read |
 |---|---|
 | Orient in the repo — what this game is, how the docs fit together | [`ORIENTATION.md`](./ORIENTATION.md) |
-| Find work: big chunks / chores / status | [`../build_map.md`](../build_map.md) · [`design/program/INFERENCE_LANES.md`](../design/program/INFERENCE_LANES.md) · [`design/overhaul/12_PIPELINE.md`](../design/overhaul/12_PIPELINE.md) |
+| Find work: big chunks / chores / status | [`../build_map.md`](../build_map.md) and its current extension [`DIRECTOR-BRIEF.md`](../design/program/codex/DIRECTOR-BRIEF.md) → [`PRIORITIES.md`](../design/program/codex/PRIORITIES.md) · [`design/program/INFERENCE_LANES.md`](../design/program/INFERENCE_LANES.md) · [owner directions ledger](../design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md) |
 | Named task or symptom door | [`TASK_ROUTER.md`](./TASK_ROUTER.md) |
 | Shared-checkout work, validation, and reporting | [`AGENT_OPERATIONS.md`](./AGENT_OPERATIONS.md) |
 | Owner preferences and verified workspace facts | [`AGENT_LESSONS.md`](./AGENT_LESSONS.md) |
@@ -34,7 +35,7 @@ product status — that is [`design/overhaul/12_PIPELINE.md`](../design/overhaul
 ## Documentation classes
 
 - **Authority:** root `AGENTS.md`, `ARCHITECTURE.md`, `design/overhaul/`, `design/game/`.
-- **Plans and work:** `build_map.md` (chunks), `design/program/INFERENCE_*` + `design/inference-workflows/` (chores), the live board `design/overhaul/12_PIPELINE.md` (status).
+- **Plans and work:** `build_map.md` (chunks) and its current extension the Director's cut (`design/program/codex/DIRECTOR-BRIEF.md` → `PRIORITIES.md` → the marked plans), `design/program/INFERENCE_*` + `design/inference-workflows/` (chores), the owner directions ledger `design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md` (status).
 - **Navigation/reference:** `MODULE_MAP.md`, `COMMON_BUGS.md`, `SEARCH_CONTEXT.md`, `TASK_ROUTER.md`.
 - **Generated indexes:** `EVENT_ROUTING.md` and `SYSTEM_REGISTRY.md`; regenerate with `npm run build:indexes`.
 - **Canon:** `worldbuilding/` (prose canon; runtime code owns implementation truth).

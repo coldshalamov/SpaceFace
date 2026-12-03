@@ -3,7 +3,9 @@
 **This folder is what SpaceFace is.** When any other document disagrees with it, this folder wins
 (after the owner's own words, `design/VISION.md`, and `design/overhaul/`, whose
 [rulings](../overhaul/00_RULINGS.md) amend this folder where they say so). Work is planned on
-[`build_map.md`](../../build_map.md) (big chunks) and the INFERENCE board
+[`build_map.md`](../../build_map.md) (big chunks), extended and ordered by the current Director's cut
+([`DIRECTOR-BRIEF.md`](../program/codex/DIRECTOR-BRIEF.md) →
+[`PRIORITIES.md`](../program/codex/PRIORITIES.md) → the marked plans), and the INFERENCE board
 ([`../inference-workflows/README.md`](../inference-workflows/README.md)); this folder says what the
 work must produce.
 

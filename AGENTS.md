@@ -42,8 +42,11 @@ lands it.
   the owner's rulings (`00`), what has been inspected (`02`), and the live status
   ([`26`](design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md) + [`25`](design/overhaul/25_FIRST_HOUR_PLAN.md)). For freezes, hitches, frame rate, and flight
   responsiveness, use the [playable-flight spec](design/overhaul/10_ENGINE.md).
-- Where work is planned: **big chunks for powerful agents** live on [`build_map.md`](build_map.md);
-  **small polish, chores and plants** go through the INFERENCE board
+- Where work is planned: **big chunks for powerful agents** live on [`build_map.md`](build_map.md),
+  read with the current build plans it extends — [`DIRECTOR-BRIEF.md`](design/program/codex/DIRECTOR-BRIEF.md),
+  [`PRIORITIES.md`](design/program/codex/PRIORITIES.md) and the Director's-cut plans in
+  [`design/program/codex/`](design/program/codex/README.md), plus the separate
+  [`WISH-THE-REPLAY.md`](design/program/WISH-THE-REPLAY.md); **small polish, chores and plants** go through the INFERENCE board
   ([`design/program/INFERENCE_LANES.md`](design/program/INFERENCE_LANES.md) and
   [`design/inference-workflows/README.md`](design/inference-workflows/README.md)). No other file
   opens a work queue.
@@ -86,7 +89,7 @@ Several agents edit this one folder at the same time.
 | Module owners | [`docs/MODULE_MAP.md`](docs/MODULE_MAP.md), then the nearest `AGENTS.md` |
 | How the engine fits together | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
 | What the game should be | [`design/overhaul/`](design/overhaul/README.md) |
-| Where the work is (big chunks, reservoir, refusals) | [`build_map.md`](build_map.md) |
+| Where the work is (big chunks, reservoir, refusals) | [`build_map.md`](build_map.md) and its current extension: [`DIRECTOR-BRIEF.md`](design/program/codex/DIRECTOR-BRIEF.md) → [`PRIORITIES.md`](design/program/codex/PRIORITIES.md) → the Director's-cut plans in [`design/program/codex/`](design/program/codex/README.md) |
 | Reusable implementation packets | [`design/program/codex/README.md`](design/program/codex/README.md) |
 | Small polish, chores, plants (INFERENCE) | [`design/program/INFERENCE_LANES.md`](design/program/INFERENCE_LANES.md) → [`design/inference-workflows/README.md`](design/inference-workflows/README.md) |
 | What landed and who is building what | [`design/overhaul/26`](design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md) + [`25`](design/overhaul/25_FIRST_HOUR_PLAN.md) |

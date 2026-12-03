@@ -3,14 +3,15 @@
 
 Use this page when the task is a named workflow or a recurring symptom. Ordinary code work starts at
 root [`AGENTS.md`](../AGENTS.md) → [`MODULE_MAP.md`](./MODULE_MAP.md) → the nearest `AGENTS.md`.
-Work is planned on [`build_map.md`](../build_map.md) (big chunks) and the INFERENCE board
-([`design/program/INFERENCE_LANES.md`](../design/program/INFERENCE_LANES.md)); the live board
-([`design/overhaul/12_PIPELINE.md`](../design/overhaul/12_PIPELINE.md)) records status. No other
-page assigns or orders work.
+Work is planned on [`build_map.md`](../build_map.md) (big chunks, extended by the current Director's
+cut: [`DIRECTOR-BRIEF.md`](../design/program/codex/DIRECTOR-BRIEF.md) →
+[`PRIORITIES.md`](../design/program/codex/PRIORITIES.md)) and the INFERENCE board
+([`design/program/INFERENCE_LANES.md`](../design/program/INFERENCE_LANES.md)); the
+[owner directions ledger](../design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md) records status.
 
 | Task or symptom | Start here |
 |---|---|
-| Plan a big chunk of work, or find the next big thing to build | [`build_map.md`](../build_map.md) — "How to take a chunk" |
+| Plan a big chunk of work, or find the next big thing to build | [`build_map.md`](../build_map.md) — "How to take a chunk"; for the current order, read [`PRIORITIES.md`](../design/program/codex/PRIORITIES.md) |
 | Small polish, a chore, a plant, or an `INFERENCE N` run | [`design/program/INFERENCE_LANES.md`](../design/program/INFERENCE_LANES.md) → [`design/inference-workflows/README.md`](../design/inference-workflows/README.md); plants: [`design/program/INFERENCE_PLANTS.md`](../design/program/INFERENCE_PLANTS.md); chores: [`design/program/INFERENCE_IDEAS.md`](../design/program/INFERENCE_IDEAS.md) |
 | Flight response, freezes, hitches, frame rate, sim cost | [`design/overhaul/10_ENGINE.md`](../design/overhaul/10_ENGINE.md); asset residency: [`design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md`](../design/overhaul/18_ZERO_POPIN_ASSET_RESIDENCY_PLAN.md) |
 | Combat, Swarm, AI, or physics rules | the named design page ([`design/overhaul/03_COMBAT.md`](../design/overhaul/03_COMBAT.md), [`04_SWARM.md`](../design/overhaul/04_SWARM.md)) and [`design/game/11–15`](../design/game/README.md); feel guts: [`design/program/FUN_CONVERGENCE_LOOP.md`](../design/program/FUN_CONVERGENCE_LOOP.md) |

@@ -10,6 +10,11 @@
 > 2. **A fix is exact:** the file, the selector or constant, the value, and the check that proves it.
 > 3. **Replacing something that works needs a before and an after** (DIRECTOR-BRIEF §5c).
 
+**Where this sits:** this library is the detailed extension of [`build_map.md`](../../../build_map.md);
+the map's front page points here first. The separate one-agent brief
+[`design/program/WISH-THE-REPLAY.md`](../WISH-THE-REPLAY.md) is not part of this library — Codex does
+not build it.
+
 **Who this is for:** Codex (GPT 6.2 Sol), with parallel subagents, working while the lead (Claude) is away until its
 weekly reset on 2026-12-05 23:00 ET. The owner's brief for you, in his words: "insanely dogged… godlike coding
 abilities and 3d capabilities, but no common sense… they write stupid copy and just overall make lame bad taste

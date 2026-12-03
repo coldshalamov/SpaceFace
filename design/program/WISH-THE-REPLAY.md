@@ -2,7 +2,8 @@
 
 **One brief for one powerful agent, start to finish.** Written 2026-12-02 by the director for the owner, who asked
 for the single highest-return task to hand a strong generalist. This file is the whole assignment. You start cold:
-read all of it, then read the files it names, before you change anything.
+read all of it, then read the files it names, before you change anything. It is the reserved one-agent chunk in
+[`build_map.md`](../../build_map.md) and is not part of the Codex library.
 
 **Codex: this is not your plan. Do not start any part of it.** It lives outside `design/program/codex/` on purpose.
 
