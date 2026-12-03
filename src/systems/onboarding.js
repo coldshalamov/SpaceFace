@@ -191,6 +191,7 @@ import {
   normalizeActivity,
   setEntityDoctrine,
 } from '../ai/doctrine.js';
+import { openingCastProgramHoldExemplarSpecs } from '../render/openingCastProgramHold.js';
 
 const FIT_FEEL_DEFS = new Map();
 for (const def of [...MODULES, ...WEAPONS]) {
@@ -3406,6 +3407,14 @@ export const onboarding = {
     if (raider) { raider.id = 'onboarding_warm_raider'; specs.push(raider); }
     const patrol = makeEnemySpawnSpec('patrol_lawman', 1, origin, opts);
     if (patrol) { patrol.id = 'onboarding_warm_patrol'; specs.push(patrol); }
+    // The opening cast (Morrow R-07, Vesper SV-3, the opening site machines) spawns on deferred
+    // sector-enter beats, often after the veil lifts. The renderer's 'opening-warm:' roster that
+    // carries their hold exemplars does not run on menu -> New Game (6da7 lh-r5c1: no
+    // SF_OpeningSpeciesWarm root, 0 held materials; the cast's programs were first created at the
+    // live spawn, +1.8..+7.4 s after lift). Ride this loading-time runway instead: the same
+    // production build path (vf.build of the real drone/machine spec), compiled behind the veil,
+    // and the first exemplar per kind holds its materials (openingCastProgramHold.js).
+    for (const spec of openingCastProgramHoldExemplarSpecs('onboarding-cast-hold:')) specs.push(spec);
     bus.emit('onboarding:rosterPrewarm', { specs });
   },
 

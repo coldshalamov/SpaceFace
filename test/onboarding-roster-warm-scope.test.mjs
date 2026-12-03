@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { onboarding } from '../src/systems/onboarding.js';
 import { render } from '../src/render/renderer.js';
 import { wreckVisualExemplarSpecs } from '../src/render/visualFactory.js';
+import { openingCastProgramHoldExemplarSpecs } from '../src/render/openingCastProgramHold.js';
 
 const onboardingWreckIds = () => new Set(wreckVisualExemplarSpecs('onboarding-roster-prewarm:wreck:').map((spec) => spec.id));
 
@@ -13,6 +14,11 @@ function scriptedPayload() {
     state: { tick: 0, playerId: 1, entities: new Map([[1, { pos: { x: 0, z: 0 } }]]) },
     bus: { emit(name, value) { if (name === 'onboarding:rosterPrewarm') payload = value; } },
   });
+  const castIds = openingCastProgramHoldExemplarSpecs('onboarding-cast-hold:').map((spec) => spec.id);
+  assert.ok(castIds.length > 0);
+  assert.deepEqual(payload.specs.slice(2).map((spec) => spec.id), castIds,
+    'the opening cast hold exemplars ride the loading runway after the hulls');
+  payload.specs = payload.specs.slice(0, 2);
   assert.equal(payload.specs.length, 2, 'the real intro requests its raider and patrol');
   return payload;
 }
@@ -165,4 +171,25 @@ test('a coalesced full-scope request is retained even when it names no new hull'
   assert.equal(h.owner._rosterPrewarmLeafWarmed, true);
   assert.equal(h.owner._rosterPrewarmCatalogAttempted, true);
   for (const spec of payload.specs) assert.equal(h.builds.filter((built) => built === spec).length, 2);
+});
+
+test('the intro runway builds and compiles each opening cast hold exemplar once, hidden (6da7 lh-r5c1)', async (t) => {
+  let payload;
+  onboarding._warmScriptedCohort.call({
+    state: { tick: 0, playerId: 1, entities: new Map([[1, { pos: { x: 0, z: 0 } }]]) },
+    bus: { emit(name, value) { if (name === 'onboarding:rosterPrewarm') payload = value; } },
+  });
+  const cast = payload.specs.filter((spec) => String(spec.id).startsWith('onboarding-cast-hold:'));
+  assert.ok(cast.some((spec) => spec.type === 'drone' && spec.data.morrow === true), 'Morrow exemplar');
+  assert.ok(cast.every((spec) => spec.data.openingCastProgramHold === true), 'every cast exemplar holds its programs');
+  const h = harness(t);
+  h.admit(payload, scriptedScope);
+  await h.settle();
+  for (const spec of cast) {
+    const built = h.builds.filter((b) => b === spec);
+    assert.equal(built.length, 1, `${spec.id} builds through the production factory once`);
+    const mesh = h.compiled.find((subject) => subject && subject.name === `warm:${spec.id}`);
+    assert.ok(mesh, `${spec.id} is compiled behind the veil`);
+    assert.equal(mesh.visible, false, 'the exemplar never draws');
+  }
 });
