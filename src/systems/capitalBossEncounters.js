@@ -296,8 +296,10 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
   };
   const swallowMawPayload = (body, mouth) => {
     const { state, helpers } = ctx;
-    const { fight, boss } = mouth;
+    const { fight, boss, jawOpen, stunnedOpen, stuckOpen } = mouth;
     const bite = mawBiteFor(body);
+    const recovery = fight.recovery;
+    const stunUntil = fight.mawStunUntil;
     const chain = readPlayerAssistChain(body, state, { observeOnly: true });
     const hit = helpers.routeCombatDamage({
       attackerId: chain?.rootActorId ?? null,
@@ -309,8 +311,19 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
     });
     if (!(hit?.hullDamage > 0) || !helpers.removeEntity(body.id, { reason: 'iron_maw_swallowed' })) return false;
     if (bite === 'liveDart') {
-      fight.recovery.durationTicks += mawSpec.liveDartExtensionTicks;
-      fight.nextAt += mawSpec.liveDartExtensionTicks;
+      // Damage can finish the fight synchronously. Extend only the still-live opening that
+      // admitted this Dart. The jaw that stays open after 120 seconds needs no timer.
+      if (!stuckOpen && boss.alive !== false && liveSwarmIronMaw(state) === fight) {
+        const extraTicks = mawSpec.liveDartExtensionTicks;
+        if (jawOpen && recovery && fight.recovery === recovery) {
+          recovery.durationTicks += extraTicks;
+          fight.nextAt += extraTicks;
+        } else if (stunnedOpen && fight.mawStunUntil === stunUntil) {
+          fight.mawStunUntil += extraTicks;
+          fight.nextAt = Math.max(fight.nextAt, fight.mawStunUntil);
+          if (recovery?.stunned && fight.recovery === recovery) recovery.durationTicks += extraTicks;
+        }
+      }
       sayMawLine(fight, 'liveDartSwallow');
     } else {
       sayMawLine(fight, 'firstSwallow');

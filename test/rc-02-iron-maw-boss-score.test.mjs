@@ -452,14 +452,17 @@ test('an aimed miss leaves Iron Maw intact and a physical recovery hit pays once
   } finally { sim.dispose(); }
 });
 
-test('the shared jaw consumes an ordinary throw, a spent Dart, and a live Dart at their exact bite sizes', async (t) => {
+test('the shared jaw consumes ordinary throws, spent Darts, and live Darts across its openings', async (t) => {
   const previousFlags = snapshotFeatureMaps();
   applyFeatureConfigToMaps(PRODUCTION_FEATURES);
   t.after(() => restoreFeatureMaps(previousFlags));
-  for (const { enemyId, spent } of [
+  for (const { enemyId, spent, lethal = false, opening = 'recovery' } of [
     { enemyId: 'wasp_swarmer', spent: false },
     { enemyId: 'detonator_dart', spent: false },
     { enemyId: 'detonator_dart', spent: true },
+    { enemyId: 'detonator_dart', spent: false, lethal: true },
+    { enemyId: 'detonator_dart', spent: false, opening: 'stun' },
+    { enemyId: 'detonator_dart', spent: false, opening: 'stuck' },
   ]) {
     const sim = createSimulation({ seed: SEED, systems: [
       spawnBudget, physics, combat, impulseCharges, survivalWave, tetherGameplay,
@@ -554,7 +557,7 @@ test('the shared jaw consumes an ordinary throw, a spent Dart, and a live Dart a
       assert.ok(darts().length >= 5, 'the staged Dart arrives by the opening');
 
       // Put the normally acquired body on a valid incoming line to isolate the outcome.
-      const mouth = readIronMawMouth(state);
+      let mouth = readIronMawMouth(state);
       const { boss, fight, forwardX, forwardZ } = mouth;
       assert.equal(mouth.radius, 40);
       assert.ok(Math.abs(Math.hypot(mouth.x - boss.pos.x, mouth.z - boss.pos.z) - 70) < 1e-8);
@@ -574,7 +577,25 @@ test('the shared jaw consumes an ordinary throw, a spent Dart, and a live Dart a
         assert.equal(capitalBossReadouts(state)[0]?.move?.counter, expectedCounter);
         assert.equal(capitalBossReadouts(paintedState())[0]?.move?.counter, expectedCounter);
       }
+      if (opening !== 'recovery') {
+        fight.recovery = null;
+        if (opening === 'stun') {
+          fight.mawStunUntil = fight.clock + IRON_MAW.swarmMouth.keelbreakerStunTicks;
+          fight.nextAt = fight.mawStunUntil;
+        } else {
+          fight.clock = IRON_MAW.swarmMouth.stuckOpenTicks;
+          fight.nextAt = fight.clock + IRON_MAW.swarmMouth.openTicks;
+        }
+        mouth = readIronMawMouth(state);
+        assert.equal(mouth?.jawOpen, false);
+        assert.equal(mouth?.stunnedOpen, opening === 'stun');
+        assert.equal(mouth?.stuckOpen, opening === 'stuck');
+      }
+      const previousStunEnd = fight.mawStunUntil;
       const previousRecoveryEnd = fight.nextAt;
+      const openedRecovery = fight.recovery;
+      const previousRecoveryDuration = openedRecovery?.durationTicks;
+      if (lethal) boss.hull = boss.hullMax * 0.25;
       const incomingSpeed = 160;
       Object.assign(body.pos, { x: boss.pos.x + 110 * forwardX, z: boss.pos.z + 110 * forwardZ });
       Object.assign(body.vel, { x: -incomingSpeed * forwardX, z: -incomingSpeed * forwardZ });
@@ -588,14 +609,38 @@ test('the shared jaw consumes an ordinary throw, a spent Dart, and a live Dart a
       assert.equal(release.prediction.onSolution, true);
       assert.equal(release.aimSynthetic, true, 'the shared jaw geometry drives throw prediction');
       assert.equal(blasts.length, 0, 'release alone never spends the Dart');
-      for (let i = 0; i < 100 && body.alive; i++) step(true);
+      assert.doesNotThrow(() => {
+        for (let i = 0; i < 100 && body.alive; i++) step(true);
+      });
       assert.equal(whipHits.some((event) => event.targetId === body.id && event.victimId === boss.id), false);
       const liveDart = enemyId === 'detonator_dart' && !spent;
       assert.equal(blasts.length, 0, 'the swallowed Dart does not also strike through blast damage');
-      assert.equal(body.alive, false);
+      assert.equal(body.alive, false, 'the swallow commits the Dart removal');
       const meals = swallows.filter(event => event.bodyId === body.id);
       assert.equal(meals.length, 1);
       assert.equal(meals[0].damage, boss.hullMax * (liveDart ? 0.25 : 0.10));
+      if (lethal) {
+        step(true);
+        assert.equal(swallows.filter(event => event.bodyId === meals[0].bodyId).length, 1);
+        assert.equal(boss.hull, 0);
+        assert.equal(boss.alive, false);
+        assert.equal(fight.terminal, 'victory');
+        assert.equal(fight.recovery, null);
+        assert.equal(fight.nextAt, previousRecoveryEnd);
+        assert.equal(openedRecovery.durationTicks, previousRecoveryDuration);
+        assert.equal(readIronMawMouth(state), null);
+        continue;
+      }
+      if (opening !== 'recovery') {
+        const extension = opening === 'stun' ? IRON_MAW.swarmMouth.liveDartExtensionTicks : 0;
+        assert.equal(fight.mawStunUntil, opening === 'stun' ? previousStunEnd + extension : previousStunEnd);
+        assert.equal(fight.nextAt, previousRecoveryEnd + extension);
+        assert.equal(fight.phase, 'recovery');
+        assert.equal(fight.recovery, null);
+        assert.equal(readIronMawMouth(state)?.stuckOpen, opening === 'stuck');
+        assert.equal(readIronMawMouth(state)?.stunnedOpen, opening === 'stun');
+        continue;
+      }
       assert.equal(fight.nextAt, previousRecoveryEnd + (liveDart ? 120 : 0));
       assert.ok(readIronMawMouth(paintedState()), 'eating does not close the jaw');
 

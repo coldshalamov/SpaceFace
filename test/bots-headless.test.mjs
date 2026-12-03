@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bootHeadlessGame, BotInputBridge } from '../src/testing/bots/harness.js';
+import { runBotSession } from '../src/testing/bots/runner.js';
 
 test('headless production boot accepts lane keyboard, mouse, and world-cursor input', async () => {
   const rt = await bootHeadlessGame({ seed: 73311, swarm: true });
@@ -20,4 +21,38 @@ test('headless production boot accepts lane keyboard, mouse, and world-cursor in
   } finally {
     rt.dispose();
   }
+});
+
+test('the Swarm bot range opens the seeded Foundry fight at its first round', async () => {
+  async function opening(rounds) {
+    let start;
+    const result = await runBotSession({
+      seed: 73311,
+      rounds,
+      maxTicks: 240,
+      completion: ({ state }) => {
+        if (state.run.phase !== 'active') return null;
+        const fight = state.capitalBossEncounters?.fights?.['swarm:w5'];
+        start = {
+          wave: state.run.wave,
+          arena: state.run.arenaId,
+          phase: state.run.phase,
+          seed: state.run.seed,
+          ironMaw: fight?.encounterId === 'capital_boss_hulk'
+            && state.entities.get(fight.bossId)?.alive === true,
+        };
+        return 'opening-active';
+      },
+    });
+    assert.equal(result.endReason, 'opening-active');
+    assert.deepEqual(result.roundsCleared, []);
+    return start;
+  }
+
+  assert.deepEqual(await opening([5, 5]), {
+    wave: 5, arena: 'helios_core', phase: 'active', seed: 73311, ironMaw: true,
+  });
+  assert.deepEqual(await opening([1, 5]), {
+    wave: 1, arena: 'helios_core', phase: 'active', seed: 73311, ironMaw: false,
+  });
 });

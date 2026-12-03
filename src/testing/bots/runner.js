@@ -338,7 +338,7 @@ export async function runBotSession({
   maxTicks = null,
   hullId = 'ship_hornet',
   loadout = null,
-  wave = 1,
+  wave = Array.isArray(rounds) && Number.isInteger(rounds[0]) && rounds[0] > 0 ? rounds[0] : 1,
   difficulty = 'standard',
   instrumentation = null,
   completion = null,
