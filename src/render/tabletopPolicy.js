@@ -818,8 +818,8 @@ function isComposableThreatType(entity) {
 }
 
 // A live Flyby Focus lease names the contact the GAME has decided the player is dealing with right
-// now: state.player.flybyFocus.targetId is its dedicated lease authority while Focus slows time to
-// 50% and opens the latch window. The lease is granted on pass GEOMETRY (proximity + closing speed,
+// now: state.player.flybyFocus.targetId is its dedicated lease authority while Focus opens the
+// latch window. The lease is granted on pass GEOMETRY (proximity + closing speed,
 // flybyFocus.js:173-213), not on the
 // leased ship having targeted the player, so a genuine high-speed pass by a hostile whose combat
 // target is someone else read as ambient traffic here and could leave the frame for the whole

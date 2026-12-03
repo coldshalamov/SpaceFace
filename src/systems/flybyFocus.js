@@ -19,11 +19,11 @@ import { entityIndexVersion, entityIndexLaneVersion, indexedShipLikeScan } from 
 const FOCUS_DURATION_S = 3.0;
 // Two cooldowns, because they answer two different questions.
 //   COOLDOWN_S is the global anti-spam floor: however many hostiles are on the field, the game may
-//     not open a new bullet-time window more often than this.
+//     not open a new focus window more often than this.
 //   TARGET_COOLDOWN_S is per-target and is the one that fixes the knife fight. With only the global
 //     scalar, the SAME ship could re-open a 3 s window every 4 s — a circling duel spent three
-//     quarters of its life in slow motion. Measured from acquisition, so it contains the 3 s window
-//     plus ~11 s of true cooldown: roughly one to two complete doctrine attack cycles
+//     quarters of its life under the focus reading. Measured from acquisition, so it contains the
+//     3 s window plus ~11 s of true cooldown: roughly one to two complete doctrine attack cycles
 //     (src/ai/combatDoctrine.js ingress→strike→extend→reform), i.e. the same ship gets at most one
 //     focus per pass sequence while a genuinely NEW threat is still gated only by the 4 s floor.
 const COOLDOWN_S = 4.0;
@@ -437,7 +437,7 @@ export const flybyFocus = {
       return;
     }
 
-    // Boost or fire is the player taking the stick back — release the 3s slow-mo lease
+    // Boost or fire is the player taking the stick back — release the 3s focus lease
     // without wiping cooldown.
     if (focus.active && st.input && (st.input.boost || st.input.fire)) {
       this._finish('cancelled', false, true);
