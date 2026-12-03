@@ -7,7 +7,10 @@ import { test } from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
+import { createChaseCamera } from '../src/render/camera.js';
+import { tableChaseFraming } from '../src/render/tabletopPolicy.js';
 import { save } from '../src/save/saveSystem.js';
+import { settingsScreen } from '../src/ui/screens/settings.js';
 import {
   HUD_OPACITY_MAX,
   HUD_OPACITY_MIN,
@@ -123,14 +126,66 @@ test('every parity key has a live reader — no write-only settings', () => {
   assert.match(hudCss, /--sf-hud-opacity/, '#hud consumes the HUD opacity variable');
 });
 
-test('the settings screen exposes a row for each parity key and the six hidden video keys', () => {
+test('the settings screen exposes the audio, HUD, camera, resolution and effects options', () => {
   const source = fs.readFileSync(new URL('../src/ui/screens/settings.js', import.meta.url), 'utf8');
   for (const key of ['voice', 'engine', 'ambient', 'combat', 'ui', 'comms',
     'hudScale', 'hudOpacity', 'screenShake',
-    'chaseClose', 'postFx', 'sharpen', 'bloomLevels', 'pixelRatioCap', 'bloomThreshold']) {
+    'chaseClose', 'postFx', 'sharpen', 'bloomLevels', 'resolution', 'bloomThreshold']) {
     assert.match(source, new RegExp(`'${section_key(key)}'`), `settings.js writes ${key}`);
   }
   function section_key(key) { return key; } // key name is the _set argument — the row exists
+});
+
+test('basic Video exposes the named Camera choice and its saved frame follows manual zoom in both doors', (t) => {
+  const source = fs.readFileSync(new URL('../src/ui/screens/settings.js', import.meta.url), 'utf8');
+  const basicVideo = source.slice(source.indexOf("refs.active === 'Video'"), source.indexOf('const advancedVideo'));
+  assert.match(basicVideo, /build\.choice\('Camera', \[\['standard', 'Standard'\], \['close', 'Close'\]\]/);
+
+  const previousStorage = globalThis.localStorage;
+  globalThis.localStorage = makeStorage();
+  t.after(() => {
+    if (previousStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = previousStorage;
+  });
+  const fresh = () => {
+    const state = createGameState(11);
+    const bus = createBus();
+    Object.create(save).init({ state, bus, helpers: {}, registry: { get: () => null } });
+    return { state, bus };
+  };
+  const settings = fresh();
+  const sample = (ruleset, close) => {
+    const { state } = fresh();
+    assert.equal(state.settings.video.chaseClose, close, `${ruleset} reloads the player choice`);
+    state.mode = 'flight';
+    state.run = { kind: ruleset === 'swarm' ? 'survival' : 'adventure', ruleset, phase: 'active', wave: 3 };
+    state.playerId = 1;
+    state.entities.set(1, {
+      id: 1, type: 'ship', isPlayer: true, alive: true, team: 0, radius: 6, maxSpeed: 120,
+      pos: { x: 0, z: 0 }, prevPos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, flags: {}, data: {},
+    });
+    const fallback = tableChaseFraming(state, { width: 1600, height: 900 }).distance;
+    const camera = createChaseCamera(state, { innerWidth: 1600, innerHeight: 900 });
+    camera.snapToPlayer();
+    camera.follow(1 / 60, 1);
+    const displayed = state.camera.displayedZoom;
+    camera.setZoom(180);
+    camera.follow(1 / 60, 1);
+    assert.equal(state.camera.zoom, 180);
+    return { fallback, displayed, manual: state.camera.displayedZoom };
+  };
+
+  settingsScreen._set(settings, 'video', 'chaseClose', true);
+  const close = ['swarm', 'adventure'].map(ruleset => sample(ruleset, true));
+  settingsScreen._set(settings, 'video', 'chaseClose', false);
+  const standard = ['swarm', 'adventure'].map(ruleset => sample(ruleset, false));
+  for (const [i, baseline] of standard.entries()) {
+    assert.ok(baseline.manual > baseline.displayed, 'Standard still responds to a manual zoom request');
+    for (const field of ['fallback', 'displayed', 'manual']) {
+      assert.ok(Math.abs(close[i][field] / baseline[field] - 0.85) < 1e-5,
+        `Close preserves a 15% smaller ${field} distance for ${i === 0 ? 'Swarm' : 'Adventure'}`);
+    }
+  }
 });
 
 test('defaults that alter the shipped picture/mix are unchanged by this parity pass', () => {

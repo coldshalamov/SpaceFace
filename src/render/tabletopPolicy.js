@@ -646,7 +646,14 @@ export const BOOST_CAMERA_ZOOM_LERP = BOOST_CAMERA_ZOOM_RISE; // compat alias
 // GameState schema owns the same fresh-run default; explicit runtime camera:zoom choices remain exact.
 export const DEFAULT_ZOOM = 144;
 export const CHASE_ZOOM_DEFAULT = DEFAULT_ZOOM;
-export const CHASE_ZOOM_CLOSE = 58; // optional tighter profile (settings.video.chaseClose)
+const CHASE_CLOSE_SCALE = 0.85;
+export const CHASE_ZOOM_CLOSE = DEFAULT_ZOOM * CHASE_CLOSE_SCALE;
+
+export function resolveChaseBaseZoom(requestedZoom, close) {
+  const standard = finiteOr(requestedZoom, DEFAULT_ZOOM);
+  return close === true ? standard * CHASE_CLOSE_SCALE : standard;
+}
+
 export function resolveAimLead(input, player, out = null) {
   const result = out || {};
   if (!input || !input.aimWorld || !player || !player.pos) {
@@ -1570,7 +1577,7 @@ export function tableChaseFraming(state, viewport = null, out = null) {
   // S6: a live Swarm run frames ~1.6× today's area — the horde has to fill the screen. The
   // factor is the area's square root on the linear zoom and stays under the 28 px hull floor.
   const swarmFrame = isSwarmControls(state) ? Math.sqrt(1.6) : 1;
-  const baseZoom = (video.chaseClose ? CHASE_ZOOM_CLOSE : finiteOr(camera.zoom, DEFAULT_ZOOM)) * swarmFrame;
+  const baseZoom = resolveChaseBaseZoom(camera.zoom, video.chaseClose) * swarmFrame;
   const motionReduced = chaseLaneMotionReduced(state);
 
   // The sim's own floating origin belongs to the DERIVED path below — entity

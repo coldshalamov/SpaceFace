@@ -56,7 +56,7 @@ import {
   COMPOSITION_ZOOM_MAX,
   SPEED_ZOOM_SPEED_SMOOTHING_S,
   SPEED_ZOOM_MIN,
-  CHASE_ZOOM_CLOSE,
+  resolveChaseBaseZoom,
   recenterBiasScale,
   resolveAimLead,
   clampFocusToPlayerSafeRect,
@@ -745,9 +745,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
 
   // dynamic zoom — smoothly adapts camera distance to gameplay context
   function resolveBaseZoom() {
-    const video = state.settings && state.settings.video;
-    if (video && video.chaseClose) return CHASE_ZOOM_CLOSE;
-    return finiteOr(c.zoom, DEFAULT_ZOOM);
+    return resolveChaseBaseZoom(c.zoom, state.settings?.video?.chaseClose);
   }
   let _dynamicZoom = resolveBaseZoom();
   // Last manual request seen by follow(). Manual zoom (wheel/pinch/keys/level) must feel

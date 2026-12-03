@@ -963,6 +963,9 @@ export const settingsScreen = {
           this._set(ctx, 'video', 'frameCap', vd.frameCap);
           publishFrameCap(ctx);
         });
+      build.choice('Camera', [['standard', 'Standard'], ['close', 'Close']],
+        () => vd.chaseClose === true ? 'close' : 'standard',
+        (value) => this._set(ctx, 'video', 'chaseClose', value === 'close'));
       const advancedVideo = build.word(refs.videoAdvanced ? 'Hide advanced video' : 'Advanced video', () => {
         refs.videoAdvanced = !refs.videoAdvanced;
         this._render(ctx);
@@ -1038,7 +1041,6 @@ export const settingsScreen = {
         // applied on the root so they compose with UI scale and survive Continue).
         rowSlider('HUD scale', () => vd.hudScale == null ? 1 : vd.hudScale, 0.75, 1.5, 0.05, pct, (v, persist) => this._set(ctx, 'video', 'hudScale', v, persist));
         rowSlider('HUD opacity', () => vd.hudOpacity == null ? 1 : vd.hudOpacity, 0.3, 1, 0.05, pct, (v, persist) => this._set(ctx, 'video', 'hudOpacity', v, persist));
-        rowToggle('Tighter chase camera', () => vd.chaseClose === true, (v) => this._set(ctx, 'video', 'chaseClose', v));
         rowToggle('Post-processing', () => vd.postFx !== false, (v) => this._set(ctx, 'video', 'postFx', v));
         rowToggle('Sharpen', () => vd.sharpen === true, (v) => this._set(ctx, 'video', 'sharpen', v));
         rowSelect('Bloom depth', () => String(vd.bloomLevels == null ? 2 : vd.bloomLevels), [['1', 'Tight'], ['2', 'Full']], (v) => this._set(ctx, 'video', 'bloomLevels', Number(v)));
