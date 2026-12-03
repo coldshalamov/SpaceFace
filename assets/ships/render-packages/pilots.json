@@ -2133,8 +2133,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_drifter_production_v1",
       "sourceUrl": "assets/ships/release/parts/wholeships/drifter_production_v1.glb",
-      "releaseSha256": "3c784cb95e2aad6c2b11f126e4278a4fb6c0149c0d1b4c3d122ac7c4fc493e2c",
-      "releaseBytes": 795636,
+      "releaseSha256": "08ad80be5af359c7aceab574557e022164bd4328afc6902028304d87c5f7cb72",
+      "releaseBytes": 790500,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",
@@ -2154,8 +2154,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_drifter_production_v1_lod1",
       "sourceUrl": "assets/ships/release/parts/wholeships/drifter_production_v1_lod1.glb",
-      "releaseSha256": "e9a46610ef029e6712d0bff1953cf754912c113e710143027c280ed0782426e7",
-      "releaseBytes": 542684,
+      "releaseSha256": "990800de5d1f76e39a6af3899f96b79437e1bc272246d55e283b09cc6b40dcf9",
+      "releaseBytes": 537532,
       "rootNode": "DRIFTER_LOD1_ROOT",
       "dynamicNameIncludes": [
         "HOOK_DRIVE",

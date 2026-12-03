@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4cd96a5537aaabd897d7bdcb87a6a1abf4e12fc24592befb03a09a047cfbb832",
+  "contentHash": "72957246bab698e8ed7b32e5362b53dbae1e768cb454efb2e0a4516f319d3931",
   "dynamicGroups": [
     {
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-armor-winglet-armor.dynamic",
@@ -593,29 +593,19 @@
       "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-nav-starboard"
     },
     {
+      "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-combined-hull.dynamic",
+      "kind": "dynamic-surface",
+      "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-combined-hull"
+    },
+    {
+      "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-combined-mechanical.dynamic",
+      "kind": "dynamic-surface",
+      "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-combined-mechanical"
+    },
+    {
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-glow-red.dynamic",
       "kind": "dynamic-surface",
       "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-glow-red"
-    },
-    {
-      "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-mechanical.dynamic",
-      "kind": "dynamic-surface",
-      "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-mechanical"
-    },
-    {
-      "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-warning.dynamic",
-      "kind": "dynamic-surface",
-      "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-warning"
-    },
-    {
-      "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-turret-hull.dynamic",
-      "kind": "dynamic-surface",
-      "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-turret-hull"
-    },
-    {
-      "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical.dynamic",
-      "kind": "dynamic-surface",
-      "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical"
     },
     {
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-sensor-dish-lights-cyan.dynamic",
@@ -827,6 +817,56 @@
     {
       "bounds": {
         "max": [
+          0.48417399006459716,
+          1.8886851768546296,
+          3.0135960578918457
+        ],
+        "min": [
+          -3.92357797103498,
+          0.49518915008972164,
+          -2.962933301925659
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "adc353506af34e5d18619b05dc7515aba3b19ffffac30178f869ae45cfbd828c",
+      "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-combined-hull.primitive.0",
+      "indexCount": 888,
+      "indexed": true,
+      "materialHash": "6b3fa43d0aae1f184faf3c75377b9220731d3c706be17dca49c4cd2cbba7d407",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_COMBINED_Hull",
+      "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-combined-hull",
+      "primitiveIndex": 0,
+      "vertexCount": 293
+    },
+    {
+      "bounds": {
+        "max": [
+          3.4996721744537354,
+          2.3998182883394232,
+          3.0592551290321333
+        ],
+        "min": [
+          -3.959052801132202,
+          0.10053605382318587,
+          -3.10926771753311
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "e88c548a7baced5ec6dc827f606117ec9c40db2bc1a983b21a42984470ebaea2",
+      "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-combined-mechanical.primitive.0",
+      "indexCount": 3756,
+      "indexed": true,
+      "materialHash": "c64e2cc6c0f41bb2f8e3f4f5d7d7c07197f1b5c90dbbe11a285e801add478201",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_COMBINED_Mechanical",
+      "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-combined-mechanical",
+      "primitiveIndex": 0,
+      "vertexCount": 1167
+    },
+    {
+      "bounds": {
+        "max": [
           -2.365000009536743,
           2.42450133041441,
           0.7350000739097595
@@ -848,106 +888,6 @@
       "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-glow-red",
       "primitiveIndex": 0,
       "vertexCount": 24
-    },
-    {
-      "bounds": {
-        "max": [
-          -1.5206250707729256,
-          2.4000646406282424,
-          3.059129476547241
-        ],
-        "min": [
-          -3.958990617551049,
-          0.900413638962364,
-          0.6204662322998047
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "bfb5d6102582235998e541b8f8ff3677ee96371e60756eeaea9d04276b43cde9",
-      "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-mechanical.primitive.0",
-      "indexCount": 1128,
-      "indexed": true,
-      "materialHash": "c64e2cc6c0f41bb2f8e3f4f5d7d7c07197f1b5c90dbbe11a285e801add478201",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CRANE_Mechanical",
-      "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-mechanical",
-      "primitiveIndex": 0,
-      "vertexCount": 396
-    },
-    {
-      "bounds": {
-        "max": [
-          -1.5765361785888672,
-          1.8889076056073524,
-          3.0135464313960356
-        ],
-        "min": [
-          -3.9234979152679443,
-          1.7109891829897546,
-          2.186340367462607
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "f38df25831511e4aaec6f9f3fe1c6665178c35d0a702ccad00ff30ac49c34658",
-      "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-warning.primitive.0",
-      "indexCount": 324,
-      "indexed": true,
-      "materialHash": "6b3fa43d0aae1f184faf3c75377b9220731d3c706be17dca49c4cd2cbba7d407",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CRANE_Warning",
-      "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-warning",
-      "primitiveIndex": 0,
-      "vertexCount": 125
-    },
-    {
-      "bounds": {
-        "max": [
-          0.48409393429756165,
-          0.9449971455000731,
-          -1.9370391644860556
-        ],
-        "min": [
-          -0.8840938806533813,
-          0.4950029415227083,
-          -2.9629608116720867
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "b12883a52f6fdfac72c9bbb492309d86defb0957af252e9eebb198f53905c075",
-      "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-turret-hull.primitive.0",
-      "indexCount": 564,
-      "indexed": true,
-      "materialHash": "6b3fa43d0aae1f184faf3c75377b9220731d3c706be17dca49c4cd2cbba7d407",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Hull",
-      "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-turret-hull",
-      "primitiveIndex": 0,
-      "vertexCount": 168
-    },
-    {
-      "bounds": {
-        "max": [
-          3.4996721744537354,
-          0.8984470351197802,
-          -1.7907484318397886
-        ],
-        "min": [
-          -0.9590665698051453,
-          0.1005087436578192,
-          -3.1091700051643008
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "c3a98353188ac3b1da6f00593cccda512d2b9f5d6f2696721d372237baacbc33",
-      "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical.primitive.0",
-      "indexCount": 2628,
-      "indexed": true,
-      "materialHash": "c64e2cc6c0f41bb2f8e3f4f5d7d7c07197f1b5c90dbbe11a285e801add478201",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical",
-      "nodeId": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical",
-      "primitiveIndex": 0,
-      "vertexCount": 771
     },
     {
       "bounds": {
@@ -1626,6 +1566,106 @@
       ]
     },
     {
+      "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-combined-hull",
+      "localTransform": [
+        2.9882646799087524,
+        0,
+        0,
+        0,
+        0,
+        2.9882646799087524,
+        0,
+        0,
+        0,
+        0,
+        2.9882646799087524,
+        0,
+        -1.7197019904851913,
+        1.1919371634721756,
+        0.02533137798309326,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_COMBINED_Hull",
+      "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_COMBINED_Hull",
+      "nodePath": [
+        0,
+        1,
+        11
+      ],
+      "parentId": "sf.render.drifter-production-v1-lod1.root",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
+      "worldTransform": [
+        2.9882646799087524,
+        0,
+        0,
+        0,
+        0,
+        2.9882646799087524,
+        0,
+        0,
+        0,
+        0,
+        2.9882646799087524,
+        0,
+        -1.7197019904851913,
+        1.1919371634721756,
+        0.02533137798309326,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-combined-mechanical",
+      "localTransform": [
+        3.7293624877929688,
+        0,
+        0,
+        0,
+        0,
+        3.7293624877929688,
+        0,
+        0,
+        0,
+        0,
+        3.7293624877929688,
+        0,
+        -0.2296903133392334,
+        1.2501771710813046,
+        -0.02500629425048828,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_COMBINED_Mechanical",
+      "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_COMBINED_Mechanical",
+      "nodePath": [
+        0,
+        1,
+        10
+      ],
+      "parentId": "sf.render.drifter-production-v1-lod1.root",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
+      "worldTransform": [
+        3.7293624877929688,
+        0,
+        0,
+        0,
+        0,
+        3.7293624877929688,
+        0,
+        0,
+        0,
+        0,
+        3.7293624877929688,
+        0,
+        -0.2296903133392334,
+        1.2501771710813046,
+        -0.02500629425048828,
+        1
+      ]
+    },
+    {
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-glow-red",
       "localTransform": [
         0.03500008583068848,
@@ -1676,206 +1716,6 @@
       ]
     },
     {
-      "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-mechanical",
-      "localTransform": [
-        1.2193316221237183,
-        0,
-        0,
-        0,
-        0,
-        1.2193316221237183,
-        0,
-        0,
-        0,
-        0,
-        1.2193316221237183,
-        0,
-        -2.7398078441619873,
-        1.6502391397953033,
-        1.839797854423523,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CRANE_Mechanical",
-      "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CRANE_Mechanical",
-      "nodePath": [
-        0,
-        1,
-        10
-      ],
-      "parentId": "sf.render.drifter-production-v1-lod1.root",
-      "role": "dynamic",
-      "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
-      "worldTransform": [
-        1.2193316221237183,
-        0,
-        0,
-        0,
-        0,
-        1.2193316221237183,
-        0,
-        0,
-        0,
-        0,
-        1.2193316221237183,
-        0,
-        -2.7398078441619873,
-        1.6502391397953033,
-        1.839797854423523,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-warning",
-      "localTransform": [
-        1.1734808683395386,
-        0,
-        0,
-        0,
-        0,
-        1.1734808683395386,
-        0,
-        0,
-        0,
-        0,
-        1.1734808683395386,
-        0,
-        -2.7500170469284058,
-        1.7999483942985535,
-        2.5999433994293213,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CRANE_Warning",
-      "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CRANE_Warning",
-      "nodePath": [
-        0,
-        1,
-        11
-      ],
-      "parentId": "sf.render.drifter-production-v1-lod1.root",
-      "role": "dynamic",
-      "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
-      "worldTransform": [
-        1.1734808683395386,
-        0,
-        0,
-        0,
-        0,
-        1.1734808683395386,
-        0,
-        0,
-        0,
-        0,
-        1.1734808683395386,
-        0,
-        -2.7500170469284058,
-        1.7999483942985535,
-        2.5999433994293213,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-turret-hull",
-      "localTransform": [
-        0.6840939074754715,
-        0,
-        0,
-        0,
-        0,
-        0.6840939074754715,
-        0,
-        0,
-        0,
-        0,
-        0.6840939074754715,
-        0,
-        -0.19999997317790985,
-        0.7200000435113907,
-        -2.449999988079071,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Hull",
-      "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Hull",
-      "nodePath": [
-        0,
-        1,
-        12
-      ],
-      "parentId": "sf.render.drifter-production-v1-lod1.root",
-      "role": "dynamic",
-      "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
-      "worldTransform": [
-        0.6840939074754715,
-        0,
-        0,
-        0,
-        0,
-        0.6840939074754715,
-        0,
-        0,
-        0,
-        0,
-        0.6840939074754715,
-        0,
-        -0.19999997317790985,
-        0.7200000435113907,
-        -2.449999988079071,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical",
-      "localTransform": [
-        2.2293693721294403,
-        0,
-        0,
-        0,
-        0,
-        2.2293693721294403,
-        0,
-        0,
-        0,
-        0,
-        2.2293693721294403,
-        0,
-        1.270302802324295,
-        0.49947788938879967,
-        -2.4499592185020447,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical",
-      "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical",
-      "nodePath": [
-        0,
-        1,
-        13
-      ],
-      "parentId": "sf.render.drifter-production-v1-lod1.root",
-      "role": "dynamic",
-      "spatialClusterId": "sf.render.drifter-production-v1-lod1.body",
-      "worldTransform": [
-        2.2293693721294403,
-        0,
-        0,
-        0,
-        0,
-        2.2293693721294403,
-        0,
-        0,
-        0,
-        0,
-        2.2293693721294403,
-        0,
-        1.270302802324295,
-        0.49947788938879967,
-        -2.4499592185020447,
-        1
-      ]
-    },
-    {
       "id": "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-sensor-dish-lights-cyan",
       "localTransform": [
         0.03999999165534973,
@@ -1901,7 +1741,7 @@
       "nodePath": [
         0,
         1,
-        14
+        12
       ],
       "parentId": "sf.render.drifter-production-v1-lod1.root",
       "role": "dynamic",
@@ -2051,7 +1891,7 @@
       "nodePath": [
         0,
         1,
-        16
+        14
       ],
       "parentId": "sf.render.drifter-production-v1-lod1.root",
       "role": "immutable",
@@ -2101,7 +1941,7 @@
       "nodePath": [
         0,
         1,
-        15
+        13
       ],
       "parentId": "sf.render.drifter-production-v1-lod1.root",
       "role": "immutable",
@@ -2225,22 +2065,22 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "d4ed437ecdbeb3d9ca95e3f1b84013f3abfdac94f761f91c17232c73c3fa9fee"
+      "sha256": "bfb62e6810fd48cc2c1ea3da9255b8466cfd18cb906db5ed3e265fda796c9528"
     },
     "sourceGlb": {
-      "bytes": 542684,
-      "sha256": "e9a46610ef029e6712d0bff1953cf754912c113e710143027c280ed0782426e7",
+      "bytes": 537532,
+      "sha256": "990800de5d1f76e39a6af3899f96b79437e1bc272246d55e283b09cc6b40dcf9",
       "uri": "drifter_production_v1_lod1.glb"
     },
     "sourceManifest": {
-      "bytes": 19796,
-      "sha256": "716a02b9365941a0edd5d4cce6403db2f510413c709c03f1a75fc36e9dcf0da1",
+      "bytes": 18079,
+      "sha256": "9f9a83ded7e834265ed53becdf6210aad5b76f858f4fd4d6a7e087d400ea10d3",
       "uri": "assets/ships/render-packages/inputs/drifter-production-v1-lod1.json"
     }
   },
   "render": {
-    "bytes": 550660,
-    "sha256": "36e532dec372b98f285fedd1eec8132e341368bf25c2a3ea1fdf966f463ad35d",
+    "bytes": 544956,
+    "sha256": "60c0da8d69e9ce26ae4bf6576cea395526a774ecef3a6a264d9c753d08ace233",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2560,24 +2400,24 @@
       },
       {
         "matrix": [
-          1.2193316221237183,
+          3.7293624877929688,
           0,
           0,
           0,
           0,
-          1.2193316221237183,
+          3.7293624877929688,
           0,
           0,
           0,
           0,
-          1.2193316221237183,
+          3.7293624877929688,
           0,
-          -2.7398078441619873,
-          1.6502391397953033,
-          1.839797854423523,
+          -0.2296903133392334,
+          1.2501771710813046,
+          -0.02500629425048828,
           1
         ],
-        "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CRANE_Mechanical",
+        "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_COMBINED_Mechanical",
         "planIndex": 20,
         "tags": {
           "damageRole": "secondary",
@@ -2585,11 +2425,11 @@
           "motionGroup": true
         },
         "userData": {
-          "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CRANE_Mechanical",
+          "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_COMBINED_Mechanical",
           "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CRANE_Mechanical",
+            "rawNodeName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_COMBINED_Mechanical",
             "recordIds": [
-              "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-mechanical"
+              "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-combined-mechanical"
             ],
             "schema": "spaceface.renderPackageSemantic.v1"
           }
@@ -2597,24 +2437,24 @@
       },
       {
         "matrix": [
-          1.1734808683395386,
+          2.9882646799087524,
           0,
           0,
           0,
           0,
-          1.1734808683395386,
+          2.9882646799087524,
           0,
           0,
           0,
           0,
-          1.1734808683395386,
+          2.9882646799087524,
           0,
-          -2.7500170469284058,
-          1.7999483942985535,
-          2.5999433994293213,
+          -1.7197019904851913,
+          1.1919371634721756,
+          0.02533137798309326,
           1
         ],
-        "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CRANE_Warning",
+        "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_COMBINED_Hull",
         "planIndex": 22,
         "tags": {
           "damageRole": "secondary",
@@ -2622,85 +2462,11 @@
           "motionGroup": true
         },
         "userData": {
-          "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CRANE_Warning",
+          "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_COMBINED_Hull",
           "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CRANE_Warning",
+            "rawNodeName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_COMBINED_Hull",
             "recordIds": [
-              "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-warning"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
-          0.6840939074754715,
-          0,
-          0,
-          0,
-          0,
-          0.6840939074754715,
-          0,
-          0,
-          0,
-          0,
-          0.6840939074754715,
-          0,
-          -0.19999997317790985,
-          0.7200000435113907,
-          -2.449999988079071,
-          1
-        ],
-        "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Hull",
-        "planIndex": 24,
-        "tags": {
-          "damageRole": "secondary",
-          "lod": "lod0",
-          "motionGroup": true
-        },
-        "userData": {
-          "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Hull",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Hull",
-            "recordIds": [
-              "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-turret-hull"
-            ],
-            "schema": "spaceface.renderPackageSemantic.v1"
-          }
-        }
-      },
-      {
-        "matrix": [
-          2.2293693721294403,
-          0,
-          0,
-          0,
-          0,
-          2.2293693721294403,
-          0,
-          0,
-          0,
-          0,
-          2.2293693721294403,
-          0,
-          1.270302802324295,
-          0.49947788938879967,
-          -2.4499592185020447,
-          1
-        ],
-        "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical",
-        "planIndex": 26,
-        "tags": {
-          "damageRole": "secondary",
-          "lod": "lod0",
-          "motionGroup": true
-        },
-        "userData": {
-          "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical",
-          "spacefaceRenderPackageSemantic": {
-            "rawNodeName": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical",
-            "recordIds": [
-              "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical"
+              "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-combined-hull"
             ],
             "schema": "spaceface.renderPackageSemantic.v1"
           }
@@ -2726,7 +2492,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DISH_Lights_Cyan",
-        "planIndex": 28,
+        "planIndex": 24,
         "tags": {
           "damageRole": "sensor",
           "lod": "lod0",
@@ -2763,7 +2529,7 @@
           1
         ],
         "name": "SOCKET_Camera_Focus",
-        "planIndex": 32,
+        "planIndex": 28,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2814,7 +2580,7 @@
           1
         ],
         "name": "SOCKET_Cargo_Ventral",
-        "planIndex": 33,
+        "planIndex": 29,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2865,7 +2631,7 @@
           1
         ],
         "name": "SOCKET_Engine_Main",
-        "planIndex": 34,
+        "planIndex": 30,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2916,7 +2682,7 @@
           1
         ],
         "name": "SOCKET_Mining_Front",
-        "planIndex": 35,
+        "planIndex": 31,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2967,7 +2733,7 @@
           1
         ],
         "name": "SOCKET_RCS_Port",
-        "planIndex": 36,
+        "planIndex": 32,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3018,7 +2784,7 @@
           1
         ],
         "name": "SOCKET_RCS_Starboard",
-        "planIndex": 37,
+        "planIndex": 33,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3069,7 +2835,7 @@
           1
         ],
         "name": "SOCKET_Tether_Massline",
-        "planIndex": 38,
+        "planIndex": 34,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3120,7 +2886,7 @@
           1
         ],
         "name": "SOCKET_Trail_Main",
-        "planIndex": 39,
+        "planIndex": 35,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3171,7 +2937,7 @@
           1
         ],
         "name": "SOCKET_Trail_Port",
-        "planIndex": 40,
+        "planIndex": 36,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3222,7 +2988,7 @@
           1
         ],
         "name": "SOCKET_Trail_Starboard",
-        "planIndex": 41,
+        "planIndex": 37,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3273,7 +3039,7 @@
           1
         ],
         "name": "SOCKET_Utility_Dorsal",
-        "planIndex": 42,
+        "planIndex": 38,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3324,7 +3090,7 @@
           1
         ],
         "name": "SOCKET_Weapon_Front",
-        "planIndex": 43,
+        "planIndex": 39,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -3359,8 +3125,8 @@
     "materialProfileRoles": {
       "drive": 1,
       "glass": 1,
-      "hull": 4,
-      "mechanical": 5,
+      "hull": 3,
+      "mechanical": 4,
       "signal": 6
     },
     "materialProfiles": [
@@ -3427,26 +3193,16 @@
       {
         "allowTextures": true,
         "planIndex": 25,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 27,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 29,
         "role": "signal"
       },
       {
         "allowTextures": true,
-        "planIndex": 30,
+        "planIndex": 26,
         "role": "mechanical"
       },
       {
         "allowTextures": true,
-        "planIndex": 31,
+        "planIndex": 27,
         "role": "signal"
       }
     ],
@@ -3456,7 +3212,7 @@
       "sha256": "c3f6223fbd5537ef89637ae5de99555f0989e90b65f4f5bd65530e5f0eaec5dc",
       "uri": "assets/ships/motions/drifter-production-v1.motion.json"
     },
-    "nodeCount": 44,
+    "nodeCount": 40,
     "primitives": [
       {
         "canopy": false,
@@ -3765,24 +3521,24 @@
       {
         "canopy": false,
         "matrix": [
-          1.2193316221237183,
+          3.7293624877929688,
           0,
           0,
           0,
           0,
-          1.2193316221237183,
+          3.7293624877929688,
           0,
           0,
           0,
           0,
-          1.2193316221237183,
+          3.7293624877929688,
           0,
-          -2.7398078441619873,
-          1.6502391397953033,
-          1.839797854423523,
+          -0.2296903133392334,
+          1.2501771710813046,
+          -0.02500629425048828,
           1
         ],
-        "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CRANE_Mechanical_1",
+        "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_COMBINED_Mechanical_1",
         "planIndex": 21,
         "tags": {
           "canopy": false,
@@ -3794,83 +3550,25 @@
       {
         "canopy": false,
         "matrix": [
-          1.1734808683395386,
+          2.9882646799087524,
           0,
           0,
           0,
           0,
-          1.1734808683395386,
+          2.9882646799087524,
           0,
           0,
           0,
           0,
-          1.1734808683395386,
+          2.9882646799087524,
           0,
-          -2.7500170469284058,
-          1.7999483942985535,
-          2.5999433994293213,
+          -1.7197019904851913,
+          1.1919371634721756,
+          0.02533137798309326,
           1
         ],
-        "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_CRANE_Warning_1",
+        "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_COMBINED_Hull_1",
         "planIndex": 23,
-        "tags": {
-          "canopy": false,
-          "damageRole": "secondary",
-          "lod": "lod0",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.6840939074754715,
-          0,
-          0,
-          0,
-          0,
-          0.6840939074754715,
-          0,
-          0,
-          0,
-          0,
-          0.6840939074754715,
-          0,
-          -0.19999997317790985,
-          0.7200000435113907,
-          -2.449999988079071,
-          1
-        ],
-        "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Hull_1",
-        "planIndex": 25,
-        "tags": {
-          "canopy": false,
-          "damageRole": "secondary",
-          "lod": "lod0",
-          "motionGroup": true
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          2.2293693721294403,
-          0,
-          0,
-          0,
-          0,
-          2.2293693721294403,
-          0,
-          0,
-          0,
-          0,
-          2.2293693721294403,
-          0,
-          1.270302802324295,
-          0.49947788938879967,
-          -2.4499592185020447,
-          1
-        ],
-        "name": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical_1",
-        "planIndex": 27,
         "tags": {
           "canopy": false,
           "damageRole": "secondary",
@@ -3899,7 +3597,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DISH_Lights_Cyan_1",
-        "planIndex": 29,
+        "planIndex": 25,
         "tags": {
           "canopy": false,
           "damageRole": "sensor",
@@ -3928,7 +3626,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_Mechanical",
-        "planIndex": 30,
+        "planIndex": 26,
         "tags": {
           "canopy": false,
           "lod": "lod0",
@@ -3956,7 +3654,7 @@
           1
         ],
         "name": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
-        "planIndex": 31,
+        "planIndex": 27,
         "tags": {
           "canopy": false,
           "lod": "lod0",
@@ -3968,7 +3666,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/drifter_production_v1_lod1.glb"
   },
-  "runtimeHash": "399386ddacef1ca272afa874180ca6cd58759b8136cf7a1639e709367291385d",
+  "runtimeHash": "9725c7b5fcf206836182efe8955b6ab55689732abe20304eaedac1020ce08b63",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -3994,11 +3692,9 @@
         "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-drive-core",
         "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-nav-port",
         "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-nav-starboard",
+        "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-combined-hull",
+        "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-combined-mechanical",
         "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-glow-red",
-        "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-mechanical",
-        "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-crane-warning",
-        "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-turret-hull",
-        "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical",
         "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hook-sensor-dish-lights-cyan",
         "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-hull",
         "sf.render.drifter-production-v1-lod1.mesh.lod0-motion-hull-core-lights-amber-beacon",
