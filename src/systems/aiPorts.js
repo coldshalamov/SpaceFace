@@ -783,7 +783,7 @@ export const aiPorts = {
     return fractions;
   },
 
-  _contactBaseFor(entity, attachmentIndex, kind) {
+  _currentContactBaseCache() {
     const state = this.state;
     const tick = Number.isInteger(state && state.tick) ? state.tick : -1;
     if (this._contactBaseCacheTick !== tick) {
@@ -791,7 +791,12 @@ export const aiPorts = {
       this._contactBaseCache.clear();
       this._contactBasePersistThisTick = simCoreFlag('aiContactBasePersistent');
     }
-    let base = this._contactBaseCache.get(entity);
+    return this._contactBaseCache;
+  },
+
+  _contactBaseFor(entity, attachmentIndex, kind) {
+    const state = this.state;
+    let base = this._currentContactBaseCache().get(entity);
     if (!base) {
       const runtime = combatRuntimeFor(state, entity.id);
       const data = entity.data || null;
@@ -1570,6 +1575,7 @@ function entityContacts(state, self, range, confidenceScale, helpers = null, att
   const selfZ = finite(self.pos && self.pos.z);
   const hazardRange = hazardObservationRange(self, range);
   const hasContactBaseCache = !!(cacheOwner && typeof cacheOwner._contactBaseFor === 'function');
+  let contactBaseCache = null;
   for (let ci = 0; ci < candidates.length; ci++) {
     const other = candidates[ci];
     if (!other || other === self || !other.alive) continue;
@@ -1585,6 +1591,8 @@ function entityContacts(state, self, range, confidenceScale, helpers = null, att
     if (cloakLive && (!outOfRange || hasActiveCloakRuntime(state, other))
       && cloakHidesEntityFrom(state, self, other)) {
       emitCloakFadeContact(state, self, other, kind, cloakNow, attachmentIndex, freeze, out, records, cacheOwner);
+      // Fade can dispatch a synchronous event. Recheck the cache tick after dispatch.
+      contactBaseCache = null;
       continue;
     }
     if (outOfRange) continue;
@@ -1601,9 +1609,13 @@ function entityContacts(state, self, range, confidenceScale, helpers = null, att
       }
     }
     const hostile = isHostileForAI(state, self, other);
-    const base = hasContactBaseCache
-      ? cacheOwner._contactBaseFor(other, attachmentIndex, kind)
-      : buildContactBase(state, other, combatRuntimeFor(state, other.id), attachmentIndex, kind, freeze, cacheOwner);
+    let base;
+    if (hasContactBaseCache) {
+      contactBaseCache ??= cacheOwner._currentContactBaseCache();
+      base = contactBaseCache.get(other) || cacheOwner._contactBaseFor(other, attachmentIndex, kind);
+    } else {
+      base = buildContactBase(state, other, combatRuntimeFor(state, other.id), attachmentIndex, kind, freeze, cacheOwner);
+    }
     const confidence = confidenceFor(distance, range, confidenceScale);
     const threat = hostile ? threatFor(state, self, other, true) : 0;
     if (records) {

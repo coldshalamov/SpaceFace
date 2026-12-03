@@ -26,6 +26,43 @@ test('a replacement hull gets its own live sensor pose and tags when an ID recyc
   assert.ok(!contact.tags.includes('faction_free'));
 });
 
+test('live batches reuse contact bases without changing accepted contact order', t => {
+  const sim = createSimulation({ seed: 47, systems: [aiPorts], updateOrder: [] });
+  t.after(() => sim.dispose());
+  const observers = Array.from({ length: 6 }, (_, i) =>
+    sim.spawn({ type: 'ship', team: 1, pos: { x: i * 8, z: 0 } }).id);
+  const rocks = Array.from({ length: 12 }, (_, i) =>
+    sim.spawn({ type: 'asteroid', team: 2, pos: { x: 48 + i * 7, z: 0 } }));
+  const ports = sim.registry.get(aiPorts.name);
+  const contactBaseFor = ports._contactBaseFor.bind(ports);
+  let baseReads = 0;
+  ports._contactBaseFor = (...args) => {
+    baseReads++;
+    return contactBaseFor(...args);
+  };
+
+  function checkBatch(ids, liveRocks, expectedReads) {
+    const orderedIds = [...observers, ...liveRocks.map(rock => rock.id)];
+    baseReads = 0;
+    const frames = sim.helpers.aiSensors.liveFramesFor(ids, sim.state.tick, { ephemeral: true });
+    assert.deepEqual([...frames.keys()], ids);
+    for (const [id, frame] of frames) {
+      assert.deepEqual(frame.contacts.map(contact => contact.id), orderedIds.filter(other => other !== id));
+    }
+    assert.equal(baseReads, expectedReads, 'only distinct uncached bodies need the base accessor');
+    return frames;
+  }
+
+  checkBatch(observers, rocks, 18);
+  checkBatch(observers.slice(2).reverse(), rocks, 0);
+  sim.state.tick++;
+  rocks[0].pos.x = 800;
+  rocks[1].pos.z = 12;
+  const frames = checkBatch(observers, rocks.slice(1), 17);
+  assert.deepEqual(frames.get(observers[0]).contacts.find(contact => contact.id === rocks[1].id).pos,
+    { x: 55, z: 12 });
+});
+
 test('maneuver contact indexing preserves decisions while reducing repeated contact visits', () => {
   const directive = {
     squadId: 'fixture',
