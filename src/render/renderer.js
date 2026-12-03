@@ -19434,12 +19434,12 @@ export const render = {
             try {
               for (let index = 0; index < units.programSubjects.length;) {
                 if (cookOverBudget()) break;
-                const { subject, end } = groupColorCompiles
+                const { subject, end, reveal } = groupColorCompiles
                   ? openingColorCompileUnit(units.programSubjects, index)
-                  : { subject: units.programSubjects[index], end: index + 1 };
+                  : { subject: units.programSubjects[index], end: index + 1, reveal: true };
                 const programsBefore = cohortProgramCount();
                 const issueStarted = cookNow();
-                const restoreSubject = end === index + 1 ? revealSubjectForCompile(subject) : null;
+                const restoreSubject = reveal ? revealSubjectForCompile(subject) : null;
                 try {
                   issued.push(Promise.resolve(this._compilePostRoute(route, subject, cam.obj, scene)).catch(() => null));
                   issuedSubjects += end - index;

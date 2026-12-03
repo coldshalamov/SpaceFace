@@ -24,7 +24,7 @@ import {
   resetPackageDetachManifestsForTests,
 } from '../src/render/packageCpuDetach.js';
 import { openingCompileIssueKey } from '../src/render/runtime/openingAdmissionPlanning.js';
-import { revealSubjectWithAncestors } from '../src/render/compilePresentSlice.js';
+import { revealSubjectForCompile, revealSubjectWithAncestors } from '../src/render/compilePresentSlice.js';
 import { beginScenePipelineReadinessBatch, compileScenePipelinesForRenderTarget } from '../src/render/bloom.js';
 
 test('loading color batches share lighting setup while preserving exact leaf order and ownership', () => {
@@ -44,16 +44,30 @@ test('loading color batches share lighting setup while preserving exact leaf ord
   const order = [...leaves.slice(0, 25), dormant, withLight, hidden, ...leaves.slice(25)];
   parent.add(...order);
   const walked = [];
+  const spans = [];
   let calls = 0;
   for (let index = 0; index < order.length;) {
-    const { subject, end } = openingColorCompileUnit(order, index);
+    const { subject, end, reveal } = openingColorCompileUnit(order, index);
     calls += 1;
+    spans.push(end - index);
     if (end === index + 1) assert.equal(subject, order[index]);
     else assert.ok(subject.parent === null && subject.children.length === 0);
-    subject.traverse(object => { if (object.isMesh) walked.push(object); });
+    const restore = reveal ? revealSubjectForCompile(subject) : null;
+    try {
+      subject.traverse(object => {
+        if (!object.isMesh) return;
+        assert.equal(object.visible, true);
+        if (object === dormant) assert.equal(object.count, 1);
+        if (object === withLight) assert.equal(subject, withLight);
+        walked.push(object);
+      });
+    } finally {
+      restore?.();
+    }
     index = end;
   }
-  assert.equal(calls, 7, 'a 32-unit walk needs only seven lighting setups');
+  assert.equal(calls, 5, 'hidden and dormant leaves share lighting setup without including the light owner');
+  assert.deepEqual(spans, [12, 12, 2, 1, 5]);
   assert.deepEqual(walked, order);
   assert.deepEqual(parent.children, order);
   assert.ok(order.every(subject => subject.parent === parent));

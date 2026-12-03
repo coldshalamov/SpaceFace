@@ -623,23 +623,32 @@ export function materialHasCompiledProgram(material, getProperties, object = nul
 }
 
 function isOpeningColorBatchLeaf(subject) {
-  return subject?.isMesh === true && subject.isObject3D === true && subject.visible === true
+  return subject?.isMesh === true && subject.isObject3D === true && subject.isLight !== true
     && subject.children.length === 0 && subject.geometry != null && subject.material != null
-    && subject.isInstancedMesh !== true && subject.isSkinnedMesh !== true && subject.isBatchedMesh !== true
-    && subject.geometry.isInstancedBufferGeometry !== true
-    && subject.geometry.drawRange?.count > 0
     && subject.userData?.authoredReadableFallbackLayer !== true;
 }
 
-/** A synchronous WebGL color compile can share its lighting walk across ordinary leaf meshes. */
+function colorBatchLeafNeedsReveal(subject) {
+  return subject.visible !== true || subject.isInstancedMesh === true
+    || subject.isSkinnedMesh === true || subject.isBatchedMesh === true
+    || subject.geometry.isInstancedBufferGeometry === true
+    || !(subject.geometry.drawRange?.count > 0);
+}
+
+/** A synchronous WebGL color compile can share its lighting walk across leaves that contain no lights. */
 export function openingColorCompileUnit(subjects, start, limit = 12) {
   const first = subjects[start];
   let end = start + 1;
+  let reveal = true;
   if (isOpeningColorBatchLeaf(first)) {
+    reveal = colorBatchLeafNeedsReveal(first);
     const stop = Math.min(subjects.length, start + limit);
-    while (end < stop && isOpeningColorBatchLeaf(subjects[end])) end += 1;
+    while (end < stop && isOpeningColorBatchLeaf(subjects[end])) {
+      reveal ||= colorBatchLeafNeedsReveal(subjects[end]);
+      end += 1;
+    }
   }
-  if (end === start + 1) return { subject: first, end };
+  if (end === start + 1) return { subject: first, end, reveal: true };
 
   // WebGLRenderer.compile reads the exact meshes through these walks. This is a compile-only
   // view, so the live children keep their parents, transforms, visibility and resource owners.
@@ -649,7 +658,7 @@ export function openingColorCompileUnit(subjects, start, limit = 12) {
     visit(batch);
     for (let i = start; i < end; i += 1) visit(subjects[i]);
   };
-  return { subject: batch, end };
+  return { subject: batch, end, reveal };
 }
 
 const seenMaterialVariantsBySet = new WeakMap();
