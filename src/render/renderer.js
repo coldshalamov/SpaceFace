@@ -25974,6 +25974,10 @@ export const render = {
       }
     }
     if (state.mode !== 'loading') return;
+    // The same-sector recook uses the resident scene, exact opening actors and flight stock.
+    // A new hidden roster here competes with that work and has no consumer in the recook.
+    if (state.run?.ruleset === SWARM_RULESET && this._sessionLiveSectorCookedId != null
+        && this._sessionLiveSectorCookedId === state.world?.currentSectorId && this._contextLost !== true) return;
     try {
       // Ordinary Adventure uses the required first-picture plan and per-object streaming.
       // Starting the optional opening roster here shares decode/compile capacity with those

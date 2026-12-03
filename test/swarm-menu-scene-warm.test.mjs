@@ -148,6 +148,22 @@ test('ordinary Swarm adopts the roster warm and stops a still-building scene war
   assert.equal(room.root.parent, null);
 });
 
+test('a cooked Swarm sector restart does not rebuild the hidden roster', () => {
+  const sectorId = 'sector_helios_prime';
+  for (const [cooked, contextLost, expected] of [[sectorId, false, 0], [sectorId, true, 1], ['other', false, 1]]) {
+    let starts = 0;
+    const owner = menuOwner({
+      state: { mode: 'loading', world: { currentSectorId: sectorId },
+        run: { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'draft', wave: 0 } },
+      _sessionLiveSectorCookedId: cooked,
+      _contextLost: contextLost,
+      _beginCrucibleBoundedRosterWarm() { starts += 1; return null; },
+    });
+    owner._beginEarlyCrucibleRosterWarm();
+    assert.equal(starts, expected);
+  }
+});
+
 test('a checkpoint armory keeps a warm scoped to the bought round', () => {
   const roster = { root: new THREE.Group(), swarmScoped: true, waveBase: 11 };
   const owner = menuOwner({
