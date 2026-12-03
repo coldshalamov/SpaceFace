@@ -1411,6 +1411,10 @@ export class Sg02DynamicBodyOwner {
       // Marking dirty makes the first post-restore step run that same reset instead of
       // integrating the stale force a second time alongside the new command.
       _forcesDirty: true,
+      _forceStateValid: false,
+      _nativeForceX: 0,
+      _nativeForceZ: 0,
+      _nativeTorqueY: 0,
       expected: { vx: 0, vz: 0, wy: 0, yaw: 0, x: 0, z: 0 },
       _bodyPoseX: Math.fround(posX),
       _bodyPoseZ: Math.fround(posZ),
@@ -2206,8 +2210,11 @@ export class Sg02DynamicBodyOwner {
         // restore (which re-marks it), so a clean flag proves the accumulators are already zero
         // and the reset is a native no-op — skip it rather than pay two WASM calls per
         // sleep-eligible record every fixed step (D191).
-        if (rec._forcesDirty === true) resetBodyForces(rec.body);
-        rec._forcesDirty = false;
+        // A control command may reuse the persistent accumulator when its already-written
+        // solver input is identical; every other path keeps the old reset-first contract.
+        if (!(command && command.control) && (rec._forcesDirty === true || rec._forceStateValid !== true)) {
+          resetRecordBodyForces(rec);
+        }
         this._applyBodyResponse(rec, command && command.bodyResponse);
         if (command) {
           const ownedReceipt = takeConsumedPhysicsControlReceipt(rec.entity, command);
@@ -4755,7 +4762,6 @@ export class Sg02DynamicBodyOwner {
     if (command.control) {
       const force = planeForceInto(command.control.force, _planeForceScratch);
       const torque = yawTorqueInto(command.control.torque, _yawTorqueScratch);
-      rec.body.addForce(force, true);
       const angular = rec.body.angvel();
       cachePreStepAngular(rec, angular.x, angular.y, angular.z);
       const currentGameWy = boundedYawRate(-angular.y);
@@ -4767,10 +4773,28 @@ export class Sg02DynamicBodyOwner {
           `SG-02 cannot bound control yaw torque: inertiaY=${inertiaY}, fixedDt=${this.fixedDt}`);
       }
       torque.y = clamp(torque.y, minTorque, maxTorque);
-      torque.y = -torque.y;
-      rec.body.addTorque(torque, true);
-      torque.y = -torque.y;
-      rec._forcesDirty = true;
+      const nativeTorqueY = -torque.y;
+      // Rapier user_force/user_torque persist across world.step(). When this tick's clamped
+      // solver input is bit-identical to the input already resident on an awake body, the
+      // reset+add pair would reproduce the same native state; skip it instead. Sleeping bodies
+      // keep the old write because its wake edge is authoritative gameplay.
+      const reuseResidentControl = rec._forceStateValid === true
+        && rec._forcesDirty === true
+        && rec.entity?.physicsSleeping !== true
+        && rec._nativeForceX === force.x && rec._nativeForceZ === force.z
+        && rec._nativeTorqueY === nativeTorqueY;
+      if (!reuseResidentControl) {
+        if (rec._forceStateValid !== true || rec._forcesDirty === true) resetRecordBodyForces(rec);
+        rec.body.addForce(force, true);
+        torque.y = nativeTorqueY;
+        rec.body.addTorque(torque, true);
+        torque.y = -nativeTorqueY;
+        rec._nativeForceX = force.x;
+        rec._nativeForceZ = force.z;
+        rec._nativeTorqueY = nativeTorqueY;
+        rec._forceStateValid = true;
+      }
+      rec._forcesDirty = force.x !== 0 || force.z !== 0 || nativeTorqueY !== 0;
       add3Into(rec.appliedForce, force);
       add3Into(rec.appliedTorque, torque);
       add3Into(rec.controlForce, force);     // continuous-only tracker for the structural-give
@@ -5686,6 +5710,15 @@ function resetBodyForces(body) {
   // those channels already carry their own wake=true, so the clear never needs to wake a body.
   if (typeof body.resetForces === 'function') body.resetForces(false);
   if (typeof body.resetTorques === 'function') body.resetTorques(false);
+}
+
+function resetRecordBodyForces(rec) {
+  resetBodyForces(rec.body);
+  rec._nativeForceX = 0;
+  rec._nativeForceZ = 0;
+  rec._nativeTorqueY = 0;
+  rec._forceStateValid = true;
+  rec._forcesDirty = false;
 }
 
 function worldPoint(source, fallback = zero3()) {
