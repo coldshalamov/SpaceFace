@@ -426,3 +426,40 @@ test('Item 10 & 11: no per-frame layout reads / querySelector in swarmHudLayer; 
     assert.equal(d.roomMult.textContent, '×2.5');
   });
 });
+
+test('the boss plate reads live hull and parts before an older bridge receipt', () => {
+  withFakeDoc(() => {
+    const state = makeSwarmState({ wave: 5 });
+    const bus = createBus();
+    survivalHud.init({ state, bus });
+    swarmJuiceHud.init({ state, bus, helpers: {} });
+    bus.emit('run:wavePlanned', {
+      wave: 5, plan: { swarm: { boss: true, bossLabel: 'Iron Maw' }, objective: { kind: 'boss' } },
+    });
+    bus.emit('swarm:bossIntro', { wave: 5, name: 'Iron Maw' });
+    swarmJuiceHud.update(DT, state);
+    survivalHud.update(DT, state);
+    const d = survivalHud._swarmLayer.dom;
+    assert.equal(d.bossPct.textContent, '100%', 'the intro can paint before its body arrives');
+
+    state.entities.set(2, { id: 2, type: 'ship', alive: true, hull: 4800, hullMax: 6000,
+      data: { swarmChampion: true, runWave: 5 } });
+    survivalHud.update(DT, state);
+    assert.equal(d.bossPct.textContent, '80%');
+    assert.equal(d.bossFill.style.transform, 'scaleX(0.8)');
+    assert.equal(d.boss.getAttribute('aria-valuenow'), '80');
+
+    bus.emit('swarm:bossHp', { wave: 4, name: 'Old Wing', frac: 0, alive: 0, total: 3 });
+    swarmJuiceHud.update(DT, state);
+    survivalHud.update(DT, state);
+    assert.equal(d.bossName.textContent, 'Iron Maw');
+    assert.equal(d.bossPct.textContent, '80%', 'old names and census do not follow the new body');
+
+    state.capitalBossEncounters = {
+      fights: { 'swarm:w5': { bossId: 2, plates: [{ attached: true }, { attached: false }] } },
+    };
+    survivalHud.update(DT, state);
+    assert.equal(d.bossPct.textContent, '50%');
+    assert.equal(d.boss.getAttribute('aria-label'), 'Iron Maw parts remaining 1 of 2');
+  });
+});

@@ -1154,22 +1154,25 @@ export const survivalHud = {
     const liveBoss = run.phase === 'active' && (bridgeBoss || entityBoss);
     if (liveBoss) {
       v.bossVisible = true;
-      const fracRaw = entityBoss?.parts
-        ? entityBoss.pct
-        : (bridgeBoss && Number.isFinite(bridgeBoss.frac) ? bridgeBoss.frac : entityBoss?.pct);
+      const liveName = entityBoss && (entityBoss.name || planForWave?.swarm?.bossLabel);
+      // The event bridge can lag the live hull or still describe the prior boss.
+      // Once bodies are available, reuse its wing total only for a matching census.
+      const bridgeMatches = !entityBoss
+        || (liveName && bridgeBoss?.name === liveName && bridgeBoss.alive === entityBoss.count);
+      const matchingBridge = bridgeMatches ? bridgeBoss : null;
+      const fracRaw = Number.isFinite(entityBoss?.pct) ? entityBoss.pct : matchingBridge?.frac;
       const frac = Number.isFinite(fracRaw) ? Math.max(0, Math.min(1, fracRaw)) : 1;
       const move = swarmChainBridge.bossMove
         && (!swarmChainBridge.bossMoveUntil || simTime < swarmChainBridge.bossMoveUntil)
         ? swarmChainBridge.bossMove : '';
-      const baseName = (bridgeBoss && bridgeBoss.name)
-        || (entityBoss && entityBoss.name)
+      const baseName = liveName || matchingBridge?.name
         || formatSwarmRoundName(run, fallbackArena);
       v.bossKicker = `${kicker} · BOSS`;
       v.bossName = baseName;
       v.bossFracQ = Math.round(frac * 1000) / 1000;
       const pctStr = `${Math.round(frac * 100)}%`;
-      v.bossPctText = bridgeBoss && bridgeBoss.total > 1
-        ? `${bridgeBoss.alive}/${bridgeBoss.total} · ${pctStr}`
+      v.bossPctText = matchingBridge && matchingBridge.total > 1
+        ? `${matchingBridge.alive}/${matchingBridge.total} · ${pctStr}`
         : (entityBoss && entityBoss.count > 1 ? `×${entityBoss.count} · ${pctStr}` : pctStr);
       v.bossAria = entityBoss?.parts
         ? `${baseName} parts remaining ${entityBoss.parts.attached} of ${entityBoss.parts.total}`
