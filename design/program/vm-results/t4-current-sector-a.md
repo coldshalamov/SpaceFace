@@ -2,7 +2,7 @@
 
 Lane 1 · clean current-master cold Foundry trace · native T4 D3D11 · 1280 × 720
 
-## What a player now gets
+## What the player saw
 
 On this VM a completely clean current-master boot still keeps the ordinary Foundry loading veil closed for about **55 seconds** after Launch. The first controlled, world-submitted thrust arrived **55.453 s** after the Launch click. The controlled frame is a real 1280 × 720 bloom raster with the player, HUD, arena floor, threat label, and an incoming Wasp visible.
 
@@ -30,7 +30,7 @@ On this VM a completely clean current-master boot still keeps the ordinary Found
 | Flight veil wait | 54.849 s |
 | First playable frame before DOM reveal | 1.287 s earlier |
 
-The input path after reveal is not the problem. The closed gate is render preparation before reveal.
+Render preparation before reveal accounts for most of the launch wait. The single observed KeyW-to-motion interval was 195 ms. This sample exceeded the 50 ms release target, and the p95 requires repeated inputs.
 
 ## Cook overlap inside `render-pipelines` / `exact.current-sector`
 
@@ -66,7 +66,7 @@ Runnable candidate: attack `cookLiveSceneGpu`'s `cook.rockPools` admission tail 
 - `SWARM_LAUNCH_TO_CONTROL`: passed as a measurement; 55.453 s.
 - `CHROMIUM_HARDWARE`: passed on Tesla T4/D3D11.
 - `NO_CONSOLE_ERRORS`: passed; zero console errors, page errors, failed requests, and HTTP errors.
-- `FOUNDRY_FIRST_SCREEN`: failed its landmark gate. In the inspected frame the world and actors are present, but the projected landmark expectations do not fit the opening composition: gatehouse is offscreen right (`x=1348` in a 1280-wide viewport), press throat is near the top edge (`y=30`), only one of four throwables is inside the clear rectangle, and the hearth-rim points are offscreen below. This is a visual-composition/landmark miss, not a capture timeout.
+- `FOUNDRY_FIRST_SCREEN`: failed its landmark gate. In the inspected frame the world and actors are present, but the projected landmark expectations do not fit the opening composition: gatehouse is offscreen right (`x=1348` in a 1280-wide viewport), press throat is near the top edge (`y=30`), only one of four throwables is inside the clear rectangle, and the hearth-rim points are offscreen below. This run used the earlier cold-launch verifier, which scored the landmarks after KeyW could dismiss the wide opening camera. These coordinates describe the scored view. Commit `665db772c1` samples the first uncovered submission before that input. Opening-composition acceptance remains pending on that verifier.
 
 ## Setup note
 
