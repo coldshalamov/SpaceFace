@@ -61,6 +61,7 @@ import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
 import { bootShellPacingActive, startupPictureRetired } from '../core/bootShellPacing.js';
 import { PaintedPlanets } from './paintedPlanets.js';
 import { applyBackdropSuppression, backdropSuppressed } from './backdropSuppression.js';
+import { noteShadowCensusLightMutation } from './shadowDepthAdmission.js';
 
 // The sky uses authored colour images rather than lit hull materials. Shape their value response
 // in the existing sprite pass so the painted sky and illustrated solids share cool shadows and
@@ -1453,10 +1454,9 @@ export class SpaceBackground {
     scene.add(this.group);
 
     // DUST P3a — the resident hero planet is a light source, not just an image. One real
-    // DirectionalLight mounted here (this constructor runs before the renderer's shader
-    // warm-up), switched by intensity alone so the scene's baked light census never changes
-    // mid-flight — the same discipline the headlight pool documents. Direction aims from the
-    // planet's day side toward the play plane; the loop in update() eases it in and out.
+    // DirectionalLight mounted before renderer warm-up. Open-sky transitions only change its
+    // intensity. An enclosed room excludes it at the room boundary. Direction aims from the
+    // planet's day side toward the play plane; update() eases the contribution in and out.
     this.planetLight = new THREE.DirectionalLight(0xffffff, 0);
     this.planetLight.name = 'SF_PlanetLight';
     this.planetLight.castShadow = false;
@@ -3457,23 +3457,31 @@ export class SpaceBackground {
 
   syncBackdropVisibility() {
     if (!this._backdropMemo) this._backdropMemo = { hidden: null };
-    if (backdropSuppressed()) {
-      applyBackdropSuppression(this.group, true, this._backdropMemo);
-      if (this.planetLight) this.planetLight.intensity = 0;
-      return true;
+    const memo = this._backdropMemo;
+    const suppressed = backdropSuppressed();
+    if (suppressed === !!memo.hidden) return suppressed;
+
+    applyBackdropSuppression(this.group, suppressed, memo);
+    const light = this.planetLight;
+    if (light) {
+      if (suppressed) memo.planetLightVisible = light.visible;
+      const visible = !suppressed && memo.planetLightVisible;
+      light.intensity = suppressed ? 0 : PLANET_LIGHT_INTENSITY * this._planetLightLevel;
+      // An enclosed room has no planet bounce. Exclude it from both Three's compile and draw
+      // light lists for the entire room lifetime, then restore its open-sky visibility.
+      if (light.visible !== visible) {
+        light.visible = visible;
+        noteShadowCensusLightMutation();
+      }
     }
-    if (this._backdropMemo.hidden) {
-      applyBackdropSuppression(this.group, false, this._backdropMemo);
-      if (this.planetLight) this.planetLight.intensity = PLANET_LIGHT_INTENSITY * this._planetLightLevel;
-    }
-    return false;
+    return suppressed;
   }
 
   // --------------------------------------------------------------------------
   // Per-frame update — uniform writes and closed-form offsets only; zero allocation.
   // --------------------------------------------------------------------------
   update(frameDt, bgTime, camPos) {
-    // A closed hall has no sky. Keep the planet light in the program's light census.
+    // A closed hall has no sky or planet bounce.
     if (this.syncBackdropVisibility()) return;
     const dt = Number.isFinite(frameDt) ? Math.min(frameDt, 0.1) : 0;
     this.bgTime = Number.isFinite(bgTime) ? bgTime : this.bgTime;
