@@ -13955,6 +13955,27 @@ export function unpoolStaticPropLeaves(scene, boundary) {
   return true;
 }
 
+function finishComposedShip(authored, entity) {
+  if (!authored?.wholeShip || entity.data?.silhouette !== 'detonator_dart') return authored;
+  const root = authored.root;
+  const hull = root.userData.hull;
+  const dorsal = hullLocalPositionForSocket(hull, 'SOCKET_Utility_Dorsal');
+  if (!dorsal) return authored;
+
+  // The fuse belongs to this hull life. Stock/template clones keep the shared
+  // hull art and each admitted LOD receives its own finished lamp.
+  const fuse = createDetonatorDartFuse(0.14);
+  fuse.root.position.set(dorsal[0], dorsal[1] + 0.035, dorsal[2]);
+  hull.add(fuse.root);
+  authored.ownerLocalMaterials.push(fuse.material);
+  const updateMotion = root.userData.updateAuthoredMotion;
+  root.userData.updateAuthoredMotion = (live, now, a11y, state) => {
+    updateMotion?.(live, now, a11y, state);
+    fuse.update(live, now, a11y, state);
+  };
+  return authored;
+}
+
 export function buildComposedShip(entity, library, scene, ownerBoundary, options = {}) {
   const steps = composedShipSteps(entity, library, scene, ownerBoundary, options);
   let step = steps.next();
@@ -13984,27 +14005,6 @@ function composeYield() {
       // the slice cadence on the timer instead of parking the compose mid-build.
       // Both arms dispatch the resume at background priority â€” a timer-priority
       // continuation races the compositor beat and lands the next leg inside the
-function finishComposedShip(authored, entity) {
-  if (!authored?.wholeShip || entity.data?.silhouette !== 'detonator_dart') return authored;
-  const root = authored.root;
-  const hull = root.userData.hull;
-  const dorsal = hullLocalPositionForSocket(hull, 'SOCKET_Utility_Dorsal');
-  if (!dorsal) return authored;
-
-  // The fuse belongs to this hull life. Stock/template clones keep the shared
-  // hull art and each admitted LOD receives its own finished lamp.
-  const fuse = createDetonatorDartFuse(0.14);
-  fuse.root.position.set(dorsal[0], dorsal[1] + 0.035, dorsal[2]);
-  hull.add(fuse.root);
-  authored.ownerLocalMaterials.push(fuse.material);
-  const updateMotion = root.userData.updateAuthoredMotion;
-  root.userData.updateAuthoredMotion = (live, now, a11y, state) => {
-    updateMotion?.(live, now, a11y, state);
-    fuse.update(live, now, a11y, state);
-  };
-  return authored;
-}
-
       // present it was meant to escape (the yieldToNextPresent contract).
       let fired = false;
       let timer = null;
