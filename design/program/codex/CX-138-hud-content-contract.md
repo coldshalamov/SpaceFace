@@ -85,6 +85,15 @@ stack's foot is at 119 px.
 **Check:** in `swarm-clear`, `swarm-boss` and `swarm-chain` at both sizes, `.sf-sj__tally`'s top is at least
 `.sf-swhud__centre`'s bottom + 8. With the chain chip hidden, the plate's top is 114 as today.
 
+### The flight material (owner, 2026-12-03)
+Every flight HUD surface is one **smoked glass**: a near-black cool smoke (`--visor-smoke`, 5 11 17) that darkens
+what is behind it and never tints it, in three weights defined once at the top of `visorHudSkin.js` — the cluster
+*seat* (feathered, no box, backing only under the type), short *plates* (`--visor-flight-glass`) and reading
+*cards* (`--visor-glass`), all with one rim (`--visor-flight-glass-rim`) and one lift (`--visor-glass-lift`).
+Do not reintroduce a lifted blue fill: the owner judged the 12-03 blue glass a regression ("now it just looks cheap");
+the bar is the polish pass's instruments on the glassy, see-through seat of the 12-01 "before" frame. A surface
+that needs more legibility gets a denser weight of the same smoke, never a new colour or a solid box.
+
 ### Fault 2. The player's ship can vanish under the panel
 The plate is 88-92% opaque and covers the lower-left 18% of the picture. A ship that flies there is hidden. The HUD
 already knows when this happens: `syncShipUnder` in `src/ui/orrery/hudAdapter.js` (about line 821) sets

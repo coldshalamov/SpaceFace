@@ -606,7 +606,7 @@ export function contactDisplayName(entity, role, { isSwarm = false } = {}) {
   const data = entity && entity.data;
   const kind = data && (ENEMY_KIND_WORD.get(data.enemyTypeId) || ENEMY_KIND_WORD.get(data.lootTableId));
   const word = kind || (role === 'civilian' ? (isSwarm ? '' : civilianWord(entity)) : contactRoleWord(role));
-  const raw = (data && (data.name || data.callsign || data.enemyName || data.label)) || entity?.name || '';
+  const raw = (data && (data.arenaBossName || data.name || data.callsign || data.enemyName || data.label)) || entity?.name || '';
   const cleaned = String(raw).replace(/\s+\d+(?:\.\d+)?\s*(?:wu|u)\b/gi, '').replace(/[…]+/g, '').replace(/\s+/g, ' ').trim();
   if (isSwarm && (role === 'civilian' || /^traffic$/i.test(cleaned))) return '';
   if (!cleaned) return word;
@@ -840,19 +840,20 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
       g.save();
       defineChamferPath(g, width, height, 0.5, cut);
       g.clip();
-      // Warmed slightly toward the cluster's dark slate glass while staying unmistakably a map screen
+      // The flight smoke (--visor-smoke 5 11 17), at the map screen's weight: denser than the
+      // instrument glass so the glyphs read, but the world still shows through. Never a solid block.
       if (typeof g.createRadialGradient === 'function') {
         const well = g.createRadialGradient(cx, cy, 4, cx, cy, maxR);
         if (well && typeof well.addColorStop === 'function') {
-          well.addColorStop(0, 'rgba(13, 25, 35, 0.94)');
-          well.addColorStop(0.58, 'rgba(9, 18, 26, 0.96)');
-          well.addColorStop(1, 'rgba(5, 11, 17, 0.98)');
+          well.addColorStop(0, 'rgba(7, 14, 21, 0.78)');
+          well.addColorStop(0.58, 'rgba(6, 12, 19, 0.84)');
+          well.addColorStop(1, 'rgba(5, 11, 17, 0.9)');
           g.fillStyle = well;
         } else {
-          g.fillStyle = 'rgba(9, 18, 26, 0.96)';
+          g.fillStyle = 'rgba(6, 12, 19, 0.84)';
         }
       } else {
-        g.fillStyle = 'rgba(9, 18, 26, 0.96)';
+        g.fillStyle = 'rgba(6, 12, 19, 0.84)';
       }
       g.fillRect(0, 0, width, height);
 

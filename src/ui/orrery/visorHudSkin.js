@@ -9,16 +9,24 @@ ${S} {
   --visor-copy:#f0f5f8;
   --visor-flight-muted:#c5d8e1;
   --visor-font:var(--dp-face-read, "Instrument Sans", Arial, sans-serif);
-  --visor-blue-top:39 77 103;
-  --visor-blue-mid:23 51 73;
-  --visor-blue-base:13 32 50;
-  /* Compact labels and longer text get the same tint with stronger backing. */
-  --visor-glass:linear-gradient(145deg, rgb(var(--visor-blue-mid) / .94), rgb(var(--visor-blue-base) / .94));
+  /* ONE flight material: smoked glass. A near-black cool smoke that darkens what is behind it and
+     never tints it. (A lifted blue fill at ~.75 reads brighter than space and looks like a web card,
+     owner 2026-12-03.) Three weights of the same smoke, chosen by what sits on it:
+       seat   the instrument cluster: feathered, backing only under the type, no box (visorInstruments);
+       plate  short surfaces (objective, alerts, chips, toasts, buttons): light, a hairline rim;
+       card   reading surfaces (prompt deck, speaker, backlog, confirm, tips): denser for long text.
+     Every surface wears the same rim, the same top light and the same lift. No backdrop-filter. */
+  --visor-smoke:5 11 17;
+  --visor-glass-light:linear-gradient(180deg, rgb(214 236 246 / .065), rgb(214 236 246 / 0) 36%);
   --visor-flight-glass:
-    linear-gradient(180deg, rgb(177 228 248 / .065), transparent 42%, rgb(0 6 12 / .08)),
-    linear-gradient(145deg, rgb(var(--visor-blue-top) / .76), rgb(var(--visor-blue-mid) / .72) 48%, rgb(var(--visor-blue-base) / .74));
-  --visor-flight-glass-rim:rgb(164 216 239 / .36);
-  --visor-flight-fade:linear-gradient(90deg, rgb(var(--visor-blue-mid) / .84), rgb(var(--visor-blue-base) / .52) 72%, transparent);
+    var(--visor-glass-light),
+    linear-gradient(180deg, rgb(var(--visor-smoke) / .5), rgb(var(--visor-smoke) / .62));
+  --visor-glass:
+    var(--visor-glass-light),
+    linear-gradient(180deg, rgb(var(--visor-smoke) / .72), rgb(var(--visor-smoke) / .8));
+  --visor-flight-glass-rim:rgb(214 234 244 / .16);
+  --visor-glass-lift:inset 0 1px 0 rgb(255 255 255 / .08), 0 0 0 1px rgb(0 0 0 / .22), 0 6px 18px rgb(0 0 0 / .24);
+  --visor-flight-fade:linear-gradient(90deg, rgb(var(--visor-smoke) / .66), rgb(var(--visor-smoke) / .38) 72%, transparent);
   --visor-cut:polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
   --visor-panel-cut:polygon(14px 0,calc(100% - 14px) 0,100% 14px,100% calc(100% - 14px),calc(100% - 14px) 100%,14px 100%,0 calc(100% - 14px),0 14px);
   --visor-panel-rim:polygon(evenodd,14px 0,calc(100% - 14px) 0,100% 14px,100% calc(100% - 14px),
@@ -699,29 +707,33 @@ html.sf-reduce-motion ${S} :is(#alerts,#sf-stage-banner) .sf-alert,
 html.sf-reduce-motion ${S} :is(#alerts,#sf-stage-banner) .sf-alert::before,
 html.sf-reduce-motion ${S} #hud > .sf-leftcontext > .sf-mission-tracker [data-swap] { animation:none !important; }
 
-/* ---- the flight popups on the game's flat system (src/ui/orrery/stationFlatLayouts.js) ---------------
-   The prompt card, the Dock alert, a receipt and the comm backlog are flat plates on the game's neutrals: one
-   hairline weight, 8–10px corners, no cut corner, no glass gradient, no corner mark. A choice is a flat dark key;
-   the one under the pointer carries the 1px gold edge on the flat gold tint. The HUD around them keeps the visor. */
-${S} #sf-prompt-deck .sf-prompt { border:1px solid rgb(255 255 255 / .13); border-radius:10px; background:#141416; color:#f2f0ea; }
+/* ---- the flight popups: the same smoked glass as the rest of the flight HUD -------------------------------
+   The prompt card, the Dock alert, a receipt, the speaker, the comm backlog, the confirm and the why-tip are
+   all the one flight material: the card weight of the smoke (--visor-glass), one hairline rim, one top light,
+   one lift, 8px corners on cards and 5px on the keys inside them. Accent edges keep their meaning: amber is
+   an action or a voice, ice is information, red is danger. A choice is a quiet key on the glass; the one under
+   the pointer carries the 1px gold edge on the gold tint. */
+${S} #sf-prompt-deck .sf-prompt { border:1px solid var(--visor-flight-glass-rim); border-radius:8px; background:var(--visor-glass);
+  box-shadow:var(--visor-glass-lift); color:var(--visor-copy); text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)); }
 ${S} #sf-prompt-deck .sf-prompt::before, ${S} #sf-prompt-deck .sf-prompt::after { content:none; display:none; }
 ${S} #sf-prompt-deck .sf-prompt--warn { border-color:#f2b950; }
 ${S} #sf-prompt-deck .sf-prompt--danger { border-color:#ff7b6e; }
-${S} #sf-prompt-deck .sf-prompt__head { color:rgb(242 240 234 / .64); border-bottom-color:rgb(255 255 255 / .13); }
+${S} #sf-prompt-deck .sf-prompt__head { color:var(--visor-flight-muted); border-bottom-color:var(--visor-flight-glass-rim); }
 ${S} #sf-prompt-deck .sf-prompt__head::after { content:none; display:none; }
-${S} #sf-prompt-deck .sf-prompt__choice { border:1px solid rgb(255 255 255 / .13); border-radius:6px; background:#1a1a1d; clip-path:none; color:#f2f0ea; }
+${S} #sf-prompt-deck .sf-prompt__choice { border:1px solid var(--visor-flight-glass-rim); border-radius:5px; background:rgb(214 236 246 / .045); clip-path:none; color:var(--visor-copy); }
 ${S} #sf-prompt-deck .sf-prompt__choice::before { content:none; display:none; }
-${S} #sf-prompt-deck .sf-prompt__choice b { border:1px solid rgb(255 255 255 / .13); border-radius:4px; background:#0c0c0d; color:rgb(242 240 234 / .8); }
+${S} #sf-prompt-deck .sf-prompt__choice b { border:1px solid rgb(214 234 244 / .3); border-radius:4px; background:var(--dp-fin-key-face), rgb(var(--visor-smoke) / .7);
+  box-shadow:var(--dp-fin-key); color:var(--visor-copy); }
 ${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled):is(:hover,:focus-visible,.is-highlight) {
   background:rgb(242 185 80 / .14); border-color:#f2b950; color:#ffd98c; box-shadow:none; }
 ${S} #sf-prompt-deck .sf-prompt__choice:active:not(:disabled) { background:rgb(242 185 80 / .2); }
-${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled):is(:hover,:focus-visible,.is-highlight) b { border-color:#f2b950; background:#1a1a1d; color:#ffd98c; }
+${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled):is(:hover,:focus-visible,.is-highlight) b { border-color:#f2b950; background:rgb(var(--visor-smoke) / .7); color:#ffd98c; }
 ${S} #sf-prompt-deck .sf-prompt__choice:focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
 ${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled)::after { border-color:#ffd98c; }
 ${S} .sf-alert.sf-alert--dock {
-  border:1px solid rgb(242 185 80 / .58) !important; border-radius:8px !important;
+  border:1px solid rgb(242 185 80 / .58) !important; border-radius:6px !important;
   background:var(--visor-flight-glass) !important;
-  box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35)) !important;
+  box-shadow:var(--visor-glass-lift) !important;
   color:#ffd98c;
 }
 ${S} .sf-alert.sf-alert--dock::before, ${S} .sf-alert.sf-alert--dock::after { content:none; display:none; }
@@ -742,7 +754,7 @@ ${S} #hud .sf-toast, ${S} #sf-stage-feed .sf-toast {
   border-left:3px solid var(--sf-toast-accent) !important;
   border-radius:6px !important; clip-path:none !important;
   padding:9px 14px 10px 11px !important; gap:10px !important; min-height:33px;
-  box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 12px 28px rgb(0 0 0 / .56), 0 2px 8px rgb(0 0 0 / .4) !important;
+  box-shadow:var(--visor-glass-lift) !important;
   color:var(--visor-copy) !important; text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)) !important;
 }
 ${S} #hud .sf-toast--warn, ${S} #sf-stage-feed .sf-toast--warn,
@@ -754,7 +766,7 @@ ${S} #hud .sf-toast--success, ${S} #sf-stage-feed .sf-toast--success,
 ${S} #hud .sf-toast--good, ${S} #sf-stage-feed .sf-toast--good { --sf-toast-accent:#72dc96; }
 ${S} #hud .sf-toast__icon, ${S} #sf-stage-feed .sf-toast__icon {
   width:26px; height:26px; display:inline-grid; place-items:center; border-radius:5px;
-  background:color-mix(in srgb, var(--sf-toast-accent) 14%, #0d0f13);
+  background:color-mix(in srgb, var(--sf-toast-accent) 16%, rgb(var(--visor-smoke) / .5));
   border:1px solid color-mix(in srgb, var(--sf-toast-accent) 38%, transparent);
   color:var(--sf-toast-accent) !important;
 }
@@ -764,32 +776,33 @@ ${S} #hud .sf-toast__decay, ${S} #sf-stage-feed .sf-toast__decay {
 }
 ${S} #hud .sf-toast:focus-visible, ${S} #sf-stage-feed .sf-toast:focus-visible { outline:2px solid var(--visor-ice); outline-offset:2px; }
 ${S} .sf-speaker {
-  border-radius:6px !important;
+  border-radius:8px !important;
   border:1px solid var(--visor-flight-glass-rim) !important;
   border-left:3px solid #f2b950 !important;
   background:var(--visor-glass) !important;
-  box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 14px 34px rgb(0 0 0 / .58), 0 3px 10px rgb(0 0 0 / .4) !important;
+  box-shadow:var(--visor-glass-lift) !important;
   color:var(--visor-copy) !important;
 }
-${S} .sf-comm-backlog { background:var(--visor-glass) !important; border:1px solid var(--visor-flight-glass-rim) !important; border-top:3px solid #f2b950 !important; border-radius:6px !important; color:var(--visor-copy); }
+${S} .sf-comm-backlog { background:var(--visor-glass) !important; border:1px solid var(--visor-flight-glass-rim) !important; border-top:3px solid #f2b950 !important; border-radius:8px !important; box-shadow:var(--visor-glass-lift) !important; color:var(--visor-copy); }
 ${S} .sf-comm-backlog::before, ${S} .sf-comm-backlog::after { content:none; display:none; }
 ${S} .sf-comm-backlog :is(button,summary):focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
-${S} .sf-comm-backlog__close:hover { border-color:#f2b950; background:#272b34; }
+${S} .sf-comm-backlog__close:hover { border-color:#f2b950; background:rgb(214 236 246 / .08); }
 ${S} .sf-confirm {
-  border:1px solid rgb(242 240 234 / .16); border-top:3px solid #f2b950; border-radius:6px !important;
-  background:linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%) !important;
-  box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 24px 56px rgb(0 0 0 / .68), 0 4px 14px rgb(0 0 0 / .44) !important;
-  color:#f4f2ec;
+  /* a decision holds the eye: the card weight of the smoke, a touch denser, with the deepest lift */
+  border:1px solid var(--visor-flight-glass-rim); border-top:3px solid #f2b950; border-radius:8px !important;
+  background:var(--visor-glass-light), linear-gradient(180deg, rgb(var(--visor-smoke) / .82), rgb(var(--visor-smoke) / .88)) !important;
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 0 0 1px rgb(0 0 0 / .22), 0 18px 44px rgb(0 0 0 / .42) !important;
+  color:var(--visor-copy);
 }
-${S} .sf-confirm.sf-confirm--danger { border-color:rgb(242 240 234 / .16); border-top:3px solid #ff624a; }
+${S} .sf-confirm.sf-confirm--danger { border-color:var(--visor-flight-glass-rim); border-top:3px solid #ff624a; }
 ${S} .sf-confirm :is(button,[role="button"]):focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
 ${S} .sf-confirm .sf-confirm__key--lamp:focus-visible { outline:2px solid #ffffff; outline-offset:2px; }
 ${S} #sf-why-tip {
-  border:1px solid rgb(242 240 234 / .18); border-left:3px solid #f2b950; border-radius:6px !important;
-  background:linear-gradient(180deg, #1f232b 0%, #14161c 100%) !important;
-  box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 14px 34px rgb(0 0 0 / .64), 0 3px 10px rgb(0 0 0 / .42) !important;
-  color:#f4f2ec;
+  border:1px solid var(--visor-flight-glass-rim); border-left:3px solid #f2b950; border-radius:8px !important;
+  background:var(--visor-glass) !important;
+  box-shadow:var(--visor-glass-lift) !important;
+  color:var(--visor-copy);
 }
-${S} #sf-why-tip[data-visor-tip] { clip-path:none; border-color:rgb(242 240 234 / .18); border-left:3px solid #f2b950; color:#f4f2ec; }
-${S} #sf-why-tip[data-visor-tip]::first-line { font-weight:700; color:#f6f4ee; }
+${S} #sf-why-tip[data-visor-tip] { clip-path:none; border-color:var(--visor-flight-glass-rim); border-left:3px solid #f2b950; color:var(--visor-copy); }
+${S} #sf-why-tip[data-visor-tip]::first-line { font-weight:700; color:#ffffff; }
 `;

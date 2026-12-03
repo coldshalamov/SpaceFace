@@ -16,12 +16,32 @@ const CSS = `
   text-shadow:0 1px 2px rgb(3 8 12 / .72);
 }
 .orr-cluster--visor::before {
-  content:""; position:absolute; inset:-16px -18px -14px -16px; z-index:-1;
-  /* Cool tinted glass lets the fight show through the existing instrument plate. */
-  background:var(--visor-flight-glass, var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))));
-  border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
-  border-radius:18px;
-  box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
+  content:""; position:absolute; inset:-30px -34px -20px -28px; z-index:-1;
+  /* The seat: smoked glass under the instruments, not a box over the fight. It is densest where the
+     type sits (the dial on the left, the vitals on the right, the key row along the foot) and its
+     own edges dissolve, so the world reads straight through to the panel's middle. The smoke is the
+     flight material (--visor-smoke); the instruments on it keep their wells, bezels and keycaps.
+     No backdrop-filter. Contrast over bright Foundry/Helios scenes comes from the type's ink drop. */
+  background:
+    linear-gradient(180deg, rgb(var(--visor-smoke, 5 11 17) / .16) 0%, rgb(var(--visor-smoke, 5 11 17) / .3) 56%, rgb(var(--visor-smoke, 5 11 17) / .5) 100%),
+    linear-gradient(90deg, rgb(var(--visor-smoke, 5 11 17) / .5) 0%, rgb(var(--visor-smoke, 5 11 17) / .32) 34%, rgb(var(--visor-smoke, 5 11 17) / .28) 56%, rgb(var(--visor-smoke, 5 11 17) / .36) 82%, rgb(var(--visor-smoke, 5 11 17) / .14) 100%),
+    radial-gradient(ellipse 86% 76% at 46% 58%, rgb(var(--visor-smoke, 5 11 17) / .3), rgb(var(--visor-smoke, 5 11 17) / .14) 70%, transparent 100%);
+  /* feathered on the three sides that face the fight (top, right, foot); the left meets the screen edge */
+  -webkit-mask-image:
+    linear-gradient(180deg, transparent 0, rgb(0 0 0 / .55) 12%, #000 30%, #000 88%, transparent 100%),
+    linear-gradient(90deg, #000 0 72%, rgb(0 0 0 / .5) 88%, transparent 100%);
+  -webkit-mask-composite:source-in;
+  mask-image:
+    linear-gradient(180deg, transparent 0, rgb(0 0 0 / .55) 12%, #000 30%, #000 88%, transparent 100%),
+    linear-gradient(90deg, #000 0 72%, rgb(0 0 0 / .5) 88%, transparent 100%);
+  mask-composite:intersect;
+}
+@media (prefers-contrast: more) {
+  .orr-cluster--visor::before {
+    inset:-16px -18px -14px -16px; -webkit-mask-image:none; mask-image:none; border-radius:18px;
+    background:var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92)));
+    border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
+  }
 }
 .orr-cluster--visor > svg { display:none; }
 .orr-visor__readouts {
