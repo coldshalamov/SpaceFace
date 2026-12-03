@@ -34018,12 +34018,12 @@ export const render = {
         }
       }).catch(error => stormWarn('foundry-set-assets', '[render] Foundry scenery asset admission failed', error));
     }
+    // Admit materials against the new room's light census before sector warm-up begins.
+    this.spaceBg?.syncBackdropVisibility();
     // Entering the Foundry used to force the sun shadow on over a Shadows Off setting. The set is
     // lit by its own practicals; the shadow map follows the player's choice like every sector.
     this._shadowSettingOn = this.state.settings?.video?.shadows !== false;
     this._markShadowReceiversDirty();
-    // Admit materials against the new room's light census before sector warm-up begins.
-    this.spaceBg?.syncBackdropVisibility();
     this._ensureKeyLightShadows();
     this._syncShadowMapEnabled();
     this._updateShadowFollow(true);
