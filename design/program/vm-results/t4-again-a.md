@@ -4,7 +4,7 @@ Lane 1 result for `cx-024-again-soak` on the Windows/T4 VM.
 
 ## What a player now gets
 
-Ten ordinary Again clicks in one Foundry session all reached flight and submitted thrust. None met the 3,000 ms target: median click-to-first-submitted-thrust was **3,450 ms**, worst **5,229 ms**. Input itself was not the bottleneck once the veil lifted; input-to-motion-submission stayed between **57 ms and 114 ms** in every cycle. The remaining miss is the pre-reveal restart gate.
+Ten ordinary Again clicks in one Foundry session all reached flight and submitted thrust. None met the 3,000 ms target: median click-to-first-submitted-thrust was **3,450 ms**, worst **5,229 ms**. Most of the restart time elapsed before the veil lifted. After reveal, input-to-motion-submission took **57–114 ms**.
 
 ## What was checked and what it showed
 
@@ -33,7 +33,7 @@ Asset request starts are browser request starts and include cache-served request
 
 The slowest restart, cycle 1, spent **1,558 ms** in `live.sessionRecookPayloads` inside a **1,577 ms** `exact.current-sector`; after that the exact restart path still paid `exact.seal` 122 ms, `exact.capture` 66 ms, `exact.submission` 470 ms, and `exact.residency` 270 ms before reveal. Its click-through-control window also minted 4 programs / 8 shader-compile calls and started 1 asset request.
 
-Later restarts mostly did not compile programs: cycles 4–10 except cycle 3 had zero create-program and zero compile-shader calls. Cycles 2, 6, and 8 still started 5, 3, and 4 asset requests respectively without minting programs, so those repeats are package/payload or cache work rather than fresh shader links.
+Cycles 4–10 recorded zero create-program and compile-shader calls. Cycles 2, 6, and 8 started 5, 3, and 4 asset requests respectively with zero shader calls. The request counts give the next restart trace a place to look. How much time those requests added to the reveal remains open.
 
 ### Fastest and slowest controlled frames
 
