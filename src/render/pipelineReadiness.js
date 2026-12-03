@@ -1480,31 +1480,45 @@ export function createPipelineAdmissionTracker(compileBatch, options = {}) {
       // root the player can already see cannot pay that wait as a blank frame.
       if (compileOptions && compileOptions.urgent === true) {
         const existingUrgent = urgentRuns.get(subject);
-        if (existingUrgent) return existingUrgent;
+        if (existingUrgent && !entryInactive(existingUrgent)) return existingUrgent.completion;
         let folded = null;
         for (const entry of pending) {
-          if (entry.subject !== subject) continue;
+          // Folded entries settle with the urgent owner that took them.
+          if (entry.subject !== subject || entry.foldedIntoUrgent) continue;
+          // A retired owner's admission (boundary withdrawn or GL epoch gone) must
+          // not be joined by a live deadline caller: it settles as AbortError, so
+          // joining it would block the reappearing subject. Live entries still
+          // coalesce exactly as before.
+          if (entryInactive(entry)) continue;
           if (!queued.includes(entry)) return entry.completion;
           folded = entry;
           break;
         }
-        if (folded) queued.splice(queued.indexOf(folded), 1);
+        if (folded) {
+          queued.splice(queued.indexOf(folded), 1);
+          folded.foldedIntoUrgent = true;
+        }
+        const urgentOptions = { ...compileOptions, skipSharedBatch: true };
         const run = enqueueLink(
           [subject],
           'urgent',
-          { ...compileOptions, skipSharedBatch: true },
+          urgentOptions,
           { urgent: true },
         );
-        urgentRuns.set(subject, run);
+        const owner = { subject, compileOptions: urgentOptions, completion: run };
+        urgentRuns.set(subject, owner);
+        const clearOwner = () => {
+          if (urgentRuns.get(subject) === owner) urgentRuns.delete(subject);
+        };
         run.then(
           (result) => {
-            urgentRuns.delete(subject);
+            clearOwner();
             if (!folded) return;
             if (entryInactive(folded)) folded.reject(inactiveOwnerError());
             else folded.resolve(result);
           },
           (error) => {
-            urgentRuns.delete(subject);
+            clearOwner();
             if (folded) folded.reject(error);
           },
         );
@@ -1517,6 +1531,7 @@ export function createPipelineAdmissionTracker(compileBatch, options = {}) {
         id: ++nextAdmissionId,
         subject,
         compileOptions: compileOptions || null,
+        foldedIntoUrgent: false,
         resolve,
         reject,
         completion: null,
@@ -1534,7 +1549,7 @@ export function createPipelineAdmissionTracker(compileBatch, options = {}) {
       return entry.completion;
     },
     isDedicatedUrgentRun(subject, completion) {
-      return completion != null && urgentRuns.get(subject) === completion;
+      return completion != null && urgentRuns.get(subject)?.completion === completion;
     },
     capturePending,
     subjectsForCaptured,

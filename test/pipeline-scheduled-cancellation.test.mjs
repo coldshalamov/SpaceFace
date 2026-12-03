@@ -222,3 +222,84 @@ test('live mesh post-present bridge observes its adopted promise while preservin
   assert.equal(result.error, undefined, result.error?.message);
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
 });
+
+test('a live urgent compile does not join a retired flushed admission', async () => {
+  const { createPipelineAdmissionTracker } = await import('../src/render/pipelineReadiness.js');
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const calls = [];
+  const tracker = createPipelineAdmissionTracker((subjects) => {
+    calls.push(subjects.map((subject) => subject.name));
+    return gate.then(() => 'compiled-ok');
+  }, { deferAutoFlush: () => false });
+  const subject = { name: 'reappearing-model' };
+  let oldActive = true;
+  const ambient = tracker.compile(subject, { isActive: () => oldActive });
+  tracker.flushOneAfterPresent();
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  assert.equal(tracker.pendingCount, 1, 'ambient admission is in flight');
+  oldActive = false;
+  const urgent = tracker.compile(subject, { urgent: true });
+  assert.notEqual(urgent, ambient, 'the deadline caller must not inherit the retired settlement');
+  const ambientRejected = assert.rejects(ambient, (error) => error.name === 'AbortError');
+  release('go');
+  await ambientRejected;
+  assert.equal(await urgent, 'compiled-ok', 'the live reappearing subject compiles on its own link');
+  assert.deepEqual(calls, [['reappearing-model'], ['reappearing-model']], 'coalescing still runs one live link per owner epoch');
+  assert.equal(tracker.pendingCount, 0);
+});
+
+test('a live urgent compile still joins a live flushed admission', async () => {
+  const { createPipelineAdmissionTracker } = await import('../src/render/pipelineReadiness.js');
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const calls = [];
+  const tracker = createPipelineAdmissionTracker((subjects) => {
+    calls.push(subjects.map((subject) => subject.name));
+    return gate.then(() => 'compiled-ok');
+  }, { deferAutoFlush: () => false });
+  const subject = { name: 'live-model' };
+  const ambient = tracker.compile(subject, { isActive: () => true });
+  tracker.flushOneAfterPresent();
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  const urgent = tracker.compile(subject, { urgent: true });
+  assert.equal(urgent, ambient, 'a live in-flight admission is coalesced, not duplicated');
+  release('go');
+  assert.deepEqual(await Promise.all([ambient, urgent]), ['compiled-ok', 'compiled-ok']);
+  assert.deepEqual(calls, [['live-model']]);
+  assert.equal(tracker.pendingCount, 0);
+});
+
+test('a retired urgent compile cannot take a new owner or clear its replacement', async () => {
+  const { createPipelineAdmissionTracker } = await import('../src/render/pipelineReadiness.js');
+  const oldGate = Promise.withResolvers();
+  const liveGate = Promise.withResolvers();
+  const calls = [];
+  const subject = { name: 'retained-model' };
+  const tracker = createPipelineAdmissionTracker(async ([root], { isActive }) => {
+    assert.equal(root, subject);
+    const gate = calls.length === 0 ? oldGate : liveGate;
+    calls.push(root);
+    await gate.promise;
+    return isActive(root) ? 'compiled-ok' : { skipped: true, reason: 'owner-inactive' };
+  }, { deferAutoFlush: () => true });
+
+  let oldGeneration = 1;
+  const ambient = tracker.compile(subject, { isActive: () => true });
+  const retired = tracker.compile(subject, { urgent: true, isActive: () => oldGeneration === 1 });
+  await Promise.resolve();
+  assert.deepEqual(calls, [subject]);
+  oldGeneration = 2;
+  const liveOptions = { urgent: true, isActive: () => oldGeneration === 2 };
+  const live = tracker.compile(subject, liveOptions);
+  oldGate.resolve();
+  assert.deepEqual(await retired, { skipped: true, reason: 'owner-inactive' });
+  assert.notEqual(live, retired);
+  assert.notEqual(live, ambient, 'the folded ambient caller still belongs to the retired run');
+  assert.equal(tracker.compile(subject, liveOptions), live, 'settling the retired run preserves its live replacement');
+  assert.equal(tracker.isDedicatedUrgentRun(subject, live), true);
+  liveGate.resolve();
+  assert.equal(await live, 'compiled-ok');
+  assert.deepEqual(calls, [subject, subject]);
+  assert.equal(tracker.pendingCount, 0);
+});
