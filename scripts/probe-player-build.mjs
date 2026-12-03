@@ -554,7 +554,8 @@ function armSwarmAgainControl() {
   if (window.__SF_WORLD_DRAW_WITNESS__ || window.__SF_SWARM_AGAIN_WITNESS__) return 'draw-witness-in-use';
   const previousRun = window.SF?.state?.run?.retireToken;
   if (!Number.isSafeInteger(previousRun)) return 'retired-run-token-unavailable';
-  const evidence = { status: 'armed', previousRun, clickAtMs: null, reveal: null, input: null, control: null };
+  const evidence = { status: 'armed', previousRun, timeOriginMs: performance.timeOrigin,
+    clickAtMs: null, reveal: null, input: null, control: null };
   let baseline;
   const noteAgain = event => {
     if (event.isTrusted && evidence.clickAtMs === null && event.target?.closest?.('.sf-runover [data-action="again"]')) {
@@ -658,8 +659,21 @@ async function checkSwarmAgain() {
         const witness = window.__SF_SWARM_AGAIN_WITNESS__;
         witness?.close();
         delete window.__SF_SWARM_AGAIN_WITNESS__;
-        return witness?.evidence ?? null;
+        const evidence = witness?.evidence;
+        if (!evidence) return null;
+        const render = window.SF?.state?.render;
+        const currentCost = cost => Number.isFinite(evidence.clickAtMs) && Number.isFinite(cost?.at)
+          && cost.at >= evidence.clickAtMs ? cost : null;
+        return { ...evidence, veilLiftCost: currentCost(render?.veilLiftCost),
+          veilHideCost: currentCost(render?.veilHideCost) };
       })).catch(error => ({ status: 'unavailable', reason: String(error.message || error).slice(0, 160) }));
+    // Read the same bounded cook/paint ledger as a cold launch, after the input timing ends.
+    if (openingEvidence && Number.isFinite(swarmAgainEvidence?.clickAtMs)) {
+      const beforeLaunch = { atMs: swarmAgainEvidence.clickAtMs, timeOriginMs: swarmAgainEvidence.timeOriginMs };
+      openingEvidence.SWARM_AGAIN = await withPlaywrightDeadline(2000, () => new Error('Again opening evidence did not respond'),
+        () => page.evaluate(readPlayerBuildOpening, { beforeLaunch, includeLongWork: true }))
+        .catch(error => ({ error: String(error.message || error).slice(0, 160) }));
+    }
   }
   const evidence = swarmAgainEvidence;
   if (evidence?.status !== 'submitted') throw new Error(evidence?.error || 'Again did not reach submitted thrust');
