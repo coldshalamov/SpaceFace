@@ -392,7 +392,7 @@ export const masslineThrow = {
     }
     this._windowWasOpen = windowOpen;
     if (mode === 'arm') {
-      if (armed && this._armAuthorized && onNow && solution.relativeSpeed >= THROW_MIN_PAYLOAD_SPEED) {
+      if (armed && this._armAuthorized && onNow && solution.payloadSpeed >= THROW_MIN_PAYLOAD_SPEED) {
         this._executeThrow(state, player, payload, aim, solution, 'arm');
       }
       return;

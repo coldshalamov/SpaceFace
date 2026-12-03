@@ -132,6 +132,22 @@ test('arm requires a fresh explicit edge and current contact', () => {
   assert.equal(f.bus.count('massline:throw'), 1);
   assert.equal(f.state.massline2.throw.lastThrow.mode, 'arm');
 });
+test('arm waits for payload motion even when an incoming target would make contact', () => {
+  const f = setup('arm');
+  f.payload.vel.z = 0;
+  f.victim.vel.z = -100;
+  f.press();
+  f.step();
+  assert.equal(f.attachments.calls.length, 0, 'the approaching target does not launch the parked payload');
+  assert.equal(f.state.massline2.throw.solution.onSolution, true, 'the contact forecast remains valid');
+
+  f.payload.vel.z = 25;
+  tick(f);
+  f.step();
+  assert.equal(f.bus.count('massline:throw'), 1, 'the authorized hold releases when the payload moves');
+  assert.equal(f.state.massline2.throw.lastThrow.exitSpeed, 25);
+  assert.equal(f.state.massline2.throw.lastThrow.mode, 'arm');
+});
 test('off permits a deliberately bad shot, preserves both real velocities', () => {
   const f = setup('off'); f.victim.pos.x = -100;
   const before = [structuredClone(f.player.vel), structuredClone(f.payload.vel)];
