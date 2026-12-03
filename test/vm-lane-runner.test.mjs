@@ -149,4 +149,5 @@ test('the transfer fight probe bypasses only the first-run isolation refusal', (
   const source = readFileSync(resolve(ROOT, 'scripts/probe-adaptive-combat-pace.mjs'), 'utf8');
   assert.ok(source.includes("if (transfer) launchUrl.searchParams.set('tryAnyway', '1');"));
   assert.ok(source.indexOf("launchUrl.searchParams.set('tryAnyway', '1')") < source.indexOf('page.route(launchUrl.href'));
+  assert.ok(!source.includes('if (deepPicture)'), 'the measured fight path must not reference the undeclared deepPicture binding');
 });

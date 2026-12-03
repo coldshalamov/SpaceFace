@@ -1044,7 +1044,6 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
     }, { wave: tape.wave, ticks: tape.commands.at(-1).tick + 135 }, { timeout: 150_000, polling: 500 })
       .then(consumePageConditionValue));
     if (typeof completed === 'string') throw new Error(completed);
-    if (deepPicture) await deepPicture;
     if (stopProfiles) {
       const stop = stopProfiles;
       stopProfiles = null;
