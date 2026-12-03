@@ -37,6 +37,9 @@ const { values } = parseArgs({ args, options: {
   root: { type: 'string' },
   port: { type: 'string' },
   label: { type: 'string' },
+  'baseline-source': { type: 'string' },
+  'title-dwell-ms': { type: 'string' },
+  'setup-dwell-ms': { type: 'string' },
   'route-only': { type: 'boolean' },
   'small-viewport': { type: 'boolean' },
   'swarm-launch-only': { type: 'boolean' },
@@ -55,6 +58,7 @@ if (values.help) {
   console.log('Usage: node scripts/probe-player-build.mjs [--root=build/web] [--port=8377] [--label=run] [--route-only [--small-viewport]] [--electron | --chromium-software | --chromium-hardware]');
   console.log('  --route-only defaults to 1280x720. Add --small-viewport for a 1024x576 route smoke.');
   console.log('  --route-only --swarm-launch-only records the ordinary Swarm reveal and then exits.');
+  console.log('  Add --baseline-source=.devshots/<overlay>.json.gz --title-dwell-ms=6000 --setup-dwell-ms=4000 to measure cold Launch to submitted thrust.');
   console.log('  --route-only --swarm-again-only measures public retirement and Again to first control.');
   console.log('  --route-only --swarm-arena=lagrange_crucible|cryo_drift selects that arena through Play, then records flight and Run Over.');
   console.log('  Add --swarm-launch-only to capture just the selected arena reveal.');
@@ -66,6 +70,7 @@ if (values.help) {
   console.log('  --electron opens the desktop shell with a disposable, inactive profile.');
   console.log('  Windows Electron uses software WebGL unless SPACEFACE_EVIDENCE_HARDWARE_GPU=1.');
   console.log('  --chromium-hardware uses headless Chromium with native D3D11 WebGL on Windows.');
+  console.log('  SF_CHROMIUM can name an installed Chrome or Chromium executable.');
   process.exit(0);
 }
 const routeOnly = values['route-only'] === true;
@@ -99,6 +104,20 @@ if (chromiumHardware && (process.platform !== 'win32' || useElectron || chromium
 const runtime = useElectron ? 'electron' : 'chromium';
 const webRoot = path.resolve(ROOT, values.root ?? (routeOnly ? '.' : 'build/web'));
 const sourceRoot = existsSync(path.join(webRoot, 'src', 'main.js'));
+const coldLaunch = values['baseline-source'] !== undefined
+  || values['title-dwell-ms'] !== undefined || values['setup-dwell-ms'] !== undefined;
+const baselineSource = values['baseline-source'] ? path.resolve(ROOT, values['baseline-source']) : null;
+const titleDwellMs = Number(values['title-dwell-ms'] ?? 0);
+const setupDwellMs = Number(values['setup-dwell-ms'] ?? 0);
+if (coldLaunch && (!routeOnly || !sourceRoot || !swarmLaunchOnly || smallViewport || swarmArena)) {
+  throw new Error('Cold launch evidence requires --route-only --swarm-launch-only at the default Foundry viewport');
+}
+if ((values['baseline-source'] !== undefined && !baselineSource) || (baselineSource && !existsSync(baselineSource))) {
+  throw new Error('--baseline-source must name an existing source overlay');
+}
+if (![titleDwellMs, setupDwellMs].every(ms => Number.isSafeInteger(ms) && ms >= 0)) {
+  throw new Error('Title and setup dwell must be non-negative integer milliseconds');
+}
 if (swarmArena && (!routeOnly || !sourceRoot || flightCadence)) {
   throw new Error('--swarm-arena requires --route-only on a source checkout and uses the arena route check');
 }
@@ -201,6 +220,9 @@ let serverLog = '';
 let failureState = null;
 let swarmSpaceStageEvidence = null;
 let foundryFirstScreenEvidence;
+let sourceOverlay;
+let swarmLaunchEvidence;
+const launchDwell = coldLaunch ? { titleDwellMs, setupDwellMs } : null;
 const frames = [];
 const resolutionEvidence = {
   requestedViewportCss: viewport,
@@ -560,24 +582,32 @@ async function retireSwarm() {
   await page.locator('button[data-action="again"]:visible').first().waitFor({ timeout: T(90000) });
 }
 
-function armSwarmAgainControl() {
-  if (window.__SF_WORLD_DRAW_WITNESS__ || window.__SF_SWARM_AGAIN_WITNESS__) return 'draw-witness-in-use';
-  const previousRun = window.SF?.state?.run?.retireToken;
-  if (!Number.isSafeInteger(previousRun)) return 'retired-run-token-unavailable';
+function armSwarmControl(route) {
+  const again = route === 'again';
+  const witnessName = again ? '__SF_SWARM_AGAIN_WITNESS__' : '__SF_SWARM_LAUNCH_WITNESS__';
+  if (window.__SF_WORLD_DRAW_WITNESS__ || window[witnessName]) return 'draw-witness-in-use';
+  const previousRun = window.SF?.state?.run?.retireToken ?? null;
+  if (again && !Number.isSafeInteger(previousRun)) return 'retired-run-token-unavailable';
   const evidence = { status: 'armed', previousRun, timeOriginMs: performance.timeOrigin,
     clickAtMs: null, reveal: null, input: null, control: null };
   let baseline;
-  const noteAgain = event => {
-    if (event.isTrusted && evidence.clickAtMs === null && event.target?.closest?.('.sf-runover [data-action="again"]')) {
-      evidence.clickAtMs = event.timeStamp;
+  const noteClick = event => {
+    if (!event.isTrusted || evidence.clickAtMs !== null) return;
+    if (again) {
+      if (!event.target?.closest?.('.sf-runover [data-action="again"]')) return;
+    } else {
+      const button = event.target?.closest?.('button, [role="button"]');
+      const name = (button?.getAttribute('aria-label') || button?.textContent || '').trim().replace(/\s+/g, ' ');
+      if (name !== 'Launch round 1') return;
     }
+    evidence.clickAtMs = event.timeStamp;
   };
   const noteThrust = event => {
     if (!event.isTrusted || event.repeat || event.code !== 'KeyW' || !evidence.reveal || evidence.input) return;
     evidence.input = { atMs: event.timeStamp, worldFrame: baseline.worldFrame };
   };
   const close = () => {
-    document.removeEventListener('click', noteAgain, true);
+    document.removeEventListener('click', noteClick, true);
     document.removeEventListener('keydown', noteThrust, true);
     if (window.__SF_WORLD_DRAW_WITNESS__ === observeDraw) delete window.__SF_WORLD_DRAW_WITNESS__;
   };
@@ -636,47 +666,55 @@ function armSwarmAgainControl() {
       close();
     }
   }
-  window.__SF_SWARM_AGAIN_WITNESS__ = { evidence, close };
+  window[witnessName] = { evidence, close };
   window.__SF_WORLD_DRAW_WITNESS__ = observeDraw;
-  document.addEventListener('click', noteAgain, true);
+  document.addEventListener('click', noteClick, true);
   document.addEventListener('keydown', noteThrust, true);
   return 'armed';
 }
 
 let swarmAgainEvidence;
+async function thrustAfterSwarmReveal(witnessName, revealTimeoutMs) {
+  const revealed = await page.waitForFunction((key) => {
+    const evidence = window[key]?.evidence;
+    return evidence?.status === 'observer-error' ? 'observer-error' : Boolean(evidence?.reveal);
+  }, witnessName, { timeout: T(revealTimeoutMs) }).then(consumePageConditionValue);
+  if (revealed !== true) throw new Error('Swarm reveal observer failed');
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction((key) => {
+    const status = window[key]?.evidence.status;
+    return status === 'submitted' || status === 'observer-error';
+  }, witnessName, { timeout: T(5000) });
+}
+
+async function finishSwarmControl(witnessName) {
+  await page.keyboard.up('KeyW').catch(() => {});
+  return withPlaywrightDeadline(2000, () => new Error('Swarm control evidence did not respond'),
+    () => page.evaluate((key) => {
+      const witness = window[key];
+      witness?.close();
+      delete window[key];
+      const evidence = witness?.evidence;
+      if (!evidence) return null;
+      const render = window.SF?.state?.render;
+      const currentCost = cost => Number.isFinite(evidence.clickAtMs) && Number.isFinite(cost?.at)
+        && cost.at >= evidence.clickAtMs ? cost : null;
+      return { ...evidence, veilLiftCost: currentCost(render?.veilLiftCost),
+        veilHideCost: currentCost(render?.veilHideCost) };
+    }, witnessName)).catch(error => ({ status: 'unavailable', reason: String(error.message || error).slice(0, 160) }));
+}
+
 async function checkSwarmAgain() {
-  const armed = await page.evaluate(armSwarmAgainControl);
+  const armed = await page.evaluate(armSwarmControl, 'again');
   if (armed !== 'armed') {
     swarmAgainEvidence = { status: 'unavailable', reason: armed };
     throw new Error(`Again witness could not arm (${armed})`);
   }
   try {
     await page.locator('button[data-action="again"]:visible').first().click({ timeout: T(15000) });
-    const revealed = await page.waitForFunction(() => {
-      const evidence = window.__SF_SWARM_AGAIN_WITNESS__?.evidence;
-      return evidence?.status === 'observer-error' ? 'observer-error' : Boolean(evidence?.reveal);
-    }, null, { timeout: T(30000) }).then(consumePageConditionValue);
-    if (revealed !== true) throw new Error('Again reveal observer failed');
-    await page.keyboard.down('KeyW');
-    await page.waitForFunction(() => {
-      const status = window.__SF_SWARM_AGAIN_WITNESS__?.evidence.status;
-      return status === 'submitted' || status === 'observer-error';
-    }, null, { timeout: T(5000) });
+    await thrustAfterSwarmReveal('__SF_SWARM_AGAIN_WITNESS__', 30000);
   } finally {
-    await page.keyboard.up('KeyW').catch(() => {});
-    swarmAgainEvidence = await withPlaywrightDeadline(2000, () => new Error('Again evidence did not respond'),
-      () => page.evaluate(() => {
-        const witness = window.__SF_SWARM_AGAIN_WITNESS__;
-        witness?.close();
-        delete window.__SF_SWARM_AGAIN_WITNESS__;
-        const evidence = witness?.evidence;
-        if (!evidence) return null;
-        const render = window.SF?.state?.render;
-        const currentCost = cost => Number.isFinite(evidence.clickAtMs) && Number.isFinite(cost?.at)
-          && cost.at >= evidence.clickAtMs ? cost : null;
-        return { ...evidence, veilLiftCost: currentCost(render?.veilLiftCost),
-          veilHideCost: currentCost(render?.veilHideCost) };
-      })).catch(error => ({ status: 'unavailable', reason: String(error.message || error).slice(0, 160) }));
+    swarmAgainEvidence = await finishSwarmControl('__SF_SWARM_AGAIN_WITNESS__');
     // Read the same bounded cook/paint ledger as a cold launch, after the input timing ends.
     if (openingEvidence && Number.isFinite(swarmAgainEvidence?.clickAtMs)) {
       const beforeLaunch = { atMs: swarmAgainEvidence.clickAtMs, timeOriginMs: swarmAgainEvidence.timeOriginMs };
@@ -696,6 +734,59 @@ async function checkSwarmAgain() {
     `${Math.round(evidence.againToFirstControlMs)} ms to submitted thrust (target ${evidence.targetMs} ms)`);
 }
 
+async function checkSwarmColdLaunch(button, beforeLaunch, captureReveal) {
+  const witnessName = '__SF_SWARM_LAUNCH_WITNESS__';
+  const armed = await page.evaluate(armSwarmControl, 'launch');
+  let controlError = armed === 'armed' ? null : armed;
+  let domRevealObserved = false;
+  try {
+    await button.click({ timeout: T(30000) });
+    trace('Swarm setup submitted');
+    await observeFlightOpening('SWARM', beforeLaunch, async () => {
+      domRevealObserved = true;
+      if (armed === 'armed') {
+        try { await thrustAfterSwarmReveal(witnessName, 6000); }
+        catch (error) { controlError = String(error?.message || error).slice(0, 160); }
+        finally { swarmLaunchEvidence = await finishSwarmControl(witnessName); }
+      }
+      await captureReveal();
+    });
+  } finally {
+    if (armed === 'armed' && !domRevealObserved) swarmLaunchEvidence = await finishSwarmControl(witnessName);
+    const evidence = swarmLaunchEvidence ??= { status: 'unavailable' };
+    evidence.domRevealObserved = domRevealObserved;
+    if (evidence.reveal) evidence.launchToRevealMs = evidence.reveal.atMs - evidence.clickAtMs;
+    if (evidence.status === 'submitted') {
+      evidence.revealToInputDispatchMs = evidence.input.atMs - evidence.reveal.atMs;
+      evidence.inputToMotionSubmitMs = evidence.control.atMs - evidence.input.atMs;
+      evidence.launchToFirstControlMs = evidence.control.atMs - evidence.clickAtMs;
+      record('SWARM_LAUNCH_TO_CONTROL', true, `${Math.round(evidence.launchToFirstControlMs)} ms to submitted thrust`);
+    } else {
+      if (evidence.status === 'armed' || evidence.status === 'unavailable') {
+        evidence.status = evidence.reveal || domRevealObserved ? 'reveal-only' : 'unavailable';
+      }
+      evidence.reason ??= evidence.error ?? controlError ?? 'No submitted thrust observed';
+      record('SWARM_LAUNCH_TO_CONTROL', false, evidence.reason);
+    }
+  }
+}
+
+async function dwellBefore(button, dwellMs, field, readyAt) {
+  if (dwellMs === 0) {
+    await button.waitFor({ state: 'visible', timeout: T(30000) });
+    launchDwell[field] = readyAt == null ? 0 : Math.round(performance.now() - readyAt);
+    return;
+  }
+  await button.click({ trial: true, timeout: T(30000) });
+  const started = readyAt ?? performance.now();
+  const remaining = Math.ceil(dwellMs - (performance.now() - started));
+  if (remaining > 0) {
+    if (T(remaining) < remaining) throw new Error(`${field} exceeds the remaining play-route budget`);
+    await page.waitForTimeout(remaining);
+  }
+  launchDwell[field] = Math.round(performance.now() - started);
+}
+
 async function startBrowserServer() {
   const port = requestedPort ?? await findFreePort(8377);
   const url = `http://127.0.0.1:${port}/`;
@@ -703,6 +794,7 @@ async function startBrowserServer() {
   server = spawn(process.execPath, ['server.js', String(port)], {
     cwd: ROOT,
     env: { ...process.env, NODE_ENV: 'production', SPACEFACE_WEB_ROOT: webRoot,
+      ...(baselineSource ? { SPACEFACE_PROBE_SOURCE_OVERLAY: '1', SPACEFACE_BASELINE_SOURCE_MANIFEST: baselineSource } : {}),
       SPACEFACE_PLAYER_STORE_DIR: '', SPACEFACE_USER_CONTENT_DIR: '' },
     stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
   });
@@ -736,7 +828,7 @@ try {
         ...process.env,
         ...isolatedEvidencePlayerWebRootEnv(webRoot),
         NODE_ENV: 'production',
-        SPACEFACE_BASELINE_SOURCE_MANIFEST: '',
+        SPACEFACE_BASELINE_SOURCE_MANIFEST: baselineSource ?? '',
         SPACEFACE_EVIDENCE_PLAYER_STORE: '',
         SPACEFACE_EVIDENCE_HIDE_WINDOW: '',
         SPACEFACE_EVIDENCE_SHOW_INACTIVE: '1',
@@ -759,8 +851,9 @@ try {
       : chromiumHardware ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--disable-software-rasterizer'] : [];
     if (chromiumSoftware) trace('Chromium software WebGL requested');
     if (chromiumHardware) trace('Chromium native D3D11 WebGL requested');
+    const executablePath = process.env.SF_CHROMIUM?.trim();
     browser = await pw.chromium.launch({ headless: true, timeout: T(30000), args,
-      ...(chromiumHardware ? { channel: 'chromium' } : {}) });
+      ...(executablePath ? { executablePath } : chromiumHardware ? { channel: 'chromium' } : {}) });
     page = await browser.newPage({ viewport });
   }
 
@@ -801,10 +894,23 @@ try {
     }
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: T(60000) });
   }
+  if (baselineSource) {
+    const identityResponse = await fetch(new URL('/__source_overlay_identity', url), { signal: AbortSignal.timeout(T(10000)) });
+    if (!identityResponse.ok) throw new Error(`The source overlay identity endpoint returned ${identityResponse.status}`);
+    const { sourceCommit, sourceOverlayDigest, strictRuntimeIsolation = false, fileCount } = await identityResponse.json();
+    if (typeof strictRuntimeIsolation !== 'boolean' || !Number.isInteger(fileCount) || fileCount < 1
+        || !/^[a-f0-9]{40}$/.test(sourceCommit ?? '') || !/^[a-f0-9]{64}$/.test(sourceOverlayDigest ?? '')) {
+      throw new Error('The server did not confirm the pinned source overlay');
+    }
+    sourceOverlay = { sourceCommit, sourceOverlayDigest, strictRuntimeIsolation, fileCount };
+    trace(`source overlay ${sourceCommit} — ${sourceOverlayDigest}`);
+  }
   await title.waitFor({ timeout: T(90000) });
+  const titleReadyAt = coldLaunch ? performance.now() : null;
   record('TITLE', true, 'main menu visible');
-  const titleImage = await captureScreen('01-title.png');
-  if (chromiumHardware) {
+  // A title screenshot can leave several extra seconds for shader warmup before the dash.
+  const titleImage = coldLaunch ? null : await captureScreen('01-title.png');
+  if (chromiumHardware && !coldLaunch) {
     let observed = titleImage ? resolutionEvidence.captures['01-title.png'] : null;
     if (!observed?.gpu?.renderer) {
       await page.waitForFunction(() => Boolean(window.SF?.state?.render?.gpu?.renderer), null,
@@ -834,22 +940,39 @@ try {
 
   // --- Swarm door ---
   stage = 'Swarm launch';
+  if (coldLaunch) {
+    await dwellBefore(title.locator('[data-action="swarm"]').first(), titleDwellMs, 'actualTitleDwellMs', titleReadyAt);
+  }
   await pressTitleAction(page, 'swarm', { timeout: T(30000) });
   if (swarmArena) await selectSwarmArena();
+  const launchButton = page.getByRole('button', { name: 'Launch round 1', exact: true });
+  if (coldLaunch) await dwellBefore(launchButton, setupDwellMs, 'actualSetupDwellMs');
   const beforeSwarmLaunch = await observeBeforeLaunch();
-  await page.getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout: T(30000) });
-  trace('Swarm setup submitted');
+  const captureSwarmReveal = async () => {
+    if (!swarmArena && !smallViewport) await recordFoundryFirstScreen();
+    const state = await page.evaluate(readFlightState);
+    if (swarmArena) await recordSwarmArenaFlight(state);
+    const file = '02-swarm-reveal.png';
+    await capture(file);
+    const picture = resolutionEvidence.captures[file];
+    if (coldLaunch && chromiumHardware) {
+      const gpu = picture?.gpu;
+      if (gpu?.software !== false || !/D3D11|Direct3D11/i.test(gpu.renderer ?? '')) {
+        throw new Error(`Native D3D11 was not confirmed: ${gpu?.renderer ?? 'unavailable'}`);
+      }
+      record('CHROMIUM_HARDWARE', true, gpu.renderer);
+    }
+    const raster = picture?.worldRaster;
+    record('SWARM_REVEAL', Boolean(state.player && state.bodies > 0 && raster?.width > 0 && raster?.height > 0),
+      `player=${Boolean(state.player)}, bodies=${state.bodies}, raster=${raster?.width ?? 0}x${raster?.height ?? 0}`);
+  };
+  if (!coldLaunch) {
+    await launchButton.click({ timeout: T(30000) });
+    trace('Swarm setup submitted');
+  }
   if (swarmLaunchOnly) {
-    await observeFlightOpening('SWARM', beforeSwarmLaunch, async () => {
-      if (!swarmArena && !smallViewport) await recordFoundryFirstScreen();
-      const state = await page.evaluate(readFlightState);
-      if (swarmArena) await recordSwarmArenaFlight(state);
-      const file = '02-swarm-reveal.png';
-      await capture(file);
-      const raster = resolutionEvidence.captures[file]?.worldRaster;
-      record('SWARM_REVEAL', Boolean(state.player && state.bodies > 0 && raster?.width > 0 && raster?.height > 0),
-        `player=${Boolean(state.player)}, bodies=${state.bodies}, raster=${raster?.width ?? 0}x${raster?.height ?? 0}`);
-    });
+    if (coldLaunch) await checkSwarmColdLaunch(launchButton, beforeSwarmLaunch, captureSwarmReveal);
+    else await observeFlightOpening('SWARM', beforeSwarmLaunch, captureSwarmReveal);
   } else if (swarmAgainOnly) {
     await observeFlightOpening('SWARM', beforeSwarmLaunch);
     stage = 'Swarm retire';
@@ -947,6 +1070,8 @@ writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({
     baselineEligible: matureSwarmCadence && !ablation && failed.length === 0 } : undefined,
   ablation: sfx === 'footage0' ? { variant: sfx, activation: liveFootageAblation, restore: { status: 'disposable-page' } } : ablation,
   ...(swarmAgainOnly ? { swarmAgainEvidence: swarmAgainEvidence ?? null } : {}),
+  ...(coldLaunch ? { sourceOverlay: sourceOverlay ?? null, launchDwell,
+    swarmLaunchEvidence: swarmLaunchEvidence ?? { status: 'unavailable', reason: 'Cold launch was not reached' } } : {}),
   swarmArena, swarmSpaceStageEvidence, foundryFirstScreenEvidence,
   scope: swarmAgainOnly ? 'swarm-again' : swarmLaunchOnly ? 'swarm-launch' : swarmArena ? 'swarm-arena' : ablation ? 'flight-cadence-ablation'
     : matureSwarmCadence ? 'swarm-cadence' : 'player-route',

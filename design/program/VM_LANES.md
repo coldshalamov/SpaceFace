@@ -3,9 +3,27 @@
 
 ## Active commissions · December 3
 
-The owner is bringing a dedicated-GPU VM back into use. Take the commissions below in order. The build plans still own features and release targets. Use this lane for controlled comparisons, hardware captures, and follow-through on experiments whose next step is empirical. Keep one timed game instance running at a time on the VM and use `scripts/fleet/game-lock.mjs` for game boots.
+The new VM runs Windows Server 2022 with eight Xeon cores, 32 GiB RAM, persistent disk, and an NVIDIA T4 device. It currently has Microsoft Basic Display active. Run software route smoke checks until the NVIDIA Windows driver is installed and Chrome's renderer witness confirms native D3D11. Software timing stays out of GPU comparisons. Keep one lane active on this VM during measurements, even if both queues have work. Design and implementation stay with the local release work unless a commission names a narrow patch to test.
 
-Use a separate `vm/<job-id>` branch and open a result PR against `master`. Record the baseline and candidate SHAs, GPU, driver, renderer backend, resolution, settings, input, and scene beside the results. Attach raw captures outside Git and link them in the PR. Keep a patch in its own commit if the results justify a change. If a run fails, report the last stage reached and the concrete failure. One repeat after repairing a setup failure is enough. Otherwise, stop at the listed sample count and move to the next commission. VM comparisons apply to the VM's hardware, and the Intel demo machine keeps its own release check.
+Use the VM provider's supported NVIDIA Windows graphics driver for its GPU configuration. If it exposes NVIDIA vGPU, the guest driver must be compatible with the provider's host manager. Internet access can get the installer, and the provider determines which package exposes D3D11. [NVIDIA data-center driver notes](https://docs.nvidia.com/datacenter/tesla/tesla-release-notes-582-70/index.html) · [NVIDIA guest-driver compatibility](https://docs.nvidia.com/vgpu/latest/grid-vgpu-release-notes-microsoft-windows-server/release-notes.html)
+
+## Run and submit
+
+Use a shallow, blob-filtered checkout on the VM's persistent disk. Fetch the pinned commits shown by `--dry-run` or by the runner's missing-source message with `git fetch --depth=1 origin <sha>`. Install project dependencies with `npm ci --ignore-scripts`. The runner uses installed Chrome via `SF_CHROMIUM` or its standard Windows install path, so Electron and `gh` are unnecessary. Run these from the repository root.
+
+```powershell
+node scripts/run-vm-lane.mjs --lane=1 --backend=software --label=launch-smoke --dry-run
+node scripts/run-vm-lane.mjs --lane=1 --backend=d3d11 --label=t4-launch-a
+node scripts/run-vm-lane.mjs --lane=2 --backend=d3d11 --label=t4-flight-a
+```
+
+Run only one of the hardware commands at a time. If the VM sleeps, run the same command with `--resume`. It will keep completed steps under `.devshots/vm-lanes/<label>/run.json` and repeat only the interrupted or failed step with a new capture path. A changed checkout, driver, or run plan needs a new label. The timed commands use the game lock. On the current Basic Display setup, omit `--dry-run` from the software command for one functional pair.
+
+Use a separate `vm/<job-id>-<label>` branch for each result. Copy the generated `summary.md` into `design/program/vm-results/<label>.md`, add the outcome and remaining limiting stage, then stage that file explicitly. Link any external raw captures in the report and retain the raw files on the persistent disk until review. Put a narrow patch and its focused tests in a separate commit on the branch only when the measurements support it. Push that branch and open a PR against `master` in GitHub's browser compare page. Use `VM <lane> · <job-id> · <result>` as the title. Reviewers should be able to see the source SHAs, backend, driver, settings, result for each arm, and the next decision from the report. The release lead reviews and merges the PR.
+
+If a probe fails, record the last stage and the concrete error. Retry once after fixing setup. If it still fails, hand back the partial evidence and take the next job. Keep unrelated defects in a short note so they don't absorb the experiment. VM results apply to the observed GPU and backend, and the Intel demo machine keeps its own release check. Existing GitHub Actions `agent-fast-loop` and `check` can cover source-only checks while the VM runs graphics routes.
+
+## Lane 1 · launch, restart, and player routes
 
 ### `cx-002-foundry-launch-pair`
 
@@ -13,13 +31,25 @@ Measure what the dormant-leaf shader grouping changes on cold Foundry entry. Com
 
 Report the time from Launch through authored visuals, shader readiness, GPU resources, and first control. Include `cook.touchCompile` subjects, compile calls, programs minted, and the first-use program count for each arm. Inspect the first playable frame for a missing actor or surface. Use the results to say whether grouping changed the critical path and name the longest remaining stage. The launch receipt before grouping was 65.16 seconds for Foundry, with an older complete receipt attributing 47.58 seconds to render preparation. Keep those earlier runs as context. [CX-002 plan](codex/CX-002-ten-seconds-to-title.md)
 
+### Next jobs in Lane 1
+
+- **CX-024 Again.** Capture ten ordinary restarts in one session. Report median and worst click-to-first-submitted-thrust time, resources or programs rebuilt, and failures. Inspect the first controlled frame from the fastest and slowest restart. Keep any change to one demonstrated restart bottleneck.
+- **Two-door controls and recovery.** Use the ordinary Swarm and Adventure title doors. Capture thrust, fire, latch, throw, pause and one minimize/restore. Split a route failure from a capture timeout. Save the first bad frame or last observed boundary for any failure.
+- **Visual proof backlog.** Use normal 720p play to capture the CX-019 camera strip, CX-106 first-four-round beats, and CX-138 HUD states. Use the actual plan's capture list. Report concrete visual misses. Keep speculative redesign out of the report PR.
+
+## Lane 2 · flight performance, captures, and soaks
+
 ### `cx-001-round12-flight-pair`
 
 Measure the combined steady-flight effect of the settled Foundry transforms and AI contact-base reuse. Use `1d6c53cfa2` as baseline and bring over only `src/render/arenaSets/foundrySet.js` and `src/systems/aiPorts.js` from `372b72acf1` in the other arm. Run the same 600-tick Round 12 seed 73311 tape in both arms at fixed 1280 × 720. Reuse the current reference-tape loader and frame ledger. The included tape is the unchanged archive shared by the earlier comparisons, with SHA-256 `9ea600db108fc3c3a24612d9d8f2d6751a98fe594a0cebeae1cf27a73c6d455b`. [Round 12 input tape](vm-fixtures/reference-round12-seed73311-600.json)
 
 Run three alternating pairs with matched content, backend, settings, and input. Report frame-gap p95 and p99, displayed world age, worst active ten-second world pace, and first visible response. Keep worker step and renderer costs separate. Inspect one ordinary Foundry opening after the timed interval and run the populated Adventure authority comparison for the shared AI change. If timing is mixed, report it and identify the expensive stage supported by the captures. The player-facing targets stay at 60 displayed FPS, visible action within 50 ms p95, and at least 0.99× world pace in the worst ten seconds. [Engine specification](../overhaul/10_ENGINE.md)
 
-GitHub Actions remains available for source-only tests and fixture checks while the VM runs the real graphics routes. The existing `agent-fast-loop` workflow covers the headless runtime lab and a small rendered UI fixture batch.
+### Next jobs in Lane 2
+
+- **Crowded-flight stage profile.** Use one settled Foundry window with pass timers, the existing draw census, and a CPU profile outside the timed interval. Hand back the limiting stage and one concrete owner that can remove work. Run a bounded paired comparison only for that owner.
+- **Long-session growth.** Run the existing Foundry soak, recording heap, resident GPU resources, and frame gaps at 5, 15, 30, and 60 minutes. Report whether they plateau and show the owner of any recurring growth.
+- **Input and encounter receipts.** Collect the current Easy throw outcomes and room kills, then fly the ordinary Iron Maw round. Preserve the input seed and the frame around each miss, kill, or death. Provide rates and repeatable cases for the gameplay owner.
 
 ---
 

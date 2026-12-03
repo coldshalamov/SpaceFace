@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Windowless diagnostic. Run from repo root with scripts/fleet/game-lock.mjs.
 // --tape=<reference-input-tape.json> [--transfer] [--hardware] [--full-buffer] [--reverse]
+// SF_CHROMIUM can point to an installed Chrome or Chromium executable.
 // [--baseline-source=<manifest> [--candidate-source=<manifest>] | --repeat-steady | --adaptive-only | --live-profile | --ao-format | --deep-field-order | --rigid-normal-replay] [--out=<dir>]
 // --exact-program-comparison: compare the two presented shader owners at the same steady pace.
 // --compiled-world-replay: compare retained color, normal and shadow submissions on one frozen picture.
@@ -51,6 +52,7 @@ if (tape.schema !== 'spaceface.reference-input-tape.v1' || !tape.commands?.lengt
 }
 const transfer = args.includes('--transfer');
 const hardware = args.includes('--hardware');
+const chromiumExecutable = process.env.SF_CHROMIUM;
 const deliveryTrace = args.includes('--delivery-trace');
 if (deliveryTrace && !transfer) throw new Error('--delivery-trace requires --transfer');
 const adaptiveOnly = args.includes('--adaptive-only');
@@ -101,7 +103,8 @@ const viewport = fullBuffer ? { width: 1536, height: 864 }
   : diagnostic1024 ? { width: 1024, height: 576 } : { width: 1280, height: 720 };
 const deviceScaleFactor = fullBuffer ? 1.25 : 1;
 const report = { tape: tapePath, tapeSha256,
-  seed: tape.seed, wave: tape.wave, viewport, deviceScaleFactor, requestedBackend: hardware ? 'D3D11' : 'SwiftShader',
+  seed: tape.seed, wave: tape.wave, viewport, deviceScaleFactor,
+  requestedBackend: hardware ? 'D3D11' : 'SwiftShader',
   transport: transfer ? 'transfer' : 'shared', liveProfile, timelineProfile, deliveryTrace, rigidNormalWitness,
   baselineSource, candidateSource, renderSwitch,
   status: 'running', arms: [] };
@@ -161,6 +164,14 @@ function withinProbeTime(label, timeoutMs, operation) {
     timer = setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs} ms`)), timeoutMs);
   });
   return Promise.race([Promise.resolve().then(operation), timeout]).finally(() => clearTimeout(timer));
+}
+
+function requireHardwareD3D11(backend) {
+  if (typeof backend !== 'string' || !/\b(?:Direct3D\s*11|D3D11)\b/i.test(backend)
+      || !/\b(?:Intel|NVIDIA|AMD|ATI|Radeon|Qualcomm|Adreno)\b/i.test(backend)
+      || /swiftshader|llvmpipe|lavapipe|softpipe|swrast|software|basic render|microsoft basic|virtualbox|vmware|\b(?:warp|cpu)\b/i.test(backend)) {
+    throw new Error(`Expected a hardware D3D11 renderer, got ${backend || 'no renderer identification'}`);
+  }
 }
 
 function summarizeFrames(rows, proof, origin) {
@@ -730,6 +741,10 @@ async function captureRenderReplay(page, arm, mode = renderReplay, visualOnly = 
     }
   }, { mode, visualOnly, sceneGpuSplit }));
   arm[mode] = { ...comparison, pictures: {} };
+  if (hardware) {
+    arm.backend = comparison.backend;
+    requireHardwareD3D11(arm.backend);
+  }
   for (const [variant, crops] of Object.entries(frames || {})) {
     const pictures = arm[mode].pictures[variant] = {};
     for (const [crop, url] of Object.entries(crops)) {
@@ -814,12 +829,16 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
   try {
     server = await startBenchServer({ sourceOverlay });
     const launchUrl = new URL(server.baseUrl);
-    browserServer = await chromium.launchServer({ headless: true, host: '127.0.0.1', channel: 'chromium', args: [
-      '--disable-background-timer-throttling', '--use-gl=angle',
-      ...(hardware ? ['--use-angle=d3d11', '--enable-gpu', '--disable-software-rasterizer']
-        : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
-      '--mute-audio',
-    ] });
+    browserServer = await chromium.launchServer({
+      headless: true, host: '127.0.0.1',
+      ...(chromiumExecutable ? { executablePath: chromiumExecutable } : { channel: 'chromium' }),
+      args: [
+        '--disable-background-timer-throttling', '--use-gl=angle',
+        ...(hardware ? ['--use-angle=d3d11', '--enable-gpu', '--disable-software-rasterizer']
+          : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
+        '--mute-audio',
+      ],
+    });
     const browser = await chromium.connect(browserServer.wsEndpoint(), { timeout: 15_000 });
     page = await browser.newPage({ viewport, deviceScaleFactor });
     installCspSafePlaywrightPolling(page);
@@ -981,6 +1000,14 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
     }
     if (!active) throw new Error('Reference round did not reach active flight before the launch deadline');
     arm.stage = 'reference-fight';
+    if (hardware) {
+      arm.backend = await withinProbeTime('Read hardware D3D11 renderer', 5_000, () => page.evaluate(() => {
+        const gl = window.SF.registry.get('render').renderer.getContext();
+        const info = gl.getExtension('WEBGL_debug_renderer_info');
+        return gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+      }));
+      requireHardwareD3D11(arm.backend);
+    }
     await sampleBrowserProcessRoles(browser, arm, 'active');
     await writeReport();
     if (timelineProfile) {
@@ -1051,6 +1078,7 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
     arm.proof = end.proof;
     arm.backend = end.backend;
     arm.quality = end.quality;
+    if (hardware) requireHardwareD3D11(arm.backend);
     arm.gpuTimerActivity = end.gpuTimerActivity;
     arm.hudScope = end.hudScope;
     arm.rigidNormalDraws = end.rigidNormalDraws;
