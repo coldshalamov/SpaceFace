@@ -4751,6 +4751,54 @@ export function asteroidPoolWarmResources() {
   return resources;
 }
 
+export const OPTIC_CELL_PROGRAM_HOLD_NAME = 'SF_OpticCellProgramHold';
+
+/**
+ * Optic lattice cells (opticCellPresentation skins: matte stone, forged-iron reflector, prism,
+ * spent prism) are already in the keyed-pool resource list, but that warm compiles before the
+ * cook bakes the PMREM, so it links the env-less variants. Every live optic material is then
+ * env-stamped (bindEnvironmentToStandardMaterials) and the first live cell relinked
+ * spaceface-optic-forged-iron-v1 with the envMap bit inside a presented frame (Asteroid_61/69,
+ * +0.5..+8 s), and its keyed-instance twin (SF_KeyedAsteroidInstances_3x, nocturne look too)
+ * seconds later. This hidden group carries the same shared (geometry, material) pairs, once as a
+ * plain mesh and once as a one-instance InstancedMesh, so the first-flight effect cohort
+ * (latePipelineAdmission.isLiveFirstFlightEffect) compiles both variants against the baked
+ * environment behind the loading shell. Stone variants share one program; one is enough.
+ * Nothing here owns the shared resources: detach the group, never dispose it.
+ */
+export function buildOpticCellProgramHold() {
+  const group = new THREE.Group();
+  group.name = OPTIC_CELL_PROGRAM_HOLD_NAME;
+  group.visible = false;
+  const pairs = opticCellPoolResources((variant) => {
+    const common = AST_TYPE.ast_common_rock;
+    return astDisplacedGeometry('ast_common_rock', common, variant);
+  });
+  for (const res of pairs) {
+    if (!res || !res.geometry || !res.material) continue;
+    if (/^o:stone:[1-9]/.test(res.key)) continue;
+    const mesh = new THREE.Mesh(res.geometry, res.material);
+    mesh.name = `${OPTIC_CELL_PROGRAM_HOLD_NAME}:${res.key}`;
+    mesh.castShadow = res.castShadow === true;
+    mesh.receiveShadow = res.receiveShadow === true;
+    mesh.frustumCulled = false;
+    group.add(mesh);
+    const twin = new THREE.InstancedMesh(res.geometry, res.material, 1);
+    twin.name = `${OPTIC_CELL_PROGRAM_HOLD_NAME}:${res.key}:instanced`;
+    twin.count = 1;
+    twin.castShadow = mesh.castShadow;
+    twin.receiveShadow = mesh.receiveShadow;
+    twin.frustumCulled = false;
+    group.add(twin);
+  }
+  // Live cells exit buildAsteroid through stampBuiltVisual, which rewrites the shared materials'
+  // customProgramCacheKey to the canonical family key; three folds that string into the program
+  // key. An unstamped glass (Physical) body linked a default-keyed twin the live cell never
+  // matched (c-2: hold program at -9.8 s, live Asteroid_13 link at +5.5 s).
+  canonicalizeObjectSurfaceProgramKeys(group);
+  return group.children.length ? group : null;
+}
+
 /**
  * The logical pool keys one asteroid record contributes — body bucket key plus one entry
  * per detail record (veins, shards, inclusions), so a field census can size each keyed

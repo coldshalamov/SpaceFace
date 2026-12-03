@@ -2799,6 +2799,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
   let distortionProducers = null;
   let rtDistortion = null;
   let distortionLiveCount = 0;
+  let distortionResourcesPrepared = false;
   const singleDistortionProducer = [null];
   const distortionClear = new THREE.Color(0, 0, 0);
   const priorDistortionClear = new THREE.Color();
@@ -2822,6 +2823,16 @@ export function createBloom(renderer, width, height, instrumentation = null) {
       rtDistortion.dispose();
       rtDistortion = null;
     }
+    // Producers attached after prepareResources (the presenter attaches on its first vfx update,
+    // or at the vfx pre-cook seam) link here instead of on the first shot.
+    if (next && distortionResourcesPrepared) {
+      const previousTarget = typeof renderer.getRenderTarget === 'function' ? renderer.getRenderTarget() : null;
+      try {
+        if (typeof renderer.initRenderTarget === 'function') renderer.initRenderTarget(rtDistortion);
+        compileDistortionProducers();
+      } catch (_) { /* best effort: first draw links it */ }
+      renderer.setRenderTarget(previousTarget);
+    }
   }
 
   function attachDistortionField(field) {
@@ -2837,6 +2848,62 @@ export function createBloom(renderer, width, height, instrumentation = null) {
       if (producer && producer.hasLive && producer.scene) distortionLiveCount++;
     }
     return distortionLiveCount;
+  }
+
+  // Distortion producers (weapon haze SF_WeaponDistortion, the well lens) draw their own private
+  // scenes into rtDistortion, so no scene-graph census or first-flight cohort ever reaches them:
+  // the first shot or well linked the producer program inside a presented frame (+8 s, ~1 s on
+  // software GL). Link each producer scene here, against rtDistortion itself — the target fixes
+  // the program's output-colour-space key, so a canvas-bound compile would warm the wrong
+  // variant. The producer's real material and mesh are compiled; nothing is drawn.
+  function compileDistortionProducers() {
+    if (!rtDistortion || !distortionProducers || typeof renderer.compile !== 'function') return 0;
+    let compiled = 0;
+    renderer.setRenderTarget(rtDistortion);
+    for (let i = 0; i < distortionProducers.length; i++) {
+      const producer = distortionProducers[i];
+      if (!producer || !producer.scene) continue;
+      // Same as prepareResources: hidden / zero-count producer meshes compile too (compile skips invisible ones).
+      const restored = [];
+      producer.scene.traverse((obj) => {
+        if (!obj || !obj.isMesh) return;
+        const prevVis = obj.visible;
+        const prevCount = obj.isInstancedMesh ? obj.count : null;
+        if (!prevVis || (prevCount !== null && prevCount < 1)) {
+          restored.push([obj, prevVis, prevCount]);
+          obj.visible = true;
+          if (prevCount !== null && prevCount < 1) obj.count = 1;
+        }
+      });
+      try {
+        renderer.compile(producer.scene, quadCam);
+        settleProducerLinks(producer.scene);
+        compiled++;
+      } catch (_) { /* best effort: first draw links it */ } finally {
+        for (let r = 0; r < restored.length; r++) {
+          const [obj, prevVis, prevCount] = restored[r];
+          obj.visible = prevVis;
+          if (prevCount !== null) obj.count = prevCount;
+        }
+      }
+    }
+    return compiled;
+  }
+
+  // compile() only issues the link; on a deferred-link driver (software GL) the blocking
+  // link-status query then lands on the first presented draw. Query it here, behind the
+  // loading shell, through three's own first-use path (WebGLProgram.getUniforms).
+  function settleProducerLinks(scene) {
+    if (!renderer.properties || typeof renderer.properties.get !== 'function') return;
+    scene.traverse((object) => {
+      const mats = Array.isArray(object.material) ? object.material : (object.material ? [object.material] : []);
+      for (let i = 0; i < mats.length; i++) {
+        const program = renderer.properties.get(mats[i]).currentProgram;
+        if (program && typeof program.getUniforms === 'function') {
+          try { program.getUniforms(); } catch (_) { /* reported through the draw path */ }
+        }
+      }
+    });
   }
 
   function renderDistortionPass(camera, tier1) {
@@ -3719,6 +3786,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
         quadMesh.material = upsampleMat;
         if (typeof renderer.compile === 'function') renderer.compile(quadScene, quadCam);
       }
+      distortionResourcesPrepared = true;
       quadMesh.material = compositeMat;
       renderer.setRenderTarget(null);
       if (typeof renderer.compile === 'function') renderer.compile(quadScene, quadCam);
@@ -3757,6 +3825,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
           });
           try {
             renderer.compile(pScene, quadCam);
+            settleProducerLinks(pScene);
           } finally {
             for (let r = 0; r < restored.length; r++) {
               const [obj, prevVis, prevCount] = restored[r];

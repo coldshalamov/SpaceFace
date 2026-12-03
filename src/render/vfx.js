@@ -493,6 +493,8 @@ function bodyDamageTier(hull, hullMax) {
 }
 import { resolveLineShieldSustain, shieldBiteDir } from './vfx/lineShieldBite.js';
 import { BeaconLampLayer } from './beaconLampLife.js';
+import { buildSectorMachineProgramHold } from './machineVisuals.js';
+import { buildOpticCellProgramHold } from './visualFactory.js';
 import {
   presentShipBoost,
   presentShipDash,
@@ -648,6 +650,8 @@ export function eventLightPoolSizeFor(_video) {
 export function visiblePointLightBudget(_video) {
   return weaponVisiblePointLightBudget(EVENT_LIGHT_POOL_SIZE);
 }
+
+export const WANTED_SEARCH_RING_NAME = 'SF_WantedSearchRing';
 
 export function activeWeaponRenderGraph(state) {
   const graph = state && state.render && state.render.renderGraph;
@@ -7898,6 +7902,30 @@ export const vfx = {
   _updateWantedSearchRing() {
     const volume = readWantedSearchVolume(this.state,
       this._wantedVolume || (this._wantedVolume = {}));
+    this._ensureWantedSearchRing();
+    const mesh = this._wantedRing;
+    if (!mesh) return;
+    if (!volume) {
+      mesh.visible = false;
+      return;
+    }
+    const local = this._toLocalXZ(volume.x, volume.z, this._spawnLocalXZ);
+    mesh.position.set(local.x, 0.6, local.z);
+    mesh.scale.set(volume.radius, 1, volume.radius);
+    // A ShaderMaterial ignores material.opacity — the volume alpha rides uOp.
+    // The sweep clock uses the established sim-time pattern, written before the
+    // ring re-shows so a reappearance never draws on a stale phase (the quartet
+    // latch only holds while every overlay here is hidden — a live heatZone
+    // keeps this reader running).
+    mesh.material.uniforms.uTime.value = this._causeNow();
+    mesh.material.uniforms.uOp.value = volume.opacity;
+    mesh.visible = true;
+  },
+
+  // Built hidden on first need. warmupLiveFlightEffectsForLoading ensures it behind the shell:
+  // the first WANTED level mid-flight otherwise linked this ShaderMaterial inside a presented
+  // frame (c-10: Mesh<Scene ShaderMaterial uCol/uOp/uTime, 872 ms at +17 s).
+  _ensureWantedSearchRing() {
     if (!this._wantedRing && this._scene) {
       // Shader ring on the same one mesh the hairline annulus used: the quiet
       // full circumference IS the search boundary and always draws; a brighter
@@ -7947,26 +7975,11 @@ export const vfx = {
       mesh.frustumCulled = false;
       mesh.visible = false;
       mesh.renderOrder = 4;
+      mesh.name = WANTED_SEARCH_RING_NAME;
       this._scene.add(mesh);
       this._wantedRing = mesh;
     }
-    const mesh = this._wantedRing;
-    if (!mesh) return;
-    if (!volume) {
-      mesh.visible = false;
-      return;
-    }
-    const local = this._toLocalXZ(volume.x, volume.z, this._spawnLocalXZ);
-    mesh.position.set(local.x, 0.6, local.z);
-    mesh.scale.set(volume.radius, 1, volume.radius);
-    // A ShaderMaterial ignores material.opacity — the volume alpha rides uOp.
-    // The sweep clock uses the established sim-time pattern, written before the
-    // ring re-shows so a reappearance never draws on a stale phase (the quartet
-    // latch only holds while every overlay here is hidden — a live heatZone
-    // keeps this reader running).
-    mesh.material.uniforms.uTime.value = this._causeNow();
-    mesh.material.uniforms.uOp.value = volume.opacity;
-    mesh.visible = true;
+    return this._wantedRing || null;
   },
 
   // Two edges, not a disc: Helios is a corridor, Tethys is a cone, Dione is a funnel.
@@ -13610,6 +13623,35 @@ export const vfx = {
     // sf-cause-marks material joins the first-flight cohort instead of linking on the first
     // scar inside a presented frame.
     this._ensureCauseMarks();
+    this._ensureWantedSearchRing();
+    // Beacon lamp beads mount only when a beacon enters scan range (seconds into flight); hold one
+    // hidden bead on a real layer material so its program joins the cohort. Released (material to
+    // the layer's free list, never disposed) in restLiveFlightEffectsAfterCook.
+    if (!this._beaconLampLife) this._beaconLampLife = new BeaconLampLayer();
+    this._beaconLampLife.mountProgramHold(this._scene);
+    // Site machines build when their entity comes into range, after this cook; hold one real body
+    // per machine kind the sector spawns (machineVisuals.buildSectorMachineProgramHold).
+    // The live sector id is world.currentSectorId (precursorMachines spawns from it); state.sectorId
+    // is unset during a fresh adventure's cook, which left this hold empty.
+    const holdSector = (this.state && this.state.world && this.state.world.currentSectorId)
+      || (this.state && this.state.sectorId) || null;
+    if (this._machineProgramHold && this._machineProgramHold.userData.sectorId !== holdSector) {
+      if (this._machineProgramHold.parent) this._machineProgramHold.parent.remove(this._machineProgramHold);
+      this._machineProgramHold = null;
+    }
+    if (!this._machineProgramHold) this._machineProgramHold = buildSectorMachineProgramHold(holdSector);
+    if (this._machineProgramHold && this._machineProgramHold.parent !== this._scene) this._scene.add(this._machineProgramHold);
+    // Optic lattice skins: plain + instanced variants against the baked env (visualFactory.buildOpticCellProgramHold).
+    if (this._opticProgramHold === undefined) this._opticProgramHold = buildOpticCellProgramHold();
+    if (this._opticProgramHold && this._opticProgramHold.parent !== this._scene) this._scene.add(this._opticProgramHold);
+    // Weapon haze draws a private scene into the compositor's distortion target. The presenter
+    // attaches its producers on the first vfx update, which can land after the compositor's
+    // prepareResources, so the producer program first linked on the first shot (+8 s, ~1.3 s on
+    // software GL). Attach now; the compositor links newly attached producers on attach.
+    try {
+      if (!this._weaponPresenter && typeof this._initWeaponPresenter === 'function') this._initWeaponPresenter();
+      if (this._weaponPresenter) this._weaponPresenter.attachGraph(activeWeaponRenderGraph(this.state));
+    } catch (_) { /* best effort: the per-frame attach still runs */ }
     const energy = this._energy;
     if (!energy) return { skipped: true, reason: 'no-energy' };
     const player = this.state.entities && this.state.entities.get(this.state.playerId);
@@ -13966,6 +14008,17 @@ export const vfx = {
       exemplarMesh.geometry.setDrawRange(0, 0);
       exemplarMesh.visible = false;
       if (exemplarMesh.parent) exemplarMesh.parent.remove(exemplarMesh);
+    }
+    // Same for the beacon lamp hold bead: detach, and park its compiled material on the
+    // layer's free list for the first live bead.
+    if (this._beaconLampLife) this._beaconLampLife.releaseProgramHold();
+    // Machine hold: detach only. Never dispose — that would release the programs just linked.
+    if (this._machineProgramHold && this._machineProgramHold.parent) {
+      this._machineProgramHold.parent.remove(this._machineProgramHold);
+    }
+    // Optic hold: shared pool pairs, detach only.
+    if (this._opticProgramHold && this._opticProgramHold.parent) {
+      this._opticProgramHold.parent.remove(this._opticProgramHold);
     }
     return { skipped: false };
   },
