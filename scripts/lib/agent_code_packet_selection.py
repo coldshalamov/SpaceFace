@@ -44,7 +44,13 @@ DENIED_EXT = {
 DENIED_SEGMENTS = (
     ('design/program/vm-drop/', '/artifacts/'),
     ('design/genie-returns/', '/evidence/'),
+    ('design/program/finish/campaigns/', '/evidence/'),
 )
+
+GENERATED_GRAPHICS_INDEXES = {
+    'design/program/fleet/graphics-asset-review/material-pass/packages.jsonl',
+    'design/program/fleet/graphics-asset-review/material-pass/visual-files.jsonl',
+}
 
 # Whole subtrees that are archives, probe dumps, review preimages, or other
 # generated bulk — not the engineering surface an agent reasons over.
@@ -60,7 +66,7 @@ DENIED_PREFIXES = (
 SELECTION_POLICY = (
     'all tracked blobs <= 8 MiB except heavyweight/binary media extensions, '
     'generated run-artifact/evidence lanes, archive/probe/review bulk prefixes, '
-    'generated localization catalogs, and generated release render-package JSONs'
+    'generated graphics inventories and localization catalogs, and generated release render-package JSONs'
 )
 
 
@@ -80,6 +86,8 @@ def classify(path: str, size: int) -> str | None:
     if any(path.startswith(prefix) and segment in path
            for prefix, segment in DENIED_SEGMENTS):
         return 'generated-run-artifact'
+    if path in GENERATED_GRAPHICS_INDEXES:
+        return 'generated-graphics-inventory'
     if is_generated_localization_catalog(path):
         return 'generated-localization-catalog'
     # Release render packages are derived asset data, not the engineering surface.

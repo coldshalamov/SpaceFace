@@ -71,3 +71,19 @@ test('agent-code-packet excludes derived release JSONs but retains source asset 
   assert.match(r.stdout, /selected_bytes=2500\b/);
   assert.match(r.stdout, /omitted_bytes=4000000\b/);
 });
+
+test('agent-code-packet omits raw performance evidence and generated graphics indexes, keeping the handoffs', () => {
+  const tree = [
+    { type: 'blob', path: 'design/program/finish/campaigns/E1/evidence/gap-trace.json', size: 750_000 },
+    { type: 'blob', path: 'design/program/finish/campaigns/E1/HANDOFF.md', size: 300 },
+    { type: 'blob', path: 'design/program/fleet/graphics-asset-review/material-pass/visual-files.jsonl', size: 2_000_000 },
+    { type: 'blob', path: 'design/program/fleet/graphics-asset-review/material-pass/packages.jsonl', size: 500_000 },
+    { type: 'blob', path: 'design/program/fleet/graphics-asset-review/material-pass/README.md', size: 500 },
+    { type: 'blob', path: 'design/program/fleet/graphics-asset-review/coverage-status.json', size: 3_000_000 },
+  ];
+  const r = runTree({ truncated: false, tree });
+  assert.equal(r.status, 0, r.stderr || r.stdout);
+  assert.match(r.stdout, /selected_files=3\b/);
+  assert.match(r.stdout, /selected_bytes=3000800\b/);
+  assert.match(r.stdout, /omitted_bytes=3250000\b/);
+});
