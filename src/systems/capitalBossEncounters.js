@@ -510,13 +510,15 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
             || !(body.radius > 0) || !(body.mass > 0) || body.type === 'projectile' || body.type === 'fx'
             || (!bodies && (!shouldSyncPhysicsBodyEntity(body) || !isDynamicPhysicsBodyEntity(body)))) continue;
         const from = body.prevPos || body.pos;
+        // A lunge can sweep the mouth over slow bodies. Qualify the body's own motion
+        // before using the moving mouth's frame to test contact.
+        const dx = body.pos.x - from.x;
+        const dz = body.pos.z - from.z;
+        if (!(dx * dx + dz * dz > minStepDistance2)) continue;
         mawPreviousCrossing.x = from.x - prevX;
         mawPreviousCrossing.z = from.z - prevZ;
         mawCurrentCrossing.x = body.pos.x - mouth.x;
         mawCurrentCrossing.z = body.pos.z - mouth.z;
-        const dx = mawCurrentCrossing.x - mawPreviousCrossing.x;
-        const dz = mawCurrentCrossing.z - mawPreviousCrossing.z;
-        if (!(dx * dx + dz * dz > minStepDistance2)) continue;
         const reach = mouth.radius + body.radius;
         if (pointSegmentDistanceSquared(MAW_SWEEP_ORIGIN, mawPreviousCrossing, mawCurrentCrossing) > reach * reach
             || state.capitalBossEncounters.orders[capitalOrderKey(body.id)]?.scoreOwnsAttacks) continue;

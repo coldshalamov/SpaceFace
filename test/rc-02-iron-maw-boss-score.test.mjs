@@ -663,6 +663,12 @@ test('the shared jaw consumes ordinary throws, spent Darts, and live Darts acros
         swings.update(DT, state);
         assert.deepEqual(swallowBites(swallows, [slag, plate]), [boss.hullMax * 0.14, boss.hullMax * 0.20]);
         assert.ok(!slag.alive && !plate.alive && creeping.alive, 'swept crossings count without a Line; slow bodies stay');
+
+        const stationary = shove({ ironMawSlug: true }, 0);
+        boss.prevPos.set(boss.pos.x - 100 * jaw.forwardX, 0, boss.pos.z - 100 * jaw.forwardZ);
+        swings.update(DT, state);
+        assert.ok(stationary.alive && creeping.alive, 'the Maw passing over slow bodies does not supply their intake speed');
+        assert.deepEqual(swallowBites(swallows, [stationary, creeping]), []);
       }
     } finally { sim.dispose(); }
   }
