@@ -13984,6 +13984,26 @@ function composeYield() {
       // the slice cadence on the timer instead of parking the compose mid-build.
       // Both arms dispatch the resume at background priority â€” a timer-priority
       // continuation races the compositor beat and lands the next leg inside the
+      // present it was meant to escape (the yieldToNextPresent contract).
+      let fired = false;
+      let timer = null;
+      let frame = null;
+      const fire = () => {
+        if (fired) return;
+        fired = true;
+        if (timer !== null) clearTimeout(timer);
+        if (frame !== null && typeof globalThis.cancelAnimationFrame === 'function') {
+          globalThis.cancelAnimationFrame(frame);
+        }
+        postTaskAtBackgroundPriorityBounded(resolve);
+      };
+      frame = globalThis.requestAnimationFrame(fire);
+      if (!fired) timer = setTimeout(fire, 48);
+    });
+  }
+  return Promise.resolve();
+}
+
 function finishComposedShip(authored, entity) {
   if (!authored?.wholeShip || entity.data?.silhouette !== 'detonator_dart') return authored;
   const root = authored.root;
@@ -14003,26 +14023,6 @@ function finishComposedShip(authored, entity) {
     fuse.update(live, now, a11y, state);
   };
   return authored;
-}
-
-      // present it was meant to escape (the yieldToNextPresent contract).
-      let fired = false;
-      let timer = null;
-      let frame = null;
-      const fire = () => {
-        if (fired) return;
-        fired = true;
-        if (timer !== null) clearTimeout(timer);
-        if (frame !== null && typeof globalThis.cancelAnimationFrame === 'function') {
-          globalThis.cancelAnimationFrame(frame);
-        }
-        postTaskAtBackgroundPriorityBounded(resolve);
-      };
-      frame = globalThis.requestAnimationFrame(fire);
-      if (!fired) timer = setTimeout(fire, 48);
-    });
-  }
-  return Promise.resolve();
 }
 
 async function releaseComposedPoolRegistrations(releases) {
