@@ -39,6 +39,7 @@ import {
   SWARM_DEFAULT_HULL_ID,
 } from '../crucibleLaunch.js';
 import { hullPosterUrl } from '../hullPosters.js';
+import { SWARM_ARENA_ART, swarmArenaArtUrl } from '../swarmArenaArt.js';
 import {
   SWARM_STAKES,
   normalizeSwarmStake,
@@ -984,17 +985,18 @@ export const crucibleScreen = {
       rootEl.appendChild(hero);
       // Every room's art loads with the door, so orbiting never cross-fades to an empty frame.
       if (typeof Image === 'function') {
-        for (const key of Object.keys(ARENA_TILE)) {
+        for (const key of Object.keys(SWARM_ARENA_ART)) {
           const preload = new Image();
           preload.decoding = 'async';
-          preload.src = kitUrl(ARENA_TILE[key].replace(/\.png$/, '@2x.png'));
+          preload.src = swarmArenaArtUrl(key);
         }
       }
       let front = 0;
       let shown = null;
       let heroTurn = 0;
       paintHero = (id, name, line) => {
-        const src = kitUrl((ARENA_TILE[id] || MODE_TILE[ruleset] || MODE_TILE.swarm).replace(/\.png$/, '@2x.png'));
+        const src = swarmArenaArtUrl(id)
+          || kitUrl((MODE_TILE[ruleset] || MODE_TILE.swarm).replace(/\.png$/, '@2x.png'));
         const reduce = document.documentElement
           && document.documentElement.classList.contains('sf-reduce-motion');
         if (shown === src) {
@@ -2799,7 +2801,7 @@ export const crucibleScreen = {
       const front = createSwarmPlayFront({
         root: rootEl,
         pitch: SWARM_FRONT_PITCH,
-        art: () => kitUrl((ARENA_TILE[arenaId] || MODE_TILE.swarm).replace(/\.png$/, '@2x.png')),
+        art: () => swarmArenaArtUrl(arenaId) || kitUrl(MODE_TILE.swarm.replace(/\.png$/, '@2x.png')),
         roomName: () => (arenaDescriptions[arenaId] || [])[0] || '',
         // TRAITS-UI-1: the ship choice is the New Game yard ring and the six-bar sheet, offering
         // exactly `NEW_GAME_STARTERS`. The trio comes from that one list, so a retuned starter or a
@@ -4719,10 +4721,28 @@ export const crucibleResultsScreen = {
     plate.appendChild(rows);
 
     const figs = el('div', 'sf-runover__figures');
+    let profile = null;
+    try { profile = loadCrucibleMeta(); } catch { profile = null; }
+    const deltas = runOverFigureDeltas(result, profile);
     for (const [word, value] of runOverFigures(result)) {
       const fig = el('p', 'sf-runover__figure');
-      fig.appendChild(el('span', 'sf-runover__n', value));
+      const head = el('span', 'sf-runover__fig-head');
+      head.appendChild(el('span', 'sf-runover__n', value));
+      const delta = deltas[word];
+      if (delta) {
+        // The arrow and the amount are the sighted shorthand; the line below is the same fact
+        // in words, so a screen reader never meets a bare glyph.
+        const mark = el('span', `sf-runover__delta is-${delta.dir}`,
+          `${delta.dir === 'up' ? '▲' : '▼'} ${delta.amount}`);
+        mark.setAttribute('aria-hidden', 'true');
+        head.appendChild(mark);
+      }
+      fig.appendChild(head);
       fig.appendChild(el('span', 'sf-runover__w', word));
+      if (delta) {
+        fig.appendChild(el('span', 'sr-only',
+          `${delta.amount} ${delta.dir === 'up' ? 'better than' : 'short of'} your best`));
+      }
       figs.appendChild(fig);
     }
     plate.appendChild(figs);
@@ -5359,19 +5379,62 @@ export function runOverBestMoment(result) {
   return 'No kills yet. The room is a weapon: use it.';
 }
 
-/** Round, kills, best chain and time — the four big figures. */
+/**
+ * Round, kills and best chain — exactly the three big figures the Run over plate carries.
+ * The Director's review (2026-12-02) pinned these three and allows no fourth: a run clock
+ * would make four wells in the same 600px column, so it reads on the full flight record and
+ * the win's fastest time stays on the ladder. Do not add Time back here without that ruling.
+ */
 export function runOverFigures(result) {
-  const seconds = Number(result && result.durationS);
-  const time = Number.isFinite(seconds) && seconds >= 0
-    ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '0:00';
-  const figures = [
+  return [
     ['Round', String(runOverRound(result))],
     ['Kills', String(Number(result && result.kills) || 0)],
     ['Best chain', String(Number(result && result.bestChain) || 0)],
   ];
-  // A record with no run clock (older saves) shows three figures, never a fake 0:00.
-  if (Number.isFinite(seconds) && seconds > 0) figures.push(['Time', time]);
-  return figures;
+}
+
+const RUN_OVER_FIGURE_VALUE = Object.freeze({
+  Round: (run) => Math.max(Number(run && run.deepestWave) || 0, Number(run && run.wave) || 0),
+  Kills: (run) => Number(run && run.kills) || 0,
+  'Best chain': (run) => Number(run && run.bestChain) || 0,
+});
+
+/**
+ * Each of the three figures against the player's prior best: `{ [word]: { dir, amount } }`
+ * with `dir` 'up' or 'down'. Pure and DOM-free.
+ *
+ * "Your best" is the best earlier Swarm run for that same figure, read from the crucible
+ * profile's own history. The settled record row keeps maxima, but settlement folds this run
+ * in before the plate mounts, so the row can no longer say which mark was beaten; history is
+ * the settled runs themselves. Settlement appends this run's row, so that one row is dropped
+ * by identity — matching the seed, ending and all three figures, last match first. A retired
+ * run files no row, so its prior bests stand untouched.
+ *
+ * Practice drills and Circuit journeys are a different contract and never count. A figure
+ * with no earlier run, or one level with the best, carries no mark at all.
+ */
+export function runOverFigureDeltas(result, profile = null) {
+  if (!result || result.recordRules?.mode === 'practice') return {};
+  const history = Array.isArray(profile && profile.history) ? profile.history : [];
+  const comparable = history.filter((row) => {
+    if (!row || row.ruleset !== result.ruleset) return false;
+    const mode = row.recordRules && row.recordRules.mode;
+    return mode !== 'practice' && mode !== 'swarm_circuit';
+  });
+  const sameRun = (row) => row.seed === result.seed
+    && row.outcome === result.outcome
+    && Object.values(RUN_OVER_FIGURE_VALUE).every((value) => value(row) === value(result));
+  // The newest identical row is the run just settled; an older twin is genuinely a prior run.
+  const selfIndex = comparable.map(sameRun).lastIndexOf(true);
+  const prior = selfIndex < 0 ? comparable : comparable.filter((_, index) => index !== selfIndex);
+  const deltas = {};
+  if (!prior.length) return deltas;
+  for (const [word, value] of Object.entries(RUN_OVER_FIGURE_VALUE)) {
+    const now = value(result);
+    const best = Math.max(...prior.map(value));
+    if (now !== best) deltas[word] = { dir: now > best ? 'up' : 'down', amount: Math.abs(now - best) };
+  }
+  return deltas;
 }
 
 /** The build in one line: an evolution if one was taken, the hull, then the branches by depth. */

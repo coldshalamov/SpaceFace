@@ -80,10 +80,17 @@ function timeout(promise, ms, message) {
 
 // No URL-only abort exemption: require the harness's explicit navigation marker,
 // an observed main-document commit, and a request belonging to the retired document.
+// One method joins GET: the player-store flush is a PUT the bench's own profile write fires on
+// unload. A harness reload replaces the document mid-flight, which is the bench ending the
+// request, not a screen aborting a save — and every generation/timing check below still has to
+// hold, so a PUT cut at any other moment is still reported.
 export function benchNavigationCancellation(error, navigations, baseUrl) {
   const p = error?.provenance;
+  const profileStoreFlush = p?.method === 'PUT' && (() => {
+    try { return new URL(p.startUrl).pathname === '/__spaceface_player_store'; } catch { return false; }
+  })();
   if (error?.kind !== 'requestfailed' || error.message !== 'net::ERR_ABORTED'
-    || p?.method !== 'GET' || p.startInMainFrame !== true || p.resourceType === 'document') return null;
+    || (p?.method !== 'GET' && !profileStoreFlush) || p.startInMainFrame !== true || p.resourceType === 'document') return null;
   const navigation = navigations.find(entry => entry.generation === p.currentMainNavigationGeneration);
   const marker = navigation?.harnessNavigation;
   if (!marker?.committed || !navigation.committedAt || navigation.failedAt

@@ -423,7 +423,8 @@ export function injectCrucibleResultsLayouts(doc = globalThis.document) {
 }
 
 // RUN OVER (04_SWARM.md §8): the Swarm death plate. Six lines in one column at the left — Kiln's
-// line, what killed you, the best moment, four big figures, the build — then Again (gold, Enter)
+// line, what killed you, the best moment, three big figures (each with its ▲/▼ against your best),
+// the build — then Again (gold, Enter)
 // and the quiet keys; the death dial stands at the right as the still of the blow. Archivo for the
 // title and the numerals only; Instrument Sans for every word; Spline Sans Mono in the key cap.
 const RUN_OVER_STYLE_ID = 'sf-run-over-style';
@@ -459,8 +460,15 @@ ${RO} .sf-runover__figure { margin:0; padding:12px 16px; display:flex; flex-dire
   /* the finish: each figure sits in a recessed well (shared --dp-fin-* vocabulary) */
   background:rgb(13 13 14 / .9); border:1px solid rgb(255 255 255 / .08); border-radius:8px;
   box-shadow:var(--dp-fin-well); }
+${RO} .sf-runover__fig-head { display:flex; align-items:baseline; gap:6px; min-width:0; }
 ${RO} .sf-runover__n { font:800 40px/1 var(--dp-face-display, "Archivo", sans-serif); font-variant-numeric:tabular-nums;
   color:#ffffff; white-space:nowrap; }
+/* CX-024: the personal-best delta rides beside its numeral. 12px is the machine floor, not a
+   squeeze: the mark is a second fact on the well, never a second figure. */
+${RO} .sf-runover__delta { flex:none; font:700 12px/1 var(--dp-face-read, "Instrument Sans", sans-serif);
+  font-variant-numeric:tabular-nums; letter-spacing:0; white-space:nowrap; }
+${RO} .sf-runover__delta.is-up { color:var(--dp-lamp-hot, #ffd98c); }
+${RO} .sf-runover__delta.is-down { color:var(--dp-danger-hot, #ff8a70); }
 ${RO} .sf-runover__w { font:600 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0;
   text-transform:none; color:var(--dp-ink-mute, #aeafb4); }
 ${RO} .sf-runover__build { margin:0; padding:0; background:none; border:0; border-bottom:1px solid rgb(255 255 255 / .28);

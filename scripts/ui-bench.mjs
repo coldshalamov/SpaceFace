@@ -87,7 +87,10 @@ async function shoot(page, id, outDir, base) {
   if (args.probe) await probe(page, args.probe);
   const walked = args.walk ? await walk(page, id, outDir, restoreArrival) : null;
   findingCount += walked?.actions.reduce((n, row) => n + (row.controlReachability?.length || 0), 0) || 0;
-  return { ok: !walked || walked.complete, report, effectiveMode, findingCount, file: path.relative(ROOT, file), walk: walked,
+  // A flight shot whose HUD is not on screen, or whose HUD breaks the CX-138 inventory/seat,
+  // is a failed photograph even though the page rendered cleanly.
+  const hudBroken = (report.hudHidden?.length || 0) + (report.hudInventory?.length || 0);
+  return { ok: (!walked || walked.complete) && hudBroken === 0, report, effectiveMode, findingCount, file: path.relative(ROOT, file), walk: walked,
     visualReview: 'required; empty geometry findings do not prove a good picture' };
 }
 
@@ -273,9 +276,11 @@ function describe(before, after) {
 function printFindings(report) {
   const rows = [['tangled', 'ON TOP OF'], ['buried', 'BURIED'], ['severed', 'CUT OFF'], ['overlaps', 'OVERLAP'],
     ['clipped', 'CLIPPED'], ['offscreen', 'OFF FRAME'], ['dead', 'EMPTY BOX'], ['controlReachability', 'UNREACHABLE'],
+    ['hudHidden', 'HUD HIDDEN'], ['hudInventory', 'HUD CONTRACT'],
     ['bannedWords', 'BANNED WORD']];
   let total = 0;
   for (const [key, tag] of rows) for (const row of report[key] || []) { console.log(`  ${tag}  ${row}`); total++; }
+  if (Number.isFinite(report.hudCoverage)) console.log(`  HUD coverage  ${report.hudCoverage}% of the picture`);
   if (!total) console.log('  measured: no tangled, buried, cut-off or offscreen type, no empty boxes, no banned words, and primary controls reachable');
   return total;
 }

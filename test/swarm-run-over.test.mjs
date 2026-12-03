@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  isSwarmRunOver, kilnRunOverLine, runOverBestMoment, runOverBuildLine, runOverFigures, runOverKiller,
-  damageBreakdown,
+  isSwarmRunOver, kilnRunOverLine, runOverBestMoment, runOverBuildLine, runOverFigures,
+  runOverFigureDeltas, runOverKiller, damageBreakdown,
 } from '../src/ui/screens/crucible.js';
 import { bestMomentFor, hitSourceFallback } from '../src/systems/survivalResults.js';
 
@@ -61,8 +61,11 @@ test('the recorder names every hit and keeps the best moment structured', () => 
 });
 
 test('figures and build read as a player says them', () => {
-  assert.deepEqual(runOverFigures(DEATH), [['Round', '6'], ['Kills', '31'], ['Best chain', '24'], ['Time', '4:12']]);
-  assert.equal(runOverFigures({ ...DEATH, durationS: null }).length, 3, 'no clock, no fake 0:00');
+  // CX-024 / the Director's review (2026-12-02): exactly three figures on the Run over plate —
+  // Round, Kills, Best chain. A fourth (Time) is not admitted; the run clock stays on the record.
+  assert.deepEqual(runOverFigures(DEATH), [['Round', '6'], ['Kills', '31'], ['Best chain', '24']]);
+  assert.deepEqual(runOverFigures({ ...DEATH, durationS: null }), runOverFigures(DEATH),
+    'a record without a clock reads the same three figures');
   assert.equal(runOverBuildLine({ points: { rigger: 9, gunner: 4 }, nodes: [] }, 'Hornet', 'Autocannon S'),
     'Hornet + Autocannon S — Line 9 · Guns 4');
   assert.equal(runOverBuildLine({ points: { rigger: 5, gunner: 5 }, nodes: ['evolution_orbital_saw'] }, 'Wasp'),
@@ -71,6 +74,36 @@ test('figures and build read as a player says them', () => {
   assert.equal(runOverBuildLine(null, 'Hornet'), 'Hornet');
   assert.equal(runOverBuildLine(null, 'Hornet', 'Autocannon S'), 'Hornet + Autocannon S');
   assert.equal(runOverBuildLine({ points: {}, nodes: [] }, 'Hornet'), 'Hornet');
+});
+
+test('each figure carries ▲/▼ against the player’s own prior best', () => {
+  const run = { ...DEATH, seed: 4242 };
+  const prior = {
+    ruleset: 'swarm', outcome: 'defeat', seed: 9001, wave: 4, deepestWave: 4, kills: 18,
+    bestChain: 30, recordRules: { mode: 'swarm' },
+  };
+  assert.deepEqual(runOverFigureDeltas(run, { history: [prior] }), {
+    Round: { dir: 'up', amount: 2 },
+    Kills: { dir: 'up', amount: 13 },
+    'Best chain': { dir: 'down', amount: 6 },
+  }, 'the death beat round and kills, fell six short on chain');
+  // A first run has no bar to read: no arrow, never a fake ▲0.
+  assert.deepEqual(runOverFigureDeltas(run, { history: [] }), {});
+  assert.deepEqual(runOverFigureDeltas(run, null), {});
+  // Level with the best carries no mark either.
+  assert.deepEqual(runOverFigureDeltas(run, { history: [{ ...prior, wave: 6, deepestWave: 6, kills: 31, bestChain: 24 }] }), {});
+  // Settlement appends this run's row before the plate mounts; it is the run, not the bar.
+  const self = { ...prior, seed: 4242, wave: 6, deepestWave: 6, kills: 31, bestChain: 24 };
+  assert.deepEqual(runOverFigureDeltas(run, { history: [prior, self] }), {
+    Round: { dir: 'up', amount: 2 },
+    Kills: { dir: 'up', amount: 13 },
+    'Best chain': { dir: 'down', amount: 6 },
+  }, 'the run just settled never counts as its own best');
+  // A drill and a Circuit journey are different contracts and never set the bar.
+  assert.deepEqual(runOverFigureDeltas(run, { history: [{ ...prior, recordRules: { mode: 'practice' } }] }), {});
+  assert.deepEqual(runOverFigureDeltas(run, { history: [{ ...prior, recordRules: { mode: 'swarm_circuit' } }] }), {});
+  assert.deepEqual(runOverFigureDeltas({ ...run, recordRules: { mode: 'practice' } }, { history: [prior] }), {},
+    'a practice run is not measured against the ranked line');
 });
 
 test('an ended run, a cash-out and the round-30 win read on the same plate, with their own titles and Kiln lines', async () => {

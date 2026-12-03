@@ -581,8 +581,17 @@ function seedCrucibleShot(screenId, shot) {
       };
       const hash = ghostHash(tape);
       const meta = loadCrucibleMeta();
+      // CX-024: the ▲/▼ marks read against a player's own prior run, so the bench profile carries
+      // one Swarm run: a round and a kill count this death beat, and a chain it fell short of —
+      // both directions of the mark show in the one frame.
+      const prior = {
+        outcome: 'defeat', seed: 9001, arenaId: 'helios_core', ruleset: 'swarm',
+        wave: 4, deepestWave: 4, wavesCleared: 4, kills: 18, bestChain: 30, score: 620,
+        recordRules: { mode: 'swarm', arenaId: 'helios_core', mutators: [], complete: true },
+      };
       saveCrucibleMeta({
         ...meta,
+        history: [...(Array.isArray(meta.history) ? meta.history : []), prior],
         ghosts: {
           byHash: {
             [String(hash)]: {
@@ -1229,6 +1238,21 @@ const BENCH_CRUCIBLE_WIN = Object.freeze({
   death: null, defeat: null, damageTrail: [],
 });
 
+/** CX-024: the run ended early (End run from pause) — no death, so the plate's right half is
+ *  the "Your run" panel. Retired is the live shape: outcome aborted, stopReason player_retired. */
+const BENCH_CRUCIBLE_EARLY = Object.freeze({
+  ...BENCH_CRUCIBLE_RESULT,
+  outcome: 'aborted', stopReason: 'player_retired', headline: 'You retired at wave 6.',
+  death: null, defeat: null, damageTrail: [],
+});
+
+/** The results plate the shot asks for: the death (default), the early end, or the round-30 win. */
+function benchCrucibleResult(shot) {
+  if (shot && shot.win) return BENCH_CRUCIBLE_WIN;
+  if (shot && shot.early) return BENCH_CRUCIBLE_EARLY;
+  return BENCH_CRUCIBLE_RESULT;
+}
+
 /** The Market quotes through the game's own economy owner, over the bench state and bus (built on first
  *  ask, once per page): the docked station's exchange is real, so a commodity is buyable at rest and a
  *  confirmed trade settles through the same ui:buy / ui:sell intents the game handles. */
@@ -1245,7 +1269,7 @@ const registry = {
   get(name) {
     if (name === 'economy') return benchEconomyOwner();
     if (name === 'ui') return { screenManager: manager, manager, hud: window.__benchHud || null };
-    if (name === 'survivalResults') return { lastResult: () => (currentShot && currentShot.win ? BENCH_CRUCIBLE_WIN : BENCH_CRUCIBLE_RESULT) };
+    if (name === 'survivalResults') return { lastResult: () => benchCrucibleResult(currentShot) };
     if (name === 'survivalDraft') return benchDraftOwner;
     // Populated drill/base shots mount over real owners (seedDrillShot / seedBaseShot below).
     if (name === 'drill') return benchDrillOwner;
@@ -1336,6 +1360,16 @@ async function finishShot(shot) {
         const want = String(shot.focus).toUpperCase();
         const button = [...screensEl.querySelectorAll('button')].find((el) => (el.textContent || '').toUpperCase().includes(want));
         button?.click();
+      }
+      if (shot.row) {
+        // A specific settings row: scroll it into the middle of the pane so the photograph is of the
+        // row, not the top of the tab. Used by the CX-010 release-assist receipt.
+        const want = String(shot.row).toUpperCase();
+        const row = [...screensEl.querySelectorAll('.k-row')].find((el) => (el.textContent || '').toUpperCase().includes(want));
+        if (row) {
+          row.scrollIntoView({ block: 'center' });
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }
       }
       if (shot.overlay) {
         await openOverlay(shot.overlay);
@@ -3155,6 +3189,101 @@ function pictureAudit() {
   }
 }
 
+// The shots that mount the always-on flight HUD. A flight picture without it is a bug in the
+// fixture or the shell, never a pass: styles/ui.css hides #hud unless <body data-game-mode> is
+// flight/paused, and before CX-138 Fault 0 the bench photographed that empty frame and said "ok".
+const FLIGHT_SHOT_IDS = new Set(['flight', 'crucibleHud', 'mobileFlight']);
+
+// The settled instrument boxes CX-138 counts as the HUD's footprint. Full-screen layers
+// (`.sf-swhud`, `.sf-sj`) are skipped so the measure is the painted furniture, not the overlay.
+const HUD_COVERAGE_BOXES = [
+  '.orr-cluster', '.sf-rightdock',
+  '.sf-swhud__lv', '.sf-swhud__picks', '.sf-swhud__centre', '.sf-swhud__purse',
+  '.sf-sj__col',
+  '#hud .sf-leftcontext > *', '#hud .sf-objectives', '#hud .sf-target',
+  '#alerts .sf-alert', '#toasts .sf-toast',
+];
+
+function flightHudAudit() {
+  const hidden = [];
+  const findings = [];
+  let coverage = null;
+  if (!FLIGHT_SHOT_IDS.has(current)) return { hidden, findings, coverage };
+  const hud = document.getElementById('hud');
+  const hudStyle = hud ? styleOf(hud) : null;
+  const painted = !!hud && hudStyle.display !== 'none' && hudStyle.visibility !== 'hidden';
+  const opacityZero = !!hud && Number(hudStyle.opacity) === 0;
+  // A confirm/dialog over the held frame deliberately dims the HUD (`body.ui-modal-open #hud`).
+  // That is a picture of the dialog, not an empty frame; only an undimmed HUD is missing.
+  const backdrop = document.getElementById('modal-backdrop');
+  const dialogs = [...document.querySelectorAll('[role="dialog"]')];
+  const modalUp = document.body.classList.contains('ui-modal-open')
+    && (!!(backdrop && shownRect(backdrop)) || dialogs.some((el) => shownRect(el)));
+  const yieldedToModal = painted && opacityZero && modalUp;
+  if (!painted || (opacityZero && !yieldedToModal)) {
+    hidden.push(`the flight HUD is not on screen (#hud ${hud
+      ? `display:${hudStyle.display} visibility:${hudStyle.visibility} opacity:${hudStyle.opacity}`
+      : 'is missing'})`);
+    return { hidden, findings, coverage };
+  }
+  if (yieldedToModal) return { hidden, findings, coverage };
+  // The contract inventory (CX-138): one owner per element the table admits, read from the same
+  // DOM the player sees. Swarm adds its top-centre lane and purse; both modes keep the fight
+  // cluster, its power row and the minimap dock.
+  const swarm = hud.querySelector('.sf-swhud:not([hidden])');
+  const required = [
+    ['speed dial', '.orr-speeddial'],
+    ['power row', '.orr-cluster__keys'],
+    ['minimap dock', '.sf-rightdock'],
+  ];
+  if (swarm) {
+    required.push(
+      ['LV chip', '.sf-swhud__lv'],
+      ['round plate', '.sf-swhud__centre'],
+      ['scrap and score', '.sf-swhud__purse'],
+    );
+  } else {
+    required.push(['objective card', '.sf-mission-tracker']);
+  }
+  for (const [name, selector] of required) {
+    const el = hud.querySelector(selector);
+    if (!el || !shownRect(el)) {
+      findings.push(`${name} (${selector}) is missing from the ${swarm ? 'Swarm' : 'Adventure'} HUD`);
+    }
+  }
+  // The Swarm event plate seats below the top-centre lane, chain chip included (Fault 1). Any
+  // visible child of the announcer column must clear the measured foot by the same 8 px.
+  if (swarm) {
+    const centreEl = hud.querySelector('.sf-swhud__centre');
+    const centre = centreEl ? shownRect(centreEl) : null;
+    const col = hud.querySelector('.sf-sj__col');
+    if (centre && col) {
+      for (const plate of col.children) {
+        const r = shownRect(plate);
+        if (!r) continue;
+        if (r.top < centre.bottom + 8 - 0.5) {
+          findings.push(`"${(plate.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 42) || 'event plate'}" starts at ${Math.round(r.top)} inside the top-centre lane's foot ${Math.round(centre.bottom)} (needs +8)`);
+        }
+      }
+    }
+  }
+  // Coverage: the settled instrument boxes the contract inventory names (the full-screen overlay
+  // layers are not boxes, so each region is measured at its own chunk), clipped to the frame, as a
+  // share of the picture. Recorded per shot so a later HUD element can be compared with today.
+  let area = 0;
+  for (const selector of HUD_COVERAGE_BOXES) {
+    for (const el of document.querySelectorAll(selector)) {
+      const r = shownRect(el);
+      if (!r) continue;
+      const w = Math.max(0, Math.min(r.right, window.innerWidth) - Math.max(r.left, 0));
+      const h = Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0));
+      area += w * h;
+    }
+  }
+  coverage = Math.round((area / (window.innerWidth * window.innerHeight)) * 1000) / 10;
+  return { hidden, findings, coverage };
+}
+
 function layoutAudit() {
   const controls = [];
   for (const el of visibleControls()) {
@@ -3222,7 +3351,14 @@ function layoutAudit() {
   // relations rail of losing its rows when they were one flick away. Text that is clipped with no
   // way to reach it is a different finding, and severedType makes it.
   scrolledGroups.clear();
-  return { overlaps, clipped, offscreen, controlReachability: measureControlReachability(document, current), ...pictureAudit() };
+  const flightHud = flightHudAudit();
+  return {
+    overlaps, clipped, offscreen,
+    controlReachability: measureControlReachability(document, current),
+    hudHidden: flightHud.hidden, hudInventory: flightHud.findings,
+    hudCoverage: flightHud.coverage,
+    ...pictureAudit(),
+  };
 }
 
 function controlAction(reference, kind) {

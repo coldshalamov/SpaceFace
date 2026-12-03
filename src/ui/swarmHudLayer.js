@@ -104,7 +104,7 @@ export function formatSwarmRoundName(run, fallbackArena = 'Madame Kiln’s Found
     ? waveOverride
     : Math.max(1, (run && run.wave) || 1);
   if (isSwarmDeepRun(run)) return 'Deep Water';
-  const course = swarmCourseFor(wave);
+  const course = swarmCourseFor(wave, run?.arenaId);
   if (course && typeof course.name === 'string' && course.name) return course.name;
   return fallbackArena || 'Swarm';
 }
@@ -286,6 +286,49 @@ export function createSwarmHudLayer() {
     node.style.transform = `translateX(${(q * 100).toFixed(1)}%)`;
   }
 
+  // The Swarm event plate (swarmJuiceHud's column) seats below the top-centre lane, but the lane
+  // grows when the chain chip is live. Publish its measured foot on <html> so the plate's CSS can
+  // seat below whatever is actually there. The foot is viewport-space, so a chain chip that wraps
+  // pushes the plate rather than being written over. Written only when the rounded value changes,
+  // the way hud.js publishes --sf-swarm-receipt-top.
+  let centreFoot = -1;
+  let centreFootObserver = null;
+  // While a Swarm event line owns the top centre, its seat is frozen: a chip that appears under a
+  // live plate must not shove that plate across the glass. The next beat seats on the new foot.
+  let centreFootHeld = false;
+  function publishCentreFoot() {
+    if (typeof document === 'undefined') return;
+    const rootEl = document.documentElement;
+    const el = dom && dom.centre;
+    if (!rootEl || !rootEl.style || typeof rootEl.style.setProperty !== 'function') return;
+    if (centreFootHeld) return;
+    let foot = 0;
+    if (el && dom.root && !dom.root.hidden && typeof el.getBoundingClientRect === 'function') {
+      const r = el.getBoundingClientRect();
+      if (r && r.height > 1) foot = Math.round(r.bottom);
+    }
+    if (foot === centreFoot) return;
+    centreFoot = foot;
+    if (rootEl.dataset) rootEl.dataset.sfSwhudCentreFoot = String(foot);
+    rootEl.style.setProperty('--sf-swhud-centre-foot', `${foot}px`);
+  }
+  function clearCentreFoot() {
+    if (typeof document === 'undefined') return;
+    const rootEl = document.documentElement;
+    if (!rootEl || !rootEl.style || typeof rootEl.style.setProperty !== 'function') return;
+    if (centreFoot === 0) return;
+    centreFoot = 0;
+    if (rootEl.dataset) delete rootEl.dataset.sfSwhudCentreFoot;
+    if (typeof rootEl.style.removeProperty === 'function') rootEl.style.removeProperty('--sf-swhud-centre-foot');
+    else rootEl.style.setProperty('--sf-swhud-centre-foot', '0px');
+  }
+  function observeCentreFoot(el) {
+    if (typeof ResizeObserver === 'undefined' || !el) return;
+    if (centreFootObserver) centreFootObserver.disconnect();
+    centreFootObserver = new ResizeObserver(() => publishCentreFoot());
+    centreFootObserver.observe(el);
+  }
+
   function injectCss(doc) {
     if (!doc || !doc.head || typeof doc.getElementById !== 'function') return;
     if (doc.getElementById(SWARM_HUD_STYLE_ID)) return;
@@ -451,24 +494,33 @@ export function createSwarmHudLayer() {
       chain, chainMult, chainPay, chainCount, chainLine, chainFill,
       purse, roomMult, scrapNum, scoreNum,
     };
+    observeCentreFoot(centre);
     return dom;
   }
 
   function hide() {
     scrapRoll.stop();
     scoreRoll.stop();
+    centreFootHeld = false;
     if (dom && dom.root) setHidden(dom.root, true);
+    clearCentreFoot();
   }
 
   function destroy() {
     scrapRoll.reset();
     scoreRoll.reset();
+    if (centreFootObserver) {
+      centreFootObserver.disconnect();
+      centreFootObserver = null;
+    }
+    centreFootHeld = false;
     if (dom && dom.root && dom.root.parentNode) {
       dom.root.parentNode.removeChild(dom.root);
     }
     dom = null;
     lastStateRef = null;
     resetCache();
+    clearCentreFoot();
   }
 
   /**
@@ -545,6 +597,12 @@ export function createSwarmHudLayer() {
 
     setData(d.root, 'reduced', view.reduced ? '1' : '');
 
+    // A live event line holds its measured seat until it leaves (never shoved by a chip that
+    // appears beneath it, and never slid by one that hides); the next beat seats on the new foot.
+    const plateUp = !!(view.bannerOwnsTop || view.subCallActive);
+    const wasPlateUp = centreFootHeld;
+    centreFootHeld = plateUp;
+
     // --- 1. Top edge XP bar & flanks ---------------------------------------------------
     setScaleX(d.xpFill, view.xpFracQ);
     setTipX(d.xpTipRail, view.xpFracQ);
@@ -619,7 +677,7 @@ export function createSwarmHudLayer() {
       setAttr(d.boss, 'aria-label', view.bossAria);
       const hasInst = !!view.bossInst;
       setHidden(d.bossInst, !hasInst);
-      if (hasInst) setTextSwap(d.bossInst, view.bossInst, view.reduced, freshMount);
+      if (hasInst) setText(d.bossInst, view.bossInst);
     }
 
     // --- 3. Under the Round/Boss plate — Chain (only while live & clear of events/calls) --
@@ -720,6 +778,9 @@ export function createSwarmHudLayer() {
       setHidden(d.death, !hasDeath);
       if (hasDeath) setText(d.death, view.deathText);
     }
+
+    // The plate just left: seat the lane on the foot that is actually there now.
+    if (wasPlateUp && !plateUp) publishCentreFoot();
   }
 
   return {

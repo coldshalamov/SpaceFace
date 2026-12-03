@@ -978,14 +978,17 @@ body.sf-swarm-hud .sf-sj { z-index:16; }
    seat it cleanly directly beneath the plate regardless of update order. */
 body.sf-swarm-hud .sf-sj__col[data-beat="call"],
 body.sf-swarm-hud .sf-sj__col[data-beat="shatter"],
-.sf-sj[data-layer-owned="1"] .sf-sj__col[data-subcall="1"] { top:calc(114px + var(--sf-safe-inset-top, 0px)); }
+.sf-sj[data-layer-owned="1"] .sf-sj__col[data-subcall="1"] { top:max(calc(114px + var(--sf-safe-inset-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px)); }
 /* DEMO-SWARM-UX-2: the round header never leaves its seat, so every event word (round banner,
-   FIGHT, clear tally, BOSS DOWN, boss card, calls) is one row BELOW it instead of replacing it. */
-body.sf-swarm-hud .sf-sj__col { top:calc(114px + var(--sf-safe-inset-top, 0px)); }
+   FIGHT, clear tally, BOSS DOWN, boss card, calls) is one row BELOW it instead of replacing it.
+   CX-138 Fault 1: the centre lane's live foot (published by swarmHudLayer when the chain chip
+   shows, hides or resizes) seats that row below the chip too, so a clear tally or boss card never
+   lands on "×2 · Scrap · 18". */
+body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px)); }
 @media (max-width: 760px) {
-  body.sf-swarm-hud .sf-sj__col { top:calc(118px + var(--sf-safe-inset-top, 0px)); }
+  body.sf-swarm-hud .sf-sj__col { top:max(calc(118px + var(--sf-safe-inset-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px)); }
   body.sf-swarm-hud .sf-sj__col[data-beat="call"],
-  body.sf-swarm-hud .sf-sj__col[data-beat="shatter"] { top:calc(118px + var(--sf-safe-inset-top, 0px)); }
+  body.sf-swarm-hud .sf-sj__col[data-beat="shatter"] { top:max(calc(118px + var(--sf-safe-inset-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px)); }
 }
 .sf-sj__hero { display:flex; flex-direction:column; align-items:center; gap:3px; padding:2px 16px 3px;
   background:linear-gradient(90deg, transparent, rgb(8 10 14 / .74) 16%, rgb(8 10 14 / .74) 84%, transparent); }
