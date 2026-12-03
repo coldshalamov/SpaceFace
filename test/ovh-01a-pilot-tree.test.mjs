@@ -28,20 +28,27 @@ import { withPilotLiveNodesForTest } from '../src/data/pilotLive.js';
 import {
   PILOT_BEND_GROUPS,
   PILOT_BRANCHES,
+  PILOT_BUILD_PARTNERS,
   PILOT_EVOLUTIONS,
   PILOT_EVOLUTION_BRANCH_POINTS,
   PILOT_EVOLUTION_TOTAL_POINTS_FLOOR,
   PILOT_NODES,
   PILOT_REROLL_SCRAP,
   PILOT_TIER_GATES,
+  PILOT_WILD_UNUSED_BRANCH_WEIGHT,
   eligiblePilotCards,
   getPilotCard,
   isPilotCardEligible,
   lockedPilotNodeIds,
+  pilotBuildBranchIds,
   pilotCardWeight,
   pilotDoorForRun,
+  pilotFittingBranchIds,
   pilotHas,
   pilotPoints,
+  pilotSynergyBranches,
+  pilotVerbBranchIds,
+  pilotWildCardWeight,
 } from '../src/data/pilotTree.js';
 import {
   choosePilotCard,
@@ -89,6 +96,12 @@ function swarmNodeIds() {
   return PILOT_NODES
     .filter((node) => !['trader', 'prospector', 'builder'].includes(node.branch))
     .map((node) => node.id);
+}
+
+/** CX-144: put hardware on the ship the run is actually flying (the live fittings read). */
+function fitLiveGear(harness, fittings = ['wpn_pulse_laser_s']) {
+  harness.state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: fittings.slice() }];
+  harness.state.player.activeShipIndex = 0;
 }
 
 test('data shape: the rebuilt tree (2026-11-20) — only nodes whose effect is in the build', () => {
@@ -307,6 +320,229 @@ test('draw rule: an evolution needs both branches at 4', () => withAllCardsLive(
   assert.equal(orbitalSawSeen, true, 'Orbital Saw can appear once both branches hold 4');
 }));
 
+// ---------------------------------------------------------------------------
+// CX-144 — choosing the three. Rule 2: a different branch that partners the live build.
+// Rule 3: the wild slot leans to the verbs the run has not used, not to invested points.
+// ---------------------------------------------------------------------------
+
+test('CX-144 rule 2: the partner table is the named evolutions, and live hardware names its branches', () => {
+  // The two-branch builds in CX-022's table, read from PILOT_EVOLUTIONS: Orbital Saw (Guns +
+  // Line), Wrecking Ball (Knockback + Line), Freight Train (Ramming + Line), Meteor Shower
+  // (Powers + Guns), Black Hole (Powers + Stealth).
+  assert.deepEqual(PILOT_BUILD_PARTNERS.gunner, ['rigger', 'conjurer'], 'Guns partners with Line and Powers');
+  assert.deepEqual(PILOT_BUILD_PARTNERS.bruiser, ['rigger'], 'Knockback partners with Line');
+  assert.deepEqual(PILOT_BUILD_PARTNERS.rigger, ['gunner', 'bruiser', 'juggernaut'], 'Line partners with Guns, Knockback and Ramming');
+  assert.deepEqual(PILOT_BUILD_PARTNERS.conjurer, ['gunner', 'ghost'], 'Powers partner with Guns and Stealth');
+  assert.deepEqual(PILOT_BUILD_PARTNERS.juggernaut, ['rigger'], 'Ramming partners with Line');
+  assert.deepEqual(PILOT_BUILD_PARTNERS.ghost, ['conjurer'], 'Stealth partners with Powers');
+
+  assert.deepEqual(pilotFittingBranchIds('wpn_pulse_laser_s'), ['gunner'], 'a plain gun is Guns');
+  assert.deepEqual(pilotFittingBranchIds('mod_line_head_coupler'), ['rigger'], 'a Line head is Line');
+  assert.deepEqual(pilotFittingBranchIds('mod_winch_hd'), ['rigger'], 'a winch is Line');
+  assert.deepEqual(pilotFittingBranchIds('mod_ram_plate'), ['juggernaut'], 'a ram plate is Ramming');
+  assert.deepEqual(pilotFittingBranchIds('mod_cloak_mk1'), ['ghost'], 'a cloak is Stealth');
+  assert.deepEqual(pilotFittingBranchIds('field_well_standard'), ['conjurer'], 'a well field is Powers');
+  assert.deepEqual(pilotFittingBranchIds('wpn_concussion_cannon_m'), ['bruiser', 'gunner'],
+    'a concussion cannon is both a gun and a knockback tool');
+  assert.deepEqual(pilotFittingBranchIds('mod_shield_booster_s'), [], 'defence is not a fighting style');
+
+  assert.deepEqual([...pilotBuildBranchIds(null, ['wpn_pulse_laser_s'], [])], ['gunner'],
+    'the live gun alone names the Guns build');
+  assert.deepEqual([...pilotBuildBranchIds(null, ['mod_line_head_coupler', 'mod_winch_hd'], [])], ['rigger'],
+    'the live line hardware alone names the Line build');
+  assert.deepEqual([...pilotBuildBranchIds(null, [], [{ kind: 'weapon', defId: 'mod_ram_plate' }])], ['juggernaut'],
+    'a run modifier note names the Ramming build');
+  assert.deepEqual(pilotVerbBranchIds('Ram'), ['juggernaut'], 'the display verb Ram is the Ramming branch');
+  assert.deepEqual(pilotVerbBranchIds('Reel'), ['rigger'], 'the display verb Reel is the Line branch');
+  assert.deepEqual(pilotVerbBranchIds('Screen'), [], 'a defensive verb names no fighting style');
+  assert.deepEqual([...pilotBuildBranchIds(null, [], [{ kind: 'weapon', defId: 'unknown_part', verb: 'Ram' }])],
+    ['juggernaut'], 'a note with an unknown defId still counts its verb');
+  assert.deepEqual([...pilotBuildBranchIds(null, [], [{ kind: 'evolution', defId: 'evolution_orbital_saw' }])],
+    ['gunner', 'rigger'], 'a named evolution names both of its branches');
+
+  assert.deepEqual(pilotSynergyBranches(new Set(['gunner'])), ['rigger', 'conjurer'],
+    'a gun build is offered Line or Powers');
+  assert.deepEqual(pilotSynergyBranches(new Set(['gunner', 'rigger'])), ['conjurer', 'bruiser', 'juggernaut'],
+    'partners already used are not offered again');
+  assert.deepEqual(pilotSynergyBranches(new Set()), [], 'a fresh pilot has no partner to lean on');
+
+  assert.equal(pilotWildCardWeight(getPilotCard('gunner_drum'), new Set(['gunner'])), 1,
+    'the invested branch keeps the base weight');
+  assert.equal(pilotWildCardWeight(getPilotCard('rigger_long_reel'), new Set(['gunner'])), PILOT_WILD_UNUSED_BRANCH_WEIGHT,
+    'an unused branch gets the wild nudge');
+  assert.equal(pilotWildCardWeight(getPilotCard('evolution_orbital_saw'), new Set(['gunner', 'rigger'])),
+    PILOT_WILD_UNUSED_BRANCH_WEIGHT, 'an evolution is a new build, not a fifth point in a branch');
+  assert.equal(pilotWildCardWeight(null, new Set()), 0, 'no card, no weight');
+});
+
+test('CX-144 rule 2: a gun build always gets a Line or Powers card, over 120 seeds', () => withAllCardsLive(() => {
+  const pilot = {
+    points: { gunner: 4 },
+    nodes: ['gunner_steady_hands', 'gunner_hollow_point', 'gunner_drum', 'gunner_spin_up'],
+    banked: 1,
+    offer: null,
+  };
+  for (let seed = 1; seed <= 120; seed += 1) {
+    const harness = boot(seed);
+    beginSwarm(harness, seed);
+    harness.state.run.pilot = JSON.parse(JSON.stringify(pilot));
+    fitLiveGear(harness, ['wpn_pulse_laser_s']);
+    const cards = drawPilotOffer(harness.state);
+    assert.equal(cards.length, 3, `seed ${seed}: three cards`);
+    assert.equal(new Set(cards).size, 3, `seed ${seed}: no duplicates`);
+    for (const id of cards) {
+      const card = getPilotCard(id);
+      assert.ok(card && isPilotCardEligible(card, pilot, 'swarm'), `seed ${seed}: ${id} is legal for this pilot`);
+      assert.ok(!pilot.nodes.includes(id), `seed ${seed}: ${id} is not already taken`);
+    }
+    assert.equal(getPilotCard(cards[0]).branch, 'gunner', `seed ${seed}: rule 1 reserves the invested Guns branch`);
+    const second = getPilotCard(cards[1]);
+    assert.ok(second && ['rigger', 'conjurer'].includes(second.branch),
+      `seed ${seed}: rule 2 must offer a different branch that partners the Guns build (Line or Powers), got ${cards[1]} (${second && second.branch})`);
+    assert.notEqual(second.branch, 'gunner', `seed ${seed}: the partner is a different branch`);
+    assert.ok(isPilotCardEligible(second, pilot, 'swarm'), `seed ${seed}: ${second.id} is legal for this pilot`);
+    assert.ok(!pilot.nodes.includes(second.id), `seed ${seed}: ${second.id} is not already taken`);
+  }
+}));
+
+test('CX-144 rule 2: a Powers build always gets a Guns or Stealth card, over 80 seeds', () => withAllCardsLive(() => {
+  const pilot = {
+    points: { conjurer: 4 },
+    nodes: ['conjurer_quick_cast', 'conjurer_wide_bore', 'conjurer_implode', 'conjurer_heavy_shove'],
+    banked: 1,
+    offer: null,
+  };
+  for (let seed = 1; seed <= 80; seed += 1) {
+    const harness = boot(seed);
+    beginSwarm(harness, seed);
+    harness.state.run.pilot = JSON.parse(JSON.stringify(pilot));
+    const cards = drawPilotOffer(harness.state);
+    assert.equal(cards.length, 3, `seed ${seed}: three cards`);
+    assert.equal(getPilotCard(cards[0]).branch, 'conjurer', `seed ${seed}: rule 1 reserves the invested Powers branch`);
+    const second = getPilotCard(cards[1]);
+    assert.ok(second && ['gunner', 'ghost'].includes(second.branch),
+      `seed ${seed}: rule 2 must offer a different branch that partners the Powers build (Guns or Stealth), got ${cards[1]} (${second && second.branch})`);
+    assert.ok(isPilotCardEligible(second, pilot, 'swarm'), `seed ${seed}: ${second.id} is legal for this pilot`);
+    assert.ok(!pilot.nodes.includes(second.id), `seed ${seed}: ${second.id} is not already taken`);
+  }
+}));
+
+test('CX-144 rule 2: live Line hardware leans the offer to a Line partner, over 80 seeds', () => withAllCardsLive(() => {
+  // No pilot points at all: the only evidence of the player's build is the hardware fitted.
+  for (let seed = 1; seed <= 80; seed += 1) {
+    const harness = boot(seed);
+    beginSwarm(harness, seed);
+    harness.state.run.pilot = { points: {}, nodes: [], banked: 1, offer: null };
+    fitLiveGear(harness, ['mod_line_head_coupler', 'mod_winch_hd']);
+    const cards = drawPilotOffer(harness.state);
+    assert.equal(cards.length, 3, `seed ${seed}: three cards`);
+    const first = getPilotCard(cards[0]);
+    assert.ok(first && ['gunner', 'bruiser', 'juggernaut'].includes(first.branch),
+      `seed ${seed}: the Line build's partners are Guns, Knockback and Ramming, got ${cards[0]} (${first && first.branch})`);
+    assert.notEqual(first.branch, 'rigger', `seed ${seed}: the partner is not the branch already fitted`);
+  }
+}));
+
+test('CX-144 rule 2: a stripped module is history, not a current gun; the live fitting leads', () => withAllCardsLive(() => {
+  const pilot = {
+    points: { gunner: 4 },
+    nodes: ['gunner_steady_hands', 'gunner_hollow_point', 'gunner_drum', 'gunner_spin_up'],
+    banked: 1,
+    offer: null,
+  };
+  for (let seed = 1; seed <= 80; seed += 1) {
+    const harness = boot(seed);
+    beginSwarm(harness, seed);
+    harness.state.run.pilot = JSON.parse(JSON.stringify(pilot));
+    // The run once fitted a winch; it now flies a plain gun. Rule 2 must read the current
+    // fitting (Guns), not the old Line note, or the partner pool would widen to Knockback and
+    // Ramming and the card would stop answering "what combines with my gun right now".
+    harness.state.run.modifiers = [{ kind: 'weapon', verb: 'Reel', defId: 'mod_winch_hd', wave: 1 }];
+    fitLiveGear(harness, ['wpn_pulse_laser_s']);
+    const cards = drawPilotOffer(harness.state);
+    assert.equal(cards.length, 3, `seed ${seed}: three cards`);
+    assert.equal(getPilotCard(cards[0]).branch, 'gunner', `seed ${seed}: rule 1 reserves Guns`);
+    const second = getPilotCard(cards[1]);
+    assert.ok(second && ['rigger', 'conjurer'].includes(second.branch),
+      `seed ${seed}: the current gun's partners are Line and Powers, got ${cards[1]} (${second && second.branch}); the stripped Line note must not widen the pool`);
+  }
+}));
+
+test('CX-144 rule 3: the wild slot leans to unused verbs, not to the invested branch, over 200 seeds', () => withAllCardsLive(() => {
+  const pilot = {
+    points: { gunner: 4 },
+    nodes: ['gunner_steady_hands', 'gunner_hollow_point', 'gunner_drum', 'gunner_spin_up'],
+    banked: 1,
+    offer: null,
+  };
+  const branchCounts = {};
+  let gunnerWild = 0;
+  for (let seed = 1; seed <= 200; seed += 1) {
+    const harness = boot(seed);
+    beginSwarm(harness, seed);
+    harness.state.run.pilot = JSON.parse(JSON.stringify(pilot));
+    fitLiveGear(harness, ['wpn_pulse_laser_s']);
+    const cards = drawPilotOffer(harness.state);
+    assert.equal(cards.length, 3, `seed ${seed}: three cards`);
+    const wild = getPilotCard(cards[2]);
+    assert.ok(wild, `seed ${seed}: the wild slot is a real card (${cards[2]})`);
+    assert.ok(isPilotCardEligible(wild, pilot, 'swarm'), `seed ${seed}: wild card ${wild.id} is legal`);
+    assert.ok(!pilot.nodes.includes(wild.id), `seed ${seed}: wild card ${wild.id} is not already taken`);
+    if (wild.branch === 'gunner') gunnerWild += 1;
+    branchCounts[wild.branch || 'evolution'] = (branchCounts[wild.branch || 'evolution'] || 0) + 1;
+  }
+  const unusedWild = 200 - gunnerWild;
+  assert.ok(unusedWild >= 170,
+    `the wild card must come from a branch the run has not used in at least 170 of 200 seeds; got ${unusedWild} unused and ${gunnerWild} invested (${JSON.stringify(branchCounts)})`);
+  assert.ok(gunnerWild <= 30,
+    `the invested Guns branch must not be the wild slot's lean; got ${gunnerWild} of 200 (${JSON.stringify(branchCounts)})`);
+  const top = Object.entries(branchCounts).sort((a, b) => b[1] - a[1])[0];
+  assert.notEqual(top[0], 'gunner', `the most frequent wild branch is ${top[0]}, never the branch already poured (${JSON.stringify(branchCounts)})`);
+}));
+
+test('CX-144 rule 3: a fitted verb counts as used, over 200 seeds', () => withAllCardsLive(() => {
+  // Zero pilot points: only the fitted Line hardware says the Line verb is in use. The wild
+  // cards must not lean back into Line just because it is a branch the player could invest in.
+  let lineWild = 0;
+  let otherWild = 0;
+  for (let seed = 1; seed <= 200; seed += 1) {
+    const harness = boot(seed);
+    beginSwarm(harness, seed);
+    harness.state.run.pilot = { points: {}, nodes: [], banked: 1, offer: null };
+    fitLiveGear(harness, ['mod_line_head_coupler', 'mod_winch_hd']);
+    const cards = drawPilotOffer(harness.state);
+    assert.equal(cards.length, 3, `seed ${seed}: three cards`);
+    assert.equal(new Set(cards).size, 3, `seed ${seed}: no duplicates`);
+    for (const id of cards.slice(1)) {
+      const card = getPilotCard(id);
+      assert.ok(card && isPilotCardEligible(card, harness.state.run.pilot, 'swarm'),
+        `seed ${seed}: wild card ${id} is legal`);
+      if (card.branch === 'rigger') lineWild += 1;
+      else otherWild += 1;
+    }
+  }
+  assert.ok(otherWild >= 340,
+    `fitted Line gear must count as used: wild cards from other verbs must dominate (got ${otherWild} other, ${lineWild} Line)`);
+  assert.ok(lineWild <= 60,
+    `the fitted Line branch must not be the wild slot's lean (got ${lineWild} Line of 400 wild cards)`);
+}));
+
+test('CX-144: the three rules stay deterministic with live gear', () => withAllCardsLive(() => {
+  const play = () => {
+    const harness = boot(909);
+    beginSwarm(harness, 909);
+    fitLiveGear(harness, ['mod_line_head_coupler', 'mod_winch_hd']);
+    harness.state.run.pilot = {
+      points: { gunner: 4 },
+      nodes: ['gunner_steady_hands', 'gunner_hollow_point', 'gunner_drum', 'gunner_spin_up'],
+      banked: 1,
+      offer: null,
+    };
+    return [drawPilotOffer(harness.state), drawPilotOffer(harness.state)];
+  };
+  assert.deepEqual(play(), play(), 'same seed, same live gear, same two hands');
+}));
+
 function gunnerFourEvolutionFixture() {
   return ['gunner_steady_hands', 'gunner_quick_vent', 'gunner_hollow_point', 'gunner_spin_up',
     'rigger_long_reel', 'rigger_quick_latch', 'rigger_free_hand', 'rigger_hummingbird'];
@@ -523,7 +759,8 @@ test('query API: pilotHas / pilotPoints are the only way systems read the tree',
   assert.equal(pilotHas(bare, 'gunner_steady_hands'), false);
   assert.equal(pilotPoints(null, 'gunner'), 0);
   assert.equal(pilotHas(null, 'gunner_steady_hands'), false);
-  // The third-card weighting rides branch investment and, for evolutions, both prerequisites.
+  // pilotCardWeight still reads branch investment (and an evolution's both prerequisites); it
+  // is no longer the wild slot's lean — CX-144 rule 3 uses pilotWildCardWeight above.
   assert.equal(pilotCardWeight(getPilotCard('gunner_drum'), run.pilot), 4);
   assert.equal(pilotCardWeight(getPilotCard('ghost_cloak'), run.pilot), 1);
   assert.equal(pilotCardWeight(getPilotCard('evolution_wrecking_ball'), run.pilot), 1, 'uninvested prerequisites weigh nothing extra');

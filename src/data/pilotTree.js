@@ -184,6 +184,27 @@ export const PILOT_EVOLUTIONS = Object.freeze([
   Object.freeze({ id: 'evolution_black_hole', kind: 'evolution', name: 'Black Hole', build: 'a ghost that leaves a trap where it vanished', text: 'Going dark leaves a strong Pull well where you stood. The pack falls in.', requires: Object.freeze(['conjurer', 'ghost']) }),
 ]);
 
+// CX-144 rule 2 — the different-branch partner of every combat branch, read straight off the
+// named evolutions above (CX-022's build table in code): Orbital Saw pairs Gunner with Line,
+// Wrecking Ball pairs Knockback with Line, Freight Train pairs Ramming with Line, Meteor Shower
+// pairs Powers with Guns, and Black Hole pairs Powers with Stealth. This is not new content — it
+// is the existing two-branch build table, so a card from a partner is a card that makes the
+// player's current verb part of a named build rather than a fifth point in the same branch.
+function buildPartnersFor(branchId) {
+  const partners = [];
+  for (const evolution of PILOT_EVOLUTIONS) {
+    if (!evolution.requires.includes(branchId)) continue;
+    for (const other of evolution.requires) {
+      if (other !== branchId && !partners.includes(other)) partners.push(other);
+    }
+  }
+  return Object.freeze(partners);
+}
+
+export const PILOT_BUILD_PARTNERS = Object.freeze(Object.fromEntries(
+  PILOT_BRANCHES.map((branch) => [branch.id, buildPartnersFor(branch.id)]),
+));
+
 // The fifteen power bends were cut (2026-11-20): none had an effect in the build. The export stays
 // (empty) so the lock machinery below keeps one code path if bends return as real nodes.
 export const PILOT_BEND_GROUPS = Object.freeze([
@@ -427,13 +448,174 @@ export function eligiblePilotCards(pilot, door) {
 }
 
 /**
- * How strongly a card combines with the build (04 §3: the third card is weighted toward what
- * combines with what you have). Branch nodes ride their branch's investment; an evolution rides
- * the sum of its two prerequisites — the deepest commitment of all.
+ * How strongly a card rides the player's existing branch investment — the pure read of what the
+ * pilot has poured points into. CX-144 rule 3 deliberately does NOT use it for the wild slot,
+ * which must nudge toward the verbs the run has not touched instead of deepening the branch
+ * already invested in; the draw now calls pilotWildCardWeight there.
  */
 export function pilotCardWeight(card, pilot) {
   if (card.kind === 'evolution') {
     return 1 + card.requires.reduce((sum, branch) => sum + (Number.isInteger(pilot?.points?.[branch]) ? pilot.points[branch] : 0), 0);
   }
   return 1 + (Number.isInteger(pilot?.points?.[card.branch]) ? pilot.points[card.branch] : 0);
+}
+
+// CX-144 rule 2 — what live hardware says about the build the player is actually flying. Each
+// row is a family the game already ships; a family is a verb, and the verb belongs to the pilot
+// branch that improves it. A weapon that is also a physical tool (a concussion cannon, a gravity
+// mortar) deliberately names both branches: the player's build is both things at once.
+const FITTING_BRANCH_RULES = Object.freeze([
+  // The Line's own hardware: heads, winches, whips, snares, spools, swing assists, line tools.
+  Object.freeze({
+    branch: 'rigger',
+    pattern: /line_|winch|whip|sweep|snare|spool|twin_bridle|swing_drive|massline|momentum_sink|grav_anchor|quantum_sympathy/,
+  }),
+  // The hull as the weapon: ram plates, bumpers, lances, afterburners and ram tools.
+  Object.freeze({
+    branch: 'juggernaut',
+    pattern: /ram_plate|battering_ram|gravity_bumper|fire_lance|grip_bumper|afterburner|inertial_shunt|hull_burst/,
+  }),
+  // The cloak and its quiet cousins.
+  Object.freeze({
+    branch: 'ghost',
+    pattern: /cloak|quiet_mask|veil_step/,
+  }),
+  // The five powers and the hardware that paints them: fields, bombs, wells, gravity payloads.
+  Object.freeze({
+    branch: 'conjurer',
+    pattern: /^field_|^bomb_|^power_(gyre|charge|detonate)|gravity_tag|charge_rack|repulsion_trap|gravity_marker|gravity_well|singularity_mortar|tractor|sticky_detonator|vector_mine/,
+  }),
+  // Knockback: the guns and tools whose payoff is moving a body, not just damaging it.
+  Object.freeze({
+    branch: 'bruiser',
+    pattern: /concussion|mass_driver|snarl|tumbler|charge_rack|repulsion_trap|vector_mine/,
+  }),
+  // Every other gun is a gun. This row is last so a multi-role weapon keeps its other branch too.
+  Object.freeze({
+    branch: 'gunner',
+    pattern: /^wpn_|^unique_(mirrorjaw|ironsong|veil_cutter|lighthouse|nestbreaker)/,
+  }),
+]);
+
+/**
+ * The pilot branches a fitted module or weapon feeds, in a stable order. Pure: a defId string
+ * in, branch ids out. Unknown/defensive hardware feeds nothing — a shield does not become a
+ * fighting style. `wpn_concussion_cannon_m` returns `['bruiser', 'gunner']`: it is both a gun
+ * and a knockback tool, and either branch's cards are a real synergy for it.
+ */
+export function pilotFittingBranchIds(defId) {
+  if (typeof defId !== 'string' || defId.length === 0) return [];
+  const out = [];
+  for (const rule of FITTING_BRANCH_RULES) {
+    if (rule.pattern.test(defId) && !out.includes(rule.branch)) out.push(rule.branch);
+  }
+  return out;
+}
+
+// The display verbs the armory writes on a run modifier note, grouped by the pilot branch that
+// improves them. This is the fallback when a note names no defId the fitting rules recognise: the
+// player still told the run which verb they took, and that verb is still in use.
+const VERB_BRANCH_RULES = Object.freeze([
+  Object.freeze({ branch: 'rigger', verbs: Object.freeze(['Reel', 'Whip', 'Sweep', 'Snare', 'Spool']) }),
+  Object.freeze({ branch: 'juggernaut', verbs: Object.freeze(['Ram', 'Burst']) }),
+  Object.freeze({ branch: 'conjurer', verbs: Object.freeze(['Weight', 'Knot', 'Pull', 'Mine']) }),
+  Object.freeze({ branch: 'bruiser', verbs: Object.freeze(['Throw', 'Charges', 'Trap']) }),
+  Object.freeze({
+    branch: 'gunner',
+    verbs: Object.freeze([
+      'Bank', 'Punch', 'Fork', 'Twin', 'Arc', 'Fan', 'Scorch', 'Burn', 'Incinerate',
+      'Carom', 'Flight', 'Cone', 'Return', 'Pierce', 'Freeze', 'Short', 'Web', 'Seek',
+      'Sidearm', 'Volume', 'Cadence', 'Sustain', 'Unsteer', 'Scramble',
+    ]),
+  }),
+]);
+
+/** The pilot branches a run modifier's display verb names, in a stable order. Pure. */
+export function pilotVerbBranchIds(verb) {
+  if (typeof verb !== 'string' || verb.length === 0) return [];
+  const out = [];
+  for (const rule of VERB_BRANCH_RULES) {
+    if (rule.verbs.includes(verb) && !out.includes(rule.branch)) out.push(rule.branch);
+  }
+  return out;
+}
+
+/**
+ * CX-144 rules 2 and 3 — the branches a set of the player's own evidence speaks. Read from:
+ *  * the run's pilot record (points and taken nodes, evolutions included),
+ *  * the fittings on the ship being flown,
+ *  * optionally, the run's immutable modifier notes (what each armory pick fitted).
+ * Call it with live fittings only for the CURRENT build (rule 2), or with the modifier notes
+ * too for every verb the run has USED (rule 3). Pure: no RNG, no writes.
+ */
+export function pilotBuildBranchIds(pilot, fittings = [], modifiers = []) {
+  const out = new Set();
+  for (const branch of PILOT_BRANCHES) {
+    if (heldIn(pilot, branch.id) > 0) out.add(branch.id);
+  }
+  const nodes = Array.isArray(pilot?.nodes) ? pilot.nodes : [];
+  for (const id of nodes) {
+    const card = getPilotCard(id);
+    if (!card) continue;
+    if (card.kind === 'evolution') {
+      for (const branch of card.requires) out.add(branch);
+    } else if (card.branch) {
+      out.add(card.branch);
+    }
+  }
+  for (const entry of Array.isArray(fittings) ? fittings : []) {
+    const id = typeof entry === 'string' ? entry : entry && entry.defId;
+    for (const branch of pilotFittingBranchIds(id)) out.add(branch);
+  }
+  for (const row of Array.isArray(modifiers) ? modifiers : []) {
+    if (!row || typeof row !== 'object') continue;
+    const fromFitting = pilotFittingBranchIds(row.defId);
+    for (const branch of fromFitting) out.add(branch);
+    // A note whose defId the fitting rules do not know still names the display verb the
+    // player took; use it rather than losing the pick.
+    if (fromFitting.length === 0) {
+      for (const branch of pilotVerbBranchIds(row.verb)) out.add(branch);
+    }
+    if (row.kind === 'evolution') {
+      const evolution = getPilotCard(row.defId);
+      for (const branch of evolution?.requires || []) out.add(branch);
+    }
+  }
+  return out;
+}
+
+/**
+ * CX-144 rule 2 — the different branches that would turn the live build into a named two-branch
+ * build. Branches the player is already in are excluded: the card is the other half of the
+ * sentence, not a deeper point in the half already spoken. Empty when the build has no partner
+ * still untried (a fresh pilot, or every partner already used); the caller falls back.
+ */
+export function pilotSynergyBranches(buildBranches) {
+  const used = buildBranches instanceof Set ? buildBranches : new Set(Array.isArray(buildBranches) ? buildBranches : []);
+  const out = [];
+  for (const branch of used) {
+    for (const partner of PILOT_BUILD_PARTNERS[branch] || []) {
+      if (!used.has(partner) && !out.includes(partner)) out.push(partner);
+    }
+  }
+  return out;
+}
+
+/** The weight an unused verb's branch gets in the wild slot (CX-144 rule 3). */
+export const PILOT_WILD_UNUSED_BRANCH_WEIGHT = 4;
+
+/**
+ * CX-144 rule 3 — the wild slot's weight. A card in a branch the run has not used yet is four
+ * times as likely as one in a branch it has. A named evolution is a new build, not a fifth point
+ * in a branch, so it gets the same nudge as an unused branch. This replaces branch investment as
+ * the wild slot's lean: the third card is a nudge toward a verb the player has not tried, never a
+ * fifth point in the branch already poured. Pure and deterministic — the caller owns the rng.
+ */
+export function pilotWildCardWeight(card, usedBranches) {
+  if (!card) return 0;
+  if (card.kind === 'evolution') return PILOT_WILD_UNUSED_BRANCH_WEIGHT;
+  const used = usedBranches instanceof Set
+    ? usedBranches
+    : new Set(Array.isArray(usedBranches) ? usedBranches : []);
+  return used.has(card.branch) ? 1 : PILOT_WILD_UNUSED_BRANCH_WEIGHT;
 }

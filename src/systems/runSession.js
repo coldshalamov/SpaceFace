@@ -23,9 +23,11 @@ import {
   eligiblePilotCards,
   getPilotCard,
   isPilotCardEligible,
-  pilotCardWeight,
+  pilotBuildBranchIds,
   pilotDoorForRun,
   pilotPicksRemaining,
+  pilotSynergyBranches,
+  pilotWildCardWeight,
   untouchedPilotBranches,
   getPilotBranch,
 } from '../data/pilotTree.js';
@@ -111,6 +113,32 @@ const SWARM_PERKS_REACH_RUN = false;
 function runOnlyAward(reason) {
   return reason === 'hangar_war_chest' || reason === 'swarm:sellBack' || reason === 'crucible:pact'
     || reason?.startsWith('swarm:stake:') || reason?.startsWith('swarm:checkpoint:');
+}
+
+// CX-144 rule 2/3 — the live hardware the player is flying right now: the active ship's fitted
+// defIds plus any resolved weapon ids on the player entity. Read-only; the draw never fits,
+// buys or changes a module. Unknown shapes read as an empty list.
+function livePilotFittings(state) {
+  const out = [];
+  const player = state && state.player;
+  const ships = Array.isArray(player && player.ownedShips) ? player.ownedShips : [];
+  const index = Number.isInteger(player && player.activeShipIndex) ? player.activeShipIndex : 0;
+  const owned = ships[index] || ships[0] || null;
+  const fittings = Array.isArray(owned && owned.fittings) ? owned.fittings : [];
+  for (const entry of fittings) {
+    const id = typeof entry === 'string' ? entry : entry && entry.defId;
+    if (typeof id === 'string' && id) out.push(id);
+  }
+  const entities = state && state.entities;
+  const playerId = state && state.playerId;
+  const entity = entities && typeof entities.get === 'function' && playerId != null
+    ? entities.get(playerId) : null;
+  const weapons = entity && entity.data && Array.isArray(entity.data.weapons) ? entity.data.weapons : [];
+  for (const weapon of weapons) {
+    const id = weapon && (weapon.defId || weapon.id);
+    if (typeof id === 'string' && id) out.push(id);
+  }
+  return out;
 }
 
 function debitCredits(run, amount, earnedOnly = false) {
@@ -915,11 +943,17 @@ export const runSession = {
   },
 
   /**
-   * Swarm reserves the first card for the deepest branch once it holds at least three points.
-   * The remaining draw keeps the untouched-branch pivot and weighted fills from 04 §3.
+   * CX-144's three choosing rules, deterministic on the run's own rng:
+   *  1. the deepest branch is reserved a card once it holds more than two points (Swarm);
+   *  2. a different branch that partners the live build is reserved a card — the build is read
+   *     from the pilot record and the hardware actually fitted, and the partner table is the
+   *     named evolutions' two-branch pairs (CX-022's build table in code);
+   *  3. the wild slot is weighted toward the branches/verbs the run has not used yet, not toward
+   *     the branch it has poured points into. A branch already on the table this hand is treated
+   *     as used for the wild slot too, so the three cards spread rather than repeat one direction.
    * Fewer than three come back when eligibility runs short; [] when nothing is eligible; null
    * only when the state carries no seeded rng stream (deterministic runs draw deterministically
-   * or not at all).
+   * or not at all). No card is ever duplicated or drawn outside `eligiblePilotCards`.
    */
   _drawPilotCards(state, run) {
     const rng = state && typeof state.rng === 'function' ? state.rng : null;
@@ -933,24 +967,66 @@ export const runSession = {
       if (pool.length === 0) return;
       pickedIds.push(pool[Math.floor(rng() * pool.length)].id);
     };
+    const branchOf = (id) => {
+      const card = getPilotCard(id);
+      return card && card.kind !== 'evolution' ? card.branch : null;
+    };
+
+    // Rule 1 — the deepest branch (Swarm only once more than two points are invested). When no
+    // branch is reserved, rule 2 draws first so the "otherwise any" card can never steal the
+    // only synergy branch; the untouched fallback below then supplies the first card.
     const deepest = deepestPilotBranch(pilot, door);
     const swarm = isSwarmRuleset(run.ruleset);
-    if (deepest && (!swarm || pilot.points[deepest] > 2)) {
+    const deepestHeld = deepest && Number.isInteger(pilot?.points?.[deepest]) ? pilot.points[deepest] : 0;
+    if (deepest && (!swarm || deepestHeld > 2)) {
       drawFrom(eligible.filter((card) => card.branch === deepest));
-    } else if (swarm) {
-      drawFrom(eligible);
     }
-    const untouched = new Set(untouchedPilotBranches(pilot, door));
-    drawFrom(eligible.filter((card) => card.branch && untouched.has(card.branch)
-      && !pickedIds.includes(card.id)));
+
+    // Rule 2 — the other half of the CURRENT build. Current means the pilot record plus the
+    // hardware actually fitted: a module sold or stripped earlier this run is not one of the
+    // player's guns now. Rule 3 below adds the run's modifier notes back for "used this run".
+    const liveFittings = livePilotFittings(state);
+    const currentBuildBranches = pilotBuildBranchIds(pilot, liveFittings);
+    const usedBuildBranches = pilotBuildBranchIds(pilot, liveFittings, run.modifiers);
+    const synergyBranches = pilotSynergyBranches(currentBuildBranches);
+    if (pickedIds.length < 3) {
+      const firstBranch = pickedIds.length > 0 ? branchOf(pickedIds[0]) : null;
+      const differentBranch = (card) => card.branch && card.branch !== firstBranch
+        && !pickedIds.includes(card.id);
+      const synergyPool = synergyBranches.length > 0
+        ? eligible.filter((card) => differentBranch(card) && synergyBranches.includes(card.branch))
+        : [];
+      if (synergyPool.length > 0) {
+        drawFrom(synergyPool);
+      } else {
+        // No partner is open (a fresh pilot, or every partner already used): keep the pivot
+        // possible from an untouched branch, exactly as the draw did before CX-144.
+        const untouched = new Set(untouchedPilotBranches(pilot, door));
+        drawFrom(eligible.filter((card) => differentBranch(card) && untouched.has(card.branch)));
+      }
+    }
+
+    // Rule 3 — the wild card. The used set is every branch the run has spoken — current build
+    // plus any earlier modifier note — and every branch already on the table, so the nudge
+    // points at verbs the run has neither used nor just been shown.
+    const usedForWild = new Set(usedBuildBranches);
+    for (const id of pickedIds) {
+      const card = getPilotCard(id);
+      if (!card) continue;
+      if (card.kind === 'evolution') {
+        for (const branch of card.requires) usedForWild.add(branch);
+      } else if (card.branch) {
+        usedForWild.add(card.branch);
+      }
+    }
     while (pickedIds.length < 3) {
       const rest = eligible.filter((card) => !pickedIds.includes(card.id));
       if (rest.length === 0) break;
-      const total = rest.reduce((sum, card) => sum + pilotCardWeight(card, pilot), 0);
+      const total = rest.reduce((sum, card) => sum + pilotWildCardWeight(card, usedForWild), 0);
       let roll = rng() * total;
       let choice = rest[rest.length - 1];
       for (const card of rest) {
-        roll -= pilotCardWeight(card, pilot);
+        roll -= pilotWildCardWeight(card, usedForWild);
         if (roll < 0) { choice = card; break; }
       }
       pickedIds.push(choice.id);
