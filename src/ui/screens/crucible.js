@@ -1599,6 +1599,7 @@ export const crucibleScreen = {
       let seed = normalizeSeed(freeSeed);
       try { seed = normalizeSeed(seedInput && seedInput.value); } catch { /* pre-mount */ }
       emitSandboxEmbarkSpeculation(ctx.bus, {
+        arenaId: arena && arena.id,
         sectorId: arena && arena.sectorId,
         shipId: hullPick,
         seed,

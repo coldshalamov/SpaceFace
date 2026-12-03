@@ -24192,23 +24192,29 @@ export const render = {
   // materialized launch and FlightReadySet own actual opening membership. Save/Continue and sector
   // arrival keep their separate full-enumeration warmers, while distant places stream on demand.
   _prefetchEmbarkVisuals(payload) {
-    if (!payload || !this.renderer) return;
+    const { state, renderer } = this;
+    if (!payload || !renderer) return;
     const sectorId = typeof payload.sectorId === 'string' && payload.sectorId
       ? payload.sectorId
       : null;
     if (!sectorId) return;
     const seed = Number.isFinite(payload.seed) ? payload.seed : null;
     const arenaOnly = payload.swarmArenaOnly === true;
+    const stage = arenaOnly && state?.mode === 'menu' && state.ui?.screenStack?.at(-1) === 'crucible'
+      ? state.ui.stageRequest : null;
+    // Sector alone is ambiguous: Lagrange and the Foundry both live in Helios Prime.
+    const selectedArena = typeof payload.arenaId === 'string' ? payload.arenaId : null;
     // Every emitter path (seed keystrokes, starter re-picks, onShow, sandbox card hover)
     // re-posts the full enumeration + ~60–100 warm requests; a same-signature arm inside the
     // re-pin window is pure repeat work. 2 s preserves spaced re-arms whose real purpose is
     // re-pinning evicted warms while collapsing gesture-burst duplicates.
-    const sig = `${sectorId}|${seed == null ? '' : seed}|${typeof payload.shipDefId === 'string' ? payload.shipDefId : ''}|${arenaOnly}`;
+    const sig = `${sectorId}|${seed == null ? '' : seed}|${typeof payload.shipDefId === 'string' ? payload.shipDefId : ''}|${arenaOnly}|${selectedArena ?? ''}`;
     const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     const latch = this._embarkSpecLatch || (this._embarkSpecLatch = { sig: null, at: -Infinity });
     if (latch.sig === sig && now - latch.at < 2000) return;
     latch.sig = sig;
     latch.at = now;
+    latch.arenaId = selectedArena;
     // The opening scene's cast is compile-constant: wasp/mule hulls via the ship lane, the
     // carrier hulk + evidence spindle through their packaged-prop resolution (a wreck-typed
     // stub would take the hash-picked residue table instead of the authored slice files).
@@ -24228,6 +24234,44 @@ export const render = {
     // matches makeEnemySpawnSpec. Ordinary sector membership is admitted after materialization.
     const roster = arenaOnly ? [] : scriptedOnboardingRosterRows();
     this._warmSectorRecipeStubs(placeStubs, shipStubs, roster, sectorId);
+
+    if (!stage || selectedArena !== FOUNDRY_ARENA_ID || sectorId !== survivalArenaById(FOUNDRY_ARENA_ID)?.sectorId) return;
+    const generation = this._rendererGeneration;
+    const admission = state.render?.admissionRunGeneration;
+    const context = state.contextRestoreSeq;
+    const attempts = this._embarkGeologyWarmAttempts ??= new WeakMap();
+    const previous = attempts.get(stage);
+    if (previous && previous.renderer === renderer && previous.generation === generation
+        && previous.admission === admission && previous.context === context) return;
+    const attempt = { renderer, generation, admission, context };
+    attempts.set(stage, attempt);
+    const active = () => this.state === state && this.renderer === renderer
+      && this._rendererGeneration === generation && this._rendererResourcesDisposed !== true
+      && this._contextLost !== true && state.contextRestoreSeq === context
+      && state.render?.admissionRunGeneration === admission && state.mode === 'menu'
+      && state.ui?.stageRequest === stage && state.ui.screenStack?.at(-1) === 'crucible'
+      && latch.arenaId === FOUNDRY_ARENA_ID && attempts.get(stage) === attempt;
+    const releaseRoot = PART_LIBRARY_CONTRACT.releaseRoot;
+    const warmGeology = async () => {
+      let complete = false;
+      try {
+        // The reserve always asks for these recipe families. Give the selected starter the
+        // first turn, then let one optional decode at a time share the setup's visible frames.
+        for (const { exemplar } of planFoundryGeologyReserve()) {
+          await nextPresentedFrame();
+          if (!active()) return;
+          await loadAuthoredPart(`${releaseRoot}places/${exemplar.data.placeId}.glb`, {
+            renderer, slot: 'place', optional: true, decodeOnly: true,
+            residencyRole: 'swarm-embark-geology-warm',
+            isResidencyOwnerActive: active,
+          });
+        }
+        complete = active();
+      } finally {
+        if (!complete && attempts.get(stage) === attempt) attempts.delete(stage);
+      }
+    };
+    observePipelineAdmission(warmGeology());
   },
 
   // PQ-210.00 Crucible roster prewarm. A wave that introduces a hull the GPU has never drawn

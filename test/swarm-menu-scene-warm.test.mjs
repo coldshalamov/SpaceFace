@@ -34,6 +34,10 @@ globalThis.document = {
 
 const { render: renderSystem } = await import('../src/render/renderer.js');
 const { ROCK_BODIES } = await import('../src/data/rockSubstances.js');
+const { PART_LIBRARY_CONTRACT } = await import('../src/render/partsLibrary.js');
+const { planFoundryGeologyReserve } = await import('../src/runtime/foundryVisualReservePlan.js');
+const { FOUNDRY_ARENA_ID, survivalArenaById } = await import('../src/data/survivalArenas.js');
+const { emitSandboxEmbarkSpeculation } = await import('../src/ui/sandbox/sandboxSetup.js');
 
 const RENDERER_SOURCE = readFileSync(
   new URL('../src/render/renderer.js', import.meta.url), 'utf8',
@@ -286,6 +290,56 @@ test('the Swarm embark marker warms the picked hull without borrowing the Advent
   owner._prefetchEmbarkVisuals(spec);
   assert.ok(requests[1]?.places.some(place => place.data.packagedPropFile === 'pods/pod_47a_evidence_spindle.glb'),
     'a later ordinary embark still warms its Adventure props');
+});
+
+test('Swarm setup decodes the common geology after the starter and stops when the stage retires', async () => {
+  const start = RENDERER_SOURCE.indexOf('  _prefetchEmbarkVisuals(payload) {');
+  const end = RENDERER_SOURCE.indexOf('\n  // PQ-210.00', start);
+  const wakes = [], loads = [], work = [], starters = [];
+  const prefetch = new Function('FOUNDRY_ARENA_ID', 'survivalArenaById',
+    'PART_LIBRARY_CONTRACT', 'planFoundryGeologyReserve', 'nextPresentedFrame', 'loadAuthoredPart',
+    'observePipelineAdmission', `return ({${RENDERER_SOURCE.slice(start, end)}})._prefetchEmbarkVisuals`)(
+    FOUNDRY_ARENA_ID, survivalArenaById,
+    PART_LIBRARY_CONTRACT, planFoundryGeologyReserve, () => new Promise(resolve => wakes.push(resolve)),
+    async (url, options) => { loads.push({ url, options }); }, promise => work.push(promise),
+  );
+  const owner = menuOwner({ _warmSectorRecipeStubs(_places, ships) { starters.push(ships[0].data.defId); } });
+  owner.state.ui = { screenStack: ['crucible'], stageRequest: {} };
+  const bus = { emit(type, payload) {
+    assert.equal(type, 'game:embarkSpeculation');
+    prefetch.call(owner, payload);
+  } };
+  const foundry = { arenaId: FOUNDRY_ARENA_ID, sectorId: 'sector_helios_prime', seed: 4242,
+    shipId: 'ship_hornet', survivalRuleset: 'swarm' };
+  const expected = planFoundryGeologyReserve().map(({ exemplar }) =>
+    `${PART_LIBRARY_CONTRACT.releaseRoot}places/${exemplar.data.placeId}.glb`);
+  const frame = async () => { wakes.shift()(); await new Promise(setImmediate); };
+
+  emitSandboxEmbarkSpeculation(bus, foundry);
+  emitSandboxEmbarkSpeculation(bus, { ...foundry, shipId: 'ship_kestrel' });
+  assert.deepEqual(starters, ['ship_hornet', 'ship_kestrel']);
+  assert.equal(loads.length, 0, 'the selected starter gets the first turn');
+  assert.equal(work.length, 1, 'changing the setup pick shares the same staged geology warm');
+  for (const _ of expected) await frame();
+  await work[0];
+  assert.deepEqual(loads.map(({ url }) => url), expected);
+  assert.ok(loads.every(({ options }) => options.slot === 'place' && options.decodeOnly === true));
+
+  owner.state.ui.stageRequest = {};
+  emitSandboxEmbarkSpeculation(bus, { ...foundry, arenaId: 'lagrange_crucible' });
+  assert.equal(work.length, 1, 'Lagrange shares Helios Prime with the Foundry but starts no geology work');
+  emitSandboxEmbarkSpeculation(bus, { ...foundry, arenaId: undefined, survivalSetup: { arenaId: FOUNDRY_ARENA_ID } });
+  await frame();
+  assert.equal(loads.at(-1).url, expected[0], 'a fresh Foundry setup starts the same canonical geology');
+  owner.state.ui.stageRequest = {};
+  owner.state.ui.screenStack = ['mainMenu'];
+  assert.equal(loads.at(-1).options.isResidencyOwnerActive(), false);
+  await frame();
+  await work[1];
+  owner.state.mode = 'loading';
+  emitSandboxEmbarkSpeculation(bus, { ...foundry, seed: 4243 });
+  assert.equal(loads.length, expected.length + 1, 'exit and direct launch cannot mint more setup decode work');
+  assert.equal(work.length, 2);
 });
 
 test('menu warm arm rides the real crucible trigger and embark speculation', () => {

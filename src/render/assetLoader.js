@@ -677,6 +677,7 @@ function waitForAuthoredConsumer(work, options) {
 export async function loadAuthoredPart(url, options = {}) {
   const { renderer, slot = null, optional = false } = options;
   if (!renderer || !authoredConsumerIsActive(options)) return null;
+  const preuploadTextures = options.decodeOnly !== true;
 
   let runtime;
   try {
@@ -750,10 +751,10 @@ export async function loadAuthoredPart(url, options = {}) {
     const packageLoad = wrapDecodeClass
       ? () => wrapDecodeClass(() => loadAuthoredRenderPackagePilot(runtime, renderPackagePilot, url, options))
       : () => loadAuthoredRenderPackagePilot(runtime, renderPackagePilot, url, options);
-    // TEXTURE-LATE-1: the package is decoded, so its maps exist. Start them on the proactive
-    // upload lane now — an authored body admitted later only confirms what is already uploaded.
+    // This is per consumer, outside the shared decode task. An admission that joins a
+    // decode-only warm still queues the same texture objects on its renderer.
     return packageLoad().then((record) => {
-      if (record) preuploadAuthoredTextures(renderer, record);
+      if (record && preuploadTextures) preuploadAuthoredTextures(renderer, record);
       return record;
     });
   }
@@ -915,7 +916,7 @@ export async function loadAuthoredPart(url, options = {}) {
   if (request && !request.commit()) return null;
   // TEXTURE-LATE-1: the source GLB is parsed and compiled — its maps' pixels exist. Queue them
   // for upload now, a few per frame, so the body is never the first thing to ask for them.
-  preuploadAuthoredTextures(renderer, blueprint);
+  if (preuploadTextures) preuploadAuthoredTextures(renderer, blueprint);
   // Only boundary-scoped loads need the soft lease — the default runtime-cache owner already pins
   // non-boundary decodes for the session, and a second lease there would defeat invalidation.
   if (residency && options.residencyOwner) {

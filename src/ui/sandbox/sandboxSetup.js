@@ -455,12 +455,15 @@ export function emitSandboxEmbarkSpeculation(bus, config) {
   if (!bus || typeof bus.emit !== 'function') return;
   const cfg = config && typeof config === 'object' ? config : {};
   const opts = gameNewOptionsForSandboxConfig(cfg);
+  const selectedArenaId = cfg.survivalSetup?.arenaId ?? cfg.arenaId;
+  const arena = COMBAT_LAB_ARENAS.find(entry => entry.id === selectedArenaId);
   bus.emit('game:embarkSpeculation', {
     sectorId: typeof cfg.sectorId === 'string' && cfg.sectorId
       ? cfg.sectorId
       : (NEW_GAME.startingSectorId || NEW_GAME.startSectorId || 'sector_helios_prime'),
     seed: Number.isSafeInteger(opts.seed) ? opts.seed : null,
     shipDefId: typeof cfg.shipId === 'string' ? cfg.shipId : null,
+    ...(arena ? { arenaId: arena.id } : {}),
     ...(cfg.survivalRuleset === SWARM_RULESET ? { swarmArenaOnly: true } : {}),
   });
 }
