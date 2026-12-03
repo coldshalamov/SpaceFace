@@ -247,9 +247,9 @@ test('the ordered authored pool policy counts exact submitted instances in one s
   assert.equal(result.fallback.stats.frameBounded, false);
 });
 
-test('retained authored proxy paths preserve exact instances and refresh shared native ancestors once', () => {
+test('ordinary authored proxy paths preserve exact instances and refresh shared native ancestors once', () => {
   const baseline = partsLibrary.runAuthoredInstanceProxyPathContractProbe(false);
-  const candidate = partsLibrary.runAuthoredInstanceProxyPathContractProbe(true);
+  const candidate = partsLibrary.runAuthoredInstanceProxyPathContractProbe();
   for (const step of Object.keys(baseline)) {
     const { branchUpdates: baselineUpdates, ...baselinePicture } = baseline[step];
     const { branchUpdates: candidateUpdates, ...candidatePicture } = candidate[step];

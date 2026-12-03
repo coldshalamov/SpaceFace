@@ -18472,7 +18472,7 @@ function syncSceneStateFromFrame(state, context, stats) {
   affectedChunks.clear();
   const nextOwners = state.nextFrameOwners;
   nextOwners.clear();
-  const refreshedProxyAncestors = globalThis.__sfRfx?.retainedAuthoredProxyPaths === true ? new Set() : null;
+  const shareProxyAncestors = globalThis.__sfRfx?.retainedAuthoredProxyPaths !== false;
 
   for (const record of context.authoredRecords) {
     const owner = record && record.mesh;
@@ -18494,9 +18494,13 @@ function syncSceneStateFromFrame(state, context, stats) {
       stats.matrixReuses += ownerState.submittedCount;
       continue;
     }
-    const sharedAncestors = refreshedProxyAncestors && ownerState.slots.size > 1 ? refreshedProxyAncestors : null;
-    sharedAncestors?.clear();
-    syncOwnerSlots(ownerState, context, stats, affectedChunks, false, sharedAncestors);
+    const sharedAncestors = shareProxyAncestors && ownerState.slots.size > 1
+      ? (state.refreshedProxyAncestors ||= new Set()) : null;
+    try {
+      syncOwnerSlots(ownerState, context, stats, affectedChunks, false, sharedAncestors);
+    } finally {
+      sharedAncestors?.clear();
+    }
   }
 
   // Owners omitted from this frame were hidden, culled, destroyed, or replaced. Clear only those
