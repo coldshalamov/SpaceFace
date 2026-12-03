@@ -13,6 +13,7 @@ import { bakeFoundryLight } from '../src/render/arenaSets/foundryLightBake.js';
 import { FOUNDRY_LIGHT_RAMP, makeFoundryBodyLightMaterial } from '../src/render/arenaSets/foundryStoredLightMaterial.js';
 import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
 import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
+import { updatePresentedSceneMatrices } from '../src/render/presentedSceneMatrices.js';
 
 test('Foundry body tint keeps its per-object Plow rim on the direct draw', t => {
   const source = new THREE.MeshStandardMaterial();
@@ -421,6 +422,42 @@ test('the level anchors the set at its centre; round plates stand on foundations
   assert.deepEqual([set.root.position.x, set.root.position.z], [authoritativeCenter.x, authoritativeCenter.z]);
   set.dispose();
   assert.equal(scene.children.length, 0);
+});
+
+test('steady Foundry frames keep settled world matrices and refresh each one after a rebase', t => {
+  const scene = new THREE.Scene();
+  scene.matrixAutoUpdate = scene.matrixWorldAutoUpdate = false;
+  const set = createFoundrySet(scene);
+  t.after(() => set.dispose());
+  const origin = { x: 0, z: 0 };
+  const membrane = { toLocal: (position, out) => {
+    out.x = position.x - origin.x;
+    out.z = position.z - origin.z;
+  } };
+  set.anchorHall({ x: 800, z: -1200 });
+  set.frame(1 / 60, membrane);
+  updatePresentedSceneMatrices(scene);
+
+  const frozen = set.root.children.filter(child => !child.matrixAutoUpdate && child.matrixWorldAutoUpdate);
+  assert.ok(frozen.length > 1, 'the deck contains multiple settled draw owners');
+  const oldPositions = frozen.map(child => new THREE.Vector3().setFromMatrixPosition(child.matrixWorld));
+  const writes = frozen.map(child => t.mock.method(child.matrixWorld, 'multiplyMatrices'));
+  const rootCompose = t.mock.method(set.root, 'updateMatrix');
+  set.frame(1 / 60, membrane);
+  updatePresentedSceneMatrices(scene);
+  assert.equal(rootCompose.mock.callCount(), 0);
+  assert.ok(writes.every(write => write.mock.callCount() === 0));
+
+  origin.x = 300;
+  origin.z = -400;
+  set.frame(1 / 60, membrane);
+  updatePresentedSceneMatrices(scene);
+  assert.equal(rootCompose.mock.callCount(), 1);
+  assert.ok(writes.every(write => write.mock.callCount() === 1));
+  for (let i = 0; i < frozen.length; i++) {
+    const rebased = new THREE.Vector3().setFromMatrixPosition(frozen[i].matrixWorld);
+    assert.deepEqual(rebased, oldPositions[i].sub(new THREE.Vector3(origin.x, 0, origin.z)));
+  }
 });
 
 test('Foundry set pieces mount their authored LOD1 body, once per source record', async () => {

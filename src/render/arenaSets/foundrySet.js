@@ -694,7 +694,9 @@ function* createFoundrySetSteps(scene, {
   requireAuthoredProps = false, signal,
 } = {}) {
   if (requireAuthoredProps && !renderer) throw new Error('Foundry authored props require a renderer');
-  const root = new THREE.Group();
+  // The hall is anchored. Only a changed hall anchor or floating origin needs to force
+  // descendant world matrices to follow the root.
+  const root = freezeStaticMatrix(new THREE.Group());
   root.name = 'Foundry industrial deck';
   const integratedTier = gpu?.tier === 'integrated' || gpu?.tier === 'software';
   const cheapMat = integratedTier;
@@ -1236,7 +1238,10 @@ function* createFoundrySetSteps(scene, {
       elapsed += dt;
       if (membrane) membrane.toLocal(center, local);
       else { local.x = center.x; local.z = center.z; }
-      root.position.set(local.x, 0, local.z);
+      if (root.position.x !== local.x || root.position.y !== 0 || root.position.z !== local.z) {
+        root.position.set(local.x, 0, local.z);
+        root.updateMatrix();
+      }
       const pressElapsed = simTime - pressInstalledAtSim;
       const machineElapsed = machineStartedAt == null ? -1 : simTime - machineStartedAt;
       for (const press of livePresses) {
