@@ -375,6 +375,8 @@ function runThousandFrameScenario({ withImpacts }) {
   let maxKickMag = 0;
   let minZoomSeen = Infinity;
   let maxZoomSeen = 0;
+  let minFightZoomSeen = Infinity;
+  let maxFightZoomSeen = 0;
   const poseSamples = [];
 
   for (let frame = 0; frame < 1000; frame++) {
@@ -594,6 +596,14 @@ function runThousandFrameScenario({ withImpacts }) {
     maxKickMag = Math.max(maxKickMag, state.camera.kickOffset.length());
     minZoomSeen = Math.min(minZoomSeen, state.camera.displayedZoom);
     maxZoomSeen = Math.max(maxZoomSeen, state.camera.displayedZoom);
+    // Fight-extent zoom is the ±15% band. Speed and boost are a separate owner-approved opening
+    // (1.4x at 2x cruise, 1.8x at 3x; cap 2.5), so normalize them out before measuring the band.
+    const diag = typeof cam.zoomDiagnostics === 'function' ? cam.zoomDiagnostics() : null;
+    const speedZoom = diag && Number.isFinite(diag.speedZoomDisplayed) ? diag.speedZoomDisplayed : 1;
+    const boostZoom = diag && Number.isFinite(diag.boostZoomFactor) ? diag.boostZoomFactor : 1;
+    const fightZoom = state.camera.displayedZoom / Math.max(1e-6, speedZoom * boostZoom);
+    minFightZoomSeen = Math.min(minFightZoomSeen, fightZoom);
+    maxFightZoomSeen = Math.max(maxFightZoomSeen, fightZoom);
 
     poseSamples.push({
       px: cam.obj.position.x,
@@ -620,6 +630,8 @@ function runThousandFrameScenario({ withImpacts }) {
     maxKickMag,
     minZoomSeen,
     maxZoomSeen,
+    minFightZoomSeen,
+    maxFightZoomSeen,
     poseSamples,
   };
 }
@@ -659,10 +671,11 @@ test('CX-019 1,000-frame bot/combat harness: central 70% player (100%), >=90% im
     assert.equal(zoomDiff, 0, `frame ${i}: impact caused zoom punch ${zoomDiff}`);
   }
 
-  // Zoom band respected (±15% around base 175 WU).
+  // Fight-extent zoom respected (±15% around base 175 WU). Speed/boost openings are normalized
+  // out above; they are a separate owner-approved envelope and must not be flattened here.
   assert.ok(
-    underFire.minZoomSeen >= 175 * 0.85 - 1e-3 && underFire.maxZoomSeen <= 175 * 1.15 + 1e-3,
-    `zoom must stay within ±15% band [${(175 * 0.85).toFixed(1)}, ${(175 * 1.15).toFixed(1)}], saw [${underFire.minZoomSeen.toFixed(1)}, ${underFire.maxZoomSeen.toFixed(1)}]`,
+    underFire.minFightZoomSeen >= 175 * 0.85 - 1e-3 && underFire.maxFightZoomSeen <= 175 * 1.15 + 1e-3,
+    `fight zoom must stay within ±15% band [${(175 * 0.85).toFixed(1)}, ${(175 * 1.15).toFixed(1)}], saw [${underFire.minFightZoomSeen.toFixed(1)}, ${underFire.maxFightZoomSeen.toFixed(1)}]`,
   );
 
   // Verify analytic projection helper matches Three.js projection closely.
