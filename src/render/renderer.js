@@ -284,6 +284,7 @@ import {
   rosterPoolWitnessFilePalettes,
   swarmRosterShipExemplarSpecs,
   createFoundryFlightPreparationEntity,
+  describeFoundryFlightStock,
   reconcileFoundryFlightBoundaries,
   stageFoundryFlightBoundary,
   takeFoundryFlightBoundary,
@@ -25186,6 +25187,12 @@ export const render = {
     const buildYieldStep = typeof options.yieldToMain === 'function'
       ? options.yieldToMain : yieldToBrowser;
     const buildExemplars = async () => {
+      const run = state?.run;
+      const retireToken = run?.retireToken;
+      const admission = state?.render?.admissionRunGeneration;
+      const context = state?.contextRestoreSeq;
+      const canReuseOpeningStock = profile === 'crucible' && swarmScoped && waveBase === 1
+        && state?.mode === 'loading' && run?.arenaId === FOUNDRY_ARENA_ID && run?.telemetry?.circuit == null;
       const buildStartedAt = buildNow();
       let buildSliceAt = buildStartedAt;
       let buildLastDebitAt = buildStartedAt;
@@ -25254,9 +25261,17 @@ export const render = {
             // finds the record's program family already linked. upgradeJobKey keeps each exemplar
             // job distinct from both its siblings and the live entity's later request.
             if (typeof ship.userData?.requestAuthoredUpgrade === 'function') {
+              const enemyId = spec.data?.lootTableId;
+              // An exact reusable stock body has already passed the final attached draw.
+              // Keep this exemplar's fallback and the separate hulk warm.
+              if (canReuseOpeningStock && enemyId != null && !spec.isPlayer && warm.building
+                  && this.state === state && this.renderer === renderer && this.scene === scene
+                  && this._contextLost !== true && state.mode === 'loading' && state.run === run
+                  && run.retireToken === retireToken && state.contextRestoreSeq === context
+                  && state.render?.admissionRunGeneration === admission
+                  && describeFoundryFlightStock(spec, renderer, scene, state).reusable > 0) continue;
               const entry = { id: spec.id, boundary: ship, result: undefined };
               warm.boundaryKicks.push(entry);
-              const enemyId = spec.data && spec.data.lootTableId;
               const kickShip = (attempt) => track(requestAuthoredUpgrade(ship, renderer, scene, {
                 residencyRole: decodeRole,
                 foundryRosterWitness: profile === 'crucible' && spec.data?.swarmCharacter != null,

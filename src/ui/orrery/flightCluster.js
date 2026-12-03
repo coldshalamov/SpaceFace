@@ -66,6 +66,8 @@ export function weightReadoutText(weight, visor = false) {
   return visor ? `Line · ${word}` : word;
 }
 
+const PERK_PULSE_STEPS = `0% { transform: scale(1); box-shadow:0 0 0 0 rgb(223 238 255 / .5); } 40% { transform: scale(1.28); } 100% { transform: scale(1); box-shadow:0 0 0 12px transparent; }`;
+
 const CSS = `
 .orr-cluster { position:relative; width:${W}px; height:${H}px; pointer-events:none; color:var(--dp-ink, #e8e2d4);
   transform-origin:0 100%; transform:scale(var(--orr-cluster-scale, 1)); }
@@ -204,14 +206,16 @@ const CSS = `
   .orr-cluster__legend .orr-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 }
 .orr-cluster__count { position:absolute; left:50%; top:50%; transform:translate(17px, 11px); font-family:var(--dp-face-read, "Instrument Sans", sans-serif); font-variant-numeric:tabular-nums; font-weight:700; font-size: 12px; color:var(--dp-phos, #dfeeff); }
-/* S12 — the two-slot Swarm perk loadout, two lit chips riding the ring's open flank. A trigger
-   pulse replays through the is-pulse class; reduced-motion CSS kills the keyframe, the chip stays. */
+/* S12 — the two-slot Swarm perk loadout. Alternate identical animations to replay a pulse
+   without measuring the HUD or waiting for another frame. */
 .orr-cluster__perks { position:absolute; display:flex; flex-direction:column; gap:8px; pointer-events:none; }
 .orr-cluster__perk { width:26px; height:26px; border-radius:50%; display:grid; place-items:center; color:var(--dp-phos, #dfeeff);
   background:rgb(5 7 10 / .55); border:1px solid rgb(223 238 255 / .22); }
 .orr-cluster__perk .dp-icon { display:block; }
-.orr-cluster__perk.is-pulse { animation: orr-perk-pulse .55s ease-out; }
-@keyframes orr-perk-pulse { 0% { transform: scale(1); box-shadow:0 0 0 0 rgb(223 238 255 / .5); } 40% { transform: scale(1.28); } 100% { transform: scale(1); box-shadow:0 0 0 12px transparent; } }
+.orr-cluster__perk[data-perk-pulse="a"] { animation: orr-perk-pulse-a .55s ease-out; }
+.orr-cluster__perk[data-perk-pulse="b"] { animation: orr-perk-pulse-b .55s ease-out; }
+@keyframes orr-perk-pulse-a { ${PERK_PULSE_STEPS} }
+@keyframes orr-perk-pulse-b { ${PERK_PULSE_STEPS} }
 /* D240: the floating text reads over open field, so a hull parked under the instrument used to take
    a faceful of labels. When the adapter marks the cluster is-ship-under the text ghosts back —
    sockets, rings, dial and the Hand keep full strength, so the rail still reads at a glance. */
@@ -889,7 +893,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
         chip.title = pk.name || pk.id;
         chip.innerHTML = dpIcon(pk.icon || 'spark', 15);
         perksWrap.appendChild(chip);
-        perkChips.set(pk.id, { node: chip, pulse: 0 });
+        perkChips.set(pk.id, { node: chip, pulse: 0, pulseCycle: '' });
       }
       // The caption makes room for the chips; the cluster says so itself (no :has()).
       root.classList.toggle('has-perk', perkChips.size > 0);
@@ -898,9 +902,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     for (const [id, chip] of perkChips) {
       const n = Number(perkPulses[id]) || 0;
       if (n > chip.pulse) {
-        chip.node.classList.remove('is-pulse');
-        void chip.node.offsetWidth;
-        chip.node.classList.add('is-pulse');
+        chip.pulseCycle = chip.pulseCycle === 'a' ? 'b' : 'a';
+        chip.node.dataset.perkPulse = chip.pulseCycle;
       }
       chip.pulse = n;
     }

@@ -236,16 +236,35 @@ test('the run’s two perks mount beside the hull ring and pulse on their trigge
     const chips = findChips();
     assert.equal(chips.length, 2, 'two slots, never a shelf');
     assert.equal(chips[0].title, 'Scavenger');
+    let layoutReads = 0;
+    Object.defineProperty(chips[0], 'offsetWidth', { get() { layoutReads++; return 24; } });
+    const cycleWrites = [];
+    Object.defineProperty(chips[0].dataset, 'perkPulse', {
+      get() { return cycleWrites.at(-1); },
+      set(value) { cycleWrites.push(value); },
+    });
 
-    cluster.update({
+    const pulse = (scavenger) => cluster.update({
       perks: [
         { id: 'scavenger', name: 'Scavenger', icon: 'credits' },
         { id: 'overclock', name: 'Overclock', icon: 'boost' },
       ],
-      perkPulses: { scavenger: 1 },
+      perkPulses: { scavenger },
     });
-    assert.ok(findChips()[0].classList.contains('is-pulse'), 'a trigger lights its chip');
-    assert.ok(!findChips()[1].classList.contains('is-pulse'), 'the idle perk stays quiet');
+    pulse(1);
+    assert.equal(layoutReads, 0, 'replaying a perk pulse never measures the HUD');
+    const firstCycle = chips[0].dataset.perkPulse;
+    assert.equal(firstCycle, 'a', 'a trigger lights its chip');
+    assert.equal(chips[1].dataset.perkPulse, undefined, 'the idle perk stays quiet');
+    pulse(1);
+    assert.equal(chips[0].dataset.perkPulse, firstCycle, 'unchanged counters do not replay');
+    pulse(3);
+    assert.equal(chips[0].dataset.perkPulse, 'b', 'coalesced triggers still choose a fresh animation');
+    pulse(4);
+    assert.equal(chips[0].dataset.perkPulse, firstCycle, 'the next trigger can choose the original animation again');
+    assert.deepEqual(cycleWrites, ['a', 'b', 'a']);
+    assert.equal(layoutReads, 0);
+    assert.equal(findChips()[0], chips[0], 'pulses preserve the mounted slot');
     cluster.dispose();
   } finally {
     globalThis.document = prevDoc;
