@@ -14009,9 +14009,10 @@ export const vfx = {
       exemplarMesh.visible = false;
       if (exemplarMesh.parent) exemplarMesh.parent.remove(exemplarMesh);
     }
-    // Same for the beacon lamp hold bead: detach, and park its compiled material on the
-    // layer's free list for the first live bead.
-    if (this._beaconLampLife) this._beaconLampLife.releaseProgramHold();
+    // The beacon lamp hold bead stays mounted (hidden, never drawn) through the veil, so the veil's
+    // scene drain first-uses its program behind the shell; the layer hands its material to the first
+    // live bead (BeaconLampLayer.update). 6da7: detached here, the program's link-status query
+    // waited for the first live bead after the lift (0.9-2.8 s).
     // Machine hold: detach only. Never dispose — that would release the programs just linked.
     if (this._machineProgramHold && this._machineProgramHold.parent) {
       this._machineProgramHold.parent.remove(this._machineProgramHold);

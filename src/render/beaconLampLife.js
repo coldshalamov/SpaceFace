@@ -265,6 +265,8 @@ export class BeaconLampLayer {
       const root = entity.view && entity.view.root;
       if (!root || typeof root.add !== 'function') continue;
       if (!slot) {
+        // First live bead: the hold bead (still mounted behind the veil) gives up its material.
+        if (this._holdBead) this.releaseProgramHold();
         const material = this._freeMaterials.length > 0
           ? this._freeMaterials.pop()
           : createBeaconLampMaterial();
