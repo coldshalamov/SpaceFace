@@ -2980,8 +2980,7 @@ function settleRebuildBridges(owner, frameDt) {
         // the bridge covers. An empty slot after a failed build keeps drawing
         // until some mount becomes drawable; a vanished replacement releases.
         const current = owner._meshes.get(id);
-        release = !entity || entity.alive === false
-          || (slot.packetCargo && slot.mesh.userData.presentationOccupantGeneration !== entity.occupantGeneration)
+        release = !entity || entity.alive === false || slot.generation !== entity.occupantGeneration
           || (current ? rebuildBridgeDrawable(current) : slot.replacement != null);
         if (!release && slot.packetCargo && owner._frameMembrane?.origin) {
           applyRepresentativeActorPose(slot.mesh, entity, owner._frameMembrane.origin);
@@ -32189,26 +32188,39 @@ export const render = {
 
   _retireAppearanceMesh(entity, previous, next, packetCargo = false) {
     const id = entity.id;
+    const generation = entity.occupantGeneration;
+    const epoch = this.state.world?.enterSerial;
     this._unbindPresentationMesh(id, previous);
     this._meshes.delete(id);
     this._meshesVersion += 1;
+    const previousVisible = previous.visible && previous.parent === this.scene;
+    const predecessor = this._rebuildBridges?.get(id);
+    const predecessorVisible = predecessor && predecessor.epoch === epoch && predecessor.generation === generation
+      && predecessor.mesh.visible && predecessor.mesh.parent === this.scene;
     // Carry the outgoing picture through the existing geometry/admission latch.
     // A cargo fallback that already draws can take over immediately.
-    const preserve = previous.visible && previous.parent === this.scene && !isFirstFlightProtectedEntity(entity)
+    const waiting = (previousVisible || predecessorVisible) && !isFirstFlightProtectedEntity(entity)
       && (!packetCargo || !next?.userData?.authoredPendingFallbackDrawn)
       && (!next || hasUnresidentGeometry(next)
         || canRequestAuthoredUpgrade(entity, this.state, this._authoredSectorPrewarmPendingId));
-    const predecessor = this._rebuildBridges?.get(id);
-    if (predecessor) {
+    const keepPredecessor = waiting && predecessorVisible
+      && (!previousVisible || !rebuildBridgeDrawable(previous));
+    if (keepPredecessor) {
+      // Another revision arrived before the intermediate root could draw. Keep
+      // the last picture and its existing frame limit; retarget its replacement.
+      predecessor.replacement = next || null;
+      predecessor.packetCargo ||= packetCargo;
+    } else if (predecessor) {
       releaseRebuildBridge(this, id, predecessor);
       this._rebuildBridges.delete(id);
     }
-    if (preserve) {
+    if (waiting && previousVisible && !keepPredecessor) {
       (this._rebuildBridges || (this._rebuildBridges = new Map())).set(id, {
         mesh: previous,
         replacement: next || null,
         frames: 0,
-        epoch: this.state.world?.enterSerial,
+        epoch,
+        generation,
         packetCargo,
       });
     } else {

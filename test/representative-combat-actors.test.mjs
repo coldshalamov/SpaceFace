@@ -224,7 +224,7 @@ test('retained packet rows skip the second identical world refresh on matched mo
       _presentationQueries: createPresentationQueries(world), _presentationQueryOptions: {},
       _entityFrame: createRenderEntityFrame(), _entityViewDiagnostics: {}, _hlodDiagnostics: {},
       _persistentSubmitLanes: createPersistentSubmitLanes(), _creditChipSubmittable: [],
-      _snapshotFence: { presentedSampleToken(_slot, id) {
+      _snapshotFence: { latestSnapshot: () => null, presentedSampleToken(_slot, id) {
         if (meshes.get(id).userData.pipelinesPending) pendingTokenReads++;
         return state.tick;
       } },
