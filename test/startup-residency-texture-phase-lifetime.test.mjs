@@ -7,6 +7,7 @@ import {
   detachPackageTexture,
   isPackageTextureDetached,
   measureLivePackageCpuPayloads,
+  rehydrateDetachedTextures,
   resetPackageDetachManifestsForTests,
   retainPresentedTextureLeases,
 } from '../src/render/packageCpuDetach.js';
@@ -38,6 +39,95 @@ function fixture(count = 1) {
   const options = { yieldToMain: async () => {}, paceQueue: async () => {} };
   return { textures, root, renderer, options };
 }
+
+function dormantFlipbook() {
+  resetPackageDetachManifestsForTests();
+  const url = 'https://game.invalid/assets/fx/sprites/shock_ring_sheet.png';
+  const image = { [Symbol.toStringTag]: 'HTMLImageElement', src: url, width: 4, height: 4 };
+  const texture = new THREE.Texture(image);
+  texture.name = 'sf-flipbook:ring';
+  texture.userData.spacefaceFlipbook = true;
+  texture.needsUpdate = true;
+  const geometry = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry());
+  geometry.instanceCount = 0;
+  const root = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms: { uSheet: { value: texture } } }));
+  root.visible = false;
+  const renderer = {
+    properties: new WeakMap(),
+    initTexture(value) {
+      assert.ok(value.source.data, 'startup and restoration submit a valid decoded image');
+      this.properties.set(value, { __webglTexture: {}, __version: value.version });
+    },
+  };
+  const options = { includeGeometry: false, yieldToMain: async () => {}, paceQueue: async () => {} };
+  return { url, image, texture, root, renderer, options };
+}
+
+test('startup releases the uploaded dormant flipbook and context recovery reloads it by URL', async (t) => {
+  const { url, image, texture, root, renderer, options } = dormantFlipbook();
+  const loads = [];
+  const beforeImage = Object.getOwnPropertyDescriptor(globalThis, 'Image');
+  class FakeImage {
+    get [Symbol.toStringTag]() { return 'HTMLImageElement'; }
+    set src(value) {
+      this.url = value;
+      this.width = this.height = 4;
+      loads.push(value);
+      this.onload();
+    }
+    get src() { return this.url; }
+  }
+  Object.defineProperty(globalThis, 'Image', { value: FakeImage, configurable: true });
+  t.after(() => {
+    if (beforeImage) Object.defineProperty(globalThis, 'Image', beforeImage);
+    else delete globalThis.Image;
+  });
+
+  const releaseExternal = retainPresentedTextureLeases([texture]);
+  let first;
+  try {
+    first = await prepareStartupGpuResidency(renderer, root, options);
+    assert.equal(texture.source.data, image, 'another upload owner can still read the image');
+  } finally { releaseExternal(); }
+  assert.equal(first.textures, 1);
+  const current = await prepareStartupGpuResidency(renderer, root, options);
+  assert.equal(current.uploads.length, 0, 'releasing the decoded image requires no second upload');
+  assert.equal(root.visible, false);
+  assert.equal(root.geometry.instanceCount, 0);
+  assert.equal(texture.source.data, null);
+  assert.equal(isPackageTextureDetached(texture), true);
+  assert.deepEqual(loads, []);
+
+  renderer.properties = new WeakMap();
+  const restored = await rehydrateDetachedTextures([texture]);
+  assert.equal(restored.textures, 1);
+  assert.deepEqual(loads, [url]);
+  assert.equal(texture.source.data.src, url);
+  const reupload = await prepareStartupGpuResidency(renderer, root, { ...options, ignoreResidentStamps: true });
+  assert.equal(reupload.textures, 1);
+  assert.equal(texture.source.data, null);
+});
+
+test('startup keeps a dormant sheet when only another renderer or an old or failed upload can vouch for it', async () => {
+  for (const defect of ['different renderer', 'stale version', 'missing handle', 'failed upload']) {
+    const { image, texture, root, renderer, options } = dormantFlipbook();
+    const otherRenderer = { properties: new WeakMap() };
+    const uploadError = new Error('failed flipbook upload');
+    renderer.initTexture = value => {
+      const target = defect === 'different renderer' ? otherRenderer : renderer;
+      target.properties.set(value, {
+        __webglTexture: defect === 'missing handle' ? null : {},
+        __version: value.version - (defect === 'stale version' ? 1 : 0),
+      });
+      if (defect === 'failed upload') throw uploadError;
+    };
+    const completion = prepareStartupGpuResidency(renderer, root, options);
+    if (defect === 'failed upload') await assert.rejects(completion, error => error === uploadError);
+    else await completion;
+    assert.equal(texture.source.data, image, defect);
+    assert.equal(isPackageTextureDetached(texture), false, defect);
+  }
+});
 
 test('completed texture payloads release before the texture-free geometry proxy', async () => {
   const { textures, root, renderer, options } = fixture();

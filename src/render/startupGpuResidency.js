@@ -6,6 +6,7 @@ import { postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
 import {
   detachPackageGeometry,
   detachPackageTexture,
+  detachStaticImageTextureIfResident,
   detachedGeometryUploadPending,
   rehydrateDetachedGeometries,
   rehydrateDetachedTextures,
@@ -1199,7 +1200,13 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
     // Other upload owners retain their own leases and the existing shared-source guards.
     for (const texture of textures) {
       if (!textureGpuResident(texture, renderer)) continue;
-      detachPackageTexture(texture);
+      const flipbook = texture.userData?.spacefaceFlipbook === true;
+      if (flipbook) {
+        // Dormant sheets can finish startup without a draw to register their static reload owner.
+        const upload = contextProperties?.get?.(texture);
+        if (!upload?.__webglTexture || upload.__version !== texture.version) continue;
+      }
+      if (!detachPackageTexture(texture) && flipbook) detachStaticImageTextureIfResident(renderer, texture);
       releaseSharedImageSource(texture, (user) => textureGpuResident(user, renderer), packageTextureDetachCovers);
     }
   };
