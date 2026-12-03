@@ -155,7 +155,7 @@ Target length: 70-90 s.
   the start along paths that pass within 120 WU of the start press, one on each side of it.
 - Teaching card, once, when four or more enemies are within 220 WU of the player and no power has been cast this
   run: Shove's card (COPY.md, CX-057) with its key.
-- A Shove from between the press and the pack sends them through the throat. With the stamp every 1.9 s and 0.32 s
+- Put the pack between the pilot and the press so Shove pushes them through the throat. With the stamp every 1.9 s and 0.32 s
   lethal, two or three die under it and the rest tumble into the far ingots. Each credited press kill pays 2.5×.
 - Pull at the throat and Pin under the ram both work. Do not hint them. Let them be found.
 

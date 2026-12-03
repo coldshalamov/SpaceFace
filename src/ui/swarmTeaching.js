@@ -423,7 +423,8 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       if (!p || typeof p !== 'object') return;
       if (p.power === 'shove') {
         const copy = FLIGHT_POWER_COPY[POWER_SLOT.shove];
-        offer({ ...p, kicker: verbChip(state, 'shove', copy.name), line: copy.caption });
+        offer({ ...p, kicker: verbChip(state, 'shove', copy.name),
+          line: 'Shove the pack into the press', detail: 'Put the Wasps between you and the press.' });
       } else offer(p);
     }));
     // The Line is the mechanic the round brief and the first-sighting cards both teach — but only

@@ -251,7 +251,8 @@ test('Foundry Round 4 teaches the rebound Shove once when four hostiles close an
       const card = lane.laneEl().children[0];
       assert.equal(card.getAttribute('role'), 'status');
       assert.equal(card.children[0].textContent, 'J · Shove');
-      assert.equal(card.children[1].textContent, 'Blasts everything ahead of you away');
+      assert.equal(card.children[1].textContent, 'Shove the pack into the press');
+      assert.equal(card.children[2].textContent, 'Put the Wasps between you and the press.');
       assert.equal(lane.used(SWARM_TEACH_MECHANIC.power('shove')), true, 'using Shove dismisses the hint');
       tick();
       assert.equal(lane.visibleId(), null, 'the same run never repeats the authored hint');
