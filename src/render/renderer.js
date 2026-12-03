@@ -19740,76 +19740,9 @@ export const render = {
           this._rosterPrewarmRoots.push(crucibleWarmRoot);
         }
       }
-      // The reveal cohorts used to pay an atomic subtree walk per root at mint
-      // AND at restore (fused in the finally). Drive the Steps twin per root
-      // with the buffers lane's yield between subjects — per-256-node yields
-      // inside cover the fat ones — with the sync twin as rescue on a throwing
-      // drive. Restores pace through the same shape. null = cook superseded.
-      const driveRevealCohort = async (roots) => {
-        const minted = [];
-        for (const root of roots) {
-          let entry = null;
-          if (typeof revealSubjectForCompileSteps === 'function') {
-            const mint = revealSubjectForCompileSteps(root);
-            for (;;) {
-              let mintStep;
-              try {
-                mintStep = mint.next();
-              } catch (err) {
-                closeCookStepsIter(mint);
-                noteLaneFault(typeof state !== 'undefined' ? state : this?.state, 'cookRevealMint');
-                laneWarn(typeof state !== 'undefined' ? state : this?.state, 'cookRevealMint', '[render] paced cook reveal mint failed; running the sync twin', err);
-                entry = {
-                  restore: runCookSyncTwin('cook reveal mint',
-                    () => revealSubjectForCompile(root), () => {}),
-                  restoreSteps: null,
-                };
-                break;
-              }
-              if (mintStep.done) { entry = mintStep.value; break; }
-              if (cookStale()) {
-                try { mint.throw(new Error('cook-superseded')); } catch (_) { /* prefix restored */ }
-                for (const prior of minted) {
-                  try { if (prior && prior.restore) prior.restore(); } catch (_) { /* best-effort */ }
-                }
-                return null;
-              }
-              await yieldBuffers();
-            }
-          } else {
-            entry = { restore: revealSubjectForCompile(root), restoreSteps: null };
-          }
-          minted.push(entry);
-          await yieldBuffers();
-        }
-        return minted;
-      };
-      const driveRestoreCohort = async (minted) => {
-        for (const entry of minted || []) {
-          if (!entry) continue;
-          if (entry.restoreSteps) {
-            try {
-              for (;;) {
-                const step = entry.restoreSteps.next();
-                if (step.done) break;
-                await yieldBuffers();
-              }
-            } catch (err) {
-              closeCookStepsIter(entry.restoreSteps);
-              noteLaneFault(typeof state !== 'undefined' ? state : this?.state, 'cookRevealRestore');
-              laneWarn(typeof state !== 'undefined' ? state : this?.state, 'cookRevealRestore', '[render] paced cook reveal restore failed; running the sync twin', err);
-              runCookSyncTwin('cook reveal restore', () => entry.restore(), undefined);
-            }
-          } else {
-            runCookSyncTwin('cook reveal restore', () => entry.restore(), undefined);
-          }
-          await yieldBuffers();
-        }
-      };
-      const restoreFirstFlight = !bufferFirstFlightFx
-        ? []
-        : await driveRevealCohort(firstFlightRoots);
-      if (restoreFirstFlight === null) return cookSuperseded;
+      // Buffer residency discovers hidden and dormant layers and submits their exact buffers via
+      // scratch proxies. Live visibility and draw counts belong to the color and shadow routes.
+      const buffersAreCurrent = () => !cookStale();
       const buffersStarted = cookNow();
       const bufferYieldStart = { ...bufferYieldStats };
       const bufferSliceStart = typeof yieldBuffers.yields === 'number' ? yieldBuffers.yields : 0;
@@ -19823,26 +19756,20 @@ export const render = {
         if (cookOverBudget()) {
           buffers = { skipped: true, reason: 'loading-budget' };
         } else {
-          buffers = options.skipBuffers === true
-            ? await prepareStartupGpuResidency(renderer, firstFlightBufferRoots, {
+          buffers = await prepareStartupGpuResidency(renderer,
+            options.skipBuffers === true ? firstFlightBufferRoots : scene, {
               geometryBatchDrawables: bufferPolicy.geometryBatchDrawables,
               ...bufferPolicy.textureBatch,
               includeGeometry: true,
               includeEmpty: true,
-              yieldToMain: yieldBuffers,
-              cookTiming: bufferTiming,
-            })
-            : await prepareStartupGpuResidency(renderer, scene, {
-              geometryBatchDrawables: bufferPolicy.geometryBatchDrawables,
-              ...bufferPolicy.textureBatch,
-              includeGeometry: true,
-              includeEmpty: true,
+              isActive: buffersAreCurrent,
               yieldToMain: yieldBuffers,
               cookTiming: bufferTiming,
             });
         }
-      } finally {
-        await driveRestoreCohort(restoreFirstFlight);
+      } catch (error) {
+        if (cookStale()) return cookSuperseded;
+        throw error;
       }
       if (cookStale()) return cookSuperseded;
       recordOpeningCookStep(state.render, 'cook.buffers', buffersStarted,
@@ -19860,9 +19787,7 @@ export const render = {
       const layerYieldStart = { ...bufferYieldStats };
       const layerSliceStart = typeof yieldBuffers.yields === 'number' ? yieldBuffers.yields : 0;
       const layerTiming = { submissions: 0, submissionMs: 0, syncMs: 0 };
-      // Count-0 / drawRange-0 effect drawables (plumes, RCS, plasma strips, retro,
-      // ribbon trails) are skipped unless revealed. 1x1 every first-flight layer.
-      // InstancedMesh-only left a +6 geo stall that first-drew in bloom (164 ms).
+      // Include count-0 and drawRange-0 effect layers, including non-instanced ribbons and sprites.
       const vfxRoots = typeof state.render.collectVfxGpuResidencyRoots === 'function'
         ? state.render.collectVfxGpuResidencyRoots() || []
         : [];
@@ -19898,17 +19823,17 @@ export const render = {
         }
       }
       if (layerRoots.length > 0 && !cookOverBudget()) {
-        const restoreLayers = await driveRevealCohort(layerRoots);
-        if (restoreLayers === null) return cookSuperseded;
         try {
           await prepareStartupGpuResidency(renderer, layerRoots, {
             includeGeometry: true,
             includeEmpty: true,
+            isActive: buffersAreCurrent,
             yieldToMain: yieldBuffers,
             cookTiming: layerTiming,
           });
-        } finally {
-          await driveRestoreCohort(restoreLayers);
+        } catch (error) {
+          if (cookStale()) return cookSuperseded;
+          throw error;
         }
       }
       if (cookStale()) return cookSuperseded;

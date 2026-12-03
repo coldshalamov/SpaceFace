@@ -733,6 +733,29 @@ function createResidencyProxy(source, material, geometry = source.geometry) {
   return { proxy, cleanup, uploadable: !proxy.isInstancedMesh || proxy.count > 0 };
 }
 
+function renderResidencyBuffers(renderer, scene, camera, geometries) {
+  const restoredRanges = [];
+  try {
+    for (const geometry of geometries) {
+      const range = geometry.drawRange;
+      if (!geometry.index || !range) continue;
+      const count = Math.min(range.start + range.count, geometry.index.count) - Math.max(range.start, 0);
+      if (Number.isFinite(count) && count >= 0) continue;
+      // Three uploads attributes while projecting the proxy, but it binds the index after its
+      // draw-range check. A zero-element span still binds the exact index without drawing more.
+      restoredRanges.push({ range, start: range.start, count: range.count });
+      range.start = 0;
+      range.count = 0;
+    }
+    renderer.render(scene, camera);
+  } finally {
+    for (const { range, start, count } of restoredRanges) {
+      range.start = start;
+      range.count = count;
+    }
+  }
+}
+
 function rendererMemoryGeometries(renderer) {
   const value = renderer && renderer.info && renderer.info.memory
     && renderer.info.memory.geometries;
@@ -821,13 +844,21 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
   const collectYield = typeof options.yieldToMain === 'function'
     ? options.yieldToMain
     : yieldToBrowser;
+  const assertActive = () => {
+    if (options.isActive?.() === false) throw new Error('Residency program admission was superseded');
+  };
+  const yieldWhileActive = async () => {
+    await collectYield();
+    assertActive();
+  };
+  assertActive();
   let drawables;
   if (typeof collectStartupGeometryDrawablesSteps === 'function') {
     const collectIt = collectStartupGeometryDrawablesSteps(subjects, options);
     for (;;) {
       const collectStep = collectIt.next();
       if (collectStep.done) { drawables = collectStep.value; break; }
-      await collectYield();
+      await yieldWhileActive();
     }
   } else {
     drawables = collectStartupGeometryDrawables(subjects, options);
@@ -836,7 +867,7 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
   // cohort no longer pays the whole drawable scan inside one task, while the
   // unconditional yield keeps a small cohort's collect->mint fuse broken the
   // way the boundary always did.
-  await collectYield();
+  await yieldWhileActive();
   let work, uniqueGeometries;
   if (typeof createGeometryWorkItemsSteps === 'function') {
     const workIt = createGeometryWorkItemsSteps(drawables, options);
@@ -846,7 +877,7 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
         ({ work, uniqueGeometries } = workStep.value);
         break;
       }
-      await collectYield();
+      await yieldWhileActive();
     }
   } else {
     ({ work, uniqueGeometries } = createGeometryWorkItems(drawables, options));
@@ -872,9 +903,7 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
     };
   }
 
-  const yieldToMain = typeof options.yieldToMain === 'function'
-    ? options.yieldToMain
-    : yieldToBrowser;
+  const yieldToMain = yieldWhileActive;
   const onBlockingSlice = typeof options.onBlockingSlice === 'function'
     ? options.onBlockingSlice
     : null;
@@ -943,9 +972,7 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
             const { compilePipelinesContextSafe } = compiler;
             const compile = () => {
               if (typeof options.beforeSubmit === 'function') options.beforeSubmit();
-              if (typeof options.isActive === 'function' && !options.isActive()) {
-                throw new Error('Residency program admission was superseded');
-              }
+              assertActive();
               const compileState = captureRendererState(renderer);
               try {
                 applyResidencyRendererState(renderer, target);
@@ -984,9 +1011,7 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
           }
           const upload = () => {
             if (typeof options.beforeSubmit === 'function') options.beforeSubmit();
-            if (typeof options.isActive === 'function' && !options.isActive()) {
-              throw new Error('Residency program admission was superseded');
-            }
+            assertActive();
             const state = captureRendererState(renderer);
             const started = now();
             let success = false;
@@ -1004,7 +1029,8 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
               if (typeof renderer.invalidateGeometryUpload === 'function') {
                 for (const geometry of batchGeometries) renderer.invalidateGeometryUpload(geometry);
               }
-              renderer.render(scene, camera);
+              renderResidencyBuffers(renderer, scene, camera, batchGeometries);
+              assertActive();
               success = true;
               uploadSucceeded = true;
             } finally {
@@ -1125,7 +1151,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
     renderer.getContext?.() === gl && renderer.properties === contextProperties
     && (adoptCurrent ? gl?.isContextLost?.() === false : gl?.isContextLost?.() !== true)
   );
-  const current = () => !adoptCurrent || (contextCurrent() && options.isActive?.() !== false);
+  const current = () => options.isActive?.() !== false && (!adoptCurrent || contextCurrent());
   const assertCurrent = () => {
     if (!current()) {
       const phase = options.ignoreResidentStamps === true ? 'restore' : 'opening';
@@ -1155,6 +1181,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
       const collectStep = collectIt.next();
       if (collectStep.done) { textures = collectStep.value; break; }
       await yieldToMain();
+      assertCurrent();
     }
   } else {
     textures = collectStartupTextures(subjects);

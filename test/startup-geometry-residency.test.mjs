@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
+import * as VendorThree from '../vendor/three.module.js';
 
 import {
   captureOpeningAdmissionIdentity,
@@ -397,6 +398,101 @@ test('zero-capacity instanced geometry is not falsely sealed as uploaded', async
   assert.notEqual(geometry.userData.spacefaceGpuResident, true);
 });
 
+test('scratch residency uploads exact hidden indices and instance buffers without a live reveal', async () => {
+  const uploads = new Map();
+  const canvas = { width: 8, height: 8, style: {}, addEventListener() {}, removeEventListener() {}, setAttribute() {} };
+  const constants = new Map();
+  const context = new Proxy({
+    canvas, drawingBufferWidth: 8, drawingBufferHeight: 8,
+    getContextAttributes: () => ({ alpha: true, depth: true }),
+    getExtension: () => null,
+    getParameter(value) {
+      if (value === context.VERSION) return 'WebGL 2.0 stub';
+      return value === context.ALIASED_LINE_WIDTH_RANGE ? [1, 1] : 16;
+    },
+    getShaderPrecisionFormat: () => ({ precision: 23, rangeMin: 127, rangeMax: 127 }),
+    getProgramParameter(_program, value) {
+      return value === context.ACTIVE_UNIFORMS || value === context.ACTIVE_ATTRIBUTES ? 0 : true;
+    },
+    getProgramInfoLog: () => '', getShaderInfoLog: () => '', getShaderParameter: () => true,
+    isContextLost: () => false,
+    bufferData(target, data) { uploads.set(data, target); },
+  }, {
+    get(target, key) {
+      if (key in target) return target[key];
+      if (/^[A-Z0-9_]+$/.test(key)) {
+        if (!constants.has(key)) constants.set(key, 0x1000 + constants.size);
+        return constants.get(key);
+      }
+      return key.startsWith('create') ? () => ({}) : () => {};
+    },
+  });
+  const renderer = new VendorThree.WebGLRenderer({ canvas, context });
+  renderer.compileAsync = undefined;
+  const root = new VendorThree.Group();
+  root.visible = false;
+  const material = new VendorThree.MeshBasicMaterial();
+  const dormant = new VendorThree.Mesh(new VendorThree.BoxGeometry(), material);
+  const range = dormant.geometry.drawRange;
+  dormant.geometry.setDrawRange(dormant.geometry.index.count + 1, 0);
+  const untouchedRange = { ...range };
+  const pool = new VendorThree.InstancedMesh(new VendorThree.PlaneGeometry(), material, 4);
+  pool.count = 0;
+  pool.setColorAt(0, new VendorThree.Color(1, 1, 1));
+  const batchGeometry = new VendorThree.InstancedBufferGeometry().copy(new VendorThree.PlaneGeometry());
+  const offsets = new VendorThree.InstancedBufferAttribute(new Float32Array(12), 3);
+  batchGeometry.setAttribute('offset', offsets);
+  batchGeometry.instanceCount = 0;
+  const sprite = new VendorThree.Sprite();
+  root.add(dormant, pool, new VendorThree.Mesh(batchGeometry, material), sprite);
+
+  const assertDormant = () => {
+    assert.equal(root.visible, false);
+    assert.strictEqual(dormant.geometry.drawRange, range);
+    assert.deepEqual(dormant.geometry.drawRange, untouchedRange);
+    assert.equal(pool.count, 0);
+    assert.equal(batchGeometry.instanceCount, 0);
+  };
+  const receipt = await prepareStartupGeometryResidency(renderer, root, {
+    includeEmpty: true, yieldToMain: async () => assertDormant(),
+  });
+  assertDormant();
+  assert.equal(receipt.skipped, false);
+  for (const geometry of [dormant.geometry, pool.geometry, batchGeometry, sprite.geometry]) {
+    assert.equal(uploads.get(geometry.index.array), context.ELEMENT_ARRAY_BUFFER);
+    assert.equal(geometry.userData.spacefaceGpuResident, true);
+  }
+  for (const attribute of [offsets, pool.instanceMatrix, pool.instanceColor]) {
+    assert.equal(uploads.get(attribute.array), context.ARRAY_BUFFER);
+  }
+});
+
+test('scratch residency restores an invalid span on error and cannot stamp a retired owner', async () => {
+  for (const retireInsteadOfThrow of [false, true]) {
+    let active = true;
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 4);
+    mesh.count = 0;
+    mesh.geometry.setDrawRange(71, 0);
+    const { renderer, previousTarget, activeTarget } = createRendererHarness({
+      render({ scene }) {
+        const proxy = scene.children[0];
+        assert.deepEqual(proxy.geometry.drawRange, { start: 0, count: 0 });
+        assert.equal(mesh.count, 0);
+        if (retireInsteadOfThrow) active = false;
+        else throw new Error('scratch render failed');
+      },
+    });
+    await assert.rejects(prepareStartupGpuResidency(renderer, mesh, {
+      includeGeometry: true, includeEmpty: true, isActive: () => active, yieldToMain: async () => {},
+    }), retireInsteadOfThrow ? /superseded/ : /scratch render failed/);
+    assert.deepEqual(mesh.geometry.drawRange, { start: 71, count: 0 });
+    assert.equal(mesh.count, 0);
+    assert.equal(activeTarget(), previousTarget);
+    assert.equal(mesh.geometry.userData.spacefaceGpuResident, undefined);
+    assert.equal(mesh.__sfInstanceResidentAttribute, undefined);
+  }
+});
+
 test('every residency admission lane admits dormant instanced pools', () => {
   const trackerStart = RENDERER_SOURCE.indexOf('createGpuResidencyAdmissionTracker(');
   assert.ok(trackerStart >= 0, 'the late-admission tracker must exist');
@@ -654,17 +750,19 @@ test('the cook warms first-picture subjects before beyond-runway subjects', () =
   assert.ok(cookStart >= 0, 'the live cook must exist');
   const unitsIndex = RENDERER_SOURCE.indexOf('const units = {', cookStart);
   assert.ok(unitsIndex >= 0, 'the cook admission units must exist');
-  // Both loops walk the ordered list by index (the serial-route pace debt needs the last index).
-  const loopHead = 'const subject = units.programSubjects[index];';
-  const compileLoopIndex = RENDERER_SOURCE.indexOf(loopHead, unitsIndex);
+  const compileLoopIndex = RENDERER_SOURCE.indexOf('openingColorCompileUnit(units.programSubjects, index)', unitsIndex);
   assert.ok(compileLoopIndex > unitsIndex, 'the compile cohort loop must exist');
   const between = RENDERER_SOURCE.slice(unitsIndex, compileLoopIndex);
   assert.match(between, /openingSubjects\.map\(\(subject, index\) => \[subject, index\]\)/,
     'the ordering key must come from the first-picture census order');
   assert.match(between, /units\.programSubjects\.sort\(/,
     'programSubjects must be sorted before the compile and touch loops consume it');
-  const touchLoopIndex = RENDERER_SOURCE.indexOf(loopHead, compileLoopIndex + 1);
+  const touchLoopIndex = RENDERER_SOURCE.indexOf('const subject = units.programSubjects[index];', compileLoopIndex);
   assert.ok(touchLoopIndex > compileLoopIndex, 'the touch loop must consume the same ordered list');
+  const cohort = RENDERER_SOURCE.slice(compileLoopIndex, touchLoopIndex);
+  assert.match(cohort, /subject: units\.programSubjects\[index\], end: index \+ 1/,
+    'single-subject compile must use the same ordered list');
+  assert.match(cohort, /index = end;/, 'the compile cohort must advance to the next ordered subject');
 });
 
 // compile() never uploads vertex buffers: a live-built mesh with unuploaded geometry used to
