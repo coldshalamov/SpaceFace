@@ -101,7 +101,7 @@ test('the throw diamond warns without vetoing', () => {
   const state = stateWith([civilian(9, 100, 5)]);
   masslineHud._updateThrowMark(dom, armedThrow(state.entities), state, w2sCenter);
   assert.equal(dom.throwEl.style.display, 'block', 'the preview still shows — never vetoed');
-  assert.match(dom.throwLabel.textContent, /RELEASE/, 'the release read stays');
+  assert.match(dom.throwLabel.textContent, /THROW/, 'the armed-throw read stays');
   assert.match(dom.throwLabel.textContent, /COLLATERAL RISK · HAULER/, 'the bystander is named');
 });
 
