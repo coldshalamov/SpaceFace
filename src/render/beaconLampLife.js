@@ -216,6 +216,10 @@ export class BeaconLampLayer {
     if (!this._holdBead) {
       const material = this._freeMaterials.length > 0 ? this._freeMaterials.pop() : createBeaconLampMaterial();
       material.opacity = 0;
+      // The bead may sit under a cook/warm root that the renderer later disposes (6da7 dispose trace:
+      // beacon-signature materials freed by the warm dispose queue at -28.6 s, after which the live
+      // bead compiled a fresh program +2.5..+4.5 s after the lift). Shared assets survive that disposal.
+      (material.userData || (material.userData = {})).spacefaceSharedAsset = true;
       const bead = new THREE.Mesh(this.geometry, material);
       bead.name = BEACON_LAMP_HOLD_NAME;
       bead.renderOrder = 6;
