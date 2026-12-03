@@ -2,7 +2,7 @@
 // Manufacture, negative space and rigid-joint animation; no textures, downloads or sim writes.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { isHeldCharacterMaterial } from './characterProgramHold.js';
+import { isHeldOpeningCastMaterial } from '../openingCastProgramHold.js';
 import { VESPER as C } from '../../data/vesper.js';
 const TAU = Math.PI * 2, sat = x => Math.max(0, Math.min(1, x));
 const ease = x => { x = sat(x); return x * x * (3 - 2 * x); };
@@ -263,5 +263,5 @@ export function disposeVesperVisual(root) {
   if(!root||root.userData.vesperDisposed)return;root.userData.vesperDisposed=true;
   const geometries=new Set(),mats=new Set();root.traverse(o=>{if(o.geometry)geometries.add(o.geometry);
     if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])mats.add(m);});
-  geometries.forEach(g=>g.dispose());mats.forEach(m=>{ if(!isHeldCharacterMaterial(m)) m.dispose(); });root.removeFromParent();
+  geometries.forEach(g=>g.dispose());mats.forEach(m=>{ if(!isHeldOpeningCastMaterial(m)) m.dispose(); });root.removeFromParent();
 }

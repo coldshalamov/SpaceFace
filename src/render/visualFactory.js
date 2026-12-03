@@ -39,7 +39,7 @@ import { addWorkLamp, foundryThreeValuePost, machinedBoxGeometry, arenaMaterials
 import { linkObjectProgramsWhileHidden } from './shaderLinkReporter.js';
 import { buildMorrowVisual } from './characters/morrowModel.js';
 import { buildVesperVisual } from './characters/vesperModel.js';
-import { characterProgramHoldExemplarSpecs, holdCharacterPrograms, isCharacterProgramHoldEntity } from './characters/characterProgramHold.js';
+import { holdOpeningCastPrograms, isOpeningCastProgramHoldEntity, openingCastProgramHoldExemplarSpecs } from './openingCastProgramHold.js';
 import { buildBracketVisual } from './characters/bracketModel.js';
 import { buildRavelVisual } from './characters/ravelModel.js';
 import { buildSolsticeVisual } from './characters/solsticeModel.js';
@@ -4897,10 +4897,10 @@ export function combatSpawnableExemplarSpecs(idPrefix = 'survival-roster-prewarm
           broodRemain: { kind: family.remains.kind, familyId: family.id },
         },
       })),
-    // Ordinary opening only: the story characters of the opening sector spawn after the veil
-    // lifts (deferred enter materialization), so their exemplars hold their programs for that
-    // first live frame. Survival arenas never field them, so the Crucible cook skips the cost.
-    ...(prefix.startsWith('opening-warm:') ? characterProgramHoldExemplarSpecs(prefix) : []),
+    // Ordinary opening only: the opening sector's story characters and site machines spawn after
+    // the veil lifts, so their exemplars hold their programs for that first live frame
+    // (openingCastProgramHold.js). Survival arenas never field them, so the Crucible cook skips it.
+    ...(prefix.startsWith('opening-warm:') ? openingCastProgramHoldExemplarSpecs(prefix) : []),
   ];
 }
 
@@ -8183,7 +8183,7 @@ export function createVisualFactory({
             const character = e.data?.foldAberrant ? null : e.data?.vesper === true ? 'vesper' : e.data?.morrow === true ? 'morrow' : null;
             const root = stampBuiltVisual(e.data?.foldAberrant ? buildFoldAberrantVisual(e) : character === 'vesper' ? buildVesperVisual(e) : character === 'morrow' ? buildMorrowVisual(e) : buildDrone(e));
             // An opening-warm character exemplar keeps its programs for the deferred live spawn.
-            if (character && isCharacterProgramHoldEntity(e)) holdCharacterPrograms(character, root);
+            if (character && isOpeningCastProgramHoldEntity(e)) holdOpeningCastPrograms(character, root);
             return root;
           }
           case 'container': return stampBuiltVisual(buildPayload(e));
@@ -8202,7 +8202,11 @@ export function createVisualFactory({
           // Alien Ecology: organic fauna — procedural bodies, no authored GLB in the slice.
           case 'fauna': return stampBuiltVisual(buildFaunaMesh(e));
           // Verge-Layer: machine entities — kinematic procedural bodies (prism/custodian/auditor).
-          case 'machine': return stampBuiltVisual(buildMachineMesh(e));
+          case 'machine': {
+            const root = stampBuiltVisual(buildMachineMesh(e));
+            if (root && isOpeningCastProgramHoldEntity(e)) holdOpeningCastPrograms(`machine:${root.userData.machineKind}`, root);
+            return root;
+          }
           // PQ-013: the colossal planet-site body (Q18 identity transaction spawns exactly one).
           case 'planet': return stampBuiltVisual(freezeStaticPresentation(buildPlanetSiteVisual(e, { detailAdmission: planetDetailAdmission })));
           // Lane/route infrastructure: buoys are scannable props (OFFLINE reads as an unlit lens);
