@@ -1640,16 +1640,23 @@ export function preparePresentedDraw(renderer, geometry, material) {
     const mat = array ? material[i] : material;
     if (!mat) continue;
     let materialBlocked = false;
+    let lastSafeTexture = null;
     for (const key of PRESENTED_DETACH_TEXTURE_KEYS) {
       const texture = mat[key];
-      if (!texture) continue;
+      // Packed roughness, metalness and AO can bind the same texture object. Reuse the
+      // successful check within this draw while continuing to read each live binding.
+      if (!texture || texture === lastSafeTexture) continue;
       if (checkPresentedTextureSlot(texture, hold, properties)) {
         blocked = true;
         materialBlocked = true;
-      } else if (!hold) {
-        // A stamp-matched loose build-static image has already been copied to the GPU. Its DOM
-        // decode is only context-restore insurance, so the manifest-backed release can retire it.
-        detachStaticImageTextureIfResident(renderer, texture);
+        lastSafeTexture = null;
+      } else {
+        lastSafeTexture = texture;
+        if (!hold) {
+          // A stamp-matched loose build-static image has already been copied to the GPU. Its DOM
+          // decode is only context-restore insurance, so the manifest-backed release can retire it.
+          detachStaticImageTextureIfResident(renderer, texture);
+        }
       }
     }
     const uniformTexture = presentedUniformTexture(mat);

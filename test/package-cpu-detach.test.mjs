@@ -22,6 +22,7 @@ import {
   dropPackageDetachManifest,
   isPackageTextureDetached,
   packageDetachDiagnostics,
+  preparePresentedDraw,
   refillPresentedCompressedUploads,
   rehydrateDetachedPackages,
   rehydrateDetachedTextures,
@@ -800,6 +801,26 @@ test('a detached texture only needs rehydrate when its next bind re-enters the u
   assert.equal(detachedTextureUploadPending(decoded.empty, properties), false);
   assert.equal(detachedTextureUploadPending(new THREE.Texture(), properties), false);
   loader.dispose();
+});
+
+test('a draw checks a resident packed surface once and rechecks a replacement map', () => {
+  const surface = new THREE.CompressedTexture([], 4, 4, THREE.RGBA_S3TC_DXT1_Format);
+  const replacement = new THREE.CompressedTexture([], 4, 4, THREE.RGBA_S3TC_DXT1_Format);
+  surface.needsUpdate = true;
+  replacement.needsUpdate = true;
+  const material = { roughnessMap: surface, metalnessMap: surface, aoMap: surface };
+  const touched = [];
+  const renderer = { properties: { get(texture) {
+    touched.push(texture);
+    return texture === surface ? { __version: surface.version } : null;
+  } } };
+
+  assert.equal(preparePresentedDraw(renderer, null, material), false);
+  assert.deepEqual(touched, [surface], 'three packed surface slots share one resident upload');
+
+  material.aoMap = replacement;
+  assert.equal(preparePresentedDraw(renderer, null, material), true);
+  assert.ok(touched.includes(replacement), 'a new binding still needs fresh proof');
 });
 
 test('rehydrateDetachedTextures refills only the manifests the named textures belong to', async () => {
