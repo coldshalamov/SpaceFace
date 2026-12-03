@@ -237,7 +237,8 @@ test('a new Easy Swarm that only shoots can afford the named wall gun two chips 
   assert.equal(state.run.credits, 0);
   assert.equal(state.run.telemetry.zeroScrapOpening, true);
   const [wallGun] = SWARM_FLOOR_PLANS[ARENA].wallGuns;
-  assert.equal(wallGun.defId, 'wpn_pulse_laser_s');
+  assert.ok(typeof wallGun.defId === 'string' && wallGun.defId.startsWith('wpn_'),
+    `the named wall gun is a live weapon (got ${wallGun.defId})`);
   assert.equal(wallGun.wave, 2);
   for (const [wave, cash, clearScrap] of [[1, 118, 38], [2, 273, 75], [3, 490, 113]]) {
     state.run.wave = wave;

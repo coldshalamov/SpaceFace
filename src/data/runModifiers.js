@@ -65,6 +65,9 @@ export const RUN_MODIFIER_VERBS = Object.freeze([
   'Chaff',
   'Web',
   'Trap',
+  // Armory card face that also travels the run-modifier record.
+  'Scorch',
+  'Incinerate',
   // Authored armory guns (SEED-SW-18…23) — live weapon defs whose verbs are their card faces.
   'Carom',
   'Flight',

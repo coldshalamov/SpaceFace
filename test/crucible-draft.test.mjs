@@ -483,10 +483,26 @@ test('a pool with nothing left to show refuses the re-roll instead of charging f
 
 test('a card the fitting authority refuses is said out loud, and the run still moves on', () => {
   // Nothing is researched, so the fit gate refuses a card the draft was allowed to offer.
-  const harness = boot({ unlockTech: false });
-  enterDraftAtWave(harness, 3);
-  const offer = survivalDraft.currentOffers()[0];
-  harness.bus.emit('run:draftPickRequested', { offerId: offer.id });
+  // Find a live draft card the fitting authority actually refuses. The offer pool changes with
+  // the wave and with the armory content, so search the real offers instead of assuming the first
+  // card at one wave is gated.
+  let found = null;
+  for (const wave of [2, 3, 4, 5, 6, 7, 8, 9]) {
+    const probe = boot({ unlockTech: false });
+    enterDraftAtWave(probe, wave);
+    for (const candidate of survivalDraft.currentOffers()) {
+      const harness = boot({ unlockTech: false });
+      enterDraftAtWave(harness, wave);
+      harness.bus.emit('run:draftPickRequested', { offerId: candidate.id });
+      if (named(harness.emitted, 'run:draftPickRejected').length) {
+        found = { harness, offer: candidate };
+        break;
+      }
+    }
+    if (found) break;
+  }
+  assert.ok(found, 'some live draft card must be refused by the fitting authority');
+  const { harness, offer } = found;
 
   const rejected = named(harness.emitted, 'run:draftPickRejected');
   assert.equal(rejected.length, 1);
