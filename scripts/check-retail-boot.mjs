@@ -49,6 +49,7 @@ import { PNG } from 'pngjs';
 
 import { collectPageIssues, summarizeIssues } from './lib/browser-issues.mjs';
 import { installFirstLightPromptHandler } from './player-truth/routes.mjs';
+import { DEFAULT_STARTER_ID, starterById } from '../src/data/newGameDefaults.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const DEFAULT_WEB_ROOT = join(ROOT, 'build', 'web');
@@ -59,6 +60,7 @@ const DEFAULT_BUILD_TIMEOUT_MS = 1_800_000;
 const ERROR_GRACE_MS = 30_000;
 const THRUST_TIMEOUT_MS = 12_000;
 const MIN_THRUST_SPEED_GAIN = 5;
+const SWARM_STARTER = starterById(DEFAULT_STARTER_ID);
 
 export const MENU_SELECTOR = '[data-screen="mainMenu"]';
 export const NEW_GAME_SELECTOR = '[data-screen="mainMenu"] button[data-action="newGame"]';
@@ -140,7 +142,7 @@ const display = (path) => {
 /** The lines --dry-run prints (and a real run prints as its header). Pure: touches nothing. */
 export function buildPlan(options) {
   const route = options.mode === 'swarm'
-    ? 'Swarm -> Choose ship (Hornet) -> Select starting gun -> Launch round 1'
+    ? `Swarm -> Choose ship (${SWARM_STARTER.name}) -> Select starting gun -> Launch round 1`
     : 'New Game -> Launch';
   return [
     `mode: ${options.build ? 'build then boot' : 'boot an existing bundle (no build)'}`,
@@ -452,7 +454,7 @@ export function summarizeWorldPicture(before, after) {
     ok: minimumColorCount >= 4 && changedPixels >= minimumChangedPixels };
 }
 
-async function launchSwarm(page, options, flight) {
+export async function launchSwarm(page, options, flight) {
   const timeout = options.menuTimeoutMs;
   const swarm = page.locator(SWARM_SELECTOR);
   flight.stage = 'Swarm door';
@@ -461,17 +463,20 @@ async function launchSwarm(page, options, flight) {
   // This must be the public setup, not the old hidden lab or a quick-start bypass.
   const front = page.locator('[data-screen="crucible"][data-door-view="play"] .sf-play');
   await front.waitFor({ state: 'visible', timeout });
-  const ship = front.locator('[data-pick="ship"]');
-  const selectedShip = ship.locator('[role="radio"][aria-checked="true"]');
-  flight.stage = 'Hornet ship setup';
-  await ship.locator('[role="radio"][data-value="ship_hornet"][aria-checked="true"]').waitFor({ state: 'visible', timeout });
-  // Exercise the real selector in both directions. Keyboard activation on a ship must
-  // not deploy the run. Select back to Hornet before choosing a gun.
-  await selectedShip.press('Enter', { timeout });
-  const nextShip = await selectedShip.getAttribute('data-value', { timeout });
-  if (!nextShip || nextShip === 'ship_hornet') throw new Error('Ship Enter did not select the next hull');
-  await ship.getByRole('button', { name: 'Previous ship' }).click({ timeout });
-  await ship.locator('[role="radio"][data-value="ship_hornet"][aria-checked="true"]').waitFor({ state: 'visible', timeout });
+  const ships = front.getByRole('region', { name: 'Choose your ship' });
+  const selectedShip = ships.locator('button[data-starter-id][aria-pressed="true"]');
+  const starterSelector = `button[data-starter-id="${SWARM_STARTER.id}"]`;
+  const starter = ships.locator(starterSelector);
+  const selectedStarter = ships.locator(`${starterSelector}[aria-pressed="true"]`);
+  flight.stage = `${SWARM_STARTER.name} ship setup`;
+  await starter.click({ timeout });
+  await selectedStarter.waitFor({ state: 'visible', timeout });
+  // ArrowRight walks the yard. Enter on a different starter button picks it without launching.
+  await selectedShip.press('ArrowRight', { timeout });
+  const nextStarter = await selectedShip.getAttribute('data-starter-id', { timeout });
+  if (!nextStarter || nextStarter === SWARM_STARTER.id) throw new Error('Ship ArrowRight did not select the next starter');
+  await starter.press('Enter', { timeout });
+  await selectedStarter.waitFor({ state: 'visible', timeout });
 
   flight.stage = 'Starting gun selection';
   const gun = front.locator('[data-pick="gun"]');
@@ -480,7 +485,7 @@ async function launchSwarm(page, options, flight) {
   await gun.getByRole('button', { name: 'Next starting gun' }).click({ timeout });
   const chosen = await selectedGun.getAttribute('data-value', { timeout });
   if (!chosen || !before || chosen === before) throw new Error('Starting gun selector did not change the fit');
-  flight.setup = { hullId: 'ship_hornet', gunDefId: chosen };
+  flight.setup = { starterId: SWARM_STARTER.id, hullId: SWARM_STARTER.shipId, gunDefId: chosen };
   await front.getByRole('button', { name: 'Launch round 1', exact: true }).click({ timeout });
 }
 
@@ -499,7 +504,7 @@ async function exerciseFlight(page, options, record) {
     flight.stage = 'first playable picture';
     const flightReady = (seen) => isRetailFlightReady(seen, options.mode);
     const ready = await waitForFlightObservation(page, options.flightTimeoutMs, flight, flightReady);
-    record('flight', true, `${swarm ? 'Swarm round 1 (Hornet)' : 'Adventure'} flight HUD and first playable picture (${Math.round(ready.firstPictureAt)} ms since navigation)`);
+    record('flight', true, `${swarm ? `Swarm round 1 (${SWARM_STARTER.name})` : 'Adventure'} flight HUD and first playable picture (${Math.round(ready.firstPictureAt)} ms since navigation)`);
 
     check = 'thrust';
     const canvas = page.locator('#gl-canvas');

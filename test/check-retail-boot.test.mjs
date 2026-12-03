@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 
 import {
-  CHECK_NAMES, NEW_GAME_SELECTOR, UsageError, buildPlan, isCancelledAssetRequest, mimeTypeFor, parseArgs, parseRange,
+  CHECK_NAMES, NEW_GAME_SELECTOR, SWARM_SELECTOR, UsageError, buildPlan, isCancelledAssetRequest, launchSwarm, mimeTypeFor, parseArgs, parseRange,
   inspectFlight, isRetailFlightReady, resolveStaticFile, summarizeWorldPicture,
 } from '../scripts/check-retail-boot.mjs';
 import { formatSwarmRoundKicker } from '../src/ui/swarmHudLayer.js';
@@ -51,12 +51,65 @@ test('--dry-run --use-existing skips the build and honours --dir and route timeo
   }
 });
 
-test('--mode=swarm plans the ordinary Hornet and Equipment route', () => {
+test('--mode=swarm plans the ordinary Hitch and starting-gun route', () => {
   const result = run('--dry-run', '--mode=swarm');
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /Swarm -> Choose ship \(Hornet\) -> Select starting gun -> Launch round 1 -> first playable picture/);
+  assert.match(result.stdout, /Swarm -> Choose ship \(Hitch\) -> Select starting gun -> Launch round 1 -> first playable picture/);
   assert.match(result.stdout, /check speed and world pixels under W/);
   assert.match(result.stdout, /dry-run OK/);
+});
+
+test('Swarm selects Hitch through the starter yard before choosing a gun and launching', async () => {
+  let starterId = 'starter_wasp';
+  let gunDefId = 'wpn_autocannon_s';
+  const actions = [];
+  const hitch = 'button[data-starter-id="starter_hitch"]';
+  const shipControls = new Map([
+    [hitch, {
+      click: async () => { starterId = 'starter_hitch'; actions.push('click Hitch'); },
+      press: async (key) => {
+        assert.deepEqual([key, starterId], ['Enter', 'starter_mule']);
+        starterId = 'starter_hitch'; actions.push('press Hitch');
+      },
+    }],
+    [`${hitch}[aria-pressed="true"]`, { waitFor: async () => assert.equal(starterId, 'starter_hitch') }],
+    ['button[data-starter-id][aria-pressed="true"]', {
+      press: async (key) => {
+        assert.deepEqual([key, starterId], ['ArrowRight', 'starter_hitch']);
+        starterId = 'starter_mule'; actions.push('step yard');
+      },
+      getAttribute: async (name) => { assert.equal(name, 'data-starter-id'); return starterId; },
+    }],
+  ]);
+  const gunRow = {
+    locator(selector) {
+      assert.equal(selector, '[role="radio"][aria-checked="true"]');
+      return { getAttribute: async (name) => { assert.equal(name, 'data-value'); return gunDefId; } };
+    },
+    getByRole(role, { name }) {
+      assert.deepEqual([role, name], ['button', 'Next starting gun']);
+      return { click: async () => { gunDefId = 'wpn_pulse_laser_s'; actions.push('pick gun'); } };
+    },
+  };
+  const front = {
+    waitFor: async ({ state }) => assert.equal(state, 'visible'),
+    locator(selector) { assert.equal(selector, '[data-pick="gun"]'); return gunRow; },
+    getByRole(role, { name }) {
+      if (role === 'region' && name === 'Choose your ship') return { locator: selector => shipControls.get(selector) };
+      assert.deepEqual([role, name], ['button', 'Launch round 1']);
+      return { click: async () => actions.push('launch') };
+    },
+  };
+  const page = { locator(selector) {
+    if (selector === SWARM_SELECTOR) return { click: async () => actions.push('open Swarm') };
+    assert.equal(selector, '[data-screen="crucible"][data-door-view="play"] .sf-play');
+    return front;
+  } };
+
+  const flight = {};
+  await launchSwarm(page, { menuTimeoutMs: 1_000 }, flight);
+  assert.deepEqual(actions, ['open Swarm', 'click Hitch', 'step yard', 'press Hitch', 'pick gun', 'launch']);
+  assert.deepEqual(flight.setup, { starterId: 'starter_hitch', hullId: 'ship_kestrel', gunDefId: 'wpn_pulse_laser_s' });
 });
 
 test('Swarm retail readiness uses the current round-one fight plate and the unveiled picture', () => {
