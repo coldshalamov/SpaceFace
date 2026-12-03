@@ -124,8 +124,9 @@ What remains of it, and why each part stays:
   screen, inside the composition the camera already runs. `cameraDirector.js` keeps its hand-off for the training
   pass. Keep, and CX-019 owns any change to them.
 - **Its prompt** reads `Fast flyby — latch the flyby before it clears`, at most twice per pass. It is true. Keep.
-- **One tidy, comments only:** three comments still say Focus slows time (`flybyFocus.js` near lines 31 and 441,
-  `tabletopPolicy.js` near line 821). Correct the comments. Change no code.
+- **One tidy, comments only:** four comments still say Focus slows time (`flybyFocus.js` near lines 31 and 441,
+  `tabletopPolicy.js` near line 821, and the header of `bulletTime.js`, which lists it at 0.5). The code says
+  otherwise: its one request is `scale: 1` ("never slows time"). Correct the comments. Change no code.
 - **Unrelated:** the `FLYBY · Break the beam` tell on the HUD (`src/ui/hud.js`) is an enemy's attack warning.
 
 **B. The stunt moment is off by default (his ruling; already in the tree).** Finish it: `stuntAssistProfile` in
@@ -140,9 +141,12 @@ the clock that feeds the fixed 60 Hz step (`result.accumulator += frameSeconds *
 the cost of drawing. The one risk is on a slow machine, where the designed ease and load shedding stack.
 
 Measure it where frames can fall behind: **the real game, under the game lock**, never the headless bot runner
-(that has no frame clock, so it drops no ticks and would prove nothing). Two scripts already do this; use them and
-write no third: `scripts/probe-adaptive-combat-pace.mjs` (a recorded fight with the pace on and off) and
-`scripts/probe-catchup-cost.mjs` (what a behind frame pays).
+(that has no frame clock, so it drops no ticks and would prove nothing). **Use
+`scripts/probe-adaptive-combat-pace.mjs` and extend it; do not write another.** It already plays one recorded
+fight in the real game in two modes, `steady` and `adaptive`, and samples the tick and the time scale against a
+real clock. Read what it prints. If it does not report ticks dropped, add that to it.
+(`scripts/probe-catchup-cost.mjs` is a rebuild of the runner in node: useful for what a behind frame costs, and not
+a measurement of the real game.)
 
 - **Runs:** one recorded fight from rounds 8 to 10, six times, alternating off, on, off, on, off, on, so the
   machine's noise falls on both sides.

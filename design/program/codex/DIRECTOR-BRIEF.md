@@ -165,7 +165,9 @@ worse. So before replacing a shipped system of this kind:
    them. Put the list in the receipt.
 3. **Build the change as an extension where you can.** A new file that replaces 700 lines of a file that worked
    needs a reason written down.
-4. **Photograph the after** on the same route and lay the two strips side by side.
+4. **Photograph the after** on the same route and lay the two strips side by side. **One capture path for both:**
+   the same script, the same browser or Electron, the same graphics backend. A before from one path beside an
+   after from another proves nothing.
 5. **If the after is not clearly at least as good, it does not land.** Say so and keep the old code.
 
 ## 6. The order of work

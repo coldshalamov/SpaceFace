@@ -52,6 +52,8 @@ text within minutes of it being written.
 - Edit only the files section 5 gives you. If you need another, say so in your report.
 - Never run tree-wide `git reset`, `git restore`, `git checkout -- .`, `git clean` or `git stash`. Never
   force-push. Never make a second copy or worktree of the repo.
+- **Commit and push to `master` as each stage is finished.** Committing and pushing are part of the task, not a
+  step to ask about. ("Never publish", below, means deploys and releases. It does not mean `git push`.)
 - Commit by exact paths (never `git add -A`, never `commit -a`). Merge, never rebase. If `.git/index.lock` exists,
   wait and retry; never delete it.
 - **Before staging any file, read its `git diff`.** If it holds changes that are not yours, do not stage that file:
@@ -103,8 +105,9 @@ Line numbers are from the working tree on 2026-12-02 and will have drifted. Find
 | Where the recorder runs | `src/runtime/authoritativeSystemManifest.js` | `killcamRecorder` is `{ nodeSafe: true, phase: 'sim', capability: 'run' }`: a simulation system. In the default game the simulation runs in a worker |
 | The stage | `src/render/killcamStage.js` | `buildKillcamStage` plays a tape inside a `uiStage` scene: real hull models, shots through `src/render/replayWeaponStage.js` (the live bolt shader), the Line through `NpcCableFx`, fields through `FieldForcePresentation`. **Its own inventions:** hulls enlarged ×1.35 (`SHIP_VISUAL_BOOST`), kill flashes from a stage-only pool (`MAX_FLASHES`), wrecks that drift 2.4 s, and an orbiting camera (`CAM_RADIUS`, `CAM_HEIGHT`, `CAM_ORBIT_RAD_S`). Plays once and holds its last frame. Fails soft: no tape means the plate alone |
 | The stage host | `src/render/uiStage.js` | Scenes `title-attract`, `crucible-killcam`, `adventure-killcam`, `held-world`, `replay-theater`. **It lights each scene with its own rig** (a key, a rim, a hemisphere, an ambient, a few point lights, about line 1326) **and draws straight to the 8-bit backbuffer, past the game's bloom and grade** (its own comment, about line 1251) |
-| The title's moving scene | `src/render/titleAttractStage.js` | Builds the real Foundry set (`createFoundrySetSliced`) and plays `src/ui/swarmCabinetAttractTape.js` (a 10 Hz tape of a fight in a **different arena**, moved into the hall) through the kill-cam stage. The hall it assembles is later claimed by the run (`claimTitleAttractFoundrySet` in `renderer.js`): that reuse is valuable and stays |
+| The title's moving scene | `src/render/titleAttractStage.js` | Builds the real Foundry set (`createFoundrySetSliced`) and plays `src/ui/swarmCabinetAttractTape.js`, translated into the kill-cam tape's shape and moved into the hall's coordinates (`foundryTapeCentre`), through the kill-cam stage. The hall it assembles is later claimed by the run (`claimTitleAttractFoundrySet` in `renderer.js`): that reuse is valuable and stays |
 | The title, as ordered | `design/program/codex/CX-131-title-scene-decided.md`, "Director's review" | The still picture is strong and is being held (step 1, in `src/ui/screens/mainMenu.js`, being edited by Codex now). The moving scene was photographed as "a straight-down view of a nearly black floor". Step 3 lists five conditions to bring it back. **Step 3 is yours** |
+| The room behind `Run over` | `SCENES['crucible-killcam']` in `src/render/uiStage.js` | Its own comment: "No authored set". A sky, fog, four lights, no props. **If the death replay plays today, it plays over an empty sky. There is no hall in it** |
 | `Run over` | `src/ui/screens/crucible.js` | `crucibleResultsScreen.stage(ctx)` returns `null` when the pilot retired, otherwise `killcamStageRequestFor(ctx.state)`. So a death asks for the replay; a win or an early exit asks for nothing. The plate's `Best moment` row is text |
 | The transport | `src/core/simLaneMain.js`, `src/core/wholeSimBrowserWorker.js`, `scripts/lib/simReadModel.mjs`, `scripts/lib/simWorkerHost.mjs` | **None of them mentions the kill-cam tape.** `takeKillcamTape()` is called on the page (`crucible.js`, `uiStage.js`, `killcamStage.js`) and reads the page's own copy of the module |
 | What it looks like | `.devshots/play-route/source-720-d3d11-after-cook-receipt/04b-swarm-run-over.png` (this morning, an early exit) | The plate over a dark, frozen frame of the hall. Nothing moves |
@@ -114,8 +117,19 @@ Line numbers are from the working tree on 2026-12-02 and will have drifted. Find
   30 s at 10 Hz for 12 actors; it publishes `state.replay.latestPoseSample`, which **is** mirrored to the page).
   It stamps marks with tick and position from `entity:killed`, `stunt:trickDetected`, `combat:damage` and
   `combat:chainKill`.
-- More tape modules in `src/sim/`: `titleAttractTape.js` (an older baked title tape), `theaterTape.js`,
-  `trailerClipTape.js`, `blackBoxTape.js`.
+- More tape modules in `src/sim/`: `titleAttractTape.js` (an older baked title tape; `scripts/bake-title-attract.mjs`
+  writes `src/sim/titleAttractTapeData.json` through it and `scripts/lib/releasePackaging.mjs` ships that file),
+  `theaterTape.js`, `trailerClipTape.js`, `blackBoxTape.js`.
+- The title's borrowed tape is reported as a 10 Hz pose tape recorded in another arena (`helios_core`, seed 4242).
+  Nobody has checked whether it holds a single Line throw.
+- Where the run's hall is when `Run over` mounts: the flight scene is reported to stay resident under the freeze,
+  and the Foundry set is reported to be disposed by the renderer's arena sync once the run no longer counts as a
+  Foundry entry. **What triggers that, and so exactly when the hall leaves memory, is unknown.** Find out in
+  stage 0.
+- The title already compiles its hall against the flight light rig (commit `c5c78e1466`, 73 lines in
+  `renderer.js`, 8 in `uiStage.js`). Read that change first: it is the nearest thing to the seam you need.
+- Bloom is its own module (`createBloom` in `src/render/bloom.js`). No light-rig builder is exported from
+  `src/render`: the rig lives inside `renderer.js`.
 - The best moment the plate names: `bestMomentFor` in `src/systems/survivalResults.js` returns a stunt, a chain or
   a round's kills, with no tick. Its sources do carry ticks (the stunt-kill rows, the chain events in
   `src/systems/swarmChain.js`, the announcements in `src/systems/swarmJuice.js`).
@@ -135,10 +149,10 @@ Line numbers are from the working tree on 2026-12-02 and will have drifted. Find
    unproven: nobody has run it and looked.** Stage 0 settles it.
 2. **A win, an extraction or an early exit shows nothing.** The stage is never asked.
 3. **The stage does not look like the game.** Its own lights, no bloom or grade, an orbit the Foundry set was never
-   built to be seen from, enlarged hulls, invented flashes. That is why the title scene photographed as a black
+   built to be seen from, enlarged hulls, invented flashes, and behind `Run over` no room at all. That is why the title scene photographed as a black
    floor.
-4. **The title plays a fight from another arena, at 10 Hz, with no Line throw in it.** The game's one original
-   verb is missing from its own advertisement.
+4. **The title plays a borrowed tape**, reported as 10 Hz and from another arena, and nobody has checked that it
+   holds one Line throw. The game's one original verb may be missing from its own advertisement.
 5. **Two recorders and eight tape shapes** for one idea.
 
 ---
@@ -146,7 +160,8 @@ Line numbers are from the working tree on 2026-12-02 and will have drifted. Find
 ## 5. What you own, and what you must not touch
 
 **Yours (clean on 2026-12-02; check again before you start):**
-`src/sim/killcamTape.js`, `src/sim/forceTape.js`, `src/sim/titleAttractTape.js`, `src/render/killcamStage.js`,
+`src/sim/killcamTape.js`, `src/sim/forceTape.js` (**add to it only**: the Adventure tape shares it),
+`src/sim/titleAttractTape.js` with `scripts/bake-title-attract.mjs`, `src/render/killcamStage.js`,
 `src/render/titleAttractStage.js`, `src/render/uiStage.js`, `src/render/replayWeaponStage.js`,
 `src/render/replayEnvironment.js`, `scripts/probe-title-attract.mjs`, `test/killcam-tape.test.mjs`, and new files
 under `src/sim/replay/`, `src/render/replay/` and `scripts/replay/`.
@@ -165,8 +180,16 @@ under `src/sim/replay/`, `src/render/replay/` and `scripts/replay/`.
 (the hall, its doors, its stored light: CX-181 is building them), `src/render/vfx/kit/shipMarkers.js` (CX-182),
 the flight HUD (`src/ui/orrery/`, `src/ui/views/hullIntegrity*.js`, `src/ui/hud.js`), `styles/ui.css`, and
 `src/systems/killReplay.js` except to read it.
-- If the game's lights, bloom or grade can only be shared by **exporting** something that already exists in
-  `renderer.js`, add the word `export` and move nothing. Leave that hunk unstaged and list it.
+- **The one exception: two seams in `renderer.js`, and nothing else in that file.** Sharing the game's picture and
+  borrowing the run's hall (section 6) cannot be done from outside it. So "never edit `renderer.js`" yields to
+  exactly these, and "share, never copy" and "never a second hall" do not yield:
+  1. **A read-only look accessor**: one function that returns what the flight picture already uses (its lights or
+     their values, exposure and tone mapping, the bloom instance, the grade). It builds nothing and changes no
+     behaviour.
+  2. **Lend and return the hall**: the run hands its arena set to the stage when `Run over` mounts and takes it
+     back on `Again`, modelled on `claimTitleAttractFoundrySet`, which already moves the hall the other way.
+  Keep both small. Leave them **unstaged** and list them in your report: `renderer.js` is 35,000 lines, other
+  agents are in it, and the director lands those two hunks.
 
 **Plans this collides with, and how it is settled:**
 - `CX-131` step 3 (bring the title scene back): **yours.** Steps 1 and 2 are Codex's and may land under you. Step 2
@@ -193,12 +216,23 @@ the flight HUD (`src/ui/orrery/`, `src/ui/views/hullIntegrity*.js`, `src/ui/hud.
   camera's tilt, height and field of view **read from where the flight camera reads them**, plus at most a slow
   push-in of 12% across the clip and at most 10° of drift. No orbit.
 - **Hulls at their true size.** `SHIP_VISUAL_BOOST` goes. If a subject reads too small, the camera moves closer.
+- **Never a second hall.** The stage shows the room by borrowing the run's own set, never by assembling another.
+  This machine has integrated graphics; a second Foundry costs memory and makes `Again` slower. If the hall has
+  already left memory when `Run over` mounts, the fix is to keep it until the stage is done, not to rebuild it.
 
 **Yours (decide after reading, and write the decision and its reason in your report):**
 1. **How the sealed tape crosses.** A one-off message with transferable buffers is the director's guess. Prove it,
    or choose better. Whatever you choose: size stated and capped, cost measured, and the freeze gate still green.
-2. **How the stage gets the game's lights, bloom and grade** without editing `renderer.js` and without a second
-   context: draw the stage through the same post chain, or build both from one shared rig. Measure both if unsure.
+2. **How the replay gets the game's picture and the run's room.** Two honest routes; choose one, after stage 0:
+   - **(a) The stage borrows.** The stage takes the look through the accessor and the hall through lend and return.
+     One host for the title and for `Run over`. This is the director's lean.
+   - **(b) The flight picture draws it.** Behind `Run over` the flight scene is still resident, and photo mode
+     already draws a frozen world from another camera (`shouldPresentPausedPhotoFrame` in
+     `src/core/presentationFreeze.js`). The tape's bodies go on a replay root in that scene with the live actors
+     hidden. Parity is then true by construction, but the title still needs the stage, and `camera.js` (not yours)
+     is in the path.
+   Either way: one playback core that moves bodies from a tape, no second context, no second hall, and the seams in
+   `renderer.js` no larger than section 5 allows.
 3. **What becomes of the second recorder** (`killReplay.js`) and each other tape module: fold in, keep, or delete.
    Delete only what has no caller after your change. List what remains and why.
 
@@ -227,8 +261,9 @@ today in the default game.** If it does, 4.3 item 1 is wrong: say so and skip to
 - The main-thread lane (`?simLane=main`) keeps working, by the same code path as far as possible.
 
 ### Stage 2. The recording holds what the picture needs
-- **A second slot: the best moment.** When a moment outranks the run's best so far, keep the window from 4 s before
-  it to 1.5 s after it in a second, pre-allocated slot. Rank by what `bestMomentFor` already ranks, in its order;
+- **A second slot: the best moment.** When a moment outranks the run's best so far, wait 1.5 s and copy the whole
+  5 s ring into a second, pre-allocated slot: 3.5 s before the moment and 1.5 s after it. If the run ends inside
+  that 1.5 s, copy what is there. Rank by what `bestMomentFor` already ranks, in its order;
   give each candidate its tick. One copy per new best, never per tick.
 - **Everything that took part.** Today the tape holds ships, shots, the Line and fields. A thrown rock, a thrown
   wreck or a crate that kills must be in the picture, or the kill comes from nothing. Add the non-ship bodies that
@@ -241,7 +276,8 @@ today in the default game.** If it does, 4.3 item 1 is wrong: say so and skip to
 - **One shape.** The tape's schema gets a version. `decodeKillcamTape` still reads a `v1` tape.
 
 ### Stage 3. The stage draws the real room
-- The stage builds the arena the run was in (the Foundry now; ask the arena for its set, never hard-code the hall).
+- The replay shows the arena the run was in, **borrowed from the run** (section 6: never a second hall). The
+  Foundry today; other arenas are being built, so take whatever set the run used and never name the hall in code.
 - Lights, bloom and grade as in play (decision 2). The camera as in section 6.
 - **The hall's stored light and its floor shadows are being built right now** by CX-181 and CX-182. You do not wait
   for them and you do not build them. Because the stage shares the game's picture, it shows whatever the room has
@@ -269,7 +305,9 @@ today in the default game.** If it does, 4.3 item 1 is wrong: say so and skip to
 ### Stage 5. The title can show it (ships switched off)
 - **House tapes.** Cut three tapes of 12 s from real bot play **in the Foundry**, with the stage-2 recorder (it is
   node-safe, so this can run headless). Each holds at least one Line throw that kills, and the fight is inside the
-  frame the title leaves clear. They replace the borrowed cabinet tape as the title's source.
+  frame the title leaves clear. They replace the borrowed cabinet tape as the title's source. Bake them to a
+  quantised data file by the path that exists (`scripts/bake-title-attract.mjs`, shipped by
+  `scripts/lib/releasePackaging.mjs`), so a packaged build carries them.
 - **The player's own.** At the end of a run, the best-moment tape is kept in local storage **outside the save**:
   one versioned record under its own key, at most 200 KB, written once per run. A missing, corrupt or old record is
   ignored without a message. The title's loop then plays the house tapes and the player's, and the player's carries
@@ -284,8 +322,10 @@ today in the default game.** If it does, 4.3 item 1 is wrong: say so and skip to
 
 ### Stage 6. One system
 - Remove what you replaced: the stage-only flashes, the hull enlargement, the orbit, the cabinet-tape translation
-  if nothing calls it, the older baked title tape if nothing calls it, and any test that pinned them (rewrite it
+  if nothing calls it, and any test that pinned them (rewrite it
   with the new rule in its message).
+- The older baked title tape has callers (the bake script and release packaging). Move them to your tapes or
+  leave it standing. Do not break packaging.
 - For every tape module and recorder still standing, one line in your report: what it is for, who calls it, and
   whether it should later fold into yours.
 - Add a short section to `docs/` (find the right existing page through `docs/ORIENTATION.md`; do not add a new
@@ -300,8 +340,13 @@ Build **one** script, `scripts/replay/parity.mjs`, on the capture seam that alre
 `scripts/player-truth/routes.mjs`). Do not write a second capture library. It runs under the game lock, hidden.
 
 1. Play a seeded round with a bot. At six chosen ticks, pause and photograph the live game with the HUD hidden.
-2. Seal the tape. Play it on the stage **with the stage's camera set to the recorded play camera** (a test-only
-   mode), and photograph the same six ticks.
+2. Seal the tape. The tape holds no camera, so at each of the six shots **read the play camera's pose from the
+   page** and keep it. Play the tape with the replay camera set to that pose (a test-only mode) and photograph the
+   same six ticks.
+   - **Compare like with like.** The live picture trails the simulation by the interpolation delay (50 to 100 ms,
+     `src/render/snapshotFence.js`), and the tape samples every second tick. Shoot the live frame **paused, with
+     the picture settled on the paused tick, on a tick the tape sampled.** Otherwise the 2 px bar fails for a
+     reason that has nothing to do with the look.
 3. Compare each pair:
 
 | Number | Bar |
