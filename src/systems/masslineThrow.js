@@ -941,6 +941,8 @@ function mirrorSolution(existing, solution) {
   out.missDistance = solution.missDistance;
   out.clearance = solution.clearance;
   out.impactTime = solution.impactTime;
+  out.impactPathIndex = solution.impactPathIndex;
+  out.predictionHorizon = solution.predictionHorizon;
   out.model = solution.model;
   out.decisionTick = solution.decisionTick;
   out.decisionStale = solution.decisionStale === true;

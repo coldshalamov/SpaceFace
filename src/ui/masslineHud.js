@@ -2424,8 +2424,11 @@ export const masslineHud = {
       }
     }
     if (stale || !points) { setStyle(svg, 'display', 'none'); return; }
-    const stride = Math.max(1, Math.ceil(points.length / GHOST_MAX_POINTS));
-    const last = points.length - 1;
+    const impactIndex = solution.impactPathIndex;
+    const stopsAtContact = points === projected && solution.onSolution
+      && Number.isInteger(impactIndex) && impactIndex >= 0 && impactIndex < points.length;
+    const last = stopsAtContact ? impactIndex : points.length - 1;
+    const stride = Math.max(1, Math.ceil((last + 1) / GHOST_MAX_POINTS));
     let d = '';
     let count = 0;
     for (let i = 0; i < last; i += stride) {
@@ -2434,8 +2437,8 @@ export const masslineHud = {
       d += `${count === 0 ? 'M' : 'L'}${seg}`;
       count += 1;
     }
-    // The final predicted point always lands so the arc reaches the contact the diamond names.
-    const tip = ghostScreenPoint(w2s, points[last]);
+    // Keep the exact contact between samples, even when the path is decimated.
+    const tip = ghostScreenPoint(w2s, stopsAtContact ? solution.predicted : points[last]);
     if (tip) {
       d += `${count === 0 ? 'M' : 'L'}${tip}`;
       count += 1;

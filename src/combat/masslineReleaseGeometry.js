@@ -82,6 +82,7 @@ export function solveCadenceRelease(payload, aim, opts = {}) {
   const steps = clamp(Math.ceil(finite(opts.fieldSteps, 90)), 1, 360);
   let x = payload.pos.x, z = payload.pos.z, ux = payload.vel.x, uz = payload.vel.z;
   let closest = Infinity, closestTime = 0, closestX = x, closestZ = z, impactTime = null;
+  let impactPosition = null, impactPathIndex = null;
   const path = [{ x, z }];
   for (let i = 0; i < steps; i++) {
     const acc = opts.fieldSampler(x, z, ux, uz);
@@ -95,15 +96,21 @@ export function solveCadenceRelease(payload, aim, opts = {}) {
       closest = seg.distance; closestTime = t0 + seg.closestTime;
       closestX = x + ux * seg.closestTime; closestZ = z + uz * seg.closestTime;
     }
-    if (impactTime == null && seg.hit) impactTime = t0 + seg.impactTime;
+    if (impactTime == null && seg.hit) {
+      impactTime = t0 + seg.impactTime;
+      impactPosition = { x: x + ux * seg.impactTime, z: z + uz * seg.impactTime };
+      // The preview replaces this sample with the contact point; the full path
+      // retains every fixed-time sample for route advisories.
+      impactPathIndex = seg.impactTime === 0 ? i : i + 1;
+    }
     x += ux * dt; z += uz * dt; path.push({ x, z });
   }
   const hit = impactTime != null;
   return { ...result, valid: true, hit, onSolution: hit,
     timeToSolution: hit ? 0 : null, // an orbital ETA is not valid inside an accelerating field
-    timeOfFlight: impactTime ?? closestTime, impactTime, closestTime,
+    timeOfFlight: impactTime ?? closestTime, impactTime, impactPathIndex, closestTime,
     missDistance: Math.max(0, closest - combinedRadius), clearance: combinedRadius - closest,
-    predicted: { x: closestX, z: closestZ }, fieldAware: true, projectedPath: path,
+    predicted: impactPosition ?? { x: closestX, z: closestZ }, fieldAware: true, projectedPath: path,
     fieldClosestDist: closest, fieldClosestTime: closestTime,
     fieldDistortionRad: wrap(Math.atan2(closestZ - payload.pos.z, closestX - payload.pos.x) - heading),
     model: 'frozen_field', predictionHorizon: steps * dt };
@@ -149,7 +156,11 @@ export function resolveThrowCollateral(solution, payloadPos, payloadRadius, spot
         prev = point;
       }
     }
-    distance = Math.min(distance, segmentDistance(prev, solution.predicted, spot));
+    // Successful field paths already passed the predicted contact. Joining the
+    // last sample back to it would add a straight segment the body never flew.
+    if (!solution.onSolution || prev === payloadPos) {
+      distance = Math.min(distance, segmentDistance(prev, solution.predicted, spot));
+    }
     if (!Number.isFinite(distance) || distance > spot.r + halfWidth) continue;
     const clearance = distance - spot.r;
     if (!found || clearance < bestClearance) {
