@@ -38,6 +38,7 @@ import { validateRunStateForTick } from '../core/runState.js';
 import { runOwnsReward, createRewardDeathLedger } from '../combat/rewardEligibility.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { addCargo } from './cargo.js';
+import { REPAIR_CANISTER_MASS } from '../core/pickupKind.js';
 
 export const SWARM_REPAIR_KIND = 'swarm_repair';
 
@@ -244,7 +245,8 @@ export const swarmSupply = {
           + Math.sin(angle) * eject,
       },
       radius: 5,
-      mass: 0.1,
+      mass: REPAIR_CANISTER_MASS,
+      physicsBody: { dynamic: true, mass: REPAIR_CANISTER_MASS },
       collides: true,
       data: {
         kind: SWARM_REPAIR_KIND,
@@ -253,6 +255,7 @@ export const swarmSupply = {
         // cell picked up on a bigger hull should not be worth proportionally less.
         amount: 1,
         swarmRepair: true,
+        masslineTetherable: true,
         swarmDropIndex: index,
         despawnAt: now + SWARM_REPAIR_TTL_S,
       },

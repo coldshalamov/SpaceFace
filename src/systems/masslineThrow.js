@@ -732,6 +732,9 @@ export const masslineThrow = {
     const runtime = ensureThrowSubtree(state);
     const releaseId = `massline:throw:${state.tick}:${payload.id}`;
     const prediction = predictionReceipt(solution);
+    // The target-center bearing lives in the prediction. Cues follow the
+    // physical tangent, which can hit a hull without crossing its center.
+    const exitAngle = Math.atan2(finite(payload.vel?.z), finite(payload.vel?.x));
     const impulses = [];
     // OVH-01c2 rigger_sweet_spot — a release inside the lit window adds 25 % of the payload's
     // current speed along the swing the physics already earned. The impulse rides the same
@@ -771,9 +774,7 @@ export const masslineThrow = {
       errorRad: solution.errorRad,
       payloadSpeed: solution.payloadSpeed,
       exitSpeed: solution.payloadSpeed,
-      exitAngle: Number.isFinite(solution.interceptAngle)
-        ? solution.interceptAngle
-        : (payload.vel ? Math.atan2(payload.vel.z, payload.vel.x) : 0),
+      exitAngle,
       mode,
       tick: state.tick,
       time: finite(state.simTime, state.tick / 60),
@@ -814,7 +815,7 @@ export const masslineThrow = {
       id: 'massline.throw', lane: 'massline_throw',
       pos: { x: payload.pos.x, z: payload.pos.z },
       particles: 14, lights: 1,
-      direction: Math.atan2(payload.vel.z, payload.vel.x),
+      direction: exitAngle,
     });
     return true;
   },

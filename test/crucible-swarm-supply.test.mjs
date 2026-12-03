@@ -24,6 +24,7 @@ import {
 import { PRODUCTION_INIT_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
+import { REPAIR_CANISTER_MASS } from '../src/core/pickupKind.js';
 
 const SEED = 4242;
 const ARENA = 'helios_core';
@@ -131,6 +132,10 @@ test('a hurt hull gets a cell, and it drops where the body died — inside the s
   const dropped = cells(h);
   assert.equal(dropped.length, 1, `one cell after ${interval} kills`);
   const cell = dropped[0];
+  assert.equal(cell.mass, REPAIR_CANISTER_MASS, 'the supply drop has repair-canister mass');
+  assert.deepEqual(cell.physicsBody, { dynamic: true, mass: REPAIR_CANISTER_MASS },
+    'the supply drop participates in dynamic physics as a repair canister');
+  assert.equal(cell.data.masslineTetherable, true, 'the Line can latch the supply drop');
   assert.ok(
     Math.hypot(cell.pos.x - last.pos.x, cell.pos.z - last.pos.z) < 1,
     'it is on the corpse, not next to the player',
