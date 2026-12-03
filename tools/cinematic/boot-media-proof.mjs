@@ -178,7 +178,7 @@ try {
     { held, ...resumed });
   check('Continue reuses one ring', await page.locator('.boot-instrument').count() === 1);
   await page.evaluate(() => __bootMediaProof.fail()); await page.waitForTimeout(80);
-  check('failure pauses media without declaring completion', await page.evaluate(() => document.querySelector('video').paused && !__bootMediaProof.ring.snapshot().complete));
+  check('failure pauses media without declaring completion', await page.evaluate(() => document.querySelector('video').paused && !__bootMediaProof.progress.snapshot().complete));
   await page.evaluate(() => {
     const { bus, stage } = __bootMediaProof;
     bus.once('game:retryStart', () => {
@@ -189,8 +189,16 @@ try {
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
   check('Retry clears the failure pane', await page.locator('#boot-overlay [data-startup-failure="true"]').count() === 0);
   await page.evaluate(() => __bootMediaProof.finish());
-  await page.waitForTimeout(800);
-  check('renderer frame handoff completes and pauses loading media', await page.evaluate(() => __bootMediaProof.ring.snapshot().complete && document.querySelector('video').paused));
+  const handoff = await page.waitForFunction(() => {
+    const { state, progress } = __bootMediaProof;
+    const { render } = state;
+    if (!progress.snapshot().complete || !document.querySelector('video').paused
+        || document.querySelector('#boot-overlay').style.display !== 'none' || render.flightVeilHoldsSim
+        || !Number.isFinite(render.firstPlayableFrameAt)) return false;
+    return { frame: render.renderer.info.render.frame, submitted: render.worldSubmittedFrames };
+  }, null, { timeout: 6000 });
+  const handoffFrames = await handoff.jsonValue();
+  check('renderer frame handoff completes and pauses loading media', handoffFrames.submitted > 0, handoffFrames);
   check('native lifecycle has no runtime errors', errors.length === 0, errors);
   if (!skipBaseline) {
     await open(page, '?original&live');

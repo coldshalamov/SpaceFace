@@ -23,6 +23,7 @@ button{font:inherit;padding:12px 24px}.boot-wordmark{color:var(--ink)!important;
 import {getBootVisualizer} from '/src/ui/bootVisualizer.js';
 import {BOOT_MEDIA} from '/src/ui/bootMediaPlayback.js';
 import {createLoadingPresenter} from '/src/ui/loadingPresenter.js';
+import {getSharedLoadingDriver} from '/src/ui/loadingProgressDriver.js';
 import {mountBootRing} from '/src/ui/orrery/bootRing.js';
 import {createBus} from '/src/core/eventBus.js';
 const params=new URLSearchParams(location.search);
@@ -33,15 +34,29 @@ visual.start();
 const initial=await visual.ready;
 // Exercise the actual presenter/entry handoff with the same shared instance.
 const bus=createBus();
-const state={render:{renderer:{info:{render:{frame:10}}}}};
+const render={renderer:{info:{render:{frame:10}}},firstPlayableFrameAt:null,worldSubmittedFrames:0};
+const state={mode:'loading',render};
 const presenter=createLoadingPresenter({document,bus,state,hideDelayMs:30});
+const progress=getSharedLoadingDriver(document);
 const stage=(progress=.5)=>bus.emit('game:loadingProgress',{id:'authored-visuals',progress,ceiling:.78,label:'Building the opening scene',detail:'Preparing the authored opening route'});
 stage();
-window.__bootMediaProof={ready:true,initial,visual,presenter,bus,state,stage,ring:mountBootRing(document,document.querySelector('#boot-overlay')),
+mountBootRing(document,document.querySelector('#boot-overlay'));
+window.__bootMediaProof={ready:true,initial,visual,presenter,bus,state,stage,progress,
   block(ms=5000){setTimeout(()=>{window.__blocked={start:performance.timeOrigin+performance.now()};const end=performance.now()+ms;while(performance.now()<end){};window.__blocked.end=performance.timeOrigin+performance.now();},300)},
   hide(){presenter.hide({completed:false})},
   fail(){bus.emit('game:startFailed',{})},
-  finish(){bus.emit('mode:changed',{mode:'flight'});setTimeout(()=>state.render.renderer.info.render.frame++,100)},
+  finish(){
+    const previousMode=state.mode;
+    state.mode='flight';
+    bus.emit('mode:changed',{mode:state.mode,previousMode});
+    const submit=(time)=>{
+      render.renderer.info.render.frame++;
+      render.firstPlayableFrameAt??=time;
+      render.worldSubmittedFrames++;
+      if(render.flightVeilHoldsSim) requestAnimationFrame(submit);
+    };
+    requestAnimationFrame(submit);
+  },
 };
 document.querySelector('#load').onclick=()=>stage(.25);
 document.querySelector('#fail').onclick=()=>window.__bootMediaProof.fail();
