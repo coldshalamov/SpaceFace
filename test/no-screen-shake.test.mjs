@@ -114,6 +114,10 @@ test('CX-018 / CX-019: zero camera offset, zero shake, zero punch zoom, and zero
   stormy.cam.addTrauma(1.0, 'hullHit');
   stormy.cam.impactKick(1, 0, 4.0, 'hullHit');
   stormy.cam.killCam(500, { capital: true, cause: 'throwKillHeavy', direction: { x: 1, z: 0 } });
+  // CX-019: Swarm releases keep the frame still; the Adventure earned-release zoom is a separate
+  // contract and is covered where it belongs. This test is the zero-offset proof, so run it in Swarm.
+  quiet.state.run = { kind: 'survival', ruleset: 'swarm' };
+  stormy.state.run = { kind: 'survival', ruleset: 'swarm' };
   applyMasslineReleaseCameraCue(stormy.cam, stormy.state, {
     source: 'massline', physicsEarned: true, exitSpeed: 240, exitAngle: 0,
   });

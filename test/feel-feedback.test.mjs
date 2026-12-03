@@ -105,7 +105,7 @@ function assertDirection(dir, x, z, label) {
 }
 
 for (const door of ['adventure', 'swarm']) {
-  test(`G18-03: a light kill emits one ~2 wu directed beat in ${door}`, () => {
+  test(`CX-019: a light kill emits no camera beat in ${door}`, () => {
     const { state, cam, bus } = rig({ swarm: door === 'swarm' });
     bus.emit('entity:killed', {
       id: 'w1', killerId: PLAYER_ID, type: 'ship', mass: 16,
@@ -113,19 +113,17 @@ for (const door of ['adventure', 'swarm']) {
       presentation: { direction: { x: 0.6, z: 0.8 } },
     });
     const log = cam.killBeatLog();
-    assert.equal(log.length, 1, 'a light kill emits exactly one camera beat');
+    assert.equal(log.length, 1, 'the kill is still recorded for diagnostics');
     assert.equal(log[0].tier, 'light');
-    assert.equal(log[0].kick, true, 'the light beat is the directed nudge');
-    assert.equal(log[0].zoom, false, 'the light beat is not the zoom kiss');
-    const { peak, dir, tail } = settleKick(state, cam);
-    assert.ok(peak >= 1.5 && peak <= 2.05,
-      `light kill nudge ≈ 2 wu, got peak ${peak.toFixed(2)} wu`);
-    assertDirection(dir, 0.6, 0.8, door);
-    assert.ok(tail < peak * 0.5, 'the nudge settles after the beat');
+    // CX-019 hard law: zero impact offsets. The authored beat is recorded, never applied.
+    assert.equal(log[0].kick, false, 'no directed camera kick');
+    assert.equal(log[0].zoom, false, 'no zoom kiss');
+    const { peak } = settleKick(state, cam);
+    assert.ok(peak < 0.05, `the frame must not move, got peak ${peak.toFixed(3)} wu`);
   });
 }
 
-test('G18-03: a heavy kill keeps the authored zoom beat and is not doubled', () => {
+test('CX-019: a heavy kill records its beat but applies no camera zoom or kick', () => {
   const { state, cam, bus } = rig();
   bus.emit('entity:killed', {
     id: 'h1', killerId: PLAYER_ID, type: 'ship', mass: 240,
@@ -133,23 +131,22 @@ test('G18-03: a heavy kill keeps the authored zoom beat and is not doubled', () 
     presentation: { direction: { x: 1, z: 0 } },
   });
   const log = cam.killBeatLog();
-  assert.equal(log.length, 1, 'the heavy kill emits exactly one camera beat');
+  assert.equal(log.length, 1, 'the heavy kill is still recorded for diagnostics');
   assert.equal(log[0].tier, 'heavy');
-  assert.equal(log[0].zoom, true, 'the heavy tier keeps its zoom kiss');
-  assert.equal(log[0].kick, false, 'the heavy tier keeps NO directed kick — not doubled');
+  assert.equal(log[0].zoom, false, 'CX-019: no punch zoom on a hit');
+  assert.equal(log[0].kick, false, 'CX-019: no directed kick');
   let sawZoom = false;
   for (let i = 0; i < 30; i += 1) {
     cam.follow(DT);
     if (cam.zoomDiagnostics().pushZoom < 0) sawZoom = true;
   }
-  assert.ok(sawZoom, 'the heavy kiss still tightens the frame');
+  assert.equal(sawZoom, false, 'the frame must not tighten on a kill');
   const k = state.camera.kickOffset;
-  assert.ok(Math.hypot(k.x, k.z) < 0.05,
-    'the heavy beat must not gain a translational kick on top of its zoom');
+  assert.ok(Math.hypot(k.x, k.z) < 0.05, 'no translational kick');
 });
 
 for (const door of ['adventure', 'swarm']) {
-  test(`G18-03: a real slingshot release pulls ~3 wu along the throw in ${door}`, () => {
+  test(`CX-019: a slingshot release applies no pull in ${door}`, () => {
     const { state, cam } = rig({ swarm: door === 'swarm' });
     const exitAngle = Math.PI / 3;
     const receipt = applyMasslineReleaseCameraCue(cam, state, {
@@ -170,11 +167,13 @@ for (const door of ['adventure', 'swarm']) {
       releasePosition: { x: 0, z: 0 },
     });
     assert.equal(receipt.physicsEarned, true);
-    assert.equal(receipt.pullWu, 3, `${door}: release receipt carries the pull`);
-    const { peak, dir } = settleKick(state, cam);
-    assert.ok(peak >= 2.3 && peak <= 3.05,
-      `${door}: release pull ≈ 3 wu, got peak ${peak.toFixed(2)} wu`);
-    assertDirection(dir, Math.cos(exitAngle), Math.sin(exitAngle), door);
+    assert.equal(receipt.pullWu, 0, `${door}: CX-019 forbids the release pull`);
+    if (door === 'adventure') {
+      assert.ok(receipt.zoomFactor >= 0.06 && receipt.zoomFactor <= 0.14,
+        'Adventure keeps the shipped earned-release zoom');
+    } else {
+      assert.equal(receipt.zoomFactor, 0, 'Swarm keeps its frame still on a release');
+    }
   });
 }
 
@@ -210,7 +209,7 @@ test('G18-03: slow release (<= 60 wu/s) stays silent', () => {
   assert.ok(peak < 0.05, 'release <= 60 wu/s must not move the frame');
 });
 
-test('G18-03: swung-body release (massline:throw) pulls camera with real receipt', () => {
+test('CX-019: swung-body release (massline:throw) keeps the frame still', () => {
   const { state, cam } = rig();
   const exitAngle = Math.PI / 6;
   const receipt = applyMasslineReleaseCameraCue(cam, state, {
@@ -229,20 +228,22 @@ test('G18-03: swung-body release (massline:throw) pulls camera with real receipt
     time: 1.66,
   });
   assert.equal(receipt.physicsEarned, true);
-  assert.equal(receipt.pullWu, 3);
-  const { peak, dir } = settleKick(state, cam);
-  assert.ok(peak >= 2.3 && peak <= 3.05);
-  assertDirection(dir, Math.cos(exitAngle), Math.sin(exitAngle), 'adventure');
+  assert.equal(receipt.pullWu, 0);
+  const { peak } = settleKick(state, cam);
+  assert.ok(peak < 0.05, 'no release pull or kick');
 });
 
-test('G18-03: reduced motion emits none of the moving beats', () => {
+test('CX-019: reduced motion emits none of the moving beats', () => {
   const { state, cam, bus } = rig({ motionReduce: true });
   bus.emit('entity:killed', {
     id: 'w1', killerId: PLAYER_ID, type: 'ship', mass: 16,
     pos: { x: 60, z: 0 }, victimClass: 'wasp',
     presentation: { direction: { x: 1, z: 0 } },
   });
-  assert.equal(cam.killBeatLog().length, 0, 'reduced motion: no light beat at all');
+  for (const beat of cam.killBeatLog()) {
+    assert.equal(beat.kick, false, 'reduced motion: no kick');
+    assert.equal(beat.zoom, false, 'reduced motion: no zoom');
+  }
   const receipt = applyMasslineReleaseCameraCue(cam, state, {
     source: 'massline', physicsEarned: true, exitSpeed: 95, bonusDv: 0,
     exitAngle: Math.PI / 3, releaseId: 'r3',

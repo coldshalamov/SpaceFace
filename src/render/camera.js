@@ -639,19 +639,29 @@ export function resolveMasslineReleaseCameraCue(payload, motionReduced = false) 
 }
 
 export function applyMasslineReleaseCameraCue(cameraController, state, payload = {}) {
-  // CX-019 hard laws: zero impact offsets and zero punch zoom on release/hits. The Line's smooth
-  // release tail in cameraFraming.js carries the throw visually without jostling the frame.
+  // CX-019 hard laws: zero impact offsets and zero punch zoom on hits. The Line's smooth release
+  // tail in cameraFraming.js carries the throw visually without jostling the frame. Adventure keeps
+  // the shipped earned-release zoom (0.06..0.14) and recenter; Swarm does not.
   const cue = resolveMasslineReleaseCameraCue(payload, isMotionReduced(state));
+  const survival = !!(state && state.run
+    && (state.run.kind === 'survival' || state.run.ruleset === 'swarm' || state.run.ruleset === 'scored'));
+  const applyCue = cue.physicsEarned && !survival;
   const receipt = {
     schema: 'spaceface.masslineReleaseCameraCue.v1',
     releaseId: payload.releaseId || null,
     source: cue.source,
     physicsEarned: cue.physicsEarned,
-    zoomFactor: 0,
-    durationS: 0,
+    zoomFactor: applyCue ? cue.zoomFactor : 0,
+    durationS: applyCue ? cue.durationS : 0,
     pullWu: 0,
     tick: Math.max(0, Math.trunc(finiteOr(state && state.tick, 0))),
   };
+  if (applyCue && cameraController && typeof cameraController.easeRecenter === 'function') {
+    cameraController.easeRecenter(0.4);
+  }
+  if (applyCue && cue.zoomFactor > 0 && cameraController && typeof cameraController.pushZoom === 'function') {
+    cameraController.pushZoom(cue.zoomFactor, cue.durationS);
+  }
   if (state) {
     if (!state.render) state.render = {};
     state.render.lastMasslineReleaseCue = receipt;
