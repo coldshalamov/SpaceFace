@@ -71,9 +71,15 @@ The existing show-route evaluator passes this observation: rounds 1-5 cleared; I
 - The kill-attribution owner needs inspection because `entity:killed` rows in this run had `cause: null`; the bot's classifier therefore cannot distinguish room impact kills reliably.
 - The Iron Maw timing owner is the capital-boss encounter path; on this seed it is not stuck.
 
+## Second Easy seed
+
+A follow-up seed-4242 run with the same persona and difficulty also cleared rounds 1-5 and killed Iron Maw. It produced 12 releases, 9 qualified releases, 2 hits within 2 s (**22.22%**), 3 slow releases and again **0 classified room kills** (79 bullet, 11 other, 90 total). Miss causes were 3 blocked, 3 outside window and 1 target moved. Iron Maw spawned at 167.117 s, engaged at 172.633 s and died at 190.033 s. Across the two seeds the combined qualified-hit rate is **5/25 = 20.0%**, with zero classified room kills.
+
+Raw second-seed evidence is preserved beside the first run as `.devshots/vm-lanes/t4-encounter-receipts/easy-swarm-round5-seed4242.json` and `seed4242.log`.
+
 ## What is still wrong or unverified
 
-- This is one deterministic seed/persona run, not a multi-seed confidence interval.
+- Two deterministic seed/persona runs are a small sample, not a broad confidence interval.
 - No rendered screenshots were captured; the repeatable evidence is exact deterministic input seed plus sim-time/fixed-step-frame receipts. The visual-frame part of the lane row remains open.
 - Hit timestamps are not individually exported by the current metrics schema; only first-hit latency and miss receipts are itemized.
 - A low bot hit rate is not automatically a player-facing defect: `gunner:ordinary` aim and release choices are part of the measurement. It is still a repeatable Easy baseline for comparison.
