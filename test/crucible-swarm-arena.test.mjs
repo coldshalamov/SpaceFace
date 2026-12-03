@@ -163,7 +163,9 @@ test('a swarm wave installs a real debris field, not three landmarks', () => {
 test('nothing spawns on the player, or inside another rock', () => {
   const h = boot();
   h.bus.emit('run:wavePlanned', { wave: 1, plan: planFor(1) });
-  const field = rocks(h);
+  // The authored opening pocket is placed in the Foundry court by its own plan, not in the ring;
+  // it is checked by the first-screen test. The band contract applies to ring debris.
+  const field = rocks(h).filter((rock) => !(rock.data && rock.data.openingPocket));
   for (const rock of field) {
     const d = Math.hypot(rock.pos.x - h.player.pos.x, rock.pos.z - h.player.pos.z);
     assert.ok(d >= TIER1.safeRadius, `rock at ${d.toFixed(0)} clears the safe radius`);
