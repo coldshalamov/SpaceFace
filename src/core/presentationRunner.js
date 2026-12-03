@@ -776,8 +776,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   }
 
   function enterRestoring(target, reason) {
-    // Time spent hidden or suspended is not a failed foreground recovery attempt.
-    contextOutageStartedAt = null;
     restoreTarget = target;
     diagnostics.restoreTarget = target;
     if (lifecycleState === LOOP_LIFECYCLE_STATES.RESTORING) {
@@ -786,6 +784,9 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       return;
     }
 
+    // A new return from suspension starts a foreground recovery window. Focus and
+    // visibility updates during that same restore keep the existing deadline.
+    contextOutageStartedAt = null;
     const wasSuspended = suspended;
     // Advance the presentation generation before telling a worker-owned clock to
     // pause. A tick may already be in flight when the lifecycle edge arrives;

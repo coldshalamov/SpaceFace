@@ -122,6 +122,48 @@ test('a graphics context that never restores has a bounded recovery window', () 
   } finally { h.loop.close(); }
 });
 
+test('only a new native suspension renews the graphics recovery window', () => {
+  for (const transition of ['foreground focus', 'document visibility', 'another minimize']) {
+    const failures = [];
+    let sendLifecycle;
+    const h = harness({
+      lifecyclePort: { subscribe(listener) { sendLifecycle = listener; } },
+      onPresentationFailure: failure => failures.push(failure.code),
+    });
+    try {
+      h.state.render = { contextLost: true, contextRecovery: { pending: true } };
+      createTimeEffects(h.state).set('webgl-context-loss', { scale: 0 });
+      h.registry.renderUpdate = (_alpha, _dt, frame) => { frame.worldSubmitted = false; return false; };
+
+      sendLifecycle({ state: 'hidden-or-minimized', sequence: 1, reason: 'minimize' });
+      sendLifecycle({ state: 'foreground-occluded', sequence: 2, reason: 'restore' });
+      h.frame(1017);
+      h.frame(60000);
+      assert.deepEqual(failures, []);
+
+      if (transition === 'another minimize') {
+        sendLifecycle({ state: 'hidden-or-minimized', sequence: 3, reason: 'minimize' });
+        assert.equal(h.pending.size, 0);
+        sendLifecycle({ state: 'foreground-visible', sequence: 4, reason: 'restore' });
+        h.frame(120000);
+        assert.deepEqual(failures, [], 'time minimized does not spend the new foreground grace');
+        h.frame(180001);
+      } else {
+        if (transition === 'foreground focus') {
+          sendLifecycle({ state: 'foreground-visible', sequence: 3, reason: 'focus' });
+        } else {
+          h.visibility.visibilityState = 'hidden';
+          h.visibility.dispatchEvent(new Event('visibilitychange'));
+        }
+        assert.equal(h.loop.isSuspended(), false);
+        h.frame(61018);
+      }
+      assert.deepEqual(failures, ['GRAPHICS_RECOVERY_TIMED_OUT'], transition);
+      assert.equal(h.pending.size, 0);
+    } finally { h.loop.close(); }
+  }
+});
+
 test('successful context recovery cancels the outage deadline', () => {
   const failures = [];
   const h = harness({ onPresentationFailure: failure => failures.push(failure) });
