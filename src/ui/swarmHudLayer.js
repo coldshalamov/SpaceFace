@@ -963,7 +963,7 @@ export const SWARM_HUD_LAYER_CSS = `
   gap: 2px;
   padding: 5px 12px 5px 10px;
   border-left: 2px solid var(--dp-lamp, #f2b950);
-  background: linear-gradient(90deg, rgb(8 10 14 / .80) 0%, rgb(8 10 14 / .50) 80%, transparent 100%);
+  background: var(--visor-flight-fade, linear-gradient(90deg, rgb(8 10 14 / .80) 0%, rgb(8 10 14 / .50) 80%, transparent 100%));
   text-shadow: 0 1px 3px rgb(4 6 9 / .92);
 }
 .sf-swhud__cast[hidden] { display: none; }
@@ -979,7 +979,7 @@ export const SWARM_HUD_LAYER_CSS = `
   font-size: 12px;
   line-height: 1.3;
   color: var(--dp-ink, #e8e2d4);
-  background: linear-gradient(90deg, rgb(8 10 14 / .76) 0%, rgb(8 10 14 / .42) 78%, transparent 100%);
+  background: var(--visor-flight-fade, linear-gradient(90deg, rgb(8 10 14 / .76) 0%, rgb(8 10 14 / .42) 78%, transparent 100%));
   text-shadow: 0 1px 3px rgb(4 6 9 / .92);
 }
 .sf-swhud__note[hidden] { display: none; }
@@ -1086,17 +1086,16 @@ export const SWARM_HUD_LAYER_CSS = `
 }
 .sf-swhud__round-unit[hidden] { display: none; }
 
-/* Boss Machine-Plate — lit Foundry steel plate with heavy 12 px segmented armor bar */
+/* Boss readout keeps the instrument glass and signals danger along its top and armor bar. */
 .sf-swhud__boss {
   width: min(420px, 56vw);
   padding: 7px 14px 9px;
   display: flex;
   flex-direction: column;
   gap: 5px;
-  background: var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), linear-gradient(180deg, rgb(22 18 18 / .92) 0%, rgb(11 11 15 / .94) 100%);
-  border: 1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
+  background: var(--visor-glass, linear-gradient(145deg, rgb(23 51 73 / .94), rgb(13 32 50 / .94)));
+  border: 1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
   border-top: 2px solid var(--dp-danger, #ff5038);
-  border-bottom: 1px solid rgb(255 110 82 / .34);
   border-radius: 6px;
   box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
   text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));

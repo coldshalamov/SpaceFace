@@ -1094,29 +1094,24 @@ body.sf-swarm-hud .sf-sj__boss,
   font-variant-numeric:tabular-nums; color:var(--dp-ink, var(--sf-paper));
   animation:sf-sj-rise .24s var(--dp-ease-out, cubic-bezier(.16,1,.3,1)) both; }
 .sf-sj__tallyrow[hidden] { display:none; }
-/* — the boss furniture (standalone lit Foundry machine-plate with heavy segmented bar) — */
-.sf-sj__card { order:2; display:flex; flex-direction:column; align-items:center; gap:3px; padding:8px 22px;
-  background:var(--dp-fin-sheen), linear-gradient(180deg, rgb(22 18 18 / .92) 0%, rgb(11 11 15 / .94) 100%);
-  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
+/* The boss's red edge and armor mark danger on the shared flight glass. */
+.sf-sj__card, .sf-sj__boss {
+  background:var(--visor-glass, linear-gradient(145deg, rgb(23 51 73 / .94), rgb(13 32 50 / .94)));
+  border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
   border-top:2px solid var(--dp-danger, #ff5038);
-  border-bottom:1px solid rgb(255 110 82 / .36);
   border-radius:6px;
   box-shadow:var(--dp-fin-plate);
+}
+.sf-sj__card { order:2; display:flex; flex-direction:column; align-items:center; gap:3px; padding:8px 22px;
   text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
   animation:sf-sj-slam .22s var(--dp-ease-out, cubic-bezier(.16,1,.3,1)) both; }
 .sf-sj__card[hidden] { display:none; }
 .sf-sj__cardtitle { font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
-  font-weight:800; font-size:20px; letter-spacing:-.01em; color:var(--dp-ink, var(--sf-paper)); }
+  font-weight:800; font-size:20px; letter-spacing:-.01em; color:var(--visor-copy, var(--dp-ink, var(--sf-paper))); }
 .sf-sj__cardline { font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
-  font-weight:500; font-size:13px; color:var(--dp-ink-dim, #b7b4a6); }
+  font-weight:500; font-size:13px; color:var(--visor-flight-muted, var(--dp-ink-dim, #b7b4a6)); }
 .sf-sj__boss { order:0; width:min(420px, 56vw); padding:7px 14px 9px;
-  display:flex; flex-direction:column; gap:5px;
-  background:var(--dp-fin-sheen), linear-gradient(180deg, rgb(22 18 18 / .92) 0%, rgb(11 11 15 / .94) 100%);
-  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
-  border-top:2px solid var(--dp-danger, #ff5038);
-  border-bottom:1px solid rgb(255 110 82 / .34);
-  border-radius:6px;
-  box-shadow:var(--dp-fin-plate); }
+  display:flex; flex-direction:column; gap:5px; }
 .sf-sj__boss[hidden] { display:none; }
 .sf-sj__bosshead { display:flex; align-items:baseline; justify-content:space-between; gap:10px; width:100%; }
 .sf-sj__bossname { font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);

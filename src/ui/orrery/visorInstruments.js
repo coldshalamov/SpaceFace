@@ -231,6 +231,9 @@ const CSS = `
   inset:auto 3px 0; max-width:none; transform:none; font:540 clamp(12px,.95vw,15px)/1.2 var(--visor-font);
   text-transform:none; letter-spacing:0; text-shadow:0 1px 2px #060c13;
 }
+.orr-cluster--visor .orr-cluster__key:not(:is(.is-active,.is-running,.is-held,.is-armed,.is-firing,.is-locked,.is-empty,.is-cooldown)) .orr-cluster__keytag {
+  color:var(--visor-copy, #f0f5f8);
+}
 .orr-cluster--visor .orr-cluster__keytag::before { content:none; }
 .orr-cluster.orr-cluster--visor .orr-cluster__key .orr-cluster__keyword { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .orr-cluster.orr-cluster--visor .orr-cluster__key .orr-cluster__keyshort { display:none; }
@@ -312,7 +315,7 @@ const CSS = `
 @keyframes orr-visor-cast { from { transform:scale(.86); } to { transform:none; } }
 .orr-cluster--visor .orr-cluster__perks { top:auto !important; left:0 !important; bottom:calc(100% + 9px); flex-direction:row; }
 .orr-cluster--visor .orr-cluster__payload { top:auto !important; left:auto !important; right:0; bottom:calc(100% + 9px); gap:3px;
-  padding:3px 9px 3px 10px; background:rgb(6 14 23 / .9); border-left:2px solid #a9edf4; box-shadow:0 4px 12px rgb(0 0 0 / .35); }
+  padding:3px 9px 3px 10px; background:var(--visor-flight-glass, rgb(6 14 23 / .9)); border-left:2px solid var(--visor-ice, #a9edf4); box-shadow:0 4px 12px rgb(0 0 0 / .35); }
 .orr-cluster--visor .orr-cluster__weight { font:600 12px/1.2 var(--visor-font); letter-spacing:.08em; text-transform:uppercase; color:#eaf6fa; }
 .orr-cluster--visor .orr-cluster__payload.is-quiet { display:none; }
 .orr-cluster--visor .orr-cluster__next { top:auto; left:0; bottom:calc(100% + 9px); width:100%; }

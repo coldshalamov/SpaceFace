@@ -9,11 +9,16 @@ ${S} {
   --visor-copy:#f0f5f8;
   --visor-flight-muted:#c5d8e1;
   --visor-font:var(--dp-face-read, "Instrument Sans", Arial, sans-serif);
-  --visor-glass:linear-gradient(153deg, rgb(13 30 41 / .94), rgb(8 19 27 / .91));
+  --visor-blue-top:39 77 103;
+  --visor-blue-mid:23 51 73;
+  --visor-blue-base:13 32 50;
+  /* Compact labels and longer text get the same tint with stronger backing. */
+  --visor-glass:linear-gradient(145deg, rgb(var(--visor-blue-mid) / .94), rgb(var(--visor-blue-base) / .94));
   --visor-flight-glass:
-    linear-gradient(180deg, rgb(177 228 248 / .045), transparent 40%, rgb(0 6 12 / .08)),
-    linear-gradient(145deg, rgb(29 61 82 / .76), rgb(16 40 57 / .70) 48%, rgb(11 27 43 / .73));
-  --visor-flight-glass-rim:rgb(163 218 237 / .29);
+    linear-gradient(180deg, rgb(177 228 248 / .065), transparent 42%, rgb(0 6 12 / .08)),
+    linear-gradient(145deg, rgb(var(--visor-blue-top) / .76), rgb(var(--visor-blue-mid) / .72) 48%, rgb(var(--visor-blue-base) / .74));
+  --visor-flight-glass-rim:rgb(164 216 239 / .36);
+  --visor-flight-fade:linear-gradient(90deg, rgb(var(--visor-blue-mid) / .84), rgb(var(--visor-blue-base) / .52) 72%, transparent);
   --visor-cut:polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
   --visor-panel-cut:polygon(14px 0,calc(100% - 14px) 0,100% 14px,100% calc(100% - 14px),calc(100% - 14px) 100%,14px 100%,0 calc(100% - 14px),0 14px);
   --visor-panel-rim:polygon(evenodd,14px 0,calc(100% - 14px) 0,100% 14px,100% calc(100% - 14px),
@@ -107,7 +112,7 @@ ${S} #hud .sf-radar-wrap--chart .sf-radar-objective-key[data-mode="legend"] { di
 }
 .sf-flight-chart__range[aria-pressed="true"] {
   border-color:var(--visor-ice); color:var(--visor-ice);
-  background:var(--dp-fin-sheen), linear-gradient(180deg, rgb(18 46 60 / .92), rgb(11 28 40 / .94));
+  background:var(--visor-glass);
 }
 
 ${S} #hud .sf-ft.sf-ft--world-receipt, ${S} .sf-woi[data-visor-anchor="1"] {
@@ -183,9 +188,9 @@ ${S} #hud > .sf-leftcontext > .sf-mission-tracker {
   box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35)) !important;
   padding-block:12px !important; padding-right:12px !important;
 }
-${S} #hud > .sf-leftcontext > :not(.sf-mission-tracker) { background:linear-gradient(90deg,rgb(7 18 27 / .91),rgb(7 18 27 / .23)) !important; }
+${S} #hud > .sf-leftcontext > :not(.sf-mission-tracker) { background:var(--visor-flight-fade) !important; }
 ${S} #hud > .sf-leftcontext > .sf-commtape {
-  padding:5px 9px; row-gap:3px; background:linear-gradient(90deg,rgb(7 18 27 / .74),rgb(7 18 27 / .09)) !important;
+  padding:5px 9px; row-gap:3px;
 }
 ${S} #hud .sf-commtape__news { padding-top:3px; min-width:0; max-width:min(360px, 34vw); overflow:hidden; }
 /* The wire is a headline, not a watermark: a dark backing plate under the words so a bright
@@ -505,6 +510,7 @@ ${S} #hud .sf-field-pill {
   clip-path:polygon(0 0,calc(100% - 7px) 0,100% 7px,100% 100%,0 100%);
   font-family:var(--dp-face-read,sans-serif); font-variation-settings:normal; letter-spacing:.055em;
 }
+${S} #hud .sf-tell { background:var(--visor-glass); border-color:var(--visor-flight-glass-rim); }
 ${S} :is(#alerts,#sf-stage-banner) .sf-alert:not(.sf-alert--dock) {
   --alert-accent:var(--visor-ice);
   position:relative; overflow:hidden;
@@ -714,7 +720,7 @@ ${S} #sf-prompt-deck .sf-prompt__choice:focus-visible { outline:2px solid #f2b95
 ${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled)::after { border-color:#ffd98c; }
 ${S} .sf-alert.sf-alert--dock {
   border:1px solid rgb(242 185 80 / .58) !important; border-radius:8px !important;
-  background:var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), linear-gradient(180deg, rgb(20 24 31 / .93), rgb(11 15 21 / .95)) !important;
+  background:var(--visor-flight-glass) !important;
   box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35)) !important;
   color:#ffd98c;
 }
@@ -759,13 +765,13 @@ ${S} #hud .sf-toast__decay, ${S} #sf-stage-feed .sf-toast__decay {
 ${S} #hud .sf-toast:focus-visible, ${S} #sf-stage-feed .sf-toast:focus-visible { outline:2px solid var(--visor-ice); outline-offset:2px; }
 ${S} .sf-speaker {
   border-radius:6px !important;
-  border:1px solid rgb(242 240 234 / .16) !important;
+  border:1px solid var(--visor-flight-glass-rim) !important;
   border-left:3px solid #f2b950 !important;
-  background:linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%) !important;
+  background:var(--visor-glass) !important;
   box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 14px 34px rgb(0 0 0 / .58), 0 3px 10px rgb(0 0 0 / .4) !important;
-  color:#f4f2ec !important;
+  color:var(--visor-copy) !important;
 }
-${S} .sf-comm-backlog { background:linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%) !important; border:1px solid rgb(242 240 234 / .16) !important; border-top:3px solid #f2b950 !important; border-radius:6px !important; color:#f4f2ec; }
+${S} .sf-comm-backlog { background:var(--visor-glass) !important; border:1px solid var(--visor-flight-glass-rim) !important; border-top:3px solid #f2b950 !important; border-radius:6px !important; color:var(--visor-copy); }
 ${S} .sf-comm-backlog::before, ${S} .sf-comm-backlog::after { content:none; display:none; }
 ${S} .sf-comm-backlog :is(button,summary):focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
 ${S} .sf-comm-backlog__close:hover { border-color:#f2b950; background:#272b34; }
