@@ -3,12 +3,187 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { FOUNDRY_DECK_Y, createFoundrySet, isFoundrySetEntry } from '../src/render/arenaSets/foundrySet.js';
 import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
-import { render, withFoundryStowawayReserve } from '../src/render/renderer.js';
+import { disposeObjectNode, render, withFoundryStowawayReserve } from '../src/render/renderer.js';
 import { planFoundryVisualReserve } from '../src/runtime/foundryVisualReservePlan.js';
 import { planOrdinarySwarmRound } from '../src/runtime/survivalRoundPlan.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
 import { foundryPlateShape } from '../src/data/foundryPlate.js';
+import { bakeFoundryLight } from '../src/render/arenaSets/foundryLightBake.js';
+import { FOUNDRY_LIGHT_RAMP, makeFoundryBodyLightMaterial } from '../src/render/arenaSets/foundryStoredLightMaterial.js';
+import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
+import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
+
+test('Foundry body tint keeps its per-object Plow rim on the direct draw', t => {
+  const source = new THREE.MeshStandardMaterial();
+  installIllustratedSurface(source);
+  const tinted = makeFoundryBodyLightMaterial(source, { uniforms: {} });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), tinted);
+  t.after(() => { source.dispose(); tinted.dispose(); mesh.geometry.dispose(); });
+  const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+  tinted.onBeforeCompile(shader);
+  markPlowRim(mesh, 0.55);
+  tinted.onBeforeRender(null, null, null, mesh.geometry, mesh);
+  assert.equal(shader.uniforms.sfPlowRim.value, 0.55);
+  markPlowRim(mesh, 0);
+  tinted.onBeforeRender(null, null, null, mesh.geometry, mesh);
+  assert.equal(shader.uniforms.sfPlowRim.value, 0);
+});
+
+test('the Foundry admits stored room light without additive pools or practical-light draws', async t => {
+  const originalWorker = globalThis.Worker;
+  globalThis.Worker = class {
+    postMessage(spec) {
+      queueMicrotask(() => this.onmessage({ data: bakeFoundryLight(spec) }));
+    }
+    terminate() {}
+  };
+  t.after(() => { globalThis.Worker = originalWorker; });
+  const scene = new THREE.Scene();
+  const warmed = [];
+  const deck = new THREE.Texture();
+  const propGeometry = new THREE.BoxGeometry(1, 0.6, 0.5);
+  const propMaterial = new THREE.MeshStandardMaterial();
+  const prop = { primitives: [{ name: 'LOD0_Hull', tags: { lod: 'lod0' }, geometry: propGeometry, material: propMaterial }] };
+  t.after(() => { propGeometry.dispose(); propMaterial.dispose(); });
+  const set = createFoundrySet(scene, {
+    renderer: { initTexture(texture) { warmed.push(texture); } },
+    loadPart: async () => prop,
+    loadDeckTexture: async () => deck,
+  });
+  t.after(() => set.dispose());
+  const tiles = set.root.getObjectByName('Foundry steel plating');
+  const machines = set.root.getObjectByName('Foundry machinery and trusses');
+  const fallback = tiles.material;
+  await set.ready;
+  assert.notEqual(tiles.material, fallback);
+  assert.equal(set.root.getObjectByName('Foundry light pools'), undefined);
+  assert.equal(set.root.children.some(mesh => mesh.isPointLight), false);
+  assert.equal(tiles.material.map, deck);
+  assert.equal(deck.colorSpace, THREE.SRGBColorSpace);
+  assert.notEqual(tiles.material.customProgramCacheKey(), machines.material.customProgramCacheKey());
+  const shader = { ...THREE.ShaderLib.basic, uniforms: {} };
+  tiles.material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.foundryLayers.value, warmed[0]);
+  assert.deepEqual([warmed[0].image.width, warmed[0].image.height], [1040, 800]);
+  assert.match(shader.fragmentShader, /foundryDeckXZ \+ sheenOffset/);
+  const bodyShader = { ...THREE.ShaderLib.standard, uniforms: {} };
+  const bodyTint = makeFoundryBodyLightMaterial(propMaterial, { uniforms: shader.uniforms });
+  t.after(() => bodyTint.dispose());
+  bodyTint.onBeforeCompile(bodyShader);
+  assert.match(bodyShader.vertexShader, /foundryBodyLight = clamp\(foundryLightAt\(hallSeat\), 0\.0, 1\.0\)/);
+  assert.match(bodyShader.fragmentShader, /diffuseColor\.rgb \*= mix\(vec3\(0\.58\), vec3\(1\.0\), foundryBodyLight\)/);
+  assert.doesNotMatch(bodyShader.fragmentShader, /outgoingLight \+=/);
+  set.center.x = 510;
+  set.center.z = -200;
+  set.frame(0, { toLocal(center, out) { out.x = center.x - 400; out.z = center.z + 100; } });
+  const worldToHall = shader.uniforms.foundryWorldToHall.value;
+  assert.deepEqual(new THREE.Vector3(110, 0, -100).applyMatrix4(worldToHall).toArray(), [0, 0, 0]);
+
+  const sharedBodyMaterial = new THREE.MeshStandardMaterial();
+  sharedBodyMaterial.userData.spacefaceSharedAsset = true;
+  const firstBody = new THREE.Mesh(new THREE.BoxGeometry(), sharedBodyMaterial);
+  const secondBody = new THREE.Mesh(new THREE.BoxGeometry(), sharedBodyMaterial);
+  const rock = new THREE.InstancedMesh(propGeometry, sharedBodyMaterial, 1);
+  const pool = { variants: [{ mesh: rock }], keyed: new Map() };
+  const records = [{ mesh: firstBody }, { mesh: secondBody }];
+  let sourceDisposals = 0;
+  sharedBodyMaterial.addEventListener('dispose', () => sourceDisposals++);
+  t.after(() => sharedBodyMaterial.dispose());
+  set.tintBodies(records, pool);
+  const sharedTint = firstBody.material;
+  assert.notEqual(sharedTint, sharedBodyMaterial);
+  assert.equal(secondBody.material, sharedTint);
+  assert.equal(rock.material, sharedTint);
+  let tintDisposals = 0;
+  sharedTint.addEventListener('dispose', () => tintDisposals++);
+  disposeObjectNode(firstBody);
+  assert.equal(firstBody.material, sharedBodyMaterial);
+  assert.equal(secondBody.material, sharedTint);
+  assert.equal(tintDisposals, 0);
+  rock.dispose();
+  assert.equal(rock.material, sharedBodyMaterial);
+  assert.equal(tintDisposals, 0);
+  const glass = new THREE.MeshStandardMaterial({ transparent: true });
+  secondBody.material = glass;
+  set.tintBodies([{ mesh: secondBody }], null);
+  assert.equal(secondBody.material, glass, 'release cannot restore over a newer material');
+  assert.equal(tintDisposals, 1, 'the last replaced or retired user releases the tint');
+  assert.equal(sourceDisposals, 0, 'the runtime asset retains its source material');
+  disposeObjectNode(secondBody);
+  assert.equal(tintDisposals, 1);
+
+  const props = set.root.children.filter(mesh => mesh.name === 'Foundry static props');
+  assert.equal(props.length, 1);
+  const [roomProps] = props;
+  const { geometry, material } = roomProps;
+  const index = geometry.getIndex();
+  const fullIndex = index.array.slice();
+  const bounds = geometry.boundingSphere;
+  const camera = new THREE.OrthographicCamera(-180, 180, 180, -180, 10, 3000);
+  camera.up.set(0, 0, -1);
+  scene.updateMatrixWorld(true);
+  const aimAt = x => {
+    camera.position.set(x + 110, 900, 2050);
+    camera.lookAt(x + 110, 0, 2050);
+  };
+  aimAt(-2250);
+  assert.equal(set.applyStaticSectorVisibility(camera), true);
+  const leftCount = geometry.drawRange.count;
+  assert.ok(leftCount > 0 && leftCount < fullIndex.length && leftCount % 3 === 0);
+  const left = index.array.slice(0, leftCount);
+  const version = index.version;
+  assert.equal(set.applyStaticSectorVisibility(camera), false);
+  assert.equal(index.version, version);
+  aimAt(2300);
+  assert.equal(set.applyStaticSectorVisibility(camera), true);
+  assert.ok(geometry.drawRange.count > 0 && geometry.drawRange.count < fullIndex.length);
+  assert.notDeepEqual(index.array.slice(0, geometry.drawRange.count), left);
+  assert.equal(roomProps.castShadow, false);
+  assert.equal(roomProps.material, material);
+  assert.equal(roomProps.geometry.boundingSphere, bounds);
+  assert.equal(roomProps.geometry.getIndex(), index);
+  assert.equal(set.applyStaticSectorVisibility(null), true);
+  assert.equal(geometry.drawRange.count, fullIndex.length);
+  assert.deepEqual(index.array, fullIndex);
+
+  const titleParent = new THREE.Group();
+  titleParent.scale.setScalar(0.25);
+  scene.add(titleParent);
+  titleParent.add(set.root);
+  set.frame(0);
+  const hallPoint = new THREE.Vector3(40, 0, -40);
+  assert.deepEqual(set.root.localToWorld(hallPoint.clone()).applyMatrix4(worldToHall).toArray(), hallPoint.toArray());
+});
+
+test('the stored-light ramp carries the plan colours: sodium house, white-orange fire', async t => {
+  // CX-181 §4.1: layer A is sodium `#ffb061`; layer B is `#ffd9a0` at the source falling to
+  // `#ff7a2a`. The stop table is the one owner the shader is built from, so this pin is the
+  // colour contract a later tuning change must move deliberately, not by eye.
+  const hex = (channels) => `#${channels
+    .map((value) => Math.round(value * 255).toString(16).padStart(2, '0')).join('')}`;
+  assert.equal(hex(FOUNDRY_LIGHT_RAMP.house.high), '#ffb061');
+  assert.equal(hex(FOUNDRY_LIGHT_RAMP.fire.high), '#ffd9a0');
+  assert.equal(hex(FOUNDRY_LIGHT_RAMP.fire.low), '#ff7a2a');
+
+  const source = new THREE.MeshBasicMaterial();
+  const { createFoundryStoredLight, makeFoundryStoredLightMaterial } =
+    await import('../src/render/arenaSets/foundryStoredLightMaterial.js');
+  const bake = bakeFoundryLight({
+    minX: -40, minZ: -40, maxX: 40, maxZ: 40, texelWu: 10, directionTexelWu: 20,
+    lamps: [{ layer: 0, x: 0, z: 0, radius: 30, strength: 1 }], occluders: [],
+  });
+  const material = makeFoundryStoredLightMaterial(source, createFoundryStoredLight(bake, (texture) => {
+    t.after(() => texture.dispose());
+    return texture;
+  }), { floor: true });
+  t.after(() => { material.dispose(); source.dispose(); });
+  const shader = { vertexShader: THREE.ShaderLib.basic.vertexShader, fragmentShader: THREE.ShaderLib.basic.fragmentShader, uniforms: {} };
+  material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.69, 0\.38\)/);
+  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.478, 0\.165\)/);
+  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.851, 0\.627\)/);
+});
 
 test('the Foundry intro uses its remaining preparation slot for the first scheduled ship', async () => {
   const attempted = [];
@@ -108,12 +283,17 @@ test('Foundry scenery mounts exclusively on Swarm Foundry entry and retires with
   assert.equal(owner._syncFoundrySet('swarm:arenaEntered', run), false);
   assert.equal(owner.scene.children.length, 1);
   const deck = owner._foundrySet.root;
-  assert.deepEqual(owner._foundrySet.center, { x: 600, z: 140 }, 'the launch ship sits at the authored hall start');
+  assert.deepEqual(owner._foundrySet.center, { x: 600, z: 140 }, 'before the worker receipt, the pilot is 260 WU from the hearth');
+  assert.deepEqual([deck.position.x, deck.position.z], [600, 140]);
   assert.equal(owner._syncFoundrySet('sector:enter', run), false, 'an ordinary sector update preserves the active Foundry');
   assert(owner._foundrySet.root === deck, 'the same scene root stays attached');
+  owner._foundryHallAnchor = { x: 800, z: -1200 };
   deck.removeFromParent();
   assert.equal(owner._reconcileFoundrySetWithRun(), true, 'the live run restores an unexpectedly detached deck');
   assert.equal(owner.scene.children.length, 1);
+  const restored = owner._foundrySet;
+  assert.deepEqual(restored.center, owner._foundryHallAnchor, 'a worker-provided centre takes precedence over the current pilot');
+  assert.deepEqual([restored.root.position.x, restored.root.position.z], [800, -1200]);
   // Owner release checklist 2026-11-20: Shadows Off must mean off in the Foundry too. The set
   // used to force the sun shadow map on over the player's setting.
   assert.equal(owner._shadowSettingOn, false, 'the Foundry honours Shadows Off');
@@ -197,8 +377,8 @@ test('the level anchors the set at its centre; round plates stand on foundations
   const hall = planFoundryHall({ at });
   // The level's pieces are collision-only bodies; any one of them places the whole set.
   const piece = hall.solids.find(toy => toy.hallPiece === 'wall');
-  const levelRow = Object.freeze({ pos: Object.freeze(piece.pos), rot: 0, alive: true,
-    data: Object.freeze({ roomKind: piece.kind, roomToyId: piece.id, foundryHallPiece: piece.hallPiece }) });
+  const levelRow = { pos: Object.freeze(piece.pos), rot: 0, alive: true,
+    data: Object.freeze({ roomKind: piece.kind, roomToyId: piece.id, foundryHallPiece: piece.hallPiece }) };
   const plate = { id: 'foundry_plate_1', kind: 'plate', pos: { x: at.x + 300, z: at.z - 200 },
     normal: { x: 0, z: 1 }, halfWidth: 48, referenceRadius: 26 };
   const shape = foundryPlateShape(plate);
@@ -224,6 +404,12 @@ test('the level anchors the set at its centre; round plates stand on foundations
   const bankLenses = set.root.getObjectByName('Foundry bank marker lenses');
   assert.equal(workLenses.instanceColor, null);
   assert.equal(bankLenses.instanceColor, null, 'bank marker lenses omit unused instanceColor to share program');
+  const authoritativeCenter = { x: -510, z: 760 };
+  set.anchorHall(authoritativeCenter);
+  levelRow.alive = false;
+  assert.equal(set.installBanks([], 4), true, 'the transported hall remains mounted without any live marker row');
+  set.frame(0);
+  assert.deepEqual([set.root.position.x, set.root.position.z], [authoritativeCenter.x, authoritativeCenter.z]);
   set.dispose();
   assert.equal(scene.children.length, 0);
 });
@@ -240,7 +426,7 @@ test('Foundry set pieces mount their authored LOD1 body, once per source record'
   assert.equal(recordAtLod(lod0Only), lod0Only, 'a package without LOD1 is mounted unchanged');
 });
 
-test('the level is composed bays on a zoned, pooled floor, and no two finished faces share a plane', async () => {
+test('the level is composed bays on a zoned floor, and no two finished faces share a plane', async () => {
   const arch = await import('../src/render/arenaSets/foundryLevelArchitecture.js');
   const { FOUNDRY_BAYS, FOUNDRY_OBSTACLE_KINDS } = await import('../src/data/foundryHall.js');
   const rows = arch.buildFoundryLevelRows();
@@ -255,11 +441,9 @@ test('the level is composed bays on a zoned, pooled floor, and no two finished f
   assert.equal(rows.props.racks.length, rackRows.reduce((n, m) => n + (m.obstacle === 'rack3' ? 3 : 2), 0));
   assert.equal(rows.props.gantries.length, machines.filter((m) => m.obstacle === 'gantry').length);
   assert.ok(rows.props.trusses.length > 0);
-  // Floor zones and light pools.
+  // Floor zones.
   assert.ok(rows.paint.length > 500, 'bay outlines, lanes, chevrons, thresholds and grates are painted');
-  assert.ok(arch.FOUNDRY_LEVEL_LIGHT_POOLS.length >= FOUNDRY_BAYS.length + plan.doors.length, 'every bay and door has a pool');
   for (const row of rows.paint) assert.ok(row[1] - row[4] / 2 > FOUNDRY_DECK_Y - 1e-6, 'paint never sinks into the plates');
-  assert.ok(arch.FOUNDRY_POOL_Y > Math.max(...rows.paint.map((r) => r[1] + r[4] / 2)), 'the pools lie over every paint layer');
   // HIT-FEEL-1's rule for every row the set draws: two differently coloured faces never share a
   // top plane where their footprints overlap (that is the striped z-fight hatch).
   const tops = new Map();
@@ -312,8 +496,16 @@ test('the gate door stands open while a hull is still in the gatehouse bay, then
   };
   run(0.1);
   const shut = leafSlide();
+  assert.equal(set.gateOpen, 0, 'the warning holds the leaves shut');
+  run(0.9);
+  assert.ok(set.gateOpen < 1e-8, 'the grind starts after the complete one-second tell');
+  run(0.45);
+  assert.ok(Math.abs(set.gateOpen - 0.5) < 1e-8, 'half a grind opens half the wedge');
   // Long past the arrival hold: the hull is still inside, so the door still stands open.
   run(8);
+  assert.equal(set.gateOpen, 1, 'an open door holds the wedge at full strength');
+  run(1 / 60);
+  assert.equal(set.gateOpen, 1, 'equal target and position do not make the door bounce closed');
   assert.ok(leafSlide() > shut + door.halfWidth, `the door is open over a hull in the bay (${leafSlide().toFixed(1)} vs ${shut.toFixed(1)})`);
   // Halfway through the door plane: still open.
   boss.pos.x = door.pos.x + door.normal.x * 40;
