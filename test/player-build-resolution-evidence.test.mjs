@@ -170,6 +170,33 @@ test('source Adventure opening drops inherited Swarm timing while keeping the cu
   assert.equal(afterNavigation.browserTiming.flightDomReadyAtMs, 450);
 });
 
+test('Again keeps fresh pre-flight stage and gate marks on the click clock', t => {
+  stubPage(t, null, { state: { render: {} } });
+  window.performance.now = () => 500;
+  const beforeLaunch = { atMs: 200, timeOriginMs: 1_000 };
+  const preparing = { name: 'stage:preparing-run', t: 200, detail: 'Preparing flight systems' };
+  const library = { name: 'stage:authored-library', t: 390 };
+  const libraryDone = { name: 'gate:authored-library', t: 424, detail: '18ms' };
+  const entering = { name: 'stage:entering-flight', t: 460 };
+  const flight = { name: 'flight-entered', t: 460 };
+  const afterEntry = { name: 'gate:physics-authority', t: 460 };
+  const marks = [
+    { name: 'stage:preparing-run', t: 12 }, { name: 'gate:gpu-resources', t: 125 },
+    { name: 'flight-entered', t: 140 }, { name: 'new-game-pressed', t: 200 },
+    preparing, library, libraryDone, entering, flight, afterEntry,
+  ];
+  window.__SF_BOOT_TIMELINE__ = { marks };
+  assert.deepEqual(readPlayerBuildOpening({ beforeLaunch }).openingStageMarks,
+    [preparing, library, libraryDone, entering]);
+  assert.equal(readPlayerBuildOpening({ beforeLaunch: { ...beforeLaunch, timeOriginMs: 999 } }).openingStageMarks, null);
+
+  const retries = Array.from({ length: 24 }, (_, index) => ({ name: 'stage:authored-visuals', t: 430 + index }));
+  marks.splice(marks.indexOf(entering), 0, ...retries);
+  const bounded = readPlayerBuildOpening({ beforeLaunch }).openingStageMarks;
+  assert.equal(bounded.length, 24);
+  assert.deepEqual(bounded[0], preparing);
+});
+
 test('a capture error reports the renderer admission blocker before flight entry', t => {
   const openingPlanCaptureFailure = {
     reason: 'incomplete-plan',

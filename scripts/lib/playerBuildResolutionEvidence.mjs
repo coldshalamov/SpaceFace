@@ -97,8 +97,16 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark, includeLong
   const flightDomReadyAtMs = Number.isFinite(domReadyAt) && (beforeLaunchAtMs === null || domReadyAt >= beforeLaunchAtMs)
     ? domReadyAt : null;
   const marks = window.__SF_BOOT_TIMELINE__?.marks;
-  const flightEnteredAtMs = marks?.find(mark => mark?.name === 'flight-entered'
-    && fromThisLaunch(mark.t) !== null)?.t ?? null;
+  const flightEnteredIndex = marks?.findIndex(mark => mark?.name === 'flight-entered'
+    && fromThisLaunch(mark.t) !== null) ?? -1;
+  const flightEnteredAtMs = flightEnteredIndex >= 0 ? marks[flightEnteredIndex].t : null;
+  // Stage starts and completed gate durations share the trusted launch's browser clock.
+  // Use the append boundary too, since adjacent marks can have the same timestamp.
+  const stageEndAtMs = Math.min(observedAtMs, flightEnteredAtMs ?? observedAtMs);
+  const openingStageMarks = beforeLaunchAtMs === null || !marks ? null : marks.filter((mark, index) =>
+    (flightEnteredIndex < 0 || index < flightEnteredIndex)
+    && (mark?.name?.startsWith('stage:') || mark?.name?.startsWith('gate:'))
+    && fromThisLaunch(mark.t) !== null && mark.t <= stageEndAtMs).slice(0, 24);
   // The loop stamps an accepted world draw independently of the strict identity validation.
   const firstFlightFrameAtMs = flightEnteredAtMs === null ? null : marks.find(mark =>
     mark?.name === 'first-flight-frame' && Number.isFinite(mark.t)
@@ -149,6 +157,7 @@ export function readPlayerBuildOpening({ beforeLaunch, domReadyMark, includeLong
       flightDomReadyAtMs,
     },
     openingCookLedger: rows,
+    openingStageMarks,
     openingPaintMarks,
     openingFirstPicturePhase,
     openingPlanCaptureFailure: openingFirstPicturePhase?.outcome === 'error'
