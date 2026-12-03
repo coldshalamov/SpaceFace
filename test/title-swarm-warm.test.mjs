@@ -19,9 +19,11 @@ import {
   doorSwarmPreviewRun, doorSwarmRoundForecast, SWARM_DOOR_PICK_KEY, SWARM_LAST_STAKE_KEY,
 } from '../src/data/swarmDoorRound.js';
 import { planOrdinarySwarmRound } from '../src/runtime/survivalRoundPlan.js';
-import { planFoundryVisualReserve } from '../src/runtime/foundryVisualReservePlan.js';
-import { foundryReserveHomeAdmits } from '../src/render/partsLibrary.js';
+import { planFoundryGeologyReserve, planFoundryVisualReserve } from '../src/runtime/foundryVisualReservePlan.js';
+import { foundryReserveHomeAdmits, PART_LIBRARY_CONTRACT, resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
+import { observePipelineAdmission } from '../src/render/pipelineReadiness.js';
 import { render, withFoundryStowawayReserve } from '../src/render/renderer.js';
+import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { runSession } from '../src/systems/runSession.js';
 
 function withStorage(entries, fn) {
@@ -199,4 +201,85 @@ test('the title warm plans the door round on the menu and reports it apart from 
     assert.equal(summary.missing, summary.target);
     assert.equal(scene.children.length, 0, 'the warm group never stays mounted');
   });
+});
+
+test('cold Foundry stock overlaps one missing geology decode without waiting for it', async () => {
+  const rows = planFoundryGeologyReserve().slice(0, 4).map((row, index) => ({
+    ...row, capacity: index === 0 ? 2 : 1, warmCount: index === 0 ? 2 : 1,
+  }));
+  const urls = rows.map(({ exemplar }) => `${PART_LIBRARY_CONTRACT.releaseRoot}${resolvePlaceFileForEntity(exemplar)}`);
+  for (const scenario of ['cold', 'retired', 'setup-settled', 'again', 'other-arena', 'adventure']) {
+    const waitForOpening = scenario !== 'again';
+    const wantsLookahead = scenario === 'cold' || scenario === 'retired';
+    const state = {
+      mode: 'loading', render: {},
+      run: { ruleset: scenario === 'adventure' ? null : SWARM_RULESET, phase: 'active', wave: 1,
+        arenaId: scenario === 'other-arena' ? 'lagrange_crucible' : FOUNDRY_ARENA_ID },
+    };
+    const firstRequest = Promise.withResolvers();
+    const pendingDecode = Promise.withResolvers();
+    const requests = [];
+    const staged = [];
+    const prefetched = [];
+    let stale = false;
+    const bindings = {
+      THREE, PART_LIBRARY_CONTRACT, resolvePlaceFileForEntity, observePipelineAdmission,
+      reconcileFoundryFlightBoundaries: () => new Map(),
+      createFoundryFlightPreparationEntity: spec => spec,
+      requestAuthoredUpgrade: (boundary) => {
+        requests.push(boundary.userData.placeId);
+        return requests.length === 1 ? firstRequest.promise : Promise.resolve({ status: 'prepared' });
+      },
+      stageFoundryFlightBoundary: async (spec, boundary) => {
+        staged.push(spec.data.placeId);
+        boundary.removeFromParent();
+        return true;
+      },
+      disposeRejectedFoundryFlightBoundary: async (boundary) => boundary.removeFromParent(),
+      yieldToBrowser: async () => {},
+      peekSettledAuthoredEntries: () => urls.slice(0, scenario === 'setup-settled' ? 4 : 2)
+        .map(url => ({ cacheKey: `${url}::place` })),
+      loadAuthoredPart: (url, options) => {
+        prefetched.push({ url, options });
+        return pendingDecode.promise;
+      },
+    };
+    const owner = {
+      state, renderer: {}, scene: new THREE.Scene(), _reclaimDeadRunFoundryMeshes() {},
+      _foundryFlightWavePlan: { swarm: { wave: 1 }, schedule: [] },
+      _planRunFlightStockReserveRows: () => rows,
+      _prepareFlightStockReserve: new Function(...Object.keys(bindings),
+        `return ({ ${render._prepareFlightStockReserve.toString()} })._prepareFlightStockReserve;`)(...Object.values(bindings)),
+      vf: { build(spec) {
+        const boundary = new THREE.Group();
+        boundary.userData.placeId = spec.data.placeId;
+        return boundary;
+      } },
+    };
+    const reserve = render._buildRunFlightReserve.call(owner, () => stale, () => {}, { waitForOpening });
+    assert.deepEqual(prefetched.map(({ url }) => url), wantsLookahead ? [urls[2]] : [], scenario);
+    if (wantsLookahead) {
+      const { options } = prefetched[0];
+      assert.equal(requests.length, 1, 'the first body is still preparing');
+      assert.equal(options.renderer, owner.renderer);
+      assert.equal(options.slot, 'place');
+      assert.equal(options.optional, true);
+      assert.equal(options.decodeOnly, true);
+      assert.equal(options.isResidencyOwnerActive(), true);
+    }
+    if (scenario === 'retired') stale = true;
+    firstRequest.resolve({ status: 'prepared' });
+    const result = await reserve;
+    if (scenario === 'adventure' || scenario === 'retired') {
+      assert.equal(result, null, scenario);
+      assert.deepEqual(staged, [], scenario);
+    } else {
+      assert.equal(result.staged, 5, scenario);
+      assert.deepEqual(staged, [rows[0], ...rows].map(({ exemplar }) => exemplar.data.placeId), scenario);
+    }
+    assert.equal(prefetched.length, wantsLookahead ? 1 : 0, scenario);
+    if (wantsLookahead) assert.equal(prefetched[0].options.isResidencyOwnerActive(), false, scenario);
+    pendingDecode.resolve(null);
+    assert.equal(owner.scene.children.length, 0, scenario);
+  }
 });

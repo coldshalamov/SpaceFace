@@ -27843,9 +27843,10 @@ export const render = {
     }
     const deadline = reserveStarted + flightStockReserveBudgetMs();
     const active = () => !isStale() && performance.now() < deadline && state.mode === 'loading';
+    const prefetchMissingGeology = waitForOpening && run.arenaId === FOUNDRY_ARENA_ID;
     const runPass = async () => {
       let done = false;
-      const reserve = this._prepareFlightStockReserve(rows, active, wave)
+      const reserve = this._prepareFlightStockReserve(rows, active, wave, null, null, null, { prefetchMissingGeology })
         .finally(() => { done = true; });
       while (!done && active()) {
         flushLane();
@@ -27975,11 +27976,45 @@ export const render = {
         };
         work.sort((a, b) => priority(a) - priority(b));
       }
+      const geologyUrls = foundry && state.mode === 'loading' && options.prefetchMissingGeology === true
+        ? work.map(({ row }) => {
+          const file = !isShipRow(row) && resolvePlaceFileForEntity(row.exemplar);
+          return file ? `${PART_LIBRARY_CONTRACT.releaseRoot}${file}` : null;
+        }) : null;
+      const unwarmedGeology = geologyUrls && new Set(geologyUrls.filter(Boolean));
+      let geologyDecodePending = false;
+      const generation = this._rendererGeneration;
+      const context = state.contextRestoreSeq;
+      const canPrefetchGeology = () => windowOpen() && group.parent === scene
+        && this.state === state && this.scene === scene && this.renderer === renderer
+        && this._rendererGeneration === generation
+        && this._contextLost !== true && state.contextRestoreSeq === context;
+      const prefetchNextGeology = (workIndex) => {
+        const currentUrl = geologyUrls?.[workIndex];
+        if (!currentUrl) return;
+        unwarmedGeology.delete(currentUrl);
+        if (!unwarmedGeology.size || geologyDecodePending || !canPrefetchGeology()) return;
+        const settledKeys = new Set(peekSettledAuthoredEntries(renderer).map(({ cacheKey }) => cacheKey));
+        for (const url of unwarmedGeology) {
+          if (settledKeys.has(`${url}::place`)) unwarmedGeology.delete(url);
+        }
+        const nextUrl = geologyUrls.find((url, index) => index > workIndex && unwarmedGeology.has(url));
+        if (!nextUrl) return;
+        unwarmedGeology.delete(nextUrl);
+        geologyDecodePending = true;
+        // Only the next missing package decode overlaps the current body's preparation.
+        // Its own boundary still owns the uploads and exact draw when its turn comes.
+        observePipelineAdmission(loadAuthoredPart(nextUrl, {
+          renderer, slot: 'place', optional: true, decodeOnly: true,
+          residencyRole: 'foundry-flight-geology-warm',
+          isResidencyOwnerActive: canPrefetchGeology,
+        }).finally(() => { geologyDecodePending = false; }));
+      };
       // Finish the tick-zero cohort and give other scheduled families a body before deepening
       // any later batch. The scheduled and warm passes still fill the original targets.
       const fillPasses = foundry ? ['opening', 'first-scheduled', 'scheduled', 'warm'] : ['warm'];
       for (const pass of fillPasses) {
-        for (const { row, counts, openingDepth, firstScheduledDepth } of work) {
+        for (const [workIndex, { row, counts, openingDepth, firstScheduledDepth }] of work.entries()) {
           if (!windowOpen()) break;
           // A refusal in a priority pass gets the same remaining warm retry as before.
           if (pass === 'scheduled' && counts.staged < Math.max(openingDepth, firstScheduledDepth)) continue;
@@ -28004,7 +28039,7 @@ export const render = {
               if (!boundary) { counts.lastStatus = 'build-unavailable'; break; }
               boundary.visible = false;
               group.add(boundary);
-              const request = await requestAuthoredUpgrade(boundary, renderer, scene, {
+              const requestWork = requestAuthoredUpgrade(boundary, renderer, scene, {
                 residencyRole: role,
                 sectorId: state.world?.currentSectorId,
                 admissionVisible: true,
@@ -28013,6 +28048,8 @@ export const render = {
                 deferPackagePoolActivation: true,
                 isResidencyOwnerActive: mayFinish,
               });
+              if (geologyUrls) prefetchNextGeology(workIndex);
+              const request = await requestWork;
               buildAt = performance.now();
               const ready = mayFinish()
                 && await stageFoundryFlightBoundary(spec, boundary, renderer, scene, {
