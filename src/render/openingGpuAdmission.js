@@ -13,6 +13,7 @@
 // unit serialized 25.8 s of driver work the GPU would have overlapped. Pass
 // `beginReadinessBatch` to pool that wait. See design/perf/OPENING-COMPILE-BATCH-2026-08-28.md.
 
+import { Group } from 'three';
 import { compileSubjectsAcrossPresents } from './compilePresentSlice.js';
 import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import {
@@ -619,6 +620,36 @@ export function materialHasCompiledProgram(material, getProperties, object = nul
   } catch {
     return false;
   }
+}
+
+function isOpeningColorBatchLeaf(subject) {
+  return subject?.isMesh === true && subject.isObject3D === true && subject.visible === true
+    && subject.children.length === 0 && subject.geometry != null && subject.material != null
+    && subject.isInstancedMesh !== true && subject.isSkinnedMesh !== true && subject.isBatchedMesh !== true
+    && subject.geometry.isInstancedBufferGeometry !== true
+    && subject.geometry.drawRange?.count > 0
+    && subject.userData?.authoredReadableFallbackLayer !== true;
+}
+
+/** A synchronous WebGL color compile can share its lighting walk across ordinary leaf meshes. */
+export function openingColorCompileUnit(subjects, start, limit = 12) {
+  const first = subjects[start];
+  let end = start + 1;
+  if (isOpeningColorBatchLeaf(first)) {
+    const stop = Math.min(subjects.length, start + limit);
+    while (end < stop && isOpeningColorBatchLeaf(subjects[end])) end += 1;
+  }
+  if (end === start + 1) return { subject: first, end };
+
+  // WebGLRenderer.compile reads the exact meshes through these walks. This is a compile-only
+  // view, so the live children keep their parents, transforms, visibility and resource owners.
+  const batch = new Group();
+  batch.name = 'SF_OpeningColorCompileBatch';
+  batch.traverse = batch.traverseVisible = (visit) => {
+    visit(batch);
+    for (let i = start; i < end; i += 1) visit(subjects[i]);
+  };
+  return { subject: batch, end };
 }
 
 const seenMaterialVariantsBySet = new WeakMap();

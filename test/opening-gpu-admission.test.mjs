@@ -9,6 +9,7 @@ import { openingProgramSubjectKey } from '../src/render/openingSubmissionPlan.js
 import {
   admitOpeningUnitsAcrossSlices,
   materialHasCompiledProgram,
+  openingColorCompileUnit,
   touchSubjectOnExactTarget,
   uniqueAdmissionUnits,
   withOnlySubjectsDrawable,
@@ -25,6 +26,40 @@ import {
 import { openingCompileIssueKey } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { revealSubjectWithAncestors } from '../src/render/compilePresentSlice.js';
 import { beginScenePipelineReadinessBatch, compileScenePipelinesForRenderTarget } from '../src/render/bloom.js';
+
+test('loading color batches share lighting setup while preserving exact leaf order and ownership', () => {
+  const scene = new THREE.Scene();
+  const parent = new THREE.Group();
+  const geometry = new THREE.BoxGeometry();
+  const material = new THREE.MeshStandardMaterial();
+  scene.add(parent);
+  const leaf = () => new THREE.Mesh(geometry, material);
+  const leaves = Array.from({ length: 29 }, leaf);
+  const dormant = new THREE.InstancedMesh(geometry, material, 1);
+  dormant.count = 0;
+  const withLight = leaf();
+  withLight.add(new THREE.PointLight());
+  const hidden = leaf();
+  hidden.visible = false;
+  const order = [...leaves.slice(0, 25), dormant, withLight, hidden, ...leaves.slice(25)];
+  parent.add(...order);
+  const walked = [];
+  let calls = 0;
+  for (let index = 0; index < order.length;) {
+    const { subject, end } = openingColorCompileUnit(order, index);
+    calls += 1;
+    if (end === index + 1) assert.equal(subject, order[index]);
+    else assert.ok(subject.parent === null && subject.children.length === 0);
+    subject.traverse(object => { if (object.isMesh) walked.push(object); });
+    index = end;
+  }
+  assert.equal(calls, 7, 'a 32-unit walk needs only seven lighting setups');
+  assert.deepEqual(walked, order);
+  assert.deepEqual(parent.children, order);
+  assert.ok(order.every(subject => subject.parent === parent));
+  assert.equal(dormant.count, 0);
+  assert.equal(hidden.visible, false);
+});
 
 test('duplicate program indices coalesce progress and retain their ordered first draws', async () => {
   const renderer = {};

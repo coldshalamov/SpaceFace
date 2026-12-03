@@ -771,6 +771,7 @@ import {
   drawableHideSessionSteps,
   materialHasCompiledProgram,
   materialList,
+  openingColorCompileUnit,
   retryPendingExactTouch,
   touchSubjectOnExactTarget,
   uniqueAdmissionUnits,
@@ -19371,7 +19372,12 @@ export const render = {
         });
         const cohort = units.programSubjects.length > 0 ? beginScenePipelineReadinessBatch(renderer) : null;
         const issued = [];
+        let issuedSubjects = 0;
         let cohortDrain = null;
+        const groupColorCompiles = state.mode === 'loading' && renderer.isWebGLRenderer === true
+          && typeof renderer.compile === 'function' && renderer.properties?.get
+          && renderer.getContext && renderer.domElement?.addEventListener && renderer.domElement?.removeEventListener
+          && renderer.extensions?.get?.('KHR_parallel_shader_compile');
         // Serial route behind the loading shell: most cohort subjects share a program cache key
         // with one compiled earlier (perf lane, SwiftShader: 310-320 issued per cook, no link over
         // 60 ms inside cook.touchCompile in 8/8 runs, ~75% of its wall idle). renderer.compile()
@@ -19394,21 +19400,26 @@ export const render = {
         try {
           if (cohort) {
             try {
-              for (let index = 0; index < units.programSubjects.length; index += 1) {
-                const subject = units.programSubjects[index];
+              for (let index = 0; index < units.programSubjects.length;) {
                 if (cookOverBudget()) break;
+                const { subject, end } = groupColorCompiles
+                  ? openingColorCompileUnit(units.programSubjects, index)
+                  : { subject: units.programSubjects[index], end: index + 1 };
                 const programsBefore = cohortProgramCount();
                 const issueStarted = cookNow();
-                const restoreSubject = revealSubjectForCompile(subject);
+                const restoreSubject = end === index + 1 ? revealSubjectForCompile(subject) : null;
                 try {
                   issued.push(Promise.resolve(this._compilePostRoute(route, subject, cam.obj, scene)).catch(() => null));
+                  issuedSubjects += end - index;
                 } catch {
-                  // One subject's synchronous compile failure must not strand the cohort.
+                  // A synchronous compile failure must not strand the rest of the cohort.
                 } finally {
-                  restoreSubject();
+                  restoreSubject?.();
                 }
-                const minted = programsBefore < 0 || cohortProgramCount() !== programsBefore;
-                if (minted) cohortMinted += 1;
+                index = end;
+                const newPrograms = programsBefore < 0 ? 1 : Math.max(0, cohortProgramCount() - programsBefore);
+                const minted = newPrograms > 0;
+                cohortMinted += newPrograms;
                 // Serial-route queues (no KHR_parallel_shader_compile) would otherwise
                 // accumulate the whole cook in the command buffer and drain it inside one
                 // compositor readback — pacing keeps each forced drain bounded to one link.
@@ -19416,7 +19427,7 @@ export const render = {
                 if (typeof cohort.paceQueue === 'function') {
                   const coalesce = state.mode === 'loading';
                   cohortPace.note(cookNow() - issueStarted);
-                  if (!coalesce || minted || cohortPace.due() || index === units.programSubjects.length - 1) {
+                  if (!coalesce || minted || cohortPace.due() || index === units.programSubjects.length) {
                     await cohort.paceQueue();
                     cohortPace.clear();
                     cohortPaces += 1;
@@ -19448,8 +19459,9 @@ export const render = {
           }
           if (cookStale()) return cookSuperseded;
           recordOpeningCookStep(state.render, 'cook.touchCompile', touchCompileStarted,
-            !cohort ? 'skipped' : (issued.length < units.programSubjects.length ? 'timeout' : 'resolved'), {
-              issued: issued.length,
+            !cohort ? 'skipped' : (issuedSubjects < units.programSubjects.length ? 'timeout' : 'resolved'), {
+              issued: issuedSubjects,
+              compileCalls: issued.length,
               unlinked: cohortDrain ? cohortDrain.programs : undefined,
               contextLost: cohortDrain && cohortDrain.contextLost === true ? true : undefined,
               yields: compileYield ? compileYield.yields : undefined,
