@@ -343,6 +343,8 @@ function runThousandFrameScenario({ withImpacts }) {
   // Swarm/combat tactical baseline zoom (175 WU, between Adventure 144 and Swarm 235) with full
   // maneuvering, Line hummingbird orbits, wrecking-ball throws, and multi-bearing imminent attackers.
   const { state, player, cam, bus, feelHost } = makeRig({ zoom: 175 });
+  // Swarm omits the Adventure earned-release zoom, which sits outside the fight-extent band.
+  state.run = { kind: 'survival', ruleset: 'swarm' };
 
   // Deterministic PRNG for bot maneuvers and enemy attack waves.
   let seed = 0xC019F00D >>> 0;
