@@ -27,7 +27,7 @@ function byteLength() {
 }
 
 function bind(buffer) {
-  if (!(buffer instanceof SharedArrayBuffer) || buffer.byteLength !== byteLength()) return null;
+  if (typeof SharedArrayBuffer !== 'function' || !(buffer instanceof SharedArrayBuffer) || buffer.byteLength !== byteLength()) return null;
   const control = new Int32Array(buffer, 0, CONTROL_INTS);
   if (Atomics.load(control, C_MAGIC) !== GAMEPLAY_FACT_MAGIC
       || Atomics.load(control, C_VERSION) !== GAMEPLAY_FACT_VERSION) return null;

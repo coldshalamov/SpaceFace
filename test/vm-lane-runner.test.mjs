@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const RUNNER = resolve(ROOT, 'scripts/run-vm-lane.mjs');
@@ -141,4 +142,12 @@ test('resume dry-run requires an explicit label and plans without writing', () =
     '--label=vm-lane-resume-test', '--resume',
   ]);
   assert.equal(value.resume, true);
+});
+
+
+test('the transfer fight probe bypasses only the first-run isolation refusal', () => {
+  const source = readFileSync(resolve(ROOT, 'scripts/probe-adaptive-combat-pace.mjs'), 'utf8');
+  assert.ok(source.includes("if (transfer) launchUrl.searchParams.set('tryAnyway', '1');"));
+  assert.ok(source.indexOf("launchUrl.searchParams.set('tryAnyway', '1')") < source.indexOf('page.route(launchUrl.href'));
+  assert.ok(!source.includes('if (deepPicture)'), 'the measured fight path must not reference the undeclared deepPicture binding');
 });
