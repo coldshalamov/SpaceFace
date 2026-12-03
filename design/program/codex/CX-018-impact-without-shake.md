@@ -38,7 +38,7 @@ built, remove it** and keep the shipped system named in the table below.
 | Damage numbers | `src/ui/floatingText.js` | **Off by default** (`settings.gameplay.damageNumbers`); 16 px, 24 px for a hit of 25 or more. Hit pips are a separate setting and stay on |
 | No shake | `src/render/shakeAdmission.js`; `camera.js` in the working tree | Room causes are refused; trauma, kick and kill zoom are zero |
 | A short hold on four hero beats | `src/render/feel.js` | At most 0.05 s, presentation only; the simulation never pauses (the ruling in `00_RULINGS.md`). Stays |
-| "Stunt moments" | `src/systems/bulletTime.js`, a Settings row (`gameplay.stuntMoments`, default `cinematic`) | A pulse that slows the simulation to 0.8× for 0.2 s. On by default today. The owner has ruled it off by default: gap 6 |
+| "Stunt moments" | `src/systems/bulletTime.js`, a Settings row (`gameplay.stuntMoments`) | A pulse that slows the simulation to 0.8× for 0.2 s. The owner has ruled it off by default: gap 6 |
 
 ## What is weak, why, and the fix
 
@@ -92,40 +92,65 @@ gone as today. Each arrival plays the shipped pickup tick, pitched up one step p
 announces `SHIELDS DOWN` for 3 s. **Step 1:** photograph a shield break and confirm both are on screen together.
 **Fix if so:** keep the alert-lane line; the HUD keeps its flicker but not its words. One message, one place.
 
-### Gap 6. Slow motion: the stunt moment goes quiet, the heavy-fight pace comes on (the owner, 2026-12-02)
+### Gap 6. Slow motion and the flyby focus (the owner, 2026-12-02; corrected the same evening)
 His words: "the flyby stunt camera thing can be kind of gotten rid of or relaxed, it was an idea, but now we kind
 of do slow motion a little bit when there's a lot of things on the screen like combat and that helps performance
-also, so that's kind of the same thing and a better idea."
+also, so that's kind of the same thing and a better idea, so it's not really doing much for us having flyby
+focus."
 
-**What exists (read 2026-12-02), and it is the opposite of what he believes:**
-- The stunt moment is **on** by default: `stuntMoments: 'cinematic'` (`src/core/gameState.js`, line 87), a pulse to
-  0.80× for 0.2 s (`MOMENT_SLOWMO_SCALE`, `src/systems/bulletTime.js`).
-- The heavy-fight pace is **off**: `ADAPTIVE_PACE_DEFAULT = false` (`src/core/gameState.js`, line 15). Its code is
-  whole and dormant in `src/systems/combatPace.js`: with 3 or more hostiles inside 720 × 640 WU of the pilot, and
-  after 2 s of the pilot's own fighting, the world eases toward 0.88× (`COMBAT_PACE_MIN_SCALE`) over 0.5 s and
-  back over 0.8 s. The music and ambience follow it (`ADAPTIVE_PACE_AUDIO`). A Settings row, "Slow-motion in
-  heavy fights", appears when the feature is on. It was switched off as F2.11 of `design/overhaul/24_FINISH_PROGRAM.md`
-  by an agent's reading of the owner's rule against adaptive picture quality. The owner's words above settle it:
-  this is pace, not picture quality, and he wants it.
+An earlier text of this gap, written an hour before this one, ordered two default flips and a vague removal of
+"camera framing". **Both flips are already in the working tree** (`stuntMoments: 'flow'` and
+`ADAPTIVE_PACE_DEFAULT = true` in `src/core/gameState.js`). This text replaces that one. Read all of it before
+touching anything else.
 
-**Build:**
-1. **The stunt moment defaults to off.** `stuntMoments` defaults to `'flow'` in `gameState.js`. In
-   `src/combat/stuntRunRules.js` `stuntAssistProfile` returns `'cinematic'` only when the setting is exactly
-   `'cinematic'`, and `'flow'` otherwise; the same in `src/save/profileSettings.js`. A profile that stored
-   `'cinematic'` before this change is moved to `'flow'` once, by a migration, because it was the default and not a
-   choice. The Settings row lists `Flow · continuous play` first and keeps `Cinematic · brief slowdown` as the
-   option. Remove any camera framing that exists only for the stunt moment if `'flow'` leaves it without a caller.
-2. **The heavy-fight pace is on.** `ADAPTIVE_PACE_DEFAULT = true`. Keep every number in `combatPace.js` as it is.
-3. **Prove both halves of his sentence** on three seeded bot runs of rounds 1 to 10, before and after:
-   - it fires when the screen is busy and not otherwise: log each ease-in with the hostile count at that moment;
-   - it helps the frame: the median and 95th-centile frame time in rounds 8 to 10, before and after. Report the
-     numbers as they are. If the frame does not improve, the feature still stays on (he also wants it for feel);
-     say so plainly.
-4. **One clock:** the pace scales the whole simulation through `timeEffects`, so everything slows together. Check
-   one strip of a busy round for anything that keeps real-time speed while the world eases (a HUD timer, a
-   particle, a sound) and list what you find.
-5. Both changes move the recorded flight. Re-record the golden in the same commit and say so. Rewrite any test
-   that pins the old defaults, with the new rule in its message.
+**Four different things exist. Do not confuse them.**
+
+| Thing | Where | State |
+|---|---|---|
+| **Flyby Focus**: what he calls "the flyby stunt camera thing" | `src/systems/flybyFocus.js` | A 3 s lease on one fast incoming hostile within 280 WU. It is already half retired: it no longer slows time and no longer makes the camera frame the pair (its own header says so). What is left: the Line's acquisition leans toward the leased target; a prompt that still says time slows; and readers of `state.player.flybyFocus` in `src/render/cameraDirector.js` (about line 842, and the hand-off listener about 1549-1572), `src/render/tabletopPolicy.js` (about 834), `src/render/cameraFraming.js` (about 557) and `src/systems/bulletTime.js` (about 130) |
+| **The stunt moment** | `src/systems/bulletTime.js`: a pulse to 0.80× for 0.2 s | Was on by default. Now off by default in the working tree |
+| **The heavy-fight pace** | `src/systems/combatPace.js`: with 3 or more hostiles inside 720 × 640 WU and 2 s of the pilot's own fighting, the world eases to 0.88× over 0.5 s and back over 0.8 s; the music follows | Was off (F2.11). Now on in the working tree |
+| **Load shedding** | `src/core/simulationRunner.js` (`MAX_CATCHUP_STEPS = 4`, `HITCH_FRAME_TICKS = 6.5`) and the worker's `capPendingSteps` in `src/core/simLaneMain.js` | Always on. When the machine cannot finish its ticks in real time, whole ticks are dropped and the world runs slow. **This is probably the slow motion he has been seeing in heavy fights**, because the designed pace was off. It is an accident of load: uneven, different on every machine, and it will fade as CX-001 and CX-003 land |
+
+**A. Flyby Focus leaves the camera and the HUD (his ruling).**
+1. Remove every camera reader of `state.player.flybyFocus` listed above, the hand-off listener
+   (`adoptFlybyHandoffDirector`, the `flybyFocus:end` and `flybyFocus:cancel` listener) and the
+   `handoffFlybyFocusToFollow` call in `flybyFocus.js`. The camera never again changes for a flyby.
+2. Remove its prompt (the one bounded by `FLYBY_PROMPT_MAX_SHOWINGS`). It says time slows, and time does not.
+3. **The Line's lean toward the leased target stays only on evidence.** Three seeded bot runs of rounds 1 to 5
+   with it and three without: the share of latch attempts on a hostile moving faster than 96 WU/s that succeed.
+   If the lean does not raise that share by at least 5 points, delete `src/systems/flybyFocus.js`, its
+   registration and its tests in the same change. If it does, keep the file as the Line's helper and rename
+   nothing.
+4. **Unrelated, and it stays:** the `FLYBY · Break the beam` tell on the HUD (`src/ui/hud.js`, about line 1516) is
+   an enemy's attack warning. It has nothing to do with Flyby Focus.
+
+**B. The stunt moment is off by default (his ruling; already in the tree).** Finish it: `stuntAssistProfile` in
+`src/combat/stuntRunRules.js` returns `'cinematic'` only when the setting is exactly `'cinematic'`, and the same in
+`src/save/profileSettings.js`. A profile that stored `'cinematic'` before this change moves to `'flow'` once, by a
+migration: it was the default, not a choice. The Settings row lists `Flow · continuous play` first.
+
+**C. The heavy-fight pace stays on only if the numbers say it is the better slow motion.** He likes the game
+easing when the screen is busy. The designed pace is the deliberate, smooth version of what load shedding does by
+accident, and it also cuts the simulation's work by up to 12% exactly when the machine is struggling. But on a
+slow machine the two can stack. So measure, on three seeded bot runs of rounds 8 to 10, with the pace off and
+with it on:
+
+| Number | How |
+|---|---|
+| World speed | simulated seconds per real second: the median and the 5th centile, per round |
+| Ticks dropped | `shedSteps` from `advanceFixedTimestep` and the overflow from `capPendingSteps`, per minute |
+| Frame time | median and 95th centile |
+
+**It stays on if** ticks dropped per minute do not rise **and** the 5th centile of world speed is not under 0.80.
+**Otherwise** set `ADAPTIVE_PACE_DEFAULT` back to `false`. Either way put the six numbers in the receipt in plain
+words: the owner believes this helps performance, and he should be told whether it does.
+
+**D. One clock.** In one strip of a busy round with the pace eased, list anything that keeps real-time speed
+while the world slows (a HUD timer, a particle, a sound).
+
+**E.** A, B and C move the recorded flight. Re-record the golden in the same commit as each and say so. Rewrite
+any test that pins an old default, with the new rule in its message.
 
 ## Build order
 1. The three tests of gaps 2 and 3 (they decide whether there is anything to change).
