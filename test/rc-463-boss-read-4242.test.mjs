@@ -195,7 +195,7 @@ test('warning projection stays in CSS pixels on high-DPI screens and after menu 
 });
 
 // ── 1 · all seven authored beats read out before they fire ────────────────────────────
-test('the Iron Maw boss bar follows the full worker-projected jaw opening and live Dart extension', () => {
+test('the Iron Maw boss bar follows each worker-projected jaw opening and live Dart extension', () => {
   const env = installDom(960, 540);
   env.doc.body = env.root;
   env.root.removeChild = node => node.remove();
@@ -323,8 +323,37 @@ test('the Iron Maw boss bar follows the full worker-projected jaw opening and li
     assert.equal(instruction.hidden, true, 'the phone instruction clears with the world ring');
     assert.equal(canvas.hidden, true);
 
+    const soundingShot = IRON_MAW.score.beats.find(b => b.id === 'sounding_shot');
+    fight.phase = 'tell';
+    fight.recovery = null;
+    fight.cast = { id: 'first-sounding-shot', beatId: soundingShot.id, startedAt: fight.clock, locked: false };
+    barLine();
+    assert.equal(moveEvents.at(-1).word, soundingShot.title);
+    fight.clock += soundingShot.tellTicks + soundingShot.activeTicks;
+    fight.cast = { ...fight.cast, id: 'another-sounding-shot', startedAt: fight.clock };
+    barLine();
+    assert.equal(moveEvents.at(-1).word, '', 'a repeated attack does not replay its label');
+
+    fight.clock += soundingShot.tellTicks + soundingShot.activeTicks;
+    fight.phase = 'recovery';
+    fight.cast = null;
+    fight.recovery = { beatId: beat.id, startedAt: fight.clock, durationTicks: openingTicks, cancelled: false };
+    assert.equal(barLine().hidden, false, 'the next jaw opening repeats the actionable cue');
+    assert.equal(instruction.textContent, hullInstruction, 'the previous Dart was consumed');
+    const cargo = { id: 4, occupantGeneration: 1, alive: true };
+    state.entities.set(cargo.id, cargo);
+    state.player.tether.targetId = cargo.id;
+    line.targetId = cargo.id;
+    line.targetGeneration = cargo.occupantGeneration;
+    assert.equal(barLine().textContent, throwInstruction, 'the repeated cue follows freshly latched cargo');
+    state.player.tether.active = false;
+    assert.equal(barLine().textContent, hullInstruction, 'the repeated cue changes when cargo is released');
+    fight.clock += openingTicks;
+    assert.equal(barLine().hidden, true, 'the repeated cue clears when the jaw closes');
+    assert.equal(canvas.hidden, true);
+
     state.settings.video.arcadeEffects = 'off';
-    fight.clock = 421;
+    fight.clock = fight.recovery.startedAt + 21;
     barLine();
     assert.deepEqual(groupText(shown()).slice(2), ['Jaw open', hullInstruction],
       'disabling arcade effects on phone still shows the actionable readout');

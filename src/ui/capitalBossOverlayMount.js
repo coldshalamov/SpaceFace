@@ -454,27 +454,26 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
     return best;
   };
   const readoutMoveKey = move => move?.mouth ? `${move.castId}|${move.counter}` : move?.castId ?? null;
-  // Swarm hints: the boss bar names a move once, the first time the fight casts it, then the
-  // floor telegraph alone carries it. The live region still hears every cast in full.
+  // The rail names each attack once. Every open jaw shows the current action for its full window.
+  // The live region still hears every cast in full.
   const barMovesSeen = new Map();
   const foldMoveIntoBar = (group, readout) => {
     const move = readout.move;
     const key = readoutMoveKey(move);
     if (group.barMoveKey === key) return;
     group.barMoveKey = key;
-    let seen = barMovesSeen.get(readout.fightId);
-    if (!seen) { if (barMovesSeen.size > 8) barMovesSeen.clear(); seen = { titles: new Set(), mouthCast: null }; barMovesSeen.set(readout.fightId, seen); }
-    // A move's word shows the first time it is cast. The open mouth's instruction follows what
-    // the player holds (latch the Detonator, throw it, or hit the hull) through the first opening.
-    let first = false;
-    if (move && move.mouth) {
-      if (seen.mouthCast == null) seen.mouthCast = move.castId;
-      first = seen.mouthCast === move.castId;
-    } else if (move && !seen.titles.has(move.title)) {
-      seen.titles.add(move.title);
-      first = true;
+    let show = move?.mouth === true;
+    if (move && !show) {
+      let seen = barMovesSeen.get(readout.fightId);
+      if (!seen) {
+        if (barMovesSeen.size > 8) barMovesSeen.clear();
+        seen = new Set();
+        barMovesSeen.set(readout.fightId, seen);
+      }
+      show = !seen.has(move.title);
+      if (show) seen.add(move.title);
     }
-    bus.emit('swarm:bossMove', first
+    bus.emit('swarm:bossMove', show
       ? { word: move.title, instruction: move.mouth ? counterInstruction(move.counter) : '', ...(move.mouth ? {} : { ttl: 3 }) }
       : { word: '' });
     if (move) announce(`cast|${readout.fightId}|${key}`, `${move.title}. ${move.counter}`, true);
