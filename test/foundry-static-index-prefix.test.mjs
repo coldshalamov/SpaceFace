@@ -13,7 +13,8 @@ function indexedGeometry(indices, IndexArray = Uint16Array) {
 }
 
 function drawnIndices(geometry) {
-  return [...geometry.index.array.subarray(0, geometry.drawRange.count)];
+  const { start, count } = geometry.drawRange;
+  return [...geometry.index.array.subarray(start, start + count)];
 }
 
 test('noncontiguous sectors keep one material index and retain the all-sector bounds', () => {
@@ -59,27 +60,38 @@ test('noncontiguous sectors keep one material index and retain the all-sector bo
 });
 
 test('multiple masks before upload retain a single dirty span and full-width indices', () => {
-  const geometry = indexedGeometry([0, 1, 2, 3, 4, 5, 70000, 70001, 70002], Uint32Array);
-  const prefix = createFoundryStaticIndexPrefix(geometry, [3, 3, 3, 0, 0, 0, 0, 0]);
+  const canonical = [0, 1, 2, 3, 4, 5, 70000, 70001, 70002, 9, 10, 11];
+  const geometry = indexedGeometry(canonical, Uint32Array);
+  const prefix = createFoundryStaticIndexPrefix(geometry, [3, 3, 3, 3, 0, 0, 0, 0]);
   const index = geometry.index;
 
-  assert.equal(prefix.applyMask(0b110), true);
+  assert.equal(prefix.applyMask(0b0110), true);
+  assert.deepEqual(geometry.drawRange, { start: 3, count: 6 });
   assert.deepEqual(drawnIndices(geometry), [3, 4, 5, 70000, 70001, 70002]);
-  const [range] = index.updateRanges;
-  assert.deepEqual(range, { start: 0, count: 6 });
+  assert.equal(index.version, 0, 'adjacent sectors just select the resident range');
+  assert.deepEqual(index.updateRanges, []);
 
-  assert.equal(prefix.applyMask(0b101), true);
+  assert.equal(prefix.applyMask(0b0101), true);
   assert.deepEqual(drawnIndices(geometry), [0, 1, 2, 70000, 70001, 70002]);
+  const [range] = index.updateRanges;
+  assert.deepEqual(range, { start: 3, count: 3 });
+
+  assert.equal(prefix.applyMask(0b0100), true);
+  assert.deepEqual(geometry.drawRange, { start: 3, count: 3 });
+  assert.equal(index.version, 1, 'a compacted block still supports direct range selection');
+  assert.equal(index.updateRanges[0], range, 'range-only selection retains the previous pending upload');
+  assert.equal(prefix.applyMask(0b1010), true);
+  assert.deepEqual(drawnIndices(geometry), [3, 4, 5, 9, 10, 11]);
   assert.equal(index.version, 2);
   assert.equal(index.updateRanges.length, 1);
   assert.equal(index.updateRanges[0], range);
   assert.deepEqual(range, { start: 0, count: 6 });
 
   index.clearUpdateRanges();
-  assert.equal(prefix.applyMask(0b111), true);
-  assert.deepEqual(drawnIndices(geometry), [0, 1, 2, 3, 4, 5, 70000, 70001, 70002]);
+  assert.equal(prefix.applyMask(0b1111), true);
+  assert.deepEqual(drawnIndices(geometry), canonical);
   assert.equal(index.version, 3);
   assert.equal(index.updateRanges[0], range);
-  assert.deepEqual(range, { start: 3, count: 3 });
+  assert.deepEqual(range, { start: 0, count: 6 });
   assert.equal(geometry.boundingSphere.radius, 40);
 });

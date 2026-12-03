@@ -5,7 +5,8 @@ const SECTOR_COUNT = 8;
 /**
  * Own one newly merged material geometry before its first upload. Its index data contains
  * eight consecutive triangle blocks in hall sector order. A missing sector has a zero count.
- * The existing index attribute and its capacity stay fixed. Only the draw prefix is mutable.
+ * The existing index attribute and its capacity stay fixed. Visible sectors can reuse a
+ * resident span, or the owner compacts them into the index prefix for a single draw.
  */
 export function createFoundryStaticIndexPrefix(geometry, sectorIndexCounts) {
   const index = geometry.getIndex();
@@ -35,12 +36,37 @@ export function createFoundryStaticIndexPrefix(geometry, sectorIndexCounts) {
   index.setUsage(DynamicDrawUsage);
 
   let visibleMask = populatedMask;
-  let visibleCount = end;
+  let residentMask = populatedMask;
   const updateRange = { start: 0, count: 0 };
+  function setVisibleRange(start, count) {
+    const range = geometry.drawRange;
+    if (range.start === start && range.count === count) return false;
+    geometry.setDrawRange(start, count);
+    return true;
+  }
   return {
     applyMask(mask) {
       const nextMask = mask & populatedMask;
       if (nextMask === visibleMask) return false;
+      visibleMask = nextMask;
+      if (nextMask === 0) return setVisibleRange(0, 0);
+
+      const firstSector = nextMask & -nextMask;
+      const precedingSectors = firstSector - 1;
+      const throughLastSector = (1 << (32 - Math.clz32(nextMask))) - 1;
+      const span = throughLastSector & ~precedingSectors;
+      if ((residentMask & span) === nextMask) {
+        // A contiguous span of resident blocks needs only a change to the draw range.
+        let start = 0;
+        let count = 0;
+        for (let sector = 0; sector < SECTOR_COUNT; sector++) {
+          const bit = 1 << sector;
+          if (!(residentMask & bit)) continue;
+          if (precedingSectors & bit) start += blocks[sector].length;
+          else if (nextMask & bit) count += blocks[sector].length;
+        }
+        return setVisibleRange(start, count);
+      }
 
       let oldOffset = 0;
       let nextOffset = 0;
@@ -49,9 +75,9 @@ export function createFoundryStaticIndexPrefix(geometry, sectorIndexCounts) {
       for (let sector = 0; sector < SECTOR_COUNT; sector++) {
         const bit = 1 << sector;
         const block = blocks[sector];
-        const wasVisible = (visibleMask & bit) !== 0;
+        const wasResident = (residentMask & bit) !== 0;
         if (nextMask & bit) {
-          if (!wasVisible || nextOffset !== oldOffset) {
+          if (!wasResident || nextOffset !== oldOffset) {
             // A shrink can leave this block at exactly the right position in the unused tail.
             let first = 0;
             while (first < block.length && active[nextOffset + first] === block[first]) first++;
@@ -65,16 +91,12 @@ export function createFoundryStaticIndexPrefix(geometry, sectorIndexCounts) {
           }
           nextOffset += block.length;
         }
-        if (wasVisible) oldOffset += block.length;
+        if (wasResident) oldOffset += block.length;
       }
 
-      visibleMask = nextMask;
-      const countChanged = visibleCount !== nextOffset;
-      if (countChanged) {
-        geometry.setDrawRange(0, nextOffset);
-        visibleCount = nextOffset;
-      }
-      if (dirtyEnd === 0) return countChanged;
+      residentMask = nextMask;
+      const rangeChanged = setVisibleRange(0, nextOffset);
+      if (dirtyEnd === 0) return rangeChanged;
 
       // Several cameras can publish before Three uploads. Keep the pending dirty span until
       // its updateRanges array is cleared by the renderer. The range record is reused.
