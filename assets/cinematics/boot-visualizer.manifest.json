@@ -2,16 +2,16 @@
   "version": 1,
   "method": "Exact offline frames from unchanged attachIntroSignalRemix; circular 0.5s dissolve; baked shadow-curve/vignette/film-grain grade; bounded-bitrate native H.264 playback at 1.15x at runtime.",
   "inputs": {
-    "src/ui/introSignalRemix.js": "467c5d03a13221a227d599a3ff4b24482c81f0c249b75a116c309efc508291ab",
+    "src/ui/introSignalRemix.js": "dd2bad9de3b93823e144588cf0492e23ae0138d9b0b0313b0b4a94ee2293acce",
     "src/ui/loadingSignalTableaux.js": "cd4545f7a2e19f5a34db84f8bbfa921710fbc1610e00a0b120873ea22d2ad775",
     "assets/cinematics/intro-visualizer.mp4": "27788810e75a106f113b290dc5174463f8864cacc0de5fac464ca62448bb9c13",
-    "tools/cinematic/bake-boot-visualizer.mjs": "b06130acee9599cd193a4c4d40c1307c9c5797b24be48ec9e2015085f96220b5"
+    "tools/cinematic/bake-boot-visualizer.mjs": "f02ec6d46df5f0969e0d198ac5cc299306eaf19e3565c6c31f880e51aed1c454"
   },
   "outputs": [
     {
       "file": "boot-visualizer.mp4",
-      "bytes": 11793858,
-      "sha256": "6a62345f511f587ef776d23ef461e76b887d0a6ad8f5f8876c29f0f100be747f",
+      "bytes": 6969561,
+      "sha256": "f9e0662d4dd0e9d1f643260733cc13e3de89b6dd47b33be18089993a3105a85c",
       "width": 1280,
       "height": 720,
       "fps": 24,
@@ -21,8 +21,8 @@
     },
     {
       "file": "boot-visualizer-quiet.mp4",
-      "bytes": 15830641,
-      "sha256": "eb52f3ead23fb536486876aeb7e073eb160ff87f4914968839920570d0d21c8a",
+      "bytes": 10730431,
+      "sha256": "a26f2a031c0517df5239aab01d05aed3a18bbfa3106c2f080a51bc1091cb721d",
       "width": 1280,
       "height": 720,
       "fps": 24,
@@ -32,8 +32,8 @@
     },
     {
       "file": "boot-visualizer.jpg",
-      "bytes": 76991,
-      "sha256": "90563772d5542cb0ada913ab4a6b0114982bfc350f7fe2ab90a25b68d88ccafb"
+      "bytes": 60097,
+      "sha256": "72afa63123a2c740cecedeec1c0a7feefad9aca535785e2e5b03ded2710ade60"
     }
   ]
 }
