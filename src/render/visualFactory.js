@@ -39,6 +39,7 @@ import { addWorkLamp, foundryThreeValuePost, machinedBoxGeometry, arenaMaterials
 import { linkObjectProgramsWhileHidden } from './shaderLinkReporter.js';
 import { buildMorrowVisual } from './characters/morrowModel.js';
 import { buildVesperVisual } from './characters/vesperModel.js';
+import { characterProgramHoldExemplarSpecs, holdCharacterPrograms, isCharacterProgramHoldEntity } from './characters/characterProgramHold.js';
 import { buildBracketVisual } from './characters/bracketModel.js';
 import { buildRavelVisual } from './characters/ravelModel.js';
 import { buildSolsticeVisual } from './characters/solsticeModel.js';
@@ -4896,6 +4897,10 @@ export function combatSpawnableExemplarSpecs(idPrefix = 'survival-roster-prewarm
           broodRemain: { kind: family.remains.kind, familyId: family.id },
         },
       })),
+    // Ordinary opening only: the story characters of the opening sector spawn after the veil
+    // lifts (deferred enter materialization), so their exemplars hold their programs for that
+    // first live frame. Survival arenas never field them, so the Crucible cook skips the cost.
+    ...(prefix.startsWith('opening-warm:') ? characterProgramHoldExemplarSpecs(prefix) : []),
   ];
 }
 
@@ -8174,7 +8179,13 @@ export function createVisualFactory({
           case 'station': return stampBuiltVisual(freezeStaticPresentation(attachStationHlod(buildStation(e), e)));
           case 'pickup': return stampBuiltVisual(buildPickup(e));
           case 'projectile': return stampBuiltVisual(buildProjectile(e));
-          case 'drone': return stampBuiltVisual(e.data?.foldAberrant ? buildFoldAberrantVisual(e) : e.data?.vesper === true ? buildVesperVisual(e) : e.data?.morrow === true ? buildMorrowVisual(e) : buildDrone(e));
+          case 'drone': {
+            const character = e.data?.foldAberrant ? null : e.data?.vesper === true ? 'vesper' : e.data?.morrow === true ? 'morrow' : null;
+            const root = stampBuiltVisual(e.data?.foldAberrant ? buildFoldAberrantVisual(e) : character === 'vesper' ? buildVesperVisual(e) : character === 'morrow' ? buildMorrowVisual(e) : buildDrone(e));
+            // An opening-warm character exemplar keeps its programs for the deferred live spawn.
+            if (character && isCharacterProgramHoldEntity(e)) holdCharacterPrograms(character, root);
+            return root;
+          }
           case 'container': return stampBuiltVisual(buildPayload(e));
           case 'payload': return stampBuiltVisual(e.data?.foldAberrant ? buildFoldPayloadVisual(e) : buildPayload(e));
           case 'mine': return stampBuiltVisual(buildMine(e));
