@@ -37,6 +37,7 @@ import {
 import { resolveSteeringView, racingRigOf } from '../systems/racingSteer.js';
 import { createRacingCameraBlend, stepRacingCameraBlend } from './racingCameraBlend.js';
 import {
+  clampFocusOffsetToScreenFraction,
   clampFocusToCentralView,
   createCameraFramingState,
   resetCameraFramingState,
@@ -878,6 +879,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     motionReduced: false,
   };
   const _centralClampScratch = { x: 0, z: 0, clampedX: false, clampedZ: false, clamped: false };
+  const _screenOffsetClampScratch = { x: 0, z: 0, clamped: false, screenFraction: 0, projection: {} };
 
   function snapToEntity(p) {
     if (!p || !p.pos || !Number.isFinite(p.pos.x) || !Number.isFinite(p.pos.z)) return false;
@@ -1838,6 +1840,27 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         if (finalSafe.clamped) {
           c.focus.x = finalSafe.x;
           c.focus.z = finalSafe.z;
+        }
+        // CX-019 caps the combined ordinary Swarm frame (solver + velocity + aim lead) after
+        // every focus contribution has landed. Measure the player's exact tilted projection at
+        // the applied zoom; Adventure and authored/director compositions keep their own framing.
+        if (state.run?.kind === 'survival' && state.run.ruleset === 'swarm') {
+          const cappedFocus = clampFocusOffsetToScreenFraction(
+            c.focus.x,
+            c.focus.z,
+            _playerLocalScratch.x,
+            _playerLocalScratch.z,
+            _dynamicZoom,
+            safeBaseFov,
+            cam.aspect,
+            c.tilt || 60,
+            0.20,
+            _screenOffsetClampScratch,
+          );
+          if (cappedFocus.clamped) {
+            c.focus.x = cappedFocus.x;
+            c.focus.z = cappedFocus.z;
+          }
         }
       }
       if (!directorOwnsComposition) {

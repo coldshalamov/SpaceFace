@@ -212,6 +212,59 @@ export function projectGroundPointNdc(
 }
 
 /**
+ * Cap the player's projected displacement from screen center by moving the focus along the
+ * player-to-focus segment. NDC is converted to viewport-width/height fractions before measuring
+ * the radial screen displacement, so 0.20 means 20% of the picture from center.
+ */
+export function clampFocusOffsetToScreenFraction(
+  focusX, focusZ, playerX, playerZ, zoom, fovDeg = DEFAULT_FOV, aspect = DEFAULT_ASPECT,
+  tiltDeg = DEFAULT_TILT_DEG, maxScreenFraction = 0.20, out = null,
+) {
+  const dst = out || { x: 0, z: 0, clamped: false, screenFraction: 0, projection: {} };
+  const px = finiteOr(playerX, 0);
+  const pz = finiteOr(playerZ, 0);
+  const fx = finiteOr(focusX, px);
+  const fz = finiteOr(focusZ, pz);
+  const cap = Math.max(0, finiteOr(maxScreenFraction, 0.20));
+  const projection = dst.projection || (dst.projection = {});
+  const D = Math.max(1, finiteOr(zoom, DEFAULT_ZOOM));
+  projectGroundPointNdc(px, pz, fx, fz, D, fovDeg, aspect, tiltDeg, projection);
+  const fullFraction = Math.hypot(projection.ndcX * 0.5, projection.ndcY * 0.5);
+  if (Number.isFinite(fullFraction) && fullFraction <= cap) {
+    dst.x = fx;
+    dst.z = fz;
+    dst.clamped = false;
+    dst.screenFraction = fullFraction;
+    return dst;
+  }
+  const ox = fx - px;
+  const oz = fz - pz;
+  // Along focus=P+t*offset, the projected numerator is a*t and camera depth is D+b*t.
+  // Reuse the one exact projection for a whenever its depth is in front of the near plane.
+  const b = projection.depth - D;
+  let a = Number.isFinite(fullFraction) && projection.depth > 1e-4
+    ? fullFraction * projection.depth
+    : 0;
+  if (!(a > 0) && (ox !== 0 || oz !== 0)) {
+    // A target behind the camera has no finite projected NDC, but its ray still has the same
+    // affine numerator. Derive that numerator directly so the solve moves it back in front.
+    const fov = clamp(finiteOr(fovDeg, DEFAULT_FOV), 10, 140);
+    const asp = Math.max(0.25, finiteOr(aspect, DEFAULT_ASPECT));
+    const tilt = clamp(finiteOr(tiltDeg, DEFAULT_TILT_DEG), 5, 89) * Math.PI / 180;
+    const tanHalf = Math.tan((fov * Math.PI / 180) * 0.5);
+    a = Math.hypot(ox / (2 * tanHalf * asp), Math.sin(tilt) * oz / (2 * tanHalf));
+  }
+  const denominator = a - cap * b;
+  const t = denominator > 0 ? Math.max(0, Math.min(1, (cap * D) / denominator)) : 0;
+  const depth = D + b * t;
+  dst.x = px + ox * t;
+  dst.z = pz + oz * t;
+  dst.clamped = true;
+  dst.screenFraction = depth > 1e-4 ? (t * a) / depth : cap;
+  return dst;
+}
+
+/**
  * Exact tilted-projection clamp guaranteeing the player ship stays inside the central 70% of the view
  * (|ndcX| <= clampNdcX, |ndcY| <= clampNdcY, where central 70% = [-0.70, +0.70]).
  * Handles perspective foreshortening asymmetry along Z so neither north nor south motion can escape.

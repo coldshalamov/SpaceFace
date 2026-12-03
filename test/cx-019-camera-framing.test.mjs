@@ -11,6 +11,7 @@ import {
 } from '../src/data/cameraFraming.js';
 import {
   createCriticalSpring,
+  clampFocusOffsetToScreenFraction,
   groundScreenSpanAtFocus,
   projectGroundPointNdc,
   stepCriticalSpring,
@@ -104,6 +105,17 @@ function projectNdc(cameraObj, x, z) {
   const v = new THREE.Vector3(x, 0, z).project(cameraObj);
   return { x: v.x, y: v.y, z: v.z };
 }
+
+test('CX-019 combined screen offset cap uses exact tilted projection at applied zoom', () => {
+  const out = { x: 0, z: 0, clamped: false, screenFraction: 0, projection: {} };
+  for (const [focusX, focusZ] of [[240, -130], [0, 400]]) {
+    const result = clampFocusOffsetToScreenFraction(focusX, focusZ, 0, 0, 144, FOV, ASPECT, TILT_DEG, 0.20, out);
+    assert.equal(result.clamped, true);
+    projectGroundPointNdc(0, 0, result.x, result.z, 144, FOV, ASPECT, TILT_DEG, result.projection);
+    const screenFraction = Math.hypot(result.projection.ndcX * 0.5, result.projection.ndcY * 0.5);
+    assert.ok(Math.abs(screenFraction - 0.20) < 1e-5, `combined offset must land at 20% of picture (got ${screenFraction})`);
+  }
+});
 
 function cameraRollRadians(cameraObj) {
   // For zero camera rotation on a tilted top-down lookAt, camera local right (+X) has zero Y component.
