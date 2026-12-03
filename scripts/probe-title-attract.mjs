@@ -1,16 +1,15 @@
 #!/usr/bin/env node
-// probe-title-attract.mjs — the LIVE TITLE on the real route, not the bench.
+// probe-title-attract.mjs — the held title on the real route, not the bench.
 //
-// build_map.md §25 "Zero to hero" Phase 5.2: after 12 idle seconds the title swaps its
-// uiStage request from the authored `title-field` still to `title-attract`, the baked
-// deterministic Crucible replay, played through the game's own renderer behind the menu
-// DOM. The bench cannot show this — it has no renderer and its manager is a stub — so
-// this probe boots the dev screen route and asks the same questions a player would:
+// CX-131 (2026-12-02): the title's authored still is the picture. The Foundry hall still
+// assembles behind it, one warm-up frame compiles its programs, and then the covered replay
+// stops drawing. This probe boots the dev screen route and asks:
 //
-//   1. The still is the picture at arrival (`title-field`, live, plate gone).
-//   2. After the idle window the stage is `title-attract`, `live: true`, ONE context —
-//      and the frame actually moves (two captures differ beyond noise).
-//   3. Picking a menu verb tears the fight down (stage released, not live).
+//   1. The title requests `title-attract` immediately.
+//   2. The hall is assembled (`live`, `hullDrawn`) behind a still at opacity 1.
+//   3. After the warm-up frame, the covered stage's draw count stays flat.
+//   4. The still is still the picture twelve seconds after arrival.
+//   5. Picking a menu verb tears the stage down.
 //
 // Output: .devshots/title-attract/*.png + a console verdict. Exit 1 on any failed gate.
 
@@ -65,7 +64,11 @@ page.on('response', (response) => {
 const stageReport = () => page.evaluate(() => (globalThis.__SF_UI_STAGE__ ? globalThis.__SF_UI_STAGE__() : null));
 const stageDataset = () => page.evaluate(() => {
   const el = document.querySelector('[data-screen="mainMenu"]');
-  return el ? { kStage: el.dataset.kStage || null, kReady: el.dataset.kReady || null } : null;
+  return el ? {
+    attract: el.dataset.attract || null,
+    kStage: el.dataset.kStage || null,
+    kReady: el.dataset.kReady || null,
+  } : null;
 });
 
 try {
@@ -83,63 +86,50 @@ try {
   check('the title requests the live Foundry fight immediately', !!(arrival && arrival.scene === 'title-attract'),
     `saw ${arrival && arrival.scene}/${arrival && arrival.status}`);
 
-  // ------------------------------------------------------------- idle window: the fight arms
-  // No input at all — anything we send (keys, pointer) re-arms the idle timer by design.
-  const armStart = Date.now();
+  // ------------------------------------------------------------- idle window: the hall arms
+  // CX-131 step 1: the authored still is held at full opacity. The Foundry hall still assembles
+  // behind it (so the run can claim it), but the live replay is not the picture.
+  const arrivalAt = Date.now();
+  const arrivalDs = await stageDataset();
+  console.log('arrival dataset:', JSON.stringify(arrivalDs));
   await page.waitForTimeout(IDLE_WAIT_MS);
   let armed = null;
+  const armStart = Date.now();
   while (Date.now() - armStart < ARM_TIMEOUT_MS) {
     armed = await stageReport();
-    if (armed && armed.scene === 'title-attract' && armed.live === true && armed.status === 'live') break;
+    if (armed && armed.scene === 'title-attract' && armed.live === true && armed.hullDrawn === true) break;
     await page.waitForTimeout(750);
   }
   const armedDs = await stageDataset();
-  console.log('armed stage:', JSON.stringify(armed), 'dataset:', JSON.stringify(armedDs));
-  check('idle window arms the live title', !!(armed && armed.scene === 'title-attract'));
-  check('live content is actually running', !!(armed && armed.live === true && armed.status === 'live'));
+  const plateOpacity = () => page.evaluate(() => {
+    const plate = document.querySelector('[data-screen="mainMenu"] .k-world--plate');
+    return plate ? getComputedStyle(plate).opacity : null;
+  });
+  const armedOpacity = await plateOpacity();
+  console.log('armed stage:', JSON.stringify(armed), 'dataset:', JSON.stringify(armedDs), 'plate:', armedOpacity);
+  check('idle window requests the Foundry hall', !!(armed && armed.scene === 'title-attract'));
+  check('the hall is assembled behind the still', !!(armed && armed.live === true && armed.hullDrawn === true));
+  check('the authored still is the title picture', !!(armedDs && armedDs.attract === '1' && armedOpacity === '1'),
+    `attract=${armedDs && armedDs.attract} opacity=${armedOpacity}`);
+
+  // CX-131 step 2: once the warm-up frame has compiled, the covered replay must stop drawing.
+  const framesAtArm = armed ? armed.frames : 0;
+  await page.waitForTimeout(5_000);
+  const afterCover = await stageReport();
+  check('the covered stage stops drawing', !!(afterCover && afterCover.frames === framesAtArm),
+    `frames ${framesAtArm} -> ${afterCover && afterCover.frames}`);
+
   check('one WebGL context', !!(armed && armed.contexts === 1));
-  check('plate yielded to the live scene', !!(armedDs && armedDs.kStage === 'live' && armedDs.kReady === '1'));
 
-  const canvasCount = await page.evaluate(() => document.querySelectorAll('canvas').length);
-  console.log(`  canvases in DOM: ${canvasCount}`);
-
-  // ------------------------------------------ 30 s capture: motion, pictures and frame times
-  // Six evenly spaced frames are both the visual review set and proof the loop keeps moving.
-  // rAF gaps are wall-clock presentation gaps in the real page, so asset decode/compile and
-  // playback hitches show up in the same distribution a player would feel.
-  const frameTimingPromise = page.evaluate(() => new Promise((resolve) => {
-    const gaps = [];
-    const start = performance.now();
-    let last = start;
-    function tick(now) {
-      gaps.push(now - last);
-      last = now;
-      if (now - start < 30_000) requestAnimationFrame(tick);
-      else resolve(gaps);
-    }
-    requestAnimationFrame(tick);
-  }));
-  const shots = [];
-  for (let i = 1; i <= 6; i++) {
-    const shot = path.join(OUT_DIR, `frame-${i}.png`);
-    await page.screenshot({ path: shot });
-    shots.push(shot);
-    if (i < 6) await page.waitForTimeout(5000);
-  }
-  const gaps = await frameTimingPromise;
-  const motion = diffPngs(shots[0], shots[shots.length - 1]);
-  const richness = colorBuckets(shots[0]);
-  const sorted = gaps.slice().sort((a, b) => a - b);
-  const q = (p) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] || 0;
-  const over50 = gaps.filter((v) => v > 50).length;
-  const over100 = gaps.filter((v) => v > 100).length;
-  const timing = { frames: gaps.length, p50: q(0.5), p95: q(0.95), max: sorted[sorted.length - 1] || 0, over50, over100 };
-  console.log(`  frame diff: ${(motion * 100).toFixed(2)}% of pixels moved; ${richness} colour buckets`);
-  console.log(`  30s rAF ms: frames=${timing.frames} p50=${timing.p50.toFixed(1)} p95=${timing.p95.toFixed(1)} max=${timing.max.toFixed(1)} >50ms=${over50} >100ms=${over100}`);
-  check('the fight actually moves', motion > 0.005, `${(motion * 100).toFixed(2)}% pixels differ`);
-  check('the frame is a real scene, not black', richness > 64, `${richness} quantized buckets`);
-  check('title frame time stays flat for thirty seconds', timing.p95 <= 50 && over100 === 0,
-    `p50=${timing.p50.toFixed(1)} p95=${timing.p95.toFixed(1)} max=${timing.max.toFixed(1)}`);
+  // The still is still the picture twelve seconds after arrival.
+  const untilTwelve = Math.max(0, 12_000 - (Date.now() - arrivalAt));
+  if (untilTwelve > 0) await page.waitForTimeout(untilTwelve);
+  const twelveOpacity = await plateOpacity();
+  const twelveDs = await stageDataset();
+  await page.screenshot({ path: path.join(OUT_DIR, 'still-12s.png') });
+  check('the still is visible twelve seconds after arrival',
+    twelveOpacity === '1' && !!(twelveDs && twelveDs.attract === '1'),
+    `opacity=${twelveOpacity} attract=${twelveDs && twelveDs.attract}`);
 
   // ------------------------------------------------------------- teardown: a verb ends the show
   await page.click('[data-action="settings"]', { timeout: 10_000 });

@@ -556,6 +556,14 @@ export function presentUiStage({ render, state, frameDt = 0 } = {}) {
       else publishStatus(request, canvasIsVisible(renderer, stage) ? 'live' : 'plate');
       return true;
     }
+    // CX-131 step 2: the title's authored still is held at full opacity, so the replay under it
+    // must not be redrawn at display rate. The hall has assembled and the warm-up frame above has
+    // already compiled its programs; skip the stage draw until the still is released or the stage
+    // is torn down. The picture is the plate, and the status says so honestly.
+    if (stage.id === 'title-attract' && stage.hullDrawn) {
+      publishStatus(request, 'plate');
+      return true;
+    }
     drawStage(stage, renderer, state, dt);
   } catch (error) {
     dedupWarn('uiStage.stage-draw', '[uiStage] stage draw failed', error);

@@ -357,7 +357,7 @@ export function titlePrimaryAction(hasSave) {
  * probe and screen reader that looks for those words still finds them.
  */
 export const TITLE_DOORS = Object.freeze({
-  swarm: Object.freeze({ kicker: 'Arcade runs', name: 'Swarm', line: 'Survive the horde in Madame Kiln’s Foundry', go: 'Set up run' }),
+  swarm: Object.freeze({ kicker: 'Arcade runs', name: 'Swarm', line: 'Thirty rounds in Madame Kiln’s Foundry', go: 'Set up run' }),
   adventure: Object.freeze({ kicker: 'Open world', name: 'Adventure', line: 'Start as hired labour in the Helios harbour', go: 'New game', goSaved: 'Continue' }),
 });
 
@@ -1167,10 +1167,10 @@ export const mainMenuScreen = {
     refs = null;
   },
 
-  // The live attract is the title's default picture, not an idle-mode reward. The plate
-  // covers assembly; data-attract="live" is the layout's permission to let that plate
-  // fade only when uiStage reports the fight itself is live. Reduced motion never arms
-  // it, and every hide/pick path clears both the marker and the stage flag.
+  // TITLE-ATTRACT-1 / CX-131: the still is the title's picture. The live scene still
+  // assembles underneath (so the hall is warmed and the run can claim it), but the plate
+  // stays at full opacity until CX-131 step 3 earns the live picture back. data-attract="1"
+  // arms the 36 s plate drift; only "live" fades the plate.
   _startIdleAttract({ ctx, state, rootEl } = {}) {
     this._stopIdleAttract();
     if (!rootEl || !rootEl.dataset) return;
@@ -1183,7 +1183,7 @@ export const mainMenuScreen = {
       this._attractLive = false;
       return;
     }
-    rootEl.dataset.attract = 'live';
+    rootEl.dataset.attract = '1';
     this._attractLive = true;
     // The first stage request already names title-attract; this nudge covers the return
     // path where the same screen object comes back after a menu action cleared the flag.

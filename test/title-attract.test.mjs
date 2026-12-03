@@ -128,12 +128,12 @@ test('the title arms the live attract immediately and input does not cover it ag
     const rootEl = { dataset: {} };
     mainMenuScreen._attractLive = false;
     mainMenuScreen._startIdleAttract({ ctx, state: ctx.state, rootEl });
-    assert.equal(rootEl.dataset.attract, 'live');
+    assert.equal(rootEl.dataset.attract, '1');
     assert.equal(mainMenuScreen._attractLive, true);
     assert.equal(mainMenuScreen.stage({}).scene, 'title-attract');
     assert.ok(calls.syncVisibility > 0);
     mainMenuScreen._attractReset?.();
-    assert.equal(rootEl.dataset.attract, 'live', 'menu input must not put the poster back over the fight');
+    assert.equal(rootEl.dataset.attract, '1', 'menu input must not release the held still');
     mainMenuScreen._stopIdleAttract();
     assert.equal(mainMenuScreen._attractLive, false);
   } finally {
