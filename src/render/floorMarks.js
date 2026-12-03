@@ -1,0 +1,2595 @@
+// CX-182 — Every body touches the floor, and the floor remembers.
+//
+// The one owner of what lies on an arena deck:
+//   1. Laid outline shadows. Each body kind's own geometry is drawn once, top-down, into a small
+//      footprint (an off-frame bake, never on a presented frame). Every frame each body is one
+//      instanced quad that sweeps that footprint from directly under the body out along the light:
+//      55% dark at the body, 0 at the tip, the outline crisp (2 WU) at the body and dissolved (8 WU)
+//      at the tip. One draw per body kind; a pixel is darkened once, never twice.
+//   2. Floor marks. One instanced batch of 512 quads, one draw, alive for the whole run. When full,
+//      the oldest mark fades over 2 s and its slot is reused. Six code-baked shapes per kind.
+//
+// Presentation only: reads the bus, never writes the sim, saved nowhere. Nothing on the frame path
+// allocates after init; new kinds are baked between frames.
+//
+// Light, in order (the CX-181 §4.3 seam):
+//   the hall's stored light-direction field, then the hall's own lamps, then the key light.
+
+import * as THREE from 'three';
+import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_HALL_SIDES } from '../data/foundryHall.js';
+import { FOUNDRY_LIGHT } from '../data/lookMoods.js';
+import { FOUNDRY_LEVEL_PLAN } from './arenaSets/foundryLevelArchitecture.js';
+import { buildFoundryLightBakeSpec } from './arenaSets/foundryLightBake.js';
+import { openingProgramSubjectKey, stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
+
+// ---- Decided values (CX-182 tables) ----------------------------------------------------------
+
+export const FLOOR_MARK_CAPACITY = 512;
+export const FLOOR_MARK_RETIRE_FADE_S = 2.0;
+export const FLOOR_MARK_GLOW_TRAIL_S = 1.2;
+export const FLOOR_MARK_SLAG_COOL_S = 4.0;
+export const FLOOR_MARK_PRESS_GLOW_S = 2.0;
+export const FLOOR_MARK_SCORCH_COOL_S = 1.1;
+
+export const FLOOR_MARK_DENT_MIN_MOMENTUM = 6000;
+export const FLOOR_MARK_DENT_MASSIVE_MOMENTUM = 20000;
+export const FLOOR_MARK_DENT_MIN_SIZE_WU = 20;
+export const FLOOR_MARK_DENT_MAX_SIZE_WU = 50;
+
+export const FLOOR_MARK_SCRAPE_MIN_SPEED_WU = 60;
+export const FLOOR_MARK_SCRAPE_WIDTH_WU = 8;
+export const FLOOR_MARK_SCRAPE_STEP_WU = 40;
+export const FLOOR_MARK_SCRAPE_OBSTACLE_DIST_WU = 20;
+
+export const FLOOR_MARK_GLOW_MIN_LOAD = 0.6;
+export const FLOOR_MARK_GLOW_WIDTH_WU = 10;
+export const FLOOR_MARK_GLOW_STEP_WU = 18;
+
+export const FLOOR_MARK_SLAG_SIZE_WU = 60;
+export const FLOOR_MARK_PRESS_DEFAULT_W = 48;
+export const FLOOR_MARK_PRESS_DEFAULT_L = 92;
+
+export const FLOOR_MARK_SHADOW_MIN_CHUNK_WU = 3;
+export const FLOOR_MARK_SHADOW_MAX_DARKNESS = 0.55;
+export const FLOOR_MARK_SHADOW_COLOR_HEX = 0x05070a;
+export const FLOOR_MARK_SHADOW_MIN_SHEAR = 1.2;
+export const FLOOR_MARK_SHADOW_MAX_SHEAR = 6.0;
+export const FLOOR_MARK_SHADOW_MAX_LEN_MULT = 3.0;
+export const FLOOR_MARK_SHADOW_EDGE_NEAR_WU = 2.0;
+export const FLOOR_MARK_SHADOW_EDGE_TIP_WU = 8.0;
+export const FLOOR_MARK_SHADOW_MAX_VEL_STRETCH = 0.40;
+export const FLOOR_MARK_SHADOW_VEL_START_WU = 110;
+export const FLOOR_MARK_SHADOW_VEL_FULL_WU = 440;
+
+export const FLOOR_MARK_KIND = Object.freeze({
+  scorch: 0,
+  scrape: 1,
+  dent: 2,
+  glowTrail: 3,
+  slagSplash: 4,
+  pressPrint: 5,
+});
+export const FLOOR_MARK_KIND_NAMES = Object.freeze([
+  'scorch', 'scrape', 'dent', 'glowTrail', 'slagSplash', 'pressPrint',
+]);
+export const FLOOR_MARK_KIND_COUNT = 6;
+export const FLOOR_MARK_SHAPES_PER_KIND = 6;
+
+const MARK_Y_OFFSET = 0.10;
+const SHADOW_Y_OFFSET = 0.16;
+const PENDING_CAPACITY = 32;
+const SCRAPE_TRACKER_CAPACITY = 64;
+const THROWN_TRACK_TTL_S = 2.6;
+
+// How far a mark's painted shape reaches inside its quad, as a share of the half-extent.
+export const FLOOR_MARK_SCORCH_FILL = 0.76;
+export const FLOOR_MARK_DENT_FILL = 0.90;
+export const FLOOR_MARK_SLAG_FILL = 0.72;
+export const FLOOR_MARK_PRESS_FILL = 0.94;
+
+// Footprint atlas: 64 slots, each a 112 px shape in an 8 px guard.
+export const SHADOW_FOOTPRINT_PX = 112;
+export const SHADOW_FOOTPRINT_SLOT_PX = 128;
+export const SHADOW_FOOTPRINT_ATLAS_PX = 1024;
+const SHADOW_FOOTPRINT_GUARD_PX = (SHADOW_FOOTPRINT_SLOT_PX - SHADOW_FOOTPRINT_PX) / 2;
+const SHADOW_FOOTPRINT_PAD = 0.05;
+const SHADOW_MAX_BUCKETS = 60;
+const SHADOW_SWEEP_TAPS = 8;
+const SHADOW_BUCKET_CAPACITY = 48;
+const SHADOW_MAX_LOD = 3.8;
+
+const ATLAS_TILE_PX = 64;
+
+const DEFAULT_KEY_LIGHT_X = FOUNDRY_LIGHT.keyOffset.x;
+const DEFAULT_KEY_LIGHT_Y = FOUNDRY_LIGHT.keyOffset.y;
+const DEFAULT_KEY_LIGHT_Z = FOUNDRY_LIGHT.keyOffset.z;
+
+// ---- Pure helpers ------------------------------------------------------------------------------
+
+function clamp(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+function clamp01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function finite(v, fallback = 0) {
+  return Number.isFinite(v) ? v : fallback;
+}
+
+function smoothstep(edge0, edge1, x) {
+  const t = clamp01((x - edge0) / (edge1 - edge0 || 1));
+  return t * t * (3 - 2 * t);
+}
+
+export function resolveFloorMarkKind(kind) {
+  if (typeof kind === 'number') {
+    const n = kind | 0;
+    return n >= 0 && n < FLOOR_MARK_KIND_COUNT ? n : 0;
+  }
+  if (typeof kind === 'string' && FLOOR_MARK_KIND[kind] !== undefined) return FLOOR_MARK_KIND[kind];
+  return FLOOR_MARK_KIND.scorch;
+}
+
+/** Dent diameter (20..50 WU) mapped linearly from Heavy (6,000) to Massive (20,000+) momentum. */
+export function dentSizeForMomentum(momentum) {
+  const m = finite(momentum, 0);
+  if (m < FLOOR_MARK_DENT_MIN_MOMENTUM) return 0;
+  const t = clamp01((m - FLOOR_MARK_DENT_MIN_MOMENTUM)
+    / (FLOOR_MARK_DENT_MASSIVE_MOMENTUM - FLOOR_MARK_DENT_MIN_MOMENTUM));
+  return FLOOR_MARK_DENT_MIN_SIZE_WU + t * (FLOOR_MARK_DENT_MAX_SIZE_WU - FLOOR_MARK_DENT_MIN_SIZE_WU);
+}
+
+// Deterministic hash for shape selection and angles (never Math.random; presentation only).
+function hashU32(seed) {
+  let x = (seed >>> 0) || 0x9e3779b9;
+  x ^= x >>> 16;
+  x = Math.imul(x, 0x7feb352d) >>> 0;
+  x ^= x >>> 15;
+  x = Math.imul(x, 0x846ca68b) >>> 0;
+  x ^= x >>> 16;
+  return x >>> 0;
+}
+
+function hash01(seed) {
+  return hashU32(seed) / 4294967296;
+}
+
+// ---- The hall, for marks that must match real floor furniture (hall-local, axis-aligned) -------
+
+function solidHalfExtents(solid) {
+  if (Number.isFinite(solid.halfX) && Number.isFinite(solid.halfZ)) return [solid.halfX, solid.halfZ];
+  if (Number.isFinite(solid.halfWidth)) {
+    // A wall plate runs along its side's axis.
+    const side = solid.side ? FOUNDRY_HALL_SIDES[solid.side] : null;
+    const depth = Number.isFinite(solid.halfDepth) ? solid.halfDepth : 24;
+    return side && side.axis === 'x' ? [solid.halfWidth, depth] : [depth, solid.halfWidth];
+  }
+  return null;
+}
+
+/** Every solid foot on the deck: machines, press columns, wall plates. */
+export const FOUNDRY_FLOOR_OBSTACLES = Object.freeze((() => {
+  const out = [];
+  const solids = FOUNDRY_LEVEL_PLAN && Array.isArray(FOUNDRY_LEVEL_PLAN.solids) ? FOUNDRY_LEVEL_PLAN.solids : [];
+  for (const solid of solids) {
+    if (!solid || !solid.local) continue;
+    const half = solidHalfExtents(solid);
+    if (!half) continue;
+    out.push(Object.freeze({ x: solid.local.x, z: solid.local.z, hx: half[0], hz: half[1] }));
+  }
+  return out;
+})());
+
+/** Each press's throat as its own rectangle (hall-local, axis-aligned, already in hall axes). */
+export const FOUNDRY_FLOOR_THROATS = Object.freeze(((FOUNDRY_LEVEL_PLAN && Array.isArray(FOUNDRY_LEVEL_PLAN.presses))
+  ? FOUNDRY_LEVEL_PLAN.presses : []).map((press) => Object.freeze({
+    id: press.id,
+    x: press.local.x, z: press.local.z,
+    hx: press.halfX, hz: press.halfZ,
+  })));
+
+/**
+ * The hall's lamps, read from the light bake's own spec so both agree on where the light is:
+ * the house floods and the low fires (hearth, smelters, presses). The door slit is directional
+ * and stays with the stored field.
+ */
+export const FOUNDRY_FLOOR_LAMPS = Object.freeze((() => {
+  try {
+    const spec = buildFoundryLightBakeSpec(FOUNDRY_LEVEL_PLAN);
+    const out = [];
+    for (const lamp of spec.lamps || []) {
+      if (lamp.layer === 2) continue;
+      out.push(Object.freeze({
+        x: lamp.x, z: lamp.z, radius: lamp.radius, strength: lamp.strength, fire: lamp.layer === 1,
+      }));
+    }
+    return out;
+  } catch (_) {
+    return [];
+  }
+})());
+
+// ---- Light at a point on the deck ----------------------------------------------------------------
+
+function readStoredLightField(field, x, z, target) {
+  if (!field) return false;
+  if (typeof field.sample === 'function') {
+    field.sample(x, z, target);
+  } else {
+    const data = field.data;
+    if (!data || !(field.width > 0 && field.height > 0)) return false;
+    const col = Math.min(field.width - 1, Math.max(0, Math.floor(clamp01((x - field.minX) / ((field.maxX - field.minX) || 1)) * field.width)));
+    const row = Math.min(field.height - 1, Math.max(0, Math.floor(clamp01((z - field.minZ) / ((field.maxZ - field.minZ) || 1)) * field.height)));
+    const i = (row * field.width + col) * 4;
+    const bytes = data instanceof Uint8Array || data instanceof Uint8ClampedArray;
+    target.awayX = bytes ? data[i] / 127.5 - 1 : data[i];
+    target.awayZ = bytes ? data[i + 1] / 127.5 - 1 : data[i + 1];
+    target.strength = clamp01(bytes ? data[i + 2] / 255 : data[i + 2]);
+    target.shear = clamp(bytes
+      ? FLOOR_MARK_SHADOW_MIN_SHEAR + (data[i + 3] / 255) * (FLOOR_MARK_SHADOW_MAX_SHEAR - FLOOR_MARK_SHADOW_MIN_SHEAR)
+      : data[i + 3], FLOOR_MARK_SHADOW_MIN_SHEAR, FLOOR_MARK_SHADOW_MAX_SHEAR);
+  }
+  target.strength = clamp01(finite(target.strength, 0));
+  if ('lamp' in target) target.lamp = clamp(0.3 + 0.7 * target.strength, 0.3, 1);
+  return true;
+}
+
+/**
+ * Where a shadow points at hall-local (x, z), how far it is laid, and how strong the light is there.
+ * Writes `{ awayX, awayZ, shear, strength }` into `out` and returns it (`lamp` too, when `out` has it).
+ *
+ * CX-181 §4.3 seam, in order:
+ *   1. `field` — the hall's stored light-direction field: `{ sample(x, z, out) }`, or a grid
+ *      `{ width, height, minX, maxX, minZ, maxZ, data }` with 4 channels per texel
+ *      (awayX, awayZ, strength, shear). It decides direction and strength; an invalid texel has
+ *      strength 0 and lays no shadow.
+ *   2. `lamps` — the hall's lamps. A low fire lays a longer shadow the further its light reaches
+ *      (shear up to 6); a flood lays 1.2.
+ *   3. The key light's direction, for any deck without a field.
+ */
+export function sampleLightDirectionField(field, x, z, keyLightDir, out, lamps = null) {
+  const target = out || { awayX: 0, awayZ: 1, shear: FLOOR_MARK_SHADOW_MIN_SHEAR, strength: 1 };
+  const kx = finite(keyLightDir && keyLightDir.x, DEFAULT_KEY_LIGHT_X);
+  const ky = Math.max(1, finite(keyLightDir && keyLightDir.y, DEFAULT_KEY_LIGHT_Y));
+  const kz = finite(keyLightDir && keyLightDir.z, DEFAULT_KEY_LIGHT_Z);
+  const keyHoriz = Math.hypot(kx, kz);
+  let keyX = 0;
+  let keyZ = 1;
+  let keyShear = FLOOR_MARK_SHADOW_MIN_SHEAR;
+  if (keyHoriz > 1e-4) {
+    keyX = -kx / keyHoriz;
+    keyZ = -kz / keyHoriz;
+    keyShear = clamp(keyHoriz / ky, FLOOR_MARK_SHADOW_MIN_SHEAR, FLOOR_MARK_SHADOW_MAX_SHEAR);
+  }
+
+  // The strongest flood and the strongest low fire in reach, weighted exactly as the light bake
+  // weights them (strength x the square of the light remaining at this distance).
+  let houseX = 0;
+  let houseZ = 0;
+  let houseW = 0;
+  let fireX = 0;
+  let fireZ = 0;
+  let fireW = 0;
+  let fireShear = FLOOR_MARK_SHADOW_MIN_SHEAR;
+  const hasLamps = !!(lamps && lamps.length > 0);
+  if (hasLamps) {
+    for (let i = 0; i < lamps.length; i++) {
+      const lamp = lamps[i];
+      const dx = x - lamp.x;
+      const dz = z - lamp.z;
+      const remaining = 1 - (dx * dx + dz * dz) / (lamp.radius * lamp.radius);
+      if (!(remaining > 0)) continue;
+      const weight = lamp.strength * remaining * remaining * (lamp.fire ? 1.25 : 1);
+      if (lamp.fire) {
+        if (weight > fireW) {
+          fireW = weight;
+          fireX = dx;
+          fireZ = dz;
+          fireShear = clamp(Math.hypot(dx, dz) / 18, FLOOR_MARK_SHADOW_MIN_SHEAR, FLOOR_MARK_SHADOW_MAX_SHEAR);
+        }
+      } else if (weight > houseW) {
+        houseW = weight;
+        houseX = dx;
+        houseZ = dz;
+      }
+    }
+    const houseLen = Math.hypot(houseX, houseZ);
+    if (houseLen > 1e-4) { houseX /= houseLen; houseZ /= houseLen; } else { houseW = 0; }
+    const fireLen = Math.hypot(fireX, fireZ);
+    if (fireLen > 1e-4) { fireX /= fireLen; fireZ /= fireLen; } else { fireW = 0; }
+  }
+  const lampW = clamp01(houseW + fireW);
+  const fireOwn = smoothstep(0.04, 0.45, fireW);
+  const lampShear = FLOOR_MARK_SHADOW_MIN_SHEAR + (fireShear - FLOOR_MARK_SHADOW_MIN_SHEAR) * fireOwn;
+
+  if (readStoredLightField(field, x, z, target)) {
+    const len = Math.hypot(finite(target.awayX), finite(target.awayZ));
+    if (len > 1e-5) {
+      target.awayX /= len;
+      target.awayZ /= len;
+    } else {
+      target.awayX = keyX;
+      target.awayZ = keyZ;
+    }
+    // The field stores no elevation: a low fire in reach still decides how far the shadow is laid.
+    target.shear = Math.max(clamp(finite(target.shear, FLOOR_MARK_SHADOW_MIN_SHEAR), FLOOR_MARK_SHADOW_MIN_SHEAR, FLOOR_MARK_SHADOW_MAX_SHEAR), lampShear);
+    return target;
+  }
+
+  let dirX = keyX * (1 - lampW);
+  let dirZ = keyZ * (1 - lampW);
+  dirX += houseX * houseW + fireX * fireW;
+  dirZ += houseZ * houseW + fireZ * fireW;
+  const len = Math.hypot(dirX, dirZ);
+  if (len > 1e-5) {
+    target.awayX = dirX / len;
+    target.awayZ = dirZ / len;
+  } else {
+    target.awayX = keyX;
+    target.awayZ = keyZ;
+  }
+  target.shear = Math.max(lampShear, keyShear * (1 - lampW));
+  // With lamps on the deck the shadow is as strong as the light that reaches it; with none, the key
+  // light owns the deck and lays its full 55%.
+  target.strength = hasLamps ? 0.42 + 0.58 * Math.sqrt(lampW) : 1;
+  if ('lamp' in target) target.lamp = hasLamps ? clamp(0.3 + 0.7 * Math.sqrt(lampW), 0.3, 1) : 1;
+  return target;
+}
+
+// ---- Part 2: the 512-mark ring (zero allocation after init) --------------------------------------
+
+export class FloorMarkRing {
+  constructor(capacity = FLOOR_MARK_CAPACITY) {
+    const cap = Math.max(1, capacity | 0);
+    this.capacity = cap;
+    this.activeCount = 0;
+    this.writeHead = 0;
+    this.serial = 0;
+    this.reusedCount = 0;
+    this.dirty = false;
+
+    this.active = new Uint8Array(cap);
+    this.kind = new Uint8Array(cap);
+    this.shape = new Uint8Array(cap);
+    this.retiring = new Uint8Array(cap);
+    this.worldX = new Float64Array(cap);
+    this.worldZ = new Float64Array(cap);
+    this.sizeX = new Float32Array(cap);
+    this.sizeZ = new Float32Array(cap);
+    this.angle = new Float32Array(cap);
+    this.heat0 = new Float32Array(cap);
+    this.age = new Float32Array(cap);
+    this.retireElapsed = new Float32Array(cap);
+    this.birthOrder = new Uint32Array(cap);
+
+    this._pendCap = PENDING_CAPACITY;
+    this._pendKind = new Uint8Array(PENDING_CAPACITY);
+    this._pendX = new Float64Array(PENDING_CAPACITY);
+    this._pendZ = new Float64Array(PENDING_CAPACITY);
+    this._pendSizeX = new Float32Array(PENDING_CAPACITY);
+    this._pendSizeZ = new Float32Array(PENDING_CAPACITY);
+    this._pendAngle = new Float32Array(PENDING_CAPACITY);
+    this._pendHeat = new Float32Array(PENDING_CAPACITY);
+    this._pendHead = 0;
+    this._pendTail = 0;
+    this._pendCount = 0;
+  }
+
+  clear() {
+    this.active.fill(0);
+    this.retiring.fill(0);
+    this.age.fill(0);
+    this.retireElapsed.fill(0);
+    this.birthOrder.fill(0);
+    this.activeCount = 0;
+    this.writeHead = 0;
+    this._pendHead = 0;
+    this._pendTail = 0;
+    this._pendCount = 0;
+    this.dirty = true;
+  }
+
+  /**
+   * Lay a mark from a real sim event: add(kind, x, z, size, angle, heat[, sizeAcross]).
+   * `size` runs along `angle`, `sizeAcross` at right angles (defaults to `size`).
+   * Returns the slot laid into, or -1 when the ring is full and the mark waits for a fade.
+   */
+  add(kindInput, x, z, size, angle = 0, heat = 0, sizeZ = size) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return -1;
+    const w = finite(size, 16);
+    const across = finite(sizeZ, w);
+    if (!(w > 0) || !(across > 0)) return -1;
+
+    const k = resolveFloorMarkKind(kindInput);
+    const ang = finite(angle, 0);
+    const h0 = clamp01(finite(heat, defaultHeatForKind(k)));
+
+    if (this.activeCount < this.capacity) {
+      const slot = this._findFreeSlot();
+      if (slot >= 0) {
+        this._writeSlot(slot, k, x, z, w, across, ang, h0);
+        this.activeCount += 1;
+        this.dirty = true;
+        return slot;
+      }
+    }
+
+    const finished = this._findFinishedRetiringSlot();
+    if (finished >= 0) {
+      this._writeSlot(finished, k, x, z, w, across, ang, h0);
+      this.reusedCount += 1;
+      this.dirty = true;
+      return finished;
+    }
+
+    this._beginRetireOldest();
+    if (this._pendCount >= this._pendCap) {
+      this._pendHead = (this._pendHead + 1) % this._pendCap;
+      this._pendCount -= 1;
+    }
+    const pi = this._pendTail;
+    this._pendKind[pi] = k;
+    this._pendX[pi] = x;
+    this._pendZ[pi] = z;
+    this._pendSizeX[pi] = w;
+    this._pendSizeZ[pi] = across;
+    this._pendAngle[pi] = ang;
+    this._pendHeat[pi] = h0;
+    this._pendTail = (this._pendTail + 1) % this._pendCap;
+    this._pendCount += 1;
+    this.dirty = true;
+    return -1;
+  }
+
+  /** Advance ages, cooling and 2 s retirement fades. Returns true when any mark's look changed. */
+  step(dt) {
+    const stepDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
+    if (stepDt <= 0 && this._pendCount === 0) return false;
+    let changed = false;
+    const cap = this.capacity;
+
+    for (let i = 0; i < cap; i++) {
+      if (this.active[i] === 0) continue;
+      const prevAge = this.age[i];
+      const age = prevAge + stepDt;
+      this.age[i] = age;
+      if (prevAge === age) continue;
+      const k = this.kind[i];
+      if ((k === FLOOR_MARK_KIND.slagSplash && prevAge < FLOOR_MARK_SLAG_COOL_S)
+        || (k === FLOOR_MARK_KIND.pressPrint && prevAge < FLOOR_MARK_PRESS_GLOW_S)
+        || (k === FLOOR_MARK_KIND.glowTrail && prevAge < FLOOR_MARK_GLOW_TRAIL_S)
+        || (k === FLOOR_MARK_KIND.scorch && this.heat0[i] > 0 && prevAge < FLOOR_MARK_SCORCH_COOL_S)) {
+        changed = true;
+      }
+      if (this.retiring[i] === 1) {
+        this.retireElapsed[i] += stepDt;
+        changed = true;
+        if (this.retireElapsed[i] >= FLOOR_MARK_RETIRE_FADE_S) {
+          if (this._pendCount > 0) {
+            const pi = this._pendHead;
+            this._pendHead = (this._pendHead + 1) % this._pendCap;
+            this._pendCount -= 1;
+            this._writeSlot(i, this._pendKind[pi], this._pendX[pi], this._pendZ[pi],
+              this._pendSizeX[pi], this._pendSizeZ[pi], this._pendAngle[pi], this._pendHeat[pi]);
+            this.reusedCount += 1;
+          } else {
+            this.active[i] = 0;
+            this.retiring[i] = 0;
+            this.retireElapsed[i] = 0;
+            this.activeCount = Math.max(0, this.activeCount - 1);
+          }
+        }
+      }
+    }
+
+    if (this._pendCount > 0) {
+      let retiringCount = 0;
+      for (let i = 0; i < cap; i++) {
+        if (this.active[i] === 1 && this.retiring[i] === 1) retiringCount += 1;
+      }
+      while (retiringCount < this._pendCount) {
+        if (this._beginRetireOldest() < 0) break;
+        retiringCount += 1;
+        changed = true;
+      }
+    }
+
+    if (changed) this.dirty = true;
+    return changed;
+  }
+
+  /** The look of slot `i` right now, written into `out` (allocation-free). */
+  computeSlotVisual(i, out) {
+    const target = out || {
+      active: false, kind: 0, shape: 0, alpha: 0, heat: 0, steelMix: 0,
+      worldX: 0, worldZ: 0, sizeX: 0, sizeZ: 0, angle: 0, retiring: false,
+    };
+    if (i < 0 || i >= this.capacity || this.active[i] === 0) {
+      target.active = false;
+      target.alpha = 0;
+      target.heat = 0;
+      target.steelMix = 0;
+      target.retiring = false;
+      return target;
+    }
+
+    const k = this.kind[i];
+    const age = this.age[i];
+    const h0 = this.heat0[i];
+    let alpha = this.retiring[i] === 1 ? clamp01(1.0 - this.retireElapsed[i] / FLOOR_MARK_RETIRE_FADE_S) : 1.0;
+
+    let heat = 0;
+    let steelMix = 0;
+    if (k === FLOOR_MARK_KIND.scorch) {
+      if (h0 > 0 && age < FLOOR_MARK_SCORCH_COOL_S) {
+        const rem = 1.0 - age / FLOOR_MARK_SCORCH_COOL_S;
+        heat = h0 * rem * rem;
+      }
+    } else if (k === FLOOR_MARK_KIND.scrape) {
+      steelMix = 1.0;
+    } else if (k === FLOOR_MARK_KIND.dent) {
+      steelMix = 1.0;
+    } else if (k === FLOOR_MARK_KIND.glowTrail) {
+      // Orange-white to dull red for 1.2 s, then a faint scrape for the rest of the run.
+      if (age < FLOOR_MARK_GLOW_TRAIL_S) {
+        const rem = 1.0 - age / FLOOR_MARK_GLOW_TRAIL_S;
+        heat = h0 * rem * Math.sqrt(rem);
+        alpha *= 1.0 - 0.45 * smoothstep(0.75, 1.0, 1.0 - rem);
+      } else {
+        alpha *= 0.55;
+      }
+      steelMix = 0.55;
+    } else if (k === FLOOR_MARK_KIND.slagSplash) {
+      if (age < FLOOR_MARK_SLAG_COOL_S) {
+        const rem = 1.0 - age / FLOOR_MARK_SLAG_COOL_S;
+        heat = h0 * rem * Math.sqrt(rem);
+      }
+    } else if (k === FLOOR_MARK_KIND.pressPrint) {
+      if (age < FLOOR_MARK_PRESS_GLOW_S) {
+        const rem = 1.0 - age / FLOOR_MARK_PRESS_GLOW_S;
+        heat = h0 * rem * Math.sqrt(rem);
+      }
+      steelMix = 1.0;
+    }
+
+    target.active = true;
+    target.kind = k;
+    target.shape = this.shape[i];
+    target.alpha = alpha;
+    target.heat = heat;
+    target.steelMix = steelMix;
+    target.worldX = this.worldX[i];
+    target.worldZ = this.worldZ[i];
+    target.sizeX = this.sizeX[i];
+    target.sizeZ = this.sizeZ[i];
+    target.angle = this.angle[i];
+    target.retiring = this.retiring[i] === 1;
+    return target;
+  }
+
+  _findFreeSlot() {
+    const cap = this.capacity;
+    for (let step = 0; step < cap; step++) {
+      const idx = (this.writeHead + step) % cap;
+      if (this.active[idx] === 0) {
+        this.writeHead = (idx + 1) % cap;
+        return idx;
+      }
+    }
+    return -1;
+  }
+
+  _findFinishedRetiringSlot() {
+    const cap = this.capacity;
+    for (let i = 0; i < cap; i++) {
+      if (this.active[i] === 1 && this.retiring[i] === 1 && this.retireElapsed[i] >= FLOOR_MARK_RETIRE_FADE_S) return i;
+    }
+    return -1;
+  }
+
+  _beginRetireOldest() {
+    const cap = this.capacity;
+    let bestIdx = -1;
+    let bestOrder = 0xffffffff;
+    for (let i = 0; i < cap; i++) {
+      if (this.active[i] === 1 && this.retiring[i] === 0 && this.birthOrder[i] < bestOrder) {
+        bestOrder = this.birthOrder[i];
+        bestIdx = i;
+      }
+    }
+    if (bestIdx >= 0) {
+      this.retiring[bestIdx] = 1;
+      this.retireElapsed[bestIdx] = 0;
+    }
+    return bestIdx;
+  }
+
+  _writeSlot(slot, k, x, z, w, across, ang, h0) {
+    this.serial = (this.serial + 1) >>> 0;
+    this.active[slot] = 1;
+    this.kind[slot] = k;
+    this.shape[slot] = hashU32(this.serial * 2654435761 + k * 97 + slot * 13) % FLOOR_MARK_SHAPES_PER_KIND;
+    this.retiring[slot] = 0;
+    this.retireElapsed[slot] = 0;
+    this.worldX[slot] = x;
+    this.worldZ[slot] = z;
+    this.sizeX[slot] = w;
+    this.sizeZ[slot] = across;
+    this.angle[slot] = ang;
+    this.heat0[slot] = h0;
+    this.age[slot] = 0;
+    this.birthOrder[slot] = this.serial;
+  }
+}
+
+function defaultHeatForKind(kind) {
+  return kind === FLOOR_MARK_KIND.scorch ? 0.55 : (kind === FLOOR_MARK_KIND.scrape || kind === FLOOR_MARK_KIND.dent ? 0 : 1);
+}
+
+// ---- The mark atlas: 6 kinds x 6 shapes, baked from code in small slices -------------------------
+
+// Smooth blobby noise on a tiny grid: cheap enough to bake between frames, organic enough that no
+// two marks look stamped from one texture.
+function makeNoise(seed, cells) {
+  const n = cells + 1;
+  const grid = new Float32Array(n * n);
+  for (let i = 0; i < n * n; i++) grid[i] = hash01(seed + Math.imul(i, 7919));
+  return (u, v) => {
+    const fx = u * cells;
+    const fy = v * cells;
+    const x0 = Math.min(cells - 1, fx | 0);
+    const y0 = Math.min(cells - 1, fy | 0);
+    let tx = fx - x0;
+    let ty = fy - y0;
+    tx = tx * tx * (3 - 2 * tx);
+    ty = ty * ty * (3 - 2 * ty);
+    const a = grid[y0 * n + x0];
+    const b = grid[y0 * n + x0 + 1];
+    const c = grid[(y0 + 1) * n + x0];
+    const d = grid[(y0 + 1) * n + x0 + 1];
+    return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
+  };
+}
+
+const TAU = Math.PI * 2;
+
+/**
+ * Paint the six shapes of one kind into `data` (RGBA, 6 x 6 tiles of `tilePx`, one row per kind).
+ * Channels: R dark stain, G bare steel, B hot (ember core, molten slag, glowing rim), A coverage.
+ * Coordinates run -1..1 across a tile; the mark's nominal extent is 1.
+ */
+export function paintFloorMarkKind(kind, data, tilePx = ATLAS_TILE_PX) {
+  const size = tilePx * FLOOR_MARK_SHAPES_PER_KIND;
+  const N = tilePx;
+  const inv = 2 / N;
+  for (let variant = 0; variant < FLOOR_MARK_SHAPES_PER_KIND; variant++) {
+    const seed = (kind * 7919 + variant * 104729 + 1337) >>> 0;
+    const n1 = makeNoise(seed + 11, 3);
+    const n2 = makeNoise(seed + 977, 7);
+    const phase = hash01(seed + 17) * TAU;
+    const ox = variant * tilePx;
+    const oy = kind * tilePx;
+    const cosP = Math.cos(phase);
+    const sinP = Math.sin(phase);
+
+    if (kind === FLOOR_MARK_KIND.scorch) {
+      // A filled, lobed burn with a brown-black heart and a ragged sooty edge, plus a few splatter rays.
+      const spokes = 5 + (variant % 4);
+      const rayA = hash01(seed + 61) * TAU;
+      const rayB = rayA + 1.7 + hash01(seed + 62) * 1.6;
+      const cosA = Math.cos(-3 * rayA);
+      const sinA = Math.sin(-3 * rayA);
+      const cosB = Math.cos(-3 * rayB);
+      const sinB = Math.sin(-3 * rayB);
+      for (let py = 0; py < N; py++) {
+        const dy = (py + 0.5) * inv - 1;
+        for (let px = 0; px < N; px++) {
+          const dx = (px + 0.5) * inv - 1;
+          const u = (px + 0.5) / N;
+          const v = (py + 0.5) / N;
+          const dist = Math.hypot(dx, dy);
+          const ang = Math.atan2(dy, dx);
+          const n = n1(u, v);
+          const wob = n2(u, v) - 0.5;
+          const lobe = 0.5 + 0.5 * Math.cos(spokes * ang + phase + (n - 0.5) * 1.8);
+          const reach = 0.50 + 0.27 * lobe + 0.07 * wob;
+          const soot = 1 - smoothstep(reach - 0.26, reach + 0.02, dist + wob * 0.1);
+          const rayReach = 1 - smoothstep(0.62, 0.98, dist);
+          const ray = Math.max(
+            Math.pow(Math.max(0, Math.cos(3 * ang) * cosA - Math.sin(3 * ang) * sinA), 70),
+            Math.pow(Math.max(0, Math.cos(3 * ang) * cosB - Math.sin(3 * ang) * sinB), 70),
+          ) * rayReach * (0.35 + 0.3 * n2(u * 0.7, v * 0.7));
+          const core = (1 - smoothstep(0.16, 0.70, dist / Math.max(0.45, reach) + wob * 0.3)) * (0.6 + 0.4 * n2(u, v));
+          const dark = Math.max(soot, ray * 0.5);
+          const o = ((oy + py) * size + (ox + px)) * 4;
+          data[o] = clamp01(dark) * 255;
+          data[o + 1] = 0;
+          data[o + 2] = clamp01(core) * 255;
+          data[o + 3] = clamp01(Math.max(soot, ray)) * 255;
+        }
+      }
+      continue;
+    }
+
+    if (kind === FLOOR_MARK_KIND.scrape || kind === FLOOR_MARK_KIND.glowTrail) {
+      // Fine interrupted scratches (bare steel) with a faint haze; the glow trail adds a hot core.
+      const glow = kind === FLOOR_MARK_KIND.glowTrail;
+      const offsets = glow ? [-0.30, 0.34] : [-0.5, 0.02, 0.46];
+      const widths = glow ? [0.11, 0.09] : [0.10, 0.15, 0.09];
+      const weights = glow ? [0.7, 0.55] : [0.6, 1, 0.7];
+      const taperEnd = glow ? 0.62 : 0.74;
+      const lines = offsets.length;
+      for (let py = 0; py < N; py++) {
+        const dy = (py + 0.5) * inv - 1;
+        for (let px = 0; px < N; px++) {
+          const dx = (px + 0.5) * inv - 1;
+          const u = (px + 0.5) / N;
+          const v = (py + 0.5) / N;
+          const taper = 1 - smoothstep(taperEnd, 0.98, Math.abs(dx));
+          let steel = 0;
+          for (let l = 0; l < lines; l++) {
+            const wave = 0.07 * Math.sin(dx * 6.5 + l * 2.1 + phase);
+            const dLine = Math.abs(dy - offsets[l] - wave);
+            const broken = 0.25 + 0.75 * smoothstep(0.25, 0.62, n2(u * 0.9 + l * 0.37, v));
+            const w = widths[l];
+            const line = (1 - smoothstep(w * 0.25, w, dLine)) * weights[l] * taper * broken;
+            if (line > steel) steel = line;
+          }
+          const haze = (1 - smoothstep(0.40, 0.96, Math.abs(dy))) * taper;
+          const o = ((oy + py) * size + (ox + px)) * 4;
+          if (glow) {
+            const core = Math.exp(-(dy * dy) / 0.0225);
+            const sheath = Math.exp(-(dy * dy) / 0.30) * taper;
+            const hot = Math.min(1, core * 0.95 + sheath * 0.5) * (0.82 + 0.18 * n1(u, v));
+            data[o] = 0;
+            data[o + 1] = clamp01(steel * 0.85) * 255;
+            data[o + 2] = clamp01(hot) * 255;
+            data[o + 3] = clamp01(Math.max(sheath, steel)) * 255;
+          } else {
+            const grime = (1 - smoothstep(0.05, 0.40, Math.abs(dy))) * taper * 0.16 * n2(u * 0.5, v * 0.5);
+            data[o] = clamp01(haze * 0.10 + grime) * 255;
+            data[o + 1] = clamp01(steel * (0.7 + 0.3 * n1(u, v))) * 255;
+            data[o + 2] = 0;
+            data[o + 3] = clamp01(Math.max(steel, haze * 0.5)) * 255;
+          }
+        }
+      }
+      continue;
+    }
+
+    if (kind === FLOOR_MARK_KIND.dent) {
+      // An elliptical dish: shaded on the side toward the light, one bright lip on the far side,
+      // two or three hairline cracks. Local +45 degrees points away from the light.
+      const aspect = 0.84 + hash01(seed + 31) * 0.14;
+      const cracks = 2 + (variant % 3);
+      for (let py = 0; py < N; py++) {
+        const dy = (py + 0.5) * inv - 1;
+        for (let px = 0; px < N; px++) {
+          const dx = (px + 0.5) * inv - 1;
+          const u = (px + 0.5) / N;
+          const v = (py + 0.5) / N;
+          const n = n1(u, v);
+          const dist = Math.hypot(dx, dy);
+          const ang = Math.atan2(dy, dx);
+          const d = Math.hypot(dx * aspect, dy / aspect) * (1 + 0.05 * (n - 0.5));
+          const dish = 1 - smoothstep(0.30, 0.95, d);
+          const t = dist > 1e-4 ? (dx + dy) / (1.41421356 * dist) : 1;
+          const toward = smoothstep(0.2, -0.9, t);
+          const away = smoothstep(0.35, 0.95, t);
+          const rim = smoothstep(0.78, 0.90, d) * (1 - smoothstep(0.905, 0.965, d));
+          const crackAng = Math.abs(Math.cos(ang * cracks + phase));
+          const crack = Math.pow(crackAng, 160) * smoothstep(0.5, 0.85, d) * (1 - smoothstep(0.9, 0.96, d));
+          const dark = Math.min(1, dish * (0.22 + 0.46 * toward) + rim * toward * 0.4 + crack * 0.5);
+          const bright = Math.min(1, rim * away * 0.95 + crack * away * 0.45);
+          const o = ((oy + py) * size + (ox + px)) * 4;
+          data[o] = clamp01(dark) * 255;
+          data[o + 1] = clamp01(bright) * 255;
+          data[o + 2] = 0;
+          data[o + 3] = clamp01(Math.max(dish, rim, crack)) * 255;
+        }
+      }
+      continue;
+    }
+
+    if (kind === FLOOR_MARK_KIND.slagSplash) {
+      // A lobed splash with thrown droplets; thick at the heart, thin at the fringe.
+      const lobes = 3 + (variant % 3);
+      const dropCount = 6 + (variant % 4);
+      const drops = [];
+      for (let d = 0; d < dropCount; d++) {
+        const a = (d / dropCount) * TAU + hash01(seed + 200 + d * 7) * 0.9;
+        const rad = 0.56 + hash01(seed + 201 + d * 7) * 0.30;
+        drops.push(Math.cos(a) * rad, Math.sin(a) * rad, 0.045 + hash01(seed + 202 + d * 7) * 0.09);
+      }
+      for (let py = 0; py < N; py++) {
+        const dy = (py + 0.5) * inv - 1;
+        for (let px = 0; px < N; px++) {
+          const dx = (px + 0.5) * inv - 1;
+          const u = (px + 0.5) / N;
+          const v = (py + 0.5) / N;
+          const n = n1(u, v);
+          const dist = Math.hypot(dx, dy);
+          const ang = Math.atan2(dy, dx);
+          const reach = 0.46 + 0.21 * (0.5 + 0.5 * Math.cos(lobes * ang + phase)) + 0.08 * (n - 0.5);
+          let body = 1 - smoothstep(reach - 0.10, reach, dist);
+          for (let d = 0; d < drops.length; d += 3) {
+            const dd = Math.hypot(dx - drops[d], dy - drops[d + 1]) - drops[d + 2];
+            if (dd < 0.05) body = Math.max(body, 1 - smoothstep(-0.03, 0.05, dd));
+          }
+          const o = ((oy + py) * size + (ox + px)) * 4;
+          if (body <= 0.003) { data[o + 3] = 0; continue; }
+          const thick = 1 - smoothstep(0, reach, dist);
+          data[o] = clamp01(body) * 255;
+          data[o + 1] = 0;
+          data[o + 2] = clamp01(body * (0.4 + 0.6 * thick) * (0.72 + 0.28 * n2(u, v))) * 255;
+          data[o + 3] = clamp01(body) * 255;
+        }
+      }
+      continue;
+    }
+
+    // Press print: the throat's rectangle, flat and dull, one thin rim, faint ribs across.
+    for (let py = 0; py < N; py++) {
+      const dy = (py + 0.5) * inv - 1;
+      for (let px = 0; px < N; px++) {
+        const dx = (px + 0.5) * inv - 1;
+        const u = (px + 0.5) / N;
+        const v = (py + 0.5) / N;
+        const e = Math.max(Math.abs(dx), Math.abs(dy));
+        const inside = 1 - smoothstep(0.90, 0.945, e);
+        const rim = smoothstep(0.84, 0.905, e) * (1 - smoothstep(0.915, 0.955, e));
+        const rib = Math.pow(Math.abs(Math.sin(dx * Math.PI * 4 + 0.3)), 8);
+        const dark = inside * (0.6 - 0.2 * rib + 0.1 * (n2(u, v) - 0.5));
+        const o = ((oy + py) * size + (ox + px)) * 4;
+        data[o] = clamp01(dark) * 255;
+        data[o + 1] = clamp01(rim * 0.9) * 255;
+        data[o + 2] = clamp01(rim) * 255;
+        data[o + 3] = clamp01(Math.max(inside, rim)) * 255;
+      }
+    }
+  }
+  return data;
+}
+
+/** The whole atlas in one call (tests and tools). The game bakes it a kind at a time between frames. */
+export function createFloorMarkAtlasData(tilePx = ATLAS_TILE_PX) {
+  const size = tilePx * FLOOR_MARK_SHAPES_PER_KIND;
+  const data = new Uint8Array(size * size * 4);
+  for (let kind = 0; kind < FLOOR_MARK_KIND_COUNT; kind++) paintFloorMarkKind(kind, data, tilePx);
+  return { data, width: size, height: size, tilePx };
+}
+
+export function createFloorMarkAtlasTexture(data = null, anisotropy = 1) {
+  const baked = data || createFloorMarkAtlasData().data;
+  const side = FLOOR_MARK_SHAPES_PER_KIND * ATLAS_TILE_PX;
+  const texture = new THREE.DataTexture(baked, side, side, THREE.RGBAFormat);
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = Math.max(1, Math.min(8, anisotropy | 0));
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.needsUpdate = true;
+  texture.name = 'sf-floor-marks-atlas';
+  return texture;
+}
+
+// ---- Mark shaders --------------------------------------------------------------------------------
+
+const FLOOR_MARKS_VERTEX_SHADER = /* glsl */`
+  attribute vec4 aMarkRect;   // localX, localZ, size along, size across
+  attribute vec4 aMarkParams; // angle, kind, shape, alpha
+  attribute vec3 aMarkState;  // heat, steel mix, lamp strength
+
+  uniform float uFloorY;
+
+  varying vec2 vTileUv;
+  varying vec2 vCell;
+  varying float vKind;
+  varying float vAlpha;
+  varying float vHeat;
+  varying float vSteel;
+  varying float vLamp;
+
+  void main() {
+    vKind = aMarkParams.y;
+    vAlpha = aMarkParams.w;
+    vHeat = aMarkState.x;
+    vSteel = aMarkState.y;
+    vLamp = aMarkState.z;
+    vCell = vec2(aMarkParams.z, aMarkParams.y);
+    // Kept inside the tile so one mark never reads its neighbour through the mip chain.
+    vTileUv = clamp(uv, vec2(0.02), vec2(0.98));
+    if (vAlpha <= 0.001) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    float c = cos(aMarkParams.x);
+    float s = sin(aMarkParams.x);
+    float lx = position.x * aMarkRect.z;
+    float lz = position.y * aMarkRect.w;
+    vec3 worldPos = vec3(
+      aMarkRect.x + lx * c - lz * s,
+      uFloorY,
+      aMarkRect.y + lx * s + lz * c
+    );
+    gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
+  }
+`;
+
+const FLOOR_MARKS_FRAGMENT_SHADER = /* glsl */`
+  uniform sampler2D uAtlas;
+
+  varying vec2 vTileUv;
+  varying vec2 vCell;
+  varying float vKind;
+  varying float vAlpha;
+  varying float vHeat;
+  varying float vSteel;
+  varying float vLamp;
+
+  // Black, dull red, hot orange, white-orange.
+  vec3 heatRamp(float h) {
+    vec3 c = mix(vec3(0.0), vec3(0.30, 0.035, 0.010), smoothstep(0.0, 0.25, h));
+    c = mix(c, vec3(1.0, 0.30, 0.04) * 1.35, smoothstep(0.22, 0.65, h));
+    c = mix(c, vec3(1.0, 0.80, 0.45) * 1.9, smoothstep(0.62, 1.0, h));
+    return c;
+  }
+
+  void main() {
+    if (vAlpha <= 0.002) discard;
+    vec4 tex = texture2D(uAtlas, (vCell + vTileUv) / 6.0);
+    float dark = tex.r;
+    float steel = tex.g * vSteel;
+    vec3 glow = heatRamp(clamp(vHeat * tex.b, 0.0, 1.0));
+
+    // A mark takes the lamp where it lies, like the floor does: nothing here outshines a lit plate.
+    vec3 steelCol = vec3(0.60, 0.55, 0.48) * (0.40 + 0.60 * vLamp);
+    float shade = 0.55 + 0.45 * vLamp;
+
+    vec3 rgb = vec3(0.0);
+    float alpha = 0.0;
+    if (vKind < 0.5) {
+      // Scorch: soot with a brown-black heart; embers for a moment.
+      alpha = dark * 0.78;
+      rgb = mix(vec3(0.014, 0.013, 0.012), vec3(0.075, 0.036, 0.016), tex.b * 0.85) * shade * alpha + glow * 0.55;
+    } else if (vKind < 1.5) {
+      // Scrape: bare steel shows through in thin lines, with a little grime.
+      float light = steel * 0.66;
+      float grime = dark * 0.34;
+      rgb = steelCol * light + vec3(0.03, 0.027, 0.024) * shade * grime;
+      alpha = light + grime;
+    } else if (vKind < 2.5) {
+      // Dent: a dark dish, one bright lip.
+      float dish = dark * 0.66;
+      float lip = steel * 0.80;
+      rgb = vec3(0.018, 0.017, 0.018) * shade * dish + steelCol * lip;
+      alpha = dish + lip * 0.85;
+    } else if (vKind < 3.5) {
+      // Glow trail: a hot smear that cools into a faint scrape.
+      float line = steel * 0.5;
+      float hot = tex.b * vHeat;
+      rgb = steelCol * line + glow * 1.6;
+      alpha = line + hot * 0.26;
+    } else if (vKind < 4.5) {
+      // Slag splash: molten, then a true black stain.
+      alpha = dark * 0.88;
+      rgb = vec3(0.010, 0.009, 0.009) * alpha + glow * 1.9;
+    } else {
+      // Press print: the pressed plate dulls the floor; the rim keeps a thin line, briefly hot.
+      float plate = dark * 0.46;
+      float rim = steel * (0.26 + 0.45 * vHeat);
+      rgb = vec3(0.02, 0.02, 0.021) * shade * plate + steelCol * rim + glow * 1.2;
+      alpha = plate + rim * 0.7;
+    }
+
+    alpha = min(alpha, 0.9) * vAlpha;
+    if (alpha <= 0.003) discard;
+    gl_FragColor = vec4(rgb * vAlpha, alpha);
+  }
+`;
+
+// ---- Laid shadows: which bodies, and which of their leaves --------------------------------------
+
+const NO_DATA = Object.freeze({});
+const SHADOW_ELIGIBLE_TYPES = new Set([
+  'ship', 'drone', 'freighter', 'asteroid', 'wreck', 'debris', 'container', 'payload', 'pod', 'prop', 'pickup', 'scrap', 'ore',
+]);
+
+/**
+ * True for a body that casts a laid shadow: every ship, rock, husk, chunk > 3 WU, container and
+ * pickup. Never particles, projectiles, stations or the hall's own walls and machines.
+ */
+export function isShadowCasterEntity(entity) {
+  if (!entity || entity.alive === false || entity._noShadow === true) return false;
+  const type = entity.type;
+  if (!SHADOW_ELIGIBLE_TYPES.has(type)) return false;
+  const data = entity.data;
+  if (data) {
+    if (data.foundryHallPiece || data.levelSolidBox || data.isGate || data.isWormhole) return false;
+    if (data.staticObstacle === true && type === 'prop') return false;
+  }
+  if (entity.physicsBody && entity.physicsBody.dynamic === false && type !== 'pickup' && type !== 'scrap' && type !== 'ore') {
+    return false;
+  }
+  if (type === 'debris') {
+    const diameter = Number.isFinite(entity.radius) ? entity.radius * 2 : finite(entity.size, 0);
+    if (!(diameter > FLOOR_MARK_SHADOW_MIN_CHUNK_WU)) return false;
+  }
+  return true;
+}
+
+/** An opaque leaf: a plain mesh that writes colour. Glass, glow, sprites and lines are not. */
+function isSolidLeaf(node) {
+  if (!node.isMesh || node.isInstancedMesh || node.isBatchedMesh || node.isSkinnedMesh
+    || node.isLine || node.isPoints || node.isSprite) return false;
+  const geometry = node.geometry;
+  if (!geometry || !geometry.isBufferGeometry) return false;
+  const materials = Array.isArray(node.material) ? node.material : [node.material];
+  for (let i = 0; i < materials.length; i++) {
+    const mat = materials[i];
+    if (!mat || mat.visible === false || mat.blending === THREE.AdditiveBlending) continue;
+    if (!mat.transparent || mat.alphaTest > 0) return true;
+  }
+  return false;
+}
+
+function geometryBox(geometry) {
+  if (!geometry.boundingBox) {
+    // Only geometry that still holds its positions can be measured; the rest was released after
+    // upload, and asking it to measure throws. Its culling sphere stands in below.
+    const position = geometry.getAttribute && geometry.getAttribute('position');
+    if (position && position.array && position.array.length > 0 && typeof geometry.computeBoundingBox === 'function') {
+      try { geometry.computeBoundingBox(); } catch (_) { /* leave it to the sphere */ }
+    }
+  }
+  const box = geometry.boundingBox;
+  if (box && Number.isFinite(box.min.x) && Number.isFinite(box.max.x)) return box;
+  const sphere = geometry.boundingSphere;
+  if (sphere && Number.isFinite(sphere.radius)) {
+    const r = sphere.radius;
+    const cx = sphere.center.x;
+    const cy = sphere.center.y;
+    const cz = sphere.center.z;
+    return { min: { x: cx - r, y: cy - r, z: cz - r }, max: { x: cx + r, y: cy + r, z: cz + r } };
+  }
+  return null;
+}
+
+/**
+ * A kind's box in its pose node's frame: its solid leaves (geometry and pose-local matrix) inside
+ * one square plan box. `span` is that box's side in WU, (cx, cz) its centre, `minY` the lowest point.
+ * Reads bounding boxes only, so it also works for geometry whose CPU arrays were released.
+ */
+function boxFromLeaves(leaves) {
+  const min = { x: Infinity, y: Infinity, z: Infinity };
+  const max = { x: -Infinity, y: -Infinity, z: -Infinity };
+  const p = { x: 0, y: 0, z: 0 };
+  const e = [1, 1, 1, 1, 1, 1, 1, 1];
+  for (let i = 0; i < leaves.length; i++) {
+    const matrix = leaves[i].matrix.elements;
+    const box = leaves[i].box;
+    for (let c = 0; c < 8; c++) {
+      p.x = c & 1 ? box.max.x : box.min.x;
+      p.y = c & 2 ? box.max.y : box.min.y;
+      p.z = c & 4 ? box.max.z : box.min.z;
+      for (let k = 0; k < 3; k++) {
+        e[k] = matrix[k] * p.x + matrix[4 + k] * p.y + matrix[8 + k] * p.z + matrix[12 + k];
+      }
+      if (e[0] < min.x) min.x = e[0];
+      if (e[1] < min.y) min.y = e[1];
+      if (e[2] < min.z) min.z = e[2];
+      if (e[0] > max.x) max.x = e[0];
+      if (e[1] > max.y) max.y = e[1];
+      if (e[2] > max.z) max.z = e[2];
+    }
+  }
+  return {
+    span: Math.max(2, max.x - min.x, max.z - min.z) * (1 + 2 * SHADOW_FOOTPRINT_PAD),
+    cx: (min.x + max.x) * 0.5,
+    cz: (min.z + max.z) * 0.5,
+    minY: min.y,
+  };
+}
+
+/**
+ * The solid leaves of `poseNode`'s model in the pose node's frame, with their box.
+ * A stable `fingerprint` identifies the model (its solid leaves' geometries), so every body that
+ * shares a model shares one footprint.
+ */
+export function collectShadowLeaves(poseNode) {
+  poseNode.updateWorldMatrix(true, true);
+  const inverse = new THREE.Matrix4().copy(poseNode.matrixWorld).invert();
+  const leaves = [];
+  let hash = 0x811c9dc5;
+  const walk = (node) => {
+    if (node !== poseNode) {
+      if (node.visible === false && !(node.userData && node.userData.poolLeafVisible === true)) return;
+      if (isSolidLeaf(node)) {
+        const box = geometryBox(node.geometry);
+        if (box) {
+          leaves.push({ geometry: node.geometry, box, matrix: new THREE.Matrix4().multiplyMatrices(inverse, node.matrixWorld) });
+          hash = Math.imul(hash ^ node.geometry.id, 16777619);
+          hash = Math.imul(hash ^ leaves.length, 16777619);
+        }
+      }
+    }
+    for (let i = 0; i < node.children.length; i++) walk(node.children[i]);
+  };
+  walk(poseNode);
+  if (leaves.length === 0) return null;
+  const box = boxFromLeaves(leaves);
+  box.fingerprint = (hash >>> 0).toString(36);
+  return { leaves, ...box };
+}
+
+/** The same box for one instanced pool geometry, drawn at the identity. */
+export function shadowBoxForGeometry(geometry) {
+  const box = geometryBox(geometry);
+  if (!box) return null;
+  const leaves = [{ geometry, box, matrix: new THREE.Matrix4() }];
+  const out = boxFromLeaves(leaves);
+  out.fingerprint = `g${geometry.id}`;
+  return { leaves, ...out };
+}
+
+// ---- Laid shadows: the footprint bake (between frames, never on a presented one) ----------------
+
+const _bakeColor = new THREE.Color();
+
+/**
+ * Draws a kind's own geometry straight down into one slot of a shared atlas. The atlas is made once
+ * with the system and never again; a slot is borrowed per kind and returned when the kind retires.
+ */
+export function createFootprintBaker(renderer, scene = null) {
+  const slotsPerSide = Math.floor(SHADOW_FOOTPRINT_ATLAS_PX / SHADOW_FOOTPRINT_SLOT_PX);
+  const target = new THREE.WebGLRenderTarget(SHADOW_FOOTPRINT_ATLAS_PX, SHADOW_FOOTPRINT_ATLAS_PX, {
+    depthBuffer: false,
+    stencilBuffer: false,
+    generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter,
+    magFilter: THREE.LinearFilter,
+  });
+  target.texture.name = 'sf-floor-shadow-footprints';
+  const bakeScene = new THREE.Scene();
+  const root = new THREE.Group();
+  bakeScene.add(root);
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.5, 4000);
+  camera.up.set(0, 0, -1);
+  const material = new THREE.MeshBasicMaterial({
+    color: 0xffffff, side: THREE.DoubleSide, toneMapped: false, fog: false,
+  });
+  material.name = 'sf-floor-shadow-footprint-ink';
+  const proxies = [];
+  const freeSlots = [];
+  // The last slot is kept for the warm-up draw, which links the bake program before flight.
+  for (let i = slotsPerSide * slotsPerSide - 2; i >= 0; i--) freeSlots.push(i);
+  const warmSlot = slotsPerSide * slotsPerSide - 1;
+  const triangle = new THREE.BufferGeometry();
+  triangle.setAttribute('position', new THREE.Float32BufferAttribute([-0.01, 0, -0.01, 0.01, 0, -0.01, 0, 0, 0.01], 3));
+  let disposed = false;
+  let warmed = false;
+
+  function acquireSlot() {
+    return freeSlots.length > 0 ? freeSlots.pop() : -1;
+  }
+
+  function releaseSlot(slot) {
+    if (slot >= 0 && freeSlots.indexOf(slot) < 0) freeSlots.push(slot);
+  }
+
+  function slotUniform(slot) {
+    const guard = SHADOW_FOOTPRINT_GUARD_PX / SHADOW_FOOTPRINT_ATLAS_PX;
+    const side = SHADOW_FOOTPRINT_SLOT_PX / SHADOW_FOOTPRINT_ATLAS_PX;
+    const shape = SHADOW_FOOTPRINT_PX / SHADOW_FOOTPRINT_ATLAS_PX;
+    return [(slot % slotsPerSide) * side + guard, Math.floor(slot / slotsPerSide) * side + guard, shape, shape];
+  }
+
+  // The program key depends on whether the scene has fog, so the bake scene keeps the game's.
+  function syncFog() {
+    bakeScene.fog = scene ? scene.fog : null;
+  }
+
+  function setFrustum(box) {
+    const half = box.span * 0.5;
+    camera.left = -half;
+    camera.right = half;
+    camera.top = half;
+    camera.bottom = -half;
+    camera.position.set(box.cx, 1500, box.cz);
+    camera.lookAt(box.cx, 0, box.cz);
+    camera.updateProjectionMatrix();
+  }
+
+  function withSlot(slot, draw) {
+    const previousTarget = renderer.getRenderTarget();
+    const previousAutoClear = renderer.autoClear;
+    renderer.getClearColor(_bakeColor);
+    const previousClearAlpha = renderer.getClearAlpha();
+    try {
+      const ox = (slot % slotsPerSide) * SHADOW_FOOTPRINT_SLOT_PX;
+      const oy = Math.floor(slot / slotsPerSide) * SHADOW_FOOTPRINT_SLOT_PX;
+      // The atlas slot is in target pixels. Let binding the target apply its own
+      // rectangles so this bake never writes the canvas's logical viewport or scissor.
+      target.viewport.set(ox, oy, SHADOW_FOOTPRINT_SLOT_PX, SHADOW_FOOTPRINT_SLOT_PX);
+      target.scissor.copy(target.viewport);
+      target.scissorTest = true;
+      renderer.setRenderTarget(target);
+      renderer.autoClear = false;
+      renderer.setClearColor(0x000000, 0);
+      renderer.clear(true, false, false);
+      draw();
+    } finally {
+      renderer.setClearColor(_bakeColor, previousClearAlpha);
+      renderer.autoClear = previousAutoClear;
+      renderer.setRenderTarget(previousTarget);
+    }
+  }
+
+  /** Draw `box.leaves` top-down into `slot`. Call between frames only. */
+  function bake(box, slot) {
+    if (disposed || slot < 0) return false;
+    syncFog();
+    for (let i = 0; i < box.leaves.length; i++) {
+      let proxy = proxies[i];
+      if (!proxy) {
+        proxy = new THREE.Mesh(box.leaves[i].geometry, material);
+        proxy.matrixAutoUpdate = false;
+        proxy.frustumCulled = false;
+        proxies.push(proxy);
+        root.add(proxy);
+      }
+      proxy.geometry = box.leaves[i].geometry;
+      proxy.matrix.copy(box.leaves[i].matrix);
+      proxy.matrixWorldNeedsUpdate = true;
+      proxy.visible = true;
+    }
+    for (let i = box.leaves.length; i < proxies.length; i++) proxies[i].visible = false;
+    setFrustum(box);
+    withSlot(slot, () => renderer.render(bakeScene, camera));
+    return true;
+  }
+
+  /** Link the bake program once, before any kind needs it. */
+  function warm() {
+    if (warmed || disposed) return;
+    warmed = true;
+    try {
+      syncFog();
+      let proxy = proxies[0];
+      if (!proxy) {
+        proxy = new THREE.Mesh(triangle, material);
+        proxy.matrixAutoUpdate = false;
+        proxy.frustumCulled = false;
+        proxies.push(proxy);
+        root.add(proxy);
+      }
+      proxy.geometry = triangle;
+      proxy.matrix.identity();
+      proxy.matrixWorldNeedsUpdate = true;
+      for (let i = 1; i < proxies.length; i++) proxies[i].visible = false;
+      setFrustum({ span: 2, cx: 0, cz: 0 });
+      withSlot(warmSlot, () => renderer.render(bakeScene, camera));
+    } catch (_) { /* the first real bake links it instead */ }
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    target.dispose();
+    material.dispose();
+    triangle.dispose();
+  }
+
+  return {
+    texture: target.texture,
+    slotCount: slotsPerSide * slotsPerSide - 1,
+    acquireSlot,
+    releaseSlot,
+    slotUniform,
+    bake,
+    warm,
+    dispose,
+  };
+}
+
+// ---- Laid shadows: one quad per body -------------------------------------------------------------------------------
+
+/**
+ * The 16 floats of one shadow quad (column-major, written at `base`), from the pose node's world
+ * matrix `m` at `sourceOffset` and its kind's box (`span`, centre `cx, cz`, lowest point `minY`).
+ *
+ * The quad's own 3x3 is the footprint's axes laid flat and dilated. The slots a rigid transform
+ * never uses carry everything else, so one draw needs no second buffer:
+ *   [3] [13] squash x, z (a hull seen edge-on), [4] [5] sweep x, z, [6] throw stretch,
+ *   [7] blur margin, [1] [9] throw direction, [11] lamp strength.
+ */
+export function computeShadowInstance(m, box, vx, vz, light, floorY, out, base = 0, sourceOffset = 0) {
+  const { span, cx, cz, minY } = box;
+  const ax = m[sourceOffset];
+  const ay = m[sourceOffset + 1];
+  const az = m[sourceOffset + 2];  // the local x axis, in world
+  const bx = m[sourceOffset + 8];
+  const by = m[sourceOffset + 9];
+  const bz = m[sourceOffset + 10]; // the local z axis, in world
+  const fullX = Math.hypot(ax, ay, az) || 1;
+  const fullZ = Math.hypot(bx, by, bz) || 1;
+  const det = ax * bz - bx * az;
+  if (!(Math.abs(det) > 1e-9)) return false;
+  const invDet = 1 / det;
+
+  // Seen from above, each axis keeps this share of its length (signed, so a flip mirrors).
+  const planX = Math.hypot(ax, az) / fullX;
+  const planZ = Math.hypot(bx, bz) / fullZ;
+  const squashX = (Math.abs(ax) >= Math.abs(az) ? Math.sign(ax) || 1 : Math.sign(az) || 1) * planX;
+  const squashZ = (Math.abs(bx) >= Math.abs(bz) ? Math.sign(bx) || 1 : Math.sign(bz) || 1) * planZ;
+
+  const bodyLen = Math.max(4, span * Math.max(fullX, fullZ));
+  const scaleY = Math.hypot(m[sourceOffset + 4], m[sourceOffset + 5], m[sourceOffset + 6]) || 1;
+  const hover = Math.max(0, m[sourceOffset + 13] + minY * scaleY - floorY);
+  const sweepLen = Math.min(hover * light.shear, bodyLen * FLOOR_MARK_SHADOW_MAX_LEN_MULT);
+  const sweepWX = light.awayX * sweepLen;
+  const sweepWZ = light.awayZ * sweepLen;
+  const sweepX = (bz * sweepWX - bx * sweepWZ) * invDet / span;
+  const sweepZ = (-az * sweepWX + ax * sweepWZ) * invDet / span;
+
+  let throwX = 0;
+  let throwZ = 0;
+  let stretch = 0;
+  const speed = Math.hypot(vx, vz);
+  if (speed > FLOOR_MARK_SHADOW_VEL_START_WU) {
+    const wx = vx / speed;
+    const wz = vz / speed;
+    throwX = (bz * wx - bx * wz) * invDet;
+    throwZ = (-az * wx + ax * wz) * invDet;
+    const throwLen = Math.hypot(throwX, throwZ) || 1;
+    throwX /= throwLen;
+    throwZ /= throwLen;
+    stretch = clamp01((speed - FLOOR_MARK_SHADOW_VEL_START_WU)
+      / (FLOOR_MARK_SHADOW_VEL_FULL_WU - FLOOR_MARK_SHADOW_VEL_START_WU)) * FLOOR_MARK_SHADOW_MAX_VEL_STRETCH;
+  }
+
+  const margin = FLOOR_MARK_SHADOW_EDGE_TIP_WU / span;
+  const extX = 1 + Math.abs(sweepX) + 2 * margin;
+  const extZ = 1 + Math.abs(sweepZ) + 2 * margin;
+  const half = span * 0.5;
+
+  out[base] = ax * half * extX;
+  out[base + 1] = throwZ;
+  out[base + 2] = az * half * extX;
+  out[base + 3] = squashX;
+  out[base + 4] = sweepX;
+  out[base + 5] = sweepZ;
+  out[base + 6] = stretch;
+  out[base + 7] = margin;
+  out[base + 8] = bx * half * extZ;
+  out[base + 9] = throwX;
+  out[base + 10] = bz * half * extZ;
+  out[base + 11] = light.strength;
+  out[base + 12] = m[sourceOffset + 12] + ax * cx + bx * cz + (ax * sweepX + bx * sweepZ) * span * 0.5;
+  out[base + 13] = squashZ;
+  out[base + 14] = m[sourceOffset + 14] + az * cx + bz * cz + (az * sweepX + bz * sweepZ) * span * 0.5;
+  out[base + 15] = 0;
+  return true;
+}
+
+const LAID_SHADOW_VERTEX_SHADER = /* glsl */`
+  uniform float uShadowY;
+  uniform float uTexelsPerWu;
+
+  varying vec2 vLocal;
+  varying vec2 vSweep;
+  varying vec2 vSquash;
+  varying vec2 vThrow;
+  varying float vStretch;
+  varying float vStrength;
+  varying vec2 vLod;
+
+  void main() {
+    vec4 c0 = instanceMatrix[0];
+    vec4 c1 = instanceMatrix[1];
+    vec4 c2 = instanceMatrix[2];
+    vec4 c3 = instanceMatrix[3];
+    vec2 b0 = c0.xz;
+    vec2 b2 = c2.xz;
+    vec2 sweep = c1.xy;
+    float margin = c1.w;
+    vec2 ext = vec2(1.0) + abs(sweep) + 2.0 * margin;
+
+    // Where this vertex sits in the footprint's own units (the shape spans -0.5..0.5).
+    vLocal = ext * position.xz + sweep * 0.5;
+    vSweep = sweep;
+    vSquash = vec2(c0.w, c3.y);
+    vThrow = vec2(c2.y, c0.y);
+    vStretch = c1.z;
+    vStrength = c2.w;
+    // Blur is chosen in world units: footprint texels per WU, and the distance between taps in WU.
+    vec2 sweepWorld = b0 * (sweep.x / ext.x) + b2 * (sweep.y / ext.y);
+    vLod = vec2(0.5 * uTexelsPerWu * (ext.x / max(1e-5, length(b0)) + ext.y / max(1e-5, length(b2))),
+      length(sweepWorld) / ${SHADOW_SWEEP_TAPS}.0);
+
+    vec3 world = vec3(c3.x, uShadowY, c3.z) + vec3(b0.x, 0.0, b0.y) * position.x + vec3(b2.x, 0.0, b2.y) * position.z;
+    gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+  }
+`;
+
+const LAID_SHADOW_FRAGMENT_SHADER = /* glsl */`
+  uniform sampler2D uFootprints;
+  uniform vec4 uSlot;         // the kind's footprint inside the atlas
+  uniform vec3 uShadowColor;
+  uniform float uMaxDarkness;
+
+  varying vec2 vLocal;
+  varying vec2 vSweep;
+  varying vec2 vSquash;
+  varying vec2 vThrow;
+  varying float vStretch;
+  varying float vStrength;
+  varying vec2 vLod;
+
+  float footprint(vec2 s, float lod) {
+    vec2 q = clamp(vec2(s.x + 0.5, 0.5 - s.y), vec2(0.0), vec2(1.0));
+    return textureLod(uFootprints, uSlot.xy + q * uSlot.zw, lod).r;
+  }
+
+  void main() {
+    if (vStrength <= 0.002) discard;
+    vec2 p = vLocal;
+    // A thrown body's shadow stretches along its throw.
+    p -= vThrow * dot(p, vThrow) * (vStretch / (1.0 + vStretch));
+
+    // The footprint is swept from under the body out to the tip. It is fully dark wherever the
+    // body is and fades linearly to the tip; the outline is crisp (2 WU) at the body and
+    // dissolves (8 WU) toward the tip.
+    vec2 invSquash = sign(vSquash) / max(abs(vSquash), vec2(0.08));
+    float acc = 0.0;
+    float wacc = 0.0;
+    for (int i = 0; i < ${SHADOW_SWEEP_TAPS}; i++) {
+      float t = (float(i) + 0.5) / ${SHADOW_SWEEP_TAPS}.0;
+      vec2 s = (p - t * vSweep) * invSquash;
+      float blurWu = max(mix(${FLOOR_MARK_SHADOW_EDGE_NEAR_WU}.0, ${FLOOR_MARK_SHADOW_EDGE_TIP_WU}.0, t), vLod.y * 1.1);
+      float lod = min(log2(max(1.0, blurWu * vLod.x)), ${SHADOW_MAX_LOD});
+      float cov = footprint(s, lod);
+      if (t > 0.25) cov = mix(cov, footprint(s, ${SHADOW_MAX_LOD}), smoothstep(0.25, 1.0, t));
+      float w = 1.0 - t;
+      acc += cov * w;
+      wacc += cov;
+    }
+    if (wacc < 0.02) discard;
+    float darkness = uMaxDarkness * vStrength * min(1.0, 2.0 * acc / wacc);
+    if (darkness <= 0.004) discard;
+    gl_FragColor = vec4(mix(vec3(1.0), uShadowColor, darkness), 1.0);
+  }
+`;
+
+// ---- The system ----------------------------------------------------------------------------------
+
+let _sharedQuadGeometry = null;
+let _atlasBytes = null;
+
+function shadowQuadGeometry() {
+  if (_sharedQuadGeometry) return _sharedQuadGeometry;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([
+    -0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5,
+  ], 3));
+  geometry.setIndex([0, 2, 1, 0, 3, 2]);
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
+  geometry.name = 'sf-laid-shadow-quad';
+  _sharedQuadGeometry = geometry;
+  return geometry;
+}
+
+function shadowMaterialFor(slotUniform, shared) {
+  const material = new THREE.ShaderMaterial({
+    // Uniform objects are shared by reference: one texture, one colour, one deck height for every kind.
+    uniforms: {
+      uFootprints: shared.uFootprints,
+      uSlot: { value: new THREE.Vector4(slotUniform[0], slotUniform[1], slotUniform[2], slotUniform[3]) },
+      uShadowColor: shared.uShadowColor,
+      uMaxDarkness: shared.uMaxDarkness,
+      uShadowY: shared.uShadowY,
+      uTexelsPerWu: shared.uTexelsPerWu,
+    },
+    vertexShader: LAID_SHADOW_VERTEX_SHADER,
+    fragmentShader: LAID_SHADOW_FRAGMENT_SHADER,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.MultiplyBlending,
+    premultipliedAlpha: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -3,
+    toneMapped: false,
+  });
+  material.name = 'sf-laid-shadow-material';
+  return material;
+}
+
+export function createFloorMarksSystem(scene, options = {}) {
+  const capacity = options.capacity || FLOOR_MARK_CAPACITY;
+  const renderer = options.renderer || null;
+  const onMeshCreated = typeof options.onMeshCreated === 'function' ? options.onMeshCreated : null;
+  const baker = options.footprintBaker || (renderer ? createFootprintBaker(renderer, scene) : null);
+  const ring = new FloorMarkRing(capacity);
+
+  const root = new THREE.Group();
+  root.name = 'SF_FloorMarks_Root';
+  root.visible = false;
+  if (scene && typeof scene.add === 'function') scene.add(root);
+
+  const idle = typeof requestIdleCallback === 'function'
+    ? (fn) => requestIdleCallback(() => fn(), { timeout: 120 })
+    : (fn) => setTimeout(fn, 0);
+
+  // ---- Marks: one instanced batch, one draw ----
+  const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
+  const plane = new THREE.PlaneGeometry(1, 1);
+  const markGeo = new THREE.InstancedBufferGeometry();
+  markGeo.index = plane.index;
+  markGeo.setAttribute('position', plane.getAttribute('position'));
+  markGeo.setAttribute('uv', plane.getAttribute('uv'));
+  plane.dispose();
+
+  const rectArray = new Float32Array(capacity * 4);
+  const paramsArray = new Float32Array(capacity * 4);
+  const stateArray = new Float32Array(capacity * 3);
+  const rectAttr = new THREE.InstancedBufferAttribute(rectArray, 4);
+  const paramsAttr = new THREE.InstancedBufferAttribute(paramsArray, 4);
+  const stateAttr = new THREE.InstancedBufferAttribute(stateArray, 3);
+  rectAttr.setUsage(THREE.DynamicDrawUsage);
+  paramsAttr.setUsage(THREE.DynamicDrawUsage);
+  stateAttr.setUsage(THREE.DynamicDrawUsage);
+  markGeo.setAttribute('aMarkRect', rectAttr);
+  markGeo.setAttribute('aMarkParams', paramsAttr);
+  markGeo.setAttribute('aMarkState', stateAttr);
+  markGeo.instanceCount = 0;
+
+  const marksUniforms = {
+    uAtlas: { value: blank },
+    uFloorY: { value: FOUNDRY_FLOOR_TOP_Y + MARK_Y_OFFSET },
+  };
+  const marksMaterial = new THREE.ShaderMaterial({
+    uniforms: marksUniforms,
+    vertexShader: FLOOR_MARKS_VERTEX_SHADER,
+    fragmentShader: FLOOR_MARKS_FRAGMENT_SHADER,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2,
+    toneMapped: true,
+  });
+  marksMaterial.name = 'sf-floor-marks-material';
+
+  const marksMesh = new THREE.Mesh(markGeo, marksMaterial);
+  marksMesh.name = 'SF_FloorMarks_Batch';
+  marksMesh.frustumCulled = false;
+  marksMesh.castShadow = false;
+  marksMesh.receiveShadow = false;
+  // After the deck and its light, before laid shadows and every effect.
+  marksMesh.renderOrder = 2.5;
+  marksMesh.visible = false;
+  marksMesh.userData.floorMarksSystem = true;
+  root.add(marksMesh);
+
+  // ---- Laid shadows: one instanced draw per body kind ----
+  const sharedShadowUniforms = {
+    uFootprints: { value: blank },
+    uShadowColor: { value: new THREE.Color(FLOOR_MARK_SHADOW_COLOR_HEX) },
+    uMaxDarkness: { value: FLOOR_MARK_SHADOW_MAX_DARKNESS },
+    uShadowY: { value: FOUNDRY_FLOOR_TOP_Y + SHADOW_Y_OFFSET },
+    // 112 texels span the kind's box, so a kind sets this once; the shared value suits a 20 WU body.
+    uTexelsPerWu: { value: SHADOW_FOOTPRINT_PX / 20 },
+  };
+  const buckets = new Map();
+  const bucketList = [];
+  const poseKeys = new WeakMap();
+  const poolBoxes = new WeakMap();
+  const pendingBakes = [];
+  let bakeScheduled = false;
+  let atlasData = null;
+  let atlasKind = 0;
+  let disposed = false;
+
+  let active = false;
+  let floorY = FOUNDRY_FLOOR_TOP_Y;
+  let hallCenterX = 0;
+  let hallCenterZ = 0;
+  let originX = 0;
+  let originZ = 0;
+  let lightDirectionField = null;
+  let lamps = FOUNDRY_FLOOR_LAMPS;
+  let bus = null;
+  let boundState = null;
+  const unsubs = [];
+  let runClockS = 0;
+
+  // Bookkeeping for tumbling, thrown and towed bodies: fixed slots, nothing allocated.
+  const scrapeEntityIds = new Array(SCRAPE_TRACKER_CAPACITY).fill(null);
+  const scrapeLastX = new Float64Array(SCRAPE_TRACKER_CAPACITY);
+  const scrapeLastZ = new Float64Array(SCRAPE_TRACKER_CAPACITY);
+  const scrapeTouchedFrame = new Uint32Array(SCRAPE_TRACKER_CAPACITY);
+  const scrapeThrownUntil = new Float64Array(SCRAPE_TRACKER_CAPACITY);
+  let frameCounter = 0;
+  let glowTargetId = null;
+  let glowPrevX = 0;
+  let glowPrevZ = 0;
+  let glowHasPrev = false;
+
+  const _light = { awayX: 0, awayZ: 1, shear: FLOOR_MARK_SHADOW_MIN_SHEAR, strength: 1, lamp: 1 };
+  const _key = { x: DEFAULT_KEY_LIGHT_X, y: DEFAULT_KEY_LIGHT_Y, z: DEFAULT_KEY_LIGHT_Z };
+  const _visual = {
+    active: false, kind: 0, shape: 0, alpha: 0, heat: 0, steelMix: 0,
+    worldX: 0, worldZ: 0, sizeX: 0, sizeZ: 0, angle: 0, retiring: false,
+  };
+  const _instance = new Float32Array(16);
+  let frameStamp = 0;
+  let lightSamples = 0;
+
+  const stats = {
+    active: false,
+    marksActive: 0,
+    marksReused: 0,
+    marksDraws: 0,
+    shadowBodies: 0,
+    shadowDraws: 0,
+    shadowKinds: 0,
+    shadowPending: 0,
+    shadowStrengthMin: 0,
+    shadowStrengthAvg: 0,
+    lightSource: 'key',
+    lastUpdateMs: 0,
+    maxUpdateMs: 0,
+  };
+
+  function stampFloorPool(mesh, recipe, meshCapacity) {
+    const geometry = mesh.geometry;
+    stampOpeningSubmissionPackage(mesh, {
+      schema: 'spaceface.floorMarksProducer.v1',
+      recipe,
+      capacity: meshCapacity,
+      vertices: geometry.getAttribute('position')?.count ?? 0,
+      indices: geometry.index?.count ?? 0,
+      program: openingProgramSubjectKey(mesh.material),
+    }, { producer: 'floor-marks', assetId: recipe });
+  }
+
+  // ---- The mark atlas, a kind at a time between frames ----
+
+  function atlasSlice() {
+    if (disposed) return;
+    if (!_atlasBytes) _atlasBytes = new Uint8Array(ATLAS_TILE_PX * FLOOR_MARK_SHAPES_PER_KIND * ATLAS_TILE_PX * FLOOR_MARK_KIND_COUNT * 4);
+    atlasData = _atlasBytes;
+    paintFloorMarkKind(atlasKind, atlasData, ATLAS_TILE_PX);
+    atlasKind += 1;
+    if (atlasKind < FLOOR_MARK_KIND_COUNT) idle(atlasSlice);
+  }
+
+  function ensureAtlas() {
+    if (marksUniforms.uAtlas.value !== blank) return;
+    if (!atlasData || atlasKind < FLOOR_MARK_KIND_COUNT) {
+      // First activation beat the slices (only possible right after boot): finish it now.
+      if (!_atlasBytes) _atlasBytes = new Uint8Array(ATLAS_TILE_PX * FLOOR_MARK_SHAPES_PER_KIND * ATLAS_TILE_PX * FLOOR_MARK_KIND_COUNT * 4);
+      atlasData = _atlasBytes;
+      while (atlasKind < FLOOR_MARK_KIND_COUNT) {
+        paintFloorMarkKind(atlasKind, atlasData, ATLAS_TILE_PX);
+        atlasKind += 1;
+      }
+    }
+    marksUniforms.uAtlas.value = createFloorMarkAtlasTexture(atlasData, options.anisotropy || 1);
+  }
+
+  // ---- Shadow buckets: one footprint and one instanced draw per body kind ----
+
+  function makeBucket(key, box) {
+    return { key, box, slot: -1, ready: false, failed: false, used: 0, material: null, mesh: null, capacity: 0, count: 0 };
+  }
+
+  function publishBucket(bucket) {
+    const mesh = new THREE.InstancedMesh(shadowQuadGeometry(), bucket.material, bucket.capacity);
+    mesh.name = `SF_LaidShadow_${bucket.key}`;
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    // After the deck, its light and the floor marks; before every body and effect.
+    mesh.renderOrder = 3;
+    mesh.visible = false;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.userData.floorMarksSystem = true;
+    root.add(mesh);
+    stampFloorPool(mesh, bucket.key, bucket.capacity);
+    if (onMeshCreated) onMeshCreated(mesh);
+    return mesh;
+  }
+
+  function finishBucket(bucket) {
+    if (bucket.failed || bucket.ready || !baker) return;
+    bucket.slot = baker.acquireSlot();
+    if (bucket.slot < 0 || bucket.box.leaves.length === 0 || !baker.bake(bucket.box, bucket.slot)) {
+      bucket.failed = true;
+      if (bucket.slot >= 0) baker.releaseSlot(bucket.slot);
+      bucket.slot = -1;
+      return;
+    }
+    // One kind, one uniform object of its own: every body of the kind shares it.
+    bucket.texels = { value: SHADOW_FOOTPRINT_PX / bucket.box.span };
+    const shared = Object.assign({}, sharedShadowUniforms, { uTexelsPerWu: bucket.texels });
+    bucket.material = shadowMaterialFor(baker.slotUniform(bucket.slot), shared);
+    bucket.capacity = bucket.wantedCapacity || SHADOW_BUCKET_CAPACITY;
+    bucket.mesh = publishBucket(bucket);
+    bucket.ready = true;
+    bucketList.push(bucket);
+    stats.shadowKinds = bucketList.length;
+  }
+
+  // Between frames the idle slice bakes two kinds at a time; a flush (tools, tests, the opening)
+  // bakes everything that is waiting.
+  function runPendingBakes(budget = 2) {
+    if (disposed) return;
+    bakeScheduled = false;
+    let left = budget;
+    while (pendingBakes.length > 0 && left > 0) {
+      const bucket = pendingBakes.pop();
+      left -= 1;
+      try {
+        finishBucket(bucket);
+      } catch (_) {
+        bucket.failed = true;
+      }
+    }
+    if (pendingBakes.length > 0) {
+      bakeScheduled = true;
+      idle(() => runPendingBakes());
+    }
+    stats.shadowPending = pendingBakes.length;
+  }
+
+  function requestBake(bucket) {
+    if (bucket.failed || bucket.ready || pendingBakes.indexOf(bucket) >= 0) return;
+    if (!baker) { bucket.failed = true; return; }
+    evictIfNeeded();
+    pendingBakes.push(bucket);
+    stats.shadowPending = pendingBakes.length;
+    if (!bakeScheduled) {
+      bakeScheduled = true;
+      idle(() => runPendingBakes());
+    }
+  }
+
+  function evictIfNeeded() {
+    // The atlas has a fixed number of slots and one is always kept free for the next kind: retire
+    // the kind nobody has drawn from for longest.
+    let limit = SHADOW_MAX_BUCKETS;
+    if (baker && Number.isFinite(baker.slotCount)) limit = Math.min(limit, baker.slotCount);
+    while (buckets.size >= limit - 1) {
+      let oldest = null;
+      for (let i = 0; i < bucketList.length; i++) {
+        const bucket = bucketList[i];
+        if (bucket.used < frameStamp && (!oldest || bucket.used < oldest.used)) oldest = bucket;
+      }
+      if (!oldest) break;
+      retireBucket(oldest);
+    }
+  }
+
+  function retireBucket(bucket) {
+    const index = bucketList.indexOf(bucket);
+    if (index >= 0) bucketList.splice(index, 1);
+    if (buckets.get(bucket.key) === bucket) buckets.delete(bucket.key);
+    if (bucket.mesh) {
+      root.remove(bucket.mesh);
+      bucket.mesh.dispose();
+      bucket.material.dispose();
+    }
+    if (baker && bucket.slot >= 0) baker.releaseSlot(bucket.slot);
+    bucket.slot = -1;
+    bucket.ready = false;
+    bucket.mesh = null;
+    bucket.material = null;
+    stats.shadowKinds = bucketList.length;
+  }
+
+  /** The body kind a pose node's model belongs to: its type, its ship kind and the model itself. */
+  function bucketFor(entity, poseNode) {
+    const data = entity.data || NO_DATA;
+    const shipId = entity.shipId || data.shipId || data.role || data.kind || '';
+    let cached = poseKeys.get(poseNode);
+    if (!cached || cached.type !== entity.type || cached.shipId !== shipId) {
+      const box = collectShadowLeaves(poseNode);
+      const prefix = entity.type === 'ship' || entity.type === 'drone' || entity.type === 'freighter'
+        ? `ship:${shipId}` : entity.type;
+      cached = { type: entity.type, shipId, key: box ? `${prefix}#${box.fingerprint}` : null, box };
+      poseKeys.set(poseNode, cached);
+    }
+    if (!cached.key) return null;
+    let bucket = buckets.get(cached.key);
+    if (bucket === undefined) {
+      bucket = makeBucket(cached.key, cached.box);
+      buckets.set(cached.key, bucket);
+      requestBake(bucket);
+    }
+    bucket.used = frameStamp;
+    return bucket.ready && !bucket.failed ? bucket : null;
+  }
+
+  function poolBucketFor(poolBucket) {
+    const geometry = poolBucket.geometry;
+    if (!geometry) return null;
+    let box = poolBoxes.get(geometry);
+    if (box === undefined) {
+      box = shadowBoxForGeometry(geometry);
+      poolBoxes.set(geometry, box);
+    }
+    if (!box) return null;
+    const key = `pool#${box.fingerprint}`;
+    let bucket = buckets.get(key);
+    if (bucket === undefined) {
+      bucket = makeBucket(key, box);
+      bucket.wantedCapacity = Math.max(SHADOW_BUCKET_CAPACITY, poolBucket.capacity || 0) | 0;
+      buckets.set(key, bucket);
+      requestBake(bucket);
+    }
+    bucket.used = frameStamp;
+    return bucket.ready && !bucket.failed ? bucket : null;
+  }
+
+  function growBucket(bucket, needed) {
+    let next = bucket.capacity;
+    while (next < needed) next *= 2;
+    const old = bucket.mesh;
+    bucket.capacity = next;
+    const mesh = publishBucket(bucket);
+    mesh.instanceMatrix.array.set(old.instanceMatrix.array);
+    root.remove(old);
+    old.dispose();
+    bucket.mesh = mesh;
+  }
+
+  function pushShadow(bucket, matrix, sourceOffset, vx, vz) {
+    if (!computeShadowInstance(matrix, bucket.box, vx, vz, _light, floorY, _instance, 0, sourceOffset)) return false;
+    const index = bucket.count;
+    if (index >= bucket.capacity) growBucket(bucket, index + 1);
+    bucket.mesh.instanceMatrix.array.set(_instance, index * 16);
+    bucket.count = index + 1;
+    return true;
+  }
+
+  // ---- Marks from real events ----
+
+  function deterministicAngle(x, z) {
+    return hash01(Math.imul(Math.round(x * 13), 374761393) ^ Math.imul(Math.round(z * 17), 668265263) ^ ring.serial) * TAU;
+  }
+
+  function lightAt(x, z) {
+    return sampleLightDirectionField(lightDirectionField, x - hallCenterX, z - hallCenterZ, _key, _light, lamps);
+  }
+
+  function markLampAt(x, z) {
+    const hallX = x - hallCenterX;
+    const hallZ = z - hallCenterZ;
+    // Marks use the stored intensity. Shadow reach still depends on the individual lamps.
+    if (!readStoredLightField(lightDirectionField, hallX, hallZ, _light)) {
+      sampleLightDirectionField(null, hallX, hallZ, _key, _light, lamps);
+    }
+    return _light.lamp;
+  }
+
+  function lightAwayAngle(x, z) {
+    return Math.atan2(lightAt(x, z).awayZ, _light.awayX);
+  }
+
+  function entityPos(state, id) {
+    if (id == null || !state || !state.entities || typeof state.entities.get !== 'function') return null;
+    const entity = state.entities.get(id);
+    return entity && entity.pos && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z) ? entity.pos : null;
+  }
+
+  function isFireRoomKill(payload) {
+    if (!payload) return false;
+    const dt = String(payload.damageType || payload.kind || payload.cause || '').toLowerCase();
+    const kid = String(payload.killerId || payload.hazardId || payload.source || '').toLowerCase();
+    return dt === 'fire' || dt === 'thermal' || dt === 'heat' || dt === 'burn'
+      || kid.includes('hearth') || kid.includes('smelter') || kid.includes('furnace')
+      || kid.includes('kiln') || kid.includes('slag') || kid === 'planet_limb' || kid === 'star_corona';
+  }
+
+  function isPressRoomKill(payload) {
+    if (!payload) return false;
+    const dt = String(payload.damageType || payload.kind || payload.cause || '').toLowerCase();
+    const kid = String(payload.killerId || payload.hazardId || payload.source || '').toLowerCase();
+    return dt === 'crush' || kid.includes('press') || kid.includes('crusher') || kid.includes('ram');
+  }
+
+  function addScorch(x, z, blastRadius, heat) {
+    const size = clamp(finite(blastRadius, 24), 8, 90) * 0.8 * 2 / FLOOR_MARK_SCORCH_FILL;
+    ring.add(FLOOR_MARK_KIND.scorch, x, z, size, deterministicAngle(x, z), heat);
+  }
+
+  function addPressPrintAt(x, z, p) {
+    // The print is the throat's own rectangle.
+    const lx = x - hallCenterX;
+    const lz = z - hallCenterZ;
+    let best = null;
+    let bestD2 = Infinity;
+    for (let i = 0; i < FOUNDRY_FLOOR_THROATS.length; i++) {
+      const throat = FOUNDRY_FLOOR_THROATS[i];
+      if (p && p.pressId && throat.id !== p.pressId) continue;
+      const dx = Math.max(0, Math.abs(lx - throat.x) - throat.hx);
+      const dz = Math.max(0, Math.abs(lz - throat.z) - throat.hz);
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestD2) { bestD2 = d2; best = throat; }
+    }
+    if (best && bestD2 < 160 * 160) {
+      ring.add(FLOOR_MARK_KIND.pressPrint, hallCenterX + best.x, hallCenterZ + best.z,
+        best.hx * 2 / FLOOR_MARK_PRESS_FILL, 0, 1, best.hz * 2 / FLOOR_MARK_PRESS_FILL);
+    } else {
+      ring.add(FLOOR_MARK_KIND.pressPrint, x, z, FLOOR_MARK_PRESS_DEFAULT_L / FLOOR_MARK_PRESS_FILL, finite(p && p.yaw, 0), 1,
+        FLOOR_MARK_PRESS_DEFAULT_W / FLOOR_MARK_PRESS_FILL);
+    }
+  }
+
+  function recordImpactDent(x, z, momentum) {
+    const dentSize = dentSizeForMomentum(momentum);
+    if (!(dentSize > 0)) return;
+    // The bright lip is the wall of the dish that faces away from the light (the tile's +45 degrees).
+    const ang = lightAwayAngle(x, z) - Math.PI / 4;
+    ring.add(FLOOR_MARK_KIND.dent, x, z, dentSize / FLOOR_MARK_DENT_FILL, ang, 0);
+    // CX-018: a Massive blow (> 20,000) leaves both a dent and a scorch.
+    if (momentum >= FLOOR_MARK_DENT_MASSIVE_MOMENTUM) {
+      ring.add(FLOOR_MARK_KIND.scorch, x, z, dentSize * 0.85 / FLOOR_MARK_SCORCH_FILL, ang + 0.7, 0.55);
+    }
+  }
+
+  function onEntityKilled(p) {
+    if (!active || !p || p.reliableGameplayFact === true) return;
+    const pos = p.pos || entityPos(boundState, p.id);
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
+    if (isFireRoomKill(p)) {
+      ring.add(FLOOR_MARK_KIND.slagSplash, pos.x, pos.z, FLOOR_MARK_SLAG_SIZE_WU / FLOOR_MARK_SLAG_FILL, deterministicAngle(pos.x, pos.z), 1.0);
+      return;
+    }
+    if (isPressRoomKill(p)) {
+      addPressPrintAt(pos.x, pos.z, p);
+      return;
+    }
+    // Mineral rock shatters; it does not burn. Ships, drones, husks and containers do.
+    if (p.type === 'asteroid') return;
+    addScorch(pos.x, pos.z, finite(p.blastRadius, finite(p.radius, 14) * 1.55), 0.75);
+  }
+
+  function onExplosion(p) {
+    if (!active || !p) return;
+    const pos = p.pos || p.position;
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
+    addScorch(pos.x, pos.z, finite(p.blastRadius, finite(p.radius, 34)), 0.85);
+  }
+
+  function onStageKillerKill(p) {
+    if (!active || !p) return;
+    const pos = p.pos || entityPos(boundState, p.entityId);
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
+    if (isPressRoomKill(p)) {
+      addPressPrintAt(pos.x, pos.z, p);
+    } else if (isFireRoomKill(p)) {
+      ring.add(FLOOR_MARK_KIND.slagSplash, pos.x, pos.z, FLOOR_MARK_SLAG_SIZE_WU / FLOOR_MARK_SLAG_FILL, deterministicAngle(pos.x, pos.z), 1.0);
+    } else {
+      addScorch(pos.x, pos.z, 27, 0.8);
+    }
+  }
+
+  function onCrushed(p) {
+    if (!active || !p) return;
+    const pos = p.pos || entityPos(boundState, p.victimId || p.entityId || p.targetId);
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
+    addPressPrintAt(pos.x, pos.z, p);
+  }
+
+  function onHearthVent(p) {
+    if (!active) return;
+    const x = p && Number.isFinite(p.x) ? p.x : hallCenterX;
+    const z = p && Number.isFinite(p.z) ? p.z : hallCenterZ;
+    const radius = finite(p && p.radius, 70);
+    ring.add(FLOOR_MARK_KIND.scorch, x, z, radius * 0.8 * 2 / FLOOR_MARK_SCORCH_FILL, deterministicAngle(x, z), 0.95);
+  }
+
+  function onVfxBurst(p) {
+    if (!active || !p || !p.pos) return;
+    const kind = String(p.kind || '').toLowerCase();
+    if (kind === 'hearth_vent' || kind === 'furnace_vent' || kind === 'vent') {
+      onHearthVent({ ...p, x: p.pos.x, z: p.pos.z });
+    } else if (p.source === 'stage_killer' && (kind === 'fire' || kind === 'thermal' || kind === 'burn')) {
+      ring.add(FLOOR_MARK_KIND.slagSplash, p.pos.x, p.pos.z, FLOOR_MARK_SLAG_SIZE_WU / FLOOR_MARK_SLAG_FILL, deterministicAngle(p.pos.x, p.pos.z), 1.0);
+    }
+  }
+
+  function isSolidSupportEntity(ent) {
+    if (!ent) return false;
+    if (ent.type === 'station' || ent.type === 'wall' || ent.type === 'obstacle') return true;
+    if (ent.data && (ent.data.foundryHallPiece || ent.data.levelSolidBox || ent.data.staticObstacle)) return true;
+    return !!(ent.physicsBody && ent.physicsBody.dynamic === false);
+  }
+
+  function entityMass(ent) {
+    return finite(ent && (ent.physicsBody && ent.physicsBody.mass || ent.mass), 20);
+  }
+
+  function onFloorLanding(p) {
+    // A body slamming into the deck: momentum is its mass times the speed it arrived with.
+    if (!active || !p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
+    const ent = boundState && boundState.entities && boundState.entities.get ? boundState.entities.get(p.entityId) : null;
+    const mass = finite(p.mass, entityMass(ent));
+    const momentum = finite(p.momentum, mass * Math.abs(finite(p.speed, 0)));
+    if (momentum >= FLOOR_MARK_DENT_MIN_MOMENTUM) recordImpactDent(p.x, p.z, momentum);
+  }
+
+  function onPhysicsImpact(p) {
+    if (!active || !p || !p.pos) return;
+    const ents = boundState && boundState.entities;
+    const a = ents && p.aId != null ? ents.get(p.aId) : null;
+    const b = ents && p.bId != null ? ents.get(p.bId) : null;
+    if (!(p.surface === 'terrain' || p.floorLanding === true || isSolidSupportEntity(a) || isSolidSupportEntity(b))) return;
+
+    let momentum = finite(p.exchangedMomentum, finite(p.dp, 0));
+    // Match feel.js pre-solve closing-speed momentum recovery when the solver clamps per-tick dp.
+    if (Number.isFinite(p.preSolveClosingSpeed) && p.preSolveClosingSpeed > 0) {
+      const ma = a ? entityMass(a) : 0;
+      const mb = b ? entityMass(b) : 0;
+      const effMass = (ma > 0 && mb > 0) ? (ma * mb) / (ma + mb) : Math.max(ma, mb);
+      if (effMass > 0) momentum = Math.max(momentum, effMass * p.preSolveClosingSpeed);
+    }
+    if (momentum >= FLOOR_MARK_DENT_MIN_MOMENTUM) recordImpactDent(p.pos.x, p.pos.z, momentum);
+  }
+
+  function onCollisionConsequence(p) {
+    if (!active || !p) return;
+    const pos = p.pos || entityPos(boundState, p.targetId);
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
+    const ents = boundState && boundState.entities;
+    const other = ents && p.otherId != null ? ents.get(p.otherId) : null;
+    const momentum = finite(p.exchangedMomentum, 0);
+    if (momentum < FLOOR_MARK_DENT_MIN_MOMENTUM) return;
+    const solid = p.surface === 'terrain' || p.terrain === true || isSolidSupportEntity(other);
+    if (!solid && momentum < FLOOR_MARK_DENT_MASSIVE_MOMENTUM) return;
+    recordImpactDent(pos.x, pos.z, momentum);
+  }
+
+  function onWhipImpact(p) {
+    if (!active || !p) return;
+    const pos = p.pos || entityPos(boundState, p.victimId);
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
+    const mass = finite(p.mass, 20);
+    const momentum = finite(p.momentum, mass * finite(p.relSpeed, finite(p.massSpeed, 0)));
+    if (momentum < FLOOR_MARK_DENT_MIN_MOMENTUM) return;
+    const ents = boundState && boundState.entities;
+    const victim = ents ? ents.get(p.victimId) : null;
+    const target = ents ? ents.get(p.targetId) : null;
+    if (isSolidSupportEntity(victim) || isSolidSupportEntity(target) || momentum >= FLOOR_MARK_DENT_MASSIVE_MOMENTUM) {
+      recordImpactDent(pos.x, pos.z, momentum);
+    }
+  }
+
+  function onEmergentContact(p) {
+    if (!active || !p || !p.pos) return;
+    const momentum = finite(p.impulse, 0);
+    if (momentum < FLOOR_MARK_DENT_MIN_MOMENTUM) return;
+    const ents = boundState && boundState.entities;
+    const a = ents && p.aId != null ? ents.get(p.aId) : null;
+    const b = ents && p.bId != null ? ents.get(p.bId) : null;
+    if (isSolidSupportEntity(a) || isSolidSupportEntity(b) || p.surface === 'terrain') {
+      recordImpactDent(p.pos.x, p.pos.z, momentum);
+    }
+  }
+
+  function onBodyLeftLine(bodyId, exitAngle, speed, minSpeed = 25) {
+    if (!active || bodyId == null) return;
+    const ent = boundState && boundState.entities && boundState.entities.get ? boundState.entities.get(bodyId) : null;
+    if (!ent || !ent.pos || !Number.isFinite(ent.pos.x) || !Number.isFinite(ent.pos.z)) return;
+    const vx = finite(ent.vel && ent.vel.x, 0);
+    const vz = finite(ent.vel && ent.vel.z, 0);
+    const spd = Math.max(finite(speed, 0), Math.hypot(vx, vz));
+    // A body set down gently is a landing, not a throw: only a throw leaving the Line scrapes.
+    if (spd < minSpeed) return;
+    const ang = Number.isFinite(exitAngle) ? exitAngle : Math.atan2(vz, vx);
+    ring.add(FLOOR_MARK_KIND.scrape, ent.pos.x, ent.pos.z, FLOOR_MARK_SCRAPE_STEP_WU, ang, 0, FLOOR_MARK_SCRAPE_WIDTH_WU);
+    claimScrapeSlot(bodyId, ent.pos.x, ent.pos.z, runClockS + THROWN_TRACK_TTL_S);
+  }
+
+  function onRunBoundary() {
+    ring.clear();
+    scrapeEntityIds.fill(null);
+    scrapeThrownUntil.fill(0);
+    glowTargetId = null;
+    glowHasPrev = false;
+    runClockS = 0;
+  }
+
+  function bindBus(nextBus, state) {
+    unbindBus();
+    bus = nextBus || null;
+    boundState = state || null;
+    if (!bus || typeof bus.on !== 'function') return;
+    const sub = (event, fn, opts) => {
+      const off = bus.on(event, fn, opts);
+      if (typeof off === 'function') unsubs.push(off);
+    };
+    // Deaths & blasts (combat bus).
+    sub('entity:killed', onEntityKilled, { committedPresentation: true });
+    sub('player:death', (p) => {
+      if (active && p && p.pos) addScorch(p.pos.x, p.pos.z, 30, 0.9);
+    });
+    sub('bombs:detonated', onExplosion);
+    sub('charge:detonated', onExplosion);
+    sub('chain:detonated', onExplosion);
+    sub('environment:detonated', onExplosion);
+    sub('swarm:broodBurst', onExplosion);
+    sub('combat:shockwavePass', onExplosion);
+    // Dents (Heavy/Massive blows >= 6,000 momentum against the floor, a machine's foot or a wall's foot).
+    sub('physics:floorLanding', onFloorLanding);
+    sub('physics:impact', onPhysicsImpact, { presentation: true });
+    sub('combat:collisionConsequence', onCollisionConsequence);
+    sub('tether:whipImpact', onWhipImpact);
+    sub('emergent:contact', onEmergentContact);
+    // Line throws & releases: a release only scrapes when the body leaves fast enough to be a throw.
+    sub('massline:throw', (p) => onBodyLeftLine(p && (p.payloadId ?? p.targetId), p && p.exitAngle, p && p.payloadSpeed));
+    sub('tether:released', (p) => {
+      glowTargetId = null;
+      glowHasPrev = false;
+      onBodyLeftLine(p && (p.targetId ?? p.payloadId), p && p.exitAngle, p && (p.speed ?? p.releaseSpeed), FLOOR_MARK_SCRAPE_MIN_SPEED_WU);
+    });
+    sub('tether:broken', () => { glowTargetId = null; glowHasPrev = false; });
+    // Room kills (stageKillers), presses and the hearth.
+    sub('stageKiller:kill', onStageKillerKill);
+    sub('combat:crushed', onCrushed);
+    sub('foundry:hearthVent', onHearthVent);
+    sub('vfx:burst', onVfxBurst);
+    // The floor is clean at the start of a run, and only then.
+    for (const name of ['run:started', 'game:new', 'game:newGame', 'sector:enter', 'sector:exit', 'save:loaded']) {
+      sub(name, onRunBoundary);
+    }
+  }
+
+  function unbindBus() {
+    for (let i = 0; i < unsubs.length; i++) {
+      try { unsubs[i](); } catch (_) { /* already gone */ }
+    }
+    unsubs.length = 0;
+    bus = null;
+  }
+
+  // ---- Continuous marks: tumbling, thrown and towed bodies ----
+
+  function claimScrapeSlot(entityId, x, z, thrownUntil) {
+    let free = -1;
+    let oldest = 0;
+    let oldestFrame = 0xffffffff;
+    for (let i = 0; i < SCRAPE_TRACKER_CAPACITY; i++) {
+      if (scrapeEntityIds[i] === entityId) {
+        scrapeTouchedFrame[i] = frameCounter;
+        if (thrownUntil > scrapeThrownUntil[i]) scrapeThrownUntil[i] = thrownUntil;
+        return i;
+      }
+      if (scrapeEntityIds[i] === null && free < 0) free = i;
+      if (scrapeTouchedFrame[i] < oldestFrame) { oldestFrame = scrapeTouchedFrame[i]; oldest = i; }
+    }
+    const slot = free >= 0 ? free : oldest;
+    scrapeEntityIds[slot] = entityId;
+    scrapeLastX[slot] = x;
+    scrapeLastZ[slot] = z;
+    scrapeTouchedFrame[slot] = frameCounter;
+    scrapeThrownUntil[slot] = thrownUntil;
+    return slot;
+  }
+
+  function scrapeSegment(entityId, x, z, thrownUntil) {
+    const slot = claimScrapeSlot(entityId, x, z, thrownUntil);
+    const dx = x - scrapeLastX[slot];
+    const dz = z - scrapeLastZ[slot];
+    const dist = Math.hypot(dx, dz);
+    if (dist < FLOOR_MARK_SCRAPE_STEP_WU) return;
+    ring.add(FLOOR_MARK_KIND.scrape, scrapeLastX[slot] + dx * 0.5, scrapeLastZ[slot] + dz * 0.5,
+      Math.min(dist + 4, FLOOR_MARK_SCRAPE_STEP_WU * 1.45), Math.atan2(dz, dx), 0, FLOOR_MARK_SCRAPE_WIDTH_WU);
+    scrapeLastX[slot] = x;
+    scrapeLastZ[slot] = z;
+  }
+
+  function isWithinObstacleMargin(worldX, worldZ, bodyRadius) {
+    const lx = worldX - hallCenterX;
+    const lz = worldZ - hallCenterZ;
+    const reach = FLOOR_MARK_SCRAPE_OBSTACLE_DIST_WU + Math.max(0, bodyRadius || 0);
+    for (let i = 0; i < FOUNDRY_FLOOR_OBSTACLES.length; i++) {
+      const o = FOUNDRY_FLOOR_OBSTACLES[i];
+      const dx = Math.abs(lx - o.x) - o.hx;
+      const dz = Math.abs(lz - o.z) - o.hz;
+      if (dx > reach || dz > reach) continue;
+      if (dx <= 0 || dz <= 0) return true;
+      if (dx * dx + dz * dz <= reach * reach) return true;
+    }
+    return false;
+  }
+
+  function pollContinuousMarks(state) {
+    if (!state || !state.entities || typeof state.entities.get !== 'function') return;
+    const ents = state.entities;
+
+    // 1. Tumbling ships/bodies moving > 60 WU/s (the 60 Hz mirror from src/systems/tumbleStates.js).
+    const tumbleBag = state.combat && state.combat.tumble;
+    if (tumbleBag) {
+      for (const key in tumbleBag) {
+        if (!Object.prototype.hasOwnProperty.call(tumbleBag, key)) continue;
+        const entry = tumbleBag[key];
+        if (!entry || entry.mode !== 'tumbling') continue;
+        const numId = Number(key);
+        const e = (Number.isFinite(numId) ? ents.get(numId) : null) || ents.get(key);
+        if (!e || e.alive === false || !e.pos || !e.vel) continue;
+        const spd = Math.hypot(e.vel.x || 0, e.vel.z || 0);
+        if (spd > FLOOR_MARK_SCRAPE_MIN_SPEED_WU) scrapeSegment(e.id, e.pos.x, e.pos.z, 0);
+      }
+    }
+
+    // 2. Previously thrown bodies still moving > 60 WU/s.
+    for (let i = 0; i < SCRAPE_TRACKER_CAPACITY; i++) {
+      const id = scrapeEntityIds[i];
+      if (id === null) continue;
+      if (scrapeThrownUntil[i] > runClockS) {
+        const e = ents.get(id);
+        if (e && e.alive !== false && e.pos && e.vel) {
+          if (Math.hypot(e.vel.x || 0, e.vel.z || 0) > FLOOR_MARK_SCRAPE_MIN_SPEED_WU) {
+            scrapeSegment(id, e.pos.x, e.pos.z, scrapeThrownUntil[i]);
+          }
+        } else {
+          scrapeEntityIds[i] = null;
+          scrapeThrownUntil[i] = 0;
+        }
+      } else if (frameCounter - scrapeTouchedFrame[i] > 180) {
+        scrapeEntityIds[i] = null;
+      }
+    }
+
+    // 3. The towed body: a glow trail on a loaded swing (CX-010 load >= 0.6), 10 WU wide along the
+    //    arc, and a scrape when towed > 60 WU/s within 20 WU of the floor's obstacles.
+    const player = state.player;
+    const tether = (player && player.tether) || state.tether;
+    if (!tether || !tether.active || tether.targetId == null) {
+      glowTargetId = null;
+      glowHasPrev = false;
+      return;
+    }
+    const towed = ents.get(tether.targetId);
+    if (!towed || towed.alive === false || !towed.pos) {
+      glowTargetId = null;
+      glowHasPrev = false;
+      return;
+    }
+    const x = towed.pos.x;
+    const z = towed.pos.z;
+    const speed = Math.hypot(finite(towed.vel && towed.vel.x, 0), finite(towed.vel && towed.vel.z, 0));
+    if (speed > FLOOR_MARK_SCRAPE_MIN_SPEED_WU && isWithinObstacleMargin(x, z, finite(towed.radius, 10))) {
+      scrapeSegment(towed.id, x, z, 0);
+    }
+
+    const load = Math.max(finite(tether.load, 0), finite(player && player.masslineTelemetry && player.masslineTelemetry.load, 0));
+    if (load < FLOOR_MARK_GLOW_MIN_LOAD) {
+      glowHasPrev = false;
+      return;
+    }
+    if (glowTargetId !== towed.id || !glowHasPrev) {
+      glowTargetId = towed.id;
+      glowPrevX = x;
+      glowPrevZ = z;
+      glowHasPrev = true;
+      return;
+    }
+    const dx = x - glowPrevX;
+    const dz = z - glowPrevZ;
+    const dist = Math.hypot(dx, dz);
+    if (dist < FLOOR_MARK_GLOW_STEP_WU) return;
+    ring.add(FLOOR_MARK_KIND.glowTrail, glowPrevX + dx * 0.5, glowPrevZ + dz * 0.5,
+      Math.min(dist + 4, FLOOR_MARK_GLOW_STEP_WU * 2.2), Math.atan2(dz, dx), 1.0, FLOOR_MARK_GLOW_WIDTH_WU);
+    glowPrevX = x;
+    glowPrevZ = z;
+  }
+
+  // ---- Per-frame GPU writes ----
+
+  function syncMarks() {
+    let drawn = 0;
+    for (let i = 0; i < ring.capacity; i++) {
+      if (ring.active[i] === 0) continue;
+      const vis = ring.computeSlotVisual(i, _visual);
+      if (!vis.active || vis.alpha <= 0.001) continue;
+      const r = drawn * 4;
+      rectArray[r] = vis.worldX - originX;
+      rectArray[r + 1] = vis.worldZ - originZ;
+      rectArray[r + 2] = vis.sizeX;
+      rectArray[r + 3] = vis.sizeZ;
+      paramsArray[r] = vis.angle;
+      paramsArray[r + 1] = vis.kind;
+      paramsArray[r + 2] = vis.shape;
+      paramsArray[r + 3] = vis.alpha;
+      stateArray[drawn * 3] = vis.heat;
+      stateArray[drawn * 3 + 1] = vis.steelMix;
+      stateArray[drawn * 3 + 2] = markLampAt(vis.worldX, vis.worldZ);
+      drawn += 1;
+    }
+    markGeo.instanceCount = drawn;
+    marksMesh.visible = drawn > 0;
+    if (drawn > 0) {
+      rectAttr.needsUpdate = true;
+      paramsAttr.needsUpdate = true;
+      stateAttr.needsUpdate = true;
+    }
+    ring.dirty = false;
+    stats.marksActive = ring.activeCount;
+    stats.marksReused = ring.reusedCount;
+    stats.marksDraws = drawn > 0 ? 1 : 0;
+  }
+
+  function mirrorPoolBucket(poolBucket) {
+    const mesh = poolBucket && poolBucket.mesh;
+    if (!mesh || mesh.visible === false || !(mesh.count > 0)) return 0;
+    const bucket = poolBucketFor(poolBucket);
+    if (!bucket) return 0;
+    const source = mesh.instanceMatrix.array;
+    const records = poolBucket.submittedRecords;
+    let added = 0;
+    for (let i = 0; i < mesh.count; i++) {
+      const record = records && records[i];
+      // Detail leaves (veins, shards, optics) are decoration on a body that already casts.
+      if (record && record.detailKey) continue;
+      const entity = record && record.entity;
+      if (entity && !isShadowCasterEntity(entity)) continue;
+      const offset = i * 16;
+      if (!(source[offset + 13] > floorY - 8)) continue;
+      lightAt(source[offset + 12] + originX, source[offset + 14] + originZ);
+      trackLight();
+      if (pushShadow(bucket, source, offset, finite(entity && entity.vel && entity.vel.x, 0), finite(entity && entity.vel && entity.vel.z, 0))) added += 1;
+    }
+    return added;
+  }
+
+  function visitKeyedPool(poolBucket) {
+    mirrorPoolBucket(poolBucket);
+  }
+
+  function trackLight() {
+    if (_light.strength < stats.shadowStrengthMin) stats.shadowStrengthMin = _light.strength;
+    stats.shadowStrengthAvg += _light.strength;
+    lightSamples += 1;
+  }
+
+  function syncShadows(entityFrame, asteroidPool) {
+    frameStamp += 1;
+    for (let i = 0; i < bucketList.length; i++) bucketList[i].count = 0;
+    lightSamples = 0;
+    stats.shadowStrengthAvg = 0;
+    stats.shadowStrengthMin = 1;
+
+    // Rocks and chips drawn through the instanced pool cast from the pool's own matrices.
+    if (asteroidPool && !asteroidPool.disposed) {
+      const variants = asteroidPool.variants;
+      if (Array.isArray(variants)) {
+        for (let v = 0; v < variants.length; v++) mirrorPoolBucket(variants[v]);
+      }
+      if (asteroidPool.keyed && asteroidPool.keyed.size > 0) asteroidPool.keyed.forEach(visitKeyedPool);
+    }
+
+    const records = entityFrame && Array.isArray(entityFrame.records) ? entityFrame.records : null;
+    if (records) {
+      for (let i = 0; i < records.length; i++) {
+        const record = records[i];
+        if (!record || !record.visible || record.viewCulled) continue;
+        const entity = record.entity;
+        const mesh = record.mesh;
+        if (!mesh || !isShadowCasterEntity(entity)) continue;
+        // A rock already drawn through the instanced pool casts from there.
+        if (record.asteroidInstance && asteroidPool && asteroidPool.byEntity.has(entity.id)) continue;
+        // Ships carry tumble pitch/roll and bank on mesh.userData.hull; free bodies carry their pose on the mesh.
+        const poseNode = (mesh.userData && mesh.userData.hull) || mesh;
+        if (!(poseNode.matrixWorld.elements[13] > floorY - 8)) continue;
+        poseNode.updateWorldMatrix(true, false);
+        const bucket = bucketFor(entity, poseNode);
+        if (!bucket) continue;
+        const m = poseNode.matrixWorld.elements;
+        lightAt(m[12] + originX, m[14] + originZ);
+        trackLight();
+        pushShadow(bucket, m, 0, finite(entity.vel && entity.vel.x, 0), finite(entity.vel && entity.vel.z, 0));
+      }
+    }
+
+    let bodies = 0;
+    let draws = 0;
+    for (let i = 0; i < bucketList.length; i++) {
+      const bucket = bucketList[i];
+      bodies += bucket.count;
+      bucket.mesh.count = bucket.count;
+      bucket.mesh.visible = bucket.count > 0;
+      if (bucket.count > 0) {
+        bucket.mesh.instanceMatrix.needsUpdate = true;
+        draws += 1;
+      }
+    }
+    stats.shadowBodies = bodies;
+    stats.shadowDraws = draws;
+  }
+
+  // ---- Lifecycle ----
+
+  function setActive(nextActive) {
+    const flag = nextActive === true;
+    if (flag) ensureAtlas();
+    active = flag;
+    root.visible = flag;
+    stats.active = flag;
+    stats.lightSource = lightDirectionField ? 'field' : (lamps && lamps.length > 0 ? 'lamps' : 'key');
+    if (baker && flag) sharedShadowUniforms.uFootprints.value = baker.texture;
+    if (!flag) {
+      marksMesh.visible = false;
+      for (let i = 0; i < bucketList.length; i++) {
+        bucketList[i].mesh.count = 0;
+        bucketList[i].mesh.visible = false;
+      }
+      stats.shadowBodies = 0;
+      stats.shadowDraws = 0;
+      stats.marksDraws = 0;
+    }
+  }
+
+  function setFloorY(nextY) {
+    if (!Number.isFinite(nextY) || nextY === floorY) return;
+    floorY = nextY;
+    marksUniforms.uFloorY.value = floorY + MARK_Y_OFFSET;
+    sharedShadowUniforms.uShadowY.value = floorY + SHADOW_Y_OFFSET;
+  }
+
+  function setHallCenter(x, z) {
+    hallCenterX = finite(x, 0);
+    hallCenterZ = finite(z, 0);
+  }
+
+  /** CX-181 §4.3 seam: hand over the hall's stored light-direction field. */
+  function setLightDirectionField(field) {
+    lightDirectionField = field || null;
+  }
+
+  function update(dt, context = {}) {
+    const started = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : 0;
+
+    const nextActive = context.active === undefined ? active : context.active === true;
+    if (nextActive !== active) setActive(nextActive);
+    if (!active) {
+      stats.lastUpdateMs = 0;
+      return;
+    }
+
+    if (Number.isFinite(context.floorY)) setFloorY(context.floorY);
+    if (context.hallCenter) setHallCenter(context.hallCenter.x, context.hallCenter.z);
+    if (context.lamps !== undefined) lamps = context.lamps || FOUNDRY_FLOOR_LAMPS;
+
+    let rebased = false;
+    const origin = context.frameOrigin;
+    if (origin) {
+      const nx = finite(origin.x, 0);
+      const nz = finite(origin.z, 0);
+      if (nx !== originX || nz !== originZ) {
+        originX = nx;
+        originZ = nz;
+        rebased = true;
+      }
+    }
+
+    const stepDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
+    runClockS += stepDt;
+    frameCounter = (frameCounter + 1) >>> 0;
+
+    const keyOffset = context.keyLightOffset || context.keyLightDir;
+    if (keyOffset) {
+      _key.x = finite(keyOffset.x, DEFAULT_KEY_LIGHT_X);
+      _key.y = finite(keyOffset.y, DEFAULT_KEY_LIGHT_Y);
+      _key.z = finite(keyOffset.z, DEFAULT_KEY_LIGHT_Z);
+    } else if (context.keyLight && context.keyLight.position) {
+      const kp = context.keyLight.position;
+      const kt = context.keyLight.target && context.keyLight.target.position;
+      _key.x = kp.x - (kt ? kt.x : 0);
+      _key.y = kp.y - (kt ? kt.y : 0);
+      _key.z = kp.z - (kt ? kt.z : 0);
+    } else {
+      _key.x = DEFAULT_KEY_LIGHT_X;
+      _key.y = DEFAULT_KEY_LIGHT_Y;
+      _key.z = DEFAULT_KEY_LIGHT_Z;
+    }
+
+    const state = context.state || boundState;
+    if (state) pollContinuousMarks(state);
+    if (ring.step(stepDt) || ring.dirty || rebased) syncMarks();
+    syncShadows(context.entityFrame, context.asteroidPool);
+
+    if (started > 0) {
+      const elapsed = performance.now() - started;
+      stats.lastUpdateMs = elapsed;
+      if (elapsed > stats.maxUpdateMs) stats.maxUpdateMs = elapsed;
+    }
+    if (lightSamples > 0) stats.shadowStrengthAvg /= lightSamples;
+  }
+
+  // A program for the laid shadows is linked before the first playable frame, so no kind's first
+  // shadow compiles on a presented frame: one kept subject with the shared shader.
+  const warmShadow = shadowMaterialFor([0, 0, 1, 1], sharedShadowUniforms);
+  warmShadow.name = 'sf-laid-shadow-material-warm';
+  const warmShadowMesh = new THREE.InstancedMesh(shadowQuadGeometry(), warmShadow, 1);
+  warmShadowMesh.name = 'SF_LaidShadow_Warm';
+  warmShadowMesh.count = 0;
+  warmShadowMesh.frustumCulled = false;
+  warmShadowMesh.visible = false;
+  warmShadowMesh.userData.floorMarksSystem = true;
+  root.add(warmShadowMesh);
+  stampFloorPool(warmShadowMesh, 'shadow-warm', 1);
+
+  function getCompileSubjects() {
+    const out = [marksMesh, warmShadowMesh];
+    for (let i = 0; i < bucketList.length; i++) out.push(bucketList[i].mesh);
+    return out;
+  }
+
+  function dispose() {
+    disposed = true;
+    unbindBus();
+    if (root.parent) root.parent.remove(root);
+    markGeo.dispose();
+    marksMaterial.dispose();
+    blank.dispose();
+    warmShadow.dispose();
+    for (let i = bucketList.length - 1; i >= 0; i--) retireBucket(bucketList[i]);
+    buckets.clear();
+    pendingBakes.length = 0;
+    if (baker) baker.dispose();
+    atlasData = null;
+  }
+
+  // The mark atlas and the bake program are prepared between frames, long before a deck appears.
+  idle(atlasSlice);
+  if (baker && baker.warm) idle(() => baker.warm());
+
+  return {
+    root,
+    ring,
+    marksMesh,
+    marksMaterial,
+    shadowMaterial: warmShadow,
+    buckets,
+    bucketList,
+    baker,
+    stats,
+    add(kind, x, z, size, angle = 0, heat = 0, sizeZ = size) {
+      return ring.add(kind, x, z, size, angle, heat, sizeZ);
+    },
+    clear: onRunBoundary,
+    setActive,
+    setFloorY,
+    setHallCenter,
+    setLightDirectionField,
+    setLamps(next) { lamps = next || FOUNDRY_FLOOR_LAMPS; },
+    bindBus,
+    unbindBus,
+    update,
+    /** Bake every waiting footprint now. Only call between frames. */
+    /** Run one idle slice of footprint bakes now (two kinds). Only call between frames. */
+    flushPendingFootprints(budget = 2) { runPendingBakes(budget); },
+    /** Finish the mark atlas now (tools and tests). */
+    ensureAtlas,
+    getCompileSubjects,
+    getStats() { return stats; },
+    dispose,
+  };
+}

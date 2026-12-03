@@ -42,6 +42,10 @@ import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 import { shouldRedrawAfterLatePresent } from './admissionSliceBudget.js';
 import { fillSpeedLineStreak, speedLineStreakGradient } from './speedLineStrokeCache.js';
 import { LINE_RATING_TIER_MAX, lineThrowTierForBody } from '../data/lineRating.js';
+import {
+  createBodyImpactCompressionBook,
+  resolvePlayerHeavyStrikeTier,
+} from './bodyImpactCompression.js';
 
 /**
  * Player Screen Shake slider (0–100). Absent means full shake, matching the slider's
@@ -991,6 +995,10 @@ export const feel = {
     this._hullCritEl = null;
     this._hullCritOn = false;
     this._hullCritDepth = 0;
+    this._bodyImpactCompression = createBodyImpactCompressionBook();
+    if (this.state && this.state.render) {
+      this.state.render.bodyImpactCompression = this._bodyImpactCompression;
+    }
     // (FOV base is derived live from settings.video.fov each frame — no cached field, so the FOV
     // slider and the punch never fight.)
 
@@ -1004,9 +1012,13 @@ export const feel = {
   // are reset so an old session cannot leak feedback into the next one.
   destroy() {
     this._deathBellFrameHoldS = 0;
+    if (this._bodyImpactCompression) this._bodyImpactCompression.clear();
     if (this.state?.render) {
       this.state.render.combatPaceVignette = 0;
       this.state.render.combatPaceEffect = 0;
+      if (this.state.render.bodyImpactCompression === this._bodyImpactCompression) {
+        this.state.render.bodyImpactCompression = null;
+      }
     }
     if (this._chainBeats) {
       this._resetHitStop();
@@ -1140,33 +1152,10 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     return speed > maxSpd * VL_WAKE_AT * 0.85;
   },
 
-  // G18-03 redline — feed the shared camera trauma while boost rides near its governed cap.
-  // Owns nothing but the trickle: the cap comes from the same catalog/profile pair the speed
-  // lines resolve, and the shake lands through the camera's ordinary addTrauma gate.
-  _updateRedlineShake(frameDt) {
-    const state = this.state;
-    const dt = Number.isFinite(frameDt) ? Math.max(0, frameDt) : 0;
-    const ents = state && state.entities;
-    const pid = state && state.playerId;
-    const player = ents && pid != null ? ents.get(pid) : null;
-    const boosting = !!(player && player.flags && player.flags.boosting);
-    this._redlineHoldS = boosting ? (this._redlineHoldS || 0) + dt : 0;
-    if (!boosting || this._redlineHoldS < REDLINE_ARM_S) return;
-    if (!player || !player.vel) return;
-    if (state.mode !== 'flight' || !this._modalClear()) return;
-    const settings = state.settings || {};
-    if ((settings.video && settings.video.motionReduce)
-      || (settings.accessibility && settings.accessibility.motionPreference === 'reduce')) return;
-    const governed = Math.max(1, resolveGovernedCombatSpeed(player, state, player.maxSpeed || 1));
-    const profile = resolvePropulsionProfile(player, state);
-    const boostCap = profile && Number.isFinite(profile.boostMaxSpeed) && profile.boostMaxSpeed > 0
-      ? profile.boostMaxSpeed
-      : governed * (profile && Number.isFinite(profile.boostSpeedMult) && profile.boostSpeedMult > 1
-        ? profile.boostSpeedMult : 1);
-    const speed = Math.hypot(player.vel.x || 0, player.vel.z || 0);
-    if (speed < boostCap * REDLINE_TOP_FRACTION) return;
-    const ctrl = state.render && state.render.cameraCtrl;
-    if (ctrl && typeof ctrl.addTrauma === 'function') ctrl.addTrauma(REDLINE_TRAUMA_PER_S * dt, 'redline');
+  // CX-019 hard law: zero camera shake. Redline reads through audio, velocity streaks, and hull
+  // cues — never camera trauma.
+  _updateRedlineShake() {
+    this._redlineHoldS = 0;
   },
 
   _updateSpeedLines(frameDt) {
@@ -1558,6 +1547,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       this._resetHitStop();
       this._deathBellFrameHoldS = 0;
       this._swarmHeroHoldCooldownS = 0;
+      if (this._bodyImpactCompression) this._bodyImpactCompression.clear();
     };
     bus.on('sim:pause', () => {
       this._resetHitStop();
@@ -1574,13 +1564,25 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     bus.on('run:started', () => {
       this._pendingSwarmBossBeat = null;
       this._swarmHeroHoldCooldownS = 0;
+      if (this._bodyImpactCompression) this._bodyImpactCompression.clear();
     });
-    bus.on('run:ended', () => { this._pendingSwarmBossBeat = null; });
+    bus.on('run:ended', () => {
+      this._pendingSwarmBossBeat = null;
+      if (this._bodyImpactCompression) this._bodyImpactCompression.clear();
+    });
     bus.on('swarm:bossDown', (payload) => {
       const run = state.run;
       if (run?.kind !== 'survival' || !isSwarmRuleset(run.ruleset) || payload?.wave !== run.wave) return;
       if (this._swarmHeroHoldCooldownS > 0) return;
       this._pendingSwarmBossBeat = run.wave;
+    });
+    // CX-113 — the Iron Maw's hull takes the swallow as a drawn 6% swell on the same squash
+    // owner as CX-018 gap 1. Firebox flare and seam fire are the overlay's own receipt.
+    bus.on('capitalBoss:mawSwallowed', (payload) => {
+      if (!payload || payload.bossId == null) return;
+      if (this._bodyImpactCompression) {
+        this._bodyImpactCompression.recordSwell(payload.bossId, 0.35, 0.06);
+      }
     });
     bus.on('special500:deathBell', (payload) => {
       if (!payload || typeof payload.stationId !== 'string' || !Number.isFinite(payload.at)) return;
@@ -1872,12 +1874,25 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       this._applyMasslineFeelPunch({ type: 'massline.tumbleEnd' }, p);
     });
     bus.on('tether:whipImpact', (p) => {
+      if (p && p.victimId != null) {
+        this._recordBodyImpactCompression(p.victimId, p.rating, p.normal || p.approach, p.pos);
+      }
       this._applyMasslineFeelPunch({
         type: 'tether.whip_impact',
         rating: p && p.rating,
         severity: p && p.severity,
       }, p);
     });
+  },
+
+  _recordBodyImpactCompression(entityId, rating, normal, pos = null) {
+    if (!this._bodyImpactCompression || entityId == null) return false;
+    const state = this.state;
+    if (!state || state.mode !== 'flight' || !this._modalClear()) return false;
+    if (photoModeFeelPresentation(state).silencePunch) return false;
+    const mr = !!(state.settings && (state.settings.video?.motionReduce
+      || state.settings.accessibility?.motionPreference === 'reduce'));
+    return this._bodyImpactCompression.record(entityId, rating, normal, state, mr, pos);
   },
 
   _onPhysicsImpact(p) {
@@ -1891,6 +1906,28 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     const b = ents.get(p.bId);
     const playerId = state.playerId;
     const dp = Number.isFinite(p.dp) ? p.dp : 0;
+
+    // CX-018 Gap 1: the player's hull also compresses on impact when struck by a body of
+    // twice its mass or more (drawn-only; zero camera offset).
+    if (playerId != null && (p.aId === playerId || p.bId === playerId)) {
+      const player = p.aId === playerId ? a : b;
+      const other = p.aId === playerId ? b : a;
+      if (player && other) {
+        const closing = Number.isFinite(p.preSolveClosingSpeed) && p.preSolveClosingSpeed > 0
+          ? p.preSolveClosingSpeed
+          : (Number.isFinite(p.playerDeltaV) && p.playerDeltaV > 0
+            ? p.playerDeltaV
+            : (player.mass > 0 ? dp / player.mass : 0));
+        const tier = resolvePlayerHeavyStrikeTier(player.mass, other.mass, closing);
+        if (tier) {
+          let normal = p.normal;
+          if (!normal && player.pos && other.pos) {
+            normal = { x: player.pos.x - other.pos.x, z: player.pos.z - other.pos.z };
+          }
+          this._recordBodyImpactCompression(playerId, tier, normal, p.pos || player.pos);
+        }
+      }
+    }
 
     const bodyDeltaV = (ent) => {
       if (!ent) return null;
@@ -2120,10 +2157,8 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     if (!p) return;
     if (this.state.mode !== 'flight' || !this._modalClear()) return;
     const mr = this.state.settings && this.state.settings.video && this.state.settings.video.motionReduce;
-    if(p.presentationOwner==='stuntGrammar') {
-      // The physical impact already owns trauma; grammar owns the sole time/audio accent.
-      const ctrl=this.state.render?.cameraCtrl;
-      if(!mr&&p.framingSafe&&typeof ctrl?.pushZoom==='function')ctrl.pushZoom(-.04,.55);
+    if (p.presentationOwner === 'stuntGrammar') {
+      // CX-019 hard law: zero punch zoom on hits/stunts.
       return;
     }
     const beat = resolveMomentBeat(MOMENT_DETECTOR_EVENT, p, {
@@ -2133,8 +2168,6 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     if (!beat) return;
     this._trigger(beat.dipS, beat.fov, 0, null, 'momentFov');
     applyMomentBeat(this, beat);
-    const ctrl = this.state.render && this.state.render.cameraCtrl;
-    if (ctrl && typeof ctrl.addTrauma === 'function') ctrl.addTrauma(beat.trauma, 'moment');
   },
 
   _applyMasslineFeelPunch(event, raw) {
@@ -2187,27 +2220,14 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
   },
 
   /**
-   * Apply the player-caused weapon kick. Directional camera displacement + the shared bounded
-   * camera hold only: no trauma, no FOV punch, no simulation time. The caller already gates on
-   * the damage receipt; every vestibular gate is repeated here so a direct call is safe too.
+   * CX-019 hard law: zero impact offsets on hits. Weapon hits read on the struck body, never by
+   * kicking or holding the camera.
    */
   _applyWeaponKick(kick) {
     if (!kick || !(kick.kickWu > 0)) return false;
-    const state = this.state;
-    if (!state || state.mode !== 'flight' || !this._modalClear()) return false;
-    const mr = !!(state.settings && state.settings.video && state.settings.video.motionReduce);
-    if (mr) return false;
-    if (photoModeFeelPresentation(state).silencePunch) return false;
-    const ctrl = state.render && state.render.cameraCtrl;
-    let applied = false;
-    if (ctrl && typeof ctrl.impactKick === 'function' && (kick.dirX !== 0 || kick.dirZ !== 0)) {
-      ctrl.impactKick(kick.dirX, kick.dirZ, kick.kickWu, 'weaponKick');
-      applied = true;
-    }
-    // Keep the bounded presentation hold that the contact path established. It freezes the
-    // presentation camera for 1–2 frames; the simulation clock is untouched.
-    if (this._holdCameraBeat(kick.holdS, 'weaponKick')) applied = true;
-    return applied;
+    const gate = this._cameraGate();
+    if (gate) gate.refuse('weaponKick', this.state && this.state.simTime, 'kick');
+    return false;
   },
 
   /** The OVH-06a camera gate; created on first use so every camera motion shares one ledger. */
@@ -2254,10 +2274,8 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     }
     const fx = resolveHullBlowFeel(frac, dx, dz, resolveVfxAccessibilityProfile(state.settings).id);
     if (!fx) return;
-    const ctrl = state.render && state.render.cameraCtrl;
-    if (ctrl && fx.kickWu > 0 && typeof ctrl.impactKick === 'function') {
-      ctrl.impactKick(fx.nx, fx.nz, fx.kickWu, 'hullHit');
-    }
+    // CX-019 hard law: zero impact offsets on hits. The directional red edge pulse stays so the
+    // player feels the blow's bearing without moving the camera.
     this._edgePulse(fx);
     if (gate) gate.admit('hullHit', frac, state.simTime, 'edge');
   },
@@ -2472,6 +2490,18 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
 
     const photoFeel = photoModeFeelPresentation(this.state);
     this._updateCombatPaceCue(frameDt, photoFeel);
+    if (this._bodyImpactCompression) {
+      if (this.state && this.state.render) {
+        this.state.render.bodyImpactCompression = this._bodyImpactCompression;
+      }
+      if (photoFeel.silencePunch) {
+        this._bodyImpactCompression.clear();
+      } else {
+        const mr = !!(this.state && this.state.settings && (this.state.settings.video?.motionReduce
+          || this.state.settings.accessibility?.motionPreference === 'reduce'));
+        this._bodyImpactCompression.step(frameDt, mr);
+      }
+    }
     if (photoFeel.silencePunch) {
       this._fovPunch = 0;
       this._fovPunchApplied = 0;

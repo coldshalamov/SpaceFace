@@ -123,13 +123,18 @@ function obstacleRows(o, rows, hot, lamps, props) {
   switch (o.obstacle) {
     case 'press': {
       rows.push([x, FLOOR + (h - 10) / 2, z, hx * 2, h - 10, hz * 2, LEVEL_COLORS.pressBase]);
-      rows.push([x, top - 5, z, hx * 2 - 10, 10, hz * 2 - 10, LEVEL_COLORS.pressTop]);
+      rows.push([x, top - 5, z, hx * 2 - 2, 10, hz * 2 - 2, LEVEL_COLORS.pressTop]);
       edgeRim(rows, x, top - 10, z, hx, hz);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        rows.push([x + sx * (hx - 9), top + 6, z + sz * (hz - 9), 7, 22, 7, LEVEL_COLORS.piston]);
+      const alongX = hx > hz;
+      for (const sign of [-1, 1]) {
+        const offset = sign * (Math.max(hx, hz) - 9);
+        rows.push([
+          alongX ? x + offset : x, top + 6, alongX ? z : z + offset,
+          7, 22, 7, LEVEL_COLORS.piston,
+        ]);
       }
-      rows.push([x, top - 13, z, hx * 2 + 1, 3, hz * 2 + 1, LEVEL_COLORS.hazard]);
-      lamps.push([x + hx - 6, top + 1, z + hz - 4, 6, 1.2, 3]);
+      rows.push([x, top - 13, z, hx * 2, 3, hz * 2, LEVEL_COLORS.hazard]);
+      lamps.push([x, top + 1, z, 5, 1.2, 5]);
       break;
     }
     case 'pillar': {
@@ -145,7 +150,6 @@ function obstacleRows(o, rows, hot, lamps, props) {
       edgeRim(rows, x, top - 6, z, hx, hz);
       rows.push([x + hx * 0.45, top + 12, z - hz * 0.4, 16, 30, 16, LEVEL_COLORS.stack]);
       // The camera-facing (south) mouth glows: this is the light the room is lit by.
-      hot.push([x, FLOOR + 14, z + hz + 0.6, hx * 1.1, 10, 1.4]);
       hot.push([x, top + 0.4, z, hx * 0.8, 0.8, hz * 0.8]);
       break;
     }
@@ -268,8 +272,7 @@ function gatehouseRows(rows, lamps, hot, roof) {
   }
   rows.push([g.x, FLOOR + 4, g.z - g.hz - 1.5, g.hx * 2, 8, 3, LEVEL_COLORS.hazard]);
   rows.push([g.x, FLOOR + 4, g.z + g.hz + 1.5, g.hx * 2, 8, 3, LEVEL_COLORS.hazard]);
-  // The lift sign over the door and lamps along the roof edge.
-  lamps.push([FOUNDRY_GATE_FACE_X + out * 3, top + 4.2, g.z, 3, 3, g.doorHalfWidth * 1.4]);
+  // Lamps along the roof edge frame the tally board.
   for (const sz of [-1, 1]) lamps.push([FOUNDRY_GATE_FACE_X + out * 2, top + 2.2, g.z + sz * (g.hz - 6), 5, 2, 5]);
   // The lift shaft's glow at the back of the bay (under the roof; seen through the open door).
   hot.push([FOUNDRY_GATE_BACK_X - g.dir * (w + 1), FLOOR + 10, g.z, 1.2, 18, g.doorHalfWidth * 1.4]);
@@ -352,14 +355,14 @@ function freightRows(rows) {
 }
 
 /** The furnace hearth at the hall's centre: a pit rim and a glowing grate flush with the floor. */
-function hearthRows(rows, hot) {
+function hearthRows(rows) {
   const r = 70;
   rows.push([0, FLOOR + 2, -r, 2 * r + 16, 4, 16, LEVEL_COLORS.hearthRim]);
   rows.push([0, FLOOR + 2, r, 2 * r + 16, 4, 16, LEVEL_COLORS.hearthRim]);
   rows.push([-r, FLOOR + 2, 0, 16, 4, 2 * r, LEVEL_COLORS.hearthRim]);
   rows.push([r, FLOOR + 2, 0, 16, 4, 2 * r, LEVEL_COLORS.hearthRim]);
   for (let i = -5; i <= 5; i++) {
-    hot.push([i * 12, FLOOR + 0.6, 0, 5, 1, 2 * r - 12]);
+    // Keep the nearby ships readable over the furnace. The narrow inner strips carry the heat.
     rows.push([i * 12 + 6, FLOOR + 1.2, 0, 3, 1.4, 2 * r - 12, LEVEL_COLORS.grate]);
   }
 }
@@ -375,8 +378,6 @@ const PAINT_Y = FLOOR + 0.15;
 const PAINT_H = 0.3;
 // Each paint class lies on its own layer, so crossing marks never share a plane.
 const LAYER = Object.freeze({ outline: 0, lane: 0.12, chevron: 0.24, threshold: 0.36, grate: 0.48, slat: 0.6 });
-/** Height of the decal pools above the floor: above every paint layer and the freight stripes. */
-export const FOUNDRY_POOL_Y = FLOOR + 1.25;
 
 /** Bay footprints (half extents before the bay's quarter turn), for outlines and light pools. */
 export const FOUNDRY_BAY_EXTENTS = Object.freeze({
@@ -410,6 +411,24 @@ function dashedLine(rows, layer, x0, z0, x1, z1, width, dash, gap, hexA, hexB = 
 
 function floorZoneRows(plan) {
   const rows = [];
+  // The flush die bed and striped thresholds show where a body can pass
+  // between the two ends of each press.
+  for (const press of plan.presses) {
+    const { x, z } = press.local;
+    const { halfX: hx, halfZ: hz } = press;
+    const alongX = hx > hz;
+    rows.push([x, PAINT_Y + LAYER.grate, z, hx * 2, PAINT_H, hz * 2, LEVEL_COLORS.grate]);
+    const tile = 2 * Math.max(hx, hz) / 8;
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 8; i++) {
+        const t = (i - 3.5) * tile;
+        const color = i % 2 ? LEVEL_COLORS.hazardDark : LEVEL_COLORS.hazard;
+        rows.push(alongX
+          ? [x + t, PAINT_Y + LAYER.slat, z + side * (hz - 2), tile, PAINT_H, 4, color]
+          : [x + side * (hx - 2), PAINT_Y + LAYER.slat, z + t, 4, PAINT_H, tile, color]);
+      }
+    }
+  }
   // Bay outlines: a dashed hazard border round each working bay.
   for (const bay of FOUNDRY_BAYS) {
     const { hx, hz } = bayExtents(bay);
@@ -460,43 +479,18 @@ function floorZoneRows(plan) {
       rows.push([x + t, PAINT_Y + LAYER.slat, gz, 2.4, PAINT_H, 40, LEVEL_COLORS.rib]);
     }
   }
-  return rows;
-}
-
-/**
- * Light pools on the floor (hall-local): warm sodium under each bay's lamps, hot pools at the
- * smelter mouths and the hearth, dimmer pools on the open floors and in every door mouth. The set
- * draws them as one additive decal batch; the practical-light budget does not change.
- */
-export const FOUNDRY_LEVEL_LIGHT_POOLS = Object.freeze((() => {
-  const pools = [{ x: 0, z: 0, r: 400, tone: 'furnace', k: 0.75 }];
-  for (const bay of FOUNDRY_BAYS) {
-    const { hx, hz } = bayExtents(bay);
-    pools.push({ x: bay.x, z: bay.z, r: Math.max(hx, hz) * 1.05, tone: 'sodium', k: 0.62 });
-  }
-  for (const piece of FOUNDRY_LEVEL_PLAN.solids) {
-    if (piece.obstacle === 'smelter') {
-      pools.push({ x: piece.local.x, z: piece.local.z + piece.halfZ + 30, r: 190, tone: 'furnace', k: 0.9 });
+  for (const machine of plan.machines) {
+    if (machine.kind === 'press') continue;
+    const { x, z, halfX: hx, halfZ: hz } = machine;
+    for (const side of [-1, 1]) {
+      dashedLine(rows, 0.72, x - hx, z + side * hz, x + hx, z + side * hz, 5, 7, 0,
+        LEVEL_COLORS.hazard, LEVEL_COLORS.hazardDark);
+      dashedLine(rows, 0.74, x + side * hx, z - hz + 3, x + side * hx, z + hz - 3, 5, 7, 0,
+        LEVEL_COLORS.hazard, LEVEL_COLORS.hazardDark);
     }
   }
-  for (const door of FOUNDRY_LEVEL_PLAN.doors) {
-    pools.push({ x: door.local.x + door.normal.x * 80, z: door.local.z + door.normal.z * 80, r: 170, tone: 'sodium', k: 0.5 });
-  }
-  // The open floors between the bays keep a dim pool so a pilot always reads the floor.
-  for (const [x, z] of [[0, -1560], [0, -560], [0, 440], [0, 1360], [-1525, -60], [1525, -60], [-2225, 940], [2225, -1060]]) {
-    pools.push({ x, z, r: 300, tone: 'sodium', k: 0.38 });
-  }
-  return pools.map((p) => Object.freeze(p));
-})());
-
-/** Scorch on the floor round the hearth and each smelter (a dark decal, same batch shape). */
-export const FOUNDRY_LEVEL_SCORCH = Object.freeze((() => {
-  const out = [{ x: 0, z: 0, r: 300 }];
-  for (const piece of FOUNDRY_LEVEL_PLAN.solids) {
-    if (piece.obstacle === 'smelter') out.push({ x: piece.local.x, z: piece.local.z + 10, r: 150 });
-  }
-  return out.map((p) => Object.freeze(p));
-})());
+  return rows;
+}
 
 /**
  * Build every static row of the level once. `doors` returns the dynamic seats the set animates
@@ -517,10 +511,10 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
   for (const door of plan.doors) doorRows(door, blocks, openings);
   outsideRows(blocks, lamps);
   freightRows(blocks);
-  hearthRows(blocks, hot);
-  // Wall lamps over the main floor and wings: lit fixtures every 300 along the far (south) wall top.
-  for (let x = -HX + 150; x < HX; x += 300) lamps.push([x, FOUNDRY_WALL_TOP_Y.south + 1, HZ + D, 18, 2, 5]);
-  for (const sx of [-1, 1]) for (let z = -HZ + 250; z < HZ; z += 500) {
+  hearthRows(blocks);
+  // Amber markers along the outer and partition walls.
+  for (let x = -HX + 80; x < HX; x += 160) lamps.push([x, FOUNDRY_WALL_TOP_Y.south + 1, HZ + D, 18, 2, 5]);
+  for (const sx of [-1, 1]) for (let z = -HZ + 80; z < HZ; z += 160) {
     lamps.push([sx * (HX + D), FOUNDRY_WALL_TOP_Y.east + 1, z, 5, 2, 18]);
     lamps.push([sx * FOUNDRY_PARTITION_X, FOUNDRY_WALL_TOP_Y.partition + 1, z, 5, 2, 18]);
   }
@@ -532,39 +526,4 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
     blocks.push([x, y - h / 2 - 1.1, z, w + 3.2, 2.4, d + 3.2, LEVEL_COLORS.wallDark]);
   }
   return { blocks, hot, lamps, openings, props, paint, roof };
-}
-
-/** Light spots per area of the level (hall-local); the floor bakes a pool under each. */
-export const FOUNDRY_LEVEL_LIGHT_SPOTS = Object.freeze([
-  Object.freeze({ x: 0, z: 0, kind: 'furnace' }),
-  Object.freeze({ x: -620, z: -1150, kind: 'sodium' }),
-  Object.freeze({ x: 620, z: -1150, kind: 'sodium' }),
-  Object.freeze({ x: -620, z: 1000, kind: 'sodium' }),
-  Object.freeze({ x: 620, z: 1000, kind: 'sodium' }),
-  Object.freeze({ x: -1870, z: -1250, kind: 'sodium' }),
-  Object.freeze({ x: -1870, z: 0, kind: 'sodium' }),
-  Object.freeze({ x: -1870, z: 1150, kind: 'sodium' }),
-  Object.freeze({ x: 1870, z: -1250, kind: 'sodium' }),
-  Object.freeze({ x: 1870, z: 0, kind: 'sodium' }),
-  Object.freeze({ x: 1870, z: 1150, kind: 'sodium' }),
-]);
-
-/** Floor tint for a plate at hall-local (x, z): baked sodium pools inside, fading to dark outside. */
-export function foundryFloorLight(x, z, out) {
-  // The plates carry the shade between pools (dark steel); the pools themselves are the set's
-  // additive decal layer, so only a faint warm cast from the light spots is baked here.
-  const outside = Math.max(0, Math.abs(x) - HX, Math.abs(z) - HZ);
-  let k = outside > 0 ? Math.max(0.08, 0.46 - outside / 900) : 0.56;
-  let warm = 0;
-  if (outside <= 0) {
-    for (const spot of FOUNDRY_LEVEL_LIGHT_SPOTS) {
-      const d = Math.hypot(x - spot.x, z - spot.z);
-      const R = spot.kind === 'furnace' ? 520 : 460;
-      if (d < R) warm += (1 - d / R) ** 2 * (spot.kind === 'furnace' ? 0.5 : 0.25);
-    }
-  }
-  out.r = k * (1 + warm * 1.15);
-  out.g = k * (1 + warm * 0.78);
-  out.b = k * (1 + warm * 0.42);
-  return out;
 }

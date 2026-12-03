@@ -33,6 +33,7 @@ import {
   settleLiveSectorBoundaryAdmissions,
 } from './runtime/sectorPrewarmPopulation.js';
 import { arenaFloorShadowY, createContactShadowSelection, selectContactShadowsOnReceivers } from './contactShadowReceivers.js';
+import { createFloorMarksSystem } from './floorMarks.js';
 import { isPhysicalMachinery, bindMachineryPresentation, machineryPresentationPlace, machineryRequestedPresentation, invalidateMachineryPresentation } from '../core/machineryPresentation.js';
 import { createVeilSettle } from './veilSettle.js';
 import { noteLaneFault, serviceFaultEpoch } from '../core/warnDedup.js';
@@ -315,7 +316,8 @@ import {
   queuePacedDetachedTeardown,
   bindAuthoredPartsRuntime,
 } from './partsLibrary.js';
-import { entityIsMissionCritical, entityRequiresAuthoredPresentation, hasExplicitAuthoredPayloadPresentation } from '../core/presentationAdmission.js';
+import { entityIsMissionCritical, entityRequiresAuthoredPresentation, hasExplicitAuthoredPayloadPresentation,
+  PRESENTATION_ADMISSION, setPresentationAdmission } from '../core/presentationAdmission.js';
 import { WHOLE_SHIP_LOD_RUNTIME_DEMOTION, isOrdinaryLodShip } from './wholeShipLodPolicy.js';
 import { ACE_MEMORY_META_KEYS, capitalBossWingRosterRows, liveSectorFullExtrasStubs, promotedAceShapeForRecord, queuedSpawnRequestRoster, saveEnvelopeFullExtrasStubs, saveEnvelopeSectorStubs, scriptedOnboardingRosterRows } from './saveEnvelopeSectorWarm.js';
 import { aceById, escalatedStyleFromMemory, returnCrewForAce, stanceForRecord, styleLoadoutForAce } from '../data/namedAces.js';
@@ -347,6 +349,7 @@ import {
   warmAsteroidInstanceVariants,
 } from './asteroidInstancePool.js';
 import { createCreditChipBatch } from './creditChipBatch.js';
+import { createScrapClearFlight } from './scrapClearFlight.js';
 import { createBombPresentationPrecompileMesh } from './bombPresentation.js';
 import {
   beginRenderEntityFrame,
@@ -509,6 +512,7 @@ import { globalProjectileMotion } from './projectileMotionPresentation.js';
 import { globalOrdnanceMotion } from './ordnanceMotionPresentation.js';
 import { createLivingHullPresentation } from './livingHullPresentation.js';
 import { syncHullHitFlash, warmHullHitFlash } from './hullHitFlash.js';
+import { applyBodyImpactCompression } from './bodyImpactCompression.js';
 import { resolveVfxAccessibilityProfile as resolveHitFlashAccessibility } from './vfxAccessibility.js';
 import { createCrucibleGhostPresentation } from './crucibleGhost.js';
 import { createPhaseBlinkPresentation, createPhaseBlinkWarmSubject } from './phaseBlinkPresentation.js';
@@ -531,8 +535,8 @@ import { resolveSectorVisualProfile } from '../data/sectorVisualProfiles.js';
 import { resolveLookLighting, resolveLookMoodId, resolveLookPost } from '../data/lookMoods.js';
 import { beginLookMood, foundryLookProfile, updateLook } from './look.js';
 import { FOUNDRY_LIGHT } from '../data/lookMoods.js';
-import { createFoundrySet, isFoundrySetEntry } from './arenaSets/foundrySet.js';
 import { foundryHallAnchorForStart } from '../data/foundryHall.js';
+import { createFoundrySet, isFoundrySetEntry, releaseFoundryBodyTint } from './arenaSets/foundrySet.js';
 import { arenaStageRunForEntry, createArenaStageSet, isArenaStageEntry } from './arenaSets/arenaStageSet.js';
 import { tickLampBus } from './lampBus.js';
 import { SHIPS } from '../data/ships.js';
@@ -9500,6 +9504,16 @@ export function retireAppearanceGpuGeneration(owner, reason = 'renderer-destroye
   }
 }
 
+function arenaStageFrameOptions(owner) {
+  const options = owner._arenaStageFrameOptionsScratch || (owner._arenaStageFrameOptionsScratch = {});
+  const settings = owner.state?.settings;
+  options.simTime = owner.state?.simTime;
+  options.motionReduce = !!settings?.video?.motionReduce || !!settings?.accessibility?.motionReduce;
+  options.flashReduce = !!settings?.accessibility?.flashReduce;
+  options.membrane = owner._frameMembrane;
+  return options;
+}
+
 export function disposeRendererOwnedResources(owner, options = {}) {
   if (!owner || owner._rendererResourcesDisposed === true) return false;
   owner._rendererResourcesDisposed = true;
@@ -9507,6 +9521,7 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._unbindAuthoredPartsRuntime = null;
   owner._foundrySet?.dispose();
   owner._foundrySet = null;
+  owner._foundryArenaToyInstall = null;
   owner._arenaStageSet?.dispose();
   owner._arenaStageSet = null;
   // Stop the residency drain first: its timer must not outlive this renderer generation,
@@ -9632,6 +9647,12 @@ export function disposeRendererOwnedResources(owner, options = {}) {
     owner._heroRig = null;
   }
   disposeContactShadowPool(owner._contactShadowPool, scene, disposeGpu);
+  if (owner._floorMarks) {
+    try { owner._floorMarks.dispose(); } catch (error) {
+      stormWarn('render:floor-marks-dispose', '[render] floor marks dispose failed', error);
+    }
+    owner._floorMarks = null;
+  }
   disposeShipAuxPool(owner._shipAuxPool, scene, disposeGpu);
   if (disposeGpu) {
     try { disposeAsteroidInstancePool(owner._asteroidInstancePool); } catch (error) {
@@ -9645,6 +9666,8 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   }
   owner._creditChipBatch = null;
   if (owner._creditChipSubmittable) owner._creditChipSubmittable.length = 0;
+  try { owner._scrapClearFlight?.clear?.(); } catch (_) { /* best effort */ }
+  owner._scrapClearFlight = null;
   if (owner._hazardVisuals && Array.isArray(owner._hazardVisuals)) {
     for (const root of owner._hazardVisuals) {
       removeRendererRoot(scene, root);
@@ -9797,6 +9820,8 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._sectorPrewarmGeneration = 0;
   owner._dynamicBuffers = null;
   owner._contactShadowPool = null;
+  owner._floorMarks = null;
+  owner._floorMarksCtx = null;
   owner._shipAuxPool = null;
   owner._asteroidInstancePool = null;
   owner._creditChipBatch = null;
@@ -9851,9 +9876,8 @@ function normalizeWarmHullFile(file) {
 /**
  * The whole-ship files a scoped ship-exemplar cohort can actually resolve — each spec's live
  * selection (hostile id -> silhouette -> assetRef -> trafficRole -> defId, faction kits included)
- * plus the policy-allowed LOD fallback. With runtime demotion on, the controller may request
- * either sibling, so the launch warm retains both; while disabled only the LOD2 stand-in is
- * reachable. Keys are normalized 'wholeships/x.glb' paths matching the explicit decode list's
+ * plus the LOD2 stand-in and any LOD1 an ordinary hostile can select. Keys are normalized
+ * 'wholeships/x.glb' paths matching the explicit decode list's
  * file strings and finish()'s normalizeFile(url) output.
  */
 export function warmHullFilesForSpecs(specs) {
@@ -9865,11 +9889,9 @@ export function warmHullFilesForSpecs(specs) {
     if (!visual || !visual.file) continue;
     files.add(normalizeWarmHullFile(visual.file));
     const family = visual.lodFamily;
-    // Admission builds the selected primary. LOD2 is still a required fallback for a cold
-    // boundary/stand-in even while runtime whole-ship demotion is disabled; decoding LOD1 here
-    // would pay a file nobody can select on the live top-down route. If the policy is enabled,
-    // retain both siblings because the runtime controller may request either one.
+    // The cold stand-in can use LOD2. LOD1 is only selected by the ordinary hostile controller.
     const siblings = WHOLE_SHIP_LOD_RUNTIME_DEMOTION === true
+      && isOrdinaryLodShip(spec)
       ? [family && family.lod1, family && family.lod2]
       : [family && family.lod2];
     for (const sibling of siblings) {
@@ -11852,6 +11874,28 @@ export const render = {
         && Number.isFinite(state.render && state.render.firstPlayableFrameAt)
       ),
     });
+    this._floorMarks = createFloorMarksSystem(scene, {
+      // Draws each body kind's own geometry, once and off the presented frame, into its footprint.
+      renderer,
+      onMeshCreated: (mesh) => {
+        const flightAdmission = state.mode === 'flight'
+          && Number.isFinite(state.render && state.render.firstPlayableFrameAt);
+        void admitSubjectPipelines(mesh, { debugBy: 'floor-marks-mesh', urgent: flightAdmission });
+      },
+    });
+    this._floorMarks.bindBus(this.bus, state);
+    this._floorMarksCtx = {
+      active: false,
+      floorY: 0,
+      hallCenter: null,
+      frameOrigin: null,
+      keyLightOffset: null,
+      keyLight: null,
+      state,
+      entityFrame: null,
+      asteroidPool: null,
+    };
+    state.render.floorMarks = this._floorMarks;
     this._shipAuxPool = createShipAuxPool(scene, {
       deferGrowth: true,
       yieldToPostPaint: yieldToNextPresent,
@@ -11918,6 +11962,8 @@ export const render = {
         void admitSubjectPipelines(mesh, { debugBy: 'credit-chip-instances', urgent: flightAdmission });
       },
     });
+    this._scrapClearFlight = createScrapClearFlight();
+    if (state.render) state.render.scrapClearFlight = this._scrapClearFlight;
     this._entityFrame = createRenderEntityFrame();
     this._cameraOccluderState = createCameraOccluderState();
     this._presentationWorld = createPresentationWorld();
@@ -19189,6 +19235,7 @@ export const render = {
         const neverDrawnPools = options.skipCompile !== true
           ? [
             this._contactShadowPool && this._contactShadowPool.mesh,
+            ...(this._floorMarks ? this._floorMarks.getCompileSubjects() : []),
             this._shipAuxPool && this._shipAuxPool.shield && this._shipAuxPool.shield.mesh,
             this._shipAuxPool && this._shipAuxPool.nav && this._shipAuxPool.nav.mesh,
           ].filter(Boolean)
@@ -20930,6 +20977,13 @@ export const render = {
           let unresidentPools;
           if (typeof collectUnresidentInstancedDrawablesSteps === 'function') {
             const poolIt = collectUnresidentInstancedDrawablesSteps(scene);
+            // Census checkpoints share a frame while there is CPU budget left.
+            // The upload below still yields on the actual GPU admission clock.
+            const pacePoolCensus = createSlicedYield(yieldLiveSectorGpu, {
+              shouldYield: () => pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
+              debit: notePacedFrameSpend,
+              debitGate: () => state.mode === 'flight',
+            });
             for (;;) {
               const poolStep = poolIt.next();
               if (poolStep.done) { unresidentPools = poolStep.value; break; }
@@ -20977,13 +21031,6 @@ export const render = {
         // re-arm the guards are permanent: every authored body materialized in the arriving sector
         // prepares and then parks, and the destination station stays `pending` for the session.
         armSectorArrivalPublishRelease(this);
-            // Census checkpoints share a frame while there is CPU budget left.
-            // The upload below still yields on the actual GPU admission clock.
-            const pacePoolCensus = createSlicedYield(yieldLiveSectorGpu, {
-              shouldYield: () => pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
-              debit: notePacedFrameSpend,
-              debitGate: () => state.mode === 'flight',
-            });
         }
       }
     };
@@ -22074,32 +22121,12 @@ export const render = {
         entity,
       );
     });
-    // World effects keep their local feedback. Only player cues and positioned hero beats can
-    // spend the decaying camera-shake budget.
-    const shakeAdmission = createShakeAdmission();
+    // CX-019 hard laws: zero camera shake, zero impact offsets. Keep the bus subscription so
+    // the OVH-06a camera gate ledger still records refused causes without moving the camera.
     onBus('camera:shake', (payload) => {
-      const playerPos = payload?.position ? state.entities.get(state.playerId)?.pos : null;
-      let scaled = cameraShakeAmountForPlayer(payload, playerPos);
-      // OVH-06a / R10: with the gate attached it owns admission (class, taper, per-cause
-      // counters) inside the camera controller; this handler only routes the cause.
       const gate = state.render && state.render.cameraGate;
-      const cause = payload && typeof payload.cause === 'string' ? payload.cause : undefined;
-      if (scaled <= 0.001) { if (gate) gate.refuse(cause, state.simTime, 'trauma'); return; }
-      if (!gate) {
-        scaled = shakeAdmission.admit(scaled, state.simTime);
-        if (scaled <= 0.001) return;
-      }
-      // FB-072 — a shake that carries a direction is a knock, not noise: the view is pushed
-      // along the real hit axis via the kick envelope instead of undirected trauma. The kick
-      // controller itself drops the motion under motion-reduce, so this stays vestibular-safe.
-      const dir = payload && payload.direction;
-      if (dir && Number.isFinite(dir.x) && Number.isFinite(dir.z)
-        && (dir.x * dir.x + dir.z * dir.z) > 1e-12
-        && typeof cam.impactKick === 'function') {
-        cam.impactKick(dir.x, dir.z, Math.min(IMPACT_KICK_WU_MAX, scaled * 12), cause);
-        return;
-      }
-      cam.addTrauma(scaled, cause);
+      const cause = payload && typeof payload.cause === 'string' ? payload.cause : 'untagged';
+      if (gate) gate.refuse(cause, state.simTime, 'trauma');
     });
     onBus('camera:kill', () => cam.killCam && cam.killCam());
     // Boost release leaves velocity lookahead in place. The chase camera already eases its small
@@ -22151,7 +22178,7 @@ export const render = {
           : (worldTime() + (Number(payload.duration) || 0.45)),
       });
     });
-    onBus('camera:zoom', ({ delta, level }) => { if (level != null) cam.setZoom(level); else cam.setZoom(state.camera.zoom + (delta || 0)); });
+    onBus('camera:zoom', payload => cam.applyZoomCommand(payload));
     onBus('game:started', () => { if (cam.endDeathCam) cam.endDeathCam(); if (cam.snapToPlayer) cam.snapToPlayer(); });
     onBus('save:loaded', () => { if (cam.endDeathCam) cam.endDeathCam(); if (cam.snapToPlayer) cam.snapToPlayer(); });
     onBus('player:respawn', () => {
@@ -23089,11 +23116,116 @@ export const render = {
     // prepareStartingScene publishes its specs during 'loading' so the same exemplar
     // machinery warms the hulls before first presentation.
     onBus('onboarding:rosterPrewarm', (p) => this._admitSurvivalRosterPrewarm(p, { scope: 'onboarding' }));
+    const updateFoundryTally = (wave, remaining) => {
+      if (!Number.isInteger(wave) || !Number.isFinite(remaining)) return;
+      this._foundryTally = { wave, remaining };
+      this._foundrySet?.updateTally(wave, remaining);
+    };
+    onBus('run:wavePlanned', p => updateFoundryTally(p?.wave, p?.plan?.swarm?.killTarget));
+    onBus('swarm:roundSlam', p => {
+      if (p?.wave !== this._foundryTally?.wave) updateFoundryTally(p?.wave, 0);
+    });
+    onBus('run:waveProgress', p => updateFoundryTally(p?.wave, p?.remaining));
+    const snapshotCreditChip = (entityId, mesh) => {
+      if (!mesh || !mesh.position) return null;
+      const origin = this._frameMembrane && this._frameMembrane.origin;
+      const ox = origin && Number.isFinite(origin.x) ? origin.x : 0;
+      const oz = origin && Number.isFinite(origin.z) ? origin.z : 0;
+      const stack = mesh.children && mesh.children[0];
+      const baseScale = stack && stack.scale && Number.isFinite(stack.scale.x)
+        ? stack.scale.x * (Number.isFinite(mesh.scale?.x) ? mesh.scale.x : 1)
+        : 2.2;
+      return {
+        entityId,
+        x: mesh.position.x + ox,
+        y: mesh.position.y || 0,
+        z: mesh.position.z + oz,
+        rx: (mesh.rotation?.x || 0) + (stack?.rotation?.x || 0),
+        ry: (mesh.rotation?.y || 0) + (stack?.rotation?.y || 0),
+        rz: (mesh.rotation?.z || 0) + (stack?.rotation?.z || 0),
+        scale: baseScale,
+      };
+    };
+    this._snapshotCreditChipForFlight = snapshotCreditChip;
+    const playerWorldPosForFlight = () => {
+      const player = state.playerId != null && state.entities?.get ? state.entities.get(state.playerId) : null;
+      if (player && player.pos && Number.isFinite(player.pos.x) && Number.isFinite(player.pos.z)) {
+        return { x: player.pos.x, y: 0, z: player.pos.z };
+      }
+      const pMesh = state.playerId != null && this._meshes?.get ? this._meshes.get(state.playerId) : null;
+      if (pMesh && pMesh.position) {
+        const origin = this._frameMembrane && this._frameMembrane.origin;
+        const ox = origin && Number.isFinite(origin.x) ? origin.x : 0;
+        const oz = origin && Number.isFinite(origin.z) ? origin.z : 0;
+        return { x: pMesh.position.x + ox, y: pMesh.position.y || 0, z: pMesh.position.z + oz };
+      }
+      return { x: 0, y: 0, z: 0 };
+    };
+    this._playerWorldPosForFlight = playerWorldPosForFlight;
+    const triggerScrapClearFlight = (p) => {
+      if (!this._scrapClearFlight || state.mode !== 'flight') return;
+      const chips = [];
+      if (this._meshes && typeof this._meshes.entries === 'function') {
+        for (const [id, mesh] of this._meshes.entries()) {
+          if (!mesh || mesh.userData?.pickupVisual !== 'credit_chip') continue;
+          const snap = snapshotCreditChip(id, mesh);
+          if (snap) chips.push(snap);
+        }
+      }
+      this._scrapClearFlight.beginWaveClearSweep(p?.wave ?? state.run?.wave ?? null, chips, playerWorldPosForFlight());
+    };
+    onBus('pickup:collected', (p) => this._scrapClearFlight?.noteCollected(p?.pickupId ?? p?.id));
+    onBus('run:waveCleared', (p) => triggerScrapClearFlight(p));
+    onBus('swarm:roundClear', (p) => {
+      updateFoundryTally(p?.wave, 0);
+      triggerScrapClearFlight(p);
+    });
+    for (const clearEv of ['run:started', 'run:ended', 'game:new', 'save:restoring', 'save:loaded', 'sector:exit']) {
+      onBus(clearEv, () => this._scrapClearFlight?.clear());
+    }
+    onBus('run:ended', () => { this._foundryTally = null; });
+    onBus('survivalArena:hallBuilt', p => {
+      if (!Number.isFinite(p?.at?.x) || !Number.isFinite(p.at.z)) return;
+      this._foundryHallAnchor = p.at;
+      this._foundrySet?.anchorHall(p.at);
+    });
+    onBus('survivalArena:hallReleased', () => { this._foundryHallAnchor = null; });
+    onBus('swarm:chain', p => { if (p?.step > 0) this._foundrySet?.pulseHouse(); });
+    // CX-113 — the Iron Maw's death takes the house lights to full for two seconds.
+    onBus('capitalBoss:mawDeath', p => {
+      this._foundrySet?.pulseHouse(Number.isFinite(p?.houseLightSeconds) ? p.houseLightSeconds : 2);
+    });
+    onBus('swarm:event', p => {
+      if (p?.eventId === 'furnace_flare' && (p.verb === 'spend' || p.verb === 'calm')) {
+        this._foundrySet?.setFurnaceFlare(p.verb === 'spend');
+      }
+    });
+    onBus('foundry:machineClock', p => {
+      if (!Number.isFinite(p?.startedAt)) return;
+      if (this._foundryArenaToyInstall) this._foundryArenaToyInstall.foundryMachineStartedAt = p.startedAt;
+      this._foundrySet?.startMachines(p.startedAt);
+    });
+    onBus('entity:killed', p => {
+      if (p?.presentation?.playerCaused && p.presentation.cause === 'terrain_collision') {
+        this._foundrySet?.pulseHouse();
+      }
+    });
     // PQ-133.08: law-arena machinery is render-owned dressing installed/released on the arena's
     // own events (field anchors, shutter bars, crusher presses, current mouths). The tracker
     // self-gates on arenaId, so non-law rooms pass through untouched.
+    const clearFoundryArenaToys = () => {
+      this._foundryArenaToyInstall = null;
+      this._foundrySet?.installArenaToys?.([], null);
+    };
     onBus('survivalArena:installed', (p) => {
       globalLawArenaDressing.handleInstall(p, this.scene, this._frameMembrane?.origin);
+      if (p?.arenaId === FOUNDRY_ARENA_ID) {
+        const { toySpecs, installedAtSim, foundryMachineStartedAt, fieldSpecs } = p;
+        this._foundryArenaToyInstall = { toySpecs, installedAtSim, foundryMachineStartedAt, fieldSpecs };
+        this._foundrySet?.installArenaToys?.(toySpecs, installedAtSim, foundryMachineStartedAt, fieldSpecs);
+      } else {
+        clearFoundryArenaToys();
+      }
       // The zero-g level fixes its world anchor on the first planned round. Move the stage onto
       // the same anchor; the renderer never re-derives it from a moving pilot.
       const space = p && p.spaceLevel;
@@ -23104,7 +23236,11 @@ export const render = {
         });
       }
     });
-    onBus('survivalArena:released', () => globalLawArenaDressing.handleReleased());
+    onBus('survivalArena:released', (p) => {
+      globalLawArenaDressing.handleReleased();
+      if (p?.arenaId === FOUNDRY_ARENA_ID) clearFoundryArenaToys();
+    });
+    onBus('save:restoring', clearFoundryArenaToys);
     onBus('survivalArena:stormWarning', (p) => globalLawArenaDressing.handleStormWarning(p, this.scene,
       receipt => this.bus.emit('survivalArena:stormPresented', receipt), this._frameMembrane?.origin));
     onBus('survivalArena:stormResolve', (p) => globalLawArenaDressing.handleStormResolve(p));
@@ -23173,6 +23309,7 @@ export const render = {
     });
     onBus('run:ended', () => {
       globalLawArenaDressing.handleReleased();
+      clearFoundryArenaToys();
       this._releaseSurvivalRosterPrewarm('run_ended');
       // The early warm's root was pushed into _rosterPrewarmRoots at begin, so the release
       // above already disposed it — drop the handle so the cook never adopts a dead root.
@@ -29363,6 +29500,15 @@ export const render = {
   },
 
   _detachDestroyedEntityMesh(id, mesh, receipt) {
+    if (this._scrapClearFlight && mesh && mesh.userData?.pickupVisual === 'credit_chip'
+        && this.state.mode === 'flight'
+        && receipt?.reason !== 'save_restore' && receipt?.reason !== 'run_reset') {
+      const snap = this._snapshotCreditChipForFlight ? this._snapshotCreditChipForFlight(id, mesh) : null;
+      if (snap) {
+        const pPos = this._playerWorldPosForFlight ? this._playerWorldPosForFlight() : null;
+        this._scrapClearFlight.noteChipDetached(snap, pPos);
+      }
+    }
     const clearOwnerMeshReferences = () => {
       const world = this._presentationWorld;
       const slot = world?.handleForEntityId?.(id, this._presentationHandleScratch)?.slot;
@@ -29685,6 +29831,19 @@ export const render = {
     lanes.reserve(entity.id, lane);
     const bound = world.bindMesh(handle, mesh, entity, entityVisualCullRadius(entity, mesh));
     if (!bound) return false;
+    // A restored station can inherit a resident boundary while its new entity starts pending.
+    // Carry the ready verdict with the confirmed bind of the exact admitted station.
+    const authored = mesh.userData;
+    if (entity.type === 'station' && entity.presentationAdmission === PRESENTATION_ADMISSION.pending
+        && mesh.parent === this.scene && this._contextLost !== true
+        && authored.authoredAssetState === 'authored' && authored.authoredVisualRoot === 'authored-root'
+        && authored.hull?.parent === mesh && authored.sfAdmittedOnce === true
+        && authored[RESIDENCY_HELD] !== true && rebuildBridgeDrawable(mesh)) {
+      const file = resolvePlaceFileForEntity(entity);
+      if (file && authored.authoredSlots?.place?.some(url => url === file || url.endsWith(`/${file}`))) {
+        setPresentationAdmission(entity, PRESENTATION_ADMISSION.ready);
+      }
+    }
     const fieldLife = entity.fieldResident === true ? fieldRockPresentationLife(entity) : 0;
     if (fieldLife > 0 && (!entity.homeSectorId || entity.homeSectorId === this.state.world?.currentSectorId)) {
       mesh.userData.fieldRockOrigin = {
@@ -33414,7 +33573,11 @@ export const render = {
         // their matrices, so nothing it draws is also drawn directly.
         if (wantsVisible === true && typeName === 'pickup' && userData.pickupVisual === 'credit_chip'
             && this._creditChipSubmittable) {
-          this._creditChipSubmittable.push(mesh);
+          if (this._scrapClearFlight && this._scrapClearFlight.isClaimed(entityId)) {
+            applyEntityMeshVisibility(mesh, false);
+          } else {
+            this._creditChipSubmittable.push(mesh);
+          }
         }
         // D38 — a latched root on the live glass is a hole in the picture: whatever lane queued
         // its compile/residency while it was still off-glass must not finish under ambient FIFO
@@ -33599,6 +33762,11 @@ export const render = {
             globalInfrastructureMotion.updateWreckMotion(entity, mesh, simTime, frameDt, _worldSiteA11y);
           }
         }
+        // CX-018 Gap 1: restrained metallic impact compression on struck bodies (owned by feel.js,
+        // drawn only; idle bodies take a single Map.get + WeakMap.get).
+        if (entity && !farSpeck) {
+          applyBodyImpactCompression(entity.id, mesh, this.state.render && this.state.render.bodyImpactCompression);
+        }
 
         // Shield geometry is an impact response, not a permanent bubble. The flash decays each visible
         // frame and is punched up whenever the entity's shield value drops.
@@ -33644,16 +33812,37 @@ export const render = {
     // per root inside this pass.
     this._drainHiddenUnfreezeQueue();
 
+    // CX-018 Gap 4: step any end-of-round scrap vacuum ghosts on the WorldFrame delta and
+    // draw them inside the same four-call credit-chip instanced batch.
+    let scrapFlightGhosts = null;
+    if (this._scrapClearFlight && this.state && this.state.mode === 'flight') {
+      const playerPos = framePlayer && framePlayer.pos
+        ? { x: framePlayer.pos.x, y: 0, z: framePlayer.pos.z }
+        : (this._playerWorldPosForFlight ? this._playerWorldPosForFlight() : null);
+      const activeGhosts = this._scrapClearFlight.step(
+        presFrameDt,
+        playerPos,
+        this.bus,
+        !!(_worldSiteA11y && _worldSiteA11y.reducedMotion),
+      );
+      if (activeGhosts > 0) scrapFlightGhosts = this._scrapClearFlight.ghosts();
+    }
+
     // PERF-HOT-03: credit chips are four draw submissions each and a Swarm round drops one per
     // kill with no mid-round cap. The sweep above just wrote every chip's pose, so hand this
     // pass's submitting chips to the instanced batch (four calls for any number of them). The
     // chip leaves keep their own groups; only the copy into the instance buffers happens here.
     if (this._creditChipBatch && this._creditChipSubmittable) {
       tryPresentedCall(this, 'credit-chip-instances', () => {
+        const frameOrigin = this._frameMembrane && this._frameMembrane.origin;
         if (this.state && this.state.render) {
-          this.state.render.creditChipInstances = this._creditChipBatch.sync(this._creditChipSubmittable);
+          this.state.render.creditChipInstances = this._creditChipBatch.sync(
+            this._creditChipSubmittable,
+            scrapFlightGhosts,
+            frameOrigin,
+          );
         } else {
-          this._creditChipBatch.sync(this._creditChipSubmittable);
+          this._creditChipBatch.sync(this._creditChipSubmittable, scrapFlightGhosts, frameOrigin);
         }
       });
     }
@@ -33775,6 +33964,7 @@ export const render = {
     // call: foundry-render-set tests drive this method on a partial receiver.
     const arenaStageChanged = this._syncArenaStageSet?.(event, run) === true;
     const active = isFoundrySetEntry(event, run?.arenaId, run?.kind);
+    if (!active) this._foundryArenaToyInstall = null;
     if (!active && run?.kind === 'survival') discardTitleAttractFoundrySet();
     const previous = this._foundrySet;
     if (active ? previous?.root?.parent === this.scene : !previous) return arenaStageChanged;
@@ -33796,8 +33986,13 @@ export const render = {
       }
       this._foundrySet = set;
       const pos = this.state.entities.get(this.state.playerId)?.pos;
-      if (pos) Object.assign(set.center, foundryHallAnchorForStart(pos));
-      set.frame(0, this._frameMembrane);
+      const anchor = this._foundryHallAnchor;
+      if (anchor) set.anchorHall(anchor);
+      else if (pos) Object.assign(set.center, foundryHallAnchorForStart(pos));
+      const install = this._foundryArenaToyInstall;
+      if (install) set.installArenaToys?.(install.toySpecs, install.installedAtSim, install.foundryMachineStartedAt, install.fieldSpecs);
+      if (this._foundryTally) set.updateTally(this._foundryTally.wave, this._foundryTally.remaining);
+      set.frame(0, this._frameMembrane, arenaStageFrameOptions(this));
       set.ready.then(() => {
         if (this._foundrySet === set) {
           this._markShadowReceiversDirty();
@@ -33888,17 +34083,44 @@ export const render = {
   _advanceFoundrySet(dt) {
     // The arena stage advance must not hide behind the Foundry early-out: the eight stage
     // arenas exist exactly where there IS no Foundry set.
-    this._arenaStageSet?.frame(dt, {
-      motionReduce: !!this.state?.settings?.video?.motionReduce || !!this.state?.settings?.accessibility?.motionReduce,
-      flashReduce: !!this.state?.settings?.accessibility?.flashReduce,
-      membrane: this._frameMembrane,
-    });
     const set = this._foundrySet;
+    if (!set && !this._arenaStageSet) return;
+    const options = arenaStageFrameOptions(this);
+    this._arenaStageSet?.frame(dt, options);
     if (!set) return;
     // An install event can precede publication of the worker's entity rows. Use
     // the current room's actual collision poses, including any spawn relocation.
     if (set.installBanks(this.state.entityList, this.state.run?.wave)) this._shadowMapDirty = true;
-    set.frame(dt, this._frameMembrane);
+    set.tintBodies(this._entityFrame?.shipAux, this._asteroidInstancePool);
+    set.frame(dt, this._frameMembrane, options);
+  },
+
+  _syncFloorMarks(dt) {
+    const fm = this._floorMarks;
+    if (!fm) return;
+    const foundry = this._foundrySet;
+    const stageDeck = !foundry && this._arenaStageSet && this._arenaStageSet.spaceLevel !== true
+      ? this._arenaStageSet : null;
+    const lawFloorY = arenaFloorShadowY(this.state);
+    const hasDeck = !!foundry || (!!stageDeck && Number.isFinite(lawFloorY));
+    const ctx = this._floorMarksCtx || (this._floorMarksCtx = {});
+    const lightDirectionField = foundry?.lightDirectionField ?? null;
+    if (lightDirectionField !== ctx.lightDirectionField) {
+      fm.setLightDirectionField(lightDirectionField);
+      ctx.lightDirectionField = lightDirectionField;
+    }
+    ctx.active = hasDeck;
+    if (hasDeck) {
+      ctx.floorY = Number.isFinite(lawFloorY) ? lawFloorY : -24;
+      ctx.hallCenter = (foundry && foundry.center) || (stageDeck && stageDeck.center) || null;
+      ctx.frameOrigin = this._frameMembrane ? this._frameMembrane.origin : null;
+      ctx.keyLightOffset = this._keyLightOffset || null;
+      ctx.keyLight = this._keyLight || null;
+      ctx.state = this.state;
+      ctx.entityFrame = this._entityFrame;
+      ctx.asteroidPool = this._asteroidInstancePool;
+    }
+    fm.update(dt, ctx);
   },
 
   _beginSectorPaletteTransition(sector, profile = null) {
@@ -34562,6 +34784,7 @@ export const render = {
   _collectOpeningDerivedPoolRoots() {
     return [
       this._contactShadowPool && this._contactShadowPool.mesh,
+      ...(this._floorMarks ? this._floorMarks.getCompileSubjects() : []),
       this._shipAuxPool && this._shipAuxPool.shield && this._shipAuxPool.shield.mesh,
       this._shipAuxPool && this._shipAuxPool.nav && this._shipAuxPool.nav.mesh,
       ...collectAuthoredInstancePoolRoots(this.scene),
@@ -34820,7 +35043,7 @@ export const render = {
     // different final camera picture.
     tryPresentedCall(this, 'camera-follow', () => {
       if (this.cam && typeof this.cam.follow === 'function') {
-        this.cam.follow(0, undefined, undefined, this._cameraClearanceAt);
+        this.cam.follow(0, undefined, undefined, this._cameraClearanceAt, undefined, this._foundrySet?.center);
       }
     });
     // This is the same pose/visibility seam as prepareFrame(), intentionally without residency
@@ -34843,7 +35066,8 @@ export const render = {
       !(this._marrowSpot && this._marrowSpot.intensity > 0), !!this._foundrySet));
     yield;
     tryPresentedCall(this, 'contact-shadow-pool', () => {
-      if (this._contactShadowPool) this._contactShadowPool.floorY = this._foundrySet ? arenaFloorShadowY(this.state) : null;
+      // CX-182: arena floors use laid outline shadows owned by floorMarks, never round blob discs.
+      if (this._contactShadowPool) this._contactShadowPool.floorY = this._floorMarks ? null : (this._foundrySet ? arenaFloorShadowY(this.state) : null);
       syncContactShadowPool(this._contactShadowPool, this._entityFrame);
     });
     yield;
@@ -34867,6 +35091,7 @@ export const render = {
     this._frameShadowCastRadius = openingShadowRadius;
     tryPresentedCall(this, 'foundry-run-reconcile', () => this._reconcileFoundrySetWithRun());
     this._advanceFoundrySet(0);
+    tryPresentedCall(this, 'floor-marks', () => this._syncFloorMarks(0));
     tryPresentedCall(this, 'authored-instances', () => {
       this._syncAuthoredInstanceSubmission(openingShadowRadius);
     });
@@ -35095,6 +35320,15 @@ export const render = {
       if (this.rockSurfaceLibraryReady) await this.rockSurfaceLibraryReady;
       assertOwnerCurrent();
       parallaxLayers.seatReadyRockSurfaceTextures();
+      const foundrySurfaces = this._foundrySet?.ready;
+      if (foundrySurfaces) {
+        preparationStage = 'foundry-surfaces';
+        // The stored-light materials and their texture become part of the opening identity set.
+        // Wait for the set to keep its fallback or install the final bindings before sealing it.
+        await foundrySurfaces.catch(() => null);
+        assertOwnerCurrent();
+        this._foundrySet?.applyStaticSectorVisibility?.(null);
+      }
       // A replacement requested by the prior flight may already be between its post-paint yield and
       // activation when Continue enters loading. Let that finite job settle (it aborts when loading
       // owns the picture) before the exact opening census can capture a pool root. Bound the first
@@ -36003,7 +36237,7 @@ export const render = {
         tryPresentedCall(this, 'camera-follow', () => {
           // World-attached camera motion takes the world frame; the steered framing (and Photo's
           // free camera, while the world is paused) takes the wall present step (camera.js).
-          this.cam.follow(worldFrame.dt, alpha, presented, this._cameraClearanceAt, cameraFrameDt);
+          this.cam.follow(worldFrame.dt, alpha, presented, this._cameraClearanceAt, cameraFrameDt, this._foundrySet?.center);
           this._updateCameraOccluders(worldFrame.dt);
         });
       }
@@ -36017,7 +36251,8 @@ export const render = {
     }
     if (!holdOpeningPicture && !holdLoadingGpu) {
       tryPresentedCall(this, 'contact-shadow-pool', () => {
-        if (this._contactShadowPool) this._contactShadowPool.floorY = this._foundrySet ? arenaFloorShadowY(this.state) : null;
+        // CX-182: arena floors use laid outline shadows owned by floorMarks, never round blob discs.
+        if (this._contactShadowPool) this._contactShadowPool.floorY = this._floorMarks ? null : (this._foundrySet ? arenaFloorShadowY(this.state) : null);
         syncContactShadowPool(this._contactShadowPool, this._entityFrame);
       });
       tryPresentedCall(this, 'shield-shell-clock', () => {
@@ -36032,6 +36267,10 @@ export const render = {
       : tryPresentedCall(this, 'shadow-cast-radius',
         () => liveShadowCastRadius(this.state), SHADOW_ORTHO_EXTENT);
     this._frameShadowCastRadius = shadowRadius;
+    const worldDt = getWorldFrame().dt;
+    tryPresentedCall(this, 'foundry-run-reconcile', () => this._reconcileFoundrySetWithRun());
+    // Apply room material changes before either draw path sees this frame's source leaves.
+    this._advanceFoundrySet(worldDt);
     if (!holdOpeningPicture && !holdLoadingGpu) {
       tryPresentedCall(this, 'authored-instances', () => {
         this._syncAuthoredInstanceSubmission(shadowRadius);
@@ -36058,11 +36297,11 @@ export const render = {
     tryPresentedCall(this, 'bolus-view', () => syncBolusView(this));
     // ONE WORLD CLOCK: the backdrop, parallax, far-plane life and post shader time advance by the
     // frame's world delta (worldFrame.js), so they hold and move with the ships.
-    const worldDt = getWorldFrame().dt;
     this._bgTime = (this._bgTime || 0) + worldDt;
     noteWorldLayer('backdrop', worldDt);
-    tryPresentedCall(this, 'foundry-run-reconcile', () => this._reconcileFoundrySetWithRun());
-    this._advanceFoundrySet(worldDt);
+    if (!holdOpeningPicture && !holdLoadingGpu) {
+      tryPresentedCall(this, 'floor-marks', () => this._syncFloorMarks(worldDt));
+    }
     if (!holdOpeningPicture && !holdLoadingGpu) {
       tryPresentedCall(this, 'backdrop', () => {
         if (this.spaceBg && this.spaceBg.update) this.spaceBg.update(frameDt, this._bgTime, this.cam.obj.position); // wall dt paces plate uploads; _bgTime is the drawn-world clock
@@ -38567,6 +38806,12 @@ export const render = {
     // shadow-map pass all reuse this result). No force flag: clean subtrees keep their
     // matrixWorldNeedsUpdate skip, matching the old per-pass call's multiply work.
     updatePresentedSceneMatrices(scene);
+    if (scene === this.scene && this._foundrySet) {
+      const pickingLiveSectors = camera === this.cam?.obj && this.state?.mode === 'flight'
+        && Number.isFinite(this.state.render?.firstPlayableFrameAt)
+        && this.state.render?.openingGraphPublicationFrozen !== true;
+      this._foundrySet.applyStaticSectorVisibility?.(pickingLiveSectors ? camera : null);
+    }
     // Still-linking drawables wait out the driver inside whichever scene pass draws them first.
     // The bloom route brackets its own passes; the graph and native routes get the same
     // hide→render→restore guard here so a mid-link program cannot stall either presented path.
@@ -39793,6 +40038,10 @@ export function disposeObjectNode(c, state = null) {
   catch (error) {
     noteLaneFault(state, 'teardown.ownerInstances', true);
     stormWarn('teardown:ownerInstances', '[render] owner-instances release failed', error);
+  }
+  if (c.isMesh === true) {
+    try { releaseFoundryBodyTint(c); }
+    catch { /* per-node dispose — teardown continues */ }
   }
   try {
     if ((c.isBatchedMesh || c.isInstancedMesh) && typeof c.dispose === 'function'
