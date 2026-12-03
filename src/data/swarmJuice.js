@@ -324,6 +324,16 @@ export const KILN_BOSS_LINES = Object.freeze([
   'Nobody\u2019s done that. Do it again.',
 ]);
 
+/**
+ * CX-113 — Kiln's three fight lines for the Iron Maw, one per moment, never repeated. The round
+ * start and the boss intro beat are the shipped two and do not count against these three.
+ */
+export const KILN_FIGHT_LINES = Object.freeze({
+  firstSwallow: 'Seconds?',
+  liveDartSwallow: 'Spicy.',
+  death: 'Indigestion.',
+});
+
 /** What she says when the round clears, rotating by round. */
 export const KILN_CLEAR_LINES = Object.freeze([
   'Clean. Almost boring.',

@@ -119,7 +119,7 @@ export function lawArenaBossDressing(arenaId, enemyId, role) {
  * Materialize ONE scheduled batch.
  *
  * request: { ownerId, enemyId, level, count, gateGroup, distance, seed, wave, packageIndex,
- *            batchIndex, role }
+ *            batchIndex, role, foundryDoorId }
  * receipt: { requested, granted, admitted, spawnedIds, rejected }
  *
  * `granted < requested` is the normal, expected outcome when ambient traffic already holds slots.
@@ -398,9 +398,11 @@ export function materializeWaveBatch(ctx, request) {
             if (open) pressApproach = approach;
           }
         }
-        if (req.dartLesson === true) {
-          const gateDoor = activeFoundryHall(ctx.state)?.gateDoor;
-          if (gateDoor) open = findSwarmArrival(ctx.state, pos, radius, { ...seatOptions, foundryDoorId: gateDoor.id });
+        if (req.dartLesson === true || typeof req.foundryDoorId === 'string') {
+          const doorId = typeof req.foundryDoorId === 'string'
+            ? req.foundryDoorId
+            : activeFoundryHall(ctx.state)?.gateDoor?.id;
+          if (doorId) open = findSwarmArrival(ctx.state, pos, radius, { ...seatOptions, foundryDoorId: doorId });
         }
         open ??= findSwarmArrival(ctx.state, pos, radius, seatOptions);
         // E4: the blocked-arrival search may legally settle closer than the materialisation
@@ -510,6 +512,10 @@ export function materializeWaveBatch(ctx, request) {
       if (req.champion === true) spec.data.swarmChampion = true;
       const bossDressing = lawArenaBossDressing(req.arenaId, req.enemyId, req.role);
       if (bossDressing) spec.data.bossDressing = bossDressing;
+      if (req.arenaBossName) {
+        spec.data.arenaBossName = req.arenaBossName;
+        spec.data.scanLabel = req.arenaBossName;
+      }
       const spawned = helpers.spawnEntity(spec);
       const id = spawnIdOf(spawned);
       if (id == null) continue;

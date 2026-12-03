@@ -305,7 +305,9 @@ test('the Iron Maw boss bar follows the full worker-projected jaw opening and li
     swarmJuiceHud.update(DT, state);
     assert.equal(instruction.textContent, hullInstruction, 'the removed payload leaves no live target');
 
-    fight.clock = fight.recovery.startedAt + beat.expose.durationTicks;
+    // The old generic 90-tick exposure is well inside the jaw-open clock; CX-113's wider verb
+    // window (450) may outlive the jaw, so the instruction follows the 300-tick jaw itself.
+    fight.clock = fight.recovery.startedAt + 90;
     assert.equal(barLine().textContent, hullInstruction, 'the generic exposure cannot close the Swarm instruction');
     assert.equal(capitalBossReadouts(state)[0].move.endAt, fight.recovery.startedAt + openingTicks);
     fight.clock = fight.recovery.startedAt + openingTicks - 1;

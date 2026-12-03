@@ -153,7 +153,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'detonator_dart', count: 1 }], entrance: { gate: 'free', atTick: 0, staged: true, distance: 335 }, formation: 'solo' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gateIndex: 3, atTick: 12 }, formation: 'river' },
     ],
-  }, 'Feed the Maw a Detonator'),
+  }, 'Throw anything in.'),
   recipeRound(6, [W('bruiser_brawler', 6), W('wasp_swarmer', 4)], {
     // Wall with chaff: the first Bruiser commits alone; then three Bruisers charge with their own
     // Wasps trailing on the same bearing — sidestep and the charge bowls its own pack.
@@ -398,14 +398,15 @@ const FOUNDRY_PRESS_CAST = Object.freeze({
   pressApproaches: Object.freeze({
     diagonal_a: Object.freeze({
       doorId: 'door_pw_s_main',
-      // Follow the open floor around the west machine bay and the gatehouse wall.
+      // Follow the open floor around the west machine bay and the gatehouse wall, then turn
+      // below the press's throat (hall-local 0, 430; the mouth is 46 WU south of the anvil).
       via: Object.freeze([Object.freeze({ x: -820, z: 500 }), Object.freeze({ x: -350, z: 425 })]),
-      offset: Object.freeze({ x: -80, z: 12 }),
+      offset: Object.freeze({ x: -90, z: -10 }),
     }),
     diagonal_b: Object.freeze({
       doorId: 'door_pe_s_wing', // Inward-facing side of the east partition.
       via: Object.freeze([]),
-      offset: Object.freeze({ x: 100, z: -17 }),
+      offset: Object.freeze({ x: 90, z: -10 }),
     }),
   }),
 });

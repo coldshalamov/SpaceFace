@@ -81,7 +81,8 @@ test('Iron Maw’s live opening clears incidental callouts and does not replay t
   h.tick();
   assert.equal(h.dom.calls.children.length, 0, 'new incidental callouts never queue during the opening');
 
-  fight.recovery.mawFed = true;
+  // CX-113: the opening ends on the jaw clock, not a presentation flag.
+  fight.clock = fight.recovery.startedAt + IRON_MAW.swarmMouth.openTicks;
   h.tick();
   assert.equal(h.dom.calls.hidden, true, 'stale callouts do not return after the opening');
   h.emit('swarm:announce', { kind: 'collateral', text: 'COLLATERAL ×3' });

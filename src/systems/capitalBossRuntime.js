@@ -34,6 +34,7 @@ import { GAUNTLET_REGENT_FIGHT_ID, SURVIVAL_WAVE_OWNER_PREFIX } from './survival
 import { swarmPilotHasActed, findSwarmLocalSeat } from './swarmSafety.js';
 import { SWARM_MAW_OFFCUT, SWARM_MAW_OFFCUT_TAG } from '../data/swarmMawOffcut.js';
 import { initBossArmorPlates, accumulateBossPlateTear } from '../combat/bossArmorPlates.js';
+import { KILN_FIGHT_LINES } from '../data/swarmJuice.js';
 
 const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));
 
@@ -160,6 +161,82 @@ function spawnSwarmBossChunks(context, record, boss) {
 }
 
 /**
+ * CX-113 — the Iron Maw's own death. The hull splits along the keel into two heavy halves that
+ * are real terrain through round six; sixty scrap pieces fountain from the firebox and are
+ * drawn in to the pilot. The aftermath owner (not a new system) places every body.
+ */
+function spawnMawDeath(context, record, boss) {
+  const spawn = context && context.helpers && context.helpers.spawnEntity;
+  const state = context && context.state;
+  if (typeof spawn !== 'function' || !state || !boss || !boss.pos) return null;
+  const death = requireCapitalBossEncounter(record.encounterId).swarmMouth?.death;
+  if (!death) return null;
+  const rot = Number(boss.rot) || 0;
+  const cos = Math.cos(rot);
+  const sin = Math.sin(rot);
+  const px = -sin;
+  const pz = cos;
+  const vel = boss.vel && Number.isFinite(boss.vel.x) ? boss.vel : { x: 0, z: 0 };
+  const halves = [];
+  for (const side of [-1, 1]) {
+    const entity = spawn({
+      type: 'wreck', team: 2,
+      pos: { x: boss.pos.x + px * death.halfSeparation * side,
+        z: boss.pos.z + pz * death.halfSeparation * side },
+      vel: { x: vel.x + px * 12 * side, z: vel.z + pz * 12 * side },
+      rot, angVel: 0.35 * side,
+      radius: death.halfRadius, mass: death.halfMass,
+      hull: death.halfHull, hullMax: death.halfHull, collides: true,
+      physicsBody: { radius: death.halfRadius, mass: death.halfMass, dynamic: true },
+      data: {
+        kind: 'wreck', label: 'Iron Maw half', scanLabel: 'Iron Maw half',
+        name: 'Iron Maw half', masslineTetherable: true, tetherable: true,
+        physicalRole: 'throw_mass', swarmBossChunk: false, mawHalf: true,
+        // The arena's keep-through-round-six tag is the one authored lifetime promise; a half
+        // is the same kind of kept wreck as the offcut, just much heavier.
+        [SWARM_MAW_OFFCUT_TAG]: true,
+        capitalBossEncounterId: record.encounterId,
+        identityKey: `maw_half:${record.fightId}/${side < 0 ? 'port' : 'starboard'}`,
+      },
+      flags: { persistent: true },
+    });
+    if (entity && entity.id != null) halves.push(entity.id);
+  }
+  // Fifty-nine along a golden-angle fan plus the first one dead ahead: a fountain, not a ring.
+  const scrap = [];
+  const mouthX = boss.pos.x + cos * 70;
+  const mouthZ = boss.pos.z + sin * 70;
+  const total = Math.max(0, death.scrapCount | 0);
+  const [slow, fast] = death.scrapSpeed;
+  for (let i = 0; i < total; i += 1) {
+    const angle = rot + i * 2.399963229728653;
+    const speed = slow + (i % 9) * ((fast - slow) / 8);
+    const entity = spawn({
+      type: 'pickup', team: 2,
+      pos: { x: mouthX + Math.cos(angle) * (8 + (i % 5) * 3),
+        z: mouthZ + Math.sin(angle) * (8 + (i % 5) * 3) },
+      vel: { x: Math.cos(angle) * speed + vel.x, z: Math.sin(angle) * speed + vel.z },
+      radius: 2, mass: 1, hull: 1, hullMax: 1,
+      collides: false, physicsBody: false,
+      ttl: death.scrapTtlSeconds,
+      data: {
+        kind: 'scrap', mawScrap: true, scrapFlight: true,
+        tetherable: false, masslineTetherable: false,
+        mawScrapPullAt: state.simTime + death.scrapPullDelaySeconds,
+        capitalBossEncounterId: record.encounterId,
+      },
+    });
+    if (entity && entity.id != null) scrap.push(entity.id);
+  }
+  return {
+    halves, scrap, at: state.simTime,
+    houseLightSeconds: death.houseLightSeconds,
+    seamFireSeconds: death.seamFireSeconds,
+    killFeedLine: death.killFeedLine,
+  };
+}
+
+/**
  * S14 rites — wrapped around the production encounters object the same way withLastArgument
  * is: the system mutates, never forks. Three swarm-only beats ride the existing seams:
  *   - `capitalBoss:actChanged` → the act's own three-word callout through `swarm:announce`.
@@ -204,6 +281,29 @@ function withSwarmBossRites(system) {
         if (!isSwarmFightId(fightId) || record.bossId !== p.id || record.swarmAmmoChunks) continue;
         const boss = state.entities && typeof state.entities.get === 'function'
           ? state.entities.get(record.bossId) : null;
+        // CX-113: the Iron Maw's own death — two halves that stay through round six, sixty scrap
+        // pieces, the two-second house-light change and the kill-feed line from COPY.md.
+        if (record.encounterId === 'capital_boss_hulk' && survivalWaveOfFightId(fightId) === 5
+            && !record.mawDeath) {
+          record.mawDeath = spawnMawDeath(context, record, boss);
+          if (record.mawDeath) {
+            const death = record.mawDeath;
+            context.bus.emit('capitalBoss:mawDeath', {
+              fightId, bossId: record.bossId,
+              halves: [...death.halves], scrap: [...death.scrap], scrapCount: death.scrap.length,
+              houseLightSeconds: death.houseLightSeconds, seamFireSeconds: death.seamFireSeconds,
+              killFeedLine: death.killFeedLine,
+              pos: boss && boss.pos ? { x: boss.pos.x, z: boss.pos.z } : null,
+              bossRot: Number(boss?.rot) || 0, bossRadius: Number(boss?.radius) || 0,
+            });
+            const line = KILN_FIGHT_LINES.death;
+            const say = context.helpers && context.helpers.voice && context.helpers.voice.say;
+            if (line) {
+              if (say) say.call(context.helpers.voice, { channel: 'chatter', text: line, kind: 'info', ttl: 4, id: `capital-kiln:${fightId}:death` });
+              else context.bus.emit('toast', { text: line, kind: 'info', ttl: 4, channel: 'capitalBoss' });
+            }
+          }
+        }
         record.swarmAmmoChunks = spawnSwarmBossChunks(context, record, boss);
         // The run's first fallen champion is stamped on the run's record — the name and the
         // round, nothing more. It no longer stops the run with a plate: a boss round flows

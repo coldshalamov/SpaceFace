@@ -3,7 +3,7 @@ import { weaponBurst } from '../data/swarmBossTricks.js';
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
 import { LAST_ARGUMENT } from '../data/lastArgument.js';
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
-import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse, shouldSyncPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { entityLocalPointToWorld } from '../combat/geometry.js';
 import { capitalPlatePull, capitalPlateUnderLine } from '../combat/capitalPlates.js';
 import { ironMawRecoveryInstruction, liveSwarmIronMaw, pointSegmentDistanceSquared, readIronMawMouth } from '../combat/capitalBossGeometry.js';
@@ -12,9 +12,15 @@ import { createCapitalBossFight,restoreCapitalBossFight,rebindCapitalBossFight,
   bindCapitalBossWing,stepCapitalBossFight,validFightId } from '../combat/capitalBossScore.js';
 import { capitalOrderKey } from '../ai/capitalBossOrders.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
+import { readPlayerAssistChain } from '../combat/impulseKernel.js';
 import { SUBSYSTEM_DEFS } from '../data/combatDefs.js';
-import { SWARM_BREATH_TICKS, SWARM_RULESET } from '../data/swarmMode.js';
+import { swarmGateFor, swarmLevel, SWARM_BREATH_TICKS, SWARM_RULESET } from '../data/swarmMode.js';
 import { SWARM_SPAWN_RETRY_TICKS } from './swarmSafety.js';
+import { materializeWaveBatch, SURVIVAL_SPAWN_DISTANCE } from './waveMaterialization.js';
+import { waveOwnerId } from './survivalWave.js';
+import { activeFoundryHall } from './foundryHallRuntime.js';
+import { foundryCapitalSolidContact } from './foundryGate.js';
+import { KILN_FIGHT_LINES } from '../data/swarmJuice.js';
 
 // Same thrown-mass part tear missions.js applies to a contract capital. The router there is not
 // exported and writes mission params, so a swarm champion — no mission row — emits the same
@@ -22,8 +28,9 @@ import { SWARM_SPAWN_RETRY_TICKS } from './swarmSafety.js';
 // missions owner's and is not hit twice.
 const THROWN_MASS_SUBSYSTEM_DAMAGE = 40;
 const MAW_SOLID_CONTACT_SPEED = 55;
-const MAW_RELEASE_WINDOW_S = 6;
+const MAW_SWEEP_ORIGIN = Object.freeze({ x: 0, z: 0 });
 const MAW_SUPPLY_WAIT_TICKS = SWARM_BREATH_TICKS + SWARM_SPAWN_RETRY_TICKS + 1;
+const MAW_FOOD_PACKAGE_INDEX = 65;
 const CAPITAL_SUBSYSTEM_BY_ID = new Map(SUBSYSTEM_DEFS.map((def) => [def.id, def]));
 const THROWN_MASS_ROLE_FALLBACK = Object.freeze([
   'subsystem_drive', 'subsystem_weapon', 'subsystem_tether_spool',
@@ -134,7 +141,10 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
   };
   const mawLineAttempts = new WeakMap();
   const mawMouth = {};
-  let fedDart = null;
+  const mawPreviousCrossing = {};
+  const mawCurrentCrossing = {};
+  const mawCandidates = [];
+  const mawSpec = IRON_MAW.swarmMouth;
   const mawLineAttempt = (body, record, attachmentId) => {
     let attempt = mawLineAttempts.get(body);
     if (!attempt || attempt.record !== record || attempt.attachmentId !== attachmentId) {
@@ -154,6 +164,52 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
         || attachment.ownerId !== state.playerId || attachment.targetId !== body.id
         || attachment.targetGeneration !== body.occupantGeneration) return;
     mawLineAttempt(body, record, attachment.id).releaseTime = state.simTime;
+  };
+  // Kiln speaks at most three lines across the fight; the ledger rides the fight record so a
+  // save/restore cannot repeat one.
+  const sayMawLine = (record, moment) => {
+    if (!record) return false;
+    const said = record.mawLines ??= {};
+    if (said[moment] === true) return false;
+    said[moment] = true;
+    const text = KILN_FIGHT_LINES[moment];
+    if (!text) return false;
+    const say = ctx.helpers.voice?.say;
+    if (say) say.call(ctx.helpers.voice, { channel: 'chatter', text, kind: 'info', ttl: 4, id: `capital-kiln:${record.fightId}:${moment}` });
+    else ctx.bus.emit('toast', { text, kind: 'info', ttl: 4, channel: 'capitalBoss' });
+    return true;
+  };
+  const isMawWreckage = (body, record) => {
+    const data = body?.data;
+    if (!data) return false;
+    if (data.mawHalf === true) return true;
+    if (data.capitalPlate?.fightId === record.fightId) return true;
+    return typeof data.capitalBossActorKey === 'string'
+      && data.capitalBossActorKey.startsWith(`${record.fightId}/`);
+  };
+  const triggerMawStun = (record, cause, point = null) => {
+    const until = record.clock + mawSpec.keelbreakerStunTicks;
+    if (Number.isFinite(record.mawStunUntil) && record.mawStunUntil >= until) return false;
+    record.mawStunUntil = until;
+    if (record.cast && record.cast.beatId === 'keelbreaker') {
+      ctx.bus.emit('capitalBoss:telegraphEnd', {
+        fightId: record.fightId, castId: record.cast.id, reason: 'stunned',
+      });
+      record.cast = null;
+    }
+    const boss = ctx.state.entities.get(record.bossId);
+    record.phase = 'recovery';
+    record.recovery = {
+      beatId: 'keelbreaker', startedAt: record.clock,
+      durationTicks: mawSpec.keelbreakerStunTicks,
+      heading: Number(boss?.rot) || 0, cancelled: true, stunned: true,
+    };
+    record.nextAt = Math.max(record.nextAt, until);
+    ctx.bus.emit('capitalBoss:keelbreakerStun', {
+      fightId: record.fightId, bossId: record.bossId, cause, until,
+      pos: point ? { x: point.x, z: point.z } : null,
+    });
+    return true;
   };
   const onSwarmMass=(kind,payload)=>{
     if(!ctx||!payload) return;
@@ -195,30 +251,75 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       ? state.combat?.attachments?.byId?.[tether.attachmentId] : null;
     const held = attachment?.state === 'active' && attachment.ownerId === state.playerId
       && attachment.targetId === bodyId && attachment.targetGeneration === body.occupantGeneration;
+    // A Keelbreaker that ends against the Maw's own earlier wreckage is the room's own answer.
+    if (record.cast?.beatId === 'keelbreaker' && isMawWreckage(body, record)) {
+      triggerMawStun(record, 'wreckage', impact.pos);
+      return;
+    }
     const attempt = held ? mawLineAttempt(body, record, attachment.id) : mawLineAttempts.get(body);
     if (attempt?.record !== record || attempt.spent) return;
-    if (!held && (attempt.releaseTime == null || state.simTime - attempt.releaseTime > MAW_RELEASE_WINDOW_S)) return;
+    // CX-113: a thrown or towed mass that reaches the hull always pays its closed-jaw bite.
+    // There is no release-time rule and no spit-back — nothing is refused.
     attempt.spent = true;
-    routeSwarmThrownMass(record, boss);
+    mawHullBite(body, boss, impact.pos);
   };
-  const settleMawFeeding = (receipt) => {
-    const { state } = ctx;
-    if (receipt.trigger !== 'iron_maw_mouth' || !fedDart
-        || receipt.entityId !== fedDart.body.id || receipt.occupantGeneration !== fedDart.body.occupantGeneration) return;
-    const { record, recovery, boss } = fedDart;
-    fedDart = null;
-    if (liveSwarmIronMaw(state) !== record || record.recovery !== recovery
-        || state.entities.get(boss.id) !== boss || !boss.alive) return;
-    const exposure = IRON_MAW.score.beats.find((beat) => beat.id === recovery.beatId)?.expose;
-    if (!exposure) return;
-    const extendedUntil = recovery.startedAt + 2 * exposure.durationTicks;
-    record.nextAt = Math.max(record.nextAt, extendedUntil);
+  const mawBiteFor = body => {
+    if (body.data?.detonator) {
+      const spent = ctx.registry?.get?.('impulseCharges')?.isDetonatorSpent?.(body);
+      // No live charge owner to say otherwise: a detonator hull is still a live Dart.
+      if (spent !== true) return 'liveDart';
+    }
+    if (body.data?.capitalPlate || body.data?.roomKind === 'ingots') return 'palletOrPlate';
+    if (body.type === 'ship' || body.type === 'wreck') return 'husk';
+    return 'slugOrSlag';
+  };
+  const mawHullBite = (body, boss, point) => {
+    const bite = mawBiteFor(body);
+    const damage = boss.hullMax * mawSpec.bites[bite].closed;
+    const chain = readPlayerAssistChain(body, ctx.state, { observeOnly: true });
     ctx.helpers.routeCombatDamage({
-      attackerId: state.playerId, targetId: boss.id,
-      packet: { channels: {}, statuses: [{ id: exposure.status, stacks: 1, durationTicks: extendedUntil - record.clock }], flags: {} },
-      origin: { kind: 'capital_exposure', id: record.fightId },
+      attackerId: chain?.rootActorId ?? null,
+      targetId: boss.id,
+      packet: {
+        channels: { kinetic: damage }, subsystemShare: 0,
+        flags: { structuralHull: true, ignoreFriendlyFire: true },
+        source: { kind: 'iron_maw_hull', entityId: body.id, bite, ...(chain && { assistChain: chain }) },
+      },
+      origin: { kind: 'iron_maw_hull', id: body.id, bite },
     });
-    ctx.bus.emit('toast', { text: 'Detonator inside. The Maw stays exposed.', kind: 'info', ttl: 3 });
+    ctx.bus.emit('capitalBoss:mawHullBite', {
+      fightId: liveSwarmIronMaw(ctx.state)?.fightId ?? null,
+      bossId: boss.id, bodyId: body.id, bite, damage,
+      pos: point ? { x: point.x, z: point.z } : null,
+    });
+    return damage;
+  };
+  const swallowMawPayload = (body, mouth) => {
+    const { state, helpers } = ctx;
+    const { fight, boss } = mouth;
+    const bite = mawBiteFor(body);
+    const chain = readPlayerAssistChain(body, state, { observeOnly: true });
+    const hit = helpers.routeCombatDamage({
+      attackerId: chain?.rootActorId ?? null,
+      targetId: boss.id,
+      packet: { channels: { kinetic: boss.hullMax * mawSpec.bites[bite].open }, subsystemShare: 0,
+        flags: { structuralHull: true, ignoreFriendlyFire: true },
+        source: { kind: 'iron_maw_intake', entityId: body.id, ...(chain && { assistChain: chain }) } },
+      origin: { kind: 'iron_maw_intake', id: body.id },
+    });
+    if (!(hit?.hullDamage > 0) || !helpers.removeEntity(body.id, { reason: 'iron_maw_swallowed' })) return false;
+    if (bite === 'liveDart') {
+      fight.recovery.durationTicks += mawSpec.liveDartExtensionTicks;
+      fight.nextAt += mawSpec.liveDartExtensionTicks;
+      sayMawLine(fight, 'liveDartSwallow');
+    } else {
+      sayMawLine(fight, 'firstSwallow');
+    }
+    ctx.bus.emit('capitalBoss:mawSwallowed', { fightId: fight.fightId, bossId: boss.id, bodyId: body.id,
+      occupantGeneration: body.occupantGeneration, bite, damage: hit.hullDamage,
+      pos: { x: mouth.x, z: mouth.z }, bossPos: { x: boss.pos.x, z: boss.pos.z },
+      bossRot: Number(boss.rot) || 0, bossRadius: Number(boss.radius) || 0 });
+    return true;
   };
   const onMawSupplyAdmitted = (materialization) => {
     const supply = materialization?.mawSupply;
@@ -247,23 +348,103 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
     if(!ctx.state.capitalBossEncounters) ctx.state.capitalBossEncounters={version:1,fights:{},orders:{}};
     return ctx.state.capitalBossEncounters;
   };
-  const isSpentDetonator = body => ctx.registry?.get('impulseCharges')?.isDetonatorSpent?.(body) === true;
-  const mawCounter = () => ironMawRecoveryInstruction(ctx.state, isSpentDetonator);
+  const mawCounter = () => ironMawRecoveryInstruction(ctx.state);
   const publishMawCounter = record => {
     if (record?.fightId === 'swarm:w5' && record.encounterId === CAPITAL_BOSS_ENCOUNTER_ID
-        && record.phase === 'recovery' && record.recovery && !record.recovery.mawFed) {
+        && record.phase === 'recovery' && record.recovery && mawSpec.openingBeats.includes(record.recovery.beatId)) {
       record.recovery.mawCounter = mawCounter();
     }
+  };
+  const launchMawKeelbreaker = (record, command) => {
+    const { state } = ctx;
+    const boss = state.entities.get(record.bossId);
+    if (!boss?.alive || !(Number(boss.mass) > 0)) return false;
+    const shape = (Array.isArray(command.shapes) ? command.shapes : [])
+      .find((s) => s && s.kind === 'lane');
+    const heading = shape?.a && shape?.b
+      ? Math.atan2(shape.b.z - shape.a.z, shape.b.x - shape.a.x)
+      : Number.isFinite(shape?.heading) ? shape.heading : (Number(boss.rot) || 0);
+    const speed = mawSpec.keelbreakerLunge.speed;
+    const queued = queuePhysicsImpulse(boss, {
+      x: Math.cos(heading) * boss.mass * speed,
+      z: Math.sin(heading) * boss.mass * speed,
+    }, { actorId: record.bossId, tag: 'iron_maw_keelbreaker', tick: state.tick, externalEffect: true });
+    if (queued) record.mawLunge = { at: record.clock, heading, until: record.clock + 30 };
+    return queued;
+  };
+  const spawnMawSlugs = (record, command) => {
+    const { state, helpers } = ctx;
+    const spawn = helpers.spawnEntity;
+    if (typeof spawn !== 'function') return [];
+    const boss = state.entities.get(record.bossId);
+    if (!boss?.pos) return [];
+    const shapes = (Array.isArray(command.shapes) ? command.shapes : [])
+      .filter((s) => s && s.kind === 'sector');
+    const sectors = shapes.length ? shapes : [null];
+    const count = Math.max(1, mawSpec.slugs.count | 0);
+    const ids = [];
+    for (let sIdx = 0; sIdx < sectors.length; sIdx += 1) {
+      const shape = sectors[sIdx];
+      const heading = Number.isFinite(shape?.heading) ? shape.heading : (Number(boss.rot) || 0);
+      const halfAngle = Number.isFinite(shape?.halfAngle) ? shape.halfAngle : 0.62;
+      const base = Number(shape?.inner) > 0 ? shape.inner : 0;
+      for (let i = 0; i < count; i++) {
+        const lane = count === 1 ? 0 : (i / (count - 1)) * 2 - 1;
+        const angle = heading + lane * halfAngle * mawSpec.slugs.spread;
+        const distance = Math.max(base + mawSpec.slugs.radius, mawSpec.slugs.distance);
+        const spec = {
+          type: 'asteroid', team: 2,
+          pos: { x: boss.pos.x + Math.cos(angle) * distance, z: boss.pos.z + Math.sin(angle) * distance },
+          vel: { x: Math.cos(angle) * 8 + (Number(boss.vel?.x) || 0), z: Math.sin(angle) * 8 + (Number(boss.vel?.z) || 0) },
+          radius: mawSpec.slugs.radius, mass: mawSpec.slugs.mass,
+          hull: 70, hullMax: 70, collides: true,
+          physicsBody: { radius: mawSpec.slugs.radius, mass: mawSpec.slugs.mass, dynamic: true },
+          ttl: mawSpec.slugs.ttlSeconds,
+          data: {
+            tetherable: true, masslineTetherable: true, physicalRole: 'throw_mass',
+            scanLabel: 'Spent shell', ironMawSlug: true,
+            capitalBossEncounterId: record.encounterId,
+            capitalBossSlugKey: `${record.fightId}/${command.beatId}/${sIdx}/${i}`,
+          },
+        };
+        const body = spawn(spec);
+        if (body?.id != null) ids.push(body.id);
+      }
+    }
+    if (ids.length) {
+      const ledger = Array.isArray(record.mawSlugs) ? record.mawSlugs : (record.mawSlugs = []);
+      ledger.push(...ids);
+      if (ledger.length > 24) ledger.splice(0, ledger.length - 24);
+      ctx.bus.emit('capitalBoss:mawSlugs', {
+        fightId: record.fightId, bossId: record.bossId, beatId: command.beatId, ids: [...ids],
+      });
+    }
+    return ids;
   };
   const runCommand=(c,r)=>{
     const store=root();
     if (r.fightId === 'swarm:w5' && r.encounterId === CAPITAL_BOSS_ENCOUNTER_ID
         && (c.type === 'telegraph' || c.type === 'recovery')
-        && IRON_MAW.score.beats.some((beat) => beat.id === c.beatId && beat.expose)) {
-      if (c.type === 'telegraph') r.mawSupplyTell = true;
-      else c.mouthLine = `${IRON_MAW.swarmMouth.recoveryTitle}. ${mawCounter()}`;
+        && mawSpec.openingBeats.includes(c.beatId)) {
+      if (c.type === 'telegraph') {
+        if (c.beatId !== 'sounding_shot') r.mawSupplyTell = true;
+      } else {
+        r.recovery.durationTicks = c.durationTicks = mawSpec.openTicks;
+        r.nextAt = r.recovery.startedAt + mawSpec.openTicks;
+        c.mouthLine = `${mawSpec.recoveryTitle}. ${mawCounter()}`;
+      }
+    }
+    if (c.type === 'attack' && r.fightId === 'swarm:w5' && r.encounterId === CAPITAL_BOSS_ENCOUNTER_ID) {
+      if (c.beatId === 'keelbreaker') launchMawKeelbreaker(r, c);
+      if (mawSpec.slugBeats.includes(c.beatId)) spawnMawSlugs(r, c);
     }
     if(c.type==='order') {
+      // The stun is a room fact, not a score fact: the hull brakes where it is while the score
+      // waits for it. `mawStunUntil` also keeps the jaw open in readIronMawMouth.
+      if (Number.isFinite(r.mawStunUntil) && r.mawStunUntil > r.clock) {
+        c.forward = 0;
+        c.brake = true;
+      }
       store.orders[capitalOrderKey(c.entityId)]={fightId:r.fightId,scoreOwnsAttacks:true,
         suppressStockFire:c.suppressStockFire,heading:c.heading,forward:c.forward,brake:c.brake,phase:c.phase,
         ...(c.velocity?{velocity:c.velocity}:{})};
@@ -293,40 +474,54 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
     // ended — the rope is the faster route; the act shed guarantees the ladder.
     if(c.type==='actChanged') system._shedPlatesForAct(r,c.index);
     // Presentation/telemetry are facts; they are not a second executor for damage or spawns.
-    ctx.bus.emit(`capitalBoss:${c.type}`,c);
+    const arenaBossName = c.type === 'started' ? ctx.state.entities.get(r.bossId)?.data?.arenaBossName : null;
+    ctx.bus.emit(`capitalBoss:${c.type}`, arenaBossName ? { ...c, name: arenaBossName } : c);
   };
   const system={
     name:'capitalBossEncounters',
-    trySwarmMawIntake(body) {
-      const { state } = ctx;
-      const attempt = mawLineAttempts.get(body);
-      if (!body?.alive || attempt?.releaseTime == null || attempt.spent
-          || state.simTime - attempt.releaseTime > MAW_RELEASE_WINDOW_S) return null;
+    scanSwarmMawIntake(dt, trackedSling = null) {
+      const { state, helpers } = ctx;
       const mouth = readIronMawMouth(state, mawMouth);
-      if (mouth?.fight !== attempt.record || state.entities.get(body.id) !== body) return null;
-      const { boss, fight, forwardX, forwardZ } = mouth;
-      const closing = (boss.vel.x - body.vel.x) * forwardX + (boss.vel.z - body.vel.z) * forwardZ;
-      if (closing < MAW_SOLID_CONTACT_SPEED) return null;
-      const reach = mouth.radius + body.radius;
-      if (pointSegmentDistanceSquared(mouth, body.prevPos || body.pos, body.pos) > reach * reach) return null;
-
-      const charges = ctx.registry?.get('impulseCharges');
-      if (body.data?.detonator && !charges?.isDetonatorSpent?.(body)) {
-        const blastOffset = boss.radius * IRON_MAW.swarmMouth.blastOffset;
-        const blastPoint = { x: boss.pos.x + forwardX * blastOffset, z: boss.pos.z + forwardZ * blastOffset };
-        if (!charges?.queueMawDetonator?.(body, blastPoint, state.playerId)) return null;
-        fedDart = { body, record: fight, boss, recovery: fight.recovery };
-        fight.recovery.mawFed = true;
-      } else {
-        const speed = closing * IRON_MAW.swarmMouth.returnSpeedScale;
-        if (!queuePhysicsImpulse(body, {
-          x: (boss.vel.x + forwardX * speed - body.vel.x) * body.mass,
-          z: (boss.vel.z + forwardZ * speed - body.vel.z) * body.mass,
-        }, { actorId: boss.id, tag: 'iron_maw_spit', appliedTick: state.tick })) return null;
-        ctx.bus.emit('toast', { text: 'Iron Maw spat your throw back.', kind: 'warn', ttl: 2 });
+      if (!mouth || !(dt > 0) || typeof helpers.removeEntity !== 'function') return null;
+      const { boss } = mouth;
+      const prevBoss = boss.prevPos || boss.pos;
+      const prevAngle = boss.prevRot ?? boss.rot ?? 0;
+      const prevX = prevBoss.x + Math.cos(prevAngle) * mawSpec.centerAhead;
+      const prevZ = prevBoss.z + Math.sin(prevAngle) * mawSpec.centerAhead;
+      const index = state.entityIndex;
+      const bodies = index?.__spacefaceEntityIndexV1 === true && index.ready === true && Array.isArray(index.physicsDynamics)
+        ? index.physicsDynamics : null;
+      const minStepDistance2 = (mawSpec.speedAbove * dt) ** 2;
+      for (const body of bodies ?? state.entities.values()) {
+        if (!body?.alive || body === boss || body.id === state.playerId || !body.pos
+            || !(body.radius > 0) || !(body.mass > 0) || body.type === 'projectile' || body.type === 'fx'
+            || (!bodies && (!shouldSyncPhysicsBodyEntity(body) || !isDynamicPhysicsBodyEntity(body)))) continue;
+        const from = body.prevPos || body.pos;
+        mawPreviousCrossing.x = from.x - prevX;
+        mawPreviousCrossing.z = from.z - prevZ;
+        mawCurrentCrossing.x = body.pos.x - mouth.x;
+        mawCurrentCrossing.z = body.pos.z - mouth.z;
+        const dx = mawCurrentCrossing.x - mawPreviousCrossing.x;
+        const dz = mawCurrentCrossing.z - mawPreviousCrossing.z;
+        if (!(dx * dx + dz * dz > minStepDistance2)) continue;
+        const reach = mouth.radius + body.radius;
+        if (pointSegmentDistanceSquared(MAW_SWEEP_ORIGIN, mawPreviousCrossing, mawCurrentCrossing) > reach * reach
+            || state.capitalBossEncounters.orders[capitalOrderKey(body.id)]?.scoreOwnsAttacks) continue;
+        mawCandidates.push(body);
       }
-      attempt.spent = true;
-      return boss.id;
+      // Deaths can publish synchronous receipts. Settle only the intersected lives in stable order.
+      mawCandidates.sort((a, b) => sort(String(a.id), String(b.id)));
+      let consumedSling = null;
+      try {
+        for (const body of mawCandidates) {
+          if (boss.alive === false || liveSwarmIronMaw(state) !== mouth.fight) break;
+          if (body.alive && state.entities.get(body.id) === body && swallowMawPayload(body, mouth)
+              && body === trackedSling) consumedSling = body;
+        }
+      } finally {
+        mawCandidates.length = 0;
+      }
+      return consumedSling;
     },
     init(context) {
       if(ctx) throw new Error('Capital boss system already initialized');
@@ -338,10 +533,13 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       listen('game:newGame',()=>{
         ctx.state.capitalBossEncounters={version:1,fights:{},orders:{}};
         thrownMassHits.clear();
-        fedDart = null;
       });
       listen('capitalBoss:start',p=>system.start(p));
       listen('capitalBoss:detach',p=>system.detach(p.fightId));
+      listen('run:wavePlanned',(payload)=>{
+        if (payload?.wave !== 5) system._clearMawFood(ctx.state);
+      });
+      listen('run:ended',()=>system._clearMawFood(ctx.state));
       listen('run:waveMaterialized',onMawSupplyAdmitted);
       // KILLED is a combat fact. DESTROYED may be virtualization/save restoration and is not death.
       listen('entity:killed',p=>{
@@ -373,12 +571,6 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
           r.mirrorEcho={weaponId,name:burst.name,
             packet:scalarHitToDamagePacket({damage:burst.damage,damageType:burst.damageType})};
         }
-      });
-      listen('detonator:detonated', receipt => {
-        if (receipt.trigger === 'iron_maw_mouth') settleMawFeeding(receipt);
-        // Detonation happens after the score step. Refresh this same opening
-        // before its worker projection can advertise an already spent payload.
-        else publishMawCounter(liveSwarmIronMaw(ctx.state));
       });
       // Row 463 retry act: a player defeat ends the score in 'defeat' and the terminal record is
       // never stepped again — a returning player used to find a permanently silent, braked boss
@@ -432,6 +624,131 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       placeSwarmBallast(bossId);
       return r;
     },
+    _mawThrowablesNear(state, bossId) {
+      const player = state.entities.get(state.playerId);
+      if (!player?.pos) return 0;
+      const limit2 = mawSpec.food.withinWu * mawSpec.food.withinWu;
+      let count = 0;
+      const bodies = Array.isArray(state.entityList) ? state.entityList : state.entities.values();
+      for (const body of bodies) {
+        if (!body || body.alive === false || !body.pos || body.id === state.playerId || body.id === bossId) continue;
+        if (body.type === 'projectile' || body.type === 'fx' || body.type === 'beacon'
+            || body.type === 'station' || body.type === 'wall' || body.type === 'obstacle') continue;
+        if (!(Number(body.mass) > 0) || !(Number(body.radius) > 0)) continue;
+        if (body.data?.masslineTetherable === false || body.data?.tetherable === false) continue;
+        if (body.physicsBody && body.physicsBody.dynamic === false) continue;
+        const dx = body.pos.x - player.pos.x;
+        const dz = body.pos.z - player.pos.z;
+        if (dx * dx + dz * dz <= limit2) {
+          count += 1;
+          if (count >= mawSpec.food.minThrowables) return count;
+        }
+      }
+      return count;
+    },
+    _stepMawFood(record, state) {
+      if (record.fightId !== 'swarm:w5' || record.encounterId !== CAPITAL_BOSS_ENCOUNTER_ID
+          || !record.started || state.run?.wave !== 5 || state.run?.ruleset !== SWARM_RULESET) return 0;
+      if (!Number.isFinite(record.mawFoodAt)) record.mawFoodAt = record.clock;
+      if (record.clock - record.mawFoodAt < mawSpec.food.intervalTicks) return 0;
+      record.mawFoodAt = record.clock;
+      if (this._mawThrowablesNear(state, record.bossId) >= mawSpec.food.minThrowables) return 0;
+      const index = Number.isInteger(record.mawFoodCount) ? record.mawFoodCount : 0;
+      record.mawFoodCount = index + 1;
+      const seed = typeof state.rng === 'function' ? Math.floor(state.rng() * 0x7fffffff) : index + 1;
+      const receipt = materializeWaveBatch(ctx, {
+        ownerId: waveOwnerId(5),
+        enemyId: mawSpec.food.enemyId,
+        level: swarmLevel(5),
+        count: 1,
+        gateGroup: swarmGateFor(5, index + 3),
+        distance: SURVIVAL_SPAWN_DISTANCE,
+        seed, wave: 5,
+        packageIndex: MAW_FOOD_PACKAGE_INDEX,
+        batchIndex: index,
+        role: 'fodder', swarm: true, champion: false,
+        arenaId: state.run?.arenaId,
+        foundryDoorId: activeFoundryHall(state)?.gateDoor?.id,
+      });
+      const ids = Array.isArray(receipt?.spawnedIds) ? receipt.spawnedIds.filter((id) => id != null) : [];
+      const despawnAt = Number.isFinite(state.simTime) ? state.simTime + 20 : null;
+      for (const id of ids) {
+        const body = state.entities.get(id);
+        if (body?.data) {
+          body.data.mawFood = true;
+          // A food body is the room's, not the wave's: it never counts toward the round quota,
+          // and it leaves on its own clock if the pilot ignores it.
+          if (despawnAt != null) {
+            body.data.despawnAt = despawnAt;
+            body.data.despawnAtReason = { at: despawnAt, reason: 'maw_food_roamed' };
+          }
+        }
+      }
+      if (ids.length) {
+        ctx.bus.emit('capitalBoss:mawFood', {
+          fightId: record.fightId, bossId: record.bossId, wave: 5, ids: [...ids],
+        });
+      }
+      return ids.length;
+    },
+    _clearMawFood(state) {
+      if (!state?.entities) return 0;
+      const remove = ctx.helpers && ctx.helpers.removeEntity;
+      let cleared = 0;
+      for (const body of state.entityList || []) {
+        if (!body?.alive || body.data?.mawFood !== true) continue;
+        if (typeof remove === 'function') remove(body.id, { reason: 'maw_food_wave_end' });
+        else body.alive = false;
+        cleared += 1;
+      }
+      return cleared;
+    },
+    _checkMawKeelbreaker(record, state) {
+      if (record.fightId !== 'swarm:w5' || record.encounterId !== CAPITAL_BOSS_ENCOUNTER_ID) return false;
+      if (record.cast?.beatId !== 'keelbreaker' || record.cast.fired !== true) return false;
+      const boss = state.entities.get(record.bossId);
+      if (!boss?.alive || !boss.pos) return false;
+      const contact = foundryCapitalSolidContact(state, boss);
+      return contact ? triggerMawStun(record, contact.kind, boss.pos) : false;
+    },
+    _stepMawScrap(record, state, dt) {
+      const scrap = record.mawDeath?.scrap;
+      if (!Array.isArray(scrap) || scrap.length === 0) return 0;
+      const player = state.entities.get(state.playerId);
+      const step = Number.isFinite(dt) && dt > 0 ? dt : 1 / 60;
+      const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+      for (let i = scrap.length - 1; i >= 0; i -= 1) {
+        const body = state.entities.get(scrap[i]);
+        if (!body?.alive || !body.pos) { scrap.splice(i, 1); continue; }
+        if (player?.pos && now >= (Number(body.data?.mawScrapPullAt) || Infinity)) {
+          const dx = player.pos.x - body.pos.x;
+          const dz = player.pos.z - body.pos.z;
+          const distance = Math.hypot(dx, dz);
+          if (distance <= 14) {
+            if (typeof ctx.helpers.removeEntity === 'function') {
+              ctx.helpers.removeEntity(body.id, { reason: 'maw_scrap_collected' });
+            } else {
+              body.alive = false;
+            }
+            scrap.splice(i, 1);
+            continue;
+          }
+          const d = distance || 1;
+          body.vel.x += (dx / d) * 900 * step;
+          body.vel.z += (dz / d) * 900 * step;
+          const speed = Math.hypot(body.vel.x, body.vel.z);
+          if (speed > 1400) {
+            body.vel.x *= 1400 / speed;
+            body.vel.z *= 1400 / speed;
+          }
+        }
+        body.pos.x += (Number(body.vel?.x) || 0) * step;
+        body.pos.z += (Number(body.vel?.z) || 0) * step;
+        body.vel.x *= 1 - Math.min(0.9, 0.75 * step);
+        body.vel.z *= 1 - Math.min(0.9, 0.75 * step);
+      }
+      return scrap.length;
+    },
     update(_dt,state=ctx?.state) {
       if(!ctx||state!==ctx.state) throw new TypeError('Capital system GameState mismatch');
       for(const id of Object.keys(root().fights).sort(sort)) {
@@ -466,6 +783,14 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
         if(!previous) scoreClocks.set(r,clock);
         system._stepPlates(r,state);
         publishMawCounter(r);
+        if (r.fightId === 'swarm:w5' && r.encounterId === CAPITAL_BOSS_ENCOUNTER_ID) {
+          system._checkMawKeelbreaker(r, state);
+          system._stepMawFood(r, state);
+        }
+      }
+      for (const id of Object.keys(root().fights).sort(sort)) {
+        const r = root().fights[id];
+        if (r) system._stepMawScrap(r, state, _dt);
       }
     },
     // GOLD-COLOSSI: a plate is fight data until it tears — no per-tick pose, no new joint.

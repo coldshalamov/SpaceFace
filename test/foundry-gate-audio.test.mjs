@@ -1,0 +1,119 @@
+// CX-181 §6 — the gatehouse door reveal is audible. The sim's own hold clock emits one
+// `foundry:gate` receipt per phase at the shipped timing (FOUNDRY_GATE_LAMP_S then
+// FOUNDRY_GATE_GRIND_S), and the audio owner turns each phase into its authored voice,
+// positioned at the door. Pure routing characterization: no AudioContext is created here.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { RECIPES } from '../src/data/audioRecipes.js';
+import { audio } from '../src/audio/audioSystem.js';
+import { createBus } from '../src/core/eventBus.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import { foundryGatehouseBay } from '../src/data/foundryHall.js';
+import { activeFoundryHall, ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import {
+  FOUNDRY_GATE_GRIND_S, FOUNDRY_GATE_LAMP_S, FOUNDRY_GATE_OPEN_S, foundryGateHold,
+} from '../src/systems/foundryGate.js';
+
+const DT = 1 / 60;
+const OPEN_PHASE_AT = FOUNDRY_GATE_LAMP_S + FOUNDRY_GATE_GRIND_S;
+
+function state() {
+  const player = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 260 }, radius: 20, data: {} };
+  return {
+    run: {
+      kind: 'survival', phase: 'active', wave: 1, arenaId: FOUNDRY_ARENA_ID,
+      ruleset: SWARM_RULESET, retireToken: 1, seed: 7,
+    },
+    entities: new Map([[1, player]]),
+    playerId: 1,
+    simTime: 0,
+    input: {},
+  };
+}
+
+function packEntity(door, id) {
+  return {
+    id, type: 'ship', alive: true, radius: 18,
+    pos: { x: door.pos.x - door.normal.x * 90, z: door.pos.z - door.normal.z * 90 },
+    data: { runCohort: 'survival' },
+  };
+}
+
+test('the gate emits lamp, grind and open once each at the shipped door timing', () => {
+  const s = state();
+  const hall = ensureFoundryHall(s);
+  assert.ok(hall && activeFoundryHall(s) === hall, 'the live Foundry run owns a hall');
+  const door = hall.gateDoor;
+  const bus = createBus();
+  const events = [];
+  bus.on('foundry:gate', (p) => events.push({ ...p, at: s.simTime }));
+  const first = packEntity(door, 11);
+  const second = packEntity(door, 12);
+  assert.ok(foundryGatehouseBay(hall, first.pos.x, first.pos.z, 0));
+
+  const out = { x: 0, z: 0 };
+  for (let tick = 0; tick <= 60 * 2.5; tick++) {
+    s.simTime = tick * DT;
+    // Two hulls of the same pack share one door: the receipt is per door per phase, not per hull.
+    foundryGateHold(s, first, out, bus);
+    foundryGateHold(s, second, out, bus);
+  }
+
+  assert.deepEqual(events.map((event) => event.phase), ['lamp', 'grind', 'open']);
+  const wanted = [0, FOUNDRY_GATE_LAMP_S, OPEN_PHASE_AT];
+  for (let i = 0; i < events.length; i++) {
+    assert.ok(Math.abs(events[i].at - wanted[i]) <= DT + 1e-9,
+      `${events[i].phase} fires at the shipped timing (${events[i].at.toFixed(3)} vs ${wanted[i]})`);
+    assert.equal(events[i].x, door.pos.x);
+    assert.equal(events[i].z, door.pos.z);
+  }
+  assert.ok(OPEN_PHASE_AT < FOUNDRY_GATE_OPEN_S, 'the leaves seat before the pack may move');
+
+  // A bus-less caller (a headless sim harness) keeps the hold behaviour and emits nothing.
+  const quiet = state();
+  ensureFoundryHall(quiet);
+  const quietDoor = activeFoundryHall(quiet).gateDoor;
+  const quietEntity = packEntity(quietDoor, 21);
+  assert.doesNotThrow(() => foundryGateHold(quiet, quietEntity, out));
+});
+
+test('the three receipts request the authored door voices at the door, panned screen-right', () => {
+  const s = state();
+  const hall = ensureFoundryHall(s);
+  const door = hall.gateDoor;
+  const played = [];
+  const host = Object.create(audio);
+  host.state = s;
+  host.play = (recipeId, opts) => { played.push({ recipeId, opts }); return null; };
+
+  for (const phase of ['lamp', 'grind', 'open', 'nonsense']) {
+    host._onFoundryGate({ phase, x: door.pos.x, z: door.pos.z });
+  }
+
+  assert.deepEqual(played.map((entry) => entry.recipeId), [
+    'sfx_foundry_gate_klaxon', 'sfx_foundry_gate_grind', 'sfx_foundry_gate_seat',
+  ]);
+  for (const entry of played) {
+    assert.deepEqual(entry.opts.position, { x: door.pos.x, z: door.pos.z },
+      'the cue is positioned at the door, not on the pilot');
+    // The door stands at hall-local x = -280 from the start; world +X is screen left, so the
+    // screen-right door must pan positive.
+    assert.ok(entry.opts.pan > 0.99, `${entry.recipeId} pans right (${entry.opts.pan})`);
+    assert.equal(entry.opts.warning, true, `${entry.recipeId} stays readable under a comms squelch`);
+  }
+
+  const byId = new Map(RECIPES.map((recipe) => [recipe.id, recipe]));
+  for (const id of ['sfx_foundry_gate_klaxon', 'sfx_foundry_gate_grind', 'sfx_foundry_gate_seat']) {
+    assert.ok(byId.has(id), `${id} is an authored recipe`);
+  }
+  const klaxon = byId.get('sfx_foundry_gate_klaxon');
+  assert.equal(klaxon.type, 'layered');
+  assert.equal(klaxon.layers.length, 2, 'a two-note klaxon');
+  const grind = byId.get('sfx_foundry_gate_grind');
+  const env = grind.gainEnvelope;
+  const seconds = env.attack + env.decay + env.release;
+  assert.ok(Math.abs(seconds - FOUNDRY_GATE_GRIND_S) < 1e-9,
+    `the grind is authored for the leaves' 0.9 s (${seconds})`);
+});

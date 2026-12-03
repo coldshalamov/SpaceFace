@@ -41,7 +41,10 @@ export function validateCapitalBossEncounter(e, vocabulary={}) {
       if(vocabulary.statusIds) check(vocabulary.statusIds.has(st.id),`${id}: unknown status ${st.id}`);
     }
     if(b.expose) check(b.expose.status==='status_unmoored'&&integer(b.expose.durationTicks,1)&&
-      b.expose.durationTicks<=b.recoverTicks,`${id}: honest physical exposure`);
+      // CX-113: the Iron Maw's verb window may outlast its 5 s jaw-open recovery (6–10 s rule);
+      // every other boss keeps the exposure inside its own recovery.
+      b.expose.durationTicks<=(e.id==='capital_boss_hulk'?Math.max(b.recoverTicks,600):b.recoverTicks),
+      `${id}: honest physical exposure`);
   }
   if(s.rangeResponse) {
     check(finite(s.rangeResponse.minRange,1)&&s.rangeResponse.minRange<s.engageRadius,'range response threshold');

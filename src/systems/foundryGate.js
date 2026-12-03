@@ -23,14 +23,44 @@ export const FOUNDRY_GATE_HOLD_MAX_S = 20;
 /** How far inside the room the pack holds, fanned across the door mouth. */
 export const FOUNDRY_GATE_HOLD_WU = 95;
 
+/**
+ * CX-181 §6 — the door's own phase receipts, at the timing the hold already uses. `lamp` when
+ * the warning starts, `grind` when the leaves move, `open` when they seat. One emit per phase
+ * per run (see emitFoundryGateCues), never a per-tick stream.
+ */
+export const FOUNDRY_GATE_CUE_PHASES = Object.freeze([
+  Object.freeze({ phase: 'lamp', at: 0 }),
+  Object.freeze({ phase: 'grind', at: FOUNDRY_GATE_LAMP_S }),
+  Object.freeze({ phase: 'open', at: FOUNDRY_GATE_LAMP_S + FOUNDRY_GATE_GRIND_S }),
+]);
+const GATE_CUE_PROGRESS = new WeakMap(); // state.run -> how many phase receipts have fired
+
+/**
+ * Fire each crossed door phase exactly once per run. A hitch that skips a threshold still fires
+ * every phase in order, so the ear never loses the middle of the reveal.
+ */
+function emitFoundryGateCues(run, door, held, bus) {
+  if (!bus || typeof bus.emit !== 'function') return;
+  let next = GATE_CUE_PROGRESS.get(run) || 0;
+  const first = next;
+  while (next < FOUNDRY_GATE_CUE_PHASES.length && held >= FOUNDRY_GATE_CUE_PHASES[next].at) {
+    const phase = FOUNDRY_GATE_CUE_PHASES[next++].phase;
+    bus.emit('foundry:gate', { phase, x: door.pos.x, z: door.pos.z });
+  }
+  if (next > first) GATE_CUE_PROGRESS.set(run, next);
+}
+
 const GOLDEN = 0.6180339887498949;
 
 /**
  * Where a round-one gatehouse hull should be while the room waits for the pilot. Writes `out`
  * and returns true while it holds (in the bay until the door stands open, then just inside the
  * room); returns false once it is free, or if it never came through the gate.
+ *
+ * `bus` is optional and only presentation hears it: the door's phase receipts (CX-181 §6) are
+ * emitted here at the same clock the hold already runs, once per phase per run.
  */
-export function foundryGateHold(state, entity, out) {
+export function foundryGateHold(state, entity, out, bus = null) {
   const data = entity && entity.data;
   if (!data || data.foundryGateDone === true || !entity.pos || !out) return false;
   const run = state && state.run;
@@ -52,6 +82,7 @@ export function foundryGateHold(state, entity, out) {
     data.foundryGateSeatZ = entity.pos.z;
   }
   const held = now - data.foundryGateFrom;
+  emitFoundryGateCues(run, door, held, bus);
   if (held >= FOUNDRY_GATE_HOLD_MAX_S || (held >= FOUNDRY_GATE_OPEN_S && swarmPilotHasActed(state))) {
     data.foundryGateDone = true;
     return false;
@@ -250,6 +281,35 @@ function capitalContactNormal(hall, entity, radius, out) {
   out.x = dx / len;
   out.z = dz / len;
   return out;
+}
+
+/**
+ * CX-113 — the room solid a capital boss's hull touches, or null. The foundry hall's own
+ * contact normal answers walls, the press and pillars; the furnace hearth is a machine, not a
+ * wall, so it is tested against its own footprint. Used by the Iron Maw's Keelbreaker: a lunge
+ * that ends against any of these stuns it, jaw open.
+ */
+export function foundryCapitalSolidContact(state, entity) {
+  const hall = activeFoundryHall(state);
+  if (!hall || !entity || !entity.pos) return null;
+  const radius = Math.max(10, Number(entity.radius) || 40);
+  const normal = capitalContactNormal(hall, entity, radius, contactNormalScratch);
+  if (normal) return { x: normal.x, z: normal.z, kind: 'solid' };
+  const hearth = Array.isArray(hall.machines)
+    ? hall.machines.find((machine) => machine && machine.id === 'foundry_hearth')
+    : null;
+  if (hearth) {
+    const hx = Math.max(0, Number(hearth.halfX) || 0);
+    const hz = Math.max(0, Number(hearth.halfZ) || 0);
+    const x = hall.at.x + (Number(hearth.x) || 0);
+    const z = hall.at.z + (Number(hearth.z) || 0);
+    const nx = Math.max(x - hx, Math.min(x + hx, entity.pos.x));
+    const nz = Math.max(z - hz, Math.min(z + hz, entity.pos.z));
+    if (Math.hypot(entity.pos.x - nx, entity.pos.z - nz) <= radius + CAPITAL_CONTACT_PAD) {
+      return { x: 0, z: 0, kind: 'furnace' };
+    }
+  }
+  return null;
 }
 
 // Open-floor navigation for the capital's legs: one Dijkstra flood over a coarse grid of the level

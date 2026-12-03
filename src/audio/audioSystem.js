@@ -54,6 +54,23 @@ import {
 import { bindFieldAudio, isFieldLoopKey } from './fieldAudio.js';
 import { bindCommissionCues } from './commissionCues.js';
 import { resolveMasslineInstrument, resolveTetherTone } from './masslineInstrument.js';
+import {
+  IMPACT_MATERIAL_PAIRS,
+  IMPACT_PAIR_FAMILIES,
+  REDUCED_MASS_PITCH,
+  LINE_CREAK_LOOP,
+  LINE_RELEASE_TWANG,
+  POWER_AUDIO_SIGNATURES,
+  BOMB_BLINK_CADENCE,
+  collisionReducedMass,
+  reducedMassPitchRate,
+  classifyCollisionSurface,
+  resolveImpactMaterialPair,
+  resolveLineCreakLoop,
+  readLineReleaseSpeed,
+  resolveLineReleaseTwang,
+  resolveBombBlinkStep,
+} from './massAwareSound.js';
 import { tetherBreakCueForReason } from '../systems/presentationOrchestrator.js';
 import { postTaskAtBackgroundPriorityBounded } from '../core/backgroundPost.js';
 import { combatPaceEffectiveIntensity } from '../core/timeEffects.js';
@@ -1231,7 +1248,24 @@ export const AUDIO_RECIPE_BY_ID = Object.freeze(recipeById);
 // to nominal masses so they read as heavy, not weightless); loudness is an increasing function of
 // the exchanged momentum (dp, falling back to impulse); the recipe ladder picks an existing recipe
 // per tier. Pure and node-testable: no Math.random, no Date.now, no DOM, no `this`.
-export { COLLISION_CUE };
+export {
+  COLLISION_CUE,
+  IMPACT_MATERIAL_PAIRS,
+  IMPACT_PAIR_FAMILIES,
+  REDUCED_MASS_PITCH,
+  LINE_CREAK_LOOP,
+  LINE_RELEASE_TWANG,
+  POWER_AUDIO_SIGNATURES,
+  BOMB_BLINK_CADENCE,
+  collisionReducedMass,
+  reducedMassPitchRate,
+  classifyCollisionSurface,
+  resolveImpactMaterialPair,
+  resolveLineCreakLoop,
+  readLineReleaseSpeed,
+  resolveLineReleaseTwang,
+  resolveBombBlinkStep,
+};
 
 // Cargo scoop combo ladder — consecutive pickups climb a pentatonic-ish rise so a chain of scoops
 // plays an ascending melody rather than the same note eight times.
@@ -1269,6 +1303,7 @@ export const COLLISION_CUE_UPGRADE_RATIO = 1.5;
 const COLLISION_CUE_PAIR_CAP = 128;
 
 function collisionAcousticMass(mass, type) {
+  if (mass === Infinity) return Infinity;
   if (type === 'station') return COLLISION_CUE.ACOUSTIC_MASS_STATION;
   if (type === 'asteroid') return COLLISION_CUE.ACOUSTIC_MASS_ASTEROID;
   return Number.isFinite(mass) && mass > 0 ? mass : COLLISION_CUE.ACOUSTIC_MASS_UNKNOWN;
@@ -1284,6 +1319,10 @@ const _collisionCueArg = {
   massB: null,
   typeA: undefined,
   typeB: undefined,
+  materialA: undefined,
+  materialB: undefined,
+  substanceA: undefined,
+  substanceB: undefined,
   closingSpeed: undefined,
   hullDamage: undefined,
 };
@@ -1292,6 +1331,7 @@ const _collisionPlayOpts = {
   gain: 1,
   rate: 1,
   ladderId: undefined,
+  forcePitchSpread: true,
 };
 const _collisionDuckArg = {
   mass: 0,
@@ -1301,16 +1341,12 @@ const _collisionDuckArg = {
 
 export function resolveCollisionCue(input) {
   const src = input || {};
-  const acousticMass = Math.max(
-    collisionAcousticMass(src.massA, src.typeA),
-    collisionAcousticMass(src.massB, src.typeB),
-  );
-  const massNorm = clamp(
-    Math.log(Math.max(acousticMass, COLLISION_CUE.MASS_LIGHT) / COLLISION_CUE.MASS_LIGHT)
-      / Math.log(COLLISION_CUE.MASS_HEAVY / COLLISION_CUE.MASS_LIGHT),
-    0,
-    1,
-  );
+  const massA = collisionAcousticMass(src.massA, src.typeA);
+  const massB = collisionAcousticMass(src.massB, src.typeB);
+  const finiteMassA = Number.isFinite(massA) ? massA : COLLISION_CUE.ACOUSTIC_MASS_STATION;
+  const finiteMassB = Number.isFinite(massB) ? massB : COLLISION_CUE.ACOUSTIC_MASS_STATION;
+  const acousticMass = Math.max(finiteMassA, finiteMassB);
+  const reducedMass = collisionReducedMass(massA, massB, COLLISION_CUE.ACOUSTIC_MASS_STATION);
   const dp = Number.isFinite(src.dp) ? src.dp : Number.isFinite(src.impulse) ? src.impulse : 0;
   // Force axis for the pitch bend. Pre-solve closing speed is the receipt's true "how hard" —
   // dp is capped by the per-tick solver clamp, so a 150 WU/s ram can otherwise read as a 40 WU/s
@@ -1331,13 +1367,16 @@ export function resolveCollisionCue(input) {
         1,
       ))
       : 0;
+  // CX-066: pitch scales monotonically from reduced mass on a log scale (~-12 semitones from
+  // 1 to 100 tonnes), then darkens further with closing-speed/impulse force.
+  const massRate = reducedMassPitchRate(
+    reducedMass,
+    COLLISION_CUE.RATE_LIGHT,
+    COLLISION_CUE.RATE_MIN,
+    COLLISION_CUE.RATE_MAX,
+  );
   const rate = clamp(
-    COLLISION_CUE.RATE_LIGHT
-      * Math.pow(
-        COLLISION_CUE.RATE_HEAVY / COLLISION_CUE.RATE_LIGHT,
-        Math.pow(massNorm, COLLISION_CUE.RATE_CURVE),
-      )
-      * Math.pow(COLLISION_CUE.RATE_FORCE_MIN, forceU),
+    massRate * Math.pow(COLLISION_CUE.RATE_FORCE_MIN, forceU),
     COLLISION_CUE.RATE_MIN,
     COLLISION_CUE.RATE_MAX,
   );
@@ -1366,6 +1405,12 @@ export function resolveCollisionCue(input) {
       : slammed || heavy
         ? 'slam'
         : 'knock';
+  // CX-066 material-pair family selection: metal-metal, metal-rock, rock-rock, ice.
+  const materialPair = resolveImpactMaterialPair(
+    { type: src.typeA, material: src.materialA, substance: src.substanceA },
+    { type: src.typeB, material: src.materialB, substance: src.substanceB },
+  );
+  const pairFamily = IMPACT_PAIR_FAMILIES[materialPair] || IMPACT_PAIR_FAMILIES['metal-metal'];
   // PQ-158.01 impact ladder (additive — the tier/recipe/rate/gain law above is untouched): the
   // MATERIAL says which designed sample family plays, the FORCE band says which rung. Force rides
   // the same dp boundaries the tier law already established; material is the heavier participant's
@@ -1380,18 +1425,24 @@ export function resolveCollisionCue(input) {
     : dp <= COLLISION_CUE.TIER_SLAM_DP
       ? 'medium'
       : 'heavy';
-  const ladderId = `ladder_${material}_${weight}`;
+  const ladderId = pairFamily.recipeOverride ? null : `ladder_${material}_${weight}`;
   const terrainGlance = (material === 'rock' || material === 'station')
     && !(Number(src.hullDamage) > 0)
     && Number.isFinite(src.closingSpeed)
     && src.closingSpeed >= 0
     && src.closingSpeed <= COLLISION_CUE.SCRAPE_SPEED;
   const resolvedTier = terrainGlance ? 'scrape' : tier;
+  const recipeId = terrainGlance
+    ? 'sfx_hull_scrape'
+    : (pairFamily.recipeOverride || COLLISION_TIER_RECIPES[tier]);
   return Object.freeze({
-    recipeId: terrainGlance ? 'sfx_hull_scrape' : COLLISION_TIER_RECIPES[tier],
+    recipeId,
     rate,
     gain,
     acousticMass,
+    reducedMass,
+    materialPair,
+    sampleFamily: pairFamily.family,
     tier: resolvedTier,
     material,
     weight,
@@ -2931,6 +2982,8 @@ export const audio = {
     rt._pressureNoise = null; rt._pressureFilter = null; rt._pressureGain = null;
     rt._pressureSub = null; rt._pressureSubGain = null;
     rt._tetherSpoolOsc = null; rt._tetherSpoolGain = null;
+    rt._tetherCreakNoise = null; rt._tetherCreakFilter = null;
+    rt._tetherCreakLfo = null; rt._tetherCreakLfoGain = null; rt._tetherCreakGain = null;
     // Bus-meter surface: applied fader targets (per _applySettings) + per-bus feed estimates,
     // sampled into a preallocated ring at PRESSURE_MIX.ledgerS.
     rt._musicFeed = 0;
@@ -3388,6 +3441,10 @@ export const audio = {
     // A Swarm arena is its own sector identity. It emits swarm:arenaEntered instead of
     // sector:enter, so the theme matrix and encounter memory must reset on it too.
     bus.on('swarm:arenaEntered', onSectorEnter);
+    // CX-181 §6 — the gatehouse door reveal is audible: a two-note klaxon while its lamps spin
+    // up, the heavy 0.9 s grind under the leaves, a seat-thud when they land. The sim emits one
+    // `foundry:gate` receipt per phase with the door's world point; the cue sits there.
+    bus.on('foundry:gate', (p) => this._onFoundryGate(p));
     bus.on('ship:boostStart', (p) => {
       // Boost activation: a dedicated breathy whoosh, distinct from explosions.
       // Player-only (NPCs spam this).
@@ -3514,7 +3571,9 @@ export const audio = {
     });
     bus.on('tether:cut', (p) => {
       const id = combatVerbRecipe('tether:cut');
-      if (id) this.play(id, { gain: 0.55 });
+      if (!id) return;
+      const twang = resolveLineReleaseTwang(p || {});
+      this.play(id, { gain: twang.gain, rate: twang.rate });
     });
     bus.on('tether:snagged', (p) => {
       const id = combatVerbRecipe('tether:snagged');
@@ -4354,6 +4413,7 @@ export const audio = {
     if (rt.tetherHum) feed.combat += rt.tetherHum.gainValue || 0;
     if (rt.tetherOverloadGain) feed.combat += rt.tetherOverloadGain.gainValue || 0;
     if (rt._tetherSpoolGain) feed.combat += rt._tetherSpoolGain.gainValue || 0;
+    if (rt._tetherCreakGain) feed.combat += rt._tetherCreakGain.gainValue || 0;
     if (rt._engineTelemetry) feed.engine += Math.max(rt._engineTelemetry.humG || 0, rt._engineTelemetry.noiseG || 0);
     if (rt.bandBed && rt.bandBed.activeGraph && rt.bandBed.activeGraph.output) {
       feed.ambient += Math.min(1, rt.bandBed.activeGraph.output.gain.value || 0);
@@ -4519,6 +4579,7 @@ export const audio = {
     silence(rt.tetherHum);
     silence(rt.tetherOverloadGain);
     silence(rt._tetherSpoolGain);
+    silence(rt._tetherCreakGain);
     if (rt._breachBed) {
       silence(rt._breachBed.noiseGain);
       silence(rt._breachBed.subGain);
@@ -4800,10 +4861,15 @@ export const audio = {
       if (verdict.stealIndex >= 0) this._dropVoiceAt(verdict.stealIndex);
     }
 
-    // AUDIO-AUDIT-1: repeated one-shots take a small detune so a long burst is not the same
-    // waveform stamped twice. UI, voice and authored-pitch recipes keep their exact body.
-    const spreadCents = takesPitchSpread(recipeId, recipe,
-      { lockRate: opts.lockRate, detune: opts.detune, busName }, isLoopRecipe)
+    // AUDIO-AUDIT-1 / CX-066: repeated one-shots take a small ±4% detune so a long burst or
+    // repeated impact is not the same waveform stamped twice. UI, voice and authored-pitch
+    // recipes keep their exact body unless the caller explicitly requests impact pitch spread.
+    const spreadCents = takesPitchSpread(recipeId, recipe, {
+      lockRate: opts.lockRate,
+      detune: opts.detune,
+      busName,
+      forcePitchSpread: opts.forcePitchSpread === true,
+    }, isLoopRecipe)
       ? pitchSpreadCents()
       : 0;
     const voiceDetune = (Number.isFinite(opts.detune) ? opts.detune : 0) + spreadCents;
@@ -5694,6 +5760,10 @@ export const audio = {
     cueArg.massB = null;
     cueArg.typeA = p.type;
     cueArg.typeB = 'station';
+    cueArg.materialA = undefined;
+    cueArg.materialB = undefined;
+    cueArg.substanceA = undefined;
+    cueArg.substanceB = undefined;
     cueArg.closingSpeed = p.speed;
     cueArg.hullDamage = undefined;
     const cue = resolveCollisionCue(cueArg);
@@ -5702,6 +5772,7 @@ export const audio = {
     playOpts.gain = cue.gain;
     playOpts.rate = cue.rate;
     playOpts.ladderId = cue.ladderId || undefined;
+    playOpts.forcePitchSpread = true;
     this.play(cue.recipeId, playOpts);
   },
 
@@ -5716,10 +5787,22 @@ export const audio = {
     const cueArg = _collisionCueArg;
     cueArg.dp = p.dp;
     cueArg.impulse = p.impulse;
-    cueArg.massA = a && Number.isFinite(a.mass) ? a.mass : null;
-    cueArg.massB = b && Number.isFinite(b.mass) ? b.mass : null;
-    cueArg.typeA = a ? a.type : undefined;
-    cueArg.typeB = b ? b.type : undefined;
+    // CX-066: read both masses directly from the collision event when supplied, falling back
+    // to the live entity table.
+    cueArg.massA = (p.massA === Infinity || (Number.isFinite(p.massA) && p.massA > 0))
+      ? p.massA
+      : (a && (a.mass === Infinity || (Number.isFinite(a.mass) && a.mass > 0)) ? a.mass : null);
+    cueArg.massB = (p.massB === Infinity || (Number.isFinite(p.massB) && p.massB > 0))
+      ? p.massB
+      : (b && (b.mass === Infinity || (Number.isFinite(b.mass) && b.mass > 0)) ? b.mass : null);
+    cueArg.typeA = p.typeA !== undefined ? p.typeA : (a ? a.type : undefined);
+    cueArg.typeB = p.typeB !== undefined ? p.typeB : (b ? b.type : undefined);
+    cueArg.materialA = p.materialA !== undefined ? p.materialA
+      : (a ? (a.surfaceMaterial || (a.data && a.data.material) || (a.physicsBody && a.physicsBody.surfaceMaterial)) : undefined);
+    cueArg.materialB = p.materialB !== undefined ? p.materialB
+      : (b ? (b.surfaceMaterial || (b.data && b.data.material) || (b.physicsBody && b.physicsBody.surfaceMaterial)) : undefined);
+    cueArg.substanceA = p.substanceA !== undefined ? p.substanceA : (a && a.data ? a.data.substance : undefined);
+    cueArg.substanceB = p.substanceB !== undefined ? p.substanceB : (b && b.data ? b.data.substance : undefined);
     // The slam-vs-kiss pitch bend reads the pre-solve closing speed; the solver's per-tick dp
     // clamp must not flatten a 150 WU/s ram into a 40 WU/s answer.
     cueArg.closingSpeed = p.preSolveClosingSpeed;
@@ -5730,9 +5813,10 @@ export const audio = {
     playOpts.gain = cue.gain;
     playOpts.rate = cue.rate;
     playOpts.ladderId = cue.ladderId || undefined;
+    playOpts.forcePitchSpread = true;
     const voice = this.play(cue.recipeId, playOpts);
-    const aMass = a && Number.isFinite(a.mass) ? a.mass : 16;
-    const bMass = b && Number.isFinite(b.mass) ? b.mass : 16;
+    const aMass = Number.isFinite(cueArg.massA) ? cueArg.massA : 16;
+    const bMass = Number.isFinite(cueArg.massB) ? cueArg.massB : 16;
     // The duck follows audibility: a contact beyond hearing range is culled inside play() and
     // must not bow the player's music for a sound nobody heard.
     if (voice) {
@@ -6348,6 +6432,29 @@ export const audio = {
       id: `economy:tradeFailed:${reason}`,
       text: `Refused — ${word}.`,
       ttl: 3,
+    });
+  },
+
+  // CX-181 §6 — the gatehouse door reveal's three receipts, one authored voice per phase:
+  // `lamp` the two-note klaxon, `grind` the heavy 0.9 s slide, `open` the leaves' seat-thud.
+  // The door stands to the pilot's SCREEN RIGHT at the start; under the fixed chase camera
+  // world +X is screen left, so the cue's pan mirrors the world-X fallback (an explicit pan
+  // overrides it). `position` still carries distance attenuation, hearing cull and occlusion.
+  _onFoundryGate(p) {
+    if (!p) return;
+    const recipeId = p.phase === 'lamp' ? 'sfx_foundry_gate_klaxon'
+      : p.phase === 'grind' ? 'sfx_foundry_gate_grind'
+        : p.phase === 'open' ? 'sfx_foundry_gate_seat'
+          : null;
+    if (!recipeId) return;
+    const position = Number.isFinite(p.x) && Number.isFinite(p.z) ? { x: p.x, z: p.z } : null;
+    let pan = null;
+    if (position) {
+      const player = this._playerPos();
+      if (position.x !== player.x) pan = clamp((player.x - position.x) / PAN_SPAN, -1, 1);
+    }
+    this.play(recipeId, {
+      position, pan, warning: true, gain: p.phase === 'grind' ? 0.85 : 0.95,
     });
   },
 
@@ -8069,6 +8176,7 @@ export const audio = {
       headId: payload && (payload.headId || payload.attachmentDefId || payload.defId),
       before: payload && payload.before,
       after: payload && payload.after,
+      releaseSpeed: event === 'release' ? readLineReleaseSpeed(payload) : undefined,
     });
     if (!voice) return;
     if (event === 'reel') {
@@ -10329,7 +10437,7 @@ export const audio = {
     const t = ctx.currentTime;
     const gains = [
       rt.engineHumGain, rt.engineSubGain, rt.engineNoiseGain,
-      rt.tetherHum, rt.tetherOverloadGain, rt._tetherSpoolGain,
+      rt.tetherHum, rt.tetherOverloadGain, rt._tetherSpoolGain, rt._tetherCreakGain,
     ];
     for (let i = 0; i < gains.length; i += 1) {
       const node = gains[i];
@@ -10776,6 +10884,47 @@ export const audio = {
     rt.tetherOverloadGain = overloadGain;
     rt._tetherSpoolOsc = spoolOsc;
     rt._tetherSpoolGain = spoolGain;
+
+    // CX-066 fourth strand: tactile rope-tension creak loop — resonant bandpass-filtered noise
+    // modulated by a slow stick-slip LFO whose filter pitch, cadence and gain all ride Line
+    // tension alongside the fundamental hum.
+    if (typeof ctx.createBufferSource === 'function' && typeof ctx.createBiquadFilter === 'function') {
+      try {
+        const creakNoise = ctx.createBufferSource();
+        creakNoise.buffer = getNoiseBuffer(ctx, rt._caches || (rt._caches = {}));
+        creakNoise.loop = true;
+        const creakFilter = ctx.createBiquadFilter();
+        creakFilter.type = 'bandpass';
+        creakFilter.frequency.value = LINE_CREAK_LOOP.BASE_FILTER_HZ;
+        creakFilter.Q.value = LINE_CREAK_LOOP.FILTER_Q;
+        const creakLfo = ctx.createOscillator();
+        creakLfo.type = 'triangle';
+        creakLfo.frequency.value = LINE_CREAK_LOOP.BASE_LFO_HZ;
+        const creakLfoGain = ctx.createGain();
+        creakLfoGain.gain.value = 48;
+        const creakGain = ctx.createGain();
+        creakGain.gain.value = LINE_CREAK_LOOP.SILENCE;
+        creakGain.gainValue = LINE_CREAK_LOOP.SILENCE;
+        creakLfo.connect(creakLfoGain);
+        creakLfoGain.connect(creakFilter.frequency);
+        creakNoise.connect(creakFilter);
+        creakFilter.connect(creakGain);
+        creakGain.connect(rt.combatBus);
+        creakNoise.start(ctx.currentTime);
+        creakLfo.start(ctx.currentTime);
+        rt._tetherCreakNoise = creakNoise;
+        rt._tetherCreakFilter = creakFilter;
+        rt._tetherCreakLfo = creakLfo;
+        rt._tetherCreakLfoGain = creakLfoGain;
+        rt._tetherCreakGain = creakGain;
+      } catch (_) {
+        rt._tetherCreakNoise = null;
+        rt._tetherCreakFilter = null;
+        rt._tetherCreakLfo = null;
+        rt._tetherCreakLfoGain = null;
+        rt._tetherCreakGain = null;
+      }
+    }
   },
 
   _updateTetherHum() {
@@ -10868,6 +11017,37 @@ export const audio = {
         rt._tetherSpoolGain.gain.setTargetAtTime(spoolGain, now, 0.06);
       }
       rt._tetherSpoolGain.gainValue = spoolGain;
+    }
+    // CX-066 creak strand: resonant tension creak loop whose filter pitch, LFO cadence and gain
+    // follow the same published Line tension and ducking as the hum.
+    if (rt._tetherCreakFilter && rt._tetherCreakGain) {
+      const creak = resolveLineCreakLoop({
+        tether,
+        towMass: this._tetherTowMass(tether),
+        motionReduce,
+        duck: rt.sidechainDuck,
+      });
+      const creakFreq = creak.creakFilterHz * slowPitch;
+      const creakLfoHz = creak.creakLfoHz * slowPitch;
+      const creakGain = creak.playing ? Math.max(LINE_CREAK_LOOP.SILENCE, creak.creakGain * priorityDuck) : LINE_CREAK_LOOP.SILENCE;
+      if (cache.creakFilterNode !== rt._tetherCreakFilter || cache.creakFreq !== creakFreq) {
+        cache.creakFilterNode = rt._tetherCreakFilter;
+        cache.creakFreq = creakFreq;
+        rt._tetherCreakFilter.frequency.setTargetAtTime(creakFreq, now, 0.05);
+      }
+      if (rt._tetherCreakLfo && (cache.creakLfoNode !== rt._tetherCreakLfo || cache.creakLfoHz !== creakLfoHz)) {
+        cache.creakLfoNode = rt._tetherCreakLfo;
+        cache.creakLfoHz = creakLfoHz;
+        rt._tetherCreakLfo.frequency.setTargetAtTime(creakLfoHz, now, 0.06);
+      }
+      if (cache.creakGainNode !== rt._tetherCreakGain || cache.creakGain !== creakGain
+        || cache.creakGainRamp !== creak.rampS) {
+        cache.creakGainNode = rt._tetherCreakGain;
+        cache.creakGain = creakGain;
+        cache.creakGainRamp = creak.rampS;
+        rt._tetherCreakGain.gain.setTargetAtTime(creakGain, now, creak.rampS);
+      }
+      rt._tetherCreakGain.gainValue = creakGain;
     }
   },
 

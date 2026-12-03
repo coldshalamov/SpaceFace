@@ -1,6 +1,16 @@
 import { freezeDeep, hullActor, ballast, sector, lane, packet, beat, score,
   wingMember, THROW_WINDOW, SUBSYSTEM_ROLES } from './shared.js';
 
+// CX-113 Iron Maw — the jaw's own exposure window. The two batteries' recovery is the jaw-open
+// clock (5.0 s); the verb window is wider than the jaw so a throw released as the plates begin
+// to close still lands inside the 6–10 s rule. `THROW_WINDOW` remains the generic 1.5 s window
+// for the other capital beats.
+export const IRON_MAW_VERB_WINDOW_TICKS = 450;
+export const IRON_MAW_THROW_WINDOW = freezeDeep({ status: 'status_unmoored', durationTicks: IRON_MAW_VERB_WINDOW_TICKS });
+export const IRON_MAW_JAW_BEATS = freezeDeep([
+  'port_battery', 'starboard_battery', 'last_port', 'last_starboard',
+]);
+
 // Lesson: a capital commits to a bearing. Cross its bow, break its rudder, use its coast.
 export const IRON_MAW = freezeDeep({
   id: 'capital_boss_hulk',
@@ -8,14 +18,45 @@ export const IRON_MAW = freezeDeep({
   placeName: 'Coalition capital lane',
   twist: 'The guns announce a bearing and cannot take it back. Break the drive; throw into the coast.',
   swarmMouth: {
-    bowOffset: 1.4,
-    radiusScale: 0.24,
-    blastOffset: 0.7,
-    returnSpeedScale: 1.4,
-    recoveryTitle: 'Mouth open',
-    recoveryThrowInstruction: 'Throw the Detonator into the ring.',
-    recoveryLatchInstruction: 'Latch the Detonator, then throw it into the ring.',
-    recoveryHullInstruction: 'Use the opening to hit the hull.',
+    centerAhead: 70,
+    radius: 40,
+    speedAbove: 80,
+    // 5.0 s of open jaw, then the last Dart buys 2 more seconds.
+    openTicks: 300,
+    verbWindowTicks: IRON_MAW_VERB_WINDOW_TICKS,
+    // Rule 4: a stuck fight un-sticks itself — after 120 s the weak point never closes.
+    stuckOpenTicks: 120 * 60,
+    liveDartExtensionTicks: 120,
+    openingBeats: [...IRON_MAW_JAW_BEATS],
+    bites: {
+      husk: { closed: 0.02, open: 0.10 },
+      slugOrSlag: { closed: 0.03, open: 0.14 },
+      palletOrPlate: { closed: 0.04, open: 0.20 },
+      liveDart: { closed: 0.06, open: 0.25 },
+    },
+    // The boss hands the pilot ammunition by attacking: three spent shell cases clatter
+    // inside the wedge each broadside just fired into. The weak sounding shot carries them
+    // too — they are the first thing there is to throw.
+    slugs: { count: 3, mass: 20, radius: 8, ttlSeconds: 20, spread: 0.55, distance: 150 },
+    slugBeats: ['sounding_shot', 'port_battery', 'starboard_battery', 'crossing_fire', 'last_port', 'last_starboard'],
+    // The room is never without something to throw: one Wasp per 6 s while fewer than two
+    // throwables lie within 500 WU of the pilot.
+    food: { withinWu: 500, minThrowables: 2, intervalTicks: 360, enemyId: 'wasp_swarmer' },
+    // A Keelbreaker that ends against the room is stunned, jaw open, for four seconds.
+    keelbreakerStunTicks: 240,
+    // Engines flare for the 2.6 s tell, then the hull covers its authored 560-WU lane in the
+    // 0.5 s active window. The physical lunge is what can end against the press or a pillar.
+    keelbreakerLunge: { distance: 560, speed: 1120 },
+    death: {
+      halfMass: 600, halfRadius: 34, halfHull: 1200, halfSeparation: 40,
+      scrapCount: 60, scrapTtlSeconds: 3, scrapSpeed: [90, 210], scrapPullDelaySeconds: 0.25,
+      houseLightSeconds: 2, seamFireSeconds: 0.8,
+      killFeedLine: 'Iron Maw · opened for inspection',
+    },
+    recoveryTitle: 'Jaw open',
+    recoveryThrowInstruction: 'Throw anything in.',
+    recoveryLatchInstruction: 'Latch something. Throw it in.',
+    recoveryHullInstruction: 'Ram it while it is open.',
   },
   subsystemRoles: SUBSYSTEM_ROLES,
   actors: [hullActor({ label: 'IRON MAW', archetype: 'bruiser_brawler', hull: 680,
@@ -70,10 +111,12 @@ export const IRON_MAW = freezeDeep({
         counter: 'Cross the bow. This weak shot teaches the same lock used by the heavy battery.' }),
       beat({ id: 'port_battery', title: 'PORT BATTERY', cue: 'maw.port',
         shapes: [sector(Math.PI/2, 0.62, 42, 285)], packet: packet({ kinetic: 20 }),
-        expose: THROW_WINDOW, counter: 'Leave the port wedge. The drive and power core remain targetable.' }),
+        recoverTicks: 300, expose: IRON_MAW_THROW_WINDOW,
+        counter: 'Leave the port wedge. The drive and power core remain targetable.' }),
       beat({ id: 'starboard_battery', title: 'STARBOARD BATTERY', cue: 'maw.starboard',
         shapes: [sector(-Math.PI/2, 0.62, 42, 285)], packet: packet({ kinetic: 20 }),
-        expose: THROW_WINDOW, counter: 'Cross the short edge. Do not try to outrun the battery down its length.' }),
+        recoverTicks: 300, expose: IRON_MAW_THROW_WINDOW,
+        counter: 'Cross the short edge. Do not try to outrun the battery down its length.' }),
       beat({ id: 'stern_check', title: 'STERN CHECK', cue: 'maw.stern',
         trackTicks: 0, tellTicks: 114, recoverTicks: 180,
         shapes: [sector(Math.PI, 0.40, 38, 190)], packet: packet({ thermal: 14 }),
@@ -89,13 +132,13 @@ export const IRON_MAW = freezeDeep({
         packet: packet({ kinetic: 22 }), expose: THROW_WINDOW,
         counter: 'Both broadsides, but never a full ring. The bow and stern are honest openings.' }),
       beat({ id: 'last_port', title: 'LAST PORT', cue: 'maw.last_port',
-        trackTicks: 0, tellTicks: 108, activeTicks: 30, recoverTicks: 120,
+        trackTicks: 0, tellTicks: 108, activeTicks: 30, recoverTicks: 300,
         shapes: [sector(Math.PI/2, 0.73, 42, 285)], packet: packet({ kinetic: 24 }),
-        expose: THROW_WINDOW, counter: 'Commit to the bow gap. A disabled battery stays disabled.' }),
+        expose: IRON_MAW_THROW_WINDOW, counter: 'Commit to the bow gap. A disabled battery stays disabled.' }),
       beat({ id: 'last_starboard', title: 'LAST STARBOARD', cue: 'maw.last_starboard',
-        trackTicks: 0, tellTicks: 108, activeTicks: 30, recoverTicks: 156,
+        trackTicks: 0, tellTicks: 108, activeTicks: 30, recoverTicks: 300,
         shapes: [sector(-Math.PI/2, 0.73, 42, 285)], packet: packet({ kinetic: 24 }),
-        expose: THROW_WINDOW, counter: 'The answering broadside has its own tell. Swing ballast through the following coast.' }),
+        expose: IRON_MAW_THROW_WINDOW, counter: 'The answering broadside has its own tell. Swing ballast through the following coast.' }),
     ],
   }),
 });

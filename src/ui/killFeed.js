@@ -4,6 +4,7 @@
 
 import { ENEMY_TYPES } from '../data/enemies.js';
 import { SHIPS } from '../data/ships.js';
+import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
 import { isThrownMassTag } from '../combat/killCausality.js';
 import { getMotionReduced } from './accessibility.js';
 import { requestUiFrame } from './uiFrameClock.js';
@@ -162,23 +163,36 @@ export function shouldShowKillFeedEntry(payload, state) {
   return false;
 }
 
+/** CX-113 — the Iron Maw's authored kill-feed line from COPY.md, or null. */
+function ironMawDeathLine(payload, state) {
+  const entity = state && state.entities && typeof state.entities.get === 'function'
+    ? state.entities.get(payload && payload.id) : null;
+  const data = entity && entity.data;
+  if (!data) return null;
+  return data.lootTableId === 'dreadnought_boss' || data.capitalBossEncounterId === IRON_MAW.id
+    ? IRON_MAW.swarmMouth.death.killFeedLine : null;
+}
+
 /** One feed row's worth of copy, or null when the kill earns none. */
 export function formatKillFeedEntry(payload, state) {
   if (!shouldShowKillFeedEntry(payload, state)) return null;
   const victim = resolveKillVictimName(payload, state);
   if (!victim) return null;
   const playerCaused = playerCausedKill(payload, state);
+  const deathLine = ironMawDeathLine(payload, state);
   return {
     victim,
     cause: resolveKillCauseLabel(payload),
     playerCaused,
     killerLabel: playerCaused ? 'You' : null,
+    ...(deathLine ? { deathLine } : {}),
   };
 }
 
 /** One plain sentence for the row. No compressed killer/victim/cause telegram and no numbers. */
 export function killFeedSentence(entry) {
   if (!entry || !entry.victim) return '';
+  if (typeof entry.deathLine === 'string' && entry.deathLine) return entry.deathLine;
   const victim = entry.victim;
   const you = entry.playerCaused === true;
   const cause = entry.cause;

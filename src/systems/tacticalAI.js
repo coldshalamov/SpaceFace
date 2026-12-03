@@ -483,7 +483,7 @@ export function createTacticalAISystem({
   // Round one's gatehouse hold in a closed level (src/systems/foundryGate.js).
   function levelHold(entity, out) {
     const live = ctxRef && ctxRef.state;
-    return live ? foundryGateHold(live, entity, out) : false;
+    return live ? foundryGateHold(live, entity, out, ctxRef.bus) : false;
   }
   let stack = null;
   // The run this system last served: that run's state.meta object. resetRunState (newGameBoot.js)

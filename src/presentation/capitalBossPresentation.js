@@ -27,6 +27,10 @@ function path(ctx,outlines,project){ctx.beginPath();for(const points of outlines
 // (0.6 s at 60 Hz) before the hit, brightens to the hit, then goes. The boss's own tell (its turn,
 // its bark) carries the earlier warning; the floor does not sit painted through the whole wind-up.
 export const CAPITAL_WARNING_LEAD_TICKS=36;
+// CX-113 — a swallowed body lights the firebox and runs fire down the keel seam for 0.4 s.
+export const MAW_SEAM_FIRE_TICKS=24;
+export const MAW_DEATH_SEAM_TICKS=48;
+export const MAW_FIREBOX_FLARE_RADIUS=26;
 export function drawCapitalWarning(ctx,warning,clock,project,{reducedMotion=false}={}) {
  const shownAt=Math.max(warning.startedAt,warning.fireAt-CAPITAL_WARNING_LEAD_TICKS);
  if(clock<shownAt||clock>=warning.endAt)return;
@@ -83,7 +87,7 @@ export function capitalBossReadouts(state,out,mouth=readIronMawMouth(state)) {
    }
    n+=1;
    readout.fightId=r.fightId;readout.encounterId=r.encounterId;readout.bossId=r.bossId;
-   readout.name=score&&score.name||'';readout.actId=act?act.id:null;readout.actTitle=act?act.title:'';
+   readout.name=boss.data?.arenaBossName||score?.name||'';readout.actId=act?act.id:null;readout.actTitle=act?act.title:'';
    readout.hull=hull;
    readout.hullMax=Number.isFinite(hullMax)?hullMax:0;
    readout.hullFraction=Number.isFinite(hullMax)&&hullMax>0?clamp01(hull/hullMax):0;
@@ -190,6 +194,8 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
  // blank anyway, so the flag stays honest.
  let blank=false;
  let mouth=null;
+ let mawFlare=null;
+ let mawDeathSeam=null;
  // GOLD-COLOSSI: attached-plate anchors and the PLATE/HOLD read ride the same canvas in
  // warning style — fed per frame from capitalBossReadouts, never allocating here.
  const anchors=[];
@@ -200,6 +206,23 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
  };
  listen('capitalBoss:telegraph',remember);listen('capitalBoss:attack',remember);
  listen('capitalBoss:telegraphEnd',c=>warnings.delete(c.castId));
+ listen('capitalBoss:mawSwallowed',p=>{
+  if(!p||!p.pos||!p.bossPos)return;
+  mawFlare={ fightId:p.fightId,
+    x:p.pos.x,z:p.pos.z,
+    bossX:p.bossPos.x,bossZ:p.bossPos.z,
+    rot:Number(p.bossRot)||0,radius:Math.max(10,Number(p.bossRadius)||60),
+    until:clockForFight(p.fightId)+MAW_SEAM_FIRE_TICKS };
+ });
+ // CX-113 death: fire runs bow to stern along the keel seam for 0.8 s. Light on the body and
+ // the floor under it, never a screen effect.
+ listen('capitalBoss:mawDeath',p=>{
+  if(!p||!p.pos)return;
+  mawDeathSeam={ fightId:p.fightId,
+    x:p.pos.x,z:p.pos.z,
+    rot:Number(p.bossRot)||0,radius:Math.max(10,Number(p.bossRadius)||60),
+    until:clockForFight(p.fightId)+MAW_DEATH_SEAM_TICKS };
+ });
  const _platePt={x:0,z:0};
  let _holdText='',_holdT10=NaN,_holdH10=NaN;
  const drawPlateAnchor=(p)=>{
@@ -218,8 +241,10 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
   }
   ctx.stroke();
  };
+ const flareLive=()=>!!mawFlare&&clockForFight(mawFlare.fightId)<mawFlare.until;
+ const deathSeamLive=()=>!!mawDeathSeam&&clockForFight(mawDeathSeam.fightId)<mawDeathSeam.until;
  return {
-  hasActiveCues(){return warnings.size>0||anchors.length>0||mouth!=null;},
+  hasActiveCues(){return warnings.size>0||anchors.length>0||mouth!=null||flareLive()||deathSeamLive();},
   mouthAperture(aperture){mouth=aperture;},
   plateAnchors(list){
    anchors.length=0;
@@ -228,8 +253,75 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
    anchors.hold=list&&list.hold||null;
   },
   draw(){
-  if(warnings.size===0&&anchors.length===0&&!mouth){if(!blank){ctx.clearRect(0,0,canvas.width,canvas.height);blank=true;}return;}
+  if(warnings.size===0&&anchors.length===0&&!mouth&&!flareLive()&&!deathSeamLive()){if(!blank){ctx.clearRect(0,0,canvas.width,canvas.height);blank=true;}return;}
   ctx.clearRect(0,0,canvas.width,canvas.height);blank=false;
+  if(deathSeamLive()){
+   const clock=clockForFight(mawDeathSeam.fightId);
+   const age=clock-(mawDeathSeam.until-MAW_DEATH_SEAM_TICKS);
+   const k=Math.max(0,Math.min(1,age/MAW_DEATH_SEAM_TICKS));
+   const fx=Math.cos(mawDeathSeam.rot),fz=Math.sin(mawDeathSeam.rot);
+   _platePt.x=mawDeathSeam.x+fx*mawDeathSeam.radius;_platePt.z=mawDeathSeam.z+fz*mawDeathSeam.radius;
+   const bow=worldToScreen(_platePt);
+   _platePt.x=mawDeathSeam.x-fx*mawDeathSeam.radius;_platePt.z=mawDeathSeam.z-fz*mawDeathSeam.radius;
+   const stern=worldToScreen(_platePt);
+   if(bow&&stern){
+    const dx=bow.x-stern.x,dz=bow.y-stern.y;
+    const len=Math.hypot(dx,dz)||1;
+    const nx=-dz/len,nz=dx/len;
+    ctx.save();
+    ctx.globalAlpha=0.55+0.4*(1-k);
+    ctx.strokeStyle='#ff9a4d';ctx.lineWidth=3.2;
+    ctx.beginPath();ctx.moveTo(bow.x,bow.y);ctx.lineTo(stern.x,stern.y);ctx.stroke();
+    ctx.globalAlpha=0.35+0.5*(1-k);
+    ctx.strokeStyle='#ffe3b8';ctx.lineWidth=1.4;
+    ctx.beginPath();
+    ctx.moveTo(bow.x+nx*4,bow.y+nz*4);ctx.lineTo(stern.x+nx*4,stern.y+nz*4);
+    ctx.moveTo(bow.x-nx*4,bow.y-nz*4);ctx.lineTo(stern.x-nx*4,stern.y-nz*4);
+    ctx.stroke();
+    ctx.restore();
+   }
+  }
+  if(flareLive()){
+   const clock=clockForFight(mawFlare.fightId);
+   const age=clock-(mawFlare.until-MAW_SEAM_FIRE_TICKS);
+   const k=Math.max(0,Math.min(1,age/MAW_SEAM_FIRE_TICKS));
+   const fade=1-k;
+   const fx=Math.cos(mawFlare.rot),fz=Math.sin(mawFlare.rot);
+   _platePt.x=mawFlare.x;_platePt.z=mawFlare.z;
+   const flare=worldToScreen(_platePt);
+   _platePt.x=mawFlare.bossX+fx*mawFlare.radius;_platePt.z=mawFlare.bossZ+fz*mawFlare.radius;
+   const bow=worldToScreen(_platePt);
+   _platePt.x=mawFlare.bossX-fx*mawFlare.radius;_platePt.z=mawFlare.bossZ-fz*mawFlare.radius;
+   const stern=worldToScreen(_platePt);
+   ctx.save();
+   // Firebox flare: four short rays at the mouth — light on the body, never a screen flash.
+   if(flare){
+    ctx.strokeStyle='#ffd9a0';ctx.lineWidth=2.4;ctx.globalAlpha=0.4+0.55*fade;
+    ctx.beginPath();
+    for(let i=0;i<4;i+=1){
+     const a=mawFlare.rot+Math.PI*0.25+i*Math.PI*0.5;
+     ctx.moveTo(flare.x+Math.cos(a)*MAW_FIREBOX_FLARE_RADIUS*0.35,flare.y+Math.sin(a)*MAW_FIREBOX_FLARE_RADIUS*0.35);
+     ctx.lineTo(flare.x+Math.cos(a)*MAW_FIREBOX_FLARE_RADIUS,flare.y+Math.sin(a)*MAW_FIREBOX_FLARE_RADIUS);
+    }
+    ctx.stroke();
+   }
+   // Seam fire: one line down the keel, bow to stern, brightening then dying over 0.4 s.
+   if(bow&&stern){
+    const dx=bow.x-stern.x,dz=bow.y-stern.y;
+    const len=Math.hypot(dx,dz)||1;
+    const nx=-dz/len,nz=dx/len;
+    ctx.globalAlpha=0.3+0.6*fade;
+    ctx.strokeStyle='#ff9a4d';ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(bow.x,bow.y);ctx.lineTo(stern.x,stern.y);ctx.stroke();
+    ctx.globalAlpha=0.25+0.5*fade;
+    ctx.strokeStyle='#ffe3b8';ctx.lineWidth=1.2;
+    ctx.beginPath();
+    ctx.moveTo(bow.x+nx*3,bow.y+nz*3);ctx.lineTo(stern.x+nx*3,stern.y+nz*3);
+    ctx.moveTo(bow.x-nx*3,bow.y-nz*3);ctx.lineTo(stern.x-nx*3,stern.y-nz*3);
+    ctx.stroke();
+   }
+   ctx.restore();
+  }
   for(const c of warnings.values())drawCapitalWarning(ctx,c,clockForFight(c.fightId),worldToScreen,{reducedMotion});
   if(mouth) {
    // Twin open intake caliper brackets instead of a closed circle around the boss mouth
@@ -267,7 +359,7 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
    }
   }
  },
-  restore(fights){anchors.length=0;anchors.hold=null;mouth=null;warnings.clear();for(const r of Object.values(fights||{}))if(r.cast&&!r.suspended&&!r.terminal){
+  restore(fights){anchors.length=0;anchors.hold=null;mouth=null;mawFlare=null;mawDeathSeam=null;warnings.clear();for(const r of Object.values(fights||{}))if(r.cast&&!r.suspended&&!r.terminal){
    const spec=requireCapitalBossEncounter(r.encounterId);
    const b=spec&&spec.score&&spec.score.beats&&spec.score.beats.find(b=>b.id===r.cast.beatId);
    if(!b) continue;
@@ -275,6 +367,6 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
     fireAt:r.cast.startedAt+b.tellTicks,endAt:r.cast.startedAt+b.tellTicks+b.activeTicks});
   }},
   inspect(){return [...warnings.values()].map(c=>({castId:c.castId,fightId:c.fightId,shapeCount:c.shapes.length}));},
-  destroy(){off.splice(0).forEach(fn=>fn());warnings.clear();ctx.clearRect(0,0,canvas.width,canvas.height);},
+  destroy(){off.splice(0).forEach(fn=>fn());warnings.clear();mawFlare=null;mawDeathSeam=null;ctx.clearRect(0,0,canvas.width,canvas.height);},
  };
 }

@@ -91,27 +91,26 @@ export function liveSwarmIronMaw(state) {
     ? record : null;
 }
 
-function hasArmedDetonator(state, targetId, generation, isSpent) {
+function hasLiveMawPayload(state, targetId, generation) {
   if (!Number.isSafeInteger(generation)) return false;
-  const target = state.entities.get(targetId);
-  return !!(target?.alive && target.data?.detonator && occupantGenerationOf(target) === generation
-    && !isSpent?.(target));
+  const target = state.entities?.get(targetId);
+  return !!(target?.alive && occupantGenerationOf(target) === generation);
 }
 
 /** Shared copy for the live recovery readout and the recovery receipt. */
-export function ironMawRecoveryInstruction(state, isSpent) {
+export function ironMawRecoveryInstruction(state) {
   const { recoveryThrowInstruction, recoveryLatchInstruction, recoveryHullInstruction } = IRON_MAW.swarmMouth;
   const tether = state.player?.tether;
   if (tether?.active) {
     const line = state.combat?.attachments?.byId?.[tether.attachmentId];
     return line?.state === 'active' && line.ownerId === state.playerId && line.targetId === tether.targetId
-      && hasArmedDetonator(state, line.targetId, line.targetGeneration, isSpent)
+      && hasLiveMawPayload(state, line.targetId, line.targetGeneration)
       ? recoveryThrowInstruction : recoveryHullInstruction;
   }
   const preview = state.masslineAcquisition;
   const selected = preview?.selected;
   return selected?.status === 'ready' && Number.isFinite(preview.validUntil) && state.simTime <= preview.validUntil
-    && hasArmedDetonator(state, selected.targetId, selected.occupantGeneration, isSpent)
+    && hasLiveMawPayload(state, selected.targetId, selected.occupantGeneration)
     ? recoveryLatchInstruction : recoveryHullInstruction;
 }
 
@@ -119,21 +118,30 @@ export function ironMawRecoveryInstruction(state, isSpent) {
 export function readIronMawMouth(state, out = {}) {
   if (state?.run?.wave !== 5) return null;
   const fight = liveSwarmIronMaw(state);
-  const recovery = fight?.recovery;
-  if (fight?.phase !== 'recovery' || fight.suspended || !recovery
-      || recovery.cancelled || recovery.mawFed) return null;
-  const exposure = IRON_MAW.score.beats.find((beat) => beat.id === recovery.beatId)?.expose;
-  if (!exposure || fight.clock - recovery.startedAt >= exposure.durationTicks) return null;
+  if (!fight || fight.suspended) return null;
+  const spec = IRON_MAW.swarmMouth;
+  const recovery = fight.recovery;
+  const jawDuration = recovery && Number.isFinite(recovery.durationTicks)
+    ? recovery.durationTicks : spec.openTicks;
+  const jawOpen = fight.phase === 'recovery' && !fight.suspended && !!recovery
+    && !recovery.cancelled && spec.openingBeats.includes(recovery.beatId)
+    && fight.clock - recovery.startedAt < jawDuration;
+  const stunnedOpen = Number.isFinite(fight.mawStunUntil) && fight.mawStunUntil > fight.clock;
+  const stuckOpen = fight.clock >= spec.stuckOpenTicks;
+  if (!jawOpen && !stunnedOpen && !stuckOpen) return null;
   const boss = state.entities.get(fight.bossId);
   if (!boss?.alive || boss.data?.lootTableId !== 'dreadnought_boss' || !(boss.radius > 0)) return null;
 
-  const { bowOffset, radiusScale } = IRON_MAW.swarmMouth;
+  const { centerAhead, radius } = spec;
   out.fight = fight;
   out.boss = boss;
   out.forwardX = Math.cos(boss.rot || 0);
   out.forwardZ = Math.sin(boss.rot || 0);
-  out.x = boss.pos.x + out.forwardX * boss.radius * bowOffset;
-  out.z = boss.pos.z + out.forwardZ * boss.radius * bowOffset;
-  out.radius = boss.radius * radiusScale;
+  out.x = boss.pos.x + out.forwardX * centerAhead;
+  out.z = boss.pos.z + out.forwardZ * centerAhead;
+  out.radius = radius;
+  out.jawOpen = jawOpen;
+  out.stunnedOpen = stunnedOpen && !jawOpen;
+  out.stuckOpen = stuckOpen;
   return out;
 }

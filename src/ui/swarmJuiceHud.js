@@ -317,8 +317,11 @@ export const swarmJuiceHud = {
     // --- the announcer ------------------------------------------------------------
     const activeCall = this._calls[0];
     // Iron Maw's brief opening needs the aiming ring and its instruction to read immediately.
+    // After the 120 s safety rule the jaw is open until death; that is not a moment to mute the
+    // announcer for the rest of the fight.
+    const mawMouth = readIronMawMouth(st, this._mawAperture);
     const giveOpeningRoom = activeCall && activeCall.kind !== 'bossdown'
-      && readIronMawMouth(st, this._mawAperture);
+      && mawMouth && mawMouth.stuckOpen !== true;
     while (this._calls.length && (giveOpeningRoom || simNow > this._calls[0].until)) {
       const dead = this._calls.shift();
       if (dead.node) dead.node.remove();
@@ -684,7 +687,11 @@ export const swarmJuiceHud = {
     if (!p || typeof p.text !== 'string' || !p.text || !this._dom) return;
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
     const kind = p.kind || '';
-    if (kind !== 'bossdown' && readIronMawMouth(this.state, this._mawAperture)) return;
+    if (kind !== 'bossdown') {
+      const mouth = readIronMawMouth(this.state, this._mawAperture);
+      // The stuck-open safety rule is a permanent state, not a moment; let calls speak.
+      if (mouth && mouth.stuckOpen !== true) return;
+    }
     const displayText = swarmAnnounceDisplayText(p.text, kind);
     if (!displayText) return;
     const pri = CALL_PRIORITY[kind] ?? CALL_PRIORITY_DEFAULT;
