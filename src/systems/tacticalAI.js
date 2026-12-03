@@ -78,7 +78,8 @@ import { getCombatKernel } from '../combat/kernel.js';
 import { setThrusterHealth, isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { isTumbling } from '../combat/tumbleStatus.js';
-import { selectIncomingMassCue, INCOMING_MASS_CUE_KIND, INCOMING_MASS_CUE_TICKS } from '../render/incomingMassCue.js';
+import { INCOMING_MASS_CUE_KIND, INCOMING_MASS_CUE_TICKS } from '../render/incomingMassCue.js';
+import { MOVING_BODY_MIN_SPEED, planarBodyRadius, rankIncomingBodyThreat } from '../ai/reflexes.js';
 import { driveCounterplay, isCounterplayOwned, rebindCounterplayCast } from '../ai/counterplay/live.js';
 import { PackBrain } from '../ai/pack/packBrain.js';
 import { bindPlayerAwareness, updatePlayerAwareness } from '../ai/playerAwareness.js';
@@ -90,40 +91,12 @@ import { placeCounterplayAdventure, clearCounterplayAdventure } from '../ai/coun
 globalThis.__SF_TACTICAL_AI_EVALUATED__ = true;
 
 const OWNERSHIP_REFRESH_TICKS = 3;
-const incomingMassContacts = [];
-const incomingMassPool = [];
-
-/**
- * The incoming-mass candidate law, shared verbatim by the lane walk and the universe
- * fallback: alive, solid, fast (≥120 wu/s), not a projectile/pickup/field emitter, and a
- * real physics threat — a tumbling or drive-dead craft, or a dynamic body. Writes the
- * pooled contact; the pool is the caller's, sized once.
- */
-function admitIncomingMassContact(state, player, body) {
-  if (body === player || !body || !body.alive || body.collides === false || !body.pos || !body.vel
-    || !(body.vel.x * body.vel.x + body.vel.z * body.vel.z >= 120 * 120)) return;
-  const ship = body.type === 'ship' || body.type === 'drone';
-  if (body.type === 'projectile' || body.type === 'pickup' || body.type === 'fieldEmitter') return;
-  const tumbling = ship && isTumbling(state, body);
-  if (!tumbling && !isDynamicPhysicsBodyEntity(body)) return;
-  const index = incomingMassContacts.length;
-  const contact = incomingMassPool[index] || (incomingMassPool[index] = {});
-  contact.id = body.id;
-  contact.pos = body.pos;
-  contact.vel = body.vel;
-  contact.radius = body.radius;
-  contact.planarRadius = body.planarRadius;
-  contact.kind = ship ? 'ship' : 'hazard';
-  contact.tumbling = tumbling;
-  contact.disabled = ship && state.combat?.entities?.[String(body.id)]?.capabilities?.drive === false;
-  incomingMassContacts.push(contact);
-}
+const INCOMING_MASS_MIN_SPEED_SQ = MOVING_BODY_MIN_SPEED * MOVING_BODY_MIN_SPEED;
 
 /** Runs even while the NPC think stack is quiet: a thrown body can still reach the player. */
 export function emitIncomingMassCue(state, bus) {
   const player = state.entities?.get(state.playerId);
-  if (state.mode !== 'flight' || !player || player.alive === false || !bus?.emit) return;
-  incomingMassContacts.length = 0;
+  if (state.mode !== 'flight' || !player?.pos || player.alive === false || !bus?.emit) return;
   // F1(a) — the per-tick candidate walk rides the entity index's physics-owned body lane
   // instead of the whole universe: physicsBodies holds exactly the entities whose pose the
   // physics owns (shouldSyncPhysicsBodyEntity), and the per-body predicate below keeps the
@@ -134,15 +107,19 @@ export function emitIncomingMassCue(state, bus) {
   const index = state.entityIndex;
   const rows = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
     && Array.isArray(index.physicsBodies) ? index.physicsBodies : null;
-  if (rows) {
-    for (const body of rows) admitIncomingMassContact(state, player, body);
-  } else {
-    for (const body of state.entities.values()) admitIncomingMassContact(state, player, body);
+  const playerR = planarBodyRadius(player, 16);
+  let threat = null;
+  for (const body of rows || state.entities.values()) {
+    if (body === player || !body || !body.alive || body.collides === false || !body.pos || !body.vel
+      || !(body.vel.x * body.vel.x + body.vel.z * body.vel.z >= INCOMING_MASS_MIN_SPEED_SQ)) continue;
+    const type = body.type;
+    if (type === 'projectile' || type === 'pickup' || type === 'fieldEmitter') continue;
+    const ship = type === 'ship' || type === 'drone';
+    const tumbling = ship && isTumbling(state, body);
+    if (!tumbling && !isDynamicPhysicsBodyEntity(body)) continue;
+    if (ship && !tumbling && state.combat?.entities?.[String(body.id)]?.capabilities?.drive !== false) continue;
+    threat = rankIncomingBodyThreat(player, body, playerR, threat);
   }
-  const threat = selectIncomingMassCue(player, incomingMassContacts);
-  // Do not retain world/entity references between sessions in the reusable contact pool.
-  for (const contact of incomingMassContacts) { contact.pos = null; contact.vel = null; }
-  incomingMassContacts.length = 0;
   // No targetId: ActionVfx anchors the cue on the resolved id — the thrown body, not the
   // pilot it threatens (the HUD tell treats a targetless telegraph as aimed at the player).
   if (threat) bus.emit('ai:telegraph', { entityId: threat.bodyId,

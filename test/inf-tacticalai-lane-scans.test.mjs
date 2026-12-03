@@ -112,6 +112,26 @@ test('the cue reads the same threat through the body lane and through the univer
   assert.ok(!lane.events.some((e) => e.entityId === 'slow'));
 });
 
+test('the cue sees the first fast tick and breaks equal ETAs by string ID on both paths', () => {
+  for (const ready of [true, null]) {
+    const h = boot({ ready });
+    h.thrown.vel.x = 0;
+    const bodies = [rock(2, 180, 119), rock(10, 180, 119)];
+    for (const body of bodies) {
+      h.state.entities.set(body.id, body);
+      h.state.entityIndex?.physicsBodies.push(body);
+    }
+    emitIncomingMassCue(h.state, h.bus);
+    assert.equal(h.events.length, 0);
+
+    for (const body of bodies) body.vel.x = 120;
+    ticks(h, 1, (h) => emitIncomingMassCue(h.state, h.bus));
+    assert.deepEqual(h.events, [{
+      entityId: 10, kind: 'engine_flare', phase: 'incoming_mass', durationTicks: 24, tick: 101,
+    }]);
+  }
+});
+
 test('a scripted presentation mover (physicsBody:false) is not a thrown body on the lane path', () => {
   const lane = boot({ ready: true });
   const scripted = { id: 'scripted', type: 'debris', alive: true, pos: { x: 160, z: 0 },
