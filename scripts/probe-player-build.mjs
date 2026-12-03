@@ -342,13 +342,14 @@ async function recordSwarmArenaFlight({ arenaId, round }) {
   JSON.stringify(swarmSpaceStageEvidence));
 }
 
-async function recordFoundryFirstScreen() {
-  let projection;
-  try {
-    projection = await withPlaywrightDeadline(T(10000), () => new Error('Foundry first-screen projection did not respond'),
-      () => page.evaluate(readFoundryFirstScreenProjection, foundryFirstScreenLandmarks()));
-  } catch (error) {
-    projection = { error: String(error?.message || error).slice(0, 160) };
+async function recordFoundryFirstScreen(projection) {
+  if (projection === undefined) {
+    try {
+      projection = await withPlaywrightDeadline(T(10000), () => new Error('Foundry first-screen projection did not respond'),
+        () => page.evaluate(readFoundryFirstScreenProjection, foundryFirstScreenLandmarks()));
+    } catch (error) {
+      projection = { error: String(error?.message || error).slice(0, 160) };
+    }
   }
   const evidence = evaluateFoundryFirstScreen(projection);
   foundryFirstScreenEvidence = evidence;
@@ -660,8 +661,8 @@ async function finishAgainNetwork(work, evidence) {
   }
 }
 
-function armSwarmControl(input) {
-  const { route, gpuWork } = typeof input === 'string' ? { route: input } : input;
+function armSwarmControl(input, readFoundryProjection) {
+  const { route, gpuWork, foundryLandmarks } = typeof input === 'string' ? { route: input } : input;
   const again = route === 'again';
   const witnessName = again ? '__SF_SWARM_AGAIN_WITNESS__' : '__SF_SWARM_LAUNCH_WITNESS__';
   if (window.__SF_WORLD_DRAW_WITNESS__ || window[witnessName]) return 'draw-witness-in-use';
@@ -728,6 +729,15 @@ function armSwarmControl(input) {
       if (!evidence.reveal) {
         evidence.reveal = { atMs, worldFrame, token: run.retireToken, id: player.id, generation, admission,
           firstPlayableFrameAtMs: render.firstPlayableFrameAt };
+        if (foundryLandmarks) {
+          // Capture the establishing camera on this submitted frame. The trusted
+          // movement used by the separate control witness dismisses that camera.
+          try {
+            evidence.foundryFirstScreen = { ...readFoundryProjection(foundryLandmarks), worldFrame };
+          } catch (error) {
+            evidence.foundryFirstScreen = { error: String(error?.message || error).slice(0, 160), worldFrame };
+          }
+        }
       }
       if (evidence.reveal.token !== run.retireToken || evidence.reveal.id !== player.id
         || evidence.reveal.generation !== generation || evidence.reveal.admission !== admission) return;
@@ -917,7 +927,10 @@ async function runSwarmAgainCycles() {
 
 async function checkSwarmColdLaunch(button, beforeLaunch, captureReveal) {
   const witnessName = '__SF_SWARM_LAUNCH_WITNESS__';
-  const armed = await page.evaluate(armSwarmControl, 'launch');
+  const foundryLandmarks = !swarmArena && !smallViewport ? foundryFirstScreenLandmarks() : null;
+  const armed = foundryLandmarks
+    ? await page.evaluate(`(${armSwarmControl})(${JSON.stringify({ route: 'launch', foundryLandmarks })}, (${readFoundryFirstScreenProjection}))`)
+    : await page.evaluate(armSwarmControl, 'launch');
   let controlError = armed === 'armed' ? null : armed;
   let domRevealObserved = false;
   try {
@@ -930,7 +943,9 @@ async function checkSwarmColdLaunch(button, beforeLaunch, captureReveal) {
         catch (error) { controlError = String(error?.message || error).slice(0, 160); }
         finally { swarmLaunchEvidence = await finishSwarmControl(witnessName); }
       }
-      await captureReveal();
+      await captureReveal(foundryLandmarks ? (swarmLaunchEvidence?.foundryFirstScreen ?? {
+        error: 'Foundry projection was not observed on the first uncovered world submission',
+      }) : undefined);
     });
   } finally {
     if (armed === 'armed' && !domRevealObserved) swarmLaunchEvidence = await finishSwarmControl(witnessName);
@@ -1129,13 +1144,14 @@ try {
   const launchButton = page.getByRole('button', { name: 'Launch round 1', exact: true });
   if (coldLaunch) await dwellBefore(launchButton, setupDwellMs, 'actualSetupDwellMs');
   const beforeSwarmLaunch = await observeBeforeLaunch();
-  const captureSwarmReveal = async () => {
-    if (!swarmArena && !smallViewport) await recordFoundryFirstScreen();
+  const captureSwarmReveal = async (foundryProjection) => {
+    if (!swarmArena && !smallViewport) await recordFoundryFirstScreen(foundryProjection);
     const state = await page.evaluate(readFlightState);
     if (swarmArena) await recordSwarmArenaFlight(state);
     const file = '02-swarm-reveal.png';
     await capture(file);
     const picture = resolutionEvidence.captures[file];
+    if (coldLaunch) picture.capturedAfterControlWitness = swarmLaunchEvidence?.status === 'submitted';
     if (coldLaunch && chromiumHardware) {
       const gpu = picture?.gpu;
       if (gpu?.software !== false || !/D3D11|Direct3D11/i.test(gpu.renderer ?? '')) {
