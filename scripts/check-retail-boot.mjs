@@ -395,30 +395,26 @@ export function inspectFlight() {
   const meter = hud?.querySelector('[role="meter"][aria-label="Speed"]');
   const value = meter?.getAttribute('aria-valuenow');
   const speed = visible(meter) && value?.trim() ? Number(value) : null;
-  // The shipped journal persists the renderer's first playable paint only after the flight veil
-  // releases. Reading the persisted copy avoids triggering the on-demand loading census.
-  const journal = JSON.parse(sessionStorage.getItem('sf:startup-journal:v1') || 'null')?.current;
+  const firstPictureReceipt = overlay?.dataset?.firstPlayableFrameAt;
+  const firstPictureAt = firstPictureReceipt?.trim() ? Number(firstPictureReceipt) : null;
   const failure = [...document.querySelectorAll('[data-startup-failure], .sf-ng-launch-error')].find(visible);
   const hudVisible = visible(hud) && hud.getAttribute('aria-hidden') !== 'true' && !hud.inert;
   const screensClosed = !!screens && screens.getAttribute('aria-hidden') === 'true' && !visible(screens);
   const canvasVisible = visible(canvas) && canvas.clientWidth > 100 && canvas.clientHeight > 100;
   const overlayVisible = visible(overlay);
-  const firstPictureAt = journal?.sample?.firstPlayableFrameAt ?? null;
-  const journalStatus = journal?.status || null;
-  const currentNavigation = journal?.timeOrigin === performance.timeOrigin;
   const swarmRound = document.body.classList.contains('sf-swarm-flight') && visible(round) ? round.textContent.trim() : null;
   return {
-    ready: journalStatus === 'playing' && Number.isFinite(firstPictureAt) && journal.sample.contextLost !== true
+    ready: !failure && Number.isFinite(firstPictureAt)
       && hudVisible && screensClosed && canvasVisible && !overlayVisible
       && !document.body.classList.contains('ui-modal-open') && Number.isFinite(speed),
-    speed, firstPictureAt, journalStatus, phase: journal?.phase || null, hudVisible, screensClosed, canvasVisible,
-    currentNavigation, swarmRound, armoryVisible: visible(screens) && visible(armory), overlayVisible,
+    speed, firstPictureAt, hudVisible, screensClosed, canvasVisible,
+    swarmRound, armoryVisible: visible(screens) && visible(armory), overlayVisible,
     failure: failure?.textContent.trim().slice(0, 300) || null,
   };
 }
 
 export function isRetailFlightReady(seen, mode) {
-  return seen.ready && (mode !== 'swarm' || (seen.currentNavigation && seen.swarmRound === 'ROUND 1'));
+  return seen.ready && (mode !== 'swarm' || seen.swarmRound === 'ROUND 1');
 }
 
 async function waitForFlightObservation(page, timeoutMs, flight, select) {
@@ -428,9 +424,7 @@ async function waitForFlightObservation(page, timeoutMs, flight, select) {
       .catch(() => null); // SwiftShader can hold the main thread between loading milestones.
     if (seen) {
       flight.lastObservation = seen;
-      if (seen.failure || ['failed', 'returned-to-menu'].includes(seen.journalStatus)) {
-        throw new Error(seen.failure || `the startup journal reported ${seen.journalStatus}`);
-      }
+      if (seen.failure) throw new Error(seen.failure);
       if (select(seen)) return seen;
     }
     await sleep(Math.min(250, Math.max(0, deadline - Date.now())));
@@ -503,7 +497,6 @@ async function exerciseFlight(page, options, record) {
       await page.locator(LAUNCH_SELECTOR).click({ timeout: options.menuTimeoutMs });
     }
     flight.stage = 'first playable picture';
-    // The journal stamps first paint once per game launch, even if Equipment is still covering it.
     const flightReady = (seen) => isRetailFlightReady(seen, options.mode);
     const ready = await waitForFlightObservation(page, options.flightTimeoutMs, flight, flightReady);
     record('flight', true, `${swarm ? 'Swarm round 1 (Hornet)' : 'Adventure'} flight HUD and first playable picture (${Math.round(ready.firstPictureAt)} ms since navigation)`);

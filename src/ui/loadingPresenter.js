@@ -669,7 +669,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     activeStage = stage;
     // A launch that starts a new veil gives the HUD and the screens back to the shell (bootEntry
     // mirrors this into body.sf-boot-open); the pre-roll raises it again for flight.
-    if (overlay.dataset) delete overlay.dataset.veilScene;
+    if (overlay.dataset) {
+      delete overlay.dataset.veilScene;
+      delete overlay.dataset.firstPlayableFrameAt;
+    }
     overlay.style.display = 'flex'; overlay.classList.remove('hidden');
     if (wasHidden) stampVeilShown(source);
     overlay.setAttribute('aria-busy', 'true'); overlay.dataset.loadingStage = String(stage.id || 'loading');
@@ -980,7 +983,17 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         if (render) render.veilLiftAt = Math.round(clockNow());
         cancelRevealWait(); ring?.finish();
         // A small, bounded finish interval lets the needle settle before removing the shell.
-        const reveal = () => hide({ releaseAfterReveal: !armoryPresented });
+        const reveal = () => {
+          const firstPictureAt = render?.firstPlayableFrameAt;
+          if (!armoryPresented && !openingArmoryReview?.mounted && !disposed && !startupFailure && visible()
+              && state?.mode === 'flight' && state.render === render && render.admissionRunGeneration === revealGeneration
+              && render.contextLost !== true && Number.isFinite(firstPictureAt)) {
+            // The overlay belongs to this document and this launch. Retail checks can read
+            // the revealed picture time without enabling the development startup journal.
+            overlay.dataset.firstPlayableFrameAt = String(firstPictureAt);
+          }
+          hide({ releaseAfterReveal: !armoryPresented });
+        };
         if (ring?.mounted) revealDeadlineTimer = setTimeout(reveal, REVEAL_FINISH_MS);
         else reveal(); // no decorative instrument to finish on minimal shells
         if (render) render.veilPollCost = { source, calls: 1, worstMs: ms(clockNow() - tPoll),
@@ -1040,6 +1053,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       ? String(messageValue.message) : String(messageValue ?? 'No technical detail was provided.');
     return { code, stage, message };
   }
+    delete overlay.dataset.firstPlayableFrameAt;
   function showStartupFailure(payload = {}) {
     if (disposed || startupFailure || !eventMatchesCurrentGeneration(payload)) return false;
     finishOpeningArmoryReview(false);
