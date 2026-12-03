@@ -82,7 +82,7 @@ export function createFoundryStoredLight(bake, own) {
   return lighting;
 }
 
-export function makeFoundryStoredLightMaterial(source, lighting, { floor = false, wornSteel = null } = {}) {
+export function makeFoundryStoredLightMaterial(source, lighting, { floor = false, wornSteel = null, floorLightResponse = 1 } = {}) {
   const material = new THREE.MeshBasicMaterial({
     color: source.color, map: source.map, vertexColors: source.vertexColors,
     side: source.side, fog: source.fog, name: source.name, toneMapped: source.toneMapped,
@@ -91,16 +91,19 @@ export function makeFoundryStoredLightMaterial(source, lighting, { floor = false
     Object.assign(shader.uniforms, lighting.uniforms);
     const transformUniform = 'uniform mat4 foundryWorldToHall;';
     if (floor) {
+      shader.uniforms.foundryFloorLightResponse = { value: floorLightResponse };
       shader.vertexShader = `${transformUniform}\nvarying vec2 foundryDeckXZ;\n${shader.vertexShader}`
         .replace('#include <project_vertex>', `${vertexPosition}\nfoundryDeckXZ = foundryHallXZ;`);
-      shader.fragmentShader = `${lightUniforms}\n${transformUniform}\nvarying vec2 foundryDeckXZ;\n${shader.fragmentShader}`
+      shader.fragmentShader = `${lightUniforms}\n${transformUniform}\nuniform float foundryFloorLightResponse;\nvarying vec2 foundryDeckXZ;\n${shader.fragmentShader}`
         .replace('#include <color_fragment>', /* glsl */`
           #include <color_fragment>
           vec2 toEye = (foundryWorldToHall * vec4(cameraPosition, 1.0)).xz - foundryDeckXZ;
           vec2 sheenOffset = 40.0 * toEye * inversesqrt(max(dot(toEye, toEye), 1.0));
           float smoothness = smoothstep(0.05, 0.42, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));
-          vec3 gloss = max(vec3(0.0), foundryLightAt(foundryDeckXZ + sheenOffset) - vec3(0.02));
-          diffuseColor.rgb = diffuseColor.rgb * foundryLightAt(foundryDeckXZ) + gloss * smoothness * 0.036;
+          vec3 ambient = vec3(0.02);
+          vec3 gloss = max(vec3(0.0), foundryLightAt(foundryDeckXZ + sheenOffset) - ambient);
+          vec3 floorLight = mix(ambient, foundryLightAt(foundryDeckXZ), foundryFloorLightResponse);
+          diffuseColor.rgb = diffuseColor.rgb * floorLight + gloss * smoothness * 0.036 * foundryFloorLightResponse;
         `);
     } else {
       shader.vertexShader = `${lightUniforms}\n${transformUniform}\nvarying vec3 foundrySurfaceLight;\n

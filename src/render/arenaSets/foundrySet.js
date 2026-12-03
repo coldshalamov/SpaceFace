@@ -990,7 +990,9 @@ function* createFoundrySetSteps(scene, {
     lightBakeStats = { width: bake.width, height: bake.height, bakeMs: bake.bakeMs, cacheHit: bake.cacheHit === true };
     syncStoredLightSpace();
     lightDirectionField = createFoundryStoredLightDirection(bake);
-    const deck = own(makeFoundryStoredLightMaterial(floor, storedLight, { floor: true }));
+    // Keep the steel's ambient value and shaped pools. Soften the broad reflection
+    // under the pilot while the hazard paint and practicals keep their own response.
+    const deck = own(makeFoundryStoredLightMaterial(floor, storedLight, { floor: true, floorLightResponse: 0.18 }));
     const structure = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: floor.map }));
     const painted = own(makeFoundryStoredLightMaterial(paint, storedLight, { floor: true }));
     const joint = own(makeFoundryStoredLightMaterial(grout, storedLight, { floor: true }));

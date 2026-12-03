@@ -173,16 +173,25 @@ test('the stored-light ramp carries the plan colours: sodium house, white-orange
     minX: -40, minZ: -40, maxX: 40, maxZ: 40, texelWu: 10, directionTexelWu: 20,
     lamps: [{ layer: 0, x: 0, z: 0, radius: 30, strength: 1 }], occluders: [],
   });
-  const material = makeFoundryStoredLightMaterial(source, createFoundryStoredLight(bake, (texture) => {
+  const lighting = createFoundryStoredLight(bake, (texture) => {
     t.after(() => texture.dispose());
     return texture;
-  }), { floor: true });
-  t.after(() => { material.dispose(); source.dispose(); });
-  const shader = { vertexShader: THREE.ShaderLib.basic.vertexShader, fragmentShader: THREE.ShaderLib.basic.fragmentShader, uniforms: {} };
+  });
+  const material = makeFoundryStoredLightMaterial(source, lighting, { floor: true });
+  const deck = makeFoundryStoredLightMaterial(source, lighting, { floor: true, floorLightResponse: 0.18 });
+  t.after(() => { material.dispose(); deck.dispose(); source.dispose(); });
+  const shader = { ...THREE.ShaderLib.basic, uniforms: {} };
+  const deckShader = { ...THREE.ShaderLib.basic, uniforms: {} };
   material.onBeforeCompile(shader);
+  deck.onBeforeCompile(deckShader);
   assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.69, 0\.38\)/);
   assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.478, 0\.165\)/);
   assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.851, 0\.627\)/);
+  assert.equal(deck.customProgramCacheKey(), material.customProgramCacheKey());
+  assert.equal(deckShader.fragmentShader, shader.fragmentShader);
+  assert.equal(deckShader.uniforms.foundryDials, shader.uniforms.foundryDials);
+  assert.equal(shader.uniforms.foundryFloorLightResponse.value, 1);
+  assert.equal(deckShader.uniforms.foundryFloorLightResponse.value, 0.18);
 });
 
 test('the Foundry intro uses its remaining preparation slot for the first scheduled ship', async () => {
