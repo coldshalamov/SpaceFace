@@ -696,10 +696,12 @@ export function createRepresentativeCombatActorView() {
     epoch = sequence = coverageTick = 0;
   }
 
-  function validateRows(frame) {
+  function validateRows(frame, ranges) {
     if (frame?.scope !== REPRESENTATIVE_COMBAT_SCOPE) return false;
     const { rows } = frame;
     let hasPlayerRecipe = false;
+    let actorStart = frame.rowCount;
+    let projectileEnd = 0;
     // The codec checked lengths, identities and values. Validate the visual keys
     // before advancing the reader or mutating a retained actor.
     for (let i = 0; i < frame.rowCount; i++) {
@@ -707,6 +709,7 @@ export function createRepresentativeCombatActorView() {
       const key = rows[at + ROW.VISUAL_KEY];
       const handedBack = (rows[at + ROW.FLAGS] & HAND_BACK) !== 0;
       if (isAdventurePlayerRecipeKey(key)) {
+        if (actorStart === frame.rowCount) actorStart = i;
         if (rows[at + ROW.ID] !== frame.playerId) return false;
         if (handedBack) {
           const handbackVisualRevision = rows[at + ROW.OWNER_ID];
@@ -718,14 +721,26 @@ export function createRepresentativeCombatActorView() {
         continue;
       }
       const recipe = representativeCombatActorRecipe(key);
-      if (!recipe && (handedBack || !weaponDrawRecipe(key))) return false;
-      if (recipe?.data.roomKind === 'plate' && !handedBack
+      if (!recipe) {
+        if (handedBack || !weaponDrawRecipe(key)) return false;
+        projectileEnd = i + 1;
+        continue;
+      }
+      if (actorStart === frame.rowCount) actorStart = i;
+      if (recipe.data.roomKind === 'plate' && !handedBack
           && (rows[at + PLATE_ROOM_WAVE] < 1 || rows[at + ROW.RADIUS] !== recipe.radius)) return false;
     }
-    return hasPlayerRecipe === !!frame.playerRecipe;
+    if (hasPlayerRecipe !== !!frame.playerRecipe) return false;
+    // Live packets write bolts first and actors second. Older interleaved packets can
+    // have overlapping ranges and still use the same per-row recipe filters.
+    if (ranges) {
+      ranges.actorStart = actorStart;
+      ranges.projectileEnd = projectileEnd;
+    }
+    return true;
   }
 
-  function applyAccepted(frame) {
+  function applyAccepted(frame, actorStart = 0) {
     if (frame.epoch < epoch || (frame.epoch === epoch
       && (frame.sequence <= sequence || frame.coverageTick < coverageTick))) return false;
     const { rows } = frame;
@@ -733,7 +748,7 @@ export function createRepresentativeCombatActorView() {
     const previousActors = [...byId.values()];
     poseEntities.length = 0;
     const adjacent = sequence > 0 && coverageTick + 1 === frame.coverageTick;
-    for (let i = 0; i < frame.rowCount; i++) {
+    for (let i = actorStart; i < frame.rowCount; i++) {
       const at = i * ROW.STRIDE;
       const key = rows[at + ROW.VISUAL_KEY];
       const handedBack = (rows[at + ROW.FLAGS] & HAND_BACK) !== 0;

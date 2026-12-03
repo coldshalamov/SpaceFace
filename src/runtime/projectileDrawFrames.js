@@ -96,7 +96,7 @@ function createTrack() {
  * Never interpolates across lives. A bolt that has left the newest packet is still drawn until
  * the presented clock reaches the tick it ended on; a bolt the clock has not reached yet waits.
  */
-export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActorRecipe, hasValidatedVisualKeys } = {}) {
+export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActorRecipe, getValidatedProjectileEnd } = {}) {
   const entities = [];
   const spare = [];
   const tracks = new Map();
@@ -207,7 +207,8 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     if (frame.scope !== scope) return;
     if (frame.epoch < receivedEpoch || (frame.epoch === receivedEpoch && receivedSequence >= frame.sequence)) return;
     const { rows } = frame;
-    if (!hasValidatedVisualKeys?.(frame)) {
+    const validatedEnd = getValidatedProjectileEnd?.(frame);
+    if (validatedEnd === undefined) {
       for (let index = 0; index < frame.rowCount; index++) {
         const at = index * ROW.STRIDE;
         const visualKey = rows[at + ROW.VISUAL_KEY];
@@ -219,7 +220,8 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     const time = Number.isFinite(frame.simTime) ? frame.simTime : tick * TICK_S;
     pushClock(tick, time);
     applied++;
-    for (let index = 0; index < frame.rowCount; index++) {
+    const projectileEnd = validatedEnd ?? frame.rowCount;
+    for (let index = 0; index < projectileEnd; index++) {
       const at = index * ROW.STRIDE;
       const recipe = weaponDrawRecipe(rows[at + ROW.VISUAL_KEY]);
       if (!recipe) continue;

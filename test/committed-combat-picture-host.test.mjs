@@ -3,7 +3,14 @@ import test from 'node:test';
 
 import { createPresentationRunner } from '../src/core/presentationRunner.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
-import { createCommittedCombatPictureHost } from '../src/runtime/committedCombatFrame.js';
+import { weaponDrawKey } from '../src/render/weapons/recipes.js';
+import {
+  COMBAT_DRAW_ROW as ROW, createCombatDrawPacketWriter, createSharedCombatDrawPacket,
+} from '../src/runtime/combatDrawPacket.js';
+import {
+  createCommittedCombatFrameReceiver, createCommittedCombatFrameView, createCommittedCombatPictureHost,
+  writeCommittedCombatFrame,
+} from '../src/runtime/committedCombatFrame.js';
 
 function packet(lifecycleGeneration = 0) {
   return {
@@ -12,6 +19,68 @@ function packet(lifecycleGeneration = 0) {
     resolvedInputSequence: 4, outcomeSequence: 5,
   };
 }
+
+test('committed readers retain the first actor and projectile across both transports', () => {
+  for (const shared of [false, true]) {
+    const coverage = packet();
+    const state = { playerId: coverage.playerId, simTime: coverage.coverageTick / 60 };
+    const layout = { capacity: 2 };
+    const descriptor = shared ? createSharedCombatDrawPacket(layout.capacity, layout) : null;
+    const writer = createCombatDrawPacketWriter(descriptor, layout);
+    const view = createCommittedCombatFrameView();
+    const receiver = createCommittedCombatFrameReceiver(view, () => coverage.admissionGeneration);
+    if (descriptor) assert.ok(receiver.bindShared({ ...coverage, descriptor: structuredClone(descriptor) }));
+
+    function publish(actorKey) {
+      const writeRow = (rows, offset, id, key) => {
+        rows.fill(0, offset, offset + ROW.STRIDE);
+        rows[offset + ROW.ID] = id;
+        rows[offset + ROW.BIRTH_GENERATION] = 1;
+        rows[offset + ROW.BIRTH_TICK] = 20;
+        rows[offset + ROW.VISUAL_KEY] = key;
+      };
+      function appendCombatActorRows(_state, { rows }, start) {
+        writeRow(rows, start * ROW.STRIDE, 7, actorKey);
+        return 1;
+      }
+      appendCombatActorRows.confirmPublication = () => {};
+      assert.ok(writeCommittedCombatFrame(writer, state, coverage, {
+        ...coverage, outcomes: { sequenceForCoverage: () => 5 },
+        fillProjectileRows(_state, { rows }) {
+          writeRow(rows, 0, 24, weaponDrawKey('wpn_pulse_laser_s'));
+          return { rowCount: 1 };
+        },
+        appendCombatActorRows, fillAcquisition: () => ({}),
+      }));
+      if (!descriptor) {
+        const envelope = writer.takeTransfer();
+        const moved = structuredClone(envelope, { transfer: [envelope.buffer] });
+        assert.ok(writer.returnCredit(receiver.acceptTransfer({ ...coverage, ...moved })));
+      }
+      return receiver.read();
+    }
+
+    const first = publish(1_000_000_000);
+    assert.equal(view.applyAccepted(first, coverage.admissionGeneration), true);
+    assert.deepEqual(view.actors.entities.map(actor => actor.id), [7]);
+    assert.deepEqual(view.projectiles.entities.map(bolt => bolt.id), [24]);
+
+    const directView = createCommittedCombatFrameView();
+    const reversed = first.rows.slice();
+    reversed.copyWithin(0, ROW.STRIDE, 2 * ROW.STRIDE);
+    reversed.set(first.rows.subarray(0, ROW.STRIDE), ROW.STRIDE);
+    assert.equal(directView.applyAccepted({ ...first, rows: reversed }, coverage.admissionGeneration), true);
+    assert.deepEqual(directView.actors.entities.map(actor => actor.id), [7]);
+    assert.deepEqual(directView.projectiles.entities.map(bolt => bolt.id), [24]);
+
+    coverage.coverageTick++;
+    coverage.gameplayCommit++;
+    coverage.physicsCommit++;
+    coverage.monotonicMs++;
+    assert.equal(publish(999_999), first, 'an unknown key does not replace an accepted frame');
+    assert.equal(receiver.getStats().invalid, 1);
+  }
+});
 
 test('a picture receipt preserves the packet selected for the world draw', () => {
   const host = createCommittedCombatPictureHost();

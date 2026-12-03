@@ -70,10 +70,11 @@ export function writeCommittedCombatFrame(writer, state, coverage, {
 export function createCommittedCombatFrameView() {
   const readerProofs = new WeakMap();
   let validatedProjectileFrame = null;
+  let validatedProjectileEnd;
   const projectiles = createProjectileDrawView({
     scope: REPRESENTATIVE_COMBAT_SCOPE,
     isActorRecipe: key => isAdventurePlayerRecipeKey(key) || representativeCombatActorRecipe(key),
-    hasValidatedVisualKeys: frame => frame === validatedProjectileFrame,
+    getValidatedProjectileEnd: frame => frame === validatedProjectileFrame ? validatedProjectileEnd : undefined,
   });
   const actors = createRepresentativeCombatActorView();
   const beams = createCombatBeamDrawView();
@@ -130,11 +131,12 @@ export function createCommittedCombatFrameView() {
 
   function createReader(admissionGeneration, lifecycleGeneration) {
     let validated = null;
+    const ranges = {};
     const reader = createCombatDrawPacketReader({
       validateSample(frame) {
         if (frame.contentVersion !== CONTENT_VERSION || frame.admissionGeneration !== admissionGeneration()
             || (lifecycleGeneration && frame.lifecycleGeneration !== lifecycleGeneration())
-            || !beams.validate(frame) || !validatePlayerRecipe(frame) || !actors.validateRows(frame)) return false;
+            || !beams.validate(frame) || !validatePlayerRecipe(frame) || !actors.validateRows(frame, ranges)) return false;
         validated = frame;
         return true;
       },
@@ -154,14 +156,19 @@ export function createCommittedCombatFrameView() {
       proof.rowCount = frame.rowCount;
       proof.epoch = frame.epoch;
       proof.sequence = frame.sequence;
+      proof.actorStart = ranges.actorStart;
+      proof.projectileEnd = ranges.projectileEnd;
       return frame;
     };
     return reader;
   }
 
   function applyAccepted(frame, admissionGeneration) {
-    if (!frame || frame.contentVersion !== CONTENT_VERSION || frame.admissionGeneration !== admissionGeneration
-      || !actors.applyAccepted(frame)) return false;
+    if (!frame || frame.contentVersion !== CONTENT_VERSION || frame.admissionGeneration !== admissionGeneration) return false;
+    const proof = readerProofs.get(frame);
+    const verified = proof && proof.rows === frame.rows && proof.rowCount === frame.rowCount
+      && proof.epoch === frame.epoch && proof.sequence === frame.sequence;
+    if (!actors.applyAccepted(frame, verified ? proof.actorStart : undefined)) return false;
     if (frame.playerRecipe && (acceptedPlayerRecipe?.bytes !== frame.playerRecipeBytes
         || acceptedPlayerRecipe?.epoch !== frame.epoch)) {
       acceptedPlayerRecipe = { bytes: frame.playerRecipeBytes, recipe: frame.playerRecipe, epoch: frame.epoch,
@@ -171,9 +178,10 @@ export function createCommittedCombatFrameView() {
     }
     // The reader already checked all visual keys and handback markers, and the
     // actor view admitted this sample's lifetime and commit.
-    const proof = readerProofs.get(frame);
-    if (proof?.rows === frame.rows && proof.rowCount === frame.rowCount
-        && proof.epoch === frame.epoch && proof.sequence === frame.sequence) validatedProjectileFrame = frame;
+    if (verified) {
+      validatedProjectileFrame = frame;
+      validatedProjectileEnd = proof.projectileEnd;
+    }
     try {
       projectiles.apply(frame);
     } finally {
