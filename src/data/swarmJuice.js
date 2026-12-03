@@ -295,9 +295,8 @@ export function kilnHostsArena(arenaId) {
   return arenaId === KILN_HOST_ARENA_ID;
 }
 
-/** Round-start lines for rounds 1–10 (boss rounds speak on the boss card instead). */
+/** Round-start lines for rounds 2–10 (boss rounds speak on the boss card instead). */
 export const KILN_START_LINES = Object.freeze({
-  1: 'Doors open. Try to last.',
   2: 'Second helping. Mind both doors.',
   3: 'Pointy little dart. Lovely.',
   4: 'Both sides. How romantic.',
@@ -350,6 +349,8 @@ export const KILN_CLEAR_LINES = Object.freeze([
  */
 export function kilnMomentLine(kind, { wave = 0 } = {}) {
   const w = Number.isInteger(wave) && wave > 0 ? wave : 0;
+  // Let the first round's machinery and combat carry the handoff through the clear.
+  if (w === 1) return null;
   if (kind === 'start') {
     if (w > 0 && w % 5 === 0) return null;
     if (KILN_START_LINES[w]) return KILN_START_LINES[w];

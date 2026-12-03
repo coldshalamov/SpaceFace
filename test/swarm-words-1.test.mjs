@@ -63,7 +63,7 @@ test('the slam card carries the round words once — no ROUND/N under the Round 
   assert.equal(round1.kicker, '', 'the persistent plate already says ROUND 1');
   assert.equal(round1.title, '', 'the persistent plate already says Doors Open');
   assert.equal(round1.sub, 'Ten Wasps, one gate.');
-  assert.equal(round1.kiln, 'Doors open. Try to last.', 'her start line rides a non-Kiln subtitle');
+  assert.equal(round1.kiln, null, 'round one stays quiet until the pilot acts');
 
   const round2 = swarmSlamBanner({ wave: 2, arenaId: 'helios_core' });
   assert.equal(round2.sub, 'Second helpings, darling. Mind both doors.');
