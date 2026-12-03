@@ -1579,8 +1579,6 @@ export function createSimLaneRuntime({
   // 2026-11-21: drawn ship poses 1.4 s stale in the no-freeze gate). Same glide law as the
   // fence: velocity decays with the shared tau, so silence reads as bodies easing to a
   // glide — never a hard stop — and fresh writes (age under one interval) apply untouched.
-  let poseTableWriteCount = -1;
-  let poseTableWriteAtMs = -1;
   const flightPictureStale = createFlightPictureWatchdog();
   function resetFlightPictureHold() {
     flightPictureStale(0, false);
@@ -1589,17 +1587,6 @@ export function createSimLaneRuntime({
   function peekPoseWrites() {
     if (poseShared) return poseReader.peekWrites();
     return poseTransferArrivals;
-  }
-  // ONE WORLD CLOCK: the facade holds exactly what the pose table says. It used to coast each
-  // row along its velocity on the WALL clock for up to a second of table silence — a second
-  // extrapolation, on a different clock, beside the snapshot fence's. The fence is the one
-  // extrapolation owner now (PRESENTATION_EXTRAPOLATION_S); this only stamps when the table moved.
-  function notePoseTableWrite(now) {
-    const writes = peekPoseWrites();
-    if (writes !== poseTableWriteCount) {
-      poseTableWriteCount = writes;
-      poseTableWriteAtMs = now;
-    }
   }
   const dirtyActorPoseIds = new Set();
   const dirtyActorAngleIds = new Set();
@@ -1886,7 +1873,6 @@ export function createSimLaneRuntime({
     newerLegacyPoseIds.clear();
     poseFacadeRows = 0;
     if (poseFeed.active) {
-      notePoseTableWrite(now);
       applyPoseFeedToFacade(poseFeed.snapshot);
       if (!combatDrawEnabled) flyProjectilesTo(poseFeed.snapshot.simTime);
     }
@@ -1963,7 +1949,9 @@ export function createSimLaneRuntime({
       const packetAt = actor?.isPlayer === true && combatActorView.owns(actor.id, actor.occupantGeneration)
         && picture && combatActorView.epoch === picture.epoch && Number.isFinite(timeOrigin)
         ? picture.timeOrigin + picture.monotonicMs - timeOrigin : null;
-      const legacyAt = !picture && poseFeed.active && poseTableWriteAtMs >= 0 ? poseTableWriteAtMs : null;
+      // Use the table accepted for this frame. Rejected transfers and unsampled shared
+      // writes do not refresh the picture that the window can submit.
+      const legacyAt = !picture && poseFeed.active ? snapshot.advancedAtMs : null;
       hasLivePacket = Number.isFinite(packetAt);
       hasFreshPacket = hasLivePacket && now - packetAt <= WORLD_HOLD_PLATE_MS;
       prepareWorldHoldPicture(flightPictureStale(now, true, packetAt, legacyAt));

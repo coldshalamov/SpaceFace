@@ -24,6 +24,9 @@ import {
 } from '../src/runtime/representativeCombatActors.js';
 import { defaultShipAppearance } from '../src/core/shipAppearance.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
+import {
+  clearWorldHoldPlate, submitWorldHoldPicture, worldHoldPlateVisible, worldHoldPlateWillClearOnSubmit,
+} from '../src/render/focusPausePlate.js';
 import { updateShipPitchPresentation } from '../src/render/shipPitchPresentation.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
 import { bindSabEnvelopeChannel, SAB_ENV_KIND, SAB_ENV_STATUS, sabEnvelopePostReply } from '../scripts/lib/simSabEnvelope.mjs';
@@ -86,6 +89,76 @@ const clockReply = (seq, extra = {}) => ({
   stateTick: seq, simTime: seq / 60, journalStart: 0, journalEnd: 0,
   pack: { count: 0, start: 0, end: 0 },
   ...extra,
+});
+
+test('transfer picture hold follows only the accepted current-lifecycle compatibility pose', (t) => {
+  let now = 100;
+  t.mock.method(performance, 'now', () => now);
+  const h = acceptedActorFixture(t, false);
+  const restoreDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ style: {}, remove() {} }), body: { appendChild() {} } },
+  });
+  t.after(() => {
+    clearWorldHoldPlate();
+    if (restoreDocument) Object.defineProperty(globalThis, 'document', restoreDocument);
+    else delete globalThis.document;
+  });
+
+  const pose = createPoseTableWriter();
+  const player = { id: 1, occupantGeneration: 41, pos: { x: 10, y: 0, z: 0 } };
+  const source = { playerId: player.id, entityList: [player], tick: 1, simTime: 1 / 60 };
+  function writePose(lifecycleGeneration) {
+    assert.equal(pose.write(source, { getActiveGeneration: () => 1 }, { lifecycleGeneration }), 1);
+    return { kind: 'poseTable', sequence: pose.getStats().writes, buffer: pose.takeTransfer() };
+  }
+
+  h.lane.runner.setClockActive(true);
+  const first = writePose(0);
+  h.receive(first);
+  h.pump();
+  assert.equal(worldHoldPlateVisible(), false, 'the initial accepted sample is fresh');
+  assert.equal(h.diag().poseTable.ageMs, 0);
+
+  now = 250;
+  h.receive(first);
+  h.pump();
+  now = 290;
+  h.receive({ kind: 'poseTable', sequence: 99, buffer: new ArrayBuffer(0) });
+  h.pump();
+  assert.equal(h.posts.filter(post => post.kind === 'poseTableAck').length, 3, 'rejected payloads still return credit');
+  now = 301;
+  h.pump();
+  assert.equal(h.diag().poseTable.ageMs, 201);
+  assert.equal(worldHoldPlateVisible(), true, 'duplicates and malformed transfers cannot refresh the old picture');
+
+  now = 310;
+  source.tick = 2;
+  source.simTime = 2 / 60;
+  h.receive(writePose(0));
+  h.pump();
+  assert.equal(worldHoldPlateWillClearOnSubmit(), true, 'the new accepted picture clears on its first submit');
+  assert.equal(worldHoldPlateVisible(), true, 'the cover stays until that submit succeeds');
+  submitWorldHoldPicture();
+  assert.equal(worldHoldPlateVisible(), false);
+
+  h.state.timeScale = 0;
+  now = 900;
+  h.pump();
+  assert.equal(worldHoldPlateVisible(), false, 'intentional pause disarms the deadline');
+  h.lane.runner.setLifecycleGeneration(1);
+  h.state.timeScale = 1;
+  h.pump();
+  assert.equal(worldHoldPlateVisible(), false, 'a resumed lifecycle starts with a new deadline');
+  now = 1101;
+  h.receive(writePose(0));
+  h.pump();
+  assert.equal(worldHoldPlateVisible(), true, 'an accepted transfer from the old lifecycle cannot satisfy the new one');
+  now = 1102;
+  h.receive(writePose(1));
+  h.pump();
+  assert.equal(worldHoldPlateWillClearOnSubmit(), true);
 });
 
 test('held transfer completion stamps the applied window journal generation and exact range', (t) => {
