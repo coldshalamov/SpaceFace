@@ -972,25 +972,30 @@ test('the first flight submit preserves the prepared opening graph instead of se
     'ordinary pose, visibility, LOD, and camera selection resume only after the exact first picture is submitted, and camera follow advances on the presented world frame');
 });
 
-test('opening admission waits for a visible whole-ship LOD transition after authored swap settles', async () => {
+test('opening admission waits for visible LOD transitions without reading bounds of settled roots', async (t) => {
   const transition = deferred();
   const scene = new THREE.Scene();
   const root = new THREE.Group();
   root.userData.authoredAssetState = 'authored';
   root.userData.authoredUpgradePromise = Promise.resolve({ status: 'authored' });
   root.userData.wholeShipLodTransitionPromise = transition.promise;
-  scene.add(root);
+  const settledRoot = new THREE.Group();
+  settledRoot.userData.authoredAssetState = 'authored';
+  settledRoot.userData.authoredUpgradePromise = Promise.resolve({ status: 'authored' });
+  const settledBounds = t.mock.method(settledRoot, 'updateWorldMatrix');
+  scene.add(root, settledRoot);
 
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
   camera.position.set(0, 0, 10);
   camera.lookAt(0, 0, 0);
   camera.updateMatrixWorld(true);
   const entity = { id: 'lod-opening-root', type: 'ship', alive: true, radius: 1 };
+  const settledEntity = { ...entity, id: 'settled-opening-root' };
   const owner = {
-    state: { entities: new Map([[entity.id, entity]]) },
+    state: { entities: new Map([[entity.id, entity], [settledEntity.id, settledEntity]]) },
     cam: { obj: camera },
     scene,
-    _meshes: new Map([[entity.id, root]]),
+    _meshes: new Map([[entity.id, root], [settledEntity.id, settledRoot]]),
     renderer: {},
     _shadowDepthEnabled: () => false,
   };
@@ -999,6 +1004,7 @@ test('opening admission waits for a visible whole-ship LOD transition after auth
   const pending = renderSystem._openingFirstPictureUpgradePromises.call(owner);
   assert.deepEqual(pending, [transition.promise],
     'the retained settled base promise is ignored while the live LOD child replacement still blocks');
+  assert.equal(settledBounds.mock.callCount(), 0, 'a settled root without an LOD transition cannot enter the wait set');
   assert.deepEqual(owner._openingFirstPicturePendingEvidence, [{
     kind: 'whole-ship-lod',
     entityId: entity.id,
@@ -1015,7 +1021,7 @@ test('opening admission waits for a visible whole-ship LOD transition after auth
   transition.resolve({ swapped: true });
   await wait;
   assert.equal(completed, true);
-  scene.remove(root);
+  scene.remove(root, settledRoot);
 });
 
 test('loading startup bypasses broad authored queues and admits the exact submission once', async () => {

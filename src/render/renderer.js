@@ -35233,9 +35233,7 @@ export const render = {
         upgradeStrideAt = upgradeNow();
       }
       const entity = entities && typeof entities.get === 'function' ? entities.get(id) : null;
-      if (!entity || entity.alive === false || entity._noMesh) continue;
-      if (!openingEntityRootIntersectsCamera(root, entity, camera, this.scene)
-          && !shadowRoots.has(root)) continue;
+      if (!root || !entity || entity.alive === false || entity._noMesh) continue;
       const userData = root.userData || {};
       const status = userData.authoredAssetState;
       const settled = status === 'authored'
@@ -35249,11 +35247,14 @@ export const render = {
         || status === 'cancelled-before-load'
         || status === 'orphaned-before-swap'
         || status === 'orphaned-after-pipeline-compile';
-      let completion = userData.authoredUpgradePromise;
       const lodTransition = userData.wholeShipLodTransitionPromise;
       // The base promise is deliberately retained on the boundary for diagnostics and duplicate
       // request suppression, so its mere presence does not mean work is still live once the
       // authored state has settled. LOD replacement has its own identity-cleared in-flight promise.
+      if (settled && !lodTransition) continue;
+      if (!openingEntityRootIntersectsCamera(root, entity, camera, this.scene)
+          && !shadowRoots.has(root)) continue;
+      let completion = userData.authoredUpgradePromise;
       if (!settled) {
         if (typeof userData.requestAuthoredUpgrade === 'function') {
           // Census roots intersect the first presented frame — visible class, not ambient.
