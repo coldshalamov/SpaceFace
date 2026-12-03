@@ -17,14 +17,21 @@ function removeRangeByIdentity(attribute, record) {
 
 function insertInOrder(list, value) {
   // Publication follows registration order even when producers write in reverse order.
-  let index = list.length;
+  const last = list.length - 1;
+  if (last < 0 || list[last].index <= value.index) {
+    list.push(value);
+    return;
+  }
+  let index = last;
   while (index > 0 && list[index - 1].index > value.index) index--;
   list.splice(index, 0, value);
 }
 
-function removeFromWorkset(list, value) {
-  const index = list.indexOf(value);
-  if (index >= 0) list.splice(index, 1);
+function removeFromWorkset(list, value, knownIndex) {
+  const index = knownIndex !== undefined && list[knownIndex] === value ? knownIndex : list.indexOf(value);
+  if (index < 0) return;
+  if (index === list.length - 1) list.pop();
+  else list.splice(index, 1);
 }
 
 function addWorkOwner(owner) {
@@ -49,7 +56,7 @@ function compareOwnerOrder(left, right) {
   return left.index - right.index;
 }
 
-function refreshBindingWork(binding) {
+function refreshBindingWork(binding, knownIndex) {
   const owner = binding.owner;
   if (owner.invalid || owner.disposed) return;
   const pending = binding.forceFull || binding.pending.end > binding.pending.start;
@@ -60,7 +67,7 @@ function refreshBindingWork(binding) {
     if (bindings.length === 0) addWorkOwner(owner);
     insertInOrder(bindings, binding);
   } else {
-    removeFromWorkset(bindings, binding);
+    removeFromWorkset(bindings, binding, knownIndex);
     if (bindings.length === 0) removeWorkOwner(owner);
   }
 }
@@ -302,7 +309,7 @@ function validateBindingForPublication(binding) {
   return true;
 }
 
-function publishBinding(binding, epoch, forceFull, probeForced = false) {
+function publishBinding(binding, index, epoch, forceFull, probeForced = false) {
   if (validateBindingForPublication(binding) !== true || binding.owner.invalid) return false;
   const attribute = binding.attribute;
   const start = forceFull ? 0 : binding.pending.start;
@@ -364,7 +371,8 @@ function publishBinding(binding, epoch, forceFull, probeForced = false) {
   if (binding.rangeRecordUses > 0) coordinatorDiagnostics.updateRangeRecordReuses++;
   binding.rangeRecordUses++;
   resetBindingPending(binding);
-  refreshBindingWork(binding);
+  // A user-supplied attribute hook can enqueue work during publication and move this slot.
+  refreshBindingWork(binding, index);
   return true;
 }
 
@@ -439,9 +447,9 @@ function publishOwner(owner, scene, camera, epoch, captureSequence) {
       if (owner.invalid) return;
       const binding = bindings[index];
       if (binding.forceFull && (eligibility >= 2 || binding.forceReason !== 'interrupted-render')) {
-        published = publishBinding(binding, epoch, true) || published;
+        published = publishBinding(binding, index, epoch, true) || published;
       } else if (eligibility >= 2 && binding.pending.end > binding.pending.start) {
-        published = publishBinding(binding, epoch, probeForceFull, probeForceFull) || published;
+        published = publishBinding(binding, index, epoch, probeForceFull, probeForceFull) || published;
       }
       // A completed publication may remove this binding from the workset.
       if (bindings[index] === binding) index++;

@@ -381,6 +381,29 @@ test('sparse writes visit only dirty bindings and keep owner order across masked
   assert.equal(cleanBindingVisits, 0);
   for (const index of [12, 37]) acknowledgeUpdate(owners[index].bindings[1].attribute);
   coordinator.disarm(epoch);
+
+  const owner = owners[12];
+  const reentrantOrder = [];
+  const [first, second] = owner.bindings;
+  first.attribute.updateRanges.push = function (range) {
+    reentrantOrder.push(first.index);
+    return Array.prototype.push.call(this, range);
+  };
+  second.attribute.updateRanges.push = function (range) {
+    reentrantOrder.push(second.index);
+    markDynamicBufferItems(owner, first.index, 1);
+    return Array.prototype.push.call(this, range);
+  };
+  markDynamicBufferItems(owner, second.index, 2);
+  commitDynamicBufferOwner(owner, 4);
+  const reentrantEpoch = coordinator.arm();
+  scene.onBeforeRender({}, scene, normal, null);
+  assert.deepEqual(reentrantOrder, [1, 0], 'a newly marked earlier binding moves the current slot and still uploads');
+  assert.deepEqual(first.attribute.updateRanges.slice(), [{ start: 3, count: 3 }]);
+  assert.equal(owner.workBindings.length, 0);
+  acknowledgeUpdate(first.attribute);
+  acknowledgeUpdate(second.attribute);
+  coordinator.disarm(reentrantEpoch);
   coordinator.dispose();
 });
 
@@ -724,12 +747,23 @@ test('dense one-times and five-times fanout stays at 31 ranges and charges packe
   for (const attribute of allAttributes) acknowledgeInitial(attribute);
   coordinator.disarm(epoch);
 
+  const listWork = { indexOf: 0, splice: 0 };
+  for (const owner of coordinator.owners) {
+    for (const method of Object.keys(listWork)) {
+      owner.workBindings[method] = function (...args) {
+        listWork[method]++;
+        return Array.prototype[method].apply(this, args);
+      };
+    }
+  }
   const requestedBytes = () => coordinator.getDiagnostics().owners.reduce(
     (sum, owner) => sum + owner.requestedUploadBytes,
     0,
   );
 
   for (const population of [18, 90]) {
+    listWork.indexOf = 0;
+    listWork.splice = 0;
     const allocationsBefore = coordinator.getDiagnostics().updateRangeAllocations;
     const publicationsBefore = coordinator.getDiagnostics().updateRangePublications;
     const requestedBefore = requestedBytes();
@@ -767,6 +801,8 @@ test('dense one-times and five-times fanout stays at 31 ranges and charges packe
       'four seven-attribute sprite buckets plus one three-attribute trail pool still publish once each',
     );
     assert.equal(allAttributes.reduce((sum, attribute) => sum + attribute.updateRanges.length, 0), 31);
+    assert.deepEqual(listWork, { indexOf: 0, splice: 26 },
+      'ordered writes append and each final published binding pops without a search');
 
     const expectedBytes = (4 * (3 + 2 + 1 + 3 + 1 + 2 + 1) + population * (16 + 3 + 1))
       * Float32Array.BYTES_PER_ELEMENT;
