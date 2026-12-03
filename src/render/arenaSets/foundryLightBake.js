@@ -245,6 +245,23 @@ function encode(value) {
 
 function packLayers(light, grid, output) {
   const layers = new Uint8Array(output.width * output.height * 4);
+  if (grid === output) {
+    // The authored bake already lands on the output texels. Keep resampling for finer
+    // solve grids and preserve its handling of non-finite data from custom inputs.
+    let src = 0;
+    for (let dst = 0; dst < layers.length; src += 3, dst += 4) {
+      const house = light[src];
+      const fire = light[src + 1];
+      const gate = light[src + 2];
+      if (!Number.isFinite(house) || !Number.isFinite(fire) || !Number.isFinite(gate)) break;
+      layers[dst] = encode(house);
+      layers[dst + 1] = encode(fire);
+      layers[dst + 2] = encode(gate);
+      layers[dst + 3] = 255;
+    }
+    if (src === light.length) return layers;
+  }
+
   const index = new Int32Array(output.width);
   const fractions = new Float32Array(output.width);
   const ratio = output.step / grid.step;
