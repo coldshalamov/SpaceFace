@@ -1703,9 +1703,9 @@ export const physics = {
       const limit = this._projectileSweepLimitScratch;
       if (!projectileSweepLimitInto(limit, proj, start, proj.pos)) continue;
       sweepCandidate = true;
-      sweepSegmentCount++;
       const reach = Math.hypot(proj.pos.x - start.x, proj.pos.z - start.z) * 0.5 + (proj.radius || 0) + 120;
       if (!(reach > 0)) continue;
+      sweepSegmentCount++;
       const cx = (start.x + proj.pos.x) * 0.5;
       const cz = (start.z + proj.pos.z) * 0.5;
       unionMinX = Math.min(unionMinX, cx - reach);
