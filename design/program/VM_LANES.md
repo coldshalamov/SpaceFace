@@ -11,6 +11,8 @@ Use the VM provider's supported NVIDIA Windows graphics driver for its GPU confi
 
 Use a shallow, blob-filtered checkout on the VM's persistent disk. Fetch the pinned commits shown by `--dry-run` or by the runner's missing-source message with `git fetch --depth=1 origin <sha>`. Install project dependencies with `npm ci --ignore-scripts`. The runner uses installed Chrome via `SF_CHROMIUM` or its standard Windows install path, so Electron and `gh` are unnecessary. Run these from the repository root.
 
+The measurement lanes need the repository checkout with its tracked game assets. The `agent-code-packet` artifact is a source snapshot for code review and omits those assets. For a new VM checkout, use `git clone --depth=1 --filter=blob:none --single-branch --branch master https://github.com/coldshalamov/SpaceFace.git`. On an existing clean `master`, use `git pull --ff-only origin master`. The Round 12 input tape is tracked under `design/program/vm-fixtures/`. Paths beginning with `.devshots/` are local run output or local archives. If a request returns 404 after updating, include its full URL or file path and the checkout SHA in the report.
+
 ```powershell
 node scripts/run-vm-lane.mjs --lane=1 --backend=software --label=launch-smoke --dry-run
 node scripts/run-vm-lane.mjs --lane=1 --backend=d3d11 --label=t4-launch-a
@@ -54,6 +56,7 @@ Run three alternating pairs with matched content, backend, settings, and input. 
 ### Next jobs in Lane 2
 
 - **Crowded-flight stage profile.** Use one settled Foundry window with pass timers, the existing draw census, and a CPU profile outside the timed interval. Hand back the limiting stage and one concrete owner that can remove work. Run a bounded paired comparison only for that owner.
+- **Balanced Foundry light budget.** The current scene has ten direct light rows plus ambient and no native shadow pass. Compare it against a Foundry-only candidate that allocates a key, the player work spotlight, and two existing event-priority point slots before shader warmup. Keep the stored hall lighting. Compare crowded-flight timing and inspect the player's rim, ships entering the beam, and combat flashes in matched frames. Return the candidate and evidence in one PR so the release lead can judge the cost and the look together.
 - **Long-session growth.** Run the existing Foundry soak, recording heap, resident GPU resources, and frame gaps at 5, 15, 30, and 60 minutes. Report whether they plateau and show the owner of any recurring growth.
 - **Input and encounter receipts.** Collect the current Easy throw outcomes and room kills, then fly the ordinary Iron Maw round. Preserve the input seed and the frame around each miss, kill, or death. Provide rates and repeatable cases for the gameplay owner.
 
