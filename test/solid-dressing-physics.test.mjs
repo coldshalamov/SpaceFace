@@ -10,7 +10,9 @@ import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { measuredSkinAllowedFor } from '../src/data/collisionProxyManifests.js';
 import { modelTruthRow } from '../src/data/modelTruth.js';
-import { insertDressingRow, getDressingRow } from '../src/world/dressingTable.js';
+import { WORLD_ONE_OFFS } from '../src/data/worldOneOffs.js';
+import { world } from '../src/systems/world.js';
+import { dropDressingRow, getDressingRow, insertDressingRow, markDressingRowPoseDirty } from '../src/world/dressingTable.js';
 import {
   dressingStaticLayerFor,
   dressingStaticVersion,
@@ -150,6 +152,86 @@ test('dressing layers retain separate static rosters and invalidate each owner o
   assert.equal(dressingStaticLayerFor(state), dressingStaticLayerFor(state));
 });
 
+test('Helios ghost spin updates presentation without rescanning fixed native bodies', async () => {
+  const state = createGameState(4242);
+  const active = state.world.activeSector = { worldOneOffSpins: [], pois: [], dressing: [] };
+  const source = WORLD_ONE_OFFS.find(row => row.id === 'oneoff_the_settling');
+  const host = Object.assign(Object.create(world), { state, helpers: {} });
+  const ghost = host._spawnPlaceProp(active, { id: source.sectorId }, source.placeId, { x: 100, z: 100 }, {
+    paletteClass: 'standard', rot: source.rot, radius: source.radius, worldOneOff: true,
+  });
+  assert.equal(ghost.collides, false);
+  host._trackOneOffSpin(active, ghost.id, source.spin);
+
+  const fixed = Array.from({ length: 24 }, (_, i) => ({
+    id: 200 + i, type: 'station', alive: true, collides: true, radius: 6, mass: 24,
+    pos: { x: i * 100, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, angVel: 0, data: {},
+    physicsBody: { schemaVersion: 1, radius: 6, mass: 24, inertiaY: 48, dynamic: false, ccd: false, revision: 0 },
+  }));
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+  try {
+    const initial = dressingStaticLayerFor(state, fixed, 1);
+    owner.syncFromEntityLayers(initial.statics, [], initial.staticVersion, null, { budgetMints: false });
+    assert.equal(owner.records.size, fixed.length);
+    let reconciliations = 0;
+    const reuse = owner._reuseUnchangedStaticRecord.bind(owner);
+    owner._reuseUnchangedStaticRecord = (...args) => {
+      reconciliations++;
+      return reuse(...args);
+    };
+    const visualVersion = state.world.dressing.version;
+    for (let step = 0; step < 8; step++) {
+      host._tickWorldOneOffSpin(1 / 60, state);
+      const layer = dressingStaticLayerFor(state, fixed, 1);
+      owner.syncFromEntityLayers(layer.statics, [], layer.staticVersion);
+    }
+    assert.equal(reconciliations, 0, 'eight ghost pose writes need no fixed-body reconciliation');
+    assert.equal(dressingStaticLayerFor(state, fixed, 1), initial);
+    assert.equal(state.world.dressing.version, visualVersion + 8);
+    assert.ok(ghost.rot > source.rot);
+    assert.ok(state.world.dressing.dirtyPoseIds.has(ghost.id));
+  } finally {
+    owner.dispose();
+  }
+});
+
+test('dressing physics revisions follow loaded solids and same-life collision transitions', () => {
+  const state = createGameState(7010);
+  const oldSolid = insertDressingRow(state, { collides: true, physicsBody: { dynamic: false } });
+  const ghost = insertDressingRow(state);
+  // Restore a table carrying the original rows and visual version but no retained physics state.
+  state.world.dressing = { ...state.world.dressing, byId: null };
+  const initial = dressingStaticLayerFor(state);
+  assert.deepEqual(initial.statics, [oldSolid]);
+
+  ghost.collides = true;
+  ghost.physicsBody = { dynamic: false };
+  markDressingRowPoseDirty(state, ghost.id);
+  const admitted = dressingStaticLayerFor(state);
+  assert.ok(admitted.staticVersion > initial.staticVersion);
+  assert.deepEqual(admitted.statics, [oldSolid, ghost]);
+
+  ghost.pos.x = 20;
+  ghost.rot = 0.5;
+  markDressingRowPoseDirty(state, ghost.id);
+  const moved = dressingStaticLayerFor(state);
+  assert.ok(moved.staticVersion > admitted.staticVersion);
+  assert.equal(moved.statics[1].pos.x, 20);
+  assert.equal(moved.statics[1].rot, 0.5);
+
+  ghost.collides = false;
+  markDressingRowPoseDirty(state, ghost.id);
+  const withdrawn = dressingStaticLayerFor(state);
+  assert.ok(withdrawn.staticVersion > moved.staticVersion);
+  assert.deepEqual(withdrawn.statics, [oldSolid]);
+  assert.equal(dropDressingRow(state, ghost.id), true);
+  assert.equal(dressingStaticLayerFor(state), withdrawn);
+  assert.equal(dropDressingRow(state, oldSolid.id), true);
+  const removed = dressingStaticLayerFor(state);
+  assert.ok(removed.staticVersion > withdrawn.staticVersion);
+  assert.deepEqual(removed.statics, []);
+});
+
 test('solid dressing rows join the SG-02 static layer as fixed measured-skin bodies', async () => {
   const t = bootCore(7011);
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
@@ -182,10 +264,10 @@ test('solid dressing rows join the SG-02 static layer as fixed measured-skin bod
     assert.equal(inside, true, 'row center is solid');
     assert.equal(outside, false, 'open space is not solid');
 
-    // Version folding: a dressing change (not an entity change) must force a reconcile.
+    // The presentation-only insertion leaves the existing collider layer current.
     insertDressingRow(t.state, { pos: { x: 500, z: 500 }, radius: 12, data: {} });
     const next = dressingStaticLayerFor(t.state, [], 0);
-    assert.notEqual(next.staticVersion, layer.staticVersion, 'dressing bump folds into the static version');
+    assert.equal(next.staticVersion, layer.staticVersion, 'ghost insertion leaves the physical version current');
     assert.equal(next.statics.length, layer.statics.length, 'ghost rows never ride the layer');
   } finally {
     owner.dispose();

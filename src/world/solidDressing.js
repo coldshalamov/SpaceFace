@@ -18,7 +18,7 @@
 import { primitiveBlocksSegment } from '../combat/lineOfSight.js';
 import { modelTruthRow, modelTruthSkinPrimitives } from '../data/modelTruth.js';
 import { skinContains } from '../data/modelTruthMath.js';
-import { ensureDressingTable } from './dressingTable.js';
+import { dressingPhysicsVersion, ensureDressingTable, isSolidDressingRow } from './dressingTable.js';
 
 // Below this the drawn object is smaller than the smallest craft hull — colliding it would
 // put an invisible keep-out wall around a light pin a pilot can barely see.
@@ -109,9 +109,8 @@ export function stampSolidDressing(data, options = {}) {
   return plan;
 }
 
-// Folded static-layer version: any dressing change or entity-static change forces one
-// reconcile. Entity static versions count plain layer touches per session; dressing versions
-// count row inserts/drops/pose writes — both stay far below the span in practice.
+// Folded static-layer version: entity-static changes and physical dressing changes
+// force reconciliation. Both revisions stay well below the span in practice.
 const DRESSING_VERSION_SPAN = 0x2000000; // 2^25
 
 const EMPTY_BASE_STATICS = Object.freeze([]);
@@ -119,17 +118,18 @@ const LAYER_CACHE = new WeakMap(); // dressing table -> base roster -> folded la
 
 export function dressingStaticVersion(state, baseVersion = 0) {
   const table = ensureDressingTable(state);
-  return table.version * DRESSING_VERSION_SPAN + Math.max(0, baseVersion | 0);
+  return dressingPhysicsVersion(table) * DRESSING_VERSION_SPAN + Math.max(0, baseVersion | 0);
 }
 
 /**
  * The SG-02/projectile static layer: the entity statics plus every collidable dressing row,
- * cached per base roster until either membership version changes. The two owners advance
+ * cached per base roster until either physical revision changes. The two owners advance
  * independent versions. Returns the cached array (do not mutate) and its folded version
  * for the owner's reconcile gate.
  */
 export function dressingStaticLayerFor(state, baseStatics = EMPTY_BASE_STATICS, baseVersion = 0) {
   const table = ensureDressingTable(state);
+  const dressingVersion = dressingPhysicsVersion(table);
   const roster = Array.isArray(baseStatics) ? baseStatics : EMPTY_BASE_STATICS;
   const base = Math.max(0, baseVersion | 0);
   let layers = LAYER_CACHE.get(table);
@@ -138,18 +138,16 @@ export function dressingStaticLayerFor(state, baseStatics = EMPTY_BASE_STATICS, 
     LAYER_CACHE.set(table, layers);
   }
   let cache = layers.get(roster);
-  if (!cache || cache.dressingVersion !== table.version || cache.baseVersion !== base) {
+  if (!cache || cache.dressingVersion !== dressingVersion || cache.baseVersion !== base) {
     const statics = roster.slice();
     for (const row of table.rows) {
-      if (row && row.alive !== false && row.collides === true && row.physicsBody !== false) {
-        statics.push(row);
-      }
+      if (isSolidDressingRow(row)) statics.push(row);
     }
     cache = {
-      dressingVersion: table.version,
+      dressingVersion,
       baseVersion: base,
       statics,
-      staticVersion: table.version * DRESSING_VERSION_SPAN + base,
+      staticVersion: dressingVersion * DRESSING_VERSION_SPAN + base,
     };
     layers.set(roster, cache);
   }

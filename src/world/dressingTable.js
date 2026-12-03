@@ -7,6 +7,36 @@ import { markAuxRowDirty, markAuxRowRemoved } from './auxRowJournal.js';
 
 export const DRESSING_TABLE_SCHEMA = 'spaceface.dressingTable.v1';
 
+const physicsDressing = new WeakMap();
+
+export function isSolidDressingRow(row) {
+  return !!row && row.alive !== false && row.collides === true && row.physicsBody !== false;
+}
+
+function physicsDressingState(table) {
+  let physical = physicsDressing.get(table);
+  if (!physical) {
+    const rows = new WeakSet();
+    for (const row of table.rows) if (isSolidDressingRow(row)) rows.add(row);
+    physical = { version: table.version, rows };
+    physicsDressing.set(table, physical);
+  }
+  return physical;
+}
+
+export function dressingPhysicsVersion(table) {
+  return physicsDressingState(table).version;
+}
+
+function publishDressingPhysicsChange(physical, row) {
+  if (isSolidDressingRow(row)) {
+    physical.rows.add(row);
+    physical.version++;
+  } else if (physical.rows.delete(row)) {
+    physical.version++;
+  }
+}
+
 function finite(n, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
@@ -60,6 +90,7 @@ function allocateDressingId(state, table, reserved = 0) {
 export function insertDressingRow(state, spec = {}) {
   spec = racingDressingSpec(state, spec);
   const table = ensureDressingTable(state);
+  const physical = physicsDressingState(table);
   const id = allocateDressingId(state, table, spec.id);
   const row = {
     id,
@@ -86,6 +117,7 @@ export function insertDressingRow(state, spec = {}) {
   table.byId.set(id, row);
   table.dirtyPoseIds.add(id);
   table.version++;
+  publishDressingPhysicsChange(physical, row);
   markAuxRowDirty(table, id);
   return row;
 }
@@ -99,10 +131,13 @@ export function getDressingRow(state, id) {
 /** Journal a pose-affecting write to a live row; the version bump fires the renderer pose gate. */
 export function markDressingRowPoseDirty(state, id) {
   const table = state && state.world && state.world.dressing;
-  if (!table || !table.byId || !table.byId.has(id)) return false;
+  const row = table && table.byId && table.byId.get(id);
+  if (!row) return false;
+  const physical = physicsDressingState(table);
   if (!(table.dirtyPoseIds instanceof Set)) table.dirtyPoseIds = new Set();
   table.dirtyPoseIds.add(id);
   table.version++;
+  publishDressingPhysicsChange(physical, row);
   markAuxRowDirty(table, id);
   return true;
 }
@@ -112,6 +147,7 @@ export function dropDressingRow(state, id) {
   if (!table || id == null) return false;
   const row = table.byId && table.byId.get(id);
   if (!row) return false;
+  const physical = physicsDressingState(table);
   const idx = table.rows.indexOf(row);
   // Stamp dead before unlinking: a stepped journal collect holding a snapshot
   // ref must read alive=false at publish or the dropped row respawns.
@@ -119,6 +155,7 @@ export function dropDressingRow(state, id) {
   if (idx >= 0) table.rows.splice(idx, 1);
   table.byId.delete(id);
   table.version++;
+  publishDressingPhysicsChange(physical, row);
   markAuxRowRemoved(table, id);
   clearEntityRuntime(row);
   return true;
@@ -128,6 +165,7 @@ export function dropDressingRow(state, id) {
 export function dropDressingSector(state, sectorId, keep = null) {
   const table = state && state.world && state.world.dressing;
   if (!table || !sectorId) return 0;
+  const physical = physicsDressingState(table);
   let dropped = 0;
   for (let i = table.rows.length - 1; i >= 0; i--) {
     const row = table.rows[i];
@@ -138,6 +176,7 @@ export function dropDressingSector(state, sectorId, keep = null) {
     row.alive = false;
     table.rows.splice(i, 1);
     table.byId.delete(row.id);
+    publishDressingPhysicsChange(physical, row);
     markAuxRowRemoved(table, row.id);
     clearEntityRuntime(row);
     dropped++;
