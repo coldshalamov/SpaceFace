@@ -39,13 +39,15 @@ ${S} {
     calc(100% - 7px) 100%,7px 100%,0 calc(100% - 7px),0 7px,7px 0,
     7.5px 1px,1px 7.5px,1px calc(100% - 7.5px),7.5px calc(100% - 1px),calc(100% - 7.5px) calc(100% - 1px),
     calc(100% - 1px) calc(100% - 7.5px),calc(100% - 1px) 7.5px,calc(100% - 7.5px) 1px,7.5px 1px);
-  --sf-pop-glass:var(--visor-glass);
+  /* menus and popups opened over other screens (chart hub, station popups) stay dense: same smoke, heavier */
+  --sf-pop-glass:var(--visor-glass-light), linear-gradient(180deg, rgb(var(--visor-smoke) / .9), rgb(var(--visor-smoke) / .94));
   --sf-pop-seam:var(--visor-rule);
 }
 
 @media (prefers-contrast: more) {
   ${S} {
     --visor-flight-glass:var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92)));
+    --visor-glass:var(--dp-fin-sheen), linear-gradient(180deg, rgb(var(--visor-smoke) / .94), rgb(var(--visor-smoke) / .96));
   }
 }
 

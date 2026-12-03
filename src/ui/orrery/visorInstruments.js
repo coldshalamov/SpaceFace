@@ -16,7 +16,7 @@ const CSS = `
   text-shadow:0 1px 2px rgb(3 8 12 / .72);
 }
 .orr-cluster--visor::before {
-  content:""; position:absolute; inset:-30px -34px -20px -28px; z-index:-1;
+  content:""; position:absolute; inset:-30px -104px -20px -28px; z-index:-1;
   /* The seat: smoked glass under the instruments, not a box over the fight. It is densest where the
      type sits (the dial on the left, the vitals on the right, the key row along the foot) and its
      own edges dissolve, so the world reads straight through to the panel's middle. The smoke is the
@@ -24,16 +24,16 @@ const CSS = `
      No backdrop-filter. Contrast over bright Foundry/Helios scenes comes from the type's ink drop. */
   background:
     linear-gradient(180deg, rgb(var(--visor-smoke, 5 11 17) / .16) 0%, rgb(var(--visor-smoke, 5 11 17) / .3) 56%, rgb(var(--visor-smoke, 5 11 17) / .5) 100%),
-    linear-gradient(90deg, rgb(var(--visor-smoke, 5 11 17) / .5) 0%, rgb(var(--visor-smoke, 5 11 17) / .32) 34%, rgb(var(--visor-smoke, 5 11 17) / .28) 56%, rgb(var(--visor-smoke, 5 11 17) / .36) 82%, rgb(var(--visor-smoke, 5 11 17) / .14) 100%),
+    linear-gradient(90deg, rgb(var(--visor-smoke, 5 11 17) / .5) 0%, rgb(var(--visor-smoke, 5 11 17) / .32) 34%, rgb(var(--visor-smoke, 5 11 17) / .28) 50%, rgb(var(--visor-smoke, 5 11 17) / .4) 78%, rgb(var(--visor-smoke, 5 11 17) / .22) 100%),
     radial-gradient(ellipse 86% 76% at 46% 58%, rgb(var(--visor-smoke, 5 11 17) / .3), rgb(var(--visor-smoke, 5 11 17) / .14) 70%, transparent 100%);
   /* feathered on the three sides that face the fight (top, right, foot); the left meets the screen edge */
   -webkit-mask-image:
     linear-gradient(180deg, transparent 0, rgb(0 0 0 / .55) 12%, #000 30%, #000 88%, transparent 100%),
-    linear-gradient(90deg, #000 0 72%, rgb(0 0 0 / .5) 88%, transparent 100%);
+    linear-gradient(90deg, #000 0 86%, rgb(0 0 0 / .45) 94%, transparent 100%);
   -webkit-mask-composite:source-in;
   mask-image:
     linear-gradient(180deg, transparent 0, rgb(0 0 0 / .55) 12%, #000 30%, #000 88%, transparent 100%),
-    linear-gradient(90deg, #000 0 72%, rgb(0 0 0 / .5) 88%, transparent 100%);
+    linear-gradient(90deg, #000 0 86%, rgb(0 0 0 / .45) 94%, transparent 100%);
   mask-composite:intersect;
 }
 @media (prefers-contrast: more) {
