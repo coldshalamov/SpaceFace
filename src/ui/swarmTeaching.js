@@ -446,7 +446,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       if (firstUse && followUps.has(SWARM_TEACH_MECHANIC.shoot)) offer(followUps.get(SWARM_TEACH_MECHANIC.shoot));
     }));
     // A round brief describes ITS round. On the next round's start the previous brief (and any
-    // follow-up it handed over) retires at once, so round one's "Shoot the nearest Wasp first"
+    // follow-up it handed over) retires at once, so round one's "Rope it and throw it"
     // never sits over round two while the new contact card waits behind it. The new brief is
     // offered from the same `run:waveStarted` beat; either subscription order still leaves only
     // the current round's brief on the glass.
