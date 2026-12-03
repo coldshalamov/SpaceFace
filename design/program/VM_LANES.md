@@ -19,7 +19,13 @@ node scripts/run-vm-lane.mjs --lane=2 --backend=d3d11 --label=t4-flight-a
 
 Run only one of the hardware commands at a time. If the VM sleeps, run the same command with `--resume`. It will keep completed steps under `.devshots/vm-lanes/<label>/run.json` and repeat only the interrupted or failed step with a new capture path. A changed checkout, driver, or run plan needs a new label. The timed commands use the game lock. On the current Basic Display setup, omit `--dry-run` from the software command for one functional pair.
 
-Use a separate `vm/<job-id>-<label>` branch for each result. Copy the generated `summary.md` into `design/program/vm-results/<label>.md`, add the outcome and remaining limiting stage, then stage that file explicitly. Link any external raw captures in the report and retain the raw files on the persistent disk until review. Put a narrow patch and its focused tests in a separate commit on the branch only when the measurements support it. Push that branch and open a PR against `master` in GitHub's browser compare page. Use `VM <lane> · <job-id> · <result>` as the title. Reviewers should be able to see the source SHAs, backend, driver, settings, result for each arm, and the next decision from the report. The release lead reviews and merges the PR.
+For a report without code changes, run the publisher from a clean `master` checkout. It can produce a partial report directly from a checkpoint after an interruption. Preview the report by omitting `--publish`.
+
+```powershell
+node scripts/publish-vm-lane.mjs --label=t4-launch-a --decision="Summarize the limiting stage and the next decision." --publish
+```
+
+The publisher commits only `design/program/vm-results/<label>.md` on `vm/<job-id>-<label>` and pushes that branch. An authenticated `GH_TOKEN` or `GITHUB_TOKEN` with repository pull-request permission opens or finds the PR. Without a token, it prints the GitHub compare URL. Use `--artifact=<https-url>` to link externally stored captures and retain the raw files on the persistent disk until review. For a job that includes code, use the same branch and report naming, commit the patch and focused tests separately, and open the PR against `master`. The release lead reviews, fixes and merges, or closes the result. Reviewers need the source SHAs, backend, driver, settings, results for both arms, and the next decision.
 
 If a probe fails, record the last stage and the concrete error. Retry once after fixing setup. If it still fails, hand back the partial evidence and take the next job. Keep unrelated defects in a short note so they don't absorb the experiment. VM results apply to the observed GPU and backend, and the Intel demo machine keeps its own release check. Existing GitHub Actions `agent-fast-loop` and `check` can cover source-only checks while the VM runs graphics routes.
 
