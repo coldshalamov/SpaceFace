@@ -8,6 +8,7 @@ import { warmWorksOpeningPrograms } from '../src/render/startupGpuResidency.js';
 import {
   armAdmissionShadows,
   collectShadowCastSubjects,
+  collectPotentialShadowCastSubjectsSteps,
   collectUnstagedShadowCasters,
   compileShadowDepthPipelines,
   compileShadowDepthPipelinesSteps,
@@ -28,6 +29,31 @@ import {
   detachPackageTexture,
   resetPackageDetachManifestsForTests,
 } from '../src/render/packageCpuDetach.js';
+
+test('stepped potential casters preserve order and dedupe reparenting between slices', () => {
+  const root = new THREE.Group();
+  const tail = new THREE.Group();
+  const geometry = new THREE.BoxGeometry();
+  const solid = new THREE.MeshStandardMaterial();
+  const glass = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.4 });
+  const first = new THREE.Mesh(geometry, solid);
+  const plainGlass = new THREE.Mesh(geometry, glass);
+  const mixed = new THREE.Mesh(geometry, [glass, solid]);
+  const excluded = new THREE.Mesh(geometry, solid);
+  excluded.userData.spacefaceNoShadow = true;
+  root.add(first, tail);
+  tail.add(plainGlass, mixed, excluded);
+  const budget = { remaining: 20 };
+  const steps = collectPotentialShadowCastSubjectsSteps([root], budget, 2);
+  assert.equal(steps.next().done, false);
+
+  // This mesh was already visited and will now be encountered under the pending group.
+  tail.add(first);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  assert.deepEqual(step.value, [first, mixed]);
+  assert.equal(budget.remaining, 13, 'every node visit still debits the same budget');
+});
 
 test('configured but disabled Nocturne keeps the color census while skipping depth admission', async () => {
   const owner = {

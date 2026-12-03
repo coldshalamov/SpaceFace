@@ -491,20 +491,19 @@ export function* collectPotentialShadowCastSubjectsSteps(roots, nodeBudget = nul
     while (stack.length > 0) {
       const object = stack.pop();
       if (nodeBudget && (nodeBudget.remaining -= 1) < 0) throw _walkBudgetAbort;
-      if (object && !seen.has(object)) {
-        const drawable = object.isMesh === true
-          || object.isSkinnedMesh === true
-          || object.isInstancedMesh === true;
-        if (drawable) {
-          seen.add(object);
-          if (!('geometry' in object && object.geometry == null)) {
-            const ud = object.userData || {};
-            if (!(ud.spacefaceNoShadow === true
-              || ud.sharedContactShadow === true
-              || ud.authoredReadableFallbackLayer === true)) {
-              const materials = Array.isArray(object.material) ? object.material : [object.material];
-              if (materials.some(materialCanCastShadow)) casting.push(object);
-            }
+      // Only drawable identities enter seen. Keep their dedupe across overlapping
+      // roots and reparenting between slices without querying the set for groups.
+      if (object && (object.isMesh === true || object.isSkinnedMesh === true || object.isInstancedMesh === true)
+          && !seen.has(object)) {
+        seen.add(object);
+        if (!('geometry' in object && object.geometry == null)) {
+          const ud = object.userData;
+          if (!(ud?.spacefaceNoShadow === true
+            || ud?.sharedContactShadow === true
+            || ud?.authoredReadableFallbackLayer === true)) {
+            const material = object.material;
+            const canCast = Array.isArray(material) ? material.some(materialCanCastShadow) : materialCanCastShadow(material);
+            if (canCast) casting.push(object);
           }
         }
       }
