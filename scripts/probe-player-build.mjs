@@ -14,7 +14,7 @@
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { mkdirSync, appendFileSync, existsSync, writeFileSync } from 'node:fs';
+import { mkdirSync, appendFileSync, existsSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { assertIsolatedElectronRootUrl, createIsolatedElectronLaunch } from './lib/electronTestIsolation.mjs';
@@ -44,6 +44,7 @@ const { values } = parseArgs({ args, options: {
   'small-viewport': { type: 'boolean' },
   'swarm-launch-only': { type: 'boolean' },
   'swarm-again-only': { type: 'boolean' },
+  'again-cycles': { type: 'string' },
   'swarm-arena': { type: 'string' },
   'flight-cadence': { type: 'string' },
   'frame-ledger': { type: 'boolean' },
@@ -59,7 +60,7 @@ if (values.help) {
   console.log('  --route-only defaults to 1280x720. Add --small-viewport for a 1024x576 route smoke.');
   console.log('  --route-only --swarm-launch-only records the ordinary Swarm reveal and then exits.');
   console.log('  Add --baseline-source=.devshots/<overlay>.json.gz --title-dwell-ms=6000 --setup-dwell-ms=4000 to measure cold Launch to submitted thrust.');
-  console.log('  --route-only --swarm-again-only measures public retirement and Again to first control.');
+  console.log('  --route-only --swarm-again-only [--again-cycles=10] measures public retirement and Again in one session.');
   console.log('  --route-only --swarm-arena=lagrange_crucible|cryo_drift selects that arena through Play, then records flight and Run Over.');
   console.log('  Add --swarm-launch-only to capture just the selected arena reveal.');
   console.log('  --route-only --flight-cadence adds source flight intervals to the two-door report.');
@@ -77,6 +78,7 @@ const routeOnly = values['route-only'] === true;
 const smallViewport = values['small-viewport'] === true;
 const swarmLaunchOnly = values['swarm-launch-only'] === true;
 const swarmAgainOnly = values['swarm-again-only'] === true;
+const againCycles = Number(values['again-cycles'] ?? 1);
 const swarmArena = values['swarm-arena'];
 if (swarmArena !== undefined && !['lagrange_crucible', 'cryo_drift'].includes(swarmArena)) {
   throw new Error('Use --swarm-arena=lagrange_crucible or --swarm-arena=cryo_drift');
@@ -126,6 +128,9 @@ if (swarmLaunchOnly && (!routeOnly || !sourceRoot)) {
 }
 if (swarmAgainOnly && (!routeOnly || !sourceRoot || swarmLaunchOnly || swarmArena || flightCadence)) {
   throw new Error('--swarm-again-only requires --route-only on a source checkout with no other Swarm capture route');
+}
+if (values['again-cycles'] !== undefined && (!swarmAgainOnly || !Number.isInteger(againCycles) || againCycles < 1 || againCycles > 10)) {
+  throw new Error('--again-cycles must be an integer from 1 to 10 with --route-only --swarm-again-only');
 }
 if (flightCadence && (!routeOnly || !sourceRoot || swarmLaunchOnly)) {
   throw new Error('--flight-cadence requires --route-only on a source checkout');
@@ -185,7 +190,7 @@ if (!inheritedOwnerHoldsLock()) {
 
 trace(`\n=== probe-player-build ${new Date().toISOString()} ===`);
 const startedAt = performance.now();
-const probeBudgetMs = routeOnly ? 295000 : 600000;
+const probeBudgetMs = routeOnly ? 295000 + (againCycles - 1) * 200000 : 600000;
 const T = (ms) => {
   const left = Math.floor(probeBudgetMs - (performance.now() - startedAt));
   if (left <= 0) throw new Error('Play route exceeded its time budget');
@@ -222,6 +227,7 @@ let swarmSpaceStageEvidence = null;
 let foundryFirstScreenEvidence;
 let sourceOverlay;
 let swarmLaunchEvidence;
+const swarmAgainSoak = againCycles > 1 ? { requested: againCycles, runs: [] } : null;
 const launchDwell = coldLaunch ? { titleDwellMs, setupDwellMs } : null;
 const frames = [];
 const resolutionEvidence = {
@@ -576,13 +582,86 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   record(`${door}_CONTROL`, true, 'Esc pause opened in flight');
 }
 
-async function retireSwarm() {
-  await page.getByRole('button', { name: 'End run', exact: true }).click({ timeout: T(15000) });
+async function retireSwarm(fromConfirmation = false) {
+  if (!fromConfirmation) await page.getByRole('button', { name: 'End run', exact: true }).click({ timeout: T(15000) });
   await page.getByRole('button', { name: 'Retire run', exact: true }).click({ timeout: T(15000) });
   await page.locator('button[data-action="again"]:visible').first().waitFor({ timeout: T(90000) });
 }
 
-function armSwarmControl(route) {
+// Measure API calls, not the net change in renderer.info.programs or driver compiler cache misses.
+function installAgainWebGlCounters() {
+  const gl = window.SF?.registry?.get?.('render')?.renderer?.getContext?.();
+  const originals = [];
+  try {
+    if (!gl) throw new Error('No page WebGL renderer');
+    for (const method of ['createProgram', 'compileShader']) {
+      let owner = Object.getPrototypeOf(gl);
+      while (owner && !Object.hasOwn(owner, method)) owner = Object.getPrototypeOf(owner);
+      const descriptor = owner && Object.getOwnPropertyDescriptor(owner, method);
+      if (typeof descriptor?.value !== 'function' || gl[method] !== descriptor.value) {
+        throw new Error(`Cannot observe WebGL ${method}`);
+      }
+      const value = function (...args) {
+        const evidence = window.__SF_SWARM_AGAIN_WITNESS__?.evidence;
+        if (evidence?.gpuWork?.status === 'observed' && evidence.clickAtMs !== null && !evidence.control) {
+          evidence.gpuWork[`${method}Calls`]++;
+        }
+        return Reflect.apply(descriptor.value, this, args);
+      };
+      Object.defineProperty(owner, method, { ...descriptor, value });
+      originals.push({ owner, method, descriptor, value });
+    }
+    window.__SF_SWARM_AGAIN_GPU_COUNTERS__ = originals;
+    return { status: 'observed', scope: 'page WebGL API calls', createProgramCalls: 0, compileShaderCalls: 0 };
+  } catch (error) {
+    for (const { owner, method, descriptor } of originals.reverse()) Object.defineProperty(owner, method, descriptor);
+    return { status: 'unavailable', reason: String(error?.message || error).slice(0, 160) };
+  }
+}
+
+async function observeAgainNetwork() {
+  const scope = 'page CDP HTTP(S) request starts, including possible cache hits';
+  let session;
+  try {
+    session = await withPlaywrightDeadline(T(3000), () => new Error('Again network observer did not attach'),
+      () => page.context().newCDPSession(page));
+    const work = { session, scope, starts: null };
+    session.on('Network.requestWillBeSent', event => {
+      const url = event.request?.url;
+      if (!work.starts || !/^https?:\/\//i.test(url ?? '')) return;
+      work.starts.push({ atMs: event.wallTime * 1000, asset: /^https?:\/\/[^/]+\/assets\//i.test(url) });
+    });
+    await withPlaywrightDeadline(T(3000), () => new Error('Again network observer did not enable'),
+      () => session.send('Network.enable'));
+    return work;
+  } catch (error) {
+    if (session) void session.detach().catch(() => {});
+    return { scope, reason: String(error?.message || error).slice(0, 160) };
+  }
+}
+
+async function finishAgainNetwork(work, evidence) {
+  const unavailable = reason => ({ status: 'unavailable', scope: work.scope, reason });
+  if (!work.session) return unavailable(work.reason);
+  try {
+    const start = evidence?.timeOriginMs + evidence?.clickAtMs;
+    const end = evidence?.timeOriginMs + evidence?.control?.atMs;
+    if (!Number.isFinite(evidence?.clickAtMs) || !Number.isFinite(end)) return unavailable('No complete Again interval');
+    await withPlaywrightDeadline(2000, () => new Error('Again network observer did not drain'),
+      () => work.session.send('Runtime.evaluate', { expression: 'void 0' }));
+    if (work.starts.some(request => !Number.isFinite(request.atMs))) return unavailable('CDP request lacked wall time');
+    const starts = work.starts.filter(request => request.atMs >= start && request.atMs <= end);
+    return { status: 'observed', scope: work.scope, requestStarts: starts.length,
+      assetRequestStarts: starts.filter(request => request.asset).length };
+  } catch (error) {
+    return unavailable(String(error?.message || error).slice(0, 160));
+  } finally {
+    work.starts = null;
+  }
+}
+
+function armSwarmControl(input) {
+  const { route, gpuWork } = typeof input === 'string' ? { route: input } : input;
   const again = route === 'again';
   const witnessName = again ? '__SF_SWARM_AGAIN_WITNESS__' : '__SF_SWARM_LAUNCH_WITNESS__';
   if (window.__SF_WORLD_DRAW_WITNESS__ || window[witnessName]) return 'draw-witness-in-use';
@@ -590,6 +669,9 @@ function armSwarmControl(route) {
   if (again && !Number.isSafeInteger(previousRun)) return 'retired-run-token-unavailable';
   const evidence = { status: 'armed', previousRun, timeOriginMs: performance.timeOrigin,
     clickAtMs: null, reveal: null, input: null, control: null };
+  if (gpuWork) evidence.gpuWork = gpuWork.status === 'observed' && !window.__SF_SWARM_AGAIN_GPU_COUNTERS__
+    ? { status: 'unavailable', reason: 'Page WebGL counters lost their document' }
+    : gpuWork;
   let baseline;
   const noteClick = event => {
     if (!event.isTrusted || evidence.clickAtMs !== null) return;
@@ -696,6 +778,13 @@ async function finishSwarmControl(witnessName) {
       delete window[key];
       const evidence = witness?.evidence;
       if (!evidence) return null;
+      if (evidence.gpuWork?.status === 'observed') {
+        const gl = window.SF?.registry?.get?.('render')?.renderer?.getContext?.();
+        const counters = window.__SF_SWARM_AGAIN_GPU_COUNTERS__;
+        if (!counters?.every(({ method, value }) => gl?.[method] === value)) {
+          evidence.gpuWork = { status: 'unavailable', reason: 'Page WebGL counter binding changed' };
+        }
+      }
       const render = window.SF?.state?.render;
       const currentCost = cost => Number.isFinite(evidence.clickAtMs) && Number.isFinite(cost?.at)
         && cost.at >= evidence.clickAtMs ? cost : null;
@@ -704,34 +793,126 @@ async function finishSwarmControl(witnessName) {
     }, witnessName)).catch(error => ({ status: 'unavailable', reason: String(error.message || error).slice(0, 160) }));
 }
 
-async function checkSwarmAgain() {
-  const armed = await page.evaluate(armSwarmControl, 'again');
+async function checkSwarmAgain(attempt, gpuWork, network) {
+  const witnessName = '__SF_SWARM_AGAIN_WITNESS__';
+  const armed = await page.evaluate(armSwarmControl, { route: 'again', gpuWork });
   if (armed !== 'armed') {
-    swarmAgainEvidence = { status: 'unavailable', reason: armed };
+    attempt.evidence = { status: 'unavailable', reason: armed };
     throw new Error(`Again witness could not arm (${armed})`);
   }
+  if (network.session) network.starts = [];
+  let controlError;
   try {
     await page.locator('button[data-action="again"]:visible').first().click({ timeout: T(15000) });
-    await thrustAfterSwarmReveal('__SF_SWARM_AGAIN_WITNESS__', 30000);
+    await thrustAfterSwarmReveal(witnessName, 30000);
+  } catch (error) {
+    controlError = error;
   } finally {
-    swarmAgainEvidence = await finishSwarmControl('__SF_SWARM_AGAIN_WITNESS__');
-    // Read the same bounded cook/paint ledger as a cold launch, after the input timing ends.
-    if (openingEvidence && Number.isFinite(swarmAgainEvidence?.clickAtMs)) {
-      const beforeLaunch = { atMs: swarmAgainEvidence.clickAtMs, timeOriginMs: swarmAgainEvidence.timeOriginMs };
-      openingEvidence.SWARM_AGAIN = await withPlaywrightDeadline(2000, () => new Error('Again opening evidence did not respond'),
-        () => page.evaluate(readPlayerBuildOpening, { beforeLaunch, includeLongWork: true }))
-        .catch(error => ({ error: String(error.message || error).slice(0, 160) }));
-    }
+    attempt.evidence = await finishSwarmControl(witnessName) ?? { status: 'unavailable', reason: 'Again witness missing' };
   }
-  const evidence = swarmAgainEvidence;
-  if (evidence?.status !== 'submitted') throw new Error(evidence?.error || 'Again did not reach submitted thrust');
+  const { evidence } = attempt;
+  evidence.networkWork = await finishAgainNetwork(network, evidence);
+  if (evidence.status !== 'submitted') {
+    evidence.reason ??= evidence.error ?? String(controlError?.message || 'Again did not reach submitted thrust').slice(0, 160);
+    evidence.gpuWork = { status: 'unavailable', reason: 'No complete Again interval' };
+    throw new Error(evidence.reason);
+  }
   evidence.targetMs = 3000;
   evidence.againToRevealMs = evidence.reveal.atMs - evidence.clickAtMs;
   evidence.revealToInputDispatchMs = evidence.input.atMs - evidence.reveal.atMs;
   evidence.inputToMotionSubmitMs = evidence.control.atMs - evidence.input.atMs;
   evidence.againToFirstControlMs = evidence.control.atMs - evidence.clickAtMs;
   record('SWARM_AGAIN_TO_CONTROL', evidence.againToFirstControlMs <= evidence.targetMs,
-    `${Math.round(evidence.againToFirstControlMs)} ms to submitted thrust (target ${evidence.targetMs} ms)`);
+    `${swarmAgainSoak ? `cycle ${attempt.cycle}: ` : ''}${Math.round(evidence.againToFirstControlMs)} ms to submitted thrust (target ${evidence.targetMs} ms)`);
+}
+
+async function readAgainOpening(attempt) {
+  const evidence = attempt.evidence;
+  if (!openingEvidence || !Number.isFinite(evidence?.clickAtMs)) return;
+  const beforeLaunch = { atMs: evidence.clickAtMs, timeOriginMs: evidence.timeOriginMs };
+  openingEvidence.SWARM_AGAIN = await withPlaywrightDeadline(2000, () => new Error('Again opening evidence did not respond'),
+    () => page.evaluate(readPlayerBuildOpening, { beforeLaunch, includeLongWork: true }))
+    .catch(error => ({ error: String(error.message || error).slice(0, 160) }));
+  if (swarmAgainSoak) attempt.opening = openingEvidence.SWARM_AGAIN;
+}
+
+async function recoverAgainRoute() {
+  if (!page || page.isClosed()) return null;
+  try {
+    return await page.waitForFunction(() => {
+      const state = window.SF?.state;
+      if (state?.run?.ruleset !== 'swarm' || state.mode === 'loading') return false;
+      const visible = button => !button.disabled && button.getClientRects().length
+        && getComputedStyle(button).visibility !== 'hidden';
+      const again = document.querySelector('.sf-runover button[data-action="again"]');
+      if (again && visible(again)) return 'run-over';
+      if (state.run.phase !== 'active' || state.render?.flightVeilHoldsSim
+        || state.render?.contextRecovery?.pending || document.getElementById('sf-world-hold')) return false;
+      const actionName = button => (button.getAttribute('aria-label') || button.textContent).trim();
+      const confirm = document.querySelector('.sf-confirm button.sf-confirm__ok');
+      if (confirm && visible(confirm) && actionName(confirm) === 'Retire run') return 'confirmation';
+      const buttons = [...document.querySelectorAll('#screens button')];
+      if (buttons.some(button => visible(button) && actionName(button) === 'End run')) return 'pause';
+      return state.mode === 'flight' && document.visibilityState === 'visible'
+        && !state.ui?.screenStack?.length && !document.getElementById('sf-focus-pause') ? 'flight' : false;
+    }, null, { timeout: T(5000) }).then(consumePageConditionValue);
+  } catch (_) {
+    return null;
+  }
+}
+
+async function runSwarmAgainCycles() {
+  const gpuWork = await withPlaywrightDeadline(T(2000), () => new Error('Again WebGL counters did not respond'),
+    () => page.evaluate(installAgainWebGlCounters))
+    .catch(error => ({ status: 'unavailable', reason: String(error.message || error).slice(0, 160) }));
+  const network = await observeAgainNetwork();
+  let route = 'flight';
+  for (let cycle = 1; cycle <= againCycles; cycle++) {
+    const attempt = { cycle, evidence: null, durationMs: null, capture: null };
+    swarmAgainSoak?.runs.push(attempt);
+    const started = performance.now();
+    try {
+      stage = 'Swarm retire';
+      if (route === 'flight') await page.keyboard.press('Escape');
+      if (route !== 'run-over') await retireSwarm(route === 'confirmation');
+      record('SWARM_RUN_OVER', true, 'retiring the run reaches the Run over plate with Again');
+      stage = 'Swarm Again to control';
+      await checkSwarmAgain(attempt, gpuWork, network);
+    } catch (error) {
+      attempt.error = `${stage}: ${String(error.message || error).split('\n')[0]}`;
+      if (!swarmAgainSoak) throw error;
+      attempt.evidence ??= { status: 'unavailable', reason: attempt.error };
+      record('SWARM_AGAIN_CYCLE', false, `cycle ${cycle}: ${attempt.error}`);
+    } finally {
+      attempt.durationMs = Math.round(performance.now() - started);
+      if (cycle === 1) {
+        swarmAgainEvidence = attempt.evidence;
+        await readAgainOpening(attempt);
+      }
+    }
+
+    const name = swarmAgainSoak ? `04c-again-controlled-${String(cycle).padStart(2, '0')}.png`
+      : '04c-again-controlled.png';
+    try {
+      await captureScreen(name);
+      attempt.capture = name;
+    } catch (error) {
+      if (!swarmAgainSoak) throw error;
+      const message = `capture: ${String(error.message || error).split('\n')[0]}`;
+      attempt.error = attempt.error ? `${attempt.error}. ${message}` : message;
+      record('SCREEN_CAPTURE', false, `cycle ${cycle}: ${message}`);
+    }
+    if (swarmAgainSoak) writeReport(false);
+    if (cycle < againCycles) {
+      route = await recoverAgainRoute();
+      if (!route) {
+        record('SWARM_AGAIN_ROUTE', false, `could not resume the ordinary route after cycle ${cycle}`);
+        writeReport(false);
+        break;
+      }
+    }
+  }
+  if (network.session) void network.session.detach().catch(() => {});
 }
 
 async function checkSwarmColdLaunch(button, beforeLaunch, captureReveal) {
@@ -975,13 +1156,7 @@ try {
     else await observeFlightOpening('SWARM', beforeSwarmLaunch, captureSwarmReveal);
   } else if (swarmAgainOnly) {
     await observeFlightOpening('SWARM', beforeSwarmLaunch);
-    stage = 'Swarm retire';
-    await page.keyboard.press('Escape');
-    await retireSwarm();
-    record('SWARM_RUN_OVER', true, 'retiring the run reaches the Run over plate with Again');
-    stage = 'Swarm Again to control';
-    await checkSwarmAgain();
-    await captureScreen('04c-again-controlled.png');
+    await runSwarmAgainCycles();
   } else if (matureSwarmCadence) {
     await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png', beforeSwarmLaunch);
   } else {
@@ -1062,21 +1237,28 @@ record('NO_CONSOLE_ERRORS', consoleErrors.length === 0 && pageErrors.length === 
   + (pageErrors.length ? ` page-first: ${pageErrors[0]}` : '')
   + (realRequestFailures.length ? ` req-first: ${realRequestFailures[0]}` : ''));
 
+function writeReport(ok) {
+  const destination = path.join(OUT, 'report.json');
+  const temporary = `${destination}.tmp`;
+  writeFileSync(temporary, JSON.stringify({
+    ok, runtime, chromiumSoftware, chromiumHardware, desktopGraphics, webRoot, sourceRoot,
+    frames, resolutionEvidence, openingEvidence, flightCadenceEvidence, liveFootageAblation, results, failureState,
+    flightCadencePlan: flightCadence ? { requestedMs: cadenceBudgetMs, probeBudgetMs, frameLedger,
+      baselineEligible: matureSwarmCadence && !ablation && ok } : undefined,
+    ablation: sfx === 'footage0' ? { variant: sfx, activation: liveFootageAblation, restore: { status: 'disposable-page' } } : ablation,
+    ...(swarmAgainOnly ? { swarmAgainEvidence: swarmAgainEvidence ?? null } : {}),
+    ...(swarmAgainSoak ? { swarmAgainSoak } : {}),
+    ...(coldLaunch ? { sourceOverlay: sourceOverlay ?? null, launchDwell,
+      swarmLaunchEvidence: swarmLaunchEvidence ?? { status: 'unavailable', reason: 'Cold launch was not reached' } } : {}),
+    swarmArena, swarmSpaceStageEvidence, foundryFirstScreenEvidence,
+    scope: swarmAgainOnly ? 'swarm-again' : swarmLaunchOnly ? 'swarm-launch' : swarmArena ? 'swarm-arena' : ablation ? 'flight-cadence-ablation'
+      : matureSwarmCadence ? 'swarm-cadence' : 'player-route',
+    consoleErrors, pageErrors, failedRequests, httpErrors, serverLog,
+  }, null, 2) + '\n');
+  renameSync(temporary, destination);
+}
 const failed = results.filter((r) => !r.pass);
-writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({
-  ok: failed.length === 0, runtime, chromiumSoftware, chromiumHardware, desktopGraphics, webRoot, sourceRoot,
-  frames, resolutionEvidence, openingEvidence, flightCadenceEvidence, liveFootageAblation, results, failureState,
-  flightCadencePlan: flightCadence ? { requestedMs: cadenceBudgetMs, probeBudgetMs, frameLedger,
-    baselineEligible: matureSwarmCadence && !ablation && failed.length === 0 } : undefined,
-  ablation: sfx === 'footage0' ? { variant: sfx, activation: liveFootageAblation, restore: { status: 'disposable-page' } } : ablation,
-  ...(swarmAgainOnly ? { swarmAgainEvidence: swarmAgainEvidence ?? null } : {}),
-  ...(coldLaunch ? { sourceOverlay: sourceOverlay ?? null, launchDwell,
-    swarmLaunchEvidence: swarmLaunchEvidence ?? { status: 'unavailable', reason: 'Cold launch was not reached' } } : {}),
-  swarmArena, swarmSpaceStageEvidence, foundryFirstScreenEvidence,
-  scope: swarmAgainOnly ? 'swarm-again' : swarmLaunchOnly ? 'swarm-launch' : swarmArena ? 'swarm-arena' : ablation ? 'flight-cadence-ablation'
-    : matureSwarmCadence ? 'swarm-cadence' : 'player-route',
-  consoleErrors, pageErrors, failedRequests, httpErrors, serverLog,
-}, null, 2) + '\n');
+writeReport(failed.length === 0);
 trace(failed.length ? `${failed.length} failure(s). Server log tail:\n${serverLog.slice(-2000)}`
   : swarmAgainOnly ? 'Swarm Again control check passed' : swarmLaunchOnly ? 'Swarm launch checks passed'
     : matureSwarmCadence ? 'Swarm cadence capture completed' : 'all player-bundle checks passed');

@@ -17,6 +17,7 @@ const jobs = {
     candidate: 'f135badfa38bb4383b470c128f7dc2bfa99ee333',
     paths: ['src/render/openingGpuAdmission.js', 'src/render/renderer.js'],
   },
+  'cx-024-again-soak': { lane: '1' },
   'cx-001-round12-flight-pair': {
     lane: '2', baseline: '1d6c53cfa21584a38dcff5697ed34a316a8738b9',
     candidate: '372b72acf163f892db64c78b4ceed86fba8d010b',
@@ -34,6 +35,7 @@ if (values.help) {
   console.log(`node scripts/run-vm-lane.mjs --lane=1|2 --backend=d3d11|software [--pairs=3] [--label=<id>] [--dry-run]
 Resume an interrupted job with the same options, an explicit --label, and --resume.
 Lane 1 measures cold Foundry launches. Lane 2 measures the recorded Round 12 fight.
+Use --job=cx-024-again-soak for repeated restarts in one session on the current checkout.
 Software is a one-pair functional smoke by default. Hardware runs default to three matched pairs.`);
   process.exit(0);
 }
@@ -42,11 +44,16 @@ if (values.lane && !['1', '2'].includes(values.lane)) throw new Error('Choose --
 const job = values.job ?? Object.keys(jobs).find(key => jobs[key].lane === values.lane);
 if (!job || !Object.hasOwn(jobs, job)) throw new Error('Choose a known --job or --lane');
 const { lane, baseline, candidate, paths } = jobs[job];
+const againSoak = job === 'cx-024-again-soak';
 if (values.lane && lane !== values.lane) throw new Error(`${job} belongs to lane ${lane}`);
 const backend = values.backend;
 if (!['d3d11', 'software'].includes(backend)) throw new Error('Choose --backend=d3d11 or --backend=software');
-const pairs = Number(values.pairs ?? (backend === 'd3d11' ? 3 : 1));
-if (!Number.isInteger(pairs) || pairs < 1 || pairs > 10) throw new Error('--pairs must be an integer from 1 to 10');
+if (againSoak && values.pairs !== undefined) throw new Error('--pairs is for comparisons, not the Again soak');
+const pairs = againSoak ? undefined : Number(values.pairs ?? (backend === 'd3d11' ? 3 : 1));
+if (!againSoak && (!Number.isInteger(pairs) || pairs < 1 || pairs > 10)) {
+  throw new Error('--pairs must be an integer from 1 to 10');
+}
+const againCycles = againSoak ? (backend === 'd3d11' ? 10 : 2) : undefined;
 if (values.resume && !values.label) throw new Error('--resume requires the original --label');
 const label = values.label ?? `${job}-${new Date().toISOString().replace(/[:.]/g, '-')}`;
 if (!/^[a-z0-9][a-z0-9_-]{0,79}$/i.test(label)) throw new Error('Choose a label with letters, digits, underscores, or hyphens');
@@ -57,6 +64,7 @@ function add(name, script, args, game = false, report) {
   steps.push({ name, script, args, game, ...(report ? { report } : {}) });
 }
 for (const [arm, sha] of Object.entries({ baseline, candidate })) {
+  if (!sha) continue;
   add(`${arm}-source`, 'scripts/create-source-baseline.mjs', [
     `--commit=${sha}`, ...paths.map(path => `--path=${path}`), `--out=${output}/${arm}.json.gz`,
   ]);
@@ -71,7 +79,13 @@ function addLaunch(name, arm, titleMs, setupMs) {
   ], true, `.devshots/play-route/${capture}/report.json`);
 }
 
-if (lane === '1') {
+if (againSoak) {
+  const capture = `${label}-again`;
+  add('again-soak', 'scripts/probe-player-build.mjs', [
+    '--route-only', '--swarm-again-only', `--again-cycles=${againCycles}`,
+    backend === 'd3d11' ? '--chromium-hardware' : '--chromium-software', `--label=${capture}`,
+  ], true, `.devshots/play-route/${capture}/report.json`);
+} else if (lane === '1') {
   for (let pair = 1; pair <= pairs; pair++) {
     const order = pair % 2 === 1 ? ['baseline', 'candidate'] : ['candidate', 'baseline'];
     for (const arm of order) addLaunch(`dwell-${pair}-${arm}`, arm, 6000, 4000);
@@ -95,7 +109,8 @@ if (lane === '1') {
   ], false, `${output}/adventure-authority.json`);
 }
 
-const plan = { schema: 'spaceface.vm-lane.v1', job, lane, label, backend, pairs, baseline, candidate, paths, output, steps };
+const plan = { schema: 'spaceface.vm-lane.v1', job, lane, label, backend, pairs, baseline, candidate, paths, output, steps,
+  ...(againSoak ? { againCycles } : {}) };
 if (values['dry-run']) {
   console.log(JSON.stringify({ ...plan, resume: values.resume === true }, null, 2));
   process.exit(0);
@@ -108,6 +123,7 @@ function git(args) {
 if (git(['status', '--porcelain', '--untracked-files=no'])) throw new Error('Run measurements from a clean VM checkout');
 const checkout = git(['rev-parse', 'HEAD']);
 for (const sha of [baseline, candidate]) {
+  if (!sha) continue;
   try { git(['cat-file', '-e', `${sha}^{commit}`]); }
   catch { throw new Error(`Fetch the pinned source before running: git fetch --depth=1 origin ${sha}`); }
 }
@@ -164,14 +180,35 @@ function execute(step, args) {
   });
   return new Promise((resolve, reject) => {
     child.once('error', reject);
-    child.once('exit', (code, signal) => code === 0 ? resolve() : reject(new Error(`Process exited ${code ?? signal}`)));
+    child.once('exit', (code, signal) => {
+      if (code === 0 || (code === 1 && step.name === 'again-soak')) resolve(code);
+      else reject(new Error(`Process exited ${code ?? signal}`));
+    });
   });
 }
 
-async function verifyReport(step, reportFile) {
+async function verifyReport(step, reportFile, exitCode) {
   const report = JSON.parse(await readFile(resolve(root, reportFile), 'utf8'));
   let renderers = [];
-  if (step.script === 'scripts/probe-player-build.mjs') {
+  if (step.name === 'again-soak') {
+    const soak = report.swarmAgainSoak;
+    if (report.scope !== 'swarm-again' || soak?.requested !== againCycles || soak.runs?.length !== againCycles) {
+      throw new Error('Again route ended before it measured every restart');
+    }
+    const failures = report.results?.filter(row => !row.pass);
+    if (exitCode && (!failures?.length || failures.some(row => row.name !== 'SWARM_AGAIN_TO_CONTROL'))) {
+      throw new Error('Again route failed a non-timing check; see the raw report');
+    }
+    renderers = soak.runs.map((run, index) => {
+      const picture = report.resolutionEvidence?.captures?.[run.capture];
+      if (run.cycle !== index + 1 || run.error || run.evidence?.status !== 'submitted'
+        || !Number.isFinite(run.evidence.againToFirstControlMs) || run.evidence.againToFirstControlMs < 0
+        || picture?.worldRaster?.width !== 1280 || picture?.worldRaster?.height !== 720) {
+        throw new Error(`Again ${index + 1} is missing a controlled 1280×720 capture`);
+      }
+      return picture.gpu?.renderer;
+    });
+  } else if (step.script === 'scripts/probe-player-build.mjs') {
     const expected = step.name.endsWith('-baseline') ? baseline : candidate;
     if (report.sourceOverlay?.sourceCommit !== expected || report.sourceOverlay?.fileCount !== paths.length) {
       throw new Error('Launch report does not identify the expected scoped source overlay');
@@ -219,8 +256,8 @@ for (const step of steps) {
   await checkpoint();
   console.log(`VM lane ${lane} · ${step.name}`);
   try {
-    await execute(step, args);
-    if (report) await verifyReport(step, report);
+    const exitCode = await execute(step, args);
+    if (report) await verifyReport(step, report, exitCode);
     receipt.status = 'complete';
   } catch (error) {
     receipt.status = 'failed';

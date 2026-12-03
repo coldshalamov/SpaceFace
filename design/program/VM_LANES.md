@@ -39,7 +39,7 @@ Report the time from Launch through authored visuals, shader readiness, GPU reso
 
 ### Next jobs in Lane 1
 
-- **CX-024 Again.** Capture ten ordinary restarts in one session. Report median and worst click-to-first-submitted-thrust time, resources or programs rebuilt, and failures. Inspect the first controlled frame from the fastest and slowest restart. Keep any change to one demonstrated restart bottleneck.
+- **CX-024 Again.** Run `node scripts/run-vm-lane.mjs --job=cx-024-again-soak --backend=d3d11 --label=t4-again-a` for ten ordinary restarts in one Foundry session on the current checkout. The report includes median and worst click-to-first-submitted-thrust time and keeps slow or failed attempts visible. Inspect the first controlled frame from the fastest and slowest restart and use the raw diagnostics to identify resources or programs rebuilt. A new label after one targeted change gives the comparison. Software mode checks two restarts in the same session.
 - **Two-door controls and recovery.** Use the ordinary Swarm and Adventure title doors. Capture thrust, fire, latch, throw, pause and one minimize/restore. Split a route failure from a capture timeout. Save the first bad frame or last observed boundary for any failure.
 - **Visual proof backlog.** Use normal 720p play to capture the CX-019 camera strip, CX-106 first-four-round beats, and CX-138 HUD states. Use the actual plan's capture list. Report concrete visual misses. Keep speculative redesign out of the report PR.
 

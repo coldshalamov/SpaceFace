@@ -118,6 +118,18 @@ test('the software smoke defaults to one pair and leaves out the hardware dash',
   assert.ok(gameSteps.every(row => row.args.includes('--chromium-software')));
 });
 
+test('Again uses a single game session on the current checkout, with two cycles for software smoke', () => {
+  for (const [backend, cycles] of [['d3d11', 10], ['software', 2]]) {
+    const value = plan(['--lane=1', '--job=cx-024-again-soak', `--backend=${backend}`, '--label=again-test']);
+    assert.equal(value.againCycles, cycles);
+    assert.equal(value.baseline, undefined);
+    assert.equal(value.steps.length, 1);
+    const [step] = value.steps;
+    assert.equal(step.game, true);
+    assert.deepEqual(step.args.slice(0, 3), ['--route-only', '--swarm-again-only', `--again-cycles=${cycles}`]);
+  }
+});
+
 test('resume dry-run requires an explicit label and plans without writing', () => {
   const result = dryRun([
     '--job=cx-002-foundry-launch-pair', '--backend=d3d11', '--pairs=1', '--resume',

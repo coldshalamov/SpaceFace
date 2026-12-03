@@ -4,6 +4,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
+import { formatVmLaneReport } from '../scripts/lib/vmLaneReport.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const REPORT = 'design/program/vm-results/synthetic-vm-run.md';
@@ -76,6 +77,27 @@ test('default publisher invocation prints a draft and makes no Git or file chang
   assert.equal(git(checkout, ['branch', '--show-current']), 'master');
   assert.equal(git(checkout, ['status', '--porcelain']), '');
   assert.equal(git(checkout, ['ls-remote', '--heads', 'origin', BRANCH]), '');
+});
+
+test('the Again handoff includes completed and failed attempts from a partial capture', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'spaceface-vm-again-report-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, 'again.json'), JSON.stringify({ swarmAgainSoak: {
+    requested: 10, runs: [
+      { cycle: 1, capture: 'slow.png', evidence: { status: 'submitted', againToFirstControlMs: 4100 } },
+      { cycle: 2, capture: 'fast.png', evidence: { status: 'submitted', againToFirstControlMs: 2100 } },
+      { cycle: 3, error: 'Launch veil did not lift' },
+    ],
+  } }));
+  const report = await formatVmLaneReport({
+    plan: { job: 'cx-024-again-soak', lane: '1', backend: 'd3d11', againCycles: 10 },
+    checkout: 'c'.repeat(40), host: { platform: 'win32', adapters: [] },
+    steps: { 'again-soak': { status: 'failed', error: 'Loop ended at 3', report: 'again.json' } },
+  }, root);
+  assert.match(report, /2 of 10 restarts reached submitted thrust\. Median 3100 ms, worst 4100 ms, 1 within 3,000 ms\./);
+  assert.match(report, /fastest frame \(fast\.png\) and the slowest \(slow\.png\)/);
+  assert.match(report, /Launch veil did not lift/);
+  assert.doesNotMatch(report, /Baseline|Cold launch/);
 });
 
 test('--publish pushes only the summary, prints a comparison URL without a token, and is idempotent', async (t) => {

@@ -32,7 +32,8 @@ if (values.artifact) {
   if (artifact.protocol !== 'https:' || artifact.username || artifact.password) throw new Error('Use a shareable HTTPS artifact URL');
 }
 const complete = plan.steps.every(step => run.steps[step.name]?.status === 'complete');
-const result = complete ? (plan.backend === 'software' ? 'software smoke' : 'comparison') : 'partial evidence';
+const result = !complete ? 'partial evidence'
+  : plan.backend === 'software' ? 'software smoke' : plan.againCycles ? 'restart soak' : 'comparison';
 const title = `VM ${plan.lane} · ${plan.job} · ${result}`;
 const branch = `vm/${plan.job}-${label}`;
 const reportFile = `design/program/vm-results/${label}.md`;
