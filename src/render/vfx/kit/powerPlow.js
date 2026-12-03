@@ -108,8 +108,9 @@ function grindingContacts(fx, rows, tick) {
 
 export function sustainPlowPower(fx, state, hashString) {
   let cone = null;
+  // Environmental cones have their own visuals. Bow prongs follow the player's cast.
   for (const field of state?.fields?.active || EMPTY) if (field?.kind === 'cone' && field.center && field.radius > 0
-    && (field.ownerId == null || field.ownerId === state.playerId)) { cone = field; break; }
+    && field.ownerId != null && field.ownerId === state.playerId) { cone = field; break; }
   if (!cone) { clearPlowRims(fx); fx.plow = null; return; }
   const player = state.entities?.get(state.playerId);
   if (!player?.pos) return;
