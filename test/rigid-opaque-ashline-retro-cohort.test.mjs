@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import * as BrowserTHREE from '../vendor/three.module.js';
 
 import {
   isRigidOpaqueAshlineCohortRoot,
@@ -17,6 +18,97 @@ const RETRO_NAMES = [
   'Retro_Trim_Port', 'Retro_Trim_Starboard',
 ];
 const EXCLUDED_NAMES = ['Retro_Iris_Port', 'Retro_Throat_Port', 'LOD0_MOTION_HULL_CORE'];
+
+for (const sorted of [false, true]) {
+  test(`native batch uploads only changed lookup IDs (sorted: ${sorted})`, () => {
+    // The browser ships the vendored renderer. The controller fixtures use npm Three.
+    const T = BrowserTHREE;
+    const material = new T.MeshStandardMaterial();
+    const normals = new T.MeshNormalMaterial();
+    const depth = new T.MeshDepthMaterial();
+    const batch = new T.BatchedMesh(16, 36, 48, material);
+    const box = new T.BoxGeometry();
+    const plane = new T.PlaneGeometry();
+    const first = batch.addInstance(batch.addGeometry(box));
+    const second = batch.addInstance(batch.addGeometry(plane));
+    const scene = new T.Scene();
+    const matrix = new T.Matrix4();
+    const cameraAt = (x) => {
+      const camera = new T.OrthographicCamera(-5, 5, 5, -5, 0.1, 100);
+      camera.position.set(x, 0, 10);
+      camera.lookAt(x, 0, 0);
+      camera.updateMatrixWorld();
+      return camera;
+    };
+    const camera = cameraAt(0);
+    const shadow = cameraAt(50);
+    const draw = (passMaterial = material) => batch.onBeforeRender(null, scene, camera, batch.geometry, passMaterial);
+    const lookup = () => {
+      const count = batch._multiDrawCount;
+      return {
+        ids: Array.from(batch._indirectTexture.image.data.slice(0, count)),
+        starts: Array.from(batch._multiDrawStarts.slice(0, count)),
+        counts: Array.from(batch._multiDrawCounts.slice(0, count)),
+        version: batch._indirectTexture.version,
+      };
+    };
+    batch.sortObjects = sorted;
+    batch.perObjectFrustumCulled = true;
+    batch.setMatrixAt(second, matrix.makeTranslation(50, 0, 0));
+    batch.setVisibleAt(first, false);
+    try {
+      draw();
+      assert.deepEqual(lookup(), { ids: [], starts: [], counts: [], version: 1 });
+      batch.setVisibleAt(first, true);
+      draw();
+      const color = { ids: [first], starts: [0], counts: [36], version: 1 };
+      assert.deepEqual(lookup(), color);
+      draw(normals);
+      assert.deepEqual(lookup(), color, 'the same camera and membership reuse the color upload');
+
+      batch.onBeforeShadow(null, batch, camera, shadow, batch.geometry, depth);
+      const bytesPerIndex = batch.geometry.index.array.BYTES_PER_ELEMENT;
+      const shadowLookup = { ids: [second], starts: [36 * bytesPerIndex], counts: [6], version: 2 };
+      assert.deepEqual(lookup(), shadowLookup);
+      draw();
+      assert.deepEqual(lookup(), { ...color, version: 3 }, 'color replaces the shadow lookup');
+      draw();
+      assert.equal(lookup().version, 3);
+
+      batch.setMatrixAt(first, matrix.makeTranslation(50, 0, 0));
+      batch.setMatrixAt(second, matrix.identity());
+      draw();
+      assert.deepEqual(lookup(), { ...shadowLookup, version: 4 }, 'movement reculls before selecting draw ranges');
+
+      batch.setMatrixAt(first, matrix.makeTranslation(0, 0, -1));
+      batch.setMatrixAt(second, matrix.makeTranslation(0, 0, 1));
+      draw();
+      assert.deepEqual(lookup(), sorted
+        ? { ids: [second, first], starts: [36 * bytesPerIndex, 0], counts: [6, 36], version: 4 }
+        : { ids: [first, second], starts: [0, 36 * bytesPerIndex], counts: [36, 6], version: 5 });
+
+      batch.sortObjects = false;
+      batch.perObjectFrustumCulled = false;
+      batch.setVisibleAt(second, false);
+      draw();
+      const precedingTexture = batch._indirectTexture;
+      batch.setInstanceCount(25);
+      assert.notEqual(batch._indirectTexture, precedingTexture);
+      assert.equal(batch._indirectTexture.version, 0);
+      draw();
+      assert.deepEqual(lookup(), color, 'a fresh texture uploads a cached zero ID even without reculling');
+      draw();
+      assert.deepEqual(lookup(), color);
+    } finally {
+      batch.dispose();
+      box.dispose();
+      plane.dispose();
+      material.dispose();
+      normals.dispose();
+      depth.dispose();
+    }
+  });
+}
 
 function makeRoot(id, { generation = 4, shown = true, rootName = `ashline-${id}` } = {}) {
   const root = new THREE.Group();

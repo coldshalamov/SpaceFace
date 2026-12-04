@@ -27244,9 +27244,12 @@ class BatchedMesh extends Mesh {
 
 	onBeforeRender( renderer, scene, camera, geometry, material/*, _group*/ ) {
 
+		const indirectTexture = this._indirectTexture;
+		let indirectChanged = indirectTexture?.version === 0;
+
 		// if visibility has not changed and frustum culling and object sorting is not required
 		// then skip iterating over all items
-		if ( ! this._visibilityChanged && ! this.perObjectFrustumCulled && ! this.sortObjects ) {
+		if ( ! indirectChanged && ! this._visibilityChanged && ! this.perObjectFrustumCulled && ! this.sortObjects ) {
 
 			return;
 
@@ -27274,7 +27277,6 @@ class BatchedMesh extends Mesh {
 		const multiDrawCounts = this._multiDrawCounts;
 		const geometryInfoList = this._geometryInfo;
 		const perObjectFrustumCulled = this.perObjectFrustumCulled;
-		const indirectTexture = this._indirectTexture;
 		const indirectArray = indirectTexture.image.data;
 
 		const frustum = camera.isArrayCamera ? _frustumArray : _frustum;
@@ -27350,7 +27352,13 @@ class BatchedMesh extends Mesh {
 				const item = list[ i ];
 				multiDrawStarts[ multiDrawCount ] = item.start * bytesPerElement * multiDrawMultiplier;
 				multiDrawCounts[ multiDrawCount ] = item.count * multiDrawMultiplier;
-				indirectArray[ multiDrawCount ] = item.index;
+				if ( indirectArray[ multiDrawCount ] !== item.index ) {
+
+					indirectArray[ multiDrawCount ] = item.index;
+					indirectChanged = true;
+
+				}
+
 				multiDrawCount ++;
 
 			}
@@ -27381,7 +27389,13 @@ class BatchedMesh extends Mesh {
 						const geometryInfo = geometryInfoList[ geometryId ];
 						multiDrawStarts[ multiDrawCount ] = geometryInfo.start * bytesPerElement * multiDrawMultiplier;
 						multiDrawCounts[ multiDrawCount ] = geometryInfo.count * multiDrawMultiplier;
-						indirectArray[ multiDrawCount ] = i;
+						if ( indirectArray[ multiDrawCount ] !== i ) {
+
+							indirectArray[ multiDrawCount ] = i;
+							indirectChanged = true;
+
+						}
+
 						multiDrawCount ++;
 
 					}
@@ -27392,7 +27406,8 @@ class BatchedMesh extends Mesh {
 
 		}
 
-		indirectTexture.needsUpdate = true;
+		// A later pass with the same lookup can reuse the upload.
+		if ( indirectChanged ) indirectTexture.needsUpdate = true;
 		this._multiDrawCount = multiDrawCount;
 		this._visibilityChanged = false;
 
