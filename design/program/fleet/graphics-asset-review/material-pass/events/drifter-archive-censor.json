@@ -2,15 +2,18 @@
   "packageKey": "drifter-archive-censor",
   "packageSha256": "1760771d7a14554974f98036e0282e8be50d5011031e75ecdb984f63920cf5aa",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Dark swept hull, violet markings and windows read as one design; assess smaller plating and material detail closer in game.",
+  "reviewed": "Packaged isolated inspect view: Dark swept hull, violet markings and windows read as one design; assess smaller plating and material detail closer in game. | Packaged preview of 1760771d7a14 at inspect (18 draws), close (18 draws), chase (18 draws). | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. The Drifter plan in faction finishes: the Archive Censor in plum with lavender lamps, the Helix Courier in white and blue-grey with white lamps. Offset claw, outrigger and twin pods carried through; panel seams read at close zoom. | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. The Drifter plan in faction finishes: the Archive Censor in plum with lavender lamps, the Helix Courier in white and blue-grey with white lamps. Offset claw, outrigger and twin pods carried through; panel seams read at close zoom.",
   "changes": "None.",
   "evidence": [
     ".devshots/wholeships-material-review-a/drifter_archive_censor_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls/drifter_archive_censor_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls/drifter_archive_censor_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls/drifter_archive_censor_close.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/drifter-archive-censor-inspect-1760771d7a145549.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/drifter-archive-censor-close-1760771d7a145549.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/drifter-archive-censor-chase-1760771d7a145549.png"
   ],
-  "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
-  "performance": "chase 18 draws, close 18 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "9 materials but 32 draws: every motion pivot and damage hook owns one mesh per material, where the base Drifter ships at 15 draws. Baking the micro-motion sub-parts into the static hull (the collapse cook's --bake-micro-motion, which the base Drifter already has) would roughly halve it, but those parts then stop flexing in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+  "performance": "chase 18 draws, close 18 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 18 draws in the inspect view, 18 draws in the close view, 18 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 40,667 triangles, 32 draws, 9 materials, 5.00 MB unique texture GPU over 7 images, 837 KB package; LOD0/1/2 triangles 40667/13192/6355; extent 18.62 m. asset-cost.mjs 2026-12-04: lod0 tier 40,667 triangles, 32 draws, 9 materials, 5.00 MB unique texture GPU over 7 images, 837 KB package; LOD0/1/2 triangles 40667/13192/6355; extent 18.62 m.",
   "december02Preview": "Lavender tracking lamps and plum panels identify the Censor. The outer armor is dark at chase distance.",
   "previousVerifiedSha256": "c34764e0820cdca6ddd523c21da1c8316acbdf534c0f33b2bb1a7680f6a1ba28",
   "textureDelivery": {
@@ -20,5 +23,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_BrushedMetal 0.32/0.36/0.40, Material_Mechanical 0.07/0.08/0.10, Material_Hull 0.10/0.07/0.25",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 9 materials, 18 draws in the inspect view, 18 draws in the close view, 18 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 32x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "02",
+    "decision": "needs follow-up",
+    "blocker": "9 materials but 32 draws: every motion pivot and damage hook owns one mesh per material, where the base Drifter ships at 15 draws. Baking the micro-motion sub-parts into the static hull (the collapse cook's --bake-micro-motion, which the base Drifter already has) would roughly halve it, but those parts then stop flexing in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+    "views": [
+      ".devshots/asset-pass/b02-hull-variants/frames/drifter-archive-censor-chase-1760771d7a145549.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/drifter-archive-censor-close-1760771d7a145549.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/drifter-archive-censor-inspect-1760771d7a145549.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 40667,
+      "drawsActive": 32,
+      "materials": 9,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 837,
+      "tris": {
+        "lod0": 40667,
+        "lod1": 13192,
+        "lod2": 6355
+      },
+      "draws": {
+        "lod0": 32,
+        "lod1": 6,
+        "lod2": 6
+      },
+      "extentM": 18.62,
+      "vertex": {
+        "tangentWithoutNormal": 23,
+        "texcoord1Unused": 0,
+        "color0": 24,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "1760771d7a14554974f98036e0282e8be50d5011031e75ecdb984f63920cf5aa"
   }
 }

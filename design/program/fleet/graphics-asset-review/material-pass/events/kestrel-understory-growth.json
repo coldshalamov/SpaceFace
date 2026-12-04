@@ -2,7 +2,7 @@
   "packageKey": "kestrel-understory-growth",
   "packageSha256": "b10a964476dbc482bf3b00d507e231c79004de1253993a6ac41dfa94bb6745e6",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: The package preview shows a long dark green-lit vessel; the growth itself is difficult to distinguish at this scale and needs a close in-world view. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (81 draws) through the packaged-file look harness, package sha256 219b43284e67.",
+  "reviewed": "Packaged isolated inspect view: The package preview shows a long dark green-lit vessel; the growth itself is difficult to distinguish at this scale and needs a close in-world view. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (81 draws) through the packaged-file look harness, package sha256 219b43284e67. | Packaged preview of b10a964476db at inspect (81 draws), close (81 draws), chase (81 draws). | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. The Kestrel under Understory growth: olive-green hull with lighter lichen patches over the spine, wings and pod, a yellow-green spine light and the DIE LAUGHING lettering still legible beneath. Reads as the same ship overgrown; growth sits on the skin rather than floating.",
   "changes": "None.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
@@ -16,11 +16,14 @@
   ],
   "evidence": [
     ".devshots/wholeships-material-review-b/kestrel_understory_growth_inspect.png",
-    ".devshots/material-pass-capture/frames/kestrel-understory-growth-inspect.png"
+    ".devshots/material-pass-capture/frames/kestrel-understory-growth-inspect.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/kestrel-understory-growth-inspect-b10a964476dbc482.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/kestrel-understory-growth-close-b10a964476dbc482.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/kestrel-understory-growth-chase-b10a964476dbc482.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
+  "remaining": "19 materials / 63 draws: the growth layer adds 24 primitives of its own over the 17 paint materials of the base hull, all on the shared Forge panel set. Folding the paints into one vertex-tinted material (the collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would bring it near 20 draws, but merges the player paint job slots into shades of one colour. Lead call needed on paint slots. Looks finished; this is a cost blocker only.",
   "previousVerifiedSha256": "1c2f90c45ebfc9a22fa8eb764b21e0b6d9b26d31ed757feb65880400e031d2a9",
-  "performance": "No shipping changes in this inspection.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 81 draws in the inspect view, 81 draws in the close view, 81 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 43,066 triangles, 63 draws, 19 materials, 6.00 MB unique texture GPU over 9 images, 1142 KB package; LOD0/1/2 triangles 43066/14386/5240; extent 27.52 m.",
   "textureDelivery": {
     "previousPackageSha256": "219b43284e675ce05dbe1c8f5443b62e422ec98fbdb93c78beec24d4d90505f5",
     "renderBytesBefore": 2076708,
@@ -37,5 +40,41 @@
     "renderGlbBytesSaved": 614360,
     "sharedImageCountAdded": 3,
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+  },
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "02",
+    "decision": "needs follow-up",
+    "blocker": "19 materials / 63 draws: the growth layer adds 24 primitives of its own over the 17 paint materials of the base hull, all on the shared Forge panel set. Folding the paints into one vertex-tinted material (the collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would bring it near 20 draws, but merges the player paint job slots into shades of one colour. Lead call needed on paint slots. Looks finished; this is a cost blocker only.",
+    "views": [],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 43066,
+      "drawsActive": 63,
+      "materials": 19,
+      "images": 9,
+      "gpuMB": 6,
+      "fileKB": 1142,
+      "tris": {
+        "lod0": 43066,
+        "lod1": 14386,
+        "lod2": 5240
+      },
+      "draws": {
+        "lod0": 63,
+        "lod1": 28,
+        "lod2": 24
+      },
+      "extentM": 27.52,
+      "vertex": {
+        "tangentWithoutNormal": 29,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "b10a964476dbc482bf3b00d507e231c79004de1253993a6ac41dfa94bb6745e6"
   }
 }

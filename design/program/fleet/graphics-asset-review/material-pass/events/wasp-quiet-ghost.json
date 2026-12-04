@@ -2,7 +2,7 @@
   "packageKey": "wasp-quiet-ghost",
   "packageSha256": "105622ac47830f2c5b940de981870a4e79fa3d8f63c31cba281a7572ada153bc",
   "status": "needs follow-up",
-  "reviewed": "Matched game-renderer views show more of the wing surfaces and center panel divisions against dark space. The Quiet Ghost remains an ink-violet hull with distinct lavender guides.",
+  "reviewed": "Matched game-renderer views show more of the wing surfaces and center panel divisions against dark space. The Quiet Ghost remains an ink-violet hull with distinct lavender guides. | Packaged preview of 105622ac4783 at inspect (12 draws), close (12 draws), chase (12 draws). | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. The Wasp plan with faction light and body colours; swept nose, twin nacelles, green-blue canopy, inset lit seams and winglets all carried from the base hull. Crisp paint, restrained lights, readable at chase distance by its lit seams. | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. The Wasp plan with faction light and body colours; swept nose, twin nacelles, green-blue canopy, inset lit seams and winglets all carried from the base hull. Crisp paint, restrained lights, readable at chase distance by its lit seams.",
   "changes": "Raised the existing hull lacquer factor in the Forge palette and its packaged export. The material maps, meshes, rig, luminaires and LOD choices are unchanged.",
   "evidence": [
     ".devshots/wholeships-material-review-d/wasp_quiet_ghost_inspect.png",
@@ -14,10 +14,13 @@
     ".devshots/graphics-review-dec03/quiet-ghost/views/wasp-quiet-ghost-before-chase.png",
     ".devshots/graphics-review-dec03/quiet-ghost/views/wasp-quiet-ghost-before-close.png",
     ".devshots/graphics-review-dec03/quiet-ghost/views/wasp-quiet-ghost-after-chase.png",
-    ".devshots/graphics-review-dec03/quiet-ghost/views/wasp-quiet-ghost-after-close.png"
+    ".devshots/graphics-review-dec03/quiet-ghost/views/wasp-quiet-ghost-after-close.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/wasp-quiet-ghost-inspect-105622ac47830f2c.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/wasp-quiet-ghost-close-105622ac47830f2c.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/wasp-quiet-ghost-chase-105622ac47830f2c.png"
   ],
-  "remaining": "The type is routed through the stock Quiet Ghost enemy recipe. The tuned surface has exact close and chase evidence; an ordinary encounter view with this palette remains open.",
-  "performance": "Both matched close and chase samples submitted 12 draws. BIN chunks match byte for byte. The release GLB holds at 1,126,732 bytes. The packaged JSON adds four bytes of length and padding.",
+  "remaining": "8 materials but 20 draws: every motion pivot and damage hook owns one mesh per material, where the base Wasp ships at 11 draws. Baking the micro-motion sub-parts into the static hull (the collapse cook's --bake-micro-motion, which the base Wasp already has) would roughly halve it, but those parts then stop flexing in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+  "performance": "Both matched close and chase samples submitted 12 draws. BIN chunks match byte for byte. The release GLB holds at 1,126,732 bytes. The packaged JSON adds four bytes of length and padding. Packaged preview submitted 12 draws in the inspect view, 12 draws in the close view, 12 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 39,924 triangles, 20 draws, 8 materials, 5.00 MB unique texture GPU over 6 images, 825 KB package; LOD0/1/2 triangles 39924/15452/6646; extent 21.62 m. asset-cost.mjs 2026-12-04: lod0 tier 39,924 triangles, 20 draws, 8 materials, 5.00 MB unique texture GPU over 6 images, 825 KB package; LOD0/1/2 triangles 39924/15452/6646; extent 21.62 m.",
   "december02Preview": "Matched game-renderer views show more of the wing surfaces and center panel divisions against dark space. The Quiet Ghost remains an ink-violet hull with distinct lavender guides.",
   "previousVerifiedSha256": "af78fef3fc022c05931dd88638721735ee17083fd4be83519560116d09731d73",
   "textureDelivery": {
@@ -27,5 +30,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Mechanical 0.07/0.08/0.10, Material_Hull 0.04/0.03/0.10",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 8 materials, 12 draws in the inspect view, 12 draws in the close view, 12 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "02",
+    "decision": "needs follow-up",
+    "blocker": "8 materials but 20 draws: every motion pivot and damage hook owns one mesh per material, where the base Wasp ships at 11 draws. Baking the micro-motion sub-parts into the static hull (the collapse cook's --bake-micro-motion, which the base Wasp already has) would roughly halve it, but those parts then stop flexing in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+    "views": [
+      ".devshots/asset-pass/b02-hull-variants/frames/wasp-quiet-ghost-chase-105622ac47830f2c.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/wasp-quiet-ghost-close-105622ac47830f2c.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/wasp-quiet-ghost-inspect-105622ac47830f2c.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 39924,
+      "drawsActive": 20,
+      "materials": 8,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 825,
+      "tris": {
+        "lod0": 39924,
+        "lod1": 15452,
+        "lod2": 6646
+      },
+      "draws": {
+        "lod0": 20,
+        "lod1": 5,
+        "lod2": 5
+      },
+      "extentM": 21.62,
+      "vertex": {
+        "tangentWithoutNormal": 20,
+        "texcoord1Unused": 0,
+        "color0": 10,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "105622ac47830f2c5b940de981870a4e79fa3d8f63c31cba281a7572ada153bc"
   }
 }

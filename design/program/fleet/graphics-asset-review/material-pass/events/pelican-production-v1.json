@@ -2,15 +2,24 @@
   "packageKey": "pelican-production-v1",
   "packageSha256": "4df4f1e1e2b985ae7f14decadf24bbee292ec976d7dcfdef179e138eda396490",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Orange nose, pale body and engine pods have visible panel seams and a coherent finish.",
+  "reviewed": "Packaged isolated inspect view: Orange nose, pale body and engine pods have visible panel seams and a coherent finish. | Packaged preview of 4df4f1e1e2b9 at inspect (21 draws), close (21 draws), chase (21 draws). | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Pale shell, orange cargo cradle with ribs, blue canopy and oval outrigger thrusters. Cream shell seams read at close zoom; lower tiers keep the cradle and thrusters with simplified ribs. | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Pale shell, orange cargo cradle with ribs, blue canopy and oval outrigger thrusters. Cream shell seams read at close zoom; lower tiers keep the cradle and thrusters with simplified ribs.",
   "changes": "None.",
   "evidence": [
     ".devshots/wholeships-material-review-c/pelican_production_v1_inspect.png",
     ".devshots/graphics-review-dec02/fleet-next-hardware/pelican_production_v1_chase.png",
-    ".devshots/graphics-review-dec02/fleet-next-hardware/pelican_production_v1_close.png"
+    ".devshots/graphics-review-dec02/fleet-next-hardware/pelican_production_v1_close.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/pelican-production-v1-inspect-4df4f1e1e2b985ae.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/pelican-production-v1-close-4df4f1e1e2b985ae.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/pelican-production-v1-chase-4df4f1e1e2b985ae.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/pelican-production-v1-lod1-chase-c089fc834f5bdfe2.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/pelican-production-v1-lod1-close-c089fc834f5bdfe2.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/pelican-production-v1-lod1-inspect-c089fc834f5bdfe2.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/pelican-production-v1-lod2-chase-dec6929c2c6bbbc6.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/pelican-production-v1-lod2-close-dec6929c2c6bbbc6.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/pelican-production-v1-lod2-inspect-dec6929c2c6bbbc6.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "chase 21 draws, close 21 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "15 materials / 20 draws on one shared panel texture set (the Forge standard is about 10 draws). The paint materials (hull, armour, stripe, hazard, dark) all sample the same Forge panel maps; folding them into one vertex-tinted material, the collapse cook that Drifter, Bastion, Atlas and Ranger already ship with, would take this hull to about 10 draws. It would also merge the player paint job's separate hull, armour and accent slots into shades of one colour, and this hull is player-selectable. Lead call needed on paint slots (or a mask-based paint) before the fold can be applied. Looks finished; this is a cost blocker only.",
+  "performance": "chase 21 draws, close 21 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 21 draws in the inspect view, 21 draws in the close view, 21 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 25,430 triangles, 20 draws, 15 materials, 5.00 MB unique texture GPU over 6 images, 407 KB package; LOD0/1/2 triangles 25430/0/0; extent 14.71 m. asset-cost.mjs 2026-12-04: lod0 tier 25,430 triangles, 20 draws, 15 materials, 5.00 MB unique texture GPU over 6 images, 407 KB package; LOD0/1/2 triangles 25430/0/0; extent 14.71 m.",
   "december02Preview": "An open orange cargo cradle, pale shell and clustered oval thrusters distinguish the ship from the Mule.",
   "textureDelivery": {
     "previousPackageSha256": "07c6116659aa851a77730e6a7b06fd0676f8ce01599d10aaebcdff9f58e44849",
@@ -19,5 +28,59 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.39/0.08/0.01, Material_BrushedMetal 0.32/0.36/0.40, Material_Hull 0.33/0.30/0.24, Material_Mechanical 0.07/0.08/0.10, Material_Accent 0.39/0.08/0.01, Material_MechanicalDark 0.01/0.01/0.01, Material_Warning 0.48/0.25/0.02",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 15 materials, 21 draws in the inspect view, 21 draws in the close view, 21 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "02",
+    "decision": "needs follow-up",
+    "blocker": "15 materials / 20 draws on one shared panel texture set (the Forge standard is about 10 draws). The paint materials (hull, armour, stripe, hazard, dark) all sample the same Forge panel maps; folding them into one vertex-tinted material, the collapse cook that Drifter, Bastion, Atlas and Ranger already ship with, would take this hull to about 10 draws. It would also merge the player paint job's separate hull, armour and accent slots into shades of one colour, and this hull is player-selectable. Lead call needed on paint slots (or a mask-based paint) before the fold can be applied. Looks finished; this is a cost blocker only.",
+    "views": [
+      ".devshots/asset-pass/b02-hull-variants/frames/pelican-production-v1-chase-4df4f1e1e2b985ae.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/pelican-production-v1-close-4df4f1e1e2b985ae.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/pelican-production-v1-inspect-4df4f1e1e2b985ae.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/pelican-production-v1-lod1-chase-c089fc834f5bdfe2.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/pelican-production-v1-lod1-close-c089fc834f5bdfe2.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/pelican-production-v1-lod1-inspect-c089fc834f5bdfe2.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/pelican-production-v1-lod2-chase-dec6929c2c6bbbc6.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/pelican-production-v1-lod2-close-dec6929c2c6bbbc6.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/pelican-production-v1-lod2-inspect-dec6929c2c6bbbc6.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 25430,
+      "drawsActive": 20,
+      "materials": 15,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 407,
+      "tris": {
+        "lod0": 25430,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 20,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 14.71,
+      "vertex": {
+        "tangentWithoutNormal": 9,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "4df4f1e1e2b985ae7f14decadf24bbee292ec976d7dcfdef179e138eda396490"
   }
 }

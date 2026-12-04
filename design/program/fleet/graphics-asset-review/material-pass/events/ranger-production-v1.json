@@ -1,16 +1,25 @@
 {
   "packageKey": "ranger-production-v1",
   "packageSha256": "f57caea93f56493e3f435818926f3679aacf2d7b94681266366c0a13540d6775",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Teal light strips and swept dark hull remain readable; inspect surface finish closer.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Teal light strips and swept dark hull remain readable; inspect surface finish closer. | Packaged preview of f57caea93f56 at inspect (12 draws), close (12 draws), chase (12 draws). | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Olive and tan science hull with a big off-centre dish, forked outriggers, cyan probe lights and a lit deck strip. Tiers match at the switch distance; the dish and probes keep their form. | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Olive and tan science hull with a big off-centre dish, forked outriggers, cyan probe lights and a lit deck strip. Tiers match at the switch distance; the dish and probes keep their form.",
   "changes": "None.",
   "evidence": [
     ".devshots/wholeships-material-review-c/ranger_production_v1_inspect.png",
     ".devshots/graphics-review-dec02/fleet-next-hardware/ranger_production_v1_chase.png",
-    ".devshots/graphics-review-dec02/fleet-next-hardware/ranger_production_v1_close.png"
+    ".devshots/graphics-review-dec02/fleet-next-hardware/ranger_production_v1_close.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-inspect-f57caea93f56493e.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-close-f57caea93f56493e.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-chase-f57caea93f56493e.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-lod1-chase-66bebecde0052080.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-lod1-close-66bebecde0052080.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-lod1-inspect-66bebecde0052080.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-lod2-chase-e6d78f5c5a89a8bc.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-lod2-close-e6d78f5c5a89a8bc.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-lod2-inspect-e6d78f5c5a89a8bc.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 12 draws in the inspect view, 12 draws in the close view, 12 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 32,758 triangles, 11 draws, 8 materials, 5.00 MB unique texture GPU over 7 images, 478 KB package; LOD0/1/2 triangles 32758/0/0; extent 17.73 m. asset-cost.mjs 2026-12-04: lod0 tier 32,758 triangles, 11 draws, 8 materials, 5.00 MB unique texture GPU over 7 images, 478 KB package; LOD0/1/2 triangles 32758/0/0; extent 17.73 m.",
   "december02Preview": "Forked outriggers, asymmetric dish and cyan probes give the science hull a different silhouette from the combat craft.",
   "previousVerifiedSha256": "13328d33b96d4d0ba2726149e6c8ef2764f2f4064bce2476eff6f46f239f8bbf",
   "textureDelivery": {
@@ -20,5 +29,59 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.15/0.14/0.12, Material_Mechanical 0.07/0.08/0.10",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 8 materials, 12 draws in the inspect view, 12 draws in the close view, 12 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 16x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "02",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-chase-f57caea93f56493e.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-close-f57caea93f56493e.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-inspect-f57caea93f56493e.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-lod1-chase-66bebecde0052080.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-lod1-close-66bebecde0052080.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-lod1-inspect-66bebecde0052080.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-lod2-chase-e6d78f5c5a89a8bc.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-lod2-close-e6d78f5c5a89a8bc.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-lod2-inspect-e6d78f5c5a89a8bc.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 32758,
+      "drawsActive": 11,
+      "materials": 8,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 478,
+      "tris": {
+        "lod0": 32758,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 11,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 17.73,
+      "vertex": {
+        "tangentWithoutNormal": 7,
+        "texcoord1Unused": 0,
+        "color0": 6,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "f57caea93f56493e3f435818926f3679aacf2d7b94681266366c0a13540d6775"
   }
 }

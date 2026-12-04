@@ -2,16 +2,67 @@
   "packageKey": "wasp-scn-patrol",
   "packageSha256": "f020e23980ac18057e55cdbcbaa1a04ab8cc6a94f20b16739db9db77d2c13f14",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Cyan or faction-colored illuminated strips and hull treatment read consistently in this view.",
+  "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Cyan or faction-colored illuminated strips and hull treatment read consistently in this view. | Packaged preview of f020e23980ac at inspect (12 draws), close (12 draws), chase (12 draws). | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. The Wasp plan with faction light and body colours; swept nose, twin nacelles, green-blue canopy, inset lit seams and winglets all carried from the base hull. Crisp paint, restrained lights, readable at chase distance by its lit seams. | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. The Wasp plan with faction light and body colours; swept nose, twin nacelles, green-blue canopy, inset lit seams and winglets all carried from the base hull. Crisp paint, restrained lights, readable at chase distance by its lit seams.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-fighters/wasp_scn_patrol_inspect.png",
     ".devshots/ship-material-review-fighters/_sheet_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/wasp_scn_patrol_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls-tail/wasp_scn_patrol_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls-tail/wasp_scn_patrol_close.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/wasp-scn-patrol-inspect-f020e23980ac1805.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/wasp-scn-patrol-close-f020e23980ac1805.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/wasp-scn-patrol-chase-f020e23980ac1805.png"
   ],
-  "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
-  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "8 materials but 20 draws: every motion pivot and damage hook owns one mesh per material, where the base Wasp ships at 11 draws. Baking the micro-motion sub-parts into the static hull (the collapse cook's --bake-micro-motion, which the base Wasp already has) would roughly halve it, but those parts then stop flexing in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 12 draws in the inspect view, 12 draws in the close view, 12 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 39,924 triangles, 20 draws, 8 materials, 5.00 MB unique texture GPU over 6 images, 825 KB package; LOD0/1/2 triangles 39924/15452/6646; extent 21.62 m. asset-cost.mjs 2026-12-04: lod0 tier 39,924 triangles, 20 draws, 8 materials, 5.00 MB unique texture GPU over 6 images, 825 KB package; LOD0/1/2 triangles 39924/15452/6646; extent 21.62 m.",
   "december02Preview": "Cooler blue lines and a blue-gray body distinguish the Patrol from the amber Escort.",
-  "previousVerifiedSha256": "77de2ca5cda19f80ccb166eb86c1db1ffc55b8fb1ab5ad338ed0895020771710"
+  "previousVerifiedSha256": "77de2ca5cda19f80ccb166eb86c1db1ffc55b8fb1ab5ad338ed0895020771710",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Mechanical 0.07/0.08/0.10, Material_Hull 0.01/0.03/0.06",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 8 materials, 12 draws in the inspect view, 12 draws in the close view, 12 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "02",
+    "decision": "needs follow-up",
+    "blocker": "8 materials but 20 draws: every motion pivot and damage hook owns one mesh per material, where the base Wasp ships at 11 draws. Baking the micro-motion sub-parts into the static hull (the collapse cook's --bake-micro-motion, which the base Wasp already has) would roughly halve it, but those parts then stop flexing in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+    "views": [
+      ".devshots/asset-pass/b02-hull-variants/frames/wasp-scn-patrol-chase-f020e23980ac1805.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/wasp-scn-patrol-close-f020e23980ac1805.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/wasp-scn-patrol-inspect-f020e23980ac1805.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 39924,
+      "drawsActive": 20,
+      "materials": 8,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 825,
+      "tris": {
+        "lod0": 39924,
+        "lod1": 15452,
+        "lod2": 6646
+      },
+      "draws": {
+        "lod0": 20,
+        "lod1": 5,
+        "lod2": 5
+      },
+      "extentM": 21.62,
+      "vertex": {
+        "tangentWithoutNormal": 20,
+        "texcoord1Unused": 0,
+        "color0": 10,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "f020e23980ac18057e55cdbcbaa1a04ab8cc6a94f20b16739db9db77d2c13f14"
+  }
 }

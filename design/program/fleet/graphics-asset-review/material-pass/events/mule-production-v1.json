@@ -2,15 +2,24 @@
   "packageKey": "mule-production-v1",
   "packageSha256": "b33a49ffcdd1f3f017d69c7e17a9d6479ee21c0d76948f88542cf5236120e5d1",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Panelled cargo stacks and illuminated front are readable, with darker side detail subdued.",
+  "reviewed": "Packaged isolated inspect view: Panelled cargo stacks and illuminated front are readable, with darker side detail subdued. | Packaged preview of b33a49ffcdd1 at inspect (23 draws), close (23 draws), chase (23 draws). | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Ochre hauler with six large bay panels, dark rails, a broad cab with amber windows and a cream spine light. Bays, rails and cab read at chase distance. | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Ochre hauler with six large bay panels, dark rails, a broad cab with amber windows and a cream spine light. Bays, rails and cab read at chase distance.",
   "changes": "None.",
   "evidence": [
     ".devshots/wholeships-material-review-c/mule_production_v1_inspect.png",
     ".devshots/graphics-review-dec02/fleet-next-hardware/mule_production_v1_chase.png",
-    ".devshots/graphics-review-dec02/fleet-next-hardware/mule_production_v1_close.png"
+    ".devshots/graphics-review-dec02/fleet-next-hardware/mule_production_v1_close.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/mule-production-v1-inspect-b33a49ffcdd1f3f0.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/mule-production-v1-close-b33a49ffcdd1f3f0.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/mule-production-v1-chase-b33a49ffcdd1f3f0.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/mule-production-v1-lod1-chase-0c769d1b68ae9089.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/mule-production-v1-lod1-close-0c769d1b68ae9089.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/mule-production-v1-lod1-inspect-0c769d1b68ae9089.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/mule-production-v1-lod2-chase-af853a221d412880.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/mule-production-v1-lod2-close-af853a221d412880.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/mule-production-v1-lod2-inspect-af853a221d412880.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "chase 23 draws, close 23 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "14 materials / 22 draws on one shared panel texture set (the Forge standard is about 10 draws). The paint materials (hull, armour, stripe, hazard, dark) all sample the same Forge panel maps; folding them into one vertex-tinted material, the collapse cook that Drifter, Bastion, Atlas and Ranger already ship with, would take this hull to about 10 draws. It would also merge the player paint job's separate hull, armour and accent slots into shades of one colour, and this hull is player-selectable. Lead call needed on paint slots (or a mask-based paint) before the fold can be applied. Looks finished; this is a cost blocker only.",
+  "performance": "chase 23 draws, close 23 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 23 draws in the inspect view, 23 draws in the close view, 23 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 26,412 triangles, 22 draws, 14 materials, 5.00 MB unique texture GPU over 6 images, 418 KB package; LOD0/1/2 triangles 26412/0/0; extent 16.15 m. asset-cost.mjs 2026-12-04: lod0 tier 26,412 triangles, 22 draws, 14 materials, 5.00 MB unique texture GPU over 6 images, 418 KB package; LOD0/1/2 triangles 26412/0/0; extent 16.15 m.",
   "december02Preview": "Box bays, broad cab and amber lights make the hauler readable from overhead. Keep the separation between the dark rails and ochre cargo panels.",
   "textureDelivery": {
     "previousPackageSha256": "86c58525e30fc8d854aa77c4ea60ac48a049d7d89e6322031f4d8f246fd111dc",
@@ -19,5 +28,59 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.30/0.26/0.16, Material_Mechanical 0.07/0.08/0.10, Material_Warning 0.48/0.25/0.02, Material_Hull 0.04/0.04/0.02, Material_MechanicalDark 0.01/0.01/0.01, Material_Accent 0.30/0.26/0.16",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 14 materials, 23 draws in the inspect view, 23 draws in the close view, 23 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "02",
+    "decision": "needs follow-up",
+    "blocker": "14 materials / 22 draws on one shared panel texture set (the Forge standard is about 10 draws). The paint materials (hull, armour, stripe, hazard, dark) all sample the same Forge panel maps; folding them into one vertex-tinted material, the collapse cook that Drifter, Bastion, Atlas and Ranger already ship with, would take this hull to about 10 draws. It would also merge the player paint job's separate hull, armour and accent slots into shades of one colour, and this hull is player-selectable. Lead call needed on paint slots (or a mask-based paint) before the fold can be applied. Looks finished; this is a cost blocker only.",
+    "views": [
+      ".devshots/asset-pass/b02-hull-variants/frames/mule-production-v1-chase-b33a49ffcdd1f3f0.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/mule-production-v1-close-b33a49ffcdd1f3f0.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/mule-production-v1-inspect-b33a49ffcdd1f3f0.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/mule-production-v1-lod1-chase-0c769d1b68ae9089.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/mule-production-v1-lod1-close-0c769d1b68ae9089.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/mule-production-v1-lod1-inspect-0c769d1b68ae9089.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/mule-production-v1-lod2-chase-af853a221d412880.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/mule-production-v1-lod2-close-af853a221d412880.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/mule-production-v1-lod2-inspect-af853a221d412880.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 26412,
+      "drawsActive": 22,
+      "materials": 14,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 418,
+      "tris": {
+        "lod0": 26412,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 22,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 16.15,
+      "vertex": {
+        "tangentWithoutNormal": 9,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "b33a49ffcdd1f3f017d69c7e17a9d6479ee21c0d76948f88542cf5236120e5d1"
   }
 }

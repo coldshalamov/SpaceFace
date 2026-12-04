@@ -1,19 +1,22 @@
 {
   "packageKey": "warden-production-v1-lod1",
-  "packageSha256": "2e65dcd16b9df963d4fee0d034fff30018a90e05960b8384862d34c219fb6c39",
+  "packageSha256": "3d1b53fd47c4edce8484b05ec0dba74c8ae41f4fc16cf8035e136be510b5b06c",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Long dark capital hull, bright spine and window rows remain legible. Packaged geometry has 26286 vertex references and 18685 indexed triangles; preview observed 20 draws. | Packaged preview of 2e65dcd16b9d at inspect (20 draws), chase (20 draws), close (20 draws). | Asset pass 2026-12-04 (ZCode builder, batch 01): Opened inspect, close and chase frames. Hull, gold deck line and window rows match LOD0 at this size. In LOD2 one of the twin deck lines comes out thicker than LOD0 (same lit-band decimation cause as the Atlas); the generic Forge fix lands for this hull on its next export.",
-  "changes": "None.",
+  "reviewed": "Isolated packaged LOD1 inspect view: Long dark capital hull, bright spine and window rows remain legible. Packaged geometry has 26286 vertex references and 18685 indexed triangles; preview observed 20 draws. | Packaged preview of 2e65dcd16b9d at inspect (20 draws), chase (20 draws), close (20 draws). | Asset pass 2026-12-04 (ZCode builder, batch 01): Opened inspect, close and chase frames. Hull, gold deck line and window rows match LOD0 at this size. In LOD2 one of the twin deck lines comes out thicker than LOD0 (same lit-band decimation cause as the Atlas); the generic Forge fix lands for this hull on its next export. | Packaged preview of 3d1b53fd47c4 at inspect (20 draws), close (20 draws), chase (20 draws). | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames after the re-export. Hull, twin gold deck lines and window rows match LOD0 at this size; ribs simplify with no silhouette pop at the switch distance.",
+  "changes": "Re-exported through Forge with the lit-band keep: the LOD0 release file is structurally identical to the shipped one (same triangles, nodes, materials and bounds; only buffer byte order differs) and LOD1/LOD2 now keep both gold deck lines continuous (478 triangles in the line at LOD2 against 347 before). Same triangle counts and draws.",
   "evidence": [
     ".devshots/lod-material-review-c/warden_production_v1_lod1_inspect.png",
     ".devshots/graphics-review-dec02/fleet-next-hardware/warden_production_v1_lod1_chase.png",
     ".devshots/graphics-review-dec02/fleet-next-hardware/warden_production_v1_lod1_close.png",
     ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod1-inspect-2e65dcd16b9df963.png",
     ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod1-chase-2e65dcd16b9df963.png",
-    ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod1-close-2e65dcd16b9df963.png"
+    ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod1-close-2e65dcd16b9df963.png",
+    ".devshots/asset-pass/b03-hulls/frames/warden-production-v1-lod1-inspect-3d1b53fd47c4edce.png",
+    ".devshots/asset-pass/b03-hulls/frames/warden-production-v1-lod1-close-3d1b53fd47c4edce.png",
+    ".devshots/asset-pass/b03-hulls/frames/warden-production-v1-lod1-chase-3d1b53fd47c4edce.png"
   ],
-  "remaining": "12 materials / 20 draws on one shared panel texture set (Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the material-collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would remove the extra draws, but it also merges the player paint job's separate hull, armour and accent slots into shades of one colour. Needs a role-preserving fold or a lead call on paint slots.",
-  "performance": "chase 20 draws, close 20 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 20 draws in the inspect view, 20 draws in the chase view, 20 draws in the close view. asset-cost.mjs 2026-12-04: lod1 tier 18,385 triangles, 20 draws, 12 materials, 5.00 MB unique texture GPU over 6 images, 406 KB package; LOD0/1/2 triangles 0/18385/0; extent 42.13 m.",
+  "remaining": "12 materials / 20 draws on one shared panel texture set (the Forge standard is about 10 draws). The paint materials (hull, armour, stripe, hazard, dark) all sample the same Forge panel maps; folding them into one vertex-tinted material, the collapse cook that Drifter, Bastion, Atlas and Ranger already ship with, would take this hull to about 10 draws. It would also merge the player paint job's separate hull, armour and accent slots into shades of one colour, and this hull is player-selectable. Lead call needed on paint slots (or a mask-based paint) before the fold can be applied. Looks finished; this is a cost blocker only.",
+  "performance": "chase 20 draws, close 20 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 20 draws in the inspect view, 20 draws in the chase view, 20 draws in the close view. asset-cost.mjs 2026-12-04: lod1 tier 18,385 triangles, 20 draws, 12 materials, 5.00 MB unique texture GPU over 6 images, 406 KB package; LOD0/1/2 triangles 0/18385/0; extent 42.13 m. Packaged preview submitted 20 draws in the inspect view, 20 draws in the close view, 20 draws in the chase view. asset-cost.mjs 2026-12-04: lod1 tier 18,379 triangles, 20 draws, 12 materials, 5.00 MB unique texture GPU over 6 images, 406 KB package; LOD0/1/2 triangles 0/18379/0; extent 42.13 m.",
   "december02Preview": "Outer ribs and rows of lights hold through the geometry change. The preview stays at 20 draws.",
   "textureDelivery": {
     "previousPackageSha256": "8ffd468e9fafc8c18f3d7e6c5219dc3eb726dd43f6701b19deb278a8ae798936",
@@ -27,23 +30,26 @@
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
     "R4 tinted albedo on Material_Armor 0.01/0.01/0.02, Material_Accent 0.21/0.12/0.02, Material_Mechanical 0.07/0.08/0.10, Material_MechanicalDark 0.01/0.01/0.01, Material_Hull 0.01/0.02/0.05",
     "R13 emissive materials bind no albedo or normal",
-    "R14/15 12 materials, 20 draws in the inspect view, 20 draws in the chase view, 20 draws in the close view",
+    "R14/15 12 materials, 20 draws in the inspect view, 20 draws in the close view, 20 draws in the chase view",
     "R22 every buffer view is meshopt-compressed",
     "R5/R6 map sizes in use: none"
   ],
   "assetPass": {
     "date": "2026-12-04",
-    "batch": "01",
+    "batch": "02",
     "decision": "needs follow-up",
-    "blocker": "12 materials / 20 draws on one shared panel texture set (Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the material-collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would remove the extra draws, but it also merges the player paint job's separate hull, armour and accent slots into shades of one colour. Needs a role-preserving fold or a lead call on paint slots.",
+    "blocker": "12 materials / 20 draws on one shared panel texture set (the Forge standard is about 10 draws). The paint materials (hull, armour, stripe, hazard, dark) all sample the same Forge panel maps; folding them into one vertex-tinted material, the collapse cook that Drifter, Bastion, Atlas and Ranger already ship with, would take this hull to about 10 draws. It would also merge the player paint job's separate hull, armour and accent slots into shades of one colour, and this hull is player-selectable. Lead call needed on paint slots (or a mask-based paint) before the fold can be applied. Looks finished; this is a cost blocker only.",
     "views": [
+      ".devshots/asset-pass/b03-hulls/frames/warden-production-v1-lod1-chase-3d1b53fd47c4edce.png",
+      ".devshots/asset-pass/b03-hulls/frames/warden-production-v1-lod1-close-3d1b53fd47c4edce.png",
+      ".devshots/asset-pass/b03-hulls/frames/warden-production-v1-lod1-inspect-3d1b53fd47c4edce.png",
       ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod1-chase-2e65dcd16b9df963.png",
       ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod1-close-2e65dcd16b9df963.png",
       ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod1-inspect-2e65dcd16b9df963.png"
     ],
     "cost": {
       "tier": "lod1",
-      "trisActive": 18385,
+      "trisActive": 18379,
       "drawsActive": 20,
       "materials": 12,
       "images": 6,
@@ -51,7 +57,7 @@
       "fileKB": 406,
       "tris": {
         "lod0": 0,
-        "lod1": 18385,
+        "lod1": 18379,
         "lod2": 0
       },
       "draws": {
@@ -69,6 +75,7 @@
       },
       "mergeGap": 0
     },
-    "packageSha256Before": "2e65dcd16b9df963d4fee0d034fff30018a90e05960b8384862d34c219fb6c39"
-  }
+    "packageSha256Before": "3d1b53fd47c4edce8484b05ec0dba74c8ae41f4fc16cf8035e136be510b5b06c"
+  },
+  "previousVerifiedSha256": "2e65dcd16b9df963d4fee0d034fff30018a90e05960b8384862d34c219fb6c39"
 }

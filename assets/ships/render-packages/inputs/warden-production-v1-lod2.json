@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/warden-production-v1-lod2/render-package.json",
     "outputDir": "assets/ships/release/render-packages/warden-production-v1-lod2",
     "releaseAssetId": "wholeship_warden_production_v1_lod2",
-    "releaseBytes": 513896,
-    "releaseSha256": "d535b09a25983dce49e113c02f99e14d048964f3f1f396bc5eef007aa909b1f5",
+    "releaseBytes": 515176,
+    "releaseSha256": "6e22bd47fc398d7efbdcded1340c4672a89317c503af8c9f48a245f7b6ddb34e",
     "runtimeAssetId": "SF_WARDEN_PRODUCTION_V1",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "wholeship_warden_production_v1_lod2",
     "kind": "part:wholeships",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 76,
+    "meshoptBufferViews": 78,
     "release": "assets/ships/release/parts/wholeships/warden_production_v1_lod2.glb",
-    "releaseBytes": 513896,
-    "releaseSha256": "d535b09a25983dce49e113c02f99e14d048964f3f1f396bc5eef007aa909b1f5",
+    "releaseBytes": 515176,
+    "releaseSha256": "6e22bd47fc398d7efbdcded1340c4672a89317c503af8c9f48a245f7b6ddb34e",
     "source": "assets/ships/parts/wholeships/warden_production_v1_lod2.glb",
-    "sourceBytes": 840364,
-    "sourceSha256": "5ef8df0b76db9fc0496afbccf3703ec849753729b0e3a8a26c68765eec050a6b",
+    "sourceBytes": 847528,
+    "sourceSha256": "3f553ec4f7b9900123c4c4b729b726d06dff02f301da097ea170c1502e5f32e0",
     "textures": 6
   },
   "runtime": {
@@ -73,7 +73,7 @@
     "motionBank": {
       "bytes": 7236,
       "rigId": "hull",
-      "sha256": "b349f256abf79f33950b74e767c3b5c75fa3632241dbd24a3537f5297d6b6582",
+      "sha256": "fcea2361422789ea7345e6c15cf1449fd5f69e77f2502e64048859127aef06a0",
       "uri": "assets/ships/motions/warden-production-v1.motion.json"
     },
     "slot": "hull",
@@ -649,8 +649,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 513896,
-    "sha256": "d535b09a25983dce49e113c02f99e14d048964f3f1f396bc5eef007aa909b1f5",
+    "bytes": 515176,
+    "sha256": "6e22bd47fc398d7efbdcded1340c4672a89317c503af8c9f48a245f7b6ddb34e",
     "uri": "assets/ships/release/parts/wholeships/warden_production_v1_lod2.glb"
   }
 }

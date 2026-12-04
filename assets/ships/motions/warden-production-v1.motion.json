@@ -2,7 +2,7 @@
  "schema": "spaceface.rigidMotionBank.v1",
  "rigId": "hull",
  "sourceAssetId": "SF_WARDEN_PRODUCTION_V1",
- "sourceGlbSha256": "9700e1cee5a14f05b833819ce14c8f215ddf8d6735f7d2c8278b1d6ee420c715",
+ "sourceGlbSha256": "ceb9e953b329d860ed7008544c95b5a47ba7097ab6090ee09dda592763b49696",
  "fps": 60,
  "bindings": [
   {

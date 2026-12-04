@@ -1,17 +1,20 @@
 {
   "packageKey": "drifter-production-v1-lod2",
   "packageSha256": "3edbbce489736855963f1802f13c5aefd727f6ea446d8129ef704d918630bebf",
-  "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Dark hull, orange trim and illuminated details read similarly across the LOD views.",
+  "status": "passed",
+  "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Dark hull, orange trim and illuminated details read similarly across the LOD views. | Packaged preview of 3edbbce48973 at inspect (11 draws), close (11 draws), chase (11 draws). | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Teal body, offset bronze claw, twin engine pods and canopy all hold at LOD2; small deck details simplify with no silhouette change. | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Teal body, offset bronze claw, twin engine pods and canopy all hold at LOD2; small deck details simplify with no silhouette change.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-fighters/drifter_production_v1_lod2_inspect.png",
     ".devshots/ship-material-review-fighters/_sheet_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls/drifter_production_v1_lod2_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls/drifter_production_v1_lod2_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls/drifter_production_v1_lod2_close.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/drifter-production-v1-lod2-inspect-3edbbce489736855.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/drifter-production-v1-lod2-close-3edbbce489736855.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/drifter-production-v1-lod2-chase-3edbbce489736855.png"
   ],
-  "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
-  "performance": "chase 11 draws, close 11 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 11 draws, close 11 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 11 draws in the inspect view, 11 draws in the close view, 11 draws in the chase view. asset-cost.mjs 2026-12-04: lod2 tier 6,434 triangles, 10 draws, 9 materials, 5.00 MB unique texture GPU over 7 images, 136 KB package; LOD0/1/2 triangles 0/0/6434; extent 18.62 m. asset-cost.mjs 2026-12-04: lod2 tier 6,434 triangles, 10 draws, 9 materials, 5.00 MB unique texture GPU over 7 images, 136 KB package; LOD0/1/2 triangles 0/0/6434; extent 18.62 m.",
   "december02Preview": "Tail engines and the off-center wing remain readable with 11 draws. Small deck breaks simplify.",
   "previousVerifiedSha256": "f5177b6775da5c2a299fc2d77057b7940bdd945eb11378dd75eecd1c67c3fe89",
   "textureDelivery": {
@@ -21,5 +24,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_BrushedMetal 0.32/0.36/0.40, Material_Mechanical 0.07/0.08/0.10, Material_Hull 0.48/0.25/0.10",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 9 materials, 11 draws in the inspect view, 11 draws in the close view, 11 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 16x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "02",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b02-hull-variants/frames/drifter-production-v1-lod2-chase-3edbbce489736855.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/drifter-production-v1-lod2-close-3edbbce489736855.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/drifter-production-v1-lod2-inspect-3edbbce489736855.png"
+    ],
+    "cost": {
+      "tier": "lod2",
+      "trisActive": 6434,
+      "drawsActive": 10,
+      "materials": 9,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 136,
+      "tris": {
+        "lod0": 0,
+        "lod1": 0,
+        "lod2": 6434
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 0,
+        "lod2": 10
+      },
+      "extentM": 18.62,
+      "vertex": {
+        "tangentWithoutNormal": 7,
+        "texcoord1Unused": 0,
+        "color0": 4,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "3edbbce489736855963f1802f13c5aefd727f6ea446d8129ef704d918630bebf"
   }
 }

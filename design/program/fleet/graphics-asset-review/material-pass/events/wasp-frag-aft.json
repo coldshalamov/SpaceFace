@@ -1,15 +1,18 @@
 {
   "packageKey": "wasp-frag-aft",
   "packageSha256": "e6877ac1bbbefdd2a0c09357f6d24e7f352efc0f36e5887370cbc5014480f686",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Aft fragment has glowing accents and layered geometry; inspect dark hull surfaces.",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Aft fragment has glowing accents and layered geometry; inspect dark hull surfaces. | Packaged preview of e6877ac1bbbe at inspect (12 draws), close (12 draws), chase (12 draws). | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Broken-off Wasp aft section: nacelles and wing with lit seams, the forward cut ends showing pale torn faces. Reads as wreckage of the fighter, not a whole ship. | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Broken-off Wasp aft section: nacelles and wing with lit seams, the forward cut ends showing pale torn faces. Reads as wreckage of the fighter, not a whole ship.",
   "changes": "None.",
   "evidence": [
     ".devshots/world-material-review-d/place_wasp_frag_aft_inspect.png",
-    ".devshots/world-material-review-d/_sheet_inspect.png"
+    ".devshots/world-material-review-d/_sheet_inspect.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/wasp-frag-aft-inspect-e6877ac1bbbefdd2.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/wasp-frag-aft-close-e6877ac1bbbefdd2.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/wasp-frag-aft-chase-e6877ac1bbbefdd2.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 12 draws in the inspect view, 12 draws in the close view, 12 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 33,588 triangles, 12 draws, 10 materials, 3.33 MB unique texture GPU over 6 images, 765 KB package; LOD0/1/2 triangles 33588/13426/5872; extent 16.16 m. asset-cost.mjs 2026-12-04: lod0 tier 33,588 triangles, 12 draws, 10 materials, 3.33 MB unique texture GPU over 6 images, 765 KB package; LOD0/1/2 triangles 33588/13426/5872; extent 16.16 m.",
   "textureDelivery": {
     "previousPackageSha256": "967e1d9e958bd57460b5bd7355ee8c3b7eeb99b1cdd0718596829d9a42f0d171",
     "renderBytesBefore": 902140,
@@ -17,5 +20,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.02/0.03/0.04, Material_Armor_torn 0.07/0.03/0.02, Material_Hull 0.01/0.01/0.02, Material_Mechanical 0.07/0.08/0.10, Material_MechanicalDark 0.00/0.01/0.01",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 10 materials, 12 draws in the inspect view, 12 draws in the close view, 12 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "02",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b02-hull-variants/frames/wasp-frag-aft-chase-e6877ac1bbbefdd2.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/wasp-frag-aft-close-e6877ac1bbbefdd2.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/wasp-frag-aft-inspect-e6877ac1bbbefdd2.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 33588,
+      "drawsActive": 12,
+      "materials": 10,
+      "images": 6,
+      "gpuMB": 3.333,
+      "fileKB": 765,
+      "tris": {
+        "lod0": 33588,
+        "lod1": 13426,
+        "lod2": 5872
+      },
+      "draws": {
+        "lod0": 12,
+        "lod1": 12,
+        "lod2": 12
+      },
+      "extentM": 16.16,
+      "vertex": {
+        "tangentWithoutNormal": 15,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "e6877ac1bbbefdd2a0c09357f6d24e7f352efc0f36e5887370cbc5014480f686"
   }
 }

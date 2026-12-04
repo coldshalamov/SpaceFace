@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "5403c79543e4a82af387f612fd6aa425121470c02dec2c59ec4fb3ba96756cea",
+  "contentHash": "622ac5f1eebaab1d2ddcccbafade291d4f904f5da6e85c734a5162b9d1c91393",
   "dynamicGroups": [
     {
       "id": "sf.render.warden-production-v1.node.lod0-motion-hull-core-hook-armor-port-armor.dynamic",
@@ -663,7 +663,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c51c207bea53ac960a8859194cb016151c998729a57bec67f2576e27bd1e0819",
+      "geometryHash": "8a68d44750706396b8d14b065b613720488ed578d09e5b28be4727bfd470777a",
       "id": "sf.render.warden-production-v1.node.lod0-motion-hull-core-armor.primitive.0",
       "indexCount": 27801,
       "indexed": true,
@@ -713,7 +713,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1862147a4ef86499b45a4ef2db73fb1efb5730acaf0517b1decab6d80897af8f",
+      "geometryHash": "f258f2d1b4f858e151462a1d33f6b1e6a8866211e29f62aaf437020464ce6755",
       "id": "sf.render.warden-production-v1.node.lod0-motion-hull-core-hook-armor-port-armor.primitive.0",
       "indexCount": 660,
       "indexed": true,
@@ -813,7 +813,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cc9b89d26e66ce7791e73ffa8fa7ded35f8621cbe0b0d34d9fb25e6637ee21bc",
+      "geometryHash": "72aa1cbe1c07435320b28b5b4f47ba64cf1bfe1370248416c8d6f184cda77963",
       "id": "sf.render.warden-production-v1.node.lod0-motion-hull-core-hook-secondary-turret-armor.primitive.0",
       "indexCount": 1434,
       "indexed": true,
@@ -988,7 +988,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f8710810dac783c45060ea3bb17e8909dde44f07c43cfa8589f4b7686bfc1cdc",
+      "geometryHash": "2299ee01567352ae90dff5f7c531484df14482e44730d1e632f03af07b92bb48",
       "id": "sf.render.warden-production-v1.node.lod0-motion-hull-core-hull.primitive.0",
       "indexCount": 27879,
       "indexed": true,
@@ -1088,7 +1088,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3d8dff523312b43a2e638b74d74c1c3dd92f6b5eb6c348c8c2a34c9f6b9c246d",
+      "geometryHash": "0a64d365eca579d8c1ecede56ced51b190263bada22640e8473a06b9a76014c6",
       "id": "sf.render.warden-production-v1.node.lod0-motion-hull-core-livery.primitive.0",
       "indexCount": 17406,
       "indexed": true,
@@ -3105,18 +3105,18 @@
       "sha256": "e99eee2ed41ec29e8c387dd2cf7091a2e88635723acda14503054a83fe36eb67"
     },
     "sourceGlb": {
-      "bytes": 991292,
-      "sha256": "7bd70363e78e85c53ded5b45f19e89f26cc97aab9b482d7d43c030fcd148d601",
+      "bytes": 991304,
+      "sha256": "3ab3efcdfae9aa27760e6b8434548e13c805b7bfd35426d5c4ad2654e4f6c9cd",
       "uri": "warden_production_v1.glb"
     },
     "sourceManifest": {
       "bytes": 27840,
-      "sha256": "c859925c63d9aab9a6d9000e951397bb11b4d7f45e9ec786b6425c081d43be57",
+      "sha256": "edf69f904a70dead4cbd4b52b89d43f9ccef6c099ebe2df03193ddff37331c74",
       "uri": "assets/ships/render-packages/inputs/warden-production-v1.json"
     }
   },
   "render": {
-    "bytes": 706232,
+    "bytes": 706240,
     "resources": [
       {
         "bytes": 5381,
@@ -3155,7 +3155,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "a3c34f64f2d99247f3b916b0c1dbca6fcb76e77b1930b4ad45cc398596f47ddb",
+    "sha256": "5d0499aea4c1916846fa481ce8b2c86226be19f0eb167fdd654ae64183adb315",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4398,7 +4398,7 @@
     "motionBank": {
       "bytes": 7236,
       "rigId": "hull",
-      "sha256": "b349f256abf79f33950b74e767c3b5c75fa3632241dbd24a3537f5297d6b6582",
+      "sha256": "fcea2361422789ea7345e6c15cf1449fd5f69e77f2502e64048859127aef06a0",
       "uri": "assets/ships/motions/warden-production-v1.motion.json"
     },
     "nodeCount": 47,
@@ -4997,7 +4997,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/warden_production_v1.glb"
   },
-  "runtimeHash": "65a7a6995bb259fdf1b2e318417c2691c62f057e8bb36115f38bca1b73d8bac2",
+  "runtimeHash": "6bbb98f67c61189943809842d9cb5788c6c5c33d67b2f5b67cc6304fb9042981",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

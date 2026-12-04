@@ -2,7 +2,7 @@
   "packageKey": "kestrel-lod2",
   "packageSha256": "14b0100ebd408b9dd4c2b982f783d864dd773b6c014cb368b0663a98a66cc6b2",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Prominent cyan hull stripe from full model is absent in this view. A matched packaged candidate restores the full-detail cyan light geometry on this existing material. The isolated view shows the strip continuously. Current LOD policy keeps player, named, interactive, mission-critical and non-hostile ships at full detail; separate lower-detail files are eligible for anonymous hostile ships. | Material-pass re-capture 2026-11-29: inspect (66 draws) through the packaged-file look harness, package sha256 14b0100ebd40.",
+  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Prominent cyan hull stripe from full model is absent in this view. A matched packaged candidate restores the full-detail cyan light geometry on this existing material. The isolated view shows the strip continuously. Current LOD policy keeps player, named, interactive, mission-critical and non-hostile ships at full detail; separate lower-detail files are eligible for anonymous hostile ships. | Material-pass re-capture 2026-11-29: inspect (66 draws) through the packaged-file look harness, package sha256 14b0100ebd40. | Packaged preview of 14b0100ebd40 at inspect (34 draws), close (34 draws), chase (34 draws). | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. The cyan spine light keeps its thin bar and the silhouette matches LOD0; the hand-cut lettering drops with distance, which is right for the switch point. No pop against LOD0 at the chase camera. | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. The cyan spine light keeps its thin bar and the silhouette matches LOD0; the hand-cut lettering drops with distance, which is right for the switch point. No pop against LOD0 at the chase camera.",
   "changes": "Replaced only the cyan-light mesh with the full-detail light geometry while retaining its existing material and node.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
@@ -27,9 +27,52 @@
     "test/inference-pic-01-npc-kestrel-body.test.mjs",
     ".devshots/material-pass-capture/frames/kestrel-lod2-inspect.png",
     ".devshots/graphics-review-dec02/assets/kestrel_lod2_chase.png",
-    ".devshots/graphics-review-dec02/assets/kestrel_lod2_close.png"
+    ".devshots/graphics-review-dec02/assets/kestrel_lod2_close.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/kestrel-lod2-inspect-14b0100ebd408b9d.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/kestrel-lod2-close-14b0100ebd408b9d.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/kestrel-lod2-chase-14b0100ebd408b9d.png"
   ],
-  "remaining": "Inspect actual LOD transitions in ordinary gameplay, including other viewing angles and light separation; measure frame time on representative hardware. Kestrel material-truth V6 tests cannot complete because their expected build report is absent.",
-  "performance": "chase 34 draws, close 34 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
-  "december02Preview": "The yellow and teal blocks still identify the hull. The cyan strip weakens at chase size. Check the lighting transition on anonymous traffic using this LOD."
+  "remaining": "15 materials / 33 draws on one shared panel texture set (the Forge standard is about 10 draws). The paint materials (hull, armour, stripe, hazard, dark) all sample the same Forge panel maps; folding them into one vertex-tinted material, the collapse cook that Drifter, Bastion, Atlas and Ranger already ship with, would take this hull to about 10 draws. It would also merge the player paint job's separate hull, armour and accent slots into shades of one colour, and this hull is player-selectable. Lead call needed on paint slots (or a mask-based paint) before the fold can be applied. Looks finished; this is a cost blocker only.",
+  "performance": "chase 34 draws, close 34 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 34 draws in the inspect view, 34 draws in the close view, 34 draws in the chase view. asset-cost.mjs 2026-12-04: lod2 tier 5,412 triangles, 33 draws, 15 materials, 5.00 MB unique texture GPU over 6 images, 188 KB package; LOD0/1/2 triangles 0/0/5412; extent 27.52 m. asset-cost.mjs 2026-12-04: lod2 tier 5,412 triangles, 33 draws, 15 materials, 5.00 MB unique texture GPU over 6 images, 188 KB package; LOD0/1/2 triangles 0/0/5412; extent 27.52 m.",
+  "december02Preview": "The yellow and teal blocks still identify the hull. The cyan strip weakens at chase size. Check the lighting transition on anonymous traffic using this LOD.",
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "02",
+    "decision": "needs follow-up",
+    "blocker": "15 materials / 33 draws on one shared panel texture set (the Forge standard is about 10 draws). The paint materials (hull, armour, stripe, hazard, dark) all sample the same Forge panel maps; folding them into one vertex-tinted material, the collapse cook that Drifter, Bastion, Atlas and Ranger already ship with, would take this hull to about 10 draws. It would also merge the player paint job's separate hull, armour and accent slots into shades of one colour, and this hull is player-selectable. Lead call needed on paint slots (or a mask-based paint) before the fold can be applied. Looks finished; this is a cost blocker only.",
+    "views": [
+      ".devshots/asset-pass/b02-hull-variants/frames/kestrel-lod2-chase-14b0100ebd408b9d.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/kestrel-lod2-close-14b0100ebd408b9d.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/kestrel-lod2-inspect-14b0100ebd408b9d.png"
+    ],
+    "cost": {
+      "tier": "lod2",
+      "trisActive": 5412,
+      "drawsActive": 33,
+      "materials": 15,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 188,
+      "tris": {
+        "lod0": 0,
+        "lod1": 0,
+        "lod2": 5412
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 0,
+        "lod2": 33
+      },
+      "extentM": 27.52,
+      "vertex": {
+        "tangentWithoutNormal": 9,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "14b0100ebd408b9dd4c2b982f783d864dd773b6c014cb368b0663a98a66cc6b2"
+  }
 }

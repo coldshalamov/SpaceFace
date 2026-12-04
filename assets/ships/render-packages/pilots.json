@@ -7866,8 +7866,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_warden_production_v1",
       "sourceUrl": "assets/ships/release/parts/wholeships/warden_production_v1.glb",
-      "releaseSha256": "7bd70363e78e85c53ded5b45f19e89f26cc97aab9b482d7d43c030fcd148d601",
-      "releaseBytes": 991292,
+      "releaseSha256": "3ab3efcdfae9aa27760e6b8434548e13c805b7bfd35426d5c4ad2654e4f6c9cd",
+      "releaseBytes": 991304,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",
@@ -7895,8 +7895,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_warden_production_v1_lod1",
       "sourceUrl": "assets/ships/release/parts/wholeships/warden_production_v1_lod1.glb",
-      "releaseSha256": "7e534e0fc7b816f8d06a9fabdd265bfe1cb0b2b0a4c6ebd32a4b30cba0dfdc9e",
-      "releaseBytes": 699324,
+      "releaseSha256": "f828466809deb49de9e3b5ae2658edbb085e7fabb576192297a716d8131847c0",
+      "releaseBytes": 700884,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",
@@ -7924,8 +7924,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_warden_production_v1_lod2",
       "sourceUrl": "assets/ships/release/parts/wholeships/warden_production_v1_lod2.glb",
-      "releaseSha256": "d535b09a25983dce49e113c02f99e14d048964f3f1f396bc5eef007aa909b1f5",
-      "releaseBytes": 513896,
+      "releaseSha256": "6e22bd47fc398d7efbdcded1340c4672a89317c503af8c9f48a245f7b6ddb34e",
+      "releaseBytes": 515176,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",

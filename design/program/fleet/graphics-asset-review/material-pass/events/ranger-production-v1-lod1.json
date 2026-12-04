@@ -1,16 +1,19 @@
 {
   "packageKey": "ranger-production-v1-lod1",
   "packageSha256": "66bebecde005208040a40e243b6f2aa15eeac21ff2b2102b72329b94c3dbedc0",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Dark swept hull, teal lights and rear pods remain recognizable. Packaged geometry has 11385 vertex references and 11290 indexed triangles; preview observed 19 draws.",
+  "status": "passed",
+  "reviewed": "Isolated packaged LOD1 inspect view: Dark swept hull, teal lights and rear pods remain recognizable. Packaged geometry has 11385 vertex references and 11290 indexed triangles; preview observed 19 draws. | Packaged preview of 66bebecde005 at inspect (12 draws), close (12 draws), chase (12 draws). | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Olive and tan science hull with a big off-centre dish, forked outriggers, cyan probe lights and a lit deck strip. Tiers match at the switch distance; the dish and probes keep their form. | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Olive and tan science hull with a big off-centre dish, forked outriggers, cyan probe lights and a lit deck strip. Tiers match at the switch distance; the dish and probes keep their form.",
   "changes": "None.",
   "evidence": [
     ".devshots/lod-material-review-c/ranger_production_v1_lod1_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/ranger_production_v1_lod1_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls-tail/ranger_production_v1_lod1_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls-tail/ranger_production_v1_lod1_close.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-lod1-inspect-66bebecde0052080.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-lod1-close-66bebecde0052080.png",
+    ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-lod1-chase-66bebecde0052080.png"
   ],
-  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 12 draws in the inspect view, 12 draws in the close view, 12 draws in the chase view. asset-cost.mjs 2026-12-04: lod1 tier 10,990 triangles, 11 draws, 8 materials, 5.00 MB unique texture GPU over 7 images, 194 KB package; LOD0/1/2 triangles 0/10990/0; extent 17.73 m. asset-cost.mjs 2026-12-04: lod1 tier 10,990 triangles, 11 draws, 8 materials, 5.00 MB unique texture GPU over 7 images, 194 KB package; LOD0/1/2 triangles 0/10990/0; extent 17.73 m.",
   "december02Preview": "Probe points and the amber dish keep their form. The preview remains at 12 draws.",
   "previousVerifiedSha256": "940094970c49696ecad87aeaaced02d9daefd2d1c304b833b00fc649651e6e2e",
   "textureDelivery": {
@@ -20,5 +23,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.15/0.14/0.12, Material_Mechanical 0.07/0.08/0.10",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 8 materials, 12 draws in the inspect view, 12 draws in the close view, 12 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 16x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "02",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-lod1-chase-66bebecde0052080.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-lod1-close-66bebecde0052080.png",
+      ".devshots/asset-pass/b02-hull-variants/frames/ranger-production-v1-lod1-inspect-66bebecde0052080.png"
+    ],
+    "cost": {
+      "tier": "lod1",
+      "trisActive": 10990,
+      "drawsActive": 11,
+      "materials": 8,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 194,
+      "tris": {
+        "lod0": 0,
+        "lod1": 10990,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 11,
+        "lod2": 0
+      },
+      "extentM": 17.73,
+      "vertex": {
+        "tangentWithoutNormal": 7,
+        "texcoord1Unused": 0,
+        "color0": 6,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "66bebecde005208040a40e243b6f2aa15eeac21ff2b2102b72329b94c3dbedc0"
   }
 }
