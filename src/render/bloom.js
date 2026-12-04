@@ -39,6 +39,7 @@ import { touchSubjectOnExactTarget } from './openingGpuAdmission.js';
 import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
 import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import { materialTextureFault } from './textureReadiness.js';
+import { currentResidencyContextGeneration } from './residencyManager.js';
 import { postTaskAtBackgroundPriorityBounded, revealSubjectWithAncestors } from './compilePresentSlice.js';
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import { CAS_FRAG, CAS_SHARPNESS, applyCasSetup, casSupportsScaling, createCasUniforms, resolveCasSharpenActive } from './cas.js';
@@ -2040,6 +2041,9 @@ function installUnreadyDrawGuard(renderer) {
         (object.__sfPresentedGroupMaterials ??= new WeakMap()).set(group, material);
       } else {
         object.__sfPresentedMaterial = material;
+        if (object.parent?.userData?.asteroidInstanceBody === object) {
+          object.__sfPresentedMaterialContext = currentResidencyContextGeneration();
+        }
       }
     }
     // The draw just uploaded any missing buffers; record the residency proof so the next

@@ -59,6 +59,7 @@ test('the bot scores each uninterrupted throw against the same payload and victi
     [86, () => release('F')],
     [88, () => contact('F', 'wall', { slung: false })],
     [90, () => contact('F', 'hostile', { victimGeneration: 99 })],
+    [95, () => bus.emit('entity:killed', { id: 'hostile', type: 'ship', killerId: 'pilot' })],
   ]);
   globalThis[runtimeKey] = {
     state, bus, dispose() {},
@@ -81,4 +82,12 @@ test('the bot scores each uninterrupted throw against the same payload and victi
     ['A', 'outsideWindow'], ['B', 'outsideWindow'], ['C', 'outsideWindow'],
     ['D', 'blocked'], ['F', 'outsideWindow'],
   ]);
+  assert.equal(score.misses[0].releaseFrame.tick, 1);
+  assert.deepEqual(score.misses[0].releaseFrame.payload.pos, { x: 0, z: 0 });
+  assert.equal(score.misses[0].releaseFrame.player.id, 'pilot');
+  assert.equal(result.kills.events.length, 1);
+  assert.equal(result.kills.events[0].frame.tick, 95);
+  assert.equal(result.kills.events[0].frame.victim.id, 'hostile');
+  assert.equal(result.kills.events[0].frame.player.id, 'pilot');
+  assert.deepEqual(result.deaths, []);
 });

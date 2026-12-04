@@ -1,5 +1,6 @@
 import { beginWorldFrame, getWorldFrame, noteWorldLayer, setWorldClockPublishTarget, worldPhase, worldTime } from './worldFrame.js';
 import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLifecycle.js';
+import { assertCompleteAppearanceAdmission } from './appearanceAdmissionReceipt.js';
 import { rigidBatchDepthProvenOff, subscribeRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
 import { renderPackagePilotForSourceUrl } from './renderPackageManifest.js';
 import { createSectorArchetypeBank } from './sectorArchetypeBank.js';
@@ -418,7 +419,7 @@ import { NEMESIS_KITS } from '../data/nemesisRival.js';
 import { BREAKAWAY_THIRD_SHIFT_VARIANT_ID, heistLaunchVariant } from '../data/heistFacilities.js';
 import { BREAKAWAY_PRESSURE } from '../data/heistMission.js';
 import {
-  fieldRockPresentationLife, PROJECTILE_FIELD_PROMOTION_LIMIT, promoteAsteroidFieldRock,
+  ASTEROID_FIELD_CELL, fieldRockPresentationLife, PROJECTILE_FIELD_PROMOTION_LIMIT, promoteAsteroidFieldRock,
   queryAsteroidField, queryAsteroidFieldNearestSteps, queryAsteroidFieldSteps,
 } from '../world/asteroidField.js';
 import { laneCommandSink } from '../core/simLaneCommands.js';
@@ -728,6 +729,7 @@ import {
 } from './startupGpuResidency.js';
 import {
   createResidencyManager,
+  currentResidencyContextGeneration,
   geometryGpuResident,
   invalidateResidencyContextGeneration,
   RESIDENCY_HELD,
@@ -1708,13 +1710,61 @@ function isAdventureEntryTraffic(entity, state) {
 // per call keeps the pass under the caller's slice clock while still covering a
 // several-thousand-row list inside a handful of frames.
 const GLASS_DISCOVERY_SLICE_ROWS = 256;
+const glassFieldDiscovery = new WeakMap();
+
+function runGlassSweptFieldDiscovery(owner, scan) {
+  const state = owner.state;
+  const field = state.world?.asteroidField;
+  if (!scan.player || !field?.grid?.size) return 0;
+  let nearby = glassFieldDiscovery.get(field);
+  if (!nearby) {
+    nearby = { rows: [], cursor: 0, version: -1, x: 0, z: 0, radius: 0 };
+    glassFieldDiscovery.set(field, nearby);
+  }
+  const { x, z } = scan.lookOrigin;
+  const { halfX, halfZ } = scan.glass;
+  const simTime = Number.isFinite(state.simTime) ? state.simTime : (state.tick | 0) / 60;
+  const age = Math.max(0, simTime - (field.minDriftRockLastExactT ?? simTime));
+  // The ordinary chunked sweep covers long ballistic drifts. The frame lane only
+  // searches the current glass neighborhood, plus one cell of dormant drift.
+  const driftPad = Math.min(ASTEROID_FIELD_CELL, age * (field.maxRockSpeed || 0));
+  const needed = Math.hypot(halfX + TABLE_FRAME_SKIRT_WU, halfZ + TABLE_FRAME_SKIRT_WU) + driftPad;
+  if (nearby.version !== field.version
+      || Math.hypot(nearby.x - x, nearby.z - z) + needed > nearby.radius) {
+    // The cell pad lets nearby camera positions share the same broad-phase result.
+    const radius = needed + ASTEROID_FIELD_CELL;
+    queryAsteroidField(state, scan.lookOrigin, radius, nearby.rows);
+    nearby.version = field.version;
+    nearby.x = x;
+    nearby.z = z;
+    nearby.radius = radius;
+    nearby.cursor = 0;
+  }
+  const len = nearby.rows.length;
+  if (len === 0) return 0;
+  const end = nearby.cursor + Math.min(GLASS_DISCOVERY_SLICE_ROWS, len);
+  let enqueued = 0;
+  for (let i = nearby.cursor; i < end; i++) {
+    const rock = nearby.rows[i % len];
+    if (rock.alive === false || rock.liveEntityId != null
+        || owner._meshes.has(rock.id) || owner._meshBuildQueuedIds.has(rock.id)) continue;
+    if (entityIsOnReadableGlassScan(rock, state, scan)
+        && resolveWorldPresentationEntity(state, rock.id) === rock
+        && enqueueMeshBuildCandidate(rock, owner._meshes, owner._meshBuildQueuedIds, owner._meshBuildQueue)) {
+      enqueued++;
+    }
+  }
+  nearby.cursor = end % len;
+  return enqueued;
+}
 
 /**
  * Swept-on-glass discovery: an entity that slid onto the readable band since the
  * last residency poll is visibly late by construction — it cannot wait the ~0.25 s
  * poll cadence (the camera-slew noMesh tail, 2026-10-19 asteroid-appear probe).
  * One bounded slice of entityList per call, rotated by owner._glassDiscoveryCursor,
- * covers the whole list in a few frames at ~zero cost. Callers hand the scan
+ * covers the whole list in a few frames. Dormant rocks sit outside entityList;
+ * their local grid supplies the second slice. Callers hand the scan
  * context they already minted (the drain's per-call one, or a pump-local mint), so
  * the per-row work is the cheap gates plus one band classify. enqueue dedupes
  * poll/queue races; the return count lets the caller react (drain hoists, pump
@@ -1729,7 +1779,7 @@ function runGlassSweptMeshDiscovery(owner, scan) {
       || !scan) return 0;
   const list = state.entityList || [];
   const len = list.length;
-  if (len === 0) return 0;
+  if (len === 0) return runGlassSweptFieldDiscovery(owner, scan);
   const cursor = (owner._glassDiscoveryCursor | 0) % len;
   const end = cursor + Math.min(GLASS_DISCOVERY_SLICE_ROWS, len);
   let sweptEnqueued = 0;
@@ -1744,7 +1794,7 @@ function runGlassSweptMeshDiscovery(owner, scan) {
     }
   }
   owner._glassDiscoveryCursor = end % len;
-  return sweptEnqueued;
+  return sweptEnqueued + runGlassSweptFieldDiscovery(owner, scan);
 }
 
 // Producers stamp _noMesh for intentionally mesh-less entities, so a renderer build-failure
@@ -2109,6 +2159,26 @@ function presentationBindingStableKey(state, entity, data, packetActor) {
 function fieldRootMatchesCurrentWorld(origin, state) {
   return origin.sector === state.world?.currentSectorId && origin.enterSerial === state.world?.enterSerial
     && origin.admission === state.render?.admissionRunGeneration && origin.context === state.contextRestoreSeq;
+}
+
+function canKeepFieldPromotionBody(mesh, body, pool, id) {
+  if (body?.parent !== mesh || mesh.userData.asteroidInstanceBody !== body
+      || !geometryGpuResident(body.geometry)) return false;
+  if (body.visible === true && body.__sfPresentedMaterial === body.material
+      && body.__sfPresentedMaterialGeometry === body.geometry
+      && body.__sfPresentedMaterialContext === currentResidencyContextGeneration()) return true;
+  // An already admitted pooled body retains the existing pose bridge only while its own
+  // instance is in a drawable batch. A shared batch's ready state alone says nothing about this leaf.
+  if (mesh.userData.sfAdmittedOnce !== true || !pool || pool.disposed) return false;
+  const owned = pool.byEntity.get(id);
+  if (owned?.record.ownerRoot !== mesh || owned.record.leaf !== body) return false;
+  const { bucket, record } = owned;
+  if (bucket.geometry !== body.geometry || bucket.material !== body.material) return false;
+  const retiring = bucket.retiring;
+  return (bucket.mesh?.parent === pool.scene && bucket.mesh.visible === true
+      && bucket.mesh.userData.pipelinesPending !== true && bucket.submittedRecords.includes(record))
+    || (retiring?.mesh.parent === pool.scene && retiring.mesh.visible === true
+      && retiring.submittedRecords.has(record));
 }
 
 /** A numeric id may be reused; a mesh belongs to its occupant or an explicit restore identity. */
@@ -8815,33 +8885,7 @@ function stampCanonicalSurfaceProgramKeys(root) {
   return root;
 }
 
-export function assertCompleteAppearanceAdmission(receipt) {
-  const visit = (value) => {
-    if (Array.isArray(value)) { for (const entry of value) visit(entry); return; }
-    if (!value || typeof value !== 'object'
-        || value.contextLost === true || value.partial === true || value.cancelled === true
-        || value.incomplete === true || value.readinessTimedOut === true
-        || (value.skipped === true && value.reason !== 'no drawable geometry')) {
-      const reason = value?.reason || 'missing/partial receipt';
-      const error = new Error(`Incomplete appearance admission: ${reason}`);
-      if (value?.readinessTimedOut === true && value.contextLost !== true
-          && value.cancelled !== true) error.code = 'SF_PIPELINE_READINESS_TIMEOUT';
-      // A strict caller still receives the rejection, but an owner retired while
-      // queued is expected cancellation. Keep it out of the background failure
-      // channel just like the underlying async-admission AbortError.
-      if (value?.skipped === true && value.reason === 'owner-inactive') {
-        error.name = 'AbortError';
-        error.code = 'SF_APPEARANCE_OWNER_INACTIVE';
-      }
-      throw error;
-    }
-    for (const key of ['pipelines', 'gpuResidency', 'geometryResidency', 'results']) {
-      if (key in value) visit(value[key]);
-    }
-  };
-  visit(receipt);
-  return receipt;
-}
+export { assertCompleteAppearanceAdmission };
 
 function appearanceAdmissionHasUnreadyPipeline(value) {
   if (Array.isArray(value)) return value.some(appearanceAdmissionHasUnreadyPipeline);
@@ -12812,6 +12856,8 @@ export const render = {
     state.render.worldSubmittedFrames = 0;
     state.render.camera = cam.obj;
     state.render.meshes = this._meshes;
+    state.render.rememberFieldPromotionPose = (mesh, id, life, laneGeneration) => lifecycle.isActive()
+      && this._rememberFieldPromotionPose(mesh, id, life, laneGeneration);
     if (SF_DEBUG) {
       // Player-truth transition diagnostics need the pool's canonical per-entity submission
       // receipt. Keep the pool private; this read-only delegate returns only the bounded scalar
@@ -33027,6 +33073,21 @@ export const render = {
       || generations[index] === (expectedGeneration >>> 0);
   },
 
+  _rememberFieldPromotionPose(mesh, id, life, lifecycle) {
+    if (this.state.mode !== 'flight' || this._contextLost === true
+        || mesh.parent !== this.scene || mesh.visible !== true) return false;
+    const body = mesh.userData?.asteroidInstanceBody;
+    if (!canKeepFieldPromotionBody(mesh, body, this._asteroidInstancePool, id)) return false;
+    // Dormant rows can draw their own warm body while the root's async admission is pending.
+    // Catch that exact source before the worker's auxiliary delta removes the dormant row.
+    mesh.userData.fieldPromotionPose = {
+      id, life, lifecycle, body, geometry: body.geometry, material: body.material,
+      sector: this.state.world?.currentSectorId, enterSerial: this.state.world?.enterSerial,
+      admission: this.state.render?.admissionRunGeneration, context: this.state.contextRestoreSeq,
+    };
+    return true;
+  },
+
   _keepFieldPromotionPose(slot, mesh, entity, posed) {
     const promotion = mesh.userData?.fieldPromotionPose;
     if (!promotion) return false;
@@ -33034,11 +33095,15 @@ export const render = {
     const served = fence?.latestSnapshot();
     const newest = fence?.newestSnapshot();
     // The live slot may arrive before the delayed bracket reaches its spawn. Keep the
-    // already-admitted dormant pose for that exact occupant until the bracket catches up.
-    if (posed || !mesh.visible || !mesh.parent || entity?.id !== promotion.id
+    // last drawn dormant pose for that exact occupant until the live pose takes over.
+    const body = promotion.body;
+    if (posed || !mesh.visible || mesh.parent !== this.scene || this._contextLost === true
+      || !canKeepFieldPromotionBody(mesh, body, this._asteroidInstancePool, promotion.id)
+      || body.geometry !== promotion.geometry || body.material !== promotion.material
+      || entity?.id !== promotion.id
       || entity.occupantGeneration !== promotion.life || entity.alive !== true
       || mesh.userData.presentationOccupantGeneration !== promotion.life || this.state.mode !== 'flight'
-      || promotion.sector !== this.state.world?.currentSectorId
+      || !fieldRootMatchesCurrentWorld(promotion, this.state)
       || promotion.lifecycle !== this._posePackLifecycleGeneration
       || !served || !newest || served.poseEpoch !== newest.poseEpoch
       || !snapshotHasEntityGeneration(newest, entity.id, this._presentationWorld.slotGenerations[slot], slot)) {

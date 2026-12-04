@@ -806,6 +806,65 @@ test('an owner that dies mid-preload aborts the whole-ship demand instead of res
   }
 });
 
+test('a superseded or incompletely admitted whole-ship sibling leaves the drawn hull attached', async (t) => {
+  const renderer = {};
+  const scene = new THREE.Scene();
+  const boundary = new THREE.Group();
+  const original = new THREE.Group();
+  boundary.add(original);
+  scene.add(boundary);
+  const ship = { id: 27, type: 'ship', alive: true, team: 1, radius: 20, data: { defId: 'ship_atlas' } };
+  const gates = Array.from({ length: 3 }, () => ({ started: Promise.withResolvers(), receipt: Promise.withResolvers() }));
+  let nextCompile = 0;
+  t.after(() => {
+    for (const gate of gates) gate.receipt.resolve({ skipped: false });
+    boundary.userData.disposeWholeShipLodRetained?.();
+    partsLibrary.invalidatePartsLibraryCaches(renderer);
+  });
+  assert.equal(partsLibrary.installWholeShipLodFamilyController(boundary, ship, null, {
+    renderer, scene, releaseMode: true, loadAuthoredPart: async (url) => fixtureRecord(url),
+    prepareAuthoredPipelines(root) {
+      const gate = gates[nextCompile++];
+      gate.started.resolve(root);
+      return gate.receipt.promise;
+    },
+    prepareAuthoredGpuResidency: async () => ({ skipped: false }),
+  }), true);
+
+  async function request(level, gate) {
+    boundary.userData.updateLod(level);
+    const run = boundary.userData.wholeShipLodTransitionPromise;
+    assert.ok(run);
+    const root = await Promise.race([
+      gate.started.promise,
+      run.then(() => assert.fail('LOD transition ended before compiling its sibling')),
+    ]);
+    assert.equal(root.visible, false, 'the requested sibling stays hidden during native admission');
+    return { run, root };
+  }
+
+  const first = await request('lod1', gates[0]);
+  const second = await request('lod2', gates[1]);
+  gates[0].receipt.resolve({ skipped: false });
+  await first.run;
+  assert.equal(first.root.parent, null);
+  assert.equal(original.parent, boundary);
+  assert.equal(boundary.userData.wholeShipLodTransitionPromise, second.run);
+
+  gates[1].receipt.resolve({ skipped: false, results: [{ readinessTimedOut: true }] });
+  await second.run;
+  assert.equal(original.parent, boundary, 'incomplete exact compile must retain the drawn hull');
+  assert.equal(original.visible, true);
+  assert.equal(second.root.parent, null);
+  assert.equal(boundary.userData.wholeShipLodRoots.lod2, undefined);
+
+  const retry = await request('lod2', gates[2]);
+  gates[2].receipt.resolve({ skipped: false });
+  await retry.run;
+  assert.equal(retry.root.parent, boundary, 'successful admission publishes the retry');
+  assert.equal(original.parent, null);
+});
+
 for (const evicted of [false,true]) {
  test(`a ${evicted?'nonresident':'resident'} current plan ${evicted?'joins':'does not wait behind'} unrelated serial decode`,async()=>{
   const renderer={},loads=[];let releaseCold,startedCold;
@@ -1006,7 +1065,7 @@ for (const scenario of ['coarse', 'approach', 'identity-change', 'context-loss']
       assert.ok(compiled, 'the initial exact sibling reaches preparation');
       assert.ok(loads.some(url => url.endsWith('wasp_production_v1_lod2.glb')));
       assert.equal(boundary.children.includes(fallback), true, 'old visual remains until preparation and publication');
-      if (scenario === 'approach') sample.px = 150;
+      if (scenario === 'approach') sample.px = 450;
       if (scenario === 'identity-change') entity.data.lootTableId = 'wasp_swarmer';
       if (scenario === 'context-loss') {
         ownerActive = false;

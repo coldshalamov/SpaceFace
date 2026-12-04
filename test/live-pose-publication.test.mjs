@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import {
+  createAsteroidInstancePool, disposeAsteroidInstancePool, registerAsteroidBaseLeaf, syncAsteroidInstancePool,
+} from '../src/render/asteroidInstancePool.js';
+import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
 import { render } from '../src/render/renderer.js';
 import { createSnapshotFence, packPresentationWorldToFence } from '../src/render/snapshotFence.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
@@ -9,13 +13,14 @@ import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { createSimLaneJournal } from '../src/core/simLaneJournal.js';
 import { setActivePoseFeed } from '../src/core/simPoseTable.js';
 import { notePacedFrameSpend } from '../src/render/decodeTaskBudget.js';
-import { applyEntityMeshVisibility, shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
+import { applyEntityMeshVisibility, retainShownCameraGlass, shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
 import { createPersistentSubmitLanes } from '../src/render/persistentSubmitLanes.js';
+import { currentResidencyContextGeneration, stampGeometryGpuResident } from '../src/render/residencyManager.js';
 
 const DT = 1 / 60;
 
-test('a visible field rock keeps its pose while the delayed fence reaches its live spawn', () => {
+test('a drawn field rock keeps its pose and body while promotion reaches the delayed fence', () => {
   const player = { id: 1, type: 'ship', alive: true, pos: { x: 0, y: 0, z: 0 }, rot: 0 };
   const rock = { id: 299, type: 'asteroid', alive: true, occupantGeneration: 41, pos: { x: 11, y: 0, z: 0 }, rot: 0 };
   const state = { mode: 'flight', world: { currentSectorId: 'ceres' }, entities: new Map([[1, player]]) };
@@ -23,17 +28,54 @@ test('a visible field rock keeps its pose while the delayed fence reaches its li
   const source = createPresentationJournal(1024);
   const publisher = createPresentationPublisher(world, state, { journal: source });
   const fence = createSnapshotFence({ capacity: 8 });
+  const scene = new THREE.Scene();
   const owner = Object.assign(Object.create(render), {
-    state, _presentationWorld: world, _snapshotFence: fence, _posePackLifecycleGeneration: 5,
+    state, scene, _presentationWorld: world, _snapshotFence: fence, _posePackLifecycleGeneration: 5,
     _frameMembrane: { origin: { x: 0, z: 0 } },
   });
-  const root = {
-    position: { x: 10, y: 0, z: 0 }, rotation: { y: 0 }, visible: true, parent: {},
-    userData: {
-      presentationOccupantGeneration: 41,
-      fieldPromotionPose: { id: rock.id, life: 41, sector: 'ceres', lifecycle: 5 },
-    },
-  };
+  const root = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  root.position.x = 10;
+  root.userData.asteroidInstanceBody = body;
+  root.userData.geometryPending = true;
+  root.add(body);
+  scene.add(root);
+  stampGeometryGpuResident(body.geometry);
+  const nativeRenderer = { renderBufferDirect: () => true };
+  createUnreadyDrawableGuard(nativeRenderer);
+  const drawBody = () => nativeRenderer.renderBufferDirect(null, scene, body.geometry, body.material, body, null);
+  drawBody();
+  assert.equal(owner._rememberFieldPromotionPose(root, rock.id, rock.occupantGeneration, 5), false);
+  body.visible = false;
+  root.userData.sfAdmittedOnce = true;
+  const pool = createAsteroidInstancePool(scene);
+  owner._asteroidInstancePool = pool;
+  const sibling = new THREE.Group();
+  const siblingBody = new THREE.Mesh(body.geometry, body.material);
+  sibling.userData.asteroidInstanceBody = siblingBody;
+  sibling.add(siblingBody);
+  scene.add(sibling);
+  assert.equal(registerAsteroidBaseLeaf(pool, { id: 300, type: 'asteroid' }, sibling), true);
+  syncAsteroidInstancePool(pool);
+  assert.equal(registerAsteroidBaseLeaf(pool, rock, root), true);
+  assert.equal(owner._rememberFieldPromotionPose(root, rock.id, rock.occupantGeneration, 5), false,
+    'a ready bucket drawing a sibling does not cover this rock before submission');
+  syncAsteroidInstancePool(pool);
+  assert.equal(owner._rememberFieldPromotionPose(root, rock.id, rock.occupantGeneration, 5), true,
+    'the exact rock is allowed once the real pool submits its record');
+  disposeAsteroidInstancePool(pool);
+  scene.remove(sibling);
+  delete root.userData.fieldPromotionPose;
+  delete root.userData.sfAdmittedOnce;
+  body.visible = true;
+  nativeRenderer.__sfPresentedPass = true;
+  drawBody();
+  assert.equal(body.__sfPresentedMaterialContext, currentResidencyContextGeneration());
+  body.__sfPresentedMaterialContext = currentResidencyContextGeneration() - 1;
+  assert.equal(owner._rememberFieldPromotionPose(root, rock.id, rock.occupantGeneration, 5), false);
+  drawBody();
+  assert.equal(owner._rememberFieldPromotionPose(root, rock.id, rock.occupantGeneration, 5), true);
+  root.userData.presentationOccupantGeneration = rock.occupantGeneration;
   function publish(tick, spawn = null) {
     if (spawn) source.recordSpawn(tick, spawn);
     else source.recordTransform(tick, player);
@@ -56,13 +98,22 @@ test('a visible field rock keeps its pose while the delayed fence reaches its li
     if (applied && firstApplied === null) firstApplied = tick;
     if (firstApplied !== null) assert.equal(applied, true, `tick ${tick}: once reached, the spawn stays posed`);
     const posed = owner._keepFieldPromotionPose(slot, root, rock, applied) || applied;
-    applyEntityMeshVisibility(root, shouldSubmitEntityMesh({ onLiveGlass: true, snapshotMissing: !posed }));
+    const retainShown = retainShownCameraGlass({ alreadyVisible: root.visible, onFrustum: true, snapshotMissing: !posed });
+    applyEntityMeshVisibility(root, retainShown || shouldSubmitEntityMesh({
+      onLiveGlass: true, snapshotMissing: !posed, geometryPending: root.userData.geometryPending,
+    }));
     assert.equal(root.visible, true);
     assert.equal(root.position.x, applied ? 11 : 10);
     if (tick === 61) {
-      const reused = { ...root, userData: { ...root.userData } };
-      assert.equal(owner._keepFieldPromotionPose(slot, reused, { ...rock, occupantGeneration: 42 }, false), false);
-      assert.equal(reused.userData.fieldPromotionPose, undefined);
+      const retained = root.userData.fieldPromotionPose;
+      assert.equal(owner._keepFieldPromotionPose(slot, root, { ...rock, occupantGeneration: 42 }, false), false);
+      assert.equal(root.userData.fieldPromotionPose, undefined);
+      root.userData.fieldPromotionPose = retained;
+      root.remove(body);
+      assert.equal(owner._keepFieldPromotionPose(slot, root, rock, false), false);
+      assert.equal(root.userData.fieldPromotionPose, undefined);
+      root.add(body);
+      root.userData.fieldPromotionPose = retained;
     }
   }
   assert.ok(firstApplied !== null && firstApplied <= 63,

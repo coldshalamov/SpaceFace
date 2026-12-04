@@ -1159,11 +1159,8 @@ export function createSimLaneRuntime({
             const live = readModel.entities.get(info.entityId);
             if (live?.alive !== true || live.occupantGeneration !== info.occupantGeneration) continue;
             const root = state.render?.meshes?.get(info.entityId);
-            if (root?.parent && dormant.mesh === root && root.visible && root.userData?.sfAdmittedOnce === true) {
-              root.userData.fieldPromotionPose = {
-                id: info.entityId, life: info.occupantGeneration,
-                sector: state.world.currentSectorId, lifecycle: lifecycleGeneration,
-              };
+            if (root && dormant.mesh === root) {
+              state.render?.rememberFieldPromotionPose?.(root, info.entityId, info.occupantGeneration, lifecycleGeneration);
             }
           }
           if (m.cursor < infos.length) break;
@@ -2793,11 +2790,8 @@ export function createSimLaneRuntime({
         const live = readModel.entities.get(info.entityId);
         if (live?.alive !== true || live.occupantGeneration !== info.occupantGeneration) continue;
         const root = state.render?.meshes?.get(info.entityId);
-        if (root?.parent && dormant.mesh === root && root.visible && root.userData?.sfAdmittedOnce === true) {
-          root.userData.fieldPromotionPose = {
-            id: info.entityId, life: info.occupantGeneration,
-            sector: state.world.currentSectorId, lifecycle: lifecycleGeneration,
-          };
+        if (root && dormant.mesh === root) {
+          state.render?.rememberFieldPromotionPose?.(root, info.entityId, info.occupantGeneration, lifecycleGeneration);
         }
       }
     }

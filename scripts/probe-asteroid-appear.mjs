@@ -328,6 +328,32 @@ async function installAsteroidAppearProbe() {
       return { drawn: true, via: subtreeStamped ? 'subtree' : 'bucket', mem: memOut, root, stamp };
     }
     const out = { drawn: false, reason: 'other', flags: null, detail: null, mem: memOut, root };
+    const poolLeaf = root && root.userData && root.userData.asteroidInstanceBody;
+    const leafData = poolLeaf && poolLeaf.userData || {};
+    const meshScan = { meshes: 0, visibleMeshes: 0, hiddenMeshes: 0, samples: [] };
+    if (root && typeof root.traverse === 'function') {
+      root.traverse((node) => {
+        if (!(node.isMesh || node.isInstancedMesh)) return;
+        meshScan.meshes++;
+        if (node.visible === false) meshScan.hiddenMeshes++; else meshScan.visibleMeshes++;
+        if (meshScan.samples.length < 4) meshScan.samples.push({
+          name: node.name || null,
+          visible: node.visible !== false,
+          adopted: !!(node.userData && node.userData.asteroidInstanceAdopted),
+          uuid: node.uuid || null,
+        });
+      });
+    }
+    out.detail = {
+      bodyLeafPresent: !!poolLeaf,
+      leaf: poolLeaf ? {
+        visible: poolLeaf.visible !== false,
+        adopted: leafData.asteroidInstanceAdopted === true,
+        poolLeafVisible: leafData.poolLeafVisible ?? null,
+        leafUuid: poolLeaf.uuid || null,
+      } : null,
+      meshScan,
+    };
     if (!root) {
       out.reason = 'noMesh';
       out.flags = rootFlags({}, id, item, af);
@@ -344,6 +370,7 @@ async function installAsteroidAppearProbe() {
     if (hidden) { out.reason = 'rootHidden'; return out; }
     if (!mem.registered) { out.reason = 'poolNotRegistered'; return out; }
     out.detail = {
+      ...(out.detail || {}),
       membership: {
         variant: mem.variant ?? null,
         adopted: mem.adopted === true,
@@ -477,9 +504,11 @@ async function installAsteroidAppearProbe() {
         if (rec.blinks.length < 200) {
           rec.blinks.push({
             id, kind: item.kind, dormant: item.dormant, frame,
+            generation: Number.isSafeInteger(generation) ? generation : null,
             t: Math.round(now - probe.installedAt),
             reason: verdict.reason,
             flags: verdict.flags || null,
+            detail: verdict.detail || null,
             promotedMsAgo,
           });
         }
