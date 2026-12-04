@@ -173,15 +173,42 @@ test('an asteroid submitted by the instance pool counts as drawn even with no pe
     visible: true, parent: null, userData: {},
     traverseVisible() { /* the adopted body draws through the pool, not this root */ },
   });
-  const bucket = { entityIds: [], records: [], retiring: null, mesh: null };
+  const bucket = { entityIds: [], submittedRecords: [], records: [], retiring: null, mesh: null };
   const leaf = { userData: { asteroidInstanceAdopted: true } };
   const record = { entityId: 9, leaf, ownerRoot: {}, detail: false };
+  bucket.entityIds.push(9);
+  bucket.submittedRecords.push(record);
   const pool = { disposed: false, byEntity: new Map([[9, { bucket, record }]]) };
   const census = updateStreamingCensus({ state, meshes: state.render.meshes, scene: null, _asteroidInstancePool: pool }, 10);
   assert.equal(census.solidUndrawn600, 0, 'the keyed instance batch is the real draw');
   const emptyPool = { disposed: false, byEntity: new Map() };
   const missing = updateStreamingCensus({ state, meshes: state.render.meshes, scene: null, _asteroidInstancePool: emptyPool }, 10);
   assert.equal(missing.solidUndrawn600, 1, 'a pool miss is still a real miss');
+});
+
+test('an asteroid submitted only through authored detail instances counts as drawn', () => {
+  const state = fakeState();
+  const rock = {
+    id: 10, type: 'asteroid', alive: true, collides: true,
+    pos: { x: 200, z: 0 }, radius: 6, data: { defId: 'ast_metallic' },
+  };
+  state.entities.set(10, rock);
+  state.entityList = [...state.entities.values()];
+  state.render.meshes.set(10, {
+    visible: true, parent: null, userData: {},
+    traverseVisible() { /* authored geology hides its direct leaves after adoption */ },
+  });
+  const detailRecord = { entityId: 10, detail: true, leaf: { userData: {} } };
+  const bucket = { entityIds: [10], submittedRecords: [detailRecord], records: [detailRecord] };
+  const detailKey = '10#detail';
+  const pool = {
+    disposed: false,
+    byEntity: new Map(),
+    byDetail: new Map([[detailKey, { bucket, record: detailRecord }]]),
+    byDetailOwner: new Map([[10, new Set([detailKey])]]),
+  };
+  const census = updateStreamingCensus({ state, meshes: state.render.meshes, scene: null, _asteroidInstancePool: pool }, 10);
+  assert.equal(census.solidUndrawn600, 0, 'detail-only authored geology is drawn by its submitted instances');
 });
 
 test('the contact band reaches a quickly closing payload and still ignores dressing', () => {

@@ -342,6 +342,7 @@ import {
   invalidateAsteroidInstancePool,
   invalidateAsteroidInstanceAdmission,
   isBorrowedAsteroidInstanceResource,
+  asteroidInstanceDetailSubmission,
   asteroidInstanceMembership,
   registerAsteroidBaseLeaf,
   rekeyAsteroidInstanceEntity,
@@ -3276,9 +3277,12 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
     // the pool's own membership keeps the census honest without resurrecting a hidden root.
     if (entity.type === 'asteroid' && draws.real === 0 && draws.standIn === 0 && asteroidPool) {
       const membership = asteroidInstanceMembership(asteroidPool, entity.id);
-      // `registered` is membership, not this frame's camera-culled submit slice: a rock
-      // behind the lens is still owned by a real batch and draws the moment it enters.
-      if (membership.registered === true) draws = { real: 1, standIn: 0 };
+      const detailSubmission = asteroidInstanceDetailSubmission(asteroidPool, entity.id);
+      // Count the instanced submission itself. Authored geology often has no base
+      // asteroidInstanceBody at all: its visible surface is a set of keyed detail records,
+      // so base membership alone reports a ready rock as undrawn.
+      if ((membership.registered === true && membership.submitted === true)
+          || detailSubmission.submitted === true) draws = { real: 1, standIn: 0 };
     }
     const isStandIn = draws.real === 0 && draws.standIn > 0;
     const undrawn = draws.real === 0 && draws.standIn === 0;
@@ -17442,17 +17446,12 @@ export const render = {
               } catch (_) { /* a refused request leaves the live trigger armed */ }
             }
           }
-          const barrierIdle = await waitForAuthoredUpgradeQueueIdle(scene, {
+          const barrierIdlePromise = waitForAuthoredUpgradeQueueIdle(scene, {
             stale: cookStale,
             timeoutMs: Math.min(15000, remainingMs()),
             yieldToMain: yieldAndFlushLiveSectorGpu,
           });
-          if (cookStale()) return cookSuperseded;
-          recordOpeningCookStep(state.render, 'live.swarmFirstPictureUpgradeIdle', barrierStarted,
-            barrierIdle && barrierIdle.idle === true ? 'resolved' : 'timeout', {
-              pending: barrierIdle ? barrierIdle.pending : undefined,
-              inFlight: barrierIdle ? barrierIdle.inFlight : undefined,
-            });
+          barrierIdlePromise.catch(() => {});
           // Strict per-root admission for the in-view set — the same call the
           // Adventure actor path uses. A lapsed shared deadline stops NEW admits
           // and flips isActive so an in-flight one bails before touching the GPU:
@@ -17547,17 +17546,13 @@ export const render = {
           // await one before issuing the next; with parallel driver links that serializes
           // exactly the work the loading gate exists to overlap. Keep the ordered entity
           // census but admit a small cohort together.
-          await Promise.all(Array.from(
-            { length: Math.min(6, firstFlightEntities.length) },
-            admitFirstFlightEntities,
-          ));
-          if (cookStale()) return cookSuperseded;
-          if (firstPictureAdmissionError) throw firstPictureAdmissionError;
-          recordOpeningCookStep(state.render, 'live.swarmFirstPictureAdmit', barrierStepAt,
-            'resolved', { roots: barrierAdmitted, unembodied: barrierUnembodied });
+          // Rock-pool programs do not depend on the authored hull queue. Start them
+          // before the per-root cohort so both opening compile legs overlap stock decode.
+          let shadowDepthCompilePromise = null;
+          const rockPoolAdmission = (async () => {
           // In-view rock pool chunks only — the field's remaining keys ride the
           // deferred tail's normal warm, not ~2000 pool issues inside the veil.
-          barrierStepAt = prepareNow();
+          const poolStepAt = prepareNow();
           const picturePoolSubjects = [];
           let pictureVariantCount = 0;
           let pictureKeyCount = 0;
@@ -17617,7 +17612,6 @@ export const render = {
           // embodied, then let strict color admission and rock-pool compiles overlap it.
           // It is the same GPU compile work either way; awaiting it after those serial
           // stages added an uninstrumented multi-second tail to the first picture.
-          let shadowDepthCompilePromise = null;
           if (this._shadowDepthEnabled()) {
             shadowDepthCompilePromise = (async () => {
               const depthSubjects = [...picturePoolSubjects];
@@ -17688,16 +17682,35 @@ export const render = {
           ));
           if (cookStale()) return cookSuperseded;
           if (firstPoolAdmissionError) throw firstPoolAdmissionError;
-          recordOpeningCookStep(state.render, 'live.swarmFirstPictureRockPools', barrierStepAt,
+          recordOpeningCookStep(state.render, 'live.swarmFirstPictureRockPools', poolStepAt,
             'resolved', {
               variants: pictureVariantCount,
               keys: pictureKeyCount,
               chunks: picturePoolSubjects.length,
             });
+          })();
+          rockPoolAdmission.catch(() => {});
+          await Promise.all(Array.from(
+            { length: Math.min(6, firstFlightEntities.length) },
+            admitFirstFlightEntities,
+          ));
+          if (cookStale()) return cookSuperseded;
+          if (firstPictureAdmissionError) throw firstPictureAdmissionError;
+          recordOpeningCookStep(state.render, 'live.swarmFirstPictureAdmit', barrierStepAt,
+            'resolved', { roots: barrierAdmitted, unembodied: barrierUnembodied });
+          await rockPoolAdmission;
+          if (cookStale()) return cookSuperseded;
           if (shadowDepthCompilePromise) {
             const shadowDepthResult = await shadowDepthCompilePromise;
             if (shadowDepthResult === cookSuperseded) return cookSuperseded;
           }
+          const barrierIdle = await barrierIdlePromise;
+          if (cookStale()) return cookSuperseded;
+          recordOpeningCookStep(state.render, 'live.swarmFirstPictureUpgradeIdle', barrierStarted,
+            barrierIdle && barrierIdle.idle === true ? 'resolved' : 'timeout', {
+              pending: barrierIdle ? barrierIdle.pending : undefined,
+              inFlight: barrierIdle ? barrierIdle.inFlight : undefined,
+            });
           // Flight stock is part of the first picture's contract even when the exact-picture
           // lift shortens the rest of the arena cook. It has overlapped every step to this
           // point; the veil still cannot lift until the stock is complete.

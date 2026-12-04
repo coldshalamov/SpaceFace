@@ -848,6 +848,30 @@ export function asteroidInstanceMembership(pool, entityId) {
   };
 }
 
+// Detail-only geology (the authored-skin path has no base asteroidInstanceBody) still draws
+// through keyed instance records. Report those submissions separately from base membership.
+export function asteroidInstanceDetailSubmission(pool, entityId) {
+  const keys = pool && !pool.disposed && pool.byDetailOwner instanceof Map
+    ? pool.byDetailOwner.get(entityId) : null;
+  let registeredCount = 0;
+  let submittedCount = 0;
+  if (keys) {
+    for (const key of keys) {
+      const owned = pool.byDetail.get(key);
+      if (!owned) continue;
+      registeredCount += 1;
+      if (owned.bucket?.submittedRecords?.includes(owned.record)) submittedCount += 1;
+    }
+  }
+  return {
+    entityId,
+    registered: registeredCount > 0,
+    submitted: submittedCount > 0,
+    registeredCount,
+    submittedCount,
+  };
+}
+
 export function clearAsteroidInstancePool(pool) {
   if (!pool || pool.disposed) return;
   for (const bucket of allBuckets(pool)) {
