@@ -229,10 +229,12 @@ export function registerAsteroidBaseLeaf(pool, entity, ownerRoot) {
   if (!pool || pool.disposed || !entity || !ownerRoot || entity.type !== 'asteroid') return false;
   const leaf = ownerRoot.userData && ownerRoot.userData.asteroidInstanceBody;
   const info = leaf && leaf.userData;
-  if (!leaf || !info) return false;
 
   let adopted = false;
-  if (!pool.byEntity.has(entity.id)) {
+  // Authored geology deliberately removes the base marker from its stable boundary so the
+  // procedural fallback cannot become a detached ghost. Its crystal/vein detail children are
+  // still shared keyed instances and must register even when that base leaf is absent.
+  if (leaf && info && !pool.byEntity.has(entity.id)) {
     adopted = adoptPoolLeaf(pool, entity, ownerRoot, leaf, false);
   }
   // Stamped detail children share geometry+material across every rock of their kind — each
@@ -845,6 +847,30 @@ export function asteroidInstanceMembership(pool, entityId) {
     poolMeshUuid: bucket.mesh?.uuid || null,
     submitted: submittedIndex >= 0,
     submittedIndex,
+  };
+}
+
+// Detail-only geology (the authored-skin path has no base asteroidInstanceBody) still draws
+// through keyed instance records. Report those submissions separately from base membership.
+export function asteroidInstanceDetailSubmission(pool, entityId) {
+  const keys = pool && !pool.disposed && pool.byDetailOwner instanceof Map
+    ? pool.byDetailOwner.get(entityId) : null;
+  let registeredCount = 0;
+  let submittedCount = 0;
+  if (keys) {
+    for (const key of keys) {
+      const owned = pool.byDetail.get(key);
+      if (!owned) continue;
+      registeredCount += 1;
+      if (owned.bucket?.submittedRecords?.includes(owned.record)) submittedCount += 1;
+    }
+  }
+  return {
+    entityId,
+    registered: registeredCount > 0,
+    submitted: submittedCount > 0,
+    registeredCount,
+    submittedCount,
   };
 }
 
