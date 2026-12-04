@@ -415,7 +415,7 @@ import { NEMESIS_KITS } from '../data/nemesisRival.js';
 import { BREAKAWAY_THIRD_SHIFT_VARIANT_ID, heistLaunchVariant } from '../data/heistFacilities.js';
 import { BREAKAWAY_PRESSURE } from '../data/heistMission.js';
 import {
-  fieldRockPresentationLife, PROJECTILE_FIELD_PROMOTION_LIMIT, promoteAsteroidFieldRock,
+  ASTEROID_FIELD_CELL, fieldRockPresentationLife, PROJECTILE_FIELD_PROMOTION_LIMIT, promoteAsteroidFieldRock,
   queryAsteroidField, queryAsteroidFieldNearestSteps, queryAsteroidFieldSteps,
 } from '../world/asteroidField.js';
 import { laneCommandSink } from '../core/simLaneCommands.js';
@@ -1700,13 +1700,61 @@ function isAdventureEntryTraffic(entity, state) {
 // per call keeps the pass under the caller's slice clock while still covering a
 // several-thousand-row list inside a handful of frames.
 const GLASS_DISCOVERY_SLICE_ROWS = 256;
+const glassFieldDiscovery = new WeakMap();
+
+function runGlassSweptFieldDiscovery(owner, scan) {
+  const state = owner.state;
+  const field = state.world?.asteroidField;
+  if (!scan.player || !field?.grid?.size) return 0;
+  let nearby = glassFieldDiscovery.get(field);
+  if (!nearby) {
+    nearby = { rows: [], cursor: 0, version: -1, x: 0, z: 0, radius: 0 };
+    glassFieldDiscovery.set(field, nearby);
+  }
+  const { x, z } = scan.lookOrigin;
+  const { halfX, halfZ } = scan.glass;
+  const simTime = Number.isFinite(state.simTime) ? state.simTime : (state.tick | 0) / 60;
+  const age = Math.max(0, simTime - (field.minDriftRockLastExactT ?? simTime));
+  // The ordinary chunked sweep covers long ballistic drifts. The frame lane only
+  // searches the current glass neighborhood, plus one cell of dormant drift.
+  const driftPad = Math.min(ASTEROID_FIELD_CELL, age * (field.maxRockSpeed || 0));
+  const needed = Math.hypot(halfX + TABLE_FRAME_SKIRT_WU, halfZ + TABLE_FRAME_SKIRT_WU) + driftPad;
+  if (nearby.version !== field.version
+      || Math.hypot(nearby.x - x, nearby.z - z) + needed > nearby.radius) {
+    // The cell pad lets nearby camera positions share the same broad-phase result.
+    const radius = needed + ASTEROID_FIELD_CELL;
+    queryAsteroidField(state, scan.lookOrigin, radius, nearby.rows);
+    nearby.version = field.version;
+    nearby.x = x;
+    nearby.z = z;
+    nearby.radius = radius;
+    nearby.cursor = 0;
+  }
+  const len = nearby.rows.length;
+  if (len === 0) return 0;
+  const end = nearby.cursor + Math.min(GLASS_DISCOVERY_SLICE_ROWS, len);
+  let enqueued = 0;
+  for (let i = nearby.cursor; i < end; i++) {
+    const rock = nearby.rows[i % len];
+    if (rock.alive === false || rock.liveEntityId != null
+        || owner._meshes.has(rock.id) || owner._meshBuildQueuedIds.has(rock.id)) continue;
+    if (entityIsOnReadableGlassScan(rock, state, scan)
+        && resolveWorldPresentationEntity(state, rock.id) === rock
+        && enqueueMeshBuildCandidate(rock, owner._meshes, owner._meshBuildQueuedIds, owner._meshBuildQueue)) {
+      enqueued++;
+    }
+  }
+  nearby.cursor = end % len;
+  return enqueued;
+}
 
 /**
  * Swept-on-glass discovery: an entity that slid onto the readable band since the
  * last residency poll is visibly late by construction — it cannot wait the ~0.25 s
  * poll cadence (the camera-slew noMesh tail, 2026-10-19 asteroid-appear probe).
  * One bounded slice of entityList per call, rotated by owner._glassDiscoveryCursor,
- * covers the whole list in a few frames at ~zero cost. Callers hand the scan
+ * covers the whole list in a few frames. Dormant rocks sit outside entityList;
+ * their local grid supplies the second slice. Callers hand the scan
  * context they already minted (the drain's per-call one, or a pump-local mint), so
  * the per-row work is the cheap gates plus one band classify. enqueue dedupes
  * poll/queue races; the return count lets the caller react (drain hoists, pump
@@ -1721,7 +1769,7 @@ function runGlassSweptMeshDiscovery(owner, scan) {
       || !scan) return 0;
   const list = state.entityList || [];
   const len = list.length;
-  if (len === 0) return 0;
+  if (len === 0) return runGlassSweptFieldDiscovery(owner, scan);
   const cursor = (owner._glassDiscoveryCursor | 0) % len;
   const end = cursor + Math.min(GLASS_DISCOVERY_SLICE_ROWS, len);
   let sweptEnqueued = 0;
@@ -1736,7 +1784,7 @@ function runGlassSweptMeshDiscovery(owner, scan) {
     }
   }
   owner._glassDiscoveryCursor = end % len;
-  return sweptEnqueued;
+  return sweptEnqueued + runGlassSweptFieldDiscovery(owner, scan);
 }
 
 // Producers stamp _noMesh for intentionally mesh-less entities, so a renderer build-failure

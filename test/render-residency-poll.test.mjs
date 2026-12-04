@@ -15,6 +15,7 @@ import {
   residencyPrefetchRadius,
 } from '../src/render/tabletopPolicy.js';
 import { insertFarActor } from '../src/world/farActorTable.js';
+import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 
 function entity(id, {
   type = 'asteroid',
@@ -253,6 +254,49 @@ test('continuous sector handoff defers the seam recovery scan through the visual
 
   assert.equal(serviceRenderMeshResidency(owner, 1 / 60), 'poll');
   assert.deepEqual(calls, ['poll']);
+});
+
+test('idle residency enqueues a dormant rock as the camera sweeps onto it', () => {
+  const player = entity(1, { type: 'ship', x: 0, z: 0 });
+  const state = {
+    mode: 'flight',
+    simTime: 60,
+    playerId: player.id,
+    entities: new Map([[player.id, player]]),
+    entityList: [player],
+    world: {},
+    camera: { focus: { x: 2000, z: 0 }, zoom: 144, fov: 50, aspect: 16 / 9 },
+    render: { firstPlayableFrameAt: 1, activityFrame: { complete: true } },
+  };
+  const seen = insertAsteroidFieldRock(state, { pos: { x: 33, z: 0 }, radius: 8 });
+  const elsewhere = insertAsteroidFieldRock(state, { pos: { x: 0, z: 270 }, radius: 8 });
+  const retired = insertAsteroidFieldRock(state, { pos: { x: 50, z: 0 }, radius: 8 });
+  retired.alive = false;
+  const superseded = insertAsteroidFieldRock(state, { pos: { x: 70, z: 0 }, radius: 8 });
+  const promoted = entity(superseded.id, { x: 5000, z: 0 });
+  state.entities.set(promoted.id, promoted);
+  state.entityList.push(promoted);
+  const owner = {
+    state,
+    _renderResidencyPollS: 1,
+    _meshBuildQueue: [],
+    _meshBuildQueueHead: 0,
+    _meshBuildQueuedIds: new Set(),
+    _meshes: new Map([[player.id, {}]]),
+    reconcileMeshResidency() { assert.fail('fixture must take the quiet-frame path'); },
+    _drainPendingMeshBuilds() {},
+  };
+
+  assert.equal(serviceRenderMeshResidency(owner, 1 / 60), 'idle');
+  state.camera.focus.x = 0;
+  assert.equal(serviceRenderMeshResidency(owner, 1 / 60), 'drain');
+  assert.deepEqual(owner._meshBuildQueue, [seen.id]);
+  assert.equal(owner._meshBuildQueuedIds.has(elsewhere.id), false);
+  assert.equal(owner._meshBuildQueuedIds.has(retired.id), false);
+  assert.equal(owner._meshBuildQueuedIds.has(superseded.id), false);
+  assert.equal(state.entities.has(seen.id), false, 'visual admission must not promote the rock');
+  serviceRenderMeshResidency(owner, 1 / 60);
+  assert.deepEqual(owner._meshBuildQueue, [seen.id], 'repeat discovery deduplicates the pending build');
 });
 
 test('hold-expiry releases the pinned incoming sector prewarm instead of faulting', () => {
