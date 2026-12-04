@@ -20102,7 +20102,7 @@ function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
   if (!material) {
     material = applyAppearanceFinish(
       boundAuthoredEmission(
-        applyAuthoredSurfaceTint(clonedBase, tint, role, explicitTint), base, role,
+        applyAuthoredSurfaceTint(cloneMaterialPreservingShaderHooks(base), tint, role, explicitTint), base, role,
       ), palette, role,
     );
     installShipStencils(material, base, palette);
