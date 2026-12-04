@@ -15,7 +15,9 @@ import {
 } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { createSimulation } from '../src/core/sim.js';
+import { setSimCoreFlags } from '../src/core/simCoreFlags.js';
 import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
+import { SIM_TIER } from '../src/world/activityClassification.js';
 
 const DT = 1 / 60;
 
@@ -178,6 +180,67 @@ test('production SG-02 steps defer collider and CCD counts until diagnostics are
   } finally {
     facade._disableSg02DynamicAuthority();
     sim.dispose();
+  }
+});
+
+test('lightweight SG-02 reports use the last completed publication without rescanning bodies', async (t) => {
+  setSimCoreFlags({ nativeActiveReadback: true });
+  t.after(() => setSimCoreFlags(null));
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT });
+  const records = owner.records;
+  try {
+    const bodies = Array.from({ length: 5 }, (_, i) => ({
+      ...ship(i + 1),
+      type: 'asteroid', data: {}, activity: { simTier: SIM_TIER.S3_DORMANT },
+    }));
+    owner.syncFromEntities(bodies);
+    for (const body of bodies) owner.records.get(body.id).body.sleep();
+    const options = { detailedDiagnostics: false };
+    const iterators = t.mock.method(owner.dynamicRecords, Symbol.iterator);
+    const activeReadback = t.mock.method(owner.world, 'forEachActiveRigidBody');
+    const stepFixed = owner._stepFixed.bind(owner);
+    let iteratorsAtPublish;
+    let afterPublish = () => {};
+    t.mock.method(owner, '_stepFixed', (...args) => {
+      const published = stepFixed(...args);
+      iteratorsAtPublish = iterators.mock.callCount();
+      afterPublish();
+      return published;
+    });
+
+    assert.equal(owner.step(DT, 0, options).dynamicSleeping, 5);
+    assert.equal(iterators.mock.callCount(), iteratorsAtPublish, 'the ordinary report skips a roster walk');
+    assert.equal(activeReadback.mock.callCount(), 0, 'initial publish covers all bodies');
+
+    const firstNative = owner.records.get(bodies[0].id).body;
+    let substeps = 0;
+    afterPublish = () => {
+      if (++substeps === 1) {
+        assert.equal(firstNative.isSleeping(), true);
+        assert.ok(queuePhysicsImpulse(bodies[0], { x: 77, z: 0 }));
+      }
+    };
+    const caughtUp = owner.step(2 * DT, 1, options);
+    assert.equal(substeps, 2);
+    assert.equal(activeReadback.mock.callCount(), 2, 'the retained sleepers took the compact path');
+    assert.equal(firstNative.isSleeping(), false, 'the next native substep wakes the body');
+    assert.equal(caughtUp.dynamicSleeping, 4, 'only the final substep supplies the report');
+    assert.equal(iterators.mock.callCount(), iteratorsAtPublish);
+
+    bodies[0].physicsSleeping = true;
+    assert.equal(owner.step(0, 2, options).dynamicSleeping, 5, 'zero substeps read the current mirrors');
+    bodies[0].physicsSleeping = false;
+    assert.equal(owner.diagnostics().dynamicSleeping, 4, 'standalone diagnostics read the current mirrors');
+
+    afterPublish = () => {
+      owner.records = new Map(records);
+      bodies[0].physicsSleeping = true;
+    };
+    assert.equal(owner.step(DT, 3, options).dynamicSleeping, 5, 'an invalidated owner reads the current mirrors');
+    assert.equal(iterators.mock.callCount(), iteratorsAtPublish + 1, 'invalidation takes the direct fallback');
+  } finally {
+    owner.records = records;
+    owner.dispose();
   }
 });
 

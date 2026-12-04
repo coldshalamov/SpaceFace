@@ -1665,9 +1665,10 @@ export class Sg02DynamicBodyOwner {
     const canonicalTick=this._simTick;
     this.accumulator = prospectiveTotal;
     let completed=0;
+    let publishedSleeping;
     try {
       while (this.accumulator + 1e-12 >= this.fixedDt) {
-        this._stepFixed();
+        publishedSleeping = this._stepFixed();
         // An old stack must never subtract a completed old-world slice from successor debt.
         if(!orchardStepCurrent(this,capability,boundary)) return this._stepReport(options);
         this.accumulator -= this.fixedDt; completed++;
@@ -1675,7 +1676,7 @@ export class Sg02DynamicBodyOwner {
       const commit = finishOrchardOwnerStep(this,capability,boundary,canonicalTick,completed);
       ORCHARD_OWNER_TAILS.set(this, commit);
       this._workPoseFrameTick = commit?.nativeTick ?? -1;
-      return this._stepReport(options);
+      return this._stepReport(options, publishedSleeping);
     } catch(error) {cancelOrchardOwnerStep(this,capability,boundary);throw error;}
   }
 
@@ -1690,11 +1691,11 @@ export class Sg02DynamicBodyOwner {
       .map((rec) => ({ ...rec.snapshot }));
   }
 
-  _stepReport(options) {
-    return options?.detailedDiagnostics === false ? this._refreshStepSummary() : this.diagnostics();
+  _stepReport(options, publishedSleeping) {
+    return options?.detailedDiagnostics === false ? this._refreshStepSummary(publishedSleeping) : this.diagnostics();
   }
 
-  _refreshStepSummary() {
+  _refreshStepSummary(publishedSleeping) {
     const diag = this._diagnostics;
     diag.tick = this.tick;
     diag.fixedDt = this.fixedDt;
@@ -1703,9 +1704,12 @@ export class Sg02DynamicBodyOwner {
     diag.suspendedAttachments = this._suspendedAttachments.size;
     diag.pendingNativeRebuilds = this._pendingNativeRebuilds.size;
     diag.dynamicBodies = this.dynamicRecords.size;
-    let sleeping = 0;
-    for (const rec of this.dynamicRecords) {
-      if (rec.entity && rec.entity.physicsSleeping === true) sleeping++;
+    let sleeping = publishedSleeping;
+    if (sleeping === undefined) {
+      sleeping = 0;
+      for (const rec of this.dynamicRecords) {
+        if (rec.entity && rec.entity.physicsSleeping === true) sleeping++;
+      }
     }
     diag.dynamicSleeping = sleeping;
     diag.lockedPlaneBodies = this.records.size;
@@ -2305,9 +2309,15 @@ export class Sg02DynamicBodyOwner {
         looseContactIds.add(receipt.bId);
       }
     }
+    let publishedSleeping = 0;
     for (const rec of this.dynamicRecords) {
       if (compact) {
-        if (sleepers.has(rec.body)) continue;
+        if (sleepers.has(rec.body)) {
+          // Omitted bodies keep their published mirrors after native wakes and contact
+          // endpoints have been removed from the retained set.
+          if (rec.entity?.physicsSleeping === true) publishedSleeping++;
+          continue;
+        }
         publishRecords.push(rec);
       }
       // The post-step sleep verdict is authoritative for the rest of the step: world.step is
@@ -2358,6 +2368,7 @@ export class Sg02DynamicBodyOwner {
       if (rec._postStepSleepSkip === true) {
         rec._skippedSleepKinematics = true;
         this._stampIslandSleep(rec, true);
+        publishedSleeping++;
         continue;
       }
       rec._skippedSleepKinematics = false;
@@ -2378,11 +2389,15 @@ export class Sg02DynamicBodyOwner {
         const sleeping = rec._sleepAllowed !== false && rec._postStepAwakeConfirmed !== true
           && rec.body.isSleeping() === true;
         this._stampIslandSleep(rec, sleeping);
+        if (sleeping) publishedSleeping++;
+      } else if (rec.entity?.physicsSleeping === true) {
+        publishedSleeping++;
       }
     }
     for (const rec of recoilRecords) this._syncEntityFromKinematics(rec, rec.floorBody === true ? this._floorKinematics(rec) : this._enforcePlane(rec));
     preStepRecords.length = 0;
     if (sphOn) { sph.record('sg02.publish', nowNs() - sphT); }
+    return publishedSleeping;
     } catch (error) {
       for (const rec of preStepRecords) {
         closePreStepAngular(rec);
