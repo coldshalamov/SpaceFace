@@ -7,6 +7,7 @@ import { syncMarrowCone, disposeMarrowCone } from '../src/render/marrowCone.js';
 import { bolusCableStyle, applyBolusCableProfile } from '../src/render/bolusCable.js';
 import { resolveMasslineCableProfile } from '../src/render/masslinePresentation.js';
 import { createMasslineCenterline, writeMasslineCenterline, createMasslineRibbonSurface, writeMasslineRibbonSurface } from '../src/render/masslineCableSurface.js';
+import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 
 test('Bolus roots are lazy, retired with their scene, and rebuilt for a new seed', () => {
   const renderer = {
@@ -45,6 +46,44 @@ test('Bolus roots are lazy, retired with their scene, and rebuilt for a new seed
   disposeBolusView(renderer, { disposeGpu: false });
   disposeMarrowCone(renderer, { disposeGpu: false });
   assert.equal(released, 1, 'lost-context retirement detaches without emitting GPU disposal');
+});
+
+test('the Bolus holds its full throat pose until the presented world advances', () => {
+  resetWorldFrame();
+  const flags = { 'bolus:crestHoldUntil': 2.015, 'bolus:baleenKickUntil': 2.015 };
+  const state = { meta: { seed: 7 }, simTime: 1.99, playerId: 1,
+    entities: new Map([[1, { vel: { x: 20, z: 0 } }]]), entityList: [],
+    world: { currentSectorId: BOLUS_SECTOR_ID, alienEcology: { sectorFlags: flags } } };
+  const renderer = { state, scene: new THREE.Scene() };
+  const present = (presentedS, wallDt = 0.016) => {
+    beginWorldFrame({ presentedS, wallDt });
+    syncBolusView(renderer);
+  };
+  try {
+    present(1.99);
+    const view = renderer._bolusView;
+    const pose = () => [view.acid.position.z, view.cilia[0].rotation.x, view.iris[0].position.x,
+      view.lights[0].intensity, view.ribRadial, view.baleen[0].rotation.x];
+    const initial = pose();
+    state.simTime = 2.2;
+    present(1.99, 0.064);
+    assert.deepEqual(pose(), initial, 'a worker reply cannot advance a held picture');
+
+    present(2.006, 0.064);
+    const slow = pose();
+    assert.ok(Math.abs(slow[0] - initial[0] - 0.224) < 1e-9, 'acid moves at the 16 ms world step');
+    assert.notEqual(slow[1], initial[1]);
+    assert.equal(slow[2], 244, 'the iris opens at the displayed moment');
+    assert.notEqual(slow[3], initial[3]);
+    assert.deepEqual(slow.slice(4), initial.slice(4), 'crest and baleen have yet to expire');
+
+    present(2.022);
+    assert.equal(view.ribRadial, 0);
+    assert.equal(view.baleen[0].rotation.x, 0);
+  } finally {
+    disposeBolusView(renderer);
+    resetWorldFrame();
+  }
 });
 
 test('uvula hold styles reach the resident cable shape without mutating attachments', () => {

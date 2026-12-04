@@ -181,7 +181,10 @@ test('Bolus replay uses the production throat at recorded time and flags, and di
   const root = new THREE.Group(), stage = createReplayEnvironment(root, tape, decodeKillcamTape(tape));
   assert.ok(root.getObjectByName('SF_BolusCanal'), 'the real throat geometry is admitted before compile');
   assert.ok(root.getObjectByName('SF_BolusLanternShafts'));
+  const acid = root.getObjectByName('acid');
+  assert.equal(acid.position.z, 32, 'the replay starts at recorded second 40');
   stage.update(12);
+  assert.ok(Math.abs(acid.position.z - 0.8) < 1e-9, 'the replay advances to recorded second 41.2');
   assert.equal(JSON.stringify(tape), before);
   stage.dispose();
   assert.equal(root.children.length, 0);

@@ -9,7 +9,7 @@ export function createReplayEnvironment(root, tape, film) {
   const player = { id: 'replay-pilot', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, flags: {} };
   const emptyFlags = {};
   const state = { meta: { seed: tape.seed }, entities: new Map([[player.id, player]]),
-    entityList: [player], playerId: player.id, simTime: 0,
+    entityList: [player], playerId: player.id,
     world: { currentSectorId: null, alienEcology: { sectorFlags: emptyFlags } } };
   const owner = { scene: root, state };
   let cursor = 0;
@@ -19,7 +19,7 @@ export function createReplayEnvironment(root, tape, film) {
       while (cursor + 1 < frames.length && frames[cursor + 1].sample <= sample) cursor++;
       const frame = frames[cursor];
       state.world.currentSectorId = frame.sectorId;
-      state.simTime = frame.simTime + (sample - frame.sample) / tape.sampleRate;
+      const replayTime = frame.simTime + (sample - frame.sample) / tape.sampleRate;
       state.world.alienEcology.sectorFlags = frame.bolusFlags || emptyFlags;
       if (playerTrack) {
         const ship = playerTrack.ship;
@@ -30,7 +30,7 @@ export function createReplayEnvironment(root, tape, film) {
         player.vel.x = (ship.x[hi] - ship.x[lo]) * tape.sampleRate;
         player.vel.z = (ship.z[hi] - ship.z[lo]) * tape.sampleRate;
       }
-      syncBolusView(owner);
+      syncBolusView(owner, replayTime);
     },
     dispose({ disposeGpu = true } = {}) { disposeBolusView(owner, { disposeGpu }); },
   };

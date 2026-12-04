@@ -39,7 +39,6 @@ export const ALLOW = {
   'authoredAdmissionPolicy.js': { sim: 'admission gate on the sim clock, not animation' },
   'partsLibrary.js': { wall: 'admission escalation throttles and load-cost measurement', sim: 'admission gate on the sim clock' },
   'saveEnvelopeSectorWarm.js': { sim: 'save-envelope warm bookkeeping' },
-  'replayEnvironment.js': { sim: 'replay tooling' },
   'trailerStaging.js': { sim: 'trailer capture staging tool' },
   // --- budgets, telemetry, throttles ---
   'asteroidInstancePool.js': { wall: TELEMETRY },
@@ -83,7 +82,6 @@ export const ALLOW = {
 // reply lands, so they can still hold and then jump. Most compare against sim-stamped frames by
 // equality or expiry and need a per-site rewrite, not a rename. Lower a count when you move a read.
 export const DEBT = {
-  'bolusView.js': { sim: 1 },
   'borrowedVoiceVisuals.js': { sim: 1 },
   'kilnbackVisuals.js': { sim: 2 },
   'lastArgumentVisuals.js': { sim: 1 },
