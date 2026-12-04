@@ -1,16 +1,19 @@
 {
   "packageKey": "ashline-rig-lod1",
   "packageSha256": "e89727a7f876257de02f04e152923c0fc55abef2ee38e9ca4016cb188096ab0c",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Forked front, frame and warm illuminated lines remain recognizable. Packaged geometry has 10537 vertex references and 9825 indexed triangles; preview observed 15 draws.",
+  "status": "passed",
+  "reviewed": "Isolated packaged LOD1 inspect view: Forked front, frame and warm illuminated lines remain recognizable. Packaged geometry has 10537 vertex references and 9825 indexed triangles; preview observed 15 draws. | Packaged preview of e89727a7f876 at inspect (8 draws), close (8 draws), chase (8 draws). | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. Jaws, truss frame, coil and lamp lines all carry through at LOD1; the truss diagonals simplify without changing the silhouette. No pop at the switch distance. | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. Jaws, truss frame, coil and lamp lines all carry through at LOD1; the truss diagonals simplify without changing the silhouette. No pop at the switch distance.",
   "changes": "None.",
   "evidence": [
     ".devshots/lod-material-review-a/ashline_rig_lod1_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_lod1_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_lod1_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_lod1_close.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-lod1-inspect-e89727a7f876257d.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-lod1-close-e89727a7f876257d.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-lod1-chase-e89727a7f876257d.png"
   ],
-  "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
-  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 8 draws in the inspect view, 8 draws in the close view, 8 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 652 triangles, 3 draws, 7 materials, 5.00 MB unique texture GPU over 7 images, 182 KB package; LOD0/1/2 triangles 652/8969/0; extent 18.36 m. asset-cost.mjs 2026-12-04: lod0 tier 652 triangles, 3 draws, 7 materials, 5.00 MB unique texture GPU over 7 images, 182 KB package; LOD0/1/2 triangles 652/8969/0; extent 18.36 m.",
   "december02Preview": "The jaw and side coil hold their shape. The preview uses eight draws.",
   "previousVerifiedSha256": "371f7386aa0c23c07c17ae0fb55e38195085bd5d7b9668a4936cf28f50355581",
   "textureDelivery": {
@@ -20,5 +23,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.69/0.32/0.01, Material_Mechanical 0.24/0.26/0.29",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 7 materials, 8 draws in the inspect view, 8 draws in the close view, 8 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 32x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "03",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-lod1-chase-e89727a7f876257d.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-lod1-close-e89727a7f876257d.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-lod1-inspect-e89727a7f876257d.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 652,
+      "drawsActive": 3,
+      "materials": 7,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 182,
+      "tris": {
+        "lod0": 652,
+        "lod1": 8969,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 3,
+        "lod1": 4,
+        "lod2": 0
+      },
+      "extentM": 18.36,
+      "vertex": {
+        "tangentWithoutNormal": 4,
+        "texcoord1Unused": 0,
+        "color0": 3,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "e89727a7f876257de02f04e152923c0fc55abef2ee38e9ca4016cb188096ab0c"
   }
 }

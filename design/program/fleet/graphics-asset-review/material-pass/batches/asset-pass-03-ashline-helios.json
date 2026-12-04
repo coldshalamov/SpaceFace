@@ -1,0 +1,10 @@
+{
+  "scope": "Asset pass batch 03 (2026-12-04, ZCode builder): the Ashline Rig family and the Helios family: 13 packages (ashline-rig + LOD1/LOD2 + corsair-blade + quiet, helios-arclight, helios-cradle + dmc, helios-lark, helios-span + dmc/mts/reach).",
+  "method": "One renderer session shot inspect, close and chase frames through the live material path (capture-material-pass, frames in .devshots/asset-pass/b03-hulls, tied to the package hash). Every sheet was opened; the Helios Span roofs were also judged on a native-resolution crop. Cost from scripts/engine/asset-cost.mjs. No package bytes changed in this batch.",
+  "coverage": { "total": 13, "passed": 8, "needs follow-up": 5 },
+  "findings": [
+    "8 pass: the Ashline tow rig holds its jaws, exposed frame, coil and lamp lines through all three tiers (7 materials), the Corsair Blade and Quiet variants read as the same kit, and the Helios Cradle (both variants) and Lark are clean working carriers. The static primitive counts here (13-14) are upper bounds; the renderer submits 8-9 for these multi-tier bodies.",
+    "5 carry the paint-slot blocker (Helios Arclight: 14 materials / 20 static primitives; Helios Span and its three variants: 17 / 29). Folding the paint materials into one vertex-tinted material would bring them to about 10 draws but merges a player paint job's hull, armour and accent slots. Lead call needed.",
+    "One quality defect, recorded as the blocker on helios-span-dmc: at close zoom its container roofs read as rusted, mottled metal with a fine scratch grid, the leather-like surface FORGE.md rules out, while the ivory cab beside them is clean. The cause is the shared Forge panel relief, whose scratch grid vanishes on the base hull's dark navy boxes but shows on the DMC variant's mid-tone copper paint. A calmer container finish or a less saturated copper for the Drift boxes fixes it; changing the fleet tile would move all 239 forged packages."
+  ]
+}

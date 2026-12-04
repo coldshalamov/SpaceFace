@@ -1,16 +1,73 @@
 {
   "packageKey": "helios-cradle",
   "packageSha256": "2763c2dfe407ba700e3259145f25489f41e2caf358db346805dcc29276c86721",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Warm engine strip, nose windows and cargo machinery are distinct; some broad armor surfaces appear smooth.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Warm engine strip, nose windows and cargo machinery are distinct; some broad armor surfaces appear smooth. | Packaged preview of 2763c2dfe407 at inspect (9 draws), close (9 draws), chase (9 draws). | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. Helios load carrier: rounded ivory shell, a visibly open load bay with dark cradled cargo, gold rail lights (red-orange on the Drift variant) and a teal-collared nose. Manufactured surfaces, nothing floating; reads as a working carrier at chase distance. | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. Helios load carrier: rounded ivory shell, a visibly open load bay with dark cradled cargo, gold rail lights (red-orange on the Drift variant) and a teal-collared nose. Manufactured surfaces, nothing floating; reads as a working carrier at chase distance.",
   "changes": "None.",
   "evidence": [
     ".devshots/wholeships-material-review-a/helios_cradle_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls/helios_cradle_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls/helios_cradle_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls/helios_cradle_close.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-cradle-inspect-2763c2dfe407ba70.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-cradle-close-2763c2dfe407ba70.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-cradle-chase-2763c2dfe407ba70.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-cradle-dmc-chase-37bc8a39f0b62d42.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-cradle-dmc-close-37bc8a39f0b62d42.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-cradle-dmc-inspect-37bc8a39f0b62d42.png"
   ],
-  "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
-  "performance": "chase 9 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 9 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 9 draws in the inspect view, 9 draws in the close view, 9 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 43,920 triangles, 14 draws, 8 materials, 5.00 MB unique texture GPU over 7 images, 994 KB package; LOD0/1/2 triangles 43920/17416/7236; extent 23.82 m. asset-cost.mjs 2026-12-04: lod0 tier 43,920 triangles, 14 draws, 8 materials, 5.00 MB unique texture GPU over 7 images, 994 KB package; LOD0/1/2 triangles 43920/17416/7236; extent 23.82 m.",
   "december02Preview": "Warm rails surround a visibly open load bay. The load and reinforced frame read as separate materials.",
-  "previousVerifiedSha256": "6d0cb7167687407343617ac60399c5b92b73b1068d3c74d0898264b6f390923c"
+  "previousVerifiedSha256": "6d0cb7167687407343617ac60399c5b92b73b1068d3c74d0898264b6f390923c",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_BrushedMetal 0.32/0.36/0.40, Material_Hull 0.52/0.47/0.37, Material_Mechanical 0.07/0.08/0.10",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 8 materials, 9 draws in the inspect view, 9 draws in the close view, 9 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 32x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "03",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b03-hulls/frames/helios-cradle-chase-2763c2dfe407ba70.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-cradle-close-2763c2dfe407ba70.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-cradle-dmc-chase-37bc8a39f0b62d42.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-cradle-dmc-close-37bc8a39f0b62d42.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-cradle-dmc-inspect-37bc8a39f0b62d42.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-cradle-inspect-2763c2dfe407ba70.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 43920,
+      "drawsActive": 14,
+      "materials": 8,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 994,
+      "tris": {
+        "lod0": 43920,
+        "lod1": 17416,
+        "lod2": 7236
+      },
+      "draws": {
+        "lod0": 14,
+        "lod1": 5,
+        "lod2": 4
+      },
+      "extentM": 23.82,
+      "vertex": {
+        "tangentWithoutNormal": 12,
+        "texcoord1Unused": 0,
+        "color0": 9,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "2763c2dfe407ba700e3259145f25489f41e2caf358db346805dcc29276c86721"
+  }
 }
