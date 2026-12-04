@@ -2650,6 +2650,7 @@ export function createSimLaneRuntime({
   const cursorNdc = { x: 0, y: 0 };
   const cursorHit = { x: 0, z: 0 };
   let cursorProjectionPending = false;
+  let blurReleasePending = false;
   let lastGamepadFrame = null, lastGamepadPrompt = null, lastGamepadGeneration = -1;
   let lastCursorX = null, lastCursorZ = null, lastCursorGeneration = -1;
   let lastCameraFrame = null, lastCameraGeneration = -1;
@@ -2719,6 +2720,7 @@ export function createSimLaneRuntime({
     }
     const queued = pushLaneCommand(envelopeRing, d);
     if (pointer?.type === 'blur') {
+      if (workerClockMode === 'worker-local') blurReleasePending = true;
       // A native focus pause may never dispatch DOM blur to the touch view. Clear the
       // source, then put its neutral frame directly after blur to re-arm fresh contacts.
       const frame = domSurface?.releaseHeldControls?.();
@@ -3900,13 +3902,17 @@ export function createSimLaneRuntime({
     // RPC buffered. ACKs are safe to send alone; commands remain FIFO below.
     // The advancing worker can accept ordered controls before main receives an
     // older reply. Otherwise a render task can strand a readiness/key-release
-    // event while its simulation deadline passes. Frozen routes keep coalescing.
+    // event while its simulation deadline passes. The focus hold can already have paused
+    // the main clock before its blur arrives. Flight's complete release still ships ordered
+    // with its pause snapshot, without waiting for a previous presentation acknowledgement.
     const advancingFlight = workerClockRequested && state.mode === 'flight' && state.timeScale > 0;
-    if (workerClockCommandInFlight && !advancingFlight) {
+    const releasingFlight = blurReleasePending && state.mode === 'flight';
+    if (workerClockCommandInFlight && !advancingFlight && !releasingFlight) {
       if (workerClockAckPending) postWorkerClockAck();
       return;
     }
     const commands = envelopeRing.drain();
+    blurReleasePending = false;
     // A clock reply is an acknowledgement boundary, not an input/presentation
     // boundary. Projecting the cursor here turns a real raycast helper into a
     // synthetic cursorProjection command on every reply, which schedules the
@@ -4641,6 +4647,7 @@ export function createSimLaneRuntime({
         newestUncoveredLegacyTick = -1;
         if (discardFlightInput) {
           envelopeRing.discardFlightInput();
+          blurReleasePending = false;
           pendingPointerMoves.clear();
           cursorProjectionPending = false;
           cursorScreen.x = cursorScreen.y = null;
