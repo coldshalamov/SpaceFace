@@ -6,7 +6,7 @@ import { NocturneRegistry } from './registry.js';
 const owners = new WeakMap();
 // Fixed count of real GPU point lights the dynamic pool mounts (src/render/dynamicLightPool.js);
 // three bakes it into every program, so the precompile light census must equal it.
-export const NOCTURNE_GPU_POINTS = 4;
+export const NOCTURNE_GPU_POINTS = 2;
 export function bindNocturneScene(scene, owner) { if (scene) owners.set(scene, owner); }
 export function unbindNocturneScene(scene, owner) { if (owners.get(scene) === owner) owners.delete(scene); }
 export function nocturneForScene(scene) { return scene ? owners.get(scene) || null : null; }

@@ -49,7 +49,7 @@ function pulseProjectile(id, x, z) {
 test('weapon flashes are requests to the shared pool and mount no light of their own', () => {
   // Rule: the scene's local GPU lights are the dynamic pool's constant set (src/render/dynamicLightPool.js).
   assert.equal(EVENT_LIGHT_POOL_SIZE, 6);
-  assert.equal(visiblePointLightBudget(), 4);
+  assert.equal(visiblePointLightBudget(), 2);
   const scene = new THREE.Scene();
   const presenter = new WeaponVfxPresenter({ scene });
   const nested = [];
