@@ -329,15 +329,31 @@ async function installAsteroidAppearProbe() {
     }
     const out = { drawn: false, reason: 'other', flags: null, detail: null, mem: memOut, root };
     const poolLeaf = root && root.userData && root.userData.asteroidInstanceBody;
-    if (poolLeaf) {
-      const leafData = poolLeaf.userData || {};
-      out.detail = { leaf: {
+    const leafData = poolLeaf && poolLeaf.userData || {};
+    const meshScan = { meshes: 0, visibleMeshes: 0, hiddenMeshes: 0, samples: [] };
+    if (root && typeof root.traverse === 'function') {
+      root.traverse((node) => {
+        if (!(node.isMesh || node.isInstancedMesh)) return;
+        meshScan.meshes++;
+        if (node.visible === false) meshScan.hiddenMeshes++; else meshScan.visibleMeshes++;
+        if (meshScan.samples.length < 4) meshScan.samples.push({
+          name: node.name || null,
+          visible: node.visible !== false,
+          adopted: !!(node.userData && node.userData.asteroidInstanceAdopted),
+          uuid: node.uuid || null,
+        });
+      });
+    }
+    out.detail = {
+      bodyLeafPresent: !!poolLeaf,
+      leaf: poolLeaf ? {
         visible: poolLeaf.visible !== false,
         adopted: leafData.asteroidInstanceAdopted === true,
         poolLeafVisible: leafData.poolLeafVisible ?? null,
         leafUuid: poolLeaf.uuid || null,
-      } };
-    }
+      } : null,
+      meshScan,
+    };
     if (!root) {
       out.reason = 'noMesh';
       out.flags = rootFlags({}, id, item, af);
