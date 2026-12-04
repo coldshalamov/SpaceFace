@@ -35,6 +35,7 @@ import {
   INERTIAL_SHUNT_TUNING,
   INERTIAL_SHUNT_WEAPON_ID,
 } from '../src/data/combatDefs.js';
+import { MODULES } from '../src/data/modules.js';
 import { SHIPS } from '../src/data/ships.js';
 import { TECH_NODES } from '../src/data/tech.js';
 import { WEAPONS } from '../src/data/weapons.js';
@@ -42,7 +43,12 @@ import {
   resolveInertialShuntVfxPlan,
   createInertialShuntVfxPlanScratch,
 } from '../src/render/momentumSinkVfx.js';
-import { buildSlotList, fits } from '../src/systems/ships.js';
+import {
+  buildSlotList,
+  fits,
+  fittingsFromDefaultModules,
+  getDerivedStats,
+} from '../src/systems/ships.js';
 import { weapons } from '../src/systems/weapons.js';
 
 const SEED = 26002;
@@ -54,12 +60,17 @@ const HITCH = SHIPS.find((entry) => entry.id === 'ship_kestrel');
 const HORNET = SHIPS.find((entry) => entry.id === 'ship_hornet');
 const WASP = SHIPS.find((entry) => entry.id === 'ship_wasp');
 
-function governedCruise(ship) {
+function loadedMass(ship, fittingIds = []) {
+  const fittings = fittingsFromDefaultModules(ship.id, fittingIds);
+  return getDerivedStats(ship.id, fittings).operationalMass;
+}
+
+function governedCruise(ship, mass = ship.mass) {
   return resolveGovernedCombatSpeed({
     id: `probe_${ship.id}`,
     type: 'ship',
     driveId: ship.driveId,
-    mass: ship.mass,
+    mass,
   }, null, 0);
 }
 
@@ -72,9 +83,22 @@ function driveProfile(ship) {
   }, null);
 }
 
-function hull(id, ship, velX, fittings = []) {
-  const mass = ship.mass;
-  const radius = ship.collisionRadius;
+function hull(id, ship, velX, fittingIds = []) {
+  // Mount the way the game does: first compatible empty slot, then fold the fitted
+  // hardware into the operational mass the physics body actually carries.
+  const fittings = fittingsFromDefaultModules(ship.id, fittingIds);
+  assert.equal(
+    fittings.filter(Boolean).length,
+    fittingIds.filter(Boolean).length,
+    `${ship.name} mounts every requested fitting`,
+  );
+  const derived = getDerivedStats(ship.id, fittings);
+  const mass = derived.operationalMass;
+  const radius = derived.radius;
+  const weapons = [];
+  for (let slotIndex = 0; slotIndex < fittings.length; slotIndex += 1) {
+    if (fittings[slotIndex]) weapons.push({ defId: fittings[slotIndex], slotIndex });
+  }
   return {
     id,
     type: 'ship',
@@ -94,7 +118,7 @@ function hull(id, ship, velX, fittings = []) {
     },
     data: {
       fittings,
-      weapons: fittings.map((defId, slotIndex) => ({ defId, slotIndex })),
+      weapons,
     },
   };
 }
@@ -274,18 +298,33 @@ function near(actual, expected, label, tolerance = 0.01) {
   );
 }
 
-test('PQ-026.02 shunt catalog is a ping-only ram plate on graviton drives', () => {
+test('PQ-026.02 shunt catalog is a ping-only owned-copy ram plate', () => {
   const weapon = WEAPONS.find((entry) => entry.id === INERTIAL_SHUNT_WEAPON_ID);
   const graviton = TECH_NODES.find((entry) => entry.id === 'tech_graviton_drives');
   assert.ok(weapon, 'Inertial Shunt S is in the catalog');
   assert.ok(HITCH && HORNET && WASP, 'Hitch / Hornet / Wasp hulls exist');
   assert.equal(weapon.size, 'S');
-  assert.equal(weapon.requiresTech, 'tech_graviton_drives');
+  // The 2026-10-22 retirement also dropped the old graviton research gate; the catalog keeps
+  // the ping's small damage identity while the contact does the work.
+  assert.equal(weapon.requiresTech, undefined, 'the retired plate carries no research gate');
+  assert.equal(weapon.dmg, 3, 'the ping still deals its small kinetic damage');
+  assert.equal(weapon.damageType, 'kinetic');
   assert.ok(weapon.impulsePerHit <= 1, 'the ping is not the shove');
   // Retired from sale into the ram plate module (five powers, owner 2026-10-22): research stops
   // advertising it; owned copies keep the shunt behaviour below.
   assert.equal(weapon.retiredInto, 'mod_ram_plate');
   assert.ok(!graviton.unlocks.modules.includes(INERTIAL_SHUNT_WEAPON_ID));
+
+  // Current gear check: the retirement home is a real utility module that mounts on the two
+  // hulls this route uses, not a stale weapon-only fit. The live new-player route carries that
+  // plate for its ram-damage identity; the retired weapon below is the owned-copy/NPC
+  // displacement path, which is why the route fixture still mounts the weapon in a weapon slot.
+  const ramPlate = MODULES.find((entry) => entry.id === weapon.retiredInto);
+  assert.ok(ramPlate, 'the Ram Plate module is the current home');
+  for (const ship of [HITCH, HORNET]) {
+    const utility = buildSlotList(ship).find((slot) => slot.type === 'utility');
+    assert.equal(fits(utility, ramPlate), true, `${ship.name} utility slot mounts the Ram Plate`);
+  }
   assert.equal(INERTIAL_SHUNT_TUNING.screenDepthWu, 126);
   assert.equal(INERTIAL_SHUNT_TUNING.playerStopWu, 20);
   assert.equal(INERTIAL_SHUNT_TUNING.screenCoastS, 1.2);
@@ -320,8 +359,11 @@ test('PQ-026.02 route cruise numbers are the live catalog', () => {
 });
 
 test('PQ-026.02 ROUTE seed 26002: Hitch@cruise ram sends a Wasp ≥ 1 screen and stops the player', () => {
-  const cruise = governedCruise(HITCH);
+  const cruise = governedCruise(HITCH, loadedMass(HITCH, [INERTIAL_SHUNT_WEAPON_ID]));
   const result = ram(HITCH, cruise, 0);
+  const shunterMass = result.player.physicsBody.mass;
+  const targetMass = result.light.physicsBody.mass;
+  const expectedDeltaV = cruise * shunterMass / targetMass;
   assert.ok(result.receipt, 'weapons.js must fire weapons:inertialShunt on a ship x ship ram');
   assert.equal(result.receipt.shunterId, 1);
   assert.equal(result.receipt.targetId, 2);
@@ -342,12 +384,12 @@ test('PQ-026.02 ROUTE seed 26002: Hitch@cruise ram sends a Wasp ≥ 1 screen and
     + ` lightDeltaV=${result.lightKick.deltaV.toFixed(3)}WU/s`
     + ` playerTravel=${result.playerTravel.toFixed(3)}WU`
     + ` residual=${result.momentumResidual.toExponential(2)}`
-    + ` hull=Hitch mass=${HITCH.mass}`,
+    + ` hull=Hitch mass=${shunterMass} target=Wasp mass=${targetMass}`,
   );
 
-  assert.equal(result.closing, 195);
-  near(result.lightKick.deltaV, 219.375, 'Hitch dumps its own 195 into the Wasp');
-  near(result.lightTravel, 263.25, 'B3 1.2 s coast');
+  assert.equal(result.closing, cruise);
+  near(result.lightKick.deltaV, expectedDeltaV, 'Hitch dumps its own cruise momentum into the Wasp');
+  near(result.lightTravel, expectedDeltaV * COAST_S, 'B3 1.2 s coast');
   near(result.playerTravel, 0, 'player remaining travel');
   assert.ok(result.lightTravel >= SCREEN,
     `light must cover ≥ 1 screen: ${result.lightTravel.toFixed(3)} of ${SCREEN} WU`);
@@ -356,15 +398,20 @@ test('PQ-026.02 ROUTE seed 26002: Hitch@cruise ram sends a Wasp ≥ 1 screen and
 });
 
 test('PQ-026.02 ROUTE seed 26002: Hornet@cruise also clears the screen and stops', () => {
-  const result = ram(HORNET, governedCruise(HORNET), 0);
+  const cruise = governedCruise(HORNET, loadedMass(HORNET, [INERTIAL_SHUNT_WEAPON_ID]));
+  const result = ram(HORNET, cruise, 0);
+  const shunterMass = result.player.physicsBody.mass;
+  const targetMass = result.light.physicsBody.mass;
+  const expectedDeltaV = cruise * shunterMass / targetMass;
   console.log(
     `PQ-026.02 ROUTE Hornet@cruise seed=${SEED} closing=${result.closing.toFixed(3)}`
     + ` lightTravel=${result.lightTravel.toFixed(3)}WU / ${COAST_S}s`
-    + ` playerTravel=${result.playerTravel.toFixed(3)}WU`,
+    + ` playerTravel=${result.playerTravel.toFixed(3)}WU`
+    + ` hull=Hornet mass=${shunterMass} target=Wasp mass=${targetMass}`,
   );
-  assert.equal(result.closing, 168);
-  near(result.lightKick.deltaV, 252, 'Hornet mass 24 at 168 dumps two screens/s');
-  near(result.lightTravel, 302.4, 'Hornet 1.2 s coast');
+  assert.equal(result.closing, cruise);
+  near(result.lightKick.deltaV, expectedDeltaV, 'Hornet dumps its own cruise momentum');
+  near(result.lightTravel, expectedDeltaV * COAST_S, 'Hornet 1.2 s coast');
   assert.ok(result.lightTravel >= SCREEN);
   assert.ok(result.playerTravel <= PLAYER_STOP);
   assert.ok(result.momentumResidual < MOMENTUM_TOLERANCE);
@@ -410,8 +457,9 @@ test('PQ-026.02 NPC plate nudges the protected pilot and receipts only admitted 
     plateOnTarget: true, causalIsTarget: true, captureSecondaryVfx: true,
     beforeImpact({ host }) { host._shuntTorque.y = 14; }, // reused scratch from a prior NPC throw
   });
-  const planned = WASP.mass * governedCruise(WASP);
-  const admittedDv = Math.min(planned / HITCH.mass * PLAYER_EXTERNAL_RESPONSE.scale,
+  const targetMass = result.player.physicsBody.mass;
+  const planned = result.light.physicsBody.mass * governedCruise(WASP);
+  const admittedDv = Math.min(planned / targetMass * PLAYER_EXTERNAL_RESPONSE.scale,
     PLAYER_EXTERNAL_RESPONSE.impulseBudget);
   assert.ok(result.receipt);
   assert.equal(result.receipt.shunterId, 2);
@@ -420,17 +468,17 @@ test('PQ-026.02 NPC plate nudges the protected pilot and receipts only admitted 
   near(result.playerKick.deltaV, admittedDv, 'hostile shove uses the exact player membrane');
   near(result.receipt.targetDeltaV, result.playerKick.deltaV, 'receipt measures admitted kick');
   near(result.receipt.shunterDeltaV, result.lightKick.deltaV, 'receipt measures recoil');
-  near(result.receipt.plannedTargetDeltaV, planned / HITCH.mass, 'requested kick remains inspectable');
+  near(result.receipt.plannedTargetDeltaV, planned / targetMass, 'requested kick remains inspectable');
   near(result.receipt.plannedMomentumTransferred, planned, 'planned momentum');
-  near(result.receipt.momentumTransferred, admittedDv * HITCH.mass, 'delivered momentum');
-  near(result.receipt.targetMomentumAdjustment, planned - admittedDv * HITCH.mass, 'undelivered remainder');
+  near(result.receipt.momentumTransferred, admittedDv * targetMass, 'delivered momentum');
+  near(result.receipt.targetMomentumAdjustment, planned - admittedDv * targetMass, 'undelivered remainder');
   near(result.receipt.momentumResidual, result.momentumResidual, 'actual pair residual is not invented conservation');
   assert.ok(result.momentumResidual > 0);
   assert.equal(result.receipt.targetImpulseAccepted, true);
   assert.equal(result.hitstun, null, 'the player retains the helm');
   assert.equal(result.playerKick.torque, 0);
   assert.equal(result.receipt.tumbled, false, 'stale torque scratch is not a queued tumble');
-  near(result.playerProvenance.magnitude, admittedDv * HITCH.mass, 'target provenance measures delivery');
+  near(result.playerProvenance.magnitude, admittedDv * targetMass, 'target provenance measures delivery');
   near(result.lightProvenance.magnitude, planned, 'shunter provenance measures recoil');
   near(result.vfxCue.magnitude, admittedDv / SCREEN, 'VFX measures admitted kick');
   assert.deepEqual(result.secondaryEffects, [{ id: 1, radius: 8 }], 'secondary consumer shows only the admitted nudge');
@@ -440,7 +488,8 @@ test('PQ-026.02 NPC-to-NPC ram preserves full launch, helm loss and conservation
   const result = ram(HITCH, 0, -governedCruise(WASP), {
     plateOnTarget: true, causalIsTarget: true, playerId: 99,
   });
-  const expectedDv = WASP.mass * governedCruise(WASP) / HITCH.mass;
+  const expectedDv = result.light.physicsBody.mass * governedCruise(WASP)
+    / result.player.physicsBody.mass;
   near(result.playerKick.deltaV, expectedDv, 'unprotected Hitch receives the entire throw');
   near(result.lightVelAfterX, 0, 'NPC shunter stops');
   assert.ok(result.playerTravel >= SCREEN);
@@ -466,7 +515,7 @@ for (const refusal of ['exhausted budget', 'docked target']) {
         }
       },
     });
-    const planned = WASP.mass * governedCruise(WASP);
+    const planned = result.light.physicsBody.mass * governedCruise(WASP);
     assert.ok(result.receipt, 'the existing recoil action still happened');
     assert.equal(result.playerKick.applied, false);
     near(result.lightVelAfterX, 0, 'refused target delivery does not rebalance recoil');
