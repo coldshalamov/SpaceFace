@@ -126,8 +126,13 @@ const reward = (m) => num(m.reward != null ? m.reward : (m.reward_cr != null ? m
 const risk = (m) => num(m.riskTier != null ? m.riskTier : m.risk);
 // A works contract says which kind of work it is: that is what a pilot scans the board for.
 const WORKS_KIND_LABEL = Object.freeze({ rover: 'rover job', build: 'building job', yard: 'field build job', planet: 'planet job' });
-const typeLabel = (t, m = null) => (m && m.params && m.params.works && WORKS_KIND_LABEL[m.params.works.rung])
-  || String(t || 'mission').replace(/_/g, ' ');
+// Sentence case: the board's type line and the dossier eyebrow both read "Passenger transport"
+// (station rules un-caps both lines, so the raw id showed as "passenger transport").
+const typeLabel = (t, m = null) => {
+  const words = (m && m.params && m.params.works && WORKS_KIND_LABEL[m.params.works.rung])
+    || String(t || 'mission').replace(/_/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 const facName = (m) => { const f = FAC.get(m.factionId); return (f && f.name) || (m.factionName) || 'Open mission'; };
 
 /** The client's crest at row size (the kit's `.k-crest--row`; a neutral mark when the power has none). */

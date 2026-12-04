@@ -174,6 +174,12 @@ ${R} > .race-board-start > p.k-sentence { margin:4px 0 0 !important; }
    height so a word reached going back up the list lands below START instead of under it. */
 ${R}:has(> .race-board-start) { scroll-padding-top:128px; }
 
+/* At 1080 tall and below, a 150px sketch put each card's first race (Practice) exactly across the
+   fold, half a button showing. A shorter sketch seats it whole; the fold falls between races, and
+   the scroll rail on the left says the board goes on. */
+@media (max-height: 1100px) {
+  ${R} .race-board-course > .race-map { max-height:112px !important; }
+}
 @media (max-height: 620px) {
   ${R} .race-board-course > .race-map { max-height:110px !important; margin:6px 0 !important; }
 }
