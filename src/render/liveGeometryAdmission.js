@@ -170,7 +170,11 @@ export function createLiveGeometryAdmissionQueue({ compile, prepare, prepareBatc
       compileReported = true;
       try { onError(error, entry.entity); } catch (_) { /* log-only path */ }
     };
-    const compilePromise = Promise.resolve().then(() => compile(entry.root));
+    // A camera move during the initial yield can put this root on the glass.
+    // Pass the live verdict explicitly: dormant rocks have no live entity row
+    // for the compile port's own deadline check.
+    const compilePromise = Promise.resolve().then(() =>
+      compile(entry.root, entryUrgent(entry) ? { urgent: true } : undefined));
     compilePromise.then(() => { compileSettled = true; }, (error) => {
       compileSettled = true;
       compileError = error;
