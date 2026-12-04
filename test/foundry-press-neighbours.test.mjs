@@ -47,8 +47,12 @@ async function installFoundryRound(t, wave) {
 
   let install;
   let machineStartedAt;
+  const machineClocks = [];
   bus.on('survivalArena:installed', receipt => { install = receipt; });
-  bus.on('foundry:machineClock', receipt => { machineStartedAt = receipt.startedAt; });
+  bus.on('foundry:machineClock', receipt => {
+    machineStartedAt = receipt.startedAt;
+    machineClocks.push(receipt.startedAt);
+  });
   const plan = planOrdinarySwarmRound(state.run, wave);
   assert.ok(plan && plan.ok !== false, `ordinary Round ${wave} produces a plan`);
   bus.emit('run:wavePlanned', { wave, plan });
@@ -74,7 +78,7 @@ async function installFoundryRound(t, wave) {
     assert.ok(state.simTime >= seconds - 1e-6, `the simulation advanced ${seconds} seconds`);
     assert.ok(sawSurge, 'the installed press actually reached a surge');
   }
-  return { state, pilot, press, install, start, advance };
+  return { sim, state, bus, pilot, press, install, start, advance, machineClocks };
 }
 
 for (const wave of [2, 5]) {
@@ -128,4 +132,30 @@ test('the admitted optic fuse is outside the press pull and opening rocks stay o
     closest = Math.min(closest, range);
   }
   t.diagnostic(`${fuse.length} fuse cells clear of pull, ${rocks.length} opening rocks alive. Nearest rock at 60 s ${closest.toFixed(2)} WU.`);
+});
+
+test('rearming a later Foundry round restarts the press machine clock', async t => {
+  const { sim, state, bus, machineClocks } = await installFoundryRound(t, 1);
+  sim.step(DT);
+  assert.equal(machineClocks.length, 1, 'round 1 starts the press clock when it goes live');
+  const first = machineClocks[0];
+
+  state.run.wave = 4;
+  state.run.phase = 'active';
+  const plan = planOrdinarySwarmRound(state.run, 4);
+  assert.ok(plan && plan.ok !== false, 'ordinary Round 4 produces a plan');
+  let install4 = null;
+  bus.on('survivalArena:installed', receipt => { if (receipt.wave === 4) install4 = receipt; });
+  bus.emit('run:wavePlanned', { wave: 4, plan });
+
+  assert.equal(machineClocks.length, 1, 'rearming does not reuse the round 1 clock');
+  sim.step(DT);
+  assert.equal(machineClocks.length, 2, 'round 4 starts a fresh press clock when it goes live');
+  assert.ok(machineClocks[1] > first, 'the round 4 clock is later than round 1');
+  assert.ok(Math.abs(machineClocks[1] - state.simTime) <= DT * 2,
+    `round 4 clock starts at activation (${machineClocks[1]} vs ${state.simTime})`);
+  const press4 = install4?.toySpecs.find(toy => toy.id === PRESS_ID);
+  assert.equal(install4?.foundryMachineStartedAt, null, 'the round 4 install cannot inherit the round 1 clock');
+  assert.equal(press4?.firstWarningDelayS, 9.5, 'round 4 keeps its authored press warmup');
+  assert.equal(crusherPhase(press4, 18.5).phase, 'surge', 'round-relative 18.5 s is inside the second press surge');
 });
