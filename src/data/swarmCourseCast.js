@@ -398,15 +398,23 @@ const FOUNDRY_PRESS_CAST = Object.freeze({
   pressApproaches: Object.freeze({
     diagonal_a: Object.freeze({
       doorId: 'door_pw_s_main',
-      // Follow the open floor around the west machine bay and the gatehouse wall, then turn
-      // below the press's throat (hall-local 0, 430; the mouth is 46 WU south of the anvil).
-      via: Object.freeze([Object.freeze({ x: -820, z: 500 }), Object.freeze({ x: -350, z: 425 })]),
-      offset: Object.freeze({ x: -90, z: -10 }),
+      // Pass the gatehouse before turning down to the open end of the press.
+      via: Object.freeze([
+        Object.freeze({ x: -820, z: 500 }),
+        Object.freeze({ x: -350, z: 425 }),
+        Object.freeze({ x: -170, z: 325 }),
+      ]),
+      offset: Object.freeze({ x: -12, z: -54 }),
     }),
     diagonal_b: Object.freeze({
       doorId: 'door_pe_s_wing', // Inward-facing side of the east partition.
-      via: Object.freeze([]),
-      offset: Object.freeze({ x: 90, z: -10 }),
+      // Skirt the pillar and the ingot pallets, approaching the other side of the open end.
+      via: Object.freeze([
+        Object.freeze({ x: 390, z: 210 }),
+        Object.freeze({ x: 300, z: 140 }),
+        Object.freeze({ x: 160, z: 140 }),
+      ]),
+      offset: Object.freeze({ x: 12, z: -62 }),
     }),
   }),
 });

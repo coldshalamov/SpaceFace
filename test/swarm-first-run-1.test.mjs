@@ -218,8 +218,9 @@ import { swarmCourseFor } from '../src/data/swarmCourse.js';
 import { swarmCastFor } from '../src/data/swarmCourseCast.js';
 import { swarmSlamSub } from '../src/ui/swarmJuiceHud.js';
 import { FOUNDRY_START_PRESS_ID } from '../src/data/foundryHall.js';
+import { planFoundryToys } from '../src/data/foundryArenaPlan.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../src/data/swarmMode.js';
-import { foundryPressApproachPoint } from '../src/systems/foundryGate.js';
+import { foundryPressApproachPoint, prepareFoundryPressApproach } from '../src/systems/foundryGate.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
@@ -262,6 +263,8 @@ test('Foundry round 4 seats both rivers at their partition doors and routes past
   state.entities.set(pilot.id, pilot);
   const hall = ensureFoundryHall(state);
   const press = hall.presses.find((p) => p.id === FOUNDRY_START_PRESS_ID);
+  const ram = planFoundryToys({ phase: 'idle', at: hall.at, lane: { x: 1, z: 0 },
+    across: { x: 0, z: 1 }, spin: 0, wave: 4, seed, hall }).find(toy => toy.ram);
   // Round four uses the already-installed hall after the pilot moves in the earlier rounds.
   pilot.pos = { x: hall.start.x - 100, z: hall.start.z + 320 };
 
@@ -303,6 +306,10 @@ test('Foundry round 4 seats both rivers at their partition doors and routes past
     ]);
 
     const routes = swarmCastFor(4, 'helios_core').pressApproaches;
+    const left = routes.diagonal_a.offset;
+    const right = routes.diagonal_b.offset;
+    assert.ok(Math.hypot(left.x - right.x, left.z - right.z) >= 2 * Math.max(...spawned.map(ship => ship.radius)),
+      'the two approaches leave room for both hulls at the press mouth');
     for (const [gate, side] of [['diagonal_a', -1], ['diagonal_b', 1]]) {
       const door = hall.doors.find((d) => d.id === routes[gate].doorId);
       const pack = spawned.filter((ship) => ship.data.swarmGateGroup === gate);
@@ -320,6 +327,13 @@ test('Foundry round 4 seats both rivers at their partition doors and routes past
         }
         assert.ok(Math.sign(next.x - press.pos.x) === side);
         assert.ok(Math.hypot(next.x - press.pos.x, next.z - press.pos.z) + 16 <= 120);
+        const approach = prepareFoundryPressApproach(state, routes[gate], ship.radius);
+        assert.ok(approach.clear(next, ram.anvil), `${gate} pack must have a clear path past the press column`);
+        const pilotToPack = { x: next.x - hall.start.x, z: next.z - hall.start.z };
+        assert.ok(pilotToPack.z > 0 && next.z < ram.anvil.z, `${gate} pack should be between the start and the anvil`);
+        const shoveX = next.x + pilotToPack.x / pilotToPack.z * (ram.anvil.z - next.z);
+        assert.ok(Math.abs(shoveX - ram.anvil.x) < ram.anvilRadius, `${gate} shove must cross the lethal disc`);
+        assert.ok(approach.clear(next, { x: shoveX, z: ram.anvil.z }), `${gate} shove must clear the hall solids`);
         assert.equal(foundryPressApproachPoint(state, ship, next), false, 'arrived ships return to normal pursuit');
       }
     }
