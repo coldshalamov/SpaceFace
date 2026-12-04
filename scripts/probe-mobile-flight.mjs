@@ -53,7 +53,8 @@ async function startServer() {
 
 const server = argv.url ? { url: String(argv.url).replace(/\/?$/, '/'), stop() {} } : await startServer();
 const { chromium } = await loadPlaywright();
-const chromeExe = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'].find(existsSync);
+const chromeExe = process.env.SF_CHROMIUM
+  || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'].find(existsSync);
 const browser = await chromium.launch({
   headless: true,
   ...(chromeExe && !argv.bundled ? { executablePath: chromeExe } : {}),
@@ -133,8 +134,11 @@ const shot = (name) => page.screenshot({ path: join(OUT, `${name}.png`) });
 try {
   // ---- boot: title -> New Game -> Launch, with fingers ----------------------------------------------
   console.log(`probe: ${server.url}  ${W}x${H}  ->  ${OUT}`);
-  await page.goto(server.url, { waitUntil: 'domcontentloaded' });
-  HAS_SF = await page.waitForFunction(() => window.SF && window.SF.state, null, { timeout: argv.url ? 8000 : BOOT_TIMEOUT }).then(() => true).catch(() => false);
+  const bootUrl = new URL(server.url);
+  if (argv['try-anyway']) bootUrl.searchParams.set('tryAnyway', '1');
+  await page.goto(bootUrl.href, { waitUntil: 'domcontentloaded' });
+  const productionBundle = argv.url || process.env.SPACEFACE_WEB_ROOT;
+  HAS_SF = await page.waitForFunction(() => window.SF && window.SF.state, null, { timeout: productionBundle ? 8000 : BOOT_TIMEOUT }).then(() => true).catch(() => false);
   console.log(`  debug handle: ${HAS_SF ? 'window.SF present (dev route)' : 'absent (production bundle): reading the DOM only'}`);
   const splash = await page.waitForSelector('#cinematic-splash .cine-begin', { timeout: 120000 }).catch(() => null);
   if (splash) {
