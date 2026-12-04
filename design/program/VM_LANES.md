@@ -95,6 +95,39 @@ Run three alternating pairs with matched content, backend, settings, and input. 
 
 ---
 
+## Speed scoreboard (perf-crowd)
+
+One number for crowded-fight speed. A speed change lands only if this improves; quote the before and after lines in the commit. The fixture is the Round 12 seed 73311 tape (`design/program/vm-fixtures/reference-round12-seed73311-600.json`, 600 ticks, the crowded Foundry), at fixed 1280 × 720. It reuses the Lane 2 probe (`scripts/probe-adaptive-combat-pace.mjs`, one steady arm) and the sim bench (`scripts/bench-sim-fight.mjs`); there is no second harness.
+
+On the T4 (real renderer, takes the game lock itself, run from a clean checkout):
+
+```
+node scripts/perf-crowd.mjs --label=<name> --hardware
+```
+
+It prints one line and writes `.devshots/perf-crowd/<name>/perf-crowd.json`:
+
+```
+PERF crowd fps=<median displayed fps> p99=<frame gap ms> pace=<world pace> sim=<worker step p95 ms> prep=<render-prepare ms/frame> draw=<draw-submission ms/frame> calls=<median draw calls> undrawn600=<max solid bodies undrawn at 600 ms>
+```
+
+Round entry and the veil lift are the warm-up; the measured window is the tape's own 600 ticks. Run a baseline label and a candidate label on the same machine back to back, then:
+
+```
+node scripts/perf-crowd.mjs --compare=<baseline>,<candidate>
+```
+
+which prints each number's change and marks anything under 3% as noise. Run each arm twice and compare the better of each if the VM is not quiet.
+
+Simulation only (no renderer, no lock, about a minute, deterministic fight):
+
+```
+node scripts/perf-crowd.mjs --label=<name> --sim-only        # best of 3 runs
+PERF crowd-sim step p50=<ms> p95=<ms> max=<ms> cpu=<process CPU ms/step> hash=<state hash>
+```
+
+A busy machine only ever adds time, so sim-only reports the lowest of its runs. On a laptop shared with other agents wall time swings about 2x between minutes; `cpu` (process CPU per step) stays within a few percent, so judge a local sim change by `cpu` and `p50`, not `p95` or `max`. The hash must match between runs of the same code; if it moved, the change altered the fight itself and the comparison is not like for like (re-record the sim golden if that was intended). Timings on a loaded laptop are indicative; the T4 is the judge. The per-frame prepare and draw numbers lag one frame because the renderer records them after the draw returns.
+
 ## Historical outbox · September 2026
 
 The following is the old `vm-drop` program. Its jobs and branch fence are retained as project history. The active commissions above use result PRs.

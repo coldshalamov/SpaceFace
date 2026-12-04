@@ -3,6 +3,7 @@
 // --tape=<reference-input-tape.json> [--transfer] [--hardware] [--full-buffer] [--reverse]
 // SF_CHROMIUM can point to an installed Chrome or Chromium executable.
 // [--baseline-source=<manifest> [--candidate-source=<manifest>] | --repeat-steady | --adaptive-only | --live-profile | --ao-format | --deep-field-order | --rigid-normal-replay] [--out=<dir>]
+// --steady-only: run just the one steady arm (no adaptive arm). --crowd-sampler: per-frame prepare/draw/calls/undrawn600 rows for scripts/perf-crowd.mjs.
 // --exact-program-comparison: compare the two presented shader owners at the same steady pace.
 // --compiled-world-replay: compare retained color, normal and shadow submissions on one frozen picture.
 // --scene-gpu-split: add four color GPU queries for the frozen compiled world, with deck and actor draw omissions.
@@ -56,6 +57,8 @@ const chromiumExecutable = process.env.SF_CHROMIUM;
 const deliveryTrace = args.includes('--delivery-trace');
 if (deliveryTrace && !transfer) throw new Error('--delivery-trace requires --transfer');
 const adaptiveOnly = args.includes('--adaptive-only');
+const steadyOnly = args.includes('--steady-only');
+const crowdSampler = args.includes('--crowd-sampler');
 const liveProfile = args.includes('--live-profile');
 const timelineProfile = args.includes('--timeline-profile');
 const baselineSource = args.find(arg => arg.startsWith('--baseline-source='))?.slice(18);
@@ -984,7 +987,7 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
     await sampleBrowserProcessRoles(browser, arm, 'menu');
     if (arrivalWitness) await page.evaluate(installArrivalWitness, { wave: tape.wave, placeId: arrivalPlace });
     arm.launch = await page.evaluate(async ({
-      seed, wave, arrivalWitness, deliveryTrace, timelineProfile,
+      seed, wave, arrivalWitness, deliveryTrace, timelineProfile, crowdSampler,
     }) => {
       const sf = window.SF;
       const L = await import('/src/ui/crucibleLaunch.js');
@@ -1002,6 +1005,7 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
         return code ? `${code} ${pane.getAttribute('data-failure-message') || ''}`.trim().slice(0, 500) : startFailure;
       };
       const samples = window.__adaptivePaceFrames = [];
+      const crowdFrame = {};
       const deliveries = deliveryTrace ? (window.__referenceCombatDeliveries = []) : null;
       let lastDeliverySampleAt = -Infinity;
       if (!arrivalWitness) {
@@ -1018,6 +1022,15 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
             const covered = !!document.getElementById('sf-world-hold') || state.render.contextRecovery?.pending === true;
             samples.push({ at, tick: state.tick, scale: state.timeScale,
               cue: state.render.combatPaceVignette || 0, covered, owner: 'window' });
+            if (crowdSampler) {
+              // scripts/perf-crowd.mjs: previous frame's prepare/draw split (recorded after this call returns).
+              const frame = state.perfRuntime?.readFrameSample?.(crowdFrame) ?? crowdFrame;
+              const row = samples[samples.length - 1];
+              row.prep = frame.renderPrepareMs ?? null; row.drawMs = frame.renderDrawMs ?? null;
+              row.post = frame.renderPostMs ?? null; row.render = frame.renderMs ?? null;
+              row.calls = window.__THREE_GAME_DIAGNOSTICS__?.info?.calls ?? null;
+              row.undrawn600 = state.render.streamingCensus?.solidUndrawn600 ?? null;
+            }
             if (deliveries && deliveries.length < 96 && at - lastDeliverySampleAt >= 125) {
               lastDeliverySampleAt = at;
               const packets = sf.simLaneDiag()?.combatDrawPackets;
@@ -1046,7 +1059,7 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
         ...(wave > SWARM_WAVE_MAX ? { deepResume: true } : {}),
         settings: state.settings.gameplay.adaptiveCombatPace === true };
     }, {
-      seed: tape.seed, wave: tape.wave, arrivalWitness, deliveryTrace, timelineProfile,
+      seed: tape.seed, wave: tape.wave, arrivalWitness, deliveryTrace, timelineProfile, crowdSampler,
     });
     if (arm.launch.tapeSent !== true || arm.launch.lane !== 'worker' || arm.launch.settings !== adaptive
       || arm.launch.isolated === transfer) throw new Error(`Wrong browser route: ${JSON.stringify(arm.launch)}`);
@@ -1345,7 +1358,7 @@ const armCompleted = arm => !arm.errors.length
 const isMatchedPair = Boolean(baselineSource || renderSwitch)
   && !renderReplay && !liveProfile && !arrivalWitness;
 const order = baselineSource || renderSwitch ? (reverse ? ['candidate', 'baseline'] : ['baseline', 'candidate'])
-  : renderReplay || liveProfile || timelineProfile ? ['steady'] : adaptiveOnly ? ['adaptive']
+  : renderReplay || liveProfile || timelineProfile || steadyOnly ? ['steady'] : adaptiveOnly ? ['adaptive']
     : arrivalWitness ? ['steady'] : reverse ? ['adaptive', 'steady'] : ['steady', 'adaptive'];
 if (!baselineSource && !renderSwitch && order.length === 2 && args.includes('--repeat-steady')) {
   order.push('steady-repeat');
@@ -1399,10 +1412,10 @@ if (renderReplay) {
   const adaptive = report.arms.find(arm => arm.label === 'adaptive');
   const repeat = report.arms.find(arm => arm.label === 'steady-repeat');
   report.steadyRepeatMatched = repeat ? !!fightKey(steady) && fightKey(steady) === fightKey(repeat) : null;
-  report.matched = adaptiveOnly || arrivalWitness ? null : !!fightKey(steady) && fightKey(steady) === fightKey(adaptive)
+  report.matched = adaptiveOnly || arrivalWitness || steadyOnly ? null : !!fightKey(steady) && fightKey(steady) === fightKey(adaptive)
     && report.steadyRepeatMatched !== false;
-  if (!arrivalWitness) report.adaptiveActivated = adaptive.motion?.minObservedScale < 1 && adaptive.motion.cuePeak > 0;
-  if (report.matched === false || (!arrivalWitness && !report.adaptiveActivated)
+  if (!arrivalWitness && !steadyOnly) report.adaptiveActivated = adaptive.motion?.minObservedScale < 1 && adaptive.motion.cuePeak > 0;
+  if (report.matched === false || (!arrivalWitness && !steadyOnly && !report.adaptiveActivated)
     || !report.arms.every(armCompleted)) process.exitCode = 1;
 }
 report.status = 'finished';
