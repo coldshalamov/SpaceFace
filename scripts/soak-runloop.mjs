@@ -36,6 +36,8 @@ const ADVENTURE_S = Number(argv['adventure-s'] || 60);
 const TITLE_S = Number(argv['title-s'] || 20);
 const CONTROL_TIMEOUT_S = Number(argv['control-timeout-s'] || 45);
 const ROUTE = String(argv.route || 'full');
+const TITLE_ONLY = argv['title-only'] === true || argv['title-only'] === '1';
+const TITLE_SWEEP = argv['title-sweep'] !== false && argv['title-sweep'] !== '0';
 // Measurement-only page hook (evaluated once the title is up): an A/B can disable a warm
 // without editing the tree, so before and after boot identical files.
 const PAGE_HOOK = argv['page-hook'] ? String(argv['page-hook']) : null;
@@ -601,8 +603,28 @@ async function runSoak() {
   }).catch(() => {});
   await sample('boot-title');
   note(`title attract dwell ${TITLE_S}s`);
-  await sleep(TITLE_S * 1000);
+  const sweepUntil = Date.now() + TITLE_S * 1000;
+  if (TITLE_SWEEP) {
+    await page.evaluate(() => {
+      window.__soakTitleInputCount = 0;
+      for (const type of ['pointermove', 'mousemove', 'pointerdown', 'keydown']) {
+        window.addEventListener(type, () => { window.__soakTitleInputCount += 1; }, { capture: true, passive: true });
+      }
+    }).catch(() => {});
+    // Player-shaped input during the warm: continuous trusted cursor sweeps across both door
+    // cards, with a clickless pause reversal. Frame gaps in this window are the title-warm input cost.
+    while (Date.now() < sweepUntil) {
+      for (const selector of ['[data-screen="mainMenu"] [data-action="swarm"]', '[data-screen="mainMenu"] button:has-text("New Game")']) {
+        const box = await page.locator(selector).first().boundingBox().catch(() => null);
+        if (!box) continue;
+        const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+        for (let i = 0; i <= 8; i++) await page.mouse.move(cx - box.width * .35 + box.width * .7 * (i / 8), cy, { steps: 1 }).catch(() => {});
+        for (let i = 8; i >= 0; i--) await page.mouse.move(cx - box.width * .35 + box.width * .7 * (i / 8), cy, { steps: 1 }).catch(() => {});
+      }
+    }
+  } else await sleep(TITLE_S * 1000);
   const titleSample = await sample('title-attract');
+  report.titleSweepInputEvents = await page.evaluate(() => window.__soakTitleInputCount || 0).catch(() => null);
   if (!titleSample.uiStageFrames) note('uiStageFrames was zero/null after title attract dwell');
   // LOAD-2: the title's own stock warm window (marks are performance.now()-based, the same
   // clock as the frame recorder). Report the title's frames while that warm ran.
@@ -618,6 +640,7 @@ async function runSoak() {
       fromMs: Math.round(start.t), toMs: Math.round(end), done: !!done,
       detail: done ? done.detail : null, offers: starts.length,
       frames: window.__soakFrames?.snapshotRange(start.t, end) || null,
+      owners: window.__soakFrames?.longFrameOwners?.(start.t, end)?.slice(0, 80) || [],
     };
   }).catch(() => null);
   if (titleWarmFrames) report.transitions.push({ name: 'title-stock-warm', seconds: null, ...titleWarmFrames });
@@ -642,6 +665,11 @@ async function runSoak() {
       postVeilFrames: await page.evaluate(([a, b]) => window.__soakFrames?.snapshotRange(a, b), [titleVeilAt, titleVeilAt + 10000]).catch(() => null) });
   }
 
+  if (TITLE_ONLY) {
+    save();
+    note('title-only measurement complete');
+    return;
+  }
   if (ROUTE !== 'adventure') {
     const initialSwarm = await launchSwarmFromMenu('initial-swarm-launch');
     await sample('swarm1-control');

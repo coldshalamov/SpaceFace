@@ -94,7 +94,8 @@ export const FLIGHT_CSS = `
 #sf-touch-overlay .mf-tether[data-held="1"] .mf-r-band { stroke:rgb(var(--mf-ice) / .22); }
 /* the reel ladder, left of the Line while that thumb is down: slide up to reel in, down to pay out */
 #sf-touch-overlay .mf-reel { position:absolute; z-index:4; right:calc(144px + 104px * var(--mf-scale) + 10px + var(--sf-safe-right,0px)); bottom:calc(18px + 78px * var(--mf-scale) + var(--sf-safe-bottom,0px)); width:84px; height:152px; pointer-events:none; }
-#sf-touch-overlay .mf-reel > i { position:absolute; right:14px; font:600 14px/1 var(--mf-face); font-stretch:100%; font-style:normal; letter-spacing:.06em; text-transform:uppercase; color:rgb(var(--mf-bone) / .82); text-shadow:0 1px 4px #000; white-space:nowrap; }
+/* the reel words float over the live scene, not on a plate: a dark halo keeps them whole over a lit truss */
+#sf-touch-overlay .mf-reel > i { position:absolute; right:14px; font:700 14px/1 var(--mf-face); font-stretch:100%; font-style:normal; letter-spacing:.06em; text-transform:uppercase; color:rgb(var(--mf-bone)); text-shadow:0 0 2px #000, 0 0 6px #000, 0 1px 10px rgb(0 0 0 / .9); white-space:nowrap; }
 #sf-touch-overlay .mf-reel-up { top:0; }
 #sf-touch-overlay .mf-reel-down { bottom:0; }
 #sf-touch-overlay .mf-reel .mf-reel-rail { position:absolute; right:4px; top:18px; bottom:18px; width:2px; background:rgb(var(--mf-bone) / .3); }
@@ -185,7 +186,10 @@ export const FLIGHT_CSS = `
 #sf-touch-overlay .mf-ghost .mf-boost-dash { opacity:.4; }
 #sf-touch-overlay .mf-ghost-hand { fill:none; stroke:var(--mf-hand); stroke-width:2.6; stroke-linecap:round; vector-effect:non-scaling-stroke; }
 #sf-touch-overlay .mf-ghost-label { position:absolute; width:168px; left:-84px; top:54px; text-align:center; font:500 14px/1.3 var(--mf-body); font-stretch:100%; letter-spacing:.01em; color:rgb(var(--mf-bone) / .88); text-shadow:0 1px 5px #000; }
-#sf-touch-overlay[data-lefty="1"] .mf-ghost { left:auto; right:23%; }
+/* left-handed, the first-flight ghost mirrors into the minimap's corner: at 23% of a 667px phone "Drag here to fly"
+   ran onto the radar and its BEACON chip. It never stands nearer the edge than the radar lane (~115px) plus
+   half its words (~55px) and a gap. */
+#sf-touch-overlay[data-lefty="1"] .mf-ghost { left:auto; right:max(23%, calc(184px + var(--sf-safe-right,0px))); }
 /* ---- the wheel: an ORRERY radial menu opening inward from the handle ---- */
 #sf-touch-overlay .mf-wheel { position:absolute; inset:0; z-index:7; pointer-events:none; }
 #sf-touch-overlay .mf-wheel-panel { display:contents; }
@@ -304,6 +308,8 @@ export const FLIGHT_CSS = `
 #sf-touch-overlay .mf-caption {
   box-sizing:border-box; left:calc(14px + var(--sf-safe-left,0px)); right:calc(14px + var(--sf-safe-right,0px));
   width:max-content; max-width:min(88vw,420px); margin-inline:auto;
+  /* a two-line caption never leaves its last word alone ("reel" under "Tap: latch / throw · hold + slide:") */
+  text-wrap:pretty;
 }
 :root[data-sf-radar-expanded="1"] #sf-touch-overlay :is(.mf-stick, .mf-caption) { visibility:hidden; }
 @media (orientation:portrait) {

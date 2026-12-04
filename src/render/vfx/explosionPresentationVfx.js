@@ -281,6 +281,8 @@ export function createExplosionPresentationMethods({
             severity: (family === 'reactor' ? 'reactor' : 'beat')
               + (phase === 'rupture' ? '-rupture' : ''),
             distance: 100 + entry.radius * 4,
+            groundSize: entry.classId === 'small' ? 'small-kill'
+              : (entry.classId === 'heavy' || entry.classId === 'capital' ? 'large-kill' : null),
           });
         }
       }

@@ -161,6 +161,14 @@ html body #screens #sf-range .sf-range__canvas[data-range-canvas] { outline: non
 }
 /* The bestiary's long facts wrap instead of truncating mid-word. */
 #sf-range .sf-range__pane .k-row--static .k-row__name { white-space: normal; overflow: visible; text-overflow: clip; }
+/* The bestiary card: labels on one rail so every answer starts on the same line; the name at the
+   large size, answers at body size (figures medium, sentences regular), rows only as tall as their words. */
+#sf-range .sf-range__facts .k-row { min-height: 0; padding-block: 6px; gap: 2px 12px; align-items: baseline; flex-wrap: wrap; }
+#sf-range .sf-range__facts .k-row__sub { flex: 0 0 92px; }
+/* In a narrow drawer the answer drops under its label rather than squeezing to a sliver. */
+#sf-range .sf-range__facts .k-row__name { flex: 1 1 140px; min-width: 0; font-size: 15px; line-height: 21px; font-weight: 500; }
+#sf-range .sf-range__facts .k-row:first-child .k-row__name { font-size: 20px; line-height: 26px; }
+#sf-range .sf-range__facts .k-row.is-prose .k-row__name { font-weight: 400; }
 #sf-range .k-word::after { display: none; }
 #sf-range .k-words--row { gap: calc(8px * var(--k-s)); align-items: center; }
 #sf-range .k-row { box-shadow: none; }
@@ -665,6 +673,7 @@ export function masslineCutterBestiarySubject() {
     shortName: String(hull.name || 'Cutter').split(' ')[0].toUpperCase(),
     shipClass: hull.shipClass || 'gunship',
     behavior: hull.behavior || '',
+    counterHint: hull.counterHint || '',
     preferredRange: preferredRangeText(hull),
     maxSpeed: Math.round(finite(hull.maxSpeed, 0)),
     turnRate: round1(finite(hull.turnRate, 0)),
@@ -3507,6 +3516,7 @@ export const rangeScreen = {
       shortName: (droneBase.name || 'Drone').split(' ')[0].toUpperCase(),
       shipClass: droneBase.shipClass || 'gunship',
       behavior: droneBase.behavior || 'Tracks your heading.',
+      counterHint: droneBase.counterHint || '',
       preferredRange: preferredRangeText(droneBase),
       maxSpeed: Math.round(finite(droneBase.maxSpeed, 0)),
       turnRate: round1(finite(droneBase.turnRate, 0)),
@@ -4150,30 +4160,44 @@ export const rangeScreen = {
     const cutter = rung && rung.group === 'MASSLINE' ? masslineCutterBestiarySubject() : null;
     const drone = cutter || this._sim.drone;
     const weakPoint = cutter ? null : this._sim.weakPoint;
-    const weakArc = weakPoint
-      ? `${Math.round((weakPoint.arcCenter * 180) / Math.PI)}° ±${Math.round((weakPoint.arcHalfWidth * 180) / Math.PI)}°`
-      : 'No weak arc data';
-    const facts = [
-      ['Name', drone.name],
-      ['Class', drone.shipClass],
-      ['Behavior', drone.behavior],
+    // The card lists what a pilot can use. A fact the subject does not have (a target that never
+    // moves, a hull with no weak point) is left off rather than shown as "0", "—" or a data note.
+    const moves = finite(drone.maxSpeed, 0) > 0;
+    const turns = finite(drone.turnRate, 0) > 0;
+    // Read order: what it is, what it does and how to beat it, then its numbers. The drawer is
+    // short at desktop sizes, so the lines a pilot acts on come before the ones they look up.
+    const known = (value) => value != null && String(value).trim() !== '' && String(value).trim() !== '—';
+    const identity = [['Name', drone.name], ['Class', sentenceCase(drone.shipClass)]];
+    const read = [];
+    const stats = [
       ['Preferred range', drone.preferredRange],
-      ['Top speed', formatSpeed(drone.maxSpeed)],
-      ['Turn rate', String(drone.turnRate)],
+      ['Top speed', moves ? formatSpeed(drone.maxSpeed) : 'Holds station'],
+      ['Turn rate', turns ? `${drone.turnRate} rad/s` : ''],
       ['Mass', `${Math.round(drone.mass)} t`],
-      ['Weak arc', weakArc],
-      ['Weak point', weakPoint ? `${weakPoint.label} (${weakPoint.hint}) ×${weakPoint.bonusMult}` : '—'],
     ];
     if (cutter) {
-      for (const fact of masslineCutterBestiaryFacts()) facts.push(fact);
+      // The cutter's own Silhouette, Telegraph, Threat, Tell and Counter rows say what its
+      // designer's `behavior` note says, in a pilot's words.
+      for (const fact of masslineCutterBestiaryFacts()) read.push(fact);
       const counter = masslineCounterByHead(MASSLINE_RUNG_HEAD_BY_ID[rung.id]);
-      if (counter) facts.push(['Tell', counter.tell], ['Counter', counter.counter]);
+      if (counter) read.push(['Tell', counter.tell], ['Counter', counter.counter]);
+    } else {
+      // Enemy records keep a designer's note in `behavior`; the pilot reads the counter hint.
+      read.push(['Behavior', drone.counterHint || drone.behavior]);
+      if (weakPoint) {
+        read.push(
+          ['Weak point', `${sentenceCase(weakPoint.label)} (${String(weakPoint.hint).toLowerCase()}) ×${weakPoint.bonusMult}`],
+          ['Weak arc', `${Math.round((weakPoint.arcCenter * 180) / Math.PI)}° ±${Math.round((weakPoint.arcHalfWidth * 180) / Math.PI)}°`],
+        );
+      }
     }
-    const list = el('ul', 'k-rows');
+    const facts = [...identity, ...read, ...stats].filter(([, value]) => known(value));
+    const list = el('ul', 'k-rows sf-range__facts');
     list.setAttribute('aria-label', 'Bestiary');
-    list.style.setProperty('--k-row-cols', 'auto minmax(0, 1fr)');
     for (const [label, value] of facts) {
       const row = el('li', 'k-row k-row--static');
+      // A sentence reads at body size; a name or a number stands at the large size.
+      if (String(value).length > 32) row.classList.add('is-prose');
       row.appendChild(el('span', 'k-row__sub fh-fine', label));
       row.appendChild(el('span', 'k-row__name fh-emphasis', value));
       paintRow(row);
