@@ -1015,9 +1015,11 @@ export function createContractsScreen(ctx) {
         `</section>`
       )).join('')
       : '';
+    // While the receipt shows, no posted row is selected; the first row keeps the board in the Tab order.
+    const anySelected = list.some((o) => String(mid(o)) === selectedId);
     boardEl.innerHTML = decisionHtml +
       `<ul class="k-rows sx-ct__rows">` +
-      list.map((m) => {
+      list.map((m, index) => {
         const id = String(mid(m));
         const selected = id === selectedId;
         const isLead = leadId != null && id === leadId;
@@ -1046,7 +1048,7 @@ export function createContractsScreen(ctx) {
           : '';
         const typeLine = typeMark ? typeChip.replace(/<\/span>$/, `${typeMark}</span>`) : typeChip;
         return (
-          `<li><button type="button" ${stationControlAttrs('mission-row')} class="sx-ct-row${rowClasses}${needs}" data-mid="${escapeHtml(id)}" role="tab" aria-selected="${selected}" tabindex="${selected ? 0 : -1}"` +
+          `<li><button type="button" ${stationControlAttrs('mission-row')} class="sx-ct-row${rowClasses}${needs}" data-mid="${escapeHtml(id)}" role="tab" aria-selected="${selected}" tabindex="${selected || (!anySelected && index === 0) ? 0 : -1}"` +
             ` aria-label="${escapeHtml(rowAria)}${needs ? ', needs attention' : ''}">` +
             `<span class="sx-ct-row__crest" aria-hidden="true">${crestHtml(m.factionId)}</span>` +
             `<span class="k-row__name sx-ct-row__title">` +
@@ -2065,6 +2067,9 @@ export function createContractsScreen(ctx) {
       // back (P04); an unfinished hold retracts exactly as it always has.
       cancelPendingCommit();
       endHold();
+      // The receipt belongs to this visit only: the next time the board opens, it opens on a posted job.
+      acceptedThisVisit.clear();
+      acceptedOfferById.clear();
     },
     dispose() {
       cinderglassContact.destroy();
