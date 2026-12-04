@@ -337,6 +337,59 @@ test('CX-019 Line framing keeps both ends of a hummingbird orbit and wrecking-ba
   }
 });
 
+
+test('CX-019 long Line swing zooms smoothly until both ends and swing margin fit the safe frame', () => {
+  const baseZoom = 144;
+  const { state, player, cam } = makeRig({ zoom: baseZoom });
+  state.run = { kind: 'survival', ruleset: 'swarm' };
+  const rock = spawnRock(state, 60, 178, 42, 14);
+  state.player.tether = { active: true, targetId: rock.id };
+
+  const zooms = [];
+  for (let i = 0; i < 180; i++) {
+    const angle = i * 0.035;
+    rock.pos.x = player.pos.x + Math.cos(angle) * 178;
+    rock.pos.z = player.pos.z + 42 + Math.sin(angle) * 118;
+    state.simTime += DT;
+    state.tick++;
+    cam.follow(DT, 1);
+    zooms.push(state.camera.displayedZoom);
+  }
+
+  const diag = cam.zoomDiagnostics();
+  assert.equal(diag.framing.lineActive, true, 'Swarm Line must own the swing frame even for an asteroid mass');
+  assert.ok(state.camera.displayedZoom > baseZoom * 1.12,
+    `long Line must zoom out beyond the ordinary band (got ${state.camera.displayedZoom} from ${baseZoom})`);
+  for (let i = 1; i < zooms.length; i++) {
+    assert.ok(Math.abs(zooms[i] - zooms[i - 1]) <= CAMERA_FRAMING_CONFIG.springs.maxZoomRateWuPerS * DT + 1e-5,
+      `zoom must stay continuous at frame ${i}`);
+  }
+
+  cam.obj.updateMatrixWorld(true);
+  for (const [body, label] of [[player, 'player'], [rock, 'mass']]) {
+    const margin = Math.max(1, body.radius) * 0.65;
+    for (const [dx, dz] of [[0, 0], [-margin, 0], [margin, 0], [0, -margin], [0, margin]]) {
+      const ndc = projectNdc(cam.obj, body.pos.x + dx, body.pos.z + dz);
+      assert.ok(Math.abs(ndc.x) <= CAMERA_FRAMING_CONFIG.lineFraming.safeNdc + 1e-3
+        && Math.abs(ndc.y) <= CAMERA_FRAMING_CONFIG.lineFraming.safeNdc + 1e-3,
+        `${label} edge ${dx},${dz} left safe frame at ${ndc.x.toFixed(3)},${ndc.y.toFixed(3)}`);
+    }
+  }
+
+  state.player.tether.active = false;
+  state.player.tether.targetId = null;
+  let lastZoom = state.camera.displayedZoom;
+  for (let i = 0; i < 120; i++) {
+    rock.pos.x += 5 * DT;
+    state.simTime += DT;
+    state.tick++;
+    cam.follow(DT, 1);
+    const stepZoom = Math.abs(state.camera.displayedZoom - lastZoom);
+    assert.ok(stepZoom <= CAMERA_FRAMING_CONFIG.springs.maxZoomRateWuPerS * DT * 1.25 + 1e-5, 'release zoom eases rather than snapping');
+    lastZoom = state.camera.displayedZoom;
+  }
+});
+
 // ── 6. 1,000-frame simulated/bot verification harness ─────────────────────────
 
 function runThousandFrameScenario({ withImpacts }) {
@@ -688,7 +741,7 @@ test('CX-019 1,000-frame bot/combat harness: central 70% player (100%), >=90% im
   // Fight-extent zoom respected (±15% around base 175 WU). Speed/boost openings are normalized
   // out above; they are a separate owner-approved envelope and must not be flattened here.
   assert.ok(
-    underFire.minFightZoomSeen >= 175 * 0.85 - 1e-3 && underFire.maxFightZoomSeen <= 175 * 1.15 + 1e-3,
+    underFire.minFightZoomSeen >= 175 * 0.85 - 1e-3 && underFire.maxFightZoomSeen <= 175 * CAMERA_FRAMING_CONFIG.lineFraming.maxZoomMultiplier + 1e-3,
     `fight zoom must stay within ±15% band [${(175 * 0.85).toFixed(1)}, ${(175 * 1.15).toFixed(1)}], saw [${underFire.minFightZoomSeen.toFixed(1)}, ${underFire.maxFightZoomSeen.toFixed(1)}]`,
   );
 

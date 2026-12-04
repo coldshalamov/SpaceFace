@@ -1715,7 +1715,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       const zoomBandValue = Number.isFinite(_framingView.options && _framingView.options.zoomBand)
         ? _framingView.options.zoomBand
         : CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand;
-      const bandCeiling = 1 + zoomBandValue;
+      const bandCeiling = _framing.output.lineActive
+        ? Math.max(1 + zoomBandValue, CAMERA_FRAMING_CONFIG.lineFraming.maxZoomMultiplier)
+        : 1 + zoomBandValue;
       const bandFloor = 1 - zoomBandValue;
       // The fight-extent zoom stays inside its authored band. Speed and boost are a separate,
       // owner-approved opening (1.4x at 2x cruise, 1.8x at 3x; cap 2.5) and must not be flattened
@@ -1723,14 +1725,11 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       const targetSpeedBoost = _speedZoomFactor
         * (directorOwnsComposition ? 1 : _boostZoomFactor);
       _speedZoomDisplayed = damp(_speedZoomDisplayed, targetSpeedBoost, ZOOM_LERP, frameDt);
-      const framedTarget = Math.min(
-        baseZoom * bandCeiling,
-        Math.max(baseZoom * bandFloor, _framing.output.targetZoom),
-      );
-      const framedLive = Math.min(
-        baseZoom * bandCeiling,
-        Math.max(baseZoom * bandFloor, _framing.output.zoom),
-      );
+      // stepCameraFraming already owns the floor, ordinary band, Line exception and critically
+      // damped live value. Clamping again here would snap the displayed zoom when the Line
+      // exception ends, exactly the release-edge jump CX-019 forbids.
+      const framedTarget = _framing.output.targetZoom;
+      const framedLive = _framing.output.zoom;
       let targetZoom = (p && p.pos) ? framedTarget * targetSpeedBoost : baseZoom;
       let nextFollowZoom = (p && p.pos) ? framedLive * _speedZoomDisplayed : baseZoom;
       // Scripted non-hit push-zoom (dock fly-in / establishing transitions / death cam).
