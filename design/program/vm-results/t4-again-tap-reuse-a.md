@@ -13,7 +13,7 @@ Neither exact production run emitted `reused-native-preparation` for either slur
 | baseline `369790276ae` | 282 ms per Tap | 5.6–6.1 ms | 5531.9 ms |
 | candidate `fc16e0f10f2` | 1215 ms per Tap | 20.8–21.1 ms | 3873.5 ms |
 
-The longer candidate total is still better because the baseline run paid additional work outside these rows; this is one matched pair, not a distribution.
+The candidate spent more time on the Tap stages and less time overall. This comparison covers one matched pair.
 
 ## Why the proof declined
 

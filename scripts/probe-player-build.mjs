@@ -26,6 +26,7 @@ import { pressNewGame, pressTitleAction } from './lib/titleRoute.mjs';
 import { inspectPlayRouteFrames } from './lib/playRouteFrame.mjs';
 import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution, readPngDimensions, waitForPlayerBuildFlightDom } from './lib/playerBuildResolutionEvidence.mjs';
 import { observePlayerFlightCadence } from './lib/playerFlightCadence.mjs';
+import { measureInputLatency } from './measure-input-latency.mjs';
 import { runFrameLedger, setFrameCostAblation } from './lib/frameCostDiag.mjs';
 import {
   evaluateFoundryFirstScreen, foundryFirstScreenLandmarks, readFoundryFirstScreenProjection, readFoundryLightingReceipt,
@@ -48,6 +49,8 @@ const { values } = parseArgs({ args, options: {
   'again-cycles': { type: 'string' },
   'swarm-arena': { type: 'string' },
   'flight-cadence': { type: 'string' },
+  'input-latency-rate': { type: 'string' },
+  'input-latency-samples': { type: 'string' },
   'frame-ledger': { type: 'boolean' },
   sfx: { type: 'string', multiple: true },
   'no-live-footage': { type: 'boolean' },
@@ -66,6 +69,7 @@ if (values.help) {
   console.log('  --route-only --swarm-arena=lagrange_crucible|cryo_drift selects that arena through Play, then records flight and Run Over.');
   console.log('  Add --swarm-launch-only to capture just the selected arena reveal.');
   console.log('  --route-only --flight-cadence adds source flight intervals to the two-door report.');
+  console.log('  For a repeated trusted input-to-world-submission sample, use scripts/measure-input-latency.mjs.');
   console.log('  --route-only --chromium-hardware --flight-cadence=120 records one 120-second native Swarm window.');
   console.log('  --frame-ledger takes a short CPU-profile and structural census on the live fight before each requested cadence window.');
   console.log('  --sfx=hud0|post0|shadow0|world0|lights1|footage0 runs one source cadence ablation.');
@@ -110,11 +114,21 @@ if (chromiumHardware && (process.platform !== 'win32' || useElectron || chromium
 const runtime = useElectron ? 'electron' : 'chromium';
 const webRoot = path.resolve(ROOT, values.root ?? (routeOnly ? '.' : 'build/web'));
 const sourceRoot = existsSync(path.join(webRoot, 'src', 'main.js'));
+const inputLatencyRate = values['input-latency-rate'] === undefined ? null : Number(values['input-latency-rate']);
+const inputLatencySamples = Number(values['input-latency-samples'] ?? 200);
 const coldLaunch = values['baseline-source'] !== undefined
   || values['title-dwell-ms'] !== undefined || values['setup-dwell-ms'] !== undefined;
 const baselineSource = values['baseline-source'] ? path.resolve(ROOT, values['baseline-source']) : null;
 const titleDwellMs = Number(values['title-dwell-ms'] ?? 0);
 const setupDwellMs = Number(values['setup-dwell-ms'] ?? 0);
+if (inputLatencyRate !== null && (![30, 60].includes(inputLatencyRate) || !routeOnly || !sourceRoot
+    || swarmLaunchOnly || swarmAgainOnly || swarmArena || coldLaunch || flightCadence || smallViewport
+    || !Number.isInteger(inputLatencySamples) || inputLatencySamples < 1 || inputLatencySamples > 200)) {
+  throw new Error('Input latency requires an isolated 720p source Swarm route, 30 or 60 FPS, and 1–200 attempts');
+}
+if (values['input-latency-samples'] !== undefined && inputLatencyRate === null) {
+  throw new Error('--input-latency-samples requires --input-latency-rate');
+}
 if (coldLaunch && (!routeOnly || !sourceRoot || !swarmLaunchOnly || smallViewport || swarmArena)) {
   throw new Error('Cold launch evidence requires --route-only --swarm-launch-only at the default Foundry viewport');
 }
@@ -231,6 +245,7 @@ let swarmSpaceStageEvidence = null;
 let foundryFirstScreenEvidence;
 let sourceOverlay;
 let swarmLaunchEvidence;
+let inputLatencyEvidence;
 const swarmAgainSoak = againCycles > 1 ? { requested: againCycles, runs: [] } : null;
 const launchDwell = coldLaunch ? { titleDwellMs, setupDwellMs } : null;
 const frames = [];
@@ -447,6 +462,18 @@ async function engageSwarm() {
   } finally {
     await page.keyboard.up('KeyW').catch(() => {});
   }
+}
+
+async function selectInputLatencyRate(rate) {
+  stage = 'Frame cap setup';
+  await page.getByRole('button', { name: 'Settings', exact: true }).click({ timeout: T(15000) });
+  const settings = page.locator('[data-screen="settings"]:visible');
+  await settings.getByRole('tab', { name: 'Video', exact: true }).click({ timeout: T(15000) });
+  await settings.getByLabel('Frame cap', { exact: true }).selectOption(String(rate), { timeout: T(15000) });
+  await page.waitForFunction(rate => window.SF?.state?.settings?.video?.frameCap === rate,
+    rate, { timeout: T(10000) });
+  await settings.getByRole('button', { name: /Back/i }).click({ timeout: T(15000) });
+  await page.locator('[data-screen="mainMenu"]:visible').first().waitFor({ timeout: T(15000) });
 }
 
 async function captureCadence(door, wait, frameLedgerEvidence = null) {
@@ -1142,7 +1169,7 @@ try {
   const titleReadyAt = coldLaunch ? performance.now() : null;
   record('TITLE', true, 'main menu visible');
   // A title screenshot can leave several extra seconds for shader warmup before the dash.
-  const titleImage = coldLaunch ? null : await captureScreen('01-title.png');
+  const titleImage = coldLaunch || inputLatencyRate !== null ? null : await captureScreen('01-title.png');
   if (chromiumHardware && !coldLaunch) {
     let observed = titleImage ? resolutionEvidence.captures['01-title.png'] : null;
     if (!observed?.gpu?.renderer) {
@@ -1170,6 +1197,7 @@ try {
   if (sourceRoot) record('SOURCE_OBSERVER', hooks.SF === 'object', `window.SF=${hooks.SF}`);
   else record('NO_DEV_HOOKS', Object.values(hooks).every(value => value === 'undefined'), JSON.stringify(hooks));
   if (noLiveFootage) await checkLiveFootage('title', true);
+  if (inputLatencyRate !== null) await selectInputLatencyRate(inputLatencyRate);
 
   // --- Swarm door ---
   stage = 'Swarm launch';
@@ -1204,7 +1232,16 @@ try {
     await launchButton.click({ timeout: T(30000) });
     trace('Swarm setup submitted');
   }
-  if (swarmLaunchOnly) {
+  if (inputLatencyRate !== null) {
+    stage = 'Swarm input latency';
+    await observeFlightOpening('SWARM', beforeSwarmLaunch);
+    await page.mouse.move(viewport.width / 2 + 8, viewport.height / 2 + 2);
+    inputLatencyEvidence = await measureInputLatency(page, { rate: inputLatencyRate, requested: inputLatencySamples, timeout: T });
+    const sample = inputLatencyEvidence;
+    record('SWARM_INPUT_LATENCY', sample.meetsTargets,
+      `${sample.submitted}/${sample.requested} submitted, ${sample.timeouts} timeouts, ${sample.unattempted} unattempted; median ${sample.medianMs?.toFixed(1) ?? '?'} ms, p95 ${sample.p95Ms?.toFixed(1) ?? '?'} ms, cadence ${sample.drawIntervals.observedHz?.toFixed(1) ?? '?'} Hz`
+      + (sample.interruption ? `, ${sample.interruption}` : ''));
+  } else if (swarmLaunchOnly) {
     if (coldLaunch) await checkSwarmColdLaunch(launchButton, beforeSwarmLaunch, captureSwarmReveal);
     else await observeFlightOpening('SWARM', beforeSwarmLaunch, captureSwarmReveal);
   } else if (swarmAgainOnly) {
@@ -1304,7 +1341,8 @@ function writeReport(ok) {
     ...(coldLaunch ? { sourceOverlay: sourceOverlay ?? null, launchDwell,
       swarmLaunchEvidence: swarmLaunchEvidence ?? { status: 'unavailable', reason: 'Cold launch was not reached' } } : {}),
     swarmArena, swarmSpaceStageEvidence, foundryFirstScreenEvidence,
-    scope: swarmAgainOnly ? 'swarm-again' : swarmLaunchOnly ? 'swarm-launch' : swarmArena ? 'swarm-arena' : ablation ? 'flight-cadence-ablation'
+    ...(inputLatencyRate === null ? {} : { inputLatencyEvidence: inputLatencyEvidence ?? null }),
+    scope: inputLatencyRate !== null ? 'swarm-input-latency' : swarmAgainOnly ? 'swarm-again' : swarmLaunchOnly ? 'swarm-launch' : swarmArena ? 'swarm-arena' : ablation ? 'flight-cadence-ablation'
       : matureSwarmCadence ? 'swarm-cadence' : 'player-route',
     consoleErrors, pageErrors, failedRequests, httpErrors, serverLog,
   }, null, 2) + '\n');
@@ -1313,6 +1351,7 @@ function writeReport(ok) {
 const failed = results.filter((r) => !r.pass);
 writeReport(failed.length === 0);
 trace(failed.length ? `${failed.length} failure(s). Server log tail:\n${serverLog.slice(-2000)}`
-  : swarmAgainOnly ? 'Swarm Again control check passed' : swarmLaunchOnly ? 'Swarm launch checks passed'
+  : inputLatencyRate !== null ? 'Swarm input latency capture completed'
+    : swarmAgainOnly ? 'Swarm Again control check passed' : swarmLaunchOnly ? 'Swarm launch checks passed'
     : matureSwarmCadence ? 'Swarm cadence capture completed' : 'all player-bundle checks passed');
 process.exit(failed.length ? 1 : 0);
