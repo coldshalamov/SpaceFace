@@ -13,6 +13,7 @@ import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js
 import { rookPadPosition } from '../src/characters/rookRules.js';
 import { cinderPlayerTow, cinderRouteFocus, cinderFieldReport, cinderJournalAction, cinderTowMotion, cinderTowHandling } from '../src/missions/cinderRoute.js';
 import { flightDestinationSurface, resolveFlightObjectiveCommand } from '../src/ui/hud.js';
+import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
 const SECTOR = 'sector_charon_expanse', PAD = rookPadPosition();
 
 function fixture() {
@@ -186,6 +187,11 @@ function makeNode(tagName = 'div') {
       child.parentNode = null;
       return child;
     },
+    replaceChildren(...children) {
+      for (const child of this.children) child.parentNode = null;
+      this.children = [];
+      for (const child of children) this.appendChild(child);
+    },
     remove() { if (this.parentNode) this.parentNode.removeChild(this); },
     setAttribute(name, value) {
       this.attributes[name] = String(value);
@@ -318,6 +324,7 @@ test('real Adventure listeners show one bridged mechanical warning and retain fu
  const h=fixture();swing(h);const p=mountReceivingPresenters(h);
  try {
   h.rook.update(1/60,h.state);
+  pumpUiFrame();
   assert.equal(p.dom.doc.getElementById('sf-comms').children.length,0,'narrative feed stays off the flight glass');
   assert.equal(p.live.textContent,'Intake cannot accept this swing: slow the load outside the rings');
   const cards=()=>p.root.children.filter(n=>n.classList.contains('sf-toast'));
@@ -341,7 +348,7 @@ test('real receiving listeners retain WANTED priority and Quiet contract consequ
  for(const quiet of [false,true]) {
   const h=fixture();h.state.player.heat=.2;
   swing(h,quiet?{x:QUIET.x+180,z:QUIET.z}:{x:PAD.x+220,z:PAD.z});const p=mountReceivingPresenters(h,'fight');
-  try {h.rook.update(1/60,h.state);assert.match(p.live.textContent,quiet?/Quiet Line pays.*without Rook contract credit/:/Rook refuses WANTED.*preserve/);
+  try {h.rook.update(1/60,h.state);pumpUiFrame();assert.match(p.live.textContent,quiet?/Quiet Line pays.*without Rook contract credit/:/Rook refuses WANTED.*preserve/);
    p.comms.openBacklog();assert.match(htmlTree(p.dom.doc.getElementById('sf-comm-backlog')),quiet?/never his slip/:/warrant rides you/);
    assert.equal(h.hull.alive,true);assert.equal(h.m.params.cinderDeliveredMarkerId,undefined);
   } finally {p.destroy();}
