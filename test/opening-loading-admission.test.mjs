@@ -63,7 +63,8 @@ function loadingOwnerFixture() {
   };
   const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   const start = source.indexOf('state.render.beginOpeningLoadingAdmission = () => {');
-  const end = source.indexOf('const openingCohort = createOpeningAdmissionCohort();', start);
+  const nextOwner = source.indexOf('openingCohort = createOpeningAdmissionCohort();', start);
+  const end = source.lastIndexOf('\n', nextOwner);
   assert.ok(start > 0 && end > start, 'the real opening admission owner exists');
   new Function('state', 'cam', 'THREE', 'openingSubmissionCamera', '_meshLocalXZ',
     'rendererGenerationIsActive', 'releaseOpeningGraphPublication', 'createOpeningLoadingAdmission',
@@ -76,12 +77,16 @@ function loadingOwnerFixture() {
   let loadingListener;
   const listenerStart = source.indexOf("onBus('mode:changed', ({ mode } = {}) => {");
   const listenerEnd = source.indexOf("onBus('jump:arrive'", listenerStart);
+  const clearPaintStart = source.indexOf('function clearFirstPlayablePaintSchedule(owner) {');
+  const clearPaintEnd = source.indexOf('\nexport function scheduleFirstPlayablePaintRelease(', clearPaintStart);
+  assert.ok(clearPaintStart > 0 && clearPaintEnd > clearPaintStart);
   new Function('onBus', 'state', 'vf', 'serviceFaultEpoch', 'mintResidentReattachSweep',
     'openingLoadingModeResetAction', 'queueMicrotask',
-    'resumeAuthoredUpgradeQueueForLoadingHulls', source.slice(listenerStart, listenerEnd))
+    'resumeAuthoredUpgradeQueueForLoadingHulls', 'releaseOpeningGraphPublication',
+    `${source.slice(clearPaintStart, clearPaintEnd)}\n${source.slice(listenerStart, listenerEnd)}`)
     .call(owner, (_event, listener) => { loadingListener = listener; }, state,
       { clearReadyPackagedBodies() {} }, () => 'fixture', () => {},
-      openingLoadingModeResetAction, queueMicrotask, () => {});
+      openingLoadingModeResetAction, queueMicrotask, () => {}, releaseOpeningGraphPublication);
   return { state, owner, player, spindle, pelican, distant, built, loadingListener };
 }
 
@@ -926,7 +931,10 @@ test('final live-sector handover replaces only stale composition samples with a 
   const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   const start = source.indexOf('let finalOpening = opening;');
   const end = source.indexOf('\n      } finally {', start);
+  const reserveStart = source.indexOf('let runFlightReservePromise = null;');
+  const reserveEnd = source.indexOf('\n      flushPipelinesBehindShell();', reserveStart);
   assert.ok(start > 0 && end > start);
+  assert.ok(reserveStart > 0 && reserveEnd > reserveStart);
   for (const fresh of [{ settled: true, pending: 0 },
     { settled: false, pending: 1, reason: 'unstartable' },
     { settled: false, pending: 1, reason: 'timeout' }]) {
@@ -943,13 +951,15 @@ test('final live-sector handover replaces only stale composition samples with a 
         assert.equal(options.meshes, owner._meshes); return fresh;
       }, recordOpeningCookStep: (...row) => rows.push(row),
       loadPolicy: openingLoadPolicy({ shouldAwaitGpuCook: true, mode: 'loading' }),
-      survivalRunHoldsArena: () => false, openingGateBudgetMs: () => 20000,
+      survivalRunHoldsArena: () => false, legOptions: {}, openingGateBudgetMs: () => 20000,
       prepareStartupGpuResidency: async () => ({ skipped: false }), residencyPolicy: () => ({}),
       createSlicedYield: fn => fn, yieldToBrowser: async () => {}, pacedFrameSpend: () => 0,
       PACED_FRAME_BUDGET_MS: 8, notePacedFrameSpend() {}, recordAuthoredAdmissionBlockingSlice() {},
     };
-    const result = await new Function('env', `with (env) { return (async () => { ${source.slice(start, end)} })(); }`)
-      .call(owner, env);
+    const result = await new Function('env', `with (env) { return (async () => {
+      ${source.slice(reserveStart, reserveEnd)}
+      ${source.slice(start, end)}
+    })(); }`).call(owner, env);
     assert.equal(result.opening, fresh);
     assert.equal(state.render.openingCompositionSettle, fresh);
     assert.equal(initial.settled, false, 'the earlier diagnostic sample remains truthful');
