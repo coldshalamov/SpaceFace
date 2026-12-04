@@ -416,10 +416,10 @@ export function survivalRunHoldsArena(state) {
  * barrier (player hull + round-1 roster + in-view room + in-view rock keys)
  * and lets the remaining arena cook continue as a deferred tail job instead
  * of holding the veil for the whole staging-sector cook.
- * Opt-in via `?swarmFirstPicture=1` (or `state.render.swarmFirstPictureLift`);
- * `=0`/false force-off beats everything until the measured default flips.
+ * Enabled by default after the measured cold-launch owner; `?swarmFirstPicture=0`
+ * or `state.render.swarmFirstPictureLift === false` remains the force-off diagnostic.
  */
-const SWARM_FIRST_PICTURE_DEFAULT = false;
+const SWARM_FIRST_PICTURE_DEFAULT = true;
 export function swarmFirstPictureLiftEnabled(state) {
   const render = state && state.render;
   if (render && render.swarmFirstPictureLift === false) return false;
