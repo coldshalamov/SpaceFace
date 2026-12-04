@@ -11,7 +11,7 @@ import { globalToFrame } from '../core/coordinates.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { interpolateGlobalToFrame, readFrameOrigin } from './frameCoordinates.js';
 import { adoptFlybyHandoffDirector, CAMERA_DIRECTOR_COMBAT_MAX_ZOOM, CameraDirectorMode, createCameraDirector } from './cameraDirector.js';
-import { createCameraGlide, requiredSightlineCameraHeight, resetCameraGlide, stepCameraGlide } from './cameraGlide.js';
+import { createCameraGlide, resetCameraGlide, stepCameraGlide } from './cameraGlide.js';
 import { createFoundryOpeningCamera, FOUNDRY_OPENING_VIEW } from './foundryOpeningCamera.js';
 import {
   readOwnedExceptionalSpeed,
@@ -790,7 +790,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   let _snappedPlayerId = null;
   // Predictive obstacle glide (cameraGlide.js). Owns clearance via the column-addressable roof query.
   const _glide = createCameraGlide();
-  let _sightlineLift = 0;
   const _racingBlend = createRacingCameraBlend();
   const _racingRig = {};
   const _racingMotion = { vx: NaN, vz: NaN };
@@ -1920,9 +1919,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         const scale = stepCameraGlide(_glide, frameDt, pose.lookX, pose.lookZ,
           rx, camY, rz, clearanceAt.roofAt, ceiling);
         camX += rx * (scale - 1); camZ += rz * (scale - 1); camY *= scale;
-        c.clearanceSightlineLift = 0;
         c.clearanceScale = scale;
-        c.clearanceSightlineLift = _sightlineLift;
         c.clearanceDiag = _glide.diag;
       }
       cam.position.set(camX, camY, camZ);

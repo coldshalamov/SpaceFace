@@ -89,7 +89,6 @@ function directionChanges(frames, minStep = 0.0005) {
   return changes;
 }
 
-
 test('requiredGlideScale finds the fixed point when dollying moves the camera column', () => {
   // A roof only 90 WU south of the target: at scale 1 the camera (72 south) is on it, and the
   // dolly moves the camera further south, still on it, until it clears the edge column.
